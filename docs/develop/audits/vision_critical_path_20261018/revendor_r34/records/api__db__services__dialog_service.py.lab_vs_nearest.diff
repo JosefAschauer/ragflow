@@ -1,0 +1,38 @@
+--- a/api/db/services/dialog_service.py
++++ b/api/db/services/dialog_service.py
+@@ -1246,7 +1246,7 @@
+ 
+     check_langfuse_tracer_ts = timer()
+     kbs, embd_mdl, rerank_mdl, chat_mdl, tts_mdl, vision_rerank_mdl = get_models(dialog, trace_context=trace_context, langfuse_session_id=session_id)
+-    tenant_ids = list(dict.fromkeys(kb.tenant_id for kb in kbs))  # request order, not hash order (F-Q-10)
++    tenant_ids = list(set([kb.tenant_id for kb in kbs]))
+     toolcall_session, tools = kwargs.get("toolcall_session"), kwargs.get("tools")
+     if toolcall_session and tools:
+         chat_mdl.bind_tools(toolcall_session, tools)
+@@ -4664,7 +4664,7 @@
+     if rerank_model_config:
+         rerank_mdl = LLMBundle(tenant_id, rerank_model_config)
+     max_tokens = chat_mdl.max_length
+-    tenant_ids = list(dict.fromkeys(kb.tenant_id for kb in kbs))  # request order, not hash order (F-Q-10)
++    tenant_ids = list(set([kb.tenant_id for kb in kbs]))
+ 
+     if meta_data_filter:
+         doc_ids = await apply_meta_data_filter(
+@@ -4788,7 +4788,7 @@
+     kbs = KnowledgebaseService.get_by_ids(kb_ids)
+     if not kbs:
+         return {"error": "No KB selected"}
+-    tenant_ids = list(dict.fromkeys(kb.tenant_id for kb in kbs))  # request order, not hash order (F-Q-10)
++    tenant_ids = list(set([kb.tenant_id for kb in kbs]))
+     embd_owner_tenant_id = kbs[0].tenant_id
+     embd_model_config = _resolve_shared_kb_model_config(
+         kbs,
+@@ -5002,7 +5002,7 @@
+             logging.info("rag_agent: dropping image attachments for text-only chat model")
+     use_web_search = _should_use_web_search(prompt_config, kwargs.get("internet"))
+     logging.debug("web_search kb=%s configured=%s internet=%r enabled=%s", bool(dialog.kb_ids), has_web_search_provider(prompt_config), kwargs.get("internet"), use_web_search)
+-    tenant_ids = list(dict.fromkeys(kb.tenant_id for kb in kbs))  # request order, not hash order (F-Q-10)
++    tenant_ids = list(set([kb.tenant_id for kb in kbs]))
+     # "reasoning" arrives as "1".."4" mapping to the ordered THINKING_MODES
+     # (low, medium, high, ultra); fall back to "medium" on anything else.
+     from rag.advanced_rag.harness.config import THINKING_MODES

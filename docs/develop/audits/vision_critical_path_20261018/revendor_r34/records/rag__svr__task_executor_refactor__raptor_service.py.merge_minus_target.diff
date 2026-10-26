@@ -1,0 +1,45 @@
+--- a/rag/svr/task_executor_refactor/raptor_service.py
++++ b/rag/svr/task_executor_refactor/raptor_service.py
+@@ -49,9 +49,29 @@
+     make_raptor_summary_chunk_id,
+     should_skip_raptor,
+ )
++from common.string_utils import row_has_evidence_text
+ from rag.svr.task_executor_refactor.embedding_utils import EmbeddingUtils
+ from rag.svr.task_executor_refactor.task_context import TaskContext
+ from common.string_utils import row_has_evidence_text
++
++RAPTOR_SOURCE_FIELDS = ["content_with_weight", "question_kwd", "artifact_label"]
++
++
++def raptor_source_rows(rows, vctr_nm: str, doc_id: str):
++    """RAPTOR's input rows (both executors): those carrying ``vctr_nm``. A chunk without
++    evidence text carries no vectors by design (PB-3) and is counted apart from a chunk
++    missing its vector (another embedding model: re-parse). Returns
++    ``(rows_with_vector, missing_vector, without_text)``."""
++    kept, missing_vector, without_text = [], 0, 0
++    for d in rows:
++        if vctr_nm in d and d[vctr_nm] is not None:
++            kept.append(d)
++        elif not row_has_evidence_text(d):
++            without_text += 1
++        else:
++            missing_vector += 1
++            logging.warning(f"RAPTOR: Chunk missing vector field '{vctr_nm}' in doc {doc_id}, skipping")
++    return kept, missing_vector, without_text
+ 
+ RAPTOR_SOURCE_FIELDS = ["content_with_weight", "question_kwd", "artifact_label"]
+ 
+@@ -330,8 +350,12 @@
+         # ``fields`` is provided.
+         fields = ["id"] + RAPTOR_SOURCE_FIELDS + [vctr_nm]
+         rows, skipped_chunks, without_text = raptor_source_rows(
++<<<<<<< target
+             settings.retriever.chunk_list(doc_id, ctx.tenant_id, [str(ctx.kb_id)], fields=fields, sort_by_position=True,
+                                           exclude_fields=RAPTOR_LEAF_EXCLUDED_FIELDS, available_only=True, retrieve_all=True),
++=======
++            settings.retriever.chunk_list(doc_id, ctx.tenant_id, [str(ctx.kb_id)], fields=fields, sort_by_position=True),
++>>>>>>> lab
+             vctr_nm, doc_id)
+         chunks: List[Tuple[str, np.ndarray, str]] = [
+             (d["content_with_weight"], np.array(d[vctr_nm]), str(d.get("id") or "")) for d in rows]

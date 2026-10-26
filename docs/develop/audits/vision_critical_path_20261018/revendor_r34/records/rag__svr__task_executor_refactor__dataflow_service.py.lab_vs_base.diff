@@ -1,0 +1,112 @@
+--- a/rag/svr/task_executor_refactor/dataflow_service.py
++++ b/rag/svr/task_executor_refactor/dataflow_service.py
+@@ -32,7 +32,7 @@
+ 
+ from common import settings
+ from rag.utils.chunk_identity import dataflow_chunk_id
+-from rag.svr.task_executor_refactor.embedding_utils import EmbeddingUtils
++from rag.svr.task_executor_refactor.embedding_utils import EmbeddingUtils, dataflow_chunk_content, dataflow_chunk_questions, dataflow_chunks_to_embed
+ from rag.flow.pipeline import Pipeline
+ 
+ from api.db.services.canvas_service import UserCanvasService
+@@ -142,13 +142,11 @@
+                 self._record_pipeline_log(doc_id, dataflow_id, pipeline)
+                 return
+ 
+-            # Embed chunks if needed
+-            keys = [k for o in chunks for k in list(o.keys())]
+-            if not any([re.match(r"q_[0-9]+_vec", k) for k in keys]):
+-                chunks, embedding_token_consumption = await self._embed_chunks(chunks, embedding_token_consumption)
+-                if chunks is None:
+-                    self._record_pipeline_log(doc_id, dataflow_id, pipeline)
+-                    return
++            # Embed the chunks that take vectors and carry none yet (per chunk, not per batch)
++            chunks, embedding_token_consumption = await self._embed_chunks(chunks, embedding_token_consumption)
++            if chunks is None:
++                self._record_pipeline_log(doc_id, dataflow_id, pipeline)
++                return
+ 
+             # Process chunks
+             metadata = self._process_chunks(chunks)
+@@ -247,18 +245,23 @@
+         elif "json" in chunks:
+             return copy.deepcopy(chunks["json"])
+         elif "markdown" in chunks:
+-            return [{"text": [chunks["markdown"]]}] if chunks["markdown"] else []
++            return [{"text": chunks["markdown"]}] if chunks["markdown"] else []
+         elif "text" in chunks:
+-            return [{"text": [chunks["text"]]}] if chunks["text"] else []
++            return [{"text": chunks["text"]}] if chunks["text"] else []
+         elif "html" in chunks:
+-            return [{"text": [chunks["html"]]}] if chunks["html"] else []
++            return [{"text": chunks["html"]}] if chunks["html"] else []
+         return []
+ 
+     @timeout(60)
+     async def _embed_chunks(self, chunks: List[Dict], token_consumption: int) -> Tuple[Optional[List[Dict]], int]:
+-        """Embed chunks using the embedding model."""
++        """Encode the chunks dataflow_chunks_to_embed selects (they take vectors and carry none yet;
++        a chunk stored as a chunk row without evidence text takes none, PB-3) and return the full
++        batch; without such chunks, return before any progress message or model construction."""
+         ctx = self._task_context
+         try:
++            embedded = dataflow_chunks_to_embed(chunks)
++            if not embedded:
++                return chunks, token_consumption
+             self._progress(prog=0.82, msg="\n-------------------------------------\nStart to embedding...")
+             e, kb = self._get_kb_by_id(ctx.kb_id)
+             embedding_id = kb.embd_id
+@@ -272,8 +275,7 @@
+             from api.db.services.llm_service import LLMBundle
+ 
+             with LLMBundle(ctx.tenant_id, embd_model_config) as embedding_model:
+-                # Prepare texts for embedding using EmbeddingUtils
+-                texts = EmbeddingUtils.prepare_texts_for_dataflow_embedding(chunks)
++                texts = EmbeddingUtils.prepare_texts_for_dataflow_embedding(embedded)
+                 delta = 0.20 / (len(texts) // self._embedding_batch_size + 1)
+                 prog = 0.8
+ 
+@@ -291,11 +293,11 @@
+ 
+                 # Stack vectors using EmbeddingUtils
+                 vects = EmbeddingUtils.stack_vectors(vects_batches)
+-                if len(vects) != len(chunks):
+-                    raise ValueError(f"Vector count mismatch: {len(vects)} vs {len(chunks)}")
++                if len(vects) != len(embedded):
++                    raise ValueError(f"Vector count mismatch: {len(vects)} vs {len(embedded)}")
+ 
+                 # Attach vectors using EmbeddingUtils
+-                EmbeddingUtils.attach_vectors(chunks, vects)
++                EmbeddingUtils.attach_vectors(embedded, vects)
+ 
+                 return chunks, token_consumption
+ 
+@@ -319,16 +321,14 @@
+             ck["docnm_kwd"] = ctx.name
+             ck["create_time"] = str(datetime.now()).replace("T", " ")[:19]
+             ck["create_timestamp_flt"] = datetime.now().timestamp()
+-            text = ck.get("text") or ck.get("content_with_weight") or ck.get("summary") or ck.get("questions") or ""
+-            if not isinstance(text, str):
+-                text = str(text)
++            content = dataflow_chunk_content(ck)
+ 
+             if not ck.get("id"):
+                 ck["id"] = dataflow_chunk_id(ck, ck["doc_id"], index)
+ 
+             if "questions" in ck:
+                 if "question_tks" not in ck:
+-                    ck["question_kwd"] = ck["questions"].split("\n")
++                    ck["question_kwd"] = dataflow_chunk_questions(ck)
+                     ck["question_tks"] = rag_tokenizer.tokenize(str(ck["questions"]))
+                 del ck["questions"]
+ 
+@@ -348,8 +348,7 @@
+                 metadata = update_metadata_to(metadata, ck["metadata"])
+                 del ck["metadata"]
+ 
+-            if "content_with_weight" not in ck:
+-                ck["content_with_weight"] = text
++            ck["content_with_weight"] = content
+             ck.pop("text", None)
+ 
+             if "positions" in ck:

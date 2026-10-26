@@ -1,0 +1,45 @@
+--- a/rag/utils/text_sparse_migration.py
++++ b/rag/utils/text_sparse_migration.py
+@@ -46,7 +46,6 @@
+     TokenSparseEmbeddingModel,
+     sparse_source_text,
+ )
+-from rag.utils.dataset_language import payload_language
+ from rag.utils.text_lexical_migration import is_ordinary_text_collection
+ 
+ 
+@@ -144,15 +143,13 @@
+                 stored = vectors.get(SPARSE_VECTOR_NAME) if isinstance(vectors, dict) else None
+                 text = sparse_source_text(dict(point.payload or {}))
+                 if not text:
+-                    # no evidence text: no sparse vector is expected, and none is recreated (PB-3). An
+-                    # explicitly empty sparse vector (the shape of a point written without one) is none.
+-                    if stored is not None and list(stored.indices or []):
++                    # no evidence text: no sparse vector is expected, and none is recreated (PB-3)
++                    if stored is not None:
+                         raise RuntimeError(f"{self.collection_name}: point {point.id} has no evidence text but a sparse vector")
+                     continue
+                 if stored is None and not self.recreate_missing:
+                     continue  # points without a model sparse vector are intentionally preserved
+-                with payload_language(point.payload):  # F-Q-15: the point's dataset language
+-                    expected = self.model.encode_queries(text)[0]
++                expected = self.model.encode_queries(text)[0]
+                 actual: dict[int, float] = dict(zip(stored.indices, stored.values)) if stored is not None else {}
+                 wanted: dict[int, float] = dict(zip(expected.indices, expected.values or []))
+                 if actual.keys() != wanted.keys() or any(
+@@ -171,13 +168,12 @@
+             text = sparse_source_text(dict(point.payload or {}))
+             if not text:
+                 # no evidence text (PB-3): an existing vector is emptied, a missing one never recreated
+-                if stored and list(vectors[SPARSE_VECTOR_NAME].indices or []):
++                if stored:
+                     emptied.append(point.id)
+                 continue
+             if not self.recreate_missing and not stored:
+                 continue  # never had a model sparse vector: nothing to re-encode
+-            with payload_language(point.payload):  # F-Q-15: the point's dataset language
+-                vector = self.model.encode_queries(text)[0]
++            vector = self.model.encode_queries(text)[0]
+             if vector.indices:
+                 rewrites.append(models.PointVectors(
+                     id=point.id,

@@ -1,0 +1,442 @@
+{
+ "api/apps/restful_apis/chat_api.py": [
+  {
+   "commit": "6f5cfe3c6",
+   "inv": "inv-180..183",
+   "hunks": 1,
+   "in_lab": 0,
+   "applies_to_lab": 1
+  },
+  {
+   "commit": "f65316eb6",
+   "inv": "inv-189, inv-190",
+   "hunks": 1,
+   "in_lab": 1,
+   "applies_to_lab": 0
+  },
+  {
+   "commit": "2d6ed6e86",
+   "inv": "inv-199",
+   "hunks": 7,
+   "in_lab": 0,
+   "applies_to_lab": 7
+  }
+ ],
+ "api/apps/restful_apis/chunk_api.py": [
+  {
+   "commit": "26c8d8013",
+   "inv": "inv-172",
+   "hunks": 4,
+   "in_lab": 0,
+   "applies_to_lab": 2
+  },
+  {
+   "commit": "6f5cfe3c6",
+   "inv": "inv-180..183",
+   "hunks": 3,
+   "in_lab": 0,
+   "applies_to_lab": 3
+  },
+  {
+   "commit": "109e9bfbf",
+   "inv": "inv-184",
+   "hunks": 3,
+   "in_lab": 1,
+   "applies_to_lab": 0
+  },
+  {
+   "commit": "6a7dadf60",
+   "inv": "inv-194..198",
+   "hunks": 4,
+   "in_lab": 0,
+   "applies_to_lab": 2
+  },
+  {
+   "commit": "20e407852",
+   "inv": "inv-202",
+   "hunks": 4,
+   "in_lab": 0,
+   "applies_to_lab": 4
+  }
+ ],
+ "api/db/services/dialog_service.py": [
+  {
+   "commit": "6f5cfe3c6",
+   "inv": "inv-180..183",
+   "hunks": 4,
+   "in_lab": 0,
+   "applies_to_lab": 4
+  },
+  {
+   "commit": "f65316eb6",
+   "inv": "inv-189, inv-190",
+   "hunks": 15,
+   "in_lab": 13,
+   "applies_to_lab": 0
+  },
+  {
+   "commit": "cac6e0b38",
+   "inv": "inv-191",
+   "hunks": 8,
+   "in_lab": 8,
+   "applies_to_lab": 0
+  },
+  {
+   "commit": "6a7dadf60",
+   "inv": "inv-194..198",
+   "hunks": 10,
+   "in_lab": 0,
+   "applies_to_lab": 10
+  },
+  {
+   "commit": "0626b62bc",
+   "inv": "inv-201",
+   "hunks": 2,
+   "in_lab": 0,
+   "applies_to_lab": 2
+  },
+  {
+   "commit": "14b4a7fed",
+   "inv": "inv-203",
+   "hunks": 4,
+   "in_lab": 0,
+   "applies_to_lab": 4
+  }
+ ],
+ "api/db/services/document_service.py": [
+  {
+   "commit": "26c8d8013",
+   "inv": "inv-172",
+   "hunks": 3,
+   "in_lab": 0,
+   "applies_to_lab": 1
+  },
+  {
+   "commit": "6f5cfe3c6",
+   "inv": "inv-180..183",
+   "hunks": 4,
+   "in_lab": 0,
+   "applies_to_lab": 4
+  },
+  {
+   "commit": "109e9bfbf",
+   "inv": "inv-184",
+   "hunks": 5,
+   "in_lab": 3,
+   "applies_to_lab": 0
+  }
+ ],
+ "rag/advanced_rag/knowlege_compile/raptor.py": [
+  {
+   "commit": "6f5cfe3c6",
+   "inv": "inv-180..183",
+   "hunks": 5,
+   "in_lab": 0,
+   "applies_to_lab": 5
+  },
+  {
+   "commit": "109e9bfbf",
+   "inv": "inv-184",
+   "hunks": 2,
+   "in_lab": 2,
+   "applies_to_lab": 0
+  }
+ ],
+ "rag/llm/chat_model.py": [
+  {
+   "commit": "6fdb3e945",
+   "inv": "inv-188",
+   "hunks": 8,
+   "in_lab": 0,
+   "applies_to_lab": 8
+  },
+  {
+   "commit": "633103494",
+   "inv": "inv-188 follow-up",
+   "hunks": 4,
+   "in_lab": 0,
+   "applies_to_lab": 1
+  },
+  {
+   "commit": "f65316eb6",
+   "inv": "inv-189, inv-190",
+   "hunks": 1,
+   "in_lab": 1,
+   "applies_to_lab": 0
+  },
+  {
+   "commit": "6a7dadf60",
+   "inv": "inv-194..198",
+   "hunks": 5,
+   "in_lab": 0,
+   "applies_to_lab": 5
+  },
+  {
+   "commit": "2d6ed6e86",
+   "inv": "inv-199",
+   "hunks": 5,
+   "in_lab": 0,
+   "applies_to_lab": 5
+  }
+ ],
+ "rag/llm/rerank_model.py": [
+  {
+   "commit": "462a10720",
+   "inv": "inv-173..175",
+   "hunks": 4,
+   "in_lab": 3,
+   "applies_to_lab": 1
+  }
+ ],
+ "rag/nlp/search.py": [
+  {
+   "commit": "462a10720",
+   "inv": "inv-173..175",
+   "hunks": 7,
+   "in_lab": 6,
+   "applies_to_lab": 1
+  },
+  {
+   "commit": "6f5cfe3c6",
+   "inv": "inv-180..183",
+   "hunks": 16,
+   "in_lab": 0,
+   "applies_to_lab": 15
+  },
+  {
+   "commit": "750acf7cb",
+   "inv": "inv-182/183",
+   "hunks": 2,
+   "in_lab": 0,
+   "applies_to_lab": 2
+  },
+  {
+   "commit": "109e9bfbf",
+   "inv": "inv-184",
+   "hunks": 5,
+   "in_lab": 4,
+   "applies_to_lab": 0
+  },
+  {
+   "commit": "6a7dadf60",
+   "inv": "inv-194..198",
+   "hunks": 4,
+   "in_lab": 0,
+   "applies_to_lab": 3
+  },
+  {
+   "commit": "2d6ed6e86",
+   "inv": "inv-199",
+   "hunks": 2,
+   "in_lab": 0,
+   "applies_to_lab": 2
+  },
+  {
+   "commit": "e2261192e",
+   "inv": "inv-206",
+   "hunks": 5,
+   "in_lab": 0,
+   "applies_to_lab": 4
+  }
+ ],
+ "rag/svr/task_executor.py": [
+  {
+   "commit": "26c8d8013",
+   "inv": "inv-172",
+   "hunks": 3,
+   "in_lab": 0,
+   "applies_to_lab": 1
+  },
+  {
+   "commit": "6f5cfe3c6",
+   "inv": "inv-180..183",
+   "hunks": 6,
+   "in_lab": 0,
+   "applies_to_lab": 4
+  },
+  {
+   "commit": "750acf7cb",
+   "inv": "inv-182/183",
+   "hunks": 2,
+   "in_lab": 0,
+   "applies_to_lab": 0
+  },
+  {
+   "commit": "109e9bfbf",
+   "inv": "inv-184",
+   "hunks": 7,
+   "in_lab": 4,
+   "applies_to_lab": 0
+  },
+  {
+   "commit": "054755be8",
+   "inv": "inv-185",
+   "hunks": 7,
+   "in_lab": 4,
+   "applies_to_lab": 0
+  },
+  {
+   "commit": "6a7dadf60",
+   "inv": "inv-194..198",
+   "hunks": 1,
+   "in_lab": 0,
+   "applies_to_lab": 1
+  },
+  {
+   "commit": "e2261192e",
+   "inv": "inv-206",
+   "hunks": 1,
+   "in_lab": 0,
+   "applies_to_lab": 1
+  }
+ ],
+ "rag/svr/task_executor_refactor/artifact_enrichment.py": [
+  {
+   "commit": "26c8d8013",
+   "inv": "inv-172",
+   "hunks": 2,
+   "in_lab": 0,
+   "applies_to_lab": 1
+  },
+  {
+   "commit": "109e9bfbf",
+   "inv": "inv-184",
+   "hunks": 5,
+   "in_lab": 4,
+   "applies_to_lab": 0
+  }
+ ],
+ "rag/svr/task_executor_refactor/chunk_post_processor.py": [
+  {
+   "commit": "109e9bfbf",
+   "inv": "inv-184",
+   "hunks": 3,
+   "in_lab": 2,
+   "applies_to_lab": 0
+  }
+ ],
+ "rag/svr/task_executor_refactor/raptor_service.py": [
+  {
+   "commit": "6f5cfe3c6",
+   "inv": "inv-180..183",
+   "hunks": 3,
+   "in_lab": 0,
+   "applies_to_lab": 2
+  },
+  {
+   "commit": "750acf7cb",
+   "inv": "inv-182/183",
+   "hunks": 2,
+   "in_lab": 0,
+   "applies_to_lab": 0
+  },
+  {
+   "commit": "109e9bfbf",
+   "inv": "inv-184",
+   "hunks": 3,
+   "in_lab": 0,
+   "applies_to_lab": 0
+  }
+ ],
+ "rag/svr/task_executor_refactor/task_handler.py": [
+  {
+   "commit": "6f5cfe3c6",
+   "inv": "inv-180..183",
+   "hunks": 3,
+   "in_lab": 0,
+   "applies_to_lab": 3
+  },
+  {
+   "commit": "109e9bfbf",
+   "inv": "inv-184",
+   "hunks": 2,
+   "in_lab": 2,
+   "applies_to_lab": 0
+  }
+ ],
+ "rag/utils/qdrant_conn.py": [
+  {
+   "commit": "6f5cfe3c6",
+   "inv": "inv-180..183",
+   "hunks": 4,
+   "in_lab": 0,
+   "applies_to_lab": 4
+  },
+  {
+   "commit": "109e9bfbf",
+   "inv": "inv-184",
+   "hunks": 7,
+   "in_lab": 7,
+   "applies_to_lab": 0
+  },
+  {
+   "commit": "0919d8ad5",
+   "inv": "inv-193",
+   "hunks": 2,
+   "in_lab": 0,
+   "applies_to_lab": 2
+  },
+  {
+   "commit": "37ba8bbf8",
+   "inv": "inv-200",
+   "hunks": 5,
+   "in_lab": 0,
+   "applies_to_lab": 3
+  },
+  {
+   "commit": "b21d55431",
+   "inv": "inv-204",
+   "hunks": 1,
+   "in_lab": 0,
+   "applies_to_lab": 1
+  }
+ ],
+ "rag/utils/sparse_vector.py": [
+  {
+   "commit": "26c8d8013",
+   "inv": "inv-172",
+   "hunks": 1,
+   "in_lab": 0,
+   "applies_to_lab": 0
+  },
+  {
+   "commit": "109e9bfbf",
+   "inv": "inv-184",
+   "hunks": 2,
+   "in_lab": 0,
+   "applies_to_lab": 1
+  }
+ ],
+ "rag/utils/text_lexical_migration.py": [
+  {
+   "commit": "6f5cfe3c6",
+   "inv": "inv-180..183",
+   "hunks": 2,
+   "in_lab": 0,
+   "applies_to_lab": 1
+  },
+  {
+   "commit": "109e9bfbf",
+   "inv": "inv-184",
+   "hunks": 2,
+   "in_lab": 1,
+   "applies_to_lab": 0
+  }
+ ],
+ "rag/utils/text_sparse_migration.py": [
+  {
+   "commit": "6f5cfe3c6",
+   "inv": "inv-180..183",
+   "hunks": 3,
+   "in_lab": 0,
+   "applies_to_lab": 1
+  },
+  {
+   "commit": "109e9bfbf",
+   "inv": "inv-184",
+   "hunks": 2,
+   "in_lab": 0,
+   "applies_to_lab": 0
+  }
+ ]
+}

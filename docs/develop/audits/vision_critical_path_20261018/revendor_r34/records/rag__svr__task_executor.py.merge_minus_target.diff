@@ -1,0 +1,86 @@
+--- a/rag/svr/task_executor.py
++++ b/rag/svr/task_executor.py
+@@ -18,6 +18,8 @@
+ from rag.svr.task_executor_refactor.embedding_utils import EmbeddingUtils, dataflow_chunk_content, dataflow_chunk_questions, dataflow_chunks_to_embed, toc_source_row
+ from rag.svr.task_executor_refactor.raptor_service import RAPTOR_SOURCE_FIELDS, raptor_source_rows
+ from rag.svr.task_executor_refactor.task_manager import TaskManager
++from rag.svr.task_executor_refactor.embedding_utils import EmbeddingUtils, dataflow_chunk_content, dataflow_chunk_questions, dataflow_chunks_to_embed, toc_source_row
++from rag.svr.task_executor_refactor.raptor_service import RAPTOR_SOURCE_FIELDS, raptor_source_rows
+ from rag.svr.task_executor_refactor.recording_context import timed_with_recording, get_recording_context, RecordingContext, set_recording_context, NullRecordingContext
+ 
+ start_ts = time.time()
+@@ -2232,9 +2234,13 @@
+     """The legacy dataflow embedding: encodes the chunks dataflow_chunks_to_embed selects from the
+     full batch (they take vectors and carry none yet; a chunk that will be stored as a chunk row
+     without evidence text takes none, PB-3), with the texts of the refactored executor
++<<<<<<< target
+     (EmbeddingUtils.prepare_texts_for_dataflow_embedding). Returns ``(token_count, vector_size)``.
+     Fork: no sparse vector here; ``run_dataflow`` attaches it once the stored fields exist
+     (invariant 172)."""
++=======
++    (EmbeddingUtils.prepare_texts_for_dataflow_embedding). Returns ``(token_count, vector_size)``."""
++>>>>>>> lab
+ 
+     @timeout(60)
+     def batch_encode(txts):
+@@ -2257,12 +2263,23 @@
+     vects = np.vstack(vects_batches) if vects_batches else np.array([])
+ 
+     assert len(vects) == len(embedded)
++<<<<<<< target
++=======
++    sparse_vectors = []
++    if embedded and embedding_model.supports_sparse():
++        sparse_vectors, _ = await thread_pool_exec(embedding_model.encode_sparse, texts)
++>>>>>>> lab
+     for i, ck in enumerate(embedded):
+         v = vects[i].tolist()
+         ck["q_%d_vec" % len(v)] = v
+         # ColPali/ColQwen PR hook:
+         # dataflow outputs will need to add visual vectors here once page
+         # rendering or image-region embeddings are available.
++<<<<<<< target
++=======
++        if sparse_vectors:
++            attach_sparse_vector(ck, sparse_vectors[i])
++>>>>>>> lab
+     return token_count, len(vects[0]) if len(vects) > 0 else 0
+ 
+ 
+@@ -2356,7 +2373,10 @@
+             embedding_token_consumption += tokens
+             get_recording_context().record("embedding_token_consumption", embedding_token_consumption)
+             get_recording_context().record("vector_size", vector_size)
++<<<<<<< target
+             # The text sparse vector is attached below, once the stored fields exist (invariant 172).
++=======
++>>>>>>> lab
+     except TaskCanceledException:
+         raise
+     except Exception as e:
+@@ -2685,8 +2705,12 @@
+                 callback(msg=f"[RAPTOR] doc:{doc_id} will migrate RAPTOR summaries to {tree_builder} after insert.")
+ 
+             chunks, skipped_chunks, without_text = raptor_source_chunks(
++<<<<<<< target
+                 settings.retriever.chunk_list(doc_id, row["tenant_id"], [str(row["kb_id"])], fields=RAPTOR_SOURCE_FIELDS + [vctr_nm], sort_by_position=True,
+                                               exclude_fields=RAPTOR_LEAF_EXCLUDED_FIELDS, available_only=True, retrieve_all=True),
++=======
++                settings.retriever.chunk_list(doc_id, row["tenant_id"], [str(row["kb_id"])], fields=RAPTOR_SOURCE_FIELDS + [vctr_nm], sort_by_position=True),
++>>>>>>> lab
+                 vctr_nm, doc_id)
+ 
+             if without_text > 0:
+@@ -2747,8 +2771,12 @@
+             if doc_id in skipped_doc_ids:
+                 continue
+             doc_chunks, doc_skipped, doc_without_text = raptor_source_chunks(
++<<<<<<< target
+                 settings.retriever.chunk_list(doc_id, row["tenant_id"], [str(row["kb_id"])], fields=RAPTOR_SOURCE_FIELDS + [vctr_nm], sort_by_position=True,
+                                               exclude_fields=RAPTOR_LEAF_EXCLUDED_FIELDS, available_only=True, retrieve_all=True),
++=======
++                settings.retriever.chunk_list(doc_id, row["tenant_id"], [str(row["kb_id"])], fields=RAPTOR_SOURCE_FIELDS + [vctr_nm], sort_by_position=True),
++>>>>>>> lab
+                 vctr_nm, doc_id)
+             chunks.extend(doc_chunks)
+             skipped_chunks += doc_skipped

@@ -1,0 +1,42 @@
+--- a/test/unit_test/rag/svr/task_executor_refactor/test_text_sparse_inv171.py
++++ b/test/unit_test/rag/svr/task_executor_refactor/test_text_sparse_inv171.py
+@@ -108,7 +108,8 @@
+ async def test_pin_a_embed_chunks_attaches_canonical_sparse_on_every_doc(spy):
+     docs = _chunks()
+     await EmbeddingService(ctx=_ctx(), embedding_batch_size=2).embed_chunks(docs, _DenseModel())
+-    _assert_canonical(docs)
++    _assert_canonical(docs[:2])
++    assert SPARSE_VECTOR_FIELD not in docs[2]  # no evidence text: no sparse vector (PB-3)
+     assert len(docs) == 3
+ 
+ 
+@@ -116,9 +117,9 @@
+ async def test_pin_c_embed_chunks_input_is_the_migration_input(spy):
+     docs = _chunks()
+     await EmbeddingService(ctx=_ctx(), embedding_batch_size=2).embed_chunks(docs, _DenseModel())
+-    assert spy.inputs == [sparse_source_text(d) for d in docs]
++    assert spy.inputs == [sparse_source_text(d) for d in docs if sparse_source_text(d)]
+     assert spy.inputs[0] == "Handbook.pdf\nWhat grows in a garden?\nWhich soil?"  # question_kwd wins over content
+-    assert spy.inputs[2] == "Blank.pdf\nNone"  # whitespace-only
++    assert sparse_source_text(docs[2]) == ""  # whitespace-only: no evidence text, not encoded (PB-3)
+     # artifact label first, markup stripped
+     assert spy.inputs[1].startswith("Report.pdf\nTable 3") and "<" not in spy.inputs[1] and "alpha beta" in spy.inputs[1]
+ 
+@@ -131,7 +132,7 @@
+     assert vector_size == 4
+     for doc in docs:
+         assert SPARSE_VECTOR_FIELD not in doc
+-        assert "q_4_vec" in doc
++    assert ["q_4_vec" in doc for doc in docs] == [True, True, False]  # whitespace-only: no vectors (PB-3)
+ 
+ 
+ # --- dataflow -----------------------------------------------------------------------------
+@@ -348,7 +349,7 @@
+ 
+ def test_pin_d_toc_sparse_disabled():
+     ctx = MagicMock(tenant_id="t", llm_id="l", language="en")
+-    last = {"id": "c", "content_with_weight": "x", "doc_id": "d", "page_num_int": [1], "top_int": [0]}
++    last = {"id": "c", "content_with_weight": "x", "doc_id": "d", "page_num_int": [1], "top_int": [0], "q_4_vec": [1.0] * 4}
+ 
+     def _run(coro):
+         coro.close()

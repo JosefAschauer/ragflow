@@ -1,0 +1,50 @@
+26c8d8013	fix(inv-172): loud structure-merge failures; canonical heading-prefix sparse vector
+4750aa6d8	docs(inv-172): record the live heading-prefix sparse reconciliation
+42927bfa6	docs: record the TCM leftover reset (318 documents back to not parsed)
+b1ffc776d	docs: record the leftover reset for the other datasets (286 documents)
+80a5397ab	docs: record the 5 repository resets and the counter-vs-index finding
+54d79d13b	docs: record option (a) — 1,783 unindexed "parsed" documents reset
+131e8c0a8	docs: record disabled-document reset and dataset-total recompute
+e53ff2681	docs: explain the Psychology chunk gap (pre-inv-156 chunk-id collision)
+84dca6173	docs: record the Yang test re-parse and the empty-figure-chunk measurement
+11d1c4e7c	docs: record the 44-document collision re-parse batch (41 pass, 3 follow-ups)
+a2d347baf	docs: record the re-parse follow-up (Herbal Formulas clean, Feinberg deepdoc model files)
+462a10720	fix(inv-173..175): Go-lab production bugs PB-1..PB-3 and RC-1..RC-3
+90ca91295	fix(inv-176..179): Go-lab security defects; withdraw inv-175
+6f5cfe3c6	fix(inv-180..183): Go-lab catalogue batches 2-4 (query, settings, ingestion)
+18f44442d	test: make rag/nlp a test package; neutralise the withdrawn inv-175 test
+750acf7cb	fix(inv-182/183): operator decisions — enforce embedding-model compatibility guard (F-SET-4), remove RAPTOR leaf cap (F-R-3)
+83e5f56d1	test: drop the withdrawn inv-175 test and the obsolete nlp placeholder
+d6e3f9d53	fix(inv-186): Go-lab register round 2 — extractor TOC None guard, email body/attachments/.msg date
+109e9bfbf	fix(inv-184): Go-lab register PB-3 remedy B — no text vectors for chunks without evidence text
+054755be8	fix(inv-185): Go-lab register RC-13/14a/15 — dataflow per-row vector fill, string text, evidence-led selector
+6aabea489	docs: record the deploy of invariants 173-186 and the PB-3 text-vector migration
+0a4c54fae	fix(inv-185d, inv-187): Go-lab register RC-22, RC-23 — dataflow view carries compile_kwd; image2text and asr defaults resolve
+e6910184f	fix(inv-162f): Go-lab register PB-5 — the section walk fetches in doubling batches, once per page
+6fdb3e945	fix(inv-188): a reply without an answer is a provider error, classified by its status code; error text never becomes content
+633103494	fix(inv-188 follow-up): the tools path handles an empty answer like the plain path, retried in place
+01da3c8fc	docs: record the deploy of RC-22, RC-23, PB-5 and invariant 188
+f65316eb6	fix(inv-189, inv-190): Go-lab register RC-24, RC-25 — grounding requests are bounded; each grounding call cites only its own regions
+4dca73ce1	docs: record the deploy of RC-24 and RC-25 (invariants 189, 190)
+cac6e0b38	fix(inv-191): Go-lab register RC-26 — answers that cite, and grounding, never send presence/frequency penalties
+854b8510c	feat(inv-192): LLM-setting presets write no presence/frequency penalties; slider help text names cited chat answers and grounding
+4952db369	docs: record the deploy of RC-26 (invariant 191)
+0919d8ad5	fix(inv-193): Go-lab register RC-6, RC-5 — vector-less bookkeeping rows are stored on Qdrant, so document delete works again
+efd98f259	docs: round-3 plan progress — S0 done (0919d8ad5); register update pending the lab's uncommitted RC-27 edit
+bc2fa7a3c	docs: record the deploy of invariant 193 (RC-6, RC-5)
+6a7dadf60	fix(inv-194..198): round 3 S1-S5 — terminal-tool rule, finished-answer stream shape, no penalty defaults, preset check, rerank fallback marker, store refusals answered
+4d1281da4	docs: round-3 plan progress — S1-S5 done (6a7dadf60), next C7, S6, S7
+2d6ed6e86	fix(inv-199): round 3 C7 — streaming chat producer reports liveness per unit of silent work; SSE silence bound per dialog covers one unit; keepalive never starved
+e2ff847d6	docs: round-3 plan progress — C7 done (2d6ed6e86)
+37ba8bbf8	fix(inv-200): round 3 S6 (RC-10) — filter payload indexes on Qdrant for new collections; operator script for existing ones
+0626b62bc	fix(inv-201): round 3 S7 — section anchoring on heading units (amends 162 b/f); TCM forms section groups again
+20e407852	fix(inv-202): round-3 pre-existing items — visible structure graph failures, no penalty defaults, router prompt in md, chunk pagerank/raw content/compat route, harness repair
+63e6539d5	docs: round-3 plan progress — pre-existing items fixed (20e407852, inv-202)
+c8f97af10	docs: round-4 brief and plan (operator 2026-10-25): RC-30, RC-27, RC-29, RC-28, RC-12, RC-19/20, RC-4; inv-202 deploy pending
+18956dce4	docs: invariant 200 index build done by the operator (2026-10-24); dry run confirms all 9 collections complete
+14b4a7fed	fix(inv-203): RC-30 — a non-stream chat turn yields no non-final event
+b21d55431	fix(inv-204): RC-27 — doc-metadata reads never create a collection and read every tenant
+838ddea89	docs: round-4 plan — invariants 202-204 deployed 2026-10-25 11:22 UTC, post-deploy checks
+45395f75a	fix(inv-205): RC-29 — no derived page image for a document without page images
+8d064d14a	docs: round-4 handover for RC-28 (backfill write authorized); inv-205 deployed 2026-10-25 12:56 UTC
+e2261192e	fix(inv-206): RC-28 — patch grounding runs, on the exact patch layout, with a measured box rule

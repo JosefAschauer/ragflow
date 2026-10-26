@@ -1,0 +1,61 @@
+--- a/rag/svr/task_executor_refactor/raptor_service.py
++++ b/rag/svr/task_executor_refactor/raptor_service.py
+@@ -48,8 +48,28 @@
+     make_raptor_summary_chunk_id,
+     should_skip_raptor,
+ )
++from common.string_utils import row_has_evidence_text
+ from rag.svr.task_executor_refactor.embedding_utils import EmbeddingUtils
+ from rag.svr.task_executor_refactor.task_context import TaskContext
++
++RAPTOR_SOURCE_FIELDS = ["content_with_weight", "question_kwd", "artifact_label"]
++
++
++def raptor_source_rows(rows, vctr_nm: str, doc_id: str):
++    """RAPTOR's input rows (both executors): those carrying ``vctr_nm``. A chunk without
++    evidence text carries no vectors by design (PB-3) and is counted apart from a chunk
++    missing its vector (another embedding model: re-parse). Returns
++    ``(rows_with_vector, missing_vector, without_text)``."""
++    kept, missing_vector, without_text = [], 0, 0
++    for d in rows:
++        if vctr_nm in d and d[vctr_nm] is not None:
++            kept.append(d)
++        elif not row_has_evidence_text(d):
++            without_text += 1
++        else:
++            missing_vector += 1
++            logging.warning(f"RAPTOR: Chunk missing vector field '{vctr_nm}' in doc {doc_id}, skipping")
++    return kept, missing_vector, without_text
+ 
+ 
+ def _sum_tree_text_tokens(tree) -> int:
+@@ -303,20 +323,19 @@
+         retriever didn't surface one — defensive against legacy rows.
+         """
+         ctx = self._task_context
+-        chunks: List[Tuple[str, np.ndarray, str]] = []
+-        skipped_chunks = 0
+ 
+         # ``id`` is included so the source-chunk provenance survives
+         # through summarization; the retriever otherwise drops it when
+         # ``fields`` is provided.
+-        fields = ["id", "content_with_weight", vctr_nm]
+-        for d in settings.retriever.chunk_list(doc_id, ctx.tenant_id, [str(ctx.kb_id)], fields=fields, sort_by_position=True):
+-            if vctr_nm not in d or d[vctr_nm] is None:
+-                skipped_chunks += 1
+-                logging.warning(f"RAPTOR: Chunk missing vector field '{vctr_nm}' in doc {doc_id}, skipping")
+-                continue
+-            chunks.append((d["content_with_weight"], np.array(d[vctr_nm]), str(d.get("id") or "")))
+-
++        fields = ["id"] + RAPTOR_SOURCE_FIELDS + [vctr_nm]
++        rows, skipped_chunks, without_text = raptor_source_rows(
++            settings.retriever.chunk_list(doc_id, ctx.tenant_id, [str(ctx.kb_id)], fields=fields, sort_by_position=True),
++            vctr_nm, doc_id)
++        chunks: List[Tuple[str, np.ndarray, str]] = [
++            (d["content_with_weight"], np.array(d[vctr_nm]), str(d.get("id") or "")) for d in rows]
++
++        if without_text > 0:
++            self._task_context.progress_cb(msg=f"[RAPTOR] {without_text} chunks without evidence text carry no vectors in doc {doc_id}; not summarized.")
+         if skipped_chunks > 0:
+             self._task_context.progress_cb(msg=f"[WARN] Skipped {skipped_chunks} chunks without vector field '{vctr_nm}' for doc {doc_id}.")
+         if not chunks:

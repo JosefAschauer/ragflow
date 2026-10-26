@@ -1,0 +1,213 @@
+class	record	fork_status	path	lab_position	pending_commits(invariant)
+behind-ff		M	admin/server/auth.py	706e87af9	90ca91295(inv-176..179)
+behind-ff		M	agent/component/agent_with_tools.py	bab0de076	6a7dadf60(inv-194..198)
+behind-ff		M	agent/component/llm.py	cb158785a	6a7dadf60(inv-194..198)
+behind-ff		M	api/apps/backward_compat.py	bab0de076	20e407852(inv-202)
+behind-ff		M	api/apps/restful_apis/agent_api.py	8226e37e9	6f5cfe3c6(inv-180..183)
+behind-ff		M	api/apps/restful_apis/bot_api.py	8226e37e9	6a7dadf60(inv-194..198)
+behind-ff		M	api/apps/restful_apis/dataset_api.py	8226e37e9	6f5cfe3c6(inv-180..183);6a7dadf60(inv-194..198)
+behind-ff		M	api/apps/restful_apis/document_api.py	8226e37e9	6f5cfe3c6(inv-180..183)
+behind-ff		M	api/apps/services/dataset_api_service.py	8226e37e9	90ca91295(inv-176..179);6f5cfe3c6(inv-180..183);750acf7cb(inv-182/183)
+behind-ff		M	api/apps/services/document_api_service.py	8226e37e9	6f5cfe3c6(inv-180..183)
+behind-ff		M	api/apps/services/file_api_service.py	fb5ee011d	6f5cfe3c6(inv-180..183)
+behind-ff		M	api/db/db_models.py	2d3c63ea4	6a7dadf60(inv-194..198);20e407852(inv-202)
+behind-ff		M	api/db/services/answer_faithfulness.py	0424879af	6fdb3e945(inv-188)
+behind-ff		M	api/db/services/doc_metadata_service.py	f3f9f399c	b21d55431(inv-204)
+behind-ff		M	api/db/services/knowledgebase_service.py	8226e37e9	90ca91295(inv-176..179)
+behind-ff	Y	M	api/db/services/llm_service.py	462a10720	6fdb3e945(inv-188);f65316eb6(inv-189, inv-190);6a7dadf60(inv-194..198);2d6ed6e86(inv-199);e2261192e(inv-206)
+behind-ff	Y	M	api/db/services/section_evidence.py	e6910184f	0626b62bc(inv-201)
+behind-ff		M	api/db/services/task_service.py	2d3c63ea4	6f5cfe3c6(inv-180..183)
+behind-ff		M	api/utils/api_utils.py	48239dc4d	90ca91295(inv-176..179);6f5cfe3c6(inv-180..183)
+behind-ff		M	api/utils/validation_utils.py	8226e37e9	6f5cfe3c6(inv-180..183);e2261192e(inv-206)
+behind-ff		M	common/metadata_utils.py	e5cc67ce1	6f5cfe3c6(inv-180..183)
+behind-ff		M	deepdoc/parser/docling_parser.py	295a82566	6f5cfe3c6(inv-180..183)
+behind-ff		M	deepdoc/parser/ocr_language.py	85a66bff5	6f5cfe3c6(inv-180..183)
+behind-ff		M	deepdoc/parser/pdf_parser.py	8226e37e9	6f5cfe3c6(inv-180..183)
+behind-ff		M	rag/advanced_rag/agentic_rag.py	4c1cb6481	6a7dadf60(inv-194..198);20e407852(inv-202)
+behind-ff		M	rag/advanced_rag/harness/tools/navigation.py	a11c27e01	6f5cfe3c6(inv-180..183)
+behind-ff		M	rag/advanced_rag/knowlege_compile/runner.py	2476e2fbf	20e407852(inv-202)
+behind-ff		M	rag/advanced_rag/knowlege_compile/structure.py	2476e2fbf	6a7dadf60(inv-194..198)
+behind-ff		M	rag/advanced_rag/knowlege_compile/wiki.py	8226e37e9	6fdb3e945(inv-188);6a7dadf60(inv-194..198)
+behind-ff		M	rag/graphrag/search.py	bab0de076	6f5cfe3c6(inv-180..183)
+behind-ff		M	rag/graphrag/utils.py	2b8613e9d	6f5cfe3c6(inv-180..183)
+behind-ff		M	rag/llm/cv_model.py	8226e37e9	6fdb3e945(inv-188)
+behind-ff		M	rag/llm/vision_retrieval_model.py	9e54625fc	e2261192e(inv-206)
+behind-ff		M	rag/nlp/__init__.py	8226e37e9	6f5cfe3c6(inv-180..183)
+behind-ff		M	rag/nlp/rag_tokenizer.py	6a4b9be42	6f5cfe3c6(inv-180..183)
+behind-ff		M	rag/prompts/generator.py	23cca3726	6f5cfe3c6(inv-180..183);6fdb3e945(inv-188)
+behind-ff		M	rag/svr/task_executor_refactor/chunk_service.py	2d3c63ea4	6a7dadf60(inv-194..198)
+behind-ff		M	rag/svr/task_executor_refactor/dataset_skill_generator.py	48239dc4d	6fdb3e945(inv-188)
+behind-ff		M	rag/svr/task_executor_refactor/dataset_structure_merger.py	d0cfeec38	26c8d8013(inv-172);0919d8ad5(inv-193)
+behind-ff		M	rag/utils/ocr_config.py	85a66bff5	6f5cfe3c6(inv-180..183)
+behind-ff		M	rag/utils/patch_grounding.py	c266c2a47	e2261192e(inv-206)
+behind-ff		M	rag/utils/raptor_utils.py	48239dc4d	6f5cfe3c6(inv-180..183)
+behind-ff	Y	M	rag/utils/sections.py	e6910184f	0626b62bc(inv-201)
+behind-ff	Y	M	rag/utils/vision_rag.py	f65316eb6	e2261192e(inv-206)
+behind-ff		M	test/unit_test/admin/test_auth_hardening.py	8226e37e9	90ca91295(inv-176..179)
+behind-ff		M	test/unit_test/api/apps/restful_apis/test_agentbots_access_control.py	f8fc13016	20e407852(inv-202)
+behind-ff		M	test/unit_test/api/apps/services/test_dataset_api_service.py	0692b21a7	90ca91295(inv-176..179)
+behind-ff	Y	M	test/unit_test/api/db/services/test_dialog_service_final_answer.py	cac6e0b38	6a7dadf60(inv-194..198)
+behind-ff	Y	M	test/unit_test/api/db/services/test_dialog_service_rag_agent_messages.py	cac6e0b38	6a7dadf60(inv-194..198)
+behind-ff		M	test/unit_test/api/db/services/test_llm_service_shared_runtime.py	48239dc4d	6a7dadf60(inv-194..198)
+behind-ff	Y	M	test/unit_test/api/db/services/test_section_evidence.py	e6910184f	0626b62bc(inv-201)
+behind-ff		M	test/unit_test/api/db/services/test_task_service_reuse.py	295a82566	6f5cfe3c6(inv-180..183)
+behind-ff		M	test/unit_test/api/test_sse_response_timeout.py	453abaf31	2d6ed6e86(inv-199)
+behind-ff		M	test/unit_test/api/utils/test_api_utils_parser_config.py	904305e2b	6f5cfe3c6(inv-180..183)
+behind-ff		M	test/unit_test/deepdoc/parser/test_docling_parser.py	295a82566	6f5cfe3c6(inv-180..183)
+behind-ff		M	test/unit_test/deepdoc/parser/test_figure_parser.py	b8b35aa9a	6f5cfe3c6(inv-180..183)
+behind-ff		M	test/unit_test/deepdoc/parser/test_ocr_language.py	85a66bff5	6f5cfe3c6(inv-180..183)
+behind-ff		M	test/unit_test/rag/advanced_rag/knowlege_compile/conftest.py	8226e37e9	20e407852(inv-202)
+behind-ff		M	test/unit_test/rag/svr/task_executor_refactor/test_task_handler.py	89dd1f2e9	109e9bfbf(inv-184)
+behind-ff		M	test/unit_test/rag/svr/test_task_executor.py	2d3c63ea4	6f5cfe3c6(inv-180..183);e2261192e(inv-206)
+behind-ff		M	test/unit_test/rag/test_raptor_psi_tree_builder.py	922fc75b3	6f5cfe3c6(inv-180..183)
+behind-ff		M	test/unit_test/rag/test_search_fusion_weight.py	a1ec55458	6f5cfe3c6(inv-180..183)
+behind-ff		M	test/unit_test/rag/test_search_pagination.py	d927196f1	750acf7cb(inv-182/183)
+behind-ff		M	test/unit_test/rag/utils/test_patch_grounding.py	76b538bc2	e2261192e(inv-206)
+behind-ff		M	test/unit_test/rag/utils/test_qdrant_conn.py	4f83817cc	462a10720(inv-173..175);37ba8bbf8(inv-200)
+behind-ff		M	test/unit_test/rag/utils/test_sections.py	78cb73de6	0626b62bc(inv-201)
+behind-merge	Y	M	api/apps/restful_apis/chat_api.py	fork_digest@8226e37e9	6f5cfe3c6(inv-180..183);f65316eb6(inv-189, inv-190);2d6ed6e86(inv-199)
+behind-merge	Y	M	api/apps/restful_apis/chunk_api.py	fork_digest@3ce39fb67	26c8d8013(inv-172);6f5cfe3c6(inv-180..183);109e9bfbf(inv-184);6a7dadf60(inv-194..198);20e407852(inv-202)
+behind-merge	Y	M	api/db/services/dialog_service.py	fork_digest@cc916f926	6f5cfe3c6(inv-180..183);f65316eb6(inv-189, inv-190);cac6e0b38(inv-191);6a7dadf60(inv-194..198);0626b62bc(inv-201);14b4a7fed(inv-203)
+behind-merge	Y	M	api/db/services/document_service.py	fork_digest@2d3c63ea4	26c8d8013(inv-172);6f5cfe3c6(inv-180..183);109e9bfbf(inv-184)
+behind-merge	Y	M	rag/advanced_rag/knowlege_compile/raptor.py	fork_digest@8a19c6aa5	6f5cfe3c6(inv-180..183);109e9bfbf(inv-184)
+behind-merge	Y	M	rag/llm/chat_model.py	fork_digest@8226e37e9	6fdb3e945(inv-188);633103494(inv-188 follow-up);f65316eb6(inv-189, inv-190);6a7dadf60(inv-194..198);2d6ed6e86(inv-199)
+behind-merge	Y	M	rag/llm/rerank_model.py	fork_digest@8226e37e9	462a10720(inv-173..175)
+behind-merge	Y	M	rag/nlp/search.py	fork_digest@23cca3726	462a10720(inv-173..175);6f5cfe3c6(inv-180..183);750acf7cb(inv-182/183);109e9bfbf(inv-184);6a7dadf60(inv-194..198);2d6ed6e86(inv-199);e2261192e(inv-206)
+behind-merge	Y	M	rag/svr/task_executor.py	fork_digest@2d3c63ea4	26c8d8013(inv-172);6f5cfe3c6(inv-180..183);750acf7cb(inv-182/183);109e9bfbf(inv-184);054755be8(inv-185);6a7dadf60(inv-194..198);e2261192e(inv-206)
+behind-merge	Y	M	rag/svr/task_executor_refactor/artifact_enrichment.py	fork_digest@af8c056ba	26c8d8013(inv-172);109e9bfbf(inv-184)
+behind-merge	Y	M	rag/svr/task_executor_refactor/chunk_post_processor.py	fork_digest@d0cfeec38	109e9bfbf(inv-184)
+behind-merge	Y	M	rag/svr/task_executor_refactor/raptor_service.py	fork_digest@d0cfeec38	6f5cfe3c6(inv-180..183);750acf7cb(inv-182/183);109e9bfbf(inv-184)
+behind-merge	Y	M	rag/svr/task_executor_refactor/task_handler.py	fork_digest@d0cfeec38	6f5cfe3c6(inv-180..183);109e9bfbf(inv-184)
+behind-merge	Y	M	rag/utils/qdrant_conn.py	fork_digest@90ca91295	6f5cfe3c6(inv-180..183);109e9bfbf(inv-184);0919d8ad5(inv-193);37ba8bbf8(inv-200);b21d55431(inv-204)
+behind-merge	Y	M	rag/utils/sparse_vector.py	fork_digest@d0cfeec38	26c8d8013(inv-172);109e9bfbf(inv-184)
+behind-merge	Y	M	rag/utils/text_lexical_migration.py	fork_digest@a1ec55458	6f5cfe3c6(inv-180..183);109e9bfbf(inv-184)
+behind-merge	Y	M	rag/utils/text_sparse_migration.py	fork_digest@d0cfeec38	6f5cfe3c6(inv-180..183);109e9bfbf(inv-184)
+identical	Y	M	api/db/joint_services/tenant_model_service.py		
+identical	Y	M	api/db/services/vision_pipeline.py		
+identical	Y	M	common/string_utils.py		
+identical	Y	M	rag/flow/extractor/extractor.py		
+identical	Y	M	rag/flow/parser/parser.py		
+identical	Y	M	rag/flow/tokenizer/tokenizer.py		
+identical	Y	M	rag/nlp/synonym.py		
+identical	Y	M	rag/prompts/vision_multimodal_grounding.md		
+identical	Y	M	rag/svr/task_executor_refactor/dataflow_service.py		
+identical	Y	M	rag/svr/task_executor_refactor/embedding_service.py		
+identical	Y	M	rag/svr/task_executor_refactor/embedding_utils.py		
+identical	Y	M	test/unit_test/api/db/joint_services/test_tenant_model_service.py		
+identical	Y	M	test/unit_test/api/db/services/test_dialog_service_prompt_sanitization.py		
+identical	Y	M	test/unit_test/api/db/services/test_grounding_table_glue.py		
+identical	Y	M	test/unit_test/api/db/services/test_mixed_evidence_grounding.py		
+identical	Y	M	test/unit_test/api/db/services/test_vision_toggles.py		
+identical	Y	M	test/unit_test/rag/svr/task_executor_refactor/test_artifact_enrichment.py		
+identical	Y	M	test/unit_test/rag/svr/task_executor_refactor/test_dataflow_service.py		
+identical	Y	M	test/unit_test/rag/svr/task_executor_refactor/test_embedding_utils.py		
+identical	Y	M	test/unit_test/rag/svr/task_executor_refactor/test_text_sparse_inv171.py		
+new-allowlisted		A	common/liveness.py		2d6ed6e86(inv-199)
+new-allowlisted		A	rag/prompts/agentic_rag_router.md		20e407852(inv-202)
+new-allowlisted		A	rag/utils/dataset_language.py		6f5cfe3c6(inv-180..183)
+new-allowlisted		A	rag/utils/heading_prefix_sparse_reconcile.py		26c8d8013(inv-172);6f5cfe3c6(inv-180..183);109e9bfbf(inv-184)
+new-allowlisted		A	test/unit_test/agent/component/test_llm_cited_penalties.py		6a7dadf60(inv-194..198)
+new-allowlisted		A	test/unit_test/api/apps/restful_apis/test_dataset_search_rerank_fallback_marker_inv197.py		6a7dadf60(inv-194..198)
+new-allowlisted		A	test/unit_test/api/apps/restful_apis/test_searchbots_rerank_fallback_marker_inv197.py		6a7dadf60(inv-194..198)
+new-allowlisted		A	test/unit_test/api/apps/restful_apis/test_session_delete_null_id.py		6f5cfe3c6(inv-180..183)
+new-allowlisted		A	test/unit_test/api/apps/services/test_ingest_prodbug_fixes.py		6f5cfe3c6(inv-180..183)
+new-allowlisted		A	test/unit_test/api/apps/services/test_settings_prodbug_fixes.py		6f5cfe3c6(inv-180..183);750acf7cb(inv-182/183)
+new-allowlisted		A	test/unit_test/api/apps/test_backward_compat_targets.py		20e407852(inv-202)
+new-allowlisted		A	test/unit_test/api/db/services/test_dialog_service_chat_tail_round3.py		6a7dadf60(inv-194..198)
+new-allowlisted		A	test/unit_test/api/db/services/test_dialog_service_nonstream_first_event.py		14b4a7fed(inv-203)
+new-allowlisted		A	test/unit_test/api/db/services/test_doc_metadata_tenant_reads_inv204.py		b21d55431(inv-204)
+new-allowlisted		A	test/unit_test/api/db/services/test_llm_bundle_langfuse_cancel.py		f65316eb6(inv-189, inv-190)
+new-allowlisted		A	test/unit_test/api/db/services/test_llm_setting_penalties_round3.py		6a7dadf60(inv-194..198)
+new-allowlisted		A	test/unit_test/api/db/services/test_section_span_evidence.py		0626b62bc(inv-201)
+new-allowlisted		A	test/unit_test/api/db/services/test_vision_page_image_docs_inv205.py		45395f75a(inv-205)
+new-allowlisted		A	test/unit_test/api/db/test_dialog_default_llm_setting.py		20e407852(inv-202)
+new-allowlisted		A	test/unit_test/api/test_sse_producer_liveness.py		2d6ed6e86(inv-199)
+new-allowlisted		A	test/unit_test/api/utils/test_server_error_response_auth.py		90ca91295(inv-176..179)
+new-allowlisted		A	test/unit_test/deepdoc/parser/test_pdf_parser_determinism.py		6f5cfe3c6(inv-180..183)
+new-allowlisted		A	test/unit_test/rag/flow/test_prodbug_email_extractor.py		d6e3f9d53(inv-186)
+new-allowlisted		A	test/unit_test/rag/llm/test_agentic_rag_router_prompt.py		20e407852(inv-202)
+new-allowlisted		A	test/unit_test/rag/llm/test_provider_reply_errors.py		6fdb3e945(inv-188);633103494(inv-188 follow-up)
+new-allowlisted		A	test/unit_test/rag/llm/test_rag_tool_answer_round3.py		6a7dadf60(inv-194..198)
+new-allowlisted		A	test/unit_test/rag/llm/test_terminal_tool_short_circuit.py		6a7dadf60(inv-194..198)
+new-allowlisted		A	test/unit_test/rag/llm/test_vision_patch_layout_inv206.py		e2261192e(inv-206)
+new-allowlisted		A	test/unit_test/rag/nlp/__init__.py		18f44442d(test: make rag/nlp a)
+new-allowlisted		A	test/unit_test/rag/nlp/conftest.py		6f5cfe3c6(inv-180..183);83e5f56d1(test: drop the withd)
+new-allowlisted		A	test/unit_test/rag/nlp/test_hash_seed_order.py		462a10720(inv-173..175)
+new-allowlisted		A	test/unit_test/rag/nlp/test_ingest_prodbug_rag.py		6f5cfe3c6(inv-180..183);750acf7cb(inv-182/183)
+new-allowlisted		A	test/unit_test/rag/nlp/test_page_grounding_inv206.py		e2261192e(inv-206)
+new-allowlisted		A	test/unit_test/rag/nlp/test_query_prodbug_fixes.py		6f5cfe3c6(inv-180..183);e2261192e(inv-206)
+new-allowlisted		A	test/unit_test/rag/nlp/test_rerank_fallback_record_inv197.py		6a7dadf60(inv-194..198)
+new-allowlisted		A	test/unit_test/rag/nlp/test_rerank_image_refusal.py		462a10720(inv-173..175)
+new-allowlisted		A	test/unit_test/rag/nlp/test_tokenizer_language_context.py		6f5cfe3c6(inv-180..183)
+new-allowlisted		A	test/unit_test/rag/svr/task_executor_refactor/test_mother_chunk_insert_inv198.py		6a7dadf60(inv-194..198)
+new-allowlisted		A	test/unit_test/rag/svr/task_executor_refactor/test_prodbug_dataflow_vectors.py		054755be8(inv-185);0a4c54fae(inv-185d, inv-187)
+new-allowlisted		A	test/unit_test/rag/svr/task_executor_refactor/test_prodbug_text_vectors_writers.py		109e9bfbf(inv-184)
+new-allowlisted		A	test/unit_test/rag/svr/task_executor_refactor/test_structure_merger_inv172.py		26c8d8013(inv-172)
+new-allowlisted		A	test/unit_test/rag/svr/task_executor_refactor/test_text_sparse_inv172.py		26c8d8013(inv-172);109e9bfbf(inv-184)
+new-allowlisted		A	test/unit_test/rag/utils/test_backfill_vision_page_sizes_inv206.py		e2261192e(inv-206)
+new-allowlisted		A	test/unit_test/rag/utils/test_bookkeeping_insert_results_inv198.py		6a7dadf60(inv-194..198)
+new-allowlisted		A	test/unit_test/rag/utils/test_heading_prefix_sparse_reconcile.py		26c8d8013(inv-172)
+new-allowlisted		A	test/unit_test/rag/utils/test_prodbug_text_vectors_store.py		109e9bfbf(inv-184);054755be8(inv-185)
+new-allowlisted		A	test/unit_test/rag/utils/test_qdrant_bookkeeping_rows.py		0919d8ad5(inv-193)
+new-allowlisted		A	test/unit_test/rag/utils/test_qdrant_filter_indexes.py		37ba8bbf8(inv-200)
+new-allowlisted		A	test/unit_test/rag/utils/test_qdrant_get_missing_collection_inv204.py		b21d55431(inv-204)
+new-allowlisted		A	test/unit_test/rag/utils/test_section_units.py		0626b62bc(inv-201)
+new-allowlisted		A	test/unit_test/rag/utils/test_structure_graph_rebuild_visibility.py		20e407852(inv-202)
+not-allowlisted		A	docs/develop/audits/prodbug_round3_20261023/design_S7.md		
+not-allowlisted		A	docs/develop/audits/prodbug_round3_20261023/enum_A1_penalties.md		
+not-allowlisted		A	docs/develop/audits/prodbug_round3_20261023/enum_A2_chatpath.md		
+not-allowlisted		A	docs/develop/audits/prodbug_round3_20261023/enum_A3_grounding.md		
+not-allowlisted		A	docs/develop/audits/prodbug_round3_20261023/enum_B1_rows.md		
+not-allowlisted		A	docs/develop/audits/prodbug_round3_20261023/enum_B2_index_parser.md		
+not-allowlisted		A	docs/develop/audits/prodbug_round3_20261023/enum_B3_groups.md		
+not-allowlisted		A	docs/develop/audits/prodbug_round3_20261023/enum_C_rc21.md		
+not-allowlisted		A	docs/develop/audits/prodbug_round3_20261023/review_round3_plan.md		
+not-allowlisted		A	docs/develop/audits/prodbug_round4_20261025/design_RC28.md		
+not-allowlisted		A	docs/develop/audits/prodbug_round4_20261025/enum_RC27.md		
+not-allowlisted		A	docs/develop/audits/prodbug_round4_20261025/plan_RC29.md		
+not-allowlisted		A	docs/develop/handover_prodbug_round2_20261022.md		
+not-allowlisted		A	docs/develop/ingest_prodbug_fixes_DESIGN.md		
+not-allowlisted		A	docs/develop/prodbug_round2_DESIGN.md		
+not-allowlisted		A	docs/develop/prodbug_round3_PLAN.md		
+not-allowlisted		A	docs/develop/prodbug_round4_PLAN.md		
+not-allowlisted		A	docs/develop/prodbug_round4_handover_rc28.md		
+not-allowlisted		A	docs/develop/query_prodbug_fixes_DESIGN.md		
+not-allowlisted		A	docs/develop/retrieval_prodbug_fixes_DESIGN.md		
+not-allowlisted		A	docs/develop/security_prodbug_fixes_DESIGN.md		
+not-allowlisted		A	docs/develop/settings_prodbug_fixes_DESIGN.md		
+not-allowlisted		M	docs/develop/text_sparse_space_migration.md		
+not-allowlisted		M	docs/develop/vision_rag_phase1_audit.md		
+not-allowlisted		M	docs/develop/vision_rag_rebase_prompt.md		
+not-allowlisted		M	docs/develop/vision_rag_section_routing_DESIGN.md		
+not-allowlisted		A	scripts/backfill_vision_page_sizes.py		
+not-allowlisted		A	scripts/ensure_qdrant_filter_indexes.py		
+not-allowlisted		A	scripts/migrate_pb3_text_vectors.py		
+not-allowlisted		A	scripts/reconcile_heading_prefix_sparse.py		
+not-allowlisted		A	scripts/repair_parser_config_ext.py		
+not-allowlisted		A	scripts/repair_toc_availability.py		
+not-allowlisted		M	scripts/verify_vision_rebase.sh		
+not-allowlisted		M	sdk/python/ragflow_sdk/modules/dataset.py		
+not-allowlisted		M	test/testcases/test_http_api/test_session_management/test_session_sdk_routes_unit.py		
+not-allowlisted		M	test/testcases/test_web_api/test_chunk_app/test_chunk_routes_unit.py		
+not-allowlisted		A	test/testcases/test_web_api/test_chunk_app/test_chunk_write_refusals_inv198_unit.py		
+not-allowlisted		A	test/testcases/test_web_api/test_chunk_app/test_retrieval_rerank_fallback_marker_inv197_unit.py		
+not-allowlisted		M	test/testcases/test_web_api/test_dataset_management/test_dataset_sdk_routes_unit.py		
+not-allowlisted		M	test/testcases/test_web_api/test_system_app/test_apps_init_unit.py		
+not-allowlisted		A	web/src/components/llm-setting-items/__tests__/preset-check.test.tsx		
+not-allowlisted		M	web/src/components/llm-setting-items/next.tsx		
+not-allowlisted		M	web/src/components/llm-setting-items/slider.tsx		
+not-allowlisted		A	web/src/constants/__tests__/agent-llm-defaults.test.ts		
+not-allowlisted		A	web/src/constants/__tests__/knowledge-presets.test.ts		
+not-allowlisted		M	web/src/constants/agent.tsx		
+not-allowlisted		M	web/src/constants/knowledge.ts		
+not-allowlisted		M	web/src/interfaces/database/dataset.ts		
+not-allowlisted		M	web/src/locales/de.ts		
+not-allowlisted		M	web/src/locales/en.ts		
+not-allowlisted		A	web/src/pages/chunk/parsed-result/add-knowledge/components/knowledge-chunk/components/chunk-card/__tests__/highlight.test.ts		
+not-allowlisted		M	web/src/pages/chunk/parsed-result/add-knowledge/components/knowledge-chunk/components/chunk-card/index.tsx		
+not-allowlisted		M	web/src/pages/dataset/setting/python/configuration/common-item.tsx		
+not-allowlisted		M	web/src/pages/dataset/setting/python/index.tsx		
+not-allowlisted		M	web/src/pages/next-search/llm-setting-defaults.test.ts		
+not-allowlisted		M	web/src/pages/next-search/llm-setting-defaults.ts		
+not-allowlisted		A	web/src/pages/next-search/search-setting.test.ts		
+not-allowlisted		M	web/src/pages/next-search/search-setting.tsx		

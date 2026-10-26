@@ -1,0 +1,923 @@
+commit 6f5cfe3c610be614ae8ca2e8e441930299774db8
+fix(inv-180..183): Go-lab catalogue batches 2-4 (query, settings, ingestion)
+
+Every fix reproduced by a failing test first; production checked read-only
+before any behaviour became stricter.
+
+- inv-180 (query): F-Q-4 mixed vision settings raise; F-Q-8 stringified
+  sizes; F-Q-9 recovery; F-Q-10 tenant order + multi-tenant parent lookup;
+  F-Q-11 unknown filter method raises, unrun filter keeps scope; F-Q-12
+  non-nesting highlight; F-Q-16 visual-graph neighbours respect doc_ids
+  (live on 2 datasets); F-Q-17 null session ids refused.
+- inv-181 (F-Q-14/15): tokenizer stemming language is per context
+  (ContextVar); task, query, chunk API and migrations use the dataset
+  language.
+- inv-182 (settings): update_dataset refuses before store steps; store
+  failures refuse; vision schema sizes compared and empty-dataset reset;
+  parent-child, auto-metadata, create defaults, audio, typed ext, PATCH
+  ordering, remove_keys, ext flattening, method-change defaults, RAPTOR
+  delete, OCR hint/normalizer fixes.
+- inv-183 (ingestion): partial Docling fails; deterministic DeepDOC
+  sampling/KMeans; disabled docs' vision points unavailable; availability
+  toggles reconcile and skip TOC/compiled rows; TOC snapshot; LLM errors
+  never cached; seeded UMAP, cluster-ordered layers, RAPTOR leaf filter +
+  visible cap; queue failures fail the doc; deletes keep settling docs;
+  OCR image-script override needs corroboration.
+- Repair scripts (dry-run by default): repair_parser_config_ext.py,
+  repair_toc_availability.py.
+
+77 mutants killed; all unit trees green; verify_vision_rebase.sh exit 0.
+Each batch reviewed by codex gpt-5.6-terra (SHIP WITH FIXES; fixes applied).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01AuAwvGyLDNT6DzyzpmPnqQ
+
+
+diff --git a/api/apps/restful_apis/agent_api.py b/api/apps/restful_apis/agent_api.py
+index 73d41eb3e..db65752b6 100644
+--- a/api/apps/restful_apis/agent_api.py
++++ b/api/apps/restful_apis/agent_api.py
+@@ -560,6 +560,10 @@ async def delete_agent_session(tenant_id, agent_id):
+     conv_list = unique_conv_ids
+ 
+     for session_id in conv_list:
++        # Fork (F-Q-17): query() drops None filters; a null id must not pass as owned.
++        if not isinstance(session_id, str) or not session_id.strip():
++            errors.append(f"Invalid session id {session_id!r}")
++            continue
+         conv = await thread_pool_exec(API4ConversationService.query, id=session_id, dialog_id=agent_id)
+         if not conv:
+             errors.append(f"The agent doesn't own the session {session_id}")
+diff --git a/api/apps/restful_apis/chat_api.py b/api/apps/restful_apis/chat_api.py
+index 9e6dd8d50..34cf09fae 100644
+--- a/api/apps/restful_apis/chat_api.py
++++ b/api/apps/restful_apis/chat_api.py
+@@ -1249,6 +1249,11 @@ async def delete_sessions(chat_id):
+         errors = []
+         success_count = 0
+         for sid in unique_ids:
++            # Fork (F-Q-17): query() drops None filters, so a null id matched every
++            # session of the chat and then deleted nothing while reporting success.
++            if not isinstance(sid, str) or not sid.strip():
++                errors.append(f"Invalid session id {sid!r}")
++                continue
+             if not ConversationService.query(id=sid, dialog_id=chat_id):
+                 errors.append(f"The chat doesn't own the session {sid}")
+                 continue
+diff --git a/api/apps/restful_apis/chunk_api.py b/api/apps/restful_apis/chunk_api.py
+index 940714aa4..aaa796194 100644
+--- a/api/apps/restful_apis/chunk_api.py
++++ b/api/apps/restful_apis/chunk_api.py
+@@ -533,7 +533,7 @@ async def retrieval_test(tenant_id, dataset_id=None):
+         return get_error_data_result("`highlight` should be a boolean")
+     include_metadata, metadata_fields = _resolve_reference_metadata(req)
+     try:
+-        tenant_ids = list(set([kb.tenant_id for kb in kbs]))
++        tenant_ids = list(dict.fromkeys(kb.tenant_id for kb in kbs))  # request order, not hash order (F-Q-10)
+         e, kb = KnowledgebaseService.get_by_id(kb_ids[0])
+         if not e:
+             return get_error_data_result(message="Dataset not found!")
+@@ -1175,6 +1175,10 @@ async def add_chunk(tenant_id, dataset_id, document_id):
+         if not all(isinstance(q, str) for q in req["questions"]):
+             return get_error_data_result("`questions` must be a list of strings")
+ 
++    # Fork (F-Q-15): tokenise (tokens, sparse and text-lexical vectors) in the
++    # dataset's language for this request, as ingestion does.
++    _, chunk_kb = KnowledgebaseService.get_by_id(dataset_id)
++    rag_tokenizer.tokenizer.set_language(getattr(chunk_kb, "language", None))
+     chunk_id = xxhash.xxh64((req["content"] + document_id).encode("utf-8")).hexdigest()
+     d = {
+         "id": chunk_id,
+@@ -1338,6 +1342,9 @@ async def update_chunk(tenant_id, dataset_id, document_id, chunk_id):
+             return get_error_data_result(message="`content` is required")
+     else:
+         content = chunk.get("content_with_weight", "")
++    # Fork (F-Q-15): the dataset's language for this request, as ingestion does.
++    _, chunk_kb = KnowledgebaseService.get_by_id(dataset_id)
++    rag_tokenizer.tokenizer.set_language(getattr(chunk_kb, "language", None))
+     d = {"id": chunk_id, "content_with_weight": content}
+     d["content_ltks"] = rag_tokenizer.tokenize(d["content_with_weight"])
+     d["content_sm_ltks"] = rag_tokenizer.fine_grained_tokenize(d["content_ltks"])
+diff --git a/api/apps/restful_apis/dataset_api.py b/api/apps/restful_apis/dataset_api.py
+index 6e224d673..34d3c3aee 100644
+--- a/api/apps/restful_apis/dataset_api.py
++++ b/api/apps/restful_apis/dataset_api.py
+@@ -148,6 +148,13 @@ async def create(tenant_id: str = None):
+     req, err = await validate_and_parse_json_request(request, CreateDatasetReq)
+     if err is not None:
+         return get_error_argument_result(err)
++    # Fork (F-SET-15): only the parser_config keys the client sent may override the
++    # chunk method's and the environment's defaults (get_parser_config). The full dump
++    # carried every ParserConfig default, e.g. vision_sparse_mode="off" over
++    # VISION_SPARSE_MODE, for any create that sent a partial parser_config.
++    sent, _ = await validate_and_parse_json_request(request, CreateDatasetReq, exclude_unset=True)
++    if req.get("parser_config") is not None:
++        req["parser_config"] = (sent or {}).get("parser_config")
+ 
+     try:
+         if not tenant_id:
+diff --git a/api/apps/restful_apis/document_api.py b/api/apps/restful_apis/document_api.py
+index 6211f9396..d6349ca96 100644
+--- a/api/apps/restful_apis/document_api.py
++++ b/api/apps/restful_apis/document_api.py
+@@ -36,6 +36,8 @@ from api.apps.services.document_api_service import (
+     update_chunk_method,
+     update_document_status_only,
+     reset_document_for_reparse,
++    reparse_blocked,
++    apply_document_availability_to_stores,
+     merge_document_parser_config,
+ )
+ from api.db import VALID_FILE_TYPES, FileType
+@@ -303,33 +305,21 @@ async def update_document(tenant_id, dataset_id, document_id):
+     if error_msg:
+         return get_error_data_result(message=error_msg, code=error_code)
+ 
+-    # All validations passed, now perform all updates
+-    # meta_fields provided, then update it
+-    if "meta_fields" in req:
+-        with DocMetadataService.document_metadata_lock(document_id):
+-            metadata_written = DocMetadataService.update_document_metadata(
+-                document_id, update_doc_req.meta_fields
+-            )
+-        if not metadata_written:
+-            return get_error_data_result(message="Failed to update metadata")
+-    # doc name provided from request and diff with existing value, update
+-    if "name" in req and req["name"] != doc.name:
+-        if error := update_document_name_only(document_id, req["name"]):
+-            return error
+-
+     # "parser_id" provided but does not match with existing doc's file type
+     if "parser_id" in req and ((doc.type == FileType.VISUAL and req["parser_id"] != "picture") or (re.search(r"\.(ppt|pptx|pages)$", doc.name) and req["parser_id"] != "presentation")):
+         return get_data_error_result(message="Not supported yet!")
+ 
++    # Fork (F-SET-10/F-OCR-2): decide everything before the first write. The config
++    # used to be written before the reparse precondition could refuse, so a refused
++    # request still changed the stored config, and its retry saw no change and never
++    # reset the document.
+     parser_config_template_group_changed = False
+     parser_config_ocr_override_changed = False
+-    # parser config provided (already validated in UpdateDocumentReq), update it.
+-    # Changing the document-scoped knowledge compilation template group must
+-    # not remove the existing chunks.
++    parser_config_remove_keys = []
++    old_parser_config = dict(doc.parser_config or {})
+     # A parser_config change OR a per-document enrichment-override RESET both go through here (a reset
+     # may arrive with no other parser_config change — e.g. "inherit dataset" for this document).
+     if update_doc_req.parser_config or update_doc_req.parser_config_reset_keys:
+-        old_parser_config = dict(doc.parser_config or {})
+         # Merge submitted values (if any) onto the stored config, then DELETE the requested
+         # enrichment-override keys so the document inherits the dataset again (deep_merge cannot
+         # remove a key by omission).
+@@ -338,7 +328,13 @@ async def update_document(tenant_id, dataset_id, document_id):
+             req.get("parser_config") or {},
+             update_doc_req.parser_config.ext if update_doc_req.parser_config else None,
+         )
++        merged_keys = set(merged_parser_config)
+         DocumentService.apply_enrichment_override_reset(merged_parser_config, update_doc_req.parser_config_reset_keys)
++        # F-SET-12/F-SET-6: the stored row must lose the reset keys and a legacy `ext`
++        # envelope; update_parser_config only adds and overwrites.
++        parser_config_remove_keys = sorted(merged_keys - set(merged_parser_config))
++        if "ext" in old_parser_config:
++            parser_config_remove_keys.append("ext")
+         req["parser_config"] = merged_parser_config
+         parser_config_ocr_override_changed = document_ocr_override_changed(
+             old_parser_config,
+@@ -346,7 +342,36 @@ async def update_document(tenant_id, dataset_id, document_id):
+         )
+         parser_config_template_group_touched = _normalize_parser_config_compilation_template_group_ids(req["parser_config"])
+         parser_config_template_group_changed = parser_config_template_group_touched and _compilation_template_group_id_changed(old_parser_config, req["parser_config"])
+-        DocumentService.update_parser_config(doc.id, req["parser_config"])
++
++    chunk_method = update_doc_req.chunk_method
++    reparse_needed = (
++        "pipeline_id" in req
++        or bool(chunk_method and (doc.parser_id.lower() != chunk_method.lower() or doc.pipeline_id))
++        or parser_config_template_group_changed
++        or parser_config_ocr_override_changed
++    )
++    if reparse_needed and (error := reparse_blocked(doc)):
++        return error
++
++    # All validations passed, now perform all updates
++    # meta_fields provided, then update it
++    if "meta_fields" in req:
++        with DocMetadataService.document_metadata_lock(document_id):
++            metadata_written = DocMetadataService.update_document_metadata(
++                document_id, update_doc_req.meta_fields
++            )
++        if not metadata_written:
++            return get_error_data_result(message="Failed to update metadata")
++    # doc name provided from request and diff with existing value, update
++    if "name" in req and req["name"] != doc.name:
++        if error := update_document_name_only(document_id, req["name"]):
++            return error
++
++    # parser config provided (already validated in UpdateDocumentReq), update it.
++    # Changing the document-scoped knowledge compilation template group must
++    # not remove the existing chunks.
++    if update_doc_req.parser_config or update_doc_req.parser_config_reset_keys:
++        DocumentService.update_parser_config(doc.id, req["parser_config"], remove_keys=parser_config_remove_keys)
+         # Per-doc enrichment override changed on a settled doc → re-enrich WITHOUT a reparse
+         # (refetches the persisted config + guards internally; no-op unless a real change). A reset
+         # (key removed) is a change vs old_parser_config, so this also fires on "inherit".
+@@ -2180,24 +2205,18 @@ async def batch_update_document_status(tenant_id, dataset_id):
+                 has_error = True
+                 continue
+ 
+-            current_status = str(doc.status)
+-            if current_status == status:
+-                result[doc_id] = {"status": status}
+-                continue
+-            if not DocumentService.update_by_id(doc_id, {"status": str(status)}):
++            if str(doc.status) != status and not DocumentService.update_by_id(doc_id, {"status": str(status)}):
+                 result[doc_id] = {"error": "Database error (Document update)!"}
+                 has_error = True
+                 continue
+ 
+-            status_int = int(status)
++            # Fork (F-V-2/F-T-1): the stores are (re)applied even when the stored status
++            # already matches, so a retry after a failed store step reconciles; the TOC row
++            # and compiled products keep their own availability; a vision failure is an error.
++            # Vision points survive a disable for a later re-enable.
+             if getattr(doc, "chunk_num", 0) > 0:
+                 try:
+-                    ok = settings.docStoreConn.update(
+-                        {"doc_id": doc_id},
+-                        {"available_int": status_int},
+-                        search.index_name(kb.tenant_id),
+-                        doc.kb_id,
+-                    )
++                    store_error = apply_document_availability_to_stores(doc_id, kb.tenant_id, doc.kb_id, int(status))
+                 except Exception as exc:
+                     msg = str(exc)
+                     if "3022" in msg:
+@@ -2206,17 +2225,8 @@ async def batch_update_document_status(tenant_id, dataset_id):
+                         result[doc_id] = {"error": f"Document store update failed: {msg}"}
+                     has_error = True
+                     continue
+-                if not ok:
+-                    result[doc_id] = {"error": "Database error (docStore update)!"}
+-                    has_error = True
+-                    continue
+-                # Mirror availability to the vision collection so a disabled doc also
+-                # leaves vision-retrieval scope (chunks survive for later re-enable).
+-                try:
+-                    DocumentService.update_vision_doc_availability(doc_id, kb.tenant_id, doc.kb_id, status_int)
+-                except Exception as exc:
+-                    logging.exception("Vision availability update failed for doc %s", doc_id)
+-                    result[doc_id] = {"error": f"Vision availability update failed: {exc}"}
++                if store_error:
++                    result[doc_id] = {"error": store_error}
+                     has_error = True
+                     continue
+             result[doc_id] = {"status": status}
+diff --git a/api/apps/services/dataset_api_service.py b/api/apps/services/dataset_api_service.py
+index 094965270..6eac89516 100644
+--- a/api/apps/services/dataset_api_service.py
++++ b/api/apps/services/dataset_api_service.py
+@@ -322,6 +322,105 @@ def _dataset_ext_fields(ext) -> tuple[dict, str | None]:
+     return accepted, None
+ 
+ 
++def _auto_metadata_parser_fields(auto_meta: dict) -> dict:
++    """Fork (F-SET-14): the validated AutoMetadataConfig has `metadata` and
++    `built_in_metadata` (as the dedicated auto-metadata route maps them). The old
++    mapping read `fields`/`enabled`, which the model never has, so every request
++    stored an empty schema and switched metadata on."""
++    return {key: auto_meta[key] for key in ("metadata", "built_in_metadata") if auto_meta.get(key) is not None}
++
++
++def _vision_schema_settings(cfg: dict) -> tuple:
++    """The settings a dataset's per-KB vision collection is built for."""
++    from rag.utils.vision_rag import vision_quantization
++
++    return (
++        bool(cfg.get("enable_vision_rag")),
++        str(cfg.get("vision_retrieval_id") or "").split("@")[0],
++        vision_quantization(cfg),
++        cfg.get("vision_sparse_mode", "off"),
++        cfg.get("vision_sparse_model_id", ""),
++    )
++
++
++def _apply_vision_store_changes(tenant_id: str, dataset_id: str, kb, old_cfg: dict, new_cfg: dict) -> str | None:
++    """Apply a dataset's vision-setting change to its collections; an error refuses the update.
++
++    Fork (F-SET-9/16/17): runs after every refusal of update_dataset, and a failed store
++    step refuses the update instead of saving the new settings over unchanged vectors.
++    """
++    from rag.utils.vision_rag import vision_quantization, vision_token_pool
++
++    store = settings.docStoreConn
++    per_kb_collection = vision_index_name(tenant_id, dataset_id)
++    old_vision = bool(old_cfg.get("enable_vision_rag", False))
++    new_vision = bool(new_cfg.get("enable_vision_rag", False))
++
++    # F-SET-17: an empty dataset whose vision settings change gets a fresh per-KB
++    # collection at its next ingest. A collection left from earlier settings (another
++    # model's dimensions, quantization or sparse space) would otherwise be reused.
++    # Only this dataset's own collection, never the legacy tenant-wide one.
++    if new_vision and kb.chunk_num == 0 and _vision_schema_settings(old_cfg) != _vision_schema_settings(new_cfg) \
++            and hasattr(store, "drop_vision_idx_if_empty"):
++        # chunk_num stays 0 during a first ingest, which creates the collection just before
++        # writing its points: never reset it under a running parse.
++        active = DocumentService.query(kb_id=dataset_id, run=TaskStatus.RUNNING) or \
++            DocumentService.query(kb_id=dataset_id, run=TaskStatus.SCHEDULE)
++        if active:
++            return "Vision settings cannot change while a document of this dataset is being parsed; retry when the parse has finished."
++        try:
++            dropped = store.drop_vision_idx_if_empty(per_kb_collection)
++        except Exception as exc:
++            return f"Vision settings were not applied: the dataset's vision collection {per_kb_collection} could not be reset ({exc})."
++        logging.info("Vision settings changed on empty dataset %s: per-KB collection %s reset=%s", dataset_id, per_kb_collection, dropped)
++        return None
++
++    if not old_vision:
++        return None
++
++    # Apply a vision quantization change IN PLACE: Qdrant rebuilds the quantized index
++    # from the stored full-precision vectors, so no re-embedding is needed. Quantization
++    # is collection-level, so only this KB's own per-KB collection is touched, never the
++    # shared legacy tenant-wide one; legacy-only KBs adopt it on re-ingest.
++    old_quant = vision_quantization(old_cfg)
++    new_quant = vision_quantization(new_cfg)
++    if new_quant != old_quant and hasattr(store, "set_vision_quantization"):
++        try:
++            applied = bool(store.set_vision_quantization(per_kb_collection, new_quant))
++        except Exception as exc:
++            logging.exception("Failed to apply vision quantization '%s' for dataset %s in %s", new_quant, dataset_id, per_kb_collection)
++            return f"Vision quantization '{new_quant}' was not applied to {per_kb_collection} ({exc})."
++        logging.info("Vision quantization changed for dataset %s (%s -> %s): per-KB in-place update applied=%s", dataset_id, old_quant, new_quant, applied)
++
++    # Wipe sparse vectors when the sparse model changes (different vocab sizes are
++    # incompatible). Last, because it cannot be undone: a reversible step that fails
++    # above refuses the update before any vector is lost.
++    old_sparse_key = (old_cfg.get("vision_sparse_mode", "off"), old_cfg.get("vision_sparse_model_id", ""))
++    new_sparse_key = (
++        new_cfg.get("vision_sparse_mode", old_sparse_key[0]),
++        new_cfg.get("vision_sparse_model_id", old_sparse_key[1]),
++    )
++    if new_sparse_key != old_sparse_key:
++        cleared = 0
++        for collection_name in (per_kb_collection, vision_index_name(tenant_id)):
++            try:
++                cleared += int(store.delete_sparse_vectors_by_kb(collection_name, dataset_id) or 0)
++            except Exception as exc:
++                logging.exception("Failed to clear sparse vectors for dataset %s in %s", dataset_id, collection_name)
++                return (f"Vision sparse settings were not applied: clearing the old sparse vectors in {collection_name} "
++                        f"failed ({exc}); {cleared} sparse vector(s) were already cleared, retry to finish.")
++        logging.info("Sparse model changed for dataset %s (%s -> %s): cleared %d sparse vectors", dataset_id, old_sparse_key, new_sparse_key, cleared)
++
++    # Token pooling changes what is WRITTEN at ingest time and cannot be applied
++    # retroactively: it only affects newly indexed documents.
++    if vision_token_pool(new_cfg) != vision_token_pool(old_cfg):
++        logging.info(
++            "Vision token pool changed for dataset %s (%s -> %s): applies to newly indexed documents only; re-ingest existing docs to take effect.",
++            dataset_id, vision_token_pool(old_cfg), vision_token_pool(new_cfg),
++        )
++    return None
++
++
+ def _merge_parser_config(stored: dict | None, incoming: dict) -> dict:
+     """Normalize legacy storage before applying the operator's new values."""
+     normalized_stored = _flatten_parser_config_ext(deep_merge({}, stored or {}))
+@@ -354,21 +453,9 @@ async def create_dataset(tenant_id: str, req: dict):
+     # Map auto_metadata_config (if provided) into parser_config structure
+     auto_meta = req.pop("auto_metadata_config", {})
+     if auto_meta:
+-        parser_cfg = req.get("parser_config") or {}
+-        fields = []
+-        for f in auto_meta.get("fields", []):
+-            fields.append(
+-                {
+-                    "name": f.get("name", ""),
+-                    "type": f.get("type", ""),
+-                    "description": f.get("description"),
+-                    "examples": f.get("examples"),
+-                    "restrict_values": f.get("restrict_values", False),
+-                }
+-            )
+-        parser_cfg["metadata"] = fields
+-        parser_cfg["enable_metadata"] = auto_meta.get("enabled", True)
+-        req["parser_config"] = parser_cfg
++        auto_fields = _auto_metadata_parser_fields(auto_meta)
++        if auto_fields:
++            req["parser_config"] = {**(req.get("parser_config") or {}), **auto_fields}
+     if req.get("parser_config"):
+         req["parser_config"] = _flatten_parser_config_ext(req["parser_config"])
+     req.update(ext_fields)
+@@ -444,9 +531,11 @@ def _delete_datasets_sync(tenant_id: str, ids: list = None, delete_all: bool = F
+             {"status": TaskStatus.CANCEL},
+         )
+ 
++        settling = False
+         for doc in DocumentService.query(kb_id=kb_id):
+             if not DocumentService.remove_document(doc, tenant_id):
+-                errors.append(f"Remove document '{doc.id}' error for dataset '{kb_id}'")
++                settling = True
++                errors.append(f"Document '{doc.id}' of dataset '{kb_id}' {DocumentService.removal_failure_reason(doc.id)}")
+                 continue
+             f2d = File2DocumentService.get_by_document_id(doc.id)
+             if f2d:
+@@ -466,6 +555,11 @@ def _delete_datasets_sync(tenant_id: str, ids: list = None, delete_all: bool = F
+                     kb_id,
+                 )
+             File2DocumentService.delete_by_document_id(doc.id)
++        if settling:
++            # Fork (F-L-4): a document's workers are still settling (invariant 170). Dropping
++            # the indexes and the dataset now would orphan its row and its in-flight writes;
++            # keep the dataset so a retry finishes the delete.
++            continue
+         FileService.filter_delete([File.source_type == FileSource.KNOWLEDGEBASE, File.type == "folder", File.name == kb.name])
+ 
+         # Drop index for this dataset
+@@ -483,14 +577,14 @@ def _delete_datasets_sync(tenant_id: str, ids: list = None, delete_all: bool = F
+                 if settings.docStoreConn.index_exist(per_kb_v, ""):
+                     settings.docStoreConn.delete_idx(per_kb_v, "")
+             except Exception:
+-                pass
++                logging.exception("delete_datasets: dropping vision collection %s failed", per_kb_v)
+             # Legacy tenant-wide collection: delete this KB's points only
+             legacy_v = vision_index_name(kb.tenant_id)
+             try:
+                 if settings.docStoreConn.index_exist(legacy_v, kb_id):
+                     settings.docStoreConn.delete({"kb_id": kb_id}, legacy_v, kb_id)
+             except Exception:
+-                pass
++                logging.exception("delete_datasets: removing dataset %s from legacy vision collection %s failed", kb_id, legacy_v)
+         except Exception as e:
+             errors.append(f"Failed to drop index for dataset {kb_id}: {e}")
+ 
+@@ -615,21 +709,7 @@ async def update_dataset(tenant_id: str, dataset_id: str, req: dict):
+     # Map auto_metadata_config into parser_config if present
+     auto_meta = req.pop("auto_metadata_config", {})
+     if auto_meta:
+-        parser_cfg = req.get("parser_config") or {}
+-        fields = []
+-        for f in auto_meta.get("fields", []):
+-            fields.append(
+-                {
+-                    "name": f.get("name", ""),
+-                    "type": f.get("type", ""),
+-                    "description": f.get("description"),
+-                    "examples": f.get("examples"),
+-                    "restrict_values": f.get("restrict_values", False),
+-                }
+-            )
+-        parser_cfg["metadata"] = fields
+-        parser_cfg["enable_metadata"] = auto_meta.get("enabled", True)
+-        req["parser_config"] = parser_cfg
++        req["parser_config"] = {**(req.get("parser_config") or {}), **_auto_metadata_parser_fields(auto_meta)}
+ 
+     # Merge ext fields with req
+     req.update(ext_fields)
+@@ -643,15 +723,21 @@ async def update_dataset(tenant_id: str, dataset_id: str, req: dict):
+         del req["connectors"]
+ 
+     if req.get("parser_config"):
+-        # Flatten parent_child config into children_delimiter for the execution layer
+-        pc = req["parser_config"].get("parent_child", {})
+-        if pc.get("use_parent_child"):
+-            req["parser_config"]["children_delimiter"] = pc.get("children_delimiter", "\n")
+-            req["parser_config"]["enable_children"] = pc.get("use_parent_child", True)
+-        else:
+-            req["parser_config"]["children_delimiter"] = ""
+-            req["parser_config"]["enable_children"] = False
+-            req["parser_config"]["parent_child"] = {}
++        # Flatten parent_child config into children_delimiter for the execution layer.
++        # Fork (F-SET-5): only when the request is about child chunking (parent_child or
++        # enable_children); a partial update about something else must not switch the stored
++        # parent-child chunking off. The settings page sends enable_children=false with
++        # children_delimiter "\n" and no parent_child when it switches child chunking off,
++        # and naive.chunk reads children_delimiter alone, so the server must clear it.
++        if "parent_child" in req["parser_config"] or "enable_children" in req["parser_config"]:
++            pc = req["parser_config"].get("parent_child") or {}
++            if pc.get("use_parent_child"):
++                req["parser_config"]["children_delimiter"] = pc.get("children_delimiter", "\n")
++                req["parser_config"]["enable_children"] = pc.get("use_parent_child", True)
++            else:
++                req["parser_config"]["children_delimiter"] = ""
++                req["parser_config"]["enable_children"] = False
++                req["parser_config"]["parent_child"] = {}
+ 
+         req["parser_config"] = _merge_parser_config(
+             kb.parser_config, req["parser_config"]
+@@ -677,88 +763,8 @@ async def update_dataset(tenant_id: str, dataset_id: str, req: dict):
+                     f"Delete all documents first or create a new dataset."
+                 )
+ 
+-        # Wipe sparse vectors when sparse model changes (different vocab sizes are incompatible)
+-        if old_vision:
+-            old_cfg = kb.parser_config or {}
+-            new_cfg = req["parser_config"]
+-            old_sparse_key = (
+-                old_cfg.get("vision_sparse_mode", "off"),
+-                old_cfg.get("vision_sparse_model_id", ""),
+-            )
+-            new_sparse_key = (
+-                new_cfg.get("vision_sparse_mode", old_sparse_key[0]),
+-                new_cfg.get("vision_sparse_model_id", old_sparse_key[1]),
+-            )
+-            if new_sparse_key != old_sparse_key:
+-                cleared = 0
+-                for collection_name in (
+-                    vision_index_name(tenant_id, dataset_id),
+-                    vision_index_name(tenant_id),
+-                ):
+-                    try:
+-                        cleared += int(
+-                            settings.docStoreConn.delete_sparse_vectors_by_kb(
+-                                collection_name,
+-                                dataset_id,
+-                            )
+-                            or 0
+-                        )
+-                    except Exception:
+-                        logging.exception(
+-                            "Failed to clear sparse vectors for dataset %s in %s",
+-                            dataset_id,
+-                            collection_name,
+-                        )
+-                logging.info(
+-                    "Sparse model changed for dataset %s (%s -> %s): cleared %d sparse vectors",
+-                    dataset_id,
+-                    old_sparse_key,
+-                    new_sparse_key,
+-                    cleared,
+-                )
+-
+-            # Apply a vision quantization change IN PLACE — Qdrant rebuilds the
+-            # quantized index from the stored full-precision vectors, so no
+-            # re-embedding / re-ingestion is needed. Reversible none<->int8<->binary.
+-            from rag.utils.vision_rag import vision_quantization, vision_token_pool
+-
+-            old_quant = vision_quantization(old_cfg)
+-            new_quant = vision_quantization(new_cfg)
+-            if new_quant != old_quant and hasattr(settings.docStoreConn, "set_vision_quantization"):
+-                # Quantization is COLLECTION-level in Qdrant, so only touch this KB's
+-                # OWN per-KB vision collection — NEVER the shared legacy tenant-wide
+-                # collection, which would change quantization for every KB still backed
+-                # by it. KBs whose vision data lives only in the legacy collection
+-                # (pre per-KB-collection ingests) can't be per-dataset quantized; they
+-                # adopt it on re-ingest into a per-KB collection (created with the mode).
+-                per_kb_collection = vision_index_name(tenant_id, dataset_id)
+-                applied = False
+-                try:
+-                    applied = bool(settings.docStoreConn.set_vision_quantization(per_kb_collection, new_quant))
+-                except Exception:
+-                    logging.exception(
+-                        "Failed to apply vision quantization '%s' for dataset %s in %s",
+-                        new_quant,
+-                        dataset_id,
+-                        per_kb_collection,
+-                    )
+-                logging.info(
+-                    "Vision quantization changed for dataset %s (%s -> %s): per-KB in-place update applied=%s",
+-                    dataset_id,
+-                    old_quant,
+-                    new_quant,
+-                    applied,
+-                )
+-
+-            # Token pooling changes what is WRITTEN at ingest time and cannot be
+-            # applied retroactively — it only affects newly indexed documents.
+-            if vision_token_pool(new_cfg) != vision_token_pool(old_cfg):
+-                logging.info(
+-                    "Vision token pool changed for dataset %s (%s -> %s): applies to newly indexed documents only; re-ingest existing docs to take effect.",
+-                    dataset_id,
+-                    vision_token_pool(old_cfg),
+-                    vision_token_pool(new_cfg),
+-                )
++        # Fork (F-SET-9): the vision store steps run after every refusal below
++        # (_apply_vision_store_changes), so a refused update changes nothing.
+ 
+     if (chunk_method := req.get("parser_id")) and chunk_method != kb.parser_id:
+         if not req.get("parser_config"):
+@@ -804,10 +810,17 @@ async def update_dataset(tenant_id: str, dataset_id: str, req: dict):
+         else:
+             req["tenant_embd_id"] = resolve_model_id(tenant_id, LLMType.EMBEDDING, req["embd_id"])
+ 
+-    if "pagerank" in req and req["pagerank"] != kb.pagerank:
+-        if os.environ.get("DOC_ENGINE", "elasticsearch") == "infinity":
+-            return False, "'pagerank' can only be set when doc_engine is elasticsearch"
++    pagerank_changed = "pagerank" in req and req["pagerank"] != kb.pagerank
++    if pagerank_changed and os.environ.get("DOC_ENGINE", "elasticsearch") == "infinity":
++        return False, "'pagerank' can only be set when doc_engine is elasticsearch"
++
++    # Every refusal is above this line; the store steps follow, then the row write.
++    if isinstance(req.get("parser_config"), dict):
++        store_err = _apply_vision_store_changes(tenant_id, dataset_id, kb, kb.parser_config or {}, req["parser_config"])
++        if store_err:
++            return False, store_err
+ 
++    if pagerank_changed:
+         if req["pagerank"] > 0:
+             from rag.nlp import search
+ 
+diff --git a/api/apps/services/document_api_service.py b/api/apps/services/document_api_service.py
+index 60dc125ab..1c7f05635 100644
+--- a/api/apps/services/document_api_service.py
++++ b/api/apps/services/document_api_service.py
+@@ -28,12 +28,26 @@ from api.utils.validation_utils import UpdateDocumentReq
+ from rag.nlp import rag_tokenizer, search
+ 
+ 
++def flatten_document_parser_config_ext(parser_config):
++    """Fork (F-SET-6): fold a literal `ext` envelope into the top level, as the dataset
++    path does (_flatten_parser_config_ext). The executor reads top-level keys only, so a
++    stored `ext` was dead, and could disagree with them. Top-level values win."""
++    flat = dict(parser_config or {})
++    ext = flat.pop("ext", None)
++    if isinstance(ext, dict):
++        flat = {**ext, **flat}
++    return flat
++
++
+ def merge_document_parser_config(existing, submitted, validated_ext=None):
+     """Merge a partial document parser update without dropping stored knobs."""
+ 
+     incoming = dict(submitted or {})
+-    incoming.update(validated_ext or {})
+-    return deep_merge(existing or {}, incoming)
++    submitted_ext = incoming.pop("ext", None)
++    # The submitted envelope's values are this request's choice: they override the
++    # stored top level, unlike a stored legacy `ext`.
++    incoming.update(validated_ext if validated_ext is not None else (submitted_ext if isinstance(submitted_ext, dict) else {}))
++    return deep_merge(flatten_document_parser_config_ext(existing), incoming)
+ 
+ 
+ def update_document_name_only(document_id, req_doc_name):
+@@ -100,8 +114,25 @@ def update_chunk_method(req, doc, tenant_id):
+         if result:
+             return result
+     if not req.get("parser_config"):
+-        req["parser_config"] = get_parser_config(req["chunk_method"], req.get("parser_config"))
+-        DocumentService.update_parser_config(doc.id, req["parser_config"])
++        # Fork (F-SET-1): add the new method's defaults only for keys the document does
++        # not have. Writing the defaults over the stored config reset vision, layout,
++        # chunk size, RAPTOR and GraphRAG to method defaults on any chunk_method PATCH.
++        defaults = get_parser_config(req["chunk_method"], None) or {}
++        req["parser_config"] = deep_merge(defaults, flatten_document_parser_config_ext(doc.parser_config))
++        DocumentService.update_parser_config(doc.id, req["parser_config"], remove_keys=["ext"] if "ext" in (doc.parser_config or {}) else None)
++    return None
++
++
++def reparse_blocked(doc):
++    """The reparse precondition: an error result when the prior parse is still active or
++    being cleaned, else None. Callers check it before their first write (F-SET-10)."""
++    old_tasks = list(TaskService.query(doc_id=doc.id))
++    if str(doc.run) in (TaskStatus.RUNNING.value, TaskStatus.SCHEDULE.value) or (
++        str(doc.run) in (TaskStatus.FAIL.value, TaskStatus.CANCEL.value) and old_tasks
++    ):
++        return get_error_data_result(
++            message="The prior parse is still active or being cleaned; stop it and wait before reparsing."
++        )
+     return None
+ 
+ 
+@@ -122,13 +153,8 @@ def reset_document_for_reparse(doc, tenant_id, parser_id=None, pipeline_id=None)
+         None if successful, or an error result dictionary if failed.
+     """
+ 
+-    old_tasks = list(TaskService.query(doc_id=doc.id))
+-    if str(doc.run) in (TaskStatus.RUNNING.value, TaskStatus.SCHEDULE.value) or (
+-        str(doc.run) in (TaskStatus.FAIL.value, TaskStatus.CANCEL.value) and old_tasks
+-    ):
+-        return get_error_data_result(
+-            message="The prior parse is still active or being cleaned; stop it and wait before reparsing."
+-        )
++    if error := reparse_blocked(doc):
++        return error
+ 
+     # Build update fields
+     update_fields = {
+@@ -195,19 +221,38 @@ def update_document_status_only(status: int, doc, kb):
+     Returns:
+         None if successful, or an error result dictionary if failed.
+     """
+-    if doc.status is None or (int(doc.status) != status):
+-        try:
++    try:
++        if doc.status is None or (int(doc.status) != status):
+             if not DocumentService.update_by_id(doc.id, {"status": str(status)}):
+                 return get_error_data_result(message="Database error (Document update)!")
+-            settings.docStoreConn.update(
+-                {"doc_id": doc.id, "must_not": {"exists": "compile_kwd"}},
+-                {"available_int": status},
+-                search.index_name(kb.tenant_id),
+-                doc.kb_id,
+-            )
+-            DocumentService.update_vision_doc_availability(doc.id, kb.tenant_id, doc.kb_id, status)
+-        except Exception as e:
+-            return server_error_response(e)
++        # Fork (F-V-2): the stores are (re)applied even when the stored status already
++        # matches, so a retry after a failed store step reconciles instead of returning
++        # success over stale points; a store failure is an error, not ignored.
++        if error := apply_document_availability_to_stores(doc.id, kb.tenant_id, doc.kb_id, status):
++            return get_error_data_result(message=error)
++        return None
++    except Exception as e:
++        return server_error_response(e)
++
++
++# Fork (F-T-1): rows a document toggle must never touch. The TOC row is stored at
++# available_int 0 (it is read by doc_id + toc_kwd, never retrieved as evidence), and
++# compiled products keep their own availability.
++DOCUMENT_TOGGLE_EXCLUDED_FIELDS = ["compile_kwd", "toc_kwd"]
++
++
++def apply_document_availability_to_stores(doc_id, tenant_id, kb_id, status):
++    """Set a document's text and vision availability; an error message when a store fails."""
++    text_updated = settings.docStoreConn.update(
++        {"doc_id": doc_id, "must_not": {"exists": DOCUMENT_TOGGLE_EXCLUDED_FIELDS}},
++        {"available_int": status},
++        search.index_name(tenant_id),
++        kb_id,
++    )
++    if text_updated is False:
++        return "Text index updating failure (document availability); retry to reconcile."
++    if not DocumentService.update_vision_doc_availability(doc_id, tenant_id, kb_id, status):
++        return "Vision index updating failure (document availability); retry to reconcile."
+     return None
+ 
+ 
+diff --git a/api/apps/services/file_api_service.py b/api/apps/services/file_api_service.py
+index f3060741a..595e5fc28 100644
+--- a/api/apps/services/file_api_service.py
++++ b/api/apps/services/file_api_service.py
+@@ -233,6 +233,9 @@ async def delete_files(uid: str, file_ids: list, auth_header: str = ""):
+     """
+     errors: list[str] = []
+     success_count = 0
++    # Files/folders kept because a document could not be removed (F-L-4). A list, not a set: a
++    # file listed directly AND inside a listed folder must still count for that folder.
++    kept_while_settling: list[str] = []
+ 
+     def _get_space_uuid_by_name(tenant_id, space_name, authorization):
+         """Get space UUID by space name from Go backend"""
+@@ -315,13 +318,11 @@ async def delete_files(uid: str, file_ids: list, auth_header: str = ""):
+             return False
+ 
+     def _delete_single_file(file) -> int:
+-        try:
+-            if file.location:
+-                settings.STORAGE_IMPL.rm(file.parent_id, file.location)
+-        except Exception as e:
+-            logger.exception(f"Fail to remove object: {file.parent_id}/{file.location}")
+-            errors.append(f"Failed to remove object {file.parent_id}/{file.location}: {e}")
+-
++        # Fork (F-L-4): the linked documents go first. remove_document answers False
++        # while a document's workers are still settling (invariant 170); the blob, the
++        # links and the file row must then stay, or the document is left CANCELed with
++        # no file to reparse and no way to finish the delete.
++        settling = False
+         informs = File2DocumentService.get_by_file_id(file.id)
+         for inform in informs:
+             doc_id = inform.document_id
+@@ -336,7 +337,18 @@ async def delete_files(uid: str, file_ids: list, auth_header: str = ""):
+                 continue
+ 
+             if not DocumentService.remove_document(doc, tenant_id):
+-                errors.append(f"Failed to remove document {doc_id} for file {file.id}")
++                settling = True
++                errors.append(f"Document {doc_id} of file {file.id} {DocumentService.removal_failure_reason(doc_id)}")
++        if settling:
++            kept_while_settling.append(file.id)
++            return 0
++
++        try:
++            if file.location:
++                settings.STORAGE_IMPL.rm(file.parent_id, file.location)
++        except Exception as e:
++            logger.exception(f"Fail to remove object: {file.parent_id}/{file.location}")
++            errors.append(f"Failed to remove object {file.parent_id}/{file.location}: {e}")
+ 
+         try:
+             File2DocumentService.delete_by_file_id(file.id)
+@@ -396,21 +408,31 @@ async def delete_files(uid: str, file_ids: list, auth_header: str = ""):
+             current_space_name = folder.name
+             logger.info(f"Processing space folder '{folder.name}' - will delete all skill indexes within")
+ 
+-        if is_skill_folder and current_space_name and not is_space_folder:
+-            logger.info(f"Deleting skill index for skill '{folder.name}' in space '{current_space_name}'")
+-            index_deleted = _delete_skill_index(tenant_id, current_space_name, folder.name, auth_header)
+-            if not index_deleted:
+-                logger.error(f"Aborting folder deletion due to index deletion failure: folder={folder.name}, space={current_space_name}")
+-                errors.append(f"Failed to delete skill index for folder '{folder.name}' in space '{current_space_name}'. Folder deletion aborted to prevent orphaned indexes.")
+-                return deleted
+         sub_files = FileService.list_all_files_by_parent_id(folder.id)
+         logger.info(f"Folder '{folder.name}': found {len(sub_files)} children to delete")
+ 
++        kept_before = len(kept_while_settling)
+         for sub_file in sub_files:
+             if sub_file.type == FileType.FOLDER.value:
+                 deleted += _delete_folder_recursive(sub_file, tenant_id)
+             else:
+                 deleted += _delete_single_file(sub_file)
++        if len(kept_while_settling) > kept_before:
++            # Fork (F-L-4): a file below was kept because its document could not be
++            # removed yet; removing the folder row, its skill index or its storage
++            # bucket would orphan it.
++            kept_while_settling.append(folder.id)
++            return deleted
++
++        # Fork (F-L-4): after the children, so a kept child never loses its skill index. If
++        # the index delete fails, the folder row stays and a retry repeats it.
++        if is_skill_folder and current_space_name and not is_space_folder:
++            logger.info(f"Deleting skill index for skill '{folder.name}' in space '{current_space_name}'")
++            index_deleted = _delete_skill_index(tenant_id, current_space_name, folder.name, auth_header)
++            if not index_deleted:
++                logger.error(f"Aborting folder deletion due to index deletion failure: folder={folder.name}, space={current_space_name}")
++                errors.append(f"Failed to delete skill index for folder '{folder.name}' in space '{current_space_name}'. Folder deletion aborted to prevent orphaned indexes.")
++                return deleted
+         try:
+             FileService.delete(folder)
+         except Exception as e:
+diff --git a/api/utils/api_utils.py b/api/utils/api_utils.py
+index 9cfe5f874..f20b0e514 100644
+--- a/api/utils/api_utils.py
++++ b/api/utils/api_utils.py
+@@ -524,8 +524,13 @@ def get_parser_config(chunk_method, parser_config):
+         },
+         "email": None,
+         "picture": None,
++        # Fork (F-SET-11): validation accepts (and AURAL documents require) "audio", but it
++        # had no entry, so every audio dataset create failed with KeyError 'audio'.
++        "audio": None,
+     }
+ 
++    if chunk_method not in key_mapping:
++        raise ValueError(f"Unknown chunk method '{chunk_method}'.")
+     default_config = key_mapping[chunk_method]
+ 
+     # If no parser_config provided, return default merged with base defaults
+diff --git a/api/utils/validation_utils.py b/api/utils/validation_utils.py
+index d49b10b49..84b5987f3 100644
+--- a/api/utils/validation_utils.py
++++ b/api/utils/validation_utils.py
+@@ -554,7 +554,9 @@ class ParserConfig(Base):
+     image_context_size: Annotated[int | None, Field(default=None, exclude_if=lambda value: value is None, ge=0)]
+     table_context_size: Annotated[int | None, Field(default=None, exclude_if=lambda value: value is None, ge=0)]
+     image_table_context_window: Annotated[int | None, Field(default=None, exclude_if=lambda value: value is None, ge=0)]
+-    overlapped_percent: Annotated[int | None, Field(default=None, exclude_if=lambda value: value is None, ge=0, le=100)]
++    # Fork (F-SET-2): a number in [0, 100]. The UI sends a fraction (0..0.3); the runtime
++    # (normalize_overlapped_percent) accepts both scales, so the typed model must too.
++    overlapped_percent: Annotated[int | float | None, Field(default=None, exclude_if=lambda value: value is None, ge=0, le=100)]
+     mineru_parse_method: Annotated[Literal["auto", "txt", "ocr"] | None, Field(default=None, exclude_if=lambda value: value is None)]
+     mineru_formula_enable: Annotated[bool | None, Field(default=None, exclude_if=lambda value: value is None)]
+     mineru_table_enable: Annotated[bool | None, Field(default=None, exclude_if=lambda value: value is None)]
+@@ -656,11 +658,20 @@ class ParserConfig(Base):
+             out[k] = "indexing" if val == "vectorize" else val
+         return out
+ 
+-    @model_validator(mode="after")
+-    def validate_vision_selection(self):
+-        if self.enable_vision_rag and not (self.vision_retrieval_id or self.tenant_vision_retrieval_id):
+-            raise ValueError("vision_retrieval_id or tenant_vision_retrieval_id is required when enable_vision_rag is true")
+-        return self
++    @field_validator("ext", mode="after")
++    @classmethod
++    def validate_typed_ext_fields(cls, v: dict) -> dict:
++        # Fork (F-SET-2): the services flatten `ext` over the validated keys, so a value
++        # for a typed field must pass the same check here; unknown keys stay allowed
++        # (invariant 164c: ext is the UI's envelope for runtime-only knobs).
++        typed = {key: value for key, value in (v or {}).items() if key in cls.model_fields and key != "ext"}
++        if typed:
++            cls.model_validate(typed)
++        return v
++
++    # Fork (F-SET-3): the "vision needs a model" check moved to CreateDatasetReq. Here it
++    # refused partial updates ({"enable_vision_rag": true}) whose stored config has the
++    # model; update_dataset re-checks the merged config (_verify_vision_retrieval_selection).
+ 
+     @field_validator("compilation_template_group_id", mode="before")
+     @classmethod
+@@ -767,6 +778,14 @@ class CreateDatasetReq(Base):
+     auto_metadata_config: Annotated[AutoMetadataConfig | None, Field(default=None)]
+     ext: Annotated[dict, Field(default={})]
+ 
++    @model_validator(mode="after")
++    def validate_vision_selection(self):
++        # A create carries the whole config, so vision needs its model here (F-SET-3).
++        cfg = self.parser_config
++        if cfg is not None and cfg.enable_vision_rag and not (cfg.vision_retrieval_id or cfg.tenant_vision_retrieval_id):
++            raise ValueError("vision_retrieval_id or tenant_vision_retrieval_id is required when enable_vision_rag is true")
++        return self
++
+     @field_validator("pipeline_id", mode="before")
+     @classmethod
+     def handle_pipeline_id(cls, v: str | None, info: ValidationInfo):
+@@ -1056,6 +1075,12 @@ class UpdateDatasetReq(CreateDatasetReq):
+     language: Annotated[str | None, Field(default=None, max_length=32)]
+     connectors: Annotated[list[dict[str, Any]], Field(default_factory=list)]
+ 
++    @model_validator(mode="after")
++    def validate_vision_selection(self):
++        # An update is partial: the stored config may hold the model. update_dataset
++        # checks the merged config instead (_verify_vision_retrieval_selection, F-SET-3).
++        return self
++
+     @field_validator("dataset_id", mode="before")
+     @classmethod
+     def validate_dataset_id(cls, v: Any) -> str:

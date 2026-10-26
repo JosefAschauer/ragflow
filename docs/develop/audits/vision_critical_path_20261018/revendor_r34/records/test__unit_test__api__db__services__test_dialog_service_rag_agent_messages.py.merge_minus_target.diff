@@ -1,0 +1,16 @@
+--- a/test/unit_test/api/db/services/test_dialog_service_rag_agent_messages.py
++++ b/test/unit_test/api/db/services/test_dialog_service_rag_agent_messages.py
+@@ -268,6 +268,7 @@
+     assert [r.getMessage().split(":", 1)[0] for r in caplog.records
+             if "are not applied to answers that cite or to grounding" in r.getMessage()] == [
+         "Removed presence_penalty=0.5, frequency_penalty=0.5"]
++<<<<<<< target
+ 
+ 
+ @pytest.mark.p2
+@@ -346,3 +347,5 @@
+ 
+     events = _drive_stream_relay(monkeypatch, outer)
+     assert any(e.get("answer") == "The model's own answer." and not e.get("final") for e in events)
++=======
++>>>>>>> lab

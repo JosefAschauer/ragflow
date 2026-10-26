@@ -1,0 +1,68 @@
+--- a/test/unit_test/api/db/joint_services/test_tenant_model_service.py
++++ b/test/unit_test/api/db/joint_services/test_tenant_model_service.py
+@@ -159,6 +159,65 @@
+ 
+     assert config["model_type"] == "chat"
+     assert calls == [("tenant-1", "chat", "chat-model@VLLM")]
++
++
++def _default_lookup(monkeypatch, tenant, by_id=None):
++    tenant_model_service = _load_tenant_model_service(monkeypatch)
++    calls = []
++    monkeypatch.setattr(tenant_model_service.TenantService, "get_by_id", lambda _tid: (True, tenant))
++    monkeypatch.setattr(tenant_model_service, "get_model_config_by_id",
++                        lambda tid, mt, mid: calls.append(("by_id", tid, mt, mid)) or by_id or {"llm_name": "by-id"})
++    monkeypatch.setattr(tenant_model_service, "resolve_model_config",
++                        lambda tid, mt, ref: calls.append(("by_ref", tid, mt, ref)) or {"llm_name": ref})
++    return tenant_model_service, calls
++
++
++def _tenant(**fields):
++    base = dict(tenant_embd_id=None, embd_id="", vision_retrieval_id="", asr_id="", tenant_img2txt_id=None, img2txt_id="",
++                tenant_llm_id=None, llm_id="", tenant_rerank_id=None, rerank_id="", vision_rerank_id="", tenant_tts_id=None,
++                tts_id="")
++    base.update(fields)
++    return SimpleNamespace(**base)
++
++
++# Go-lab register RC-23: the image2text default is the tenant's img2txt default (the VISION arm), so the grounder
++# tier 3, the dialog-model fallback and expand_vision_hits (all LLMType.IMAGE2TEXT) no longer raise "Unknown model type".
++def test_rc23_image2text_default_resolves_the_tenant_img2txt_model_by_id(monkeypatch):
++    tms, calls = _default_lookup(monkeypatch, _tenant(tenant_img2txt_id="tm-1", img2txt_id="vlm@F"))
++    image2text = tms.LLMType.IMAGE2TEXT
++    assert tms.get_tenant_default_model_by_type("t1", image2text) == {"llm_name": "by-id"}
++    assert calls == [("by_id", "t1", image2text, "tm-1")]
++
++
++def test_rc23_image2text_default_by_name_and_as_a_string(monkeypatch):
++    tms, calls = _default_lookup(monkeypatch, _tenant(img2txt_id="vlm@F"))
++    assert tms.get_tenant_default_model_by_type("t1", "image2text") == {"llm_name": "vlm@F"}
++    assert calls == [("by_ref", "t1", "image2text", "vlm@F")]
++
++
++def test_rc23_image2text_without_a_default_says_so(monkeypatch):
++    tms, _ = _default_lookup(monkeypatch, _tenant())
++    try:
++        tms.get_tenant_default_model_by_type("t1", "image2text")
++    except Exception as exc:
++        assert str(exc) == "No default image2text model is set."
++    else:
++        raise AssertionError("expected an exception")
++
++
++def test_rc23_vision_default_unchanged(monkeypatch):
++    tms, calls = _default_lookup(monkeypatch, _tenant(tenant_img2txt_id="tm-1", img2txt_id="vlm@F"))
++    assert tms.get_tenant_default_model_by_type("t1", "vision") == {"llm_name": "by-id"}
++    assert calls == [("by_id", "t1", "vision", "tm-1")]
++
++
++# Same class (review of RC-23): rag/app/audio.py and the transcription route ask for LLMType.ASR, the canonical
++# name of speech2text; both are the tenant's asr default.
++def test_rc23_asr_default_resolves_the_tenant_asr_model(monkeypatch):
++    for model_type in ("asr", "speech2text"):
++        tms, calls = _default_lookup(monkeypatch, _tenant(asr_id="whisper@F"))
++        assert tms.get_tenant_default_model_by_type("t1", model_type) == {"llm_name": "whisper@F"}
++        assert calls == [("by_ref", "t1", model_type, "whisper@F")]
+ 
+ 
+ def test_get_text_generation_model_config_by_name_supports_image2text(monkeypatch):

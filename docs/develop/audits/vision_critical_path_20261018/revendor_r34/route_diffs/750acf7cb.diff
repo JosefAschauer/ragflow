@@ -1,0 +1,35 @@
+commit 750acf7cbf3a13e3490af3ca0504b96a97d6c6f4
+fix(inv-182/183): operator decisions — enforce embedding-model compatibility guard (F-SET-4), remove RAPTOR leaf cap (F-R-3)
+
+- update_dataset refuses an embedding-model change on a dataset with chunks
+  unless check_embedding passes (run off the event loop).
+- Every RAPTOR leaf loader passes retrieve_all=True.
+- On Qdrant, chunk_list(retrieve_all) asks once instead of 128-row pages
+  (each page re-scrolled the whole document: ~N^2/128 point reads).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01AuAwvGyLDNT6DzyzpmPnqQ
+
+
+diff --git a/api/apps/services/dataset_api_service.py b/api/apps/services/dataset_api_service.py
+index 6eac89516..3ca7f8eca 100644
+--- a/api/apps/services/dataset_api_service.py
++++ b/api/apps/services/dataset_api_service.py
+@@ -809,6 +809,17 @@ async def update_dataset(tenant_id: str, dataset_id: str, req: dict):
+             req["tenant_embd_id"] = req["embd_id"]
+         else:
+             req["tenant_embd_id"] = resolve_model_id(tenant_id, LLMType.EMBEDDING, req["embd_id"])
++        # Fork (F-SET-4, operator decision 2026-10-16): the compatibility check the UI runs
++        # (embedding/check) is enforced here too. A dataset with chunks keeps its stored
++        # vectors, so another embedding model is accepted only when it reproduces them
++        # (check_embedding: average cosine similarity >= 0.9 on sampled chunks).
++        model_changed = req["embd_id"] != kb.embd_id and str(req.get("tenant_embd_id")) != str(getattr(kb, "tenant_embd_id", None))
++        if model_changed and kb.chunk_num:
++            compatible, result = await thread_pool_exec(check_embedding, dataset_id, tenant_id, {"embd_id": req["embd_id"]})
++            if compatible is not True:
++                reason = result.get("message") if isinstance(result, dict) else result
++                return False, (f"Cannot change the embedding model of a dataset with {kb.chunk_num} chunk(s): {reason} "
++                               "Re-parse the documents with the new model in a new dataset, or delete the documents first.")
+ 
+     pagerank_changed = "pagerank" in req and req["pagerank"] != kb.pagerank
+     if pagerank_changed and os.environ.get("DOC_ENGINE", "elasticsearch") == "infinity":

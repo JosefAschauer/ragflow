@@ -1,0 +1,34 @@
+--- a/api/db/services/dialog_service.py
++++ b/api/db/services/dialog_service.py
+@@ -151,7 +151,10 @@
+     _fallback_evidence_blocks,
+     _fuse_retrieval_chunks,
+     _has_image_eligible_evidence,
++<<<<<<< target
+     _image_eligible_chunk_indices,
++=======
++>>>>>>> lab
+     _index_grounded_evidence,
+     _normalize_int,
+     _parse_grounded_regions,
+@@ -5305,6 +5308,7 @@
+         final["audio_binary"] = None
+         yield final
+     else:
++<<<<<<< target
+         # The outer model may answer with citations itself (no tool call), so this request sends no penalties
+         # either (RC-26).
+         outer_gen_conf, removed_penalties = strip_answer_penalties(gen_conf)
+@@ -5312,6 +5316,12 @@
+             _log_stripped_answer_penalties(removed_penalties)
+         # Invariant 194: the terminal short-circuit returns the answer of the `rag` call that ended the loop
+         # (RAGTools.rag returns the composed answer unchanged); a failed or empty call gets another model round.
++=======
++        # A tool model without a terminal short-circuit regenerates the cited answer in this outer request.
++        outer_gen_conf, removed_penalties = strip_answer_penalties(gen_conf)
++        if removed_penalties:
++            _log_stripped_answer_penalties(removed_penalties)
++>>>>>>> lab
+         if model_type == "chat":
+             answer = await chat_mdl.async_chat(rag_tools.sys_prompt(), agent_messages, outer_gen_conf)
+         else:

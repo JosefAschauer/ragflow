@@ -1,0 +1,2029 @@
+{
+ "api/apps/restful_apis/chat_api.py": {
+  "base_rev": "8226e37e9",
+  "lab_equals_rev": null,
+  "lab_equals_target": false,
+  "register": [
+   "RC-24"
+  ],
+  "reason": "Grounding request timeout (design v2): the dialog default vision_grounding_request_timeout_seconds = 600",
+  "plan": "docs/develop/audits/vision_critical_path_20261018/w2a/paid/grounding_timeout_design.md",
+  "hunks": [
+   {
+    "i": 0,
+    "header": "@@ -233,6 +233,7 @@",
+    "add": 1,
+    "rem": 0,
+    "in_target": true,
+    "applies": false
+   }
+  ],
+  "merge_conflicts": 0,
+  "merge_changes_target": false
+ },
+ "api/apps/restful_apis/chunk_api.py": {
+  "base_rev": "3ce39fb67",
+  "lab_equals_rev": null,
+  "lab_equals_target": false,
+  "register": [
+   "PB-3"
+  ],
+  "reason": "F-Q-21 remedy B (PB-3): add/update encode nothing and attach no vectors when the chunk has no evidence text",
+  "plan": "docs/develop/audits/go_query_seam_20261008/fq21_remedy_b_plan.md",
+  "hunks": [
+   {
+    "i": 0,
+    "header": "@@ -111,6 +111,20 @@",
+    "add": 14,
+    "rem": 0,
+    "in_target": false,
+    "applies": false
+   },
+   {
+    "i": 1,
+    "header": "@@ -1213,11 +1227,7 @@",
+    "add": 1,
+    "rem": 5,
+    "in_target": false,
+    "applies": false
+   },
+   {
+    "i": 2,
+    "header": "@@ -1383,11 +1393,8 @@",
+    "add": 2,
+    "rem": 5,
+    "in_target": false,
+    "applies": false
+   }
+  ],
+  "merge_conflicts": 4,
+  "merge_changes_target": true
+ },
+ "api/db/joint_services/tenant_model_service.py": {
+  "base_rev": "6067fd9a8",
+  "lab_equals_rev": "0a4c54fae",
+  "lab_equals_target": true,
+  "register": [
+   "RC-23"
+  ],
+  "reason": "RC-23 (fork invariant 187, 2026-10-19): get_tenant_default_model_by_type serves LLMType.IMAGE2TEXT from the tenant's img2txt default (the VISION arm); it raised 'Unknown model type image2text'; the same for LLMType.ASR (the SPEECH2TEXT arm), found by the RC-23 review",
+  "plan": "docs/develop/production_bug_register.md",
+  "hunks": [
+   {
+    "i": 0,
+    "header": "@@ -432,9 +432,12 @@",
+    "add": 5,
+    "rem": 2,
+    "in_target": true,
+    "applies": false
+   }
+  ],
+  "merge_conflicts": 0,
+  "merge_changes_target": false
+ },
+ "api/db/services/dialog_service.py": {
+  "base_rev": "cc916f926",
+  "lab_equals_rev": null,
+  "lab_equals_target": false,
+  "register": [
+   "RC-24",
+   "RC-25",
+   "RC-26"
+  ],
+  "reason": "RC-24: Grounding request timeout (design v2): both grounder calls pass the timeout; a batch does not retry a timeout and its gap reason is grounder_timeout[_text_fallback]; the single call takes the mode's no-evidence route; RC-25: Grounding per region (design v2): a batch's locator = its own chunks' main-locator blocks from the one build; valid regions = its own regions; text-only chunks grounded per region in image-free calls alongside image batches; per-region omission fallback (region_omitted); merge grouped by evidence index with exact-duplicate dedupe; recovery when no image batch produced evidence; single-call locator = sent chunks' blocks plus the text-only section; RC-24 timeout behaviour kept; RC-26: Answer penalties (design v2): strip_answer_penalties; async_chat sends grounding (both sites) and cited answers (grounded Stage 2 and its windows always, the text answer and condensed fallback only with citation_enabled) without presence/frequency penalties, one INFO line per turn; non-stream rag_agent outer request stripped",
+  "plan": "docs/develop/audits/vision_critical_path_20261018/w2a/paid/grounding_timeout_design.md; docs/develop/audits/vision_critical_path_20261018/w2a/paid/grounding_dup_design.md; docs/develop/audits/vision_critical_path_20261018/w2a/paid/answer_penalty_design.md",
+  "hunks": [
+   {
+    "i": 0,
+    "header": "@@ -74,7 +74,7 @@",
+    "add": 1,
+    "rem": 1,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 1,
+    "header": "@@ -123,6 +123,7 @@",
+    "add": 1,
+    "rem": 0,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 2,
+    "header": "@@ -149,13 +150,18 @@",
+    "add": 5,
+    "rem": 0,
+    "in_target": false,
+    "applies": false
+   },
+   {
+    "i": 3,
+    "header": "@@ -417,6 +423,31 @@",
+    "add": 25,
+    "rem": 0,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 4,
+    "header": "@@ -2151,6 +2182,17 @@",
+    "add": 11,
+    "rem": 0,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 5,
+    "header": "@@ -2180,6 +2222,8 @@",
+    "add": 2,
+    "rem": 0,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 6,
+    "header": "@@ -2282,6 +2326,10 @@",
+    "add": 4,
+    "rem": 0,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 7,
+    "header": "@@ -2289,6 +2337,7 @@",
+    "add": 1,
+    "rem": 0,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 8,
+    "header": "@@ -2316,12 +2365,19 @@",
+    "add": 7,
+    "rem": 0,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 9,
+    "header": "@@ -2330,12 +2386,71 @@",
+    "add": 60,
+    "rem": 1,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 10,
+    "header": "@@ -2451,6 +2566,7 @@",
+    "add": 1,
+    "rem": 0,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 11,
+    "header": "@@ -2507,12 +2623,23 @@",
+    "add": 15,
+    "rem": 4,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 12,
+    "header": "@@ -2522,22 +2649,27 @@",
+    "add": 8,
+    "rem": 3,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 13,
+    "header": "@@ -2547,60 +2679,98 @@",
+    "add": 65,
+    "rem": 27,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 14,
+    "header": "@@ -2615,12 +2785,14 @@",
+    "add": 5,
+    "rem": 3,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 15,
+    "header": "@@ -2641,11 +2813,23 @@",
+    "add": 13,
+    "rem": 1,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 16,
+    "header": "@@ -2686,10 +2870,11 @@",
+    "add": 3,
+    "rem": 2,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 17,
+    "header": "@@ -2697,6 +2882,7 @@",
+    "add": 1,
+    "rem": 0,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 18,
+    "header": "@@ -2864,6 +3050,7 @@",
+    "add": 1,
+    "rem": 0,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 19,
+    "header": "@@ -3614,6 +3801,9 @@",
+    "add": 3,
+    "rem": 0,
+    "in_target": false,
+    "applies": false
+   },
+   {
+    "i": 20,
+    "header": "@@ -5065,10 +5255,14 @@",
+    "add": 6,
+    "rem": 2,
+    "in_target": false,
+    "applies": false
+   }
+  ],
+  "merge_conflicts": 2,
+  "merge_changes_target": true
+ },
+ "api/db/services/document_service.py": {
+  "base_rev": "2d3c63ea4",
+  "lab_equals_rev": null,
+  "lab_equals_target": false,
+  "register": [
+   "PB-3"
+  ],
+  "reason": "F-Q-21 remedy B (PB-3): doc_upload_and_parse encodes only chunks with evidence text (embed_upload_chunks); index size from the title when none has text",
+  "plan": "docs/develop/audits/go_query_seam_20261008/fq21_remedy_b_plan.md",
+  "hunks": [
+   {
+    "i": 0,
+    "header": "@@ -39,6 +39,7 @@",
+    "add": 1,
+    "rem": 0,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 1,
+    "header": "@@ -2222,6 +2223,31 @@",
+    "add": 25,
+    "rem": 0,
+    "in_target": false,
+    "applies": false
+   },
+   {
+    "i": 2,
+    "header": "@@ -2300,20 +2326,6 @@",
+    "add": 0,
+    "rem": 14,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 3,
+    "header": "@@ -2348,17 +2360,12 @@",
+    "add": 3,
+    "rem": 8,
+    "in_target": false,
+    "applies": false
+   }
+  ],
+  "merge_conflicts": 3,
+  "merge_changes_target": true
+ },
+ "api/db/services/llm_service.py": {
+  "base_rev": "8226e37e9",
+  "lab_equals_rev": "462a10720",
+  "lab_equals_target": false,
+  "register": [
+   "PB-1"
+  ],
+  "reason": "F-Q-19: LLMBundle.image_refusal passes the model's image contract through",
+  "plan": "docs/develop/audits/go_query_seam_20261008/q1e3_prodbug_fix_plan.md",
+  "hunks": [
+   {
+    "i": 0,
+    "header": "@@ -381,6 +381,12 @@",
+    "add": 6,
+    "rem": 0,
+    "in_target": true,
+    "applies": false
+   }
+  ],
+  "merge_conflicts": 0,
+  "merge_changes_target": false
+ },
+ "api/db/services/section_evidence.py": {
+  "base_rev": "f3f9f399c",
+  "lab_equals_rev": "e6910184f",
+  "lab_equals_target": false,
+  "register": [
+   "PB-5"
+  ],
+  "reason": "Section walk page fetches (design v2.1): prefetch keeps a row only for this call's pages (no batch-dependent duplicates; intentional difference from the fork); the ownership walk's misses are fetched in walk-ordered doubling batches; the segment range fetch is skipped when its closing page is cached and unanchored; PageChunks.__contains__ and a per-turn page-search log line",
+  "plan": "docs/develop/audits/vision_critical_path_20261018/w2a/section_prefetch_design.md",
+  "hunks": [
+   {
+    "i": 0,
+    "header": "@@ -41,10 +41,12 @@",
+    "add": 2,
+    "rem": 0,
+    "in_target": false,
+    "applies": false
+   },
+   {
+    "i": 1,
+    "header": "@@ -64,6 +66,7 @@",
+    "add": 1,
+    "rem": 0,
+    "in_target": false,
+    "applies": false
+   },
+   {
+    "i": 2,
+    "header": "@@ -75,23 +78,31 @@",
+    "add": 12,
+    "rem": 4,
+    "in_target": false,
+    "applies": false
+   },
+   {
+    "i": 3,
+    "header": "@@ -143,6 +154,10 @@",
+    "add": 4,
+    "rem": 0,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 4,
+    "header": "@@ -283,6 +298,8 @@",
+    "add": 2,
+    "rem": 0,
+    "in_target": false,
+    "applies": false
+   },
+   {
+    "i": 5,
+    "header": "@@ -297,12 +314,13 @@",
+    "add": 3,
+    "rem": 2,
+    "in_target": false,
+    "applies": false
+   },
+   {
+    "i": 6,
+    "header": "@@ -316,7 +334,64 @@",
+    "add": 57,
+    "rem": 0,
+    "in_target": false,
+    "applies": false
+   }
+  ],
+  "merge_conflicts": 7,
+  "merge_changes_target": true
+ },
+ "api/db/services/vision_pipeline.py": {
+  "base_rev": "78cb73de6",
+  "lab_equals_rev": "45395f75a",
+  "lab_equals_target": true,
+  "register": [
+   "RC-24",
+   "RC-25",
+   "RC-29"
+  ],
+  "reason": "fork 45395f75a taken early (inv-195, inv-205); the bytes equal the fork blob, which carries RC-24/RC-25 since f65316eb6; superseded at the step-3 re-vendor",
+  "plan": "docs/develop/audits/vision_critical_path_20261018/revendor_r34_plan.md",
+  "hunks": [
+   {
+    "i": 0,
+    "header": "@@ -21,6 +21,7 @@",
+    "add": 1,
+    "rem": 0,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 1,
+    "header": "@@ -35,8 +36,11 @@",
+    "add": 3,
+    "rem": 0,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 2,
+    "header": "@@ -1221,6 +1225,36 @@",
+    "add": 30,
+    "rem": 0,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 3,
+    "header": "@@ -1228,28 +1262,37 @@",
+    "add": 30,
+    "rem": 21,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 4,
+    "header": "@@ -2738,6 +2781,7 @@",
+    "add": 1,
+    "rem": 0,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 5,
+    "header": "@@ -2782,6 +2826,10 @@",
+    "add": 4,
+    "rem": 0,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 6,
+    "header": "@@ -3138,8 +3186,12 @@",
+    "add": 4,
+    "rem": 0,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 7,
+    "header": "@@ -3209,10 +3261,14 @@",
+    "add": 5,
+    "rem": 1,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 8,
+    "header": "@@ -3785,6 +3841,7 @@",
+    "add": 1,
+    "rem": 0,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 9,
+    "header": "@@ -3794,16 +3851,22 @@",
+    "add": 7,
+    "rem": 1,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 10,
+    "header": "@@ -3814,6 +3877,7 @@",
+    "add": 1,
+    "rem": 0,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 11,
+    "header": "@@ -3823,9 +3887,17 @@",
+    "add": 8,
+    "rem": 0,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 12,
+    "header": "@@ -3855,8 +3927,8 @@",
+    "add": 2,
+    "rem": 2,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 13,
+    "header": "@@ -3891,12 +3963,12 @@",
+    "add": 3,
+    "rem": 3,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 14,
+    "header": "@@ -4690,6 +4762,7 @@",
+    "add": 1,
+    "rem": 0,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 15,
+    "header": "@@ -4713,6 +4786,9 @@",
+    "add": 3,
+    "rem": 0,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 16,
+    "header": "@@ -4738,6 +4814,8 @@",
+    "add": 2,
+    "rem": 0,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 17,
+    "header": "@@ -4960,6 +5038,41 @@",
+    "add": 35,
+    "rem": 0,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 18,
+    "header": "@@ -5281,6 +5394,34 @@",
+    "add": 28,
+    "rem": 0,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 19,
+    "header": "@@ -5311,6 +5452,7 @@",
+    "add": 1,
+    "rem": 0,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 20,
+    "header": "@@ -5435,6 +5577,7 @@",
+    "add": 1,
+    "rem": 0,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 21,
+    "header": "@@ -5698,6 +5841,7 @@",
+    "add": 1,
+    "rem": 0,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 22,
+    "header": "@@ -5706,8 +5850,28 @@",
+    "add": 22,
+    "rem": 2,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 23,
+    "header": "@@ -5942,6 +6106,10 @@",
+    "add": 4,
+    "rem": 0,
+    "in_target": true,
+    "applies": false
+   }
+  ],
+  "merge_conflicts": 0,
+  "merge_changes_target": false
+ },
+ "common/string_utils.py": {
+  "base_rev": "3ce39fb67",
+  "lab_equals_rev": "109e9bfbf",
+  "lab_equals_target": true,
+  "register": [
+   "PB-3",
+   "PB-4"
+  ],
+  "reason": "F-Q-21 remedy B (PB-3): chunk_embedding_text drops questions without text once markup is stripped and returns \"\" (not \"None\") when nothing is left; has_evidence_text is the single rule; row_has_evidence_text and is_chunk_row; PB-4 (fork 109e9bfbf, re-vendored 2026-10-19): is_chunk_row is false for a compiled row (compile_kwd), so update_wiki_page edits keep their vectors; the file equals fork 109e9bfbf",
+  "plan": "docs/develop/audits/go_query_seam_20261008/fq21_remedy_b_plan.md; docs/develop/production_bug_register.md PB-4; ragflow_p1 docs/develop/prodbug_round2_DESIGN.md \u00a78 (fork 109e9bfbf)",
+  "hunks": [
+   {
+    "i": 0,
+    "header": "@@ -133,16 +133,46 @@",
+    "add": 35,
+    "rem": 5,
+    "in_target": true,
+    "applies": false
+   }
+  ],
+  "merge_conflicts": 0,
+  "merge_changes_target": false
+ },
+ "rag/advanced_rag/knowlege_compile/raptor.py": {
+  "base_rev": "8a19c6aa5",
+  "lab_equals_rev": null,
+  "lab_equals_target": false,
+  "register": [
+   "PB-3"
+  ],
+  "reason": "F-Q-21 remedy B (PB-3): _summarize_texts: a summary without evidence text is not embedded and writes no summary row; it is also the skill generator's summarizer (dataset_skill_generator.py:206, :545), where an empty or markup-only reply now drops the skill node (operator O10, 2026-10-16)",
+  "plan": "docs/develop/audits/go_query_seam_20261008/fq21_remedy_b_plan.md",
+  "hunks": [
+   {
+    "i": 0,
+    "header": "@@ -25,6 +25,7 @@",
+    "add": 1,
+    "rem": 0,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 1,
+    "header": "@@ -398,6 +399,10 @@",
+    "add": 4,
+    "rem": 0,
+    "in_target": true,
+    "applies": false
+   }
+  ],
+  "merge_conflicts": 0,
+  "merge_changes_target": false
+ },
+ "rag/flow/extractor/extractor.py": {
+  "base_rev": "8226e37e9",
+  "lab_equals_rev": "d6e3f9d53",
+  "lab_equals_target": true,
+  "register": [
+   "RC-16"
+  ],
+  "reason": "RC-16: the toc extractor appends the table of contents only when _build_TOC returns one (it returns None for an empty model TOC, and a None chunk failed both dataflow executors when the extractor was the last component)",
+  "plan": "docs/develop/audits/rc16_rc18_extractor_email_design.md",
+  "hunks": [
+   {
+    "i": 0,
+    "header": "@@ -105,7 +105,8 @@",
+    "add": 2,
+    "rem": 1,
+    "in_target": true,
+    "applies": false
+   }
+  ],
+  "merge_conflicts": 0,
+  "merge_changes_target": false
+ },
+ "rag/flow/parser/parser.py": {
+  "base_rev": "8226e37e9",
+  "lab_equals_rev": "d6e3f9d53",
+  "lab_equals_target": true,
+  "register": [
+   "RC-14",
+   "RC-17",
+   "RC-18"
+  ],
+  "reason": "RC-14: the .msg branch decodes a bytes body (extract_msg gives htmlBody as bytes, without a charset: utf-8), so its text is a string; RC-17: the .eml _add_content reads the part it is given, not the outer message (a multipart mail raised AttributeError on the outer message's None payload); RC-18: converged on upstream 16b8f9bf8, the email decoder is _decode_payload nested in _email (empty or absent payload gives \"\"; the declared charset, then utf-8, gb2312, gbk, gb18030, latin1, then utf-8 ignoring errors); .eml attachments decode only text/* parts, others keep the filename with an empty payload; .msg attachments keep a payload only when their data is valid UTF-8 bytes (binary, an embedded message or a web attachment whose data raises NotImplementedError give \"\"); the .msg date is RFC 2822 (email.utils.format_datetime) instead of a datetime",
+  "plan": "docs/develop/audits/rc14_rc15_dataflow_text_design.md; docs/develop/audits/rc16_rc18_extractor_email_design.md",
+  "hunks": [
+   {
+    "i": 0,
+    "header": "@@ -1261,6 +1261,20 @@",
+    "add": 14,
+    "rem": 0,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 1,
+    "header": "@@ -1282,31 +1296,16 @@",
+    "add": 8,
+    "rem": 23,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 2,
+    "header": "@@ -1321,7 +1320,12 @@",
+    "add": 6,
+    "rem": 1,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 3,
+    "header": "@@ -1331,6 +1335,9 @@",
+    "add": 3,
+    "rem": 0,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 4,
+    "header": "@@ -1340,7 +1347,8 @@",
+    "add": 2,
+    "rem": 1,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 5,
+    "header": "@@ -1354,14 +1362,27 @@",
+    "add": 14,
+    "rem": 1,
+    "in_target": true,
+    "applies": false
+   }
+  ],
+  "merge_conflicts": 0,
+  "merge_changes_target": false
+ },
+ "rag/flow/tokenizer/tokenizer.py": {
+  "base_rev": "6a77523bf",
+  "lab_equals_rev": "109e9bfbf",
+  "lab_equals_target": true,
+  "register": [
+   "PB-3"
+  ],
+  "reason": "F-Q-21 remedy B (PB-3): the flow tokenizer skips only chunks that will be stored as chunk rows without evidence text (dataflow_chunk_takes_vectors) (operator 2026-10-16)",
+  "plan": "docs/develop/audits/go_query_seam_20261008/fq21_remedy_b_plan.md",
+  "hunks": [
+   {
+    "i": 0,
+    "header": "@@ -27,6 +27,7 @@",
+    "add": 1,
+    "rem": 0,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 1,
+    "header": "@@ -84,7 +85,8 @@",
+    "add": 2,
+    "rem": 1,
+    "in_target": true,
+    "applies": false
+   }
+  ],
+  "merge_conflicts": 0,
+  "merge_changes_target": false
+ },
+ "rag/llm/chat_model.py": {
+  "base_rev": "8226e37e9",
+  "lab_equals_rev": null,
+  "lab_equals_target": false,
+  "register": [
+   "RC-24"
+  ],
+  "reason": "Grounding request timeout (design v2): comment only; the timeout kwarg means one HTTP attempt, grounding's bound is the wait in _async_multimodal_chat",
+  "plan": "docs/develop/audits/vision_critical_path_20261018/w2a/paid/grounding_timeout_design.md",
+  "hunks": [
+   {
+    "i": 0,
+    "header": "@@ -953,9 +953,10 @@",
+    "add": 4,
+    "rem": 3,
+    "in_target": true,
+    "applies": false
+   }
+  ],
+  "merge_conflicts": 0,
+  "merge_changes_target": false
+ },
+ "rag/llm/rerank_model.py": {
+  "base_rev": "8226e37e9",
+  "lab_equals_rev": null,
+  "lab_equals_target": false,
+  "register": [
+   "PB-1"
+  ],
+  "reason": "F-Q-19: JinaRerank.image_refusal names the Qwen2-VL smart_resize aspect bound (200) of the vLLM /score path",
+  "plan": "docs/develop/audits/go_query_seam_20261008/q1e3_prodbug_fix_plan.md",
+  "hunks": [
+   {
+    "i": 0,
+    "header": "@@ -56,6 +56,16 @@",
+    "add": 10,
+    "rem": 0,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 1,
+    "header": "@@ -277,6 +287,28 @@",
+    "add": 22,
+    "rem": 0,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 2,
+    "header": "@@ -348,6 +380,9 @@",
+    "add": 3,
+    "rem": 0,
+    "in_target": true,
+    "applies": false
+   }
+  ],
+  "merge_conflicts": 0,
+  "merge_changes_target": false
+ },
+ "rag/nlp/search.py": {
+  "base_rev": "23cca3726",
+  "lab_equals_rev": null,
+  "lab_equals_target": false,
+  "register": [
+   "PB-1",
+   "PB-2",
+   "PB-3",
+   "RC-3"
+  ],
+  "reason": "F-Q-19: refused rerank images are dropped from the payload, logged and counted; F-Q-20: ordered highlight keywords; F-Q-21 remedy B (PB-3): retrieval_by_toc/retrieval_by_children give a chunk without a stored vector [] (no 1024 placeholder); PB-1 (fork 462a10720, re-vendored 2026-10-19): an exception in the refusal check withholds the image (refusal = 'refusal check failed: ...') instead of sending it; RC-3 (fork 462a10720, re-vendored 2026-10-19): an id2image failure is logged at WARNING (was DEBUG) and an id2image that answers None is logged at WARNING",
+  "plan": "docs/develop/audits/go_query_seam_20261008/q1e3_prodbug_fix_plan.md; docs/develop/audits/go_query_seam_20261008/fq21_remedy_b_plan.md; ragflow_p1 docs/develop/prodbug_round2_DESIGN.md \u00a71 (deliberate non-match PB-1)",
+  "hunks": [
+   {
+    "i": 0,
+    "header": "@@ -1467,7 +1467,9 @@",
+    "add": 3,
+    "rem": 1,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 1,
+    "header": "@@ -1585,13 +1587,13 @@",
+    "add": 2,
+    "rem": 2,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 2,
+    "header": "@@ -2059,9 +2061,12 @@",
+    "add": 3,
+    "rem": 0,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 3,
+    "header": "@@ -2079,18 +2084,57 @@",
+    "add": 41,
+    "rem": 2,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 4,
+    "header": "@@ -2212,7 +2256,8 @@",
+    "add": 2,
+    "rem": 1,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 5,
+    "header": "@@ -2221,6 +2266,8 @@",
+    "add": 2,
+    "rem": 0,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 6,
+    "header": "@@ -2842,7 +2889,6 @@",
+    "add": 0,
+    "rem": 1,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 7,
+    "header": "@@ -2866,7 +2912,8 @@",
+    "add": 2,
+    "rem": 1,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 8,
+    "header": "@@ -2875,7 +2922,6 @@",
+    "add": 0,
+    "rem": 1,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 9,
+    "header": "@@ -2903,7 +2949,6 @@",
+    "add": 0,
+    "rem": 1,
+    "in_target": false,
+    "applies": false
+   },
+   {
+    "i": 10,
+    "header": "@@ -2929,14 +2974,14 @@",
+    "add": 2,
+    "rem": 2,
+    "in_target": true,
+    "applies": false
+   }
+  ],
+  "merge_conflicts": 0,
+  "merge_changes_target": false
+ },
+ "rag/nlp/synonym.py": {
+  "base_rev": "6a4b9be42",
+  "lab_equals_rev": "462a10720",
+  "lab_equals_target": true,
+  "register": [
+   "PB-2"
+  ],
+  "reason": "F-Q-20: WordNet synonyms in sense order (first occurrence) instead of set order",
+  "plan": "docs/develop/audits/go_query_seam_20261008/q1e3_prodbug_fix_plan.md",
+  "hunks": [
+   {
+    "i": 0,
+    "header": "@@ -92,9 +92,11 @@",
+    "add": 5,
+    "rem": 3,
+    "in_target": true,
+    "applies": false
+   }
+  ],
+  "merge_conflicts": 0,
+  "merge_changes_target": false
+ },
+ "rag/prompts/vision_multimodal_grounding.md": {
+  "base_rev": "13e49e849",
+  "lab_equals_rev": "f65316eb6",
+  "lab_equals_target": true,
+  "register": [
+   "RC-25"
+  ],
+  "reason": "Grounding per region (design v2): text_only_call flag switches rules 1, 17 and 19 for image-free text-only calls; the default render is unchanged",
+  "plan": "docs/develop/audits/vision_critical_path_20261018/w2a/paid/grounding_dup_design.md",
+  "hunks": [
+   {
+    "i": 0,
+    "header": "@@ -13,10 +13,19 @@",
+    "add": 9,
+    "rem": 0,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 1,
+    "header": "@@ -42,9 +51,17 @@",
+    "add": 8,
+    "rem": 0,
+    "in_target": true,
+    "applies": false
+   }
+  ],
+  "merge_conflicts": 0,
+  "merge_changes_target": false
+ },
+ "rag/svr/task_executor.py": {
+  "base_rev": "2d3c63ea4",
+  "lab_equals_rev": null,
+  "lab_equals_target": false,
+  "register": [
+   "PB-3",
+   "RC-13",
+   "RC-14"
+  ],
+  "reason": "F-Q-21 remedy B (PB-3): legacy embedding() encodes only chunks with evidence text (vector size from the title); RAPTOR counts chunks without evidence text apart from chunks missing their vector; build_TOC copies the row toc_source_row picks (none: no TOC row, logged); legacy run_dataflow embeds through embed_dataflow_chunks, which skips only chunks that will be stored as chunk rows without evidence text (dataflow_chunk_takes_vectors), and stores the content and questions dataflow_chunk_content/dataflow_chunk_questions give: a chunk without text stores its summary or questions (it raised KeyError), a chunk with text \"\" and a summary stores the summary (it stored \"\"), non-string text is stored as str(); RC-13: legacy run_dataflow gates on dataflow_chunks_to_embed inside its try (the all-or-nothing batch gate on q_<dim>_vec is deleted); embed_dataflow_chunks encodes dataflow_chunks_to_embed of the full batch with the texts of EmbeddingUtils.prepare_texts_for_dataflow_embedding (its own selector, which gave None and a TypeError for a chunk without questions/summary/text, deleted); RC-14: run_dataflow's normalization wraps a markdown/text/html payload as the chunk's text string, [{\"text\": payload}] (upstream db7481154, #18921); an empty payload stays []",
+  "plan": "docs/develop/audits/go_query_seam_20261008/fq21_remedy_b_plan.md",
+  "hunks": [
+   {
+    "i": 0,
+    "header": "@@ -16,6 +16,8 @@",
+    "add": 2,
+    "rem": 0,
+    "in_target": false,
+    "applies": false
+   },
+   {
+    "i": 1,
+    "header": "@@ -2093,7 +2095,12 @@",
+    "add": 6,
+    "rem": 1,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 2,
+    "header": "@@ -2113,17 +2120,25 @@",
+    "add": 12,
+    "rem": 4,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 3,
+    "header": "@@ -2168,19 +2183,19 @@",
+    "add": 5,
+    "rem": 5,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 4,
+    "header": "@@ -2190,6 +2205,47 @@",
+    "add": 41,
+    "rem": 0,
+    "in_target": false,
+    "applies": false
+   },
+   {
+    "i": 5,
+    "header": "@@ -2243,13 +2299,13 @@",
+    "add": 3,
+    "rem": 3,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 6,
+    "header": "@@ -2264,9 +2320,9 @@",
+    "add": 3,
+    "rem": 3,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 7,
+    "header": "@@ -2278,47 +2334,17 @@",
+    "add": 10,
+    "rem": 40,
+    "in_target": false,
+    "applies": false
+   },
+   {
+    "i": 8,
+    "header": "@@ -2327,11 +2353,12 @@",
+    "add": 2,
+    "rem": 1,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 9,
+    "header": "@@ -2347,9 +2374,8 @@",
+    "add": 2,
+    "rem": 3,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 10,
+    "header": "@@ -2499,6 +2525,13 @@",
+    "add": 7,
+    "rem": 0,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 11,
+    "header": "@@ -2628,16 +2661,12 @@",
+    "add": 6,
+    "rem": 10,
+    "in_target": false,
+    "applies": false
+   },
+   {
+    "i": 12,
+    "header": "@@ -2689,17 +2718,19 @@",
+    "add": 10,
+    "rem": 8,
+    "in_target": false,
+    "applies": false
+   }
+  ],
+  "merge_conflicts": 6,
+  "merge_changes_target": true
+ },
+ "rag/svr/task_executor_refactor/artifact_enrichment.py": {
+  "base_rev": "af8c056ba",
+  "lab_equals_rev": null,
+  "lab_equals_target": false,
+  "register": [
+   "PB-3"
+  ],
+  "reason": "F-Q-21 remedy B (PB-3): heading-prefix targets require evidence text; PB-3 (fork 109e9bfbf, re-vendored 2026-10-19): ENRICHMENT_SELECT_FIELDS carries question_kwd and the heading-prefix rollback probe carries the stored row's question_kwd and artifact_label; the fork's inv-172 sparse attach after the re-embed is not taken (the lab does not vendor inv-172)",
+  "plan": "docs/develop/audits/go_query_seam_20261008/fq21_remedy_b_plan.md; ragflow_p1 docs/develop/prodbug_round2_DESIGN.md \u00a78 (fork 109e9bfbf)",
+  "hunks": [
+   {
+    "i": 0,
+    "header": "@@ -32,7 +32,7 @@",
+    "add": 1,
+    "rem": 1,
+    "in_target": false,
+    "applies": false
+   },
+   {
+    "i": 1,
+    "header": "@@ -81,6 +81,9 @@",
+    "add": 3,
+    "rem": 0,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 2,
+    "header": "@@ -857,7 +860,8 @@",
+    "add": 2,
+    "rem": 1,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 3,
+    "header": "@@ -899,8 +903,13 @@",
+    "add": 7,
+    "rem": 2,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 4,
+    "header": "@@ -938,12 +947,16 @@",
+    "add": 6,
+    "rem": 2,
+    "in_target": true,
+    "applies": false
+   }
+  ],
+  "merge_conflicts": 0,
+  "merge_changes_target": false
+ },
+ "rag/svr/task_executor_refactor/chunk_post_processor.py": {
+  "base_rev": "d0cfeec38",
+  "lab_equals_rev": null,
+  "lab_equals_target": false,
+  "register": [
+   "PB-3"
+  ],
+  "reason": "F-Q-21 remedy B (PB-3): rechunk partitions merged rows by evidence text before encoding; rows without it are inserted without vectors",
+  "plan": "docs/develop/audits/go_query_seam_20261008/fq21_remedy_b_plan.md",
+  "hunks": [
+   {
+    "i": 0,
+    "header": "@@ -36,6 +36,7 @@",
+    "add": 1,
+    "rem": 0,
+    "in_target": false,
+    "applies": false
+   },
+   {
+    "i": 1,
+    "header": "@@ -883,17 +884,20 @@",
+    "add": 14,
+    "rem": 11,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 2,
+    "header": "@@ -902,7 +906,7 @@",
+    "add": 1,
+    "rem": 1,
+    "in_target": true,
+    "applies": false
+   }
+  ],
+  "merge_conflicts": 0,
+  "merge_changes_target": true
+ },
+ "rag/svr/task_executor_refactor/dataflow_service.py": {
+  "base_rev": "d0cfeec38",
+  "lab_equals_rev": "054755be8",
+  "lab_equals_target": true,
+  "register": [
+   "PB-3",
+   "RC-13",
+   "RC-14"
+  ],
+  "reason": "F-Q-21 remedy B (PB-3): _embed_chunks skips only chunks that will be stored as chunk rows without evidence text (dataflow_chunk_takes_vectors); _process_chunks stores dataflow_chunk_content (operator 2026-10-16); RC-13: run_dataflow always calls _embed_chunks (the all-or-nothing batch gate on q_<dim>_vec is deleted); _embed_chunks takes and returns the full batch, encodes dataflow_chunks_to_embed and returns before any progress or model construction when it is empty; RC-14: _normalize_chunks wraps a markdown/text/html payload as the chunk's text string, [{\"text\": payload}] (it was a one-item list that truncate refused and processing stored as its repr; upstream db7481154 for the legacy copy); an empty payload stays []",
+  "plan": "docs/develop/audits/go_query_seam_20261008/fq21_remedy_b_plan.md",
+  "hunks": [
+   {
+    "i": 0,
+    "header": "@@ -32,7 +32,7 @@",
+    "add": 1,
+    "rem": 1,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 1,
+    "header": "@@ -142,13 +142,11 @@",
+    "add": 5,
+    "rem": 7,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 2,
+    "header": "@@ -247,18 +245,23 @@",
+    "add": 9,
+    "rem": 4,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 3,
+    "header": "@@ -272,8 +275,7 @@",
+    "add": 1,
+    "rem": 2,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 4,
+    "header": "@@ -291,11 +293,11 @@",
+    "add": 3,
+    "rem": 3,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 5,
+    "header": "@@ -319,16 +321,14 @@",
+    "add": 2,
+    "rem": 4,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 6,
+    "header": "@@ -348,8 +348,7 @@",
+    "add": 1,
+    "rem": 2,
+    "in_target": true,
+    "applies": false
+   }
+  ],
+  "merge_conflicts": 0,
+  "merge_changes_target": false
+ },
+ "rag/svr/task_executor_refactor/embedding_service.py": {
+  "base_rev": "d0cfeec38",
+  "lab_equals_rev": "109e9bfbf",
+  "lab_equals_target": true,
+  "register": [
+   "PB-3"
+  ],
+  "reason": "F-Q-21 remedy B (PB-3): embed_chunks encodes only chunks with evidence text; vector size from the title when none has text",
+  "plan": "docs/develop/audits/go_query_seam_20261008/fq21_remedy_b_plan.md",
+  "hunks": [
+   {
+    "i": 0,
+    "header": "@@ -77,15 +77,20 @@",
+    "add": 10,
+    "rem": 5,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 1,
+    "header": "@@ -108,10 +113,10 @@",
+    "add": 4,
+    "rem": 4,
+    "in_target": true,
+    "applies": false
+   }
+  ],
+  "merge_conflicts": 0,
+  "merge_changes_target": false
+ },
+ "rag/svr/task_executor_refactor/embedding_utils.py": {
+  "base_rev": "d0cfeec38",
+  "lab_equals_rev": "0a4c54fae",
+  "lab_equals_target": true,
+  "register": [
+   "PB-3",
+   "RC-13",
+   "RC-15",
+   "RC-22"
+  ],
+  "reason": "F-Q-21 remedy B (PB-3): prepare_texts_for_embedding is chunk_embedding_text per chunk (the duplicate rule and the \"None\" placeholder deleted); attach_sparse_vectors skips and clears rows without source text; toc_source_row, the one TOC-source rule of both executors; dataflow_chunk_content/dataflow_chunk_questions/dataflow_stored_view/dataflow_chunk_takes_vectors, the stored view of a dataflow chunk and the one rule of the dataflow writers; RC-13: dataflow_chunks_to_embed, the one per-chunk rule of both dataflow executors (the chunks that take vectors and carry no q_<dim>_vec yet), so a batch the flow tokenizer partly embedded is filled; RC-15: prepare_texts_for_dataflow_embedding (the selector of both dataflow executors) takes the first of questions, summary, text, content_with_weight that has evidence text (has_evidence_text(None, value)); when none has, the first truthy one, else \"\" (the former or-chain), so markup-only questions or summary no longer win over real text; RC-22 (fork, 2026-10-19): dataflow_stored_view carries compile_kwd, which processing keeps, so a compiled row (never a chunk row, PB-4) takes a vector",
+  "plan": "docs/develop/audits/go_query_seam_20261008/fq21_remedy_b_plan.md",
+  "hunks": [
+   {
+    "i": 0,
+    "header": "@@ -27,13 +27,71 @@",
+    "add": 60,
+    "rem": 2,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 1,
+    "header": "@@ -49,23 +107,20 @@",
+    "add": 3,
+    "rem": 6,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 2,
+    "header": "@@ -73,17 +128,8 @@",
+    "add": 2,
+    "rem": 11,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 3,
+    "header": "@@ -93,8 +139,10 @@",
+    "add": 4,
+    "rem": 2,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 4,
+    "header": "@@ -104,7 +152,10 @@",
+    "add": 4,
+    "rem": 1,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 5,
+    "header": "@@ -171,15 +222,24 @@",
+    "add": 14,
+    "rem": 5,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 6,
+    "header": "@@ -206,37 +266,3 @@",
+    "add": 0,
+    "rem": 34,
+    "in_target": true,
+    "applies": false
+   }
+  ],
+  "merge_conflicts": 0,
+  "merge_changes_target": false
+ },
+ "rag/svr/task_executor_refactor/raptor_service.py": {
+  "base_rev": "d0cfeec38",
+  "lab_equals_rev": null,
+  "lab_equals_target": false,
+  "register": [
+   "PB-3"
+  ],
+  "reason": "F-Q-21 remedy B (PB-3): raptor_source_rows (both executors): chunks without evidence text are counted apart from chunks missing their vector; _load_doc_chunks reads question_kwd and artifact_label (operator O10, 2026-10-16)",
+  "plan": "docs/develop/audits/go_query_seam_20261008/fq21_remedy_b_plan.md",
+  "hunks": [
+   {
+    "i": 0,
+    "header": "@@ -48,8 +48,28 @@",
+    "add": 20,
+    "rem": 0,
+    "in_target": false,
+    "applies": false
+   },
+   {
+    "i": 1,
+    "header": "@@ -303,20 +323,19 @@",
+    "add": 9,
+    "rem": 10,
+    "in_target": false,
+    "applies": false
+   }
+  ],
+  "merge_conflicts": 1,
+  "merge_changes_target": true
+ },
+ "rag/svr/task_executor_refactor/task_handler.py": {
+  "base_rev": "d0cfeec38",
+  "lab_equals_rev": null,
+  "lab_equals_target": false,
+  "register": [
+   "PB-3"
+  ],
+  "reason": "F-Q-21 remedy B (PB-3): the TOC row copies the row embedding_utils.toc_source_row picks (the last chunk carrying a dense vector); none: no TOC row (logged)",
+  "plan": "docs/develop/audits/go_query_seam_20261008/fq21_remedy_b_plan.md",
+  "hunks": [
+   {
+    "i": 0,
+    "header": "@@ -60,7 +60,7 @@",
+    "add": 1,
+    "rem": 1,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 1,
+    "header": "@@ -1329,13 +1329,19 @@",
+    "add": 8,
+    "rem": 2,
+    "in_target": true,
+    "applies": false
+   }
+  ],
+  "merge_conflicts": 0,
+  "merge_changes_target": false
+ },
+ "rag/utils/qdrant_conn.py": {
+  "base_rev": "90ca91295",
+  "lab_equals_rev": null,
+  "lab_equals_target": false,
+  "register": [
+   "PB-3"
+  ],
+  "reason": "F-Q-21 remedy B (PB-3): the query-time clause (c1c88e247) removed; _make_point writes a chunk row without evidence text with no text vectors (unexpected_text_vector when one is attached); update() rewrites vectors on an evidence-text change, no longer fabricates a dense vector in text collections, and writes an empty sparse vector for any text row (chunk or not) rewritten without one, the shape _make_point writes; one log line per write",
+  "plan": "docs/develop/audits/go_query_seam_20261008/fq21_remedy_b_plan.md",
+  "hunks": [
+   {
+    "i": 0,
+    "header": "@@ -26,6 +26,7 @@",
+    "add": 1,
+    "rem": 0,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 1,
+    "header": "@@ -880,6 +881,14 @@",
+    "add": 8,
+    "rem": 0,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 2,
+    "header": "@@ -1568,6 +1577,10 @@",
+    "add": 4,
+    "rem": 0,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 3,
+    "header": "@@ -1615,6 +1628,7 @@",
+    "add": 1,
+    "rem": 0,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 4,
+    "header": "@@ -1660,6 +1674,25 @@",
+    "add": 19,
+    "rem": 0,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 5,
+    "header": "@@ -1673,9 +1706,14 @@",
+    "add": 5,
+    "rem": 0,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 6,
+    "header": "@@ -1698,6 +1736,13 @@",
+    "add": 7,
+    "rem": 0,
+    "in_target": true,
+    "applies": false
+   }
+  ],
+  "merge_conflicts": 0,
+  "merge_changes_target": false
+ },
+ "rag/utils/sections.py": {
+  "base_rev": "78cb73de6",
+  "lab_equals_rev": "e6910184f",
+  "lab_equals_target": false,
+  "register": [
+   "PB-5"
+  ],
+  "reason": "Section walk page fetches (design v2.1): ownership_walk names the ownership walk's visiting order, shared by owning_node_index and the walk coverage",
+  "plan": "docs/develop/audits/vision_critical_path_20261018/w2a/section_prefetch_design.md",
+  "hunks": [
+   {
+    "i": 0,
+    "header": "@@ -29,6 +29,7 @@",
+    "add": 1,
+    "rem": 0,
+    "in_target": false,
+    "applies": false
+   },
+   {
+    "i": 1,
+    "header": "@@ -238,6 +239,16 @@",
+    "add": 10,
+    "rem": 0,
+    "in_target": false,
+    "applies": false
+   },
+   {
+    "i": 2,
+    "header": "@@ -245,10 +256,8 @@",
+    "add": 2,
+    "rem": 4,
+    "in_target": false,
+    "applies": false
+   }
+  ],
+  "merge_conflicts": 3,
+  "merge_changes_target": true
+ },
+ "rag/utils/sparse_vector.py": {
+  "base_rev": "d0cfeec38",
+  "lab_equals_rev": null,
+  "lab_equals_target": false,
+  "register": [
+   "PB-3"
+  ],
+  "reason": "F-Q-21 remedy B (PB-3): sparse_source_text is \"\" for a chunk without evidence text (never title-only)",
+  "plan": "docs/develop/audits/go_query_seam_20261008/fq21_remedy_b_plan.md",
+  "hunks": [
+   {
+    "i": 0,
+    "header": "@@ -151,11 +151,13 @@",
+    "add": 6,
+    "rem": 4,
+    "in_target": false,
+    "applies": false
+   }
+  ],
+  "merge_conflicts": 1,
+  "merge_changes_target": true
+ },
+ "rag/utils/text_lexical_migration.py": {
+  "base_rev": "a1ec55458",
+  "lab_equals_rev": null,
+  "lab_equals_target": false,
+  "register": [
+   "PB-3"
+  ],
+  "reason": "F-Q-21 remedy B (PB-3): _backfill_point writes no text_lexical vector for a chunk row without evidence text and stamps the marker",
+  "plan": "docs/develop/audits/go_query_seam_20261008/fq21_remedy_b_plan.md",
+  "hunks": [
+   {
+    "i": 0,
+    "header": "@@ -22,6 +22,8 @@",
+    "add": 2,
+    "rem": 0,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 1,
+    "header": "@@ -554,7 +556,10 @@",
+    "add": 4,
+    "rem": 1,
+    "in_target": false,
+    "applies": false
+   }
+  ],
+  "merge_conflicts": 1,
+  "merge_changes_target": true
+ },
+ "rag/utils/text_sparse_migration.py": {
+  "base_rev": "d0cfeec38",
+  "lab_equals_rev": null,
+  "lab_equals_target": false,
+  "register": [
+   "PB-3"
+  ],
+  "reason": "F-Q-21 remedy B (PB-3): an empty sparse_source_text empties a stored sparse vector and is never recreated; verify refuses any stored sparse vector on such a row",
+  "plan": "docs/develop/audits/go_query_seam_20261008/fq21_remedy_b_plan.md",
+  "hunks": [
+   {
+    "i": 0,
+    "header": "@@ -141,9 +141,15 @@",
+    "add": 7,
+    "rem": 1,
+    "in_target": false,
+    "applies": false
+   },
+   {
+    "i": 1,
+    "header": "@@ -158,9 +164,16 @@",
+    "add": 9,
+    "rem": 2,
+    "in_target": false,
+    "applies": false
+   }
+  ],
+  "merge_conflicts": 4,
+  "merge_changes_target": true
+ },
+ "rag/utils/vision_rag.py": {
+  "base_rev": "4f83817cc",
+  "lab_equals_rev": "f65316eb6",
+  "lab_equals_target": false,
+  "register": [
+   "RC-24"
+  ],
+  "reason": "Grounding request timeout (design v2): vision_grounding_request_timeout_seconds and its default 600 s; 0 or negative = no bound, invalid = default",
+  "plan": "docs/develop/audits/vision_critical_path_20261018/w2a/paid/grounding_timeout_design.md",
+  "hunks": [
+   {
+    "i": 0,
+    "header": "@@ -17,6 +17,7 @@",
+    "add": 1,
+    "rem": 0,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 1,
+    "header": "@@ -485,6 +486,31 @@",
+    "add": 25,
+    "rem": 0,
+    "in_target": true,
+    "applies": false
+   }
+  ],
+  "merge_conflicts": 0,
+  "merge_changes_target": false
+ },
+ "test/unit_test/api/db/joint_services/test_tenant_model_service.py": {
+  "base_rev": "bab0de076",
+  "lab_equals_rev": "0a4c54fae",
+  "lab_equals_target": true,
+  "register": [
+   "RC-23"
+  ],
+  "reason": "RC-23 (fork invariant 187): test_rc23_* pins of the IMAGE2TEXT arm (by id, by name, no default, VISION unchanged); test_rc23_asr_default_resolves_the_tenant_asr_model",
+  "plan": "docs/develop/production_bug_register.md",
+  "hunks": [
+   {
+    "i": 0,
+    "header": "@@ -159,6 +159,65 @@",
+    "add": 59,
+    "rem": 0,
+    "in_target": true,
+    "applies": false
+   }
+  ],
+  "merge_conflicts": 0,
+  "merge_changes_target": false
+ },
+ "test/unit_test/api/db/services/test_dialog_service_final_answer.py": {
+  "base_rev": "78cb73de6",
+  "lab_equals_rev": "cac6e0b38",
+  "lab_equals_target": false,
+  "register": [
+   "RC-24",
+   "RC-25",
+   "RC-26"
+  ],
+  "reason": "RC-24: Grounding request timeout (design v2): batched and single grounding flow pins on the real async_chat with a scripted grounder; RC-25: Grounding per region (design v2): flow pins on the real async_chat with a scripted grounder (harness extended with text-only chunks, source payloads, budgets); RC-26: Answer penalties (design v2): helper pins and request pins on the real async_chat/async_ask (harness records gen_conf and grounder transport; dialog model types and text knowledge knobs; opt-in unflagged final event of a suppressed stream)",
+  "plan": "docs/develop/audits/vision_critical_path_20261018/w2a/paid/grounding_timeout_design.md; docs/develop/audits/vision_critical_path_20261018/w2a/paid/grounding_dup_design.md; docs/develop/audits/vision_critical_path_20261018/w2a/paid/answer_penalty_design.md",
+  "hunks": [
+   {
+    "i": 0,
+    "header": "@@ -30,6 +30,7 @@",
+    "add": 1,
+    "rem": 0,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 1,
+    "header": "@@ -1267,3 +1268,1294 @@",
+    "add": 1291,
+    "rem": 0,
+    "in_target": false,
+    "applies": false
+   }
+  ],
+  "merge_conflicts": 5,
+  "merge_changes_target": true
+ },
+ "test/unit_test/api/db/services/test_dialog_service_prompt_sanitization.py": {
+  "base_rev": "78cb73de6",
+  "lab_equals_rev": "f65316eb6",
+  "lab_equals_target": true,
+  "register": [
+   "RC-24"
+  ],
+  "reason": "Grounding request timeout (design v2): _async_multimodal_chat pins (both transports, fast reply, no timeout, outside cancellation)",
+  "plan": "docs/develop/audits/vision_critical_path_20261018/w2a/paid/grounding_timeout_design.md",
+  "hunks": [
+   {
+    "i": 0,
+    "header": "@@ -403,6 +403,117 @@",
+    "add": 111,
+    "rem": 0,
+    "in_target": true,
+    "applies": false
+   }
+  ],
+  "merge_conflicts": 0,
+  "merge_changes_target": false
+ },
+ "test/unit_test/api/db/services/test_dialog_service_rag_agent_messages.py": {
+  "base_rev": "cc916f926",
+  "lab_equals_rev": "cac6e0b38",
+  "lab_equals_target": false,
+  "register": [
+   "RC-26"
+  ],
+  "reason": "Answer penalties (design v2): non-stream rag_agent outer request pin (recording model records gen_conf)",
+  "plan": "docs/develop/audits/vision_critical_path_20261018/w2a/paid/answer_penalty_design.md",
+  "hunks": [
+   {
+    "i": 0,
+    "header": "@@ -97,12 +97,14 @@",
+    "add": 2,
+    "rem": 0,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 1,
+    "header": "@@ -115,14 +117,14 @@",
+    "add": 2,
+    "rem": 2,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 2,
+    "header": "@@ -248,3 +250,21 @@",
+    "add": 18,
+    "rem": 0,
+    "in_target": false,
+    "applies": false
+   }
+  ],
+  "merge_conflicts": 1,
+  "merge_changes_target": true
+ },
+ "test/unit_test/api/db/services/test_grounding_table_glue.py": {
+  "base_rev": "e778517e9",
+  "lab_equals_rev": "f65316eb6",
+  "lab_equals_target": true,
+  "register": [
+   "RC-24"
+  ],
+  "reason": "Grounding request timeout (design v2): pins of the setting's values",
+  "plan": "docs/develop/audits/vision_critical_path_20261018/w2a/paid/grounding_timeout_design.md",
+  "hunks": [
+   {
+    "i": 0,
+    "header": "@@ -1,3 +1,7 @@",
+    "add": 4,
+    "rem": 0,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 1,
+    "header": "@@ -6,6 +10,7 @@",
+    "add": 1,
+    "rem": 0,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 2,
+    "header": "@@ -29,6 +34,32 @@",
+    "add": 26,
+    "rem": 0,
+    "in_target": true,
+    "applies": false
+   }
+  ],
+  "merge_conflicts": 0,
+  "merge_changes_target": false
+ },
+ "test/unit_test/api/db/services/test_mixed_evidence_grounding.py": {
+  "base_rev": "78cb73de6",
+  "lab_equals_rev": "f65316eb6",
+  "lab_equals_target": true,
+  "register": [
+   "RC-25"
+  ],
+  "reason": "Grounding per region (design v2): chunk map, budget-trim mapping, join parity and merge pins; the stale _simulate_batched_grounding mirror and its two tests removed",
+  "plan": "docs/develop/audits/vision_critical_path_20261018/w2a/paid/grounding_dup_design.md",
+  "hunks": [
+   {
+    "i": 0,
+    "header": "@@ -807,79 +807,154 @@",
+    "add": 148,
+    "rem": 73,
+    "in_target": true,
+    "applies": false
+   }
+  ],
+  "merge_conflicts": 0,
+  "merge_changes_target": false
+ },
+ "test/unit_test/api/db/services/test_section_evidence.py": {
+  "base_rev": "f3f9f399c",
+  "lab_equals_rev": "e6910184f",
+  "lab_equals_target": false,
+  "register": [
+   "PB-5"
+  ],
+  "reason": "Section walk page fetches (design v2.1): pins on a Qdrant-like fake store behind Dealer, with goldens from the fork code",
+  "plan": "docs/develop/audits/vision_critical_path_20261018/w2a/section_prefetch_design.md",
+  "hunks": [
+   {
+    "i": 0,
+    "header": "@@ -62,6 +62,9 @@",
+    "add": 3,
+    "rem": 0,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 1,
+    "header": "@@ -189,3 +192,326 @@",
+    "add": 323,
+    "rem": 0,
+    "in_target": false,
+    "applies": false
+   }
+  ],
+  "merge_conflicts": 11,
+  "merge_changes_target": true
+ },
+ "test/unit_test/api/db/services/test_vision_toggles.py": {
+  "base_rev": "4274aa7f4",
+  "lab_equals_rev": "f65316eb6",
+  "lab_equals_target": true,
+  "register": [
+   "RC-24"
+  ],
+  "reason": "Grounding request timeout (design v2): pin of the dialog default",
+  "plan": "docs/develop/audits/vision_critical_path_20261018/w2a/paid/grounding_timeout_design.md",
+  "hunks": [
+   {
+    "i": 0,
+    "header": "@@ -202,6 +202,17 @@",
+    "add": 11,
+    "rem": 0,
+    "in_target": true,
+    "applies": false
+   }
+  ],
+  "merge_conflicts": 0,
+  "merge_changes_target": false
+ },
+ "test/unit_test/rag/svr/task_executor_refactor/test_artifact_enrichment.py": {
+  "base_rev": "af8c056ba",
+  "lab_equals_rev": "109e9bfbf",
+  "lab_equals_target": true,
+  "register": [
+   "PB-3"
+  ],
+  "reason": "PB-3 (fork 109e9bfbf, re-vendored 2026-10-19): the _recompute stand-in accepts the rollback's evidence keyword; the file equals fork 109e9bfbf",
+  "plan": "ragflow_p1 docs/develop/prodbug_round2_DESIGN.md \u00a78 (fork 109e9bfbf)",
+  "hunks": [
+   {
+    "i": 0,
+    "header": "@@ -1848,8 +1848,9 @@",
+    "add": 2,
+    "rem": 1,
+    "in_target": true,
+    "applies": false
+   }
+  ],
+  "merge_conflicts": 0,
+  "merge_changes_target": false
+ },
+ "test/unit_test/rag/svr/task_executor_refactor/test_dataflow_service.py": {
+  "base_rev": "6a4b9be42",
+  "lab_equals_rev": "054755be8",
+  "lab_equals_target": true,
+  "register": [
+   "RC-14"
+  ],
+  "reason": "RC-14: the three _normalize_chunks markdown/text/html asserts expect the payload string, not a one-item list",
+  "plan": "docs/develop/audits/rc14_rc15_dataflow_text_design.md",
+  "hunks": [
+   {
+    "i": 0,
+    "header": "@@ -206,17 +206,17 @@",
+    "add": 3,
+    "rem": 3,
+    "in_target": true,
+    "applies": false
+   }
+  ],
+  "merge_conflicts": 0,
+  "merge_changes_target": false
+ },
+ "test/unit_test/rag/svr/task_executor_refactor/test_embedding_utils.py": {
+  "base_rev": "8226e37e9",
+  "lab_equals_rev": "109e9bfbf",
+  "lab_equals_target": true,
+  "register": [
+   "PB-3"
+  ],
+  "reason": "F-Q-21 remedy B (PB-3): the \"None\" placeholder and the removed helpers' tests replaced by the \"\" rule (operator O7)",
+  "plan": "docs/develop/audits/go_query_seam_20261008/fq21_remedy_b_plan.md",
+  "hunks": [
+   {
+    "i": 0,
+    "header": "@@ -69,13 +69,14 @@",
+    "add": 6,
+    "rem": 5,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 1,
+    "header": "@@ -84,14 +85,6 @@",
+    "add": 0,
+    "rem": 8,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 2,
+    "header": "@@ -289,45 +282,6 @@",
+    "add": 0,
+    "rem": 39,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 3,
+    "header": "@@ -338,7 +292,3 @@",
+    "add": 0,
+    "rem": 4,
+    "in_target": true,
+    "applies": false
+   }
+  ],
+  "merge_conflicts": 0,
+  "merge_changes_target": false
+ },
+ "test/unit_test/rag/svr/task_executor_refactor/test_text_sparse_inv171.py": {
+  "base_rev": "d0cfeec38",
+  "lab_equals_rev": "109e9bfbf",
+  "lab_equals_target": true,
+  "register": [
+   "PB-3"
+  ],
+  "reason": "F-Q-21 remedy B (PB-3): pins a, c, d and d_toc_sparse_disabled follow remedy B: no sparse or dense vector for a chunk without evidence text; the TOC source chunk carries a dense vector (operator 2026-10-16)",
+  "plan": "docs/develop/audits/go_query_seam_20261008/fq21_remedy_b_plan.md",
+  "hunks": [
+   {
+    "i": 0,
+    "header": "@@ -108,7 +108,8 @@",
+    "add": 2,
+    "rem": 1,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 1,
+    "header": "@@ -116,9 +117,9 @@",
+    "add": 2,
+    "rem": 2,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 2,
+    "header": "@@ -131,7 +132,7 @@",
+    "add": 1,
+    "rem": 1,
+    "in_target": true,
+    "applies": false
+   },
+   {
+    "i": 3,
+    "header": "@@ -348,7 +349,7 @@",
+    "add": 1,
+    "rem": 1,
+    "in_target": true,
+    "applies": false
+   }
+  ],
+  "merge_conflicts": 0,
+  "merge_changes_target": false
+ }
+}

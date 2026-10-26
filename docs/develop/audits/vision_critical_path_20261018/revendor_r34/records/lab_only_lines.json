@@ -1,0 +1,311 @@
+{
+ "api/apps/restful_apis/chat_api.py": {
+  "lab_only_lines": [],
+  "dropped_vs_base_and_target": []
+ },
+ "api/apps/restful_apis/chunk_api.py": {
+  "lab_only_lines": [
+   [
+    116,
+    "def _attach_chunk_vectors(embd_mdl, model_config, doc, d, text, req, title_weighted=True):"
+   ],
+   [
+    126,
+    "    _attach_chunk_sparse_vector(embd_mdl, d, doc.name, text)"
+   ],
+   [
+    1397,
+    "                          title_weighted=doc.parser_id != ParserType.QA)"
+   ]
+  ],
+  "dropped_vs_base_and_target": []
+ },
+ "api/db/joint_services/tenant_model_service.py": {
+  "lab_only_lines": [],
+  "dropped_vs_base_and_target": []
+ },
+ "api/db/services/dialog_service.py": {
+  "lab_only_lines": [],
+  "dropped_vs_base_and_target": []
+ },
+ "api/db/services/document_service.py": {
+  "lab_only_lines": [
+   [
+    2227,
+    "    \"\"\"Give the uploaded chunks with evidence text a dense (and model sparse) vector of"
+   ],
+   [
+    2228,
+    "    their content; a chunk without evidence text gets none (PB-3). Returns the vector size"
+   ],
+   [
+    2229,
+    "    (the title's when no chunk has text) and the token count.\"\"\""
+   ],
+   [
+    2232,
+    "    vectors, sparse_vectors, tokens = [], [], 0"
+   ],
+   [
+    2236,
+    "        if embd_mdl.supports_sparse():"
+   ],
+   [
+    2237,
+    "            sparse_vts, _ = embd_mdl.encode_sparse(texts[i : i + batch_size])"
+   ],
+   [
+    2238,
+    "            sparse_vectors.extend(sparse_vts)"
+   ],
+   [
+    2243,
+    "        if sparse_vectors:"
+   ],
+   [
+    2244,
+    "            attach_sparse_vector(d, sparse_vectors[i])"
+   ]
+  ],
+  "dropped_vs_base_and_target": []
+ },
+ "api/db/services/llm_service.py": {
+  "lab_only_lines": [],
+  "dropped_vs_base_and_target": []
+ },
+ "api/db/services/section_evidence.py": {
+  "lab_only_lines": [],
+  "dropped_vs_base_and_target": []
+ },
+ "api/db/services/vision_pipeline.py": {
+  "lab_only_lines": [],
+  "dropped_vs_base_and_target": []
+ },
+ "common/string_utils.py": {
+  "lab_only_lines": [],
+  "dropped_vs_base_and_target": []
+ },
+ "rag/advanced_rag/knowlege_compile/raptor.py": {
+  "lab_only_lines": [],
+  "dropped_vs_base_and_target": []
+ },
+ "rag/flow/extractor/extractor.py": {
+  "lab_only_lines": [],
+  "dropped_vs_base_and_target": []
+ },
+ "rag/flow/parser/parser.py": {
+  "lab_only_lines": [],
+  "dropped_vs_base_and_target": []
+ },
+ "rag/flow/tokenizer/tokenizer.py": {
+  "lab_only_lines": [],
+  "dropped_vs_base_and_target": []
+ },
+ "rag/llm/chat_model.py": {
+  "lab_only_lines": [],
+  "dropped_vs_base_and_target": []
+ },
+ "rag/llm/rerank_model.py": {
+  "lab_only_lines": [],
+  "dropped_vs_base_and_target": []
+ },
+ "rag/nlp/search.py": {
+  "lab_only_lines": [],
+  "dropped_vs_base_and_target": []
+ },
+ "rag/nlp/synonym.py": {
+  "lab_only_lines": [],
+  "dropped_vs_base_and_target": []
+ },
+ "rag/prompts/vision_multimodal_grounding.md": {
+  "lab_only_lines": [],
+  "dropped_vs_base_and_target": []
+ },
+ "rag/svr/task_executor.py": {
+  "lab_only_lines": [
+   [
+    2214,
+    "    (EmbeddingUtils.prepare_texts_for_dataflow_embedding). Returns ``(token_count, vector_size)``.\"\"\""
+   ],
+   [
+    2238,
+    "    if embedded and embedding_model.supports_sparse():"
+   ],
+   [
+    2239,
+    "        sparse_vectors, _ = await thread_pool_exec(embedding_model.encode_sparse, texts)"
+   ],
+   [
+    2247,
+    "            attach_sparse_vector(ck, sparse_vectors[i])"
+   ],
+   [
+    2665,
+    "                settings.retriever.chunk_list(doc_id, row[\"tenant_id\"], [str(row[\"kb_id\"])], fields=RAPTOR_SOURCE_FIELDS + [vctr_nm], sort_by_position=True),"
+   ],
+   [
+    2726,
+    "                settings.retriever.chunk_list(doc_id, row[\"tenant_id\"], [str(row[\"kb_id\"])], fields=RAPTOR_SOURCE_FIELDS + [vctr_nm], sort_by_position=True),"
+   ]
+  ],
+  "dropped_vs_base_and_target": []
+ },
+ "rag/svr/task_executor_refactor/artifact_enrichment.py": {
+  "lab_only_lines": [],
+  "dropped_vs_base_and_target": []
+ },
+ "rag/svr/task_executor_refactor/chunk_post_processor.py": {
+  "lab_only_lines": [],
+  "dropped_vs_base_and_target": []
+ },
+ "rag/svr/task_executor_refactor/dataflow_service.py": {
+  "lab_only_lines": [],
+  "dropped_vs_base_and_target": []
+ },
+ "rag/svr/task_executor_refactor/embedding_service.py": {
+  "lab_only_lines": [],
+  "dropped_vs_base_and_target": []
+ },
+ "rag/svr/task_executor_refactor/embedding_utils.py": {
+  "lab_only_lines": [],
+  "dropped_vs_base_and_target": []
+ },
+ "rag/svr/task_executor_refactor/raptor_service.py": {
+  "lab_only_lines": [
+   [
+    332,
+    "            settings.retriever.chunk_list(doc_id, ctx.tenant_id, [str(ctx.kb_id)], fields=fields, sort_by_position=True),"
+   ]
+  ],
+  "dropped_vs_base_and_target": []
+ },
+ "rag/svr/task_executor_refactor/task_handler.py": {
+  "lab_only_lines": [],
+  "dropped_vs_base_and_target": []
+ },
+ "rag/utils/qdrant_conn.py": {
+  "lab_only_lines": [],
+  "dropped_vs_base_and_target": []
+ },
+ "rag/utils/sections.py": {
+  "lab_only_lines": [],
+  "dropped_vs_base_and_target": [
+   "            continue"
+  ]
+ },
+ "rag/utils/sparse_vector.py": {
+  "lab_only_lines": [
+   [
+    154,
+    "    ``\"\"`` when the chunk has no evidence text (PB-3): such a chunk carries no sparse vector,"
+   ],
+   [
+    155,
+    "    never a title-only one."
+   ],
+   [
+    157,
+    "    text = chunk_embedding_text(payload.get(\"question_kwd\"), payload.get(\"content_with_weight\"), payload.get(\"artifact_label\"))"
+   ],
+   [
+    158,
+    "    if not text:"
+   ],
+   [
+    160,
+    "    return build_sparse_text(payload.get(\"docnm_kwd\", \"Title\"), text)"
+   ]
+  ],
+  "dropped_vs_base_and_target": [
+   "        payload.get(\"docnm_kwd\", \"Title\"),",
+   "    )",
+   "    return build_sparse_text("
+  ]
+ },
+ "rag/utils/text_lexical_migration.py": {
+  "lab_only_lines": [
+   [
+    562,
+    "        vector = models.SparseVector(indices=[], values=[]) if without_text else self._sparse_vector(self.vector_builder(payload))"
+   ]
+  ],
+  "dropped_vs_base_and_target": []
+ },
+ "rag/utils/text_sparse_migration.py": {
+  "lab_only_lines": [
+   [
+    146,
+    "                    # no evidence text: no sparse vector is expected, and none is recreated (PB-3)"
+   ],
+   [
+    147,
+    "                    if stored is not None:"
+   ],
+   [
+    152,
+    "                expected = self.model.encode_queries(text)[0]"
+   ],
+   [
+    171,
+    "                if stored:"
+   ],
+   [
+    176,
+    "            vector = self.model.encode_queries(text)[0]"
+   ]
+  ],
+  "dropped_vs_base_and_target": []
+ },
+ "rag/utils/vision_rag.py": {
+  "lab_only_lines": [],
+  "dropped_vs_base_and_target": []
+ },
+ "test/unit_test/api/db/joint_services/test_tenant_model_service.py": {
+  "lab_only_lines": [],
+  "dropped_vs_base_and_target": []
+ },
+ "test/unit_test/api/db/services/test_dialog_service_final_answer.py": {
+  "lab_only_lines": [],
+  "dropped_vs_base_and_target": []
+ },
+ "test/unit_test/api/db/services/test_dialog_service_prompt_sanitization.py": {
+  "lab_only_lines": [],
+  "dropped_vs_base_and_target": []
+ },
+ "test/unit_test/api/db/services/test_dialog_service_rag_agent_messages.py": {
+  "lab_only_lines": [],
+  "dropped_vs_base_and_target": []
+ },
+ "test/unit_test/api/db/services/test_grounding_table_glue.py": {
+  "lab_only_lines": [],
+  "dropped_vs_base_and_target": []
+ },
+ "test/unit_test/api/db/services/test_mixed_evidence_grounding.py": {
+  "lab_only_lines": [],
+  "dropped_vs_base_and_target": []
+ },
+ "test/unit_test/api/db/services/test_section_evidence.py": {
+  "lab_only_lines": [],
+  "dropped_vs_base_and_target": []
+ },
+ "test/unit_test/api/db/services/test_vision_toggles.py": {
+  "lab_only_lines": [],
+  "dropped_vs_base_and_target": []
+ },
+ "test/unit_test/rag/svr/task_executor_refactor/test_artifact_enrichment.py": {
+  "lab_only_lines": [],
+  "dropped_vs_base_and_target": []
+ },
+ "test/unit_test/rag/svr/task_executor_refactor/test_dataflow_service.py": {
+  "lab_only_lines": [],
+  "dropped_vs_base_and_target": []
+ },
+ "test/unit_test/rag/svr/task_executor_refactor/test_embedding_utils.py": {
+  "lab_only_lines": [],
+  "dropped_vs_base_and_target": []
+ },
+ "test/unit_test/rag/svr/task_executor_refactor/test_text_sparse_inv171.py": {
+  "lab_only_lines": [],
+  "dropped_vs_base_and_target": []
+ }
+}

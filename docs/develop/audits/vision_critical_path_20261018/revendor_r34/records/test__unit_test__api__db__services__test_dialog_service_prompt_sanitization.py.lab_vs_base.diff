@@ -1,0 +1,120 @@
+--- a/test/unit_test/api/db/services/test_dialog_service_prompt_sanitization.py
++++ b/test/unit_test/api/db/services/test_dialog_service_prompt_sanitization.py
+@@ -403,6 +403,117 @@
+ 
+     assert result == "ok"
+     assert history == [{"role": "user", "content": "Extract the relevant visible evidence."}]
++
++
++# Grounding request timeout (w2a/paid/grounding_timeout_design.md, RC-24): one wall-clock
++# wait on the whole grounder call, on both transports.
++_CHAT_TRANSPORT = {"llm_name": "qwen-vl", "llm_factory": "OpenAI", "model_type": "chat"}
++_IMAGES_TRANSPORT = {"llm_name": "local-vision", "llm_factory": "Ollama", "model_type": "image2text"}
++
++
++class _TimedGrounder:
++    """Answers "ok" after `reply_after` seconds; `None` stalls (bounded at 3 s, so code without the timeout fails
++    these pins instead of hanging the run, answering "late")."""
++
++    def __init__(self, model_config, reply_after=None):
++        self.model_config = model_config
++        self.reply_after = reply_after
++        self.calls = []
++        self.cancelled = False
++
++    async def async_chat(self, system, history, gen_conf, **kwargs):
++        import asyncio
++
++        self.calls.append(kwargs)
++        try:
++            if self.reply_after is None:
++                await asyncio.sleep(3)
++                return "late"
++            await asyncio.sleep(self.reply_after)
++            return "ok"
++        except asyncio.CancelledError:
++            self.cancelled = True
++            raise
++
++
++async def _timed_multimodal_chat(mdl, **kwargs):
++    return await dialog_service._async_multimodal_chat(
++        mdl,
++        "system prompt",
++        [{"role": "user", "content": "Extract the relevant visible evidence."}],
++        {"temperature": 0},
++        ["data:image/png;base64,AAAA"],
++        **kwargs,
++    )
++
++
++@pytest.mark.asyncio
++@pytest.mark.p2
++@pytest.mark.parametrize("model_config, images_kwarg", [(_CHAT_TRANSPORT, False), (_IMAGES_TRANSPORT, True)],
++                         ids=["chat_transport", "images_transport"])
++async def test_async_multimodal_chat_times_out_a_stalled_grounder(model_config, images_kwarg, caplog):
++    import logging
++    import time
++
++    from api.db.services.vision_pipeline import GROUNDING_TIMEOUT_ERROR_PREFIX
++
++    mdl = _TimedGrounder(model_config)
++    started = time.monotonic()
++    with caplog.at_level(logging.WARNING):
++        result = await _timed_multimodal_chat(mdl, timeout_seconds=0.1)
++    elapsed = time.monotonic() - started
++
++    assert GROUNDING_TIMEOUT_ERROR_PREFIX == "**ERROR**: grounding request timed out after "
++    assert result == "**ERROR**: grounding request timed out after 0.1s"
++    assert 0.1 <= elapsed < 1.0
++    assert mdl.cancelled
++    assert ("images" in mdl.calls[0]) is images_kwarg
++    assert any(r.levelno == logging.WARNING and "Grounding request timed out after 0.1s" in r.getMessage()
++               for r in caplog.records)
++
++
++@pytest.mark.asyncio
++@pytest.mark.p2
++async def test_async_multimodal_chat_returns_a_reply_inside_the_timeout_unchanged():
++    mdl = _TimedGrounder(_IMAGES_TRANSPORT, reply_after=0)
++    assert await _timed_multimodal_chat(mdl, timeout_seconds=5) == "ok"
++    assert not mdl.cancelled
++
++
++@pytest.mark.asyncio
++@pytest.mark.p2
++async def test_async_multimodal_chat_without_timeout_waits_for_a_slow_reply():
++    mdl = _TimedGrounder(_IMAGES_TRANSPORT, reply_after=0.3)
++    assert await _timed_multimodal_chat(mdl, timeout_seconds=None) == "ok"
++    assert not mdl.cancelled
++
++
++@pytest.mark.asyncio
++@pytest.mark.p2
++async def test_async_multimodal_chat_propagates_an_outside_cancellation():
++    import asyncio
++
++    mdl = _TimedGrounder(_IMAGES_TRANSPORT)
++    task = asyncio.ensure_future(_timed_multimodal_chat(mdl, timeout_seconds=30))
++    while not mdl.calls:
++        await asyncio.sleep(0)
++    task.cancel()
++    with pytest.raises(asyncio.CancelledError):
++        await task
++    assert mdl.cancelled
++
++
++@pytest.mark.asyncio
++@pytest.mark.p2
++async def test_async_multimodal_chat_does_not_convert_a_timeout_error_raised_inside_the_call():
++    class _RaisingGrounder:
++        model_config = _IMAGES_TRANSPORT
++
++        async def async_chat(self, system, history, gen_conf, **kwargs):
++            raise TimeoutError("raised by the model client")
++
++    with pytest.raises(TimeoutError, match="raised by the model client"):
++        await _timed_multimodal_chat(_RaisingGrounder(), timeout_seconds=600)
+ 
+ 
+ @pytest.mark.p2

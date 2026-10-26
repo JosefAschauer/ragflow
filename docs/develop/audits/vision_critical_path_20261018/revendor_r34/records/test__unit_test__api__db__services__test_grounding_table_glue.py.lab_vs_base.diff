@@ -1,0 +1,51 @@
+--- a/test/unit_test/api/db/services/test_grounding_table_glue.py
++++ b/test/unit_test/api/db/services/test_grounding_table_glue.py
+@@ -1,3 +1,7 @@
++import math
++
++import pytest
++
+ from api.db.services.vision_pipeline import (
+     _bboxes_are_adjacent_table_fragments,
+     _bound_grounding_gen_conf,
+@@ -6,6 +10,7 @@
+ from rag.utils.vision_rag import (
+     VISION_GROUNDING_MAX_COMPLETION_TOKENS_DEFAULT,
+     vision_grounding_max_completion_tokens,
++    vision_grounding_request_timeout_seconds,
+ )
+ 
+ 
+@@ -29,6 +34,32 @@
+     assert vision_grounding_max_completion_tokens({}) == VISION_GROUNDING_MAX_COMPLETION_TOKENS_DEFAULT
+     assert vision_grounding_max_completion_tokens({"vision_grounding_max_completion_tokens": 0}) == 0
+     assert vision_grounding_max_completion_tokens({"vision_grounding_max_completion_tokens": 512}) == 512
++
++
++_MISSING = object()
++
++
++@pytest.mark.parametrize(
++    "value, expected",
++    [
++        (_MISSING, 600.0),
++        (0, None),
++        (-5, None),
++        ("120", 120.0),
++        (120, 120.0),
++        (True, 600.0),
++        ("abc", 600.0),
++        (math.nan, 600.0),
++        (math.inf, 600.0),
++        (-math.inf, 600.0),
++    ],
++    ids=["missing", "zero", "negative", "numeric_string", "number", "bool", "non_numeric", "nan", "inf", "minus_inf"],
++)
++def test_grounding_request_timeout_setting(value, expected):
++    """Grounding timeout design (w2a/paid/grounding_timeout_design.md): default 600 s; 0 or
++    negative = no bound (None), as 0 = no cap for the completion-token sibling."""
++    setting = {} if value is _MISSING else {"vision_grounding_request_timeout_seconds": value}
++    assert vision_grounding_request_timeout_seconds(setting) == expected
+ 
+ 
+ def test_header_row_and_table_body_crops_are_adjacent():

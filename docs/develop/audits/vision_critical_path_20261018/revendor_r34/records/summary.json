@@ -1,0 +1,963 @@
+{
+ "api/apps/restful_apis/chat_api.py": {
+  "fork_digest_rev": "8226e37e9",
+  "lab_equals_rev": null,
+  "nearest_rev": "8226e37e9",
+  "nearest_changed_lines": 1,
+  "lab_equals_target": false,
+  "register": [
+   "RC-24"
+  ],
+  "reason": "Grounding request timeout (design v2): the dialog default vision_grounding_request_timeout_seconds = 600",
+  "hunks": [
+   {
+    "i": 0,
+    "header": "@@ -233,6 +233,7 @@",
+    "add": 1,
+    "rem": 0,
+    "in_target": true,
+    "applies_to_target": false
+   }
+  ]
+ },
+ "api/apps/restful_apis/chunk_api.py": {
+  "fork_digest_rev": "3ce39fb67",
+  "lab_equals_rev": null,
+  "nearest_rev": "3ce39fb67",
+  "nearest_changed_lines": 27,
+  "lab_equals_target": false,
+  "register": [
+   "PB-3"
+  ],
+  "reason": "F-Q-21 remedy B (PB-3): add/update encode nothing and attach no vectors when the chunk has no evidence text",
+  "hunks": [
+   {
+    "i": 0,
+    "header": "@@ -111,6 +111,20 @@",
+    "add": 14,
+    "rem": 0,
+    "in_target": false,
+    "applies_to_target": false
+   },
+   {
+    "i": 1,
+    "header": "@@ -1213,11 +1227,7 @@",
+    "add": 1,
+    "rem": 5,
+    "in_target": false,
+    "applies_to_target": false
+   },
+   {
+    "i": 2,
+    "header": "@@ -1383,11 +1393,8 @@",
+    "add": 2,
+    "rem": 5,
+    "in_target": false,
+    "applies_to_target": false
+   }
+  ]
+ },
+ "api/db/joint_services/tenant_model_service.py": {
+  "fork_digest_rev": "6067fd9a8",
+  "lab_equals_rev": "0a4c54fae",
+  "nearest_rev": "0a4c54fae",
+  "nearest_changed_lines": 0,
+  "lab_equals_target": true,
+  "register": [
+   "RC-23"
+  ],
+  "reason": "RC-23 (fork invariant 187, 2026-10-19): get_tenant_default_model_by_type serves LLMType.IMAGE2TEXT from the tenant's img2txt default (the VISION arm); it raised 'Unknown model type image2text'; the same for LLMType.ASR (the SPEECH2TEXT arm), found by the RC-23 review"
+ },
+ "api/db/services/dialog_service.py": {
+  "fork_digest_rev": "cc916f926",
+  "lab_equals_rev": null,
+  "nearest_rev": "cac6e0b38",
+  "nearest_changed_lines": 8,
+  "lab_equals_target": false,
+  "register": [
+   "RC-24",
+   "RC-25",
+   "RC-26"
+  ],
+  "reason": "RC-24: Grounding request timeout (design v2): both grounder calls pass the timeout; a batch does not retry a timeout and its gap reason is grounder_timeout[_text_fallback]; the single call takes the mode's no-evidence route; RC-25: Grounding per region (design v2): a batch's locator = its own chunks' main-locator blocks from the one build; valid regions = its own regions; text-only chunks grounded per region in image-free calls alongside image batches; per-region omission fallback (region_omitted); merge grouped by evidence index with exact-duplicate dedupe; recovery when no image batch produced evidence; single-call locator = sent chunks' blocks plus the text-only section; RC-24 timeout behaviour kept; RC-26: Answer penalties (design v2): strip_answer_penalties; async_chat sends grounding (both sites) and cited answers (grounded Stage 2 and its windows always, the text answer and condensed fallback only with citation_enabled) without presence/frequency penalties, one INFO line per turn; non-stream rag_agent outer request stripped",
+  "hunks": [
+   {
+    "i": 0,
+    "header": "@@ -1246,7 +1246,7 @@",
+    "add": 1,
+    "rem": 1,
+    "in_target": false,
+    "applies_to_target": true
+   },
+   {
+    "i": 1,
+    "header": "@@ -4664,7 +4664,7 @@",
+    "add": 1,
+    "rem": 1,
+    "in_target": false,
+    "applies_to_target": true
+   },
+   {
+    "i": 2,
+    "header": "@@ -4788,7 +4788,7 @@",
+    "add": 1,
+    "rem": 1,
+    "in_target": false,
+    "applies_to_target": true
+   },
+   {
+    "i": 3,
+    "header": "@@ -5002,7 +5002,7 @@",
+    "add": 1,
+    "rem": 1,
+    "in_target": false,
+    "applies_to_target": true
+   }
+  ]
+ },
+ "api/db/services/document_service.py": {
+  "fork_digest_rev": "2d3c63ea4",
+  "lab_equals_rev": null,
+  "nearest_rev": "2d3c63ea4",
+  "nearest_changed_lines": 51,
+  "lab_equals_target": false,
+  "register": [
+   "PB-3"
+  ],
+  "reason": "F-Q-21 remedy B (PB-3): doc_upload_and_parse encodes only chunks with evidence text (embed_upload_chunks); index size from the title when none has text",
+  "hunks": [
+   {
+    "i": 0,
+    "header": "@@ -39,6 +39,7 @@",
+    "add": 1,
+    "rem": 0,
+    "in_target": true,
+    "applies_to_target": false
+   },
+   {
+    "i": 1,
+    "header": "@@ -2222,6 +2223,31 @@",
+    "add": 25,
+    "rem": 0,
+    "in_target": false,
+    "applies_to_target": false
+   },
+   {
+    "i": 2,
+    "header": "@@ -2300,20 +2326,6 @@",
+    "add": 0,
+    "rem": 14,
+    "in_target": true,
+    "applies_to_target": false
+   },
+   {
+    "i": 3,
+    "header": "@@ -2348,17 +2360,12 @@",
+    "add": 3,
+    "rem": 8,
+    "in_target": false,
+    "applies_to_target": false
+   }
+  ]
+ },
+ "api/db/services/llm_service.py": {
+  "fork_digest_rev": "8226e37e9",
+  "lab_equals_rev": "462a10720",
+  "nearest_rev": "462a10720",
+  "nearest_changed_lines": 0,
+  "lab_equals_target": false,
+  "register": [
+   "PB-1"
+  ],
+  "reason": "F-Q-19: LLMBundle.image_refusal passes the model's image contract through"
+ },
+ "api/db/services/section_evidence.py": {
+  "fork_digest_rev": "f3f9f399c",
+  "lab_equals_rev": "e6910184f",
+  "nearest_rev": "e6910184f",
+  "nearest_changed_lines": 0,
+  "lab_equals_target": false,
+  "register": [
+   "PB-5"
+  ],
+  "reason": "Section walk page fetches (design v2.1): prefetch keeps a row only for this call's pages (no batch-dependent duplicates; intentional difference from the fork); the ownership walk's misses are fetched in walk-ordered doubling batches; the segment range fetch is skipped when its closing page is cached and unanchored; PageChunks.__contains__ and a per-turn page-search log line"
+ },
+ "api/db/services/vision_pipeline.py": {
+  "fork_digest_rev": "78cb73de6",
+  "lab_equals_rev": "45395f75a",
+  "nearest_rev": "45395f75a",
+  "nearest_changed_lines": 0,
+  "lab_equals_target": true,
+  "register": [
+   "RC-24",
+   "RC-25",
+   "RC-29"
+  ],
+  "reason": "fork 45395f75a taken early (inv-195, inv-205); the bytes equal the fork blob, which carries RC-24/RC-25 since f65316eb6; superseded at the step-3 re-vendor"
+ },
+ "common/string_utils.py": {
+  "fork_digest_rev": "3ce39fb67",
+  "lab_equals_rev": "109e9bfbf",
+  "nearest_rev": "109e9bfbf",
+  "nearest_changed_lines": 0,
+  "lab_equals_target": true,
+  "register": [
+   "PB-3",
+   "PB-4"
+  ],
+  "reason": "F-Q-21 remedy B (PB-3): chunk_embedding_text drops questions without text once markup is stripped and returns \"\" (not \"None\") when nothing is left; has_evidence_text is the single rule; row_has_evidence_text and is_chunk_row; PB-4 (fork 109e9bfbf, re-vendored 2026-10-19): is_chunk_row is false for a compiled row (compile_kwd), so update_wiki_page edits keep their vectors; the file equals fork 109e9bfbf"
+ },
+ "rag/advanced_rag/knowlege_compile/raptor.py": {
+  "fork_digest_rev": "8a19c6aa5",
+  "lab_equals_rev": null,
+  "nearest_rev": "8a19c6aa5",
+  "nearest_changed_lines": 5,
+  "lab_equals_target": false,
+  "register": [
+   "PB-3"
+  ],
+  "reason": "F-Q-21 remedy B (PB-3): _summarize_texts: a summary without evidence text is not embedded and writes no summary row; it is also the skill generator's summarizer (dataset_skill_generator.py:206, :545), where an empty or markup-only reply now drops the skill node (operator O10, 2026-10-16)",
+  "hunks": [
+   {
+    "i": 0,
+    "header": "@@ -25,6 +25,7 @@",
+    "add": 1,
+    "rem": 0,
+    "in_target": true,
+    "applies_to_target": false
+   },
+   {
+    "i": 1,
+    "header": "@@ -398,6 +399,10 @@",
+    "add": 4,
+    "rem": 0,
+    "in_target": true,
+    "applies_to_target": false
+   }
+  ]
+ },
+ "rag/flow/extractor/extractor.py": {
+  "fork_digest_rev": "8226e37e9",
+  "lab_equals_rev": "d6e3f9d53",
+  "nearest_rev": "d6e3f9d53",
+  "nearest_changed_lines": 0,
+  "lab_equals_target": true,
+  "register": [
+   "RC-16"
+  ],
+  "reason": "RC-16: the toc extractor appends the table of contents only when _build_TOC returns one (it returns None for an empty model TOC, and a None chunk failed both dataflow executors when the extractor was the last component)"
+ },
+ "rag/flow/parser/parser.py": {
+  "fork_digest_rev": "8226e37e9",
+  "lab_equals_rev": "d6e3f9d53",
+  "nearest_rev": "d6e3f9d53",
+  "nearest_changed_lines": 0,
+  "lab_equals_target": true,
+  "register": [
+   "RC-14",
+   "RC-17",
+   "RC-18"
+  ],
+  "reason": "RC-14: the .msg branch decodes a bytes body (extract_msg gives htmlBody as bytes, without a charset: utf-8), so its text is a string; RC-17: the .eml _add_content reads the part it is given, not the outer message (a multipart mail raised AttributeError on the outer message's None payload); RC-18: converged on upstream 16b8f9bf8, the email decoder is _decode_payload nested in _email (empty or absent payload gives \"\"; the declared charset, then utf-8, gb2312, gbk, gb18030, latin1, then utf-8 ignoring errors); .eml attachments decode only text/* parts, others keep the filename with an empty payload; .msg attachments keep a payload only when their data is valid UTF-8 bytes (binary, an embedded message or a web attachment whose data raises NotImplementedError give \"\"); the .msg date is RFC 2822 (email.utils.format_datetime) instead of a datetime"
+ },
+ "rag/flow/tokenizer/tokenizer.py": {
+  "fork_digest_rev": "6a77523bf",
+  "lab_equals_rev": "109e9bfbf",
+  "nearest_rev": "109e9bfbf",
+  "nearest_changed_lines": 0,
+  "lab_equals_target": true,
+  "register": [
+   "PB-3"
+  ],
+  "reason": "F-Q-21 remedy B (PB-3): the flow tokenizer skips only chunks that will be stored as chunk rows without evidence text (dataflow_chunk_takes_vectors) (operator 2026-10-16)"
+ },
+ "rag/llm/chat_model.py": {
+  "fork_digest_rev": "8226e37e9",
+  "lab_equals_rev": null,
+  "nearest_rev": "8226e37e9",
+  "nearest_changed_lines": 7,
+  "lab_equals_target": false,
+  "register": [
+   "RC-24"
+  ],
+  "reason": "Grounding request timeout (design v2): comment only; the timeout kwarg means one HTTP attempt, grounding's bound is the wait in _async_multimodal_chat",
+  "hunks": [
+   {
+    "i": 0,
+    "header": "@@ -953,9 +953,10 @@",
+    "add": 4,
+    "rem": 3,
+    "in_target": true,
+    "applies_to_target": false
+   }
+  ]
+ },
+ "rag/llm/rerank_model.py": {
+  "fork_digest_rev": "8226e37e9",
+  "lab_equals_rev": null,
+  "nearest_rev": "462a10720",
+  "nearest_changed_lines": 5,
+  "lab_equals_target": false,
+  "register": [
+   "PB-1"
+  ],
+  "reason": "F-Q-19: JinaRerank.image_refusal names the Qwen2-VL smart_resize aspect bound (200) of the vLLM /score path",
+  "hunks": [
+   {
+    "i": 0,
+    "header": "@@ -573,10 +573,7 @@",
+    "add": 1,
+    "rem": 4,
+    "in_target": false,
+    "applies_to_target": true
+   }
+  ]
+ },
+ "rag/nlp/search.py": {
+  "fork_digest_rev": "23cca3726",
+  "lab_equals_rev": null,
+  "nearest_rev": "462a10720",
+  "nearest_changed_lines": 13,
+  "lab_equals_target": false,
+  "register": [
+   "PB-1",
+   "PB-2",
+   "PB-3",
+   "RC-3"
+  ],
+  "reason": "F-Q-19: refused rerank images are dropped from the payload, logged and counted; F-Q-20: ordered highlight keywords; F-Q-21 remedy B (PB-3): retrieval_by_toc/retrieval_by_children give a chunk without a stored vector [] (no 1024 placeholder); PB-1 (fork 462a10720, re-vendored 2026-10-19): an exception in the refusal check withholds the image (refusal = 'refusal check failed: ...') instead of sending it; RC-3 (fork 462a10720, re-vendored 2026-10-19): an id2image failure is logged at WARNING (was DEBUG) and an id2image that answers None is logged at WARNING",
+  "hunks": [
+   {
+    "i": 0,
+    "header": "@@ -1684,8 +1684,7 @@",
+    "add": 1,
+    "rem": 2,
+    "in_target": false,
+    "applies_to_target": true
+   },
+   {
+    "i": 1,
+    "header": "@@ -2890,7 +2889,6 @@",
+    "add": 0,
+    "rem": 1,
+    "in_target": true,
+    "applies_to_target": false
+   },
+   {
+    "i": 2,
+    "header": "@@ -2914,7 +2912,8 @@",
+    "add": 2,
+    "rem": 1,
+    "in_target": true,
+    "applies_to_target": false
+   },
+   {
+    "i": 3,
+    "header": "@@ -2923,7 +2922,6 @@",
+    "add": 0,
+    "rem": 1,
+    "in_target": true,
+    "applies_to_target": false
+   },
+   {
+    "i": 4,
+    "header": "@@ -2951,7 +2949,6 @@",
+    "add": 0,
+    "rem": 1,
+    "in_target": false,
+    "applies_to_target": false
+   },
+   {
+    "i": 5,
+    "header": "@@ -2977,14 +2974,14 @@",
+    "add": 2,
+    "rem": 2,
+    "in_target": true,
+    "applies_to_target": false
+   }
+  ]
+ },
+ "rag/nlp/synonym.py": {
+  "fork_digest_rev": "6a4b9be42",
+  "lab_equals_rev": "462a10720",
+  "nearest_rev": "462a10720",
+  "nearest_changed_lines": 0,
+  "lab_equals_target": true,
+  "register": [
+   "PB-2"
+  ],
+  "reason": "F-Q-20: WordNet synonyms in sense order (first occurrence) instead of set order"
+ },
+ "rag/prompts/vision_multimodal_grounding.md": {
+  "fork_digest_rev": "13e49e849",
+  "lab_equals_rev": "f65316eb6",
+  "nearest_rev": "f65316eb6",
+  "nearest_changed_lines": 0,
+  "lab_equals_target": true,
+  "register": [
+   "RC-25"
+  ],
+  "reason": "Grounding per region (design v2): text_only_call flag switches rules 1, 17 and 19 for image-free text-only calls; the default render is unchanged"
+ },
+ "rag/svr/task_executor.py": {
+  "fork_digest_rev": "2d3c63ea4",
+  "lab_equals_rev": null,
+  "nearest_rev": "054755be8",
+  "nearest_changed_lines": 40,
+  "lab_equals_target": false,
+  "register": [
+   "PB-3",
+   "RC-13",
+   "RC-14"
+  ],
+  "reason": "F-Q-21 remedy B (PB-3): legacy embedding() encodes only chunks with evidence text (vector size from the title); RAPTOR counts chunks without evidence text apart from chunks missing their vector; build_TOC copies the row toc_source_row picks (none: no TOC row, logged); legacy run_dataflow embeds through embed_dataflow_chunks, which skips only chunks that will be stored as chunk rows without evidence text (dataflow_chunk_takes_vectors), and stores the content and questions dataflow_chunk_content/dataflow_chunk_questions give: a chunk without text stores its summary or questions (it raised KeyError), a chunk with text \"\" and a summary stores the summary (it stored \"\"), non-string text is stored as str(); RC-13: legacy run_dataflow gates on dataflow_chunks_to_embed inside its try (the all-or-nothing batch gate on q_<dim>_vec is deleted); embed_dataflow_chunks encodes dataflow_chunks_to_embed of the full batch with the texts of EmbeddingUtils.prepare_texts_for_dataflow_embedding (its own selector, which gave None and a TypeError for a chunk without questions/summary/text, deleted); RC-14: run_dataflow's normalization wraps a markdown/text/html payload as the chunk's text string, [{\"text\": payload}] (upstream db7481154, #18921); an empty payload stays []",
+  "hunks": [
+   {
+    "i": 0,
+    "header": "@@ -15,9 +15,9 @@",
+    "add": 1,
+    "rem": 1,
+    "in_target": false,
+    "applies_to_target": true
+   },
+   {
+    "i": 1,
+    "header": "@@ -51,7 +51,6 @@",
+    "add": 0,
+    "rem": 1,
+    "in_target": false,
+    "applies_to_target": true
+   },
+   {
+    "i": 2,
+    "header": "@@ -1511,14 +1510,6 @@",
+    "add": 0,
+    "rem": 8,
+    "in_target": false,
+    "applies_to_target": true
+   },
+   {
+    "i": 3,
+    "header": "@@ -1586,12 +1577,6 @@",
+    "add": 0,
+    "rem": 6,
+    "in_target": false,
+    "applies_to_target": true
+   },
+   {
+    "i": 4,
+    "header": "@@ -2226,9 +2211,7 @@",
+    "add": 1,
+    "rem": 3,
+    "in_target": false,
+    "applies_to_target": true
+   },
+   {
+    "i": 5,
+    "header": "@@ -2251,12 +2234,17 @@",
+    "add": 5,
+    "rem": 0,
+    "in_target": false,
+    "applies_to_target": true
+   },
+   {
+    "i": 6,
+    "header": "@@ -2350,7 +2338,6 @@",
+    "add": 0,
+    "rem": 1,
+    "in_target": false,
+    "applies_to_target": true
+   },
+   {
+    "i": 7,
+    "header": "@@ -2393,10 +2380,6 @@",
+    "add": 0,
+    "rem": 4,
+    "in_target": false,
+    "applies_to_target": true
+   },
+   {
+    "i": 8,
+    "header": "@@ -2679,8 +2662,7 @@",
+    "add": 1,
+    "rem": 2,
+    "in_target": false,
+    "applies_to_target": true
+   },
+   {
+    "i": 9,
+    "header": "@@ -2741,8 +2723,7 @@",
+    "add": 1,
+    "rem": 2,
+    "in_target": false,
+    "applies_to_target": true
+   },
+   {
+    "i": 10,
+    "header": "@@ -3135,8 +3116,7 @@",
+    "add": 1,
+    "rem": 2,
+    "in_target": false,
+    "applies_to_target": true
+   }
+  ]
+ },
+ "rag/svr/task_executor_refactor/artifact_enrichment.py": {
+  "fork_digest_rev": "af8c056ba",
+  "lab_equals_rev": null,
+  "nearest_rev": "109e9bfbf",
+  "nearest_changed_lines": 4,
+  "lab_equals_target": false,
+  "register": [
+   "PB-3"
+  ],
+  "reason": "F-Q-21 remedy B (PB-3): heading-prefix targets require evidence text; PB-3 (fork 109e9bfbf, re-vendored 2026-10-19): ENRICHMENT_SELECT_FIELDS carries question_kwd and the heading-prefix rollback probe carries the stored row's question_kwd and artifact_label; the fork's inv-172 sparse attach after the re-embed is not taken (the lab does not vendor inv-172)",
+  "hunks": [
+   {
+    "i": 0,
+    "header": "@@ -35,7 +35,6 @@",
+    "add": 0,
+    "rem": 1,
+    "in_target": false,
+    "applies_to_target": true
+   },
+   {
+    "i": 1,
+    "header": "@@ -917,9 +916,6 @@",
+    "add": 0,
+    "rem": 3,
+    "in_target": false,
+    "applies_to_target": true
+   }
+  ]
+ },
+ "rag/svr/task_executor_refactor/chunk_post_processor.py": {
+  "fork_digest_rev": "d0cfeec38",
+  "lab_equals_rev": null,
+  "nearest_rev": "109e9bfbf",
+  "nearest_changed_lines": 2,
+  "lab_equals_target": false,
+  "register": [
+   "PB-3"
+  ],
+  "reason": "F-Q-21 remedy B (PB-3): rechunk partitions merged rows by evidence text before encoding; rows without it are inserted without vectors",
+  "hunks": [
+   {
+    "i": 0,
+    "header": "@@ -36,8 +36,8 @@",
+    "add": 1,
+    "rem": 1,
+    "in_target": false,
+    "applies_to_target": true
+   }
+  ]
+ },
+ "rag/svr/task_executor_refactor/dataflow_service.py": {
+  "fork_digest_rev": "d0cfeec38",
+  "lab_equals_rev": "054755be8",
+  "nearest_rev": "054755be8",
+  "nearest_changed_lines": 0,
+  "lab_equals_target": true,
+  "register": [
+   "PB-3",
+   "RC-13",
+   "RC-14"
+  ],
+  "reason": "F-Q-21 remedy B (PB-3): _embed_chunks skips only chunks that will be stored as chunk rows without evidence text (dataflow_chunk_takes_vectors); _process_chunks stores dataflow_chunk_content (operator 2026-10-16); RC-13: run_dataflow always calls _embed_chunks (the all-or-nothing batch gate on q_<dim>_vec is deleted); _embed_chunks takes and returns the full batch, encodes dataflow_chunks_to_embed and returns before any progress or model construction when it is empty; RC-14: _normalize_chunks wraps a markdown/text/html payload as the chunk's text string, [{\"text\": payload}] (it was a one-item list that truncate refused and processing stored as its repr; upstream db7481154 for the legacy copy); an empty payload stays []"
+ },
+ "rag/svr/task_executor_refactor/embedding_service.py": {
+  "fork_digest_rev": "d0cfeec38",
+  "lab_equals_rev": "109e9bfbf",
+  "nearest_rev": "109e9bfbf",
+  "nearest_changed_lines": 0,
+  "lab_equals_target": true,
+  "register": [
+   "PB-3"
+  ],
+  "reason": "F-Q-21 remedy B (PB-3): embed_chunks encodes only chunks with evidence text; vector size from the title when none has text"
+ },
+ "rag/svr/task_executor_refactor/embedding_utils.py": {
+  "fork_digest_rev": "d0cfeec38",
+  "lab_equals_rev": "0a4c54fae",
+  "nearest_rev": "0a4c54fae",
+  "nearest_changed_lines": 0,
+  "lab_equals_target": true,
+  "register": [
+   "PB-3",
+   "RC-13",
+   "RC-15",
+   "RC-22"
+  ],
+  "reason": "F-Q-21 remedy B (PB-3): prepare_texts_for_embedding is chunk_embedding_text per chunk (the duplicate rule and the \"None\" placeholder deleted); attach_sparse_vectors skips and clears rows without source text; toc_source_row, the one TOC-source rule of both executors; dataflow_chunk_content/dataflow_chunk_questions/dataflow_stored_view/dataflow_chunk_takes_vectors, the stored view of a dataflow chunk and the one rule of the dataflow writers; RC-13: dataflow_chunks_to_embed, the one per-chunk rule of both dataflow executors (the chunks that take vectors and carry no q_<dim>_vec yet), so a batch the flow tokenizer partly embedded is filled; RC-15: prepare_texts_for_dataflow_embedding (the selector of both dataflow executors) takes the first of questions, summary, text, content_with_weight that has evidence text (has_evidence_text(None, value)); when none has, the first truthy one, else \"\" (the former or-chain), so markup-only questions or summary no longer win over real text; RC-22 (fork, 2026-10-19): dataflow_stored_view carries compile_kwd, which processing keeps, so a compiled row (never a chunk row, PB-4) takes a vector"
+ },
+ "rag/svr/task_executor_refactor/raptor_service.py": {
+  "fork_digest_rev": "d0cfeec38",
+  "lab_equals_rev": null,
+  "nearest_rev": "109e9bfbf",
+  "nearest_changed_lines": 30,
+  "lab_equals_target": false,
+  "register": [
+   "PB-3"
+  ],
+  "reason": "F-Q-21 remedy B (PB-3): raptor_source_rows (both executors): chunks without evidence text are counted apart from chunks missing their vector; _load_doc_chunks reads question_kwd and artifact_label (operator O10, 2026-10-16)",
+  "hunks": [
+   {
+    "i": 0,
+    "header": "@@ -39,7 +39,6 @@",
+    "add": 0,
+    "rem": 1,
+    "in_target": false,
+    "applies_to_target": true
+   },
+   {
+    "i": 1,
+    "header": "@@ -49,9 +48,9 @@",
+    "add": 1,
+    "rem": 1,
+    "in_target": false,
+    "applies_to_target": true
+   },
+   {
+    "i": 2,
+    "header": "@@ -330,8 +329,7 @@",
+    "add": 1,
+    "rem": 2,
+    "in_target": false,
+    "applies_to_target": true
+   },
+   {
+    "i": 3,
+    "header": "@@ -353,24 +351,18 @@",
+    "add": 9,
+    "rem": 15,
+    "in_target": false,
+    "applies_to_target": true
+   }
+  ]
+ },
+ "rag/svr/task_executor_refactor/task_handler.py": {
+  "fork_digest_rev": "d0cfeec38",
+  "lab_equals_rev": null,
+  "nearest_rev": "109e9bfbf",
+  "nearest_changed_lines": 10,
+  "lab_equals_target": false,
+  "register": [
+   "PB-3"
+  ],
+  "reason": "F-Q-21 remedy B (PB-3): the TOC row copies the row embedding_utils.toc_source_row picks (the last chunk carrying a dense vector); none: no TOC row (logged)",
+  "hunks": [
+   {
+    "i": 0,
+    "header": "@@ -51,7 +51,7 @@",
+    "add": 1,
+    "rem": 1,
+    "in_target": false,
+    "applies_to_target": true
+   },
+   {
+    "i": 1,
+    "header": "@@ -215,9 +215,6 @@",
+    "add": 0,
+    "rem": 3,
+    "in_target": false,
+    "applies_to_target": true
+   },
+   {
+    "i": 2,
+    "header": "@@ -1005,10 +1002,7 @@",
+    "add": 1,
+    "rem": 4,
+    "in_target": false,
+    "applies_to_target": true
+   }
+  ]
+ },
+ "rag/utils/qdrant_conn.py": {
+  "fork_digest_rev": "90ca91295",
+  "lab_equals_rev": null,
+  "nearest_rev": "109e9bfbf",
+  "nearest_changed_lines": 42,
+  "lab_equals_target": false,
+  "register": [
+   "PB-3"
+  ],
+  "reason": "F-Q-21 remedy B (PB-3): the query-time clause (c1c88e247) removed; _make_point writes a chunk row without evidence text with no text vectors (unexpected_text_vector when one is attached); update() rewrites vectors on an evidence-text change, no longer fabricates a dense vector in text collections, and writes an empty sparse vector for any text row (chunk or not) rewritten without one, the shape _make_point writes; one log line per write",
+  "hunks": [
+   {
+    "i": 0,
+    "header": "@@ -521,14 +521,9 @@",
+    "add": 3,
+    "rem": 8,
+    "in_target": false,
+    "applies_to_target": true
+   },
+   {
+    "i": 1,
+    "header": "@@ -1043,25 +1038,21 @@",
+    "add": 3,
+    "rem": 7,
+    "in_target": false,
+    "applies_to_target": true
+   },
+   {
+    "i": 2,
+    "header": "@@ -1070,17 +1061,14 @@",
+    "add": 2,
+    "rem": 5,
+    "in_target": false,
+    "applies_to_target": false
+   },
+   {
+    "i": 3,
+    "header": "@@ -1113,20 +1101,6 @@",
+    "add": 0,
+    "rem": 14,
+    "in_target": false,
+    "applies_to_target": true
+   }
+  ]
+ },
+ "rag/utils/sections.py": {
+  "fork_digest_rev": "78cb73de6",
+  "lab_equals_rev": "e6910184f",
+  "nearest_rev": "e6910184f",
+  "nearest_changed_lines": 0,
+  "lab_equals_target": false,
+  "register": [
+   "PB-5"
+  ],
+  "reason": "Section walk page fetches (design v2.1): ownership_walk names the ownership walk's visiting order, shared by owning_node_index and the walk coverage"
+ },
+ "rag/utils/sparse_vector.py": {
+  "fork_digest_rev": "d0cfeec38",
+  "lab_equals_rev": null,
+  "nearest_rev": "d0cfeec38",
+  "nearest_changed_lines": 10,
+  "lab_equals_target": false,
+  "register": [
+   "PB-3"
+  ],
+  "reason": "F-Q-21 remedy B (PB-3): sparse_source_text is \"\" for a chunk without evidence text (never title-only)",
+  "hunks": [
+   {
+    "i": 0,
+    "header": "@@ -151,11 +151,13 @@",
+    "add": 6,
+    "rem": 4,
+    "in_target": false,
+    "applies_to_target": false
+   }
+  ]
+ },
+ "rag/utils/text_lexical_migration.py": {
+  "fork_digest_rev": "a1ec55458",
+  "lab_equals_rev": null,
+  "nearest_rev": "109e9bfbf",
+  "nearest_changed_lines": 7,
+  "lab_equals_target": false,
+  "register": [
+   "PB-3"
+  ],
+  "reason": "F-Q-21 remedy B (PB-3): _backfill_point writes no text_lexical vector for a chunk row without evidence text and stamps the marker",
+  "hunks": [
+   {
+    "i": 0,
+    "header": "@@ -31,7 +31,6 @@",
+    "add": 0,
+    "rem": 1,
+    "in_target": false,
+    "applies_to_target": true
+   },
+   {
+    "i": 1,
+    "header": "@@ -560,11 +559,7 @@",
+    "add": 1,
+    "rem": 5,
+    "in_target": false,
+    "applies_to_target": true
+   }
+  ]
+ },
+ "rag/utils/text_sparse_migration.py": {
+  "fork_digest_rev": "d0cfeec38",
+  "lab_equals_rev": null,
+  "nearest_rev": "109e9bfbf",
+  "nearest_changed_lines": 14,
+  "lab_equals_target": false,
+  "register": [
+   "PB-3"
+  ],
+  "reason": "F-Q-21 remedy B (PB-3): an empty sparse_source_text empties a stored sparse vector and is never recreated; verify refuses any stored sparse vector on such a row",
+  "hunks": [
+   {
+    "i": 0,
+    "header": "@@ -46,7 +46,6 @@",
+    "add": 0,
+    "rem": 1,
+    "in_target": false,
+    "applies_to_target": true
+   },
+   {
+    "i": 1,
+    "header": "@@ -144,15 +143,13 @@",
+    "add": 3,
+    "rem": 5,
+    "in_target": false,
+    "applies_to_target": true
+   },
+   {
+    "i": 2,
+    "header": "@@ -171,13 +168,12 @@",
+    "add": 2,
+    "rem": 3,
+    "in_target": false,
+    "applies_to_target": true
+   }
+  ]
+ },
+ "rag/utils/vision_rag.py": {
+  "fork_digest_rev": "4f83817cc",
+  "lab_equals_rev": "f65316eb6",
+  "nearest_rev": "f65316eb6",
+  "nearest_changed_lines": 0,
+  "lab_equals_target": false,
+  "register": [
+   "RC-24"
+  ],
+  "reason": "Grounding request timeout (design v2): vision_grounding_request_timeout_seconds and its default 600 s; 0 or negative = no bound, invalid = default"
+ },
+ "test/unit_test/api/db/joint_services/test_tenant_model_service.py": {
+  "fork_digest_rev": "bab0de076",
+  "lab_equals_rev": "0a4c54fae",
+  "nearest_rev": "0a4c54fae",
+  "nearest_changed_lines": 0,
+  "lab_equals_target": true,
+  "register": [
+   "RC-23"
+  ],
+  "reason": "RC-23 (fork invariant 187): test_rc23_* pins of the IMAGE2TEXT arm (by id, by name, no default, VISION unchanged); test_rc23_asr_default_resolves_the_tenant_asr_model"
+ },
+ "test/unit_test/api/db/services/test_dialog_service_final_answer.py": {
+  "fork_digest_rev": "78cb73de6",
+  "lab_equals_rev": "cac6e0b38",
+  "nearest_rev": "cac6e0b38",
+  "nearest_changed_lines": 0,
+  "lab_equals_target": false,
+  "register": [
+   "RC-24",
+   "RC-25",
+   "RC-26"
+  ],
+  "reason": "RC-24: Grounding request timeout (design v2): batched and single grounding flow pins on the real async_chat with a scripted grounder; RC-25: Grounding per region (design v2): flow pins on the real async_chat with a scripted grounder (harness extended with text-only chunks, source payloads, budgets); RC-26: Answer penalties (design v2): helper pins and request pins on the real async_chat/async_ask (harness records gen_conf and grounder transport; dialog model types and text knowledge knobs; opt-in unflagged final event of a suppressed stream)"
+ },
+ "test/unit_test/api/db/services/test_dialog_service_prompt_sanitization.py": {
+  "fork_digest_rev": "78cb73de6",
+  "lab_equals_rev": "f65316eb6",
+  "nearest_rev": "f65316eb6",
+  "nearest_changed_lines": 0,
+  "lab_equals_target": true,
+  "register": [
+   "RC-24"
+  ],
+  "reason": "Grounding request timeout (design v2): _async_multimodal_chat pins (both transports, fast reply, no timeout, outside cancellation)"
+ },
+ "test/unit_test/api/db/services/test_dialog_service_rag_agent_messages.py": {
+  "fork_digest_rev": "cc916f926",
+  "lab_equals_rev": "cac6e0b38",
+  "nearest_rev": "cac6e0b38",
+  "nearest_changed_lines": 0,
+  "lab_equals_target": false,
+  "register": [
+   "RC-26"
+  ],
+  "reason": "Answer penalties (design v2): non-stream rag_agent outer request pin (recording model records gen_conf)"
+ },
+ "test/unit_test/api/db/services/test_grounding_table_glue.py": {
+  "fork_digest_rev": "e778517e9",
+  "lab_equals_rev": "f65316eb6",
+  "nearest_rev": "f65316eb6",
+  "nearest_changed_lines": 0,
+  "lab_equals_target": true,
+  "register": [
+   "RC-24"
+  ],
+  "reason": "Grounding request timeout (design v2): pins of the setting's values"
+ },
+ "test/unit_test/api/db/services/test_mixed_evidence_grounding.py": {
+  "fork_digest_rev": "78cb73de6",
+  "lab_equals_rev": "f65316eb6",
+  "nearest_rev": "f65316eb6",
+  "nearest_changed_lines": 0,
+  "lab_equals_target": true,
+  "register": [
+   "RC-25"
+  ],
+  "reason": "Grounding per region (design v2): chunk map, budget-trim mapping, join parity and merge pins; the stale _simulate_batched_grounding mirror and its two tests removed"
+ },
+ "test/unit_test/api/db/services/test_section_evidence.py": {
+  "fork_digest_rev": "f3f9f399c",
+  "lab_equals_rev": "e6910184f",
+  "nearest_rev": "e6910184f",
+  "nearest_changed_lines": 0,
+  "lab_equals_target": false,
+  "register": [
+   "PB-5"
+  ],
+  "reason": "Section walk page fetches (design v2.1): pins on a Qdrant-like fake store behind Dealer, with goldens from the fork code"
+ },
+ "test/unit_test/api/db/services/test_vision_toggles.py": {
+  "fork_digest_rev": "4274aa7f4",
+  "lab_equals_rev": "f65316eb6",
+  "nearest_rev": "f65316eb6",
+  "nearest_changed_lines": 0,
+  "lab_equals_target": true,
+  "register": [
+   "RC-24"
+  ],
+  "reason": "Grounding request timeout (design v2): pin of the dialog default"
+ },
+ "test/unit_test/rag/svr/task_executor_refactor/test_artifact_enrichment.py": {
+  "fork_digest_rev": "af8c056ba",
+  "lab_equals_rev": "109e9bfbf",
+  "nearest_rev": "109e9bfbf",
+  "nearest_changed_lines": 0,
+  "lab_equals_target": true,
+  "register": [
+   "PB-3"
+  ],
+  "reason": "PB-3 (fork 109e9bfbf, re-vendored 2026-10-19): the _recompute stand-in accepts the rollback's evidence keyword; the file equals fork 109e9bfbf"
+ },
+ "test/unit_test/rag/svr/task_executor_refactor/test_dataflow_service.py": {
+  "fork_digest_rev": "6a4b9be42",
+  "lab_equals_rev": "054755be8",
+  "nearest_rev": "054755be8",
+  "nearest_changed_lines": 0,
+  "lab_equals_target": true,
+  "register": [
+   "RC-14"
+  ],
+  "reason": "RC-14: the three _normalize_chunks markdown/text/html asserts expect the payload string, not a one-item list"
+ },
+ "test/unit_test/rag/svr/task_executor_refactor/test_embedding_utils.py": {
+  "fork_digest_rev": "8226e37e9",
+  "lab_equals_rev": "109e9bfbf",
+  "nearest_rev": "109e9bfbf",
+  "nearest_changed_lines": 0,
+  "lab_equals_target": true,
+  "register": [
+   "PB-3"
+  ],
+  "reason": "F-Q-21 remedy B (PB-3): the \"None\" placeholder and the removed helpers' tests replaced by the \"\" rule (operator O7)"
+ },
+ "test/unit_test/rag/svr/task_executor_refactor/test_text_sparse_inv171.py": {
+  "fork_digest_rev": "d0cfeec38",
+  "lab_equals_rev": "109e9bfbf",
+  "nearest_rev": "109e9bfbf",
+  "nearest_changed_lines": 0,
+  "lab_equals_target": true,
+  "register": [
+   "PB-3"
+  ],
+  "reason": "F-Q-21 remedy B (PB-3): pins a, c, d and d_toc_sparse_disabled follow remedy B: no sparse or dense vector for a chunk without evidence text; the TOC source chunk carries a dense vector (operator 2026-10-16)"
+ }
+}

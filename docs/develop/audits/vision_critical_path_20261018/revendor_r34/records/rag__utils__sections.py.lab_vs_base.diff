@@ -1,0 +1,40 @@
+--- a/rag/utils/sections.py
++++ b/rag/utils/sections.py
+@@ -29,6 +29,7 @@
+ from __future__ import annotations
+ 
+ import re
++from collections.abc import Iterator
+ from dataclasses import dataclass, field
+ 
+ from rag.utils.vision_rag import is_navigation_chunk
+@@ -238,6 +239,16 @@
+     return align_page_anchors(page_nodes, chunks_by_page.get(int(page), [])).get(int(nodes[index]["ord"]))
+ 
+ 
++def ownership_walk(nodes: list[dict], page: int) -> Iterator[int]:
++    """The bookmarks `owning_node_index` visits for a chunk on `page`, in visiting order: reading order
++    reversed, bookmarks without a page or after `page` skipped. Lazy: a bookmark's page is read only when
++    the walk reaches it."""
++    for index in range(len(nodes) - 1, -1, -1):
++        node_page = nodes[index].get("page")
++        if node_page and int(node_page) <= page:
++            yield index
++
++
+ def owning_node_index(nodes: list[dict], chunk: dict, chunks_by_page) -> int | None:
+     """The bookmark whose SEGMENT holds the chunk: the last bookmark (in reading order) anchored at or
+     before it. Unanchored bookmarks are skipped here; if one sits between the owner and the chunk it is the
+@@ -245,10 +256,8 @@
+     page, ordinal = chunk_first_page(chunk), chunk_ordinal(chunk)
+     if page is None or ordinal is None:
+         return None
+-    for index in range(len(nodes) - 1, -1, -1):
+-        node_page = nodes[index].get("page")
+-        if not node_page or int(node_page) > page:
+-            continue
++    for index in ownership_walk(nodes, page):
++        node_page = nodes[index]["page"]
+         anchor = anchor_of(nodes, index, chunks_by_page)
+         if anchor is None:
+             continue

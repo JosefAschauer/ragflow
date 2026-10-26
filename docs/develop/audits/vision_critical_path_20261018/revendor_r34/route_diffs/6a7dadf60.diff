@@ -1,0 +1,181 @@
+commit 6a7dadf60753dcaad35c3811bf4c6a65f5dcbc0e
+fix(inv-194..198): round 3 S1-S5 — terminal-tool rule, finished-answer stream shape, no penalty defaults, preset check, rerank fallback marker, store refusals answered
+
+- inv-194 (RC-26 follow-ups C4/C5/C6/R1/C3): one terminal-tool rule on all four tool loops; RAGTools.rag returns
+  the composed answer (no [Research status] hint); non-stream rag_agent answers with the loop's return; the stream
+  relay keeps a round-2 answer; finished answers stream as think markers + delta + final; agent components and
+  the streamed rag_agent outer request cite without penalties.
+- inv-195 (C1/C2, D-A1): a switched-off or unset penalty is omitted (backend, search form); preset check compares
+  the shown fields after the form update; penalty switches follow value presence.
+- inv-196 (C8): the locator budget counts source-routed chunks.
+- inv-197 (RC-21 retrieval half, D-C1): per-request rerank fallback record; top-level "rerank_fallback": true on
+  /api/v1/retrieval, /datasets search routes and the searchbots retrieval test.
+- inv-198 (B1 #30/U8, RC-6 writers, RC-11 D-B3): add/update chunk answer store refusals (no credit, image
+  removed); wiki and dataset-graph writers raise; a refused parent-chunk batch fails the task.
+
+Pins fail on HEAD copies; mutants killed (S1 25, S4/S5 22, web 9, fixes 6); codex reviews SHIP WITH FIXES x3,
+all fixes applied; unit trees green; verify gate EXIT=0 (Jest 578/578).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01AuAwvGyLDNT6DzyzpmPnqQ
+
+
+diff --git a/api/apps/restful_apis/bot_api.py b/api/apps/restful_apis/bot_api.py
+index 8790a8539..da08a86a8 100644
+--- a/api/apps/restful_apis/bot_api.py
++++ b/api/apps/restful_apis/bot_api.py
+@@ -352,6 +352,8 @@ async def ask_about_embedded(tenant_id=None):
+ @add_tenant_id_to_kwargs
+ @validate_request("kb_id", "question")
+ async def retrieval_test_embedded(tenant_id=None):
++    from rag.nlp import search
++
+     req = await get_request_json()
+     page = validate_rest_api_page(req.get("page", DEFAULT_PAGE))
+     size = validate_rest_api_page_size(req.get("page_size", req.get("size", DEFAULT_PAGE_SIZE)))
+@@ -482,14 +484,22 @@ async def retrieval_test_embedded(tenant_id=None):
+ 
+         ranks["labels"] = labels
+ 
++        if search.rerank_fallbacks():
++            # RC-21 (invariant 197): the reranker failed and the fused order was answered; the
++            # marker sits beside code/data on a success only, never inside data.
++            return {"code": RetCode.SUCCESS, "message": "success", "data": ranks, "rerank_fallback": True}
+         return get_json_result(data=ranks)
+ 
++    # One fallback record per request, closed when the route returns.
++    rerank_record = search.begin_rerank_fallback_record()
+     try:
+         return await _retrieval()
+     except Exception as e:
+         if "not_found" in str(e):
+             return get_json_result(data=False, message="No chunk found! Check the chunk status please!", code=RetCode.DATA_ERROR)
+         return server_error_response(e)
++    finally:
++        search.end_rerank_fallback_record(rerank_record)
+ 
+ 
+ @manager.route("/searchbots/related_questions", methods=["POST"])  # noqa: F821
+diff --git a/api/apps/restful_apis/chunk_api.py b/api/apps/restful_apis/chunk_api.py
+index cc4826247..337c28c65 100644
+--- a/api/apps/restful_apis/chunk_api.py
++++ b/api/apps/restful_apis/chunk_api.py
+@@ -546,6 +546,8 @@ async def retrieval_test(tenant_id, dataset_id=None):
+     else:
+         return get_error_data_result("`highlight` should be a boolean")
+     include_metadata, metadata_fields = _resolve_reference_metadata(req)
++    # RC-21 (invariant 197): one fallback record per request, closed when the route returns.
++    rerank_record = search.begin_rerank_fallback_record()
+     try:
+         tenant_ids = list(dict.fromkeys(kb.tenant_id for kb in kbs))  # request order, not hash order (F-Q-10)
+         e, kb = KnowledgebaseService.get_by_id(kb_ids[0])
+@@ -612,11 +614,17 @@ async def retrieval_test(tenant_id, dataset_id=None):
+             "kb_id": "dataset_id",
+         }
+         ranks["chunks"] = [{key_mapping.get(key, key): value for key, value in chunk.items()} for chunk in ranks["chunks"]]
++        if search.rerank_fallbacks():
++            # The reranker failed and the fused order was answered: the marker sits beside
++            # code/data on a success only, never inside data (which chat references persist).
++            return {"code": RetCode.SUCCESS, "data": ranks, "rerank_fallback": True}
+         return get_result(data=ranks)
+     except Exception as e:
+         if "not_found" in str(e):
+             return get_result(message="No chunk found! Check the chunk status please!", code=RetCode.DATA_ERROR)
+         return server_error_response(e)
++    finally:
++        search.end_rerank_fallback_record(rerank_record)
+ 
+ 
+ @manager.route("/datasets/<dataset_id>/documents/<document_id>/chunks", methods=["GET"])  # noqa: F821
+@@ -1236,7 +1244,16 @@ async def add_chunk(tenant_id, dataset_id, document_id):
+     model_config = _resolve_document_embedding_model_config(document_id, dataset_tenant_id)
+     embd_mdl = TenantLLMService.model_instance(model_config)
+     c = _attach_chunk_vectors(embd_mdl, model_config, doc, d, _chunk_embedding_text(d), req)
+-    settings.docStoreConn.insert([d], search.index_name(dataset_tenant_id), dataset_id)
++    # insert reports a refusal as a non-empty error list, not an exception (invariant 198).
++    insert_errors = settings.docStoreConn.insert([d], search.index_name(dataset_tenant_id), dataset_id)
++    if insert_errors:
++        if d.get("img_id"):
++            # The chunk id is new, so the image stored above belongs to this refused chunk only (review r1 #3).
++            try:
++                settings.STORAGE_IMPL.rm(dataset_id, chunk_id)
++            except Exception:
++                logging.exception("Failed to remove the image of a refused chunk. dataset_id=%s chunk_id=%s", dataset_id, chunk_id)
++        return get_error_data_result(message=f"Index inserting failure: {insert_errors}")
+ 
+     DocumentService.increment_chunk_num(doc.id, doc.kb_id, c, 1, 0)
+     key_mapping = {
+@@ -1406,7 +1423,8 @@ async def update_chunk(tenant_id, dataset_id, document_id, chunk_id):
+ 
+     _attach_chunk_vectors(embd_mdl, model_config, doc, d, _chunk_embedding_text(d, stored=chunk), req,
+                           title_weighted=doc.parser_id != ParserType.QA, stored=chunk)
+-    settings.docStoreConn.update({"id": chunk_id}, d, search.index_name(dataset_tenant_id), dataset_id)
++    if not settings.docStoreConn.update({"id": chunk_id}, d, search.index_name(dataset_tenant_id), dataset_id):
++        return get_error_data_result(message="Index updating failure")
+     # The chunk's vision region/page points are derived from its text and follow
+     # its availability, as in switch_chunks (invariant 168).
+     if not DocumentService.sync_vision_points_to_chunk(dataset_tenant_id, doc, chunk_id):
+diff --git a/api/apps/restful_apis/dataset_api.py b/api/apps/restful_apis/dataset_api.py
+index 34d3c3aee..893432da3 100644
+--- a/api/apps/restful_apis/dataset_api.py
++++ b/api/apps/restful_apis/dataset_api.py
+@@ -33,6 +33,7 @@ from api.utils.validation_utils import (
+     validate_and_parse_request_args,
+ )
+ from common.constants import RetCode
++from rag.nlp import search as rag_search  # aliased: the route below is named `search`
+ 
+ 
+ @manager.route("/datasets/tags/aggregation", methods=["GET"])  # noqa: F821
+@@ -544,11 +545,24 @@ async def search_datasets(tenant_id):
+     req, err = await validate_and_parse_json_request(request, SearchDatasetsReq)
+     if err is not None:
+         return get_error_argument_result(err)
+-    success, result = await dataset_api_service.search_datasets(tenant_id, req)
+-    if success:
+-        return get_result(data=result)
+-    else:
+-        return get_error_data_result(message=result)
++    # RC-21 (invariant 197): one fallback record per request, closed when the route returns.
++    rerank_record = rag_search.begin_rerank_fallback_record()
++    try:
++        success, result = await dataset_api_service.search_datasets(tenant_id, req)
++        if success:
++            return _search_result(result)
++        else:
++            return get_error_data_result(message=result)
++    finally:
++        rag_search.end_rerank_fallback_record(rerank_record)
++
++
++def _search_result(result):
++    """The retrieval-test success envelope; a top-level marker when the reranker fell back to the fused order."""
++    if rag_search.rerank_fallbacks():
++        # Beside code/data on a success only, never inside data (invariant 197).
++        return {"code": RetCode.SUCCESS, "data": result, "rerank_fallback": True}
++    return get_result(data=result)
+ 
+ 
+ @manager.route("/datasets/<dataset_id>/search", methods=["POST"])  # noqa: F821
+@@ -571,10 +585,11 @@ async def search(tenant_id, dataset_id):
+     if err is not None:
+         return get_error_argument_result(err)
+     req["dataset_ids"] = [dataset_id]
++    rerank_record = rag_search.begin_rerank_fallback_record()
+     try:
+         success, result = await dataset_api_service.search_datasets(tenant_id, req)
+         if success:
+-            return get_result(data=result)
++            return _search_result(result)
+         else:
+             return get_error_data_result(message=result)
+     except Exception as e:
+@@ -582,6 +597,8 @@ async def search(tenant_id, dataset_id):
+         if "not_found" in str(e):
+             return get_error_data_result(message="No chunk found! Check the chunk status please!")
+         return get_error_data_result(message="Internal server error")
++    finally:
++        rag_search.end_rerank_fallback_record(rerank_record)
+ 
+ 
+ @manager.route("/datasets/<dataset_id>/graph", methods=["GET"])  # noqa: F821

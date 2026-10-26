@@ -1,0 +1,2192 @@
+[
+ {
+  "path": "admin/server/auth.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": false,
+  "cls": "behind-ff",
+  "lab_rev": "706e87af9",
+  "pending": [
+   "90ca91295"
+  ]
+ },
+ {
+  "path": "agent/component/agent_with_tools.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": false,
+  "cls": "behind-ff",
+  "lab_rev": "bab0de076",
+  "pending": [
+   "6a7dadf60"
+  ]
+ },
+ {
+  "path": "agent/component/llm.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": false,
+  "cls": "behind-ff",
+  "lab_rev": "cb158785a",
+  "pending": [
+   "6a7dadf60"
+  ]
+ },
+ {
+  "path": "api/apps/backward_compat.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": false,
+  "cls": "behind-ff",
+  "lab_rev": "bab0de076",
+  "pending": [
+   "20e407852"
+  ]
+ },
+ {
+  "path": "api/apps/restful_apis/agent_api.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": false,
+  "cls": "behind-ff",
+  "lab_rev": "8226e37e9",
+  "pending": [
+   "6f5cfe3c6"
+  ]
+ },
+ {
+  "path": "api/apps/restful_apis/bot_api.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": false,
+  "cls": "behind-ff",
+  "lab_rev": "8226e37e9",
+  "pending": [
+   "6a7dadf60"
+  ]
+ },
+ {
+  "path": "api/apps/restful_apis/chat_api.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": true,
+  "cls": "behind-merge",
+  "fork_digest_rev": "8226e37e9",
+  "pending": [
+   "6f5cfe3c6",
+   "f65316eb6",
+   "2d6ed6e86"
+  ]
+ },
+ {
+  "path": "api/apps/restful_apis/chunk_api.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": true,
+  "cls": "behind-merge",
+  "fork_digest_rev": "3ce39fb67",
+  "pending": [
+   "26c8d8013",
+   "6f5cfe3c6",
+   "109e9bfbf",
+   "6a7dadf60",
+   "20e407852"
+  ]
+ },
+ {
+  "path": "api/apps/restful_apis/dataset_api.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": false,
+  "cls": "behind-ff",
+  "lab_rev": "8226e37e9",
+  "pending": [
+   "6f5cfe3c6",
+   "6a7dadf60"
+  ]
+ },
+ {
+  "path": "api/apps/restful_apis/document_api.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": false,
+  "cls": "behind-ff",
+  "lab_rev": "8226e37e9",
+  "pending": [
+   "6f5cfe3c6"
+  ]
+ },
+ {
+  "path": "api/apps/services/dataset_api_service.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": false,
+  "cls": "behind-ff",
+  "lab_rev": "8226e37e9",
+  "pending": [
+   "90ca91295",
+   "6f5cfe3c6",
+   "750acf7cb"
+  ]
+ },
+ {
+  "path": "api/apps/services/document_api_service.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": false,
+  "cls": "behind-ff",
+  "lab_rev": "8226e37e9",
+  "pending": [
+   "6f5cfe3c6"
+  ]
+ },
+ {
+  "path": "api/apps/services/file_api_service.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": false,
+  "cls": "behind-ff",
+  "lab_rev": "fb5ee011d",
+  "pending": [
+   "6f5cfe3c6"
+  ]
+ },
+ {
+  "path": "api/db/db_models.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": false,
+  "cls": "behind-ff",
+  "lab_rev": "2d3c63ea4",
+  "pending": [
+   "6a7dadf60",
+   "20e407852"
+  ]
+ },
+ {
+  "path": "api/db/joint_services/tenant_model_service.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": true,
+  "cls": "identical"
+ },
+ {
+  "path": "api/db/services/answer_faithfulness.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": false,
+  "cls": "behind-ff",
+  "lab_rev": "0424879af",
+  "pending": [
+   "6fdb3e945"
+  ]
+ },
+ {
+  "path": "api/db/services/dialog_service.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": true,
+  "cls": "behind-merge",
+  "fork_digest_rev": "cc916f926",
+  "pending": [
+   "6f5cfe3c6",
+   "f65316eb6",
+   "cac6e0b38",
+   "6a7dadf60",
+   "0626b62bc",
+   "14b4a7fed"
+  ]
+ },
+ {
+  "path": "api/db/services/doc_metadata_service.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": false,
+  "cls": "behind-ff",
+  "lab_rev": "f3f9f399c",
+  "pending": [
+   "b21d55431"
+  ]
+ },
+ {
+  "path": "api/db/services/document_service.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": true,
+  "cls": "behind-merge",
+  "fork_digest_rev": "2d3c63ea4",
+  "pending": [
+   "26c8d8013",
+   "6f5cfe3c6",
+   "109e9bfbf"
+  ]
+ },
+ {
+  "path": "api/db/services/knowledgebase_service.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": false,
+  "cls": "behind-ff",
+  "lab_rev": "8226e37e9",
+  "pending": [
+   "90ca91295"
+  ]
+ },
+ {
+  "path": "api/db/services/llm_service.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": true,
+  "cls": "behind-ff",
+  "lab_rev": "462a10720",
+  "pending": [
+   "6fdb3e945",
+   "f65316eb6",
+   "6a7dadf60",
+   "2d6ed6e86",
+   "e2261192e"
+  ]
+ },
+ {
+  "path": "api/db/services/section_evidence.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": true,
+  "cls": "behind-ff",
+  "lab_rev": "e6910184f",
+  "pending": [
+   "0626b62bc"
+  ]
+ },
+ {
+  "path": "api/db/services/task_service.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": false,
+  "cls": "behind-ff",
+  "lab_rev": "2d3c63ea4",
+  "pending": [
+   "6f5cfe3c6"
+  ]
+ },
+ {
+  "path": "api/db/services/vision_pipeline.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": true,
+  "cls": "identical"
+ },
+ {
+  "path": "api/utils/api_utils.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": false,
+  "cls": "behind-ff",
+  "lab_rev": "48239dc4d",
+  "pending": [
+   "90ca91295",
+   "6f5cfe3c6"
+  ]
+ },
+ {
+  "path": "api/utils/validation_utils.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": false,
+  "cls": "behind-ff",
+  "lab_rev": "8226e37e9",
+  "pending": [
+   "6f5cfe3c6",
+   "e2261192e"
+  ]
+ },
+ {
+  "path": "common/liveness.py",
+  "fork": "A",
+  "allow": true,
+  "vendored": false,
+  "record": false,
+  "cls": "new-allowlisted",
+  "pending": [
+   "2d6ed6e86"
+  ]
+ },
+ {
+  "path": "common/metadata_utils.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": false,
+  "cls": "behind-ff",
+  "lab_rev": "e5cc67ce1",
+  "pending": [
+   "6f5cfe3c6"
+  ]
+ },
+ {
+  "path": "common/string_utils.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": true,
+  "cls": "identical"
+ },
+ {
+  "path": "deepdoc/parser/docling_parser.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": false,
+  "cls": "behind-ff",
+  "lab_rev": "295a82566",
+  "pending": [
+   "6f5cfe3c6"
+  ]
+ },
+ {
+  "path": "deepdoc/parser/ocr_language.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": false,
+  "cls": "behind-ff",
+  "lab_rev": "85a66bff5",
+  "pending": [
+   "6f5cfe3c6"
+  ]
+ },
+ {
+  "path": "deepdoc/parser/pdf_parser.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": false,
+  "cls": "behind-ff",
+  "lab_rev": "8226e37e9",
+  "pending": [
+   "6f5cfe3c6"
+  ]
+ },
+ {
+  "path": "docs/develop/audits/prodbug_round3_20261023/design_S7.md",
+  "fork": "A",
+  "allow": false,
+  "vendored": false,
+  "cls": "not-allowlisted"
+ },
+ {
+  "path": "docs/develop/audits/prodbug_round3_20261023/enum_A1_penalties.md",
+  "fork": "A",
+  "allow": false,
+  "vendored": false,
+  "cls": "not-allowlisted"
+ },
+ {
+  "path": "docs/develop/audits/prodbug_round3_20261023/enum_A2_chatpath.md",
+  "fork": "A",
+  "allow": false,
+  "vendored": false,
+  "cls": "not-allowlisted"
+ },
+ {
+  "path": "docs/develop/audits/prodbug_round3_20261023/enum_A3_grounding.md",
+  "fork": "A",
+  "allow": false,
+  "vendored": false,
+  "cls": "not-allowlisted"
+ },
+ {
+  "path": "docs/develop/audits/prodbug_round3_20261023/enum_B1_rows.md",
+  "fork": "A",
+  "allow": false,
+  "vendored": false,
+  "cls": "not-allowlisted"
+ },
+ {
+  "path": "docs/develop/audits/prodbug_round3_20261023/enum_B2_index_parser.md",
+  "fork": "A",
+  "allow": false,
+  "vendored": false,
+  "cls": "not-allowlisted"
+ },
+ {
+  "path": "docs/develop/audits/prodbug_round3_20261023/enum_B3_groups.md",
+  "fork": "A",
+  "allow": false,
+  "vendored": false,
+  "cls": "not-allowlisted"
+ },
+ {
+  "path": "docs/develop/audits/prodbug_round3_20261023/enum_C_rc21.md",
+  "fork": "A",
+  "allow": false,
+  "vendored": false,
+  "cls": "not-allowlisted"
+ },
+ {
+  "path": "docs/develop/audits/prodbug_round3_20261023/review_round3_plan.md",
+  "fork": "A",
+  "allow": false,
+  "vendored": false,
+  "cls": "not-allowlisted"
+ },
+ {
+  "path": "docs/develop/audits/prodbug_round4_20261025/design_RC28.md",
+  "fork": "A",
+  "allow": false,
+  "vendored": false,
+  "cls": "not-allowlisted"
+ },
+ {
+  "path": "docs/develop/audits/prodbug_round4_20261025/enum_RC27.md",
+  "fork": "A",
+  "allow": false,
+  "vendored": false,
+  "cls": "not-allowlisted"
+ },
+ {
+  "path": "docs/develop/audits/prodbug_round4_20261025/plan_RC29.md",
+  "fork": "A",
+  "allow": false,
+  "vendored": false,
+  "cls": "not-allowlisted"
+ },
+ {
+  "path": "docs/develop/handover_prodbug_round2_20261022.md",
+  "fork": "A",
+  "allow": false,
+  "vendored": false,
+  "cls": "not-allowlisted"
+ },
+ {
+  "path": "docs/develop/ingest_prodbug_fixes_DESIGN.md",
+  "fork": "A",
+  "allow": false,
+  "vendored": false,
+  "cls": "not-allowlisted"
+ },
+ {
+  "path": "docs/develop/prodbug_round2_DESIGN.md",
+  "fork": "A",
+  "allow": false,
+  "vendored": false,
+  "cls": "not-allowlisted"
+ },
+ {
+  "path": "docs/develop/prodbug_round3_PLAN.md",
+  "fork": "A",
+  "allow": false,
+  "vendored": false,
+  "cls": "not-allowlisted"
+ },
+ {
+  "path": "docs/develop/prodbug_round4_PLAN.md",
+  "fork": "A",
+  "allow": false,
+  "vendored": false,
+  "cls": "not-allowlisted"
+ },
+ {
+  "path": "docs/develop/prodbug_round4_handover_rc28.md",
+  "fork": "A",
+  "allow": false,
+  "vendored": false,
+  "cls": "not-allowlisted"
+ },
+ {
+  "path": "docs/develop/query_prodbug_fixes_DESIGN.md",
+  "fork": "A",
+  "allow": false,
+  "vendored": false,
+  "cls": "not-allowlisted"
+ },
+ {
+  "path": "docs/develop/retrieval_prodbug_fixes_DESIGN.md",
+  "fork": "A",
+  "allow": false,
+  "vendored": false,
+  "cls": "not-allowlisted"
+ },
+ {
+  "path": "docs/develop/security_prodbug_fixes_DESIGN.md",
+  "fork": "A",
+  "allow": false,
+  "vendored": false,
+  "cls": "not-allowlisted"
+ },
+ {
+  "path": "docs/develop/settings_prodbug_fixes_DESIGN.md",
+  "fork": "A",
+  "allow": false,
+  "vendored": false,
+  "cls": "not-allowlisted"
+ },
+ {
+  "path": "docs/develop/text_sparse_space_migration.md",
+  "fork": "M",
+  "allow": false,
+  "vendored": false,
+  "cls": "not-allowlisted"
+ },
+ {
+  "path": "docs/develop/vision_rag_phase1_audit.md",
+  "fork": "M",
+  "allow": false,
+  "vendored": false,
+  "cls": "not-allowlisted"
+ },
+ {
+  "path": "docs/develop/vision_rag_rebase_prompt.md",
+  "fork": "M",
+  "allow": false,
+  "vendored": false,
+  "cls": "not-allowlisted"
+ },
+ {
+  "path": "docs/develop/vision_rag_section_routing_DESIGN.md",
+  "fork": "M",
+  "allow": false,
+  "vendored": false,
+  "cls": "not-allowlisted"
+ },
+ {
+  "path": "rag/advanced_rag/agentic_rag.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": false,
+  "cls": "behind-ff",
+  "lab_rev": "4c1cb6481",
+  "pending": [
+   "6a7dadf60",
+   "20e407852"
+  ]
+ },
+ {
+  "path": "rag/advanced_rag/harness/tools/navigation.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": false,
+  "cls": "behind-ff",
+  "lab_rev": "a11c27e01",
+  "pending": [
+   "6f5cfe3c6"
+  ]
+ },
+ {
+  "path": "rag/advanced_rag/knowlege_compile/raptor.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": true,
+  "cls": "behind-merge",
+  "fork_digest_rev": "8a19c6aa5",
+  "pending": [
+   "6f5cfe3c6",
+   "109e9bfbf"
+  ]
+ },
+ {
+  "path": "rag/advanced_rag/knowlege_compile/runner.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": false,
+  "cls": "behind-ff",
+  "lab_rev": "2476e2fbf",
+  "pending": [
+   "20e407852"
+  ]
+ },
+ {
+  "path": "rag/advanced_rag/knowlege_compile/structure.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": false,
+  "cls": "behind-ff",
+  "lab_rev": "2476e2fbf",
+  "pending": [
+   "6a7dadf60"
+  ]
+ },
+ {
+  "path": "rag/advanced_rag/knowlege_compile/wiki.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": false,
+  "cls": "behind-ff",
+  "lab_rev": "8226e37e9",
+  "pending": [
+   "6fdb3e945",
+   "6a7dadf60"
+  ]
+ },
+ {
+  "path": "rag/flow/extractor/extractor.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": true,
+  "cls": "identical"
+ },
+ {
+  "path": "rag/flow/parser/parser.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": true,
+  "cls": "identical"
+ },
+ {
+  "path": "rag/flow/tokenizer/tokenizer.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": true,
+  "cls": "identical"
+ },
+ {
+  "path": "rag/graphrag/search.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": false,
+  "cls": "behind-ff",
+  "lab_rev": "bab0de076",
+  "pending": [
+   "6f5cfe3c6"
+  ]
+ },
+ {
+  "path": "rag/graphrag/utils.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": false,
+  "cls": "behind-ff",
+  "lab_rev": "2b8613e9d",
+  "pending": [
+   "6f5cfe3c6"
+  ]
+ },
+ {
+  "path": "rag/llm/chat_model.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": true,
+  "cls": "behind-merge",
+  "fork_digest_rev": "8226e37e9",
+  "pending": [
+   "6fdb3e945",
+   "633103494",
+   "f65316eb6",
+   "6a7dadf60",
+   "2d6ed6e86"
+  ]
+ },
+ {
+  "path": "rag/llm/cv_model.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": false,
+  "cls": "behind-ff",
+  "lab_rev": "8226e37e9",
+  "pending": [
+   "6fdb3e945"
+  ]
+ },
+ {
+  "path": "rag/llm/rerank_model.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": true,
+  "cls": "behind-merge",
+  "fork_digest_rev": "8226e37e9",
+  "pending": [
+   "462a10720"
+  ]
+ },
+ {
+  "path": "rag/llm/vision_retrieval_model.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": false,
+  "cls": "behind-ff",
+  "lab_rev": "9e54625fc",
+  "pending": [
+   "e2261192e"
+  ]
+ },
+ {
+  "path": "rag/nlp/__init__.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": false,
+  "cls": "behind-ff",
+  "lab_rev": "8226e37e9",
+  "pending": [
+   "6f5cfe3c6"
+  ]
+ },
+ {
+  "path": "rag/nlp/rag_tokenizer.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": false,
+  "cls": "behind-ff",
+  "lab_rev": "6a4b9be42",
+  "pending": [
+   "6f5cfe3c6"
+  ]
+ },
+ {
+  "path": "rag/nlp/search.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": true,
+  "cls": "behind-merge",
+  "fork_digest_rev": "23cca3726",
+  "pending": [
+   "462a10720",
+   "6f5cfe3c6",
+   "750acf7cb",
+   "109e9bfbf",
+   "6a7dadf60",
+   "2d6ed6e86",
+   "e2261192e"
+  ]
+ },
+ {
+  "path": "rag/nlp/synonym.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": true,
+  "cls": "identical"
+ },
+ {
+  "path": "rag/prompts/agentic_rag_router.md",
+  "fork": "A",
+  "allow": true,
+  "vendored": false,
+  "record": false,
+  "cls": "new-allowlisted",
+  "pending": [
+   "20e407852"
+  ]
+ },
+ {
+  "path": "rag/prompts/generator.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": false,
+  "cls": "behind-ff",
+  "lab_rev": "23cca3726",
+  "pending": [
+   "6f5cfe3c6",
+   "6fdb3e945"
+  ]
+ },
+ {
+  "path": "rag/prompts/vision_multimodal_grounding.md",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": true,
+  "cls": "identical"
+ },
+ {
+  "path": "rag/svr/task_executor.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": true,
+  "cls": "behind-merge",
+  "fork_digest_rev": "2d3c63ea4",
+  "pending": [
+   "26c8d8013",
+   "6f5cfe3c6",
+   "750acf7cb",
+   "109e9bfbf",
+   "054755be8",
+   "6a7dadf60",
+   "e2261192e"
+  ]
+ },
+ {
+  "path": "rag/svr/task_executor_refactor/artifact_enrichment.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": true,
+  "cls": "behind-merge",
+  "fork_digest_rev": "af8c056ba",
+  "pending": [
+   "26c8d8013",
+   "109e9bfbf"
+  ]
+ },
+ {
+  "path": "rag/svr/task_executor_refactor/chunk_post_processor.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": true,
+  "cls": "behind-merge",
+  "fork_digest_rev": "d0cfeec38",
+  "pending": [
+   "109e9bfbf"
+  ]
+ },
+ {
+  "path": "rag/svr/task_executor_refactor/chunk_service.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": false,
+  "cls": "behind-ff",
+  "lab_rev": "2d3c63ea4",
+  "pending": [
+   "6a7dadf60"
+  ]
+ },
+ {
+  "path": "rag/svr/task_executor_refactor/dataflow_service.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": true,
+  "cls": "identical"
+ },
+ {
+  "path": "rag/svr/task_executor_refactor/dataset_skill_generator.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": false,
+  "cls": "behind-ff",
+  "lab_rev": "48239dc4d",
+  "pending": [
+   "6fdb3e945"
+  ]
+ },
+ {
+  "path": "rag/svr/task_executor_refactor/dataset_structure_merger.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": false,
+  "cls": "behind-ff",
+  "lab_rev": "d0cfeec38",
+  "pending": [
+   "26c8d8013",
+   "0919d8ad5"
+  ]
+ },
+ {
+  "path": "rag/svr/task_executor_refactor/embedding_service.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": true,
+  "cls": "identical"
+ },
+ {
+  "path": "rag/svr/task_executor_refactor/embedding_utils.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": true,
+  "cls": "identical"
+ },
+ {
+  "path": "rag/svr/task_executor_refactor/raptor_service.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": true,
+  "cls": "behind-merge",
+  "fork_digest_rev": "d0cfeec38",
+  "pending": [
+   "6f5cfe3c6",
+   "750acf7cb",
+   "109e9bfbf"
+  ]
+ },
+ {
+  "path": "rag/svr/task_executor_refactor/task_handler.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": true,
+  "cls": "behind-merge",
+  "fork_digest_rev": "d0cfeec38",
+  "pending": [
+   "6f5cfe3c6",
+   "109e9bfbf"
+  ]
+ },
+ {
+  "path": "rag/utils/dataset_language.py",
+  "fork": "A",
+  "allow": true,
+  "vendored": false,
+  "record": false,
+  "cls": "new-allowlisted",
+  "pending": [
+   "6f5cfe3c6"
+  ]
+ },
+ {
+  "path": "rag/utils/heading_prefix_sparse_reconcile.py",
+  "fork": "A",
+  "allow": true,
+  "vendored": false,
+  "record": false,
+  "cls": "new-allowlisted",
+  "pending": [
+   "26c8d8013",
+   "6f5cfe3c6",
+   "109e9bfbf"
+  ]
+ },
+ {
+  "path": "rag/utils/ocr_config.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": false,
+  "cls": "behind-ff",
+  "lab_rev": "85a66bff5",
+  "pending": [
+   "6f5cfe3c6"
+  ]
+ },
+ {
+  "path": "rag/utils/patch_grounding.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": false,
+  "cls": "behind-ff",
+  "lab_rev": "c266c2a47",
+  "pending": [
+   "e2261192e"
+  ]
+ },
+ {
+  "path": "rag/utils/qdrant_conn.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": true,
+  "cls": "behind-merge",
+  "fork_digest_rev": "90ca91295",
+  "pending": [
+   "6f5cfe3c6",
+   "109e9bfbf",
+   "0919d8ad5",
+   "37ba8bbf8",
+   "b21d55431"
+  ]
+ },
+ {
+  "path": "rag/utils/raptor_utils.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": false,
+  "cls": "behind-ff",
+  "lab_rev": "48239dc4d",
+  "pending": [
+   "6f5cfe3c6"
+  ]
+ },
+ {
+  "path": "rag/utils/sections.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": true,
+  "cls": "behind-ff",
+  "lab_rev": "e6910184f",
+  "pending": [
+   "0626b62bc"
+  ]
+ },
+ {
+  "path": "rag/utils/sparse_vector.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": true,
+  "cls": "behind-merge",
+  "fork_digest_rev": "d0cfeec38",
+  "pending": [
+   "26c8d8013",
+   "109e9bfbf"
+  ]
+ },
+ {
+  "path": "rag/utils/text_lexical_migration.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": true,
+  "cls": "behind-merge",
+  "fork_digest_rev": "a1ec55458",
+  "pending": [
+   "6f5cfe3c6",
+   "109e9bfbf"
+  ]
+ },
+ {
+  "path": "rag/utils/text_sparse_migration.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": true,
+  "cls": "behind-merge",
+  "fork_digest_rev": "d0cfeec38",
+  "pending": [
+   "6f5cfe3c6",
+   "109e9bfbf"
+  ]
+ },
+ {
+  "path": "rag/utils/vision_rag.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": true,
+  "cls": "behind-ff",
+  "lab_rev": "f65316eb6",
+  "pending": [
+   "e2261192e"
+  ]
+ },
+ {
+  "path": "scripts/backfill_vision_page_sizes.py",
+  "fork": "A",
+  "allow": false,
+  "vendored": false,
+  "cls": "not-allowlisted"
+ },
+ {
+  "path": "scripts/ensure_qdrant_filter_indexes.py",
+  "fork": "A",
+  "allow": false,
+  "vendored": false,
+  "cls": "not-allowlisted"
+ },
+ {
+  "path": "scripts/migrate_pb3_text_vectors.py",
+  "fork": "A",
+  "allow": false,
+  "vendored": false,
+  "cls": "not-allowlisted"
+ },
+ {
+  "path": "scripts/reconcile_heading_prefix_sparse.py",
+  "fork": "A",
+  "allow": false,
+  "vendored": false,
+  "cls": "not-allowlisted"
+ },
+ {
+  "path": "scripts/repair_parser_config_ext.py",
+  "fork": "A",
+  "allow": false,
+  "vendored": false,
+  "cls": "not-allowlisted"
+ },
+ {
+  "path": "scripts/repair_toc_availability.py",
+  "fork": "A",
+  "allow": false,
+  "vendored": false,
+  "cls": "not-allowlisted"
+ },
+ {
+  "path": "scripts/verify_vision_rebase.sh",
+  "fork": "M",
+  "allow": false,
+  "vendored": false,
+  "cls": "not-allowlisted"
+ },
+ {
+  "path": "sdk/python/ragflow_sdk/modules/dataset.py",
+  "fork": "M",
+  "allow": false,
+  "vendored": false,
+  "cls": "not-allowlisted"
+ },
+ {
+  "path": "test/testcases/test_http_api/test_session_management/test_session_sdk_routes_unit.py",
+  "fork": "M",
+  "allow": false,
+  "vendored": false,
+  "cls": "not-allowlisted"
+ },
+ {
+  "path": "test/testcases/test_web_api/test_chunk_app/test_chunk_routes_unit.py",
+  "fork": "M",
+  "allow": false,
+  "vendored": false,
+  "cls": "not-allowlisted"
+ },
+ {
+  "path": "test/testcases/test_web_api/test_chunk_app/test_chunk_write_refusals_inv198_unit.py",
+  "fork": "A",
+  "allow": false,
+  "vendored": false,
+  "cls": "not-allowlisted"
+ },
+ {
+  "path": "test/testcases/test_web_api/test_chunk_app/test_retrieval_rerank_fallback_marker_inv197_unit.py",
+  "fork": "A",
+  "allow": false,
+  "vendored": false,
+  "cls": "not-allowlisted"
+ },
+ {
+  "path": "test/testcases/test_web_api/test_dataset_management/test_dataset_sdk_routes_unit.py",
+  "fork": "M",
+  "allow": false,
+  "vendored": false,
+  "cls": "not-allowlisted"
+ },
+ {
+  "path": "test/testcases/test_web_api/test_system_app/test_apps_init_unit.py",
+  "fork": "M",
+  "allow": false,
+  "vendored": false,
+  "cls": "not-allowlisted"
+ },
+ {
+  "path": "test/unit_test/admin/test_auth_hardening.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": false,
+  "cls": "behind-ff",
+  "lab_rev": "8226e37e9",
+  "pending": [
+   "90ca91295"
+  ]
+ },
+ {
+  "path": "test/unit_test/agent/component/test_llm_cited_penalties.py",
+  "fork": "A",
+  "allow": true,
+  "vendored": false,
+  "record": false,
+  "cls": "new-allowlisted",
+  "pending": [
+   "6a7dadf60"
+  ]
+ },
+ {
+  "path": "test/unit_test/api/apps/restful_apis/test_agentbots_access_control.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": false,
+  "cls": "behind-ff",
+  "lab_rev": "f8fc13016",
+  "pending": [
+   "20e407852"
+  ]
+ },
+ {
+  "path": "test/unit_test/api/apps/restful_apis/test_dataset_search_rerank_fallback_marker_inv197.py",
+  "fork": "A",
+  "allow": true,
+  "vendored": false,
+  "record": false,
+  "cls": "new-allowlisted",
+  "pending": [
+   "6a7dadf60"
+  ]
+ },
+ {
+  "path": "test/unit_test/api/apps/restful_apis/test_searchbots_rerank_fallback_marker_inv197.py",
+  "fork": "A",
+  "allow": true,
+  "vendored": false,
+  "record": false,
+  "cls": "new-allowlisted",
+  "pending": [
+   "6a7dadf60"
+  ]
+ },
+ {
+  "path": "test/unit_test/api/apps/restful_apis/test_session_delete_null_id.py",
+  "fork": "A",
+  "allow": true,
+  "vendored": false,
+  "record": false,
+  "cls": "new-allowlisted",
+  "pending": [
+   "6f5cfe3c6"
+  ]
+ },
+ {
+  "path": "test/unit_test/api/apps/services/test_dataset_api_service.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": false,
+  "cls": "behind-ff",
+  "lab_rev": "0692b21a7",
+  "pending": [
+   "90ca91295"
+  ]
+ },
+ {
+  "path": "test/unit_test/api/apps/services/test_ingest_prodbug_fixes.py",
+  "fork": "A",
+  "allow": true,
+  "vendored": false,
+  "record": false,
+  "cls": "new-allowlisted",
+  "pending": [
+   "6f5cfe3c6"
+  ]
+ },
+ {
+  "path": "test/unit_test/api/apps/services/test_settings_prodbug_fixes.py",
+  "fork": "A",
+  "allow": true,
+  "vendored": false,
+  "record": false,
+  "cls": "new-allowlisted",
+  "pending": [
+   "6f5cfe3c6",
+   "750acf7cb"
+  ]
+ },
+ {
+  "path": "test/unit_test/api/apps/test_backward_compat_targets.py",
+  "fork": "A",
+  "allow": true,
+  "vendored": false,
+  "record": false,
+  "cls": "new-allowlisted",
+  "pending": [
+   "20e407852"
+  ]
+ },
+ {
+  "path": "test/unit_test/api/db/joint_services/test_tenant_model_service.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": true,
+  "cls": "identical"
+ },
+ {
+  "path": "test/unit_test/api/db/services/test_dialog_service_chat_tail_round3.py",
+  "fork": "A",
+  "allow": true,
+  "vendored": false,
+  "record": false,
+  "cls": "new-allowlisted",
+  "pending": [
+   "6a7dadf60"
+  ]
+ },
+ {
+  "path": "test/unit_test/api/db/services/test_dialog_service_final_answer.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": true,
+  "cls": "behind-ff",
+  "lab_rev": "cac6e0b38",
+  "pending": [
+   "6a7dadf60"
+  ]
+ },
+ {
+  "path": "test/unit_test/api/db/services/test_dialog_service_nonstream_first_event.py",
+  "fork": "A",
+  "allow": true,
+  "vendored": false,
+  "record": false,
+  "cls": "new-allowlisted",
+  "pending": [
+   "14b4a7fed"
+  ]
+ },
+ {
+  "path": "test/unit_test/api/db/services/test_dialog_service_prompt_sanitization.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": true,
+  "cls": "identical"
+ },
+ {
+  "path": "test/unit_test/api/db/services/test_dialog_service_rag_agent_messages.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": true,
+  "cls": "behind-ff",
+  "lab_rev": "cac6e0b38",
+  "pending": [
+   "6a7dadf60"
+  ]
+ },
+ {
+  "path": "test/unit_test/api/db/services/test_doc_metadata_tenant_reads_inv204.py",
+  "fork": "A",
+  "allow": true,
+  "vendored": false,
+  "record": false,
+  "cls": "new-allowlisted",
+  "pending": [
+   "b21d55431"
+  ]
+ },
+ {
+  "path": "test/unit_test/api/db/services/test_grounding_table_glue.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": true,
+  "cls": "identical"
+ },
+ {
+  "path": "test/unit_test/api/db/services/test_llm_bundle_langfuse_cancel.py",
+  "fork": "A",
+  "allow": true,
+  "vendored": false,
+  "record": false,
+  "cls": "new-allowlisted",
+  "pending": [
+   "f65316eb6"
+  ]
+ },
+ {
+  "path": "test/unit_test/api/db/services/test_llm_service_shared_runtime.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": false,
+  "cls": "behind-ff",
+  "lab_rev": "48239dc4d",
+  "pending": [
+   "6a7dadf60"
+  ]
+ },
+ {
+  "path": "test/unit_test/api/db/services/test_llm_setting_penalties_round3.py",
+  "fork": "A",
+  "allow": true,
+  "vendored": false,
+  "record": false,
+  "cls": "new-allowlisted",
+  "pending": [
+   "6a7dadf60"
+  ]
+ },
+ {
+  "path": "test/unit_test/api/db/services/test_mixed_evidence_grounding.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": true,
+  "cls": "identical"
+ },
+ {
+  "path": "test/unit_test/api/db/services/test_section_evidence.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": true,
+  "cls": "behind-ff",
+  "lab_rev": "e6910184f",
+  "pending": [
+   "0626b62bc"
+  ]
+ },
+ {
+  "path": "test/unit_test/api/db/services/test_section_span_evidence.py",
+  "fork": "A",
+  "allow": true,
+  "vendored": false,
+  "record": false,
+  "cls": "new-allowlisted",
+  "pending": [
+   "0626b62bc"
+  ]
+ },
+ {
+  "path": "test/unit_test/api/db/services/test_task_service_reuse.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": false,
+  "cls": "behind-ff",
+  "lab_rev": "295a82566",
+  "pending": [
+   "6f5cfe3c6"
+  ]
+ },
+ {
+  "path": "test/unit_test/api/db/services/test_vision_page_image_docs_inv205.py",
+  "fork": "A",
+  "allow": true,
+  "vendored": false,
+  "record": false,
+  "cls": "new-allowlisted",
+  "pending": [
+   "45395f75a"
+  ]
+ },
+ {
+  "path": "test/unit_test/api/db/services/test_vision_toggles.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": true,
+  "cls": "identical"
+ },
+ {
+  "path": "test/unit_test/api/db/test_dialog_default_llm_setting.py",
+  "fork": "A",
+  "allow": true,
+  "vendored": false,
+  "record": false,
+  "cls": "new-allowlisted",
+  "pending": [
+   "20e407852"
+  ]
+ },
+ {
+  "path": "test/unit_test/api/test_sse_producer_liveness.py",
+  "fork": "A",
+  "allow": true,
+  "vendored": false,
+  "record": false,
+  "cls": "new-allowlisted",
+  "pending": [
+   "2d6ed6e86"
+  ]
+ },
+ {
+  "path": "test/unit_test/api/test_sse_response_timeout.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": false,
+  "cls": "behind-ff",
+  "lab_rev": "453abaf31",
+  "pending": [
+   "2d6ed6e86"
+  ]
+ },
+ {
+  "path": "test/unit_test/api/utils/test_api_utils_parser_config.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": false,
+  "cls": "behind-ff",
+  "lab_rev": "904305e2b",
+  "pending": [
+   "6f5cfe3c6"
+  ]
+ },
+ {
+  "path": "test/unit_test/api/utils/test_server_error_response_auth.py",
+  "fork": "A",
+  "allow": true,
+  "vendored": false,
+  "record": false,
+  "cls": "new-allowlisted",
+  "pending": [
+   "90ca91295"
+  ]
+ },
+ {
+  "path": "test/unit_test/deepdoc/parser/test_docling_parser.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": false,
+  "cls": "behind-ff",
+  "lab_rev": "295a82566",
+  "pending": [
+   "6f5cfe3c6"
+  ]
+ },
+ {
+  "path": "test/unit_test/deepdoc/parser/test_figure_parser.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": false,
+  "cls": "behind-ff",
+  "lab_rev": "b8b35aa9a",
+  "pending": [
+   "6f5cfe3c6"
+  ]
+ },
+ {
+  "path": "test/unit_test/deepdoc/parser/test_ocr_language.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": false,
+  "cls": "behind-ff",
+  "lab_rev": "85a66bff5",
+  "pending": [
+   "6f5cfe3c6"
+  ]
+ },
+ {
+  "path": "test/unit_test/deepdoc/parser/test_pdf_parser_determinism.py",
+  "fork": "A",
+  "allow": true,
+  "vendored": false,
+  "record": false,
+  "cls": "new-allowlisted",
+  "pending": [
+   "6f5cfe3c6"
+  ]
+ },
+ {
+  "path": "test/unit_test/rag/advanced_rag/knowlege_compile/conftest.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": false,
+  "cls": "behind-ff",
+  "lab_rev": "8226e37e9",
+  "pending": [
+   "20e407852"
+  ]
+ },
+ {
+  "path": "test/unit_test/rag/flow/test_prodbug_email_extractor.py",
+  "fork": "A",
+  "allow": true,
+  "vendored": false,
+  "record": false,
+  "cls": "new-allowlisted",
+  "pending": [
+   "d6e3f9d53"
+  ]
+ },
+ {
+  "path": "test/unit_test/rag/llm/test_agentic_rag_router_prompt.py",
+  "fork": "A",
+  "allow": true,
+  "vendored": false,
+  "record": false,
+  "cls": "new-allowlisted",
+  "pending": [
+   "20e407852"
+  ]
+ },
+ {
+  "path": "test/unit_test/rag/llm/test_provider_reply_errors.py",
+  "fork": "A",
+  "allow": true,
+  "vendored": false,
+  "record": false,
+  "cls": "new-allowlisted",
+  "pending": [
+   "6fdb3e945",
+   "633103494"
+  ]
+ },
+ {
+  "path": "test/unit_test/rag/llm/test_rag_tool_answer_round3.py",
+  "fork": "A",
+  "allow": true,
+  "vendored": false,
+  "record": false,
+  "cls": "new-allowlisted",
+  "pending": [
+   "6a7dadf60"
+  ]
+ },
+ {
+  "path": "test/unit_test/rag/llm/test_terminal_tool_short_circuit.py",
+  "fork": "A",
+  "allow": true,
+  "vendored": false,
+  "record": false,
+  "cls": "new-allowlisted",
+  "pending": [
+   "6a7dadf60"
+  ]
+ },
+ {
+  "path": "test/unit_test/rag/llm/test_vision_patch_layout_inv206.py",
+  "fork": "A",
+  "allow": true,
+  "vendored": false,
+  "record": false,
+  "cls": "new-allowlisted",
+  "pending": [
+   "e2261192e"
+  ]
+ },
+ {
+  "path": "test/unit_test/rag/nlp/__init__.py",
+  "fork": "A",
+  "allow": true,
+  "vendored": false,
+  "record": false,
+  "cls": "new-allowlisted",
+  "pending": [
+   "18f44442d"
+  ]
+ },
+ {
+  "path": "test/unit_test/rag/nlp/conftest.py",
+  "fork": "A",
+  "allow": true,
+  "vendored": false,
+  "record": false,
+  "cls": "new-allowlisted",
+  "pending": [
+   "6f5cfe3c6",
+   "83e5f56d1"
+  ]
+ },
+ {
+  "path": "test/unit_test/rag/nlp/test_hash_seed_order.py",
+  "fork": "A",
+  "allow": true,
+  "vendored": false,
+  "record": false,
+  "cls": "new-allowlisted",
+  "pending": [
+   "462a10720"
+  ]
+ },
+ {
+  "path": "test/unit_test/rag/nlp/test_ingest_prodbug_rag.py",
+  "fork": "A",
+  "allow": true,
+  "vendored": false,
+  "record": false,
+  "cls": "new-allowlisted",
+  "pending": [
+   "6f5cfe3c6",
+   "750acf7cb"
+  ]
+ },
+ {
+  "path": "test/unit_test/rag/nlp/test_page_grounding_inv206.py",
+  "fork": "A",
+  "allow": true,
+  "vendored": false,
+  "record": false,
+  "cls": "new-allowlisted",
+  "pending": [
+   "e2261192e"
+  ]
+ },
+ {
+  "path": "test/unit_test/rag/nlp/test_query_prodbug_fixes.py",
+  "fork": "A",
+  "allow": true,
+  "vendored": false,
+  "record": false,
+  "cls": "new-allowlisted",
+  "pending": [
+   "6f5cfe3c6",
+   "e2261192e"
+  ]
+ },
+ {
+  "path": "test/unit_test/rag/nlp/test_rerank_fallback_record_inv197.py",
+  "fork": "A",
+  "allow": true,
+  "vendored": false,
+  "record": false,
+  "cls": "new-allowlisted",
+  "pending": [
+   "6a7dadf60"
+  ]
+ },
+ {
+  "path": "test/unit_test/rag/nlp/test_rerank_image_refusal.py",
+  "fork": "A",
+  "allow": true,
+  "vendored": false,
+  "record": false,
+  "cls": "new-allowlisted",
+  "pending": [
+   "462a10720"
+  ]
+ },
+ {
+  "path": "test/unit_test/rag/nlp/test_tokenizer_language_context.py",
+  "fork": "A",
+  "allow": true,
+  "vendored": false,
+  "record": false,
+  "cls": "new-allowlisted",
+  "pending": [
+   "6f5cfe3c6"
+  ]
+ },
+ {
+  "path": "test/unit_test/rag/svr/task_executor_refactor/test_artifact_enrichment.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": true,
+  "cls": "identical"
+ },
+ {
+  "path": "test/unit_test/rag/svr/task_executor_refactor/test_dataflow_service.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": true,
+  "cls": "identical"
+ },
+ {
+  "path": "test/unit_test/rag/svr/task_executor_refactor/test_embedding_utils.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": true,
+  "cls": "identical"
+ },
+ {
+  "path": "test/unit_test/rag/svr/task_executor_refactor/test_mother_chunk_insert_inv198.py",
+  "fork": "A",
+  "allow": true,
+  "vendored": false,
+  "record": false,
+  "cls": "new-allowlisted",
+  "pending": [
+   "6a7dadf60"
+  ]
+ },
+ {
+  "path": "test/unit_test/rag/svr/task_executor_refactor/test_prodbug_dataflow_vectors.py",
+  "fork": "A",
+  "allow": true,
+  "vendored": false,
+  "record": false,
+  "cls": "new-allowlisted",
+  "pending": [
+   "054755be8",
+   "0a4c54fae"
+  ]
+ },
+ {
+  "path": "test/unit_test/rag/svr/task_executor_refactor/test_prodbug_text_vectors_writers.py",
+  "fork": "A",
+  "allow": true,
+  "vendored": false,
+  "record": false,
+  "cls": "new-allowlisted",
+  "pending": [
+   "109e9bfbf"
+  ]
+ },
+ {
+  "path": "test/unit_test/rag/svr/task_executor_refactor/test_structure_merger_inv172.py",
+  "fork": "A",
+  "allow": true,
+  "vendored": false,
+  "record": false,
+  "cls": "new-allowlisted",
+  "pending": [
+   "26c8d8013"
+  ]
+ },
+ {
+  "path": "test/unit_test/rag/svr/task_executor_refactor/test_task_handler.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": false,
+  "cls": "behind-ff",
+  "lab_rev": "89dd1f2e9",
+  "pending": [
+   "109e9bfbf"
+  ]
+ },
+ {
+  "path": "test/unit_test/rag/svr/task_executor_refactor/test_text_sparse_inv171.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": true,
+  "cls": "identical"
+ },
+ {
+  "path": "test/unit_test/rag/svr/task_executor_refactor/test_text_sparse_inv172.py",
+  "fork": "A",
+  "allow": true,
+  "vendored": false,
+  "record": false,
+  "cls": "new-allowlisted",
+  "pending": [
+   "26c8d8013",
+   "109e9bfbf"
+  ]
+ },
+ {
+  "path": "test/unit_test/rag/svr/test_task_executor.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": false,
+  "cls": "behind-ff",
+  "lab_rev": "2d3c63ea4",
+  "pending": [
+   "6f5cfe3c6",
+   "e2261192e"
+  ]
+ },
+ {
+  "path": "test/unit_test/rag/test_raptor_psi_tree_builder.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": false,
+  "cls": "behind-ff",
+  "lab_rev": "922fc75b3",
+  "pending": [
+   "6f5cfe3c6"
+  ]
+ },
+ {
+  "path": "test/unit_test/rag/test_search_fusion_weight.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": false,
+  "cls": "behind-ff",
+  "lab_rev": "a1ec55458",
+  "pending": [
+   "6f5cfe3c6"
+  ]
+ },
+ {
+  "path": "test/unit_test/rag/test_search_pagination.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": false,
+  "cls": "behind-ff",
+  "lab_rev": "d927196f1",
+  "pending": [
+   "750acf7cb"
+  ]
+ },
+ {
+  "path": "test/unit_test/rag/utils/test_backfill_vision_page_sizes_inv206.py",
+  "fork": "A",
+  "allow": true,
+  "vendored": false,
+  "record": false,
+  "cls": "new-allowlisted",
+  "pending": [
+   "e2261192e"
+  ]
+ },
+ {
+  "path": "test/unit_test/rag/utils/test_bookkeeping_insert_results_inv198.py",
+  "fork": "A",
+  "allow": true,
+  "vendored": false,
+  "record": false,
+  "cls": "new-allowlisted",
+  "pending": [
+   "6a7dadf60"
+  ]
+ },
+ {
+  "path": "test/unit_test/rag/utils/test_heading_prefix_sparse_reconcile.py",
+  "fork": "A",
+  "allow": true,
+  "vendored": false,
+  "record": false,
+  "cls": "new-allowlisted",
+  "pending": [
+   "26c8d8013"
+  ]
+ },
+ {
+  "path": "test/unit_test/rag/utils/test_patch_grounding.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": false,
+  "cls": "behind-ff",
+  "lab_rev": "76b538bc2",
+  "pending": [
+   "e2261192e"
+  ]
+ },
+ {
+  "path": "test/unit_test/rag/utils/test_prodbug_text_vectors_store.py",
+  "fork": "A",
+  "allow": true,
+  "vendored": false,
+  "record": false,
+  "cls": "new-allowlisted",
+  "pending": [
+   "109e9bfbf",
+   "054755be8"
+  ]
+ },
+ {
+  "path": "test/unit_test/rag/utils/test_qdrant_bookkeeping_rows.py",
+  "fork": "A",
+  "allow": true,
+  "vendored": false,
+  "record": false,
+  "cls": "new-allowlisted",
+  "pending": [
+   "0919d8ad5"
+  ]
+ },
+ {
+  "path": "test/unit_test/rag/utils/test_qdrant_conn.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": false,
+  "cls": "behind-ff",
+  "lab_rev": "4f83817cc",
+  "pending": [
+   "462a10720",
+   "37ba8bbf8"
+  ]
+ },
+ {
+  "path": "test/unit_test/rag/utils/test_qdrant_filter_indexes.py",
+  "fork": "A",
+  "allow": true,
+  "vendored": false,
+  "record": false,
+  "cls": "new-allowlisted",
+  "pending": [
+   "37ba8bbf8"
+  ]
+ },
+ {
+  "path": "test/unit_test/rag/utils/test_qdrant_get_missing_collection_inv204.py",
+  "fork": "A",
+  "allow": true,
+  "vendored": false,
+  "record": false,
+  "cls": "new-allowlisted",
+  "pending": [
+   "b21d55431"
+  ]
+ },
+ {
+  "path": "test/unit_test/rag/utils/test_section_units.py",
+  "fork": "A",
+  "allow": true,
+  "vendored": false,
+  "record": false,
+  "cls": "new-allowlisted",
+  "pending": [
+   "0626b62bc"
+  ]
+ },
+ {
+  "path": "test/unit_test/rag/utils/test_sections.py",
+  "fork": "M",
+  "allow": true,
+  "vendored": true,
+  "record": false,
+  "cls": "behind-ff",
+  "lab_rev": "78cb73de6",
+  "pending": [
+   "0626b62bc"
+  ]
+ },
+ {
+  "path": "test/unit_test/rag/utils/test_structure_graph_rebuild_visibility.py",
+  "fork": "A",
+  "allow": true,
+  "vendored": false,
+  "record": false,
+  "cls": "new-allowlisted",
+  "pending": [
+   "20e407852"
+  ]
+ },
+ {
+  "path": "web/src/components/llm-setting-items/__tests__/preset-check.test.tsx",
+  "fork": "A",
+  "allow": false,
+  "vendored": false,
+  "cls": "not-allowlisted"
+ },
+ {
+  "path": "web/src/components/llm-setting-items/next.tsx",
+  "fork": "M",
+  "allow": false,
+  "vendored": false,
+  "cls": "not-allowlisted"
+ },
+ {
+  "path": "web/src/components/llm-setting-items/slider.tsx",
+  "fork": "M",
+  "allow": false,
+  "vendored": false,
+  "cls": "not-allowlisted"
+ },
+ {
+  "path": "web/src/constants/__tests__/agent-llm-defaults.test.ts",
+  "fork": "A",
+  "allow": false,
+  "vendored": false,
+  "cls": "not-allowlisted"
+ },
+ {
+  "path": "web/src/constants/__tests__/knowledge-presets.test.ts",
+  "fork": "A",
+  "allow": false,
+  "vendored": false,
+  "cls": "not-allowlisted"
+ },
+ {
+  "path": "web/src/constants/agent.tsx",
+  "fork": "M",
+  "allow": false,
+  "vendored": false,
+  "cls": "not-allowlisted"
+ },
+ {
+  "path": "web/src/constants/knowledge.ts",
+  "fork": "M",
+  "allow": false,
+  "vendored": false,
+  "cls": "not-allowlisted"
+ },
+ {
+  "path": "web/src/interfaces/database/dataset.ts",
+  "fork": "M",
+  "allow": false,
+  "vendored": false,
+  "cls": "not-allowlisted"
+ },
+ {
+  "path": "web/src/locales/de.ts",
+  "fork": "M",
+  "allow": false,
+  "vendored": false,
+  "cls": "not-allowlisted"
+ },
+ {
+  "path": "web/src/locales/en.ts",
+  "fork": "M",
+  "allow": false,
+  "vendored": false,
+  "cls": "not-allowlisted"
+ },
+ {
+  "path": "web/src/pages/chunk/parsed-result/add-knowledge/components/knowledge-chunk/components/chunk-card/__tests__/highlight.test.ts",
+  "fork": "A",
+  "allow": false,
+  "vendored": false,
+  "cls": "not-allowlisted"
+ },
+ {
+  "path": "web/src/pages/chunk/parsed-result/add-knowledge/components/knowledge-chunk/components/chunk-card/index.tsx",
+  "fork": "M",
+  "allow": false,
+  "vendored": false,
+  "cls": "not-allowlisted"
+ },
+ {
+  "path": "web/src/pages/dataset/setting/python/configuration/common-item.tsx",
+  "fork": "M",
+  "allow": false,
+  "vendored": false,
+  "cls": "not-allowlisted"
+ },
+ {
+  "path": "web/src/pages/dataset/setting/python/index.tsx",
+  "fork": "M",
+  "allow": false,
+  "vendored": false,
+  "cls": "not-allowlisted"
+ },
+ {
+  "path": "web/src/pages/next-search/llm-setting-defaults.test.ts",
+  "fork": "M",
+  "allow": false,
+  "vendored": false,
+  "cls": "not-allowlisted"
+ },
+ {
+  "path": "web/src/pages/next-search/llm-setting-defaults.ts",
+  "fork": "M",
+  "allow": false,
+  "vendored": false,
+  "cls": "not-allowlisted"
+ },
+ {
+  "path": "web/src/pages/next-search/search-setting.test.ts",
+  "fork": "A",
+  "allow": false,
+  "vendored": false,
+  "cls": "not-allowlisted"
+ },
+ {
+  "path": "web/src/pages/next-search/search-setting.tsx",
+  "fork": "M",
+  "allow": false,
+  "vendored": false,
+  "cls": "not-allowlisted"
+ }
+]

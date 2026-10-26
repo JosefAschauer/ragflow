@@ -1,0 +1,158 @@
+## 26c8d8013 fix(inv-172): loud structure-merge failures; canonical heading-prefix sparse vector
+  runtime: 7: api/apps/restful_apis/chunk_api.py, api/db/services/document_service.py, rag/svr/task_executor.py, rag/svr/task_executor_refactor/artifact_enrichment.py, rag/svr/task_executor_refactor/dataset_structure_merger.py, rag/utils/heading_prefix_sparse_reconcile.py, rag/utils/sparse_vector.py
+   M test/testcases/test_web_api/test_chunk_app/test_chunk_routes_unit.py [NOT ALLOWLISTED] 
+   A test/unit_test/rag/svr/task_executor_refactor/test_structure_merger_inv172.py 
+   A test/unit_test/rag/svr/task_executor_refactor/test_text_sparse_inv172.py 
+   A test/unit_test/rag/utils/test_heading_prefix_sparse_reconcile.py 
+## 462a10720 fix(inv-173..175): Go-lab production bugs PB-1..PB-3 and RC-1..RC-3
+  runtime: 5: api/db/services/llm_service.py, rag/llm/rerank_model.py, rag/nlp/search.py, rag/nlp/synonym.py, rag/utils/qdrant_conn.py
+   A test/unit_test/rag/nlp/test_hash_seed_order.py 
+   A test/unit_test/rag/nlp/test_rerank_image_refusal.py 
+   M test/unit_test/rag/utils/test_qdrant_conn.py 
+   A test/unit_test/rag/utils/test_qdrant_unembedded_text.py (gone at target)
+## 90ca91295 fix(inv-176..179): Go-lab security defects; withdraw inv-175
+  runtime: 5: admin/server/auth.py, api/apps/services/dataset_api_service.py, api/db/services/knowledgebase_service.py, api/utils/api_utils.py, rag/utils/qdrant_conn.py
+   M test/unit_test/admin/test_auth_hardening.py 
+   M test/unit_test/api/apps/services/test_dataset_api_service.py 
+   A test/unit_test/api/utils/test_server_error_response_auth.py 
+## 6f5cfe3c6 fix(inv-180..183): Go-lab catalogue batches 2-4 (query, settings, ingestion)
+  runtime: 35: api/apps/restful_apis/agent_api.py, api/apps/restful_apis/chat_api.py, api/apps/restful_apis/chunk_api.py, api/apps/restful_apis/dataset_api.py, api/apps/restful_apis/document_api.py, api/apps/services/dataset_api_service.py, api/apps/services/document_api_service.py, api/apps/services/file_api_service.py, api/db/services/dialog_service.py, api/db/services/document_service.py, api/db/services/task_service.py, api/utils/api_utils.py, api/utils/validation_utils.py, common/metadata_utils.py, deepdoc/parser/docling_parser.py, deepdoc/parser/ocr_language.py, deepdoc/parser/pdf_parser.py, rag/advanced_rag/harness/tools/navigation.py, rag/advanced_rag/knowlege_compile/raptor.py, rag/graphrag/search.py, rag/graphrag/utils.py, rag/nlp/__init__.py, rag/nlp/rag_tokenizer.py, rag/nlp/search.py, rag/prompts/generator.py, rag/svr/task_executor.py, rag/svr/task_executor_refactor/raptor_service.py, rag/svr/task_executor_refactor/task_handler.py, rag/utils/dataset_language.py, rag/utils/heading_prefix_sparse_reconcile.py, rag/utils/ocr_config.py, rag/utils/qdrant_conn.py, rag/utils/raptor_utils.py, rag/utils/text_lexical_migration.py, rag/utils/text_sparse_migration.py
+   M test/testcases/test_web_api/test_chunk_app/test_chunk_routes_unit.py [NOT ALLOWLISTED] 
+   A test/unit_test/api/apps/restful_apis/test_session_delete_null_id.py 
+   A test/unit_test/api/apps/services/test_ingest_prodbug_fixes.py 
+   A test/unit_test/api/apps/services/test_settings_prodbug_fixes.py 
+   M test/unit_test/api/db/services/test_task_service_reuse.py 
+   M test/unit_test/api/utils/test_api_utils_parser_config.py 
+   M test/unit_test/deepdoc/parser/test_docling_parser.py 
+   M test/unit_test/deepdoc/parser/test_figure_parser.py 
+   M test/unit_test/deepdoc/parser/test_ocr_language.py 
+   A test/unit_test/deepdoc/parser/test_pdf_parser_determinism.py 
+   A test/unit_test/rag/nlp/conftest.py 
+   A test/unit_test/rag/nlp/test_ingest_prodbug_rag.py 
+   A test/unit_test/rag/nlp/test_query_prodbug_fixes.py 
+   A test/unit_test/rag/nlp/test_tokenizer_language_context.py 
+   M test/unit_test/rag/svr/test_task_executor.py 
+   M test/unit_test/rag/test_raptor_psi_tree_builder.py 
+   M test/unit_test/rag/test_search_fusion_weight.py 
+## 18f44442d test: make rag/nlp a test package; neutralise the withdrawn inv-175 test
+  runtime: 0: 
+   A test/unit_test/rag/nlp/__init__.py 
+   M test/unit_test/rag/utils/test_qdrant_unembedded_text.py (gone at target)
+## 750acf7cb fix(inv-182/183): operator decisions — enforce embedding-model compatibility guard (F-SET-4), remove RAPTOR le
+  runtime: 4: api/apps/services/dataset_api_service.py, rag/nlp/search.py, rag/svr/task_executor.py, rag/svr/task_executor_refactor/raptor_service.py
+   M test/unit_test/api/apps/services/test_settings_prodbug_fixes.py 
+   M test/unit_test/rag/nlp/test_ingest_prodbug_rag.py 
+   M test/unit_test/rag/test_search_pagination.py 
+## 83e5f56d1 test: drop the withdrawn inv-175 test and the obsolete nlp placeholder
+  runtime: 0: 
+   M test/unit_test/rag/nlp/conftest.py 
+   D test/unit_test/rag/utils/test_qdrant_unembedded_text.py 
+## d6e3f9d53 fix(inv-186): Go-lab register round 2 — extractor TOC None guard, email body/attachments/.msg date
+  runtime: 2: rag/flow/extractor/extractor.py, rag/flow/parser/parser.py
+   A test/unit_test/rag/flow/test_prodbug_email_extractor.py 
+## 109e9bfbf fix(inv-184): Go-lab register PB-3 remedy B — no text vectors for chunks without evidence text
+  runtime: 18: api/apps/restful_apis/chunk_api.py, api/db/services/document_service.py, common/string_utils.py, rag/advanced_rag/knowlege_compile/raptor.py, rag/flow/tokenizer/tokenizer.py, rag/nlp/search.py, rag/svr/task_executor.py, rag/svr/task_executor_refactor/artifact_enrichment.py, rag/svr/task_executor_refactor/chunk_post_processor.py, rag/svr/task_executor_refactor/embedding_service.py, rag/svr/task_executor_refactor/embedding_utils.py, rag/svr/task_executor_refactor/raptor_service.py, rag/svr/task_executor_refactor/task_handler.py, rag/utils/heading_prefix_sparse_reconcile.py, rag/utils/qdrant_conn.py, rag/utils/sparse_vector.py, rag/utils/text_lexical_migration.py, rag/utils/text_sparse_migration.py
+   M test/unit_test/rag/svr/task_executor_refactor/test_artifact_enrichment.py 
+   M test/unit_test/rag/svr/task_executor_refactor/test_embedding_utils.py 
+   A test/unit_test/rag/svr/task_executor_refactor/test_prodbug_text_vectors_writers.py 
+   M test/unit_test/rag/svr/task_executor_refactor/test_task_handler.py 
+   M test/unit_test/rag/svr/task_executor_refactor/test_text_sparse_inv171.py 
+   M test/unit_test/rag/svr/task_executor_refactor/test_text_sparse_inv172.py 
+   A test/unit_test/rag/utils/test_prodbug_text_vectors_store.py scripts:migrate_pb3_text_vectors
+## 054755be8 fix(inv-185): Go-lab register RC-13/14a/15 — dataflow per-row vector fill, string text, evidence-led selector
+  runtime: 3: rag/svr/task_executor.py, rag/svr/task_executor_refactor/dataflow_service.py, rag/svr/task_executor_refactor/embedding_utils.py
+   M test/unit_test/rag/svr/task_executor_refactor/test_dataflow_service.py 
+   A test/unit_test/rag/svr/task_executor_refactor/test_prodbug_dataflow_vectors.py 
+   M test/unit_test/rag/utils/test_prodbug_text_vectors_store.py scripts:migrate_pb3_text_vectors
+## 0a4c54fae fix(inv-185d, inv-187): Go-lab register RC-22, RC-23 — dataflow view carries compile_kwd; image2text and asr d
+  runtime: 2: api/db/joint_services/tenant_model_service.py, rag/svr/task_executor_refactor/embedding_utils.py
+   M test/unit_test/api/db/joint_services/test_tenant_model_service.py 
+   M test/unit_test/rag/svr/task_executor_refactor/test_prodbug_dataflow_vectors.py 
+## e6910184f fix(inv-162f): Go-lab register PB-5 — the section walk fetches in doubling batches, once per page
+  runtime: 2: api/db/services/section_evidence.py, rag/utils/sections.py
+   M test/unit_test/api/db/services/test_section_evidence.py 
+## 6fdb3e945 fix(inv-188): a reply without an answer is a provider error, classified by its status code; error text never b
+  runtime: 7: api/db/services/answer_faithfulness.py, api/db/services/llm_service.py, rag/advanced_rag/knowlege_compile/wiki.py, rag/llm/chat_model.py, rag/llm/cv_model.py, rag/prompts/generator.py, rag/svr/task_executor_refactor/dataset_skill_generator.py
+   A test/unit_test/rag/llm/test_provider_reply_errors.py 
+## 633103494 fix(inv-188 follow-up): the tools path handles an empty answer like the plain path, retried in place
+  runtime: 1: rag/llm/chat_model.py
+   M test/unit_test/rag/llm/test_provider_reply_errors.py 
+## f65316eb6 fix(inv-189, inv-190): Go-lab register RC-24, RC-25 — grounding requests are bounded; each grounding call cite
+  runtime: 7: api/apps/restful_apis/chat_api.py, api/db/services/dialog_service.py, api/db/services/llm_service.py, api/db/services/vision_pipeline.py, rag/llm/chat_model.py, rag/prompts/vision_multimodal_grounding.md, rag/utils/vision_rag.py
+   M test/unit_test/api/db/services/test_dialog_service_final_answer.py 
+   M test/unit_test/api/db/services/test_dialog_service_prompt_sanitization.py 
+   M test/unit_test/api/db/services/test_grounding_table_glue.py 
+   A test/unit_test/api/db/services/test_llm_bundle_langfuse_cancel.py 
+   M test/unit_test/api/db/services/test_mixed_evidence_grounding.py 
+   M test/unit_test/api/db/services/test_vision_toggles.py 
+## cac6e0b38 fix(inv-191): Go-lab register RC-26 — answers that cite, and grounding, never send presence/frequency penaltie
+  runtime: 1: api/db/services/dialog_service.py
+   M test/unit_test/api/db/services/test_dialog_service_final_answer.py 
+   M test/unit_test/api/db/services/test_dialog_service_rag_agent_messages.py 
+## 854b8510c feat(inv-192): LLM-setting presets write no presence/frequency penalties; slider help text names cited chat an
+  runtime: 0: 
+## 0919d8ad5 fix(inv-193): Go-lab register RC-6, RC-5 — vector-less bookkeeping rows are stored on Qdrant, so document dele
+  runtime: 2: rag/svr/task_executor_refactor/dataset_structure_merger.py, rag/utils/qdrant_conn.py
+   A test/unit_test/rag/utils/test_qdrant_bookkeeping_rows.py 
+## 6a7dadf60 fix(inv-194..198): round 3 S1-S5 — terminal-tool rule, finished-answer stream shape, no penalty defaults, pres
+  runtime: 16: agent/component/agent_with_tools.py, agent/component/llm.py, api/apps/restful_apis/bot_api.py, api/apps/restful_apis/chunk_api.py, api/apps/restful_apis/dataset_api.py, api/db/db_models.py, api/db/services/dialog_service.py, api/db/services/llm_service.py, api/db/services/vision_pipeline.py, rag/advanced_rag/agentic_rag.py, rag/advanced_rag/knowlege_compile/structure.py, rag/advanced_rag/knowlege_compile/wiki.py, rag/llm/chat_model.py, rag/nlp/search.py, rag/svr/task_executor.py, rag/svr/task_executor_refactor/chunk_service.py
+   A test/testcases/test_web_api/test_chunk_app/test_chunk_write_refusals_inv198_unit.py [NOT ALLOWLISTED] 
+   A test/testcases/test_web_api/test_chunk_app/test_retrieval_rerank_fallback_marker_inv197_unit.py [NOT ALLOWLISTED] 
+   A test/unit_test/agent/component/test_llm_cited_penalties.py 
+   A test/unit_test/api/apps/restful_apis/test_dataset_search_rerank_fallback_marker_inv197.py 
+   A test/unit_test/api/apps/restful_apis/test_searchbots_rerank_fallback_marker_inv197.py 
+   A test/unit_test/api/db/services/test_dialog_service_chat_tail_round3.py 
+   M test/unit_test/api/db/services/test_dialog_service_final_answer.py 
+   M test/unit_test/api/db/services/test_dialog_service_rag_agent_messages.py 
+   M test/unit_test/api/db/services/test_llm_service_shared_runtime.py 
+   A test/unit_test/api/db/services/test_llm_setting_penalties_round3.py 
+   A test/unit_test/rag/llm/test_rag_tool_answer_round3.py 
+   A test/unit_test/rag/llm/test_terminal_tool_short_circuit.py 
+   A test/unit_test/rag/nlp/test_rerank_fallback_record_inv197.py 
+   A test/unit_test/rag/svr/task_executor_refactor/test_mother_chunk_insert_inv198.py 
+   A test/unit_test/rag/utils/test_bookkeeping_insert_results_inv198.py 
+## 2d6ed6e86 fix(inv-199): round 3 C7 — streaming chat producer reports liveness per unit of silent work; SSE silence bound
+  runtime: 5: api/apps/restful_apis/chat_api.py, api/db/services/llm_service.py, common/liveness.py, rag/llm/chat_model.py, rag/nlp/search.py
+   A test/unit_test/api/test_sse_producer_liveness.py 
+   M test/unit_test/api/test_sse_response_timeout.py 
+## 37ba8bbf8 fix(inv-200): round 3 S6 (RC-10) — filter payload indexes on Qdrant for new collections; operator script for e
+  runtime: 1: rag/utils/qdrant_conn.py
+   M test/unit_test/rag/utils/test_qdrant_conn.py 
+   A test/unit_test/rag/utils/test_qdrant_filter_indexes.py 
+## 0626b62bc fix(inv-201): round 3 S7 — section anchoring on heading units (amends 162 b/f); TCM forms section groups again
+  runtime: 3: api/db/services/dialog_service.py, api/db/services/section_evidence.py, rag/utils/sections.py
+   M test/unit_test/api/db/services/test_section_evidence.py 
+   A test/unit_test/api/db/services/test_section_span_evidence.py 
+   A test/unit_test/rag/utils/test_section_units.py 
+   M test/unit_test/rag/utils/test_sections.py 
+## 20e407852 fix(inv-202): round-3 pre-existing items — visible structure graph failures, no penalty defaults, router promp
+  runtime: 6: api/apps/backward_compat.py, api/apps/restful_apis/chunk_api.py, api/db/db_models.py, rag/advanced_rag/agentic_rag.py, rag/advanced_rag/knowlege_compile/runner.py, rag/prompts/agentic_rag_router.md
+   M test/testcases/test_http_api/test_session_management/test_session_sdk_routes_unit.py [NOT ALLOWLISTED] 
+   M test/testcases/test_web_api/test_chunk_app/test_chunk_routes_unit.py [NOT ALLOWLISTED] 
+   M test/testcases/test_web_api/test_chunk_app/test_chunk_write_refusals_inv198_unit.py [NOT ALLOWLISTED] 
+   M test/testcases/test_web_api/test_dataset_management/test_dataset_sdk_routes_unit.py [NOT ALLOWLISTED] 
+   M test/testcases/test_web_api/test_system_app/test_apps_init_unit.py [NOT ALLOWLISTED] 
+   M test/unit_test/api/apps/restful_apis/test_agentbots_access_control.py 
+   A test/unit_test/api/apps/test_backward_compat_targets.py 
+   A test/unit_test/api/db/test_dialog_default_llm_setting.py 
+   M test/unit_test/rag/advanced_rag/knowlege_compile/conftest.py 
+   A test/unit_test/rag/llm/test_agentic_rag_router_prompt.py 
+   A test/unit_test/rag/utils/test_structure_graph_rebuild_visibility.py 
+## 14b4a7fed fix(inv-203): RC-30 — a non-stream chat turn yields no non-final event
+  runtime: 1: api/db/services/dialog_service.py
+   A test/unit_test/api/db/services/test_dialog_service_nonstream_first_event.py 
+## b21d55431 fix(inv-204): RC-27 — doc-metadata reads never create a collection and read every tenant
+  runtime: 2: api/db/services/doc_metadata_service.py, rag/utils/qdrant_conn.py
+   A test/unit_test/api/db/services/test_doc_metadata_tenant_reads_inv204.py 
+   A test/unit_test/rag/utils/test_qdrant_get_missing_collection_inv204.py 
+## 45395f75a fix(inv-205): RC-29 — no derived page image for a document without page images
+  runtime: 1: api/db/services/vision_pipeline.py
+   A test/unit_test/api/db/services/test_vision_page_image_docs_inv205.py 
+## e2261192e fix(inv-206): RC-28 — patch grounding runs, on the exact patch layout, with a measured box rule
+  runtime: 7: api/db/services/llm_service.py, api/utils/validation_utils.py, rag/llm/vision_retrieval_model.py, rag/nlp/search.py, rag/svr/task_executor.py, rag/utils/patch_grounding.py, rag/utils/vision_rag.py
+   A test/unit_test/rag/llm/test_vision_patch_layout_inv206.py 
+   A test/unit_test/rag/nlp/test_page_grounding_inv206.py 
+   M test/unit_test/rag/nlp/test_query_prodbug_fixes.py 
+   M test/unit_test/rag/svr/test_task_executor.py 
+   A test/unit_test/rag/utils/test_backfill_vision_page_sizes_inv206.py 
+   M test/unit_test/rag/utils/test_patch_grounding.py 

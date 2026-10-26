@@ -1,0 +1,81 @@
+commit 109e9bfbf5b4bea77e10830619473af8383070be
+fix(inv-184): Go-lab register PB-3 remedy B — no text vectors for chunks without evidence text
+
+A chunk whose embedding text was empty embedded the literal "None", so all
+such chunks of a document shared one vector and tied as a block for any
+query (5,423 production rows). Ported from the lab (index-time rule):
+
+- chunk_embedding_text returns "" and drops blank questions (RC-9);
+  has_evidence_text / row_has_evidence_text / is_chunk_row are the one rule.
+- _make_point stores such chunk rows with vector={} + lexical marker and
+  refuses one carrying a vector; update() handles evidence-state flips and
+  no longer fabricates a dense vector in text collections.
+- Every writer decides by the rule: embed_chunks, legacy embedding(), sparse
+  source/attach, chunk routes, upload, rechunk, heading prefix, TOC (both
+  executors), RAPTOR (all four loaders), flow tokenizer, migrations.
+- RC-8: TOC/parent retrieval no longer sets a 1024 zero placeholder vector.
+- Plan-review fixes: heading-prefix rollback re-creates ingestion's
+  embedding (questions + label); compile_kwd rows are not chunk rows (wiki
+  page edits would fail silently).
+- scripts/migrate_pb3_text_vectors.py for existing points (dry run default;
+  --apply needs --writes-paused, a selection and a backup). Not run.
+
+143 pins (89 defect pins fail on HEAD sources), 40/42 mutants killed (2
+equivalent); unit tree 7375 passed; verify_vision_rebase.sh exit 0.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01AuAwvGyLDNT6DzyzpmPnqQ
+
+
+diff --git a/api/apps/restful_apis/chunk_api.py b/api/apps/restful_apis/chunk_api.py
+index aaa796194..cc4826247 100644
+--- a/api/apps/restful_apis/chunk_api.py
++++ b/api/apps/restful_apis/chunk_api.py
+@@ -117,6 +117,20 @@ def _attach_chunk_sparse_vector(embd_mdl, d, stored=None):
+         attach_sparse_vector(d, sparse_vectors[0])
+ 
+ 
++def _attach_chunk_vectors(embd_mdl, model_config, doc, d, text, req, title_weighted=True, stored=None):
++    """Give a hand-written chunk its dense and sparse vectors from its embedding
++    ``text``. A chunk without evidence text (``text == ""``, e.g. markup-only
++    content) is not encoded and gets no vector keys (PB-3). Returns the token
++    count."""
++    if not text:
++        return 0
++    v, title_weight, c = _encode_chunk_dense(embd_mdl, model_config, doc, text, req)
++    v = title_weight * v[0] + (1 - title_weight) * v[1] if title_weighted else v[1]
++    d[f"q_{len(v)}_vec"] = v.tolist()
++    _attach_chunk_sparse_vector(embd_mdl, d, stored=stored)
++    return c
++
++
+ DOC_STOP_PARSING_INVALID_STATE_MESSAGE = "Can't stop parsing document that has not started or already completed"
+ DOC_STOP_PARSING_INVALID_STATE_ERROR_CODE = "DOC_STOP_PARSING_INVALID_STATE"
+ 
+@@ -1221,11 +1235,7 @@ async def add_chunk(tenant_id, dataset_id, document_id):
+ 
+     model_config = _resolve_document_embedding_model_config(document_id, dataset_tenant_id)
+     embd_mdl = TenantLLMService.model_instance(model_config)
+-    embedded_text = _chunk_embedding_text(d)
+-    v, title_weight, c = _encode_chunk_dense(embd_mdl, model_config, doc, embedded_text, req)
+-    v = title_weight * v[0] + (1 - title_weight) * v[1]
+-    d[f"q_{len(v)}_vec"] = v.tolist()
+-    _attach_chunk_sparse_vector(embd_mdl, d)
++    c = _attach_chunk_vectors(embd_mdl, model_config, doc, d, _chunk_embedding_text(d), req)
+     settings.docStoreConn.insert([d], search.index_name(dataset_tenant_id), dataset_id)
+ 
+     DocumentService.increment_chunk_num(doc.id, doc.kb_id, c, 1, 0)
+@@ -1394,11 +1404,8 @@ async def update_chunk(tenant_id, dataset_id, document_id, chunk_id):
+         q, a = rmPrefix(arr[0]), rmPrefix(arr[1])
+         d = beAdoc(d, arr[0], arr[1], not any([rag_tokenizer.is_chinese(t) for t in q + a]))
+ 
+-    embedded_text = _chunk_embedding_text(d, stored=chunk)
+-    v, title_weight, _ = _encode_chunk_dense(embd_mdl, model_config, doc, embedded_text, req)
+-    v = title_weight * v[0] + (1 - title_weight) * v[1] if doc.parser_id != ParserType.QA else v[1]
+-    d[f"q_{len(v)}_vec"] = v.tolist()
+-    _attach_chunk_sparse_vector(embd_mdl, d, stored=chunk)
++    _attach_chunk_vectors(embd_mdl, model_config, doc, d, _chunk_embedding_text(d, stored=chunk), req,
++                          title_weighted=doc.parser_id != ParserType.QA, stored=chunk)
+     settings.docStoreConn.update({"id": chunk_id}, d, search.index_name(dataset_tenant_id), dataset_id)
+     # The chunk's vision region/page points are derived from its text and follow
+     # its availability, as in switch_chunks (invariant 168).

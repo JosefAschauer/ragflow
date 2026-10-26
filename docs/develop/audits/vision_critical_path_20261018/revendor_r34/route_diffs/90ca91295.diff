@@ -1,0 +1,254 @@
+commit 90ca9129530baf5df6540c90654af08765dd48d8
+fix(inv-176..179): Go-lab security defects; withdraw inv-175
+
+- Withdraw invariant 175: the query-time unembedded-text clause for PB-3
+  was the wrong fix (operator, 2026-10-15). qdrant_conn.py is restored to
+  its pre-462a10720 state; PB-3 is open until the ingest-side fix (no text
+  vectors for "None" rows + re-index) is ported from the lab. The obsolete
+  test_qdrant_unembedded_text.py is deleted in a follow-up commit.
+- inv-176 (F-SET-8, security): a dataset's top-level `ext` accepts only
+  similarity_threshold / vector_similarity_weight in [0, 1]; it can no
+  longer rewrite tenant_id, id, counters or status. create_with_name sets
+  the server-owned identity after **kwargs.
+- inv-177 (F-Q-13): only a structured 401 maps to HTTP 401; a connector's
+  "(HTTP 401)" credential error no longer logs the user out.
+- inv-178 (F-ADM-1, security): the bootstrap password file is written via
+  mkstemp + os.replace (no symlink follow, always 0600).
+- inv-179 (F-ADM-2): the password file is written before the account; a
+  failed tenant step removes the half-created superuser; the tenant and
+  owner membership are repaired idempotently on every start.
+
+Every bug reproduced by a failing test first; 13 mutants killed;
+verify_vision_rebase.sh exit 0. Reviewed by codex gpt-5.6-terra
+(SHIP WITH FIXES; all findings applied).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01AuAwvGyLDNT6DzyzpmPnqQ
+
+
+diff --git a/admin/server/auth.py b/admin/server/auth.py
+index cba5d1f9c..6b1b9683a 100644
+--- a/admin/server/auth.py
++++ b/admin/server/auth.py
+@@ -18,6 +18,7 @@
+ import logging
+ import os
+ import secrets
++import tempfile
+ import uuid
+ from functools import wraps
+ from datetime import datetime
+@@ -184,15 +185,29 @@ def _write_bootstrap_password_file(password: str) -> str | None:
+     """
+     target_dir = os.path.join(get_project_base_directory(), "logs")
+     path = os.path.join(target_dir, "admin_bootstrap_password.txt")
++    tmp_path = None
+     try:
+         os.makedirs(target_dir, exist_ok=True)
+-        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
++        # Fork: a fresh 0600 file (mkstemp: O_EXCL) renamed over the target. os.replace
++        # replaces a planted symlink itself, never its target, and a pre-existing
++        # file's looser mode cannot survive.
++        fd, tmp_path = tempfile.mkstemp(dir=target_dir, prefix=".admin_bootstrap_")
+         with os.fdopen(fd, "w") as fh:
+             fh.write(password + "\n")
++            fh.flush()
++            os.fsync(fh.fileno())
++        os.replace(tmp_path, path)
++        tmp_path = None
+         return path
+     except OSError as e:
+         logging.error(f"Failed to write the admin bootstrap password file {path}: {e}")
+         return None
++    finally:
++        if tmp_path is not None:
++            try:
++                os.unlink(tmp_path)
++            except OSError as e:
++                logging.error(f"Could not remove the temporary bootstrap password file {tmp_path} ({e}); it holds the password, delete it manually.")
+ 
+ 
+ def init_default_admin():
+@@ -214,24 +229,35 @@ def init_default_admin():
+             "creator": "system",
+             "status": "1",
+         }
++        password_file = None
++        if not env_name:
++            # Fork: the generated password is persisted BEFORE the account exists, so no
++            # superuser can ever exist whose password nobody knows.
++            password_file = _write_bootstrap_password_file(password)
++            if not password_file:
++                logging.error(
++                    f"No superuser found and neither {ADMIN_DEFAULT_PASSWORD_ENV} nor {DEFAULT_SUPERUSER_PASSWORD_ENV} is set, "
++                    f"and the bootstrap password file could not be written. No superuser was created: "
++                    f"make the logs directory writable or set {ADMIN_DEFAULT_PASSWORD_ENV}, then restart."
++                )
++                raise AdminException("Can't init admin: the bootstrap password file could not be written.", 500)
+         if not UserService.save(**default_admin):
+             raise AdminException("Can't init admin.", 500)
+-        add_tenant_for_admin(default_admin, UserTenantRole.OWNER)
++        try:
++            add_tenant_for_admin(default_admin, UserTenantRole.OWNER)
++        except Exception:
++            # Fork: no half-created superuser. The service calls each close their
++            # connection, so they cannot share one DB.atomic(); undo the rows instead,
++            # and the next start bootstraps again (with a new password file).
++            _remove_half_created_admin(default_admin["id"])
++            raise
+         if env_name:
+             logging.info(f"Created default superuser {DEFAULT_SUPERUSER_EMAIL} with the password from {env_name}. Change it after the first login.")
+         else:
+-            password_file = _write_bootstrap_password_file(password)
+-            if password_file:
+-                logging.warning(
+-                    f"No superuser found and neither {ADMIN_DEFAULT_PASSWORD_ENV} nor {DEFAULT_SUPERUSER_PASSWORD_ENV} is set. "
+-                    f"Created default superuser {DEFAULT_SUPERUSER_EMAIL}; its randomly generated password was written once to {password_file} (mode 0600). Read it there and change it immediately after the first login."
+-                )
+-            else:
+-                logging.error(
+-                    f"No superuser found and neither {ADMIN_DEFAULT_PASSWORD_ENV} nor {DEFAULT_SUPERUSER_PASSWORD_ENV} is set, "
+-                    f"and the bootstrap password file could not be written. The randomly generated password for {DEFAULT_SUPERUSER_EMAIL} is NOT recoverable: "
+-                    f"delete the account and re-run with {ADMIN_DEFAULT_PASSWORD_ENV} set."
+-                )
++            logging.warning(
++                f"No superuser found and neither {ADMIN_DEFAULT_PASSWORD_ENV} nor {DEFAULT_SUPERUSER_PASSWORD_ENV} is set. "
++                f"Created default superuser {DEFAULT_SUPERUSER_EMAIL}; its randomly generated password was written once to {password_file} (mode 0600). Read it there and change it immediately after the first login."
++            )
+     elif not any([u.is_active == ActiveEnum.ACTIVE.value for u in users]):
+         raise AdminException("No active admin. Please update 'is_active' in db manually.", 500)
+     else:
+@@ -249,9 +275,8 @@ def init_default_admin():
+         default_admin_rows = [u for u in users if u.email == DEFAULT_SUPERUSER_EMAIL]
+         if default_admin_rows:
+             default_admin = default_admin_rows[0].to_dict()
+-            exist, default_admin_tenant = TenantService.get_by_id(default_admin["id"])
+-            if not exist:
+-                add_tenant_for_admin(default_admin, UserTenantRole.OWNER)
++            # Backfills a missing tenant and a missing owner membership alike.
++            add_tenant_for_admin(default_admin, UserTenantRole.OWNER)
+         elif any(u.email != DEFAULT_SUPERUSER_EMAIL for u in users):
+             # Active superuser(s) exist but none match the configured
+             # DEFAULT_SUPERUSER_EMAIL — the operator set the env var to a
+@@ -295,10 +320,35 @@ def add_tenant_for_admin(user_info: dict, role: str):
+     usr_tenant = {"tenant_id": user_info["id"], "user_id": user_info["id"], "invited_by": user_info["id"], "role": role}
+ 
+     # tenant_llm = get_init_tenant_llm(user_info["id"])
+-    TenantService.insert(**tenant)
+-    UserTenantService.insert(**usr_tenant)
++    # Fork: idempotent, so a start after a half-finished bootstrap repairs whichever row is missing.
++    exist, _ = TenantService.get_by_id(user_info["id"])
++    if not exist:
++        TenantService.insert(**tenant)
++        logging.info(f"Added tenant for email: {user_info['email']}, A default tenant has been set; changing the default models after login is strongly recommended.")
++    memberships = UserTenantService.query(tenant_id=user_info["id"], user_id=user_info["id"])
++    if not memberships:
++        UserTenantService.insert(**usr_tenant)
++        logging.info(f"Added owner membership of tenant {user_info['id']} for email: {user_info['email']}")
++    elif not any(m.role == role for m in memberships):
++        # A self-row with another role is not repaired automatically (it may be deliberate); surface it.
++        logging.error(
++            f"Admin {user_info['email']} has no '{role}' membership of its own tenant {user_info['id']} "
++            f"(found roles: {sorted({str(m.role) for m in memberships})}); fix the user_tenant row manually."
++        )
+     # TenantLLMService.insert_many(tenant_llm)
+-    logging.info(f"Added tenant for email: {user_info['email']}, A default tenant has been set; changing the default models after login is strongly recommended.")
++
++
++def _remove_half_created_admin(user_id: str):
++    """Undo a bootstrap that failed after the superuser row was written."""
++    for label, undo in (
++        ("membership", lambda: UserTenantService.filter_delete([UserTenantService.model.tenant_id == user_id, UserTenantService.model.user_id == user_id])),
++        ("tenant", lambda: TenantService.delete_by_id(user_id)),
++        ("superuser", lambda: UserService.delete_by_id(user_id)),
++    ):
++        try:
++            undo()
++        except Exception:
++            logging.exception(f"Admin bootstrap failed and its {label} row {user_id} could not be removed; remove it manually before the next start.")
+ 
+ 
+ def check_admin_auth(func):
+diff --git a/api/apps/services/dataset_api_service.py b/api/apps/services/dataset_api_service.py
+index e63b20472..094965270 100644
+--- a/api/apps/services/dataset_api_service.py
++++ b/api/apps/services/dataset_api_service.py
+@@ -298,6 +298,30 @@ def _flatten_parser_config_ext(parser_config: dict | None) -> dict | None:
+     return parser_config
+ 
+ 
++# Dataset columns a top-level ``ext`` may set: user-tunable, and not already typed
++# fields of the request model. Everything else in the row (id, tenant_id,
++# created_by, counters, status, task ids, parser_config) is server-owned or goes
++# through a validated field.
++_DATASET_EXT_FIELDS = ("similarity_threshold", "vector_similarity_weight")
++
++
++def _dataset_ext_fields(ext) -> tuple[dict, str | None]:
++    """Validate a top-level ``ext`` envelope: the accepted columns, or an error."""
++    if ext is None:
++        return {}, None
++    if not isinstance(ext, dict):
++        return {}, "'ext' must be an object"
++    unknown = sorted(str(key) for key in ext if key not in _DATASET_EXT_FIELDS)
++    if unknown:
++        return {}, f"'ext' may only set {', '.join(_DATASET_EXT_FIELDS)}; refused: {', '.join(unknown)}"
++    accepted = {}
++    for key, value in ext.items():
++        if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0.0 <= float(value) <= 1.0:
++            return {}, f"'ext.{key}' must be a number between 0 and 1"
++        accepted[key] = float(value)
++    return accepted, None
++
++
+ def _merge_parser_config(stored: dict | None, incoming: dict) -> dict:
+     """Normalize legacy storage before applying the operator's new values."""
+     normalized_stored = _flatten_parser_config_ext(deep_merge({}, stored or {}))
+@@ -323,7 +347,9 @@ async def create_dataset(tenant_id: str, req: dict):
+         logging.debug("create_dataset: 'language' not provided; falling back to the model/database default.")
+ 
+     # Extract ext field for additional parameters
+-    ext_fields = req.pop("ext", {})
++    ext_fields, ext_err = _dataset_ext_fields(req.pop("ext", {}))
++    if ext_err:
++        return False, ext_err
+ 
+     # Map auto_metadata_config (if provided) into parser_config structure
+     auto_meta = req.pop("auto_metadata_config", {})
+@@ -582,7 +608,9 @@ async def update_dataset(tenant_id: str, dataset_id: str, req: dict):
+         return False, "Invalid Dataset ID"
+ 
+     # Extract ext field for additional parameters
+-    ext_fields = req.pop("ext", {})
++    ext_fields, ext_err = _dataset_ext_fields(req.pop("ext", {}))
++    if ext_err:
++        return False, ext_err
+ 
+     # Map auto_metadata_config into parser_config if present
+     auto_meta = req.pop("auto_metadata_config", {})
+diff --git a/api/utils/api_utils.py b/api/utils/api_utils.py
+index 4e45f959c..9cfe5f874 100644
+--- a/api/utils/api_utils.py
++++ b/api/utils/api_utils.py
+@@ -138,14 +138,13 @@ def get_data_error_result(code=RetCode.DATA_ERROR, message="Sorry! Data missing!
+ def server_error_response(e):
+     # Quart invokes this handler outside the original except block, so we must pass exc_info manually.
+     logging.error("Unhandled exception during request", exc_info=(type(e), e, e.__traceback__))
+-    try:
+-        msg = repr(e).lower()
+-        if getattr(e, "code", None) == 401 or ("unauthorized" in msg) or ("401" in msg):
+-            resp = get_json_result(code=RetCode.UNAUTHORIZED, message="Unauthorized")
+-            resp.status_code = RetCode.UNAUTHORIZED
+-            return resp
+-    except Exception as ex:
+-        logging.warning(f"error checking authorization: {ex}")
++    # Fork: only a structured 401 (werkzeug / quart-auth Unauthorized) is a session failure.
++    # A message that merely mentions "401" or "unauthorized" (a connector's or model
++    # provider's credential error, a name containing "401") must not log the user out.
++    if getattr(e, "code", None) == 401:
++        resp = get_json_result(code=RetCode.UNAUTHORIZED, message="Unauthorized")
++        resp.status_code = RetCode.UNAUTHORIZED
++        return resp
+ 
+     if repr(e).find("index_not_found_exception") >= 0:
+         return get_json_result(code=RetCode.EXCEPTION_ERROR, message="No chunk found, please upload file and parse it.")

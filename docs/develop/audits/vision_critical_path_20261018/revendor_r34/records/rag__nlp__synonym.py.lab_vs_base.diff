@@ -1,0 +1,17 @@
+--- a/rag/nlp/synonym.py
++++ b/rag/nlp/synonym.py
+@@ -92,9 +92,11 @@
+ 
+         # 2) If not found and tk is purely alphabetical → fallback to WordNet
+         if re.fullmatch(r"[a-z]+", tk):
+-            wn_set = {re.sub("_", " ", syn.name().split(".")[0]) for syn in wordnet.synsets(tk)}
+-            wn_set.discard(tk)  # Remove the original token itself
+-            wn_res = [t for t in wn_set if t]
++            # WordNet sense order (frequency-led), first occurrence wins. A set here
++            # made the surviving top-n depend on the process hash seed.
++            heads = dict.fromkeys(re.sub("_", " ", syn.name().split(".")[0]) for syn in wordnet.synsets(tk))
++            heads.pop(tk, None)  # Remove the original token itself
++            wn_res = [t for t in heads if t]
+             return wn_res[:topn]
+ 
+         # 3) Nothing found in either source

@@ -1,0 +1,88 @@
+commit 26c8d80135422a9af2f0bd87b7a5cd3c5009f28e
+fix(inv-172): loud structure-merge failures; canonical heading-prefix sparse vector
+
+Structure merger (dataset_structure_merger.py): every store call fails by its
+own signal (exception, insert error list, update/refresh False); a failed
+watermark read raises instead of triggering a destructive full rebuild;
+_do_build returns its watermark, saved only after a successful refresh and
+only for clean templates; template-lookup failures, unclean templates and
+cancel-after-failure end the task at -1 and keep deletion markers. Before,
+failures were swallowed while the watermark advanced: permanent data loss
+reported as success.
+
+Heading-prefix sparse: sparse_source_text honours heading_prefix_kwd; the
+artifact re-embed (apply/rollback), chunk_api create/edit (merged stored
+payload), upload-and-parse and legacy run_dataflow all write the canonical
+vector. Live audit: all 27,483 heading-prefixed points lost the heading from
+their sparse vector in the 2026-10-01 inv-169 migration; new
+scripts/reconcile_heading_prefix_sparse.py restores them (dry-run default;
+--apply needs --writes-paused and refuses on a fresh executor heartbeat or a
+live API ping; sparse-only, idempotent, --verify).
+
+Also fixed: doc_upload_and_parse imported a mind_map_extractor path removed
+by #16515 and crashed before indexing. Open (engine-level, not our Qdrant
+deployment): Infinity ensure_columns and OceanBase delete swallow errors.
+
+49 pins, each mutation-checked; 1866 passed. Plan reviewed by gpt-6-sol
+(4 rounds, operator-approved Rev 4); diff reviewed by gpt-6-sol (2 rounds,
+all findings closed). Implemented by a Sonnet 5.5 subagent.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01JFpm7VzSzqP5Zbjsh17Sab
+
+
+diff --git a/api/apps/restful_apis/chunk_api.py b/api/apps/restful_apis/chunk_api.py
+index e24547763..940714aa4 100644
+--- a/api/apps/restful_apis/chunk_api.py
++++ b/api/apps/restful_apis/chunk_api.py
+@@ -68,7 +68,7 @@ from common.tag_feature_utils import validate_tag_features
+ from rag.app.tag import label_question
+ from rag.nlp import search
+ from rag.prompts.generator import cross_languages, keyword_extraction
+-from rag.utils.sparse_vector import attach_sparse_vector, build_sparse_text
++from rag.utils.sparse_vector import attach_sparse_vector, sparse_source_text
+ 
+ 
+ def _encode_with_request_user(embd_mdl, texts, req):
+@@ -101,14 +101,18 @@ def _encode_chunk_dense(embd_mdl, model_config, doc, text, req):
+     return v, title_weight, c
+ 
+ 
+-def _attach_chunk_sparse_vector(embd_mdl, d, title, text):
++def _attach_chunk_sparse_vector(embd_mdl, d, stored=None):
+     """Give a hand-written chunk the model sparse vector ingestion gives every
+-    parsed chunk (``rag/svr/task_executor.embedding``): title + the chunk's
+-    embedding text, through the document-side ``encode_sparse``. Without it the
+-    chunk is invisible to the sparse leg of hybrid retrieval."""
++    parsed chunk, through the document-side ``encode_sparse``. Without it the
++    chunk is invisible to the sparse leg of hybrid retrieval.
++
++    Invariant 172: the input is ``sparse_source_text`` of the row AS IT WILL BE
++    STORED (the same function ingestion and the migration use), so an edit
++    encodes the stored payload merged with the update: a surviving
++    ``heading_prefix_kwd``, questions and label are honoured."""
+     if not (hasattr(embd_mdl, "supports_sparse") and embd_mdl.supports_sparse()):
+         return
+-    sparse_vectors, _ = embd_mdl.encode_sparse([build_sparse_text(title, text)])
++    sparse_vectors, _ = embd_mdl.encode_sparse([sparse_source_text({**(stored or {}), **d})])
+     if sparse_vectors:
+         attach_sparse_vector(d, sparse_vectors[0])
+ 
+@@ -1217,7 +1221,7 @@ async def add_chunk(tenant_id, dataset_id, document_id):
+     v, title_weight, c = _encode_chunk_dense(embd_mdl, model_config, doc, embedded_text, req)
+     v = title_weight * v[0] + (1 - title_weight) * v[1]
+     d[f"q_{len(v)}_vec"] = v.tolist()
+-    _attach_chunk_sparse_vector(embd_mdl, d, doc.name, embedded_text)
++    _attach_chunk_sparse_vector(embd_mdl, d)
+     settings.docStoreConn.insert([d], search.index_name(dataset_tenant_id), dataset_id)
+ 
+     DocumentService.increment_chunk_num(doc.id, doc.kb_id, c, 1, 0)
+@@ -1387,7 +1391,7 @@ async def update_chunk(tenant_id, dataset_id, document_id, chunk_id):
+     v, title_weight, _ = _encode_chunk_dense(embd_mdl, model_config, doc, embedded_text, req)
+     v = title_weight * v[0] + (1 - title_weight) * v[1] if doc.parser_id != ParserType.QA else v[1]
+     d[f"q_{len(v)}_vec"] = v.tolist()
+-    _attach_chunk_sparse_vector(embd_mdl, d, doc.name, embedded_text)
++    _attach_chunk_sparse_vector(embd_mdl, d, stored=chunk)
+     settings.docStoreConn.update({"id": chunk_id}, d, search.index_name(dataset_tenant_id), dataset_id)
+     # The chunk's vision region/page points are derived from its text and follow
+     # its availability, as in switch_chunks (invariant 168).

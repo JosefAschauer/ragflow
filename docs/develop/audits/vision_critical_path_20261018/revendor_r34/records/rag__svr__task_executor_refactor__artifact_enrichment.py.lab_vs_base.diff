@@ -1,0 +1,66 @@
+--- a/rag/svr/task_executor_refactor/artifact_enrichment.py
++++ b/rag/svr/task_executor_refactor/artifact_enrichment.py
+@@ -32,7 +32,7 @@
+ from common.constants import ARTIFACT_ENRICHMENT_ANALYSIS_VERSION
+ from common.doc_store.doc_store_base import OrderByExpr
+ from common.misc_utils import thread_pool_exec
+-from common.string_utils import strip_markup
++from common.string_utils import row_has_evidence_text, strip_markup
+ from rag.nlp import search, is_english, tokenize
+ from rag.prompts.template import load_prompt
+ from rag.utils.base64_image import id2image, image2id, img_id_exists
+@@ -81,6 +81,9 @@
+     # child whose heading changed or whose flag was turned off (else it can't find
+     # previously-prefixed children to restore).
+     "heading_prefix_kwd",
++    # Invariant 184 (PB-3): the planner decides a target by the same evidence-text rule as the
++    # store (questions, content, label), so it must see the questions.
++    "question_kwd",
+ ]
+ 
+ _ENRICHMENT_BATCH_SIZE = 500
+@@ -857,7 +860,8 @@
+             continue  # an unplaced heading may be the one actually in scope → do not guess
+         cid = chunk.get("id")
+         text = _clean(chunk.get("content_with_weight"))
+-        if cid is None or not text or _starts_with_heading(text, current):
++        # A child without evidence text carries no text vectors (PB-3) and is never a target.
++        if cid is None or not text or not row_has_evidence_text(chunk) or _starts_with_heading(text, current):
+             continue
+         out.append((str(cid), current))
+     return out
+@@ -899,8 +903,13 @@
+             skipped += 1  # gone / cross-doc → never write outside this doc
+             continue
+         base = str(point.get("content_with_weight") or "")
+-        embed_text = f"{heading}\n{base}" if heading is not None else base
+-        derived = await recompute_embed(embed_text)
++        if heading is not None:
++            derived = await recompute_embed(f"{heading}\n{base}")
++        else:
++            # Rollback re-creates ingestion's embedding of the stored row: its questions and label
++            # too (chunk_embedding_text), not the content alone. A child whose evidence is only its
++            # questions or label would otherwise get no dense vector (PB-3) and be refused.
++            derived = await recompute_embed(base, evidence=point)
+         # Drop any stale vector fields (e.g. a q_<old_dim>_vec from a since-changed embedding model)
+         # so the re-embedded point carries ONLY the freshly computed representations.
+         for stale in [k for k in point if k.startswith("q_") and k.endswith("_vec") and k not in derived]:
+@@ -938,12 +947,16 @@
+             point.pop(k, None)
+         return await thread_pool_exec(settings.docStoreConn.insert, [point], index_nm, kb_id)
+ 
+-    async def _recompute(embed_text):
++    async def _recompute(embed_text, evidence=None):
+         if cancel_check:
+             cancel_check()  # one embedding call per re-embedded child: the stage's unit of work
+         # Embed a THROWAWAY point on the heading-prefixed (or bare, on rollback) text; harvest only
+-        # the derived fields. The stored content_with_weight is untouched by design.
++        # the derived fields. The stored content_with_weight is untouched by design. On rollback
++        # (``evidence`` = the stored row) the probe carries its questions and label as well.
+         temp = {"id": "_hp_probe", "content_with_weight": embed_text, "docnm_kwd": docnm or ""}
++        if evidence is not None:
++            temp["question_kwd"] = evidence.get("question_kwd") or []
++            temp["artifact_label"] = evidence.get("artifact_label") or ""
+         tokenize(temp, embed_text, eng, language=language or "English")
+         await embedding([temp], embedding_model, parser_config, callback=lambda **_k: None)
+         derived = {"content_ltks": temp.get("content_ltks", ""), "content_sm_ltks": temp.get("content_sm_ltks", "")}

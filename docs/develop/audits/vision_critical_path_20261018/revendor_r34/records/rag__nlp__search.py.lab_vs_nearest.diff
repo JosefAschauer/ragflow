@@ -1,0 +1,63 @@
+--- a/rag/nlp/search.py
++++ b/rag/nlp/search.py
+@@ -1684,8 +1684,7 @@
+                 logging.debug("{} SIM: {}".format(pieces_[i], mx))
+                 if mx < thr:
+                     continue
+-                # Chunk order; a set made which four ties survive depend on the hash seed.
+-                cites[idx[i]] = [str(ii) for ii in range(len(chunk_v)) if sim[ii] > mx][:4]
++                cites[idx[i]] = list(set([str(ii) for ii in range(len(chunk_v)) if sim[ii] > mx]))[:4]
+             thr *= 0.8
+ 
+         res = ""
+@@ -2890,7 +2889,6 @@
+         if not ids:
+             return chunks
+ 
+-        vector_size = 1024
+         id2idx = {ck["chunk_id"]: i for i, ck in enumerate(chunks)}
+         for cid, sim in ids:
+             if cid in id2idx:
+@@ -2914,7 +2912,8 @@
+                 "similarity": sim,
+                 "vector_similarity": sim,
+                 "term_similarity": sim,
+-                "vector": [0.0] * vector_size,
++                # no placeholder: a chunk without a stored vector (PB-3) must not set the citation dimension
++                "vector": [],
+                 "positions": chunk.get("position_int", []),
+                 "doc_type_kwd": chunk.get("doc_type_kwd", ""),
+                 # invariant 157: a TOC-added group member keeps its stamp so it gets its panel below
+@@ -2923,7 +2922,6 @@
+             for k in chunk.keys():
+                 if k[-4:] == "_vec":
+                     d["vector"] = chunk[k]
+-                    vector_size = len(chunk[k])
+                     break
+             chunks.append(d)
+ 
+@@ -2951,7 +2949,6 @@
+         if not chunks:
+             chunks = []
+ 
+-        vector_size = 1024
+         for id, cks in mom_chunks.items():
+             chunk = self.dataStore.get(id, idx_nms[0], [ck["kb_id"] for ck in cks])
+             if chunk is None:
+@@ -2977,14 +2974,14 @@
+                 "similarity": np.mean([ck["similarity"] for ck in cks]),
+                 "vector_similarity": np.mean([ck["similarity"] for ck in cks]),
+                 "term_similarity": np.mean([ck["similarity"] for ck in cks]),
+-                "vector": [0.0] * vector_size,
++                # no placeholder: a chunk without a stored vector (PB-3) must not set the citation dimension
++                "vector": [],
+                 "positions": chunk.get("position_int", []),
+                 "doc_type_kwd": chunk.get("doc_type_kwd", ""),
+             }
+             for k in cks[0].keys():
+                 if k[-4:] == "_vec":
+                     d["vector"] = cks[0][k]
+-                    vector_size = len(cks[0][k])
+                     break
+             chunks.append(d)
+ 

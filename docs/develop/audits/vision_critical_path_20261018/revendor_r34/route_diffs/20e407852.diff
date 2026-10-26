@@ -1,0 +1,105 @@
+commit 20e407852b902e151c4f8b6edc2acc05686cbc3e
+fix(inv-202): round-3 pre-existing items — visible structure graph failures, no penalty defaults, router prompt in md, chunk pagerank/raw content/compat route, harness repair
+
+(a) dataset structure graph rebuild failures reported in the task log (parse kept); (b) Dialog default without
+0.7/0.4; (c) new agent nodes start with penalties off; (d) RAGTools router prompt moved to
+rag/prompts/agentic_rag_router.md (byte-identical); (e) add_chunk stamps the dataset pagerank again; (f) the
+deprecated DELETE knowledge_graph route no longer raises AttributeError and keeps its envelope; (g) list_chunks
+returns raw content + highlight again (fork 3750a4dd3), the web card shows the highlight.
+
+Harness: advanced_rag conftest no longer leaks sys.modules stubs (rag tree collects 3,848 with 0 errors);
+26 drifted tests ported to current contracts with citations; 3 auth tests ported to upstream #16556.
+
+Codex reviews SHIP / SHIP WITH FIXES (all applied); trees green; verify gate EXIT=0.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01AuAwvGyLDNT6DzyzpmPnqQ
+
+
+diff --git a/api/apps/backward_compat.py b/api/apps/backward_compat.py
+index 225ecd038..39ff6a1c9 100644
+--- a/api/apps/backward_compat.py
++++ b/api/apps/backward_compat.py
+@@ -53,7 +53,8 @@ from api.apps import login_required
+ from api.apps.restful_apis import agent_api, chat_api, chunk_api, dataset_api, document_api, file2document_api, file_api, openai_api
+ from api.apps.restful_apis.system_api import get_ragflow_version, run_health_checks
+ from api.apps.services import dataset_api_service, file_api_service
+-from api.utils.api_utils import add_tenant_id_to_kwargs, get_data_error_result, get_json_result, get_request_json
++from api.utils.api_utils import add_tenant_id_to_kwargs, get_data_error_result, get_error_data_result, get_json_result, get_request_json, get_result
++from common.constants import RetCode
+ 
+ manager = Blueprint("backward_compat", __name__)
+ legacy_v1_manager = Blueprint("backward_compat_legacy_v1", __name__)
+@@ -181,7 +182,8 @@ async def deprecated_get_knowledge_graph(dataset_id):
+ 
+ @manager.route("/datasets/<dataset_id>/knowledge_graph", methods=["DELETE"])
+ @login_required
+-async def deprecated_delete_knowledge_graph(dataset_id):
++@add_tenant_id_to_kwargs
++async def deprecated_delete_knowledge_graph(dataset_id, tenant_id=None):
+     """
+     Deprecated: Use DELETE /api/v1/datasets/{dataset_id}/graph instead.
+ 
+@@ -193,7 +195,17 @@ async def deprecated_delete_knowledge_graph(dataset_id):
+         dataset_id,
+         dataset_id,
+     )
+-    return await dataset_api.delete_knowledge_graph(dataset_id=dataset_id)
++    # Round 3 (invariant 202 f): `dataset_api.delete_knowledge_graph` was removed upstream (ff685d313), so this route
++    # raised AttributeError. It keeps its historical envelope here, over the service function kept for this route
++    # (always wipes; success `data: true`; failure `data: false`, AUTHENTICATION_ERROR).
++    try:
++        success, result = dataset_api_service.delete_knowledge_graph(dataset_id, tenant_id)
++        if success:
++            return get_result(data=result)
++        return get_result(data=False, message=result, code=RetCode.AUTHENTICATION_ERROR)
++    except Exception as e:
++        logging.exception(e)
++        return get_error_data_result(message="Internal server error")
+ 
+ 
+ @manager.route("/datasets/<dataset_id>/run_graphrag", methods=["POST"])
+diff --git a/api/apps/restful_apis/chunk_api.py b/api/apps/restful_apis/chunk_api.py
+index 337c28c65..5f0756b11 100644
+--- a/api/apps/restful_apis/chunk_api.py
++++ b/api/apps/restful_apis/chunk_api.py
+@@ -58,7 +58,7 @@ from api.utils.reference_metadata_utils import (
+     resolve_reference_metadata_preferences,
+ )
+ from common import settings
+-from common.constants import LLMType, ParserType, RetCode, TaskStatus
++from common.constants import PAGERANK_FLD, LLMType, ParserType, RetCode, TaskStatus
+ from common.doc_store.doc_store_base import OrderByExpr
+ from common.metadata_utils import apply_meta_data_filter, convert_conditions, filter_doc_ids_by_metadata
+ from common.misc_utils import thread_pool_exec
+@@ -708,7 +708,9 @@ async def list_chunks(tenant_id, dataset_id, document_id):
+         for chunk_id in sres.ids:
+             d = {
+                 "id": chunk_id,
+-                "content": (remove_redundant_spaces(sres.highlight[chunk_id]) if question and chunk_id in sres.highlight else sres.field[chunk_id].get("content_with_weight", "")),
++                # Fork (3750a4dd3, lost in the #14291 rewrite; restored in round 3): `content` is the raw chunk text;
++                # a keyword search adds the highlighted text separately.
++                "content": sres.field[chunk_id].get("content_with_weight", ""),
+                 "document_id": sres.field[chunk_id]["doc_id"],
+                 "docnm_kwd": sres.field[chunk_id]["docnm_kwd"],
+                 "important_keywords": sres.field[chunk_id].get("important_kwd", []),
+@@ -720,6 +722,8 @@ async def list_chunks(tenant_id, dataset_id, document_id):
+                 "available": bool(int(sres.field[chunk_id].get("available_int", "1"))),
+                 "positions": sres.field[chunk_id].get("position_int", []),
+             }
++            if question and chunk_id in sres.highlight:
++                d["highlight"] = remove_redundant_spaces(sres.highlight[chunk_id]).strip()
+             res["chunks"].append(d)
+             _ = Chunk(**d)
+     return get_result(data=res)
+@@ -1218,6 +1222,10 @@ async def add_chunk(tenant_id, dataset_id, document_id):
+     d["kb_id"] = dataset_id
+     d["docnm_kwd"] = doc.name
+     d["doc_id"] = document_id
++    # Round 3: a hand-added chunk carries the dataset's pagerank like a parsed one (the legacy create did; the
++    # #14291 migration dropped it, so such a chunk ranked below parsed chunks of the same dataset).
++    if getattr(chunk_kb, "pagerank", 0):
++        d[PAGERANK_FLD] = int(chunk_kb.pagerank)
+ 
+     if "tag_kwd" in req:
+         if not isinstance(req["tag_kwd"], list):

@@ -1,0 +1,137 @@
+--- a/test/unit_test/api/db/services/test_section_evidence.py
++++ b/test/unit_test/api/db/services/test_section_evidence.py
+@@ -262,7 +262,11 @@
+     return se.OutlinedDoc(doc, doc, nodes, se.PageChunks(doc, tenant_ids=["t"], kb_ids=["kb"]))
+ 
+ 
++<<<<<<< target
+ def shape(package, manifests, outcomes=None):
++=======
++def shape(package, manifests):
++>>>>>>> lab
+     return ([(c["chunk_id"], c.get(SECTION_GROUP_KEY)) for c in package],
+             [{k: m[k] for k in ("id", "anchor", "expected", "members", "routed")} for m in manifests])
+ 
+@@ -284,25 +288,38 @@
+              *[row(f"u{p}", p, 10 * p, f"body {p}") for p in range(2, 11)], row("hZ", 12, 200, "Zeta")]
+ 
+ 
++<<<<<<< target
+ def test_a_chunk_spanning_two_pages_is_filed_under_each_page_whatever_the_batches(store):
+     # invariant 201 (amends 162 f): a row is filed under EVERY page it covers, once per page, only by the call that
+     # fetched that page — the content of get(p) does not depend on how pages were grouped into calls
++=======
++def test_a_chunk_spanning_two_pages_is_cached_once_whatever_the_batches(store):
++>>>>>>> lab
+     fake = store([row("x", [5, 6], 1, "spans"), row("y", 6, 2, "six")])
+     pages = se.PageChunks("d", tenant_ids=["t"], kb_ids=["kb"])
+     pages.prefetch([5])
+     pages.prefetch([6])
++<<<<<<< target
+     assert [c["chunk_id"] for c in pages.get(5)] == ["x"] and [c["chunk_id"] for c in pages.get(6)] == ["x", "y"]
++=======
++    assert [c["chunk_id"] for c in pages.get(5)] == ["x"] and [c["chunk_id"] for c in pages.get(6)] == ["y"]
++>>>>>>> lab
+     # a cache filled by routing (a section range), then assembly's fetch reaching the chunk's second page
+     fake = store([row("x", [5, 6], 1, "spans"), row("y", 7, 2, "seven")])
+     pages = se.PageChunks("d", tenant_ids=["t"], kb_ids=["kb"])
+     pages.prefetch(range(4, 6))
+     pages.prefetch([6, 7])
++<<<<<<< target
+     assert [c["chunk_id"] for c in pages.get(5)] == ["x"] and [c["chunk_id"] for c in pages.get(6)] == ["x"]
+     assert len(fake.searches) == 2
+     # the same two rows fetched in one call are filed once under each page
+     pages = se.PageChunks("d", tenant_ids=["t"], kb_ids=["kb"])
+     pages.prefetch([5, 6, 7])
+     assert [[c["chunk_id"] for c in pages.get(p)] for p in (5, 6, 7)] == [["x"], ["x"], ["y"]]
++=======
++    assert [c["chunk_id"] for c in pages.get(5)] == ["x"] and pages.get(6) == []
++    assert len(fake.searches) == 2
++>>>>>>> lab
+ 
+ 
+ def test_membership_is_read_only():
+@@ -334,7 +351,11 @@
+     fake = store(rows)
+     doc = outlined([node(0, "Alpha", 1, 1), node(1, "Beta", 1, 5), node(2, "Gamma", 1, 9)])
+     caplog.set_level("INFO")
++<<<<<<< target
+     package, manifests, _outcomes = se.assemble_groups_sync([ranked(rows[2])], [], Catalog({"d": doc}))
++=======
++    package, manifests = se.assemble_groups_sync([ranked(rows[2])], [], Catalog({"d": doc}))
++>>>>>>> lab
+     assert shape(package, manifests)[0] == [("hB", "section:d:1"), ("b1", "section:d:1")]
+     assert [s["pages"] for s in fake.searches] == [[5, 6, 7, 8, 9]]       # the segment prefetch only
+     assert "walk coverage prefetches=0 pages=0; page searches=1" in caplog.text
+@@ -343,7 +364,11 @@
+ def test_k_unanchored_bookmarks_cost_doubling_batches_not_one_query_each(store, caplog):
+     fake = store(WALK_ROWS)
+     caplog.set_level("INFO")
++<<<<<<< target
+     package, manifests, _outcomes = se.assemble_groups_sync([ranked(WALK_ROWS[-2])], [], Catalog({"d": outlined(WALK_NODES)}))
++=======
++    package, manifests = se.assemble_groups_sync([ranked(WALK_ROWS[-2])], [], Catalog({"d": outlined(WALK_NODES)}))
++>>>>>>> lab
+     # owner Alpha; its closing bookmark (Upsilon 2) is unanchored: the segment is unresolved, the chunk alone
+     assert shape(package, manifests) == ([("u10", None)], [])
+     # segment prefetch 9..12, then the walk's misses in its own order: 1, 2, 4, then the 1 page left (was 8 queries)
+@@ -358,7 +383,11 @@
+     rows = [row(f"h{i}", 10 * (i + 1), i, f"Heading {i}") for i in range(50)] + [
+         row("u", 600, 600, "upsilon body"), row("c", 650, 650, "chunk"), row("hZ", 700, 700, "Zeta")]
+     fake = store(rows)
++<<<<<<< target
+     package, manifests, _outcomes = se.assemble_groups_sync([ranked(rows[-2])], [], Catalog({"d": outlined(nodes)}))
++=======
++    package, manifests = se.assemble_groups_sync([ranked(rows[-2])], [], Catalog({"d": outlined(nodes)}))
++>>>>>>> lab
+     assert shape(package, manifests) == ([("c", None)], [])               # closing bookmark U unanchored
+     # today: segment, one lazy page, and the 500..600 range for an unresolved section (3 searches)
+     assert coverage_pages(fake, 0) == [list(range(600, 701)), [500]]
+@@ -370,7 +399,11 @@
+             row("c5", 5, 50, "five"), row("hC", 6, 60, "Gamma"), row("hB", 100, 1000, "Beta")]
+     fake = store(rows)
+     doc = outlined([node(0, "Alpha", 1, 2), node(1, "Beta", 1, 100), node(2, "Upsilon", 1, 4), node(3, "Gamma", 1, 6)])
++<<<<<<< target
+     package, manifests, _outcomes = se.assemble_groups_sync([ranked(rows[3])], [], Catalog({"d": doc}))
++=======
++    package, manifests = se.assemble_groups_sync([ranked(rows[3])], [], Catalog({"d": doc}))
++>>>>>>> lab
+     assert shape(package, manifests) == NON_MONOTONIC_GOLDEN
+     assert coverage_pages(fake, 0) == [[4, 5, 6], [2], [3, *range(7, 101)]]
+ 
+@@ -449,7 +482,11 @@
+ 
+ def test_a_failed_coverage_is_tried_once_and_the_walk_completes_lazily(store, caplog):
+     fake = store(fail_rows(), fail_searches={1})                          # the first coverage fetch
++<<<<<<< target
+     package, manifests, _outcomes = se.assemble_groups_sync([ranked(fail_rows()[-2])], [], Catalog({"d": outlined(FAIL_NODES)}))
++=======
++    package, manifests = se.assemble_groups_sync([ranked(fail_rows()[-2])], [], Catalog({"d": outlined(FAIL_NODES)}))
++>>>>>>> lab
+     assert [m["anchor"] for m in manifests] == ["c"] and "c" in manifests[0]["members"]
+     assert coverage_pages(fake, 0) == [list(range(8, 51)), [7], [7], [6], [5], [1], [2, 3, 4]]
+     assert caplog.text.count("walk coverage failed for doc d") == 1
+@@ -458,7 +495,11 @@
+ def test_a_short_requery_during_coverage_is_logged_and_the_walk_completes(store, caplog):
+     rows = fail_rows(per_page=150)
+     fake = store(rows, short_requery=True)
++<<<<<<< target
+     package, manifests, _outcomes = se.assemble_groups_sync([ranked(rows[-2])], [], Catalog({"d": outlined(FAIL_NODES)}))
++=======
++    package, manifests = se.assemble_groups_sync([ranked(rows[-2])], [], Catalog({"d": outlined(FAIL_NODES)}))
++>>>>>>> lab
+     assert [m["anchor"] for m in manifests] == ["c"] and len(manifests[0]["members"]) == 2 + 600 + 1
+     # coverage [7] then [6, 5] (300 rows: the sized re-query comes back short), then plain page fetches
+     assert [s["pages"] for s in fake.searches][1:] == [[7], [5, 6], [5, 6], [6], [5], [1], [2, 3, 4]]
+@@ -470,7 +511,11 @@
+     chunk = ranked(WALK_ROWS[-2])
+     assert se.assemble_groups_sync([chunk], [], Catalog({"d": None}))[0] == [chunk]
+     assert se.assemble_groups_sync([chunk], [], Catalog({"d": outlined(WALK_NODES)}), group_selected=False)[0] == [chunk]
++<<<<<<< target
+     assert se.assemble_groups_sync([], [], Catalog({"d": outlined(WALK_NODES)})) == ([], [], [])
++=======
++    assert se.assemble_groups_sync([], [], Catalog({"d": outlined(WALK_NODES)})) == ([], [])
++>>>>>>> lab
+     assert fake.searches == []
+ 
+ 

@@ -1,0 +1,16 @@
+--- a/rag/llm/chat_model.py
++++ b/rag/llm/chat_model.py
+@@ -953,9 +953,10 @@
+             history.insert(0, {"role": "system", "content": system})
+         gen_conf = self._clean_conf(gen_conf)
+ 
+-        # A per-request timeout means this one HTTP call, not 5× the same stall.
+-        # Grounding passes timeout=vision_grounding_request_timeout_seconds so a
+-        # hung vLLM request cannot become LLM_MAX_RETRIES × 90s.
++        # A `timeout` kwarg means one HTTP attempt, not max_retries + 1 of the same
++        # stall. Grounding does not pass it: its bound is the wall-clock wait on the
++        # whole call in vision_pipeline._async_multimodal_chat
++        # (vision_grounding_request_timeout_seconds).
+         attempts = 1 if kwargs.get("timeout") is not None else (self.max_retries + 1)
+         for attempt in range(attempts):
+             try:

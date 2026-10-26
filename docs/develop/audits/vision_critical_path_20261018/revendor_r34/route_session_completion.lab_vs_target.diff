@@ -1,0 +1,60 @@
+--- route_session_completion.lab.py	2026-10-26 10:23:26.267430866 +0000
++++ route_session_completion.target.py	2026-10-26 10:23:26.247430750 +0000
+@@ -171,24 +171,26 @@
+                         logging.exception("Failed to persist conversation %s", session_id)
+ 
+             last_persist = 0.0
+-            try:
+-                async for payload in _iter_sse_payloads():
+-                    await out_queue.put(payload)
+-                    # Incremental, throttled save so the answer-so-far is visible if the user
+-                    # returns to the chat WHILE it is still generating — not only on completion.
+-                    now = asyncio.get_running_loop().time()
+-                    if now - last_persist >= _COMPLETION_PERSIST_INTERVAL_SECONDS:
+-                        await _persist()
+-                        last_persist = now
+-            except Exception as ex:
+-                logging.exception(ex)
+-                await out_queue.put(
+-                    "data:" + json.dumps({"code": 500, "message": str(ex), "data": {"answer": "**ERROR**: " + str(ex), "reference": []}}, ensure_ascii=False) + "\n\n"
+-                )
+-            finally:
+-                await _persist()  # always save the final/complete state
+-                await out_queue.put("data:" + json.dumps({"code": 0, "message": "", "data": True}, ensure_ascii=False) + "\n\n")
+-                await out_queue.put(_STREAM_DONE)
++            # Invariant 199: silent work below (grounding, non-stream answers, retrieval) reports liveness to the relay.
++            with liveness_reporter(_queue_liveness_reporter(out_queue)):
++                try:
++                    async for payload in _iter_sse_payloads():
++                        await out_queue.put(payload)
++                        # Incremental, throttled save so the answer-so-far is visible if the user
++                        # returns to the chat WHILE it is still generating — not only on completion.
++                        now = asyncio.get_running_loop().time()
++                        if now - last_persist >= _COMPLETION_PERSIST_INTERVAL_SECONDS:
++                            await _persist()
++                            last_persist = now
++                except Exception as ex:
++                    logging.exception(ex)
++                    await out_queue.put(
++                        "data:" + json.dumps({"code": 500, "message": str(ex), "data": {"answer": "**ERROR**: " + str(ex), "reference": []}}, ensure_ascii=False) + "\n\n"
++                    )
++                finally:
++                    await _persist()  # always save the final/complete state
++                    await out_queue.put("data:" + json.dumps({"code": 0, "message": "", "data": True}, ensure_ascii=False) + "\n\n")
++                    await out_queue.put(_STREAM_DONE)
+ 
+         if stream_mode:
+             # Decouple generation/persistence from the client connection: the generator runs
+@@ -199,7 +201,11 @@
+             _PENDING_COMPLETION_TASKS.add(gen_task)
+             gen_task.add_done_callback(_PENDING_COMPLETION_TASKS.discard)
+ 
+-            resp = Response(_relay_sse_with_keepalive(sse_queue, _STREAM_DONE, producer=gen_task), mimetype="text/event-stream")
++            resp = Response(
++                _relay_sse_with_keepalive(sse_queue, _STREAM_DONE, producer=gen_task,
++                                          idle_timeout=_sse_idle_timeout_for(dia.llm_setting)),
++                mimetype="text/event-stream",
++            )
+             resp.headers.add_header("Cache-control", "no-cache")
+             resp.headers.add_header("Connection", "keep-alive")
+             resp.headers.add_header("X-Accel-Buffering", "no")

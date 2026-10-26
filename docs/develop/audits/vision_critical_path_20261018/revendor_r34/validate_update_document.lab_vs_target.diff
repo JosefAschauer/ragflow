@@ -1,0 +1,94 @@
+--- cv_update_document.lab.py	2026-10-26 10:27:52.968975824 +0000
++++ cv_update_document.target.py	2026-10-26 10:27:52.976975871 +0000
+@@ -82,33 +82,21 @@
+     if error_msg:
+         return get_error_data_result(message=error_msg, code=error_code)
+ 
+-    # All validations passed, now perform all updates
+-    # meta_fields provided, then update it
+-    if "meta_fields" in req:
+-        with DocMetadataService.document_metadata_lock(document_id):
+-            metadata_written = DocMetadataService.update_document_metadata(
+-                document_id, update_doc_req.meta_fields
+-            )
+-        if not metadata_written:
+-            return get_error_data_result(message="Failed to update metadata")
+-    # doc name provided from request and diff with existing value, update
+-    if "name" in req and req["name"] != doc.name:
+-        if error := update_document_name_only(document_id, req["name"]):
+-            return error
+-
+     # "parser_id" provided but does not match with existing doc's file type
+     if "parser_id" in req and ((doc.type == FileType.VISUAL and req["parser_id"] != "picture") or (re.search(r"\.(ppt|pptx|pages)$", doc.name) and req["parser_id"] != "presentation")):
+         return get_data_error_result(message="Not supported yet!")
+ 
++    # Fork (F-SET-10/F-OCR-2): decide everything before the first write. The config
++    # used to be written before the reparse precondition could refuse, so a refused
++    # request still changed the stored config, and its retry saw no change and never
++    # reset the document.
+     parser_config_template_group_changed = False
+     parser_config_ocr_override_changed = False
+-    # parser config provided (already validated in UpdateDocumentReq), update it.
+-    # Changing the document-scoped knowledge compilation template group must
+-    # not remove the existing chunks.
++    parser_config_remove_keys = []
++    old_parser_config = dict(doc.parser_config or {})
+     # A parser_config change OR a per-document enrichment-override RESET both go through here (a reset
+     # may arrive with no other parser_config change — e.g. "inherit dataset" for this document).
+     if update_doc_req.parser_config or update_doc_req.parser_config_reset_keys:
+-        old_parser_config = dict(doc.parser_config or {})
+         # Merge submitted values (if any) onto the stored config, then DELETE the requested
+         # enrichment-override keys so the document inherits the dataset again (deep_merge cannot
+         # remove a key by omission).
+@@ -117,7 +105,13 @@
+             req.get("parser_config") or {},
+             update_doc_req.parser_config.ext if update_doc_req.parser_config else None,
+         )
++        merged_keys = set(merged_parser_config)
+         DocumentService.apply_enrichment_override_reset(merged_parser_config, update_doc_req.parser_config_reset_keys)
++        # F-SET-12/F-SET-6: the stored row must lose the reset keys and a legacy `ext`
++        # envelope; update_parser_config only adds and overwrites.
++        parser_config_remove_keys = sorted(merged_keys - set(merged_parser_config))
++        if "ext" in old_parser_config:
++            parser_config_remove_keys.append("ext")
+         req["parser_config"] = merged_parser_config
+         parser_config_ocr_override_changed = document_ocr_override_changed(
+             old_parser_config,
+@@ -125,7 +119,36 @@
+         )
+         parser_config_template_group_touched = _normalize_parser_config_compilation_template_group_ids(req["parser_config"])
+         parser_config_template_group_changed = parser_config_template_group_touched and _compilation_template_group_id_changed(old_parser_config, req["parser_config"])
+-        DocumentService.update_parser_config(doc.id, req["parser_config"])
++
++    chunk_method = update_doc_req.chunk_method
++    reparse_needed = (
++        "pipeline_id" in req
++        or bool(chunk_method and (doc.parser_id.lower() != chunk_method.lower() or doc.pipeline_id))
++        or parser_config_template_group_changed
++        or parser_config_ocr_override_changed
++    )
++    if reparse_needed and (error := reparse_blocked(doc)):
++        return error
++
++    # All validations passed, now perform all updates
++    # meta_fields provided, then update it
++    if "meta_fields" in req:
++        with DocMetadataService.document_metadata_lock(document_id):
++            metadata_written = DocMetadataService.update_document_metadata(
++                document_id, update_doc_req.meta_fields
++            )
++        if not metadata_written:
++            return get_error_data_result(message="Failed to update metadata")
++    # doc name provided from request and diff with existing value, update
++    if "name" in req and req["name"] != doc.name:
++        if error := update_document_name_only(document_id, req["name"]):
++            return error
++
++    # parser config provided (already validated in UpdateDocumentReq), update it.
++    # Changing the document-scoped knowledge compilation template group must
++    # not remove the existing chunks.
++    if update_doc_req.parser_config or update_doc_req.parser_config_reset_keys:
++        DocumentService.update_parser_config(doc.id, req["parser_config"], remove_keys=parser_config_remove_keys)
+         # Per-doc enrichment override changed on a settled doc → re-enrich WITHOUT a reparse
+         # (refetches the persisted config + guards internally; no-op unless a real change). A reset
+         # (key removed) is a change vs old_parser_config, so this also fires on "inherit".

@@ -1,0 +1,91 @@
+--- a/test/unit_test/rag/svr/task_executor_refactor/test_embedding_utils.py
++++ b/test/unit_test/rag/svr/task_executor_refactor/test_embedding_utils.py
+@@ -69,13 +69,14 @@
+         # Table tags should be replaced with spaces
+         assert "<table>" not in contents[0]
+ 
+-    def test_prepare_texts_whitespace_only_becomes_none(self):
+-        """Test that whitespace-only content becomes 'None'."""
++    def test_prepare_texts_without_evidence_text_is_empty(self):
++        """Whitespace- or markup-only content has no evidence text: "" (not encoded, PB-3)."""
+         docs = [
+             {"docnm_kwd": "Title1", "content_with_weight": "   \n\n  "},
+-        ]
+-        titles, contents = EmbeddingUtils.prepare_texts_for_embedding(docs)
+-        assert contents == ["None"]
++            {"docnm_kwd": "Title1", "content_with_weight": "<table><tr><td> </td></tr></table>"},
++        ]
++        titles, contents = EmbeddingUtils.prepare_texts_for_embedding(docs)
++        assert contents == ["", ""]
+ 
+     def test_prepare_texts_default_title(self):
+         """Test that missing docnm_kwd uses 'Title' as default."""
+@@ -84,14 +85,6 @@
+         ]
+         titles, contents = EmbeddingUtils.prepare_texts_for_embedding(docs)
+         assert titles == ["Title"]
+-
+-    def test_prepare_texts_without_question_kwd(self):
+-        """Test text preparation with use_question_kwd=False."""
+-        docs = [
+-            {"docnm_kwd": "Title1", "question_kwd": ["Q1"], "content_with_weight": "Content1"},
+-        ]
+-        titles, contents = EmbeddingUtils.prepare_texts_for_embedding(docs, use_question_kwd=False)
+-        assert contents == ["Content1"]
+ 
+     def test_prepare_texts_includes_artifact_label(self):
+         docs = [
+@@ -289,45 +282,6 @@
+         np.testing.assert_array_almost_equal(result, expected)
+ 
+ 
+-class TestEmbeddingUtilsInternals:
+-    """Tests for internal helper methods."""
+-
+-    def test_extract_content_with_question_kwd(self):
+-        """Test _extract_content with question_kwd."""
+-        doc = {"question_kwd": ["Q1", "Q2"], "content_with_weight": "Content"}
+-        result = EmbeddingUtils._extract_content(doc, use_question_kwd=True)
+-        assert result == "Q1\nQ2"
+-
+-    def test_extract_content_without_question_kwd(self):
+-        """Test _extract_content without question_kwd."""
+-        doc = {"content_with_weight": "Content"}
+-        result = EmbeddingUtils._extract_content(doc, use_question_kwd=True)
+-        assert result == "Content"
+-
+-    def test_extract_content_with_use_question_false(self):
+-        """Test _extract_content with use_question_kwd=False."""
+-        doc = {"question_kwd": ["Q1"], "content_with_weight": "Content"}
+-        result = EmbeddingUtils._extract_content(doc, use_question_kwd=False)
+-        assert result == "Content"
+-
+-    def test_normalize_table_html(self):
+-        """Test _normalize_table_html removes table tags."""
+-        html = "<table><tr><td>Cell</td></tr></table>"
+-        result = EmbeddingUtils._normalize_table_html(html)
+-        assert "<table>" not in result
+-        assert "<tr>" not in result
+-        assert "<td>" not in result
+-
+-    def test_handle_whitespace(self):
+-        """Test _handle_whitespace replaces whitespace-only with placeholder."""
+-        assert EmbeddingUtils._handle_whitespace("   \n  ") == "None"
+-        assert EmbeddingUtils._handle_whitespace("  text  ") == "  text  "
+-
+-    def test_handle_whitespace_with_empty_string(self):
+-        """Test _handle_whitespace with empty string."""
+-        assert EmbeddingUtils._handle_whitespace("") == "None"
+-
+-
+ class TestEmbeddingUtilsConstants:
+     """Tests for class constants."""
+ 
+@@ -338,7 +292,3 @@
+     def test_default_title_placeholder(self):
+         """Test DEFAULT_TITLE_PLACEHOLDER value."""
+         assert EmbeddingUtils.DEFAULT_TITLE_PLACEHOLDER == "Title"
+-
+-    def test_content_placeholder_for_whitespace(self):
+-        """Test CONTENT_PLACEHOLDER_FOR_WHITESPACE value."""
+-        assert EmbeddingUtils.CONTENT_PLACEHOLDER_FOR_WHITESPACE == "None"

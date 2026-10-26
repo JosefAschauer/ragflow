@@ -1,0 +1,34 @@
+commit e2261192e0b4de7d236115fd4da61c65d79ff891
+fix(inv-206): RC-28 — patch grounding runs, on the exact patch layout, with a measured box rule
+
+- Writer: a vision page point stores its encoder image's image_width/image_height (0 of 26,726 had them,
+  so grounding never ran although it is on by default).
+- Reader: the stored jina-v4 multivector is 4 template tokens + the exact Qwen2-VL smart_resize grid + 7;
+  the model owns that layout (HuggingFaceVisionRetrieval, local and retrieval runtime; None for unmeasured
+  models, so no grounding). infer_patch_grid (wrong on 16 of 17 real points) is gone.
+- Box rule: the strongest 8-connected block of cells >= p90 (pilot, design §13: area 0.05, precision 0.59,
+  beats same-size chance and another question). The span rule covered the whole page everywhere.
+  vision_patch_percentile default 90 (backend, ParserConfig, dataset form, SDK). No parser-region snapping
+  until the coordinate defect (design §12) is fixed.
+- scripts/backfill_vision_page_sizes.py: dry run by default; intent/done log; value-checked rollback.
+
+Design: docs/develop/audits/prodbug_round4_20261025/design_RC28.md. Gate EXIT=0; 13 code + 11 script
+mutants killed. Not deployed: needs a restart, then the percentile migration and the backfill.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01AuAwvGyLDNT6DzyzpmPnqQ
+
+
+diff --git a/api/utils/validation_utils.py b/api/utils/validation_utils.py
+index 84b5987f3..5eff408e7 100644
+--- a/api/utils/validation_utils.py
++++ b/api/utils/validation_utils.py
+@@ -607,7 +607,7 @@ class ParserConfig(Base):
+     vision_global_prefetch_k: Annotated[int, Field(default=512, ge=64, le=4096)]
+     vision_score_threshold: Annotated[float, Field(default=0.0, ge=0.0, le=1.0)]
+     vision_iou_threshold: Annotated[float, Field(default=0.3, ge=0.0, le=1.0)]
+-    vision_patch_percentile: Annotated[int, Field(default=75, ge=50, le=99)]
++    vision_patch_percentile: Annotated[int, Field(default=90, ge=50, le=99)]  # invariant 206
+     vision_quantization: Annotated[Literal["none", "int8", "binary"], Field(default="none")]
+     vision_token_pool: Annotated[Literal["none", "mean_2", "mean_4"], Field(default="none")]
+     compilation_template_group_id: Annotated[list[str], Field(default_factory=list)]

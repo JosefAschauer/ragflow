@@ -1,0 +1,56 @@
+{
+ "get_request_json": {
+  "lab": "21a4c38d719564d12abb183f25c65875462cb235617a1d6ca86d629407d05607",
+  "lab_lines": "94-95",
+  "target": "21a4c38d719564d12abb183f25c65875462cb235617a1d6ca86d629407d05607",
+  "target_lines": "94-95",
+  "pinned": "21a4c38d719564d12abb183f25c65875462cb235617a1d6ca86d629407d05607",
+  "lab_ok": true,
+  "changed": false
+ },
+ "_coerce_request_data": {
+  "lab": "80b06afd1b7282dfd054ddce033bcb68a14db5333e6a1bdfea5028cb77a1dcd2",
+  "lab_lines": "63-91",
+  "target": "80b06afd1b7282dfd054ddce033bcb68a14db5333e6a1bdfea5028cb77a1dcd2",
+  "target_lines": "63-91",
+  "pinned": "80b06afd1b7282dfd054ddce033bcb68a14db5333e6a1bdfea5028cb77a1dcd2",
+  "lab_ok": true,
+  "changed": false
+ },
+ "_normalize_legacy_raptor_config": {
+  "lab": "c13a59c2b086ae4095f1f7f8d536c30ee2a317fc6f9c9759fcbe810fe396215f",
+  "lab_lines": "105-131",
+  "target": "c13a59c2b086ae4095f1f7f8d536c30ee2a317fc6f9c9759fcbe810fe396215f",
+  "target_lines": "107-133",
+  "pinned": "c13a59c2b086ae4095f1f7f8d536c30ee2a317fc6f9c9759fcbe810fe396215f",
+  "lab_ok": true,
+  "changed": false
+ },
+ "create": {
+  "lab": "245d84b0904d2ce84cc9fa0196d3e7b7c49513dc752ce7c12410e45cfad97525",
+  "lab_lines": "87-166",
+  "target": "3fb133d1203c7083e4789976a72073e77ecfa303fb63577219e998ccfa9a9ebf",
+  "target_lines": "88-174",
+  "pinned": "245d84b0904d2ce84cc9fa0196d3e7b7c49513dc752ce7c12410e45cfad97525",
+  "lab_ok": true,
+  "changed": true
+ },
+ "update": {
+  "lab": "1507c26445104539586df7bd975a25d63e67ae5740bb49fddf66e9f934636449",
+  "lab_lines": "231-317",
+  "target": "1507c26445104539586df7bd975a25d63e67ae5740bb49fddf66e9f934636449",
+  "target_lines": "239-325",
+  "pinned": "1507c26445104539586df7bd975a25d63e67ae5740bb49fddf66e9f934636449",
+  "lab_ok": true,
+  "changed": false
+ },
+ "update_document": {
+  "lab": "b633bcb7457d8b65a79e3d05cc4f98f25c3c2ad61fd7e8b6db4ef2985af8b022",
+  "lab_lines": "225-388",
+  "target": "d9321ced4f260815f6980379343d81b9d46fc1f6ef08d47d0ffb52f6a23e5739",
+  "target_lines": "227-413",
+  "pinned": "b633bcb7457d8b65a79e3d05cc4f98f25c3c2ad61fd7e8b6db4ef2985af8b022",
+  "lab_ok": true,
+  "changed": true
+ }
+}

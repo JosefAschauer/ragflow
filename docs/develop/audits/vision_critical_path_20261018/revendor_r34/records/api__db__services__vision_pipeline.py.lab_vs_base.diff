@@ -1,0 +1,421 @@
+--- a/api/db/services/vision_pipeline.py
++++ b/api/db/services/vision_pipeline.py
+@@ -21,6 +21,7 @@
+ """
+ from __future__ import annotations
+ 
++import asyncio
+ import base64
+ import json
+ import logging
+@@ -35,8 +36,11 @@
+ from functools import partial
+ from io import BytesIO
+ 
++from peewee import PeeweeException
+ from PIL import Image
+ 
++from api.db import FileType
++from api.db.db_models import DB, Document
+ from api.db.services.doc_metadata_service import DocMetadataService
+ from api.db.services.knowledgebase_service import KnowledgebaseService
+ from api.db.services.llm_service import LLMBundle
+@@ -1221,6 +1225,36 @@
+     return main_budget, text_budget, per_text_block
+ 
+ 
++def _locator_sections_within_budget(
++    primary: str,
++    secondary: str,
++    *,
++    max_tokens: int | None,
++) -> tuple[str, str]:
++    """The (primary, secondary) locator sections kept under a shared budget, trimming primary first.
++
++    Each kept section is a prefix of its stripped input, so ``_locator_blocks_within``
++    can map it back to the blocks that survived."""
++    primary = (primary or "").strip()
++    secondary = (secondary or "").strip()
++    if not primary:
++        return "", _trim_text_to_token_limit(secondary, max_tokens)
++    if not secondary:
++        return _trim_text_to_token_limit(primary, max_tokens), ""
++    if max_tokens is None:
++        return primary, secondary
++
++    secondary = _trim_text_to_token_limit(secondary, max_tokens)
++    if not secondary:
++        return _trim_text_to_token_limit(primary, max_tokens), ""
++
++    remaining_for_primary = max(
++        0,
++        max_tokens - num_tokens_from_string(secondary) - num_tokens_from_string("\n\n------\n\n"),
++    )
++    return _trim_text_to_token_limit(primary, remaining_for_primary), secondary
++
++
+ def _join_locator_sections_preserving_secondary(
+     primary: str,
+     secondary: str,
+@@ -1228,28 +1262,37 @@
+     max_tokens: int | None,
+ ) -> str:
+     """Join locator sections while trimming primary first if the shared budget is tight."""
+-    primary = (primary or "").strip()
+-    secondary = (secondary or "").strip()
+-    if not primary:
+-        return _trim_text_to_token_limit(secondary, max_tokens)
+-    if not secondary:
+-        return _trim_text_to_token_limit(primary, max_tokens)
+-    if max_tokens is None:
+-        return f"{primary}\n\n------\n\n{secondary}"
+-
+-    secondary = _trim_text_to_token_limit(secondary, max_tokens)
+-    if not secondary:
+-        return _trim_text_to_token_limit(primary, max_tokens)
+-
++    return "\n\n------\n\n".join(
++        section
++        for section in _locator_sections_within_budget(primary, secondary, max_tokens=max_tokens)
++        if section
++    )
++
++
++def _locator_blocks_within(blocks: list[tuple[int, str]], kept: str) -> dict[int, list[str]]:
++    """Map a budget-trimmed locator section back to its chunks' blocks.
++
++    ``blocks`` are the section's ``(chunk_index, block)`` pairs in join order and
++    ``kept`` is a prefix of their ``\n\n------\n\n`` join (a token trim). A block
++    inside the prefix is kept whole; the block the trim cuts keeps its cut text
++    when its header line and some body survive; later blocks are gone."""
+     separator = "\n\n------\n\n"
+-    remaining_for_primary = max(
+-        0,
+-        max_tokens - num_tokens_from_string(secondary) - num_tokens_from_string(separator),
+-    )
+-    primary = _trim_text_to_token_limit(primary, remaining_for_primary)
+-    if not primary:
+-        return secondary
+-    return f"{primary}{separator}{secondary}"
++    kept_blocks: dict[int, list[str]] = {}
++    offset = 0
++    for chunk_index, block in blocks:
++        if offset >= len(kept):
++            break
++        end = offset + len(block)
++        if end <= len(kept):
++            piece = block
++        else:
++            piece = kept[offset:].rstrip()
++            header, _, body = piece.partition("\n")
++            if not (header and body.strip()):
++                break
++        kept_blocks.setdefault(chunk_index, []).append(piece)
++        offset = end + len(separator)
++    return kept_blocks
+ 
+ 
+ def _best_locator_excerpt(text: str, query_terms: set[str] | None, *, max_chars: int | None = 900) -> str:
+@@ -2738,6 +2781,7 @@
+     page_num: int | None,
+     *,
+     query_terms: set[str] | None = None,
++    derive_page: bool = True,
+ ) -> str:
+     # RFC §7: a tier1 GROUP's only grounder image is its display panel (via the
+     # exclusive emitter). Page context would add the source page's OTHER column /
+@@ -2782,6 +2826,10 @@
+     # and `build_vision_points` stores each with the same hash. The prior
+     # constraint on primary-page-only was a premature optimisation that
+     # dropped valid page-context images for continuation pages.
++    # invariant 205: only PDF and VISUAL documents have page images; for any other document a derived id names an
++    # object that was never stored, and the chunk's own image is not a page image either.
++    if not derive_page:
++        return ""
+     derived_image_id = _derived_vision_page_image_id(chunk, page_num)
+     if derived_image_id:
+         return derived_image_id
+@@ -3138,8 +3186,12 @@
+     source_chunk_payloads: dict[str, dict] | None = None,
+     query_terms: set[str] | None = None,
+     include_chunk_indices: bool = False,
++    page_image_doc_ids: set[str] | None = None,
+ ) -> list[dict]:
+     """Build image specs for the grounder, preserving per-chunk fairness.
++
++    `page_image_doc_ids` names the documents that have page images (`_page_image_doc_ids`); None means unknown and
++    keeps the derived page-context fallback for every document (invariant 205).
+ 
+     Each chunk is one evidence unit. When the budget is tight, every chunk
+     gets its primary page+crop before any chunk gets a second page. When the
+@@ -3209,10 +3261,14 @@
+                 return None, None
+             return ({"kind": "page", "image_id": page_image_id, "page_num": prompt_page}, None)
+ 
++        has_page_images = page_image_doc_ids is None or _chunk_doc_id(chunk) in page_image_doc_ids
+         page_image_id = _page_context_image_id_for_page(
+-            chunk, source_chunk_payloads, page_num, query_terms=query_terms,
++            chunk, source_chunk_payloads, page_num, query_terms=query_terms, derive_page=has_page_images,
+         )
+         if not page_image_id:
++            # invariant 205: a region of a document without page images (an EPUB figure) is its own image, once.
++            if not has_page_images and is_region and same_page_as_prompt and local_image_id:
++                return None, {"kind": "stored", "image_id": local_image_id, "page_num": page_num}
+             return None, None
+         page_spec = {"kind": "page", "image_id": page_image_id, "page_num": page_num}
+ 
+@@ -3785,6 +3841,7 @@
+     max_chars: int | None = None,
+     max_tokens: int | None = None,
+     cite_by_chunk_index: bool = False,
++    chunk_blocks: dict[int, list[str]] | None = None,
+ ) -> str:
+     """Build the image-attached locator section.
+ 
+@@ -3794,16 +3851,22 @@
+     retrieved-text fallback can feed it to the answer model as ``[ID:N]``-citeable
+     knowledge (page numbers repeat across chunks and would be ambiguous; the chunk
+     index is unique). See ``_text_only_locator_blocks`` for the text-only half.
++
++    When ``chunk_blocks`` is given, it receives each emitted block under the index
++    of the chunk that produced it, in emission order, so a grounding batch can be
++    handed exactly its own chunks' excerpts from this one build. The returned
++    string is unchanged: it is the blocks of every chunk joined in order.
+     """
+     if not source_chunk_payloads:
+         return ""
+ 
+     blocks = []
++    block_chunks: list[int] = []
+     seen_locator_keys = set()
+     per_block_chars = max(1, max_chars // max(1, len(chunks))) if max_chars is not None else None
+     per_block_tokens = max(1, max_tokens // max(1, len(chunks))) if max_tokens is not None else None
+ 
+-    def add_block(block: str) -> bool:
++    def add_block(block: str, chunk_index: int) -> bool:
+         candidate = "\n\n------\n\n".join([*blocks, block])
+         if max_chars is not None and len(candidate) > max_chars:
+             prefix = "\n\n------\n\n".join(blocks)
+@@ -3814,6 +3877,7 @@
+                 trimmed = block[:remaining_chars].rstrip()
+                 if trimmed:
+                     blocks.append(trimmed)
++                    block_chunks.append(chunk_index)
+             return False
+         if max_tokens is not None and num_tokens_from_string(candidate) > max_tokens:
+             prefix = "\n\n------\n\n".join(blocks)
+@@ -3823,9 +3887,17 @@
+             trimmed = _trim_text_to_token_limit(block, remaining_tokens)
+             if trimmed:
+                 blocks.append(trimmed)
++                block_chunks.append(chunk_index)
+             return False
+         blocks.append(block)
++        block_chunks.append(chunk_index)
+         return True
++
++    def finish() -> str:
++        if chunk_blocks is not None:
++            for owner, block in zip(block_chunks, blocks):
++                chunk_blocks.setdefault(owner, []).append(block)
++        return "\n\n------\n\n".join(blocks)
+ 
+     for chunk_index, chunk in enumerate(chunks):
+         structural_matches_added = 0
+@@ -3855,8 +3927,8 @@
+             else:
+                 header = f"[Page {page_num} | locator]" if page_num is not None else "[Locator]"
+             block = f"{header}\n{content}"
+-            if not add_block(block):
+-                return "\n\n------\n\n".join(blocks)
++            if not add_block(block, chunk_index):
++                return finish()
+             structural_matches_added += 1
+             if structural_matches_added >= max_matches_per_chunk:
+                 break
+@@ -3891,12 +3963,12 @@
+             else:
+                 header = f"[Page {page_num} | locator]" if page_num is not None else "[Locator]"
+             block = f"{header}\n{content}"
+-            if not add_block(block):
+-                return "\n\n------\n\n".join(blocks)
++            if not add_block(block, chunk_index):
++                return finish()
+             matches_added += 1
+             if matches_added >= max_matches_per_chunk:
+                 break
+-    return "\n\n------\n\n".join(blocks)
++    return finish()
+ 
+ 
+ def _merge_locator_text(primary: str, secondary: str, *, max_chars: int) -> str:
+@@ -4690,6 +4762,7 @@
+     max_chars_per_block: int | None = None,
+     cite_by_chunk_index: bool = False,
+     region_anchor: bool = False,
++    chunk_blocks: list[tuple[int, str]] | None = None,
+ ) -> str:
+     """Build a locator section for text-only chunks (Fix B).
+ 
+@@ -4713,6 +4786,9 @@
+     this directly to the answer model so it cites ``[ID:N]`` against
+     ``prompt_chunks`` — otherwise the model echoes the bare ``[Text K]`` locator
+     and it leaks to the user with no resolvable reference.
++
++    When ``chunk_blocks`` is given, it receives each emitted ``(chunk index, block)``
++    pair in join order (see ``_locator_blocks_within``).
+     """
+     if not prompt_chunks:
+         return ""
+@@ -4738,6 +4814,8 @@
+         else:
+             header = f"[Text {k} | text-only]"
+         blocks.append(f"{header}\n{excerpt}")
++        if chunk_blocks is not None:
++            chunk_blocks.append((idx, blocks[-1]))
+     return "\n\n------\n\n".join(blocks)
+ 
+ 
+@@ -4960,6 +5038,41 @@
+ # the same batch — they're recorded and the batch falls back to text (Slice 2, 2026-06-22).
+ _GROUNDING_BATCH_RETRY_ATTEMPTS = 3
+ 
++# The reply of a grounder request that outran vision_grounding_request_timeout_seconds
++# (_async_multimodal_chat). Not retried by a batch: the wait already spans the model
++# client's and the SDK's retries.
++GROUNDING_TIMEOUT_ERROR_PREFIX = "**ERROR**: grounding request timed out after "
++
++
++def _merge_grounded_parts(parts: list[str]) -> tuple[str, int]:
++    """Merge grounded parts into one Stage-2 evidence string; returns (evidence, duplicates dropped).
++
++    Each part is split at its ``[Evidence N, ...]`` headers (block bodies may hold
++    blank lines). Blocks are grouped by evidence index in ascending order, which is
++    the rank order of the prompt chunks; within an index they keep part order. An
++    exact repeat of a block under the same index is kept once. One evidence index =
++    one Stage-2 unit: its blocks joined by a blank line, units joined by
++    ``\n\n------\n\n`` (KNOWLEDGE_SEPARATOR)."""
++    by_index: dict[int, list[str]] = {}
++    duplicates = 0
++    for part in parts:
++        part = part or ""
++        headers = list(_INDEXED_EVIDENCE_HEADER_RE.finditer(part))
++        stray = part[:headers[0].start()] if headers else part
++        if stray.strip():
++            logging.warning("Grounded part text outside any evidence block dropped: %r", stray[:200])
++        for pos, header in enumerate(headers):
++            end = headers[pos + 1].start() if pos + 1 < len(headers) else len(part)
++            block = part[header.start():end].strip()
++            index = int(header.group(1))
++            blocks = by_index.setdefault(index, [])
++            if block in blocks:
++                duplicates += 1
++                continue
++            blocks.append(block)
++    merged = "\n\n------\n\n".join("\n\n".join(by_index[index]) for index in sorted(by_index))
++    return merged, duplicates
++
+ 
+ def _fallback_evidence_blocks(
+     chunk_indices: list[int],
+@@ -5281,6 +5394,34 @@
+     ]
+ 
+ 
++_PAGE_IMAGE_DOC_TYPES = (FileType.PDF.value, FileType.VISUAL.value)
++
++
++async def _page_image_doc_ids(doc_ids) -> set[str]:
++    """The documents that have page images: ingestion renders page units for PDF and VISUAL documents only
++    (`task_executor._render_vision_units`); every other type has region units only (invariant 205)."""
++    doc_ids = [doc_id for doc_id in dict.fromkeys(doc_ids) if doc_id]
++    if not doc_ids:
++        return set()
++
++    def _query() -> set[str]:
++        with DB.connection_context():
++            rows = Document.select(Document.id, Document.type).where(Document.id.in_(doc_ids))
++            return {row.id for row in rows if row.type in _PAGE_IMAGE_DOC_TYPES}
++
++    return await thread_pool_exec(_query)
++
++
++async def _page_image_doc_ids_for_chunks(chunks: list[dict]) -> set[str] | None:
++    """`_page_image_doc_ids` over the chunks' documents; None (derive for every document, the behaviour before
++    invariant 205) when the database is unavailable, which is logged. Any other error is a bug and raises."""
++    try:
++        return await _page_image_doc_ids(_chunk_doc_id(chunk) for chunk in chunks)
++    except PeeweeException:
++        logging.warning("page-image document lookup failed; page-context ids are derived for every document", exc_info=True)
++        return None
++
++
+ async def _prompt_image_data_uris_with_specs(
+     chunks: list[dict],
+     max_images: int = 3,
+@@ -5311,6 +5452,7 @@
+         source_chunk_payloads=source_chunk_payloads,
+         query_terms=query_terms,
+         include_chunk_indices=True,
++        page_image_doc_ids=await _page_image_doc_ids_for_chunks(chunks) if prefer_source_chunk_crops else None,
+     )
+     if image_specs:
+         image_specs = _glue_adjacent_region_crop_specs(image_specs, source_chunk_payloads)
+@@ -5435,6 +5577,7 @@
+         prefer_source_chunk_crops=prefer_source_chunk_crops,
+         source_chunk_payloads=source_chunk_payloads,
+         query_terms=query_terms,
++        page_image_doc_ids=await _page_image_doc_ids_for_chunks(chunks) if prefer_source_chunk_crops else None,
+     )
+     image_ids = []
+     seen = set()
+@@ -5698,6 +5841,7 @@
+     image_data_uris: list[str],
+     *,
+     llm_type: str | None = None,
++    timeout_seconds: float | None = None,
+ ):
+     gen_conf = _llm_generation_config(gen_conf)
+     multimodal_history = deepcopy(history)
+@@ -5706,8 +5850,28 @@
+         # Late import to avoid circular dependency with dialog_service.py
+         from api.db.services.dialog_service import convert_last_user_msg_to_multimodal
+         convert_last_user_msg_to_multimodal(multimodal_history, image_data_uris, factory)
+-        return await multimodal_mdl.async_chat(system_prompt, multimodal_history, gen_conf)
+-    return await multimodal_mdl.async_chat(system_prompt, multimodal_history, gen_conf, images=image_data_uris)
++        call = multimodal_mdl.async_chat(system_prompt, multimodal_history, gen_conf)
++    else:
++        call = multimodal_mdl.async_chat(system_prompt, multimodal_history, gen_conf, images=image_data_uris)
++    if timeout_seconds is None:
++        return await call
++    # Wall clock, not the SDK's per-read httpx timeout: a trickling or silent provider
++    # never trips that one, and the SDK then retries. Cancelling closes the client-side
++    # request; the provider may still finish (and bill) the generation. An outside
++    # cancellation is not converted: it propagates as CancelledError. Neither is a
++    # TimeoutError raised inside the call: only this wait's own expiry is a timeout.
++    try:
++        async with asyncio.timeout(timeout_seconds) as deadline:
++            return await call
++    except TimeoutError:
++        if not deadline.expired():
++            raise
++        logging.warning(
++            "Grounding request timed out after %gs (vision_grounding_request_timeout_seconds); images=%d",
++            timeout_seconds,
++            len(image_data_uris or []),
++        )
++        return f"{GROUNDING_TIMEOUT_ERROR_PREFIX}{timeout_seconds:g}s"
+ 
+ 
+ def _should_collapse_children_to_parents(chunks: list[dict], *, prefer_vision_regions: bool) -> bool:
+@@ -5942,6 +6106,10 @@
+             continue
+         if value is None:
+             continue
++        # Invariant 195: a stored switch that is off (an API-written dialog; the web drops the key instead)
++        # means the value is not sent.
++        if not config.get(f"{key_text}_enabled", True):
++            continue
+         filtered[key] = value
+     return filtered
+ 

@@ -1,0 +1,14 @@
+--- a/rag/llm/rerank_model.py
++++ b/rag/llm/rerank_model.py
+@@ -573,10 +573,7 @@
+         image.save(buf, format="JPEG", quality=75, optimize=True)
+         b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+         return f"data:image/jpeg;base64,{b64}"
+-    except Exception as exc:
+-        # The candidate goes on without its image (text-only, or an empty-text
+-        # document when it has no OCR text), so the loss must be visible.
+-        logging.warning("Rerank image encode failed for %s (%s); candidate is scored without its image", type(image).__name__, exc)
++    except Exception:
+         return None
+ 
+ 

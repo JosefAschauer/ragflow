@@ -1,0 +1,14 @@
+diff --git a/rag/nlp/search.py b/rag/nlp/search.py
+index 5a92a15..8217978 100644
+--- a/rag/nlp/search.py
++++ b/rag/nlp/search.py
+@@ -1779,8 +1779,7 @@ class Dealer:
+                 logging.debug("{} SIM: {}".format(pieces_[i], mx))
+                 if mx < thr:
+                     continue
+-                # Chunk order; a set made which four ties survive depend on the hash seed.
+-                cites[idx[i]] = [str(ii) for ii in range(len(chunk_v)) if sim[ii] > mx][:4]
++                cites[idx[i]] = list(set([str(ii) for ii in range(len(chunk_v)) if sim[ii] > mx]))[:4]
+             thr *= 0.8
+ 
+         res = ""

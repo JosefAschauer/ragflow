@@ -1,0 +1,16 @@
+--- cv_create.lab.py	2026-10-26 10:27:52.948975708 +0000
++++ cv_create.target.py	2026-10-26 10:27:52.952975731 +0000
+@@ -65,6 +65,13 @@
+     req, err = await validate_and_parse_json_request(request, CreateDatasetReq)
+     if err is not None:
+         return get_error_argument_result(err)
++    # Fork (F-SET-15): only the parser_config keys the client sent may override the
++    # chunk method's and the environment's defaults (get_parser_config). The full dump
++    # carried every ParserConfig default, e.g. vision_sparse_mode="off" over
++    # VISION_SPARSE_MODE, for any create that sent a partial parser_config.
++    sent, _ = await validate_and_parse_json_request(request, CreateDatasetReq, exclude_unset=True)
++    if req.get("parser_config") is not None:
++        req["parser_config"] = (sent or {}).get("parser_config")
+ 
+     try:
+         if not tenant_id:

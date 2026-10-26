@@ -1,0 +1,90 @@
+--- a/rag/utils/qdrant_conn.py
++++ b/rag/utils/qdrant_conn.py
+@@ -521,14 +521,9 @@
+                 continue
+             if not any(term.lower() in raw_text.lower() for term in query_terms):
+                 continue
+-            # Fork (F-Q-12): one pass over one alternation, longest term first, keeping the
+-            # matched text. Term-by-term re.sub nested markup (<em><em>herb</em>al</em>)
+-            # and matched inside earlier tags (a term "em").
+-            terms = sorted({term for term in query_terms[:16] if term}, key=lambda t: (-len(t), t))
+-            if not terms:
+-                continue
+-            pattern = re.compile("|".join(re.escape(term) for term in terms), re.IGNORECASE)
+-            highlighted = pattern.sub(lambda match: f"<em>{match.group(0)}</em>", raw_text)
++            highlighted = raw_text
++            for term in query_terms[:16]:
++                highlighted = re.sub(re.escape(term), f"<em>{term}</em>", highlighted, flags=re.IGNORECASE)
+             highlights[field] = [highlighted]
+         return highlights or None
+ 
+@@ -1043,25 +1038,21 @@
+             on_disk_payload=True,
+         )
+ 
+-    def _vision_schema_matches(self, index_name: str, global_vector_size: int = 0, dense_vector_size: int = 0, late_vector_size: int = 0) -> bool:
++    def _vision_schema_matches(self, index_name: str, global_vector_size: int = 0) -> bool:
+         """Check if existing vision collection has multivector config on both named vectors.
+-        When ``global_vector_size > 0``, also verifies the global single-dense vector exists.
+-        Fork (F-SET-17): when sizes are given, a collection of another vision model's
+-        dimensions does not match (it was silently reused before)."""
++        When ``global_vector_size > 0``, also verifies the global single-dense vector exists."""
+         try:
+             info = self.client.get_collection(index_name)
+             vectors = self._get_attr(info, "config", "params", "vectors")
+             if not isinstance(vectors, dict):
+                 return False
+-            for name, wanted_size in ((VISION_DENSE_VECTOR_NAME, dense_vector_size), (VISION_LATE_VECTOR_NAME, late_vector_size)):
++            for name in (VISION_DENSE_VECTOR_NAME, VISION_LATE_VECTOR_NAME):
+                 vec_cfg = vectors.get(name)
+                 if vec_cfg is None:
+                     return False
+                 mv_cfg = self._get_attr(vec_cfg, "multivector_config")
+                 if mv_cfg is None:
+                     return False
+-                if wanted_size and self._get_attr(vec_cfg, "size") != wanted_size:
+-                    return False
+             if global_vector_size > 0 and VISION_GLOBAL_VECTOR_NAME not in vectors:
+                 return False
+             return True
+@@ -1070,17 +1061,14 @@
+ 
+     def create_vision_idx(self, index_name: str, dense_vector_size: int, late_vector_size: int, global_vector_size: int = 0, quantization: str = "none"):
+         if self.index_exist(index_name, ""):
+-            if self._vision_schema_matches(index_name, global_vector_size=global_vector_size, dense_vector_size=dense_vector_size, late_vector_size=late_vector_size):
++            if self._vision_schema_matches(index_name, global_vector_size=global_vector_size):
+                 return True
+             self.logger.warning(
+-                "Vision collection %s has a stale schema (missing multivector config, or vector sizes of another "
+-                "vision model than %s/%s). "
++                "Vision collection %s has a stale schema (missing multivector config). "
+                 "Drop and recreate the collection, then re-index your vision-enabled "
+                 "documents to repopulate it with the current schema. "
+                 "Skipping automatic deletion to avoid data loss.",
+                 index_name,
+-                dense_vector_size,
+-                late_vector_size,
+             )
+             return False
+         return self._retry(
+@@ -1113,20 +1101,6 @@
+                 VISION_LATE_VECTOR_NAME: diff,
+             },
+         )
+-        return True
+-
+-    def drop_vision_idx_if_empty(self, index_name: str) -> bool:
+-        """Drop a vision collection that holds no points, so the next ingest recreates it
+-        with the dataset's current vision schema (F-SET-17). Returns False when it does not
+-        exist; raises when it still holds points (data is never dropped here)."""
+-        if not self._is_vision_index(index_name):
+-            raise ValueError(f"{index_name} is not a vision collection")
+-        if not self.index_exist(index_name):
+-            return False
+-        count = self._retry(self.client.count, collection_name=index_name, exact=True).count
+-        if count:
+-            raise ValueError(f"vision collection {index_name} still holds {count} point(s); delete them or re-parse first")
+-        self._retry(self.client.delete_collection, collection_name=index_name)
+         return True
+ 
+     def delete_sparse_vectors_by_kb(self, index_name: str, kb_id: str) -> int:

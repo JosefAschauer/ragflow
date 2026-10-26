@@ -1,0 +1,232 @@
+commit 2d6ed6e8680b5d6d349641f506ff7332dacf4073
+fix(inv-199): round 3 C7 — streaming chat producer reports liveness per unit of silent work; SSE silence bound per dialog covers one unit; keepalive never starved
+
+Pins 19 cells, mutants M1-M14 killed, codex review SHIP WITH FIXES (all applied), verify gate EXIT=0.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01AuAwvGyLDNT6DzyzpmPnqQ
+
+
+diff --git a/api/apps/restful_apis/chat_api.py b/api/apps/restful_apis/chat_api.py
+index 567632d49..ea45855b2 100644
+--- a/api/apps/restful_apis/chat_api.py
++++ b/api/apps/restful_apis/chat_api.py
+@@ -21,6 +21,7 @@ import math
+ import os
+ import re
+ import tempfile
++import time
+ from copy import deepcopy
+ from types import SimpleNamespace
+ 
+@@ -57,6 +58,7 @@ from api.utils.api_utils import (
+ from api.utils.pagination_utils import validate_rest_api_ids, validate_rest_api_page, validate_rest_api_page_size, DEFAULT_PAGE, DEFAULT_PAGE_SIZE
+ from common.constants import LLMType, RetCode, StatusEnum
+ from common import settings
++from common.liveness import liveness_reporter
+ from common.misc_utils import get_uuid, thread_pool_exec
+ from rag.prompts.generator import chunks_format
+ from rag.prompts.template import load_prompt
+@@ -105,45 +107,77 @@ _STREAM_DONE = object()
+ # and clients do not cut the idle connection (vision grounding can run for
+ # minutes without producing a byte).
+ _SSE_KEEPALIVE_INTERVAL_SECONDS = float(os.environ.get("SSE_KEEPALIVE_INTERVAL_SECONDS", "15"))
+-def _default_sse_idle_timeout() -> float:
++def _default_sse_idle_timeout(llm_setting: dict | None = None) -> float:
+     """The longest a LIVE producer may legitimately stay silent.
+ 
+     The producer here is the in-process answer generator, not an upstream relay:
+     the keepalive frames are emitted by THIS relay, so they are no evidence that
+-    the producer is alive and they do not reset this bound. Grounding runs before
+-    the answer streams and emits nothing at all while it works — the comment on
+-    the keepalive above says as much — so a flat bound below the worst legitimate
+-    quiet phase reaps working generations, which is the very failure the
+-    keepalive was added to prevent.
+-
+-    So derive it from the operator's own timeouts rather than pick a number: the
+-    quiet phase is at worst the sequential grounding chain plus the answer call,
+-    each bounded by the chat timeout. `SSE_IDLE_TIMEOUT_SECONDS` still overrides
+-    (0 disables).
++    the producer is alive and they do not reset this bound.
++
++    Invariant 199: the producer reports liveness after every unit of silent work
++    (an LLM bundle call, each failed provider attempt and its back-off, a
++    retrieval; `common/liveness.py`), and the relay counts a report as activity.
++    So the bound covers ONE unit. The units with a ceiling are a provider
++    attempt (the chat clients' `LLM_TIMEOUT_SECONDS`; their SDK retries are off)
++    and a grounding request (the dialog's wall-clock grounder timeout, which also
++    covers a CV client's own retries). Verifier calls are bundle calls whose
++    attempts report, so their timeouts only shorten a unit. A dialog whose
++    grounder timeout is 0 (unbounded) has no bound. `SSE_IDLE_TIMEOUT_SECONDS`
++    still overrides (0 disables).
+     """
+-    chat_timeout = float(os.environ.get("LLM_TIMEOUT_SECONDS", "600") or 600)
+-    # Source of truth for the call budget is `_grounding_max_calls` in
+-    # api/db/services/vision_pipeline.py; read the same variable rather than
+-    # importing that module into the request path.
++    from rag.utils.vision_rag import vision_grounding_request_timeout_seconds
++
++    grounding_timeout = vision_grounding_request_timeout_seconds(llm_setting)
++    if grounding_timeout is None:
++        return 0.0
+     try:
+-        grounding_calls = max(1, int(os.environ.get("GROUNDING_MAX_CALLS", "1") or 1))
++        chat_timeout = float(os.environ.get("LLM_TIMEOUT_SECONDS", "600") or 600)
+     except ValueError:
+-        grounding_calls = 1
+-    return chat_timeout * (1 + grounding_calls)
++        chat_timeout = 600.0
++    return max(chat_timeout, grounding_timeout) + _SSE_KEEPALIVE_INTERVAL_SECONDS
++
++
++def _sse_idle_timeout_for(llm_setting: dict | None) -> float:
++    """The silence bound for one turn of a dialog with *llm_setting*; the operator override wins."""
++    if os.environ.get("SSE_IDLE_TIMEOUT_SECONDS"):
++        return float(os.environ["SSE_IDLE_TIMEOUT_SECONDS"])
++    return _default_sse_idle_timeout(llm_setting)
+ 
+ 
+ # How long a producer may stay SILENT before the relay gives up. This is not a
+ # cap on how long an answer may take — long grounded answers keep emitting — it
+-# only reaps a producer that has stopped emitting entirely. 0 disables it.
+-_SSE_IDLE_TIMEOUT_SECONDS = (
+-    float(os.environ["SSE_IDLE_TIMEOUT_SECONDS"])
+-    if os.environ.get("SSE_IDLE_TIMEOUT_SECONDS")
+-    else _default_sse_idle_timeout()
+-)
++# only reaps a producer that has stopped emitting entirely. 0 disables it. The
++# chat route passes each dialog's own bound; this is the default for the rest.
++_SSE_IDLE_TIMEOUT_SECONDS = _sse_idle_timeout_for(None)
++
++# Invariant 199: a producer's liveness report, put on the relay queue; never sent to the client.
++_PRODUCER_ALIVE = object()
++# A report is queued at most this often: a stream reports per chunk.
++_LIVENESS_REPORT_MIN_INTERVAL_SECONDS = 1.0
++
++
++def _queue_liveness_reporter(queue: "asyncio.Queue"):
++    """A liveness reporter for a producer feeding *queue*, callable from the loop or a worker thread."""
++    loop = asyncio.get_running_loop()
++    last_report = [float("-inf")]
++
++    def report():
++        now = time.monotonic()
++        if now - last_report[0] < _LIVENESS_REPORT_MIN_INTERVAL_SECONDS:
++            return
++        last_report[0] = now
++        try:
++            loop.call_soon_threadsafe(queue.put_nowait, _PRODUCER_ALIVE)
++        except RuntimeError:
++            # The loop is closed: the relay is gone and nobody waits for the report.
++            pass
++
++    return report
+ 
+ 
+ async def _relay_sse_with_keepalive(queue: "asyncio.Queue", done_sentinel: object,
+-                                    interval: float = None, producer: "asyncio.Task | None" = None):
++                                    interval: float = None, producer: "asyncio.Task | None" = None,
++                                    idle_timeout: float | None = None):
+     """Relay queued SSE payloads; yield ':keepalive' comment frames (ignored
+     by SSE clients per spec) whenever the producer is silent for *interval*
+     seconds. Ends when *done_sentinel* is received.
+@@ -156,13 +190,20 @@ async def _relay_sse_with_keepalive(queue: "asyncio.Queue", done_sentinel: objec
+     partial answer is persisted."""
+     if interval is None:
+         interval = _SSE_KEEPALIVE_INTERVAL_SECONDS
+-    silent_for = 0.0
++    if idle_timeout is None:
++        idle_timeout = _SSE_IDLE_TIMEOUT_SECONDS
++    loop = asyncio.get_running_loop()
++    # Two clocks (invariant 199): the keepalive runs from the last frame SENT, so a
++    # producer that reports liveness without sending still gets keepalive frames;
++    # the silence bound runs from the producer's last activity, a liveness report
++    # included.
++    last_frame = last_activity = loop.time()
+     while True:
+         try:
+-            item = await asyncio.wait_for(queue.get(), timeout=interval)
++            item = await asyncio.wait_for(queue.get(), timeout=max(0.0, interval - (loop.time() - last_frame)))
+         except asyncio.TimeoutError:
+-            silent_for += interval
+-            if 0 < _SSE_IDLE_TIMEOUT_SECONDS <= silent_for:
++            silent_for = loop.time() - last_activity
++            if 0 < idle_timeout <= silent_for:
+                 # Streams are exempt from Quart's whole-response timeout, since
+                 # a stream has no meaningful total duration — but that removed
+                 # the only thing that ever reaped a producer which stops
+@@ -176,11 +217,15 @@ async def _relay_sse_with_keepalive(queue: "asyncio.Queue", done_sentinel: objec
+                 yield ": stream closed after producer went silent\n\n"
+                 break
+             yield ": keepalive\n\n"
++            last_frame = loop.time()
++            continue
++        last_activity = loop.time()
++        if item is _PRODUCER_ALIVE:
+             continue
+-        silent_for = 0.0
+         if item is done_sentinel:
+             break
+         yield item
++        last_frame = loop.time()
+ # Throttle for incremental persistence during streaming: the answer-so-far is saved at most
+ # this often so a user who returns to the chat mid-generation sees progress, without a DB
+ # write per token. The final/complete state is always saved when generation ends.
+@@ -1775,24 +1820,26 @@ async def session_completion(chat_id_in_arg=""):
+                         logging.exception("Failed to persist conversation %s", session_id)
+ 
+             last_persist = 0.0
+-            try:
+-                async for payload in _iter_sse_payloads():
+-                    await out_queue.put(payload)
+-                    # Incremental, throttled save so the answer-so-far is visible if the user
+-                    # returns to the chat WHILE it is still generating — not only on completion.
+-                    now = asyncio.get_running_loop().time()
+-                    if now - last_persist >= _COMPLETION_PERSIST_INTERVAL_SECONDS:
+-                        await _persist()
+-                        last_persist = now
+-            except Exception as ex:
+-                logging.exception(ex)
+-                await out_queue.put(
+-                    "data:" + json.dumps({"code": 500, "message": str(ex), "data": {"answer": "**ERROR**: " + str(ex), "reference": []}}, ensure_ascii=False) + "\n\n"
+-                )
+-            finally:
+-                await _persist()  # always save the final/complete state
+-                await out_queue.put("data:" + json.dumps({"code": 0, "message": "", "data": True}, ensure_ascii=False) + "\n\n")
+-                await out_queue.put(_STREAM_DONE)
++            # Invariant 199: silent work below (grounding, non-stream answers, retrieval) reports liveness to the relay.
++            with liveness_reporter(_queue_liveness_reporter(out_queue)):
++                try:
++                    async for payload in _iter_sse_payloads():
++                        await out_queue.put(payload)
++                        # Incremental, throttled save so the answer-so-far is visible if the user
++                        # returns to the chat WHILE it is still generating — not only on completion.
++                        now = asyncio.get_running_loop().time()
++                        if now - last_persist >= _COMPLETION_PERSIST_INTERVAL_SECONDS:
++                            await _persist()
++                            last_persist = now
++                except Exception as ex:
++                    logging.exception(ex)
++                    await out_queue.put(
++                        "data:" + json.dumps({"code": 500, "message": str(ex), "data": {"answer": "**ERROR**: " + str(ex), "reference": []}}, ensure_ascii=False) + "\n\n"
++                    )
++                finally:
++                    await _persist()  # always save the final/complete state
++                    await out_queue.put("data:" + json.dumps({"code": 0, "message": "", "data": True}, ensure_ascii=False) + "\n\n")
++                    await out_queue.put(_STREAM_DONE)
+ 
+         if stream_mode:
+             # Decouple generation/persistence from the client connection: the generator runs
+@@ -1803,7 +1850,11 @@ async def session_completion(chat_id_in_arg=""):
+             _PENDING_COMPLETION_TASKS.add(gen_task)
+             gen_task.add_done_callback(_PENDING_COMPLETION_TASKS.discard)
+ 
+-            resp = Response(_relay_sse_with_keepalive(sse_queue, _STREAM_DONE, producer=gen_task), mimetype="text/event-stream")
++            resp = Response(
++                _relay_sse_with_keepalive(sse_queue, _STREAM_DONE, producer=gen_task,
++                                          idle_timeout=_sse_idle_timeout_for(dia.llm_setting)),
++                mimetype="text/event-stream",
++            )
+             resp.headers.add_header("Cache-control", "no-cache")
+             resp.headers.add_header("Connection", "keep-alive")
+             resp.headers.add_header("X-Accel-Buffering", "no")

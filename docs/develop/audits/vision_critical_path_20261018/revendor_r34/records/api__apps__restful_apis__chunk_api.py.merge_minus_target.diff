@@ -1,0 +1,59 @@
+--- a/api/apps/restful_apis/chunk_api.py
++++ b/api/apps/restful_apis/chunk_api.py
+@@ -117,7 +117,11 @@
+         attach_sparse_vector(d, sparse_vectors[0])
+ 
+ 
++<<<<<<< target
+ def _attach_chunk_vectors(embd_mdl, model_config, doc, d, text, req, title_weighted=True, stored=None):
++=======
++def _attach_chunk_vectors(embd_mdl, model_config, doc, d, text, req, title_weighted=True):
++>>>>>>> lab
+     """Give a hand-written chunk its dense and sparse vectors from its embedding
+     ``text``. A chunk without evidence text (``text == ""``, e.g. markup-only
+     content) is not encoded and gets no vector keys (PB-3). Returns the token
+@@ -127,7 +131,11 @@
+     v, title_weight, c = _encode_chunk_dense(embd_mdl, model_config, doc, text, req)
+     v = title_weight * v[0] + (1 - title_weight) * v[1] if title_weighted else v[1]
+     d[f"q_{len(v)}_vec"] = v.tolist()
++<<<<<<< target
+     _attach_chunk_sparse_vector(embd_mdl, d, stored=stored)
++=======
++    _attach_chunk_sparse_vector(embd_mdl, d, doc.name, text)
++>>>>>>> lab
+     return c
+ 
+ 
+@@ -1252,6 +1260,7 @@
+     model_config = _resolve_document_embedding_model_config(document_id, dataset_tenant_id)
+     embd_mdl = TenantLLMService.model_instance(model_config)
+     c = _attach_chunk_vectors(embd_mdl, model_config, doc, d, _chunk_embedding_text(d), req)
++<<<<<<< target
+     # insert reports a refusal as a non-empty error list, not an exception (invariant 198).
+     insert_errors = settings.docStoreConn.insert([d], search.index_name(dataset_tenant_id), dataset_id)
+     if insert_errors:
+@@ -1262,6 +1271,9 @@
+             except Exception:
+                 logging.exception("Failed to remove the image of a refused chunk. dataset_id=%s chunk_id=%s", dataset_id, chunk_id)
+         return get_error_data_result(message=f"Index inserting failure: {insert_errors}")
++=======
++    settings.docStoreConn.insert([d], search.index_name(dataset_tenant_id), dataset_id)
++>>>>>>> lab
+ 
+     DocumentService.increment_chunk_num(doc.id, doc.kb_id, c, 1, 0)
+     key_mapping = {
+@@ -1430,9 +1442,14 @@
+         d = beAdoc(d, arr[0], arr[1], not any([rag_tokenizer.is_chinese(t) for t in q + a]))
+ 
+     _attach_chunk_vectors(embd_mdl, model_config, doc, d, _chunk_embedding_text(d, stored=chunk), req,
++<<<<<<< target
+                           title_weighted=doc.parser_id != ParserType.QA, stored=chunk)
+     if not settings.docStoreConn.update({"id": chunk_id}, d, search.index_name(dataset_tenant_id), dataset_id):
+         return get_error_data_result(message="Index updating failure")
++=======
++                          title_weighted=doc.parser_id != ParserType.QA)
++    settings.docStoreConn.update({"id": chunk_id}, d, search.index_name(dataset_tenant_id), dataset_id)
++>>>>>>> lab
+     # The chunk's vision region/page points are derived from its text and follow
+     # its availability, as in switch_chunks (invariant 168).
+     if not DocumentService.sync_vision_points_to_chunk(dataset_tenant_id, doc, chunk_id):

@@ -1,0 +1,26 @@
+--- a/rag/utils/sparse_vector.py
++++ b/rag/utils/sparse_vector.py
+@@ -151,6 +151,7 @@
+ 
+     Ingestion (invariant 171) and the inv-169 re-encode migration both derive the vector from
+     this, so a fresh point equals what ``migrate_text_sparse_space.py --verify`` rebuilds.
++<<<<<<< target
+ 
+     Invariant 172: a point carrying a non-empty ``heading_prefix_kwd`` (artifact enrichment's
+     heading-prefix re-embed) was embedded on ``f"{heading}\\n{content_with_weight}"``; its sparse
+@@ -171,6 +172,15 @@
+         payload.get("docnm_kwd", "Title"),
+         chunk_embedding_text(payload.get("question_kwd"), content, payload.get("artifact_label")),
+     )
++=======
++    ``""`` when the chunk has no evidence text (PB-3): such a chunk carries no sparse vector,
++    never a title-only one.
++    """
++    text = chunk_embedding_text(payload.get("question_kwd"), payload.get("content_with_weight"), payload.get("artifact_label"))
++    if not text:
++        return ""
++    return build_sparse_text(payload.get("docnm_kwd", "Title"), text)
++>>>>>>> lab
+ 
+ 
+ def dense_vector_field_name(vector_size: int) -> str:

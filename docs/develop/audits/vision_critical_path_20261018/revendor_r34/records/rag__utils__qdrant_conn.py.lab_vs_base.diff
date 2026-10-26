@@ -1,0 +1,99 @@
+--- a/rag/utils/qdrant_conn.py
++++ b/rag/utils/qdrant_conn.py
+@@ -26,6 +26,7 @@
+ 
+ from common import settings
+ from common.constants import PAGERANK_FLD, TAG_FLD
++from common.string_utils import is_chunk_row, row_has_evidence_text
+ from common.doc_store.doc_store_base import DocStoreConnection, FusionExpr, MatchDenseExpr, MatchExpr, MatchMultiVectorExpr, MatchSparseExpr, MatchTextExpr, OrderByExpr, SparseVector
+ from rag.utils.sparse_vector import (
+     DENSE_VECTOR_NAME,
+@@ -880,6 +881,14 @@
+                     vision_global_vector.tolist() if hasattr(vision_global_vector, "tolist") else vision_global_vector
+                 )
+             return point_id, VISION_DENSE_VECTOR_FIELD, models.PointStruct(id=storage_point_id, vector=vector, payload=payload)
++        if not self._is_metadata_index(collection_name) and is_chunk_row(payload) and not row_has_evidence_text(payload):
++            # PB-3: a tokenized chunk without evidence text carries no text similarity vectors
++            # (no dense, sparse or text_lexical); a writer that attached one embedded no text.
++            if dense_vector is not None or sparse_vector is not None:
++                raise ValueError(f"{point_id}:unexpected_text_vector")
++            if include_text_lexical:
++                payload[TEXT_LEXICAL_GENERATION_FIELD] = TEXT_LEXICAL_GENERATION
++            return point_id, vector_field, models.PointStruct(id=storage_point_id, vector={}, payload=payload)
+         if dense_vector is None:
+             if self._is_metadata_index(collection_name):
+                 dense_vector = self._metadata_vector()
+@@ -1568,6 +1577,10 @@
+                 points.append(point)
+         except Exception as error:
+             return [str(error)]
++        without_text = sum(1 for point in points if point.vector == {})
++        if without_text:
++            self.logger.info("QdrantConnection.insert %s: chunk rows without evidence text written without text vectors=%d",
++                             index_name, without_text)
+ 
+         for _ in range(ATTEMPT_TIME):
+             try:
+@@ -1615,6 +1628,7 @@
+ 
+             updated_points = []
+             payload_only_updates = []
++            without_text_counts = {"written": 0, "to_without_text": 0, "to_with_text": 0}
+             is_vision = self._is_vision_index(index_name)
+             for point in matched:
+                 payload = self._extract_payload(point)
+@@ -1660,6 +1674,25 @@
+                         continue
+                     payload[key] = value
+                 lexical_changed = any(payload.get(field) != old_payload.get(field) for field in TEXT_LEXICAL_SOURCE_FIELD_NAMES)
++                text_row = not is_vision and not self._is_metadata_index(index_name)
++                if text_row and is_chunk_row(payload):
++                    # PB-3: a chunk row without evidence text carries no text similarity vectors;
++                    # a change of that state (content, questions or label) rewrites the vectors.
++                    has_text = row_has_evidence_text(payload)
++                    flipped = has_text != row_has_evidence_text(old_payload)
++                    if flipped:
++                        without_text_counts["to_with_text" if has_text else "to_without_text"] += 1
++                    lexical_changed = lexical_changed or flipped
++                    if not has_text:
++                        if vector_changed:
++                            raise ValueError(f"{self._extract_point_id(point)}:unexpected_text_vector")
++                        if not lexical_changed:
++                            payload_only_updates.append((self._extract_storage_point_id(point), payload))
++                            continue
++                        payload[TEXT_LEXICAL_GENERATION_FIELD] = TEXT_LEXICAL_GENERATION
++                        updated_points.append(models.PointStruct(id=self._extract_storage_point_id(point), vector={}, payload=payload))
++                        without_text_counts["written"] += 1
++                        continue
+                 if not vector_changed and not lexical_changed:
+                     payload_only_updates.append((self._extract_storage_point_id(point), payload))
+                     continue
+@@ -1673,9 +1706,14 @@
+                     if vision_global is not None:
+                         vector[VISION_GLOBAL_VECTOR_NAME] = vision_global if isinstance(vision_global, list) else (vision_global.tolist() if hasattr(vision_global, "tolist") else list(vision_global))
+                 else:
++                    if dense_vector is None and text_row:
++                        raise ValueError(f"{self._extract_point_id(point)}:missing_dense_vector")
+                     vector = {DENSE_VECTOR_NAME: list(dense_vector or self._metadata_vector())}
+                     if not self._is_metadata_index(index_name) and sparse_vector is not None:
+                         vector[SPARSE_VECTOR_NAME] = sparse_vector
++                    elif text_row:
++                        # the shape _make_point writes: a text row always carries the sparse name
++                        vector[SPARSE_VECTOR_NAME] = self._empty_sparse_vector()
+                     if not self._is_metadata_index(index_name) and text_lexical_vector is not None and not lexical_changed:
+                         vector[TEXT_LEXICAL_VECTOR_NAME] = text_lexical_vector
+                     elif not self._is_metadata_index(index_name) and lexical_changed:
+@@ -1698,6 +1736,13 @@
+                 )
+             if updated_points:
+                 self._retry(self.client.upsert, collection_name=index_name, points=updated_points, wait=True)
++            if any(without_text_counts.values()):
++                self.logger.info(
++                    "QdrantConnection.update %s: chunk rows without evidence text written without text vectors=%d "
++                    "(lost evidence text=%d, gained evidence text=%d)",
++                    index_name, without_text_counts["written"], without_text_counts["to_without_text"],
++                    without_text_counts["to_with_text"],
++                )
+             return True
+         except Exception as error:
+             self.logger.error("QdrantConnection.update got exception: " + str(error))

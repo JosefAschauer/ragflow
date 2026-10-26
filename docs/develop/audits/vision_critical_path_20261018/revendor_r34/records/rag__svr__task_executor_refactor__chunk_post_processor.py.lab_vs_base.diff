@@ -1,0 +1,51 @@
+--- a/rag/svr/task_executor_refactor/chunk_post_processor.py
++++ b/rag/svr/task_executor_refactor/chunk_post_processor.py
+@@ -36,6 +36,7 @@
+ from api.db.services.llm_service import LLMBundle
+ from common import settings
+ from common.constants import TAG_FLD, LLMType
++from common.string_utils import row_has_evidence_text
+ from common.metadata_utils import enforce_metadata_schema, schema_enforcement_gaps, turn2jsonschema, update_metadata_to
+ from rag.graphrag.utils import get_llm_cache, get_tags_from_cache, set_llm_cache, set_tags_to_cache
+ from rag.nlp import rag_tokenizer
+@@ -883,17 +884,20 @@
+     if not merged_rows:
+         return
+ 
+-    contents = [r["content_with_weight"] for r in merged_rows]
+-    try:
+-        vectors, _ = embedding_model.encode(contents)
+-    except Exception:
+-        logging.exception(
+-            "rechunk: embedding failed for doc=%s template=%s",
+-            ctx.doc_id,
+-            template_id,
+-        )
+-        return
+-    for row, vec in zip(merged_rows, vectors):
++    # A merged row without evidence text is not encoded and is stored without text vectors (PB-3).
++    embedded_rows = [r for r in merged_rows if row_has_evidence_text(r)]
++    vectors = []
++    if embedded_rows:
++        try:
++            vectors, _ = embedding_model.encode([r["content_with_weight"] for r in embedded_rows])
++        except Exception:
++            logging.exception(
++                "rechunk: embedding failed for doc=%s template=%s",
++                ctx.doc_id,
++                template_id,
++            )
++            return
++    for row, vec in zip(embedded_rows, vectors):
+         try:
+             row[vctr_nm] = np.asarray(vec, dtype=np.float32).tolist()
+         except Exception:
+@@ -902,7 +906,7 @@
+                 row.get("id"),
+             )
+             row[vctr_nm] = None
+-    merged_rows = [r for r in merged_rows if r.get(vctr_nm) is not None]
++    merged_rows = [r for r in merged_rows if r.get(vctr_nm) is not None or not row_has_evidence_text(r)]
+     if not merged_rows:
+         return
+ 
