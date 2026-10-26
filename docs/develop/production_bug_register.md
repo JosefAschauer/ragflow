@@ -938,7 +938,16 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       page images are trimmed by an unrecorded margin (design §12). It affects region crops
       (`_load_structural_region_vision_units`) and the disabled region snapping.
     - **Cost:** about 0.4 s per vision turn (the by-id late-vector read for 12 candidates).
-  - **Lab steps:** re-vendor `rag/svr/task_executor.py`, `rag/utils/patch_grounding.py`, `rag/nlp/search.py`,
+  - **Production status (2026-10-26):** DEPLOYED 2026-10-26 09:07 UTC (`e2261192e`). The writer fix `88c02dfb0`
+    was DEPLOYED 13:53 UTC, with no errors logged since.
+    - The writer fix: the deployed writer took the page size before autocrop and aspect padding. The fix reads it
+      from the image actually stored and encoded. No point had been written in between.
+    - The 9 stored percentiles were migrated 75 → 90. The backfill sized all 26,726 page points, with 0 refusals.
+    - Live `/api/v1/retrieval` on ViDoRe localized 12/12 page candidates. On TCM the vision candidates are almost
+      all regions (70 page vs 2,586 region candidates in the logs since 2026-09-24), so grounding rarely fires there.
+    - Measured cost: 383-440 ms when 12 pages are grounded, about 1 ms when there is no page candidate.
+    - Fork evidence: `df57770d3` (design §13.1, §14).
+  - **Lab steps:** re-vendor `rag/svr/task_executor.py` (at `88c02dfb0` or later), `rag/utils/patch_grounding.py`, `rag/nlp/search.py`,
     `rag/llm/vision_retrieval_model.py`, `api/db/services/llm_service.py`, `rag/utils/vision_rag.py`,
     `api/utils/validation_utils.py`, the dataset form default, `scripts/backfill_vision_page_sizes.py` and the
     invariant 206 pins. Admit shape A4 in the same lab commit. Then dry-run the backfill on the lab collections.
@@ -1009,3 +1018,20 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - **Lab steps:** re-vendor `api/db/services/dialog_service.py` into `vision_sidecar/vendor/` (the four
     `# invariant 203` gates) and copy the pin file. Then re-run the S33 non-stream cell on the music throwaway
     dialog: expect `final` true (or absent) with `reference.total` > 0. `canonical_answer.py` needs no change.
+
+- **RC-31 (observed 2026-10-26 in the fork's RC-28 spot-check, by the operator; probed read-only in production;
+  cause unknown; not fixed):** evidence that continues onto the next page is retrieved without its continuation.
+  This is a "keep evidence together" defect, not a grounding one.
+  - **Evidence:** the TCM eval question 6 ("what accupuncture treatment works well for insomnia?") on the TCM Test
+    vision collection (`ragflow_18ae…_476a19c4…_vision`), in `Chinese Herbal Medicines_ Compa - Yang, Yifan.pdf`
+    (`eb0351a4…`).
+    - Page 193 is rank 1 of the page-only late-interaction query. The operator judged it relevant, and its Dang Gui
+      entry continues on page 194.
+    - Page 194 is not in the top 60 of the page-only query, nor of the all-scope query.
+    - Live retrieval (`Dealer.retrieval`, top 12) returns no point of this document at all: all 12 hits are regions
+      of one other book. A neighbouring page that lacks the query terms is never pulled in.
+    - Fork evidence: `design_RC28.md` §13.1 (pilot P33); probe script read-only, 2026-10-26.
+  - **Open questions:** does section grouping (invariants 162/201) cover this document? Should page adjacency
+    expand a vision page hit when its text runs over the page edge? Is live top 12 being one book a separate
+    diversity issue? Needs its own design, plus the operator's decision on scope.
+  - **Production status:** open.
