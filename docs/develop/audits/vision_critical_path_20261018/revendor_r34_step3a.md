@@ -576,3 +576,13 @@ Raw outputs: `revendor_r34_step3a/deploy/`.
 - **Lab suite, one module per process:** all OK except `test_q1e_window`, which has 19 failures: `docker` is not runnable in the `--network none` suite container. Main fails identically, so this is environmental.
 - **Go:** forksettings, forkquery (labdata, route, worker), service/dataset and forkindex all ok on `build-rc2`.
 - **Review:** `review_revendor_r34_writerfix_r1.md` (codex gpt-6.1-sol): SHIP. Its one Low finding, a stale comment in `gen_retrieval_goldens.py:233`, is fixed.
+
+### 11.3 Writer fix deployed (2026-10-26 21:42 UTC)
+
+- **Deploy:** main fast-forwarded to `869b8b736` (writer fix `467f20be0`, paid cap 300/450 `869b8b736`); `vendor_tool verify` true (`source_head` 88c02dfb0).
+  - api, admin and ingestor recreated at 21:42:34; the Go binary is unchanged. 4 workers ready.
+  - Smoke 4/4, HTTP 200 code 0, 30 chunks each: TCM 15.2 s, Psychology 5.8 s, music 3.8 s. TCM reranked 34.7 s, top 0.8952/0.8406/0.8359 (rerank jitter of 0.0005 against step 3).
+  - Log scan 0.
+- **Throwaway ingest `b843217e…`** (same settings and PDF): COMPLETED, 47 chunks, 10 vision points. The page points carry 930×1355 (p. 42) and 943×1356 (p. 41), the sizes of their stored images.
+  - Deleted through the Go API: collection 404, 0 points, 0 rows, 0 RUNNING (`deploy/writerfix/`).
+- **Register:** RC-33 (grounding calls grow with section-group size) added as a candidate (`eea6c9a97`).
