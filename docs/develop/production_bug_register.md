@@ -1029,7 +1029,8 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       entry continues on page 194.
     - Page 194 is not in the top 60 of the page-only query, nor of the all-scope query.
     - Live retrieval (`Dealer.retrieval`, top 12) returns no point of this document at all: all 12 hits are regions
-      of one other book. A neighbouring page that lacks the query terms is never pulled in.
+      of one other book in the same dataset (`Chinese Medical Herbology and Pharmacology`, Chen & Chen,
+      `5955c72cb5be…`). A neighbouring page that lacks the query terms is never pulled in.
     - Fork evidence: `design_RC28.md` §13.1 (pilot P33); probe script read-only, 2026-10-26.
   - **Open questions:** does section grouping (invariants 162/201) cover this document? Should page adjacency
     expand a vision page hit when its text runs over the page edge? Is live top 12 being one book a separate
