@@ -130,6 +130,29 @@ Production is applying the F-Q-3 sparse fix. Same day: lab admission's `llm_extr
 the fork's exact gates (214e36c71; a metadata schema alone was refused, 12 of 25 production KBs carry
 one).
 
+**Checkpoint 2026-10-26 (r34 step 1) — inv-205 (RC-29) and inv-195 re-vendored early and deployed.**
+Plan `audits/vision_critical_path_20261018/revendor_r34_plan.md` v3 (reviews r1 not ready, r2 ready after fixes, all
+applied; operator OK 2026-10-25 for the by-hand copy and `--allow-lab-change`). Evidence `revendor_r34_step1.md`.
+Vendored `vision_pipeline.py` = fork `45395f75a` blob, recorded with `record_lab_changes` (`b3f5cf17f`, merged
+fast-forward from branch `revendor/r34`). Gates: verify, host pytest 52/3 skipped, pyright 0, lab-image suite 943 with
+the same 19 environment failures as the main tree, pin 13 passed / 13 failed on the pre-change tree. S3b harness vs a
+same-day control: skips 20 → 16, the 4 RC-29 keys gone. Deploy 10:26 UTC (no RUNNING ingestion; api then admin
+recreated, ingestor untouched): 4 workers ready, manifest `60ca7ab5…`, retrieval smoke 4/4 unchanged from S3d (TCM
+reranked 0.8948/0.8406/0.836), 0 `byte drift|traceback|panic`. Next: step 2 enumeration against fork `e2261192e`
+(RC-28 / inv-206 committed in the fork), review, then the one-batch step 3.
+
+**Checkpoint 2026-10-25 (S3e) — slice 4 closed without a data step (operator, 2026-10-25: option 1).**
+Evidence: `audits/vision_critical_path_20261018/s3e_enumeration.md`, review `review_s3e_enum_r1.md` (F1-F4
+applied). The handover's derivation (`ImageRefs` adds derived page-image refs) is a no-op: every page point's
+`img_id` already is the derived key (TCM 16,359, Psychology 1,470, music 1,225 page points; 0 differ), and the lab
+holds exactly production's current images. Of the 12 S3b 404 keys, 8 exist in production MinIO but belong to a
+July parse of TCM documents `0870d1fe…` and `16c0ee6c…` that current data no longer reaches; only the
+`low_back_followup` case's replayed `prior_reference` names them, so the replay differs from production on those 8
+images (recorded, not imported). The other 4 are RC-29, fixed in production (inv-205, deployed 2026-10-25 12:56
+UTC) and pending the lab re-vendor. Lab and production data are clean; production keeps orphan images that old
+conversations still cite (register candidate). No lab write. Next: the rounds 3-4 re-vendor, inv-205 first —
+`audits/vision_critical_path_20261018/revendor_r34_plan.md` (plan, not reviewed).
+
 **Checkpoint 2026-10-24 (S3d) — S3c deployed; S33 re-run PASS on the gateway criteria; F5 recorded; RC-30.**
 Evidence: `audits/vision_critical_path_20261018/s3d_evidence.md`. Deploy at 19:59 UTC with the W2d procedure (no
 RUNNING ingestion task; backups `*.20261024_pre_s3c`; `build.sh --go` on `build-rc2`, LLD 20.1.8, help exits as

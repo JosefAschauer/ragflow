@@ -973,6 +973,11 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - **Lab steps:** re-vendor `api/db/services/vision_pipeline.py` and copy `test_vision_page_image_docs_inv205.py`.
     The lab answer worker needs read access to the `document` table's `type` (it already reads documents). Re-run an
     S3b turn over the TCM EPUB (`insomnia_acupoints`): it should request no `vision::<doc>::<page>` key.
+  - **Lab status (2026-10-26):** re-vendored early (the fork blob at `45395f75a`, inv-195 included) as lab commit
+    `b3f5cf17f`, recorded as a lab change until the full rounds 3-4 re-vendor; DEPLOYED 2026-10-26 10:26 UTC (api,
+    admin). Pin run from a scratch copy (13 passed; 13 failed on the pre-change tree). S3b harness: the 4 derived keys
+    are no longer requested (skips 20 → 16; the 16 are the earlier-parse keys of `s3e_enumeration.md` §3). Evidence:
+    ragflow_go `docs/develop/audits/vision_critical_path_20261018/revendor_r34_step1.md`.
 - **RC-30 (observed 2026-10-24 in the lab's S33 re-run; same code in production; not fixed):** a non-stream chat
   turn that ends on the dialog's `empty_response` answers the non-final placeholder, without references.
   - **Where:** `api/db/services/dialog_service.py` `async_chat`, the empty-response branch (production 2161-2162)
