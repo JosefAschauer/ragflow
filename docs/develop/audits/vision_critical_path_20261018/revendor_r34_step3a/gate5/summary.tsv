@@ -50,3 +50,9 @@ test/unit_test/rag/utils/test_structure_graph_rebuild_visibility.py	0	==========
 test/unit_test/api/db/services/test_dialog_service_nonstream_first_event.py	1	============================== 9 failed in 11.56s ==============================
 test/unit_test/api/db/services/test_doc_metadata_tenant_reads_inv204.py	0	============================== 13 passed in 4.75s ==============================
 test/unit_test/rag/utils/test_qdrant_get_missing_collection_inv204.py	0	============================== 4 passed in 0.61s ===============================
+test/unit_test/api/db/services/test_vision_page_image_docs_inv205.py	0	============================== 12 passed in 9.07s ==============================
+test/unit_test/rag/llm/test_vision_patch_layout_inv206.py	0	========================= 4 passed, 1 skipped in 1.50s =========================
+test/unit_test/rag/nlp/test_page_grounding_inv206.py	0	============================== 6 passed in 14.27s ==============================
+test/unit_test/rag/utils/test_patch_grounding.py	0	============================== 29 passed in 6.70s ==============================
+test/unit_test/rag/svr/test_task_executor.py	0	============================= 72 passed in 17.94s ==============================
+test/unit_test/rag/utils/test_backfill_vision_page_sizes_inv206.py	0	============================== 11 passed in 1.78s ==============================

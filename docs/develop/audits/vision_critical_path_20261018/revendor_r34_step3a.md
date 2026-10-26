@@ -202,7 +202,23 @@ PENDING (filled in below when the runs finish).
 
 ### 6.2 Gate 5
 
-PENDING.
+`revendor_r34_step3a/gate5/` (per-file logs, `summary.tsv`): the 58 pin files of enum §7 (one pytest process each,
+`ragflow-go-lab-app:local`, `--network none`, `RAGFLOW_CONFIG` = an inert service_conf, a scratch copy of the
+vendor): **46 files green, 12 not runnable here; 1,062 tests passed, 55 failed, 2 skipped, 4 collection errors.**
+Every failure and collection error is environmental (checked per traceback: no other exception kind occurs):
+
+| reason | files |
+|---|---|
+| the fork's ES connection pool needs `es.hosts` (`KeyError: 'hosts'`; with a dummy host it times out connecting) | test_text_sparse_inv172 (2), test_structure_merger_inv172 (25), test_settings_prodbug_fixes (3), test_session_delete_null_id, test_ingest_prodbug_fixes, test_sse_producer_liveness, test_sse_response_timeout (collection) |
+| MySQL / Redis on 127.0.0.1 refused (`--network none`) | test_heading_prefix_sparse_reconcile (4), test_search_pagination (1), test_dialog_service_chat_tail_round3 (10), test_dialog_service_nonstream_first_event (9) |
+| `conf/public.pem` is not vendored | test_auth_hardening (1) |
+
+The four allowlisted scripts' pins: `test_backfill_vision_page_sizes_inv206.py` 11 passed (loads
+`scripts/backfill_vision_page_sizes.py` by path), `test_prodbug_text_vectors_store.py` 52 passed (its
+`scripts.migrate_pb3_text_vectors` cells included), `test_qdrant_filter_indexes.py` 10 passed; the reconcile script's
+cells in `test_heading_prefix_sparse_reconcile.py` need MySQL (4 of 15 failed as above). UNVERIFIED in the lab image
+therefore: inv-172's own pins (text sparse, structure merger, reconcile apply), the chunk-route and SSE pins. They need the
+fork's own test environment (its verify gate), not run here; gate 4 covers the lab's couplings to the same code.
 
 ## 7. Mutants (each on a scratch copy; Go overlays via `BUILDER_EXTRA`)
 
