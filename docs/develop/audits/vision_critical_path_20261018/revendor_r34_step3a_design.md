@@ -1,7 +1,8 @@
 # Re-vendor r34 step 3a: design (vendor update to fork `e2261192e` plus its couplings)
 
-Status: v2 after review r1 (`review_revendor_r34_step3a_design_r1.md`, codex gpt-6-astra, "ready after fixes";
-F1-F12 applied, each checked against the code by the main agent), 2026-10-26. No code written yet.
+Status: v3, 2026-10-26. Review r1 (`review_revendor_r34_step3a_design_r1.md`, "ready after fixes", F1-F12) and r2
+(`review_revendor_r34_step3a_design_r2.md`, "ship with fixes", R2-1..R2-6) applied, each checked against the code by
+the main agent; review cap reached. No code written yet.
 Inputs: `revendor_r34_plan.md` (v3), `revendor_r34_enumeration.md` (§3-§8, §10 decisions), `review_revendor_r34_enum_r1.md`,
 `revendor_r34_core_copies.md` (second pass, rows A/B/C/M; checked by the main agent: A1, M1, M7, X1, F-SET-15, M4).
 
@@ -82,9 +83,10 @@ in-process suite run.
 | G2 | `internal/ingestion/forkindex/gateway.go` `/index` route (`:487-500`, refusal `:626-633`) | the wire literals of target `qdrant_conn.py:67-85, :1080-1105` (`field_schema` `keyword`/`integer`/`bool`, `wait=true`). Text: widen `checkPayloadIndex` (`:567-588`) to `kb_id`, `doc_id`, `artifact_group_kind`, `navigation_kind_kwd`, `compile_kwd`, `knowledge_graph_kwd` (keyword), `available_int` (integer), keeping the two existing fields. Vision: a `visionCheck` admitting exactly `kb_id`, `doc_id`, `artifact_group_kind`, `navigation_kind_kwd` (keyword), `available_int` (integer), `vision_context_only_b` (bool). The text widening is pinned offline only (lab text collections already exist; the indexes are made only on create paths, target `:1093/:1119/:1181`) | one cell per field and schema, a wrong-schema and an unknown-field refusal on each collection kind | drop one field |
 | G3 | `internal/ingestion/forkindex/visiongateway.go:282` | vision `available_int` must equal `"0"` when `!g.docEnabled.Load()`, else `"1"` (the text rule `expectedAvailability`, `gateway.go:898-906`, without the compiled-chunk branch) | `TestVisionUpsertCarriesDisabledDocumentAvailability` (disabled: 0 admitted, 1 refused; enabled: the reverse) | constant `"1"` |
 | G4 | `internal/forkquery/route/answers.go:108-112`, `internal/forksettings/validate/route.go:114` | structured 401 only (the worker frame's code, not text) | flip `route_test.go:121-129`, `golden_test.go:555` `unauthorized_text`; the two retrieval golden 401 cases | text rule back |
-| G5 | `internal/forkquery/route/vision.go:45-100` `decideVision` | the id set built exactly as S3 (target `search.py:472-485`): one member per vision-enabled row, `str(vision_retrieval_id or tenant_vision_retrieval_id or "")` (Python `str` of a non-string value); a `""` member, more than one id, mode or sparse id = conflict: plan text-only with no models (the worker passes, the vendored run raises `VisionSettingsConflict`, code 100). One id: a list/dict id is one id whose lookup fails with the fork's text (`VisionLookupError` "'list' object has no attribute 'rsplit'" / `'dict' …`) -> code 0 text-only; an id only from `tenant_vision_retrieval_id` keeps `RefuseVisionModel`; a non-string scalar follows the fork's lookup outcome | Go `visionLookup` frame for the unhashable case (`golden_test.go` `throughWorker` `:220`); cells: legacy-only, modern + legacy-different, modern + missing id, modern + legacy-equal, a numeric id; each paired with the S3 worker cell of the same rows (Go plan and worker check agree) | drop the `tenant_vision_retrieval_id` fallback; build the set from `vision_retrieval_id` only |
+| G5 | `internal/forkquery/route/vision.go:45-100` `decideVision` | the id set built exactly as S3 (target `search.py:472-485`): one member per vision-enabled row, `str(vision_retrieval_id or tenant_vision_retrieval_id or "")` with Python truthiness (`null`, `""`, `[]`, `{}`, `0`,
+`false` fall through, so a row with none of them adds `""`) and Python `str` of a non-string value; a `""` member, more than one id, mode or sparse id = conflict: plan text-only with no models (the worker passes, the vendored run raises `VisionSettingsConflict`, code 100). One id: a list/dict id is one id whose lookup fails with the fork's text (`VisionLookupError` "'list' object has no attribute 'rsplit'" / `'dict' …`) -> code 0 text-only; an id only from `tenant_vision_retrieval_id` keeps `RefuseVisionModel`; a non-string scalar follows the fork's lookup outcome | Go `visionLookup` frame for the unhashable case (`golden_test.go` `throughWorker` `:220`); cells: legacy-only, modern + legacy-different, modern + missing id, modern + legacy-equal, a numeric id, `[]`/`0` ids; each paired with the S3 worker cell of the same rows (Go plan and worker check agree), except legacy-only, where the cell asserts Go's refusal before any worker runs | drop the `tenant_vision_retrieval_id` fallback; build the set from `vision_retrieval_id` only |
 | G6 | `internal/forksettings/**` | the audited settings list (header) plus every item the regenerated golden fails; each port cites its fork lines | the golden cells; one `ports_test.go` cell per item where the golden has no case (C15 raptor clear, nested defaults) | revert each port |
-| G6b | `internal/service/dataset/fork_vision_settings.go:405-432` `runForkVisionSteps` | F-SET-16 order of target `dataset_api_service.py:385-410`: drop, quantize, then the sparse wipes (the irreversible step last) | service-level cell: a failing quantize leaves zero sparse deletions; on success the recorded call order is drop, quantize, wipe | old order |
+| G6b | `internal/service/dataset/fork_vision_settings.go:405-432` `runForkVisionSteps` | F-SET-16 order of target `dataset_api_service.py:370-410`: a drop returns early (its own case); otherwise quantize, then the sparse wipes (the irreversible step last). Refusal text: decided against the target's (which reports the count already cleared) instead of "nothing was saved" after a partial wipe or applied quantization (`:409-410`) | service-level cells: a failing quantize causes zero wipes; quantize is called before the first wipe; drop alone; a failing second wipe's refusal names what was already cleared | old order |
 | G8 | `internal/forkquery/gateway.go:165-168` | RC-27 comment (core B20): the doc-meta read deviation is gone at the target | - | - |
 | G7 | `internal/forkquery/route/golden_test.go`, `route/testdata/q1_deviations.json`, `testdata/q1_lab_answers.json` | B5: retire the VG2 lab-fix row, `q1_lab_answers.json` and `runLabFix` if no other row uses it, VG2 -> `throughWorker`; B6: the `fork` text of the 4 `meta_data_filter` rows (code 100 `ValueError`) | the golden runner | - |
 
@@ -129,19 +131,25 @@ invariants are the fork's own vendored pins (enum §7), run in the lab image.
    ./internal/service/dataset/... ./internal/service/document/...`, then `bash build.sh --test` (all unit), then
    `build.sh --go` on `build-rc2` and `ragflow_server --help` per mode (api, admin, ingestor).
 7. Mutants (section 3).
-8. S3b step-0 harness (free stub topology, all 13 TCM turns), control = main tree same day: PASS 13/13, no new
-   `skipped image load failure`. Patch grounding (and so A4) engages only on sized page points, so this gate also runs
-   against a **throwaway backfilled vision collection** before merge: a copy of one TCM vision collection in lab
-   `qdrant-go` (named so no dataset reaches it except the harness's), backfilled with `--collection <copy> --apply`
-   (section 6 invocation). Reported: A4 reads counted by the G1 counter, patch-grounding turns, the largest A4 response
-   size against the gateway's 64 MiB cap (`gateway.go:64`), 0 refusals. The copy is deleted afterwards.
+8. S3b step-0 harness (free stub topology, all 13 TCM turns, `/sidecar` from the worktree via an override as in step
+   1, because `compose.w2a-step0.yml:65` mounts the main checkout), control = main tree same day: PASS 13/13, no new
+   `skipped image load failure`. The harness reaches Qdrant through its Python stand-in (`w2a_step0.py:281-322`,
+   `q1e_qdrant_proxy.classify`), not the Go gateway, so it proves the sidecar side of RC-28 only (review r2 R2-1). Patch
+   grounding (and so A4) engages only on sized page points, so before merge also: a **throwaway vision dataset**
+   ingested through Go (Jina encodes allowed), backfilled with `--collection ragflow_<t>_<kb>_vision --apply` (section 6),
+   and a throwaway stub dialog on it (`S3B_DIALOG`, `record_answer_shapes.py:59`); the harness turns on it report
+   patch-grounding turns and the largest A4 response size (the stand-in's `resp_bytes`) against the gateway's 64 MiB cap
+   (`gateway.go:64`). **G1 through the Go gateway** is proven by replaying the recorded A4 bodies through the gateway
+   checks (`s3b/classify.sh`, `zz_s3b_classify_test.go`): admitted, counted by the G1 counter, 0 refusals. The
+   throwaway dataset is deleted through Go afterwards.
 9. Review of the diff (TIER complex), capped at two rounds.
 
 ## 5. Deploy (operator-authorised lab deploy; same procedure as W2d/S3d)
 
 New Go must be live before the new sidecar: new sidecar on old Go fails every grounded turn on `with_vector` (A4) and
-every new collection's `/index`. New Go on the old sidecar is safe for queries (the widened admissions are unused; the
-G4/G5 changes answer as the old worker for every lab dataset, which has no list or legacy ids), but **not for ingestion**:
+every new collection's `/index`. New Go on the old sidecar is safe for queries (the widened admissions are unused; G5
+answers as before for every lab dataset, which has no list or legacy ids; G4 changes only how a textual 401 maps, on
+any dataset, which is the intended fork behaviour), but **not for ingestion**:
 the old sidecar stamps vision `available_int` 1, so G3 refuses a vision parse of a disabled document (review r1 F8).
 Between steps 2 and 3 no ingestion is started and no fork dataset/document settings are written; step 3 follows
 step 2 directly.
@@ -155,11 +163,15 @@ step 2 directly.
    Workers ready (count as before), smoke 4/4, log scan 0, one lab ingest of a throwaway vision document (Jina encodes
    allowed) that creates a new collection: `/index` admitted, points written, then disable-during-parse is not forced
    (G3 is pinned offline).
-4. Rollback (review r1 F5), in this order, because sized page points need the new sidecar and the new Go together
-   (old sidecar on new Go grounds sized pages with a guessed grid; old Go refuses A4 and fails every grounded TCM turn):
-   (a) undo the sizes: `--rollback <log>` of every applied backfill log, or restore the pre-deploy Qdrant snapshot
-   (which also removes sizes written by ingests after the deploy); check 0 sized page points; (b) `git revert` the
-   merge commit and recreate the three services; (c) rename the previous binary back and recreate again.
+4. Rollback (review r1 F5, r2 R2-2), in this order, because sized page points need the new sidecar and the new Go
+   together (old sidecar on new Go grounds sized pages with a guessed grid; old Go refuses A4 and fails every grounded
+   TCM turn). Ingestion and fork settings writes are held from before (a) until after (c) (between (b) and (c) the
+   state is new Go on the old sidecar, as F8). (a) Undo the sizes: `--rollback <log>` of every applied backfill log;
+   delete throwaway datasets through Go; for documents ingested after the deploy, remove `image_width`/`image_height`
+   from their page points (listed by `doc_id`, logged) or re-ingest them after the rollback; check 0 sized page points.
+   A Qdrant snapshot is restored only together with the matching DB dump (range completion and object inventories live
+   in SQL, `forkrun/runner.go:281, :579`). (b) `git revert` the merge commit and recreate the three services. (c)
+   Rename the previous binary back and recreate again.
 
 ## 6. Lab data steps after the deploy (dry runs in 3a; every `--apply` needs a recorded operator OK)
 
@@ -171,9 +183,17 @@ register's RC-28 lab step says "dry run". So 3a runs dry runs only and reports c
 service_conf the vendored `conf/` does not hold, and default their logs into the vendor tree; any file written under
 `vendor/` (a log or `__pycache__`) is byte drift that `vendor_tool verify` turns into a dead worker. So each run is:
 the lab image; network attached only to the lab services it needs (`qdrant-go`, `minio-go`); `/sidecar` read-only; an
-explicit lab service_conf mounted outside `vendor/` (`RAGFLOW` conf path pointed at it); `python3 -B` with
-`PYTHONDONTWRITEBYTECODE=1`; `--log` in the scratchpad (never under `vision_sidecar/`); a preflight that prints the
-resolved Qdrant and MinIO endpoints and aborts unless they are the lab hosts; `vendor_tool verify` after each run.
+explicit lab service_conf mounted outside `vendor/` and named by `RAGFLOW_CONFIG` (`common/config_utils.py:29`);
+`python3 -B` with `PYTHONDONTWRITEBYTECODE=1`; every file a script writes goes to the scratchpad (never under
+`vision_sidecar/`); a preflight that prints the resolved Qdrant and MinIO endpoints and aborts unless they are the lab
+hosts; `vendor_tool verify` after each run. Per script (review r2 R2-3; flags from the target argparse):
+- backfill: `backfill_vision_page_sizes.py [--collection C]…` (dry run); apply `--apply --log <scratch>/….jsonl`;
+  undo `--rollback <log>`.
+- `ensure_qdrant_filter_indexes.py [collections…]` (dry run); apply `--apply`.
+- `reconcile_heading_prefix_sparse.py <collections…>` (dry run; `--verify` counts); apply would need `--apply
+  --writes-paused` (not in 3a).
+- `migrate_pb3_text_vectors.py [collections…] --selection <scratch>/pb3_selection.json` (dry run); apply would need
+  `--apply --selection … --backup <scratch>/… --writes-paused` (not in 3a).
 
 - **RC-28 backfill** `scripts/backfill_vision_page_sizes.py`: reads stored page images from lab MinIO and writes
   `image_width`/`image_height` into the lab vision page payloads (no encoder, no LLM; checked: it imports
@@ -204,8 +224,10 @@ the lab web has none; review r1 F12).
 
 - G6's size is known only after S7/S8 (and grows with any new target helper); if it grows well beyond the audited
   list, the operator may choose to split.
-- A4 is proven before merge only on the throwaway backfilled collection (gate 8); on live collections only after an
-  operator-approved backfill.
+- No free harness runs A4 through the live Go gateway (pre-existing): G1 rests on offline pins plus the replay of the
+  recorded A4 bodies; the sidecar side runs on a throwaway backfilled dataset (gate 8); on live collections A4 shows
+  only in the Go turn log after an operator-approved backfill.
+- The v3 text for R2-1..R2-6 is unreviewed (cap); the implementation diff review covers it.
 - M4 and the legacy-id path are reasoned, not run (no lab data reaches them); their pins are the evidence.
 - The RC-28 behaviour on live grounded turns needs a paid model turn, which is not approved; the stub harness proves
   only that grounding runs without errors.
