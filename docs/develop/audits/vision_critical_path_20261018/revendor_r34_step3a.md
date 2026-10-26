@@ -521,3 +521,44 @@ the other 12 turns they are. Under the committed cap (100 calls) 7 of the 13 wor
 chat calls > 100: sinusitis_a and its repeat, stomach_meridian_chart, insomnia_acupoints, governor_vessel,
 qi_blood_stagnation, nieren_meridian_de; sinusitis_b at 96 calls is under it). A paid TCM turn on the target makes up
 to 267 chat calls (control max 58).
+
+## 11. Deploy (design §5; 2026-10-26 20:49-21:10 UTC, operator go-ahead)
+
+Raw outputs: `revendor_r34_step3a/deploy/`.
+
+- **Preflight:** `ingestion_task` COMPLETED 113 / FAILED 9 / STOPPED 2, 0 RUNNING; host 24 GiB available.
+  - Backups in `/home/jo/rf/ragflow-go-lab/backups/`:
+    - `ragflow_server.20261026_pre_r34`: sha256 `be8a7340…`, the S3c binary.
+    - `service_conf.go-lab.yaml.20261026_pre_r34`.
+    - `ragflow_go_20261026_pre_r34.sql.gz`: dump completed 20:49:33.
+  - Qdrant snapshots of all 14 lab collections, all `ok` (`qdrant_snapshots_pre_r34.txt`; inside qdrant-go's storage).
+- **Step 2:**
+  - Build: `build.sh --go` in the offline builder on the `build-rc2` root, source = worktree at `969a673ea`.
+  - Linker: Ubuntu LLD 20.1.8. `--help` for the default, `--api`, `--admin` and `--ingestor` modes prints usage, exit 1 (the documented help exit).
+  - Installed by rename (sha256 `52390f31…`) at 20:52:09; api, admin and ingestor recreated.
+  - The 4 workers are ready; their import times match S3c.
+  - Smoke 4/4, HTTP 200, code 0, 30 chunks each:
+    - TCM 16.7 s, Psychology 6.2 s, music 4.2 s (top 0.0107/0.0105/0.0103);
+    - TCM reranked 25.2 s, top 0.8948/0.8406/0.836.
+  - Log scan 0 in all three services.
+  - `l14_probes.sh` PASS: 3 expected reachable, 337 blocked, 0 unexpected in the gating section. The 7 `UNEXPECTED` lines are in the non-gating gateway-sshd section, where the result is stricter than declared.
+- **Step 3:**
+  - Main (`1535029df`, 4 register-only commits ahead of the branch base, no file overlap) merged `revendor/r34` as `b1ca2e4a2`.
+  - `vendor_tool verify` true (1,289 files). Recreated at 20:57:59; 4 workers ready.
+  - Smoke 4/4: TCM 11.9 s, Psychology 3.3 s, music 3.6 s, TCM reranked 23.2 s, top 0.8947/0.8406/0.8359. Log scan 0.
+- **Throwaway vision ingest:**
+  - Dataset `e6b5c822…`, gate 8's settings, Yang PDF pages [[29,43]]. Created a new collection; COMPLETED, 47 text chunks (gate 8 on the old stack: 43).
+  - 10 vision points, all on pages 41-42: 2 page points and 8 region/caption points.
+  - Range 1 (pages 29-40) made no `/pooling` call (jina-hf-runtime log); gate 8's old-stack run made 7 for that range.
+    - pdfplumber: pages 29-40 have 2,953-4,746 native chars and 0 images each, and their 40 chunks are all text.
+    - So `build_vision_points` drops them as source-proven native prose, and `run_vision_sidecar` returns "native prose is text-index only". That is the designed outcome.
+    - The old stack's 7 page units (29, 30, 32, …, 40) are most likely the random per-page language sample that F-D6-2 (`pdf_parser.py` `_stride_sample`, `KMeans random_state=0`) made deterministic. This is not proven: the old run's sidecar log is gone.
+  - Deleted through the Go API: GET 404, vision collection 404, 0 text points, 0 kb/document/inventory rows, 0 RUNNING.
+
+### 11.1 Defect found at the deploy: the vendored target lacks the RC-28 writer fix
+
+- The two page points were written with `image_width`/`image_height` 1072×1395. The stored page images they name measure 930×1355 and 943×1356 (backfill's `image_size`, read-only; `deploy/measure.py`).
+- The target `e2261192e` predates fork `88c02dfb0` ("a page point stores the size of the image it stores, read after autocrop and padding", 2026-10-26 10:42, deployed in production 13:53).
+- So every lab vision page ingested from now on carries the pre-autocrop size, and patch grounding uses a wrong grid on it.
+- Points ingested before the deploy are unsized, and the backfill sizes them from the stored image, which is correct.
+- Remedy: take `88c02dfb0` into the lab vendor. Until then, no lab vision ingest.

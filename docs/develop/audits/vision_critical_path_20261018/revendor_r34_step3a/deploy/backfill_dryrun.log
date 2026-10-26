@@ -1,0 +1,10 @@
+WARNING:root:Fail to load wordnet.ensure_loaded()
+WARNING:root:Redis can't be connected. Error: 'host'
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+PREFLIGHT qdrant=http://qdrant-go:6333 minio_host=minio-go:9000 bucket=ragflow-go prefix='' storage=RAGFlowMinio doc_engine=qdrant
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+PREFLIGHT ok: ragflow_18ae692a25c011f0b40b0242ac140007_e6b5c822c9354e3c84ec389df267f877_vision present among 15 lab collections
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+ragflow_18ae692a25c011f0b40b0242ac140007_e6b5c822c9354e3c84ec389df267f877_vision: {'page_points': 2, 'already_sized': 2}
+TOTAL: {'page_points': 2, 'already_sized': 2}
