@@ -1066,3 +1066,17 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - **Production status:** committed, not deployed. The fork's on/off rerun (§13.2, 90 turns) decides the deploy.
   - **Lab steps:** re-vendor `rag/nlp/search.py` and `api/db/services/vision_pipeline.py` at `1324e323c` or later,
     with the two `*_inv207.py` pins.
+- **RC-33 (observed 2026-10-26 in the lab's r34 gate 8, stub model; same code in production since 2026-10-24 18:35; not fixed):**
+  a TCM turn's grounding calls grow with section-group size.
+  - **Where:** invariant 201 (`0626b62bc`, "TCM forms section groups again") now emits whole section groups. RC-25 / invariant 190 grounds every text-only chunk in its own image-free call.
+  - **Evidence (lab, the 13 recorded TCM turns, stub):**
+    - Retrieval is byte-identical to the pre-201 control.
+    - Prompt chunks rise from 41-60 to 41-296. Image batches stay at 24-25.
+    - Text-only grounding calls rise from 15-32 to 15-240, so a turn goes from 40-56 to 40-265 grounding calls (insomnia_acupoints 265, nieren_meridian_de 197).
+    - Fork-target audit: lab `docs/develop/audits/vision_critical_path_20261018/revendor_r34_step3a.md` §10.9.
+  - **Effect:** up to about 5x the paid grounding calls and the latency of a TCM turn. Not measured in production.
+  - **Fix options (operator decision):**
+    - batch text-only chunks per grounding call;
+    - cap a group's members in the grounding route;
+    - accept the cost.
+  - **Lab steps:** none until the fork decides. The lab harness's paid cap is 300 calls (operator, 2026-10-26).
