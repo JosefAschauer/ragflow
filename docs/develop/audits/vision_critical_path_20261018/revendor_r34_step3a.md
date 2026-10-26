@@ -334,3 +334,18 @@ re-baselines, tokenizer reset): their pins are the fork's own vendored pins (gat
   `q1e_data_gates.py:12, 18, 557, 619`, `q1e_driver.py:1426`, `q1e_fq20_recompute.py:62`, `w2a_step0.py:95`.
 - Records not updated here: ledger checkpoint, production bug register lab-status lines, `revendor_r34_plan.md`
   status (design §7); left to the main agent with the gate-8 results.
+
+## 9. Diff review r1 (`review_revendor_r34_step3a_diff_r1.md`, codex gpt-6-astra + reviewer pass: SHIP WITH FIXES)
+
+Each finding checked by the main agent.
+- F1 (raw logs gitignored by `*.log`): fixed, `d63f29fa5` force-adds all 164 (235 files tracked; the one secret-pattern
+  hit is the fixture `password=password`).
+- F2 (gate 8 not run, A4 response size unmeasured): open; gate 8 runs before the merge.
+- F3 (`error_body` unguarded `getattr`): recorded above (fork behaviour, edge input); not changed.
+- F4 (VG2 golden case name still says "the fork appends the cross-document neighbour" while it pins the opposite):
+  recorded; the name is renamed at the next regeneration of `q1_retrieval_goldens.json`.
+- F5 (`docs/.../s3b/zz_s3b_classify_test.go` breaks every all-unit `build.sh --test`, pre-existing since
+  `66c4076a9`): not in this slice; a build tag is the fix (recorded in the ledger checkpoint as a lab test defect).
+- F6 (G3 pinned only on the Go side; no index-mode sidecar cell for a disabled document's vision `available_int` 0):
+  recorded as a test gap; the wiring is read as correct (`canonical_index.py:550-570` routes `get_by_id` to the
+  gateway's `document_status`).
