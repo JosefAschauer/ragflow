@@ -626,7 +626,7 @@
    }
   },
   "generator": "vision_sidecar/harness/gen_fork_settings_golden.py",
-  "manifest_source_head": "e2261192e0b4de7d236115fd4da61c65d79ff891",
+  "manifest_source_head": "88c02dfb0658ed8774b870ff51773c88b20b24df",
   "parser_ids": "every input uses the fork's parser ids (naive, not general); see the get_parser_config `general` case",
   "reset_refusal_fixture": {
    "code": 102,

@@ -230,8 +230,8 @@ def vision_point(pid, kb, doc, scope, page, img, sources, searchable=True, **ext
                "vision_scope_kwd": scope, "source_chunk_ids_kwd": sources, "available_int": 1,
                "doc_type_kwd": "", "important_kwd": []}
     if CFG.get("image_size"):
-        # The grounding gate (inventory V4, F-Q-8): the ingest unit carries image_width/height
-        # (task_executor.py:1312); no stored production or lab point has them.
+        # The grounding gate (inventory V4, F-Q-8): a page point's payload takes its size from the
+        # image it stores (task_executor.py:1447-1450, invariant 206) or from the page-size backfill.
         payload.update(image_width=1000, image_height=1400)
     payload.update(extra)
     return {"id": qid(pid), "payload": payload, "searchable": searchable,

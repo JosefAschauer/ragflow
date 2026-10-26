@@ -3675,9 +3675,9 @@
       "sha256": "5698b483ea497fb57282602a972f6265a585581ae7ded69ac870c2791832afc4"
     },
     "rag/svr/task_executor.py": {
-      "bytes": 175105,
+      "bytes": 175077,
       "dirty": false,
-      "sha256": "e897035530cbc590cc236f070cc177b302d5cd204eabbca11e921fdcfc2194e8"
+      "sha256": "b75225cdfbba26e738bbc66f4db2b3e8a71c6f3b784315e87f20c77226ea039d"
     },
     "rag/svr/task_executor_limiter.py": {
       "bytes": 1202,
@@ -6330,9 +6330,9 @@
       "sha256": "8606f20fedba63bd317e166e93c3514c7cc8333ad0360ba56eca12082b2f4474"
     },
     "test/unit_test/rag/svr/test_task_executor.py": {
-      "bytes": 51692,
+      "bytes": 52908,
       "dirty": false,
-      "sha256": "c99e9a017f9b2f074de65deef7bde241ddb8b1ace677ac4964b11dc8bc265515"
+      "sha256": "b2cfcee1b1f4373bba8324d0eb084ad600225a011751caeea054acf1287b70b7"
     },
     "test/unit_test/rag/svr/test_vision_optout_visibility.py": {
       "bytes": 2349,
@@ -6798,5 +6798,5 @@
     "native renderers",
     "installed third-party dependencies"
   ],
-  "source_head": "e2261192e0b4de7d236115fd4da61c65d79ff891"
+  "source_head": "88c02dfb0658ed8774b870ff51773c88b20b24df"
 }

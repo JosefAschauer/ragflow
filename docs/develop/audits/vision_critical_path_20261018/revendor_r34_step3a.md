@@ -562,3 +562,17 @@ Raw outputs: `revendor_r34_step3a/deploy/`.
 - So every lab vision page ingested from now on carries the pre-autocrop size, and patch grounding uses a wrong grid on it.
 - Points ingested before the deploy are unsized, and the backfill sizes them from the stored image, which is correct.
 - Remedy: take `88c02dfb0` into the lab vendor. Until then, no lab vision ingest.
+
+### 11.2 Remedy: vendor update to fork 88c02dfb0 (RC-28 writer fix)
+
+- `vendor_tool update --source /home/jo/rf/ragflow_p1 --commit 88c02dfb0658ed8774b870ff51773c88b20b24df`, with
+  `--path` for `rag/svr/task_executor.py` and `test/unit_test/rag/svr/test_task_executor.py`. Between e2261192e and
+  88c02dfb0 the fork changed only docs and the unvendored `scripts/verify_vision_rebase.sh` besides these two files.
+  - `verify` true: 1,289 files, `source_head` 88c02dfb0, 0 lab changes.
+- **Tests:**
+  - Vendored `test_task_executor.py` on a scratch copy in the lab image: 74 passed.
+  - Mutant: `task_executor.py` restored to e2261192e fails the autocropped and aspect-padded inv-206 cells; the plain cell passes, as it should.
+- **Goldens:** `fork_settings_golden.json` and `q1_retrieval_goldens.json` regenerated with `gen_run.sh`. Each differs from the committed copy only in the fork commit id.
+- **Lab suite, one module per process:** all OK except `test_q1e_window`, which has 19 failures: `docker` is not runnable in the `--network none` suite container. Main fails identically, so this is environmental.
+- **Go:** forksettings, forkquery (labdata, route, worker), service/dataset and forkindex all ok on `build-rc2`.
+- **Review:** `review_revendor_r34_writerfix_r1.md` (codex gpt-6.1-sol): SHIP. Its one Low finding, a stale comment in `gen_retrieval_goldens.py:233`, is fixed.

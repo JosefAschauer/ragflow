@@ -1,0 +1,11 @@
+# Review r34 writer fix (in progress)
+- Check 1 PASS: both vendored files cmp-equal to ragflow_p1 88c02dfb0; HEAD copies cmp-equal to e2261192e.
+- Check 2 PASS: manifest diff = 2 entries (bytes+sha256, verified with sha256sum/wc -c) + source_head. No other fork file in range is vendored (verify_vision_rebase.sh and docs absent from manifest).
+- Writer semantics: size read from unit["image"] after _autocrop_vision_units (1357) and _pad_unit_images_to_aspect_limit (1364), before image2id stores it (1467-1475); image2id does not resize (base64_image.py). VERIFIED.
+- Go: no reader of image_width/height. visiongateway.go checkVisionPoint 261-325 does not inspect them; payload is not StrictObject'd. forkquery shapes.go checkNeighbourFetch passes payload whole.
+- Sidecar canonical_*.py: no reference. Readers are vendored only (search.py 301/909/957, patch_grounding.py, backfill script).
+- Goldens: gen_retrieval_goldens.py:235 synthesizes 1000x1400 on query-side points; independent of writer. No test pins old size.
+- Low (comment): gen_retrieval_goldens.py:233-234 says unit carries image_width/height (task_executor.py:1312) and no point has them -- stale; pre-existing, made more wrong by this diff.
+- Codex gpt-6.1-sol (default profile) exit 0: no defects, SHIP. Consistent with own checks.
+- Note: harness/w2a_step0.py + test_w2a_step0.py became modified at 21:34:20 UTC during the review (CALL_CAP 100->300, ATTEMPT_CAP 150->450); outside the scope; not reviewed. Codex ran -s read-only.
+- Verdict: SHIP (one Low pre-existing stale comment).

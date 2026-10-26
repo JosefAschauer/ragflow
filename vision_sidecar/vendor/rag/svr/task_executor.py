@@ -1304,7 +1304,6 @@ async def build_vision_points(task, binary: bytes, chunks: list[dict], vision_mo
             if image is not None
             else image
         )
-        img_w, img_h = getattr(encoder_image, "size", (0, 0)) if encoder_image else (0, 0)
         page_units.append(
             {
                 "id": xxhash.xxh64(
@@ -1312,8 +1311,6 @@ async def build_vision_points(task, binary: bytes, chunks: list[dict], vision_mo
                 ).hexdigest(),
                 "page_num_int": [page_num],
                 "position_int": [(page_num, 0, 0, 0, 0)],
-                "image_width": img_w,
-                "image_height": img_h,
                 "content_with_weight": page_text,
                 "content_ltks": rag_tokenizer.tokenize(page_text),
                 "important_kwd": [],
@@ -1444,12 +1441,13 @@ async def build_vision_points(task, binary: bytes, chunks: list[dict], vision_mo
                 if compute_global:
                     global_vector = vision_model.pool_multivector(late_vector)
                     payload[VISION_GLOBAL_VECTOR_FIELD] = global_vector
-                # Invariant 206: a page point keeps its encoder image's size; patch grounding needs it.
+                # Invariant 206: a page point keeps the size of the image it stores and encodes, read
+                # here after autocrop and aspect padding replaced it; patch grounding needs it.
                 # A region or structural crop is not a page grid and carries none.
                 if unit[VISION_SCOPE_FIELD] == VISION_SCOPE_PAGE:
-                    for field in ("image_width", "image_height"):
-                        if unit.get(field):
-                            payload[field] = int(unit[field])
+                    width, height = getattr(unit.get("image"), "size", (0, 0))
+                    if width and height:
+                        payload["image_width"], payload["image_height"] = int(width), int(height)
                 # Only region units carrying their original canonical image
                 # may forward its additive presentation metadata. Generated
                 # page/structural-child crops must not inherit a parent's view.

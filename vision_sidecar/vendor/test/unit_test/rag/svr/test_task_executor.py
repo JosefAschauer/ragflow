@@ -1003,9 +1003,15 @@ async def test_full_vision_builder_preserves_owned_companions_without_parent_lea
     assert set(writes) == {child["id"], page["id"]}
 
 
-async def test_only_a_page_point_stores_its_encoder_image_size_inv206(monkeypatch):
-    """Invariant 206 (RC-28): patch grounding needs the page image's size on the stored page point. A region (own
-    img_id) and a structural child crop are no page grid and carry none."""
+@pytest.mark.parametrize("path, rendered, stored", [
+    ("plain", (300, 500), (300, 500)),
+    ("autocropped", (300, 500), (220, 410)),
+    ("aspect-padded", (4, 1000), (6, 1000)),
+])
+async def test_only_a_page_point_stores_its_encoder_image_size_inv206(monkeypatch, path, rendered, stored):
+    """Invariant 206 (RC-28): patch grounding needs the size of the page image the point stores and encodes, after
+    autocrop and aspect padding replaced the render. A region (own img_id) and a structural child crop are no page
+    grid and carry none."""
     import json
     import numpy as np
     from PIL import Image
@@ -1014,15 +1020,22 @@ async def test_only_a_page_point_stores_its_encoder_image_size_inv206(monkeypatc
     async def execute(fn, *args, **kwargs):
         return fn(*args, **kwargs)
 
+    encoded_sizes = []
+
     async def encode(_model, images, **_kwargs):
+        encoded_sizes.extend(image.size for image in images)
         return [np.array([[1.0, 2.0], [3.0, 4.0]]) for _ in images]
+
+    stored_sizes = {}
 
     async def store_image(payload, _storage, identifier, kb):
         payload["img_id"] = f"{kb}-{identifier}"
-        payload.pop("image").close()
+        image = payload.pop("image")
+        stored_sizes[identifier] = image.size
+        image.close()
 
     monkeypatch.setattr(task_executor, "thread_pool_exec", execute)
-    monkeypatch.setattr(task_executor, "_render_vision_units", lambda *_: [(1, Image.new("RGB", (300, 500)), "vision_page", "Page OCR")])
+    monkeypatch.setattr(task_executor, "_render_vision_units", lambda *_: [(1, Image.new("RGB", rendered), "vision_page", "Page OCR")])
     monkeypatch.setattr(vision_provenance, "inspect_pdf_regions", lambda *_: {})
     monkeypatch.setattr(task_executor, "id2image", lambda *_: Image.new("RGB", (90, 60)))
     monkeypatch.setattr(task_executor, "_encode_visual_batch_resilient", encode)
@@ -1031,6 +1044,15 @@ async def test_only_a_page_point_stores_its_encoder_image_size_inv206(monkeypatc
     monkeypatch.setattr(task_executor, "pool_multivector_tokens", lambda vector, _pool: vector)
     monkeypatch.setattr(task_executor.settings, "STORAGE_IMPL", types.SimpleNamespace(get=lambda *_: b"", put=lambda *_a, **_kw: None))
     monkeypatch.setattr(task_executor.settings, "docStoreConn", types.SimpleNamespace())
+    if path == "autocropped":
+        def autocrop(units, _config):
+            for unit in units:
+                if unit[task_executor.VISION_SCOPE_FIELD] == task_executor.VISION_SCOPE_PAGE:
+                    unit["image"] = unit["image"].crop((40, 30, 260, 440))
+
+        monkeypatch.setattr(task_executor, "vision_use_toolkit", lambda *_: True)
+        monkeypatch.setattr(task_executor, "is_toolkit_available", lambda: True)
+        monkeypatch.setattr(task_executor, "_autocrop_vision_units", autocrop)
     region = {"id": "region", "img_id": "kb-region", "doc_type_kwd": "table", "page_num_int": [1],
               "position_int": [(1, 10, 100, 40, 100)], "content_with_weight": "Table OCR", "content_ltks": "table"}
     parent = {"id": "parent", "img_id": "kb-parent", "content_with_weight": "Paragraphs", "page_num_int": [1],
@@ -1044,9 +1066,13 @@ async def test_only_a_page_point_stores_its_encoder_image_size_inv206(monkeypatc
     by_region = {point.get(task_executor.VISION_REGION_CHUNK_ID_FIELD): point for point in points}
     page = by_region[None]
     assert page[task_executor.VISION_SCOPE_FIELD] == task_executor.VISION_SCOPE_PAGE
-    assert (page["image_width"], page["image_height"]) == (300, 500)
+    assert (page["image_width"], page["image_height"]) == stored == stored_sizes[page["id"]] == encoded_sizes[0]
     assert type(page["image_width"]) is int and type(page["image_height"]) is int
-    for crop in (by_region["region"], by_region["parent::caption::1"]):
+    crops = [point for point in points if point is not page]
+    assert by_region["region"] in crops
+    if path != "aspect-padded":  # the sliver page is too narrow for the structural child's positions
+        assert by_region["parent::caption::1"] in crops
+    for crop in crops:
         assert "image_width" not in crop and "image_height" not in crop
 
 
