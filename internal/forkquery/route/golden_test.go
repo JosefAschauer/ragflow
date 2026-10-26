@@ -64,20 +64,7 @@ type deviationRow struct {
 	Lab    string `json:"lab"`
 	Worker bool   `json:"worker"`
 	Reason string `json:"reason"`
-	// Frame is what the worker frame of a "lab_fix" row carries beyond the
-	// defaults; Dropped are the golden's documents (named) the lab's answer
-	// does not carry.
-	Dropped []string       `json:"dropped"`
-	Frame   map[string]any `json:"frame"`
 }
-
-// labFix is the deviation kind of a fork defect the lab fixes: the lab's
-// worker answers labAnswersFile's ranks for the case, the shell answers them,
-// and the fork's own answer would fail the shell's scope check.
-const (
-	labFix         = "lab_fix"
-	labAnswersFile = sidecarDir + "/testdata/q1_lab_answers.json"
-)
 
 func loadGoldens(t *testing.T) *goldenFileT {
 	t.Helper()
@@ -238,6 +225,7 @@ var throughWorker = []string{
 	"V4 vision points with image_width/height (grounding gate, F-Q-8)",
 	"VG1 visual-graph neighbours (visual_graph_enabled, neighbor_k 2)",
 	"VG0 visual_graph_neighbor_k 2, visual_graph_enabled false (master gate)",
+	"VG2 visual-graph neighbours with document_ids [DV] (the fork appends the cross-document neighbour)",
 }
 
 // frameWant is what the worker frame must carry beyond the defaults (the route's
@@ -288,6 +276,7 @@ var frameWant = map[string]map[string]any{
 	"T13 question of stop characters":                      {"question": "? ? ?"},
 	"V1 vision page 2":                                     {"page": "2", "size": "2"},
 	"V1 vision with document_ids":                          {"doc_ids": []any{"<DV>"}},
+	"VG2 visual-graph neighbours with document_ids [DV] (the fork appends the cross-document neighbour)": {"doc_ids": []any{"<DV>"}},
 }
 
 var frameDefaults = map[string]any{"question": "cold herb decoction", "page": "1", "size": "30",
@@ -311,6 +300,7 @@ var visionOn = map[string]bool{"V1 vision": true, "V2 vision + rerank": true, "V
 // visionLookup are the cases whose vision lookup fails as in the fork (text-only).
 var visionLookup = map[string]string{
 	"vision model disabled (text-only fallback)": "Model " + tcmVisionRef + " is disabled.",
+	"in-try vision_retrieval_id unhashable":      "'list' object has no attribute 'rsplit'",
 }
 
 // ---------------------------------------------------------------- the world database
@@ -983,10 +973,6 @@ func runDeviation(t *testing.T, g *goldenFileT, c *goldenCase, row deviationRow)
 		}
 		return
 	}
-	if row.Lab == labFix {
-		runLabFix(t, g, c, row)
-		return
-	}
 	if _, ok := refusalReasons[row.Lab]; !ok {
 		t.Fatalf("deviation row names unknown refusal %q", row.Lab)
 	}
@@ -1004,80 +990,4 @@ func runDeviation(t *testing.T, g *goldenFileT, c *goldenCase, row deviationRow)
 	if calls := len(worker.frames); (calls == 1) != row.Worker || calls > 1 {
 		t.Errorf("worker called %d times; row says worker=%v", calls, row.Worker)
 	}
-}
-
-// runLabFix asserts a lab_fix row: the fork's own answer through the worker
-// fails the shell's scope check; the lab's worker answer (the ranks recorded
-// from the lab runtime in q1_lab_answers.json) is answered as the route's
-// envelope with the route's key mapping, and differs from the golden.
-func runLabFix(t *testing.T, g *goldenFileT, c *goldenCase, row deviationRow) {
-	t.Helper()
-	if !row.Worker {
-		t.Fatalf("lab_fix row without the worker: %+v", row)
-	}
-	db := seed(t, g, c)
-	fork := &fakeWorker{answer: goldenAnswer(t, g, c)}
-	shell, _ := newShell(t, g, c, db, fork)
-	resp := shell.Serve(context.Background(), request(t, g, c))
-	if want := failed(FailScope).answer(); resp.Status != want.Status || string(resp.Body) != string(want.Body) {
-		t.Errorf("the fork's answer: %d %s, want the shell's scope failure", resp.Status, resp.Body)
-	}
-
-	ranks := labAnswer(t, c.Name)
-	worker := &fakeWorker{answer: func(frame *RetrieveFrame) (*WorkerResult, error) {
-		return &WorkerResult{Type: "result", RequestID: frame.RequestID, OK: true, Ranks: ranks}, nil
-	}}
-	shell, _ = newShell(t, g, c, seed(t, g, c), worker)
-	resp = shell.Serve(context.Background(), request(t, g, c))
-	if len(worker.frames) != 1 {
-		t.Fatalf("worker called %d times", len(worker.frames))
-	}
-	assertFrame(t, g, c, worker.frames[0], row.Frame)
-
-	// The route's answer of exactly those ranks: code 0, the chunks' keys mapped.
-	data := decodeNumbers(t, string(ranks)).(map[string]any)
-	for _, item := range data["chunks"].([]any) {
-		chunk := item.(map[string]any)
-		for from, to := range keyMapping {
-			if v, ok := chunk[from]; ok {
-				delete(chunk, from)
-				chunk[to] = v
-			}
-		}
-	}
-	want := map[string]any{"code": json.Number("0"), "data": data}
-	if got := decodeNumbers(t, string(resp.Body)); resp.Status != 200 || !reflect.DeepEqual(got, want) {
-		t.Errorf("lab answer %d %s\nwant the route's answer of the lab ranks %s", resp.Status, resp.Body, ranks)
-	}
-	golden := decodeNumbers(t, g.raw(string(c.Response.JSON)))
-	if reflect.DeepEqual(golden, want) {
-		t.Errorf("the lab answer equals the fork's golden: no lab fix to record")
-	}
-	labText, goldenText := string(resp.Body), string(c.Response.JSON)
-	for _, doc := range row.Dropped {
-		if !strings.Contains(goldenText, `"`+doc+`"`) || strings.Contains(labText, g.raw(doc)) {
-			t.Errorf("%s: in the golden %v, in the lab answer %v; want only in the golden", doc,
-				strings.Contains(goldenText, `"`+doc+`"`), strings.Contains(labText, g.raw(doc)))
-		}
-	}
-}
-
-// labAnswer is the lab worker's ranks for a golden case.
-func labAnswer(t *testing.T, name string) json.RawMessage {
-	t.Helper()
-	raw, err := os.ReadFile(labAnswersFile)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var file struct {
-		Answers map[string]json.RawMessage `json:"answers"`
-	}
-	if err := json.Unmarshal(raw, &file); err != nil {
-		t.Fatal(err)
-	}
-	ranks, ok := file.Answers[name]
-	if !ok {
-		t.Fatalf("no lab answer for %q in %s", name, labAnswersFile)
-	}
-	return ranks
 }

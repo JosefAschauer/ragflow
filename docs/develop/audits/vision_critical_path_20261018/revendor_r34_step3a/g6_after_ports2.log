@@ -1,0 +1,175 @@
+[0;32m=== RAGFlow Go Server Build Script ===[0m
+
+[1;33m>>> Checking go dependencies[0m
+✓ Required tools are available
+
+[1;33m>>> Checking ONNX Runtime version consistency[0m
+[0;32m✓ ONNX Runtime native version consistent: 1.29.0[0m
+
+[1;33m>>> Running Go tests[0m
+check if the cl100k_base BPE table exists at /src/ragflow_deps/cl100k_base.tiktoken
+  cl100k_base.tiktoken → /src/ragflow_deps/cl100k_base.tiktoken (already present)
+
+[1;33m>>> Checking office_oxide native library[0m
+check if dep office_oxide exists in /home/alice/ragflow-native-libs/office_oxide or /opt/ragflow-native-libs/office_oxide
+  office_oxide → /home/alice/ragflow-native-libs/office_oxide (user cache)
+✓ office_oxide v0.1.12 native library found at /home/alice/ragflow-native-libs/office_oxide
+check if dep pdfium-static exists in /home/alice/ragflow-native-libs/pdfium-static or /opt/ragflow-native-libs/pdfium-static
+  pdfium-static → /home/alice/ragflow-native-libs/pdfium-static (user cache)
+  pdfium (static) → /home/alice/ragflow-native-libs/pdfium-static
+check if dep pdf_oxide exists in /home/alice/ragflow-native-libs/pdf_oxide or /opt/ragflow-native-libs/pdf_oxide
+  pdf_oxide → /home/alice/ragflow-native-libs/pdf_oxide (user cache)
+  pdf_oxide (static) → /home/alice/ragflow-native-libs/pdf_oxide
+check if dep onnxruntime exists in /home/alice/ragflow-native-libs/onnxruntime or /opt/ragflow-native-libs/onnxruntime
+  onnxruntime → /home/alice/ragflow-native-libs/onnxruntime (user cache)
+  (no local onnxruntime-v1.29.0-linux-x86_64.zip; skipping sha256 check — CI seed assumed authoritative)
+✓ onnxruntime v1.29.0 static lib verified under /home/alice/ragflow-native-libs/onnxruntime/static_lib
+  onnxruntime (static) → /home/alice/ragflow-native-libs/onnxruntime/static_lib
+CGO_CFLAGS:   -I/home/alice/ragflow-native-libs/office_oxide/include/office_oxide_c
+CGO_LDFLAGS:  /home/alice/ragflow-native-libs/office_oxide/lib/v0.1.12/liboffice_oxide.a /home/alice/ragflow-native-libs/pdfium-static/lib/libpdfium.a             /home/alice/ragflow-native-libs/pdfium-static/lib/libc++.a             /home/alice/ragflow-native-libs/pdfium-static/lib/libc++abi.a             -fuse-ld=lld -Wl,--allow-multiple-definition /home/alice/ragflow-native-libs/pdf_oxide/lib/linux_amd64/v0.3.73/libpdf_oxide.a -Wl,--undefined=OrtGetApiBase -Wl,--dynamic-list=/src/.cache/ort_dynamic_list.txt  /home/alice/ragflow-native-libs/onnxruntime/static_lib/v1.29.0-2da6c6ac8165a16e/libonnxruntime.a -lstdc++ -lm -lpthread -ldl -lrt -lgcc_s -lutil -lc
+ok  	ragflow/internal/service/dataset	4.889s
+
+2026/10/26 14:33:26 [31;1m/src/internal/dao/chat_channel.go:24 [35;1mrecord not found
+[0m[33m[0.022ms] [34;1m[rows:0][0m SELECT * FROM `chat_channel` WHERE id = "chan-1" LIMIT 1
+
+2026/10/26 14:33:26 [31;1m/src/internal/dao/compilation_template_group.go:71 [35;1mrecord not found
+[0m[33m[0.028ms] [34;1m[rows:0][0m SELECT * FROM `compilation_template_group` WHERE tenant_id = "tenant-1" AND id = "global-group" AND status = "1" ORDER BY `compilation_template_group`.`id` LIMIT 1
+
+2026/10/26 14:33:26 [31;1m/src/internal/dao/compilation_template.go:112 [35;1mrecord not found
+[0m[33m[0.030ms] [34;1m[rows:0][0m SELECT * FROM `compilation_template` WHERE id = "global-template" AND status = "1" AND tenant_id = "tenant-1" ORDER BY `compilation_template`.`id` LIMIT 1
+
+2026/10/26 14:33:26 [34;1m/src/internal/dao/locktest/locktest.go:71
+[0m[35m[warn] [0mremoving callback `locktest:1` from /src/internal/dao/locktest/locktest.go:71
+
+2026/10/26 14:33:26 [34;1m/src/internal/dao/locktest/locktest.go:72
+[0m[35m[warn] [0mremoving callback `locktest:1` from /src/internal/dao/locktest/locktest.go:72
+
+2026/10/26 14:33:26 [34;1m/src/internal/dao/locktest/locktest.go:73
+[0m[35m[warn] [0mremoving callback `locktest:1` from /src/internal/dao/locktest/locktest.go:73
+
+2026/10/26 14:33:26 [34;1m/src/internal/dao/locktest/locktest.go:74
+[0m[35m[warn] [0mremoving callback `locktest:1` from /src/internal/dao/locktest/locktest.go:74
+
+2026/10/26 14:33:26 [34;1m/src/internal/dao/locktest/locktest.go:71
+[0m[35m[warn] [0mremoving callback `locktest:2` from /src/internal/dao/locktest/locktest.go:71
+
+2026/10/26 14:33:26 [34;1m/src/internal/dao/locktest/locktest.go:72
+[0m[35m[warn] [0mremoving callback `locktest:2` from /src/internal/dao/locktest/locktest.go:72
+
+2026/10/26 14:33:26 [34;1m/src/internal/dao/locktest/locktest.go:73
+[0m[35m[warn] [0mremoving callback `locktest:2` from /src/internal/dao/locktest/locktest.go:73
+
+2026/10/26 14:33:26 [34;1m/src/internal/dao/locktest/locktest.go:74
+[0m[35m[warn] [0mremoving callback `locktest:2` from /src/internal/dao/locktest/locktest.go:74
+
+2026/10/26 14:33:26 [31;1m/src/internal/dao/database_test.go:217 [35;1mconstraint failed: UNIQUE constraint failed: pipeline_operation_log.document_id, pipeline_operation_log.run_count (2067)
+[0m[33m[0.010ms] [34;1m[rows:0][0m INSERT INTO pipeline_operation_log (id, document_id, run_count) VALUES ('run-2', 'doc-1', 1)
+
+2026/10/26 14:33:26 [31;1m/src/internal/dao/database.go:337 [35;1msql: database is closed
+[0m[33m[0.000ms] [34;1m[rows:0][0m CREATE TABLE `ingestion_task` (`id` text,`user_id` text NOT NULL,`document_id` text NOT NULL,`dataset_id` text NOT NULL,`schema` longtext,`status` text NOT NULL,`component_total` integer DEFAULT 0,`pipeline_log_id` text,`create_time` integer,`create_date` datetime,`update_time` integer,`update_date` datetime,PRIMARY KEY (`id`))
+
+2026/10/26 14:33:26 [31;1m/src/internal/dao/document.go:218 [35;1mSQL logic error: no such table: document (1)
+[0m[33m[0.015ms] [34;1m[rows:0][0m SELECT count(*) FROM `document` JOIN file2document ON file2document.document_id = document.id JOIN file ON file.id = file2document.file_id WHERE document.kb_id = "kb-1"
+
+2026/10/26 14:33:26 [31;1m/src/internal/dao/document.go:510 [35;1mrecord not found
+[0m[33m[0.036ms] [34;1m[rows:0][0m SELECT * FROM `document` WHERE id = "doc1" AND kb_id = "kb2" ORDER BY `document`.`id` LIMIT 1
+
+2026/10/26 14:33:26 [31;1m/src/internal/dao/file.go:59 [35;1mrecord not found
+[0m[33m[0.026ms] [34;1m[rows:0][0m SELECT * FROM `file` WHERE id = "f-t2" AND tenant_id = "t1" ORDER BY `file`.`id` LIMIT 1
+
+2026/10/26 14:33:26 [31;1m/src/internal/dao/file.go:59 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `file` WHERE id = "f-t2" AND tenant_id = "T2" ORDER BY `file`.`id` LIMIT 1
+
+2026/10/26 14:33:26 [34;1m/src/internal/dao/fork_settings_test.go:76
+[0m[35m[warn] [0mremoving callback `test:lock-recorder:TestUpdateDocumentConfigMergesIntoTheExistingRow` from /src/internal/dao/fork_settings_test.go:76
+
+2026/10/26 14:33:26 [31;1m/src/internal/dao/fork_profile.go:26 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `fork_dataset_profile` WHERE kb_id = "missing" ORDER BY `fork_dataset_profile`.`kb_id` LIMIT 1
+
+2026/10/26 14:33:26 [31;1m/src/internal/dao/fork_profile.go:137 [35;1mrecord not found
+[0m[33m[0.021ms] [34;1m[rows:0][0m SELECT * FROM `fork_document_config` WHERE doc_id = "doc-2" ORDER BY `fork_document_config`.`doc_id` LIMIT 1
+
+2026/10/26 14:33:26 [31;1m/src/internal/dao/fork_profile.go:26 [35;1mrecord not found
+[0m[33m[0.023ms] [34;1m[rows:0][0m SELECT * FROM `fork_dataset_profile` WHERE kb_id = "kb-1" ORDER BY `fork_dataset_profile`.`kb_id` LIMIT 1
+
+2026/10/26 14:33:26 [31;1m/src/internal/dao/fork_profile.go:137 [35;1mrecord not found
+[0m[33m[0.024ms] [34;1m[rows:0][0m SELECT * FROM `fork_document_config` WHERE doc_id = "doc-1" ORDER BY `fork_document_config`.`doc_id` LIMIT 1
+
+2026/10/26 14:33:26 [31;1m/src/internal/dao/fork_profile.go:26 [35;1mrecord not found
+[0m[33m[0.020ms] [34;1m[rows:0][0m SELECT * FROM `fork_dataset_profile` WHERE kb_id = "missing" ORDER BY `fork_dataset_profile`.`kb_id` LIMIT 1
+
+2026/10/26 14:33:26 [31;1m/src/internal/dao/fork_profile.go:26 [35;1mrecord not found
+[0m[33m[0.019ms] [34;1m[rows:0][0m SELECT * FROM `fork_dataset_profile` WHERE kb_id = "kb-1" ORDER BY `fork_dataset_profile`.`kb_id` LIMIT 1
+
+2026/10/26 14:33:26 [31;1m/src/internal/dao/fork_profile.go:26 [35;1mrecord not found
+[0m[33m[0.019ms] [34;1m[rows:0][0m SELECT * FROM `fork_dataset_profile` WHERE kb_id = "kb-none" ORDER BY `fork_dataset_profile`.`kb_id` LIMIT 1
+
+2026/10/26 14:33:26 [34;1m/src/internal/dao/fork_settings_test.go:76
+[0m[35m[warn] [0mremoving callback `test:lock-recorder:TestUpdateConfigLocksTheProfileAndWritesTheFullConfig` from /src/internal/dao/fork_settings_test.go:76
+
+2026/10/26 14:33:26 [34;1m/src/internal/dao/fork_settings_test.go:76
+[0m[35m[warn] [0mremoving callback `test:lock-recorder:TestSnapshotDocumentConfigWritesTheFullDatasetConfig` from /src/internal/dao/fork_settings_test.go:76
+--- FAIL: TestForkSettingsBackfill (0.01s)
+    fork_settings_test.go:306: skipped datasets were written: audio {"enable_vision_rag":false,"image_context_size":0,"llm_id":"chat@factory","table_context_size":0,"tenant_vision_retrieval_id":null,"vision_answer_expansion":false,"vision_batch_size":8,"vision_candidate_k":128,"vision_page_dpi":144,"vision_retrieval_id":null,"vision_rrf_k":60,"vision_rrf_weights":"0.25,0.10,0.65","vision_sparse_mode":"sentence_transformers","vision_sparse_model_id":"naver/splade-v3-distilbert","vision_sparse_topk":24,"vision_topk":20,"x":1}, orphan {}
+
+2026/10/26 14:33:26 [34;1m/src/internal/dao/locktest/locktest.go:71
+[0m[35m[warn] [0mremoving callback `locktest:3` from /src/internal/dao/locktest/locktest.go:71
+
+2026/10/26 14:33:26 [34;1m/src/internal/dao/locktest/locktest.go:72
+[0m[35m[warn] [0mremoving callback `locktest:3` from /src/internal/dao/locktest/locktest.go:72
+
+2026/10/26 14:33:26 [34;1m/src/internal/dao/locktest/locktest.go:73
+[0m[35m[warn] [0mremoving callback `locktest:3` from /src/internal/dao/locktest/locktest.go:73
+
+2026/10/26 14:33:26 [34;1m/src/internal/dao/locktest/locktest.go:74
+[0m[35m[warn] [0mremoving callback `locktest:3` from /src/internal/dao/locktest/locktest.go:74
+
+2026/10/26 14:33:26 [34;1m/src/internal/dao/fork_settings_test.go:447
+[0m[35m[warn] [0mremoving callback `test:backfill-statements` from /src/internal/dao/fork_settings_test.go:447
+
+2026/10/26 14:33:26 [31;1m/src/internal/dao/ingestion_parser_config_migration.go:315 [35;1mconstraint failed: forced parser config update failure (1811)
+[0m[33m[0.046ms] [34;1m[rows:0][0m UPDATE `knowledgebase` SET `update_date`="2026-10-26 14:33:26",`update_time`=1793025206862,`parser_config`="{""Extractor:AutoExtractDefault"":{""keywords"":{""top_n"":8}},""GeneralChunker:SixApplesFall"":{""chunk_token_size"":256,""delimiters"":[""\n""],""image_context_size"":20,""overlapped_percent"":0.29,""table_context_size"":10},""Parser:HipSignsRhyme"":{""pdf"":{""pages"":[[1,3]],""parse_method"":""plain_text""}},""Tokenizer:LegalReadersDecide"":{""filename_embd_weight"":0.2}}" WHERE id = "row-b"
+
+2026/10/26 14:33:26 [31;1m/src/internal/dao/ingestion_parser_config_migration.go:315 [35;1mconstraint failed: forced parser config update failure (1811)
+[0m[33m[0.040ms] [34;1m[rows:0][0m UPDATE `document` SET `update_date`="2026-10-26 14:33:26",`update_time`=1793025206867,`parser_config`="{""Extractor:AutoExtractDefault"":{""keywords"":{""top_n"":8}},""GeneralChunker:SixApplesFall"":{""chunk_token_size"":256,""delimiters"":[""\n""],""image_context_size"":20,""overlapped_percent"":0.29,""table_context_size"":10},""Parser:HipSignsRhyme"":{""pdf"":{""pages"":[[1,3]],""parse_method"":""plain_text""}},""Tokenizer:LegalReadersDecide"":{""filename_embd_weight"":0.2}}" WHERE id = "row-b"
+
+2026/10/26 14:33:26 [31;1m/src/internal/dao/ingestion_task_test.go:169 [35;1mduplicated key not allowed
+[0m[33m[0.030ms] [34;1m[rows:0][0m INSERT INTO `ingestion_task` (`id`,`user_id`,`document_id`,`dataset_id`,`schema`,`status`,`component_total`,`pipeline_log_id`,`create_time`,`create_date`,`update_time`,`update_date`) VALUES ("task-2","user-1","doc-1","kb-1",NULL,"CREATED",0,NULL,1793025206873,"2026-10-26 14:33:26",1793025206873,"2026-10-26 14:33:26")
+
+2026/10/26 14:33:26 [31;1m/src/internal/dao/kb.go:379 [35;1mrecord not found
+[0m[33m[0.069ms] [34;1m[rows:0][0m SELECT * FROM `knowledgebase` WHERE id = "invalid" AND status = "1" ORDER BY `knowledgebase`.`id` LIMIT 1
+
+2026/10/26 14:33:26 [31;1m/src/internal/dao/kb.go:379 [35;1mrecord not found
+[0m[33m[0.072ms] [34;1m[rows:0][0m SELECT * FROM `knowledgebase` WHERE id = "missing" AND status = "1" ORDER BY `knowledgebase`.`id` LIMIT 1
+
+2026/10/26 14:33:26 [31;1m/src/internal/dao/kb.go:379 [35;1mrecord not found
+[0m[33m[0.066ms] [34;1m[rows:0][0m SELECT * FROM `knowledgebase` WHERE id = "missing" AND status = "1" ORDER BY `knowledgebase`.`id` LIMIT 1
+
+2026/10/26 14:33:26 [31;1m/src/internal/dao/kb.go:379 [35;1msql: database is closed
+[0m[33m[0.003ms] [34;1m[rows:0][0m SELECT * FROM `knowledgebase` WHERE id = "private" AND status = "1" ORDER BY `knowledgebase`.`id` LIMIT 1
+
+2026/10/26 14:33:26 [31;1m/src/internal/dao/kb.go:379 [35;1msql: database is closed
+[0m[33m[0.002ms] [34;1m[rows:0][0m SELECT * FROM `knowledgebase` WHERE id = "private" AND status = "1" ORDER BY `knowledgebase`.`id` LIMIT 1
+
+2026/10/26 14:33:26 [31;1m/src/internal/dao/user_tenant.go:91 [35;1mSQL logic error: no such table: tenant (1)
+[0m[33m[0.018ms] [34;1m[rows:0][0m SELECT count(*) FROM `user_tenant` INNER JOIN tenant ON tenant.id = user_tenant.tenant_id WHERE user_tenant.tenant_id = "owner" AND user_tenant.user_id = "member" AND user_tenant.status = "1" AND user_tenant.role = "normal" AND tenant.status = "1"
+
+2026/10/26 14:33:26 [31;1m/src/internal/dao/user_tenant.go:91 [35;1mSQL logic error: no such table: tenant (1)
+[0m[33m[0.014ms] [34;1m[rows:0][0m SELECT count(*) FROM `user_tenant` INNER JOIN tenant ON tenant.id = user_tenant.tenant_id WHERE user_tenant.tenant_id = "owner" AND user_tenant.user_id = "member" AND user_tenant.status = "1" AND user_tenant.role = "normal" AND tenant.status = "1"
+
+2026/10/26 14:33:26 [31;1m/src/internal/dao/langfuse.go:42 [35;1mrecord not found
+[0m[33m[0.029ms] [34;1m[rows:0][0m SELECT * FROM `tenant_langfuse` WHERE tenant_id = "missing" ORDER BY `tenant_langfuse`.`tenant_id` LIMIT 1
+
+2026/10/26 14:33:26 [31;1m/src/internal/dao/memory_task.go:59 [35;1mconstraint failed: UNIQUE constraint failed: memory_task.task_id (1555)
+[0m[33m[0.052ms] [34;1m[rows:0][0m INSERT INTO `memory_task` (`task_id`,`memory_id`,`source_id`,`input`,`state`,`extraction`,`attempt_count`,`lease_owner`,`last_error`,`create_time`,`create_date`,`update_time`,`update_date`) VALUES ("task-1","memory-1",42,"{""user_id"":""user-1"",""user_input"":""remember this""}","pending",NULL,0,"","",1793025206959,"2026-10-26 14:33:26",1793025206959,"2026-10-26 14:33:26") RETURNING `next_retry_at`,`lease_expires_at`
+
+2026/10/26 14:33:26 [31;1m/src/internal/dao/memory_task.go:285 [35;1mconstraint failed: forced progress update failure (1811)
+[0m[33m[0.032ms] [34;1m[rows:0][0m UPDATE `task` SET `update_date`="2026-10-26 14:33:26",`update_time`=1793025206967,`progress`=1,`progress_msg`="complete" WHERE id = "task-completion-failure"
+
+2026/10/26 14:33:27 [31;1m/src/internal/dao/tenant.go:96 [35;1mrecord not found
+[0m[33m[0.034ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-inactive" AND status = "1" ORDER BY `tenant`.`id` LIMIT 1
+FAIL
+FAIL	ragflow/internal/dao	1.018s
+?   	ragflow/internal/dao/locktest	[no test files]
+ok  	ragflow/internal/dao/transaction	0.003s
+FAIL

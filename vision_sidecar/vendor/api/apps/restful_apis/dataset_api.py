@@ -33,6 +33,7 @@ from api.utils.validation_utils import (
     validate_and_parse_request_args,
 )
 from common.constants import RetCode
+from rag.nlp import search as rag_search  # aliased: the route below is named `search`
 
 
 @manager.route("/datasets/tags/aggregation", methods=["GET"])  # noqa: F821
@@ -148,6 +149,13 @@ async def create(tenant_id: str = None):
     req, err = await validate_and_parse_json_request(request, CreateDatasetReq)
     if err is not None:
         return get_error_argument_result(err)
+    # Fork (F-SET-15): only the parser_config keys the client sent may override the
+    # chunk method's and the environment's defaults (get_parser_config). The full dump
+    # carried every ParserConfig default, e.g. vision_sparse_mode="off" over
+    # VISION_SPARSE_MODE, for any create that sent a partial parser_config.
+    sent, _ = await validate_and_parse_json_request(request, CreateDatasetReq, exclude_unset=True)
+    if req.get("parser_config") is not None:
+        req["parser_config"] = (sent or {}).get("parser_config")
 
     try:
         if not tenant_id:
@@ -537,11 +545,24 @@ async def search_datasets(tenant_id):
     req, err = await validate_and_parse_json_request(request, SearchDatasetsReq)
     if err is not None:
         return get_error_argument_result(err)
-    success, result = await dataset_api_service.search_datasets(tenant_id, req)
-    if success:
-        return get_result(data=result)
-    else:
-        return get_error_data_result(message=result)
+    # RC-21 (invariant 197): one fallback record per request, closed when the route returns.
+    rerank_record = rag_search.begin_rerank_fallback_record()
+    try:
+        success, result = await dataset_api_service.search_datasets(tenant_id, req)
+        if success:
+            return _search_result(result)
+        else:
+            return get_error_data_result(message=result)
+    finally:
+        rag_search.end_rerank_fallback_record(rerank_record)
+
+
+def _search_result(result):
+    """The retrieval-test success envelope; a top-level marker when the reranker fell back to the fused order."""
+    if rag_search.rerank_fallbacks():
+        # Beside code/data on a success only, never inside data (invariant 197).
+        return {"code": RetCode.SUCCESS, "data": result, "rerank_fallback": True}
+    return get_result(data=result)
 
 
 @manager.route("/datasets/<dataset_id>/search", methods=["POST"])  # noqa: F821
@@ -564,10 +585,11 @@ async def search(tenant_id, dataset_id):
     if err is not None:
         return get_error_argument_result(err)
     req["dataset_ids"] = [dataset_id]
+    rerank_record = rag_search.begin_rerank_fallback_record()
     try:
         success, result = await dataset_api_service.search_datasets(tenant_id, req)
         if success:
-            return get_result(data=result)
+            return _search_result(result)
         else:
             return get_error_data_result(message=result)
     except Exception as e:
@@ -575,6 +597,8 @@ async def search(tenant_id, dataset_id):
         if "not_found" in str(e):
             return get_error_data_result(message="No chunk found! Check the chunk status please!")
         return get_error_data_result(message="Internal server error")
+    finally:
+        rag_search.end_rerank_fallback_record(rerank_record)
 
 
 @manager.route("/datasets/<dataset_id>/graph", methods=["GET"])  # noqa: F821

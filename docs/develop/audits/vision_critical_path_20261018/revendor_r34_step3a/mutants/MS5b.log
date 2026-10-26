@@ -1,0 +1,21 @@
+test_an_error_answer_is_neither_served_nor_written (test_canonical_index_chat.CacheAdapterTests.test_an_error_answer_is_neither_served_nor_written) ... FAIL
+
+======================================================================
+FAIL: test_an_error_answer_is_neither_served_nor_written (test_canonical_index_chat.CacheAdapterTests.test_an_error_answer_is_neither_served_nor_written)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-1000/-home-jo-rf-ragflow-go/bfdc8f57-7092-4f0b-9631-ca6d66d082f9/scratchpad/mut/sc/MS5b/test_canonical_index_chat.py", line 484, in test_an_error_answer_is_neither_served_nor_written
+    self.assertEqual([method for method, _ in self.gateway.calls], ["GET"], "no PUT for an error answer")
+AssertionError: Lists differ: ['GET', 'PUT'] != ['GET']
+
+First list contains 1 additional elements.
+First extra element 1:
+'PUT'
+
+- ['GET', 'PUT']
++ ['GET'] : no PUT for an error answer
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+FAILED (failures=1)

@@ -1,0 +1,5 @@
+		merged := copyObject(w.Config)
+		for k, v := range storedObj {
+			merged[k] = deepCopy(v)
+		}
+		w.Config = merged

@@ -26,6 +26,7 @@ silently indexed.
 
 from __future__ import annotations
 
+import logging
 import os
 import re
 import shutil
@@ -176,6 +177,18 @@ def normalize_language(language: Any) -> str | None:
         if canonical.lower() == lower:
             return canonical
     return LANGUAGE_ALIASES.get(lower)
+
+
+def dataset_language_hint(language_hint: Any) -> str | None:
+    """The OCR hint taken from a dataset's UI language.
+
+    Fork (F-OCR-3): "Chinese" names no variant, so it must not settle simplified vs
+    traditional; the alias maps it to zh-Hans, which skipped OCR_REVIEW_REQUIRED for
+    every Han document of a Chinese dataset. An explicit OCR language still does.
+    """
+    if isinstance(language_hint, str) and language_hint.strip().lower() == "chinese":
+        return None
+    return normalize_language(language_hint)
 
 
 def _stratified_indices(length: int, limit: int = 3) -> tuple[int, ...]:
@@ -544,6 +557,34 @@ def _probe_text_for_script(
     return text
 
 
+def _ocr_mean_confidence(
+    images: list[Image.Image],
+    sampled_pages: tuple[int, ...],
+    language: str,
+) -> float:
+    """Mean Tesseract word confidence of the sampled pages read as ``language`` alone.
+
+    Fork (F-OCR-1): the comparative signal for an image-script override. Pages read
+    in the language they are really written in score clearly higher than the same
+    pages read in a wrong script's model.
+    """
+    tesseract_language = CANONICAL_TO_TESSERACT[language]
+    confidences: list[float] = []
+    for page_no in sampled_pages:
+        stdout, _ = _run_tesseract(images[page_no - 1], ("-l", tesseract_language, "--psm", "6", "tsv"))
+        for line in stdout.splitlines()[1:]:
+            fields = line.split("\t")
+            if len(fields) < 12 or not fields[11].strip():
+                continue
+            try:
+                confidence = float(fields[10])
+            except ValueError:
+                continue
+            if confidence >= 0:
+                confidences.append(confidence)
+    return sum(confidences) / len(confidences) if confidences else 0.0
+
+
 def _tesseract_languages(language: str) -> tuple[str, ...]:
     primary = CANONICAL_TO_TESSERACT[language]
     if primary == "eng":
@@ -565,7 +606,7 @@ def resolve_ocr_language(
     normalized_config = config if isinstance(config, dict) else {}
     mode = str(normalized_config.get("mode") or "auto").lower()
     scan_policy = str(normalized_config.get("scan_policy") or "auto").lower()
-    hint = normalize_language(language_hint)
+    hint = dataset_language_hint(language_hint)
 
     if scan_policy == "never":
         return OcrResolution(
@@ -661,18 +702,35 @@ def resolve_ocr_language(
                     image_script,
                     hint,
                 )
-            return OcrResolution(
-                language=image_language,
-                tesseract_languages=_tesseract_languages(image_language),
-                source="image_script_override",
-                confidence=min(
-                    image_script_confidence,
-                    image_language_confidence,
-                ),
-                script=image_script,
-                force_full_page_ocr=True,
-                do_ocr=True,
-                sampled_pages=absolute_samples,
+            # Fork (F-OCR-1): OSD alone named Arabic on English books (confidence >= 1.0 on
+            # one sample) and discarded a correct text layer. The override needs a second,
+            # comparative signal: the sampled pages must read better in the detected
+            # language than in the text layer's language.
+            try:
+                claimed_quality = _ocr_mean_confidence(detection_images, relative_samples, image_language)
+                native_quality = _ocr_mean_confidence(detection_images, relative_samples, text_language)
+            except OcrLanguageReviewRequired as exc:
+                claimed_quality, native_quality = 0.0, 0.0
+                logging.warning("OCR: image-script override could not be corroborated (%s); keeping the text layer", exc)
+            if claimed_quality > native_quality:
+                return OcrResolution(
+                    language=image_language,
+                    tesseract_languages=_tesseract_languages(image_language),
+                    source="image_script_override",
+                    confidence=min(
+                        image_script_confidence,
+                        image_language_confidence,
+                    ),
+                    script=image_script,
+                    force_full_page_ocr=True,
+                    do_ocr=True,
+                    sampled_pages=absolute_samples,
+                )
+            logging.warning(
+                "OCR: OSD named %s (confidence %.2f, pages %s) but the pages read better as %s "
+                "(word confidence %.1f vs %.1f as %s); keeping the text layer",
+                image_script, image_script_confidence, absolute_samples, text_language,
+                native_quality, claimed_quality, image_language,
             )
 
         return OcrResolution(

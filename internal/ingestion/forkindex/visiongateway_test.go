@@ -615,15 +615,70 @@ func TestVisionUpsertChecks(t *testing.T) {
 			t.Fatalf("region unit refused without a put: %d %s", code, body)
 		}
 	})
-	t.Run("vision availability is not the text availability", func(t *testing.T) {
+}
+
+// TestVisionUpsertCarriesDisabledDocumentAvailability pins F-V-1
+// (task_executor.py run_vision_sidecar): a document disabled when its vision
+// points are written has them stored with available_int 0, an enabled one
+// with 1; the other value is refused before Qdrant.
+func TestVisionUpsertCarriesDisabledDocumentAvailability(t *testing.T) {
+	page1, _, _, _ := unitHashes("doc1")
+	for _, enabled := range []bool{false, true} {
 		attempt := visionAttempt("none")
-		attempt.DocEnabled = false
-		off := newVisionHarness(t, attempt)
-		off.putImage(t, page1)
-		if code, body := off.request(t, http.MethodPut, visionPoints, upsertBody(t, visionPoint(page1, nil))); code != 200 {
-			t.Fatalf("mirror of F-V-1 refused: %d %s", code, body)
+		attempt.DocEnabled = enabled
+		admitted, refused := 0, 1
+		if enabled {
+			admitted, refused = 1, 0
 		}
-	})
+		h := newVisionHarness(t, attempt)
+		h.putImage(t, page1)
+		wrong := visionPoint(page1, func(p map[string]any) { payloadOf(p)["available_int"] = refused })
+		if code, _ := h.request(t, http.MethodPut, visionPoints, upsertBody(t, wrong)); code/100 == 2 {
+			t.Fatalf("enabled %v: available_int %d admitted", enabled, refused)
+		}
+		if len(h.qdrant.requests) != 0 {
+			t.Fatalf("enabled %v: the refused upsert reached Qdrant", enabled)
+		}
+		right := visionPoint(page1, func(p map[string]any) { payloadOf(p)["available_int"] = admitted })
+		if code, body := h.request(t, http.MethodPut, visionPoints, upsertBody(t, right)); code != 200 {
+			t.Fatalf("enabled %v: available_int %d refused: %d %s", enabled, admitted, code, body)
+		}
+	}
+}
+
+// TestVisionFilterIndexes pins inv-200 on the vision collection
+// (qdrant_conn.py VISION_FILTER_INDEX_FIELDS, ensure_filter_indexes): each
+// filter index with its schema is admitted; another schema, a text-only
+// field and the text marker are refused before Qdrant.
+func TestVisionFilterIndexes(t *testing.T) {
+	index := "/qdrant/collections/" + visionTestCollection + "/index?wait=true"
+	h := newVisionHarness(t, visionAttempt("none"))
+	for field, schema := range visionFilterIndexes {
+		if code, body := h.request(t, http.MethodPut, index, []byte(fmt.Sprintf(`{"field_name":%q,"field_schema":%q}`, field, schema))); code != 200 {
+			t.Errorf("%s %s refused: %d %s", field, schema, code, body)
+		}
+	}
+	if len(h.qdrant.requests) != len(visionFilterIndexes) {
+		t.Fatalf("forwarded %d of %d", len(h.qdrant.requests), len(visionFilterIndexes))
+	}
+	if len(visionFilterIndexes) != 6 {
+		t.Fatalf("vision filter indexes = %v; the fork has 6", visionFilterIndexes)
+	}
+	for name, body := range map[string]string{
+		"kb_id as integer":                 `{"field_name":"kb_id","field_schema":"integer"}`,
+		"available_int as keyword":         `{"field_name":"available_int","field_schema":"keyword"}`,
+		"vision_context_only_b as keyword": `{"field_name":"vision_context_only_b","field_schema":"keyword"}`,
+		"a text-only field":                `{"field_name":"compile_kwd","field_schema":"keyword"}`,
+		"an unknown field":                 `{"field_name":"tenant_id","field_schema":"keyword"}`,
+		"an extra key":                     `{"field_name":"kb_id","field_schema":"keyword","x":1}`,
+	} {
+		if code, _ := h.request(t, http.MethodPut, index, []byte(body)); code/100 == 2 {
+			t.Errorf("%s admitted", name)
+		}
+	}
+	if len(h.qdrant.requests) != len(visionFilterIndexes) {
+		t.Fatalf("a refused index reached Qdrant")
+	}
 }
 
 func TestVisionDeleteOnlyJournalled(t *testing.T) {

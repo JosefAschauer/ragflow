@@ -253,7 +253,7 @@ class Agent(LLM, ToolBase):
 
         self._append_system_prompt(msg, schema_prompt)
         _logger.debug("[Agent] Calling LLM with %d messages, has_schema=%s", len(msg), bool(schema_prompt))
-        ans = await self._generate_async(msg)
+        ans = await self._generate_async(msg, cites=self._answer_cites())
 
         if ans.find("**ERROR**") >= 0:
             logging.error(f"Agent._chat got error. response: {ans}")
@@ -312,7 +312,9 @@ class Agent(LLM, ToolBase):
             cited = True
 
         answer = ""
-        async for delta in self._generate_streamly(msg):
+        # The prompt from `_prepare_prompt_variables` already carries `citation_prompt` whenever the run cites,
+        # so the draft is a citing request even when the history is too long for the `cited` append above.
+        async for delta in self._generate_streamly(msg, cites=self._answer_cites()):
             if self.check_if_canceled("Agent streaming"):
                 return
             if delta.find("**ERROR**") >= 0:
@@ -363,7 +365,8 @@ class Agent(LLM, ToolBase):
             separator="\n\n",
             budget_is_exact=True,
         )
-        async for delta_ans in self._generate_streamly([{"role": "system", "content": citation_plus("\n\n".join(formated_refer))}, {"role": "user", "content": text}]):
+        # The rewrite copies the answer verbatim and adds markers: a citing request (invariant 194).
+        async for delta_ans in self._generate_streamly([{"role": "system", "content": citation_plus("\n\n".join(formated_refer))}, {"role": "user", "content": text}], cites=True):
             yield delta_ans
 
     def _collect_tool_artifact_markdown(self, existing_text: str = "") -> str:

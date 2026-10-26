@@ -19,7 +19,7 @@ from rag.utils.sections import (
     heading_key,
     numbered_section_refs,
     outline_nodes,
-    owning_node_index,
+    owning_span,
     section_members,
     split_heading,
 )
@@ -69,7 +69,7 @@ def test_outline_nodes_requires_the_page_bearing_form():
 
 def test_sibling_headings_pair_in_reading_order():
     anchors = align_page_anchors([n for n in NODES if n["page"] == 21], PAGES[21])
-    assert {o: c["chunk_id"] for o, c in anchors.items()} == {3: "ha", 4: "h52", 5: "hp2", 6: "ha2"}
+    assert {o: u.chunk["chunk_id"] for o, u in anchors.items()} == {3: "ha", 4: "h52", 5: "hp2", 6: "ha2"}
 
 
 def test_inline_bookmark_without_heading_chunk_does_not_shift_neighbours():
@@ -78,7 +78,7 @@ def test_inline_bookmark_without_heading_chunk_does_not_shift_neighbours():
              node(3, "Applications:", 3, 22), node(4, "Alcohol", 2, 22), node(5, "Applications", 3, 22)]
     chunks = [ck("s", 22, 1, "5.4 Syrups"), ck("a1", 22, 2, "Applications"), ck("d", 22, 3, "5.6 Distilled"),
               ck("x", 22, 4, "Applications: text runs on"), ck("al", 22, 5, "5.7 Alcohol"), ck("a3", 22, 6, "Applications")]
-    anchors = {o: c["chunk_id"] for o, c in align_page_anchors(nodes, chunks).items()}
+    anchors = {o: u.chunk["chunk_id"] for o, u in align_page_anchors(nodes, chunks).items()}
     assert anchors == {0: "s", 1: "a1", 2: "d", 4: "al", 5: "a3"}          # node 3 stays unanchored
 
 
@@ -87,7 +87,7 @@ def test_ambiguous_or_unordered_headings_are_not_anchored():
     assert align_page_anchors([node(0, "Notes", 2, 5), node(1, "Notes", 2, 5)], [ck("n1", 5, 1, "Notes")]) == {}
     no_order = [ck("a", 5, None, "Alpha"), ck("b1", 5, None, "Beta"), ck("b2", 5, None, "Beta")]
     anchors = align_page_anchors([node(0, "Alpha", 1, 5), node(1, "Beta", 1, 5), node(2, "Beta", 1, 5)], no_order)
-    assert {o: c["chunk_id"] for o, c in anchors.items()} == {0: "a"}
+    assert {o: u.chunk["chunk_id"] for o, u in anchors.items()} == {0: "a"}
 
 
 def test_whole_section_keeps_subsections_and_stops_at_the_next_sibling():
@@ -114,12 +114,13 @@ def test_unresolved_instead_of_approximate():
     assert section_members("d1", NODES, 7, PAGES, whole_section=True).members == []
 
 
-def test_owning_node_is_the_last_anchor_before_the_chunk():
-    assert owning_node_index(NODES, ck("fact2", 21, 156, "Pour"), PAGES) == 2           # Decoctions > Preparation
-    assert owning_node_index(NODES, ck("pow", 21, 171, "Ground"), PAGES) == 5           # Powders > Preparation
-    assert owning_node_index(NODES, ck("hp", 20, 153, "Preparation"), PAGES) == 2          # a heading owns itself
-    assert owning_node_index(NODES, ck("front", 19, 3, "Preface"), PAGES) is None
-    assert owning_node_index(NODES, ck("child", 21, None, "x"), PAGES) is None
+def test_owning_span_is_the_last_anchor_before_the_chunk_on_atomic_chunks():
+    # an atomic chunk lies in exactly one segment: the span is that segment (invariant 201 keeps 162's answer)
+    assert owning_span(NODES, ck("fact2", 21, 156, "Pour"), PAGES) == (2, 2)           # Decoctions > Preparation
+    assert owning_span(NODES, ck("pow", 21, 171, "Ground"), PAGES) == (5, 5)           # Powders > Preparation
+    assert owning_span(NODES, ck("hp", 20, 153, "Preparation"), PAGES) == (2, 2)       # a heading owns itself
+    assert owning_span(NODES, ck("front", 19, 3, "Preface"), PAGES) is None
+    assert owning_span(NODES, ck("child", 21, None, "x"), PAGES) is None
 
 
 def test_numbered_section_refs_are_structural():

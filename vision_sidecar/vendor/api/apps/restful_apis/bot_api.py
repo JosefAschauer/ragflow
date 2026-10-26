@@ -352,6 +352,8 @@ async def ask_about_embedded(tenant_id=None):
 @add_tenant_id_to_kwargs
 @validate_request("kb_id", "question")
 async def retrieval_test_embedded(tenant_id=None):
+    from rag.nlp import search
+
     req = await get_request_json()
     page = validate_rest_api_page(req.get("page", DEFAULT_PAGE))
     size = validate_rest_api_page_size(req.get("page_size", req.get("size", DEFAULT_PAGE_SIZE)))
@@ -482,14 +484,22 @@ async def retrieval_test_embedded(tenant_id=None):
 
         ranks["labels"] = labels
 
+        if search.rerank_fallbacks():
+            # RC-21 (invariant 197): the reranker failed and the fused order was answered; the
+            # marker sits beside code/data on a success only, never inside data.
+            return {"code": RetCode.SUCCESS, "message": "success", "data": ranks, "rerank_fallback": True}
         return get_json_result(data=ranks)
 
+    # One fallback record per request, closed when the route returns.
+    rerank_record = search.begin_rerank_fallback_record()
     try:
         return await _retrieval()
     except Exception as e:
         if "not_found" in str(e):
             return get_json_result(data=False, message="No chunk found! Check the chunk status please!", code=RetCode.DATA_ERROR)
         return server_error_response(e)
+    finally:
+        search.end_rerank_fallback_record(rerank_record)
 
 
 @manager.route("/searchbots/related_questions", methods=["POST"])  # noqa: F821

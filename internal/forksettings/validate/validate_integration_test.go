@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -77,20 +78,20 @@ func TestIntegrationRealValidator(t *testing.T) {
 	if a.OK || a.Message != "Field: <dataset_id> - Message: <Invalid UUID format> - Value: <bad>" {
 		t.Errorf("path id: %+v", a)
 	}
-	// F-SET-3: the model validator runs on the partial request.
+	// F-SET-3: the vision selection is checked on the merged config (Go), not on the partial request.
 	a = run(t, c, DatasetUpdate, `{"parser_config":{"enable_vision_rag":true}}`, id)
-	if a.OK || a.Stage != StageRequest || a.Message != "Field: <parser_config> - Message: <Value error, vision_retrieval_id "+
-		"or tenant_vision_retrieval_id is required when enable_vision_rag is true> - Value: <{'enable_vision_rag': True}>" {
-		t.Errorf("partial model validator: %+v", a)
+	if !a.OK || compact(t, a.Dump) != `{"parser_config":{"enable_vision_rag":true}}` {
+		t.Errorf("partial update with vision on: %+v %s", a, a.Dump)
 	}
-	// Top-level ext: admitted keys validated, others refused by name.
-	a = run(t, c, DatasetCreate, `{"name":"x","ext":{"description":"d"}}`, "")
-	if !a.OK || compact(t, a.Ext) != `{"description":"d"}` {
-		t.Errorf("ext admitted: %+v", a)
+	// Top-level ext: the dump's envelope as validated; Go applies _dataset_ext_fields (inv-176).
+	a = run(t, c, DatasetCreate, `{"name":"x","ext":{"similarity_threshold":0.5,"tenant_id":"t"}}`, "")
+	if !a.OK || compact(t, a.Ext) != `{"similarity_threshold":0.5,"tenant_id":"t"}` || strings.Contains(compact(t, a.Dump), `"ext"`) {
+		t.Errorf("ext envelope: %+v", a)
 	}
-	a = run(t, c, DatasetCreate, `{"name":"x","ext":{"tenant_id":"t"}}`, "")
-	if a.OK || a.Stage != StageExt || a.RefusedKey != "tenant_id" || a.Reason != "unknown_field" {
-		t.Errorf("ext refused: %+v", a)
+	// F-SET-15: the create dump's parser_config holds only the sent keys.
+	a = run(t, c, DatasetCreate, `{"name":"x","parser_config":{"chunk_token_num":256}}`, "")
+	if !a.OK || !strings.Contains(compact(t, a.Dump), `"parser_config":{"chunk_token_num":256}`) {
+		t.Errorf("create parser_config: %+v %s", a, a.Dump)
 	}
 	// Document PATCH: the normalised raw body and the model's attributes.
 	a = run(t, c, DocumentUpdate, `{"progress":1,"parser_config":{"raptor":{"threshold":0.2}}}`, "")

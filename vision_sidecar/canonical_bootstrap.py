@@ -444,6 +444,7 @@ def load_chunk_service(request, capture, metadata, progress):
             raise BoundaryError("executor_origin")
     # The refactored outline write imports its own service binding.
     chunk_builder.DocMetadataService = metadata
+    from rag.nlp import rag_tokenizer
     async def build(binary):
         # Same construction as TaskManager.run_refactored_task, stopping at the
         # chunk set: no TaskHandler, embedding, insert or progress persistence.
@@ -454,6 +455,9 @@ def load_chunk_service(request, capture, metadata, progress):
                                                kg=executor.kg_limiter),
             callbacks=task_context.TaskCallbacks(progress=progress, has_canceled=executor.has_canceled),
             recording_context=recording_context.get_recording_context())
+        # TaskHandler.handle's first step (task_handler.py:218-220, F-Q-15): the task's language
+        # for every tokenisation of the chunking (the title's included, rag/app/naive.py:1182).
+        rag_tokenizer.tokenizer.set_language(context.language)
         return await chunk_service.ChunkService(context).build_chunks(binary)
     return build, provenance
 

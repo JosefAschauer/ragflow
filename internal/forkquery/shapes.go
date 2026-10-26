@@ -921,32 +921,38 @@ func checkRetrieve(body any) error {
 	return nil
 }
 
-// checkNeighbourFetch admits get_points_payloads as _expand_visual_neighbors
-// and the answer path's _hydrate_group_members call it on a vision collection
-// (S25): point ids, payload only, no filter. The ids are the relation rows'
-// other endpoints or a group's members, so the answer is checked against the
-// delegation's datasets and documents instead.
-func checkNeighbourFetch(body any) error {
+// checkNeighbourFetch admits the by-id reads of a vision collection: point
+// ids, payload, no filter. get_points_payloads, as _expand_visual_neighbors and
+// the answer path's _hydrate_group_members call it (S25), sends no vector;
+// retrieve_vision_vectors, patch grounding's read of the hits' late-interaction
+// vectors (A4, inv-206, qdrant_conn.py:1337-1363), sends exactly the
+// vision_late vector, which it reports with lateVectors. The ids are relation
+// rows' other endpoints, a group's members or the answer's hits, so the answer
+// is checked against the delegation's datasets and documents instead.
+func checkNeighbourFetch(body any) (lateVectors bool, err error) {
 	top, err := requireKeys(body, []string{"ids", "with_payload", "with_vector"})
 	if err != nil {
-		return err
+		return false, err
 	}
 	ids, ok := top["ids"].([]any)
 	if !ok || len(ids) == 0 {
-		return refuse(RefusalBody)
+		return false, refuse(RefusalBody)
 	}
 	for _, id := range ids {
 		if err := checkPointID(id); err != nil {
-			return err
+			return false, err
 		}
 	}
 	if !isTrue(top["with_payload"]) {
-		return refuse(RefusalBody)
+		return false, refuse(RefusalBody)
 	}
-	if !isFalse(top["with_vector"]) {
-		return refuse(RefusalWithVector)
+	switch {
+	case isFalse(top["with_vector"]):
+		return false, nil
+	case reflect.DeepEqual(top["with_vector"], []any{visionLateVector}):
+		return true, nil
 	}
-	return nil
+	return false, refuse(RefusalWithVector)
 }
 
 // checkPointID admits a Qdrant point id: a non-empty string (uuid) or an

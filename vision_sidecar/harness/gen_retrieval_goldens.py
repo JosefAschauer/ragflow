@@ -43,10 +43,11 @@ one process with the store, the world database, the connection and the `Dealer` 
 per case; `--reverse` runs the cases in reverse order (the output keeps the declared order) to show that no case
 depends on another. test_retrieval_goldens.py regenerates forward, reversed and under two other seeds. Output:
 sorted keys, ASCII, no timestamps; synthetic ids written as <NAME> outside the request bytes.
-Hash-dependent fork behaviour is marked `exact: false`: the tenant order (`set()`, F-Q-10) decides the parent
-lookup of `retrieval_by_children` and the order of equal-score hits across tenant collections (the fake scores
-tenant B's hits 0.01 lower so that only the case recording it has ties). The highlight cases are exact: the lab's
-vendored synonym lookup and highlight keywords are ordered (F-Q-20, production bug register PB-2).
+Hash-dependent fork behaviour would be marked `exact: false`; no case is since fork F-Q-10 (inv-180): the tenant
+order is the request's (`dict.fromkeys`), parents are looked up in every tenant collection, and equal-score hits
+across tenant collections keep the request's tenant order (the fake scores tenant B's hits 0.01 lower so that only
+the case recording it has ties). The highlight cases are exact: the vendored synonym lookup and highlight keywords
+are ordered (F-Q-20, production bug register PB-2).
 
 Run in the lab image (stdout is the JSON; the vendored code's own prints go to stderr):
     docker run --rm --network none --volumes-from ragflow-go-app-ingestor-1 --user 0:1000 \\
@@ -710,6 +711,12 @@ class VisionStub:
 
     def pool_multivector_rows(self, mv, max_rows=32):
         return mv[:max_rows]
+
+    def patch_layout(self, width, height, n_patches):
+        # The lab's vision model is jina-embeddings-v4 behind HuggingFaceVisionRetrieval, whose patch_layout is
+        # jina_v4_patch_layout (vision_retrieval_model.py, inv-206).
+        from rag.llm.vision_retrieval_model import jina_v4_patch_layout
+        return jina_v4_patch_layout(width, height, n_patches)
 
     def __getattr__(self, name):
         if name.startswith("__"):
@@ -1447,8 +1454,8 @@ CASES = [
     case("T1 text, one dataset", "success", Q()),
     case("T2 text, two datasets in two tenants (team)", "success", Q(dataset_ids=[KB1, KB2])),
     case("T2 order reversed", "success", Q(dataset_ids=[KB2, KB1])),
-    case("T2 with equal scores across tenants (F-Q-10)", "success", Q(dataset_ids=[KB1, KB2]), tie_scores=True, exact=False,
-         note="equal-score hits of two tenant collections are ordered by the tenants' set() order (F-Q-10)"),
+    case("T2 with equal scores across tenants (F-Q-10)", "success", Q(dataset_ids=[KB1, KB2]), tie_scores=True,
+         note="equal-score hits of two tenant collections keep the request's tenant order (F-Q-10)"),
     case("T3 document_ids", "success", Q(document_ids=[D1])),
     case("T4 rerank", "success", Q(rerank_id=RERANK_REF)),
     case("T5 highlight", "success", Q(highlight=True)),
@@ -1458,8 +1465,8 @@ CASES = [
     case("T8 children (retrieval_by_children)", "success", Q(), children=True),
     case("T9 group members (group display)", "success", Q(), groups=True),
     case("T13 question of stop characters", "success", Q(question="? ? ?")),
-    case("team + children (F-Q-10)", "success", Q(dataset_ids=[KB1, KB2]), children=True, children_b=True, exact=False,
-         note="retrieval_by_children looks parents up in the tenant collection the set() order puts first (F-Q-10)"),
+    case("team + children (F-Q-10)", "success", Q(dataset_ids=[KB1, KB2]), children=True, children_b=True,
+         note="retrieval_by_children looks parents up in every tenant collection (F-Q-10)"),
     case("V1 vision", "success", Q(dataset_ids=[KBV]), vision=True),
     case("V2 vision + rerank", "success", Q(dataset_ids=[KBV], rerank_id=RERANK_REF), vision=True),
     case("V1 vision page 2", "success", Q(dataset_ids=[KBV], page=2, page_size=2), vision=True),
@@ -1610,8 +1617,8 @@ def main():
         "id_map": {name: raw for raw, name in sorted(ID_NAMES.items(), key=lambda kv: kv[1])},
         "normalized": [],
         "determinism": ("nothing volatile was found to normalize: two runs and a reverse-order run give byte-identical "
-                        "output; under hash seeds 1-14 only the cases marked exact=false differ (seeds 4 and 8 move "
-                        "all four); test_retrieval_goldens.py checks reverse order and seeds 4 and 8 on every run"),
+                        "output, and so do hash seeds 4 and 8 (no case is exact=false since F-Q-10); "
+                        "test_retrieval_goldens.py checks reverse order and seeds 4 and 8 on every run"),
         "error_handlers": handlers,
         "world": named(world),
         "cases": [named(results[n]) for n in names],

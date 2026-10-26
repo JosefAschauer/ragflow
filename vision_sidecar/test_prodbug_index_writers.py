@@ -267,8 +267,10 @@ class B8ChunkApiTests(LabCase):
         defs = {n.name: n for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
         module = ast.Module(body=[defs[n] for n in self.NAMES], type_ignores=[])
         sv = self.f.sparse_vector
+        # The helpers' module names (chunk_api.py imports): since inv-172 the sparse input is sparse_source_text of
+        # the row as it will be stored.
         ns = {"chunk_embedding_text": self.f.string_utils.chunk_embedding_text, "truncate": lambda t, n: t,
-              "build_sparse_text": sv.build_sparse_text, "attach_sparse_vector": sv.attach_sparse_vector,
+              "sparse_source_text": sv.sparse_source_text, "attach_sparse_vector": sv.attach_sparse_vector,
               "_encode_with_request_user": lambda mdl, texts, req: mdl.encode(texts)}
         exec(compile(module, "chunk_api.py", "exec"), ns)
         return ns, defs
@@ -348,10 +350,10 @@ class B9MigrationTests(LabCase):
         with mock.patch.object(type(m), "counts", lambda self: SimpleNamespace(pending=0)):
             with self.assertRaisesRegex(RuntimeError, "blank_stored"):
                 m.verify()
-            # an empty stored sparse vector is an error too: the rebuild would delete it (mirrors _reencode_batch)
+            # fork 109e9bfbf: an explicitly empty stored sparse vector (the shape _make_point writes for such a row)
+            # counts as none, so verify accepts it
             store.points["blank_stored"]["sparse"] = self.sv()
-            with self.assertRaisesRegex(RuntimeError, "blank_stored has no evidence text"):
-                m.verify()
+            m.verify()
             del store.points["blank_stored"]
             m.verify()
 
@@ -740,7 +742,9 @@ class B15DataflowTests(LabCase):
         chunks = dataflow_corpus()
         tokens, size = run(ex.embed_dataflow_chunks("t1", chunks, model))
         self.assertEqual({c["id"] for c in chunks if dense_keys(c)}, TAKES_DF)
-        self.assertEqual((tokens, size, len(model.sparse_inputs)), (len(TAKES_DF), 4, len(TAKES_DF)))
+        # inv-172: no inline sparse vector here; run_dataflow attaches the canonical text sparse vector after
+        # processing (EmbeddingUtils.attach_sparse_vectors, the fork's pin test_text_sparse_inv172.py)
+        self.assertEqual((tokens, size, len(model.sparse_inputs)), (len(TAKES_DF), 4, 0))
         # RC-13: one selection rule and one text selector for both executors
         self.assertIs(ex.dataflow_chunks_to_embed, self.f.embedding_utils.dataflow_chunks_to_embed)
         self.assertIs(ex.EmbeddingUtils, self.f.embedding_utils.EmbeddingUtils)
@@ -1373,8 +1377,10 @@ class B16RaptorTests(LabCase):
         seen, messages = {}, []
 
         class Retriever:
-            def chunk_list(self, doc_id, tenant_id, kb_ids, fields=None, sort_by_position=False):
-                seen["fields"] = list(fields)
+            def chunk_list(self, doc_id, tenant_id, kb_ids, max_count=1024, offset=0, fields=None,
+                           sort_by_position=False, retrieve_all=False, exclude_fields=(), available_only=False):
+                # Dealer.chunk_list's signature (search.py); RAPTOR asks for every available leaf (F-R-3)
+                seen.update(fields=list(fields), retrieve_all=retrieve_all, available_only=available_only)
                 return [{"id": "a", "content_with_weight": "Alpha.", "q_4_vec": [1.0] * 4},
                         {"id": "b", "content_with_weight": "<br>"},
                         {"id": "c", "content_with_weight": "Gamma."}]
@@ -1385,6 +1391,7 @@ class B16RaptorTests(LabCase):
             chunks = svc._load_doc_chunks("d1", "q_4_vec")
         self.assertEqual([c[2] for c in chunks], ["a"])
         self.assertTrue({"question_kwd", "artifact_label"} <= set(seen["fields"]))
+        self.assertEqual((seen["retrieve_all"], seen["available_only"]), (True, True))
         self.assertTrue(any("1 chunks without evidence text" in m for m in messages), messages)
         self.assertTrue(any("Skipped 1 chunks without vector field" in m for m in messages), messages)
 

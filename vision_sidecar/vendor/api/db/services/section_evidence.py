@@ -16,16 +16,21 @@
 """Invariant 162: route explicit numbered-section references and keep a section's evidence together.
 
 - `resolve_section_references`: a question span "<number> <words>" commits to the ONE outline bookmark
-  whose whole title equals the words right after the number AND whose heading (chunk or title) carries
+  whose whole title equals the words right after the number AND whose heading (unit or title) carries
   that number. None or several → not routed; the answer says so (rag/prompts/section_reference_unresolved.md).
 - `assemble_section_groups`: a routed section first, then every selected chunk of an outlined document
-  replaced — at its own rank — by its heading segment as a GROUP of ordinary member chunks. kb_prompt
-  emits a group whole or not at all (`groups=`); completeness is reported per group.
+  replaced — at its own rank — by the SPAN of the heading segments it intersects (invariant 201) as a GROUP of
+  ordinary member chunks; a chunk an earlier group already placed still forms its span, adding only the members
+  not yet in the package. kb_prompt emits a group whole or not at all (`groups=`); completeness is reported per
+  group, and every examined selection chunk leaves an outcome record (`Evidence trace [segments]`).
 Every storage error is logged and reported as a status — never silently read as "no section".
+A manifest's `anchor` is the RANKED chunk a group grew from (it competes alone when the group is over budget);
+it is unrelated to the bookmark→heading-unit anchoring in rag/utils/sections.py.
 """
 from __future__ import annotations
 
 import logging
+from collections import Counter
 from dataclasses import dataclass, field
 
 from common import settings
@@ -35,17 +40,20 @@ from rag.nlp.search import Dealer, index_name
 from rag.prompts.template import load_prompt
 from rag.utils.sections import (
     SECTION_GROUP_KEY,
+    HeadingUnit,
     Section,
     SectionReference,
     anchor_numbers,
     anchor_of,
     chunk_first_page,
     chunk_id,
+    chunk_pages,
+    chunk_units,
     closing_index,
     heading_key,
     numbered_section_refs,
     outline_nodes,
-    owning_node_index,
+    owning_span,
     ownership_walk,
     section_members,
     section_pages,
@@ -53,19 +61,23 @@ from rag.utils.sections import (
 from rag.utils.vision_rag import NAVIGATION_KIND_FIELD
 
 _PAGE_BATCH = 256
-# the ranked-chunk field set (display crops, artifact labels, vision scope, provenance) + flow order
-_MEMBER_FIELDS = list(dict.fromkeys(["id", *Dealer._base_chunk_fields(), "chunk_order_int"]))
+# the ranked-chunk field set (display crops, artifact labels, vision scope, provenance) + flow order + the Docling
+# blocks the heading units are read from (parsed once per row, never kept on the member dict)
+_MEMBER_FIELDS = list(dict.fromkeys(["id", *Dealer._base_chunk_fields(), "chunk_order_int", "source_blocks_json"]))
 
 
 class PageChunks:
-    """Lazy, exhaustive per-document page cache: `.get(page)` returns every available source chunk whose
-    FIRST page is `page` (derived artifacts and navigation excluded store-side). Raises on storage errors."""
+    """Lazy, exhaustive per-document page cache: `.get(page)` returns every available source chunk COVERING `page`
+    (any page of its `page_num_int`; derived artifacts and navigation excluded store-side) and `.units(chunk)` its
+    heading units. A row is filed under each of its pages exactly once, by the call that fetched that page.
+    Raises on storage errors."""
 
     def __init__(self, doc_id: str, *, tenant_ids: list[str], kb_ids: list[str]):
         self.doc_id = doc_id
         self._indexes = [index_name(tid) for tid in tenant_ids]
         self._kb_ids = kb_ids
         self._pages: dict[int, list[dict]] = {}
+        self._units: dict[str, list[HeadingUnit]] = {}
         self.searches = 0  # store queries made, for the per-turn section-step log
 
     def prefetch(self, pages) -> None:
@@ -90,15 +102,22 @@ class PageChunks:
             rows = data_store.get_fields(res, _MEMBER_FIELDS) or {}
             if len(rows) < total:
                 raise RuntimeError(f"section page fetch for doc {self.doc_id} returned {len(rows)} of {total} chunks")
-        # only this call's pages: a chunk spanning [p, q] matched again via q is already cached under p;
-        # the cache takes the pages only once every row converted (a failure caches nothing)
+        # only this call's pages: a row spanning [p, q] is filed under each of them that this call fetched, once
+        # (`chunk_pages` is distinct); the cache takes the pages only once every row converted (a failure caches
+        # nothing)
         fetched: dict[int, list[dict]] = {page: [] for page in missing}
+        units: dict[str, list[HeadingUnit]] = {}
         for cid, payload in rows.items():
             chunk = _as_chunk(cid, payload)
-            page = chunk_first_page(chunk)
-            if page in fetched:
-                fetched[page].append(chunk)
+            # the heading units come from the stored blocks; the member dict keeps the ranked shape
+            chunk["source_blocks_json"] = payload.get("source_blocks_json")
+            units[cid] = chunk_units(chunk)
+            del chunk["source_blocks_json"]
+            for page in chunk_pages(chunk):
+                if page in fetched:
+                    fetched[page].append(chunk)
         self._pages.update(fetched)
+        self._units.update(units)
 
     def __contains__(self, page) -> bool:
         """Whether `page` is cached (read-only: never fetches)."""
@@ -110,6 +129,12 @@ class PageChunks:
         if int(page) not in self._pages:
             self.prefetch([page])
         return self._pages[int(page)]
+
+    def units(self, chunk: dict) -> list[HeadingUnit]:
+        """The heading units of a cached row (parsed once at fetch time); a dict not from this cache is read as
+        a whole-chunk unit."""
+        cached = self._units.get(chunk_id(chunk))
+        return cached if cached is not None else chunk_units(chunk)
 
 
 def _as_chunk(cid: str, payload: dict) -> dict:
@@ -261,23 +286,27 @@ async def resolve_section_references(question_texts: list[str], catalog: Outline
 
 
 def _group_id(section: Section) -> str:
-    return f"section:{section.doc_id}:{section.node_ord}"
+    first, last = section.span if section.span is not None else (section.node_ord, section.node_ord)
+    return f"section:{section.doc_id}:{first}" if first == last else f"section:{section.doc_id}:{first}-{last}"
 
 
 def _manifest(section: Section, *, routed: bool, anchor: str | None) -> dict:
     return {
         "id": _group_id(section), "doc_id": section.doc_id, "title": section.title, "number": section.number,
         "routed": routed, "anchor": anchor, "expected": section.member_ids,
+        "span": list(section.span) if section.span is not None else None, "end_ord": section.end_ord,
     }
 
 
 def assemble_groups_sync(candidates: list[dict], resolutions: list[ReferenceResolution],
-                         catalog: OutlineCatalog, group_selected: bool = True) -> tuple[list[dict], list[dict]]:
+                         catalog: OutlineCatalog, group_selected: bool = True) -> tuple[list[dict], list[dict], list[dict]]:
     package: list[dict] = []
     manifests: list[dict] = []
+    outcomes: list[dict] = []
     placed: set[str] = set()
+    group_of: dict[str, str] = {}   # chunk id → the group that placed it
 
-    def place_group(section: Section, *, routed: bool, anchor: dict | None) -> None:
+    def place_group(section: Section, *, routed: bool, anchor: dict | None) -> str:
         manifest = _manifest(section, routed=routed, anchor=chunk_id(anchor) if anchor else None)
         gid = manifest["id"]
         members = []
@@ -289,46 +318,82 @@ def assemble_groups_sync(candidates: list[dict], resolutions: list[ReferenceReso
             chunk[SECTION_GROUP_KEY] = gid
             members.append(chunk)
             placed.add(mid)
+            group_of[mid] = gid
         manifest["members"] = [chunk_id(c) for c in members]
         manifests.append(manifest)
         package.extend(members)
+        return gid
 
     for res in resolutions:
         if res.routed and res.section is not None and _group_id(res.section) not in {m["id"] for m in manifests}:
             place_group(res.section, routed=True, anchor=None)
 
-    segment_cache: dict[tuple[str, int], Section] = {}
+    segment_cache: dict[tuple[str, int, int], Section] = {}
     coverage: dict[str, _WalkCoverage] = {}
     searches_before = catalog.page_searches() if group_selected else 0
     if group_selected:
         _prefetch_segment_pages(candidates, catalog)
     for chunk in candidates:
         cid = chunk_id(chunk)
-        if cid and cid in placed:
-            continue
-        section = None
         doc_id = str(chunk.get("doc_id") or "")
+        section = None
+        outcome = None
         try:
             doc = catalog.get(doc_id) if doc_id and group_selected else None
-            page = chunk_first_page(chunk) if doc is not None else None
-            # a RANKED chunk carries no flow ordinal: its stored row (same id, same page) supplies the order
-            stored = next((c for c in doc.pages.get(page) if chunk_id(c) == cid), None) if page is not None else None
-            if stored is not None:
-                walk = coverage.setdefault(doc_id, _WalkCoverage(doc))
-                index = owning_node_index(doc.nodes, stored, walk.reading(page))
-                if index is not None:
-                    key = (doc_id, index)
-                    if key not in segment_cache:
-                        bounds = section_pages(doc.nodes, index, whole_section=False)
-                        if bounds and not _closing_known_unanchored(doc, index):
-                            doc.pages.prefetch(range(bounds[0], bounds[1] + 1))
-                        segment_cache[key] = section_members(doc_id, doc.nodes, index, doc.pages, whole_section=False)
-                    section = segment_cache[key]
         except Exception:
-            logging.exception("section groups (invariant 162): segment lookup failed for chunk %s; kept alone", cid)
-            section = None
+            logging.exception("section groups (invariant 162): outline lookup failed for chunk %s; kept alone", cid)
+            doc, outcome = None, {"status": "error"}
+        if doc is None and outcome is None:
+            if cid and cid in placed:
+                continue
+            chunk.pop(SECTION_GROUP_KEY, None)
+            package.append(chunk)
+            if cid:
+                placed.add(cid)
+            continue
+        if outcome is None:
+            try:
+                page = chunk_first_page(chunk)
+                # a RANKED chunk carries no flow ordinal: its stored row (same id, same first page) supplies the
+                # order and the heading units
+                stored = next((c for c in doc.pages.get(page) if chunk_id(c) == cid), None) if page is not None else None
+                if stored is None:
+                    outcome = {"status": "no_stored_row"}
+                else:
+                    walk = coverage.setdefault(doc_id, _WalkCoverage(doc))
+                    span = owning_span(doc.nodes, stored, walk.reading(chunk_pages(stored)[-1]))
+                    if span is None:
+                        outcome = {"status": "no_owner"}
+                    else:
+                        first, last = span
+                        key = (doc_id, first, last)
+                        if key not in segment_cache:
+                            bounds = section_pages(doc.nodes, first, whole_section=False, last_index=last)
+                            if bounds and not (_closing_known_unanchored(doc, first) or _closing_known_unanchored(doc, last)):
+                                doc.pages.prefetch(range(bounds[0], bounds[1] + 1))
+                            segment_cache[key] = section_members(doc_id, doc.nodes, first, doc.pages,
+                                                                 whole_section=False, last_index=last)
+                        section = segment_cache[key]
+                        outcome = {"status": section.status, "span": list(section.span)}
+            except Exception:
+                logging.exception("section groups (invariant 162): segment lookup failed for chunk %s; kept alone", cid)
+                section, outcome = None, {"status": "error"}
+        record = {"chunk": cid, "doc_id": doc_id, "status": outcome["status"], "group": None,
+                  "span": outcome.get("span"), "member_of": group_of.get(cid)}
         if section is not None and section.status == "resolved" and cid in section.member_ids:
-            place_group(section, routed=False, anchor=chunk)
+            if cid in placed:
+                # an earlier group holds the chunk: its own span still forms, with the members not yet placed;
+                # nothing new to place → no manifest (the earlier same-span group already has every member)
+                if any(chunk_id(m) not in placed for m in section.members):
+                    record.update(status="grouped", group=place_group(section, routed=False, anchor=None))
+                else:
+                    record["status"] = "member_of"
+            else:
+                record.update(status="grouped", group=place_group(section, routed=False, anchor=chunk))
+            outcomes.append(record)
+            continue
+        outcomes.append(record)
+        if cid and cid in placed:
             continue
         chunk.pop(SECTION_GROUP_KEY, None)
         package.append(chunk)
@@ -336,9 +401,10 @@ def assemble_groups_sync(candidates: list[dict], resolutions: list[ReferenceReso
             placed.add(cid)
     if group_selected:
         logging.info("Section groups (invariant 162): walk coverage prefetches=%d pages=%d; page searches=%d "
-                     "over %d walked docs", sum(w.calls for w in coverage.values()),
-                     sum(w.pages for w in coverage.values()), catalog.page_searches() - searches_before, len(coverage))
-    return package, manifests
+                     "over %d walked docs; outcomes=%s", sum(w.calls for w in coverage.values()),
+                     sum(w.pages for w in coverage.values()), catalog.page_searches() - searches_before, len(coverage),
+                     dict(Counter(o["status"] for o in outcomes)))
+    return package, manifests, outcomes
 
 
 class _WalkCoverage:
@@ -357,7 +423,7 @@ class _WalkCoverage:
         self._order: list[int] = []
 
     def reading(self, page: int) -> _WalkCoverage:
-        """This reader for the walk of a chunk on `page`: its visiting order, and doubling from one."""
+        """This reader for the walk of a chunk ending on `page`: its visiting order, and doubling from one."""
         order: list[int] = []
         try:
             for index in ownership_walk(self.doc.nodes, page):
@@ -384,9 +450,12 @@ class _WalkCoverage:
                                   "reading its pages one at a time", self.doc.doc_id)
         return pages.get(page, default)
 
+    def units(self, chunk: dict) -> list[HeadingUnit]:
+        return getattr(self.doc.pages, "units", chunk_units)(chunk)
+
 
 def _closing_known_unanchored(doc: OutlinedDoc, index: int) -> bool:
-    """The segment's closing bookmark sits on a cached page and has no heading chunk: `section_members`
+    """The segment's closing bookmark sits on a cached page and has no heading unit: `section_members`
     reports the segment unresolved before reading its range, so the range need not be fetched."""
     end = closing_index(doc.nodes, index, whole_section=False)
     if end is None or not doc.nodes[end].get("page"):
@@ -395,24 +464,24 @@ def _closing_known_unanchored(doc: OutlinedDoc, index: int) -> bool:
 
 
 def _prefetch_segment_pages(candidates: list[dict], catalog: OutlineCatalog) -> None:
-    """One store query per outlined document for all its selected chunks: each chunk's page widened to the
-    nearest bookmark pages before and after it (where its owning heading and closing heading sit). Pages
-    the walk still needs later are fetched lazily."""
-    pages_by_doc: dict[str, set[int]] = {}
+    """One store query per outlined document for all its selected chunks: each chunk's pages widened to the
+    nearest bookmark pages before its first and after its last page (where its owning heading and closing
+    heading sit). Pages the walk still needs later are fetched lazily."""
+    pages_by_doc: dict[str, set[tuple[int, int]]] = {}
     for chunk in candidates:
-        doc_id, page = str(chunk.get("doc_id") or ""), chunk_first_page(chunk)
-        if doc_id and page is not None:
-            pages_by_doc.setdefault(doc_id, set()).add(page)
-    for doc_id, pages in pages_by_doc.items():
+        doc_id, pages = str(chunk.get("doc_id") or ""), chunk_pages(chunk)
+        if doc_id and pages:
+            pages_by_doc.setdefault(doc_id, set()).add((pages[0], pages[-1]))
+    for doc_id, spans in pages_by_doc.items():
         try:
             doc = catalog.get(doc_id)
             if doc is None:
                 continue
             node_pages = sorted({int(n["page"]) for n in doc.nodes if n.get("page")})
             wanted: set[int] = set()
-            for page in pages:
-                lo = max((p for p in node_pages if p <= page), default=page)
-                hi = min((p for p in node_pages if p > page), default=page)
+            for first, last in spans:
+                lo = max((p for p in node_pages if p <= first), default=first)
+                hi = min((p for p in node_pages if p > last), default=last)
                 wanted.update(range(lo, hi + 1))
             doc.pages.prefetch(wanted)
         except Exception:
@@ -420,8 +489,9 @@ def _prefetch_segment_pages(candidates: list[dict], catalog: OutlineCatalog) -> 
 
 
 async def assemble_section_groups(candidates: list[dict], resolutions: list[ReferenceResolution],
-                                  catalog: OutlineCatalog, *, group_selected: bool = True) -> tuple[list[dict], list[dict]]:
-    """`group_selected=False` (a catalog turn): only routed sections become groups."""
+                                  catalog: OutlineCatalog, *, group_selected: bool = True) -> tuple[list[dict], list[dict], list[dict]]:
+    """`group_selected=False` (a catalog turn): only routed sections become groups. Returns the package, the
+    group manifests and one outcome record per examined selection chunk (invariant 201)."""
     return await thread_pool_exec(assemble_groups_sync, candidates, resolutions, catalog, group_selected)
 
 
@@ -472,7 +542,7 @@ def group_completeness(manifests: list[dict], emission: list[dict]) -> list[dict
         group_record = next((e for e in emission if str(e.get("id")) == manifest["id"]), None)
         report.append({
             "id": manifest["id"], "routed": manifest["routed"], "title": manifest["title"],
-            "number": manifest["number"], "emission": group_record.get("status") if group_record else "none",
+            "number": manifest["number"], "span": manifest.get("span"), "emission": group_record.get("status") if group_record else "none",
             "status": "complete" if not missing else "incomplete",
             "expected": len(manifest["expected"]), "missing": missing,
             # image-only members: grounding evidence, subject to the grounder's own image budget

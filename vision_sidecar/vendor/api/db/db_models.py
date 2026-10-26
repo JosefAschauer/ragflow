@@ -1481,7 +1481,9 @@ class Dialog(DataBaseModel):
     llm_id = EmptyStringCharField(max_length=128, null=False, help_text="default llm ID")
     tenant_llm_id = CharField(max_length=32, null=True, help_text="id in tenant_model", index=True)
 
-    llm_setting = JSONField(null=False, default={"temperature": 0.1, "top_p": 0.3, "frequency_penalty": 0.7, "presence_penalty": 0.4, "max_tokens": 512})
+    # Invariant 202 (b): no presence/frequency penalty by default (round 3, D-A1; upstream stores 0.7/0.4). A chat
+    # dialog sends only the values it stores; cited answers strip penalties anyway (invariant 191).
+    llm_setting = JSONField(null=False, default={"temperature": 0.1, "top_p": 0.3, "max_tokens": 512})
     prompt_type = CharField(max_length=16, null=False, default="simple", help_text="simple|advanced", index=True)
     prompt_config = JSONField(
         null=False,
@@ -1670,12 +1672,13 @@ class Search(DataBaseModel):
             "llm_setting": {
                 "temperature": 0.1,
                 "top_p": 0.3,
-                "frequency_penalty": 0.7,
-                "presence_penalty": 0.4,
+                # Invariant 195: a new search app applies no penalties (switched off, value 0).
+                "frequency_penalty": 0,
+                "presence_penalty": 0,
                 "temperature_enabled": True,
                 "top_p_enabled": True,
-                "frequency_penalty_enabled": True,
-                "presence_penalty_enabled": True,
+                "frequency_penalty_enabled": False,
+                "presence_penalty_enabled": False,
             },
             "chat_settingcross_languages": [],
             "highlight": False,

@@ -28,12 +28,26 @@ from api.utils.validation_utils import UpdateDocumentReq
 from rag.nlp import rag_tokenizer, search
 
 
+def flatten_document_parser_config_ext(parser_config):
+    """Fork (F-SET-6): fold a literal `ext` envelope into the top level, as the dataset
+    path does (_flatten_parser_config_ext). The executor reads top-level keys only, so a
+    stored `ext` was dead, and could disagree with them. Top-level values win."""
+    flat = dict(parser_config or {})
+    ext = flat.pop("ext", None)
+    if isinstance(ext, dict):
+        flat = {**ext, **flat}
+    return flat
+
+
 def merge_document_parser_config(existing, submitted, validated_ext=None):
     """Merge a partial document parser update without dropping stored knobs."""
 
     incoming = dict(submitted or {})
-    incoming.update(validated_ext or {})
-    return deep_merge(existing or {}, incoming)
+    submitted_ext = incoming.pop("ext", None)
+    # The submitted envelope's values are this request's choice: they override the
+    # stored top level, unlike a stored legacy `ext`.
+    incoming.update(validated_ext if validated_ext is not None else (submitted_ext if isinstance(submitted_ext, dict) else {}))
+    return deep_merge(flatten_document_parser_config_ext(existing), incoming)
 
 
 def update_document_name_only(document_id, req_doc_name):
@@ -100,8 +114,25 @@ def update_chunk_method(req, doc, tenant_id):
         if result:
             return result
     if not req.get("parser_config"):
-        req["parser_config"] = get_parser_config(req["chunk_method"], req.get("parser_config"))
-        DocumentService.update_parser_config(doc.id, req["parser_config"])
+        # Fork (F-SET-1): add the new method's defaults only for keys the document does
+        # not have. Writing the defaults over the stored config reset vision, layout,
+        # chunk size, RAPTOR and GraphRAG to method defaults on any chunk_method PATCH.
+        defaults = get_parser_config(req["chunk_method"], None) or {}
+        req["parser_config"] = deep_merge(defaults, flatten_document_parser_config_ext(doc.parser_config))
+        DocumentService.update_parser_config(doc.id, req["parser_config"], remove_keys=["ext"] if "ext" in (doc.parser_config or {}) else None)
+    return None
+
+
+def reparse_blocked(doc):
+    """The reparse precondition: an error result when the prior parse is still active or
+    being cleaned, else None. Callers check it before their first write (F-SET-10)."""
+    old_tasks = list(TaskService.query(doc_id=doc.id))
+    if str(doc.run) in (TaskStatus.RUNNING.value, TaskStatus.SCHEDULE.value) or (
+        str(doc.run) in (TaskStatus.FAIL.value, TaskStatus.CANCEL.value) and old_tasks
+    ):
+        return get_error_data_result(
+            message="The prior parse is still active or being cleaned; stop it and wait before reparsing."
+        )
     return None
 
 
@@ -122,13 +153,8 @@ def reset_document_for_reparse(doc, tenant_id, parser_id=None, pipeline_id=None)
         None if successful, or an error result dictionary if failed.
     """
 
-    old_tasks = list(TaskService.query(doc_id=doc.id))
-    if str(doc.run) in (TaskStatus.RUNNING.value, TaskStatus.SCHEDULE.value) or (
-        str(doc.run) in (TaskStatus.FAIL.value, TaskStatus.CANCEL.value) and old_tasks
-    ):
-        return get_error_data_result(
-            message="The prior parse is still active or being cleaned; stop it and wait before reparsing."
-        )
+    if error := reparse_blocked(doc):
+        return error
 
     # Build update fields
     update_fields = {
@@ -195,19 +221,38 @@ def update_document_status_only(status: int, doc, kb):
     Returns:
         None if successful, or an error result dictionary if failed.
     """
-    if doc.status is None or (int(doc.status) != status):
-        try:
+    try:
+        if doc.status is None or (int(doc.status) != status):
             if not DocumentService.update_by_id(doc.id, {"status": str(status)}):
                 return get_error_data_result(message="Database error (Document update)!")
-            settings.docStoreConn.update(
-                {"doc_id": doc.id, "must_not": {"exists": "compile_kwd"}},
-                {"available_int": status},
-                search.index_name(kb.tenant_id),
-                doc.kb_id,
-            )
-            DocumentService.update_vision_doc_availability(doc.id, kb.tenant_id, doc.kb_id, status)
-        except Exception as e:
-            return server_error_response(e)
+        # Fork (F-V-2): the stores are (re)applied even when the stored status already
+        # matches, so a retry after a failed store step reconciles instead of returning
+        # success over stale points; a store failure is an error, not ignored.
+        if error := apply_document_availability_to_stores(doc.id, kb.tenant_id, doc.kb_id, status):
+            return get_error_data_result(message=error)
+        return None
+    except Exception as e:
+        return server_error_response(e)
+
+
+# Fork (F-T-1): rows a document toggle must never touch. The TOC row is stored at
+# available_int 0 (it is read by doc_id + toc_kwd, never retrieved as evidence), and
+# compiled products keep their own availability.
+DOCUMENT_TOGGLE_EXCLUDED_FIELDS = ["compile_kwd", "toc_kwd"]
+
+
+def apply_document_availability_to_stores(doc_id, tenant_id, kb_id, status):
+    """Set a document's text and vision availability; an error message when a store fails."""
+    text_updated = settings.docStoreConn.update(
+        {"doc_id": doc_id, "must_not": {"exists": DOCUMENT_TOGGLE_EXCLUDED_FIELDS}},
+        {"available_int": status},
+        search.index_name(tenant_id),
+        kb_id,
+    )
+    if text_updated is False:
+        return "Text index updating failure (document availability); retry to reconcile."
+    if not DocumentService.update_vision_doc_availability(doc_id, tenant_id, kb_id, status):
+        return "Vision index updating failure (document availability); retry to reconcile."
     return None
 
 

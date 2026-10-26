@@ -344,14 +344,46 @@ class RequestTests(unittest.TestCase):
         # F-Q-4: two vision datasets with different vision models -> the fork answers text-only.
         cq.check_vision_models(retrieve(9384, "r", [fg.KBV, fg.KBV2]), vision_rag)
         # The rows in primary-key order, as KnowledgebaseService.get_by_ids answers: the first vision dataset is
-        # KBV (it carries the model ref) although the request names KBV3 (no ref) first.
+        # KBV (it carries the model ref) although the request names KBV3 first, whose legacy id names the same
+        # model (one member of the fork's id set, search.py:472).
         by_key = retrieve(9384, "r", [fg.KBV3, fg.KBV], vision=True)
-        del by_key["kbs"][0]["parser_config"]["vision_retrieval_id"]
+        legacy = by_key["kbs"][0]["parser_config"]
+        legacy["tenant_vision_retrieval_id"] = legacy.pop("vision_retrieval_id")
         cq.check_vision_models(by_key, vision_rag)
+
+        def rows(first, second, vision=False):
+            # KBV and KBV3 (one vision model) with the two rows' ids replaced: None removes the key.
+            frame = retrieve(9384, "r", [fg.KBV, fg.KBV3], vision=vision)
+            for kb, ids in zip(frame["kbs"], (first, second)):
+                for key, value in zip(("vision_retrieval_id", "tenant_vision_retrieval_id"), ids):
+                    kb["parser_config"].pop(key, None)
+                    if value is not None:
+                        kb["parser_config"][key] = value
+            return frame
+
+        ref = by_key["kbs"][1]["parser_config"]["vision_retrieval_id"]
+        lookup = {"lookup_error": "'list' object has no attribute 'rsplit'"}
+        # The fork's conflicts (VisionSettingsConflict, code 100 in the run): no models.
+        for name, first, second in (("modern + legacy-different", (ref, None), (None, "7")),
+                                    ("modern + missing id", (ref, None), (None, None)),
+                                    ("an empty list id", ([], None), ([], None)),
+                                    ("a zero id", (0, None), (0, None))):
+            with self.subTest(name):
+                cq.check_vision_models(rows(first, second), vision_rag)
+                with self.assertRaisesRegex(c.BoundaryError, "^vision_models_unexpected$"):
+                    cq.check_vision_models(rows(first, second, vision=True), vision_rag)
+        # One id: vision with the first row's model (a list or numeric id: Go's lookup error, text-only).
+        cq.check_vision_models(rows((ref, None), (None, ref), vision=True), vision_rag)
+        for name, value in (("a list id", [ref]), ("a numeric id", 5)):
+            with self.subTest(name):
+                frame = rows((value, None), (value, None), vision=True)
+                frame["models"]["vision"] = dict(lookup)
+                cq.check_vision_models(frame, vision_rag)
         cases = [
             (retrieve(9384, "r", [fg.KBV]), "vision_model_missing"),
             (retrieve(9384, "r", [fg.KB1], vision=True), "vision_models_unexpected"),
             (retrieve(9384, "r", [fg.KBV, fg.KBV2], vision=True), "vision_models_unexpected"),
+            (rows(([ref], None), ([ref], None)), "vision_model_missing"),
             (dict(ok, models=dict(ok["models"], sparse=None)), "vision_sparse_mismatch"),
             (dict(ok, models=dict(ok["models"], vision=dict(ok["models"]["vision"], ref="other@default@X"))),
              "vision_model_ref"),
@@ -783,16 +815,22 @@ class QueryWorkerTests(unittest.TestCase):
         self.assert_golden("T4 rerank", self.ask([fg.KB1], rerank=True))
         self.assert_golden("T6 page 2, page_size 2", self.ask([fg.KB1], page=2, size=2))
 
-    def test_the_query_tokenises_in_english_whatever_the_datasets_language(self):
-        # Gate SV-a (N3): the fork's query path never sets the tokenizer language, so a German dataset is
-        # queried with the English stemmer (F-Q-14, dormant in production); the worker sets none either.
-        frame = german_dataset_question(self.gateway.port, self.rid())
-        answer = self.worker.ask(frame, TOKEN_A, ())
-        self.assertEqual((answer["type"], answer["request_id"]), ("result", frame["request_id"]))
-        indices = sparse_query_indices(self.gateway.recorded())
-        self.assertIsNotNone(indices)
-        self.assertLessEqual({token_sparse_index(t) for t in ENGLISH_STEMS}, indices)
-        self.assertFalse({token_sparse_index(t) for t in GERMAN_STEMS} & indices)
+    def test_the_query_tokenises_in_the_datasets_language(self):
+        # Fork F-Q-15 (Dealer._set_query_language, search.py:856-868): the query is stemmed in the selected
+        # datasets' language; datasets of different languages keep the English default.
+        for languages, stems, other in ((("German",), GERMAN_STEMS, ENGLISH_STEMS),
+                                        (("German", "English"), ENGLISH_STEMS, GERMAN_STEMS)):
+            with self.subTest(languages=languages):
+                frame = retrieve(self.gateway.port, self.rid(), [fg.KB1, fg.KB2][:len(languages)],
+                                 question=GERMAN_QUESTION)
+                for kb, language in zip(frame["kbs"], languages):
+                    kb["language"] = language
+                answer = self.worker.ask(frame, TOKEN_A, ())
+                self.assertEqual((answer["type"], answer["request_id"]), ("result", frame["request_id"]))
+                indices = sparse_query_indices(self.gateway.recorded())
+                self.assertIsNotNone(indices)
+                self.assertLessEqual({token_sparse_index(t) for t in stems}, indices)
+                self.assertFalse({token_sparse_index(t) for t in other} & indices)
 
     def test_t7_zero_hit_retry(self):
         answer = self.ask([fg.KB1], cfg={"zero_text": 99})
@@ -832,19 +870,13 @@ class QueryWorkerTests(unittest.TestCase):
         self.assert_golden("include_knowledge_compilation false", answer)
         self.assertIn("S13", self.shapes())
 
-    def test_team_and_children_looks_parents_up_in_the_first_sorted_tenant(self):
-        # The fork orders tenants by set() hash (F-Q-10; the golden is marked non-exact); the delegation is
-        # sorted, so the parent lookup goes to tenant A's collection.
+    def test_team_and_children_looks_parents_up_in_every_tenant(self):
+        # Fork F-Q-10 (_get_parent_chunk, search.py:3050-3094): the parents are looked up in every tenant's
+        # collection, so each tenant's parent replaces its children; the answer is the golden's.
         answer = self.ask([fg.KB1, fg.KB2], cfg={"children": True, "children_b": True})
-        self.assertTrue(answer["ok"], answer)
+        self.assert_golden("team + children (F-Q-10)", answer)
         retrieves = [r for r in self.gateway.recorded() if r["kind"] == "retrieve"]
-        self.assertEqual({r["collection"] for r in retrieves}, {"ragflow_" + fg.TA})
-        # Mirror image of the golden (hash seed 0 put tenant B first): here A's parent p1 replaces its children
-        # and B's children stay, because B's parent is not in A's collection.
-        golden = self.goldens["team + children (F-Q-10)"]["response"]["json"]["data"]
-        self.assertEqual(sorted(ch["id"] for ch in golden["chunks"]), ["b1", "bp1", "c1", "c2", "c3", "ccomp", "ch1", "ch2"])
-        self.assertEqual(sorted(ch["chunk_id"] for ch in answer["ranks"]["chunks"]),
-                         ["b1", "bch1", "bch2", "c1", "c2", "c3", "ccomp", "p1"])
+        self.assertEqual({r["collection"] for r in retrieves}, {"ragflow_" + fg.TA, "ragflow_" + fg.TB})
 
     def test_v1_vision(self):
         answer = self.ask([fg.KBV], vision=True, cfg={"vision": True})
@@ -892,28 +924,17 @@ class QueryWorkerTests(unittest.TestCase):
         self.assert_scoped()
 
     def test_vg2_cross_document_neighbour_under_document_ids_is_dropped(self):
-        # q1vg_plan.md, F-Q-16: the fork fetches neighbours by id without document_ids (the golden answers a DVB
-        # chunk); the lab's gateway drops the by-id answer's points of other documents, so the expansion skips them
-        # and the answer is the golden's without the cross-document neighbour.
-        golden = self.goldens[VG2_NAME]["response"]["json"]["data"]
-        self.assertIn("<DVB>", {ch["document_id"] for ch in golden["chunks"]})
+        # Fork F-Q-16 (search.py:724-738, 757-759): the expansion drops a neighbour outside the request's
+        # documents, so the answer is the golden's, without the cross-document neighbour; the lab's gateway drops
+        # the by-id answer's points of other documents as a second line.
         answer = self.ask([fg.KBV], vision=True, documents=[fg.DV], cfg=dict(self.VG, scope_documents=[fg.DV]))
-        self.assertTrue(answer["ok"], answer)
-        # The lab's whole answer is pinned (testdata/q1_lab_answers.json): dropping the neighbour also moves the
-        # in-scope neighbours up in the fusion, so similarities, total and doc_aggs differ from the fork's golden.
-        if os.environ.get("LAB_ANSWERS_PRINT"):
-            sys.stderr.write("LAB_ANSWER " + json.dumps(answer["ranks"], sort_keys=True) + "\n")
-        else:
-            lab = json.loads((HERE / "testdata" / "q1_lab_answers.json").read_text())
-            self.assertEqual(answer["ranks"], lab["answers"][VG2_NAME])
+        self.assert_golden(VG2_NAME, answer)
         chunks = answer["ranks"]["chunks"]
         self.assertEqual({ch["doc_id"] for ch in chunks}, {fg.DV}, chunks)
-        self.assertEqual(len(chunks), len([ch for ch in golden["chunks"] if ch["document_id"] != "<DVB>"]))
-        # The dropped neighbour is asked for again in the next vision collection (get_points_payloads looks up
-        # ids not found in an earlier collection), and dropped there too.
+        # The fork drops the out-of-scope neighbour before its fetch: no S25 read asks for it.
         fetches = [r for r in self.gateway.recorded() if shape_of(r) == "S25"]
         self.assertGreaterEqual(len(fetches), 1)
-        self.assertTrue(all(fg.qid("vnb") in f["body"]["ids"] for f in fetches), fetches)
+        self.assertFalse([f for f in fetches if fg.qid("vnb") in f["body"]["ids"]], fetches)
         self.assert_scoped()
 
     def test_vg0_master_gate_sends_no_relation_scroll(self):
@@ -932,9 +953,13 @@ class QueryWorkerTests(unittest.TestCase):
         fetch = [r for r in self.gateway.recorded() if shape_of(r) == "S25"][0]
         self.assertEqual(fetch["body"]["ids"], [fg.qid(p) for p in ("vctxpk", "vnb", "vn1", "vn2")])
 
-    def test_f_q_4_inconsistent_vision_settings_answer_text_only(self):
+    def test_f_q_4_inconsistent_vision_settings_answer_code_100(self):
+        # Fork F-Q-4 (search.py:472-485): datasets whose vision settings differ raise VisionSettingsConflict in
+        # the route's try (code 100 with the repr, the golden); Go plans no vision model (vision.go decideVision).
         answer = self.ask([fg.KBV, fg.KBV2], cfg={"vision": True})
-        self.assert_golden("two vision datasets with different vision settings (F-Q-4)", answer)
+        golden = self.goldens["two vision datasets with different vision settings (F-Q-4)"]["response"]["json"]
+        self.assertEqual((golden["code"], answer["ok"], answer["error"]["type"], answer["error"]["repr"]),
+                         (100, False, "rag.nlp.search.VisionSettingsConflict", golden["message"]), answer)
         self.assertNotIn("S19", self.shapes())
 
     def test_vision_settings_are_the_primary_key_first_datasets(self):
@@ -951,15 +976,13 @@ class QueryWorkerTests(unittest.TestCase):
                 self.assertEqual((shapes.count("S19"), shapes.count("S20")), (2, 2), shapes)
 
     def test_request_content_never_ends_the_worker(self):
-        # An unhashable vision_retrieval_id: the fork's vision decision raises TypeError inside the route's try
-        # and answers code 100 with the repr (golden); the worker answers the same error frame and stays.
-        frame = retrieve(self.gateway.port, self.rid(), [fg.KBV], cfg={"vision_id_list": True})
-        answer = self.worker.ask(frame, TOKEN_A, (), vision=True, vision_id_list=True)
-        golden = self.goldens["in-try vision_retrieval_id unhashable"]["response"]["json"]
-        self.assertEqual((golden["code"], answer["ok"]), (100, False), answer)
-        self.assertEqual(answer["error"], {"type": "builtins.TypeError", "repr": golden["message"],
-                                           "str": "unhashable type: 'list'", "code": None})
-        self.assertEqual(self.gateway.recorded(), [])
+        # A list vision_retrieval_id: one member of the fork's id set (its str()); its name lookup raises inside
+        # the swallow (search.py:494-503), so the fork answers text-only with code 0 (golden). Go sends the lookup
+        # failure (vision.go decideVision); the worker answers the golden and stays.
+        frame = retrieve(self.gateway.port, self.rid(), [fg.KBV], vision=True, cfg={"vision_id_list": True})
+        frame["models"]["vision"] = {"lookup_error": "'list' object has no attribute 'rsplit'"}
+        self.assert_golden("in-try vision_retrieval_id unhashable",
+                           self.worker.ask(frame, TOKEN_A, (), vision=True, vision_id_list=True))
         # A value the validation does not name (an api_base port out of range): refused, not fatal.
         frame = retrieve(self.gateway.port, self.rid(), [fg.KB1])
         frame["models"]["embedding"]["api_base"] = "http://127.0.0.1:99999"

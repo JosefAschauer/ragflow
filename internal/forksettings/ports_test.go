@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"math/big"
-	"strings"
 	"testing"
 
 	"ragflow/internal/common"
@@ -96,24 +95,6 @@ func TestDefaultsWriteOverANonObjectRowIsErrType(t *testing.T) {
 	}
 	if _, written, err := ApplyConfigWrite(map[string]any{}, w); !written || err != nil {
 		t.Errorf("ApplyConfigWrite({}, defaults) = %v, %v; want written", written, err)
-	}
-}
-
-func TestAudioHintOnlyWhereAParserConfigAvoidsTheLookup(t *testing.T) {
-	// R4: get_parser_config refuses `audio` with a parser_config too, so the
-	// sentinel carries no hint; the chunk-method switches add it.
-	const hint = "send a parser_config"
-	_, err := GetParserConfig("audio", map[string]any{"chunk_token_num": json.Number("1")}, ProductionEnv())
-	if !errors.Is(err, ErrAudioDefaults) || strings.Contains(err.Error(), hint) {
-		t.Errorf("GetParserConfig(audio, config) = %v; want ErrAudioDefaults without the hint", err)
-	}
-	_, err = planChunkMethodUpdate(map[string]any{"chunk_method": "audio"}, DocumentRow{ParserID: "naive"}, ProductionEnv())
-	if !errors.Is(err, ErrAudioDefaults) || !strings.Contains(err.Error(), hint) {
-		t.Errorf("update_chunk_method(audio) = %v; want ErrAudioDefaults with the hint", err)
-	}
-	err = DatasetChunkMethodBlock(map[string]any{"parser_id": "audio"}, "naive", map[string]any{}, ProductionEnv())
-	if !errors.Is(err, ErrAudioDefaults) || !strings.Contains(err.Error(), hint) {
-		t.Errorf("dataset chunk-method block(audio) = %v; want ErrAudioDefaults with the hint", err)
 	}
 }
 

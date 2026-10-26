@@ -27,6 +27,9 @@ import xxhash
 RAPTOR_TREE_BUILDER = "raptor"
 PSI_TREE_BUILDER = "psi"
 SUPPORTED_TREE_BUILDERS = {RAPTOR_TREE_BUILDER, PSI_TREE_BUILDER}
+# Fork (F-R-3): rows that are never RAPTOR leaves. The TOC row (page_num_int=1e8 sorts it
+# last, so it became the last leaf) and earlier RAPTOR summaries share the doc_id.
+RAPTOR_LEAF_EXCLUDED_FIELDS = ("toc_kwd", "raptor_kwd")
 GMM_CLUSTERING_METHOD = "gmm"
 AHC_CLUSTERING_METHOD = "ahc"
 SUPPORTED_CLUSTERING_METHODS = {GMM_CLUSTERING_METHOD, AHC_CLUSTERING_METHOD}

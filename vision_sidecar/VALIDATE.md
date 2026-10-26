@@ -100,23 +100,15 @@ Per kind the worker runs:
 
 | kind | the fork's code | dump |
 |---|---|---|
-| `dataset_create` | `validate_and_parse_json_request(request, CreateDatasetReq)` (dataset_api.py:148) | `by_alias`, `exclude_unset=False`: every default filled |
-| `dataset_update` | `validate_and_parse_json_request(request, UpdateDatasetReq, extras={"dataset_id": …}, exclude_unset=True)` (dataset_api.py:301-302) | `by_alias`, `exclude_unset=True`; the model validators run on the partial request (F-SET-3) |
-| `document_update` | `get_request_json()` (`_coerce_request_data`), `_normalize_legacy_raptor_config(req)`, the null-name refusal, `UpdateDocumentReq(**req)` (document_api.py:274-297) | the raw body after the normaliser (the route stores and reads it), plus the model's attributes the route reads |
+| `dataset_create` | `validate_and_parse_json_request(request, CreateDatasetReq)`, then the same with `exclude_unset=True` whose `parser_config` replaces the dump's when the dump has one (F-SET-15, dataset_api.py:149-158) | `by_alias`, `exclude_unset=False`: every default filled except inside `parser_config`, which holds only the sent keys |
+| `dataset_update` | `validate_and_parse_json_request(request, UpdateDatasetReq, extras={"dataset_id": …}, exclude_unset=True)` (dataset_api.py:310) | `by_alias`, `exclude_unset=True`; the model validators run on the partial request (F-SET-3) |
+| `document_update` | `get_request_json()` (`_coerce_request_data`), `_normalize_legacy_raptor_config(req)`, the null-name refusal, `UpdateDocumentReq(**req)` (document_api.py:276-299; every write of the route, `reparse_blocked` included, comes after) | the raw body after the normaliser (the route stores and reads it), plus the model's attributes the route reads |
 
-Top-level `ext` on the dataset kinds (lab rule for F-SET-8, plan v2.2/v2.3), after the fork's validation succeeded
-(a body the fork refuses always gets the fork's message first):
-
-- Each `ext` key must be a field of the kind's request model other than `ext`, `dataset_id`, `chunk_method`,
-  `embedding_model` and `auto_metadata_config`; the first key that is not is refused (`reason`: `unknown_field`
-  for a name the model does not define, such as `tenant_id`, `parser_id`, `embd_id`; `reserved_field` for the five
-  named fields).
-- The admitted keys are validated by building the model a second time from the body with the `ext` keys overlaid
-  (`ext` wins) plus the path id on an update, with the kind's `exclude_unset`; only the `ext` keys are taken from
-  that dump (by alias). A refusal there is a message with stage `ext`.
-- The answer's `dump` never carries `ext`; the validated values travel in `ext`. Go applies them after its
-  `auto_metadata_config` mapping, where the fork merges the raw `ext` (`dataset_api_service.py:326-348, 585-607`),
-  so an `ext` value wins over the body's.
+Top-level `ext` on the dataset kinds: the dump's `ext` (the model's validated object, `{}` when unsent) travels in
+the answer's `ext` and the dump never carries it. Go applies the fork's `_dataset_ext_fields` to it
+(`forksettings.DatasetExtFields`, inv-176: only `similarity_threshold` and `vector_similarity_weight`, numbers in
+[0, 1], else the fork's refusal) and sets the accepted values after its `auto_metadata_config` mapping
+(`dataset_api_service.py:448-461, 704-715`).
 
 ### result (worker → parent, one per validate)
 
@@ -127,8 +119,7 @@ answer to a frame whose fields failed validation) and `ok`, plus exactly one of:
 |---|---|---|
 | dataset success | `ok: true`, `dump` (object), `ext` (object, `{}` when none) | continue the route with the dump |
 | document success | `ok: true`, `body` (object), `model` `{name, chunk_method, pipeline_id, enabled, chunk_count, token_count, progress, meta_fields, parser_config_reset_keys, parser_config: null \| {ext}}` | continue the route; `parser_config` null = the body set none |
-| fork message | `ok: false`, `stage`, `message` (the fork's text) | `request` (dataset kinds): code 101 before any store read; `name` (document): 102 before the ownership checks; `model` (document): 102 after them; `ext`: the lab rule's validation message |
-| ext refusal | `ok: false`, `stage: "ext"`, `refused_key`, `reason` (`unknown_field` \| `reserved_field`) | a named lab refusal |
+| fork message | `ok: false`, `stage`, `message` (the fork's text) | `request` (dataset kinds): code 101 before any store read; `name` (document): 102 before the ownership checks; `model` (document): 102 after them |
 | exception | `ok: false`, `error: {type, repr, str, code}` (QUERY.md's shape) | an exception the route does not catch: the fork's app handler maps it (`server_error_response`: code 100 with `repr`, the 401 and `not_found` rules). Examples: an undecodable body (`UnicodeDecodeError`), a body nested past the decoder's limit (`RecursionError`), a malformed or non-object PATCH body (`BadRequest`, `AttributeError`, `TypeError`), a PATCH form body over the form limits (`RequestEntityTooLarge`, code 413) |
 | lab boundary | `ok: false`, `boundary: "<code>"` | never a fork answer: the request fails by name. `output_nonfinite` (a `NaN`/`Infinity` the decoder admitted reached the answer: "Lab deviations"), `output_encoding` (a lone surrogate the decoder admitted reached the answer or an echoed message: "Lab deviations"), or a request-frame code (`envelope_fields`, `kind`, `content_type`, `body`, `path`) |
 
@@ -177,7 +168,7 @@ passes the request to the check (`internal/forkquery/worker`, outside this slice
 
 `test_canonical_validate.py`: frames and bounds, the extraction digests, decorated-helper, route-function and
 route-binding drift anywhere; in the lab runtime a worker process: the fork's literal messages (strict types, partial update, path id,
-decoding, form limits), the lab `ext` rule, the document body and model, the F-a golden's `validated` flags (every
-validated case `ok` except the three the `ext` rule refuses) and normaliser cases, versions, protocol errors and
+decoding, form limits), the `ext` envelope and the F-SET-15 create dump, the document body and model, the F-a
+golden's `validated` flags (every validated case `ok`) and normaliser cases, versions, protocol errors and
 the isolation of validate mode. Go: `internal/forksettings/validate` (a fake worker from the
 test binary; an `integration` test against the real worker in the lab runtime).

@@ -341,6 +341,19 @@ class ChatResolverTests(unittest.TestCase):
             namespace.resolve_model_config("tenant", "embedding", "m@d@F")
 
 
+def _vendored_is_error_answer():
+    """The fork's own _is_llm_error_answer (rag/graphrag/utils.py), cut by ast from the manifest-verified vendor."""
+    import ast
+    source = (Path(HERE) / "vendor" / "rag" / "graphrag" / "utils.py").read_text(encoding="utf-8")
+    node = next(n for n in ast.parse(source).body if isinstance(n, ast.FunctionDef) and n.name == "_is_llm_error_answer")
+    namespace = {}
+    exec(compile(ast.Module(body=[node], type_ignores=[]), "rag/graphrag/utils.py", "exec"), namespace)
+    return namespace["_is_llm_error_answer"]
+
+
+IS_ERROR_ANSWER = _vendored_is_error_answer()
+
+
 class FakeCacheGateway:
     """The gateway's cache route as the adapters see it: records every call and answers like Go."""
 
@@ -363,7 +376,7 @@ class FakeCacheGateway:
 class CacheAdapterTests(unittest.TestCase):
     def setUp(self):
         self.gateway = FakeCacheGateway()
-        self.cache = ci.LLMCacheAdapters(self.gateway)
+        self.cache = ci.LLMCacheAdapters(self.gateway, IS_ERROR_ANSWER)
 
     def test_get_miss_set_get_hit(self):
         conf = {"temperature": 0.0, "top_p": 0.9}
@@ -394,7 +407,7 @@ class CacheAdapterTests(unittest.TestCase):
         class EmptyHit(FakeCacheGateway):
             def llm_cache(self, method, parts):
                 return {"hit": True, "value": ""}
-        self.assertIsNone(ci.LLMCacheAdapters(EmptyHit()).get("m", "s", "u", {}))
+        self.assertIsNone(ci.LLMCacheAdapters(EmptyHit(), IS_ERROR_ANSWER).get("m", "s", "u", {}))
 
     def test_lone_surrogates_raise_before_the_gateway_is_reached(self):
         bad = "x\ud800y"
@@ -434,7 +447,7 @@ class CacheAdapterTests(unittest.TestCase):
             class Bad(FakeCacheGateway):
                 def llm_cache(self, method, parts, answer=answer):
                     return answer
-            cache = ci.LLMCacheAdapters(Bad())
+            cache = ci.LLMCacheAdapters(Bad(), IS_ERROR_ANSWER)
             with self.subTest(answer=answer):
                 self.assertIsNone(cache.get("m", "s", "u", {}))
                 self.assertEqual(cache.errors, 1)
@@ -452,21 +465,34 @@ class CacheAdapterTests(unittest.TestCase):
         # and must show in cache_errors, not pass silently.
         for answer in ({"stored": False}, {}, {"stored": "true"}, {"stored": 1}, {"stored": None}, [], None, "stored"):
             self.gateway.put_answer = answer
-            cache = ci.LLMCacheAdapters(self.gateway)
+            cache = ci.LLMCacheAdapters(self.gateway, IS_ERROR_ANSWER)
             with self.subTest(answer=answer):
                 self.assertIsNone(cache.set("m", "s", "v", "u", {}))
                 self.assertEqual(cache.errors, 1)
         self.gateway.put_answer = {"stored": True}
-        cache = ci.LLMCacheAdapters(self.gateway)
+        cache = ci.LLMCacheAdapters(self.gateway, IS_ERROR_ANSWER)
         cache.set("m", "s", "v", "u", {})
         self.assertEqual(cache.errors, 0)
+
+    def test_an_error_answer_is_neither_served_nor_written(self):
+        # Fork F-T-3 (rag/graphrag/utils.py:201-232): a stored error answer is a miss, an error answer is never
+        # written; the check is the vendored _is_llm_error_answer.
+        self.gateway.store[b"msu{}"] = b"  **ERROR** quota exceeded"
+        self.assertIsNone(self.cache.get("m", "s", "u", {}))
+        self.assertEqual([method for method, _ in self.gateway.calls], ["GET"])
+        self.assertIsNone(self.cache.set("m", "s", "**ERROR** x", "u", {}))
+        self.assertEqual([method for method, _ in self.gateway.calls], ["GET"], "no PUT for an error answer")
+        self.assertEqual(self.cache.errors, 0)
+        self.cache.set("m", "s", "an answer about **ERROR** handling", "u", {})
+        self.assertEqual(self.cache.get("m", "s", "u", {}), "an answer about **ERROR** handling")
 
     def test_set_returns_none_and_never_raises_for_the_gateway(self):
         self.gateway.fail = ci.GatewayError(409)
         self.assertIsNone(self.cache.set("m", "s", "v", "u", {}))
 
     def test_install_replaces_the_function_boundary_only_with_a_chat_model(self):
-        utils = SimpleNamespace(get_llm_cache="orig-get", set_llm_cache="orig-set", REDIS_CONN="redis")
+        utils = SimpleNamespace(get_llm_cache="orig-get", set_llm_cache="orig-set", REDIS_CONN="redis",
+                                _is_llm_error_answer=IS_ERROR_ANSWER)
         req, _ = ci.read_index_request(encode(request()))
         self.assertIsNone(ci.install_chat_adapters(req, self.gateway, utils))
         self.assertEqual((utils.get_llm_cache, utils.set_llm_cache, utils.REDIS_CONN), ("orig-get", "orig-set", "redis"))
@@ -495,7 +521,8 @@ class IndexFlowChatTests(unittest.TestCase):
     (before the text insert, at the function boundary) and their error count reaches the result."""
 
     def run_toc(self, req, gateway_error=None, calls=1):
-        utils = SimpleNamespace(get_llm_cache="orig-get", set_llm_cache="orig-set", REDIS_CONN="redis")
+        utils = SimpleNamespace(get_llm_cache="orig-get", set_llm_cache="orig-set", REDIS_CONN="redis",
+                                _is_llm_error_answer=IS_ERROR_ANSWER)
         seen = {}
 
         def hook(log):
@@ -566,7 +593,7 @@ class CacheTransportTests(unittest.TestCase):
 
     def test_get_and_put_send_the_framed_inputs_in_the_body(self):
         server, gateway = self.serve(lambda method, body: (200, {"hit": False, "value": ""} if method == "GET" else {"stored": True}))
-        cache = ci.LLMCacheAdapters(gateway)
+        cache = ci.LLMCacheAdapters(gateway, IS_ERROR_ANSWER)
         self.assertIsNone(cache.get("m", "sys é", "usr", {"a": 1}))
         cache.set("m", "sys é", "answer", "usr", {"a": 1})
         (method1, path1, _, body1), (method2, path2, headers2, body2) = server.seen
@@ -579,12 +606,12 @@ class CacheTransportTests(unittest.TestCase):
 
     def test_hit_is_returned(self):
         _, gateway = self.serve(lambda method, body: (200, {"hit": True, "value": "cached ✓"}))
-        self.assertEqual(ci.LLMCacheAdapters(gateway).get("m", "s", "u", {}), "cached ✓")
+        self.assertEqual(ci.LLMCacheAdapters(gateway, IS_ERROR_ANSWER).get("m", "s", "u", {}), "cached ✓")
 
     def test_non_200_answers_and_bad_bodies_are_counted_not_raised(self):
         for status, payload in ((409, b"stopping"), (500, b"boom"), (403, b"no"), (413, b"big"), (200, b"not json"), (204, b"")):
             _, gateway = self.serve(lambda method, body, status=status, payload=payload: (status, payload))
-            cache = ci.LLMCacheAdapters(gateway)
+            cache = ci.LLMCacheAdapters(gateway, IS_ERROR_ANSWER)
             with self.subTest(status=status):
                 self.assertIsNone(cache.get("m", "s", "u", {}))
                 self.assertIsNone(cache.set("m", "s", "v", "u", {}))
@@ -592,13 +619,13 @@ class CacheTransportTests(unittest.TestCase):
 
     def test_a_non_200_status_is_an_error_even_with_a_hit_shaped_body(self):
         _, gateway = self.serve(lambda method, body: (409, {"hit": True, "value": "stale"}))
-        cache = ci.LLMCacheAdapters(gateway)
+        cache = ci.LLMCacheAdapters(gateway, IS_ERROR_ANSWER)
         self.assertIsNone(cache.get("m", "s", "u", {}))
         self.assertEqual(cache.errors, 1)
 
     def test_a_200_that_did_not_store_is_counted(self):
         _, gateway = self.serve(lambda method, body: (200, {"stored": False}))
-        cache = ci.LLMCacheAdapters(gateway)
+        cache = ci.LLMCacheAdapters(gateway, IS_ERROR_ANSWER)
         cache.set("m", "s", "v", "u", {})
         self.assertEqual(cache.errors, 1)
 
@@ -606,7 +633,7 @@ class CacheTransportTests(unittest.TestCase):
         listener = HTTPServer(("127.0.0.1", 0), RouteHandler)
         port = listener.server_address[1]
         listener.server_close()
-        cache = ci.LLMCacheAdapters(ci.Gateway("http://127.0.0.1:%d" % port))
+        cache = ci.LLMCacheAdapters(ci.Gateway("http://127.0.0.1:%d" % port), IS_ERROR_ANSWER)
         self.assertIsNone(cache.get("m", "s", "u", {}))
         self.assertEqual(cache.errors, 1)
 
@@ -644,7 +671,7 @@ for case in fixture:
     vendored[case["name"]] = recorded[0]
     assert recorded[0] == case["key"], ("fixture is stale", case["name"], recorded[0], case["key"])
 gw = Gw()
-cache = ci.LLMCacheAdapters(gw)
+cache = ci.LLMCacheAdapters(gw, utils._is_llm_error_answer)
 for case in fixture:
     cache.get(case["llm_name"], case["system"], case["user"], case["gen_conf"])
     method, parts = gw.calls[-1]
@@ -689,7 +716,7 @@ assert installed.errors == 0
 class Down:
     def llm_cache(self, method, parts):
         raise ConnectionError("down")
-down = ci.LLMCacheAdapters(Down())
+down = ci.LLMCacheAdapters(Down(), utils._is_llm_error_answer)
 utils.get_llm_cache, utils.set_llm_cache = down.get, down.set
 model.calls = 0
 assert asyncio.run(generator.gen_json("sys", "usr", model, conf)) == {"answer": "caf\\u00e9"}

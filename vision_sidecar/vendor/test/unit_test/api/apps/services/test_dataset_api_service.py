@@ -1264,3 +1264,125 @@ async def test_the_visual_graph_only_builds_on_qdrant():
             await visual_graph.run_visual_graph_for_kb(tenant_id="t", kb_id="kb", embedding_model=None, parser_config={})
     finally:
         settings.DOC_ENGINE_QDRANT, settings.docStoreConn = original_engine, original_conn
+
+
+# Invariant 176 (F-SET-8): a top-level `ext` must not write server-owned dataset columns.
+
+
+def _ext_update_stubs(monkeypatch, dataset_api_service, captured):
+    kb = SimpleNamespace(
+        id="kb-1",
+        tenant_id="tenant-1",
+        name="KB",
+        parser_id="naive",
+        pipeline_id="",
+        chunk_num=5,
+        embd_id="embd-1",
+        pagerank=0,
+        parser_config={},
+        to_dict=lambda: {"id": "kb-1", "name": "KB"},
+    )
+    monkeypatch.setattr(dataset_api_service.KnowledgebaseService, "get_kb_by_id", lambda *_a, **_k: [kb])
+    monkeypatch.setattr(dataset_api_service.KnowledgebaseService, "get_or_none", lambda **_k: kb)
+    monkeypatch.setattr(dataset_api_service.KnowledgebaseService, "get_by_id", lambda _id: (True, kb))
+
+    def update_by_id(_kb_id, data):
+        captured.update(data)
+        return True
+
+    monkeypatch.setattr(dataset_api_service.KnowledgebaseService, "update_by_id", update_by_id)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("ext", [
+    {"tenant_id": "tenant-2"},
+    {"chunk_num": 0},
+    {"id": "x" * 32},
+    {"created_by": "victim"},
+    {"parser_config": {"chunk_token_num": 1}},
+    {"similarity_threshold": 0.2, "status": "0"},
+])
+async def test_update_dataset_refuses_ext_keys_outside_the_allow_list(monkeypatch, ext):
+    dataset_api_service = _load_dataset_api_service_module(monkeypatch)
+    captured = {}
+    _ext_update_stubs(monkeypatch, dataset_api_service, captured)
+
+    ok, message = await dataset_api_service.update_dataset("tenant-1", "kb-1", {"ext": dict(ext)})
+
+    assert ok is False
+    assert "'ext' may only set" in message
+    assert captured == {}
+
+
+@pytest.mark.asyncio
+async def test_update_dataset_accepts_the_tunable_ext_columns(monkeypatch):
+    dataset_api_service = _load_dataset_api_service_module(monkeypatch)
+    captured = {}
+    _ext_update_stubs(monkeypatch, dataset_api_service, captured)
+
+    ok, _ = await dataset_api_service.update_dataset(
+        "tenant-1", "kb-1", {"ext": {"similarity_threshold": 0.25, "vector_similarity_weight": 1}}
+    )
+
+    assert ok is True
+    assert captured["similarity_threshold"] == 0.25
+    assert captured["vector_similarity_weight"] == 1.0
+    assert "tenant_id" not in captured
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("value", [1.5, -0.1, "0.2", True, None])
+async def test_update_dataset_refuses_an_out_of_range_ext_value(monkeypatch, value):
+    dataset_api_service = _load_dataset_api_service_module(monkeypatch)
+    captured = {}
+    _ext_update_stubs(monkeypatch, dataset_api_service, captured)
+
+    ok, message = await dataset_api_service.update_dataset("tenant-1", "kb-1", {"ext": {"similarity_threshold": value}})
+
+    assert ok is False
+    assert "between 0 and 1" in message
+    assert captured == {}
+
+
+@pytest.mark.asyncio
+async def test_create_dataset_refuses_server_owned_ext_keys(monkeypatch):
+    dataset_api_service = _load_dataset_api_service_module(monkeypatch)
+    created = []
+    monkeypatch.setattr(
+        dataset_api_service.KnowledgebaseService,
+        "create_with_name",
+        lambda **kwargs: created.append(kwargs) or (True, kwargs),
+        raising=False,
+    )
+
+    ok, message = await dataset_api_service.create_dataset(
+        "tenant-1", {"name": "n", "parser_id": "naive", "ext": {"created_by": "victim", "chunk_num": 99}}
+    )
+
+    assert ok is False
+    assert "refused: chunk_num, created_by" in message
+    assert created == []
+
+
+def test_create_with_name_keeps_server_owned_identity(monkeypatch):
+    from api.db.services import knowledgebase_service
+
+    service = knowledgebase_service.KnowledgebaseService
+    monkeypatch.setattr(service, "query", lambda **_k: [], raising=False)
+    monkeypatch.setattr(knowledgebase_service, "duplicate_name", lambda _q, name, **_k: name)
+    monkeypatch.setattr(
+        knowledgebase_service.TenantService, "get_by_id", lambda _id: (True, SimpleNamespace(llm_id="chat@x"))
+    )
+    monkeypatch.setattr(knowledgebase_service, "get_parser_config", lambda _p, cfg: dict(cfg or {}))
+
+    # The undecorated body: no database connection in a unit test.
+    create_with_name = service.__dict__["create_with_name"].__func__.__wrapped__
+    ok, payload = create_with_name(
+        service, name="n", tenant_id="tenant-1", parser_id="naive", id="x" * 32, created_by="victim", description="d"
+    )
+
+    assert ok is True
+    assert payload["id"] != "x" * 32
+    assert payload["created_by"] == "tenant-1"
+    assert payload["tenant_id"] == "tenant-1"
+    assert payload["description"] == "d"

@@ -1,0 +1,2 @@
+        ext = req.pop("ext", {})
+        return {"ok": True, "dump": req, "ext": {k: v for k, v in ext.items() if k in model.model_fields}}

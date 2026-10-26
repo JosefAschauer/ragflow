@@ -1,0 +1,1815 @@
+WARNING:root:Redis can't be connected. Error: 'host'
+/lab-python/lib/python3.13/site-packages/xgboost/compat.py:105: UserWarning: pkg_resources is deprecated as an API. See https://setuptools.pypa.io/en/latest/pkg_resources.html. The pkg_resources package is slated for removal as early as 2025-11-30. Refrain from using this package or pin to Setuptools<81.
+  import pkg_resources
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+/lab-python/lib/python3.13/site-packages/qdrant_client/qdrant_remote.py:275: UserWarning: Failed to obtain server version. Unable to check client-server compatibility. Set check_compatibility=False to skip version check.
+  show_warning(
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:SECURITY WARNING: Using auto-generated SECRET_KEY.
+/lab-python/lib/python3.13/site-packages/scholarly/_scholarly.py:312: SyntaxWarning: invalid escape sequence '\d'
+  m = re.search("cites=[\d+,]*", object["citedby_url"])
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Unauthorized request (quart_auth)
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Unauthorized request (quart_auth)
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+ERROR:root:Unhandled exception during request
+Traceback (most recent call last):
+  File "/lab-python/lib/python3.13/site-packages/quart/app.py", line 1500, in full_dispatch_request
+    result = await self.dispatch_request(request_context)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lab-python/lib/python3.13/site-packages/quart/app.py", line 1591, in dispatch_request
+    self.raise_routing_exception(request_)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^
+  File "/lab-python/lib/python3.13/site-packages/quart/app.py", line 1578, in raise_routing_exception
+    raise request.routing_exception
+  File "/lab-python/lib/python3.13/site-packages/quart/ctx.py", line 73, in match_request
+    ) = self.url_adapter.match(  # type: ignore
+        ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+        return_rule=True
+        ^^^^^^^^^^^^^^^^
+    )  # noqa
+    ^
+  File "/lab-python/lib/python3.13/site-packages/werkzeug/routing/map.py", line 624, in match
+    raise MethodNotAllowed(valid_methods=list(e.have_match_for)) from None
+werkzeug.exceptions.MethodNotAllowed: 405 Method Not Allowed: The method is not allowed for the requested URL.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+ERROR:root:Unhandled exception during request
+Traceback (most recent call last):
+  File "/lab-python/lib/python3.13/site-packages/quart/app.py", line 1500, in full_dispatch_request
+    result = await self.dispatch_request(request_context)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lab-python/lib/python3.13/site-packages/quart/app.py", line 1591, in dispatch_request
+    self.raise_routing_exception(request_)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^
+  File "/lab-python/lib/python3.13/site-packages/quart/app.py", line 1578, in raise_routing_exception
+    raise request.routing_exception
+  File "/lab-python/lib/python3.13/site-packages/quart/ctx.py", line 73, in match_request
+    ) = self.url_adapter.match(  # type: ignore
+        ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+        return_rule=True
+        ^^^^^^^^^^^^^^^^
+    )  # noqa
+    ^
+  File "/lab-python/lib/python3.13/site-packages/werkzeug/routing/map.py", line 624, in match
+    raise MethodNotAllowed(valid_methods=list(e.have_match_for)) from None
+werkzeug.exceptions.MethodNotAllowed: 405 Method Not Allowed: The method is not allowed for the requested URL.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+ERROR:root:Unhandled exception during request
+Traceback (most recent call last):
+  File "/lab-python/lib/python3.13/site-packages/quart/app.py", line 1500, in full_dispatch_request
+    result = await self.dispatch_request(request_context)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lab-python/lib/python3.13/site-packages/quart/app.py", line 1597, in dispatch_request
+    return await self.ensure_async(handler)(**request_.view_args)  # type: ignore[return-value]
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/api/apps/__init__.py", line 281, in wrapper
+    return await current_app.ensure_async(func)(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/api/utils/api_utils.py", line 249, in wrapper
+    return await func(**kwargs)
+           ^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/api/apps/restful_apis/chunk_api.py", line 411, in retrieval_test
+    req = await get_request_json()
+          ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/api/utils/api_utils.py", line 95, in get_request_json
+    return await _coerce_request_data()
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/api/utils/api_utils.py", line 88, in _coerce_request_data
+    raise TypeError("Request body is not a valid form payload.")
+TypeError: Request body is not a valid form payload.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+ERROR:root:Unhandled exception during request
+Traceback (most recent call last):
+  File "/lab-python/lib/python3.13/site-packages/quart/app.py", line 1500, in full_dispatch_request
+    result = await self.dispatch_request(request_context)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lab-python/lib/python3.13/site-packages/quart/app.py", line 1597, in dispatch_request
+    return await self.ensure_async(handler)(**request_.view_args)  # type: ignore[return-value]
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/api/apps/__init__.py", line 281, in wrapper
+    return await current_app.ensure_async(func)(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/api/utils/api_utils.py", line 249, in wrapper
+    return await func(**kwargs)
+           ^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/api/apps/restful_apis/chunk_api.py", line 411, in retrieval_test
+    req = await get_request_json()
+          ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/api/utils/api_utils.py", line 95, in get_request_json
+    return await _coerce_request_data()
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/api/utils/api_utils.py", line 81, in _coerce_request_data
+    raise AttributeError("'str' object has no attribute 'get'")
+AttributeError: 'str' object has no attribute 'get'
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+ERROR:root:Unhandled exception during request
+Traceback (most recent call last):
+  File "/lab-python/lib/python3.13/site-packages/quart/app.py", line 1500, in full_dispatch_request
+    result = await self.dispatch_request(request_context)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lab-python/lib/python3.13/site-packages/quart/app.py", line 1597, in dispatch_request
+    return await self.ensure_async(handler)(**request_.view_args)  # type: ignore[return-value]
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/api/apps/__init__.py", line 281, in wrapper
+    return await current_app.ensure_async(func)(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/api/utils/api_utils.py", line 249, in wrapper
+    return await func(**kwargs)
+           ^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/api/apps/restful_apis/chunk_api.py", line 411, in retrieval_test
+    req = await get_request_json()
+          ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/api/utils/api_utils.py", line 95, in get_request_json
+    return await _coerce_request_data()
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/api/utils/api_utils.py", line 83, in _coerce_request_data
+    raise TypeError("JSON payload must be an object.")
+TypeError: JSON payload must be an object.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+ERROR:root:Unhandled exception during request
+Traceback (most recent call last):
+  File "/lab-python/lib/python3.13/site-packages/quart/app.py", line 1500, in full_dispatch_request
+    result = await self.dispatch_request(request_context)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lab-python/lib/python3.13/site-packages/quart/app.py", line 1597, in dispatch_request
+    return await self.ensure_async(handler)(**request_.view_args)  # type: ignore[return-value]
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/api/apps/__init__.py", line 281, in wrapper
+    return await current_app.ensure_async(func)(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/api/utils/api_utils.py", line 249, in wrapper
+    return await func(**kwargs)
+           ^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/api/apps/restful_apis/chunk_api.py", line 411, in retrieval_test
+    req = await get_request_json()
+          ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/api/utils/api_utils.py", line 95, in get_request_json
+    return await _coerce_request_data()
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/api/utils/api_utils.py", line 83, in _coerce_request_data
+    raise TypeError("JSON payload must be an object.")
+TypeError: JSON payload must be an object.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+ERROR:root:Unhandled exception during request
+Traceback (most recent call last):
+  File "/lab-python/lib/python3.13/site-packages/quart/app.py", line 1500, in full_dispatch_request
+    result = await self.dispatch_request(request_context)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lab-python/lib/python3.13/site-packages/quart/app.py", line 1597, in dispatch_request
+    return await self.ensure_async(handler)(**request_.view_args)  # type: ignore[return-value]
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/api/apps/__init__.py", line 281, in wrapper
+    return await current_app.ensure_async(func)(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/api/utils/api_utils.py", line 249, in wrapper
+    return await func(**kwargs)
+           ^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/api/apps/restful_apis/chunk_api.py", line 411, in retrieval_test
+    req = await get_request_json()
+          ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/api/utils/api_utils.py", line 95, in get_request_json
+    return await _coerce_request_data()
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/api/utils/api_utils.py", line 83, in _coerce_request_data
+    raise TypeError("JSON payload must be an object.")
+TypeError: JSON payload must be an object.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+ERROR:root:Unhandled exception during request
+Traceback (most recent call last):
+  File "/lab-python/lib/python3.13/site-packages/quart/wrappers/request.py", line 379, in get_json
+    result = self.json_module.loads(data)
+  File "/lab-python/lib/python3.13/site-packages/flask/json/provider.py", line 187, in loads
+    return json.loads(s, **kwargs)
+           ~~~~~~~~~~^^^^^^^^^^^^^
+  File "/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/json/__init__.py", line 352, in loads
+    return _default_decoder.decode(s)
+           ~~~~~~~~~~~~~~~~~~~~~~~^^^
+  File "/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/json/decoder.py", line 345, in decode
+    obj, end = self.raw_decode(s, idx=_w(s, 0).end())
+               ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/json/decoder.py", line 363, in raw_decode
+    raise JSONDecodeError("Expecting value", s, err.value) from None
+json.decoder.JSONDecodeError: Expecting value: line 1 column 18 (char 17)
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/lab-python/lib/python3.13/site-packages/quart/app.py", line 1500, in full_dispatch_request
+    result = await self.dispatch_request(request_context)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lab-python/lib/python3.13/site-packages/quart/app.py", line 1597, in dispatch_request
+    return await self.ensure_async(handler)(**request_.view_args)  # type: ignore[return-value]
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/api/apps/__init__.py", line 281, in wrapper
+    return await current_app.ensure_async(func)(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/api/utils/api_utils.py", line 249, in wrapper
+    return await func(**kwargs)
+           ^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/api/apps/restful_apis/chunk_api.py", line 411, in retrieval_test
+    req = await get_request_json()
+          ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/api/utils/api_utils.py", line 95, in get_request_json
+    return await _coerce_request_data()
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/api/utils/api_utils.py", line 77, in _coerce_request_data
+    payload = await request.get_json(force=False, silent=False)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lab-python/lib/python3.13/site-packages/quart/wrappers/request.py", line 384, in get_json
+    result = self.on_json_loading_failed(error)
+  File "/lab-python/lib/python3.13/site-packages/quart/wrappers/request.py", line 403, in on_json_loading_failed
+    raise BadRequest()
+werkzeug.exceptions.BadRequest: 400 Bad Request: The browser (or proxy) sent a request that this server could not understand.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+ERROR:root:Unhandled exception during request
+Traceback (most recent call last):
+  File "/sidecar/vendor/api/apps/restful_apis/chunk_api.py", line 570, in retrieval_test
+    ranks = await settings.retriever.retrieval(
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<17 lines>...
+    )
+    ^
+  File "/sidecar/vendor/common/liveness.py", line 59, in wrapper
+    return await fn(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/rag/nlp/search.py", line 2642, in retrieval
+    sres = await self.search(req, idx_names, kb_ids, embd_mdl, highlight, rank_feature=rank_feature)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/rag/nlp/search.py", line 1592, in search
+    matchText, keywords = self.qryr.question(qst, min_match=0.3)
+                          ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/rag/nlp/query.py", line 47, in question
+    txt = self.add_space_between_eng_zh(txt)
+  File "/sidecar/vendor/common/query_base.py", line 61, in add_space_between_eng_zh
+    txt = re.sub(r"([A-Za-z]+[0-9]+)([\u4e00-\u9fa5]+)", r"\1 \2", txt)
+  File "/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/re/__init__.py", line 208, in sub
+    return _compile(pattern, flags).sub(repl, string, count)
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^
+TypeError: expected string or bytes-like object, got 'int'
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+ERROR:root:Unhandled exception during request
+Traceback (most recent call last):
+  File "/lab-python/lib/python3.13/site-packages/quart/app.py", line 1500, in full_dispatch_request
+    result = await self.dispatch_request(request_context)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lab-python/lib/python3.13/site-packages/quart/app.py", line 1597, in dispatch_request
+    return await self.ensure_async(handler)(**request_.view_args)  # type: ignore[return-value]
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/api/apps/__init__.py", line 281, in wrapper
+    return await current_app.ensure_async(func)(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/api/utils/api_utils.py", line 249, in wrapper
+    return await func(**kwargs)
+           ^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/api/apps/restful_apis/chunk_api.py", line 447, in retrieval_test
+    size = validate_rest_api_page_size(req.get("page_size", DEFAULT_PAGE_SIZE))
+  File "/sidecar/vendor/api/utils/pagination_utils.py", line 43, in validate_rest_api_page_size
+    raise ValueError(f"page_size must be less than or equal to {REST_API_MAX_PAGE_SIZE}")
+ValueError: page_size must be less than or equal to 100
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+ERROR:root:Unhandled exception during request
+Traceback (most recent call last):
+  File "/lab-python/lib/python3.13/site-packages/quart/app.py", line 1500, in full_dispatch_request
+    result = await self.dispatch_request(request_context)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lab-python/lib/python3.13/site-packages/quart/app.py", line 1597, in dispatch_request
+    return await self.ensure_async(handler)(**request_.view_args)  # type: ignore[return-value]
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/api/apps/__init__.py", line 281, in wrapper
+    return await current_app.ensure_async(func)(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/api/utils/api_utils.py", line 249, in wrapper
+    return await func(**kwargs)
+           ^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/api/apps/restful_apis/chunk_api.py", line 447, in retrieval_test
+    size = validate_rest_api_page_size(req.get("page_size", DEFAULT_PAGE_SIZE))
+  File "/sidecar/vendor/api/utils/pagination_utils.py", line 43, in validate_rest_api_page_size
+    raise ValueError(f"page_size must be less than or equal to {REST_API_MAX_PAGE_SIZE}")
+ValueError: page_size must be less than or equal to 100
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:`top_k` is deprecated for POST /api/v1/retrieval; use `knn_top_k` instead.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:`top_k` is deprecated for POST /api/v1/retrieval; use `knn_top_k` instead.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:`top_k` is deprecated for POST /api/v1/retrieval; use `knn_top_k` instead.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:`top_k` is deprecated for POST /api/v1/retrieval; use `knn_top_k` instead.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+ERROR:root:Unhandled exception during request
+Traceback (most recent call last):
+  File "/lab-python/lib/python3.13/site-packages/quart/app.py", line 1500, in full_dispatch_request
+    result = await self.dispatch_request(request_context)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lab-python/lib/python3.13/site-packages/quart/app.py", line 1597, in dispatch_request
+    return await self.ensure_async(handler)(**request_.view_args)  # type: ignore[return-value]
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/api/apps/__init__.py", line 281, in wrapper
+    return await current_app.ensure_async(func)(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/api/utils/api_utils.py", line 249, in wrapper
+    return await func(**kwargs)
+           ^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/api/apps/restful_apis/chunk_api.py", line 447, in retrieval_test
+    size = validate_rest_api_page_size(req.get("page_size", DEFAULT_PAGE_SIZE))
+  File "/sidecar/vendor/api/utils/pagination_utils.py", line 43, in validate_rest_api_page_size
+    raise ValueError(f"page_size must be less than or equal to {REST_API_MAX_PAGE_SIZE}")
+ValueError: page_size must be less than or equal to 100
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:`top_k` is deprecated for POST /api/v1/retrieval; use `knn_top_k` instead.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:`top_k` is deprecated for POST /api/v1/retrieval; use `knn_top_k` instead.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:`top_k` is deprecated for POST /api/v1/retrieval; use `knn_top_k` instead.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:`top_k` is deprecated for POST /api/v1/retrieval; use `knn_top_k` instead.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:`top_k` is deprecated for POST /api/v1/retrieval; use `knn_top_k` instead.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+ERROR:root:Loading json failure: 
+Traceback (most recent call last):
+  File "/sidecar/vendor/rag/prompts/generator.py", line 1463, in gen_meta_filter
+    assert isinstance(ans, dict), ans
+           ~~~~~~~~~~^^^^^^^^^^^
+AssertionError
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+ERROR:root:Loading json failure: 
+Traceback (most recent call last):
+  File "/sidecar/vendor/rag/prompts/generator.py", line 1463, in gen_meta_filter
+    assert isinstance(ans, dict), ans
+           ~~~~~~~~~~^^^^^^^^^^^
+AssertionError
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+ERROR:root:Unhandled exception during request
+Traceback (most recent call last):
+  File "/lab-python/lib/python3.13/site-packages/quart/app.py", line 1500, in full_dispatch_request
+    result = await self.dispatch_request(request_context)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lab-python/lib/python3.13/site-packages/quart/app.py", line 1597, in dispatch_request
+    return await self.ensure_async(handler)(**request_.view_args)  # type: ignore[return-value]
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/api/apps/__init__.py", line 281, in wrapper
+    return await current_app.ensure_async(func)(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/api/utils/api_utils.py", line 249, in wrapper
+    return await func(**kwargs)
+           ^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/api/apps/restful_apis/chunk_api.py", line 473, in retrieval_test
+    doc_ids = await apply_meta_data_filter(
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<10 lines>...
+    )
+    ^
+  File "/sidecar/vendor/common/metadata_utils.py", line 228, in apply_meta_data_filter
+    raise ValueError(f"Unknown meta_data_filter method {method!r}; expected disabled, auto, semi_auto or manual.")
+ValueError: Unknown meta_data_filter method 'fancy'; expected disabled, auto, semi_auto or manual.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+ERROR:root:Unhandled exception during request
+Traceback (most recent call last):
+  File "/lab-python/lib/python3.13/site-packages/quart/app.py", line 1500, in full_dispatch_request
+    result = await self.dispatch_request(request_context)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lab-python/lib/python3.13/site-packages/quart/app.py", line 1597, in dispatch_request
+    return await self.ensure_async(handler)(**request_.view_args)  # type: ignore[return-value]
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/api/apps/__init__.py", line 281, in wrapper
+    return await current_app.ensure_async(func)(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/api/utils/api_utils.py", line 249, in wrapper
+    return await func(**kwargs)
+           ^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/api/apps/restful_apis/chunk_api.py", line 473, in retrieval_test
+    doc_ids = await apply_meta_data_filter(
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<10 lines>...
+    )
+    ^
+  File "/sidecar/vendor/common/metadata_utils.py", line 228, in apply_meta_data_filter
+    raise ValueError(f"Unknown meta_data_filter method {method!r}; expected disabled, auto, semi_auto or manual.")
+ValueError: Unknown meta_data_filter method 'fancy'; expected disabled, auto, semi_auto or manual.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+ERROR:root:Unhandled exception during request
+Traceback (most recent call last):
+  File "/lab-python/lib/python3.13/site-packages/quart/app.py", line 1500, in full_dispatch_request
+    result = await self.dispatch_request(request_context)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lab-python/lib/python3.13/site-packages/quart/app.py", line 1597, in dispatch_request
+    return await self.ensure_async(handler)(**request_.view_args)  # type: ignore[return-value]
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/api/apps/__init__.py", line 281, in wrapper
+    return await current_app.ensure_async(func)(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/api/utils/api_utils.py", line 249, in wrapper
+    return await func(**kwargs)
+           ^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/api/apps/restful_apis/chunk_api.py", line 473, in retrieval_test
+    doc_ids = await apply_meta_data_filter(
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<10 lines>...
+    )
+    ^
+  File "/sidecar/vendor/common/metadata_utils.py", line 228, in apply_meta_data_filter
+    raise ValueError(f"Unknown meta_data_filter method {method!r}; expected disabled, auto, semi_auto or manual.")
+ValueError: Unknown meta_data_filter method None; expected disabled, auto, semi_auto or manual.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+ERROR:root:Unhandled exception during request
+Traceback (most recent call last):
+  File "/lab-python/lib/python3.13/site-packages/quart/app.py", line 1500, in full_dispatch_request
+    result = await self.dispatch_request(request_context)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lab-python/lib/python3.13/site-packages/quart/app.py", line 1597, in dispatch_request
+    return await self.ensure_async(handler)(**request_.view_args)  # type: ignore[return-value]
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/api/apps/__init__.py", line 281, in wrapper
+    return await current_app.ensure_async(func)(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/api/utils/api_utils.py", line 249, in wrapper
+    return await func(**kwargs)
+           ^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/api/apps/restful_apis/chunk_api.py", line 466, in retrieval_test
+    if meta_data_filter.get("method") in ["auto", "semi_auto"]:
+       ^^^^^^^^^^^^^^^^^^^^
+AttributeError: 'str' object has no attribute 'get'
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+ERROR:root:Unhandled exception during request
+Traceback (most recent call last):
+  File "/lab-python/lib/python3.13/site-packages/quart/app.py", line 1500, in full_dispatch_request
+    result = await self.dispatch_request(request_context)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lab-python/lib/python3.13/site-packages/quart/app.py", line 1597, in dispatch_request
+    return await self.ensure_async(handler)(**request_.view_args)  # type: ignore[return-value]
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/api/apps/__init__.py", line 281, in wrapper
+    return await current_app.ensure_async(func)(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/api/utils/api_utils.py", line 249, in wrapper
+    return await func(**kwargs)
+           ^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/api/apps/restful_apis/chunk_api.py", line 466, in retrieval_test
+    if meta_data_filter.get("method") in ["auto", "semi_auto"]:
+       ^^^^^^^^^^^^^^^^^^^^
+AttributeError: 'list' object has no attribute 'get'
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+ERROR:root:Loading json failure: 
+Traceback (most recent call last):
+  File "/sidecar/vendor/rag/prompts/generator.py", line 1463, in gen_meta_filter
+    assert isinstance(ans, dict), ans
+           ~~~~~~~~~~^^^^^^^^^^^
+AssertionError
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+ERROR:root:Unhandled exception during request
+Traceback (most recent call last):
+  File "/lab-python/lib/python3.13/site-packages/quart/app.py", line 1500, in full_dispatch_request
+    result = await self.dispatch_request(request_context)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lab-python/lib/python3.13/site-packages/quart/app.py", line 1597, in dispatch_request
+    return await self.ensure_async(handler)(**request_.view_args)  # type: ignore[return-value]
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/api/apps/__init__.py", line 281, in wrapper
+    return await current_app.ensure_async(func)(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/api/utils/api_utils.py", line 249, in wrapper
+    return await func(**kwargs)
+           ^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/api/apps/restful_apis/chunk_api.py", line 473, in retrieval_test
+    doc_ids = await apply_meta_data_filter(
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<10 lines>...
+    )
+    ^
+  File "/sidecar/vendor/common/metadata_utils.py", line 228, in apply_meta_data_filter
+    raise ValueError(f"Unknown meta_data_filter method {method!r}; expected disabled, auto, semi_auto or manual.")
+ValueError: Unknown meta_data_filter method 'fancy'; expected disabled, auto, semi_auto or manual.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+ERROR:root:JSON parsing error: golden chat output -> list index out of range
+Traceback (most recent call last):
+  File "/sidecar/vendor/rag/graphrag/search.py", line 59, in query_rewrite
+    raise ValueError(f"not a JSON object: {type(keywords_data).__name__}")
+ValueError: not a JSON object: str
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/sidecar/vendor/rag/graphrag/search.py", line 67, in query_rewrite
+    result = "{" + result.split("{")[1].split("}")[0] + "}"
+                   ~~~~~~~~~~~~~~~~~^^^
+IndexError: list index out of range
+ERROR:root:list index out of range
+Traceback (most recent call last):
+  File "/sidecar/vendor/rag/graphrag/search.py", line 59, in query_rewrite
+    raise ValueError(f"not a JSON object: {type(keywords_data).__name__}")
+ValueError: not a JSON object: str
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/sidecar/vendor/rag/graphrag/search.py", line 190, in retrieval
+    ty_kwds, ents = await self.query_rewrite(llm, qst, [index_name(tid) for tid in tenant_ids], kb_ids)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/rag/graphrag/search.py", line 75, in query_rewrite
+    raise e
+  File "/sidecar/vendor/rag/graphrag/search.py", line 67, in query_rewrite
+    result = "{" + result.split("{")[1].split("}")[0] + "}"
+                   ~~~~~~~~~~~~~~~~~^^^
+IndexError: list index out of range
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+ERROR:root:Unhandled exception during request
+Traceback (most recent call last):
+  File "/sidecar/vendor/api/apps/restful_apis/chunk_api.py", line 556, in retrieval_test
+    embd_model_config = _resolve_kb_embedding_model_config(kb)
+  File "/sidecar/vendor/api/apps/restful_apis/chunk_api.py", line 243, in _resolve_kb_embedding_model_config
+    return get_model_config_by_id(kb.tenant_id, LLMType.EMBEDDING, str(kb.tenant_embd_id))
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 1020, in w
+    return serve(name, func, args, kwargs)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 954, in serve
+    raise INJECTED[inject]()
+InjectedUnauthorized: golden-injected
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+ERROR:root:Unhandled exception during request
+Traceback (most recent call last):
+  File "/sidecar/vendor/api/apps/restful_apis/chunk_api.py", line 556, in retrieval_test
+    embd_model_config = _resolve_kb_embedding_model_config(kb)
+  File "/sidecar/vendor/api/apps/restful_apis/chunk_api.py", line 243, in _resolve_kb_embedding_model_config
+    return get_model_config_by_id(kb.tenant_id, LLMType.EMBEDDING, str(kb.tenant_embd_id))
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 1020, in w
+    return serve(name, func, args, kwargs)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 954, in serve
+    raise INJECTED[inject]()
+RuntimeError: golden-injected: Unauthorized
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+ERROR:root:Unhandled exception during request
+Traceback (most recent call last):
+  File "/sidecar/vendor/api/apps/restful_apis/chunk_api.py", line 556, in retrieval_test
+    embd_model_config = _resolve_kb_embedding_model_config(kb)
+  File "/sidecar/vendor/api/apps/restful_apis/chunk_api.py", line 243, in _resolve_kb_embedding_model_config
+    return get_model_config_by_id(kb.tenant_id, LLMType.EMBEDDING, str(kb.tenant_embd_id))
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 1020, in w
+    return serve(name, func, args, kwargs)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 954, in serve
+    raise INJECTED[inject]()
+RuntimeError: golden-injected failure
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+ERROR:root:Unhandled exception during request
+Traceback (most recent call last):
+  File "/sidecar/vendor/api/apps/restful_apis/chunk_api.py", line 561, in retrieval_test
+    rerank_model_config = resolve_model_config(kb.tenant_id, LLMType.RERANK, req["rerank_id"])
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 1020, in w
+    return serve(name, func, args, kwargs)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 954, in serve
+    raise INJECTED[inject]()
+RuntimeError: golden-injected failure
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+ERROR:root:Unhandled exception during request
+Traceback (most recent call last):
+  File "/sidecar/vendor/api/apps/restful_apis/chunk_api.py", line 570, in retrieval_test
+    ranks = await settings.retriever.retrieval(
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<17 lines>...
+    )
+    ^
+  File "/sidecar/vendor/common/liveness.py", line 59, in wrapper
+    return await fn(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/rag/nlp/search.py", line 2645, in retrieval
+    sres = await self._prune_deleted_chunks(sres)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/rag/nlp/search.py", line 1376, in _prune_deleted_chunks
+    existing_doc_ids = await self._existing_doc_ids(chunk_doc_ids)
+                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/rag/nlp/search.py", line 1354, in _existing_doc_ids
+    found = {row["id"] for row in DocumentService.get_by_ids(miss).dicts()}
+                                  ~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 1001, in w
+    return serve(name, lambda *a, **kw: func(k, *a, **kw), args, kwargs)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 954, in serve
+    raise INJECTED[inject]()
+RuntimeError: golden-injected failure
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+ERROR:root:Unhandled exception during request
+Traceback (most recent call last):
+  File "/lab-python/lib/python3.13/site-packages/quart/app.py", line 1500, in full_dispatch_request
+    result = await self.dispatch_request(request_context)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lab-python/lib/python3.13/site-packages/quart/app.py", line 1597, in dispatch_request
+    return await self.ensure_async(handler)(**request_.view_args)  # type: ignore[return-value]
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/api/apps/__init__.py", line 281, in wrapper
+    return await current_app.ensure_async(func)(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/api/utils/api_utils.py", line 249, in wrapper
+    return await func(**kwargs)
+           ^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/api/apps/restful_apis/chunk_api.py", line 458, in retrieval_test
+    doc_ids_list = KnowledgebaseService.list_documents_by_ids(kb_ids)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 1001, in w
+    return serve(name, lambda *a, **kw: func(k, *a, **kw), args, kwargs)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 954, in serve
+    raise INJECTED[inject]()
+RuntimeError: golden-injected failure
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+ERROR:root:Unhandled exception during request
+Traceback (most recent call last):
+  File "/lab-python/lib/python3.13/site-packages/quart/app.py", line 1500, in full_dispatch_request
+    result = await self.dispatch_request(request_context)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lab-python/lib/python3.13/site-packages/quart/app.py", line 1597, in dispatch_request
+    return await self.ensure_async(handler)(**request_.view_args)  # type: ignore[return-value]
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/api/apps/__init__.py", line 281, in wrapper
+    return await current_app.ensure_async(func)(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/api/utils/api_utils.py", line 249, in wrapper
+    return await func(**kwargs)
+           ^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/api/apps/restful_apis/chunk_api.py", line 438, in retrieval_test
+    if not KnowledgebaseService.accessible(kb_id=id, user_id=tenant_id):
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 1001, in w
+    return serve(name, lambda *a, **kw: func(k, *a, **kw), args, kwargs)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 958, in serve
+    return original_call(*args, **kwargs)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 1001, in <lambda>
+    return serve(name, lambda *a, **kw: func(k, *a, **kw), args, kwargs)
+                                        ~~~~^^^^^^^^^^^^^
+  File "/lab-python/lib/python3.13/site-packages/peewee.py", line 3159, in inner
+    return fn(*args, **kwargs)
+  File "/sidecar/vendor/api/db/services/knowledgebase_service.py", line 579, in accessible
+    e, kb = cls.get_by_id(kb_id)
+            ~~~~~~~~~~~~~^^^^^^^
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 1001, in w
+    return serve(name, lambda *a, **kw: func(k, *a, **kw), args, kwargs)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 954, in serve
+    raise INJECTED[inject]()
+RuntimeError: golden-injected failure
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+ERROR:root:Unhandled exception during request
+Traceback (most recent call last):
+  File "/sidecar/vendor/api/apps/restful_apis/chunk_api.py", line 556, in retrieval_test
+    embd_model_config = _resolve_kb_embedding_model_config(kb)
+  File "/sidecar/vendor/api/apps/restful_apis/chunk_api.py", line 243, in _resolve_kb_embedding_model_config
+    return get_model_config_by_id(kb.tenant_id, LLMType.EMBEDDING, str(kb.tenant_embd_id))
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 1020, in w
+    return serve(name, func, args, kwargs)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 958, in serve
+    return original_call(*args, **kwargs)
+  File "/sidecar/vendor/api/db/joint_services/tenant_model_service.py", line 620, in get_model_config_by_id
+    legacy_config = _get_legacy_model_config_by_id(
+        model_id,
+        allowed_tenant_ids=tenant_id,
+        requester_tenant_id=tenant_id,
+    )
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 1020, in w
+    return serve(name, func, args, kwargs)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 958, in serve
+    return original_call(*args, **kwargs)
+  File "/sidecar/vendor/api/db/joint_services/tenant_model_service.py", line 52, in _get_legacy_model_config_by_id
+    raise LookupError(f"Tenant Model with id {tenant_model_id} not found")
+LookupError: Tenant Model with id 77777777777777777777777777777777 not found
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+ERROR:root:Unhandled exception during request
+Traceback (most recent call last):
+  File "/sidecar/vendor/api/apps/restful_apis/chunk_api.py", line 556, in retrieval_test
+    embd_model_config = _resolve_kb_embedding_model_config(kb)
+  File "/sidecar/vendor/api/apps/restful_apis/chunk_api.py", line 243, in _resolve_kb_embedding_model_config
+    return get_model_config_by_id(kb.tenant_id, LLMType.EMBEDDING, str(kb.tenant_embd_id))
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 1020, in w
+    return serve(name, func, args, kwargs)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 958, in serve
+    return original_call(*args, **kwargs)
+  File "/sidecar/vendor/api/db/joint_services/tenant_model_service.py", line 620, in get_model_config_by_id
+    legacy_config = _get_legacy_model_config_by_id(
+        model_id,
+        allowed_tenant_ids=tenant_id,
+        requester_tenant_id=tenant_id,
+    )
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 1020, in w
+    return serve(name, func, args, kwargs)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 958, in serve
+    return original_call(*args, **kwargs)
+  File "/sidecar/vendor/api/db/joint_services/tenant_model_service.py", line 52, in _get_legacy_model_config_by_id
+    raise LookupError(f"Tenant Model with id {tenant_model_id} not found")
+LookupError: Tenant Model with id 40104010401040104010401040104010 not found
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:api.db.joint_services.tenant_model_service:Denied tenant model access: tenant_model_id=9 model_tenant_id=c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3 allowed_tenant_ids=['a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1'] requester_tenant_id=a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1
+ERROR:root:Unhandled exception during request
+Traceback (most recent call last):
+  File "/sidecar/vendor/api/apps/restful_apis/chunk_api.py", line 556, in retrieval_test
+    embd_model_config = _resolve_kb_embedding_model_config(kb)
+  File "/sidecar/vendor/api/apps/restful_apis/chunk_api.py", line 243, in _resolve_kb_embedding_model_config
+    return get_model_config_by_id(kb.tenant_id, LLMType.EMBEDDING, str(kb.tenant_embd_id))
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 1020, in w
+    return serve(name, func, args, kwargs)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 958, in serve
+    return original_call(*args, **kwargs)
+  File "/sidecar/vendor/api/db/joint_services/tenant_model_service.py", line 620, in get_model_config_by_id
+    legacy_config = _get_legacy_model_config_by_id(
+        model_id,
+        allowed_tenant_ids=tenant_id,
+        requester_tenant_id=tenant_id,
+    )
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 1020, in w
+    return serve(name, func, args, kwargs)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 958, in serve
+    return original_call(*args, **kwargs)
+  File "/sidecar/vendor/api/db/joint_services/tenant_model_service.py", line 67, in _get_legacy_model_config_by_id
+    raise LookupError(f"Tenant Model with id {tenant_model_id} not authorized")
+LookupError: Tenant Model with id 9 not authorized
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+ERROR:root:Unhandled exception during request
+Traceback (most recent call last):
+  File "/sidecar/vendor/api/apps/restful_apis/chunk_api.py", line 556, in retrieval_test
+    embd_model_config = _resolve_kb_embedding_model_config(kb)
+  File "/sidecar/vendor/api/apps/restful_apis/chunk_api.py", line 243, in _resolve_kb_embedding_model_config
+    return get_model_config_by_id(kb.tenant_id, LLMType.EMBEDDING, str(kb.tenant_embd_id))
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 1020, in w
+    return serve(name, func, args, kwargs)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 958, in serve
+    return original_call(*args, **kwargs)
+  File "/sidecar/vendor/api/db/joint_services/tenant_model_service.py", line 633, in get_model_config_by_id
+    raise LookupError(f"Legacy TenantLLM id={model_id} has type {legacy_type}, expected {model_type_val}.")
+LookupError: Legacy TenantLLM id=8 has type chat, expected embedding.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+ERROR:root:Unhandled exception during request
+Traceback (most recent call last):
+  File "/sidecar/vendor/api/apps/restful_apis/chunk_api.py", line 556, in retrieval_test
+    embd_model_config = _resolve_kb_embedding_model_config(kb)
+  File "/sidecar/vendor/api/apps/restful_apis/chunk_api.py", line 243, in _resolve_kb_embedding_model_config
+    return get_model_config_by_id(kb.tenant_id, LLMType.EMBEDDING, str(kb.tenant_embd_id))
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 1020, in w
+    return serve(name, func, args, kwargs)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 958, in serve
+    return original_call(*args, **kwargs)
+  File "/sidecar/vendor/api/db/joint_services/tenant_model_service.py", line 636, in get_model_config_by_id
+    raise LookupError(f"TenantModel id={model_id} is disabled.")
+LookupError: TenantModel id=e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0 is disabled.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+ERROR:root:Unhandled exception during request
+Traceback (most recent call last):
+  File "/sidecar/vendor/api/apps/restful_apis/chunk_api.py", line 556, in retrieval_test
+    embd_model_config = _resolve_kb_embedding_model_config(kb)
+  File "/sidecar/vendor/api/apps/restful_apis/chunk_api.py", line 243, in _resolve_kb_embedding_model_config
+    return get_model_config_by_id(kb.tenant_id, LLMType.EMBEDDING, str(kb.tenant_embd_id))
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 1020, in w
+    return serve(name, func, args, kwargs)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 958, in serve
+    return original_call(*args, **kwargs)
+  File "/sidecar/vendor/api/db/joint_services/tenant_model_service.py", line 638, in get_model_config_by_id
+    raise LookupError(f"TenantModel id={model_id} cannot be used as {model_type_val} model.")
+LookupError: TenantModel id=e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0 cannot be used as embedding model.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+ERROR:root:Unhandled exception during request
+Traceback (most recent call last):
+  File "/sidecar/vendor/api/apps/restful_apis/chunk_api.py", line 556, in retrieval_test
+    embd_model_config = _resolve_kb_embedding_model_config(kb)
+  File "/sidecar/vendor/api/apps/restful_apis/chunk_api.py", line 243, in _resolve_kb_embedding_model_config
+    return get_model_config_by_id(kb.tenant_id, LLMType.EMBEDDING, str(kb.tenant_embd_id))
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 1020, in w
+    return serve(name, func, args, kwargs)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 958, in serve
+    return original_call(*args, **kwargs)
+  File "/sidecar/vendor/api/db/joint_services/tenant_model_service.py", line 640, in get_model_config_by_id
+    raise LookupError(f"TenantModel id={model_id} cannot be used as {model_type_val} model.")
+LookupError: TenantModel id=e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0 cannot be used as embedding model.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+ERROR:root:Unhandled exception during request
+Traceback (most recent call last):
+  File "/sidecar/vendor/api/apps/restful_apis/chunk_api.py", line 556, in retrieval_test
+    embd_model_config = _resolve_kb_embedding_model_config(kb)
+  File "/sidecar/vendor/api/apps/restful_apis/chunk_api.py", line 243, in _resolve_kb_embedding_model_config
+    return get_model_config_by_id(kb.tenant_id, LLMType.EMBEDDING, str(kb.tenant_embd_id))
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 1020, in w
+    return serve(name, func, args, kwargs)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 958, in serve
+    return original_call(*args, **kwargs)
+  File "/sidecar/vendor/api/db/joint_services/tenant_model_service.py", line 644, in get_model_config_by_id
+    raise LookupError(f"Provider id={model_obj.provider_id} not found for model id={model_id}.")
+LookupError: Provider id=f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0 not found for model id=e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+ERROR:root:Unhandled exception during request
+Traceback (most recent call last):
+  File "/sidecar/vendor/api/apps/restful_apis/chunk_api.py", line 556, in retrieval_test
+    embd_model_config = _resolve_kb_embedding_model_config(kb)
+  File "/sidecar/vendor/api/apps/restful_apis/chunk_api.py", line 243, in _resolve_kb_embedding_model_config
+    return get_model_config_by_id(kb.tenant_id, LLMType.EMBEDDING, str(kb.tenant_embd_id))
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 1020, in w
+    return serve(name, func, args, kwargs)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 958, in serve
+    return original_call(*args, **kwargs)
+  File "/sidecar/vendor/api/db/joint_services/tenant_model_service.py", line 651, in get_model_config_by_id
+    raise LookupError(f"Tenant {tenant_id} has no access to provider owned by tenant {provider_obj.tenant_id}.")
+LookupError: Tenant a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1 has no access to provider owned by tenant c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+ERROR:root:Unhandled exception during request
+Traceback (most recent call last):
+  File "/sidecar/vendor/api/apps/restful_apis/chunk_api.py", line 556, in retrieval_test
+    embd_model_config = _resolve_kb_embedding_model_config(kb)
+  File "/sidecar/vendor/api/apps/restful_apis/chunk_api.py", line 243, in _resolve_kb_embedding_model_config
+    return get_model_config_by_id(kb.tenant_id, LLMType.EMBEDDING, str(kb.tenant_embd_id))
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 1020, in w
+    return serve(name, func, args, kwargs)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 958, in serve
+    return original_call(*args, **kwargs)
+  File "/sidecar/vendor/api/db/joint_services/tenant_model_service.py", line 655, in get_model_config_by_id
+    raise LookupError(f"Instance id={model_obj.instance_id} not found for model id={model_id}.")
+LookupError: Instance id=90909090909090909090909090909090 not found for model id=e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+ERROR:root:Unhandled exception during request
+Traceback (most recent call last):
+  File "/sidecar/vendor/api/apps/restful_apis/chunk_api.py", line 556, in retrieval_test
+    embd_model_config = _resolve_kb_embedding_model_config(kb)
+  File "/sidecar/vendor/api/apps/restful_apis/chunk_api.py", line 244, in _resolve_kb_embedding_model_config
+    return get_model_config_from_provider_instance(kb.tenant_id, LLMType.EMBEDDING, kb.embd_id)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 1020, in w
+    return serve(name, func, args, kwargs)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 958, in serve
+    return original_call(*args, **kwargs)
+  File "/sidecar/vendor/api/db/joint_services/tenant_model_service.py", line 549, in get_model_config_from_provider_instance
+    raise LookupError(f"Provider {provider_name} not found for model {model_name}.")
+LookupError: Provider HuggingFace not found for model jina-embeddings-v4@default@HuggingFace.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+ERROR:root:Unhandled exception during request
+Traceback (most recent call last):
+  File "/sidecar/vendor/api/apps/restful_apis/chunk_api.py", line 556, in retrieval_test
+    embd_model_config = _resolve_kb_embedding_model_config(kb)
+  File "/sidecar/vendor/api/apps/restful_apis/chunk_api.py", line 244, in _resolve_kb_embedding_model_config
+    return get_model_config_from_provider_instance(kb.tenant_id, LLMType.EMBEDDING, kb.embd_id)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 1020, in w
+    return serve(name, func, args, kwargs)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 958, in serve
+    return original_call(*args, **kwargs)
+  File "/sidecar/vendor/api/db/joint_services/tenant_model_service.py", line 550, in get_model_config_from_provider_instance
+    instance_obj = _resolve_instance_for_model(provider_obj, instance_name, model_name)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 1020, in w
+    return serve(name, func, args, kwargs)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 958, in serve
+    return original_call(*args, **kwargs)
+  File "/sidecar/vendor/api/db/joint_services/tenant_model_service.py", line 500, in _resolve_instance_for_model
+    raise LookupError(f"Instance {instance_name} not found for model {model_name}.")
+LookupError: Instance other not found for model jina-embeddings-v4@other@HuggingFace.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:api.db.joint_services.tenant_model_service:Model instance fallback applied for legacy default instance name
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+ERROR:root:Unhandled exception during request
+Traceback (most recent call last):
+  File "/sidecar/vendor/api/apps/restful_apis/chunk_api.py", line 556, in retrieval_test
+    embd_model_config = _resolve_kb_embedding_model_config(kb)
+  File "/sidecar/vendor/api/apps/restful_apis/chunk_api.py", line 244, in _resolve_kb_embedding_model_config
+    return get_model_config_from_provider_instance(kb.tenant_id, LLMType.EMBEDDING, kb.embd_id)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 1020, in w
+    return serve(name, func, args, kwargs)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 958, in serve
+    return original_call(*args, **kwargs)
+  File "/sidecar/vendor/api/db/joint_services/tenant_model_service.py", line 550, in get_model_config_from_provider_instance
+    instance_obj = _resolve_instance_for_model(provider_obj, instance_name, model_name)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 1020, in w
+    return serve(name, func, args, kwargs)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 958, in serve
+    return original_call(*args, **kwargs)
+  File "/sidecar/vendor/api/db/joint_services/tenant_model_service.py", line 515, in _resolve_instance_for_model
+    raise LookupError(f"Instance {instance_name} not found for model {model_name}.")
+LookupError: Instance default not found for model jina-embeddings-v4@default@HuggingFace.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+ERROR:root:Unhandled exception during request
+Traceback (most recent call last):
+  File "/sidecar/vendor/api/apps/restful_apis/chunk_api.py", line 556, in retrieval_test
+    embd_model_config = _resolve_kb_embedding_model_config(kb)
+  File "/sidecar/vendor/api/apps/restful_apis/chunk_api.py", line 244, in _resolve_kb_embedding_model_config
+    return get_model_config_from_provider_instance(kb.tenant_id, LLMType.EMBEDDING, kb.embd_id)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 1020, in w
+    return serve(name, func, args, kwargs)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 958, in serve
+    return original_call(*args, **kwargs)
+  File "/sidecar/vendor/api/db/joint_services/tenant_model_service.py", line 575, in get_model_config_from_provider_instance
+    raise LookupError(f"Model {model_name} is disabled.")
+LookupError: Model jina-embeddings-v4@default@HuggingFace is disabled.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+ERROR:root:Unhandled exception during request
+Traceback (most recent call last):
+  File "/sidecar/vendor/api/apps/restful_apis/chunk_api.py", line 556, in retrieval_test
+    embd_model_config = _resolve_kb_embedding_model_config(kb)
+  File "/sidecar/vendor/api/apps/restful_apis/chunk_api.py", line 244, in _resolve_kb_embedding_model_config
+    return get_model_config_from_provider_instance(kb.tenant_id, LLMType.EMBEDDING, kb.embd_id)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 1020, in w
+    return serve(name, func, args, kwargs)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 958, in serve
+    return original_call(*args, **kwargs)
+  File "/sidecar/vendor/api/db/joint_services/tenant_model_service.py", line 577, in get_model_config_from_provider_instance
+    raise LookupError(f"Model {model_name} cannot be used as {model_type_val} model.")
+LookupError: Model jina-embeddings-v4@default@HuggingFace cannot be used as embedding model.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+ERROR:root:Unhandled exception during request
+Traceback (most recent call last):
+  File "/sidecar/vendor/api/apps/restful_apis/chunk_api.py", line 556, in retrieval_test
+    embd_model_config = _resolve_kb_embedding_model_config(kb)
+  File "/sidecar/vendor/api/apps/restful_apis/chunk_api.py", line 244, in _resolve_kb_embedding_model_config
+    return get_model_config_from_provider_instance(kb.tenant_id, LLMType.EMBEDDING, kb.embd_id)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 1020, in w
+    return serve(name, func, args, kwargs)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 958, in serve
+    return original_call(*args, **kwargs)
+  File "/sidecar/vendor/api/db/joint_services/tenant_model_service.py", line 611, in get_model_config_from_provider_instance
+    raise LookupError(f"Model {model_name} not found for model {model_type_val}")
+LookupError: Model jina-embeddings-v4@default@HuggingFace not found for model embedding
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+ERROR:root:Unhandled exception during request
+Traceback (most recent call last):
+  File "/sidecar/vendor/api/db/joint_services/tenant_model_service.py", line 520, in resolve_model_config
+    return get_model_config_by_id(tenant_id, model_type, model_ref)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 1020, in w
+    return serve(name, func, args, kwargs)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 958, in serve
+    return original_call(*args, **kwargs)
+  File "/sidecar/vendor/api/db/joint_services/tenant_model_service.py", line 620, in get_model_config_by_id
+    legacy_config = _get_legacy_model_config_by_id(
+        model_id,
+        allowed_tenant_ids=tenant_id,
+        requester_tenant_id=tenant_id,
+    )
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 1020, in w
+    return serve(name, func, args, kwargs)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 958, in serve
+    return original_call(*args, **kwargs)
+  File "/sidecar/vendor/api/db/joint_services/tenant_model_service.py", line 52, in _get_legacy_model_config_by_id
+    raise LookupError(f"Tenant Model with id {tenant_model_id} not found")
+LookupError: Tenant Model with id jina-reranker-m0@default@Jina not found
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/sidecar/vendor/api/db/joint_services/tenant_model_service.py", line 523, in resolve_model_config
+    return get_model_config_from_provider_instance(tenant_id, model_type, model_ref)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 1020, in w
+    return serve(name, func, args, kwargs)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 958, in serve
+    return original_call(*args, **kwargs)
+  File "/sidecar/vendor/api/db/joint_services/tenant_model_service.py", line 575, in get_model_config_from_provider_instance
+    raise LookupError(f"Model {model_name} is disabled.")
+LookupError: Model jina-reranker-m0@default@Jina is disabled.
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/sidecar/vendor/api/apps/restful_apis/chunk_api.py", line 561, in retrieval_test
+    rerank_model_config = resolve_model_config(kb.tenant_id, LLMType.RERANK, req["rerank_id"])
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 1020, in w
+    return serve(name, func, args, kwargs)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 958, in serve
+    return original_call(*args, **kwargs)
+  File "/sidecar/vendor/api/db/joint_services/tenant_model_service.py", line 525, in resolve_model_config
+    return get_model_config_by_type_and_name(tenant_id, model_type, model_ref)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 1020, in w
+    return serve(name, func, args, kwargs)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 958, in serve
+    return original_call(*args, **kwargs)
+  File "/sidecar/vendor/api/db/joint_services/tenant_model_service.py", line 146, in get_model_config_by_type_and_name
+    raise LookupError(f"Tenant Model with name {model_name} and type {model_type_val} not found")
+LookupError: Tenant Model with name jina-reranker-m0@default@Jina and type rerank not found
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+ERROR:root:Unhandled exception during request
+Traceback (most recent call last):
+  File "/sidecar/vendor/api/db/joint_services/tenant_model_service.py", line 520, in resolve_model_config
+    return get_model_config_by_id(tenant_id, model_type, model_ref)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 1020, in w
+    return serve(name, func, args, kwargs)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 958, in serve
+    return original_call(*args, **kwargs)
+  File "/sidecar/vendor/api/db/joint_services/tenant_model_service.py", line 620, in get_model_config_by_id
+    legacy_config = _get_legacy_model_config_by_id(
+        model_id,
+        allowed_tenant_ids=tenant_id,
+        requester_tenant_id=tenant_id,
+    )
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 1020, in w
+    return serve(name, func, args, kwargs)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 958, in serve
+    return original_call(*args, **kwargs)
+  File "/sidecar/vendor/api/db/joint_services/tenant_model_service.py", line 52, in _get_legacy_model_config_by_id
+    raise LookupError(f"Tenant Model with id {tenant_model_id} not found")
+LookupError: Tenant Model with id no-such-reranker@default@Jina not found
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/sidecar/vendor/api/db/joint_services/tenant_model_service.py", line 523, in resolve_model_config
+    return get_model_config_from_provider_instance(tenant_id, model_type, model_ref)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 1020, in w
+    return serve(name, func, args, kwargs)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 958, in serve
+    return original_call(*args, **kwargs)
+  File "/sidecar/vendor/api/db/joint_services/tenant_model_service.py", line 611, in get_model_config_from_provider_instance
+    raise LookupError(f"Model {model_name} not found for model {model_type_val}")
+LookupError: Model no-such-reranker@default@Jina not found for model rerank
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/sidecar/vendor/api/apps/restful_apis/chunk_api.py", line 561, in retrieval_test
+    rerank_model_config = resolve_model_config(kb.tenant_id, LLMType.RERANK, req["rerank_id"])
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 1020, in w
+    return serve(name, func, args, kwargs)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 958, in serve
+    return original_call(*args, **kwargs)
+  File "/sidecar/vendor/api/db/joint_services/tenant_model_service.py", line 525, in resolve_model_config
+    return get_model_config_by_type_and_name(tenant_id, model_type, model_ref)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 1020, in w
+    return serve(name, func, args, kwargs)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 958, in serve
+    return original_call(*args, **kwargs)
+  File "/sidecar/vendor/api/db/joint_services/tenant_model_service.py", line 146, in get_model_config_by_type_and_name
+    raise LookupError(f"Tenant Model with name {model_name} and type {model_type_val} not found")
+LookupError: Tenant Model with name no-such-reranker@default@Jina and type rerank not found
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+ERROR:root:Unhandled exception during request
+Traceback (most recent call last):
+  File "/sidecar/vendor/api/db/joint_services/tenant_model_service.py", line 520, in resolve_model_config
+    return get_model_config_by_id(tenant_id, model_type, model_ref)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 1020, in w
+    return serve(name, func, args, kwargs)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 958, in serve
+    return original_call(*args, **kwargs)
+  File "/sidecar/vendor/api/db/joint_services/tenant_model_service.py", line 640, in get_model_config_by_id
+    raise LookupError(f"TenantModel id={model_id} cannot be used as {model_type_val} model.")
+LookupError: TenantModel id=e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0 cannot be used as rerank model.
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/sidecar/vendor/api/db/joint_services/tenant_model_service.py", line 523, in resolve_model_config
+    return get_model_config_from_provider_instance(tenant_id, model_type, model_ref)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 1020, in w
+    return serve(name, func, args, kwargs)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 958, in serve
+    return original_call(*args, **kwargs)
+  File "/sidecar/vendor/api/db/joint_services/tenant_model_service.py", line 549, in get_model_config_from_provider_instance
+    raise LookupError(f"Provider {provider_name} not found for model {model_name}.")
+LookupError: Provider  not found for model e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0.
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/sidecar/vendor/api/apps/restful_apis/chunk_api.py", line 561, in retrieval_test
+    rerank_model_config = resolve_model_config(kb.tenant_id, LLMType.RERANK, req["rerank_id"])
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 1020, in w
+    return serve(name, func, args, kwargs)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 958, in serve
+    return original_call(*args, **kwargs)
+  File "/sidecar/vendor/api/db/joint_services/tenant_model_service.py", line 525, in resolve_model_config
+    return get_model_config_by_type_and_name(tenant_id, model_type, model_ref)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 1020, in w
+    return serve(name, func, args, kwargs)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 958, in serve
+    return original_call(*args, **kwargs)
+  File "/sidecar/vendor/api/db/joint_services/tenant_model_service.py", line 146, in get_model_config_by_type_and_name
+    raise LookupError(f"Tenant Model with name {model_name} and type {model_type_val} not found")
+LookupError: Tenant Model with name e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0 and type rerank not found
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:api.db.joint_services.tenant_model_service:tenant_model id=e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3 not found, falling back to model_name lookup for chat-model@default@OpenAI-API-Compatible
+ERROR:root:Unhandled exception during request
+Traceback (most recent call last):
+  File "/sidecar/vendor/api/db/joint_services/tenant_model_service.py", line 520, in resolve_model_config
+    return get_model_config_by_id(tenant_id, model_type, model_ref)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 1020, in w
+    return serve(name, func, args, kwargs)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 958, in serve
+    return original_call(*args, **kwargs)
+  File "/sidecar/vendor/api/db/joint_services/tenant_model_service.py", line 620, in get_model_config_by_id
+    legacy_config = _get_legacy_model_config_by_id(
+        model_id,
+        allowed_tenant_ids=tenant_id,
+        requester_tenant_id=tenant_id,
+    )
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 1020, in w
+    return serve(name, func, args, kwargs)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 958, in serve
+    return original_call(*args, **kwargs)
+  File "/sidecar/vendor/api/db/joint_services/tenant_model_service.py", line 52, in _get_legacy_model_config_by_id
+    raise LookupError(f"Tenant Model with id {tenant_model_id} not found")
+LookupError: Tenant Model with id chat-model@default@OpenAI-API-Compatible not found
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/sidecar/vendor/api/db/joint_services/tenant_model_service.py", line 523, in resolve_model_config
+    return get_model_config_from_provider_instance(tenant_id, model_type, model_ref)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 1020, in w
+    return serve(name, func, args, kwargs)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 958, in serve
+    return original_call(*args, **kwargs)
+  File "/sidecar/vendor/api/db/joint_services/tenant_model_service.py", line 575, in get_model_config_from_provider_instance
+    raise LookupError(f"Model {model_name} is disabled.")
+LookupError: Model chat-model@default@OpenAI-API-Compatible is disabled.
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/lab-python/lib/python3.13/site-packages/quart/app.py", line 1500, in full_dispatch_request
+    result = await self.dispatch_request(request_context)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lab-python/lib/python3.13/site-packages/quart/app.py", line 1597, in dispatch_request
+    return await self.ensure_async(handler)(**request_.view_args)  # type: ignore[return-value]
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/api/apps/__init__.py", line 281, in wrapper
+    return await current_app.ensure_async(func)(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/api/utils/api_utils.py", line 249, in wrapper
+    return await func(**kwargs)
+           ^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/api/apps/restful_apis/chunk_api.py", line 471, in retrieval_test
+    chat_model_config = get_tenant_default_model_by_type(tenant_id, LLMType.CHAT)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 1020, in w
+    return serve(name, func, args, kwargs)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 958, in serve
+    return original_call(*args, **kwargs)
+  File "/sidecar/vendor/api/db/joint_services/tenant_model_service.py", line 466, in get_tenant_default_model_by_type
+    return resolve_model_config(tenant_id, model_type, model_name)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 1020, in w
+    return serve(name, func, args, kwargs)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 958, in serve
+    return original_call(*args, **kwargs)
+  File "/sidecar/vendor/api/db/joint_services/tenant_model_service.py", line 525, in resolve_model_config
+    return get_model_config_by_type_and_name(tenant_id, model_type, model_ref)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 1020, in w
+    return serve(name, func, args, kwargs)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 958, in serve
+    return original_call(*args, **kwargs)
+  File "/sidecar/vendor/api/db/joint_services/tenant_model_service.py", line 121, in get_model_config_by_type_and_name
+    raise LookupError(f"Tenant Model with name {model_name} and type {model_type_val} not found")
+LookupError: Tenant Model with name chat-model@default@OpenAI-API-Compatible and type chat not found
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+ERROR:root:Unhandled exception during request
+Traceback (most recent call last):
+  File "/lab-python/lib/python3.13/site-packages/quart/app.py", line 1500, in full_dispatch_request
+    result = await self.dispatch_request(request_context)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lab-python/lib/python3.13/site-packages/quart/app.py", line 1597, in dispatch_request
+    return await self.ensure_async(handler)(**request_.view_args)  # type: ignore[return-value]
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/api/apps/__init__.py", line 281, in wrapper
+    return await current_app.ensure_async(func)(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/api/utils/api_utils.py", line 249, in wrapper
+    return await func(**kwargs)
+           ^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/api/apps/restful_apis/chunk_api.py", line 471, in retrieval_test
+    chat_model_config = get_tenant_default_model_by_type(tenant_id, LLMType.CHAT)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 1020, in w
+    return serve(name, func, args, kwargs)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 958, in serve
+    return original_call(*args, **kwargs)
+  File "/sidecar/vendor/api/db/joint_services/tenant_model_service.py", line 459, in get_tenant_default_model_by_type
+    raise Exception(f"No default {model_type} model is set.")
+Exception: No default chat model is set.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+ERROR:root:Unhandled exception during request
+Traceback (most recent call last):
+  File "/sidecar/vendor/api/db/joint_services/tenant_model_service.py", line 520, in resolve_model_config
+    return get_model_config_by_id(tenant_id, model_type, model_ref)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 1020, in w
+    return serve(name, func, args, kwargs)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 958, in serve
+    return original_call(*args, **kwargs)
+  File "/sidecar/vendor/api/db/joint_services/tenant_model_service.py", line 620, in get_model_config_by_id
+    legacy_config = _get_legacy_model_config_by_id(
+        model_id,
+        allowed_tenant_ids=tenant_id,
+        requester_tenant_id=tenant_id,
+    )
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 1020, in w
+    return serve(name, func, args, kwargs)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 958, in serve
+    return original_call(*args, **kwargs)
+  File "/sidecar/vendor/api/db/joint_services/tenant_model_service.py", line 52, in _get_legacy_model_config_by_id
+    raise LookupError(f"Tenant Model with id {tenant_model_id} not found")
+LookupError: Tenant Model with id no-such-chat not found
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/sidecar/vendor/api/db/joint_services/tenant_model_service.py", line 523, in resolve_model_config
+    return get_model_config_from_provider_instance(tenant_id, model_type, model_ref)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 1020, in w
+    return serve(name, func, args, kwargs)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 958, in serve
+    return original_call(*args, **kwargs)
+  File "/sidecar/vendor/api/db/joint_services/tenant_model_service.py", line 549, in get_model_config_from_provider_instance
+    raise LookupError(f"Provider {provider_name} not found for model {model_name}.")
+LookupError: Provider  not found for model no-such-chat.
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/lab-python/lib/python3.13/site-packages/quart/app.py", line 1500, in full_dispatch_request
+    result = await self.dispatch_request(request_context)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lab-python/lib/python3.13/site-packages/quart/app.py", line 1597, in dispatch_request
+    return await self.ensure_async(handler)(**request_.view_args)  # type: ignore[return-value]
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/api/apps/__init__.py", line 281, in wrapper
+    return await current_app.ensure_async(func)(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/api/utils/api_utils.py", line 249, in wrapper
+    return await func(**kwargs)
+           ^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/api/apps/restful_apis/chunk_api.py", line 469, in retrieval_test
+    chat_model_config = resolve_model_config(tenant_id, LLMType.CHAT, chat_id)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 1020, in w
+    return serve(name, func, args, kwargs)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 958, in serve
+    return original_call(*args, **kwargs)
+  File "/sidecar/vendor/api/db/joint_services/tenant_model_service.py", line 525, in resolve_model_config
+    return get_model_config_by_type_and_name(tenant_id, model_type, model_ref)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 1020, in w
+    return serve(name, func, args, kwargs)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 958, in serve
+    return original_call(*args, **kwargs)
+  File "/sidecar/vendor/api/db/joint_services/tenant_model_service.py", line 121, in get_model_config_by_type_and_name
+    raise LookupError(f"Tenant Model with name {model_name} and type {model_type_val} not found")
+LookupError: Tenant Model with name no-such-chat and type chat not found
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+ERROR:root:Loading json failure: 
+Traceback (most recent call last):
+  File "/sidecar/vendor/rag/prompts/generator.py", line 1463, in gen_meta_filter
+    assert isinstance(ans, dict), ans
+           ~~~~~~~~~~^^^^^^^^^^^
+AssertionError
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:api.db.joint_services.tenant_model_service:tenant_model id=e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3 not found, falling back to model_name lookup for chat-model@default@OpenAI-API-Compatible
+ERROR:root:Unhandled exception during request
+Traceback (most recent call last):
+  File "/sidecar/vendor/api/db/joint_services/tenant_model_service.py", line 520, in resolve_model_config
+    return get_model_config_by_id(tenant_id, model_type, model_ref)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 1020, in w
+    return serve(name, func, args, kwargs)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 958, in serve
+    return original_call(*args, **kwargs)
+  File "/sidecar/vendor/api/db/joint_services/tenant_model_service.py", line 620, in get_model_config_by_id
+    legacy_config = _get_legacy_model_config_by_id(
+        model_id,
+        allowed_tenant_ids=tenant_id,
+        requester_tenant_id=tenant_id,
+    )
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 1020, in w
+    return serve(name, func, args, kwargs)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 958, in serve
+    return original_call(*args, **kwargs)
+  File "/sidecar/vendor/api/db/joint_services/tenant_model_service.py", line 52, in _get_legacy_model_config_by_id
+    raise LookupError(f"Tenant Model with id {tenant_model_id} not found")
+LookupError: Tenant Model with id chat-model@default@OpenAI-API-Compatible not found
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/sidecar/vendor/api/db/joint_services/tenant_model_service.py", line 523, in resolve_model_config
+    return get_model_config_from_provider_instance(tenant_id, model_type, model_ref)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 1020, in w
+    return serve(name, func, args, kwargs)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 958, in serve
+    return original_call(*args, **kwargs)
+  File "/sidecar/vendor/api/db/joint_services/tenant_model_service.py", line 575, in get_model_config_from_provider_instance
+    raise LookupError(f"Model {model_name} is disabled.")
+LookupError: Model chat-model@default@OpenAI-API-Compatible is disabled.
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/sidecar/vendor/api/apps/restful_apis/chunk_api.py", line 567, in retrieval_test
+    chat_model_config = get_tenant_default_model_by_type(kb.tenant_id, LLMType.CHAT)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 1020, in w
+    return serve(name, func, args, kwargs)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 958, in serve
+    return original_call(*args, **kwargs)
+  File "/sidecar/vendor/api/db/joint_services/tenant_model_service.py", line 466, in get_tenant_default_model_by_type
+    return resolve_model_config(tenant_id, model_type, model_name)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 1020, in w
+    return serve(name, func, args, kwargs)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 958, in serve
+    return original_call(*args, **kwargs)
+  File "/sidecar/vendor/api/db/joint_services/tenant_model_service.py", line 525, in resolve_model_config
+    return get_model_config_by_type_and_name(tenant_id, model_type, model_ref)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 1020, in w
+    return serve(name, func, args, kwargs)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 958, in serve
+    return original_call(*args, **kwargs)
+  File "/sidecar/vendor/api/db/joint_services/tenant_model_service.py", line 121, in get_model_config_by_type_and_name
+    raise LookupError(f"Tenant Model with name {model_name} and type {model_type_val} not found")
+LookupError: Tenant Model with name chat-model@default@OpenAI-API-Compatible and type chat not found
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Skip Vision RAG because vision retrieval model jinaai/jina-embeddings-v4@default@HuggingFace could not be loaded: Model jinaai/jina-embeddings-v4@default@HuggingFace is disabled.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Skip Vision RAG because vision retrieval model ['jinaai/jina-embeddings-v4@default@HuggingFace'] could not be loaded: 'list' object has no attribute 'rsplit'
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Pruned 1 stale chunks whose documents no longer exist.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+ERROR:root:Unhandled exception during request
+Traceback (most recent call last):
+  File "/sidecar/vendor/api/apps/restful_apis/chunk_api.py", line 570, in retrieval_test
+    ranks = await settings.retriever.retrieval(
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<17 lines>...
+    )
+    ^
+  File "/sidecar/vendor/common/liveness.py", line 59, in wrapper
+    return await fn(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/rag/nlp/search.py", line 2653, in retrieval
+    vision_parser_config, vision_bundle, vision_sparse_model = await self._resolve_vision_context(kb_ids)
+                                                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/rag/nlp/search.py", line 482, in _resolve_vision_context
+    raise VisionSettingsConflict(
+    ...<3 lines>...
+    )
+rag.nlp.search.VisionSettingsConflict: The selected datasets cannot be searched together: their Vision RAG settings differ (vision models ['jina-clip-v2@default@Jina', 'jinaai/jina-embeddings-v4@default@HuggingFace'], sparse modes ['sentence_transformers'], sparse models ['naver/splade-v3-distilbert']). Use datasets with the same vision settings.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.

@@ -1,0 +1,3 @@
+	if raptor, sent := w.Config["raptor"]; sent && !truthy(raptor) && truthy(after["raptor"]) {
+		delete(after, "raptor")
+	}

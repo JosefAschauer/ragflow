@@ -40,6 +40,7 @@ def _cfg(factory="", api_key="", base_url=""):
 
 
 def test_resolve_llm_setting_uses_defaults_for_missing_or_disabled_values():
+    # Invariant 195: only temperature and top_p have defaults; an unset or switched-off penalty is omitted.
     assert llm_service.resolve_llm_setting(None) == llm_service.LLM_SETTING_DEFAULTS
     assert llm_service.resolve_llm_setting(
         {
@@ -51,8 +52,6 @@ def test_resolve_llm_setting_uses_defaults_for_missing_or_disabled_values():
     ) == {
         "temperature": 0.1,
         "top_p": 0.8,
-        "frequency_penalty": 0.7,
-        "presence_penalty": 0.4,
     }
 
 

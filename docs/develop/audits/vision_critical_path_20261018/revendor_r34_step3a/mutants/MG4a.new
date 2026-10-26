@@ -1,0 +1,1 @@
+	if lower := pyvalue.Lower(e.Repr); codeIs401(e.Code) || strings.Contains(lower, "unauthorized") || strings.Contains(lower, "401") {

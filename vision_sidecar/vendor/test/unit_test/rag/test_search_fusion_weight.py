@@ -45,6 +45,9 @@ def search_environment(monkeypatch):
 
     fake_tokenizer = types.ModuleType("rag.nlp.rag_tokenizer")
     fake_tokenizer.fine_grained_tokenize = lambda text: text
+    # retrieval sets the query language per request (F-Q-14); recorded for the assertion below
+    language_calls = []
+    fake_tokenizer.tokenizer = types.SimpleNamespace(set_language=language_calls.append, calls=language_calls)
     fake_rag_nlp.rag_tokenizer = fake_tokenizer
 
     fake_query = types.ModuleType("rag.nlp.query")
@@ -153,6 +156,8 @@ async def test_dealer_retrieval_passes_vector_similarity_weight_to_fusion_expr(s
     assert fusion_expr.fusion_params["weights"] == "0.2,0.8"
     assert "Dealer.search fusion" in caplog.text
     assert "vector_similarity_weight=0.8" in caplog.text
+    # Invariant 181 (F-Q-14): retrieval sets the query language from the datasets (none found -> default).
+    assert sys.modules["rag.nlp.rag_tokenizer"].tokenizer.calls == [None]
 
 
 @pytest.mark.asyncio

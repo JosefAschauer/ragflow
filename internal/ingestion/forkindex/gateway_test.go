@@ -196,7 +196,7 @@ func TestGatewayRefusesUnadmittedRequests(t *testing.T) {
 		"multivector create":   {http.MethodPut, "/qdrant/collections/" + testCollection, `{"vectors":{"dense":{"size":2,"distance":"Cosine","multivector_config":{"comparator":"max_sim"}}},"sparse_vectors":{"sparse":{}}}`},
 		"extra create vector":  {http.MethodPut, "/qdrant/collections/" + testCollection, `{"vectors":{"dense":{"size":2,"distance":"Cosine"},"late":{"size":2,"distance":"Cosine"}},"sparse_vectors":{"sparse":{}}}`},
 		"strict mode patch":    {http.MethodPatch, "/qdrant/collections/" + testCollection, `{"strict_mode_config":{"enabled":true}}`},
-		"foreign index field":  {http.MethodPut, "/qdrant/collections/" + testCollection + "/index", `{"field_name":"doc_id","field_schema":"keyword"}`},
+		"foreign index field":  {http.MethodPut, "/qdrant/collections/" + testCollection + "/index", `{"field_name":"tenant_id","field_schema":"keyword"}`},
 		"delete unwritten":     {http.MethodPost, "/qdrant/collections/" + testCollection + "/points/delete", fmt.Sprintf(`{"points":[%q]}`, good)},
 		"duplicate delete key": {http.MethodPost, "/qdrant/collections/" + testCollection + "/points/delete", fmt.Sprintf(`{"points":[%q],"Points":[]}`, good)},
 		"unknown endpoint":     {http.MethodGet, "/admin", ""},
@@ -358,6 +358,16 @@ func TestGatewayAdmitsTheForkSchemaBodies(t *testing.T) {
 			t.Fatalf("%s %s = %d", c[0], c[1], code)
 		}
 	}
+	// inv-200: the text collection's filter indexes (qdrant_conn.py TEXT_FILTER_INDEX_FIELDS).
+	if len(textFilterIndexes) != 7 {
+		t.Fatalf("text filter indexes = %v; the fork has 7", textFilterIndexes)
+	}
+	for field, schema := range textFilterIndexes {
+		body := fmt.Sprintf(`{"field_name":%q,"field_schema":%q}`, field, schema)
+		if code := h.do(t, http.MethodPut, "/qdrant/collections/"+testCollection+"/index?wait=true", body); code != 200 {
+			t.Fatalf("filter index %s = %d", field, code)
+		}
+	}
 }
 
 func TestGatewayRefusesNonForkSchemaValues(t *testing.T) {
@@ -369,6 +379,9 @@ func TestGatewayRefusesNonForkSchemaValues(t *testing.T) {
 		"keyword text index":       {http.MethodPut, "/qdrant/collections/" + testCollection + "/index", `{"field_name":"content_with_weight","field_schema":"keyword"}`},
 		"text index without lower": {http.MethodPut, "/qdrant/collections/" + testCollection + "/index", `{"field_name":"content_with_weight","field_schema":{"type":"text","tokenizer":"multilingual","lowercase":false,"on_disk":true}}`},
 		"marker as text":           {http.MethodPut, "/qdrant/collections/" + testCollection + "/index", `{"field_name":"text_lexical_generation_kwd","field_schema":{"type":"text"}}`},
+		"kb_id index as integer":   {http.MethodPut, "/qdrant/collections/" + testCollection + "/index", `{"field_name":"kb_id","field_schema":"integer"}`},
+		"available_int as keyword": {http.MethodPut, "/qdrant/collections/" + testCollection + "/index", `{"field_name":"available_int","field_schema":"keyword"}`},
+		"vision field on text":     {http.MethodPut, "/qdrant/collections/" + testCollection + "/index", `{"field_name":"vision_context_only_b","field_schema":"bool"}`},
 		"create without disk":      {http.MethodPut, "/qdrant/collections/" + testCollection, `{"vectors":{"dense":{"size":8,"distance":"Cosine"}},"sparse_vectors":{"sparse":` + params + `,"text_lexical":` + params + `}}`},
 		"create one sparse":        {http.MethodPut, "/qdrant/collections/" + testCollection, `{"vectors":{"dense":{"size":8,"distance":"Cosine"}},"sparse_vectors":{"sparse":` + params + `},"on_disk_payload":true}`},
 		"create quantized":         {http.MethodPut, "/qdrant/collections/" + testCollection, `{"vectors":{"dense":{"size":8,"distance":"Cosine","quantization_config":{"scalar":{"type":"int8"}}}},"sparse_vectors":{"sparse":` + params + `,"text_lexical":` + params + `},"on_disk_payload":true}`},

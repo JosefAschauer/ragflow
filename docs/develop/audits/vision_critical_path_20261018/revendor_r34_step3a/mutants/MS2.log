@@ -1,0 +1,59 @@
+test_branches (test_canonical_answer.ErrorBodyTests.test_branches) ... 
+  test_branches (test_canonical_answer.ErrorBodyTests.test_branches) (error='RuntimeErrorUnauthorized key') ... FAIL
+  test_branches (test_canonical_answer.ErrorBodyTests.test_branches) (error='RuntimeErrorHTTP 401') ... FAIL
+  test_branches (test_canonical_answer.ErrorBodyTests.test_branches) (error='RaisingReprplain') ... ERROR
+test_stream_payload_and_route_bodies (test_canonical_answer.ErrorBodyTests.test_stream_payload_and_route_bodies) ... ok
+
+======================================================================
+ERROR: test_branches (test_canonical_answer.ErrorBodyTests.test_branches) (error='RaisingReprplain')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-1000/-home-jo-rf-ragflow-go/bfdc8f57-7092-4f0b-9631-ca6d66d082f9/scratchpad/mut/sc/MS2/test_canonical_answer.py", line 913, in test_branches
+    self.assertEqual(ca.error_body(error), (body, status))
+                     ^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/claude-1000/-home-jo-rf-ragflow-go/bfdc8f57-7092-4f0b-9631-ca6d66d082f9/scratchpad/mut/sc/MS2/canonical_answer.py", line 665, in error_body
+    msg = repr(e).lower()
+          ^^^^^^^
+  File "/tmp/claude-1000/-home-jo-rf-ragflow-go/bfdc8f57-7092-4f0b-9631-ca6d66d082f9/scratchpad/mut/sc/MS2/test_canonical_answer.py", line 897, in __repr__
+    raise RuntimeError("no repr")
+RuntimeError: no repr
+
+======================================================================
+FAIL: test_branches (test_canonical_answer.ErrorBodyTests.test_branches) (error='RuntimeErrorUnauthorized key')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-1000/-home-jo-rf-ragflow-go/bfdc8f57-7092-4f0b-9631-ca6d66d082f9/scratchpad/mut/sc/MS2/test_canonical_answer.py", line 913, in test_branches
+    self.assertEqual(ca.error_body(error), (body, status))
+AssertionError: Tuples differ: ({'code': 401, 'message': 'Unauthorized', 'data': None}, 401) != ({'code': 100, 'message': "RuntimeError('Unauthoriz[25 chars] 200)
+
+First differing element 0:
+{'code': 401, 'message': 'Unauthorized', 'data': None}
+{'code': 100, 'message': "RuntimeError('Unauthorized key')", 'data': None}
+
+- ({'code': 401, 'data': None, 'message': 'Unauthorized'}, 401)
+?           ^ ^                                           -----
+
++ ({'code': 100, 'data': None, 'message': "RuntimeError('Unauthorized key')"},
+?           ^ ^                           ++++++++++++++             ++++ ++
+
++  200)
+
+======================================================================
+FAIL: test_branches (test_canonical_answer.ErrorBodyTests.test_branches) (error='RuntimeErrorHTTP 401')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-1000/-home-jo-rf-ragflow-go/bfdc8f57-7092-4f0b-9631-ca6d66d082f9/scratchpad/mut/sc/MS2/test_canonical_answer.py", line 913, in test_branches
+    self.assertEqual(ca.error_body(error), (body, status))
+AssertionError: Tuples differ: ({'code': 401, 'message': 'Unauthorized', 'data': None}, 401) != ({'code': 100, 'message': "RuntimeError('HTTP 401')", 'data': None}, 200)
+
+First differing element 0:
+{'code': 401, 'message': 'Unauthorized', 'data': None}
+{'code': 100, 'message': "RuntimeError('HTTP 401')", 'data': None}
+
+- ({'code': 401, 'data': None, 'message': 'Unauthorized'}, 401)
++ ({'code': 100, 'data': None, 'message': "RuntimeError('HTTP 401')"}, 200)
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.001s
+
+FAILED (failures=2, errors=1)

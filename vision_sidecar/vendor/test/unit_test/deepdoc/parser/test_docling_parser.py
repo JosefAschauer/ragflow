@@ -4,12 +4,16 @@ from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
 from deepdoc.parser import docling_parser
 
 
 class _FakeConversionResult:
-    def __init__(self, pages: int = 1):
+    def __init__(self, pages: int = 1, status: str = "success", errors=None):
         self.document = SimpleNamespace(num_pages=pages)
+        self.status = SimpleNamespace(value=status)  # docling ConversionStatus is a str enum
+        self.errors = errors or []
 
 
 def _prepare_parser(monkeypatch):
@@ -834,3 +838,35 @@ def test_document_index_table_keeps_its_navigation_label_and_ordinary_table_does
     by_ref = {t[2].get("docling_self_ref"): t[2] for t in tables}
     assert by_ref["#/tables/0"]["navigation_kind"] == "document_index"
     assert "navigation_kind" not in by_ref["#/tables/1"]
+
+
+@pytest.mark.parametrize("status", ["partial_success", "failure"])
+def test_a_conversion_that_is_not_complete_fails_the_parse(tmp_path, monkeypatch, status):
+    """Invariant 183 (F-D6-1): Docling returns PARTIAL_SUCCESS without raising; the missing pages
+    must not be indexed as a complete parse, and the error must not trigger the invalid-input fallback."""
+    parser = _prepare_parser(monkeypatch)
+    monkeypatch.setattr(docling_parser, "normalize_landscape_pages", lambda path, logger: None)
+    error = SimpleNamespace(error_message="std::bad_alloc on page 6")
+
+    class _FakeConverter:
+        def convert(self, source, page_range=None):
+            return _FakeConversionResult(status=status, errors=[error])
+
+    monkeypatch.setattr(docling_parser, "DocumentConverter", _FakeConverter)
+    src_path = tmp_path / "book.pdf"
+    src_path.write_bytes(b"%PDF-1.4\ncontent")
+
+    with pytest.raises(RuntimeError, match=f"conversion {status} for pages 6-12: std::bad_alloc on page 6") as raised:
+        parser.parse_pdf(filepath=src_path, from_page=5, to_page=12)
+    message = str(raised.value).lower()
+    assert not any(p in message for p in ("input document", "is not valid", "could not load document"))
+
+
+def test_a_remote_partial_conversion_fails_the_parse():
+    with pytest.raises(RuntimeError, match="conversion partial_success"):
+        docling_parser._raise_unless_complete("partial_success", [{"error_message": "x"}], None, None)
+    docling_parser._raise_unless_complete("success", [], 0, 1)
+    docling_parser._raise_unless_complete(SimpleNamespace(value="SUCCESS"), [], 0, 1)
+    with pytest.raises(RuntimeError) as raised:
+        docling_parser._raise_unless_complete("partial_success", [{"error_message": "page 3 timed out"}], None, None)
+    assert "page 3 timed out" in str(raised.value) and "{" not in str(raised.value)

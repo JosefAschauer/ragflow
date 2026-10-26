@@ -560,6 +560,10 @@ async def delete_agent_session(tenant_id, agent_id):
     conv_list = unique_conv_ids
 
     for session_id in conv_list:
+        # Fork (F-Q-17): query() drops None filters; a null id must not pass as owned.
+        if not isinstance(session_id, str) or not session_id.strip():
+            errors.append(f"Invalid session id {session_id!r}")
+            continue
         conv = await thread_pool_exec(API4ConversationService.query, id=session_id, dialog_id=agent_id)
         if not conv:
             errors.append(f"The agent doesn't own the session {session_id}")

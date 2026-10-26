@@ -134,9 +134,6 @@ func (s *DocumentService) UpdateForkDocument(ctx context.Context, tenantID, data
 	}
 	plan, err := forksettings.PlanDocumentPatch(reqBody, row, storedConfig, forksettings.ProductionEnv(), docsNamed)
 	if err != nil {
-		if errors.Is(err, forksettings.ErrAudioDefaults) {
-			return nil, forkDocumentRefusal(err.Error())
-		}
 		return nil, validate.Failure(err)
 	}
 	if plan.Refusal != nil {

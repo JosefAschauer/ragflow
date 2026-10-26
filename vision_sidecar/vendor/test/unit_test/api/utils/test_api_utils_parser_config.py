@@ -166,13 +166,18 @@ def test_parser_config_accepts_provider_instance_uuid_for_vision_model():
     assert parser_config.tenant_vision_retrieval_id == model_id
 
 
-def test_parser_config_requires_some_vision_model_when_vision_rag_enabled():
+def test_a_dataset_create_requires_some_vision_model_when_vision_rag_enabled():
+    # Fork (F-SET-3, invariant 182): the check lives on the create request, where the config
+    # is complete. A partial ParserConfig (an update) may rely on the stored model.
+    from api.utils.validation_utils import CreateDatasetReq
+
+    ParserConfig(enable_vision_rag=True)
     try:
-        ParserConfig(enable_vision_rag=True)
+        CreateDatasetReq(name="x", parser_config={"enable_vision_rag": True})
     except ValidationError as exc:
         assert "vision_retrieval_id or tenant_vision_retrieval_id" in str(exc)
     else:
-        raise AssertionError("Expected ParserConfig validation to fail without a vision model")
+        raise AssertionError("Expected CreateDatasetReq validation to fail without a vision model")
 
 
 def test_parser_config_accepts_chunk_token_num_zero_for_grouping():

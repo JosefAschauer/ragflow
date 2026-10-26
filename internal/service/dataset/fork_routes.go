@@ -165,8 +165,10 @@ func (d *DatasetService) CreateForkDataset(ctx context.Context, tenantID string,
 	if refusal != nil {
 		return nil, refusal
 	}
-	if err := forksettings.CreateDatasetBlock(req, ext); err != nil {
+	if message, err := forksettings.CreateDatasetBlock(req, ext); err != nil {
 		return nil, validate.Failure(err)
+	} else if message != "" {
+		return nil, forkRefusal(common.CodeDataError, message)
 	}
 	if forkTruthy(req["pipeline_id"]) {
 		return nil, forkRefusal(common.CodeDataError, ErrForkPipeline.Error())
@@ -242,9 +244,20 @@ func (d *DatasetService) CreateForkDataset(ctx context.Context, tenantID string,
 			*target = &s
 		}
 	}
+	extColumns, err := forkExtColumns(req)
+	if err != nil {
+		return nil, validate.Failure(err)
+	}
 	err = dao.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := d.kbDAO.Create(ctx, tx, kb); err != nil {
 			return err
+		}
+		// An update after the insert: GORM leaves a zero value of a column
+		// with a database default out of the INSERT.
+		if len(extColumns) > 0 {
+			if err := tx.Model(&entity.Knowledgebase{}).Where("id = ?", kb.ID).Updates(extColumns).Error; err != nil {
+				return err
+			}
 		}
 		return dao.NewForkProfileDAO().Create(ctx, tx, &entity.ForkDatasetProfile{
 			KbID: kb.ID, Profile: entity.ForkProfileV1, ParserConfig: entity.JSONMap(forkConfig),
@@ -263,17 +276,38 @@ func (d *DatasetService) CreateForkDataset(ctx context.Context, tenantID string,
 	return d.forkDatasetResponse(ctx, created)
 }
 
-// forkConfigError answers a get_parser_config failure: the lab's named
-// F-SET-11 refusal for audio (plan v2.3 V22-4), else the fork's KeyError as
-// its route's LookupError handler answers it (code 101, str(KeyError)).
+// forkConfigError answers a get_parser_config failure: the fork's
+// ValueError for an unknown method as its route's ValueError handler answers
+// it (code 101, str(e)).
 func forkConfigError(err error, method string) *validate.RouteError {
-	if errors.Is(err, forksettings.ErrAudioDefaults) {
-		return forkRefusal(common.CodeDataError, err.Error())
-	}
 	if errors.Is(err, forksettings.ErrUnknownChunkMethod) {
-		return forkRefusal(common.CodeArgumentError, "'"+method+"'")
+		return forkRefusal(common.CodeArgumentError, "Unknown chunk method '"+method+"'.")
 	}
 	return validate.Failure(err)
+}
+
+// forkExtColumns are the knowledgebase columns an accepted top-level `ext`
+// envelope sets (forksettings.DatasetExtFields, inv-176): the request's
+// similarity_threshold and vector_similarity_weight, which no request field
+// carries.
+func forkExtColumns(req map[string]any) (map[string]any, error) {
+	columns := map[string]any{}
+	for _, column := range []string{"similarity_threshold", "vector_similarity_weight"} {
+		value, present := req[column]
+		if !present {
+			continue
+		}
+		number, ok := value.(json.Number)
+		if !ok {
+			return nil, fmt.Errorf("%s: unexpected %T from the ext envelope", column, value)
+		}
+		f, err := number.Float64()
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", column, err)
+		}
+		columns[column] = f
+	}
+	return columns, nil
 }
 
 // forkDatasetResponse is a fork-profile dataset's create/update answer:
@@ -377,8 +411,10 @@ func (d *DatasetService) updateForkDatasetPass(ctx context.Context, datasetID, t
 			return refuse(forkRefusal(common.CodeDataError, fmt.Sprintf("User '%s' lacks permission for dataset '%s'", tenantID, datasetID)))
 		}
 		work := forksettings.CopyConfig(req)
-		if err := forksettings.ApplyDatasetExt(work, ext); err != nil {
+		if message, err := forksettings.ApplyDatasetExt(work, ext); err != nil {
 			return refuse(validate.Failure(err))
+		} else if message != "" {
+			return refuse(forkRefusal(common.CodeDataError, message))
 		}
 		delete(work, "parse_type")
 		connectors, connectorsProvided := work["connectors"]
@@ -387,7 +423,7 @@ func (d *DatasetService) updateForkDatasetPass(ctx context.Context, datasetID, t
 			return refuse(forkRefusal(common.CodeDataError, ErrForkPipeline.Error()))
 		}
 		configErr := dao.NewForkProfileDAO().UpdateConfig(ctx, tx, kb.ID, func(tx *gorm.DB, stored map[string]any) (map[string]any, error) {
-			guard, r := planForkDatasetConfig(ctx, work, stored, kb)
+			steps, r := planForkDatasetConfig(ctx, work, stored, kb)
 			if r != nil {
 				return nil, refuse(r)
 			}
@@ -395,7 +431,7 @@ func (d *DatasetService) updateForkDatasetPass(ctx context.Context, datasetID, t
 			if config, ok := work["parser_config"].(map[string]any); ok {
 				next = config
 			}
-			change, r := decideForkVision(stored, next, guard)
+			change, r := decideForkVision(stored, next, steps)
 			if r != nil {
 				return nil, refuse(r)
 			}
@@ -448,6 +484,13 @@ func (d *DatasetService) updateForkDatasetPass(ctx context.Context, datasetID, t
 			default:
 				return refuse(validate.Failure(fmt.Errorf("%s: unexpected %T from the validator", column, value)))
 			}
+		}
+		extColumns, err := forkExtColumns(work)
+		if err != nil {
+			return refuse(validate.Failure(err))
+		}
+		for column, value := range extColumns {
+			updates[column] = value
 		}
 		if permission, ok := work["permission"].(string); ok {
 			// The lab keeps upstream Go's owner rule (the fork lets any member
@@ -558,21 +601,22 @@ func (d *DatasetService) updateForkDatasetPass(ctx context.Context, datasetID, t
 
 // planForkDatasetConfig runs update_dataset's config blocks on work (the
 // validated request after ext) against the stored fork config, in place, and
-// answers the fork's vision guard plan or the first refusal: the
-// parent_child flattening and merge, the fork's vision guard (its own
-// messages), the chunk-method block (the echoed fork id of the stored Go id
-// is no change, G-N2), and the vision selection on the resulting config
-// (F13, the owner tenant's models).
-func planForkDatasetConfig(ctx context.Context, work, stored map[string]any, kb *entity.Knowledgebase) (*forksettings.VisionGuardPlan, *validate.RouteError) {
+// answers the fork's store-step plan (nil without a parser_config) or the
+// first refusal: the parent_child flattening and merge, the fork's vision
+// guard (its own messages), the chunk-method block (the echoed fork id of
+// the stored Go id is no change, G-N2), the vision selection on the
+// resulting config (F13, the owner tenant's models), then the store steps
+// that config needs (F-SET-9: after every refusal).
+func planForkDatasetConfig(ctx context.Context, work, stored map[string]any, kb *entity.Knowledgebase) (*forksettings.VisionStorePlan, *validate.RouteError) {
 	if err := forksettings.DatasetParserConfigBlock(work, stored); err != nil {
 		return nil, validate.Failure(err)
 	}
-	guard, err := forksettings.PlanVisionGuard(work, stored, kb.ChunkNum)
+	refusal, err := forksettings.PlanVisionGuard(work, stored, kb.ChunkNum)
 	if err != nil {
 		return nil, validate.Failure(err)
 	}
-	if guard.Refusal != "" {
-		return nil, forkRefusal(common.CodeDataError, guard.Refusal)
+	if refusal != "" {
+		return nil, forkRefusal(common.CodeDataError, refusal)
 	}
 	storedParserID := entity.LegacyParserID(kb.ParserID)
 	if err := forksettings.DatasetChunkMethodBlock(work, storedParserID, stored, forksettings.ProductionEnv()); err != nil {
@@ -580,7 +624,7 @@ func planForkDatasetConfig(ctx context.Context, work, stored map[string]any, kb 
 	}
 	next, ok := work["parser_config"].(map[string]any)
 	if !ok {
-		return guard, nil
+		return nil, nil
 	}
 	message, err := verifyForkVisionSelection(ctx, kb.TenantID, next)
 	if err != nil {
@@ -589,7 +633,8 @@ func planForkDatasetConfig(ctx context.Context, work, stored map[string]any, kb 
 	if message != "" {
 		return nil, forkRefusal(common.CodeDataError, message)
 	}
-	return guard, nil
+	steps := forksettings.PlanVisionStoreSteps(stored, next)
+	return &steps, nil
 }
 
 // forkConnectorLinks reads the validated connectors list (a list of objects,

@@ -31,6 +31,7 @@ from rag.utils.text_lexical import (
     TEXT_LEXICAL_VECTOR_NAME,
     build_text_lexical_vector,
 )
+from rag.utils.dataset_language import payload_language
 from rag.utils.vision_rag import VISION_COLLECTION_SUFFIX
 
 
@@ -559,7 +560,11 @@ class TextLexicalMigrator:
         # A chunk row without evidence text carries no text similarity vector (PB-3): only the
         # marker is stamped, so a title-only lexical vector is never written.
         without_text = is_chunk_row(payload) and not row_has_evidence_text(payload)
-        vector = models.SparseVector(indices=[], values=[]) if without_text else self._sparse_vector(self.vector_builder(payload))
+        if without_text:
+            vector = models.SparseVector(indices=[], values=[])
+        else:
+            with payload_language(payload):  # F-Q-15: the point's dataset language, not the process default
+                vector = self._sparse_vector(self.vector_builder(payload))
         # A chunk carrying none of the tokenized lexical source fields encodes
         # to an empty sparse vector.  That is ordinary: a GraphRAG artifact
         # chunk holds only raw serialized content.  update_vectors rejects an

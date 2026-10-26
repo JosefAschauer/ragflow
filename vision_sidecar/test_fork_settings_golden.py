@@ -107,14 +107,16 @@ class CommittedGoldenTests(unittest.TestCase):
             self.assertLessEqual(set(leaves(entry["shape"])), SHAPE_LEAVES)
 
     def test_case_names_are_unique_and_results_present(self):
-        lab_ids = re.compile(r"\b(%s)\b" % "|".join(map(re.escape, self.header["deviations"])))
+        lab_ids = re.compile(r"\b(%s)\b" % "|".join(map(re.escape, self.header["deviations"]))) \
+            if self.header["deviations"] else None
         for helper, body in self.helpers.items():
             names = [c["name"] for c in body["cases"]]
             self.assertEqual(len(names), len(set(names)), helper)
             for c in body["cases"]:
                 self.assertEqual(("output" in c) + ("exception" in c), 1, (helper, c["name"]))
                 self.assertLessEqual(("lab_output" in c) + ("lab_exception" in c), 1, (helper, c["name"]))
-                self.assertIsNone(lab_ids.search(c["name"]), "deviation ids live in `deviation`, not in names")
+                if lab_ids is not None:
+                    self.assertIsNone(lab_ids.search(c["name"]), "deviation ids live in `deviation`, not in names")
 
     def test_exception_records_are_matched_by_class(self):
         for helper, c in self.all_cases():
@@ -125,8 +127,9 @@ class CommittedGoldenTests(unittest.TestCase):
         self.assertIn("match: class", self.header["case_fields"]["exception"])
 
     def test_deviations_are_declared_and_used(self):
+        # No lab rule since the r34 re-vendor (fork e2261192e superseded F-SET-1, -10, -11, -12 and -13).
         declared = set(self.header["deviations"])
-        self.assertEqual(declared, {"F-SET-1", "F-SET-10", "F-SET-11", "F-SET-12", "F-SET-13"})
+        self.assertEqual(declared, set())
         used = set()
         for helper, c in self.all_cases():
             for dev in filter(None, (c.get("deviation") or "").split(", ")):
@@ -158,11 +161,11 @@ class CommittedGoldenTests(unittest.TestCase):
     def test_parser_ids(self):
         for pid in FORK_PARSER_IDS:
             self.assertIn("output", self.case("get_parser_config", "%s, no config" % pid))
-        audio = self.case("get_parser_config", "audio, no config")
-        self.assertEqual((audio["exception"]["type"], audio["deviation"], audio["lab_exception"]),
-                         ("KeyError", "F-SET-11", {"lab_error": "F-SET-11"}))
+        # F-SET-11: audio gets the base defaults; an unknown method is ValueError.
+        audio = self.case("get_parser_config", "audio, no config")["output"]
+        self.assertEqual((audio["vision_topk"], "chunk_token_num" in audio), (20, False))
         general = self.case("get_parser_config", "general (Go id, untranslated)")
-        self.assertEqual(general["exception"]["type"], "KeyError")
+        self.assertEqual(general["exception"]["type"], "ValueError")
         self.assertNotIn("deviation", general)
         naive = self.case("get_parser_config", "naive, no config")["output"]
         self.assertEqual((naive["vision_sparse_mode"], naive["vision_sparse_model_id"]),
@@ -179,96 +182,93 @@ class CommittedGoldenTests(unittest.TestCase):
         once = self.case("get_parser_config", "naive, re-applied to its own output (backfill idempotence)")
         self.assertEqual(once["output"], self.case("get_parser_config", "naive, no config")["output"])
 
-    def test_f_set_1_marks_only_where_the_lab_rule_changes_the_row(self):
-        f_set_5 = self.case("update_dataset parser_config block",
-                            "parent_child absent over stored parent-child on (F-SET-5)")["output"]["parser_config"]
-        self.assertEqual((f_set_5["children_delimiter"], f_set_5["enable_children"]), ("", False))
+    def test_f_set_5_only_a_child_chunking_request_flattens(self):
+        block = "update_dataset parser_config block"
+        kept = self.case(block, "parent_child absent over stored parent-child on (F-SET-5)")["output"]["parser_config"]
+        self.assertEqual((kept["children_delimiter"], kept["enable_children"]), ("\n\n", True))
+        off = self.case(block, "enable_children false without parent_child (the settings page's off)")["output"]
+        self.assertEqual((off["parser_config"]["children_delimiter"], off["parser_config"]["enable_children"]),
+                         ("", False))
+
+    def test_f_set_1_stored_keys_win_over_the_method_defaults(self):
         fired = 0
         for helper in ("document PATCH config path", "update_chunk_method"):
             for c in self.helpers[helper]["cases"]:
-                if "F-SET-1" not in (c.get("deviation") or "").split(", "):
+                calls = [x for x in c.get("output", {}).get("calls", []) if x["call"] == "get_parser_config"]
+                if not calls or not isinstance(c["input"]["stored"], dict):
                     continue
                 with self.subTest(helper=helper, case=c["name"]):
-                    stored, lab = c["input"]["stored"], c["lab_output"]["stored_after"]
-                    self.assertTrue(any(x["call"] == "get_parser_config" for x in c["output"]["calls"]))
-                    self.assertEqual({k: lab[k] for k in stored}, stored)  # the lab keeps every stored key
-                    self.assertNotEqual(c["output"]["stored_after"], lab)
+                    stored = dict(c["input"]["stored"])
+                    ext = stored.pop("ext", None)
+                    flat = dict(ext, **stored) if isinstance(ext, dict) else stored
+                    after = c["output"]["stored_after"]
+                    self.assertNotIn("ext", after)
+                    for key, value in flat.items():
+                        if isinstance(value, dict) and isinstance(after.get(key), dict):
+                            self.assertLessEqual(value.items(), after[key].items(), key)
+                        else:
+                            self.assertEqual(after.get(key), value, key)
                     fired += 1
         self.assertGreater(fired, 10)
-        # defaults written over an empty row: the lab rule gives the fork's result, so no mark (review finding 7)
-        for helper, name in (("document PATCH config path", "stored config empty, chunk_method with empty parser_config"),
-                             ("update_chunk_method", "stored config empty, method change")):
-            c = self.case(helper, name)
-            self.assertTrue(any(x["call"] == "get_parser_config" for x in c["output"]["calls"]), name)
-            self.assertNotIn("deviation", c, name)
-        self.assertNotIn("deviation", self.case("document PATCH config path", "chunk_method with empty parser_config: "
-                                                                             "the merged config is written, no defaults"))
+        nested = self.case("update_chunk_method", "method change over a partial raptor: nested defaults added")
+        raptor = nested["output"]["stored_after"]["raptor"]
+        self.assertEqual((raptor["use_raptor"], raptor["max_token"]), (False, 256))
+        folded = self.case("update_chunk_method", "stored legacy ext folded and removed")["output"]["stored_after"]
+        self.assertEqual((folded["toc_extraction"], folded["layout_recognize"], "ext" in folded), (True, "Docling", False))
 
-    def test_f_set_10_lab_refuses_before_writing(self):
+    def test_f_set_6_document_ext_is_flattened_and_removed(self):
+        merged = self.case("merge_document_parser_config", "submitted ext merged top level, not kept as a key")["output"]
+        self.assertEqual((merged["ocr_override"]["mode"], "ext" in merged), ("explicit", False))
+        legacy = self.case("merge_document_parser_config", "stored legacy ext folded, the stored top level wins")["output"]
+        self.assertEqual(legacy, {"a": 1, "b": 3, "c": 4})
+        patch = self.case("document PATCH config path", "stored legacy ext removed by a config change (F-SET-6)")["output"]
+        self.assertEqual(("ext" in patch["stored_after"], patch["stored_after"]["toc_extraction"],
+                          patch["stored_after"]["chunk_token_num"]), (False, True, 256))
+
+    def test_f_set_10_refuses_before_writing(self):
         c = self.case("document PATCH config path", "ocr_override change, reset refuses")
-        self.assertEqual(c["deviation"], "F-SET-10")
+        self.assertNotIn("deviation", c)
         self.assertIs(c.get("validated", True), True)  # reachable: `de` is an OcrLanguage
         self.assertEqual(c["output"]["return"], self.header["reset_refusal_fixture"])
-        self.assertEqual(c["output"]["stored_after"]["ocr_override"]["mode"], "explicit")  # written before the refusal
-        self.assertEqual(c["lab_output"]["return"], self.header["reset_refusal_fixture"])
-        self.assertEqual(c["lab_output"]["stored_after"], c["input"]["stored"])
-        self.assertEqual([x["call"] for x in c["lab_output"]["calls"]], ["reset_document_for_reparse"])
-        self.assertNotIn("deviation", self.case("update_chunk_method", "method change, reset refuses"))
+        self.assertEqual(c["output"]["stored_after"], c["input"]["stored"])
+        self.assertEqual(c["output"]["calls"], [{"call": "reparse_blocked", "refused": True}])
+        chunk = self.case("update_chunk_method", "method change, reset refuses")["output"]
+        self.assertEqual([x["call"] for x in chunk["calls"]], ["reset_document_for_reparse"])
 
-    def test_f_set_12_reset_to_inherit(self):
+    def test_f_set_12_reset_to_inherit_is_persisted(self):
         c = self.case("document PATCH config path", "UI: enrichment override dialog, reset to inherit")
         reset_keys = c["input"]["req"]["parser_config_reset_keys"]
         self.assertTrue(reset_keys and all(k in c["input"]["stored"] for k in reset_keys))  # the snapshot has them
-        self.assertEqual(c["deviation"], "F-SET-12")
-        self.assertTrue(all(k in c["output"]["stored_after"] for k in reset_keys))  # fork: never persisted
-        self.assertFalse(any(k in c["lab_output"]["stored_after"] for k in reset_keys))
-        fork_queue, lab_queue = ([x for x in out["calls"] if x["call"] == "DocumentService._maybe_queue_artifact_enrichment"]
-                                 for out in (c["output"], c["lab_output"]))
-        self.assertEqual(fork_queue[0]["enrichment_config"],
-                         {k: c["input"]["stored"][k] for k in ENRICHMENT_KEYS})  # the decision sees the stale override
-        self.assertFalse(any(k in lab_queue[0]["enrichment_config"] for k in reset_keys))
-        self.assertNotIn("deviation", self.case("document PATCH config path",
-                                                "enrichment reset of keys the document lacks"))
+        self.assertFalse(any(k in c["output"]["stored_after"] for k in reset_keys))
+        queue = [x for x in c["output"]["calls"] if x["call"] == "DocumentService._maybe_queue_artifact_enrichment"]
+        self.assertFalse(any(k in queue[0]["enrichment_config"] for k in reset_keys))
 
-    def test_f_set_13_raptor_is_dropped_only_implicitly(self):
+    def test_f_set_13_only_an_explicit_clear_drops_raptor(self):
         for helper, name in (("_propagate_vision_settings_to_unparsed_documents",
                               "vision enabled: an unparsed document gets the changed keys"),
                              ("update_metadata_config write", "metadata list over a snapshot with raptor"),
                              ("DocumentService.update_parser_config (pure part)",
-                              "config without raptor deletes the stored raptor")):
+                              "config without raptor keeps the stored raptor")):
             c = self.case(helper, name)
             with self.subTest(helper=helper):
-                self.assertEqual(c["deviation"], "F-SET-13")
                 after = c["output"].get("stored_after", c["output"].get("parser_config"))
-                lab = c["lab_output"].get("stored_after", c["lab_output"].get("parser_config"))
                 if helper.startswith("_propagate"):
-                    after, lab = after["d1"], lab["d1"]
-                self.assertNotIn("raptor", after)
-                self.assertIn("raptor", lab)
-        # plan v2.3: a sent `raptor` is stored as the fork's merge stores it; only the implicit deletion goes
+                    after = after["d1"]
+                self.assertIn("raptor", after)
         pure = "DocumentService.update_parser_config (pure part)"
-        empty = self.case(pure, "config with empty raptor deletes the stored raptor")
-        self.assertNotIn("raptor", empty["output"]["parser_config"])
-        self.assertEqual((empty["deviation"], empty["lab_output"]["parser_config"]["raptor"]),
-                         ("F-SET-13", empty["input"]["stored"]["raptor"]))  # {} merged into the stored dict
-        for name, sent in (("config with null raptor stores null", None),
+        self.assertNotIn("raptor", self.case(pure, "config with empty raptor deletes the stored raptor")["output"][
+            "parser_config"])
+        for name, sent in (("config with null raptor stores null", None), ("config with false raptor stores false", False),
                            ("empty raptor over a row without raptor is stored", {}),
                            ("null raptor over a row without raptor is stored", None)):
-            c = self.case(pure, name)
-            self.assertEqual(c["output"]["parser_config"]["raptor"], sent, name)
-            self.assertNotIn("deviation", c, name)
-        self.assertNotIn("deviation", self.case("_propagate_vision_settings_to_unparsed_documents",
-                                                "document without raptor"))
+            self.assertEqual(self.case(pure, name)["output"]["parser_config"]["raptor"], sent, name)
 
-    def test_f_set_11_lab_refuses_before_the_reset(self):
+    def test_f_set_11_audio_gets_the_base_defaults(self):
         for helper, name in (("update_chunk_method", "switch to audio, no parser_config"),
                              ("document PATCH config path", "chunk_method only, switch to audio")):
             c = self.case(helper, name)
             with self.subTest(helper=helper):
-                self.assertEqual(c["exception"]["type"], "KeyError")
-                self.assertEqual(c["deviation"], "F-SET-11")
-                self.assertEqual(c["lab_exception"], {"lab_error": "F-SET-11", "calls": [],
-                                                      "stored_after": c["input"]["stored"]})
+                self.assertIn({"call": "get_parser_config", "chunk_method": "audio"}, c["output"]["calls"])
 
     def test_new_oracles(self):
         val = self.case("validate_document_update_fields", "chunk_method empty string")["output"]
@@ -286,8 +286,9 @@ class CommittedGoldenTests(unittest.TestCase):
         guard = self.case("update_dataset vision guard block", "enable on a dataset with chunks: refused")["output"]
         self.assertEqual(guard["return"][0], False)
         ext = self.case("update_dataset ext + auto_metadata_config block",
-                        "ext parser_config wins over the mapped auto_metadata_config")["output"]
-        self.assertEqual(ext["parser_config"], {"chunk_token_num": 128})
+                        "ext refusal before the auto_metadata_config mapping")["output"]
+        self.assertEqual(ext, [False, "'ext' may only set similarity_threshold, vector_similarity_weight; refused: "
+                                      "parser_config"])
         kb = self.case("_run_sync apply_kb block", "apply_kb copies the three keys")["output"]["stored_after"]
         self.assertEqual((kb["llm_id"], kb["enable_metadata"]), ("chat@inst@Provider", True))
 
@@ -385,7 +386,7 @@ class GeneratorTests(unittest.TestCase):
             "api/apps/restful_apis/document_api.py", anchor,
             "    parser_config_ocr_override_changed = bool(parser_config_ocr_override_changed)\n" + anchor)
         self.assertNotEqual(code, 0)
-        self.assertIn("the reparse block right after the parser_config block", err)
+        self.assertIn("the reparse block right after the parser_config write", err)
 
 
 class ForkValidatorTests(unittest.TestCase):

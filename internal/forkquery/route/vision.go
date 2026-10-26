@@ -7,7 +7,7 @@ import (
 )
 
 // visionPlan is the fork's vision decision for the request (Dealer.
-// _resolve_vision_context, search.py:424-460) as Go makes it for the worker,
+// _resolve_vision_context, search.py:460-504) as Go makes it for the worker,
 // which checks it against the same decision over the same rows
 // (canonical_query.check_vision_models).
 type visionPlan struct {
@@ -53,36 +53,32 @@ func (r *resolver) decideVision(rows []Knowledgebase, configs map[string]*pyvalu
 	if len(enabled) == 0 {
 		return visionPlan{}, nil
 	}
+	// The fork's id set (search.py:472-485): one member per vision-enabled row,
+	// str(vision_retrieval_id or tenant_vision_retrieval_id or ""), so a row that
+	// names no model adds "" and a list or dict id is one member (its str()).
 	ids := map[string]bool{}
 	modes := map[string]bool{}
 	sparseIDs := map[string]bool{}
-	nonString := false
 	for _, i := range enabled {
 		pc := configs[rows[i].ID]
+		var id any = ""
 		if value, _ := pc.Get("vision_retrieval_id"); pyvalue.Truthy(value) {
-			switch v := value.(type) {
-			case []any, *pyvalue.Dict:
-				// The fork's set() raises TypeError (unhashable) inside the route's try;
-				// the worker's check_vision_models raises the same, before any work.
-				return visionPlan{}, nil
-			case string:
-				ids[v] = true
-			default:
-				nonString = true
-			}
+			id = value
+		} else if value, _ := pc.Get("tenant_vision_retrieval_id"); pyvalue.Truthy(value) {
+			id = value
 		}
+		ids[pyvalue.Str(id)] = true
 		modes[visionSparseMode(pc)] = true
-		id := ""
+		sparseID := ""
 		if p := visionSparseModelID(pc); p != nil {
-			id = *p
+			sparseID = *p
 		}
-		sparseIDs[id] = true
+		sparseIDs[sparseID] = true
 	}
-	if nonString {
-		return visionPlan{}, refused(RefuseVisionModel)
-	}
-	if len(ids) != 1 || len(modes) > 1 || len(sparseIDs) > 1 {
-		// F-Q-4, mirrored: inconsistent vision settings answer text-only.
+	if ids[""] || len(ids) > 1 || len(modes) > 1 || len(sparseIDs) > 1 {
+		// F-Q-4: a row without a model, or rows whose vision settings differ, raise
+		// VisionSettingsConflict in Dealer.retrieval (code 100); the plan carries no
+		// vision model and the worker's run raises it.
 		return visionPlan{}, nil
 	}
 	first := configs[rows[enabled[0]].ID]
@@ -92,14 +88,24 @@ func (r *resolver) decideVision(rows []Knowledgebase, configs map[string]*pyvalu
 		plan.sparse = &SparseConfig{Mode: mode, ModelID: visionSparseModelID(first)}
 	}
 	ref, _ := first.Get("vision_retrieval_id")
-	refText, _ := ref.(string)
 	if !pyvalue.Truthy(ref) {
-		// _resolve_vision_model_config falls back to tenant_vision_retrieval_id, a
-		// legacy id; the frame's vision config must carry the first row's ref.
-		if tvr, _ := first.Get("tenant_vision_retrieval_id"); pyvalue.Truthy(tvr) {
-			return visionPlan{}, refused(RefuseVisionModel)
+		// _resolve_vision_model_config takes tenant_vision_retrieval_id, a legacy
+		// tenant_llm id the lab does not serve.
+		return visionPlan{}, refused(RefuseVisionModel)
+	}
+	refText, isText := ref.(string)
+	if !isText {
+		// A list, dict or other non-string id is looked up as a name and fails
+		// inside the swallow (search.py:494-503), so the fork answers text-only.
+		// A list or dict of a canonical ref fails at split_model_name's rsplit
+		// (measured); a scalar fails elsewhere in the name lookup, with the same
+		// answer, so its text only names the value.
+		message := "vision_retrieval_id " + pyvalue.Repr(ref) + " is not a model name"
+		switch ref.(type) {
+		case []any, *pyvalue.Dict:
+			message = "'" + pyTypeName(ref) + "' object has no attribute 'rsplit'"
 		}
-		plan.vision = VisionLookupError{LookupError: "Vision retrieval model is missing from parser_config"}
+		plan.vision = VisionLookupError{LookupError: message}
 		return plan, nil
 	}
 	var model *resolved

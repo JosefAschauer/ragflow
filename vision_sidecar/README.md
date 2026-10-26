@@ -159,22 +159,31 @@ full parser coverage, persistence, downstream vision, UI or rf-chat parity.
 
 ## Lab-runtime test suite
 
-The full sidecar suite runs in one process in the lab runtime: the lab app image
+The sidecar suite runs in the lab runtime, one module per process: the lab app image
 with the running ingestor's mounts (`/lab-python`, `/lab-assets`, `/sidecar`).
 `vision_sidecar` is live-mounted into the ingestor, so check that no ingestion
-task is RUNNING before changing its files in place.
+task is RUNNING before changing its files in place. One process per module,
+because a module that ends its process (a generator's `SystemExit` inside a
+regeneration test) would otherwise silently skip every later module; count the
+modules run against the modules listed (each prints its own `Ran N`).
 
 ```sh
-docker run --rm --network none --volumes-from ragflow-go-app-ingestor-1 --user 0:1000 \
-  -v /home/jo/rf/config_go/symbol_maps:/config/symbol_maps:ro \
-  --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp -w /sidecar \
-  --entrypoint /lab-python/bin/python ragflow-go-lab-app:local -B -m unittest \
-  test_canonical test_canonical_index test_canonical_plan test_canonical_admit test_canonical_validate \
-  test_vendor test_vendored_inv171 test_canonical_index_vision test_canonical_index_chat test_canonical_index_toc \
-  test_chat_stub test_retrieval_goldens test_canonical_query test_auth_goldens test_form_goldens \
-  test_fork_settings_golden test_q1e_servers test_q1e_driver test_q1e_window test_q1e_prod test_q1e3 \
-  test_canonical_answer test_answer_stub test_w2a_step0
+for m in $(cd vision_sidecar && ls test_*.py | sed 's/\.py$//'); do
+  docker run --rm --network none --volumes-from ragflow-go-app-ingestor-1 --user 0:1000 \
+    -v /home/jo/rf/config_go/symbol_maps:/config/symbol_maps:ro \
+    --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp -w /sidecar -e PYTHONDONTWRITEBYTECODE=1 \
+    --entrypoint /lab-python/bin/python ragflow-go-lab-app:local -B -m unittest -v "$m" > "/tmp/$m.log" 2>&1
+done
 ```
+
+The modules (32): test_answer_stub test_auth_goldens test_canonical test_canonical_admit test_canonical_answer
+test_canonical_index test_canonical_index_chat test_canonical_index_language test_canonical_index_toc
+test_canonical_index_vision test_canonical_plan test_canonical_query test_canonical_validate test_chat_stub
+test_fork_settings_golden test_form_goldens test_prodbug_evidence_text test_prodbug_index_writers
+test_prodbug_qdrant_fork test_prodbug_qdrant_write test_prodbug_rerank_refusal test_prodbug_synonym_order test_q1e3
+test_q1e3_prodbug test_q1e_driver test_q1e_prod test_q1e_servers test_q1e_window test_retrieval_goldens test_vendor
+test_vendored_inv171 test_w2a_step0. `test_q1e_window` needs docker inside the container (its window cells fail
+without it), and `test_q1e3_prodbug`'s n8a cell needs the repository's `internal/` tree.
 
 The operator symbol maps are mounted as the api mounts them (D13): `test_canonical_answer` runs a real
 `isolate("answer")` and `isolate("query")` with them and requires the mount. `test_canonical_answer` (answer mode,

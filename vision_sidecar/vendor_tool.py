@@ -18,7 +18,9 @@ EXACT = {"LICENSE", "pyproject.toml", "uv.lock", "conf/llm_factories.json",
          "rag/res/ner.json", "rag/res/synonym.json", "test/__init__.py",
          "test/unit_test/__init__.py", "test/unit_test/conftest.py", "test/conftest.py",
          "scripts/corpus_gap_probe.py", "scripts/migrate_text_sparse_space.py",
-         "scripts/migrate_qdrant_text_lexical.py"}
+         "scripts/migrate_qdrant_text_lexical.py", "scripts/backfill_vision_page_sizes.py",
+         "scripts/migrate_pb3_text_vectors.py", "scripts/ensure_qdrant_filter_indexes.py",
+         "scripts/reconcile_heading_prefix_sparse.py"}
 FORBIDDEN = {".git", ".venv", "__pycache__", ".env", "logs", "credentials",
              "secrets", "node_modules"}
 

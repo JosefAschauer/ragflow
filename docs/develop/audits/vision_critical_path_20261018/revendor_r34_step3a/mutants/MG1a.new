@@ -1,0 +1,2 @@
+	case top["with_vector"] != nil:
+		return true, nil

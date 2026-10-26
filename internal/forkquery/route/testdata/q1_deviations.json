@@ -1,5 +1,5 @@
 {
- "description": "Gate Q1 deviation table. rows: golden cases where the lab's answer differs from the fork's by design. Each row: the golden case, the fork's answer as the golden records it, the lab's answer (a named refusal code of internal/forkquery/route; router; or lab_fix, a fork defect the lab fixes: the lab worker's ranks from vision_sidecar/testdata/q1_lab_answers.json, the golden's documents the lab drops, the frame's expectation), whether the lab calls the worker, and the reason. golden_test.go asserts each row against the goldens and the shell. routes: requests the shell does not see (slice Q1-d3), the fork's answer as recorded from production and the lab's on the path and each of its variants (no_route: the router's NoRoute body; no_cors: the fork handler answers without CORS headers); internal/router/fork_retrieval_test.go asserts each.",
+ "description": "Gate Q1 deviation table. rows: golden cases where the lab's answer differs from the fork's by design. Each row: the golden case, the fork's answer as the golden records it, the lab's answer (a named refusal code of internal/forkquery/route, or router), whether the lab calls the worker, and the reason. golden_test.go asserts each row against the goldens and the shell. routes: requests the shell does not see (slice Q1-d3), the fork's answer as recorded from production and the lab's on the path and each of its variants (no_route: the router's NoRoute body; no_cors: the fork handler answers without CORS headers); internal/router/fork_retrieval_test.go asserts each.",
  "rows": [
   {
    "case": "route /datasets/<id>/retrieval does not exist",
@@ -87,24 +87,24 @@
   },
   {
    "case": "meta_data_filter unknown method",
-   "fork": "HTTP 200 code 0",
+   "fork": "HTTP 200 code 100: ValueError(\"Unknown meta_data_filter method 'fancy'; expected disabled, auto, semi_auto or manual.\")",
    "lab": "meta_data_filter_method",
    "worker": false,
-   "reason": "an unknown or missing method is F-Q-11 (the fork answers an empty scope, or the caller's ids); refused by name (plan v2.2 table)"
+   "reason": "an unknown or missing method raises ValueError in the fork (F-Q-11, metadata_utils.apply_meta_data_filter: code 100); the lab refuses it by name before any read (plan v2.2 table)"
   },
   {
    "case": "meta_data_filter unknown method with document_ids",
-   "fork": "HTTP 200 code 0",
+   "fork": "HTTP 200 code 100: ValueError(\"Unknown meta_data_filter method 'fancy'; expected disabled, auto, semi_auto or manual.\")",
    "lab": "meta_data_filter_method",
    "worker": false,
-   "reason": "an unknown or missing method is F-Q-11 (the fork answers an empty scope, or the caller's ids); refused by name (plan v2.2 table)"
+   "reason": "an unknown or missing method raises ValueError in the fork (F-Q-11, metadata_utils.apply_meta_data_filter: code 100); the lab refuses it by name before any read (plan v2.2 table)"
   },
   {
    "case": "meta_data_filter without method",
-   "fork": "HTTP 200 code 0",
+   "fork": "HTTP 200 code 100: ValueError('Unknown meta_data_filter method None; expected disabled, auto, semi_auto or manual.')",
    "lab": "meta_data_filter_method",
    "worker": false,
-   "reason": "an unknown or missing method is F-Q-11 (the fork answers an empty scope, or the caller's ids); refused by name (plan v2.2 table)"
+   "reason": "an unknown or missing method raises ValueError in the fork (F-Q-11, metadata_utils.apply_meta_data_filter: code 100); the lab refuses it by name before any read (plan v2.2 table)"
   },
   {
    "case": "meta_data_filter auto before an invalid similarity_threshold",
@@ -115,10 +115,10 @@
   },
   {
    "case": "meta_data_filter unknown before an invalid similarity_threshold",
-   "fork": "HTTP 200 code 102: `similarity_threshold` should be a number",
+   "fork": "HTTP 200 code 100: ValueError(\"Unknown meta_data_filter method 'fancy'; expected disabled, auto, semi_auto or manual.\")",
    "lab": "meta_data_filter_method",
    "worker": false,
-   "reason": "an unknown or missing method is F-Q-11 (the fork answers an empty scope, or the caller's ids); refused by name (plan v2.2 table)"
+   "reason": "an unknown or missing method raises ValueError in the fork (F-Q-11, metadata_utils.apply_meta_data_filter: code 100); the lab refuses it by name before any read (plan v2.2 table)"
   },
   {
    "case": "toc_enhance",
@@ -238,21 +238,6 @@
    "lab": "keyword",
    "worker": false,
    "reason": "keyword extraction needs a chat model (Gate Q3); refused at the fork's position inside the try"
-  },
-  {
-   "case": "VG2 visual-graph neighbours with document_ids [DV] (the fork appends the cross-document neighbour)",
-   "fork": "HTTP 200 code 0",
-   "lab": "lab_fix",
-   "worker": true,
-   "dropped": [
-    "<DVB>"
-   ],
-   "frame": {
-    "doc_ids": [
-     "<DV>"
-    ]
-   },
-   "reason": "fork defect F-Q-16, fixed in the lab: _expand_visual_neighbors fetches neighbours by id without the request's document_ids and appends a neighbour of another document (vcb1 of DVB). The lab's gateway drops that point from the S25 answer (internal/forkquery/gateway.go serveNeighbours), so the expansion skips it: no DVB chunk, total 6, doc_aggs without DVB, and the DV neighbours vc4 and vc5 one RRF rank higher (other similarities). The lab's answer is the worker's ranks recorded from the lab runtime in vision_sidecar/testdata/q1_lab_answers.json (pinned on the worker side by test_canonical_query); the fork's own answer fails the shell's scope check (worker_scope)"
   }
  ],
  "routes": [

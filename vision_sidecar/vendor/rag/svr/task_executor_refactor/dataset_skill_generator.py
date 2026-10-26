@@ -156,6 +156,10 @@ async def label_skill_node_one(
                 ],
                 {"max_tokens": 20, "temperature": 0.0},
             )
+            if (cnt or "").startswith("**ERROR**"):
+                # Fork (Go-lab register, 2026-10-20): the model's error text is not a label.
+                logging.warning("skill: label generation failed; using fallback: %s", cnt)
+                return "cluster"
             raw = (cnt or "").strip().lower()
             label = re.sub(r"[^a-z0-9\u4e00-\u9fff-]", "-", raw)
             label = re.sub(r"-+", "-", label).strip("-")[:50]

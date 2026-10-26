@@ -1,0 +1,7 @@
+17:16:41 RUNNING 0 0 Task_is_running...
+17:17:11 RUNNING 0.25 0 Page(29~40):_36_chunks
+17:17:42 RUNNING 0.25 0 Page(29~40):_36_chunks
+17:18:12 RUNNING 0.5 0 Page(29~40):_indexed_36_chunks
+17:18:42 RUNNING 0.75 0 Page(41~42):_7_chunks
+17:19:12 RUNNING 0.75 0 Page(41~42):_7_chunks
+17:19:42 COMPLETED 1 43 Task_completed.

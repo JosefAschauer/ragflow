@@ -1,0 +1,26 @@
+test_ext_envelope_travels_as_validated (test_canonical_validate.ValidateWorkerTests.test_ext_envelope_travels_as_validated)
+The dump's ext is answered beside the dump, unfiltered: Go applies the fork's _dataset_ext_fields ... FAIL
+
+======================================================================
+FAIL: test_ext_envelope_travels_as_validated (test_canonical_validate.ValidateWorkerTests.test_ext_envelope_travels_as_validated)
+The dump's ext is answered beside the dump, unfiltered: Go applies the fork's _dataset_ext_fields
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_canonical_validate.py", line 420, in test_ext_envelope_travels_as_validated
+    self.assertEqual((answer["ok"], answer["ext"], "ext" in answer["dump"]),
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                     (True, {"similarity_threshold": 0.5, "tenant_id": "t"}, False))
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Tuples differ: (True, {}, False) != (True, {'similarity_threshold': 0.5, 'tenant_id': 't'}, False)
+
+First differing element 1:
+{}
+{'similarity_threshold': 0.5, 'tenant_id': 't'}
+
+- (True, {}, False)
++ (True, {'similarity_threshold': 0.5, 'tenant_id': 't'}, False)
+
+----------------------------------------------------------------------
+Ran 1 test in 4.268s
+
+FAILED (failures=1)

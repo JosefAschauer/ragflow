@@ -224,9 +224,10 @@ def test_chunk_list_retrieve_all_pages_past_cap():
     assert len(dealer.chunk_list("d", "t", ["kb"], retrieve_all=True)) == 1500
 
 
-def test_chunk_list_retrieve_all_short_doc_stops_cleanly():
+def test_chunk_list_retrieve_all_short_doc_stops_cleanly(monkeypatch):
     # Fewer chunks than a page: exactly one query (the short page ends paging),
-    # no over-read, no infinite loop.
+    # no over-read, no infinite loop. Paged engines only: Qdrant asks once (F-R-3 review).
+    monkeypatch.setattr(settings, "DOC_ENGINE_QDRANT", False, raising=False)
     dealer = _dealer_with_store(total=42)
     out = dealer.chunk_list("d", "t", ["kb"], retrieve_all=True)
     assert len(out) == 42

@@ -29,15 +29,7 @@ JSON = "application/json"
 DOCUMENT_REQUEST_HELPERS = ("document PATCH config path", "update_chunk_method", "validate_document_update_fields")
 DATASET_REQUEST_HELPERS = ("update_dataset ext + auto_metadata_config block", "update_dataset parser_config block",
                            "update_dataset chunk-method block")
-# The golden route-path cases the fork validates but the lab's top-level `ext` rule refuses (F-SET-8): the
-# refused key and reason (the rest of the validated cases are answered `ok`).
-EXT_HELPER = "update_dataset ext + auto_metadata_config block"
-EXT_REFUSALS = {"ext parser_id wins over the body's chunk_method": ("parser_id", "unknown_field"),
-                "ext carries auto_metadata_config: merged raw after the mapping": ("auto_metadata_config", "reserved_field"),
-                "nested ext": ("ext", "reserved_field")}
 TOO_LARGE = ("werkzeug.exceptions.RequestEntityTooLarge", 413, "<RequestEntityTooLarge '413: Request Entity Too Large'>")
-VISION_MESSAGE = ("Field: <parser_config> - Message: <Value error, vision_retrieval_id or tenant_vision_retrieval_id is "
-                  "required when enable_vision_rag is true> - Value: <{'enable_vision_rag': True}>")
 
 
 def golden():
@@ -308,8 +300,10 @@ class ValidateWorkerTests(unittest.TestCase):
 
     # ---------------------------------------------------------------- dataset create (full dump)
     def test_create_full_dump_with_aliases_and_defaults(self):
+        """dataset_api.py:149-158: every field default is filled; parser_config holds only the sent keys (F-SET-15),
+        so get_parser_config's method and environment defaults fill the rest (Go: DatasetParserConfig)."""
         answer = self.ask("dataset_create", {"name": " ds ", "chunk_method": "book", "embedding_model": " m@p ",
-                                             "parser_config": {"chunk_token_num": 256}})
+                                             "parser_config": {"chunk_token_num": 256, "raptor": {"use_raptor": True}}})
         self.assertTrue(answer["ok"], answer)
         dump = answer["dump"]
         self.assertEqual((dump["name"], dump["parser_id"], dump["embd_id"], dump["permission"]), ("ds", "book", "m@p", "me"))
@@ -317,10 +311,9 @@ class ValidateWorkerTests(unittest.TestCase):
         self.assertNotIn("language", dump)  # exclude_if None
         self.assertNotIn("ext", dump)
         self.assertEqual(answer["ext"], {})
-        # exclude_unset=False: every ParserConfig default is filled.
-        self.assertEqual((dump["parser_config"]["chunk_token_num"], dump["parser_config"]["vision_topk"],
-                          dump["parser_config"]["raptor"]["max_token"]), (256, 20, 256))
-        self.assertEqual(self.ask("dataset_create", {"name": "x"})["dump"]["parser_id"], "naive")
+        self.assertEqual(dump["parser_config"], {"chunk_token_num": 256, "raptor": {"use_raptor": True}})
+        unsent = self.ask("dataset_create", {"name": "x"})["dump"]
+        self.assertEqual((unsent["parser_id"], unsent["parser_config"]), ("naive", None))
 
     def test_strict_types_see_the_raw_bytes(self):
         """F9: the raw body is decoded in Python, so 512.0 is a float the strict model refuses."""
@@ -339,9 +332,15 @@ class ValidateWorkerTests(unittest.TestCase):
                           "dump": {"parser_config": {"chunk_token_num": 128}, "pagerank": 3}})
         self.assertEqual(self.ask("dataset_update", {})["dump"], {})
 
-    def test_update_partial_model_validator_mirrored(self):
-        """F-SET-3: the vision-selection validator runs on the partial config, as the fork's does."""
-        self.message("dataset_update", {"parser_config": {"enable_vision_rag": True}}, "request", VISION_MESSAGE)
+    def test_vision_selection_is_checked_on_create_only(self):
+        """F-SET-3: CreateDatasetReq checks the vision selection; an update's partial config is checked by Go on the
+        merged config (fork_routes.go verifyForkVisionSelection), as the fork's update_dataset does."""
+        self.assertEqual(self.ask("dataset_update", {"parser_config": {"enable_vision_rag": True}})["dump"],
+                         {"parser_config": {"enable_vision_rag": True}})
+        answer = self.ask("dataset_create", {"name": "x", "parser_config": {"enable_vision_rag": True}})
+        self.assertEqual((answer["ok"], answer["stage"]), (False, "request"), answer)
+        self.assertIn("vision_retrieval_id or tenant_vision_retrieval_id is required when enable_vision_rag is true",
+                      answer["message"])
 
     def test_update_path_id(self):
         """F8: the path id is injected over the body's, validated, and stripped from the dump."""
@@ -413,39 +412,20 @@ class ValidateWorkerTests(unittest.TestCase):
         self.assertEqual(self.ask("dataset_update", {}, path={}),
                          {"kind": None, "ok": False, "boundary": "envelope_fields"})
 
-    # ---------------------------------------------------------------- top-level ext (F-SET-8 lab rule)
-    def test_ext_admitted_keys_are_validated(self):
-        answer = self.ask("dataset_create", {"name": "x", "ext": {"description": "d", "name": " y "}})
-        self.assertEqual((answer["ok"], answer["ext"]), (True, {"description": "d", "name": "y"}))
-        self.assertEqual(answer["dump"]["description"], None)
-        self.message("dataset_update", {"ext": {"language": "x" * 33}}, "ext",
-                     "Field: <language> - Message: <String should have at most 32 characters> - Value: <%s>" % ("x" * 33))
-        self.message("dataset_update", {"ext": {"pagerank": 1000}}, "ext",
-                     "Field: <pagerank> - Message: <Input should be less than or equal to 100> - Value: <1000>")
-        answer = self.ask("dataset_update", {"ext": {"language": "German", "parser_config": {"chunk_token_num": 64}}})
-        self.assertEqual((answer["dump"], answer["ext"]),
-                         ({}, {"language": "German", "parser_config": {"chunk_token_num": 64}}))
+    # ---------------------------------------------------------------- top-level ext (inv-176: Go applies it)
+    def test_ext_envelope_travels_as_validated(self):
+        """The dump's ext is answered beside the dump, unfiltered: Go applies the fork's _dataset_ext_fields
+        (forksettings.DatasetExtFields), whose refusals are its own."""
+        answer = self.ask("dataset_create", {"name": "x", "ext": {"similarity_threshold": 0.5, "tenant_id": "t"}})
+        self.assertEqual((answer["ok"], answer["ext"], "ext" in answer["dump"]),
+                         (True, {"similarity_threshold": 0.5, "tenant_id": "t"}, False))
+        answer = self.ask("dataset_update", {"description": "body", "ext": {"vector_similarity_weight": 1}})
+        self.assertEqual((answer["dump"], answer["ext"]), ({"description": "body"}, {"vector_similarity_weight": 1}))
+        self.assertEqual(self.ask("dataset_update", {"description": "body"})["ext"], {})
 
-    def test_ext_collision_keeps_both_values_for_the_ext_wins_rule(self):
-        answer = self.ask("dataset_update", {"description": "body", "ext": {"description": "ext"}})
-        self.assertEqual((answer["dump"], answer["ext"]), ({"description": "body"}, {"description": "ext"}))
-
-    def test_ext_refused_keys(self):
-        for key, reason in (("ext", "reserved_field"), ("dataset_id", "reserved_field"),
-                            ("chunk_method", "reserved_field"), ("embedding_model", "reserved_field"),
-                            ("auto_metadata_config", "reserved_field"), ("parser_id", "unknown_field"),
-                            ("embd_id", "unknown_field"), ("tenant_id", "unknown_field"),
-                            ("chunk_num", "unknown_field")):
-            for kind in ("dataset_create", "dataset_update"):
-                # CreateDatasetReq has no dataset_id
-                why = "unknown_field" if key == "dataset_id" and kind == "dataset_create" else reason
-                with self.subTest(key=key, kind=kind):
-                    self.assertEqual(self.ask(kind, {"name": "x", "ext": {"description": "d", key: "v"}}),
-                                     {"kind": kind, "ok": False, "stage": "ext", "refused_key": key, "reason": why})
-
-    def test_fork_validation_comes_before_the_ext_rule(self):
-        self.message("dataset_create", {"ext": {"tenant_id": "t"}}, "request",
-                     "Field: <name> - Message: <Field required> - Value: <{'ext': {'tenant_id': 't'}}>")
+    def test_the_request_model_types_the_ext_envelope(self):
+        self.message("dataset_update", {"ext": ["similarity_threshold"]}, "request",
+                     "Field: <ext> - Message: <Input should be a valid dictionary> - Value: <['similarity_threshold']>")
 
     # ---------------------------------------------------------------- document PATCH
     def test_document_body_and_model(self):
@@ -518,9 +498,8 @@ class ValidateWorkerTests(unittest.TestCase):
     def test_golden_validated_flags(self):
         """`validated: false` marks exactly the golden route inputs the fork's request models refuse; through the
         worker they are the answers with the fork's own message (stage request/model). Every other case is answered
-        `ok` (the document body is the golden input after the normaliser), except the three the lab's `ext` rule
-        refuses by name."""
-        checked, refused_by_ext = 0, set()
+        `ok` (the document body is the golden input after the normaliser)."""
+        checked = 0
         for helper in DOCUMENT_REQUEST_HELPERS + DATASET_REQUEST_HELPERS:
             for case in golden()["helpers"][helper]["cases"]:
                 req = copy.deepcopy(case["input"]["req"])
@@ -534,11 +513,6 @@ class ValidateWorkerTests(unittest.TestCase):
                     if not case.get("validated", True):
                         self.assertEqual((set(answer), answer["ok"], answer["stage"]),
                                          ({"kind", "ok", "stage", "message"}, False, stage), answer)
-                    elif helper == EXT_HELPER and case["name"] in EXT_REFUSALS:
-                        key, reason = EXT_REFUSALS[case["name"]]
-                        self.assertEqual(answer, {"kind": kind, "ok": False, "stage": "ext", "refused_key": key,
-                                                  "reason": reason})
-                        refused_by_ext.add(case["name"])
                     else:
                         self.assertIs(answer["ok"], True, answer)
                         if kind == "document_update":
@@ -547,7 +521,6 @@ class ValidateWorkerTests(unittest.TestCase):
                             self.assertEqual(answer["body"], normalised)
                 checked += 1
         self.assertGreater(checked, 200)
-        self.assertEqual(refused_by_ext, set(EXT_REFUSALS))
 
     @staticmethod
     def normalise(req):

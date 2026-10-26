@@ -583,6 +583,29 @@ class TaskService(CommonService):
 
 
 def queue_tasks(doc: dict, bucket: str, name: str, priority: int, user_id: str | None = None):
+    """Create and queue document processing tasks (see ``_queue_tasks``).
+
+    Fork (F-L-8): every caller stamps the document RUNNING before this runs. A failure
+    that leaves it with no unfinished task row (storage read, page count, chunking
+    config, the rerun cleanup) would keep it RUNNING forever, because the settle loop
+    only revisits documents with task rows. Such a document fails here with the reason;
+    its chunks are not purged (no settle runs for a FAIL document without rows).
+    """
+    state = {"rows_inserted": False}
+    try:
+        return _queue_tasks(doc, bucket, name, priority, user_id, state=state)
+    except Exception as exc:
+        # After the rows exist, _queue_tasks' own handler settles the unqueued ones.
+        if not state["rows_inserted"]:
+            DocumentService.update_by_id(doc["id"], {
+                "run": TaskStatus.FAIL.value,
+                "progress": -1,
+                "progress_msg": f"{datetime.now().strftime('%H:%M:%S')} Could not start parsing: {exc}",
+            })
+        raise
+
+
+def _queue_tasks(doc: dict, bucket: str, name: str, priority: int, user_id: str | None = None, state: dict | None = None):
     """Create and queue document processing tasks.
 
     This function creates processing tasks for a document based on its type and configuration.
@@ -736,12 +759,16 @@ def queue_tasks(doc: dict, bucket: str, name: str, priority: int, user_id: str |
         return
 
     bulk_insert_into_db(Task, parse_task_array, True)
-    DocumentService.begin2parse(doc["id"])
+    if state is not None:
+        state["rows_inserted"] = True
 
     unfinished_task_array = [task for task in parse_task_array if task["progress"] < 1.0]
     chunking_n = sum(1 for task in unfinished_task_array if not task.get("task_type"))
     queued_ids = set()
     try:
+        # Fork (F-L-8): inside the handler, so a failure here settles the inserted,
+        # never-queued rows failed instead of leaving them unfinished forever.
+        DocumentService.begin2parse(doc["id"])
         if chunking_n > 0:
             assert seed_doc_chunking_counter(doc["id"], chunking_n), "Can't access Redis. Please check the Redis' status."
         llm_user_id = normalize_llm_user_id(user_id) or normalize_llm_user_id(doc.get("llm_user_id"))

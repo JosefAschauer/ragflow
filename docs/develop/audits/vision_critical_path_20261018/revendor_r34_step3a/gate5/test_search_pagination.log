@@ -1,0 +1,97 @@
+============================= test session starts ==============================
+platform linux -- Python 3.13.11, pytest-9.0.2, pluggy-1.6.0
+rootdir: /work/vendor
+configfile: pyproject.toml
+plugins: Faker-40.27.0, anyio-4.12.1, hypothesis-6.150.1, xdist-3.8.0, asyncio-1.4.0, langsmith-0.12.1
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collected 123 items
+
+test/unit_test/rag/test_search_pagination.py ...F....................... [ 21%]
+........................................................................ [ 80%]
+........................                                                 [100%]
+
+=================================== FAILURES ===================================
+__________ test_retrieval_rejects_page_beyond_rerank_candidates_count __________
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:661: in connect
+    sock = socket.create_connection(
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:864: in create_connection
+    raise exceptions[0]
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:849: in create_connection
+    sock.connect(sa)
+E   ConnectionRefusedError: [Errno 111] Connection refused
+
+During handling of the above exception, another exception occurred:
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    self._state.set_connection(self._connect())
+                               ^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    return fn(self, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    conn = super(PooledDatabase, self)._connect()
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    conn = mysql.connect(db=self.database, autocommit=True,
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    self.connect()
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    raise exc
+E   pymysql.err.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+
+During handling of the above exception, another exception occurred:
+test/unit_test/rag/test_search_pagination.py:118: in test_retrieval_rejects_page_beyond_rerank_candidates_count
+    await Dealer.__new__(Dealer).retrieval(
+common/liveness.py:59: in wrapper
+    return await fn(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+rag/nlp/search.py:2591: in retrieval
+    self._set_query_language(kb_ids)
+rag/nlp/search.py:867: in _set_query_language
+    languages = {str(getattr(kb, "language", "") or "") for kb in KnowledgebaseService.get_by_ids(kb_ids)}
+                                                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:3158: in inner
+    with ConnectionContext(self.db):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:3153: in __enter__
+    self.db.connect()
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:128: in connect
+    return super(PooledDatabase, self).connect(reuse_if_open)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:3262: in connect
+    with __exception_wrapper__:
+         ^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:3088: in __exit__
+    reraise(new_type, new_type(exc_value, *exc_args), traceback)
+/lab-python/lib/python3.13/site-packages/peewee.py:196: in reraise
+    raise value.with_traceback(tb)
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    self._state.set_connection(self._connect())
+                               ^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    return fn(self, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    conn = super(PooledDatabase, self)._connect()
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    conn = mysql.connect(db=self.database, autocommit=True,
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    self.connect()
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    raise exc
+E   peewee.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+
+During handling of the above exception, another exception occurred:
+test/unit_test/rag/test_search_pagination.py:117: in test_retrieval_rejects_page_beyond_rerank_candidates_count
+    with pytest.raises(Exception, match=r"rerank_candidates_count\(64\) must be greater than page \* page_size\(70\)"):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AssertionError: Regex pattern did not match.
+E     Expected regex: 'rerank_candidates_count\\(64\\) must be greater than page \\* page_size\\(70\\)'
+E     Actual message: '(2003, "Can\'t connect to MySQL server on \'127.0.0.1\' ([Errno 111] Connection refused)")'
+----------------------------- Captured stderr call -----------------------------
+[92m15:39:56 - LiteLLM:WARNING[0m: get_model_cost_map.py:271 - LiteLLM: Failed to fetch remote model cost map from https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json: [Errno -3] Temporary failure in name resolution. Falling back to local backup.
+------------------------------ Captured log call -------------------------------
+WARNING  LiteLLM:get_model_cost_map.py:271 LiteLLM: Failed to fetch remote model cost map from https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json: [Errno -3] Temporary failure in name resolution. Falling back to local backup.
+=========================== short test summary info ============================
+FAILED test/unit_test/rag/test_search_pagination.py::test_retrieval_rejects_page_beyond_rerank_candidates_count
+======================== 1 failed, 122 passed in 15.37s ========================

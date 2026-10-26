@@ -53,7 +53,8 @@ from api.apps import login_required
 from api.apps.restful_apis import agent_api, chat_api, chunk_api, dataset_api, document_api, file2document_api, file_api, openai_api
 from api.apps.restful_apis.system_api import get_ragflow_version, run_health_checks
 from api.apps.services import dataset_api_service, file_api_service
-from api.utils.api_utils import add_tenant_id_to_kwargs, get_data_error_result, get_json_result, get_request_json
+from api.utils.api_utils import add_tenant_id_to_kwargs, get_data_error_result, get_error_data_result, get_json_result, get_request_json, get_result
+from common.constants import RetCode
 
 manager = Blueprint("backward_compat", __name__)
 legacy_v1_manager = Blueprint("backward_compat_legacy_v1", __name__)
@@ -181,7 +182,8 @@ async def deprecated_get_knowledge_graph(dataset_id):
 
 @manager.route("/datasets/<dataset_id>/knowledge_graph", methods=["DELETE"])
 @login_required
-async def deprecated_delete_knowledge_graph(dataset_id):
+@add_tenant_id_to_kwargs
+async def deprecated_delete_knowledge_graph(dataset_id, tenant_id=None):
     """
     Deprecated: Use DELETE /api/v1/datasets/{dataset_id}/graph instead.
 
@@ -193,7 +195,17 @@ async def deprecated_delete_knowledge_graph(dataset_id):
         dataset_id,
         dataset_id,
     )
-    return await dataset_api.delete_knowledge_graph(dataset_id=dataset_id)
+    # Round 3 (invariant 202 f): `dataset_api.delete_knowledge_graph` was removed upstream (ff685d313), so this route
+    # raised AttributeError. It keeps its historical envelope here, over the service function kept for this route
+    # (always wipes; success `data: true`; failure `data: false`, AUTHENTICATION_ERROR).
+    try:
+        success, result = dataset_api_service.delete_knowledge_graph(dataset_id, tenant_id)
+        if success:
+            return get_result(data=result)
+        return get_result(data=False, message=result, code=RetCode.AUTHENTICATION_ERROR)
+    except Exception as e:
+        logging.exception(e)
+        return get_error_data_result(message="Internal server error")
 
 
 @manager.route("/datasets/<dataset_id>/run_graphrag", methods=["POST"])

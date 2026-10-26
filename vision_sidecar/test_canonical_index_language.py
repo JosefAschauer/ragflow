@@ -34,10 +34,13 @@ from test_canonical_index_vision import HERE, LAB_RUNTIME, run_index
 VENDOR = Path(HERE) / "vendor"
 GOLDEN = Path(HERE) / "testdata" / "go_toc_index_request.json"
 SETTER = re.compile(r"\bset_language\(")
-# Every set_language call in the vendored fork (production a2d347baf has the same set): the parsers' own
-# (rag/app, rag/nlp) and the legacy executor's, which production does not run (TE_RUN_MODE unset -> "0").
-VENDOR_SETTERS = {"rag/app/qa.py": 1, "rag/app/resume.py": 1, "rag/app/tag.py": 1, "rag/nlp/__init__.py": 2,
-                  "rag/svr/task_executor.py": 4}
+# Every set_language call in the vendored fork (e2261192e): the parsers' own (rag/app, rag/nlp), the tokenizer's
+# language scope (rag_tokenizer.py), and since F-Q-15 the query's dataset language (search.py
+# Dealer._set_query_language), the chunk routes (chunk_api.py, not run by any lab mode), TaskHandler.handle
+# (task_handler.py) and the legacy executor's, which production does not run (TE_RUN_MODE unset -> "0").
+VENDOR_SETTERS = {"api/apps/restful_apis/chunk_api.py": 2, "rag/app/qa.py": 1, "rag/app/resume.py": 1,
+                  "rag/app/tag.py": 1, "rag/nlp/__init__.py": 2, "rag/nlp/rag_tokenizer.py": 2, "rag/nlp/search.py": 2,
+                  "rag/svr/task_executor.py": 4, "rag/svr/task_executor_refactor/task_handler.py": 1}
 NAME = "Heilpflanzen-Bericht.pdf"
 TEXTS = ("Die Ergebnisse unserer Untersuchungen: Kenntnisse und Erlebnisse der Kinder mit Pflanzen.",
          "Geheimnisse und Hindernisse der Behandlungen wurden in Zeugnisse geschrieben.")
@@ -187,14 +190,18 @@ def token_index(token, digest_size):
 
 
 class SetterTests(unittest.TestCase):
-    """N2/N3: the adapter is the only setter on index mode's path, and the query path has none."""
+    """N2/N3: the sidecar sets the task language where the fork's TaskHandler.handle does (index mode's adapter,
+    chunk mode's build); the query path's setter is the vendored fork's own (F-Q-15)."""
 
-    def test_the_adapter_is_the_only_setter_in_the_sidecar(self):
+    def test_the_task_setters_are_index_mode_and_chunk_mode(self):
         counts = {p.name: len(SETTER.findall(p.read_text(encoding="utf-8"))) for p in Path(HERE).glob("*.py")
                   if not p.name.startswith("test_")}
-        self.assertEqual({name: n for name, n in counts.items() if n}, {"canonical_index.py": 1})
-        source = (Path(HERE) / "canonical_index.py").read_text(encoding="utf-8")
-        self.assertIn("rag_tokenizer.tokenizer.set_language(ctx.language)", source)
+        self.assertEqual({name: n for name, n in counts.items() if n}, {"canonical_index.py": 1,
+                                                                        "canonical_bootstrap.py": 1})
+        self.assertIn("rag_tokenizer.tokenizer.set_language(ctx.language)",
+                      (Path(HERE) / "canonical_index.py").read_text(encoding="utf-8"))
+        self.assertIn("rag_tokenizer.tokenizer.set_language(context.language)",
+                      (Path(HERE) / "canonical_bootstrap.py").read_text(encoding="utf-8"))
 
     def test_the_task_language_is_set_once_before_embedding(self):
         # The stub fork (test_canonical_index_vision) records each set_language with the events before it.
@@ -213,7 +220,7 @@ class SetterTests(unittest.TestCase):
         self.assertIsNone(error)
         self.assertEqual((outcome["chunk_count"], log.seen.get("languages")), (0, None))
 
-    def test_the_vendored_setters_are_the_parsers_and_the_legacy_executor(self):
+    def test_the_vendored_setters_are_the_forks_known_ones(self):
         found = {}
         for path in VENDOR.rglob("*.py"):
             rel = path.relative_to(VENDOR).as_posix()
@@ -288,17 +295,53 @@ class LanguageAdapterTests(unittest.TestCase):
     def test_text_lexical_follows_the_task_language(self):
         self.assertEqual(self.vectors("german", "text_lexical"), [e["text_lexical"] for e in self.expected["German"]])
 
-    def test_an_unsupported_language_keeps_the_state_english_in_a_fresh_process(self):
+    def test_an_unsupported_language_tokenises_in_english(self):
         self.assertEqual(self.runs["chinese"]["log"]["at_embed"], PROBE_TOKENS["English"])
         for name in ("sparse", "text_lexical"):
             self.assertEqual(self.vectors("chinese", name), [e[name] for e in self.expected["English"]])
 
-    def test_an_absent_language_keeps_the_previous_state_as_the_fork(self):
-        # TaskContext.language defaults to "Chinese", a no-op: in one process the previous task's language
-        # stays (the fork's executor, F-Q-15). Lab index mode is one process per index call.
-        self.assertEqual(self.runs["absent"]["log"]["at_embed"], PROBE_TOKENS["German"])
+    def test_an_absent_language_resets_to_english_as_the_fork(self):
+        # TaskContext.language defaults to "Chinese", which has no stemmer: since F-Q-15 set_language resets the
+        # task's language to the English default, so the previous task's German does not leak.
+        self.assertEqual(self.runs["absent"]["log"]["at_embed"], PROBE_TOKENS["English"])
         for name in ("sparse", "text_lexical"):
-            self.assertEqual(self.vectors("absent", name), [e[name] for e in self.expected["German"]])
+            self.assertEqual(self.vectors("absent", name), [e[name] for e in self.expected["English"]])
+
+
+CHUNK = r"""
+import asyncio, json, sys
+ARGS = list(sys.argv)
+sys.path.insert(0, ARGS[1])
+import canonical as c, canonical_bootstrap as b
+CFG = json.loads(ARGS[2])
+b.isolate()
+build, _ = b.load_chunk_service(CFG["request"], c.Closed(), c.Closed(), lambda *args, **kwargs: None)
+from rag.nlp import rag_tokenizer
+from rag.svr.task_executor_refactor import chunk_service
+seen = {}
+async def build_chunks(self, binary):
+    # rag/app/naive.py:1182 tokenises the title first, in the task's language.
+    seen["title_tks"] = rag_tokenizer.tokenize(CFG["probe"])
+    return []
+chunk_service.ChunkService.build_chunks = build_chunks
+with b.build_recording_context():  # as canonical.compute runs it
+    asyncio.run(build(b""))
+print("RESULT:" + json.dumps(seen))
+"""
+
+
+@unittest.skipUnless(LAB_RUNTIME, "the vendored fork imports only in the lab runtime")
+class ChunkModeLanguageTests(unittest.TestCase):
+    """M4: chunk mode sets the task language before build_chunks, as the fork's TaskHandler.handle does
+    (task_handler.py:218-220), so a German task's title tokens are German stems."""
+
+    def test_chunk_mode_tokenises_the_title_in_the_task_language(self):
+        from test_canonical import fixture
+        for language, probe in (("German", PROBE_TOKENS["German"]), ("English", PROBE_TOKENS["English"])):
+            with self.subTest(language=language):
+                request = fixture()
+                request["task"]["language"] = language
+                self.assertEqual(run_child(CHUNK, {"request": request, "probe": PROBE})["title_tks"], probe)
 
 
 if __name__ == "__main__":

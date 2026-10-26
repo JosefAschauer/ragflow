@@ -5,13 +5,11 @@
 // decision, apply_kb, the metadata projection and the GraphRAG limits.
 //
 // The ports are pinned by vision_sidecar/testdata/fork_settings_golden.json
-// (golden_test.go): the fork's own functions, run by the F-a generator, and
-// the lab rules F-SET-1, -10, -11, -12 and -13 recorded there as lab_output.
-// CreateDatasetBlock (create_dataset's request block) and VisionKeysChanged
-// (the lab's interim vision refusal) have no golden helper yet and are pinned
-// by unit tests.
-// The ports implement the lab rules; they never reproduce the fork defects
-// those rules fix.
+// (golden_test.go): the fork's own functions, run by the F-a generator over
+// the vendored fork (no lab rule is active since the r34 re-vendor: the fork
+// fixed what each one changed). CreateDatasetBlock (create_dataset's request
+// block) and VisionKeysChanged (the lab's interim vision refusal) have no
+// golden helper yet and are pinned by unit tests.
 //
 // Values are decoded JSON: nil, bool, string, json.Number (decoders use
 // UseNumber, so 2.0 stays a float token), []any and map[string]any. The ports
@@ -27,7 +25,6 @@ package forksettings
 
 import (
 	"errors"
-	"fmt"
 
 	"ragflow/internal/common"
 )
@@ -37,14 +34,8 @@ import (
 // `exception`).
 var (
 	// ErrUnknownChunkMethod: get_parser_config has no entry for the method
-	// (the fork's KeyError).
+	// (the fork's ValueError "Unknown chunk method '<method>'.").
 	ErrUnknownChunkMethod = errors.New("forksettings: unknown chunk method")
-	// ErrAudioDefaults is the lab's named refusal for F-SET-11: the fork's
-	// validator admits `audio`, but get_parser_config has no entry for it and
-	// raises KeyError, also with a parser_config. The lab refuses before any
-	// side effect. The paths where a parser_config avoids the call (a chunk
-	// method switch) wrap it with that hint.
-	ErrAudioDefaults = errors.New("forksettings: chunk method audio has no parser defaults in the fork (F-SET-11)")
 	// ErrNotObject: a value the fork reads as an object is not one (the
 	// fork's AttributeError).
 	ErrNotObject = errors.New("forksettings: value is not an object")
@@ -60,15 +51,6 @@ var (
 	// for a float).
 	ErrOverflow = errors.New("forksettings: number out of range")
 )
-
-// errAudioDefaultsHint wraps ErrAudioDefaults on a chunk-method switch,
-// where sending a parser_config avoids the defaults lookup.
-func errAudioDefaultsHint(err error) error {
-	if errors.Is(err, ErrAudioDefaults) {
-		return fmt.Errorf("%w; send a parser_config with it", err)
-	}
-	return err
-}
 
 // File types the chunk-method check reads (api/db FileType).
 const (

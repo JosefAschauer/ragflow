@@ -1,0 +1,106 @@
+{
+ "source": "r34 gate 8 synthetic (no production row); questions on Yang, Chinese Herbal Medicines, pp. 29-43 (chapter 2)",
+ "dialog_id": "803d27958170481e8be62d43f88e09f3",
+ "cases": [
+  {
+   "case_id": "g8_ma_huang_gui_zhi",
+   "conversation_id": "3ee11277ac7a4d5f8f5e07bc68c48ae5",
+   "conversation_name": "r34-gate8",
+   "kind": "first_turn",
+   "question": "What are the differences between Ma Huang and Gui Zhi when they are used to release the Exterior?",
+   "history": [
+    {
+     "role": "assistant",
+     "content": "Hi! I'm your assistant. What can I do for you?"
+    }
+   ],
+   "user_message": {
+    "role": "user",
+    "content": "What are the differences between Ma Huang and Gui Zhi when they are used to release the Exterior?",
+    "id": "3b47454292f84e109214a983bec41e44"
+   },
+   "production_answer": null,
+   "production_reference": null,
+   "prior_reference": null,
+   "stub": {
+    "answer_shape": "focused",
+    "planner_mode": "fresh"
+   }
+  },
+  {
+   "case_id": "g8_nasal_herbs",
+   "conversation_id": "9619333264db4ad2953fd935f1c6b23f",
+   "conversation_name": "r34-gate8",
+   "kind": "first_turn",
+   "question": "How do Bai Zhi, Xin Yi and Cang Er Zi differ in treating nasal obstruction and headache?",
+   "history": [
+    {
+     "role": "assistant",
+     "content": "Hi! I'm your assistant. What can I do for you?"
+    }
+   ],
+   "user_message": {
+    "role": "user",
+    "content": "How do Bai Zhi, Xin Yi and Cang Er Zi differ in treating nasal obstruction and headache?",
+    "id": "136d99dfb86444a7864dcd5fbd9feafb"
+   },
+   "production_answer": null,
+   "production_reference": null,
+   "prior_reference": null,
+   "stub": {
+    "answer_shape": "focused",
+    "planner_mode": "fresh"
+   }
+  },
+  {
+   "case_id": "g8_fang_feng",
+   "conversation_id": "6f43ec3601e445f6b3e9651c17ce2b2f",
+   "conversation_name": "r34-gate8",
+   "kind": "first_turn",
+   "question": "What are the characteristics of Fang Feng and which meridians does it enter?",
+   "history": [
+    {
+     "role": "assistant",
+     "content": "Hi! I'm your assistant. What can I do for you?"
+    }
+   ],
+   "user_message": {
+    "role": "user",
+    "content": "What are the characteristics of Fang Feng and which meridians does it enter?",
+    "id": "a82066331d0c4aad9105f6524c7dc475"
+   },
+   "production_answer": null,
+   "production_reference": null,
+   "prior_reference": null,
+   "stub": {
+    "answer_shape": "focused",
+    "planner_mode": "fresh"
+   }
+  },
+  {
+   "case_id": "g8_dampness_figure",
+   "conversation_id": "53a0e75d7d854cf0ba7989a04a1cad09",
+   "conversation_name": "r34-gate8",
+   "kind": "first_turn",
+   "question": "Which herbs expel exogenous Dampness, according to the comparison figure in the chapter on herbs that release the Exterior?",
+   "history": [
+    {
+     "role": "assistant",
+     "content": "Hi! I'm your assistant. What can I do for you?"
+    }
+   ],
+   "user_message": {
+    "role": "user",
+    "content": "Which herbs expel exogenous Dampness, according to the comparison figure in the chapter on herbs that release the Exterior?",
+    "id": "3b49a3af3e2e4cba909ae3ecee54a82e"
+   },
+   "production_answer": null,
+   "production_reference": null,
+   "prior_reference": null,
+   "stub": {
+    "answer_shape": "focused",
+    "planner_mode": "fresh"
+   }
+  }
+ ]
+}

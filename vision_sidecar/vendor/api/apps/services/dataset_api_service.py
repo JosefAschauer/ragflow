@@ -298,6 +298,129 @@ def _flatten_parser_config_ext(parser_config: dict | None) -> dict | None:
     return parser_config
 
 
+# Dataset columns a top-level ``ext`` may set: user-tunable, and not already typed
+# fields of the request model. Everything else in the row (id, tenant_id,
+# created_by, counters, status, task ids, parser_config) is server-owned or goes
+# through a validated field.
+_DATASET_EXT_FIELDS = ("similarity_threshold", "vector_similarity_weight")
+
+
+def _dataset_ext_fields(ext) -> tuple[dict, str | None]:
+    """Validate a top-level ``ext`` envelope: the accepted columns, or an error."""
+    if ext is None:
+        return {}, None
+    if not isinstance(ext, dict):
+        return {}, "'ext' must be an object"
+    unknown = sorted(str(key) for key in ext if key not in _DATASET_EXT_FIELDS)
+    if unknown:
+        return {}, f"'ext' may only set {', '.join(_DATASET_EXT_FIELDS)}; refused: {', '.join(unknown)}"
+    accepted = {}
+    for key, value in ext.items():
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0.0 <= float(value) <= 1.0:
+            return {}, f"'ext.{key}' must be a number between 0 and 1"
+        accepted[key] = float(value)
+    return accepted, None
+
+
+def _auto_metadata_parser_fields(auto_meta: dict) -> dict:
+    """Fork (F-SET-14): the validated AutoMetadataConfig has `metadata` and
+    `built_in_metadata` (as the dedicated auto-metadata route maps them). The old
+    mapping read `fields`/`enabled`, which the model never has, so every request
+    stored an empty schema and switched metadata on."""
+    return {key: auto_meta[key] for key in ("metadata", "built_in_metadata") if auto_meta.get(key) is not None}
+
+
+def _vision_schema_settings(cfg: dict) -> tuple:
+    """The settings a dataset's per-KB vision collection is built for."""
+    from rag.utils.vision_rag import vision_quantization
+
+    return (
+        bool(cfg.get("enable_vision_rag")),
+        str(cfg.get("vision_retrieval_id") or "").split("@")[0],
+        vision_quantization(cfg),
+        cfg.get("vision_sparse_mode", "off"),
+        cfg.get("vision_sparse_model_id", ""),
+    )
+
+
+def _apply_vision_store_changes(tenant_id: str, dataset_id: str, kb, old_cfg: dict, new_cfg: dict) -> str | None:
+    """Apply a dataset's vision-setting change to its collections; an error refuses the update.
+
+    Fork (F-SET-9/16/17): runs after every refusal of update_dataset, and a failed store
+    step refuses the update instead of saving the new settings over unchanged vectors.
+    """
+    from rag.utils.vision_rag import vision_quantization, vision_token_pool
+
+    store = settings.docStoreConn
+    per_kb_collection = vision_index_name(tenant_id, dataset_id)
+    old_vision = bool(old_cfg.get("enable_vision_rag", False))
+    new_vision = bool(new_cfg.get("enable_vision_rag", False))
+
+    # F-SET-17: an empty dataset whose vision settings change gets a fresh per-KB
+    # collection at its next ingest. A collection left from earlier settings (another
+    # model's dimensions, quantization or sparse space) would otherwise be reused.
+    # Only this dataset's own collection, never the legacy tenant-wide one.
+    if new_vision and kb.chunk_num == 0 and _vision_schema_settings(old_cfg) != _vision_schema_settings(new_cfg) \
+            and hasattr(store, "drop_vision_idx_if_empty"):
+        # chunk_num stays 0 during a first ingest, which creates the collection just before
+        # writing its points: never reset it under a running parse.
+        active = DocumentService.query(kb_id=dataset_id, run=TaskStatus.RUNNING) or \
+            DocumentService.query(kb_id=dataset_id, run=TaskStatus.SCHEDULE)
+        if active:
+            return "Vision settings cannot change while a document of this dataset is being parsed; retry when the parse has finished."
+        try:
+            dropped = store.drop_vision_idx_if_empty(per_kb_collection)
+        except Exception as exc:
+            return f"Vision settings were not applied: the dataset's vision collection {per_kb_collection} could not be reset ({exc})."
+        logging.info("Vision settings changed on empty dataset %s: per-KB collection %s reset=%s", dataset_id, per_kb_collection, dropped)
+        return None
+
+    if not old_vision:
+        return None
+
+    # Apply a vision quantization change IN PLACE: Qdrant rebuilds the quantized index
+    # from the stored full-precision vectors, so no re-embedding is needed. Quantization
+    # is collection-level, so only this KB's own per-KB collection is touched, never the
+    # shared legacy tenant-wide one; legacy-only KBs adopt it on re-ingest.
+    old_quant = vision_quantization(old_cfg)
+    new_quant = vision_quantization(new_cfg)
+    if new_quant != old_quant and hasattr(store, "set_vision_quantization"):
+        try:
+            applied = bool(store.set_vision_quantization(per_kb_collection, new_quant))
+        except Exception as exc:
+            logging.exception("Failed to apply vision quantization '%s' for dataset %s in %s", new_quant, dataset_id, per_kb_collection)
+            return f"Vision quantization '{new_quant}' was not applied to {per_kb_collection} ({exc})."
+        logging.info("Vision quantization changed for dataset %s (%s -> %s): per-KB in-place update applied=%s", dataset_id, old_quant, new_quant, applied)
+
+    # Wipe sparse vectors when the sparse model changes (different vocab sizes are
+    # incompatible). Last, because it cannot be undone: a reversible step that fails
+    # above refuses the update before any vector is lost.
+    old_sparse_key = (old_cfg.get("vision_sparse_mode", "off"), old_cfg.get("vision_sparse_model_id", ""))
+    new_sparse_key = (
+        new_cfg.get("vision_sparse_mode", old_sparse_key[0]),
+        new_cfg.get("vision_sparse_model_id", old_sparse_key[1]),
+    )
+    if new_sparse_key != old_sparse_key:
+        cleared = 0
+        for collection_name in (per_kb_collection, vision_index_name(tenant_id)):
+            try:
+                cleared += int(store.delete_sparse_vectors_by_kb(collection_name, dataset_id) or 0)
+            except Exception as exc:
+                logging.exception("Failed to clear sparse vectors for dataset %s in %s", dataset_id, collection_name)
+                return (f"Vision sparse settings were not applied: clearing the old sparse vectors in {collection_name} "
+                        f"failed ({exc}); {cleared} sparse vector(s) were already cleared, retry to finish.")
+        logging.info("Sparse model changed for dataset %s (%s -> %s): cleared %d sparse vectors", dataset_id, old_sparse_key, new_sparse_key, cleared)
+
+    # Token pooling changes what is WRITTEN at ingest time and cannot be applied
+    # retroactively: it only affects newly indexed documents.
+    if vision_token_pool(new_cfg) != vision_token_pool(old_cfg):
+        logging.info(
+            "Vision token pool changed for dataset %s (%s -> %s): applies to newly indexed documents only; re-ingest existing docs to take effect.",
+            dataset_id, vision_token_pool(old_cfg), vision_token_pool(new_cfg),
+        )
+    return None
+
+
 def _merge_parser_config(stored: dict | None, incoming: dict) -> dict:
     """Normalize legacy storage before applying the operator's new values."""
     normalized_stored = _flatten_parser_config_ext(deep_merge({}, stored or {}))
@@ -323,26 +446,16 @@ async def create_dataset(tenant_id: str, req: dict):
         logging.debug("create_dataset: 'language' not provided; falling back to the model/database default.")
 
     # Extract ext field for additional parameters
-    ext_fields = req.pop("ext", {})
+    ext_fields, ext_err = _dataset_ext_fields(req.pop("ext", {}))
+    if ext_err:
+        return False, ext_err
 
     # Map auto_metadata_config (if provided) into parser_config structure
     auto_meta = req.pop("auto_metadata_config", {})
     if auto_meta:
-        parser_cfg = req.get("parser_config") or {}
-        fields = []
-        for f in auto_meta.get("fields", []):
-            fields.append(
-                {
-                    "name": f.get("name", ""),
-                    "type": f.get("type", ""),
-                    "description": f.get("description"),
-                    "examples": f.get("examples"),
-                    "restrict_values": f.get("restrict_values", False),
-                }
-            )
-        parser_cfg["metadata"] = fields
-        parser_cfg["enable_metadata"] = auto_meta.get("enabled", True)
-        req["parser_config"] = parser_cfg
+        auto_fields = _auto_metadata_parser_fields(auto_meta)
+        if auto_fields:
+            req["parser_config"] = {**(req.get("parser_config") or {}), **auto_fields}
     if req.get("parser_config"):
         req["parser_config"] = _flatten_parser_config_ext(req["parser_config"])
     req.update(ext_fields)
@@ -418,9 +531,11 @@ def _delete_datasets_sync(tenant_id: str, ids: list = None, delete_all: bool = F
             {"status": TaskStatus.CANCEL},
         )
 
+        settling = False
         for doc in DocumentService.query(kb_id=kb_id):
             if not DocumentService.remove_document(doc, tenant_id):
-                errors.append(f"Remove document '{doc.id}' error for dataset '{kb_id}'")
+                settling = True
+                errors.append(f"Document '{doc.id}' of dataset '{kb_id}' {DocumentService.removal_failure_reason(doc.id)}")
                 continue
             f2d = File2DocumentService.get_by_document_id(doc.id)
             if f2d:
@@ -440,6 +555,11 @@ def _delete_datasets_sync(tenant_id: str, ids: list = None, delete_all: bool = F
                     kb_id,
                 )
             File2DocumentService.delete_by_document_id(doc.id)
+        if settling:
+            # Fork (F-L-4): a document's workers are still settling (invariant 170). Dropping
+            # the indexes and the dataset now would orphan its row and its in-flight writes;
+            # keep the dataset so a retry finishes the delete.
+            continue
         FileService.filter_delete([File.source_type == FileSource.KNOWLEDGEBASE, File.type == "folder", File.name == kb.name])
 
         # Drop index for this dataset
@@ -457,14 +577,14 @@ def _delete_datasets_sync(tenant_id: str, ids: list = None, delete_all: bool = F
                 if settings.docStoreConn.index_exist(per_kb_v, ""):
                     settings.docStoreConn.delete_idx(per_kb_v, "")
             except Exception:
-                pass
+                logging.exception("delete_datasets: dropping vision collection %s failed", per_kb_v)
             # Legacy tenant-wide collection: delete this KB's points only
             legacy_v = vision_index_name(kb.tenant_id)
             try:
                 if settings.docStoreConn.index_exist(legacy_v, kb_id):
                     settings.docStoreConn.delete({"kb_id": kb_id}, legacy_v, kb_id)
             except Exception:
-                pass
+                logging.exception("delete_datasets: removing dataset %s from legacy vision collection %s failed", kb_id, legacy_v)
         except Exception as e:
             errors.append(f"Failed to drop index for dataset {kb_id}: {e}")
 
@@ -582,26 +702,14 @@ async def update_dataset(tenant_id: str, dataset_id: str, req: dict):
         return False, "Invalid Dataset ID"
 
     # Extract ext field for additional parameters
-    ext_fields = req.pop("ext", {})
+    ext_fields, ext_err = _dataset_ext_fields(req.pop("ext", {}))
+    if ext_err:
+        return False, ext_err
 
     # Map auto_metadata_config into parser_config if present
     auto_meta = req.pop("auto_metadata_config", {})
     if auto_meta:
-        parser_cfg = req.get("parser_config") or {}
-        fields = []
-        for f in auto_meta.get("fields", []):
-            fields.append(
-                {
-                    "name": f.get("name", ""),
-                    "type": f.get("type", ""),
-                    "description": f.get("description"),
-                    "examples": f.get("examples"),
-                    "restrict_values": f.get("restrict_values", False),
-                }
-            )
-        parser_cfg["metadata"] = fields
-        parser_cfg["enable_metadata"] = auto_meta.get("enabled", True)
-        req["parser_config"] = parser_cfg
+        req["parser_config"] = {**(req.get("parser_config") or {}), **_auto_metadata_parser_fields(auto_meta)}
 
     # Merge ext fields with req
     req.update(ext_fields)
@@ -615,15 +723,21 @@ async def update_dataset(tenant_id: str, dataset_id: str, req: dict):
         del req["connectors"]
 
     if req.get("parser_config"):
-        # Flatten parent_child config into children_delimiter for the execution layer
-        pc = req["parser_config"].get("parent_child", {})
-        if pc.get("use_parent_child"):
-            req["parser_config"]["children_delimiter"] = pc.get("children_delimiter", "\n")
-            req["parser_config"]["enable_children"] = pc.get("use_parent_child", True)
-        else:
-            req["parser_config"]["children_delimiter"] = ""
-            req["parser_config"]["enable_children"] = False
-            req["parser_config"]["parent_child"] = {}
+        # Flatten parent_child config into children_delimiter for the execution layer.
+        # Fork (F-SET-5): only when the request is about child chunking (parent_child or
+        # enable_children); a partial update about something else must not switch the stored
+        # parent-child chunking off. The settings page sends enable_children=false with
+        # children_delimiter "\n" and no parent_child when it switches child chunking off,
+        # and naive.chunk reads children_delimiter alone, so the server must clear it.
+        if "parent_child" in req["parser_config"] or "enable_children" in req["parser_config"]:
+            pc = req["parser_config"].get("parent_child") or {}
+            if pc.get("use_parent_child"):
+                req["parser_config"]["children_delimiter"] = pc.get("children_delimiter", "\n")
+                req["parser_config"]["enable_children"] = pc.get("use_parent_child", True)
+            else:
+                req["parser_config"]["children_delimiter"] = ""
+                req["parser_config"]["enable_children"] = False
+                req["parser_config"]["parent_child"] = {}
 
         req["parser_config"] = _merge_parser_config(
             kb.parser_config, req["parser_config"]
@@ -649,88 +763,8 @@ async def update_dataset(tenant_id: str, dataset_id: str, req: dict):
                     f"Delete all documents first or create a new dataset."
                 )
 
-        # Wipe sparse vectors when sparse model changes (different vocab sizes are incompatible)
-        if old_vision:
-            old_cfg = kb.parser_config or {}
-            new_cfg = req["parser_config"]
-            old_sparse_key = (
-                old_cfg.get("vision_sparse_mode", "off"),
-                old_cfg.get("vision_sparse_model_id", ""),
-            )
-            new_sparse_key = (
-                new_cfg.get("vision_sparse_mode", old_sparse_key[0]),
-                new_cfg.get("vision_sparse_model_id", old_sparse_key[1]),
-            )
-            if new_sparse_key != old_sparse_key:
-                cleared = 0
-                for collection_name in (
-                    vision_index_name(tenant_id, dataset_id),
-                    vision_index_name(tenant_id),
-                ):
-                    try:
-                        cleared += int(
-                            settings.docStoreConn.delete_sparse_vectors_by_kb(
-                                collection_name,
-                                dataset_id,
-                            )
-                            or 0
-                        )
-                    except Exception:
-                        logging.exception(
-                            "Failed to clear sparse vectors for dataset %s in %s",
-                            dataset_id,
-                            collection_name,
-                        )
-                logging.info(
-                    "Sparse model changed for dataset %s (%s -> %s): cleared %d sparse vectors",
-                    dataset_id,
-                    old_sparse_key,
-                    new_sparse_key,
-                    cleared,
-                )
-
-            # Apply a vision quantization change IN PLACE — Qdrant rebuilds the
-            # quantized index from the stored full-precision vectors, so no
-            # re-embedding / re-ingestion is needed. Reversible none<->int8<->binary.
-            from rag.utils.vision_rag import vision_quantization, vision_token_pool
-
-            old_quant = vision_quantization(old_cfg)
-            new_quant = vision_quantization(new_cfg)
-            if new_quant != old_quant and hasattr(settings.docStoreConn, "set_vision_quantization"):
-                # Quantization is COLLECTION-level in Qdrant, so only touch this KB's
-                # OWN per-KB vision collection — NEVER the shared legacy tenant-wide
-                # collection, which would change quantization for every KB still backed
-                # by it. KBs whose vision data lives only in the legacy collection
-                # (pre per-KB-collection ingests) can't be per-dataset quantized; they
-                # adopt it on re-ingest into a per-KB collection (created with the mode).
-                per_kb_collection = vision_index_name(tenant_id, dataset_id)
-                applied = False
-                try:
-                    applied = bool(settings.docStoreConn.set_vision_quantization(per_kb_collection, new_quant))
-                except Exception:
-                    logging.exception(
-                        "Failed to apply vision quantization '%s' for dataset %s in %s",
-                        new_quant,
-                        dataset_id,
-                        per_kb_collection,
-                    )
-                logging.info(
-                    "Vision quantization changed for dataset %s (%s -> %s): per-KB in-place update applied=%s",
-                    dataset_id,
-                    old_quant,
-                    new_quant,
-                    applied,
-                )
-
-            # Token pooling changes what is WRITTEN at ingest time and cannot be
-            # applied retroactively — it only affects newly indexed documents.
-            if vision_token_pool(new_cfg) != vision_token_pool(old_cfg):
-                logging.info(
-                    "Vision token pool changed for dataset %s (%s -> %s): applies to newly indexed documents only; re-ingest existing docs to take effect.",
-                    dataset_id,
-                    vision_token_pool(old_cfg),
-                    vision_token_pool(new_cfg),
-                )
+        # Fork (F-SET-9): the vision store steps run after every refusal below
+        # (_apply_vision_store_changes), so a refused update changes nothing.
 
     if (chunk_method := req.get("parser_id")) and chunk_method != kb.parser_id:
         if not req.get("parser_config"):
@@ -775,11 +809,29 @@ async def update_dataset(tenant_id: str, dataset_id: str, req: dict):
             req["tenant_embd_id"] = req["embd_id"]
         else:
             req["tenant_embd_id"] = resolve_model_id(tenant_id, LLMType.EMBEDDING, req["embd_id"])
+        # Fork (F-SET-4, operator decision 2026-10-16): the compatibility check the UI runs
+        # (embedding/check) is enforced here too. A dataset with chunks keeps its stored
+        # vectors, so another embedding model is accepted only when it reproduces them
+        # (check_embedding: average cosine similarity >= 0.9 on sampled chunks).
+        model_changed = req["embd_id"] != kb.embd_id and str(req.get("tenant_embd_id")) != str(getattr(kb, "tenant_embd_id", None))
+        if model_changed and kb.chunk_num:
+            compatible, result = await thread_pool_exec(check_embedding, dataset_id, tenant_id, {"embd_id": req["embd_id"]})
+            if compatible is not True:
+                reason = result.get("message") if isinstance(result, dict) else result
+                return False, (f"Cannot change the embedding model of a dataset with {kb.chunk_num} chunk(s): {reason} "
+                               "Re-parse the documents with the new model in a new dataset, or delete the documents first.")
 
-    if "pagerank" in req and req["pagerank"] != kb.pagerank:
-        if os.environ.get("DOC_ENGINE", "elasticsearch") == "infinity":
-            return False, "'pagerank' can only be set when doc_engine is elasticsearch"
+    pagerank_changed = "pagerank" in req and req["pagerank"] != kb.pagerank
+    if pagerank_changed and os.environ.get("DOC_ENGINE", "elasticsearch") == "infinity":
+        return False, "'pagerank' can only be set when doc_engine is elasticsearch"
 
+    # Every refusal is above this line; the store steps follow, then the row write.
+    if isinstance(req.get("parser_config"), dict):
+        store_err = _apply_vision_store_changes(tenant_id, dataset_id, kb, kb.parser_config or {}, req["parser_config"])
+        if store_err:
+            return False, store_err
+
+    if pagerank_changed:
         if req["pagerank"] > 0:
             from rag.nlp import search
 

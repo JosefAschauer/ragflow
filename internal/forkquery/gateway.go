@@ -163,8 +163,9 @@ func (g *Gateway) serveQdrant(w http.ResponseWriter, r *http.Request, e *delegat
 	}
 	if kind == docMetaCollection {
 		// DocMetadataService's readers send only the existence probe, the
-		// by-id read (S26) and the scrolls (S27/S28); its creation of a
-		// missing collection stays a refused write (w2c_audit.md D3).
+		// by-id read (S26) and the scrolls (S27/S28). Since inv-204 a reader
+		// no longer creates a missing collection (doc_metadata_service.py
+		// _search_metadata); any create stays a refused write.
 		switch route {
 		case "GET /exists", "POST /points", "POST /points/scroll":
 		default:
@@ -218,13 +219,18 @@ func (g *Gateway) serveQdrant(w http.ResponseWriter, r *http.Request, e *delegat
 		// metadata, doc-meta): by-id reads, scoped on their answers; the
 		// doc-meta answer by dataset only.
 		if kind == visionCollection {
-			if err := checkNeighbourFetch(parsed); err != nil {
+			lateVectors, err := checkNeighbourFetch(parsed)
+			if err != nil {
 				refuseHTTP(w, e, refusalCode(err))
 				return
 			}
-			// Counted under the visual-graph name for log continuity: the
-			// answer path's group hydration sends the same body.
-			e.admit("vision_neighbours")
+			if lateVectors {
+				e.admit("vision_late_vectors")
+			} else {
+				// Counted under the visual-graph name for log continuity: the
+				// answer path's group hydration sends the same body.
+				e.admit("vision_neighbours")
+			}
 			g.serveNeighbours(w, r, e, path, body)
 			return
 		}
@@ -356,12 +362,12 @@ func (g *Gateway) serveChecked(w http.ResponseWriter, r *http.Request, e *delega
 }
 
 // serveNeighbours serves the by-id vision reads (S25: visual-graph neighbours
-// and the answer path's group members): a point outside the delegation's
-// datasets refuses the request; under a document restriction, a point of
-// another document of a delegated dataset is removed from the answer, so the
-// fork skips it as a point it could not fetch. The fork itself fetches
-// by id without a filter and appends such neighbours across the request's
-// document_ids (fork defect F-Q-16, fixed in the lab: q1vg_plan.md).
+// and the answer path's group members; A4: patch grounding's late vectors): a
+// point outside the delegation's datasets refuses the request; under a
+// document restriction, a point of another document of a delegated dataset is
+// removed from the answer, so the fork skips it as a point it could not fetch.
+// The fork drops a cross-document neighbour itself since F-Q-16 (search.py
+// _expand_visual_neighbors); the removal stays a second line.
 func (g *Gateway) serveNeighbours(w http.ResponseWriter, r *http.Request, e *delegation, path string, body []byte) {
 	status, header, response, err := g.forward(r.Context(), e, r.Method, path, r.URL.RawQuery, r.Header.Get("Content-Type"), body)
 	if err != nil {

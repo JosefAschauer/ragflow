@@ -181,15 +181,23 @@ def partition_evidence_windows(units: list[str], budget: int, cost) -> tuple[lis
 
 
 def merge_window_answers(parts: list[str]) -> str:
-    """Concatenate window answers. Preserve citations. Do not synthesize."""
+    """Concatenate window answers. Preserve citations. Do not synthesize. A failed window (error text) is
+    left out and logged; when every window failed, the first error is the answer."""
     cleaned: list[str] = []
+    errors: list[str] = []
     seen: set[str] = set()
     for part in parts:
         text = (part or "").strip()
+        if text.startswith("**ERROR**"):
+            logging.warning("answer window failed; left out of the merged answer: %s", text)
+            errors.append(text)
+            continue
         if not text or text in seen:
             continue
         seen.add(text)
         cleaned.append(text)
+    if not cleaned and errors:
+        return errors[0]
     return "\n\n".join(cleaned)
 
 
@@ -1400,6 +1408,11 @@ async def tool_call_summary(chat_mdl, name: str, params: dict, result: str, user
     user_prompt = "→ Summary: "
     _, msg = message_fit_in(form_message(system_prompt, user_prompt), chat_mdl.max_length)
     ans = await chat_mdl.async_chat(msg[0]["content"], msg[1:])
+    if ans.startswith("**ERROR**"):
+        # Fork (Go-lab register, 2026-10-20): the model's error text is not a memory (a summary may quote
+        # a tool's own error, so only a reply that IS an error is dropped).
+        logging.warning("tool_call_summary failed for %s: %s", name, ans)
+        return ""
     return re.sub(r"^.*</think>", "", ans, flags=re.DOTALL)
 
 
@@ -1469,10 +1482,18 @@ async def gen_json(system_prompt: str, user_prompt: str, chat_mdl, gen_conf={}, 
         if ans and err:
             msg[-1]["content"] += f"\nGenerated JSON is as following:\n{ans}\nBut exception while loading:\n{err}\nPlease reconsider and correct it."
         ans = await chat_mdl.async_chat(msg[0]["content"], msg[1:], gen_conf=gen_conf)
+        if ans.lstrip().startswith("**ERROR**"):
+            # Fork (F-T-3): the model call failed (the error comes back as text); json_repair
+            # turns it into '' without raising, which was cached and returned as an answer.
+            logging.warning("gen_json: model call failed: %s", ans[:300])
+            err = ans
+            ans = ""
+            continue
         ans = re.sub(r"(^.*</think>|```json\n|```\n*$)", "", ans, flags=re.DOTALL)
         try:
             res = json_repair.loads(ans)
-            set_llm_cache(chat_mdl.llm_name, system_prompt, ans, user_prompt, gen_conf)
+            if res not in ("", None):
+                set_llm_cache(chat_mdl.llm_name, system_prompt, ans, user_prompt, gen_conf)
             return res
         except Exception as e:
             logging.exception(f"Loading json failure: {ans}")

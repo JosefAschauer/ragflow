@@ -1,0 +1,2 @@
+	case reflect.DeepEqual(top["with_vector"], []any{visionLateVector}):
+		return true, nil

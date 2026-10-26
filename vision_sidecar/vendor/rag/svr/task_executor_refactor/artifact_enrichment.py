@@ -35,6 +35,7 @@ from common.misc_utils import thread_pool_exec
 from common.string_utils import row_has_evidence_text, strip_markup
 from rag.nlp import search, is_english, tokenize
 from rag.prompts.template import load_prompt
+from rag.svr.task_executor_refactor.embedding_utils import EmbeddingUtils
 from rag.utils.base64_image import id2image, image2id, img_id_exists
 from rag.utils.vision_rag import (
     VISION_DENSE_VECTOR_FIELD,
@@ -916,6 +917,9 @@ async def reembed_heading_prefixes(*, ordered_chunks, doc_id, enabled, get_point
             point.pop(stale, None)
         point.update(derived)  # content_ltks/sm_ltks + dense + sparse vectors — NOT content_with_weight
         point["heading_prefix_kwd"] = heading if heading is not None else ""
+        # Invariant 172: the text sparse vector of the point as it is now stored (prefix or rollback
+        # alike), the same canonical input as every other writer; the derived dict carries none.
+        await thread_pool_exec(EmbeddingUtils.attach_sparse_vectors, [point])
         errs = await write_point(point)
         if errs:
             raise RuntimeError(f"artifact_enrichment: P3 re-embed failed for chunk {cid}: {errs}")

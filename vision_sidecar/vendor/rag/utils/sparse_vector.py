@@ -19,7 +19,7 @@ import math
 from typing import Any
 
 from common.doc_store.doc_store_base import SparseVector
-from common.string_utils import chunk_embedding_text
+from common.string_utils import chunk_embedding_text, row_has_evidence_text
 from rag.nlp import rag_tokenizer
 
 SPARSE_VECTOR_NAME = "sparse"
@@ -151,13 +151,26 @@ def sparse_source_text(payload: dict) -> str:
 
     Ingestion (invariant 171) and the inv-169 re-encode migration both derive the vector from
     this, so a fresh point equals what ``migrate_text_sparse_space.py --verify`` rebuilds.
-    ``""`` when the chunk has no evidence text (PB-3): such a chunk carries no sparse vector,
-    never a title-only one.
+
+    Invariant 172: a point carrying a non-empty ``heading_prefix_kwd`` (artifact enrichment's
+    heading-prefix re-embed) was embedded on ``f"{heading}\\n{content_with_weight}"``; its sparse
+    input is that too. A point with ``question_kwd`` still uses its questions (``chunk_embedding_text``
+    prefers them), which is the one divergence from the re-embed's dense input.
+
+    Invariant 184 (PB-3): ``""`` when the row has no evidence text of its own
+    (``row_has_evidence_text``; the heading is not counted): such a chunk carries no sparse
+    vector, never a title-only one, and the store refuses one on it.
     """
-    text = chunk_embedding_text(payload.get("question_kwd"), payload.get("content_with_weight"), payload.get("artifact_label"))
-    if not text:
+    if not row_has_evidence_text(payload):
         return ""
-    return build_sparse_text(payload.get("docnm_kwd", "Title"), text)
+    content = payload.get("content_with_weight")
+    heading = str(payload.get("heading_prefix_kwd") or "")
+    if heading:
+        content = f"{heading}\n{content or ''}"
+    return build_sparse_text(
+        payload.get("docnm_kwd", "Title"),
+        chunk_embedding_text(payload.get("question_kwd"), content, payload.get("artifact_label")),
+    )
 
 
 def dense_vector_field_name(vector_size: int) -> str:

@@ -122,36 +122,29 @@ def test_a_producing_stream_is_never_reaped():
     assert not any(f.startswith(": stream closed") for f in frames)
 
 
-def test_the_idle_bound_covers_a_silent_grounding_phase():
+def test_the_idle_bound_covers_one_silent_unit():
     """The producer is the in-process answer generator; the keepalive frames are
     emitted by the RELAY, so they are no evidence the producer lives and do not
-    reset this bound. Grounding runs before the answer streams and emits nothing
-    while it works, so a flat 900s reaped working generations — the exact failure
-    the keepalive exists to prevent. The bound is derived from the operator's own
-    timeouts instead: the sequential grounding chain plus the answer call.
+    reset this bound. Grounding, non-stream answers and retrieval emit nothing
+    while they work, so a flat 900s reaped working generations. Invariant 199:
+    every such unit reports liveness when it ends (test_sse_producer_liveness.py),
+    so the bound is derived from the timeouts of ONE unit — never a flat number,
+    and no longer a call count (GROUNDING_MAX_CALLS is read by no code).
     """
-    import importlib
     import os
     from unittest.mock import patch
 
     from api.apps.restful_apis import chat_api
 
-    with patch.dict(os.environ, {"LLM_TIMEOUT_SECONDS": "600", "GROUNDING_MAX_CALLS": "1"}, clear=False):
-        os.environ.pop("SSE_IDLE_TIMEOUT_SECONDS", None)
-        assert chat_api._default_sse_idle_timeout() == 1200.0
-
-    # It SCALES with the grounding budget: an operator who allows 6 sequential
-    # grounding calls gets a bound that covers them.
+    keepalive = chat_api._SSE_KEEPALIVE_INTERVAL_SECONDS
     with patch.dict(os.environ, {"LLM_TIMEOUT_SECONDS": "600", "GROUNDING_MAX_CALLS": "6"}, clear=False):
-        assert chat_api._default_sse_idle_timeout() == 4200.0
+        os.environ.pop("SSE_IDLE_TIMEOUT_SECONDS", None)
+        assert chat_api._default_sse_idle_timeout() == 600 + keepalive
+    # It tracks the operator's chat timeout.
+    with patch.dict(os.environ, {"LLM_TIMEOUT_SECONDS": "1500"}, clear=False):
+        assert chat_api._default_sse_idle_timeout() == 1500 + keepalive
 
-    # And it is never below the single answer call it must cover.
-    with patch.dict(os.environ, {"LLM_TIMEOUT_SECONDS": "600", "GROUNDING_MAX_CALLS": "0"}, clear=False):
-        assert chat_api._default_sse_idle_timeout() >= 1200.0
-
-    # Pin the BINDING, not only the helper: a hard-coded value above 900 would
-    # satisfy a "> 900" assertion while quietly dropping the derivation, and the
-    # bound would stop tracking the operator's configured timeouts.
+    # Pin the BINDING, not only the helper: a hard-coded value would drop the derivation.
     import ast
     import pathlib as _pathlib
 
@@ -162,11 +155,9 @@ def test_the_idle_bound_covers_a_silent_grounding_phase():
         if isinstance(node, ast.Assign)
         and any(getattr(t, "id", "") == "_SSE_IDLE_TIMEOUT_SECONDS" for t in node.targets)
     )
-    assert "_default_sse_idle_timeout" in ast.unparse(binding.value), (
+    assert "_sse_idle_timeout_for" in ast.unparse(binding.value), (
         "_SSE_IDLE_TIMEOUT_SECONDS no longer derives from the configured timeouts"
     )
-    assert chat_api._SSE_IDLE_TIMEOUT_SECONDS > 900, "the derived bound must exceed the flat value that reaped live producers"
-    importlib.reload  # keep the import used; module state is read-only here
 
 
 def test_an_explicit_override_still_wins_including_zero():

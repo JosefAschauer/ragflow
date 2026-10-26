@@ -51,7 +51,7 @@ from common.constants import ARTIFACT_ENRICHMENT_TASK_TYPE, LLMType, TaskStatus
 from common.exceptions import TaskCanceledException
 from common.connection_utils import timeout
 from common.misc_utils import thread_pool_exec
-from rag.nlp import search
+from rag.nlp import rag_tokenizer, search
 from rag.svr.task_executor_refactor.constants import CANVAS_DEBUG_DOC_ID
 from rag.svr.task_executor_refactor.artifact_enrichment import load_ordered_chunks_for_enrichment, discover_artifact_groups, build_and_index_ordinary_groups, build_and_index_vision_groups, gc_stale_group_points, gc_stale_member_stamps, discover_abstain_candidates, adjudicate_abstain_candidates, build_groups_from_merges, merge_vlm_groups, reembed_heading_prefixes_for_doc, has_required_ordinals, ResidualVlmLaneError
 from rag.utils.element_grouping import grouping_effective_parser_config
@@ -215,6 +215,9 @@ class TaskHandler:
         ctx = self._task_context
         task_type = self._canonical_task_type(ctx.task_type)
         task_id = ctx.id
+        # Fork (F-Q-15): this task's stemming language for every tokenisation it does
+        # (titles, chunks, text-lexical vectors), isolated from concurrent tasks.
+        rag_tokenizer.tokenizer.set_language(ctx.language)
 
         # Handle memory tasks
         if task_type == "memory":
@@ -1002,7 +1005,10 @@ class TaskHandler:
 
         toc_thread = None
         if ctx.parser_id.lower() == "naive" and ctx.parser_config.get("toc_extraction", False):
-            toc_thread = asyncio.create_task(asyncio.to_thread(self._build_toc, ctx, chunks, ctx.progress_cb))
+            # Fork (F-T-2): the thread gets a snapshot of the rows taken here. insert_chunks and
+            # the vision step change the shared dicts in place while the TOC is built, so the
+            # TOC row's copy depended on timing (and could race deepcopy's iteration).
+            toc_thread = asyncio.create_task(asyncio.to_thread(self._build_toc, ctx, [dict(c) for c in chunks], ctx.progress_cb))
 
         # Insert chunks
         chunk_count = len(set([chunk["id"] for chunk in chunks]))

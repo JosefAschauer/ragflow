@@ -18,7 +18,6 @@ import asyncio
 import logging
 import math
 import os
-import random
 import re
 import sys
 import threading
@@ -51,6 +50,15 @@ from common.misc_utils import thread_pool_exec
 LOCK_KEY_pdfplumber = "global_shared_lock_pdfplumber"
 if LOCK_KEY_pdfplumber not in sys.modules:
     sys.modules[LOCK_KEY_pdfplumber] = threading.Lock()
+
+
+def _stride_sample(items, k):
+    """k evenly spaced items. Fork (F-D6-2): random.choices made the per-page language
+    decision, and so the parse, differ between runs of the same document."""
+    k = min(len(items), k)
+    if k <= 0:
+        return []
+    return [items[(i * len(items)) // k] for i in range(k)]
 
 
 class RAGFlowPdfParser:
@@ -925,7 +933,7 @@ class RAGFlowPdfParser:
             best_score = -1
 
             for k in range(1, max_try + 1):
-                km = KMeans(n_clusters=k, n_init="auto")
+                km = KMeans(n_clusters=k, n_init="auto", random_state=0)  # deterministic columns (F-D6-2)
                 labels = km.fit_predict(x0s)
 
                 centers = np.sort(km.cluster_centers_.flatten())
@@ -953,7 +961,7 @@ class RAGFlowPdfParser:
             if len(bxs) < k:
                 k = 1
             x0s = np.array([[b["x0"]] for b in bxs], dtype=float)
-            km = KMeans(n_clusters=k, n_init="auto")
+            km = KMeans(n_clusters=k, n_init="auto", random_state=0)  # deterministic columns (F-D6-2)
             labels = km.fit_predict(x0s)
 
             centers = km.cluster_centers_.flatten()
@@ -1689,7 +1697,7 @@ class RAGFlowPdfParser:
 
         logging.debug("Images converted.")
         self.is_english = [
-            re.search(r"[ a-zA-Z0-9,/¸;:'\[\]\(\)!@#$%^&*\"?<>._-]{30,}", "".join(random.choices([c["text"] for c in self.page_chars[i]], k=min(100, len(self.page_chars[i])))))
+            re.search(r"[ a-zA-Z0-9,/¸;:'\[\]\(\)!@#$%^&*\"?<>._-]{30,}", "".join(_stride_sample([c["text"] for c in self.page_chars[i]], 100)))
             for i in range(len(self.page_chars))
         ]
         if sum([1 if e else 0 for e in self.is_english]) > len(self.page_images) / 2:
@@ -1759,7 +1767,7 @@ class RAGFlowPdfParser:
 
         if not self.is_english and not any([c for c in self.page_chars]) and self.boxes:
             bxes = [b for bxs in self.boxes for b in bxs]
-            self.is_english = re.search(r"[ \na-zA-Z0-9,/¸;:'\[\]\(\)!@#$%^&*\"?<>._-]{30,}", "".join([b["text"] for b in random.choices(bxes, k=min(30, len(bxes)))]))
+            self.is_english = re.search(r"[ \na-zA-Z0-9,/¸;:'\[\]\(\)!@#$%^&*\"?<>._-]{30,}", "".join([b["text"] for b in _stride_sample(bxes, 30)]))
 
         logging.debug(f"Is it English: {self.is_english}")
 

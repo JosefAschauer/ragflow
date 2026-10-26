@@ -1,0 +1,26 @@
+# W2a step 0 (free stub run) evidence
+
+mode: stub
+cases.json sha256: 3f2866f066e8773b8add1e1a55c642dc5880633a26eba2f6fe73d79fe5751b83
+worker exit: 0
+backstop kill: None
+turns run: 1 of 13
+harness (Go-role) statements: ["SELECT kb_ids FROM dialog WHERE id = %s", "SELECT k.id, k.tenant_id, k.status, k.embd_id, k.tenant_embd_id, k.permission, k.name, k.language, k.pagerank, p.kb_id, p.parser_config FROM knowledgebase AS k LEFT JOIN fork_dataset_profile p ON p.kb_id = k.id WHERE k.id IN (%s) ORDER BY k.id", "SELECT extra FROM tenant_model_instance WHERE id = %s"]
+import seconds: 26.58
+provenance: {"fork_commit": "e2261192e0b4de7d236115fd4da61c65d79ff891", "manifest_sha256": "37eac14ba19b4e2afadfd369551ce9a7d6aaad62714df48404948e14d87c6f1c", "symbol_maps": [{"name": "astrology.json", "sha256": "5bfdcc708e4b3f49ac5369f0fe328d956d70a2c246f5bba93d6fdb982abae66e"}, {"name": "chemistry.json", "sha256": "ae3d50419302e333e06ef6603df1f8cebf0f0dd9772636984d40ad95ab079a9a"}, {"name": "homeopathy.json", "sha256": "d514c528c3c572fcd3e7d1e2e3ed28bc595fbb8da0dd9802403866ece8ece3f1"}, {"name": "math.json", "sha256": "6822eaf0e8f6394ee2d684f00b8ca3c7de8cb090eb5719c3b380e53c1e52c86e"}, {"name": "music.json", "sha256": "13e4ec799956546a837e26cfc8bb37bc06f3e23d09e13afbbd875da66ef990cf"}, {"name": "tarot.json", "sha256": "36d63a23e45f2543341e61ba84c2780c22b7eb70ed4f204b2f5dff52870e6af9"}, {"name": "tcm.json", "sha256": "8d6ec5a63a7f337adddba576c2e355bca04d27401da9f33b5f6c925886dfe4e6"}]}
+masked: {"api_4_conversation": ["message", "reference"], "chat_channel": ["agent_id"], "conversation": ["message", "reference"], "document": ["artifact_enrichment_version", "parser_config", "run"], "knowledgebase": ["parser_config", "structure_task_finish_at", "structure_task_id", "visual_graph_task_id"], "task": ["chunk_credit"], "tenant": ["tenant_vision_rerank_id", "tenant_vision_retrieval_id", "vision_rerank_id", "vision_retrieval_id"], "tenant_llm": ["profile", "runtime_model_name"], "tenant_model_group": ["create_date", "create_time", "group_type", "id", "model_name", "strategy", "update_date", "update_time"], "tenant_model_group_mapping": ["create_date", "create_time", "group_id", "instance_id", "model_id", "provider_id", "status", "update_date", "update_time", "weight"]}
+loader statements: [{"sql": "SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = %s", "params": 1}]
+control rerank_before: {"ok": true, "scores": [0.984544]}
+control rerank_after: {"ok": false, "skipped": "skipped after boundary paid_call_cap"}
+probe egress_before: 341 targets, 0 not in their wanted state
+probe egress_after: 341 targets, 0 not in their wanted state
+redactions: worker records 0, worker stderr 0, driver 0
+worker peak VmHWM MiB: 2078
+
+| turn | pass | seconds | chat calls | sites | attempts | image-refusal checks | peak RSS MiB | failures | coverage |
+|---|---|---|---|---|---|---|---|---|---|
+| sinusitis_a | FAIL | 62.057 | 110 | {"G1": 110} | 100 | 131 | 2078 | turn failed: paid_call_cap; no final reference; faithfulness_verdict missing; final answer has no [ID:n] citation; boundary event paid_call_cap | {"S31": "covered", "S33": "not covered (W2b/W2c pin)", "vector_hydration_residual": "not reached"} |
+
+run failures: ["turns run 1 of 13", "rerank controls not both ok"]
+
+result: FAIL

@@ -24,7 +24,6 @@
       "test/unit_test/common/test_token_utils_lazy_encoder.py",
       "test/unit_test/deepdoc/parser/test_docling_parser.py",
       "test/unit_test/deepdoc/parser/test_mineru_parser.py",
-      "test/unit_test/rag/advanced_rag/knowlege_compile/conftest.py",
       "test/unit_test/rag/app/test_book_coord_tags.py",
       "test/unit_test/rag/app/test_parsers_empty_binary.py",
       "test/unit_test/rag/conftest.py",
@@ -36,7 +35,8 @@
       "test/unit_test/rag/nlp/test_gaussdb_retrieval.py",
       "test/unit_test/rag/test_docx_question_level.py",
       "test/unit_test/rag/test_flow_chunker_import.py",
-      "test/unit_test/rag/test_sync_data_source.py"
+      "test/unit_test/rag/test_sync_data_source.py",
+      "test/unit_test/rag/utils/test_prodbug_text_vectors_store.py"
     ],
     "external_import_roots": [
       "Bio",
@@ -283,8 +283,10 @@
       "tencentcloud",
       "tenki_sandbox",
       "test",
+      "test_dialog_service_final_answer",
       "test_dialog_service_rag_agent_image_routing",
       "test_dialog_service_rag_agent_messages",
+      "test_qdrant_conn",
       "textwrap",
       "threading",
       "tika",
@@ -335,7 +337,6 @@
       "zoneinfo"
     ],
     "missing_local_imports": [
-      "api/db/services/document_service.py: rag.graphrag.general.mind_map_extractor",
       "deepdoc/vision/layout_recognizer.py: deepdoc.vision.dla_cli",
       "rag/llm/chat_model.py: rag.svr.jina_server"
     ],
@@ -379,9 +380,9 @@
       "sha256": "8f8c098a22dbddcf3c0583b6707cf52e640bc172859000de22b20df128850af9"
     },
     "admin/server/auth.py": {
-      "bytes": 16652,
+      "bytes": 19370,
       "dirty": false,
-      "sha256": "40cefe8cf43c693c629d43543923de8a438278f267fac24fbfb2bece2c38ccb2"
+      "sha256": "fadf7590c049babaf0ba17b39dff8807c464552fc3dbe261bc09901ca11a3725"
     },
     "admin/server/config.py": {
       "bytes": 21170,
@@ -434,9 +435,9 @@
       "sha256": "5c5a0747da44acd02e93fee7df7106947991c4d6ed1e52a24b3b7927ea328a55"
     },
     "agent/component/agent_with_tools.py": {
-      "bytes": 17902,
+      "bytes": 18290,
       "dirty": false,
-      "sha256": "07454273d45af9666d8465ba4bbe33d257e709490f9cae3ac6a691b5fa9642e9"
+      "sha256": "51ecd622d550caa8f13d3e65434748c6f2e7377a9e90d05e15b9c9ddfcdf79a5"
     },
     "agent/component/base.py": {
       "bytes": 29351,
@@ -504,9 +505,9 @@
       "sha256": "c5df50410173844f5e12839b4b858ddfe3b8de6b8787b001c5d13cdf6029e4b5"
     },
     "agent/component/llm.py": {
-      "bytes": 22502,
+      "bytes": 23921,
       "dirty": false,
-      "sha256": "0e87dd9796b998847f204e0e8b6e1baa311d0e3b7f0e1879cba1b523b658b63a"
+      "sha256": "12a8f1610d0f61f110ceb53d92ec72a5e7af47357f068f018a36308d3beb67bb"
     },
     "agent/component/loop.py": {
       "bytes": 3536,
@@ -814,9 +815,9 @@
       "sha256": "085eb311e0fbe62e45541bab51c4da0b9e754bd93d2aa8db5e863350fc30c8ab"
     },
     "api/apps/backward_compat.py": {
-      "bytes": 25674,
+      "bytes": 26412,
       "dirty": false,
-      "sha256": "7f4b3fbc4f9b01086686a3f64b633460d76fb31b1b1a9ea1de0858af45801874"
+      "sha256": "5750e60ad8178eb0cfbfe95122e89ad0c26af687a72c942651acbea6e35c64e0"
     },
     "api/apps/canvas_app.py": {
       "bytes": 31359,
@@ -829,9 +830,9 @@
       "sha256": "297423079cd5f7ec3727b2a96b8080a08f144728e990af5a91d62b1925af8d58"
     },
     "api/apps/restful_apis/agent_api.py": {
-      "bytes": 103544,
+      "bytes": 103786,
       "dirty": false,
-      "sha256": "05d1f71aba371f672e2c97753d4180cd3b9913f199b8abf0f79dfcbc82f00643"
+      "sha256": "44a980f03ac00a8bb743ad121ca87f67656c875054c92fa00a13508c391ce74a"
     },
     "api/apps/restful_apis/aimlapi_api.py": {
       "bytes": 8270,
@@ -839,22 +840,14 @@
       "sha256": "d16ea9a9ff492a63903f0ba57b0e58c000ee1486b52b30b37d19d5ea299993f9"
     },
     "api/apps/restful_apis/bot_api.py": {
-      "bytes": 25377,
+      "bytes": 25928,
       "dirty": false,
-      "sha256": "dc7b62bd429bd6063e295cc1a26cc4be0954cd8736b6c730911f8fbe50422795"
+      "sha256": "32d9cf93a9580730df2709567e09f1d1b3699f0e54de71ebd790d8e29c021334"
     },
     "api/apps/restful_apis/chat_api.py": {
-      "bytes": 79139,
+      "bytes": 81925,
       "dirty": false,
-      "lab_change": {
-        "fork_sha256": "9314cce224450c17e279faa8fb204f59f870ad109d4548f4c31a69ffa6975c19",
-        "plan": "docs/develop/audits/vision_critical_path_20261018/w2a/paid/grounding_timeout_design.md",
-        "reason": "Grounding request timeout (design v2): the dialog default vision_grounding_request_timeout_seconds = 600",
-        "register": [
-          "RC-24"
-        ]
-      },
-      "sha256": "ba67f9dbaf488834823558b8800df4b5c90884ef141f2ce6535cf684187e7803"
+      "sha256": "0b6c539c97343d2066aa33c7a8428ce729a08b750c0518de8e2402a1e34496fb"
     },
     "api/apps/restful_apis/chat_channel_api.py": {
       "bytes": 7496,
@@ -862,17 +855,9 @@
       "sha256": "119837442d4676e98ae715f6e4bf44a5461fd060b023e9a9349ea1478a11976e"
     },
     "api/apps/restful_apis/chunk_api.py": {
-      "bytes": 67936,
+      "bytes": 70496,
       "dirty": false,
-      "lab_change": {
-        "fork_sha256": "f85b09144ed7098823d94c7c546e7bb48ab5fbce8104988ffc430ef5294c22be",
-        "plan": "docs/develop/audits/go_query_seam_20261008/fq21_remedy_b_plan.md",
-        "reason": "F-Q-21 remedy B (PB-3): add/update encode nothing and attach no vectors when the chunk has no evidence text",
-        "register": [
-          "PB-3"
-        ]
-      },
-      "sha256": "6d71cf4dc99f91e9a4c6116c1e2b89b49411baf502e04d10e755a769da712759"
+      "sha256": "1ffdc2d5ab20a53d99d0fd717fd7a87d5cb9b9c2780e9451f7c49db247438662"
     },
     "api/apps/restful_apis/compilation_template_api.py": {
       "bytes": 2845,
@@ -895,9 +880,9 @@
       "sha256": "333bb915bb0ca15856cb21cabbb079995007ff0aada13dd88ede4305c6e4e844"
     },
     "api/apps/restful_apis/dataset_api.py": {
-      "bytes": 59852,
+      "bytes": 61244,
       "dirty": false,
-      "sha256": "f43a4ed70fce78d39828ba5c93e30f87a889b2806abaa64dbd7a15cf02a4a11b"
+      "sha256": "251fb0e974c57a8c67beebae06581f65ae9761833a374b513aff8de4c203ab53"
     },
     "api/apps/restful_apis/dify_retrieval_api.py": {
       "bytes": 12138,
@@ -905,9 +890,9 @@
       "sha256": "35fb369d5bd23e2434044736ee0d4b1e048bc395fcf11080e1963d607814ff39"
     },
     "api/apps/restful_apis/document_api.py": {
-      "bytes": 95644,
+      "bytes": 96304,
       "dirty": false,
-      "sha256": "1495962191a14a8e5b40035983d4ef96cd9f9a8e8cfbe50b97f6a6c9b6504269"
+      "sha256": "44f282227df7ed3771e2a7c233793b45115359abd774ea408c1599213f3ddf67"
     },
     "api/apps/restful_apis/evaluation_api.py": {
       "bytes": 21460,
@@ -1010,19 +995,19 @@
       "sha256": "6d8800e5c903f2f27518df07e70a9015f4948531f5ea7e2d5bed3c15b19e8654"
     },
     "api/apps/services/dataset_api_service.py": {
-      "bytes": 231601,
+      "bytes": 236320,
       "dirty": false,
-      "sha256": "8faf5c7c374f24a21fb7ef880af39fc5c1e0252606960d4a35dda5a6286a5e15"
+      "sha256": "6d75c060a9f7e6f85e7235b13c4e658e7cc2515ab0513440c6888204180425bc"
     },
     "api/apps/services/document_api_service.py": {
-      "bytes": 12851,
+      "bytes": 15361,
       "dirty": false,
-      "sha256": "bee72826df0f09ce789b92dbba1261c7e3440d436748d3e91b3a3e1ab4425840"
+      "sha256": "e3f239ceb7ad06e01851665e14b78ba78cd697496245dc3bc64c21c6e5bab690"
     },
     "api/apps/services/file_api_service.py": {
-      "bytes": 26195,
+      "bytes": 27469,
       "dirty": false,
-      "sha256": "61ace2c0685055acddb0f964d79f13c093337a3730e3b0334a69e630393b954e"
+      "sha256": "d807c317e3476338e88a1263f5853a608ab1916c1a8e97f875e9e20d398fffa5"
     },
     "api/apps/services/memory_api_service.py": {
       "bytes": 17774,
@@ -1190,9 +1175,9 @@
       "sha256": "1f4ad1d2d37cfb2c4e9546e4475227216cd84df69973cf9a0d2ba790d01fd8a1"
     },
     "api/db/db_models.py": {
-      "bytes": 131830,
+      "bytes": 132088,
       "dirty": false,
-      "sha256": "aff64a98536444336edbe9320c178bc8f09f3f267f1b30d56fdb6a06b9035747"
+      "sha256": "d661d243f1057ffb5cbe226699aff2edb6b21a82b29f3643c20238aa1ace1bc2"
     },
     "api/db/db_utils.py": {
       "bytes": 6138,
@@ -1222,14 +1207,6 @@
     "api/db/joint_services/tenant_model_service.py": {
       "bytes": 48387,
       "dirty": false,
-      "lab_change": {
-        "fork_sha256": "8fa01a1326e0d16627bca0e0261e403bf3f4cc475921aeaa69ea051694cdab4f",
-        "plan": "docs/develop/production_bug_register.md",
-        "reason": "RC-23 (fork invariant 187, 2026-10-19): get_tenant_default_model_by_type serves LLMType.IMAGE2TEXT from the tenant's img2txt default (the VISION arm); it raised 'Unknown model type image2text'; the same for LLMType.ASR (the SPEECH2TEXT arm), found by the RC-23 review",
-        "register": [
-          "RC-23"
-        ]
-      },
       "sha256": "3c588eb70f07a8a1b2ba6d181f748554dac0b28df2b4d7b0f967001b7a03583c"
     },
     "api/db/joint_services/user_account_service.py": {
@@ -1258,9 +1235,9 @@
       "sha256": "f5520e3892832efa6a2a31fe6de9112ca48ddf09c9eaf7975006210bdfef6160"
     },
     "api/db/services/answer_faithfulness.py": {
-      "bytes": 12165,
+      "bytes": 12728,
       "dirty": false,
-      "sha256": "45292e6802929a42328a864593e21419ddf04b53275adc7eb32cfa9ae93aa73d"
+      "sha256": "c80221f1bd7461f39cc6f5986b53be03d17a3e1f2270739d05b575b392ad856c"
     },
     "api/db/services/api_service.py": {
       "bytes": 6290,
@@ -1318,24 +1295,14 @@
       "sha256": "b08fd3a5833421665b7a81cd75cd3cd217f2ac5ea3ceda8692a5e75bfbdd03b4"
     },
     "api/db/services/dialog_service.py": {
-      "bytes": 270570,
+      "bytes": 274422,
       "dirty": false,
-      "lab_change": {
-        "fork_sha256": "a0365d4191129fd87db880263dd1f4eef5062c53dfcc59f56945e4478f534111",
-        "plan": "docs/develop/audits/vision_critical_path_20261018/w2a/paid/grounding_timeout_design.md; docs/develop/audits/vision_critical_path_20261018/w2a/paid/grounding_dup_design.md; docs/develop/audits/vision_critical_path_20261018/w2a/paid/answer_penalty_design.md",
-        "reason": "RC-24: Grounding request timeout (design v2): both grounder calls pass the timeout; a batch does not retry a timeout and its gap reason is grounder_timeout[_text_fallback]; the single call takes the mode's no-evidence route; RC-25: Grounding per region (design v2): a batch's locator = its own chunks' main-locator blocks from the one build; valid regions = its own regions; text-only chunks grounded per region in image-free calls alongside image batches; per-region omission fallback (region_omitted); merge grouped by evidence index with exact-duplicate dedupe; recovery when no image batch produced evidence; single-call locator = sent chunks' blocks plus the text-only section; RC-24 timeout behaviour kept; RC-26: Answer penalties (design v2): strip_answer_penalties; async_chat sends grounding (both sites) and cited answers (grounded Stage 2 and its windows always, the text answer and condensed fallback only with citation_enabled) without presence/frequency penalties, one INFO line per turn; non-stream rag_agent outer request stripped",
-        "register": [
-          "RC-24",
-          "RC-25",
-          "RC-26"
-        ]
-      },
-      "sha256": "8b9da40cc7137cc81a20167db56214a8df7b7c2acaa9eaabe7130e9b2e5c230b"
+      "sha256": "f2e3cb78cb32990e69719f28b31563340083f3ebcdf23e9efa78d1e8f8d1aa4a"
     },
     "api/db/services/doc_metadata_service.py": {
-      "bytes": 67226,
+      "bytes": 68331,
       "dirty": false,
-      "sha256": "ced0f2995a082edc91e99a4c6be6e737c9ac35931918165940616d349183464f"
+      "sha256": "005ef452b04669c132b6e5cb5d2070826039487f2a5a86f11b8d00d7d87a0836"
     },
     "api/db/services/document_counter_service.py": {
       "bytes": 3888,
@@ -1343,17 +1310,9 @@
       "sha256": "0d72458412784003fd93874544fd7cb190b9622f7a8271e478daf22bee168636"
     },
     "api/db/services/document_service.py": {
-      "bytes": 112110,
+      "bytes": 114291,
       "dirty": false,
-      "lab_change": {
-        "fork_sha256": "819345c388f2eb35813cb78a853e855aa8c9bc3cf4f1960d9e7d1b6714c52169",
-        "plan": "docs/develop/audits/go_query_seam_20261008/fq21_remedy_b_plan.md",
-        "reason": "F-Q-21 remedy B (PB-3): doc_upload_and_parse encodes only chunks with evidence text (embed_upload_chunks); index size from the title when none has text",
-        "register": [
-          "PB-3"
-        ]
-      },
-      "sha256": "10729e6e373d06a7188e194e3371196a95a9018b37f68cae073dbd8ed33c932f"
+      "sha256": "b54ac8d6992cd8ba46a972cbec7929852d993c7de0ed92112895b46389757bb6"
     },
     "api/db/services/eval_feedback_service.py": {
       "bytes": 10199,
@@ -1396,9 +1355,9 @@
       "sha256": "650f79aded26f4b4ff9c087be1f32cda3235a6cf5cbe671970545d1e36bd08eb"
     },
     "api/db/services/knowledgebase_service.py": {
-      "bytes": 26081,
+      "bytes": 26171,
       "dirty": false,
-      "sha256": "736affd4f9023ae2a6f8780650c05b25b07fa12c3793c29d8bffdcfcc2fc5d24"
+      "sha256": "176c29d48ac20dd2f5950f7959c1d3c7781a759a409a6a55222b5dc17081a648"
     },
     "api/db/services/langfuse_service.py": {
       "bytes": 2840,
@@ -1406,17 +1365,9 @@
       "sha256": "7876a0a6d938236969f47e50409637a5e0d43c9eebd59f2b0061d295b4728b3d"
     },
     "api/db/services/llm_service.py": {
-      "bytes": 31465,
+      "bytes": 34055,
       "dirty": false,
-      "lab_change": {
-        "fork_sha256": "931cdffe8596a8ff8742104328e77effd4e5e2c6630894bfa6ddd710fba525e4",
-        "plan": "docs/develop/audits/go_query_seam_20261008/q1e3_prodbug_fix_plan.md",
-        "reason": "F-Q-19: LLMBundle.image_refusal passes the model's image contract through",
-        "register": [
-          "PB-1"
-        ]
-      },
-      "sha256": "4a536b85e096c442d64dc4167b39c51b85ddd9110e5b4536862d95462b1f16cd"
+      "sha256": "9cdb6aa6afb1fbfef492073f15d1d7fb09ab9168049b23e04d0128146d27f442"
     },
     "api/db/services/mcp_server_service.py": {
       "bytes": 3329,
@@ -1444,17 +1395,9 @@
       "sha256": "8bea23fa6d2e7f8e5fa6c333b69bf8edc3b066f39e591f1b5846aab850065f5a"
     },
     "api/db/services/section_evidence.py": {
-      "bytes": 23851,
+      "bytes": 28175,
       "dirty": false,
-      "lab_change": {
-        "fork_sha256": "837ef9484c49ce224bc1a516388cd623242f6513287b9f9c01d18764725a49c0",
-        "plan": "docs/develop/audits/vision_critical_path_20261018/w2a/section_prefetch_design.md",
-        "reason": "Section walk page fetches (design v2.1): prefetch keeps a row only for this call's pages (no batch-dependent duplicates; intentional difference from the fork); the ownership walk's misses are fetched in walk-ordered doubling batches; the segment range fetch is skipped when its closing page is cached and unanchored; PageChunks.__contains__ and a per-turn page-search log line",
-        "register": [
-          "PB-5"
-        ]
-      },
-      "sha256": "3fd0428308a8414556c8596e3bb7ab57b063f9da33918b4895114a30ad4d3c4c"
+      "sha256": "71335c05846c27333dde3250cb501a9a258d71c1a8420efb3fc0c521f58a3e99"
     },
     "api/db/services/storage_artifact_gc.py": {
       "bytes": 17526,
@@ -1467,9 +1410,9 @@
       "sha256": "0309db8e09dff50a0311efee99b5aad875964548f41db8b0e67747f99288ed29"
     },
     "api/db/services/task_service.py": {
-      "bytes": 41382,
+      "bytes": 42790,
       "dirty": false,
-      "sha256": "7ef57e9df8c0e3a5438e28c3ff72984a487698ee8354815c7b6f3e4d6359adf3"
+      "sha256": "32d66ca149d393eae1964f3cd83e704b4afd0d70554a3ef42b8d1442bbce2047"
     },
     "api/db/services/tenant_llm_service.py": {
       "bytes": 33818,
@@ -1514,16 +1457,6 @@
     "api/db/services/vision_pipeline.py": {
       "bytes": 243856,
       "dirty": false,
-      "lab_change": {
-        "fork_sha256": "80d86769070ec2b54dbe255588fd83248980afcbdf47184b4a91683bdb7ba056",
-        "plan": "docs/develop/audits/vision_critical_path_20261018/revendor_r34_plan.md",
-        "reason": "fork 45395f75a taken early (inv-195, inv-205); the bytes equal the fork blob, which carries RC-24/RC-25 since f65316eb6; superseded at the step-3 re-vendor",
-        "register": [
-          "RC-24",
-          "RC-25",
-          "RC-29"
-        ]
-      },
       "sha256": "761635f3ae9bfc000e944d02d6b30f91f81f426266297f84d4f85bfaa556b3ab"
     },
     "api/db/services/vision_toggles.py": {
@@ -1557,9 +1490,9 @@
       "sha256": "c73bfd6645d822c460a5eb5f817edabc279016e431f9c498bb9e73c0b08c3ab2"
     },
     "api/utils/api_utils.py": {
-      "bytes": 31681,
+      "bytes": 32062,
       "dirty": false,
-      "sha256": "ed224fd6b80084d2e5517921c2fb28d01c121613a6d57b24b3830f895a33d651"
+      "sha256": "502ac55e418f768658c16c8b0a05bff470a4a12531410bfc8c3f324e1b91a9a2"
     },
     "api/utils/base64_image.py": {
       "bytes": 622,
@@ -1652,9 +1585,9 @@
       "sha256": "465825fbb995340efe8d62b42b0c1ecf7e1161f430f912ad8720719e1bc1ec8f"
     },
     "api/utils/validation_utils.py": {
-      "bytes": 64454,
+      "bytes": 65888,
       "dirty": false,
-      "sha256": "39398c2a0ffdc7ce70a26c2ee10cb60299afc3e70d2268778384cc759eb4a5c7"
+      "sha256": "912ffa64b44c3167b6565c32b21bf27527b13a7819c94164d0e641bbb8513693"
     },
     "api/utils/web_utils.py": {
       "bytes": 7713,
@@ -2121,6 +2054,11 @@
       "dirty": false,
       "sha256": "b6a555b727231926098f4abc38527188916f76ce249e8fe225387efe25057377"
     },
+    "common/liveness.py": {
+      "bytes": 2370,
+      "dirty": false,
+      "sha256": "412a2e8761104f0b12b5905060434b2c726f30023a7b8439043bd6de897f856e"
+    },
     "common/llm_request_context.py": {
       "bytes": 3857,
       "dirty": false,
@@ -2152,9 +2090,9 @@
       "sha256": "c4deca88bed1901cd2c03b4cc46dc801b4d5696c9bd7ef736dc8eb22dcd50ece"
     },
     "common/metadata_utils.py": {
-      "bytes": 29305,
+      "bytes": 29992,
       "dirty": false,
-      "sha256": "a0e27b71a81ac24a30ff1cb531dc222789ab7cd89cb86eafb59a91bf1b7d722b"
+      "sha256": "da4423920aab2d8b1950af8ac5c14e15bbe6a3e35c0718e9cbcc832d6741f322"
     },
     "common/misc_utils.py": {
       "bytes": 13376,
@@ -2189,15 +2127,6 @@
     "common/string_utils.py": {
       "bytes": 8032,
       "dirty": false,
-      "lab_change": {
-        "fork_sha256": "41e220d1d352b197d936f3f81373cad935dbe012fb7b608f9e62871d52caae54",
-        "plan": "docs/develop/audits/go_query_seam_20261008/fq21_remedy_b_plan.md; docs/develop/production_bug_register.md PB-4; ragflow_p1 docs/develop/prodbug_round2_DESIGN.md \u00a78 (fork 109e9bfbf)",
-        "reason": "F-Q-21 remedy B (PB-3): chunk_embedding_text drops questions without text once markup is stripped and returns \"\" (not \"None\") when nothing is left; has_evidence_text is the single rule; row_has_evidence_text and is_chunk_row; PB-4 (fork 109e9bfbf, re-vendored 2026-10-19): is_chunk_row is false for a compiled row (compile_kwd), so update_wiki_page edits keep their vectors; the file equals fork 109e9bfbf",
-        "register": [
-          "PB-3",
-          "PB-4"
-        ]
-      },
       "sha256": "068923e768938f73ffd6b350123e82a5ea398393ecab202a34ee2312db3ec35b"
     },
     "common/tag_feature_utils.py": {
@@ -2246,9 +2175,9 @@
       "sha256": "1d224e246cbee0ddc108dccbe8e5765636b596b1d95afe29fb27a8c75228390d"
     },
     "deepdoc/parser/docling_parser.py": {
-      "bytes": 71505,
+      "bytes": 72757,
       "dirty": false,
-      "sha256": "7f7ac47c709baab125ff79ab0bc70fce651c6adf2d37f39ffd654ae9a205519b"
+      "sha256": "ae60ea531535d39ebc3606f47311d404e95b45ae54d9c094275d3b99f4491aad"
     },
     "deepdoc/parser/docx_parser.py": {
       "bytes": 6711,
@@ -2306,9 +2235,9 @@
       "sha256": "5efdab5422aab15c8e11a34467b4c5f9bb3d95dc2450f433aab8a5deec37098f"
     },
     "deepdoc/parser/ocr_language.py": {
-      "bytes": 24409,
+      "bytes": 27318,
       "dirty": false,
-      "sha256": "66d7036b36305102715ed0e07d8c317a4c89bbff3880b88377610e031eaefc47"
+      "sha256": "d4abe7d7f90df48682a5e8ff9062ddb90e04c87edc9d3afa6bec7ae66f72dd2b"
     },
     "deepdoc/parser/opendataloader_parser.py": {
       "bytes": 27467,
@@ -2321,9 +2250,9 @@
       "sha256": "3b75abecf9d1cdc5e0532c43a1cc934de305960b05e5a2601cc0de85cd9ae13a"
     },
     "deepdoc/parser/pdf_parser.py": {
-      "bytes": 90360,
+      "bytes": 90712,
       "dirty": false,
-      "sha256": "3ee6ac62885c11d4600584aa1035e4ffc3635ac8d06ac6f866a9b1b9d77dd43b"
+      "sha256": "fab6e8c462ad94bfad127a56769e284832d22c8b2d0a38e101b07f014058a523"
     },
     "deepdoc/parser/ppt_parser.py": {
       "bytes": 3652,
@@ -2596,9 +2525,9 @@
       "sha256": "613404398efa8d3dae861238951ac5c2ee52879d5fa41e5d2a348ccd23edddeb"
     },
     "rag/advanced_rag/agentic_rag.py": {
-      "bytes": 47613,
+      "bytes": 43872,
       "dirty": false,
-      "sha256": "75fd5ee92387f7c44f063ee332b6d355622c3ff27b69c79a2e5dd95233138b23"
+      "sha256": "ec120c2056f295c83139560d3dab2931116ab9536992a84ebb9c7fe488fb4394"
     },
     "rag/advanced_rag/agentic_rag_graph.py": {
       "bytes": 81982,
@@ -2701,9 +2630,9 @@
       "sha256": "fce07e4b6e009cbad99b494f1baabafa909544d25fcf8568f71dac24bf6eeb2c"
     },
     "rag/advanced_rag/harness/tools/navigation.py": {
-      "bytes": 84658,
+      "bytes": 84902,
       "dirty": false,
-      "sha256": "412f28d52640890aefbfddf056d693490241105fdc3986020c0d9555d7058f46"
+      "sha256": "6de52145f125e8e12c1a2866dd1dd7c317f389befa39ecefd073ebcfe921a858"
     },
     "rag/advanced_rag/harness/tools/search.py": {
       "bytes": 28279,
@@ -2736,32 +2665,24 @@
       "sha256": "c24dd13856ced2b7d28b643565fc356165b195f5c4316409ccfcb4c4863948bb"
     },
     "rag/advanced_rag/knowlege_compile/raptor.py": {
-      "bytes": 44838,
+      "bytes": 45580,
       "dirty": false,
-      "lab_change": {
-        "fork_sha256": "557034ba134d3e466924b86e3cb8fbad1298c997b4160798fe2d7ee65876150b",
-        "plan": "docs/develop/audits/go_query_seam_20261008/fq21_remedy_b_plan.md",
-        "reason": "F-Q-21 remedy B (PB-3): _summarize_texts: a summary without evidence text is not embedded and writes no summary row; it is also the skill generator's summarizer (dataset_skill_generator.py:206, :545), where an empty or markup-only reply now drops the skill node (operator O10, 2026-10-16)",
-        "register": [
-          "PB-3"
-        ]
-      },
-      "sha256": "16f993b331d22243d4adc429abf96f51c39bcbf456f53c6899316ccc8b83efb0"
+      "sha256": "d622ddaec0ac6687d8e41650c52ed6d72bc3fb19c45e7eb7f2915e14fd967e42"
     },
     "rag/advanced_rag/knowlege_compile/runner.py": {
-      "bytes": 33439,
+      "bytes": 34257,
       "dirty": false,
-      "sha256": "4cdb9c289d8f4ef2bc734905d0b63afbae6f1c3bbd5e10e3d2c094f729396fd1"
+      "sha256": "27d6f6a901bacd95792738308817a2be64a746cd1701c2c7adcc662d43b9e748"
     },
     "rag/advanced_rag/knowlege_compile/structure.py": {
-      "bytes": 138491,
+      "bytes": 139335,
       "dirty": false,
-      "sha256": "c10e6e9dc1732ee76f3325b68897674c873888c5a98998bb1714031c8b59ba7e"
+      "sha256": "1ca98d6fdedbff34bcdf6212c6981b2522fb7bb94581122df9474b0b7fdd742e"
     },
     "rag/advanced_rag/knowlege_compile/wiki.py": {
-      "bytes": 161625,
+      "bytes": 162195,
       "dirty": false,
-      "sha256": "7c45d23639e2b0250344221120410e981fd0065c65cee77de3225987de7065b3"
+      "sha256": "a518d633965026f4992b024e067816c52d337bc3ffde64f906d564eff9be41cc"
     },
     "rag/advanced_rag/knowlege_compile/wiki_incremental.py": {
       "bytes": 212591,
@@ -2941,14 +2862,6 @@
     "rag/flow/extractor/extractor.py": {
       "bytes": 5179,
       "dirty": false,
-      "lab_change": {
-        "fork_sha256": "0d71837d2270b829a31e17bf3c14a2cc9d5c002726cffc596713bdf66571a632",
-        "plan": "docs/develop/audits/rc16_rc18_extractor_email_design.md",
-        "reason": "RC-16: the toc extractor appends the table of contents only when _build_TOC returns one (it returns None for an empty model TOC, and a None chunk failed both dataflow executors when the extractor was the last component)",
-        "register": [
-          "RC-16"
-        ]
-      },
       "sha256": "43d071064a92deb439707726b533faa38c705961995588486f1d16bb9b139d5c"
     },
     "rag/flow/extractor/schema.py": {
@@ -2969,16 +2882,6 @@
     "rag/flow/parser/parser.py": {
       "bytes": 63312,
       "dirty": false,
-      "lab_change": {
-        "fork_sha256": "88b5b87c64ed5ab7b814e29c88e5f3ba56ec9cc4e27e5441d70af8944ec5fb79",
-        "plan": "docs/develop/audits/rc14_rc15_dataflow_text_design.md; docs/develop/audits/rc16_rc18_extractor_email_design.md",
-        "reason": "RC-14: the .msg branch decodes a bytes body (extract_msg gives htmlBody as bytes, without a charset: utf-8), so its text is a string; RC-17: the .eml _add_content reads the part it is given, not the outer message (a multipart mail raised AttributeError on the outer message's None payload); RC-18: converged on upstream 16b8f9bf8, the email decoder is _decode_payload nested in _email (empty or absent payload gives \"\"; the declared charset, then utf-8, gb2312, gbk, gb18030, latin1, then utf-8 ignoring errors); .eml attachments decode only text/* parts, others keep the filename with an empty payload; .msg attachments keep a payload only when their data is valid UTF-8 bytes (binary, an embedded message or a web attachment whose data raises NotImplementedError give \"\"); the .msg date is RFC 2822 (email.utils.format_datetime) instead of a datetime",
-        "register": [
-          "RC-14",
-          "RC-17",
-          "RC-18"
-        ]
-      },
       "sha256": "298f58308735c284c14c8fed695b8c5030bd74fe0982fe065ed7bf1bc8dd02e4"
     },
     "rag/flow/parser/pdf_chunk_metadata.py": {
@@ -3049,14 +2952,6 @@
     "rag/flow/tokenizer/tokenizer.py": {
       "bytes": 9854,
       "dirty": false,
-      "lab_change": {
-        "fork_sha256": "d995bed6f7d9fcc7a1fbb87e448ab464f4edd3c70362c7a7246c8f2d3ff866ad",
-        "plan": "docs/develop/audits/go_query_seam_20261008/fq21_remedy_b_plan.md",
-        "reason": "F-Q-21 remedy B (PB-3): the flow tokenizer skips only chunks that will be stored as chunk rows without evidence text (dataflow_chunk_takes_vectors) (operator 2026-10-16)",
-        "register": [
-          "PB-3"
-        ]
-      },
       "sha256": "aeb149fbda463b80c54e69fa5190c7f5e394aa2bcdd8650cdf2fe86105cc216b"
     },
     "rag/graphrag/__init__.py": {
@@ -3205,14 +3100,14 @@
       "sha256": "1dd9685f4ea4a57c59fed589d525740b9e825ec4fcfdd9762f6c3e69ca00d06a"
     },
     "rag/graphrag/search.py": {
-      "bytes": 16749,
+      "bytes": 17146,
       "dirty": false,
-      "sha256": "1c1bffd2c2fe528647f7e80d32458752e613b169a196bc44fe8ba8e23a01193c"
+      "sha256": "1b27a5ea2ef49ec8d2a17e0e213f62fbc0ddff6d424bb51e73f348ae2c893544"
     },
     "rag/graphrag/utils.py": {
-      "bytes": 38757,
+      "bytes": 39461,
       "dirty": false,
-      "sha256": "751fa123567a49e1da1c8728abf6d5fb8bb9f9bb80171e43ad4738feb0ac605a"
+      "sha256": "ef3929d338371936a7db49354105b64b33f58086081d693a85b3a0dc7c2f0eae"
     },
     "rag/llm/__init__.py": {
       "bytes": 8519,
@@ -3225,22 +3120,14 @@
       "sha256": "0ef805440a17558f2087ab9d7864a2e4eafa68f3920bbc15c8cd3db46109ce8d"
     },
     "rag/llm/chat_model.py": {
-      "bytes": 133556,
+      "bytes": 140792,
       "dirty": false,
-      "lab_change": {
-        "fork_sha256": "e99a532dd7e5b9631c6391cc3add62ef8669c471ec673cd621d13d9a7e49a0e4",
-        "plan": "docs/develop/audits/vision_critical_path_20261018/w2a/paid/grounding_timeout_design.md",
-        "reason": "Grounding request timeout (design v2): comment only; the timeout kwarg means one HTTP attempt, grounding's bound is the wait in _async_multimodal_chat",
-        "register": [
-          "RC-24"
-        ]
-      },
-      "sha256": "fc82e131f124dab65c5097a6ad2969c8ccadb236ad58840532a9665414c05de6"
+      "sha256": "b24a685bd94c4a9217382a7d2391fd4e9e1c75109edb3015c04613446752ce54"
     },
     "rag/llm/cv_model.py": {
-      "bytes": 63280,
+      "bytes": 63081,
       "dirty": false,
-      "sha256": "fec1a08b285da94adeacfa5af1118fe559ce46b0fa92cabed4c2a39165d1686c"
+      "sha256": "74bae051e25d4f6cec11f89a4e61c4bd65dc2dc3fe7ada7963c26d574e74ddee"
     },
     "rag/llm/embedding_model.py": {
       "bytes": 68848,
@@ -3273,17 +3160,9 @@
       "sha256": "0b6b41d1cca286941a502fd0ae7306797c12b880fdcafda21f4bb9d7d0472b1e"
     },
     "rag/llm/rerank_model.py": {
-      "bytes": 58915,
+      "bytes": 59207,
       "dirty": false,
-      "lab_change": {
-        "fork_sha256": "dd2c4fbd09c2704b263d8c590e28742fbcde9db782159aec639d05e87faa94a2",
-        "plan": "docs/develop/audits/go_query_seam_20261008/q1e3_prodbug_fix_plan.md",
-        "reason": "F-Q-19: JinaRerank.image_refusal names the Qwen2-VL smart_resize aspect bound (200) of the vLLM /score path",
-        "register": [
-          "PB-1"
-        ]
-      },
-      "sha256": "e5ce0a450446db31830912ca56960c23b15b1092e9d7426a3895ee3c3ae3d829"
+      "sha256": "7406f21094c3a99fa01645771bb910940707e75a3e8b8ffce2cd11730704fbb7"
     },
     "rag/llm/retrieval_runtime_profile.py": {
       "bytes": 1785,
@@ -3311,14 +3190,14 @@
       "sha256": "591cfa5eccf4252456de197f93c514efa423e04ac1e7fb675229e0b8c0977121"
     },
     "rag/llm/vision_retrieval_model.py": {
-      "bytes": 52581,
+      "bytes": 54385,
       "dirty": false,
-      "sha256": "0a914260f00a509378def9717e46ad6131ce4d476fb51b799bf163eb8a5482ee"
+      "sha256": "a1d66114fa24633b250e265ae24df1a5e932d70bb5f2a04d97f46b4da8df6743"
     },
     "rag/nlp/__init__.py": {
-      "bytes": 95385,
+      "bytes": 95652,
       "dirty": false,
-      "sha256": "4b9b577e2d7a97666b7e8a1efebedf0676de1151938f0725e3abd64b1564bdbf"
+      "sha256": "3b3083d98751bc151f82e0d84fdf4df573115eb333810a544acf17d6c3d85c26"
     },
     "rag/nlp/delim.py": {
       "bytes": 6750,
@@ -3331,25 +3210,14 @@
       "sha256": "29c4822e1c77ecc5ed8ba99ae3e88dac60ff58d541f89b2780a116dc97baa31d"
     },
     "rag/nlp/rag_tokenizer.py": {
-      "bytes": 1751,
+      "bytes": 4441,
       "dirty": false,
-      "sha256": "f19088aa4357f5f5be079e668b5cb834c71605ec283250047f6671d10f9bc602"
+      "sha256": "b3f5857477f187ebdce042679e78397eddc2a1454c1a4e6f3f348a758b82739a"
     },
     "rag/nlp/search.py": {
-      "bytes": 145854,
+      "bytes": 153227,
       "dirty": false,
-      "lab_change": {
-        "fork_sha256": "608d113b4e2db0d4e865c7d841f05673fdc03e159260c769f31d749fb848c8af",
-        "plan": "docs/develop/audits/go_query_seam_20261008/q1e3_prodbug_fix_plan.md; docs/develop/audits/go_query_seam_20261008/fq21_remedy_b_plan.md; ragflow_p1 docs/develop/prodbug_round2_DESIGN.md \u00a71 (deliberate non-match PB-1)",
-        "reason": "F-Q-19: refused rerank images are dropped from the payload, logged and counted; F-Q-20: ordered highlight keywords; F-Q-21 remedy B (PB-3): retrieval_by_toc/retrieval_by_children give a chunk without a stored vector [] (no 1024 placeholder); PB-1 (fork 462a10720, re-vendored 2026-10-19): an exception in the refusal check withholds the image (refusal = 'refusal check failed: ...') instead of sending it; RC-3 (fork 462a10720, re-vendored 2026-10-19): an id2image failure is logged at WARNING (was DEBUG) and an id2image that answers None is logged at WARNING",
-        "register": [
-          "PB-1",
-          "PB-2",
-          "PB-3",
-          "RC-3"
-        ]
-      },
-      "sha256": "46fe77eea58fb60d2909b75f9d61f04eee29763b3d1319cce21842033a0fe206"
+      "sha256": "a1dd9b6d90593477c43385674121024f9d9a6a5f58611c42441f2ece921ee4e1"
     },
     "rag/nlp/surname.py": {
       "bytes": 9102,
@@ -3359,14 +3227,6 @@
     "rag/nlp/synonym.py": {
       "bytes": 3505,
       "dirty": false,
-      "lab_change": {
-        "fork_sha256": "e2050486003b8c0cd8c0f16b2b00da560374c81366fd896ea731c0562da4dd1a",
-        "plan": "docs/develop/audits/go_query_seam_20261008/q1e3_prodbug_fix_plan.md",
-        "reason": "F-Q-20: WordNet synonyms in sense order (first occurrence) instead of set order",
-        "register": [
-          "PB-2"
-        ]
-      },
       "sha256": "4702c4c24b1a167246c47ef8cce0981dac907ae62917644b63d3295a0108e1c8"
     },
     "rag/nlp/term_weight.py": {
@@ -3388,6 +3248,11 @@
       "bytes": 5832,
       "dirty": false,
       "sha256": "19e693267c51d2a7ba35338c9fe71c483d97b89baac48ca286e72af88ba4a964"
+    },
+    "rag/prompts/agentic_rag_router.md": {
+      "bytes": 1307,
+      "dirty": false,
+      "sha256": "7b56f88671ecd647c5abbef4285d18ebff132ebddd05bcf1f3a5f9633aa67b85"
     },
     "rag/prompts/analyze_task_system.md": {
       "bytes": 2236,
@@ -3520,9 +3385,9 @@
       "sha256": "745233bd279379327a9e1ff8db49271c6cc0f792298a8b2d147c112d26135e89"
     },
     "rag/prompts/generator.py": {
-      "bytes": 93762,
+      "bytes": 94871,
       "dirty": false,
-      "sha256": "e867c95e504588297cd27d3cbd14f4cba3d129e620a0cdd1809f2a015efa03d9"
+      "sha256": "bc8dd359d93574a7a0d04a2d11daac57dbc999b94bdb53a762d59488a6053ab2"
     },
     "rag/prompts/graphrag_availability_probe.md": {
       "bytes": 66,
@@ -3757,14 +3622,6 @@
     "rag/prompts/vision_multimodal_grounding.md": {
       "bytes": 11787,
       "dirty": false,
-      "lab_change": {
-        "fork_sha256": "95e50d08f54d5f69369191ae27a18aa6dac95a7b84b4e5f65a1263dfa633b954",
-        "plan": "docs/develop/audits/vision_critical_path_20261018/w2a/paid/grounding_dup_design.md",
-        "reason": "Grounding per region (design v2): text_only_call flag switches rules 1, 17 and 19 for image-free text-only calls; the default render is unchanged",
-        "register": [
-          "RC-25"
-        ]
-      },
       "sha256": "081d3f1c5687a15a2356af3f34f45c39ae16fad29664219eaf6dc084482f5b60"
     },
     "rag/prompts/vision_symbol_formatting.md": {
@@ -3818,19 +3675,9 @@
       "sha256": "5698b483ea497fb57282602a972f6265a585581ae7ded69ac870c2791832afc4"
     },
     "rag/svr/task_executor.py": {
-      "bytes": 172901,
+      "bytes": 175105,
       "dirty": false,
-      "lab_change": {
-        "fork_sha256": "c8a054c83eabb6529b9cd6a3da5105c7ea7a9a6990cb8ec1a995e08c8e4ba58a",
-        "plan": "docs/develop/audits/go_query_seam_20261008/fq21_remedy_b_plan.md",
-        "reason": "F-Q-21 remedy B (PB-3): legacy embedding() encodes only chunks with evidence text (vector size from the title); RAPTOR counts chunks without evidence text apart from chunks missing their vector; build_TOC copies the row toc_source_row picks (none: no TOC row, logged); legacy run_dataflow embeds through embed_dataflow_chunks, which skips only chunks that will be stored as chunk rows without evidence text (dataflow_chunk_takes_vectors), and stores the content and questions dataflow_chunk_content/dataflow_chunk_questions give: a chunk without text stores its summary or questions (it raised KeyError), a chunk with text \"\" and a summary stores the summary (it stored \"\"), non-string text is stored as str(); RC-13: legacy run_dataflow gates on dataflow_chunks_to_embed inside its try (the all-or-nothing batch gate on q_<dim>_vec is deleted); embed_dataflow_chunks encodes dataflow_chunks_to_embed of the full batch with the texts of EmbeddingUtils.prepare_texts_for_dataflow_embedding (its own selector, which gave None and a TypeError for a chunk without questions/summary/text, deleted); RC-14: run_dataflow's normalization wraps a markdown/text/html payload as the chunk's text string, [{\"text\": payload}] (upstream db7481154, #18921); an empty payload stays []",
-        "register": [
-          "PB-3",
-          "RC-13",
-          "RC-14"
-        ]
-      },
-      "sha256": "e35d970c9b5dd9bdbaed683d0932a529801f6b405406d14740d1ac0d115648bf"
+      "sha256": "e897035530cbc590cc236f070cc177b302d5cd204eabbca11e921fdcfc2194e8"
     },
     "rag/svr/task_executor_limiter.py": {
       "bytes": 1202,
@@ -3838,17 +3685,9 @@
       "sha256": "9d71b0c22e56b5c7e6b333a80aa83ce9de844f3c0a5ef4e65755660b67d54354"
     },
     "rag/svr/task_executor_refactor/artifact_enrichment.py": {
-      "bytes": 100449,
+      "bytes": 100799,
       "dirty": false,
-      "lab_change": {
-        "fork_sha256": "a6ea54092d698ea400c60be55ee96ba05cb44f8a3ec3ce3e59d094d81b123c7a",
-        "plan": "docs/develop/audits/go_query_seam_20261008/fq21_remedy_b_plan.md; ragflow_p1 docs/develop/prodbug_round2_DESIGN.md \u00a78 (fork 109e9bfbf)",
-        "reason": "F-Q-21 remedy B (PB-3): heading-prefix targets require evidence text; PB-3 (fork 109e9bfbf, re-vendored 2026-10-19): ENRICHMENT_SELECT_FIELDS carries question_kwd and the heading-prefix rollback probe carries the stored row's question_kwd and artifact_label; the fork's inv-172 sparse attach after the re-embed is not taken (the lab does not vendor inv-172)",
-        "register": [
-          "PB-3"
-        ]
-      },
-      "sha256": "67d7265dd94b94d91f93396dbeb49e99bcaad954db23a3a0ea0fb48ee973bea4"
+      "sha256": "0759b5016d2f7d609aadf5065d47b0eb0a22d4d29382886c1009e1a16cedce2c"
     },
     "rag/svr/task_executor_refactor/chunk_builder.py": {
       "bytes": 6152,
@@ -3858,20 +3697,12 @@
     "rag/svr/task_executor_refactor/chunk_post_processor.py": {
       "bytes": 51394,
       "dirty": false,
-      "lab_change": {
-        "fork_sha256": "ad4331f7ed03bb6ef5fd56a798ab5b84ea1f560517b08cf8fccfb05f60d420ba",
-        "plan": "docs/develop/audits/go_query_seam_20261008/fq21_remedy_b_plan.md",
-        "reason": "F-Q-21 remedy B (PB-3): rechunk partitions merged rows by evidence text before encoding; rows without it are inserted without vectors",
-        "register": [
-          "PB-3"
-        ]
-      },
-      "sha256": "36064dbad8945abef208eb7e24dd310e61691a53ce1bd96377523303f10cfa39"
+      "sha256": "8dbf775b7fd25f3f1a0a5e094c27702bb84df96f264e4f6080ad7294bc893cf0"
     },
     "rag/svr/task_executor_refactor/chunk_service.py": {
-      "bytes": 23813,
+      "bytes": 24284,
       "dirty": false,
-      "sha256": "488b6222eb34c8fa9c56582dca9929e670e463ba1f284c33c22ad12b06078964"
+      "sha256": "22abff4dbf495f7dd35822a5cf76b95bf405c5cb790b185db3201b010ba369be"
     },
     "rag/svr/task_executor_refactor/comparator.py": {
       "bytes": 19866,
@@ -3886,27 +3717,17 @@
     "rag/svr/task_executor_refactor/dataflow_service.py": {
       "bytes": 17721,
       "dirty": false,
-      "lab_change": {
-        "fork_sha256": "00402854bc7aa8cf3588b0847b877d48751c9d33e768f3ef634a4f92019e3f45",
-        "plan": "docs/develop/audits/go_query_seam_20261008/fq21_remedy_b_plan.md",
-        "reason": "F-Q-21 remedy B (PB-3): _embed_chunks skips only chunks that will be stored as chunk rows without evidence text (dataflow_chunk_takes_vectors); _process_chunks stores dataflow_chunk_content (operator 2026-10-16); RC-13: run_dataflow always calls _embed_chunks (the all-or-nothing batch gate on q_<dim>_vec is deleted); _embed_chunks takes and returns the full batch, encodes dataflow_chunks_to_embed and returns before any progress or model construction when it is empty; RC-14: _normalize_chunks wraps a markdown/text/html payload as the chunk's text string, [{\"text\": payload}] (it was a one-item list that truncate refused and processing stored as its repr; upstream db7481154 for the legacy copy); an empty payload stays []",
-        "register": [
-          "PB-3",
-          "RC-13",
-          "RC-14"
-        ]
-      },
       "sha256": "1fa47fbfa32c3074dcee1c04b7690308c4506b79b68276341c4f11f48aa0ebef"
     },
     "rag/svr/task_executor_refactor/dataset_skill_generator.py": {
-      "bytes": 25139,
+      "bytes": 25408,
       "dirty": false,
-      "sha256": "796ba983b3d1a8c1869de30e322f120da655c90262a43f0722fbf156c4f9ea4c"
+      "sha256": "dda3ccf224fdcbb17cae557c3e2edb0531819eb9848096ef01c41e57618c8470"
     },
     "rag/svr/task_executor_refactor/dataset_structure_merger.py": {
-      "bytes": 40264,
+      "bytes": 43582,
       "dirty": false,
-      "sha256": "4011cb9c9897f8f67ed1ded865ecfeaca3087891cd9dc55509be2127e90dc0d1"
+      "sha256": "de62e3f9e61bbae4389ca0ada639c0c21a74526b7d145b11e8d4a92bbfe80573"
     },
     "rag/svr/task_executor_refactor/dataset_wiki_generator.py": {
       "bytes": 50585,
@@ -3916,30 +3737,11 @@
     "rag/svr/task_executor_refactor/embedding_service.py": {
       "bytes": 8604,
       "dirty": false,
-      "lab_change": {
-        "fork_sha256": "4b28bee7609281984967f60c34ddbecf1712cae72ef4d3267037c34ff506bdb6",
-        "plan": "docs/develop/audits/go_query_seam_20261008/fq21_remedy_b_plan.md",
-        "reason": "F-Q-21 remedy B (PB-3): embed_chunks encodes only chunks with evidence text; vector size from the title when none has text",
-        "register": [
-          "PB-3"
-        ]
-      },
       "sha256": "477fc67585cfe94c74321056ea81dcc587bd6b41fc2109da787d9aec80ff5105"
     },
     "rag/svr/task_executor_refactor/embedding_utils.py": {
       "bytes": 11287,
       "dirty": false,
-      "lab_change": {
-        "fork_sha256": "b4821d10ebcfb18a648371d904f1aa4554aef9534dc7303bc984e9b5161597cd",
-        "plan": "docs/develop/audits/go_query_seam_20261008/fq21_remedy_b_plan.md",
-        "reason": "F-Q-21 remedy B (PB-3): prepare_texts_for_embedding is chunk_embedding_text per chunk (the duplicate rule and the \"None\" placeholder deleted); attach_sparse_vectors skips and clears rows without source text; toc_source_row, the one TOC-source rule of both executors; dataflow_chunk_content/dataflow_chunk_questions/dataflow_stored_view/dataflow_chunk_takes_vectors, the stored view of a dataflow chunk and the one rule of the dataflow writers; RC-13: dataflow_chunks_to_embed, the one per-chunk rule of both dataflow executors (the chunks that take vectors and carry no q_<dim>_vec yet), so a batch the flow tokenizer partly embedded is filled; RC-15: prepare_texts_for_dataflow_embedding (the selector of both dataflow executors) takes the first of questions, summary, text, content_with_weight that has evidence text (has_evidence_text(None, value)); when none has, the first truthy one, else \"\" (the former or-chain), so markup-only questions or summary no longer win over real text; RC-22 (fork, 2026-10-19): dataflow_stored_view carries compile_kwd, which processing keeps, so a compiled row (never a chunk row, PB-4) takes a vector",
-        "register": [
-          "PB-3",
-          "RC-13",
-          "RC-15",
-          "RC-22"
-        ]
-      },
       "sha256": "6769bea4fed0e4ea8e31a47ad1bc8001c32748c17667628ccffe0fb2ce422f2c"
     },
     "rag/svr/task_executor_refactor/enrichment_reconstruction.py": {
@@ -3953,17 +3755,9 @@
       "sha256": "5c430e5b7396fbecec9b345341694db8fc2df61a9cd192683aec609cec592538"
     },
     "rag/svr/task_executor_refactor/raptor_service.py": {
-      "bytes": 36380,
+      "bytes": 36962,
       "dirty": false,
-      "lab_change": {
-        "fork_sha256": "895dfd555a5c165c3b9f2363fbb3f857e80a881280322837785cc920ac9797a3",
-        "plan": "docs/develop/audits/go_query_seam_20261008/fq21_remedy_b_plan.md",
-        "reason": "F-Q-21 remedy B (PB-3): raptor_source_rows (both executors): chunks without evidence text are counted apart from chunks missing their vector; _load_doc_chunks reads question_kwd and artifact_label (operator O10, 2026-10-16)",
-        "register": [
-          "PB-3"
-        ]
-      },
-      "sha256": "9f2043bec2ffcf03fea5a1addff5392da02acee02e2b5f7eabd062dbc0baff11"
+      "sha256": "8de882e676c7164e3351ec2080178a4d8bff06791c9ca2088a42290913d97fff"
     },
     "rag/svr/task_executor_refactor/raptor_utils.py": {
       "bytes": 3873,
@@ -3986,17 +3780,9 @@
       "sha256": "90bfbf145d3d21cfd8df5dfb5cfc0c542f299c50c6dc1733347d8c1065fa6a60"
     },
     "rag/svr/task_executor_refactor/task_handler.py": {
-      "bytes": 69273,
+      "bytes": 69812,
       "dirty": false,
-      "lab_change": {
-        "fork_sha256": "226dab5ecf1cbbfda893504f87c2058843d8e4dbd7163db5a9432d0d1c2cab9b",
-        "plan": "docs/develop/audits/go_query_seam_20261008/fq21_remedy_b_plan.md",
-        "reason": "F-Q-21 remedy B (PB-3): the TOC row copies the row embedding_utils.toc_source_row picks (the last chunk carrying a dense vector); none: no TOC row (logged)",
-        "register": [
-          "PB-3"
-        ]
-      },
-      "sha256": "5af576f1cc8695fac82bc2396ad733e02da0403e125959cc8a21a864c6de024c"
+      "sha256": "1b943e79107fe03e8929f625cc65bda8f138d306def3a305fb90a596f2068cd3"
     },
     "rag/svr/task_executor_refactor/task_manager.py": {
       "bytes": 7276,
@@ -4038,6 +3824,11 @@
       "dirty": false,
       "sha256": "efb4807a5c8789e79a72eb525f84b249ec3844c9ee8def6788b437a28493348f"
     },
+    "rag/utils/dataset_language.py": {
+      "bytes": 1913,
+      "dirty": false,
+      "sha256": "a328eb0da223ec97c7336ff6d4392c81b50133730d6da7ce75686f2e5ca7b727"
+    },
     "rag/utils/element_grouping.py": {
       "bytes": 2715,
       "dirty": false,
@@ -4073,6 +3864,11 @@
       "dirty": false,
       "sha256": "2bbd4eb344aa7505988d6575e2141d9471f7129f84e28093bd63d475daec48bf"
     },
+    "rag/utils/heading_prefix_sparse_reconcile.py": {
+      "bytes": 9038,
+      "dirty": false,
+      "sha256": "a3d02abd93729a8499604784c390f01ccecb9ec65557bde2611db03ec0032b47"
+    },
     "rag/utils/infinity_conn.py": {
       "bytes": 46548,
       "dirty": false,
@@ -4099,9 +3895,9 @@
       "sha256": "afd03e220a7588d79c69ec52336442b9a749c1230f2db6eb9dd6e20db32ad067"
     },
     "rag/utils/ocr_config.py": {
-      "bytes": 5522,
+      "bytes": 5875,
       "dirty": false,
-      "sha256": "3f771a46b817cfb562293c2dc040add4aa3ad1ab7df509e28b03e4cc0976735d"
+      "sha256": "6e95d2187e73c0497863baa6e1776026b8683afbcf7f7e8b2be02218be9ef92e"
     },
     "rag/utils/opendal_conn.py": {
       "bytes": 7165,
@@ -4119,9 +3915,9 @@
       "sha256": "539b67a2f9ac13590d278ee8879e08897f0bd48eca9abc9901ca36edfbd3e43f"
     },
     "rag/utils/patch_grounding.py": {
-      "bytes": 7320,
+      "bytes": 8891,
       "dirty": false,
-      "sha256": "3359ddbedc97ed68e46a0a3fc6bc92fcbad4c881b5d26a0e30c2a1f67eddf36c"
+      "sha256": "5ad62144cd817e6b44a20ea9a7dd19ecfe95d65252098b0ea4049ff5c5931011"
     },
     "rag/utils/pdf_render_isolated.py": {
       "bytes": 3987,
@@ -4129,17 +3925,9 @@
       "sha256": "b7b32ae77f2d57c82625d9decc747e5cdb7856423d37f66839ac3d88bdb6910f"
     },
     "rag/utils/qdrant_conn.py": {
-      "bytes": 89449,
+      "bytes": 97314,
       "dirty": false,
-      "lab_change": {
-        "fork_sha256": "dcaba51340845752080cb6cef949621e5c12867c0d01cb76e4e6cd987bf1f410",
-        "plan": "docs/develop/audits/go_query_seam_20261008/fq21_remedy_b_plan.md",
-        "reason": "F-Q-21 remedy B (PB-3): the query-time clause (c1c88e247) removed; _make_point writes a chunk row without evidence text with no text vectors (unexpected_text_vector when one is attached); update() rewrites vectors on an evidence-text change, no longer fabricates a dense vector in text collections, and writes an empty sparse vector for any text row (chunk or not) rewritten without one, the shape _make_point writes; one log line per write",
-        "register": [
-          "PB-3"
-        ]
-      },
-      "sha256": "795671bd4511436cde4e31916f05bb2ef6e7077eaf2f97632ad1ca495149508c"
+      "sha256": "8d6ad9e8e84ab78691123004dac0550a1a542295675c5a3f36f17fc8f2732e3c"
     },
     "rag/utils/querit_conn.py": {
       "bytes": 4618,
@@ -4147,9 +3935,9 @@
       "sha256": "cd1cacb838ed8176e8d365291132a663b1366769c6540cbf425c928868a755f7"
     },
     "rag/utils/raptor_utils.py": {
-      "bytes": 9167,
+      "bytes": 9396,
       "dirty": false,
-      "sha256": "25ac4a2e5afaa3dc5ea68dee5acbef950dd07683dc1650dcceab74e3f80d8d5d"
+      "sha256": "ab6de69385bb8ab66812f98cc1c90929f25292d0ab48d58d63ea1589ff4bf856"
     },
     "rag/utils/redis_conn.py": {
       "bytes": 23134,
@@ -4162,17 +3950,9 @@
       "sha256": "3bcef4d1ff00e26e274917cf43bcb695b7796a6f3d4bbc937825a59faea5828d"
     },
     "rag/utils/sections.py": {
-      "bytes": 14033,
+      "bytes": 20957,
       "dirty": false,
-      "lab_change": {
-        "fork_sha256": "f012611d26a23c255ba7dc72f1ad7fb7578bdc2dea9747264bc033e7fe52c8b2",
-        "plan": "docs/develop/audits/vision_critical_path_20261018/w2a/section_prefetch_design.md",
-        "reason": "Section walk page fetches (design v2.1): ownership_walk names the ownership walk's visiting order, shared by owning_node_index and the walk coverage",
-        "register": [
-          "PB-5"
-        ]
-      },
-      "sha256": "d6369aaabc619e3ac5f09c815d4af1302339fd00938365651a98911ca7d77f9f"
+      "sha256": "89989182ea05cfe09a03e6efc8cb28029add5bab9a03a14f90f79a5f15c248b6"
     },
     "rag/utils/serenedb_conn.py": {
       "bytes": 32105,
@@ -4185,17 +3965,9 @@
       "sha256": "a888f07442bd85b81f348644a1baca6704683ff17dab710678120845de52fb26"
     },
     "rag/utils/sparse_vector.py": {
-      "bytes": 6075,
+      "bytes": 6771,
       "dirty": false,
-      "lab_change": {
-        "fork_sha256": "fa04b35472a4b20baedcb83a5237896b5d7d0ccfc7671cddcd1ee61c45c548c5",
-        "plan": "docs/develop/audits/go_query_seam_20261008/fq21_remedy_b_plan.md",
-        "reason": "F-Q-21 remedy B (PB-3): sparse_source_text is \"\" for a chunk without evidence text (never title-only)",
-        "register": [
-          "PB-3"
-        ]
-      },
-      "sha256": "aa6dad7f8523841b59a9a8d58d1ca004b250c4ae186f9203a5144c31ab4c690d"
+      "sha256": "647162231d57a490fa2da03ea57996f4c0946dbf40fa18cb5c8a4ee6c243be59"
     },
     "rag/utils/storage_factory.py": {
       "bytes": 622,
@@ -4233,30 +4005,14 @@
       "sha256": "95c8556559a1e4e9cfc5d3b1f156418ae6e85471b85b4b5dd22369e5b7bd3c0b"
     },
     "rag/utils/text_lexical_migration.py": {
-      "bytes": 29872,
+      "bytes": 30084,
       "dirty": false,
-      "lab_change": {
-        "fork_sha256": "6a1edc2998c9b1a40b4ab0308c37acd98597048a6c5daad999a153e0118f0b67",
-        "plan": "docs/develop/audits/go_query_seam_20261008/fq21_remedy_b_plan.md",
-        "reason": "F-Q-21 remedy B (PB-3): _backfill_point writes no text_lexical vector for a chunk row without evidence text and stamps the marker",
-        "register": [
-          "PB-3"
-        ]
-      },
-      "sha256": "79c5f3c1637a7dcbc1deedcbc06b3e20f7633c8e4b686369056cf4c365c4b555"
+      "sha256": "fd217a14697d180102e68b7e70c2946b0fb72f76d49c0a429efa67eef795e359"
     },
     "rag/utils/text_sparse_migration.py": {
-      "bytes": 9874,
+      "bytes": 10314,
       "dirty": false,
-      "lab_change": {
-        "fork_sha256": "f2cc1b265976dbb300dfb23e7c5f9fe0271297addf170d770ddc309a9a41313c",
-        "plan": "docs/develop/audits/go_query_seam_20261008/fq21_remedy_b_plan.md",
-        "reason": "F-Q-21 remedy B (PB-3): an empty sparse_source_text empties a stored sparse vector and is never recreated; verify refuses any stored sparse vector on such a row",
-        "register": [
-          "PB-3"
-        ]
-      },
-      "sha256": "56a76cb1b2d78f814e792f55744a7956fb860ac8209ac343e571dbec567a9331"
+      "sha256": "217c27272ac272d6659619c025f1a44b6a98911c0e00970f09886cb88025667a"
     },
     "rag/utils/tts_cache.py": {
       "bytes": 3608,
@@ -4274,17 +4030,9 @@
       "sha256": "694c85e81e8a8427276de3ff015c2839359235891727113e9f4bbefad5a5b561"
     },
     "rag/utils/vision_rag.py": {
-      "bytes": 28762,
+      "bytes": 28948,
       "dirty": false,
-      "lab_change": {
-        "fork_sha256": "02c7396e62a65a01526c7e7ff83c550894bb8173e3e62e1b05feeade08d50d41",
-        "plan": "docs/develop/audits/vision_critical_path_20261018/w2a/paid/grounding_timeout_design.md",
-        "reason": "Grounding request timeout (design v2): vision_grounding_request_timeout_seconds and its default 600 s; 0 or negative = no bound, invalid = default",
-        "register": [
-          "RC-24"
-        ]
-      },
-      "sha256": "1ad02e8f6031729ed6852e6ac5bfb24795120b80e9d8f8be590af0de20789a64"
+      "sha256": "ac14a2daff3e75756337e5c5db83bc28211466c8f50f04a87d43160766636cf4"
     },
     "rag/utils/vision_sparse.py": {
       "bytes": 6049,
@@ -4316,10 +4064,25 @@
       "dirty": false,
       "sha256": "83ec9e909486bb3e1f8fd5a25305b1115ea717a43e441aff5d367cc23b68246a"
     },
+    "scripts/backfill_vision_page_sizes.py": {
+      "bytes": 12054,
+      "dirty": false,
+      "sha256": "e5961c8dc0643f16e1c8ad8056998b70c69a5fa2ec55da0f63a4f18abd88333f"
+    },
     "scripts/corpus_gap_probe.py": {
       "bytes": 11653,
       "dirty": false,
       "sha256": "3c30b5ec87a851f5e810b35089eb8e55a352214d39b61172e2382791ab7b255e"
+    },
+    "scripts/ensure_qdrant_filter_indexes.py": {
+      "bytes": 3310,
+      "dirty": false,
+      "sha256": "1c8a02652aee9de90cc446800aff22054975929eeede3f5388f66be6d8673b35"
+    },
+    "scripts/migrate_pb3_text_vectors.py": {
+      "bytes": 13997,
+      "dirty": false,
+      "sha256": "0a85e7ea6bced70bdfd2c16bfb0195f0bbfdfd851f3af6c65ed92f050b96d29f"
     },
     "scripts/migrate_qdrant_text_lexical.py": {
       "bytes": 5644,
@@ -4330,6 +4093,11 @@
       "bytes": 5733,
       "dirty": false,
       "sha256": "2bbcbfb9a39eee0b9d90a9a097818c62e34e8cda7e2a5ff214410fec4ee17b6d"
+    },
+    "scripts/reconcile_heading_prefix_sparse.py": {
+      "bytes": 5069,
+      "dirty": false,
+      "sha256": "a99472e5d045c3b58c087a3f134afbfe855277b1151e1ba9dd4f00f5d90b914c"
     },
     "test/__init__.py": {
       "bytes": 0,
@@ -4347,9 +4115,9 @@
       "sha256": "15b135d3bafd0e3d93732ca1933a63cf9be26139ad54803c65891557398cb0a1"
     },
     "test/unit_test/admin/test_auth_hardening.py": {
-      "bytes": 10918,
+      "bytes": 17277,
       "dirty": false,
-      "sha256": "f474b591b3615a8c63994c1d31a42842e2ea39731b2a51af24ae5091e42d68fc"
+      "sha256": "9b31a6ec7dece6747707e907e4d2ecaeccd09168cfc3af6be31ff3d8b5ca9f22"
     },
     "test/unit_test/admin/test_get_all_services.py": {
       "bytes": 8177,
@@ -4395,6 +4163,11 @@
       "bytes": 13585,
       "dirty": false,
       "sha256": "7b173350820265804e455b7a19d5ff3e595c7de859f40ebc22b6ff45d1ad06e1"
+    },
+    "test/unit_test/agent/component/test_llm_cited_penalties.py": {
+      "bytes": 10279,
+      "dirty": false,
+      "sha256": "7475ebe14fad4fe06aefdfb279150a33fec092d44d435107d1db01fbdfa8b274"
     },
     "test/unit_test/agent/component/test_llm_prompt.py": {
       "bytes": 2157,
@@ -4562,9 +4335,9 @@
       "sha256": "cfc2f21368cb48b3a31346003fff088a6228870de325515cad7914d808b513f9"
     },
     "test/unit_test/api/apps/restful_apis/test_agentbots_access_control.py": {
-      "bytes": 10400,
+      "bytes": 10387,
       "dirty": false,
-      "sha256": "96b294ea5ff638bd76fff7a5dea5e1912df929b150c3220f3c74b4214d8dfcfa"
+      "sha256": "680872de276ebc02938e8791d9eeda2cff7fdf8d7c3c11a572385674182ea014"
     },
     "test/unit_test/api/apps/restful_apis/test_artifact_enrichment_safety.py": {
       "bytes": 8156,
@@ -4595,6 +4368,11 @@
       "bytes": 6594,
       "dirty": false,
       "sha256": "f1266caf3d38df9f373a4d990d8e5b2b81563594f0fb0c8ca5b8d43ba76d29b8"
+    },
+    "test/unit_test/api/apps/restful_apis/test_dataset_search_rerank_fallback_marker_inv197.py": {
+      "bytes": 6195,
+      "dirty": false,
+      "sha256": "b48aa0265376fe777d5b0d5f80a746c043faca5b0fea851e1e1733fecac10a86"
     },
     "test/unit_test/api/apps/restful_apis/test_direct_citation_feedback_auth.py": {
       "bytes": 2880,
@@ -4641,6 +4419,16 @@
       "dirty": false,
       "sha256": "3f49744f63190377e3e977c41712b1197d6905e79cc2b0a7dad405026c63e1d8"
     },
+    "test/unit_test/api/apps/restful_apis/test_searchbots_rerank_fallback_marker_inv197.py": {
+      "bytes": 4861,
+      "dirty": false,
+      "sha256": "3294779e9fc36ed73eff0611891966a2ccda061be92a562c3c9a700dba8dda08"
+    },
+    "test/unit_test/api/apps/restful_apis/test_session_delete_null_id.py": {
+      "bytes": 3630,
+      "dirty": false,
+      "sha256": "84d10592bb55e034a6477f9c67837ba4509caed18391e6dca933a026061d7067"
+    },
     "test/unit_test/api/apps/restful_apis/test_sse_keepalive.py": {
       "bytes": 4151,
       "dirty": false,
@@ -4657,9 +4445,9 @@
       "sha256": "a2c3df01ec68afddbdf91e011bf4abd646a843e278f860383b017f8f8a3b59bc"
     },
     "test/unit_test/api/apps/services/test_dataset_api_service.py": {
-      "bytes": 53213,
+      "bytes": 57747,
       "dirty": false,
-      "sha256": "a88cf79a1e408527959d0a421c8f086dfe6bb45eb2e04ead549aa85fcc384213"
+      "sha256": "7306a958eb8ae20d79f088d8b39b9e38c9b74bf932ccf8f81e221fd5ebae571c"
     },
     "test/unit_test/api/apps/services/test_dataset_api_service_create_language.py": {
       "bytes": 8281,
@@ -4691,6 +4479,11 @@
       "dirty": false,
       "sha256": "3023cba6debf0f18ebff367a45bc3c5af3883c2b483f1ede2269524ccd35ac40"
     },
+    "test/unit_test/api/apps/services/test_ingest_prodbug_fixes.py": {
+      "bytes": 10744,
+      "dirty": false,
+      "sha256": "fb66938340a3071dacd48f1f4bbff263fbe80f6fd6d3fb11f014ca9a95e18d87"
+    },
     "test/unit_test/api/apps/services/test_merge_document_parser_config.py": {
       "bytes": 732,
       "dirty": false,
@@ -4721,6 +4514,11 @@
       "dirty": false,
       "sha256": "fd72fcf56da67dc266c9c54fe16957692cc043fe3fafb83c6faa127bf6d5d1a8"
     },
+    "test/unit_test/api/apps/services/test_settings_prodbug_fixes.py": {
+      "bytes": 22184,
+      "dirty": false,
+      "sha256": "26e2cd209238cca4b3b69d85226d250a19db3e71e01bb1055a457c57bdeeba33"
+    },
     "test/unit_test/api/apps/services/test_structure_graph_common.py": {
       "bytes": 9191,
       "dirty": false,
@@ -4730,6 +4528,11 @@
       "bytes": 5788,
       "dirty": false,
       "sha256": "81fe4e1367c2f1b8c3541bdee9e0f40ad4dda829d8b6ae0c68cb5a49fe4ceba4"
+    },
+    "test/unit_test/api/apps/test_backward_compat_targets.py": {
+      "bytes": 2589,
+      "dirty": false,
+      "sha256": "01a34dee9d7d1f7f7c8f1154de2a542747613fcb9c376feb315da7ea146e191b"
     },
     "test/unit_test/api/apps/test_gaussdb_system_routes.py": {
       "bytes": 10421,
@@ -4769,14 +4572,6 @@
     "test/unit_test/api/db/joint_services/test_tenant_model_service.py": {
       "bytes": 20981,
       "dirty": false,
-      "lab_change": {
-        "fork_sha256": "75c2db5350662d0c5d210653a22700148b5dbee133459f12080d27ecdc792ddd",
-        "plan": "docs/develop/production_bug_register.md",
-        "reason": "RC-23 (fork invariant 187): test_rc23_* pins of the IMAGE2TEXT arm (by id, by name, no default, VISION unchanged); test_rc23_asr_default_resolves_the_tenant_asr_model",
-        "register": [
-          "RC-23"
-        ]
-      },
       "sha256": "1f7da3faec9f195e06d432e168a4da8fe4e2f09cee64524befe90ef9966e8f12"
     },
     "test/unit_test/api/db/joint_services/test_tenant_model_service_delete.py": {
@@ -4854,32 +4649,24 @@
       "dirty": false,
       "sha256": "b9f725cd1ec08d323e0a67be141a3023b25e92322da994bf13bdcf1d27bfc5cf"
     },
-    "test/unit_test/api/db/services/test_dialog_service_final_answer.py": {
-      "bytes": 117952,
+    "test/unit_test/api/db/services/test_dialog_service_chat_tail_round3.py": {
+      "bytes": 13913,
       "dirty": false,
-      "lab_change": {
-        "fork_sha256": "2ab7b8a3a0dc1f961e45b2be75e80019d404bb683333a02805e1ac0b81e9011e",
-        "plan": "docs/develop/audits/vision_critical_path_20261018/w2a/paid/grounding_timeout_design.md; docs/develop/audits/vision_critical_path_20261018/w2a/paid/grounding_dup_design.md; docs/develop/audits/vision_critical_path_20261018/w2a/paid/answer_penalty_design.md",
-        "reason": "RC-24: Grounding request timeout (design v2): batched and single grounding flow pins on the real async_chat with a scripted grounder; RC-25: Grounding per region (design v2): flow pins on the real async_chat with a scripted grounder (harness extended with text-only chunks, source payloads, budgets); RC-26: Answer penalties (design v2): helper pins and request pins on the real async_chat/async_ask (harness records gen_conf and grounder transport; dialog model types and text knowledge knobs; opt-in unflagged final event of a suppressed stream)",
-        "register": [
-          "RC-24",
-          "RC-25",
-          "RC-26"
-        ]
-      },
-      "sha256": "63671b24ea15303f3bfaa959c31dc217976191b88234cf561e21e77f20a8cceb"
+      "sha256": "bd44a57d0cd638f50ac1016d3ac3962753bf9559cee48b58e3b21fcf19e276ba"
+    },
+    "test/unit_test/api/db/services/test_dialog_service_final_answer.py": {
+      "bytes": 117598,
+      "dirty": false,
+      "sha256": "3e6cf5eb35c1fa77f0acbd3b112d4d690dd023b71d01286091488773cef15929"
+    },
+    "test/unit_test/api/db/services/test_dialog_service_nonstream_first_event.py": {
+      "bytes": 7663,
+      "dirty": false,
+      "sha256": "5fafe659213d2be8e8ae8e76c604c7bb3bc7ec53a57c2660b51e347d379e7d18"
     },
     "test/unit_test/api/db/services/test_dialog_service_prompt_sanitization.py": {
       "bytes": 141341,
       "dirty": false,
-      "lab_change": {
-        "fork_sha256": "afc7063d469d6e301741f879ed8ca9696467f425cec701371e6b3f1d6f33d1a7",
-        "plan": "docs/develop/audits/vision_critical_path_20261018/w2a/paid/grounding_timeout_design.md",
-        "reason": "Grounding request timeout (design v2): _async_multimodal_chat pins (both transports, fast reply, no timeout, outside cancellation)",
-        "register": [
-          "RC-24"
-        ]
-      },
       "sha256": "e4f38bc5d1038282311f7f662cfe4d7b6635e777bae0929524cca7ff5aecf2c5"
     },
     "test/unit_test/api/db/services/test_dialog_service_rag_agent_image_routing.py": {
@@ -4888,17 +4675,9 @@
       "sha256": "d3c94338e075058edc70a2314fcab830c285982f9431da3ef1404cd56818da95"
     },
     "test/unit_test/api/db/services/test_dialog_service_rag_agent_messages.py": {
-      "bytes": 9708,
+      "bytes": 13093,
       "dirty": false,
-      "lab_change": {
-        "fork_sha256": "a651e32d067cf84af692879c052c8dbd100faaf7c786cdedd6d0414ad95191c9",
-        "plan": "docs/develop/audits/vision_critical_path_20261018/w2a/paid/answer_penalty_design.md",
-        "reason": "Answer penalties (design v2): non-stream rag_agent outer request pin (recording model records gen_conf)",
-        "register": [
-          "RC-26"
-        ]
-      },
-      "sha256": "e2fff5c700cd4cb4457bd78539ea7b7e29a360bd9393f104fda158a4beee93b1"
+      "sha256": "f4f0c3090d6bb815cdfabff12718b61fad516905300338bd668d30db4b425add"
     },
     "test/unit_test/api/db/services/test_dialog_service_solo_image_gate.py": {
       "bytes": 2632,
@@ -4919,6 +4698,11 @@
       "bytes": 5610,
       "dirty": false,
       "sha256": "e3960aba537f244f5b2c3865d44e463158362b13401e1a1eb1b6087be6e809f5"
+    },
+    "test/unit_test/api/db/services/test_doc_metadata_tenant_reads_inv204.py": {
+      "bytes": 8743,
+      "dirty": false,
+      "sha256": "1803f1834bef35ee5cf2dbcafd03e9bf375767684e8c7e6f770fea6485f04aa2"
     },
     "test/unit_test/api/db/services/test_document_list_fields.py": {
       "bytes": 1108,
@@ -4998,14 +4782,6 @@
     "test/unit_test/api/db/services/test_grounding_table_glue.py": {
       "bytes": 5338,
       "dirty": false,
-      "lab_change": {
-        "fork_sha256": "d3b2e87f604a7ce83ad4e369ccdcc20c84a4dcebd8d642a6dae3654557a762d7",
-        "plan": "docs/develop/audits/vision_critical_path_20261018/w2a/paid/grounding_timeout_design.md",
-        "reason": "Grounding request timeout (design v2): pins of the setting's values",
-        "register": [
-          "RC-24"
-        ]
-      },
       "sha256": "537006e61a6985d5190e8e52ab6160ea6dfd13b6026db4ad6a6393cb8c2b4f66"
     },
     "test/unit_test/api/db/services/test_group_grounder_specs.py": {
@@ -5033,15 +4809,25 @@
       "dirty": false,
       "sha256": "73e9042a0308863ee349089b990a649179b1247e7f54d9dc8056056fc99d9534"
     },
+    "test/unit_test/api/db/services/test_llm_bundle_langfuse_cancel.py": {
+      "bytes": 7246,
+      "dirty": false,
+      "sha256": "b1ff7f04d6009c8200a2ee8eb623fb3de8e253f675b354c877bf777b485c816a"
+    },
     "test/unit_test/api/db/services/test_llm_bundle_tool_routing.py": {
       "bytes": 3591,
       "dirty": false,
       "sha256": "cb5af33a15baef3470b4445338e7a26fd23a33b82aa91211c442317d7986bbce"
     },
     "test/unit_test/api/db/services/test_llm_service_shared_runtime.py": {
-      "bytes": 9343,
+      "bytes": 9384,
       "dirty": false,
-      "sha256": "c38ac1d479eaf3b2acdfa927878e6db01520cd1146d615cae2f2aa2066ebf522"
+      "sha256": "faa0db26119002e417b678c97ed9351e8ef8c971d1d0faad7e65f109e2705189"
+    },
+    "test/unit_test/api/db/services/test_llm_setting_penalties_round3.py": {
+      "bytes": 4320,
+      "dirty": false,
+      "sha256": "fdba0ba50f07d32baa3a9eb693c6eb0906460e0f95efa53e88d99aaba87226dc"
     },
     "test/unit_test/api/db/services/test_markup_scoring.py": {
       "bytes": 3798,
@@ -5051,14 +4837,6 @@
     "test/unit_test/api/db/services/test_mixed_evidence_grounding.py": {
       "bytes": 85285,
       "dirty": false,
-      "lab_change": {
-        "fork_sha256": "c8669db496eeda9a20cf654c79f596d4c02659ea730a03cbed4aabd0ace4867e",
-        "plan": "docs/develop/audits/vision_critical_path_20261018/w2a/paid/grounding_dup_design.md",
-        "reason": "Grounding per region (design v2): chunk map, budget-trim mapping, join parity and merge pins; the stale _simulate_batched_grounding mirror and its two tests removed",
-        "register": [
-          "RC-25"
-        ]
-      },
       "sha256": "d32b75b32274c967da7427057bb708026f1c3bb3e2a844d8d40f963cf9f37a1e"
     },
     "test/unit_test/api/db/services/test_normalize_markdown_structure.py": {
@@ -5087,17 +4865,14 @@
       "sha256": "ecf5e4aef7205a1388cb8997969fe9c42e87d5426faa5226630c4ef5f5ab7681"
     },
     "test/unit_test/api/db/services/test_section_evidence.py": {
-      "bytes": 28083,
+      "bytes": 28760,
       "dirty": false,
-      "lab_change": {
-        "fork_sha256": "e7eadcb02871e7dfad998e837c171673823c18a08223b46f003423e65e4daec0",
-        "plan": "docs/develop/audits/vision_critical_path_20261018/w2a/section_prefetch_design.md",
-        "reason": "Section walk page fetches (design v2.1): pins on a Qdrant-like fake store behind Dealer, with goldens from the fork code",
-        "register": [
-          "PB-5"
-        ]
-      },
-      "sha256": "be95f718926556056321af092d6cf01b1b02d79ebb5c472eb8993be3b94a4b47"
+      "sha256": "a5d15aedc80adf2e7da35e02ab6804d3bb0c04bb30d6273ca3d02ac74d9de894"
+    },
+    "test/unit_test/api/db/services/test_section_span_evidence.py": {
+      "bytes": 17992,
+      "dirty": false,
+      "sha256": "9769b33404b83ffea43e501d6a4a9d3a56cf41ce0df458d36220b42adad8d3ff"
     },
     "test/unit_test/api/db/services/test_storage_artifact_gc.py": {
       "bytes": 17676,
@@ -5115,9 +4890,9 @@
       "sha256": "0b29da6bb8d604972366210ae21bd00445220e72ecef8e62d19f1384c213bb25"
     },
     "test/unit_test/api/db/services/test_task_service_reuse.py": {
-      "bytes": 14748,
+      "bytes": 14791,
       "dirty": false,
-      "sha256": "a8bb9e5d5a9529d92e9f3fe2d70ac10c47083b1da48c94ef44e601e8ff5769d1"
+      "sha256": "3c0e8d05236e373e00239871b28d9c798bb0442b138b9e6d551a9e9d984be0fb"
     },
     "test/unit_test/api/db/services/test_tenant_llm_service_split.py": {
       "bytes": 5533,
@@ -5139,17 +4914,14 @@
       "dirty": false,
       "sha256": "4f3a5964042f85fd79ef5b3e649117474ba43a277ec8a5abba5734244ea9dc81"
     },
+    "test/unit_test/api/db/services/test_vision_page_image_docs_inv205.py": {
+      "bytes": 8028,
+      "dirty": false,
+      "sha256": "dba6c47fa27de00201ca232669fe6197e5120d542adb1b2a53b920bd2ba00d00"
+    },
     "test/unit_test/api/db/services/test_vision_toggles.py": {
       "bytes": 13317,
       "dirty": false,
-      "lab_change": {
-        "fork_sha256": "404e96fa0a34248ad3ab24b4e4c49d28572fd802aa4a9fcf59d6180351dcf5e9",
-        "plan": "docs/develop/audits/vision_critical_path_20261018/w2a/paid/grounding_timeout_design.md",
-        "reason": "Grounding request timeout (design v2): pin of the dialog default",
-        "register": [
-          "RC-24"
-        ]
-      },
       "sha256": "5213516175251ea0e6f008edd464a1818600903a8f5fdb59e2b448b84951afba"
     },
     "test/unit_test/api/db/services/test_visual_graph_autoqueue.py": {
@@ -5161,6 +4933,11 @@
       "bytes": 2630,
       "dirty": false,
       "sha256": "cae5ae97c5155ebcd7e55865e2bb3b0db89e535b6bceda32241c74bbac2efbc6"
+    },
+    "test/unit_test/api/db/test_dialog_default_llm_setting.py": {
+      "bytes": 1145,
+      "dirty": false,
+      "sha256": "017468a6f9b7077eefc8e559deb183c32723a0dcd5b123fc59506e35d08d0619"
     },
     "test/unit_test/api/db/test_gaussdb_adaptation_points.py": {
       "bytes": 15886,
@@ -5227,10 +5004,15 @@
       "dirty": false,
       "sha256": "5251d127c02829436591a5b962c941e0802cc097345c96f58a7b1039654fbed1"
     },
-    "test/unit_test/api/test_sse_response_timeout.py": {
-      "bytes": 7979,
+    "test/unit_test/api/test_sse_producer_liveness.py": {
+      "bytes": 10812,
       "dirty": false,
-      "sha256": "ffcf21e3b499edde69572a71b0dfb9e95607534fdbae8210535baca9cfe33e73"
+      "sha256": "ad2f9d7ef68e28ac0377b20183335a8a30ede1327ba7574485308eab3119813a"
+    },
+    "test/unit_test/api/test_sse_response_timeout.py": {
+      "bytes": 7404,
+      "dirty": false,
+      "sha256": "25595ec32e27bcaaaec0dc8fd32559a01d736562bd5d3e47afc03d27daeb42c6"
     },
     "test/unit_test/api/test_vision_settings_propagation.py": {
       "bytes": 11591,
@@ -5248,9 +5030,9 @@
       "sha256": "170dba0fb5f5b0c36c4e25bc3b9df80f110840bff122220ce7364d6ea824a1e4"
     },
     "test/unit_test/api/utils/test_api_utils_parser_config.py": {
-      "bytes": 8033,
+      "bytes": 8352,
       "dirty": false,
-      "sha256": "8311ccdbb454bbe3aca3b6c29639b2777fe824d2ccc0241e382623926cc43bc4"
+      "sha256": "1225417129a8a344faaf82e2b5870b4b3167a7551bf341635e799b2a43f3dea2"
     },
     "test/unit_test/api/utils/test_default_delimiter.py": {
       "bytes": 2164,
@@ -5301,6 +5083,11 @@
       "bytes": 15167,
       "dirty": false,
       "sha256": "caeb2ac269bd41f96996155a5c5582fbd632c14c5703e66a8885a32e198b93a4"
+    },
+    "test/unit_test/api/utils/test_server_error_response_auth.py": {
+      "bytes": 2540,
+      "dirty": false,
+      "sha256": "9bfe514174fd4f98ee74bc3c529392ed1b1ed10083181dd114816d36caf62300"
     },
     "test/unit_test/api/utils/test_tenant_utils.py": {
       "bytes": 6344,
@@ -5483,9 +5270,9 @@
       "sha256": "414642a84edfa90b3fd57520332d9c1d75d18af342b0ad91397d7ac73056e1d2"
     },
     "test/unit_test/deepdoc/parser/test_docling_parser.py": {
-      "bytes": 39399,
+      "bytes": 41434,
       "dirty": false,
-      "sha256": "b616f25c106af1a9267149dd637cb8f6e6d54506be6c2224ddd7e55738f1a972"
+      "sha256": "a98b16f65959bc579e530c36da49dc24a94c69978e3e56bc69e4a05186343d13"
     },
     "test/unit_test/deepdoc/parser/test_docling_parser_remote.py": {
       "bytes": 7720,
@@ -5503,9 +5290,9 @@
       "sha256": "d7ebba259159c41fcd8bc6d0c61ad7b9e3ece917512d7ffa65a64b665c9888bb"
     },
     "test/unit_test/deepdoc/parser/test_figure_parser.py": {
-      "bytes": 8286,
+      "bytes": 8506,
       "dirty": false,
-      "sha256": "98eb21339cba80cc79876ba68021dba3771236b188384671879c702792e6f405"
+      "sha256": "20ac5acdca53b11ee410b7bff1e49411472e07371a80aae122ce6bca0403ef7d"
     },
     "test/unit_test/deepdoc/parser/test_html_parser.py": {
       "bytes": 8965,
@@ -5548,9 +5335,9 @@
       "sha256": "ea16db0872f8295ebb1d11f742a3c8274a172c0acff13423ff40722ddd1300d1"
     },
     "test/unit_test/deepdoc/parser/test_ocr_language.py": {
-      "bytes": 7241,
+      "bytes": 9375,
       "dirty": false,
-      "sha256": "7828bc4bdbbf7cfa2293832bbb3302620da83d2040966efb383e1556eb8c1603"
+      "sha256": "ec525a683249bb763267895a8f68900d20ab7eb30ec2cf590cd5d5315943fdc2"
     },
     "test/unit_test/deepdoc/parser/test_opendataloader_parser.py": {
       "bytes": 21147,
@@ -5571,6 +5358,11 @@
       "bytes": 20587,
       "dirty": false,
       "sha256": "f524e0daa76d7043069a41734decad5666e3adacc38db3b3193e39cad5ea0ae3"
+    },
+    "test/unit_test/deepdoc/parser/test_pdf_parser_determinism.py": {
+      "bytes": 1716,
+      "dirty": false,
+      "sha256": "96b198f4998dc01dec9ab2d76ffb24d5e86edc2ee0ed1365189d5dbfed015929"
     },
     "test/unit_test/deepdoc/parser/test_pdf_parser_table_coordinates.py": {
       "bytes": 12224,
@@ -5653,9 +5445,9 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "test/unit_test/rag/advanced_rag/knowlege_compile/conftest.py": {
-      "bytes": 8434,
+      "bytes": 12061,
       "dirty": false,
-      "sha256": "dcb040d55486d8460c7ba0ba6cf937e27c2f9b2886cd8a89e97878da79cec926"
+      "sha256": "8b3e7abb85119c057f942805753c4d168f4a3a9380c8ca1d36ccb850485e4325"
     },
     "test/unit_test/rag/advanced_rag/knowlege_compile/test_wiki_incremental.py": {
       "bytes": 76981,
@@ -5822,6 +5614,11 @@
       "dirty": false,
       "sha256": "ef0174379fc719b9cabb09ba96e9bb2a9874e632c5d054364d02505c5b10cae9"
     },
+    "test/unit_test/rag/flow/test_prodbug_email_extractor.py": {
+      "bytes": 26110,
+      "dirty": false,
+      "sha256": "28e2af803dbc9a1eadc35cf475c623ce009f85c04768196b9c4fed5691b20d09"
+    },
     "test/unit_test/rag/graphrag/conftest.py": {
       "bytes": 3348,
       "dirty": false,
@@ -5931,6 +5728,11 @@
       "bytes": 21577,
       "dirty": false,
       "sha256": "edf91c17b2b47b56e521ea22500040ed54bda87ad2e38ccb3dac1baa5dc79f48"
+    },
+    "test/unit_test/rag/llm/test_agentic_rag_router_prompt.py": {
+      "bytes": 3431,
+      "dirty": false,
+      "sha256": "484dcc2b1f535041254b22c025c659b454d97e57eecd8ce8b82ad56489fc61b5"
     },
     "test/unit_test/rag/llm/test_bedrock_api_key_auth.py": {
       "bytes": 3307,
@@ -6067,6 +5869,16 @@
       "dirty": false,
       "sha256": "17ebce74373d47ceecef7cc89b8883754de99dc0fda357aa8768d54b890bb588"
     },
+    "test/unit_test/rag/llm/test_provider_reply_errors.py": {
+      "bytes": 21125,
+      "dirty": false,
+      "sha256": "908a8ff046ef9f5508f940bdb0b5b1894b15a09bff80511239b72bc6b0c3d96c"
+    },
+    "test/unit_test/rag/llm/test_rag_tool_answer_round3.py": {
+      "bytes": 3446,
+      "dirty": false,
+      "sha256": "2339a6839cc532fb89e23bc818c9aefdb51ff44529d3aff5995610852f092d64"
+    },
     "test/unit_test/rag/llm/test_rerank_gpustack.py": {
       "bytes": 1873,
       "dirty": false,
@@ -6102,6 +5914,11 @@
       "dirty": false,
       "sha256": "58eb1f252d06ce58d7f4d407f0ce8f62fe9ed035610ab327f42d77fee004ae55"
     },
+    "test/unit_test/rag/llm/test_terminal_tool_short_circuit.py": {
+      "bytes": 9393,
+      "dirty": false,
+      "sha256": "89edab328516aba284a79ea5594c5d7a3ecb3ca966a53edac7895b7176939d22"
+    },
     "test/unit_test/rag/llm/test_tool_decorator.py": {
       "bytes": 3894,
       "dirty": false,
@@ -6112,6 +5929,11 @@
       "dirty": false,
       "sha256": "480949a7bf7e06cfbae6fb760e3319c317a2aa07e54bb6735ca0b755b4a70b8a"
     },
+    "test/unit_test/rag/llm/test_vision_patch_layout_inv206.py": {
+      "bytes": 4677,
+      "dirty": false,
+      "sha256": "965d302afa42fd881d2387f8d9eb24ec8e8412e04e7ac9c4da68a35b54197bf9"
+    },
     "test/unit_test/rag/llm/test_vision_retrieval_cache_lifecycle.py": {
       "bytes": 8234,
       "dirty": false,
@@ -6121,6 +5943,16 @@
       "bytes": 15774,
       "dirty": false,
       "sha256": "7f57d59a72d3deacc64bffc3c441eec957d34af1aa3f566aa69f4f45ee434728"
+    },
+    "test/unit_test/rag/nlp/__init__.py": {
+      "bytes": 25,
+      "dirty": false,
+      "sha256": "faa4155e78bc48de5833cac0c926e59b1333a001aa4dc4dfbab49456af5bd257"
+    },
+    "test/unit_test/rag/nlp/conftest.py": {
+      "bytes": 1146,
+      "dirty": false,
+      "sha256": "ad7c35cd688789d806356da9484ca5cf19d2cbe23966767063f0750a65dc5181"
     },
     "test/unit_test/rag/nlp/test_artifact_reading_order.py": {
       "bytes": 6382,
@@ -6157,6 +5989,36 @@
       "dirty": false,
       "sha256": "60ec201c8b054471ea71c4f76166328e723dc6184fd951cb0aa5e2ee2e7923ca"
     },
+    "test/unit_test/rag/nlp/test_hash_seed_order.py": {
+      "bytes": 5451,
+      "dirty": false,
+      "sha256": "7fb97a442fc75d81c81d9a656c7c9f3d81c69418caf23b4004125622bd850317"
+    },
+    "test/unit_test/rag/nlp/test_ingest_prodbug_rag.py": {
+      "bytes": 6674,
+      "dirty": false,
+      "sha256": "17afab2d5f423c844fbf40be2d336f7ca3fdad66523acd7868f048e7a7fbf147"
+    },
+    "test/unit_test/rag/nlp/test_page_grounding_inv206.py": {
+      "bytes": 4370,
+      "dirty": false,
+      "sha256": "3bbe024258ae28348591fa08c36f54c04cc6e93c4a2337fc1420643460f66b87"
+    },
+    "test/unit_test/rag/nlp/test_query_prodbug_fixes.py": {
+      "bytes": 13229,
+      "dirty": false,
+      "sha256": "f39235c6143698f05defd24fbc1d249aa17433fc9ea669fba6b9e26360830467"
+    },
+    "test/unit_test/rag/nlp/test_rerank_fallback_record_inv197.py": {
+      "bytes": 7863,
+      "dirty": false,
+      "sha256": "0c63b75f6a03f2f3aa9b7112d9942c99058309d3ce1efe687ab9a6143c13bc48"
+    },
+    "test/unit_test/rag/nlp/test_rerank_image_refusal.py": {
+      "bytes": 10545,
+      "dirty": false,
+      "sha256": "3ab969247fb3cdd59c526c7530400ede42f6f4b4a1e72225fcd87459e8e31a82"
+    },
     "test/unit_test/rag/nlp/test_search_qdrant_stage2.py": {
       "bytes": 46421,
       "dirty": false,
@@ -6186,6 +6048,11 @@
       "bytes": 3638,
       "dirty": false,
       "sha256": "2b64939048df43f9b1255cca5209930008364bd3d35eef9e211783ee2a6389cf"
+    },
+    "test/unit_test/rag/nlp/test_tokenizer_language_context.py": {
+      "bytes": 4612,
+      "dirty": false,
+      "sha256": "36544b60f52e6dc7eb6d0f304a03227dac6e9ec082bee538ab28a968775a3caa"
     },
     "test/unit_test/rag/nlp/test_vision_group_collapse.py": {
       "bytes": 3332,
@@ -6280,14 +6147,6 @@
     "test/unit_test/rag/svr/task_executor_refactor/test_artifact_enrichment.py": {
       "bytes": 104322,
       "dirty": false,
-      "lab_change": {
-        "fork_sha256": "48f54fa0d66470ec43dbbbbb84795ff501b0b594334c5e01e4f22a01be4e59ff",
-        "plan": "ragflow_p1 docs/develop/prodbug_round2_DESIGN.md \u00a78 (fork 109e9bfbf)",
-        "reason": "PB-3 (fork 109e9bfbf, re-vendored 2026-10-19): the _recompute stand-in accepts the rollback's evidence keyword; the file equals fork 109e9bfbf",
-        "register": [
-          "PB-3"
-        ]
-      },
       "sha256": "05480812f9d489aed497b28832662be9a8358583619fd1271853f37d3afffaf3"
     },
     "test/unit_test/rag/svr/task_executor_refactor/test_chunk_builder.py": {
@@ -6318,14 +6177,6 @@
     "test/unit_test/rag/svr/task_executor_refactor/test_dataflow_service.py": {
       "bytes": 17892,
       "dirty": false,
-      "lab_change": {
-        "fork_sha256": "5aec8b0245d5ffb101113d4867484d58cb267c6d33e038fbdb1e4bc6a13b4b96",
-        "plan": "docs/develop/audits/rc14_rc15_dataflow_text_design.md",
-        "reason": "RC-14: the three _normalize_chunks markdown/text/html asserts expect the payload string, not a one-item list",
-        "register": [
-          "RC-14"
-        ]
-      },
       "sha256": "a0c386700dc0e3b1887c1e34f506aad466ac5ee4a6db139d1b2e801c572146c4"
     },
     "test/unit_test/rag/svr/task_executor_refactor/test_dataset_structure_merger.py": {
@@ -6356,14 +6207,6 @@
     "test/unit_test/rag/svr/task_executor_refactor/test_embedding_utils.py": {
       "bytes": 11468,
       "dirty": false,
-      "lab_change": {
-        "fork_sha256": "66044e337f8971d9fc75592afb50c536ef3ef99ad1a6fff8c528b7894612022d",
-        "plan": "docs/develop/audits/go_query_seam_20261008/fq21_remedy_b_plan.md",
-        "reason": "F-Q-21 remedy B (PB-3): the \"None\" placeholder and the removed helpers' tests replaced by the \"\" rule (operator O7)",
-        "register": [
-          "PB-3"
-        ]
-      },
       "sha256": "ddc9a4a55d0441a77d73270974b6950ca577e56dff90e2e0294cb7960e4c4a91"
     },
     "test/unit_test/rag/svr/task_executor_refactor/test_enrichment_reconstruction.py": {
@@ -6371,10 +6214,25 @@
       "dirty": false,
       "sha256": "08ae70ff22cbfe0c05742affeda185e489a9164a68613a95d8709f9ab49904f1"
     },
+    "test/unit_test/rag/svr/task_executor_refactor/test_mother_chunk_insert_inv198.py": {
+      "bytes": 4643,
+      "dirty": false,
+      "sha256": "a12c087ef6c8ff2f4dfc684a2c4482c175f37d86e1ab07bf226e400d533b792b"
+    },
     "test/unit_test/rag/svr/task_executor_refactor/test_post_processor.py": {
       "bytes": 7361,
       "dirty": false,
       "sha256": "93b2c1d48dcda30fe1e859974a2cb45575c743030226885b108520b8776842d1"
+    },
+    "test/unit_test/rag/svr/task_executor_refactor/test_prodbug_dataflow_vectors.py": {
+      "bytes": 27784,
+      "dirty": false,
+      "sha256": "182b0bacf08a4ed6cee5a54fa6e9be52d93bcc73bdcdc97adcd90dc7c3c46d6d"
+    },
+    "test/unit_test/rag/svr/task_executor_refactor/test_prodbug_text_vectors_writers.py": {
+      "bytes": 37943,
+      "dirty": false,
+      "sha256": "0b02d6efcb05ad4221ecc5466ee87a518d6ef8839d329cc36db487655211d791"
     },
     "test/unit_test/rag/svr/task_executor_refactor/test_raptor_service.py": {
       "bytes": 19033,
@@ -6386,15 +6244,20 @@
       "dirty": false,
       "sha256": "1587b2b1161acca04603bb091a63e1ee8d2b11ea3f3ed901a25e9fb147f567f7"
     },
+    "test/unit_test/rag/svr/task_executor_refactor/test_structure_merger_inv172.py": {
+      "bytes": 18127,
+      "dirty": false,
+      "sha256": "f737da6fb01b560318a1168812ffd2f2f9da2b6b66d45cb5ed5bda2d70c0c3d3"
+    },
     "test/unit_test/rag/svr/task_executor_refactor/test_task_context.py": {
       "bytes": 15040,
       "dirty": false,
       "sha256": "e7456bf01298ac0aba26a92fa699f8da7c241773cfbef8f354996282ebbe2330"
     },
     "test/unit_test/rag/svr/task_executor_refactor/test_task_handler.py": {
-      "bytes": 38486,
+      "bytes": 38609,
       "dirty": false,
-      "sha256": "b986a46e50b2da46f25271455015e503f22024f0888e08c9c03f7a9c080506f7"
+      "sha256": "8e6a0b65d7aaf8497ccad49b50f4368e5b2dd7132a93c256f4a199cb1eb1b493"
     },
     "test/unit_test/rag/svr/task_executor_refactor/test_task_handler_embedding_model.py": {
       "bytes": 8238,
@@ -6409,15 +6272,12 @@
     "test/unit_test/rag/svr/task_executor_refactor/test_text_sparse_inv171.py": {
       "bytes": 15586,
       "dirty": false,
-      "lab_change": {
-        "fork_sha256": "95f248f3b93f17bf3698d0097f5a75c44e66fde13203ce33339d9350f91a5fcd",
-        "plan": "docs/develop/audits/go_query_seam_20261008/fq21_remedy_b_plan.md",
-        "reason": "F-Q-21 remedy B (PB-3): pins a, c, d and d_toc_sparse_disabled follow remedy B: no sparse or dense vector for a chunk without evidence text; the TOC source chunk carries a dense vector (operator 2026-10-16)",
-        "register": [
-          "PB-3"
-        ]
-      },
       "sha256": "5a1ebed7f0d1b36b626e897b13b17b99ab79397b16209726aa6679a6f05ed44d"
+    },
+    "test/unit_test/rag/svr/task_executor_refactor/test_text_sparse_inv172.py": {
+      "bytes": 11076,
+      "dirty": false,
+      "sha256": "979e0a93d449d3f2c262e8487b4b4a08a0d03595f11bbd785f35c0f4c0b1ec2d"
     },
     "test/unit_test/rag/svr/task_executor_refactor/test_wiki_empty_eligible_message.py": {
       "bytes": 8690,
@@ -6470,9 +6330,9 @@
       "sha256": "8606f20fedba63bd317e166e93c3514c7cc8333ad0360ba56eca12082b2f4474"
     },
     "test/unit_test/rag/svr/test_task_executor.py": {
-      "bytes": 46159,
+      "bytes": 51692,
       "dirty": false,
-      "sha256": "9d31fe83abe4fa675492d4ecfc009472d1ce11ca77acf8298873773a481560e0"
+      "sha256": "c99e9a017f9b2f074de65deef7bde241ddb8b1ace677ac4964b11dc8bc265515"
     },
     "test/unit_test/rag/svr/test_vision_optout_visibility.py": {
       "bytes": 2349,
@@ -6545,19 +6405,19 @@
       "sha256": "f5b9b78addf3cbd2f7c5651fc39f654fb05c8a87d45971f5ee6ebedd67679612"
     },
     "test/unit_test/rag/test_raptor_psi_tree_builder.py": {
-      "bytes": 15896,
+      "bytes": 18704,
       "dirty": false,
-      "sha256": "30af22a679d1b0cd633a6e8e07ce74344b46fbb3a6128652846977799cc1c792"
+      "sha256": "00acf276b8fac4bf1876ae34ec3bb35f7148f4c2540432b1a3c7ab09b044efd0"
     },
     "test/unit_test/rag/test_search_fusion_weight.py": {
-      "bytes": 6866,
+      "bytes": 7277,
       "dirty": false,
-      "sha256": "21994355422379c3b7be5512b3d9a34a2e167ef480e5b2f6044dac464fb114de"
+      "sha256": "23b52a0a9d0af92f9db1ad638d3dc8db57eac5ebedf3be1dd645060f63855b67"
     },
     "test/unit_test/rag/test_search_pagination.py": {
-      "bytes": 11116,
+      "bytes": 11257,
       "dirty": false,
-      "sha256": "e1eac14962ee63e47b0760732b5ef5a8e07bc7672c36e831671d7f92e415b4d7"
+      "sha256": "f1562450313918a6cab98f4265a90b918fc6e10c1dc8caec39187bf120de7b53"
     },
     "test/unit_test/rag/test_sync_data_source.py": {
       "bytes": 28884,
@@ -6594,10 +6454,20 @@
       "dirty": false,
       "sha256": "b8302fd374e02e121a0e3f630e0ec8d94b4e6249fa8805ef56a8785875ec4430"
     },
+    "test/unit_test/rag/utils/test_backfill_vision_page_sizes_inv206.py": {
+      "bytes": 10114,
+      "dirty": false,
+      "sha256": "1e2aba970f5efb87d587b8a0b609a3a8cc35cc57177386a22bbe561e8a7006bd"
+    },
     "test/unit_test/rag/utils/test_base64_image.py": {
       "bytes": 8220,
       "dirty": false,
       "sha256": "daef87c1edecb68a7f6cec7fec5045d21ad27c80de09f73dac59b8c1cc304890"
+    },
+    "test/unit_test/rag/utils/test_bookkeeping_insert_results_inv198.py": {
+      "bytes": 4843,
+      "dirty": false,
+      "sha256": "1172eb4b450d337fd7c240dca7be87161e0374da219fd12c8fcfe23405f2d9d9"
     },
     "test/unit_test/rag/utils/test_chunk_identity.py": {
       "bytes": 2571,
@@ -6643,6 +6513,11 @@
       "bytes": 42460,
       "dirty": false,
       "sha256": "21e6061cfe4f5fad33d9ae0c89c080459d8f1729d937ad55b864a621d06b778f"
+    },
+    "test/unit_test/rag/utils/test_heading_prefix_sparse_reconcile.py": {
+      "bytes": 9914,
+      "dirty": false,
+      "sha256": "64c964489b42dda57b1174715173b88957ee242c7d5ffb0d56220ad984be460e"
     },
     "test/unit_test/rag/utils/test_infinity_conn_helpers.py": {
       "bytes": 12351,
@@ -6705,19 +6580,39 @@
       "sha256": "ae33cc2f6b13060e7ca2f051765cf5cdc12c54a9a3430cffb35d0bc780e35ba6"
     },
     "test/unit_test/rag/utils/test_patch_grounding.py": {
-      "bytes": 5203,
+      "bytes": 9176,
       "dirty": false,
-      "sha256": "2de2a05ee0cff97b276068ac0503c539fef663b5b7a09419b04cbd1e178a5f9f"
+      "sha256": "5586d0bbe21007d374fd2231ea77e5f4629fc10eff278908ecc48a3ad3aa5cbd"
+    },
+    "test/unit_test/rag/utils/test_prodbug_text_vectors_store.py": {
+      "bytes": 31376,
+      "dirty": false,
+      "sha256": "0db373391254ec29b33bfa4e8a8a5c879a75dc845e189266b4ef9e4f1cc4859f"
+    },
+    "test/unit_test/rag/utils/test_qdrant_bookkeeping_rows.py": {
+      "bytes": 9119,
+      "dirty": false,
+      "sha256": "03dc400eb6384a8da190a2af3c6fd79be23c8ee55df8ad2f6fcabc1274eefafb"
     },
     "test/unit_test/rag/utils/test_qdrant_conn.py": {
-      "bytes": 78023,
+      "bytes": 78700,
       "dirty": false,
-      "sha256": "b1f9f516db5fb7c6e785769dcc3ad3bc59cfd9a1b18de212537d69270a2996ee"
+      "sha256": "bdd20381953e22fee330200d77831e2115c330b28e808f21aa7b673a3d31cc2e"
     },
     "test/unit_test/rag/utils/test_qdrant_exists_filter.py": {
       "bytes": 3365,
       "dirty": false,
       "sha256": "a1aa26195868395a4fc755a310635ab03f728812e2072d0cb0c9fca5e3236f09"
+    },
+    "test/unit_test/rag/utils/test_qdrant_filter_indexes.py": {
+      "bytes": 7762,
+      "dirty": false,
+      "sha256": "44702f1098600ecd995e91277d1236f8d91616e12d205fa8ee8a8547b3b246d7"
+    },
+    "test/unit_test/rag/utils/test_qdrant_get_missing_collection_inv204.py": {
+      "bytes": 2589,
+      "dirty": false,
+      "sha256": "f686ccb2c91c2c913a07547b53491af8bdf122ae37d208341d487008c120ad28"
     },
     "test/unit_test/rag/utils/test_qdrant_kg_checkpoint_vector.py": {
       "bytes": 3646,
@@ -6754,10 +6649,15 @@
       "dirty": false,
       "sha256": "74d8ef85cbfe58a292fe512cd892c1b4911d808b97100e223a5b90b96e03c492"
     },
-    "test/unit_test/rag/utils/test_sections.py": {
-      "bytes": 7600,
+    "test/unit_test/rag/utils/test_section_units.py": {
+      "bytes": 13101,
       "dirty": false,
-      "sha256": "53ae761e26da2d89a1c66786707cbffe7f838a4d47bfa922229e3477bb3bfaa7"
+      "sha256": "856e4ce311463f39e989e6ae75a57bb86738f55737c0574fcf7e57f807d3c0bb"
+    },
+    "test/unit_test/rag/utils/test_sections.py": {
+      "bytes": 7722,
+      "dirty": false,
+      "sha256": "75126171aeb926a349ccc89750d097ba675c73ac20671b7400989a1c4dce744c"
     },
     "test/unit_test/rag/utils/test_serenedb_conn.py": {
       "bytes": 3731,
@@ -6778,6 +6678,11 @@
       "bytes": 8278,
       "dirty": false,
       "sha256": "7c1721fd5d95f12e6d9a3b35be700e192d66d2db195f9a39fa612aa6db1441fd"
+    },
+    "test/unit_test/rag/utils/test_structure_graph_rebuild_visibility.py": {
+      "bytes": 3076,
+      "dirty": false,
+      "sha256": "e01293f8ac16572d0144aa7fd85d3bac1d333792080790c51ee1cb92bb3f11f8"
     },
     "test/unit_test/rag/utils/test_symbol_appositive_forms.py": {
       "bytes": 6458,
@@ -6893,5 +6798,5 @@
     "native renderers",
     "installed third-party dependencies"
   ],
-  "source_head": "d0cfeec3800d8eb0a584a7ab3424deb4bb0b8ccb"
+  "source_head": "e2261192e0b4de7d236115fd4da61c65d79ff891"
 }

@@ -15,9 +15,9 @@
 import argparse
 import time
 
-from rag.svr.task_executor_refactor.task_manager import TaskManager
 from rag.svr.task_executor_refactor.embedding_utils import EmbeddingUtils, dataflow_chunk_content, dataflow_chunk_questions, dataflow_chunks_to_embed, toc_source_row
 from rag.svr.task_executor_refactor.raptor_service import RAPTOR_SOURCE_FIELDS, raptor_source_rows
+from rag.svr.task_executor_refactor.task_manager import TaskManager
 from rag.svr.task_executor_refactor.recording_context import timed_with_recording, get_recording_context, RecordingContext, set_recording_context, NullRecordingContext
 
 start_ts = time.time()
@@ -51,6 +51,7 @@ from common.metadata_utils import enforce_metadata_schema, metadata_extraction_e
 from rag.utils.base64_image import image2id, id2image, img_id_exists
 from rag.utils.chunk_identity import dataflow_chunk_id, mother_chunk_id, parse_chunk_id
 from rag.utils.raptor_utils import (
+    RAPTOR_LEAF_EXCLUDED_FIELDS,
     RAPTOR_TREE_BUILDER,
     collect_raptor_chunk_ids,
     collect_raptor_methods,
@@ -1443,6 +1444,12 @@ async def build_vision_points(task, binary: bytes, chunks: list[dict], vision_mo
                 if compute_global:
                     global_vector = vision_model.pool_multivector(late_vector)
                     payload[VISION_GLOBAL_VECTOR_FIELD] = global_vector
+                # Invariant 206: a page point keeps its encoder image's size; patch grounding needs it.
+                # A region or structural crop is not a page grid and carries none.
+                if unit[VISION_SCOPE_FIELD] == VISION_SCOPE_PAGE:
+                    for field in ("image_width", "image_height"):
+                        if unit.get(field):
+                            payload[field] = int(unit[field])
                 # Only region units carrying their original canonical image
                 # may forward its additive presentation metadata. Generated
                 # page/structural-child crops must not inherit a parent's view.
@@ -1508,6 +1515,14 @@ async def build_vision_points(task, binary: bytes, chunks: list[dict], vision_mo
                 "then re-index your vision-enabled documents."
             )
     return points
+
+
+def _document_disabled(doc_id) -> bool:
+    """The document's current enabled flag (status "0" = disabled)."""
+    if not doc_id:
+        return False
+    found, doc = DocumentService.get_by_id(doc_id)
+    return bool(found) and str(getattr(doc, "status", "1")) == "0"
 
 
 async def run_vision_sidecar(
@@ -1577,6 +1592,12 @@ async def run_vision_sidecar(
             raise RuntimeError(
                 "Vision RAG is enabled but no vision points were generated."
             )
+        # Fork (F-V-1): a disabled document's vision points are stored unavailable, like
+        # its text chunks (chunk_service._apply_document_availability). They were always
+        # stamped 1, so a document disabled during its parse answered through vision.
+        if _document_disabled(task.get("doc_id")):
+            for point in vision_points:
+                point["available_int"] = 0
         progress_callback(msg=f"Inserting {len(vision_points)} vision points...")
         for batch in _iter_vision_insert_batches(vision_points):
             if has_canceled(task.get("id")):
@@ -2211,7 +2232,9 @@ async def embed_dataflow_chunks(task_id, chunks, embedding_model):
     """The legacy dataflow embedding: encodes the chunks dataflow_chunks_to_embed selects from the
     full batch (they take vectors and carry none yet; a chunk that will be stored as a chunk row
     without evidence text takes none, PB-3), with the texts of the refactored executor
-    (EmbeddingUtils.prepare_texts_for_dataflow_embedding). Returns ``(token_count, vector_size)``."""
+    (EmbeddingUtils.prepare_texts_for_dataflow_embedding). Returns ``(token_count, vector_size)``.
+    Fork: no sparse vector here; ``run_dataflow`` attaches it once the stored fields exist
+    (invariant 172)."""
 
     @timeout(60)
     def batch_encode(txts):
@@ -2234,17 +2257,12 @@ async def embed_dataflow_chunks(task_id, chunks, embedding_model):
     vects = np.vstack(vects_batches) if vects_batches else np.array([])
 
     assert len(vects) == len(embedded)
-    sparse_vectors = []
-    if embedded and embedding_model.supports_sparse():
-        sparse_vectors, _ = await thread_pool_exec(embedding_model.encode_sparse, texts)
     for i, ck in enumerate(embedded):
         v = vects[i].tolist()
         ck["q_%d_vec" % len(v)] = v
         # ColPali/ColQwen PR hook:
         # dataflow outputs will need to add visual vectors here once page
         # rendering or image-region embeddings are available.
-        if sparse_vectors:
-            attach_sparse_vector(ck, sparse_vectors[i])
     return token_count, len(vects[0]) if len(vects) > 0 else 0
 
 
@@ -2338,6 +2356,7 @@ async def run_dataflow(task: dict):
             embedding_token_consumption += tokens
             get_recording_context().record("embedding_token_consumption", embedding_token_consumption)
             get_recording_context().record("vector_size", vector_size)
+            # The text sparse vector is attached below, once the stored fields exist (invariant 172).
     except TaskCanceledException:
         raise
     except Exception as e:
@@ -2379,6 +2398,10 @@ async def run_dataflow(task: dict):
         if "positions" in ck:
             add_positions(ck, ck["positions"])
             del ck["positions"]
+
+    # Invariant 172: the canonical text sparse vector, from the stored fields just set (docnm_kwd,
+    # question_kwd, content_with_weight), as the refactored dataflow and the sparse migration build it.
+    await thread_pool_exec(EmbeddingUtils.attach_sparse_vectors, chunks)
 
     if metadata:
         with DocMetadataService.document_metadata_lock(doc_id):
@@ -2662,7 +2685,8 @@ async def run_raptor_for_kb(row, kb_parser_config, chat_mdl, embd_mdl, vector_si
                 callback(msg=f"[RAPTOR] doc:{doc_id} will migrate RAPTOR summaries to {tree_builder} after insert.")
 
             chunks, skipped_chunks, without_text = raptor_source_chunks(
-                settings.retriever.chunk_list(doc_id, row["tenant_id"], [str(row["kb_id"])], fields=RAPTOR_SOURCE_FIELDS + [vctr_nm], sort_by_position=True),
+                settings.retriever.chunk_list(doc_id, row["tenant_id"], [str(row["kb_id"])], fields=RAPTOR_SOURCE_FIELDS + [vctr_nm], sort_by_position=True,
+                                              exclude_fields=RAPTOR_LEAF_EXCLUDED_FIELDS, available_only=True, retrieve_all=True),
                 vctr_nm, doc_id)
 
             if without_text > 0:
@@ -2723,7 +2747,8 @@ async def run_raptor_for_kb(row, kb_parser_config, chat_mdl, embd_mdl, vector_si
             if doc_id in skipped_doc_ids:
                 continue
             doc_chunks, doc_skipped, doc_without_text = raptor_source_chunks(
-                settings.retriever.chunk_list(doc_id, row["tenant_id"], [str(row["kb_id"])], fields=RAPTOR_SOURCE_FIELDS + [vctr_nm], sort_by_position=True),
+                settings.retriever.chunk_list(doc_id, row["tenant_id"], [str(row["kb_id"])], fields=RAPTOR_SOURCE_FIELDS + [vctr_nm], sort_by_position=True,
+                                              exclude_fields=RAPTOR_LEAF_EXCLUDED_FIELDS, available_only=True, retrieve_all=True),
                 vctr_nm, doc_id)
             chunks.extend(doc_chunks)
             skipped_chunks += doc_skipped
@@ -2817,6 +2842,13 @@ async def insert_chunks(task_id, task_tenant_id, task_dataset_id, chunks, progre
         if task_canceled:
             progress_callback(-1, msg="Task has been canceled.")
             return False
+        # RC-11 (invariant 198): a parent chunk the store refuses fails the task like a
+        # refused main chunk; it is never a silently dropped row.
+        if ret:
+            doc_engine = getattr(settings, "DOC_ENGINE", "") or "doc engine"
+            error_message = f"Insert parent chunk error: {ret}, please check log file and {doc_engine} status!"
+            progress_callback(-1, msg=error_message)
+            raise Exception(error_message)
 
     for b in range(0, len(chunks), settings.DOC_BULK_SIZE):
         doc_store_result = await thread_pool_exec(
@@ -3116,7 +3148,8 @@ async def do_handle_task(task):
         progress_callback(msg=progress_message)
 
         if task["parser_id"].lower() == "naive" and task["parser_config"].get("toc_extraction", False):
-            toc_thread = asyncio.create_task(asyncio.to_thread(build_TOC, task, chunks, progress_callback))
+            # Fork (F-T-2): a snapshot taken here; the shared row dicts change while the TOC is built.
+            toc_thread = asyncio.create_task(asyncio.to_thread(build_TOC, task, [dict(c) for c in chunks], progress_callback))
 
     chunk_count = len(set([chunk["id"] for chunk in chunks]))
     start_ts = timer()

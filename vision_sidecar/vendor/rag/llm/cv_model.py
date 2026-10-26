@@ -87,14 +87,7 @@ def _cv_chat_create_kwargs(model_name: str, gen_conf: dict | None, kwargs: dict 
     return create_kwargs
 
 
-def _no_choices_error(response) -> str:
-    """Describe a chat completion that carries no choices, with the provider's in-body error."""
-    error = (getattr(response, "model_extra", None) or {}).get("error")
-    detail = json.dumps(error, ensure_ascii=False, default=str) if error is not None else repr(response)
-    return f"provider returned no choices: {detail}"
-
-
-def _transient_retry_delay(model, error: str, attempt: int):
+def _transient_retry_delay(model, error: Exception, attempt: int):
     """Backoff before retrying ``error``, or ``None`` when it must not be retried. Uses the chat
     layer's classifier, retryable set and backoff with this model's ``max_retries``/``base_delay``
     (``LLM_MAX_RETRIES``/``LLM_BASE_DELAY``) so vision and chat calls share one retry policy."""
@@ -311,10 +304,13 @@ class Base(ABC):
                 # A gateway (OpenRouter) answers HTTP 200 with an in-body {"error": ...} and no choices
                 # when the routed provider fails; the SDK does not raise, so its own retries never see it.
                 # Name the provider's error, and retry it under the chat layer's policy when transient.
-                error = _no_choices_error(response)
+                # Classified by the in-body status code (chat_model.provider_reply_error), not its prose.
+                from rag.llm.chat_model import provider_reply_error
+
+                error = provider_reply_error(response)
                 delay = _transient_retry_delay(self, error, attempt)
                 if delay is None:
-                    raise RuntimeError(error)
+                    raise error
                 logging.warning("%s: %s — retrying in %.1fs (attempt %d/%d)", self.model_name, error, delay, attempt + 1, self.max_retries)
                 await asyncio.sleep(delay)
         except Exception as e:

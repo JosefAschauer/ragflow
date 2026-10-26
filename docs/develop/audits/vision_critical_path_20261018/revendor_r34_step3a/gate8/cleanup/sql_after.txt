@@ -1,0 +1,13 @@
+kb	COUNT(*)
+kb	0
+profile	0
+document	0
+dialog	0
+dialog_any	1
+ingestion_task	2
+id	status	kb_ids
+803d27958170481e8be62d43f88e09f3	0	["e1a25f31e0e44c0ebd2726856bae2ccd"]
+status	COUNT(*)
+COMPLETED	113
+FAILED	9
+STOPPED	2

@@ -176,6 +176,13 @@ def test_image_script_overrides_valid_looking_garbage_text_layer(
             ("en", 0.96) if script == "Latin" else ("ru", 0.93)
         ),
     )
+    # Invariant 183 (F-OCR-1): the override needs the pages to read better in the detected
+    # language; Cyrillic pixels read far better as Russian than as English.
+    monkeypatch.setattr(
+        ocr_language,
+        "_ocr_mean_confidence",
+        lambda images, pages, language: {"ru": 88.0, "en": 31.0}[language],
+    )
 
     resolved = ocr_language.resolve_ocr_language(
         pdf_path=tmp_path / "bad-text-layer.pdf",
@@ -243,3 +250,45 @@ def test_sparse_task_falls_back_to_high_resolution_document_samples(
     assert resolved.language == "ru"
     assert resolved.source == "image_script"
     assert resolved.sampled_pages == (72, 143)
+
+
+def test_an_uncorroborated_image_script_keeps_a_correct_text_layer(monkeypatch, tmp_path):
+    """Invariant 183 (F-OCR-1): OSD named Arabic on English books (one sample, confidence >= 1.0)
+    and forced Arabic OCR over a correct text layer. Pages that read better in the text layer's
+    language keep the text layer."""
+    monkeypatch.setattr(
+        ocr_language,
+        "_extract_native_text",
+        lambda *args, **kwargs: (
+            "The herbal formula is prepared by decoction and taken warm twice a day before meals.",
+            (1,),
+        ),
+    )
+    monkeypatch.setattr(ocr_language, "_detect_image_script", lambda images: ("Arabic", 1.4, (1,)))
+    monkeypatch.setattr(
+        ocr_language,
+        "_ocr_mean_confidence",
+        lambda images, pages, language: {"ar": 22.0, "en": 91.0}[language],
+    )
+
+    resolved = ocr_language.resolve_ocr_language(
+        pdf_path=tmp_path / "english-book.pdf",
+        page_images=[_image()],
+        config={"mode": "auto", "languages": [], "scan_policy": "auto"},
+        language_hint="English",
+        from_page=0,
+        to_page=1,
+    )
+
+    assert resolved.language == "en"
+    assert resolved.source == "native_text"
+    assert resolved.force_full_page_ocr is False
+
+
+def test_ocr_mean_confidence_reads_tesseract_tsv(monkeypatch):
+    tsv = "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext\n" \
+          "5\t1\t1\t1\t1\t1\t0\t0\t1\t1\t90\tgood\n5\t1\t1\t1\t1\t2\t0\t0\t1\t1\t70\tword\n4\t1\t1\t1\t1\t0\t0\t0\t1\t1\t-1\t\n"
+    seen = []
+    monkeypatch.setattr(ocr_language, "_run_tesseract", lambda image, args: seen.append(args) or (tsv, ""))
+    assert ocr_language._ocr_mean_confidence([_image()], (1,), "en") == 80.0
+    assert seen == [("-l", "eng", "--psm", "6", "tsv")]

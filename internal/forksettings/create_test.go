@@ -2,6 +2,7 @@ package forksettings
 
 import (
 	"encoding/json"
+	"errors"
 	"reflect"
 	"strings"
 	"testing"
@@ -81,8 +82,14 @@ func TestDatasetParserConfigIsIdempotent(t *testing.T) {
 	if mustJSON(t, first) != mustJSON(t, second) {
 		t.Fatalf("second run changed the config:\n%s\n%s", mustJSON(t, first), mustJSON(t, second))
 	}
-	if _, err := DatasetParserConfig("audio", nil, "m", env); err == nil {
-		t.Fatal("audio has no fork defaults (F-SET-11); want an error")
+	// F-SET-11: audio gets the base defaults; an unknown method is the
+	// fork's ValueError.
+	if audio, err := DatasetParserConfig("audio", nil, "m", env); err != nil || audio["llm_id"] != "m" || audio["vision_topk"] != json.Number("20") {
+		t.Fatalf("audio = %v, %v; want the base defaults", audio, err)
+	}
+	if _, err := DatasetParserConfig("general", nil, "m", env); !errors.Is(err, ErrUnknownChunkMethod) ||
+		!strings.Contains(err.Error(), "Unknown chunk method 'general'.") {
+		t.Fatalf("general = %v; want ErrUnknownChunkMethod with the fork's message", err)
 	}
 }
 
@@ -168,30 +175,40 @@ func decodeForTest(t *testing.T, text string) map[string]any {
 }
 
 // TestCreateDatasetBlockOrder pins create_dataset's request block
-// (dataset_api_service.py:320-348; no golden helper): language None is
-// removed; auto_metadata_config is mapped into parser_config; parser_config's
-// ext is flattened; then the ext values are set, so an admitted ext
-// parser_config arrives unflattened and an ext key wins over the body's.
+// (dataset_api_service.py:440-461; no golden helper): language None is
+// removed; the ext envelope is checked first (a refusal leaves req as it
+// is); auto_metadata_config's set fields are mapped into parser_config, and
+// a config that sets none leaves it alone (create only); parser_config's ext
+// is flattened; then the accepted ext values are set as floats.
 func TestCreateDatasetBlockOrder(t *testing.T) {
-	req := decodeForTest(t, `{"name":"a","language":null,"description":"body","parser_config":{"chunk_token_num":1,"ext":{"x":2}},
-		"auto_metadata_config":{"enabled":false,"fields":[{"name":"f","type":"string"}]}}`)
-	if err := CreateDatasetBlock(req, decodeForTest(t, `{"description":"ext"}`)); err != nil {
-		t.Fatal(err)
+	req := decodeForTest(t, `{"name":"a","language":null,"parser_config":{"chunk_token_num":1,"ext":{"x":2}},
+		"auto_metadata_config":{"metadata":[{"key":"f"}],"built_in_metadata":null}}`)
+	if refusal, err := CreateDatasetBlock(req, decodeForTest(t, `{"similarity_threshold":1}`)); refusal != "" || err != nil {
+		t.Fatal(refusal, err)
 	}
-	if got := mustJSON(t, req); got != `{"description":"ext","name":"a","parser_config":{"chunk_token_num":1,"enable_metadata":false,"metadata":[{"description":null,"examples":null,"name":"f","restrict_values":false,"type":"string"}],"x":2}}` {
+	if got := mustJSON(t, req); got != `{"name":"a","parser_config":{"chunk_token_num":1,"metadata":[{"key":"f"}],"x":2},"similarity_threshold":1.0}` {
 		t.Fatalf("req = %s", got)
 	}
 
-	req = decodeForTest(t, `{"name":"a","parser_config":{"ext":{"x":2}}}`)
-	if err := CreateDatasetBlock(req, decodeForTest(t, `{"parser_config":{"ext":{"y":3}}}`)); err != nil {
-		t.Fatal(err)
+	req = decodeForTest(t, `{"name":"a","auto_metadata_config":{"metadata":[{"key":"f"}]}}`)
+	refusal, err := CreateDatasetBlock(req, decodeForTest(t, `{"description":"ext"}`))
+	if err != nil || refusal != "'ext' may only set similarity_threshold, vector_similarity_weight; refused: description" {
+		t.Fatalf("ext refusal = %q, %v", refusal, err)
 	}
-	if got := mustJSON(t, req); got != `{"name":"a","parser_config":{"ext":{"y":3}}}` {
-		t.Fatalf("ext parser_config = %s; want it set after the flattening, unflattened", got)
+	if got := mustJSON(t, req); got != `{"auto_metadata_config":{"metadata":[{"key":"f"}]},"name":"a"}` {
+		t.Fatalf("a refused ext changed req: %s", got)
+	}
+
+	req = decodeForTest(t, `{"name":"a","auto_metadata_config":{"metadata":null,"built_in_metadata":null}}`)
+	if refusal, err := CreateDatasetBlock(req, nil); refusal != "" || err != nil {
+		t.Fatal(refusal, err)
+	}
+	if got := mustJSON(t, req); got != `{"name":"a"}` {
+		t.Fatalf("an auto_metadata_config without fields = %s; want no parser_config", got)
 	}
 
 	req = decodeForTest(t, `{"name":"a","language":"English"}`)
-	if err := CreateDatasetBlock(req, nil); err != nil || req["language"] != "English" {
+	if _, err := CreateDatasetBlock(req, nil); err != nil || req["language"] != "English" {
 		t.Fatalf("a set language = %v, %v", req["language"], err)
 	}
 }

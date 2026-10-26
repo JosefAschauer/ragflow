@@ -1,0 +1,53 @@
+[0;32m=== RAGFlow Go Server Build Script ===[0m
+
+[1;33m>>> Checking go dependencies[0m
+✓ Required tools are available
+
+[1;33m>>> Checking ONNX Runtime version consistency[0m
+[0;32m✓ ONNX Runtime native version consistent: 1.29.0[0m
+
+[1;33m>>> Running Go tests[0m
+check if the cl100k_base BPE table exists at /src/ragflow_deps/cl100k_base.tiktoken
+  cl100k_base.tiktoken → /src/ragflow_deps/cl100k_base.tiktoken (already present)
+
+[1;33m>>> Checking office_oxide native library[0m
+check if dep office_oxide exists in /home/alice/ragflow-native-libs/office_oxide or /opt/ragflow-native-libs/office_oxide
+  office_oxide → /home/alice/ragflow-native-libs/office_oxide (user cache)
+✓ office_oxide v0.1.12 native library found at /home/alice/ragflow-native-libs/office_oxide
+check if dep pdfium-static exists in /home/alice/ragflow-native-libs/pdfium-static or /opt/ragflow-native-libs/pdfium-static
+  pdfium-static → /home/alice/ragflow-native-libs/pdfium-static (user cache)
+  pdfium (static) → /home/alice/ragflow-native-libs/pdfium-static
+check if dep pdf_oxide exists in /home/alice/ragflow-native-libs/pdf_oxide or /opt/ragflow-native-libs/pdf_oxide
+  pdf_oxide → /home/alice/ragflow-native-libs/pdf_oxide (user cache)
+  pdf_oxide (static) → /home/alice/ragflow-native-libs/pdf_oxide
+check if dep onnxruntime exists in /home/alice/ragflow-native-libs/onnxruntime or /opt/ragflow-native-libs/onnxruntime
+  onnxruntime → /home/alice/ragflow-native-libs/onnxruntime (user cache)
+  (no local onnxruntime-v1.29.0-linux-x86_64.zip; skipping sha256 check — CI seed assumed authoritative)
+✓ onnxruntime v1.29.0 static lib verified under /home/alice/ragflow-native-libs/onnxruntime/static_lib
+  onnxruntime (static) → /home/alice/ragflow-native-libs/onnxruntime/static_lib
+CGO_CFLAGS:   -I/home/alice/ragflow-native-libs/office_oxide/include/office_oxide_c
+CGO_LDFLAGS:  /home/alice/ragflow-native-libs/office_oxide/lib/v0.1.12/liboffice_oxide.a /home/alice/ragflow-native-libs/pdfium-static/lib/libpdfium.a             /home/alice/ragflow-native-libs/pdfium-static/lib/libc++.a             /home/alice/ragflow-native-libs/pdfium-static/lib/libc++abi.a             -fuse-ld=lld -Wl,--allow-multiple-definition /home/alice/ragflow-native-libs/pdf_oxide/lib/linux_amd64/v0.3.73/libpdf_oxide.a -Wl,--undefined=OrtGetApiBase -Wl,--dynamic-list=/src/.cache/ort_dynamic_list.txt  /home/alice/ragflow-native-libs/onnxruntime/static_lib/v1.29.0-2da6c6ac8165a16e/libonnxruntime.a -lstdc++ -lm -lpthread -ldl -lrt -lgcc_s -lutil -lc
+--- FAIL: TestGoldenCases (0.11s)
+    --- FAIL: TestGoldenCases/update_dataset_ext_+_auto_metadata_config_block/validated_auto_metadata_config:_metadata_mapped (0.00s)
+        golden_test.go:233: mismatch
+             got: {"parser_config":{}}
+            want: {"parser_config":{"metadata":[{"key":"k1","type":"string"}]}}
+    --- FAIL: TestGoldenCases/update_dataset_ext_+_auto_metadata_config_block/validated_auto_metadata_config_over_a_body_parser_config (0.00s)
+        golden_test.go:233: mismatch
+             got: {"parser_config":{"chunk_token_num":256,"metadata":{"properties":{},"type":"object"}}}
+            want: {"parser_config":{"built_in_metadata":[{"key":"k1","type":"string"}],"chunk_token_num":256,"metadata":[{"key":"k1","type":"string"}]}}
+    --- FAIL: TestGoldenCases/update_dataset_ext_+_auto_metadata_config_block/auto_metadata_config_with_built_in_metadata_only:_metadata_kept (0.00s)
+        golden_test.go:233: mismatch
+             got: {"parser_config":{"metadata":[{"key":"old"}]}}
+            want: {"parser_config":{"built_in_metadata":[{"key":"k1","type":"string"}],"metadata":[{"key":"old"}]}}
+    --- FAIL: TestGoldenCases/update_dataset_ext_+_auto_metadata_config_block/auto_metadata_config_with_fields_and_enabled (0.00s)
+        golden_test.go:233: mismatch
+             got: {"parser_config":{"enabled":false,"fields":[{"description":"d","name":"k1","type":"string"},{"name":"k2"}]}}
+            want: {"parser_config":{}}
+    --- FAIL: TestGoldenCases/update_dataset_ext_+_auto_metadata_config_block/auto_metadata_config_with_ext_values (0.00s)
+        golden_test.go:233: mismatch
+             got: {"parser_config":{},"vector_similarity_weight":0.3}
+            want: {"parser_config":{"metadata":[{"key":"k1","type":"string"}]},"vector_similarity_weight":0.3}
+FAIL
+FAIL	ragflow/internal/forksettings	0.113s
+FAIL

@@ -1,0 +1,1 @@
+        consistent = "" not in vision_ids and len(vision_ids) == 1

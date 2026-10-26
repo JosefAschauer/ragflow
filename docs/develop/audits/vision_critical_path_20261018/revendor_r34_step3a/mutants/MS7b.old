@@ -1,0 +1,1 @@
+    def patch_layout(self, width, height, n_patches):

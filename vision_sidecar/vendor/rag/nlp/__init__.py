@@ -17,7 +17,6 @@
 import copy
 import json
 import logging
-import random
 import re
 from collections import Counter, defaultdict
 from enum import Enum
@@ -360,8 +359,14 @@ BULLET_PATTERN = [
 
 
 def random_choices(arr, k):
+    """k evenly spaced items of arr (kept name for callers).
+
+    Fork (F-D6-2): a deterministic stride sample. random.choices made the same document
+    parse differently between runs (language checks in book.py and qa.py)."""
     k = min(len(arr), k)
-    return random.choices(arr, k=k)
+    if k <= 0:
+        return []
+    return [arr[(i * len(arr)) // k] for i in range(k)]
 
 
 def not_bullet(line):

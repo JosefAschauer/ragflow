@@ -13,10 +13,12 @@
 #  See the License for the specific language governing permissions and
 #  limitations under the License.
 #
+import contextvars
 import json
 import logging
 import math
 import re
+import sys
 import threading
 import time
 from copy import deepcopy
@@ -27,6 +29,7 @@ from functools import partial
 from rag.nlp import rag_tokenizer, query
 import numpy as np
 from common.doc_store.doc_store_base import MatchDenseExpr, FusionExpr, MatchMultiVectorExpr, MatchSparseExpr, OrderByExpr, DocStoreConnection
+from common.liveness import reports_liveness
 from rag.utils.sparse_vector import SPARSE_VECTOR_NAME, dense_vector_field_name
 from rag.utils.text_lexical import TEXT_LEXICAL_VECTOR_NAME, build_text_lexical_query
 from rag.utils.vision_rag import (
@@ -76,6 +79,39 @@ def build_fusion_expr(topn: int, vector_similarity_weight: float = 0.3) -> Fusio
 
 def index_name(uid):
     return f"ragflow_{uid}"
+
+
+# RC-21 (invariant 197): a rerank call that fails falls back to the fused order; the
+# fallback is recorded on the request so the response can carry a marker. The record
+# is request-scoped (settings.retriever is one shared Dealer): an entry point opens a
+# fresh list with begin_rerank_fallback_record() and closes it with the token. The
+# default is None, so a caller that opened no record (the chat path today) collects
+# nothing and nothing leaks between requests.
+rerank_fallback_records: contextvars.ContextVar = contextvars.ContextVar("ragflow_rerank_fallback_records", default=None)
+
+
+def begin_rerank_fallback_record() -> contextvars.Token:
+    """Open a fresh per-request fallback record; pass the token to ``end_rerank_fallback_record``."""
+    return rerank_fallback_records.set([])
+
+
+def end_rerank_fallback_record(token: contextvars.Token) -> None:
+    rerank_fallback_records.reset(token)
+
+
+def rerank_fallbacks() -> list[dict]:
+    """The fallbacks recorded on the current request, ``[{"kind", "error"}, ...]``; ``[]`` when none."""
+    return list(rerank_fallback_records.get() or ())
+
+
+def _record_rerank_fallback(kind: str, exc: BaseException) -> None:
+    records = rerank_fallback_records.get()
+    if records is not None:
+        records.append({"kind": kind, "error": str(exc)})
+
+
+class VisionSettingsConflict(ValueError):
+    """Vision-enabled datasets in one retrieval disagree on their vision settings (F-Q-4)."""
 
 
 class Dealer:
@@ -433,12 +469,21 @@ class Dealer:
             return None, None, None
 
         parser_configs = [kb.parser_config for kb in enabled_kbs]
-        vision_ids = {cfg.get("vision_retrieval_id") for cfg in parser_configs if cfg.get("vision_retrieval_id")}
+        # A model is named by vision_retrieval_id or, for legacy configs, tenant_vision_retrieval_id
+        # (_resolve_vision_model_config accepts either).
+        vision_ids = {str(cfg.get("vision_retrieval_id") or cfg.get("tenant_vision_retrieval_id") or "") for cfg in parser_configs}
+        if "" in vision_ids:
+            raise VisionSettingsConflict("A selected dataset has Vision RAG enabled but no vision retrieval model.")
         sparse_modes = {vision_sparse_mode(cfg) for cfg in parser_configs}
         sparse_model_ids = {vision_sparse_model_id(cfg) or "" for cfg in parser_configs}
-        if len(vision_ids) != 1 or len(sparse_modes) > 1 or len(sparse_model_ids) > 1:
-            logging.warning("Skip Vision RAG because selected KBs use inconsistent vision settings.")
-            return None, None, None
+        if len(vision_ids) > 1 or len(sparse_modes) > 1 or len(sparse_model_ids) > 1:
+            # Fork (F-Q-4): refuse instead of silently answering text-only. One query
+            # vector cannot serve collections encoded by different vision models.
+            raise VisionSettingsConflict(
+                "The selected datasets cannot be searched together: their Vision RAG settings differ "
+                f"(vision models {sorted(vision_ids) or ['<none>']}, sparse modes {sorted(sparse_modes)}, "
+                f"sparse models {sorted(sparse_model_ids)}). Use datasets with the same vision settings."
+            )
 
         parser_config = parser_configs[0]
         tenant_id = enabled_kbs[0].tenant_id
@@ -611,7 +656,7 @@ class Dealer:
 
         vision_candidates = to_candidates(vision_res, "vision") if vision_res else []
         vision_candidates = await self._expand_visual_neighbors(
-            vision_candidates, tenant_ids, kb_ids, parser_config, prefer_regions=prefer_regions
+            vision_candidates, tenant_ids, kb_ids, parser_config, prefer_regions=prefer_regions, doc_ids=doc_ids
         )
         return vision_candidates, sparse_candidates, query_multivector
 
@@ -623,6 +668,7 @@ class Dealer:
         parser_config: dict,
         *,
         prefer_regions: bool,
+        doc_ids: list[str] | None = None,
     ) -> list[dict]:
         """Visual-graph neighbor expansion (slice 2, opt-in, rank-native).
 
@@ -652,6 +698,7 @@ class Dealer:
                 VISUALLY_SIMILAR_REL,
                 figure_node_name,
                 neighbor_point_ids,
+                parse_figure_node_name,
             )
 
             payloads = [dict(c.get("payload") or {}, id=c.get("id")) for c in candidates]
@@ -670,10 +717,24 @@ class Dealer:
                         "important_kwd": [VISUALLY_SIMILAR_REL],
                         field: names,
                     },
-                    index_name(tenant_ids[0]) if isinstance(tenant_ids, list) else index_name(tenant_ids),
+                    [index_name(tid) for tid in tenant_ids] if isinstance(tenant_ids, list) else index_name(tenant_ids),
                     kb_ids,
                 )
                 relations.extend((res.field or {}).get(rid) or {} for rid in res.ids)
+            if doc_ids is not None:
+                # Fork (F-Q-16): a document restriction is a scope contract. Drop edges to
+                # figures outside it BEFORE choosing neighbours, so the slot is refilled
+                # from in-scope edges (figure node names carry their doc id).
+                allowed_docs = set(doc_ids)
+
+                def _in_scope(name) -> bool:
+                    parsed = parse_figure_node_name(str(name or ""))
+                    return parsed is not None and parsed[0] in allowed_docs
+
+                relations = [
+                    rel for rel in relations
+                    if _in_scope(rel.get("from_entity_kwd")) and _in_scope(rel.get("to_entity_kwd"))
+                ]
             if not relations:
                 return candidates
 
@@ -692,6 +753,9 @@ class Dealer:
             for pid in neighbor_ids:
                 chunk = fetched.get(pid)
                 if not chunk or chunk.get("vision_context_only_b") is True:
+                    continue
+                if doc_ids is not None and chunk.get("doc_id") not in allowed_docs:  # F-Q-16 guard: fetched by id
+                    logging.warning("visual_graph: dropped neighbor %s outside the requested documents", pid)
                     continue
                 if is_navigation_chunk(chunk):  # invariant 160: fetched by id, bypasses the store filter
                     logging.info("visual_graph: skipped navigation neighbor %s", pid)
@@ -788,6 +852,34 @@ class Dealer:
         )
         return reranked_candidates + skipped_candidates
 
+    @staticmethod
+    def _set_query_language(kb_ids: list[str]) -> None:
+        """Fork (F-Q-14): tokenise the query in the datasets' language, as ingest did.
+
+        The setting is per context (rag_tokenizer, F-Q-15), so it applies to this
+        request only. Datasets of different languages keep the English default and log
+        it: one query string has one tokenisation.
+        """
+        if not kb_ids:
+            return
+        from api.db.services.knowledgebase_service import KnowledgebaseService
+
+        languages = {str(getattr(kb, "language", "") or "") for kb in KnowledgebaseService.get_by_ids(kb_ids)}
+        if len(languages) > 1:
+            logging.warning("Retrieval over datasets of different languages %s: query tokenised with the English default.", sorted(languages))
+            rag_tokenizer.tokenizer.set_language(None)
+            return
+        rag_tokenizer.tokenizer.set_language(next(iter(languages), None))
+
+    @staticmethod
+    def _payload_int(payload: dict, key: str) -> int:
+        """A numeric payload field as int, 0 when absent or not numeric. get_fields
+        returns stored scalars as strings, so a direct comparison with 0 would raise."""
+        try:
+            return int(float(payload.get(key) or 0))
+        except (TypeError, ValueError):
+            return 0
+
     async def _ground_page_candidates(
         self,
         candidates: list[dict],
@@ -796,23 +888,31 @@ class Dealer:
         kb_ids: list[str],
         max_ground: int = 5,
         parser_config: dict | None = None,
+        patch_layout=None,
     ) -> list[dict]:
         """Run patch-to-structure IoU grounding on top page-level vision candidates.
 
         For each page candidate (not already a region), retrieves the full
         vision_late multivector and computes per-patch relevance to find the
         focus region.  Adds 'grounded_bbox' to the candidate payload when found.
+
+        Invariant 206: ``patch_layout(width, height, num_tokens)`` is the query
+        model's exact patch layout (``PatchLayout`` or None). Without one a page
+        is not grounded: a guessed grid shears the box across the page.
         """
         from rag.utils.patch_grounding import ground_patches_to_region
-        from rag.utils.vision_rag import vision_iou_threshold, vision_patch_percentile
+        from rag.utils.vision_rag import vision_patch_percentile
 
         page_candidates = [
             c for c in candidates
             if str(c["payload"].get(VISION_SCOPE_FIELD, "")).strip().lower() != "region"
-            and c["payload"].get("image_width", 0) > 0
-            and c["payload"].get("image_height", 0) > 0
+            and self._payload_int(c["payload"], "image_width") > 0
+            and self._payload_int(c["payload"], "image_height") > 0
         ][:max_ground]
         if not page_candidates or query_multivector is None:
+            return candidates
+        if patch_layout is None:
+            logging.info("Patch grounding: 0/%d page candidates grounded, no patch layout for the vision model", len(page_candidates))
             return candidates
 
         query_mv = np.asarray(query_multivector, dtype=np.float32)
@@ -836,13 +936,14 @@ class Dealer:
                     cname,
                 )
                 vectors_map.update(batch)
-            except Exception:
-                pass
+            except Exception as exc:
+                logging.warning("Patch grounding: vision vectors could not be read from %s: %s", cname, exc)
 
         if not vectors_map:
             return candidates
 
         grounded = 0
+        no_layout = 0
         for candidate in page_candidates:
             vec_data = vectors_map.get(candidate["id"])
             if vec_data is None:
@@ -853,32 +954,26 @@ class Dealer:
             doc_mv = np.asarray(late_vec, dtype=np.float32)
             if doc_mv.ndim != 2:
                 continue
-            img_w = int(candidate["payload"].get("image_width", 0))
-            img_h = int(candidate["payload"].get("image_height", 0))
+            img_w = self._payload_int(candidate["payload"], "image_width")
+            img_h = self._payload_int(candidate["payload"], "image_height")
+            layout = patch_layout(img_w, img_h, doc_mv.shape[0])
+            if layout is None:
+                no_layout += 1
+                continue
 
-            # Gather parser regions from the same page via position_int on region candidates
-            page_num = (candidate["payload"].get("page_num_int") or [None])[0]
-            parser_regions = []
-            if page_num is not None:
-                for other in candidates:
-                    if str(other["payload"].get(VISION_SCOPE_FIELD, "")).strip().lower() == "region":
-                        other_pages = other["payload"].get("page_num_int") or []
-                        if page_num in other_pages:
-                            for pos in other["payload"].get("position_int") or []:
-                                if isinstance(pos, (list, tuple)) and len(pos) >= 5 and int(pos[0]) == page_num:
-                                    parser_regions.append((int(pos[1]), int(pos[3]), int(pos[2]), int(pos[4])))
-
+            # Invariant 206: no snapping to parser regions. Region position_int is in PDF points of the untrimmed
+            # page while page images can be trimmed (RC-28 design §12); the box rule was measured without it (§13).
             bbox = ground_patches_to_region(
-                query_mv, doc_mv, img_w, img_h, parser_regions or None,
-                iou_threshold=vision_iou_threshold(parser_config),
+                query_mv, doc_mv, img_w, img_h, layout,
                 percentile=vision_patch_percentile(parser_config),
             )
             if bbox is not None:
                 candidate["payload"]["grounded_bbox"] = list(bbox)
                 grounded += 1
 
-        if grounded:
-            logging.info("Patch grounding: localized %d/%d page candidates", grounded, len(page_candidates))
+        if grounded or no_layout:
+            logging.info("Patch grounding: localized %d/%d page candidates, %d without a patch layout",
+                         grounded, len(page_candidates), no_layout)
         return candidates
 
     async def _fetch_text_chunks_by_ids(self, tenant_ids: list[str], kb_ids: list[str], chunk_ids: list[str], vector_column: str | None = None):
@@ -1684,7 +1779,8 @@ class Dealer:
                 logging.debug("{} SIM: {}".format(pieces_[i], mx))
                 if mx < thr:
                     continue
-                cites[idx[i]] = list(set([str(ii) for ii in range(len(chunk_v)) if sim[ii] > mx]))[:4]
+                # Chunk order; a set made which four ties survive depend on the hash seed.
+                cites[idx[i]] = [str(ii) for ii in range(len(chunk_v)) if sim[ii] > mx][:4]
             thr *= 0.8
 
         res = ""
@@ -2157,6 +2253,7 @@ class Dealer:
                     "endpoint to restore consistent mode selection.",
                     exc,
                 )
+                _record_rerank_fallback("multimodal", exc)
                 return candidates
             finally:
                 # Best-effort cleanup of any PIL Image objects we loaded.
@@ -2194,6 +2291,7 @@ class Dealer:
                     "Post-fusion cross-encoder rerank failed (%s); falling back to RRF order.",
                     exc,
                 )
+                _record_rerank_fallback("cross_encoder", exc)
                 return candidates
 
         # F12: collect raw cross-encoder scores, then min-max normalize them
@@ -2367,6 +2465,7 @@ class Dealer:
                 vision_candidates, query_mv, tenant_ids, kb_ids,
                 max_ground=ground_topk,
                 parser_config=vision_parser_config,
+                patch_layout=getattr(vision_bundle, "patch_layout", None),
             )
         # Invariant 157: GROUP points never vote in RRF. They are excluded store-side in
         # `_vision_branch_candidates`; this guard drops any that still arrive on either
@@ -2441,6 +2540,8 @@ class Dealer:
                 candidate["ranked_chunk"] = ranked_chunk
         return fused_candidates
 
+    # Invariant 199: a retrieval is a unit of silent work for a streaming chat producer.
+    @reports_liveness
     async def retrieval(
             self,
             question,
@@ -2487,6 +2588,7 @@ class Dealer:
         _ = trace_id  # accepted for caller compat (async_ask); post-fusion path does not thread it
         if not question:
             return ranks
+        self._set_query_language(kb_ids)
 
         # Candidate budget, most explicit wins: the caller's `rerank_candidates_count`
         # (chat and search pass the dialog / search-app setting, invariant 151d); else,
@@ -2777,18 +2879,25 @@ class Dealer:
                    offset=0,
                    fields=["docnm_kwd", "content_with_weight", "img_id"],
                    sort_by_position: bool = False,
-                   retrieve_all: bool = False):
+                   retrieve_all: bool = False,
+                   exclude_fields: tuple[str, ...] = (),
+                   available_only: bool = False):
         """Return chunks for a document.
 
         By default, preserve the historical max_count cap. When retrieve_all is
         True, keep paging until the doc store returns fewer rows than requested.
+        ``exclude_fields`` / ``available_only`` (fork, F-R-3) are opt-in: RAPTOR
+        leaves exclude the TOC row and earlier summaries, and skip disabled rows.
         """
         # Exclude tier1 artifact-group GROUP points (RFC §5, slice 5b-2b): every
         # chunk_list consumer (RAPTOR, GraphRAG, agentic full-document, PageIndex)
         # is doc-scoped and must treat a GROUP as a derived artifact, never a
         # source chunk. Only artifact_group_kind — NOT compile_kwd, which these
         # callers deliberately still see today. Inert until GROUP points exist.
-        condition = {"doc_id": doc_id, "must_not": {"exists": "artifact_group_kind"}}
+        excluded = ["artifact_group_kind", *exclude_fields]
+        condition = {"doc_id": doc_id, "must_not": {"exists": excluded if exclude_fields else "artifact_group_kind"}}
+        if available_only:
+            condition["available_int"] = 1
 
         fields_set = set(fields or [])
         if sort_by_position:
@@ -2805,6 +2914,10 @@ class Dealer:
 
         res = []
         bs = 128
+        if retrieve_all and settings.DOC_ENGINE_QDRANT:
+            # Fork (F-R-3 review): a Qdrant search without match expressions scrolls the whole
+            # document and slices one page, so offset paging reads ~N²/bs points. Ask once.
+            bs = sys.maxsize
         p = offset
         while retrieve_all or p < max_count:
             limit = bs if retrieve_all else min(bs, max_count - p)
@@ -2820,6 +2933,11 @@ class Dealer:
             if chunk_count == 0 or chunk_count < limit:
                 break
             p += limit
+        else:
+            # Fork (F-R-3): the cap is never silent. The loop ended on max_count with the
+            # last page full, so the document may have more chunks than were returned.
+            if not retrieve_all and len(res) >= max_count - offset:
+                logging.warning("chunk_list: doc %s truncated at max_count=%d (more chunks may exist)", doc_id, max_count)
         return res
 
     def all_tags(self, tenant_id: str, kb_ids: list[str], S=1000):
@@ -2929,6 +3047,24 @@ class Dealer:
         # Idempotent: chunks annotated by retrieval() are skipped; only TOC-added members are looked up.
         return await self.annotate_group_displays(chunks, kb_ids)
 
+    def _get_parent_chunk(self, chunk_id: str, idx_nms: list[str], kb_ids: list[str]):
+        """Fork (F-Q-10): the parent from the first tenant index that has it. A failing
+        later index (e.g. a tenant without a collection) does not hide a parent found in
+        another; if no index answers and one failed, the first error is raised."""
+        first_error = None
+        for nm in idx_nms:
+            try:
+                found = self.dataStore.get(chunk_id, nm, kb_ids)
+            except Exception as exc:
+                logging.warning("retrieval_by_children: parent %s lookup in %s failed: %s", chunk_id, nm, exc)
+                first_error = first_error or exc
+                continue
+            if found is not None:
+                return found
+        if first_error is not None:
+            raise first_error
+        return None
+
     def retrieval_by_children(self, chunks: list[dict], tenant_ids: list[str]):
         if not chunks:
             return []
@@ -2950,7 +3086,10 @@ class Dealer:
             chunks = []
 
         for id, cks in mom_chunks.items():
-            chunk = self.dataStore.get(id, idx_nms[0], [ck["kb_id"] for ck in cks])
+            # Fork (F-Q-10): a parent lives in its own tenant's collection; look in each
+            # tenant's index in request order (one lookup for a single-tenant request).
+            kb_ids = [ck["kb_id"] for ck in cks]
+            chunk = self._get_parent_chunk(id, idx_nms, kb_ids)
             if chunk is None:
                 logging.warning(
                     "Parent chunk '%s' not found in the index; falling back to %d child chunk(s).",

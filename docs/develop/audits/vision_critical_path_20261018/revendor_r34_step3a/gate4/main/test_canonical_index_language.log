@@ -1,0 +1,17 @@
+test_a_fresh_index_process_is_english (test_canonical_index_language.LanguageAdapterTests.test_a_fresh_index_process_is_english) ... ok
+test_an_absent_language_keeps_the_previous_state_as_the_fork (test_canonical_index_language.LanguageAdapterTests.test_an_absent_language_keeps_the_previous_state_as_the_fork) ... ok
+test_an_unsupported_language_keeps_the_state_english_in_a_fresh_process (test_canonical_index_language.LanguageAdapterTests.test_an_unsupported_language_keeps_the_state_english_in_a_fresh_process) ... ok
+test_sparse_follows_the_task_language (test_canonical_index_language.LanguageAdapterTests.test_sparse_follows_the_task_language) ... ok
+test_text_lexical_follows_the_task_language (test_canonical_index_language.LanguageAdapterTests.test_text_lexical_follows_the_task_language) ... ok
+test_the_fixture_is_german_and_its_vectors_differ_by_language (test_canonical_index_language.LanguageAdapterTests.test_the_fixture_is_german_and_its_vectors_differ_by_language) ... ok
+test_the_language_is_set_before_embedding (test_canonical_index_language.LanguageAdapterTests.test_the_language_is_set_before_embedding) ... ok
+test_an_empty_range_sets_no_language (test_canonical_index_language.SetterTests.test_an_empty_range_sets_no_language) ... ok
+test_the_adapter_is_the_only_setter_in_the_sidecar (test_canonical_index_language.SetterTests.test_the_adapter_is_the_only_setter_in_the_sidecar) ... ok
+test_the_refactored_executor_tokenises_with_a_language_only_in_artifact_enrichment (test_canonical_index_language.SetterTests.test_the_refactored_executor_tokenises_with_a_language_only_in_artifact_enrichment) ... ok
+test_the_task_language_is_set_once_before_embedding (test_canonical_index_language.SetterTests.test_the_task_language_is_set_once_before_embedding) ... ok
+test_the_vendored_setters_are_the_parsers_and_the_legacy_executor (test_canonical_index_language.SetterTests.test_the_vendored_setters_are_the_parsers_and_the_legacy_executor) ... ok
+
+----------------------------------------------------------------------
+Ran 12 tests in 85.058s
+
+OK

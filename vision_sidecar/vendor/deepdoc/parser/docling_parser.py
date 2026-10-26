@@ -81,6 +81,25 @@ class _BBox:
     y1: float
 
 
+def _raise_unless_complete(status, errors, from_page, to_page) -> None:
+    """Fork (F-D6-1): Docling returns PARTIAL_SUCCESS without raising (pages it could not
+    convert are simply missing), and indexing that as a complete parse silently loses pages.
+    Anything but success fails the task. The message names no invalid-input wording, so
+    naive.by_docling re-raises it instead of falling back to another parser."""
+    if status is None:
+        return
+    value = str(getattr(status, "value", status)).strip().lower()
+    if value == "success":
+        return
+    pages = f" for pages {from_page + 1}-{to_page}" if from_page is not None and to_page is not None else ""
+    details = "; ".join(
+        str(err.get("error_message", err) if isinstance(err, dict) else getattr(err, "error_message", err))
+        for err in (errors or [])
+    )[:500]
+    raise RuntimeError(f"[Docling] conversion {value}{pages}: {details or 'no error details'}. "
+                       "Re-parse, or use a smaller task page size if a page exhausted memory.")
+
+
 def _extract_bbox_from_prov(item, prov_attr: str = "prov") -> Optional[_BBox]:
     prov = getattr(item, prov_attr, None)
     if not prov:
@@ -520,7 +539,6 @@ class DoclingParser(RAGFlowPdfParser):
         self.page_from = 0
         self.page_to = 10_000
         self.outlines = []
-        self.ocr_provenance: dict[str, Any] = {}
         self.docling_server_url = (docling_server_url or "").rstrip("/")
         self.request_timeout = request_timeout
 
@@ -1266,6 +1284,8 @@ class DoclingParser(RAGFlowPdfParser):
 
         if response_json is None:
             raise RuntimeError("[Docling] remote convert failed: " + " | ".join(errors))
+        if isinstance(response_json, dict) and "status" in response_json:
+            _raise_unless_complete(response_json.get("status"), response_json.get("errors"), None, None)
 
         sections: list[tuple[str, ...]] = []
         tables = []
@@ -1393,7 +1413,6 @@ class DoclingParser(RAGFlowPdfParser):
                 except Exception:
                     pass
             raise
-        self.ocr_provenance = ocr_resolution.to_dict()
         if callback:
             callback(
                 0.08,
@@ -1496,6 +1515,7 @@ class DoclingParser(RAGFlowPdfParser):
                 from_page=from_page,
                 to_page=to_page,
             )
+            _raise_unless_complete(getattr(conv_res, "status", None), getattr(conv_res, "errors", None), from_page, to_page)
             doc = conv_res.document
             if callback:
                 callback(

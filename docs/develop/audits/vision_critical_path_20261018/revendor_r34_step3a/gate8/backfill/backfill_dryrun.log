@@ -1,0 +1,19 @@
+WARNING:root:Fail to load wordnet.ensure_loaded()
+WARNING:root:Redis can't be connected. Error: 'host'
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+PREFLIGHT qdrant=http://qdrant-go:6333 minio_host=minio-go:9000 bucket=ragflow-go prefix='' storage=RAGFlowMinio doc_engine=qdrant
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+PREFLIGHT ok: ragflow_18ae692a25c011f0b40b0242ac140007_e1a25f31e0e44c0ebd2726856bae2ccd_vision present among 15 lab collections
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+ragflow_18ae692a25c011f0b40b0242ac140007_e1a25f31e0e44c0ebd2726856bae2ccd_vision: {'page_points': 9, 'would_write': 9}
+  sample ragflow_18ae692a25c011f0b40b0242ac140007_e1a25f31e0e44c0ebd2726856bae2ccd_vision 86436c798444466a e1a25f31e0e44c0ebd2726856bae2ccd-86436c798444466a 943 1355
+  sample ragflow_18ae692a25c011f0b40b0242ac140007_e1a25f31e0e44c0ebd2726856bae2ccd_vision 72f9f0a4cf4c2921 e1a25f31e0e44c0ebd2726856bae2ccd-72f9f0a4cf4c2921 930 1355
+  sample ragflow_18ae692a25c011f0b40b0242ac140007_e1a25f31e0e44c0ebd2726856bae2ccd_vision 8937fb14b435dc68 e1a25f31e0e44c0ebd2726856bae2ccd-8937fb14b435dc68 943 1355
+  sample ragflow_18ae692a25c011f0b40b0242ac140007_e1a25f31e0e44c0ebd2726856bae2ccd_vision fd3e2815ec6f7a6e e1a25f31e0e44c0ebd2726856bae2ccd-fd3e2815ec6f7a6e 943 1355
+  sample ragflow_18ae692a25c011f0b40b0242ac140007_e1a25f31e0e44c0ebd2726856bae2ccd_vision 3f90d4b78df3060f e1a25f31e0e44c0ebd2726856bae2ccd-3f90d4b78df3060f 943 1356
+  sample ragflow_18ae692a25c011f0b40b0242ac140007_e1a25f31e0e44c0ebd2726856bae2ccd_vision f16275bf2514691f e1a25f31e0e44c0ebd2726856bae2ccd-f16275bf2514691f 943 1355
+  sample ragflow_18ae692a25c011f0b40b0242ac140007_e1a25f31e0e44c0ebd2726856bae2ccd_vision 1088d76c3b36af71 e1a25f31e0e44c0ebd2726856bae2ccd-1088d76c3b36af71 943 1355
+  sample ragflow_18ae692a25c011f0b40b0242ac140007_e1a25f31e0e44c0ebd2726856bae2ccd_vision 19488e19ae609ab4 e1a25f31e0e44c0ebd2726856bae2ccd-19488e19ae609ab4 943 1355
+  sample ragflow_18ae692a25c011f0b40b0242ac140007_e1a25f31e0e44c0ebd2726856bae2ccd_vision 11346bf084bb666f e1a25f31e0e44c0ebd2726856bae2ccd-11346bf084bb666f 943 1356
+TOTAL: {'page_points': 9, 'would_write': 9}

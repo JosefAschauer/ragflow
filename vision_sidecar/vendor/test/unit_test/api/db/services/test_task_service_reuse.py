@@ -44,7 +44,7 @@ def test_queue_tasks_gates_task_reuse_on_vision(monkeypatch):
     no-call contract): the reuse loop must be guarded by the vision gate."""
     from api.db.services import task_service
 
-    src = inspect.getsource(task_service.queue_tasks)
+    src = inspect.getsource(task_service._queue_tasks)  # the body; queue_tasks wraps it (F-L-8)
     # The reuse call must exist (upstream optimization stays for text docs)...
     assert "reuse_prev_task_chunks(" in src
     # ...and must be reachable only behind the vision gate.

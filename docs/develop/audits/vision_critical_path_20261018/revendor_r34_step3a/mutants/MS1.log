@@ -1,0 +1,18 @@
+test_create_full_dump_with_aliases_and_defaults (test_canonical_validate.ValidateWorkerTests.test_create_full_dump_with_aliases_and_defaults)
+dataset_api.py:149-158: every field default is filled; parser_config holds only the sent keys (F-SET-15), ... FAIL
+
+======================================================================
+FAIL: test_create_full_dump_with_aliases_and_defaults (test_canonical_validate.ValidateWorkerTests.test_create_full_dump_with_aliases_and_defaults)
+dataset_api.py:149-158: every field default is filled; parser_config holds only the sent keys (F-SET-15),
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_canonical_validate.py", line 314, in test_create_full_dump_with_aliases_and_defaults
+    self.assertEqual(dump["parser_config"], {"chunk_token_num": 256, "raptor": {"use_raptor": True}})
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: {'auto_keywords': 0, 'auto_questions': 0, '[3600 chars]None} != {'chunk_token_num': 256, 'raptor': {'use_raptor': True}}
+Diff is 4971 characters long. Set self.maxDiff to None to see it.
+
+----------------------------------------------------------------------
+Ran 1 test in 4.282s
+
+FAILED (failures=1)

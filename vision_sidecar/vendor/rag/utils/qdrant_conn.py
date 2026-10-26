@@ -60,6 +60,49 @@ METADATA_INDEX_PREFIX = "ragflow_doc_meta_"
 DEFAULT_TEXT_TOKENIZER = "multilingual"
 TEXT_INDEX_FIELDS = ("content_with_weight",)
 VECTOR_FIELD_RE = re.compile(r"q_(\d+)_vec$")
+# Invariant 200 (Go-lab register RC-10): payload indexes for the filter keys the retrieval legs, the section walk and
+# artifact enrichment use, as (field, PayloadSchemaType name). `available_int` is filtered by range, so it is an
+# integer index. Created with a NEW collection; existing collections get them from
+# scripts/ensure_qdrant_filter_indexes.py (operator decision D-B2), never on a request.
+TEXT_FILTER_INDEX_FIELDS = (
+    ("kb_id", "KEYWORD"),
+    ("doc_id", "KEYWORD"),
+    ("available_int", "INTEGER"),
+    ("artifact_group_kind", "KEYWORD"),
+    ("navigation_kind_kwd", "KEYWORD"),
+    ("compile_kwd", "KEYWORD"),
+    ("knowledge_graph_kwd", "KEYWORD"),
+)
+# The vision leg filters on kb_id too: `_build_filter` adds it for every non-metadata collection, and the legacy
+# tenant-wide vision collection holds several datasets.
+VISION_FILTER_INDEX_FIELDS = (
+    ("kb_id", "KEYWORD"),
+    ("doc_id", "KEYWORD"),
+    ("available_int", "INTEGER"),
+    ("artifact_group_kind", "KEYWORD"),
+    ("navigation_kind_kwd", "KEYWORD"),
+    ("vision_context_only_b", "BOOL"),
+)
+# Invariant 193: the vector-less bookkeeping rows, as exact (field, values) pairs. Each is written with
+# available_int=0 and never retrieved; Qdrant needs a vector per point, so `_make_point` gives them a zero dense
+# vector. Writers: GraphRAG checkpoints (subgraph, graph), `record_doc_deletion` (doc_deleted),
+# `_save_build_time` (kg_build_meta), the dataset-graph meta row (dataset_graph), and the wiki map-state rows and
+# marker (`_wiki_commit_active_map_state`). Never add a whole namespace: a vector-less wiki page or entity is an
+# embedding bug and must still be refused.
+VECTORLESS_BOOKKEEPING_KINDS = (
+    ("knowledge_graph_kwd", frozenset({"subgraph", "graph", "doc_deleted", "kg_build_meta", "dataset_graph"})),
+    ("compile_kwd", frozenset({"wiki_map_state", "wiki_map_state_meta"})),
+)
+
+
+def is_vectorless_bookkeeping_row(payload: dict) -> bool:
+    if not any(isinstance(payload.get(field), str) and payload[field] in values
+               for field, values in VECTORLESS_BOOKKEEPING_KINDS):
+        return False
+    # Exactly the number 0. Retrieval excludes a row with `must_not Range(lt=1)`, which a missing value, None or a
+    # string does not match, so such a row counts as available and must keep the vector guard.
+    flag = payload.get("available_int", 1)
+    return isinstance(flag, (int, float)) and not isinstance(flag, bool) and flag == 0
 
 
 class QdrantConnection(DocStoreConnection):
@@ -521,9 +564,14 @@ class QdrantConnection(DocStoreConnection):
                 continue
             if not any(term.lower() in raw_text.lower() for term in query_terms):
                 continue
-            highlighted = raw_text
-            for term in query_terms[:16]:
-                highlighted = re.sub(re.escape(term), f"<em>{term}</em>", highlighted, flags=re.IGNORECASE)
+            # Fork (F-Q-12): one pass over one alternation, longest term first, keeping the
+            # matched text. Term-by-term re.sub nested markup (<em><em>herb</em>al</em>)
+            # and matched inside earlier tags (a term "em").
+            terms = sorted({term for term in query_terms[:16] if term}, key=lambda t: (-len(t), t))
+            if not terms:
+                continue
+            pattern = re.compile("|".join(re.escape(term) for term in terms), re.IGNORECASE)
+            highlighted = pattern.sub(lambda match: f"<em>{match.group(0)}</em>", raw_text)
             highlights[field] = [highlighted]
         return highlights or None
 
@@ -843,7 +891,48 @@ class QdrantConnection(DocStoreConnection):
                     wait=True,
                 )
             except Exception as error:
-                self.logger.debug("Skipping payload index %s on %s: %s", field_name, collection_name, error)
+                # Invariant 200: a missing text index degrades every text leg, so it is visible (was DEBUG).
+                # It does not fail the write that called this.
+                self.logger.warning("Payload index %s on %s was not created: %s", field_name, collection_name, error)
+
+    def _filter_index_fields(self, collection_name: str) -> tuple[tuple[str, str], ...]:
+        if self._is_metadata_index(collection_name):
+            return ()
+        if self._is_vision_index(collection_name):
+            return VISION_FILTER_INDEX_FIELDS
+        return TEXT_FILTER_INDEX_FIELDS
+
+    def ensure_filter_indexes(self, collection_name: str, *, build_timeout: int | None = None) -> tuple[list[str], list[str]]:
+        """Create the missing filter payload indexes of *collection_name* (invariant 200).
+
+        Returns (created, failed). A failure is logged at WARNING and does not raise: the index only speeds up
+        filtering, the results are the same without it. *build_timeout* (seconds) is for a build on an existing,
+        large collection: the request then waits that long, once, instead of the client's short timeout with a
+        retry that would send a second build while the first still runs."""
+        fields = self._filter_index_fields(collection_name)
+        if not fields:
+            return [], []
+        try:
+            existing = set((getattr(self.client.get_collection(collection_name), "payload_schema", None) or {}).keys())
+        except Exception as error:
+            self.logger.warning("Filter payload indexes on %s were not created: %s", collection_name, error)
+            return [], [field for field, _schema in fields]
+        created, failed = [], []
+        for field_name, schema_name in fields:
+            if field_name in existing:
+                continue
+            request = {"collection_name": collection_name, "field_name": field_name,
+                       "field_schema": getattr(models.PayloadSchemaType, schema_name), "wait": True}
+            try:
+                if build_timeout is None:
+                    self._retry(self.client.create_payload_index, **request)
+                else:
+                    self.client.create_payload_index(**request, timeout=build_timeout)
+                created.append(field_name)
+            except Exception as error:
+                self.logger.warning("Filter payload index %s on %s was not created: %s", field_name, collection_name, error)
+                failed.append(field_name)
+        return created, failed
 
     def _ensure_text_lexical_marker_index(self, collection_name: str):
         if self._is_vision_index(collection_name) or self._is_metadata_index(collection_name):
@@ -892,9 +981,10 @@ class QdrantConnection(DocStoreConnection):
         if dense_vector is None:
             if self._is_metadata_index(collection_name):
                 dense_vector = self._metadata_vector()
-            elif payload.get("knowledge_graph_kwd") in ("subgraph", "graph") and int(payload.get("available_int", 1)) == 0:
-                # GraphRAG subgraph/graph checkpoints are vector-less JSON blobs
-                # stored with available_int=0 (never retrieved). Qdrant requires a
+            elif is_vectorless_bookkeeping_row(payload):
+                # Bookkeeping rows (GraphRAG checkpoints, deletion markers, build
+                # watermarks, dataset-graph meta, wiki map state) are vector-less
+                # and stored with available_int=0 (never retrieved). Qdrant requires a
                 # vector per point, so persist a zero dense vector sized to the
                 # collection. ES/Infinity store them vector-less, which is why this
                 # branch is Qdrant-only. Any OTHER vector-less chunk (entity,
@@ -1000,6 +1090,7 @@ class QdrantConnection(DocStoreConnection):
                 migrator.ensure_schema()
                 self._ensure_sparse_schema(index_name)
                 self._ensure_text_indexes(index_name)
+                self.ensure_filter_indexes(index_name)  # invariant 200: still an empty, new collection
                 migrator.initialize_empty_collection()
                 return True
             if not is_text_lexical_runtime_ready(self.client, index_name):
@@ -1025,6 +1116,7 @@ class QdrantConnection(DocStoreConnection):
         )
         self._ensure_text_indexes(index_name)
         self._ensure_text_lexical_marker_index(index_name)
+        self.ensure_filter_indexes(index_name)  # invariant 200
         TextLexicalMigrator(self.client, index_name).initialize_empty_collection()
         return created
 
@@ -1038,20 +1130,24 @@ class QdrantConnection(DocStoreConnection):
             on_disk_payload=True,
         )
 
-    def _vision_schema_matches(self, index_name: str, global_vector_size: int = 0) -> bool:
+    def _vision_schema_matches(self, index_name: str, global_vector_size: int = 0, dense_vector_size: int = 0, late_vector_size: int = 0) -> bool:
         """Check if existing vision collection has multivector config on both named vectors.
-        When ``global_vector_size > 0``, also verifies the global single-dense vector exists."""
+        When ``global_vector_size > 0``, also verifies the global single-dense vector exists.
+        Fork (F-SET-17): when sizes are given, a collection of another vision model's
+        dimensions does not match (it was silently reused before)."""
         try:
             info = self.client.get_collection(index_name)
             vectors = self._get_attr(info, "config", "params", "vectors")
             if not isinstance(vectors, dict):
                 return False
-            for name in (VISION_DENSE_VECTOR_NAME, VISION_LATE_VECTOR_NAME):
+            for name, wanted_size in ((VISION_DENSE_VECTOR_NAME, dense_vector_size), (VISION_LATE_VECTOR_NAME, late_vector_size)):
                 vec_cfg = vectors.get(name)
                 if vec_cfg is None:
                     return False
                 mv_cfg = self._get_attr(vec_cfg, "multivector_config")
                 if mv_cfg is None:
+                    return False
+                if wanted_size and self._get_attr(vec_cfg, "size") != wanted_size:
                     return False
             if global_vector_size > 0 and VISION_GLOBAL_VECTOR_NAME not in vectors:
                 return False
@@ -1061,23 +1157,29 @@ class QdrantConnection(DocStoreConnection):
 
     def create_vision_idx(self, index_name: str, dense_vector_size: int, late_vector_size: int, global_vector_size: int = 0, quantization: str = "none"):
         if self.index_exist(index_name, ""):
-            if self._vision_schema_matches(index_name, global_vector_size=global_vector_size):
+            if self._vision_schema_matches(index_name, global_vector_size=global_vector_size, dense_vector_size=dense_vector_size, late_vector_size=late_vector_size):
                 return True
             self.logger.warning(
-                "Vision collection %s has a stale schema (missing multivector config). "
+                "Vision collection %s has a stale schema (missing multivector config, or vector sizes of another "
+                "vision model than %s/%s). "
                 "Drop and recreate the collection, then re-index your vision-enabled "
                 "documents to repopulate it with the current schema. "
                 "Skipping automatic deletion to avoid data loss.",
                 index_name,
+                dense_vector_size,
+                late_vector_size,
             )
             return False
-        return self._retry(
+        created = self._retry(
             self.client.create_collection,
             collection_name=index_name,
             vectors_config=self._vision_vectors_config(dense_vector_size, late_vector_size, global_vector_size=global_vector_size, quantization=quantization),
             sparse_vectors_config={SPARSE_VECTOR_NAME: self._sparse_vector_params()},
             on_disk_payload=True,
         )
+        if created:
+            self.ensure_filter_indexes(index_name)  # invariant 200
+        return created
 
     def set_vision_quantization(self, index_name: str, mode: str) -> bool:
         """Change vision multivector quantization on an EXISTING collection in place.
@@ -1101,6 +1203,20 @@ class QdrantConnection(DocStoreConnection):
                 VISION_LATE_VECTOR_NAME: diff,
             },
         )
+        return True
+
+    def drop_vision_idx_if_empty(self, index_name: str) -> bool:
+        """Drop a vision collection that holds no points, so the next ingest recreates it
+        with the dataset's current vision schema (F-SET-17). Returns False when it does not
+        exist; raises when it still holds points (data is never dropped here)."""
+        if not self._is_vision_index(index_name):
+            raise ValueError(f"{index_name} is not a vision collection")
+        if not self.index_exist(index_name):
+            return False
+        count = self._retry(self.client.count, collection_name=index_name, exact=True).count
+        if count:
+            raise ValueError(f"vision collection {index_name} still holds {count} point(s); delete them or re-parse first")
+        self._retry(self.client.delete_collection, collection_name=index_name)
         return True
 
     def delete_sparse_vectors_by_kb(self, index_name: str, kb_id: str) -> int:
@@ -1172,18 +1288,36 @@ class QdrantConnection(DocStoreConnection):
             self.logger.exception(error)
             return False
 
+    @staticmethod
+    def _is_missing_collection(error: Exception) -> bool:
+        """A 404 (REST) or NOT_FOUND (gRPC) from a by-id read: the collection does not exist. A missing point id is
+        an empty result, not an error."""
+        if getattr(error, "status_code", None) == 404:
+            return True
+        code = getattr(error, "code", None)
+        return callable(code) and getattr(code(), "name", None) == "NOT_FOUND"
+
     def get(self, data_id: str, index_name: str, dataset_ids: list[str]) -> dict | None:
+        def retrieve():
+            try:
+                return self.client.retrieve(
+                    collection_name=index_name,
+                    ids=[self._to_qdrant_point_id(data_id)],
+                    with_payload=True,
+                    # Vision collections have no ordinary `dense` vector. This
+                    # generic identity API returns their payload; callers needing
+                    # late vectors use retrieve_vision_vectors explicitly.
+                    with_vectors=False if self._is_vision_index(index_name) else [DENSE_VECTOR_NAME],
+                )
+            except Exception as error:
+                # invariant 204: a missing collection is "not found" (None), as on ES, OB and GaussDB, and is not
+                # retried; every other error is retried and raised.
+                if self._is_missing_collection(error):
+                    return []
+                raise
+
         try:
-            records = self._retry(
-                self.client.retrieve,
-                collection_name=index_name,
-                ids=[self._to_qdrant_point_id(data_id)],
-                with_payload=True,
-                # Vision collections have no ordinary `dense` vector. This
-                # generic identity API returns their payload; callers needing
-                # late vectors use retrieve_vision_vectors explicitly.
-                with_vectors=False if self._is_vision_index(index_name) else [DENSE_VECTOR_NAME],
-            )
+            records = self._retry(retrieve)
             if not records:
                 return None
             point = records[0]

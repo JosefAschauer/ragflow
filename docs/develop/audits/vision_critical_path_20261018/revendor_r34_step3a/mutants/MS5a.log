@@ -1,0 +1,14 @@
+test_an_error_answer_is_neither_served_nor_written (test_canonical_index_chat.CacheAdapterTests.test_an_error_answer_is_neither_served_nor_written) ... FAIL
+
+======================================================================
+FAIL: test_an_error_answer_is_neither_served_nor_written (test_canonical_index_chat.CacheAdapterTests.test_an_error_answer_is_neither_served_nor_written)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-1000/-home-jo-rf-ragflow-go/bfdc8f57-7092-4f0b-9631-ca6d66d082f9/scratchpad/mut/sc/MS5a/test_canonical_index_chat.py", line 481, in test_an_error_answer_is_neither_served_nor_written
+    self.assertIsNone(self.cache.get("m", "s", "u", {}))
+AssertionError: '  **ERROR** quota exceeded' is not None
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+FAILED (failures=1)

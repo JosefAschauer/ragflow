@@ -1372,7 +1372,7 @@ func backfillForkDataset(ctx context.Context, db *gorm.DB, kbID string) (int, er
 		err := NewForkProfileDAO().UpdateConfig(ctx, tx, kbID, func(_ *gorm.DB, stored map[string]any) (map[string]any, error) {
 			return forksettings.DatasetParserConfig(method, stored, tenantLLMID, forksettings.ProductionEnv())
 		})
-		if errors.Is(err, forksettings.ErrAudioDefaults) || errors.Is(err, forksettings.ErrUnknownChunkMethod) ||
+		if errors.Is(err, forksettings.ErrUnknownChunkMethod) ||
 			errors.Is(err, forksettings.ErrNotObject) || errors.Is(err, errStoredForkConfig) {
 			common.Warn("fork settings backfill: dataset config cannot be completed, skipped",
 				zap.String("kb_id", kbID), zap.String("parser_id", kbs[0].ParserID), zap.Error(err))

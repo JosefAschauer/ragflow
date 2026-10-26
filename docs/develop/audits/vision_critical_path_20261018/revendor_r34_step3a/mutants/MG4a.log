@@ -1,0 +1,64 @@
+[0;32m=== RAGFlow Go Server Build Script ===[0m
+
+[1;33m>>> Checking go dependencies[0m
+✓ Required tools are available
+
+[1;33m>>> Checking ONNX Runtime version consistency[0m
+[0;32m✓ ONNX Runtime native version consistent: 1.29.0[0m
+
+[1;33m>>> Running Go tests[0m
+check if the cl100k_base BPE table exists at /src/ragflow_deps/cl100k_base.tiktoken
+  cl100k_base.tiktoken → /src/ragflow_deps/cl100k_base.tiktoken (already present)
+
+[1;33m>>> Checking office_oxide native library[0m
+check if dep office_oxide exists in /home/alice/ragflow-native-libs/office_oxide or /opt/ragflow-native-libs/office_oxide
+  office_oxide → /home/alice/ragflow-native-libs/office_oxide (user cache)
+✓ office_oxide v0.1.12 native library found at /home/alice/ragflow-native-libs/office_oxide
+check if dep pdfium-static exists in /home/alice/ragflow-native-libs/pdfium-static or /opt/ragflow-native-libs/pdfium-static
+  pdfium-static → /home/alice/ragflow-native-libs/pdfium-static (user cache)
+  pdfium (static) → /home/alice/ragflow-native-libs/pdfium-static
+check if dep pdf_oxide exists in /home/alice/ragflow-native-libs/pdf_oxide or /opt/ragflow-native-libs/pdf_oxide
+  pdf_oxide → /home/alice/ragflow-native-libs/pdf_oxide (user cache)
+  pdf_oxide (static) → /home/alice/ragflow-native-libs/pdf_oxide
+check if dep onnxruntime exists in /home/alice/ragflow-native-libs/onnxruntime or /opt/ragflow-native-libs/onnxruntime
+  onnxruntime → /home/alice/ragflow-native-libs/onnxruntime (user cache)
+  (no local onnxruntime-v1.29.0-linux-x86_64.zip; skipping sha256 check — CI seed assumed authoritative)
+✓ onnxruntime v1.29.0 static lib verified under /home/alice/ragflow-native-libs/onnxruntime/static_lib
+  onnxruntime (static) → /home/alice/ragflow-native-libs/onnxruntime/static_lib
+CGO_CFLAGS:   -I/home/alice/ragflow-native-libs/office_oxide/include/office_oxide_c
+CGO_LDFLAGS:  /home/alice/ragflow-native-libs/office_oxide/lib/v0.1.12/liboffice_oxide.a /home/alice/ragflow-native-libs/pdfium-static/lib/libpdfium.a             /home/alice/ragflow-native-libs/pdfium-static/lib/libc++.a             /home/alice/ragflow-native-libs/pdfium-static/lib/libc++abi.a             -fuse-ld=lld -Wl,--allow-multiple-definition /home/alice/ragflow-native-libs/pdf_oxide/lib/linux_amd64/v0.3.73/libpdf_oxide.a -Wl,--undefined=OrtGetApiBase -Wl,--dynamic-list=/src/.cache/ort_dynamic_list.txt  /home/alice/ragflow-native-libs/onnxruntime/static_lib/v1.29.0-2da6c6ac8165a16e/libonnxruntime.a -lstdc++ -lm -lpthread -ldl -lrt -lgcc_s -lutil -lc
+--- FAIL: TestGoldens (4.84s)
+    --- FAIL: TestGoldens/in-try_exception_mentioning_Unauthorized (0.02s)
+        golden_test.go:943: HTTP 401, golden 200; body {"code":401,"data":null,"message":"Unauthorized"}
+        golden_test.go:943: body differs
+             got: {"code":401,"data":null,"message":"Unauthorized"}
+            
+            want: {
+                 "code": 100,
+                 "data": null,
+                 "message": "RuntimeError('golden-injected: Unauthorized')"
+                }
+    --- FAIL: TestGoldens/embedding_id_containing_401_unknown (0.02s)
+        golden_test.go:943: HTTP 401, golden 200; body {"code":401,"data":null,"message":"Unauthorized"}
+        golden_test.go:943: body differs
+             got: {"code":401,"data":null,"message":"Unauthorized"}
+            
+            want: {
+                 "code": 100,
+                 "data": null,
+                 "message": "LookupError('Tenant Model with id 40104010401040104010401040104010 not found')"
+                }
+--- FAIL: TestWorkerErrorFrameMapping (0.26s)
+    --- FAIL: TestWorkerErrorFrameMapping/401_in_repr_is_not_401 (0.02s)
+        route_test.go:140: answer 401 {"code":401,"data":null,"message":"Unauthorized"}
+            , want 200 code 100 "E('HTTP 401')"
+    --- FAIL: TestWorkerErrorFrameMapping/unauthorized_in_repr_is_not_401 (0.02s)
+        route_test.go:140: answer 401 {"code":401,"data":null,"message":"Unauthorized"}
+            , want 200 code 100 "E('UnAuthorized')"
+--- FAIL: TestDecodingEdges (0.72s)
+    --- FAIL: TestDecodingEdges/rerank_id_with_401_answers_the_lookup_error_as_the_fork_(inv-177) (0.02s)
+        route_test.go:399: answer {"code":401,"data":null,"message":"Unauthorized"}
+            , want code 100 "LookupError('Tenant Model with name r401 and type rerank not found')"
+FAIL
+FAIL	ragflow/internal/forkquery/route	5.829s
+FAIL

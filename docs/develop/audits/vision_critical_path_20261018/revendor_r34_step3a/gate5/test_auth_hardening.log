@@ -1,0 +1,31 @@
+============================= test session starts ==============================
+platform linux -- Python 3.13.11, pytest-9.0.2, pluggy-1.6.0
+rootdir: /work/vendor
+configfile: pyproject.toml
+plugins: Faker-40.27.0, anyio-4.12.1, hypothesis-6.150.1, xdist-3.8.0, asyncio-1.4.0, langsmith-0.12.1
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collected 17 items
+
+test/unit_test/admin/test_auth_hardening.py ..s......F.......            [100%]
+
+=================================== FAILURES ===================================
+__ TestDecryptAcceptsLineWrappedBase64.test_round_trip_with_embedded_newlines __
+test/unit_test/admin/test_auth_hardening.py:239: in test_round_trip_with_embedded_newlines
+    blob = crypt("123")
+           ^^^^^^^^^^^^
+api/utils/crypt.py:39: in crypt
+    rsa_key = RSA.importKey(Path(file_path).read_text(), "Welcome")
+                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/pathlib/_local.py:546: in read_text
+    return PathBase.read_text(self, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/pathlib/_abc.py:632: in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors, newline=newline) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/pathlib/_local.py:537: in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   FileNotFoundError: [Errno 2] No such file or directory: '/lab-assets/conf/public.pem'
+=========================== short test summary info ============================
+FAILED test/unit_test/admin/test_auth_hardening.py::TestDecryptAcceptsLineWrappedBase64::test_round_trip_with_embedded_newlines
+=================== 1 failed, 15 passed, 1 skipped in 6.68s ====================

@@ -128,19 +128,22 @@ class TestInitDefaultAdminPassword:
                 caplog.at_level(logging.ERROR),
                 mock.patch.object(auth, "get_project_base_directory", return_value=str(tmp_path)),
                 mock.patch.object(auth, "UserService") as user_service,
-                mock.patch.object(auth, "add_tenant_for_admin"),
+                mock.patch.object(auth, "add_tenant_for_admin") as add_tenant,
+                mock.patch.object(auth, "_resolve_bootstrap_admin_password", return_value=("generated-pw", None)),
             ):
                 user_service.query.return_value = []
                 user_service.save.return_value = object()
 
-                auth.init_default_admin()
+                # Fork (inv-179): the password is persisted before the account exists, so an
+                # unwritable file means no superuser at all, never one whose password is lost.
+                with pytest.raises(auth.AdminException):
+                    auth.init_default_admin()
 
-            saved = user_service.save.call_args.kwargs
-            stored_password = base64.b64decode(saved["password"]).decode("utf-8")
-            # Fail closed: no file, and the password never reaches the log.
+            user_service.save.assert_not_called()
+            add_tenant.assert_not_called()
             assert not (locked_dir / "admin_bootstrap_password.txt").exists()
-            assert stored_password not in caplog.text
-            assert "NOT recoverable" in caplog.text
+            assert "generated-pw" not in caplog.text
+            assert "No superuser was created" in caplog.text
         finally:
             locked_dir.chmod(0o700)
 
@@ -176,13 +179,20 @@ class TestInitDefaultAdminPassword:
     def test_existing_superuser_skips_creation(self):
         existing = mock.MagicMock(is_active="1", email="admin@ragflow.io", id="x" * 32)
         existing.to_dict.return_value = {"id": "x" * 32, "email": "admin@ragflow.io", "nickname": "admin"}
-        with mock.patch.object(auth, "UserService") as user_service, mock.patch.object(auth, "TenantService") as tenant_service:
+        with (
+            mock.patch.object(auth, "UserService") as user_service,
+            mock.patch.object(auth, "TenantService") as tenant_service,
+            mock.patch.object(auth, "UserTenantService") as user_tenant_service,
+        ):
             user_service.query.return_value = [existing]
             tenant_service.get_by_id.return_value = (True, mock.MagicMock())
+            user_tenant_service.query.return_value = [mock.MagicMock(role="owner")]
 
             auth.init_default_admin()
 
         user_service.save.assert_not_called()
+        tenant_service.insert.assert_not_called()
+        user_tenant_service.insert.assert_not_called()
 
 
 class TestDecryptFailureClassification:
@@ -231,3 +241,114 @@ class TestDecryptAcceptsLineWrappedBase64:
 
         assert decrypt(wrapped) == b64.b64encode(b"123").decode()
         assert decrypt(blob) == b64.b64encode(b"123").decode()
+
+
+class TestBootstrapPasswordFileInv178:
+    """Invariant 178 (F-ADM-1): the password file is a fresh 0600 regular file; a planted symlink or a looser
+    pre-existing file cannot redirect or expose it."""
+
+    def test_a_planted_symlink_is_replaced_not_followed(self, tmp_path):
+        (tmp_path / "logs").mkdir()
+        victim = tmp_path / "victim.txt"
+        victim.write_text("keep")
+        target = tmp_path / "logs" / "admin_bootstrap_password.txt"
+        os.symlink(victim, target)
+        with mock.patch.object(auth, "get_project_base_directory", return_value=str(tmp_path)):
+            assert auth._write_bootstrap_password_file("pw") == str(target)
+        assert victim.read_text() == "keep"
+        assert not target.is_symlink()
+        assert target.read_text() == "pw\n"
+        assert (target.stat().st_mode & 0o777) == 0o600
+
+    def test_a_looser_existing_file_ends_up_0600(self, tmp_path):
+        (tmp_path / "logs").mkdir()
+        target = tmp_path / "logs" / "admin_bootstrap_password.txt"
+        target.write_text("old")
+        os.chmod(target, 0o644)
+        with mock.patch.object(auth, "get_project_base_directory", return_value=str(tmp_path)):
+            auth._write_bootstrap_password_file("pw")
+        assert (target.stat().st_mode & 0o777) == 0o600
+        assert target.read_text() == "pw\n"
+        assert [p.name for p in (tmp_path / "logs").iterdir()] == ["admin_bootstrap_password.txt"]
+
+    def test_a_failed_rename_leaves_no_temporary_password_file(self, tmp_path):
+        (tmp_path / "logs").mkdir()
+        with (
+            mock.patch.object(auth, "get_project_base_directory", return_value=str(tmp_path)),
+            mock.patch.object(auth.os, "replace", side_effect=OSError("cross-device")),
+        ):
+            assert auth._write_bootstrap_password_file("pw") is None
+        assert list((tmp_path / "logs").iterdir()) == []
+
+
+class TestBootstrapIsAllOrNothingInv179:
+    """Invariant 179 (F-ADM-2): a failed tenant step leaves no superuser behind, and a later start repairs a
+    missing tenant or owner membership."""
+
+    def test_a_failed_tenant_step_removes_the_new_superuser(self, monkeypatch, tmp_path):
+        _no_bootstrap_password_env(monkeypatch)
+        with (
+            mock.patch.object(auth, "get_project_base_directory", return_value=str(tmp_path)),
+            mock.patch.object(auth, "UserService") as user_service,
+            mock.patch.object(auth, "TenantService") as tenant_service,
+            mock.patch.object(auth, "UserTenantService") as user_tenant_service,
+        ):
+            user_service.query.return_value = []
+            user_service.save.return_value = object()
+            tenant_service.get_by_id.return_value = (False, None)
+            user_tenant_service.query.return_value = []
+            user_tenant_service.insert.side_effect = RuntimeError("db down")
+
+            with pytest.raises(RuntimeError, match="db down"):
+                auth.init_default_admin()
+
+        user_id = user_service.save.call_args.kwargs["id"]
+        user_service.delete_by_id.assert_called_once_with(user_id)
+        tenant_service.delete_by_id.assert_called_once_with(user_id)
+        user_tenant_service.filter_delete.assert_called_once()
+
+    def test_the_undo_runs_membership_tenant_superuser_and_survives_a_failing_step(self, caplog):
+        order = mock.MagicMock()
+        with (
+            mock.patch.object(auth, "UserService", order.user),
+            mock.patch.object(auth, "TenantService", order.tenant),
+            mock.patch.object(auth, "UserTenantService", order.membership),
+            caplog.at_level(logging.ERROR),
+        ):
+            order.tenant.delete_by_id.side_effect = RuntimeError("db down")
+            auth._remove_half_created_admin("u1")
+        calls = [c[0] for c in order.mock_calls if c[0].endswith(("filter_delete", "delete_by_id"))]
+        assert calls == ["membership.filter_delete", "tenant.delete_by_id", "user.delete_by_id"]
+        order.user.delete_by_id.assert_called_once_with("u1")
+        assert "tenant row u1 could not be removed" in caplog.text
+
+    def test_a_self_membership_with_another_role_is_reported_not_duplicated(self, caplog):
+        with (
+            mock.patch.object(auth, "TenantService") as tenant_service,
+            mock.patch.object(auth, "UserTenantService") as user_tenant_service,
+            caplog.at_level(logging.ERROR),
+        ):
+            tenant_service.get_by_id.return_value = (True, mock.MagicMock())
+            user_tenant_service.query.return_value = [mock.MagicMock(role="normal")]
+            auth.add_tenant_for_admin({"id": "u1", "nickname": "admin", "email": "a@x"}, "owner")
+        user_tenant_service.insert.assert_not_called()
+        assert "has no 'owner' membership" in caplog.text
+
+    def test_a_missing_owner_membership_is_backfilled(self):
+        existing = mock.MagicMock(is_active="1", email="admin@ragflow.io", id="x" * 32)
+        existing.to_dict.return_value = {"id": "x" * 32, "email": "admin@ragflow.io", "nickname": "admin"}
+        with (
+            mock.patch.object(auth, "UserService") as user_service,
+            mock.patch.object(auth, "TenantService") as tenant_service,
+            mock.patch.object(auth, "UserTenantService") as user_tenant_service,
+        ):
+            user_service.query.return_value = [existing]
+            tenant_service.get_by_id.return_value = (True, mock.MagicMock())
+            user_tenant_service.query.return_value = []
+
+            auth.init_default_admin()
+
+        tenant_service.insert.assert_not_called()
+        user_tenant_service.insert.assert_called_once()
+        assert user_tenant_service.insert.call_args.kwargs["user_id"] == "x" * 32
+        assert user_tenant_service.insert.call_args.kwargs["tenant_id"] == "x" * 32

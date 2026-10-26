@@ -138,14 +138,13 @@ def get_data_error_result(code=RetCode.DATA_ERROR, message="Sorry! Data missing!
 def server_error_response(e):
     # Quart invokes this handler outside the original except block, so we must pass exc_info manually.
     logging.error("Unhandled exception during request", exc_info=(type(e), e, e.__traceback__))
-    try:
-        msg = repr(e).lower()
-        if getattr(e, "code", None) == 401 or ("unauthorized" in msg) or ("401" in msg):
-            resp = get_json_result(code=RetCode.UNAUTHORIZED, message="Unauthorized")
-            resp.status_code = RetCode.UNAUTHORIZED
-            return resp
-    except Exception as ex:
-        logging.warning(f"error checking authorization: {ex}")
+    # Fork: only a structured 401 (werkzeug / quart-auth Unauthorized) is a session failure.
+    # A message that merely mentions "401" or "unauthorized" (a connector's or model
+    # provider's credential error, a name containing "401") must not log the user out.
+    if getattr(e, "code", None) == 401:
+        resp = get_json_result(code=RetCode.UNAUTHORIZED, message="Unauthorized")
+        resp.status_code = RetCode.UNAUTHORIZED
+        return resp
 
     if repr(e).find("index_not_found_exception") >= 0:
         return get_json_result(code=RetCode.EXCEPTION_ERROR, message="No chunk found, please upload file and parse it.")
@@ -525,8 +524,13 @@ def get_parser_config(chunk_method, parser_config):
         },
         "email": None,
         "picture": None,
+        # Fork (F-SET-11): validation accepts (and AURAL documents require) "audio", but it
+        # had no entry, so every audio dataset create failed with KeyError 'audio'.
+        "audio": None,
     }
 
+    if chunk_method not in key_mapping:
+        raise ValueError(f"Unknown chunk method '{chunk_method}'.")
     default_config = key_mapping[chunk_method]
 
     # If no parser_config provided, return default merged with base defaults

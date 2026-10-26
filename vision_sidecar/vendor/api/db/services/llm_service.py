@@ -27,32 +27,40 @@ from langfuse import propagate_attributes
 from api.db.db_models import LLM
 from api.db.services.common_service import CommonService
 from api.db.services.tenant_llm_service import LLM4Tenant, TenantLLMService
+from common.liveness import report_liveness, reports_liveness
 from common.token_utils import langfuse_run_attrs, num_tokens_from_string, record_run_token_usage, truncate
 
 
 LLM_SETTING_DEFAULTS = {
     "temperature": 0.1,
     "top_p": 0.3,
-    "frequency_penalty": 0.7,
-    "presence_penalty": 0.4,
 }
+# Invariant 195: a penalty has no default. Switched off or unset, it is omitted and the provider applies none;
+# a substituted 0.7/0.4 taxed the repeated citation markers of cited answers (RC-26).
+LLM_SETTING_OPTIONAL_KEYS = ("frequency_penalty", "presence_penalty")
+
+
+def _enabled_value(llm_setting, key):
+    """The stored value of `key` when its switch is on and the value is set; None otherwise."""
+    if not llm_setting.get(f"{key}_enabled", True):
+        return None
+    return llm_setting.get(key)
 
 
 def resolve_llm_setting(llm_setting):
     """Apply generation defaults and remove UI-only enable flags."""
-    if not llm_setting:
-        return dict(LLM_SETTING_DEFAULTS)
-
+    llm_setting = llm_setting or {}
     resolved = {}
     for key, default_value in LLM_SETTING_DEFAULTS.items():
-        enabled_key = f"{key}_enabled"
-        if llm_setting.get(enabled_key, True) and key in llm_setting:
-            resolved[key] = llm_setting[key]
-        else:
-            resolved[key] = default_value
+        value = _enabled_value(llm_setting, key)
+        resolved[key] = default_value if value is None else value
+    for key in LLM_SETTING_OPTIONAL_KEYS:
+        value = _enabled_value(llm_setting, key)
+        if value is not None:
+            resolved[key] = value
 
     for key, value in llm_setting.items():
-        if key not in resolved and not key.endswith("_enabled"):
+        if key not in resolved and key not in LLM_SETTING_OPTIONAL_KEYS and not key.endswith("_enabled"):
             resolved[key] = value
     return resolved
 
@@ -82,6 +90,23 @@ class LLMBundle(LLM4Tenant):
             with propagate_attributes(**attrs):
                 return self.langfuse.start_observation(**kwargs)
         return self.langfuse.start_observation(**kwargs)
+
+    @staticmethod
+    def _end_generation_on_error(generation, error: BaseException) -> None:
+        """End a generation for a call that raised, was cancelled or was closed (invariant 189).
+
+        Best effort: the caller re-raises `error`, so a telemetry failure here must not replace it (a
+        cancellation would otherwise become an ordinary exception). `end()` runs even if `update()` fails."""
+        if not generation:
+            return
+        try:
+            generation.update(output={"error": str(error) or type(error).__name__})
+        except Exception:
+            logging.exception("Langfuse generation update failed while recording an error")
+        try:
+            generation.end()
+        except Exception:
+            logging.exception("Langfuse generation end failed while recording an error")
 
     def _reset_last_usage(self) -> None:
         """Clear the model's per-call usage so a failed call that returns before
@@ -250,6 +275,11 @@ class LLMBundle(LLM4Tenant):
                 model_name=model_name,
             )
         return self.mdl.pool_multivector_rows(multivector, max_rows=max_rows)
+
+    def patch_layout(self, image_width, image_height, num_tokens):
+        """Invariant 206: the vision model's exact page patch layout, or None."""
+        layout = getattr(self.mdl, "patch_layout", None)
+        return layout(image_width, image_height, num_tokens) if layout else None
 
     def check_available(self):
         if hasattr(self.mdl, "check_available"):
@@ -482,6 +512,10 @@ class LLMBundle(LLM4Tenant):
     def _remove_reasoning_content(self, txt: str) -> str:
         if txt is None:
             return None
+        if txt.startswith("**ERROR**"):
+            # Fork (Go-lab register, 2026-10-20): an error reply is passed on whole; a "</think>" inside the
+            # provider's error text would otherwise cut the prefix callers recognise errors by.
+            return txt
         first_think_start = txt.find("<think>")
         if first_think_start == -1:
             return txt
@@ -580,6 +614,9 @@ class LLMBundle(LLM4Tenant):
         threading.Thread(target=worker, daemon=True).start()
         return queue
 
+    # Invariant 199: one non-stream call (a grounding request, a non-stream answer, a verifier call) is a unit of
+    # silent work for a streaming chat producer.
+    @reports_liveness
     async def async_chat(self, system: str, history: list, gen_conf: dict = {}, **kwargs):
         if self.is_tools and getattr(self.mdl, "is_tools", False) and hasattr(self.mdl, "async_chat_with_tools"):
             base_fn = self.mdl.async_chat_with_tools
@@ -600,10 +637,10 @@ class LLMBundle(LLM4Tenant):
         self._reset_last_usage()
         try:
             txt, used_tokens = await chat_partial(**use_kwargs)
-        except Exception as e:
-            if generation:
-                generation.update(output={"error": str(e)})
-                generation.end()
+        # BaseException: a cancelled call (the grounding request timeout) must end its
+        # generation too (invariant 189).
+        except BaseException as e:
+            self._end_generation_on_error(generation, e)
             raise
 
         txt = self._remove_reasoning_content(txt)
@@ -657,11 +694,12 @@ class LLMBundle(LLM4Tenant):
                         txt = re.sub(r"<tool_call>.*?</tool_call>", "", txt, flags=re.DOTALL)
 
                     ans += txt
+                    report_liveness()  # invariant 199: a stream the relay does not see still shows progress
                     yield ans
-            except Exception as e:
-                if generation:
-                    generation.update(output={"error": str(e)})
-                    generation.end()
+            # BaseException: a cancelled or closed stream (GeneratorExit at the yield) must
+            # end its generation too (invariant 189).
+            except BaseException as e:
+                self._end_generation_on_error(generation, e)
                 raise
             if total_tokens:
                 logging.info("LLMBundle.async_chat_streamly used_tokens: %d", total_tokens)
@@ -716,11 +754,12 @@ class LLMBundle(LLM4Tenant):
                         txt = re.sub(r"<tool_call>.*?</tool_call>", "", txt, flags=re.DOTALL)
 
                     ans += txt
+                    report_liveness()  # invariant 199: a stream the relay does not see still shows progress
                     yield txt
-            except Exception as e:
-                if generation:
-                    generation.update(output={"error": str(e)})
-                    generation.end()
+            # BaseException: a cancelled or closed stream (GeneratorExit at the yield) must
+            # end its generation too (invariant 189).
+            except BaseException as e:
+                self._end_generation_on_error(generation, e)
                 raise
             if total_tokens:
                 logging.info("LLMBundle.async_chat_streamly_delta used_tokens: %d", total_tokens)

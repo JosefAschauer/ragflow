@@ -141,10 +141,10 @@ func TestCreateForkDatasetStoresTheValidatedDump(t *testing.T) {
 }
 
 // TestCreateForkDatasetRefusesBeforeWriting pins the create route's answers
-// that write nothing: the fork's message and the ext rule with code 101, an
-// exception through server_error_response, the validator down by name (F24),
-// the pipeline (F20), audio (F-SET-11) and a vision reference the lab cannot
-// run (F13).
+// that write nothing: the fork's message with code 101, the fork's ext
+// envelope refusal with 102 (inv-176), an exception through
+// server_error_response, the validator down by name (F24), the pipeline
+// (F20) and a vision reference the lab cannot run (F13).
 func TestCreateForkDatasetRefusesBeforeWriting(t *testing.T) {
 	for name, c := range map[string]struct {
 		answer  *validate.Answer
@@ -156,8 +156,10 @@ func TestCreateForkDatasetRefusesBeforeWriting(t *testing.T) {
 		"fork message": {answer: &validate.Answer{Kind: validate.DatasetCreate, Stage: validate.StageRequest,
 			Message: "Field: <name> - Message: <Field required> - Value: <{}>"},
 			status: http.StatusOK, code: common.CodeArgumentError, message: "Field: <name> - Message: <Field required> - Value: <{}>"},
-		"ext refusal": {answer: &validate.Answer{Kind: validate.DatasetCreate, Stage: validate.StageExt, RefusedKey: "tenant_id", Reason: "unknown_field"},
-			status: http.StatusOK, code: common.CodeArgumentError, message: "ext key 'tenant_id' is not admitted (unknown_field)"},
+		"ext envelope refusal": {answer: createAnswer(t, `{"name":"x"}`, `{"tenant_id":"t"}`), status: http.StatusOK,
+			code: common.CodeDataError, message: "'ext' may only set similarity_threshold, vector_similarity_weight; refused: tenant_id"},
+		"ext value out of range": {answer: createAnswer(t, `{"name":"x"}`, `{"vector_similarity_weight":1.5}`), status: http.StatusOK,
+			code: common.CodeDataError, message: "'ext.vector_similarity_weight' must be a number between 0 and 1"},
 		"exception": {answer: &validate.Answer{Kind: validate.DatasetCreate, Error: &validate.ForkError{Type: "builtins.UnicodeDecodeError",
 			Repr: "UnicodeDecodeError('utf-8')", Str: "x", Code: json.RawMessage(`null`)}},
 			status: http.StatusOK, code: common.CodeExceptionError, message: "UnicodeDecodeError('utf-8')"},
@@ -169,9 +171,7 @@ func TestCreateForkDatasetRefusesBeforeWriting(t *testing.T) {
 		"pipeline": {answer: createAnswer(t, `{"name":"x","pipeline_id":"0123456789abcdef0123456789abcdef"}`, `{}`),
 			status: http.StatusOK, code: common.CodeDataError, message: "custom pipelines are refused in fork-profile datasets"},
 		"pipeline in ext": {answer: createAnswer(t, `{"name":"x"}`, `{"pipeline_id":"0123456789abcdef0123456789abcdef"}`),
-			status: http.StatusOK, code: common.CodeDataError, message: "custom pipelines are refused in fork-profile datasets"},
-		"audio": {answer: createAnswer(t, `{"name":"x","parser_id":"audio"}`, `{}`),
-			status: http.StatusOK, code: common.CodeDataError, message: "F-SET-11"},
+			status: http.StatusOK, code: common.CodeDataError, message: "'ext' may only set similarity_threshold, vector_similarity_weight; refused: pipeline_id"},
 		"vision legacy ref": {answer: createAnswer(t, `{"name":"x","parser_config":{"enable_vision_rag":true,"vision_retrieval_id":"colqwen@Builtin"}}`, `{}`),
 			status: http.StatusOK, code: common.CodeDataError, message: "Vision retrieval model 'colqwen@Builtin' is not available: the lab runs only model@instance@provider references"},
 		"name over the byte limit": {answer: createAnswer(t, `{"name":"`+strings.Repeat("中", 50)+`"}`, `{}`),
@@ -298,10 +298,14 @@ func TestUpdateForkDatasetMergesUnderTheDatasetLock(t *testing.T) {
 		t.Fatalf("locked tables in order = %v; want the knowledgebase row first, the profile row last", locked)
 	}
 	got := forkProfileText(t, "kb-f")
-	for _, want := range []string{`"chunk_token_num":256`, `"keep":{"x":1.0,"y":2.0}`, `"layout_recognize":"DeepDOC"`, `"children_delimiter":""`} {
+	for _, want := range []string{`"chunk_token_num":256`, `"keep":{"x":1.0,"y":2.0}`, `"layout_recognize":"DeepDOC"`} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("profile config %s lacks %s", got, want)
 		}
+	}
+	// F-SET-5: a request not about child chunking leaves the parent-child keys alone.
+	if strings.Contains(got, "children_delimiter") || strings.Contains(got, "enable_children") {
+		t.Fatalf("profile config %s gained parent-child keys", got)
 	}
 	kb := kbRow(t, db, "kb-f")
 	if kb.ParserID != "general" || kb.Description == nil || *kb.Description != "new" {
@@ -316,7 +320,7 @@ func TestUpdateForkDatasetMergesUnderTheDatasetLock(t *testing.T) {
 // block on the profile: a switch without parser_config stores the new
 // method's defaults with the stored vision keys carried over (the fork's
 // rule; F-SET-1 is the document path's) and Go's id for the method; audio
-// without parser_config is the lab's named error, with nothing written.
+// gets the base defaults (F-SET-11).
 func TestUpdateForkDatasetChunkMethodSwitch(t *testing.T) {
 	// A full stored config (every profile is full after the F-d backfill).
 	full, err := forksettings.DatasetParserConfig("naive", map[string]any{"chunk_token_num": json.Number("999"),
@@ -327,17 +331,9 @@ func TestUpdateForkDatasetChunkMethodSwitch(t *testing.T) {
 	fullText, _ := json.Marshal(full)
 	svc, db := forkUpdateFixture(t, string(fullText), 0)
 	useForkValidator(t, &fakeValidator{answers: []*validate.Answer{
-		updateAnswer(`{"parser_id":"audio"}`, `{}`),
 		updateAnswer(`{"parser_id":"book"}`, `{}`),
+		updateAnswer(`{"parser_id":"audio"}`, `{}`),
 	}})
-	before := forkProfileText(t, "kb-f")
-	_, err = svc.UpdateForkDataset(t.Context(), "kb-f", "tenant-1", nil, []byte(`{}`))
-	if r := routeError(t, err); r.Code != common.CodeDataError || !strings.Contains(r.Message, "F-SET-11") {
-		t.Fatalf("audio switch = %+v", r)
-	}
-	if forkProfileText(t, "kb-f") != before || kbRow(t, db, "kb-f").ParserID != "general" {
-		t.Fatal("the refused switch wrote")
-	}
 	if _, err := svc.UpdateForkDataset(t.Context(), "kb-f", "tenant-1", nil, []byte(`{}`)); err != nil {
 		t.Fatalf("book switch = %v", err)
 	}
@@ -349,6 +345,13 @@ func TestUpdateForkDatasetChunkMethodSwitch(t *testing.T) {
 	}
 	if kb := kbRow(t, db, "kb-f"); kb.ParserID != "book" {
 		t.Fatalf("parser_id = %q, want book", kb.ParserID)
+	}
+	if _, err := svc.UpdateForkDataset(t.Context(), "kb-f", "tenant-1", nil, []byte(`{}`)); err != nil {
+		t.Fatalf("audio switch = %v", err)
+	}
+	stored, _ = forksettings.DecodeConfig([]byte(forkProfileText(t, "kb-f")))
+	if _, ok := stored["chunk_token_num"]; ok || stored["vision_page_dpi"] != json.Number("150") {
+		t.Fatalf("audio config = %v; want the base defaults with the vision key carried", stored)
 	}
 }
 
@@ -421,31 +424,53 @@ func TestUpdateForkDatasetRefusesBeforeWriting(t *testing.T) {
 	}
 }
 
-// TestUpdateForkDatasetTopLevelExt pins plan v2.2/v2.3's ext on update: a
-// body whose only change is in ext proceeds (V22-5), and an ext value wins
-// over the body's (the fork's order).
+// TestUpdateForkDatasetTopLevelExt pins the fork's ext envelope on update
+// (inv-176, _dataset_ext_fields): a body whose only change is in ext
+// proceeds and writes the two columns as floats (0 included), and any other
+// key is refused with code 102 before any write.
 func TestUpdateForkDatasetTopLevelExt(t *testing.T) {
 	svc, db := forkUpdateFixture(t, `{"chunk_token_num":128}`, 0)
 	useForkValidator(t, &fakeValidator{answers: []*validate.Answer{
-		updateAnswer(`{}`, `{"description":"from ext"}`),
+		updateAnswer(`{}`, `{"similarity_threshold":0.5,"vector_similarity_weight":0}`),
 		updateAnswer(`{"language":"English"}`, `{"language":"German"}`),
 	}})
-	for _, want := range []func(entity.Knowledgebase) bool{
-		func(kb entity.Knowledgebase) bool { return kb.Description != nil && *kb.Description == "from ext" },
-		func(kb entity.Knowledgebase) bool { return kb.Language != nil && *kb.Language == "German" },
-	} {
-		if _, err := svc.UpdateForkDataset(t.Context(), "kb-f", "tenant-1", nil, []byte(`{}`)); err != nil {
-			t.Fatal(err)
-		}
-		if kb := kbRow(t, db, "kb-f"); !want(kb) {
-			t.Fatalf("knowledgebase = %+v", kb)
-		}
+	if _, err := svc.UpdateForkDataset(t.Context(), "kb-f", "tenant-1", nil, []byte(`{}`)); err != nil {
+		t.Fatal(err)
+	}
+	if kb := kbRow(t, db, "kb-f"); kb.SimilarityThreshold != 0.5 || kb.VectorSimilarityWeight != 0 {
+		t.Fatalf("knowledgebase = %+v; want the ext columns", kb)
+	}
+	before, _ := json.Marshal(kbRow(t, db, "kb-f"))
+	_, err := svc.UpdateForkDataset(t.Context(), "kb-f", "tenant-1", nil, []byte(`{}`))
+	if r := routeError(t, err); r.Code != common.CodeDataError ||
+		r.Message != "'ext' may only set similarity_threshold, vector_similarity_weight; refused: language" {
+		t.Fatalf("answer = %+v", r)
+	}
+	if after, _ := json.Marshal(kbRow(t, db, "kb-f")); string(after) != string(before) {
+		t.Fatalf("the refusal wrote:\n%s\n%s", before, after)
+	}
+}
+
+// TestCreateForkDatasetStoresTheExtColumns pins create_dataset's ext envelope
+// (inv-176): the accepted values are stored, a zero too (GORM leaves a zero
+// value of a defaulted column out of the INSERT).
+func TestCreateForkDatasetStoresTheExtColumns(t *testing.T) {
+	svc, db := forkCreateService(t)
+	useForkValidator(t, &fakeValidator{answers: []*validate.Answer{
+		createAnswer(t, `{"name":"x"}`, `{"similarity_threshold":0,"vector_similarity_weight":0.7}`)}})
+	result, err := svc.CreateForkDataset(t.Context(), "tenant-1", nil, []byte(`{}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var kb entity.Knowledgebase
+	if err := db.Where("id = ?", result["id"]).First(&kb).Error; err != nil || kb.SimilarityThreshold != 0 || kb.VectorSimilarityWeight != 0.7 {
+		t.Fatalf("knowledgebase = %+v, %v; want the ext columns", kb, err)
 	}
 }
 
 // TestUpdateForkDatasetNullClearsTheColumn pins UpdateDatasetReq's
-// `str | None` columns under exclude_unset: an explicit null in the body or
-// in an admitted top-level ext writes NULL, an absent key leaves the column.
+// `str | None` columns under exclude_unset: an explicit null in the body
+// writes NULL, an absent key leaves the column.
 func TestUpdateForkDatasetNullClearsTheColumn(t *testing.T) {
 	svc, db := forkUpdateFixture(t, `{"chunk_token_num":128}`, 0)
 	if err := db.Model(&entity.Knowledgebase{}).Where("id = ?", "kb-f").Updates(map[string]any{
@@ -454,7 +479,7 @@ func TestUpdateForkDatasetNullClearsTheColumn(t *testing.T) {
 	}
 	useForkValidator(t, &fakeValidator{answers: []*validate.Answer{
 		updateAnswer(`{"description":null}`, `{}`),
-		updateAnswer(`{}`, `{"avatar":null}`),
+		updateAnswer(`{"avatar":null}`, `{}`),
 		updateAnswer(`{"language":null}`, `{}`),
 	}})
 	for i, want := range []func(entity.Knowledgebase) bool{

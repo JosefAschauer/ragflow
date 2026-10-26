@@ -1,0 +1,1 @@
+    def patch_layout_removed(self, width, height, n_patches):

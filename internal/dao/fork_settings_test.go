@@ -266,12 +266,12 @@ func TestForkSettingsBackfill(t *testing.T) {
 	f.kb(t, "kb-empty", "general", "tenant-1", `{}`)
 	f.kb(t, "kb-partial", "general", "tenant-1", `{"llm_id":"own","raptor":{"use_raptor":false},"graphrag":{"retry_backoff_seconds":3.0}}`)
 	f.kb(t, "kb-tenant-model", "qa", "tenant-1", `{"tenant_llm_id":7}`)
-	f.kb(t, "kb-audio", "audio", "tenant-1", `{"x":1}`)
+	f.kb(t, "kb-unknown", "unknown_method", "tenant-1", `{"x":1}`)
 	f.kb(t, "kb-orphan", "", "tenant-1", `{}`)
 	f.doc(t, "doc-new-1", "kb-empty")
 	f.doc(t, "doc-new-2", "kb-empty")
 	f.doc(t, "doc-kept", "kb-partial")
-	f.doc(t, "doc-audio", "kb-audio")
+	f.doc(t, "doc-unknown", "kb-unknown")
 	f.doc(t, "doc-plain", "kb-not-fork")
 	kept := `{"layout_recognize":"Docling","w":1.0}`
 	if err := db.Create(&entity.ForkDocumentConfig{DocID: "doc-kept", KbID: "kb-partial"}).Error; err != nil {
@@ -302,8 +302,8 @@ func TestForkSettingsBackfill(t *testing.T) {
 	if _, ok := tenantModel["llm_id"]; ok || tenantModel["raptor"].(map[string]any)["use_raptor"] != false {
 		t.Fatalf("kb-tenant-model = %s: qa defaults, no llm_id beside a tenant_llm_id", after.Profiles["kb-tenant-model"])
 	}
-	if after.Profiles["kb-audio"] != `{"x":1}` || after.Profiles["kb-orphan"] != `{}` {
-		t.Fatalf("skipped datasets were written: audio %s, orphan %s", after.Profiles["kb-audio"], after.Profiles["kb-orphan"])
+	if after.Profiles["kb-unknown"] != `{"x":1}` || after.Profiles["kb-orphan"] != `{}` {
+		t.Fatalf("skipped datasets were written: unknown method %s, orphan %s", after.Profiles["kb-unknown"], after.Profiles["kb-orphan"])
 	}
 
 	for _, doc := range []string{"doc-new-1", "doc-new-2"} {
@@ -314,7 +314,7 @@ func TestForkSettingsBackfill(t *testing.T) {
 	if after.Documents["doc-kept"] != kept {
 		t.Fatalf("an existing document row was rewritten: %s", after.Documents["doc-kept"])
 	}
-	for _, doc := range []string{"doc-audio", "doc-plain"} {
+	for _, doc := range []string{"doc-unknown", "doc-plain"} {
 		if _, ok := after.Documents[doc]; ok {
 			t.Fatalf("%s got a row (skipped or non-fork dataset)", doc)
 		}

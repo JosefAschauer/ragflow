@@ -651,14 +651,17 @@ def chat_model_lookup(request):
 
 
 class LLMCacheAdapters:
-    """The fork's get_llm_cache / set_llm_cache (rag/graphrag/utils.py:201-218) over the gateway's
+    """The fork's get_llm_cache / set_llm_cache (rag/graphrag/utils.py:201-232) over the gateway's
     scoped cache route, with the same signatures. The inputs are encoded strictly as UTF-8 first
     and an encoding error propagates, as the fork's own encode does before Redis is reached; only
     transport and gateway errors are swallowed, logged and counted (the fork's Redis wrapper
-    swallows every error). The key is never named here: Go derives it from the inputs."""
+    swallows every error). The key is never named here: Go derives it from the inputs.
+    `is_error_answer` is the fork's own _is_llm_error_answer (F-T-3): a stored error answer is a
+    miss and an error answer is never written."""
 
-    def __init__(self, gateway):
+    def __init__(self, gateway, is_error_answer):
         self.gateway = gateway
+        self.is_error_answer = is_error_answer
         self.errors = 0
         self._lock = threading.Lock()
 
@@ -682,10 +685,15 @@ class LLMCacheAdapters:
         except Exception as error:
             self._failed("get", error)
             return None
-        # `if not bin: return None`: an empty stored value is a miss.
-        return value or None
+        # `if not bin: return None`: an empty stored value is a miss, and so is a cached error answer.
+        if not value or self.is_error_answer(value):
+            return None
+        return value
 
     def set(self, llmnm, txt, v, history, genconf):
+        if self.is_error_answer(v):
+            logging.warning("LLM cache: not caching an error answer for %s", llmnm)
+            return None
         parts = self._inputs(llmnm, txt, history, genconf)
         parts.append(v.encode("utf-8"))
         try:
@@ -705,7 +713,7 @@ def install_chat_adapters(request, gateway, graphrag_utils):
     cache adapters (their error count goes into the result), or None."""
     if request["chat_model_config"] is None:
         return None
-    cache = LLMCacheAdapters(gateway)
+    cache = LLMCacheAdapters(gateway, graphrag_utils._is_llm_error_answer)
     graphrag_utils.get_llm_cache = cache.get
     graphrag_utils.set_llm_cache = cache.set
     return cache
@@ -718,16 +726,15 @@ def install_chat_resolver(request, task_handler):
 
 
 def set_task_language(ctx, rag_tokenizer):
-    """The tokenizer language the fork's process holds when it embeds this task (Gate SV-a, L13).
+    """The tokenizer language of this task (Gate SV-a, L13; fork F-Q-15).
 
-    The fork's refactored executor never calls set_language itself: chunking sets it, through
-    chunk_builder.py:111 (`lang=ctx.language`) -> rag/app/naive.py tokenize*(..., language=lang) ->
-    rag/nlp/__init__.py:427 (and :1123), and nothing between chunking (task_handler.py:960) and the
-    TOC insert (:1067) sets it again. Index mode runs in a fresh process after chunking ran in another
-    one, so it sets the same value once, before embed_chunks: the text sparse vector (embed_chunks), the
-    insert's text_lexical vector and the TOC thread then tokenise as the fork's process does. A language
-    without a stemmer, or an absent one (TaskContext's default "Chinese"), keeps the process's state, as
-    in the fork; in a fresh index process that state is the tokenizer's English default."""
+    The fork's TaskHandler.handle sets it once, at its start (task_handler.py:218-220): the language
+    is a ContextVar (rag_tokenizer.py), so it holds for the task's context and the threads
+    thread_pool_exec and asyncio.to_thread run with a copy of it (the TOC thread among them). Index
+    mode runs no TaskHandler, so it sets the same value before embed_chunks: the text sparse vector
+    (embed_chunks), the insert's text_lexical vector and the TOC thread then tokenise as the fork's
+    task does. A language without a stemmer, or an absent one (TaskContext's default "Chinese"),
+    resets to the English default, as in the fork."""
     rag_tokenizer.tokenizer.set_language(ctx.language)
 
 

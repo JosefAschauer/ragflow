@@ -73,6 +73,13 @@ for _module_name in _INSERTED_IMPORT_STUBS:
 
 
 @pytest.fixture(autouse=True)
+def _enabled_documents(monkeypatch):
+    """run_vision_sidecar reads the document's enabled flag (invariant 183, F-V-1); unit tests
+    must not reach the database. A test that needs a disabled document patches it itself."""
+    monkeypatch.setattr(task_executor, "_document_disabled", lambda _doc_id: False)
+
+
+@pytest.fixture(autouse=True)
 def cleanup_asyncio_loop():
     yield
     try:
@@ -996,6 +1003,53 @@ async def test_full_vision_builder_preserves_owned_companions_without_parent_lea
     assert set(writes) == {child["id"], page["id"]}
 
 
+async def test_only_a_page_point_stores_its_encoder_image_size_inv206(monkeypatch):
+    """Invariant 206 (RC-28): patch grounding needs the page image's size on the stored page point. A region (own
+    img_id) and a structural child crop are no page grid and carry none."""
+    import json
+    import numpy as np
+    from PIL import Image
+    from rag.utils import vision_provenance
+
+    async def execute(fn, *args, **kwargs):
+        return fn(*args, **kwargs)
+
+    async def encode(_model, images, **_kwargs):
+        return [np.array([[1.0, 2.0], [3.0, 4.0]]) for _ in images]
+
+    async def store_image(payload, _storage, identifier, kb):
+        payload["img_id"] = f"{kb}-{identifier}"
+        payload.pop("image").close()
+
+    monkeypatch.setattr(task_executor, "thread_pool_exec", execute)
+    monkeypatch.setattr(task_executor, "_render_vision_units", lambda *_: [(1, Image.new("RGB", (300, 500)), "vision_page", "Page OCR")])
+    monkeypatch.setattr(vision_provenance, "inspect_pdf_regions", lambda *_: {})
+    monkeypatch.setattr(task_executor, "id2image", lambda *_: Image.new("RGB", (90, 60)))
+    monkeypatch.setattr(task_executor, "_encode_visual_batch_resilient", encode)
+    monkeypatch.setattr(task_executor, "image2id", store_image)
+    monkeypatch.setattr(task_executor, "vision_use_toolkit", lambda *_: False)
+    monkeypatch.setattr(task_executor, "pool_multivector_tokens", lambda vector, _pool: vector)
+    monkeypatch.setattr(task_executor.settings, "STORAGE_IMPL", types.SimpleNamespace(get=lambda *_: b"", put=lambda *_a, **_kw: None))
+    monkeypatch.setattr(task_executor.settings, "docStoreConn", types.SimpleNamespace())
+    region = {"id": "region", "img_id": "kb-region", "doc_type_kwd": "table", "page_num_int": [1],
+              "position_int": [(1, 10, 100, 40, 100)], "content_with_weight": "Table OCR", "content_ltks": "table"}
+    parent = {"id": "parent", "img_id": "kb-parent", "content_with_weight": "Paragraphs", "page_num_int": [1],
+              "position_int": [(1, 150, 290, 120, 350)],
+              "source_blocks_json": json.dumps([{"id": "caption", "layout": "caption", "text": "Child OCR",
+                                                   "positions": [[1, 170, 280, 150, 180]]}])}
+    task = {"id": "task", "doc_id": "doc", "kb_id": "kb", "tenant_id": "tenant", "name": "source.pdf",
+            "type": task_executor.FileType.PDF.value, "parser_config": {"vision_search_stages": 2}}
+    model = types.SimpleNamespace(pool_multivector_toolkit=lambda vector, **_: np.mean(vector, axis=0))
+    points = await task_executor.build_vision_points(task, b"source bytes", [region, parent], model, None)
+    by_region = {point.get(task_executor.VISION_REGION_CHUNK_ID_FIELD): point for point in points}
+    page = by_region[None]
+    assert page[task_executor.VISION_SCOPE_FIELD] == task_executor.VISION_SCOPE_PAGE
+    assert (page["image_width"], page["image_height"]) == (300, 500)
+    assert type(page["image_width"]) is int and type(page["image_height"]) is int
+    for crop in (by_region["region"], by_region["parent::caption::1"]):
+        assert "image_width" not in crop and "image_height" not in crop
+
+
 @pytest.mark.p1
 def test_sidecar_support_gates_reflowable_on_adaptive_flag(monkeypatch):
     monkeypatch.setattr(task_executor, "_effective_vision_parser_config", lambda task: task.get("_cfg", {}))
@@ -1014,3 +1068,38 @@ def test_kb_level_adaptive_scope_reaches_effective_config():
     from rag.utils.vision_rag import vision_adaptive_scope
 
     assert vision_adaptive_scope(cfg) is True
+
+
+@pytest.mark.parametrize("disabled, expected", [(True, 0), (False, 1)])
+async def test_a_disabled_documents_vision_points_are_stored_unavailable(monkeypatch, disabled, expected):
+    """Invariant 183 (F-V-1): vision points inherit the document's enabled flag like its text chunks."""
+    async def runtime(_task):
+        return object(), None
+
+    async def build(*args):
+        return [{"id": "p1", "available_int": 1}, {"id": "p2", "available_int": 1}]
+
+    async def execute(fn, *args, **kwargs):
+        return fn(*args, **kwargs)
+
+    inserted = []
+    monkeypatch.setattr(task_executor, "resolve_vision_runtime", runtime)
+    monkeypatch.setattr(task_executor, "build_vision_points", build)
+    monkeypatch.setattr(task_executor, "thread_pool_exec", execute)
+    monkeypatch.setattr(task_executor, "has_canceled", lambda *_: False)
+    monkeypatch.setattr(task_executor.gc, "collect", lambda: 0)
+    monkeypatch.setattr(task_executor, "_document_disabled", lambda doc_id: disabled)
+    monkeypatch.setattr(task_executor.settings, "docStoreConn", types.SimpleNamespace(insert=lambda points, *_: inserted.extend(points)))
+    task = {"id": "task", "doc_id": "d", "type": "pdf", "parser_config": {}}
+    await task_executor.run_vision_sidecar(task, b"pdf", [], lambda *a, **k: None,
+        task_tenant_id="t", task_dataset_id="kb", task_doc_id="d", inserted_text_chunks=False)
+    assert [p["available_int"] for p in inserted] == [expected, expected]
+
+
+def test_document_disabled_reads_the_status(monkeypatch):
+    monkeypatch.undo()  # the real helper; the autouse fixture replaces it for the other tests
+    monkeypatch.setattr(task_executor.DocumentService, "get_by_id", lambda did: (True, types.SimpleNamespace(status="0")))
+    assert task_executor._document_disabled("d") is True
+    monkeypatch.setattr(task_executor.DocumentService, "get_by_id", lambda did: (True, types.SimpleNamespace(status="1")))
+    assert task_executor._document_disabled("d") is False
+    assert task_executor._document_disabled("") is False

@@ -104,10 +104,11 @@ func codeIs401(code any) bool {
 }
 
 // serverErrorResponse is api_utils.server_error_response: the app's handler for
-// an exception raised outside the route's try, and the route's fallback.
+// an exception raised outside the route's try, and the route's fallback. Only
+// a structured 401 is a session failure (inv-177): a message naming 401 or
+// unauthorized (a provider's credential error) answers code 100.
 func serverErrorResponse(e *pyExc) Response {
-	lower := pyvalue.Lower(e.Repr)
-	if codeIs401(e.Code) || strings.Contains(lower, "unauthorized") || strings.Contains(lower, "401") {
+	if codeIs401(e.Code) {
 		return jsonResult(http.StatusUnauthorized, codeUnauthorized, "Unauthorized")
 	}
 	if strings.Contains(e.Repr, "index_not_found_exception") {

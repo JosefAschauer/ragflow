@@ -336,21 +336,24 @@ def check_keys(request, keys):
 
 
 def check_vision_models(request, vision_rag):
-    """The fork's vision decision (search.py:424-460, with the fork's own predicates) over the delegated
+    """The fork's vision decision (search.py:460-504, with the fork's own predicates) over the delegated
     rows in KnowledgebaseService.get_by_ids order (primary key, as the adapter answers): Go's models must
     agree with it. A mismatch is refused by name before any work; inside the run the lookup would be
-    swallowed at search.py:446 into a text-only answer."""
+    swallowed at search.py:494-503 into a text-only answer."""
     models = request["models"]
     rows = sorted(request["kbs"], key=lambda kb: kb["id"])
     configs = [kb["parser_config"] for kb in rows if vision_rag.is_vision_enabled(kb["parser_config"])]
     consistent = False
     if configs:
-        vision_ids = {cfg.get("vision_retrieval_id") for cfg in configs if cfg.get("vision_retrieval_id")}
+        # The fork's id set (search.py:472): a row naming no model adds "", a list or dict id is its str().
+        vision_ids = {str(cfg.get("vision_retrieval_id") or cfg.get("tenant_vision_retrieval_id") or "")
+                      for cfg in configs}
         modes = {vision_rag.vision_sparse_mode(cfg) for cfg in configs}
         sparse_ids = {vision_rag.vision_sparse_model_id(cfg) or "" for cfg in configs}
-        consistent = len(vision_ids) == 1 and len(modes) <= 1 and len(sparse_ids) <= 1
+        consistent = "" not in vision_ids and len(vision_ids) == 1 and len(modes) == 1 and len(sparse_ids) == 1
     if not consistent:
-        # No vision dataset, or inconsistent vision settings (F-Q-4): the fork answers text-only.
+        # No vision dataset, or a VisionSettingsConflict (F-Q-4: a row without a model, or differing vision
+        # settings), which the run raises (code 100): no vision model is expected.
         if models["vision"] is not None or models["sparse"] is not None:
             raise BoundaryError("vision_models_unexpected")
         return
