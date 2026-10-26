@@ -1037,7 +1037,7 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     diversity issue? Needs its own design, plus the operator's decision on scope.
   - **Production status:** open.
 
-- **RC-32 (observed 2026-10-26 in the fork's RC-28 answer comparison; pre-existing; not fixed):** patch grounding's
+- **RC-32 (observed 2026-10-26 in the fork's RC-28 answer comparison; pre-existing; fixed in the fork, not deployed):** patch grounding's
   boxes reach no answer model on multimodal dialogs.
   - **Where:**
     - `rag/nlp/search.py` `_ground_page_candidates` sets `grounded_bbox`.
@@ -1057,4 +1057,12 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     - a `page-crop` spec from `grounded_bbox` for page candidates;
     - skip grounding on multimodal dialogs;
     - leave it as it is.
-  - **Production status:** open.
+  - **Fix (operator chose the page-crop option, 2026-10-26):** fork invariant 207, commit `1324e323c` (design_RC28
+    §15).
+    - `_ground_page_candidates` also records `grounded_image_id`.
+    - `build_specs_for_page` sends the box as a `page-crop` of exactly that image, after the page and ahead of the
+      text crops, and never glued to text crops.
+    - A one-case smoke run sent 24 of 25 grounded crops to the model.
+  - **Production status:** committed, not deployed. The fork's on/off rerun (§13.2, 90 turns) decides the deploy.
+  - **Lab steps:** re-vendor `rag/nlp/search.py` and `api/db/services/vision_pipeline.py` at `1324e323c` or later,
+    with the two `*_inv207.py` pins.
