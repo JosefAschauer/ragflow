@@ -1064,6 +1064,9 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       text crops, and never glued to text crops.
     - A one-case smoke run sent 24 of 25 grounded crops to the model.
   - **Production status:** committed, not deployed. The fork's on/off rerun (§13.2, 90 turns) decides the deploy.
+    - Rerun 2026-10-26 (fork `ccf75444a`, design_RC28 §15 "Rerun result"): exposure 30/30, no gain seen. Recall
+      was ON 0.733 vs OFF 0.800 and OFF2 0.833. The flips (+3 −5) are within noise (p = 0.73), and none of the
+      losses traces to the crop. Deploy held for the operator: the boxes are weak on tables (§13 box quality).
   - **Lab steps:** re-vendor `rag/nlp/search.py` and `api/db/services/vision_pipeline.py` at `1324e323c` or later,
     with the two `*_inv207.py` pins.
 - **RC-33 (observed 2026-10-26 in the lab's r34 gate 8, stub model; same code in production since 2026-10-24 18:35; not fixed):**
