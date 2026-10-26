@@ -355,7 +355,8 @@ TOC_CHUNK = dict(id="0123456789abcdef", doc_id="doc", kb_id="kb", content_with_w
 def run_toc(req=None, binary=None, **script):
     """index() on the stub fork with a TOC-requesting task; the sidecar's chat adapters need the
     graphrag utils module, which is a stand-in here."""
-    utils = SimpleNamespace(get_llm_cache="orig-get", set_llm_cache="orig-set")
+    utils = SimpleNamespace(get_llm_cache="orig-get", set_llm_cache="orig-set",
+                            _is_llm_error_answer=lambda value: str(value).lstrip().startswith("**ERROR**"))
     modules = {"rag.graphrag": SimpleNamespace(utils=utils), "rag.graphrag.utils": utils}
     with patch.dict(sys.modules, modules):
         return run_index(req or toc_request(), binary, **script)
@@ -701,7 +702,8 @@ class LabTocTests(unittest.TestCase):
         run = self.runs["mixed"]
         self.assertIsNone(run["error"])
         calls = self.chat.of("mixed")
-        self.assertEqual([call["kind"] for call in calls], ["batch"] * 6 + ["levels"])
+        # gen_json retries a failed call once (F-T-3, generator.py gen_json): the failing batch is asked twice
+        self.assertEqual([call["kind"] for call in calls], ["batch"] * 7 + ["levels"])
         # the failed batch ("Method", chunk 2) is dropped; the others keep their headings
         content = self.entries(("Introduction", (0, 1, 2)), ("Results", (4,)))
         content = json.dumps([{"level": "1", "title": "Introduction", "ids": [FIXTURE_IDS[0], FIXTURE_IDS[1], FIXTURE_IDS[2], FIXTURE_IDS[3], FIXTURE_IDS[4]]},
@@ -710,7 +712,8 @@ class LabTocTests(unittest.TestCase):
         self.assertEqual(run["outcome"]["toc"]["chunk_num"], 1)
 
     def test_every_chat_failure_gives_no_toc_and_a_successful_range(self):
-        for name, kinds in (("allfail", ["batch"]), ("levelsfail", ["batch", "levels"])):
+        # gen_json retries a failed call once (F-T-3): every failing step is asked twice
+        for name, kinds in (("allfail", ["batch", "batch"]), ("levelsfail", ["batch", "levels", "levels"])):
             with self.subTest(name):
                 run = self.runs[name]
                 self.assertIsNone(run["error"])
@@ -723,14 +726,14 @@ class LabTocTests(unittest.TestCase):
                 self.assertEqual(run["outcome"]["chunk_count"], 6)
                 self.assertEqual(len(run["log"]["checkpoint"]), 1)
 
-    def test_a_cached_chat_failure_is_reused_for_the_next_run(self):
-        # fork defect F-T-3: the error answer is cached like any answer, so the rerun neither calls the
-        # model nor gets a TOC although the model works now
+    def test_a_chat_failure_is_not_cached_and_the_rerun_calls_the_model(self):
+        # Fork F-T-3 (rag/graphrag/utils.py, generator.py gen_json): an error answer is never cached, so the
+        # rerun takes the cached batch answer, calls the model for the levels and gets its TOC
         rerun = self.runs["levelsfail_rerun"]
         self.assertIsNone(rerun["error"])
-        self.assertEqual(self.chat.of("levelsfail_rerun"), [])
-        self.assertIsNone(toc_of(rerun))
-        self.assertEqual(rerun["log"]["cache"], ["GET", "GET"])
+        self.assertEqual([call["kind"] for call in self.chat.of("levelsfail_rerun")], ["levels"])
+        self.assertIsNotNone(toc_of(rerun))
+        self.assertEqual(rerun["log"]["cache"], ["GET", "GET", "PUT"])
 
     def test_an_escaping_exception_fails_the_range_after_the_insert(self):
         cases = {"emptypage": ("IndexError", "runtime_failure:IndexError:rag.svr.task_executor_refactor.task_handler", 0),

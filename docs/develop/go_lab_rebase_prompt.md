@@ -68,6 +68,9 @@ runtime.
   - `test_vendor.py` pins the exact set and the fork digests.
   - The Q1-e production harness runs an oracle tree with exactly these files restored to their fork blobs
     (`harness/q1e_prodbug.materialise_oracle`). So the comparison oracle stays the unmodified fork.
+  - None since the r34 re-vendor (2026-10-26, `vendor_tool update` to fork `e2261192e` with `--allow-lab-change`,
+    operator decisions of `audits/vision_critical_path_20261018/revendor_r34_enumeration.md` §10): the fork's bytes
+    supersede all 44 records, `LAB_CHANGES` is empty and the oracle equals the vendor.
 - **Fork deviations re-vendored as lab changes (2026-10-19; fork round-2 port `109e9bfbf`/`054755be8`,
   `ragflow_p1/docs/develop/prodbug_round2_DESIGN.md`; fork authoritative).** The fork took the lab's round-2 hunks
   with five deliberate deviations. Hunk by hunk, by hand (not `vendor_tool update`: the manifest still records
@@ -630,13 +633,18 @@ Admission rules:
   - create: one dense cosine vector of positive integer size, both sparse vectors with IDF
     on-disk params, and `on_disk_payload: true`;
   - PATCH: those sparse params only;
-  - payload index: the `content_with_weight` text index (a fork tokenizer, lowercase, on-disk)
-    or the keyword generation marker;
+  - payload index: the `content_with_weight` text index (a fork tokenizer, lowercase, on-disk),
+    the keyword generation marker, or a filter index of inv-200 (`TEXT_FILTER_INDEX_FIELDS`: `kb_id`, `doc_id`,
+    `artifact_group_kind`, `navigation_kind_kwd`, `compile_kwd`, `knowledge_graph_kwd` keyword, `available_int`
+    integer); on the vision collection only the vision filter indexes (`VISION_FILTER_INDEX_FIELDS`: `kb_id`,
+    `doc_id`, `artifact_group_kind`, `navigation_kind_kwd` keyword, `available_int` integer,
+    `vision_context_only_b` bool);
   - named vector: `text_lexical` with an IDF sparse config.
 - Upserts in `{"points":[...]}` form only; point ids within the attempt's canonical ids, mapped
   through `qdrant.StorageID`; payload `id`/`kb_id`/`doc_id` equal to the attempt's.
 - `available_int` as the fork produces it. On a disabled document, ordinary rows must carry 0;
-  compiled rows, and every row of an enabled document, keep the row's own value, default 1.
+  compiled rows, and every row of an enabled document, keep the row's own value, default 1. Vision points carry 0
+  on a document disabled when they are written, else 1 (F-V-1, `checkVisionPoint`).
 - Deletes only of points this attempt wrote.
 - Migration state only under the exact name `migration_state_name(collection)`, with the fork's
   source and data type and the collection named in the value.
@@ -1611,8 +1619,11 @@ run does not catch a missing entry; `bash build.sh --go` does).
 - Visual graph: the delegation's `VisualGraph` flag (set by the route when a delegated dataset has
   `visual_graph_enabled` truthy) gates the relation scroll (S24) and the neighbour fetch (S25).
   Under a `document_ids` restriction the gateway drops neighbours of other documents from the S25
-  answer (fork defect F-Q-16, fixed in the lab); the route goldens record VG2 as a `lab_fix`
-  deviation against `vision_sidecar/testdata/q1_lab_answers.json`.
+  answer; the fork drops them itself since F-Q-16 (`e2261192e`), so the drop is a second line and VG2 is answered
+  through the worker as the golden.
+- Patch grounding's late-vector read (A4, inv-206 `retrieve_vision_vectors`): on a vision collection exactly
+  `{"ids": [...], "with_payload": true, "with_vector": ["vision_late"]}` is admitted by `checkNeighbourFetch`, counted
+  as `vision_late_vectors`, its answer checked as S25's; any other vector selection is refused.
 - Every upstream retrieval entry refuses fork-profile datasets by name before any model call, after
   its own access check: `dao.ErrForkRetrieval` ("fork datasets are retrieved through POST
   /api/v1/retrieval (Gate Q1)") from one predicate `ForkProfileDAO.AnyForkProfile` held as a
@@ -1711,22 +1722,26 @@ Storage and lock order are L18's.
   (`internal/server/api/fork_admission.go` `startForkValidate`, config `fork_sidecar.validate`: workers 1, queue 8, startup 30 s,
   call timeout 10 s, RSS 128 MiB); without it `validate.Validators` refuses and every one of the three routes fails by
   name (plan F24). Bodies over `validate.MaxBody` are refused by name before the worker (lab deviation).
-- Codes (plan F7): the fork's create/update message 101; the top-level `ext` rule's refusal 101; the PATCH's null-name
+- Codes (plan F7): the fork's create/update message 101; the fork's top-level `ext` refusal 102; the PATCH's null-name
   refusal 102 before the ownership checks and `UpdateDocumentReq`'s message 102 after them; an exception the route
-  does not catch goes through the port of `server_error_response` (`validate.ServerErrorResponse`). Ownership texts are
+  does not catch goes through the port of `server_error_response` (`validate.ServerErrorResponse`; inv-177: only a
+  structured `code == 401` answers 401, in every copy: `forkquery/route` `serverErrorResponse`,
+  `canonical_answer.error_body`). Ownership texts are
   the fork's (`User '…' lacks permission for dataset '…'`, `you don't own the dataset`, `the dataset doesn't own the
   document`).
-- Top-level `ext` (F-SET-8, lab rule): keys are the request model's fields minus `ext`, `dataset_id`, `chunk_method`,
-  `embedding_model`, `auto_metadata_config`, validated by a second model build; their values are applied in the
-  fork's order (create: after the `parser_config.ext` flattening, `forksettings.CreateDatasetBlock`; update: after the
-  `auto_metadata_config` mapping, `ApplyDatasetExt`). `parser_config.ext` is flattened (dataset) or merged (document)
-  without re-validation, as the fork does.
+- Top-level `ext` (inv-176): the validator answers the dump's `ext` as validated; Go applies the fork's
+  `_dataset_ext_fields` (`forksettings.DatasetExtFields`: only `similarity_threshold` and `vector_similarity_weight`,
+  numbers in [0, 1], stored as floats in the knowledgebase columns; anything else is the fork's refusal) in the fork's
+  order (create: after the `parser_config.ext` flattening, `forksettings.CreateDatasetBlock`; update: after the
+  `auto_metadata_config` mapping, `ApplyDatasetExt`). `parser_config.ext` is flattened (dataset) or folded and removed
+  (document, F-SET-6) without re-validation, as the fork does.
 - Every refusal precedes every write (F-SET-9): the dataset update runs the config blocks inside
   `ForkProfileDAO.UpdateConfig` (knowledgebase row locked first, L18) and writes the knowledgebase columns in the same
   transaction; the document PATCH plans (`PlanDocumentPatch`), answers its refusal, runs `Precheck` (lease, the fork's
   prior-parse refusal on an active ingestion task, the would-be document's admission, L32) and only then writes
-  `meta_fields`, the name and the config (F-SET-10). A switch without `parser_config` keeps the stored document keys
-  (F-SET-1); `audio` without one is the named F-SET-11 refusal on every route.
+  `meta_fields`, the name and the config (F-SET-10). A switch without `parser_config` writes the method defaults under
+  the stored document keys, nested, with a stored `ext` folded and removed (F-SET-1); `audio` gets the base defaults
+  (F-SET-11).
 - Document configs: only `ForkProfileDAO.UpdateDocumentConfig` changes a document's row (PATCH, `apply_kb`): row
   `FOR UPDATE`, merge, never a create; a fork document without its row is refused (`ErrNoDocumentConfig`). Rows are
   created only whole (L18). `apply_kb` (F18) copies `llm_id`, `enable_metadata`, `metadata` from the profile into the

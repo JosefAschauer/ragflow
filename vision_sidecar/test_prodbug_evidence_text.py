@@ -4,15 +4,14 @@
 question strings (no text once markup is stripped) before choosing questions over content (N7, extended by the
 main session 2026-10-15), and `has_evidence_text` is its truthiness, the single
 rule every writer of text vectors decides by. On every input with evidence text the output is byte-equal to the
-function as recorded at c1c88e247 (the fork's bytes: the manifest's lab_change.fork_sha256), except where all
-questions are blank (N7).
+function as recorded at c1c88e247 (the fork's bytes before PB-3: fork d0cfeec38's file, FORK_BASE_SHA256), except
+where all questions are blank (N7).
 
 Stdlib only; runs on the host. FQ21B_STRING_UTILS overrides the module path (harness/fq21b_b1_mutation_check.py runs
 the pin against mutated copies). The byte-equality test reads the old blob with git and is skipped where the
 repository is not available (the lab-runtime container mounts vision_sidecar/ alone)."""
 import hashlib
 import importlib.util
-import json
 import os
 from pathlib import Path
 import shutil
@@ -23,6 +22,9 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parent
 REL = "vision_sidecar/vendor/common/string_utils.py"
 OLD_COMMIT = "c1c88e247"
+# Fork d0cfeec38's common/string_utils.py, the bytes the lab's PB-3 record replaced (its lab_change.fork_sha256
+# until the r34 re-vendor, which took the fork's own PB-3 port, 109e9bfbf, and ended the record).
+FORK_BASE_SHA256 = "41e220d1d352b197d936f3f81373cad935dbe012fb7b608f9e62871d52caae54"
 PATH = Path(os.environ.get("FQ21B_STRING_UTILS") or HERE / "vendor" / "common" / "string_utils.py")
 
 
@@ -142,9 +144,7 @@ class EvidenceTextTests(unittest.TestCase):
     def test_text_with_evidence_is_byte_equal_to_the_recorded_function(self):
         blob = subprocess.run(["git", "-C", str(REPO), "show", f"{OLD_COMMIT}:{REL}"], capture_output=True,
                               check=True, timeout=30).stdout
-        manifest = json.loads((HERE / "manifest.json").read_text())
-        fork = manifest["files"]["common/string_utils.py"]["lab_change"]["fork_sha256"]
-        self.assertEqual(hashlib.sha256(blob).hexdigest(), fork)
+        self.assertEqual(hashlib.sha256(blob).hexdigest(), FORK_BASE_SHA256)
         old = {}
         exec(compile(blob.decode(), "string_utils@" + OLD_COMMIT, "exec"), old)
         for questions, content, label in CORPUS:

@@ -342,7 +342,7 @@ class AnswerWorker:
                 kind, values, retire = "boundary", _boundary_values(error), False
             except Exception as error:
                 # run_turn's lines before its `try` (pop_generation_config, ...): the route's outer try answers them
-                # with server_error_response (chat_api.py:1816-1817); nothing ran yet.
+                # with server_error_response (chat_api.py:1871-1872); nothing ran yet.
                 body, status = error_body(error)
                 kind, values, retire = "error", {"phase": "setup", "data": body, "http_status": status,
                                                  "persist": None}, False
@@ -409,7 +409,7 @@ class bound:
 
 # ---------------------------------------------------------------- the route copy (§3.3)
 def _get_bool_request_flag(req, *names, default=False):
-    """Reviewed copy of chat_api.py:422-430 (the route module cannot be imported: api.apps)."""
+    """Reviewed copy of chat_api.py:468-476 (the route module cannot be imported: api.apps)."""
     for name in names:
         if name not in req:
             continue
@@ -421,7 +421,7 @@ def _get_bool_request_flag(req, *names, default=False):
 
 
 def _sanitize_json_floats(obj):
-    """Reviewed copy of chat_api.py:65-94: NaN/Infinity become None."""
+    """Reviewed copy of chat_api.py:67-96: NaN/Infinity become None."""
     try:
         if math.isnan(obj) or math.isinf(obj):
             return None
@@ -448,7 +448,7 @@ class TurnError(Exception):
 
 
 class SetupAnswer(Exception):
-    """The route's own answer during setup without an exception: `body` is what it returns (chat_api.py:1632-1633,
+    """The route's own answer during setup without an exception: `body` is what it returns (chat_api.py:1682-1683,
     "Chat not found!" through get_data_error_result), HTTP 200."""
 
     def __init__(self, body):
@@ -474,7 +474,7 @@ def persist_of(conv):
 
 
 async def run_turn(modules, turn, emit):
-    """One turn: the lines of session_completion (chat_api.py:1597-1815) §3.3 lists, in the fork's order; its digest
+    """One turn: the lines of session_completion (chat_api.py:1648-1872) §3.3 lists, in the fork's order; its digest
     is pinned (test_canonical_answer.RouteCopyDriftTests).
 
     `turn` = {"chat_id", "session_id", "message_id", "conversation", "request"}; `conversation.message` already
@@ -514,7 +514,7 @@ async def run_turn(modules, turn, emit):
         e, dia = found
         if not e:
             raise SetupAnswer(get_data_error_result(message="Chat not found!"))
-        # store, not pass_all (chat_api.py:1648-1657), on the stored history that already holds the question.
+        # store, not pass_all (chat_api.py:1698-1707), on the stored history that already holds the question.
         msg = []
         for m in conv.message:
             if m["role"] == "system":
@@ -624,12 +624,12 @@ RET_UNAUTHORIZED = 401
 
 
 def get_json_result(code=0, message="success", data=None):
-    """Reviewed copy of api/utils/api_utils.py:256-258 (the body; _safe_jsonify is plain jsonify, :57-60)."""
+    """Reviewed copy of api/utils/api_utils.py:255-257 (the body; _safe_jsonify is plain jsonify, :57-60)."""
     return {"code": code, "message": message, "data": data}
 
 
 def get_error_data_result(message="Sorry! Data missing!", code=RET_DATA_ERROR):
-    """Reviewed copy of api/utils/api_utils.py:411-422: no `data` key."""
+    """Reviewed copy of api/utils/api_utils.py:410-421: no `data` key."""
     result_dict = {"code": code, "message": message}
     response = {}
     for key, value in result_dict.items():
@@ -659,14 +659,11 @@ def _rendered(render, error):
 
 
 def error_body(e):
-    """Reviewed copy of api/utils/api_utils.py:138-156 (server_error_response): (body, HTTP status). The 401 check
-    that raises is logged and skipped, as the fork does; every branch but 401 answers HTTP 200."""
-    try:
-        msg = repr(e).lower()
-        if getattr(e, "code", None) == 401 or ("unauthorized" in msg) or ("401" in msg):
-            return get_json_result(code=RET_UNAUTHORIZED, message="Unauthorized"), RET_UNAUTHORIZED
-    except Exception as ex:
-        logging.warning(f"error checking authorization: {_rendered(str, ex)}")
+    """Reviewed copy of api/utils/api_utils.py:138-155 (server_error_response): (body, HTTP status). Only a
+    structured 401 is a session failure (inv-177): a message naming 401 or unauthorized, such as a model provider's
+    credential error, answers code 100. Every branch but 401 answers HTTP 200."""
+    if getattr(e, "code", None) == 401:
+        return get_json_result(code=RET_UNAUTHORIZED, message="Unauthorized"), RET_UNAUTHORIZED
 
     if _rendered(repr, e).find("index_not_found_exception") >= 0:
         body = get_json_result(code=RET_EXCEPTION_ERROR, message="No chunk found, please upload file and parse it.")
@@ -679,7 +676,7 @@ def error_body(e):
 
 
 def stream_error_body(e):
-    """The stream generator's error payload (chat_api.py:1781-1789)."""
+    """The stream generator's error payload (chat_api.py:1833-1841)."""
     text = _rendered(str, e)
     return {"code": 500, "message": text, "data": {"answer": "**ERROR**: " + text, "reference": []}}
 

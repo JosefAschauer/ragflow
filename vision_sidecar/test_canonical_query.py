@@ -931,11 +931,10 @@ class QueryWorkerTests(unittest.TestCase):
         self.assert_golden(VG2_NAME, answer)
         chunks = answer["ranks"]["chunks"]
         self.assertEqual({ch["doc_id"] for ch in chunks}, {fg.DV}, chunks)
-        # The dropped neighbour is asked for again in the next vision collection (get_points_payloads looks up
-        # ids not found in an earlier collection), and dropped there too.
+        # The fork drops the out-of-scope neighbour before its fetch: no S25 read asks for it.
         fetches = [r for r in self.gateway.recorded() if shape_of(r) == "S25"]
         self.assertGreaterEqual(len(fetches), 1)
-        self.assertTrue(all(fg.qid("vnb") in f["body"]["ids"] for f in fetches), fetches)
+        self.assertFalse([f for f in fetches if fg.qid("vnb") in f["body"]["ids"]], fetches)
         self.assert_scoped()
 
     def test_vg0_master_gate_sends_no_relation_scroll(self):

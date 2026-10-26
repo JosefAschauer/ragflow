@@ -899,18 +899,21 @@ class ErrorBodyTests(unittest.TestCase):
         cells = (
             (RuntimeError("boom"), {"code": 100, "message": "RuntimeError('boom')", "data": None}, 200),
             (Coded("denied"), {"code": 401, "message": "Unauthorized", "data": None}, 401),
-            (RuntimeError("Unauthorized key"), {"code": 401, "message": "Unauthorized", "data": None}, 401),
-            (RuntimeError("HTTP 401"), {"code": 401, "message": "Unauthorized", "data": None}, 401),
+            # inv-177: a message naming 401 or Unauthorized is no session failure.
+            (RuntimeError("Unauthorized key"), {"code": 100, "message": "RuntimeError('Unauthorized key')", "data": None}, 200),
+            (RuntimeError("HTTP 401"), {"code": 100, "message": "RuntimeError('HTTP 401')", "data": None}, 200),
             (RuntimeError("index_not_found_exception: x"),
              {"code": 100, "message": "No chunk found, please upload file and parse it.", "data": None}, 200),
             (RuntimeError("resource not_found"),
              {"code": 102, "message": "No chunk found! Check the chunk status please!"}, 200),
-            (RaisingCode("plain"), {"code": 100, "message": "RaisingCode('plain')", "data": None}, 200),
             (RaisingRepr("plain"), {"code": 100, "message": "<unrepresentable>", "data": None}, 200),
         )
         for error, body, status in cells:
             with self.subTest(error=type(error).__name__ + str(error)):
                 self.assertEqual(ca.error_body(error), (body, status))
+        # The fork's check is no longer guarded (api_utils.py:144): a `code` that raises raises out of the handler.
+        with self.assertRaisesRegex(RuntimeError, "no code"):
+            ca.error_body(RaisingCode("plain"))
 
     def test_stream_payload_and_route_bodies(self):
         self.assertEqual(ca.stream_error_body(RuntimeError("boom")),
@@ -1650,17 +1653,19 @@ class RouteCopyDriftTests(unittest.TestCase):
     ROUTE = "api/apps/restful_apis/chat_api.py"
     API_UTILS = "api/utils/api_utils.py"
     REVIEWED = {
-        # chat_api.py:1599-1815 (decorators :1597-1598); run_turn, with _format_answer and _iter_sse_payloads inside it
-        (ROUTE, "session_completion"): "2c32defeca7744b0c4edecae10915df179df2c8d0624b679c1071fa699e92058",
-        # chat_api.py:422-430
+        # chat_api.py:1650-1872 (decorators :1648-1649); run_turn, with _format_answer and _iter_sse_payloads inside it.
+        # r34 (inv-199): the producer loop under liveness_reporter and the relay's per-dialog idle bound are relay
+        # machinery run_turn does not carry; Go owns the relay (chat_fork_stream.go keepalive, fixed turn budget).
+        (ROUTE, "session_completion"): "ba63150bcdf2c1061ce2706e102a4083a69b7356e48518aa38e93bb86ead66d1",
+        # chat_api.py:468-476
         (ROUTE, "_get_bool_request_flag"): "858be4b0e3133b2700aa4fd844ab08e1711a98268762e242ea3c04a348a65db5",
-        # chat_api.py:65-94
+        # chat_api.py:67-96
         (ROUTE, "_sanitize_json_floats"): "80b5c43a7f0a6088e057440f1a4cca8147b3604e53f5a9f80baa87a615966885",
-        # api_utils.py:138-156 -> canonical_answer.error_body
-        (API_UTILS, "server_error_response"): "e21b97ce075164a38d7bcb5ad54ce1be71e761a0eadd73e0ea7eb3aa0629edd9",
-        # api_utils.py:256-258
+        # api_utils.py:138-155 -> canonical_answer.error_body (inv-177: structured 401 only)
+        (API_UTILS, "server_error_response"): "e7d5d15f0a7a3589d77fd7c5c7a5d6331eb41efc0458acb7a50f3d20f76de4d2",
+        # api_utils.py:255-257
         (API_UTILS, "get_json_result"): "d03960a4ffad8550cc3698ea4f4c1e179d0761463e4ce0b52a260d16840e7f37",
-        # api_utils.py:411-422
+        # api_utils.py:410-421
         (API_UTILS, "get_error_data_result"): "8b274cc24840c98bdc2b677e404faa203edca67c6dad7efc72b44471cadbc673",
         # api_utils.py:123-135
         (API_UTILS, "get_data_error_result"): "86787437f5eddd84ae0cad7853de2c20f31206967b6710b0184d9e51ee01c115",
