@@ -21,9 +21,9 @@ GOLDEN = HERE / "testdata" / "q1_retrieval_goldens.json"
 FIXTURES = HERE / "testdata" / "q1_retrieval_fixtures"
 PROBE_FIXTURES = HERE.parent / "docs" / "develop" / "audits" / "go_query_seam_20261008" / "q1a" / "fixtures"
 GENERATOR = HERE / "harness" / "gen_retrieval_goldens.py"
-OTHER_SEEDS = ("4", "8")  # each moves all four exact=false cases (seeds 1-14 surveyed)
+OTHER_SEEDS = ("4", "8")  # the seeds that moved the tenant-order cases before F-Q-10 (seeds 1-14 surveyed)
 # The highlight cases are exact since F-Q-20 (PB-2): synonyms and highlight keywords no longer follow the hash seed.
-NOT_EXACT = {"T2 with equal scores across tenants (F-Q-10)", "team + children (F-Q-10)"}
+NOT_EXACT = set()  # F-Q-10 (fork inv-180): the tenant order is the request's, so no case follows the hash seed
 # One case per LookupError site of api/db/joint_services/tenant_model_service.py reachable through the route.
 LOOKUP_ERROR_SITES = {
     ":52 legacy id not found": "embedding id unknown (legacy lookup not found)",
