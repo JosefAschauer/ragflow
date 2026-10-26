@@ -12,3 +12,4 @@
 - next: TCM 13-turn worktree + main control (design gate 8 first sentence)
 - cleanup done (chat delete 0/1, GET 404; dataset delete 0/1, GET 404; vision collections 404; 0 text points; 0 kb/profile/doc rows; dialog row status 0 (soft); 2 ingestion_task rows survive; 0 MinIO objects)
 - TCM 13 turns: worktree FAIL 1/13 (sinusitis_a paid_call_cap, G1 100+ calls, text-only 75 vs 29), control PASS 13/13; running remaining 12 on worktree
+- follow-up: TCM 13 turns worktree with scratch CALL_CAP 300 / ATTEMPT_CAP 450 copy (/tmp/claude-1000/-home-jo-rf-ragflow-go/bfdc8f57-7092-4f0b-9631-ca6d66d082f9/scratchpad/gate8/cap300/)

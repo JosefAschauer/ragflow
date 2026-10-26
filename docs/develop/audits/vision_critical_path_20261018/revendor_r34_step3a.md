@@ -451,12 +451,10 @@ herpes_table PASS (42, 15; control 42, 15), stomach_meridian_chart FAIL at the s
 on `gen_json_validated` after the cap), the other 7 not run (the run stops at a failed turn). So the worktree's
 grounding fan-out grows in 3 of 4 measured turns, twice past the harness's paid-spend cap of 100 calls per turn.
 
-Reading: only the text-only grounding calls grow; the image calls and their bodies do not. The worktree also logs
-`Grounding region budget: 25 of 48 candidate units selected …` (vendored `vision_pipeline.py:4479`, fork `efc6763e0`,
-R4), which the control's worker log never prints; the enumeration and the design text name no "region budget" change.
-Whether this is the target fork's intended behaviour (then the harness's D18 budget, "~50-60 calls per TCM turn", is
-stale against the target and a paid TCM turn roughly doubles its grounding calls) or an unenumerated delta of the
-vendor update is not decided here. Not changed: `CALL_CAP` (a spend guard of the harness).
+Reading: only the text-only grounding calls grow; the image calls and their bodies do not. Root cause and the
+measurement of all 13 turns: 10.9. (Corrected: an earlier text here said the control never prints `Grounding region
+budget`; it prints it 7 times in `tcm13/control/worker_stderr.log`, and `efc6763e0` was already in the old vendor
+`d0cfeec38`.) Not changed: the committed `CALL_CAP` (a spend guard of the harness).
 
 ### 10.7 Cleanup (through the Go API)
 `DELETE /chats {"ids":["803d…"]}` code 0 `success_count` 1, `GET /chats/803d…` 404 (the row stays with `status` 0,
@@ -466,9 +464,60 @@ collections (attempts 1 and 2) 404; text collection `ragflow_18ae…` 0 points o
 documents survive (as in F-h). `ingestion_task` totals after: COMPLETED 113, FAILED 9, STOPPED 2.
 
 ### 10.8 Not run / caveats
-- The 7 TCM turns after stomach_meridian_chart and `sinusitis_a#non_stream` on the worktree: UNVERIFIED.
+- The 7 TCM turns after stomach_meridian_chart and `sinusitis_a#non_stream` at the committed cap: not reached; all 13
+  measured under the scratch cap in 10.9.
 - G1 through the live Go gateway: no free harness reaches it (design §9); the replay runs the gateway's checks, not its
   relay or the live counter.
 - Live paid turns: not run (not approved).
-- One stray read-only `curl` from the host to `127.0.0.1:6333` (a GET of the then-nonexistent throwaway collection,
-  answered 404) may have reached a non-lab Qdrant; every other Qdrant call went to qdrant-go on the lab network.
+- One stray read-only `curl` from the host to `127.0.0.1:6333` (a GET of the then-nonexistent throwaway collection)
+  reached **production's** Qdrant on its host-published port and was answered 404 (read-only, no write); every other
+  Qdrant call went to qdrant-go on the lab network.
+- The two stages the deployed Go refused on attempt 1 (`vision:adaptive_scope`, `parent_chunks`) are on the ledger's
+  deferred-refusal list (`docs/develop/go_migration_execution.md:609ff`, operator 2026-10-08).
+
+### 10.9 Follow-up: root cause and all 13 TCM turns under a scratch cap
+
+**Root cause (main agent's analysis; not re-investigated here).** Retrieval is identical between the worktree and the
+control runs; the difference starts at section grouping. Fork `0626b62bc` (inv-201, "TCM forms section groups again")
+is in the target and live in production since 2026-10-24: in the worktree sinusitis_a has `prompt_chunks` 176 against
+54 in the control. The growth of the text-only grounding calls is the target's intended behaviour, so the harness's
+D18 budget (`CALL_CAP` 100, "~50-60 calls per TCM turn") is stale against the target.
+
+**Run.** The worktree sidecar, stub mode (free by topology), all 13 turns of `w2a/cases.json` including both
+non-stream repeats. The harness used is a **scratch copy** of `s3b/record_answer_shapes.py` with `CALL_CAP` 300 and
+`ATTEMPT_CAP` 450 (diff `tcm13/worktree_cap300/cap300.diff`: those two lines only), bound over
+`/sidecar/harness/w2a_step0.py` by the override `tcm13/worktree_cap300/compose.r34_g8tcm_cap300.yml`. The
+committed harness, `vision_sidecar/harness/w2a_step0.py` and `test_w2a_step0.py` are unchanged; the committed cap
+stays 100 (the paid-run ceiling; raising it is the operator's decision). No lab data written, no app container
+recreated.
+
+**Result: PASS 13/13** (`tcm13/worktree_cap300/tcm_cap300_driver.log`): rerank control ok before and after, egress
+probes 341 targets, 0 not in their wanted state, before and after; `skipped image load failure` 16 and 17 traceback
+lines (the image-load 404s), both the same as the control's; 0 stub MISS; slowest turn 85.3 s; worker peak VmHWM
+2,218 MiB. No turn fails for a reason other than the cap. Image batches and text-only calls are from the turn's
+`Grounding map-reduce` line, `prompt_chunks` from `Multimodal preflight image budget`; in every row G1 = image
+batches + text-only calls.
+
+| turn | worktree G1 | control G1 | text_only_calls wt / ctl | image batches wt / ctl | prompt_chunks wt / ctl | result wt (cap 300) | failures |
+|---|---|---|---|---|---|---|---|
+| sinusitis_a | 148 | 54 | 123 / 29 | 25 / 25 | 176 / 54 | PASS | - |
+| sinusitis_b | 94 | 48 | 69 / 28 | 25 / 20 | 110 / 48 | PASS | - |
+| lung_qi_herbs | 58 | 52 | 33 / 27 | 25 / 25 | 65 / 54 | PASS | - |
+| herpes_table | 40 | 40 | 15 / 15 | 25 / 25 | 41 / 41 | PASS | - |
+| stomach_meridian_chart | 103 | 43 | 78 / 18 | 25 / 25 | 159 / 50 | PASS | - |
+| insomnia_acupoints | 265 | 49 | 240 / 24 | 25 / 25 | 296 / 51 | PASS | - |
+| governor_vessel | 135 | 41 | 110 / 16 | 25 / 25 | 165 / 48 | PASS | - |
+| citri_semen | 51 | 47 | 26 / 22 | 25 / 25 | 56 / 51 | PASS | - |
+| qi_blood_stagnation | 114 | 53 | 89 / 28 | 25 / 25 | 165 / 53 | PASS | - |
+| nieren_meridian_de | 197 | 47 | 172 / 22 | 25 / 25 | 256 / 54 | PASS | - |
+| low_back_followup | 82 | 56 | 58 / 32 | 24 / 24 | 86 / 60 | PASS | - |
+| sinusitis_a#non_stream | 148 | 54 | 123 / 29 | 25 / 25 | 176 / 54 | PASS | - |
+| low_back_followup#non_stream | 82 | 56 | 58 / 32 | 24 / 24 | 86 / 60 | PASS | - |
+
+Worktree G1: max 265, range 40-265; chat calls max 267, range 42-267; text_only max 240, range 15-240; control G1 range 40-56
+
+The control's sinusitis_b has 20 image batches (worktree 25), so for that turn the image batches are not identical; in
+the other 12 turns they are. Under the committed cap (100 calls) 7 of the 13 worktree turns would stop (G1 > 100 or
+chat calls > 100: sinusitis_a and its repeat, stomach_meridian_chart, insomnia_acupoints, governor_vessel,
+qi_blood_stagnation, nieren_meridian_de; sinusitis_b at 96 calls is under it). A paid TCM turn on the target makes up
+to 267 chat calls (control max 58).
