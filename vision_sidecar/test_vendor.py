@@ -101,7 +101,7 @@ class VendorTests(unittest.TestCase):
         "api/apps/restful_apis/chat_api.py": ("9314cce224450c17e279faa8fb204f59f870ad109d4548f4c31a69ffa6975c19",
                                               ["RC-24"]),
         "api/db/services/vision_pipeline.py": ("80d86769070ec2b54dbe255588fd83248980afcbdf47184b4a91683bdb7ba056",
-                                               ["RC-24", "RC-25"]),
+                                               ["RC-24", "RC-25", "RC-29"]),
         "api/db/services/dialog_service.py": ("a0365d4191129fd87db880263dd1f4eef5062c53dfcc59f56945e4478f534111",
                                               ["RC-24", "RC-25", "RC-26"]),
         "rag/llm/chat_model.py": ("e99a532dd7e5b9631c6391cc3add62ef8669c471ec673cd621d13d9a7e49a0e4", ["RC-24"]),

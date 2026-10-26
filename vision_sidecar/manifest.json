@@ -1512,18 +1512,19 @@
       "sha256": "f2b27de27a03e1edb31a6e12c08265783518937dbe9298eeffc26c4fd5d6f5d2"
     },
     "api/db/services/vision_pipeline.py": {
-      "bytes": 241049,
+      "bytes": 243856,
       "dirty": false,
       "lab_change": {
         "fork_sha256": "80d86769070ec2b54dbe255588fd83248980afcbdf47184b4a91683bdb7ba056",
-        "plan": "docs/develop/audits/vision_critical_path_20261018/w2a/paid/grounding_timeout_design.md; docs/develop/audits/vision_critical_path_20261018/w2a/paid/grounding_dup_design.md",
-        "reason": "RC-24: Grounding request timeout (design v2): _async_multimodal_chat runs both transports under a wall-clock wait; its expiry logs a WARNING and returns GROUNDING_TIMEOUT_ERROR_PREFIX; an outside cancellation propagates; RC-25: Grounding per region (design v2): chunk_blocks map from the main-locator build and the text-only blocks, _locator_sections_within_budget and _locator_blocks_within (budget-trim mapping, join unchanged), _merge_grounded_parts",
+        "plan": "docs/develop/audits/vision_critical_path_20261018/revendor_r34_plan.md",
+        "reason": "fork 45395f75a taken early (inv-195, inv-205); the bytes equal the fork blob, which carries RC-24/RC-25 since f65316eb6; superseded at the step-3 re-vendor",
         "register": [
           "RC-24",
-          "RC-25"
+          "RC-25",
+          "RC-29"
         ]
       },
-      "sha256": "99fdaa2dd71c2be7d10461fab7004bc64176d0e09a099861cf3e673e84f543d9"
+      "sha256": "761635f3ae9bfc000e944d02d6b30f91f81f426266297f84d4f85bfaa556b3ab"
     },
     "api/db/services/vision_toggles.py": {
       "bytes": 4381,

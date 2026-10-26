@@ -36,8 +36,11 @@ from dataclasses import dataclass
 from functools import partial
 from io import BytesIO
 
+from peewee import PeeweeException
 from PIL import Image
 
+from api.db import FileType
+from api.db.db_models import DB, Document
 from api.db.services.doc_metadata_service import DocMetadataService
 from api.db.services.knowledgebase_service import KnowledgebaseService
 from api.db.services.llm_service import LLMBundle
@@ -2778,6 +2781,7 @@ def _page_context_image_id_for_page(
     page_num: int | None,
     *,
     query_terms: set[str] | None = None,
+    derive_page: bool = True,
 ) -> str:
     # RFC §7: a tier1 GROUP's only grounder image is its display panel (via the
     # exclusive emitter). Page context would add the source page's OTHER column /
@@ -2822,6 +2826,10 @@ def _page_context_image_id_for_page(
     # and `build_vision_points` stores each with the same hash. The prior
     # constraint on primary-page-only was a premature optimisation that
     # dropped valid page-context images for continuation pages.
+    # invariant 205: only PDF and VISUAL documents have page images; for any other document a derived id names an
+    # object that was never stored, and the chunk's own image is not a page image either.
+    if not derive_page:
+        return ""
     derived_image_id = _derived_vision_page_image_id(chunk, page_num)
     if derived_image_id:
         return derived_image_id
@@ -3178,8 +3186,12 @@ def _build_prompt_image_specs(
     source_chunk_payloads: dict[str, dict] | None = None,
     query_terms: set[str] | None = None,
     include_chunk_indices: bool = False,
+    page_image_doc_ids: set[str] | None = None,
 ) -> list[dict]:
     """Build image specs for the grounder, preserving per-chunk fairness.
+
+    `page_image_doc_ids` names the documents that have page images (`_page_image_doc_ids`); None means unknown and
+    keeps the derived page-context fallback for every document (invariant 205).
 
     Each chunk is one evidence unit. When the budget is tight, every chunk
     gets its primary page+crop before any chunk gets a second page. When the
@@ -3249,10 +3261,14 @@ def _build_prompt_image_specs(
                 return None, None
             return ({"kind": "page", "image_id": page_image_id, "page_num": prompt_page}, None)
 
+        has_page_images = page_image_doc_ids is None or _chunk_doc_id(chunk) in page_image_doc_ids
         page_image_id = _page_context_image_id_for_page(
-            chunk, source_chunk_payloads, page_num, query_terms=query_terms,
+            chunk, source_chunk_payloads, page_num, query_terms=query_terms, derive_page=has_page_images,
         )
         if not page_image_id:
+            # invariant 205: a region of a document without page images (an EPUB figure) is its own image, once.
+            if not has_page_images and is_region and same_page_as_prompt and local_image_id:
+                return None, {"kind": "stored", "image_id": local_image_id, "page_num": page_num}
             return None, None
         page_spec = {"kind": "page", "image_id": page_image_id, "page_num": page_num}
 
@@ -5378,6 +5394,34 @@ def _pages_per_chunk(
     ]
 
 
+_PAGE_IMAGE_DOC_TYPES = (FileType.PDF.value, FileType.VISUAL.value)
+
+
+async def _page_image_doc_ids(doc_ids) -> set[str]:
+    """The documents that have page images: ingestion renders page units for PDF and VISUAL documents only
+    (`task_executor._render_vision_units`); every other type has region units only (invariant 205)."""
+    doc_ids = [doc_id for doc_id in dict.fromkeys(doc_ids) if doc_id]
+    if not doc_ids:
+        return set()
+
+    def _query() -> set[str]:
+        with DB.connection_context():
+            rows = Document.select(Document.id, Document.type).where(Document.id.in_(doc_ids))
+            return {row.id for row in rows if row.type in _PAGE_IMAGE_DOC_TYPES}
+
+    return await thread_pool_exec(_query)
+
+
+async def _page_image_doc_ids_for_chunks(chunks: list[dict]) -> set[str] | None:
+    """`_page_image_doc_ids` over the chunks' documents; None (derive for every document, the behaviour before
+    invariant 205) when the database is unavailable, which is logged. Any other error is a bug and raises."""
+    try:
+        return await _page_image_doc_ids(_chunk_doc_id(chunk) for chunk in chunks)
+    except PeeweeException:
+        logging.warning("page-image document lookup failed; page-context ids are derived for every document", exc_info=True)
+        return None
+
+
 async def _prompt_image_data_uris_with_specs(
     chunks: list[dict],
     max_images: int = 3,
@@ -5408,6 +5452,7 @@ async def _prompt_image_data_uris_with_specs(
         source_chunk_payloads=source_chunk_payloads,
         query_terms=query_terms,
         include_chunk_indices=True,
+        page_image_doc_ids=await _page_image_doc_ids_for_chunks(chunks) if prefer_source_chunk_crops else None,
     )
     if image_specs:
         image_specs = _glue_adjacent_region_crop_specs(image_specs, source_chunk_payloads)
@@ -5532,6 +5577,7 @@ async def _prompt_image_ids(
         prefer_source_chunk_crops=prefer_source_chunk_crops,
         source_chunk_payloads=source_chunk_payloads,
         query_terms=query_terms,
+        page_image_doc_ids=await _page_image_doc_ids_for_chunks(chunks) if prefer_source_chunk_crops else None,
     )
     image_ids = []
     seen = set()
@@ -6059,6 +6105,10 @@ def _llm_generation_config(llm_setting: dict | None) -> dict:
         if key_text.lower().endswith("enabled"):
             continue
         if value is None:
+            continue
+        # Invariant 195: a stored switch that is off (an API-written dialog; the web drops the key instead)
+        # means the value is not sent.
+        if not config.get(f"{key_text}_enabled", True):
             continue
         filtered[key] = value
     return filtered
