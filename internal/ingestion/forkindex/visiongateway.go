@@ -279,7 +279,15 @@ func (g *Gateway) checkVisionPoint(point map[string]any, ev *tocEvidence) error 
 	if payload["kb_id"] != g.attempt.KBID || payload["doc_id"] != g.attempt.DocID {
 		return fmt.Errorf("vision unit %q is outside this attempt's dataset or document", unit)
 	}
-	if available, ok := payload["available_int"].(json.Number); !ok || available.String() != "1" {
+	// F-V-1 (task_executor.py run_vision_sidecar): a document disabled when the
+	// vision points are written gets them unavailable, as its text rows
+	// (expectedAvailability, without the compiled-row branch: no vision point is
+	// compiled).
+	want := "1"
+	if !g.docEnabled.Load() {
+		want = "0"
+	}
+	if available, ok := payload["available_int"].(json.Number); !ok || available.String() != want {
 		return errors.New("vision point availability differs from the fork's")
 	}
 	page, err := g.visionPage(payload)

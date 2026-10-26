@@ -109,8 +109,8 @@ func wantAnswer(t *testing.T, resp Response, status int, code, message string) {
 }
 
 // The route's in-try mapping applied to the worker's error frame, in the fork's
-// order: not_found in str first (102), then code == 401 (typed) or 401 /
-// unauthorized in repr (HTTP 401), index_not_found_exception, else repr.
+// order: not_found in str first (102), then code == 401 (typed only, inv-177:
+// HTTP 401), index_not_found_exception, else repr.
 func TestWorkerErrorFrameMapping(t *testing.T) {
 	cases := []struct {
 		name, repr, str, code string
@@ -125,8 +125,8 @@ func TestWorkerErrorFrameMapping(t *testing.T) {
 		{"code 401.0 float", "E('x')", "x", "401.0", 401, "401", "Unauthorized"},
 		{"code \"401\" string is not 401", "E('x')", "x", `"401"`, 200, "100", "E('x')"},
 		{"code true is not 401", "E('x')", "x", "true", 200, "100", "E('x')"},
-		{"401 in repr", "E('HTTP 401')", "HTTP 401", "null", 401, "401", "Unauthorized"},
-		{"unauthorized in repr, any case", "E('UnAuthorized')", "UnAuthorized", "null", 401, "401", "Unauthorized"},
+		{"401 in repr is not 401", "E('HTTP 401')", "HTTP 401", "null", 200, "100", "E('HTTP 401')"},
+		{"unauthorized in repr is not 401", "E('UnAuthorized')", "UnAuthorized", "null", 200, "100", "E('UnAuthorized')"},
 		{"dotted capital I is not i", "E('UNAUTHORİZED')", "x", "null", 200, "100", "E('UNAUTHORİZED')"},
 		{"generic", "TypeError('boom')", "boom", "null", 200, "100", "TypeError('boom')"},
 	}
@@ -384,8 +384,9 @@ func TestDecodingEdges(t *testing.T) {
 			`{"dataset_ids": ["c0ffee01c0ffee01c0ffee01c0ffee01"], "question": "\u001f\u3000 "}`, "0", ""},
 		{"rerank_id not a string is refused", "application/json",
 			`{"dataset_ids": ["c0ffee01c0ffee01c0ffee01c0ffee01"], "question": "q", "rerank_id": 5}`, "102", labMessage(refused(RefuseModelRef))},
-		{"rerank_id with 401 answers HTTP 401 as the fork", "application/json",
-			`{"dataset_ids": ["c0ffee01c0ffee01c0ffee01c0ffee01"], "question": "q", "rerank_id": "r401"}`, "401", "Unauthorized"},
+		{"rerank_id with 401 answers the lookup error as the fork (inv-177)", "application/json",
+			`{"dataset_ids": ["c0ffee01c0ffee01c0ffee01c0ffee01"], "question": "q", "rerank_id": "r401"}`, "100",
+			"LookupError('Tenant Model with name r401 and type rerank not found')"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			v := newT1(t, "T1 text, one dataset")
@@ -664,6 +665,95 @@ func TestVisionModelConfig(t *testing.T) {
 			}
 			if got, ok := v.worker.frames[0].Models.Vision.(VisionLookupError); !ok || got.LookupError != tc.lookup {
 				t.Errorf("vision %#v, want lookup %q", v.worker.frames[0].Models.Vision, tc.lookup)
+			}
+		})
+	}
+}
+
+// TestVisionIDSetIsTheForks pins decideVision's id set (search.py:472-485):
+// one member per vision-enabled row, str(vision_retrieval_id or
+// tenant_vision_retrieval_id or ""). A "" member or two ids is the fork's
+// VisionSettingsConflict: no vision model in the frame (the worker's run
+// raises it). One id: the first row's model; a list or numeric id fails its
+// lookup (text-only); an id only from tenant_vision_retrieval_id is refused
+// by name before the worker. Each shape's worker check is
+// test_canonical_query.py test_vision_models_must_match_the_forks_decision.
+func TestVisionIDSetIsTheForks(t *testing.T) {
+	const caseName = "two vision datasets, one vision model, other per-dataset settings"
+	rsplit := func(kind string) string { return "'" + kind + "' object has no attribute 'rsplit'" }
+	for _, tc := range []struct {
+		name string
+		// ids are each row's (vision_retrieval_id, tenant_vision_retrieval_id) in
+		// primary-key order; "-" removes the key, "ref" is the golden's model ref.
+		ids     [2][2]any
+		refusal string
+		model   bool   // the first row's model in the frame
+		lookup  string // or the frame's lookup failure
+	}{
+		{name: "legacy-only", ids: [2][2]any{{"-", "7"}, {"-", "7"}}, refusal: RefuseVisionModel},
+		{name: "modern + legacy-different", ids: [2][2]any{{"ref", "-"}, {"-", "7"}}},
+		{name: "modern + missing id", ids: [2][2]any{{"ref", "-"}, {"-", "-"}}},
+		{name: "modern + legacy-equal", ids: [2][2]any{{"ref", "-"}, {"-", "ref"}}, model: true},
+		{name: "a numeric id", ids: [2][2]any{{json.Number("5"), "-"}, {json.Number("5"), "-"}}, lookup: rsplit("int")},
+		{name: "a list id", ids: [2][2]any{{[]any{"ref"}, "-"}, {[]any{"ref"}, "-"}}, lookup: rsplit("list")},
+		{name: "an empty list id", ids: [2][2]any{{[]any{}, "-"}, {[]any{}, "-"}}},
+		{name: "a zero id", ids: [2][2]any{{json.Number("0"), "-"}, {json.Number("0"), "-"}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			v := newT1(t, caseName)
+			v.shell.Store = patchStore{Store: v.shell.Store, kbs: func(rows []Knowledgebase) []Knowledgebase {
+				for i := range rows {
+					var pc map[string]any
+					dec := json.NewDecoder(strings.NewReader(rows[i].ParserConfig))
+					dec.UseNumber()
+					if err := dec.Decode(&pc); err != nil {
+						t.Fatal(err)
+					}
+					for k, key := range []string{"vision_retrieval_id", "tenant_vision_retrieval_id"} {
+						switch id := tc.ids[i][k]; {
+						case id == "-":
+							delete(pc, key)
+						case id == "ref":
+							pc[key] = tcmVisionRef
+						default:
+							if list, ok := id.([]any); ok && len(list) == 1 {
+								id = []any{tcmVisionRef}
+							}
+							pc[key] = id
+						}
+					}
+					text, _ := json.Marshal(pc)
+					rows[i].ParserConfig = string(text)
+				}
+				return rows
+			}}
+			resp := v.serve(t)
+			if tc.refusal != "" {
+				wantAnswer(t, resp, 200, "102", labMessage(refused(tc.refusal)))
+				if len(v.worker.frames) != 0 {
+					t.Errorf("worker called")
+				}
+				return
+			}
+			if len(v.worker.frames) != 1 {
+				t.Fatalf("answer %s without a worker call", resp.Body)
+			}
+			models := v.worker.frames[0].Models
+			switch vision := models.Vision.(type) {
+			case *VisionConfig:
+				if !tc.model || vision.Ref != tcmVisionRef || models.Sparse == nil {
+					t.Errorf("vision %+v sparse %+v", vision, models.Sparse)
+				}
+			case VisionLookupError:
+				if tc.lookup == "" || vision.LookupError != tc.lookup || models.Sparse == nil {
+					t.Errorf("vision lookup %+v sparse %+v, want %q", vision, models.Sparse, tc.lookup)
+				}
+			case nil:
+				if tc.model || tc.lookup != "" || models.Sparse != nil {
+					t.Errorf("no vision model; sparse %+v", models.Sparse)
+				}
+			default:
+				t.Errorf("vision %T", vision)
 			}
 		})
 	}

@@ -1946,22 +1946,67 @@ func TestVisualGraphNeedsTheDelegationFlag(t *testing.T) {
 }
 
 // P28: the patch-grounding vector read (A4, qdrant_conn.py
-// retrieve_vision_vectors: vision_late vectors by id) stays refused with or
-// without the visual graph, before Qdrant is reached; it is admitted together
-// with the RC-28 fix (s3c_design.md §2.5).
-func TestVisionVectorReadStaysRefused(t *testing.T) {
+// retrieve_vision_vectors: payload and the vision_late vectors by id, inv-206)
+// is admitted on a vision collection with or without the visual graph,
+// forwarded verbatim and counted apart from the neighbour fetch; its answer is
+// checked as the neighbour fetch's (a point of another dataset refuses it, one
+// of another document under a restriction is dropped). Any other vector
+// selection, and the same body on a text collection, stay refused before
+// Qdrant is reached.
+func TestVisionLateVectorRead(t *testing.T) {
 	fetch := recordedSuffix(t, "VG", "_vision/points", 0)
 	body := mutate(t, fetch, func(b map[string]any) { b["with_vector"] = []any{visionLateVector} })
+	late := []any{1.5, 2.5}
 	for _, visualGraph := range []bool{true, false} {
 		v := newEnv(t)
 		v.noVisualGraph = !visualGraph
 		token := v.register(TA, datasets(KBV), nil, true)
-		if got := v.send(token, "POST", fetch.Path, body); got.status != 403 || got.refusal != RefusalWithVector {
-			t.Errorf("visual graph %v: %+v", visualGraph, got)
+		v.qdrant.retrievePoints = []any{map[string]any{"id": "n", "payload": map[string]any{"kb_id": KBV, "doc_id": DV},
+			"vector": map[string]any{visionLateVector: []any{late}}}}
+		if got := v.send(token, "POST", fetch.Path, body); got.status != 200 || got.refusal != "" ||
+			!bytes.Contains(got.body, []byte(`"vision_late":[[1.5,2.5]]`)) {
+			t.Errorf("visual graph %v: %+v %s", visualGraph, got, got.body)
 		}
-		if forwarded := v.qdrant.forwarded(); len(forwarded) != 0 {
-			t.Errorf("visual graph %v: the refused read reached Qdrant", visualGraph)
+		if forwarded := v.qdrant.forwarded(); len(forwarded) != 1 || !bytes.Equal(forwarded[0].Body, body) {
+			t.Errorf("visual graph %v: not forwarded verbatim once: %+v", visualGraph, forwarded)
 		}
+		if admitted := v.reg.Admitted(token); admitted["vision_late_vectors"] != 1 || admitted["vision_neighbours"] != 0 {
+			t.Errorf("visual graph %v: admitted %v", visualGraph, admitted)
+		}
+		v.qdrant.retrievePoints = []any{map[string]any{"id": "n", "payload": map[string]any{"kb_id": KBX, "doc_id": DXC}}}
+		if got := v.send(token, "POST", fetch.Path, body); got.status != 403 || got.refusal != RefusalNeighbour {
+			t.Errorf("visual graph %v: a point of another dataset: %+v", visualGraph, got)
+		}
+		for name, vectors := range map[string]any{"true": true, "the dense vector": []any{"vision_dense"},
+			"late and dense": []any{visionLateVector, "vision_dense"}, "late as a string": visionLateVector} {
+			refusedBody := mutate(t, fetch, func(b map[string]any) { b["with_vector"] = vectors })
+			if got := v.send(token, "POST", fetch.Path, refusedBody); got.status != 403 || got.refusal != RefusalWithVector {
+				t.Errorf("visual graph %v, %s: %+v", visualGraph, name, got)
+			}
+		}
+		if forwarded := v.qdrant.forwarded(); len(forwarded) != 2 {
+			t.Errorf("visual graph %v: a refused read reached Qdrant: %d forwarded", visualGraph, len(forwarded))
+		}
+	}
+
+	// Under a document restriction a point of another document is dropped from the answer.
+	v := newEnv(t)
+	token := v.register(TA, datasets(KBV), []string{DV}, true)
+	v.qdrant.retrievePoints = []any{
+		map[string]any{"id": "a", "payload": map[string]any{"kb_id": KBV, "doc_id": DV}, "vector": map[string]any{visionLateVector: []any{late}}},
+		map[string]any{"id": "b", "payload": map[string]any{"kb_id": KBV, "doc_id": D1}, "vector": map[string]any{visionLateVector: []any{late}}}}
+	if got := v.send(token, "POST", fetch.Path, body); got.status != 200 || !bytes.Contains(got.body, []byte(`"a"`)) ||
+		bytes.Contains(got.body, []byte(`"b"`)) {
+		t.Errorf("document restriction: %+v %s", got, got.body)
+	}
+
+	// The same read on a text collection is no recorded shape.
+	text := recorded(t, "T8", "/points", 1)
+	textBody := mutate(t, text, func(b map[string]any) { b["with_vector"] = []any{visionLateVector} })
+	v = newEnv(t)
+	token = v.register(TA, datasets(KB1), nil, false)
+	if got := v.send(token, "POST", text.Path, textBody); got.status != 403 || got.refusal != RefusalWithVector {
+		t.Errorf("text collection: %+v", got)
 	}
 }
 

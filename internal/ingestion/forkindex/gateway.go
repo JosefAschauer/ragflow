@@ -492,7 +492,8 @@ var routes = []route{
 		visionCheck: (*Gateway).checkVisionCreate, visionSettings: true},
 	{method: http.MethodPatch, pattern: regexp.MustCompile(`^/collections/([^/]+)$`), mutation: true, check: checkSparsePatch,
 		visionCheck: checkVisionSparsePatch},
-	{method: http.MethodPut, pattern: regexp.MustCompile(`^/collections/([^/]+)/index$`), mutation: true, check: checkPayloadIndex},
+	{method: http.MethodPut, pattern: regexp.MustCompile(`^/collections/([^/]+)/index$`), mutation: true, check: checkPayloadIndex,
+		visionCheck: checkVisionPayloadIndex},
 	{method: http.MethodPut, pattern: regexp.MustCompile(`^/collections/([^/]+)/vectors/([^/]+)$`), mutation: true, check: checkVectorName},
 	{method: http.MethodPut, pattern: regexp.MustCompile(`^/collections/([^/]+)/points$`), mutation: true, check: (*Gateway).checkUpsert,
 		visionCheck: (*Gateway).checkVisionUpsert, visionSettings: true, settingsBeforeBody: true},
@@ -563,11 +564,58 @@ func checkSparsePatch(_ *Gateway, body any, _ []string) error {
 	return checkSparseParams(patch["sparse_vectors"], false)
 }
 
-// checkPayloadIndex admits the fork's two payload indexes with its exact schemas.
+// The filter payload indexes create_idx makes on a new collection (inv-200,
+// qdrant_conn.py TEXT_FILTER_INDEX_FIELDS and VISION_FILTER_INDEX_FIELDS,
+// ensure_filter_indexes), field name to the PayloadSchemaType value
+// qdrant_client sends.
+var (
+	textFilterIndexes = map[string]string{"kb_id": "keyword", "doc_id": "keyword", "available_int": "integer",
+		"artifact_group_kind": "keyword", "navigation_kind_kwd": "keyword", "compile_kwd": "keyword",
+		"knowledge_graph_kwd": "keyword"}
+	visionFilterIndexes = map[string]string{"kb_id": "keyword", "doc_id": "keyword", "available_int": "integer",
+		"artifact_group_kind": "keyword", "navigation_kind_kwd": "keyword", "vision_context_only_b": "bool"}
+)
+
+// checkFilterIndex admits one of the filter payload indexes with its exact
+// schema; known is false for a field outside the set.
+func checkFilterIndex(index map[string]any, fields map[string]string) (known bool, err error) {
+	name, _ := index["field_name"].(string)
+	schema, known := fields[name]
+	if !known {
+		return false, nil
+	}
+	if index["field_schema"] != schema {
+		return true, fmt.Errorf("filter index on %s must be %s", name, schema)
+	}
+	return true, nil
+}
+
+// checkVisionPayloadIndex admits the vision collection's filter payload
+// indexes (inv-200) and nothing else.
+func checkVisionPayloadIndex(_ *Gateway, body any, _ []string) error {
+	index, err := StrictObject(body, "field_name", "field_schema")
+	if err != nil || len(index) != 2 {
+		return errors.New("payload index differs from the fork's")
+	}
+	if known, err := checkFilterIndex(index, visionFilterIndexes); !known || err != nil {
+		if err == nil {
+			err = errors.New("payload index on a field the fork does not index")
+		}
+		return err
+	}
+	return nil
+}
+
+// checkPayloadIndex admits the fork's text payload indexes with their exact
+// schemas: the generation marker, the text index and the filter indexes
+// (inv-200).
 func checkPayloadIndex(_ *Gateway, body any, _ []string) error {
 	index, err := StrictObject(body, "field_name", "field_schema")
 	if err != nil || len(index) != 2 {
 		return errors.New("payload index differs from the fork's")
+	}
+	if known, err := checkFilterIndex(index, textFilterIndexes); known {
+		return err
 	}
 	switch index["field_name"] {
 	case "text_lexical_generation_kwd":
