@@ -1,0 +1,28 @@
+test_vision_models_must_match_the_forks_decision (test_canonical_query.RequestTests.test_vision_models_must_match_the_forks_decision) ... 
+  test_vision_models_must_match_the_forks_decision (test_canonical_query.RequestTests.test_vision_models_must_match_the_forks_decision) [an empty list id] ... ERROR
+  test_vision_models_must_match_the_forks_decision (test_canonical_query.RequestTests.test_vision_models_must_match_the_forks_decision) [a zero id] ... ERROR
+
+======================================================================
+ERROR: test_vision_models_must_match_the_forks_decision (test_canonical_query.RequestTests.test_vision_models_must_match_the_forks_decision) [an empty list id]
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-1000/-home-jo-rf-ragflow-go/bfdc8f57-7092-4f0b-9631-ca6d66d082f9/scratchpad/mut/sc/MS3b/test_canonical_query.py", line 372, in test_vision_models_must_match_the_forks_decision
+    cq.check_vision_models(rows(first, second), vision_rag)
+  File "/tmp/claude-1000/-home-jo-rf-ragflow-go/bfdc8f57-7092-4f0b-9631-ca6d66d082f9/scratchpad/mut/sc/MS3b/canonical_query.py", line 363, in check_vision_models
+    raise BoundaryError("vision_model_missing")
+canonical.BoundaryError: vision_model_missing
+
+======================================================================
+ERROR: test_vision_models_must_match_the_forks_decision (test_canonical_query.RequestTests.test_vision_models_must_match_the_forks_decision) [a zero id]
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-1000/-home-jo-rf-ragflow-go/bfdc8f57-7092-4f0b-9631-ca6d66d082f9/scratchpad/mut/sc/MS3b/test_canonical_query.py", line 372, in test_vision_models_must_match_the_forks_decision
+    cq.check_vision_models(rows(first, second), vision_rag)
+  File "/tmp/claude-1000/-home-jo-rf-ragflow-go/bfdc8f57-7092-4f0b-9631-ca6d66d082f9/scratchpad/mut/sc/MS3b/canonical_query.py", line 363, in check_vision_models
+    raise BoundaryError("vision_model_missing")
+canonical.BoundaryError: vision_model_missing
+
+----------------------------------------------------------------------
+Ran 1 test in 0.002s
+
+FAILED (errors=2)

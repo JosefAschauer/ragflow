@@ -1,0 +1,52 @@
+test_vision_models_must_match_the_forks_decision (test_canonical_query.RequestTests.test_vision_models_must_match_the_forks_decision) ... 
+  test_vision_models_must_match_the_forks_decision (test_canonical_query.RequestTests.test_vision_models_must_match_the_forks_decision) [modern + legacy-different] ... ERROR
+  test_vision_models_must_match_the_forks_decision (test_canonical_query.RequestTests.test_vision_models_must_match_the_forks_decision) [modern + missing id] ... ERROR
+  test_vision_models_must_match_the_forks_decision (test_canonical_query.RequestTests.test_vision_models_must_match_the_forks_decision) [a list id] ... ERROR
+  test_vision_models_must_match_the_forks_decision (test_canonical_query.RequestTests.test_vision_models_must_match_the_forks_decision) (code='vision_model_missing') ... ERROR
+
+======================================================================
+ERROR: test_vision_models_must_match_the_forks_decision (test_canonical_query.RequestTests.test_vision_models_must_match_the_forks_decision) [modern + legacy-different]
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-1000/-home-jo-rf-ragflow-go/bfdc8f57-7092-4f0b-9631-ca6d66d082f9/scratchpad/mut/sc/MS3a/test_canonical_query.py", line 372, in test_vision_models_must_match_the_forks_decision
+    cq.check_vision_models(rows(first, second), vision_rag)
+  File "/tmp/claude-1000/-home-jo-rf-ragflow-go/bfdc8f57-7092-4f0b-9631-ca6d66d082f9/scratchpad/mut/sc/MS3a/canonical_query.py", line 362, in check_vision_models
+    raise BoundaryError("vision_model_missing")
+canonical.BoundaryError: vision_model_missing
+
+======================================================================
+ERROR: test_vision_models_must_match_the_forks_decision (test_canonical_query.RequestTests.test_vision_models_must_match_the_forks_decision) [modern + missing id]
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-1000/-home-jo-rf-ragflow-go/bfdc8f57-7092-4f0b-9631-ca6d66d082f9/scratchpad/mut/sc/MS3a/test_canonical_query.py", line 372, in test_vision_models_must_match_the_forks_decision
+    cq.check_vision_models(rows(first, second), vision_rag)
+  File "/tmp/claude-1000/-home-jo-rf-ragflow-go/bfdc8f57-7092-4f0b-9631-ca6d66d082f9/scratchpad/mut/sc/MS3a/canonical_query.py", line 362, in check_vision_models
+    raise BoundaryError("vision_model_missing")
+canonical.BoundaryError: vision_model_missing
+
+======================================================================
+ERROR: test_vision_models_must_match_the_forks_decision (test_canonical_query.RequestTests.test_vision_models_must_match_the_forks_decision) [a list id]
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-1000/-home-jo-rf-ragflow-go/bfdc8f57-7092-4f0b-9631-ca6d66d082f9/scratchpad/mut/sc/MS3a/test_canonical_query.py", line 381, in test_vision_models_must_match_the_forks_decision
+    cq.check_vision_models(frame, vision_rag)
+  File "/tmp/claude-1000/-home-jo-rf-ragflow-go/bfdc8f57-7092-4f0b-9631-ca6d66d082f9/scratchpad/mut/sc/MS3a/canonical_query.py", line 349, in check_vision_models
+    vision_ids = {cfg.get("vision_retrieval_id") for cfg in configs if cfg.get("vision_retrieval_id")}
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+TypeError: unhashable type: 'list'
+
+======================================================================
+ERROR: test_vision_models_must_match_the_forks_decision (test_canonical_query.RequestTests.test_vision_models_must_match_the_forks_decision) (code='vision_model_missing')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-1000/-home-jo-rf-ragflow-go/bfdc8f57-7092-4f0b-9631-ca6d66d082f9/scratchpad/mut/sc/MS3a/test_canonical_query.py", line 393, in test_vision_models_must_match_the_forks_decision
+    cq.check_vision_models(frame, vision_rag)
+  File "/tmp/claude-1000/-home-jo-rf-ragflow-go/bfdc8f57-7092-4f0b-9631-ca6d66d082f9/scratchpad/mut/sc/MS3a/canonical_query.py", line 349, in check_vision_models
+    vision_ids = {cfg.get("vision_retrieval_id") for cfg in configs if cfg.get("vision_retrieval_id")}
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+TypeError: unhashable type: 'list'
+
+----------------------------------------------------------------------
+Ran 1 test in 0.003s
+
+FAILED (errors=4)

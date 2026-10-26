@@ -1,0 +1,336 @@
+============================= test session starts ==============================
+platform linux -- Python 3.13.11, pytest-9.0.2, pluggy-1.6.0
+rootdir: /work/vendor
+configfile: pyproject.toml
+plugins: Faker-40.27.0, anyio-4.12.1, hypothesis-6.150.1, xdist-3.8.0, asyncio-1.4.0, langsmith-0.12.1
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collected 15 items
+
+test/unit_test/rag/utils/test_heading_prefix_sparse_reconcile.py ..FFF.. [ 46%]
+......F.                                                                 [100%]
+
+=================================== FAILURES ===================================
+___________ test_dry_run_counts_scope_and_mismatches_without_writing ___________
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:661: in connect
+    sock = socket.create_connection(
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:864: in create_connection
+    raise exceptions[0]
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:849: in create_connection
+    sock.connect(sa)
+E   ConnectionRefusedError: [Errno 111] Connection refused
+
+During handling of the above exception, another exception occurred:
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    self._state.set_connection(self._connect())
+                               ^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    return fn(self, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    conn = super(PooledDatabase, self)._connect()
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    conn = mysql.connect(db=self.database, autocommit=True,
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    self.connect()
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    raise exc
+E   pymysql.err.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+
+During handling of the above exception, another exception occurred:
+test/unit_test/rag/utils/test_heading_prefix_sparse_reconcile.py:105: in test_dry_run_counts_scope_and_mismatches_without_writing
+    counts = HeadingPrefixSparseReconciler(qdrant, COLLECTION, TARGET).count()
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+rag/utils/heading_prefix_sparse_reconcile.py:165: in count
+    if not _same_vector(self._stored(point), self._expected(payload)):
+                                             ^^^^^^^^^^^^^^^^^^^^^^^
+rag/utils/heading_prefix_sparse_reconcile.py:152: in _expected
+    with payload_language(payload):  # F-Q-15: the point's dataset language
+         ^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/contextlib.py:141: in __enter__
+    return next(self.gen)
+           ^^^^^^^^^^^^^^
+rag/utils/dataset_language.py:49: in payload_language
+    with rag_tokenizer.tokenizer.language_scope(dataset_language((payload or {}).get("kb_id"))):
+                                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+rag/utils/dataset_language.py:41: in dataset_language
+    found, kb = KnowledgebaseService.get_by_id(kb_id)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:3158: in inner
+    with ConnectionContext(self.db):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:3153: in __enter__
+    self.db.connect()
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:128: in connect
+    return super(PooledDatabase, self).connect(reuse_if_open)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:3262: in connect
+    with __exception_wrapper__:
+         ^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:3088: in __exit__
+    reraise(new_type, new_type(exc_value, *exc_args), traceback)
+/lab-python/lib/python3.13/site-packages/peewee.py:196: in reraise
+    raise value.with_traceback(tb)
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    self._state.set_connection(self._connect())
+                               ^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    return fn(self, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    conn = super(PooledDatabase, self)._connect()
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    conn = mysql.connect(db=self.database, autocommit=True,
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    self.connect()
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    raise exc
+E   peewee.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+----------------------------- Captured stderr call -----------------------------
+[92m15:34:28 - LiteLLM:WARNING[0m: get_model_cost_map.py:271 - LiteLLM: Failed to fetch remote model cost map from https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json: [Errno -3] Temporary failure in name resolution. Falling back to local backup.
+------------------------------ Captured log call -------------------------------
+WARNING  LiteLLM:get_model_cost_map.py:271 LiteLLM: Failed to fetch remote model cost map from https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json: [Errno -3] Temporary failure in name resolution. Falling back to local backup.
+_____ test_apply_rewrites_only_mismatched_sparse_vectors_and_nothing_else ______
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:661: in connect
+    sock = socket.create_connection(
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:864: in create_connection
+    raise exceptions[0]
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:849: in create_connection
+    sock.connect(sa)
+E   ConnectionRefusedError: [Errno 111] Connection refused
+
+During handling of the above exception, another exception occurred:
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    self._state.set_connection(self._connect())
+                               ^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    return fn(self, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    conn = super(PooledDatabase, self)._connect()
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    conn = mysql.connect(db=self.database, autocommit=True,
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    self.connect()
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    raise exc
+E   pymysql.err.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+
+During handling of the above exception, another exception occurred:
+test/unit_test/rag/utils/test_heading_prefix_sparse_reconcile.py:113: in test_apply_rewrites_only_mismatched_sparse_vectors_and_nothing_else
+    counts = HeadingPrefixSparseReconciler(qdrant, COLLECTION, TARGET, doc_ids=["d1"]).apply(batch_size=1, writes_paused=True)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+rag/utils/heading_prefix_sparse_reconcile.py:191: in apply
+    expected = self._expected(payload)
+               ^^^^^^^^^^^^^^^^^^^^^^^
+rag/utils/heading_prefix_sparse_reconcile.py:152: in _expected
+    with payload_language(payload):  # F-Q-15: the point's dataset language
+         ^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/contextlib.py:141: in __enter__
+    return next(self.gen)
+           ^^^^^^^^^^^^^^
+rag/utils/dataset_language.py:49: in payload_language
+    with rag_tokenizer.tokenizer.language_scope(dataset_language((payload or {}).get("kb_id"))):
+                                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+rag/utils/dataset_language.py:41: in dataset_language
+    found, kb = KnowledgebaseService.get_by_id(kb_id)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:3158: in inner
+    with ConnectionContext(self.db):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:3153: in __enter__
+    self.db.connect()
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:128: in connect
+    return super(PooledDatabase, self).connect(reuse_if_open)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:3262: in connect
+    with __exception_wrapper__:
+         ^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:3088: in __exit__
+    reraise(new_type, new_type(exc_value, *exc_args), traceback)
+/lab-python/lib/python3.13/site-packages/peewee.py:196: in reraise
+    raise value.with_traceback(tb)
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    self._state.set_connection(self._connect())
+                               ^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    return fn(self, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    conn = super(PooledDatabase, self)._connect()
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    conn = mysql.connect(db=self.database, autocommit=True,
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    self.connect()
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    raise exc
+E   peewee.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+_________ test_apply_is_idempotent_and_verify_reports_zero_afterwards __________
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:661: in connect
+    sock = socket.create_connection(
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:864: in create_connection
+    raise exceptions[0]
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:849: in create_connection
+    sock.connect(sa)
+E   ConnectionRefusedError: [Errno 111] Connection refused
+
+During handling of the above exception, another exception occurred:
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    self._state.set_connection(self._connect())
+                               ^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    return fn(self, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    conn = super(PooledDatabase, self)._connect()
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    conn = mysql.connect(db=self.database, autocommit=True,
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    self.connect()
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    raise exc
+E   pymysql.err.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+
+During handling of the above exception, another exception occurred:
+test/unit_test/rag/utils/test_heading_prefix_sparse_reconcile.py:134: in test_apply_is_idempotent_and_verify_reports_zero_afterwards
+    assert recon.apply(writes_paused=True).written == 3  # 1, 5, 6
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+rag/utils/heading_prefix_sparse_reconcile.py:191: in apply
+    expected = self._expected(payload)
+               ^^^^^^^^^^^^^^^^^^^^^^^
+rag/utils/heading_prefix_sparse_reconcile.py:152: in _expected
+    with payload_language(payload):  # F-Q-15: the point's dataset language
+         ^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/contextlib.py:141: in __enter__
+    return next(self.gen)
+           ^^^^^^^^^^^^^^
+rag/utils/dataset_language.py:49: in payload_language
+    with rag_tokenizer.tokenizer.language_scope(dataset_language((payload or {}).get("kb_id"))):
+                                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+rag/utils/dataset_language.py:41: in dataset_language
+    found, kb = KnowledgebaseService.get_by_id(kb_id)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:3158: in inner
+    with ConnectionContext(self.db):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:3153: in __enter__
+    self.db.connect()
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:128: in connect
+    return super(PooledDatabase, self).connect(reuse_if_open)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:3262: in connect
+    with __exception_wrapper__:
+         ^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:3088: in __exit__
+    reraise(new_type, new_type(exc_value, *exc_args), traceback)
+/lab-python/lib/python3.13/site-packages/peewee.py:196: in reraise
+    raise value.with_traceback(tb)
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    self._state.set_connection(self._connect())
+                               ^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    return fn(self, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    conn = super(PooledDatabase, self)._connect()
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    conn = mysql.connect(db=self.database, autocommit=True,
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    self.connect()
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    raise exc
+E   peewee.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+____________ test_script_apply_then_verify_when_everything_is_quiet ____________
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:661: in connect
+    sock = socket.create_connection(
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:864: in create_connection
+    raise exceptions[0]
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:849: in create_connection
+    sock.connect(sa)
+E   ConnectionRefusedError: [Errno 111] Connection refused
+
+During handling of the above exception, another exception occurred:
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    self._state.set_connection(self._connect())
+                               ^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    return fn(self, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    conn = super(PooledDatabase, self)._connect()
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    conn = mysql.connect(db=self.database, autocommit=True,
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    self.connect()
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    raise exc
+E   pymysql.err.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+
+During handling of the above exception, another exception occurred:
+test/unit_test/rag/utils/test_heading_prefix_sparse_reconcile.py:217: in test_script_apply_then_verify_when_everything_is_quiet
+    assert _run(qdrant, [COLLECTION, "--verify"], quiet, lambda url: True) == 1  # mismatches exist; verify never needs the preflight
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+test/unit_test/rag/utils/test_heading_prefix_sparse_reconcile.py:193: in _run
+    return script.main(argv, client_factory=lambda: qdrant, redis_factory=lambda: redis, ping=ping)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+scripts/reconcile_heading_prefix_sparse.py:99: in main
+    counts = reconciler.apply(args.batch_size, writes_paused=True) if args.apply else reconciler.count(args.batch_size)
+                                                                                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+rag/utils/heading_prefix_sparse_reconcile.py:165: in count
+    if not _same_vector(self._stored(point), self._expected(payload)):
+                                             ^^^^^^^^^^^^^^^^^^^^^^^
+rag/utils/heading_prefix_sparse_reconcile.py:152: in _expected
+    with payload_language(payload):  # F-Q-15: the point's dataset language
+         ^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/contextlib.py:141: in __enter__
+    return next(self.gen)
+           ^^^^^^^^^^^^^^
+rag/utils/dataset_language.py:49: in payload_language
+    with rag_tokenizer.tokenizer.language_scope(dataset_language((payload or {}).get("kb_id"))):
+                                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+rag/utils/dataset_language.py:41: in dataset_language
+    found, kb = KnowledgebaseService.get_by_id(kb_id)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:3158: in inner
+    with ConnectionContext(self.db):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:3153: in __enter__
+    self.db.connect()
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:128: in connect
+    return super(PooledDatabase, self).connect(reuse_if_open)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:3262: in connect
+    with __exception_wrapper__:
+         ^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:3088: in __exit__
+    reraise(new_type, new_type(exc_value, *exc_args), traceback)
+/lab-python/lib/python3.13/site-packages/peewee.py:196: in reraise
+    raise value.with_traceback(tb)
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    self._state.set_connection(self._connect())
+                               ^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    return fn(self, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    conn = super(PooledDatabase, self)._connect()
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    conn = mysql.connect(db=self.database, autocommit=True,
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    self.connect()
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    raise exc
+E   peewee.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+=========================== short test summary info ============================
+FAILED test/unit_test/rag/utils/test_heading_prefix_sparse_reconcile.py::test_dry_run_counts_scope_and_mismatches_without_writing
+FAILED test/unit_test/rag/utils/test_heading_prefix_sparse_reconcile.py::test_apply_rewrites_only_mismatched_sparse_vectors_and_nothing_else
+FAILED test/unit_test/rag/utils/test_heading_prefix_sparse_reconcile.py::test_apply_is_idempotent_and_verify_reports_zero_afterwards
+FAILED test/unit_test/rag/utils/test_heading_prefix_sparse_reconcile.py::test_script_apply_then_verify_when_everything_is_quiet
+======================== 4 failed, 11 passed in 16.99s =========================

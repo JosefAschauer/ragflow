@@ -1,0 +1,19 @@
+test_route_functions_are_pinned (test_canonical_validate.ExtractionTests.test_route_functions_are_pinned)
+Each route function is pinned whole: a statement inserted where no pinned text sat before (the ownership ... ERROR
+
+======================================================================
+ERROR: test_route_functions_are_pinned (test_canonical_validate.ExtractionTests.test_route_functions_are_pinned)
+Each route function is pinned whole: a statement inserted where no pinned text sat before (the ownership
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_canonical_validate.py", line 120, in test_route_functions_are_pinned
+    cv.check_routes(HERE / "vendor")
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+  File "/sidecar/canonical_validate.py", line 180, in check_routes
+    raise BoundaryError("route_drift")
+canonical.BoundaryError: route_drift
+
+----------------------------------------------------------------------
+Ran 1 test in 0.005s
+
+FAILED (errors=1)

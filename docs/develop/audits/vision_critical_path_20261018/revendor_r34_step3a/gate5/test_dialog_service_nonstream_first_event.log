@@ -1,0 +1,676 @@
+============================= test session starts ==============================
+platform linux -- Python 3.13.11, pytest-9.0.2, pluggy-1.6.0
+rootdir: /work/vendor
+configfile: pyproject.toml
+plugins: Faker-40.27.0, anyio-4.12.1, hypothesis-6.150.1, xdist-3.8.0, asyncio-1.4.0, langsmith-0.12.1
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collected 9 items
+
+test/unit_test/api/db/services/test_dialog_service_nonstream_first_event.py F [ 11%]
+FFFFFFFF                                                                 [100%]
+
+=================================== FAILURES ===================================
+_______ test_nonstream_empty_response_is_one_final_event_with_references _______
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:661: in connect
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:864: in create_connection
+    raise exceptions[0]
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:849: in create_connection
+    sock.connect(sa)
+E   ConnectionRefusedError: [Errno 111] Connection refused
+
+During handling of the above exception, another exception occurred:
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    ???
+E   pymysql.err.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+
+During handling of the above exception, another exception occurred:
+test/unit_test/api/db/services/test_dialog_service_nonstream_first_event.py:67: in test_nonstream_empty_response_is_one_final_event_with_references
+    ???
+test/unit_test/api/db/services/test_dialog_service_nonstream_first_event.py:53: in _turn
+    ???
+test/unit_test/api/db/services/test_dialog_service_final_answer.py:208: in _collect
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/base_events.py:725: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+test/unit_test/api/db/services/test_dialog_service_final_answer.py:206: in _run
+    ???
+api/db/services/dialog_service.py:1449: in async_chat
+    ???
+api/db/services/vision_pipeline.py:142: in _detect_symbol_domains
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3158: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3153: in __enter__
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:128: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3262: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3088: in __exit__
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:196: in reraise
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    ???
+E   peewee.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+__ test_nonstream_rag_agent_empty_response_is_one_final_event_with_references __
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:661: in connect
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:864: in create_connection
+    raise exceptions[0]
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:849: in create_connection
+    sock.connect(sa)
+E   ConnectionRefusedError: [Errno 111] Connection refused
+
+During handling of the above exception, another exception occurred:
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    ???
+E   pymysql.err.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+
+During handling of the above exception, another exception occurred:
+test/unit_test/api/db/services/test_dialog_service_nonstream_first_event.py:74: in test_nonstream_rag_agent_empty_response_is_one_final_event_with_references
+    ???
+test/unit_test/api/db/services/test_dialog_service_nonstream_first_event.py:53: in _turn
+    ???
+test/unit_test/api/db/services/test_dialog_service_final_answer.py:208: in _collect
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/base_events.py:725: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+test/unit_test/api/db/services/test_dialog_service_final_answer.py:206: in _run
+    ???
+api/db/services/dialog_service.py:4994: in rag_agent
+    ???
+api/db/services/dialog_service.py:1449: in async_chat
+    ???
+api/db/services/vision_pipeline.py:142: in _detect_symbol_domains
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3158: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3153: in __enter__
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:128: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3262: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3088: in __exit__
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:196: in reraise
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    ???
+E   peewee.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+___________ test_stream_empty_response_keeps_placeholder_then_final ____________
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:661: in connect
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:864: in create_connection
+    raise exceptions[0]
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:849: in create_connection
+    sock.connect(sa)
+E   ConnectionRefusedError: [Errno 111] Connection refused
+
+During handling of the above exception, another exception occurred:
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    ???
+E   pymysql.err.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+
+During handling of the above exception, another exception occurred:
+test/unit_test/api/db/services/test_dialog_service_nonstream_first_event.py:80: in test_stream_empty_response_keeps_placeholder_then_final
+    ???
+test/unit_test/api/db/services/test_dialog_service_nonstream_first_event.py:53: in _turn
+    ???
+test/unit_test/api/db/services/test_dialog_service_final_answer.py:208: in _collect
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/base_events.py:725: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+test/unit_test/api/db/services/test_dialog_service_final_answer.py:206: in _run
+    ???
+api/db/services/dialog_service.py:1449: in async_chat
+    ???
+api/db/services/vision_pipeline.py:142: in _detect_symbol_domains
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3158: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3153: in __enter__
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:128: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3262: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3088: in __exit__
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:196: in reraise
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    ???
+E   peewee.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+______________ test_nonstream_prompt_overflow_is_one_final_event _______________
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:661: in connect
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:864: in create_connection
+    raise exceptions[0]
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:849: in create_connection
+    sock.connect(sa)
+E   ConnectionRefusedError: [Errno 111] Connection refused
+
+During handling of the above exception, another exception occurred:
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    ???
+E   pymysql.err.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+
+During handling of the above exception, another exception occurred:
+test/unit_test/api/db/services/test_dialog_service_nonstream_first_event.py:93: in test_nonstream_prompt_overflow_is_one_final_event
+    ???
+test/unit_test/api/db/services/test_dialog_service_nonstream_first_event.py:53: in _turn
+    ???
+test/unit_test/api/db/services/test_dialog_service_final_answer.py:208: in _collect
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/base_events.py:725: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+test/unit_test/api/db/services/test_dialog_service_final_answer.py:206: in _run
+    ???
+api/db/services/dialog_service.py:1449: in async_chat
+    ???
+api/db/services/vision_pipeline.py:142: in _detect_symbol_domains
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3158: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3153: in __enter__
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:128: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3262: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3088: in __exit__
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:196: in reraise
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    ???
+E   peewee.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+___________ test_stream_prompt_overflow_keeps_placeholder_then_final ___________
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:661: in connect
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:864: in create_connection
+    raise exceptions[0]
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:849: in create_connection
+    sock.connect(sa)
+E   ConnectionRefusedError: [Errno 111] Connection refused
+
+During handling of the above exception, another exception occurred:
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    ???
+E   pymysql.err.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+
+During handling of the above exception, another exception occurred:
+test/unit_test/api/db/services/test_dialog_service_nonstream_first_event.py:99: in test_stream_prompt_overflow_keeps_placeholder_then_final
+    ???
+test/unit_test/api/db/services/test_dialog_service_nonstream_first_event.py:53: in _turn
+    ???
+test/unit_test/api/db/services/test_dialog_service_final_answer.py:208: in _collect
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/base_events.py:725: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+test/unit_test/api/db/services/test_dialog_service_final_answer.py:206: in _run
+    ???
+api/db/services/dialog_service.py:1449: in async_chat
+    ???
+api/db/services/vision_pipeline.py:142: in _detect_symbol_domains
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3158: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3153: in __enter__
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:128: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3262: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3088: in __exit__
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:196: in reraise
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    ???
+E   peewee.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+_____________ test_nonstream_grounded_overflow_is_one_final_event ______________
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:661: in connect
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:864: in create_connection
+    raise exceptions[0]
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:849: in create_connection
+    sock.connect(sa)
+E   ConnectionRefusedError: [Errno 111] Connection refused
+
+During handling of the above exception, another exception occurred:
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    ???
+E   pymysql.err.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+
+During handling of the above exception, another exception occurred:
+test/unit_test/api/db/services/test_dialog_service_nonstream_first_event.py:127: in test_nonstream_grounded_overflow_is_one_final_event
+    ???
+test/unit_test/api/db/services/test_dialog_service_nonstream_first_event.py:122: in _grounded_overflow_events
+    ???
+test/unit_test/api/db/services/test_dialog_service_final_answer.py:1601: in _rc25_drive
+    ???
+test/unit_test/api/db/services/test_dialog_service_final_answer.py:1439: in _drive_grounding
+    ???
+test/unit_test/api/db/services/test_dialog_service_nonstream_first_event.py:113: in capture
+    ???
+test/unit_test/api/db/services/test_dialog_service_final_answer.py:208: in _collect
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/base_events.py:725: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+test/unit_test/api/db/services/test_dialog_service_final_answer.py:206: in _run
+    ???
+api/db/services/dialog_service.py:1449: in async_chat
+    ???
+api/db/services/vision_pipeline.py:142: in _detect_symbol_domains
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3158: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3153: in __enter__
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:128: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3262: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3088: in __exit__
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:196: in reraise
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    ???
+E   peewee.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+__________ test_stream_grounded_overflow_keeps_placeholder_then_final __________
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:661: in connect
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:864: in create_connection
+    raise exceptions[0]
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:849: in create_connection
+    sock.connect(sa)
+E   ConnectionRefusedError: [Errno 111] Connection refused
+
+During handling of the above exception, another exception occurred:
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    ???
+E   pymysql.err.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+
+During handling of the above exception, another exception occurred:
+test/unit_test/api/db/services/test_dialog_service_nonstream_first_event.py:132: in test_stream_grounded_overflow_keeps_placeholder_then_final
+    ???
+test/unit_test/api/db/services/test_dialog_service_nonstream_first_event.py:122: in _grounded_overflow_events
+    ???
+test/unit_test/api/db/services/test_dialog_service_final_answer.py:1601: in _rc25_drive
+    ???
+test/unit_test/api/db/services/test_dialog_service_final_answer.py:1439: in _drive_grounding
+    ???
+test/unit_test/api/db/services/test_dialog_service_nonstream_first_event.py:113: in capture
+    ???
+test/unit_test/api/db/services/test_dialog_service_final_answer.py:208: in _collect
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/base_events.py:725: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+test/unit_test/api/db/services/test_dialog_service_final_answer.py:206: in _run
+    ???
+api/db/services/dialog_service.py:1449: in async_chat
+    ???
+api/db/services/vision_pipeline.py:142: in _detect_symbol_domains
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3158: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3153: in __enter__
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:128: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3262: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3088: in __exit__
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:196: in reraise
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    ???
+E   peewee.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+__________ test_nonstream_deep_research_yields_only_the_final_answer ___________
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:661: in connect
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:864: in create_connection
+    raise exceptions[0]
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:849: in create_connection
+    sock.connect(sa)
+E   ConnectionRefusedError: [Errno 111] Connection refused
+
+During handling of the above exception, another exception occurred:
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    ???
+E   pymysql.err.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+
+During handling of the above exception, another exception occurred:
+test/unit_test/api/db/services/test_dialog_service_nonstream_first_event.py:153: in test_nonstream_deep_research_yields_only_the_final_answer
+    ???
+test/unit_test/api/db/services/test_dialog_service_nonstream_first_event.py:53: in _turn
+    ???
+test/unit_test/api/db/services/test_dialog_service_final_answer.py:208: in _collect
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/base_events.py:725: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+test/unit_test/api/db/services/test_dialog_service_final_answer.py:206: in _run
+    ???
+api/db/services/dialog_service.py:1449: in async_chat
+    ???
+api/db/services/vision_pipeline.py:142: in _detect_symbol_domains
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3158: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3153: in __enter__
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:128: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3262: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3088: in __exit__
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:196: in reraise
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    ???
+E   peewee.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+_______________ test_stream_deep_research_keeps_progress_markers _______________
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:661: in connect
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:864: in create_connection
+    raise exceptions[0]
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:849: in create_connection
+    sock.connect(sa)
+E   ConnectionRefusedError: [Errno 111] Connection refused
+
+During handling of the above exception, another exception occurred:
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    ???
+E   pymysql.err.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+
+During handling of the above exception, another exception occurred:
+test/unit_test/api/db/services/test_dialog_service_nonstream_first_event.py:158: in test_stream_deep_research_keeps_progress_markers
+    ???
+test/unit_test/api/db/services/test_dialog_service_nonstream_first_event.py:53: in _turn
+    ???
+test/unit_test/api/db/services/test_dialog_service_final_answer.py:208: in _collect
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/base_events.py:725: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+test/unit_test/api/db/services/test_dialog_service_final_answer.py:206: in _run
+    ???
+api/db/services/dialog_service.py:1449: in async_chat
+    ???
+api/db/services/vision_pipeline.py:142: in _detect_symbol_domains
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3158: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3153: in __enter__
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:128: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3262: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3088: in __exit__
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:196: in reraise
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    ???
+E   peewee.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+=========================== short test summary info ============================
+FAILED test/unit_test/api/db/services/test_dialog_service_nonstream_first_event.py::test_nonstream_empty_response_is_one_final_event_with_references
+FAILED test/unit_test/api/db/services/test_dialog_service_nonstream_first_event.py::test_nonstream_rag_agent_empty_response_is_one_final_event_with_references
+FAILED test/unit_test/api/db/services/test_dialog_service_nonstream_first_event.py::test_stream_empty_response_keeps_placeholder_then_final
+FAILED test/unit_test/api/db/services/test_dialog_service_nonstream_first_event.py::test_nonstream_prompt_overflow_is_one_final_event
+FAILED test/unit_test/api/db/services/test_dialog_service_nonstream_first_event.py::test_stream_prompt_overflow_keeps_placeholder_then_final
+FAILED test/unit_test/api/db/services/test_dialog_service_nonstream_first_event.py::test_nonstream_grounded_overflow_is_one_final_event
+FAILED test/unit_test/api/db/services/test_dialog_service_nonstream_first_event.py::test_stream_grounded_overflow_keeps_placeholder_then_final
+FAILED test/unit_test/api/db/services/test_dialog_service_nonstream_first_event.py::test_nonstream_deep_research_yields_only_the_final_answer
+FAILED test/unit_test/api/db/services/test_dialog_service_nonstream_first_event.py::test_stream_deep_research_keeps_progress_markers
+============================== 9 failed in 11.56s ==============================

@@ -1,0 +1,68 @@
+test_goldens_are_what_the_vendored_route_answers (test_retrieval_goldens.RetrievalGoldenTests.test_goldens_are_what_the_vendored_route_answers) ... FAIL
+
+======================================================================
+FAIL: test_goldens_are_what_the_vendored_route_answers (test_retrieval_goldens.RetrievalGoldenTests.test_goldens_are_what_the_vendored_route_answers)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_retrieval_goldens.py", line 184, in test_goldens_are_what_the_vendored_route_answers
+    self.assertEqual(proc.returncode, 0, "%s: %s" % (label, err.read().decode(errors="replace")[-3000:]))
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 2 != 0 : forward: ggingFace'], sparse modes ['sentence_transformers'], sparse models ['naver/splade-v3-distilbert']). Use datasets with the same vision settings.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+ERROR:root:Unhandled exception during request
+Traceback (most recent call last):
+  File "/sidecar/vendor/api/apps/restful_apis/chunk_api.py", line 570, in retrieval_test
+    ranks = await settings.retriever.retrieval(
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<17 lines>...
+    )
+    ^
+  File "/sidecar/vendor/common/liveness.py", line 59, in wrapper
+    return await fn(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/rag/nlp/search.py", line 2753, in retrieval
+    fused_candidates = await self._apply_vision_branch(
+                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<19 lines>...
+    )
+    ^
+  File "/sidecar/vendor/rag/nlp/search.py", line 2464, in _apply_vision_branch
+    vision_candidates = await self._ground_page_candidates(
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<4 lines>...
+    )
+    ^
+  File "/sidecar/vendor/rag/nlp/search.py", line 959, in _ground_page_candidates
+    layout = patch_layout(img_w, img_h, doc_mv.shape[0])
+  File "/sidecar/vendor/api/db/services/llm_service.py", line 281, in patch_layout
+    layout = getattr(self.mdl, "patch_layout", None)
+  File "/sidecar/harness/gen_retrieval_goldens.py", line 724, in __getattr__
+    raise unmapped("model.vision_retrieval." + name)
+Unmapped: model.vision_retrieval.patch_layout
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+UNMAPPED crossings:
+  V4 vision points with image_width/height (grounding gate, F-Q-8): model.vision_retrieval.patch_layout
+
+
+----------------------------------------------------------------------
+Ran 1 test in 53.969s
+
+FAILED (failures=1)

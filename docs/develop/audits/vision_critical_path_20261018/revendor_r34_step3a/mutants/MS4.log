@@ -1,0 +1,20 @@
+test_chunk_mode_tokenises_the_title_in_the_task_language (test_canonical_index_language.ChunkModeLanguageTests.test_chunk_mode_tokenises_the_title_in_the_task_language) ... 
+  test_chunk_mode_tokenises_the_title_in_the_task_language (test_canonical_index_language.ChunkModeLanguageTests.test_chunk_mode_tokenises_the_title_in_the_task_language) (language='German') ... FAIL
+
+======================================================================
+FAIL: test_chunk_mode_tokenises_the_title_in_the_task_language (test_canonical_index_language.ChunkModeLanguageTests.test_chunk_mode_tokenises_the_title_in_the_task_language) (language='German')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_canonical_index_language.py", line 344, in test_chunk_mode_tokenises_the_title_in_the_task_language
+    self.assertEqual(run_child(CHUNK, {"request": request, "probe": PROBE})["title_tks"], probe)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 'kinder ergebniss' != 'kind ergebnis'
+- kinder ergebniss
+?     --         -
++ kind ergebnis
+
+
+----------------------------------------------------------------------
+Ran 1 test in 78.976s
+
+FAILED (failures=1)

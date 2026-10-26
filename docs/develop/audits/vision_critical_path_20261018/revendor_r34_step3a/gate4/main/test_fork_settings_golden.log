@@ -1,0 +1,30 @@
+test_a_deviation_is_exactly_a_case_the_lab_rules_change (test_fork_settings_golden.CommittedGoldenTests.test_a_deviation_is_exactly_a_case_the_lab_rules_change) ... ok
+test_backfill_is_idempotent (test_fork_settings_golden.CommittedGoldenTests.test_backfill_is_idempotent) ... ok
+test_case_names_are_unique_and_results_present (test_fork_settings_golden.CommittedGoldenTests.test_case_names_are_unique_and_results_present) ... ok
+test_corpus_digest (test_fork_settings_golden.CommittedGoldenTests.test_corpus_digest) ... ok
+test_corpus_shapes_hold_no_values (test_fork_settings_golden.CommittedGoldenTests.test_corpus_shapes_hold_no_values) ... ok
+test_deviations_are_declared_and_used (test_fork_settings_golden.CommittedGoldenTests.test_deviations_are_declared_and_used) ... ok
+test_exception_records_are_matched_by_class (test_fork_settings_golden.CommittedGoldenTests.test_exception_records_are_matched_by_class) ... ok
+test_f_set_10_lab_refuses_before_writing (test_fork_settings_golden.CommittedGoldenTests.test_f_set_10_lab_refuses_before_writing) ... ok
+test_f_set_11_lab_refuses_before_the_reset (test_fork_settings_golden.CommittedGoldenTests.test_f_set_11_lab_refuses_before_the_reset) ... ok
+test_f_set_12_reset_to_inherit (test_fork_settings_golden.CommittedGoldenTests.test_f_set_12_reset_to_inherit) ... ok
+test_f_set_13_raptor_is_dropped_only_implicitly (test_fork_settings_golden.CommittedGoldenTests.test_f_set_13_raptor_is_dropped_only_implicitly) ... ok
+test_f_set_1_marks_only_where_the_lab_rule_changes_the_row (test_fork_settings_golden.CommittedGoldenTests.test_f_set_1_marks_only_where_the_lab_rule_changes_the_row) ... ok
+test_new_oracles (test_fork_settings_golden.CommittedGoldenTests.test_new_oracles) ... ok
+test_parser_ids (test_fork_settings_golden.CommittedGoldenTests.test_parser_ids) ... ok
+test_source_digests_equal_the_manifest (test_fork_settings_golden.CommittedGoldenTests.test_source_digests_equal_the_manifest) ... ok
+test_validated_tags_are_route_inputs (test_fork_settings_golden.CommittedGoldenTests.test_validated_tags_are_route_inputs) ... ok
+test_vision_parser_config_keys (test_fork_settings_golden.CommittedGoldenTests.test_vision_parser_config_keys) ... ok
+test_validated_tags_match_the_fork_request_models (test_fork_settings_golden.ForkValidatorTests.test_validated_tags_match_the_fork_request_models) ... ok
+test_a_changed_helper_changes_the_golden (test_fork_settings_golden.GeneratorTests.test_a_changed_helper_changes_the_golden) ... ok
+test_a_statement_between_the_config_and_reparse_blocks_stops_generation (test_fork_settings_golden.GeneratorTests.test_a_statement_between_the_config_and_reparse_blocks_stops_generation) ... ok
+test_a_swallowed_harness_name_error_stops_generation (test_fork_settings_golden.GeneratorTests.test_a_swallowed_harness_name_error_stops_generation) ... ok
+test_a_swallowed_stub_attribute_error_stops_generation (test_fork_settings_golden.GeneratorTests.test_a_swallowed_stub_attribute_error_stops_generation) ... ok
+test_a_swallowed_stub_signature_mismatch_stops_generation (test_fork_settings_golden.GeneratorTests.test_a_swallowed_stub_signature_mismatch_stops_generation) ... ok
+test_a_vendored_file_off_the_manifest_refuses_generation (test_fork_settings_golden.GeneratorTests.test_a_vendored_file_off_the_manifest_refuses_generation) ... ok
+test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) ... ok
+
+----------------------------------------------------------------------
+Ran 25 tests in 7.995s
+
+OK

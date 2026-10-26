@@ -1,0 +1,90 @@
+============================= test session starts ==============================
+platform linux -- Python 3.13.11, pytest-9.0.2, pluggy-1.6.0
+rootdir: /work/vendor
+configfile: pyproject.toml
+plugins: Faker-40.27.0, anyio-4.12.1, hypothesis-6.150.1, xdist-3.8.0, asyncio-1.4.0, langsmith-0.12.1
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collected 1127 items / 3 errors
+
+==================================== ERRORS ====================================
+_ ERROR collecting test/unit_test/api/apps/restful_apis/test_session_delete_null_id.py _
+common/doc_store/es_conn_pool.py:38: in __init__
+    ???
+common/doc_store/es_conn_pool.py:73: in _connect
+    ???
+E   KeyError: 'hosts'
+
+During handling of the above exception, another exception occurred:
+test/unit_test/api/apps/restful_apis/test_session_delete_null_id.py:31: in <module>
+    ???
+api/apps/__init__.py:41: in <module>
+    ???
+common/settings.py:433: in init_settings
+    ???
+common/decorator.py:29: in _singleton
+    ???
+common/doc_store/es_conn_base.py:39: in __init__
+    ???
+common/doc_store/es_conn_pool.py:101: in <module>
+    ???
+common/decorator.py:29: in _singleton
+    ???
+common/doc_store/es_conn_pool.py:43: in __init__
+    ???
+E   KeyError: 'hosts'
+_ ERROR collecting test/unit_test/api/apps/services/test_ingest_prodbug_fixes.py _
+common/doc_store/es_conn_pool.py:38: in __init__
+    ???
+common/doc_store/es_conn_pool.py:73: in _connect
+    ???
+E   KeyError: 'hosts'
+
+During handling of the above exception, another exception occurred:
+test/unit_test/api/apps/services/test_ingest_prodbug_fixes.py:27: in <module>
+    ???
+api/apps/__init__.py:41: in <module>
+    ???
+common/settings.py:433: in init_settings
+    ???
+common/decorator.py:29: in _singleton
+    ???
+common/doc_store/es_conn_base.py:39: in __init__
+    ???
+common/doc_store/es_conn_pool.py:101: in <module>
+    ???
+common/decorator.py:29: in _singleton
+    ???
+common/doc_store/es_conn_pool.py:43: in __init__
+    ???
+E   KeyError: 'hosts'
+______ ERROR collecting test/unit_test/api/test_sse_producer_liveness.py _______
+common/doc_store/es_conn_pool.py:38: in __init__
+    ???
+common/doc_store/es_conn_pool.py:73: in _connect
+    ???
+E   KeyError: 'hosts'
+
+During handling of the above exception, another exception occurred:
+test/unit_test/api/test_sse_producer_liveness.py:31: in <module>
+    ???
+api/apps/__init__.py:41: in <module>
+    ???
+common/settings.py:433: in init_settings
+    ???
+common/decorator.py:29: in _singleton
+    ???
+common/doc_store/es_conn_base.py:39: in __init__
+    ???
+common/doc_store/es_conn_pool.py:101: in <module>
+    ???
+common/decorator.py:29: in _singleton
+    ???
+common/doc_store/es_conn_pool.py:43: in __init__
+    ???
+E   KeyError: 'hosts'
+=========================== short test summary info ============================
+ERROR test/unit_test/api/apps/restful_apis/test_session_delete_null_id.py - K...
+ERROR test/unit_test/api/apps/services/test_ingest_prodbug_fixes.py - KeyErro...
+ERROR test/unit_test/api/test_sse_producer_liveness.py - KeyError: 'hosts'
+!!!!!!!!!!!!!!!!!!! Interrupted: 3 errors during collection !!!!!!!!!!!!!!!!!!!!
+============================== 3 errors in 7.44s ===============================
