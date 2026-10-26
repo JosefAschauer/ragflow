@@ -1,0 +1,16 @@
+2026-10-26 10:00:24,366 WARNING root Multimodal final answer skipped image load failure: id=415b04a62bad11f1b4cf95d41b044d0b-4bf2fe6617960445 kind=page page=562
+2026-10-26 10:00:24,416 WARNING root Multimodal final answer skipped image load failure: id=415b04a62bad11f1b4cf95d41b044d0b-0f819dab4069cf27 kind=stored page=562
+2026-10-26 10:00:24,462 WARNING root Multimodal final answer skipped image load failure: id=415b04a62bad11f1b4cf95d41b044d0b-e6e05fe14fa2e431 kind=page page=552
+2026-10-26 10:00:24,510 WARNING root Multimodal final answer skipped image load failure: id=415b04a62bad11f1b4cf95d41b044d0b-f9a896d081325f66 kind=stored page=552
+2026-10-26 10:00:24,556 WARNING root Multimodal final answer skipped image load failure: id=415b04a62bad11f1b4cf95d41b044d0b-3b68a7ad88655e66 kind=page page=648
+2026-10-26 10:00:24,604 WARNING root Multimodal final answer skipped image load failure: id=415b04a62bad11f1b4cf95d41b044d0b-fcf27997930c1185 kind=stored page=648
+2026-10-26 10:00:26,072 WARNING root Multimodal final answer skipped image load failure: id=415b04a62bad11f1b4cf95d41b044d0b-cb102d7419ca43bb kind=page page=411
+2026-10-26 10:00:26,120 WARNING root Multimodal final answer skipped image load failure: id=415b04a62bad11f1b4cf95d41b044d0b-ffb754b903ebcbd6 kind=stored page=411
+2026-10-26 10:02:58,384 WARNING root Multimodal final answer skipped image load failure: id=415b04a62bad11f1b4cf95d41b044d0b-4bf2fe6617960445 kind=page page=562
+2026-10-26 10:02:58,432 WARNING root Multimodal final answer skipped image load failure: id=415b04a62bad11f1b4cf95d41b044d0b-0f819dab4069cf27 kind=stored page=562
+2026-10-26 10:02:58,480 WARNING root Multimodal final answer skipped image load failure: id=415b04a62bad11f1b4cf95d41b044d0b-e6e05fe14fa2e431 kind=page page=552
+2026-10-26 10:02:58,526 WARNING root Multimodal final answer skipped image load failure: id=415b04a62bad11f1b4cf95d41b044d0b-f9a896d081325f66 kind=stored page=552
+2026-10-26 10:02:58,572 WARNING root Multimodal final answer skipped image load failure: id=415b04a62bad11f1b4cf95d41b044d0b-3b68a7ad88655e66 kind=page page=648
+2026-10-26 10:02:58,620 WARNING root Multimodal final answer skipped image load failure: id=415b04a62bad11f1b4cf95d41b044d0b-fcf27997930c1185 kind=stored page=648
+2026-10-26 10:03:00,152 WARNING root Multimodal final answer skipped image load failure: id=415b04a62bad11f1b4cf95d41b044d0b-cb102d7419ca43bb kind=page page=411
+2026-10-26 10:03:00,198 WARNING root Multimodal final answer skipped image load failure: id=415b04a62bad11f1b4cf95d41b044d0b-ffb754b903ebcbd6 kind=stored page=411

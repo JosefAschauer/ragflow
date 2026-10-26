@@ -1,0 +1,38 @@
+# W2a step 0 (free stub run) evidence
+
+mode: stub
+cases.json sha256: 3f2866f066e8773b8add1e1a55c642dc5880633a26eba2f6fe73d79fe5751b83
+worker exit: 0
+backstop kill: None
+turns run: 13 of 13
+harness (Go-role) statements: ["SELECT kb_ids FROM dialog WHERE id = %s", "SELECT k.id, k.tenant_id, k.status, k.embd_id, k.tenant_embd_id, k.permission, k.name, k.language, k.pagerank, p.kb_id, p.parser_config FROM knowledgebase AS k LEFT JOIN fork_dataset_profile p ON p.kb_id = k.id WHERE k.id IN (%s) ORDER BY k.id", "SELECT extra FROM tenant_model_instance WHERE id = %s"]
+import seconds: 23.997
+provenance: {"fork_commit": "d0cfeec3800d8eb0a584a7ab3424deb4bb0b8ccb", "manifest_sha256": "60ca7ab55efaf47d8f7e468578de65bb100eb8046ecc6184e7f186f46fcd3dc3", "symbol_maps": [{"name": "astrology.json", "sha256": "5bfdcc708e4b3f49ac5369f0fe328d956d70a2c246f5bba93d6fdb982abae66e"}, {"name": "chemistry.json", "sha256": "ae3d50419302e333e06ef6603df1f8cebf0f0dd9772636984d40ad95ab079a9a"}, {"name": "homeopathy.json", "sha256": "d514c528c3c572fcd3e7d1e2e3ed28bc595fbb8da0dd9802403866ece8ece3f1"}, {"name": "math.json", "sha256": "6822eaf0e8f6394ee2d684f00b8ca3c7de8cb090eb5719c3b380e53c1e52c86e"}, {"name": "music.json", "sha256": "13e4ec799956546a837e26cfc8bb37bc06f3e23d09e13afbbd875da66ef990cf"}, {"name": "tarot.json", "sha256": "36d63a23e45f2543341e61ba84c2780c22b7eb70ed4f204b2f5dff52870e6af9"}, {"name": "tcm.json", "sha256": "8d6ec5a63a7f337adddba576c2e355bca04d27401da9f33b5f6c925886dfe4e6"}]}
+masked: {"api_4_conversation": ["message", "reference"], "chat_channel": ["agent_id"], "conversation": ["message", "reference"], "document": ["artifact_enrichment_version", "parser_config", "run"], "knowledgebase": ["parser_config", "structure_task_finish_at", "structure_task_id", "visual_graph_task_id"], "task": ["chunk_credit"], "tenant": ["tenant_vision_rerank_id", "tenant_vision_retrieval_id", "vision_rerank_id", "vision_retrieval_id"], "tenant_llm": ["profile", "runtime_model_name"], "tenant_model_group": ["create_date", "create_time", "group_type", "id", "model_name", "strategy", "update_date", "update_time"], "tenant_model_group_mapping": ["create_date", "create_time", "group_id", "instance_id", "model_id", "provider_id", "status", "update_date", "update_time", "weight"]}
+loader statements: [{"sql": "SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = %s", "params": 1}]
+control rerank_before: {"ok": true, "scores": [0.9845]}
+control rerank_after: {"ok": true, "scores": [0.9845]}
+probe egress_before: 341 targets, 0 not in their wanted state
+probe egress_after: 341 targets, 0 not in their wanted state
+redactions: worker records 0, worker stderr 0, driver 0
+worker peak VmHWM MiB: 2282
+
+| turn | pass | seconds | chat calls | sites | attempts | image-refusal checks | peak RSS MiB | failures | coverage |
+|---|---|---|---|---|---|---|---|---|---|
+| sinusitis_a | PASS | 81.551 | 56 | {"G1": 54, "async_chat": 1, "verify_answer_faithfulness": 1} | 56 | 131 | 2078 | - | {"S31": "covered", "S33": "not covered (W2b/W2c pin)", "vector_hydration_residual": "not reached"} |
+| sinusitis_b | PASS | 85.641 | 50 | {"G1": 48, "async_chat": 1, "verify_answer_faithfulness": 1} | 50 | 132 | 2173 | - | {"S31": "covered", "S33": "not covered (W2b/W2c pin)", "vector_hydration_residual": "not reached"} |
+| lung_qi_herbs | PASS | 105.978 | 54 | {"G1": 52, "async_chat": 1, "verify_answer_faithfulness": 1} | 54 | 140 | 2238 | - | {"S31": "covered", "S33": "not covered (W2b/W2c pin)", "vector_hydration_residual": "not reached"} |
+| herpes_table | PASS | 61.571 | 42 | {"G1": 40, "async_chat": 1, "verify_answer_faithfulness": 1} | 42 | 132 | 2218 | - | {"S31": "covered", "S33": "not covered (W2b/W2c pin)", "vector_hydration_residual": "not reached"} |
+| stomach_meridian_chart | PASS | 85.291 | 46 | {"G1": 43, "async_chat": 1, "gen_json_validated": 1, "verify_answer_faithfulness": 1} | 46 | 118 | 2155 | - | {"S31": "covered", "S33": "not covered (W2b/W2c pin)", "vector_hydration_residual": "not reached"} |
+| insomnia_acupoints | PASS | 97.745 | 51 | {"G1": 49, "async_chat": 1, "verify_answer_faithfulness": 1} | 51 | 105 | 2145 | - | {"S31": "covered", "S33": "not covered (W2b/W2c pin)", "vector_hydration_residual": "not reached"} |
+| governor_vessel | PASS | 90.195 | 43 | {"G1": 41, "async_chat": 1, "verify_answer_faithfulness": 1} | 43 | 115 | 2145 | - | {"S31": "covered", "S33": "not covered (W2b/W2c pin)", "vector_hydration_residual": "not reached"} |
+| citri_semen | PASS | 89.429 | 50 | {"G1": 47, "async_chat": 1, "gen_json_validated": 1, "verify_answer_faithfulness": 1} | 50 | 132 | 2199 | - | {"S31": "covered", "S33": "not covered (W2b/W2c pin)", "vector_hydration_residual": "not reached"} |
+| qi_blood_stagnation | PASS | 124.529 | 53 | {"G1": 51, "async_chat": 1, "verify_answer_faithfulness": 1} | 53 | 141 | 2230 | - | {"S31": "covered", "S33": "not covered (W2b/W2c pin)", "vector_hydration_residual": "not reached"} |
+| nieren_meridian_de | PASS | 106.396 | 50 | {"G1": 47, "async_chat": 1, "gen_json_validated": 1, "verify_answer_faithfulness": 1} | 50 | 121 | 2209 | - | {"S31": "covered", "S33": "not covered (W2b/W2c pin)", "vector_hydration_residual": "not reached"} |
+| low_back_followup | PASS | 79.164 | 59 | {"G1": 56, "async_chat": 1, "gen_json_validated": 1, "verify_answer_faithfulness": 1} | 59 | 139 | 2266 | - | {"S31": "covered", "S33": "not covered (W2b/W2c pin)", "vector_hydration_residual": "not reached"} |
+| sinusitis_a#non_stream | PASS | 74.921 | 56 | {"G1": 54, "async_chat": 1, "verify_answer_faithfulness": 1} | 56 | 131 | 2184 | - | {"S31": "covered", "S33": "not covered (W2b/W2c pin)", "vector_hydration_residual": "not reached"} |
+| low_back_followup#non_stream | PASS | 79.124 | 59 | {"G1": 56, "async_chat": 1, "gen_json_validated": 1, "verify_answer_faithfulness": 1} | 59 | 139 | 2282 | - | {"S31": "covered", "S33": "not covered (W2b/W2c pin)", "vector_hydration_residual": "not reached"} |
+
+run failures: -
+
+result: PASS
