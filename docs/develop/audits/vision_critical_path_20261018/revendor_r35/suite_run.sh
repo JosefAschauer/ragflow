@@ -12,5 +12,6 @@ exec timeout 3000 docker run --rm --network none --user 0:1000 --read-only \
   -v $W/conf:/ragflow-go/conf:ro -v $W/internal/rag/res/ner.json:/ragflow-go/internal/rag/res/ner.json:ro \
   -v $W/internal/rag/res/synonym.json:/ragflow-go/internal/rag/res/synonym.json:ro \
   -v $SC:/sidecar:ro -v /home/jo/rf/config_go/symbol_maps:/config/symbol_maps:ro \
+  -v $W/internal/forkquery/labdata:/internal/forkquery/labdata:ro \
   --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp -w /sidecar -e HOME=/tmp -e PYTHONDONTWRITEBYTECODE=1 \
   --entrypoint /lab-python/bin/python ragflow-go-lab-app:local -B -m unittest "$@"

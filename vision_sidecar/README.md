@@ -171,6 +171,7 @@ modules run against the modules listed (each prints its own `Ran N`).
 for m in $(cd vision_sidecar && ls test_*.py | sed 's/\.py$//'); do
   docker run --rm --network none --volumes-from ragflow-go-app-ingestor-1 --user 0:1000 \
     -v /home/jo/rf/config_go/symbol_maps:/config/symbol_maps:ro \
+    -v "$PWD/internal/forkquery/labdata:/internal/forkquery/labdata:ro" \
     --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp -w /sidecar -e PYTHONDONTWRITEBYTECODE=1 \
     --entrypoint /lab-python/bin/python ragflow-go-lab-app:local -B -m unittest -v "$m" > "/tmp/$m.log" 2>&1
 done
@@ -183,7 +184,8 @@ test_fork_settings_golden test_form_goldens test_prodbug_evidence_text test_prod
 test_prodbug_qdrant_fork test_prodbug_qdrant_write test_prodbug_rerank_refusal test_prodbug_synonym_order test_q1e3
 test_q1e3_prodbug test_q1e_driver test_q1e_prod test_q1e_servers test_q1e_window test_retrieval_goldens test_vendor
 test_vendored_inv171 test_w2a_step0. `test_q1e_window` needs docker inside the container (its window cells fail
-without it), and `test_q1e3_prodbug`'s n8a cell needs the repository's `internal/` tree.
+without it). `test_q1e3_prodbug`'s n8a cell reads the Go golden `internal/forkquery/labdata/textvectors_test.go`
+beside `/sidecar`, hence the labdata mount.
 
 The operator symbol maps are mounted as the api mounts them (D13): `test_canonical_answer` runs a real
 `isolate("answer")` and `isolate("query")` with them and requires the mount. `test_canonical_answer` (answer mode,
