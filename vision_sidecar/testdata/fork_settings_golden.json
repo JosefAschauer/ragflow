@@ -155,8 +155,8 @@
    "CreateDatasetReq (validation, F-b)": {
     "file": "api/utils/validation_utils.py",
     "lines": [
-     762,
-     1066
+     763,
+     1067
     ],
     "sha256": "345c301f319e545e180086602f9f552dfee86f6f2f5ba15bc93adbb97f1fca73"
    },
@@ -220,9 +220,9 @@
     "file": "api/utils/validation_utils.py",
     "lines": [
      530,
-     693
+     694
     ],
-    "sha256": "ed41e74d604c054f3583a2c796a89a3dd6f229bd16d8db64a75f1570d111d416"
+    "sha256": "4950c2fba2e33f9e2cd13b62096c974e3a63478a2f12e2aa40b066516bdb3244"
    },
    "RetCode": {
     "file": "common/constants.py",
@@ -243,16 +243,16 @@
    "UpdateDatasetReq (validation, F-b)": {
     "file": "api/utils/validation_utils.py",
     "lines": [
-     1069,
-     1088
+     1070,
+     1089
     ],
     "sha256": "ed2e94d279ab55f2898192c5a20530217b2bb3e0bb7e797557e036d58ea0354b"
    },
    "UpdateDocumentReq (validation, F-b)": {
     "file": "api/utils/validation_utils.py",
     "lines": [
-     696,
-     759
+     697,
+     760
     ],
     "sha256": "8200ddb36b8792f9e3834e1e5d5359ada8df2cd259b72e3a0c883fda47d4493e"
    },
@@ -571,16 +571,16 @@
    "validate_chunk_method": {
     "file": "api/utils/validation_utils.py",
     "lines": [
-     1437,
-     1461
+     1438,
+     1462
     ],
     "sha256": "361eb3d74242ec4281fb998cdf383e379e667994fb334c119c325678eabf8ee3"
    },
    "validate_document_name": {
     "file": "api/utils/validation_utils.py",
     "lines": [
-     1405,
-     1434
+     1406,
+     1435
     ],
     "sha256": "27752a911967fe8100c1014762d200204103f052f796311f829886dbd6fe2e75"
    },
@@ -595,8 +595,8 @@
    "validate_immutable_fields": {
     "file": "api/utils/validation_utils.py",
     "lines": [
-     1375,
-     1402
+     1376,
+     1403
     ],
     "sha256": "f37466b60623d85faa81a1de609c78d961d5c9136efaf2c25683ef19f3984556"
    },
@@ -626,7 +626,7 @@
    }
   },
   "generator": "vision_sidecar/harness/gen_fork_settings_golden.py",
-  "manifest_source_head": "88c02dfb0658ed8774b870ff51773c88b20b24df",
+  "manifest_source_head": "9b5b74784ebd67120e334e28a7da811f63ff8c49",
   "parser_ids": "every input uses the fork's parser ids (naive, not general); see the get_parser_config `general` case",
   "reset_refusal_fixture": {
    "code": 102,
@@ -640,13 +640,13 @@
    "api/db/__init__.py": "1f4ad1d2d37cfb2c4e9546e4475227216cd84df69973cf9a0d2ba790d01fd8a1",
    "api/db/services/document_service.py": "b54ac8d6992cd8ba46a972cbec7929852d993c7de0ed92112895b46389757bb6",
    "api/utils/api_utils.py": "502ac55e418f768658c16c8b0a05bff470a4a12531410bfc8c3f324e1b91a9a2",
-   "api/utils/validation_utils.py": "912ffa64b44c3167b6565c32b21bf27527b13a7819c94164d0e641bbb8513693",
+   "api/utils/validation_utils.py": "42a9ed1e09e5f38bc7b6bdf15c92897475477f4acd103f4db4c407dd608448aa",
    "common/constants.py": "fabe6affbf23d95b173245590e3e9388fb7e4319234240b2c687ce48bf9d8a87",
    "common/metadata_utils.py": "da4423920aab2d8b1950af8ac5c14e15bbe6a3e35c0718e9cbcc832d6741f322",
    "rag/graphrag/config.py": "b7d5fb05bfa9cc06e500967ec3639b0b5d40be74a9b325ed393a3844d7352a20",
    "rag/svr/task_executor_refactor/chunk_post_processor.py": "8dbf775b7fd25f3f1a0a5e094c27702bb84df96f264e4f6080ad7294bc893cf0",
    "rag/utils/ocr_config.py": "6e95d2187e73c0497863baa6e1776026b8683afbcf7f7e8b2be02218be9ef92e",
-   "rag/utils/vision_rag.py": "ac14a2daff3e75756337e5c5db83bc28211466c8f50f04a87d43160766636cf4"
+   "rag/utils/vision_rag.py": "3442b036f22596af4cb50148437074711d8be167060fa398c25a63e1d157e7f8"
   }
  },
  "helpers": {

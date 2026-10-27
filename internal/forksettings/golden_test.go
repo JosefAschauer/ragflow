@@ -34,7 +34,7 @@ var portedPieces = map[string]struct{ sha, ports string }{
 	"FILE_NAME_LEN_LIMIT":                                          {"f9412cd5db3b0d62379c9e63bb07cce405dc5abe529bd69fe10060d5c9b0c87f", "FileNameLenLimit"},
 	"FileType":                                                     {"bbf5f620ede876dc0c5e872c8a43638b6aac3870d06eefda0e74c9aeda10661d", "FileTypeVisual, FileTypeAural"},
 	"OcrLanguage (validation, F-b)":                                {"07fa291f8e8cc9f641807da7cabaaa4a724eb3a09d3cbeaad21385e19b6f7c67", "validator worker (F-b): the typed parser_config.ext check (`validated`)"},
-	"ParserConfig (validation, F-b)":                               {"ed41e74d604c054f3583a2c796a89a3dd6f229bd16d8db64a75f1570d111d416", "validator worker (F-b)"},
+	"ParserConfig (validation, F-b)":                               {"4950c2fba2e33f9e2cd13b62096c974e3a63478a2f12e2aa40b066516bdb3244", "validator worker (F-b)"},
 	"RetCode":                                                      {"c577b2b9caec63f284ddfb0eb57bf03d5c3b9bcae749fd424f0edd90c7093fa1", "common.CodeExceptionError, CodeArgumentError, CodeDataError (internal/common)"},
 	"TaskStatus":                                                   {"a504360867f2387b9f7a79b1c5334593d17e28cb8d562d282f3cf42e10e687e5", "entity.TaskStatusUnstart..TaskStatusSchedule (internal/entity)"},
 	"UpdateDatasetReq (validation, F-b)":                           {"ed2e94d279ab55f2898192c5a20530217b2bb3e0bb7e797557e036d58ea0354b", "validator worker (F-b)"},
