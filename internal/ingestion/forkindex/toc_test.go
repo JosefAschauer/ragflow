@@ -834,7 +834,9 @@ func TestTOCPointWithALoneSurrogateTitle(t *testing.T) {
 // stand-in chat peer (vision_sidecar/testdata/fork_toc_upserts.json, regenerated
 // and compared by test_canonical_index_toc.py): two text bulks, then the TOC chunk.
 // "stamped" is the run where the vision step stamped the chunks before the TOC
-// thread copied the last one, "unstamped" the run where it had not.
+// thread copied the last one, "unstamped" the run where it had not; the TOC
+// thread copies from a snapshot taken before the vision step
+// (task_handler.py:1011), so neither TOC point carries the stamp.
 type forkUpserts map[string][]struct {
 	Path string `json:"path"`
 	Body string `json:"body"`
@@ -909,7 +911,7 @@ func forkBodies(t *testing.T, run string) []string {
 }
 
 // The gateway admits what the fork really sends: the text rows and the TOC copy
-// of the sorted-last row, with the vision stamp present or absent.
+// of the sorted-last row, whenever the vision step stamped the chunks.
 func TestGatewayAdmitsTheForksOwnTOCUpserts(t *testing.T) {
 	for _, run := range []string{"happy", "unstamped", "stamped"} {
 		t.Run(run, func(t *testing.T) {
@@ -924,8 +926,8 @@ func TestGatewayAdmitsTheForksOwnTOCUpserts(t *testing.T) {
 			}
 		})
 	}
-	// The stamped run really carries the stamp, the others do not.
-	for run, want := range map[string]bool{"happy": false, "unstamped": false, "stamped": true} {
+	// No run's TOC carries the stamp, the stamped one included.
+	for run, want := range map[string]bool{"happy": false, "unstamped": false, "stamped": false} {
 		if got := strings.Contains(forkBodies(t, run)[2], provenanceKey); got != want {
 			t.Fatalf("%s: TOC body carries the stamp = %v, want %v", run, got, want)
 		}

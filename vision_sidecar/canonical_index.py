@@ -741,7 +741,7 @@ def set_task_language(ctx, rag_tokenizer):
 async def index(request, binary=None):
     """Embed, create the collection and insert, in the fork worker's order; then,
     for a range with vision, the fork's vision step (task_handler.py:1023-1054); and for a
-    range with a chat model the fork's TOC step (task_handler.py:1002-1004, 1061-1066)."""
+    range with a chat model the fork's TOC step (task_handler.py:1007-1011, 1070-1073)."""
     from canonical_bootstrap import build_recording_context, load_index_modules
     modules = load_index_modules()
     executor = modules["executor"]
@@ -783,9 +783,10 @@ async def index(request, binary=None):
                 chunks, model, ctx.parser_config)
             handler = modules["task_handler"].TaskHandler(ctx)
             if ctx.parser_id.lower() == "naive" and ctx.parser_config.get("toc_extraction", False):
-                # task_handler.py:1002-1004: the TOC is built from the same chunks list the insert
-                # below mutates, concurrently with it.
-                toc_thread = asyncio.create_task(asyncio.to_thread(handler._build_toc, ctx, chunks, ctx.progress_cb))
+                # task_handler.py:1008-1011: the TOC is built, concurrently with the insert below, from a
+                # shallow snapshot of the chunks, so neither the insert nor the vision step's stamp reaches it.
+                toc_thread = asyncio.create_task(asyncio.to_thread(handler._build_toc, ctx, [dict(c) for c in chunks],
+                                                                   ctx.progress_cb))
             settings.docStoreConn = qdrant_connection(request["gateway_url"])
             settings.docStoreConn.create_idx(request["collection"], request["scope"]["kb_id"], vector_size,
                                              request["task"].get("parser_id"))
@@ -816,7 +817,7 @@ async def index(request, binary=None):
                     ctx.progress_cb(-1, msg=f"Vision indexing failed: {error}")
                     raise
                 recorder.check()
-            # task_handler.py:1061-1066: awaited after the text insert and the vision step; an
+            # task_handler.py:1070-1073: awaited after the text insert and the vision step; an
             # exception of the TOC build (an unresolvable chat model, a denied side effect, the
             # empty page_num_int sort) escapes here and fails the range, as it fails the fork's task.
             toc_chunk = await handler._process_toc_thread(toc_thread)
