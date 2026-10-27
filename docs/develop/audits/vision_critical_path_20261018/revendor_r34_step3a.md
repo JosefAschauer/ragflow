@@ -586,3 +586,20 @@ Raw outputs: `revendor_r34_step3a/deploy/`.
 - **Throwaway ingest `b843217e…`** (same settings and PDF): COMPLETED, 47 chunks, 10 vision points. The page points carry 930×1355 (p. 42) and 943×1356 (p. 41), the sizes of their stored images.
   - Deleted through the Go API: collection 404, 0 points, 0 rows, 0 RUNNING (`deploy/writerfix/`).
 - **Register:** RC-33 (grounding calls grow with section-group size) added as a candidate (`eea6c9a97`).
+
+## 12. Lab data steps: dry runs (design §6; 2026-10-27)
+
+Raw outputs: `revendor_r34_step3a/datastep/`. The runner is `run.sh` + `dry.py`: the design §6 invocation against the
+main checkout's `vision_sidecar` (read-only), and it refuses every write flag. The preflight resolved `qdrant-go:6333`,
+`minio-go:9000` and bucket `ragflow-go`. The scratch conf's `qdrant` section matches the live lab conf, and neither sets
+`sparse_vocab_size`. `vendor_tool verify` was true after the runs (1,289 files).
+
+- **inv-200 `ensure_qdrant_filter_indexes.py`:** all 12 lab text and vision collections lack every inv-200 index.
+  - Production's TCM text collection already has the text set (read-only GET of its `payload_schema`).
+  - So the lab now differs from production, and the labdata importer's schema check (`importer.go:1000`) would refuse a re-import until the lab gets the indexes too. This reverses the concern in design §6 / review r1 F10.
+- **RC-28 `backfill_vision_page_sizes.py`:** 9 vision collections, 19,101 page points, would_write 19,101, 0 refusals.
+- **inv-172 `reconcile_heading_prefix_sparse.py`:** scoped 0 in all 3 text collections. This is correct, not a scope defect:
+  - The lab holds 0 points with `heading_prefix_kwd` (exact count, TCM collection 375,306 points).
+  - Production's 27,483 such points all belong to KB `476a19c4…` (3 documents; read-only scroll in `prod_heading_docs.json`).
+  - The lab holds 0 points of that KB and of those documents.
+- **PB-3 `migrate_pb3_text_vectors.py`:** 5 points selected, all in `ragflow_b6d5c4fe…` (test datasets, 3 KBs), all with the same `evidence_sha256` (`pb3_selection.json`). An apply needs `--writes-paused`, so the lab api and executors must be stopped first.
