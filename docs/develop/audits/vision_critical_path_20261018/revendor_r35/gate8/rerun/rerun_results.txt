@@ -1,0 +1,4 @@
+wt 1  PASS | 106  score=26.0783
+main 1  PASS | 105  score=26.0783
+wt 2  PASS | 105  score=26.0783
+main 2  PASS | 106  score=26.0783

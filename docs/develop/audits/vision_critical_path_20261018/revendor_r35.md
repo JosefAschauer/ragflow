@@ -62,4 +62,34 @@ Logs: `revendor_r35/mutants/`, `revendor_r35/gates/go_new_cells.log`, `revendor_
 | 5 vendored pins (14 files: 6 new, 8 changed; lab image, scratch vendor, inert config) | 14/14 green, 590 passed (`gates/gate5/`) |
 | 4 lab-image unittest, one module per process, worktree vs main (32 modules each, run concurrently) | worktree: 30 OK; 2 fail, both also on main and environmental: `test_q1e_window` 19 (no `docker` in the `--network none` suite container, as in r34) and `test_q1e3_prodbug` n8a (reads `/internal/forkquery/labdata/textvectors_test.go`, which the suite container does not mount). Main additionally failed `test_retrieval_goldens` (child exit −9, SIGKILL under the concurrent load) and `test_canonical_answer` a14 (timing-sensitive `late_fallback`); both pass on the worktree in the same run (`gates/gate4/`) |
 | 6 Go all-unit `build.sh --test ./...` | **EXIT 0, 147 packages ok** — the first green all-unit run since `66c4076a9` (F5 build tag, `53180f79f`) (`gates/gate6_all_unit.log`) |
-| 8 13 TCM stub turns, worktree vs main control; classifier replay | pending |
+| 8 13 TCM stub turns, worktree vs main control; classifier replay | **PASS** (§6) |
+
+## 6. Gate 8 (2026-10-27, stub chat, no paid call; `revendor_r35/gate8/`)
+
+Preflight: 0 RUNNING `ingestion_task`. The host had 12 GiB available (production `ragflow_test` holds 23.7 GiB since
+its 13:31 deploy), so a watchdog stopped the harness below 3 GiB; the minimum was 6.6 GiB (worktree) and 10.4 GiB
+(control). Overrides `gate8/compose.r35_g8tcm_{wt,main}.yml` (r34's, retargeted).
+
+- **13 TCM turns:** worktree PASS 13/13, main control PASS 13/13. Call counts are equal on 12 turns. On
+  `stomach_meridian_chart` the worktree made 151 calls, the control 106. The first log line that differs in that turn is a
+  vision dense candidate score (point `a550a4cc…`, 25.7459 vs 26.0783); everything before it is identical, so the query
+  embedding differed. That embedding comes from the live jina-embeddings-v4 runtime, shared with production. Alternating
+  single-turn reruns (wt, main, wt, main) gave 106/105/105/106 calls and 26.0783 on all four
+  (`gate8/rerun/rerun_results.txt`): a one-off variance of the live embedding, not r35. r34's runs of this turn on the
+  same tree: 106, 106.
+- **Reader effect of inv-208 on unframed lab data:** prompt image specs over the 13 turns, main → worktree: `page-crop`
+  54 → 0, `stored` 450 → 490, `page` 465 → 460. No positional crop is cut from a page image without a frame, as
+  designed (RC-28 §16); lab points carry no `vision_frame` until re-ingested or backfilled (B1/B2, not in r35).
+- **Replay through the gateway checks (`s3b/classify.sh`, review F3):** worktree 1,567 requests, control 1,498, **0
+  refusals** in both. Vision S25 by-id reads 11 → 36 and vision `exists` 64 → 113: the new `_fetch_page_frames` reads,
+  all admitted (`gate8/replay/`).
+- **Logs:** 16 tracebacks in each run, all `RuntimeError: object read failed: HTTP 404` before a `skipped image load
+  failure` (the same 16 in the control and in r34's control: TCM page images missing in lab MinIO, pre-existing); 0
+  `byte drift`; the known shutdown `Task was destroyed` / tracemalloc lines.
+
+## 7. Diff review
+
+`review_revendor_r35_diff_r1.md` (codex gpt-6-astra): SHIP WITH FIXES. F1 (records) is written at the deploy. F2: the
+C3 unrestricted cell compared against a canonically encoded fake, so it proves an unchanged frame, not a verbatim
+relay; the cell is renamed and its comment says so (`06fd06ebe`). Vendor provenance: all 1,297 manifest entries equal
+the fork blobs at `9b5b74784`.
