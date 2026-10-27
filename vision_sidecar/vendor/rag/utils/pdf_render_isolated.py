@@ -43,6 +43,8 @@ def render_pdf_page_range(
     from_page: int,
     to_page: int | None,
     dpi: int,
+    geometry: dict[int, dict] | None = None,
+    sideways_dpi: int | None = None,
 ) -> tuple[list[tuple[int, bytes, str]], int, list[tuple[int, str]]]:
     """Child-side renderer. Returns (pages, attempted, failures).
 
@@ -50,6 +52,10 @@ def render_pdf_page_range(
     ``failures`` is ``[(1-based page_no, error string)]`` for pages that
     could not be rendered. Document-level open failures propagate as
     exceptions (the caller owns the fail-closed wrapping).
+
+    When ``geometry`` is a dict it receives, per rendered page, the record invariant 208's frame predicate reads
+    (``vision_frame.page_frame_support``): the raw ``mediabox`` and ``cropbox``, ``/Rotate``, and with
+    ``sideways_dpi`` DeepDoc's sideways-raster decision on a raster at that resolution (None when not measured).
     """
     import pdfplumber
 
@@ -72,9 +78,34 @@ def render_pdf_page_range(
                 buf = BytesIO()
                 img.save(buf, format="PNG")
                 rendered.append((page_idx + 1, buf.getvalue(), page_text))
+                if geometry is not None:
+                    geometry[page_idx + 1] = _page_geometry(page, sideways_dpi)
             except Exception as e:
                 failures.append((page_idx + 1, str(e)))
     return rendered, attempted, failures
+
+
+def _page_geometry(page, sideways_dpi: int | None) -> dict:
+    from pdfminer.pdftypes import resolve_all
+
+    from rag.utils.page_orientation import is_visibly_landscape, sideways_line_structure
+
+    attrs = page.page_obj.attrs
+
+    def raw_box(name: str):
+        box = resolve_all(attrs.get(name))
+        return [float(v) for v in box] if isinstance(box, (list, tuple)) and len(box) == 4 else None
+
+    mediabox = raw_box("MediaBox")
+    rotate = int(resolve_all(attrs.get("Rotate")) or 0)
+    sideways = None
+    # The probe costs a raster, so it runs only where its answer can still decide the frame.
+    if sideways_dpi and mediabox and rotate % 360 == 0:
+        landscape = is_visibly_landscape(mediabox[2] - mediabox[0], mediabox[3] - mediabox[1], rotate)
+        cropbox = raw_box("CropBox")
+        if not landscape and (cropbox is None or cropbox == mediabox):
+            sideways = sideways_line_structure(page.to_image(resolution=sideways_dpi, antialias=True).annotated)[0]
+    return {"mediabox": mediabox, "cropbox": raw_box("CropBox"), "rotate": rotate, "sideways": sideways}
 
 
 def render_pdf_pages_isolated(
@@ -82,12 +113,25 @@ def render_pdf_pages_isolated(
     from_page: int,
     to_page: int | None,
     dpi: int,
-) -> tuple[list[tuple[int, bytes, str]], int, list[tuple[int, str]]]:
+    *,
+    sideways_dpi: int | None = None,
+    with_geometry: bool = False,
+):
     """Run :func:`render_pdf_page_range` in a spawned single-use child.
 
     ``spawn`` (not ``fork``) because the executor process carries threads,
     sockets, and possibly CUDA state that must not be inherited.
+
+    With ``with_geometry`` the result gains a fourth element, the per-page geometry records (invariant 208).
     """
     ctx = multiprocessing.get_context("spawn")
     with concurrent.futures.ProcessPoolExecutor(max_workers=1, mp_context=ctx) as pool:
-        return pool.submit(render_pdf_page_range, binary, from_page, to_page, dpi).result()
+        if not with_geometry:
+            return pool.submit(render_pdf_page_range, binary, from_page, to_page, dpi).result()
+        return pool.submit(_render_with_geometry, binary, from_page, to_page, dpi, sideways_dpi).result()
+
+
+def _render_with_geometry(binary: bytes, from_page: int, to_page: int | None, dpi: int, sideways_dpi: int | None):
+    geometry: dict[int, dict] = {}
+    pages, attempted, failures = render_pdf_page_range(binary, from_page, to_page, dpi, geometry, sideways_dpi)
+    return pages, attempted, failures, geometry

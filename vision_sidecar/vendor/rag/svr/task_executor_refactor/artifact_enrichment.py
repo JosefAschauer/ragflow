@@ -1633,39 +1633,57 @@ async def build_and_index_ordinary_groups(*, tenant_id, kb_id, doc_id, docnm, la
 _VISUAL_DOC_TYPES = frozenset({"image", "picture", "figure", "table", "formula", "equation"})
 
 
-def _derive_member_region_ids(doc_id: str, chunk: dict) -> list:
-    """Replay the vision-region mint (task_executor) to derive the region-point ids
-    a member owns, WITHOUT re-encoding — the RFC forbids reverse-looking-up
-    source_chunk_ids_kwd (page units store it as every chunk on the page → N-scale
-    flood). A member with visual blocks yields one `::block::{chunk}::{block_id}::
-    {page}` id per (block, page); else an img_id region candidate yields one
-    `::region::{chunk_id}`; a plain text member yields NONE (not a miss). Mirrors
-    _load_structural_region_vision_units / _load_region_vision_units exactly."""
+def _member_region_candidates(doc_id: str, chunk: dict) -> tuple[list[str], str]:
+    """The region-point ids the vision mint (task_executor) can have minted for a member, WITHOUT re-encoding —
+    the RFC forbids reverse-looking-up source_chunk_ids_kwd (page units store it as every chunk on the page →
+    N-scale flood). Returns ``(block_ids, region_id)``: one `::block::{chunk}::{block_id}::{page}` id per visual
+    (block, page), and the `::region::{chunk_id}` id when the member is an img_id region candidate ("" otherwise).
+    A plain text member yields neither (not a miss).
+
+    Which of them exist is the mint's decision: invariant 208 cuts a structural block only on pages with a vision
+    frame, and a chunk with no structural cut keeps its parser region crop
+    (_load_structural_region_vision_units / _load_region_vision_units). ``_minted_member_region_ids`` resolves it
+    from the stored points."""
     from rag.svr.task_executor import _is_visual_block, _parse_chunk_source_blocks, _region_position_int
 
     cid = str(chunk.get("id") or "")
-    region_ids = []
-    has_structural = False
+    block_ids = []
     for block in _parse_chunk_source_blocks(chunk):
         if not _is_visual_block(block):
             continue
         for page_num in sorted({pos[0] for pos in (block.get("positions") or [])}):
-            has_structural = True
-            region_ids.append(xxhash.xxh64(
+            block_ids.append(xxhash.xxh64(
                 f"vision::{doc_id}::block::{cid}::{block['id']}::{page_num}".encode("utf-8", "surrogatepass")
             ).hexdigest())
-    # `::region::` fallback (img_id region candidate with no structural block). The
-    # mint's native-skip keys off source_region_provenance, which is NOT on the
-    # text-index chunk enrichment loads — a Docling PREVIEW img_id on ordinary prose
-    # would otherwise derive a region id that was never minted, forcing the whole
-    # group to OCR-fallback. Gate on the same visual doc_type_kwd set the mint's
-    # native-skip uses so only a genuinely visual chunk emits a `::region::` id.
-    if not has_structural and chunk.get("img_id") and _region_position_int(chunk) \
+    # The `::region::` candidate (img_id region candidate). The mint's native-skip keys off
+    # source_region_provenance, which is NOT on the text-index chunk enrichment loads — a Docling
+    # PREVIEW img_id on ordinary prose would otherwise derive a region id that was never minted, forcing
+    # the whole group to OCR-fallback. Gate on the same visual doc_type_kwd set the mint's native-skip
+    # uses so only a genuinely visual chunk has a `::region::` candidate.
+    region_id = ""
+    if chunk.get("img_id") and _region_position_int(chunk) \
             and str(chunk.get("doc_type_kwd") or "").strip().lower() in _VISUAL_DOC_TYPES:
-        region_ids.append(xxhash.xxh64(
-            f"vision::{doc_id}::region::{cid}".encode("utf-8", "surrogatepass")
-        ).hexdigest())
-    return region_ids
+        region_id = xxhash.xxh64(f"vision::{doc_id}::region::{cid}".encode("utf-8", "surrogatepass")).hexdigest()
+    return block_ids, region_id
+
+
+def _minted_member_region_ids(candidates: tuple[list[str], str], minted: set[str]) -> list[str] | None:
+    """The member's minted region ids: its stored block points, else its stored region point (the mint's skip rule:
+    a chunk with any structural cut gets no region unit). ``[]`` for a text member; None when a visual member has
+    no stored point at all, a true miss that sends the group to its fallback.
+
+    Existence is the mint's decision because vision indexing is fail-closed: a unit the mint decided to cut cannot
+    be silently absent. It also holds for documents indexed before invariant 208 (every block was cut) and in the
+    gap before backfill B2 (design_RC28 §16.4)."""
+    block_ids, region_id = candidates
+    if not block_ids and not region_id:
+        return []
+    stored_blocks = [rid for rid in block_ids if rid in minted]
+    if stored_blocks:
+        return stored_blocks
+    if region_id and region_id in minted:
+        return [region_id]
+    return None
 
 
 async def build_and_index_vision_groups(*, task, groups, chunk_by_id, vision_model, cancel_check=None) -> tuple[int, list]:
@@ -1705,34 +1723,33 @@ async def build_and_index_vision_groups(*, task, groups, chunk_by_id, vision_mod
             cancel_check()
         gid = group["artifact_group_id"]
         member_ids = group["member_ids"]
-        # Derive region ids PER MEMBER, in reading order (member order; block/page
-        # order within a member). A text member contributes zero region ids.
-        member_region_ids = [(mid, _derive_member_region_ids(doc_id, chunk_by_id.get(mid, {"id": mid}))) for mid in member_ids]
-        all_region_ids = [rid for _mid, rids in member_region_ids for rid in rids]
-        if not all_region_ids:
+        # Candidate region ids PER MEMBER, in reading order (member order; block/page
+        # order within a member). A text member has none.
+        member_candidates = [(mid, _member_region_candidates(doc_id, chunk_by_id.get(mid, {"id": mid}))) for mid in member_ids]
+        candidate_ids = [rid for _mid, (blocks, region) in member_candidates for rid in [*blocks, region] if rid]
+        if not candidate_ids:
             fallback.append(group)  # no vision units → OCR-only ordinary GROUP
             continue
-        late_map = settings.docStoreConn.retrieve_vision_vectors(all_region_ids, vindex)
+        late_map = settings.docStoreConn.retrieve_vision_vectors(candidate_ids, vindex)
 
         def _usable(rid):
             late = late_map.get(rid, {}).get("vision_late")
             arr = np.asarray(late, dtype=np.float32) if late is not None else None
             return arr if (arr is not None and arr.ndim == 2 and arr.shape[0] > 0) else None
 
+        # Each member's minted region ids (invariant 208: what the mint cut = the points stored for it). A visual
+        # member with no stored point, or a minted point without a usable late → fall back for the WHOLE group (no
+        # subset concat).
+        # Existence is read apart from the lates: retrieve_vision_vectors omits a stored point without a late.
+        minted = set(settings.docStoreConn.get_points_payloads(candidate_ids, [vindex]))
+        member_region_ids = [(mid, _minted_member_region_ids(candidates, minted)) for mid, candidates in member_candidates]
+        all_region_ids = [rid for _mid, rids in member_region_ids for rid in rids or []]
+        missing = any(rids is None for _mid, rids in member_region_ids) or any(_usable(rid) is None for rid in all_region_ids)
+
         # Stack each member's region lates into one member-late; target = the
         # LARGEST single member's rows (F1 "one member's worth", RFC §5) — a
-        # data-derived, unit-aligned budget, never a fixed cap. Any derived region
-        # id without a usable late → fall back for the WHOLE group (no subset concat).
-        member_lates = []
-        missing = False
-        for _mid, rids in member_region_ids:
-            if not rids:
-                continue  # text member: no vision unit, not a miss
-            arrs = [_usable(rid) for rid in rids]
-            if any(a is None for a in arrs):
-                missing = True
-                break
-            member_lates.append(np.vstack(arrs))
+        # data-derived, unit-aligned budget, never a fixed cap.
+        member_lates = [np.vstack([_usable(rid) for rid in rids]) for _mid, rids in member_region_ids if rids] if not missing else []
         if missing or not member_lates:
             fallback.append(group)
             continue

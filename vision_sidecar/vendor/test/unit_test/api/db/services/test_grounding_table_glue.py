@@ -80,6 +80,7 @@ def test_glue_merges_same_page_header_and_body_into_one_page_crop():
             "doc_id": "doc-a",
             "chunk_index": 0,
             "bbox": (10, 20, 400, 48),
+            "frame_image_id": "page-1110",
         },
         {
             "kind": "stored",
@@ -88,6 +89,7 @@ def test_glue_merges_same_page_header_and_body_into_one_page_crop():
             "doc_id": "doc-a",
             "chunk_index": 1,
             "bbox": (10, 50, 400, 140),
+            "frame_image_id": "page-1110",
         },
     ]
     glued = _glue_adjacent_region_crop_specs(specs)
@@ -98,10 +100,21 @@ def test_glue_merges_same_page_header_and_body_into_one_page_crop():
     assert crops[0]["bbox"] == (10, 20, 400, 140)
 
 
+def test_glue_needs_both_boxes_in_one_page_image_frame():
+    """Invariant 208: boxes mapped into different images (or into none) are not comparable, so never unioned."""
+    header = {"kind": "stored", "image_id": "header-crop", "page_num": 1110, "doc_id": "doc-a", "bbox": (10, 20, 400, 48)}
+    body = {"kind": "stored", "image_id": "body-crop", "page_num": 1110, "doc_id": "doc-a", "bbox": (10, 50, 400, 140)}
+    for header_frame, body_frame in (("page-1110", "display-1110"), ("page-1110", None), (None, None)):
+        specs = [dict(header, frame_image_id=header_frame), dict(body, frame_image_id=body_frame)]
+        assert _glue_adjacent_region_crop_specs(specs) == specs
+
+
 def test_glue_leaves_unrelated_pages_alone():
     specs = [
-        {"kind": "page-crop", "image_id": "p1", "page_num": 1, "doc_id": "doc-a", "bbox": (0, 0, 100, 40)},
-        {"kind": "page-crop", "image_id": "p2", "page_num": 2, "doc_id": "doc-a", "bbox": (0, 42, 100, 120)},
+        {"kind": "page-crop", "image_id": "p1", "page_num": 1, "doc_id": "doc-a", "bbox": (0, 0, 100, 40),
+         "frame_image_id": "p1"},
+        {"kind": "page-crop", "image_id": "p2", "page_num": 2, "doc_id": "doc-a", "bbox": (0, 42, 100, 120),
+         "frame_image_id": "p2"},
     ]
     assert _glue_adjacent_region_crop_specs(specs) == specs
 
@@ -117,6 +130,7 @@ def test_glue_does_not_merge_two_already_complete_tables():
             "doc_id": "doc-a",
             "chunk_index": 0,
             "bbox": (10, 20, 400, 220),
+            "frame_image_id": "page-1",
         },
         {
             "kind": "page-crop",
@@ -125,6 +139,7 @@ def test_glue_does_not_merge_two_already_complete_tables():
             "doc_id": "doc-a",
             "chunk_index": 1,
             "bbox": (10, 230, 400, 430),
+            "frame_image_id": "page-1",
         },
     ]
     glued = _glue_adjacent_region_crop_specs(specs)
@@ -142,6 +157,7 @@ def test_glue_does_not_merge_two_short_already_complete_tables():
             "page_num": 1,
             "doc_id": "doc-a",
             "bbox": (10, 20, 400, 100),
+            "frame_image_id": "page-1",
         },
         {
             "kind": "page-crop",
@@ -149,6 +165,7 @@ def test_glue_does_not_merge_two_short_already_complete_tables():
             "page_num": 1,
             "doc_id": "doc-a",
             "bbox": (10, 108, 400, 188),
+            "frame_image_id": "page-1",
         },
     ]
     glued = _glue_adjacent_region_crop_specs(specs)

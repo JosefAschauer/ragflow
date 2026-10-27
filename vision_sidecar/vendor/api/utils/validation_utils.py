@@ -608,6 +608,7 @@ class ParserConfig(Base):
     vision_score_threshold: Annotated[float, Field(default=0.0, ge=0.0, le=1.0)]
     vision_iou_threshold: Annotated[float, Field(default=0.3, ge=0.0, le=1.0)]
     vision_patch_percentile: Annotated[int, Field(default=90, ge=50, le=99)]  # invariant 206
+    vision_patch_snap: Annotated[bool, Field(default=False)]  # invariant 208: off until the §13 pilot
     vision_quantization: Annotated[Literal["none", "int8", "binary"], Field(default="none")]
     vision_token_pool: Annotated[Literal["none", "mean_2", "mean_4"], Field(default="none")]
     compilation_template_group_id: Annotated[list[str], Field(default_factory=list)]

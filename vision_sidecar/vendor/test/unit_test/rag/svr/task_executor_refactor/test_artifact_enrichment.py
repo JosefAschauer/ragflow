@@ -605,29 +605,91 @@ def _visual_chunk(cid, layout="table", block_id="b0", page=1):
                                                "positions": [[page, 0, 10, 0, 10]], "text": "cell"}])}
 
 
-def test_derive_member_region_ids_block_region_and_none():
+def test_member_region_candidates_block_region_and_none():
     import xxhash
     chunk = _visual_chunk("m0", layout="table", block_id="b0", page=3)
     expect = xxhash.xxh64("vision::d1::block::m0::b0::3".encode("utf-8", "surrogatepass")).hexdigest()
-    assert ae._derive_member_region_ids("d1", chunk) == [expect]
-    assert ae._derive_member_region_ids("d1", {"id": "t0", "content_with_weight": "prose"}) == []
+    assert ae._member_region_candidates("d1", chunk) == ([expect], "")
+    assert ae._member_region_candidates("d1", {"id": "t0", "content_with_weight": "prose"}) == ([], "")
     cand = {"id": "r0", "img_id": "img-1", "position_int": [[1, 0, 10, 0, 10]], "doc_type_kwd": "image"}
     rexpect = xxhash.xxh64("vision::d1::region::r0".encode("utf-8", "surrogatepass")).hexdigest()
-    assert ae._derive_member_region_ids("d1", cand) == [rexpect]
+    assert ae._member_region_candidates("d1", cand) == ([], rexpect)
+
+
+# Invariant 208: a member's minted ids are what the mint stored. It cuts a block only on pages with a vision frame
+# and gives a chunk with no structural cut its parser region crop.
+@pytest.mark.parametrize("candidates, minted, expected", [
+    pytest.param((["b3", "b4"], ""), {"b3", "b4"}, ["b3", "b4"], id="every-block-minted (pre-208 docs)"),
+    pytest.param((["b3", "b4"], "r"), {"b3", "r"}, ["b3"], id="mixed-pages: only the minted blocks, no region"),
+    pytest.param((["b4"], "r"), {"r"}, ["r"], id="blocks-only-on-unframed-pages: the region crop"),
+    pytest.param((["b4"], ""), set(), None, id="visual-member-nothing-minted: a miss"),
+    pytest.param(([], "r"), set(), None, id="region-member-not-minted: a miss"),
+    pytest.param(([], ""), set(), [], id="text-member"),
+])
+def test_minted_member_region_ids(candidates, minted, expected):
+    assert ae._minted_member_region_ids(candidates, minted) == expected
+
+
+@pytest.mark.asyncio
+async def test_vision_writer_uses_the_region_crop_when_no_block_was_minted(_vision_env):
+    """Invariant 208: a figure on a page without a frame has no ::block:: point; its ::region:: point is the member."""
+    import xxhash
+
+    figure = dict(_visual_chunk("fig", layout="figure", block_id="b0", page=1), img_id="kb1-fig",
+                  position_int=[[1, 0, 10, 0, 10]], doc_type_kwd="figure")
+    region_id = xxhash.xxh64("vision::d1::region::fig".encode("utf-8", "surrogatepass")).hexdigest()
+    _vision_env.stored = {region_id}
+    groups = [{"artifact_group_id": "g1", "artifact_group_kind": "caption_bind",
+               "member_ids": ["fig"], "member_keys": ["fig"], "artifact_group_n": 1, "artifact_group_ord": 0}]
+    vwritten, fallback = await ae.build_and_index_vision_groups(
+        task=_vision_task(), groups=groups, chunk_by_id={"fig": figure}, vision_model=_FakeVisionModel(),
+    )
+    assert vwritten == 1 and fallback == []
+    assert _vision_env.inserted[0][0][0]["artifact_group_region_ids"] == [region_id]
+
+
+@pytest.mark.asyncio
+async def test_vision_writer_falls_back_when_a_minted_block_lost_its_late(_vision_env):
+    """Review r1: a stored block point without a usable late is a miss, never a smaller group (RFC §5 F1)."""
+    import json as _json
+    import xxhash
+
+    chunk = {"id": "m0", "content_with_weight": "<table>x</table>", "source_blocks_json": _json.dumps([
+        {"layout": "table", "id": "a", "positions": [[1, 0, 10, 0, 10]], "text": "x"},
+        {"layout": "table", "id": "b", "positions": [[1, 0, 10, 20, 30]], "text": "y"}])}
+    block_b = xxhash.xxh64("vision::d1::block::m0::b::1".encode("utf-8", "surrogatepass")).hexdigest()
+    _vision_env.without_late = {block_b}
+    groups = [{"artifact_group_id": "g1", "artifact_group_kind": "table",
+               "member_ids": ["m0"], "member_keys": ["m0"], "artifact_group_n": 1, "artifact_group_ord": 0}]
+    vwritten, fallback = await ae.build_and_index_vision_groups(
+        task=_vision_task(), groups=groups, chunk_by_id={"m0": chunk}, vision_model=_FakeVisionModel(),
+    )
+    assert vwritten == 0 and fallback == groups and _vision_env.inserted == []
 
 
 class _VisionStore:
-    def __init__(self, lates_present=True):
+    """``stored`` (None = every requested id) are the points that exist; ``lates_present`` whether they carry a late."""
+
+    def __init__(self, lates_present=True, stored=None, without_late=()):
         self.lates_present = lates_present
+        self.stored = stored
+        self.without_late = set(without_late)
         self.inserted = []
         self.deleted = []
         self.stamps = []
+
+    def _exists(self, rid):
+        return self.stored is None or rid in self.stored
+
+    def get_points_payloads(self, point_ids, index_names):
+        return {rid: {"id": rid} for rid in point_ids if self._exists(rid)}
 
     def retrieve_vision_vectors(self, region_ids, index_name):
         import numpy as np
         if not self.lates_present:
             return {}
-        return {rid: {"vision_late": np.ones((4, 8), dtype=np.float32)} for rid in region_ids}
+        return {rid: {"vision_late": np.ones((4, 8), dtype=np.float32)} for rid in region_ids
+                if self._exists(rid) and rid not in self.without_late}
 
     def insert(self, points, index_name, kb_id):
         self.inserted.append((points, index_name, kb_id))
@@ -1646,7 +1708,7 @@ async def test_ordinary_group_writer_checks_cancel_before_each_group(monkeypatch
 
 @pytest.mark.asyncio
 async def test_vision_group_writer_checks_cancel_before_each_group(monkeypatch):
-    monkeypatch.setattr(ae, "_derive_member_region_ids", lambda *a: pytest.fail("worked past a cancel"))
+    monkeypatch.setattr(ae, "_member_region_candidates", lambda *a: pytest.fail("worked past a cancel"))
     task = {"doc_id": "d", "kb_id": "kb", "tenant_id": "t", "name": "x", "parser_config": {}, "kb_parser_config": {}}
     with pytest.raises(_Canceled):
         await ae.build_and_index_vision_groups(

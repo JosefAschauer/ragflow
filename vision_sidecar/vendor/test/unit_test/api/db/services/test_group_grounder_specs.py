@@ -138,9 +138,13 @@ def test_direct_chunk_image_id_refuses_group_panel():
 
 def test_glue_skips_group_spec():
     # A GROUP spec (even if it somehow carried a bbox) must never be glued to a crop.
+    # A header sliver above a table body in one page frame (invariant 208): the pair glues unless it is a GROUP.
     group_spec = {"kind": "stored", "image_id": "kb1-g1.display.v1", "artifact_group_id": "g1",
-                  "vision_scope": "group", "page_num": 1, "bbox": [0, 0, 10, 10]}
-    crop_spec = {"kind": "page-crop", "image_id": "kb1-page", "page_num": 1, "doc_id": "d1", "bbox": [0, 12, 10, 20]}
+                  "vision_scope": "group", "page_num": 1, "bbox": [0, 0, 400, 20], "frame_image_id": "kb1-page"}
+    crop_spec = {"kind": "page-crop", "image_id": "kb1-page", "page_num": 1, "doc_id": "d1", "bbox": [0, 22, 400, 200],
+                 "frame_image_id": "kb1-page"}
+    control = {k: v for k, v in group_spec.items() if k not in {"artifact_group_id", "vision_scope"}}
+    assert len(_glue_adjacent_region_crop_specs([control, dict(crop_spec)], {})) == 1  # the pair does glue
     out = _glue_adjacent_region_crop_specs([group_spec, crop_spec], {})
     assert any(s.get("artifact_group_id") == "g1" for s in out)  # GROUP spec preserved, not unioned
     assert len(out) == 2  # nothing glued

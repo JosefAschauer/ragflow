@@ -60,7 +60,14 @@ from rag.utils.base64_image import id2image
 from rag.utils.sparse_vector import get_sparse_embedding_model
 from rag.utils.symbol_lexicon import get_symbol_lexicon
 from rag.utils.vision_rag import VISION_SCOPE_GROUP, VISION_SCOPE_PAGE, VISION_SCOPE_REGION, VISION_SOURCE_CHUNK_IDS_FIELD
-from rag.utils.vision_rag import NAVIGATION_KIND_FIELD, is_navigation_chunk
+from rag.utils.vision_rag import NAVIGATION_KIND_FIELD, VISION_REGION_CHUNK_ID_FIELD, is_navigation_chunk
+from rag.utils.vision_frame import (
+    VISION_CROP_VERSION_FIELD,
+    VISION_FRAME_FIELD,
+    expand_within_content,
+    frame_for_image,
+    points_to_stored_pixels,
+)
 
 
 def _extract_page_num(chunk: dict):
@@ -3187,11 +3194,16 @@ def _build_prompt_image_specs(
     query_terms: set[str] | None = None,
     include_chunk_indices: bool = False,
     page_image_doc_ids: set[str] | None = None,
+    page_frames: dict[str, dict] | None = None,
 ) -> list[dict]:
     """Build image specs for the grounder, preserving per-chunk fairness.
 
     `page_image_doc_ids` names the documents that have page images (`_page_image_doc_ids`); None means unknown and
     keeps the derived page-context fallback for every document (invariant 205).
+
+    `page_frames` maps a stored page image id to its `vision_frame` (`_fetch_page_frames`). A positional crop is cut
+    only from a page image with a frame, its box mapped into that image's pixels (invariant 208); a page without
+    one is sent whole.
 
     Each chunk is one evidence unit. When the budget is tight, every chunk
     gets its primary page+crop before any chunk gets a second page. When the
@@ -3221,10 +3233,8 @@ def _build_prompt_image_specs(
     specs = []
     seen = set()
 
-    def add_spec(spec: dict) -> bool:
-        if not spec or len(specs) >= max_images:
-            return False
-        key = (
+    def spec_key(spec: dict) -> tuple:
+        return (
             spec.get("kind"),
             spec.get("image_id"),
             _normalize_int(spec.get("page_num")),
@@ -3234,7 +3244,17 @@ def _build_prompt_image_specs(
             # GROUPs as two specs even if a panel image_id ever collided.
             spec.get("artifact_group_id") or "",
         )
+
+    def add_spec(spec: dict) -> bool:
+        if not spec or len(specs) >= max_images:
+            return False
+        key = spec_key(spec)
         if key in seen:
+            if spec.get("grounded"):
+                # Invariant 207: the kept twin of a grounded crop is the grounded box too, so it is never glued.
+                for kept in specs:
+                    if spec_key(kept) == key:
+                        kept["grounded"] = True
             return False
         seen.add(key)
         specs.append(spec)
@@ -3271,15 +3291,27 @@ def _build_prompt_image_specs(
                 return None, {"kind": "stored", "image_id": local_image_id, "page_num": page_num}
             return None, None
         page_spec = {"kind": "page", "image_id": page_image_id, "page_num": page_num}
+        # Invariant 208: positional boxes are mapped into this exact image's pixels, or there are none.
+        frame = frame_for_image((page_frames or {}).get(page_image_id), page_image_id)
+
+        def framed_crop(box: tuple[int, int, int, int]) -> dict:
+            return {"kind": "page-crop", "image_id": page_image_id, "page_num": page_num, "bbox": box,
+                    "frame_image_id": page_image_id}
 
         # For region-scope chunks on their primary page, prefer the stored
         # pre-cropped image. The UI resolves spec.image_id to display the
         # actual figure crop; bbox-over-page would resolve to the full page.
         if is_region and same_page_as_prompt and local_image_id and local_image_id != page_image_id:
+            if _is_unmarked_structural_crop(chunk):
+                # Invariant 208: a structural crop cut before the fix shows the wrong part of the page; the page
+                # goes instead, through the page-only emit.
+                return page_spec, None
             stored = {"kind": "stored", "image_id": local_image_id, "page_num": page_num}
-            stored_bbox = _source_chunk_crop_bbox(chunk, page_num)
+            stored_bbox = _framed_crop_bbox(chunk, page_num, frame)
             if stored_bbox:
+                # Where the stored crop sits on the page image (the glue's input), in that image's pixels.
                 stored["bbox"] = stored_bbox
+                stored["frame_image_id"] = page_image_id
             # After-parse repair may have unioned a stub header into the
             # table's source_blocks. Prefer that larger structural crop over
             # the stored sliver so already-indexed docs don't need a re-embed.
@@ -3290,9 +3322,10 @@ def _build_prompt_image_specs(
                 block_pages = _position_pages(source_block.get("positions") or [])
                 if page_num is not None and block_pages and int(page_num) not in block_pages:
                     continue
-                candidate = _source_chunk_crop_bbox(
+                candidate = _framed_crop_bbox(
                     {"position_int": source_block.get("positions") or []},
                     page_num,
+                    frame,
                     excerpt=source_block.get("text") or "",
                 )
                 if candidate:
@@ -3303,13 +3336,20 @@ def _build_prompt_image_specs(
                 and stored_bbox
                 and _bbox_area(structural_bbox) > _bbox_area(stored_bbox) * 1.15
             ):
-                return page_spec, {
-                    "kind": "page-crop",
-                    "image_id": page_image_id,
-                    "page_num": page_num,
-                    "bbox": structural_bbox,
-                }
+                return page_spec, framed_crop(structural_bbox)
             return page_spec, stored
+
+        # Invariant 207: a grounded page shows the model the patch-grounded box, ahead of any source-text crop.
+        # The box binds to the image it was measured on, so a continuation page never takes it.
+        grounded_bbox = _grounded_page_crop_bbox(chunk, page_image_id)
+        if grounded_bbox:
+            return page_spec, {
+                "kind": "page-crop",
+                "image_id": page_image_id,
+                "page_num": page_num,
+                "bbox": grounded_bbox,
+                "grounded": True,
+            }
 
         ranked_payloads = _ranked_source_chunk_matches(
             chunk, source_chunk_payloads, query_terms=query_terms, require_content=False,
@@ -3323,18 +3363,14 @@ def _build_prompt_image_specs(
             block_pages = _position_pages(source_block.get("positions") or [])
             if page_num is not None and block_pages and int(page_num) not in block_pages:
                 continue
-            bbox = _source_chunk_crop_bbox(
+            bbox = _framed_crop_bbox(
                 {"position_int": source_block.get("positions") or []},
                 page_num,
+                frame,
                 excerpt=source_block.get("text") or "",
             )
             if bbox:
-                crop_spec = {
-                    "kind": "page-crop",
-                    "image_id": page_image_id,
-                    "page_num": page_num,
-                    "bbox": bbox,
-                }
+                crop_spec = framed_crop(bbox)
                 break
 
         if crop_spec is None:
@@ -3343,14 +3379,9 @@ def _build_prompt_image_specs(
                 if page_num is not None and source_pages and int(page_num) not in {int(page) for page in source_pages}:
                     continue
                 excerpt = _best_locator_excerpt(payload.get("content_with_weight") or "", query_terms, max_chars=900)
-                bbox = _source_chunk_crop_bbox(payload, page_num, excerpt=excerpt)
+                bbox = _framed_crop_bbox(payload, page_num, frame, excerpt=excerpt)
                 if bbox:
-                    crop_spec = {
-                        "kind": "page-crop",
-                        "image_id": page_image_id,
-                        "page_num": page_num,
-                        "bbox": bbox,
-                    }
+                    crop_spec = framed_crop(bbox)
                     break
 
                 crop_image_id = _payload_image_id_for_page(payload, page_num)
@@ -3385,7 +3416,13 @@ def _build_prompt_image_specs(
         if page_spec is None and crop_spec is None:
             return False
         added_any = False
-        if crop_spec is not None:
+        if crop_spec is not None and crop_spec.get("grounded"):
+            # Invariant 207: the grounded box is a hint and the page is the evidence, so the page goes first.
+            if page_spec is not None and add_spec(page_spec):
+                added_any = True
+            if add_spec(crop_spec):
+                added_any = True
+        elif crop_spec is not None:
             # Reserve the last slot for the crop when budget is tight.
             if len(specs) + 1 < max_images and page_spec is not None:
                 if add_spec(page_spec):
@@ -3556,23 +3593,8 @@ def _source_chunk_positions_for_page(payload: dict, page_num) -> list[tuple[int,
         if right <= left or bottom <= top:
             continue
         normalized.append((current_page, left, right, top, bottom))
-    grounded_bbox = payload.get("grounded_bbox") or []
-    if isinstance(grounded_bbox, (list, tuple)) and len(grounded_bbox) >= 4:
-        grounded_page = page_num if page_num is not None else _source_chunk_page_num(payload)
-        if grounded_page is not None:
-            try:
-                left = int(grounded_bbox[0])
-                top = int(grounded_bbox[1])
-                right = int(grounded_bbox[2])
-                bottom = int(grounded_bbox[3])
-                current_page = int(grounded_page)
-            except Exception:
-                pass
-            else:
-                if right > left and bottom > top:
-                    grounded_pos = (current_page, left, right, top, bottom)
-                    if grounded_pos not in normalized:
-                        normalized.append(grounded_pos)
+    # Invariant 208: positions only. A ``grounded_bbox`` is in stored-image pixels, not points; invariant 207's
+    # grounded crop is its one consumer.
     return normalized
 
 
@@ -3610,13 +3632,45 @@ def _source_chunk_relevant_positions(
     return filtered or page_positions
 
 
+def _is_unmarked_structural_crop(chunk: dict) -> bool:
+    """Invariant 208: a structural child (region id ``chunk::block::page``) whose crop predates the fix.
+
+    Those crops were cut at half scale and show the wrong part of the page (RC-28 design §16.1). A parser-made
+    region crop has a plain region id and its own correct image, so the id shape, not the marker alone, decides.
+    """
+    parts = str(chunk.get(VISION_REGION_CHUNK_ID_FIELD) or "").rsplit("::", 2)
+    return len(parts) == 3 and all(parts) and parts[2].isdigit() and not chunk.get(VISION_CROP_VERSION_FIELD)
+
+
+def _grounded_page_crop_bbox(chunk: dict, page_image_id: str) -> tuple[int, int, int, int] | None:
+    """Invariant 207: a page candidate's patch-grounded box, only for the image it was measured on.
+
+    The box is in pixels of the stored page image grounding scored (``grounded_image_id``); any other
+    image, including a display image, has another frame.
+    """
+    if not page_image_id or str(chunk.get("grounded_image_id") or "") != str(page_image_id):
+        return None
+    raw = chunk.get("grounded_bbox")
+    if not isinstance(raw, (list, tuple)) or len(raw) != 4:
+        return None
+    try:
+        box = tuple(int(value) for value in raw)
+    except (TypeError, ValueError):
+        return None
+    if box[2] <= box[0] or box[3] <= box[1]:
+        return None
+    return box
+
+
 def _source_chunk_crop_bbox(
     payload: dict,
     page_num,
     *,
     excerpt: str = "",
     page_size: tuple[int, int] | None = None,
+    margin: int = 24,
 ) -> tuple[int, int, int, int] | None:
+    """The box of a payload's positions on ``page_num``, in the positions' own frame (PDF points)."""
     positions = _source_chunk_relevant_positions(payload or {}, page_num, excerpt=excerpt)
     if not positions:
         return None
@@ -3624,7 +3678,6 @@ def _source_chunk_crop_bbox(
     right = max(pos[2] for pos in positions)
     top = min(pos[3] for pos in positions)
     bottom = max(pos[4] for pos in positions)
-    margin = 24
     left -= margin
     top -= margin
     right += margin
@@ -3638,6 +3691,26 @@ def _source_chunk_crop_bbox(
     if right <= left or bottom <= top:
         return None
     return int(left), int(top), int(right), int(bottom)
+
+
+_CROP_MARGIN_PX = 24
+
+
+def _framed_crop_bbox(payload: dict, page_num, frame: dict | None, *, excerpt: str = "") -> tuple[int, int, int, int] | None:
+    """Invariant 208: a payload's positions as a crop box in pixels of the page image ``frame`` was recorded for.
+
+    The bare point box is mapped, then the margin is added in stored pixels within the page content. No frame,
+    no box: a point box cut from a stored page image lands on the wrong part of it (RC-28 design §16).
+    """
+    if frame is None:
+        return None
+    box = _source_chunk_crop_bbox(payload, page_num, excerpt=excerpt, margin=0)
+    if box is None:
+        return None
+    mapped = points_to_stored_pixels(box, frame)
+    if mapped is None:
+        return None
+    return expand_within_content(mapped, _CROP_MARGIN_PX, frame)
 
 
 _GLUE_MAX_GAP_PX = 32
@@ -3749,8 +3822,12 @@ def _glue_adjacent_region_crop_specs(
         # anyway, but this is the explicit lock.
         if spec.get("vision_scope") == VISION_SCOPE_GROUP or (spec.get("artifact_group_id") or ""):
             continue
+        # Invariant 207: a grounded box is a hint at the asked cells, not a table fragment.
+        if spec.get("grounded"):
+            continue
+        # Invariant 208: only boxes mapped into one page image are comparable, and the union is cut from it.
         bbox = _spec_crop_bbox(spec)
-        if bbox:
+        if bbox and spec.get("frame_image_id"):
             crops.append((idx, spec, bbox))
     if len(crops) < 2:
         return specs
@@ -3763,29 +3840,10 @@ def _glue_adjacent_region_crop_specs(
         for idx_b, spec_b, box_b in crops[i + 1 :]:
             if idx_b in absorbed:
                 continue
-            if spec_a.get("page_num") != spec_b.get("page_num"):
-                continue
-            if (spec_a.get("doc_id") or "") != (spec_b.get("doc_id") or ""):
+            page_image_id = spec_a["frame_image_id"]
+            if spec_b["frame_image_id"] != page_image_id:
                 continue
             if not _bboxes_are_adjacent_table_fragments(box_a, box_b):
-                continue
-            page_image_id = spec_a.get("image_id") if spec_a.get("kind") == "page-crop" else None
-            if spec_b.get("kind") == "page-crop" and spec_b.get("image_id"):
-                page_image_id = spec_b.get("image_id")
-            if not page_image_id:
-                for neighbor in glued:
-                    if not isinstance(neighbor, dict):
-                        continue
-                    if neighbor.get("kind") != "page":
-                        continue
-                    if neighbor.get("page_num") != spec_a.get("page_num"):
-                        continue
-                    if (neighbor.get("doc_id") or "") != (spec_a.get("doc_id") or ""):
-                        continue
-                    if neighbor.get("image_id"):
-                        page_image_id = neighbor.get("image_id")
-                        break
-            if not page_image_id:
                 continue
             union = _union_pixel_bbox(box_a, box_b)
             keep_idx, drop_idx = (idx_a, idx_b) if (box_a[3] - box_a[1]) >= (box_b[3] - box_b[1]) else (idx_b, idx_a)
@@ -5378,6 +5436,52 @@ async def _fetch_source_chunk_payloads_for_specs(
     )
 
 
+async def _fetch_page_frames(
+    chunks: list[dict],
+    source_chunk_payloads: dict[str, dict] | None,
+    *,
+    tenant_ids: list[str] | None,
+    kb_ids: list[str] | None,
+    query_terms: set[str] | None = None,
+) -> dict[str, dict]:
+    """Invariant 208: the ``vision_frame`` of every stored page image the spec builder can cut from.
+
+    One batched read of the canonical page points (``vision::<doc>::<page>``) of the chunks' visual pages,
+    continuation pages included. ``get_points_payloads`` filters neither kb nor doc, so each point is checked to
+    belong to the chunk's (kb, doc); a frame is kept only for the exact image it was recorded on. Returns
+    ``{page image id: frame}``; a page without a frame is absent, and the builder sends it whole.
+    """
+    retriever = getattr(settings, "retriever", None)
+    data_store = getattr(retriever, "dataStore", None)
+    if retriever is None or data_store is None or not tenant_ids or not kb_ids:
+        return {}
+    owners: dict[str, tuple[str, str]] = {}
+    for chunk in chunks:
+        doc_id, kb_id = _chunk_doc_id(chunk), _normalize_scalar(chunk.get("kb_id"))
+        if not doc_id or not kb_id:
+            continue
+        for page in _visual_pages_for_chunk(chunk, source_chunk_payloads, query_terms=query_terms):
+            page = _normalize_int(page)
+            if page is not None:
+                point_id = xxhash.xxh64(f"vision::{doc_id}::{page}".encode("utf-8", "surrogatepass")).hexdigest()
+                owners[point_id] = (kb_id, doc_id)
+    if not owners:
+        return {}
+    payloads = await thread_pool_exec(
+        data_store.get_points_payloads, list(owners), retriever._vision_collection_names(tenant_ids, kb_ids),
+    )
+    frames: dict[str, dict] = {}
+    for point_id, payload in (payloads or {}).items():
+        kb_id, doc_id = owners.get(str(point_id), ("", ""))
+        if (_normalize_scalar(payload.get("kb_id")) or "") != kb_id or _chunk_doc_id(payload) != doc_id:
+            continue
+        image_id = _normalize_scalar(payload.get("img_id")) or ""
+        frame = frame_for_image(payload.get(VISION_FRAME_FIELD), image_id)
+        if frame is not None:
+            frames[image_id] = frame
+    return frames
+
+
 def _pages_per_chunk(
     chunks: list[dict],
     source_chunk_payloads: dict[str, dict],
@@ -5431,6 +5535,7 @@ async def _prompt_image_data_uris_with_specs(
     prefer_source_chunk_crops: bool = False,
     query_terms: set[str] | None = None,
     source_chunk_payloads: dict[str, dict] | None = None,
+    page_frames: dict[str, dict] | None = None,
 ) -> tuple[list[str], list[dict]]:
     if source_chunk_payloads is None:
         source_chunk_payloads = {}
@@ -5444,6 +5549,10 @@ async def _prompt_image_data_uris_with_specs(
                 source_chunk_ids,
                 ["img_id", "display_img_id", "display_position_int", "artifact_label", "artifact_relation", "artifact_relation_ver", "page_num_int", "position_int", "content_with_weight", "source_blocks_json"],
             )
+    if page_frames is None and prefer_source_chunk_crops:
+        page_frames = await _fetch_page_frames(
+            chunks, source_chunk_payloads, tenant_ids=tenant_ids, kb_ids=kb_ids, query_terms=query_terms,
+        )
 
     image_specs = _build_prompt_image_specs(
         chunks,
@@ -5453,6 +5562,7 @@ async def _prompt_image_data_uris_with_specs(
         query_terms=query_terms,
         include_chunk_indices=True,
         page_image_doc_ids=await _page_image_doc_ids_for_chunks(chunks) if prefer_source_chunk_crops else None,
+        page_frames=page_frames,
     )
     if image_specs:
         image_specs = _glue_adjacent_region_crop_specs(image_specs, source_chunk_payloads)
@@ -5578,6 +5688,9 @@ async def _prompt_image_ids(
         source_chunk_payloads=source_chunk_payloads,
         query_terms=query_terms,
         page_image_doc_ids=await _page_image_doc_ids_for_chunks(chunks) if prefer_source_chunk_crops else None,
+        page_frames=await _fetch_page_frames(
+            chunks, source_chunk_payloads, tenant_ids=tenant_ids, kb_ids=kb_ids, query_terms=query_terms,
+        ) if prefer_source_chunk_crops else None,
     )
     image_ids = []
     seen = set()

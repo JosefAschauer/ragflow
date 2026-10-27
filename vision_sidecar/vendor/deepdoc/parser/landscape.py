@@ -32,6 +32,8 @@ import pdfplumber
 from PIL import Image
 from pypdf import PdfReader, PdfWriter
 
+from rag.utils.page_orientation import is_visibly_landscape, sideways_line_structure
+
 
 def text_readability_score(text: str) -> float:
     """Score how readable extracted text is — higher means more real words.
@@ -157,13 +159,9 @@ def upright_sideways_raster(page_img: Image.Image, logger: logging.Logger) -> Im
     column-ink variance high. When columns dominate, pick CW vs CCW with the
     existing top-ink heuristic.
     """
-    if page_img.size[0] < 8 or page_img.size[1] < 8:
-        return page_img
-    gray = np.array(page_img.convert("L"), dtype=np.float32)
-    binary = (gray < 180.0).astype(np.float32)
-    row_var = float(binary.sum(axis=1).var())
-    col_var = float(binary.sum(axis=0).var())
-    if row_var >= col_var:
+    # Invariant 208: the vision frame reads this same decision (rag/utils/page_orientation.py).
+    sideways, row_var, col_var = sideways_line_structure(page_img)
+    if not sideways:
         return page_img
     angle = choose_landscape_rotation_image(page_img, logger)
     logger.info(
@@ -250,14 +248,7 @@ def normalize_landscape_pages(src_path: Path, logger: logging.Logger) -> Path | 
     landscape_indices: list[int] = []
     for idx, page in enumerate(reader.pages):
         box = page.mediabox
-        width = float(box.width)
-        height = float(box.height)
-        existing_rotation = int(page.get("/Rotate") or 0) % 360
-        if existing_rotation in (90, 270):
-            visible_width, visible_height = height, width
-        else:
-            visible_width, visible_height = width, height
-        if visible_width > visible_height:
+        if is_visibly_landscape(float(box.width), float(box.height), int(page.get("/Rotate") or 0)):
             landscape_indices.append(idx)
 
     if not landscape_indices:

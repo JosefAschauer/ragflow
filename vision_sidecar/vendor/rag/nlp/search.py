@@ -57,6 +57,33 @@ from rag.utils.vision_rag import (
     is_toolkit_available,
 )
 from rag.utils.vision_sparse import get_vision_sparse_model
+from rag.utils.vision_frame import VISION_CROP_VERSION_FIELD, VISION_FRAME_FIELD, frame_for_image, points_to_stored_pixels
+
+
+def _parser_block_positions(chunk: dict) -> list[list[tuple[int, int, int, int, int]]]:
+    """A text chunk's parser blocks as position lists: each ``source_blocks_json`` block, else ``position_int``."""
+
+    def valid(positions) -> list[tuple[int, int, int, int, int]]:
+        out = []
+        for pos in positions or []:
+            if isinstance(pos, (list, tuple)) and len(pos) >= 5:
+                try:
+                    page, left, right, top, bottom = (int(v) for v in pos[:5])
+                except (TypeError, ValueError):
+                    continue
+                if right > left and bottom > top:
+                    out.append((page, left, right, top, bottom))
+        return out
+
+    raw = chunk.get("source_blocks_json")
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw)
+        except ValueError:
+            raw = None
+    blocks = [valid(block.get("positions")) for block in raw if isinstance(block, dict)] if isinstance(raw, list) else []
+    blocks = [positions for positions in blocks if positions]
+    return blocks or [valid(chunk.get("position_int"))]
 from common.string_utils import remove_redundant_spaces
 from common.float_utils import get_float
 from common.constants import PAGERANK_FLD, TAG_FLD
@@ -300,6 +327,9 @@ class Dealer:
             "source_pdf_sha256",
             "image_width",
             "image_height",
+            # Invariant 208: a page's coordinate frame (snapping) and a structural crop's correct-cut marker.
+            VISION_FRAME_FIELD,
+            VISION_CROP_VERSION_FIELD,
         ]
 
     def _build_ranked_chunk(self, chunk_id: str, chunk: dict, similarity: float, vector_similarity: float, term_similarity: float, vector_column: str | None):
@@ -397,7 +427,8 @@ class Dealer:
                                ("doc_type_kwd", ""), ("positions", []),
                                ("display_image_id", ""), ("display_positions", []),
                                ("artifact_label", ""), ("artifact_relation", ""),
-                               ("artifact_relation_ver", None), ("artifact_boundary_json", None), ("grounded_bbox", [])):
+                               ("artifact_relation_ver", None), ("artifact_boundary_json", None), ("grounded_bbox", []),
+                               ("grounded_image_id", ""), (VISION_CROP_VERSION_FIELD, None)):
                 merged[key] = empty
         merged["image_id"] = payload.get("img_id", "") if selected_evidence else merged.get("image_id", "")
         if selected_evidence:
@@ -427,12 +458,16 @@ class Dealer:
             merged["positions"] = payload["position_int"]
         if payload.get("grounded_bbox"):
             merged["grounded_bbox"] = list(payload.get("grounded_bbox") or [])
+            merged["grounded_image_id"] = payload.get("grounded_image_id", "")
 
         source_chunk_ids = payload.get(VISION_SOURCE_CHUNK_IDS_FIELD) or []
         if source_chunk_ids:
             merged[VISION_SOURCE_CHUNK_IDS_FIELD] = list(source_chunk_ids)
         if payload.get(VISION_REGION_CHUNK_ID_FIELD):
             merged[VISION_REGION_CHUNK_ID_FIELD] = payload[VISION_REGION_CHUNK_ID_FIELD]
+        if payload.get(VISION_CROP_VERSION_FIELD):
+            # Invariant 208: the marker travels with the crop it certifies; a changed image cleared it above.
+            merged[VISION_CROP_VERSION_FIELD] = payload[VISION_CROP_VERSION_FIELD]
         if payload.get(NAVIGATION_KIND_FIELD):  # invariant 160: a navigation vision point stays marked
             merged[NAVIGATION_KIND_FIELD] = payload[NAVIGATION_KIND_FIELD]
         return merged
@@ -901,7 +936,7 @@ class Dealer:
         is not grounded: a guessed grid shears the box across the page.
         """
         from rag.utils.patch_grounding import ground_patches_to_region
-        from rag.utils.vision_rag import vision_patch_percentile
+        from rag.utils.vision_rag import vision_iou_threshold, vision_patch_percentile, vision_patch_snap
 
         page_candidates = [
             c for c in candidates
@@ -942,6 +977,8 @@ class Dealer:
         if not vectors_map:
             return candidates
 
+        snap = vision_patch_snap(parser_config)
+        regions_by_candidate = await self._snap_regions_by_candidate(page_candidates, tenant_ids, kb_ids) if snap else {}
         grounded = 0
         no_layout = 0
         for candidate in page_candidates:
@@ -961,20 +998,68 @@ class Dealer:
                 no_layout += 1
                 continue
 
-            # Invariant 206: no snapping to parser regions. Region position_int is in PDF points of the untrimmed
-            # page while page images can be trimmed (RC-28 design §12); the box rule was measured without it (§13).
+            # Invariant 208: parser regions are mapped into this image's pixels through its vision_frame, so a box can
+            # snap to one. The §13 box rule was measured without snapping, so it stays off unless the knob is on.
             bbox = ground_patches_to_region(
                 query_mv, doc_mv, img_w, img_h, layout,
+                parser_regions=regions_by_candidate.get(candidate["id"]) or None,
+                iou_threshold=vision_iou_threshold(parser_config),
                 percentile=vision_patch_percentile(parser_config),
             )
             if bbox is not None:
                 candidate["payload"]["grounded_bbox"] = list(bbox)
+                # Invariant 207: the box is in pixels of this image; a crop is cut only from it.
+                candidate["payload"]["grounded_image_id"] = candidate["payload"].get("img_id", "")
                 grounded += 1
 
         if grounded or no_layout:
             logging.info("Patch grounding: localized %d/%d page candidates, %d without a patch layout",
                          grounded, len(page_candidates), no_layout)
+        if snap:
+            logging.info("Patch grounding: snapping on, %d/%d page candidates with mapped parser regions",
+                         sum(1 for regions in regions_by_candidate.values() if regions), len(page_candidates))
         return candidates
+
+    async def _snap_regions_by_candidate(self, page_candidates: list[dict], tenant_ids: list[str], kb_ids: list[str]) -> dict[str, list[tuple[int, int, int, int]]]:
+        """Invariant 208: each framed page candidate's parser regions, in pixels of the candidate's image.
+
+        The regions are the parser blocks of the page's own text chunks (``source_blocks_json`` positions, else the
+        chunk's ``position_int``) on that page, mapped through the page's ``vision_frame``. A page without a frame
+        has no regions, so it is never snapped.
+        """
+        framed: dict[str, tuple[dict, int, list[str]]] = {}
+        for candidate in page_candidates:
+            payload = candidate["payload"]
+            frame = frame_for_image(payload.get(VISION_FRAME_FIELD), payload.get("img_id"))
+            pages = payload.get("page_num_int") or []
+            if frame is None or not pages:
+                continue
+            chunk_ids = [str(chunk_id) for chunk_id in payload.get(VISION_SOURCE_CHUNK_IDS_FIELD) or [] if chunk_id]
+            framed[candidate["id"]] = (frame, int(pages[0]), chunk_ids)
+        chunk_ids = list(dict.fromkeys(chunk_id for _, _, ids in framed.values() for chunk_id in ids))
+        if not chunk_ids:
+            return {}
+        fields = ["position_int", "source_blocks_json"]
+        res = await thread_pool_exec(
+            self.dataStore.search, fields, [], {"id": chunk_ids, "available_int": 1}, [], OrderByExpr(),
+            0, len(chunk_ids), [index_name(tid) for tid in tenant_ids], kb_ids,
+        )
+        chunks = self.dataStore.get_fields(res, fields) or {}
+        regions_by_candidate: dict[str, list[tuple[int, int, int, int]]] = {}
+        for candidate_id, (frame, page, ids) in framed.items():
+            regions: list[tuple[int, int, int, int]] = []
+            for chunk_id in ids:
+                for positions in _parser_block_positions(chunks.get(chunk_id) or {}):
+                    on_page = [pos for pos in positions if pos[0] == page]
+                    if not on_page:
+                        continue
+                    box = (min(p[1] for p in on_page), min(p[3] for p in on_page),
+                           max(p[2] for p in on_page), max(p[4] for p in on_page))
+                    mapped = points_to_stored_pixels(box, frame)
+                    if mapped is not None and mapped not in regions:
+                        regions.append(mapped)
+            regions_by_candidate[candidate_id] = regions
+        return regions_by_candidate
 
     async def _fetch_text_chunks_by_ids(self, tenant_ids: list[str], kb_ids: list[str], chunk_ids: list[str], vector_column: str | None = None):
         if not chunk_ids:

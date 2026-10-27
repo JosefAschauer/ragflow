@@ -368,7 +368,7 @@ async def test_build_vision_points_raises_when_chunks_reference_pages_but_render
         return fn(*args, **kwargs)
 
     monkeypatch.setattr(task_executor, "thread_pool_exec", _inline_thread_pool_exec)
-    monkeypatch.setattr(task_executor, "_render_vision_units", lambda _binary, _task: [])
+    monkeypatch.setattr(task_executor, "_render_vision_units", lambda _binary, _task: ([], {}))
 
     chunks = [
         {"id": "c1", "page_num_int": [186], "position_int": [(186, 0, 0, 0, 0)]},
@@ -386,7 +386,7 @@ async def test_build_vision_points_passes_through_when_no_chunks(monkeypatch):
     chunks list (e.g. a vision-only flow that recovered no parser content)
     must not trip the new guard."""
 
-    monkeypatch.setattr(task_executor, "_render_vision_units", lambda _binary, _task: [])
+    monkeypatch.setattr(task_executor, "_render_vision_units", lambda _binary, _task: ([], {}))
 
     async def _empty_load(*_args, **_kwargs):
         return [], set()
@@ -528,9 +528,9 @@ def test_render_vision_units_is_all_or_nothing_on_any_page_failure(monkeypatch):
     must raise, not silently skip the page."""
     import rag.utils.pdf_render_isolated as pri
 
-    def _fake_render(binary, from_page=0, to_page=None, dpi=144):
+    def _fake_render(binary, from_page=0, to_page=None, dpi=144, *, sideways_dpi=None, with_geometry=False):
         # 1 page rendered OK, 2 attempted, 1 failed -> PARTIAL failure
-        return ([(1, b"\x89PNG", "text")], 2, [(2, "render boom")])
+        return ([(1, b"\x89PNG", "text")], 2, [(2, "render boom")], {})
 
     monkeypatch.setattr(pri, "render_pdf_pages_isolated", _fake_render)
 
@@ -549,7 +549,7 @@ def test_positions_bbox_pads_extreme_aspect_ratio():
     # the vision fail-closed contract cancelled the whole book. The bbox must
     # be padded on its short side, never dropped.
     positions = [(5, 24, 1644, 100, 108)]  # w=1620, h=8 → ratio 202.5 pre-pad
-    bbox = task_executor._positions_bbox(positions, page_size=(1700, 2200))
+    bbox = task_executor._positions_bbox(positions, scale=1.0, page_size=(1700, 2200))
     left, top, right, bottom = bbox
     width, height = right - left, bottom - top
     assert width / height < 200
@@ -559,7 +559,7 @@ def test_positions_bbox_pads_extreme_aspect_ratio():
 @pytest.mark.p1
 def test_positions_bbox_pads_tall_thin_crop_within_page():
     positions = [(5, 100, 106, 24, 2176)]  # w=6, h=2152 pre-margin
-    bbox = task_executor._positions_bbox(positions, page_size=(1700, 2200))
+    bbox = task_executor._positions_bbox(positions, scale=1.0, page_size=(1700, 2200))
     left, top, right, bottom = bbox
     width, height = right - left, bottom - top
     assert height / width < 200
@@ -569,7 +569,7 @@ def test_positions_bbox_pads_tall_thin_crop_within_page():
 @pytest.mark.p1
 def test_positions_bbox_normal_crop_unchanged():
     positions = [(5, 100, 500, 100, 400)]
-    bbox = task_executor._positions_bbox(positions, page_size=(1700, 2200))
+    bbox = task_executor._positions_bbox(positions, scale=1.0, page_size=(1700, 2200))
     assert bbox == (76, 76, 524, 424)  # only the existing 24px margin applied
 
 
@@ -737,7 +737,7 @@ async def test_build_vision_points_native_prose_is_excluded_with_either_scope_se
         return fn(*args, **kwargs)
 
     monkeypatch.setattr(task_executor, "thread_pool_exec", execute)
-    monkeypatch.setattr(task_executor, "_render_vision_units", lambda *_: [(1, Image.new("RGB", (200, 200)), "vision_page", "native")])
+    monkeypatch.setattr(task_executor, "_render_vision_units", lambda *_: ([(1, Image.new("RGB", (200, 200)), "vision_page", "native")], {}))
     monkeypatch.setattr(vision_provenance, "inspect_pdf_regions", lambda *_: {1: {
         "status": "measured", "glyphs": [((10, 10, 20, 20), 0)], "images": []}})
     chunk = {"id": "c", "img_id": "kb-preview", "position_int": [(1, 0, 100, 0, 100)],
@@ -827,8 +827,8 @@ async def test_actual_sidecar_retains_unknown_prose_on_native_pages(monkeypatch,
 
     inserted = []
     monkeypatch.setattr(task_executor, "thread_pool_exec", execute)
-    monkeypatch.setattr(task_executor, "_render_vision_units", lambda *_: [
-        (page, Image.new("RGB", (100, 100)), "vision_page", "Native page") for page in (1, 2)])
+    monkeypatch.setattr(task_executor, "_render_vision_units", lambda *_: ([
+        (page, Image.new("RGB", (100, 100)), "vision_page", "Native page") for page in (1, 2)], {}))
     monkeypatch.setattr(vision_provenance, "inspect_pdf_regions", lambda *_: {
         page: {"status": "measured", "glyphs": [((10, 10, 20, 20), 0)], "images": []} for page in (1, 2)})
     monkeypatch.setattr(task_executor, "_encode_visual_batch_resilient", encode)
@@ -944,6 +944,10 @@ async def test_stored_region_preserves_all_companions_and_canonical_evidence(mon
     unit["image"].close()
 
 
+# Invariant 208: a portrait, unrotated, uncropped page with horizontal lines; parser positions map onto its render.
+_FRAME_PAGE_GEOMETRY = {"mediabox": [0.0, 0.0, 612.0, 792.0], "cropbox": None, "rotate": 0, "sideways": False}
+
+
 async def test_full_vision_builder_preserves_owned_companions_without_parent_leakage(monkeypatch):
     import json
     import numpy as np
@@ -964,7 +968,7 @@ async def test_full_vision_builder_preserves_owned_companions_without_parent_lea
         payload.pop("image").close()
 
     monkeypatch.setattr(task_executor, "thread_pool_exec", execute)
-    monkeypatch.setattr(task_executor, "_render_vision_units", lambda *_: [(1, Image.new("RGB", (400, 400)), "vision_page", "Page OCR")])
+    monkeypatch.setattr(task_executor, "_render_vision_units", lambda *_: ([(1, Image.new("RGB", (400, 400)), "vision_page", "Page OCR")], {1: _FRAME_PAGE_GEOMETRY}))
     monkeypatch.setattr(vision_provenance, "inspect_pdf_regions", lambda *_: {})
     monkeypatch.setattr(task_executor, "id2image", lambda *_: Image.new("RGB", (90, 60)))
     monkeypatch.setattr(task_executor, "_encode_visual_batch_resilient", encode)
@@ -1035,7 +1039,7 @@ async def test_only_a_page_point_stores_its_encoder_image_size_inv206(monkeypatc
         image.close()
 
     monkeypatch.setattr(task_executor, "thread_pool_exec", execute)
-    monkeypatch.setattr(task_executor, "_render_vision_units", lambda *_: [(1, Image.new("RGB", rendered), "vision_page", "Page OCR")])
+    monkeypatch.setattr(task_executor, "_render_vision_units", lambda *_: ([(1, Image.new("RGB", rendered), "vision_page", "Page OCR")], {1: _FRAME_PAGE_GEOMETRY}))
     monkeypatch.setattr(vision_provenance, "inspect_pdf_regions", lambda *_: {})
     monkeypatch.setattr(task_executor, "id2image", lambda *_: Image.new("RGB", (90, 60)))
     monkeypatch.setattr(task_executor, "_encode_visual_batch_resilient", encode)
@@ -1057,8 +1061,9 @@ async def test_only_a_page_point_stores_its_encoder_image_size_inv206(monkeypatc
               "position_int": [(1, 10, 100, 40, 100)], "content_with_weight": "Table OCR", "content_ltks": "table"}
     parent = {"id": "parent", "img_id": "kb-parent", "content_with_weight": "Paragraphs", "page_num_int": [1],
               "position_int": [(1, 150, 290, 120, 350)],
+              # In points; the 144-dpi render (2 px per point) holds it inside the 300 x 500 page.
               "source_blocks_json": json.dumps([{"id": "caption", "layout": "caption", "text": "Child OCR",
-                                                   "positions": [[1, 170, 280, 150, 180]]}])}
+                                                   "positions": [[1, 60, 120, 100, 130]]}])}
     task = {"id": "task", "doc_id": "doc", "kb_id": "kb", "tenant_id": "tenant", "name": "source.pdf",
             "type": task_executor.FileType.PDF.value, "parser_config": {"vision_search_stages": 2}}
     model = types.SimpleNamespace(pool_multivector_toolkit=lambda vector, **_: np.mean(vector, axis=0))

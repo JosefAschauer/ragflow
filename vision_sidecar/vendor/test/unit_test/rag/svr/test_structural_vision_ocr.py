@@ -10,6 +10,7 @@ from PIL import Image
 import pytest
 import xxhash
 
+from rag.utils.vision_frame import CROP_VERSION, VISION_CROP_VERSION_FIELD
 from rag.utils.vision_rag import VISION_REGION_CHUNK_ID_FIELD, VISION_SCOPE_FIELD, VISION_SCOPE_REGION, VISION_SOURCE_CHUNK_IDS_FIELD
 
 
@@ -32,6 +33,7 @@ def _load_builder():
         "VISION_SCOPE_FIELD": VISION_SCOPE_FIELD, "VISION_SCOPE_REGION": VISION_SCOPE_REGION,
         "VISION_REGION_CHUNK_ID_FIELD": VISION_REGION_CHUNK_ID_FIELD,
         "VISION_SOURCE_CHUNK_IDS_FIELD": VISION_SOURCE_CHUNK_IDS_FIELD,
+        "VISION_CROP_VERSION_FIELD": VISION_CROP_VERSION_FIELD, "CROP_VERSION": CROP_VERSION,
     }
     exec(compile(ast.Module(body=[node], type_ignores=[]), str(path), "exec"), namespace)
     return namespace[node.name]
@@ -48,7 +50,9 @@ async def test_structural_region_ocr_never_borrows_parent_paragraphs(block_text)
                   "display_img_id": "kb-parent-display", "display_position_int": [[54, 1, 500, 1, 800]]}
     chunk = {"id": "parent", "content_with_weight": "Several unrelated paragraphs",
              "source_blocks_json": json.dumps([block]), **companions}
-    units, source_ids = await builder({"doc_id": "doc"}, [chunk], {54: Image.new("RGB", (600, 900))})
+    units, source_ids = await builder(
+        {"doc_id": "doc"}, [chunk], {54: Image.new("RGB", (600, 900))}, frame_pages={54}, scale=2.0,
+    )
     assert source_ids == {"parent"}
     assert len(units) == 1
     assert units[0]["image"].size == (315, 55)

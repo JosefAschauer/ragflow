@@ -144,6 +144,7 @@ from api.db.services.vision_pipeline import (  # noqa: F401 — re-exported for 
     _extract_page_num,
     _factual_continuation_cluster,
     _fetch_source_chunk_fields,
+    _fetch_page_frames,
     _fetch_source_chunk_payloads_for_specs,
     _fallback_answer_markers,
     _hydrate_group_members,
@@ -2287,6 +2288,16 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
                 tenant_ids=tenant_ids,
                 kb_ids=dialog.kb_ids,
             )
+        # Invariant 208: the page frames positional crops are mapped through, read once for every spec build below.
+        multimodal_page_frames: dict[str, dict] = {}
+        if prefer_source_chunk_crops:
+            multimodal_page_frames = await _fetch_page_frames(
+                multimodal_prompt_chunks,
+                multimodal_source_chunk_payloads,
+                tenant_ids=tenant_ids,
+                kb_ids=dialog.kb_ids,
+                query_terms=question_terms,
+            )
         # `evidence_summary` numbers image-eligible chunks as [Image S]; the
         # same filter is applied in `_index_grounded_evidence`'s slot map so
         # the grounder's [Image S] output maps back to the right chunk.
@@ -2592,6 +2603,7 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
                 prefer_source_chunk_crops=prefer_source_chunk_crops,
                 query_terms=question_terms,
                 source_chunk_payloads=multimodal_source_chunk_payloads,
+                page_frames=multimodal_page_frames,
             )
             multimodal_prompt_image_specs, multimodal_images = _select_grounding_regions(
                 all_specs,
@@ -2817,6 +2829,7 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
                 prefer_source_chunk_crops=prefer_source_chunk_crops,
                 query_terms=question_terms,
                 source_chunk_payloads=multimodal_source_chunk_payloads,
+                page_frames=multimodal_page_frames,
             )
             if multimodal_prompt_image_specs:
                 # The VLM sees the actual image stack, not one abstract slot per

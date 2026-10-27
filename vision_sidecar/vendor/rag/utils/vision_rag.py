@@ -436,6 +436,11 @@ def vision_patch_percentile(parser_config: dict | None) -> int:
     return max(50, min(val, 99))
 
 
+def vision_patch_snap(parser_config: dict | None) -> bool:
+    """Invariant 208: snap a patch box to the parser region it overlaps. Off until the §13 pilot shows better boxes."""
+    return (parser_config or {}).get("vision_patch_snap") is True
+
+
 # ---------------------------------------------------------------------------
 # Grounding defaults (chat-level llm_setting)
 # ---------------------------------------------------------------------------

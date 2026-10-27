@@ -71,6 +71,7 @@ import logging
 import os
 from datetime import datetime
 import json
+import math
 import xxhash
 import copy
 import re
@@ -132,6 +133,15 @@ from rag.utils.vision_rag import (
     vision_use_toolkit,
 )
 from rag.utils.vision_sparse import get_vision_sparse_model
+from rag.utils.vision_frame import (
+    CROP_VERSION,
+    DEEPDOC_RASTER_DPI,
+    FRAME_PARSERS,
+    VISION_CROP_VERSION_FIELD,
+    VISION_FRAME_FIELD,
+    page_frame,
+    page_frame_support,
+)
 
 from common.token_utils import num_tokens_from_string, truncate
 from rag.utils.redis_conn import REDIS_CONN, RedisDistributedLock
@@ -716,18 +726,21 @@ def _pad_bbox_to_aspect_limit(left: int, top: int, right: int, bottom: int, page
     return left, top, right, bottom
 
 
-def _positions_bbox(positions: list[tuple[int, int, int, int, int]], *, page_size: tuple[int, int] | None = None):
+_CROP_MARGIN_PX = 24
+
+
+def _positions_bbox(positions: list[tuple[int, int, int, int, int]], *, scale: float, page_size: tuple[int, int] | None = None):
+    """The render-pixel crop box of parser positions (PDF points) on a render at ``scale`` px per point.
+
+    Invariant 208: the points are scaled before the pixel margin is added; reading them as pixels cut every
+    structural crop at half scale on a 144-dpi render (RC-28 design §16.1).
+    """
     if not positions:
         return None
-    left = min(pos[1] for pos in positions)
-    right = max(pos[2] for pos in positions)
-    top = min(pos[3] for pos in positions)
-    bottom = max(pos[4] for pos in positions)
-    margin = 24
-    left -= margin
-    top -= margin
-    right += margin
-    bottom += margin
+    left = math.floor(min(pos[1] for pos in positions) * scale) - _CROP_MARGIN_PX
+    right = math.ceil(max(pos[2] for pos in positions) * scale) + _CROP_MARGIN_PX
+    top = math.floor(min(pos[3] for pos in positions) * scale) - _CROP_MARGIN_PX
+    bottom = math.ceil(max(pos[4] for pos in positions) * scale) + _CROP_MARGIN_PX
     if page_size:
         width, height = page_size
         left = max(0, min(left, width))
@@ -763,7 +776,14 @@ def _is_visual_block(block: dict) -> bool:
     return str(block.get("layout") or "").strip().lower() in _VISUAL_BLOCK_LAYOUTS
 
 
-async def _load_structural_region_vision_units(task: dict, chunks: list[dict], page_image_map: dict[int, object]) -> tuple[list[dict], set[str]]:
+async def _load_structural_region_vision_units(
+    task: dict, chunks: list[dict], page_image_map: dict[int, object], *, frame_pages: set[int], scale: float,
+) -> tuple[list[dict], set[str]]:
+    """Cut each visual source block from its page render.
+
+    Invariant 208: only on ``frame_pages``, where the parser's coordinates are the render's page; elsewhere no
+    structural crop is cut, so no wrong one is created, and the chunk's parser crop (if any) stays its region.
+    """
     if not page_image_map:
         return [], set()
 
@@ -789,9 +809,9 @@ async def _load_structural_region_vision_units(task: dict, chunks: list[dict], p
                 )
             for page_num, page_positions in positions_by_page.items():
                 page_image = page_image_map.get(page_num)
-                if page_image is None:
+                if page_image is None or page_num not in frame_pages:
                     continue
-                bbox = _positions_bbox(page_positions, page_size=getattr(page_image, "size", None))
+                bbox = _positions_bbox(page_positions, scale=scale, page_size=getattr(page_image, "size", None))
                 if not bbox:
                     continue
                 region_key = (chunk_id, block.get("id"), page_num, bbox)
@@ -826,6 +846,8 @@ async def _load_structural_region_vision_units(task: dict, chunks: list[dict], p
                         VISION_SCOPE_FIELD: VISION_SCOPE_REGION,
                         VISION_REGION_CHUNK_ID_FIELD: f"{chunk_id}::{block.get('id')}::{page_num}",
                         VISION_SOURCE_CHUNK_IDS_FIELD: [chunk_id],
+                        # Invariant 208: the marker of a crop cut in the render's frame; older ones are not sent.
+                        VISION_CROP_VERSION_FIELD: CROP_VERSION,
                     }
                 )
 
@@ -891,9 +913,75 @@ def _iter_vision_insert_batches(points: list[dict], max_payload_bytes: int = 24 
         yield batch
 
 
+def _vision_page_dpi(task: dict) -> int:
+    return int(_effective_vision_parser_config(task).get("vision_page_dpi", 144) or 144)
+
+
+def _vision_frame_parser(task: dict) -> str:
+    """The PDF parser name ``naive``'s dispatch resolves for this document (invariant 208's frame gate)."""
+    return naive._dispatch_pdf_parser(_effective_vision_parser_config(task))[1]
+
+
+def _frame_pages(task: dict, page_image_map: dict[int, object], page_geometry: dict[int, dict]) -> set[int]:
+    """The rendered pages whose parser positions are in the render's page frame (invariant 208).
+
+    Every other page gets no structural crop and no ``vision_frame``; the reasons are logged per document so a
+    page without positional crops is never silent.
+    """
+    if task.get("type") != FileType.PDF.value or not page_image_map:
+        return set()
+    parser = _vision_frame_parser(task)
+    supported: set[int] = set()
+    reasons: dict[str, list[int]] = defaultdict(list)
+    for page_num in sorted(page_image_map):
+        reason = page_frame_support(page_geometry.get(page_num), parser)
+        if reason:
+            reasons[reason].append(page_num)
+        else:
+            supported.add(page_num)
+    for reason, pages in reasons.items():
+        logging.info(
+            "Vision frame: %d page(s) of doc %s without a frame (no positional crops): %s; e.g. pages %s",
+            len(pages), task.get("doc_id", "?"), reason, pages[:10],
+        )
+    return supported
+
+
+def _attach_page_frame(payload: dict, unit: dict, scale: float) -> None:
+    """Record on a stored page point how parser positions map onto its image (invariant 208).
+
+    The steps are those ``build_vision_points`` applied: render at ``scale``, autocrop, centred aspect padding.
+    A record that does not compose to the stored size is not written, and that is logged.
+    """
+    render_size = unit.get("frame_render_size")
+    if not render_size or not payload.get("img_id"):
+        return
+    frame = page_frame(
+        image_id=payload["img_id"],
+        scale=scale,
+        render_size=render_size,
+        rotate=0,
+        crop=unit.get("frame_crop_box"),
+        pad=unit.get("frame_pad") or (0, 0),
+        stored_size=(payload.get("image_width", 0), payload.get("image_height", 0)),
+    )
+    if frame is None:
+        logging.warning(
+            "Vision frame: page point %s has no frame, its transform does not compose to the stored size %sx%s",
+            payload.get("id"), payload.get("image_width"), payload.get("image_height"),
+        )
+        return
+    payload[VISION_FRAME_FIELD] = frame
+
+
 def _render_vision_units(binary: bytes, task: dict):
-    parser_config = _effective_vision_parser_config(task)
-    dpi = int(parser_config.get("vision_page_dpi", 144) or 144)
+    """Render the document's vision pages: ``(units, page_geometry)``.
+
+    ``units`` are ``(page_no, image, doc_type, page_text)``. ``page_geometry`` maps a PDF page to the record
+    invariant 208's frame predicate reads; it is measured only for parsers with a verified frame (empty otherwise
+    and for image files, which have no parser positions).
+    """
+    dpi = _vision_page_dpi(task)
     if task.get("type") == FileType.PDF.value:
         from io import BytesIO
         import sys
@@ -911,13 +999,16 @@ def _render_vision_units(binary: bytes, task: dict):
             import threading
             sys.modules[LOCK_KEY] = threading.Lock()
 
+        measure_frames = _vision_frame_parser(task) in FRAME_PARSERS
         try:
             with sys.modules[LOCK_KEY]:
-                pages, attempted_pages, page_failures = render_pdf_pages_isolated(
+                pages, attempted_pages, page_failures, page_geometry = render_pdf_pages_isolated(
                     binary,
                     from_page=int(task.get("from_page", 0) or 0),
                     to_page=task.get("to_page"),
                     dpi=dpi,
+                    sideways_dpi=DEEPDOC_RASTER_DPI if measure_frames else None,
+                    with_geometry=True,
                 )
         except Exception as e:
             # Vision-enabled ingestion is fail-closed: a document-level
@@ -948,16 +1039,16 @@ def _render_vision_units(binary: bytes, task: dict):
             img = Image.open(BytesIO(png_bytes))
             img.load()
             rendered.append((page_no, img, "vision_page", page_text))
-        return rendered
+        return rendered, (page_geometry if measure_frames else {})
 
     if task.get("type") == FileType.VISUAL.value:
         from rag.utils.lazy_image import open_image_for_processing
 
         image, close_after = open_image_for_processing(binary, allow_bytes=True)
         if image is None:
-            return []
+            return [], {}
         try:
-            return [(1, image.copy() if close_after else image, "vision_image", "")]
+            return [(1, image.copy() if close_after else image, "vision_image", "")], {}
         finally:
             if close_after:
                 try:
@@ -965,7 +1056,7 @@ def _render_vision_units(binary: bytes, task: dict):
                 except Exception:
                     pass
 
-    return []
+    return [], {}
 
 
 def _supports_vision_sidecar_indexing(task: dict) -> bool:
@@ -1023,6 +1114,8 @@ def _autocrop_vision_units(vision_units: list[dict], parser_config: dict) -> Non
                         info["cropped_width"], info["cropped_height"],
                     )
                 unit["image"] = cropped
+                # Invariant 208: the page frame needs where the kept content sat in the image.
+                unit["frame_crop_box"] = info["crop_box"]
         except Exception:
             logging.debug("Autocrop failed for unit %s, using original", unit.get("id", "?"), exc_info=True)
 
@@ -1182,13 +1275,15 @@ def _pad_unit_images_to_aspect_limit(vision_units: list[dict]) -> None:
                 unit.get("id", "?"), image.size[0], image.size[1], padded.size[0], padded.size[1],
             )
             unit["image"] = padded
+            # Invariant 208: ``_pad_image_to_aspect_limit`` centres the content.
+            unit["frame_pad"] = ((padded.size[0] - image.size[0]) // 2, (padded.size[1] - image.size[1]) // 2)
 
 
 async def build_vision_points(task, binary: bytes, chunks: list[dict], vision_model, sparse_model, progress_callback=None):
     if not vision_model:
         return []
 
-    rendered_units = await thread_pool_exec(_render_vision_units, binary, task)
+    rendered_units, page_geometry = await thread_pool_exec(_render_vision_units, binary, task)
     # Vision rendering may silently return an empty list when the source
     # parses as zero pages (e.g. pdfplumber opens the file but `pdf.pages` is
     # empty, or the file is not in a supported type branch). The parser stage
@@ -1243,7 +1338,11 @@ async def build_vision_points(task, binary: bytes, chunks: list[dict], vision_mo
         for chunk in chunks:
             chunk["source_region_provenance"] = region_provenance(source_pages, _region_position_int(chunk))
     native_pages = {page_num for page_num in source_pages if page_provenance(source_pages, page_num)["kind"] == "native"}
-    structural_region_units, structural_region_chunk_ids = await _load_structural_region_vision_units(task, chunks, page_image_map)
+    frame_pages = _frame_pages(task, page_image_map, page_geometry)
+    frame_scale = _vision_page_dpi(task) / 72
+    structural_region_units, structural_region_chunk_ids = await _load_structural_region_vision_units(
+        task, chunks, page_image_map, frame_pages=frame_pages, scale=frame_scale,
+    )
     region_units = await _load_region_vision_units(task, chunks, structural_region_chunk_ids)
     region_units = structural_region_units + region_units
     if not rendered_units and not region_units:
@@ -1304,24 +1403,27 @@ async def build_vision_points(task, binary: bytes, chunks: list[dict], vision_mo
             if image is not None
             else image
         )
-        page_units.append(
-            {
-                "id": xxhash.xxh64(
-                    f"vision::{task['doc_id']}::{page_num}".encode("utf-8", "surrogatepass")
-                ).hexdigest(),
-                "page_num_int": [page_num],
-                "position_int": [(page_num, 0, 0, 0, 0)],
-                "content_with_weight": page_text,
-                "content_ltks": rag_tokenizer.tokenize(page_text),
-                "important_kwd": [],
-                "doc_type_kwd": doc_type,
-                "available_int": 1,
-                "vision_context_only_b": page_num in context_only_pages,
-                "image": encoder_image,
-                VISION_SCOPE_FIELD: VISION_SCOPE_PAGE,
-                VISION_SOURCE_CHUNK_IDS_FIELD: [chunk["id"] for chunk in page_related_chunks],
-            }
-        )
+        page_unit = {
+            "id": xxhash.xxh64(
+                f"vision::{task['doc_id']}::{page_num}".encode("utf-8", "surrogatepass")
+            ).hexdigest(),
+            "page_num_int": [page_num],
+            "position_int": [(page_num, 0, 0, 0, 0)],
+            "content_with_weight": page_text,
+            "content_ltks": rag_tokenizer.tokenize(page_text),
+            "important_kwd": [],
+            "doc_type_kwd": doc_type,
+            "available_int": 1,
+            "vision_context_only_b": page_num in context_only_pages,
+            "image": encoder_image,
+            VISION_SCOPE_FIELD: VISION_SCOPE_PAGE,
+            VISION_SOURCE_CHUNK_IDS_FIELD: [chunk["id"] for chunk in page_related_chunks],
+        }
+        # Invariant 208: a frame page keeps its render size for the frame record. A frame page is portrait, so the
+        # encoder copy is the render itself; were it rotated, the parser's page would not be this one.
+        if page_num in frame_pages and encoder_image is image and image is not None:
+            page_unit["frame_render_size"] = image.size
+        page_units.append(page_unit)
 
     vision_units = page_units + region_units
     navigation_units = stamp_navigation_units(vision_units, chunks)
@@ -1460,6 +1562,8 @@ async def build_vision_points(task, binary: bytes, chunks: list[dict], vision_mo
                             payload[field] = unit[field]
                 if unit.get(VISION_REGION_CHUNK_ID_FIELD):
                     payload[VISION_REGION_CHUNK_ID_FIELD] = unit[VISION_REGION_CHUNK_ID_FIELD]
+                if unit.get(VISION_CROP_VERSION_FIELD):
+                    payload[VISION_CROP_VERSION_FIELD] = unit[VISION_CROP_VERSION_FIELD]
                 if unit.get(NAVIGATION_KIND_FIELD):  # invariant 160: every scope (page, region, child)
                     payload[NAVIGATION_KIND_FIELD] = unit[NAVIGATION_KIND_FIELD]
                 if sparse_vectors:
@@ -1473,6 +1577,7 @@ async def build_vision_points(task, binary: bytes, chunks: list[dict], vision_mo
                         task["kb_id"],
                     )
                     unit["image"] = None
+                    _attach_page_frame(payload, unit, frame_scale)
                 elif unit[VISION_SCOPE_FIELD] == VISION_SCOPE_PAGE:
                     unit["image"] = None
                 else:

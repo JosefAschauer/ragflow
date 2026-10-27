@@ -359,6 +359,12 @@ def test_build_prompt_image_specs_can_label_actual_image_stack_slots():
             }
         },
         query_terms={"selected", "treatment"},
+        # Invariant 208: positional page-crops come only from page images with a frame.
+        page_frames={
+            image_id: {"v": 1, "image_id": image_id, "scale": 2.0, "render": [1224, 1584], "rotate": 0,
+                       "crop": None, "pad": [0, 0]}
+            for image_id in ("page-245", "page-246")
+        },
     )
 
     assert [spec["page_num"] for spec in specs] == [245, 245, 246, 246]

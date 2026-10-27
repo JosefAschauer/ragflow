@@ -21,6 +21,11 @@ import pytest
 from api.db.services import dialog_service
 
 
+def _page_frame(image_id: str) -> dict:
+    """Invariant 208: an untrimmed, unpadded 144-dpi page image (2 px per point, US Letter)."""
+    return {"v": 1, "image_id": image_id, "scale": 2.0, "render": [1224, 1584], "rotate": 0, "crop": None, "pad": [0, 0]}
+
+
 @pytest.mark.p2
 def test_structural_prompt_selection_mode_prefers_contiguous_pages_over_single_region_outlier():
     chunks = [
@@ -2022,13 +2027,15 @@ def test_build_prompt_image_specs_pairs_crops_with_page_context():
             }
         },
         query_terms={"bagdad", "division"},
+        page_frames={"page-5": _page_frame("page-5"), "page-6": _page_frame("page-6")},
     )
 
+    # Invariant 208: point boxes × 2, then the 24 px margin in pixels.
     assert specs == [
         {"kind": "page", "image_id": "page-5", "page_num": 5},
-        {"kind": "page-crop", "image_id": "page-5", "page_num": 5, "bbox": (76, 176, 324, 344)},
+        {"kind": "page-crop", "image_id": "page-5", "page_num": 5, "bbox": (176, 376, 624, 664), "frame_image_id": "page-5"},
         {"kind": "page", "image_id": "page-6", "page_num": 6},
-        {"kind": "page-crop", "image_id": "page-6", "page_num": 6, "bbox": (96, 56, 354, 184)},
+        {"kind": "page-crop", "image_id": "page-6", "page_num": 6, "bbox": (216, 136, 684, 344), "frame_image_id": "page-6"},
     ]
 
 
@@ -2059,13 +2066,14 @@ def test_build_prompt_image_specs_expands_single_multpage_source_chunk():
             }
         },
         query_terms={"matched", "continues"},
+        page_frames={"page-5": _page_frame("page-5"), "page-6": _page_frame("page-6")},
     )
 
     assert specs == [
         {"kind": "page", "image_id": "page-5", "page_num": 5},
-        {"kind": "page-crop", "image_id": "page-5", "page_num": 5, "bbox": (76, 176, 324, 344)},
+        {"kind": "page-crop", "image_id": "page-5", "page_num": 5, "bbox": (176, 376, 624, 664), "frame_image_id": "page-5"},
         {"kind": "page", "image_id": "page-6", "page_num": 6},
-        {"kind": "page-crop", "image_id": "page-6", "page_num": 6, "bbox": (96, 56, 354, 184)},
+        {"kind": "page-crop", "image_id": "page-6", "page_num": 6, "bbox": (216, 136, 684, 344), "frame_image_id": "page-6"},
     ]
 
 
@@ -2110,6 +2118,7 @@ def test_build_prompt_image_specs_skips_continuation_page_without_indexed_image(
             }
         },
         query_terms={"matched", "continues"},
+        page_frames={"page-5": _page_frame("page-5"), "kb-a-9f48f708712f9af9": _page_frame("kb-a-9f48f708712f9af9")},
     )
 
     # Page 5 gets primary specs. Page 6 now correctly receives a
@@ -2117,9 +2126,10 @@ def test_build_prompt_image_specs_skips_continuation_page_without_indexed_image(
     # formula matches image2id at ingestion time for every rendered page.
     assert specs == [
         {"kind": "page", "image_id": "page-5", "page_num": 5},
-        {"kind": "page-crop", "image_id": "page-5", "page_num": 5, "bbox": (76, 176, 324, 344)},
+        {"kind": "page-crop", "image_id": "page-5", "page_num": 5, "bbox": (176, 376, 624, 664), "frame_image_id": "page-5"},
         {"kind": "page", "image_id": "kb-a-9f48f708712f9af9", "page_num": 6},
-        {"kind": "page-crop", "image_id": "kb-a-9f48f708712f9af9", "page_num": 6, "bbox": (96, 56, 354, 184)},
+        {"kind": "page-crop", "image_id": "kb-a-9f48f708712f9af9", "page_num": 6, "bbox": (216, 136, 684, 344),
+         "frame_image_id": "kb-a-9f48f708712f9af9"},
     ]
 
 
@@ -2182,6 +2192,7 @@ def test_build_prompt_image_specs_distributes_budget_fairly_across_chunks():
             },
         },
         query_terms={"matched", "pericardium", "stomach"},
+        page_frames={image_id: _page_frame(image_id) for image_id in ("page-5", "page-12", "page-30")},
     )
 
     pages = [spec["page_num"] for spec in specs]
@@ -2382,6 +2393,7 @@ def test_build_prompt_image_specs_prefers_crop_when_only_one_slot_remains():
             }
         },
         query_terms={"matched", "passage"},
+        page_frames={"page-5": _page_frame("page-5")},
     )
 
     assert specs == [
@@ -2389,7 +2401,8 @@ def test_build_prompt_image_specs_prefers_crop_when_only_one_slot_remains():
             "kind": "page-crop",
             "image_id": "page-5",
             "page_num": 5,
-            "bbox": (76, 176, 324, 344),
+            "bbox": (176, 376, 624, 664),
+            "frame_image_id": "page-5",
         }
     ]
 
@@ -2556,11 +2569,12 @@ def test_build_prompt_image_specs_prefers_structural_block_bbox_when_available()
             }
         },
         query_terms={"bagdad", "division"},
+        page_frames={"page-5": _page_frame("page-5")},
     )
 
     assert specs == [
         {"kind": "page", "image_id": "page-5", "page_num": 5},
-        {"kind": "page-crop", "image_id": "page-5", "page_num": 5, "bbox": (76, 176, 324, 344)},
+        {"kind": "page-crop", "image_id": "page-5", "page_num": 5, "bbox": (176, 376, 624, 664), "frame_image_id": "page-5"},
     ]
 
 

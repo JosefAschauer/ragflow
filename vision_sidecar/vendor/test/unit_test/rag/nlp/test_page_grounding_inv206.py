@@ -13,8 +13,8 @@
 #  See the License for the specific language governing permissions and
 #  limitations under the License.
 #
-"""Invariant 206 (RC-28): a page candidate is grounded only with the vision model's exact patch layout, and
-no parser region snaps the box until the coordinate defect (design §12) is fixed."""
+"""Invariant 206 (RC-28): a page candidate is grounded only with the vision model's exact patch layout. Snapping to
+parser regions is invariant 208's, behind a default-off knob (design §16.5)."""
 
 import asyncio
 from types import SimpleNamespace
@@ -75,9 +75,17 @@ def test_a_page_with_its_layout_is_grounded_on_its_hot_patches():
     assert out[0]["payload"]["grounded_bbox"] == [184, 184, 400, 400]
 
 
+def test_the_box_names_the_image_it_was_measured_on():
+    """Invariant 207: the crop consumer cuts the box only from this image (RC-28 design §15)."""
+    page = _page()
+    page["payload"]["img_id"] = "kb1-pageimage"
+    out, _ = _ground([page], _layout)
+    assert out[0]["payload"]["grounded_image_id"] == "kb1-pageimage"
+
+
 def test_parser_regions_never_replace_the_patch_box():
-    """Region position_int is PDF points of the untrimmed page; page images can be trimmed (RC-28 design §12).
-    Until that is fixed no region, of this or another document, snaps the box."""
+    """Candidate regions never snap the box. Invariant 208 snaps only to the page's own parser blocks, mapped through
+    its frame, and only with ``vision_patch_snap`` on (off by default; test_vision_frame_search_inv208.py)."""
     own_region = _region("r_a", "docA", (190, 190, 400, 400))
     other_doc_region = _region("r_b", "docB", (190, 190, 400, 400))
     out, _ = _ground([_page(), own_region, other_doc_region], _layout)
