@@ -981,7 +981,19 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       - **B1 APPLIED 2026-10-27** (fork `scripts/backfill_vision_frames.py`, `a166c3084`; design §16.13): 12,484
         of 26,726 page points framed, counts equal to the dry run, no failure. Refused: 5,989 by the frame gate,
         8,185 without a source digest, 70 image files. Lab: run the same script on lab data after re-vendoring.
-      - **B2:** design §16.14 reviewed (two codex rounds); implementation in review; dry run before any write.
+      - **B2 IMPLEMENTED** (fork `5f8f78522`, design §16.14-16.15; NOT applied, apply needs operator OK).
+        - Dry run: 37 of 43 docs clean (1,140 re-cut, 1,237 off-frame cuts deleted, 544 region points minted).
+        - Refused:
+          - 3 undigested;
+          - 3 TCM Test docs whose vision points are stale against their chunks (re-parse; they hold all
+            152 affected groups).
+        - After the apply: TCM visual-graph rebuild, then purge.
+        - Lab steps: re-vendor
+          - `rag/svr/task_executor.py` (`_build_vision_units`/`_encode_vision_units`, `object_name`);
+          - `rag/svr/task_executor_refactor/artifact_enrichment.py` (`pool_group_vectors`);
+          - `api/db/services/task_service.py` (`pdf_task_page_ranges`);
+          - `rag/utils/minio_conn.py` (`obj_missing`);
+          - `scripts/backfill_vision_structural.py` and `test_backfill_vision_structural_inv208.py`.
     - **Lab steps:** re-vendor
       - `rag/utils/vision_frame.py`, `rag/utils/page_orientation.py`, `rag/utils/pdf_render_isolated.py`;
       - `deepdoc/parser/landscape.py`, `rag/svr/task_executor.py`,
