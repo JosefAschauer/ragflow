@@ -326,9 +326,11 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   choice depends on the hash seed. This is PB-2's defect class, on the chat answer path; it was not exercised by the
   retrieval matrix. Production status: fixed in fork `462a10720` (chunk order, no set), deployed 2026-10-19. Not taken into the lab: it
   changes which citations an answer gets (a behaviour change), so it needs its own decision.
+  - **Lab status (2026-10-26, r34 step 3a, `revendor_r34_step3a.md`):** taken (operator, 2026-10-25); the vendor carries `462a10720` (target `e2261192e`, now `88c02dfb0`), deployed 2026-10-26 20:57 UTC (`b1ca2e4a2`).
 - **RC-2:** `rag/llm/rerank_model.py` `_encode_image_for_jina` (541-542) returns `None` on any encode exception
   without logging. The candidate silently goes text-only, or becomes an empty-text `/score` document when it has no
   OCR text. Production status: fixed in fork `462a10720` (logged at WARNING), deployed 2026-10-19. Not taken into the lab yet.
+  - **Lab status (2026-10-26, r34 step 3a, `revendor_r34_step3a.md`):** taken with RC-1 (operator, 2026-10-25), deployed 2026-10-26 20:57 UTC (`b1ca2e4a2`).
 - **RC-3:** `rag/nlp/search.py` `_rerank_candidates_post_fusion` (2080-2085) logs an `id2image` failure at DEBUG only.
   The candidate silently loses its image. Production status: fixed in fork `462a10720`, deployed 2026-10-19. Lab fix 2026-10-19 (operator:
   take it, fork wins): the fork's hunks re-vendored byte-equal (vendored `search.py:2086-2099`: the failure at
@@ -409,6 +411,7 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     (`internal/ingestion/forkindex/gateway.go`) and its L-invariant in `go_lab_rebase_prompt.md` to admit these
     fields and schema types. Otherwise every new lab collection refuses its own indexes; the fork only logs that
     at WARNING.
+  - **Lab status (2026-10-26, r34 step 3a, `revendor_r34_step3a.md`):** `qdrant_conn.py` at inv-200 vendored and the gateway's `/index` checks widened to the inv-200 lists (G2), deployed 2026-10-26 (`52390f31…`, `b1ca2e4a2`); new lab collections get the indexes. Existing lab collections still lack them: `ensure_qdrant_filter_indexes.py` dry run next (design §6).
 - **RC-11 (verified, 2026-10-15):** parent ("mother") chunks are never stored on Qdrant. `rag/svr/task_executor_refactor/
   chunk_service.py` `_create_mother_chunks` (373-406) keeps only an allow-list of fields, which drops the `q_<dim>_vec`
   vector; `_make_point` then raises `missing_dense_vector` (`rag/utils/qdrant_conn.py:957`), `insert` returns it as an
@@ -422,6 +425,7 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       `progress(-1, "Insert parent chunk error: ...")` and raise when the store refuses a parent batch.
     - Effect after the deploy: a KB with a children delimiter fails its parse on Qdrant. In production that is one
       KB, with 13 unparsed documents and 0 points.
+  - **Lab status (2026-10-26, r34 step 3a):** the vendored task paths carry inv-198 (target `e2261192e`), deployed 2026-10-26 (`b1ca2e4a2`). The add-chunk half is a Go route in the lab: Go already refuses without a count credit, but a refused add-chunk leaves its stored image behind (`internal/service/chunk/chunk.go:1502-1546`; `revendor_r34_enumeration.md` row `6a7dadf60`). Lab defect, ported in a 3b slice.
 - **RC-12 (candidates from the same audit, not re-verified):** community-report rows get no vector and the insert raises;
   `knowlege_compile/structure.py:2877` relation rows never get a vector, so their mixed batch fails; about a dozen wiki
   and skill meta rows fail on Qdrant with the result ignored (see the C0 audit for sites).
@@ -899,6 +903,7 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     lab deviation for the doc-meta `PUT` refusal on reads (W2c audit §5 D3). A read for a tenant without a
     doc-meta collection must answer empty, with no `PUT`. Check that the gateway's by-id read of a missing
     collection answers 404 (the connector maps it to None).
+  - **Lab status (2026-10-26, r34 step 3a, `revendor_r34_step3a.md`):** re-vendored (inv-204 in target `e2261192e`), the doc-meta read no longer writes, so the lab deviation is gone (G8); deployed 2026-10-26 20:57 UTC (`b1ca2e4a2`).
 
 - **RC-28 (observed 2026-10-24 by the S3c design, read-only counts in production and the lab; same code in
   production; not fixed):** patch grounding never runs, because vision page points are stored without their image
@@ -951,6 +956,7 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     `rag/llm/vision_retrieval_model.py`, `api/db/services/llm_service.py`, `rag/utils/vision_rag.py`,
     `api/utils/validation_utils.py`, the dataset form default, `scripts/backfill_vision_page_sizes.py` and the
     invariant 206 pins. Admit shape A4 in the same lab commit. Then dry-run the backfill on the lab collections.
+  - **Lab status (2026-10-26, r34 step 3a, `revendor_r34_step3a.md`):** re-vendored at `e2261192e` with A4 admitted (`vision_late_vectors`), deployed 20:57 UTC (`b1ca2e4a2`). The deploy's throwaway ingest showed the target lacks the writer fix (page points 1072×1395, stored images 930×1355 / 943×1356); vendor moved to `88c02dfb0` (`467f20be0`), deployed 21:42 UTC, a second throwaway stores the true sizes. Backfill dry run on the existing lab collections next (design §6).
 
 - **RC-29 (observed 2026-10-24 in the S3b recording and checked read-only in production; same code in production;
   not fixed):** the multimodal answer derives page images for documents that have none.

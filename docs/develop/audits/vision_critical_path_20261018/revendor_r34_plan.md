@@ -1,6 +1,10 @@
 # Lab re-vendor of fork rounds 3 and 4 (inv-187..205): plan
 
-Status: plan v3, 2026-10-25. Review round 1 (`review_revendor_r34_plan_r1.md`, F1-F10) and round 2
+Status (2026-10-27): steps 1, 2 and 3a done and deployed in the lab; vendor at fork `88c02dfb0` (RC-28 writer fix
+included). Evidence `revendor_r34_step1.md`, `revendor_r34_enumeration.md`, `revendor_r34_step3a.md` (§10 gate 8,
+§11 deploy); ledger checkpoint 2026-10-26 (r34 step 3a). Open: the design §6 lab-data dry runs and the 3b slices.
+
+Plan history: plan v3, 2026-10-25. Review round 1 (`review_revendor_r34_plan_r1.md`, F1-F10) and round 2
 (`review_revendor_r34_plan_r2.md`, R2-1..R2-9, verdict "ready after fixes") are folded in; round 2 was the last
 review round, so whether to proceed is the operator's call. Nothing changed in `vision_sidecar/` yet. Next: operator
 decisions (step 1 by-hand re-copy, `--allow-lab-change`), then step 1, then the step-2 enumeration as its own

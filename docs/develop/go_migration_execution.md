@@ -130,6 +130,22 @@ Production is applying the F-Q-3 sparse fix. Same day: lab admission's `llm_extr
 the fork's exact gates (214e36c71; a metadata schema alone was refused, 12 of 25 production KBs carry
 one).
 
+**Checkpoint 2026-10-26 (r34 step 3a) — fork rounds 3-4 re-vendored and deployed; vendor at fork `88c02dfb0`.**
+Evidence `audits/vision_critical_path_20261018/revendor_r34_step3a.md` (§10 gate 8, §11 deploy). Diff review r1 SHIP
+WITH FIXES (gpt-6-astra), fixed or recorded (§9). Gate 8: (a) backfill and stub harness PASS, (b) replay through the
+Go gateway checks 305 classified, 0 refusals; the 13 TCM turns PASS under the paid cap raised to 300 calls / 450
+attempts (operator, 2026-10-26; `869b8b736`). The raised call count is inv-201 section groups feeding RC-25 text-only
+grounding (40-56 → up to 265 calls per turn), the fork target's behaviour and live in production: RC-33 candidate
+(`eea6c9a97`). Deploy 20:49-21:10 UTC: backups `*.20261026_pre_r34` and Qdrant snapshots of all 14 lab collections
+(about 21 GB in qdrant-go, kept until the lab-data steps are done); Go binary `52390f31…` (LLD 20.1.8), then the
+sidecar merge `b1ca2e4a2`; smoke 4/4 both times, log scan 0, `l14_probes.sh` 0 unexpected. The deploy's throwaway
+vision ingest found the vendored target `e2261192e` lacks the RC-28 writer fix (page points sized 1072×1395, stored
+images 930×1355 / 943×1356): fork `88c02dfb0` vendored (`467f20be0`, review SHIP gpt-6.1-sol) and deployed 21:42 UTC;
+a second throwaway stores the true sizes. Pages without images and with native text now get no vision points (native
+prose is text-index only, F-D6-2 deterministic page sample). Lab test defect recorded: `docs/.../s3b/
+zz_s3b_classify_test.go` (since `66c4076a9`) breaks every all-unit `build.sh --test`; it needs a build tag. Next: the
+design §6 lab-data dry runs (operator OK before each `--apply`), then the 3b slices.
+
 **Checkpoint 2026-10-26 (r34 step 1) — inv-205 (RC-29) and inv-195 re-vendored early and deployed.**
 Plan `audits/vision_critical_path_20261018/revendor_r34_plan.md` v3 (reviews r1 not ready, r2 ready after fixes, all
 applied; operator OK 2026-10-25 for the by-hand copy and `--allow-lab-change`). Evidence `revendor_r34_step1.md`.
