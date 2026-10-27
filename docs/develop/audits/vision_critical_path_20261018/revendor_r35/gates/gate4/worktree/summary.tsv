@@ -1,0 +1,32 @@
+test_answer_stub	0	10	0	0	OK
+test_auth_goldens	0	2	0	0	OK
+test_canonical_admit	0	13	0	0	OK
+test_canonical_answer	0	93	2	0	OK (skipped=2)
+test_canonical_index_chat	0	56	0	0	OK
+test_canonical_index_language	0	13	0	0	OK
+test_canonical_index	0	29	0	0	OK
+test_canonical_index_toc	0	35	0	0	OK
+test_canonical_index_vision	0	46	0	0	OK
+test_canonical_plan	0	34	0	0	OK
+test_canonical	0	33	1	0	OK (skipped=1)
+test_canonical_query	0	60	0	0	OK
+test_canonical_validate	0	31	0	0	OK
+test_chat_stub	0	8	0	0	OK
+test_fork_settings_golden	0	27	0	0	OK
+test_form_goldens	0	2	0	0	OK
+test_prodbug_evidence_text	0	7	1	0	OK (skipped=1)
+test_prodbug_index_writers	0	79	0	0	OK
+test_prodbug_qdrant_fork	0	2	0	0	OK
+test_prodbug_qdrant_write	0	18	0	0	OK
+test_prodbug_rerank_refusal	0	10	0	0	OK
+test_prodbug_synonym_order	0	6	0	0	OK
+test_q1e3_prodbug	1	67	0	1	FAILED (errors=1)
+test_q1e3	0	106	1	0	OK (skipped=1)
+test_q1e_driver	0	27	0	0	OK
+test_q1e_prod	0	102	0	0	OK
+test_q1e_servers	0	48	2	0	OK (skipped=2)
+test_q1e_window	1	48	0	19	FAILED (failures=19)
+test_retrieval_goldens	0	13	1	0	OK (skipped=1)
+test_vendored_inv171	0	1	0	0	OK
+test_vendor	0	22	0	0	OK
+test_w2a_step0	0	98	8	0	OK (skipped=8)

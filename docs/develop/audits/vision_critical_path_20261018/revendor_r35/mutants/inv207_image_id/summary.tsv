@@ -1,0 +1,2 @@
+test/unit_test/rag/nlp/test_page_grounding_inv206.py	1	========================= 1 failed, 6 passed in 17.03s =========================
+test/unit_test/rag/nlp/test_grounded_image_id_inv207.py	0	============================== 4 passed in 16.83s ==============================

@@ -1,0 +1,14 @@
+test/unit_test/api/db/services/test_dialog_service_prompt_sanitization.py	0	============================= 169 passed in 11.19s =============================
+test/unit_test/api/db/services/test_grounded_crop_inv207.py	0	============================= 18 passed in 10.52s ==============================
+test/unit_test/api/db/services/test_grounding_table_glue.py	0	============================== 19 passed in 9.86s ==============================
+test/unit_test/api/db/services/test_group_grounder_specs.py	0	============================= 14 passed in 10.23s ==============================
+test/unit_test/api/db/services/test_mixed_evidence_grounding.py	0	============================= 88 passed in 10.77s ==============================
+test/unit_test/api/db/services/test_vision_frame_reader_inv208.py	0	============================= 20 passed in 10.54s ==============================
+test/unit_test/rag/nlp/test_grounded_image_id_inv207.py	0	============================== 4 passed in 15.62s ==============================
+test/unit_test/rag/nlp/test_page_grounding_inv206.py	0	============================== 7 passed in 16.09s ==============================
+test/unit_test/rag/nlp/test_vision_frame_search_inv208.py	0	============================== 5 passed in 15.80s ==============================
+test/unit_test/rag/svr/task_executor_refactor/test_artifact_enrichment.py	0	============================= 154 passed in 23.78s =============================
+test/unit_test/rag/svr/test_structural_vision_ocr.py	0	============================== 3 passed in 0.65s ===============================
+test/unit_test/rag/svr/test_task_executor.py	0	============================= 74 passed in 20.00s ==============================
+test/unit_test/rag/svr/test_vision_frame_writer_inv208.py	0	============================== 7 passed in 21.36s ==============================
+test/unit_test/rag/utils/test_vision_frame_inv208.py	0	============================== 27 passed in 1.16s ==============================
