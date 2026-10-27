@@ -1,6 +1,6 @@
 # Re-vendor r35 (fork inv-207 + inv-208): implementation evidence
 
-Status: 2026-10-27, in progress. Branch `revendor/r35`, worktree `/home/jo/rf/ragflow_go-revendor-r35` (from
+Status: 2026-10-27, done: merged (fast-forward, `13f1e3e83`) and deployed 15:33 UTC. Branch `revendor/r35`, worktree `/home/jo/rf/ragflow_go-revendor-r35` (from
 `53180f79f`). Plan: `revendor_r35_enumeration.md` v2 (review r1 applied). Raw outputs: `revendor_r35/` (gates,
 mutants, gate 8 overrides).
 
@@ -93,3 +93,29 @@ its 13:31 deploy), so a watchdog stopped the harness below 3 GiB; the minimum wa
 C3 unrestricted cell compared against a canonically encoded fake, so it proves an unchanged frame, not a verbatim
 relay; the cell is renamed and its comment says so (`06fd06ebe`). Vendor provenance: all 1,297 manifest entries equal
 the fork blobs at `9b5b74784`.
+
+## 8. Deploy (2026-10-27 15:33 UTC; lab restarts pre-cleared, no Go change)
+
+- **Preflight:** `ingestion_task` COMPLETED 115 / FAILED 9 / STOPPED 2, 0 RUNNING; 26 GiB available. Backup
+  `/home/jo/rf/ragflow-go-lab/backups/ragflow_go_20261027_pre_r35.sql.gz` (dump completed 15:33:11). No Qdrant snapshot:
+  r35 applies no lab-data step, and the r34 reader ignores the two new payload keys, so rollback is `git revert` of the
+  r35 commits in `vision_sidecar/` plus the same recreates.
+- **Deploy:** main fast-forwarded `53180f79f` → `13f1e3e83`; `vendor_tool verify` true (1,297 files, 0 `.pyc` under
+  `vendor/`); api, admin, ingestor recreated (`--no-deps --pull never --force-recreate`).
+- **Smoke** (`revendor_r34_step3a/datastep/smoke.sh`): 4 workers ready; TCM 4.9 s, Psychology 3.8 s, music 1.3 s, 30
+  chunks each, code 0; TCM reranked 18.1 s, top 0.8947/0.8406/0.8359 (as r34); log scan 0 in all three services
+  (`deploy/deploy_smoke.txt`).
+- **Writer acceptance (throwaway, Jina encodes allowed):** dataset `68b1f3d3…`, r34's deploy settings (Docling, Yang PDF
+  pp. 29-43, sha256 `93ac4dcd…`), COMPLETED 15:39:48. 7 vision points on pages 41-42 (`deploy/vision_points.json`):
+  - page 41: `vision_frame` `{v 1, scale 2.0, render [1072, 1395], rotate 0, crop [129, 0, 1072, 1356], pad [0, 0]}`,
+    stored 943×1356 = the cropped content;
+  - structural crop `…::block-8::41`: `vision_crop_v` 1;
+  - page 42: no frame. Reproduced offline on the same PDF in the lab image: `page_frame_support` = "sideways raster
+    (DeepDoc uprights it before OCR)", the fork's rule.
+  - The fork's own log lines do not reach the container log (the worker discards fork stdout/stderr), so the frame
+    reason was reproduced rather than read.
+  - Deleted through the Go API (code 0, `success_count` 1): GET 404, vision collection absent, 0 text points of the kb,
+    0 `knowledgebase`/`document` rows, 0 RUNNING.
+- **Observed, pre-existing, not r35:** the ingestor logs "Admin server is unavailable" every 3 s: it dials
+  `0.0.0.0:9381` in its own network namespace (`ragflow-go-lab_chat-stub`), while the admin shares api's namespace and
+  answers api's reports (200). r35 changed no compose file.

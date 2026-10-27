@@ -986,6 +986,12 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       - `rag/utils/vision_rag.py`, `api/utils/validation_utils.py`, the SDK `DataSet.ParserConfig`;
       - the dataset form (schema, default, switch, `parser-config-utils.ts`; an unlisted key is moved into `ext`);
       - the four `test_vision_frame_*_inv208.py` pins.
+    - **Lab status (2026-10-27, r35, `revendor_r35.md`):** re-vendored at fork `9b5b74784` and deployed 15:33 UTC
+      (main `13f1e3e83`; no Go change). A throwaway Docling ingest of the Yang PDF pp. 29-43 wrote a `vision_frame`
+      on page 41 (render 1072×1395, crop to the stored 943×1356) and marked its structural crop `vision_crop_v` 1;
+      page 42 got no frame (sideways raster, the fork's rule). Lab points ingested before r35 carry no frame, so the
+      lab sends no positional crops (13 TCM stub turns: `page-crop` specs 54 → 0). Not in the lab: B1/B2 (with
+      production's), the dataset form's `vision_patch_snap` (3b form slice), the SDK field (legacy Python SDK).
 
 - **RC-29 (observed 2026-10-24 in the S3b recording and checked read-only in production; same code in production;
   not fixed):** the multimodal answer derives page images for documents that have none.
@@ -1108,6 +1114,10 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       §13 box work.
   - **Lab steps:** re-vendor `rag/nlp/search.py` and `api/db/services/vision_pipeline.py` at `1324e323c` or later,
     with the two `*_inv207.py` pins.
+  - **Lab status (2026-10-27, r35, `revendor_r35.md`):** re-vendored at fork `9b5b74784` with inv-208 and deployed
+    15:33 UTC. Inert in the lab as in production: TCM turns ground no page candidates by design. The
+    `grounded_image_id` write is pinned by `test_page_grounding_inv206.py` (mutant killed), not by
+    `test_grounded_image_id_inv207.py`.
 - **RC-33 (observed 2026-10-26 in the lab's r34 gate 8, stub model; same code in production since 2026-10-24 18:35; not fixed):**
   a TCM turn's grounding calls grow with section-group size.
   - **Where:** invariant 201 (`0626b62bc`, "TCM forms section groups again") now emits whole section groups. RC-25 / invariant 190 grounds every text-only chunk in its own image-free call.

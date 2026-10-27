@@ -130,6 +130,20 @@ Production is applying the F-Q-3 sparse fix. Same day: lab admission's `llm_extr
 the fork's exact gates (214e36c71; a metadata schema alone was refused, 12 of 25 production KBs carry
 one).
 
+**Checkpoint 2026-10-27 (r35) — fork inv-207 + inv-208 re-vendored and deployed; vendor at fork `9b5b74784`.**
+D23: r35 before the 3b slices (production deployed both at 13:31 UTC). Enumeration `audits/vision_critical_path_20261018/
+revendor_r35_enumeration.md` (codex r1 ready after fixes, applied), evidence `revendor_r35.md`, diff review r1 SHIP WITH
+FIXES (gpt-6-astra; F2 fixed, F1 = these records). `vendor_tool update` of 25 paths, 0 lab changes; no Go source
+change (binary unchanged); goldens regenerated (settings: 0 cases changed, one piece hash; retrieval: 53 chunks gain
+empty defaults); new pins C1/C2/C3 with mutants killed. Gates: verify, host pytest 243/228, pyright 0, vendored pins
+14/14, lab suite worktree ≥ main, Go all-unit EXIT 0 (147 ok; first green run, F5 build tag `53180f79f`). Gate 8: 13
+TCM stub turns PASS on worktree and control; replay 0 refusals; one turn's +45 calls traced to a one-off live
+embedding variance (4 alternating reruns equal). Deploy 15:33 UTC (DB dump `ragflow_go_20261027_pre_r35.sql.gz`,
+fast-forward to `13f1e3e83`, api/admin/ingestor recreated): smoke 4/4, log scan 0; a throwaway ingest wrote a
+`vision_frame` and a `vision_crop_v` crop, then was deleted through Go. Observed, pre-existing: the ingestor dials the
+admin at `0.0.0.0:9381` from its own network namespace and is refused (admin lives in api's). Next: the 3b slices
+(`r34_3b_reconciliation.md`; the form slice takes `vision_patch_percentile` + `vision_patch_snap`), then W6 f3.
+
 **Checkpoint 2026-10-26 (r34 step 3a) — fork rounds 3-4 re-vendored and deployed; vendor at fork `88c02dfb0`.**
 Evidence `audits/vision_critical_path_20261018/revendor_r34_step3a.md` (§10 gate 8, §11 deploy). Diff review r1 SHIP
 WITH FIXES (gpt-6-astra), fixed or recorded (§9). Gate 8: (a) backfill and stub harness PASS, (b) replay through the

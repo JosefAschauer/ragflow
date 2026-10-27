@@ -1,0 +1,112 @@
+[
+ {
+  "id": "973575ef751ee922",
+  "page_num_int": [
+   41
+  ],
+  "vision_scope_kwd": "region",
+  "vision_region_chunk_id_kwd": "367aa38b18a5b8ce",
+  "img_id": "68b1f3d3d4204ee4ba1fcb57f651fc88-367aa38b18a5b8ce",
+  "image_width": null,
+  "image_height": null,
+  "vision_frame": null,
+  "vision_crop_v": null
+ },
+ {
+  "id": "1326506f4c0f3cde",
+  "page_num_int": [
+   41
+  ],
+  "vision_scope_kwd": "region",
+  "vision_region_chunk_id_kwd": "5f36ba2e96ba0abf::block-8::41",
+  "img_id": "68b1f3d3d4204ee4ba1fcb57f651fc88-1326506f4c0f3cde",
+  "image_width": null,
+  "image_height": null,
+  "vision_frame": null,
+  "vision_crop_v": 1
+ },
+ {
+  "id": "beadb6a2326d2a33",
+  "page_num_int": [
+   41
+  ],
+  "vision_scope_kwd": "page",
+  "vision_region_chunk_id_kwd": null,
+  "img_id": "68b1f3d3d4204ee4ba1fcb57f651fc88-beadb6a2326d2a33",
+  "image_width": 943,
+  "image_height": 1356,
+  "vision_frame": {
+   "v": 1,
+   "image_id": "68b1f3d3d4204ee4ba1fcb57f651fc88-beadb6a2326d2a33",
+   "scale": 2.0,
+   "render": [
+    1072,
+    1395
+   ],
+   "rotate": 0,
+   "crop": [
+    129,
+    0,
+    1072,
+    1356
+   ],
+   "pad": [
+    0,
+    0
+   ]
+  },
+  "vision_crop_v": null
+ },
+ {
+  "id": "80212967b7fe1f83",
+  "page_num_int": [
+   42
+  ],
+  "vision_scope_kwd": "region",
+  "vision_region_chunk_id_kwd": "0ade301d666e6634",
+  "img_id": "68b1f3d3d4204ee4ba1fcb57f651fc88-0ade301d666e6634",
+  "image_width": null,
+  "image_height": null,
+  "vision_frame": null,
+  "vision_crop_v": null
+ },
+ {
+  "id": "dafd9707c0ed50bb",
+  "page_num_int": [
+   42
+  ],
+  "vision_scope_kwd": "region",
+  "vision_region_chunk_id_kwd": "04141e04ccbd9ea2",
+  "img_id": "68b1f3d3d4204ee4ba1fcb57f651fc88-04141e04ccbd9ea2",
+  "image_width": null,
+  "image_height": null,
+  "vision_frame": null,
+  "vision_crop_v": null
+ },
+ {
+  "id": "4539d3eb0f15b115",
+  "page_num_int": [
+   42
+  ],
+  "vision_scope_kwd": "region",
+  "vision_region_chunk_id_kwd": "30f3d10866b7fa23",
+  "img_id": "68b1f3d3d4204ee4ba1fcb57f651fc88-30f3d10866b7fa23",
+  "image_width": null,
+  "image_height": null,
+  "vision_frame": null,
+  "vision_crop_v": null
+ },
+ {
+  "id": "5a6b4a4d2ea6c311",
+  "page_num_int": [
+   42
+  ],
+  "vision_scope_kwd": "page",
+  "vision_region_chunk_id_kwd": null,
+  "img_id": "68b1f3d3d4204ee4ba1fcb57f651fc88-5a6b4a4d2ea6c311",
+  "image_width": 930,
+  "image_height": 1355,
+  "vision_frame": null,
+  "vision_crop_v": null
+ }
+]

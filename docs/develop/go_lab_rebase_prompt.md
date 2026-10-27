@@ -70,7 +70,8 @@ runtime.
     (`harness/q1e_prodbug.materialise_oracle`). So the comparison oracle stays the unmodified fork.
   - None since the r34 re-vendor (2026-10-26, `vendor_tool update` to fork `e2261192e` with `--allow-lab-change`,
     operator decisions of `audits/vision_critical_path_20261018/revendor_r34_enumeration.md` §10): the fork's bytes
-    supersede all 44 records, `LAB_CHANGES` is empty and the oracle equals the vendor.
+    supersede all 44 records, `LAB_CHANGES` is empty and the oracle equals the vendor. Still none after r35
+    (2026-10-27, `vendor_tool update` to fork `9b5b74784`, inv-207 + inv-208, no `--allow-lab-change` needed).
 - **Fork deviations re-vendored as lab changes (2026-10-19; fork round-2 port `109e9bfbf`/`054755be8`,
   `ragflow_p1/docs/develop/prodbug_round2_DESIGN.md`; fork authoritative).** The fork took the lab's round-2 hunks
   with five deliberate deviations. Hunk by hunk, by hand (not `vendor_tool update`: the manifest still records
@@ -1624,6 +1625,12 @@ run does not catch a missing entry; `bash build.sh --go` does).
 - Patch grounding's late-vector read (A4, inv-206 `retrieve_vision_vectors`): on a vision collection exactly
   `{"ids": [...], "with_payload": true, "with_vector": ["vision_late"]}` is admitted by `checkNeighbourFetch`, counted
   as `vision_late_vectors`, its answer checked as S25's; any other vector selection is refused.
+- Page frames (inv-208, r35): `_fetch_page_frames` reads the canonical page points by id with the S25 body
+  (`with_vector: false`) on nearly every multimodal turn (`prefer_source_chunk_crops`); the answer reaches the worker
+  with `vision_frame` unchanged (`TestPageFrameReachesTheWorker`, restricted and unrestricted). The snapping read
+  (`vision_patch_snap`, default off) sends the S21 hydration body. On the ingest side `checkVisionPoint` keeps no
+  payload-key allowlist: a page point's `vision_frame` and a structural crop's `vision_crop_v` are admitted
+  (`TestVisionUpsertChecks`); a key allowlist added there must list both.
 - Every upstream retrieval entry refuses fork-profile datasets by name before any model call, after
   its own access check: `dao.ErrForkRetrieval` ("fork datasets are retrieved through POST
   /api/v1/retrieval (Gate Q1)") from one predicate `ForkProfileDAO.AnyForkProfile` held as a

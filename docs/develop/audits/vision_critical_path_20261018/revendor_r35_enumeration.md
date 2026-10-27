@@ -1,6 +1,6 @@
 # Lab re-vendor r35 (fork inv-207 + inv-208): enumeration
 
-Status: 2026-10-27, v2. Review r1 (`review_revendor_r35_enum_r1.md`, codex gpt-6-astra, "ready after fixes", F1-F6) applied; each finding checked against the code by the main agent. No code changed. Decision D23 (`decisions.md`): r35 runs before the 3b slices.
+Status: 2026-10-27, v2, implemented and deployed (`revendor_r35.md`; its §3 corrects C5, C7, C8 and the inv-207 pin file). Review r1 (`review_revendor_r35_enum_r1.md`, codex gpt-6-astra, "ready after fixes", F1-F6) applied; each finding checked against the code by the main agent. No code changed. Decision D23 (`decisions.md`): r35 runs before the 3b slices.
 Target: fork `9b5b74784ebd67120e334e28a7da811f63ff8c49` (committed tree only; the fork working tree is dirty:
 `AGENTS.md`, untracked scripts and docs, none of them in the vendor). Base: vendor `source_head`
 `88c02dfb0658ed8774b870ff51773c88b20b24df`.
