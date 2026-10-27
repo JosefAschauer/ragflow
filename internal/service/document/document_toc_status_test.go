@@ -47,51 +47,50 @@ func (e *tocToggleEngine) UpdateChunks(_ context.Context, condition map[string]i
 	return nil
 }
 
-// TestDocumentStatusToggleLeavesTheTOCRowAvailableAfterDisableAndEnable pins the
-// fork's behaviour (fork defect F-T-1): the status toggle writes available_int on
-// every non-compiled row of the document, the TOC chunk included (it carries no
-// compile_kwd), so a disable and a re-enable leave the TOC row at 1, retrievable
-// beside the document's chunks, although it was created at 0. The compiled
-// products follow the status as the toggle always did, and wiki staging rows are
-// left alone.
-func TestDocumentStatusToggleLeavesTheTOCRowAvailableAfterDisableAndEnable(t *testing.T) {
+// TestDocumentStatusToggleLeavesTheTOCRowAlone pins the fork's toggle rule
+// (document_api_service.DOCUMENT_TOGGLE_EXCLUDED_FIELDS): a row with a
+// non-blank toc_kwd keeps the available_int 0 it was created at through a
+// disable and a re-enable. A blank or empty toc_kwd is no TOC row (an
+// Infinity or Vastbase column defaults to an empty string).
+// the status, and wiki staging rows are left alone.
+func TestDocumentStatusToggleLeavesTheTOCRowAlone(t *testing.T) {
 	seedVisionStatusDoc(t, true)
 	engine := &tocToggleEngine{client: newVisionStatusEngine(t, &visionRecorder{}).client, rows: map[string]map[string]interface{}{
-		"source-1": {"available_int": 1},
-		"source-2": {"available_int": 1},
-		"toc-1":    {"available_int": 0, "toc_kwd": "toc"},
-		"tree-1":   {"available_int": 1, "compile_kwd": "tree"},
-		"wiki-1":   {"available_int": 0, "compile_kwd": "wiki_page"},
+		"source-1":   {"available_int": 1},
+		"source-2":   {"available_int": 1},
+		"toc-1":      {"available_int": 0, "toc_kwd": "toc"},
+		"toc-list":   {"available_int": 0, "toc_kwd": []any{"toc"}},
+		"toc-slice":  {"available_int": 0, "toc_kwd": []string{"toc"}},
+		"space-toc":  {"available_int": 1, "toc_kwd": "  "},
+		"blank-toc":  {"available_int": 1, "toc_kwd": ""},
+		"empty-list": {"available_int": 1, "toc_kwd": []any{}},
+		"null-toc":   {"available_int": 1, "toc_kwd": nil},
+		"tree-1":     {"available_int": 1, "compile_kwd": "tree"},
+		"wiki-1":     {"available_int": 0, "compile_kwd": "wiki_page"},
 	}}
 	svc := testDocumentService(t)
 	svc.docEngine = engine
-	state := func() map[string]interface{} {
-		out := map[string]interface{}{}
-		for id, row := range engine.rows {
-			out[id] = row["available_int"]
-		}
-		return out
-	}
 	toggle := func(status string) {
 		t.Helper()
 		if result, code, err := svc.BatchUpdateDocumentStatus(t.Context(), "tenant-1", "kb-1", status, []string{"doc-1"}); err != nil || code != common.CodeSuccess {
 			t.Fatalf("toggle to %s: code %v err %v result %v", status, code, err, result)
 		}
 	}
-	want := func(source, toc, tree, wiki int) map[string]interface{} {
-		return map[string]interface{}{"source-1": source, "source-2": source, "toc-1": toc, "tree-1": tree, "wiki-1": wiki}
-	}
-	check := func(label string, expected map[string]interface{}) {
+	check := func(label string, follows int) {
 		t.Helper()
+		expected := map[string]interface{}{
+			"source-1": follows, "source-2": follows, "blank-toc": follows, "empty-list": follows, "null-toc": follows, "space-toc": follows, "tree-1": follows,
+			"toc-1": 0, "toc-list": 0, "toc-slice": 0, "wiki-1": 0,
+		}
 		for id, value := range expected {
-			if got := state()[id]; got != value {
-				t.Fatalf("%s: row %s available_int = %v, want %v (state %v)", label, id, got, value, state())
+			if got := engine.rows[id]["available_int"]; got != value {
+				t.Fatalf("%s: row %s available_int = %v, want %v", label, id, got, value)
 			}
 		}
 	}
-	check("created", want(1, 0, 1, 0))
+	check("created", 1)
 	toggle("0")
-	check("disabled", want(0, 0, 0, 0))
+	check("disabled", 0)
 	toggle("1")
-	check("re-enabled", want(1, 1, 1, 0))
+	check("re-enabled", 1)
 }
