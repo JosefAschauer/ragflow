@@ -368,16 +368,22 @@ class TocFlowTests(unittest.TestCase):
     def test_the_toc_step_follows_the_forks_order(self):
         log, _, outcome, error, parsed = run_toc(toc_chunk=TOC_CHUNK, wait_for_toc=True)
         self.assertIsNone(error)
-        # started with the insert (task_handler.py:1002-1004), awaited after it (:1061-1066), inserted last
+        # started with the insert (task_handler.py:1007-1011), awaited after it (:1070-1073), inserted last
         self.assertEqual([e for e in log.events if e != "toc-start"], ["embed", "create_idx", "insert", "toc-await", "toc-insert"])
         self.assertTrue(log.seen["toc_started_during_insert"])
 
-    def test_the_toc_is_built_from_the_chunks_the_insert_mutates(self):
+    def test_the_toc_is_built_from_a_snapshot_of_the_embedded_chunks(self):
         log, _, outcome, error, parsed = run_toc(toc_chunk=TOC_CHUNK)
         ctx, chunks, progress = log.seen["toc_args"]
-        self.assertIs(chunks, log.seen["inserted"])
+        inserted = log.seen["inserted"]
+        # task_handler.py:1011: a new list of new dicts, one per embedded chunk
+        self.assertIsNot(chunks, inserted)
+        self.assertEqual(len(chunks), len(inserted))
+        self.assertTrue(all(snap is not orig for snap, orig in zip(chunks, inserted)))
         self.assertIsNot(chunks, parsed["chunks"])
-        self.assertTrue(all("q_4_vec" in chunk for chunk in chunks))
+        # the insert's in-place change (the stub's q_4_vec) reaches the inserted dicts, not the snapshot
+        self.assertTrue(all("q_4_vec" in chunk for chunk in inserted))
+        self.assertTrue(all("q_4_vec" not in chunk for chunk in chunks))
         self.assertIs(ctx, log.seen["handler_ctx"])
         self.assertTrue(callable(progress))
         self.assertEqual(ctx.raw_task["llm_id"], REF)
@@ -461,7 +467,10 @@ class TocFlowTests(unittest.TestCase):
         log, _, outcome, error, _ = run_toc(req, PDF, toc_chunk=TOC_CHUNK)
         self.assertIsNone(error)
         self.assertEqual([e for e in log.events if e != "toc-start"], ["embed", "create_idx", "insert", "vision", "toc-await", "toc-insert"])
-        self.assertIs(log.seen["toc_args"][1], log.seen["vision_chunks"])
+        # the vision step stamps the chunks it was given; the TOC's snapshot is not among them
+        toc_chunks, vision_chunks = log.seen["toc_args"][1], log.seen["vision_chunks"]
+        self.assertIsNot(toc_chunks, vision_chunks)
+        self.assertTrue(all(snap is not orig for snap, orig in zip(toc_chunks, vision_chunks)))
 
     def test_a_failed_vision_step_does_not_await_or_insert_the_toc(self):
         req = toc_request()
@@ -782,17 +791,17 @@ class LabTocTests(unittest.TestCase):
         self.assertEqual(toc_of(first)["id"], toc_of(second)["id"])
         self.assertEqual(second["outcome"]["cache_errors"], 0)
 
-    def test_the_toc_carries_the_vision_stamp_only_if_the_step_finished_first(self):
-        # fork defect F-T-2: the TOC copies docs[-1] whenever its model calls end, so it holds
-        # source_region_provenance iff the vision step stamped the chunks before that
+    def test_the_toc_never_carries_the_vision_stamp(self):
+        # F-T-2 (task_handler.py:1011): the TOC copies the last row with text vectors from the snapshot
+        # taken before the vision step, so whether its model calls end before or after the stamp, its
+        # payload is the same
         stamped, unstamped = self.runs["stamped"], self.runs["unstamped"]
         for run in (stamped, unstamped):
             self.assertIsNone(run["error"])
             self.assertIn("vision-stamped", run["log"]["events"])
             self.assertEqual(run["log"]["events"][-1], "insert")  # the TOC insert follows the vision step
-        self.assertEqual(toc_of(stamped)["source_region_provenance"],
-                         {"kind": "native", "visible_glyphs": 1, "invisible_glyphs": 0, "source_images": 0, "unresolved": False, "version": 1})
-        self.assertNotIn("source_region_provenance", toc_of(unstamped))
+            self.assertNotIn("source_region_provenance", toc_of(run))
+        self.assertEqual(toc_of(stamped), toc_of(unstamped))
         # the text points were inserted before the stamp, so none of them carries it
         for run in (stamped, unstamped):
             self.assertTrue(all("source_region_provenance" not in c for batch in run["log"]["inserts"][:-1] for c in batch))
