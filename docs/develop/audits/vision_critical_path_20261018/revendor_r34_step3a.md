@@ -603,3 +603,33 @@ main checkout's `vision_sidecar` (read-only), and it refuses every write flag. T
   - Production's 27,483 such points all belong to KB `476a19c4…` (3 documents; read-only scroll in `prod_heading_docs.json`).
   - The lab holds 0 points of that KB and of those documents.
 - **PB-3 `migrate_pb3_text_vectors.py`:** 5 points selected, all in `ragflow_b6d5c4fe…` (test datasets, 3 KBs), all with the same `evidence_sha256` (`pb3_selection.json`). An apply needs `--writes-paused`, so the lab api and executors must be stopped first.
+
+### 12.1 Applies (2026-10-27 10:25-11:15 UTC; advisor verdicts A/B GO, C deferred then taken; operator OK, D21/D22)
+
+The verdicts came from the advisor (Fable, read-only). The operator OKed them, and C was taken in this window after the operator's "restart whenever needed". The runner is `apply.sh` + `apply.py`. It keeps `dry.py`'s isolation and preflight, and admits only the three reviewed applies, with every path under `/out`. Refusal tests: an unlisted script, a backfill `--apply` without `--log`, a positional collection, and a `--selection` outside `/out`. Before each apply: 0 RUNNING in `ingestion_task`, and `free -g` 19-25 GiB available.
+
+- **A, inv-200 indexes:** created on all 12 collections, 0 failed, 29.9 s (TCM text collection 12.3 s; `indexes_apply.log`).
+  - A re-run without `--apply` reports `complete` on all 12, and every collection is green.
+  - TCM text index point counts have the production shape: `doc_id` on 61,180 of 375,306 points, `knowledge_graph_kwd` on 314,126. Production has 140,960 and 400,930 of 541,890 (read-only).
+- **B, RC-28 backfill:** `--apply --log`, 19,101 page points written in 9 collections, 0 refused, 5 min 25 s.
+  - The log has 38,202 lines, intent and done per point (`backfill_apply.jsonl.gz`).
+  - A re-run reports 19,101 `already_sized`.
+- **C, PB-3:** the lab api, admin and ingestor were stopped. A fresh dry run gave the same selection, byte-equal.
+  - `--apply --selection --backup --writes-paused`: 5 deleted, 5-line backup (`pb3_vectors_backup.jsonl`).
+  - Services recreated 10:50:16 (api, admin, ingestor); `vendor_tool verify` true.
+  - A dry run afterwards selects 0.
+- **Smoke after:** 4 workers ready; 4/4 HTTP 200, code 0, 30 chunks each.
+  - TCM 6.1 s, Psychology 2.5 s, music 1.1 s; TCM reranked 17.4 s, top 0.8947/0.8406/0.8359. Before the indexes these were 15.2 / 5.8 / 3.8 / 34.7 s (§11.3).
+  - Log scan 0 in all three services, both right after the restart and after the harness.
+- **13 TCM turns, stub mode on the live collections:** free by topology; the run never joins the answer-chat network.
+  - Setup: main tree, the S3b recording harness with its cap aligned to the committed 300/450 (D20), `datastep/compose.tcm13.yml`.
+  - Result: **PASS 13/13** (`datastep/tcm13/`). Rerank control ok before and after. Egress probes: 341 targets, 0 not in their wanted state.
+  - G1 per turn equals the gate-8 cap-300 run (148/94/58/40/103/…/265). Slowest turn 41.7 s (gate 8: 85.3 s). Worker VmHWM 2,272 MiB.
+  - `skipped image load failure` 16 and 17 traceback lines, the same as the control (image-load 404s).
+- **Patch grounding on TCM:** no `Patch grounding` line in the 13 turns. Read as designed, not a defect:
+  - The vision query returns full payloads (`with_payload: true`).
+  - TCM's vision candidates are regions. `_ground_page_candidates` returns silently when no sized page candidate is in the list (`search.py:906-913`).
+  - The 200 page records in the answers have `grounded_bbox` `[]`, so they are page companions added after grounding.
+  - Production shows the same on TCM (register RC-28: 70 page vs 2,586 region candidates). The writer and backfill are proven on the gate-8 throwaway, which localized 8/8.
+- **Snapshots:** the 14 pre-r34 snapshots were deleted, 20.9 GB (`snapshot_delete.txt`).
+  - Two older snapshots of the TCM text collection remain (2026-10-15, 2026-10-17, 4.39 GB each). They predate r34 and were not taken by this work, so they were kept.

@@ -1,0 +1,23 @@
+WARNING:root:Fail to load wordnet.ensure_loaded()
+WARNING:root:Redis can't be connected. Error: 'host'
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+PREFLIGHT qdrant=http://qdrant-go:6333 qdrant_conf=qdrant-go:6333 minio_host=minio-go:9000 bucket=ragflow-go
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+ragflow_18ae692a25c011f0b40b0242ac140007: created kb_id, doc_id, available_int, artifact_group_kind, navigation_kind_kwd, compile_kwd, knowledge_graph_kwd; failed - (12.3 s)
+ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision: created kb_id, doc_id, available_int, artifact_group_kind, navigation_kind_kwd, vision_context_only_b; failed - (0.4 s)
+ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision: created kb_id, doc_id, available_int, artifact_group_kind, navigation_kind_kwd, vision_context_only_b; failed - (3.9 s)
+ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision: created kb_id, doc_id, available_int, artifact_group_kind, navigation_kind_kwd, vision_context_only_b; failed - (0.6 s)
+ragflow_b6d5c4fe0e4445399d07b8102c27d857: created kb_id, doc_id, available_int, artifact_group_kind, navigation_kind_kwd, compile_kwd, knowledge_graph_kwd; failed - (0.3 s)
+ragflow_b6d5c4fe0e4445399d07b8102c27d857_17ba796baf8645e88ee2798c1a63ae2d_vision: created kb_id, doc_id, available_int, artifact_group_kind, navigation_kind_kwd, vision_context_only_b; failed - (0.2 s)
+ragflow_b6d5c4fe0e4445399d07b8102c27d857_199eae841d3548c080fc1c8c3241e6c3_vision: created kb_id, doc_id, available_int, artifact_group_kind, navigation_kind_kwd, vision_context_only_b; failed - (0.2 s)
+ragflow_b6d5c4fe0e4445399d07b8102c27d857_422e48731cfb4148ba85978176e21bd7_vision: created kb_id, doc_id, available_int, artifact_group_kind, navigation_kind_kwd, vision_context_only_b; failed - (0.2 s)
+ragflow_b6d5c4fe0e4445399d07b8102c27d857_556143a3c88448c38f59de71c8000e62_vision: created kb_id, doc_id, available_int, artifact_group_kind, navigation_kind_kwd, vision_context_only_b; failed - (0.3 s)
+ragflow_b6d5c4fe0e4445399d07b8102c27d857_9bed36853e9e462e9930f03acfabb8a5_vision: created kb_id, doc_id, available_int, artifact_group_kind, navigation_kind_kwd, vision_context_only_b; failed - (0.2 s)
+ragflow_b6d5c4fe0e4445399d07b8102c27d857_a23e8bffb6184957b7a96696d1bdd321_vision: created kb_id, doc_id, available_int, artifact_group_kind, navigation_kind_kwd, vision_context_only_b; failed - (0.2 s)
+ragflow_trial-tenant: created kb_id, doc_id, available_int, artifact_group_kind, navigation_kind_kwd, compile_kwd, knowledge_graph_kwd; failed - (0.3 s)
+
+real	0m29.898s
+user	0m0.008s
+sys	0m0.006s

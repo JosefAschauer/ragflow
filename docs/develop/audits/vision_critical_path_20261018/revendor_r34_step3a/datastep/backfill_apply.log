@@ -1,0 +1,32 @@
+WARNING:root:Fail to load wordnet.ensure_loaded()
+WARNING:root:Redis can't be connected. Error: 'host'
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+PREFLIGHT qdrant=http://qdrant-go:6333 qdrant_conf=qdrant-go:6333 minio_host=minio-go:9000 bucket=ragflow-go
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+log: /out/backfill_apply.jsonl
+ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision: {'page_points': 1470, 'written': 1470}
+ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision: {'page_points': 16359, 'written': 16359}
+ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision: {'page_points': 1225, 'written': 1225}
+ragflow_b6d5c4fe0e4445399d07b8102c27d857_17ba796baf8645e88ee2798c1a63ae2d_vision: {'page_points': 12, 'written': 12}
+ragflow_b6d5c4fe0e4445399d07b8102c27d857_199eae841d3548c080fc1c8c3241e6c3_vision: {'page_points': 4, 'written': 4}
+ragflow_b6d5c4fe0e4445399d07b8102c27d857_422e48731cfb4148ba85978176e21bd7_vision: {'page_points': 10, 'written': 10}
+ragflow_b6d5c4fe0e4445399d07b8102c27d857_556143a3c88448c38f59de71c8000e62_vision: {'page_points': 12, 'written': 12}
+ragflow_b6d5c4fe0e4445399d07b8102c27d857_9bed36853e9e462e9930f03acfabb8a5_vision: {'page_points': 5, 'written': 5}
+ragflow_b6d5c4fe0e4445399d07b8102c27d857_a23e8bffb6184957b7a96696d1bdd321_vision: {'page_points': 4, 'written': 4}
+  sample ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision e2e2a73d252f72ed 119fa2d4b2a511f181271de208d4ec14-e2e2a73d252f72ed 704 1122
+  sample ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision 3ceadd2374624733 119fa2d4b2a511f181271de208d4ec14-3ceadd2374624733 580 1029
+  sample ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision aaaa50b4ddd55218 119fa2d4b2a511f181271de208d4ec14-aaaa50b4ddd55218 704 1122
+  sample ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision b094e5dd59e10b39 119fa2d4b2a511f181271de208d4ec14-b094e5dd59e10b39 1201 922
+  sample ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision 464adf01bca7f9bd 119fa2d4b2a511f181271de208d4ec14-464adf01bca7f9bd 704 1122
+  sample ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision de210b2a03befacf 119fa2d4b2a511f181271de208d4ec14-de210b2a03befacf 1959 2612
+  sample ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision 8af21c18aa20a6f9 119fa2d4b2a511f181271de208d4ec14-8af21c18aa20a6f9 512 814
+  sample ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision 8726432274de47bd 119fa2d4b2a511f181271de208d4ec14-8726432274de47bd 1959 2612
+  sample ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision 959d0c3bb60a328c 119fa2d4b2a511f181271de208d4ec14-959d0c3bb60a328c 603 964
+  sample ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision da871257ba7b9465 119fa2d4b2a511f181271de208d4ec14-da871257ba7b9465 1959 2612
+TOTAL: {'page_points': 19101, 'written': 19101}
+
+real	5m24.834s
+user	0m0.008s
+sys	0m0.009s

@@ -1,0 +1,8 @@
+WARNING:root:Fail to load wordnet.ensure_loaded()
+WARNING:root:Redis can't be connected. Error: 'host'
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+PREFLIGHT qdrant=http://qdrant-go:6333 qdrant_conf=qdrant-go:6333 minio_host=minio-go:9000 bucket=ragflow-go
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+{"counts": {}, "dry_run": true, "selection": "/out/pb3_selection_after.json"}

@@ -154,6 +154,7 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     inv-172. Vendored test stand-in `test_artifact_enrichment.py` `_recompute` accepts `evidence` (fork bytes). Pins:
     `test_prodbug_index_writers.B13HeadingPrefixTests` (rollback by questions and by label, select fields; apply and
     question-only target preservation), mutants M112-M115. Production status: fixed in fork `109e9bfbf`.
+- **Lab status (2026-10-27, r34 lab data steps, `revendor_r34_step3a.md` §12.1):** the 5 remaining lab rows of the class (gv-* acceptance datasets of 2026-10-07, one `evidence_sha256`) migrated with `migrate_pb3_text_vectors.py --apply --writes-paused` (backup kept); a fresh dry run selects 0.
 
 ### PB-4: a compiled row is treated as a chunk row, so a cleared wiki page loses its vectors and later edits fail silently
 - **Where:** `common/string_utils.py` `is_chunk_row` (vendored `vision_sidecar/vendor/common/string_utils.py:164-169`
@@ -412,6 +413,7 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     fields and schema types. Otherwise every new lab collection refuses its own indexes; the fork only logs that
     at WARNING.
   - **Lab status (2026-10-26, r34 step 3a, `revendor_r34_step3a.md`):** `qdrant_conn.py` at inv-200 vendored and the gateway's `/index` checks widened to the inv-200 lists (G2), deployed 2026-10-26 (`52390f31…`, `b1ca2e4a2`); new lab collections get the indexes. Existing lab collections still lack them: `ensure_qdrant_filter_indexes.py` dry run next (design §6).
+  - **Lab status (2026-10-27, r34 lab data steps, `revendor_r34_step3a.md` §12.1):** applied on all 12 lab text and vision collections (12/12 `complete`, 29.9 s), matching production's schema; TCM retrieval smoke 15.2 s → 6.1 s, reranked 34.7 s → 17.4 s, same top scores.
 - **RC-11 (verified, 2026-10-15):** parent ("mother") chunks are never stored on Qdrant. `rag/svr/task_executor_refactor/
   chunk_service.py` `_create_mother_chunks` (373-406) keeps only an allow-list of fields, which drops the `q_<dim>_vec`
   vector; `_make_point` then raises `missing_dense_vector` (`rag/utils/qdrant_conn.py:957`), `insert` returns it as an
@@ -957,6 +959,7 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     `api/utils/validation_utils.py`, the dataset form default, `scripts/backfill_vision_page_sizes.py` and the
     invariant 206 pins. Admit shape A4 in the same lab commit. Then dry-run the backfill on the lab collections.
   - **Lab status (2026-10-26, r34 step 3a, `revendor_r34_step3a.md`):** re-vendored at `e2261192e` with A4 admitted (`vision_late_vectors`), deployed 20:57 UTC (`b1ca2e4a2`). The deploy's throwaway ingest showed the target lacks the writer fix (page points 1072×1395, stored images 930×1355 / 943×1356); vendor moved to `88c02dfb0` (`467f20be0`), deployed 21:42 UTC, a second throwaway stores the true sizes. Backfill dry run on the existing lab collections next (design §6).
+  - **Lab status (2026-10-27, r34 lab data steps, `revendor_r34_step3a.md` §12.1):** backfill applied, 19,101 page points in 9 vision collections written, 0 refused (rollback log kept); a re-run reports all `already_sized`. TCM stub harness 13/13 PASS afterwards.
 
 - **RC-29 (observed 2026-10-24 in the S3b recording and checked read-only in production; same code in production;
   not fixed):** the multimodal answer derives page images for documents that have none.

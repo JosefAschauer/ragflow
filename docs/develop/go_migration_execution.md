@@ -143,8 +143,11 @@ vision ingest found the vendored target `e2261192e` lacks the RC-28 writer fix (
 images 930×1355 / 943×1356): fork `88c02dfb0` vendored (`467f20be0`, review SHIP gpt-6.1-sol) and deployed 21:42 UTC;
 a second throwaway stores the true sizes. Pages without images and with native text now get no vision points (native
 prose is text-index only, F-D6-2 deterministic page sample). Lab test defect recorded: `docs/.../s3b/
-zz_s3b_classify_test.go` (since `66c4076a9`) breaks every all-unit `build.sh --test`; it needs a build tag. Next: the
-design §6 lab-data dry runs (operator OK before each `--apply`), then the 3b slices.
+zz_s3b_classify_test.go` (since `66c4076a9`) breaks every all-unit `build.sh --test`; it needs a build tag. 2026-10-27, lab data (evidence §12):
+inv-200 indexes on all 12 collections, RC-28 backfill of 19,101 page points, and PB-3's last 5 lab rows were applied (advisor
+GO, operator OK; D22). The inv-172 reconcile has nothing to do. Smoke 4/4, TCM retrieval 15.2 s → 6.1 s, and the 13 TCM stub turns PASS; the
+pre-r34 snapshots were deleted. D21: D1 is revised. A new `rf-chat-go` instance is the acceptance renderer, production's rf-chat stays,
+and f3b is deferred. Next: the 3b slices, then W6 f3 (rf-chat-go).
 
 **Checkpoint 2026-10-26 (r34 step 1) — inv-205 (RC-29) and inv-195 re-vendored early and deployed.**
 Plan `audits/vision_critical_path_20261018/revendor_r34_plan.md` v3 (reviews r1 not ready, r2 ready after fixes, all
