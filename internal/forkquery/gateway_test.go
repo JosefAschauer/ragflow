@@ -1460,6 +1460,55 @@ func TestNeighbourFetchIsCheckedAfterTheRead(t *testing.T) {
 	}
 }
 
+// Fork invariant 208's _fetch_page_frames (vision_pipeline.py) reads canonical
+// page points by id with the S25 body; their vision_frame reaches the worker
+// unchanged: verbatim without a document restriction, and intact in the
+// re-encoded answer under one.
+func TestPageFrameReachesTheWorker(t *testing.T) {
+	fetch := recordedSuffix(t, "VG", "_vision/points", 0)
+	frame := map[string]any{"v": json.Number("1"), "image_id": KBV + "-pg4", "scale": json.Number("2.0"),
+		"render": []any{json.Number("1224"), json.Number("1584")}, "rotate": json.Number("0"),
+		"crop": []any{json.Number("10"), json.Number("12"), json.Number("1214"), json.Number("1570")},
+		"pad": []any{json.Number("0"), json.Number("0")}}
+	page := func(doc string) any {
+		return map[string]any{"id": "p-" + doc, "payload": map[string]any{"id": "pg4", "kb_id": KBV, "doc_id": doc,
+			"img_id": KBV + "-pg4", "page_num_int": []any{json.Number("4")}, "vision_frame": frame}}
+	}
+	points := []any{page(DV), page(D1)}
+	t.Run("unrestricted: verbatim", func(t *testing.T) {
+		v := newEnv(t)
+		token := v.register(TA, datasets(KBV), nil, true)
+		v.qdrant.retrievePoints = points
+		got := v.send(token, "POST", fetch.Path, fetch.bytes())
+		if got.status != 200 || got.refusal != "" || !bytes.Equal(got.body, envelope(points)) {
+			t.Fatalf("got %+v %s", got, got.body)
+		}
+	})
+	t.Run("restricted: frame intact, other documents removed", func(t *testing.T) {
+		v := newEnv(t)
+		token := v.register(TA, datasets(KBV), []string{DV}, true)
+		v.qdrant.retrievePoints = points
+		got := v.send(token, "POST", fetch.Path, fetch.bytes())
+		if got.status != 200 || got.refusal != "" {
+			t.Fatalf("got %+v %s", got, got.body)
+		}
+		d := json.NewDecoder(bytes.NewReader(got.body))
+		d.UseNumber()
+		var answered struct {
+			Result []struct {
+				Payload map[string]any `json:"payload"`
+			} `json:"result"`
+		}
+		if err := d.Decode(&answered); err != nil {
+			t.Fatal(err)
+		}
+		if len(answered.Result) != 1 || answered.Result[0].Payload["doc_id"] != DV ||
+			!reflect.DeepEqual(answered.Result[0].Payload["vision_frame"], frame) {
+			t.Fatalf("answer %s", got.body)
+		}
+	})
+}
+
 // S24's relation rows carry no doc_id: their pages are checked by dataset only,
 // under a document restriction too, and continue by the chain rule.
 func TestRelationPagesAreScopedByDataset(t *testing.T) {

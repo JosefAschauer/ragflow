@@ -949,6 +949,15 @@ from rag.utils.pdf_render_isolated import render_pdf_pages_isolated
 pages, attempted, failures = render_pdf_pages_isolated(buffer.getvalue(), from_page=0, to_page=2, dpi=50)
 assert attempted == 2 and not failures, (attempted, failures)
 assert [p[0] for p in pages] == [1, 2] and all(p[1][:8] == b"\\x89PNG\\r\\n\\x1a\\n" for p in pages)
+# Invariant 208's writer call (task_executor.py: with_geometry, sideways_dpi = DEEPDOC_RASTER_DPI): the child
+# also measures each page's frame geometry; an upright uncropped portrait page gets the sideways probe.
+pages, attempted, failures, geometry = render_pdf_pages_isolated(
+    buffer.getvalue(), from_page=0, to_page=2, dpi=50, sideways_dpi=216, with_geometry=True)
+assert attempted == 2 and not failures and [p[0] for p in pages] == [1, 2], (attempted, failures)
+assert sorted(geometry) == [1, 2], geometry
+for record in geometry.values():
+    assert record["mediabox"] == [0.0, 0.0, 595.2756, 841.8898] and record["rotate"] == 0, record
+    assert record["sideways"] is False, record
 programs = [e["program"] for e in b.executed()]
 assert any(p.startswith("/lab-python/bin/python") for p in programs), programs
 with concurrent.futures.ProcessPoolExecutor(max_workers=1, mp_context=multiprocessing.get_context("spawn")) as pool:

@@ -551,6 +551,25 @@ func TestVisionUpsertChecks(t *testing.T) {
 			}
 		})
 	}
+	// Fork invariant 208 (task_executor.py _attach_page_frame, _load_structural_region_vision_units): a page
+	// point records its vision_frame, a structural crop its vision_crop_v marker.
+	inv208 := map[string]struct {
+		unit   string
+		mutate mod
+	}{
+		"page point with its vision_frame": {page1, func(p map[string]any) {
+			payloadOf(p)["vision_frame"] = map[string]any{"v": 1, "image_id": "kb1-" + page1, "scale": 2.0,
+				"render": []any{1224, 1584}, "rotate": 0, "crop": []any{10, 12, 1214, 1570}, "pad": []any{0, 0}}
+		}},
+		"structural point with vision_crop_v": {structural2, func(p map[string]any) { payloadOf(p)["vision_crop_v"] = 1 }},
+	}
+	for name, c := range inv208 {
+		t.Run("admits "+name, func(t *testing.T) {
+			if code, body := h.request(t, http.MethodPut, visionPoints, upsertBody(t, visionPoint(c.unit, c.mutate))); code != 200 {
+				t.Fatalf("inv-208 point refused: %d %s", code, body)
+			}
+		})
+	}
 	t.Run("region unit of a chunk without a canonical image", func(t *testing.T) {
 		regionC2 := visionUnitHash("vision::doc1::region::c2")
 		p := visionPoint(region1, func(p map[string]any) {
