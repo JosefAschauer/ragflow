@@ -1,3 +1,5 @@
+//go:build s3b_classify
+
 package forkquery
 
 // S3b audit scratch (handover_s3b_answer_shapes.md step 1): classifies every
