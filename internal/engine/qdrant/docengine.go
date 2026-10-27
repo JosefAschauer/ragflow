@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"net/http"
 	"regexp"
 	"slices"
 	"strings"
@@ -488,8 +489,9 @@ func normalizeNumbers(value any) any {
 }
 
 // GetChunk retrieves the point by its storage id and returns the payload,
-// the dense vector under its q_<size>_vec alias (qdrant_conn.py get :1166-1192)
-// and "id". A point owned by another dataset reads as absent.
+// the dense vector under its q_<size>_vec alias (qdrant_conn.py get) and "id".
+// A point owned by another dataset reads as absent, and so does a missing
+// collection: Qdrant answers the by-id read with 404 (invariant 204).
 func (e *DocEngine) GetChunk(ctx context.Context, baseName, chunkID string, datasetIDs []string) (interface{}, error) {
 	if err := chunkCollection(baseName); err != nil {
 		return nil, err
@@ -503,6 +505,10 @@ func (e *DocEngine) GetChunk(ctx context.Context, baseName, chunkID string, data
 	}
 	var records []PointRecord
 	if err := e.client.request(ctx, "POST", baseName, "/points", map[string]any{"ids": []any{id}, "with_payload": true, "with_vector": []string{DenseVector}}, &records); err != nil {
+		var status *StatusError
+		if errors.As(err, &status) && status.Status == http.StatusNotFound {
+			return nil, nil
+		}
 		return nil, err
 	}
 	if len(records) == 0 {

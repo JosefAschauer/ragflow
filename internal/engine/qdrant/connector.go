@@ -36,6 +36,18 @@ const (
 	VisionGlobalVector = "vision_global"
 )
 
+// StatusError is a non-2xx Qdrant answer.
+type StatusError struct {
+	Method string
+	Path   string
+	Status int
+	Body   []byte
+}
+
+func (e *StatusError) Error() string {
+	return fmt.Sprintf("qdrant %s %s: HTTP %d: %s", e.Method, e.Path, e.Status, e.Body)
+}
+
 // Client only sends Qdrant HTTP requests to the caller-supplied endpoint.
 type Client struct {
 	base             *url.URL
@@ -106,7 +118,7 @@ func (c *Client) send(ctx context.Context, method, target string, body any, out 
 		return fmt.Errorf("Qdrant response exceeds %d bytes", maxBytes)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return fmt.Errorf("qdrant %s %s: HTTP %d: %s", method, u.Path, resp.StatusCode, data)
+		return &StatusError{Method: method, Path: u.Path, Status: resp.StatusCode, Body: data}
 	}
 	var envelope struct {
 		Status string          `json:"status"`
