@@ -233,25 +233,21 @@ func (s *Service) initDefaultAdmin(identity bootstrapIdentity) error {
 	}
 
 	// An inactive row with the configured email is still the configured admin:
-	// activity is enforced at login, so the bootstrap only backfills its tenant.
+	// activity is enforced at login, so the bootstrap only repairs its tenant
+	// and owner membership, whichever is missing.
 	for _, user := range users {
 		if user.Email != identity.email {
 			continue
 		}
-		var tenant entity.Tenant
-		err := dao.DB.Where("id = ?", user.ID).Take(&tenant).Error
-		if err == nil {
-			return nil
-		}
-		if !errors.Is(err, gorm.ErrRecordNotFound) {
-			return fmt.Errorf("failed to read the default admin's tenant: %w", err)
-		}
+		var added adminRowsAdded
 		if err := dao.DB.Transaction(func(tx *gorm.DB) error {
-			return addTenantForAdmin(tx, user.ID, user.Nickname)
+			var err error
+			added, err = addTenantForAdmin(tx, user.ID, user.Nickname, user.Email)
+			return err
 		}); err != nil {
 			return err
 		}
-		logTenantAdded(user.Email)
+		added.log(user.ID, user.Email)
 		return nil
 	}
 
@@ -305,37 +301,45 @@ func (s *Service) createDefaultAdmin(identity bootstrapIdentity) error {
 		LoginChannel:    &loginChannel,
 		IsSuperuser:     &isSuperuser,
 	}
-	// One transaction: a failed tenant step leaves no superuser whose
-	// generated password was never written, so the next start creates it anew.
+	// The generated password is persisted before the account exists, so no
+	// superuser can exist whose password nobody knows.
+	path := ""
+	if envName == "" {
+		if path = writeBootstrapPasswordFile(password); path == "" {
+			logBootstrapError(fmt.Sprintf("No superuser found and neither %s nor %s is set, "+
+				"and the bootstrap password file could not be written. No superuser was created: "+
+				"make the logs directory writable or set %s, then restart.",
+				envAdminDefaultPassword, common.EnvDefaultSuperuserPassword, envAdminDefaultPassword))
+			return errors.New("can't init admin: the bootstrap password file could not be written")
+		}
+	}
+
+	// One transaction: a failed tenant step leaves no half-created superuser,
+	// so the next start creates it anew (with a new password file).
+	var added adminRowsAdded
 	if err = dao.DB.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Create(user).Error; err != nil {
 			return fmt.Errorf("can't init admin: %w", err)
 		}
-		if err := addTenantForAdmin(tx, userID, identity.nickname); err != nil {
+		var err error
+		if added, err = addTenantForAdmin(tx, userID, identity.nickname, identity.email); err != nil {
 			return fmt.Errorf("failed to add tenant for admin: %w", err)
 		}
 		return nil
 	}); err != nil {
 		return err
 	}
-	logTenantAdded(identity.email)
+	added.log(userID, identity.email)
 
 	if envName != "" {
 		common.Info(fmt.Sprintf("Created default superuser %s with the password from %s. Change it after the first login.",
 			identity.email, envName))
 		return nil
 	}
-	if path := writeBootstrapPasswordFile(password); path != "" {
-		common.Warn(fmt.Sprintf("No superuser found and neither %s nor %s is set. "+
-			"Created default superuser %s; its randomly generated password was written once to %s (mode 0600). "+
-			"Read it there and change it immediately after the first login.",
-			envAdminDefaultPassword, common.EnvDefaultSuperuserPassword, identity.email, path))
-		return nil
-	}
-	logBootstrapError(fmt.Sprintf("No superuser found and neither %s nor %s is set, "+
-		"and the bootstrap password file could not be written. The randomly generated password for %s is NOT recoverable: "+
-		"delete the account and re-run with %s set.",
-		envAdminDefaultPassword, common.EnvDefaultSuperuserPassword, identity.email, envAdminDefaultPassword))
+	common.Warn(fmt.Sprintf("No superuser found and neither %s nor %s is set. "+
+		"Created default superuser %s; its randomly generated password was written once to %s (mode 0600). "+
+		"Read it there and change it immediately after the first login.",
+		envAdminDefaultPassword, common.EnvDefaultSuperuserPassword, identity.email, path))
 	return nil
 }
 
@@ -345,22 +349,78 @@ func logBootstrapError(msg string) {
 	}
 }
 
-// addTenantForAdmin creates the admin's own tenant and its owner membership
-// in tx.
-func addTenantForAdmin(tx *gorm.DB, userID, nickname string) error {
-	if err := tx.Create(newOwnerTenant(userID, nickname)).Error; err != nil {
-		return err
+// adminRowsAdded records which of the admin's rows addTenantForAdmin created,
+// so they are logged only once the transaction committed.
+type adminRowsAdded struct {
+	tenant     bool
+	membership bool
+}
+
+func (a adminRowsAdded) log(userID, email string) {
+	if a.tenant {
+		logTenantAdded(email)
 	}
-	status := "1"
-	userTenant := &entity.UserTenant{
-		ID:        common.GenerateToken(),
-		TenantID:  userID,
-		UserID:    userID,
-		InvitedBy: userID,
-		Role:      "owner",
-		Status:    &status,
+	if a.membership {
+		common.Info(fmt.Sprintf("Added owner membership of tenant %s for email: %s", userID, email))
 	}
-	return tx.Create(userTenant).Error
+}
+
+// addTenantForAdmin creates, in tx, whichever of the admin's own tenant and
+// owner membership is missing, so a start after a half-finished bootstrap
+// repairs it. A membership of its own tenant under another role is not
+// repaired (it may be deliberate); it is logged.
+func addTenantForAdmin(tx *gorm.DB, userID, nickname, email string) (adminRowsAdded, error) {
+	var added adminRowsAdded
+	var tenant entity.Tenant
+	err := tx.Where("id = ?", userID).Take(&tenant).Error
+	switch {
+	case errors.Is(err, gorm.ErrRecordNotFound):
+		if err := tx.Create(newOwnerTenant(userID, nickname)).Error; err != nil {
+			return added, err
+		}
+		added.tenant = true
+	case err != nil:
+		return added, fmt.Errorf("failed to read the default admin's tenant: %w", err)
+	}
+
+	var memberships []entity.UserTenant
+	if err := tx.Where("tenant_id = ? AND user_id = ?", userID, userID).Find(&memberships).Error; err != nil {
+		return added, fmt.Errorf("failed to read the default admin's membership: %w", err)
+	}
+	if len(memberships) == 0 {
+		status := "1"
+		userTenant := &entity.UserTenant{
+			ID:        common.GenerateToken(),
+			TenantID:  userID,
+			UserID:    userID,
+			InvitedBy: userID,
+			Role:      "owner",
+			Status:    &status,
+		}
+		if err := tx.Create(userTenant).Error; err != nil {
+			return added, err
+		}
+		added.membership = true
+		return added, nil
+	}
+	roleSet := map[string]struct{}{}
+	for _, m := range memberships {
+		if m.Role == "owner" {
+			return added, nil
+		}
+		roleSet[m.Role] = struct{}{}
+	}
+	roles := make([]string, 0, len(roleSet))
+	for role := range roleSet {
+		roles = append(roles, role)
+	}
+	sort.Strings(roles)
+	for i, role := range roles {
+		roles[i] = pyvalue.StrRepr(role)
+	}
+	logBootstrapError(fmt.Sprintf("Admin %s has no 'owner' membership of its own tenant %s (found roles: [%s]); fix the user_tenant row manually.",
+		email, userID, strings.Join(roles, ", ")))
+	return added, nil
 }
 
 func logTenantAdded(email string) {
