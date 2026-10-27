@@ -960,6 +960,31 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     invariant 206 pins. Admit shape A4 in the same lab commit. Then dry-run the backfill on the lab collections.
   - **Lab status (2026-10-26, r34 step 3a, `revendor_r34_step3a.md`):** re-vendored at `e2261192e` with A4 admitted (`vision_late_vectors`), deployed 20:57 UTC (`b1ca2e4a2`). The deploy's throwaway ingest showed the target lacks the writer fix (page points 1072×1395, stored images 930×1355 / 943×1356); vendor moved to `88c02dfb0` (`467f20be0`), deployed 21:42 UTC, a second throwaway stores the true sizes. Backfill dry run on the existing lab collections next (design §6).
   - **Lab status (2026-10-27, r34 lab data steps, `revendor_r34_step3a.md` §12.1):** backfill applied, 19,101 page points in 9 vision collections written, 0 refused (rollback log kept); a re-run reports all `already_sized`. TCM stub harness 13/13 PASS afterwards.
+  - **The coordinate defect (fork invariant 208, design_RC28 §16; 2026-10-27; committed, not deployed):**
+    - **What was wrong:**
+      - Structural crops were cut at half scale: `_positions_bbox` read PDF points as pixels on the 144-dpi
+        render. 12/12 stored crops were replayed, and 3,231 points are affected.
+      - Query-time crops cut point boxes from stored page images, which are rendered at 2 px/pt, autocropped and
+        padded.
+    - **Fix:**
+      - One mapping (`rag/utils/vision_frame.py`) and a `vision_frame` record on page points. It is written only
+        where the parser's page is the renderer's page: DeepDoc/Docling, portrait, no `/Rotate`,
+        cropbox = mediabox, and not a sideways raster at DeepDoc's 216 dpi.
+      - Structural crops are cut in that frame and marked `vision_crop_v`.
+      - Readers crop only through the exact page image's frame, unmarked old structural crops are not sent, and
+        the glue joins only crops in the same frame.
+      - Group members are resolved from the stored points.
+      - Snapping sits behind `vision_patch_snap` (default off).
+    - **Data:** backfill B1 (frames) and B2 (re-cut and re-encode the 3,231 crops and their groups) each need
+      their own design and an operator OK. Until B1, no positional crops are sent.
+    - **Lab steps:** re-vendor
+      - `rag/utils/vision_frame.py`, `rag/utils/page_orientation.py`, `rag/utils/pdf_render_isolated.py`;
+      - `deepdoc/parser/landscape.py`, `rag/svr/task_executor.py`,
+        `rag/svr/task_executor_refactor/artifact_enrichment.py`;
+      - `api/db/services/vision_pipeline.py`, `api/db/services/dialog_service.py`, `rag/nlp/search.py`;
+      - `rag/utils/vision_rag.py`, `api/utils/validation_utils.py`, the SDK `DataSet.ParserConfig`;
+      - the dataset form (schema, default, switch, `parser-config-utils.ts`; an unlisted key is moved into `ext`);
+      - the four `test_vision_frame_*_inv208.py` pins.
 
 - **RC-29 (observed 2026-10-24 in the S3b recording and checked read-only in production; same code in production;
   not fixed):** the multimodal answer derives page images for documents that have none.
