@@ -1132,3 +1132,28 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     - cap a group's members in the grounding route;
     - accept the cost.
   - **Lab steps:** none until the fork decides. The lab harness's paid cap is 300 calls (operator, 2026-10-26).
+
+- **RC-34 (code-read 2026-10-27 in the lab's 3b slice inv-198; same code in production; fixed in the lab, not in
+  production):** a chunk write that fails after its image was stored leaves the image object changed.
+  - **Where (fork `9b5b74784`):** `api/apps/restful_apis/chunk_api.py` `add_chunk` (store :1243-1250, embedding
+    :1252-1254, insert :1256-1264) and `update_chunk` (store :1412-1419, Q&A check :1423-1428, embedding :1431,
+    update :1434-1435); `api/utils/image_utils.py` `store_chunk_image` (:24-40) stacks onto an existing object.
+  - **Bug:** both routes store the image before the index write. (1) `add_chunk` removes the object only on an insert
+    refusal (invariant 198, "the chunk id is new"), but the id is `xxh64(content + document_id)`: adding content
+    that already exists as a chunk with an image stacks onto that chunk's image, and the refusal then deletes it
+    outright. An embedding exception between store and insert leaves the new object as an orphan. (2)
+    `update_chunk` restores nothing: a Q&A-format refusal, an embedding exception or an "Index updating failure"
+    answers an error while the chunk's image already has the new image stacked onto it (or is a new orphan
+    object for a chunk without one).
+  - **Evidence:** code read against the lab pins; the lab Go port had the same order and is pinned by
+    `internal/service/chunk/chunk_image_restore_test.go` (A1-A8, U1-U6).
+  - **Lab fix:** ragflow_go `49dc9f2e4` (Go `AddChunk`/`UpdateChunk`): the store returns the object it overwrote,
+    read under the per-chunk lock before any write; every failure before the index write commits puts it back
+    (prior bytes, or no object) on a context that outlives the request. Mutants M1-M7 killed. Not vendored code.
+  - **Production fix steps:** in `store_chunk_image`, read the prior bytes (or "absent") before writing and return
+    them; in `add_chunk` and `update_chunk`, wrap everything from the store to a successful index write so any
+    failure (refusal, exception, Q&A-format return) restores the prior bytes with `put`, or `rm`s the object when
+    there was none; never restore after the write committed. Pin: re-add existing content with an image under a
+    refused insert, and update a chunk's image under a refused update — the stored object must be byte-identical.
+  - **Comparison:** none (no Q1-e cell writes chunks).
+  - **Production status:** open.
