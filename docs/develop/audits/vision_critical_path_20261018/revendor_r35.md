@@ -45,7 +45,7 @@ enumeration and in review r1 (CodeGraph explore). The deployed Go binary does no
 | C1 page point + `vision_frame` admitted | gateway refuses a payload with `vision_frame` (M1) | FAIL |
 | C1 structural point + `vision_crop_v` admitted | gateway refuses `vision_crop_v` (M4) | FAIL |
 | C3 restricted: frame intact, other documents removed | answer drops `vision_frame` (M2) | FAIL |
-| C3 unrestricted: verbatim | relay alters the bytes (M3) | FAIL |
+| C3 unrestricted: unchanged (byte-equal to the backend answer; the fake encodes canonically, so this proves the frame arrives unchanged, not a verbatim relay; review F2) | relay alters the bytes (M3) | FAIL |
 | C2 `with_geometry=True` under `isolate()` (lab image, 43.8 s) | none: the cell pins the lab runtime (isolate + container bounds) around fork code; the fork's own writer pins cover the function | n/a |
 | fork inv-208 writer pins (`test_vision_frame_writer_inv208.py`) | `_positions_bbox` without `* scale` (scratch vendor copy) | 3 failed, 4 passed |
 | fork inv-207 grounded image id | `_ground_page_candidates` drops the `grounded_image_id` write | killed by `test_page_grounding_inv206.py` (1 failed); `test_grounded_image_id_inv207.py` does not cover the write (it pins `_apply_vision_payload` and hydration) — the enumeration named the wrong file |

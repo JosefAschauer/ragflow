@@ -1462,8 +1462,9 @@ func TestNeighbourFetchIsCheckedAfterTheRead(t *testing.T) {
 
 // Fork invariant 208's _fetch_page_frames (vision_pipeline.py) reads canonical
 // page points by id with the S25 body; their vision_frame reaches the worker
-// unchanged: verbatim without a document restriction, and intact in the
-// re-encoded answer under one.
+// unchanged: byte-equal to the backend answer without a document restriction
+// (the fake encodes with sorted keys, so a canonical re-encoding would also
+// match), and intact in the re-encoded answer under one.
 func TestPageFrameReachesTheWorker(t *testing.T) {
 	fetch := recordedSuffix(t, "VG", "_vision/points", 0)
 	frame := map[string]any{"v": json.Number("1"), "image_id": KBV + "-pg4", "scale": json.Number("2.0"),
@@ -1475,7 +1476,7 @@ func TestPageFrameReachesTheWorker(t *testing.T) {
 			"img_id": KBV + "-pg4", "page_num_int": []any{json.Number("4")}, "vision_frame": frame}}
 	}
 	points := []any{page(DV), page(D1)}
-	t.Run("unrestricted: verbatim", func(t *testing.T) {
+	t.Run("unrestricted: unchanged", func(t *testing.T) {
 		v := newEnv(t)
 		token := v.register(TA, datasets(KBV), nil, true)
 		v.qdrant.retrievePoints = points
