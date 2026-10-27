@@ -978,6 +978,10 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       - Snapping sits behind `vision_patch_snap` (default off).
     - **Data:** backfill B1 (frames) and B2 (re-cut and re-encode the 3,231 crops and their groups) each need
       their own design and an operator OK. Until B1, no positional crops are sent.
+      - **B1 APPLIED 2026-10-27** (fork `scripts/backfill_vision_frames.py`, `a166c3084`; design §16.13): 12,484
+        of 26,726 page points framed, counts equal to the dry run, no failure. Refused: 5,989 by the frame gate,
+        8,185 without a source digest, 70 image files. Lab: run the same script on lab data after re-vendoring.
+      - **B2:** design §16.14 reviewed (two codex rounds); implementation in review; dry run before any write.
     - **Lab steps:** re-vendor
       - `rag/utils/vision_frame.py`, `rag/utils/page_orientation.py`, `rag/utils/pdf_render_isolated.py`;
       - `deepdoc/parser/landscape.py`, `rag/svr/task_executor.py`,
