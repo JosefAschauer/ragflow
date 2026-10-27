@@ -960,7 +960,8 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     invariant 206 pins. Admit shape A4 in the same lab commit. Then dry-run the backfill on the lab collections.
   - **Lab status (2026-10-26, r34 step 3a, `revendor_r34_step3a.md`):** re-vendored at `e2261192e` with A4 admitted (`vision_late_vectors`), deployed 20:57 UTC (`b1ca2e4a2`). The deploy's throwaway ingest showed the target lacks the writer fix (page points 1072×1395, stored images 930×1355 / 943×1356); vendor moved to `88c02dfb0` (`467f20be0`), deployed 21:42 UTC, a second throwaway stores the true sizes. Backfill dry run on the existing lab collections next (design §6).
   - **Lab status (2026-10-27, r34 lab data steps, `revendor_r34_step3a.md` §12.1):** backfill applied, 19,101 page points in 9 vision collections written, 0 refused (rollback log kept); a re-run reports all `already_sized`. TCM stub harness 13/13 PASS afterwards.
-  - **The coordinate defect (fork invariant 208, design_RC28 §16; 2026-10-27; committed, not deployed):**
+  - **The coordinate defect (fork invariant 208, design_RC28 §16; 2026-10-27; DEPLOYED 2026-10-27 13:31 UTC,
+    fork `9b5b74784`; stored pages get frames only after backfill B1, structural crops are re-cut by B2):**
     - **What was wrong:**
       - Structural crops were cut at half scale: `_positions_bbox` read PDF points as pixels on the 144-dpi
         render. 12/12 stored crops were replayed, and 3,231 points are affected.
@@ -1071,7 +1072,7 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     diversity issue? Needs its own design, plus the operator's decision on scope.
   - **Production status:** open.
 
-- **RC-32 (observed 2026-10-26 in the fork's RC-28 answer comparison; pre-existing; fixed in the fork, not deployed):** patch grounding's
+- **RC-32 (observed 2026-10-26 in the fork's RC-28 answer comparison; pre-existing; fixed in the fork, deployed 2026-10-27 but inert while grounding is off):** patch grounding's
   boxes reach no answer model on multimodal dialogs.
   - **Where:**
     - `rag/nlp/search.py` `_ground_page_candidates` sets `grounded_bbox`.
@@ -1101,6 +1102,10 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     - Rerun 2026-10-26 (fork `ccf75444a`, design_RC28 §15 "Rerun result"): exposure 30/30, no gain seen. Recall
       was ON 0.733 vs OFF 0.800 and OFF2 0.833. The flips (+3 −5) are within noise (p = 0.73), and none of the
       losses traces to the crop. Deploy held for the operator: the boxes are weak on tables (§13 box quality).
+    - 2026-10-27: the code is DEPLOYED with invariant 208 (one restart deploys both) but inert. At the operator's
+      choice, `vision_grounding_enabled` was set to `False` on all 22 production dialogs where grounding resolved
+      on (fork `9b5b74784`; rollback snapshot `~/rf/tmp/inv207_grounding_off/`). Grounding goes back on after the
+      §13 box work.
   - **Lab steps:** re-vendor `rag/nlp/search.py` and `api/db/services/vision_pipeline.py` at `1324e323c` or later,
     with the two `*_inv207.py` pins.
 - **RC-33 (observed 2026-10-26 in the lab's r34 gate 8, stub model; same code in production since 2026-10-24 18:35; not fixed):**
