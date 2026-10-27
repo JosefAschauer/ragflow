@@ -34,8 +34,9 @@ const sourceChunkAvailabilityBatchSize = 1000
 // updateDocumentChunkAvailability changes retrieval visibility for every row a
 // disabled/enabled document is allowed to expose: its ordinary source chunks and
 // its per-document final compiled products (tree / structure / mindmap — the wiki
-// variant is hidden at write time, see markCompiledProductsHidden). Wiki staging
-// rows and unknown-kwd rows are skipped; see loadAvailabilityToggleChunkIDs.
+// variant is hidden at write time, see markCompiledProductsHidden). The TOC row,
+// wiki staging rows and unknown-kwd rows are skipped; see
+// loadAvailabilityToggleChunkIDs.
 func (s *DocumentService) updateDocumentChunkAvailability(ctx context.Context, tenantID, datasetID, documentID string, available int) error {
 	if s.docEngine == nil {
 		return fmt.Errorf("document engine not initialized")
@@ -62,9 +63,10 @@ func (s *DocumentService) updateDocumentChunkAvailability(ctx context.Context, t
 // loadAvailabilityToggleChunkIDs returns the document's own rows whose
 // availability follows the document status: source chunks (no compile_kwd) and
 // final compiled products (a compile_kwd mapping to a non-wiki variant). Skipped:
-// the wiki variant (wiki_page / wiki_section), whose per-document rows are
-// staging for the dataset-level merge, and unknown-kwd rows such as the
-// wiki_map_active state row or the legacy, KB-scoped wiki_page_graph blob.
+// the TOC row (isTOCRow), the wiki variant (wiki_page / wiki_section), whose
+// per-document rows are staging for the dataset-level merge, and unknown-kwd
+// rows such as the wiki_map_active state row or the legacy, KB-scoped
+// wiki_page_graph blob.
 func (s *DocumentService) loadAvailabilityToggleChunkIDs(ctx context.Context, indexName, datasetID, documentID string) ([]string, error) {
 	ids := make([]string, 0)
 	for offset := 0; ; offset += sourceChunkAvailabilityBatchSize {
@@ -74,7 +76,7 @@ func (s *DocumentService) loadAvailabilityToggleChunkIDs(ctx context.Context, in
 			KbIDs:        []string{datasetID},
 			Offset:       offset,
 			Limit:        sourceChunkAvailabilityBatchSize,
-			SelectFields: []string{"id", "compile_kwd", "type_kwd"},
+			SelectFields: []string{"id", "compile_kwd", "type_kwd", "toc_kwd"},
 			Filter:       map[string]any{"doc_id": []string{documentID}},
 		})
 		cancel()
@@ -85,7 +87,7 @@ func (s *DocumentService) loadAvailabilityToggleChunkIDs(ctx context.Context, in
 			break
 		}
 		for _, row := range result.Chunks {
-			if enginetypes.IsNavigationRow(row) {
+			if enginetypes.IsNavigationRow(row) || isTOCRow(row) {
 				continue
 			}
 			if kwd := strings.TrimSpace(documentStoreString(row["compile_kwd"])); kwd != "" {
@@ -103,6 +105,29 @@ func (s *DocumentService) loadAvailabilityToggleChunkIDs(ctx context.Context, in
 		}
 	}
 	return ids, nil
+}
+
+// isTOCRow reports whether row is a document's TOC row: a non-blank toc_kwd
+// value. The TOC row is stored at available_int 0 and read by doc_id and
+// toc_kwd, never retrieved as evidence, so a status toggle leaves it alone.
+func isTOCRow(row map[string]any) bool {
+	switch v := row["toc_kwd"].(type) {
+	case string:
+		return strings.TrimSpace(v) != ""
+	case []string:
+		for _, s := range v {
+			if strings.TrimSpace(s) != "" {
+				return true
+			}
+		}
+	case []any:
+		for _, item := range v {
+			if s, ok := item.(string); ok && strings.TrimSpace(s) != "" {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (s *DocumentService) loadSourceChunkIDs(ctx context.Context, indexName, datasetID, documentID string, includeUnavailable bool) ([]string, error) {
