@@ -1229,6 +1229,7 @@ func (s *ChunkService) UpdateChunk(ctx context.Context, req *service.UpdateChunk
 	// index update and dropped from storage only after it, so a failed update
 	// never leaves the index pointing at a deleted image.
 	removeImageAfterUpdate := false
+	updated := false
 	if req.ImageUpdateMode != nil || req.ImageBase64 != nil {
 		imageMode, err := parseImageUpdateMode(req.ImageUpdateMode)
 		if err != nil {
@@ -1244,13 +1245,21 @@ func (s *ChunkService) UpdateChunk(ctx context.Context, req *service.UpdateChunk
 			if err != nil {
 				return updateChunkError{code: common.CodeDataError, message: err.Error()}
 			}
-			if err = s.storeChunkImage(ctx, req.DatasetID, req.ChunkID, imageBinary, imageMode); err != nil {
-				common.Error("failed to store chunk image", err,
+			prior, storeErr := s.storeChunkImage(ctx, req.DatasetID, req.ChunkID, imageBinary, imageMode)
+			if storeErr != nil {
+				common.Error("failed to store chunk image", storeErr,
 					zap.String("dataset_id", req.DatasetID),
 					zap.String("chunk_id", req.ChunkID),
 					zap.String("mode", imageMode))
 				return updateChunkError{code: common.CodeDataError, message: "Failed to store chunk image"}
 			}
+			// A refused update puts the chunk's image back as it was (invariant 198).
+			restoreCtx := context.WithoutCancel(ctx)
+			defer func() {
+				if !updated {
+					s.restoreChunkImage(restoreCtx, req.DatasetID, req.ChunkID, prior)
+				}
+			}()
 			d["img_id"] = fmt.Sprintf("%s-%s", req.DatasetID, req.ChunkID)
 			d["doc_type_kwd"] = "image"
 		default:
@@ -1271,6 +1280,7 @@ func (s *ChunkService) UpdateChunk(ctx context.Context, req *service.UpdateChunk
 	if err != nil {
 		return fmt.Errorf("failed to update chunk: %w", err)
 	}
+	updated = true
 	// The index update above already committed, so a failing image removal must
 	// not skip the Wiki refresh for a content/availability change in the same
 	// request. The request still answers with the removal error (the Python
@@ -1499,19 +1509,30 @@ func (s *ChunkService) AddChunk(ctx context.Context, req *service.AddChunkReques
 		chunkData["tag_feas"] = tagFeas
 	}
 
+	inserted := false
 	if req.ImageBase64 != nil {
 		var imageBinary []byte
 		imageBinary, err = decodeChunkImageBase64(*req.ImageBase64)
 		if err != nil {
 			return nil, addChunkError{code: common.CodeDataError, message: err.Error()}
 		}
-		if err = s.storeChunkImage(ctx, req.DatasetID, chunkID, imageBinary, imageUpdateModeAppend); err != nil {
-			common.Error("failed to store chunk image", err,
+		prior, storeErr := s.storeChunkImage(ctx, req.DatasetID, chunkID, imageBinary, imageUpdateModeAppend)
+		if storeErr != nil {
+			common.Error("failed to store chunk image", storeErr,
 				zap.String("dataset_id", req.DatasetID),
 				zap.String("chunk_id", chunkID),
 				zap.String("mode", imageUpdateModeAppend))
 			return nil, addChunkError{code: common.CodeDataError, message: "Failed to store chunk image"}
 		}
+		// Until the insert commits, every failure puts the image back as it was
+		// (invariant 198): the chunk id derives from the content, so the object
+		// may be an existing chunk's image this request stacked onto.
+		restoreCtx := context.WithoutCancel(ctx)
+		defer func() {
+			if !inserted {
+				s.restoreChunkImage(restoreCtx, req.DatasetID, chunkID, prior)
+			}
+		}()
 		chunkData["img_id"] = fmt.Sprintf("%s-%s", req.DatasetID, chunkID)
 		chunkData["doc_type_kwd"] = "image"
 	}
@@ -1544,6 +1565,7 @@ func (s *ChunkService) AddChunk(ctx context.Context, req *service.AddChunkReques
 	if _, err = s.docEngine.InsertChunks(ctx, []map[string]interface{}{chunkData}, indexName, req.DatasetID, datasetLanguageOf(kb)); err != nil {
 		return nil, addChunkError{code: common.CodeServerError, message: fmt.Sprintf("insert chunk: %v", err)}
 	}
+	inserted = true
 
 	tokenNum := int64(s.numTokens(req.Content))
 	if err = s.incrementChunkStats(req.DocumentID, req.DatasetID, tokenNum, 1, 0); err != nil {
@@ -1830,18 +1852,33 @@ func (s *ChunkService) decrementChunkStats(docID, kbID string, tokenNum, chunkNu
 	})
 }
 
+// chunkImagePrior is the object a chunk image store overwrote. The zero value
+// (stored false) has nothing to restore: the store failed or was stubbed.
+type chunkImagePrior struct {
+	stored  bool
+	existed bool
+	data    []byte
+}
+
+// chunkImageRestoreTimeout bounds putting a refused write's image back.
+const chunkImageRestoreTimeout = 30 * time.Second
+
 // storeChunkImage writes imageBinary under (bucket, chunkID). In append mode an
 // existing image is stacked below the new one; replace mode overwrites it
 // (Python: api/utils/image_utils.store_chunk_image). Every mode holds the same
 // per-chunk lock: a replace landing between an append's read and write would
-// otherwise be overwritten by the merged image.
-func (s *ChunkService) storeChunkImage(ctx context.Context, bucket, chunkID string, imageBinary []byte, mode string) error {
+// otherwise be overwritten by the merged image. It returns the object it
+// overwrote, read before any write, so a refused index write can put it back
+// (restoreChunkImage); a failed Get of an object ObjExist reports fails the
+// store. ObjExist itself cannot fail: a backend that answers false on a stat
+// error records an existing object as absent.
+func (s *ChunkService) storeChunkImage(ctx context.Context, bucket, chunkID string, imageBinary []byte, mode string) (chunkImagePrior, error) {
 	if s.storeChunkImageFunc != nil {
-		return s.storeChunkImageFunc(bucket, chunkID, imageBinary, mode)
+		return chunkImagePrior{}, s.storeChunkImageFunc(bucket, chunkID, imageBinary, mode)
 	}
 	storageImpl := storage.GetStorageFactory().GetStorage()
 	if storageImpl == nil {
-		return fmt.Errorf("storage not initialized")
+		return chunkImagePrior{}, fmt.Errorf("storage not initialized")
 	}
 	lockKey := bucket + "/" + chunkID
 	lock := acquireChunkImageLock(lockKey)
@@ -1851,25 +1888,28 @@ func (s *ChunkService) storeChunkImage(ctx context.Context, bucket, chunkID stri
 		releaseChunkImageLock(lockKey)
 	}()
 
-	if mode == imageUpdateModeReplace {
-		return storageImpl.Put(ctx, bucket, chunkID, imageBinary)
+	prior := chunkImagePrior{stored: true}
+	if storageImpl.ObjExist(ctx, bucket, chunkID) {
+		oldBinary, err := storageImpl.Get(ctx, bucket, chunkID)
+		if err != nil {
+			return chunkImagePrior{}, err
+		}
+		prior.existed, prior.data = true, oldBinary
+	}
+	if mode == imageUpdateModeReplace || !prior.existed {
+		if err := storageImpl.Put(ctx, bucket, chunkID, imageBinary); err != nil {
+			return chunkImagePrior{}, err
+		}
+		return prior, nil
 	}
 
-	if !storageImpl.ObjExist(ctx, bucket, chunkID) {
-		return storageImpl.Put(ctx, bucket, chunkID, imageBinary)
-	}
-
-	oldBinary, err := storageImpl.Get(ctx, bucket, chunkID)
+	oldImage, _, err := image.Decode(bytes.NewReader(prior.data))
 	if err != nil {
-		return err
-	}
-	oldImage, _, err := image.Decode(bytes.NewReader(oldBinary))
-	if err != nil {
-		return err
+		return chunkImagePrior{}, err
 	}
 	newImage, _, err := image.Decode(bytes.NewReader(imageBinary))
 	if err != nil {
-		return err
+		return chunkImagePrior{}, err
 	}
 	oldBounds, newBounds := oldImage.Bounds(), newImage.Bounds()
 	width := oldBounds.Dx()
@@ -1884,9 +1924,49 @@ func (s *ChunkService) storeChunkImage(ctx context.Context, bucket, chunkID stri
 
 	var buf bytes.Buffer
 	if err = jpeg.Encode(&buf, combined, nil); err != nil {
-		return err
+		return chunkImagePrior{}, err
 	}
-	return storageImpl.Put(ctx, bucket, chunkID, buf.Bytes())
+	if err = storageImpl.Put(ctx, bucket, chunkID, buf.Bytes()); err != nil {
+		return chunkImagePrior{}, err
+	}
+	return prior, nil
+}
+
+// restoreChunkImage puts back the object a store overwrote when the index
+// write that was to reference it did not commit: the prior bytes, or no object.
+// ctx must outlive the request's own deadline (context.WithoutCancel). A
+// failure is logged; the caller answers with the write's own error.
+func (s *ChunkService) restoreChunkImage(ctx context.Context, bucket, chunkID string, prior chunkImagePrior) {
+	if !prior.stored {
+		return
+	}
+	err := func() error {
+		storageImpl := storage.GetStorageFactory().GetStorage()
+		if storageImpl == nil {
+			return fmt.Errorf("storage not initialized")
+		}
+		lockKey := bucket + "/" + chunkID
+		lock := acquireChunkImageLock(lockKey)
+		lock.mu.Lock()
+		defer func() {
+			lock.mu.Unlock()
+			releaseChunkImageLock(lockKey)
+		}()
+		ctx, cancel := context.WithTimeout(ctx, chunkImageRestoreTimeout)
+		defer cancel()
+		if prior.existed {
+			return storageImpl.Put(ctx, bucket, chunkID, prior.data)
+		}
+		if !storageImpl.ObjExist(ctx, bucket, chunkID) {
+			return nil
+		}
+		return storageImpl.Remove(ctx, bucket, chunkID)
+	}()
+	if err != nil {
+		common.Error("failed to restore the image of a refused chunk write", err,
+			zap.String("dataset_id", bucket),
+			zap.String("chunk_id", chunkID))
+	}
 }
 
 // removeChunkImage drops a chunk's stored image, tolerating a missing object
