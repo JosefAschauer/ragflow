@@ -4,7 +4,8 @@ Supersedes `handover_r34_3b_slices.md` (its sequencing question is settled by D2
 
 ## Hard facts (verified 2026-10-27)
 
-- Main checkout `/home/jo/rf/ragflow_go`, branch `spike/go-qdrant-rc1`, at the r35 records commit; nothing pushed.
+- Main checkout `/home/jo/rf/ragflow_go`, branch `spike/go-qdrant-rc1`, at `cfa17941f` (r35 records); nothing pushed. Worktree
+  `/home/jo/rf/ragflow_go-revendor-r35` (branch `revendor/r35`, `13f1e3e83`) is left in place.
   Vendor at fork `9b5b74784` (inv-207 + inv-208), 0 lab changes, deployed 15:33 UTC (`revendor_r35.md` §8). The Go
   binary is unchanged since r34.
 - Production runs fork `9b5b74784` since 13:31 UTC; patch grounding is off on its 22 dialogs (inv-207 inert).
@@ -18,13 +19,18 @@ Supersedes `handover_r34_3b_slices.md` (its sequencing question is settled by D2
 - Host memory: production `ragflow_test` holds about 24 GiB since its deploy; the TCM harness needs a watchdog
   (`revendor_r35.md` §6).
 - Pre-existing lab observation: the ingestor cannot reach the admin (`0.0.0.0:9381` from its own netns).
+- Lab test defect (pre-existing, also in r34's gate 4): `test_q1e3_prodbug` n8a reads
+  `/internal/forkquery/labdata/textvectors_test.go`, which the suite container does not mount; fix the mount in
+  `suite_run.sh` or resolve the path from the repository, as F5 was fixed.
 
 ## The 3b slices (`r34_3b_reconciliation.md`; each its own reviewed slice)
 
 Open: inv-179a, inv-179c, F-T-1, F-SET-4 (the fork guards an embedding change, `dataset_api_service.py:812-822`; Go
 writes `embd_id` unguarded, `internal/service/dataset/fork_routes.go:514-531`), F-Q-10, inv-198 (RC-11), inv-199, F-T-2
 (sidecar, live-mounted: check no RUNNING ingestion), A2, and the form slice, which now carries **both**
-`vision_patch_percentile` and `vision_patch_snap` (fork `web/` files listed in `revendor_r35_enumeration.md` C9).
+`vision_patch_percentile` and `vision_patch_snap` (fork `web/` files listed in `revendor_r35_enumeration.md` C9). Its shape table needs "create with the knob on →
+  the stored `parser_config` carries it" for both knobs (and `vision_iou_threshold`): the settings golden hashes
+  `ParserConfig` and never runs a create carrying them.
 Re-check each against fork `9b5b74784` before its enumeration.
 
 Per slice: impact analysis (CodeGraph + Serena) → enumeration, reviewed → design, reviewed → implement in a worktree

@@ -19,6 +19,10 @@ enumeration and in review r1 (CodeGraph explore). The deployed Go binary does no
 | `c4bbfe206` | V: `vendor_tool.py update --commit 9b5b74784…` with 25 `--path`; 1,297 files, `source_head` = target, closure unchanged (2 missing local imports), 0 `lab_change` records |
 | `0ae05e0c1` | S/G: `fork_settings_golden.json` and `q1_retrieval_goldens.json` regenerated in the lab image (`revendor_r34/core/gen_run.sh`, `--network none`); `portedPieces["ParserConfig (validation, F-b)"]` → `4950c2fb…` |
 | `eb8291bce` | Pins: C1, C3 (two cells), C2 |
+| `85de799ab`, `a71c5b8ea` | Evidence and raw logs (gates 1-6, mutants, gate-8 overrides) |
+| `06fd06ebe`, `5a008216c` | Diff review r1 F2 (C3 cell wording), gofmt |
+| `13f1e3e83` | Gate 8 evidence (merged and deployed at this commit) |
+| `cfa17941f` (main) | Records: ledger, register, rebase prompt, handover |
 
 ## 3. Results against the enumeration
 
@@ -119,3 +123,5 @@ the fork blobs at `9b5b74784`.
 - **Observed, pre-existing, not r35:** the ingestor logs "Admin server is unavailable" every 3 s: it dials
   `0.0.0.0:9381` in its own network namespace (`ragflow-go-lab_chat-stub`), while the admin shares api's namespace and
   answers api's reports (200). r35 changed no compose file.
+- **Not run:** `w1/l14_probes.sh` (no binary, compose or egress change in r35). The two main-only gate-4 failures were
+  attributed to load and not re-run in isolation; the deployed tree passed both.
