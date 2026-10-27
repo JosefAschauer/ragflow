@@ -366,7 +366,9 @@ func TestBootstrapPasswordFileLocation(t *testing.T) {
 	})
 }
 
-func TestBootstrapPasswordFileWriteFailureStillCreatesTheAdmin(t *testing.T) {
+// The password file is written before the account: a failed write refuses the
+// start and creates no row, so no superuser exists whose password nobody knows.
+func TestBootstrapPasswordFileWriteFailureRefusesTheAdmin(t *testing.T) {
 	db, base, logs := setupBootstrapTest(t)
 	// A regular file as the project base: its logs directory cannot be made.
 	blocker := filepath.Join(base, "not-a-dir")
@@ -375,16 +377,22 @@ func TestBootstrapPasswordFileWriteFailureStillCreatesTheAdmin(t *testing.T) {
 	}
 	t.Setenv(common.EnvRAGProjectBase, blocker)
 
-	if err := (&Service{}).Bootstrap(true); err != nil {
-		t.Fatalf("bootstrap: %v", err)
+	err := (&Service{}).Bootstrap(true)
+	if err == nil || err.Error() != "can't init admin: the bootstrap password file could not be written" {
+		t.Fatalf("error = %v", err)
 	}
-	user := onlySuperuser(t, db)
-	if user.Password == nil || verifiesBase64(user, "admin") {
-		t.Fatal("admin created without a random password")
+	for _, model := range []any{&entity.User{}, &entity.Tenant{}, &entity.UserTenant{}} {
+		if n := countRows(t, db, model); n != 0 {
+			t.Fatalf("%T rows = %d after a failed password file write", model, n)
+		}
 	}
 	errorsLogged := logText(logs)
 	if !strings.Contains(errorsLogged, "Failed to write the admin bootstrap password file "+filepath.Join(blocker, "logs", "admin_bootstrap_password.txt")) ||
-		!strings.Contains(errorsLogged, "is NOT recoverable: delete the account and re-run with ADMIN_DEFAULT_PASSWORD set.") {
+		!strings.Contains(errorsLogged, "and the bootstrap password file could not be written. No superuser was created: "+
+			"make the logs directory writable or set ADMIN_DEFAULT_PASSWORD, then restart.") {
+		t.Fatalf("log:\n%s", errorsLogged)
+	}
+	if strings.Contains(errorsLogged, "NOT recoverable") || strings.Contains(errorsLogged, "Added tenant") {
 		t.Fatalf("log:\n%s", errorsLogged)
 	}
 	if logs.FilterLevelExact(zap.WarnLevel).Len() != 0 {
@@ -420,12 +428,13 @@ func TestBootstrapRefusesWhenNoSuperuserIsActive(t *testing.T) {
 }
 
 // One active superuser is enough, and the configured email's row is the
-// default admin even when it is inactive: its missing tenant is backfilled.
+// default admin even when it is inactive: its missing tenant is backfilled
+// beside the owner membership it still has, which is not duplicated.
 func TestBootstrapBackfillsTheConfiguredAdminsTenant(t *testing.T) {
-	db, _, _ := setupBootstrapTest(t)
+	db, _, logs := setupBootstrapTest(t)
 	seedSuperuser(t, db, "u1", "admin@ragflow.io", "Root", "0", "1")
 	seedSuperuser(t, db, "u2", "other@example.com", "other", "1", "1")
-	// A membership without a tenant row: the fork checks the tenant row.
+	// A membership without a tenant row.
 	status := "1"
 	if err := db.Create(&entity.UserTenant{ID: "m0", UserID: "u1", TenantID: "u1", Role: "owner", InvitedBy: "u1", Status: &status}).Error; err != nil {
 		t.Fatal(err)
@@ -441,12 +450,11 @@ func TestBootstrapBackfillsTheConfiguredAdminsTenant(t *testing.T) {
 	if tenant.Name == nil || *tenant.Name != "Root\U00002018s Kingdom" {
 		t.Fatalf("tenant name = %v", tenant.Name)
 	}
-	var memberships []entity.UserTenant
-	if err := db.Where("user_id = ? AND id <> ?", "u1", "m0").Find(&memberships).Error; err != nil {
-		t.Fatal(err)
+	if n := countRows(t, db, &entity.UserTenant{}); n != 1 {
+		t.Fatalf("memberships = %d, want only m0", n)
 	}
-	if len(memberships) != 1 || memberships[0].ID == "" || memberships[0].Role != "owner" || memberships[0].TenantID != "u1" {
-		t.Fatalf("new memberships = %+v", memberships)
+	if text := logText(logs); !strings.Contains(text, "Added tenant for email: admin@ragflow.io") || strings.Contains(text, "Added owner membership") {
+		t.Fatalf("log:\n%s", text)
 	}
 	if n := countRows(t, db, &entity.Tenant{}); n != 1 {
 		t.Fatalf("tenants = %d, want only the configured admin's", n)
@@ -456,8 +464,10 @@ func TestBootstrapBackfillsTheConfiguredAdminsTenant(t *testing.T) {
 	}
 }
 
+// An existing tenant is kept as it is (even disabled), and its missing owner
+// membership is added.
 func TestBootstrapKeepsAnExistingTenant(t *testing.T) {
-	db, _, _ := setupBootstrapTest(t)
+	db, _, logs := setupBootstrapTest(t)
 	seedSuperuser(t, db, "u1", "admin@ragflow.io", "admin", "1", "1")
 	name := "kept"
 	disabled := "0"
@@ -468,11 +478,103 @@ func TestBootstrapKeepsAnExistingTenant(t *testing.T) {
 	if err := (&Service{}).Bootstrap(true); err != nil {
 		t.Fatalf("bootstrap: %v", err)
 	}
-	if n := countRows(t, db, &entity.Tenant{}); n != 1 {
-		t.Fatalf("tenants = %d", n)
+	var tenant entity.Tenant
+	if err := db.Where("id = ?", "u1").Take(&tenant).Error; err != nil || countRows(t, db, &entity.Tenant{}) != 1 {
+		t.Fatalf("tenant: %v", err)
 	}
-	if n := countRows(t, db, &entity.UserTenant{}); n != 0 {
-		t.Fatalf("memberships = %d", n)
+	if tenant.Name == nil || *tenant.Name != "kept" || tenant.Status == nil || *tenant.Status != "0" {
+		t.Fatalf("tenant changed: %+v", tenant)
+	}
+	var memberships []entity.UserTenant
+	if err := db.Find(&memberships).Error; err != nil {
+		t.Fatal(err)
+	}
+	if len(memberships) != 1 || memberships[0].ID == "" || memberships[0].Role != "owner" || memberships[0].TenantID != "u1" || memberships[0].UserID != "u1" {
+		t.Fatalf("memberships = %+v", memberships)
+	}
+	if text := logText(logs); strings.Contains(text, "Added tenant") || !strings.Contains(text, "Added owner membership of tenant u1 for email: admin@ragflow.io") {
+		t.Fatalf("log:\n%s", text)
+	}
+}
+
+func seedMembership(t *testing.T, db *gorm.DB, id, tenantID, userID, role, status string) {
+	t.Helper()
+	if err := db.Create(&entity.UserTenant{ID: id, TenantID: tenantID, UserID: userID, InvitedBy: tenantID, Role: role, Status: &status}).Error; err != nil {
+		t.Fatal(err)
+	}
+}
+
+func seedTenant(t *testing.T, db *gorm.DB, id string) {
+	t.Helper()
+	name := "kept"
+	if err := db.Create(&entity.Tenant{ID: id, Name: &name}).Error; err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The configured admin's own membership is read by (tenant_id, user_id), with
+// no status filter, as the fork's add_tenant_for_admin: whatever is missing is
+// added, and a membership under another role only is logged, not repaired.
+func TestBootstrapRepairsTheAdminsOwnerMembership(t *testing.T) {
+	for _, tc := range []struct {
+		name            string
+		tenant          bool
+		memberships     [][4]string // id, tenant, user, role
+		status          string
+		wantMemberships int64
+		wantOwnerAdded  bool
+		wantTenantAdded bool
+		wantRoleLog     string
+	}{
+		{name: "C2 nothing", wantMemberships: 1, wantOwnerAdded: true, wantTenantAdded: true},
+		{name: "C5 everything", tenant: true, memberships: [][4]string{{"m1", "u1", "u1", "owner"}}, wantMemberships: 1},
+		{name: "C7 owner membership disabled", tenant: true, memberships: [][4]string{{"m1", "u1", "u1", "owner"}}, status: "0", wantMemberships: 1},
+		{name: "C8 another user's membership of the admin's tenant", tenant: true, memberships: [][4]string{{"m1", "u1", "u2", "normal"}}, wantMemberships: 2, wantOwnerAdded: true},
+		{name: "C9 the admin's membership of another tenant", tenant: true, memberships: [][4]string{{"m1", "t9", "u1", "owner"}}, wantMemberships: 2, wantOwnerAdded: true},
+		{name: "C4 another role only", tenant: true, memberships: [][4]string{{"m1", "u1", "u1", "normal"}, {"m2", "u1", "u1", "normal"}, {"m3", "u1", "u1", "admin"}}, wantMemberships: 3,
+			wantRoleLog: "Admin admin@ragflow.io has no 'owner' membership of its own tenant u1 (found roles: ['admin', 'normal']); fix the user_tenant row manually."},
+		{name: "C4 owner beside another role", tenant: true, memberships: [][4]string{{"m1", "u1", "u1", "normal"}, {"m2", "u1", "u1", "owner"}}, wantMemberships: 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			db, _, logs := setupBootstrapTest(t)
+			seedSuperuser(t, db, "u1", "admin@ragflow.io", "admin", "1", "1")
+			if tc.tenant {
+				seedTenant(t, db, "u1")
+			}
+			status := tc.status
+			if status == "" {
+				status = "1"
+			}
+			for _, m := range tc.memberships {
+				seedMembership(t, db, m[0], m[1], m[2], m[3], status)
+			}
+
+			if err := (&Service{}).Bootstrap(true); err != nil {
+				t.Fatalf("bootstrap: %v", err)
+			}
+			if n := countRows(t, db, &entity.UserTenant{}); n != tc.wantMemberships {
+				t.Fatalf("memberships = %d, want %d", n, tc.wantMemberships)
+			}
+			if n := countRows(t, db, &entity.Tenant{}); n != 1 {
+				t.Fatalf("tenants = %d", n)
+			}
+			if tc.wantOwnerAdded {
+				var owner entity.UserTenant
+				if err := db.Where("tenant_id = ? AND user_id = ? AND role = ?", "u1", "u1", "owner").Take(&owner).Error; err != nil {
+					t.Fatalf("owner membership: %v", err)
+				}
+			}
+			text := logText(logs)
+			if strings.Contains(text, "Added owner membership") != tc.wantOwnerAdded || strings.Contains(text, "Added tenant") != tc.wantTenantAdded {
+				t.Fatalf("log:\n%s", text)
+			}
+			if tc.wantRoleLog == "" && strings.Contains(text, "has no 'owner' membership") {
+				t.Fatalf("role log for an owner membership:\n%s", text)
+			}
+			if tc.wantRoleLog != "" && !strings.Contains(text, tc.wantRoleLog) {
+				t.Fatalf("log:\n%s\nwant %s", text, tc.wantRoleLog)
+			}
+		})
 	}
 }
 
@@ -652,10 +754,12 @@ func TestBootstrapPasswordFileFailedReplaceLeavesNoTemporaryFile(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := (&Service{}).Bootstrap(true); err != nil {
-		t.Fatalf("bootstrap: %v", err)
+	if err := (&Service{}).Bootstrap(true); err == nil {
+		t.Fatal("bootstrap succeeded without its password file")
 	}
-	onlySuperuser(t, db)
+	if n := countRows(t, db, &entity.User{}); n != 0 {
+		t.Fatalf("users = %d after a failed password file write", n)
+	}
 	if !strings.Contains(logText(logs), "Failed to write the admin bootstrap password file "+path) {
 		t.Fatalf("log:\n%s", logText(logs))
 	}
@@ -723,8 +827,9 @@ func TestBootstrapPasswordFileSyncsItsDirectory(t *testing.T) {
 	}
 }
 
-// User, tenant and membership are created in one transaction: a failed tenant
-// step leaves no superuser, so the next start creates one and writes its file.
+// User, tenant and membership are created in one transaction after the
+// password file: a failed tenant step leaves no superuser and a file whose
+// password belongs to no account, and the next start replaces both.
 func TestBootstrapTenantFailureLeavesNoSuperuser(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
@@ -752,17 +857,22 @@ func TestBootstrapTenantFailureLeavesNoSuperuser(t *testing.T) {
 					t.Fatalf("%T rows = %d after a failed tenant step", model, n)
 				}
 			}
-			if _, err := os.Stat(path); !os.IsNotExist(err) {
-				t.Fatalf("password file written for a failed start: %v", err)
+			first := readGeneratedPassword(t, path)
+			if text := logText(logs); strings.Contains(text, "Added tenant for email") || strings.Contains(text, "Added owner membership") {
+				t.Fatalf("rows logged as added for a failed start:\n%s", text)
 			}
-			if strings.Contains(logText(logs), "Added tenant for email") {
-				t.Fatal("tenant logged as added for a failed start")
+			if logs.FilterLevelExact(zap.WarnLevel).Len() != 0 {
+				t.Fatal("success warning logged for a failed start")
 			}
 
 			if err := (&Service{}).Bootstrap(true); err != nil {
 				t.Fatalf("next start: %v", err)
 			}
-			if !verifiesBase64(onlySuperuser(t, db), readGeneratedPassword(t, path)) {
+			second := readGeneratedPassword(t, path)
+			if second == first {
+				t.Fatal("the next start kept the failed start's password")
+			}
+			if !verifiesBase64(onlySuperuser(t, db), second) {
 				t.Fatal("stored hash does not verify base64(<file password>)")
 			}
 		})
@@ -895,5 +1005,40 @@ func TestAdminEnvironmentsListTheSuperuserEmailButNoPassword(t *testing.T) {
 				t.Fatalf("listing exposes a password: %s", listed)
 			}
 		})
+	}
+}
+
+// A refused insert of the tenant or the membership rolls the whole start back.
+func TestBootstrapRefusedInsertLeavesNoSuperuser(t *testing.T) {
+	for _, table := range []string{"tenant", "user_tenant"} {
+		t.Run(table, func(t *testing.T) {
+			db, _, _ := setupBootstrapTest(t)
+			if err := db.Exec("CREATE TRIGGER refuse_insert BEFORE INSERT ON " + table + " BEGIN SELECT RAISE(ABORT, 'refused'); END").Error; err != nil {
+				t.Fatal(err)
+			}
+			err := (&Service{}).Bootstrap(true)
+			if err == nil || !strings.HasPrefix(err.Error(), "failed to add tenant for admin: ") {
+				t.Fatalf("error = %v", err)
+			}
+			for _, model := range []any{&entity.User{}, &entity.Tenant{}, &entity.UserTenant{}} {
+				if n := countRows(t, db, model); n != 0 {
+					t.Fatalf("%T rows = %d after a refused insert", model, n)
+				}
+			}
+		})
+	}
+}
+
+// C6: with the tenant in place, a failed membership read stops the start.
+func TestBootstrapRefusesOnAMembershipLookupError(t *testing.T) {
+	db, _, _ := setupBootstrapTest(t)
+	seedSuperuser(t, db, "u1", "admin@ragflow.io", "admin", "1", "1")
+	seedTenant(t, db, "u1")
+	if err := db.Migrator().DropTable(&entity.UserTenant{}); err != nil {
+		t.Fatal(err)
+	}
+	err := (&Service{}).Bootstrap(true)
+	if err == nil || !strings.HasPrefix(err.Error(), "failed to read the default admin's membership: ") {
+		t.Fatalf("error = %v", err)
 	}
 }
