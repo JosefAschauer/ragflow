@@ -1,0 +1,88 @@
+test_s1_lookup_is_the_same_under_two_hash_seeds (test_prodbug_synonym_order.SynonymOrderTests.test_s1_lookup_is_the_same_under_two_hash_seeds) ... ok
+test_s2_lookup_equals_the_wordnet_order_golden (test_prodbug_synonym_order.SynonymOrderTests.test_s2_lookup_equals_the_wordnet_order_golden) ... /sidecar/vendor/common/doc_store/es_conn_base.py:27: DeprecationWarning: Importing from the 'elasticsearch.client' module is deprecated. Instead use 'elasticsearch' module for importing the client.
+  from elasticsearch.client import IndicesClient
+/sidecar/vendor/rag/utils/azure_spn_conn.py:29: DeprecationWarning: AZURE_GERMANY is deprecated. Microsoft Cloud Germany was closed on October 29th, 2021.
+  "germany": AzureAuthorityHosts.AZURE_GERMANY,
+/lab-python/lib/python3.13/site-packages/peewee.py:281: DeprecationWarning: "db_table" has been deprecated in favor of "table_name" for Models.
+  warnings.warn(s, DeprecationWarning)
+[92m14:56:00 - LiteLLM:WARNING[0m: get_model_cost_map.py:271 - LiteLLM: Failed to fetch remote model cost map from https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json: [Errno -3] Temporary failure in name resolution. Falling back to local backup.
+WARNING:LiteLLM:LiteLLM: Failed to fetch remote model cost map from https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json: [Errno -3] Temporary failure in name resolution. Falling back to local backup.
+/lab-python/lib/python3.13/site-packages/xgboost/compat.py:105: UserWarning: pkg_resources is deprecated as an API. See https://setuptools.pypa.io/en/latest/pkg_resources.html. The pkg_resources package is slated for removal as early as 2025-11-30. Refrain from using this package or pin to Setuptools<81.
+  import pkg_resources
+/lab-python/lib/python3.13/site-packages/pkg_resources/__init__.py:3146: DeprecationWarning: Deprecated call to `pkg_resources.declare_namespace('ruamel')`.
+Implementing implicit namespace packages (as specified in PEP 420) is preferred to `pkg_resources.declare_namespace`. See https://setuptools.pypa.io/en/latest/references/keywords.html#keyword-namespace-packages
+  declare_namespace(pkg)
+/lab-python/lib/python3.13/site-packages/pkg_resources/__init__.py:3146: DeprecationWarning: Deprecated call to `pkg_resources.declare_namespace('sphinxcontrib')`.
+Implementing implicit namespace packages (as specified in PEP 420) is preferred to `pkg_resources.declare_namespace`. See https://setuptools.pypa.io/en/latest/references/keywords.html#keyword-namespace-packages
+  declare_namespace(pkg)
+/sidecar/vendor/deepdoc/parser/mineru_parser.py:147: BeartypeDecorHintPep585DeprecationWarning: PEP 484 type hint typing.Callable deprecated by PEP 585. This hint is scheduled for removal in the first Python version released after October 5th, 2025. To resolve this, import this hint from "beartype.typing" rather than "typing". For further commentary and alternatives, see also:
+    https://beartype.readthedocs.io/en/latest/api_roar/#pep-585-deprecations
+  class MinerUParser(RAGFlowPdfParser):
+/sidecar/vendor/deepdoc/parser/mineru_parser.py:147: BeartypeDecorHintPep585DeprecationWarning: Method deepdoc.parser.mineru_parser.MinerUParser._run_mineru() parameter "callback" PEP 484 type hint typing.Callable deprecated by PEP 585. This hint is scheduled for removal in the first Python version released after October 5th, 2025. To resolve this, import this hint from "beartype.typing" rather than "typing". For further commentary and alternatives, see also:
+    https://beartype.readthedocs.io/en/latest/api_roar/#pep-585-deprecations
+  class MinerUParser(RAGFlowPdfParser):
+/sidecar/vendor/deepdoc/parser/mineru_parser.py:147: BeartypeDecorHintPep585DeprecationWarning: PEP 484 type hint typing.Callable deprecated by PEP 585. This hint is scheduled for removal in the first Python version released after October 5th, 2025. To resolve this, import this hint from "beartype.typing" rather than "typing". For further commentary and alternatives, see also:
+    https://beartype.readthedocs.io/en/latest/api_roar/#pep-585-deprecations
+  class MinerUParser(RAGFlowPdfParser):
+/sidecar/vendor/deepdoc/parser/mineru_parser.py:147: BeartypeDecorHintPep585DeprecationWarning: PEP 484 type hint typing.Callable deprecated by PEP 585. This hint is scheduled for removal in the first Python version released after October 5th, 2025. To resolve this, import this hint from "beartype.typing" rather than "typing". For further commentary and alternatives, see also:
+    https://beartype.readthedocs.io/en/latest/api_roar/#pep-585-deprecations
+  class MinerUParser(RAGFlowPdfParser):
+/sidecar/vendor/deepdoc/parser/mineru_parser.py:147: BeartypeDecorHintPep585DeprecationWarning: PEP 484 type hint typing.Callable deprecated by PEP 585. This hint is scheduled for removal in the first Python version released after October 5th, 2025. To resolve this, import this hint from "beartype.typing" rather than "typing". For further commentary and alternatives, see also:
+    https://beartype.readthedocs.io/en/latest/api_roar/#pep-585-deprecations
+  class MinerUParser(RAGFlowPdfParser):
+/sidecar/vendor/deepdoc/parser/opendataloader_parser.py:86: BeartypeDecorHintPep585DeprecationWarning: Generator factory function deepdoc.parser.opendataloader_parser._iter_elements() return PEP 484 type hint typing.Iterable[dict] deprecated by PEP 585. This hint is scheduled for removal in the first Python version released after October 5th, 2025. To resolve this, import this hint from "beartype.typing" rather than "typing". For further commentary and alternatives, see also:
+    https://beartype.readthedocs.io/en/latest/api_roar/#pep-585-deprecations
+  def _iter_elements(node: Any) -> Iterable[dict]:
+/sidecar/vendor/deepdoc/parser/opendataloader_parser.py:331: BeartypeDecorHintPep585DeprecationWarning: PEP 484 type hint typing.Callable deprecated by PEP 585. This hint is scheduled for removal in the first Python version released after October 5th, 2025. To resolve this, import this hint from "beartype.typing" rather than "typing". For further commentary and alternatives, see also:
+    https://beartype.readthedocs.io/en/latest/api_roar/#pep-585-deprecations
+  class OpenDataLoaderParser(RAGFlowPdfParser):
+/sidecar/vendor/deepdoc/parser/paddleocr_parser.py:112: BeartypeDecorHintPep585DeprecationWarning: PEP 484 type hint typing.Tuple[float, float] deprecated by PEP 585. This hint is scheduled for removal in the first Python version released after October 5th, 2025. To resolve this, import this hint from "beartype.typing" rather than "typing". For further commentary and alternatives, see also:
+    https://beartype.readthedocs.io/en/latest/api_roar/#pep-585-deprecations
+  class PaddleOCRVLConfig:
+/sidecar/vendor/deepdoc/parser/paddleocr_parser.py:112: BeartypeDecorHintPep585DeprecationWarning: Method deepdoc.parser.paddleocr_parser.PaddleOCRVLConfig.__init__() parameter "layout_unclip_ratio" PEP 484 type hint typing.Tuple[float, float] deprecated by PEP 585. This hint is scheduled for removal in the first Python version released after October 5th, 2025. To resolve this, import this hint from "beartype.typing" rather than "typing". For further commentary and alternatives, see also:
+    https://beartype.readthedocs.io/en/latest/api_roar/#pep-585-deprecations
+  class PaddleOCRVLConfig:
+/sidecar/vendor/deepdoc/parser/paddleocr_parser.py:112: BeartypeDecorHintPep585DeprecationWarning: PEP 484 type hint typing.List[str] deprecated by PEP 585. This hint is scheduled for removal in the first Python version released after October 5th, 2025. To resolve this, import this hint from "beartype.typing" rather than "typing". For further commentary and alternatives, see also:
+    https://beartype.readthedocs.io/en/latest/api_roar/#pep-585-deprecations
+  class PaddleOCRVLConfig:
+/sidecar/vendor/deepdoc/parser/paddleocr_parser.py:112: BeartypeDecorHintPep585DeprecationWarning: Method deepdoc.parser.paddleocr_parser.PaddleOCRVLConfig.__init__() parameter "markdown_ignore_labels" PEP 484 type hint typing.List[str] deprecated by PEP 585. This hint is scheduled for removal in the first Python version released after October 5th, 2025. To resolve this, import this hint from "beartype.typing" rather than "typing". For further commentary and alternatives, see also:
+    https://beartype.readthedocs.io/en/latest/api_roar/#pep-585-deprecations
+  class PaddleOCRVLConfig:
+/sidecar/vendor/deepdoc/parser/paddleocr_parser.py:203: BeartypeDecorHintPep585DeprecationWarning: PEP 484 type hint typing.Callable[[float, str], NoneType] deprecated by PEP 585. This hint is scheduled for removal in the first Python version released after October 5th, 2025. To resolve this, import this hint from "beartype.typing" rather than "typing". For further commentary and alternatives, see also:
+    https://beartype.readthedocs.io/en/latest/api_roar/#pep-585-deprecations
+  class PaddleOCRParser(RAGFlowPdfParser):
+/sidecar/vendor/deepdoc/parser/paddleocr_parser.py:203: BeartypeDecorHintPep585DeprecationWarning: Method deepdoc.parser.paddleocr_parser.PaddleOCRParser.parse_pdf() parameter "callback" PEP 484 type hint typing.Callable[[float, str], NoneType] deprecated by PEP 585. This hint is scheduled for removal in the first Python version released after October 5th, 2025. To resolve this, import this hint from "beartype.typing" rather than "typing". For further commentary and alternatives, see also:
+    https://beartype.readthedocs.io/en/latest/api_roar/#pep-585-deprecations
+  class PaddleOCRParser(RAGFlowPdfParser):
+/sidecar/vendor/deepdoc/parser/paddleocr_parser.py:203: BeartypeDecorHintPep585DeprecationWarning: PEP 484 type hint typing.Callable[[float, str], NoneType] deprecated by PEP 585. This hint is scheduled for removal in the first Python version released after October 5th, 2025. To resolve this, import this hint from "beartype.typing" rather than "typing". For further commentary and alternatives, see also:
+    https://beartype.readthedocs.io/en/latest/api_roar/#pep-585-deprecations
+  class PaddleOCRParser(RAGFlowPdfParser):
+/sidecar/vendor/deepdoc/parser/paddleocr_parser.py:203: BeartypeDecorHintPep585DeprecationWarning: PEP 484 type hint typing.Callable[[float, str], NoneType] deprecated by PEP 585. This hint is scheduled for removal in the first Python version released after October 5th, 2025. To resolve this, import this hint from "beartype.typing" rather than "typing". For further commentary and alternatives, see also:
+    https://beartype.readthedocs.io/en/latest/api_roar/#pep-585-deprecations
+  class PaddleOCRParser(RAGFlowPdfParser):
+/sidecar/vendor/deepdoc/parser/paddleocr_parser.py:203: BeartypeDecorHintPep585DeprecationWarning: PEP 484 type hint typing.Callable[[float, str], NoneType] deprecated by PEP 585. This hint is scheduled for removal in the first Python version released after October 5th, 2025. To resolve this, import this hint from "beartype.typing" rather than "typing". For further commentary and alternatives, see also:
+    https://beartype.readthedocs.io/en/latest/api_roar/#pep-585-deprecations
+  class PaddleOCRParser(RAGFlowPdfParser):
+/sidecar/vendor/deepdoc/parser/somark_parser.py:115: BeartypeDecorHintPep585DeprecationWarning: PEP 484 type hint typing.Callable deprecated by PEP 585. This hint is scheduled for removal in the first Python version released after October 5th, 2025. To resolve this, import this hint from "beartype.typing" rather than "typing". For further commentary and alternatives, see also:
+    https://beartype.readthedocs.io/en/latest/api_roar/#pep-585-deprecations
+  class SoMarkParser(RAGFlowPdfParser):
+/sidecar/vendor/deepdoc/parser/somark_parser.py:115: BeartypeDecorHintPep585DeprecationWarning: PEP 484 type hint typing.Callable deprecated by PEP 585. This hint is scheduled for removal in the first Python version released after October 5th, 2025. To resolve this, import this hint from "beartype.typing" rather than "typing". For further commentary and alternatives, see also:
+    https://beartype.readthedocs.io/en/latest/api_roar/#pep-585-deprecations
+  class SoMarkParser(RAGFlowPdfParser):
+/sidecar/vendor/deepdoc/parser/somark_parser.py:115: BeartypeDecorHintPep585DeprecationWarning: PEP 484 type hint typing.Callable deprecated by PEP 585. This hint is scheduled for removal in the first Python version released after October 5th, 2025. To resolve this, import this hint from "beartype.typing" rather than "typing". For further commentary and alternatives, see also:
+    https://beartype.readthedocs.io/en/latest/api_roar/#pep-585-deprecations
+  class SoMarkParser(RAGFlowPdfParser):
+WARNING:root:Redis can't be connected. Error: 'host'
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+ok
+test_s3_the_token_is_never_returned_and_dictionary_hits_keep_file_order (test_prodbug_synonym_order.SynonymOrderTests.test_s3_the_token_is_never_returned_and_dictionary_hits_keep_file_order) ... WARNING:root:Realtime synonym is disabled, since no redis connection.
+ok
+test_s4_highlight_keywords_are_the_same_under_two_hash_seeds (test_prodbug_synonym_order.SynonymOrderTests.test_s4_highlight_keywords_are_the_same_under_two_hash_seeds) ... WARNING:root:Realtime synonym is disabled, since no redis connection.
+ok
+test_s5_highlight_marking_follows_keyword_order (test_prodbug_synonym_order.SynonymOrderTests.test_s5_highlight_marking_follows_keyword_order) ... ok
+test_s6_the_recomputation_tool_reproduces_highlights_and_checks_the_seed (test_prodbug_synonym_order.SynonymOrderTests.test_s6_the_recomputation_tool_reproduces_highlights_and_checks_the_seed) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 321.769s
+
+OK

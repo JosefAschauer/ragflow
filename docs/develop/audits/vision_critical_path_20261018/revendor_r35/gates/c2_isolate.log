@@ -1,0 +1,6 @@
+test_pdf_renderer_child_runs_under_isolate (test_canonical_index_vision.LabRuntimeTests.test_pdf_renderer_child_runs_under_isolate) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 43.849s
+
+OK

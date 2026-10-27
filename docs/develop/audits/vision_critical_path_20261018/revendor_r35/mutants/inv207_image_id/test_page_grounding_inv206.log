@@ -1,0 +1,19 @@
+============================= test session starts ==============================
+platform linux -- Python 3.13.11, pytest-9.0.2, pluggy-1.6.0
+rootdir: /tmp/v
+configfile: pyproject.toml
+plugins: Faker-40.27.0, anyio-4.12.1, hypothesis-6.150.1, xdist-3.8.0, asyncio-1.4.0, langsmith-0.12.1
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collected 7 items
+
+test/unit_test/rag/nlp/test_page_grounding_inv206.py .F.....             [100%]
+
+=================================== FAILURES ===================================
+_______________ test_the_box_names_the_image_it_was_measured_on ________________
+test/unit_test/rag/nlp/test_page_grounding_inv206.py:83: in test_the_box_names_the_image_it_was_measured_on
+    assert out[0]["payload"]["grounded_image_id"] == "kb1-pageimage"
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'grounded_image_id'
+=========================== short test summary info ============================
+FAILED test/unit_test/rag/nlp/test_page_grounding_inv206.py::test_the_box_names_the_image_it_was_measured_on
+========================= 1 failed, 6 passed in 17.03s =========================

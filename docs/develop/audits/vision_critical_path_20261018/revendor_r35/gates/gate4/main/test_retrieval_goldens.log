@@ -1,0 +1,72 @@
+test_case_names_are_unique (test_retrieval_goldens.CommittedGoldenTests.test_case_names_are_unique) ... ok
+test_committed_goldens_cover_the_required_rows (test_retrieval_goldens.CommittedGoldenTests.test_committed_goldens_cover_the_required_rows) ... ok
+test_dataset_rows_are_listed_in_primary_key_order (test_retrieval_goldens.CommittedGoldenTests.test_dataset_rows_are_listed_in_primary_key_order) ... ok
+test_empty_question_answers_before_later_checks (test_retrieval_goldens.CommittedGoldenTests.test_empty_question_answers_before_later_checks) ... ok
+test_every_reachable_lookup_error_site_is_pinned (test_retrieval_goldens.CommittedGoldenTests.test_every_reachable_lookup_error_site_is_pinned) ... ok
+test_exact_flags_and_notes (test_retrieval_goldens.CommittedGoldenTests.test_exact_flags_and_notes) ... ok
+test_fixture_copies_equal_the_inventory_probe_copies (test_retrieval_goldens.CommittedGoldenTests.test_fixture_copies_equal_the_inventory_probe_copies) ... skipped 'the audit directory is outside this checkout (lab mount)'
+test_fixture_copies_match_their_provenance (test_retrieval_goldens.CommittedGoldenTests.test_fixture_copies_match_their_provenance) ... ok
+test_list_vision_retrieval_id_answers_text_only (test_retrieval_goldens.CommittedGoldenTests.test_list_vision_retrieval_id_answers_text_only) ... ok
+test_no_unmapped_crossing (test_retrieval_goldens.CommittedGoldenTests.test_no_unmapped_crossing) ... ok
+test_vision_settings_are_the_primary_key_first_datasets (test_retrieval_goldens.CommittedGoldenTests.test_vision_settings_are_the_primary_key_first_datasets) ... ok
+test_visual_graph_goldens_pin_the_expansion_and_the_document_scope (test_retrieval_goldens.CommittedGoldenTests.test_visual_graph_goldens_pin_the_expansion_and_the_document_scope) ... ok
+test_goldens_are_what_the_vendored_route_answers (test_retrieval_goldens.RetrievalGoldenTests.test_goldens_are_what_the_vendored_route_answers) ... FAIL
+
+======================================================================
+FAIL: test_goldens_are_what_the_vendored_route_answers (test_retrieval_goldens.RetrievalGoldenTests.test_goldens_are_what_the_vendored_route_answers)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_retrieval_goldens.py", line 184, in test_goldens_are_what_the_vendored_route_answers
+    self.assertEqual(proc.returncode, 0, "%s: %s" % (label, err.read().decode(errors="replace")[-3000:]))
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: -9 != 0 : reverse: m is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+ERROR:root:Unhandled exception during request
+Traceback (most recent call last):
+  File "/sidecar/vendor/api/apps/restful_apis/chunk_api.py", line 570, in retrieval_test
+    ranks = await settings.retriever.retrieval(
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<17 lines>...
+    )
+    ^
+  File "/sidecar/vendor/common/liveness.py", line 59, in wrapper
+    return await fn(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/rag/nlp/search.py", line 2653, in retrieval
+    vision_parser_config, vision_bundle, vision_sparse_model = await self._resolve_vision_context(kb_ids)
+                                                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/rag/nlp/search.py", line 482, in _resolve_vision_context
+    raise VisionSettingsConflict(
+    ...<3 lines>...
+    )
+rag.nlp.search.VisionSettingsConflict: The selected datasets cannot be searched together: their Vision RAG settings differ (vision models ['jina-clip-v2@default@Jina', 'jinaai/jina-embeddings-v4@default@HuggingFace'], sparse modes ['sentence_transformers'], sparse models ['naver/splade-v3-distilbert']). Use datasets with the same vision settings.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+
+
+----------------------------------------------------------------------
+Ran 13 tests in 97.953s
+
+FAILED (failures=1, skipped=1)

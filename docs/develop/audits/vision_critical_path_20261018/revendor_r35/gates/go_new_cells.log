@@ -1,0 +1,207 @@
+[0;32m=== RAGFlow Go Server Build Script ===[0m
+
+[1;33m>>> Checking go dependencies[0m
+✓ Required tools are available
+
+[1;33m>>> Checking ONNX Runtime version consistency[0m
+[0;32m✓ ONNX Runtime native version consistent: 1.29.0[0m
+
+[1;33m>>> Running Go tests[0m
+check if the cl100k_base BPE table exists at /src/ragflow_deps/cl100k_base.tiktoken
+  cl100k_base.tiktoken → /src/ragflow_deps/cl100k_base.tiktoken (already present)
+
+[1;33m>>> Checking office_oxide native library[0m
+check if dep office_oxide exists in /home/alice/ragflow-native-libs/office_oxide or /opt/ragflow-native-libs/office_oxide
+  office_oxide → /home/alice/ragflow-native-libs/office_oxide (user cache)
+✓ office_oxide v0.1.12 native library found at /home/alice/ragflow-native-libs/office_oxide
+check if dep pdfium-static exists in /home/alice/ragflow-native-libs/pdfium-static or /opt/ragflow-native-libs/pdfium-static
+  pdfium-static → /home/alice/ragflow-native-libs/pdfium-static (user cache)
+  pdfium (static) → /home/alice/ragflow-native-libs/pdfium-static
+check if dep pdf_oxide exists in /home/alice/ragflow-native-libs/pdf_oxide or /opt/ragflow-native-libs/pdf_oxide
+  pdf_oxide → /home/alice/ragflow-native-libs/pdf_oxide (user cache)
+  pdf_oxide (static) → /home/alice/ragflow-native-libs/pdf_oxide
+check if dep onnxruntime exists in /home/alice/ragflow-native-libs/onnxruntime or /opt/ragflow-native-libs/onnxruntime
+  onnxruntime → /home/alice/ragflow-native-libs/onnxruntime (user cache)
+  (no local onnxruntime-v1.29.0-linux-x86_64.zip; skipping sha256 check — CI seed assumed authoritative)
+✓ onnxruntime v1.29.0 static lib verified under /home/alice/ragflow-native-libs/onnxruntime/static_lib
+  onnxruntime (static) → /home/alice/ragflow-native-libs/onnxruntime/static_lib
+CGO_CFLAGS:   -I/home/alice/ragflow-native-libs/office_oxide/include/office_oxide_c
+CGO_LDFLAGS:  /home/alice/ragflow-native-libs/office_oxide/lib/v0.1.12/liboffice_oxide.a /home/alice/ragflow-native-libs/pdfium-static/lib/libpdfium.a             /home/alice/ragflow-native-libs/pdfium-static/lib/libc++.a             /home/alice/ragflow-native-libs/pdfium-static/lib/libc++abi.a             -fuse-ld=lld -Wl,--allow-multiple-definition /home/alice/ragflow-native-libs/pdf_oxide/lib/linux_amd64/v0.3.73/libpdf_oxide.a -Wl,--undefined=OrtGetApiBase -Wl,--dynamic-list=/src/.cache/ort_dynamic_list.txt  /home/alice/ragflow-native-libs/onnxruntime/static_lib/v1.29.0-2da6c6ac8165a16e/libonnxruntime.a -lstdc++ -lm -lpthread -ldl -lrt -lgcc_s -lutil -lc
+=== RUN   TestNeighbourFetchIsCheckedAfterTheRead
+=== RUN   TestNeighbourFetchIsCheckedAfterTheRead/in_scope
+=== RUN   TestNeighbourFetchIsCheckedAfterTheRead/numbers_survive_the_re-encoding
+=== RUN   TestNeighbourFetchIsCheckedAfterTheRead/another_document,_unrestricted
+=== RUN   TestNeighbourFetchIsCheckedAfterTheRead/payload_without_kb_id
+=== RUN   TestNeighbourFetchIsCheckedAfterTheRead/no_payload
+=== RUN   TestNeighbourFetchIsCheckedAfterTheRead/empty
+=== RUN   TestNeighbourFetchIsCheckedAfterTheRead/foreign_dataset
+=== RUN   TestNeighbourFetchIsCheckedAfterTheRead/same_dataset,_document_excluded
+=== RUN   TestNeighbourFetchIsCheckedAfterTheRead/payload_without_doc_id,_restricted
+--- PASS: TestNeighbourFetchIsCheckedAfterTheRead (0.09s)
+    --- PASS: TestNeighbourFetchIsCheckedAfterTheRead/in_scope (0.01s)
+    --- PASS: TestNeighbourFetchIsCheckedAfterTheRead/numbers_survive_the_re-encoding (0.01s)
+    --- PASS: TestNeighbourFetchIsCheckedAfterTheRead/another_document,_unrestricted (0.01s)
+    --- PASS: TestNeighbourFetchIsCheckedAfterTheRead/payload_without_kb_id (0.01s)
+    --- PASS: TestNeighbourFetchIsCheckedAfterTheRead/no_payload (0.01s)
+    --- PASS: TestNeighbourFetchIsCheckedAfterTheRead/empty (0.01s)
+    --- PASS: TestNeighbourFetchIsCheckedAfterTheRead/foreign_dataset (0.01s)
+    --- PASS: TestNeighbourFetchIsCheckedAfterTheRead/same_dataset,_document_excluded (0.01s)
+    --- PASS: TestNeighbourFetchIsCheckedAfterTheRead/payload_without_doc_id,_restricted (0.01s)
+=== RUN   TestPageFrameReachesTheWorker
+=== RUN   TestPageFrameReachesTheWorker/unrestricted:_verbatim
+=== RUN   TestPageFrameReachesTheWorker/restricted:_frame_intact,_other_documents_removed
+--- PASS: TestPageFrameReachesTheWorker (0.02s)
+    --- PASS: TestPageFrameReachesTheWorker/unrestricted:_verbatim (0.01s)
+    --- PASS: TestPageFrameReachesTheWorker/restricted:_frame_intact,_other_documents_removed (0.01s)
+PASS
+ok  	ragflow/internal/forkquery	0.121s
+=== RUN   TestVisionUpsertChecks
+=== RUN   TestVisionUpsertChecks/refuses_region_image_empty
+=== RUN   TestVisionUpsertChecks/refuses_structural_region_chunk_id_bare_chunk
+=== RUN   TestVisionUpsertChecks/refuses_available_missing
+=== RUN   TestVisionUpsertChecks/refuses_region_page_past_the_range
+=== RUN   TestVisionUpsertChecks/refuses_region_display_image
+=== RUN   TestVisionUpsertChecks/refuses_structural_page_in_range_but_not_its_own
+=== RUN   TestVisionUpsertChecks/refuses_chunk_id_as_point
+=== RUN   TestVisionUpsertChecks/refuses_structural_two_chunks
+=== RUN   TestVisionUpsertChecks/refuses_foreign_document
+=== RUN   TestVisionUpsertChecks/refuses_text_lexical_vector
+=== RUN   TestVisionUpsertChecks/refuses_missing_dense_vector
+=== RUN   TestVisionUpsertChecks/refuses_page_image_of_another_kb
+=== RUN   TestVisionUpsertChecks/refuses_structural_display_image
+=== RUN   TestVisionUpsertChecks/refuses_structural_foreign_chunk
+=== RUN   TestVisionUpsertChecks/refuses_page_below_range
+=== RUN   TestVisionUpsertChecks/refuses_page_is_a_string
+=== RUN   TestVisionUpsertChecks/refuses_source_chunk_foreign
+=== RUN   TestVisionUpsertChecks/refuses_page_image_of_another_unit
+=== RUN   TestVisionUpsertChecks/refuses_payload_id_of_another_unit
+=== RUN   TestVisionUpsertChecks/refuses_page_of_another_unit
+=== RUN   TestVisionUpsertChecks/refuses_page_scope_region
+=== RUN   TestVisionUpsertChecks/refuses_region_image_missing
+=== RUN   TestVisionUpsertChecks/refuses_region_page_above_range
+=== RUN   TestVisionUpsertChecks/refuses_foreign_vector_name
+=== RUN   TestVisionUpsertChecks/refuses_region_chunk_id_field
+=== RUN   TestVisionUpsertChecks/refuses_structural_region_chunk_id_other_block
+=== RUN   TestVisionUpsertChecks/refuses_page_above_range
+=== RUN   TestVisionUpsertChecks/refuses_two_pages
+=== RUN   TestVisionUpsertChecks/refuses_structural_page_past_range
+=== RUN   TestVisionUpsertChecks/refuses_structural_scope_page
+=== RUN   TestVisionUpsertChecks/refuses_region_scope_page
+=== RUN   TestVisionUpsertChecks/refuses_page_image_arbitrary
+=== RUN   TestVisionUpsertChecks/refuses_structural_out_of_range_forged_in_range
+=== RUN   TestVisionUpsertChecks/refuses_region_page_zero
+=== RUN   TestVisionUpsertChecks/refuses_missing_late_vector
+=== RUN   TestVisionUpsertChecks/refuses_vector_not_an_object
+=== RUN   TestVisionUpsertChecks/refuses_structural_without_image
+=== RUN   TestVisionUpsertChecks/refuses_payload_id_empty
+=== RUN   TestVisionUpsertChecks/refuses_page_not_a_list
+=== RUN   TestVisionUpsertChecks/refuses_source_chunks_not_a_list
+=== RUN   TestVisionUpsertChecks/refuses_source_chunk_number
+=== RUN   TestVisionUpsertChecks/refuses_structural_out_of_range_page
+=== RUN   TestVisionUpsertChecks/refuses_region_page_of_another_chunk's_page
+=== RUN   TestVisionUpsertChecks/refuses_payload_id_missing
+=== RUN   TestVisionUpsertChecks/refuses_available_0
+=== RUN   TestVisionUpsertChecks/refuses_region_image_of_the_chunk's_neighbour
+=== RUN   TestVisionUpsertChecks/refuses_structural_region_chunk_id_missing
+=== RUN   TestVisionUpsertChecks/refuses_page_display_image
+=== RUN   TestVisionUpsertChecks/refuses_storage_id_of_another_unit
+=== RUN   TestVisionUpsertChecks/refuses_foreign_dataset
+=== RUN   TestVisionUpsertChecks/refuses_region_source_other_chunk
+=== RUN   TestVisionUpsertChecks/refuses_region_two_sources
+=== RUN   TestVisionUpsertChecks/refuses_structural_no_chunk
+=== RUN   TestVisionUpsertChecks/refuses_unit_outside_the_range
+=== RUN   TestVisionUpsertChecks/refuses_scope_missing
+=== RUN   TestVisionUpsertChecks/refuses_structural_image_arbitrary
+=== RUN   TestVisionUpsertChecks/refuses_structural_page_forged
+=== RUN   TestVisionUpsertChecks/refuses_structural_region_chunk_id_other_page
+=== RUN   TestVisionUpsertChecks/refuses_point_extra_key
+=== RUN   TestVisionUpsertChecks/refuses_point_without_payload
+=== RUN   TestVisionUpsertChecks/admits_56b636e422765104
+=== RUN   TestVisionUpsertChecks/admits_c3222c56219c3f41
+=== RUN   TestVisionUpsertChecks/admits_cdfbb2c63e7cbf98
+=== RUN   TestVisionUpsertChecks/admits_3c438993b12cc302
+=== RUN   TestVisionUpsertChecks/admits_structural_point_with_vision_crop_v
+=== RUN   TestVisionUpsertChecks/admits_page_point_with_its_vision_frame
+=== RUN   TestVisionUpsertChecks/region_unit_of_a_chunk_without_a_canonical_image
+=== RUN   TestVisionUpsertChecks/region_unit_on_the_last_page_of_the_range_but_not_its_chunk's_page
+=== RUN   TestVisionUpsertChecks/admits_an_optional_global_vector_and_a_page_without_a_rendered_image
+=== RUN   TestVisionUpsertChecks/four_points_per_request
+=== RUN   TestVisionUpsertChecks/page_and_structural_images_need_a_put_of_this_attempt
+--- PASS: TestVisionUpsertChecks (0.01s)
+    --- PASS: TestVisionUpsertChecks/refuses_region_image_empty (0.00s)
+    --- PASS: TestVisionUpsertChecks/refuses_structural_region_chunk_id_bare_chunk (0.00s)
+    --- PASS: TestVisionUpsertChecks/refuses_available_missing (0.00s)
+    --- PASS: TestVisionUpsertChecks/refuses_region_page_past_the_range (0.00s)
+    --- PASS: TestVisionUpsertChecks/refuses_region_display_image (0.00s)
+    --- PASS: TestVisionUpsertChecks/refuses_structural_page_in_range_but_not_its_own (0.00s)
+    --- PASS: TestVisionUpsertChecks/refuses_chunk_id_as_point (0.00s)
+    --- PASS: TestVisionUpsertChecks/refuses_structural_two_chunks (0.00s)
+    --- PASS: TestVisionUpsertChecks/refuses_foreign_document (0.00s)
+    --- PASS: TestVisionUpsertChecks/refuses_text_lexical_vector (0.00s)
+    --- PASS: TestVisionUpsertChecks/refuses_missing_dense_vector (0.00s)
+    --- PASS: TestVisionUpsertChecks/refuses_page_image_of_another_kb (0.00s)
+    --- PASS: TestVisionUpsertChecks/refuses_structural_display_image (0.00s)
+    --- PASS: TestVisionUpsertChecks/refuses_structural_foreign_chunk (0.00s)
+    --- PASS: TestVisionUpsertChecks/refuses_page_below_range (0.00s)
+    --- PASS: TestVisionUpsertChecks/refuses_page_is_a_string (0.00s)
+    --- PASS: TestVisionUpsertChecks/refuses_source_chunk_foreign (0.00s)
+    --- PASS: TestVisionUpsertChecks/refuses_page_image_of_another_unit (0.00s)
+    --- PASS: TestVisionUpsertChecks/refuses_payload_id_of_another_unit (0.00s)
+    --- PASS: TestVisionUpsertChecks/refuses_page_of_another_unit (0.00s)
+    --- PASS: TestVisionUpsertChecks/refuses_page_scope_region (0.00s)
+    --- PASS: TestVisionUpsertChecks/refuses_region_image_missing (0.00s)
+    --- PASS: TestVisionUpsertChecks/refuses_region_page_above_range (0.00s)
+    --- PASS: TestVisionUpsertChecks/refuses_foreign_vector_name (0.00s)
+    --- PASS: TestVisionUpsertChecks/refuses_region_chunk_id_field (0.00s)
+    --- PASS: TestVisionUpsertChecks/refuses_structural_region_chunk_id_other_block (0.00s)
+    --- PASS: TestVisionUpsertChecks/refuses_page_above_range (0.00s)
+    --- PASS: TestVisionUpsertChecks/refuses_two_pages (0.00s)
+    --- PASS: TestVisionUpsertChecks/refuses_structural_page_past_range (0.00s)
+    --- PASS: TestVisionUpsertChecks/refuses_structural_scope_page (0.00s)
+    --- PASS: TestVisionUpsertChecks/refuses_region_scope_page (0.00s)
+    --- PASS: TestVisionUpsertChecks/refuses_page_image_arbitrary (0.00s)
+    --- PASS: TestVisionUpsertChecks/refuses_structural_out_of_range_forged_in_range (0.00s)
+    --- PASS: TestVisionUpsertChecks/refuses_region_page_zero (0.00s)
+    --- PASS: TestVisionUpsertChecks/refuses_missing_late_vector (0.00s)
+    --- PASS: TestVisionUpsertChecks/refuses_vector_not_an_object (0.00s)
+    --- PASS: TestVisionUpsertChecks/refuses_structural_without_image (0.00s)
+    --- PASS: TestVisionUpsertChecks/refuses_payload_id_empty (0.00s)
+    --- PASS: TestVisionUpsertChecks/refuses_page_not_a_list (0.00s)
+    --- PASS: TestVisionUpsertChecks/refuses_source_chunks_not_a_list (0.00s)
+    --- PASS: TestVisionUpsertChecks/refuses_source_chunk_number (0.00s)
+    --- PASS: TestVisionUpsertChecks/refuses_structural_out_of_range_page (0.00s)
+    --- PASS: TestVisionUpsertChecks/refuses_region_page_of_another_chunk's_page (0.00s)
+    --- PASS: TestVisionUpsertChecks/refuses_payload_id_missing (0.00s)
+    --- PASS: TestVisionUpsertChecks/refuses_available_0 (0.00s)
+    --- PASS: TestVisionUpsertChecks/refuses_region_image_of_the_chunk's_neighbour (0.00s)
+    --- PASS: TestVisionUpsertChecks/refuses_structural_region_chunk_id_missing (0.00s)
+    --- PASS: TestVisionUpsertChecks/refuses_page_display_image (0.00s)
+    --- PASS: TestVisionUpsertChecks/refuses_storage_id_of_another_unit (0.00s)
+    --- PASS: TestVisionUpsertChecks/refuses_foreign_dataset (0.00s)
+    --- PASS: TestVisionUpsertChecks/refuses_region_source_other_chunk (0.00s)
+    --- PASS: TestVisionUpsertChecks/refuses_region_two_sources (0.00s)
+    --- PASS: TestVisionUpsertChecks/refuses_structural_no_chunk (0.00s)
+    --- PASS: TestVisionUpsertChecks/refuses_unit_outside_the_range (0.00s)
+    --- PASS: TestVisionUpsertChecks/refuses_scope_missing (0.00s)
+    --- PASS: TestVisionUpsertChecks/refuses_structural_image_arbitrary (0.00s)
+    --- PASS: TestVisionUpsertChecks/refuses_structural_page_forged (0.00s)
+    --- PASS: TestVisionUpsertChecks/refuses_structural_region_chunk_id_other_page (0.00s)
+    --- PASS: TestVisionUpsertChecks/refuses_point_extra_key (0.00s)
+    --- PASS: TestVisionUpsertChecks/refuses_point_without_payload (0.00s)
+    --- PASS: TestVisionUpsertChecks/admits_56b636e422765104 (0.00s)
+    --- PASS: TestVisionUpsertChecks/admits_c3222c56219c3f41 (0.00s)
+    --- PASS: TestVisionUpsertChecks/admits_cdfbb2c63e7cbf98 (0.00s)
+    --- PASS: TestVisionUpsertChecks/admits_3c438993b12cc302 (0.00s)
+    --- PASS: TestVisionUpsertChecks/admits_structural_point_with_vision_crop_v (0.00s)
+    --- PASS: TestVisionUpsertChecks/admits_page_point_with_its_vision_frame (0.00s)
+    --- PASS: TestVisionUpsertChecks/region_unit_of_a_chunk_without_a_canonical_image (0.00s)
+    --- PASS: TestVisionUpsertChecks/region_unit_on_the_last_page_of_the_range_but_not_its_chunk's_page (0.00s)
+    --- PASS: TestVisionUpsertChecks/admits_an_optional_global_vector_and_a_page_without_a_rendered_image (0.00s)
+    --- PASS: TestVisionUpsertChecks/four_points_per_request (0.00s)
+    --- PASS: TestVisionUpsertChecks/page_and_structural_images_need_a_put_of_this_attempt (0.00s)
+PASS
+ok  	ragflow/internal/ingestion/forkindex	0.022s
+
+[1;33m>>> Running native unit tests[0m
+ok  	ragflow/internal/deepdoc/native	0.005s
+ok  	ragflow/internal/deepdoc/native/croptest	0.006s

@@ -1,0 +1,28 @@
+test_dependency_block_is_recomputed (test_vendor.UpdateTests.test_dependency_block_is_recomputed) ... ok
+test_git_calls_never_take_optional_locks (test_vendor.UpdateTests.test_git_calls_never_take_optional_locks) ... ok
+test_refuses_a_vendored_file_the_commit_no_longer_has (test_vendor.UpdateTests.test_refuses_a_vendored_file_the_commit_no_longer_has) ... ok
+test_refuses_an_executable_blob (test_vendor.UpdateTests.test_refuses_an_executable_blob) ... ok
+test_refuses_blob_hash_mismatch (test_vendor.UpdateTests.test_refuses_blob_hash_mismatch) ... ok
+test_refuses_link_in_commit (test_vendor.UpdateTests.test_refuses_link_in_commit) ... ok
+test_refuses_non_allowlisted_path_missing_blob_and_drifted_vendor (test_vendor.UpdateTests.test_refuses_non_allowlisted_path_missing_blob_and_drifted_vendor) ... fatal: Needed a single revision
+ok
+test_refuses_to_revendor_over_a_lab_change_without_the_flag (test_vendor.UpdateTests.test_refuses_to_revendor_over_a_lab_change_without_the_flag) ... ok
+test_refuses_unlisted_change_and_leaves_vendor_untouched (test_vendor.UpdateTests.test_refuses_unlisted_change_and_leaves_vendor_untouched) ... ok
+test_update_rewrites_listed_blobs_and_manifest (test_vendor.UpdateTests.test_update_rewrites_listed_blobs_and_manifest) ... ok
+test_written_files_keep_the_vendor_modes (test_vendor.UpdateTests.test_written_files_keep_the_vendor_modes) ... ok
+test_all_links_forbidden_including_internal (test_vendor.VendorTests.test_all_links_forbidden_including_internal) ... ok
+test_byte_drift_and_missing_and_unexpected (test_vendor.VendorTests.test_byte_drift_and_missing_and_unexpected) ... ok
+test_cached_foreign_module_fails (test_vendor.VendorTests.test_cached_foreign_module_fails) ... ok
+test_dependency_drift (test_vendor.VendorTests.test_dependency_drift) ... ok
+test_escaping_spec_fails (test_vendor.VendorTests.test_escaping_spec_fails) ... ok
+test_lab_changes_are_exactly_the_recorded_ones (test_vendor.VendorTests.test_lab_changes_are_exactly_the_recorded_ones) ... ok
+test_metadata_sensitive_urls_and_catalog (test_vendor.VendorTests.test_metadata_sensitive_urls_and_catalog) ... ok
+test_origins_entrypoint_does_not_import_executor (test_vendor.VendorTests.test_origins_entrypoint_does_not_import_executor) ... ok
+test_path_allowlist (test_vendor.VendorTests.test_path_allowlist) ... ok
+test_real_manifest_bytes_and_origins (test_vendor.VendorTests.test_real_manifest_bytes_and_origins) ... ok
+test_record_lab_changes_keeps_the_fork_digest_and_refuses_bad_records (test_vendor.VendorTests.test_record_lab_changes_keeps_the_fork_digest_and_refuses_bad_records) ... ok
+
+----------------------------------------------------------------------
+Ran 22 tests in 16.379s
+
+OK

@@ -1,0 +1,39 @@
+============================= test session starts ==============================
+platform linux -- Python 3.13.11, pytest-9.0.2, pluggy-1.6.0
+rootdir: /tmp/v
+configfile: pyproject.toml
+plugins: Faker-40.27.0, anyio-4.12.1, hypothesis-6.150.1, xdist-3.8.0, asyncio-1.4.0, langsmith-0.12.1
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collected 7 items
+
+test/unit_test/rag/svr/test_vision_frame_writer_inv208.py FFF....        [100%]
+
+=================================== FAILURES ===================================
+__________ test_positions_bbox_scales_points_before_the_pixel_margin ___________
+test/unit_test/rag/svr/test_vision_frame_writer_inv208.py:108: in test_positions_bbox_scales_points_before_the_pixel_margin
+    assert task_executor._positions_bbox([_BLOCK], scale=2.0, page_size=(1224, 1584)) == (176, 376, 624, 664)
+E   assert (76, 176, 324, 344) == (176, 376, 624, 664)
+E     
+E     At index 0 diff: 76 != 176
+E     Use -v to get more diff
+_ test_the_frame_maps_parser_positions_onto_the_stored_page[letter-autocropped] _
+test/unit_test/rag/svr/test_vision_frame_writer_inv208.py:141: in test_the_frame_maps_parser_positions_onto_the_stored_page
+    assert _ink(stored[child["id"]], (0, 0) + stored[child["id"]].size) > 0.4, "the structural crop shows the block"
+E   AssertionError: the structural crop shows the block
+E   assert 0.24156570363466914 > 0.4
+E    +  where 0.24156570363466914 = _ink(<PIL.Image.Image image mode=RGB size=145x148 at 0x7F3CCEE02410>, ((0, 0) + (145, 148)))
+E    +    where (145, 148) = <PIL.Image.Image image mode=RGB size=145x148 at 0x7F3CCEE02410>.size
+------------------------------ Captured log call -------------------------------
+WARNING  root:task_executor.py:1111 Autocrop removed >50% of page (unit 84993d820f26d006): 1224x1584 -> 742x462
+___ test_the_frame_maps_parser_positions_onto_the_stored_page[sliver-padded] ___
+test/unit_test/rag/svr/test_vision_frame_writer_inv208.py:141: in test_the_frame_maps_parser_positions_onto_the_stored_page
+    assert _ink(stored[child["id"]], (0, 0) + stored[child["id"]].size) > 0.4, "the structural crop shows the block"
+E   AssertionError: the structural crop shows the block
+E   assert 0.21774193548387097 > 0.4
+E    +  where 0.21774193548387097 = _ink(<PIL.Image.Image image mode=RGB size=40x248 at 0x7F3CCEB0C230>, ((0, 0) + (40, 248)))
+E    +    where (40, 248) = <PIL.Image.Image image mode=RGB size=40x248 at 0x7F3CCEB0C230>.size
+=========================== short test summary info ============================
+FAILED test/unit_test/rag/svr/test_vision_frame_writer_inv208.py::test_positions_bbox_scales_points_before_the_pixel_margin
+FAILED test/unit_test/rag/svr/test_vision_frame_writer_inv208.py::test_the_frame_maps_parser_positions_onto_the_stored_page[letter-autocropped]
+FAILED test/unit_test/rag/svr/test_vision_frame_writer_inv208.py::test_the_frame_maps_parser_positions_onto_the_stored_page[sliver-padded]
+========================= 3 failed, 4 passed in 21.89s =========================
