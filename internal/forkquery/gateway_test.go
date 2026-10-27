@@ -1470,7 +1470,7 @@ func TestPageFrameReachesTheWorker(t *testing.T) {
 	frame := map[string]any{"v": json.Number("1"), "image_id": KBV + "-pg4", "scale": json.Number("2.0"),
 		"render": []any{json.Number("1224"), json.Number("1584")}, "rotate": json.Number("0"),
 		"crop": []any{json.Number("10"), json.Number("12"), json.Number("1214"), json.Number("1570")},
-		"pad": []any{json.Number("0"), json.Number("0")}}
+		"pad":  []any{json.Number("0"), json.Number("0")}}
 	page := func(doc string) any {
 		return map[string]any{"id": "p-" + doc, "payload": map[string]any{"id": "pg4", "kb_id": KBV, "doc_id": doc,
 			"img_id": KBV + "-pg4", "page_num_int": []any{json.Number("4")}, "vision_frame": frame}}
