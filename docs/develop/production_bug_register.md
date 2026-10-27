@@ -1150,6 +1150,7 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - **Lab fix:** ragflow_go `49dc9f2e4` (Go `AddChunk`/`UpdateChunk`): the store returns the object it overwrote,
     read under the per-chunk lock before any write; every failure before the index write commits puts it back
     (prior bytes, or no object) on a context that outlives the request. Mutants M1-M7 killed. Not vendored code.
+    Merged into `spike/go-qdrant-rc1` (`b10e7f0d4`) 2026-10-27; the lab Go binary is not yet deployed.
   - **Production fix steps:** in `store_chunk_image`, read the prior bytes (or "absent") before writing and return
     them; in `add_chunk` and `update_chunk`, wrap everything from the store to a successful index write so any
     failure (refusal, exception, Q&A-format return) restores the prior bytes with `put`, or `rm`s the object when

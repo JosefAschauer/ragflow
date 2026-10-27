@@ -39,4 +39,8 @@ The Go gateway still admits a TOC point carrying the stamp (`internal/ingestion/
 pins `toc_test.go:341-362, :598-640`). The fork no longer sends one; removing that admission is a guard that can
 refuse a write (one writer: the sidecar's index mode) and needs its own reviewed slice.
 
-Deploy note: the sidecar is bind-mounted live; the change takes effect when the lab workers restart.
+Deploy: index mode starts a new sidecar process per call (`visioncanonical.CallIndex` → `Call`, `exec.CommandContext`),
+so the merge into main (`8c165dc94`, 0 RUNNING `ingestion_task` re-checked just before) is the deploy for the
+next ingestion task. Re-run on main after the merge: `test_canonical_index_toc` Ran 35 OK, Go forkindex ok, no new
+`.pyc` under `vision_sidecar/`, `vendor_tool verify` true. Diff review r1 (`review_ft2_diff_r1.md`): SHIP WITH FIXES,
+three comment items, applied.

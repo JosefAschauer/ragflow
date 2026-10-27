@@ -130,6 +130,23 @@ Production is applying the F-Q-3 sparse fix. Same day: lab admission's `llm_extr
 the fork's exact gates (214e36c71; a metadata schema alone was refused, 12 of 25 production KBs carry
 one).
 
+**Checkpoint 2026-10-27 (3b on r35) — five 3b slices merged; Go binary built, not deployed.**
+Audit dir `audits/vision_critical_path_20261018/r35_3b/` (design, review r1, amendments, diff review r1 per slice; all
+codex gpt-6.1-sol, F-Q-10 gpt-6-astra). Merged into `spike/go-qdrant-rc1` with `--no-ff`: inv-198 (`49dc9f2e4`: a
+refused add/update chunk restores the image object; register RC-34), A2 (`d4a0a4494`: `GetChunk` reads a missing
+collection's 404 as no chunk, inv-204), F-T-1 (`7c81e0145`: the status toggle skips a non-blank `toc_kwd` row),
+inv-179a/c (`ce73d16d7`: password file before the account, owner-membership repair), F-T-2 (`774230e71`, merge
+`8c165dc94`: the index-mode TOC uses the fork's snapshot; live for the next ingestion task, 0 RUNNING at merge). Every
+slice has a shape table and mutants, all killed. Also `e6eddfdde` (suite/README mount for `test_q1e3_prodbug` n8a, 67
+OK). Gates on main: Go all-unit EXIT 0 (147 ok); `test_canonical_index_toc` 35 OK; vendor verify true; binary built
+into `build-rc2/bin` (lld 20, builder image), `--api/--admin/--ingestor --help` print usage (exit 1 as designed). Not
+deployed: the lab api runs `build/bin`; deploy by the r35 recipe. Observed: `internal/visioncanonical`
+`TestCallKillsProcessGroup` failed once under the full parallel run ("descendant still running"), passed 2/2 alone and
+in the merged run. Open: F-Q-10 (design reviewed; registry `registry.go:184-186` blocks unsorted tenants), F-SET-4
+(needs an enumeration: Go's sampler cannot read Qdrant and its encoding differs from the fork's), inv-199 (port:
+paid turns 309-724 s against the 900 s turn deadline, `w2a/paid/step1_findings.md:126-134`), the form slice, the
+gateway's TOC stamp admission (now unreachable), then W6 f3. Handover `handover_r36_3b_rest.md`.
+
 **Checkpoint 2026-10-27 (r35) — fork inv-207 + inv-208 re-vendored and deployed; vendor at fork `9b5b74784`.**
 D23: r35 before the 3b slices (production deployed both at 13:31 UTC). Enumeration `audits/vision_critical_path_20261018/
 revendor_r35_enumeration.md` (codex r1 ready after fixes, applied), evidence `revendor_r35.md`, diff review r1 SHIP WITH
