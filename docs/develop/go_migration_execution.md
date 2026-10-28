@@ -203,6 +203,14 @@ HTTP 200 in 23.0 s and stream HTTP 200 in 21.7 s (one keepalive, final frame, `d
 `service_conf.go-lab.yaml.20261028_pre_inv199a`). Next: the fork settings UI design (D24), handover
 `handover_r39_settings_ui.md`.
 
+**D24 slice A designed 2026-10-28** (no code). `r35_3b/ui_settings_design.md` r2: the fork's settings form for
+fork-profile datasets (chosen by the detail's `fork_profile`), the fork create body, `vision_retrieval`/`vision_rerank`
+in `entity.ModelType` (fixes the lab-only edit that drops bits 128/256; `typeBits`/`visionRetrievalBit` collapsed),
+fork keys on the dataset list, `GET /symbol_maps`, run-refusal notes per `admission()` predicate (no settings guard:
+`visual_graph_enabled` also gates query-time expansion). Slice B (document dialogs, chat vision panel) needs its own
+enumeration; C deferred by name (Build now, generate buttons, corpus coverage, tag table, pipelines). Reviews r1
+(gpt-6-astra, 13 findings) and r2 (gpt-6.1-sol, 3 findings), all applied; review cap reached.
+
 **Checkpoint 2026-10-27 (r35) — fork inv-207 + inv-208 re-vendored and deployed; vendor at fork `9b5b74784`.**
 D23: r35 before the 3b slices (production deployed both at 13:31 UTC). Enumeration `audits/vision_critical_path_20261018/
 revendor_r35_enumeration.md` (codex r1 ready after fixes, applied), evidence `revendor_r35.md`, diff review r1 SHIP WITH
