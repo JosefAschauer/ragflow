@@ -197,6 +197,9 @@ func startServer(ctx context.Context, serverName string, arguments *bootstrap.Se
 	// The fork's POST /api/v1/retrieval (Gate Q1): registry, read gateway,
 	// query workers and route shell, when fork_sidecar.query is enabled. The
 	// stop runs after the API server's shutdown below: workers, then gateway.
+	if err := wireForkModels(globalConfig, datasetsService); err != nil {
+		return err
+	}
 	forkRetrieval, forkGateway, stopForkRetrieval, forkErr := startForkRetrieval(globalConfig)
 	if forkErr != nil {
 		return forkErr

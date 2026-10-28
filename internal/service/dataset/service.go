@@ -26,6 +26,9 @@ type DatasetService struct {
 	// forkGuard refuses fork-profile datasets by name on the search entries
 	// (Gate Q1): they are retrieved through the fork's own route.
 	forkGuard dao.ForkGuard
+	// forkModels is the fork's model resolver for the fork settings routes
+	// (SetForkModels; nil without the sidecar).
+	forkModels *forkModels
 	// tagVocabularyLoader resolves the selectable-tag vocabulary for a tag
 	// source file (parser_config.tags.tag_file_id). It is a field so tests can
 	// inject a fake; in production it defaults to

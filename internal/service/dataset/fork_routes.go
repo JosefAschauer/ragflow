@@ -13,6 +13,7 @@ import (
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
 	"ragflow/internal/entity"
+	"ragflow/internal/forkquery/route"
 	"ragflow/internal/forksettings"
 	"ragflow/internal/forksettings/validate"
 	"ragflow/internal/ingestion/forkrun"
@@ -47,6 +48,35 @@ var ErrForkPipeline = errors.New("custom pipelines are refused in fork-profile d
 // F13). Tests replace it.
 var forkVisionModelID = func(ctx context.Context, tenantID, ref string) (string, error) {
 	return forkrun.VisionModelResolver{DB: dao.DB}.VisionModelID(ctx, tenantID, ref)
+}
+
+// forkModels is the fork's model resolution for the settings routes: the
+// query route's store and the sidecar's factory catalog (SetForkModels).
+type forkModels struct {
+	store   route.Store
+	catalog route.Catalog
+}
+
+// SetForkModels gives the fork settings routes the fork's model resolver.
+func (d *DatasetService) SetForkModels(store route.Store, catalog route.Catalog) {
+	d.forkModels = &forkModels{store: store, catalog: catalog}
+}
+
+// refusalForkModels answers an embedding change on the fork profile when the
+// sidecar's catalog is not loaded (fork_sidecar.dir unset).
+const refusalForkModels = "the fork's model resolution is not available (fork_sidecar.dir is not configured) (lab refusal fork_models)"
+
+// forkEmbeddingAvailability is verify_embedding_availability for the
+// requester's tenant (api_utils.py:654-699), answered as the fork routes do:
+// 102 with its message.
+func (d *DatasetService) forkEmbeddingAvailability(ctx context.Context, tenantID, embdID string) *validate.RouteError {
+	if d.forkModels == nil {
+		return forkRefusal(common.CodeDataError, refusalForkModels)
+	}
+	if ok, message := route.EmbeddingAvailability(ctx, d.forkModels.store, d.forkModels.catalog, tenantID, embdID); !ok {
+		return forkRefusal(common.CodeDataError, message)
+	}
+	return nil
 }
 
 func forkRefusal(code common.ErrorCode, message string) *validate.RouteError {
@@ -199,10 +229,17 @@ func (d *DatasetService) CreateForkDataset(ctx context.Context, tenantID string,
 
 	embdID, tenantEmbdID := tenant.EmbdID, ptrStringValue(tenant.TenantEmbdID)
 	if requestedEmbd := forkString(req["embd_id"]); requestedEmbd != "" {
-		if ok, message := d.verifyEmbeddingAvailability(ctx, requestedEmbd, service.ModelAccess{UserID: tenantID, TenantID: tenantID}); !ok {
-			return nil, forkRefusal(common.CodeDataError, message)
+		if refusal := d.forkEmbeddingAvailability(ctx, tenantID, requestedEmbd); refusal != nil {
+			return nil, refusal
 		}
-		embdID, tenantEmbdID = requestedEmbd, ""
+		// The fork stores ensure_tenant_model_id_for_params' id here (the ref, a
+		// legacy id or the sentinel 0, tenant_utils.py:32-58); the lab stores the
+		// resolved tenant_model id (fset4a_builtin_design.md r2 amendment 1).
+		id, err := route.EmbeddingModelID(ctx, d.forkModels.store, tenantID, requestedEmbd)
+		if err != nil {
+			return nil, forkRefusal(common.CodeDataError, route.EmbeddingModelIDFailure(err))
+		}
+		embdID, tenantEmbdID = requestedEmbd, id
 	}
 	if embdID != "" && tenantEmbdID == "" {
 		target, err := service.NewModelFactory().ResolveInfo(ctx, service.ModelAccess{UserID: tenantID, TenantID: tenantID}, entity.ModelTypeEmbedding, embdID)
@@ -519,13 +556,17 @@ func (d *DatasetService) updateForkDatasetPass(ctx context.Context, datasetID, t
 			} else {
 				tenantEmbdID = ""
 			}
-			if ok, message := d.verifyEmbeddingAvailability(ctx, embdID, service.ModelAccess{UserID: tenantID, TenantID: tenantID}); !ok {
-				return refuse(forkRefusal(common.CodeDataError, message))
+			if r := d.forkEmbeddingAvailability(ctx, tenantID, embdID); r != nil {
+				return refuse(r)
 			}
 			if embdID != "" && tenantEmbdID == "" {
-				if target, err := service.NewModelFactory().ResolveInfo(ctx, service.ModelAccess{UserID: tenantID, TenantID: tenantID}, entity.ModelTypeEmbedding, embdID); err == nil {
-					tenantEmbdID = target.ID
+				// update_dataset (dataset_api_service.py:806-810): get_by_id, else
+				// resolve_model_id, whose LookupError reaches the route's except.
+				id, err := route.EmbeddingModelID(ctx, d.forkModels.store, tenantID, embdID)
+				if err != nil {
+					return refuse(forkRefusal(common.CodeDataError, route.EmbeddingModelIDFailure(err)))
 				}
+				tenantEmbdID = id
 			}
 			updates["embd_id"] = embdID
 			updates["tenant_embd_id"] = stringPtrIfNotEmpty(tenantEmbdID)
