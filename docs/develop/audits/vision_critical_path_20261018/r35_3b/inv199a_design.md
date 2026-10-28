@@ -132,3 +132,23 @@ Decided under D6 (`decisions.md:32`, "we can remove safeguards"): the lab adds n
 14. (F8) Pins tightened: L1 with events suppressed (only `alive` keeps the turn), L9 with an injected clock, L10 with
     the cut disabled (the send bound alone ends it), L6 with an injected clock; new cells for items 3-8 and 9-10.
 15. Rows L3 (non-stream cut) withdrawn; L2's "no persist" is the recorded deviation pending 199b.
+
+## Status after review r2 (`review_inv199a_design_r2.md`, gpt-6-astra: DO NOT SHIP as written; review cap reached)
+
+Operator decision pending: a third amendment pass on F1-F5, or proceed with them recorded as gaps. Open items:
+- F1 (High): `final` is written after the drain (`canonical_answer.py:359-365`), so "the clock stops at final" does
+  not exclude the drain; needs a `draining` frame that stops the clock and an explicit drain bound.
+- F2 (High): sliding `now + bound + margin` with `idle_timeout` 0 expires the delegation 30 s after each frame (the
+  fork never cuts); and one pool context cannot be both deadline-free and 3600 s-capped. Needs the Extend rule for
+  bound 0 and the context construction stated.
+- F3: a mutable `Deadline` is read without a lock (`registry.go:163, :270, :353`, `gateway.go:285`): one
+  synchronisation rule and a `-race` pin.
+- F4: the keepalive goroutine runs under `turnCtx` (initial deadline): keepalives stop in long stream turns.
+- F5: `isolate()` clears the environment (`canonical_bootstrap.py:287`), so `fork_sidecar.env` timeouts never reach
+  the copied helper; L5 cannot pass as written (the clearing is pre-existing).
+- F6-F12 (precision): non-reentrant lock vs a GC-finalised `reports_liveness` (use a non-blocking acquire and drop),
+  the lock's scope (closed check, throttle, seq, encode, write), Extend by bound + interval + margin, frames on
+  non-stream turns, unbounded sends with bound 0 (no nginx in the lab), long gateway reads, the L9 pin timing.
+Remaining risk: F1-F4 regressions this design would introduce; F5 pre-existing clearing; F6-F12 new; held worker on
+an always-alive turn (D6 parity); no partial persist (199b) and no incremental persist; worker killed on client
+disconnect (pre-existing).
