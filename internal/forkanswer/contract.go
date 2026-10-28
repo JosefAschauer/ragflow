@@ -338,7 +338,6 @@ func DecodeDraining(frame []byte) (*Activity, error) {
 	delete(keys, "kind")
 	keys["type"] = json.RawMessage(strconv.Quote(kind))
 	keys["retire"] = json.RawMessage("true")
-	// The worker's bytes stay as written (no HTML escaping): Data is relayed.
 	var buf bytes.Buffer
 	encoder := json.NewEncoder(&buf)
 	encoder.SetEscapeHTML(false)
@@ -348,6 +347,11 @@ func DecodeDraining(frame []byte) (*Activity, error) {
 	t, err := DecodeTerminal(bytes.TrimSuffix(buf.Bytes(), []byte("\n")))
 	if err != nil {
 		return nil, err
+	}
+	// Data is relayed as bytes: the worker's own, never the re-encoding
+	// (which escapes U+2028/U+2029).
+	if t.Data != nil {
+		t.Data = keys["data"]
 	}
 	return &Activity{Type: "draining", Draining: t}, nil
 }

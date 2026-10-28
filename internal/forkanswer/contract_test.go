@@ -241,7 +241,7 @@ func TestPoolAnswererLivenessProtocol(t *testing.T) {
 // values Go answers from on a drain timeout.
 func TestDecodeDrainingKinds(t *testing.T) {
 	cells := map[string]string{
-		"final":    `{"type":"draining","request_id":"a","seq":2,"kind":"final","data":{"answer":"<think>a&b</think>"},"persist":null,"rerank_fallback":[]}`,
+		"final":    `{"type":"draining","request_id":"a","seq":2,"kind":"final","data":{"answer":"<think>a&b</think> "},"persist":null,"rerank_fallback":[]}`,
 		"error":    `{"type":"draining","request_id":"a","seq":1,"kind":"error","phase":"setup","data":{"code":102},"http_status":200,"persist":null,"rerank_fallback":[]}`,
 		"boundary": `{"type":"draining","request_id":"a","seq":1,"kind":"boundary","code":"output_limit"}`,
 	}
@@ -254,7 +254,7 @@ func TestDecodeDrainingKinds(t *testing.T) {
 			t.Errorf("%s: %+v", kind, a.Draining)
 		}
 		// The data bytes Go relays are the worker's (no HTML escaping).
-		if kind == "final" && string(a.Draining.Data) != `{"answer":"<think>a&b</think>"}` {
+		if kind == "final" && string(a.Draining.Data) != "{\"answer\":\"<think>a&b</think>\u2028\"}" {
 			t.Errorf("draining data %s", a.Draining.Data)
 		}
 	}

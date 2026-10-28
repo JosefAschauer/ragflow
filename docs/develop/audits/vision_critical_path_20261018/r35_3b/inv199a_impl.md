@@ -108,3 +108,10 @@ gave a queue wait before), row in `TestForkPoolErrors`; (2) `DecodeBound` refuse
 decode; cell "bound null"); (3) `DecodeDraining` re-encodes without HTML escaping, so the relayed `Data` is the
 worker's bytes (`TestDecodeDrainingKinds` with `<think>a&b`); (4) `w2d_design.md` A3/§6.3 point to the new bounds.
 Pins (2) and (3) mutation-checked (KILLED). Touched packages re-run: all ok.
+
+## Diff review r2 (`review_inv199a_diff_r2.md`, gpt-6.1-sol, SHIP; review cap reached)
+
+r1 findings 1-4 verified resolved. R2-1 (Low): the re-encoder still escaped U+2028/U+2029 in the drained `Data`;
+fixed by taking `Data` from the draining frame's raw bytes after the strict decode (pin: `TestDecodeDrainingKinds`
+with a raw U+2028, mutant KILLED). Remaining risk: the recorded deviations above; `worker.ErrStopped` → `FailWorker`
+is pre-existing and out of scope.
