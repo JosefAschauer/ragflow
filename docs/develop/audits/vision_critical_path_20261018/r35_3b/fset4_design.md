@@ -112,3 +112,21 @@ Not amended in place: a v2 design is needed. Inputs for v2:
   over-refusal, check-route pre-steps and JSON errors, raw `check_num`, gateway gating before `checkScroll`'s default
   branch, pool occupancy), F13-F16 (no settings-golden guard case yet, table gaps, verdict keyed by the model pair,
   cl100k load in query mode).
+
+## Measurement for v2 (2026-10-28, read-only, operator-approved under D24)
+
+Probe `r35_3b/fset4_sampler_probe.py` (stdlib, inside `ragflow-go-app-api-1`, direct REST to `qdrant-go`): the fork
+sampler's filter-only scroll (`must kb_id`, `must_not available_int < 1`, limit 256, payload, no vector) over TCM
+`415b04a6…` (tenant `18ae…`, chunk_num 41,750, the lab's largest dataset): **164 pages, 41,750 points, 4.35 s / 3.37 s**
+(two runs), **RSS 22 → 550 MiB** holding the parsed payloads. A check is 1 + n (default 5) such scrolls: about 20-30 s
+of raw reads before the gateway's per-page validation and `_point_to_hit`, under the 180 s write timeout; the payload
+memory (≥ 0.5 GiB per scroll, more with the hit dicts) on top of the query worker's import footprint is the binding
+constraint (`fork_sidecar.query`: 1 worker, `max_rss_mib` 3072, queue 4), and a check holds the only query worker for
+its duration.
+
+Option for v2 suggested by the measurement: Go samples natively (the count, the fork's `random.sample` offsets over
+`min(total, 1000)`, one scroll in Qdrant's id order instead of 1 + n, the by-id read with the dense vector — the same
+chunk selection, since each fork scroll returns the same id order) and the worker only encodes `[title, txt_in]`
+with the fork's `LLMBundle` (a small `encode` operation); the verdict arithmetic stays the fork's copied code on the
+worker side or is pinned against it. To be weighed against running the copied body in the worker with a
+dedicated pool.
