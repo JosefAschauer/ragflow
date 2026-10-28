@@ -94,12 +94,18 @@ installed (thread report).
 - An always-alive stream turn holds the single answer worker (fork parity under D6).
 - `isolate()` sets the worker's environment: `fork_sidecar.env` timeouts reach neither fork code nor the bound helper.
 
-## Deploy (not yet run)
+## Deploy (2026-10-28 11:09 UTC)
 
-Sidecar and binary together (the strict relay: a new worker under an old binary is a protocol failure): 0 RUNNING
-ingestion, DB backup, merge into the main checkout (the sidecar is bind-mounted live), `build.sh --go` on build-rc2,
-help per mode in the app image, binary in place, recreate api/admin/ingestor, smoke. The lab config comment
-(`/home/jo/rf/config_go/service_conf.go-lab.yaml:110-111`, "900 s per turn") is updated with the deploy.
+0 RUNNING `ingestion_task` (COMPLETED 116 / FAILED 9 / STOPPED 2). Backup
+`ragflow-go-lab/backups/ragflow_go_20261028_pre_inv199a.sql.gz` (dump completed). Binary built from the worktree on
+`build-rc2` (sha256 `660a637d…`), `--api/--admin/--ingestor/--syncer --help` print usage in `ragflow-go-lab-app:local`;
+previous binary kept as `build/bin/ragflow_server.9aa4f.bak`. Merge `2cd50cdcd` into main (the sidecar mount), binary
+in place, api/admin/ingestor recreated at once (the mixed window was the seconds between merge and recreate). Smoke:
+4 workers ready, TCM/Psychology/music 30 chunks, reranked top 0.8947/0.8406/0.8359, log scan 0 in all three.
+Live pairing on the stub dialog `4fd968f6…` (strict stub, no paid call): non-stream HTTP 200 (23.0 s) and stream HTTP
+200 (21.7 s: a keepalive, the final frame, `data: true`); `fork answer turn` both `outcome final`, `retire false`,
+`refusals []`; no answer-worker replacement after the turns (the strict relay admitted `bound` and `draining` from
+the real worker). Lab config comment updated (backup `service_conf.go-lab.yaml.20261028_pre_inv199a`).
 
 ## Diff review r1 (`review_inv199a_diff_r1.md`, gpt-6-astra, SHIP WITH FIXES)
 

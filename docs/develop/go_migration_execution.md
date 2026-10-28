@@ -184,6 +184,25 @@ mode; api/admin/ingestor recreated; smoke as before (reranked top 0.8947/0.8406/
 with name bge-m3@Builtin and type embedding not found", model unchanged. Pre-existing, seen there: a dataset created
 without `embedding_model` answers `embedding_model: ""` on this tenant.
 
+**inv-199a deployed 2026-10-28 11:09 UTC** (merge `2cd50cdcd` of `lab/inv199a`). The fork's per-unit silence bound
+for fork chat turns: the answer worker sends `bound` (dialog's `_sse_idle_timeout_for`, stream turns), `alive` (the
+fork's liveness reports, ≤ 1/s, one `Frames` lock) and `draining` (the terminal's values before the drain); Go's
+`forkRelay` cuts a stream turn silent ≥ bound on its keepalive tick (the fork's comment, no persist: inv-199b), slides
+the delegation (`Registry.Extend`, every deadline read under `r.mu`), bounds the drain (`drain_timeout` 120 s, then
+answers from `draining`), dispatches on named cancel causes; `answer.timeout` 3600 s is the outer cap until
+`bound`/`draining`, `queue_timeout` 900 s the worker wait. Record `r35_3b/inv199a_impl.md` (shape table, Go mutants
+M1-M17 and worker mutants P1-P7 all killed), diff reviews r1 (gpt-6-astra, SHIP WITH FIXES, 4 fixed) and r2
+(gpt-6.1-sol, SHIP, R2-1 fixed); review cap reached. Gates: touched Go packages (forkanswer, forkquery/..., service/...,
+handler/..., server/...) ok in the builder, registry pins `-race` ok, `test_canonical_answer` 102 OK in the lab image;
+the full all-unit run was not repeated. Deploy (sidecar + binary together): 0 RUNNING; backup
+`ragflow_go_20261028_pre_inv199a.sql.gz`; previous binary `build/bin/ragflow_server.9aa4f.bak`; new `660a637d…` built
+from the worktree (help per mode in the app image); merge then api/admin/ingestor recreated at once; smoke unchanged
+(reranked top 0.8947/0.8406/0.8359), log scan 0. Live pairing (stub dialog `4fd968f6…`, no paid call): non-stream
+HTTP 200 in 23.0 s and stream HTTP 200 in 21.7 s (one keepalive, final frame, `data: true`), both `outcome final`,
+`retire false`, `refusals []`, no answer-worker replacement. Lab config comment updated (backup
+`service_conf.go-lab.yaml.20261028_pre_inv199a`). Next: the fork settings UI design (D24), handover
+`handover_r39_settings_ui.md`.
+
 **Checkpoint 2026-10-27 (r35) — fork inv-207 + inv-208 re-vendored and deployed; vendor at fork `9b5b74784`.**
 D23: r35 before the 3b slices (production deployed both at 13:31 UTC). Enumeration `audits/vision_critical_path_20261018/
 revendor_r35_enumeration.md` (codex r1 ready after fixes, applied), evidence `revendor_r35.md`, diff review r1 SHIP WITH
