@@ -26,8 +26,8 @@ gateway; the worker reads the lab database as a SELECT-only user and writes noth
 ## Frames
 
 Framing and JSON rules as QUERY.md (4-byte big-endian length, one UTF-8 JSON object; duplicate keys,
-`NaN`/`Infinity` and depth over 64 refused). Inbound frames ≤ 16 MiB, `event` frames ≤ 16 MiB, terminal frames
-≤ 64 MiB.
+`NaN`/`Infinity` and depth over 64 refused). Inbound frames ≤ 16 MiB, `event` frames ≤ 16 MiB, terminal and
+`draining` frames ≤ 64 MiB.
 
 ### start (parent → worker, once)
 
@@ -72,10 +72,42 @@ from `/run/secrets/answer-db-password` before `ready`.
 ### event (worker → parent, 0..n per answer)
 
 `{"type": "event", "request_id", "seq", "data": <the route's payload data, after _sanitize_json_floats>}`, written
-as soon as the route yields it. `seq` starts at 1 per request and goes up by 1 across events and the terminal frame;
-a seq is consumed only by a frame that was written. An event that does not encode (`output_nonfinite`,
+as soon as the route yields it. `seq` starts at 1 per request and goes up by 1 across events, the liveness frames
+below and the terminal frame; a seq is consumed only by a frame that was written. An event that does not encode (`output_nonfinite`,
 `output_encoding`, `output_type`) or is over 16 MiB (`output_limit`) raises `SideEffectDenied(<code>)` inside the
 route; the turn ends with a `boundary` frame of that code at the failed event's seq, and the worker retires.
+
+### Liveness frames (inv-199a: the fork's per-unit silence bound)
+
+The fork's stream relay (`chat_api.py:178-237`) cuts a producer that stays silent longer than the dialog's bound and
+counts the producer's liveness reports (`common/liveness.py`) as activity. Go is the relay here; the worker tells it
+the bound and relays the reports. One lock in `Frames` serialises every frame write (closed check, throttle, seq,
+encode, write), so a report from a worker thread and an event from the loop never interleave.
+
+| frame | when |
+|---|---|
+| `{"type": "bound", "request_id", "seq", "idle_timeout", "keepalive_interval"}` | stream turns only, once, after setup (the dialog found and its generation config merged, `stream` read), before the first `async_chat` iteration: the fork's producer start (`chat_api.py:1824`, `:1855`) |
+| `{"type": "alive", "request_id", "seq"}` | stream turns only, after `bound`: a liveness report of the turn's work, at most once per second |
+| `{"type": "draining", "request_id", "seq", "kind", <the terminal's values>}` | every non-retiring turn (`final`, `error` phase "setup", a bare `boundary`), before the drain |
+
+- `idle_timeout` is `_sse_idle_timeout_for(dia.llm_setting)` (reviewed copies of `chat_api.py:110-144`,
+  `SSE_IDLE_TIMEOUT_SECONDS` overriding, 0 = never cut): seconds ≥ 0; a negative, NaN or infinite value is sent as
+  0 (the fork's relay never cuts on them). `keepalive_interval` is `SSE_KEEPALIVE_INTERVAL_SECONDS` (15 by
+  default). Both read the worker's environment, which `isolate()` sets to the fixed isolation environment: the
+  bound is the fork's default (the chat clients read the same `LLM_TIMEOUT_SECONDS`).
+- The reporter is installed with `bound` (`liveness_reporter`, a ContextVar that worker threads started with
+  `thread_pool_exec` inherit) and bound to that turn's `Frames`. A report that finds the lock held is dropped (the
+  holder is writing a frame itself, or is a finaliser on the same thread); one within a second of the last `alive`
+  is dropped. `closed` is set when `draining` or the terminal is written: a later report (a sibling task or a thread
+  that outlived the turn) writes nothing, also not into the next turn.
+- `draining`: `kind` is `final`, `error` or `boundary`, followed by exactly that terminal kind's values (no
+  `retire`), `rerank_fallback` as of the drain's start. The drain's own fallback records join the terminal only. A
+  `draining` frame that does not encode becomes `{"kind": "boundary", "code": <encode code>}`, as a terminal does.
+  When the drain outlives `fork_sidecar.answer.drain_timeout` (default 120 s), Go kills the worker and answers from
+  this frame through the path of its kind, phase and mode.
+- Order (strict, Go's `PoolAnswerer`): at most one `bound`, before any `alive`; nothing but the terminal after
+  `draining`; any other order, an unknown key or a value outside its domain is a protocol error. The query, admit
+  and validate pools admit none of these frames.
 
 ### Terminal frames (exactly one per answer)
 
@@ -96,7 +128,7 @@ route; the turn ends with a `boundary` frame of that code at the failed event's 
   encode code, keeping its `retire` value. Never `fatal`.
 - `rerank_fallback` (RC-21): the fork's post-fusion rerank fallback WARNINGs of this request
   (`{"kind": "multimodal" | "cross_encoder", "error": str}`), on `final` and `error`; `[]` when nothing fell back.
-  The recorder is reset at the start of the request and taken after the drain.
+  The recorder is reset at the start of the request and taken before the drain (for `draining`) and after it.
 - Nothing is persisted on `refused` / `boundary`. Events already sent stay sent; Go discards the turn.
 
 #### error bodies (reviewed copies of the fork's response helpers)
@@ -137,7 +169,8 @@ Each turn ends in one of two ways, decided before its terminal frame is written:
   (still pending when the turn returned, or created after it: `aclose` tasks, tasks spawned while draining) ended
   in any exception other than `CancelledError`. A child's ordinary exception that ended before the turn returned
   is the route's to handle and does not retire (this also leaves a fire-and-forget child's early ordinary failure
-  unjudged). Otherwise `"retire": false` and the worker reads the next frame. The drain has no bound of its own; the parent's request deadline and kill bound it.
+  unjudged). Otherwise `"retire": false` and the worker reads the next frame. The drain has no bound of its own:
+  Go bounds it from the `draining` frame (`drain_timeout`) and kills the worker past it.
 
 `retire` is on every terminal frame, so the parent never sends to a retiring worker; the exit only confirms it.
 
@@ -152,8 +185,9 @@ The reviewed copy `run_turn` of the route's lines W0 §3.3 lists, in the fork's 
 `api_utils.server_error_response`, `get_json_result`, `get_error_data_result` and `get_data_error_result` (the
 originals build Quart responses). Skipped because Go has done them: `_normalize_completion_messages`,
 `_ensure_owned_chat`, `ConversationService.get_by_id` and the dialog-match check, `_create_session_for_completion`,
-the pass_all branch, `get_api_key`, `_generate_and_persist` and its saves, the SSE response and the keepalive relay.
-The copies' sources are pinned by digest (`test_canonical_answer.RouteCopyDriftTests`).
+the pass_all branch, `get_api_key`, `_generate_and_persist` and its saves, the SSE response and the keepalive relay
+(Go relays, with the silence bound the worker's `bound` frame names; the copies `_default_sse_idle_timeout` and
+`_sse_idle_timeout_for` compute it). The copies' sources are pinned by digest (`test_canonical_answer.RouteCopyDriftTests`).
 
 ## Read gateway
 
@@ -184,6 +218,12 @@ from the frame, `configure()` as query mode with `settings.docStoreConn` = the g
   checks `doc_ids == documents` up front; the fork derives `doc_ids` inside `async_chat`). Go discards such a turn.
 - Retirement after unclean turns: the worker process ends after `refused`, `error` phase "generate" and route
   boundaries; the parent replaces it.
+- inv-199a: a stream turn cut for silence persists nothing (the fork's producer `finally` saves the partial answer;
+  inv-199b), and there is no 2 s incremental persist during a turn (the fork's `_COMPLETION_PERSIST_INTERVAL_SECONDS`).
+- inv-199a: `isolate()` sets the worker's environment, so `fork_sidecar.env` values (`LLM_TIMEOUT_SECONDS`,
+  `SSE_IDLE_TIMEOUT_SECONDS`, `SSE_KEEPALIVE_INTERVAL_SECONDS`) reach neither the fork code nor the bound helper.
+- inv-199a: a drain that outlives `drain_timeout` is cut (the fork never waits for a turn's siblings); records a
+  sibling adds to `rerank_fallback` during the cut drain are lost.
 
 ## Tests
 

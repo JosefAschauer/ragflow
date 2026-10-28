@@ -30,6 +30,10 @@ var ErrBusy = errors.New("worker: all workers busy and the queue is full")
 // ErrStopped reports a pool that was stopped.
 var ErrStopped = errors.New("worker: pool stopped")
 
+// ErrQueueTimeout reports a request that waited Config.QueueTimeout for a
+// worker without getting one.
+var ErrQueueTimeout = errors.New("worker: no worker became free within the queue timeout")
+
 // ErrNotStarted reports that no worker has ever reached ready within the
 // start-up budget of the request's wait (plan q1d3 v2 A10): the pool is
 // still starting, or cannot start.
@@ -114,6 +118,13 @@ type Config struct {
 	// CheckTerminal, when set, validates a streamed request's terminal frame
 	// (Stream); a frame it rejects is a protocol error that ends the worker.
 	CheckTerminal func(terminal []byte) error
+	// StreamFrames are the frame types besides "event" that Stream relays to
+	// its onFrame (the answer protocol's liveness frames); any other type is a
+	// protocol error. They are read under MaxResultFrame.
+	StreamFrames []string
+	// QueueTimeout bounds a request's wait for a free worker (not its
+	// computation); 0 leaves the wait to the request's context.
+	QueueTimeout time.Duration
 	// RestartBackoff and MaxRestartBackoff space failed starts.
 	RestartBackoff    time.Duration
 	MaxRestartBackoff time.Duration
@@ -125,7 +136,7 @@ func (c *Config) validate() error {
 		return errors.New("worker: executable and dir must be absolute")
 	case c.Start == nil || c.Start.Protocol() == "" || !workerName.MatchString(c.Start.Name()):
 		return errors.New("worker: invalid contract")
-	case c.Workers < 1, c.Queue < 0, c.StartupBudget <= 0, c.MaxRSSBytes <= 0, c.RSSInterval <= 0,
+	case c.Workers < 1, c.Queue < 0, c.QueueTimeout < 0, c.StartupBudget <= 0, c.MaxRSSBytes <= 0, c.RSSInterval <= 0,
 		c.StopGrace <= 0, c.RestartBackoff <= 0, c.MaxRestartBackoff < c.RestartBackoff:
 		return errors.New("worker: invalid bounds")
 	}
@@ -283,16 +294,18 @@ func (p *Pool) Call(ctx context.Context, request []byte) ([]byte, error) {
 }
 
 // Stream sends one request frame and relays the worker's frames until its
-// terminal frame, which it returns (ANSWER.md "Frames"). onEvent receives every
-// event frame's bytes in order; an onEvent error ends the call and kills the
-// worker. Admission, queueing, deadlines and the error set are Call's; a frame
-// out of order, another request's frame, a fatal or unknown frame, an event
-// over MaxEventFrame and a terminal frame CheckTerminal rejects are protocol
-// errors that end the worker. A terminal frame announcing retirement ends the
-// worker before it can be lent again.
-func (p *Pool) Stream(ctx context.Context, request []byte, onEvent func(frame []byte) error) ([]byte, error) {
+// terminal frame, which it returns (ANSWER.md "Frames"). onFrame receives the
+// bytes of every event frame and every Config.StreamFrames frame in order; an
+// onFrame error ends the call and kills the worker. Admission, queueing,
+// deadlines and the error set are Call's; a frame out of order, another
+// request's frame, a fatal or unknown frame, an event over MaxEventFrame and a
+// terminal frame CheckTerminal rejects are protocol errors that end the
+// worker. A terminal frame announcing retirement ends the worker before it can
+// be lent again.
+func (p *Pool) Stream(ctx context.Context, request []byte, onFrame func(frame []byte) error) ([]byte, error) {
 	return p.run(ctx, request, func(w *process, requestID string) ([]byte, error) {
-		return w.stream(ctx, request, requestID, p.cfg.CheckTerminal, onEvent, p.cfg.MaxRSSBytes, p.cfg.RSSInterval)
+		return w.stream(ctx, request, requestID, p.cfg.CheckTerminal, p.cfg.StreamFrames, onFrame, p.cfg.MaxRSSBytes,
+			p.cfg.RSSInterval)
 	})
 }
 
@@ -313,18 +326,25 @@ func (p *Pool) run(ctx context.Context, request []byte, use func(w *process, req
 	if json.Unmarshal(request, &head) != nil || head.RequestID == "" {
 		return nil, fmt.Errorf("%w: request frame without request_id", ErrProtocol)
 	}
-	var startup <-chan time.Time
+	var startup, queue <-chan time.Time
 	if !p.everReady.Load() {
 		timer := time.NewTimer(p.cfg.StartupBudget)
 		defer timer.Stop()
 		startup = timer.C
+	}
+	if p.cfg.QueueTimeout > 0 {
+		timer := time.NewTimer(p.cfg.QueueTimeout)
+		defer timer.Stop()
+		queue = timer.C
 	}
 	for {
 		var l *lease
 		select {
 		case l = <-p.idle:
 		case <-ctx.Done():
-			return nil, fmt.Errorf("%w: %v", ErrDeadline, ctx.Err())
+			return nil, contextFailure(ctx)
+		case <-queue:
+			return nil, ErrQueueTimeout
 		case <-startup:
 			if p.everReady.Load() {
 				startup = nil // a worker became ready meanwhile: the request's own deadline applies
@@ -338,13 +358,24 @@ func (p *Pool) run(ctx context.Context, request []byte, use func(w *process, req
 			l.back <- struct{}{}
 			continue
 		}
-		if err := ctx.Err(); err != nil {
+		if ctx.Err() != nil {
 			// select chose the idle worker over the ended context: hand it back unused.
 			l.back <- struct{}{}
-			return nil, fmt.Errorf("%w: %v", ErrDeadline, err)
+			return nil, contextFailure(ctx)
 		}
 		return lend(l, head.RequestID, use)
 	}
+}
+
+// contextFailure is a request's error when its context ends: ErrDeadline for
+// a deadline or a cancel without a cause, else the caller's cancel cause (the
+// fork chat turn names why it cancelled and dispatches on that cause).
+func contextFailure(ctx context.Context) error {
+	cause := context.Cause(ctx)
+	if cause == nil || errors.Is(cause, context.DeadlineExceeded) || errors.Is(cause, context.Canceled) {
+		return fmt.Errorf("%w: %v", ErrDeadline, ctx.Err())
+	}
+	return cause
 }
 
 // lend runs use on the leased worker and returns the lease to its slot, also

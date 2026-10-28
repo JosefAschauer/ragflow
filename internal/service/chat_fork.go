@@ -227,7 +227,7 @@ func (s *ChatSessionService) forkTurn(ctx context.Context, in forkTurnInput) (ma
 		Conversation: forkanswer.Conversation{ID: session.ID, DialogID: in.chatID, Name: name, UserID: in.userID,
 			Message: message, Reference: referenceJSON},
 		Request: in.body}
-	return s.forkRelay(ctx, in, forkTurnState{answer: answer, token: token, frame: frame, session: session, deadline: deadline})
+	return s.forkRelay(ctx, in, forkTurnState{answer: answer, token: token, frame: frame, session: session})
 }
 
 // forkLabError is a route helper's refusal as the chat path's LabError; any

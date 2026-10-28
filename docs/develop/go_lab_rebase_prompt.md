@@ -2261,7 +2261,8 @@ delegation, owns every write and relays the worker's frames:
   `visual_graph_harvest`, `parser_config`) plus `stream_flag` (a `stream` value whose Python truth value differs
   from the handler's mode, e.g. null). `reference_metadata` and the manual meta filter are served. Every refusal is
   decided before any write.
-- Turn order (`service.forkTurn`): `Register` (deadline = now + `answer.timeout` + `route.WriteMargin`) → the
+- Turn order (`service.forkTurn`): `Register` (deadline = now + `answer.timeout` (the 3600 s outer cap) +
+  `route.WriteMargin`; moved by `Delegations.Extend`, below) → the
   session row if new → the question (built from a `UseNumber` decode of the body, so large integers survive) →
   `Pool.Stream`; `Release` is deferred. A `Register` failure writes nothing. `Delegation.Documents` is nil: reads
   stay inside the dialog's datasets (the fork's chat scope exceeds the request's `doc_ids`). The worker's doc-meta
@@ -2269,12 +2270,24 @@ delegation, owns every write and relays the worker's frames:
 - Relay (`service.forkRelay`): each `event` goes out as `{"code": 0, "message": "", "data": …}` built by byte
   concatenation (no re-marshal, no HTML escaping); a keepalive goroutine sends `: keepalive` after 15 s of silence,
   is reset without blocking and is stopped and joined before every terminal frame and on every exit (the handler
-  closes the stream channel when the call returns). Fork sends are bounded: events by the stream deadline,
-  terminal and coded frames by the delegation deadline, keepalives by their own stop; the upstream `sendOrCancel`
-  only stops on the request context.
+  closes the stream channel when the call returns). Fork sends are bounded: events by the stream context (ended
+  by a named cause, below), frames after the stream by `route.WriteMargin` on the request context, each keepalive
+  by one interval; the upstream `sendOrCancel` only stops on the request context.
+- Silence bound (inv-199a, the fork's relay `chat_api.py:178-237`): the stream context has no deadline; it is a
+  `context.WithCancelCause` context. The worker's `bound` frame (stream turns only, ANSWER.md "Liveness frames")
+  stops the outer-cap timer (`answer.timeout`, `time.AfterFunc`; firing first is the deadline) and arms the
+  silence clock with the dialog's bound; every `event` and `alive` resets it and moves the delegation to now +
+  bound + keepalive interval + margin (bound 0: 100 years, never cut). The clock is checked only on the
+  keepalive's ticks (alive frames do not reset the keepalive); silent ≥ bound → cause `errForkSilent`, the
+  worker killed, `: stream closed after producer went silent` and the end of the stream (no end frame, nothing
+  persisted: inv-199b). `draining` stops the clock and the outer cap, moves the delegation to the drain bound and
+  starts `answer.drain_timeout` (cause `errForkDrainTimeout`); past it Go answers from the draining frame through
+  the terminal paths. The pool returns a cancel cause as itself (`ErrDeadline` only for a deadline or a bare
+  cancel); `answer.queue_timeout` bounds the wait for a worker only (`worker.ErrQueueTimeout`).
 - Outcome order: client gone → `client_disconnected`; a gateway refusal recorded for the token → `gateway_refusal`;
-  a stream error with the stream deadline passed → `worker_deadline`; other pool errors → the Q1 failure codes; a
-  terminal that arrived without a stream error is served even when the deadline has just passed.
+  then, on a stream error, by `context.Cause`: silent → the fork's comment; drain timeout → the draining frame's
+  answer; any other ended stream context → `worker_deadline`; other pool errors → the Q1 failure codes. A terminal
+  that arrived without a stream error is served even when the context has just ended.
 - Writes: one `UpdateByID` per turn holding the worker's `persist` (message + reference) on `final` and on stream
   `error` phase `generate`; a failed save fails the turn `worker_result`. Disconnect, deadline, worker failure,
   `refused` and `boundary` write no assistant row. A setup error is one `data:` frame without the end frame; a
@@ -2282,7 +2295,8 @@ delegation, owns every write and relays the worker's frames:
   non-empty `rerank_fallback` is logged and marked `"rerank_fallback": true` on the end frame or the non-stream
   body, never stored.
 - Pool. `worker.Pool.Stream` is additive: `Call`, `call` and `exchange` behave as before. It checks seq, request id
-  and frame kind, bounds events at 16 MiB and terminals at 64 MiB, kills on context end and on an `onEvent` error,
+  and frame kind (`Config.StreamFrames`: the answer pool's `bound`, `alive`, `draining`; no other pool admits
+  them), bounds events at 16 MiB and terminals at 64 MiB, kills on context end and on an `onEvent` error,
   returns the lease even when `onEvent` panics, requires a boolean `retire` and kills a retiring worker before its
   lease returns.
 - Other chat entries keep the refusal (L30): `ChatbotCompletion` and `HandleIncomingMessage` before their first
@@ -2295,9 +2309,11 @@ that the fork would not have written; the bounded sends keep one stalled client 
 Anchors: `internal/forkanswer` (`Start`, `AnswerFrame`, `DecodeTerminal`, `LabError`, `Service`),
 `internal/forkquery/worker` (`Pool.Stream`, `process.stream`), `internal/service/chat_fork.go` (`forkRoute`,
 `forkRefusals`, `forkTurn`), `internal/service/chat_fork_stream.go` (`forkRelay`, `forkPersist`,
-`startForkKeepalive`), `internal/server/api/fork_answer.go` (`startForkAnswer`), config
-`fork_sidecar.answer.{workers,queue,startup_budget,timeout,max_rss_mib,endpoints,db_user,db_max_connections}`.
-Design and reviews: `docs/develop/audits/vision_critical_path_20261018/w2d_design.md`, `review_w2d_*`.
+`startForkKeepalive`, `forkSilence`), `internal/forkquery/registry.go` (`Extend`), `internal/server/api/fork_answer.go`
+(`startForkAnswer`), config `fork_sidecar.answer.{workers,queue,startup_budget,timeout,queue_timeout,drain_timeout,
+max_rss_mib,endpoints,db_user,db_max_connections}`.
+Design and reviews: `docs/develop/audits/vision_critical_path_20261018/w2d_design.md`, `review_w2d_*`; inv-199a:
+`r35_3b/inv199a_design.md` ("Frozen" section), `review_inv199a_*`.
 
 Pins: worker `TestStreamRelaysEventsThenTerminal`, `TestStreamProtocolViolationsReplaceTheWorker`,
 `TestStreamDeadline`, `TestStreamMemoryAfterTheTerminal`, `TestStreamRetireReplacesTheWorker`,
@@ -2312,5 +2328,10 @@ forkanswer `TestStartFrame`, `TestDecodeTerminal`, `TestPoolAnswerer`, `TestLabE
 `TestForkFailedSaveFailsTheTurn`, `TestForkCancelledSendsNeverBlock`, `TestForkPostStreamFailureIsNotResent`,
 `TestChannelMessageRefusesForkChatBeforeTheSession`, `TestChatbotCompletionRefusesForkChatByName`; handler
 `TestChatCompletionsForkRefusalAnswersCode102`, `TestChatCompletionsForkRouteBodies`; forkquery
-`TestAdmittedCounters`. Every pin was mutation-checked (`w2d_slice{A,B,C}_impl.md`). On a merge, re-check that no
+`TestAdmittedCounters`; inv-199a: worker `TestStreamLivenessFrames`, `TestStreamCancelCause`,
+`TestStreamQueueTimeout`; forkanswer `TestPoolAnswererLivenessFrames`, `TestPoolAnswererLivenessProtocol`,
+`TestDecodeDrainingKinds`; forkquery `TestRegistryExtend`, `TestRegistryExtendConcurrentReads` (`-race`); service
+`TestForkSilence*`, `TestForkDrainingStopsTheClock`, `TestForkDrainTimeoutAnswersFromDraining`; sidecar
+`test_canonical_answer` `test_inv199a_*`, `test_alive_is_throttled_*`, `test_a_draining_frame_that_does_not_encode_*`.
+Every pin was mutation-checked (`w2d_slice{A,B,C}_impl.md`, `r35_3b/inv199a_impl.md`). On a merge, re-check that no
 new write in `ChatCompletions`, `ChatbotCompletion` or `HandleIncomingMessage` precedes its fork check.

@@ -1,7 +1,6 @@
 package forkanswer
 
 import (
-	"context"
 	"encoding/json"
 	"strconv"
 	"time"
@@ -162,9 +161,11 @@ type RouteError struct {
 func (e *RouteError) Error() string { return "fork answer: route error " + strconv.Itoa(e.Status) }
 
 // Delegations is the read gateway's registry as a chat turn uses it
-// (*forkquery.Registry): one delegation per turn, released after it.
+// (*forkquery.Registry): one delegation per turn, its deadline moved while
+// the turn runs, released after it.
 type Delegations interface {
 	Register(d forkquery.Delegation) (string, error)
+	Extend(token string, deadline time.Time)
 	Refused(token string) []string
 	Admitted(token string) map[string]int
 	Release(token string)
@@ -173,12 +174,18 @@ type Delegations interface {
 var _ Delegations = (*forkquery.Registry)(nil)
 
 // Service is what a chat turn needs from the answer workers: the Answerer,
-// the registry its delegation is registered in, and the turn budget
-// (fork_sidecar.answer.timeout).
+// the registry its delegation is registered in, and the turn's bounds
+// (fork_sidecar.answer.timeout and drain_timeout).
 type Service struct {
 	Answerer    Answerer
 	Delegations Delegations
-	Timeout     time.Duration
+	// Timeout is the outer cap of a turn until its bound or draining frame
+	// (inv-199a): a stream turn's bound frame replaces it by the fork's
+	// silence bound, a draining frame by DrainTimeout.
+	Timeout time.Duration
+	// DrainTimeout bounds the drain after the answer (draining to terminal);
+	// zero is DefaultDrainTimeout.
+	DrainTimeout time.Duration
 	// Now is the clock (tests); nil is time.Now.
 	Now func() time.Time
 	// KeepaliveInterval is the silence after which a stream turn sends a
@@ -199,8 +206,19 @@ func (s *Service) Margin() time.Duration {
 	return route.WriteMargin
 }
 
-// DefaultKeepalive is the fork's SSE keepalive interval (chat_api.py:107).
+// DefaultKeepalive is the fork's SSE keepalive interval (chat_api.py:109).
 const DefaultKeepalive = 15 * time.Second
+
+// DefaultDrainTimeout is fork_sidecar.answer.drain_timeout's default.
+const DefaultDrainTimeout = 120 * time.Second
+
+// Drain is the configured drain bound.
+func (s *Service) Drain() time.Duration {
+	if s.DrainTimeout > 0 {
+		return s.DrainTimeout
+	}
+	return DefaultDrainTimeout
+}
 
 // Keepalive is the configured keepalive interval.
 func (s *Service) Keepalive() time.Duration {
@@ -218,15 +236,10 @@ func (s *Service) Clock() time.Time {
 	return time.Now()
 }
 
-// Deadline is the delegation deadline of a turn beginning at now: the turn
-// budget plus the route's write margin; the stream context ends a margin
-// earlier (w2d_design.md §3.4, B-P13).
+// Deadline is the delegation deadline a turn beginning at now registers
+// with: the outer cap plus the route's write margin (w2d_design.md §3.4). The
+// turn moves it (Delegations.Extend) on its bound, activity and draining
+// frames.
 func (s *Service) Deadline(now time.Time) time.Time {
 	return now.Add(s.Timeout).Add(s.Margin())
-}
-
-// StreamContext is the turn's stream context: it ends at the delegation
-// deadline minus the write margin.
-func (s *Service) StreamContext(ctx context.Context, deadline time.Time) (context.Context, context.CancelFunc) {
-	return context.WithDeadline(ctx, deadline.Add(-s.Margin()))
 }

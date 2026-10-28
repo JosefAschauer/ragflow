@@ -69,6 +69,16 @@ func fakeAnswer(out *os.File, name, id, behaviour string, hold *[][]byte) {
 		os.Exit(1)
 	case "silent":
 		time.Sleep(time.Hour)
+	case "liveness":
+		_ = writeFrame(out, []byte(head("bound", 1)+`, "idle_timeout": 615, "keepalive_interval": 15}`), MaxResultFrame)
+		_ = writeFrame(out, []byte(head("alive", 2)+`}`), MaxResultFrame)
+		event(3, "a")
+		// A draining frame carries the whole answer: read under the result limit, not the event limit.
+		_ = writeFrame(out, []byte(head("draining", 4)+`, "kind": "final", "data": "`+strings.Repeat("x", 17<<20)+`", "persist": null, "rerank_fallback": []}`), MaxResultFrame)
+		final(5, false)
+	case "slow final":
+		time.Sleep(600 * time.Millisecond)
+		final(1, false)
 	case "sleep mid-stream":
 		event(1, "a")
 		time.Sleep(time.Hour)
@@ -379,4 +389,82 @@ func TestStreamOnEventPanicReturnsTheLease(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("Stop did not return")
 	}
+}
+
+// inv-199a: the answer pool relays its liveness frames (Config.StreamFrames)
+// to onFrame in order, a draining frame up to the result limit; a pool
+// without them (query, admit, validate) refuses them as protocol errors.
+func TestStreamLivenessFrames(t *testing.T) {
+	cfg := answerConfig(t)
+	cfg.StreamFrames = []string{"bound", "alive", "draining"}
+	pool := startPool(t, cfg)
+	terminal, frames, err := streamCall(t, pool, "liveness", 20*time.Second, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var kinds []string
+	for _, frame := range frames {
+		var head streamHead
+		_ = json.Unmarshal(frame, &head)
+		kinds = append(kinds, head.Type)
+	}
+	if strings.Join(kinds, ",") != "bound,alive,event,draining" || !bytes.Contains(terminal, []byte(`"final"`)) {
+		t.Fatalf("frames %v, terminal %.80s", kinds, terminal)
+	}
+	without := startPool(t, answerConfig(t))
+	if _, _, err := streamCall(t, without, "liveness", 20*time.Second, nil); !errors.Is(err, ErrProtocol) {
+		t.Fatalf("pool without StreamFrames: %v, want ErrProtocol", err)
+	}
+}
+
+// inv-199a: a context cancelled with a cause ends the request with that
+// cause (the fork turn dispatches on it); a deadline or a bare cancel is
+// ErrDeadline.
+func TestStreamCancelCause(t *testing.T) {
+	pool := startPool(t, answerConfig(t))
+	first := mustStream(t, pool)
+	cause := errors.New("producer silent")
+	ctx, cancel := context.WithCancelCause(context.Background())
+	time.AfterFunc(300*time.Millisecond, func() { cancel(cause) })
+	_, err := pool.Stream(ctx, []byte(`{"type":"answer","request_id":"a-cause","chat_id":"sleep mid-stream"}`),
+		func([]byte) error { return nil })
+	if !errors.Is(err, cause) || errors.Is(err, ErrDeadline) {
+		t.Fatalf("error %v, want the cause", err)
+	}
+	if !gone(first) {
+		t.Errorf("worker %d still running", first)
+	}
+	ctx, stop := context.WithCancel(context.Background())
+	time.AfterFunc(300*time.Millisecond, stop)
+	if _, err := pool.Stream(ctx, []byte(`{"type":"answer","request_id":"a-bare","chat_id":"silent"}`),
+		func([]byte) error { return nil }); !errors.Is(err, ErrDeadline) {
+		t.Fatalf("bare cancel: %v, want ErrDeadline", err)
+	}
+}
+
+// inv-199a (L11): QueueTimeout bounds the wait for a worker only; a request
+// that got one computes past it.
+func TestStreamQueueTimeout(t *testing.T) {
+	cfg := answerConfig(t)
+	cfg.QueueTimeout = 300 * time.Millisecond
+	cfg.Queue = 1
+	pool := startPool(t, cfg)
+	mustStream(t, pool)
+	if _, _, err := streamCall(t, pool, "slow final", 10*time.Second, nil); err != nil {
+		t.Fatalf("a computation past the queue timeout: %v", err)
+	}
+	held := make(chan error, 1)
+	go func() {
+		_, _, err := streamCall(t, pool, "silent", 3*time.Second, nil)
+		held <- err
+	}()
+	time.Sleep(100 * time.Millisecond) // the silent request holds the one worker
+	began := time.Now()
+	if _, _, err := streamCall(t, pool, "events then final", 10*time.Second, nil); !errors.Is(err, ErrQueueTimeout) {
+		t.Fatalf("queued request: %v, want ErrQueueTimeout", err)
+	}
+	if waited := time.Since(began); waited > 2*time.Second {
+		t.Errorf("waited %v for the queue timeout", waited)
+	}
+	<-held
 }

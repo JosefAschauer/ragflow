@@ -300,13 +300,16 @@ func TestParseForkAnswerConfig(t *testing.T) {
 	enabled := map[string]any{"workers": 1, "endpoints": []any{"model-egress:18080", "openrouter.ai:443"}, "db_user": "golab_answer"}
 	a, err := parseForkAnswerBlock(enabled, true, true)
 	if err != nil || !a.Enabled() || a.Workers != 1 || a.Queue != 2 || a.StartupBudget != 120*time.Second ||
-		a.Timeout != 900*time.Second || a.MaxRSSBytes != 3456<<20 || a.DBUser != "golab_answer" || a.DBMaxConnections != 4 ||
+		a.Timeout != 3600*time.Second || a.QueueTimeout != 900*time.Second || a.DrainTimeout != 120*time.Second ||
+		a.MaxRSSBytes != 3456<<20 || a.DBUser != "golab_answer" || a.DBMaxConnections != 4 ||
 		len(a.Endpoints) != 2 || a.Endpoints[1] != (ForkEndpoint{Host: "openrouter.ai", Port: 443}) {
 		t.Fatalf("defaults: %+v %v", a, err)
 	}
 	a, err = parseForkAnswerBlock(map[string]any{"workers": 2, "queue": 0, "startup_budget": "60s", "timeout": "5m",
-		"max_rss_mib": 4096, "endpoints": []any{"a:1"}, "db_user": "U_1", "db_max_connections": 64}, true, true)
+		"queue_timeout": "30s", "drain_timeout": "10s", "max_rss_mib": 4096, "endpoints": []any{"a:1"}, "db_user": "U_1",
+		"db_max_connections": 64}, true, true)
 	if err != nil || a.Workers != 2 || a.Queue != 0 || a.StartupBudget != time.Minute || a.Timeout != 5*time.Minute ||
+		a.QueueTimeout != 30*time.Second || a.DrainTimeout != 10*time.Second ||
 		a.MaxRSSBytes != 4096<<20 || a.DBUser != "U_1" || a.DBMaxConnections != 64 {
 		t.Fatalf("explicit: %+v %v", a, err)
 	}
@@ -326,19 +329,21 @@ func TestParseForkAnswerConfig(t *testing.T) {
 		block any
 		want  string
 	}{
-		"not a mapping":             {"x", "must be a mapping"},
-		"unknown key":               {with("max_content_length", 1), "max_content_length: unknown key"},
-		"db_max_connections 65":     {with("db_max_connections", 65), "db_max_connections: 65 out of range 1-64"},
-		"db_max_connections 0":      {with("db_max_connections", 0), "db_max_connections"},
-		"db_user not an identifier": {with("db_user", "golab-answer"), "db_user"},
-		"db_user too long":          {with("db_user", strings.Repeat("u", 33)), "db_user"},
-		"db_user not a string":      {with("db_user", 1), "db_user"},
-		"no endpoints":              {with("endpoints", nil), "endpoints: at least one"},
-		"no db_user":                {with("db_user", nil), "db_user: the SELECT-only"},
-		"bad endpoint":              {with("endpoints", []any{"Model:1"}), "endpoints"},
-		"workers negative":          {with("workers", -1), "workers"},
-		"timeout zero":              {with("timeout", "0s"), "timeout"},
-		"max_rss_mib zero":          {with("max_rss_mib", 0), "max_rss_mib"},
+		"not a mapping":              {"x", "must be a mapping"},
+		"unknown key":                {with("max_content_length", 1), "max_content_length: unknown key"},
+		"db_max_connections 65":      {with("db_max_connections", 65), "db_max_connections: 65 out of range 1-64"},
+		"db_max_connections 0":       {with("db_max_connections", 0), "db_max_connections"},
+		"db_user not an identifier":  {with("db_user", "golab-answer"), "db_user"},
+		"db_user too long":           {with("db_user", strings.Repeat("u", 33)), "db_user"},
+		"db_user not a string":       {with("db_user", 1), "db_user"},
+		"no endpoints":               {with("endpoints", nil), "endpoints: at least one"},
+		"no db_user":                 {with("db_user", nil), "db_user: the SELECT-only"},
+		"bad endpoint":               {with("endpoints", []any{"Model:1"}), "endpoints"},
+		"workers negative":           {with("workers", -1), "workers"},
+		"timeout zero":               {with("timeout", "0s"), "timeout"},
+		"queue_timeout zero":         {with("queue_timeout", "0s"), "queue_timeout"},
+		"drain_timeout not a string": {with("drain_timeout", 120), "drain_timeout"},
+		"max_rss_mib zero":           {with("max_rss_mib", 0), "max_rss_mib"},
 	} {
 		_, err := parseForkAnswerBlock(tc.block, true, true)
 		if err == nil || !strings.Contains(err.Error(), "fork_sidecar.answer: "+tc.want) {

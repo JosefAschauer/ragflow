@@ -103,6 +103,7 @@ type fakeDelegations struct {
 	log        *[]string
 	err        error
 	registered []forkquery.Delegation
+	extended   []time.Time // the deadlines Extend set, in order
 	released   []string
 	refused    []string       // the ledger Refused answers
 	admitted   map[string]int // the counters Admitted answers
@@ -117,6 +118,10 @@ func (f *fakeDelegations) Register(d forkquery.Delegation) (string, error) {
 	return "token-1", nil
 }
 
+func (f *fakeDelegations) Extend(_ string, deadline time.Time) {
+	f.extended = append(f.extended, deadline)
+}
+
 func (f *fakeDelegations) Refused(string) []string { return f.refused }
 
 func (f *fakeDelegations) Admitted(string) map[string]int { return f.admitted }
@@ -126,21 +131,24 @@ func (f *fakeDelegations) Release(token string) {
 	f.released = append(f.released, token)
 }
 
-// forkStep is one step of a scripted answer worker: a wait, an event, a hook.
+// forkStep is one step of a scripted answer worker: a wait (ended early by
+// the stream context, as the pool's kill ends a silent worker), an event, a
+// liveness frame, a hook.
 type forkStep struct {
-	delay time.Duration
-	event string // the event's data bytes; "" sends none
-	hook  func()
+	delay    time.Duration
+	event    string // the event's data bytes; "" sends none
+	activity *forkanswer.Activity
+	hook     func()
 }
 
 // fakeAnswerer plays a script: the lease wait, the steps, then the terminal
-// (default: final without persist) or err. It calls onEvent synchronously
-// and returns its error as Pool.Stream would after the kill; a context that
-// ends while it waits is the watchdog's ErrDeadline.
+// (default: final without persist) or err. It calls onEvent and onActivity
+// synchronously and returns their error as Pool.Stream would after the
+// kill; a context that ends while it waits is the watchdog's ErrDeadline.
 type fakeAnswerer struct {
 	log       *[]string
 	frames    []*forkanswer.AnswerFrame
-	deadlines []time.Time
+	deadlines []bool // whether each stream context had a deadline
 	leaseWait time.Duration
 	leaseHook func() // runs before the lease wait (the queue phase)
 	script    []forkStep
@@ -149,11 +157,12 @@ type fakeAnswerer struct {
 	eventErrs []error
 }
 
-func (f *fakeAnswerer) Stream(ctx context.Context, frame *forkanswer.AnswerFrame, onEvent func(*forkanswer.Event) error) (*forkanswer.Terminal, error) {
+func (f *fakeAnswerer) Stream(ctx context.Context, frame *forkanswer.AnswerFrame, onEvent func(*forkanswer.Event) error,
+	onActivity func(*forkanswer.Activity) error) (*forkanswer.Terminal, error) {
 	*f.log = append(*f.log, "stream")
 	f.frames = append(f.frames, frame)
-	deadline, _ := ctx.Deadline()
-	f.deadlines = append(f.deadlines, deadline)
+	_, hasDeadline := ctx.Deadline()
+	f.deadlines = append(f.deadlines, hasDeadline)
 	if f.leaseHook != nil {
 		f.leaseHook()
 	}
@@ -170,6 +179,12 @@ func (f *fakeAnswerer) Stream(ctx context.Context, frame *forkanswer.AnswerFrame
 			err := onEvent(&forkanswer.Event{Type: "event", RequestID: frame.RequestID, Seq: seq, Data: json.RawMessage(step.event)})
 			f.eventErrs = append(f.eventErrs, err)
 			if err != nil {
+				return nil, err
+			}
+		}
+		if step.activity != nil {
+			seq++
+			if err := onActivity(step.activity); err != nil {
 				return nil, err
 			}
 		}
@@ -878,8 +893,9 @@ func TestForkTurnDelegation(t *testing.T) {
 	if want := forkNow.Add(900 * time.Second).Add(route.WriteMargin); !d.Deadline.Equal(want) {
 		t.Errorf("deadline %v, want %v", d.Deadline, want)
 	}
-	if want := forkNow.Add(900 * time.Second); len(f.ans.deadlines) != 1 || !f.ans.deadlines[0].Equal(want) {
-		t.Errorf("stream deadline %v, want %v", f.ans.deadlines, want)
+	// inv-199a: the stream context ends by a named cause only, never by a deadline of its own.
+	if len(f.ans.deadlines) != 1 || f.ans.deadlines[0] {
+		t.Errorf("stream context deadlines %v, want none", f.ans.deadlines)
 	}
 	frame := f.ans.frames[0]
 	if strings.Join(frame.TenantIDs, ",") != "tenant-1,tenant-2" || len(frame.KBs) != 2 || frame.KBs[0].ID != "kb-b" || frame.KBs[1].ID != "kb-a" ||

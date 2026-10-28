@@ -19,7 +19,7 @@ import (
 // gateway. When fork_sidecar.answer is not enabled it starts nothing and
 // answers a nil service: chats over fork-profile datasets stay refused by
 // name. Otherwise the service carries the pool's Answerer, the gateway's
-// registry and the turn budget for ChatSessionService.SetForkAnswer. stop
+// registry and the turn bounds for ChatSessionService.SetForkAnswer. stop
 // ends the workers; it is called after the API server has shut down and
 // before the gateway stops.
 func startForkAnswer(cfg *config.Config, gw *forkGateway) (answer *forkanswer.Service, stop func(), err error) {
@@ -45,7 +45,7 @@ func startForkAnswer(cfg *config.Config, gw *forkGateway) (answer *forkanswer.Se
 	pool.Start()
 	common.Info("fork answer workers started", zap.Int("workers", sidecar.Answer.Workers), zap.Int("gateway_port", gw.port))
 	return &forkanswer.Service{Answerer: forkanswer.PoolAnswerer{Pool: pool}, Delegations: gw.registry,
-		Timeout: sidecar.Answer.Timeout}, pool.Stop, nil
+		Timeout: sidecar.Answer.Timeout, DrainTimeout: sidecar.Answer.DrainTimeout}, pool.Stop, nil
 }
 
 // forkAnswerPoolConfig is the answer pool's worker configuration and start
@@ -69,6 +69,7 @@ func forkAnswerPoolConfig(sidecar config.ForkSidecarConfig, mysql config.MySQLCo
 		Dir:               sidecar.Dir,
 		Workers:           answer.Workers,
 		Queue:             answer.Queue,
+		QueueTimeout:      answer.QueueTimeout,
 		StartupBudget:     answer.StartupBudget,
 		MaxRSSBytes:       answer.MaxRSSBytes,
 		RSSInterval:       forkWorkerRSSInterval,

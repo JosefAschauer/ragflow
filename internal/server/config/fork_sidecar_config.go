@@ -180,9 +180,17 @@ type ForkAnswerConfig struct {
 	// Queue is how many turns may wait beyond the busy workers.
 	Queue         int
 	StartupBudget time.Duration
-	// Timeout is one turn's budget: queue wait plus computation.
-	Timeout     time.Duration
-	MaxRSSBytes int64
+	// Timeout is the outer cap of a turn that announces no silence bound (a
+	// non-stream turn, or a setup failure): the fork's effective bound,
+	// nginx's 3600 s read timeout (inv-199a). A stream turn's bound frame
+	// replaces it by the fork's silence bound.
+	Timeout time.Duration
+	// QueueTimeout bounds a turn's wait for a free worker.
+	QueueTimeout time.Duration
+	// DrainTimeout bounds the drain after a turn's answer (the draining frame
+	// to the terminal frame); past it Go answers from the draining frame.
+	DrainTimeout time.Duration
+	MaxRSSBytes  int64
 	// Endpoints are the model endpoints the workers may reach besides the
 	// gateway (the database endpoint is admitted separately by the worker).
 	Endpoints []ForkEndpoint
@@ -198,13 +206,16 @@ func (a ForkAnswerConfig) Enabled() bool { return a.Workers > 0 }
 // Defaults of fork_sidecar.answer (w2d_design.md §6.3), by admit's sizing rule
 // on the measured answer worker (W2a: 23.7 s start-up, peak 2,280 MiB RSS,
 // TCM turns up to 813 s): queue 2; start-up budget the query pool's 120 s
-// (above max(30 s, 3 × 23.7 s)); timeout 900 s (W2a's per-turn cap); RSS bound
-// 1.5 × 2,280 MiB rounded up to 64 MiB = 3,456 MiB; four connections, the
-// worker admitting 1-64.
+// (above max(30 s, 3 × 23.7 s)); timeout 3600 s (nginx's read timeout in front
+// of the fork), queue timeout 900 s (W2a's former per-turn cap) and drain
+// timeout 120 s (inv-199a); RSS bound 1.5 × 2,280 MiB rounded up to 64 MiB =
+// 3,456 MiB; four connections, the worker admitting 1-64.
 const (
 	defaultForkAnswerQueue            = 2
 	defaultForkAnswerStartupBudget    = 120 * time.Second
-	defaultForkAnswerTimeout          = 900 * time.Second
+	defaultForkAnswerTimeout          = 3600 * time.Second
+	defaultForkAnswerQueueTimeout     = 900 * time.Second
+	defaultForkAnswerDrainTimeout     = 120 * time.Second
 	defaultForkAnswerMaxRSSMiB        = 3456
 	defaultForkAnswerDBMaxConnections = 4
 	maxForkAnswerDBConnections        = 64
@@ -464,7 +475,8 @@ func parseForkAnswer(raw any) (ForkAnswerConfig, error) {
 		return ForkAnswerConfig{}, nil
 	}
 	a := ForkAnswerConfig{Queue: defaultForkAnswerQueue, StartupBudget: defaultForkAnswerStartupBudget,
-		Timeout: defaultForkAnswerTimeout, MaxRSSBytes: defaultForkAnswerMaxRSSMiB << 20,
+		Timeout: defaultForkAnswerTimeout, QueueTimeout: defaultForkAnswerQueueTimeout,
+		DrainTimeout: defaultForkAnswerDrainTimeout, MaxRSSBytes: defaultForkAnswerMaxRSSMiB << 20,
 		DBMaxConnections: defaultForkAnswerDBMaxConnections}
 	block, ok := raw.(map[string]any)
 	if !ok {
@@ -487,6 +499,10 @@ func parseForkAnswer(raw any) (ForkAnswerConfig, error) {
 			a.StartupBudget, err = configDuration(value)
 		case "timeout":
 			a.Timeout, err = configDuration(value)
+		case "queue_timeout":
+			a.QueueTimeout, err = configDuration(value)
+		case "drain_timeout":
+			a.DrainTimeout, err = configDuration(value)
 		case "max_rss_mib":
 			var mib int
 			if mib, err = configInt(value, 1); err == nil {
