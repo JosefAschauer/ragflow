@@ -1216,3 +1216,25 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     differs from the request order, equal scores.
   - **Comparison:** none (production and the lab agree).
   - **Production status:** open (comment only, unless request order is chosen).
+- **RC-36 (observed 2026-10-28 in the lab's D24 slice A; same code in production, 5 datasets; fixed in the lab, not
+  in production):** the dataset settings page cannot save a vision-off dataset whose config stores
+  `vision_retrieval_id: null`, and says nothing.
+  - **Where (fork `292e19978`):** `web/src/pages/dataset/setting/python/form-schema.ts`: `vision_retrieval_id:
+    z.string().optional()` (also `symbol_domain` and the `visual_graph_*` keys, `optional()`); the save runs through
+    `form.handleSubmit` (`saving-button.tsx`), so a schema refusal blocks the request.
+  - **Bug:** `optional()` refuses JSON null. The form loads the stored config over its defaults, so a stored null
+    reaches the schema. While vision is off the vision model field is hidden, so the refusal shows no message: the
+    Save button does nothing. Example: any of the 5 production datasets with vision off and
+    `vision_retrieval_id: null` (read-only probe, `rag_flow.knowledgebase`, `json_contains_path`); one production
+    dataset also stores null `symbol_domain` and `visual_graph_*` keys.
+  - **Evidence:** lab render test of the ported form (`fork-profile/__tests__/save-body.test.tsx`, book fixture with
+    a lab profile config) never called `updateKb` before the fix; `formSchema.safeParse` of the loaded values names
+    `parser_config.vision_retrieval_id` "Expected string, received null".
+  - **Lab fix:** ragflow_go `cf43e46ec` (merged `3274618ec`), `nullish()` for the stored-null keys; pin
+    `form-schema.test.ts` "admits the JSON nulls stored for unset vision and visual-graph keys" plus the golden save;
+    mutant (`vision_retrieval_id` back to `optional()`) killed. Not vendored code (web).
+  - **Production fix steps:** in `python/form-schema.ts` make `vision_retrieval_id`, `symbol_domain` and the
+    `visual_graph_*` keys `.nullish()`; the `superRefine` still requires a model when vision is on. Pin: parse a
+    vision-off config with those keys null.
+  - **Comparison:** none.
+  - **Production status:** open.
