@@ -249,16 +249,15 @@ func (g *Gateway) checkVisionUpsert(body any, _ []string) error {
 	if len(points) > maxVisionUpsertPoints {
 		return errors.New("vision upsert carries more points than the fork's batch")
 	}
-	ev := &tocEvidence{}
 	for _, point := range points {
-		if err := g.checkVisionPoint(point, ev); err != nil {
+		if err := g.checkVisionPoint(point); err != nil {
 			return err
 		}
 	}
-	return g.commitTOC(ev)
+	return nil
 }
 
-func (g *Gateway) checkVisionPoint(point map[string]any, ev *tocEvidence) error {
+func (g *Gateway) checkVisionPoint(point map[string]any) error {
 	if point["id"] == nil || point["vector"] == nil || point["payload"] == nil {
 		return errors.New("vision point must carry id, vector and payload")
 	}
@@ -308,7 +307,7 @@ func (g *Gateway) checkVisionPoint(point map[string]any, ev *tocEvidence) error 
 		}
 	}
 	if chunkID, region := g.units.regions[unit]; region {
-		return g.checkRegionUnit(payload, page, chunkID, sources, ev)
+		return g.checkRegionUnit(payload, page, chunkID, sources)
 	}
 	if payload[visionScopeField] != g.scopeOf(unit) {
 		return errors.New("vision point scope differs from its unit kind")
@@ -365,7 +364,7 @@ func checkStructuralUnit(payload map[string]any, page int, unit structuralUnit, 
 // checkRegionUnit judges a region unit: it reuses the canonical chunk's image,
 // so img_id and display_img_id must be the chunk's own and no object is put,
 // and its page is the chunk's own first page.
-func (g *Gateway) checkRegionUnit(payload map[string]any, page int, chunkID string, sources []string, ev *tocEvidence) error {
+func (g *Gateway) checkRegionUnit(payload map[string]any, page int, chunkID string, sources []string) error {
 	if payload[visionScopeField] != visionScopeRegion {
 		return errors.New("vision region unit scope must be region")
 	}
@@ -382,7 +381,6 @@ func (g *Gateway) checkRegionUnit(payload map[string]any, page int, chunkID stri
 	if display, present := payload["display_img_id"]; present && display != chunk.DisplayImgID {
 		return errors.New("vision region unit display image is not the chunk's own")
 	}
-	ev.recordRegion(payload)
 	return nil
 }
 

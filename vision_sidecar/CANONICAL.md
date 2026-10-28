@@ -140,7 +140,8 @@ process's English.
   (Gate T acceptance 2) proves it is the fork's sorted-last row —
   `1061-1066`). `index()` loads `task_handler` and `post_processor` with the other fork modules
   and, after embedding, starts the fork's own `TaskHandler._build_toc(ctx, chunks, progress_cb)`
-  in a thread on the same `chunks` list the text insert mutates (the fork's predicate
+  in a thread on a snapshot `[dict(c) for c in chunks]` taken before the text insert and the vision step, so the
+  TOC never carries the vision step's `source_region_provenance` (F-T-2; the gateway refuses a stamped TOC) (the fork's predicate
   `ctx.parser_id.lower() == "naive" and ctx.parser_config.get("toc_extraction")`, decided again
   from the task). After the text insert and the vision step it awaits the thread through the
   fork's `_process_toc_thread`, and a chunk it returns is inserted by the fork's
