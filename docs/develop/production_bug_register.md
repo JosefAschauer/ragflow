@@ -986,7 +986,18 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
           - fork `6d9a2cb72`: rollback now needs the vectors written ahead, not only the planned payload;
           - fork `292e19978`: resume rolls back a journal ending in `prestep`.
 
-          The r4 fix is unreviewed by codex; the apply is held for the operator.
+          - Diff review r5 (codex gpt-6-astra, the whole recovery state machine): BLOCK, r4 High closed. Fork
+            `bd8ec073b` fixes all five confirmed findings:
+            - an interrupted rollback stays open (`rolling_back`);
+            - one backup file per attempt;
+            - a purge stays retryable after a refused rollback;
+            - the purge guards look only at the latest attempt;
+            - `--apply` refuses while another journal is open.
+
+            Design §16.15 holds the recovery state table.
+
+          The r5 fixes are unreviewed by codex; the apply is held for the operator (6th round on the state table,
+          or the pilot).
         - Dry run: 37 of 43 docs clean (1,140 re-cut, 1,237 off-frame cuts deleted, 544 region points minted).
         - Refused:
           - 3 undigested;
