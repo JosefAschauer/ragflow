@@ -312,7 +312,7 @@ func (d *DatasetService) GetDataset(ctx context.Context, datasetID, userID strin
 		return nil, common.CodeServerError, errors.New("database operation failed")
 	}
 	if fork {
-		forkDatasetKeys(data, kb, profile, forkConfig)
+		forkDatasetKeys(data, kb.ParserID, profile, forkConfig)
 	}
 
 	return data, common.CodeSuccess, nil
@@ -674,6 +674,22 @@ func (d *DatasetService) ListDatasets(ctx context.Context, id, name string, page
 		)
 	}
 
+	// Fork-profile datasets answer the same fork keys as the detail (one
+	// query over the listed, already permitted rows).
+	var forkConfigs map[string]dao.ProfileConfig
+	if d.ForkSettingsMode() && len(kbs) > 0 {
+		listedIDs := make([]string, 0, len(kbs))
+		for _, kb := range kbs {
+			if kb != nil {
+				listedIDs = append(listedIDs, kb.ID)
+			}
+		}
+		forkConfigs, err = dao.NewForkProfileDAO().ProfileConfigs(ctx, dao.DB, listedIDs)
+		if err != nil {
+			return nil, 0, common.CodeServerError, errors.New("database operation failed")
+		}
+	}
+
 	data := make([]map[string]interface{}, 0, len(kbs))
 	modelNameCache := make(map[string]string)
 	for _, kb := range kbs {
@@ -681,6 +697,9 @@ func (d *DatasetService) ListDatasets(ctx context.Context, id, name string, page
 			continue
 		}
 		item := datasetListItemToMap(kb)
+		if fork, ok := forkConfigs[kb.ID]; ok {
+			forkDatasetKeys(item, kb.ParserID, fork.Profile, fork.Config)
+		}
 		// Mirror the memory list: surface the concrete model display name
 		// (modelName@instance@provider) instead of a raw tenant_model ID.
 		tenantEmbdID := ptrStringValue(kb.TenantEmbdID)

@@ -15,10 +15,6 @@ import (
 	"gorm.io/gorm"
 )
 
-// The vision_retrieval capability bit of tenant_model.model_type (the fork's
-// ModelTypeBinary.VISION_RETRIEVAL, common/constants.py).
-const visionRetrievalBit = 1 << 7
-
 // Named refusals of a vision model reference or its provider instance.
 var (
 	// ErrVisionLegacyModel is a vision_retrieval_id the fork resolves through
@@ -90,7 +86,7 @@ func (v VisionModelResolver) resolveModel(ctx context.Context, tenantID, ref str
 	if err != nil {
 		return none, nil, fmt.Errorf("vision model %q: instance %q: %w", ref, instanceName, err)
 	}
-	model, err := dao.NewTenantModelDAO().GetByProviderIDAndInstanceIDAndModelTypeAndModelName(ctx, v.DB, provider.ID, instance.ID, visionRetrievalBit, modelName)
+	model, err := dao.NewTenantModelDAO().GetByProviderIDAndInstanceIDAndModelTypeAndModelName(ctx, v.DB, provider.ID, instance.ID, int(entity.ModelTypeVisionRetrieval), modelName)
 	if err != nil {
 		return none, nil, fmt.Errorf("vision model %q is not a vision_retrieval model of that instance: %w", ref, err)
 	}

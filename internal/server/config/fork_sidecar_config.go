@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"path/filepath"
 	"regexp"
 	"sort"
 	"strconv"
@@ -39,6 +40,10 @@ type ForkSidecarConfig struct {
 	// QdrantTextSparse is the fork's text sparse triple, sent in every index
 	// request and in the query workers' start frame: the one source of both.
 	QdrantTextSparse ForkQdrantTextSparse
+	// SymbolMapDirs are the directories GET /api/v1/symbol_maps lists, in the
+	// fork's order (_symbol_map_dirs): the bundled maps the sidecar loads, then
+	// the operator's /config/symbol_maps; RAGFLOW_SYMBOL_MAP_PATHS follows them.
+	SymbolMapDirs []string `mapstructure:"symbol_map_dirs"`
 }
 
 // ForkQdrantTextSparse is fork_sidecar.qdrant_text_sparse: the keys of the
@@ -254,6 +259,12 @@ func (c *Config) parseForkSidecarConfig(v *viper.Viper) error {
 		c.forkSidecar.ChatModel = sub.GetString("chat_model")
 	}
 	c.forkSidecar.ChatStubURL = sub.GetString("chat_stub_url")
+	c.forkSidecar.SymbolMapDirs = sub.GetStringSlice("symbol_map_dirs")
+	for _, dir := range c.forkSidecar.SymbolMapDirs {
+		if !filepath.IsAbs(dir) {
+			return fmt.Errorf("fork_sidecar.symbol_map_dirs: %q is not an absolute path", dir)
+		}
+	}
 	query, err := parseForkQuery(sub.Get("query"))
 	if err != nil {
 		return fmt.Errorf("fork_sidecar.query: %w", err)

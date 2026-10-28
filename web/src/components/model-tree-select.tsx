@@ -35,9 +35,11 @@ import { TreeSelect, TreeSelectNode } from './tree-select';
 export const ModelTypeMap: Record<string, string[]> = {
   llm_id: ['chat', 'vision'],
   embd_id: ['embedding'],
+  vision_retrieval_id: ['vision_retrieval'],
   img2txt_id: ['vision'],
   asr_id: ['asr'],
   rerank_id: ['rerank'],
+  vision_rerank_id: ['vision_rerank'],
   tts_id: ['tts'],
 };
 

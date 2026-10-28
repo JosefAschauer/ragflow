@@ -17,6 +17,7 @@ import {
   FormMessage,
 } from '@/components/ui/form';
 import { ParseType } from '@/constants/knowledge';
+import { useFetchKnowledgeBaseConfiguration } from '@/hooks/use-knowledge-request';
 import { buildParserSelectValue } from '@/hooks/use-parser-options';
 import { useParserSelectHandler } from '@/hooks/use-parser-select-handler';
 import {
@@ -34,6 +35,7 @@ import ChunkMethodLearnMore from './chunk-method-learn-more';
 import LinkDataSource, {
   IDataSourceNodeProps,
 } from './components/link-data-source';
+import ForkProfileDatasetSetting from './fork-profile';
 import { formSchema } from './form-schema';
 import { GeneralForm } from './general-form';
 import {
@@ -44,7 +46,27 @@ import {
 } from './hooks';
 import { useRevealSubmitErrors } from './use-reveal-submit-errors';
 
+// The settings page of a dataset detail: the fork's form for a fork-profile
+// dataset (the detail answers fork_profile), this page otherwise; none
+// before the detail arrives.
+// oxlint-disable-next-line react-refresh/only-export-components
+export function settingPageOf(detail: {
+  id?: string;
+  fork_profile?: string;
+}): 'fork-profile' | 'upstream' | null {
+  if (!detail?.id) return null;
+  return detail.fork_profile ? 'fork-profile' : 'upstream';
+}
+
 export default function DatasetSetting() {
+  const { data: knowledgeDetails } = useFetchKnowledgeBaseConfiguration();
+  const page = settingPageOf(knowledgeDetails);
+  if (page === 'fork-profile') return <ForkProfileDatasetSetting />;
+  if (page === 'upstream') return <UpstreamDatasetSetting />;
+  return null;
+}
+
+function UpstreamDatasetSetting() {
   const { t } = useTranslation();
 
   const form = useForm<z.infer<typeof formSchema>>({

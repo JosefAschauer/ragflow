@@ -3,6 +3,8 @@
 package dataset
 
 import (
+	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,9 +12,12 @@ import (
 	"time"
 
 	"ragflow/internal/entity"
+	"ragflow/internal/forkquery/route"
 	"ragflow/internal/forkquery/worker"
 	"ragflow/internal/forksettings"
 	"ragflow/internal/forksettings/validate"
+
+	"gorm.io/gorm"
 )
 
 // useRealValidator installs the real validator pool of the lab runtime (as
@@ -87,4 +92,119 @@ func TestIntegrationForkDatasetRoutesWithTheRealValidator(t *testing.T) {
 	if kb := kbRow(t, db, kbID); kb.ParserID != "general" {
 		t.Fatalf("the echoed naive changed the parser to %q", kb.ParserID)
 	}
+}
+
+// forkSettingsFixtureConfig is the stored fork config of a web fixture
+// dataset (the detail the Jest goldens are rendered from).
+func forkSettingsFixtureConfig(t *testing.T, name string) string {
+	t.Helper()
+	text, err := os.ReadFile(filepath.Join("..", "..", "..", "web", "src", "pages", "dataset", "setting", "fork-profile", "__tests__",
+		"fixtures", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var detail struct {
+		ForkParserConfig json.RawMessage `json:"fork_parser_config"`
+	}
+	if err := json.Unmarshal(text, &detail); err != nil {
+		t.Fatal(err)
+	}
+	return string(detail.ForkParserConfig)
+}
+
+// forkSettingsGoldenWorld gives tenant-1 the lab's jina-v4 tenant model
+// (HuggingFace, instance jina-runtime, embedding + vision_retrieval) and the
+// fork's model resolution over it.
+func forkSettingsGoldenWorld(t *testing.T, db *gorm.DB, svc *DatasetService) {
+	t.Helper()
+	if err := db.AutoMigrate(&entity.TenantLLM{}); err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range []any{
+		&entity.TenantModelProvider{ID: "prov-hf", TenantID: "tenant-1", ProviderName: "HuggingFace"},
+		&entity.TenantModelInstance{ID: "inst-rt", ProviderID: "prov-hf", InstanceName: "jina-runtime", Status: "active",
+			Extra: `{"base_url": "http://model-egress:18080"}`},
+		&entity.TenantModel{ID: "tm-jina", ProviderID: "prov-hf", InstanceID: "inst-rt", ModelName: "jinaai/jina-embeddings-v4",
+			ModelType: int(entity.ModelTypeEmbedding | entity.ModelTypeVisionRetrieval), Status: "active"},
+	} {
+		if err := db.Create(row).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	svc.SetForkModels(route.DBStore{DB: db}, factories{"HuggingFace": true})
+}
+
+// TestIntegrationForkSettingsGoldensWithTheRealValidator runs the web's
+// request bodies (D24 slice A goldens) through the fork's request models: the
+// unchanged vision save and the vision-off save that switches to book are
+// admitted onto their fixture datasets (which, as 26 of the 27 lab datasets,
+// store no vision_adaptive_scope), the create golden creates a book dataset;
+// parser_config.ext is flattened into the stored config.
+func TestIntegrationForkSettingsGoldensWithTheRealValidator(t *testing.T) {
+	useRealValidator(t)
+	previous := forkVisionModelID
+	t.Cleanup(func() { forkVisionModelID = previous })
+	forkVisionModelID = func(_ context.Context, _, _ string) (string, error) { return "tm-jina", nil }
+	contentType := "application/json"
+	const embedding = "jinaai/jina-embeddings-v4@jina-runtime@HuggingFace"
+
+	for _, c := range []struct {
+		golden, fixture, parserID string
+		check                     func(stored map[string]any) bool
+	}{
+		{"fork_settings_update_vision.json", "detail-vision.json", "general", func(stored map[string]any) bool {
+			return stored["enable_vision_rag"] == true && stored["vision_quantization"] == "int8" &&
+				stored["vision_retrieval_id"] == "jinaai/jina-embeddings-v4@jina-runtime@HuggingFace"
+		}},
+		{"fork_settings_update_book.json", "detail-book.json", "book", func(stored map[string]any) bool {
+			return stored["enable_vision_rag"] == false && stored["vision_retrieval_id"] == nil
+		}},
+	} {
+		t.Run(c.golden, func(t *testing.T) {
+			const id = "5f0c3a2e9b1d4c7a8e6f1a2b3c4d5e6f"
+			db := setupDatasetUpdateTestDB(t)
+			pushServiceDB(t, db)
+			insertDatasetUpdateKB(t, id, "tenant-1", "Fork")
+			if err := db.Model(&entity.Knowledgebase{}).Where("id = ?", id).Updates(map[string]any{
+				"parser_id": "general", "embd_id": embedding, "tenant_embd_id": "tm-jina"}).Error; err != nil {
+				t.Fatal(err)
+			}
+			if err := db.Create(&entity.ForkDatasetProfile{KbID: id, Profile: entity.ForkProfileV1}).Error; err != nil {
+				t.Fatal(err)
+			}
+			if err := db.Exec("UPDATE fork_dataset_profile SET parser_config = ? WHERE kb_id = ?",
+				forkSettingsFixtureConfig(t, c.fixture), id).Error; err != nil {
+				t.Fatal(err)
+			}
+			svc := testDatasetUpdateService(t)
+			svc.docEngine = qdrantTypedDocEngine{}
+			forkSettingsGoldenWorld(t, db, svc)
+			installVisionFakes(t)
+			if _, err := svc.UpdateForkDataset(t.Context(), id, "tenant-1", &contentType, readForkSettingsGolden(t, c.golden)); err != nil {
+				t.Fatalf("update = %v", err)
+			}
+			text := forkProfileText(t, id)
+			stored, _ := forksettings.DecodeConfig([]byte(text))
+			if stored["ext"] != nil || stored["vision_adaptive_scope"] != false || !c.check(stored) {
+				t.Fatalf("stored config = %s", text)
+			}
+			if kb := kbRow(t, db, id); kb.ParserID != c.parserID {
+				t.Fatalf("parser_id = %q, want %q", kb.ParserID, c.parserID)
+			}
+			t.Logf("stored config: %s", text)
+		})
+	}
+
+	t.Run("fork_settings_create.json", func(t *testing.T) {
+		svc, db := forkCreateService(t)
+		forkSettingsGoldenWorld(t, db, svc)
+		result, err := svc.CreateForkDataset(t.Context(), "tenant-1", &contentType, readForkSettingsGolden(t, "fork_settings_create.json"))
+		if err != nil {
+			t.Fatalf("create = %v", err)
+		}
+		if kb := kbRow(t, db, result["id"].(string)); kb.ParserID != "book" || kb.Name != "New manuals" || kb.EmbdID != embedding {
+			t.Fatalf("knowledgebase = %+v", kb)
+		}
+		forkProfileText(t, result["id"].(string))
+	})
 }

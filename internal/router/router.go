@@ -352,6 +352,8 @@ func (r *Router) Setup(engine *gin.Engine) {
 				v1.POST("/retrieval", r.datasetsHandler.SearchDatasets)
 			}
 
+			v1.GET("/symbol_maps", r.datasetsHandler.ListSymbolMaps)
+
 			// Dataset routes
 			datasets := v1.Group("/datasets")
 			{

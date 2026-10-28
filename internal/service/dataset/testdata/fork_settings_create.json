@@ -1,0 +1,5 @@
+{
+  "chunk_method": "book",
+  "embedding_model": "jinaai/jina-embeddings-v4@jina-runtime@HuggingFace",
+  "name": "New manuals"
+}

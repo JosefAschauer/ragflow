@@ -279,3 +279,22 @@ func TestRouterSetupRegistersDocumentImageRoutesWithBetaAuth(t *testing.T) {
 		})
 	}
 }
+
+// GET /api/v1/symbol_maps is login-required, as the fork's (D24 slice A S3).
+func TestRouterSetupRegistersSymbolMapsBehindAuth(t *testing.T) {
+	previous := common.Logger
+	common.Logger = zap.NewNop() // an unregistered path reaches HandleNoRoute, which logs
+	t.Cleanup(func() { common.Logger = previous })
+	gin.SetMode(gin.TestMode)
+	engine := gin.New()
+	r := &Router{
+		authHandler:     handler.NewAuthHandler(),
+		datasetsHandler: handler.NewDatasetsHandler(nil, nil),
+	}
+	r.Setup(engine)
+	resp := httptest.NewRecorder()
+	engine.ServeHTTP(resp, httptest.NewRequest(http.MethodGet, "/api/v1/symbol_maps", nil))
+	if resp.Code != http.StatusUnauthorized {
+		t.Fatalf("status=%d body=%s; want the auth middleware's answer", resp.Code, resp.Body.String())
+	}
+}

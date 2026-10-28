@@ -50,6 +50,35 @@ export interface IDataset {
   update_time: number;
   keywords_similarity_weight: number;
   connectors: IConnector[];
+  // Fork-profile datasets: the profile marker and the fork config the
+  // settings form edits (chunk_method is then in the fork's vocabulary;
+  // parser_config stays the upstream column).
+  fork_profile?: string;
+  fork_parser_config?: Parserconfig;
+  // GET-only diagnostics. This must never be copied into parser_config or an
+  // update request: the backend keeps parser_config strict and persistable.
+  graphrag_effective_limits?: GraphRagEffectiveLimits;
+}
+
+export interface GraphRagEffectiveLimits {
+  available: boolean;
+  reason?: 'model_metadata_unavailable';
+  context: GraphRagLimit & { registered: number; usable: number };
+  completion_tokens: GraphRagLimit;
+  prompt_tokens: GraphRagLimit;
+  request_concurrency: GraphRagLimit;
+  parallel_documents: GraphRagLimit;
+  deployment_ceilings: {
+    MAX_CONCURRENT_CHATS: number;
+    MAX_CONCURRENT_PROCESS_AND_EXTRACT_CHUNK: number;
+  };
+  deployment_ceilings_scope: 'per_executor_process';
+}
+
+export interface GraphRagLimit {
+  configured: number;
+  mode: string;
+  effective: number;
 }
 
 export type IDatasetFilter = {
@@ -81,6 +110,47 @@ interface Parserconfig {
   table_context_size: number;
   tag_kb_ids?: string[];
   topn_tags: number;
+  ocr?: {
+    mode?: 'inherit' | 'auto' | 'explicit';
+    languages?: string[];
+    scan_policy?: 'auto' | 'force' | 'never';
+  };
+  enable_vision_rag?: boolean;
+  // Artifact-group enrichment gate (RFC §9). Optional + no default: an unset gate
+  // must round-trip as absent (never an explicit false) — see ParserConfig exclude_if.
+  artifact_enrichment_enabled?: boolean;
+  // §3c residual-VLM adjudicator model id (P2). A dedicated IMAGE2TEXT picker value —
+  // the field IS the residual lane's gate (empty/unset ⇒ lane off) and requires
+  // artifact_enrichment_enabled. Never the tenant default VLM.
+  artifact_enrichment_vlm_model?: string;
+  // P3 heading-prefix re-embed gate (RFC §10). Optional + no default — an unset gate round-trips
+  // as absent (never explicit false). Independent of enrichment; off by default.
+  artifact_heading_prefix_enabled?: boolean;
+  vision_retrieval_id?: string;
+  tenant_vision_retrieval_id?: string;
+  vision_batch_size?: number;
+  vision_page_dpi?: number;
+  vision_use_toolkit?: boolean;
+  vision_sparse_mode?: string;
+  vision_sparse_model_id?: string;
+  vision_quantization?: string;
+  vision_token_pool?: string;
+  vision_candidate_k?: number;
+  vision_topk?: number;
+  vision_sparse_topk?: number;
+  vision_rrf_k?: number;
+  vision_rrf_weights?: string;
+  vision_answer_expansion?: boolean;
+  vision_pool_strategy?: string;
+  vision_pool_max_rows?: number;
+  vision_autocrop?: boolean;
+  vision_autocrop_threshold?: number;
+  vision_search_stages?: number;
+  vision_global_prefetch_k?: number;
+  vision_score_threshold?: number;
+  vision_iou_threshold?: number;
+  vision_patch_percentile?: number;
+  vision_patch_snap?: boolean;
 }
 
 interface Raptor {
@@ -92,6 +162,7 @@ interface Raptor {
   threshold: number;
   tree_builder?: 'raptor' | 'psi';
   use_raptor: boolean;
+  ext?: { clustering_method: 'gmm' | 'ahc'; tree_builder: 'raptor' | 'psi' };
 }
 
 interface Parentchild {
@@ -104,6 +175,25 @@ interface Graphrag {
   entity_types: string[];
   method: string;
   use_graphrag: boolean;
+  entity_extract_max_completion_tokens?: number;
+  entity_extract_max_gleanings?: number;
+  entity_extract_max_prompt_tokens?: number;
+  entity_extract_max_requests_per_minute?: number;
+  entity_extract_max_concurrent_requests?: number;
+  entity_extract_max_parallel_documents?: number;
+  entity_extract_context_window_tokens?: number;
+  entity_extract_request_timeout_seconds?: number;
+  entity_extract_stream?: boolean;
+  entity_extract_system_prompt_prefix?: string;
+  entity_extract_prompt_profile?: 'legacy' | 'compact';
+  entity_extract_pre_admission_split_mode?: 'off' | 'dense';
+  entity_extract_dense_source_token_budget?: number;
+  entity_extract_description_consolidation_mode?: 'llm' | 'deterministic';
+  provider_outage_timeout_seconds?: number;
+  provider_probe_initial_seconds?: number;
+  provider_probe_max_seconds?: number;
+  provider_probe_timeout_seconds?: number;
+  build_subgraph_idle_timeout_seconds?: number;
 }
 
 export interface IDatasetListResult {

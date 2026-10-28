@@ -361,3 +361,21 @@ func TestParseForkAnswerConfig(t *testing.T) {
 		t.Errorf("disabled block: %v", err)
 	}
 }
+
+// fork_sidecar.symbol_map_dirs lists GET /api/v1/symbol_maps' directories in
+// order; a relative entry fails start-up.
+func TestForkSidecarSymbolMapDirs(t *testing.T) {
+	got := parseForkSidecar(t, map[string]any{"fork_sidecar": map[string]any{
+		"symbol_map_dirs": []any{"/lab-assets/rag/res/symbol_maps", "/config/symbol_maps"}}})
+	if strings.Join(got.SymbolMapDirs, ",") != "/lab-assets/rag/res/symbol_maps,/config/symbol_maps" {
+		t.Fatalf("symbol_map_dirs = %v", got.SymbolMapDirs)
+	}
+	if got := parseForkSidecar(t, map[string]any{}); got.SymbolMapDirs != nil {
+		t.Fatalf("no section: symbol_map_dirs = %v, want none", got.SymbolMapDirs)
+	}
+	v := viper.New()
+	v.Set("fork_sidecar", map[string]any{"symbol_map_dirs": []any{"config/symbol_maps"}})
+	if err := (&Config{}).parseForkSidecarConfig(v); err == nil || !strings.Contains(err.Error(), "not an absolute path") {
+		t.Fatalf("relative symbol map dir: err = %v", err)
+	}
+}

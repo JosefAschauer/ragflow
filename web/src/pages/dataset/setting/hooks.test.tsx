@@ -68,6 +68,26 @@ describe('useSaveDatasetSetting parser_config metadata scoping', () => {
     });
   });
 
+  it('saves operator-keyed configs as they are, and an empty one as empty', async () => {
+    const { handleSave, saveKnowledgeConfiguration } = setup();
+
+    await handleSave({
+      parse_type: 'built-in',
+      parser_config: {},
+    } as never);
+    await handleSave({
+      parse_type: 'built-in',
+      parser_config: { 'Tokenizer:SomeNode': { fields: 'text' } },
+    } as never);
+
+    expect(saveKnowledgeConfiguration.mock.calls[0][0].parser_config).toEqual(
+      {},
+    );
+    expect(saveKnowledgeConfiguration.mock.calls[1][0].parser_config).toEqual({
+      'Tokenizer:SomeNode': { fields: 'text' },
+    });
+  });
+
   it('does not emit a flat metadata key when the pipeline has no extractor', async () => {
     const { handleSave, saveKnowledgeConfiguration } = setup();
 

@@ -42,12 +42,13 @@ import {
 } from '@/interfaces/request/llm';
 import llmService from '@/services/llm-service';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import {
   buildModelValue,
   buildValidModelIds,
+  getRealModelName,
   parseModelValue,
 } from '@/utils/llm-util';
 import { useWarnEmptyModel } from './use-warn-empty-model';
@@ -708,4 +709,90 @@ export const useSetDefaultModel = () => {
   });
 
   return { loading, setDefaultModel: mutateAsync };
+};
+
+export const useSelectLlmOptionsByModelType = () => {
+  const { data: models } = useFetchAllAddedModels();
+
+  const groupOptionsByModelType = useCallback(
+    (modelType: string) => {
+      const groups = Object.values(
+        models.reduce(
+          (
+            acc: Record<
+              string,
+              {
+                label: string;
+                options: {
+                  label: string;
+                  value: string;
+                  instance?: string;
+                }[];
+              }
+            >,
+            model,
+          ) => {
+            if (!model.model_type.includes(modelType)) return acc;
+            const provider = model.provider_name || 'Unknown';
+            if (!acc[provider]) {
+              acc[provider] = { label: provider, options: [] };
+            }
+            const modelValue = buildModelValue({
+              model_name: model.name,
+              model_instance: model.instance_name,
+              model_provider: model.provider_name,
+            });
+            acc[provider].options.push({
+              // Display the clean model name (provider is the optgroup label),
+              // matching ModelTreeSelect/everywhere else — not the 3-part
+              // name@instance@provider composite, which is the option *value*.
+              label: getRealModelName(model.name),
+              value: modelValue,
+              instance: model.instance_name,
+            });
+            return acc;
+          },
+          {},
+        ),
+      );
+
+      // Same model registered under two instances of the same provider would
+      // render identical labels while selecting different values. Only when a
+      // clean label actually collides within a provider, qualify it with the
+      // instance so the options stay distinguishable.
+      return groups.map((group) => {
+        const labelCounts = group.options.reduce(
+          (counts: Record<string, number>, option) => {
+            counts[option.label] = (counts[option.label] || 0) + 1;
+            return counts;
+          },
+          {},
+        );
+        return {
+          label: group.label,
+          options: group.options.map(({ label, value, instance }) =>
+            labelCounts[label] > 1 && instance
+              ? { label: `${label} (${instance})`, value }
+              : { label, value },
+          ),
+        };
+      });
+    },
+    [models],
+  );
+
+  return useMemo(
+    () => ({
+      chat: groupOptionsByModelType('chat'),
+      embedding: groupOptionsByModelType('embedding'),
+      vision_retrieval: groupOptionsByModelType('vision_retrieval'),
+      vision_rerank: groupOptionsByModelType('vision_rerank'),
+      image2text: groupOptionsByModelType('image2text'),
+      speech2text: groupOptionsByModelType('speech2text'),
+      rerank: groupOptionsByModelType('rerank'),
+      tts: groupOptionsByModelType('tts'),
+      ocr: groupOptionsByModelType('ocr'),
+    }),
+    [groupOptionsByModelType],
+  );
 };

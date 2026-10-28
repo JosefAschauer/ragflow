@@ -65,7 +65,9 @@ export const DelimiterInput = forwardRef<HTMLInputElement, InputProps & IProps>(
   },
 );
 
-export function ChildrenDelimiterForm() {
+export function ChildrenDelimiterForm({
+  disabled,
+}: { disabled?: boolean } = {}) {
   const { t } = useTranslation();
   const form = useFormContext();
 
@@ -73,7 +75,7 @@ export function ChildrenDelimiterForm() {
   const enableChildren = form.watch('parser_config.enable_children');
 
   return (
-    <fieldset className="space-y-2">
+    <fieldset className="space-y-2" disabled={disabled}>
       <FormField
         control={form.control}
         name="parser_config.enable_children"

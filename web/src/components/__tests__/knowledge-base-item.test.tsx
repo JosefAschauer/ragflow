@@ -19,7 +19,7 @@ import {
   useFetchDatasetsByIds,
   useFetchKnowledgeList,
 } from '@/hooks/use-knowledge-request';
-import { renderHook } from '@testing-library/react';
+import { render, renderHook } from '@testing-library/react';
 import { FormProvider, useForm } from 'react-hook-form';
 import { useDisableDifferenceEmbeddingDataset } from '../knowledge-base-item';
 
@@ -209,4 +209,58 @@ describe('dataset embedding selection', () => {
       });
     },
   );
+});
+
+describe('dataset vision badge', () => {
+  function badgeShown(item: IDataset) {
+    jest.mocked(useFetchKnowledgeList).mockReturnValue({
+      list: [item],
+      loading: false,
+      fetchNextPage: jest.fn(),
+      hasNextPage: false,
+      isFetchingNextPage: false,
+      handleScroll: jest.fn(),
+    });
+    jest
+      .mocked(useFetchDatasetsByIds)
+      .mockReturnValue({ data: [], loading: false });
+    function Wrapper({ children }: React.PropsWithChildren) {
+      const form = useForm({ defaultValues: { dataset_ids: [] } });
+      return <FormProvider {...form}>{children}</FormProvider>;
+    }
+    const { result } = renderHook(
+      () => useDisableDifferenceEmbeddingDataset('dataset_ids'),
+      { wrapper: Wrapper },
+    );
+    const { container, unmount } = render(
+      result.current.datasetOptions[0].suffix,
+    );
+    const shown =
+      container.querySelector('[data-testid="dataset-option-vision-badge"]') !==
+      null;
+    unmount();
+    return shown;
+  }
+
+  it("reads the fork config's vision flag, not the upstream column", () => {
+    const base = dataset('kb', 'model@inst@Prov');
+    expect(
+      badgeShown({
+        ...base,
+        fork_parser_config: { enable_vision_rag: true },
+      } as IDataset),
+    ).toBe(true);
+    expect(
+      badgeShown({
+        ...base,
+        fork_parser_config: { enable_vision_rag: false },
+      } as IDataset),
+    ).toBe(false);
+    expect(
+      badgeShown({
+        ...base,
+        parser_config: { enable_vision_rag: true },
+      } as unknown as IDataset),
+    ).toBe(false);
+  });
 });

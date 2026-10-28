@@ -46,6 +46,7 @@ type SliderInputFormFieldProps = {
   integer?: boolean;
   sliderTestId?: string;
   numberInputTestId?: string;
+  disabled?: boolean;
 } & FormLayoutType;
 
 export const SliderInputFormField = forwardRef<
@@ -68,6 +69,7 @@ export const SliderInputFormField = forwardRef<
       integer = false,
       sliderTestId,
       numberInputTestId,
+      disabled = false,
     },
     ref,
   ) => {
@@ -120,6 +122,7 @@ export const SliderInputFormField = forwardRef<
                   min={displayMin}
                   step={displayStep}
                   data-testid={sliderTestId}
+                  disabled={disabled}
                 ></SingleFormSlider>
               </FormControl>
               <FormControl>
@@ -134,6 +137,7 @@ export const SliderInputFormField = forwardRef<
                   step={displayStep}
                   hideIcons
                   integer={integer}
+                  disabled={disabled}
                   value={
                     percentage ? Math.round(field.value * 100) : field.value
                   }

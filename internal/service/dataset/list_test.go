@@ -2,8 +2,14 @@ package dataset
 
 import (
 	"encoding/json"
+	"fmt"
 	"math"
+	"reflect"
+	"sort"
+	"strings"
 	"testing"
+
+	"gorm.io/gorm"
 
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
@@ -299,5 +305,139 @@ func TestDatasetServiceListDatasetsReturnsEmptyForAllInaccessibleIDs(t *testing.
 	}
 	if data == nil || len(data) != 0 || total != 0 {
 		t.Fatalf("expected a non-nil empty result, got total=%d data=%#v", total, data)
+	}
+}
+
+// profileQueries records the IN lists of the reads of fork_dataset_profile.
+func profileQueries(t *testing.T, db *gorm.DB) *[]string {
+	t.Helper()
+	var seen []string
+	name := "test:profile_queries:" + t.Name()
+	if err := db.Callback().Query().After("gorm:query").Register(name, func(tx *gorm.DB) {
+		if tx.Statement.Table == (entity.ForkDatasetProfile{}).TableName() {
+			seen = append(seen, fmt.Sprint(tx.Statement.Vars...))
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return &seen
+}
+
+// seedForkListDatasets: kb-a and kb-b have fork profiles (kb-b stored under
+// the upstream method id "general"), kb-c has none; kb-p is another tenant's
+// private dataset with a profile.
+func seedForkListDatasets(t *testing.T, db *gorm.DB) {
+	t.Helper()
+	if err := db.AutoMigrate(&entity.ForkDatasetProfile{}); err != nil {
+		t.Fatal(err)
+	}
+	insertDatasetUpdateKB(t, "kb-a", "user-1", "A")
+	insertDatasetUpdateKB(t, "kb-b", "user-1", "B")
+	insertDatasetUpdateKB(t, "kb-c", "user-1", "C")
+	insertDatasetUpdateKB(t, "kb-p", "owner-1", "Private")
+	if err := db.Model(&entity.Knowledgebase{}).Where("id = ?", "kb-b").Update("parser_id", "general").Error; err != nil {
+		t.Fatal(err)
+	}
+	for id, config := range map[string]string{
+		"kb-a": `{"enable_vision_rag":true,"w":2.0}`,
+		"kb-b": `{"enable_vision_rag":false}`,
+		"kb-p": `{"enable_vision_rag":true}`,
+	} {
+		if err := db.Create(&entity.ForkDatasetProfile{KbID: id, Profile: entity.ForkProfileV1}).Error; err != nil {
+			t.Fatal(err)
+		}
+		if err := db.Exec("UPDATE fork_dataset_profile SET parser_config = ? WHERE kb_id = ?", config, id).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func listByID(data []map[string]interface{}) map[string]map[string]interface{} {
+	out := make(map[string]map[string]interface{}, len(data))
+	for _, item := range data {
+		out[item["id"].(string)] = item
+	}
+	return out
+}
+
+// The dataset list answers the detail's fork keys for fork-profile datasets
+// (D24 slice A L1/L2/L4/L6): one profile query over the listed, permitted
+// rows; the list without ids is also MCP's list_datasets and retrieval
+// argument set, whose ids are unchanged.
+func TestListDatasetsAddsTheForkKeys(t *testing.T) {
+	db := setupDatasetUpdateTestDB(t)
+	pushServiceDB(t, db)
+	seedForkListDatasets(t, db)
+	svc := testDatasetListService(t)
+	svc.docEngine = qdrantTypedDocEngine{}
+
+	for _, tc := range []struct {
+		name    string
+		ids     []string
+		wantIDs []string
+	}{
+		{"list", nil, []string{"kb-a", "kb-b", "kb-c"}},
+		{"by-ids", []string{"kb-a", "kb-b", "kb-p"}, []string{"kb-a", "kb-b"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			queries := profileQueries(t, db)
+			data, _, code, err := svc.ListDatasets(t.Context(), "", "", 1, 30,
+				[]dao.OrderTerm{{Column: "create_time", Desc: true}}, "", nil, "", "user-1", tc.ids, "")
+			if err != nil || code != common.CodeSuccess {
+				t.Fatalf("ListDatasets = (%v, %v), want success", code, err)
+			}
+			items := listByID(data)
+			gotIDs := make([]string, 0, len(items))
+			for id := range items {
+				gotIDs = append(gotIDs, id)
+			}
+			sort.Strings(gotIDs)
+			if !reflect.DeepEqual(gotIDs, tc.wantIDs) {
+				t.Fatalf("ids = %v, want %v", gotIDs, tc.wantIDs)
+			}
+			if a := items["kb-a"]; a["fork_profile"] != entity.ForkProfileV1 || a["chunk_method"] != "naive" ||
+				fmt.Sprint(a["fork_parser_config"]) != "map[enable_vision_rag:true w:2.0]" {
+				t.Errorf("kb-a fork keys = %v %v %v", a["fork_profile"], a["chunk_method"], a["fork_parser_config"])
+			}
+			if b := items["kb-b"]; b["chunk_method"] != "naive" ||
+				fmt.Sprint(b["fork_parser_config"]) != "map[enable_vision_rag:false]" {
+				t.Errorf("kb-b fork keys = %v %v", b["chunk_method"], b["fork_parser_config"])
+			}
+			if c, ok := items["kb-c"]; ok {
+				for _, key := range []string{"fork_profile", "fork_parser_config", "chunk_method"} {
+					if _, has := c[key]; has {
+						t.Errorf("kb-c (no profile) answers %s", key)
+					}
+				}
+			}
+			if len(*queries) != 1 {
+				t.Fatalf("profile queries = %v, want one", *queries)
+			}
+			if strings.Contains((*queries)[0], "kb-p") {
+				t.Fatalf("profile query %v reads the unpermitted kb-p", (*queries)[0])
+			}
+		})
+	}
+}
+
+// Off the qdrant engine the list reads no profile and answers no fork keys
+// (D24 slice A L3).
+func TestListDatasetsWithoutForkModeReadsNoProfile(t *testing.T) {
+	db := setupDatasetUpdateTestDB(t)
+	pushServiceDB(t, db)
+	seedForkListDatasets(t, db)
+	queries := profileQueries(t, db)
+	data, _, code, err := testDatasetListService(t).ListDatasets(t.Context(), "", "", 1, 30,
+		[]dao.OrderTerm{{Column: "create_time", Desc: true}}, "", nil, "", "user-1", nil, "")
+	if err != nil || code != common.CodeSuccess || len(data) != 3 {
+		t.Fatalf("ListDatasets = (%d items, %v, %v), want three", len(data), code, err)
+	}
+	for _, item := range data {
+		if _, has := item["fork_profile"]; has {
+			t.Errorf("%v answers fork_profile off the qdrant engine", item["id"])
+		}
+	}
+	if len(*queries) != 0 {
+		t.Fatalf("profile queries = %v, want none", *queries)
 	}
 }
