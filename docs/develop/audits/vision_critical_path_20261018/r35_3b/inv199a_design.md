@@ -83,3 +83,52 @@ Mutants: no reset on `alive` (L1); reset on keepalive sends (L2); throttle off (
 
 Sidecar and binary together (the strict relay): 0 RUNNING, DB backup, binary in place, api recreate (respawns the
 answer pool from the live mount). No lab-data step.
+
+## Amendments after review r1 (`review_inv199a_design_r1.md`, gpt-6-astra, SHIP WITH FIXES)
+
+Decided under D6 (`decisions.md:32`, "we can remove safeguards"): the lab adds no bound the fork lacks.
+
+1. (F9, F3) **No lab-only cut.** Non-stream turns get no silence bound (the fork has none); their outer bound is the
+   fork's effective one, nginx's 3600 s read timeout (no byte flows in a non-stream turn, so it bounds the whole
+   wait): `answer.timeout` default 3600 s for non-stream. Stream turns get **no total cap** (nginx's
+   `proxy_read_timeout` bounds the gap between reads, which keepalives reset): the silence bound is their only
+   bound. Design item 7's 3600 s stream cap is withdrawn.
+2. (F3 → mechanics) For stream turns the delegation deadline **slides**: every `event`/`alive` extends it to `now +
+   bound + margin` (`Registry.Extend(token, t)`; per-read checks `registry.go:270, :353` read the current value;
+   `Gateway.bounded` keeps fixing each read's own budget at its start — reads are short). The pool request runs under
+   a context cancelled by the cut or the client, not by a deadline. A stream turn without a `bound` frame (setup
+   failure) keeps the 3600 s cap.
+3. (F1) `alive` is written from the reporting thread under a lock shared with `event` and terminal writes
+   (`Frames` gains the lock and a per-turn `closed` flag checked under it), not via the loop: a loop blocked in
+   synchronous fork code must not hide reports Go would otherwise miss. Pin: a report from a thread while the loop
+   is blocked reaches Go.
+4. (F2) The reporter is installed when `bound` is written (the fork installs it after setup, `chat_api.py:1824`), and
+   its callback is bound to that turn's `Frames`; `closed` is set before the terminal frame. Pin: a sibling thread's
+   report after the turn ends writes nothing into the next turn.
+5. (F4) Queue wait: a pool config `queue_timeout` (wait for a worker only; 0 = off; default 0 for the other pools,
+   900 s for answer), its own error, the config key admitted by the strict parser (`fork_sidecar_config.go`), and a
+   shape "worker acquired, computation runs past queue_timeout → not cut".
+6. (F5) Cut control flow: the relay checks the cut's cause before the deadline branch; precedence client gone >
+   gateway refusal > silent > deadline; a terminal frame that arrives before the cut wins (the cut is only taken
+   when the stream context ends with cause `errForkSilent`). Shapes for each pair.
+7. (F6) Sends: event sends are bounded by the silence bound through a watchdog that is reset when a frame is read
+   and when a send completes; the frames after the stream (closing comment, coded frames, end frame) get a short
+   fixed budget (the existing write margin), not `turnCtx`.
+8. (F7) The drain after `final` is not under the silence bound (the fork has no drain; cutting after a streamed
+   answer would lose the persist): the clock stops at `final`; the drain keeps the pool's existing kill bound.
+   Pin.
+9. (F10) `idle_timeout` domain: a finite number ≥ 0; the worker sends 0 for negative, NaN or infinite (the fork's
+   "never cut"); Go refuses any other value as a protocol failure.
+10. (F11) `bound` also carries `keepalive_interval` (the worker's `SSE_KEEPALIVE_INTERVAL_SECONDS`); Go ticks at it.
+11. (F12) The protocol stays `fork-answer.v1` with the new frame types; sidecar and binary deploy together, so a mixed
+    deploy is not supported (an old worker sends no `bound` → item 2's fallback; a new worker under an old binary is
+    a protocol failure). L12 stays as the fallback pin.
+12. (F13) The `bound` write is an insertion into the copied route after `merge_generation_config`
+    (`_generation_params.py:42-47`, the fork's point `chat_api.py:1855`); `RouteCopyDriftTests` gains the copied
+    bound helper's digest and the insertion is listed as a lab line; its comment at `test_canonical_answer.py:1657-1658`
+    is rewritten.
+13. (F14) Lab config: `/home/jo/rf/config_go/service_conf.go-lab.yaml` (mounted as `/ragflow-go/lab-conf/
+    service_conf.yaml`), not a tree file.
+14. (F8) Pins tightened: L1 with events suppressed (only `alive` keeps the turn), L9 with an injected clock, L10 with
+    the cut disabled (the send bound alone ends it), L6 with an injected clock; new cells for items 3-8 and 9-10.
+15. Rows L3 (non-stream cut) withdrawn; L2's "no persist" is the recorded deviation pending 199b.
