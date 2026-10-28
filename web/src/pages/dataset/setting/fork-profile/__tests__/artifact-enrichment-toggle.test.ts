@@ -13,8 +13,9 @@ const enLocaleSource = fs.readFileSync(
   path.resolve(__dirname, '../../../../../locales/en.ts'),
   'utf8',
 );
+// The form's default values (what the "no default false" pins guard).
 const indexSource = fs.readFileSync(
-  path.resolve(__dirname, '../index.tsx'),
+  path.resolve(__dirname, '../form-defaults.ts'),
   'utf8',
 );
 const formSchemaSource = fs.readFileSync(

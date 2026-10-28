@@ -686,6 +686,7 @@ func (d *DatasetService) ListDatasets(ctx context.Context, id, name string, page
 		}
 		forkConfigs, err = dao.NewForkProfileDAO().ProfileConfigs(ctx, dao.DB, listedIDs)
 		if err != nil {
+			common.Error("failed to read the fork profiles of listed datasets", err, zap.Strings("dataset_ids", listedIDs))
 			return nil, 0, common.CodeServerError, errors.New("database operation failed")
 		}
 	}

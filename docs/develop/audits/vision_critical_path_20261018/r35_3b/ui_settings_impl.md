@@ -172,3 +172,13 @@ Vision labels stay the fork's English literals.
 
 The notes are UI text only. The first save of a dataset with chunks and a vision collection (TCM) takes the vision
 path (adaptive scope stated, F13 id); if its record or collection state refuses, that is the live check's finding.
+
+## Diff review r1 dispositions (`review_ui_settings_diff_r1.md`, gpt-6-astra, SHIP WITH FIXES)
+
+| # | Disposition |
+|---|---|
+| 1 | Applied: `/symbol_maps` lists dot files as pathlib does (`.x.json` → `.x`, `.json` → `.json`); test and comment follow. Mutant (filter restored) killed. |
+| 2 | Applied: the "no default false" pins read `form-defaults.ts`. Mutant (`artifact_enrichment_enabled: false` seeded) killed. |
+| 3 | Applied in part: the list logs the dataset ids and the decode error before its generic answer; it still fails closed (one undecodable profile is a write-path defect to surface, not to drop silently). |
+
+Rerun after the fixes: `go-lab-test.sh ./internal/handler/ ./internal/service/dataset/` ok; the artifact test 17 passed.

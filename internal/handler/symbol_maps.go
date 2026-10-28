@@ -29,9 +29,9 @@ func symbolMapDirs(configured []string) []string {
 	return dirs
 }
 
-// symbolMapNames is sorted(_available_symbol_maps()): the stems of the
-// *.json files of the directories (glob semantics: no dot files; a missing or
-// unreadable directory contributes nothing), each name once.
+// symbolMapNames is sorted(_available_symbol_maps()): the pathlib stems of
+// the entries matching *.json (dot files included, ".json" names itself; a
+// missing or unreadable directory contributes nothing), each name once.
 func symbolMapNames(dirs []string) []string {
 	seen := make(map[string]struct{})
 	for _, dir := range dirs {
@@ -41,10 +41,14 @@ func symbolMapNames(dirs []string) []string {
 		}
 		for _, entry := range entries {
 			name := entry.Name()
-			if strings.HasPrefix(name, ".") || !strings.HasSuffix(name, ".json") {
+			if !strings.HasSuffix(name, ".json") {
 				continue
 			}
-			seen[strings.TrimSuffix(name, ".json")] = struct{}{}
+			if stem := strings.TrimSuffix(name, ".json"); stem != "" {
+				seen[stem] = struct{}{}
+			} else {
+				seen[name] = struct{}{}
+			}
 		}
 	}
 	names := make([]string, 0, len(seen))
