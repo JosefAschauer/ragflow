@@ -8,6 +8,7 @@ to the lab columns whose value is the fork's; dataset rows come from the caller,
 through the gateway. The W2a step-0 driver (harness/w2a_step0.py) calls `AnswerWorker` and `run_turn` in-process.
 """
 import asyncio
+from contextlib import contextmanager, nullcontext
 from copy import deepcopy
 import gc
 import hashlib
@@ -22,6 +23,7 @@ from pathlib import Path
 import re
 import resource
 import sys
+import threading
 import time
 from types import SimpleNamespace
 from typing import Any
@@ -322,7 +324,7 @@ class AnswerWorker:
         stream = stream_mode(turn["request"])
         fallback = []
         with binding, TurnTasks(loop) as tasks:
-            turn_task = loop.create_task(run_turn(self.modules, turn, frames.event))
+            turn_task = loop.create_task(run_turn(self.modules, turn, frames.event, frames.reporting))
             try:
                 result = loop.run_until_complete(turn_task)
             except TurnError as error:
@@ -356,12 +358,17 @@ class AnswerWorker:
             else:
                 kind, values, retire = "final", {"data": result["data"], "persist": result["persist"]}, False
                 fallback = result["rerank_fallback"]
+            if kind in ("final", "error"):
+                values["rerank_fallback"] = fallback + recorder.take()
             if not retire:
+                # inv-199a: the values as of now, which Go answers from when the drain outlives its bound; the
+                # drain's own fallback records join the terminal only.
+                frames.draining(kind, values)
                 tasks.begin_drain()
                 drain(loop)
                 retire = tasks.unclean(turn_task)
-        if kind in ("final", "error"):
-            values["rerank_fallback"] = fallback + recorder.take()
+                if kind in ("final", "error"):
+                    values["rerank_fallback"] = values["rerank_fallback"] + recorder.take()
         code = frames.terminal(kind, values, retire)
         if retire:
             try:
@@ -436,6 +443,39 @@ def _sanitize_json_floats(obj):
     return obj
 
 
+def _sse_keepalive_interval():
+    """chat_api.py:109 (_SSE_KEEPALIVE_INTERVAL_SECONDS), read when a turn needs it: the route reads it at import,
+    the worker after isolate() has set its environment."""
+    return float(os.environ.get("SSE_KEEPALIVE_INTERVAL_SECONDS", "15"))
+
+
+def _default_sse_idle_timeout(llm_setting=None):
+    """Reviewed copy of chat_api.py:110-137: the longest a live stream producer may stay silent, one unit of
+    silent work (a provider attempt or a grounding request) plus one keepalive interval; 0 when the dialog's
+    grounding timeout is unbounded."""
+    from rag.utils.vision_rag import vision_grounding_request_timeout_seconds
+
+    grounding_timeout = vision_grounding_request_timeout_seconds(llm_setting)
+    if grounding_timeout is None:
+        return 0.0
+    try:
+        chat_timeout = float(os.environ.get("LLM_TIMEOUT_SECONDS", "600") or 600)
+    except ValueError:
+        chat_timeout = 600.0
+    return max(chat_timeout, grounding_timeout) + _sse_keepalive_interval()
+
+
+def _sse_idle_timeout_for(llm_setting):
+    """Reviewed copy of chat_api.py:140-144: the operator override wins."""
+    if os.environ.get("SSE_IDLE_TIMEOUT_SECONDS"):
+        return float(os.environ["SSE_IDLE_TIMEOUT_SECONDS"])
+    return _default_sse_idle_timeout(llm_setting)
+
+
+# chat_api.py:156 (_LIVENESS_REPORT_MIN_INTERVAL_SECONDS): an `alive` frame at most this often.
+ALIVE_MIN_INTERVAL = 1.0
+
+
 class TurnError(Exception):
     """An exception of the route copy, with its phase (§3.4): "setup" before the first async_chat / rag_agent
     iteration, "generate" after. `persist` is the shadow state the fork's stream `finally` would save."""
@@ -473,12 +513,13 @@ def persist_of(conv):
     return {"message": deepcopy(conv.message[-1]), "reference": deepcopy(conv.reference[-1]) if conv.reference else None}
 
 
-async def run_turn(modules, turn, emit):
+async def run_turn(modules, turn, emit, reporting=None):
     """One turn: the lines of session_completion (chat_api.py:1648-1872) §3.3 lists, in the fork's order; its digest
     is pinned (test_canonical_answer.RouteCopyDriftTests).
 
     `turn` = {"chat_id", "session_id", "message_id", "conversation", "request"}; `conversation.message` already
-    ends with the question Go stored. `emit(data)` receives each stream payload's `data`. Returns
+    ends with the question Go stored. `emit(data)` receives each stream payload's `data`; `reporting(llm_setting)`,
+    when given, is the context a stream turn's generation runs in (Frames.reporting). Returns
     {"data": <non-stream answer | None>, "persist": …, "rerank_fallback": [...]}; raises TurnError, SetupAnswer (the
     route's "Chat not found!" answer) and, before its first await, BoundaryError for the shapes Go refuses."""
     dialog_service = modules["dialog_service"]
@@ -554,50 +595,53 @@ async def run_turn(modules, turn, emit):
         emit(payload["data"])
 
     if stream_mode:
-        try:
-            if legacy:
-                legacy_answer = ""
-                final_answer = None
-                async for ans in dialog_service.async_chat(dia, msg, True, session_id=session_id, **req):
-                    ans = format_answer(ans)
-                    if ans.get("final"):
-                        final_answer = ans
-                        continue
-                    if ans.get("start_to_think"):
-                        legacy_answer += "<think>"
+        # Lab lines (inv-199a): the fork's stream producer runs under the dialog's silence bound and reports
+        # liveness (chat_api.py:1824, :1855); `reporting` writes the bound frame and installs the turn's reporter.
+        with reporting(dia.llm_setting) if reporting is not None else nullcontext():
+            try:
+                if legacy:
+                    legacy_answer = ""
+                    final_answer = None
+                    async for ans in dialog_service.async_chat(dia, msg, True, session_id=session_id, **req):
+                        ans = format_answer(ans)
+                        if ans.get("final"):
+                            final_answer = ans
+                            continue
+                        if ans.get("start_to_think"):
+                            legacy_answer += "<think>"
+                            legacy_chunk = {**ans, "answer": legacy_answer}
+                            legacy_chunk.pop("start_to_think", None)
+                            legacy_chunk.pop("end_to_think", None)
+                            out(legacy_chunk)
+                            continue
+                        if ans.get("end_to_think"):
+                            legacy_answer += "</think>"
+                            legacy_chunk = {**ans, "answer": legacy_answer}
+                            legacy_chunk.pop("start_to_think", None)
+                            legacy_chunk.pop("end_to_think", None)
+                            out(legacy_chunk)
+                            continue
+                        delta = ans.get("answer") or ""
+                        if not delta:
+                            continue
+                        legacy_answer += delta
                         legacy_chunk = {**ans, "answer": legacy_answer}
                         legacy_chunk.pop("start_to_think", None)
                         legacy_chunk.pop("end_to_think", None)
                         out(legacy_chunk)
-                        continue
-                    if ans.get("end_to_think"):
-                        legacy_answer += "</think>"
-                        legacy_chunk = {**ans, "answer": legacy_answer}
-                        legacy_chunk.pop("start_to_think", None)
-                        legacy_chunk.pop("end_to_think", None)
-                        out(legacy_chunk)
-                        continue
-                    delta = ans.get("answer") or ""
-                    if not delta:
-                        continue
-                    legacy_answer += delta
-                    legacy_chunk = {**ans, "answer": legacy_answer}
-                    legacy_chunk.pop("start_to_think", None)
-                    legacy_chunk.pop("end_to_think", None)
-                    out(legacy_chunk)
-                if final_answer is not None:
-                    visible = dialog_service._extract_visible_answer(final_answer.get("answer") or legacy_answer)
-                    final_chunk = {**final_answer, "answer": visible}
-                    final_chunk.pop("start_to_think", None)
-                    final_chunk.pop("end_to_think", None)
-                    out(final_chunk)
-            else:
-                async for ans in dialog_service.async_chat(dia, msg, True, session_id=session_id, **req):
-                    if ans.get("final"):
-                        ans["answer"] = dialog_service._extract_visible_answer(ans.get("answer", ""))
-                    out(format_answer(ans))
-        except Exception as error:
-            raise TurnError("generate", error, persist_of(conv)) from error
+                    if final_answer is not None:
+                        visible = dialog_service._extract_visible_answer(final_answer.get("answer") or legacy_answer)
+                        final_chunk = {**final_answer, "answer": visible}
+                        final_chunk.pop("start_to_think", None)
+                        final_chunk.pop("end_to_think", None)
+                        out(final_chunk)
+                else:
+                    async for ans in dialog_service.async_chat(dia, msg, True, session_id=session_id, **req):
+                        if ans.get("final"):
+                            ans["answer"] = dialog_service._extract_visible_answer(ans.get("answer", ""))
+                        out(format_answer(ans))
+            except Exception as error:
+                raise TurnError("generate", error, persist_of(conv)) from error
         return {"data": None, "persist": persist_of(conv), "rerank_fallback": recorder.take()}
     answer = None
     try:
@@ -717,18 +761,68 @@ def stream_mode(request):
 
 
 class Frames:
-    """One request's frame stream: seq counts written frames only; a failed write ends the worker (exit 1)."""
+    """One request's frame stream: seq counts written frames only; a failed write ends the worker (exit 1).
 
-    def __init__(self, request_id, out_fd, err_fd):
+    A stream turn's reporter writes `alive` from the loop or a worker thread (inv-199a), so one lock covers the
+    closed check, the throttle, the seq, the encode and the write of every frame. `closed` is set when `draining`
+    or the terminal is written: a later report (a sibling or a thread that outlived the turn) writes nothing."""
+
+    def __init__(self, request_id, out_fd, err_fd, clock=time.monotonic):
         self.request_id = request_id
         self.out_fd = out_fd
         self.err_fd = err_fd
         self.seq = 0
+        self.lock = threading.Lock()
+        self.closed = False
+        self.clock = clock
+        self.last_alive = float("-inf")
 
-    def frame(self, kind, **values):
-        return dict({"type": kind, "request_id": self.request_id, "seq": self.seq + 1}, **values)
+    def frame(self, frame_type, **values):
+        return dict({"type": frame_type, "request_id": self.request_id, "seq": self.seq + 1}, **values)
+
+    @contextmanager
+    def reporting(self, llm_setting):
+        """A stream turn's generation (the fork's detached producer): the `bound` frame with the dialog's silence
+        bound, then this turn's liveness reporter around the generation."""
+        from common.liveness import liveness_reporter
+        idle = _sse_idle_timeout_for(llm_setting)
+        # The fork's relay cuts only when 0 < idle_timeout <= silence: a negative, NaN or infinite bound never cuts.
+        if not math.isfinite(idle) or idle < 0:
+            idle = 0.0
+        with self.lock:
+            self.write(cq.encode_frame(self.frame("bound", idle_timeout=idle,
+                                                  keepalive_interval=_sse_keepalive_interval())))
+        with liveness_reporter(self.alive):
+            yield
+
+    def alive(self):
+        """The turn's liveness reporter (common/liveness.py): an `alive` frame at most once per
+        ALIVE_MIN_INTERVAL seconds. A report that finds the lock held is dropped: the holder is writing a frame
+        itself, or is this thread (a finalizer that reports while a write is in progress)."""
+        if not self.lock.acquire(blocking=False):
+            return
+        try:
+            now = self.clock()
+            if self.closed or now - self.last_alive < ALIVE_MIN_INTERVAL:
+                return
+            self.last_alive = now
+            self.write(cq.encode_frame(self.frame("alive")))
+        finally:
+            self.lock.release()
+
+    def draining(self, kind, values):
+        """Before a non-retiring turn's drain: the terminal's kind and values as of now. A frame that does not
+        encode becomes kind `boundary` with the encode code, as `terminal` downgrades. No report follows it."""
+        with self.lock:
+            self.closed = True
+            try:
+                blob = cq.encode_frame(self.frame("draining", kind=kind, **values))
+            except BoundaryError as error:
+                blob = cq.encode_frame(self.frame("draining", kind="boundary", code=cq.boundary_code(error)))
+            self.write(blob)
 
     def write(self, blob):
+        """Write one encoded frame; the caller holds the lock."""
         try:
             cq.write_frame(self.out_fd, blob)
         except OSError:
@@ -743,25 +837,28 @@ class Frames:
     def event(self, data):
         """run_turn's `emit`: one event frame now. A payload that does not encode, or is over the event limit,
         raises SideEffectDenied (a BaseException: no fork handler and no run_turn handler turns it into an answer)."""
-        try:
-            blob = cq.encode_frame(self.frame("event", data=data))
-            if len(blob) - 4 > MAX_EVENT:
-                raise BoundaryError("output_limit")
-        except BoundaryError as error:
-            raise SideEffectDenied(cq.boundary_code(error)) from None
-        self.write(blob)
+        with self.lock:
+            try:
+                blob = cq.encode_frame(self.frame("event", data=data))
+                if len(blob) - 4 > MAX_EVENT:
+                    raise BoundaryError("output_limit")
+            except BoundaryError as error:
+                raise SideEffectDenied(cq.boundary_code(error)) from None
+            self.write(blob)
 
     def terminal(self, kind, values, retire):
         """Write the one terminal frame; a frame that does not encode becomes `boundary` with the encode code,
         keeping the retire decision. Returns the code of the frame written."""
-        try:
-            blob = cq.encode_frame(self.frame(kind, **values, retire=retire))
-            code = values.get("code", kind)
-        except BoundaryError as error:
-            code = cq.boundary_code(error)
-            blob = cq.encode_frame(self.frame("boundary", code=code, retire=retire))
-        self.write(blob)
-        return code
+        with self.lock:
+            self.closed = True
+            try:
+                blob = cq.encode_frame(self.frame(kind, **values, retire=retire))
+                code = values.get("code", kind)
+            except BoundaryError as error:
+                code = cq.boundary_code(error)
+                blob = cq.encode_frame(self.frame("boundary", code=code, retire=retire))
+            self.write(blob)
+            return code
 
 
 def _boundary_values(error):

@@ -97,6 +97,9 @@ type ChatSessionService struct {
 	forkAnswer *forkanswer.Service
 	// forkTimer is the fork keepalive's clock; nil is time.NewTimer (tests).
 	forkTimer func(time.Duration) forkTimer
+	// forkAfterFunc schedules a fork turn's outer cap and drain bound; nil is
+	// time.AfterFunc (tests).
+	forkAfterFunc func(time.Duration, func()) forkStopper
 }
 
 // NewChatSessionService create chat session service
@@ -1183,8 +1186,8 @@ func (s *ChatSessionService) ChatCompletions(
 	}
 
 	// sendBounded is the fork path's send: it also ends when bound does, so
-	// a connected client that stops reading cannot hold a turn past its
-	// deadline (W2d slice C review r1 #1).
+	// a connected client that stops reading cannot hold a turn past the
+	// bound's end (W2d slice C review r1 #1; the silence cut, inv-199a).
 	sendBounded := func(bound context.Context, data string) bool {
 		if ctx.Err() != nil || bound.Err() != nil {
 			return false

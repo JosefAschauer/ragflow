@@ -282,7 +282,7 @@ func writeResponse(w http.ResponseWriter, status int, header http.Header, respon
 // bounded is ctx ending at the delegation's deadline (the registry's clock):
 // no outbound call of the gateway outlives the delegation.
 func (g *Gateway) bounded(ctx context.Context, e *delegation) (context.Context, context.CancelFunc) {
-	return context.WithTimeout(ctx, e.Deadline.Sub(g.reg.now()))
+	return context.WithTimeout(ctx, g.reg.remaining(e))
 }
 
 func (g *Gateway) forward(ctx context.Context, e *delegation, method, path, query, contentType string, body []byte) (int, http.Header, []byte, error) {

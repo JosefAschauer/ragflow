@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -213,7 +214,7 @@ const (
 	callKilled
 )
 
-// watchdog ends one request when its context ends (ErrDeadline) or the
+// watchdog ends one request when its context ends (contextFailure) or the
 // worker's resident size exceeds maxRSS (checked every rssInterval,
 // ErrMemory), killing the process, unless the request settled first.
 type watchdog struct {
@@ -237,7 +238,7 @@ func (p *process) watch(ctx context.Context, maxRSS int64, rssInterval time.Dura
 			case <-p.exited:
 				return
 			case <-ctx.Done():
-				w.end(ErrDeadline)
+				w.end(contextFailure(ctx))
 				return
 			case <-ticker.C:
 				if p.overMemory(maxRSS) {
@@ -302,8 +303,8 @@ func (p *process) call(ctx context.Context, request []byte, maxRSS int64, rssInt
 // terminal frame with retire set ends the process before the lease returns
 // (ANSWER.md "Drain and retirement": the worker exits after that frame, and
 // alive() would only notice once its exit is reaped).
-func (p *process) stream(ctx context.Context, request []byte, requestID string, check, onEvent func([]byte) error,
-	maxRSS int64, rssInterval time.Duration) ([]byte, error) {
+func (p *process) stream(ctx context.Context, request []byte, requestID string, check func([]byte) error,
+	frames []string, onFrame func([]byte) error, maxRSS int64, rssInterval time.Duration) ([]byte, error) {
 	if !p.alive() {
 		return nil, ErrCrashed
 	}
@@ -311,12 +312,12 @@ func (p *process) stream(ctx context.Context, request []byte, requestID string, 
 	relayed := false
 	defer func() {
 		if !relayed {
-			// onEvent panicked: end the worker and its watchdog; the panic goes on.
+			// onFrame panicked: end the worker and its watchdog; the panic goes on.
 			p.kill()
 			w.stop()
 		}
 	}()
-	terminal, retire, err := p.relay(request, requestID, check, onEvent)
+	terminal, retire, err := p.relay(request, requestID, check, frames, onFrame)
 	relayed = true
 	answered := err == nil && w.settle()
 	w.stop()
@@ -337,9 +338,11 @@ func (p *process) stream(ctx context.Context, request []byte, requestID string, 
 }
 
 // relay writes the request frame and reads frames until the terminal one.
-// Every frame is this request's, numbered 1, 2, … across events and the
-// terminal frame (ANSWER.md "event"); events go to onEvent as read.
-func (p *process) relay(request []byte, requestID string, check, onEvent func([]byte) error) ([]byte, bool, error) {
+// Every frame is this request's, numbered 1, 2, … across events, the frames
+// types names and the terminal frame (ANSWER.md "Frames"); events and those
+// frames go to onFrame as read.
+func (p *process) relay(request []byte, requestID string, check func([]byte) error, frames []string,
+	onFrame func([]byte) error) ([]byte, bool, error) {
 	if err := writeFrame(p.stdin, request, MaxRequestFrame); err != nil {
 		if errors.Is(err, errFrameSize) {
 			return nil, false, err
@@ -368,7 +371,7 @@ func (p *process) relay(request []byte, requestID string, check, onEvent func([]
 			if len(body) > MaxEventFrame {
 				return nil, false, fmt.Errorf("%w: %v: event of %d bytes", ErrProtocol, errFrameSize, len(body))
 			}
-			if err := onEvent(body); err != nil {
+			if err := onFrame(body); err != nil {
 				return nil, false, err
 			}
 		case "final", "error", "refused", "boundary":
@@ -382,7 +385,12 @@ func (p *process) relay(request []byte, requestID string, check, onEvent func([]
 			}
 			return body, *head.Retire, nil
 		default:
-			return nil, false, fmt.Errorf("%w: unexpected %q frame (%s)", ErrProtocol, head.Type, p.code())
+			if !slices.Contains(frames, head.Type) {
+				return nil, false, fmt.Errorf("%w: unexpected %q frame (%s)", ErrProtocol, head.Type, p.code())
+			}
+			if err := onFrame(body); err != nil {
+				return nil, false, err
+			}
 		}
 	}
 }

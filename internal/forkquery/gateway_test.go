@@ -2115,3 +2115,58 @@ func TestAdmittedCounters(t *testing.T) {
 		t.Errorf("unknown token %v", got)
 	}
 }
+
+// inv-199a: Extend moves the deadline every reader sees (the gateway's lookup,
+// Recheck); a far deadline (a turn whose silence bound is 0) survives another
+// turn's Register purge; Extend after Release is a no-op.
+func TestRegistryExtend(t *testing.T) {
+	v := newEnv(t)
+	token := v.register(TA, datasets(KB1), nil, false)
+	exists := "/qdrant/collections/ragflow_" + TA + "/exists"
+	v.reg.Extend(token, v.now.Add(100*365*24*time.Hour))
+	v.now = v.now.Add(ledgerRetention + time.Hour) // past the registered deadline by more than the retention
+	v.register(TA, datasets(KB1), nil, false)
+	if got := v.send(token, "GET", exists, nil); got.status != 200 {
+		t.Fatalf("extended token after another Register: %+v", got)
+	}
+	v.reg.Extend(token, v.now.Add(time.Minute))
+	v.now = v.now.Add(time.Minute)
+	if got := v.send(token, "GET", exists, nil); got.refusal != RefusalTokenExpired {
+		t.Fatalf("token past its moved deadline: %+v", got)
+	}
+	if err := v.reg.Recheck(t.Context(), token); !errors.Is(err, ErrDelegationExpired) {
+		t.Fatalf("Recheck past the moved deadline: %v", err)
+	}
+	v.reg.Release(token)
+	v.reg.Extend(token, v.now.Add(time.Hour))
+	if got := v.send(token, "GET", exists, nil); got.refusal != RefusalTokenUnknown {
+		t.Fatalf("Extend after Release: %+v", got)
+	}
+}
+
+// inv-199a (-race): Extend runs against concurrent deadline reads.
+func TestRegistryExtendConcurrentReads(t *testing.T) {
+	v := newEnv(t)
+	token := v.register(TA, datasets(KB1), nil, false)
+	var wg sync.WaitGroup
+	for i := 0; i < 4; i++ {
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			for j := 0; j < 500; j++ {
+				v.reg.Extend(token, v.now.Add(time.Duration(j+1)*time.Minute))
+			}
+		}()
+		go func() {
+			defer wg.Done()
+			for j := 0; j < 500; j++ {
+				if e, refusal := v.reg.lookup(token); refusal == "" {
+					_ = v.reg.remaining(e)
+				}
+				_, _ = v.reg.Register(Delegation{UserID: TA, TenantIDs: []string{TA}, Datasets: datasets(KB1),
+					Deadline: v.now.Add(time.Minute)})
+			}
+		}()
+	}
+	wg.Wait()
+}

@@ -296,6 +296,7 @@ func TestForkPoolErrors(t *testing.T) {
 		code string
 	}{
 		{worker.ErrBusy, forkanswer.FailBusy}, {worker.ErrNotStarted, forkanswer.FailStart}, {worker.ErrDeadline, forkanswer.FailDeadline},
+		{worker.ErrQueueTimeout, forkanswer.FailDeadline},
 		{worker.ErrMemory, forkanswer.FailMemory}, {worker.ErrProtocol, forkanswer.FailResult}, {worker.ErrCrashed, forkanswer.FailWorker},
 		{forkanswer.ErrMalformedFrame, forkanswer.FailResult},
 	} {
@@ -346,6 +347,9 @@ type fakeForkTimer struct {
 func (t *fakeForkTimer) C() <-chan time.Time { return t.c }
 func (t *fakeForkTimer) Reset(time.Duration) { t.resets.Add(1) }
 func (t *fakeForkTimer) Stop()               {}
+
+// idleClock is a silence clock that is never armed (a turn without a bound).
+func idleClock() *forkSilence { return &forkSilence{now: time.Now} }
 
 // C-P11: keepalive comments go out on every tick of the silence clock during
 // the lease wait and the silences, the clock is reset by every event, and no
@@ -414,7 +418,7 @@ func TestForkKeepaliveStopJoins(t *testing.T) {
 			returned.Store(true)
 			return false
 		}
-		k := startForkKeepalive(t.Context(), time.Hour, send, func(time.Duration) forkTimer { return timer })
+		k := startForkKeepalive(t.Context(), time.Hour, send, func(time.Duration) forkTimer { return timer }, idleClock())
 		timer.c <- time.Now()
 		<-sending
 		stopped := make(chan struct{})
@@ -437,7 +441,7 @@ func TestForkKeepaliveStopJoins(t *testing.T) {
 			<-release
 			return true
 		}
-		k := startForkKeepalive(t.Context(), time.Hour, send, func(time.Duration) forkTimer { return timer })
+		k := startForkKeepalive(t.Context(), time.Hour, send, func(time.Duration) forkTimer { return timer }, idleClock())
 		timer.c <- time.Now()
 		<-sending
 		stopped := make(chan struct{})
@@ -475,7 +479,7 @@ func TestForkKeepaliveResetNeverBlocks(t *testing.T) {
 		}
 	}
 	timer := &fakeForkTimer{c: make(chan time.Time)}
-	k := startForkKeepalive(t.Context(), time.Hour, send, func(time.Duration) forkTimer { return timer })
+	k := startForkKeepalive(t.Context(), time.Hour, send, func(time.Duration) forkTimer { return timer }, idleClock())
 	timer.c <- time.Now()
 	<-blocked // the goroutine is in the blocked send
 	done := make(chan struct{})

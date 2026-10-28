@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"ragflow/internal/forkquery/route"
 	"ragflow/internal/forkquery/worker"
@@ -136,10 +137,10 @@ type fakeStreamer struct {
 	sent     []byte
 }
 
-func (f *fakeStreamer) Stream(_ context.Context, request []byte, onEvent func([]byte) error) ([]byte, error) {
+func (f *fakeStreamer) Stream(_ context.Context, request []byte, onFrame func([]byte) error) ([]byte, error) {
 	f.sent = request
 	for _, e := range f.events {
-		if err := onEvent([]byte(e)); err != nil {
+		if err := onFrame([]byte(e)); err != nil {
 			return nil, err
 		}
 	}
@@ -153,7 +154,7 @@ func TestPoolAnswerer(t *testing.T) {
 		terminal: `{"type":"final","request_id":"a-1","seq":2,"data":null,"persist":null,"rerank_fallback":[],"retire":false}`}
 	var got []string
 	terminal, err := PoolAnswerer{Pool: pool}.Stream(context.Background(), &AnswerFrame{Type: "answer", RequestID: "a-1"},
-		func(e *Event) error { got = append(got, string(e.Data)); return nil })
+		func(e *Event) error { got = append(got, string(e.Data)); return nil }, noActivity)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,7 +166,96 @@ func TestPoolAnswerer(t *testing.T) {
 	}
 	pool.events = []string{`{"type":"event","request_id":"a-1","seq":1,"data":{},"extra":1}`}
 	if _, err := (PoolAnswerer{Pool: pool}).Stream(context.Background(), &AnswerFrame{Type: "answer", RequestID: "a-1"},
-		func(*Event) error { return nil }); !errors.Is(err, worker.ErrProtocol) {
+		func(*Event) error { return nil }, noActivity); !errors.Is(err, worker.ErrProtocol) {
 		t.Errorf("malformed event: %v, want ErrProtocol", err)
+	}
+}
+
+func noActivity(*Activity) error { return nil }
+
+const (
+	boundFrame    = `{"type":"bound","request_id":"a-1","seq":1,"idle_timeout":615.5,"keepalive_interval":15}`
+	aliveFrame    = `{"type":"alive","request_id":"a-1","seq":3}`
+	eventFrame    = `{"type":"event","request_id":"a-1","seq":2,"data":{}}`
+	drainingFinal = `{"type":"draining","request_id":"a-1","seq":4,"kind":"final","data":null,"persist":null,"rerank_fallback":[{"kind":"multimodal","error":"x"}]}`
+	finalFrame    = `{"type":"final","request_id":"a-1","seq":5,"data":null,"persist":null,"rerank_fallback":[],"retire":false}`
+)
+
+// inv-199a: the liveness frames reach onActivity decoded, in the protocol's
+// order; events still reach onEvent.
+func TestPoolAnswererLivenessFrames(t *testing.T) {
+	pool := &fakeStreamer{events: []string{boundFrame, eventFrame, aliveFrame, drainingFinal}, terminal: finalFrame}
+	var got []string
+	var activities []*Activity
+	terminal, err := PoolAnswerer{Pool: pool}.Stream(context.Background(), &AnswerFrame{Type: "answer", RequestID: "a-1"},
+		func(*Event) error { got = append(got, "event"); return nil },
+		func(a *Activity) error { got = append(got, a.Type); activities = append(activities, a); return nil })
+	if err != nil || terminal.Type != "final" {
+		t.Fatalf("terminal %+v, %v", terminal, err)
+	}
+	if want := []string{"bound", "event", "alive", "draining"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("frames %v, want %v", got, want)
+	}
+	if b := activities[0]; b.IdleTimeout != 615500*time.Millisecond || b.Keepalive != 15*time.Second {
+		t.Errorf("bound %+v", b)
+	}
+	d := activities[2].Draining
+	if d == nil || d.Type != "final" || !d.Retire || len(d.RerankFallback) != 1 || d.Seq != 4 {
+		t.Errorf("draining terminal %+v", d)
+	}
+}
+
+// L8: a liveness frame outside the contract or out of order ends the worker
+// as a protocol violation.
+func TestPoolAnswererLivenessProtocol(t *testing.T) {
+	cells := map[string][]string{
+		"bound extra key":       {`{"type":"bound","request_id":"a-1","seq":1,"idle_timeout":1,"keepalive_interval":15,"x":1}`},
+		"bound negative":        {`{"type":"bound","request_id":"a-1","seq":1,"idle_timeout":-1,"keepalive_interval":15}`},
+		"bound huge":            {`{"type":"bound","request_id":"a-1","seq":1,"idle_timeout":1e10,"keepalive_interval":15}`},
+		"bound string":          {`{"type":"bound","request_id":"a-1","seq":1,"idle_timeout":"1","keepalive_interval":15}`},
+		"bound null":            {`{"type":"bound","request_id":"a-1","seq":1,"idle_timeout":null,"keepalive_interval":15}`},
+		"keepalive zero":        {`{"type":"bound","request_id":"a-1","seq":1,"idle_timeout":1,"keepalive_interval":0}`},
+		"second bound":          {boundFrame, boundFrame},
+		"alive before bound":    {aliveFrame},
+		"alive extra key":       {boundFrame, `{"type":"alive","request_id":"a-1","seq":2,"x":1}`},
+		"alive after draining":  {boundFrame, drainingFinal, aliveFrame},
+		"event after draining":  {drainingFinal, eventFrame},
+		"second draining":       {drainingFinal, drainingFinal},
+		"draining with retire":  {`{"type":"draining","request_id":"a-1","seq":1,"kind":"final","data":null,"persist":null,"rerank_fallback":[],"retire":true}`},
+		"draining refused kind": {`{"type":"draining","request_id":"a-1","seq":1,"kind":"refused"}`},
+		"draining no fallback":  {`{"type":"draining","request_id":"a-1","seq":1,"kind":"final","data":null,"persist":null}`},
+		"draining extra key":    {`{"type":"draining","request_id":"a-1","seq":1,"kind":"boundary","code":"x","data":null}`},
+		"unknown frame":         {`{"type":"progress","request_id":"a-1","seq":1}`},
+	}
+	for name, frames := range cells {
+		pool := &fakeStreamer{events: frames, terminal: finalFrame}
+		_, err := PoolAnswerer{Pool: pool}.Stream(context.Background(), &AnswerFrame{Type: "answer", RequestID: "a-1"},
+			func(*Event) error { return nil }, noActivity)
+		if !errors.Is(err, worker.ErrProtocol) {
+			t.Errorf("%s: %v, want ErrProtocol", name, err)
+		}
+	}
+}
+
+// Each draining kind decodes as the terminal of that kind (r3 F3): the
+// values Go answers from on a drain timeout.
+func TestDecodeDrainingKinds(t *testing.T) {
+	cells := map[string]string{
+		"final":    `{"type":"draining","request_id":"a","seq":2,"kind":"final","data":{"answer":"<think>a&b</think> "},"persist":null,"rerank_fallback":[]}`,
+		"error":    `{"type":"draining","request_id":"a","seq":1,"kind":"error","phase":"setup","data":{"code":102},"http_status":200,"persist":null,"rerank_fallback":[]}`,
+		"boundary": `{"type":"draining","request_id":"a","seq":1,"kind":"boundary","code":"output_limit"}`,
+	}
+	for kind, frame := range cells {
+		a, err := DecodeDraining([]byte(frame))
+		if err != nil {
+			t.Fatalf("%s: %v", kind, err)
+		}
+		if a.Draining.Type != kind || !a.Draining.Retire || a.Draining.RequestID != "a" {
+			t.Errorf("%s: %+v", kind, a.Draining)
+		}
+		// The data bytes Go relays are the worker's (no HTML escaping).
+		if kind == "final" && string(a.Draining.Data) != "{\"answer\":\"<think>a&b</think>\u2028\"}" {
+			t.Errorf("draining data %s", a.Draining.Data)
+		}
 	}
 }

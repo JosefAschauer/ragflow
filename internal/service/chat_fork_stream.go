@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"time"
 
@@ -18,31 +19,47 @@ import (
 // The fork turn's stream loop (w2d_design.md §4.3, W0 §5): the worker's event
 // frames relayed byte-preserving, a keepalive comment in every silence, one
 // assistant/reference write holding the worker's persist, and the terminal
-// frame's outcome. Every send goes through the turn's context-aware send;
+// frame's outcome, under the fork's silence bound (inv-199a). Every send goes
+// through the turn's context-aware send;
 // every failure after the stream began is sent here and returned as a
 // LabError with Sent set, so ChatCompletions' fail never sends it again.
 
 // forkTurnState is what forkTurn hands the relay: the registered delegation,
-// the frame as sent, the session row and the delegation deadline.
+// the frame as sent and the session row.
 type forkTurnState struct {
-	answer   *forkanswer.Service
-	token    string
-	frame    *forkanswer.AnswerFrame
-	session  *entity.ChatSession
-	deadline time.Time
+	answer  *forkanswer.Service
+	token   string
+	frame   *forkanswer.AnswerFrame
+	session *entity.ChatSession
 }
 
-// errForkClientGone ends the relay from onEvent when a send fails: the pool
-// kills the worker on it (W0 §4.4).
-var errForkClientGone = errors.New("fork chat: the client went away")
+// Why a fork turn's stream context ended (inv-199a). forkRelay dispatches on
+// context.Cause in this precedence: client gone > gateway refusal > silent >
+// drain timeout > deadline. errForkClientGone also ends the relay from
+// onEvent when a send fails: the pool kills the worker on it (W0 §4.4).
+var (
+	errForkClientGone       = errors.New("fork chat: the client went away")
+	errForkSilent           = errors.New("fork chat: the producer went silent")
+	errForkDrainTimeout     = errors.New("fork chat: the drain outlived its bound")
+	errForkFallbackDeadline = fmt.Errorf("fork chat: the turn's outer cap passed: %w", context.DeadlineExceeded)
+)
 
 const (
 	forkEndFrame               = "data:{\"code\": 0, \"message\": \"\", \"data\": true}\n\n"
 	forkEndFrameRerankFallback = "data:{\"code\": 0, \"message\": \"\", \"data\": true, \"rerank_fallback\": true}\n\n"
 	forkKeepaliveFrame         = ": keepalive\n\n"
+	// forkSilentFrame is the fork relay's last frame when it cuts a silent
+	// producer (chat_api.py:221); no end frame follows.
+	forkSilentFrame = ": stream closed after producer went silent\n\n"
+	// forkNoDeadline is how far a bound frame with no silence bound (the
+	// fork never cuts the turn) moves the delegation deadline.
+	forkNoDeadline = 100 * 365 * 24 * time.Hour
 )
 
-// forkRelay streams the worker's frames and ends the turn.
+// forkRelay streams the worker's frames and ends the turn. The stream
+// context has no deadline of its own (inv-199a): it ends with a named cause
+// when the silence clock cuts the turn, the drain outlives its bound, the
+// outer cap passes (a turn that sent no bound frame yet) or a send fails.
 func (s *ChatSessionService) forkRelay(ctx context.Context, in forkTurnInput, st forkTurnState) (map[string]interface{}, error) {
 	outcome, retire, events := "unknown", false, 0
 	defer func() {
@@ -55,22 +72,38 @@ func (s *ChatSessionService) forkRelay(ctx context.Context, in forkTurnInput, st
 			zap.String("outcome", outcome), zap.Bool("retire", retire), zap.Int("events", events),
 			zap.Strings("refusals", st.answer.Delegations.Refused(st.token)), zap.Any("admitted", st.answer.Delegations.Admitted(st.token)))
 	}()
-	// Every send is bounded: events by the stream context (the delegation
-	// deadline less the write margin), terminal and coded frames by the
-	// delegation deadline, keepalives by their own stop. A connected client
-	// that stops reading therefore cannot hold the worker lease or the
-	// delegation past the turn's deadline.
-	turnCtx, cancelTurn := context.WithDeadline(ctx, st.deadline)
-	defer cancelTurn()
-	streamCtx, cancel := st.answer.StreamContext(ctx, st.deadline)
-	defer cancel()
-	send := func(data string) bool { return in.send(turnCtx, data) }
+	answer := st.answer
+	streamCtx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	afterFunc := s.forkAfterFunc
+	if afterFunc == nil {
+		afterFunc = func(d time.Duration, f func()) forkStopper { return time.AfterFunc(d, f) }
+	}
+	// The outer cap until the bound or draining frame stops it; once it has
+	// fired the stream context is cancelled and the turn is the deadline's.
+	fallback := afterFunc(answer.Timeout, func() { cancel(errForkFallbackDeadline) })
+	defer fallback.Stop()
+	var drainTimer forkStopper
+	defer func() {
+		if drainTimer != nil {
+			drainTimer.Stop()
+		}
+	}()
+	clock := &forkSilence{now: answer.Clock, cancel: cancel}
+	extend := func(d time.Duration) { answer.Delegations.Extend(st.token, answer.Clock().Add(d)) }
+	// Every armed activity moves the delegation deadline past the next check.
+	touch := func() {
+		if bound, keepalive := clock.touch(); bound > 0 {
+			extend(bound + keepalive + answer.Margin())
+		}
+	}
 	var keepalive *forkKeepalive
 	if in.stream {
 		// Started before the stream so a turn waiting for a worker is kept
-		// alive too; stopped and joined before any frame below and on every
-		// exit (the handler closes the channel when ChatCompletions returns).
-		keepalive = startForkKeepalive(turnCtx, st.answer.Keepalive(), in.send, s.forkTimer)
+		// alive too; its ticks are the silence clock's checks. Stopped and
+		// joined before any frame below and on every exit (the handler
+		// closes the channel when ChatCompletions returns).
+		keepalive = startForkKeepalive(ctx, answer.Keepalive(), in.send, s.forkTimer, clock)
 		defer keepalive.stop()
 	}
 	onEvent := func(event *forkanswer.Event) error {
@@ -78,6 +111,7 @@ func (s *ChatSessionService) forkRelay(ctx context.Context, in forkTurnInput, st
 			return nil
 		}
 		events++
+		touch()
 		if !in.stream {
 			return nil
 		}
@@ -87,7 +121,35 @@ func (s *ChatSessionService) forkRelay(ctx context.Context, in forkTurnInput, st
 		keepalive.signal()
 		return nil
 	}
-	terminal, err := st.answer.Answerer.Stream(streamCtx, st.frame, onEvent)
+	var held *forkanswer.Terminal
+	onActivity := func(activity *forkanswer.Activity) error {
+		switch activity.Type {
+		case "bound":
+			if !in.stream {
+				// The worker reports liveness for stream turns only (ANSWER.md "bound").
+				return fmt.Errorf("%w: bound frame in a non-stream turn", worker.ErrProtocol)
+			}
+			fallback.Stop()
+			clock.arm(activity.IdleTimeout, activity.Keepalive)
+			if activity.IdleTimeout == 0 {
+				extend(forkNoDeadline)
+			} else {
+				extend(activity.IdleTimeout + activity.Keepalive + answer.Margin())
+			}
+		case "alive":
+			touch()
+		case "draining":
+			// The answer is known: the silence clock and the outer cap stop,
+			// the drain gets its own bound.
+			clock.stop()
+			fallback.Stop()
+			held = activity.Draining
+			extend(answer.Drain() + answer.Margin())
+			drainTimer = afterFunc(answer.Drain(), func() { cancel(errForkDrainTimeout) })
+		}
+		return nil
+	}
+	terminal, err := answer.Answerer.Stream(streamCtx, st.frame, onEvent, onActivity)
 	if terminal != nil {
 		// Read before any return: a refused worker retires (canonical_answer.py),
 		// and a refusal can also arrive with no terminal (a killed worker).
@@ -96,9 +158,14 @@ func (s *ChatSessionService) forkRelay(ctx context.Context, in forkTurnInput, st
 	if keepalive != nil {
 		keepalive.stop()
 	}
+	// The frames after the stream have their own short budget: a client that
+	// stopped reading cannot hold the turn past it.
+	post, cancelPost := context.WithTimeout(ctx, answer.Margin())
+	defer cancelPost()
+	send := func(data string) bool { return in.send(post, data) }
 	fail := func(code string) (map[string]interface{}, error) {
 		outcome = code
-		return nil, s.forkFailure(turnCtx, in, code)
+		return nil, s.forkFailure(post, in, code)
 	}
 	if ctx.Err() != nil {
 		// The client went away: the worker was killed on the failed send or
@@ -107,19 +174,31 @@ func (s *ChatSessionService) forkRelay(ctx context.Context, in forkTurnInput, st
 	}
 	// A gateway refusal takes precedence over every answer of the worker and
 	// over the way the stream ended (the Q1 route's order).
-	if len(st.answer.Delegations.Refused(st.token)) > 0 {
+	if len(answer.Delegations.Refused(st.token)) > 0 {
 		return fail(forkanswer.FailGateway)
 	}
 	if err != nil {
-		if streamCtx.Err() != nil {
-			// The turn's budget ran out (a client that stopped reading
-			// included): the worker was killed by the pool's watchdog or on
-			// the failed send. A terminal that arrived with the deadline is
-			// not an error: every event before it reached the channel.
+		cause := context.Cause(streamCtx)
+		switch {
+		case errors.Is(cause, errForkSilent):
+			// The fork's relay: its comment, then the end of the stream; the
+			// partial answer is not persisted (recorded deviation, inv-199b).
+			outcome = "silent"
+			send(forkSilentFrame)
+			return nil, nil
+		case errors.Is(cause, errForkDrainTimeout) && held != nil:
+			// The fork never waits for a turn's siblings: the answer as of
+			// the drain is the turn's (the worker was killed).
+			common.Warn("fork answer drain timed out", zap.String("request_id", st.frame.RequestID))
+			terminal, retire = held, true
+		case streamCtx.Err() != nil:
+			// The outer cap passed before a bound or draining frame (a
+			// terminal that arrived with it is not an error).
 			return fail(forkanswer.FailDeadline)
+		default:
+			common.Warn("fork answer worker call failed", zap.String("request_id", st.frame.RequestID), zap.Error(err))
+			return fail(forkPoolFailure(err))
 		}
-		common.Warn("fork answer worker call failed", zap.String("request_id", st.frame.RequestID), zap.Error(err))
-		return fail(forkPoolFailure(err))
 	}
 	if terminal == nil {
 		return fail(forkanswer.FailResult)
@@ -174,13 +253,13 @@ func (s *ChatSessionService) forkRelay(ctx context.Context, in forkTurnInput, st
 
 // forkFailure is the lab's failure of a turn after the stream began: the
 // coded frame through the bounded send (never after a disconnect or past
-// the turn's deadline), and the LabError that ChatCompletions' fail must not
-// send again.
-func (s *ChatSessionService) forkFailure(turnCtx context.Context, in forkTurnInput, code string) error {
+// the post-stream budget), and the LabError that ChatCompletions' fail must
+// not send again.
+func (s *ChatSessionService) forkFailure(post context.Context, in forkTurnInput, code string) error {
 	lab := forkanswer.Failure(code)
 	if in.stream {
-		if turnCtx.Err() == nil {
-			in.send(turnCtx, codedSSEFrame(lab.Coded()))
+		if post.Err() == nil {
+			in.send(post, codedSSEFrame(lab.Coded()))
 		}
 		lab.Sent = true
 	}
@@ -226,7 +305,9 @@ func forkPoolFailure(err error) string {
 		return forkanswer.FailBusy
 	case errors.Is(err, worker.ErrNotStarted):
 		return forkanswer.FailStart
-	case errors.Is(err, worker.ErrDeadline):
+	case errors.Is(err, worker.ErrDeadline), errors.Is(err, worker.ErrQueueTimeout):
+		// A queue wait past answer.queue_timeout keeps the answer the turn
+		// budget gave it before inv-199a.
 		return forkanswer.FailDeadline
 	case errors.Is(err, worker.ErrMemory):
 		return forkanswer.FailMemory
@@ -274,7 +355,7 @@ func forkErrorStatus(terminal *forkanswer.Terminal) int {
 	return 200
 }
 
-// forkTimer is the keepalive's silence clock (time.Timer; tests inject one).
+// forkTimer is the keepalive's clock (time.Timer; tests inject one).
 type forkTimer interface {
 	C() <-chan time.Time
 	Reset(d time.Duration)
@@ -289,10 +370,81 @@ func (t realForkTimer) Stop()                 { t.Timer.Stop() }
 
 func newForkTimer(d time.Duration) forkTimer { return realForkTimer{time.NewTimer(d)} }
 
+// forkStopper is a pending call of the turn's outer cap or drain bound
+// (*time.Timer from time.AfterFunc; tests inject one).
+type forkStopper interface {
+	Stop() bool
+}
+
+// forkSilence is a stream turn's silence clock (the fork's relay,
+// chat_api.py:178-237, inv-199a): armed by the bound frame, reset by every
+// event and alive frame, stopped by draining, and checked only on the
+// keepalive's ticks. The relay's goroutine writes it, the keepalive's reads it.
+type forkSilence struct {
+	now    func() time.Time
+	cancel context.CancelCauseFunc
+
+	mu        sync.Mutex
+	bound     time.Duration // 0: not armed (no bound frame, bound 0, cut or draining)
+	keepalive time.Duration // the bound frame's keepalive interval; 0 before it
+	last      time.Time
+}
+
+// arm starts the clock with the bound frame (the fork's clock starts with its
+// producer, which Go sees end its setup).
+func (c *forkSilence) arm(bound, keepalive time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.bound, c.keepalive, c.last = bound, keepalive, c.now()
+}
+
+// touch records activity and returns the armed bound and keepalive interval.
+func (c *forkSilence) touch() (time.Duration, time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.bound > 0 {
+		c.last = c.now()
+	}
+	return c.bound, c.keepalive
+}
+
+func (c *forkSilence) stop() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.bound = 0
+}
+
+// interval is the keepalive interval: the bound frame's once it arrived.
+func (c *forkSilence) interval(fallback time.Duration) time.Duration {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.keepalive > 0 {
+		return c.keepalive
+	}
+	return fallback
+}
+
+// cut is the check on a keepalive tick: a producer silent for the bound or
+// longer ends the stream with errForkSilent (true).
+func (c *forkSilence) cut() bool {
+	c.mu.Lock()
+	silent := c.bound > 0 && !c.now().Before(c.last.Add(c.bound))
+	if silent {
+		c.bound = 0
+	}
+	c.mu.Unlock()
+	if silent {
+		c.cancel(errForkSilent)
+	}
+	return silent
+}
+
 // forkKeepalive sends the fork's keepalive comment after every interval of
-// silence on the stream. Events signal reset without blocking; the goroutine
-// leaves only on stop, which ends a send in flight (its own context) and
-// joins it.
+// silence on the stream and checks the silence clock on that tick. Events
+// signal reset without blocking; a keepalive send is bounded by one interval,
+// so a client that stopped reading cannot hold back the next check. The
+// goroutine leaves on a cut or on stop, which ends a send in flight (its own
+// context) and joins it.
 type forkKeepalive struct {
 	reset  chan struct{}
 	done   chan struct{}
@@ -300,7 +452,8 @@ type forkKeepalive struct {
 	once   sync.Once
 }
 
-func startForkKeepalive(ctx context.Context, interval time.Duration, send func(context.Context, string) bool, newTimer func(time.Duration) forkTimer) *forkKeepalive {
+func startForkKeepalive(ctx context.Context, interval time.Duration, send func(context.Context, string) bool,
+	newTimer func(time.Duration) forkTimer, clock *forkSilence) *forkKeepalive {
 	if newTimer == nil {
 		newTimer = newForkTimer
 	}
@@ -315,11 +468,18 @@ func startForkKeepalive(ctx context.Context, interval time.Duration, send func(c
 			case <-ctx.Done():
 				return
 			case <-k.reset:
-				timer.Reset(interval)
+				timer.Reset(clock.interval(interval))
 			case <-timer.C():
-				// A failed send (client gone, stop) drops the tick; stop ends the loop.
-				send(ctx, forkKeepaliveFrame)
-				timer.Reset(interval)
+				if clock.cut() {
+					return
+				}
+				next := clock.interval(interval)
+				// A failed send (client gone, stop, a full channel for one
+				// interval) drops the tick; stop ends the loop.
+				sendCtx, cancelSend := context.WithTimeout(ctx, next)
+				send(sendCtx, forkKeepaliveFrame)
+				cancelSend()
+				timer.Reset(next)
 			}
 		}
 	}()

@@ -27,13 +27,15 @@ func (s *stubDelegations) Register(forkquery.Delegation) (string, error) {
 	s.registered++
 	return "token", nil
 }
+func (s *stubDelegations) Extend(string, time.Time)       {}
 func (s *stubDelegations) Refused(string) []string        { return nil }
 func (s *stubDelegations) Admitted(string) map[string]int { return nil }
 func (s *stubDelegations) Release(string)                 {}
 
 type stubAnswerer struct{ frames int }
 
-func (s *stubAnswerer) Stream(context.Context, *forkanswer.AnswerFrame, func(*forkanswer.Event) error) (*forkanswer.Terminal, error) {
+func (s *stubAnswerer) Stream(context.Context, *forkanswer.AnswerFrame, func(*forkanswer.Event) error,
+	func(*forkanswer.Activity) error) (*forkanswer.Terminal, error) {
 	s.frames++
 	return nil, nil
 }
@@ -145,7 +147,8 @@ func TestChatCompletionsForkRefusalAnswersCode102(t *testing.T) {
 
 type scriptedAnswerer struct{ terminal *forkanswer.Terminal }
 
-func (s *scriptedAnswerer) Stream(_ context.Context, frame *forkanswer.AnswerFrame, _ func(*forkanswer.Event) error) (*forkanswer.Terminal, error) {
+func (s *scriptedAnswerer) Stream(_ context.Context, frame *forkanswer.AnswerFrame, _ func(*forkanswer.Event) error,
+	_ func(*forkanswer.Activity) error) (*forkanswer.Terminal, error) {
 	t := *s.terminal
 	t.RequestID = frame.RequestID
 	t.Seq = 1

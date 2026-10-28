@@ -12,7 +12,9 @@ import (
 	"fmt"
 	"io"
 	"sort"
+	"strconv"
 	"strings"
+	"time"
 
 	"ragflow/internal/forkquery/route"
 	"ragflow/internal/forkquery/worker"
@@ -239,25 +241,145 @@ func strictDecode(frame []byte, into any) error {
 	return nil
 }
 
-// NewPool is the answer worker pool: cfg with the answer contract and its
-// terminal check.
+// Activity is one liveness frame of a turn (ANSWER.md "bound", "alive",
+// "draining"), in the order the worker wrote it.
+type Activity struct {
+	// Type is "bound", "alive" or "draining".
+	Type string
+	// IdleTimeout is a bound frame's silence bound (0: the turn is never cut)
+	// and Keepalive its keepalive interval.
+	IdleTimeout time.Duration
+	Keepalive   time.Duration
+	// Draining is a draining frame's terminal as of the drain: the kind as
+	// Type and Retire set (Go answers from it only after killing the worker).
+	Draining *Terminal
+}
+
+// maxBoundSeconds bounds a bound frame's durations to what a time.Duration
+// holds with room for the turn's arithmetic.
+const maxBoundSeconds = 1e9
+
+// DecodeBound decodes a bound frame strictly: idle_timeout a number of
+// seconds >= 0, keepalive_interval > 0.
+func DecodeBound(frame []byte) (*Activity, error) {
+	var keys map[string]json.RawMessage
+	if err := json.Unmarshal(frame, &keys); err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrMalformedFrame, err)
+	}
+	if err := exactKeys(keys, []string{"type", "request_id", "seq", "idle_timeout", "keepalive_interval"}, nil); err != nil {
+		return nil, err
+	}
+	// Pointers: a null value is refused, never read as 0 (no bound).
+	var b struct {
+		Type        string   `json:"type"`
+		RequestID   string   `json:"request_id"`
+		Seq         int64    `json:"seq"`
+		IdleTimeout *float64 `json:"idle_timeout"`
+		Keepalive   *float64 `json:"keepalive_interval"`
+	}
+	if err := strictDecode(frame, &b); err != nil {
+		return nil, err
+	}
+	switch {
+	case b.Type != "bound" || b.RequestID == "" || b.Seq < 1:
+		return nil, fmt.Errorf("%w: not a bound frame", ErrMalformedFrame)
+	case b.IdleTimeout == nil || !(*b.IdleTimeout >= 0 && *b.IdleTimeout <= maxBoundSeconds):
+		return nil, fmt.Errorf("%w: idle_timeout", ErrMalformedFrame)
+	case b.Keepalive == nil || !(*b.Keepalive > 0 && *b.Keepalive <= maxBoundSeconds):
+		return nil, fmt.Errorf("%w: keepalive_interval", ErrMalformedFrame)
+	}
+	return &Activity{Type: "bound", IdleTimeout: seconds(*b.IdleTimeout), Keepalive: seconds(*b.Keepalive)}, nil
+}
+
+func seconds(s float64) time.Duration { return time.Duration(s * float64(time.Second)) }
+
+// DecodeAlive decodes an alive frame strictly.
+func DecodeAlive(frame []byte) (*Activity, error) {
+	var keys map[string]json.RawMessage
+	if err := json.Unmarshal(frame, &keys); err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrMalformedFrame, err)
+	}
+	if err := exactKeys(keys, []string{"type", "request_id", "seq"}, nil); err != nil {
+		return nil, err
+	}
+	var a struct {
+		Type      string `json:"type"`
+		RequestID string `json:"request_id"`
+		Seq       int64  `json:"seq"`
+	}
+	if err := strictDecode(frame, &a); err != nil {
+		return nil, err
+	}
+	if a.Type != "alive" || a.RequestID == "" || a.Seq < 1 {
+		return nil, fmt.Errorf("%w: not an alive frame", ErrMalformedFrame)
+	}
+	return &Activity{Type: "alive"}, nil
+}
+
+// DecodeDraining decodes a draining frame strictly: kind final, error or
+// boundary, and exactly that terminal kind's values (no retire).
+func DecodeDraining(frame []byte) (*Activity, error) {
+	var keys map[string]json.RawMessage
+	if err := json.Unmarshal(frame, &keys); err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrMalformedFrame, err)
+	}
+	var kind, typ string
+	if json.Unmarshal(keys["type"], &typ) != nil || typ != "draining" {
+		return nil, fmt.Errorf("%w: not a draining frame", ErrMalformedFrame)
+	}
+	if json.Unmarshal(keys["kind"], &kind) != nil || (kind != "final" && kind != "error" && kind != "boundary") {
+		return nil, fmt.Errorf("%w: draining kind", ErrMalformedFrame)
+	}
+	if _, ok := keys["retire"]; ok {
+		return nil, fmt.Errorf("%w: unknown keys retire", ErrMalformedFrame)
+	}
+	// The terminal of that kind, as the worker would write it after a drain
+	// that never ends: the same strict decoder.
+	delete(keys, "kind")
+	keys["type"] = json.RawMessage(strconv.Quote(kind))
+	keys["retire"] = json.RawMessage("true")
+	var buf bytes.Buffer
+	encoder := json.NewEncoder(&buf)
+	encoder.SetEscapeHTML(false)
+	if err := encoder.Encode(keys); err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrMalformedFrame, err)
+	}
+	t, err := DecodeTerminal(bytes.TrimSuffix(buf.Bytes(), []byte("\n")))
+	if err != nil {
+		return nil, err
+	}
+	// Data is relayed as bytes: the worker's own, never the re-encoding
+	// (which escapes U+2028/U+2029).
+	if t.Data != nil {
+		t.Data = keys["data"]
+	}
+	return &Activity{Type: "draining", Draining: t}, nil
+}
+
+// streamFrames are the answer protocol's frames besides events and the
+// terminal frames (worker.Config.StreamFrames).
+var streamFrames = []string{"bound", "alive", "draining"}
+
+// NewPool is the answer worker pool: cfg with the answer contract, its
+// terminal check and its liveness frames.
 func NewPool(cfg worker.Config, start Start) (*worker.Pool, error) {
 	cfg.Start = start
 	cfg.CheckTerminal = CheckTerminal
+	cfg.StreamFrames = streamFrames
 	return worker.NewPool(cfg)
 }
 
 // Answerer runs one chat turn in an answer worker: the answer frame in, its
-// events to onEvent as they arrive, the terminal frame out. An error is the
-// lab's (busy, deadline, crash, protocol, memory, or onEvent's own), never a
-// fork answer.
+// events to onEvent and its liveness frames to onActivity as they arrive,
+// the terminal frame out. An error is the lab's (busy, deadline, crash,
+// protocol, memory, or a callback's own), never a fork answer.
 type Answerer interface {
-	Stream(ctx context.Context, frame *AnswerFrame, onEvent func(*Event) error) (*Terminal, error)
+	Stream(ctx context.Context, frame *AnswerFrame, onEvent func(*Event) error, onActivity func(*Activity) error) (*Terminal, error)
 }
 
 // Streamer is the answer worker pool (*worker.Pool).
 type Streamer interface {
-	Stream(ctx context.Context, request []byte, onEvent func(frame []byte) error) ([]byte, error)
+	Stream(ctx context.Context, request []byte, onFrame func(frame []byte) error) ([]byte, error)
 }
 
 var _ Streamer = (*worker.Pool)(nil)
@@ -267,18 +389,50 @@ type PoolAnswerer struct{ Pool Streamer }
 
 var _ Answerer = PoolAnswerer{}
 
-func (a PoolAnswerer) Stream(ctx context.Context, frame *AnswerFrame, onEvent func(*Event) error) (*Terminal, error) {
+// Stream relays the turn's frames in the protocol's order (ANSWER.md
+// "Frames"): at most one bound, before any alive; nothing but the terminal
+// after draining. A frame out of that order or malformed ends the worker as
+// any protocol violation does.
+func (a PoolAnswerer) Stream(ctx context.Context, frame *AnswerFrame, onEvent func(*Event) error, onActivity func(*Activity) error) (*Terminal, error) {
 	body, err := frame.Encode()
 	if err != nil {
 		return nil, err
 	}
+	bound, draining := false, false
 	terminal, err := a.Pool.Stream(ctx, body, func(raw []byte) error {
-		event, err := DecodeEvent(raw)
+		var head struct {
+			Type string `json:"type"`
+		}
+		_ = json.Unmarshal(raw, &head) // the pool has decoded the frame's head
+		var activity *Activity
+		var err error
+		switch {
+		case draining:
+			err = fmt.Errorf("%w: %q frame after draining", ErrMalformedFrame, head.Type)
+		case head.Type == "event":
+			var event *Event
+			if event, err = DecodeEvent(raw); err == nil {
+				return onEvent(event)
+			}
+		case head.Type == "bound" && bound:
+			err = fmt.Errorf("%w: a second bound frame", ErrMalformedFrame)
+		case head.Type == "bound":
+			bound = true
+			activity, err = DecodeBound(raw)
+		case head.Type == "alive" && !bound:
+			err = fmt.Errorf("%w: alive before bound", ErrMalformedFrame)
+		case head.Type == "alive":
+			activity, err = DecodeAlive(raw)
+		case head.Type == "draining":
+			draining = true
+			activity, err = DecodeDraining(raw)
+		default:
+			err = fmt.Errorf("%w: %q frame", ErrMalformedFrame, head.Type)
+		}
 		if err != nil {
-			// A malformed event ends the worker as any protocol violation does.
 			return fmt.Errorf("%w: %v", worker.ErrProtocol, err)
 		}
-		return onEvent(event)
+		return onActivity(activity)
 	})
 	if err != nil {
 		return nil, err

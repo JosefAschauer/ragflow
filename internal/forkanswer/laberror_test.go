@@ -55,22 +55,19 @@ func TestLabErrorForms(t *testing.T) {
 	}
 }
 
-// The service's deadline is the turn budget plus the write margin; the
-// stream context ends a margin earlier.
+// The registered deadline is the outer cap plus the write margin; the drain
+// bound defaults to 120 s.
 func TestServiceDeadlines(t *testing.T) {
 	now := time.Date(2026, 10, 23, 12, 0, 0, 0, time.UTC)
-	s := &Service{Timeout: 900 * time.Second, Now: func() time.Time { return now }}
+	s := &Service{Timeout: 3600 * time.Second, Now: func() time.Time { return now }}
 	if !s.Clock().Equal(now) {
 		t.Errorf("clock %v", s.Clock())
 	}
-	deadline := s.Deadline(now)
-	if !deadline.Equal(now.Add(900 * time.Second).Add(route.WriteMargin)) {
+	if deadline := s.Deadline(now); !deadline.Equal(now.Add(3600 * time.Second).Add(route.WriteMargin)) {
 		t.Errorf("deadline %v", deadline)
 	}
-	ctx, cancel := s.StreamContext(t.Context(), deadline)
-	defer cancel()
-	if d, _ := ctx.Deadline(); !d.Equal(now.Add(900 * time.Second)) {
-		t.Errorf("stream deadline %v", d)
+	if s.Drain() != DefaultDrainTimeout || (&Service{DrainTimeout: time.Second}).Drain() != time.Second {
+		t.Errorf("drain %v", s.Drain())
 	}
 }
 

@@ -130,7 +130,8 @@ type chainRun struct {
 	offsets map[string]struct{}
 }
 
-// Registry holds the live delegations. It is safe for concurrent use.
+// Registry holds the live delegations. It is safe for concurrent use; a
+// delegation's Deadline is read and written under mu only (Extend moves it).
 type Registry struct {
 	db  *gorm.DB
 	now func() time.Time
@@ -263,11 +264,15 @@ func (r *Registry) lookup(token string) (*delegation, string) {
 	r.mu.Lock()
 	e, ok := r.entries[token]
 	now := r.now()
+	var deadline time.Time
+	if ok {
+		deadline = e.Deadline
+	}
 	r.mu.Unlock()
 	if !ok {
 		return nil, RefusalTokenUnknown
 	}
-	if !now.Before(e.Deadline) {
+	if !now.Before(deadline) {
 		e.record(RefusalTokenExpired)
 		return nil, RefusalTokenExpired
 	}
@@ -330,6 +335,25 @@ func (r *Registry) Refused(token string) []string {
 	return append([]string(nil), e.refusals...)
 }
 
+// Extend moves the delegation's deadline to deadline (a fork chat turn's
+// sliding silence bound, inv-199a); every reader sees the new value. An
+// unknown or released token is a no-op.
+func (r *Registry) Extend(token string, deadline time.Time) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if e, ok := r.entries[token]; ok {
+		e.Deadline = deadline
+	}
+}
+
+// remaining is the time left before the delegation's deadline on the
+// registry's clock.
+func (r *Registry) remaining(e *delegation) time.Duration {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return e.Deadline.Sub(r.now())
+}
+
 // Release forgets the delegation; its token is refused from now on.
 func (r *Registry) Release(token string) {
 	r.mu.Lock()
@@ -346,11 +370,15 @@ func (r *Registry) Recheck(ctx context.Context, token string) error {
 	r.mu.Lock()
 	e, ok := r.entries[token]
 	now := r.now()
+	var deadline time.Time
+	if ok {
+		deadline = e.Deadline
+	}
 	r.mu.Unlock()
 	if !ok {
 		return ErrUnknownDelegation
 	}
-	if !now.Before(e.Deadline) {
+	if !now.Before(deadline) {
 		return ErrDelegationExpired
 	}
 	kbDAO := dao.NewKnowledgebaseDAO()

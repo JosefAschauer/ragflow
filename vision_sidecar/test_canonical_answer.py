@@ -953,6 +953,39 @@ class FrameStreamTests(unittest.TestCase):
             {"type": "event", "request_id": "a-1", "seq": 1, "data": {"answer": "a"}},
             {"type": "boundary", "request_id": "a-1", "seq": 2, "code": "output_limit", "retire": True}])
 
+    def test_alive_is_throttled_dropped_when_the_lock_is_held_and_after_close(self):
+        read_fd, write_fd = os.pipe()
+        self.addCleanup(os.close, read_fd)
+        now = [100.0]
+        frames = ca.Frames("a-1", write_fd, write_fd, clock=lambda: now[0])
+        frames.alive()
+        now[0] = 100.5
+        frames.alive()  # within the throttle interval
+        now[0] = 101.0
+        with frames.lock:
+            frames.alive()  # the lock is held: dropped, and the throttle does not advance
+        frames.alive()
+        frames.draining("final", {"data": None, "persist": None, "rerank_fallback": []})
+        now[0] = 200.0
+        frames.alive()  # closed
+        frames.terminal("final", {"data": None, "persist": None, "rerank_fallback": []}, False)
+        os.close(write_fd)
+        self.assertEqual(read_frames(read_fd), [
+            {"type": "alive", "request_id": "a-1", "seq": 1},
+            {"type": "alive", "request_id": "a-1", "seq": 2},
+            {"type": "draining", "request_id": "a-1", "seq": 3, "kind": "final", "data": None, "persist": None,
+             "rerank_fallback": []},
+            {"type": "final", "request_id": "a-1", "seq": 4, "data": None, "persist": None, "rerank_fallback": [],
+             "retire": False}])
+
+    def test_a_draining_frame_that_does_not_encode_becomes_boundary(self):
+        frames, read_fd, write_fd = self.stream()
+        frames.draining("final", {"data": {"answer": "\ud800"}, "persist": None, "rerank_fallback": []})
+        self.assertTrue(frames.closed)
+        os.close(write_fd)
+        self.assertEqual(read_frames(read_fd), [{"type": "draining", "request_id": "a-1", "seq": 1,
+                                                 "kind": "boundary", "code": "output_encoding"}])
+
     def test_a_terminal_that_does_not_encode_becomes_boundary_keeping_retire(self):
         frames, read_fd, write_fd = self.stream()
         self.assertEqual(frames.terminal("final", {"data": {"answer": "\ud800"}, "persist": None,
@@ -1029,8 +1062,14 @@ def install_script(modules):
                 return False, None
             if chat_id == "setup-401":
                 raise Coded("denied")
+            if chat_id == "setup-fallback":
+                fallbacks()
+                raise RuntimeError("after a fallback")
+            setting = {"temperature": 0.1}
+            if chat_id == "grounding-off":
+                setting["vision_grounding_request_timeout_seconds"] = 0
             return True, SimpleNamespace(id=chat_id, llm_id="" if chat_id == "no-llm" else "m@i@p", tenant_id="t1",
-                                         llm_setting={"temperature": 0.1})
+                                         llm_setting=setting)
 
     class Tenants:
         @staticmethod
@@ -1090,6 +1129,31 @@ def install_script(modules):
         time.sleep(0.5)
         log_fallback(next(iter(cq.RERANK_FALLBACKS)), RuntimeError("late"))
 
+    def in_turn_thread(target):
+        # A worker thread that carries the turn's context, as thread_pool_exec starts one.
+        import contextvars
+        thread = threading.Thread(target=contextvars.copy_context().run, args=(target,), daemon=True)
+        thread.start()
+        return thread
+
+    def report_late():
+        from common.liveness import report_liveness
+        time.sleep(0.5)
+        report_liveness()
+
+    def report_burst():
+        from common.liveness import report_liveness
+        for _ in range(50):
+            report_liveness()
+
+    async def drain_sibling(outcome):
+        from common.liveness import report_liveness
+        await asyncio.sleep(0.2)
+        if outcome == "report":
+            report_liveness()
+        else:
+            log_fallback(next(iter(cq.RERANK_FALLBACKS)), RuntimeError("drain"))
+
     async def async_chat(dia, msg, stream, **kwargs):
         script = kwargs.get("script", "plain")
         if script == "report":
@@ -1106,6 +1170,17 @@ def install_script(modules):
             raise RuntimeError("boom")
         elif script == "late_fallback":
             threading.Thread(target=late_fallback, daemon=True).start()
+        elif script == "alive_thread":
+            # The loop is blocked in synchronous code while a worker thread reports.
+            from common.liveness import report_liveness
+            in_turn_thread(report_liveness)
+            time.sleep(0.3)
+        elif script == "alive_burst":
+            in_turn_thread(report_burst).join()
+        elif script == "alive_late":
+            in_turn_thread(report_late)
+        elif script in ("alive_in_drain", "drain_fallback"):
+            asyncio.get_running_loop().create_task(drain_sibling("report" if script == "alive_in_drain" else "log"))
         elif script == "sibling_clean":
             asyncio.get_running_loop().create_task(sibling(0.5, "clean"))
         elif script == "sibling_denied":
@@ -1271,9 +1346,39 @@ class AnswerProcess:
         return self.process.returncode, stderr
 
 
+LIVENESS = ("bound", "alive", "draining")
+BOUND_KEYS = {"type", "request_id", "seq", "idle_timeout", "keepalive_interval"}
+
+
+def split_liveness(test, frames):
+    """The turn's frames without its inv-199a frames, which are checked here (ANSWER.md "bound", "alive",
+    "draining"): at most one `bound`, before any event or `alive`; `alive` carries no values; at most one `draining`,
+    right before the terminal, whose kind is the terminal's (or `boundary` when that is what the terminal became).
+    Returns (frames, liveness)."""
+    liveness = [frame for frame in frames if frame["type"] in LIVENESS]
+    kinds = [frame["type"] for frame in frames]
+    if "bound" in kinds:
+        test.assertEqual(kinds.count("bound"), 1, kinds)
+        first = kinds.index("bound")
+        test.assertNotIn("event", kinds[:first], kinds)
+        test.assertNotIn("alive", kinds[:first], kinds)
+        test.assertEqual(set(frames[first]), BOUND_KEYS)
+    else:
+        test.assertNotIn("alive", kinds, kinds)
+    for frame in liveness:
+        if frame["type"] == "alive":
+            test.assertEqual(set(frame), {"type", "request_id", "seq"})
+    if "draining" in kinds:
+        test.assertEqual(kinds.count("draining"), 1, kinds)
+        test.assertEqual(kinds.index("draining"), len(kinds) - 2, kinds)
+        draining, terminal = frames[-2], frames[-1]
+        test.assertIn(draining["kind"], (terminal["type"], "boundary"), (draining, terminal))
+    return [frame for frame in frames if frame["type"] not in LIVENESS], liveness
+
+
 def report(frames):
     """The scripted async_chat's report of what it received (the first event, or the non-stream answer)."""
-    first = frames[0]["data"]
+    first = next(frame for frame in frames if frame["type"] in ("event", "final"))["data"]
     assert first["answer"].startswith("REPORT:"), first
     return json.loads(first["answer"][len("REPORT:"):])
 
@@ -1302,10 +1407,12 @@ class AnswerWorkerTests(unittest.TestCase):
         return "a-%d" % self.counter
 
     def ask(self, request, **changes):
+        """The turn's frames without its liveness frames (checked by split_liveness, kept in self.liveness)."""
         rid = self.rid()
         frames = self.worker.ask(answer_frame(rid, request, **changes))
         for seq, frame in enumerate(frames, 1):
             self.assertEqual((frame["request_id"], frame["seq"]), (rid, seq), frame)
+        frames, self.liveness = split_liveness(self, frames)
         return frames
 
     def assert_final(self, frames):
@@ -1357,7 +1464,7 @@ class AnswerWorkerTests(unittest.TestCase):
             for stream in (True, False):
                 with self.subTest(chat_id=chat_id, stream=stream):
                     frames = self.ask({"question": "q1", "stream": stream}, chat_id=chat_id)
-                    self.assertEqual(frames, [{"type": "error", "request_id": frames[0]["request_id"], "seq": 1,
+                    self.assertEqual(frames, [{"type": "error", "request_id": frames[0]["request_id"], "seq": 2,
                                                "phase": "setup", "data": body, "http_status": status, "persist": None,
                                                "rerank_fallback": [], "retire": False}])
 
@@ -1425,7 +1532,7 @@ class AnswerWorkerTests(unittest.TestCase):
         # A setup error and a pre-await boundary: the worker answers the next frame.
         self.assertEqual(self.ask({"question": "q1"}, chat_id="missing")[-1]["retire"], False)
         refused = self.ask({"question": "q1", "pass_all_history": "on"})
-        self.assertEqual(refused, [{"type": "boundary", "request_id": refused[0]["request_id"], "seq": 1,
+        self.assertEqual(refused, [{"type": "boundary", "request_id": refused[0]["request_id"], "seq": 2,
                                     "code": "pass_all_history", "retire": False}])
         self.assert_final(self.ask({"question": "q1", "script": "plain"}))
 
@@ -1446,7 +1553,7 @@ class AnswerWorkerTests(unittest.TestCase):
 
     def test_an_exception_before_run_turns_try_is_a_setup_error_and_the_worker_stays(self):
         frames = self.ask({"question": "q1", "script": "pre_try"})
-        self.assertEqual(frames, [{"type": "error", "request_id": frames[0]["request_id"], "seq": 1, "phase": "setup",
+        self.assertEqual(frames, [{"type": "error", "request_id": frames[0]["request_id"], "seq": 2, "phase": "setup",
                                    "data": {"code": 100, "message": "RuntimeError('pre-try')", "data": None},
                                    "http_status": 200, "persist": None, "rerank_fallback": [], "retire": False}])
         self.assert_final(self.ask({"question": "q1", "script": "plain"}))
@@ -1455,7 +1562,69 @@ class AnswerWorkerTests(unittest.TestCase):
         frames = self.ask({"question": "q1", "script": "huge_final", "stream": False})
         self.assertEqual([(f["type"], f.get("code"), f.get("retire")) for f in frames],
                          [("boundary", "output_limit", False)])
+        # The draining frame downgrades as the terminal does (inv-199a).
+        self.assertEqual([(f["type"], f["kind"], f["code"]) for f in self.liveness],
+                         [("draining", "boundary", "output_limit")])
         self.assert_final(self.ask({"question": "q1", "script": "plain"}))
+
+    # ------------------------------------------------------------ inv-199a: bound, alive, draining
+    def kinds(self):
+        return [frame["type"] for frame in self.liveness]
+
+    def test_inv199a_a_stream_turn_announces_its_bound_and_a_non_stream_turn_none(self):
+        self.assert_final(self.ask({"question": "q1", "script": "plain"}))
+        self.assertEqual(self.kinds(), ["bound", "draining"])
+        # The fork's default: max(LLM_TIMEOUT_SECONDS 600, grounding 600) + the keepalive interval.
+        self.assertEqual((self.liveness[0]["idle_timeout"], self.liveness[0]["keepalive_interval"]), (615, 15))
+        # L4: a dialog whose grounding timeout is 0 has no bound.
+        self.assert_final(self.ask({"question": "q1", "script": "plain"}, chat_id="grounding-off"))
+        self.assertEqual(self.liveness[0]["idle_timeout"], 0)
+        self.assert_final(self.ask({"question": "q1", "script": "plain", "stream": False}))
+        self.assertEqual(self.kinds(), ["draining"])
+
+    def test_inv199a_draining_carries_the_terminal_values_as_of_the_drain(self):
+        final = self.assert_final(self.ask({"question": "q1", "script": "fallback"}))
+        draining = self.liveness[-1]
+        self.assertEqual(draining["kind"], "final")
+        self.assertEqual({k: v for k, v in draining.items() if k not in ("type", "request_id", "seq", "kind")},
+                         {k: v for k, v in final.items() if k not in ("type", "request_id", "seq", "retire")})
+        self.assertEqual(len(draining["rerank_fallback"]), 2)
+        # A record the drain makes joins the terminal only.
+        final = self.assert_final(self.ask({"question": "q1", "script": "drain_fallback"}))
+        self.assertEqual((self.liveness[-1]["rerank_fallback"], len(final["rerank_fallback"])), ([], 1))
+
+    def test_inv199a_setup_errors_and_bare_boundaries_drain_with_their_values(self):
+        error = self.ask({"question": "q1"}, chat_id="missing")[-1]
+        self.assertEqual(self.kinds(), ["draining"])
+        self.assertEqual((self.liveness[0]["kind"], self.liveness[0]["phase"], self.liveness[0]["data"]),
+                         ("error", "setup", error["data"]))
+        self.ask({"question": "q1", "pass_all_history": "on"})
+        self.assertEqual([(f["type"], f["kind"], f["code"]) for f in self.liveness],
+                         [("draining", "boundary", "pass_all_history")])
+        # An error turn's records are still in the recorder when it drains: the draining frame takes them.
+        error = self.ask({"question": "q1"}, chat_id="setup-fallback")[-1]
+        self.assertEqual((error["phase"], len(error["rerank_fallback"])), ("setup", 2))
+        self.assertEqual(self.liveness[0]["rerank_fallback"], error["rerank_fallback"])
+
+    def test_inv199a_a_report_from_a_thread_while_the_loop_is_blocked_reaches_go(self):
+        self.assert_final(self.ask({"question": "q1", "script": "alive_thread"}))
+        self.assertEqual(self.kinds(), ["bound", "alive", "draining"])
+
+    def test_inv199a_l6_reports_are_throttled(self):
+        self.assert_final(self.ask({"question": "q1", "script": "alive_burst"}))
+        self.assertEqual(self.kinds(), ["bound", "alive", "draining"])
+
+    def test_inv199a_l7_a_report_after_the_terminal_writes_nothing(self):
+        import time
+        self.assert_final(self.ask({"question": "q1", "script": "alive_late"}))
+        time.sleep(1.0)  # the thread reports 0.5 s after the turn's terminal frame
+        # A stray frame would be the next turn's first (ask checks request_id and seq of every frame).
+        self.assert_final(self.ask({"question": "q1", "script": "plain"}))
+        self.assertEqual(self.kinds(), ["bound", "draining"])
+
+    def test_inv199a_no_report_after_draining(self):
+        self.assert_final(self.ask({"question": "q1", "script": "alive_in_drain"}))
+        self.assertEqual(self.kinds(), ["bound", "draining"])
 
 
 @unittest.skipUnless(LAB_RUNTIME, "needs the vendored fork in the lab runtime")
@@ -1480,6 +1649,7 @@ class AnswerRetireTests(unittest.TestCase):
         began = time.monotonic()
         frames = worker.ask(answer_frame("r-1", request, **changes))
         self.assertEqual([f["seq"] for f in frames], list(range(1, len(frames) + 1)))
+        frames, self.liveness = split_liveness(self, frames)
         self.assertIs(frames[-1]["retire"], True, frames[-1])
         self.assertEqual(worker.exit_code(timeout=10), 0)
         self.assertLess(time.monotonic() - began, 10)
@@ -1516,21 +1686,21 @@ class AnswerRetireTests(unittest.TestCase):
 
     def test_a18_an_event_over_the_limit(self):
         frames = self.retire({"question": "q1", "script": "big_event"}, "output_limit")
-        self.assertEqual(frames, [{"type": "boundary", "request_id": "r-1", "seq": 1, "code": "output_limit",
+        self.assertEqual(frames, [{"type": "boundary", "request_id": "r-1", "seq": 2, "code": "output_limit",
                                    "retire": True}])
 
     def test_a18_an_event_with_a_lone_surrogate(self):
         frames = self.retire({"question": "q1", "script": "surrogate"}, "output_encoding")
         self.assertEqual([(f["type"], f["seq"], f.get("code")) for f in frames],
-                         [("event", 1, None), ("boundary", 2, "output_encoding")])
+                         [("event", 2, None), ("boundary", 3, "output_encoding")])
 
     def test_a19_refused_mid_turn(self):
         frames = self.retire({"question": "q1", "script": "refused"}, "refused")
-        self.assertEqual(frames[-1], {"type": "refused", "request_id": "r-1", "seq": 2, "retire": True})
+        self.assertEqual(frames[-1], {"type": "refused", "request_id": "r-1", "seq": 3, "retire": True})
 
     def test_a19_schema_divergent_names_the_column(self):
         frames = self.retire({"question": "q1", "script": "schema"}, "schema_divergent")
-        self.assertEqual(frames[-1], {"type": "boundary", "request_id": "r-1", "seq": 2, "code": "schema_divergent",
+        self.assertEqual(frames[-1], {"type": "boundary", "request_id": "r-1", "seq": 3, "code": "schema_divergent",
                                       "detail": "tenant.vision_rerank_id", "retire": True})
 
     def test_a19b_a_sibling_blocked_in_a_thread_does_not_hold_the_exit(self):
@@ -1642,9 +1812,9 @@ class LabDatabaseTests(unittest.TestCase):
 
 
 class RouteCopyDriftTests(unittest.TestCase):
-    """canonical_answer.run_turn, _get_bool_request_flag and _sanitize_json_floats are reviewed copies of the vendored
-    route (W0 §3.3); error_body, get_json_result, get_error_data_result and get_data_error_result of the vendored
-    api_utils (w2b_design.md §4.5). The copies live outside the vendor tree, so the manifest's lab_change record
+    """canonical_answer.run_turn, _get_bool_request_flag, _sanitize_json_floats, _default_sse_idle_timeout and
+    _sse_idle_timeout_for are reviewed copies of the vendored route (W0 §3.3, inv-199a); error_body, get_json_result,
+    get_error_data_result and get_data_error_result of the vendored api_utils (w2b_design.md §4.5). The copies live outside the vendor tree, so the manifest's lab_change record
     (vendored files only) cannot hold them; these digests are their record. A re-vendor that changes any copied
     function fails here: re-review the copy against the new source, then update the digest. Digest = sha256 of
     ast.get_source_segment (the def through its last line, decorators excluded: the route's decorators are not
@@ -1654,9 +1824,13 @@ class RouteCopyDriftTests(unittest.TestCase):
     API_UTILS = "api/utils/api_utils.py"
     REVIEWED = {
         # chat_api.py:1650-1872 (decorators :1648-1649); run_turn, with _format_answer and _iter_sse_payloads inside it.
-        # r34 (inv-199): the producer loop under liveness_reporter and the relay's per-dialog idle bound are relay
-        # machinery run_turn does not carry; Go owns the relay (chat_fork_stream.go keepalive, fixed turn budget).
+        # inv-199a: the producer's liveness_reporter and the relay's per-dialog idle bound are the lab lines around
+        # run_turn's stream branch (Frames.reporting writes `bound` and installs the reporter); Go's forkRelay is the
+        # relay (silence check on its keepalive clock).
         (ROUTE, "session_completion"): "ba63150bcdf2c1061ce2706e102a4083a69b7356e48518aa38e93bb86ead66d1",
+        # chat_api.py:110-137 and :140-144 -> canonical_answer's copies (inv-199a)
+        (ROUTE, "_default_sse_idle_timeout"): "19d0762940d28e535f202663d1693c6fff5bfaf952d488979d7760b605ad786b",
+        (ROUTE, "_sse_idle_timeout_for"): "4076885990e2180ac75795f2399c30cec49dea4260bb81d121bec1f84c8959f7",
         # chat_api.py:468-476
         (ROUTE, "_get_bool_request_flag"): "858be4b0e3133b2700aa4fd844ab08e1711a98268762e242ea3c04a348a65db5",
         # chat_api.py:67-96
