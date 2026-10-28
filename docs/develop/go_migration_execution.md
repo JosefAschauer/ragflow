@@ -166,6 +166,13 @@ help per mode; api/admin/ingestor recreated; smoke as above (reranked top 0.8947
 dataset pair has id order ≠ tenant sort, so the changed order is pinned by the goldens, not observed live.
 F-SET-4: enumeration `r35_3b/fset4_enumeration.md` (lab check route answers 500 on Qdrant today; Go's HuggingFace
 encoder cannot reproduce the fork's passage vectors), under review.
+Slice 5 merged 2026-10-28 (`220e27883`, not yet deployed: Go-only, takes effect with the next binary): the index
+gateway refuses a TOC point carrying `source_region_provenance` (since F-T-2 the fork's TOC is a pre-vision snapshot)
+and drops the region bookkeeping. Design + review r1 (gpt-6-astra, six Low, applied), diff review r1 (gpt-6.1-sol,
+SHIP), record in `r35_3b/tocstamp_design.md`; all-unit EXIT 0 (147 ok) on the final tree; mutants t1-t3 killed.
+inv-199 enumeration `r35_3b/inv199_enumeration.md` under review. Form slice: the lab `web/` carries the fork's `go/`
+settings variant, which has no vision section (the fork's `python/` variant has 24 vision fields); scope question to
+the operator.
 
 **Checkpoint 2026-10-27 (r35) — fork inv-207 + inv-208 re-vendored and deployed; vendor at fork `9b5b74784`.**
 D23: r35 before the 3b slices (production deployed both at 13:31 UTC). Enumeration `audits/vision_critical_path_20261018/
