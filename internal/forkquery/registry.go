@@ -40,8 +40,9 @@ type Dataset struct {
 type Delegation struct {
 	// UserID is the requesting user; Recheck re-evaluates dataset access for it.
 	UserID string
-	// TenantIDs are the datasets' owner tenants, sorted and distinct (the
-	// worker's tenant_ids).
+	// TenantIDs are the datasets' owner tenants, distinct (the worker's
+	// tenant_ids). The retrieval route orders them by first appearance over the
+	// datasets in id order, the fork's order; the registry checks membership only.
 	TenantIDs []string
 	// Datasets are the request's datasets in request order.
 	Datasets []Dataset
@@ -181,9 +182,9 @@ func (r *Registry) build(d Delegation) (*delegation, error) {
 		return nil, errors.New("forkquery: visual graph without the vision branch")
 	}
 	tenants := map[string]struct{}{}
-	for i, tenant := range d.TenantIDs {
-		if !idPattern.MatchString(tenant) || (i > 0 && d.TenantIDs[i-1] >= tenant) {
-			return nil, errors.New("forkquery: tenant ids must be valid, sorted and distinct")
+	for _, tenant := range d.TenantIDs {
+		if _, dup := tenants[tenant]; dup || !idPattern.MatchString(tenant) {
+			return nil, errors.New("forkquery: tenant ids must be valid and distinct")
 		}
 		tenants[tenant] = struct{}{}
 	}

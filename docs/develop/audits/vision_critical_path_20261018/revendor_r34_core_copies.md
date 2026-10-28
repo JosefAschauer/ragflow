@@ -132,7 +132,7 @@ and in Go drop the `tenant_vision_retrieval_id` fallback (the legacy cell answer
 | in-try vision_retrieval_id unhashable | code 100 `TypeError(unhashable)` | **code 0**, text-only | M1 port; `test_retrieval_goldens.py:120-122` |
 | two vision datasets with different vision settings (F-Q-4) | code 0 text-only | code 100 `VisionSettingsConflict(…)` | M1 bookkeeping (pin rename, comments) |
 | V4 vision points with image_width/height (grounding gate, F-Q-8) | code 100 `TypeError("'>' not supported …")` | **code 0** (4 chunks) | `test_retrieval_goldens.py:79` asserts `(200, 100)`: flip |
-| T2 with equal scores across tenants (F-Q-10) | code 0, tenant B first (hash seed 0) | code 0, request order (c1 first) | F-Q-10 (B7): the case is now **deterministic** |
+| T2 with equal scores across tenants (F-Q-10) | code 0, tenant B first (hash seed 0) | code 0, tenant order of the datasets in id order (c1 first; KB1 sorts before KB2) | F-Q-10 (B7): the case is now **deterministic** |
 | team + children (F-Q-10) | 8 chunks, A's children | 7 chunks, A's parent `p1` replaces `ch1`/`ch2` (parent lookup in every tenant) | B4 |
 | VG2 visual-graph neighbours with document_ids [DV] | 7 chunks incl. `vcb1` of `<DVB>` | 6 chunks, `<DV>` only | B5: equals `q1_lab_answers.json`'s VG2 answer chunk for chunk (same ids and similarities, total 6, doc_aggs `<DV>` 6) |
 
@@ -150,7 +150,7 @@ Consequences beyond the rows already in B, C and R2:
   to `throughWorker`. 3a (B5).
 - **Go side.** `golden_test.go` uses a fake worker that answers the golden, so Go cells move only where the shell's
   own decision changes: the 401 cases (R2), the four meta_data_filter deviation rows (B6), VG2 (B5), and the
-  unhashable frame expectation (M1). The tenant order (F-Q-10) is not checked by the Go golden runner.
+  unhashable frame expectation (M1). The Go golden runner checks the frame's tenant order (`assertFrame`; since 3b slice F-Q-10, the fork's id-order rule).
 
 ### 3.2 Sidecar unittest modules on the scratch target tree (the "vendor moved, nothing else changed" state)
 

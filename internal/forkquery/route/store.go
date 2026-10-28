@@ -275,8 +275,8 @@ func (s DBStore) APITokenTenant(ctx context.Context, token string) (string, bool
 	return tenants[0], true, nil
 }
 
-// distinctSorted returns the distinct values in ascending order.
-func distinctSorted(values []string) []string {
+// distinctInOrder drops repeated values and keeps the first appearance order.
+func distinctInOrder(values []string) []string {
 	seen := map[string]bool{}
 	out := []string{}
 	for _, v := range values {
@@ -285,6 +285,12 @@ func distinctSorted(values []string) []string {
 			out = append(out, v)
 		}
 	}
+	return out
+}
+
+// distinctSorted returns the distinct values in ascending order.
+func distinctSorted(values []string) []string {
+	out := distinctInOrder(values)
 	sort.Strings(out)
 	return out
 }

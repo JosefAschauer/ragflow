@@ -213,7 +213,8 @@ var throughWorker = []string{
 	"embedding by name, default instance renamed, one active instance", "rerank by tenant model id",
 	"vision model disabled (text-only fallback)", "in-try vision_retrieval_id unhashable",
 	"T1 text, one dataset", "T2 text, two datasets in two tenants (team)", "T2 order reversed",
-	"T2 with equal scores across tenants (F-Q-10)", "T3 document_ids", "T4 rerank", "T5 highlight",
+	"T2 with equal scores across tenants (F-Q-10)", "T2 equal scores, tenant B's dataset id first (F-Q-10)",
+	"T2 equal scores, tenant B's dataset id first, request order reversed", "T3 document_ids", "T4 rerank", "T5 highlight",
 	"T6 page 2, page_size 2", "T7 zero hits (retry)", "T7d zero hits with document_ids (filter-only scroll)",
 	"T8 children (retrieval_by_children)", "T9 group members (group display)", "T13 question of stop characters",
 	"team + children (F-Q-10)", "V1 vision", "V2 vision + rerank", "V1 vision page 2",
@@ -799,7 +800,8 @@ func assertFrame(t *testing.T, g *goldenFileT, c *goldenCase, frame *RetrieveFra
 	if !reflect.DeepEqual(frame.Documents, frame.Params.DocIDs) {
 		t.Errorf("documents %v != doc_ids %v", frame.Documents, frame.Params.DocIDs)
 	}
-	// Datasets: the request's ids in request order, once each; tenants sorted.
+	// Datasets: the request's ids in request order, once each; tenants by first
+	// appearance over those datasets in id order (the fork's get_by_ids rows).
 	body, _ := base64.StdEncoding.DecodeString(c.Request.Body.B64)
 	var decoded struct {
 		DatasetIDs []string `json:"dataset_ids"`
@@ -807,15 +809,21 @@ func assertFrame(t *testing.T, g *goldenFileT, c *goldenCase, frame *RetrieveFra
 	}
 	_ = json.Unmarshal(body, &decoded)
 	world := patchedWorld(t, g, c)
-	var ids, tenants []string
+	var ids []string
 	seen := map[string]bool{}
 	for _, id := range decoded.DatasetIDs {
 		if !seen[id] {
 			seen[id] = true
 			ids = append(ids, id)
-			tenants = append(tenants, text(world.kbs[id]["tenant_id"]))
 		}
 	}
+	byID := append([]string(nil), ids...)
+	sort.Strings(byID)
+	var tenants []string
+	for _, id := range byID {
+		tenants = append(tenants, text(world.kbs[id]["tenant_id"]))
+	}
+	tenants = distinctInOrder(tenants)
 	var gotIDs []string
 	for _, kb := range frame.KBs {
 		gotIDs = append(gotIDs, kb.ID)
@@ -832,8 +840,8 @@ func assertFrame(t *testing.T, g *goldenFileT, c *goldenCase, frame *RetrieveFra
 			t.Errorf("kb %s parser_config %s, want %s", kb.ID, kb.ParserConfig, wantPC)
 		}
 	}
-	if !reflect.DeepEqual(gotIDs, ids) || !reflect.DeepEqual(frame.TenantIDs, distinctSorted(tenants)) {
-		t.Errorf("kbs %v tenants %v, want %v %v", gotIDs, frame.TenantIDs, ids, distinctSorted(tenants))
+	if !reflect.DeepEqual(gotIDs, ids) || !reflect.DeepEqual(frame.TenantIDs, tenants) {
+		t.Errorf("kbs %v tenants %v, want %v %v", gotIDs, frame.TenantIDs, ids, tenants)
 	}
 	emb := frame.Models.Embedding
 	if emb.LLMFactory != "HuggingFace" || emb.LLMName != "jina-embeddings-v4" || emb.ModelType != "embedding" ||

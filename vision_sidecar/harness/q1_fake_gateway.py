@@ -35,11 +35,13 @@ KBV = "c0ffee0a" * 4  # vision, tenant A, TCM vision settings
 KBV2 = "c0ffee0b" * 4  # vision, tenant A, another vision retrieval model (F-Q-4)
 KBT = "c0ffee0c" * 4  # tag KB, tenant A
 KBV3 = "c0ffee0e" * 4  # vision, tenant A, KBV's vision model and sparse settings, its own vision_topk/vision_sparse_topk
+KBA2 = "c0ffee0f" * 4  # text, tenant A, its id sorts above KB2's (tenant B): id order differs from the tenant sort
 D1, D2, DX = "d0c00001" * 4, "d0c00002" * 4, "d0c000ff" * 4  # KB1; DX has points but no row
 D3 = "d0c00003" * 4  # KB2
+D4 = "d0c00004" * 4  # KBA2
 DV, DV2, DT = "d0c0000a" * 4, "d0c0000b" * 4, "d0c0000c" * 4
 DVB = "d0c0000d" * 4  # KBV's second document: holds a visual-graph neighbour of DV's figures (Q1-vg)
-DOCS = {D1: KB1, D2: KB1, D3: KB2, DV: KBV, DV2: KBV2, DT: KBT, DVB: KBV}
+DOCS = {D1: KB1, D2: KB1, D3: KB2, D4: KBA2, DV: KBV, DV2: KBV2, DT: KBT, DVB: KBV}
 EMBD_REF = "jina-embeddings-v4@default@HuggingFace"
 EMBD_TM_ID = "e0" * 16
 RERANK_REF = "jina-reranker-m0@default@Jina"
@@ -51,6 +53,7 @@ KB_TABLE = {  # id: (tenant, permission, embd_id, tenant_embd_id, kind)
     KBV2: (TA, "me", EMBD_REF, EMBD_TM_ID, "vision"),
     KBV3: (TA, "me", EMBD_REF, EMBD_TM_ID, "vision"),
     KBT: (TA, "me", EMBD_REF, EMBD_TM_ID, "text"),
+    KBA2: (TA, "me", EMBD_REF, EMBD_TM_ID, "text"),
 }
 
 
@@ -173,6 +176,8 @@ class World:
                   tp("g1", KB1, D1, "GROUP: figure 1", artifact_group_id="g1", artifact_group_kind="figure_group",
                      vision_scope_kwd="group", display_img_id="%s-group-g1.png" % KB1, display_members_json=layout)]
         b += [tp("b1", KB2, D3, "Tenant B note on cold herb decoction.")]
+        if cfg.get("tenant_a2"):
+            a.append(tp("a2c1", KBA2, D4, "Second tenant A dataset on cold herb decoction."))
         if cfg.get("extra_doc"):  # a document no earlier request asked about (the Dealer caches existence)
             a.append(tp("cfresh", KB1, cfg["extra_doc"], "Fresh chunk on cold herb decoction."))
         if cfg.get("big_doc"):  # continuation.md P1: a document with more than one scroll page

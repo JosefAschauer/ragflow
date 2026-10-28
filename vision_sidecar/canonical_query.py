@@ -239,10 +239,10 @@ def read_request(frame, allow):
         raise BoundaryError("tenant_ids")
     for tenant in tenants:
         identifier(tenant)
-    # The fork orders tenants by set() hash (F-Q-10); the delegation carries them sorted.
-    if tenants != sorted(set(tenants)):
-        raise BoundaryError("tenant_order")
     read_kbs(frame["kbs"], tenants)
+    # The fork's order (F-Q-10): dict.fromkeys over get_by_ids' rows, first appearance over the kbs in id order.
+    if tenants != list(dict.fromkeys(kb["tenant_id"] for kb in sorted(frame["kbs"], key=lambda kb: kb["id"]))):
+        raise BoundaryError("tenant_order")
     documents = frame["documents"]
     if documents is not None:
         if not isinstance(documents, list) or not 1 <= len(documents) <= MAX_DOCUMENTS:

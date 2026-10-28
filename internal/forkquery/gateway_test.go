@@ -1855,7 +1855,7 @@ func TestRegisterValidates(t *testing.T) {
 	for name, change := range map[string]func(d *Delegation){
 		"no user":             func(d *Delegation) { d.UserID = "" },
 		"past deadline":       func(d *Delegation) { d.Deadline = v.now },
-		"unsorted tenants":    func(d *Delegation) { d.TenantIDs = []string{TB, TA} },
+		"duplicate tenant":    func(d *Delegation) { d.TenantIDs = []string{TA, TB, TA} },
 		"extra tenant":        func(d *Delegation) { d.TenantIDs = []string{TA, TB, TC} },
 		"missing tenant":      func(d *Delegation) { d.TenantIDs = []string{TA} },
 		"duplicate dataset":   func(d *Delegation) { d.Datasets = datasets(KB1, KB1, KB2) },
@@ -1876,6 +1876,12 @@ func TestRegisterValidates(t *testing.T) {
 		if _, err := v.reg.Register(d); err == nil {
 			t.Fatalf("%s: registered", name)
 		}
+	}
+	// Tenants in any order: the route sends the fork's order (F-Q-10).
+	unsorted := ok
+	unsorted.TenantIDs = []string{TB, TA}
+	if _, err := v.reg.Register(unsorted); err != nil {
+		t.Fatalf("unsorted tenants: %v", err)
 	}
 	// The same named ids without vision derive distinct names.
 	named := Delegation{UserID: TA, TenantIDs: []string{"doc", "vision"},

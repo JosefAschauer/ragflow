@@ -50,7 +50,7 @@ frames at most 64 MiB.
 
 ```json
 {"type": "retrieve", "request_id": "r-1", "token": "<gateway token, 16-512 chars [A-Za-z0-9._~+/=-]>",
- "tenant_ids": ["<sorted, distinct: the tenants of the kbs>"],
+ "tenant_ids": ["<distinct: the tenants of the kbs, first appearance over the kbs in id order>"],
  "kbs": [{"id": "…", "tenant_id": "…", "status": "1", "embd_id": "…", "tenant_embd_id": "…|int|null",
           "permission": "me|team", "parser_config": {…}, "name": "…", "language": "…", "pagerank": 0}],
  "documents": ["doc id", …] | null,
