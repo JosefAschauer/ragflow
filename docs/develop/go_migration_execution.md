@@ -155,6 +155,18 @@ print usage inside `ragflow-go-lab-app:local` (the host glibc is too old to run 
 (`--no-deps --pull never --force-recreate`). Smoke: 4 workers ready; TCM 9.9 s, Psychology 3.9 s, music 1.4 s, 30
 chunks each, code 0; TCM reranked 17.8 s, top 0.8947/0.8406/0.8359 (as r34/r35); log scan 0 in all three services.
 
+**F-Q-10 merged and deployed 2026-10-28 08:12 UTC.** `/retrieval` sends the tenants in the fork's order (first
+appearance over the datasets in id order; the fork's "request order" comment is wrong, register RC-35); the registry
+accepts any distinct order; the worker checks the exact rule. Record `r35_3b/fq10_record.md`, diff review r1
+(gpt-6-astra, SHIP WITH FIXES: three doc fixes, applied in `06ca82770`). Merge `35b9b1c09`. Worktree all-unit EXIT 0
+(147 ok; merged tree identical); `test_canonical_query` + `test_retrieval_goldens` 74 OK; mutants killed except m5
+(equivalent). Deploy (binary and sidecar together, since an old worker refuses the new order): 0 RUNNING; backup
+`ragflow_go_20261028_pre_fq10.sql.gz`; previous binary `build/bin/ragflow_server.acac8.bak`; new build LLD 20.1.8,
+help per mode; api/admin/ingestor recreated; smoke as above (reranked top 0.8947/0.8406/0.8359), log scan 0. No lab
+dataset pair has id order ≠ tenant sort, so the changed order is pinned by the goldens, not observed live.
+F-SET-4: enumeration `r35_3b/fset4_enumeration.md` (lab check route answers 500 on Qdrant today; Go's HuggingFace
+encoder cannot reproduce the fork's passage vectors), under review.
+
 **Checkpoint 2026-10-27 (r35) — fork inv-207 + inv-208 re-vendored and deployed; vendor at fork `9b5b74784`.**
 D23: r35 before the 3b slices (production deployed both at 13:31 UTC). Enumeration `audits/vision_critical_path_20261018/
 revendor_r35_enumeration.md` (codex r1 ready after fixes, applied), evidence `revendor_r35.md`, diff review r1 SHIP WITH
