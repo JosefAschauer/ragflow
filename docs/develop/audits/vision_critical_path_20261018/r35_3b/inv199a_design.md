@@ -152,3 +152,36 @@ Operator decision pending: a third amendment pass on F1-F5, or proceed with them
 Remaining risk: F1-F4 regressions this design would introduce; F5 pre-existing clearing; F6-F12 new; held worker on
 an always-alive turn (D6 parity); no partial persist (199b) and no incremental persist; worker killed on client
 disconnect (pre-existing).
+
+## Amendments after review r2 (third pass, operator-approved under D24)
+
+1. (r2 F1, drain) After the turn's result is known and before `drain(loop)` (`canonical_answer.py:359-361`), the
+   worker writes `{"type": "draining", "request_id", "seq", "kind": "final"|"error", "values": <the terminal's
+   values without retire>}`. Go stops the silence clock there and starts `answer.drain_timeout` (default 120 s, a lab
+   structure: the fork never waits for a turn's sibling tasks). The terminal after the drain is used when it arrives;
+   on drain timeout Go kills the worker (retire), persists from the `draining` values and ends the stream normally
+   (the answer was already streamed), as the fork does when its siblings outlive the response.
+2. (r2 F2, bound 0 and contexts) `bound` with `idle_timeout` 0 sets the delegation to "no deadline" (`Extend(token,
+   time.Time{})` = no expiry until `Release`); with a bound > 0 every frame extends to `now + bound + keepalive
+   interval + margin` (r2 F8). Contexts: the turn, stream and pool contexts are cancel contexts; the 3600 s fallback
+   for a turn without `bound` is a stoppable timer (`time.AfterFunc` → cancel) stopped when `bound` arrives.
+3. (r2 F3, race) The delegation's deadline lives in the registry entry and is read and written only under `r.mu`
+   (`lookup`, `Recheck`, the purge; `Gateway.bounded` reads it through a registry accessor); a `-race` pin runs
+   Extend against concurrent reads.
+4. (r2 F4, keepalive) The keepalive goroutine runs under the turn's cancel context (item 2), not a deadline context,
+   so it lives as long as the turn; the `forkFailure` guard (`chat_fork_stream.go:179-188`) is reached only by the
+   deadline cause, which item 2 no longer sets for bounded stream turns.
+5. (r2 F5, environment) `isolate()` clears the worker's environment (`canonical_bootstrap.py:287`), so no
+   `fork_sidecar.env` value reaches fork code in the answer worker (pre-existing). The copied bound helper reads the
+   same (cleared) environment as the fork code it bounds, so the bound and the chat clients' `LLM_TIMEOUT_SECONDS`
+   agree (both defaults). Row L5 is withdrawn; recorded in ANSWER.md as a pre-existing limit.
+6. (r2 F6, F7) `Frames` lock: acquired non-blocking by the reporter (a failed acquire drops the report — a later one
+   follows within the bound), blocking by `event`/`draining`/terminal writes; the lock covers the closed check, the
+   throttle, the seq allocation, encode, write and the seq increment.
+7. (r2 F9) `bound`/`alive` are written for stream requests only (the fork installs the reporter only in the stream
+   path); non-stream turns carry neither.
+8. (r2 F10) A single client send blocked longer than `answer.send_timeout` (default 60 s, nginx's `send_timeout`
+   default in front of the fork) ends the turn as "client gone"; with a bound armed the silence bound also applies.
+9. (r2 F11) Gateway reads keep a per-read budget fixed at their start (short reads); recorded.
+10. (r2 F12) L9: bound 20 s, ticks at 15/30 s, activity at 25 s → not cut at 30 s; cut at 45 s+ only without
+    activity after 25 s.
