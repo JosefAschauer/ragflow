@@ -87,11 +87,11 @@ func storedKey(raw string) (bool, error) {
 		return false, nil
 	}
 	if !utf8.ValidString(raw) {
-		return false, refused(RefuseModelConfig)
+		return false, refusedDecode()
 	}
 	parsed, err := pyvalue.JSONLoads(raw, maxJSONDepth, pyvalue.SurrogatePass)
 	if errors.Is(err, pyvalue.ErrJSONDepth) {
-		return false, refused(RefuseModelConfig)
+		return false, refusedDecode()
 	}
 	obj, ok := parsed.(*pyvalue.Dict)
 	if err != nil || !ok {
@@ -114,7 +114,7 @@ func storedKey(raw string) (bool, error) {
 // the decode error the vision lookup swallows).
 func loadsError(err error) error {
 	if errors.Is(err, pyvalue.ErrLoneSurrogate) || errors.Is(err, pyvalue.ErrJSONDepth) || errors.Is(err, errColumnUTF8) {
-		return refused(RefuseModelConfig)
+		return refusedDecode()
 	}
 	return refused(RefuseModelExtra)
 }
@@ -286,6 +286,32 @@ func splitModelName(name string) (model, instance, provider string) {
 	return name, "", ""
 }
 
+// instanceForModel is _resolve_instance_for_model (tenant_model_service.py:495-515):
+// the named instance, else for "default" the provider's only active instance.
+func (r *resolver) instanceForModel(provider *entity.TenantModelProvider, instanceName, ref string) (*entity.TenantModelInstance, error) {
+	instance, err := r.store.InstanceByProviderAndName(r.ctx, provider.ID, instanceName)
+	if err != nil || instance != nil {
+		return instance, err
+	}
+	if instanceName != "default" {
+		return nil, lookupError("Instance " + instanceName + " not found for model " + ref + ".")
+	}
+	all, err := r.store.InstancesOfProvider(r.ctx, provider.ID)
+	if err != nil {
+		return nil, err
+	}
+	var active []*entity.TenantModelInstance
+	for _, candidate := range all {
+		if candidate.Status == statusActive {
+			active = append(active, candidate)
+		}
+	}
+	if len(active) != 1 {
+		return nil, lookupError("Instance " + instanceName + " not found for model " + ref + ".")
+	}
+	return active[0], nil
+}
+
 // providerInstance is get_model_config_from_provider_instance
 // (tenant_model_service.py:525-608), without the TEI builtin-embedding branch
 // (COMPOSE_PROFILES carries no tei- profile in the lab).
@@ -298,28 +324,9 @@ func (r *resolver) providerInstance(tenantID, modelType, ref string) (*resolved,
 	if provider == nil {
 		return nil, lookupError("Provider " + providerName + " not found for model " + ref + ".")
 	}
-	instance, err := r.store.InstanceByProviderAndName(r.ctx, provider.ID, instanceName)
+	instance, err := r.instanceForModel(provider, instanceName, ref)
 	if err != nil {
 		return nil, err
-	}
-	if instance == nil {
-		if instanceName != "default" {
-			return nil, lookupError("Instance " + instanceName + " not found for model " + ref + ".")
-		}
-		all, err := r.store.InstancesOfProvider(r.ctx, provider.ID)
-		if err != nil {
-			return nil, err
-		}
-		var active []*entity.TenantModelInstance
-		for _, candidate := range all {
-			if candidate.Status == statusActive {
-				active = append(active, candidate)
-			}
-		}
-		if len(active) != 1 {
-			return nil, lookupError("Instance " + instanceName + " not found for model " + ref + ".")
-		}
-		instance = active[0]
 	}
 	// The instance row is read here; an api_key column that is not UTF-8
 	// fails that read in the fork.
@@ -417,8 +424,8 @@ func (r *resolver) legacyKnown(tenantID, name, modelType string) (bool, error) {
 	return len(rows) > 0, err
 }
 
-// byTypeAndName is get_model_config_by_type_and_name for the rerank and
-// vision_retrieval types: the legacy tenant_llm lookup by name. A row the fork
+// byTypeAndName is get_model_config_by_type_and_name for the rerank,
+// vision_retrieval and embedding types: the legacy tenant_llm lookup by name. A row the fork
 // would use is refused.
 func (r *resolver) byTypeAndName(tenantID, modelType, name string) error {
 	known, err := r.legacyKnown(tenantID, name, modelType)

@@ -136,6 +136,11 @@ func routeException(e *pyExc) Response {
 type labError struct {
 	refusal bool
 	code    string
+	// decode marks a RefuseModelConfig raised where a stored column is not
+	// decodable by the lab (not UTF-8, a lone surrogate, nesting past
+	// maxJSONDepth), as opposed to a config the worker cannot serve; the
+	// answer is the same, EmbeddingAvailability tells them apart.
+	decode bool
 }
 
 func (e *labError) Error() string { return e.message() }
@@ -156,7 +161,12 @@ func (e *labError) answer() Response {
 }
 
 func refused(code string) *labError { return &labError{refusal: true, code: code} }
-func failed(code string) *labError  { return &labError{code: code} }
+
+// refusedDecode is RefuseModelConfig at a decode site (labError.decode).
+func refusedDecode() *labError {
+	return &labError{refusal: true, code: RefuseModelConfig, decode: true}
+}
+func failed(code string) *labError { return &labError{code: code} }
 
 // Refusal codes: fork features the lab does not serve, each at the fork's
 // position in the route.

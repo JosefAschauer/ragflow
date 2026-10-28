@@ -337,10 +337,10 @@ func TestTOCPointRefusals(t *testing.T) {
 			}
 			p["vector"] = textPoint("c1", func(q map[string]any) { q["vector"].(map[string]any)["dense"] = []any{9.0, 9.0, 9.0} })["vector"]
 		}, "equals no admitted canonical row"},
-		"provenance present":        {func(p map[string]any) { payloadOf(p)[provenanceKey] = provenance("ocr") }, "carries source_region_provenance"},
-		"provenance null":           {func(p map[string]any) { payloadOf(p)[provenanceKey] = nil }, "carries source_region_provenance"},
-		"provenance empty object":   {func(p map[string]any) { payloadOf(p)[provenanceKey] = map[string]any{} }, "carries source_region_provenance"},
-		"provenance empty string":   {func(p map[string]any) { payloadOf(p)[provenanceKey] = "" }, "carries source_region_provenance"},
+		"provenance present":          {func(p map[string]any) { payloadOf(p)[provenanceKey] = provenance("ocr") }, "carries source_region_provenance"},
+		"provenance null":             {func(p map[string]any) { payloadOf(p)[provenanceKey] = nil }, "carries source_region_provenance"},
+		"provenance empty object":     {func(p map[string]any) { payloadOf(p)[provenanceKey] = map[string]any{} }, "carries source_region_provenance"},
+		"provenance empty string":     {func(p map[string]any) { payloadOf(p)[provenanceKey] = "" }, "carries source_region_provenance"},
 		"content not json":            {contentOf("not json"), "content"},
 		"content not a list":          {contentOf(`{"level":"1","title":"t"}`), "content"},
 		"content empty list":          {contentOf(`[]`), "content"},

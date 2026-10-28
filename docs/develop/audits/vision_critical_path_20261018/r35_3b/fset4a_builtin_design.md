@@ -121,3 +121,30 @@ found", B5 "Tenant Model with name unknown@NoSuchProvider and type embedding not
 
 Remaining risk (r2): F1 pre-existing in code (Go create already stores `ResolveInfo().ID`); F2 would have been a
 regression as written in r1, unreachable on lab data; F3 text only; F4 pre-existing.
+
+## Record (2026-10-28, worktree `/home/jo/rf/ragflow_go-fset4a`)
+
+- `internal/forkquery/route/embedding.go`: `EmbeddingAvailability` (the ported `resolve_model_config` with the
+  r1/r2 class mapping), `EmbeddingModelID` (`get_by_id`, else `resolve_model_id`), `EmbeddingModelIDFailure`.
+  `models.go`: `instanceForModel` (`_resolve_instance_for_model`, now shared by `providerInstance`); decode sites
+  return `refusedDecode()` (same refusal code and message for retrieval, `labError.decode` set).
+- `service/dataset/fork_routes.go`: create and update call `forkEmbeddingAvailability` and `route.EmbeddingModelID`
+  (create: the resolved id, option b); `SetForkModels`; without it a named refusal `fork_models`.
+  `server/api/fork_models.go` loads the catalog from `fork_sidecar.dir` whenever the fork profile and the sidecar
+  are configured.
+- Pins: `route/embedding_test.go` (B1, B3-B10, RefuseModelExtra, decode gap, B6; `EmbeddingModelID` texts and
+  failure mapping), `service/dataset/fork_embedding_test.go` (update B1 row unchanged, update B7 stores tm-1, create
+  B2 no row and B7 tm-1, no fork models). B9 has two cells: with the golden world's legacy row of the same name the
+  fork also answers available; without legacy rows (the lab) the fall-through text.
+- Mutants (all killed): m1 the old Go availability (3 dataset cells), m2 no instance fallback (ModelID + 2 dataset
+  cells), m3 serving limits refused (B10), m4 decode flag ignored (decode cell), m5 store error as internal (B6).
+- `go-lab-test.sh` all-unit EXIT 0, 147 ok.
+- Diff review r1 (`review_fset4a_diff_r1.md`, gpt-6.1-sol, SHIP WITH FIXES, five Low; applied): (F1, recorded
+  deviation) on create an `EmbeddingModelID` failure answers like update (102 "Internal server error" / "Database
+  operation failed"); it is reachable only through a legacy `tenant_llm` row (the lab has none), with which the fork
+  creates the dataset and stores the legacy id — legacy rows are not served by the lab (D24 create deviation).
+  (F2) Without the catalog the refusal is at request time, not start-up (the fork routes' validator needs the same
+  `fork_sidecar.python` and `.dir`, so only tests reach it); the text names both keys. (F3) B3/B7 availability
+  cells drop the golden world's legacy rows (otherwise the legacy fall-through answers available). (F4) Cells for
+  the other decode sites (depth in an instance extra, depth and non-UTF-8 in `api_key`; mutants m6/m7 killed).
+  (F5) The wiring call moved above the retrieval comment. Also `gofmt` of `forkindex/toc_test.go` (slice 5).
