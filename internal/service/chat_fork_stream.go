@@ -305,7 +305,9 @@ func forkPoolFailure(err error) string {
 		return forkanswer.FailBusy
 	case errors.Is(err, worker.ErrNotStarted):
 		return forkanswer.FailStart
-	case errors.Is(err, worker.ErrDeadline):
+	case errors.Is(err, worker.ErrDeadline), errors.Is(err, worker.ErrQueueTimeout):
+		// A queue wait past answer.queue_timeout keeps the answer the turn
+		// budget gave it before inv-199a.
 		return forkanswer.FailDeadline
 	case errors.Is(err, worker.ErrMemory):
 		return forkanswer.FailMemory

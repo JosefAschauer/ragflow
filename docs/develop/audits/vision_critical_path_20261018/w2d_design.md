@@ -355,7 +355,9 @@ Timeout, MaxRSSBytes, Endpoints []ForkEndpoint, DBUser string, DBMaxConnections 
 `parseForkAnswer` on `parseForkQuery`'s pattern (strict keys: `workers, queue, startup_budget, timeout, max_rss_mib,
 endpoints, db_user, db_max_connections`; `endpoints` non-empty when enabled; `db_user` identifier `^[A-Za-z0-9_]{1,32}$`
 non-empty when enabled; `db_max_connections` 1-64). Defaults (§6.3 sizing): workers 0 (absent block = off), queue 2,
-startup_budget 120 s, timeout 900 s, max_rss_mib 3456, db_max_connections 4. `answer.workers > 0` requires
+startup_budget 120 s, timeout 900 s, max_rss_mib 3456, db_max_connections 4. (inv-199a, 2026-10-28: `timeout`
+3600 s is the outer cap until a bound or draining frame; new keys `queue_timeout` 900 s and `drain_timeout` 120 s;
+`r35_3b/inv199a_design.md`.) `answer.workers > 0` requires
 `query.workers > 0` (the gateway and registry are the query route's, A4) and `fork_sidecar.python/dir`; else
 start-up fails by name. Deviation from W0 §2.2 ("`max_connections` comes from Go's conf"): Go's `mysql.max_connections`
 is 50 (`service_conf.go-lab.yaml:25`), the worker admits ≤ 64 and a SELECT-only worker needs a handful; an explicit
@@ -754,7 +756,8 @@ recorded gap); the restartChain race (§3.2, closed by evidence).
   (`step1_findings.md:128-129`; 2,093 MiB in `rc25_control_results.md:19`). Cap sum in the api: 3072 + 2240 + 128 +
   3456 = **8,896 MiB** of the 12 g `mem_limit`, leaving ~3.1 GiB for the Go process and page cache. Workers 1, queue 2
   (W0 §2.4). A second worker (another 3.4 GiB) or a `mem_limit` raise is a recorded topology change.
-- `timeout` **900 s**: lab TCM turns 200-295 s after RC-25, 309-813 s before (`rc25_control_results.md` table);
+- `timeout` **900 s** (superseded by inv-199a: 3600 s outer cap, `queue_timeout` 900 s, `drain_timeout` 120 s, the
+  fork's per-unit silence bound on stream turns): lab TCM turns 200-295 s after RC-25, 309-813 s before (`rc25_control_results.md` table);
   production's slowest logged turn 390 s (`step1_findings.md:65`, read-only); W2a's per-turn cap 900 s (D17). The
   delegation deadline is 930 s (`+ route.WriteMargin`); the handler's write deadline is already cleared (:248, :283).
 - `startup_budget` **120 s**: loader start-up 23.7 s (`step0_findings.md:9`); the rule max(30 s, 3 × 23.7 s) = 72 s,

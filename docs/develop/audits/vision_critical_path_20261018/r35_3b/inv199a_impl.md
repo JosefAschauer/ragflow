@@ -100,3 +100,11 @@ Sidecar and binary together (the strict relay: a new worker under an old binary 
 ingestion, DB backup, merge into the main checkout (the sidecar is bind-mounted live), `build.sh --go` on build-rc2,
 help per mode in the app image, binary in place, recreate api/admin/ingestor, smoke. The lab config comment
 (`/home/jo/rf/config_go/service_conf.go-lab.yaml:110-111`, "900 s per turn") is updated with the deploy.
+
+## Diff review r1 (`review_inv199a_diff_r1.md`, gpt-6-astra, SHIP WITH FIXES)
+
+All four findings verified and fixed: (1) `worker.ErrQueueTimeout` → `FailDeadline` (the answer the turn budget
+gave a queue wait before), row in `TestForkPoolErrors`; (2) `DecodeBound` refuses a null `idle_timeout` (pointer
+decode; cell "bound null"); (3) `DecodeDraining` re-encodes without HTML escaping, so the relayed `Data` is the
+worker's bytes (`TestDecodeDrainingKinds` with `<think>a&b`); (4) `w2d_design.md` A3/§6.3 point to the new bounds.
+Pins (2) and (3) mutation-checked (KILLED). Touched packages re-run: all ok.

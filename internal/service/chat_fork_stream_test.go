@@ -296,6 +296,7 @@ func TestForkPoolErrors(t *testing.T) {
 		code string
 	}{
 		{worker.ErrBusy, forkanswer.FailBusy}, {worker.ErrNotStarted, forkanswer.FailStart}, {worker.ErrDeadline, forkanswer.FailDeadline},
+		{worker.ErrQueueTimeout, forkanswer.FailDeadline},
 		{worker.ErrMemory, forkanswer.FailMemory}, {worker.ErrProtocol, forkanswer.FailResult}, {worker.ErrCrashed, forkanswer.FailWorker},
 		{forkanswer.ErrMalformedFrame, forkanswer.FailResult},
 	} {

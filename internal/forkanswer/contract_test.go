@@ -213,6 +213,7 @@ func TestPoolAnswererLivenessProtocol(t *testing.T) {
 		"bound negative":        {`{"type":"bound","request_id":"a-1","seq":1,"idle_timeout":-1,"keepalive_interval":15}`},
 		"bound huge":            {`{"type":"bound","request_id":"a-1","seq":1,"idle_timeout":1e10,"keepalive_interval":15}`},
 		"bound string":          {`{"type":"bound","request_id":"a-1","seq":1,"idle_timeout":"1","keepalive_interval":15}`},
+		"bound null":            {`{"type":"bound","request_id":"a-1","seq":1,"idle_timeout":null,"keepalive_interval":15}`},
 		"keepalive zero":        {`{"type":"bound","request_id":"a-1","seq":1,"idle_timeout":1,"keepalive_interval":0}`},
 		"second bound":          {boundFrame, boundFrame},
 		"alive before bound":    {aliveFrame},
@@ -240,7 +241,7 @@ func TestPoolAnswererLivenessProtocol(t *testing.T) {
 // values Go answers from on a drain timeout.
 func TestDecodeDrainingKinds(t *testing.T) {
 	cells := map[string]string{
-		"final":    `{"type":"draining","request_id":"a","seq":2,"kind":"final","data":{"answer":"x"},"persist":null,"rerank_fallback":[]}`,
+		"final":    `{"type":"draining","request_id":"a","seq":2,"kind":"final","data":{"answer":"<think>a&b</think>"},"persist":null,"rerank_fallback":[]}`,
 		"error":    `{"type":"draining","request_id":"a","seq":1,"kind":"error","phase":"setup","data":{"code":102},"http_status":200,"persist":null,"rerank_fallback":[]}`,
 		"boundary": `{"type":"draining","request_id":"a","seq":1,"kind":"boundary","code":"output_limit"}`,
 	}
@@ -251,6 +252,10 @@ func TestDecodeDrainingKinds(t *testing.T) {
 		}
 		if a.Draining.Type != kind || !a.Draining.Retire || a.Draining.RequestID != "a" {
 			t.Errorf("%s: %+v", kind, a.Draining)
+		}
+		// The data bytes Go relays are the worker's (no HTML escaping).
+		if kind == "final" && string(a.Draining.Data) != `{"answer":"<think>a&b</think>"}` {
+			t.Errorf("draining data %s", a.Draining.Data)
 		}
 	}
 }

@@ -269,12 +269,13 @@ func DecodeBound(frame []byte) (*Activity, error) {
 	if err := exactKeys(keys, []string{"type", "request_id", "seq", "idle_timeout", "keepalive_interval"}, nil); err != nil {
 		return nil, err
 	}
+	// Pointers: a null value is refused, never read as 0 (no bound).
 	var b struct {
-		Type        string  `json:"type"`
-		RequestID   string  `json:"request_id"`
-		Seq         int64   `json:"seq"`
-		IdleTimeout float64 `json:"idle_timeout"`
-		Keepalive   float64 `json:"keepalive_interval"`
+		Type        string   `json:"type"`
+		RequestID   string   `json:"request_id"`
+		Seq         int64    `json:"seq"`
+		IdleTimeout *float64 `json:"idle_timeout"`
+		Keepalive   *float64 `json:"keepalive_interval"`
 	}
 	if err := strictDecode(frame, &b); err != nil {
 		return nil, err
@@ -282,12 +283,12 @@ func DecodeBound(frame []byte) (*Activity, error) {
 	switch {
 	case b.Type != "bound" || b.RequestID == "" || b.Seq < 1:
 		return nil, fmt.Errorf("%w: not a bound frame", ErrMalformedFrame)
-	case !(b.IdleTimeout >= 0 && b.IdleTimeout <= maxBoundSeconds):
-		return nil, fmt.Errorf("%w: idle_timeout %v", ErrMalformedFrame, b.IdleTimeout)
-	case !(b.Keepalive > 0 && b.Keepalive <= maxBoundSeconds):
-		return nil, fmt.Errorf("%w: keepalive_interval %v", ErrMalformedFrame, b.Keepalive)
+	case b.IdleTimeout == nil || !(*b.IdleTimeout >= 0 && *b.IdleTimeout <= maxBoundSeconds):
+		return nil, fmt.Errorf("%w: idle_timeout", ErrMalformedFrame)
+	case b.Keepalive == nil || !(*b.Keepalive > 0 && *b.Keepalive <= maxBoundSeconds):
+		return nil, fmt.Errorf("%w: keepalive_interval", ErrMalformedFrame)
 	}
-	return &Activity{Type: "bound", IdleTimeout: seconds(b.IdleTimeout), Keepalive: seconds(b.Keepalive)}, nil
+	return &Activity{Type: "bound", IdleTimeout: seconds(*b.IdleTimeout), Keepalive: seconds(*b.Keepalive)}, nil
 }
 
 func seconds(s float64) time.Duration { return time.Duration(s * float64(time.Second)) }
@@ -337,11 +338,14 @@ func DecodeDraining(frame []byte) (*Activity, error) {
 	delete(keys, "kind")
 	keys["type"] = json.RawMessage(strconv.Quote(kind))
 	keys["retire"] = json.RawMessage("true")
-	terminal, err := json.Marshal(keys)
-	if err != nil {
+	// The worker's bytes stay as written (no HTML escaping): Data is relayed.
+	var buf bytes.Buffer
+	encoder := json.NewEncoder(&buf)
+	encoder.SetEscapeHTML(false)
+	if err := encoder.Encode(keys); err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrMalformedFrame, err)
 	}
-	t, err := DecodeTerminal(terminal)
+	t, err := DecodeTerminal(bytes.TrimSuffix(buf.Bytes(), []byte("\n")))
 	if err != nil {
 		return nil, err
 	}
