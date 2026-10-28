@@ -503,8 +503,8 @@ class FakeQdrant(BaseHTTPRequestHandler):
             for i, p in enumerate(page):
                 row = {"id": p["id"], "version": 1, "payload": p["payload"]}
                 if kind == "query":
-                    # Tenant B's hits score 0.01 lower: equal scores across tenant collections are ordered by the
-                    # fork's set() order of tenants (F-Q-10); `tie_scores` keeps them equal to record that.
+                    # Tenant B's hits score 0.01 lower: equal scores across tenant collections keep the tenant
+                    # order (first appearance over the datasets in id order, F-Q-10); `tie_scores` keeps them equal to record that.
                     lower = 0.01 if coll == "ragflow_" + TB and not CFG.get("tie_scores") else 0.0
                     row["score"] = round(0.9 - 0.05 * (i + offset) - lower, 4)
                 vectors = vectors_of(p, wv)
