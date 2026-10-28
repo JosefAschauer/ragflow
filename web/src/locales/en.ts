@@ -677,6 +677,102 @@ Example: A 1 KB message with 1024-dim embedding uses ~9 KB. The 5 MB default lim
       reRankModelWaring: 'Re-rank model is very time consuming.',
     },
     knowledgeConfiguration: {
+      artifactEnrichment: 'Artifact grouping',
+      artifactEnrichmentTip:
+        'Group a figure with its caption, and stitch a multi-part table or continued paragraph into one retrievable artifact. Off by default; applies to newly parsed documents.',
+      artifactEnrichmentVlmModel: 'Artifact grouping VLM',
+      artifactEnrichmentVlmModelTip:
+        'Optional vision model that reviews only the adjacent pairs the deterministic grouper was unsure about, deciding merge or split. Leave empty to keep deterministic grouping only. Changing or clearing the model re-groups newly parsed documents and any already-enriched documents that used this lane.',
+      elementGrouping: 'Element grouping (figures, tables & text)',
+      elementGroupingDoclingWarning:
+        'Element grouping currently applies to PDF documents parsed with Docling — select the Docling layout parser above, and note DOCX/plain-text documents are not grouped yet.',
+      elementGroupingTip:
+        'Parse each document element as its own chunk (fused children), then group related ones back together: a figure/table with its caption or name, and split paragraphs or continued tables re-assembled into one coherent unit. Turning this on sets the chunk size to 0 (atomic) and clears the child delimiter, and forces artifact grouping on — so the chunk-size, delimiter, child-delimiter and grouping controls are locked while it is on. Both visual and text content are grouped, so retrieval granularity becomes element/paragraph-level (text is re-assembled, not fragmented) instead of fixed ~512-token windows. CURRENT LIMITATION: grouping applies to PDF documents parsed with the Docling layout parser (it supplies reading order); other file types (e.g. DOCX, plain text) are indexed normally but are not grouped yet. Off restores the defaults (size 512, delimiter "\\n"). Applies to newly parsed documents.',
+      graphRagContextWindowTokens: 'Extraction context window',
+      graphRagContextWindowTokensTip:
+        'Optional actual context window of the serving endpoint. Registered model context must match the context actually served. 0 uses registered model metadata; set a smaller explicit value when the endpoint serves a smaller window so oversized requests split before dispatch.',
+      graphRagDenseSourceTokenBudget: 'Dense source token budget',
+      graphRagDenseSourceTokenBudgetTip:
+        'Maximum source tokens per structurally dense leaf before the deterministic pre-admission splitter recurses. Used only in Dense mode.',
+      graphRagDescriptionConsolidation: 'Description consolidation',
+      graphRagDescriptionConsolidationDeterministic: 'Deterministic',
+      graphRagDescriptionConsolidationLlm: 'LLM (compatible)',
+      graphRagDescriptionConsolidationTip:
+        'LLM preserves current summarisation. Deterministic removes duplicate descriptions without an LLM call and retains all text, which increases stored graph and downstream embedding-request size and may exceed the embedding provider input limit; rebuild completed document subgraphs after changing it.',
+      graphRagEffectiveLimits: 'Effective extraction limits',
+      graphRagEffectiveLimitsCeilings:
+        'Per-executor-process ceilings: MAX_CONCURRENT_CHATS={chats}; MAX_CONCURRENT_PROCESS_AND_EXTRACT_CHUNK={chunks} (per-document chunk fan-out).',
+      graphRagEffectiveLimitsConcurrency:
+        'Requests ({requestMode}): {request}; parallel documents ({documentMode}): {documents}.',
+      graphRagEffectiveLimitsContext:
+        'Context ({mode}): configured {configured}, effective {effective}.',
+      graphRagEffectiveLimitsPerExecutorProcess:
+        'Concurrency ceilings apply per executor process, not endpoint-wide.',
+      graphRagEffectiveLimitsTokens:
+        'Completion ({completionMode}): {completion}; prompt ({promptMode}): {prompt}.',
+      graphRagEffectiveLimitsUnavailable:
+        'Registered model metadata is unavailable. These fallback values are not live model metadata; verify the selected indexing model.',
+      graphRagIdleTimeoutSeconds: 'Extraction idle timeout (seconds)',
+      graphRagIdleTimeoutSecondsTip:
+        'Abort only when GraphRAG makes no observable progress for this long. 0 selects a safe value from the active request timeout; total run duration is not capped.',
+      graphRagMaxCompletionTokens: 'Maximum completion tokens',
+      graphRagMaxCompletionTokensTip:
+        'Maximum extraction output tokens. 0 explicitly enables conservative context-aware automatic sizing; any nonzero value is an explicit override bounded only by the served model context.',
+      graphRagMaxConcurrentRequests: 'Concurrent extraction requests',
+      graphRagMaxConcurrentRequestsTip:
+        'Maximum simultaneous GraphRAG requests for this dataset task. 4 is the safe default. 0 relies only on the shared per-executor-process chat limiter, not an endpoint-wide limit. This is independent of RPM.',
+      graphRagMaxGleanings: 'Maximum gleaning passes',
+      graphRagMaxGleaningsTip:
+        'The maximum number of follow-up extraction passes per chunk. 0 disables gleaning, 1 is recommended for dense corpora, and 2 is the compatibility default. Not applied to NER.',
+      graphRagMaxParallelDocuments: 'Parallel documents',
+      graphRagMaxParallelDocumentsTip:
+        'Maximum documents prepared and extracted in parallel. 0 keeps the compatible automatic limit of at most 4 documents, additionally bounded by effective request concurrency.',
+      graphRagMaxPromptTokens: 'Maximum prompt tokens',
+      graphRagMaxPromptTokensTip:
+        'Maximum complete extraction request tokens. 0 explicitly enables conservative context-aware automatic sizing; any nonzero value is an explicit override bounded only by the served model context.',
+      graphRagMaxRequestsPerMinute: 'Extraction request limit (RPM)',
+      graphRagMaxRequestsPerMinuteTip:
+        'Maximum GraphRAG extraction requests per minute for this dataset and model. 0 means unlimited. Positive values are enforced across concurrent documents and workers.',
+      graphRagPreAdmissionSplit: 'Dense-source pre-admission splitting',
+      graphRagPreAdmissionSplitDense: 'Dense',
+      graphRagPreAdmissionSplitOff: 'Off (compatible)',
+      graphRagPreAdmissionSplitTip:
+        'Off preserves reactive splitting only. Dense pre-splits large tabular or explicit list-row sources before the first extraction request; it does not alter RPM or concurrency.',
+      graphRagPromptProfile: 'Extraction prompt profile',
+      graphRagPromptProfileCompact: 'Compact',
+      graphRagPromptProfileLegacy: 'Legacy (compatible)',
+      graphRagPromptProfileTip:
+        'Legacy preserves existing prompt behavior. Compact uses one parser-valid example and avoids redundant reverse relationships. Switching profiles invalidates extraction checkpoints; rebuild completed document subgraphs before applying it.',
+      graphRagRequestTimeout: 'Extraction request timeout (seconds)',
+      graphRagRequestTimeoutTip:
+        'Maximum active provider-response time for each extraction request. Admission waiting is not included.',
+      graphRagStream: 'Stream extraction responses',
+      graphRagStreamTip:
+        'Collect streaming responses when the selected model adapter supports it; unsupported adapters use the same bounded non-streaming extraction path.',
+      graphRagSystemPromptPrefix: 'Extraction system prefix',
+      graphRagSystemPromptPrefixTip:
+        'Optional model-specific directive prepended to every GraphRAG extraction system prompt. For example, use /no_think for compatible reasoning models. Leave empty for other models.',
+      headingPrefix: 'Heading-aware retrieval',
+      headingPrefixTip:
+        "Prefix each section's heading onto its paragraphs for retrieval only (embedding and keyword match), so a paragraph that doesn't repeat its heading still ranks for heading-scoped questions. The displayed text is unchanged. Off by default; applies to newly parsed documents, and turning it off restores the original retrieval.",
+      forkRunRefusalParser:
+        'The lab parses only General (naive) PDFs with the DeepDOC or Docling layout; documents parsed with this setting are refused (parser).',
+      forkRunRefusalRaptor:
+        'Inline RAPTOR is refused by the lab parse run (raptor).',
+      forkRunRefusalArtifactEnrichment:
+        'Artifact grouping is refused by the lab parse run (artifact_enrichment).',
+      forkRunRefusalVisualGraph:
+        'The visual graph build is refused by the lab parse run (visual_graph).',
+      forkRunRefusalLlmExtras:
+        'Auto keywords, auto questions, metadata extraction and tag sets are refused by the lab parse run (llm_extras).',
+      forkRunRefusalParentChunks:
+        'Child chunks (a child delimiter) are refused by the lab parse run (parent_chunks).',
+      forkUnavailableGenerate:
+        'Generation is not available in the lab: there is no index route.',
+      forkUnavailableVisualGraphBuild:
+        'Build now is not available in the lab: there is no index route.',
+      forkUnavailableTagMethod:
+        'Tag sets are not available in the lab: there are no tag routes, and the parse run refuses them (llm_extras).',
       builtInSuffix: 'Built in',
       builtInBadge: 'Built in',
       builtInPipelines: 'Built-in pipelines',

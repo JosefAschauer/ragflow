@@ -11,16 +11,14 @@ import (
 	"ragflow/internal/pyvalue"
 )
 
-// The fork's LLMType values the route resolves and their ModelTypeBinary bits
-// (common/constants.py).
+// The fork's LLMType values the route resolves; their tenant_model.model_type
+// bits are entity.ModelTypeFromString's.
 const (
 	typeChat            = "chat"
 	typeEmbedding       = "embedding"
 	typeRerank          = "rerank"
 	typeVisionRetrieval = "vision_retrieval"
 )
-
-var typeBits = map[string]int{typeChat: 1, typeEmbedding: 2, typeRerank: 16, typeVisionRetrieval: 128}
 
 // Model status values (ActiveStatusEnum).
 const (
@@ -201,7 +199,7 @@ func (r *resolver) byID(tenantID, modelType, modelID string) (*resolved, error) 
 	if model.Status == statusInactive {
 		return nil, lookupError("TenantModel id=" + modelID + " is disabled.")
 	}
-	if model.Status == statusUnsupported || model.ModelType&typeBits[modelType] == 0 {
+	if model.Status == statusUnsupported || model.ModelType&int(entity.ModelTypeFromString(modelType)) == 0 {
 		return nil, lookupError("TenantModel id=" + modelID + " cannot be used as " + modelType + " model.")
 	}
 	provider, err := r.store.Provider(r.ctx, model.ProviderID)
@@ -334,7 +332,7 @@ func (r *resolver) providerInstance(tenantID, modelType, ref string) (*resolved,
 	if err != nil {
 		return nil, err
 	}
-	model, err := r.store.ModelByProviderInstanceTypeName(r.ctx, provider.ID, instance.ID, typeBits[modelType], pure)
+	model, err := r.store.ModelByProviderInstanceTypeName(r.ctx, provider.ID, instance.ID, int(entity.ModelTypeFromString(modelType)), pure)
 	if err != nil {
 		return nil, err
 	}

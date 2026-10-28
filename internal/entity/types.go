@@ -19,8 +19,9 @@ package entity
 import "strings"
 
 // ModelType represents the type of model as a bitmask, matching Python's
-// ModelTypeBinary enum (common/constants.py).
-// Bit flags (LSB->MSB): 1=chat, 2=embedding, 4=asr, 8=vision, 16=rerank, 32=tts, 64=ocr.
+// ModelTypeBinary enum (common/constants.py) and the fork's two vision bits.
+// Bit flags (LSB->MSB): 1=chat, 2=embedding, 4=asr, 8=vision, 16=rerank, 32=tts, 64=ocr,
+// 128=vision_retrieval, 256=vision_rerank.
 // A model can belong to multiple types simultaneously.
 type ModelType int
 
@@ -39,6 +40,10 @@ const (
 	ModelTypeTTS
 	// ModelTypeOCR optical character recognition model (1 << 6)
 	ModelTypeOCR
+	// ModelTypeVisionRetrieval page-image retrieval embedding model (1 << 7)
+	ModelTypeVisionRetrieval
+	// ModelTypeVisionRerank page-image rerank model (1 << 8)
+	ModelTypeVisionRerank
 )
 
 // Has returns true if the bitmask contains the given model type.
@@ -75,6 +80,12 @@ func (mt ModelType) String() string {
 	if mt.Has(ModelTypeOCR) {
 		parts = append(parts, "ocr")
 	}
+	if mt.Has(ModelTypeVisionRetrieval) {
+		parts = append(parts, "vision_retrieval")
+	}
+	if mt.Has(ModelTypeVisionRerank) {
+		parts = append(parts, "vision_rerank")
+	}
 	return strings.Join(parts, ",")
 }
 
@@ -105,6 +116,12 @@ func (mt ModelType) HumanReadable() []string {
 	if mt.Has(ModelTypeOCR) {
 		parts = append(parts, "ocr")
 	}
+	if mt.Has(ModelTypeVisionRetrieval) {
+		parts = append(parts, "vision_retrieval")
+	}
+	if mt.Has(ModelTypeVisionRerank) {
+		parts = append(parts, "vision_rerank")
+	}
 	return parts
 }
 
@@ -125,6 +142,10 @@ func ModelTypeFromString(s string) ModelType {
 		return ModelTypeTTS
 	case "ocr":
 		return ModelTypeOCR
+	case "vision_retrieval":
+		return ModelTypeVisionRetrieval
+	case "vision_rerank":
+		return ModelTypeVisionRerank
 	default:
 		return 0
 	}

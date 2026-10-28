@@ -365,6 +365,8 @@ export const listDatasetByIds = (ids: string[], canvasID?: string) =>
 
 export const datasetFilter = () => request.get(api.datasetFilter);
 
+export const listSymbolMaps = () => request.get(api.symbolMaps);
+
 export const updateKb = (datasetId: string, data: Record<string, any>) =>
   request.put(api.updateKb(datasetId), { data });
 

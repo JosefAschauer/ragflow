@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -1241,5 +1242,140 @@ func TestDropProviderInstancesRollsBackWhenInstanceDeleteFails(t *testing.T) {
 	}
 	if modelCount != 1 {
 		t.Fatalf("rollback must keep tenant models for the instance, got %d rows", modelCount)
+	}
+}
+
+// seedVisionModelScope adds the lab's three vision-relevant tenant_model
+// shapes to seedModelProviderServiceScope's instance: jina-v4 (embedding +
+// vision_retrieval, 130), jina-reranker-m0 (rerank + vision_rerank, 272) and a
+// chat + image2text model (9).
+func seedVisionModelScope(t *testing.T, db *gorm.DB) {
+	t.Helper()
+	seedModelProviderServiceScope(t, db)
+	on := "1"
+	name := "Tenant one"
+	rows := []interface{}{
+		&entity.Tenant{ID: "tenant-1", Name: &name, Status: &on},
+		&entity.TenantModel{ID: "model-130", ProviderID: "provider-1", InstanceID: "instance-1", ModelName: "jina-embeddings-v4", ModelType: 130, Status: "active", Extra: "{}"},
+		&entity.TenantModel{ID: "model-272", ProviderID: "provider-1", InstanceID: "instance-1", ModelName: "jina-reranker-m0", ModelType: 272, Status: "active", Extra: "{}"},
+		&entity.TenantModel{ID: "model-9", ProviderID: "provider-1", InstanceID: "instance-1", ModelName: "gpt-vision", ModelType: 9, Status: "active", Extra: "{}"},
+	}
+	for _, row := range rows {
+		if err := db.Create(row).Error; err != nil {
+			t.Fatalf("failed to seed %T: %v", row, err)
+		}
+	}
+}
+
+// GET /models?type=… with the fork's vision types (D24 slice A M1-M3, M7):
+// vision_retrieval and vision_rerank select their bits and label them; an
+// unknown type lists unfiltered, as the fork does.
+func TestListTenantAddedModelsFiltersAndLabelsVisionTypes(t *testing.T) {
+	db := setupModelProviderServiceTestDB(t)
+	useModelProviderServiceTestDB(t, db)
+	seedVisionModelScope(t, db)
+
+	list := func(filter string) map[string][]string {
+		t.Helper()
+		models, code, err := NewModelProviderService().ListTenantAddedModels(t.Context(), "user-1", "", filter)
+		if err != nil || code != common.CodeSuccess {
+			t.Fatalf("ListTenantAddedModels(%q) = (%v, %v), want success", filter, code, err)
+		}
+		out := make(map[string][]string, len(models))
+		for _, m := range models {
+			out[m["model_id"].(string)] = m["model_type"].([]string)
+		}
+		return out
+	}
+	for _, tc := range []struct {
+		filter string
+		want   map[string][]string
+	}{
+		{"vision_retrieval", map[string][]string{"model-130": {"embedding", "vision_retrieval"}}},
+		{"vision_rerank", map[string][]string{"model-272": {"rerank", "vision_rerank"}}},
+		{"embedding", map[string][]string{"model-130": {"embedding", "vision_retrieval"}}},
+		{"nonsense", map[string][]string{
+			"model-1":   {"chat"},
+			"model-130": {"embedding", "vision_retrieval"},
+			"model-272": {"rerank", "vision_rerank"},
+			"model-9":   {"chat", "vision"},
+		}},
+	} {
+		if got := list(tc.filter); !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("type=%s: models = %v, want %v", tc.filter, got, tc.want)
+		}
+	}
+}
+
+// An edit that resends a vision model's own type names keeps its vision bits
+// (D24 slice A M5/M6): AlterModel and AlterProviderInstance rebuild model_type
+// from the names, which used to drop 128/256.
+func TestModelEditsKeepVisionTypeBits(t *testing.T) {
+	db := setupModelProviderServiceTestDB(t)
+	useModelProviderServiceTestDB(t, db)
+	seedVisionModelScope(t, db)
+	svc := NewModelProviderService()
+	stored := func(id string) int {
+		t.Helper()
+		var got entity.TenantModel
+		if err := db.Where("id = ?", id).First(&got).Error; err != nil {
+			t.Fatalf("reload %s: %v", id, err)
+		}
+		return got.ModelType
+	}
+
+	code, err := svc.AlterModel(t.Context(), "OpenAI", "default", "", "user-1", "model-130",
+		map[string]interface{}{"model_type": []interface{}{"embedding", "vision_retrieval"}})
+	if err != nil || code != common.CodeSuccess {
+		t.Fatalf("AlterModel(model-130) = (%v, %v), want success", code, err)
+	}
+	if got := stored("model-130"); got != 130 {
+		t.Fatalf("model-130 model_type after AlterModel = %d, want 130", got)
+	}
+
+	code, err = svc.AlterProviderInstance(t.Context(), "user-1", "OpenAI", "default", "default", "sk-test", "", "",
+		[]CreateInstanceModelInfo{
+			{ModelName: "gpt-test", ModelTypes: []string{"chat"}, MaxTokens: 8192},
+			{ModelName: "jina-embeddings-v4", ModelTypes: []string{"embedding", "vision_retrieval"}, MaxTokens: 8192},
+			{ModelName: "jina-reranker-m0", ModelTypes: []string{"rerank", "vision_rerank"}, MaxTokens: 8192},
+			{ModelName: "gpt-vision", ModelTypes: []string{"chat", "vision"}, MaxTokens: 8192},
+		})
+	if err != nil || code != common.CodeSuccess {
+		t.Fatalf("AlterProviderInstance() = (%v, %v), want success", code, err)
+	}
+	for id, want := range map[string]int{"model-130": 130, "model-272": 272, "model-9": 9} {
+		if got := stored(id); got != want {
+			t.Errorf("%s model_type after AlterProviderInstance = %d, want %d", id, got, want)
+		}
+	}
+}
+
+// AddModel with the fork's vision_retrieval name stores bit 128 alone, which
+// an embedding filter does not select (D24 slice A M7).
+func TestAddModelParsesVisionRetrieval(t *testing.T) {
+	db := setupModelProviderServiceTestDB(t)
+	useModelProviderServiceTestDB(t, db)
+	seedVisionModelScope(t, db)
+	code, err := NewModelProviderService().AddModel(t.Context(), &AddModelRequest{
+		ProviderName: "OpenAI", InstanceName: "default", ModelName: "page-encoder", ModelTypes: []string{"vision_retrieval"}, MaxTokens: 8192,
+	}, "user-1")
+	if err != nil || code != common.CodeSuccess {
+		t.Fatalf("AddModel() = (%v, %v), want success", code, err)
+	}
+	var got entity.TenantModel
+	if err := db.Where("model_name = ?", "page-encoder").First(&got).Error; err != nil {
+		t.Fatalf("reload page-encoder: %v", err)
+	}
+	if got.ModelType != int(entity.ModelTypeVisionRetrieval) {
+		t.Fatalf("page-encoder model_type = %d, want %d", got.ModelType, entity.ModelTypeVisionRetrieval)
+	}
+	models, _, err := NewModelProviderService().ListTenantAddedModels(t.Context(), "user-1", "", "embedding")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range models {
+		if m["name"] == "page-encoder" {
+			t.Fatalf("type=embedding lists page-encoder (model_type %d)", got.ModelType)
+		}
 	}
 }

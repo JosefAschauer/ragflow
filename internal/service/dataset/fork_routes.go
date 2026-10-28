@@ -177,10 +177,10 @@ func verifyForkVisionSelection(ctx context.Context, tenantID string, parserConfi
 // response: the profile marker, the fork config, and chunk_method in the
 // fork's vocabulary (plan v2.1 G-N2); parser_config stays the upstream column
 // (F15).
-func forkDatasetKeys(data map[string]interface{}, kb *entity.Knowledgebase, profile string, config map[string]any) {
+func forkDatasetKeys(data map[string]interface{}, parserID, profile string, config map[string]any) {
 	data["fork_profile"] = profile
 	data["fork_parser_config"] = config
-	data["chunk_method"] = entity.LegacyParserID(kb.ParserID)
+	data["chunk_method"] = entity.LegacyParserID(parserID)
 }
 
 // CreateForkDataset is POST /datasets on the fork-profile engine: the
@@ -358,7 +358,7 @@ func (d *DatasetService) forkDatasetResponse(ctx context.Context, kb *entity.Kno
 		return nil, forkRefusal(common.CodeServerError, "database operation failed")
 	}
 	if fork {
-		forkDatasetKeys(data, kb, profile, config)
+		forkDatasetKeys(data, kb.ParserID, profile, config)
 	}
 	return data, nil
 }

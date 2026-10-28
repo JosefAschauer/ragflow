@@ -105,6 +105,8 @@ export const settledModelVariableMap = {
 
 export enum LlmModelType {
   Embedding = 'embedding',
+  VisionRetrieval = 'vision_retrieval',
+  VisionRerank = 'vision_rerank',
   Chat = 'chat',
   Image2text = 'image2text',
   Speech2text = 'speech2text',

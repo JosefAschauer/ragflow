@@ -23,6 +23,7 @@ interface IProps {
   max?: number;
   sliderTestId?: string;
   numberInputTestId?: string;
+  disabled?: boolean;
 }
 
 export function MaxTokenNumberFormField({
@@ -30,6 +31,7 @@ export function MaxTokenNumberFormField({
   initialValue,
   sliderTestId,
   numberInputTestId,
+  disabled,
 }: IProps) {
   const { t } = useTranslate('knowledgeConfiguration');
 
@@ -43,6 +45,7 @@ export function MaxTokenNumberFormField({
       layout={FormLayout.Horizontal}
       sliderTestId={sliderTestId}
       numberInputTestId={numberInputTestId}
+      disabled={disabled}
       min={1}
     ></SliderInputFormField>
   );

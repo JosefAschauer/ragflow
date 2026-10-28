@@ -94,6 +94,7 @@ export function useDisableDifferenceEmbeddingDataset(
 
   const nextOptions = useMemo(() => {
     return datasetList.map((item: IDataset) => {
+      const isVision = !!item.fork_parser_config?.enable_vision_rag;
       return {
         label: item.name,
         icon: () => (
@@ -104,7 +105,16 @@ export function useDisableDifferenceEmbeddingDataset(
           />
         ),
         suffix: (
-          <section className="flex gap-2">
+          <section className="flex items-center gap-2">
+            {isVision && (
+              <div
+                className="text-xs px-1.5 py-0.5 bg-accent-primary-5 text-accent-primary rounded font-medium"
+                title="Vision RAG enabled"
+                data-testid="dataset-option-vision-badge"
+              >
+                V
+              </div>
+            )}
             <DatasetLabel text={item.nickname} />
             <DatasetLabel
               text={

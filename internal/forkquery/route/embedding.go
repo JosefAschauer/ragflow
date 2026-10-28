@@ -3,6 +3,8 @@ package route
 import (
 	"context"
 	"errors"
+
+	"ragflow/internal/entity"
 )
 
 // Messages of verify_embedding_availability's own handlers (api_utils.py:694-699)
@@ -74,7 +76,7 @@ func EmbeddingModelID(ctx context.Context, store Store, tenantID, ref string) (s
 	if err != nil {
 		return "", err
 	}
-	model, err = store.ModelByProviderInstanceTypeName(ctx, provider.ID, instance.ID, typeBits[typeEmbedding], pure)
+	model, err = store.ModelByProviderInstanceTypeName(ctx, provider.ID, instance.ID, int(entity.ModelTypeEmbedding), pure)
 	if err != nil {
 		return "", err
 	}

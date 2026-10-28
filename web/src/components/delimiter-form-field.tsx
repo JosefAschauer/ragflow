@@ -64,7 +64,7 @@ export const DelimiterInput = forwardRef<HTMLInputElement, InputProps & IProps>(
   },
 );
 
-export function DelimiterFormField() {
+export function DelimiterFormField({ disabled }: { disabled?: boolean } = {}) {
   const { t } = useTranslation();
   const form = useFormContext();
 
@@ -89,7 +89,10 @@ export function DelimiterFormField() {
               </FormLabel>
               <div className="w-3/4">
                 <FormControl>
-                  <DelimiterInput {...field}></DelimiterInput>
+                  <DelimiterInput
+                    {...field}
+                    disabled={disabled}
+                  ></DelimiterInput>
                 </FormControl>
                 <DelimiterPreview value={field.value} />
               </div>

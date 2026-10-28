@@ -269,7 +269,7 @@ func seedVisionModel(t *testing.T, db *gorm.DB, rows modelRows) {
 		rows.instanceStatus = "active"
 	}
 	if rows.modelType == 0 {
-		rows.modelType = visionRetrievalBit
+		rows.modelType = int(entity.ModelTypeVisionRetrieval)
 	}
 	for _, row := range []any{
 		&entity.TenantModelProvider{ID: "prov1", ProviderName: "HuggingFace", TenantID: "t1"},
@@ -434,7 +434,7 @@ func TestVisionModelResolverDefaultInstanceFallback(t *testing.T) {
 	// Two active instances are ambiguous, even when both carry the model.
 	for _, row := range []any{
 		&entity.TenantModelInstance{ID: "inst2", InstanceName: "second", ProviderID: "prov1", Status: "active", Extra: `{"base_url":"http://egress:8080"}`},
-		&entity.TenantModel{ID: "m2", ModelName: "jina-embeddings-v4", ProviderID: "prov1", InstanceID: "inst2", ModelType: visionRetrievalBit, Status: "active", Extra: "{}"},
+		&entity.TenantModel{ID: "m2", ModelName: "jina-embeddings-v4", ProviderID: "prov1", InstanceID: "inst2", ModelType: int(entity.ModelTypeVisionRetrieval), Status: "active", Extra: "{}"},
 	} {
 		if err := db.Create(row).Error; err != nil {
 			t.Fatal(err)

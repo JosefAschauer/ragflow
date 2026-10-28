@@ -192,6 +192,37 @@ func (ForkProfileDAO) ProfileConfig(ctx context.Context, db *gorm.DB, kbID strin
 	return row.Profile, config, true, nil
 }
 
+// ProfileConfig is one dataset's profile marker and fork config.
+type ProfileConfig struct {
+	Profile string
+	Config  map[string]any
+}
+
+// ProfileConfigs returns the profile markers and fork configs of the given
+// datasets in one query, decoded as in readProfileConfig; a dataset without a
+// profile is absent from the map, and one undecodable config fails the call
+// (as ProfileConfig does for the detail).
+func (ForkProfileDAO) ProfileConfigs(ctx context.Context, db *gorm.DB, kbIDs []string) (map[string]ProfileConfig, error) {
+	out := make(map[string]ProfileConfig, len(kbIDs))
+	if len(kbIDs) == 0 {
+		return out, nil
+	}
+	var rows []forkConfigRow
+	err := db.WithContext(ctx).Table(entity.ForkDatasetProfile{}.TableName()).
+		Select("kb_id AS k, profile, parser_config").Where("kb_id IN ?", kbIDs).Find(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		config, err := forksettings.DecodeConfig([]byte(row.ParserConfig.String))
+		if err != nil {
+			return nil, fmt.Errorf("dataset %s fork config: %w: %w", row.Key, errStoredForkConfig, err)
+		}
+		out[row.Key] = ProfileConfig{Profile: row.Profile, Config: config}
+	}
+	return out, nil
+}
+
 // UpdateConfig is the one writer of a dataset's fork config (Gate F F17): in
 // one transaction (a savepoint when db is already one) it holds the profile
 // row FOR UPDATE, decodes the stored config, and stores the full config
