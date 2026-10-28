@@ -70,7 +70,11 @@ M12 bound 0 keeps the cap deadline (L4), M13 fallback not stopped by bound (L4, 
 turn), M10 pool admits any frame, M11 queue timeout off, M14 cause collapsed to ErrDeadline, M15 second bound
 admitted, M16 Extend no-op, M17 lookup reads the deadline unlocked (`-race`).
 
-Worker (mutated `canonical_answer.py` overlaid in the lab image; `mut/pyrun.py`): see "Worker mutants" below.
+Worker (mutated `canonical_answer.py` overlaid in the lab image; scratch `mut/pyrun.py`): all KILLED — P1 throttle
+off (L6), P2 `closed` ignored by `alive` (L7), P3 `draining` leaves the stream open, P4 `draining` without the
+recorder's pre-drain records (after the pin gained the `setup-fallback` error cell: a stream final's records are
+already taken inside `run_turn`, an error turn's are not), P5 no `draining`, P6 no `bound`, P7 reporter not
+installed (thread report).
 
 ## Runs
 

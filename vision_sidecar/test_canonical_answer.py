@@ -1062,6 +1062,9 @@ def install_script(modules):
                 return False, None
             if chat_id == "setup-401":
                 raise Coded("denied")
+            if chat_id == "setup-fallback":
+                fallbacks()
+                raise RuntimeError("after a fallback")
             setting = {"temperature": 0.1}
             if chat_id == "grounding-off":
                 setting["vision_grounding_request_timeout_seconds"] = 0
@@ -1598,6 +1601,10 @@ class AnswerWorkerTests(unittest.TestCase):
         self.ask({"question": "q1", "pass_all_history": "on"})
         self.assertEqual([(f["type"], f["kind"], f["code"]) for f in self.liveness],
                          [("draining", "boundary", "pass_all_history")])
+        # An error turn's records are still in the recorder when it drains: the draining frame takes them.
+        error = self.ask({"question": "q1"}, chat_id="setup-fallback")[-1]
+        self.assertEqual((error["phase"], len(error["rerank_fallback"])), ("setup", 2))
+        self.assertEqual(self.liveness[0]["rerank_fallback"], error["rerank_fallback"])
 
     def test_inv199a_a_report_from_a_thread_while_the_loop_is_blocked_reaches_go(self):
         self.assert_final(self.ask({"question": "q1", "script": "alive_thread"}))
