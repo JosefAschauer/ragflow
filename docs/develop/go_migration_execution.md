@@ -174,6 +174,16 @@ inv-199 enumeration `r35_3b/inv199_enumeration.md` under review. Form slice: the
 settings variant, which has no vision section (the fork's `python/` variant has 24 vision fields); scope question to
 the operator.
 
+**F-SET-4a and slice 5 deployed 2026-10-28 10:05 UTC.** F-SET-4a (merge `73002f919`): fork-profile create/update
+check the embedding ref with the ported `resolve_model_config` (fork texts and classes) and resolve `tenant_embd_id`
+by `get_by_id` / `resolve_model_id` (instance fallback); create stores the resolved id (D24). Design r1+r2, diff r1
+(SHIP WITH FIXES, five Low, applied), 7 mutants killed, all-unit EXIT 0 (147 ok). Deploy: 0 RUNNING; backup
+`ragflow_go_20261028_pre_fset4a.sql.gz`; previous binary `build/bin/ragflow_server.2745d.bak`; LLD 20.1.8, help per
+mode; api/admin/ingestor recreated; smoke as before (reranked top 0.8947/0.8406/0.8359), log scan 0. Acceptance
+(throwaway dataset `56e6de13…`, created and deleted): `PUT {"embedding_model":"bge-m3@Builtin"}` → 102 "Tenant Model
+with name bge-m3@Builtin and type embedding not found", model unchanged. Pre-existing, seen there: a dataset created
+without `embedding_model` answers `embedding_model: ""` on this tenant.
+
 **Checkpoint 2026-10-27 (r35) — fork inv-207 + inv-208 re-vendored and deployed; vendor at fork `9b5b74784`.**
 D23: r35 before the 3b slices (production deployed both at 13:31 UTC). Enumeration `audits/vision_critical_path_20261018/
 revendor_r35_enumeration.md` (codex r1 ready after fixes, applied), evidence `revendor_r35.md`, diff review r1 SHIP WITH
