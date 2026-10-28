@@ -95,3 +95,20 @@ dataset; check route and PUT both. Real encodes through the runtime (allowed in 
 ## Deploy
 
 Sidecar + binary together (new frame type in the query pool), 0 RUNNING, api recreate.
+
+## Status after review r1 (`review_fset4_design_r1.md`, gpt-6-astra: DO NOT SHIP, 4 High / 8 Medium / 4 Low)
+
+Not amended in place: a v2 design is needed. Inputs for v2:
+- F1: the query worker and `route.CheckResult` accept only `retrieve`; a new operation needs worker dispatch, its own
+  result decoder in the pool, QUERY.md frames and the error mapping.
+- F2: `settings.docStoreConn` is closed in query mode; the copied sampler takes the Dealer's `conn` (recorded
+  one-line deviation).
+- F3: the `tenant_embd_id` fallback is `resolve_model_id` → handled by F-SET-4a amendment 1 (`route.EmbeddingModelID`;
+  its LookupError answers 102 "Internal server error").
+- F4: the check can outlive the API's 180 s `WriteTimeout` (`server.go:427`, not a context cancel) and the frontend's
+  300 s; **measure first**: the fork sampler's duration and the worker's RSS on the TCM dataset (41,750 chunks) in the
+  lab, read-only, before choosing a cap on `check_num`, a time budget or another sampler path.
+- F5-F12 (model key/endpoint per candidate instance, owner-tenant resolve failure, imports of the copy, `tag_kb_ids`
+  over-refusal, check-route pre-steps and JSON errors, raw `check_num`, gateway gating before `checkScroll`'s default
+  branch, pool occupancy), F13-F16 (no settings-golden guard case yet, table gaps, verdict keyed by the model pair,
+  cl100k load in query mode).
