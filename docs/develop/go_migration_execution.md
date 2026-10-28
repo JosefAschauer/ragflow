@@ -211,6 +211,23 @@ fork keys on the dataset list, `GET /symbol_maps`, run-refusal notes per `admiss
 enumeration; C deferred by name (Build now, generate buttons, corpus coverage, tag table, pipelines). Reviews r1
 (gpt-6-astra, 13 findings) and r2 (gpt-6.1-sol, 3 findings), all applied; review cap reached.
 
+**D24 slice A deployed 2026-10-28 ~21:25 UTC** (merge `3274618ec` of `lab/d24a`; record `r35_3b/ui_settings_impl.md`,
+review `review_ui_settings_diff_r1.md` gpt-6-astra SHIP WITH FIXES, 3 Low applied). Fork settings form for fork-profile
+datasets, fork create body, list fork keys + V badge, vision model types, `GET /api/v1/symbol_maps`
+(`fork_sidecar.symbol_map_dirs`, lab yaml backup `service_conf.go-lab.yaml.20261028_pre_d24a`), shared request
+goldens (Jest page render = Go routes; real validator in the integration tier). Findings: the form's save was refused
+on 26/27 lab datasets by the null rule (no control for `vision_adaptive_scope`; the form now states `false`), and
+RC-36 (stored null vision keys silently block the save; production 5 datasets). Gates: Go 56 packages ok,
+integration golden pin PASS, web tsc/lint/Jest at baseline, build ok, every pin mutation-checked. Deploy: 0 active
+ingestion; backup `ragflow_go_20261028_pre_d24a.sql.gz`; previous binary `ragflow_server.660a6.bak`; new
+`02e7000b…` (help per mode in the app image); smoke unchanged (reranked 0.8947/0.8406/0.8359), log scan 0. Live (no
+paid call): `/models?type=vision_retrieval|vision_rerank` answer the jina rows with the vision labels;
+`/symbol_maps` the seven names; the list carries the fork keys; a throwaway created with the dialog's body, saved
+twice with the form's rendered body: save 1 admitted on the vision path (settings generation 1, run keys stated),
+save 2 no change; throwaway deleted. **Not run:** the TCM copy's save (its first save adds the run keys, the F13
+id and `use_raptor`/`use_graphrag` true on a dataset with chunks and a vision collection; operator decision) and the
+browser pass in the dev server.
+
 **Checkpoint 2026-10-27 (r35) — fork inv-207 + inv-208 re-vendored and deployed; vendor at fork `9b5b74784`.**
 D23: r35 before the 3b slices (production deployed both at 13:31 UTC). Enumeration `audits/vision_critical_path_20261018/
 revendor_r35_enumeration.md` (codex r1 ready after fixes, applied), evidence `revendor_r35.md`, diff review r1 SHIP WITH
