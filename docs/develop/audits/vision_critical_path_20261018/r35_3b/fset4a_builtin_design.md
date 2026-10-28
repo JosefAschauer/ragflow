@@ -139,3 +139,12 @@ regression as written in r1, unreachable on lab data; F3 text only; F4 pre-exist
 - Mutants (all killed): m1 the old Go availability (3 dataset cells), m2 no instance fallback (ModelID + 2 dataset
   cells), m3 serving limits refused (B10), m4 decode flag ignored (decode cell), m5 store error as internal (B6).
 - `go-lab-test.sh` all-unit EXIT 0, 147 ok.
+- Diff review r1 (`review_fset4a_diff_r1.md`, gpt-6.1-sol, SHIP WITH FIXES, five Low; applied): (F1, recorded
+  deviation) on create an `EmbeddingModelID` failure answers like update (102 "Internal server error" / "Database
+  operation failed"); it is reachable only through a legacy `tenant_llm` row (the lab has none), with which the fork
+  creates the dataset and stores the legacy id — legacy rows are not served by the lab (D24 create deviation).
+  (F2) Without the catalog the refusal is at request time, not start-up (the fork routes' validator needs the same
+  `fork_sidecar.python` and `.dir`, so only tests reach it); the text names both keys. (F3) B3/B7 availability
+  cells drop the golden world's legacy rows (otherwise the legacy fall-through answers available). (F4) Cells for
+  the other decode sites (depth in an instance extra, depth and non-UTF-8 in `api_key`; mutants m6/m7 killed).
+  (F5) The wiring call moved above the retrieval comment. Also `gofmt` of `forkindex/toc_test.go` (slice 5).

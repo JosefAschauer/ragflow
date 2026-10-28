@@ -63,8 +63,10 @@ func (d *DatasetService) SetForkModels(store route.Store, catalog route.Catalog)
 }
 
 // refusalForkModels answers an embedding change on the fork profile when the
-// sidecar's catalog is not loaded (fork_sidecar.dir unset).
-const refusalForkModels = "the fork's model resolution is not available (fork_sidecar.dir is not configured) (lab refusal fork_models)"
+// sidecar's catalog is not loaded (fork_sidecar.python or fork_sidecar.dir
+// unset); the fork routes' validator needs the same keys, so in a running API
+// only tests reach it.
+const refusalForkModels = "the fork's model resolution is not available (fork_sidecar.python and fork_sidecar.dir are required) (lab refusal fork_models)"
 
 // forkEmbeddingAvailability is verify_embedding_availability for the
 // requester's tenant (api_utils.py:654-699), answered as the fork routes do:

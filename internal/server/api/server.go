@@ -194,12 +194,14 @@ func startServer(ctx context.Context, serverName string, arguments *bootstrap.Se
 	runtime.SetRetrievalService(retrievalbridge.NewRuntimeAdapter(retrievalAdapter))
 	common.Info("agent: runtime retrieval service wired")
 
-	// The fork's POST /api/v1/retrieval (Gate Q1): registry, read gateway,
-	// query workers and route shell, when fork_sidecar.query is enabled. The
-	// stop runs after the API server's shutdown below: workers, then gateway.
+	// The fork's model resolution for the fork-profile settings routes (F-SET-4a).
 	if err := wireForkModels(globalConfig, datasetsService); err != nil {
 		return err
 	}
+
+	// The fork's POST /api/v1/retrieval (Gate Q1): registry, read gateway,
+	// query workers and route shell, when fork_sidecar.query is enabled. The
+	// stop runs after the API server's shutdown below: workers, then gateway.
 	forkRetrieval, forkGateway, stopForkRetrieval, forkErr := startForkRetrieval(globalConfig)
 	if forkErr != nil {
 		return forkErr

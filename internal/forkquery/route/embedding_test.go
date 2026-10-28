@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"strings"
 	"testing"
 
 	"ragflow/internal/entity"
@@ -34,6 +35,13 @@ func embeddingWorld(t *testing.T) (*gorm.DB, map[string]string, Catalog) {
 		t.Fatal(err)
 	}
 	return db, g.IDMap, catalog
+}
+
+func dropLegacyRows(t *testing.T, db *gorm.DB) {
+	t.Helper()
+	if err := db.Where("1 = 1").Delete(&entity.TenantLLM{}).Error; err != nil {
+		t.Fatal(err)
+	}
 }
 
 func setColumn(t *testing.T, db *gorm.DB, model any, id, column string, value any) {
@@ -67,11 +75,13 @@ func TestEmbeddingAvailabilityIsTheForks(t *testing.T) {
 			message: "Tenant Model with name bge-m3@Builtin and type embedding not found"},
 		{name: "B5 an unknown provider", tenant: "TA", ref: "unknown@NoSuchProvider",
 			message: "Tenant Model with name unknown@NoSuchProvider and type embedding not found"},
-		{name: "B3 the model by name", tenant: "TA", ref: "jina-embeddings-v4@default@HuggingFace", ok: true},
+		{name: "B3 the model by name", tenant: "TA", ref: "jina-embeddings-v4@default@HuggingFace", ok: true,
+			patch: func(t *testing.T, db *gorm.DB, ids map[string]string) { dropLegacyRows(t, db) }},
 		{name: "B4 the tenant_model id", tenant: "TA", ref: "EMBD_TM_ID", ok: true},
 		{name: "B7 instance fallback to the only active instance", tenant: "TA", ref: "jina-embeddings-v4@HuggingFace", ok: true,
 			patch: func(t *testing.T, db *gorm.DB, ids map[string]string) {
 				setColumn(t, db, &entity.TenantModelInstance{}, ids["IA_HF"], "instance_name", "jina-runtime")
+				dropLegacyRows(t, db)
 			}},
 		{name: "B8 the owner's instance from another tenant", tenant: "TB", ref: "jina-embeddings-v4@jina-runtime@HuggingFace",
 			message: "Tenant Model with name jina-embeddings-v4@jina-runtime@HuggingFace and type embedding not found",
@@ -82,9 +92,7 @@ func TestEmbeddingAvailabilityIsTheForks(t *testing.T) {
 			message: "Tenant Model with name jina-embeddings-v4@default@HuggingFace and type embedding not found",
 			patch: func(t *testing.T, db *gorm.DB, ids map[string]string) {
 				setColumn(t, db, &entity.TenantModel{}, ids["EMBD_TM_ID"], "status", statusInactive)
-				if err := db.Where("1 = 1").Delete(&entity.TenantLLM{}).Error; err != nil {
-					t.Fatal(err)
-				}
+				dropLegacyRows(t, db)
 			}},
 		{name: "B9 the model disabled, a legacy row of that name", tenant: "TA", ref: "jina-embeddings-v4@default@HuggingFace", ok: true,
 			patch: func(t *testing.T, db *gorm.DB, ids map[string]string) {
@@ -103,6 +111,21 @@ func TestEmbeddingAvailabilityIsTheForks(t *testing.T) {
 			message: MessageInternalError,
 			patch: func(t *testing.T, db *gorm.DB, ids map[string]string) {
 				setColumn(t, db, &entity.TenantModelInstance{}, ids["IA_HF"], "extra", `{"x": "\ud800"}`)
+			}},
+		{name: "a decode site: instance extra nested past maxJSONDepth (recorded gap)", tenant: "TA", ref: "jina-embeddings-v4@default@HuggingFace",
+			message: MessageInternalError,
+			patch: func(t *testing.T, db *gorm.DB, ids map[string]string) {
+				setColumn(t, db, &entity.TenantModelInstance{}, ids["IA_HF"], "extra", strings.Repeat("[", maxJSONDepth+2)+strings.Repeat("]", maxJSONDepth+2))
+			}},
+		{name: "a decode site: api_key nested past maxJSONDepth (recorded gap)", tenant: "TA", ref: "jina-embeddings-v4@default@HuggingFace",
+			message: MessageInternalError,
+			patch: func(t *testing.T, db *gorm.DB, ids map[string]string) {
+				setColumn(t, db, &entity.TenantModelInstance{}, ids["IA_HF"], "api_key", strings.Repeat("[", maxJSONDepth+2)+strings.Repeat("]", maxJSONDepth+2))
+			}},
+		{name: "a decode site: api_key not UTF-8 (recorded gap)", tenant: "TA", ref: "jina-embeddings-v4@default@HuggingFace",
+			message: MessageInternalError,
+			patch: func(t *testing.T, db *gorm.DB, ids map[string]string) {
+				setColumn(t, db, &entity.TenantModelInstance{}, ids["IA_HF"], "api_key", string([]byte{0xff, 0xfe}))
 			}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
