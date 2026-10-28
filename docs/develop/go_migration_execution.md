@@ -147,6 +147,14 @@ in the merged run. Open: F-Q-10 (design reviewed; registry `registry.go:184-186`
 paid turns 309-724 s against the 900 s turn deadline, `w2a/paid/step1_findings.md:126-134`), the form slice, the
 gateway's TOC stamp admission (now unreachable), then W6 f3. Handover `handover_r36_3b_rest.md`.
 
+**Deploy 2026-10-28 07:42 UTC (3b on r35 binary).** Preflight: `ingestion_task` COMPLETED 116 / FAILED 9 / STOPPED 2,
+0 RUNNING. Backup `ragflow-go-lab/backups/ragflow_go_20261028_pre_r36_deploy.sql.gz` (dump completed); previous binary
+kept as `build/bin/ragflow_server.52390.bak`. `build-rc2/bin/ragflow_server` (sha256 `acac8edc…`, built after the last
+Go source commit `ce73d16d7`; F-T-2 changed only a Go test) copied into `build/bin`; `--api/--admin/--ingestor --help`
+print usage inside `ragflow-go-lab-app:local` (the host glibc is too old to run it). api, admin, ingestor recreated
+(`--no-deps --pull never --force-recreate`). Smoke: 4 workers ready; TCM 9.9 s, Psychology 3.9 s, music 1.4 s, 30
+chunks each, code 0; TCM reranked 17.8 s, top 0.8947/0.8406/0.8359 (as r34/r35); log scan 0 in all three services.
+
 **Checkpoint 2026-10-27 (r35) — fork inv-207 + inv-208 re-vendored and deployed; vendor at fork `9b5b74784`.**
 D23: r35 before the 3b slices (production deployed both at 13:31 UTC). Enumeration `audits/vision_critical_path_20261018/
 revendor_r35_enumeration.md` (codex r1 ready after fixes, applied), evidence `revendor_r35.md`, diff review r1 SHIP WITH
