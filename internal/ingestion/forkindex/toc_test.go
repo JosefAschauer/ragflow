@@ -2,7 +2,6 @@ package forkindex
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"math"
 	"net/http"
@@ -266,7 +265,7 @@ func TestTOCPointIsAdmittedOnceAndReUpsertsAreIdentical(t *testing.T) {
 	if code := h.upsertText(t, toc); code != 200 {
 		t.Fatal(code)
 	}
-	changed := tocPointFor(t, source, content, func(p map[string]any) { payloadOf(p)[provenanceKey] = provenance("ocr") })
+	changed := tocPointFor(t, source, content, setSparse(map[string]any{"indices": []any{0, 9}, "values": []any{1.6931471805599454, 3.5}}))
 	if code := h.upsertText(t, changed); code/100 == 2 {
 		t.Fatal("a re-upsert of the TOC id with another payload was admitted")
 	}
@@ -338,28 +337,10 @@ func TestTOCPointRefusals(t *testing.T) {
 			}
 			p["vector"] = textPoint("c1", func(q map[string]any) { q["vector"].(map[string]any)["dense"] = []any{9.0, 9.0, 9.0} })["vector"]
 		}, "equals no admitted canonical row"},
-		"provenance malformed kind": {func(p map[string]any) { payloadOf(p)[provenanceKey] = provenance("other") }, "shape"},
-		"provenance extra key":      {func(p map[string]any) { s := provenance("ocr"); s["x"] = 1; payloadOf(p)[provenanceKey] = s }, "shape"},
-		"provenance negative count": {func(p map[string]any) {
-			s := provenance("ocr")
-			s["visible_glyphs"] = -1
-			payloadOf(p)[provenanceKey] = s
-		}, "shape"},
-		"provenance version 2": {func(p map[string]any) { s := provenance("ocr"); s["version"] = 2; payloadOf(p)[provenanceKey] = s }, "shape"},
-		"provenance unresolved text": {func(p map[string]any) {
-			s := provenance("ocr")
-			s["unresolved"] = "no"
-			payloadOf(p)[provenanceKey] = s
-		}, "shape"},
-		"provenance not an object": {func(p map[string]any) { payloadOf(p)[provenanceKey] = "native" }, "shape"},
-		"provenance missing key":   {func(p map[string]any) { s := provenance("ocr"); delete(s, "version"); payloadOf(p)[provenanceKey] = s }, "shape"},
-		"provenance counts a float": {func(p map[string]any) {
-			s := provenance("ocr")
-			s["source_images"] = 1.5
-			payloadOf(p)[provenanceKey] = s
-		}, "shape"},
-		"provenance version a string": {func(p map[string]any) { s := provenance("ocr"); s["version"] = "1"; payloadOf(p)[provenanceKey] = s }, "shape"},
-		"provenance null":             {func(p map[string]any) { payloadOf(p)[provenanceKey] = nil }, "shape"},
+		"provenance present":        {func(p map[string]any) { payloadOf(p)[provenanceKey] = provenance("ocr") }, "carries source_region_provenance"},
+		"provenance null":           {func(p map[string]any) { payloadOf(p)[provenanceKey] = nil }, "carries source_region_provenance"},
+		"provenance empty object":   {func(p map[string]any) { payloadOf(p)[provenanceKey] = map[string]any{} }, "carries source_region_provenance"},
+		"provenance empty string":   {func(p map[string]any) { payloadOf(p)[provenanceKey] = "" }, "carries source_region_provenance"},
 		"content not json":            {contentOf("not json"), "content"},
 		"content not a list":          {contentOf(`{"level":"1","title":"t"}`), "content"},
 		"content empty list":          {contentOf(`[]`), "content"},
@@ -550,7 +531,7 @@ func TestTOCPointMatchesAnyOfManyAdmittedCopies(t *testing.T) {
 }
 
 // Evidence of a body that is refused as a whole is not kept: a later point that
-// fails leaves no canonical digest, no region stamp and no admitted TOC id.
+// fails leaves no canonical digest and no admitted TOC id.
 func TestRefusedBodiesLeaveNoTOCEvidence(t *testing.T) {
 	// A canonical point followed by a refused point.
 	h := tocHarness(t)
@@ -592,182 +573,6 @@ func TestRefusedBodiesLeaveNoTOCEvidence(t *testing.T) {
 	h = tocHarness(t)
 	if code := h.upsertText(t, variant, tocPointFor(t, variant, tocContent(tocSource), nil)); code != 200 {
 		t.Fatalf("canonical point and its TOC in one body: %v", h.gateway.Refusal())
-	}
-}
-
-// The vision step may have stamped the source chunk before the TOC thread copied it.
-func TestTOCProvenanceMayBePresentOrAbsentButNeverOffShape(t *testing.T) {
-	h := tocHarness(t)
-	source := textPoint(tocSource, nil)
-	absent := tocPointFor(t, source, tocContent(tocSource), nil)
-	if code := h.upsertText(t, absent); code != 200 {
-		t.Fatalf("absent provenance: %v", h.gateway.Refusal())
-	}
-	for _, kind := range []string{"native", "mixed", "ocr", "unknown"} {
-		h := tocHarness(t)
-		present := tocPointFor(t, source, tocContent(tocSource), func(p map[string]any) { payloadOf(p)[provenanceKey] = provenance(kind) })
-		if code := h.upsertText(t, present); code != 200 {
-			t.Errorf("%s provenance without a region unit: %v", kind, h.gateway.Refusal())
-		}
-	}
-}
-
-// With an ordinary region unit for the source chunk in the attempt, a stamp on
-// the TOC point equals that unit's; an absent stamp stays admitted.
-func TestTOCProvenanceEqualsTheSourceChunksRegionUnit(t *testing.T) {
-	_, _, region1, _ := unitHashes("doc1")
-	build := func(t *testing.T) (*visionHarness, map[string]any) {
-		attempt := visionAttempt("none")
-		attempt.Chunks = []Chunk{
-			{ID: "c1", ImgID: "kb1-canon1", DisplayImgID: "kb1-disp1", RegionPage: 1},
-			{ID: "c2", SourceBlocks: json.RawMessage(`[{"id":"b1","text":"t","positions":[[2,0,1,0,1],[7,0,1,0,1]]}]`)},
-		}
-		attempt.Chat = &ChatModel{Name: "chat-model", Mode: "stub", InputLimit: 1 << 20}
-		h := newVisionHarness(t, attempt)
-		source := textPoint("c1", nil)
-		for _, id := range []string{"c1", "c2"} {
-			if code := h.upsertText(t, textPoint(id, nil)); code != 200 {
-				t.Fatalf("row %s = %d %v", id, code, h.gateway.Refusal())
-			}
-		}
-		return h, source
-	}
-	region := func(stamp map[string]any) map[string]any {
-		return visionPoint(region1, func(p map[string]any) {
-			payloadOf(p)[provenanceKey] = stamp
-			payloadOf(p)["position_int"] = []any{[]any{3, 10, 20, 70, 80}} // the source row's positions
-		})
-	}
-	vision := func(h *visionHarness, p map[string]any) int {
-		code, _ := h.request(t, http.MethodPut, visionPoints, upsertBody(t, p))
-		return code
-	}
-	content := tocContent("c1")
-	toc := func(source map[string]any, stamp any) map[string]any {
-		return tocPointFor(t, source, content, func(p map[string]any) {
-			if stamp != nil {
-				payloadOf(p)[provenanceKey] = stamp
-			}
-		})
-	}
-
-	h, source := build(t)
-	if code := vision(h, region(provenance("ocr"))); code != 200 {
-		t.Fatalf("region unit: %v", h.gateway.Refusal())
-	}
-	if code := h.upsertText(t, toc(source, provenance("ocr"))); code != 200 {
-		t.Fatalf("equal stamp refused: %v", h.gateway.Refusal())
-	}
-
-	h, source = build(t)
-	vision(h, region(provenance("ocr")))
-	if code := h.upsertText(t, toc(source, provenance("native"))); code/100 == 2 {
-		t.Fatal("a stamp that differs from the region unit's was admitted")
-	}
-	if r := h.gateway.Refusal(); r == nil || !strings.Contains(r.Error(), "region unit") {
-		t.Fatalf("refusal = %v", r)
-	}
-
-	h, source = build(t)
-	other := provenance("ocr")
-	other["source_images"] = 2
-	vision(h, region(provenance("ocr")))
-	if code := h.upsertText(t, toc(source, other)); code/100 == 2 {
-		t.Fatal("a stamp with other counts was admitted")
-	}
-
-	// The TOC thread finished before the vision step stamped: no stamp, still admitted.
-	h, source = build(t)
-	vision(h, region(provenance("ocr")))
-	if code := h.upsertText(t, toc(source, nil)); code != 200 {
-		t.Fatalf("an absent stamp with a region unit refused: %v", h.gateway.Refusal())
-	}
-
-	// A region unit with other positions does not bind the source row's stamp; one with the same
-	// positions does, whichever chunk it belongs to (a stamp is a function of the positions).
-	for name, c := range map[string]struct {
-		positions []any
-		admitted  bool
-	}{"other positions": {[]any{[]any{2, 1, 2, 3, 4}}, true}, "same positions": {[]any{[]any{3, 10, 20, 70, 80}}, false},
-		"same positions, spelled as floats and extra values": {[]any{[]any{3.0, 10.0, 20.0, 70.0, 80.0, 99}}, false},
-		"same positions among dropped entries":               {[]any{"junk", []any{1, 2}, []any{3, 10, 20, 70, 80}}, false},
-		"no positions":                                       {[]any{}, true}} {
-		t.Run(name, func(t *testing.T) {
-			attempt := visionAttempt("none")
-			attempt.Chunks = []Chunk{
-				{ID: "c1", ImgID: "kb1-canon1", DisplayImgID: "kb1-disp1", RegionPage: 1},
-				{ID: "c4", ImgID: "kb1-canon4", RegionPage: 2},
-			}
-			attempt.Chat = &ChatModel{Name: "chat-model", Mode: "stub", InputLimit: 1 << 20}
-			attempt.Objects = [][2]string{{"kb1", "canon1"}, {"kb1", "canon4"}}
-			attempt.ObjectKeys = attempt.Objects
-			h := newVisionHarness(t, attempt)
-			for _, id := range []string{"c1", "c4"} {
-				if code := h.upsertText(t, textPoint(id, nil)); code != 200 {
-					t.Fatalf("row %s = %d %v", id, code, h.gateway.Refusal())
-				}
-			}
-			other := visionUnitHash("vision::doc1::region::c4")
-			unit := visionPoint(other, func(p map[string]any) {
-				payload := payloadOf(p)
-				payload["page_num_int"] = []any{2}
-				payload[visionScopeField] = "region"
-				payload[visionSourceField] = []any{"c4"}
-				payload[visionRegionField] = "c4"
-				payload["img_id"] = "kb1-canon4"
-				payload["position_int"] = c.positions
-				payload[provenanceKey] = provenance("mixed")
-			})
-			if code, _ := h.request(t, http.MethodPut, visionPoints, upsertBody(t, unit)); code != 200 {
-				t.Fatalf("region unit of c4: %v", h.gateway.Refusal())
-			}
-			toc := tocPointFor(t, textPoint("c1", nil), tocContent("c1"), func(p map[string]any) { payloadOf(p)[provenanceKey] = provenance("ocr") })
-			if code := h.upsertText(t, toc); (code == 200) != c.admitted {
-				t.Fatalf("%s: code %d, refusal %v; admitted should be %v", name, code, h.gateway.Refusal(), c.admitted)
-			}
-		})
-	}
-
-	// A row without positions has no region unit of its own and is bound by none: units without
-	// positions are not recorded, and empty positions never match.
-	{
-		attempt := visionAttempt("none")
-		attempt.Chunks = []Chunk{
-			{ID: "c1", ImgID: "kb1-canon1", DisplayImgID: "kb1-disp1", RegionPage: 1},
-			{ID: "c2", SourceBlocks: json.RawMessage(`[{"id":"b1","text":"t","positions":[[2,0,1,0,1],[7,0,1,0,1]]}]`)},
-		}
-		attempt.Chat = &ChatModel{Name: "chat-model", Mode: "stub", InputLimit: 1 << 20}
-		h := newVisionHarness(t, attempt)
-		bare := func(id string) map[string]any {
-			return textPoint(id, func(p map[string]any) { delete(payloadOf(p), "position_int") })
-		}
-		for _, id := range []string{"c1", "c2"} {
-			if code := h.upsertText(t, bare(id)); code != 200 {
-				t.Fatalf("row %s = %d %v", id, code, h.gateway.Refusal())
-			}
-		}
-		unit := visionPoint(region1, func(p map[string]any) {
-			payloadOf(p)[provenanceKey] = provenance("mixed")
-			payloadOf(p)["position_int"] = []any{}
-		})
-		if code, _ := h.request(t, http.MethodPut, visionPoints, upsertBody(t, unit)); code != 200 {
-			t.Fatalf("region unit without positions: %v", h.gateway.Refusal())
-		}
-		toc := tocPointFor(t, bare("c1"), content, func(p map[string]any) { payloadOf(p)[provenanceKey] = provenance("ocr") })
-		if code := h.upsertText(t, toc); code != 200 {
-			t.Fatalf("a row without positions bound by a unit without positions: %v", h.gateway.Refusal())
-		}
-	}
-
-	// A page unit is not an ordinary region unit: it does not bind the source chunk's stamp.
-	h, source = build(t)
-	page1, _, _, _ := unitHashes("doc1")
-	h.putImage(t, page1)
-	if code := vision(h, visionPoint(page1, func(p map[string]any) { payloadOf(p)[provenanceKey] = provenance("unknown") })); code != 200 {
-		t.Fatalf("page unit: %v", h.gateway.Refusal())
-	}
-	if code := h.upsertText(t, toc(source, provenance("native"))); code != 200 {
-		t.Fatalf("a stamp with only a page unit refused: %v", h.gateway.Refusal())
 	}
 }
 
@@ -999,6 +804,9 @@ func TestGatewayRefusesEditedForkTOCUpserts(t *testing.T) {
 		"the title":              func(b string) string { return strings.Replace(b, `Introduction`, `Introductions`, 1) },
 		"the id (content kept)":  func(b string) string { return strings.ReplaceAll(b, forkTOCID, "0123456789abcdef") },
 		"an extra payload field": func(b string) string { return strings.Replace(b, `"toc_kwd":"toc"`, `"toc_kwd":"toc","x":1`, 1) },
+		"the vision stamp injected": func(b string) string {
+			return strings.Replace(b, `"toc_kwd":"toc"`, `"toc_kwd":"toc","source_region_provenance":{"invisible_glyphs":0,"kind":"native","source_images":0,"unresolved":false,"version":1,"visible_glyphs":12}`, 1)
+		},
 		"the sparse vector emptied": func(b string) string {
 			return regexp.MustCompile(`"sparse":\{"indices":\[[^\]]*\],"values":\[[^\]]*\]\}`).ReplaceAllString(b, `"sparse":{"indices":[],"values":[]}`)
 		},
@@ -1023,67 +831,40 @@ func TestGatewayRefusesEditedForkTOCUpserts(t *testing.T) {
 	}
 }
 
-// A vision body whose later point is refused records no region stamp: the TOC
-// point's stamp is then not compared with a unit that was never stored.
-func TestRefusedVisionBodyRecordsNoRegionStamp(t *testing.T) {
+// The fork's TOC is a snapshot taken before the vision step stamps the chunks:
+// a TOC point carrying the stamp is refused, also when it equals the stamp of
+// the source chunk's region unit, which itself stays admitted.
+func TestTOCWithTheVisionStampIsRefused(t *testing.T) {
 	_, _, region1, _ := unitHashes("doc1")
 	attempt := visionAttempt("none")
-	attempt.Chunks = []Chunk{
-		{ID: "c1", ImgID: "kb1-canon1", DisplayImgID: "kb1-disp1", RegionPage: 1},
-		{ID: "c2", SourceBlocks: json.RawMessage(`[{"id":"b1","text":"t","positions":[[2,0,1,0,1],[7,0,1,0,1]]}]`)},
-	}
+	attempt.Chunks = []Chunk{{ID: "c1", ImgID: "kb1-canon1", DisplayImgID: "kb1-disp1", RegionPage: 1}}
 	attempt.Chat = &ChatModel{Name: "chat-model", Mode: "stub", InputLimit: 1 << 20}
 	h := newVisionHarness(t, attempt)
-	for _, id := range []string{"c1", "c2"} {
-		if code := h.upsertText(t, textPoint(id, nil)); code != 200 {
-			t.Fatalf("row %s = %d %v", id, code, h.gateway.Refusal())
-		}
+	if code := h.upsertText(t, textPoint("c1", nil)); code != 200 {
+		t.Fatalf("row = %d %v", code, h.gateway.Refusal())
 	}
+	stamp := provenance("ocr")
 	region := visionPoint(region1, func(p map[string]any) {
-		payloadOf(p)[provenanceKey] = provenance("ocr")
-		payloadOf(p)["position_int"] = []any{[]any{3, 10, 20, 70, 80}}
+		payloadOf(p)[provenanceKey] = stamp
+		payloadOf(p)["position_int"] = []any{[]any{3, 10, 20, 70, 80}} // the source row's positions
 	})
-	unknown := visionPoint(region1, func(p map[string]any) { payloadOf(p)["id"] = "vision::doc1::region::nowhere" })
-	if code, _ := h.request(t, http.MethodPut, visionPoints, upsertBody(t, region, unknown)); code/100 == 2 {
-		t.Fatal("a vision body with an unknown unit was admitted")
+	if code, _ := h.request(t, http.MethodPut, visionPoints, upsertBody(t, region)); code != 200 {
+		t.Fatalf("a stamped region unit refused: %v", h.gateway.Refusal())
 	}
-	toc := tocPointFor(t, textPoint("c1", nil), tocContent("c1"), func(p map[string]any) { payloadOf(p)[provenanceKey] = provenance("native") })
-	if code := h.upsertText(t, toc); code != 200 {
-		t.Fatalf("a stamp compared with a region unit of a refused body: %v", h.gateway.Refusal())
+	stamped := tocPointFor(t, textPoint("c1", nil), tocContent("c1"), func(p map[string]any) { payloadOf(p)[provenanceKey] = stamp })
+	if code := h.upsertText(t, stamped); code/100 == 2 {
+		t.Fatal("a TOC point carrying the region unit's stamp was admitted")
 	}
-}
-
-// TestSettingsRefusedVisionBodyRecordsNoRegionStamp pins review_slice_tb R2-2:
-// a vision upsert refused or failed by the settings check (403 or 502) is not
-// forwarded, so its region stamps must not be kept as evidence.
-func TestSettingsRefusedVisionBodyRecordsNoRegionStamp(t *testing.T) {
-	for name, failure := range map[string]error{
-		"refused (403)": Verdict(errors.New("settings differ")),
-		"backend (502)": errors.New("db down"),
-	} {
-		t.Run(name, func(t *testing.T) {
-			_, _, region1, _ := unitHashes("doc1")
-			attempt := visionAttempt("none")
-			attempt.Chunks = []Chunk{{ID: "c1", ImgID: "kb1-canon1", DisplayImgID: "kb1-disp1", RegionPage: 1}}
-			attempt.Chat = &ChatModel{Name: "chat-model", Mode: "stub", InputLimit: 1 << 20}
-			h := newVisionHarness(t, attempt)
-			if code := h.upsertText(t, textPoint("c1", nil)); code != 200 {
-				t.Fatalf("row = %d %v", code, h.gateway.Refusal())
-			}
-			region := visionPoint(region1, func(p map[string]any) {
-				payloadOf(p)[provenanceKey] = provenance("ocr")
-				payloadOf(p)["position_int"] = []any{[]any{3, 10, 20, 70, 80}}
-			})
-			h.settErr = failure
-			if code, _ := h.request(t, http.MethodPut, visionPoints, upsertBody(t, region)); code/100 == 2 {
-				t.Fatal("a vision body was admitted although the settings check failed")
-			}
-			h.settErr = nil
-			toc := tocPointFor(t, textPoint("c1", nil), tocContent("c1"), func(p map[string]any) { payloadOf(p)[provenanceKey] = provenance("native") })
-			if code := h.upsertText(t, toc); code != 200 {
-				t.Fatalf("a stamp compared with a region unit the settings check stopped: %v", h.gateway.Refusal())
-			}
-		})
+	if refusal := h.gateway.Refusal(); refusal == nil || !strings.Contains(refusal.Error(), "carries source_region_provenance") {
+		t.Fatalf("refusal = %v, want the stamp reason", refusal)
+	}
+	// The production order: a stamped region unit, then the unstamped TOC.
+	unstamped := tocPointFor(t, textPoint("c1", nil), tocContent("c1"), nil)
+	if code := h.upsertText(t, unstamped); code != 200 {
+		t.Fatalf("the unstamped TOC point refused: %v", h.gateway.Refusal())
+	}
+	if h.gateway.AdmittedTOCID() != payloadOf(unstamped)["id"] {
+		t.Fatal("the unstamped TOC point was not admitted as the attempt's TOC")
 	}
 }
 

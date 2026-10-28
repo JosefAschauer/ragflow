@@ -12,12 +12,10 @@ import (
 	"reflect"
 	"sort"
 	"strconv"
-	"strings"
 
 	"github.com/cespare/xxhash/v2"
 
 	"ragflow/internal/engine/qdrant"
-	"ragflow/internal/pyvalue"
 )
 
 // The fork's TOC chunk (task_handler.py _build_toc, inserted by
@@ -76,11 +74,6 @@ type tocState struct {
 	// plus every vector but sparse. The TOC point must equal one of them under
 	// the same digest.
 	canonical map[[sha256.Size]byte]struct{}
-	// regions are the ordinary region vision units admitted so far: their
-	// normalised positions and source_region_provenance. A stamp is a function of
-	// the positions, so the TOC point's stamp must equal that of every region unit
-	// with the same positions.
-	regions []regionStamp
 	// admittedID and admitted are the one TOC point of the attempt.
 	admittedID string
 	admitted   map[string]any
@@ -91,7 +84,6 @@ type tocState struct {
 // admitted, so a refused request leaves no trace.
 type tocEvidence struct {
 	digests    [][sha256.Size]byte
-	regions    []regionStamp
 	admittedID string
 	admitted   map[string]any
 }
@@ -119,7 +111,6 @@ func (g *Gateway) commitTOC(ev *tocEvidence) error {
 	for _, digest := range ev.digests {
 		g.toc.canonical[digest] = struct{}{}
 	}
-	g.toc.regions = append(g.toc.regions, ev.regions...)
 	if ev.admittedID != "" {
 		g.toc.admittedID, g.toc.admitted = ev.admittedID, ev.admitted
 	}
@@ -135,7 +126,9 @@ func (ev *tocEvidence) recordCanonical(point map[string]any) {
 
 // tocDigest is the sha256 of a canonical serialisation of the point's payload,
 // without the five TOC overrides and the provenance stamp (which lives on the
-// fork's in-memory row only, never on a stored text point), and of its vectors
+// fork's in-memory row only, never on a stored text point; dropping it here lets
+// checkTOCPoint refuse a stamped TOC point by its own reason after this
+// comparison), and of its vectors
 // without the sparse vector (the TOC row's is re-encoded). False when the point
 // has no payload object.
 func tocDigest(point map[string]any) ([sha256.Size]byte, bool) {
@@ -285,97 +278,11 @@ func writeCanonical(h hash.Hash, value any, vector bool) {
 	}
 }
 
-// regionStamp is one admitted region unit: its positions in the fork's
-// _region_position_int form and its provenance value (nil when absent).
-type regionStamp struct {
-	positions string
-	stamp     any
-}
-
-// recordRegion notes the positions and provenance of an admitted ordinary
-// region vision unit (task_executor.py:832-872: the unit's position_int is
-// _region_position_int of its chunk).
-func (ev *tocEvidence) recordRegion(payload map[string]any) {
-	positions := regionPositions(payload["position_int"])
-	if positions == "" {
-		return
-	}
-	ev.regions = append(ev.regions, regionStamp{positions: positions, stamp: payload[provenanceKey]})
-}
-
-// regionPositions is _region_position_int rendered as a comparable key: the
-// entries of a list that are lists of at least five values whose first five
-// convert with int(); everything else is dropped, as the fork's `except
-// Exception: continue` does. "" for no positions.
-func regionPositions(value any) string {
-	list, ok := value.([]any)
-	if !ok {
-		return ""
-	}
-	var key strings.Builder
-	for _, item := range list {
-		position, ok := item.([]any)
-		if !ok || len(position) < 5 {
-			continue
-		}
-		var numbers [5]string
-		converted := true
-		for i := 0; i < 5; i++ {
-			var parsed any = position[i]
-			if n, isNumber := position[i].(json.Number); isNumber {
-				var err error
-				if parsed, err = pyvalue.JSONLoads(n.String(), jsonMaxDepth, pyvalue.SurrogatePass); err != nil {
-					converted = false
-					break
-				}
-			}
-			n, ok := pyInt(parsed)
-			if !ok {
-				converted = false
-				break
-			}
-			numbers[i] = n.String()
-		}
-		if converted {
-			key.WriteString(strings.Join(numbers[:], ",") + ";")
-		}
-	}
-	return key.String()
-}
-
 // AdmittedTOCID is the id of the TOC point this attempt admitted, or "".
 func (g *Gateway) AdmittedTOCID() string {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	return g.toc.admittedID
-}
-
-// validProvenance is the shape of region_provenance's result
-// (rag/utils/vision_provenance.py:74-103).
-func validProvenance(value any) bool {
-	stamp, err := StrictObject(value, "kind", "visible_glyphs", "invisible_glyphs", "source_images", "unresolved", "version")
-	if err != nil {
-		return false
-	}
-	switch stamp["kind"] {
-	case "native", "mixed", "ocr", "unknown":
-	default:
-		return false
-	}
-	for _, key := range []string{"visible_glyphs", "invisible_glyphs", "source_images"} {
-		n, ok := stamp[key].(json.Number)
-		if !ok {
-			return false
-		}
-		if v, err := n.Int64(); err != nil || v < 0 {
-			return false
-		}
-	}
-	if _, ok := stamp["unresolved"].(bool); !ok {
-		return false
-	}
-	version, ok := stamp["version"].(json.Number)
-	return ok && version.String() == "1"
 }
 
 // checkTOCContent admits the content the fork writes: a nonempty JSON list of
@@ -473,18 +380,11 @@ func (g *Gateway) checkTOCPoint(point map[string]any, ev *tocEvidence) error {
 	if none, err := textVectorShape(point); err != nil || none {
 		return errors.New("TOC point: vectors are not the fork's dense, sparse and text_lexical")
 	}
-	if stamp, present := payload[provenanceKey]; present {
-		if !validProvenance(stamp) {
-			return errors.New("TOC point: source_region_provenance has not the fork's shape")
-		}
-		positions := regionPositions(payload["position_int"])
-		for _, regions := range [][]regionStamp{g.toc.regions, ev.regions} {
-			for _, region := range regions {
-				if region.positions == positions && !reflect.DeepEqual(stamp, region.stamp) {
-					return errors.New("TOC point: source_region_provenance differs from the region unit with the same positions")
-				}
-			}
-		}
+	// The fork builds the TOC from a snapshot of the chunks taken before the
+	// vision step stamps them (task_handler.py _build_toc), so its TOC never
+	// carries the stamp.
+	if _, present := payload[provenanceKey]; present {
+		return errors.New("TOC point: carries source_region_provenance (the fork builds the TOC from a snapshot taken before the vision step)")
 	}
 	admittedID, admitted := g.toc.admittedID, g.toc.admitted
 	if ev.admittedID != "" {
