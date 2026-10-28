@@ -982,6 +982,11 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
         of 26,726 page points framed, counts equal to the dry run, no failure. Refused: 5,989 by the frame gate,
         8,185 without a source digest, 70 image files. Lab: run the same script on lab data after re-vendoring.
       - **B2 IMPLEMENTED** (fork `5f8f78522`, design §16.14-16.15; NOT applied, apply needs operator OK).
+        - Diff review r3/r4 (2026-10-28, codex gpt-6.1-sol): each BLOCK with one High, both fixed and pinned.
+          - fork `6d9a2cb72`: rollback now needs the vectors written ahead, not only the planned payload;
+          - fork `292e19978`: resume rolls back a journal ending in `prestep`.
+
+          The r4 fix is unreviewed by codex; the apply is held for the operator.
         - Dry run: 37 of 43 docs clean (1,140 re-cut, 1,237 off-frame cuts deleted, 544 region points minted).
         - Refused:
           - 3 undigested;
