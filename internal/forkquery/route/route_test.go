@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"math/big"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -429,6 +430,47 @@ func TestRowOrderIsPrimaryKey(t *testing.T) {
 			assertGolden(t, v.g, v.c, resp)
 			if len(v.worker.frames) == 1 {
 				assertFrame(t, v.g, v.c, v.worker.frames[0])
+			}
+		})
+	}
+}
+
+// The tenants are the fork's dict.fromkeys over get_by_ids' rows: first
+// appearance over the datasets in id order, neither the request order nor the
+// tenant sort (F-Q-10). The real registry takes the same order the frame carries.
+func TestTenantOrderIsTheForks(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		datasets []string
+		tenants  []string
+	}{
+		{"tenant B's dataset id first", []string{"KBA2", "KB2"}, []string{"TB", "TA"}},
+		{"request order reversed", []string{"KB2", "KBA2"}, []string{"TB", "TA"}},
+		{"one tenant", []string{"KBA2", "KB1"}, []string{"TA"}},
+		{"id order equals the sort", []string{"KB2", "KB1"}, []string{"TA", "TB"}},
+		{"interleaved tenants", []string{"KBA2", "KB2", "KB1"}, []string{"TA", "TB"}},
+		{"duplicated dataset id", []string{"KB2", "KBA2", "KB2"}, []string{"TB", "TA"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			v := newT1(t, "T1 text, one dataset")
+			v.worker.answer = nil
+			var registered []forkquery.Delegation
+			v.deleg.register = func(d forkquery.Delegation) { registered = append(registered, d) }
+			ids := make([]string, len(tc.datasets))
+			for i, name := range tc.datasets {
+				ids[i] = `"` + v.g.IDMap[name] + `"`
+			}
+			want := make([]string, len(tc.tenants))
+			for i, name := range tc.tenants {
+				want[i] = v.g.IDMap[name]
+			}
+			v.shell.Serve(context.Background(), Request{Method: "POST", ContentType: "application/json",
+				Body: []byte(`{"question": "q", "dataset_ids": [` + strings.Join(ids, ", ") + `]}`), UserID: v.g.IDMap["TA"]})
+			if len(registered) != 1 || len(v.worker.frames) != 1 {
+				t.Fatalf("registered %d, frames %d", len(registered), len(v.worker.frames))
+			}
+			if !reflect.DeepEqual(registered[0].TenantIDs, want) || !reflect.DeepEqual(v.worker.frames[0].TenantIDs, want) {
+				t.Errorf("registered %v, frame %v, want %v", registered[0].TenantIDs, v.worker.frames[0].TenantIDs, want)
 			}
 		})
 	}

@@ -19249,7 +19249,7 @@
    },
    "group": "success",
    "name": "T2 with equal scores across tenants (F-Q-10)",
-   "note": "equal-score hits of two tenant collections keep the request's tenant order (F-Q-10)",
+   "note": "equal-score hits of two tenant collections keep the tenant order (F-Q-10)",
    "request": {
     "authenticated": true,
     "body": {
@@ -19474,6 +19474,257 @@
        }
       ],
       "total": 5,
+      "total_relation": "gte",
+      "total_scope": "candidate_window"
+     }
+    }
+   }
+  },
+  {
+   "exact": true,
+   "fixture": {
+    "tenant_a2": true,
+    "tie_scores": true
+   },
+   "group": "success",
+   "name": "T2 equal scores, tenant B's dataset id first (F-Q-10)",
+   "note": "the tenants follow the datasets in id order (KB2 of tenant B sorts before KBA2 of tenant A), not the request order or the tenant sort: tenant B's equal-score hits come first (F-Q-10)",
+   "request": {
+    "authenticated": true,
+    "body": {
+     "b64": "eyJkYXRhc2V0X2lkcyI6IFsiYzBmZmVlMGZjMGZmZWUwZmMwZmZlZTBmYzBmZmVlMGYiLCAiYzBmZmVlMDJjMGZmZWUwMmMwZmZlZTAyYzBmZmVlMDIiXSwgInF1ZXN0aW9uIjogImNvbGQgaGVyYiBkZWNvY3Rpb24ifQ==",
+     "decoded": {
+      "json": {
+       "dataset_ids": [
+        "<KBA2>",
+        "<KB2>"
+       ],
+       "question": "cold herb decoction"
+      }
+     }
+    },
+    "content_type": "application/json",
+    "method": "POST",
+    "path": "/api/v1/retrieval"
+   },
+   "response": {
+    "http_status": 200,
+    "json": {
+     "code": 0,
+     "data": {
+      "aggregation_scope": "candidate_window",
+      "chunks": [
+       {
+        "artifact_boundary_json": null,
+        "artifact_group_id": "",
+        "artifact_group_region_ids": [],
+        "artifact_label": "",
+        "artifact_relation": "",
+        "artifact_relation_ver": null,
+        "content": "Tenant B note on cold herb decoction.",
+        "content_ltks": "tenant b note on cold herb decoction.",
+        "dataset_id": "<KB2>",
+        "display_image_id": "",
+        "display_positions": [],
+        "doc_type_kwd": "",
+        "document_id": "<D3>",
+        "document_keyword": "doc-c00003.pdf",
+        "id": "b1",
+        "image_id": "",
+        "important_keywords": [],
+        "modality": "text",
+        "mom_id": "",
+        "positions": [
+         [
+          7,
+          10,
+          200,
+          10,
+          60
+         ]
+        ],
+        "similarity": 0.9,
+        "source_branch": "text",
+        "source_chunk_ids_kwd": [],
+        "term_similarity": 0.9,
+        "vector_similarity": 0.9,
+        "vision_scope": ""
+       },
+       {
+        "artifact_boundary_json": null,
+        "artifact_group_id": "",
+        "artifact_group_region_ids": [],
+        "artifact_label": "",
+        "artifact_relation": "",
+        "artifact_relation_ver": null,
+        "content": "Second tenant A dataset on cold herb decoction.",
+        "content_ltks": "second tenant a dataset on cold herb decoction.",
+        "dataset_id": "<KBA2>",
+        "display_image_id": "",
+        "display_positions": [],
+        "doc_type_kwd": "",
+        "document_id": "<D4>",
+        "document_keyword": "doc-c00004.pdf",
+        "id": "a2c1",
+        "image_id": "",
+        "important_keywords": [],
+        "modality": "text",
+        "mom_id": "",
+        "positions": [
+         [
+          8,
+          10,
+          200,
+          10,
+          60
+         ]
+        ],
+        "similarity": 0.9,
+        "source_branch": "text",
+        "source_chunk_ids_kwd": [],
+        "term_similarity": 0.9,
+        "vector_similarity": 0.9,
+        "vision_scope": ""
+       }
+      ],
+      "doc_aggs": [
+       {
+        "count": 1,
+        "doc_id": "<D3>",
+        "doc_name": "doc-c00003.pdf"
+       },
+       {
+        "count": 1,
+        "doc_id": "<D4>",
+        "doc_name": "doc-c00004.pdf"
+       }
+      ],
+      "total": 2,
+      "total_relation": "gte",
+      "total_scope": "candidate_window"
+     }
+    }
+   }
+  },
+  {
+   "exact": true,
+   "fixture": {
+    "tenant_a2": true,
+    "tie_scores": true
+   },
+   "group": "success",
+   "name": "T2 equal scores, tenant B's dataset id first, request order reversed",
+   "request": {
+    "authenticated": true,
+    "body": {
+     "b64": "eyJkYXRhc2V0X2lkcyI6IFsiYzBmZmVlMDJjMGZmZWUwMmMwZmZlZTAyYzBmZmVlMDIiLCAiYzBmZmVlMGZjMGZmZWUwZmMwZmZlZTBmYzBmZmVlMGYiXSwgInF1ZXN0aW9uIjogImNvbGQgaGVyYiBkZWNvY3Rpb24ifQ==",
+     "decoded": {
+      "json": {
+       "dataset_ids": [
+        "<KB2>",
+        "<KBA2>"
+       ],
+       "question": "cold herb decoction"
+      }
+     }
+    },
+    "content_type": "application/json",
+    "method": "POST",
+    "path": "/api/v1/retrieval"
+   },
+   "response": {
+    "http_status": 200,
+    "json": {
+     "code": 0,
+     "data": {
+      "aggregation_scope": "candidate_window",
+      "chunks": [
+       {
+        "artifact_boundary_json": null,
+        "artifact_group_id": "",
+        "artifact_group_region_ids": [],
+        "artifact_label": "",
+        "artifact_relation": "",
+        "artifact_relation_ver": null,
+        "content": "Tenant B note on cold herb decoction.",
+        "content_ltks": "tenant b note on cold herb decoction.",
+        "dataset_id": "<KB2>",
+        "display_image_id": "",
+        "display_positions": [],
+        "doc_type_kwd": "",
+        "document_id": "<D3>",
+        "document_keyword": "doc-c00003.pdf",
+        "id": "b1",
+        "image_id": "",
+        "important_keywords": [],
+        "modality": "text",
+        "mom_id": "",
+        "positions": [
+         [
+          7,
+          10,
+          200,
+          10,
+          60
+         ]
+        ],
+        "similarity": 0.9,
+        "source_branch": "text",
+        "source_chunk_ids_kwd": [],
+        "term_similarity": 0.9,
+        "vector_similarity": 0.9,
+        "vision_scope": ""
+       },
+       {
+        "artifact_boundary_json": null,
+        "artifact_group_id": "",
+        "artifact_group_region_ids": [],
+        "artifact_label": "",
+        "artifact_relation": "",
+        "artifact_relation_ver": null,
+        "content": "Second tenant A dataset on cold herb decoction.",
+        "content_ltks": "second tenant a dataset on cold herb decoction.",
+        "dataset_id": "<KBA2>",
+        "display_image_id": "",
+        "display_positions": [],
+        "doc_type_kwd": "",
+        "document_id": "<D4>",
+        "document_keyword": "doc-c00004.pdf",
+        "id": "a2c1",
+        "image_id": "",
+        "important_keywords": [],
+        "modality": "text",
+        "mom_id": "",
+        "positions": [
+         [
+          8,
+          10,
+          200,
+          10,
+          60
+         ]
+        ],
+        "similarity": 0.9,
+        "source_branch": "text",
+        "source_chunk_ids_kwd": [],
+        "term_similarity": 0.9,
+        "vector_similarity": 0.9,
+        "vision_scope": ""
+       }
+      ],
+      "doc_aggs": [
+       {
+        "count": 1,
+        "doc_id": "<D3>",
+        "doc_name": "doc-c00003.pdf"
+       },
+       {
+        "count": 1,
+        "doc_id": "<D4>",
+        "doc_name": "doc-c00004.pdf"
+       }
+      ],
+      "total": 2,
       "total_relation": "gte",
       "total_scope": "candidate_window"
      }
@@ -24873,6 +25124,7 @@
   "D1": "d0c00001d0c00001d0c00001d0c00001",
   "D2": "d0c00002d0c00002d0c00002d0c00002",
   "D3": "d0c00003d0c00003d0c00003d0c00003",
+  "D4": "d0c00004d0c00004d0c00004d0c00004",
   "DT": "d0c0000cd0c0000cd0c0000cd0c0000c",
   "DV": "d0c0000ad0c0000ad0c0000ad0c0000a",
   "DV2": "d0c0000bd0c0000bd0c0000bd0c0000b",
@@ -24892,6 +25144,7 @@
   "KB0": "c0ffee07c0ffee07c0ffee07c0ffee07",
   "KB1": "c0ffee01c0ffee01c0ffee01c0ffee01",
   "KB2": "c0ffee02c0ffee02c0ffee02c0ffee02",
+  "KBA2": "c0ffee0fc0ffee0fc0ffee0fc0ffee0f",
   "KBD": "c0ffee06c0ffee06c0ffee06c0ffee06",
   "KBE": "c0ffee08c0ffee08c0ffee08c0ffee08",
   "KBI": "c0ffee05c0ffee05c0ffee05c0ffee05",
@@ -24948,6 +25201,14 @@
     "status": "1",
     "tenant_embd_id": "<EMBD_TM_ID_B>",
     "tenant_id": "<TB>"
+   },
+   "<KBA2>": {
+    "embd_id": "jina-embeddings-v4@default@HuggingFace",
+    "kind": "text",
+    "permission": "me",
+    "status": "1",
+    "tenant_embd_id": "<EMBD_TM_ID>",
+    "tenant_id": "<TA>"
    },
    "<KBD>": {
     "embd_id": "jina-embeddings-v4@default@HuggingFace",
@@ -25042,6 +25303,7 @@
    "<D1>": "<KB1>",
    "<D2>": "<KB1>",
    "<D3>": "<KB2>",
+   "<D4>": "<KBA2>",
    "<DT>": "<KBT>",
    "<DV2>": "<KBV2>",
    "<DV>": "<KBV>",

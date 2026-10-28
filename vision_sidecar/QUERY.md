@@ -50,7 +50,7 @@ frames at most 64 MiB.
 
 ```json
 {"type": "retrieve", "request_id": "r-1", "token": "<gateway token, 16-512 chars [A-Za-z0-9._~+/=-]>",
- "tenant_ids": ["<sorted, distinct: the tenants of the kbs>"],
+ "tenant_ids": ["<distinct: the tenants of the kbs, first appearance over the kbs in id order>"],
  "kbs": [{"id": "…", "tenant_id": "…", "status": "1", "embd_id": "…", "tenant_embd_id": "…|int|null",
           "permission": "me|team", "parser_config": {…}, "name": "…", "language": "…", "pagerank": 0}],
  "documents": ["doc id", …] | null,
@@ -72,8 +72,9 @@ frames at most 64 MiB.
   same order. Python's string order equals MySQL's collation order for the fork's lowercase hex ids.
   Status must be `"1"`; a truthy `parser_config.tag_kb_ids` is refused (`tag_kb_ids`): the worker passes
   `rank_feature=None`, which is what `label_question` returns without tag KBs.
-- `tenant_ids` sorted (the fork's `set()` order is hash-dependent, F-Q-10): `retrieval_by_children` looks parents
-  up in the first tenant's collection.
+- `tenant_ids` distinct, in the fork's order (F-Q-10): first appearance over the kbs in id order (`dict.fromkeys`
+  over `get_by_ids`' rows); the worker checks it exactly (`tenant_order`). Equal scores across tenant collections keep
+  this order; `retrieval_by_children` looks parents up in every tenant's collection.
 - `documents` / `params.doc_ids`: the route's `doc_ids` after its checks: `null` (unrestricted) or a non-empty
   list; both fields must be equal.
 - `params` are the route's values after its validation and defaults (`question` already stripped and non-empty;

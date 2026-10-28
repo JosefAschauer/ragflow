@@ -44,9 +44,9 @@ per case; `--reverse` runs the cases in reverse order (the output keeps the decl
 depends on another. test_retrieval_goldens.py regenerates forward, reversed and under two other seeds. Output:
 sorted keys, ASCII, no timestamps; synthetic ids written as <NAME> outside the request bytes.
 Hash-dependent fork behaviour would be marked `exact: false`; no case is since fork F-Q-10 (inv-180): the tenant
-order is the request's (`dict.fromkeys`), parents are looked up in every tenant collection, and equal-score hits
-across tenant collections keep the request's tenant order (the fake scores tenant B's hits 0.01 lower so that only
-the case recording it has ties). The highlight cases are exact: the vendored synonym lookup and highlight keywords
+order is the first appearance over the datasets in id order (`dict.fromkeys` over `get_by_ids`' rows), parents are
+looked up in every tenant collection, and equal-score hits across tenant collections keep that tenant order (the fake
+scores tenant B's hits 0.01 lower so that only the cases recording it have ties). The highlight cases are exact: the vendored synonym lookup and highlight keywords
 are ordered (F-Q-20, production bug register PB-2).
 
 Run in the lab image (stdout is the JSON; the vendored code's own prints go to stderr):
@@ -106,13 +106,15 @@ KBV2 = "c0ffee0b" * 4  # vision, tenant A, another vision retrieval model (F-Q-4
 KBT = "c0ffee0c" * 4  # tag KB, tenant A
 KBS = "c0ffee0d" * 4  # text, tenant S, team
 KBV3 = "c0ffee0e" * 4  # vision, tenant A, KBV's vision model and sparse settings, its own vision_topk/vision_sparse_topk
+KBA2 = "c0ffee0f" * 4  # text, tenant A, its id sorts above KB2's (tenant B): id order differs from the tenant sort
 KB_UNKNOWN = "c0ffeeff" * 4
 D1, D2, DX = "d0c00001" * 4, "d0c00002" * 4, "d0c000ff" * 4  # KB1; DX has points but no row
 D3 = "d0c00003" * 4  # KB2
+D4 = "d0c00004" * 4  # KBA2
 DV, DV2, DT = "d0c0000a" * 4, "d0c0000b" * 4, "d0c0000c" * 4
 DVB = "d0c0000d" * 4  # KBV's second document: holds a visual-graph neighbour of DV's figures (Q1-vg)
 D_UNKNOWN = "d0c0fffe" * 4
-DOCS = {D1: KB1, D2: KB1, D3: KB2, DV: KBV, DV2: KBV2, DT: KBT, DVB: KBV}
+DOCS = {D1: KB1, D2: KB1, D3: KB2, D4: KBA2, DV: KBV, DV2: KBV2, DT: KBT, DVB: KBV}
 EMBD_REF = "jina-embeddings-v4@default@HuggingFace"
 EMBD_REF_E = "bge-m3@default@BAAI"
 RERANK_REF = "jina-reranker-m0@default@Jina"
@@ -174,11 +176,12 @@ KB_TABLE = {  # id: (tenant, permission, status, embd_id, tenant_embd_id, kind)
     KBV2: (TA, "me", "1", EMBD_REF, EMBD_TM_ID, "vision"),
     KBV3: (TA, "me", "1", EMBD_REF, EMBD_TM_ID, "vision"),
     KBT: (TA, "me", "1", EMBD_REF, EMBD_TM_ID, "text"),
+    KBA2: (TA, "me", "1", EMBD_REF, EMBD_TM_ID, "text"),
 }
 ID_NAMES = {TA: "TA", TB: "TB", TC: "TC", TI: "TI", TD: "TD", TS: "TS"}
 ID_NAMES.update({v: k for k, v in dict(KB1=KB1, KB2=KB2, KBP=KBP, KBN=KBN, KBI=KBI, KBD=KBD, KBS=KBS, KB0=KB0,
-                                       KBE=KBE, KBNE=KBNE, KBV=KBV, KBV2=KBV2, KBV3=KBV3, KBT=KBT, KB_UNKNOWN=KB_UNKNOWN, D1=D1,
-                                       D2=D2, DX=DX, D3=D3, DV=DV, DV2=DV2, DT=DT, DVB=DVB, D_UNKNOWN=D_UNKNOWN,
+                                       KBE=KBE, KBNE=KBNE, KBV=KBV, KBV2=KBV2, KBV3=KBV3, KBT=KBT, KBA2=KBA2, KB_UNKNOWN=KB_UNKNOWN,
+                                       D1=D1, D2=D2, DX=DX, D3=D3, D4=D4, DV=DV, DV2=DV2, DT=DT, DVB=DVB, D_UNKNOWN=D_UNKNOWN,
                                        PA_HF=PA_HF, PA_BAAI=PA_BAAI, PA_JINA=PA_JINA, PA_OAI=PA_OAI, PB_HF=PB_HF,
                                        PC_HF=PC_HF, IA_HF=IA_HF, IA_BAAI=IA_BAAI, IA_JINA=IA_JINA, IA_OAI=IA_OAI,
                                        IB_HF=IB_HF, IC_HF=IC_HF, EMBD_TM_ID=EMBD_TM_ID, EMBD_TM_ID_E=EMBD_TM_ID_E,
@@ -290,6 +293,8 @@ def build_store():
         a += [text_point("t1", KBT, DT, "herb tag sample cold", tag_kwd=["herb"]),
               text_point("t2", KBT, DT, "heat tag sample", tag_kwd=["heat"])]
     b += [text_point("b1", KB2, D3, "Tenant B note on cold herb decoction.")]
+    if CFG.get("tenant_a2"):
+        a.append(text_point("a2c1", KBA2, D4, "Second tenant A dataset on cold herb decoction."))
     if CFG.get("vision"):
         a += [text_point("vc1", KBV, DV, "Page one text on cold herb decoction.", page_num_int=[1]),
               text_point("vc2", KBV, DV, "Region text: figure of cold herb", artifact_group_id="vg1", page_num_int=[1]),
@@ -498,8 +503,8 @@ class FakeQdrant(BaseHTTPRequestHandler):
             for i, p in enumerate(page):
                 row = {"id": p["id"], "version": 1, "payload": p["payload"]}
                 if kind == "query":
-                    # Tenant B's hits score 0.01 lower: equal scores across tenant collections are ordered by the
-                    # fork's set() order of tenants (F-Q-10); `tie_scores` keeps them equal to record that.
+                    # Tenant B's hits score 0.01 lower: equal scores across tenant collections keep the tenant
+                    # order (first appearance over the datasets in id order, F-Q-10); `tie_scores` keeps them equal to record that.
                     lower = 0.01 if coll == "ragflow_" + TB and not CFG.get("tie_scores") else 0.0
                     row["score"] = round(0.9 - 0.05 * (i + offset) - lower, 4)
                 vectors = vectors_of(p, wv)
@@ -1455,7 +1460,13 @@ CASES = [
     case("T2 text, two datasets in two tenants (team)", "success", Q(dataset_ids=[KB1, KB2])),
     case("T2 order reversed", "success", Q(dataset_ids=[KB2, KB1])),
     case("T2 with equal scores across tenants (F-Q-10)", "success", Q(dataset_ids=[KB1, KB2]), tie_scores=True,
-         note="equal-score hits of two tenant collections keep the request's tenant order (F-Q-10)"),
+         note="equal-score hits of two tenant collections keep the tenant order (F-Q-10)"),
+    case("T2 equal scores, tenant B's dataset id first (F-Q-10)", "success", Q(dataset_ids=[KBA2, KB2]),
+         tie_scores=True, tenant_a2=True,
+         note=("the tenants follow the datasets in id order (KB2 of tenant B sorts before KBA2 of tenant A), not the "
+               "request order or the tenant sort: tenant B's equal-score hits come first (F-Q-10)")),
+    case("T2 equal scores, tenant B's dataset id first, request order reversed", "success", Q(dataset_ids=[KB2, KBA2]),
+         tie_scores=True, tenant_a2=True),
     case("T3 document_ids", "success", Q(document_ids=[D1])),
     case("T4 rerank", "success", Q(rerank_id=RERANK_REF)),
     case("T5 highlight", "success", Q(highlight=True)),

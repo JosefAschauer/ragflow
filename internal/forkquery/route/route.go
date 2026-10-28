@@ -497,7 +497,9 @@ func (s *Shell) serve(ctx context.Context, req Request) (Response, error) {
 	for i := range rows {
 		tenantIDs = append(tenantIDs, rows[i].TenantID)
 	}
-	tenantIDs = distinctSorted(tenantIDs) // the fork's set() order is hash-dependent (F-Q-10)
+	// The fork's dict.fromkeys over get_by_ids' rows: first appearance over the
+	// datasets in primary-key order (F-Q-10).
+	tenantIDs = distinctInOrder(tenantIDs)
 	kb, err := s.Store.KnowledgebaseByID(ctx, kbIDs[0])
 	if err != nil {
 		return Response{}, inTry(err)

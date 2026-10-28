@@ -164,7 +164,8 @@ def retrieve(port, rid, kbs, token=TOKEN_A, documents=None, vision=False, rerank
     p = dict(DEFAULT_PARAMS, **params)
     p["doc_ids"] = documents
     return {"type": "retrieve", "request_id": rid, "token": token,
-            "tenant_ids": sorted({row["tenant_id"] for row in rows}), "kbs": rows, "documents": documents,
+            "tenant_ids": list(dict.fromkeys(row["tenant_id"] for row in sorted(rows, key=lambda row: row["id"]))),
+            "kbs": rows, "documents": documents,
             "models": {"embedding": embedding_config(port), "vision": vision_config(port) if vision else None,
                        "sparse": dict(SPLADE) if vision else None, "rerank": rerank_config(port) if rerank else None},
             "params": p}
@@ -273,6 +274,10 @@ class RequestTests(unittest.TestCase):
 
     def test_valid_text_and_vision(self):
         self.assertIs(cq.read_request(self.frame(), self.ALLOW)["params"]["doc_ids"], None)
+        # F-Q-10: tenant B's kb sorts first by id, so tenant B comes first in either kb order.
+        for kbs in ([fg.KBA2, fg.KB2], [fg.KB2, fg.KBA2]):
+            frame = self.frame(tenant_ids=[fg.TB, fg.TA], kbs=[fg.kb_row(kb, {}) for kb in kbs])
+            self.assertEqual(cq.read_request(frame, self.ALLOW)["tenant_ids"], [fg.TB, fg.TA])
         vision = retrieve(9384, "r2", [fg.KBV], vision=True, rerank=True, documents=[fg.DV])
         self.assertEqual(cq.read_request(vision, self.ALLOW)["documents"], [fg.DV])
         vision["models"]["vision"] = {"lookup_error": "TenantModel id=7 is disabled."}
@@ -296,6 +301,8 @@ class RequestTests(unittest.TestCase):
         cases = [
             (self.frame(token="short"), "token"),
             (self.frame(tenant_ids=[fg.TB, fg.TA], kbs=[fg.kb_row(fg.KB2, {}), fg.kb_row(fg.KB1, {})]), "tenant_order"),
+            (self.frame(tenant_ids=[fg.TA, fg.TB], kbs=[fg.kb_row(fg.KB2, {}), fg.kb_row(fg.KBA2, {})]), "tenant_order"),
+            (self.frame(tenant_ids=[fg.TA, fg.TA]), "tenant_order"),
             (self.frame(tenant_ids=[fg.TA, fg.TB]), "tenant_ids"),
             (self.frame(kbs=[fg.kb_row(fg.KB1, {}), fg.kb_row(fg.KB1, {})]), "kbs"),
             (with_kb(status="0"), "kb_status"),
@@ -805,6 +812,13 @@ class QueryWorkerTests(unittest.TestCase):
                 kb = next(m for m in prefetch["filter"]["must"] if m.get("key") == "kb_id")
                 self.assertEqual(kb["match"]["any"], [fg.KB1, fg.KB2])
         self.assert_golden("T2 order reversed", self.ask([fg.KB2, fg.KB1]))
+
+    def test_t2_tenant_order_follows_the_dataset_ids(self):
+        # F-Q-10: KB2 (tenant B) sorts before KBA2 (tenant A), so tenant B's equal-score hit comes first.
+        cfg = {"tie_scores": True, "tenant_a2": True}
+        self.assert_golden("T2 equal scores, tenant B's dataset id first (F-Q-10)", self.ask([fg.KBA2, fg.KB2], cfg=cfg))
+        self.assert_golden("T2 equal scores, tenant B's dataset id first, request order reversed",
+                           self.ask([fg.KB2, fg.KBA2], cfg=cfg))
 
     def test_t3_document_ids(self):
         answer = self.ask([fg.KB1], documents=[fg.D1])
