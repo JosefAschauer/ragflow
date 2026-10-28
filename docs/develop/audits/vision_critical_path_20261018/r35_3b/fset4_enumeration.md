@@ -104,3 +104,44 @@ Enumeration only (first-shot rule: reviewed before any design or code). Sources:
   route blocks, per-case fixtures for `check_embedding`); the sampler is deterministic when `total ≤ n` (all
   offsets), which a fork-generated golden can use.
 - Deploy: no lab-data step; a sidecar change in the main checkout needs 0 RUNNING first.
+
+## Amendments after review r1 (`review_fset4_enum_r1.md`, gpt-6-astra, SHIP WITH FIXES; F1 and F15 re-checked by the main agent)
+
+1. (F1, High) The vision path runs `updateForkDatasetPass` **three** times: `fork_routes.go:379`, under the lock
+   `fork_vision_settings.go:262`, the store steps `:268-273`, then `:275` with `held`. A random-sampled guard inside
+   the pass could refuse after the vision store steps ran, which the fork never does (its guard precedes every store
+   step). The guard must run once, before any store step, outside the row-lock transaction.
+2. (F15, High; lab defect) Go accepts any `<name>@Builtin` embedding ref: `GetBuiltinEmbeddingModel`
+   (`internal/entity/models/builtin.go:172`) always returns a driver, so availability passes, and the fork PUT writes
+   `embd_id=<name>@Builtin`, `tenant_embd_id=NULL` on a dataset with chunks today. The fork refuses the ref
+   (LookupError, 102). In the lab this is the only path where `model_changed` is true. Code-read only (no PUT sent).
+3. (F2, F9, F10) Ref-shape matrix: for the three stored lab shapes Go and the fork resolve the same id
+   (`@jina-runtime@` → `371717c0…`, `@default@` → `2c388462…`, the id → itself), so `model_changed` is false in both.
+   They differ when the `default` instance is missing or for `model@provider` (the fork falls back to the sole active
+   instance, Go refuses) — API only. The selector's value is the tenant_model id, so both halves of the AND matter.
+   The fork's `resolve_model_id` raises; Go swallows the error and writes NULL (`fork_routes.go:525-528`).
+4. (F3) Rounding: the fork compares `round(mean, 6)` over unrounded sims; Go rounds each sim to 6 and the mean to 4
+   (`service/dataset/utils.go:319`): a mean of 0.89996 is refused by the fork, accepted by Go.
+5. (F4) Encoder exceptions: fork → 102 "Embedding failure. …"; Go → 500. Correction: Go's dimension-mismatch
+   message does start with "Embedding failure." (`embedding.go:137`).
+6. (F5) Cost: each of the 1 + n searches is a full scroll (256 points/page, full payloads); TCM `415b04a6…` (41,750
+   chunks) is about 980 pages per check (estimated from chunk_num). The check cannot run inside the row-lock
+   transaction.
+7. (F6) No lab fixture exercises a real model change: one embedding tenant_model per tenant, tenant_llm empty, the
+   HuggingFace / OpenAI-API-Compatible / VLLM catalogs list no embedding model, TEI off. The design needs a pass
+   fixture (a second jina-v4 instance) and a refusal fixture.
+8. (F7) The settings page sends only `:`-keyed parser_config, which the fork PUT refuses before the embedding block
+   (`errForkSettingsPage`): until the frontend gate lands, the PUT guard is reachable through the API only.
+9. (F8) Option A is not verbatim-runnable in the worker: `check_embedding` calls `resolve_model_config`, which the
+   worker denies (`DENIED_LOOKUPS`, `canonical_query.py:48-51`). Go would send the kb row, the requester-tenant
+   availability verdict and the owner-tenant resolved config; a new worker operation and delegation kind.
+   Gateway: one new text scroll shape (`must kb_id` match-any, `must_not available_int < 1`, limit 256, payload, no
+   vector, offset continuation); S17 is already admitted for this use.
+10. (F11-F14, Low) `match_mode` is the last valid sample's; `check_num ≤ 0` differs on the public route; the
+    migration back-fill cannot run on the rc2 lab DB; an instance's base_url change swaps the encoder under an
+    unchanged `embd_id` (fork has the same gap).
+
+Verified clean: §1 fork facts (Qdrant filter cite is :612-616), the missing-`available_int` case, all three lab ref
+shapes encode through the runtime `/embed` with `mode: passage`; only `UpdateForkDataset` writes the columns on a
+fork-profile row; Go's HuggingFace client posts `{"inputs"}` to `/hf-inference/models/…` behind `model-egress:18080`
+(the wrong path and payload for the runtime).
