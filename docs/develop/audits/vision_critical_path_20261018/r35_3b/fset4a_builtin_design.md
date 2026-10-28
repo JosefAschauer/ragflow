@@ -97,3 +97,27 @@ the next binary.
 
 Texts known now (vendored resolver, review): B1 "Tenant Model with name bge-m3@Builtin and type embedding not
 found", B5 "Tenant Model with name unknown@NoSuchProvider and type embedding not found".
+
+## Amendments after review r2 (`review_fset4a_design_r2.md`, gpt-6.1-sol, SHIP WITH FIXES; last round)
+
+1. (F1) Create is not update. The fork's `create_dataset` stores `tenant_embd_id` through the non-strict
+   `ensure_tenant_model_id_for_params` (`dataset_api_service.py:462`, `tenant_utils.py:32-58`: the ref when it is a
+   tenant_model id, else a legacy `tenant_llm` id, else the sentinel `0`) and the create route answers a
+   `LookupError` with **101** `str(e)` (`dataset_api.py:168-169`). **Assumption (reversible, operator to confirm):
+   option (b), a recorded deviation**: Go's create keeps storing the resolved tenant_model id (today's behaviour),
+   because a stored `0` would make a later update with another spelling of the same model `model_changed = true`;
+   create gets only the ported availability check (B1/B2, B5) and its 101/`str(e)` mapping. The id resolution and the
+   102 "Internal server error" mapping (amendment 1, B11) apply to **update only**. Whether the fork's `0` sentinel is
+   a production defect is left open (not registered).
+2. (F2) `RefuseModelConfig` is split: the serving-limit sites (https base_url, string `max_tokens`, non-string
+   profile/runtime name) → available; the decode sites (lone-surrogate escape, nesting > 256, non-UTF-8 column) get a
+   distinct error, answered "Internal server error", recorded as an unreachable gap (one cell each). The shared
+   `providerInstance` decoding is not changed (retrieval uses it).
+3. (F3) B8 and B9 expect 102 "Tenant Model with name {ref} and type embedding not found" (`resolve_model_config`
+   falls through to the legacy lookup).
+4. (F4) Pre-existing, recorded: the fork recomputes `tenant_embd_id` for an empty `embd_id` on update; Go keeps the
+   stored one (no effect on lab data). Also pre-existing: a fork create without `embd_id` stores `tenant_embd_id`
+   NULL, Go stores the tenant's id.
+
+Remaining risk (r2): F1 pre-existing in code (Go create already stores `ResolveInfo().ID`); F2 would have been a
+regression as written in r1, unreachable on lab data; F3 text only; F4 pre-existing.
