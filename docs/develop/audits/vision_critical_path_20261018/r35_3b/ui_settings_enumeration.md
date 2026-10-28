@@ -92,9 +92,36 @@ the UI components, `runIndex`, `useTranslate`.
 - `runIndex(…, 'visual_graph')` against the Go API; the VisionRetrieval model list endpoint in Go.
 - Frontend tests (`npm run test`, type-check, lint) and the wiring suite (memory: frontend↔backend wire suite).
 
-## Added (main agent, 2026-10-28)
+## Amendments after review r1 (`review_ui_settings_enum_r1.md`, gpt-6-astra, SHIP WITH FIXES)
 
-- `fork_profile` / `fork_parser_config` are answered only by the fork create and update routes
-  (`forkDatasetResponse`, `fork_routes.go:315, :354, :637`), not by the dataset list or detail GET (observed in the
-  F-SET-4a acceptance: the list answered no `fork_profile`). The UI's variant selection and form reset need the GET
-  side to carry them (a Go change in the UI slice).
+Corrections:
+- (F3) The settings save is refused twice, not sent as `{}`: the page loads the upstream `parser_config` whose keys
+  carry `:` (`UpstreamParserConfig`), which the fork update route refuses (`errForkSettingsPage`); and the body
+  carries `parser_id`, which the fork's `UpdateDatasetReq` forbids. The port must send `chunk_method` as the fork's
+  `buildDatasetUpdateRequestBody` does. (F4) A rename (`{name}`) does go through.
+- (F5) The fork body's split: vision/artifact keys at the top level of `parser_config`; `visual_graph_*`,
+  `vision_quantization`, `vision_token_pool`, `symbol_domain`, the metadata keys, `toc_extraction`,
+  `overlapped_percent`, `llm_id`, `mineru_*`, `table_column_*` under `parser_config.ext`; no top-level request `ext`.
+  The lab admits it (the sidecar validates typed keys in `ext`; Go flattens `parser_config.ext`,
+  `forksettings/parser_config.go:248-283`; pin `fork_vision_settings_test.go:347`). Open item closed.
+- The detail GET (`GetDataset`, `crud.go:315`) answers `fork_profile`/`fork_parser_config` (`forkDatasetKeys`); the
+  dataset **list** does not (my earlier note was wrong about the detail GET).
+- (F9) `symbol_domain`: schema `form-schema.ts:230`, widget `common-item.tsx:231-236`.
+- (F10) The backend picks the fork routes by engine (qdrant), not by profile: a qdrant dataset without a profile row
+  reaches `UpdateForkDataset` and fails with `errNoForkProfile` (`dao/fork_profile.go:210`); the variant rule must
+  cover it.
+
+Missing pieces the design must include:
+- (F1, backend) GET `/models` cannot list a VisionRetrieval model: `entity.ModelType` has no vision_retrieval bit
+  (128) in `HumanReadable()` / `ModelTypeFromString` (`internal/entity/types.go:15-130`); the lab
+  `model-tree-select` lacks `vision_retrieval_id` / `vision_rerank_id`.
+- (F2) The create dialog: the lab's `dataset-creating-dialog.tsx:78-107` sends `parser_id: 'general'`, which the
+  fork's `CreateDatasetReq` refuses (extra field; `general` is not a fork method; ledger `:543`). Port the fork's
+  create dialog.
+- (F6, backend) "Build now" (`runIndex(…, 'visual_graph')`) hits a retired route (`router.go:365-367`); no
+  `/symbol_maps` or corpus-coverage routes; the metadata routes exist (`router.go:394-405, 429-434`).
+- (F7) Document-level writers: the fork's chunk-method dialog (vision batch size/DPI per document), the enrichment
+  override dialog (`parser_config_reset_keys`), the reparse dialog's `enable_vision_rag`; the lab's change-parser
+  dialog sends `parser_id`/`parse_type`, which `UpdateDocumentReq` refuses.
+- (F8, backend + web) Readers: dataset badges and `useSelectedDatasetsHaveVision` (gates the chat vision panel) read
+  `parser_config.enable_vision_rag` from list items; the lab list answers no fork keys.
