@@ -91,3 +91,10 @@ the UI components, `runIndex`, `useTranslate`.
   `ext` is what the fork does (INFERRED above).
 - `runIndex(…, 'visual_graph')` against the Go API; the VisionRetrieval model list endpoint in Go.
 - Frontend tests (`npm run test`, type-check, lint) and the wiring suite (memory: frontend↔backend wire suite).
+
+## Added (main agent, 2026-10-28)
+
+- `fork_profile` / `fork_parser_config` are answered only by the fork create and update routes
+  (`forkDatasetResponse`, `fork_routes.go:315, :354, :637`), not by the dataset list or detail GET (observed in the
+  F-SET-4a acceptance: the list answered no `fork_profile`). The UI's variant selection and form reset need the GET
+  side to carry them (a Go change in the UI slice).

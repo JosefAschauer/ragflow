@@ -185,3 +185,34 @@ disconnect (pre-existing).
 9. (r2 F11) Gateway reads keep a per-read budget fixed at their start (short reads); recorded.
 10. (r2 F12) L9: bound 20 s, ticks at 15/30 s, activity at 25 s → not cut at 30 s; cut at 45 s+ only without
     activity after 25 s.
+
+## Frozen: requirements for the implementation (after r3, `review_inv199a_design_r3.md`; advisor 2026-10-28)
+
+No further design-text pass: the remaining items are mechanical and are gated by the diff review, briefed with
+r1-r3 as its checklist. These requirements override the amendments where they differ.
+
+1. **Amendment 8 is withdrawn** (no Go-side 60 s send timeout): `sendBounded` measures the wait to enqueue into a
+   32-slot channel, not socket inactivity, so it would cut a slow but receiving client that nginx keeps (r3 F6), and
+   keepalive writes bypass it (F5). Recorded: no nginx in front of the lab API; the fork's effective 60 s send bound
+   is not reproduced. A blocked send keeps today's bound (the turn context).
+2. **No zero-time sentinel** (r3 F1): the turn registers with the 3600 s fallback deadline; `bound` with
+   `idle_timeout` 0 extends it to a far-future time (`now + 100 years`); a bound > 0 extends on every frame to `now +
+   bound + keepalive interval + margin`. Every reader (purge `registry.go:163`, `lookup :270`, `Recheck :353`,
+   `Gateway.bounded gateway.go:285`) keeps its semantics; the deadline is read/written under `r.mu`.
+3. **Causes** (r3 F2): turn, stream and pool contexts are `context.WithCancelCause`; the pool answers `ErrDeadline`
+   only when `context.Cause(ctx)` is `context.DeadlineExceeded` (or the fallback cause), else propagates the cause;
+   `forkRelay` dispatches on `context.Cause(streamCtx)` with precedence client gone > gateway refused > silent >
+   drain timeout > deadline. The fallback `time.AfterFunc` cancels the turn context with a `fallbackDeadline` cause;
+   firing before `Stop()` is the deadline outcome.
+4. **`draining` values** (r3 F3): the frame carries `kind` and the terminal's values as of that moment,
+   `rerank_fallback` included (records a sibling adds during the drain are lost on a drain timeout — recorded);
+   non-stream and setup-error turns send it too; on a drain timeout Go answers from it through the same success /
+   error paths it uses for terminals. `draining` has a strict decoder and the result-frame size limit.
+5. (r3 F4, F7) `closed` is set when `draining` is written (no `alive` after it); a non-retiring bare `boundary` also
+   writes `draining`.
+6. (r3 F8) An encode failure of `draining` downgrades exactly as a terminal's does today.
+7. (r3 F9) `drain_timeout` starts at `draining` for stream and non-stream turns; the 3600 s fallback covers
+   non-stream turns that never reach it.
+8. The pool relay admits `bound`/`alive`/`draining` for the answer protocol only (not for the query, admit and
+   validate pools).
+9. Stub-model turns only; deploy sidecar + binary together, 0 RUNNING first.
