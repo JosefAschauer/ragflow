@@ -1,0 +1,85 @@
+# 3b slice inv-199a: the fork's per-unit silence bound for fork chat turns (design, 2026-10-28)
+
+From `inv199_enumeration.md` with its review r1 amendments (`review_inv199_enum_r1.md`). Split (advisor,
+2026-10-28): **199a** = the bound, the liveness frames and the outer caps; **199b** = persisting the partial answer
+on a cut (needs an in-turn cancel channel in the worker; its own enumeration). TIER complex (worker→Go wire contract).
+
+## Hard facts (verified this session)
+
+- Fork: relay `chat_api.py:178-237` (keepalive clock from the last frame sent; silence clock from the last payload
+  or liveness report; checked on keepalive ticks only; past the bound: cancel the producer, send
+  `": stream closed after producer went silent\n\n"`, end); bound `:110-151` (`max(LLM_TIMEOUT_SECONDS or 600,
+  grounding timeout) + SSE_KEEPALIVE_INTERVAL_SECONDS (15)`, grounding timeout `None` → no bound,
+  `SSE_IDLE_TIMEOUT_SECONDS` overrides, 0 disables); reporter `:153-175` (≤ 1/s, `call_soon_threadsafe`); reporters
+  `llm_service.py:619` (`@reports_liveness async_chat`), `:697, :757`, `chat_model.py` exception/back-off handlers,
+  `search.py:2629`. Stream only; non-stream unbounded. No total cap.
+- Go: one deadline `now + answer.timeout (900 s) + margin` (`forkanswer/laberror.go:224-226`, `chat_fork.go:177`)
+  bounds the delegation (`registry.go:175, :270, :353`), the gateway reads (`gateway.go:284` `bounded`), the pool
+  request (queue wait and computation; the pool SIGKILLs the process group when the context ends,
+  `worker/process.go:227-256`), the post-turn drain and every client send (`sendBounded`, `chat_session.go:1188`).
+- Pool relay `process.go:342-387`: frames must have seq 1..n; types other than `event` and the terminals are a
+  protocol failure. `forkanswer.Answerer`/`Streamer` (`contract.go:254-260`) carry events only.
+- Worker `canonical_answer.py`: `Frames` (`:719-741`) is not thread-safe; `main` reads stdin only between turns
+  (`:880-884`); the route module cannot be imported, so route code runs as reviewed copies whose digests are pinned
+  (`test_canonical_answer.RouteCopyDriftTests`). The worker's environment is exactly `fork_sidecar.env` (lab: none).
+- Keepalive (`chat_fork_stream.go:303-335`) exists for stream turns only.
+
+## Design
+
+### Worker (`vision_sidecar/canonical_answer.py`, `ANSWER.md`)
+
+1. A reviewed copy of `_sse_idle_timeout_for` / `_default_sse_idle_timeout` (`chat_api.py:110-147`) with its digest
+   pinned; it reads the worker's own environment and the dialog's `llm_setting`, so Go never re-parses either
+   (review F8, F9).
+2. After setup (the dialog is found and its model config merged, before the first `async_chat`/`rag_agent`), the
+   worker writes one `{"type": "bound", "request_id", "seq", "idle_timeout": <seconds, 0 = none>}` frame.
+3. `liveness_reporter` (vendored `common/liveness.py`) is installed around the turn with a callback that, at most
+   once per second (monotonic), schedules on the worker loop (`call_soon_threadsafe`) the write of
+   `{"type": "alive", "request_id", "seq"}`. Writes happen only on the loop thread, so they serialise with `emit`
+   (review F3). A flag set before the terminal frame is written drops any later report.
+4. Both frames consume seq numbers. `ANSWER.md`: frame table, the "bound"/"alive" rules, recorded deviations "no
+   partial persist on a cut (199b)" and "no 2 s incremental persist during a turn" (review F1).
+
+### Go
+
+5. Pool relay (`process.go`): `bound` and `alive` are admitted with their exact key sets and consume seq; they reach
+   a new activity callback. `Streamer.Stream`/`Answerer.Stream` gain it (an `onActivity func(Activity)` beside
+   `onEvent`, `Activity{IdleTimeout *time.Duration}`), as do `PoolAnswerer` and the test fakes.
+6. `forkRelay` silence clock: armed by the `bound` frame (fork: the clock starts with the producer; Go sees setup end
+   — within one keepalive of the fork); reset by every `event` and `alive`; checked on a tick every keepalive
+   interval in stream **and** non-stream turns (non-stream has no keepalive today: a tick without a send). Silent
+   ≥ bound (bound > 0) → cut: cancel the stream context with cause `errForkSilent` (the pool kills the worker as on
+   any cancel), outcome `silent`, stream: send `": stream closed after producer went silent\n\n"` and end (no
+   `data: true`, as the fork); non-stream: a coded lab failure `FailSilent` (the fork has no bound there; recorded as
+   a lab safeguard, reversible). No `FailDeadline` on this path (review F7).
+7. Outer caps (review F4, F5): `answer.timeout` becomes the outer cap, default **3600 s** (the fork's effective outer
+   bound is nginx's 3600 s client read timeout); it still bounds the delegation, gateway reads and the pool request.
+   New named bounds: queue wait for a worker `answer.queue_timeout` (default 900 s, the old turn budget); a blocked
+   client send is bounded by the silence bound when one is armed (a client that stops reading cannot hold the worker
+   past the bound), else by the outer cap; the post-turn drain keeps its current bound.
+8. A turn whose `bound` never arrives (setup failure, old worker) keeps today's behaviour under the outer cap.
+
+## Shape table (all stub-model turns; no paid call)
+
+| # | turn | expected |
+|---|---|---|
+| L1 | units each < bound, total > 900 s (fake clock) | completes, `final` |
+| L2 | one unit silent ≥ bound, stream | cut; fork comment; outcome `silent`; worker killed; no persist |
+| L3 | same, non-stream | `FailSilent` |
+| L4 | grounding timeout 0 | `idle_timeout` 0, no cut |
+| L5 | `SSE_IDLE_TIMEOUT_SECONDS` in `fork_sidecar.env` | worker sends it; 0 disables |
+| L6 | reports from a worker thread, 50 in 1 s | one `alive`; seq contiguous |
+| L7 | report after the terminal | no frame |
+| L8 | `alive`/`bound` with an extra key, wrong seq, before `bound`, second `bound` | protocol failure |
+| L9 | silence check only on ticks | a unit ending between ticks is not cut |
+| L10 | client stops reading, bound armed | send fails within the bound; worker released |
+| L11 | queue wait > queue_timeout | today's busy/deadline answer within queue_timeout |
+| L12 | worker without the change (no `bound`) | today's behaviour, outer cap |
+
+Mutants: no reset on `alive` (L1); reset on keepalive sends (L2); throttle off (L6); flag off (L7); tick-free check
+(L9); send unbounded (L10).
+
+## Deploy
+
+Sidecar and binary together (the strict relay): 0 RUNNING, DB backup, binary in place, api recreate (respawns the
+answer pool from the live mount). No lab-data step.
