@@ -238,6 +238,17 @@ Chat: lab has no vision panel or gate; lab defect: the chat settings save drops 
 probed; PUT replaces) — 19 keys on TCM; a panel-saved `vision_rerank_id` refuses every turn (`chat_fork.go:350`).
 Next: slice B design from the enumeration's seven open items.
 
+**D24 slice B designed 2026-10-29** (no code; `r35_3b/slice_b_design.md` r3, `26db704ed`; Grok reviews r1 BLOCK, 14
+findings, and r2 SHIP WITH FIXES, 6 findings, all verified and applied; re-review cap reached). Documents: the fork
+chunk-method dialog, enrichment override and reparse vision toggle for fork-profile datasets, dialog and save writer
+selected by `fork_profile` (no `pipeline_id` key). Open check closed by emulation: 116/116 stored document configs
+pass the vendored `UpdateDocumentReq` through the dialog's transform. Chat: vision panel gated on
+`fork_parser_config.enable_vision_rag`; chat-only `llm_setting` schema; the save keeps undeclared stored keys; form
+defaults filled on the web for absent keys only (no Go GET fill); Go port of the fork's vision model-pair check
+(PATCH merges, then checks). New production register entry RC-38 (`3d1a5fcf2`: `rerank_blend_alpha` 0.7 filled
+on create/GET; text-only chat "Tarot" affected). TCM chat save stays embargoed until the slice B chat pins and one
+live stub save pass. Next: implement slice B (operator go-ahead on the remaining risk in the design).
+
 **Checkpoint 2026-10-27 (r35) — fork inv-207 + inv-208 re-vendored and deployed; vendor at fork `9b5b74784`.**
 D23: r35 before the 3b slices (production deployed both at 13:31 UTC). Enumeration `audits/vision_critical_path_20261018/
 revendor_r35_enumeration.md` (codex r1 ready after fixes, applied), evidence `revendor_r35.md`, diff review r1 SHIP WITH
