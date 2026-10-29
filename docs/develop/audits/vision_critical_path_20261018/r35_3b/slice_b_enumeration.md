@@ -32,8 +32,9 @@ reviewed before a design.
   (`document_api.py:1590-1660`) does the same. The backend admits what the fork reparse dialog sends.
 - Chat: lab `PUT /chats/:id` (`router.go:331`; lab web `next-chat-service.ts:55-58`) → `updateChatREST(..., false)`
   (`chat.go:799`); with `patch=false` the request's `llm_setting` **replaces** the stored map (`chat.go:889-893`);
-  only `PATCH` (`router.go:332`) merges (`mergeJSONMap`). The fork's update shallow-merges the stored `llm_setting`
-  with the request (`chat_api.py:~1031-1035`) and fills `_DEFAULT_LLM_SETTING` (`chat_api.py:257-284`) on create and
+  only `PATCH` (`router.go:332`) merges (`mergeJSONMap`). The fork behaves the same: its PUT `update_chat`
+  (`chat_api.py:912`) stores the request's `llm_setting` as sent and only PATCH (`:1002`) merges (`:1035`) (corrected
+  after review r2); the fork fills `_DEFAULT_LLM_SETTING` (`chat_api.py:257-284`) on create and
   on every GET (`_apply_llm_setting_defaults` `:716-722`, `_build_chat_response` `:308-310`); the lab stores and
   answers `llm_setting` as sent (`chat.go:204-261, :1117`).
 - Chat vision keys reach the sidecar from the stored `dialog` row, not from the Go frame: `canonical_answer.py:554`
@@ -156,8 +157,21 @@ with codegraph for every symbol it changes.
    (`chat_api.py:560-582`; empty name → `tenant_*: None`), so a stored name is the fork shape; the lab lacks the
    `tenant_vision_grounding_id` write and the existence check. A lab null rule on `llm_setting` (RC-36 pattern) would
    refuse the fork's own `None` writes.
-7. The zod strip (+ PUT replace) drops 19 stored keys on a TCM save from the lab web. Lab-only (the fork's schema
-   carries the keys and its update merges); the slice B chat port fixes it, pinned by a Jest test of the save body.
+7. The zod strip (+ PUT replace) drops 19 stored keys on a TCM save from the lab web. The fork has the same path
+   (PUT replaces, same resolver) but its schema declares the panel keys, so it drops only the API-only keys
+   (`rerank_window`, `citation_fallback_max`, `answer_revision_enabled`, `vision_grounding_request_timeout_seconds`):
+   register RC-37 (latent, 0 of 18 production chats). The slice B chat port must keep undeclared stored keys; pin with
+   a Jest test of the save body.
+
+## Review r2 (Grok `grok-4.7`, read-only, 2026-10-29; incomplete)
+
+The run ended on an xAI 403 (team credits or monthly spending limit) before its findings table; its progress notes
+(`review_slice_b_enum_r2.md`, raw) confirmed the document path, the validator order, the
+reset-on-`pipeline_id` rule, the enrichment allowlist and override body, the ingest toggle, the lab chat replace and
+gate source, the fork model-pair normalizer and the budget-mode sidecar default, and contradicted one claim: the fork
+PUT does not merge `llm_setting`. Verified by the main agent (`chat_api.py:912-1000`, `:1035` inside `patch_chat`,
+fork `next-chat-service.ts:56-58` PUT, fork `LlmSettingFieldSchema` `next.tsx:78-110`) and applied above (hard facts,
+Open 7, RC-37). No findings table, so r2 is not a complete review.
 
 ## Amendments after review r1 (`review_slice_b_enum_r1.md`, in-model fallback: codex unavailable; SHIP WITH FIXES)
 
