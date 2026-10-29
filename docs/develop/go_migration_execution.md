@@ -228,6 +228,16 @@ save 2 no change; throwaway deleted. **Not run:** the TCM copy's save (its first
 id and `use_raptor`/`use_graphrag` true on a dataset with chunks and a vision collection; operator decision) and the
 browser pass in the dev server.
 
+**D24 slice B enumerated 2026-10-29** (no code; `86bcc7cda`, `r35_3b/slice_b_enumeration.md`, review r1
+`review_slice_b_enum_r1.md` in-model fallback (codex spend cap / token refresh), SHIP WITH FIXES, 7 findings verified
+and applied). The document list already answers the fork document config (`projectForkDocumentList`); `GET
+/documents/:id` does not. Lab change-parser save on a fork dataset is refused for every stored document (`:`-keyed
+config from `chunk_token_num`); a body with a `pipeline_id` key resets the document (fork parity). No lab enrichment
+override, no reparse vision toggle (backend admits both). 53/116 documents hold a non-default `vision_batch_size`.
+Chat: lab has no vision panel or gate; lab defect: the chat settings save drops stored `llm_setting` keys (zod strip,
+probed; PUT replaces) — 19 keys on TCM; a panel-saved `vision_rerank_id` refuses every turn (`chat_fork.go:350`).
+Next: slice B design from the enumeration's seven open items.
+
 **Checkpoint 2026-10-27 (r35) — fork inv-207 + inv-208 re-vendored and deployed; vendor at fork `9b5b74784`.**
 D23: r35 before the 3b slices (production deployed both at 13:31 UTC). Enumeration `audits/vision_critical_path_20261018/
 revendor_r35_enumeration.md` (codex r1 ready after fixes, applied), evidence `revendor_r35.md`, diff review r1 SHIP WITH
