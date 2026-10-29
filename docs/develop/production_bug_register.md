@@ -1003,6 +1003,17 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
             - four table cells are newly pinned.
 
           The N2 fix is unreviewed by a second model; the apply is held for the operator.
+
+          - **B2 APPLIED to production, 2026-10-29** (operator go; journal
+            `logs/backfill_vision_structural_20261029_apply.jsonl`):
+            - pilot `0870d1fe` verified;
+            - 29 more written;
+            - 7 failed on Qdrant's 32 MiB request limit (B2 sent one upsert per document) and rolled back by
+              themselves. Fork `6560ae859` sends the insert through the writer's `_iter_vision_insert_batches`;
+              the 7 were then re-applied.
+            - All 37 documents are `done`. A dry run afterwards plans nothing but the 6 known documents (re-parse).
+            - Snapping pilot (design §16.16): `vision_patch_snap` stays off.
+            - Lab: re-vendor the script with the batch fix.
         - Dry run: 37 of 43 docs clean (1,140 re-cut, 1,237 off-frame cuts deleted, 544 region points minted).
         - Refused:
           - 3 undigested;
