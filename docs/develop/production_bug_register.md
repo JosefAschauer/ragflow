@@ -1300,3 +1300,23 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     without alpha and assert the stored and answered `llm_setting` has no `rerank_blend_alpha`.
   - **Comparison:** none.
   - **Production status:** open.
+- **RC-39 (observed 2026-10-29 during the inv-208 re-parses; production; not fixed):** the parse executor keeps
+  Docling's layout models on the shared GPU after use, which leaves the vision encoder too little VRAM for a large
+  page.
+  - **Where:** `ragflow_test` runs with `DEVICE=cuda` (`common/misc_utils.py:237`). The common task executor loads
+    Docling onto the GPU and keeps about 7.5 GB resident between tasks. `run_vision_sidecar`'s `gc.collect()` and
+    `torch.cuda.empty_cache()` (`rag/svr/task_executor.py:1669-1675`) cannot free memory that cached models still
+    reference.
+  - **Evidence:** the GPU was at 15.7 GB before the parse (encoder 7.9, reranker 7.1, API 0.6) and at 23.4 GB during it,
+    752 MiB free.
+    - `jina-hf-runtime` logged 15 CUDA OOMs in 90 min ("Tried to allocate 830.00 MiB") and was restarted by Docker.
+    - Two copies of one 805-page book (`9a20eeb8`, `9af98282`, TCM) both failed fail-closed at pages 733–756 (encode
+      read timeout or connection reset). `f437e7c3` failed on "Connection refused" while the encoder restarted.
+    - A restart of `ragflow_test` freed the memory: 8.9 GB free afterwards.
+  - **Effect:** any large PDF parse on this card can fail closed, and a re-parse leaves the document out of retrieval
+    until it succeeds.
+  - **Workaround (applied 2026-10-29, operator):** check free VRAM before large parses; if a task executor holds it,
+    restart `ragflow_test`. Parse large documents one at a time.
+  - **Production fix (open):** release Docling's models after a parse, or give the parse executor its own GPU memory
+    budget. Pin: VRAM after a Docling parse returns to its level before the parse.
+  - **Production status:** open (workaround in use).
