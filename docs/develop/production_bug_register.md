@@ -996,8 +996,13 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
 
             Design §16.15 holds the recovery state table.
 
-          The r5 fixes are unreviewed by codex; the apply is held for the operator (6th round on the state table,
-          or the pilot).
+          - Review r6 (Grok grok-4.7; both codex profiles unavailable), checked against the §16.15 state table:
+            no cell disagrees with the code. Fork `b47b5b622`:
+            - a torn last journal line is no longer read, and is cut before the next append (N2);
+            - an orphaned `.c1` crop is recorded as Low (N1, not live; artifact GC collects it after the embargo);
+            - four table cells are newly pinned.
+
+          The N2 fix is unreviewed by a second model; the apply is held for the operator.
         - Dry run: 37 of 43 docs clean (1,140 re-cut, 1,237 off-frame cuts deleted, 544 region points minted).
         - Refused:
           - 3 undigested;
