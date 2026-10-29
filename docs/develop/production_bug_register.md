@@ -1243,3 +1243,25 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     vision-off config with those keys null.
   - **Comparison:** none.
   - **Production status:** open.
+- **RC-37 (code-read 2026-10-29 in the lab's D24 slice B enumeration; same code in production, latent: 0 of 18 active
+  production chats hold an affected key; not fixed):** a chat settings save from the web deletes every stored
+  `llm_setting` key the form schema does not declare.
+  - **Where (fork `292e19978`):** `web/src/components/llm-setting-items/next.tsx:78-110` (`LlmSettingFieldSchema`),
+    `web/src/pages/next-chats/chat/app-settings/chat-settings.tsx:62` (`zodResolver(formSchema)`), `:163` (`updateChat`,
+    PUT, `services/next-chat-service.ts:56-58`); `api/apps/restful_apis/chat_api.py:912` `update_chat` stores the
+    request's `llm_setting` as sent (`update_by_id`); only PATCH (`:1002`, merge `:1035`) merges.
+  - **Bug:** `z.object` strips undeclared keys and `zodResolver` returns the parsed values, so the PUT body's
+    `llm_setting` lacks them and replaces the stored map. Keys the backend reads that no form field declares:
+    `rerank_window` (`dialog_service.py:1542, :1861`), `citation_fallback_max` (`:3352`), `answer_revision_enabled` (`:3655`),
+    `vision_grounding_request_timeout_seconds` (`:2663`; GET fills 600 from `_DEFAULT_LLM_SETTING`, the stored row loses an
+    operator value). An API-set value silently reverts to the code default on the next web save.
+  - **Evidence:** node probe of `zodResolver` over a `z.object` with an undeclared key (lab web install, zod 3.25.76,
+    `@hookform/resolvers` 3.10.0, same pins as the fork): the key is gone from the values. Production probe
+    (read-only, `rag_flow.dialog`, `json_contains_path`, status 1): 0 of 18 chats hold any of the four keys.
+  - **Lab fix:** none yet; the lab's schema has no vision key at all, so a lab save drops 19 keys on the TCM chat. The
+    D24 slice B chat port must keep undeclared stored keys (`r35_3b/slice_b_enumeration.md`).
+  - **Production fix steps:** keep undeclared keys in the save: either `.passthrough()` on the `llm_setting` object
+    schema, or have `update_chat` merge `llm_setting` over the stored map as PATCH does. Pin: save a chat whose stored
+    `llm_setting` holds `rerank_window` and assert the PUT body (or the stored row) keeps it.
+  - **Comparison:** the lab drops more (every vision key) until slice B lands.
+  - **Production status:** open (latent).
