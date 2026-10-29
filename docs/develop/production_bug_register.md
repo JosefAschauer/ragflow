@@ -1276,3 +1276,27 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     `llm_setting` holds `rerank_window` and assert the PUT body (or the stored row) keeps it.
   - **Comparison:** the lab drops more (every vision key) until slice B lands.
   - **Production status:** open (latent).
+- **RC-38 (code-read and probed 2026-10-29 in the lab's D24 slice B design; production, 1 text-only chat affected;
+  not fixed in production, avoided in the lab):** the chat API fills `rerank_blend_alpha: 0.7` on create and on every
+  read, so the modality-aware default (inv-36: 0.7 vision, 1.0 text-only) never applies to a chat created or saved
+  through it.
+  - **Where (fork `6560ae859`):** `api/apps/restful_apis/chat_api.py:257-284` (`_DEFAULT_LLM_SETTING`,
+    `rerank_blend_alpha: 0.7` at `:267`), `_apply_llm_setting_defaults` `:716-722` (fills absent and null keys), called
+    by `_apply_chat_defaults` on create (`:788`) and by `_build_chat_response` on every response (`:308-310`);
+    `web/src/pages/next-chats/chat/app-settings/chat-settings.tsx:139-152` keeps alpha when "dirty or stored", and the
+    GET fill makes it always look stored; `api/db/services/dialog_service.py:1057-1075` (`_coerce_optional_blend_alpha`:
+    `None` = modality-aware default) and `:1548-1549` (an explicit value is used as given).
+  - **Bug:** the default the form comment and inv-36 rely on (alpha absent → 1.0 on the text-only path) is unreachable
+    for any chat created by the API or saved from the web: the stored value becomes 0.7 and the text-only path blends
+    30% of the pre-rerank score into its ranking.
+  - **Evidence:** production probe (read-only, `rag_flow.dialog`, status 1): `rerank_blend_alpha` 0.7 on 9 of 18
+    active chats, absent on 9; of the nine, "Tarot" (`8d737d04fd2911f0b935cf77d9f314da`) has no dataset with
+    `enable_vision_rag`, so it runs text-only on 0.7.
+  - **Lab fix:** none needed: the lab Go chat API stores and answers `llm_setting` as sent (no fill), and the slice B
+    design (`r35_3b/slice_b_design.md` B5) fills form defaults on the web side without alpha, so "stored" means stored.
+  - **Production fix steps:** remove `rerank_blend_alpha` from `_DEFAULT_LLM_SETTING` (or skip it in
+    `_apply_llm_setting_defaults`); then, with an operator OK, clear the stored 0.7 on chats whose operator never set it
+    (at least text-only chats such as "Tarot"; the vision chats get 0.7 from the default anyway). Pin: create a chat
+    without alpha and assert the stored and answered `llm_setting` has no `rerank_blend_alpha`.
+  - **Comparison:** none.
+  - **Production status:** open.
