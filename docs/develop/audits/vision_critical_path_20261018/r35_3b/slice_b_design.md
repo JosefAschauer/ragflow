@@ -1,4 +1,4 @@
-# D24 slice B: document dialogs and chat vision panel (design r2, 2026-10-29)
+# D24 slice B: document dialogs and chat vision panel (design r3, 2026-10-29)
 
 Enumeration `slice_b_enumeration.md` (reviews r1 in-model, r2 Grok incomplete; amendments applied). Slice A design
 `ui_settings_design.md` and its implementation (`web/src/pages/dataset/setting/fork-profile/`) are the base. TIER
@@ -63,7 +63,7 @@ New this session:
   (`use-document-request.ts:668-670`) — a reset on every fork document. Swapping the rendered dialog alone keeps it.
 - **Fork chat PATCH order:** merge stored + submitted `llm_setting` (`chat_api.py:1031-1036`), then normalize the
   merged map (`:1045`); PUT normalizes the submitted map with no merge (`:950`). Fork composite name:
-  `model_name@instance_name@provider_name` (`tenant_model_service.py:870-887`); lab `ResolveInfo` answers `Name`,
+  `model_name@instance_name@provider_name` (`api/db/joint_services/tenant_model_service.py:870-887`); lab `ResolveInfo` answers `Name`,
   `InstanceName`, `ProviderName` (`model_factory.go:204-209`).
 - **Chat test seed:** `chat_rest_update_test.go:32-78` seeds one chat model (`model-a`, type chat) only.
 
@@ -131,8 +131,10 @@ and codegraph before the first edit.
 - Reparse: port the `enable_vision_rag` checkbox and its send rule (default `prop ?? true`; sent when the prop is
   defined or the value is false); `parsing-status-cell.tsx` passes `record.parser_config.enable_vision_rag` (the
   list answers the fork config). `DocumentIngestOption`/`DocumentIngestPayload` gain `enable_vision_rag?: boolean`,
-  and so do the two inline option types on the way (`use-run-document.ts:26` `handleRunDocumentByIds`,
-  `use-document-request.ts:466` `useRunDocument`); the adapter spreads `option`, so it needs no other change. The backend admits it (`ingestVisionToggle`).
+  and so does every option type on the way from the dialog to the payload (review r2 #4): the `ReparseDialog` prop
+  type (`reparse-dialog.tsx:13-16`), `handleOperationIconClick` (`parsing-status-cell.tsx:141-145`),
+  `handleRunDocumentByIds` (`use-run-document.ts:26`), `useRunDocument` (`use-document-request.ts:466`) and
+  `runDocumentByIds` (`:569-572`); the adapter spreads `option`, so it needs no other change. The backend admits it (`ingestVisionToggle`).
 - Bulk run sends no toggle in the fork either; unchanged.
 
 ### B3. Read side (Open 3)
@@ -176,8 +178,12 @@ link dialog are unaffected.
   behaviour (budget default `fixed`, `vision_rag.py:533`; timeout absent = 600, `vision_rag.py:500-512`), so the
   timeout stays absent on purpose. Lab rows: TCM and the r34 stub hold every panel key except `vision_grounding_budget_mode`
   (default `fixed` = sidecar default, `vision_rag.py:533`); the throwaway `{}` row gets the defaults.
+- Expected unchanged save of TCM / the r34 stub (review r2 #1): PUT body = the stored 24 keys with their values, plus
+  `vision_grounding_budget_mode: "fixed"`, `tenant_vision_grounding_id: null`, `tenant_vision_rerank_id: null`; after
+  B7 the stored row has the same 24 values (grounding name unchanged), `vision_grounding_budget_mode: "fixed"`,
+  `tenant_vision_grounding_id` = the resolved row id (TCM: `2c389cc2…`) and `tenant_vision_rerank_id: null`.
 - The TCM save embargo (handover r42) lifts only after the S-pins below pass and one live save of the r34 stub
-  shows its 24 keys unchanged except `vision_grounding_budget_mode` added.
+  stores exactly that shape.
 
 ### B6. Vision panel and `vision_rerank_id` (Open 6, first half)
 
@@ -193,11 +199,15 @@ name a vision reranker (`vision_rerank`). Selecting a model clears the paired `t
 `Create` and PUT normalize the submitted `llm_setting` (PUT then replaces); PATCH first merges stored + submitted
 (`mergeJSONMap`), then normalizes the merged map (fork `:1031-1045`). So a PATCH sending only a tenant id against a
 row that stores a name re-resolves the stored name (fork behaviour). Refusal texts as the fork. Pairs: (`vision_rerank_id`, `tenant_vision_rerank_id`, `ModelTypeVisionRerank`), (`vision_grounding_id`,
-`tenant_vision_grounding_id`, `ModelTypeImage2Text`). Rules (fork): neither key → untouched; name not a string or id
-not string/int (bool excluded) → refuse; name present and empty → name `""`, id `null`; name present → `ResolveInfo`
-(id first, then composite name), refuse "`<name_field>` <name> doesn't exist" on failure, id = resolved id; id only →
-resolve by id, refuse "`<id_field>` must be a valid tenant model id", name = `Name@InstanceName@ProviderName` from
-the `ResolveInfo` answer (the fork's `get_composite_model_name_by_id` format, review r1 #10). The `_DEFAULT_RERANK_MODELS` skip applies only to type `rerank` in the fork, so not
+`tenant_vision_grounding_id`, `ModelTypeImage2Text`). Rules (fork `:558-594`): neither key → untouched; a
+non-null name that is not a string, or a non-null id that is not a string or integer (bool excluded) → refuse — an
+integer is a whole-number `float64` on PUT/PATCH (`ShouldBindJSON`, `handler/chat.go:432`) and a `json.Number` on
+create (`UseNumber`, `:159`), converted to its decimal string for the lookup (review r2 #2); name present and empty
+→ name `""`, id `null`; name present → `ResolveInfo` (id first, then composite name), refuse "`<name_field>` <name>
+doesn't exist" on failure, id = resolved id; no name and a truthy id → resolve by id, refuse "`<id_field>` must be a
+valid tenant model id", name = `Name@InstanceName@ProviderName` from the `ResolveInfo` answer (fork
+`get_composite_model_name_by_id`, review r1 #10); no name and a falsy id (`null`, `""`, `0`) → name `""`, id `null`
+without a lookup (fork `:592-594`). The `_DEFAULT_RERANK_MODELS` skip applies only to type `rerank` in the fork, so not
 here. No null rule is added to `llm_setting` (the fork writes `None`). Lab-only gap (the fork has the check), so no
 register entry.
 
@@ -209,7 +219,7 @@ register entry.
 | D2 | stored doc without `task_page_size` | dialog open | 12 (fill-if-absent) |
 | D3 | save, same method, rendered through `DatasetTable` → `ChangeParserDialog` → `onChangeParserOk` (fork dataset) | PATCH body | golden `doc_same_method`: `{chunk_method:"naive", parser_config}`; no `pipeline_id`/`parser_id`/`parse_type` key |
 | D4 | save, method `book` | PATCH body | golden `doc_book` |
-| D5 | goldens D3/D4 through `UpdateForkDocument` (fake validator), stored config with artifact keys and legacy `ext` | Go | artifact keys kept, `ext` removed, no reset for D3, reset for D4 |
+| D5 | goldens D3/D4 through `UpdateForkDocument` (fake validator); stored document `parser_id` `general`, body `chunk_method` `naive`; stored config with artifact keys, legacy `ext`, empty `pages`, no `task_page_size` | Go | artifact keys kept, legacy `ext` removed, `task_page_size` 12 written, `pages` `[[1,100000]]`, `image_context_size`/`table_context_size` from the window; no reset for D3 (the `LegacyParserID` alias), reset for D4 |
 | D6 | goldens D3/D4 with the real validator | integration | admitted |
 | D7 | detail `fork_parser_config.enable_vision_rag` true, detail `parser_config.enable_vision_rag` absent, doc flag absent | dialog | vision fields shown |
 | D7b | detail flags false/absent, doc `enable_vision_rag` true | dialog | shown |
@@ -230,7 +240,7 @@ register entry.
 | G1 | by-ids items with `parser_config.enable_vision_rag` unset and `fork_parser_config.enable_vision_rag` true / false / absent | gate | panel shown / hidden / hidden |
 | G2 | form `kb_ids` empty, `dataset_ids` set | gate | reads `dataset_ids` |
 | G3 | `dataset_ids` = one vision + one text dataset | gate | shown |
-| S1 | `ChatSettings` rendered with the real `zodResolver` and a TCM-shaped `useFetchChat` payload (24 keys + `rerank_window` etc.), save unchanged | PUT body | every stored key present with its value; `vision_grounding_budget_mode` added; no `vision_grounding_request_timeout_seconds` added |
+| S1 | `ChatSettings` rendered with the real `zodResolver` and a TCM-shaped `useFetchChat` payload (24 keys + `rerank_window` etc.), save unchanged | PUT body | exactly the stored keys with their values plus `vision_grounding_budget_mode: "fixed"`, `tenant_vision_grounding_id: null`, `tenant_vision_rerank_id: null` (B5); no other key added |
 | S1b | chat A (stored `tenant_vision_grounding_id` "x") then chat B (no tenant id), save B | PUT body | B's `tenant_vision_grounding_id` is not "x" |
 | S2 | stored `{}` | PUT body | form defaults, no `rerank_blend_alpha` |
 | S3 | stored alpha 0.5, untouched / absent alpha, untouched / absent, dragged to 0.6 | PUT body | 0.5 / no key / 0.6 |
@@ -246,6 +256,9 @@ register entry.
 | V4b | PUT with only an unknown `tenant_vision_grounding_id` | Go | refused, id text |
 | V5 | `vision_rerank_id` naming a seeded type-16-only rerank row | Go | refused (needs bit 256) |
 | V6 | `vision_grounding_id: 5` / `tenant_vision_grounding_id: true` | Go | refused, type texts |
+| V6b | PATCH `tenant_vision_grounding_id: null` (no name) / `""` | Go | name `""`, id `null`, no lookup |
+| V6c | numeric id of a seeded row: PUT (`float64`) and create (`json.Number`) | Go | admitted, name filled |
+| V1b | unchanged TCM-shaped PUT from S1 | Go | grounding name unchanged, tenant grounding id = resolved row, tenant rerank id `null` |
 | V7 | PATCH without the pair keys, stored pair valid | Go | stored pair unchanged |
 | V8 | `llm_setting` absent | Go | no lookup |
 | V9 | PATCH sending only `tenant_vision_grounding_id` = row B against a stored `vision_grounding_id` naming row A | Go | merged then normalized: stored name wins, tenant id = A (fork order) |
@@ -269,10 +282,11 @@ id-only branch (V4a), type bit not checked (V5), empty name not nulling the id (
   `llm-setting-items/__tests__/next.test.ts` vision keys against `ChatLlmSettingFieldSchema`.
 - Go: `bash build.sh --test ./internal/service/... ./internal/forksettings/...`, integration tier for D6, help per
   mode after the build. Web: `npm run test`, `type-check`, `lint`, `npx oxfmt --check` on changed files, `build`.
-- Live (lab, after deploy, no LLM turn): open the dialog on a throwaway-dataset document and save unchanged (admitted,
-  `fork_document_config` unchanged except dropped legacy `ext`), toggle reparse vision off on a throwaway document
-  (row false), override INHERIT (keys absent), save the r34 stub chat unchanged (24 keys kept), then an unknown
-  grounding name (refused). TCM chat: no save until those pass (B5).
+- Live (lab, after deploy, no LLM turn): open the dialog on a throwaway-dataset document and save unchanged (admitted, no
+  reset; `fork_document_config` changes only as D5: legacy `ext` removed, absent dialog defaults written, empty pages
+  → `[[1,100000]]`, context sizes from the window — the fork dialog's own submit, review r2 #3), toggle reparse vision
+  off on a throwaway document (row false), override INHERIT (keys absent), save the r34 stub chat unchanged (stored
+  shape as B5), then an unknown grounding name (refused). TCM chat: no save until those pass (B5).
 
 ## Deferred (reach evidence)
 
@@ -300,3 +314,24 @@ id-only branch (V4a), type bit not checked (V5), empty name not nulling the id (
 | 12 | Applied: nine `Create` tests |
 | 13 | Applied: reach list corrected |
 | 14 | Applied: two inline option types widen; P4 |
+
+## Review r2 dispositions (`review_slice_b_design_r2.md`, Grok `grok-4.7`, SHIP WITH FIXES; cap reached)
+
+All six verified by the main agent (`handler/chat.go:159, :432`; fork `chat_api.py:558-594`) and applied (r3):
+
+| # | Disposition |
+|---|---|
+| 1 | Applied: B5 states the exact PUT body and stored shape of an unchanged TCM/stub save (tenant ids); embargo and S1 point at it; V1b |
+| 2 | Applied: B7 falsy id-only clear without lookup, JSON null as absent, whole-number `float64`/`json.Number` ids; V6b, V6c |
+| 3 | Applied: live check and D5 expect the fork dialog's writes (defaults, pages, context sizes, `ext` removal) |
+| 4 | Applied: B2 lists every option type from the dialog to the payload |
+| 5 | Applied: D5 stores `general`, sends `naive` (pins the `LegacyParserID` alias) |
+| 6 | Applied: citation path |
+
+Remaining risk (after r2; re-review cap reached, operator decides):
+- Every PATCH with `llm_setting` re-resolves a stored vision name, so a temperature-only PATCH fails once that model
+  row is gone — introduced by porting the fork order (fork behaviour).
+- Chat switch keeps schema keys without a reset default (`thinking`, `parameter`) — pre-existing RHF `reset`
+  behaviour; S1b pins only the tenant ids. Not fixed here (bug register candidate if observed).
+- The open check (116/116 admitted) is an emulation of the TS transform; the D-goldens pin the real one.
+- RC-38 holds (production, fork-side fix only; operator applies production changes).
