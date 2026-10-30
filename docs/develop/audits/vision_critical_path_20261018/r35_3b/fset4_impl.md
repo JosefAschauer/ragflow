@@ -40,7 +40,8 @@ and the fork config on the fork PUT; its three call sites all carry the verdict.
 | `4e480b6a2` | handler fork branch of `CheckEmbedding` (`handler/fork_embedding_check.go`), deadline lift on the check route and the fork PUT, `server/api` wiring (pool, endpoints, budget, `readForkModelKey`) |
 | `ee46afab2` | `canonical_query.py` dispatch + `read_check` + `Worker.embedding_check`; `QUERY.md`; `test_fork_embedding_check.py`, `harness/gen_embedding_check_golden.py`, `testdata/embedding_check_golden.json`; README module list; pyright lab include |
 | `961922215` | §6: `gen_fork_settings_golden.py` embedding-guard block + 7 cases, regenerated golden (additions only), `TestForkGuardSettingsGolden`, forksettings piece entry |
-| (this commit) | mutation-driven pin fixes, the E6 integration cell, the worker key-injection pin, this record |
+| `8e265a418` | mutation-driven pin fixes, the E6 integration cell, the worker key-injection pin, this record |
+| (next) | sidecar suite results and open items in this record |
 
 ## Shape table: cell -> pin
 
@@ -223,3 +224,41 @@ mutants (R-frame-bound, D-admission-first, D-accessible, H-deadline, A-strip) an
   (the lab's `ragflow-go-lab/build/bin/ragflow_server` is what the lab API mounts; its md5 is unchanged), linker
   `Ubuntu LLD 20.1.8`; `ragflow_server --help --api|--admin|--ingestor|--syncer` print their usage (exit 1, as the
   build README records for help).
+
+### Sidecar suite (lab image `ragflow-go-lab-app:local`, worktree sidecar, `--network none`, one module per process)
+
+```
+test_canonical_query       Ran 68 tests in 413.618s  OK
+test_fork_embedding_check  Ran 6 tests in 0.602s     OK
+test_fork_settings_golden  Ran 27 tests in 9.920s    OK
+test_vendor                Ran 22 tests in 10.284s   OK
+```
+
+Host (`python3 -B -m unittest`, Python 3.10): `test_fork_embedding_check` 6 run, 4 skipped (the golden needs 3.11+),
+`test_canonical_query.CheckFrameTests` 3 OK.
+
+Design claim (e) is now evidence: building `LLMBundle` with no `Binding` installed works in the lab image
+(`RealModelTests.test_embedding_check_constructs_the_real_model_without_a_binding` constructs the fork's own client,
+which posts the check's inputs to the configured endpoint; `QueryWorkerTests.test_w1_…` encodes through
+`LLMBundle.encode`, cl100k tokenization included, and the worker reads no store).
+
+## Open items and risks
+
+- Not reviewed yet (TIER complex, `codex-code-reviewer`). Acceptance on lab data not run (operator OK needed, design
+  "Acceptance"); nothing deployed. Sidecar and binary deploy together (new frame type).
+- R4 as pinned: an unknown dataset answers "no authorization" (the fork's `accessible` is false before `get_by_id`);
+  "Invalid Dataset ID" is reachable only for a row that vanishes between the two reads (pinned with a store that hides
+  the row).
+- The check route reuses `readForkSettingsBody`: its body bound is `validate.MaxBody` and its refusal names the
+  settings validator, where the fork's bound is `MAX_CONTENT_LENGTH` (lab deviation, as the settings routes).
+- Inherited from the design's recorded gaps: a duplicate storage id fails the whole check (`scrollChunks`; the fork
+  keeps the point); the fork's own TOCTOU between its 1 + n scrolls is not reproduced; `EmbeddingModelID` has no TEI
+  `return None`; a factory whose client ignores `base_url` (`JinaMultiVecEmbed` posts to api.jina.ai) passes the
+  `api_base` admission, then the worker's network hook denies the socket and the copy answers "Embedding failure. …"
+  (acceptance must use the factory retrieval uses).
+- `TestForkCheckRoutesOutliveTheServerDeadlines` is wall-clock based (200/300/400 ms): a flakiness risk under heavy
+  load, not a correctness risk.
+- Pre-existing and unrelated: 16 pyright errors in `test_canonical_query.py`, the 6 environmental errors of the lab
+  pyright project in a worktree, and `internal/deepdoc/native`'s offline testdata fetch in the integration tier.
+- `TestDocEngineQdrantLive` was not run against the lab's `qdrant-go` (no lab writes); it ran against a throwaway
+  instance of the same image.
