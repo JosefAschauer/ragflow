@@ -115,3 +115,28 @@ points = image chunks, retrieval returns them. Then delete the dataset.
 
 Sidecar + binary together, 0 active ingestion **before** the merge into the main checkout, api/admin/ingestor
 recreate, smoke, log scan.
+
+## Review r1 amendments (`review_design_r1.md`, Grok, SHIP WITH FIXES) — these override the sections above
+
+1. **`PageUnits` on both attempt structs** (High): `forkrun.VisionAttempt` (`runner.go:90-102`) and the gateway's
+   attempt (`forkindex/gateway.go:115-118`), copied in `newGateway` (`sidecar.go:345-352`). The zero value must not
+   weaken a PDF: the field is set explicitly by `visionAttempt` (`runner.go:574`), and every existing PDF test fixture
+   that builds an attempt sets it true (`visiongateway_test.go:42`, `forkrun/vision_test.go:544`). An unclamped PDF
+   `ToPage = 100000000` with `PageUnits` true stays a span refusal (cell G5).
+2. **The document type comes from `in.Doc.Type`** (High), passed into `runOnlyChecks` and `visionAttempt`; no new
+   `PlanResult` field.
+3. **One EPUB predicate** in plan, parse reader and index reader: parser `naive`/`general`, `type == "doc"`, name ends
+   in `.epub` case-insensitively.
+4. **The span waiver and the page-id skip are both exactly `PageUnits == false`**; `PageUnits = type in {pdf, visual}`
+   (visual is not admitted in this slice, but must keep page units if a later slice admits it).
+5. **P8 split**: a docx/md/txt with vision off → `["parser:naive/<layout>"]`; with vision on and the flag off →
+   `["parser:…"]`, `vision` false; with the flag on and a valid ref → `["parser:…"]` and the vision decision the fork
+   makes (vision true, settings) — the parser refusal already stops the document; with the flag on and a legacy ref /
+   bm25 → `["parser:…", "vision:legacy_model" / "vision:sparse_mode"]`. **P10** pins `is_vision_enabled(config) and
+   _supports_vision_sidecar_indexing(task)` over type {pdf, visual, doc} × flag × enabled.
+6. **PDF regression cells** (new, existing tests kept): G5 above; R5 parse reader PDF `to_page 100001` → `task_pages`;
+   R6 parse reader PDF layout `MinerU` → `unsupported_parser_model`; I4 index reader PDF `to_page 100001` (existing pin
+   kept).
+7. **Output cap**: R7 a canonical result over `MAX_OUTPUT` → `output_limit` (pinned).
+8. Recorded (Low): the EPUB branch reaches no model and no network; a crafted OOXML embed member inside an EPUB could
+   be re-chunked and fail closed when `img2txt_id` is set (`naive.py:1190-1201`); no change in this slice.
