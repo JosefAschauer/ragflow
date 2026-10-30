@@ -435,8 +435,9 @@ class CheckFrameTests(unittest.TestCase):
         # The fork's .get() leaves absent payload keys as null; an absent point is {} (no vector, no text).
         nulls = check_sample("c2", "", [], doc_id=None, doc_name=None, page_num_int=None, position_int=None, top_int=None)
         self.assertIsNone(cq.read_check(self.frame(samples=[nulls]), self.ALLOW)["samples"][0]["doc_id"])
-        self.assertEqual(len(cq.read_check(self.frame(samples=[check_sample("c", "t", [1])] * cq.MAX_SAMPLES),
-                                           self.ALLOW)["samples"]), cq.MAX_SAMPLES)
+        # The fork's sampler draws at most 1000 (random.sample over range(min(total, 1000))).
+        self.assertEqual(len(cq.read_check(self.frame(samples=[check_sample("c", "t", [1])] * 1000),
+                                           self.ALLOW)["samples"]), 1000)
 
     def test_refusals(self):
         def with_sample(**changes):
@@ -458,7 +459,7 @@ class CheckFrameTests(unittest.TestCase):
             (with_model(model_type="rerank"), "embedding_model_config_type"),
             (with_model(api_base="http://127.0.0.1:1"), "model_endpoint"),
             (self.frame(samples={}), "embedding_check_samples"),
-            (self.frame(samples=[check_sample("c", "t", [1])] * (cq.MAX_SAMPLES + 1)), "embedding_check_samples"),
+            (self.frame(samples=[check_sample("c", "t", [1])] * 1001), "embedding_check_samples"),
             (self.frame(samples=[missing]), "embedding_check_samples"),
             (with_sample(extra=1), "embedding_check_samples"),
             (with_sample(kb_id="other"), "embedding_check_samples"),
@@ -1362,6 +1363,15 @@ class KeyWorkerTests(SingleWorker):
         self.assertEqual(named(route_body(answer["ranks"]), id_map), golden)
         self.assertEqual(self.seen(root), [("embedding", "embed-key-1"), ("rerank", "rerank-key-2"),
                                            ("vision_retrieval", "embed-key-1")])
+
+    def test_the_embedding_check_model_receives_the_embedding_key(self):
+        # F-SET-4 v2 §2 (r1 F5): the check's candidate is built as retrieve builds its embedding model, with the
+        # worker's model key (Go admits only a candidate whose stored key is that key).
+        root = self.key_dir(model="embed-key-1", rerank="rerank-key-2")
+        gateway, worker = self.run_worker("keys:" + root)
+        answer = worker.ask(check_frame(gateway.port, "k1", [check_sample("c1", "alpha", fg.vec("alpha", 2048))]), TOKEN_A, ())
+        self.assertEqual((answer["ok"], answer["check"]["status"]), (True, True), answer)
+        self.assertEqual(self.seen(root), [("embedding", "embed-key-1")])
 
     def test_an_unreadable_key_fails_the_start_before_ready(self):
         for files, code in (({"model": IsADirectoryError}, "model_key"),

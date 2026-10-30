@@ -200,7 +200,8 @@ func TestForkSamplerBuildsTheForksSampleDicts(t *testing.T) {
 		"c1": map[string]any{"id": "c1", "kb_id": "kb-f", "doc_id": "d1", "docnm_kwd": "Doc", "content_with_weight": "text",
 			"question_kwd": []any{"q?"}, "page_num_int": []any{float64(2)}, "position_int": []any{[]any{float64(2), float64(1)}},
 			"top_int": []any{float64(7)}, "available_int": float64(1), "q_3_vec": []any{0.5, float64(1), 0.25}},
-		"c3": map[string]any{"id": "c3", "kb_id": "kb-f", "content_with_weight": "", "question_kwd": []any{}},
+		// Falsy stored values take the fork's `or ""` / `or []`.
+		"c3": map[string]any{"id": "c3", "kb_id": "kb-f", "content_with_weight": float64(0), "question_kwd": false},
 	}
 	calls := useOffsets(t, func(int, int) []int { return []int{1, 2, 3} })
 	assertAnswer(t, "check", check(svc, "tenant-1", checkRef, "3"), common.CodeSuccess, "")
