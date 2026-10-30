@@ -108,7 +108,8 @@ func validateForkRequest(ctx context.Context, req validate.Request) (dump, ext m
 	return dump, ext, nil
 }
 
-// forkTruthy is Python's truth value of a decoded JSON value.
+// forkTruthy is Python's truth value of a decoded JSON value (a validator
+// dump's json.Number, a store payload's float64 or int64).
 func forkTruthy(v any) bool {
 	switch x := v.(type) {
 	case nil:
@@ -120,6 +121,10 @@ func forkTruthy(v any) bool {
 	case json.Number:
 		f, ok := new(big.Float).SetString(string(x))
 		return !ok || f.Sign() != 0
+	case float64:
+		return x != 0
+	case int64:
+		return x != 0
 	case []any:
 		return len(x) > 0
 	case map[string]any:
@@ -415,22 +420,46 @@ func (d *DatasetService) UpdateForkDataset(ctx context.Context, datasetID, tenan
 	if len(req) == 0 && len(ext) == 0 {
 		return nil, forkRefusal(common.CodeDataError, "no properties were modified")
 	}
-	data, err := d.updateForkDatasetPass(ctx, datasetID, tenantID, req, ext, nil)
-	var pending *forkVisionPending
-	if errors.As(err, &pending) {
-		return d.updateForkDatasetVision(ctx, datasetID, tenantID, req, ext, pending)
+	// The embedding guard (F-SET-4 v2 §5): a pass that changes the embedding
+	// model of a dataset with chunks stops at the guard; the check runs once
+	// per pending pair, outside any transaction and before any vision store
+	// step, and the update re-runs with its verdict.
+	var verdict *forkEmbeddingVerdict
+	for checks := 0; ; checks++ {
+		data, err := d.updateForkDatasetPass(ctx, datasetID, tenantID, req, ext, nil, verdict)
+		var pending *forkVisionPending
+		if errors.As(err, &pending) {
+			data, err = d.updateForkDatasetVision(ctx, datasetID, tenantID, req, ext, pending, verdict)
+		}
+		var embedding *forkEmbeddingPending
+		if !errors.As(err, &embedding) {
+			return data, err
+		}
+		if checks == forkEmbeddingChecks {
+			// The rows changed after each check: the verdict is keyed, Go
+			// computes none itself (review r1 F15).
+			return nil, forkRefusal(common.CodeDataError, route.MessageDatabaseFailed)
+		}
+		if r := d.forkEmbeddingGuard(ctx, datasetID, tenantID, embedding); r != nil {
+			return nil, r
+		}
+		verdict = &forkEmbeddingVerdict{embdID: embedding.embdID, tenantEmbdID: embedding.tenantEmbdID}
 	}
-	return data, err
 }
+
+// forkEmbeddingChecks bounds the embedding checks of one update.
+const forkEmbeddingChecks = 2
 
 // updateForkDatasetPass runs the update in one transaction. Without held it
 // is the update of a dataset whose vision settings do not change; when the
 // request changes one it rolls back after every refusal has answered and
 // returns *forkVisionPending. With held (the tenant index lock, the store
 // steps done) the vision decision is re-planned on the locked config and
-// must equal the one the steps were planned for.
+// must equal the one the steps were planned for. An embedding change of a
+// dataset with chunks rolls back with *forkEmbeddingPending unless verdict
+// passed the check for the same pair.
 func (d *DatasetService) updateForkDatasetPass(ctx context.Context, datasetID, tenantID string, req, ext map[string]any,
-	held *forkVisionHeld) (map[string]interface{}, error) {
+	held *forkVisionHeld, verdict *forkEmbeddingVerdict) (map[string]interface{}, error) {
 	var updated *entity.Knowledgebase
 	var linked []*dao.ConnectorDatasetListItem
 	var scheduledTaskIDs []string
@@ -570,6 +599,12 @@ func (d *DatasetService) updateForkDatasetPass(ctx context.Context, datasetID, t
 				}
 				tenantEmbdID = id
 			}
+			// update_dataset's guard (dataset_api_service.py:816-822): a model
+			// change on a dataset with chunks needs a passing check_embedding.
+			modelChanged := embdID != kb.EmbdID && tenantEmbdID != pyStrPtr(kb.TenantEmbdID)
+			if modelChanged && kb.ChunkNum > 0 && (verdict == nil || *verdict != forkEmbeddingVerdict{embdID: embdID, tenantEmbdID: tenantEmbdID}) {
+				return &forkEmbeddingPending{embdID: embdID, tenantEmbdID: tenantEmbdID, chunkNum: kb.ChunkNum}
+			}
 			updates["embd_id"] = embdID
 			updates["tenant_embd_id"] = stringPtrIfNotEmpty(tenantEmbdID)
 		}
@@ -624,6 +659,9 @@ func (d *DatasetService) updateForkDatasetPass(ctx context.Context, datasetID, t
 			return nil, routeErr
 		}
 		if signal := (*forkVisionPending)(nil); errors.As(err, &signal) {
+			return nil, signal
+		}
+		if signal := (*forkEmbeddingPending)(nil); errors.As(err, &signal) {
 			return nil, signal
 		}
 		return nil, forkRefusal(common.CodeDataError, "Database operation failed")
