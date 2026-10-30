@@ -86,3 +86,32 @@ child delimiter only for PDF names, `vendor/rag/flow/…/element_grouping.py:54-
    check (`checkRegionUnit`, `visiongateway.go:364-384`) need any change for EPUB image chunks.
 4. Whether the plan's `effective_vision_config` + `_supports_vision_sidecar_indexing` can be evaluated in plan mode
    (it imports no executor today, `9c9aa99f5` notes: "plan mode does not import the executor").
+
+## Review r1 amendments (`review_enumeration_r1.md`, Grok, READY WITH FIXES)
+
+- N1's pin is `test_canonical_plan.py:632-635` (`unit.docx`, `doc_type="doc"`, pages `(0, 100000000)`, refused
+  `["parser:naive/DeepDOC"]`, vision off); with vision on the list also carries `vision:non_pdf` (`:341`). The task
+  pages come from `new_task` in `_queue_tasks` (`task_service.py:585`, `:637-638`, `:690-691`). Citation fixes:
+  no-point success `task_executor.py:1690-1694`, the raise `:1695-1697`; vision span `runner.go:385-389`; N9 runs
+  only with a vision collection (`gateway.go:256-259`); N10 is unreachable while N3/N9 stand.
+- §1 page rule: `index + 1` holds for the three `[[ii] * 5]` tokenizers (EPUB, docx, text-like); csv/xlsx positions
+  are `(sheet_idx, row_idx, row_idx, col_min, col_max)` (`excel_parser.py:316`), page = `sheet_idx + 1`.
+- §1 EPUB imports: stdlib + PIL + `RAGFlowHtmlParser` (`bs4`, `chardet`); all present in the lab site-packages and
+  already loaded with `naive` today; `ebooklib` is not used. Other branches (docx: python-docx, pandas; csv/xlsx:
+  pandas, openpyxl; md: markdown and **remote image fetch via `requests`** `naive.py:1002-1035`; html: bs4; json:
+  stdlib; `.doc`: tika, server not checked) — see the review's table.
+- Image budget: the fork's EPUB parser silently drops images past 128 per spine item, 8 stacked per section or 32 MiB
+  raw (`epub_parser.py:52-54`, `:150-167`, `:217-218`); the lab's `ObjectCapture` fails the whole (only) range at
+  2,048 objects or 32 MiB aggregate (`canonical.py:24-26`, `:221-222`, `SideEffectDenied` is a BaseException), and the
+  result is also bounded by `MAX_OUTPUT` 64 MiB after base64 (`canonical.py:23`, `:328`). `image2id` fails closed on a
+  JPEG encode error (`base64_image.py:38`).
+- §4 answers: (1) above; (2) nothing beyond N1-N11 reads a page count, PDF split or `pages` for a non-PDF task
+  (upload stores `doc` for `.epub`, `file.go:144-152`; `forkrun` copies the type and plan range; the ledger's
+  `int64` pages hold the sentinel, and `ledgerID` hashes the bounds, `runner.go:672-674`); (3) region object reads
+  and `checkRegionUnit` need no EPUB-specific change — an image chunk with `img_id` and a 5-integer position takes
+  the PDF region path, only the window (N11) must contain each chunk's `index + 1`; (4) plan mode can evaluate the
+  fork's gate without the executor: `type in {pdf, visual}` or the effective `vision_adaptive_scope`
+  (`effective_vision_config` is pinned equal to the executor's, `test_canonical_plan.py:611-612`).
+- `figure_description` (DeepDOC + tenant `img2txt_id`) guards branches that call `VisionFigureParser` under the
+  parse-mode `LLMBundle` deny (PDF DeepDOC, docx `naive.py:1236`, markdown `:1382-1410`); the EPUB branch never calls
+  it.
