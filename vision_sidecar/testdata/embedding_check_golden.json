@@ -1,0 +1,1048 @@
+{
+ "cases": [
+  {
+   "answer": [
+    true,
+    {
+     "results": [
+      {
+       "chunk_id": "c1",
+       "cos_sim": 1.0,
+       "doc_id": "doc-1",
+       "doc_name": "Doc",
+       "vector_dim": 3,
+       "vector_field": "q_3_vec"
+      },
+      {
+       "chunk_id": "c2",
+       "cos_sim": 1.0,
+       "doc_id": "doc-1",
+       "doc_name": "Doc",
+       "vector_dim": 3,
+       "vector_field": "q_3_vec"
+      }
+     ],
+     "summary": {
+      "avg_cos_sim": 1.0,
+      "kb_id": "kb-golden",
+      "match_mode": "content_only",
+      "max_cos_sim": 1.0,
+      "min_cos_sim": 1.0,
+      "model": "jina-embeddings-v4@jina-runtime@HuggingFace",
+      "sampled": 2,
+      "valid": 2
+     }
+    }
+   ],
+   "encoder": {
+    "vectors": {
+     "Doc": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "alpha": [
+      0.2672612419124244,
+      0.5345224838248488,
+      0.8017837257372732
+     ],
+     "beta": [
+      0.9486832980505138,
+      0.31622776601683794,
+      0.0
+     ]
+    }
+   },
+   "name": "E1 compatible: every stored vector reproduced, content only",
+   "samples": [
+    {
+     "chunk_id": "c1",
+     "content_with_weight": "alpha",
+     "doc_id": "doc-1",
+     "doc_name": "Doc",
+     "kb_id": "kb-golden",
+     "page_num_int": [
+      1
+     ],
+     "position_int": [
+      [
+       1,
+       0,
+       10,
+       0,
+       10
+      ]
+     ],
+     "question_kwd": [],
+     "top_int": [
+      0
+     ],
+     "vector": [
+      0.2672612419124244,
+      0.5345224838248488,
+      0.8017837257372732
+     ],
+     "vector_dim": 3,
+     "vector_field": "q_3_vec"
+    },
+    {
+     "chunk_id": "c2",
+     "content_with_weight": "beta",
+     "doc_id": "doc-1",
+     "doc_name": "Doc",
+     "kb_id": "kb-golden",
+     "page_num_int": [
+      1
+     ],
+     "position_int": [
+      [
+       1,
+       0,
+       10,
+       0,
+       10
+      ]
+     ],
+     "question_kwd": [],
+     "top_int": [
+      0
+     ],
+     "vector": [
+      0.9486832980505138,
+      0.31622776601683794,
+      0.0
+     ],
+     "vector_dim": 3,
+     "vector_field": "q_3_vec"
+    }
+   ]
+  },
+  {
+   "answer": [
+    true,
+    {
+     "results": [
+      {
+       "chunk_id": "c1",
+       "cos_sim": 0.998877,
+       "doc_id": "doc-1",
+       "doc_name": "Doc",
+       "vector_dim": 3,
+       "vector_field": "q_3_vec"
+      }
+     ],
+     "summary": {
+      "avg_cos_sim": 0.998877,
+      "kb_id": "kb-golden",
+      "match_mode": "title+content",
+      "max_cos_sim": 0.998877,
+      "min_cos_sim": 0.998877,
+      "model": "jina-embeddings-v4@jina-runtime@HuggingFace",
+      "sampled": 1,
+      "valid": 1
+     }
+    }
+   ],
+   "encoder": {
+    "vectors": {
+     "Doc": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "alpha": [
+      0.6097107608496923,
+      0.7926239891046001,
+      0.0
+     ]
+    }
+   },
+   "name": "E1 compatible through the title mix",
+   "samples": [
+    {
+     "chunk_id": "c1",
+     "content_with_weight": "alpha",
+     "doc_id": "doc-1",
+     "doc_name": "Doc",
+     "kb_id": "kb-golden",
+     "page_num_int": [
+      1
+     ],
+     "position_int": [
+      [
+       1,
+       0,
+       10,
+       0,
+       10
+      ]
+     ],
+     "question_kwd": [],
+     "top_int": [
+      0
+     ],
+     "vector": [
+      0.7071067811865475,
+      0.7071067811865475,
+      0.0
+     ],
+     "vector_dim": 3,
+     "vector_field": "q_3_vec"
+    }
+   ]
+  },
+  {
+   "answer": [
+    "not_effective",
+    {
+     "code": 10,
+     "data": {
+      "results": [
+       {
+        "chunk_id": "c1",
+        "cos_sim": 0.0,
+        "doc_id": "doc-1",
+        "doc_name": "Doc",
+        "vector_dim": 3,
+        "vector_field": "q_3_vec"
+       },
+       {
+        "chunk_id": "c2",
+        "cos_sim": 0.0,
+        "doc_id": "doc-1",
+        "doc_name": "Doc",
+        "vector_dim": 3,
+        "vector_field": "q_3_vec"
+       }
+      ],
+      "summary": {
+       "avg_cos_sim": 0.0,
+       "kb_id": "kb-golden",
+       "match_mode": "content_only",
+       "max_cos_sim": 0.0,
+       "min_cos_sim": 0.0,
+       "model": "jina-embeddings-v4@jina-runtime@HuggingFace",
+       "sampled": 2,
+       "valid": 2
+      }
+     },
+     "message": "Embedding model switch failed: the average similarity between old and new vectors is below 0.9, indicating incompatible vector spaces."
+    }
+   ],
+   "encoder": {
+    "vectors": {
+     "Doc": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "alpha": [
+      0.0,
+      1.0,
+      0.0
+     ],
+     "beta": [
+      0.0,
+      0.0,
+      1.0
+     ]
+    }
+   },
+   "name": "E2 incompatible: not_effective with the data",
+   "samples": [
+    {
+     "chunk_id": "c1",
+     "content_with_weight": "alpha",
+     "doc_id": "doc-1",
+     "doc_name": "Doc",
+     "kb_id": "kb-golden",
+     "page_num_int": [
+      1
+     ],
+     "position_int": [
+      [
+       1,
+       0,
+       10,
+       0,
+       10
+      ]
+     ],
+     "question_kwd": [],
+     "top_int": [
+      0
+     ],
+     "vector": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "vector_dim": 3,
+     "vector_field": "q_3_vec"
+    },
+    {
+     "chunk_id": "c2",
+     "content_with_weight": "beta",
+     "doc_id": "doc-1",
+     "doc_name": "Doc",
+     "kb_id": "kb-golden",
+     "page_num_int": [
+      1
+     ],
+     "position_int": [
+      [
+       1,
+       0,
+       10,
+       0,
+       10
+      ]
+     ],
+     "question_kwd": [],
+     "top_int": [
+      0
+     ],
+     "vector": [
+      0.0,
+      1.0,
+      0.0
+     ],
+     "vector_dim": 3,
+     "vector_field": "q_3_vec"
+    }
+   ]
+  },
+  {
+   "answer": [
+    false,
+    "No embedded chunks are available to compare."
+   ],
+   "encoder": {
+    "vectors": {}
+   },
+   "name": "E3 no samples",
+   "samples": []
+  },
+  {
+   "answer": [
+    false,
+    "Embedding failure. The dimension (3) of given embedding model is different from the original (2)"
+   ],
+   "encoder": {
+    "vectors": {
+     "Doc": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "alpha": [
+      1.0,
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "name": "E4a dimension mismatch",
+   "samples": [
+    {
+     "chunk_id": "c1",
+     "content_with_weight": "alpha",
+     "doc_id": "doc-1",
+     "doc_name": "Doc",
+     "kb_id": "kb-golden",
+     "page_num_int": [
+      1
+     ],
+     "position_int": [
+      [
+       1,
+       0,
+       10,
+       0,
+       10
+      ]
+     ],
+     "question_kwd": [],
+     "top_int": [
+      0
+     ],
+     "vector": [
+      1.0,
+      0.0
+     ],
+     "vector_dim": 2,
+     "vector_field": "q_2_vec"
+    }
+   ]
+  },
+  {
+   "answer": [
+    false,
+    "Embedding failure. connection refused"
+   ],
+   "encoder": {
+    "raises": "connection refused"
+   },
+   "name": "E4b encoder raises",
+   "samples": [
+    {
+     "chunk_id": "c1",
+     "content_with_weight": "alpha",
+     "doc_id": "doc-1",
+     "doc_name": "Doc",
+     "kb_id": "kb-golden",
+     "page_num_int": [
+      1
+     ],
+     "position_int": [
+      [
+       1,
+       0,
+       10,
+       0,
+       10
+      ]
+     ],
+     "question_kwd": [],
+     "top_int": [
+      0
+     ],
+     "vector": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "vector_dim": 3,
+     "vector_field": "q_3_vec"
+    }
+   ]
+  },
+  {
+   "answer": [
+    false,
+    "No embedded chunks are available to compare."
+   ],
+   "encoder": {
+    "vectors": {}
+   },
+   "name": "E7 every sample without text or without a stored vector",
+   "samples": [
+    {
+     "chunk_id": "c1",
+     "content_with_weight": "",
+     "doc_id": "doc-1",
+     "doc_name": "Doc",
+     "kb_id": "kb-golden",
+     "page_num_int": [
+      1
+     ],
+     "position_int": [
+      [
+       1,
+       0,
+       10,
+       0,
+       10
+      ]
+     ],
+     "question_kwd": [],
+     "top_int": [
+      0
+     ],
+     "vector": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "vector_dim": 3,
+     "vector_field": "q_3_vec"
+    },
+    {
+     "chunk_id": "c2",
+     "content_with_weight": "beta",
+     "doc_id": "doc-1",
+     "doc_name": "Doc",
+     "kb_id": "kb-golden",
+     "page_num_int": [
+      1
+     ],
+     "position_int": [
+      [
+       1,
+       0,
+       10,
+       0,
+       10
+      ]
+     ],
+     "question_kwd": [],
+     "top_int": [
+      0
+     ],
+     "vector": [],
+     "vector_dim": 0,
+     "vector_field": null
+    },
+    {
+     "chunk_id": "c3",
+     "content_with_weight": "<table><tr><td></td></tr></table>",
+     "doc_id": "doc-1",
+     "doc_name": "Doc",
+     "kb_id": "kb-golden",
+     "page_num_int": [
+      1
+     ],
+     "position_int": [
+      [
+       1,
+       0,
+       10,
+       0,
+       10
+      ]
+     ],
+     "question_kwd": [],
+     "top_int": [
+      0
+     ],
+     "vector": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "vector_dim": 3,
+     "vector_field": "q_3_vec"
+    }
+   ]
+  },
+  {
+   "answer": [
+    true,
+    {
+     "results": [
+      {
+       "chunk_id": "c1",
+       "reason": "no_text"
+      },
+      {
+       "chunk_id": "c2",
+       "cos_sim": 1.0,
+       "doc_id": "doc-1",
+       "doc_name": "Doc",
+       "vector_dim": 3,
+       "vector_field": "q_3_vec"
+      }
+     ],
+     "summary": {
+      "avg_cos_sim": 1.0,
+      "kb_id": "kb-golden",
+      "match_mode": "content_only",
+      "max_cos_sim": 1.0,
+      "min_cos_sim": 1.0,
+      "model": "jina-embeddings-v4@jina-runtime@HuggingFace",
+      "sampled": 2,
+      "valid": 1
+     }
+    }
+   ],
+   "encoder": {
+    "vectors": {
+     "Doc": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "beta": [
+      0.3333333333333333,
+      0.6666666666666666,
+      0.6666666666666666
+     ]
+    }
+   },
+   "name": "E7 skipped samples next to a valid one stay in the results",
+   "samples": [
+    {
+     "chunk_id": "c1",
+     "content_with_weight": "",
+     "doc_id": "doc-1",
+     "doc_name": "Doc",
+     "kb_id": "kb-golden",
+     "page_num_int": [
+      1
+     ],
+     "position_int": [
+      [
+       1,
+       0,
+       10,
+       0,
+       10
+      ]
+     ],
+     "question_kwd": [],
+     "top_int": [
+      0
+     ],
+     "vector": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "vector_dim": 3,
+     "vector_field": "q_3_vec"
+    },
+    {
+     "chunk_id": "c2",
+     "content_with_weight": "beta",
+     "doc_id": "doc-1",
+     "doc_name": "Doc",
+     "kb_id": "kb-golden",
+     "page_num_int": [
+      1
+     ],
+     "position_int": [
+      [
+       1,
+       0,
+       10,
+       0,
+       10
+      ]
+     ],
+     "question_kwd": [],
+     "top_int": [
+      0
+     ],
+     "vector": [
+      0.3333333333333333,
+      0.6666666666666666,
+      0.6666666666666666
+     ],
+     "vector_dim": 3,
+     "vector_field": "q_3_vec"
+    }
+   ]
+  },
+  {
+   "answer": [
+    true,
+    {
+     "results": [
+      {
+       "chunk_id": "c1",
+       "cos_sim": 0.9,
+       "doc_id": "doc-1",
+       "doc_name": "Doc",
+       "vector_dim": 2,
+       "vector_field": "q_2_vec"
+      },
+      {
+       "chunk_id": "c2",
+       "cos_sim": 0.9,
+       "doc_id": "doc-1",
+       "doc_name": "Doc",
+       "vector_dim": 2,
+       "vector_field": "q_2_vec"
+      }
+     ],
+     "summary": {
+      "avg_cos_sim": 0.9,
+      "kb_id": "kb-golden",
+      "match_mode": "content_only",
+      "max_cos_sim": 0.9,
+      "min_cos_sim": 0.9,
+      "model": "jina-embeddings-v4@jina-runtime@HuggingFace",
+      "sampled": 2,
+      "valid": 2
+     }
+    }
+   ],
+   "encoder": {
+    "vectors": {
+     "Doc": [
+      0.0,
+      1.0
+     ],
+     "alpha": [
+      0.8999996,
+      0.43589072024974335
+     ],
+     "beta": [
+      0.8999996,
+      0.43589072024974335
+     ]
+    }
+   },
+   "name": "E8 the 0.9 edge: round(mean, 6) over unrounded similarities",
+   "samples": [
+    {
+     "chunk_id": "c1",
+     "content_with_weight": "alpha",
+     "doc_id": "doc-1",
+     "doc_name": "Doc",
+     "kb_id": "kb-golden",
+     "page_num_int": [
+      1
+     ],
+     "position_int": [
+      [
+       1,
+       0,
+       10,
+       0,
+       10
+      ]
+     ],
+     "question_kwd": [],
+     "top_int": [
+      0
+     ],
+     "vector": [
+      1.0,
+      0.0
+     ],
+     "vector_dim": 2,
+     "vector_field": "q_2_vec"
+    },
+    {
+     "chunk_id": "c2",
+     "content_with_weight": "beta",
+     "doc_id": "doc-1",
+     "doc_name": "Doc",
+     "kb_id": "kb-golden",
+     "page_num_int": [
+      1
+     ],
+     "position_int": [
+      [
+       1,
+       0,
+       10,
+       0,
+       10
+      ]
+     ],
+     "question_kwd": [],
+     "top_int": [
+      0
+     ],
+     "vector": [
+      1.0,
+      0.0
+     ],
+     "vector_dim": 2,
+     "vector_field": "q_2_vec"
+    }
+   ]
+  },
+  {
+   "answer": [
+    "not_effective",
+    {
+     "code": 10,
+     "data": {
+      "results": [
+       {
+        "chunk_id": "c1",
+        "cos_sim": 0.899999,
+        "doc_id": "doc-1",
+        "doc_name": "Doc",
+        "vector_dim": 2,
+        "vector_field": "q_2_vec"
+       }
+      ],
+      "summary": {
+       "avg_cos_sim": 0.899999,
+       "kb_id": "kb-golden",
+       "match_mode": "content_only",
+       "max_cos_sim": 0.899999,
+       "min_cos_sim": 0.899999,
+       "model": "jina-embeddings-v4@jina-runtime@HuggingFace",
+       "sampled": 1,
+       "valid": 1
+      }
+     },
+     "message": "Embedding model switch failed: the average similarity between old and new vectors is below 0.9, indicating incompatible vector spaces."
+    }
+   ],
+   "encoder": {
+    "vectors": {
+     "Doc": [
+      0.0,
+      1.0
+     ],
+     "alpha": [
+      0.899999,
+      0.43589195908963496
+     ]
+    }
+   },
+   "name": "E8 just below the edge",
+   "samples": [
+    {
+     "chunk_id": "c1",
+     "content_with_weight": "alpha",
+     "doc_id": "doc-1",
+     "doc_name": "Doc",
+     "kb_id": "kb-golden",
+     "page_num_int": [
+      1
+     ],
+     "position_int": [
+      [
+       1,
+       0,
+       10,
+       0,
+       10
+      ]
+     ],
+     "question_kwd": [],
+     "top_int": [
+      0
+     ],
+     "vector": [
+      1.0,
+      0.0
+     ],
+     "vector_dim": 2,
+     "vector_field": "q_2_vec"
+    }
+   ]
+  },
+  {
+   "answer": [
+    true,
+    {
+     "results": [
+      {
+       "chunk_id": "c1",
+       "cos_sim": 0.998877,
+       "doc_id": "doc-1",
+       "doc_name": "Doc",
+       "vector_dim": 3,
+       "vector_field": "q_3_vec"
+      },
+      {
+       "chunk_id": "c2",
+       "cos_sim": 1.0,
+       "doc_id": "doc-1",
+       "doc_name": "Doc",
+       "vector_dim": 3,
+       "vector_field": "q_3_vec"
+      }
+     ],
+     "summary": {
+      "avg_cos_sim": 0.999438,
+      "kb_id": "kb-golden",
+      "match_mode": "content_only",
+      "max_cos_sim": 1.0,
+      "min_cos_sim": 0.998877,
+      "model": "jina-embeddings-v4@jina-runtime@HuggingFace",
+      "sampled": 2,
+      "valid": 2
+     }
+    }
+   ],
+   "encoder": {
+    "vectors": {
+     "Doc": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "alpha": [
+      0.6097107608496923,
+      0.7926239891046001,
+      0.0
+     ],
+     "beta": [
+      0.2672612419124244,
+      0.5345224838248488,
+      0.8017837257372732
+     ]
+    }
+   },
+   "name": "E8 match_mode is the last valid sample's",
+   "samples": [
+    {
+     "chunk_id": "c1",
+     "content_with_weight": "alpha",
+     "doc_id": "doc-1",
+     "doc_name": "Doc",
+     "kb_id": "kb-golden",
+     "page_num_int": [
+      1
+     ],
+     "position_int": [
+      [
+       1,
+       0,
+       10,
+       0,
+       10
+      ]
+     ],
+     "question_kwd": [],
+     "top_int": [
+      0
+     ],
+     "vector": [
+      0.7071067811865475,
+      0.7071067811865475,
+      0.0
+     ],
+     "vector_dim": 3,
+     "vector_field": "q_3_vec"
+    },
+    {
+     "chunk_id": "c2",
+     "content_with_weight": "beta",
+     "doc_id": "doc-1",
+     "doc_name": "Doc",
+     "kb_id": "kb-golden",
+     "page_num_int": [
+      1
+     ],
+     "position_int": [
+      [
+       1,
+       0,
+       10,
+       0,
+       10
+      ]
+     ],
+     "question_kwd": [],
+     "top_int": [
+      0
+     ],
+     "vector": [
+      0.2672612419124244,
+      0.5345224838248488,
+      0.8017837257372732
+     ],
+     "vector_dim": 3,
+     "vector_field": "q_3_vec"
+    }
+   ]
+  },
+  {
+   "answer": [
+    true,
+    {
+     "results": [
+      {
+       "chunk_id": "c1",
+       "cos_sim": 1.0,
+       "doc_id": null,
+       "doc_name": null,
+       "vector_dim": 3,
+       "vector_field": null
+      },
+      {
+       "chunk_id": "c2",
+       "cos_sim": 0.998813,
+       "doc_id": "doc-1",
+       "doc_name": "Doc",
+       "vector_dim": 3,
+       "vector_field": "q_3_vec"
+      }
+     ],
+     "summary": {
+      "avg_cos_sim": 0.999407,
+      "kb_id": "kb-golden",
+      "match_mode": "content_only",
+      "max_cos_sim": 1.0,
+      "min_cos_sim": 0.998813,
+      "model": "jina-embeddings-v4@jina-runtime@HuggingFace",
+      "sampled": 2,
+      "valid": 2
+     }
+    }
+   ],
+   "encoder": {
+    "vectors": {
+     "Doc": [
+      0.0,
+      1.0,
+      0.0
+     ],
+     "Title": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "cell": [
+      0.5965499862718936,
+      0.5965499862718936,
+      0.5368949876447042
+     ],
+     "q one\nq two": [
+      0.8944271909999159,
+      0.4472135954999579,
+      0.0
+     ]
+    }
+   },
+   "name": "null fields: title falls back, questions win over content, table tags cleaned",
+   "samples": [
+    {
+     "chunk_id": "c1",
+     "content_with_weight": "content",
+     "doc_id": null,
+     "doc_name": null,
+     "kb_id": "kb-golden",
+     "page_num_int": null,
+     "position_int": null,
+     "question_kwd": [
+      "q one",
+      "q two"
+     ],
+     "top_int": null,
+     "vector": [
+      0.8944271909999159,
+      0.4472135954999579,
+      0.0
+     ],
+     "vector_dim": 3,
+     "vector_field": null
+    },
+    {
+     "chunk_id": "c2",
+     "content_with_weight": "<table><tr><td>cell</td></tr></table>",
+     "doc_id": "doc-1",
+     "doc_name": "Doc",
+     "kb_id": "kb-golden",
+     "page_num_int": [
+      1
+     ],
+     "position_int": [
+      [
+       1,
+       0,
+       10,
+       0,
+       10
+      ]
+     ],
+     "question_kwd": [],
+     "top_int": [
+      0
+     ],
+     "vector": [
+      0.5773502691896258,
+      0.5773502691896258,
+      0.5773502691896258
+     ],
+     "vector_dim": 3,
+     "vector_field": "q_3_vec"
+    }
+   ]
+  }
+ ],
+ "dataset_id": "kb-golden",
+ "embd_id": "jina-embeddings-v4@jina-runtime@HuggingFace",
+ "source": "api/apps/services/dataset_api_service.py",
+ "source_sha256": "6d75c060a9f7e6f85e7235b13c4e658e7cc2515ab0513440c6888204180425bc"
+}

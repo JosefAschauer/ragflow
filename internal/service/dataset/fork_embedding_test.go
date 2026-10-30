@@ -60,10 +60,10 @@ func TestUpdateForkDatasetRefusesABuiltinEmbedding(t *testing.T) {
 }
 
 // F-SET-4a B7: the ref without an instance falls back to the provider's only
-// active instance, as the fork; update stores the same tenant model id.
+// active instance, as the fork; update stores the same tenant model id (the
+// model change on a dataset with chunks passes the faked check, F-SET-4 v2).
 func TestUpdateForkDatasetResolvesTheInstanceFallback(t *testing.T) {
-	svc, db := forkUpdateFixture(t, `{}`, 5)
-	forkModelWorld(t, db, svc)
+	svc, db, _, _ := checkWorld(t, 5)
 	useForkValidator(t, &fakeValidator{answers: []*validate.Answer{updateAnswer(`{"embd_id":"jina-embeddings-v4@HuggingFace"}`, `{}`)}})
 	if _, err := svc.UpdateForkDataset(t.Context(), "kb-f", "tenant-1", nil, []byte(`{"embedding_model":"jina-embeddings-v4@HuggingFace"}`)); err != nil {
 		t.Fatalf("UpdateForkDataset = %v", err)

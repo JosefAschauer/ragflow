@@ -6,6 +6,8 @@ stdin/stdout (QUERY.md). Per request the worker runs what the fork's `POST /api/
 `try:` for the admitted scope (chunk_api.py:531-597): `Dealer.retrieval`, `retrieval_by_children`, `vector`
 popped. Go owns the route shell (request decoding, validation, authorization, model resolution, response
 mapping). Every store read goes through Go's read gateway under the request's token; nothing here writes.
+The worker also answers `embedding_check` frames (F-SET-4 v2): the fork's check_embedding verdict on Go's
+sample dicts with the candidate model (fork_embedding_check.py); that operation reads no store.
 """
 import asyncio
 import copy
@@ -286,6 +288,50 @@ def read_request(frame, allow):
             raise BoundaryError(key)
     if params["rerank_candidates_count"] is not None and not _positive_int(params["rerank_candidates_count"]):
         raise BoundaryError("rerank_candidates_count")
+    return frame
+
+
+CHECK_FIELDS = ("type", "request_id", "kb", "embd_id", "model", "samples")
+SAMPLE_FIELDS = ("chunk_id", "kb_id", "doc_id", "doc_name", "vector_field", "vector_dim", "vector", "page_num_int",
+                 "position_int", "top_int", "content_with_weight", "question_kwd")
+# random.sample(range(min(total, 1000)), n): the fork's sampler never draws more.
+MAX_SAMPLES = 1000
+
+
+def _optional_text(value):
+    return value is None or isinstance(value, str)
+
+
+def read_check(frame, allow):
+    """Validate an embedding_check frame: the dataset, the candidate's ref and credential-free config (an
+    endpoint of the start frame's allow list), and the sample dicts of sample_random_chunks_with_vectors
+    (dataset_api_service.py:1906-1919) with the JSON types the copied verdict reads; the fields the fork leaves
+    as `full_doc.get(...)` may be null."""
+    fields(frame, CHECK_FIELDS)
+    identifier(frame["request_id"])
+    kb = frame["kb"]
+    fields(kb, ("id", "tenant_id"))
+    identifier(kb["id"])
+    identifier(kb["tenant_id"])
+    if not _text(frame["embd_id"], limit=1024):
+        raise BoundaryError("embd_id")
+    if _model_config(frame["model"], "embedding", "embedding_model_config") not in allow:
+        raise BoundaryError("model_endpoint")
+    samples = frame["samples"]
+    if not isinstance(samples, list) or len(samples) > MAX_SAMPLES:
+        raise BoundaryError("embedding_check_samples")
+    for sample in samples:
+        if not isinstance(sample, dict) or set(sample) != set(SAMPLE_FIELDS):
+            raise BoundaryError("embedding_check_samples")
+        vector = sample["vector"]
+        question = sample["question_kwd"]
+        if not _text(sample["chunk_id"], limit=1024) or sample["kb_id"] != kb["id"] \
+                or not all(_optional_text(sample[key]) for key in ("doc_id", "doc_name", "vector_field")) \
+                or not isinstance(vector, list) or not all(_number(x) for x in vector) \
+                or type(sample["vector_dim"]) is not int or sample["vector_dim"] != len(vector) \
+                or not isinstance(sample["content_with_weight"], str) \
+                or not isinstance(question, list) or not all(isinstance(q, str) for q in question):
+            raise BoundaryError("embedding_check_samples")
     return frame
 
 
@@ -608,6 +654,8 @@ class Worker:
         conn = ci.qdrant_connection(start["gateway_url"], transport=transport)
         reads = GatewayReads(start["gateway_url"], transport)
         install_adapters(self.modules, reads, self.keys)
+        import fork_embedding_check
+        self.verdict = fork_embedding_check.check
         configure(self.modules["settings"], self.modules["search"], conn, ObjectReader(reads), start["qdrant"])
         # The inert config has no Redis section: the synonym dealer runs without realtime synonyms, as
         # production does (no kevin_synonyms key), and every Redis-reading branch is refused in Go.
@@ -654,12 +702,36 @@ class Worker:
             chunk.pop("vector", None)
         return ranks
 
+    def embedding_check(self, frame, base):
+        """check_embedding's verdict (dataset_api_service.py:1954-2019, the copy) on Go's sample dicts with
+        `emb_mdl = LLMBundle(kb.tenant_id, model)`, the worker's key injected as `retrieve` does. No binding is
+        installed: nothing here reads the store, and every bound lookup answers query_unbound."""
+        try:
+            request = read_check(frame, self.allow)
+        except BoundaryError as error:
+            return dict(base, ok=False, boundary=boundary_code(error))
+        except Exception:
+            return dict(base, ok=False, boundary="request_invalid")
+        kb = request["kb"]
+        try:
+            emb_mdl = self.modules["llm_service"].LLMBundle(
+                kb["tenant_id"], dict(request["model"], api_key=self.keys["model"], model_type="embedding"))
+            status, result = self.verdict(kb["id"], request["embd_id"], emb_mdl, request["samples"])
+            return dict(base, ok=True, check={"status": status, "result": result})
+        except GatewayRefused:
+            return dict(base, ok=False, refused=True)
+        except SideEffectDenied as error:
+            return dict(base, ok=False, boundary=boundary_code(error))
+        except Exception as error:
+            return dict(base, ok=False, error=error_frame(error))
+
     def handle(self, frame, loop):
-        """One retrieve frame -> one encoded result frame. A frame that is not a retrieve with a valid
-        request_id is a protocol error (BoundaryError to the caller: the worker exits); anything about the
-        request itself is answered in a result frame and the worker stays. Every result frame carries the
-        request's rerank fallbacks (RC-21)."""
-        if frame.get("type") != "retrieve":
+        """One retrieve or embedding_check frame -> one encoded result frame. A frame of another type or
+        without a valid request_id is a protocol error (BoundaryError to the caller: the worker exits);
+        anything about the request itself is answered in a result frame and the worker stays. Every result
+        frame carries the request's rerank fallbacks (RC-21; always [] for a check)."""
+        kind = frame.get("type")
+        if kind not in ("retrieve", "embedding_check"):
             raise BoundaryError("frame_type")
         identifier(frame.get("request_id"))
         self.rerank_fallback.reset()
@@ -668,6 +740,8 @@ class Worker:
         def reply(answer):
             return self.encode(base, answer, self.rerank_fallback.take())
 
+        if kind == "embedding_check":
+            return reply(self.embedding_check(frame, base))
         try:
             request = read_request(frame, self.allow)
             check_keys(request, self.keys)

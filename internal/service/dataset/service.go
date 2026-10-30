@@ -29,6 +29,9 @@ type DatasetService struct {
 	// forkModels is the fork's model resolver for the fork settings routes
 	// (SetForkModels; nil without the sidecar).
 	forkModels *forkModels
+	// forkCheck is the query worker side of the fork's embedding check
+	// (SetForkEmbeddingCheck; nil without fork_sidecar.query).
+	forkCheck *forkCheck
 	// tagVocabularyLoader resolves the selectable-tag vocabulary for a tag
 	// source file (parser_config.tags.tag_file_id). It is a field so tests can
 	// inject a fake; in production it defaults to

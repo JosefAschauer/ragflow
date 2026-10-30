@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"time"
+	"unicode/utf8"
 
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
@@ -19,6 +20,7 @@ import (
 	"ragflow/internal/forkquery/route"
 	"ragflow/internal/forkquery/worker"
 	"ragflow/internal/ingestion/forkrun"
+	"ragflow/internal/pyvalue"
 	"ragflow/internal/server"
 	"ragflow/internal/server/config"
 	"ragflow/internal/storage"
@@ -40,10 +42,36 @@ const (
 )
 
 // forkGateway is what the answer workers share with the fork retrieval: its
-// delegation registry and the loopback port of its read gateway.
+// delegation registry and the loopback port of its read gateway; and what the
+// fork settings routes' embedding check shares (F-SET-4 v2): the query worker
+// pool, the endpoints its workers may reach and the request budget.
 type forkGateway struct {
-	registry *forkquery.Registry
-	port     int
+	registry       *forkquery.Registry
+	port           int
+	queryPool      *worker.Pool
+	queryEndpoints []worker.Endpoint
+	queryTimeout   time.Duration
+}
+
+// forkModelKeyPath is the query workers' embedding and vision key
+// (vision_sidecar/canonical_index.py MODEL_KEY_FILE).
+const forkModelKeyPath = "/run/secrets/model-api-key"
+
+// readForkModelKey reads the workers' embedding key as they read it
+// (canonical_index.model_key): no file is the empty key, the text is
+// stripped; an unreadable file fails the start.
+func readForkModelKey(path string) (string, error) {
+	raw, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("fork embedding check: read %s: %w", path, err)
+	}
+	if !utf8.Valid(raw) {
+		return "", fmt.Errorf("fork embedding check: %s is not UTF-8", path)
+	}
+	return pyvalue.Strip(string(raw)), nil
 }
 
 // startForkRetrieval composes the fork's POST /api/v1/retrieval for the API
@@ -145,5 +173,6 @@ func startForkRetrieval(cfg *config.Config) (handler gin.HandlerFunc, gw *forkGa
 		pool.Stop()
 		stopGateway()
 	}
-	return gin.WrapH(routeHandler), &forkGateway{registry: registry, port: port}, stop, nil
+	return gin.WrapH(routeHandler), &forkGateway{registry: registry, port: port, queryPool: pool, queryEndpoints: endpoints,
+		queryTimeout: query.Timeout}, stop, nil
 }

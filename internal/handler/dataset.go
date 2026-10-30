@@ -26,6 +26,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
@@ -50,6 +51,12 @@ type forkDatasetRoutes interface {
 	ForkSettingsMode() bool
 	CreateForkDataset(ctx context.Context, tenantID string, contentType *string, body []byte) (map[string]interface{}, error)
 	UpdateForkDataset(ctx context.Context, datasetID, tenantID string, contentType *string, body []byte) (map[string]interface{}, error)
+	// CheckForkEmbedding is the fork's check_embedding after the check
+	// route's body checks (F-SET-4 v2); present false: no check_num.
+	CheckForkEmbedding(ctx context.Context, datasetID, userID, embdID string, checkNum any, present bool) dataset.ForkCheckAnswer
+	// ForkEmbeddingCheckTimeout is the check's budget, 0 without the query
+	// workers: the routes that run it lift their connection's deadlines.
+	ForkEmbeddingCheckTimeout() time.Duration
 }
 
 type searchDatasetsService interface {
@@ -440,11 +447,22 @@ func (h *DatasetsHandler) UpdateDataset(c *gin.Context) {
 	// request model on the raw body with the path id injected (the model
 	// validates the id), then update_dataset's order (Gate F, L31).
 	if h.forkDatasetRoutes != nil && h.forkDatasetRoutes.ForkSettingsMode() {
+		// The update may run the fork's embedding check (F-SET-4 v2 §3).
+		var start func() (context.Context, context.CancelFunc)
+		if timeout := h.forkDatasetRoutes.ForkEmbeddingCheckTimeout(); timeout > 0 {
+			start = liftForkCheckDeadlines(c, timeout)
+		}
 		contentType, body, ok := readForkSettingsBody(c)
 		if !ok {
 			return
 		}
-		result, err := h.forkDatasetRoutes.UpdateForkDataset(c.Request.Context(), c.Param("dataset_id"), userID, contentType, body)
+		ctx := c.Request.Context()
+		if start != nil {
+			var cancel context.CancelFunc
+			ctx, cancel = start()
+			defer cancel()
+		}
+		result, err := h.forkDatasetRoutes.UpdateForkDataset(ctx, c.Param("dataset_id"), userID, contentType, body)
 		if err != nil {
 			writeForkRouteError(c, err)
 			return
@@ -943,6 +961,13 @@ func (h *DatasetsHandler) CheckEmbedding(c *gin.Context) {
 	userID := strings.TrimSpace(user.ID)
 	if userID == "" {
 		common.ResponseWithCodeData(c, common.CodeDataError, nil, "user_id is required")
+		return
+	}
+
+	// On the fork-profile engine the fork's route checks the model: its body
+	// reading, then check_embedding (F-SET-4 v2); the path id as given.
+	if h.forkDatasetRoutes != nil && h.forkDatasetRoutes.ForkSettingsMode() {
+		h.checkForkEmbedding(c, c.Param("dataset_id"), userID)
 		return
 	}
 

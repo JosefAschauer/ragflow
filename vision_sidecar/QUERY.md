@@ -113,9 +113,9 @@ An exception while the worker decides the fork's vision branch before any work (
 search.py:430-439 inside the route's `try`; for example an unhashable `vision_retrieval_id`) is an `error` frame, as
 the fork answers code 100 with the repr. No request content ends the worker.
 
-All result frames carry `type`, `request_id` and `rerank_fallback`. A frame that is not a `retrieve` with a valid
-`request_id`, a malformed frame, or a start-up failure is answered with `{"type": "fatal", "code": "<code>"}` and
-exit 1.
+All result frames carry `type`, `request_id` and `rerank_fallback`. A frame that is not a `retrieve` or an
+`embedding_check` with a valid `request_id`, a malformed frame (a `NaN`/`Infinity` anywhere included), or a start-up
+failure is answered with `{"type": "fatal", "code": "<code>"}` and exit 1.
 
 `rerank_fallback` (RC-21): the fork's post-fusion rerank fallback WARNINGs of this request
 (`Dealer._rerank_candidates_post_fusion`: the rerank failed and the answer keeps the fused order), as
@@ -127,6 +127,43 @@ dropped and the frame goes out with `[]` (the answer is never lost to them); a f
 WARNING on every outcome, and marks a success answer with a top-level `"rerank_fallback": true` next to `code`
 and `data` (never stored, never inside `data`). `testdata/q1_rerank_fallback_result.json` is the worker's frame
 for a fallback; both sides pin it.
+
+### embedding_check (parent → worker)
+
+The fork's embedding check (`check_embedding`, `dataset_api_service.py:1797-2019`) on fork-profile datasets
+(F-SET-4 v2, `docs/develop/audits/vision_critical_path_20261018/r35_3b/fset4_design_v2.md`). Go runs every step up
+to and including the sampler (access, the dataset row, `embd_id`, availability, the owner's model resolution,
+`int(check_num)`, one scroll of the dataset's available ids and a by-id read per sampled offset) and sends the
+fork's sample dicts; the worker runs `fork_embedding_check.check`, a digest-pinned copy of the per-sample loop and
+the verdict (`test_fork_embedding_check.py`), with `emb_mdl = LLMBundle(kb.tenant_id, model)`.
+
+```json
+{"type": "embedding_check", "request_id": "c-1", "kb": {"id": "…", "tenant_id": "…"},
+ "embd_id": "<the candidate as the request names it: the summary's model>",
+ "model": <embedding model cfg, the retrieve frame's shape>,
+ "samples": [{"chunk_id": "…", "kb_id": "<kb.id>", "doc_id": "…"|null, "doc_name": "…"|null,
+              "vector_field": "q_2048_vec"|null, "vector_dim": 2048, "vector": [0.1, …],
+              "page_num_int": …|null, "position_int": …|null, "top_int": …|null,
+              "content_with_weight": "…", "question_kwd": ["…"]}]}
+```
+
+- Validation (`read_check`): exactly these keys; `kb` ids are identifiers; `embd_id` a non-empty string; `model`
+  credential-free with an endpoint in the start frame's `allow`; at most 1000 samples (the fork's sampler never draws
+  more), each with exactly the keys above, `kb_id` equal to `kb.id`, `vector` finite numbers of length
+  `vector_dim`, `content_with_weight` a string, `question_kwd` a list of strings; the other fields as the fork's
+  `.get()` leaves them (null admitted). A refusal is a `boundary` answer (`embedding_check_samples`, …); the worker
+  stays.
+- No request binding is installed and no store is read: `settings.docStoreConn` stays closed, every bound lookup
+  answers `query_unbound`. The model is built as `retrieve` builds the embedding model (the worker's
+  `model-api-key`).
+- Answer: `{"type": "result", "request_id": …, "ok": true, "check": {"status": true | "not_effective" | false,
+  "result": <the fork's second element>}, "rerank_fallback": []}`. `result` is the data dict for `true`, the
+  `{code, message, data}` dict for `"not_effective"`, the message string for `false` (the encoder's own failures are
+  the fork's `"Embedding failure. …"` verdict). An exception escaping the verdict is the `error` frame, a denied
+  crossing a `boundary` frame, as for `retrieve`. Go reads the answer with its own strict decoder
+  (`route.CheckResult` accepts a retrieve answer or a check answer, `rerank_fallback` required and empty in the
+  latter).
+- A frame over the request bound (16 MiB) is refused by Go before the pool (`lab refusal fork_embedding_check_frame`).
 
 ## Read gateway (served by Go, every request carries `X-Lab-Token: <token>`)
 
@@ -160,4 +197,6 @@ on the vendored `QdrantConnection` whose client uses the token transport; `STORA
 
 `test_canonical_query.py`: frames and validation anywhere; in the lab runtime a worker against an in-process fake
 gateway (`harness/q1_fake_gateway.py`) with the golden generator's model stubs, diffed against
-`testdata/q1_retrieval_goldens.json` and the inventory's request shapes.
+`testdata/q1_retrieval_goldens.json` and the inventory's request shapes; `embedding_check` frames against the copy.
+`test_fork_embedding_check.py`: the copy's digest and statements against the vendored function (anywhere) and its
+answers against the fork's own function (`testdata/embedding_check_golden.json`, lab runtime).

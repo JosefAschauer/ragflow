@@ -207,6 +207,15 @@ func startServer(ctx context.Context, serverName string, arguments *bootstrap.Se
 		return forkErr
 	}
 	defer stopForkRetrieval()
+	// The fork settings routes' embedding check runs in the query workers
+	// (F-SET-4 v2): without them the routes refuse it by name.
+	if forkGateway != nil {
+		key, err := readForkModelKey(forkModelKeyPath)
+		if err != nil {
+			return err
+		}
+		datasetsService.SetForkEmbeddingCheck(forkGateway.queryPool, forkGateway.queryEndpoints, forkGateway.queryTimeout, key)
+	}
 	// The re-parse admission of fork-profile documents (plan-before-purge):
 	// its worker pool and forkrun.Admitters, when fork_sidecar.admit is
 	// enabled. The syncer mode keeps the default, which refuses them.

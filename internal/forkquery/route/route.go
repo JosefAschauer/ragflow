@@ -790,19 +790,26 @@ func (s *Shell) reachable(models FrameModels) bool {
 		bases = append(bases, models.Rerank.APIBase)
 	}
 	for _, base := range bases {
-		host, port, ok := modelEndpoint(base)
-		if !ok {
-			return false
-		}
-		found := false
-		for _, e := range s.Endpoints {
-			found = found || (e.Host == host && e.Port == port)
-		}
-		if !found {
+		if !EndpointAllowed(base, s.Endpoints) {
 			return false
 		}
 	}
 	return true
+}
+
+// EndpointAllowed reports whether a model's api_base is one of the query
+// worker's endpoints, as the worker parses and compares it.
+func EndpointAllowed(base string, endpoints []worker.Endpoint) bool {
+	host, port, ok := modelEndpoint(base)
+	if !ok {
+		return false
+	}
+	for _, e := range endpoints {
+		if e.Host == host && e.Port == port {
+			return true
+		}
+	}
+	return false
 }
 
 // recheckFailure names a failed release recheck: a revocation, a vanished

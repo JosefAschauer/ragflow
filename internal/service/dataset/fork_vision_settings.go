@@ -15,6 +15,7 @@ import (
 	"ragflow/internal/engine/kvrocks"
 	"ragflow/internal/engine/qdrant"
 	"ragflow/internal/entity"
+	"ragflow/internal/forkquery/route"
 	"ragflow/internal/forksettings"
 	"ragflow/internal/forksettings/validate"
 	"ragflow/internal/ingestion/forkrun"
@@ -239,8 +240,11 @@ func refuseActiveForkRuns(ctx context.Context, kbID string) *validate.RouteError
 // updateForkDatasetVision applies a vision-setting change the first pass
 // admitted: V22-8, the tenant index lock (try-acquire, named refusal), V22-8
 // again under it, the store steps, then the second pass under the lock.
+// Every pass carries the update's embedding verdict; a pass before the store
+// steps that needs another check returns *forkEmbeddingPending to the
+// caller, the pass after them answers it as a database failure.
 func (d *DatasetService) updateForkDatasetVision(ctx context.Context, datasetID, tenantID string, req, ext map[string]any,
-	pending *forkVisionPending) (map[string]interface{}, error) {
+	pending *forkVisionPending, verdict *forkEmbeddingVerdict) (map[string]interface{}, error) {
 	if r := refuseActiveForkRuns(ctx, pending.kbID); r != nil {
 		return nil, r
 	}
@@ -259,7 +263,7 @@ func (d *DatasetService) updateForkDatasetVision(ctx context.Context, datasetID,
 	// refusal answers on the state the steps will act on, so only the gap
 	// between the steps and the second pass remains. Without a vision change
 	// any more it is an ordinary update and commits.
-	data, err := d.updateForkDatasetPass(held, datasetID, tenantID, req, ext, nil)
+	data, err := d.updateForkDatasetPass(held, datasetID, tenantID, req, ext, nil, verdict)
 	var again *forkVisionPending
 	if !errors.As(err, &again) {
 		return data, err
@@ -272,7 +276,12 @@ func (d *DatasetService) updateForkDatasetVision(ctx context.Context, datasetID,
 	if r := d.runForkVisionSteps(held, pending.tenantID, pending.kbID, steps); r != nil {
 		return nil, r
 	}
-	data, err = d.updateForkDatasetPass(held, datasetID, tenantID, req, ext, &forkVisionHeld{change: pending.change, steps: steps})
+	data, err = d.updateForkDatasetPass(held, datasetID, tenantID, req, ext, &forkVisionHeld{change: pending.change, steps: steps}, verdict)
+	if embedding := (*forkEmbeddingPending)(nil); errors.As(err, &embedding) {
+		// The embedding pair changed after the steps ran: no second check runs
+		// on top of applied steps.
+		err = forkRefusal(common.CodeDataError, route.MessageDatabaseFailed)
+	}
 	var refusal *validate.RouteError
 	if done := steps.ran(); done != "" && errors.As(err, &refusal) {
 		return nil, &validate.RouteError{Status: refusal.Status, Code: refusal.Code,

@@ -504,6 +504,14 @@
     ],
     "sha256": "3ee21c98e653f9530c32ace32c7540077533682e8d66c9675b1b092d653ec915"
    },
+   "update_dataset embedding guard + pagerank refusal": {
+    "file": "api/apps/services/dataset_api_service.py",
+    "lines": [
+     801,
+     826
+    ],
+    "sha256": "40e5ccf3e507eb6d866756bde59d85f4956236ce41d6c73bfb12e817df99e5ef"
+   },
    "update_dataset ext + auto_metadata_config block": {
     "file": "api/apps/services/dataset_api_service.py",
     "lines": [
@@ -72701,6 +72709,401 @@
    "sources": [
     "api/apps/services/dataset_api_service.py:update_dataset (`if (chunk_method := ...)`)",
     "rag/utils/vision_rag.py:VISION_PARSER_CONFIG_KEYS"
+   ]
+  },
+  "update_dataset embedding guard block": {
+   "cases": [
+    {
+     "input": {
+      "check": [
+       false,
+       "Embedding failure. The dimension (1024) of given embedding model is different from the original (2048)"
+      ],
+      "kb": {
+       "chunk_num": 5,
+       "embd_id": "BAAI/bge-large-zh-v1.5@Builtin",
+       "pagerank": 0,
+       "tenant_embd_id": null
+      },
+      "req": {
+       "embd_id": "jina-embeddings-v4@jina-runtime@HuggingFace"
+      },
+      "resolved": "tm-1"
+     },
+     "name": "changed model, the check returns a string reason",
+     "output": {
+      "calls": [
+       {
+        "call": "verify_embedding_availability",
+        "embd_id": "jina-embeddings-v4@jina-runtime@HuggingFace"
+       },
+       {
+        "call": "TenantModelService.get_by_id",
+        "id": "jina-embeddings-v4@jina-runtime@HuggingFace"
+       },
+       {
+        "call": "resolve_model_id",
+        "model_name": "jina-embeddings-v4@jina-runtime@HuggingFace",
+        "model_type": "embedding"
+       },
+       {
+        "call": "check_embedding",
+        "req": {
+         "embd_id": "jina-embeddings-v4@jina-runtime@HuggingFace"
+        }
+       }
+      ],
+      "req": {
+       "embd_id": "jina-embeddings-v4@jina-runtime@HuggingFace",
+       "tenant_embd_id": "tm-1"
+      },
+      "return": [
+       false,
+       "Cannot change the embedding model of a dataset with 5 chunk(s): Embedding failure. The dimension (1024) of given embedding model is different from the original (2048) Re-parse the documents with the new model in a new dataset, or delete the documents first."
+      ]
+     }
+    },
+    {
+     "input": {
+      "check": [
+       "not_effective",
+       {
+        "code": 10,
+        "data": {
+         "results": [],
+         "summary": {
+          "avg_cos_sim": 0.1,
+          "kb_id": "<kb>",
+          "match_mode": "content_only",
+          "max_cos_sim": 0.1,
+          "min_cos_sim": 0.1,
+          "model": "jina-embeddings-v4@jina-runtime@HuggingFace",
+          "sampled": 1,
+          "valid": 1
+         }
+        },
+        "message": "Embedding model switch failed: the average similarity between old and new vectors is below 0.9, indicating incompatible vector spaces."
+       }
+      ],
+      "kb": {
+       "chunk_num": 5,
+       "embd_id": "BAAI/bge-large-zh-v1.5@Builtin",
+       "pagerank": 0,
+       "tenant_embd_id": null
+      },
+      "req": {
+       "embd_id": "jina-embeddings-v4@jina-runtime@HuggingFace"
+      },
+      "resolved": "tm-1"
+     },
+     "name": "changed model, the check returns not_effective",
+     "output": {
+      "calls": [
+       {
+        "call": "verify_embedding_availability",
+        "embd_id": "jina-embeddings-v4@jina-runtime@HuggingFace"
+       },
+       {
+        "call": "TenantModelService.get_by_id",
+        "id": "jina-embeddings-v4@jina-runtime@HuggingFace"
+       },
+       {
+        "call": "resolve_model_id",
+        "model_name": "jina-embeddings-v4@jina-runtime@HuggingFace",
+        "model_type": "embedding"
+       },
+       {
+        "call": "check_embedding",
+        "req": {
+         "embd_id": "jina-embeddings-v4@jina-runtime@HuggingFace"
+        }
+       }
+      ],
+      "req": {
+       "embd_id": "jina-embeddings-v4@jina-runtime@HuggingFace",
+       "tenant_embd_id": "tm-1"
+      },
+      "return": [
+       false,
+       "Cannot change the embedding model of a dataset with 5 chunk(s): Embedding model switch failed: the average similarity between old and new vectors is below 0.9, indicating incompatible vector spaces. Re-parse the documents with the new model in a new dataset, or delete the documents first."
+      ]
+     }
+    },
+    {
+     "input": {
+      "check": [
+       true,
+       {
+        "results": [],
+        "summary": {
+         "avg_cos_sim": 0.1,
+         "kb_id": "<kb>",
+         "match_mode": "content_only",
+         "max_cos_sim": 0.1,
+         "min_cos_sim": 0.1,
+         "model": "jina-embeddings-v4@jina-runtime@HuggingFace",
+         "sampled": 1,
+         "valid": 1
+        }
+       }
+      ],
+      "kb": {
+       "chunk_num": 5,
+       "embd_id": "BAAI/bge-large-zh-v1.5@Builtin",
+       "pagerank": 0,
+       "tenant_embd_id": null
+      },
+      "req": {
+       "embd_id": "jina-embeddings-v4@jina-runtime@HuggingFace"
+      },
+      "resolved": "tm-1"
+     },
+     "name": "changed model, the check passes",
+     "output": {
+      "calls": [
+       {
+        "call": "verify_embedding_availability",
+        "embd_id": "jina-embeddings-v4@jina-runtime@HuggingFace"
+       },
+       {
+        "call": "TenantModelService.get_by_id",
+        "id": "jina-embeddings-v4@jina-runtime@HuggingFace"
+       },
+       {
+        "call": "resolve_model_id",
+        "model_name": "jina-embeddings-v4@jina-runtime@HuggingFace",
+        "model_type": "embedding"
+       },
+       {
+        "call": "check_embedding",
+        "req": {
+         "embd_id": "jina-embeddings-v4@jina-runtime@HuggingFace"
+        }
+       }
+      ],
+      "req": {
+       "embd_id": "jina-embeddings-v4@jina-runtime@HuggingFace",
+       "tenant_embd_id": "tm-1"
+      },
+      "return": null
+     }
+    },
+    {
+     "input": {
+      "check": [
+       false,
+       "unreached"
+      ],
+      "kb": {
+       "chunk_num": 0,
+       "embd_id": "BAAI/bge-large-zh-v1.5@Builtin",
+       "pagerank": 0,
+       "tenant_embd_id": null
+      },
+      "req": {
+       "embd_id": "jina-embeddings-v4@jina-runtime@HuggingFace"
+      },
+      "resolved": "tm-1"
+     },
+     "name": "changed model, no chunks: no check",
+     "output": {
+      "calls": [
+       {
+        "call": "verify_embedding_availability",
+        "embd_id": "jina-embeddings-v4@jina-runtime@HuggingFace"
+       },
+       {
+        "call": "TenantModelService.get_by_id",
+        "id": "jina-embeddings-v4@jina-runtime@HuggingFace"
+       },
+       {
+        "call": "resolve_model_id",
+        "model_name": "jina-embeddings-v4@jina-runtime@HuggingFace",
+        "model_type": "embedding"
+       }
+      ],
+      "req": {
+       "embd_id": "jina-embeddings-v4@jina-runtime@HuggingFace",
+       "tenant_embd_id": "tm-1"
+      },
+      "return": null
+     }
+    },
+    {
+     "input": {
+      "check": [
+       false,
+       "unreached"
+      ],
+      "kb": {
+       "chunk_num": 5,
+       "embd_id": "jina-embeddings-v4@jina-runtime@HuggingFace",
+       "pagerank": 0,
+       "tenant_embd_id": "tm-1"
+      },
+      "req": {
+       "embd_id": "jina-embeddings-v4@HuggingFace"
+      },
+      "resolved": "tm-1"
+     },
+     "name": "another ref of the stored tenant model: unchanged, no check",
+     "output": {
+      "calls": [
+       {
+        "call": "verify_embedding_availability",
+        "embd_id": "jina-embeddings-v4@HuggingFace"
+       },
+       {
+        "call": "TenantModelService.get_by_id",
+        "id": "jina-embeddings-v4@HuggingFace"
+       },
+       {
+        "call": "resolve_model_id",
+        "model_name": "jina-embeddings-v4@HuggingFace",
+        "model_type": "embedding"
+       }
+      ],
+      "req": {
+       "embd_id": "jina-embeddings-v4@HuggingFace",
+       "tenant_embd_id": "tm-1"
+      },
+      "return": null
+     }
+    },
+    {
+     "input": {
+      "check": [
+       false,
+       "Embedding failure. The dimension (1024) of given embedding model is different from the original (2048)"
+      ],
+      "env": {
+       "DOC_ENGINE": "infinity",
+       "MAX_CONCURRENT_CHATS": "32",
+       "MAX_CONCURRENT_PROCESS_AND_EXTRACT_CHUNK": "32",
+       "VISION_SPARSE_MODE": "sentence_transformers",
+       "VISION_SPARSE_MODEL": "naver/splade-v3-distilbert"
+      },
+      "kb": {
+       "chunk_num": 5,
+       "embd_id": "BAAI/bge-large-zh-v1.5@Builtin",
+       "pagerank": 0,
+       "tenant_embd_id": null
+      },
+      "req": {
+       "embd_id": "jina-embeddings-v4@jina-runtime@HuggingFace",
+       "pagerank": 3
+      },
+      "resolved": "tm-1"
+     },
+     "name": "the guard answers before the pagerank refusal",
+     "output": {
+      "calls": [
+       {
+        "call": "verify_embedding_availability",
+        "embd_id": "jina-embeddings-v4@jina-runtime@HuggingFace"
+       },
+       {
+        "call": "TenantModelService.get_by_id",
+        "id": "jina-embeddings-v4@jina-runtime@HuggingFace"
+       },
+       {
+        "call": "resolve_model_id",
+        "model_name": "jina-embeddings-v4@jina-runtime@HuggingFace",
+        "model_type": "embedding"
+       },
+       {
+        "call": "check_embedding",
+        "req": {
+         "embd_id": "jina-embeddings-v4@jina-runtime@HuggingFace"
+        }
+       }
+      ],
+      "req": {
+       "embd_id": "jina-embeddings-v4@jina-runtime@HuggingFace",
+       "pagerank": 3,
+       "tenant_embd_id": "tm-1"
+      },
+      "return": [
+       false,
+       "Cannot change the embedding model of a dataset with 5 chunk(s): Embedding failure. The dimension (1024) of given embedding model is different from the original (2048) Re-parse the documents with the new model in a new dataset, or delete the documents first."
+      ]
+     }
+    },
+    {
+     "input": {
+      "check": [
+       true,
+       {
+        "results": [],
+        "summary": {
+         "avg_cos_sim": 0.1,
+         "kb_id": "<kb>",
+         "match_mode": "content_only",
+         "max_cos_sim": 0.1,
+         "min_cos_sim": 0.1,
+         "model": "jina-embeddings-v4@jina-runtime@HuggingFace",
+         "sampled": 1,
+         "valid": 1
+        }
+       }
+      ],
+      "env": {
+       "DOC_ENGINE": "infinity",
+       "MAX_CONCURRENT_CHATS": "32",
+       "MAX_CONCURRENT_PROCESS_AND_EXTRACT_CHUNK": "32",
+       "VISION_SPARSE_MODE": "sentence_transformers",
+       "VISION_SPARSE_MODEL": "naver/splade-v3-distilbert"
+      },
+      "kb": {
+       "chunk_num": 5,
+       "embd_id": "BAAI/bge-large-zh-v1.5@Builtin",
+       "pagerank": 0,
+       "tenant_embd_id": null
+      },
+      "req": {
+       "embd_id": "jina-embeddings-v4@jina-runtime@HuggingFace",
+       "pagerank": 3
+      },
+      "resolved": "tm-1"
+     },
+     "name": "a passing check, then the pagerank refusal",
+     "output": {
+      "calls": [
+       {
+        "call": "verify_embedding_availability",
+        "embd_id": "jina-embeddings-v4@jina-runtime@HuggingFace"
+       },
+       {
+        "call": "TenantModelService.get_by_id",
+        "id": "jina-embeddings-v4@jina-runtime@HuggingFace"
+       },
+       {
+        "call": "resolve_model_id",
+        "model_name": "jina-embeddings-v4@jina-runtime@HuggingFace",
+        "model_type": "embedding"
+       },
+       {
+        "call": "check_embedding",
+        "req": {
+         "embd_id": "jina-embeddings-v4@jina-runtime@HuggingFace"
+        }
+       }
+      ],
+      "req": {
+       "embd_id": "jina-embeddings-v4@jina-runtime@HuggingFace",
+       "pagerank": 3,
+       "tenant_embd_id": "tm-1"
+      },
+      "return": [
+       false,
+       "'pagerank' can only be set when doc_engine is elasticsearch"
+      ]
+     }
+    }
+   ],
+   "note": "F-SET-4 v2 \u00a76. `req` is the validated partial dump, `kb` the stored row (embd_id, tenant_embd_id, chunk_num, pagerank). check_embedding is a fixture (its own behaviour: testdata/embedding_check_golden.json); the Go guard runs these cases through the PUT (internal/service/dataset TestForkGuardSettingsGolden)",
+   "sources": [
+    "api/apps/services/dataset_api_service.py:update_dataset (`if \"embd_id\" in req:` and the pagerank refusal after it)"
    ]
   },
   "update_dataset ext + auto_metadata_config block": {

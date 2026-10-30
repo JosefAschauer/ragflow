@@ -171,6 +171,27 @@ def retrieve(port, rid, kbs, token=TOKEN_A, documents=None, vision=False, rerank
             "params": p}
 
 
+CHECK_REF = "jina-embeddings-v4@jina-runtime@HuggingFace"
+
+
+def check_sample(chunk_id, content, vector, **over):
+    """A sample dict as Go builds it (route.EmbeddingCheckSample, dataset_api_service.py:1906-1919)."""
+    sample = {"chunk_id": chunk_id, "kb_id": fg.KB1, "doc_id": "doc-1", "doc_name": "Doc",
+              "vector_field": "q_%d_vec" % len(vector) if vector else None, "vector_dim": len(vector), "vector": vector,
+              "page_num_int": [1], "position_int": [[1, 0, 10, 0, 10]], "top_int": [0], "content_with_weight": content,
+              "question_kwd": []}
+    sample.update(over)
+    return sample
+
+
+def check_frame(port, rid, samples, **changes):
+    """An embedding_check frame (QUERY.md) for KB1 with the stub embedding model."""
+    frame = {"type": "embedding_check", "request_id": rid, "kb": {"id": fg.KB1, "tenant_id": fg.TA}, "embd_id": CHECK_REF,
+             "model": embedding_config(port), "samples": samples}
+    frame.update(changes)
+    return frame
+
+
 def start_frame(port, **changes):
     frame = {"type": "start", "gateway_url": "http://127.0.0.1:%d" % port, "allow": [["127.0.0.1", port]],
              "settings": {"qdrant": dict(bootstrap.QDRANT_TEXT_SPARSE)}}
@@ -398,6 +419,69 @@ class RequestTests(unittest.TestCase):
         for frame, code in cases:
             with self.subTest(code=code), self.assertRaisesRegex(c.BoundaryError, "^%s$" % code):
                 cq.check_vision_models(frame, vision_rag)
+
+
+class CheckFrameTests(unittest.TestCase):
+    """P3: the embedding_check frame's own validator (F-SET-4 v2 §2)."""
+    ALLOW = {("127.0.0.1", 9384)}
+
+    def frame(self, samples=None, **changes):
+        return check_frame(9384, "c1", [check_sample("c1", "text", [0.5, 1, 0.25])] if samples is None else samples,
+                           **changes)
+
+    def test_valid(self):
+        self.assertEqual(cq.read_check(self.frame(), self.ALLOW)["embd_id"], CHECK_REF)
+        self.assertEqual(cq.read_check(self.frame(samples=[]), self.ALLOW)["samples"], [])
+        # The fork's .get() leaves absent payload keys as null; an absent point is {} (no vector, no text).
+        nulls = check_sample("c2", "", [], doc_id=None, doc_name=None, page_num_int=None, position_int=None, top_int=None)
+        self.assertIsNone(cq.read_check(self.frame(samples=[nulls]), self.ALLOW)["samples"][0]["doc_id"])
+        # The fork's sampler draws at most 1000 (random.sample over range(min(total, 1000))).
+        self.assertEqual(len(cq.read_check(self.frame(samples=[check_sample("c", "t", [1])] * 1000),
+                                           self.ALLOW)["samples"]), 1000)
+
+    def test_refusals(self):
+        def with_sample(**changes):
+            return self.frame(samples=[dict(check_sample("c1", "text", [0.5, 1, 0.25]), **changes)])
+
+        def with_model(**changes):
+            return self.frame(model=dict(embedding_config(9384), **changes))
+        missing = check_sample("c1", "text", [1.0])
+        del missing["top_int"]
+        cases = [
+            (dict(self.frame(), token="t" * 20), "envelope_fields"),
+            ({k: v for k, v in self.frame().items() if k != "samples"}, "envelope_fields"),
+            (self.frame(kb={"id": fg.KB1}), "envelope_fields"),
+            (self.frame(kb={"id": "bad id", "tenant_id": fg.TA}), "identifier"),
+            (self.frame(request_id=""), "identifier"),
+            (self.frame(embd_id=""), "embd_id"),
+            (self.frame(embd_id=7), "embd_id"),
+            (with_model(api_key="k"), "embedding_model_config_credential"),
+            (with_model(model_type="rerank"), "embedding_model_config_type"),
+            (with_model(api_base="http://127.0.0.1:1"), "model_endpoint"),
+            (self.frame(samples={}), "embedding_check_samples"),
+            (self.frame(samples=[check_sample("c", "t", [1])] * 1001), "embedding_check_samples"),
+            (self.frame(samples=[missing]), "embedding_check_samples"),
+            (with_sample(extra=1), "embedding_check_samples"),
+            (with_sample(kb_id="other"), "embedding_check_samples"),
+            (with_sample(chunk_id=""), "embedding_check_samples"),
+            (with_sample(doc_id=5), "embedding_check_samples"),
+            (with_sample(vector=[0.5, "1"]), "embedding_check_samples"),
+            (with_sample(vector=[0.5, True, 1]), "embedding_check_samples"),
+            (with_sample(vector_dim=2), "embedding_check_samples"),
+            (with_sample(content_with_weight=None), "embedding_check_samples"),
+            (with_sample(question_kwd="q"), "embedding_check_samples"),
+            (with_sample(question_kwd=[1]), "embedding_check_samples"),
+        ]
+        for frame, code in cases:
+            with self.subTest(code=code), self.assertRaisesRegex(c.BoundaryError, "^%s$" % code):
+                cq.read_check(frame, self.ALLOW)
+
+    def test_a_non_finite_vector_never_reaches_the_validator(self):
+        # Go's json.Marshal refuses NaN/Inf before any frame exists; a frame carrying one is refused at the
+        # protocol layer (decode_frame), which ends the worker like any malformed frame.
+        for literal in ("NaN", "Infinity", "-Infinity"):
+            with self.subTest(literal=literal), self.assertRaises(c.BoundaryError):
+                cq.decode_frame(('{"type":"embedding_check","vector":[%s]}' % literal).encode())
 
 
 class KeyTests(unittest.TestCase):
@@ -777,6 +861,52 @@ class QueryWorkerTests(unittest.TestCase):
     def assert_scoped(self, token=TOKEN_A):
         tokens = {r["token"] for r in self.gateway.recorded()}
         self.assertEqual(tokens, {token})
+
+    def check(self, samples, **changes):
+        frame = check_frame(self.gateway.port, self.rid(), samples, **changes)
+        answer = self.worker.ask(frame)
+        self.assertEqual((answer["type"], answer["request_id"]), ("result", frame["request_id"]))
+        return answer
+
+    def test_w1_embedding_check_through_the_copied_verdict(self):
+        # The stub encoder answers vec(text) (harness/q1_fake_gateway.model_stubs), so a stored vector equal to
+        # vec(content) reproduces; LLMBundle.encode tokenizes every input with cl100k first (TIKTOKEN_CACHE_DIR).
+        texts = ("alpha chunk", ("beta chunk " * 400).strip())
+        samples = [check_sample("c%d" % i, text, fg.vec(text, 2048)) for i, text in enumerate(texts)]
+        samples.append(check_sample("c-none", "", []))
+        answer = self.check(samples)
+        self.assertEqual(sorted(answer), ["check", "ok", "request_id", "rerank_fallback", "type"])
+        self.assertEqual((answer["ok"], answer["rerank_fallback"], answer["check"]["status"]), (True, [], True))
+        import numpy as np
+        sys.path.insert(0, str(HERE / "vendor"))
+        import fork_embedding_check as copy
+
+        class Stub:
+            def encode(self, inputs):
+                return np.array([np.array(fg.vec(t, 2048)) for t in inputs]), 5 * len(inputs)
+        status, result = copy.check(fg.KB1, CHECK_REF, Stub(), samples)
+        self.assertEqual(answer["check"], {"status": status, "result": json.loads(json.dumps(result))})
+        summary = answer["check"]["result"]["summary"]
+        self.assertEqual((summary["kb_id"], summary["model"], summary["sampled"], summary["valid"]), (fg.KB1, CHECK_REF, 3, 2))
+        self.assertEqual(answer["check"]["result"]["results"][2], {"chunk_id": "c-none", "reason": "no_text"})
+        # The check reads no store.
+        self.assertEqual(self.gateway.recorded(), [])
+
+    def test_embedding_check_verdicts_and_reuse(self):
+        answer = self.check([])
+        self.assertEqual(answer["check"], {"status": False, "result": "No embedded chunks are available to compare."})
+        answer = self.check([check_sample("c1", "alpha", fg.vec("other", 2048))])
+        self.assertEqual((answer["check"]["status"], answer["check"]["result"]["code"]), ("not_effective", 10))
+        answer = self.check([check_sample("c1", "alpha", [0.5, 1.0])])
+        self.assertEqual(answer["check"], {"status": False, "result": "Embedding failure. The dimension (2048) of "
+                                                                      "given embedding model is different from the original (2)"})
+        # P3: a frame the validator refuses is a boundary answer; the worker serves the next request.
+        bad = check_sample("c1", "alpha", [1.0], kb_id="other")
+        self.assertEqual(self.check([bad]), {"type": "result", "request_id": "req-%d" % self.counter, "ok": False,
+                                             "boundary": "embedding_check_samples", "rerank_fallback": []})
+        self.assertEqual(self.check([], model=dict(embedding_config(1), api_base="http://127.0.0.1:1"))["boundary"],
+                         "model_endpoint")
+        self.assert_golden("T1 text, one dataset", self.ask([fg.KB1]))
 
     def test_ready_frame_reports_start_up(self):
         ready = self.ready
@@ -1234,6 +1364,15 @@ class KeyWorkerTests(SingleWorker):
         self.assertEqual(self.seen(root), [("embedding", "embed-key-1"), ("rerank", "rerank-key-2"),
                                            ("vision_retrieval", "embed-key-1")])
 
+    def test_the_embedding_check_model_receives_the_embedding_key(self):
+        # F-SET-4 v2 §2 (r1 F5): the check's candidate is built as retrieve builds its embedding model, with the
+        # worker's model key (Go admits only a candidate whose stored key is that key).
+        root = self.key_dir(model="embed-key-1", rerank="rerank-key-2")
+        gateway, worker = self.run_worker("keys:" + root)
+        answer = worker.ask(check_frame(gateway.port, "k1", [check_sample("c1", "alpha", fg.vec("alpha", 2048))]), TOKEN_A, ())
+        self.assertEqual((answer["ok"], answer["check"]["status"]), (True, True), answer)
+        self.assertEqual(self.seen(root), [("embedding", "embed-key-1")])
+
     def test_an_unreadable_key_fails_the_start_before_ready(self):
         for files, code in (({"model": IsADirectoryError}, "model_key"),
                             ({"model": "embed-key-1", "rerank": IsADirectoryError}, "rerank_model_key")):
@@ -1333,6 +1472,17 @@ class RealModelTests(SingleWorker):
         self.assertEqual((answer["ok"], answer["error"]["type"]), (False, "common.exceptions.ModelException"), answer)
         self.assertEqual([(r["method"], r["path"], r["body"]) for r in gateway.recorded()],
                          [("POST", "/embed", {"inputs": fg.QUESTION})])
+
+    def test_embedding_check_constructs_the_real_model_without_a_binding(self):
+        # W1 with the fork's own model client and no request binding installed: the client posts the check's two
+        # inputs to the configured api_base (the fake gateway answers 404) and the copied verdict catches it.
+        gateway, worker = self.run_worker()
+        frame = check_frame(gateway.port, "e1", [check_sample("c1", "alpha", [0.5, 1.0])])
+        frame["model"].update(llm_name="real-embedding", runtime_model_name="real-embedding")
+        answer = worker.ask(frame, TOKEN_A, ())
+        self.assertEqual((answer["ok"], answer["check"]["status"]), (True, False), answer)
+        self.assertTrue(answer["check"]["result"].startswith("Embedding failure. "), answer)
+        self.assertEqual([(r["method"], r["path"]) for r in gateway.recorded()], [("POST", "/embed")])
 
 
 @unittest.skipUnless(LAB_RUNTIME, "needs the vendored fork in the lab runtime")

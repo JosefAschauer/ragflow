@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -124,6 +125,21 @@ func TestDocEngineQdrantLive(t *testing.T) {
 	}
 	if err := e.UpdateChunks(ctx, map[string]any{"id": []string{"c1"}}, map[string]any{"available_int": 1}, text, "kb1"); err != nil {
 		t.Fatalf("UpdateChunks id toggle: %v", err)
+	}
+	// F-SET-4 v2 E6: the embedding check's sampler scroll counts a point
+	// without available_int as available and skips c2 (0) and kb2's c4.
+	c5, _ := StorageID("c5")
+	raw(http.MethodPut, "/collections/"+text+"/points?wait=true", map[string]any{"points": []any{map[string]any{"id": c5,
+		"vector": map[string]any{"dense": []float64{0, 1}}, "payload": map[string]any{"id": "c5", "kb_id": "kb1", "doc_id": "d2"}}}})
+	available, err := e.ScrollAvailableIDs(ctx, text, "kb1")
+	if err != nil {
+		t.Fatalf("ScrollAvailableIDs: %v", err)
+	}
+	if got := fmt.Sprint(available); len(available) != 3 || !strings.Contains(got, "c1") || !strings.Contains(got, "c3") || !strings.Contains(got, "c5") {
+		t.Fatalf("available ids = %v, want c1, c3 and c5", available)
+	}
+	if doc, err := e.GetChunk(ctx, text, "c5", []string{"kb1"}); err != nil || fmt.Sprint(doc.(map[string]any)["q_2_vec"]) != "[0 1]" {
+		t.Fatalf("GetChunk c5 = %v, %v", doc, err)
 	}
 	// Pagerank set and remove.
 	if err := e.UpdateChunks(ctx, map[string]any{"kb_id": "kb1"}, map[string]any{"pagerank_fea": 7}, text, "kb1"); err != nil {

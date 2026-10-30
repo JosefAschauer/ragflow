@@ -46,6 +46,7 @@ Run: python -B harness/gen_fork_settings_golden.py > testdata/fork_settings_gold
 """
 import __future__
 import ast
+import asyncio
 import builtins
 import copy
 import functools
@@ -241,11 +242,12 @@ def define(piece, rel, name):
     return NS[name]
 
 
-def wrap(piece, rel, signature, nodes, ret):
-    """Define `signature` whose body is the verbatim `nodes` (re-indented), then `ret`."""
+def wrap(piece, rel, signature, nodes, ret, kind="def"):
+    """Define `signature` whose body is the verbatim `nodes` (re-indented), then `ret`; `kind` "async def" for a
+    block that awaits."""
     code = "".join(segment(rel, n) for n in nodes)
     record(piece, rel, nodes, code)
-    exec_code("def %s:\n%s    %s\n" % (signature, textwrap.indent(code, "    "), ret), rel)
+    exec_code("%s %s:\n%s    %s\n" % (kind, signature, textwrap.indent(code, "    "), ret), rel)
 
 
 def constants(rel, name, member=lambda value: value):
@@ -366,6 +368,20 @@ def extract():
     if not (i_ext < i_pc and i_guard == i_pc + 1 and i_chunk == i_guard + 1 and i_chunk < i_store):
         raise SystemExit("update_dataset: ext block, parser_config block, vision guards and chunk-method block are no "
                          "longer in this order, back to back, before the store steps")
+    # F-SET-4 v2 §6: the embd_id block (availability, tenant_embd_id, the embedding guard) and the pagerank refusal
+    # right after it, as one block: the guard answers before the pagerank refusal.
+    i_embd, embd_block = stmt_with_test(dataset_service, update_dataset, '"embd_id" in req')
+    i_pagerank = stmt_index(dataset_service, update_dataset,
+                            'pagerank_changed = "pagerank" in req and req["pagerank"] != kb.pagerank')
+    expect(dataset_service, update_dataset.body[i_pagerank + 1],
+           'if pagerank_changed and os.environ.get("DOC_ENGINE", "elasticsearch") == "infinity":\n'
+           '    return False, "\'pagerank\' can only be set when doc_engine is elasticsearch"', "update_dataset pagerank refusal")
+    if not (i_chunk < i_embd and i_pagerank == i_embd + 1 and i_pagerank < i_store):
+        raise SystemExit("update_dataset: the embd_id block and the pagerank refusal are no longer back to back "
+                         "after the chunk-method block, before the store steps")
+    wrap("update_dataset embedding guard + pagerank refusal", dataset_service,
+         "update_dataset_embedding_guard_block(req, kb, tenant_id, dataset_id)",
+         [embd_block] + update_dataset.body[i_pagerank:i_pagerank + 2], "return None", kind="async def")
 
     chunk_post = "rag/svr/task_executor_refactor/chunk_post_processor.py"
     define("_parser_config_compilation_template_group_ids", chunk_post,
@@ -738,6 +754,46 @@ def call_vision_store(old_cfg, new_cfg, kb, docstore=None):
     NS["settings"] = types.SimpleNamespace(docStoreConn=type("DocStore", (), methods)())
     returned = NS["_apply_vision_store_changes"]("<tenant>", "<kb>", types.SimpleNamespace(**kb), old_cfg, new_cfg)
     return {"return": returned, "calls": calls}
+
+
+def call_embedding_guard(req, kb, resolved, check, env=None):
+    """The embd_id block and the pagerank refusal (update_dataset) on the validated request: the candidate is
+    available and not a tenant model id, `resolved` is resolve_model_id's answer, `check` check_embedding's
+    (status, result). `return` [false, message] is the refusal; `req` carries the tenant_embd_id the block set."""
+    calls = []
+
+    @checked
+    def verify_embedding_availability(embd_id, tenant_id):
+        calls.append({"call": "verify_embedding_availability", "embd_id": embd_id})
+        return True, None
+
+    class TenantModelService:
+        @staticmethod
+        @checked
+        def get_by_id(pid):
+            calls.append({"call": "TenantModelService.get_by_id", "id": pid})
+            return False, None
+
+    @checked
+    def resolve_model_id(tenant_id, model_type, model_name):
+        calls.append({"call": "resolve_model_id", "model_type": model_type, "model_name": model_name})
+        return resolved
+
+    @checked
+    def check_embedding(dataset_id, tenant_id, req):
+        calls.append({"call": "check_embedding", "req": copy.deepcopy(req)})
+        return tuple(check)
+
+    async def thread_pool_exec(fn, *args):
+        return fn(*args)
+
+    NS.update({"verify_embedding_availability": verify_embedding_availability, "TenantModelService": TenantModelService,
+               "resolve_model_id": resolve_model_id, "check_embedding": check_embedding,
+               "thread_pool_exec": thread_pool_exec, "LLMType": types.SimpleNamespace(CHAT="chat", EMBEDDING="embedding")})
+    with with_env(env):
+        returned = asyncio.run(NS["update_dataset_embedding_guard_block"](req, types.SimpleNamespace(**kb), "<tenant>",
+                                                                           "<kb>"))
+    return {"return": returned, "req": req, "calls": calls}
 
 
 def call_propagation(parser_config, previous_parser_config, documents, listing_fails=False):
@@ -1208,6 +1264,36 @@ def build():
         """The request as the vision guards see it: after the parent_child + merge block."""
         return NS["update_dataset_parser_config_block"]({"parser_config": copy.deepcopy(parser_config)},
                                                         types.SimpleNamespace(parser_config=copy.deepcopy(kb_parser_config)))
+
+    h = helper("update_dataset embedding guard block",
+               ["api/apps/services/dataset_api_service.py:update_dataset (`if \"embd_id\" in req:` and the pagerank "
+                "refusal after it)"],
+               call_embedding_guard,
+               note="F-SET-4 v2 §6. `req` is the validated partial dump, `kb` the stored row (embd_id, tenant_embd_id, "
+                    "chunk_num, pagerank). check_embedding is a fixture (its own behaviour: "
+                    "testdata/embedding_check_golden.json); the Go guard runs these cases through the PUT "
+                    "(internal/service/dataset TestForkGuardSettingsGolden)")
+    candidate = "jina-embeddings-v4@jina-runtime@HuggingFace"
+    builtin = {"embd_id": "BAAI/bge-large-zh-v1.5@Builtin", "tenant_embd_id": None, "chunk_num": 5, "pagerank": 0}
+    dimension = "Embedding failure. The dimension (1024) of given embedding model is different from the original (2048)"
+    switch = ("Embedding model switch failed: the average similarity between old and new vectors is below 0.9, "
+              "indicating incompatible vector spaces.")
+    data = {"summary": {"kb_id": "<kb>", "model": candidate, "sampled": 1, "valid": 1, "avg_cos_sim": 0.1,
+                        "min_cos_sim": 0.1, "max_cos_sim": 0.1, "match_mode": "content_only"}, "results": []}
+    h.case("changed model, the check returns a string reason", req={"embd_id": candidate}, kb=builtin,
+           resolved="tm-1", check=[False, dimension])
+    h.case("changed model, the check returns not_effective", req={"embd_id": candidate}, kb=builtin,
+           resolved="tm-1", check=["not_effective", {"code": 10, "message": switch, "data": data}])
+    h.case("changed model, the check passes", req={"embd_id": candidate}, kb=builtin, resolved="tm-1",
+           check=[True, data])
+    h.case("changed model, no chunks: no check", req={"embd_id": candidate}, kb=dict(builtin, chunk_num=0),
+           resolved="tm-1", check=[False, "unreached"])
+    h.case("another ref of the stored tenant model: unchanged, no check", req={"embd_id": "jina-embeddings-v4@HuggingFace"},
+           kb=dict(builtin, embd_id=candidate, tenant_embd_id="tm-1"), resolved="tm-1", check=[False, "unreached"])
+    h.case("the guard answers before the pagerank refusal", req={"embd_id": candidate, "pagerank": 3}, kb=builtin,
+           resolved="tm-1", check=[False, dimension], env=dict(PRODUCTION_ENV, DOC_ENGINE="infinity"))
+    h.case("a passing check, then the pagerank refusal", req={"embd_id": candidate, "pagerank": 3}, kb=builtin,
+           resolved="tm-1", check=[True, data], env=dict(PRODUCTION_ENV, DOC_ENGINE="infinity"))
 
     h = helper("update_dataset vision guard block",
                ["api/apps/services/dataset_api_service.py:update_dataset (`if \"parser_config\" in req and "
