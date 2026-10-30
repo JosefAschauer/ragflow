@@ -61,8 +61,11 @@ gains nothing in parity: Go's engine is already the reviewed mirror of the same 
 1. Collection `ragflow_<kb.tenant_id>`; absent → `[]` (the fork's `not_found` branch).
 2. **One** scroll with the fork's filter (`kb_id` match-any `[kb.id]`, `must_not available_int < 1`, so a missing
    `available_int` counts as available, enumeration E6) and the payload projection `id`, `doc_id` (`ScrollPoints` drops every key outside `PayloadFields`, and `GetChunk`
-   needs the external id: r2 F1). `total` = number of points; each point's id is `externalPointID` (payload `id`,
-   else the storage id), the fork's `_id` (`qdrant_conn.py:200-204`, `get_doc_ids` `:1933`).
+   needs the external id: r2 F1). `total` = number of points; each point's id is its payload `id`, the fork's
+   `_id` (`qdrant_conn.py:200-204`, `get_doc_ids` `:1933`). A point without a payload `id` cannot be fetched by
+   `GetChunk` (`sameExternalID`, `ErrScope`): the check answers 102 "Internal server error" (every point this client
+   writes carries one; r2-2 F3). A duplicate storage id fails the scroll (`scrollChunks`) where the fork keeps the
+   point: recorded.
    The fork scrolls 1 + n times and picks `hits[off]` each time; with no write in between every scroll returns the
    same order (Qdrant scroll order is the storage-id order), so one scroll and `ids[off]` select the same chunks.
    Concurrent writes between the fork's scrolls are the fork's own TOCTOU; recorded, not reproduced.
@@ -90,7 +93,9 @@ config in models.embedding's shape, credential-free>, "samples": [<§1 sample di
 - `Worker.handle` dispatches on `type` (`retrieve` | `embedding_check`); any other type stays a protocol error
   (r1 F1). The check frame has its own validator (r1 F8): `kb` = exactly `{id, tenant_id}` (identifiers), `model`
   through `_model_config(..., "embedding", "embedding_model_config")` and the endpoint allow-list
-  (`model_endpoint`), `samples` = a list of at most 1000 dicts with exactly the §1 keys and JSON types, `vector`
+  (`model_endpoint`), `samples` = a list of at most 1000 dicts with exactly the §1 keys and JSON types (`doc_id`, `doc_name`,
+  `page_num_int`, `position_int`, `top_int` and `vector_field` may be null, as the fork's `.get()` leaves them;
+  r2-2 F4), `vector`
   a list of finite numbers. No `token`, no delegation, and no `Binding` installed (r2 F9): `current()` then answers
   `SideEffectDenied("query_unbound")` to any bound lookup, `settings.docStoreConn` stays `Closed()`, and
   `resolve_model_config` stays denied; `LLMBundle.encode` reads none of them (r2 claim e).
@@ -113,8 +118,9 @@ config in models.embedding's shape, credential-free>, "samples": [<§1 sample di
   ranks-only (r1 F1).
 - Frame size (r2 F6): `Pool.Call` refuses a request over `MaxRequestFrame` (16 MiB, `worker/frame.go:13`) before
   the worker. Go measures the encoded frame first and answers 102 with a named lab refusal (`… (lab refusal
-  fork_embedding_check_frame)`) instead of a transport error; reachable only with a large `check_num` (a few
-  hundred samples of a 2048-dim vector at about 20 bytes per JSON float; measured in the pin). The fork has no such bound: recorded lab gap.
+  fork_embedding_check_frame)`) instead of a transport error; reachable with any encoded frame over the bound: a
+  large `check_num` (a few hundred 2048-dim vectors at about 20 bytes per JSON float) or a few large
+  `content_with_weight` texts at small `n` (r2-2 F5). The fork has no such bound: recorded lab gap.
 
 ### 3. Go check service (`DatasetService.forkEmbeddingCheck`)
 
@@ -126,13 +132,17 @@ fork's order, each answering as the fork:
 3. `forkEmbeddingAvailability(requester, embd_id)` (F-SET-4a) → its refusal text.
 4. Owner resolution: `resolveModelConfig(kb.tenant_id, EMBEDDING, embd_id)` (F-SET-4a resolver); a LookupError →
    102 "Internal server error" without a frame (r1 F6).
-5. Lab admission of the candidate (r1 F5): its endpoint must be in `fork_sidecar.query` endpoints and its instance
+5. `n = pyInt(check_num)`, before the lab admission, because the fork's `int()` raises before anything the lab
+   adds (r2-2 risk).
+   `pyInt` (absent → 5), the port of Python's `int()` for JSON values (r1 F10): integer → itself, parsed from the
+   raw token as an arbitrary-precision integer; float → truncated toward zero, also arbitrary precision (`1e20` is
+   an integer; `min(n, total)` then clamps it); `true`/`false` → 1/0; string → `int(str)` (surrounding whitespace, one sign,
+   decimal digits with single `_` between digits; anything else ValueError); `null`, list, object → TypeError.
+   An error → 102 "Internal server error" (the route's except). Runs before the sampler, as in the fork. After
+   `min(n, total)` the value fits an `int`.
+6. Lab admission of the candidate (r1 F5): its endpoint must be in `fork_sidecar.query` endpoints and its instance
    key must equal the worker's key (the same file, read by Go; absent = empty); else 102 with a named lab refusal
    (`… (lab refusal fork_embedding_check_model)`). In the lab today: keyless jina runtime endpoints pass.
-6. `n = pyInt(check_num)` (absent → 5), the port of Python's `int()` for JSON values (r1 F10): integer → itself;
-   float → truncated toward zero; `true`/`false` → 1/0; string → `int(str)` (surrounding whitespace, one sign,
-   decimal digits with single `_` between digits; anything else ValueError); `null`, list, object → TypeError.
-   An error → 102 "Internal server error" (the route's except). Runs before the sampler, as in the fork.
 7. Sampler (§1). Then the frame (§2) even for an empty sample list, so "No embedded chunks are available to
    compare." comes from the copied verdict (E3, E5).
 8. Map the worker's `(status, result)`: `true` → 0 with data; `"not_effective"` → code `result["code"]` (10),
@@ -210,9 +220,9 @@ before the pagerank refusal. Regenerated; the Go golden test reads the new cases
 | S1 | one scroll, offsets sorted, `n = min(n, total)`, `limit = min(total, 1000)` | ids at the offsets | Go unit (injected rand) |
 | S2 | `total > 0` and `n < 0`; `n > 1000` with `total > 1000` | 102 "Internal server error" | Go unit |
 | S3 | `total = 0` with `n < 0`; `n = 0` with `total > 0` | "No embedded chunks …" | Go unit |
-| N1 | `check_num` 3, "3", " 3 ", "1_0", 2.7, -2.7, true, false, 0, 9007199254740993 (raw token, not float64), absent | 3, 3, 3, 10, 2, -2 (→ S2/S3), 1, 0, 0, 9007199254740993 (→ S2), 5 | Go unit (pyInt) |
+| N1 | `check_num` 3, "3", " 3 ", "1_0", 2.7, -2.7, true, false, 0, 9007199254740993 (raw token, not float64), absent | 3, 3, 3, 10, 2, -2 (→ S2/S3), 1, 0, 0, 9007199254740993 (→ S2 when `total > 1000`; full window when `0 < total ≤ 1000`; S3 when `total = 0`), 5 | Go unit (pyInt) |
 | N2 | `check_num` "x", "2.5", "1__0", null, [], {} | 102 "Internal server error" | Go unit |
-| R1 | empty body, `null`, `{}`, `[]`, `0`, `false`, `""`; `embd_id` `""`, `null`, `0`, `false`, `[]` | 102 "`embd_id` is required." | handler unit |
+| R1 | empty body, `null`, `{}`, `[]`, `0`, `false`, `""`; `embd_id` `""`, `null`, `0`, `false`, `[]`, `{}` | 102 "`embd_id` is required." | handler unit |
 | R2 | invalid JSON; truthy non-object body `[1]`, `"abc"`, `5`, `true` | 102 "Internal server error" | handler unit |
 | R3 | `{"embd_id": 5}` | 102 "Internal server error" (lab gap) | handler unit |
 | R4 | no access; unknown dataset | "no authorization"; "Invalid Dataset ID" | service unit |
@@ -223,7 +233,8 @@ before the pagerank refusal. Regenerated; the Go golden test reads the new cases
 | P5 | check answer with `rerank_fallback` `[]`; with it missing or non-empty | accepted; rejected | route unit |
 | P1 | worker `ok:false error`, `refused`, `boundary`, deadline, `ErrBusy` | 102 "Internal server error" / named lab refusal | service unit (fake pool) |
 | P2 | check answer frame with unknown key, or `ranks` and `check` together | `CheckResult` rejects | route unit |
-| P3 | `embedding_check` frame with extra/missing keys, non-finite vector | `boundary` answer, worker stays | worker unit (lab image) |
+| P3 | `embedding_check` frame with extra/missing keys, non-finite vector | `boundary` answer, worker stays; a sample with null `doc_id`/`doc_name`/`page_num_int` is admitted | worker unit (lab image) |
+| X1 | scroll fails with a non-404 store error; a point without payload `id` | 102 "Internal server error" | Go unit |
 | P4 | unknown frame type | protocol error, worker exits | worker unit |
 | G1 | PUT, model unchanged (either half equal) | no check | Go unit |
 | G2 | PUT, changed, `chunk_num` 0 | no check, written | Go unit |
@@ -243,6 +254,16 @@ before the pagerank refusal. Regenerated; the Go golden test reads the new cases
 The check golden runs the fork's real `check_embedding` (reviewed copy of the module in the harness, its sampler
 replaced by the fixture samples) and the copied body on the same samples with the same stub encoder, and pins both
 `(status, result)` pairs equal.
+
+## Review round 2 (Grok grok-4.7, 2026-10-30, `review_fset4_design_v2_r2.md`): SHIP WITH FIXES, applied
+
+F1 the big-integer N1 arrow is conditional on `total`; F2 `{"embd_id": {}}` in R1; F3 a point without payload `id`
+is `ErrScope` → 102 (X1); F4 null sample fields admitted (P3); F5 the 16 MiB bound is any frame, text included.
+From the remaining-risk list: `pyInt` now runs before the lab admission and handles floats at arbitrary precision;
+duplicate storage ids are recorded. Acceptance note: the candidate must use the same embedding factory retrieval
+uses against the lab runtime (factory `"Jina"`'s `JinaMultiVecEmbed` posts to api.jina.ai regardless of
+`base_url`, `embedding_model.py:648-649`, and would not be allow-listed). Re-review cap reached (two rounds); the
+design goes to implementation with these recorded.
 
 ## Review r2 (Grok grok-4.7, 2026-10-30, `review_fset4_design_v2_r1.md`): amendments applied
 
