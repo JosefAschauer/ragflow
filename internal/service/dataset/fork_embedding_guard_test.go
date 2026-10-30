@@ -171,6 +171,13 @@ func TestForkGuardRaisedAndRefusedAnswersAreUnwrapped(t *testing.T) {
 		"store read": {setup: func(svc *DatasetService, db *gorm.DB, _ *fakeCheckWorker) {
 			svc.forkModels.store = failingAccess{DBStore: route.DBStore{DB: db}}
 		}, message: route.MessageDatabaseFailed},
+		// A cancelled or expired request is no OperationalError.
+		"cancelled store read": {setup: func(svc *DatasetService, db *gorm.DB, _ *fakeCheckWorker) {
+			svc.forkModels.store = failingAccess{DBStore: route.DBStore{DB: db}, err: context.Canceled}
+		}, message: route.MessageInternalError},
+		"expired store read": {setup: func(svc *DatasetService, db *gorm.DB, _ *fakeCheckWorker) {
+			svc.forkModels.store = failingAccess{DBStore: route.DBStore{DB: db}, err: fmt.Errorf("read: %w", context.DeadlineExceeded)}
+		}, message: route.MessageInternalError},
 		"R7 endpoint": {setup: func(svc *DatasetService, _ *gorm.DB, _ *fakeCheckWorker) {
 			svc.forkCheck.endpoints = nil
 		}, message: fmt.Sprintf(refusalCheckModel, checkRef, "its endpoint is not one the query worker may reach")},
@@ -192,9 +199,15 @@ func TestForkGuardRaisedAndRefusedAnswersAreUnwrapped(t *testing.T) {
 
 // failingAccess fails the check's accessible read (the pass locks the row
 // through its own DAO).
-type failingAccess struct{ route.DBStore }
+type failingAccess struct {
+	route.DBStore
+	err error
+}
 
-func (failingAccess) Accessible(context.Context, string, string) (bool, error) {
+func (f failingAccess) Accessible(context.Context, string, string) (bool, error) {
+	if f.err != nil {
+		return false, f.err
+	}
 	return false, fmt.Errorf("mysql gone")
 }
 

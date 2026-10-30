@@ -262,3 +262,12 @@ which posts the check's inputs to the configured endpoint; `QueryWorkerTests.tes
   pyright project in a worktree, and `internal/deepdoc/native`'s offline testdata fetch in the integration tier.
 - `TestDocEngineQdrantLive` was not run against the lab's `qdrant-go` (no lab writes); it ran against a throwaway
   instance of the same image.
+
+## Diff review r1 (Grok, SHIP, 2 Low; `review_fset4_diff_r1.md`)
+
+- Low 1 fixed: a cancelled or expired request during the check's store reads (`Accessible`, `KnowledgebaseByID`,
+  the owner resolve's store errors) answered "Database operation failed" on the PUT; it is now a non-database raise
+  ("Internal server error"), `storeRaised`. Pins `TestForkGuardRaisedAndRefusedAnswersAreUnwrapped/cancelled_store_read`
+  and `/expired_store_read`; the pre-fix file fails both.
+- Low 2 recorded (deviation 12's sibling): the worker validator requires `doc_id`/`doc_name` to be a string or null;
+  a numeric `doc_id` would be a named lab refusal where the fork scores the chunk. This client stores string ids.

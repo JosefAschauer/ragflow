@@ -116,6 +116,12 @@ func checkRaised(database bool) forkCheckOutcome {
 	return forkCheckOutcome{raised: true, database: database}
 }
 
+// storeRaised is a store read's failure: the fork's OperationalError, except a
+// cancelled or expired request, which is no database error.
+func storeRaised(err error) forkCheckOutcome {
+	return checkRaised(!errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded))
+}
+
 func checkRefused(message string) forkCheckOutcome { return forkCheckOutcome{refusal: message} }
 
 // ForkCheckAnswer is the check route's answer (dataset_api.py:1462-1470).
@@ -161,14 +167,14 @@ func (d *DatasetService) forkEmbeddingCheck(ctx context.Context, datasetID, requ
 	store, catalog := d.forkModels.store, d.forkModels.catalog
 	ok, err := store.Accessible(ctx, datasetID, requester)
 	if err != nil {
-		return checkRaised(true)
+		return storeRaised(err)
 	}
 	if !ok {
 		return checkReturned("no authorization")
 	}
 	kb, err := store.KnowledgebaseByID(ctx, datasetID)
 	if err != nil {
-		return checkRaised(true)
+		return storeRaised(err)
 	}
 	if kb == nil {
 		return checkReturned("Invalid Dataset ID")
@@ -185,7 +191,10 @@ func (d *DatasetService) forkEmbeddingCheck(ctx context.Context, datasetID, requ
 		if !raised {
 			return checkRefused(fmt.Sprintf(refusalCheckModel, embdID, reason))
 		}
-		return checkRaised(database)
+		if database {
+			return storeRaised(err)
+		}
+		return checkRaised(false)
 	}
 	n, err := pyInt(checkNum, present)
 	if err != nil {
