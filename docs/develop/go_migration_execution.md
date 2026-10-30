@@ -263,6 +263,21 @@ name refused on PUT and PATCH. The TCM chat embargo condition is met (the r34 st
 check). **Not run:** the TCM copy's first dataset save (body rendered; the PUT was blocked by the session's permission
 check) and the browser pass in the dev server (no browser automation here).
 
+**F-SET-4 v2, adaptive scope Leg A and the chat vocabulary fix deployed 2026-10-30 12:42 UTC.** Merges `b5c617d19`
+(`lab/fset4`: the fork's embedding check on the fork profile; design `r35_3b/fset4_design_v2.md` Grok r1 DO NOT SHIP
+→ r2 SHIP WITH FIXES; record `r35_3b/fset4_impl.md`, 50 mutants killed; diff review `review_fset4_diff_r1.md` SHIP,
+Low 1 fixed `2e26d7c3e`) and `e596b05a0` (`lab/adaptive-a`: `vision_adaptive_scope` admitted for PDFs, a no-op there;
+`audits/vision_critical_path_20261018/adaptive_scope/`; the non-PDF leg is the new open item "lab ingestion of
+non-PDF documents"), plus `2395e43bb` (chat `llm_setting.model_type` read in both vocabularies). Main agent re-ran:
+Go suites (service, forkquery, engine/qdrant, handler, server, forksettings) all ok; lab-image modules
+test_fork_embedding_check 6, test_canonical_query 68, test_fork_settings_golden 27, test_canonical_plan 35,
+test_canonical_admit 13 OK. Deploy: 0 active ingestion; backup `ragflow_go_20261030_pre_fset4.sql.gz`; previous binary
+`build/bin/ragflow_server.21c2e.bak`; new `c809f13f…` (LLD 20.1.8; help per mode in the app image, usage, exit 1);
+api/admin/ingestor recreated; query, re-parse, validator and answer workers served; log scan 0 on all three. The
+sidecar merge reached the live mount before the 0-active check (checked right after: 0 active). Not yet run: a
+retrieval smoke and the TCM save (operator script, the tenant token read is blocked for the agent), the F-SET-4
+acceptance on lab data (operator OK).
+
 **Checkpoint 2026-10-27 (r35) — fork inv-207 + inv-208 re-vendored and deployed; vendor at fork `9b5b74784`.**
 D23: r35 before the 3b slices (production deployed both at 13:31 UTC). Enumeration `audits/vision_critical_path_20261018/
 revendor_r35_enumeration.md` (codex r1 ready after fixes, applied), evidence `revendor_r35.md`, diff review r1 SHIP WITH
