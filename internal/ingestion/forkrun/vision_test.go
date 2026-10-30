@@ -77,8 +77,64 @@ func TestRunnerVisionRangesCarryTheVisionInputs(t *testing.T) {
 		rng := visionPlan().Ranges[i]
 		if attempt.Vision == nil || attempt.Vision.Collection != "ragflow_trial-tenant_trial-kb_vision" ||
 			attempt.Vision.FromPage != int(rng.FromPage) || attempt.Vision.ToPage != int(rng.ToPage) ||
-			!reflect.DeepEqual(attempt.Vision.Settings, visionSettings().Map()) || !reflect.DeepEqual(attempt.Objects, wantObjects) {
+			!reflect.DeepEqual(attempt.Vision.Settings, visionSettings().Map()) || !reflect.DeepEqual(attempt.Objects, wantObjects) ||
+			!attempt.Vision.PageUnits {
 			t.Fatalf("range %d vision attempt = %+v", i, attempt.Vision)
+		}
+	}
+}
+
+// epubInput is testInput as an uploaded EPUB: type doc (FilenameType), an
+// .epub name.
+func epubInput() Input {
+	in := testInput()
+	doc := *in.Doc
+	name := "unit.epub"
+	doc.Type, doc.Name = "doc", &name
+	in.Doc = &doc
+	return in
+}
+
+// sentinelVisionPlan is a vision plan with the fork's one non-PDF task.
+func sentinelVisionPlan() *visioncanonical.PlanResult {
+	plan := visionPlan()
+	plan.Ranges = []visioncanonical.PlanRange{{FromPage: 0, ToPage: 100000000, Digest: "0123456789abcdef"}}
+	return plan
+}
+
+// TestRunnerAdmitsTheNonPDFSentinelForVision pins G1 and G4: a vision document
+// without page units (an EPUB, type doc) runs on the fork's sentinel range and
+// its attempt has no page units; the same range on a PDF stays refused before
+// the ledger.
+func TestRunnerAdmitsTheNonPDFSentinelForVision(t *testing.T) {
+	sidecar := &fakeSidecar{plan: sentinelVisionPlan(), canonical: recordedDocling(t)}
+	runner := testRunner(sidecar, visionStore(), &fakePurger{})
+	runner.Models = &fakeModels{}
+	if _, err := runner.Run(context.Background(), epubInput(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if len(sidecar.indexed) != 1 {
+		t.Fatalf("indexed %d ranges, want 1", len(sidecar.indexed))
+	}
+	if v := sidecar.indexed[0].Vision; v == nil || v.PageUnits || v.FromPage != 0 || v.ToPage != 100000000 {
+		t.Fatalf("vision attempt = %+v; want the sentinel range without page units", v)
+	}
+	store := visionStore()
+	sidecar = &fakeSidecar{plan: sentinelVisionPlan(), canonical: recordedDocling(t)}
+	runner = testRunner(sidecar, store, &fakePurger{})
+	runner.Models = &fakeModels{}
+	if _, err := runner.Run(context.Background(), testInput(), nil); err == nil || !strings.Contains(err.Error(), "exceeds the vision gateway") ||
+		len(store.ledger) != 0 || len(sidecar.canonCall) != 0 {
+		t.Fatalf("PDF sentinel range: err = %v, ledger = %d; want the span refusal before any work", err, len(store.ledger))
+	}
+}
+
+// pageUnits is the fork's renderer scope (_render_vision_units): PDF and
+// VISUAL documents only.
+func TestPageUnitsFollowTheForksRenderer(t *testing.T) {
+	for docType, want := range map[string]bool{"pdf": true, "visual": true, "doc": false, "aural": false, "": false} {
+		if got := pageUnits(docType); got != want {
+			t.Errorf("pageUnits(%q) = %v, want %v", docType, got, want)
 		}
 	}
 }
@@ -541,7 +597,7 @@ func visionIndexInputs(tenant string) (visioncanonical.IndexRequest, IndexAttemp
 			ModelType: visioncanonical.VisionModelType, APIBase: "http://egress:1", MaxTokens: 1, Profile: &profile}}
 	attempt := IndexAttempt{CurrentGeneration: noSettingsChange, Collection: collection, KBID: "kb1", DocID: "doc1", TaskID: "task1", DocEnabled: true,
 		Chunks: []json.RawMessage{row},
-		Vision: &VisionAttempt{Collection: collection + "_kb1_vision", FromPage: 1, ToPage: 3, Settings: visionSettings().Map(),
+		Vision: &VisionAttempt{Collection: collection + "_kb1_vision", FromPage: 1, ToPage: 3, PageUnits: true, Settings: visionSettings().Map(),
 			PutObject: func(context.Context, string, string, []byte) error { return nil },
 			GetObject: func(context.Context, string, string) ([]byte, error) { return nil, errors.New("none") },
 			Recorded:  func(context.Context) (map[string]string, error) { return nil, nil },
@@ -899,6 +955,28 @@ func TestNewGatewayWiresTheVisionRoutes(t *testing.T) {
 	}
 	if err := gateway.VisionSettings(context.Background(), visionSettings().Map()); err != nil || len(recorded) != 1 {
 		t.Fatalf("settings gate: err = %v, recorded = %v; want the first snapshot recorded", err, recorded)
+	}
+}
+
+// TestNewGatewayCarriesPageUnits pins that newGateway copies PageUnits: on the
+// fork's non-PDF sentinel range an attempt without page units builds a gateway
+// with region units only, and the same range with page units is refused.
+func TestNewGatewayCarriesPageUnits(t *testing.T) {
+	server := existsServer(t, func() (int, bool) { return http.StatusOK, false })
+	sidecar := &ProcessSidecar{QdrantURL: server.URL, HTTPClient: server.Client(), State: noState{}, Tasks: noTasks{},
+		RemoveObj: func(context.Context, string, string) error { return nil }}
+	_, attempt := visionIndexInputs("t1")
+	attempt.Vision.FromPage, attempt.Vision.ToPage, attempt.Vision.PageUnits = 0, 100000000, false
+	gateway, err := sidecar.newGateway(attempt, func() bool { return false })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if units := gateway.VisionUnits(); len(units) != 1 {
+		t.Fatalf("units = %v; want the one region unit", units)
+	}
+	attempt.Vision.PageUnits = true
+	if _, err := sidecar.newGateway(attempt, func() bool { return false }); err == nil {
+		t.Fatal("a sentinel range with page units was admitted")
 	}
 }
 

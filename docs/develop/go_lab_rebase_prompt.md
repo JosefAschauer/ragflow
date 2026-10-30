@@ -1201,8 +1201,10 @@ effect it has is replaced by a named adapter; no adapter reimplements an algorit
   disagreement (`vision_inputs`).
 - Admitted: PDF, naive/general, vision on, a `vision_retrieval_id` with at least two `@`, sparse
   mode off or `sentence_transformers` + `naver/splade-v3-distilbert`, quantization none/int8/binary,
-  any `vision_token_pool`, `vision_search_stages`, `vision_adaptive_scope` (admitted 2026-10-30, see below). Refused by
-  name in the plan (`vision:non_pdf`, `vision:model_ref`, `vision:legacy_model`, `vision:sparse_mode`,
+  any `vision_token_pool`, `vision_search_stages`, `vision_adaptive_scope` (admitted 2026-10-30, see below); an
+  EPUB under `vision_adaptive_scope` (region-only, 2026-10-30, see below). The step runs as the fork decides
+  (`is_vision_enabled` and `_supports_vision_sidecar_indexing`); a document it does not run for has no vision refusal.
+  Refused by name in the plan when it runs (`vision:model_ref`, `vision:legacy_model`, `vision:sparse_mode`,
   `vision:sparse_model`), beside the other stages that stay refused (`artifact_enrichment`,
   `visual_graph`, `figure_description`, `llm_extras`, `parent_chunks`, `raptor`,
   `structure_compile`; `toc` is admitted since L28). `artifact_enrichment` is read from the raw configs, so it is never
@@ -1238,8 +1240,9 @@ effect it has is replaced by a named adapter; no adapter reimplements an algorit
     `visionmodel.go` (`VisionModelResolver`), `sidecar.go` (`maxIndexRequest`, `IndexLimits`);
   - `internal/ingestion/service/fork_document.go` (`forkModels.VisionConfig`).
 - Pins (each mutation-checked, `slice4a_notes.md`): `test_canonical_plan.py`
-  `test_vision_admitted_scope`, `test_vision_refusals_name_the_reason`, `test_vision_refuses_non_pdf`,
-  `test_other_stages_still_refuse_beside_vision`, `test_effective_config_equals_the_forks`,
+  `test_vision_admitted_scope`, `test_vision_refusals_name_the_reason`, `test_other_types_follow_the_forks_vision_gate`,
+  `test_vision_gate_equals_the_executors`, `test_other_stages_still_refuse_beside_vision`,
+  `test_effective_config_equals_the_forks`,
   `test_plan_flag_equals_index_mode_decision`, `test_result_shape`, `test_plan_ranges_stay_inside_the_pages`;
   `test_canonical_index_vision.py` (the adapters); Go `TestValidatePlanResult`,
   `TestIndexVisionFieldsAreAllOrNone`, `TestCallIndexRequestCapBoundary`,
@@ -1250,10 +1253,32 @@ effect it has is replaced by a named adapter; no adapter reimplements an algorit
   `TestVisionModelResolverDefaultInstanceFallback`, `TestVisionModelResolverRightAnchoredSplit`.
 - Adaptive scope (2026-10-30, `audits/vision_critical_path_20261018/adaptive_scope/enumeration.md`): admitted for
   PDFs, where it changes no unit (`task_executor.py:1368` skips pages on `native_pages or flag`, and the skip set is
-  intersected with `native_pages`). Its non-PDF leg (region-only vision for reflowable documents) stays behind
-  `vision:non_pdf` and the PDF-only parser and readers: the open item "lab ingestion of non-PDF documents". Pins
-  `test_vision_admits_adaptive_scope_on_pdf`, `TestVisionAdmission/adaptive_scope_admitted`,
+  intersected with `native_pages`). Pins `test_vision_admits_adaptive_scope_on_pdf`,
+  `TestVisionAdmission/adaptive_scope_admitted`,
   `TestUpdateForkDatasetVisionStoreSteps/adaptive_scope_is_admitted_and_keeps_the_collection`.
+- EPUB (2026-10-30, `audits/vision_critical_path_20261018/nonpdf_ingestion/design.md` with its review r1 amendments;
+  record `impl.md` there). One predicate in plan, parse and index mode (`canonical.is_epub`): parser `naive`/`general`,
+  `type == "doc"` (upload's `FilenameType`), an `.epub` name in any case. Admitted with any `layout_recognize` (the
+  fork's EPUB branch, `naive.py:1432-1450`, never reads it) and without `figure_description` (it never calls
+  `VisionFigureParser`); every other stage refusal applies. Its task is exactly the fork's non-PDF sentinel
+  `(0, 100000000)` in both readers (`check_task_pages`); a PDF keeps `0 ≤ from < to ≤ 100000`. Vision as the fork
+  decides: text-only without `vision_adaptive_scope` (no refusal; `vision:non_pdf` is gone), region-only with it
+  (no page render, chunk pseudo-page `index + 1`, no image chunk → success with no points). Go: the type comes from
+  `in.Doc.Type`; `pageUnits` (PDF, VISUAL) sets `VisionAttempt.PageUnits`, copied to `forkindex.Attempt` in
+  `newGateway`. Without page units the 65,536-page span bound is waived (runner and `initVision`) and no page-unit
+  id is allocated; a page-kind point is refused. Every other naive branch (docx, markdown, csv/xlsx, text, html,
+  json, `.doc`) keeps `parser:<id>/<layout>`, as does VISUAL. Recorded lab gap: the fork's EPUB parser drops images
+  past 128 per spine item, 8 stacked or 32 MiB raw and continues; the lab's per-range `MAX_OBJECTS` 2,048 /
+  `MAX_OBJECT_BYTES` 32 MiB (and `MAX_OUTPUT` 64 MiB) fail the EPUB's only range with `object_limit` /
+  `output_limit`. Pins: `test_canonical.py` `test_epub_is_admitted_on_the_forks_one_task`, `test_epub_refusals`,
+  `test_pdf_pages_and_layout_stay_bounded`, `EpubParseTests`, `test_invalid_result_and_output_bounds`;
+  `test_canonical_plan.py` `test_epub_*`, `test_other_types_follow_the_forks_vision_gate`,
+  `test_vision_gate_equals_the_executors`; `test_canonical_index_vision.py`
+  `test_epub_vision_request_is_admitted_on_the_forks_one_task`, `test_epub_vision_follows_the_adaptive_scope_flag`,
+  `test_epub_region_points_carry_the_chunk_pseudo_page`, `test_epub_without_images_succeeds_with_no_points`; Go
+  `TestRunnerAdmitsTheNonPDFSentinelForVision`, `TestPageUnitsFollowTheForksRenderer`,
+  `TestNewGatewayCarriesPageUnits`, `TestNewValidatesTheVisionAttempt`,
+  `TestVisionWithoutPageUnitsAdmitsRegionsOnTheSentinel`, `TestClassifyVisionUnitsWithoutPageUnits`.
 - Recorded deviations: a changed sparse model id while sparse is off is not a settings change; fork defect
   F-V-1 (vision points are stamped available 1) is mirrored.
 
@@ -1268,7 +1293,8 @@ effect it has is replaced by a named adapter; no adapter reimplements an algorit
   ids (`/objects/put`, JPEG) or by the range's canonical `ObjectKeys` (`/objects/get`, read-only).
   The attempt carries `FromPage`/`ToPage` as the fork's task does; the plan's ranges are already
   clamped to the PDF's pages by `queue_tasks`, and the runner refuses a vision range longer than
-  `forkindex.MaxVisionRangePages` before any work.
+  `forkindex.MaxVisionRangePages` before any work. Page units (and that bound) exist only with
+  `Attempt.PageUnits` (PDF, VISUAL); an EPUB's sentinel range has region units only (L25, EPUB).
 - Unit binding. A page unit's `page_num_int` is its page. A structural unit is bound to the
   chunk, block and page its id was derived from: `page_num_int == [page]`,
   `source_chunk_ids_kwd == [chunk]` and `vision_region_chunk_id_kwd == chunk::block::page` (the

@@ -116,6 +116,11 @@ type Attempt struct {
 	// from, so the pages are (FromPage, ToPage] counted from 1.
 	FromPage int `json:"from_page,omitempty"`
 	ToPage   int `json:"to_page,omitempty"`
+	// PageUnits is whether the fork renders a page unit per page of the range
+	// (a PDF or VISUAL document). Without page units the range is the fork's
+	// non-PDF sentinel: no page-unit ids and no span bound, region and
+	// structural units only.
+	PageUnits bool `json:"page_units,omitempty"`
 	// ObjectKeys are the canonical objects (bucket, key) the sidecar may read.
 	// Objects stays the set the fork's rollback may delete.
 	ObjectKeys [][2]string `json:"object_keys,omitempty"`

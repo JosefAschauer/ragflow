@@ -43,7 +43,7 @@ func TestExpectedVisionUnitsMatchForkFixture(t *testing.T) {
 			for i, ch := range c.Chunks {
 				chunks[i] = visionChunk{ID: ch.ID, SourceBlocks: []byte(ch.SourceBlocks)}
 			}
-			got := expectedVisionUnits(c.DocID, c.From, c.To, chunks)
+			got := expectedVisionUnits(c.DocID, c.From, c.To, true, chunks)
 			var ids []string
 			for id := range got {
 				ids = append(ids, id)
@@ -89,7 +89,7 @@ func TestPythonIntOfStr(t *testing.T) {
 // block and page it was derived from.
 func TestClassifyVisionUnitsFiltersStructuralPagesToTheRange(t *testing.T) {
 	chunks := []visionChunk{{ID: "c1", SourceBlocks: []byte(`[{"id":"b","positions":[[1,0,0,1,1],[2,0,0,1,1],[3,0,0,1,1],[0,0,0,1,1],[7,0,0,1,1]]}]`)}}
-	set := classifyVisionUnits("d", 1, 3, chunks)
+	set := classifyVisionUnits("d", 1, 3, true, chunks)
 	if len(set.structural) != 2 {
 		t.Fatalf("structural = %v, want pages 2 and 3 only", set.structural)
 	}

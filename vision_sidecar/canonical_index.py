@@ -19,7 +19,8 @@ from types import SimpleNamespace
 from urllib.parse import quote, urlsplit
 
 from canonical import (BoundaryError, MAX_CHUNKS, MAX_OBJECT_BYTES, MAX_OBJECTS, MAX_OUTPUT, MAX_SOURCE,
-                       SideEffectDenied, _constant, _pairs, fields, finite_tree, identifier, read_source)
+                       SideEffectDenied, _constant, _pairs, check_task_pages, fields, finite_tree, identifier, is_epub,
+                       read_source)
 
 SCHEMA = "fork-index.v1"
 PROFILE = "fork-python-v1"
@@ -176,16 +177,14 @@ def _read_vision_inputs(request):
     name = request["source"]["name"]
     if task.get("name") != name or type(task.get("size")) is not int or task["size"] != len(binary):
         raise BoundaryError("task_source")
-    if task.get("type") != "pdf" or not name.lower().endswith(".pdf"):
+    # A PDF, or an EPUB (region-only vision under vision_adaptive_scope, decided in vision_decision).
+    epub = is_epub(task.get("parser_id"), task.get("type"), name)
+    if not epub and (task.get("type") != "pdf" or not name.lower().endswith(".pdf")):
         raise BoundaryError("unsupported_type")
     for key in ("parser_config", "kb_parser_config"):
         if not isinstance(task.get(key), dict):
             raise BoundaryError("task_config")
-    for key in ("from_page", "to_page"):
-        if type(task.get(key)) is not int or task[key] < 0 or task[key] > 100000:
-            raise BoundaryError("task_pages")
-    if task["to_page"] <= task["from_page"]:
-        raise BoundaryError("task_pages")
+    check_task_pages(task, epub)
     if not isinstance(task.get("language"), str) or not task["language"] or len(task["language"]) > 64:
         raise BoundaryError("task_language")
     # The decoded bytes replace the base64 text; only one copy stays resident.

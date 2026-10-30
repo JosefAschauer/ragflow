@@ -336,7 +336,8 @@ func attemptChunks(rows []json.RawMessage) ([]forkindex.Chunk, error) {
 
 // newGateway builds the attempt's gateway: the range's rows and canonical
 // objects, and for a range with vision the dataset's vision collection, the
-// range's pages, the settings snapshot and the object and settings routes.
+// range's pages and whether it has page units, the settings snapshot and the
+// object and settings routes.
 func (p *ProcessSidecar) newGateway(attempt IndexAttempt, canceled func() bool) (*forkindex.Gateway, error) {
 	chunks, err := attemptChunks(attempt.Chunks)
 	if err != nil {
@@ -348,6 +349,7 @@ func (p *ProcessSidecar) newGateway(attempt IndexAttempt, canceled func() bool) 
 	if vision != nil {
 		gatewayAttempt.VisionCollection = vision.Collection
 		gatewayAttempt.FromPage, gatewayAttempt.ToPage = vision.FromPage, vision.ToPage
+		gatewayAttempt.PageUnits = vision.PageUnits
 		gatewayAttempt.ObjectKeys = attempt.Objects
 		gatewayAttempt.VisionSettings = vision.Settings
 	}

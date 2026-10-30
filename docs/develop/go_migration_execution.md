@@ -799,10 +799,14 @@ temporary and is dealt with later).** Each entry is refused by name today and ne
 - Structure compile (`audits/go_structure_compile_20261008/gate_s_decision.md`).
 - Artifact enrichment (group points), visual graph, figure description, LLM extras, parent chunks
   (plan-mode refusals, `vision_sidecar/canonical_plan.py`).
-- Parser/layout pairs other than `naive`/`general` with DeepDOC/Docling on a PDF (`parser:*`).
-- Vision: non-PDF (`vision:non_pdf`; with `vision_adaptive_scope` the fork runs region-only vision for reflowable
-  documents, the open item "lab ingestion of non-PDF documents"; the flag itself is admitted for PDFs since
-  2026-10-30, a no-op there), legacy or reference-only models, other sparse modes
+- Parser/layout pairs other than `naive`/`general` with DeepDOC/Docling on a PDF or `naive`/`general` on an EPUB
+  (`parser:*`): the other naive branches (docx, markdown, csv/xlsx, text, html, json, `.doc`) and VISUAL (`picture`)
+  documents, each its own slice (EPUB admitted 2026-10-30, text and region-only vision under
+  `vision_adaptive_scope`: `audits/vision_critical_path_20261018/nonpdf_ingestion/`).
+- EPUB image budget (lab gap): the fork's EPUB parser drops images past its per-item, stacking and size limits and
+  continues; the lab fails the EPUB's only range when its surviving images exceed `MAX_OBJECTS` 2,048 or
+  `MAX_OBJECT_BYTES` 32 MiB (`object_limit`), or the result `MAX_OUTPUT` 64 MiB (`output_limit`).
+- Vision: legacy or reference-only models, other sparse modes
   and models (refused at run time and, since Gate F-f, on the settings update too:
   `fork_vision_settings_unsupported`); vision settings changes on an existing collection that cannot follow
   them (Gate F-f serves the rest): a collection without recorded settings

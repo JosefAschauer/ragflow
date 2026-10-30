@@ -6,12 +6,15 @@ import io
 import json
 import os
 from pathlib import Path
+import struct
 import subprocess
 import sys
 import tempfile
 from typing import Any
 import unittest
 from unittest.mock import patch
+import zipfile
+import zlib
 
 import canonical as c
 import canonical_bootstrap as bootstrap
@@ -28,6 +31,53 @@ def fixture() -> dict[str, Any]:
                 task=dict(id="task", tenant_id="tenant", kb_id="kb", doc_id="doc", name="unit.pdf",
                           size=len(binary), parser_id="naive", parser_config={"layout_recognize": "DeepDOC"},
                           kb_parser_config={}, from_page=0, to_page=100, language="English", location="unit", pagerank=0))
+
+
+def png_bytes(width=64, height=48, rgb=(200, 30, 30)):
+    """A small RGB PNG, stdlib only."""
+    def chunk(tag, data):
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xffffffff)
+    raw = b"".join(b"\x00" + bytes(rgb) * width for _ in range(height))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+
+
+def epub_bytes(images=1):
+    """An EPUB the fork's parser reads (container.xml -> OPF manifest and spine -> one XHTML item): text
+    paragraphs, the first `images` of them each followed by an in-archive image."""
+    paragraphs = "".join(
+        f"<p>Paragraph {i} explains the meridian chart in plain words, part {i}.</p>"
+        + (f'<img src="images/fig{i}.png" alt="figure {i}"/>' if i < images else "")
+        for i in range(max(images, 2)))
+    xhtml = ('<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml">'
+             f"<head><title>Unit</title></head><body><h1>Chapter one</h1>{paragraphs}</body></html>")
+    manifest = "".join(f'<item id="fig{i}" href="images/fig{i}.png" media-type="image/png"/>' for i in range(images))
+    opf = ('<?xml version="1.0" encoding="utf-8"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" '
+           'unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">unit'
+           '</dc:identifier><dc:title>Unit</dc:title></metadata><manifest>'
+           f'<item id="ch1" href="ch1.xhtml" media-type="application/xhtml+xml"/>{manifest}</manifest>'
+           '<spine><itemref idref="ch1"/></spine></package>')
+    container = ('<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">'
+                 '<rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/>'
+                 '</rootfiles></container>')
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as archive:
+        archive.writestr(zipfile.ZipInfo("mimetype"), "application/epub+zip")
+        archive.writestr("META-INF/container.xml", container)
+        archive.writestr("OEBPS/content.opf", opf)
+        archive.writestr("OEBPS/ch1.xhtml", xhtml)
+        for i in range(images):
+            archive.writestr(f"OEBPS/images/fig{i}.png", png_bytes(rgb=(40 * i % 256, 90, 160)))
+    return out.getvalue()
+
+
+def epub_fixture(binary=None, name="unit.epub") -> dict[str, Any]:
+    """The parse request of an EPUB: upload type doc and the fork's one non-PDF task (0, 100000000)."""
+    binary = epub_bytes() if binary is None else binary
+    request = fixture()
+    request["source"] = dict(name=name, sha256=c.sha256(binary), bytes_b64=base64.b64encode(binary).decode())
+    request["task"].update(name=name, size=len(binary), type="doc", from_page=0, to_page=100000000)
+    return request
 
 
 def read(request):
@@ -92,6 +142,63 @@ class BoundaryTests(unittest.TestCase):
             request["task"]["parser_config"]["layout_recognize"] = layout
             self.assertEqual(read(request)[0]["task"]["parser_config"]["layout_recognize"], layout)
 
+    def test_pdf_pages_and_layout_stay_bounded(self):
+        # R5/R6: a PDF keeps the 100,000-page cap and the local layout parsers.
+        request = fixture()
+        request["task"]["to_page"] = c.MAX_PDF_TASK_PAGE
+        read(request)
+        for changes, code in (({"to_page": 100001}, "task_pages"), ({"from_page": 0, "to_page": 100000000}, "task_pages"),
+                              ({"type": "doc", "to_page": 100000000}, "task_pages")):
+            request = fixture()
+            request["task"].update(changes)
+            with self.subTest(changes=changes), self.assertRaisesRegex(c.BoundaryError, f"^{code}$"):
+                read(request)
+        request = fixture()
+        request["task"]["parser_config"]["layout_recognize"] = "MinerU"
+        with self.assertRaisesRegex(c.BoundaryError, "^unsupported_parser_model$"):
+            read(request)
+
+    def test_epub_is_admitted_on_the_forks_one_task(self):
+        # R1 (reader half), R3: an EPUB with the fork's sentinel task, any layout, either naive id, any name case.
+        for layout in ("DeepDOC", "MinerU", "model@mineru"):
+            request = epub_fixture()
+            request["task"]["parser_config"]["layout_recognize"] = layout
+            self.assertEqual(read(request)[0]["task"]["parser_config"]["layout_recognize"], layout)
+        request = epub_fixture(name="UNIT.EPUB")
+        request["task"]["parser_id"] = "general"
+        read(request)
+        # LLM extras stay refused for an EPUB.
+        request = epub_fixture()
+        request["task"]["parser_config"]["auto_keywords"] = 1
+        with self.assertRaisesRegex(c.BoundaryError, "^unsupported_model_capability$"):
+            read(request)
+
+    def test_epub_refusals(self):
+        # R2: another range is task_pages; a non-EPUB is unsupported_parser; the one EPUB predicate needs naive/general
+        # and type doc (an .epub of another type reads as a PDF-path task and is refused there).
+        def renamed(name):
+            return lambda r: (r["source"].update(name=name), r["task"].update(name=name))
+        cases = {
+            "task_pages": [lambda r: r["task"].update(to_page=100), lambda r: r["task"].update(from_page=1),
+                           lambda r: r["task"].update(to_page=100000001), lambda r: r["task"].update(to_page=100000000.0),
+                           lambda r: r["task"].update(type="pdf"), lambda r: r["task"].pop("type"),
+                           lambda r: r["task"].update(parser_id="picture")],
+            "unsupported_parser": [lambda r: (r["task"].update(to_page=100), renamed("unit.docx")(r)),
+                                   lambda r: (r["task"].update(type="pdf", to_page=100)),
+                                   lambda r: (r["task"].update(parser_id="book", to_page=100))],
+        }
+        for code, mutations in cases.items():
+            for number, mutate in enumerate(mutations):
+                request = epub_fixture()
+                mutate(request)
+                with self.subTest(code=code, case=number), self.assertRaisesRegex(c.BoundaryError, f"^{code}$"):
+                    read(request)
+        # The docx keeps the fork's sentinel range and is refused by name, not by pages.
+        request = epub_fixture()
+        renamed("unit.docx")(request)
+        with self.assertRaisesRegex(c.BoundaryError, "^task_pages$"):
+            read(request)
+
     def test_duplicate_nonfinite_and_multiple_json(self):
         for blob in (b'{"schema":1,"schema":2}', b'{"task":{"a":1,"a":2}}',
                      b'{"n":NaN}', b'{"n":Infinity}', b'{"n":1e999}', b'{} {}', b'\xff'):
@@ -148,7 +255,16 @@ class BoundaryTests(unittest.TestCase):
                        [chunk | {"tenant_id": "foreign"}]):
             with self.assertRaises(c.BoundaryError):
                 c.serialize_result(request, chunks, capture, {})
-        with patch.object(c, "MAX_OUTPUT", 4), self.assertRaises(c.BoundaryError):
+        # R7: a result over MAX_OUTPUT fails by name, also for an EPUB's range.
+        with patch.object(c, "MAX_OUTPUT", 4), self.assertRaisesRegex(c.BoundaryError, "^output_limit$"):
+            c.serialize_result(request, [chunk], capture, {})
+        request, binary = read(epub_fixture())
+        capture = c.ObjectCapture(request, binary)
+        capture.put(bucket="kb", fnm="chunk", binary=b"x" * 64, tenant_id="tenant")
+        encoded = len(c.serialize_result(request, [chunk], capture, {})) - 1  # the cap excludes the newline
+        with patch.object(c, "MAX_OUTPUT", encoded - 1), self.assertRaisesRegex(c.BoundaryError, "^output_limit$"):
+            c.serialize_result(request, [chunk], capture, {})
+        with patch.object(c, "MAX_OUTPUT", encoded):
             c.serialize_result(request, [chunk], capture, {})
 
     def test_required_content_preserves_optional_absence(self):
@@ -608,6 +724,68 @@ except ValueError as error:
         process = subprocess.run([sys.executable, "-B", "-c", script, str(Path(c.__file__).parent), json.dumps(fixture())],
                                  capture_output=True, timeout=300)
         self.assertEqual(process.returncode, 0, process.stderr.decode()[-2000:])
+
+
+EPUB_PARSE = """
+import asyncio, io, json, sys
+here, request_text, limits, out_path = sys.argv[1:5]  # the fork's loader rewrites sys.argv
+sys.path.insert(0, here)
+import canonical as c, canonical_bootstrap as bootstrap
+for key, value in json.loads(limits).items():
+    setattr(c, key, value)
+request, binary = c.read_request(io.BytesIO(request_text.encode()))
+bootstrap.isolate()
+try:
+    result = asyncio.run(c.compute(request, binary))
+except BaseException as error:
+    result = json.dumps({"failure": c.failure_code(error)}).encode()
+with open(out_path, "wb") as out:
+    out.write(result)
+"""
+
+
+@unittest.skipUnless(LAB_RUNTIME, "needs the vendored fork in the lab runtime")
+class EpubParseTests(unittest.TestCase):
+    """The fork's own naive EPUB branch through parse mode (no model, no network)."""
+
+    def parse(self, images, limits=None):
+        request = epub_fixture(epub_bytes(images))
+        # Small chunks: each paragraph is its own chunk, so each image its own object.
+        request["task"]["parser_config"]["chunk_token_num"] = 8
+        with tempfile.TemporaryDirectory() as tmp:
+            out = os.path.join(tmp, "result.json")
+            process = subprocess.run([sys.executable, "-B", "-c", EPUB_PARSE, str(Path(c.__file__).parent),
+                                      json.dumps(request), json.dumps(limits or {}), out], capture_output=True, timeout=600)
+            self.assertEqual(process.returncode, 0, process.stderr.decode()[-3000:])
+            with open(out, "rb") as stream:
+                return json.loads(stream.read())
+
+    def test_epub_parses_with_text_and_images(self):
+        # R1: text chunks and image chunks; each chunk's pseudo-page is its index + 1 (add_positions([[ii] * 5])),
+        # every image chunk's img_id is a captured object of this scope.
+        result = self.parse(images=2)
+        self.assertNotIn("failure", result)
+        chunks = result["chunks"]
+        self.assertGreaterEqual(len(chunks), 2)
+        self.assertTrue(any("meridian chart" in chunk["content_with_weight"] for chunk in chunks))
+        pages = [chunk["page_num_int"] for chunk in chunks]
+        for chunk in chunks:
+            page = chunk["page_num_int"][0]
+            self.assertEqual(len(chunk["page_num_int"]), 1)
+            self.assertEqual(chunk["position_int"], [[page, page - 1, page - 1, page - 1, page - 1]])
+        # One pseudo-page per chunk, 1..n (the result's order is not the merge order).
+        self.assertEqual(sorted(p[0] for p in pages), list(range(1, len(chunks) + 1)))
+        objects = {"kb-" + o["key"] for o in result["objects"]}
+        image_ids = {chunk["img_id"] for chunk in chunks if chunk.get("img_id")}
+        self.assertEqual(len(image_ids), 2)
+        self.assertEqual(image_ids, objects)
+        self.assertTrue(all(base64.b64decode(o["bytes_b64"])[:3] == b"\xff\xd8\xff" for o in result["objects"]))
+
+    def test_epub_images_over_the_object_budget_fail_the_range(self):
+        # R4: the lab's aggregate object bounds fail the only range closed (the fork would drop and continue).
+        self.assertEqual(self.parse(images=2, limits={"MAX_OBJECTS": 1}), {"failure": "object_limit"})
+        self.assertEqual(self.parse(images=2, limits={"MAX_OBJECT_BYTES": 1}), {"failure": "object_limit"})
+        self.assertNotIn("failure", self.parse(images=2, limits={"MAX_OBJECTS": 2}))
 
 
 class ResourceLimitTests(unittest.TestCase):

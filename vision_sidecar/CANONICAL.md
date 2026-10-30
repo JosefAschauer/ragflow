@@ -272,8 +272,8 @@ Each check is the fork's own predicate or its exact inline expression:
 
 | Refusal | Fork predicate |
 |---|---|
-| `parser:<parser_id>/<layout>` | Anything other than the observed pair: `naive`/`general`, `layout_recognize` (default `DeepDOC`) in `DeepDOC`/`Docling`, and a PDF source (`type == FileType.PDF` and a `.pdf` name). |
-| `vision` | `is_vision_enabled_for_doc` (`rag/utils/vision_rag.py:128`). |
+| `parser:<parser_id>/<layout>` | Anything other than the observed pairs: `naive`/`general`, `layout_recognize` (default `DeepDOC`) in `DeepDOC`/`Docling`, and a PDF source (`type == FileType.PDF` and a `.pdf` name); or `naive`/`general`, `type == "doc"` and an `.epub` name in any case, with any layout (`naive.py:1432`; `canonical.is_epub`, shared by the parse and index readers). |
+| `vision:<reason>` | Only when the vision step runs: `is_vision_enabled` on the effective config and `_supports_vision_sidecar_indexing` (`task_executor.py:1062-1079`: a PDF or VISUAL type, else the effective `vision_adaptive_scope`). Otherwise the document runs text-only with no vision refusal. |
 | `raptor` | `parser_config.raptor.do_raptor` (`chunk_post_processor.py:1254-1255`). `use_raptor` is not a parse-time gate. |
 | `structure_compile` | Any `_parser_config_compilation_template_group_ids` (`chunk_post_processor.py:449-474`, `1127-1128`). Resolving the ids to templates needs the database. |
 | `artifact_enrichment` | `is_artifact_enrichment_enabled_for_doc` (`document_service.py:1702`). |

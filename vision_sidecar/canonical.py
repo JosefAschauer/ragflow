@@ -26,6 +26,11 @@ MAX_OBJECTS = 2048
 MAX_CHUNKS = 10000
 MAX_DEPTH = 64
 LOCAL_LAYOUT_PARSERS = frozenset({"DeepDOC", "Docling"})
+# A PDF task's pages lie inside the fork's MAXIMUM_PAGE_NUMBER; a document that is
+# neither PDF nor table gets one task (0, MAXIMUM_TASK_PAGE_NUMBER) from new_task
+# (common/constants.py:390-391, task_service.py:637-638, :690-691).
+MAX_PDF_TASK_PAGE = 100000
+NON_PDF_TASK_PAGES = (0, 100000000)
 
 
 class BoundaryError(Exception):
@@ -74,6 +79,30 @@ def finite_tree(value, depth=0):
             finite_tree(item, depth + 1)
 
 
+def is_epub(parser_id, doc_type, name):
+    """The admitted EPUB: naive/general, upload type doc, an .epub name in any case
+    (naive.chunk's branch, naive.py:1432). Plan, parse and index mode decide on it."""
+    return (parser_id in {"naive", "general"} and doc_type == "doc"
+            and isinstance(name, str) and name.lower().endswith(".epub"))
+
+
+def check_task_pages(task, epub):
+    """A PDF task's (from_page, to_page] inside MAX_PDF_TASK_PAGE; an EPUB task is
+    exactly the fork's NON_PDF_TASK_PAGES."""
+    for key in ("from_page", "to_page"):
+        if type(task.get(key)) is not int:
+            raise BoundaryError("task_pages")
+    if epub:
+        if (task["from_page"], task["to_page"]) != NON_PDF_TASK_PAGES:
+            raise BoundaryError("task_pages")
+        return
+    for key in ("from_page", "to_page"):
+        if task[key] < 0 or task[key] > MAX_PDF_TASK_PAGE:
+            raise BoundaryError("task_pages")
+    if task["to_page"] <= task["from_page"]:
+        raise BoundaryError("task_pages")
+
+
 def _pairs(pairs):
     result = {}
     for key, value in pairs:
@@ -120,23 +149,21 @@ def read_request(stream):
     for key in ("parser_config", "kb_parser_config"):
         if not isinstance(task.get(key), dict):
             raise BoundaryError("task_config")
-    for key in ("from_page", "to_page"):
-        if type(task.get(key)) is not int or task[key] < 0 or task[key] > 100000:
-            raise BoundaryError("task_pages")
-    if task["to_page"] <= task["from_page"]:
-        raise BoundaryError("task_pages")
+    epub = is_epub(task.get("parser_id"), task.get("type"), name)
+    check_task_pages(task, epub)
     if not isinstance(task.get("language"), str) or not task["language"] or len(task["language"]) > 64:
         raise BoundaryError("task_language")
     if not isinstance(task.get("location"), str) or len(task["location"]) > 1024:
         raise BoundaryError("task_location")
     if type(task.get("pagerank")) not in (int, float) or not math.isfinite(task["pagerank"]):
         raise BoundaryError("task_pagerank")
-    # Initial admitted path; preserve all settings, never switch parser/model.
-    if task.get("parser_id") not in {"naive", "general"} or not name.lower().endswith(".pdf"):
+    # Admitted paths: a naive/general PDF or EPUB; preserve all settings, never switch parser/model.
+    if not epub and (task.get("parser_id") not in {"naive", "general"} or not name.lower().endswith(".pdf")):
         raise BoundaryError("unsupported_parser")
     config = task["parser_config"]
-    # Local layout parsers with lab-provisioned resources; parser labels, never model rows.
-    if config.get("layout_recognize", "DeepDOC") not in LOCAL_LAYOUT_PARSERS:
+    # Local layout parsers with lab-provisioned resources; parser labels, never model rows. The EPUB
+    # branch never reads the layout.
+    if not epub and config.get("layout_recognize", "DeepDOC") not in LOCAL_LAYOUT_PARSERS:
         raise BoundaryError("unsupported_parser_model")
     if requests_model_capability(config, task["kb_parser_config"]):
         raise BoundaryError("unsupported_model_capability")
