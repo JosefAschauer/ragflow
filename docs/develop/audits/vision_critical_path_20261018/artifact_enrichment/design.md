@@ -94,6 +94,9 @@ Goals
 - G1 Remove the plan refusal `artifact_enrichment` (`canonical_plan.py:403-405`) by running the fork's settle-time
   follow-up in the lab (D25): the sidecar runs `_run_artifact_enrichment` unmodified; Go is the only applier
   (every store write passes the validating gateway, the document stamp is a Go write).
+  Sequencing: the refusal removal is a live switch (`vision_sidecar/` is bind-mounted into the lab, and a new
+  `PlanResult` field may fail the deployed binary's plan validation), so every slice stays on the worktree branch and
+  lands in one merge + one deploy after all slices pass, the refusal removal included in that merge.
 - G2 Parity of outcome with the fork for a DONE document: the same group points (ordinary or vision), member
   stamps, GC, display panels and version stamp; a -1 follow-up never changes the parsed document's state.
 - G3 Bounded VLM lane (D26): scripted responses in pins and unit tiers; live only at acceptance, after a sample and
