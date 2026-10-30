@@ -263,6 +263,13 @@ name refused on PUT and PATCH. The TCM chat embargo condition is met (the r34 st
 check). **Not run:** the TCM copy's first dataset save (body rendered; the PUT was blocked by the session's permission
 check) and the browser pass in the dev server (no browser automation here).
 
+**EPUB acceptance passed 2026-10-30 18:45 UTC** (`nonpdf_ingestion/acceptance/acceptance.md`; operator OK). Three
+throwaway `ingest-check` datasets, one two-chapter, two-figure EPUB each, no LLM stage: vision off and vision on with
+`vision_adaptive_scope` false both COMPLETED text-only (4 chunks, 0 vision points, no refusal); with the flag on,
+COMPLETED with 3 region points = the 3 chunks carrying `img_id`, and retrieval returned them as the top 3
+(`vision_scope: region`). Datasets, points, vision collections and the temporary token deleted (22 PASS, 0 FAIL).
+Observed, unchecked: a create without `raptor`/`graphrag` stores `use_raptor`/`use_graphrag` true.
+
 **EPUB ingestion deployed 2026-10-30 16:11 UTC** (merge `80c81b6a5` of `lab/epub`; enumeration, design and reviews in
 `audits/vision_critical_path_20261018/nonpdf_ingestion/`: enumeration r1 READY WITH FIXES, design r1 SHIP WITH FIXES,
 diff r1 SHIP with no findings; record `impl.md`, every pin mutation-checked incl. three vendored-fork mutants). A naive
