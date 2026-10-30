@@ -394,33 +394,36 @@ func resolveCreateLLMID(ctx context.Context, llmID, tenantID string, llmSetting 
 	if llmID == "" {
 		return "", nil
 	}
-	modelType := entity.ModelTypeChat
-	switch confModelType := llmSetting["model_type"].(type) {
-	case string:
-		if confModelType == entity.ModelTypeImage2Text.String() {
-			modelType = entity.ModelTypeImage2Text
-		}
-	case []interface{}:
-		for _, item := range confModelType {
-			if item == entity.ModelTypeImage2Text.String() {
-				modelType = entity.ModelTypeImage2Text
-				break
-			}
-		}
-	case []string:
-		for _, item := range confModelType {
-			if item == entity.ModelTypeImage2Text.String() {
-				modelType = entity.ModelTypeImage2Text
-				break
-			}
-		}
-	}
 	modelFactory := NewModelFactory()
-	target, err := modelFactory.ResolveInfo(ctx, ModelAccess{TenantID: tenantID}, modelType, llmID)
+	target, err := modelFactory.ResolveInfo(ctx, ModelAccess{TenantID: tenantID}, llmSettingModelType(llmSetting), llmID)
 	if err != nil {
 		return "", fmt.Errorf("`llm_id` %s doesn't exist", llmID)
 	}
 	return target.ID, nil
+}
+
+// llmSettingModelType reads llm_setting.model_type as the fork's _validate_llm_id
+// does: the models catalog names image-to-text "vision", stored chats name it
+// "image2text", and either one (a string or an item of a list) selects
+// image-to-text resolution; anything else resolves as chat.
+func llmSettingModelType(llmSetting map[string]interface{}) entity.ModelType {
+	var names []string
+	switch confModelType := llmSetting["model_type"].(type) {
+	case string:
+		names = []string{confModelType}
+	case []interface{}:
+		for _, item := range confModelType {
+			names = append(names, fmt.Sprint(item))
+		}
+	case []string:
+		names = confModelType
+	}
+	for _, name := range names {
+		if entity.ModelTypeFromString(name) == entity.ModelTypeImage2Text {
+			return entity.ModelTypeImage2Text
+		}
+	}
+	return entity.ModelTypeChat
 }
 
 func resolveCreateRerankID(ctx context.Context, rerankID, tenantID string) (string, error) {
@@ -1056,24 +1059,8 @@ func (s *ChatService) resolveRESTLLMID(ctx context.Context, llmID, tenantID stri
 	if llmID == "" {
 		return "", nil
 	}
-	modelType := entity.ModelTypeChat
-	if rawModelType, ok := llmSetting["model_type"]; ok {
-		switch typedModelType := rawModelType.(type) {
-		case string:
-			if typedModelType == entity.ModelTypeImage2Text.String() {
-				modelType = entity.ModelTypeImage2Text
-			}
-		case []interface{}:
-			for _, item := range typedModelType {
-				if fmt.Sprint(item) == entity.ModelTypeImage2Text.String() {
-					modelType = entity.ModelTypeImage2Text
-					break
-				}
-			}
-		}
-	}
 	modelFactory := NewModelFactory()
-	target, err := modelFactory.ResolveInfo(ctx, ModelAccess{TenantID: tenantID}, modelType, llmID)
+	target, err := modelFactory.ResolveInfo(ctx, ModelAccess{TenantID: tenantID}, llmSettingModelType(llmSetting), llmID)
 	if err != nil {
 		return "", fmt.Errorf("`llm_id` %s doesn't exist", llmID)
 	}

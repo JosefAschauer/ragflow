@@ -84,7 +84,9 @@ Bodies are the real web components' output, rendered in Jest from the live store
 
 - A chat with no stored `model_type` (first save after create) stores the catalog token `["chat","vision"]`, which
   `resolveRESTLLMID`/`resolveCreateLLMID` do not read as image2text (they look for `"image2text"`). Lab-only
-  vocabulary split (catalog `HumanReadable` vs `String()`).
+  vocabulary split (catalog `HumanReadable` vs `String()`). **Fixed 2026-10-30:** both resolvers read either
+  name through `llmSettingModelType` (the fork's `_validate_llm_id` rule); review `review_vocab_split_r1.md` SHIP.
+  Still open (pre-existing): the fork retries a provider-instance id as image2text, then chat; Go resolves one type.
 - `useFindLlmByUuid` resolves only composite ids, while the model tree writes `model_id`: a changed model can save
   `'chat'`.
 - From the design: PATCH re-resolves a stored vision name (fork order); chat switch keeps `thinking`/`parameter`.
