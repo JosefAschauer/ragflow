@@ -1,8 +1,21 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router';
 import { ChangeParserDialog } from './change-parser-dialog';
 import { useChangeDocumentParser } from './use-change-document-parser';
 
 const mockSave = jest.fn().mockResolvedValue(0);
+const mockChangeDocumentParser = jest.fn();
+// A dataset without a fork profile: the pipeline dialog and its save.
+const mockGetKbDetail = jest.fn().mockResolvedValue({
+  data: { code: 0, data: { id: 'dataset', name: 'Dataset' } },
+});
 const mockDsl = {
   graph: {
     nodes: [
@@ -66,6 +79,12 @@ jest.mock('@/components/parser-select', () => ({
   },
 }));
 jest.mock('@/routes', () => ({ Routes: {} }));
+jest.mock('@/services/knowledge-service', () => ({
+  ...jest.requireActual('@/services/knowledge-service'),
+  getKbDetail: (...args: unknown[]) => mockGetKbDetail(...args),
+  changeDocumentParser: (...args: unknown[]) =>
+    mockChangeDocumentParser(...args),
+}));
 jest.mock('@/components/pipeline-operator-tabs/pipeline-operator-form', () => {
   const { useForm } = require('react-hook-form');
   const {
@@ -93,7 +112,19 @@ jest.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 
-function Harness({ builtin = false }: { builtin?: boolean }) {
+function Harness(props: { builtin?: boolean }) {
+  return (
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter initialEntries={['/dataset/dataset']}>
+        <Routes>
+          <Route path="/dataset/:id" element={<DialogHarness {...props} />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>
+  );
+}
+
+function DialogHarness({ builtin = false }: { builtin?: boolean }) {
   const state = useChangeDocumentParser();
   const openDialog = () => {
     state.showChangeParserModal({
@@ -129,11 +160,17 @@ function Harness({ builtin = false }: { builtin?: boolean }) {
 
 beforeEach(() => {
   mockSave.mockClear();
+  mockChangeDocumentParser.mockClear();
   mockCustomDsl = mockDsl;
 });
 
 it('saves the built-in parser', async () => {
   render(<Harness builtin />);
+  // Let the dataset detail settle so the dialog choice reads it.
+  await waitFor(() => expect(mockGetKbDetail).toHaveBeenCalled());
+  await act(async () => {
+    await mockGetKbDetail.mock.results[0].value;
+  });
   fireEvent.click(screen.getByRole('button', { name: 'Open' }));
   fireEvent.click(screen.getByRole('button', { name: 'common.save' }));
   await waitFor(() => expect(mockSave).toHaveBeenCalledTimes(1));
@@ -144,6 +181,8 @@ it('saves the built-in parser', async () => {
       parse_type: 1,
     }),
   );
+  // Not the fork-profile document save.
+  expect(mockChangeDocumentParser).not.toHaveBeenCalled();
 });
 
 it('saves after switching from a built-in parser to a pipeline', async () => {

@@ -37,7 +37,10 @@ import {
   isDocumentStopping,
 } from '@/pages/dataset/dataset/utils';
 import documentStructureService from '@/services/document-structure-service';
-import { buildDocumentIngestPayload } from '@/services/document-ingest-adapter';
+import {
+  DocumentIngestOption,
+  buildDocumentIngestPayload,
+} from '@/services/document-ingest-adapter';
 import {
   adaptDocumentFilter,
   adaptDocumentRunStatusFilter,
@@ -463,7 +466,7 @@ export const useRunDocument = () => {
     }: {
       documentIds: string[];
       run: number;
-      option?: { delete: boolean; apply_kb: boolean };
+      option?: DocumentIngestOption;
     }) => {
       // Optimistically move started documents into an active state so the
       // 5s list polling starts immediately and the row leaves its idle
@@ -569,7 +572,7 @@ export const useRunDocument = () => {
     (params: {
       documentIds: string[];
       run: number;
-      option?: { delete: boolean; apply_kb: boolean };
+      option?: DocumentIngestOption;
     }) => sendDocumentIngest(params, () => mutateAsync(params)),
     [mutateAsync],
   );

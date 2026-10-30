@@ -13,12 +13,10 @@ import (
 	"ragflow/internal/forksettings/validate"
 )
 
-// TestIntegrationForkPatchWithTheRealValidator runs the PATCH on the fork's
-// own answer (the lab runtime's validator; environment FORK_VALIDATE_PYTHON
-// and FORK_VALIDATE_SIDECAR): the legacy RAPTOR normaliser's body merged into
-// the fork row with parser_config.ext over it, and the model's message after
-// the ownership checks.
-func TestIntegrationForkPatchWithTheRealValidator(t *testing.T) {
+// useRealDocumentValidator installs the lab runtime's validator (environment
+// FORK_VALIDATE_PYTHON and FORK_VALIDATE_SIDECAR) for the test.
+func useRealDocumentValidator(t *testing.T) {
+	t.Helper()
 	python, sidecar := os.Getenv("FORK_VALIDATE_PYTHON"), os.Getenv("FORK_VALIDATE_SIDECAR")
 	if python == "" || sidecar == "" {
 		t.Skip("FORK_VALIDATE_PYTHON and FORK_VALIDATE_SIDECAR name the lab runtime")
@@ -33,6 +31,33 @@ func TestIntegrationForkPatchWithTheRealValidator(t *testing.T) {
 	pool.Start()
 	t.Cleanup(pool.Stop)
 	useDocumentValidator(t, validate.Bounded{Client: validate.New(pool), Timeout: 150 * time.Second})
+}
+
+// TestIntegrationForkDocumentPatchGoldensWithTheRealValidator admits the
+// document dialogs' shared PATCH goldens (written from the rendered web body)
+// with the real validator.
+func TestIntegrationForkDocumentPatchGoldensWithTheRealValidator(t *testing.T) {
+	useRealDocumentValidator(t)
+	contentType := "application/json"
+	for _, name := range []string{"same_method", "book", "enrichment_override"} {
+		t.Run(name, func(t *testing.T) {
+			raw, _ := readDocumentPatchGolden(t, name)
+			f := forkPatchFixture(t, goldenStoredForkRow)
+			if _, err := f.svc.UpdateForkDocument(t.Context(), "tenant-1", "kb-1", "doc-1", &contentType, []byte(raw)); err != nil {
+				t.Fatalf("PATCH = %v", err)
+			}
+			t.Logf("stored row: %s", f.forkRow())
+		})
+	}
+}
+
+// TestIntegrationForkPatchWithTheRealValidator runs the PATCH on the fork's
+// own answer (the lab runtime's validator; environment FORK_VALIDATE_PYTHON
+// and FORK_VALIDATE_SIDECAR): the legacy RAPTOR normaliser's body merged into
+// the fork row with parser_config.ext over it, and the model's message after
+// the ownership checks.
+func TestIntegrationForkPatchWithTheRealValidator(t *testing.T) {
+	useRealDocumentValidator(t)
 
 	f := forkPatchFixture(t, `{"chunk_token_num":7,"raptor":{"use_raptor":false}}`)
 	contentType := "application/json"
@@ -46,7 +71,7 @@ func TestIntegrationForkPatchWithTheRealValidator(t *testing.T) {
 			t.Fatalf("row %s lacks %s", row, want)
 		}
 	}
-	_, err = f.svc.UpdateForkDocument(t.Context(), "tenant-1", "kb-1", "doc-1", &contentType, []byte(`{"enabled":2}`))
+	_, err := f.svc.UpdateForkDocument(t.Context(), "tenant-1", "kb-1", "doc-1", &contentType, []byte(`{"enabled":2}`))
 	if r := forkRouteError(t, err); r.Code != 102 || !strings.Contains(r.Message, "Field: <enabled>") {
 		t.Fatalf("model message = %+v", r)
 	}

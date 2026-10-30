@@ -1,6 +1,8 @@
 export type DocumentIngestOption = {
   delete: boolean;
   apply_kb: boolean;
+  // The reparse dialog's per-document vision toggle.
+  enable_vision_rag?: boolean;
 };
 
 export type DocumentIngestPayload = {
@@ -8,6 +10,7 @@ export type DocumentIngestPayload = {
   run: number;
   delete?: boolean;
   apply_kb?: boolean;
+  enable_vision_rag?: boolean;
 };
 
 export const buildDocumentIngestPayload = ({

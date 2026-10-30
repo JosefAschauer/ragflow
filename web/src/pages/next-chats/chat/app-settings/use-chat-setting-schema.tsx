@@ -1,7 +1,4 @@
-import {
-  LlmSettingEnabledSchema,
-  LlmSettingFieldSchema,
-} from '@/components/llm-setting-items/next';
+import { LlmSettingEnabledSchema } from '@/components/llm-setting-items/next';
 import { MetadataFilterSchema } from '@/components/metadata-filter';
 import { rerankCandidatesCountSchema } from '@/components/rerank-candidates-count-item';
 import { rerankFormSchema } from '@/components/rerank';
@@ -14,6 +11,7 @@ import { WebSearchProvider } from '@/constants/chat';
 import { useTranslate } from '@/hooks/common-hooks';
 import { z, ZodIssueCode } from 'zod';
 import { missingWebSearchApiKeyField } from '../web-search-api-key';
+import { ChatLlmSettingFieldSchema } from './chat-llm-setting-schema';
 import { chatPromptKbIssues } from './validate-chat-prompt';
 
 export function useChatSettingSchema() {
@@ -74,7 +72,7 @@ export function useChatSettingSchema() {
       }),
       prompt_config: promptConfigSchema,
       ...rerankFormSchema,
-      llm_setting: z.object(LlmSettingFieldSchema),
+      llm_setting: z.object(ChatLlmSettingFieldSchema),
       ...LlmSettingEnabledSchema,
       llm_id: z.string().optional(),
       ...keywordsSimilarityWeightSchema,

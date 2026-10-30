@@ -436,10 +436,17 @@ export const renameDocument = (
   data: { name?: string },
 ) => request.patch(api.documentRename(datasetId, documentId), { data });
 
+/** The document PATCH body of a fork-profile document. */
+export type ForkDocumentParserBody = {
+  chunk_method?: string;
+  parser_config?: Record<string, any>;
+  parser_config_reset_keys?: string[];
+};
+
 export const changeDocumentParser = (
   datasetId: string,
   documentId: string,
-  data: { name?: string },
+  data: ForkDocumentParserBody | Record<string, unknown>,
 ) => request.patch(api.documentChangeParser(datasetId, documentId), { data });
 
 export const deleteDocument = (datasetId: string, documentIds: string[]) =>

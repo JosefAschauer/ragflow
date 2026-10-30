@@ -21,10 +21,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"ragflow/internal/common"
 	"ragflow/internal/entity"
 	"ragflow/internal/permission"
 	permissionresponse "ragflow/internal/permission/response"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -219,6 +221,16 @@ func (s *ChatService) Create(ctx context.Context, userID string, req map[string]
 		}
 		if tenantRerankID != "" {
 			req["tenant_rerank_id"] = tenantRerankID
+		}
+	}
+
+	if llmSettingValue := req["llm_setting"]; llmSettingValue != nil {
+		llmSetting, ok := mapFromValue(llmSettingValue)
+		if !ok {
+			return nil, common.CodeDataError, errors.New("`llm_setting` should be an object")
+		}
+		if err := normalizeVisionModelPairs(ctx, llmSetting, userID); err != nil {
+			return nil, common.CodeDataError, err
 		}
 	}
 
@@ -871,6 +883,20 @@ func (s *ChatService) updateChatREST(ctx context.Context, userID, chatID string,
 		}
 	}
 
+	// PUT replaces llm_setting with the submitted map; PATCH merges it over
+	// the stored one. The vision model pairs are normalized on the result, so
+	// a PATCH re-resolves a stored pair (the fork's update and patch order).
+	if llmSettingProvided {
+		next := llmSetting
+		if patch {
+			next = mergeJSONMap(currentChat.LLMSetting, llmSetting)
+		}
+		if err := normalizeVisionModelPairs(ctx, next, userID); err != nil {
+			return nil, err
+		}
+		req["llm_setting"] = entity.JSONMap(next)
+	}
+
 	if value, ok := req["prompt_config"]; ok {
 		promptConfig, ok := mapFromValue(value)
 		if !ok {
@@ -883,14 +909,6 @@ func (s *ChatService) updateChatREST(ctx context.Context, userID, chatID string,
 			req["prompt_config"] = mergeJSONMap(currentChat.PromptConfig, promptConfig)
 		} else {
 			req["prompt_config"] = entity.JSONMap(promptConfig)
-		}
-	}
-
-	if llmSettingProvided {
-		if patch {
-			req["llm_setting"] = mergeJSONMap(currentChat.LLMSetting, llmSetting)
-		} else {
-			req["llm_setting"] = entity.JSONMap(llmSetting)
 		}
 	}
 
@@ -1076,6 +1094,121 @@ func (s *ChatService) resolveRESTRerankID(ctx context.Context, rerankID, tenantI
 		return "", fmt.Errorf("`rerank_id` %s doesn't exist", rerankID)
 	}
 	return target.ID, nil
+}
+
+// visionModelPairs are the model bindings stored inside llm_setting: a model
+// name (or tenant-model id) and its tenant-model id, in the fork's order.
+var visionModelPairs = []struct {
+	nameField, idField string
+	modelType          entity.ModelType
+}{
+	{"vision_rerank_id", "tenant_vision_rerank_id", entity.ModelTypeVisionRerank},
+	{"vision_grounding_id", "tenant_vision_grounding_id", entity.ModelTypeImage2Text},
+}
+
+// normalizeVisionModelPairs ports the fork's _normalize_vision_model_pairs
+// (chat_api.py): each pair of llmSetting is validated and synchronized in
+// place; the first refusal is returned. A nil map is left alone.
+func normalizeVisionModelPairs(ctx context.Context, llmSetting map[string]interface{}, tenantID string) error {
+	if llmSetting == nil {
+		return nil
+	}
+	for _, pair := range visionModelPairs {
+		if err := normalizeModelPair(ctx, llmSetting, tenantID, pair.nameField, pair.idField, pair.modelType); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// normalizeModelPair ports the fork's _normalize_model_pair: a submitted name
+// wins over its id and is resolved as a tenant-model id first, then as a
+// composite name; an id alone is resolved strictly and fills the composite
+// name model@instance@provider; an empty name or a falsy id clears the pair.
+func normalizeModelPair(ctx context.Context, setting map[string]interface{}, tenantID, nameField, idField string, modelType entity.ModelType) error {
+	nameValue, namePresent := setting[nameField]
+	idValue, idPresent := setting[idField]
+	if !namePresent && !idPresent {
+		return nil
+	}
+	name, nameIsString := nameValue.(string)
+	if nameValue != nil && !nameIsString {
+		return fmt.Errorf("`%s` must be a string", nameField)
+	}
+	id, ok := tenantModelIDRef(idValue)
+	if !ok {
+		return fmt.Errorf("`%s` must be a tenant model id", idField)
+	}
+
+	modelFactory := NewModelFactory()
+	access := ModelAccess{TenantID: tenantID}
+	if namePresent {
+		if name == "" {
+			setting[nameField] = ""
+			setting[idField] = nil
+			return nil
+		}
+		info, err := modelFactory.ResolveInfo(ctx, access, modelType, name)
+		if err != nil || info == nil {
+			return fmt.Errorf("`%s` %s doesn't exist", nameField, name)
+		}
+		setting[idField] = info.ID
+		return nil
+	}
+	if id == "" {
+		setting[idField] = nil
+		setting[nameField] = ""
+		return nil
+	}
+	// ResolveInfo falls back to a composite name; the fork's id lookup is strict.
+	info, err := modelFactory.ResolveInfo(ctx, access, modelType, id)
+	if err != nil || info == nil || info.ID != id {
+		return fmt.Errorf("`%s` must be a valid tenant model id", idField)
+	}
+	setting[nameField] = info.Name + "@" + info.InstanceName + "@" + info.ProviderName
+	return nil
+}
+
+// tenantModelIDRef answers a tenant-model id value as its lookup string ("" for
+// a falsy id) and whether the value is an id at all: nil, a string, or an
+// integer (a whole-number float64 from ShouldBindJSON, an integral json.Number
+// from UseNumber); a bool is not.
+func tenantModelIDRef(value interface{}) (string, bool) {
+	switch typed := value.(type) {
+	case nil:
+		return "", true
+	case string:
+		return typed, true
+	case float64:
+		if typed != math.Trunc(typed) || math.IsInf(typed, 0) {
+			return "", false
+		}
+		if typed == 0 {
+			return "", true
+		}
+		return strconv.FormatFloat(typed, 'f', -1, 64), true
+	case json.Number:
+		n, err := typed.Int64()
+		if err != nil {
+			return "", false
+		}
+		if n == 0 {
+			return "", true
+		}
+		return strconv.FormatInt(n, 10), true
+	case int:
+		if typed == 0 {
+			return "", true
+		}
+		return strconv.Itoa(typed), true
+	case int64:
+		if typed == 0 {
+			return "", true
+		}
+		return strconv.FormatInt(typed, 10), true
+	default:
+		return "", false
+	}
 }
 
 func filterRESTChatUpdates(req map[string]interface{}) map[string]interface{} {

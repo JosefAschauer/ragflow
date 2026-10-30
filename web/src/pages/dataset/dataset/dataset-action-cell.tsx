@@ -13,9 +13,11 @@ import { downloadDatasetDocument } from '@/services/file-manager-service';
 import { formatFileSize } from '@/utils/common-util';
 import { formatDate } from '@/utils/date';
 import { downloadFileFromBlob } from '@/utils/file-util';
-import { Download, Eye, PenLine, Trash2 } from 'lucide-react';
+import { Download, Eye, PenLine, Sparkles, Trash2 } from 'lucide-react';
 import { omit } from 'lodash';
 import { useCallback } from 'react';
+import { useTranslation } from 'react-i18next';
+import { UseEnrichmentOverrideShowType } from './fork-profile/use-enrichment-override';
 import { UseRenameDocumentShowType } from './use-rename-document';
 import { isDocumentProcessing } from './utils';
 
@@ -30,9 +32,12 @@ const FunctionMap = {
 export function DatasetActionCell({
   record,
   showRenameModal,
+  showEnrichmentOverrideModal,
   setRowSelection,
 }: { record: IDocumentInfo } & UseRenameDocumentShowType &
+  Partial<UseEnrichmentOverrideShowType> &
   Pick<UseRowSelectionType, 'setRowSelection'>) {
+  const { t } = useTranslation();
   const { id, type } = record;
   const isRunning = isDocumentProcessing(record);
   const isVirtualDocument = type === DocumentType.Virtual;
@@ -66,6 +71,10 @@ export function DatasetActionCell({
   const handleRename = useCallback(() => {
     showRenameModal(record);
   }, [record, showRenameModal]);
+
+  const handleEnrichmentOverride = useCallback(() => {
+    showEnrichmentOverrideModal?.(record);
+  }, [record, showEnrichmentOverrideModal]);
 
   return (
     <div
@@ -116,6 +125,20 @@ export function DatasetActionCell({
           disabled={isRunning}
         >
           <Download className="size-[1em]" />
+        </Button>
+      )}
+      {/* Per-document artifact-enrichment override: the columns hook passes
+          the callback on a fork-profile dataset only. */}
+      {showEnrichmentOverrideModal && (
+        <Button
+          size="icon-xs"
+          variant="ghost"
+          disabled={isRunning}
+          title={t('knowledgeConfiguration.enrichmentOverrideTitle')}
+          data-testid="document-enrichment-override"
+          onClick={handleEnrichmentOverride}
+        >
+          <Sparkles className="size-[1em]" />
         </Button>
       )}
       <ConfirmDeleteDialog onOk={handleRemove}>

@@ -22,6 +22,22 @@ describe('buildDocumentIngestPayload', () => {
     ).toEqual({ doc_ids: ['doc-1'], run: 1, delete: true });
   });
 
+  it('P4: carries the vision toggle of a parse request', () => {
+    expect(
+      buildDocumentIngestPayload({
+        documentIds: ['doc-1'],
+        run: 1,
+        option: { delete: false, apply_kb: false, enable_vision_rag: false },
+      }),
+    ).toEqual({
+      doc_ids: ['doc-1'],
+      run: 1,
+      delete: true,
+      apply_kb: false,
+      enable_vision_rag: false,
+    });
+  });
+
   it('does not add delete to a cancel request', () => {
     expect(
       buildDocumentIngestPayload({ documentIds: ['doc-1'], run: 2 }),

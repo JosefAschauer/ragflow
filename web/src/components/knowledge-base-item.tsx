@@ -151,6 +151,28 @@ export function useDisableDifferenceEmbeddingDataset(
   };
 }
 
+/**
+ * True when any dataset selected in the form (`kb_ids`, else `dataset_ids`)
+ * has Vision RAG enabled in its fork config.
+ */
+export function useSelectedDatasetsHaveVision() {
+  const form = useFormContext();
+  const kbIds: string[] =
+    useWatch({ control: form.control, name: 'kb_ids' }) ?? [];
+  const datasetIds: string[] =
+    useWatch({ control: form.control, name: 'dataset_ids' }) ?? [];
+
+  const activeIds = kbIds.length > 0 ? kbIds : datasetIds;
+  const { data: selectedDatasets } = useFetchDatasetsByIds(activeIds);
+
+  return useMemo(() => {
+    if (!activeIds.length || !selectedDatasets?.length) return false;
+    return selectedDatasets.some(
+      (dataset) => !!dataset.fork_parser_config?.enable_vision_rag,
+    );
+  }, [activeIds.length, selectedDatasets]);
+}
+
 export function KnowledgeBaseFormField({
   showVariable = false,
   name = 'dataset_ids',
