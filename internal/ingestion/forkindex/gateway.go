@@ -131,6 +131,11 @@ type Attempt struct {
 	// Chat is the tenant chat model of a range that builds a TOC, nil otherwise.
 	// Only such an attempt may use the LLM cache route.
 	Chat *ChatModel `json:"chat,omitempty"`
+
+	// Enrichment makes this an artifact-enrichment attempt (enrichment.go): no
+	// canonical chunks, objects or chat model; the group, stamp, delete, panel,
+	// version and decisions writes of the fork's enrichment run instead.
+	Enrichment *EnrichmentAttempt `json:"enrichment,omitempty"`
 }
 
 // Gateway serves one attempt. It is safe for concurrent requests.
@@ -179,6 +184,24 @@ type Gateway struct {
 	// status served to the sidecar.
 	docEnabled atomic.Bool
 
+	// The enrichment routes of an Enrichment attempt; each nil refuses its route.
+	// Document reads the live document behind /enrichment/document and the stamp;
+	// WriteVersion writes the stamp column after the gateway's checks and returns
+	// the rows changed; LeaseAlive reports the document's run lease; Decisions is
+	// the VLM decisions store; ObjectExists answers /objects/exists for ObjectKeys.
+	Document     func(ctx context.Context) (EnrichmentDocument, error)
+	WriteVersion func(ctx context.Context, version string) (int64, error)
+	LeaseAlive   func() bool
+	Decisions    DecisionStore
+	ObjectExists func(ctx context.Context, bucket, key string) (bool, error)
+	// textChunks and visionPoints are the external ids of an Enrichment attempt;
+	// textStorage the storage ids of textChunks; visionReadName the dataset's
+	// vision collection, admitted for reads even when the attempt has none.
+	textChunks     map[string]struct{}
+	textStorage    map[string]struct{}
+	visionPoints   map[string]struct{}
+	visionReadName string
+
 	// OnForward, when set, receives every forwarded mutation's exact request
 	// and response status (audit evidence), including compensation.
 	OnForward func(method, path, query string, body []byte, status int)
@@ -214,6 +237,8 @@ type Gateway struct {
 	// carried no vectors (guarded by mu); Stop logs the count once per attempt.
 	textPoints       map[string]bool
 	textPointsLogged bool
+	// stamp is the version the stamp route wrote, "" until then (guarded by mu).
+	stamp string
 }
 
 // New builds a gateway. canceled reports a cancelled or superseded attempt;
@@ -257,6 +282,11 @@ func New(attempt Attempt, qdrantURL string, client *http.Client, state StateStor
 			return nil, errors.New("forkindex: invalid chat model")
 		}
 		g.cacheNamespace = namespace
+	}
+	if attempt.Enrichment != nil {
+		if err := g.initEnrichment(); err != nil {
+			return nil, err
+		}
 	}
 	if attempt.VisionCollection != "" {
 		if err := g.initVision(); err != nil {
@@ -332,6 +362,12 @@ func ordinaryCollection(name string) bool {
 }
 
 func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	// A dry-run enrichment attempt admits the read allow-list and nothing else,
+	// before any route or check runs: the one choke for every writer below.
+	if e := g.attempt.Enrichment; e != nil && e.DryRun && !dryRunRead(r.Method, r.URL.Path) {
+		g.refuse(w, http.StatusForbidden, "dry run admits reads only: "+r.Method+" "+r.URL.Path)
+		return
+	}
 	switch {
 	case strings.HasPrefix(r.URL.Path, "/qdrant/") || r.URL.Path == "/qdrant":
 		g.serveQdrant(w, r)
@@ -345,10 +381,14 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		g.serveObjectGet(w, r)
 	case r.URL.Path == "/objects/put":
 		g.serveObjectPut(w, r)
+	case r.URL.Path == "/objects/exists":
+		g.serveObjectExists(w, r)
 	case r.URL.Path == "/llm_cache":
 		g.serveLLMCache(w, r)
 	case r.URL.Path == "/document/status":
 		g.serveDocumentStatus(w, r)
+	case strings.HasPrefix(r.URL.Path, "/enrichment/"):
+		g.serveEnrichment(w, r)
 	default:
 		g.refuse(w, http.StatusNotFound, "unknown endpoint")
 	}
@@ -472,10 +512,12 @@ type route struct {
 	method   string
 	pattern  *regexp.Regexp
 	mutation bool
-	check    func(g *Gateway, body any, m []string) error
+	// enrichment marks a route admitted on an Enrichment attempt only.
+	enrichment bool
+	check      func(g *Gateway, ctx context.Context, body any, m []string) error
 	// visionCheck judges the same request on the attempt's vision collection;
 	// a mutation without one is refused there. Reads are admitted on both.
-	visionCheck func(g *Gateway, body any, m []string) error
+	visionCheck func(g *Gateway, ctx context.Context, body any, m []string) error
 	// visionSettings marks the vision requests that need the create-time
 	// settings record-or-check right before they are forwarded.
 	visionSettings bool
@@ -487,7 +529,8 @@ type route struct {
 }
 
 // routes is the admitted Qdrant REST surface of the fork's create_idx and
-// insert path (qdrant_client 1.18 REST), with its insertion rollback. Every
+// insert path (qdrant_client 1.18 REST), with its insertion rollback, and of
+// the enrichment run's retrieve and field-scoped payload writes. Every
 // mutation body is checked against the shapes the fork sends.
 var routes = []route{
 	{method: http.MethodGet, pattern: regexp.MustCompile(`^/$`)},
@@ -506,6 +549,13 @@ var routes = []route{
 	{method: http.MethodPost, pattern: regexp.MustCompile(`^/collections/([^/]+)/points/scroll$`)},
 	{method: http.MethodPost, pattern: regexp.MustCompile(`^/collections/([^/]+)/points/delete$`), mutation: true,
 		check: (*Gateway).checkDelete, visionCheck: (*Gateway).checkDelete},
+	// The enrichment run's retrieve (a read on both collections, unscoped like
+	// scroll) and its member stamps on the text collection only.
+	{method: http.MethodPost, pattern: regexp.MustCompile(`^/collections/([^/]+)/points$`), enrichment: true},
+	{method: http.MethodPost, pattern: regexp.MustCompile(`^/collections/([^/]+)/points/payload$`), mutation: true,
+		enrichment: true, check: (*Gateway).checkPayloadSet},
+	{method: http.MethodPost, pattern: regexp.MustCompile(`^/collections/([^/]+)/points/payload/delete$`), mutation: true,
+		enrichment: true, check: (*Gateway).checkPayloadDelete},
 }
 
 // The exact parameter values the fork sends (qdrant_conn.py
@@ -535,7 +585,7 @@ func checkSparseParams(value any, requireBoth bool) error {
 
 // checkCreate admits the fork's create_idx body exactly: one dense cosine
 // vector of positive size, both sparse vectors, on-disk payload.
-func checkCreate(_ *Gateway, body any, _ []string) error {
+func checkCreate(_ *Gateway, _ context.Context, body any, _ []string) error {
 	create, err := StrictObject(body, "vectors", "sparse_vectors", "on_disk_payload")
 	if err != nil || create["on_disk_payload"] != true || len(create) != 3 {
 		return errors.New("collection create differs from the fork's")
@@ -561,7 +611,7 @@ func positiveInteger(n json.Number) bool {
 
 // checkSparsePatch admits the fork's update_collection calls, which only set
 // sparse-vector params (_ensure_sparse_schema, ensure_schema).
-func checkSparsePatch(_ *Gateway, body any, _ []string) error {
+func checkSparsePatch(_ *Gateway, _ context.Context, body any, _ []string) error {
 	patch, err := StrictObject(body, "sparse_vectors")
 	if err != nil || len(patch) != 1 {
 		return errors.New("collection update differs from the fork's")
@@ -597,7 +647,7 @@ func checkFilterIndex(index map[string]any, fields map[string]string) (known boo
 
 // checkVisionPayloadIndex admits the vision collection's filter payload
 // indexes (inv-200) and nothing else.
-func checkVisionPayloadIndex(_ *Gateway, body any, _ []string) error {
+func checkVisionPayloadIndex(_ *Gateway, _ context.Context, body any, _ []string) error {
 	index, err := StrictObject(body, "field_name", "field_schema")
 	if err != nil || len(index) != 2 {
 		return errors.New("payload index differs from the fork's")
@@ -614,7 +664,7 @@ func checkVisionPayloadIndex(_ *Gateway, body any, _ []string) error {
 // checkPayloadIndex admits the fork's text payload indexes with their exact
 // schemas: the generation marker, the text index and the filter indexes
 // (inv-200).
-func checkPayloadIndex(_ *Gateway, body any, _ []string) error {
+func checkPayloadIndex(_ *Gateway, _ context.Context, body any, _ []string) error {
 	index, err := StrictObject(body, "field_name", "field_schema")
 	if err != nil || len(index) != 2 {
 		return errors.New("payload index differs from the fork's")
@@ -640,7 +690,7 @@ func checkPayloadIndex(_ *Gateway, body any, _ []string) error {
 	return nil
 }
 
-func checkVectorName(_ *Gateway, body any, m []string) error {
+func checkVectorName(_ *Gateway, _ context.Context, body any, m []string) error {
 	if m[2] != textLexicalVector || !reflect.DeepEqual(body, forkSparseNameConfig) {
 		return errors.New("only the fork's text_lexical vector may be created")
 	}
@@ -666,11 +716,19 @@ func (g *Gateway) serveQdrant(w http.ResponseWriter, r *http.Request) {
 		g.refuse(w, http.StatusForbidden, "request not admitted")
 		return
 	}
+	if matched.enrichment && g.attempt.Enrichment == nil {
+		g.refuse(w, http.StatusForbidden, "request admitted on an enrichment attempt only")
+		return
+	}
 	vision := false
 	if len(groups) > 1 {
 		switch {
 		case groups[1] == g.attempt.Collection:
 		case g.attempt.VisionCollection != "" && groups[1] == g.attempt.VisionCollection:
+			vision = true
+		case !matched.mutation && g.visionReadName != "" && groups[1] == g.visionReadName:
+			// The enrichment run asks whether the dataset's vision collection
+			// exists (its GC) whether or not the attempt writes vision points.
 			vision = true
 		default:
 			g.refuse(w, http.StatusForbidden, "foreign collection")
@@ -725,7 +783,13 @@ func (g *Gateway) serveQdrant(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if check != nil {
-			if err := check(g, parsed, groups); err != nil {
+			if err := check(g, r.Context(), parsed, groups); err != nil {
+				var backend *backendError
+				if errors.As(err, &backend) {
+					g.recordBackend(err.Error())
+					g.refuse(w, http.StatusBadGateway, err.Error())
+					return
+				}
 				g.refuseErr(w, http.StatusForbidden, err)
 				return
 			}
@@ -804,7 +868,7 @@ func upsertPoints(body any) ([]map[string]any, error) {
 
 // checkUpsert admits only this attempt's points, scoped to its dataset and
 // document, with the availability the fork's insert path produces.
-func (g *Gateway) checkUpsert(body any, _ []string) error {
+func (g *Gateway) checkUpsert(_ context.Context, body any, _ []string) error {
 	points, err := upsertPoints(body)
 	if err != nil {
 		return err
@@ -813,8 +877,15 @@ func (g *Gateway) checkUpsert(body any, _ []string) error {
 	for _, point := range points {
 		chunkID, ok := g.pointIDs[pointKey(point["id"])]
 		if !ok {
-			// Not a canonical row: only the fork's TOC chunk may be (a TOC attempt).
-			if err := g.checkTOCPoint(point, ev); err != nil {
+			// Not a canonical row: a group point on an enrichment attempt; else
+			// only the fork's TOC chunk may be (a TOC attempt).
+			var err error
+			if g.attempt.Enrichment != nil {
+				err = g.checkGroupPoint(point, false)
+			} else {
+				err = g.checkTOCPoint(point, ev)
+			}
+			if err != nil {
 				return err
 			}
 			continue
@@ -959,20 +1030,28 @@ func (g *Gateway) expectedAvailability(chunk Chunk) string {
 }
 
 // checkDelete admits the fork's insertion rollback: deleting points this
-// attempt may have written, by id.
-func (g *Gateway) checkDelete(body any, m []string) error {
+// attempt may have written, by id. On an enrichment attempt an id outside the
+// journal may be a stale group of the document (checkGroupDelete).
+func (g *Gateway) checkDelete(ctx context.Context, body any, m []string) error {
 	ids, err := deleteIDs(body)
 	if err != nil {
 		return err
 	}
+	var unknown []any
 	g.mu.Lock()
-	defer g.mu.Unlock()
 	for _, id := range ids {
 		if _, ok := g.written[journalKey{m[1], pointKey(id)}]; !ok {
-			return errors.New("delete of a point this attempt did not write")
+			unknown = append(unknown, id)
 		}
 	}
-	return nil
+	g.mu.Unlock()
+	if len(unknown) == 0 {
+		return nil
+	}
+	if g.attempt.Enrichment == nil {
+		return errors.New("delete of a point this attempt did not write")
+	}
+	return g.checkGroupDelete(ctx, m[1], unknown)
 }
 
 func deleteIDs(body any) ([]any, error) {
