@@ -261,6 +261,10 @@ func TestUpdateForkDatasetVisionStoreSteps(t *testing.T) {
 			body: `{"vision_retrieval_id":"other@runtime@HuggingFace"}`,
 			journal: []string{"lock gen=0", "exists " + perDatasetVision + " gen=0", "points " + perDatasetVision + " gen=0",
 				"drop " + perDatasetVision + " gen=0", "unlock gen=1"}},
+		"adaptive scope is admitted and keeps the collection": {chunks: 5, existing: []string{perDatasetVision},
+			body:    `{"vision_adaptive_scope":true}`,
+			journal: []string{"lock gen=0", "exists " + perDatasetVision + " gen=0", "unlock gen=1"},
+			record:  visionRecord(nil)},
 		"retrieval-only key keeps the collection": {chunks: 0, existing: []string{perDatasetVision},
 			body:    `{"vision_topk":7}`,
 			journal: []string{"lock gen=0", "exists " + perDatasetVision + " gen=0", "unlock gen=1"},
@@ -333,8 +337,6 @@ func TestUpdateForkDatasetVisionRefusesBeforeAnySideEffect(t *testing.T) {
 			message: "fork_vision_settings_running"},
 		"sparse mode the run refuses": {body: `{"parser_config":{"vision_sparse_mode":"bm25"}}`,
 			message: "vision:sparse_mode"},
-		"adaptive scope the run refuses": {body: `{"parser_config":{"vision_adaptive_scope":true}}`,
-			message: "vision:adaptive_scope"},
 		"ingestion task created before the lock": {body: `{"parser_config":{"vision_quantization":"int8"}}`, existing: []string{perDatasetVision},
 			setup: func(t *testing.T, db *gorm.DB, f *visionFakes) {
 				f.onAcquire = func() {

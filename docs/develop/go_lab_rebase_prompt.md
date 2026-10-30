@@ -1201,8 +1201,8 @@ effect it has is replaced by a named adapter; no adapter reimplements an algorit
   disagreement (`vision_inputs`).
 - Admitted: PDF, naive/general, vision on, a `vision_retrieval_id` with at least two `@`, sparse
   mode off or `sentence_transformers` + `naver/splade-v3-distilbert`, quantization none/int8/binary,
-  any `vision_token_pool`, `vision_search_stages`. Refused by name in the plan (`vision:non_pdf`,
-  `vision:adaptive_scope`, `vision:model_ref`, `vision:legacy_model`, `vision:sparse_mode`,
+  any `vision_token_pool`, `vision_search_stages`, `vision_adaptive_scope` (admitted 2026-10-30, see below). Refused by
+  name in the plan (`vision:non_pdf`, `vision:model_ref`, `vision:legacy_model`, `vision:sparse_mode`,
   `vision:sparse_model`), beside the other stages that stay refused (`artifact_enrichment`,
   `visual_graph`, `figure_description`, `llm_extras`, `parent_chunks`, `raptor`,
   `structure_compile`; `toc` is admitted since L28). `artifact_enrichment` is read from the raw configs, so it is never
@@ -1248,8 +1248,13 @@ effect it has is replaced by a named adapter; no adapter reimplements an algorit
   `TestVisionModelResolverMirrorsTheForksConfig`, `TestVisionModelResolverDefaults`,
   `TestVisionModelResolverProfilePrecedence`, `TestVisionModelResolverRefusals`,
   `TestVisionModelResolverDefaultInstanceFallback`, `TestVisionModelResolverRightAnchoredSplit`.
-- Recorded deviations: the plan refuses `vision_adaptive_scope` (the fork would only drop page
-  units); a changed sparse model id while sparse is off is not a settings change; fork defect
+- Adaptive scope (2026-10-30, `audits/vision_critical_path_20261018/adaptive_scope/enumeration.md`): admitted for
+  PDFs, where it changes no unit (`task_executor.py:1368` skips pages on `native_pages or flag`, and the skip set is
+  intersected with `native_pages`). Its non-PDF leg (region-only vision for reflowable documents) stays behind
+  `vision:non_pdf` and the PDF-only parser and readers: the open item "lab ingestion of non-PDF documents". Pins
+  `test_vision_admits_adaptive_scope_on_pdf`, `TestVisionAdmission/adaptive_scope_admitted`,
+  `TestUpdateForkDatasetVisionStoreSteps/adaptive_scope_is_admitted_and_keeps_the_collection`.
+- Recorded deviations: a changed sparse model id while sparse is off is not a settings change; fork defect
   F-V-1 (vision points are stamped available 1) is mirrored.
 
 ## L26 — The gateway admits vision by unit id; settings are recorded; one range uses the runtime (Gate V slice 2/4a, 2026-10-07)
@@ -1796,7 +1801,7 @@ Storage and lock order are L18's.
   stays and vision is on; kept when vision stays off (recorded or not); while vision stays on, refused when the
   collection has no record
   (`fork_vision_settings_unrecorded`) or holds another model (`fork_vision_settings_model`). A change that leaves
-  vision on with a setting the vision run refuses by name (adaptive scope, sparse mode other than off or
+  vision on with a setting the vision run refuses by name (sparse mode other than off or
   sentence_transformers, sparse model other than SPLADE; legacy references are F13's) is refused before it is stored
   (`fork_vision_settings_unsupported`). Coarse null rule (operator decision 2026-10-11): any vision-key change is
   refused before any side effect while `enable_vision_rag`, `vision_quantization`, `vision_sparse_mode` or

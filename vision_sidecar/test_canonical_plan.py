@@ -524,7 +524,6 @@ class ForkPlanTests(unittest.TestCase):
             "vision:legacy_model": [dict(kb_parser_config={"vision_retrieval_id": "bare-name"}),
                                     dict(kb_parser_config={"vision_retrieval_id": "name@Factory"}),
                                     dict(kb_parser_config={"vision_retrieval_id": "", "tenant_vision_retrieval_id": "17"})],
-            "vision:adaptive_scope": dict(kb_parser_config={"vision_adaptive_scope": True}),
             "vision:sparse_mode": [dict(kb_parser_config={"vision_sparse_mode": mode})
                                    for mode in ("bm25", "fastembed", "minicoil", "none", "token")],
             "vision:sparse_model": [dict(kb_parser_config={"vision_sparse_mode": "sentence_transformers"}),
@@ -541,7 +540,18 @@ class ForkPlanTests(unittest.TestCase):
                                                        "vision_sparse_model_id": splade})["refused"], [])
         # Every reason fires together with the others it meets.
         both = self.vision(kb_parser_config={"vision_retrieval_id": "x", "vision_sparse_mode": "bm25", "vision_adaptive_scope": True})
-        self.assertEqual(both["refused"], ["vision:adaptive_scope", "vision:legacy_model", "vision:sparse_mode"])
+        self.assertEqual(both["refused"], ["vision:legacy_model", "vision:sparse_mode"])
+
+    def test_vision_admits_adaptive_scope_on_pdf(self):
+        plain = self.vision()
+        adaptive = self.vision(kb_parser_config={"vision_adaptive_scope": True})
+        self.assertEqual(adaptive["refused"], [])
+        self.assertEqual((adaptive["vision"], adaptive["vision_settings"]), (plain["vision"], plain["vision_settings"]))
+        self.assertTrue(adaptive["vision"])
+        # The non-PDF leg (region-only vision for reflowable documents) stays refused.
+        docx = self.vision(binary=b"PK\x03\x04docx", name="unit.docx", doc_type="doc",
+                           kb_parser_config={"vision_adaptive_scope": True})
+        self.assertEqual(docx["refused"], ["parser:naive/DeepDOC", "vision:non_pdf"])
 
     def test_vision_refuses_non_pdf(self):
         docx = self.vision(binary=b"PK\x03\x04docx", name="unit.docx", doc_type="doc")

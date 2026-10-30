@@ -326,7 +326,8 @@ def vision_admission(request, fork, pdf):
     The enable predicate is the one index mode decides on (task_handler.py:1027-1033):
     the effective config's enable_vision_rag. Admitted: a PDF (task type, name suffix)
     whose effective vision_retrieval_id is a model@instance@provider ref, with sparse
-    mode off or sentence_transformers + SPLADE_MODEL, and no adaptive scope. Quantization
+    mode off or sentence_transformers + SPLADE_MODEL. Adaptive scope is admitted: on a PDF the fork's
+    page skip (task_executor.py:1368) intersects with the native pages, so the flag changes no unit. Quantization
     needs no check: the fork maps every value to none, int8 or binary. The returned
     settings are the four values the gateway records per dataset; the sparse model id is
     "" while sparse is off, because then it changes neither schema nor vectors."""
@@ -338,8 +339,6 @@ def vision_admission(request, fork, pdf):
     refused = []
     if not pdf:
         refused.append("vision:non_pdf")
-    if vision_rag.vision_adaptive_scope(config):
-        refused.append("vision:adaptive_scope")
     ref = config.get("vision_retrieval_id")
     if not ref:
         # The legacy resolver is reached through tenant_vision_retrieval_id alone.
