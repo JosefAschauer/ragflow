@@ -271,3 +271,21 @@ which posts the check's inputs to the configured endpoint; `QueryWorkerTests.tes
   and `/expired_store_read`; the pre-fix file fails both.
 - Low 2 recorded (deviation 12's sibling): the worker validator requires `doc_id`/`doc_name` to be a string or null;
   a numeric `doc_id` would be a named lab refusal where the fork scores the chunk. This client stores string ids.
+
+## Acceptance on lab data (operator go 2026-10-30; run by the operator at 14:44 UTC, script `fset4_accept.sh`)
+
+Throwaway rows (ids `acc0f5e4…`, tenant `ingest-check`): a second jina-v4 instance on the lab runtime
+(`jina-runtime-acc`) and one on `http://unreachable.invalid:18080` (`unreachable-acc`), plus a temporary API token;
+all deleted afterwards (0 rows left, checked). Dataset `o2-docling-e1305735` (58 chunks).
+
+| # | call | result |
+|---|---|---|
+| A1 | check route, same jina-v4 on the runtime | code 0 in 0.62 s; sampled 5, valid 4 (one `no_text`), avg 0.989123 (min 0.985797, max 0.992927), `title+content`, `q_2048_vec` |
+| A2 | check route on TCM (41,750 chunks) with its own model | code 0 in 2.01 s; 5/5 valid, avg 0.959845 (min 0.8033, max 1.0) |
+| A3 | check route, unreachable endpoint | 102 "… its endpoint is not one the query worker may reach (lab refusal fork_embedding_check_model)" in 4 ms, no frame |
+| A4 | PUT `embedding_model` → the second instance | code 0; row `embd_id` …@jina-runtime-acc…, `tenant_embd_id` acc0f5e4…11 (check passed, written) |
+| A5 | PUT → unreachable model | 102 named lab refusal, unwrapped; row unchanged |
+| A6 | PUT back to the original | code 0; row restored to the exact pre-run pair (`…@jina-runtime@…`, `371717c0…`), chunk_num 58 |
+
+Real encodes through the lab runtime (no paid call). Not covered live: a dimension mismatch (no other-dimension
+embedding model exists in the lab; unit and golden cells only). Log scan api/ingestor 0.

@@ -279,8 +279,10 @@ at 14:21 UTC (the tenant token read is blocked for the agent): TCM retrieval smo
 **the TCM copy's first dataset save (slice A) admitted** on the vision path (code 0; row backup taken first), changing
 exactly `tenant_vision_retrieval_id` null → `2c388462…` (F13) and `vision_patch_snap` absent → `false` (form
 default); `vision_adaptive_scope` stays `true`, stored-only keys survive. The first attempt at 11:30 on the previous
-binary was refused `vision:adaptive_scope` (row unchanged), which led to Leg A. Not yet run: the F-SET-4 acceptance
-on lab data (operator OK).
+binary was refused `vision:adaptive_scope` (row unchanged), which led to Leg A. F-SET-4 acceptance on lab data
+(operator go, run 14:44 UTC): check route pass 0.989 / TCM 0.960 (2.0 s), unreachable model refused by name on the
+route and the PUT, PUT to a second runtime instance written and restored exactly; throwaway rows deleted (record
+`r35_3b/fset4_impl.md` § Acceptance; dimension mismatch not live-testable in the lab).
 
 **Checkpoint 2026-10-27 (r35) — fork inv-207 + inv-208 re-vendored and deployed; vendor at fork `9b5b74784`.**
 D23: r35 before the 3b slices (production deployed both at 13:31 UTC). Enumeration `audits/vision_critical_path_20261018/
