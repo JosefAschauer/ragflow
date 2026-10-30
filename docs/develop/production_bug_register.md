@@ -1414,7 +1414,7 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   task meets the dead run's per-document lock (`timeout=1800`, `task_handler.py:707-709`) and ends at -1 with
   "another run holds this doc". That reason is false: nothing holds it.
   - Fix: an honest skip reason (lease left by a dead run), or a lease owner check.
-- **RC-45 (found 2026-10-30, RC-41 verification; both; pre-existing; not fixed):** `DocumentService._sync_progress`
+- **RC-45 (found 2026-10-30, RC-41 verification; both; pre-existing; fork fixed, not deployed):** `DocumentService._sync_progress`
   counts a per-document RAPTOR (non-ingestion) -1 row as `bad`. A document whose ingestion rows are all 1.0 then ends
   FAIL, and `_purge_document_chunks` wipes its parsed chunks.
   - **Where:** fork `api/db/services/document_service.py` ~1591-1657. Only `artifact_enrichment` rows are excluded
@@ -1425,7 +1425,16 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     - the old shape, with the RAPTOR row at 0.5, stays stranded instead.
   - **Reach:** today through `set_progress(-1)` on RAPTOR (a callback after the cancel flag, or a hard failure).
     RC-41 adds RAPTOR cancels raised directly (`raptor.py` ~203-208).
-  - **Fork fix (open):** shape-table design first: fork `docs/develop/audits/prodbug_round4_20261025/design_RC45.md`.
+  - **Fork fix (DONE, fork `44c78de3e`, invariant 210, 2026-10-30; NOT deployed):** design `design_RC45.md`
+    (`f6c3c9ba5`, §6). When every ingestion row is complete and an additive row exists:
+    - not cancelled → DONE, no purge;
+    - cancelled → stays CANCEL, purge skipped (B3 widened from enrichment to any additive row).
+
+    Grok's design review narrowed the cancel half: a CANCEL from `remove_document` or the SDK/chunk-API stops must
+    not become DONE. 10 pins, 5 mutants killed; the Grok code review found no defect.
+    - Correction: per-document RAPTOR has no caller today (`queue_per_doc_raptor_task`), so the RAPTOR reach was
+      latent. Enrichment rows are the live additive rows.
   - **Lab:** a hard input to the lab's enrichment design: a follow-up row's -1 must never FAIL or purge the parsed
     document.
-  - **Production status:** open; RC-41 must not go live before it.
+  - **Production status:** code committed, NOT live. It goes live together with RC-41 at the next authorized
+    restart.
