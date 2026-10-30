@@ -274,9 +274,13 @@ test_fork_embedding_check 6, test_canonical_query 68, test_fork_settings_golden 
 test_canonical_admit 13 OK. Deploy: 0 active ingestion; backup `ragflow_go_20261030_pre_fset4.sql.gz`; previous binary
 `build/bin/ragflow_server.21c2e.bak`; new `c809f13f…` (LLD 20.1.8; help per mode in the app image, usage, exit 1);
 api/admin/ingestor recreated; query, re-parse, validator and answer workers served; log scan 0 on all three. The
-sidecar merge reached the live mount before the 0-active check (checked right after: 0 active). Not yet run: a
-retrieval smoke and the TCM save (operator script, the tenant token read is blocked for the agent), the F-SET-4
-acceptance on lab data (operator OK).
+sidecar merge reached the live mount before the 0-active check (checked right after: 0 active). Operator ran
+at 14:21 UTC (the tenant token read is blocked for the agent): TCM retrieval smoke code 0, 30 chunks (total 128);
+**the TCM copy's first dataset save (slice A) admitted** on the vision path (code 0; row backup taken first), changing
+exactly `tenant_vision_retrieval_id` null → `2c388462…` (F13) and `vision_patch_snap` absent → `false` (form
+default); `vision_adaptive_scope` stays `true`, stored-only keys survive. The first attempt at 11:30 on the previous
+binary was refused `vision:adaptive_scope` (row unchanged), which led to Leg A. Not yet run: the F-SET-4 acceptance
+on lab data (operator OK).
 
 **Checkpoint 2026-10-27 (r35) — fork inv-207 + inv-208 re-vendored and deployed; vendor at fork `9b5b74784`.**
 D23: r35 before the 3b slices (production deployed both at 13:31 UTC). Enumeration `audits/vision_critical_path_20261018/
