@@ -249,6 +249,20 @@ defaults filled on the web for absent keys only (no Go GET fill); Go port of the
 on create/GET; text-only chat "Tarot" affected). TCM chat save stays embargoed until the slice B chat pins and one
 live stub save pass. Next: implement slice B (operator go-ahead on the remaining risk in the design).
 
+**D24 slice B deployed 2026-10-30 08:58 UTC** (merge `b9c4011d0` of `lab/d24b`; record `r35_3b/slice_b_impl.md`;
+design r4 `a0728c5c7` adds a production check: 11,229/11,229 production documents pass the dialog emulation, row V1c
+for a tenant-model id stored as the grounding name). Diff reviews Grok r1 SHIP WITH FIXES (an unchanged chat save
+replaced the stored `model_type` with the catalog's `"vision"` token; fixed `d72c2fd82`) and r2 SHIP. Gates: Go 16
+packages ok, real-validator golden integration PASS, web tsc 205 (baseline 207), Jest failing set = baseline, lint and
+build ok, every pin mutation-checked. Deploy: 0 RUNNING ingestion; backup `ragflow_go_20261030_pre_d24b.sql.gz`;
+previous binary `ragflow_server.02e70.bak`; new `21c2e5f5…`; smoke 4/4 HTTP 200, log scan 0 (rerank fell back:
+production `jina-reranker-m0` stopped since 08:24, not touched). Live (throwaways, deleted): document dialog save
+admitted without reset and stored as D5; override ON/INHERIT; reparse toggle admitted; chat unchanged-save PUT stored
+the B5 shape (tenant grounding id resolved, budget `fixed`, 24 TCM values incl. `model_type` kept); unknown grounding
+name refused on PUT and PATCH. The TCM chat embargo condition is met (the r34 stub is deleted; a throwaway carried the
+check). **Not run:** the TCM copy's first dataset save (body rendered; the PUT was blocked by the session's permission
+check) and the browser pass in the dev server (no browser automation here).
+
 **Checkpoint 2026-10-27 (r35) — fork inv-207 + inv-208 re-vendored and deployed; vendor at fork `9b5b74784`.**
 D23: r35 before the 3b slices (production deployed both at 13:31 UTC). Enumeration `audits/vision_critical_path_20261018/
 revendor_r35_enumeration.md` (codex r1 ready after fixes, applied), evidence `revendor_r35.md`, diff review r1 SHIP WITH
