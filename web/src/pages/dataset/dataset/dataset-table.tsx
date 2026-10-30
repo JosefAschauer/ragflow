@@ -33,6 +33,8 @@ import { useMemo } from 'react';
 import { ShowManageMetadataModalProps } from '../components/metedata/interface';
 import ProcessLogModal from '../process-log-modal';
 import { ChangeParserDialog } from './change-parser-dialog';
+import { EnrichmentOverrideDialog } from './fork-profile/enrichment-override-dialog';
+import { useEnrichmentOverride } from './fork-profile/use-enrichment-override';
 import { useShowLog } from './hooks';
 import { useChangeDocumentParser } from './use-change-document-parser';
 import { useDatasetTableColumns } from './use-dataset-table-columns';
@@ -81,11 +83,21 @@ export function DatasetTable({
     initialName,
   } = useRenameDocument();
 
+  const {
+    enrichmentOverrideLoading,
+    enrichmentOverrideVisible,
+    hideEnrichmentOverrideModal,
+    showEnrichmentOverrideModal,
+    onEnrichmentOverrideOk,
+    enrichmentOverrideRecord,
+  } = useEnrichmentOverride();
+
   const { showLog, logInfo, logVisible, hideLog } = useShowLog(documents);
 
   const columns = useDatasetTableColumns({
     showChangeParserModal,
     showRenameModal,
+    showEnrichmentOverrideModal,
     showManageMetadataModal,
     showLog,
     setRowSelection,
@@ -195,6 +207,15 @@ export function DatasetTable({
           onOk={onChangeParserOk}
           hideModal={hideChangeParserModal}
           loading={changeParserLoading}
+        />
+      )}
+
+      {enrichmentOverrideVisible && (
+        <EnrichmentOverrideDialog
+          record={enrichmentOverrideRecord}
+          onOk={onEnrichmentOverrideOk}
+          hideModal={hideEnrichmentOverrideModal}
+          loading={enrichmentOverrideLoading}
         />
       )}
 

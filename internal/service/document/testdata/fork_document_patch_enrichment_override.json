@@ -1,0 +1,10 @@
+{
+  "parser_config": {
+    "artifact_enrichment_enabled": true,
+    "ext": {}
+  },
+  "parser_config_reset_keys": [
+    "artifact_heading_prefix_enabled",
+    "artifact_enrichment_vlm_model"
+  ]
+}

@@ -1,0 +1,51 @@
+{
+  "chunk_method": "book",
+  "parser_config": {
+    "auto_keywords": 0,
+    "auto_questions": 0,
+    "chunk_token_num": 512,
+    "delimiter": "\n",
+    "html4excel": false,
+    "layout_recognize": "DeepDOC",
+    "raptor": {
+      "use_raptor": false,
+      "prompt": "Summarize the paragraphs.",
+      "max_token": 256,
+      "clustering_threshold": 0.1,
+      "max_cluster": 64,
+      "random_seed": 0,
+      "clustering_method": "gmm",
+      "tree_builder": "raptor",
+      "ext": {}
+    },
+    "task_page_size": 12,
+    "pages": [
+      [
+        1,
+        100000
+      ]
+    ],
+    "children_delimiter": "",
+    "enable_children": false,
+    "vision_batch_size": 1,
+    "vision_page_dpi": 144,
+    "ext": {
+      "mineru_parse_method": "auto",
+      "mineru_formula_enable": true,
+      "mineru_table_enable": true,
+      "mineru_lang": "English",
+      "ocr_override": {
+        "mode": "inherit",
+        "languages": [],
+        "scan_policy": "auto"
+      },
+      "entity_types": [],
+      "metadata": [],
+      "built_in_metadata": [],
+      "enable_metadata": false,
+      "image_context_size": 2,
+      "table_context_size": 2,
+      "image_table_context_window": 2
+    }
+  }
+}

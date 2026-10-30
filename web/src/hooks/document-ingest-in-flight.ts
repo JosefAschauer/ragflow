@@ -14,13 +14,15 @@
  *  limitations under the License.
  */
 
+import { DocumentIngestOption } from '@/services/document-ingest-adapter';
+
 const documentIngestInFlight = new Map<string, Promise<unknown>>();
 
 export const sendDocumentIngest = (
   params: {
     documentIds: string[];
     run: number;
-    option?: { delete: boolean; apply_kb: boolean };
+    option?: DocumentIngestOption;
   },
   request: () => Promise<unknown>,
   { force = false }: { force?: boolean } = {},

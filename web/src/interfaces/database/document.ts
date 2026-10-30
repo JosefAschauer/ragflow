@@ -65,6 +65,13 @@ export interface IParserConfig {
   }>;
   enable_metadata?: boolean;
   compilation_template_group_id?: string[];
+  // Fork-profile document config keys (the document list answers the fork
+  // config as parser_config).
+  enable_vision_rag?: boolean;
+  vision_batch_size?: number;
+  vision_page_dpi?: number;
+  artifact_enrichment_enabled?: boolean;
+  artifact_heading_prefix_enabled?: boolean;
 }
 
 interface Raptor {

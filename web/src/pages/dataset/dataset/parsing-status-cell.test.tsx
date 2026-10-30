@@ -5,8 +5,14 @@ jest.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 
+const mockReparseDialog = jest.fn();
+let mockReparseVisible = false;
+
 jest.mock('./reparse-dialog', () => ({
-  ReparseDialog: () => null,
+  ReparseDialog: (props: unknown) => {
+    mockReparseDialog(props);
+    return null;
+  },
 }));
 
 const mockRunDocumentByIds = jest.fn();
@@ -15,7 +21,7 @@ const mockShowReparseDialog = jest.fn();
 jest.mock('./use-run-document', () => ({
   useHandleRunDocumentByIds: () => ({
     handleRunDocumentByIds: mockRunDocumentByIds,
-    visible: false,
+    visible: mockReparseVisible,
     showModal: mockShowReparseDialog,
     hideModal: jest.fn(),
   }),
@@ -188,5 +194,28 @@ describe('ParsingStatusCell', () => {
 
     expect(mockRunDocumentByIds).toHaveBeenCalledTimes(1);
     expect(mockShowReparseDialog).not.toHaveBeenCalled();
+  });
+
+  it('passes the document vision flag to the reparse dialog and back', () => {
+    mockReparseVisible = true;
+    try {
+      renderCell({
+        ingestion_status: IngestionTaskStatus.COMPLETED,
+        chunk_count: 3,
+        parser_config: { enable_vision_rag: false },
+      });
+    } finally {
+      mockReparseVisible = false;
+    }
+    const props = mockReparseDialog.mock.calls.at(-1)[0];
+    expect(props.enable_vision_rag).toBe(false);
+
+    const option = { delete: true, apply_kb: false, enable_vision_rag: true };
+    props.handleOperationIconClick(option);
+    expect(mockRunDocumentByIds).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'doc-1' }),
+      false,
+      option,
+    );
   });
 });

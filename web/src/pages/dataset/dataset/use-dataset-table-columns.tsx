@@ -10,6 +10,7 @@ import {
 import { useNavigatePage } from '@/hooks/logic-hooks/navigate-hooks';
 import { UseRowSelectionType } from '@/hooks/logic-hooks/use-row-selection';
 import { useSetDocumentStatus } from '@/hooks/use-document-request';
+import { useFetchKnowledgeBaseConfiguration } from '@/hooks/use-knowledge-request';
 import { IDocumentInfo } from '@/interfaces/database/document';
 import { cn } from '@/lib/utils';
 import { formatDate } from '@/utils/date';
@@ -21,12 +22,14 @@ import { useParams } from 'react-router';
 import { MetadataType } from '../components/metedata/constant';
 import { ShowManageMetadataModalProps } from '../components/metedata/interface';
 import { DatasetActionCell } from './dataset-action-cell';
+import { UseEnrichmentOverrideShowType } from './fork-profile/use-enrichment-override';
 import { ParseDropdownButton, ParsingStatusCell } from './parsing-status-cell';
 import { UseChangeDocumentParserShowType } from './use-change-document-parser';
 import { UseRenameDocumentShowType } from './use-rename-document';
 
 type UseDatasetTableColumnsType = UseChangeDocumentParserShowType &
   UseRenameDocumentShowType &
+  UseEnrichmentOverrideShowType &
   Pick<UseRowSelectionType, 'setRowSelection'> & {
     showLog: (record: IDocumentInfo) => void;
     showManageMetadataModal: (config: ShowManageMetadataModalProps) => void;
@@ -35,6 +38,7 @@ type UseDatasetTableColumnsType = UseChangeDocumentParserShowType &
 export function useDatasetTableColumns({
   showChangeParserModal,
   showRenameModal,
+  showEnrichmentOverrideModal,
   showManageMetadataModal,
   showLog,
   setRowSelection,
@@ -46,6 +50,11 @@ export function useDatasetTableColumns({
   const { navigateToChunkParsedResult } = useNavigatePage();
   const { setDocumentStatus } = useSetDocumentStatus();
   const { id: datasetId } = useParams();
+  // The per-document enrichment override is a fork-profile setting.
+  const { data: knowledgeDetails } = useFetchKnowledgeBaseConfiguration();
+  const enrichmentOverride = knowledgeDetails?.fork_profile
+    ? showEnrichmentOverrideModal
+    : undefined;
 
   const columns: ColumnDef<IDocumentInfo>[] = useMemo(
     () => [
@@ -254,6 +263,7 @@ export function useDatasetTableColumns({
             <DatasetActionCell
               record={record}
               showRenameModal={showRenameModal}
+              showEnrichmentOverrideModal={enrichmentOverride}
               setRowSelection={setRowSelection}
             />
           );
@@ -267,6 +277,7 @@ export function useDatasetTableColumns({
       datasetId,
       showChangeParserModal,
       showRenameModal,
+      enrichmentOverride,
       showManageMetadataModal,
       showLog,
       setRowSelection,

@@ -483,6 +483,7 @@ Example: A 1 KB message with 1024-dim embedding uses ~9 KB. The 5 MB default lim
       },
       redoAll: 'Clear existing chunks',
       applyAutoMetadataSettings: 'Apply global auto-metadata settings',
+      applyVisionRagSettings: 'Use vision RAG for this file',
       parseFileTip: 'Are you sure to parse?',
       clearChunksReparseTip: 'Are you sure to clear chunks to re-parse?',
       parseFile: 'Parse file',
@@ -752,6 +753,10 @@ Example: A 1 KB message with 1024-dim embedding uses ~9 KB. The 5 MB default lim
       graphRagSystemPromptPrefix: 'Extraction system prefix',
       graphRagSystemPromptPrefixTip:
         'Optional model-specific directive prepended to every GraphRAG extraction system prompt. For example, use /no_think for compatible reasoning models. Leave empty for other models.',
+      enrichmentOverrideTitle: 'Artifact enrichment override',
+      enrichmentInherit: 'Inherit from dataset',
+      enrichmentEnabled: 'Enabled',
+      enrichmentDisabled: 'Disabled',
       headingPrefix: 'Heading-aware retrieval',
       headingPrefixTip:
         "Prefix each section's heading onto its paragraphs for retrieval only (embedding and keyword match), so a paragraph that doesn't repeat its heading still ranks for heading-scoped questions. The displayed text is unchanged. Off by default; applies to newly parsed documents, and turning it off restores the original retrieval.",

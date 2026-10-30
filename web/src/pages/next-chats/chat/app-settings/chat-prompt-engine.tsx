@@ -2,10 +2,12 @@
 
 import { Collapse } from '@/components/collapse';
 import { CrossLanguageFormField } from '@/components/cross-language-form-field';
+import { useSelectedDatasetsHaveVision } from '@/components/knowledge-base-item';
 import { MetadataFilter } from '@/components/metadata-filter';
 import { RerankCandidatesCountFormField } from '@/components/rerank-candidates-count-item';
 import { RerankFormFields } from '@/components/rerank';
 import { SimilaritySliderFormField } from '@/components/similarity-slider';
+import { SliderInputFormField } from '@/components/slider-input-form-field';
 import { SwitchFormField } from '@/components/switch-form-field';
 import { TopNFormField } from '@/components/top-n-item';
 import {
@@ -22,6 +24,7 @@ import { getDirAttribute } from '@/utils/text-direction';
 import { useFormContext } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { DynamicVariableForm } from './dynamic-variable';
+import { VisionChatRetrievalSettings } from './vision-chat-retrieval-settings';
 
 interface ChatPromptEngineProps {
   prefix?: string;
@@ -43,6 +46,7 @@ export function ChatPromptEngine({
   const emptyResponseValue = form.watch(
     prefixName(prefix, 'prompt_config.empty_response'),
   );
+  const hasVision = useSelectedDatasetsHaveVision();
   return (
     <Collapse
       title={t('flow.advancedSettings')}
@@ -119,6 +123,34 @@ export function ChatPromptEngine({
         <TopNFormField name={prefixName(prefix, 'top_n')}></TopNFormField>
 
         <RerankFormFields prefix={prefix}></RerankFormFields>
+        {/* These keys drive the shared answer and retrieval path whether or
+            not a dataset is vision, so they sit outside the vision block. */}
+        <SliderInputFormField
+          name="llm_setting.rerank_blend_alpha"
+          label="Hybrid Rerank Blend Alpha"
+          defaultValue={0.7}
+          tooltip="Post-fusion blend between the external reranker score and the pre-rerank RRF topical score. 1.0 trusts the reranker only; 0.0 keeps RRF order only. Left at its default (not overridden), the EFFECTIVE default is modality-aware, applied by the backend: vision datasets use 0.7 (reranker-led with 30% topical anchoring, which stops a multimodal reranker over-promoting figure pages over text-topical ones); text-only chats use 1.0 (pure reranker — no figures to over-promote). Drag the slider to pin an explicit value for this chat. Only applies when an external reranker scores the fused candidates."
+          min={0}
+          max={1}
+          step={0.05}
+          numberInputClassName="w-14"
+          numberInputTestId="chat-settings-rerank-blend-alpha-input"
+        />
+        <SwitchFormField
+          name="llm_setting.answer_faithfulness_check"
+          label="Answer Faithfulness Check"
+          tooltip="After an answer is generated, runs a single LLM-as-judge call against the same answer model to verify substantive claims against the retrieved evidence. On REJECT, the answer is not hidden or replaced; a visible faithfulness notice is prepended for non-streaming answers or appended at stream finalization. Adds ~1-2s latency per turn. Default: on."
+        />
+        <SliderInputFormField
+          name="llm_setting.conversation_memory_context_size"
+          label="Conversation Memory Size"
+          tooltip="Conversation memory context size. Controls how many tokens of compact chat context, prior evidence, and recent turns are carried into follow-up planning. Larger values preserve longer threads; smaller values compact earlier. Default: 8000."
+          min={1000}
+          max={32000}
+          step={1000}
+          numberInputClassName="w-20"
+        />
+        {hasVision && <VisionChatRetrievalSettings />}
         <CrossLanguageFormField
           name={prefixName(prefix, 'prompt_config.cross_languages')}
         ></CrossLanguageFormField>

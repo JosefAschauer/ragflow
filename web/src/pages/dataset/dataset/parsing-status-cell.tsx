@@ -14,6 +14,7 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip';
 import { IDocumentInfo } from '@/interfaces/database/document';
+import { DocumentIngestOption } from '@/services/document-ingest-adapter';
 import { cn } from '@/lib/utils';
 import { CircleQuestionMark, CircleX, Clock3, Loader2 } from 'lucide-react';
 import { useCallback, useMemo } from 'react';
@@ -138,10 +139,7 @@ export function ParsingStatusCell({
   const isStopping = isDocumentStopping(record);
   const isZeroChunk = chunk_count === 0;
 
-  const handleOperationIconClick = (option?: {
-    delete: boolean;
-    apply_kb: boolean;
-  }) => {
+  const handleOperationIconClick = (option?: DocumentIngestOption) => {
     handleRunDocumentByIds(record, isRunning, option);
   };
 
@@ -272,7 +270,7 @@ export function ParsingStatusCell({
       )}
       {reparseDialogVisible && (
         <ReparseDialog
-          forceDelete
+          enable_vision_rag={record.parser_config?.enable_vision_rag}
           handleOperationIconClick={handleOperationIconClick}
           visible={reparseDialogVisible}
           hideModal={hideReparseDialogModal}

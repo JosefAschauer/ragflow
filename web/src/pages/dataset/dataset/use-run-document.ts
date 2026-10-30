@@ -2,6 +2,7 @@ import { Modal } from '@/components/ui/modal/modal';
 import { useSetModalState } from '@/hooks/common-hooks';
 import { useRunDocument } from '@/hooks/use-document-request';
 import { IDocumentInfo } from '@/interfaces/database/document';
+import { DocumentIngestOption } from '@/services/document-ingest-adapter';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { buildParserGapModalContent } from './parser-gap-content';
@@ -23,7 +24,7 @@ export const useHandleRunDocumentByIds = (
   const handleRunDocumentByIds = async (
     record: IDocumentInfo,
     isRunning: boolean,
-    option?: { delete: boolean; apply_kb: boolean },
+    option?: DocumentIngestOption,
   ) => {
     if (isLoading) {
       return;

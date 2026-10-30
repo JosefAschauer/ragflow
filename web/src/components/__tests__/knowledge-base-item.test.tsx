@@ -21,7 +21,10 @@ import {
 } from '@/hooks/use-knowledge-request';
 import { render, renderHook } from '@testing-library/react';
 import { FormProvider, useForm } from 'react-hook-form';
-import { useDisableDifferenceEmbeddingDataset } from '../knowledge-base-item';
+import {
+  useDisableDifferenceEmbeddingDataset,
+  useSelectedDatasetsHaveVision,
+} from '../knowledge-base-item';
 
 type IDataset = import('@/interfaces/database/dataset').IDataset;
 
@@ -262,5 +265,70 @@ describe('dataset vision badge', () => {
         parser_config: { enable_vision_rag: true },
       } as unknown as IDataset),
     ).toBe(false);
+  });
+});
+
+describe('selected datasets vision gate', () => {
+  const VisionId = 'a'.repeat(32);
+  const TextId = 'b'.repeat(32);
+
+  function gate(
+    items: IDataset[],
+    formValues: { kb_ids?: string[]; dataset_ids?: string[] },
+  ) {
+    jest.mocked(useFetchDatasetsByIds).mockImplementation((ids: string[]) => ({
+      data: items.filter((item) => ids.includes(item.id)),
+      loading: false,
+    }));
+    function Wrapper({ children }: React.PropsWithChildren) {
+      const form = useForm({ defaultValues: formValues });
+      return <FormProvider {...form}>{children}</FormProvider>;
+    }
+    const { result } = renderHook(() => useSelectedDatasetsHaveVision(), {
+      wrapper: Wrapper,
+    });
+    return result.current;
+  }
+
+  function withVision(id: string, forkFlag: boolean | undefined): IDataset {
+    return {
+      ...dataset(id, 'model@inst@Prov'),
+      parser_config: {},
+      fork_parser_config:
+        forkFlag === undefined ? {} : { enable_vision_rag: forkFlag },
+    } as IDataset;
+  }
+
+  it.each([
+    [true, true],
+    [false, false],
+    [undefined, false],
+  ])(
+    'G1: reads the fork config flag %p (upstream column unset) as %p',
+    (forkFlag, shown) => {
+      expect(
+        gate([withVision(VisionId, forkFlag)], { dataset_ids: [VisionId] }),
+      ).toBe(shown);
+    },
+  );
+
+  it('G2: reads dataset_ids when kb_ids is empty', () => {
+    expect(
+      gate([withVision(VisionId, true)], {
+        kb_ids: [],
+        dataset_ids: [VisionId],
+      }),
+    ).toBe(true);
+    expect(jest.mocked(useFetchDatasetsByIds)).toHaveBeenLastCalledWith([
+      VisionId,
+    ]);
+  });
+
+  it('G3: one vision and one text dataset show the panel', () => {
+    expect(
+      gate([withVision(VisionId, true), withVision(TextId, false)], {
+        dataset_ids: [VisionId, TextId],
+      }),
+    ).toBe(true);
   });
 });

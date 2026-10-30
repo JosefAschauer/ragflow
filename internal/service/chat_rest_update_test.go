@@ -81,8 +81,36 @@ func setupChatRESTUpdateServiceTestDB(t *testing.T) *gorm.DB {
 	}).Error; err != nil {
 		t.Fatalf("failed to create tenant model: %v", err)
 	}
+	seedChatVisionModels(t, db)
 
 	return db
+}
+
+// seedChatVisionModels adds the vision model rows of the llm_setting pair
+// pins: vision-a, a chat|image2text model behind a second provider and an
+// instance named like the lab's TCM grounding model
+// (qwen/qwen3-vl-235b-a22b-instruct@def@OpenAI-API-Compatible); 42, an
+// image2text model with an integer-shaped id; rerank-only, a type-16 rerank
+// model that is no vision reranker.
+func seedChatVisionModels(t *testing.T, db *gorm.DB) {
+	t.Helper()
+	rows := []interface{}{
+		&entity.TenantModelProvider{ID: "provider-b", TenantID: "user-1", ProviderName: "OpenAI-API-Compatible"},
+		&entity.TenantModelInstance{ID: "instance-b", ProviderID: "provider-b", InstanceName: "def", APIKey: "sk-test",
+			Status: "active", Extra: "{}"},
+		&entity.TenantModel{ID: "vision-a", ProviderID: "provider-b", InstanceID: "instance-b",
+			ModelName: "qwen/qwen3-vl-235b-a22b-instruct", ModelType: int(entity.ModelTypeChat | entity.ModelTypeImage2Text),
+			Status: "active", Extra: "{}"},
+		&entity.TenantModel{ID: "42", ProviderID: "provider-a", InstanceID: "instance-a", ModelName: "vision-second",
+			ModelType: int(entity.ModelTypeImage2Text), Status: "active", Extra: "{}"},
+		&entity.TenantModel{ID: "rerank-only", ProviderID: "provider-a", InstanceID: "instance-a", ModelName: "rerank-test",
+			ModelType: int(entity.ModelTypeRerank), Status: "active", Extra: "{}"},
+	}
+	for _, row := range rows {
+		if err := db.Create(row).Error; err != nil {
+			t.Fatalf("failed to seed vision model row %T: %v", row, err)
+		}
+	}
 }
 
 func createChatRESTUpdateServiceTestChat(t *testing.T, db *gorm.DB, id, tenantID string) {

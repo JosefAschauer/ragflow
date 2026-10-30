@@ -23,6 +23,10 @@ import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router';
 import { z } from 'zod';
 import ChatBasicSetting from './chat-basic-settings';
+import {
+  buildChatLlmSettingFormValues,
+  mergeChatLlmSetting,
+} from './chat-llm-setting-schema';
 import { ChatPromptEngine } from './chat-prompt-engine';
 import { SavingButton } from './saving-button';
 import { useChatSettingSchema } from './use-chat-setting-schema';
@@ -99,6 +103,25 @@ export function ChatSettings({ hasSingleChatBox }: ChatSettingsProps) {
       'llm_setting.',
     );
 
+    // The stored map holds keys the shared Variable type does not declare.
+    const storedLlmSetting: Record<string, any> = data?.llm_setting ?? {};
+
+    if (nextValues.llm_setting) {
+      // The memory switch only seeds the size on load; the size is saved.
+      delete nextValues.llm_setting.conversation_memory_enabled;
+
+      // Keep rerank_blend_alpha only when the user moved it or the chat
+      // stores one; otherwise the answer path applies its modality-aware
+      // default (vision 0.7, text-only 1.0).
+      const alphaDirty = Boolean(
+        form.formState.dirtyFields?.llm_setting?.rerank_blend_alpha,
+      );
+      const alphaWasStored = storedLlmSetting.rerank_blend_alpha != null;
+      if (!alphaDirty && !alphaWasStored) {
+        delete nextValues.llm_setting.rerank_blend_alpha;
+      }
+    }
+
     // Add model_type to llm_setting based on the selected llm_id
     if (nextValues.llm_id) {
       nextValues.llm_setting = {
@@ -106,6 +129,13 @@ export function ChatSettings({ hasSingleChatBox }: ChatSettingsProps) {
         model_type: findLlmByUuid(nextValues.llm_id)?.model_type || 'chat',
       };
     }
+
+    // The PUT replaces the stored map, so stored keys the form does not
+    // declare are carried over.
+    nextValues.llm_setting = mergeChatLlmSetting(
+      storedLlmSetting,
+      nextValues.llm_setting,
+    );
 
     updateChat({
       chatId: id!,
@@ -141,6 +171,7 @@ export function ChatSettings({ hasSingleChatBox }: ChatSettingsProps) {
         // reset() skips undefined values, so fall back to '' to clear the field
         web_search_provider: getWebSearchProvider(data.prompt_config) ?? '',
       },
+      llm_setting: buildChatLlmSettingFormValues(data.llm_setting),
       ...llmSettingEnabledValues,
       keywords_similarity_weight: keywordsSimilarityWeight,
     };

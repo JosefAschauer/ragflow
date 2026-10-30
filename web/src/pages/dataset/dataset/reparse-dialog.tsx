@@ -1,31 +1,70 @@
 import { ConfirmDeleteDialog } from '@/components/confirm-delete-dialog';
-import { DynamicForm, DynamicFormRef } from '@/components/dynamic-form';
+import {
+  DynamicForm,
+  DynamicFormRef,
+  FormFieldConfig,
+  FormFieldType,
+} from '@/components/dynamic-form';
+import { Checkbox } from '@/components/ui/checkbox';
+import { DocumentIngestOption } from '@/services/document-ingest-adapter';
 import { DialogProps } from '@radix-ui/react-dialog';
-import { memo, useCallback, useRef } from 'react';
+import { memo, useCallback, useMemo, useRef } from 'react';
+import { ControllerRenderProps } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 
 export const ReparseDialog = memo(
   ({
     handleOperationIconClick,
+    enable_vision_rag,
     visible = true,
     hideModal,
   }: DialogProps & {
-    handleOperationIconClick: (options?: {
-      delete: boolean;
-      apply_kb: boolean;
-    }) => void;
+    handleOperationIconClick: (options?: DocumentIngestOption) => void;
+    // The document's stored vision flag (the list answers the fork config).
+    enable_vision_rag?: boolean;
     visible: boolean;
     hideModal: () => void;
   }) => {
     const { t } = useTranslation();
 
-    // Existing chunks are always dropped on re-ingest, so the dialog only
-    // needs a plain confirmation with no checkboxes. Seed delete: true so the
-    // click payload keeps the drop behavior.
-    const defaultValues = {
-      delete: true,
-      apply_kb: false,
-    };
+    // Existing chunks are always dropped on re-ingest; seed delete: true so
+    // the click payload keeps the drop behavior. The vision checkbox starts
+    // from the document's flag, checked when the document has none.
+    const defaultValues = useMemo(
+      () => ({
+        delete: true,
+        apply_kb: false,
+        enable_vision_rag: enable_vision_rag ?? true,
+      }),
+      [enable_vision_rag],
+    );
+
+    const fields = useMemo<FormFieldConfig[]>(
+      () => [
+        {
+          name: 'enable_vision_rag',
+          label: '',
+          type: FormFieldType.Checkbox,
+          defaultValue: enable_vision_rag ?? true,
+          render: (fieldProps: ControllerRenderProps) => (
+            <div className="flex items-center text-text-secondary p-5 border border-border-button rounded-lg">
+              <Checkbox
+                {...fieldProps}
+                checked={fieldProps.value}
+                onCheckedChange={(checked: boolean) => {
+                  fieldProps.onChange(checked);
+                }}
+                data-testid="reparse-vision-rag-checkbox"
+              />
+              <span className="ml-2">
+                {t('knowledgeDetails.applyVisionRagSettings')}
+              </span>
+            </div>
+          ),
+        },
+      ],
+      [t, enable_vision_rag],
+    );
 
     const formCallbackRef = useRef<DynamicFormRef>(null);
 
@@ -45,12 +84,20 @@ export const ReparseDialog = memo(
       if (check) {
         instance.submit();
         const formValues = instance.getValues();
+        // Sent when the document has a stored flag or the box is unchecked;
+        // an untouched default leaves the document's config alone.
+        const visionOption =
+          enable_vision_rag !== undefined ||
+          formValues.enable_vision_rag === false
+            ? { enable_vision_rag: formValues.enable_vision_rag }
+            : {};
         handleOperationIconClick({
           delete: formValues.delete,
           apply_kb: formValues.apply_kb,
+          ...visionOption,
         });
       }
-    }, [formCallbackRef, handleOperationIconClick]);
+    }, [formCallbackRef, handleOperationIconClick, enable_vision_rag]);
 
     return (
       <ConfirmDeleteDialog
@@ -64,11 +111,9 @@ export const ReparseDialog = memo(
           node: (
             <div>
               <DynamicForm.Root
-                onSubmit={(data) => {
-                  console.log('submit', data);
-                }}
+                onSubmit={() => {}}
                 ref={formCallbackRef}
-                fields={[]}
+                fields={fields}
                 defaultValues={defaultValues}
               ></DynamicForm.Root>
             </div>
