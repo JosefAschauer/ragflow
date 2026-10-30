@@ -1353,3 +1353,21 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - **Fork fix (open):** settle the task row to -1 on the cancel path that acks the message. Pin: a task cancelled
     after its parse stage ends terminal, and its document becomes re-parsable.
   - **Production status:** open (workaround applied to the two rows).
+- **RC-42 (observed 2026-10-30, the post-B2 TCM visual-graph rebuild; production; not fixed):** the visual-graph
+  text kNN (stage 6a) fails whole batches on chunk rows that have no `dense` vector, so the build aborts.
+  - **Where:** `rag/visual_graph.py:520-560`. 6a scrolls the dataset's text chunks with `chunk_filter`, then
+    queries each one BY POINT ID with `using="dense"`, 64 per `query_batch_points`.
+    - Chunk rows without evidence text are stored with no text vectors (`QdrantConnection.insert` logs them).
+    - Qdrant answers such a query with 404 "Vector with name "dense" for point not found", which fails the whole
+      batch of 64.
+  - **Evidence:** task `b7ad553ad47a11f1a804874711508c9e` (TCM, 2026-10-30 16:37 UTC) logged "41614/41742 text kNN
+    queries failed — aborting before write".
+    - A read-only replay of the first batch: 7 of 64 points 404 one by one. Each has empty content and no vectors.
+    - No graph row was written, so the TCM graph is still the 2026-07/08 build. It references the region points B2
+      deleted (1,237) and lacks the ones B2 minted (544).
+  - **Fork fix (open):** keep only points that have the dense vector in 6a's universe (a `HasVectorCondition` on
+    `dense`, or skip vectorless points before batching). Pin: a dataset with one vectorless chunk builds, and the
+    vectorless chunk gets no text edge.
+  - **Production steps after the fix:** restart (operator OK), then re-run the TCM visual-graph build
+    (`run_index … visual_graph`); the inv-208 purge waits for it.
+  - **Production status:** open; blocks the inv-208 TCM rebuild.
