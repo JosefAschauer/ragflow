@@ -16,11 +16,13 @@ import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import patch
 
 import canonical as c
 import canonical_bootstrap as bootstrap
 import canonical_index as ci
+from test_canonical import epub_bytes
 from test_canonical_index import encode, request
 
 # The approved runtime, as test_canonical decides it.
@@ -46,6 +48,19 @@ def vision_request():
     req["source"] = dict(name="doc.pdf", sha256=c.sha256(PDF), bytes_b64=base64.b64encode(PDF).decode())
     req["object_keys"] = [["kb", "region-1"]]
     req["vision_model_config"] = vision_config()
+    return req
+
+
+EPUB = epub_bytes()
+
+
+def epub_vision_request(flag=True) -> dict[str, Any]:
+    """An EPUB range with region-only vision: upload type doc, the fork's sentinel task, the adaptive-scope flag."""
+    req: dict[str, Any] = vision_request()
+    req["task"].update(name="unit.epub", size=len(EPUB), type="doc", from_page=0, to_page=100000000,
+                       parser_config=dict(enable_vision_rag=True, vision_retrieval_id=REF, vision_adaptive_scope=flag))
+    req["source"] = dict(name="unit.epub", sha256=c.sha256(EPUB), bytes_b64=base64.b64encode(EPUB).decode())
+    req["object_keys"] = [["kb", "c1"], ["kb", "c2"]]
     return req
 
 
@@ -114,6 +129,32 @@ class RequestTests(unittest.TestCase):
         for code, cases in mutations.items():
             for number, mutate in enumerate(cases):
                 req = vision_request()
+                mutate(req)
+                with self.subTest(code=code, case=number), self.assertRaisesRegex(c.BoundaryError, f"^{code}$"):
+                    ci.read_index_request(encode(req))
+
+    def test_epub_vision_request_is_admitted_on_the_forks_one_task(self):
+        # I1 (reader half): an EPUB's vision inputs with the sentinel range; either naive id, any name case.
+        parsed, binary = ci.read_index_request(encode(epub_vision_request()))
+        self.assertEqual(binary, EPUB)
+        self.assertEqual((parsed["task"]["from_page"], parsed["task"]["to_page"]), (0, 100000000))
+        req = epub_vision_request()
+        req["task"].update(parser_id="general", name="UNIT.EPUB")
+        req["source"]["name"] = "UNIT.EPUB"
+        ci.read_index_request(encode(req))
+        # The page rule is the EPUB's exact pair, the type rule the one EPUB predicate (I4 for the PDF is
+        # test_vision_rejections' to_page 100001).
+        def renamed(name):
+            return lambda r: (r["task"].update(name=name), r["source"].update(name=name))
+        mutations = {
+            "task_pages": [lambda r: r["task"].update(to_page=10), lambda r: r["task"].update(from_page=1),
+                           lambda r: r["task"].update(to_page=100000001)],
+            "unsupported_type": [lambda r: r["task"].update(type="pdf"), lambda r: r["task"].update(type="visual"),
+                                 lambda r: r["task"].update(parser_id="book"), renamed("unit.docx")],
+        }
+        for code, cases in mutations.items():
+            for number, mutate in enumerate(cases):
+                req = epub_vision_request()
                 mutate(req)
                 with self.subTest(code=code, case=number), self.assertRaisesRegex(c.BoundaryError, f"^{code}$"):
                     ci.read_index_request(encode(req))
@@ -435,7 +476,9 @@ def stub_fork():
         chat_limiter=1, minio_limiter=2, chunk_limiter=3, embed_limiter=4, kg_limiter=5,
         has_canceled=lambda *a: False, run_vision_sidecar=run_vision,
         _effective_vision_parser_config=lambda task: dict(task.get("parser_config") or {}),
-        _supports_vision_sidecar_indexing=lambda task: task.get("type") == "pdf",
+        # task_executor.py:1077-1079 on the stub's effective config.
+        _supports_vision_sidecar_indexing=lambda task: task.get("type") in {"pdf", "visual"} or bool(
+            (task.get("parser_config") or {}).get("vision_adaptive_scope")),
         get_vision_sparse_model=lambda mode, name=None: "sparse", get_vision_model_config_by_name=None,
         get_model_config_by_id=None, cleanup_partial_document_index=None)
     task_handler = SimpleNamespace(TaskHandler=Handler, resolve_model_config=None, LLMBundle=Bundle)
@@ -616,6 +659,28 @@ class IndexFlowTests(unittest.TestCase):
         req = vision_request()
         req["task"]["parser_config"] = dict(enable_vision_rag=False)
         log, _, _, error, _ = run_index(req, PDF)
+        self.assertEqual(str(error), "vision_inputs")
+        self.assertEqual(log.events, [])
+
+    def test_epub_vision_follows_the_adaptive_scope_flag(self):
+        # I1 (flow half): with the flag the fork's decision runs the vision step on the EPUB's own bytes.
+        log, _, outcome, error, parsed = run_index(epub_vision_request(), EPUB)
+        self.assertIsNone(error)
+        self.assertEqual(log.events, ["embed", "create_idx", "insert", "vision", "toc-await"])
+        self.assertIs(log.seen["vision_task"], parsed["task"])
+        # I2: without the flag the fork runs the EPUB text-only, so vision inputs are a disagreement.
+        log, _, _, error, _ = run_index(epub_vision_request(flag=False), EPUB)
+        self.assertEqual(str(error), "vision_inputs")
+        self.assertEqual(log.events, [])
+        # ... and a text-only EPUB range without the flag indexes.
+        req: dict[str, Any] = request()
+        req["task"].update(type="doc", name="unit.epub", parser_config=dict(enable_vision_rag=True, vision_retrieval_id=REF))
+        log, _, _, error, _ = run_index(req, None)
+        self.assertIsNone(error)
+        self.assertNotIn("vision", log.events)
+        # With the flag the same text-only range would drop the fork's vision step: refused before any work.
+        req["task"]["parser_config"]["vision_adaptive_scope"] = True
+        log, _, _, error, _ = run_index(req, None)
         self.assertEqual(str(error), "vision_inputs")
         self.assertEqual(log.events, [])
 
@@ -966,6 +1031,79 @@ with concurrent.futures.ProcessPoolExecutor(max_workers=1, mp_context=multiproce
 assert resource.getrlimit(resource.RLIMIT_CORE) == (0, 0)
 """
         process = lab(script, vision_request())
+        self.assertEqual(process.returncode, 0, process.stderr.decode()[-3000:])
+
+    EPUB_VISION = """
+import base64, io
+import numpy
+from PIL import Image
+binary = base64.b64decode(request["source"]["bytes_b64"])
+class Gw(Gateway):
+    image = None
+    def get_object(self, bucket, key):
+        if self.image is None:
+            buffer = io.BytesIO()
+            Image.new("RGB", (64, 48), (200, 30, 30)).save(buffer, "JPEG")
+            return buffer.getvalue()
+        return self.image
+gw = Gw()
+ci.install_adapters(req, gw)
+ci.install_vision_adapters(req, executor, TenantLLMService)
+ci.set_engine_settings(settings, req["settings"]["qdrant"])
+assert ci.vision_decision(req, executor, vision_rag) is not None
+def epub_chunks(images):
+    # The EPUB branch's rows: pseudo-page index + 1 (add_positions([[ii] * 5])), img_id {kb}-{chunk id}.
+    rows = [dict(id="c%d" % i, doc_id="doc", kb_id="kb", content_with_weight="text %d" % i,
+                 page_num_int=[i + 1], position_int=[[i + 1, i, i, i, i]], top_int=[i]) for i in range(3)]
+    for i in images:
+        rows[i]["img_id"] = "kb-c%d" % i
+    return rows
+messages = []
+recorder = ci.ProgressRecorder()
+def progress(*a, **k):
+    messages.append(k.get("msg"))
+    return recorder.progress("task", 0, 100000000, *a, **k)
+def run(chunks):
+    return asyncio.run(executor.run_vision_sidecar(req["task"], binary, chunks, progress, task_tenant_id="tenant",
+                                                   task_dataset_id="kb", task_doc_id="doc", inserted_text_chunks=True))
+"""
+
+    def test_epub_region_points_carry_the_chunk_pseudo_page(self):
+        # I1: the fork's own build_vision_points on EPUB rows (stub encoder): region units only, no page render,
+        # page_num_int = [index + 1], the chunk's own image.
+        script = self.EPUB_VISION + """
+class Model:
+    def encode_visual_pages(self, images):
+        return [numpy.ones((2, 4), dtype="float32") for _ in images], 0
+    def pool_multivector_toolkit(self, late, **kwargs):
+        return numpy.ones(4, dtype="float32")
+    def pool_multivector(self, late):
+        return [1.0] * 4
+settings.docStoreConn = None
+points = asyncio.run(executor.build_vision_points(req["task"], binary, epub_chunks([1, 2]), Model(), None, None))
+got = [(p["vision_scope_kwd"], p["page_num_int"], p.get("img_id"), p["vision_region_chunk_id_kwd"]) for p in points]
+assert sorted(got) == [("region", [2], "kb-c1", "c1"), ("region", [3], "kb-c2", "c2")], got
+"""
+        process = lab(script, epub_vision_request())
+        self.assertEqual(process.returncode, 0, process.stderr.decode()[-3000:])
+
+    def test_epub_without_images_succeeds_with_no_points(self):
+        # I3: no region candidate under the flag is the fork's success (task_executor.py:1690-1694), before any
+        # insert; candidates whose images all fail to load raise instead (:1695-1697).
+        script = self.EPUB_VISION + """
+assert run(epub_chunks([])) is None
+assert not recorder.failed
+assert "Adaptive vision scope: reflowable document has no embedded visual regions." in messages, messages
+gw.image = b""
+try:
+    run(epub_chunks([1]))
+    raise SystemExit("no error")
+except c.SideEffectDenied as denied:
+    raise SystemExit("error replaced by %s" % denied)
+except RuntimeError as error:
+    assert "no vision points were generated" in str(error), error
+"""
+        process = lab(script, epub_vision_request())
         self.assertEqual(process.returncode, 0, process.stderr.decode()[-3000:])
 
     def test_splade_loads_under_the_audit_hook(self):

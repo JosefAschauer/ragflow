@@ -15,6 +15,7 @@ from unittest.mock import MagicMock, patch
 
 import canonical as c
 import canonical_plan as cp
+from test_canonical import epub_bytes
 
 LAB_RUNTIME = Path(sys.prefix).resolve() == Path("/lab-python") and Path("/lab-assets").is_dir()
 
@@ -548,20 +549,99 @@ class ForkPlanTests(unittest.TestCase):
         self.assertEqual(adaptive["refused"], [])
         self.assertEqual((adaptive["vision"], adaptive["vision_settings"]), (plain["vision"], plain["vision_settings"]))
         self.assertTrue(adaptive["vision"])
-        # The non-PDF leg (region-only vision for reflowable documents) stays refused.
-        docx = self.vision(binary=b"PK\x03\x04docx", name="unit.docx", doc_type="doc",
-                           kb_parser_config={"vision_adaptive_scope": True})
-        self.assertEqual(docx["refused"], ["parser:naive/DeepDOC", "vision:non_pdf"])
 
-    def test_vision_refuses_non_pdf(self):
-        docx = self.vision(binary=b"PK\x03\x04docx", name="unit.docx", doc_type="doc")
-        self.assertEqual(docx["refused"], ["parser:naive/DeepDOC", "vision:non_pdf"])
+    def test_other_types_follow_the_forks_vision_gate(self):
+        # P8: a docx stays refused by the parser pair alone; its vision verdict is the fork's gate (vision for a
+        # non-PDF only under vision_adaptive_scope), and a vision refusal joins the parser token when the step runs.
+        docx: dict[str, Any] = dict(binary=b"PK\x03\x04docx", name="unit.docx", doc_type="doc")
+        flag = {"vision_adaptive_scope": True}
+        for name, outcome, expected in (
+                ("vision off", self.plan(request(b"PK\x03\x04docx", name="unit.docx", doc_type="doc")),
+                 (["parser:naive/DeepDOC"], False)),
+                ("flag off", self.vision(**docx), (["parser:naive/DeepDOC"], False)),
+                ("flag on", self.vision(kb_parser_config=flag, **docx), (["parser:naive/DeepDOC"], True)),
+                ("flag on, legacy ref", self.vision(kb_parser_config=flag | {"vision_retrieval_id": "x"}, **docx),
+                 (["parser:naive/DeepDOC", "vision:legacy_model"], False)),
+                ("flag on, bm25", self.vision(kb_parser_config=flag | {"vision_sparse_mode": "bm25"}, **docx),
+                 (["parser:naive/DeepDOC", "vision:sparse_mode"], False)),
+                ("markdown, flag on", self.vision(kb_parser_config=flag, binary=b"# t", name="unit.md", doc_type="doc"),
+                 (["parser:naive/DeepDOC"], True)),
+                ("text, vision off", self.plan(request(b"t", name="unit.txt", doc_type="doc")),
+                 (["parser:naive/DeepDOC"], False))):
+            with self.subTest(name):
+                self.assertEqual((outcome["refused"], outcome["vision"]), expected)
+        # A picture file runs the fork's vision step without the flag (type visual); the parser pair still refuses it.
         visual = self.vision(binary=b"\x89PNGfake", name="unit.png", doc_type="visual")
-        self.assertEqual(visual["refused"], ["parser:naive/DeepDOC", "vision:non_pdf"])
-        self.assertEqual((docx["vision"], visual["vision"]), (False, False))
-        # Without vision the same documents carry only the parser refusal.
-        self.assertEqual(self.plan(request(b"PK\x03\x04docx", name="unit.docx", doc_type="doc"))["refused"],
-                         ["parser:naive/DeepDOC"])
+        self.assertEqual((visual["refused"], visual["vision"]), (["parser:naive/DeepDOC"], True))
+
+    def epub(self, parser_config=None, kb_parser_config=None, vision=True, **kwargs):
+        options: dict[str, Any] = dict(binary=epub_bytes(), name="unit.epub", doc_type="doc") | kwargs
+        if vision:
+            return self.vision(parser_config=parser_config, kb_parser_config=kb_parser_config, **options)
+        pc = {"layout_recognize": "DeepDOC"} | (parser_config or {})
+        return self.plan(request(parser_config=pc, kb_parser_config=kb_parser_config, **options))
+
+    def test_epub_is_admitted_text_only_without_the_flag(self):
+        # P1: one range, the fork's sentinel task; no vision.
+        off = self.epub(vision=False)
+        self.assertEqual((off["refused"], off["vision"], off["vision_settings"]), ([], False, None))
+        self.assertEqual(self.pages(off), [(0, 100000000)])
+        # P2: a vision dataset without vision_adaptive_scope runs an EPUB text-only, as the fork does.
+        text_only = self.epub()
+        self.assertEqual((text_only["refused"], text_only["vision"], text_only["vision_settings"]), ([], False, None))
+        self.assertEqual(self.pages(text_only), [(0, 100000000)])
+        # The document opt-out wins over the dataset toggle and the flag.
+        optout = self.epub(parser_config={"enable_vision_rag": False}, kb_parser_config={"vision_adaptive_scope": True})
+        self.assertEqual((optout["refused"], optout["vision"]), ([], False))
+        # Either naive id and any name case is the EPUB branch (naive.py:1432, re.IGNORECASE).
+        self.assertEqual(self.epub(vision=False, parser_id="general", name="UNIT.EPUB")["refused"], [])
+
+    def test_epub_runs_region_vision_under_the_flag(self):
+        # P3: the same four settings a PDF records.
+        flag = {"vision_adaptive_scope": True}
+        outcome = self.epub(kb_parser_config=flag)
+        self.assertEqual((outcome["refused"], outcome["vision"]), ([], True))
+        self.assertEqual(outcome["vision_settings"], self.vision()["vision_settings"])
+        self.assertEqual(self.pages(outcome), [(0, 100000000)])
+        # P4: the run-time refusals apply unchanged.
+        for kb, reason in (({"vision_retrieval_id": "x"}, "vision:legacy_model"),
+                           ({"vision_sparse_mode": "bm25"}, "vision:sparse_mode")):
+            with self.subTest(reason=reason):
+                refused = self.epub(kb_parser_config=flag | kb)
+                self.assertEqual((refused["refused"], refused["vision"]), ([reason], False))
+
+    def test_epub_layout_and_figure_description(self):
+        # P5: the EPUB branch never reads layout_recognize.
+        for layout in ("MinerU", "model@mineru", "Docling"):
+            with self.subTest(layout=layout):
+                self.assertEqual(self.epub(vision=False, parser_config={"layout_recognize": layout})["refused"], [])
+        # P6: nor calls VisionFigureParser, so a tenant img2txt_id with DeepDOC is no refusal (P7, the PDF, is
+        # test_refusal_predicates' figure_description case).
+        described = request(epub_bytes(), name="unit.epub", doc_type="doc")
+        described["chunking_config"]["img2txt_id"] = "vlm@Factory"
+        self.assertEqual(self.plan(described)["refused"], [])
+
+    def test_epub_other_stages_still_refuse(self):
+        # P9
+        pc = {"layout_recognize": "DeepDOC"}
+        cases = {
+            "parent_chunks": dict(parser_config=pc | {"children_delimiter": "\\n"}),
+            "raptor": dict(parser_config=pc | {"raptor": {"do_raptor": True}}),
+            "artifact_enrichment": dict(kb_parser_config={"artifact_enrichment_enabled": True}),
+            "visual_graph": dict(kb_parser_config={"visual_graph_enabled": True}),
+            "llm_extras": dict(parser_config=pc | {"auto_keywords": 3}),
+            "structure_compile": dict(parser_config=pc | {"compilation_template_group_id": "group-1"}),
+        }
+        for stage, overrides in cases.items():
+            with self.subTest(stage=stage):
+                self.assertEqual(self.epub(vision=False, **overrides)["refused"], [stage])
+
+    def test_epub_needs_the_one_predicate(self):
+        # An .epub name whose type is not doc, or another parser, is not the EPUB pair.
+        for kwargs, token in ((dict(doc_type="pdf"), "parser:naive/DeepDOC"), (dict(doc_type="visual"), "parser:naive/DeepDOC"),
+                              (dict(parser_id="book"), "parser:book/DeepDOC")):
+            with self.subTest(kwargs=kwargs):
+                self.assertEqual(self.epub(vision=False, **kwargs)["refused"], [token])
 
     def test_other_stages_still_refuse_beside_vision(self):
         # The vision stage never absorbs or hides another stage.
@@ -628,6 +708,27 @@ class ForkPlanTests(unittest.TestCase):
                 refused_vision = any(r.startswith("vision:") for r in outcome["refused"])
                 self.assertEqual(outcome["vision"], enabled and not refused_vision)
                 self.assertEqual(enabled, outcome["vision"] or refused_vision)
+
+    def test_vision_gate_equals_the_executors(self):
+        # P10: over type x flag x enabled, the plan's vision bit is is_vision_enabled(effective) and the vendored
+        # executor's own _supports_vision_sidecar_indexing (valid ref, so no vision refusal hides the bit).
+        import importlib
+        executor = importlib.import_module("rag.svr.task_executor")
+        vision_rag = self.fork["vision_rag"]
+        sources = {"pdf": (pdf_bytes(3), "unit.pdf"), "visual": (b"\x89PNGfake", "unit.png"), "doc": (epub_bytes(), "unit.epub")}
+        for doc_type, (binary, name) in sources.items():
+            for flag in (True, False):
+                for enabled in (True, False):
+                    with self.subTest(type=doc_type, flag=flag, enabled=enabled):
+                        kb = dict(VISION_KB, enable_vision_rag=enabled, vision_adaptive_scope=flag)
+                        pc = {"layout_recognize": "DeepDOC"}
+                        outcome = self.plan(request(binary, name=name, doc_type=doc_type, parser_config=pc, kb_parser_config=kb))
+                        task = {"parser_config": pc, "kb_parser_config": kb, "type": doc_type}
+                        required = bool(vision_rag.is_vision_enabled(executor._effective_vision_parser_config(task))) and \
+                            bool(executor._supports_vision_sidecar_indexing(task))
+                        self.assertEqual(outcome["vision"], required)
+                        self.assertFalse(any(r.startswith("vision:") for r in outcome["refused"]))
+                        self.assertEqual(required, enabled and (doc_type != "doc" or flag))
 
     def test_non_pdf_and_resume(self):
         doc = self.plan(request(b"PK\x03\x04docx", name="unit.docx", doc_type="doc"))

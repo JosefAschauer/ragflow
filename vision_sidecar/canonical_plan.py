@@ -12,7 +12,8 @@ import re
 from types import SimpleNamespace
 
 from canonical import (BoundaryError, Closed, LOCAL_LAYOUT_PARSERS, MAX_INPUT, MAX_OUTPUT, SideEffectDenied,
-                       _constant, _pairs, fields, finite_tree, identifier, read_source, requests_model_capability)
+                       _constant, _pairs, fields, finite_tree, identifier, is_epub, read_source,
+                       requests_model_capability)
 from canonical_index import SPLADE_MODEL, toc_requested
 
 SCHEMA = "fork-plan.v1"
@@ -319,26 +320,28 @@ def effective_vision_config(doc_config, kb_config, vision_keys):
     return config
 
 
-def vision_admission(request, fork, pdf):
+def vision_admission(request, fork):
     """The vision stage's verdict: (refusals, settings). settings is None when the
     document does not run the vision step or when any refusal names a reason.
 
-    The enable predicate is the one index mode decides on (task_handler.py:1027-1033):
-    the effective config's enable_vision_rag. Admitted: a PDF (task type, name suffix)
-    whose effective vision_retrieval_id is a model@instance@provider ref, with sparse
-    mode off or sentence_transformers + SPLADE_MODEL. Adaptive scope is admitted: on a PDF the fork's
-    page skip (task_executor.py:1368) intersects with the native pages, so the flag changes no unit. Quantization
-    needs no check: the fork maps every value to none, int8 or binary. The returned
-    settings are the four values the gateway records per dataset; the sparse model id is
+    The step runs as index mode decides (task_handler.py:1027-1033, task_executor.py:3260):
+    the effective config's enable_vision_rag and _supports_vision_sidecar_indexing
+    (task_executor.py:1062-1079), whose inline expression is a PDF or VISUAL type, or the
+    effective vision_adaptive_scope for any other type (region-only vision; without the flag
+    such a document runs text-only, with no vision refusal). Admitted: a model@instance@provider
+    vision_retrieval_id, with sparse mode off or sentence_transformers + SPLADE_MODEL. Adaptive
+    scope on a PDF changes no unit: the fork's page skip (task_executor.py:1368) intersects with the
+    native pages. Quantization needs no check: the fork maps every value to none, int8 or binary. The
+    returned settings are the four values the gateway records per dataset; the sparse model id is
     "" while sparse is off, because then it changes neither schema nor vectors."""
     vision_rag = fork["vision_rag"]
+    file_type = fork["task_service"].FileType
     doc = request["doc"]
     config = effective_vision_config(doc["parser_config"], request["kb_parser_config"], vision_rag.VISION_PARSER_CONFIG_KEYS)
-    if not vision_rag.is_vision_enabled(config):
+    supported = doc["type"] in {file_type.PDF.value, file_type.VISUAL.value} or vision_rag.vision_adaptive_scope(config)
+    if not (vision_rag.is_vision_enabled(config) and supported):
         return [], None
     refused = []
-    if not pdf:
-        refused.append("vision:non_pdf")
     ref = config.get("vision_retrieval_id")
     if not ref:
         # The legacy resolver is reached through tenant_vision_retrieval_id alone.
@@ -368,15 +371,17 @@ def admission(request, fork):
     kb = copy.deepcopy(request["kb_parser_config"])
     refused = []
 
-    # Observed pair (canonical.py read_request): naive/general PDF with a local layout parser.
+    # Observed pairs (canonical.py read_request): naive/general PDF with a local layout parser, or a
+    # naive/general EPUB with any layout (naive.chunk's EPUB branch never reads it).
     layout = pc.get("layout_recognize", "DeepDOC")
     pdf = doc["type"] == fork["task_service"].FileType.PDF.value and doc["name"].lower().endswith(".pdf")
+    epub = is_epub(doc["parser_id"], doc["type"], doc["name"])
     if not (doc["parser_id"] in {"naive", "general"} and isinstance(layout, str)
-            and layout in LOCAL_LAYOUT_PARSERS and pdf):
+            and layout in LOCAL_LAYOUT_PARSERS and pdf) and not epub:
         refused.append(f"parser:{doc['parser_id']}/{_label(layout)}")
 
     # Vision is admitted for the scope in vision_admission; any other vision shape refuses by name.
-    vision_refused, vision_settings = vision_admission(request, fork, pdf)
+    vision_refused, vision_settings = vision_admission(request, fork)
     refused.extend(vision_refused)
 
     # TOC (task_handler.py:1003) is admitted: index mode builds the TOC chunk of each range and the
@@ -410,7 +415,8 @@ def admission(request, fork):
     # rag/app/naive.py:174 (by_deepdoc) -> deepdoc/parser/figure_parser.py:131: a DeepDOC parse
     # describes figures with the tenant's default VISION model when one is set
     # (get_tenant_default_model_by_type raises "No default ... model is set." when it is empty).
-    if layout == "DeepDOC" and str(request["chunking_config"].get("img2txt_id") or "").strip():
+    # The EPUB branch (naive.py:1432-1450) never calls VisionFigureParser.
+    if not epub and layout == "DeepDOC" and str(request["chunking_config"].get("img2txt_id") or "").strip():
         refused.append("figure_description")
 
     # The effective chunker config (chunk_builder.py:91-99): table merge, OCR merge, then
