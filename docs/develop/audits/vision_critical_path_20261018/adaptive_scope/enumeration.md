@@ -74,3 +74,43 @@ Frontend `web/src/pages/dataset/setting/fork-profile/form-defaults.ts:131` (`fal
    Leg B is needed for TCM parity on any lab re-parse of an EPUB; Leg A alone only unblocks the save.
 4. For Leg B: the Go run path from plan admission to the index request for a non-PDF document (inputs, caps, the
    gateway's vision-unit admission, object reads of chunk images), listed with file:line.
+
+## Review r1 (`review_enumeration_r1.md`, Grok, NOT READY for Leg B; Leg A verified) — amendments
+
+- §1 A verified on the vendored executor and on production (`ragflow_p1/rag/svr/task_executor.py:1379-1384`, same
+  lines). `_native_prose_context_pages` returns `(native - unresolved) & <third parameter>`; the call passes
+  `native_pages`. The old layout gate `_textual_only_pages` (`:1143`) has no production caller, so the recorded
+  deviation `go_lab_rebase_prompt.md:1251` ("the fork would only drop page units") describes removed behavior.
+- §2: L1-L3 are the only emitters of `vision:adaptive_scope` and `vision:non_pdf`; `forkrun.Runner.Run` forwards
+  `plan.Refused` (`runner.go:239-240`). Pins asserting the token: `internal/forksettings/vision_test.go:37-38`,
+  `internal/service/dataset/fork_vision_settings_test.go:336-337`, `vision_sidecar/test_canonical_plan.py:527`,
+  `:543-544`. `test_canonical_admit.py:185` follows `plan()`; the settings golden and corpus hold the key only.
+  `_load_region_vision_units` is `:857-897`.
+- **Leg B is a different item: lab ingestion of non-PDF documents.** Besides L2, an EPUB is refused by the parser
+  pair (`canonical_plan.py:374-377`, even with vision off), the parse reader (`canonical.py:123-127` page cap,
+  `:135` `.pdf` name) and the index reader (`canonical_index.py:179-180` `unsupported_type`, `:184-188` page cap);
+  the fork's non-PDF task range is `(0, 100000000]` (`task_service.py:690-691`), over the readers' 100,000 and the
+  vision gateway's 65,536-page bounds (`runner.go:385-389`, `visiongateway.go:59-61`); the gateway admits a vision
+  unit only with a page inside the task window (`visiongateway.go:333-344`, `:375-376`), and EPUB image chunks carry
+  pseudo-page `chunk_index + 1`. `figure_description` and `parent_chunks` are not PDF-scoped
+  (`canonical_plan.py:414-415`, `:425-426`). Full findings in the review.
+
+## Decision and Leg A design (2026-10-30)
+
+Leg A now (unblocks the TCM save; no behavior change for any document the lab runs, by §1 A). Leg B is recorded as
+the separate item "lab ingestion of non-PDF documents (EPUB), incl. the adaptive-scope region-only vision leg", to
+be enumerated from the review's §4 path; until then TCM's 21 EPUBs cannot be re-parsed in the lab (as today).
+
+Leg A changes:
+1. `vision_sidecar/canonical_plan.py` `vision_admission`: drop the `vision:adaptive_scope` refusal and the "and no
+   adaptive scope" docstring clause; L2 (`vision:non_pdf`) stays.
+2. `internal/forksettings/vision.go` `VisionAdmission`: drop the same refusal and its mention in the doc comment.
+3. Pins: the four sites above change from "refused" to "admitted": a PDF with the flag on is admitted with the same
+   settings as without it (plan and Go), and an every-refusal-in-order case keeps its other tokens. The settings
+   update test case "adaptive scope the run refuses" becomes an admitted save. A non-PDF with the flag on is still
+   `vision:non_pdf` (pin, so L2 is not lifted by accident).
+4. Docs: `go_lab_rebase_prompt.md:1205`, `:1251`, `:1799` and the plan's invariant text name the flag as admitted
+   for PDFs (a no-op there, `native_pages or flag` with the intersection on `native_pages`); the non-PDF leg is the
+   open item above.
+5. Deploy: sidecar + binary together (plan mode and Go admission must agree), 0 RUNNING, api and ingestor recreate.
+   Then the TCM save (operator script, unchanged).
