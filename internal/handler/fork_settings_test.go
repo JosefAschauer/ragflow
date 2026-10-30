@@ -8,12 +8,14 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
 	"ragflow/internal/common"
 	"ragflow/internal/entity"
 	"ragflow/internal/forksettings/validate"
+	dataset "ragflow/internal/service/dataset"
 	"ragflow/internal/service/document"
 )
 
@@ -29,7 +31,29 @@ type fakeForkDatasetRoutes struct {
 	calls  []forkRouteCall
 	result map[string]interface{}
 	err    error
+	// The embedding check: its answer, the calls, the budget and how long
+	// each call takes (deadline pins).
+	checkAnswer dataset.ForkCheckAnswer
+	checks      []forkCheckCall
+	timeout     time.Duration
+	delay       time.Duration
 }
+
+type forkCheckCall struct {
+	datasetID, userID, embdID string
+	checkNum                  any
+	present                   bool
+	deadline                  time.Time
+}
+
+func (f *fakeForkDatasetRoutes) CheckForkEmbedding(ctx context.Context, datasetID, userID, embdID string, checkNum any, present bool) dataset.ForkCheckAnswer {
+	deadline, _ := ctx.Deadline()
+	f.checks = append(f.checks, forkCheckCall{datasetID: datasetID, userID: userID, embdID: embdID, checkNum: checkNum, present: present, deadline: deadline})
+	time.Sleep(f.delay)
+	return f.checkAnswer
+}
+
+func (f *fakeForkDatasetRoutes) ForkEmbeddingCheckTimeout() time.Duration { return f.timeout }
 
 func (f *fakeForkDatasetRoutes) ForkSettingsMode() bool { return f.mode }
 
@@ -40,6 +64,7 @@ func (f *fakeForkDatasetRoutes) CreateForkDataset(_ context.Context, tenantID st
 
 func (f *fakeForkDatasetRoutes) UpdateForkDataset(_ context.Context, datasetID, tenantID string, contentType *string, body []byte) (map[string]interface{}, error) {
 	f.calls = append(f.calls, forkRouteCall{route: "update", datasetID: datasetID, tenantID: tenantID, contentType: contentType, body: body})
+	time.Sleep(f.delay)
 	return f.result, f.err
 }
 
