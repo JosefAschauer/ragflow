@@ -151,7 +151,8 @@ sidecar read-only at `/sidecar`), `mutate_go.sh`, `mutate_py2.sh`, `mutate_pv.sh
 | after: new Go tests `-count=1 -v -run …` | 6 PASS |
 | after pyright, both invocations | 6/9 and 73, no new diagnostic |
 | `python3 -B vision_sidecar/vendor_tool.py verify` | `verified: true` (vendor tree unchanged) |
-| `build_go.sh` (worktree, binary into the scratchpad, LLD 20.1.8) | built; `ragflow_server --ingestor --help` and `--api --help` in a `--network none` lab-image container print their usage |
+| `build_go.sh` (worktree, binary into the scratchpad, LLD 20.1.8) | built; `ragflow_server --ingestor --help` and `--api --help` in a `--network none` lab-image container print their usage and exit 1 (not compared with an earlier binary's exit code) |
+| importers of the changed unit stub: `labpy.sh -m unittest test_canonical_index_chat test_canonical_index_language test_canonical_index_toc` | Ran 104, OK |
 | Go mutants GM1-GM10 | all killed (table above) |
 | sidecar mutants PM1-PM17, PV1-PV3 (+ control PV0) | all killed; PV0 passes |
 
@@ -184,5 +185,9 @@ sidecar read-only at `/sidecar`), `mutate_go.sh`, `mutate_py2.sh`, `mutate_pv.sh
 - TCM's EPUBs stay refused by `artifact_enrichment` and `visual_graph`.
 - `vendor_tool.py verify` reports `verified: true` with `static_dependency_complete: false` (two missing local
   imports in vendored files); the vendor tree is unchanged by this slice.
+- Unrelated, pre-existing: `go-lab-test.sh ./internal/ingestion/forkrun/... -tags manual -run '^$'` fails to build
+  on `vision_replay_manual_test.go:255` (`undefined: servicepkg.NewModelSolver`; no such function in the tree, file
+  last changed in 2b805864a). It is the only error reported; this slice changes neither that file nor
+  `internal/ingestion/service`. Not fixed here.
 - Recorded, unchanged (review r1, Low): a crafted OOXML embed member inside an EPUB can be re-chunked and fail the
   range closed when the tenant has `img2txt_id` (`naive.py:1190-1201`).
