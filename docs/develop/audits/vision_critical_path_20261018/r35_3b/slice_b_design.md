@@ -1,4 +1,4 @@
-# D24 slice B: document dialogs and chat vision panel (design r3, 2026-10-29)
+# D24 slice B: document dialogs and chat vision panel (design r4, 2026-10-30)
 
 Enumeration `slice_b_enumeration.md` (reviews r1 in-model, r2 Grok incomplete; amendments applied). Slice A design
 `ui_settings_design.md` and its implementation (`web/src/pages/dataset/setting/fork-profile/`) are the base. TIER
@@ -31,7 +31,16 @@ New this session:
   0 refused by the form, 0 by the validator** (script `dialog_body_probe.py` in the session scratchpad; the validator
   refuses a `:`-keyed key and a non-numeric `vision_page_dpi` in the same harness, so it bites). Stored methods:
   `general` ×110 (answered as `naive`), `naive` ×6. An emulation, not the TS code: the Jest goldens below pin the
-  real transform.
+  real transform. r4: the same replay over all 11,229 production `document.parser_config` rows (read-only SELECT on
+  `rf-mysql-1`, 2026-10-30): **11,229 admitted**, 0 refused.
+- **Production check (r4, 2026-10-30).** `ragflow_test` runs the `ragflow_p1` working tree (bind mount `/ragflow-src`,
+  HEAD `e49651dc2`) and the web build `ragflow_p1/web/dist` (10-27; no `web/src` commit since); fork commits since r1
+  touch only the inv-208 backfill, so every fork citation here is what production runs. Stored chats: the
+  "psychology" chat keeps a tenant-model id in `vision_grounding_id` (`2c389cc2…`); the fork accepts it by the
+  strict id lookup first (`chat_api.py:571-576`), keeps the name and copies it to the tenant id (row V1c). No
+  production chat stores `vision_grounding_budget_mode`; the production TCM rows have no tenant ids (no PUT since the
+  normalisation landed, fork `48239dc4d`, 09-04), so production data cannot show what a fork form save adds; the B5
+  shape stays the form-code reading and the live r34 stub save settles it.
 - **Vision visibility in the fork dialog** reads `knowledgeDetails.parser_config.enable_vision_rag ||
   parserConfig.enable_vision_rag`; in the lab the detail's `parser_config` is the upstream column (no fork key), so
   the port reads `fork_parser_config.enable_vision_rag`.
@@ -258,6 +267,7 @@ register entry.
 | V6 | `vision_grounding_id: 5` / `tenant_vision_grounding_id: true` | Go | refused, type texts |
 | V6b | PATCH `tenant_vision_grounding_id: null` (no name) / `""` | Go | name `""`, id `null`, no lookup |
 | V6c | numeric id of a seeded row: PUT (`float64`) and create (`json.Number`) | Go | admitted, name filled |
+| V1c | `vision_grounding_id` = the id of a seeded image2text row (production "psychology" shape) | Go PUT | admitted; name unchanged (the id), `tenant_vision_grounding_id` = that id |
 | V1b | unchanged TCM-shaped PUT from S1 | Go | grounding name unchanged, tenant grounding id = resolved row, tenant rerank id `null` |
 | V7 | PATCH without the pair keys, stored pair valid | Go | stored pair unchanged |
 | V8 | `llm_setting` absent | Go | no lookup |
@@ -268,14 +278,14 @@ keys (D1), visibility on `parser_config` (D7), raptor note on `use_raptor` (D9b)
 (E1), toggle dropped by an inline option type (P1/P4), gate on `parser_config` (G1), gate `every` instead of `some`
 (G3), schema not switched (S1), merge step removed (S1/S6), merge over declared keys (S5), defaults spread with
 `undefined` (S1b), alpha rule removed (S3), PATCH normalized before the merge (V9), composite name skipped in the
-id-only branch (V4a), type bit not checked (V5), empty name not nulling the id (V3).
+id-only branch (V4a), type bit not checked (V5), id-first lookup removed (V1c), empty name not nulling the id (V3).
 
 ## Verification
 
 - Shared goldens (cross-boundary rule) under `internal/service/document/testdata/fork_document_patch_{same_method,
   book,enrichment_override}.json`: Jest renders the dialogs with a mocked request and asserts the body equals the
   golden; Go unit pins run them through `UpdateForkDocument` with the fake validator (D5, D10); the integration tier
-  admits them with the real validator (D6). Chat: Jest pins S1-S8 at the `updateChat` call; Go unit pins V1-V9 on
+  admits them with the real validator (D6). Chat: Jest pins S1-S8 at the `updateChat` call; Go unit pins V1-V9 (with V1c) on
   the SQLite fixture of `chat_rest_update_test.go` (`:32-78`), extended with an image2text row (TCM-shaped composite
   name), a second image2text row (V9) and a rerank-only row (type 16, V5); the existing nine `Create` tests stay green.
 - Ported fork tests: `chunk-method-dialog/index.test.tsx` (fs-reads its own source; adapt the path), fork
