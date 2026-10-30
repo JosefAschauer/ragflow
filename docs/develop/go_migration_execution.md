@@ -263,6 +263,20 @@ name refused on PUT and PATCH. The TCM chat embargo condition is met (the r34 st
 check). **Not run:** the TCM copy's first dataset save (body rendered; the PUT was blocked by the session's permission
 check) and the browser pass in the dev server (no browser automation here).
 
+**EPUB ingestion deployed 2026-10-30 16:11 UTC** (merge `80c81b6a5` of `lab/epub`; enumeration, design and reviews in
+`audits/vision_critical_path_20261018/nonpdf_ingestion/`: enumeration r1 READY WITH FIXES, design r1 SHIP WITH FIXES,
+diff r1 SHIP with no findings; record `impl.md`, every pin mutation-checked incl. three vendored-fork mutants). A naive
+EPUB (type `doc`) is admitted in plan, parse and index mode on the fork's one task `(0, 100000000]`; vision follows the
+fork's gate (`is_vision_enabled` and `_supports_vision_sidecar_indexing`: an EPUB runs text-only unless
+`vision_adaptive_scope`, then region-only units on the chunk pseudo-pages); `vision:non_pdf` is gone; vision attempts
+without page units (`PageUnits` false) allocate no page ids and skip the span bound. Lab gap: an EPUB whose images
+exceed 2,048 objects / 32 MiB fails the range (the fork drops images). Main agent re-ran: Go 30 packages ok; lab-image
+plan 41, admit 13, canonical 38, index-vision 50, index 29, vendor 22 OK; vendor verify true. Deploy: 0 active ingestion
+checked **before** the merge; backup `ragflow_go_20261030_pre_epub.sql.gz`; previous binary `ragflow_server.c809f.bak`;
+new `3dd3ee43…` (help per mode); api/admin/ingestor recreated, workers started, log scan 0. Not yet run: the EPUB
+acceptance on a throwaway dataset (operator OK: lab data and GPU encodes). Pre-existing, unrelated: the manual-tier
+`forkrun/vision_replay_manual_test.go:255` references an undefined `servicepkg.NewModelSolver` (build break, not fixed).
+
 **F-SET-4 v2, adaptive scope Leg A and the chat vocabulary fix deployed 2026-10-30 12:42 UTC.** Merges `b5c617d19`
 (`lab/fset4`: the fork's embedding check on the fork profile; design `r35_3b/fset4_design_v2.md` Grok r1 DO NOT SHIP
 → r2 SHIP WITH FIXES; record `r35_3b/fset4_impl.md`, 50 mutants killed; diff review `review_fset4_diff_r1.md` SHIP,
