@@ -422,11 +422,14 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   (read-only counts), so no mother chunk exists in production; any parent-child dataset retrieves no parent text.
   Found by the PB-3 remedy C0 audit (`audits/go_query_seam_20261008/fq21_remedy_b_c0_audit.md`).
   - **Production status (2026-10-23, operator decision D-B3: fail loudly now, embed parents in a feature round):**
-    fork `6a7dadf60` (invariant 198), not deployed.
+    fork `6a7dadf60` (invariant 198), deployed 2026-10-25 with inv-194..202 (corrected 2026-10-30, triage r5).
     - `ChunkService._insert_mother_chunks` and the legacy `insert_chunks` end the task with
       `progress(-1, "Insert parent chunk error: ...")` and raise when the store refuses a parent batch.
-    - Effect after the deploy: a KB with a children delimiter fails its parse on Qdrant. In production that is one
-      KB, with 13 unparsed documents and 0 points.
+    - Effect: a KB with a children delimiter fails its parse on Qdrant. In production that is one KB (`Astro_Auto`)
+      with 2,630 never-started documents and 0 points (read-only probe 2026-10-30; the earlier "13" was stale).
+      Do not parse it until parents are embedded (D-B3 feature round).
+    - Readers of parent text: `Dealer.retrieval_by_children` from chat (`dialog_service.py`), the harness search tool
+      (`rag/advanced_rag/harness/tools/search.py:106`) and the agent retrieval tool (`agent/tools/retrieval.py:211`).
   - **Lab status (2026-10-26, r34 step 3a):** the vendored task paths carry inv-198 (target `e2261192e`), deployed 2026-10-26 (`b1ca2e4a2`). The add-chunk half is a Go route in the lab: Go already refuses without a count credit, but a refused add-chunk leaves its stored image behind (`internal/service/chunk/chunk.go:1502-1546`; `revendor_r34_enumeration.md` row `6a7dadf60`). Lab defect, ported in a 3b slice.
 - **RC-12 (candidates from the same audit, not re-verified):** community-report rows get no vector and the insert raises;
   `knowlege_compile/structure.py:2877` relation rows never get a vector, so their mixed batch fails; about a dozen wiki
@@ -434,8 +437,16 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - **Production status (2026-10-23, fork round 3):** still open. The community-report and relation rows still lack
     vectors. Production has no structure templates and no community reports, so it is latent.
   - **Since fork `6a7dadf60` (invariant 198):** the dataset-graph writer raises on a refused entity/relation batch
-    instead of dropping it. The structure compile runner (`runner.py:597-614`) logs that error and continues
-    (pre-existing containment).
+    instead of dropping it. The structure compile runner (`runner.py:320-338`, was `597-614`) logs that error and
+    continues (pre-existing containment).
+  - **Triage r5 (2026-10-30, Grok-reviewed):** wider than listed.
+    - The dataset-graph ENTITY rows are vector-less too: the runner never passes `embd_mdl`. Relation rows never get
+      a vector at all.
+    - `rebuild_dataset_structure_graph_json` writes its meta row first and leaves it behind on a refused batch,
+      which its own comment forbids.
+    - `run_corpus2skill` and `delete_skill` delete the old skill rows, then lose the refused re-insert and report
+      success (data loss on Qdrant). Draft delete-then-insert has the same shape.
+    - Site table and fix order: fork `docs/develop/audits/prodbug_round4_20261025/triage_r5_register.md`.
   - **The bookkeeping kinds are fixed** (invariant 193, RC-6).
 - **RC-13 (verified by review, 2026-10-16; pre-existing in the fork):** dataflow rows can reach Qdrant without a dense
   vector and fail their whole insert batch with `missing_dense_vector`. `rag/flow/tokenizer/tokenizer.py:87` (fork) skips
@@ -1152,7 +1163,12 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     - `build_specs_for_page` sends the box as a `page-crop` of exactly that image, after the page and ahead of the
       text crops, and never glued to text crops.
     - A one-case smoke run sent 24 of 25 grounded crops to the model.
-  - **Production status:** committed, not deployed. The fork's on/off rerun (§13.2, 90 turns) decides the deploy.
+  - **Production status (verified 2026-10-30):** deployed 2026-10-27 with invariant 208, and inert:
+    `llm_setting.vision_grounding_enabled` is False on all 22 production dialogs.
+    - A newly created dialog defaults to grounding ON (web `chat-settings.tsx:101`; API default True,
+      `chat_api.py:275`) and would exercise it.
+    - Grounding goes back on after the §13 box work.
+  - **History:** committed, not deployed; the fork's on/off rerun (§13.2, 90 turns) was to decide the deploy.
     - Rerun 2026-10-26 (fork `ccf75444a`, design_RC28 §15 "Rerun result"): exposure 30/30, no gain seen. Recall
       was ON 0.733 vs OFF 0.800 and OFF2 0.833. The flips (+3 −5) are within noise (p = 0.73), and none of the
       losses traces to the crop. Deploy held for the operator: the boxes are weak on tables (§13 box quality).
@@ -1376,3 +1392,16 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - **Production steps after the fix:** restart (operator OK), then re-run the TCM visual-graph build
     (`run_index … visual_graph`); the inv-208 purge waits for it.
   - **Production status:** fixed in the fork, not deployed (restart pending). Blocks the inv-208 TCM rebuild until then.
+  - **Update 2026-10-30:** deployed by the 18:37 UTC restart. TCM rebuild task `513b33f0` finished 6a on 37,651
+    chunks (41,742 − 4,091 vectorless), past the point where `b7ad553a` died.
+- **RC-43 (observed 2026-10-30, fork triage r5; production; not fixed):** artifact enrichment reports no progress
+  for hours.
+  - Between entry and the final `progress_cb(1.0)` (`task_handler.py:914`), the only `progress_cb` calls are cancel,
+    skip and failure.
+  - Run `6a062d5e…` (TCM Herbology book) sat at 0.056 from 13:54 to 18:37 UTC while doing VLM work and then
+    encoding. It looked stuck, and the 18:37 restart killed it. The settle loop re-queued it as `37b1d05c`.
+  - Fix: stage progress inside enrichment. Observation, not verified: encodes may not be batched.
+- **RC-44 (observed 2026-10-30, fork triage r5; production; not fixed):** after a crash, the redelivered enrichment
+  task meets the dead run's per-document lock (`timeout=1800`, `task_handler.py:707-709`) and ends at -1 with
+  "another run holds this doc". That reason is false: nothing holds it.
+  - Fix: an honest skip reason (lease left by a dead run), or a lease owner check.
