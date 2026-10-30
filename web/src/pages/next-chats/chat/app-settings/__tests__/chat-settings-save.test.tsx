@@ -64,10 +64,13 @@ const VisionKbId = '0123456789abcdef0123456789abcdef';
 const GroundingModelName =
   'qwen/qwen3-vl-235b-a22b-instruct@def@OpenAI-API-Compatible';
 
-/** The lab added-models row of the TCM chat model (model_type in bit order). */
+/**
+ * The lab added-models row of the TCM chat model: `GET /api/v1/models`
+ * answers its catalog names (`ModelType.HumanReadable`, image2text = "vision").
+ */
 const GroundingModel = {
   model_id: '2c389cc2',
-  model_type: ['chat', 'image2text'],
+  model_type: ['chat', 'vision'],
   name: 'qwen/qwen3-vl-235b-a22b-instruct',
   provider_id: 'p1',
   provider_name: 'OpenAI-API-Compatible',
@@ -307,7 +310,7 @@ describe('ChatSettings save keeps the stored llm_setting', () => {
       vision_grounding_max_completion_tokens: 2048,
       answer_faithfulness_check: true,
       conversation_memory_context_size: 8000,
-      model_type: ['chat', 'image2text'],
+      model_type: ['chat', 'vision'],
     });
   });
 

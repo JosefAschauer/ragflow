@@ -26,6 +26,7 @@ import ChatBasicSetting from './chat-basic-settings';
 import {
   buildChatLlmSettingFormValues,
   mergeChatLlmSetting,
+  savedChatModelType,
 } from './chat-llm-setting-schema';
 import { ChatPromptEngine } from './chat-prompt-engine';
 import { SavingButton } from './saving-button';
@@ -126,7 +127,11 @@ export function ChatSettings({ hasSingleChatBox }: ChatSettingsProps) {
     if (nextValues.llm_id) {
       nextValues.llm_setting = {
         ...nextValues.llm_setting,
-        model_type: findLlmByUuid(nextValues.llm_id)?.model_type || 'chat',
+        model_type: savedChatModelType(
+          data,
+          nextValues.llm_id,
+          findLlmByUuid(nextValues.llm_id)?.model_type,
+        ),
       };
     }
 

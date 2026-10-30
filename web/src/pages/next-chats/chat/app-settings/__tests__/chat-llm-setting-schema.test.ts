@@ -1,6 +1,9 @@
 import { LlmSettingFieldSchema } from '@/components/llm-setting-items/next';
 import { z } from 'zod';
-import { ChatLlmSettingFieldSchema } from '../chat-llm-setting-schema';
+import {
+  ChatLlmSettingFieldSchema,
+  savedChatModelType,
+} from '../chat-llm-setting-schema';
 
 // The schema's module chain reaches @/routes via navigate-hooks, which builds
 // a browser router at import time and crashes outside a browser.
@@ -82,5 +85,31 @@ describe('ChatLlmSettingFieldSchema', () => {
         .object(LlmSettingFieldSchema)
         .parse({ temperature: 0.1, vision_topk: 20 }),
     ).toStrictEqual({ temperature: 0.1 });
+  });
+});
+
+describe('savedChatModelType', () => {
+  const stored = {
+    llm_id: 'qwen@def@OpenAI-API-Compatible',
+    llm_setting: { model_type: ['chat', 'image2text'] },
+  };
+
+  it('keeps the stored type while the chat model is unchanged', () => {
+    expect(
+      savedChatModelType(stored, stored.llm_id, ['chat', 'vision']),
+    ).toStrictEqual(['chat', 'image2text']);
+  });
+
+  it('takes the catalog type of a newly selected model', () => {
+    expect(
+      savedChatModelType(stored, 'other@def@OpenAI-API-Compatible', ['chat']),
+    ).toStrictEqual(['chat']);
+  });
+
+  it('takes the catalog type when no type is stored, else chat', () => {
+    expect(
+      savedChatModelType({ llm_id: 'm' }, 'm', ['chat', 'vision']),
+    ).toStrictEqual(['chat', 'vision']);
+    expect(savedChatModelType({ llm_id: 'm' }, 'm', undefined)).toBe('chat');
   });
 });

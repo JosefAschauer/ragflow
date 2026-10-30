@@ -98,3 +98,20 @@ export function mergeChatLlmSetting(
     ...submitted,
   };
 }
+
+/**
+ * The saved `llm_setting.model_type`: an unchanged chat model keeps the stored
+ * value, because the model catalog answers its own type names (image2text is
+ * "vision" there); a newly selected model takes the catalog's type.
+ */
+export function savedChatModelType(
+  stored: { llm_id?: string; llm_setting?: Record<string, any> } | undefined,
+  llmId: string,
+  catalogModelType: unknown,
+): unknown {
+  const storedModelType = stored?.llm_setting?.model_type;
+  if (llmId === stored?.llm_id && storedModelType !== undefined) {
+    return storedModelType;
+  }
+  return catalogModelType || 'chat';
+}
