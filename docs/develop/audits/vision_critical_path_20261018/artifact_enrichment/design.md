@@ -1,8 +1,33 @@
-# Artifact enrichment in the lab: design (draft r0, 2026-10-30)
+# Artifact enrichment in the lab: design (draft r1, 2026-10-30)
 
-Status: DRAFT r0 for review (drafted by a Fable planner agent, edited by the main agent; no code). Input: `artifact_enrichment/enumeration.md` (amended after review
-r1), `review_enumeration_r1.md`, D25/D26 (`decisions.md`), coordinator facts of 2026-10-30 (RC-40, RC-41, RC-45).
+Status: DRAFT r1 (amended after Grok review r1). Drafted by a Fable planner agent, edited by the main agent; no code. Input:
+`artifact_enrichment/enumeration.md` (amended after review r1), `review_enumeration_r1.md`, `review_design_r1.md` (every
+finding verified against the code; log `review_design_r1_verification.md`), D25/D26 (`decisions.md`),
+coordinator facts of 2026-10-30 (RC-40, RC-41, RC-45).
 TIER complex. Fork paths are under `vision_sidecar/vendor/`; every cite was read in this session.
+
+Changes since r0 (finding → section):
+- H1 → Q3 (attempt id sets; W1–W6 field names `vision_scope_kwd` / `source_chunk_ids_kwd`; storage ids via
+  `visionStorageID`; vision vector keys incl. `sparse`, `vision_global` optional; `available_int` as JSON number; forwarded
+  extra payload keys), §4.1 P13/P16/P18.
+- H2 → Q2 (request keeps `object_keys`, `embedding_batch_size`, `doc_bulk_size`; `install_adapters` call order named).
+- H3 → Q2 (`set_engine_settings` + `settings.docStoreConn` before the loader, no `create_idx`), §3.1 step 4, §4.1 P51/P53
+  (P54 is the Go-side vision slot pin).
+- H4 → Q2, Q6 (dry run runs loader + discovery itself, never the handler; the wrapper binds
+  `artifact_enrichment._adjudicate_candidate`; `task_handler.adjudicate_abstain_candidates` named as the handler binding;
+  `encode(["ok"])` probe on the egress list; `reused` counted by the decision store), §4.1 P45.
+- H5 → Q1, §3.1 step 2a, §3.3 (one row identity: the id includes the digest), §4.1 P55.
+- H6 → Q8, §3.1 step 2, §4.1 P7/P56 (sweep abandons only a terminal non-COMPLETED task or a different generation).
+- M1 → §0 `PurgeDocument` row, Q1 (purge callers `document_crud.go:337`, `fork_document_update.go:385`, `dataset/crud.go:436`).
+- M2 → Q2 (GET returns `artifact_enrichment_version`), §4.1 P57.
+- M3 → Q3 W9, Q6 (ids nullable, PK `(kb_id, doc_id, field)`, store signatures).
+- M4 → Q2, Q3 W7, Q7 (`EnrichStorage.obj_exist(bucket, filename)`, `put(*, bucket, fnm, binary, tenant_id=None)`), §4.1 P47.
+- M5 → Q2, Q4, §3.2 (`lease_lost` outcome, Go's lease context authoritative, no terminal row), §4.1 P39/P58.
+- M6 → §4.1 (a mutation in every cell; P44 labelled control; new cells P50–P59).
+- L1, L4 → §0 cites (`Execute:363` call `:374`; `Runner.Run:265`; `workerLoop:677`).
+- L2 → Q2 (`EnrichRecorder.progress` keeps the bound signature).
+- L3 → Q3 W10, §3.2 (flag off + marker → refused rollback upsert, named), §4.1 P59.
+- LLMBundle parent note → Q2 (`LLM4Tenant.__init__` is covered by `install_model_construction`).
 
 Summary of the shape: a second NATS task type carried by a ledger `task` row (`task_type = artifact_enrichment`),
 enqueued by Go after the parse task completes and claimed under the document's run lease; a sidecar mode
@@ -19,27 +44,27 @@ CodeGraph `callers`/`impact` run 2026-10-30; interface and method-value sites gr
 
 | Symbol | Kind | Callers / blast radius | How the design treats it |
 |---|---|---|---|
-| `Ingestor.handleAndExecute` `ingestion_service.go:458` | hook | the NATS consumer; branches by `TaskType` (`:481` memory, `:497-501` acks every other type) | a third branch for `TaskTypeForkEnrichment`; the existing ingestion branch is untouched |
+| `Ingestor.handleAndExecute` `ingestion_service.go:458` | hook | `workerLoop:677` (the NATS consumer); branches by `TaskType` (`:481` memory, `:497-501` acks every other type) | a third branch for `TaskTypeForkEnrichment`; the existing ingestion branch is untouched |
 | `Ingestor.runTask` `:846` / `completeTask` `:944` | hook | `runTask` from `executeTaskWithHeartbeat`; `completeTask` only from `runTask:913` | the enqueue runs after `completeTask` returns nil, beside `publishPendingCompileEvent` (`:917`); a failed `completeTask` enqueues nothing |
 | `Ingestor.runForkDocument` `fork_document.go:205` | none | `defaultRunDocumentTask:1226` | unchanged (the parse path is not touched) |
 | `forkrun.Runner.Run` `runner.go:206` | hook (plan result consumer) | `runForkDocument`, 9 runner tests; `admitModels:434` also from `admit.go:325` (`admitResources`) | reads the plan's new `enrichment` field; `admitModels` unchanged |
 | `visioncanonical.PlanResult` `plan.go:65` / `canonical_plan.py` serializer | change | `CallPlan:81`, `Runner.Run`, `admitResources`, plan tests, `test_canonical_plan.py` | one new optional field; the refusal `artifact_enrichment` (`canonical_plan.py:403-405`) is removed |
 | `canonical.main` `canonical.py:420-460` | hook | the sidecar entry; dispatch by `schema` `:434-441` | a third schema `fork-enrich.v1` |
-| `canonical_index` adapters (`Gateway:251`, `Storage:375`, `ProgressRecorder:411`, `install_adapters:530`, `install_vision_adapters:501`, `install_chat_adapters:708`, `qdrant_connection:581`, `endpoints:882`) | reuse | `index:740` | reused by `canonical_enrich.py` through their `__all__`; `Storage` gets an `obj_exist` and an enrichment allow-set (new class in the new module, index mode's untouched) |
+| `canonical_index` adapters (`Gateway:251`, `Storage:375`, `ProgressRecorder:411`, `install_vision_adapters:501`, `set_engine_settings:511`, `install_model_construction:522`, `install_adapters:530`, `qdrant_connection:581`, `install_chat_adapters:708`, `endpoints:882`) | reuse | `index:740` | reused by `canonical_enrich.py` through their `__all__`; `EnrichStorage` (new class in the new module, index mode's `Storage` untouched) adds `obj_exist` and the enrichment allow-set |
 | `canonical_bootstrap.BUDGETS` `:217`, `load_index_modules` `:484` | change | `isolate:246`, `index:740` | a new budget key `enrich`; the module loader is reused (no SQL, no Redis, as index mode) |
 | `forkindex.Attempt` `gateway.go:100`, `forkindex.New`, `routes` `:492-509` | change | `ProcessSidecar.newGateway` `sidecar.go:341-372`; `toc_test.go:664` `forkAttempt`; gateway tests | a new optional `Enrichment *EnrichmentAttempt`; three new Qdrant routes (retrieve, payload set, payload delete) whose checks refuse without that field |
 | `Gateway.checkUpsert` `:807-839`, `checkVisionUpsert` `:245-258`, `checkDelete` `:963-977` | change (method values, registered `:503-504`, `:508`; no CodeGraph callers) | every index attempt (TOC branch `toc.go:329-355` inside `checkUpsert`) | each gains a branch taken only when `attempt.Enrichment != nil`; the canonical/TOC/vision-unit paths are unchanged and pinned |
 | `checkPayloadIndex` `:617-641` | re-vendor dependency, no change now | every text insert: `qdrant_conn.insert:1686` → `_ensure_text_indexes:1700` | enrichment group inserts hit the same route; after the RC-40 re-vendor the three owner keyword indexes join `TEXT_FILTER_INDEX_FIELDS` (`qdrant_conn.py:67-73`) and `textFilterIndexes` must widen (§6) |
-| `EnginePurger.PurgeDocument` `purge.go:65-130` | change (interface `runner.go:138`) | `runner.go:270` (rerun), `fork_document.go:366` (sweep), `purge.go:379` `Guard.Purge` ← `admin/user_delete.go:240`, `service/connector.go:1243`, `document/document_dataset_update.go:365`, `document/document_parse.go:260`, `document/document_crud.go:281`; 7 purge tests | the ledger delete `:129` widens to the enrichment row kind and the decisions rows; the display object is already covered through the inventory (§2 Q7). Every caller listed above reaches the widened delete; none is out of scope |
+| `EnginePurger.PurgeDocument` `purge.go:65-130` | change (interface `runner.go:138`) | `runner.go:270` (rerun), `fork_document.go:366` (sweep), `purge.go:379` `Guard.Purge` ← `admin/user_delete.go:240`, `service/connector.go:1243`, `document/document_dataset_update.go:365`, `document/document_parse.go:260`, `document/document_crud.go:281` (delete), `document/document_crud.go:337` (`RemoveDocumentKeepFile`), `document/fork_document_update.go:385` (`Reset`), `dataset/crud.go:436` (`deleteDataset`); 7 purge tests. Grepped `\.Purge(` (interface calls; CodeGraph lists only the interface and tests) | the ledger delete `:129` widens to the enrichment row kind and the decisions rows; the display object is already covered through the inventory (§2 Q7). All eleven callers reach the widened delete; each is a document purge that already removes every point and object of the document, so none is out of scope. The whole-row task deletes beside them (`document_crud.go:352` `DeleteByDocIDs`, `user_delete.go:695`, `dataset/crud.go:496`, `dao/connector.go:330`, `dao/task.go:99`) already drop every `task` row of the document and need no change |
 | `forkPurgeCandidates` `fork_document.go:303-319` | none | `sweepForkPurges:321`, `purgeForkDocument:349`, one test | unchanged: `t.task_type = ''` keeps an enrichment row out of the candidate set (RC-45 evidence, §3) |
-| `SQLStore.Ledger` `store.go:34-38` | none | `Runner.Run:263` | unchanged: `task_type = ''` keeps enrichment rows out of the prior-run ledger |
+| `SQLStore.Ledger` `store.go:34-38` | none | `Runner.Run:265` through the interface `runner.go:114` | unchanged: `task_type = ''` keeps enrichment rows out of the prior-run ledger |
 | `entity.Document` `document.go:22-45` | change | 1182 symbols by CodeGraph (every reader of the struct); the column is additive and nullable, no reader changes | add `ArtifactEnrichmentVersion *string` (size 32) |
 | `resetDocumentForRun` `ingestion_task_service.go:277-300` | change | `:311` (run queue) | clears the version in the same UPDATE (the fork's `begin2parse` clear, `document_service.py:1462-1476`) |
 | `labdata` document copier `columns.go:256` (`drop ... artifact_enrichment_version`) | none | the copier manifest `:44` | keeps dropping, now deliberately (§2 Q5) |
 | `forkrun.Models` `runner.go:142-150`, `ChatModelResolver` `chatmodel.go:52-78` (`byID:83` refuses a model without the chat bit) | change | `admitModels`, `admitResources`, the ingestor wiring | a new `Image2TextConfig(ctx, tenant, id)` for the KB's 32-hex `artifact_enrichment_vlm_model` (IMAGE2TEXT capability bit) |
-| `forkPatchEffects.TriggerEnrichmentBackfill` `fork_document_update.go:465-484` | change | `forksettings.DocumentEffects.Execute:363` | the "lab deferral fork_enrichment_backfill" warning becomes an enqueue (same decision function `forksettings.EnrichmentBackfill:238-266`) |
+| `forkPatchEffects.TriggerEnrichmentBackfill` `service/document/fork_document_update.go:465-484` | change | the interface method `forksettings/document.go:341`, called from `DocumentPlan.Execute` (`:363`) at `:374`; one test fake | the "lab deferral fork_enrichment_backfill" warning becomes an enqueue (same decision function `forksettings.EnrichmentBackfill:238-266`) |
 | `forkrun.HoldRunLease` `lease.go:42-48`, `ProcessSidecar.Index` `sidecar.go:157-290`, `checkSettingsGeneration` `:293-305` | reuse | ingestor, purge, admission worker | the enrichment call holds the same leases in the same order and reuses the fence |
-| fork `TaskHandler._run_artifact_enrichment` `task_handler.py:667-919` and helpers | none (runs unmodified) | `handle:213`, branch `:244-246` | side effects replaced by name at module boundaries (§2 Q2); no vendored edit |
+| fork `TaskHandler._run_artifact_enrichment` `task_handler.py:667-917` and helpers | none (runs unmodified) | `handle:213`, branch `:244-246` | side effects replaced by name at module boundaries (§2 Q2); no vendored edit. Its from-imports that matter for binding: `adjudicate_abstain_candidates` and friends `:56`, `RedisDistributedLock` `:58`, `DocumentService` `:39`, the three model resolvers `:43-47`, `LLMBundle` `:48` |
 
 Not reached: `docStateUpdater.apply` (`doc_state.go:59-81`, document counts), `ingestion_task` rows, the canvas
 pipeline, query mode, `web/`.
@@ -75,10 +100,13 @@ generation), `task_type = "artifact_enrichment"` (the fork's `ARTIFACT_ENRICHMEN
 `chunk_ids` (longtext, unused by this row kind in the fork) holding the row's verdict as JSON:
 `{"generation": <ingestion task pipeline_log_id>, "settings_generation": <profile generation>, "expected_version":
 ..., "vlm_model": ..., "vision_for_doc": bool, "published": bool}` — the values every later reader needs (claim
-checks, the document and stamp routes, the sweep) and that `entity.Task` has no column for. The row id is derived
-`ledgerID`-style from (ingestion task id, generation, "enrich"), so a row is unique per generation and a duplicate
-create is a no-op. The NATS message is `TaskMessage{TaskID: <row id>, TaskType: "fork_enrichment"}` on
-`tasks.RAGFLOW` (`common/task.go:24`), a wake-up only, like memory tasks (`:37-41`).
+checks, the document and stamp routes, the sweep) and that `entity.Task` has no column for. One row identity: the row
+id is derived `ledgerID`-style from (ingestion task id, generation, digest, "enrich"), where the digest is the fork's
+`xxh64("<doc_id>:<expected_version>")`. A row is therefore unique per (generation, expected version): a duplicate create
+of the same id is a no-op; a new expected version on the same generation (a model pick, an analysis bump: the backfill
+path) is a new digest, a new id and a new row, and the old row of that generation is marked -1 "superseded" by the
+creator in the same transaction (one live row per generation). The NATS message is `TaskMessage{TaskID: <row id>,
+TaskType: "fork_enrichment"}` on `tasks.RAGFLOW` (`common/task.go:24`), a wake-up only, like memory tasks (`:37-41`).
 
 Why not a field on `ingestion_task`: it is one row per document (`uniqueIndex` `ingestion_task.go:22`), its status
 machine is the parse's (claim, RUNNING, COMPLETED, purge candidates), and a follow-up that re-runs on a config
@@ -91,13 +119,17 @@ How existing filters treat the row (all three are reasons to use this table, non
   enrichment row at -1 never makes the document a purge candidate (the RC-45 shape, §3).
 - `PurgeDocument` ledger delete (`purge.go:129`, `task_type = ''`): today it would leave enrichment rows behind
   after a delete or rerun. Change: `task_type IN ('', 'artifact_enrichment')` in the same transaction, plus the
-  decisions rows (Q6). Reach: every purge caller in §0 (rerun, sweep, admin user delete, connector, dataset update,
-  parse route, crud delete). Each is a document purge that already removes every point of the document, so
-  removing its follow-up rows with them is the right scope; no caller is excluded.
+  decisions rows (Q6). Reach: every purge caller in §0 (rerun, sweep, and the eight `Guard.Purge` sites: admin user
+  delete, connector, dataset update, parse route, document delete, `RemoveDocumentKeepFile`, the PATCH `Reset`,
+  dataset delete). Each is a document purge that already removes every point of the document, so removing its
+  follow-up rows with them is the right scope; no caller is excluded. The widening deletes rows only; it never selects
+  a document for purge (RC-45, §3.2).
 
-Writers of the row: the enqueue (create, progress 0) in Go; the handler (progress -1/1, `progress_msg`,
-`process_duration`, `retry_count`) in Go; the purge (delete). Readers: the handler's claim, the enqueue's in-flight
-check, the bounded sweep (Q8), acceptance queries. The sidecar never sees the row (`TaskService` stays `Closed()`).
+Writers of the row: the enqueue (create, progress 0; -1 "superseded" on the generation's older row) in Go; the
+publish and the sweep (`published`, -1 "abandoned", re-publish with `retry_count + 1`) in Go; the handler (progress
+-1/1, `progress_msg`, `process_duration`) in Go; the purge (delete). Readers: the handler's claim, the enqueue's
+in-flight check, the bounded sweep (Q8), acceptance queries. The sidecar never sees the row (`TaskService` stays
+`Closed()`).
 
 Dispatch: `handleAndExecute` gets a branch before `:497`: load the row (`task_type` must be `artifact_enrichment`,
 else ack-skip), take the document's run lease (`leaseForkRun` as `:520-530`; `ErrLeaseUnavailable` → renew the
@@ -112,19 +144,43 @@ Decision: a new module `vision_sidecar/canonical_enrich.py` with `read_enrich_re
 with a new budget `BUDGETS["enrich"]` (`canonical_bootstrap.py:217`; proposed 3 h like index: a vision-ON TCM
 document reads up to all its lates; the fork's lock lease is 1800 s but renewable). The mode loads
 `load_index_modules()` (`:484-522`: Peewee denied, `REDIS_CONN = Closed()`, `set_progress`/`close_connection`
-denied, `has_canceled` false) and runs:
+denied, `has_canceled` false) and runs, in this order:
 
 ```
+gateway = Gateway(request["gateway_url"])
+install_adapters(request, gateway)                       # canonical_index.py:530-578, unchanged, FIRST
+set_engine_settings(settings, request["settings"]["qdrant"])  # :511-520: DOC_ENGINE_QDRANT True, settings.QDRANT
+settings.docStoreConn = qdrant_connection(request["gateway_url"])   # :581; no create_idx (:790 is index-only)
+install_vision_adapters(request, executor, TenantLLMService)  # :501-508, when vision_model_config is set
+<enrichment overrides of Q2's table, after the two installers>
 ctx = TaskContext(task=request["task"], limiters=..., callbacks=TaskCallbacks(progress=recorder.progress,
                   has_canceled=executor.has_canceled), recording_context=...)
 set_task_language(ctx, rag_tokenizer)            # as index mode
+if request["vlm_dry_run"]: return dry_run(ctx)   # loader + discovery only, never the handler (below)
 await TaskHandler(ctx)._run_artifact_enrichment()  # the fork's run, unmodified
 ```
 
-Request (`REQUEST_FIELDS` of index mode minus `chunks`, `source`, `object_keys`, `embedding_batch_size`,
-`doc_bulk_size`; plus the new fields):
-`schema, request_id, scope, profile, task, collection, model_config (embedding), gateway_url, settings,
-vision_model_config|null, vlm_model_config|null, vlm_call_cap (int ≥ 0), vlm_dry_run (bool), parse_generation (str)`.
+`set_engine_settings` and `docStoreConn` come before anything that reads the store: `DOC_ENGINE_QDRANT` defaults to
+false in the sidecar process (`common/settings.py:172-177`), `resolve_vision_runtime` returns `(None, None)` while it
+is false (`task_executor.py:464-465`) and the handler raises at `task_handler.py:808-809` for every vision-ON document
+with groups; `_sparse_config` (`sparse_vector.py:85-94`) also keys the text sparse vector that `embedding([point])`
+attaches to an ordinary group (`artifact_enrichment.py:1605`) on the same flag; the loader scrolls through
+`settings.docStoreConn` (`:171`). Index mode does the same at `canonical_index.py:753` and `:789`.
+
+Request (`REQUEST_FIELDS` of index mode minus `chunks` and `source`; plus the new fields):
+`schema, request_id, scope, profile, task, collection, model_config (embedding), gateway_url, settings, object_keys,
+embedding_batch_size, doc_bulk_size, vision_model_config|null, vlm_model_config|null, vlm_call_cap (int ≥ 0),
+vlm_dry_run (bool), parse_generation (str)`. The three index-mode fields stay because `install_adapters` is called
+unchanged: `Storage.__init__` reads `request["object_keys"]` and `request["vision_model_config"]`
+(`canonical_index.py:384-385`) and the installer reads `embedding_batch_size` / `doc_bulk_size` (`:577-578`). Go
+passes `object_keys` = the document's `fork_object_inventory` pairs (the same set `EnrichStorage` admits), and the two
+batch sizes from the ingestor config as index mode does; index `Storage` is then replaced by `EnrichStorage` (below).
+Every other `request[...]` the reused installers read is in the list: `CreditLedger.__init__` reads `task.id`,
+`scope.doc_id`, `scope.kb_id` (`canonical_index.py:327-329`); `install_adapters` itself reads `scope` and `task.id`
+(`:547`, `:557`, `:564`); `vision_model_lookup` reads `scope` and `vision_model_config` (`:459-460`);
+`set_engine_settings` reads `settings.qdrant`. `install_chat_adapters` / `install_chat_resolver` (`chat_model_config`,
+`:636-637`, `:713`) and index mode's `endpoints` (`:882-893`) are not called: the VLM slot is `vlm_model_config` and
+the enrich module has its own `endpoints`. Neither `chunks` nor `source` is read by anything the mode reuses.
 `task` is the fork task dict `forkTask` builds for a range (`runner.go:302`) with the sentinel pages; the handler
 reads `ctx.parser_config`, `ctx.kb_parser_config`, `ctx.name`, `ctx.language`, `ctx.raw_task`, `ctx.embd_id`,
 `ctx.tenant_embd_id`.
@@ -133,32 +189,44 @@ Side effects replaced by name (the boundaries the fork's own run crosses; none i
 
 | Fork call | Where | Lab replacement |
 |---|---|---|
-| `RedisDistributedLock(...)` `task_handler.py:704` | name imported into `task_handler` (`:58`) | `task_handler.RedisDistributedLock = GatewayLease`: `acquire()` True, `renew()` = `GET /enrichment/lease` 200 (Go answers while the run lease context is alive; a lost lease answers 409 → `False` → the fork's `_EnrichmentLeaseLost` path), `release()` no-op |
-| `DocumentService.get_by_id` `:691`, `:716`, `:822`, `:887` | `task_handler` imports the class (`:39`) | `DocumentService.get_by_id = staticmethod(enrich_doc)` → `GET /enrichment/document`: Go answers `run = "3"` (DONE) and `process_begin_at = request["parse_generation"]` only while `ingestion_task.status == COMPLETED`, `pipeline_log_id == generation`, `document.progress == 1`; otherwise `run = "1"`. The fork's three re-checks then abandon by themselves (-1, no stamp) |
-| `DocumentService.update_by_id(doc, {"artifact_enrichment_version": v})` `:901` | same | `PUT /enrichment/version {version}` → Go re-checks the generation under the lease and writes the column (the only document write), returns rows-changed; a refusal raises in the fork (`:902-906`) |
-| `_bind_embedding_model` `:367-410` (`get_model_config_by_id`, `resolve_model_config`, `get_tenant_default_model_by_type` from the `task_handler` namespace `:43-47`) | `task_handler` namespace | `task_handler.get_model_config_by_id` / `resolve_model_config` / `get_tenant_default_model_by_type` = request-answered resolvers returning `model_config` (embedding) with `api_key = model_key()`; any other (tenant, type, ref) → `SideEffectDenied`. (Index mode never calls `_bind_embedding_model`; it builds `LLMBundle` itself, `canonical_index.py:775-777`.) `install_model_construction` as index mode |
-| `resolve_vision_runtime(ctx.raw_task)` `:807` → `get_vision_model_config_by_name` `task_executor.py:473` | `executor` namespace | `install_vision_adapters(request, executor, TenantLLMService)` (`canonical_index.py:501-508`), unchanged |
-| `_resolve_adjudication_bundle` `artifact_enrichment.py:1026-1044` imports `get_model_config_by_id` from `tenant_model_service` at call time | `api.db.joint_services.tenant_model_service` module attribute | `tenant_model_service.get_model_config_by_id = vlm_lookup(request)`: (tenant, IMAGE2TEXT, model id == `vlm_model_config.ref`) → the credential-free config + `chat_model_key(mode)`; else denied. A distinct patch point from the embedding one above and from `executor.get_model_config_by_id` (which `install_vision_adapters` sets to deny) |
-| `_DecisionStore` `:1108-1135` (Redis hash) | `artifact_enrichment` module attribute | `artifact_enrichment._DecisionStore = GatewayDecisionStore`: `get(field)` → `GET /enrichment/decisions/{field}`, `put` → `PUT`; same failure semantics (a failed read re-asks, a failed write is logged) |
-| `_adjudicate_candidate` `:1046-1091` (one `bundle.async_chat` per candidate `:1079`) | module attribute | `artifact_enrichment._adjudicate_candidate = bounded(orig, cap, stop_on_error)` (Q6) |
-| `settings.STORAGE_IMPL.get` (crops: `id2image` `:1066`, `:1460`), `.obj_exist` (`img_id_exists` `:1071`), `.put` (panel `:1485-1491`) | `common.settings` | `EnrichStorage`: `get` admitted for objects in the document's inventory (`fork_object_inventory` rows of the doc, sent as `object_keys`), `obj_exist` → `GET /objects/exists` (index mode's `Storage` has none: `img_id_exists` would raise and count as lane "error"), `put` admitted for bucket `kb_id`, key `^[0-9a-f]{16}\.display\.v3$` (`GROUP_DISPLAY_VERSION`), `delete` denied |
-| `settings.docStoreConn` | `common.settings` | `qdrant_connection(gateway_url)` (`:581-597`), unchanged |
+| `RedisDistributedLock(key, timeout=1800, blocking_timeout=0)` `task_handler.py:707` | name from-imported into `task_handler` (`:58`), looked up there at the call | `task_handler.RedisDistributedLock = GatewayLease`, constructed with the same signature: `acquire()` True (`:708`), `renew()` = `GET /enrichment/lease` 200 → True (Go answers while the run lease context is alive); a lost lease answers 409 → `False` → the fork raises `_EnrichmentLeaseLost` (`:732`) and ends by the normal `except` at `:915-917` (progress -1 "lost the document lock", `lock.release()` no-op). `GatewayLease` sets `self.lost = True` on the 409; the mode reports `outcome = "lease_lost"` from that flag, not from the progress text |
+| `DocumentService.get_by_id` `:691`, `:716`, `:822`, `:885` | `task_handler` imports the class (`:39`) | `DocumentService.get_by_id = staticmethod(enrich_doc)` → `GET /enrichment/document`: Go answers `run = "3"` (DONE), `process_begin_at = request["parse_generation"]` and `artifact_enrichment_version` (the stored column) only while `ingestion_task.status == COMPLETED`, `pipeline_log_id == generation`, `document.progress == 1`; otherwise `run = "1"`. The fork's three re-checks then abandon by themselves (-1, no stamp). The version is served because the stamp's rows-changed-0 path (`:905-913`) is a success only when `doc3.artifact_enrichment_version == stamp_version` (`doc3` = the `:885` read): a redelivery after Go wrote the column but before the terminal row would otherwise raise at `:913` |
+| `DocumentService.update_by_id(doc, {"artifact_enrichment_version": v})` `:903` | same | `PUT /enrichment/version {version}` → Go re-checks the generation under the lease and writes the column (the only document write), returns rows-changed (0 when the column already equals `v`, as MySQL does); a refusal raises in the fork (`:904-913`) |
+| `_bind_embedding_model` `:367-416` (`get_model_config_by_id`, `resolve_model_config`, `get_tenant_default_model_by_type` from the `task_handler` namespace `:43-47`; then `LLMBundle(...)` and the probe `encode(["ok"])` `:413`) | `task_handler` namespace | `task_handler.get_model_config_by_id` / `resolve_model_config` / `get_tenant_default_model_by_type` = request-answered resolvers returning `model_config` (embedding) with `api_key = model_key()`; any other (tenant, type, ref) → `SideEffectDenied`. (Index mode never calls `_bind_embedding_model`; it builds `LLMBundle` itself, `canonical_index.py:775-777`.) The probe is one embedding request before the ordinary writer (`:800`) and before the vision fallback writer (`:819`); the embedding endpoint is on the egress list for it. `install_model_construction` as index mode |
+| `LLMBundle(tenant, config, lang)` (`llm_service.py:72-74`, embedding `:412`, vision `task_executor.py:478`, VLM `artifact_enrichment.py:1040`) | `LLM4Tenant.__init__` (`tenant_llm_service.py`) | its two side effects are `TenantLLMService.model_instance` (the `@DB.connection_context()` wrapper) and `TenantLangfuseService.filter_by_tenant`; `install_model_construction` (`canonical_index.py:522-526`) unwraps the first and makes the second return None. The parent body was read: nothing else in it touches Peewee or Redis, so one install covers all three bundles |
+| `resolve_vision_runtime(ctx.raw_task)` `:807` → `get_vision_model_config_by_name` `task_executor.py:473` | `executor` namespace (from-imports `:90-99`) | `install_vision_adapters(request, executor, TenantLLMService)` (`canonical_index.py:501-508`), unchanged; sufficient only with `set_engine_settings` (above): the resolver returns `(None, None)` while `DOC_ENGINE_QDRANT` is false (`:464-465`) |
+| `_resolve_adjudication_bundle` `artifact_enrichment.py:1026-1044` imports `get_model_config_by_id` from `tenant_model_service` at call time (`:1035`) | `api.db.joint_services.tenant_model_service` module attribute | `tenant_model_service.get_model_config_by_id = vlm_lookup(request)`: (tenant, IMAGE2TEXT, model id == `vlm_model_config.ref`) → the credential-free config + `chat_model_key(mode)`; else denied. A distinct patch point from the embedding one above and from `executor.get_model_config_by_id` (which `install_vision_adapters` sets to deny) |
+| `_DecisionStore(kb_id, doc_id)` `:1108-1137` (Redis hash; constructed at `:1170`) | `artifact_enrichment` module attribute, looked up at `:1170` | `artifact_enrichment._DecisionStore = GatewayDecisionStore(kb_id, doc_id)`: `get(field) → (decision, ids) | None` via `GET /enrichment/decisions/{field}`, `put(field, decision, ids)` via `PUT`; `ids` is a list of strings or null (abstain stores `None`, `:1016-1023`, put at `:1182-1183`); same failure semantics as the fork (a failed read re-asks, a failed write is logged, `:1133-1137`). It counts the `stats.vlm.reused` hits (Q6) |
+| `_adjudicate_candidate` `:1046-1091` (one `bundle.async_chat` per candidate `:1079`) | module attribute, looked up at `:1181` | `artifact_enrichment._adjudicate_candidate = bounded(orig, cap, stop_on_error)` (Q6). Nothing patches `adjudicate_abstain_candidates`: it is from-imported into `task_handler` (`:56`) and only `task_handler.adjudicate_abstain_candidates` would bind there; its call sits inside `except Exception` (`:778-780`), so no exception from it can stop the handler |
+| `settings.STORAGE_IMPL.get(bucket=, fnm=)` (crops: `id2image` `base64_image.py:179` from `:1066`, `:1460`), `.obj_exist(bucket=, filename=)` (`img_id_exists` `base64_image.py:203` from `:1181`/`:1072`), `.put(bucket=, fnm=, binary=)` bound as `partial(put, tenant_id=tenant_id)` (`image2id` `base64_image.py:122` from `:1485-1491`) | `common.settings` | `EnrichStorage` (new class, same method shapes as index `Storage` `canonical_index.py:375-409`): `get(self, bucket, fnm, *a, **kw)` admitted for objects in the document's inventory (`object_keys`); `obj_exist(self, bucket, filename)` → `GET /objects/exists`, same set (index `Storage` has no `obj_exist`: `partial(settings.STORAGE_IMPL.obj_exist)` at `:1181` raises `AttributeError` out of the lane; a wrong keyword would be caught by `img_id_exists` as False → `no_crop` → a stamped skip, `:1072-1075`); `put(self, *, bucket, fnm, binary, tenant_id=None)` admitted for bucket `kb_id`, `tenant_id == scope tenant`, key `^[0-9a-f]{16}\.display\.v3$` (`GROUP_DISPLAY_VERSION = "v3"`, `:1372`), returns True (`image2id` fails closed on None only with `fail_closed=True`; the panel passes False); `delete` denied. A refusal is `SideEffectDenied` (a `BaseException`), so the panel's best-effort handler cannot swallow it (R4) |
+| `settings.docStoreConn` | `common.settings` | `qdrant_connection(gateway_url)` (`:581-597`), assigned by the mode (above); `set_engine_settings` before it |
 | `SqlMigrationStateStore` seams (`_assert_text_lexical_writable` runs on every insert `qdrant_conn.py:1687`, set `:1419` and delete `:1435`; reads `/state/<name>`) | `install_adapters(request, gateway)` `:530-578` | called first, unchanged; it also sets `DocumentService.get_by_id` (`:566`) and `settings.STORAGE_IMPL` (`:576`), so the enrichment overrides above are installed **after** it |
-| `ctx.progress_cb` | TaskCallbacks | `EnrichRecorder`: records every `(prog, msg)`; a -1 is an outcome, not `parser_failure` (index mode's recorder `:411-429` would fail the call) |
+| `ctx.progress_cb` = `partial(callbacks.progress, task id, from_page, to_page)` (`task_context.py:283-288`); calls are `progress_cb(prog=-1, msg=...)` and `progress_cb(1.0, msg)` | TaskCallbacks | `EnrichRecorder.progress(self, task_id, from_page=0, to_page=-1, prog=None, msg="Processing...")` — the bound signature of `ProgressRecorder` (`canonical_index.py:421-423`); records every `(prog, msg)`, never raises. A -1 is an outcome, not `parser_failure` (index mode's `check()` `:426-428` would fail the call), and the lease-lost -1 (`:916`) is not a terminal outcome at all (Q4) |
 | `ctx.has_canceled_func` | `executor.has_canceled` | false (Go cancels by killing the process and the gateway refuses mutations of a cancelled attempt, as index mode) |
 | `DocumentService.credit_task_chunks`, `TaskService.*` | `install_adapters` | not reached by the enrichment run; left as index mode installs them (deny on a foreign task) |
 
-Result: `{schema, request_id, scope, profile, outcome: "done"|"abandoned"|"lane_failed"|"lease_lost",
+Result: `{schema, request_id, scope, profile, outcome: "done"|"abandoned"|"lane_failed"|"lease_lost"|"dry_run",
 progress_msg, stamp_version|null, stats: {chunks, unplaced, groups, vlm_groups, vision_written, ordinary_written,
 gc_removed, stamps_cleared, vlm: {calls, reused, errors, stopped_at_cap, candidates}}, executed}`. `done` requires a
 stamp the gateway accepted (Go cross-checks the stamp it wrote against `stamp_version`, as `checkTOCResult` does for
-the TOC id). `vlm_dry_run` true returns `stats.vlm.candidates` and makes no call and no write (the mode stops after
-`discover_abstain_candidates`; it replaces `adjudicate_abstain_candidates` with a counter that raises a typed
-`DryRunStop` the mode catches before any writer runs).
+the TOC id). `lease_lost` comes from the `GatewayLease.lost` flag; Go treats its own lease context as authoritative
+regardless of the string (Q4). `stats.vlm.calls/errors/stopped_at_cap` come from the wrapper, `reused` from
+`GatewayDecisionStore.get` hits (the fork's `stats` dict is local to `adjudicate_abstain_candidates` and surfaces only
+inside `ResidualVlmLaneError`).
 
-Egress allow list (`endpoints`): the gateway, the embedding endpoint, the vision endpoint when `vision_model_config`
-is set, the VLM endpoint when `vlm_model_config` is set (`allow_endpoint` per pair as `run_index_mode`
-`canonical.py:406-414`).
+Dry run (`vlm_dry_run` true): the mode does not call the handler. After the installers it runs, itself,
+`load_ordered_chunks_for_enrichment(tenant, kb, doc, grouping_effective_parser_config(...))` (the loader, a scroll),
+`discover_artifact_groups(ordered_chunks, doc_id)` and `discover_abstain_candidates(ordered_chunks, doc_id,
+grouped_ids)` (pure, `:642-789`) — the same three calls the handler makes at `:741-767` — and returns `outcome =
+"dry_run"` with `stats.chunks/unplaced/groups` and `stats.vlm.candidates`. No model call, no writer, no lock, no
+`get_by_id`; the gateway attempt for a dry run carries `Enrichment` with `DryRun: true` and refuses every mutation
+route, so "zero mutations" is enforced by Go, not only by the mode's control flow. (r0's `DryRunStop` raised from the
+adjudicator could not stop the handler: the call is inside `except Exception` at `:778-780`.)
+
+Egress allow list (`endpoints`): the gateway, the embedding endpoint (the `_bind_embedding_model` probe
+`encode(["ok"])` `:413` and the ordinary writer's `embedding`), the vision endpoint when `vision_model_config` is set,
+the VLM endpoint when `vlm_model_config` is set (`allow_endpoint` per pair as `run_index_mode` `canonical.py:406-414`).
+A dry run allows the gateway only.
 
 Vendored changes: none. Everything above is a module-attribute replacement at the same kind of boundary index mode
 already uses (`install_adapters`, `install_chat_resolver`, `install_vision_adapters`).
@@ -167,25 +235,42 @@ already uses (`install_adapters`, `install_chat_resolver`, `install_vision_adapt
 
 `forkindex.Attempt.Enrichment *EnrichmentAttempt` with, computed by Go before the call under the leases:
 `TextChunkIDs` (every text point of the document that is not a group and not compiled: a scroll with
-`doc_id`, `must_not exists artifact_group_kind, compile_kwd`, ids only, paged), `VisionPointIDs` (every vision point
-of the document, ids only), `ObjectKeys` (the inventory rows), `VisionCollection`, `VisionSettings` (snapshot),
-`VLM *ChatModel` (for the decisions route, nil when the lane is off). `Chunks`/`Objects` of the canonical kind stay
-empty; `pointIDs` is therefore empty and every canonical-path check falls through to the enrichment branch.
+`doc_id`, `must_not exists artifact_group_kind, compile_kwd`, payload `id` only, paged), `VisionPointIDs` (every vision
+point of the document, payload `id` only), `ObjectKeys` (the inventory rows), `VisionCollection`, `VisionSettings`
+(snapshot), `VLM *ChatModel` (for the decisions route, nil when the lane is off), `DryRun bool`. `Chunks`/`Objects` of
+the canonical kind stay empty; `pointIDs` is therefore empty and every canonical-path check falls through to the
+enrichment branch.
+
+Two id sets per point, never one. The fork's external id is xxh64 hex (chunk `chunk_identity.py:38`, group
+`artifact_enrichment.py:608`, region `:1655-1666`) and stays in payload `id` (`qdrant_conn.py:955-957`); the HTTP point
+id is `uuid5(NAMESPACE_URL, "ragflow:"+external)` unless the external id already parses as a UUID
+(`_to_qdrant_point_id` `:213-225`). Upsert bodies carry both; `set_payload`, `delete_payload` and `delete` bodies carry
+storage ids only (`:1421`, `:1437`, `:1897-1904`, each from `_fetch_scoped_payload` `:1383-1400` or the scroll's
+`_extract_storage_point_id`). So `TextChunkIDs` and `VisionPointIDs` are external sets read from payload `id` by Go's
+scroll, and every check on an HTTP `points` list compares against `{visionStorageID(x) | x ∈ set}` (`visionunits.go:89-91`
+is the same uuid5); every check on a payload list (`source_chunk_ids_kwd`, `artifact_group_region_ids`) compares
+against the external set.
+
+Payload checks of this kind are required-keys-and-scope checks, not `StrictObject` over the payload: the fork sends
+more (`docnm_kwd`, `display_members_json`, `artifact_group_n`, `artifact_group_ord`, the `tokenize` fields
+`content_with_weight`, `content_ltks`, `content_sm_ltks`, and the `*_vec` fields `_make_point` pops into the vector map)
+and those are forwarded. The vector map is strict (the existing `textVectorShape` `gateway.go:872-886`: dense, sparse
+and text_lexical, all three or none with the generation marker; and the vision `StrictObject`).
 
 Every writer the fork's run makes, the route it uses, and the verdict (W = new admission, R = already admitted):
 
 | # | Fork writer | Qdrant/gateway request | Verdict |
 |---|---|---|---|
-| W1 | ordinary group insert `build_and_index_ordinary_groups:1601` (`insert` → `_make_point:948`) | `PUT /collections/ragflow_<t>/points` | `checkUpsert` enrichment branch: payload `vision_scope == "group"`, `artifact_group_kind` non-empty, `artifact_group_id == payload.id`, point id `== visionStorageID(payload.id)` (`visionunits.go:89-91` is exactly `uuid5(NAMESPACE_URL, "ragflow:"+id)`, the storage id `qdrant_conn.py:225`), `kb_id`/`doc_id` of the attempt, `available_int == 1` (`:1578`), `source_chunk_ids` a non-empty list ⊂ `TextChunkIDs`, `img_id == ""`, `display_img_id` either `""` or `<kb_id>-<key>` of an object this attempt's `/objects/put` journaled, `textVectorShape`. The gid itself is not recomputed: `_member_key` (`:333-346`) needs `docling_self_ref` and tag-matched blocks of each member; membership ⊂ this document's chunks plus the uuid5 binding is the scope guarantee (the TOC check recomputes its id because it can, `toc.go:345`) |
-| W2 | vision group insert `build_and_index_vision_groups:1791` | `PUT /collections/<vision>/points` | `checkVisionUpsert` enrichment branch (the unit branch `:261-325` refuses an unknown id, which a group id always is): W1's payload rules plus `artifact_group_region_ids` a non-empty list ⊂ `VisionPointIDs`, vectors exactly `vision_dense` + `vision_late` (+ `vision_global`), `available_int == 1` (the fork hard-codes it for both writers, `:1578`, `:1774`; a disabled document loads no chunks, loader condition `:165`, so it mints no group — the unit path's live-status rule `:283-290` does not apply here); `visionSettings: true` keeps the create-time settings fence (`checkVisionSettings:222-240`) |
-| W3 | text-twin delete `:1796` (`delete({"id": gid})` → scroll then `POST .../points/delete` with a `points` list, `qdrant_conn.py:1885-1906`) | `POST /collections/ragflow_<t>/points/delete` | `checkDelete` enrichment branch: for each id not in the journal, a backend retrieve of the id on that collection; admitted iff the point does not exist (a twin that was never written: the fork's scroll returns nothing, so no delete is sent, but the check must still be defined) or its payload has `doc_id == attempt.DocID` and `vision_scope == "group"`. A tier0 chunk id or another document's group is refused |
-| W4 | GC of stale groups `gc_stale_group_points:1856-1858` (`delete({"id": [...], "doc_id": [doc]})`, both collections) | same route, text and vision | W3's rule (the fork's own `doc_id` condition is re-read by Go from the points) |
-| W5 | member stamps `set_payload_fields:1421` (`:1612`, `:1798`) | `POST /collections/ragflow_<t>/points/payload` (new route) | body `{points: [id], payload: {...}}` with keys exactly `{artifact_group_id, artifact_group_ord}`, `points` ⊂ `TextChunkIDs`, `artifact_group_id` a gid whose W1/W2 point this attempt journaled, `artifact_group_ord` a non-negative integer |
-| W6 | stale stamp clear `delete_payload_fields:1437` (`gc_stale_member_stamps:1925`) | `POST /collections/ragflow_<t>/points/payload/delete` (new route) | body `{points: [id], keys: [...]}` with keys exactly `{artifact_group_id, artifact_group_ord}` and `points` ⊂ `TextChunkIDs` |
-| W7 | display panel `image2id` `:1485-1491` | `POST /objects/put?bucket=<kb>&key=<gid>.display.v3` | admitted when the key matches the pattern and the bucket is `kb_id`; Go `RecordObject` before the put (`visionAttempt` pattern `runner.go:588-593`) with `task_id` = the enrichment row id |
-| W8 | version stamp `:901` | `PUT /enrichment/version` | Go-only write (Q5) |
-| W9 | decisions `_DecisionStore.put` | `PUT /enrichment/decisions/{field}` | field `^[0-9a-f]{16}$`, value `{decision ∈ merge|split|abstain, ids: [str]}`, size-bounded; refused when `VLM == nil` |
-| W10 | heading-prefix re-upsert of existing chunk ids `reembed_heading_prefixes_for_doc:944-952` | `PUT .../points` of a canonical id | **not admitted** (Q10): refused by the plan before any run; the branch is unreachable in the lab (D22: no lab point carries `heading_prefix_kwd`, and the flag is refused) |
+| W1 | ordinary group insert `build_and_index_ordinary_groups:1585-1608` (`insert` → `_make_point:948`) | `PUT /collections/ragflow_<t>/points` | `checkUpsert` enrichment branch, per point: payload `vision_scope_kwd == "group"` (`VISION_SCOPE_FIELD`, `vision_rag.py:41`, `:54`; set at `:1591`), `artifact_group_kind` non-empty, `artifact_group_id == payload.id` (`:1587`, `:1592`), HTTP point id `== visionStorageID(payload.id)` (`visionunits.go:89-91` is exactly `uuid5(NAMESPACE_URL, "ragflow:"+id)`, the storage id `qdrant_conn.py:225`), `kb_id`/`doc_id` of the attempt, `available_int` the JSON number `1` (compared as `json.Number`, as `gateway.go:826-828`; the fork hard-codes `1` at `:1597`), `source_chunk_ids_kwd` (`VISION_SOURCE_CHUNK_IDS_FIELD`, `:40`; set at `:1596`) a non-empty list of external ids ⊂ `TextChunkIDs`, `img_id == ""` (`:1598`), `display_img_id` either `""` or `<kb_id>-<key>` of an object this attempt's `/objects/put` journaled, `textVectorShape`; other payload keys forwarded. The gid itself is not recomputed: `_member_key` (`:333-346`) needs `docling_self_ref` and tag-matched blocks of each member; membership ⊂ this document's chunks plus the uuid5 binding is the scope guarantee (the TOC check recomputes its id because it can, `toc.go:345`) |
+| W2 | vision group insert `build_and_index_vision_groups:1763-1791` | `PUT /collections/<vision>/points` | `checkVisionUpsert` enrichment branch (the unit branch `:261-325` refuses an unknown id, which a group id always is): W1's payload rules (`:1768`, `:1773-1776`) plus `artifact_group_region_ids` (`:1774`) a non-empty list of external ids ⊂ `VisionPointIDs`; vector map by the existing vision rule (`visiongateway.go:297-299`): `StrictObject` over `vision_dense`, `vision_late`, `sparse`, `vision_global`, with `vision_dense` and `vision_late` required — `_make_point` always adds `sparse` to a vision point (`qdrant_conn.py:963-966`) and `vision_global` only when `vision_search_stages(pc) >= 3` (`:1714`, `:1785-1787`). The gateway does not tie `vision_global` to the stage: the settings snapshot carries `vision_quantization, vision_sparse_mode, vision_sparse_model_id, vision_retrieval_id` only (`visionSettingKeys` `:37`), and a `vision_global` vector on a collection whose schema lacks it is a Qdrant error, not an admission gap (stated non-check). `available_int == 1` (hard-coded for both writers; a disabled document loads no chunks, loader condition `:165`, so it mints no group — the unit path's live-status rule `:283-290` does not apply here); `visionSettings: true` keeps the create-time settings fence (`checkVisionSettings:222-240`) |
+| W3 | text-twin delete `:1796` (`delete({"id": gid})` → scroll then `POST .../points/delete` with a `points` list of storage ids, `qdrant_conn.py:1885-1906`) | `POST /collections/ragflow_<t>/points/delete` | `checkDelete` enrichment branch: for each storage id not in the journal, a backend retrieve of the id on that collection; admitted iff the point does not exist (a twin that was never written: the fork's scroll returns nothing, so no delete is sent, but the check must still be defined) or its payload has `doc_id == attempt.DocID` and `vision_scope_kwd == "group"`. A tier0 chunk id or another document's group is refused |
+| W4 | GC of stale groups `gc_stale_group_points:1836-1862` (search filter `{"doc_id": [doc], "vision_scope_kwd": ["group"]}` `:1848`, then `delete({"id": [stale...], "doc_id": [doc]})`, both collections) | same route, text and vision | W3's rule (the fork's own `doc_id` condition is re-read by Go from the points) |
+| W5 | member stamps `set_payload_fields:1421` (`:1614-1618`, `:1798-1802`) | `POST /collections/ragflow_<t>/points/payload` (new route) | body `{points: [storage id], payload: {...}}` with keys exactly `{artifact_group_id, artifact_group_ord}`, `points` ⊂ `{visionStorageID(x) | x ∈ TextChunkIDs}` (one point per request: `_fetch_scoped_payload` then `set_payload(points=[storage_id])`), `artifact_group_id` a gid whose W1/W2 point this attempt journaled, `artifact_group_ord` a non-negative integer (the fork's `enumerate` from 0, `:1614`) |
+| W6 | stale stamp clear `delete_payload_fields:1437` (`gc_stale_member_stamps:1921-1925`) | `POST /collections/ragflow_<t>/points/payload/delete` (new route) | body `{points: [storage id], keys: [...]}` with keys exactly `{artifact_group_id, artifact_group_ord}` and `points` ⊂ `{visionStorageID(x) | x ∈ TextChunkIDs}` |
+| W7 | display panel `image2id` `:1485-1491` → `EnrichStorage.put(bucket=kb, fnm=<gid>.display.v3, binary=, tenant_id=)` | `POST /objects/put?bucket=<kb>&key=<gid>.display.v3` | admitted when the key matches `^[0-9a-f]{16}\.display\.v3$` and the bucket is `kb_id`; Go `RecordObject` before the put (`visionAttempt` pattern `runner.go:588-593`) with `task_id` = the enrichment row id |
+| W8 | version stamp `:903` | `PUT /enrichment/version` | Go-only write (Q5) |
+| W9 | decisions `_DecisionStore.put(field, decision, ids)` `:1182-1183` | `PUT /enrichment/decisions/{field}` | field `^[0-9a-f]{16}$` (`_decision_field` xxh64, `:1095-1105`), value `{decision ∈ merge|split|abstain, ids: [str] | null}` (abstain stores `None`, `:1016-1023`), size-bounded; refused when `VLM == nil` |
+| W10 | heading-prefix re-upsert of existing chunk ids `reembed_heading_prefixes_for_doc:944-952` | `PUT .../points` of a canonical id | **not admitted** (Q10): refused by the plan when the flag is on; with the flag off the branch still runs when any loaded chunk carries `heading_prefix_kwd` (`task_handler.py:865-867`: `hp_enabled or hp_has_markers`), as the rollback of a toggled-off flag — the gateway refuses that upsert and the attempt ends -1 "gateway refused: heading-prefix rollback" (named refusal, §3.2; pin P59). Not reached on TCM (D22 and Q10: no lab point carries `heading_prefix_kwd`) |
 | W11 | `_ensure_text_indexes` on every insert (`qdrant_conn.py:1700`) | `PUT .../index` | R: `checkPayloadIndex` (`:617-641`); RC-40 re-vendor widens it (§6) |
 | W12 | `_ensure_sparse_schema` on insert (`:1698`) | `PATCH /collections/<c>` | R: `checkSparsePatch` / `checkVisionSparsePatch` |
 | W13 | `create_idx` of the vision collection | — | not reached: the vision writer inserts into an existing collection; a missing collection makes `index_exist` false and the vision writer fall back (`retrieve_vision_vectors:1341`) |
@@ -212,7 +297,7 @@ W3/W5 checks and for the audit log (`OnForward`).
 
 | Fork mechanism | Lab mechanism | Where |
 |---|---|---|
-| Redis lock `artifact_enrichment::{kb}::{doc}` (1800 s, renewed by `cancel_check`) | the document's run lease `forkrun_<doc>` (`lease.go:19-48`), held by the enrichment handler for the whole call; the same lease every parse run, purge, admission and sweep takes, so a reparse, a purge or a second enrichment cannot interleave. `renew()` is answered from the lease context (`held.Err()`), a lost lease cancels the call (`leaseError`, `LeaseLost`) and the row is left for redelivery (no terminal write), as `runTask:875-878` does | handler |
+| Redis lock `artifact_enrichment::{kb}::{doc}` (1800 s, renewed by `cancel_check`) | the document's run lease `forkrun_<doc>` (`lease.go:19-48`), held by the enrichment handler for the whole call; the same lease every parse run (`fork_document.go:267`), the purge (`purge.go:291`) and the sweep (`fork_document.go:350`) take through `HoldRunLease`, and that the backfill's row create (Q1 supersede) takes too, so a reparse, a purge, a supersede or a second enrichment cannot interleave. `GatewayLease.renew()` is answered from the lease context (`held.Err()`): 200 while alive, 409 once lost. Go's decision is authoritative: when the lease context is done at the end of the call (`LeaseLost(ctx, err)` / `held.Err() != nil`) the handler writes no terminal row and leaves the message for redelivery, as `runTask:875-878` does, whatever the sidecar's outcome string says; the fork's own path on a 409 is `_EnrichmentLeaseLost` → `progress_cb(-1, "lost the document lock")` → normal return (`task_handler.py:915-917`), which the recorder sees as a -1 that is **not** a terminal outcome (`outcome = "lease_lost"` from the `GatewayLease.lost` flag) | handler |
 | `doc.run == DONE` (`TaskStatus.DONE = "3"`, `constants.py:118`) re-checks and `process_begin_at` parse generation | `ingestion_task.status == COMPLETED` and `pipeline_log_id == row.generation` (from the row's `chunk_ids` JSON, Q1) and `document.progress == 1`, read by Go at claim (abandon -1 "stale" before any sidecar call), served live on `GET /enrichment/document` (`run = "3"` while they hold, else `"1"`), and re-read inside `PUT /enrichment/version` under the lease (the fork's re-check "immediately before the stamp", `:887-892`). The generation is the ingestion task's `PipelineLogID` at row create (`Scope.Generation`, `runner.go:218`) | row create, handler, gateway |
 | tenant index lock `forkindex_<collection>` | held as index mode (`sidecar.go:216-225`): the settings fence needs it, and the fork's `_ensure_*` calls on insert touch collection schema | sidecar `Enrich` |
 | vision runtime lease | **not taken**: the vision writer makes no encode; `pool_multivector_rows` / `pool_multivector_toolkit` are numpy over stored lates (`vision_retrieval_model.py:782-830`) and `retrieve_vision_vectors` is a Qdrant read. The vision endpoint stays on the egress list only because `LLMBundle` construction for `vision_retrieval` may probe it; the acceptance run reads the Jina runtime's request log for the document's window and, if any encode request appears, the lease is added before the tenant lock as index mode does (`sidecar.go:166-180`) | sidecar `Enrich` |
@@ -269,29 +354,39 @@ work (`requireChatKey`, `runner.go:474-488`); the sidecar reads the key with `ch
 (`:763`) then skips the lane. The plan's `enrichment.vlm_model` tells Go whether to resolve it. The gateway attempt
 carries `VLM = &ChatModel{Name, Mode, InputLimit}` for the decisions route.
 
-Cap and stop-on-error (D26; the fork has neither). Where: the sidecar wrapper of `_adjudicate_candidate` (the
-model calls leave the sidecar directly, not through the gateway, so Go cannot count them; the wrapper is the one
-place that sees each call). Not `max_calls`: it is positional over candidates (`:1167`, `:1173-1175`), counts reused
-decisions as slots, and its overflow **abstains and still stamps** the version — a silent permanent truncation.
-Wrapper semantics: a counter of real calls (a cache hit never reaches the wrapper: `store.get` precedes `:1181`);
-when `calls == cap` or after the first `error` decision, every further candidate returns `("error", None)` without a
-call; the fork then raises `ResidualVlmLaneError` at the end (`:1195`), keeps the settled merges, writes the groups,
-ends -1 and does not stamp (`:894-900`). The lane's `stats` are copied into the result (`stopped_at_cap`,
-`calls`, `errors`, `reused`). `vlm_call_cap` comes from the lab config `fork_sidecar.enrichment_vlm_call_cap`
-(default 0: a document with a VLM model and candidates > 0 ends -1 "lane capped" until the operator raises it; the
-deterministic groups are still written). A -1 for cap or error is not auto-retried (Q8).
+Cap and stop-on-error (D26; the fork has neither). Where: the sidecar wrapper installed as
+`artifact_enrichment._adjudicate_candidate` (looked up in that module at `:1181`, so the patch binds; the model calls
+leave the sidecar directly, not through the gateway, so Go cannot count them; the wrapper is the one place that sees
+each call). Not `max_calls`: it is positional over candidates (`:1167`, `:1173-1175`), counts reused decisions as
+slots, and its overflow **abstains and still stamps** the version — a silent permanent truncation. Wrapper semantics:
+a counter of real calls (a cache hit never reaches the wrapper: `store.get` at `:1178` precedes `:1181`); when `calls
+== cap` or after the first `error` decision, every further candidate returns `("error", None)` without a call; `error`
+is not a settled decision, so nothing is stored for it (`:1182`); the fork then raises `ResidualVlmLaneError` at the
+end (`:1193-1197`), the handler keeps the settled merges, writes the groups, ends -1 and does not stamp (`:896-902`).
+Result stats: `calls`, `errors`, `stopped_at_cap` from the wrapper; `reused` from `GatewayDecisionStore.get` hits
+(the fork's `stats` dict is local to `adjudicate_abstain_candidates` and surfaces only inside the error). `vlm_call_cap`
+comes from the lab config `fork_sidecar.enrichment_vlm_call_cap` (default 0: a document with a VLM model and at least
+one cache miss ends -1 "lane capped" until the operator raises it; the deterministic groups are still written; a
+document whose every candidate is already settled in the store stamps under cap 0, which is the intended reuse). A -1
+for cap or error is not auto-retried (Q8). Nothing patches `adjudicate_abstain_candidates` itself; if a later slice
+needs to, the binding is `task_handler.adjudicate_abstain_candidates` (from-import at `task_handler.py:56`).
 
-Decisions cache. `GatewayDecisionStore` over `GET|PUT /enrichment/decisions/{field}`; Go stores rows in a new table
-`fork_enrichment_decision (kb_id, doc_id, field PK, decision, ids_json, model_name, BaseModel)` — SQL rather than
+Decisions cache. `GatewayDecisionStore(kb_id, doc_id)` with `get(field) → (decision, ids) | None` and `put(field,
+decision, ids)` (the fork's `_DecisionStore` shape, `:1108-1137`) over `GET|PUT /enrichment/decisions/{field}`; Go
+stores rows in a new table `fork_enrichment_decision (kb_id, doc_id, field, decision, ids_json NULL, model_name,
+BaseModel)` with primary key `(kb_id, doc_id, field)`, `field` `^[0-9a-f]{16}$`, `decision ∈ merge|split|abstain`,
+`ids_json` a JSON list of strings or NULL (abstain) — SQL rather than
 the Kvrocks LLM cache route because the fork's hash has no TTL (`:1197-1200`: kept across complete runs) and the
 purge must delete it with the document (the field already encodes `parse_generation`, so a reparse never hits; the
 rows are dead weight after it and the purge removes them). Writers: the gateway PUT (attempt with `VLM` set, field
 pattern, value shape), the purge DELETE. Readers: the gateway GET, the acceptance estimate (count of settled
 decisions per document = what a re-run will not pay for).
 
-Estimate before the full TCM run (D26). `vlm_dry_run = true`: the mode runs the loader and discovery, then
-`discover_abstain_candidates` (pure, `:642-789`) and returns `stats.vlm.candidates` per document with no call and
-no write. The estimate is `Σ_docs max(0, candidates − settled decisions) × (tokens per call measured on the sample)`.
+Estimate before the full TCM run (D26). `vlm_dry_run = true`: the mode itself runs the loader, `discover_artifact_groups`
+and `discover_abstain_candidates` (pure, `:642-789`) and returns `stats.vlm.candidates` per document; it never enters
+`_run_artifact_enrichment`, makes no model call and no write, and the gateway attempt (`DryRun: true`) refuses every
+mutation route (Q2). The estimate is `Σ_docs max(0, candidates − settled decisions) × (tokens per call measured on the
+sample)`.
 
 Scripted responses. Pins (Go): an `httptest` VLM endpoint in the sidecar tests' fake and in the gateway tests (the
 Go side never calls the model; its pins cover the slot, the cap plumbing and the result shape). Unit tier (sidecar,
@@ -304,7 +399,9 @@ directories.
 
 ### Q7 Display panel object: purge and inventory
 
-The put is `/objects/put` with `RecordObject(doc, kb, enrichment row id, bucket, key)` before the store (W7), so the
+The put is `EnrichStorage.put(*, bucket, fnm, binary, tenant_id=None)` (`image2id` binds `tenant_id` and calls
+`bucket=, fnm=, binary=`, `base64_image.py:122`, `artifact_enrichment.py:1487`) → `/objects/put` with
+`RecordObject(doc, kb, enrichment row id, bucket, key)` before the store (W7), so the
 object is in `fork_object_inventory` whether or not the group point is later written, and `PurgeDocument` removes it
 from the inventory (`purge.go:68-74`) as well as through the point's `display_img_id` (`imageRefs:142-157`). Window:
 after a remint, the old group's panel is unreferenced (the GC deletes the point, not the object) and stays in the
@@ -324,11 +421,15 @@ The fork re-queues at every settle poll with no backoff and no cap (`_resweep_ar
   backfill path, Q5), a gateway refusal (an admission gap: a bug, not a transient).
 - Crash window between the row create and the publish: the row is created with the plan verdict before
   `completeTask` and `published: false`; the publish happens after `completeTask` returned nil and sets
-  `published: true`. A bounded sweep beside `sweepForkPurges` (`fork_document.go:321-342`, same ticker) publishes
-  rows with `published: false` whose ingestion task is COMPLETED with the row's generation (a row whose generation
-  is no longer the task's, or whose task is not COMPLETED, is marked -1 "abandoned"), and re-publishes -1 rows with
-  `retry_count < max` and a retryable cause; batch 100 per pass (the fork's resweep batch, `constants.py:266`).
-  The sweep never calls plan mode (Q5); `stored == expected` (from the row) skips.
+  `published: true`. A bounded sweep beside `sweepForkPurges` (`fork_document.go:321-342`, same ticker) handles rows
+  with `published: false` by the ingestion task's state, read under the document's run lease:
+  - `status == COMPLETED` and `pipeline_log_id == row.generation` → publish (set `published: true`);
+  - `pipeline_log_id != row.generation` (a newer parse owns the document), or `status ∈ {FAILED, STOPPED}` (the
+    parse of this generation ended without completing) → -1 "abandoned";
+  - otherwise (`RUNNING`, or any non-terminal status, with the row's generation) → leave the row unpublished; this
+    is the live parse's own row in the window between its create (step 2a, task still RUNNING) and its publish.
+  The sweep also re-publishes -1 rows with `retry_count < max` and a retryable cause; batch 100 per pass (the fork's
+  resweep batch, `constants.py:266`). The sweep never calls plan mode (Q5); `stored == expected` (from the row) skips.
 
 ### Q9 Loader fields and EPUB
 
@@ -358,21 +459,25 @@ point, vector shape, id ∈ `TextChunkIDs`). Not a vendored change.
    and no longer refuses `artifact_enrichment`. Ranges run as today. `runForkDocument` → `docState.apply` →
    `completeTask` (`ingestion_service.go:913`).
 2. Enqueue, two halves. (a) Row create (Go, in `runForkDocument` after `runner.Run` returned, before
-   `docState.apply`/`completeTask`): if `enrichment.enabled` and the document's stored version ≠ `expected_version`:
-   create the ledger row (progress 0, digest, `retry_count 0`, `chunk_ids` JSON with generation = the ingestion
-   task's `PipelineLogID`, the profile's settings generation, the plan's verdict, `published false`); a duplicate id
-   is a no-op. (b) Publish (Go, after `completeTask` returned nil, `:917`): set `published true`, publish
-   `TaskMessage{row id, "fork_enrichment"}`. The publish is after the ingestion task is COMPLETED, so the handler's
-   claim check holds immediately; a crash between (a) and (b) leaves the sweep to publish (Q8). The backfill (config
-   PATCH, `TriggerEnrichmentBackfill`) re-plans once and does (a)+(b) for a COMPLETED task; the sweep does (b) only.
+   `docState.apply`/`completeTask`, while the ingestion task is still RUNNING): if `enrichment.enabled` and the
+   document's stored version ≠ `expected_version`: create the ledger row with id derived from (ingestion task id,
+   generation, digest, "enrich") (progress 0, digest, `retry_count 0`, `chunk_ids` JSON with generation = the ingestion
+   task's `PipelineLogID`, the profile's settings generation, the plan's verdict, `published false`); a duplicate of
+   that id is a no-op; a different digest for the same generation is a new row and marks the generation's older
+   live row -1 "superseded" (Q1). (b) Publish (Go, after `completeTask` returned nil, `:917`): set `published true`,
+   publish `TaskMessage{row id, "fork_enrichment"}`. The publish is after the ingestion task is COMPLETED, so the
+   handler's claim check holds immediately; a crash between (a) and (b) leaves the sweep to publish (Q8), and the sweep
+   leaves the row alone while the task is still RUNNING with this generation. The backfill (config PATCH,
+   `TriggerEnrichmentBackfill`) re-plans once and does (a)+(b) for a COMPLETED task; the sweep does (b) only.
 3. Claim (`handleAndExecute` branch): run lease → row read (progress must be 0 and `published`, or a retryable -1
    re-published by the sweep) → generation checks (Q4) → the enrichment ledger row's `progress` set to 0.01
    "enrichment started" (never `ingestion_task` or `document`).
 4. Run (`runForkEnrichment`): load doc/KB/tenant as `LoadFromIngestionTask` does; plan-equivalent inputs
    (`planConfigs` for `parser_config`/`kb_parser_config`); resolve models (`admitModels` for embedding and vision
    with `modelNeeds{vision: is_vision_enabled_for_doc}`, plus `Image2TextConfig` when `vlm_model` set); scroll
-   `TextChunkIDs`/`VisionPointIDs`, read inventory; tenant lock; settings fence; gateway with `Enrichment`; sidecar
-   call `fork-enrich.v1`; stop gateway.
+   `TextChunkIDs`/`VisionPointIDs` (payload `id`), read inventory; tenant lock; settings fence; gateway with
+   `Enrichment`; sidecar call `fork-enrich.v1` with the request of Q2 (`object_keys`, both batch sizes, `settings`:
+   the mode applies `install_adapters`, `set_engine_settings`, `docStoreConn` before the loader); stop gateway.
 5. Apply. During the call the gateway applied W1–W9 as they came (Go is the applier: every write is Go's forward of
    an admitted request, the stamp is Go's own UPDATE). The stamp route compares the sidecar's value with the row's
    `expected_version` and refuses a mismatch before writing (one check, no compensating write; the fork then raises
@@ -387,10 +492,12 @@ point, vector shape, id ∈ `TextChunkIDs`). Not a vendored change.
 | State | Trigger | Row | Document | Retry |
 |---|---|---|---|---|
 | stale | generation/COMPLETED/progress check fails at claim or inside the run (`run = "1"` served → fork abandons `:693`, `:718`, `:824`, `:889`) | -1 "abandoned: reparsed" | untouched (still DONE under its new run) | no; the new parse enqueues its own row |
-| lease unavailable | another holder (parse, purge, admission, enrichment) | none | untouched | broker redelivery (duplicate handling as `:521-523`) |
-| lease lost mid-run | renewal failed; gateway refuses further mutations, call cancelled | none (no terminal write, as `runTask:875-878`) | partial groups/stamps possible; the next run's GC and idempotent writes converge; the version is not stamped | redelivery |
+| superseded | the backfill creates a row with a new digest for the same generation (Q1), under the run lease | the generation's older live row -1 "superseded" | untouched | no; the new row carries the need |
+| lease unavailable | another holder (parse, purge, backfill create, enrichment) | none | untouched | broker redelivery (duplicate handling as `:521-523`) |
+| lease lost mid-run | `GatewayLease.renew()` 409 → the fork's `_EnrichmentLeaseLost` (`task_handler.py:732`) → `progress_cb(-1, "lost the document lock")` and a normal return (`:915-917`); the gateway refuses further mutations; or the call is cancelled by the lease context | none: Go decides by its lease context (`LeaseLost`/`held.Err()`), not by the sidecar's -1 or outcome string; the -1 the recorder saw is not a terminal row (as `runTask:875-878`) | partial groups/stamps possible; the next run's GC and idempotent writes converge; the version is not stamped | redelivery |
 | settings changed | `checkSettingsGeneration` | -1 "settings changed" | untouched | yes (retryable) |
 | gateway refusal | any W1–W9 refused | -1 "gateway refused: <reason>" | partial as above | no (admission gap → bug register / fix) |
+| heading-prefix rollback | flag off and a loaded chunk carries `heading_prefix_kwd` (`task_handler.py:865-867`): the fork re-upserts canonical ids (W10) | -1 "gateway refused: heading-prefix rollback" | groups and GC done, no stamp | no; the operator clears the markers or a later slice admits W10 (Q10). Not reachable on TCM |
 | backend failure | Qdrant/DB error inside a check or forward | -1 "backend: <text>" | partial as above | yes |
 | lane capped / model error | wrapper (Q6) → `ResidualVlmLaneError` | -1 "lane: <stats>" | deterministic groups written, GC done, no stamp (the fork's own path `:894-900`) | no; operator action then backfill/manual enqueue |
 | lane unresolvable model | `_resolve_adjudication_bundle` None with a model set (`:1156-1160`) | -1 "lane: unresolvable_model" | as above | no |
@@ -409,14 +516,18 @@ called on its path. A -1 enrichment row therefore cannot FAIL, zero or purge the
 
 ### 3.3 Idempotency
 
-- Row identity: one row per (document, generation); the digest `xxh64(doc:version)` changes with the expected
-  version (model pick, analysis bump), which the backfill treats as a new need (new row id includes the digest).
+- Row identity: one row per (document, generation, digest), the id derived from all three (Q1). The digest
+  `xxh64(doc:version)` changes with the expected version (model pick, analysis bump), which the backfill treats as a
+  new need: a new id, a new row, the generation's older live row superseded. A duplicate create of the same id is the
+  no-op; a same-generation digest change never is (pin P55).
 - The fork's run is idempotent by construction: group id = hash of ordered member keys (`:608`), insert is an upsert,
   stamps are set-payload merges, GC deletes only what is not in the keep set, the decisions cache is keyed by
   candidate content. A re-run after any partial state converges; this is why the kind has no compensation.
 - The stamp is written once per successful run; a duplicate delivery after a terminal row is acked at the claim.
-- The enqueue skips when `stored == expected` (fork skip #1) or a row for the generation is in flight (fork skip #2);
-  the fork's skip #3 (the lock) is the run lease at claim.
+- The enqueue skips when `stored == expected` (fork skip #1) or a row for the same (generation, digest) is in flight
+  (fork skip #2; a different digest supersedes, Q1); the fork's skip #3 (the lock) is the run lease at claim. The
+  backfill's create runs under the document's run lease (`HoldRunLease`, the lease the handler holds for a running
+  row), so a supersede never races a handler mid-run: the create waits for or refuses against the in-flight run.
 
 Cancellation: Go kills the sidecar process on context cancel; the gateway's `canceled` refuses in-flight mutations
 and `Stop` drains (as index mode). Member stamps already set cannot be undone by compensation; they are consistent
@@ -440,32 +551,36 @@ mutation-checked: the table names the mutation that must turn it red.
 | P3 | plan result | `artifact_heading_prefix_enabled` true | refused `artifact_heading_prefix` | remove the refusal |
 | P4 | enqueue | parse COMPLETED, enabled, stored version ≠ expected | row created (type, digest, pages, generation), message published | write digest of doc only |
 | P5 | enqueue | stored == expected | no row, no message | compare with `!=` inverted |
-| P6 | enqueue | in-flight row for the generation | no second row | drop the in-flight filter |
-| P7 | enqueue | `completeTask` error | row exists with `published false`, no message; the sweep does not publish it while the task is not COMPLETED, and marks it -1 "abandoned" once the task's `pipeline_log_id` differs | publish before `completeTask` |
+| P6 | enqueue | in-flight row for the same (generation, digest) | no second row | drop the in-flight filter |
+| P7 | enqueue | `completeTask` error | row exists with `published false`, no message; the sweep does not publish it while the task is not COMPLETED, and marks it -1 "abandoned" once the task is FAILED or its `pipeline_log_id` differs | publish before `completeTask` |
 | P8 | dispatch | message type `fork_enrichment` for a row with `task_type ''` | ack-skip, nothing runs | drop the type check |
 | P9 | claim | run lease held elsewhere | broker handle renewed, row untouched | ack instead of renew |
 | P10 | claim | `pipeline_log_id` ≠ row generation | row -1 "abandoned", no sidecar call, document untouched | skip the generation check |
 | P11 | claim | ingestion task FAILED | same as P10 | check only pipeline_log_id |
 | P12 | RC-45 | inject a -1 enrichment row for a COMPLETED fork document; run `sweepForkPurges`, `forkPurgeCandidates`, `SQLStore.Ledger`, then `PurgeDocument` of another document | document progress stays 1, `chunk_num` unchanged, points intact, not a candidate, not a ledger range; after a purge of THIS document the enrichment row is gone | widen `forkPurgeCandidates` to any `task_type` / narrow the purge delete back to `''` |
-| P13 | gateway W1 | group text point, members ⊂ doc, id = uuid5(gid) | admitted and journaled | compare point id to the raw gid |
+| P13 | gateway W1 | the fork's upsert body: payload `vision_scope_kwd: "group"`, `source_chunk_ids_kwd` ⊂ doc external ids, `available_int` number 1, `img_id ""`, extra keys `docnm_kwd`/`display_members_json`/`artifact_group_n`, HTTP id = uuid5(gid) | admitted and journaled, extras forwarded | compare HTTP point id to the raw gid |
+| P13a | gateway W1 | same body with `source_chunk_ids_kwd` holding the members' storage uuids instead of external ids | refused | compare the membership list through `visionStorageID` |
 | P14 | gateway W1 | a member id of another document | refused | drop the membership check |
 | P15 | gateway W1 | `display_img_id` naming an object not journaled by `/objects/put` | refused | admit any `<kb>-` prefix |
-| P16 | gateway W1 | `vision_scope` missing or `img_id` non-empty | refused | — (shape) |
+| P16 | gateway W1 | `vision_scope_kwd` missing; `vision_scope_kwd: "group"` under the r0 key name `vision_scope`; `img_id` non-empty; `available_int` the string `"1"` | refused, each | accept any key spelled `vision_scope*`; skip the `img_id` check; compare `available_int` as a string |
 | P17 | gateway W1 | same body on a canonical (index) attempt without `Enrichment` | refused "point id outside this attempt" (the existing path, unchanged) | take the enrichment branch when `Enrichment == nil` |
-| P18 | gateway W2 | vision group with `artifact_group_region_ids` ⊂ doc vision points, settings equal | admitted; settings gate called before body | region ids unchecked |
+| P18 | gateway W2 | vision group with `source_chunk_ids_kwd` ⊂ doc text ids, `artifact_group_region_ids` ⊂ doc vision external ids, vectors `vision_dense`+`vision_late`+`sparse` (+`vision_global`), settings equal | admitted; settings gate called before body | region ids unchecked |
+| P18a | gateway W2 | `artifact_group_region_ids` given as storage uuids | refused | compare region ids through `visionStorageID` |
+| P18b | gateway W2 | vector map without `sparse`; with an extra `foo` vector | refused, each | allow any key set with dense+late present |
 | P19 | gateway W2 | settings snapshot differs | refused by the fence, no body evidence recorded | `settingsBeforeBody` false |
-| P20 | gateway W3/W4 | delete of ids whose payload is `doc_id == attempt, vision_scope group` | admitted | skip the retrieve |
+| P20 | gateway W3/W4 | delete of ids whose payload is `doc_id == attempt, vision_scope_kwd group` (points named by storage uuid) | admitted | skip the retrieve |
 | P21 | gateway W3/W4 | delete of a tier0 chunk id of the same document | refused | admit any id of the document |
-| P22 | gateway W3/W4 | delete of another document's group id | refused | compare `vision_scope` only |
-| P23 | gateway W5 | payload set `{artifact_group_id: journaled gid, artifact_group_ord: 0}` on a doc chunk | admitted | admit a non-journaled gid |
+| P22 | gateway W3/W4 | delete of another document's group id | refused | compare `vision_scope_kwd` only |
+| P23 | gateway W5 | payload set `{points: [uuid5(member)], payload: {artifact_group_id: journaled gid, artifact_group_ord: 0}}` on a doc chunk | admitted | admit a non-journaled gid |
+| P23a | gateway W5 | `points` holding the member's external xxh64 id | refused | compare `points` against the external set |
 | P24 | gateway W5 | an extra key (`artifact_group_kind`) | refused | allow superset |
-| P25 | gateway W6 | payload delete of exactly the two keys on a doc chunk | admitted; a third key refused | — |
+| P25 | gateway W6 | payload delete `{points: [uuid5(member)], keys: [artifact_group_id, artifact_group_ord]}` on a doc chunk; the same with a third key; the same on another document's chunk | admitted / refused / refused | allow superset keys; drop the membership check |
 | P26 | gateway W7 | `/objects/put` key `<gid>.display.v3` bucket kb | inventory row written before the store (fake store fails → inventory present, as `TestRunnerStoresNoObjectItCouldNotInventory`) | put before record |
 | P27 | gateway W7 | key `foo.jpg` | refused; attempt outcome not `done` | admit any key |
-| P28 | gateway reads | `POST /collections/<c>/points` (retrieve) on text and vision | forwarded | — |
+| P28 | gateway reads | `POST /collections/<c>/points` (retrieve) on text and vision; the same on a canonical attempt without `Enrichment`; the same on a `DryRun` attempt | forwarded / refused / forwarded (a read) | forward retrieve for every attempt kind |
 | P29 | gateway W8 | `PUT /enrichment/version` with the row's expected version and current generation; then with a changed `pipeline_log_id`; then with another version string | written / refused, column unchanged / refused, column unchanged | drop the generation re-check; drop the value comparison |
-| P30 | gateway W9 | decisions PUT/GET with `VLM` set; without `VLM` | stored/returned; 403 | — |
-| P31 | gateway W11 | `PUT .../index` for `artifact_group_kind` keyword | admitted (existing) | — |
+| P30 | gateway W9 | decisions PUT `{decision: abstain, ids: null}` then GET; PUT `{merge, ids: [a,b]}` then GET; PUT without `VLM`; PUT with a 15-hex field | stored and returned with `ids` null / stored and returned / 403 / refused | require a list for `ids`; skip the `VLM == nil` check; drop the field pattern |
+| P31 | gateway W11 | `PUT .../index` for `artifact_group_kind` keyword on an `Enrichment` attempt; the same for `foo_kwd` | admitted (existing) / refused | admit any field name on an enrichment attempt |
 | P32 | handler result | `outcome done` while the gateway recorded no stamp write | row -1 "stamp mismatch" | skip cross-check |
 | P32a | plan/enrich reader | `vision_for_doc` true with `vision_model_config` null (and the converse) | `BoundaryError("vision_inputs")` before any work | resolve vision on `plan.Vision` |
 | P33 | handler result | `outcome lane_failed` | row -1, `retry_count` unchanged, no re-publish | retry on lane failure |
@@ -473,24 +588,35 @@ mutation-checked: the table names the mutation that must turn it red.
 | P35 | `resetDocumentForRun` | document with a stamped version | version `""` after the reset UPDATE | drop the column from the update map |
 | P36 | copier | production document row with a version | dropped, manifest text names the reason | copy it |
 | P37 | `Image2TextConfig` | TCM VLM tenant_model id (image2text bit), a chat-only id, a vision_retrieval id | config / refused / refused | reuse `ChatConfig` |
-| P38 | sidecar mode (pytest) | request shape: missing `vlm_model_config` with `vlm_call_cap` > 0; `vision_model_config` present while the task's vision is off | `BoundaryError` by name | — |
-| P39 | sidecar adapters (lab unittest) | `GatewayLease.renew()` on 409 | `_EnrichmentLeaseLost` path: -1 "lost the document lock", no stamp request | renew always True |
-| P40 | sidecar adapters | `get_by_id` served `run "1"` before GC | fork abandons `:824`, no delete requests, no stamp | — |
+| P38 | sidecar mode (pytest) | request shape: missing `vlm_model_config` with `vlm_call_cap` > 0; `vision_model_config` present while the task's vision is off; request without `object_keys` / `embedding_batch_size` / `doc_bulk_size` | `BoundaryError` by name, before any installer | accept the request without the field (the KeyError then comes from `install_adapters`, a different error) |
+| P39 | sidecar adapters (lab unittest) | `GatewayLease.renew()` on 409 inside `cancel_check` | `_EnrichmentLeaseLost` path: -1 "lost the document lock", no stamp request, `outcome lease_lost`, `GatewayLease.lost` true | renew always True |
+| P40 | sidecar adapters | `get_by_id` served `run "1"` before GC | fork abandons `:824`, no delete requests, no stamp, `outcome abandoned` | serve `run "3"` unconditionally |
 | P41 | VLM wrapper | 5 candidates, cap 3, all answered `merge` by the stub | 3 calls, 2 `error`, `ResidualVlmLaneError`, groups written, no stamp, `stats.stopped_at_cap true` | cap off-by-one |
 | P42 | VLM wrapper | candidate 2 answers `**ERROR**` | calls stop after 2, lane failed | continue after error |
-| P43 | VLM wrapper | 3 candidates with 2 settled decisions in the store | 1 call, `reused 2` | count reused as calls |
-| P44 | overflow parity | the same 5-candidate shape through the fork's `max_calls=3` (control) | the fork stamps (documents the pre-existing truncation the wrapper replaces) | — |
-| P45 | `vlm_dry_run` | TCM-shaped fixture document | `stats.vlm.candidates` returned, zero model calls, zero mutations at the fake gateway | dry run still writes |
-| P46 | EPUB (Q9) | chunks without ordinals | 0 groups, stamp requested, warning text | — |
-| P47 | `EnrichStorage` | `obj_exist` on an inventoried key / not inventoried; `get` outside inventory; `put` with `delete` | True / False; denied; denied | — |
-| P48 | egress | request with/without VLM slot | endpoint list includes/excludes the VLM pair | — |
-| P49 | existing index path | the full `forkindex` and `forkrun` suites | green, unchanged behaviour of canonical, TOC and vision unit checks | — |
+| P43 | VLM wrapper + store | 3 candidates with 2 settled decisions in the store | 1 call, `reused 2` (counted by `GatewayDecisionStore.get`) | count reused as calls |
+| P44 | overflow parity (control, not a pin) | the same 5-candidate shape through the fork's `max_calls=3` | the fork stamps (documents the pre-existing truncation the wrapper replaces) | none: a control run that records the fork's behaviour |
+| P45 | `vlm_dry_run` | TCM-shaped fixture document | `outcome dry_run`, `stats.vlm.candidates` returned, zero model calls, `_run_artifact_enrichment` never entered (spy), zero mutations at the fake gateway, which also refuses a probe `PUT .../points` on the `DryRun` attempt | route the dry run through the handler with a patched adjudicator (r0's shape): the spy fires and a write reaches the gateway |
+| P46 | EPUB (Q9) | chunks without ordinals | 0 groups, stamp requested, warning text | treat an unplaced chunk as a singleton group |
+| P47 | `EnrichStorage` | `obj_exist(bucket=, filename=)` on an inventoried key / not inventoried; `img_id_exists("<kb>-<key>", partial(obj_exist))` on the same; `get(bucket=, fnm=)` outside inventory; `put(bucket=, fnm="<gid>.display.v3", binary=, tenant_id=scope)` / with another `tenant_id` / key `foo.jpg`; `delete` | True / False; True / False; denied; True / denied / denied; denied | name the parameter `fnm` on `obj_exist` (the fork's `filename=` then TypeErrors into False → P47's True cell goes red) |
+| P48 | egress | request with/without VLM slot; dry run | endpoint list includes/excludes the VLM pair; dry run allows the gateway only | always include the VLM pair |
+| P49 | existing index path | the full `forkindex` and `forkrun` suites | green, unchanged behaviour of canonical, TOC and vision unit checks | set `Enrichment` on an index attempt in the gateway constructor (P17 and the canonical upsert tests go red) |
+| P50 | gateway W1 | membership key spelled `source_chunk_ids` (no `_kwd`) with a valid list | refused "source_chunk_ids_kwd missing" | accept either key |
+| P51 | sidecar mode | request with `vision_model_config` set, groups present, the fake vision endpoint | `set_engine_settings` ran before the loader (spy: `settings.DOC_ENGINE_QDRANT` true at the loader call) and `build_and_index_vision_groups` is reached (vision upsert at the fake gateway) | drop the `set_engine_settings` call (the handler raises `vision runtime unavailable` at `:809`) |
+| P52 | sidecar mode | request fields | `install_adapters` received `embedding_batch_size`, `doc_bulk_size`, `object_keys` (settings `EMBEDDING_BATCH_SIZE`/`DOC_BULK_SIZE` set; index `Storage.allowed` built) before `EnrichStorage` replaces it | drop one field from the request builder (Go side: the request golden; sidecar: `BoundaryError`) |
+| P53 | sidecar mode | `vlm_dry_run` true | `settings.docStoreConn` assigned before the loader (the loader scroll reaches the fake gateway) | assign `docStoreConn` only on the handler path |
+| P54 | handler (Go) | vision-on document with groups, scripted sidecar | the request carries `settings.qdrant` and `vision_model_config`; the result's `vision_written > 0` | send `vision_model_config` null when `vision_for_doc` is true |
+| P55 | enqueue | same generation, the stored verdict's expected version changed (model picked) | a second row with a new id and digest; the first row -1 "superseded"; one live row | derive the id without the digest |
+| P56 | sweep | unpublished row whose ingestion task is RUNNING with the row's generation | row untouched (`published false`, progress 0) | abandon any non-COMPLETED task |
+| P57 | gateway W8 + sidecar | the column already equals the stamp (crash after the UPDATE, redelivery); GET serves `artifact_enrichment_version` | `PUT /enrichment/version` returns 0 rows-changed; the fork's `:905-913` branch passes; progress 1 reported; `outcome done` | drop `artifact_enrichment_version` from the GET body (the fork raises at `:913`) |
+| P58 | handler (Go) | the run lease context cancelled mid-call; the sidecar returns `outcome lease_lost` (and, in a second case, returns `outcome done` after the lease was lost) | no terminal row in either case; message left for redelivery | write the terminal row from the sidecar's outcome string |
+| P59 | sidecar + gateway | flag off, one loaded chunk with `heading_prefix_kwd` | the fork enters `reembed_heading_prefixes_for_doc` (`:865-867`); the gateway refuses the canonical-id upsert; row -1 "gateway refused: heading-prefix rollback" | admit a `PUT .../points` of an id ∈ `TextChunkIDs` on an enrichment attempt |
 
 ### 4.2 Mutation checks
 
 Each Go pin is run once against the listed mutation (a temporary edit in the worktree, reverted) and must fail; the
-review brief requires the mutation log per pin. For the gateway, the mutation set also includes "return nil from the
-enrichment branch" (every W pin must go red) and "set `Enrichment` on an index attempt" (P17/P49 must go red).
+review brief requires the mutation log per pin. Every cell names its mutation; P44 is a control run (the fork's own
+behaviour, recorded, no mutation). For the gateway, the mutation set also includes "return nil from the enrichment
+branch" (every W pin must go red) and "set `Enrichment` on an index attempt" (P17/P49 must go red).
 
 ### 4.3 Scripted VLM responses
 
@@ -506,7 +632,7 @@ A0 Preconditions. Lab deploy of the slice (ingestor + sidecar image), `fork_side
 
 A1 Throwaway dataset, no VLM. Create a fork-profile dataset with `artifact_enrichment_enabled` true, no VLM model,
 vision off; upload one TCM PDF with figures/tables and one EPUB; parse. Expect: parse COMPLETED → enrichment row 1
-for both; PDF: groups > 0 in the text collection (`vision_scope group`, `doc_id`), member stamps on the listed
+for both; PDF: groups > 0 in the text collection (`vision_scope_kwd group`, `doc_id`), member stamps on the listed
 members only, panels present as inventory rows and objects; EPUB: 0 groups, stamped. Retrieval smoke on the dataset:
 group points excluded from candidates (`_exclude_group_points`, `search.py:1165`) and `annotate_group_displays`
 hydrates a cited member's group. Delete the PDF: panels, group points and the enrichment row gone. Re-parse the
@@ -575,6 +701,11 @@ Risks, with their class
 - R11 (scope) `DocumentListItem`/web do not show the enrichment state; operators read the ledger row. Deferred.
 - R12 (pre-existing, lab) `TriggerEnrichmentBackfill` logged a deferral; it now enqueues. The PATCH route's
   behaviour otherwise unchanged; the backfill decision function is the already-golden-tested `EnrichmentBackfill`.
+- R13 (stated non-check) W2 admits `vision_global` as optional without tying it to `vision_search_stages`: the
+  settings snapshot does not carry the stage (`visionSettingKeys`), the existing unit rule is the same, and a vector
+  the collection schema lacks fails at Qdrant. Widening the snapshot is a separate settings-fence change, not this slice.
+- R14 (new) Cap 0 lets a document whose candidates are all settled in the decisions table stamp without a call; that
+  is the store's purpose (reuse), and the acceptance estimate subtracts settled decisions for the same reason.
 
 What the review should check first: the W-table against `_run_artifact_enrichment` line by line (one missing shape
 fails every TCM document), the three `task` readers (P12), the stamp route's generation re-check (P29), and the
