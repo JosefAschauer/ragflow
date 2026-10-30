@@ -1352,9 +1352,12 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - **Applied 2026-10-30 07:43 UTC (operator OK):** keyword payload indexes on the three fields in
     `ragflow_18ae692a25c011f0b40b0242ac140007`, built online, collection green. Script: session scratchpad
     `qdrant_owner_indexes.py`.
-  - **Fork fix (open):** add the three fields to invariant 200's text-collection index list, and to
-    `ensure_qdrant_filter_indexes.py` for the other tenants' collections. Pin: the created collection carries them.
-  - **Production status:** indexes applied on the main tenant; code fix open.
+  - **Fork fix (DONE, fork `3269f0be9`, 2026-10-30):** the three fields are in `TEXT_FILTER_INDEX_FIELDS`, which
+    also feeds `ensure_qdrant_filter_indexes.py`. The pin and 3 mutants are in place, and Grok asked for no code
+    change. The script's dry run on production reports every collection `complete`.
+  - **Lab:** the re-vendor must widen the Go gateway `checkPayloadIndex` to the new fields.
+  - **Production status:** indexes applied on the main tenant; the code goes live with the next restart, and
+    nothing in production waits on it.
 - **RC-41 (observed 2026-10-29; production):** a parse task cancelled while its window was encoding keeps its row at
   progress 0.95. Nothing settles it, so the document can never be re-parsed.
   - **Where:** the row froze just after "Docling Parsing done / Generate N chunks" when the encoder failed (RC-39) and
@@ -1366,9 +1369,15 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - **Workaround applied 2026-10-29:** `TaskService.settle_stalled_task` (the reaper's own settle) on each row. The
     settle loop then cleaned both documents (slowly, RC-40).
   - **Also observed:** the stop endpoint turned a RUNNING document into CANCEL. It was cleaned the same way.
-  - **Fork fix (open):** settle the task row to -1 on the cancel path that acks the message. Pin: a task cancelled
-    after its parse stage ends terminal, and its document becomes re-parsable.
-  - **Production status:** open (workaround applied to the two rows).
+  - **Fork fix (DONE, fork `3269f0be9`, invariant 209, 2026-10-30; NOT deployed):** `handle_task`'s cancel branch
+    calls `settle_stalled_task(..., append=True)`. The settle is gated on `0 <= p < 1` and wrapped, so the ack
+    still runs.
+    - 13 pins and 5 mutants.
+    - Fable verification (SQLite probe): a CANCEL document whose rows are all -1 is purged, and the parse endpoint
+      then accepts it.
+    - Grok: commit, hold the restart.
+  - **Production status:** code committed, NOT live. **Do not restart to deploy it before RC-45 lands.**
+  - **Lab:** `task_executor.py` and `task_service.py` are vendored, so the re-vendor covers RC-41 after RC-45.
 - **RC-42 (observed 2026-10-30, the post-B2 TCM visual-graph rebuild; production; not fixed):** the visual-graph
   text kNN (stage 6a) fails whole batches on chunk rows that have no `dense` vector, so the build aborts.
   - **Where:** `rag/visual_graph.py:520-560`. 6a scrolls the dataset's text chunks with `chunk_filter`, then
@@ -1405,3 +1414,18 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   task meets the dead run's per-document lock (`timeout=1800`, `task_handler.py:707-709`) and ends at -1 with
   "another run holds this doc". That reason is false: nothing holds it.
   - Fix: an honest skip reason (lease left by a dead run), or a lease owner check.
+- **RC-45 (found 2026-10-30, RC-41 verification; both; pre-existing; not fixed):** `DocumentService._sync_progress`
+  counts a per-document RAPTOR (non-ingestion) -1 row as `bad`. A document whose ingestion rows are all 1.0 then ends
+  FAIL, and `_purge_document_chunks` wipes its parsed chunks.
+  - **Where:** fork `api/db/services/document_service.py` ~1591-1657. Only `artifact_enrichment` rows are excluded
+    from the settle set. `TaskService.update_progress` and `cancel_non_ingestion_tasks_of` both say a failed or
+    cancelled additive task must not FAIL or wipe the parsed document.
+  - **Evidence:** in-memory SQLite probe, Fable verification of RC-41:
+    - a RUNNING document with parse rows at 1.0 and a RAPTOR row at -1 ends `run=FAIL`, purged, rows deleted;
+    - the old shape, with the RAPTOR row at 0.5, stays stranded instead.
+  - **Reach:** today through `set_progress(-1)` on RAPTOR (a callback after the cancel flag, or a hard failure).
+    RC-41 adds RAPTOR cancels raised directly (`raptor.py` ~203-208).
+  - **Fork fix (open):** shape-table design first: fork `docs/develop/audits/prodbug_round4_20261025/design_RC45.md`.
+  - **Lab:** a hard input to the lab's enrichment design: a follow-up row's -1 must never FAIL or purge the parsed
+    document.
+  - **Production status:** open; RC-41 must not go live before it.
