@@ -233,7 +233,7 @@ func (g *Gateway) checkGroupPoint(point map[string]any, vision bool) error {
 		return errors.New("group point: display_img_id missing")
 	}
 	if display != "" {
-		if err := g.checkDisplayImage(display); err != nil {
+		if err := g.checkDisplayImage(gid, display); err != nil {
 			return err
 		}
 	}
@@ -257,12 +257,13 @@ func (g *Gateway) checkGroupPoint(point map[string]any, vision bool) error {
 	return nil
 }
 
-// checkDisplayImage requires a group's display_img_id to be <kb_id>-<key> of a
-// panel this attempt stored through /objects/put.
-func (g *Gateway) checkDisplayImage(display string) error {
-	key, ok := strings.CutPrefix(display, g.attempt.KBID+"-")
-	if !ok || !displayKey.MatchString(key) {
-		return errors.New("group point: display_img_id is not <kb_id>-<gid>.display.v3")
+// checkDisplayImage requires a group's display_img_id to be <kb_id>-<gid>.display.v3
+// of this very group (_stitch_group_display puts the panel under the gid's key)
+// and the panel to have been stored by this attempt through /objects/put.
+func (g *Gateway) checkDisplayImage(gid, display string) error {
+	key := gid + ".display.v3"
+	if display != g.attempt.KBID+"-"+key {
+		return errors.New("group point: display_img_id is not <kb_id>-<gid>.display.v3 of this group")
 	}
 	g.mu.Lock()
 	_, stored := g.putStored[[2]string{g.attempt.KBID, key}]

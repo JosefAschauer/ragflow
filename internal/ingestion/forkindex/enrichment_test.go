@@ -326,13 +326,21 @@ func TestEnrichmentDisplayPanel(t *testing.T) {
 		if code, resp := h.request(t, http.MethodPut, textPointsPath, body); code != 200 {
 			t.Fatalf("group with its panel = %d %s", code, resp)
 		}
+		// _stitch_group_display puts the panel under the group's own gid: another
+		// group may not name it, even though this attempt stored it.
 		other := upsertBody(t, groupPoint(t, groupB, []string{member2}, func(p map[string]any) { payloadOf(p)["display_img_id"] = "kb1-" + key }))
-		if code, _ := h.request(t, http.MethodPut, textPointsPath, other); code != 200 {
-			// The fork binds the panel key to the gid; the gateway binds it to the put set only.
-			t.Fatalf("group naming another stored panel = %d", code)
+		if code, _ := h.request(t, http.MethodPut, textPointsPath, other); code/100 == 2 {
+			t.Fatal("group naming another group's panel admitted")
 		}
-		if code, _ := h.request(t, http.MethodPut, textPointsPath, upsertBody(t, groupPoint(t, groupB, []string{member2}, func(p map[string]any) { payloadOf(p)["display_img_id"] = "kb2-" + key }))); code/100 == 2 {
+		if !strings.Contains(h.refusal(), "of this group") {
+			t.Fatalf("refusal %q", h.refusal())
+		}
+		if code, _ := h.request(t, http.MethodPut, textPointsPath, upsertBody(t, groupPoint(t, groupA, []string{member1}, func(p map[string]any) { payloadOf(p)["display_img_id"] = "kb2-" + key }))); code/100 == 2 {
 			t.Fatal("display image of another dataset admitted")
+		}
+		// A re-upsert of the same group (the fork's insert retry) still names its panel.
+		if code, _ := h.request(t, http.MethodPut, textPointsPath, body); code != 200 {
+			t.Fatalf("re-upsert = %d", code)
 		}
 	})
 	t.Run("journaled before store", func(t *testing.T) {
@@ -344,14 +352,21 @@ func TestEnrichmentDisplayPanel(t *testing.T) {
 		if len(h.puts) != 1 {
 			t.Fatalf("store called %d times", len(h.puts))
 		}
+		// The journal (the coordinator's inventory row precedes the store the same
+		// way) holds the key although the store failed; it is never in putStored.
+		h.gateway.mu.Lock()
+		_, journaled := h.gateway.putJournal[[2]string{"kb1", key}]
+		_, stored := h.gateway.putStored[[2]string{"kb1", key}]
+		h.gateway.mu.Unlock()
+		if !journaled || stored {
+			t.Fatalf("journaled %v, stored %v", journaled, stored)
+		}
+		// This kind has no compensation (design §3): Compensate refuses and removes nothing.
 		if err := h.gateway.Stop(context.Background()); err != nil {
 			t.Fatal(err)
 		}
-		if err := h.gateway.Compensate(context.Background()); err != nil {
-			t.Fatal(err)
-		}
-		if !contains(h.removed, "kb1/"+key) {
-			t.Fatalf("a put that may have stored the panel was not compensated: %v", h.removed)
+		if err := h.gateway.Compensate(context.Background()); err == nil || len(h.removed) != 0 {
+			t.Fatalf("compensation of an enrichment attempt: err %v, removed %v", err, h.removed)
 		}
 	})
 	t.Run("foreign key", func(t *testing.T) {
@@ -1055,8 +1070,8 @@ func TestEnrichmentDryRunChoke(t *testing.T) {
 	if err := h.gateway.Stop(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if err := h.gateway.Compensate(context.Background()); err != nil || len(h.removed) != 0 {
-		t.Fatalf("compensation after a dry run: %v, removed %v", err, h.removed)
+	if err := h.gateway.Compensate(context.Background()); err == nil || len(h.removed) != 0 {
+		t.Fatalf("compensation after a dry run: err %v, removed %v", err, h.removed)
 	}
 	// The loader's and discovery's reads.
 	reads := map[string][3]any{

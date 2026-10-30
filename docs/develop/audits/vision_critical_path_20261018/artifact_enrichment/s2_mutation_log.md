@@ -21,7 +21,8 @@ ten check functions are in-package and no test calls one directly (grepped `chec
 | P13 | `checkUpsert` → `checkGroupPoint` (text) | fork W1 body: `vision_scope_kwd: group`, members ⊂ `TextChunkIDs`, `available_int` 1, `img_id ""`, extras, id = uuid5(gid) | 200, forwarded byte-for-byte, journaled | `TestEnrichmentGroupUpsert/admitted` |
 | P13a | same | members as storage uuids | refused | `/members as storage ids` |
 | P14 | same | a member outside `TextChunkIDs` | refused | `/foreign member` |
-| P15 | same | `display_img_id` naming an object not put / put by this attempt | refused / admitted | `TestEnrichmentDisplayImage` |
+| P15 | same | `display_img_id` naming an object not put / the group's own panel put by this attempt / another group's stored panel / another dataset's | refused / admitted / refused / refused | `TestEnrichmentDisplayPanel` |
+| new | `Compensate` | an enrichment attempt (after a failed panel put; after a dry run) | error, nothing removed; the failed put is in `putJournal`, not `putStored` | `TestEnrichmentDisplayPanel/journaled before store`, `TestEnrichmentDryRunChoke` |
 | P16 | same | `vision_scope_kwd` missing; `vision_scope` key; `img_id` non-empty; `available_int` `"1"` | refused each | `/scope missing`, `/r0 scope key`, `/img_id set`, `/available string` |
 | P17 | `checkUpsert` canonical attempt | W1 body without `Enrichment` | refused "point id outside this attempt" | `TestEnrichmentBodyOnIndexAttemptRefused` |
 | P50 | same | key `source_chunk_ids` (no `_kwd`) | refused naming `source_chunk_ids_kwd` | `/members key without _kwd` |
@@ -70,7 +71,8 @@ scope. Index attempts (`Enrichment == nil`) never reach the choke.
 Run 2026-10-30/31 through `docker/go-lab-test.sh ./internal/ingestion/forkindex/... -v` (the builder image; the host has
 no native libs), one exact-string mutation at a time, file restored after each run (driver: session scratchpad
 `mutate.py` + `mutations.json`). Baseline: 553 tests run, 553 pass. 45 mutants, 45 killed (one pin was strengthened
-after a first survival, see the last row). Each row: the mutation, the pins that went red.
+after a first survival, see the last row); the follow-up commit added two mutants, both killed (47/47). Each row: the
+mutation, the pins that went red.
 
 | Mutant (cell) | Edit | Killed by |
 |---|---|---|
@@ -78,6 +80,8 @@ after a first survival, see the last row). Each row: the mutation, the pins that
 | P13a | accept members through `visionStorageID` | `/members as storage ids` |
 | P14 | drop the membership check | `/foreign member`, `/members as storage ids`, vision `/member outside` |
 | P15 | admit any `<kb>-` prefixed display id | `TestEnrichmentDisplayPanel/group naming an unstored panel refused` |
+| P15b (follow-up `a49d4f545`+1) | bind the panel to the key pattern only, not to the group's gid | `TestEnrichmentDisplayPanel/stored panel then group admitted` (another group naming a stored panel) |
+| new (follow-up) | `Compensate` runs on an enrichment attempt | `TestEnrichmentDisplayPanel/journaled before store`, `TestEnrichmentDryRunChoke` |
 | P16a | accept `vision_scope` or a missing key | `/scope missing`, `/r0 scope key` |
 | P16b | skip the `img_id` check | `/img_id set`, `/img_id missing` |
 | P16c | compare `available_int` as a string | `/available string` |
@@ -134,10 +138,18 @@ Each chosen to match the fork code where the design was silent or looser; none c
 2. The group point's payload `id` must match `^[0-9a-f]{16}$` (the fork's xxh64 hexdigest, `artifact_enrichment.py:608`);
    Q3 says only that the gid is not recomputed. A chunk id ∈ `TextChunkIDs` is refused by name first ("heading-prefix
    rollback", W10/P59).
-3. `display_img_id` is bound to `putStored` (a panel put the coordinator confirmed), not `putJournal`: `image2id` sets
-   `img_id` only after a successful put (`base64_image.py`), and `checkStoredImage` uses the same set. The gateway binds
-   the panel to the put set, not to the gid (the fork's key is `<gid>.display.v3`, but a group may legitimately be
-   re-upserted after a panel put under a retry; the key pattern plus bucket scope is the admission).
+3. `display_img_id` must be exactly `<kb_id>-<gid>.display.v3` of the group itself (`_stitch_group_display(gid, …)` puts
+   the panel under the gid's key, `artifact_enrichment.py:1486`; `image2id` sets `img_id = f"{bucket}-{objname}"`,
+   `base64_image.py:140`) and the panel must be in `putStored` (a put the coordinator confirmed), not merely `putJournal`:
+   `image2id` sets `img_id` only after a successful put, and `checkStoredImage` uses the same set. The design's "an object
+   this attempt's `/objects/put` journaled" is narrowed to the group's own key (a re-upsert of the same group still names
+   its own panel; another group never does in the fork).
+3a. `Compensate` refuses an enrichment attempt (design §3: no compensation for this kind; its run converges by
+   re-running). The journal still exists for the W3/W5 checks and the audit log. S4 must not call `Compensate` on this
+   kind by the index-path pattern; the error makes that loud.
+3b. Checked, no gap: the vision writer's `retrieve_vision_vectors` reads from `vision_index_name(tenant_id, kb_id)`
+   (`artifact_enrichment.py:1715`, `:1733`), the kb-scoped collection the attempt admits, never the legacy tenant-wide
+   `ragflow_<tenant>_vision` (which the gateway refuses as a foreign collection).
 4. Stamp route status codes: a value that differs from the expected version or fails the pattern is 403 (a verdict, recorded
    as the attempt's refusal); a document that is no longer current (reparsed, STOPPED, FAILED, progress ≠ 1) is 409, like
    the lost lease: not a verdict on the request, so not recorded as a refusal. The fork raises either way
