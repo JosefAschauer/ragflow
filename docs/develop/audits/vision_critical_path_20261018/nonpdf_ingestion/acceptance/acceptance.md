@@ -37,6 +37,6 @@ stored config was checked before upload.
 
 - Images are stored (`img_id`) for (a) and (b) as well; only the vision step is gated, as in the fork.
 - Not covered: the all-images-fail and no-image-chunk cells (unit tier I3 and its sibling), the 2,048-object lab gap.
-- Observed, not investigated: a dataset created without `raptor`/`graphrag` gets `use_raptor`/`use_graphrag` true
-  in `fork_parser_config`. Whether that is the fork's create default or a lab defect, and whether such a dataset's
-  parse is refused by the `raptor` stage refusal, is unchecked.
+- `use_raptor`/`use_graphrag` true is the fork's create default and not a parse-time gate (operator 2026-10-30:
+  indexing never autoruns; it is started from the dataset's files view). The plan refusal reads `raptor.do_raptor`
+  (`canonical_plan.py`). Run 1's gate was stricter than needed.

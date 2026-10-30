@@ -268,7 +268,7 @@ throwaway `ingest-check` datasets, one two-chapter, two-figure EPUB each, no LLM
 `vision_adaptive_scope` false both COMPLETED text-only (4 chunks, 0 vision points, no refusal); with the flag on,
 COMPLETED with 3 region points = the 3 chunks carrying `img_id`, and retrieval returned them as the top 3
 (`vision_scope: region`). Datasets, points, vision collections and the temporary token deleted (22 PASS, 0 FAIL).
-Observed, unchecked: a create without `raptor`/`graphrag` stores `use_raptor`/`use_graphrag` true.
+`use_raptor`/`use_graphrag` true on create is the fork's default and not a parse gate (indexing is started by hand).
 
 **EPUB ingestion deployed 2026-10-30 16:11 UTC** (merge `80c81b6a5` of `lab/epub`; enumeration, design and reviews in
 `audits/vision_critical_path_20261018/nonpdf_ingestion/`: enumeration r1 READY WITH FIXES, design r1 SHIP WITH FIXES,
