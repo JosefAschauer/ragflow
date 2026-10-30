@@ -206,7 +206,7 @@ func (d *DatasetService) forkEmbeddingCheck(ctx context.Context, datasetID, requ
 		return checkRaised(false)
 	}
 	frame := &route.EmbeddingCheckFrame{Type: "embedding_check", RequestID: forkCheckRequestID(),
-		KB: route.EmbeddingCheckKB{ID: kb.ID, TenantID: kb.TenantID}, Model: model.Config, Samples: samples}
+		KB: route.EmbeddingCheckKB{ID: kb.ID, TenantID: kb.TenantID}, EmbdID: embdID, Model: model.Config, Samples: samples}
 	answer, err := d.forkCheck.worker.EmbeddingCheck(ctx, frame)
 	switch {
 	case errors.Is(err, route.ErrCheckFrameSize):

@@ -19,11 +19,13 @@ import (
 
 // EmbeddingCheckFrame is the embedding_check frame (QUERY.md).
 type EmbeddingCheckFrame struct {
-	Type      string                 `json:"type"`
-	RequestID string                 `json:"request_id"`
-	KB        EmbeddingCheckKB       `json:"kb"`
-	Model     ModelConfig            `json:"model"`
-	Samples   []EmbeddingCheckSample `json:"samples"`
+	Type      string           `json:"type"`
+	RequestID string           `json:"request_id"`
+	KB        EmbeddingCheckKB `json:"kb"`
+	// EmbdID is the candidate as the request names it: the summary's model.
+	EmbdID  string                 `json:"embd_id"`
+	Model   ModelConfig            `json:"model"`
+	Samples []EmbeddingCheckSample `json:"samples"`
 }
 
 // EmbeddingCheckKB is the dataset the check runs for: LLMBundle's tenant and

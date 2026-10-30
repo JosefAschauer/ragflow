@@ -222,7 +222,7 @@ func TestForkSamplerBuildsTheForksSampleDicts(t *testing.T) {
 	}
 	delete(frame, "request_id")
 	var want map[string]any
-	_ = json.Unmarshal([]byte(`{"type":"embedding_check","kb":{"id":"kb-f","tenant_id":"tenant-1"},
+	_ = json.Unmarshal([]byte(`{"type":"embedding_check","kb":{"id":"kb-f","tenant_id":"tenant-1"},"embd_id":"`+checkRef+`",
 		"model":{"llm_factory":"HuggingFace","llm_name":"jina-embeddings-v4","model_type":"embedding",
 		  "api_base":"http://model-egress:18080","max_tokens":8192,"profile":null,"runtime_model_name":"jina-embeddings-v4"},
 		"samples":[
