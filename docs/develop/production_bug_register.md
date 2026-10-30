@@ -1320,3 +1320,36 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - **Production fix (open):** release Docling's models after a parse, or give the parse executor its own GPU memory
     budget. Pin: VRAM after a Docling parse returns to its level before the parse.
   - **Production status:** open (workaround in use).
+- **RC-40 (observed 2026-10-29/30 during the inv-208 re-parses; production):** the failed-parse cleanup scrolls the
+  main collection on owner fields that have no payload index. It times out and stalls the server's settle loop.
+  - **Where:** `DocumentService.detach_document_qdrant_ownership` (`api/db/services/document_service.py:948-1000`),
+    called by `_purge_document_chunks` from `_sync_progress`. It filters `ragflow_<tenant>` on `source_doc_ids`,
+    `source_id` and `doc_ids_kwd`.
+    - In production none of the three was indexed. The collection holds 534,740 points; `source_id` is on 370,589 of
+      them.
+    - Invariant 200's index lists and `scripts/ensure_qdrant_filter_indexes.py` do not include them.
+  - **Evidence:**
+    - "Failed-doc cleanup: derived Qdrant ownership … timed out" (13:55 and 13:58, `f437e7c3`).
+    - A stack dump of the app's own settle step blocked in `qdrant_client.scroll` under `:968`.
+    - The settle loop updated no document from 21:56 until 01:49, while all documents' parse state waited. The two
+      failed TCM books were cleaned only at 01:49 and 06:02.
+  - **Applied 2026-10-30 07:43 UTC (operator OK):** keyword payload indexes on the three fields in
+    `ragflow_18ae692a25c011f0b40b0242ac140007`, built online, collection green. Script: session scratchpad
+    `qdrant_owner_indexes.py`.
+  - **Fork fix (open):** add the three fields to invariant 200's text-collection index list, and to
+    `ensure_qdrant_filter_indexes.py` for the other tenants' collections. Pin: the created collection carries them.
+  - **Production status:** indexes applied on the main tenant; code fix open.
+- **RC-41 (observed 2026-10-29; production):** a parse task cancelled while its window was encoding keeps its row at
+  progress 0.95. Nothing settles it, so the document can never be re-parsed.
+  - **Where:** the row froze just after "Docling Parsing done / Generate N chunks" when the encoder failed (RC-39) and
+    the document's tasks were cancelled. The message was acked, so the orphan reaper (`reap_orphaned_tasks`, pending
+    messages only) cannot see it. `_sync_progress` treats the row as unfinished, so the document never reaches the
+    failed-parse cleanup, and the parse endpoint refuses it ("still has an active or unsettled prior parse").
+  - **Evidence:** `9a20eeb8` task `0472b64e…` (pages 756–768) and `9af98282` task `023b1088…` (744–756), both at
+    0.95 for hours after the cancel.
+  - **Workaround applied 2026-10-29:** `TaskService.settle_stalled_task` (the reaper's own settle) on each row. The
+    settle loop then cleaned both documents (slowly, RC-40).
+  - **Also observed:** the stop endpoint turned a RUNNING document into CANCEL. It was cleaned the same way.
+  - **Fork fix (open):** settle the task row to -1 on the cancel path that acks the message. Pin: a task cancelled
+    after its parse stage ends terminal, and its document becomes re-parsable.
+  - **Production status:** open (workaround applied to the two rows).
