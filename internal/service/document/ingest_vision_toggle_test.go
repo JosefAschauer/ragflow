@@ -59,7 +59,7 @@ func TestIngestEnableVisionRAG(t *testing.T) {
 	// A refused admission writes nothing: the toggle, the clear and the
 	// enqueue all wait for it.
 	f = forkPatchFixture(t, `{"chunk_token_num":7}`)
-	f.admitter.refuse["doc-1"] = []string{"vision:non_pdf"}
+	f.admitter.refuse["doc-1"] = []string{"vision:sparse_mode"}
 	if code, err := f.svc.Ingest(t.Context(), "tenant-1", &IngestDocumentRequest{DocIDs: []string{"doc-1"}, Run: "1", Delete: true,
 		EnableVisionRAG: json.RawMessage(`true`)}); code == common.CodeSuccess || err == nil {
 		t.Fatalf("refused admission: Ingest = %v, %v", code, err)

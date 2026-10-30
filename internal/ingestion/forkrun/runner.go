@@ -26,6 +26,7 @@ import (
 	"ragflow/internal/entity"
 	"ragflow/internal/forkquery/worker"
 	"ragflow/internal/ingestion/forkindex"
+	"ragflow/internal/utility"
 	"ragflow/internal/visioncanonical"
 )
 
@@ -90,7 +91,11 @@ type LLMCache interface {
 type VisionAttempt struct {
 	Collection       string
 	FromPage, ToPage int
-	Settings         map[string]string
+	// PageUnits is whether the fork renders page units for the document
+	// (pageUnits: PDF and VISUAL). Without them the range is the fork's
+	// non-PDF sentinel and the vision step has region units only.
+	PageUnits bool
+	Settings  map[string]string
 	// PutObject inventories the object and then stores it (idempotent per key);
 	// GetObject reads one canonical object.
 	PutObject func(ctx context.Context, bucket, key string, body []byte) error
@@ -245,7 +250,7 @@ func (r *Runner) Run(ctx context.Context, in Input, progress Progress) (*Output,
 	// fails such a document before any model is used.
 	var models admittedModels
 	if len(plan.Ranges) > 0 {
-		if err := r.runOnlyChecks(plan); err != nil {
+		if err := r.runOnlyChecks(plan, doc.Type); err != nil {
 			return nil, err
 		}
 		if models, err = admitModels(ctx, r.Models, r.ChatMode, r.ChatStubURL, scope.TenantID, kb, in.Tenant.LLMID,
@@ -378,11 +383,13 @@ type visionRun struct {
 }
 
 // runOnlyChecks are the checks only the run can make: the plan's ranges (the
-// vision gateway's range cap) and this process's environment (the LLM cache
-// and, in cloud mode, the chat key file, which the API never mounts). They
-// run before anything is purged or written.
-func (r *Runner) runOnlyChecks(plan *visioncanonical.PlanResult) error {
-	if plan.Vision {
+// vision gateway's range cap for a document with page units; a document
+// without them has the fork's one sentinel range, bounded by its chunk count)
+// and this process's environment (the LLM cache and, in cloud mode, the chat
+// key file, which the API never mounts). They run before anything is purged
+// or written.
+func (r *Runner) runOnlyChecks(plan *visioncanonical.PlanResult, docType string) error {
+	if plan.Vision && pageUnits(docType) {
 		for _, rng := range plan.Ranges {
 			if rng.ToPage-rng.FromPage > forkindex.MaxVisionRangePages {
 				return fmt.Errorf("fork profile: range %d-%d exceeds the vision gateway's %d pages", rng.FromPage, rng.ToPage, forkindex.MaxVisionRangePages)
@@ -550,7 +557,7 @@ func (r *Runner) indexRange(ctx context.Context, in Input, scope visioncanonical
 		model := vision.model
 		source := src
 		request.Source, request.ObjectKeys, request.VisionModelConfig = &source, objects, &model
-		attempt.Vision = r.visionAttempt(scope, taskID, rng, collection, vision)
+		attempt.Vision = r.visionAttempt(scope, taskID, in.Doc.Type, rng, collection, vision)
 	}
 	if chat != nil {
 		// Every range of a document with TOC builds one TOC chunk with the tenant's
@@ -571,11 +578,12 @@ func (r *Runner) indexRange(ctx context.Context, in Input, scope visioncanonical
 // inventories each object before it is stored (idempotent per key), so the
 // purge finds it after any failure; Get serves the canonical objects this run
 // stored.
-func (r *Runner) visionAttempt(scope visioncanonical.Scope, taskID string, rng visioncanonical.PlanRange, collection string, vision *visionRun) *VisionAttempt {
+func (r *Runner) visionAttempt(scope visioncanonical.Scope, taskID, docType string, rng visioncanonical.PlanRange, collection string, vision *visionRun) *VisionAttempt {
 	return &VisionAttempt{
 		Collection: collection + "_" + scope.KBID + "_vision",
 		FromPage:   int(rng.FromPage), ToPage: int(rng.ToPage),
-		Settings: vision.settings,
+		PageUnits: pageUnits(docType),
+		Settings:  vision.settings,
 		PutObject: func(ctx context.Context, bucket, key string, body []byte) error {
 			if err := r.Store.RecordObject(ctx, scope.DocID, scope.KBID, taskID, bucket, key); err != nil {
 				return fmt.Errorf("inventory object %s/%s: %w", bucket, key, err)
@@ -590,6 +598,14 @@ func (r *Runner) visionAttempt(scope visioncanonical.Scope, taskID string, rng v
 			return r.Store.RecordVisionSettings(ctx, scope.KBID, snapshot)
 		},
 	}
+}
+
+// pageUnits is whether the fork's vision step renders page units for a
+// document of this type: _render_vision_units renders PDF and VISUAL
+// documents only (task_executor.py:1059); any other type gets region units
+// from its chunks' images, under vision_adaptive_scope.
+func pageUnits(docType string) bool {
+	return docType == string(utility.FileTypePDF) || docType == string(utility.FileTypeVISUAL)
 }
 
 // forkParserID is the parser id the fork's own code keys on: Go stores a naive

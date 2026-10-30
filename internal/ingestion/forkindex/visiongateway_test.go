@@ -47,7 +47,7 @@ func visionAttempt(quantization string) Attempt {
 		},
 		Objects:          [][2]string{{"kb1", "canon1"}},
 		ObjectKeys:       [][2]string{{"kb1", "canon1"}},
-		VisionCollection: visionTestCollection, FromPage: 0, ToPage: 3,
+		VisionCollection: visionTestCollection, FromPage: 0, ToPage: 3, PageUnits: true,
 		VisionSettings: map[string]string{"vision_quantization": quantization, "vision_sparse_mode": "sentence_transformers",
 			"vision_sparse_model_id": "naver/splade-v3-distilbert", "vision_retrieval_id": "m@i@p"}}
 }
@@ -980,7 +980,7 @@ func TestVisionCompensateReportsFailures(t *testing.T) {
 func TestVisionUnitsAreWhatGoComputed(t *testing.T) {
 	h := newVisionHarness(t, visionAttempt("none"))
 	chunks := []visionChunk{{ID: "c1"}, {ID: "c2", SourceBlocks: []byte(`[{"id":"b1","text":"t","positions":[[2,0,1,0,1],[7,0,1,0,1]]}]`)}}
-	want := expectedVisionUnits("doc1", 0, 3, chunks)
+	want := expectedVisionUnits("doc1", 0, 3, true, chunks)
 	got := h.gateway.VisionUnits()
 	if len(got) != 6 {
 		t.Fatalf("units = %d, want 3 pages + 2 regions + 1 structural", len(got))
@@ -991,7 +991,7 @@ func TestVisionUnitsAreWhatGoComputed(t *testing.T) {
 		}
 	}
 	// The union of the classified kinds is exactly expectedVisionUnits.
-	set := classifyVisionUnits("doc1", 0, 3, chunks)
+	set := classifyVisionUnits("doc1", 0, 3, true, chunks)
 	if len(set.pages)+len(set.regions)+len(set.structural) != len(want) {
 		t.Fatal("classified kinds overlap or miss units")
 	}
@@ -1028,6 +1028,95 @@ func TestNewValidatesTheVisionAttempt(t *testing.T) {
 	// A text-only attempt carries none of it.
 	if _, err := New(Attempt{Collection: testCollection, KBID: "kb1", DocID: "doc1", TaskID: "t"}, "http://127.0.0.1:1", http.DefaultClient, nil, nil, nil, nil); err != nil {
 		t.Fatal(err)
+	}
+	// G5: an attempt without page units is not bounded by the page span, but its range must still be a range.
+	noPages := func(f func(a *Attempt)) Attempt {
+		return mutate(func(a *Attempt) {
+			a.PageUnits, a.FromPage, a.ToPage = false, 0, 100000000
+			f(a)
+		})
+	}
+	if _, err := New(noPages(func(*Attempt) {}), "http://127.0.0.1:1", http.DefaultClient, nil, nil, nil, nil); err != nil {
+		t.Fatalf("sentinel range without page units refused: %v", err)
+	}
+	for name, a := range map[string]Attempt{
+		"empty range":    noPages(func(a *Attempt) { a.ToPage = a.FromPage }),
+		"inverted range": noPages(func(a *Attempt) { a.FromPage, a.ToPage = 5, 2 }),
+		"negative from":  noPages(func(a *Attempt) { a.FromPage = -1 }),
+	} {
+		if _, err := New(a, "http://127.0.0.1:1", http.DefaultClient, nil, nil, nil, nil); err == nil {
+			t.Fatalf("without page units, %s: attempt admitted", name)
+		}
+	}
+}
+
+// TestVisionWithoutPageUnitsAdmitsRegionsOnTheSentinel pins the gateway side of
+// a non-PDF vision range (G2, G3): the fork's sentinel range (0, 100000000],
+// no page-unit ids, region units on their chunk's pseudo-page (index + 1),
+// and a page-kind point refused because no such unit exists.
+func TestVisionWithoutPageUnitsAdmitsRegionsOnTheSentinel(t *testing.T) {
+	page1, _, region1, _ := unitHashes("doc1")
+	small := visionAttempt("none")
+	small.PageUnits = false
+	if units := newVisionHarness(t, small).gateway.units; len(units.pages) != 0 || len(units.regions) != 2 {
+		t.Fatalf("without page units on (0, 3]: %d page and %d region units; want 0 and 2", len(units.pages), len(units.regions))
+	}
+	a := visionAttempt("none")
+	a.PageUnits, a.FromPage, a.ToPage = false, 0, 100000000
+	a.Chunks = append(a.Chunks, Chunk{ID: "c9", ImgID: "kb1-canon9", RegionPage: 9000})
+	a.Objects = append(a.Objects, [2]string{"kb1", "canon9"})
+	a.ObjectKeys = a.Objects
+	h := newVisionHarness(t, a)
+	units := h.gateway.VisionUnits()
+	region9 := visionUnitHash("vision::doc1::region::c9")
+	if len(h.gateway.units.pages) != 0 || !contains(units, region1) || !contains(units, region9) {
+		t.Fatalf("units = %v (pages %d); want region units and no page units", units, len(h.gateway.units.pages))
+	}
+	at9000 := visionPoint(region1, func(p map[string]any) {
+		p["id"] = visionStorageID(region9)
+		payloadOf(p)["id"] = region9
+		payloadOf(p)["page_num_int"] = []any{9000}
+		payloadOf(p)[visionSourceField] = []any{"c9"}
+		payloadOf(p)[visionRegionField] = "c9"
+		payloadOf(p)["img_id"] = "kb1-canon9"
+		delete(payloadOf(p), "display_img_id")
+	})
+	for name, point := range map[string]map[string]any{"region on page 1": visionPoint(region1, nil), "region on page 9000": at9000} {
+		if code, body := h.request(t, http.MethodPut, visionPoints, upsertBody(t, point)); code != 200 {
+			t.Fatalf("%s refused: %d %s", name, code, body)
+		}
+	}
+	for name, point := range map[string]map[string]any{
+		"region on another page":  visionPoint(region1, func(p map[string]any) { payloadOf(p)["page_num_int"] = []any{2} }),
+		"region past the range":   visionPoint(region1, func(p map[string]any) { payloadOf(p)["page_num_int"] = []any{100000001} }),
+		"page-kind point":         visionPoint(page1, nil),
+		"page-kind point, page 9": visionPoint(page1, func(p map[string]any) { payloadOf(p)["page_num_int"] = []any{9} }),
+	} {
+		before := len(h.qdrant.requests)
+		if code, _ := h.request(t, http.MethodPut, visionPoints, upsertBody(t, point)); code/100 == 2 || len(h.qdrant.requests) != before {
+			t.Fatalf("%s admitted", name)
+		}
+	}
+	// No page unit, so no page image may be put either.
+	if code, _ := h.request(t, http.MethodPost, "/objects/put?bucket=kb1&key="+page1, jpegBytes); code/100 == 2 {
+		t.Fatal("a page image was put on an attempt without page units")
+	}
+}
+
+// classifyVisionUnits allocates page ids only with page units; region and
+// structural ids do not depend on it.
+func TestClassifyVisionUnitsWithoutPageUnits(t *testing.T) {
+	chunks := []visionChunk{{ID: "c1"}, {ID: "c2", SourceBlocks: []byte(`[{"id":"b1","text":"t","positions":[[2,0,1,0,1]]}]`)}}
+	with := classifyVisionUnits("doc1", 0, 10, true, chunks)
+	without := classifyVisionUnits("doc1", 0, 10, false, chunks)
+	if len(with.pages) != 10 || len(without.pages) != 0 {
+		t.Fatalf("pages with = %d, without = %d; want 10 and 0", len(with.pages), len(without.pages))
+	}
+	if !reflect.DeepEqual(with.regions, without.regions) || !reflect.DeepEqual(with.structural, without.structural) || len(without.structural) != 1 {
+		t.Fatalf("regions/structural differ: %v %v / %v %v", with.regions, without.regions, with.structural, without.structural)
+	}
+	if got := expectedVisionUnits("doc1", 0, 10, false, chunks); len(got) != 3 {
+		t.Fatalf("expected units without pages = %d, want 2 regions + 1 structural", len(got))
 	}
 }
 

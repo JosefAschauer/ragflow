@@ -18,8 +18,10 @@ const SPLADEModel = "naver/splade-v3-distilbert"
 // vision:legacy_model; vision:sparse_mode or vision:sparse_model), and, when vision is enabled and nothing is refused,
 // the four settings the gateway records for the dataset's vision collection
 // (rebase invariant L26: vision_quantization, vision_sparse_mode,
-// vision_sparse_model_id, "" while sparse is off, vision_retrieval_id). The
-// document-level vision:non_pdf refusal is the run's alone. A run computes
+// vision_sparse_model_id, "" while sparse is off, vision_retrieval_id). Whether
+// a document runs the vision step at all (its type, or vision_adaptive_scope
+// for a non-PDF: the fork's _supports_vision_sidecar_indexing) is the run's
+// decision alone. A run computes
 // the same values from the document's effective config, in which every
 // dataset vision key that is not null wins (effective_vision_config).
 func VisionAdmission(config map[string]any) (enabled bool, refused []string, settings map[string]string) {

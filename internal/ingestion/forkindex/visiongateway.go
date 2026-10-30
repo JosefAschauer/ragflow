@@ -21,7 +21,8 @@ const MaxObjectBytes = 32 << 20
 
 // maxVisionRangePages bounds the page-unit set built at New. A range is a
 // handful of pages; the bound only keeps a wrong (unclamped) ToPage from
-// allocating millions of ids.
+// allocating millions of ids. An attempt without page units allocates none
+// and is not bounded by it.
 const maxVisionRangePages = 1 << 16
 
 // MaxVisionRangePages is that bound for coordinators, which refuse a longer
@@ -56,7 +57,7 @@ func (g *Gateway) initVision() error {
 	if a.VisionCollection != a.Collection+"_"+a.KBID+"_vision" || strings.Contains(a.VisionCollection, "/") {
 		return errors.New("forkindex: vision collection is not ragflow_<tenant>_<kb>_vision of this attempt")
 	}
-	if a.FromPage < 0 || a.ToPage <= a.FromPage || a.ToPage-a.FromPage > maxVisionRangePages {
+	if a.FromPage < 0 || a.ToPage <= a.FromPage || (a.PageUnits && a.ToPage-a.FromPage > maxVisionRangePages) {
 		return errors.New("forkindex: invalid vision page range")
 	}
 	if len(a.VisionSettings) != len(visionSettingKeys) {
@@ -76,7 +77,7 @@ func (g *Gateway) initVision() error {
 	for _, chunk := range a.Chunks {
 		chunks = append(chunks, visionChunk{ID: chunk.ID, SourceBlocks: chunk.SourceBlocks})
 	}
-	g.units = classifyVisionUnits(a.DocID, a.FromPage, a.ToPage, chunks)
+	g.units = classifyVisionUnits(a.DocID, a.FromPage, a.ToPage, a.PageUnits, chunks)
 	g.unitByStorage = map[string]string{}
 	for _, kind := range []func(func(string)){
 		func(f func(string)) {
