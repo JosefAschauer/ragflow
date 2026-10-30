@@ -59,6 +59,9 @@ type resolved struct {
 	// keyed: the stored credential is not empty (a provider-instance api_key or
 	// an api_key_payload).
 	keyed bool
+	// rawKey is the instance's stored api_key column (the embedding check
+	// compares its decoded value with the worker's key).
+	rawKey string
 }
 
 // resolver reproduces the fork's model resolution (tenant_model_service.py) on
@@ -242,7 +245,7 @@ func (r *resolver) byID(tenantID, modelType, modelID string) (*resolved, error) 
 	if err != nil {
 		return nil, err
 	}
-	return &resolved{cfg: cfg, keyed: keyed}, nil
+	return &resolved{cfg: cfg, keyed: keyed, rawKey: instance.APIKey}, nil
 }
 
 // legacyByID is _get_legacy_model_config_by_id with the type check of
@@ -383,7 +386,7 @@ func (r *resolver) providerInstance(tenantID, modelType, ref string) (*resolved,
 	if err != nil {
 		return nil, err
 	}
-	return &resolved{cfg: cfg, keyed: keyed}, nil
+	return &resolved{cfg: cfg, keyed: keyed, rawKey: instance.APIKey}, nil
 }
 
 // legacySuffix is get_api_key's mangled llm_name suffix per factory.

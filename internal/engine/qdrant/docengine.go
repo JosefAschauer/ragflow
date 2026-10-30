@@ -448,6 +448,39 @@ func (e *DocEngine) scrollChunks(ctx context.Context, collection string, sel chu
 	}
 }
 
+// availableFilter is the fork's `available_int: 1` condition (qdrant_conn.py
+// :611-615): a point without the flag counts as available.
+var availableFilter = map[string]any{"must_not": []any{map[string]any{"key": "available_int", "range": map[string]any{"lt": 1}}}}
+
+// ScrollAvailableIDs is the embedding check's sampler read (F-SET-4 v2 §1):
+// the fork's filter-only search on {kb_id, available_int: 1} scrolls the
+// dataset's available points once, in scroll order (qdrant_conn.py
+// :1636-1666); get_doc_ids answers each point's _id, the payload id, else the
+// storage id (externalPointID). A missing collection answers nil, the
+// sampler's not_found branch. Search keeps refusing this filter (Gate Q1).
+func (e *DocEngine) ScrollAvailableIDs(ctx context.Context, collection, kbID string) ([]any, error) {
+	if err := chunkCollection(collection); err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(kbID) == "" {
+		return nil, ErrScope
+	}
+	exists, err := e.client.CollectionExists(ctx, collection)
+	if err != nil || !exists {
+		return nil, err
+	}
+	points, err := e.scrollChunks(ctx, collection, chunkSelection{scope: Scope{DatasetID: kbID}, additional: availableFilter},
+		[]string{"id", "doc_id"})
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]any, 0, len(points))
+	for _, p := range points {
+		ids = append(ids, externalPointID(p))
+	}
+	return ids, nil
+}
+
 // externalPointID mirrors _extract_point_id: the payload id, else the storage id.
 func externalPointID(p PointRecord) any {
 	if id, ok := p.Payload["id"]; ok && id != nil {
