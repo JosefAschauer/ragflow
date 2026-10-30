@@ -14,9 +14,8 @@ const SPLADEModel = "naver/splade-v3-distilbert"
 // VisionAdmission ports the dataset-config part of the sidecar's
 // vision_admission (vision_sidecar/canonical_plan.py) on a dataset config:
 // whether vision is enabled (vision_rag.is_vision_enabled), the run's
-// settings-level refusals in its order (vision:adaptive_scope;
-// vision:model_ref or vision:legacy_model; vision:sparse_mode or
-// vision:sparse_model), and, when vision is enabled and nothing is refused,
+// settings-level refusals in its order (vision:model_ref or
+// vision:legacy_model; vision:sparse_mode or vision:sparse_model), and, when vision is enabled and nothing is refused,
 // the four settings the gateway records for the dataset's vision collection
 // (rebase invariant L26: vision_quantization, vision_sparse_mode,
 // vision_sparse_model_id, "" while sparse is off, vision_retrieval_id). The
@@ -26,9 +25,6 @@ const SPLADEModel = "naver/splade-v3-distilbert"
 func VisionAdmission(config map[string]any) (enabled bool, refused []string, settings map[string]string) {
 	if !truthy(config["enable_vision_rag"]) {
 		return false, nil, nil
-	}
-	if truthy(get(config, "vision_adaptive_scope", false)) {
-		refused = append(refused, "vision:adaptive_scope")
 	}
 	ref := config["vision_retrieval_id"]
 	refText, refIsString := ref.(string)

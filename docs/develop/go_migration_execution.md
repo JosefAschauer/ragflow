@@ -779,7 +779,9 @@ temporary and is dealt with later).** Each entry is refused by name today and ne
 - Artifact enrichment (group points), visual graph, figure description, LLM extras, parent chunks
   (plan-mode refusals, `vision_sidecar/canonical_plan.py`).
 - Parser/layout pairs other than `naive`/`general` with DeepDOC/Docling on a PDF (`parser:*`).
-- Vision: non-PDF (`vision:non_pdf`), adaptive scope, legacy or reference-only models, other sparse modes
+- Vision: non-PDF (`vision:non_pdf`; with `vision_adaptive_scope` the fork runs region-only vision for reflowable
+  documents, the open item "lab ingestion of non-PDF documents"; the flag itself is admitted for PDFs since
+  2026-10-30, a no-op there), legacy or reference-only models, other sparse modes
   and models (refused at run time and, since Gate F-f, on the settings update too:
   `fork_vision_settings_unsupported`); vision settings changes on an existing collection that cannot follow
   them (Gate F-f serves the rest): a collection without recorded settings

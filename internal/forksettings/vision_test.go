@@ -35,7 +35,12 @@ func TestVisionAdmission(t *testing.T) {
 			enabled: true, settings: map[string]string{"vision_quantization": "none", "vision_sparse_mode": "sentence_transformers",
 				"vision_sparse_model_id": "naver/splade-v3-distilbert", "vision_retrieval_id": ref}},
 		"every refusal in order": {config: `{"enable_vision_rag":true,"vision_adaptive_scope":true,"vision_sparse_mode":"bm25"}`,
-			enabled: true, refused: []string{"vision:adaptive_scope", "vision:model_ref", "vision:sparse_mode"}},
+			enabled: true, refused: []string{"vision:model_ref", "vision:sparse_mode"}},
+		// Adaptive scope is admitted: on a PDF it changes no vision unit (the
+		// fork's page skip intersects with the native pages either way).
+		"adaptive scope admitted": {config: `{"enable_vision_rag":true,"vision_adaptive_scope":true,"vision_retrieval_id":"` + ref + `","vision_sparse_mode":"off"}`,
+			enabled: true, settings: map[string]string{"vision_quantization": "none", "vision_sparse_mode": "off",
+				"vision_sparse_model_id": "", "vision_retrieval_id": ref}},
 		"tenant id only is legacy": {config: `{"enable_vision_rag":true,"tenant_vision_retrieval_id":"tm-1","vision_sparse_mode":"off"}`,
 			enabled: true, refused: []string{"vision:legacy_model"}},
 		"legacy name": {config: `{"enable_vision_rag":true,"vision_retrieval_id":"jina@HuggingFace","vision_sparse_mode":"off"}`,
