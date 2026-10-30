@@ -1365,9 +1365,14 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     - A read-only replay of the first batch: 7 of 64 points 404 one by one. Each has empty content and no vectors.
     - No graph row was written, so the TCM graph is still the 2026-07/08 build. It references the region points B2
       deleted (1,237) and lacks the ones B2 minted (544).
-  - **Fork fix (open):** keep only points that have the dense vector in 6a's universe (a `HasVectorCondition` on
-    `dense`, or skip vectorless points before batching). Pin: a dataset with one vectorless chunk builds, and the
-    vectorless chunk gets no text edge.
+  - **Fork fix (fork `0251d7dee`, 2026-10-30):** `_evidence_text_extension`'s scroll filter requires
+    `HasVectorCondition(dense)`. That covers the whole 6a/6b universe, and the per-point kNN filters inherit it.
+    - The TCM probe found 4,091 vectorless rows (4,090 empty image chunks, 1 markup-only). They get no text node,
+      no edge and no 6b slot.
+    - 7,505 vision points list such a chunk in `source_chunk_ids` (10,389 refs). Those structural edges are not
+      built; figure nodes keep the full list in `adjacent_chunk_ids`.
+    - Pins per shape. Mutants M1 and M2 killed. Grok PROCEED WITH FIXES, all findings taken. Rebase invariant #58.
+  - **Lab:** `vision_sidecar/vendor/rag/visual_graph.py` carries the same 6a code. Re-vendor the fix (open).
   - **Production steps after the fix:** restart (operator OK), then re-run the TCM visual-graph build
     (`run_index … visual_graph`); the inv-208 purge waits for it.
-  - **Production status:** open; blocks the inv-208 TCM rebuild.
+  - **Production status:** fixed in the fork, not deployed (restart pending). Blocks the inv-208 TCM rebuild until then.
