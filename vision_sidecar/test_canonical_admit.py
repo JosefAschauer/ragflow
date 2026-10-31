@@ -170,6 +170,7 @@ def corpus():
         "raptor": dict(parser_config=pc | {"raptor": {"do_raptor": True}}),
         "structure_compile": dict(parser_config=pc | {"compilation_template_group_id": "group-1"}),
         "artifact_enrichment": dict(kb_parser_config={"artifact_enrichment_enabled": True}),
+        "artifact_heading_prefix": dict(kb_parser_config={"artifact_heading_prefix_enabled": True}),
         "visual_graph": dict(kb_parser_config={"visual_graph_enabled": True}),
         "llm_extras": dict(parser_config=pc | {"auto_keywords": 3}),
         "parent_chunks": dict(parser_config=pc | {"children_delimiter": "\\n"}),

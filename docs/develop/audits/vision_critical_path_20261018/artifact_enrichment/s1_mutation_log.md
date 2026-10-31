@@ -30,10 +30,14 @@ CodeGraph `callers`/`impact` 2026-10-30/31 in the worktree:
 - `entity.Document`: 1182 symbols by CodeGraph; the column is additive and nullable, no reader changes. `dao/database.go:236`
   AutoMigrates it. Not marshaled directly to a client (handlers use `DocumentListItem`; `dify_retrieval_handler.go`
   reads fields), so the JSON tag keeps the siblings' `,omitempty`.
-- Python: `plan()` ← `canonical.run_plan_mode:419` only; `admission()` ← `plan()`; `serialize_plan_result` ←
-  `run_plan_mode`, `test_canonical_plan.py`. The three refusal-list tests that assert one refusal per case
-  (`test_refusal_predicates`, `test_epub_other_stages_still_refuse`, `test_other_stages_still_refuse_beside_vision`)
-  each gained the `artifact_heading_prefix` case.
+- Python (grepped `canonical_plan|admission(` over `vision_sidecar/*.py`): `plan()` and `serialize_plan_result` ←
+  `canonical.run_plan_mode:419` only; `enrichment_verdict` ← `plan()` only; `admission()` ← `plan()` **and**
+  `canonical_admit.py:20/95` (admit mode answers the same per-document functions by design, so the admit verdict now
+  carries `artifact_heading_prefix` too; Go reads refusal labels as opaque strings, no closed list). The three
+  plan refusal-list tests that assert one refusal per case (`test_refusal_predicates`,
+  `test_epub_other_stages_still_refuse`, `test_other_stages_still_refuse_beside_vision`) and the admit parity
+  corpus (`test_canonical_admit.corpus`, each case through `plan()` and through the worker) each gained the
+  `artifact_heading_prefix` case; `test_canonical_admit` was run on the host and in the lab runtime (below).
 
 ## Guard reach
 
@@ -76,6 +80,10 @@ CodeGraph `callers`/`impact` 2026-10-30/31 in the worktree:
 - `pyright --project vision_sidecar/pyrightconfig.lab.json`: 6 errors, 9 warnings, all pre-existing import-resolution
   diagnostics (`pypdf`, `reportlab`, `docling`, `minio`, `peewee`, `pymysql`, `probe.py:_body`); none on changed lines.
 - `python3 -B vision_sidecar/vendor_tool.py verify`: `verified: true` (1297 files).
+- `test_canonical_admit` (admit mode shares `admission()`): host `Ran 13, OK (skipped=6)`; lab runtime with the
+  `/sidecar` override (marker printed from the mounted file): `Ran 13 tests in 97 s, OK`.
+- Not run: `admit_integration_test.go:91` (integration tier, `CallPlan` through the real worker). The two halves of
+  the plan contract were verified against the shared golden separately, not end to end.
 
 ## Mutation log
 
@@ -135,3 +143,7 @@ function directly in the same test).
   model for the enrich request (P32a).
 - Lab-runtime Python tests of this worktree must mount the worktree's `vision_sidecar` over `/sidecar`
   (`--volumes-from` alone tests the main checkout).
+- S5 (removal of the `artifact_enrichment` refusal) flips pins written here: `test_enrichment_verdict_equals_the_forks_functions`
+  asserts `"artifact_enrichment" in refused == enrichment.enabled`, `test_heading_prefix_is_refused_by_name` expects
+  `["artifact_enrichment", "artifact_heading_prefix"]`, and the `artifact_enrichment` cases of the three plan
+  refusal-list tests and the admit corpus expect one refusal. Those assertions become the S5 pins' inverse.
