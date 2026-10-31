@@ -1,0 +1,1452 @@
+"""Enrichment mode `fork-enrich.v1` (design artifact_enrichment/design.md Q2, Q6, Q7; pins P38-P48, P51-P53,
+P57, P59).
+
+The host tier needs no fork: the request reader, the gateway client over a loopback server, the adapters with
+stand-in gateways, the bounded adjudicator with a fake original, the serializer and the mode dispatch. The
+LAB_RUNTIME tier runs the real vendored `TaskHandler._run_artifact_enrichment` once per spec in one isolated
+process, against a recording store stand-in, a recording gateway stand-in, a fake TEI embedding endpoint and the
+TOC tests' fake OpenAI-compatible chat endpoint as the VLM.
+"""
+import asyncio
+import json
+import subprocess
+import sys
+import threading
+import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+from unittest.mock import patch
+
+import canonical as c
+import canonical_bootstrap as cb
+import canonical_enrich as ce
+import canonical_index as ci
+from test_canonical_index_toc import FakeChat
+from test_canonical_index_vision import HERE, LAB_RUNTIME, REF, vision_config
+
+# The dataset picker as the fork stores it: the tenant_model id the lane resolves (design Q6).
+VLM_REF = "62812a38b00c11f1b27127838a5dd4f4"
+GENERATION = "log-1"
+
+
+def vlm_config(**changes) -> dict[str, Any]:
+    config: dict[str, Any] = dict(ref=VLM_REF, llm_factory="OpenAI-API-Compatible", llm_name="vlm-model", model_type="image2text",
+                  api_base="http://127.0.0.1:1/run/v1", max_tokens=4096, mode="stub", runtime_model_name="vlm-model")
+    config.update(changes)
+    return config
+
+
+def chunk_id(n):
+    return "%016x" % (0x1000 + n)
+
+
+def fixture_chunks(*, ordinals=True, stale_stamp=True, heading_marker=False) -> list[dict[str, Any]]:
+    """A text-only document the discovery turns into one deterministic paragraph group (chunks 0,1: the first ends
+    in a comma) and five `formula_split` abstain candidates (adjacent image pairs with crops, separated by
+    sentence-final text so no pair touches the next), plus a stale group point and a stale member stamp for the
+    GC. Every content is unique (the skip filter drops stems repeated across pages)."""
+    rows: list[dict[str, Any]] = []
+
+    def row(n, content, **extra):
+        r: dict[str, Any] = dict(id=chunk_id(n), doc_id="doc", kb_id="kb", content_with_weight=content, page_num_int=[1],
+                 available_int=1, docnm_kwd="fixture.pdf")
+        if ordinals:
+            r.update(chunk_order_int=n, chunk_sub_ord_int=0)
+        r.update(extra)
+        rows.append(r)
+
+    row(0, "Alpha opens the paragraph,")
+    row(1, "Beta closes the paragraph.")
+    words = ["gamma", "delta", "epsilon", "zeta", "eta", "theta", "iota", "kappa", "lambda", "mu"]
+    n = 2
+    for pair in range(5):
+        for side in range(2):
+            word = words[pair * 2 + side]
+            row(n, f"Panel {word} crop.", doc_type_kwd="image", img_id=f"kb-crop-{n}",
+                position_int=[[1, 10, 90, 10 + 20 * n, 30 + 20 * n]])
+            n += 1
+        row(n, f"Separator {pair} ends here.")
+        n += 1
+    if stale_stamp:
+        rows[-1].update(artifact_group_id="feedfacefeedface", artifact_group_ord=0)
+    if heading_marker:
+        rows[1]["heading_prefix_kwd"] = "Chapter one"
+    return rows
+
+
+def stale_group_point() -> dict[str, Any]:
+    return dict(id="feedfacefeedface", doc_id="doc", kb_id="kb", vision_scope_kwd="group", artifact_group_id="feedfacefeedface",
+                artifact_group_kind="paragraph", content_with_weight="stale group", available_int=1)
+
+
+def crop_keys(rows):
+    return [["kb", r["img_id"].split("-", 1)[1]] for r in rows if r.get("img_id")]
+
+
+def enrich_request(*, vlm=True, vision=False, dry_run=False, cap=10, chunks=None) -> dict[str, Any]:
+    rows = chunks if chunks is not None else fixture_chunks()
+    kb_parser_config: dict[str, Any] = dict(chunk_token_num=0, artifact_enrichment_enabled=True)
+    parser_config: dict[str, Any] = dict(chunk_token_num=0)
+    if vlm:
+        kb_parser_config["artifact_enrichment_vlm_model"] = VLM_REF
+    if vision:
+        parser_config.update(enable_vision_rag=True, vision_retrieval_id=REF)
+        kb_parser_config.update(enable_vision_rag=True, vision_retrieval_id=REF)
+    task: dict[str, Any] = dict(id="enrich-task", tenant_id="tenant", kb_id="kb", doc_id="doc", generation=GENERATION, name="fixture.pdf",
+                type="pdf", size=12, location="", parser_id="naive", from_page=0, to_page=100000000, language="English",
+                pagerank=0, llm_id="", embd_id="m@lab@HuggingFace", tenant_embd_id="", tenant_llm_id="", img2txt_id="",
+                asr_id="", parser_config=parser_config, kb_parser_config=kb_parser_config)
+    return dict(schema=ce.SCHEMA, request_id="enrich-1", profile=ce.PROFILE,
+                scope=dict(tenant_id="tenant", kb_id="kb", doc_id="doc", generation=GENERATION), task=task,
+                collection="ragflow_tenant",
+                model_config=dict(llm_factory="HuggingFace", llm_name="m", model_type="embedding",
+                                  api_base="http://127.0.0.1:1", max_tokens=4096),
+                gateway_url="http://forkindex:18090", settings={"qdrant": dict(cb.QDRANT_TEXT_SPARSE)},
+                object_keys=crop_keys(rows), embedding_batch_size=16, doc_bulk_size=4,
+                vision_model_config=vision_config() if vision else None,
+                vlm_model_config=vlm_config() if vlm else None, vlm_call_cap=cap if vlm else 0, vlm_dry_run=dry_run,
+                parse_generation=GENERATION)
+
+
+def encode(value):
+    return json.dumps(value).encode()
+
+
+# ------------------------------------------------------------------------------------------------------------
+# Host tier
+# ------------------------------------------------------------------------------------------------------------
+
+class RequestTests(unittest.TestCase):
+    def test_admitted_shapes(self):
+        for req in (enrich_request(), enrich_request(vlm=False), enrich_request(vision=True),
+                    enrich_request(dry_run=True), enrich_request(vlm=False, chunks=[])):
+            parsed = ce.read_enrich_request(encode(req))
+            self.assertEqual(parsed["scope"]["doc_id"], "doc")
+
+    def test_rejections_by_name(self):
+        def mutations():
+            return {
+                "envelope_fields": [lambda r: r.pop("object_keys"), lambda r: r.pop("embedding_batch_size"),
+                                    lambda r: r.pop("doc_bulk_size"), lambda r: r.pop("vlm_call_cap"),
+                                    lambda r: r.pop("parse_generation"), lambda r: r.update(chunks=[]),
+                                    lambda r: r.update(source=None)],
+                "schema_profile": [lambda r: r.update(schema="fork-index.v1"), lambda r: r.update(profile="x")],
+                "task_scope": [lambda r: r["task"].update(doc_id="other"), lambda r: r["task"].update(generation="g2")],
+                "task_config": [lambda r: r["task"].update(kb_parser_config=None)],
+                "task_language": [lambda r: r["task"].update(language="")],
+                "task_source": [lambda r: r["task"].pop("name")],
+                "collection": [lambda r: r.update(collection="ragflow_other")],
+                "model_config": [lambda r: r["model_config"].pop("api_base"), lambda r: r["model_config"].update(extra=1)],
+                "embedding_batch_size": [lambda r: r.update(embedding_batch_size=0)],
+                "doc_bulk_size": [lambda r: r.update(doc_bulk_size="4")],
+                "gateway_url": [lambda r: r.update(gateway_url="https://forkindex:18090")],
+                "qdrant_settings": [lambda r: r["settings"]["qdrant"].update(sparse_model="bm25")],
+                "object_keys": [lambda r: r.update(object_keys=None), lambda r: r.update(object_keys=[["other", "k"]]),
+                                lambda r: r.update(object_keys=[["kb", "a"], ["kb", "a"]]), lambda r: r.update(object_keys=[["kb"]])],
+                "identifier": [lambda r: r.update(object_keys=[["kb", "a/b"]]), lambda r: r.update(request_id="")],
+                "vision_model_type": [lambda r: r.update(vision_model_config=vision_config(model_type="embedding"))],
+                "vision_model_config": [lambda r: r.update(vision_model_config={})],
+                # P38: a cap without a lane; a non-integer or negative cap.
+                "vlm_call_cap": [lambda r: r.update(vlm_model_config=None, vlm_call_cap=1), lambda r: r.update(vlm_call_cap=-1),
+                                 lambda r: r.update(vlm_call_cap="3"), lambda r: r.update(vlm_call_cap=True)],
+                "vlm_model_ref": [lambda r: r["task"]["kb_parser_config"].update(artifact_enrichment_vlm_model="other@x@y"),
+                                  lambda r: r["task"]["kb_parser_config"].pop("artifact_enrichment_vlm_model")],
+                "vlm_model_type": [lambda r: r["vlm_model_config"].update(model_type="chat")],
+                "vlm_model_mode": [lambda r: r["vlm_model_config"].update(mode="live")],
+                "vlm_model_credential": [lambda r: r["vlm_model_config"].update(api_key="k")],
+                "vlm_model_payload": [lambda r: r["vlm_model_config"].update(api_key_payload="k")],
+                "vlm_model_id": [lambda r: r["vlm_model_config"].update(id=7)],
+                "vlm_model_config": [lambda r: r["vlm_model_config"].pop("mode"), lambda r: r["vlm_model_config"].update(extra=1),
+                                     lambda r: r["vlm_model_config"].update(max_tokens=-1), lambda r: r.update(vlm_model_config=[])],
+                "model_endpoint": [lambda r: r["vlm_model_config"].update(api_base="file:///etc/passwd")],
+                "vlm_dry_run": [lambda r: r.update(vlm_dry_run=1), lambda r: r.update(vlm_dry_run="false")],
+                "input_limit": [None],
+            }
+        for code, cases in mutations().items():
+            for number, mutate in enumerate(cases):
+                req = enrich_request()
+                if mutate is None:
+                    body = encode(req) + b" " * (c.MAX_INPUT + 1 - len(encode(req)))
+                else:
+                    mutate(req)
+                    body = encode(req)
+                with self.subTest(code=code, case=number), self.assertRaisesRegex(c.BoundaryError, f"^{code}$"):
+                    ce.read_enrich_request(body)
+
+    def test_parse_generation_is_an_identifier(self):
+        for value in ("", "a/b", 7, None):
+            req = enrich_request()
+            req["parse_generation"] = value
+            with self.subTest(value=value), self.assertRaisesRegex(c.BoundaryError, "^identifier$"):
+                ce.read_enrich_request(encode(req))
+
+    def test_cloud_vlm_requires_its_key_before_any_work(self):
+        req = enrich_request()
+        req["vlm_model_config"].update(mode="cloud", api_base="https://api.example.com/v1")
+        with patch.object(ci, "_secret", return_value=None), self.assertRaisesRegex(c.BoundaryError, "^chat_model_key$"):
+            ce.read_enrich_request(encode(req))
+        with patch.object(ci, "_secret", return_value="k"):
+            ce.read_enrich_request(encode(req))
+
+    def test_request_fields_are_index_minus_chunks_and_source_plus_the_lane(self):
+        self.assertEqual(set(ce.REQUEST_FIELDS),
+                         set(ci.REQUEST_FIELDS) - {"chunks", "source", "chat_model_config"}
+                         | {"vlm_model_config", "vlm_call_cap", "vlm_dry_run", "parse_generation"})
+
+
+def stub_fork(*, vision_on=False, picker="", enabled=True, effective=None, sparse="off", sparse_model=None):
+    """The fork predicates check_inputs calls, as stand-ins (the lab tier runs the real ones)."""
+    vision_rag = SimpleNamespace(
+        is_vision_enabled_for_doc=lambda pc, kb: vision_on,
+        artifact_enrichment_vlm_model_for_doc=lambda pc, kb: picker,
+        is_artifact_enrichment_enabled_for_doc=lambda pc, kb: enabled,
+        vision_sparse_mode=lambda config: sparse,
+        vision_sparse_model_id=lambda config: sparse_model)
+    config = {"vision_retrieval_id": REF} if effective is None else effective
+    executor = SimpleNamespace(_effective_vision_parser_config=lambda task: dict(config))
+    return executor, vision_rag
+
+
+class CheckInputsTests(unittest.TestCase):
+    def test_vision_slot_must_match_the_handlers_branch(self):
+        # P38: a vision config while the document's vision is off; no config while it is on.
+        with self.assertRaisesRegex(c.BoundaryError, "^vision_inputs$"):
+            ce.check_inputs(enrich_request(vision=True), *stub_fork(vision_on=False, picker=VLM_REF))
+        with self.assertRaisesRegex(c.BoundaryError, "^vision_inputs$"):
+            ce.check_inputs(enrich_request(vision=False), *stub_fork(vision_on=True, picker=VLM_REF))
+        ce.check_inputs(enrich_request(vision=True), *stub_fork(vision_on=True, picker=VLM_REF))
+
+    def test_vision_ref_and_sparse_mode(self):
+        req = enrich_request(vision=True)
+        with self.assertRaisesRegex(c.BoundaryError, "^vision_model_ref$"):
+            ce.check_inputs(req, *stub_fork(vision_on=True, picker=VLM_REF, effective={"vision_retrieval_id": "other@a@b"}))
+        with self.assertRaisesRegex(c.BoundaryError, "^vision_model_ref$"):
+            ce.check_inputs(req, *stub_fork(vision_on=True, picker=VLM_REF, effective={}))
+        with self.assertRaisesRegex(c.BoundaryError, "^vision_legacy_model$"):
+            ce.check_inputs(req, *stub_fork(vision_on=True, picker=VLM_REF, effective={"tenant_vision_retrieval_id": 7}))
+        with self.assertRaisesRegex(c.BoundaryError, "^vision_sparse_refused$"):
+            ce.check_inputs(req, *stub_fork(vision_on=True, picker=VLM_REF, sparse="bm25"))
+        ce.check_inputs(req, *stub_fork(vision_on=True, picker=VLM_REF, sparse="sentence_transformers", sparse_model=ci.SPLADE_MODEL))
+
+    def test_vlm_slot_must_match_the_lane_gate(self):
+        with self.assertRaisesRegex(c.BoundaryError, "^vlm_inputs$"):
+            ce.check_inputs(enrich_request(vlm=True), *stub_fork(picker=""))
+        with self.assertRaisesRegex(c.BoundaryError, "^vlm_inputs$"):
+            ce.check_inputs(enrich_request(vlm=True), *stub_fork(picker=VLM_REF, enabled=False))
+        req = enrich_request(vlm=False)
+        req["task"]["kb_parser_config"]["artifact_enrichment_vlm_model"] = VLM_REF
+        with self.assertRaisesRegex(c.BoundaryError, "^vlm_inputs$"):
+            ce.check_inputs(req, *stub_fork(picker=VLM_REF))
+        ce.check_inputs(enrich_request(vlm=False), *stub_fork(picker=""))
+        ce.check_inputs(enrich_request(vlm=True), *stub_fork(picker=VLM_REF))
+
+
+class EndpointTests(unittest.TestCase):
+    def test_vlm_pair_only_with_the_slot(self):
+        # P48
+        with_vlm = enrich_request()
+        with_vlm["vlm_model_config"]["api_base"] = "https://vlm.example.com/v1"
+        self.assertEqual(ce.endpoints(with_vlm), [("forkindex", 18090), ("127.0.0.1", 1), ("vlm.example.com", 443)])
+        self.assertEqual(ce.endpoints(enrich_request(vlm=False)), [("forkindex", 18090), ("127.0.0.1", 1)])
+
+    def test_vision_pair_and_dedup(self):
+        req = enrich_request(vision=True, vlm=False)
+        self.assertEqual(ce.endpoints(req), [("forkindex", 18090), ("127.0.0.1", 1), ("model-egress", 18080)])
+        req["vision_model_config"]["api_base"] = "http://127.0.0.1:1"
+        self.assertEqual(ce.endpoints(req), [("forkindex", 18090), ("127.0.0.1", 1)])
+
+    def test_dry_run_reaches_the_gateway_only(self):
+        self.assertEqual(ce.endpoints(enrich_request(dry_run=True, vision=True)), [("forkindex", 18090)])
+
+
+class FakeGateway:
+    """An enrichment gateway client stand-in recording every call."""
+
+    def __init__(self, alive=(True,), document=None, updated=1, decisions=None, exists=True, fail=None):
+        self.calls = []
+        self.alive = list(alive)
+        self.document = document or {"run": "3", "process_begin_at": GENERATION, "artifact_enrichment_version": None}
+        self.updated = updated
+        self.decisions = decisions if decisions is not None else {}
+        self.exists = exists
+        self.fail = fail
+
+    def _maybe_fail(self, name):
+        if self.fail and self.fail[0] == name:
+            raise self.fail[1]
+
+    def lease_alive(self):
+        self.calls.append(("lease",))
+        return self.alive.pop(0) if len(self.alive) > 1 else self.alive[0]
+
+    def enrich_document(self):
+        self.calls.append(("document",))
+        return dict(self.document)
+
+    def write_version(self, version):
+        self.calls.append(("version", version))
+        self._maybe_fail("version")
+        return self.updated
+
+    def decision_get(self, field):
+        self.calls.append(("decision_get", field))
+        self._maybe_fail("decision_get")
+        stored = self.decisions.get(field)
+        return {"found": False} if stored is None else {"found": True, "decision": stored[0], "ids": stored[1]}
+
+    def decision_put(self, field, decision, ids):
+        self.calls.append(("decision_put", field, decision, ids))
+        self._maybe_fail("decision_put")
+        self.decisions[field] = (decision, ids)
+
+    def object_exists(self, bucket, key):
+        self.calls.append(("exists", bucket, key))
+        return self.exists
+
+    def get_object(self, bucket, key):
+        self.calls.append(("get", bucket, key))
+        return b"crop-bytes"
+
+    def put_object(self, bucket, key, data):
+        self.calls.append(("put", bucket, key, data))
+
+
+class LeaseTests(unittest.TestCase):
+    def test_factory_has_the_forks_signature_and_records_on_the_holder(self):
+        gateway = FakeGateway(alive=(True, True, False, False))
+        holder = ce.LeaseHolder()
+        construct = ce.make_gateway_lease(gateway, enrich_request(), holder, lambda kb, doc: f"artifact_enrichment::{kb}::{doc}")
+        lock = construct("artifact_enrichment::kb::doc", timeout=1800, blocking_timeout=0)
+        self.assertTrue(lock.acquire())
+        self.assertTrue(lock.renew())
+        self.assertTrue(lock.renew())
+        self.assertFalse(holder.lost)
+        self.assertFalse(lock.renew())
+        self.assertTrue(lock.lost)
+        self.assertTrue(holder.lost)
+        self.assertIsNone(lock.release())
+        self.assertEqual(holder.instances, [lock])
+        self.assertEqual(lock.renewals, 3)
+
+    def test_foreign_lock_key_is_denied(self):
+        construct = ce.make_gateway_lease(FakeGateway(), enrich_request(), ce.LeaseHolder(), lambda kb, doc: "k")
+        with self.assertRaisesRegex(BaseException, "^lock_scope$"):
+            construct("other")
+
+    def test_empty_holder_is_not_lost(self):
+        self.assertFalse(ce.LeaseHolder().lost)
+
+
+class Loopback(BaseHTTPRequestHandler):
+    """A gateway on loopback whose answers are scripted per (method, path)."""
+    answers: dict = {}
+    seen: list = []
+
+    def log_message(self, *args):
+        pass
+
+    def _serve(self):
+        length = int(self.headers.get("Content-Length", 0))
+        body = self.rfile.read(length) if length else b""
+        Loopback.seen.append((self.command, self.path, body.decode() if body else None))
+        status, payload = Loopback.answers.get((self.command, self.path.split("?")[0]), (404, {"error": "none"}))
+        encoded = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(encoded)))
+        self.end_headers()
+        self.wfile.write(encoded)
+
+    do_GET = do_PUT = do_POST = _serve
+
+
+class GatewayRouteTests(unittest.TestCase):
+    def setUp(self):
+        Loopback.answers, Loopback.seen = {}, []
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Loopback)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+        self.gateway = ce.EnrichGateway("http://127.0.0.1:%d" % self.server.server_port)
+
+    def test_lease_200_true_409_false_else_refused(self):
+        Loopback.answers[("GET", "/enrichment/lease")] = (200, {"held": True})
+        self.assertTrue(self.gateway.lease_alive())
+        Loopback.answers[("GET", "/enrichment/lease")] = (409, {"held": False})
+        self.assertFalse(self.gateway.lease_alive())
+        Loopback.answers[("GET", "/enrichment/lease")] = (403, {"error": "x"})
+        with self.assertRaisesRegex(BaseException, "^gateway_refused$"):
+            self.gateway.lease_alive()
+        self.assertEqual([s[:2] for s in Loopback.seen], [("GET", "/enrichment/lease")] * 3)
+
+    def test_document_body_shape(self):
+        Loopback.answers[("GET", "/enrichment/document")] = (200, {"run": "3", "process_begin_at": "g", "artifact_enrichment_version": "7"})
+        self.assertEqual(self.gateway.enrich_document()["artifact_enrichment_version"], "7")
+        Loopback.answers[("GET", "/enrichment/document")] = (200, {"run": "1", "process_begin_at": "g", "artifact_enrichment_version": None})
+        self.assertEqual(self.gateway.enrich_document()["run"], "1")
+        for bad in ({"run": "2", "process_begin_at": "g", "artifact_enrichment_version": None}, {"run": "3"}, [], {"run": "3", "process_begin_at": 1, "artifact_enrichment_version": None}):
+            Loopback.answers[("GET", "/enrichment/document")] = (200, bad)
+            with self.subTest(bad=bad), self.assertRaisesRegex(BaseException, "^gateway_refused$"):
+                self.gateway.enrich_document()
+        Loopback.answers[("GET", "/enrichment/document")] = (502, {"error": "read failed"})
+        with self.assertRaisesRegex(BaseException, "^gateway_refused$"):
+            self.gateway.enrich_document()
+
+    def test_version_rows_changed_stale_and_refused(self):
+        Loopback.answers[("PUT", "/enrichment/version")] = (200, {"updated": 0})
+        self.assertEqual(self.gateway.write_version("7"), 0)
+        self.assertEqual((Loopback.seen[-1][:2], json.loads(Loopback.seen[-1][2])), (("PUT", "/enrichment/version"), {"version": "7"}))
+        Loopback.answers[("PUT", "/enrichment/version")] = (409, {"error": "document is no longer the attempt's generation"})
+        with self.assertRaisesRegex(BaseException, "^document_stale$"):
+            self.gateway.write_version("7")
+        Loopback.answers[("PUT", "/enrichment/version")] = (403, {"error": "version differs"})
+        with self.assertRaisesRegex(BaseException, "^gateway_refused$"):
+            self.gateway.write_version("7")
+        Loopback.answers[("PUT", "/enrichment/version")] = (200, {"updated": "1"})
+        with self.assertRaisesRegex(BaseException, "^gateway_refused$"):
+            self.gateway.write_version("7")
+
+    def test_decisions_found_miss_backend_failure_refusal(self):
+        path = "/enrichment/decisions/0123456789abcdef"
+        Loopback.answers[("GET", path)] = (200, {"found": True, "decision": "merge", "ids": ["a", "b"]})
+        self.assertEqual(self.gateway.decision_get("0123456789abcdef"), {"found": True, "decision": "merge", "ids": ["a", "b"]})
+        Loopback.answers[("GET", path)] = (200, {"found": False})
+        self.assertEqual(self.gateway.decision_get("0123456789abcdef"), {"found": False})
+        Loopback.answers[("GET", path)] = (502, {"error": "read failed"})
+        with self.assertRaises(ci.GatewayError):
+            self.gateway.decision_get("0123456789abcdef")
+        Loopback.answers[("GET", path)] = (403, {"error": "no VLM lane"})
+        with self.assertRaisesRegex(BaseException, "^gateway_refused$"):
+            self.gateway.decision_get("0123456789abcdef")
+        Loopback.answers[("PUT", path)] = (200, {"stored": True})
+        self.gateway.decision_put("0123456789abcdef", "abstain", None)
+        self.assertEqual((Loopback.seen[-1][:2], json.loads(Loopback.seen[-1][2])), (("PUT", path), {"decision": "abstain", "ids": None}))
+        Loopback.answers[("PUT", path)] = (502, {"error": "write failed"})
+        with self.assertRaises(ci.GatewayError):
+            self.gateway.decision_put("0123456789abcdef", "merge", ["a"])
+        Loopback.answers[("PUT", path)] = (403, {"error": "refused"})
+        with self.assertRaisesRegex(BaseException, "^gateway_refused$"):
+            self.gateway.decision_put("0123456789abcdef", "merge", ["a"])
+        # A GatewayError is an Exception (the store swallows it); a refusal is not.
+        self.assertTrue(issubclass(ci.GatewayError, Exception))
+        self.assertFalse(issubclass(c.SideEffectDenied, Exception))
+
+    def test_object_exists(self):
+        Loopback.answers[("GET", "/objects/exists")] = (200, {"exists": False})
+        self.assertFalse(self.gateway.object_exists("kb", "crop-2"))
+        self.assertEqual(Loopback.seen[-1][1], "/objects/exists?bucket=kb&key=crop-2")
+        Loopback.answers[("GET", "/objects/exists")] = (403, {"error": "outside"})
+        with self.assertRaisesRegex(BaseException, "^gateway_refused$"):
+            self.gateway.object_exists("kb", "foo")
+
+
+class DocumentAdapterTests(unittest.TestCase):
+    def test_served_runs_decide_abandoned(self):
+        adapter = ce.DocumentAdapter(FakeGateway(), enrich_request())
+        ok, doc = adapter.get_by_id("doc")
+        self.assertTrue(ok)
+        self.assertEqual((doc.id, doc.kb_id, doc.run, doc.process_begin_at, doc.artifact_enrichment_version), ("doc", "kb", "3", GENERATION, None))
+        self.assertFalse(adapter.abandoned)
+        adapter.gateway.document["run"] = "1"
+        adapter.get_by_id("doc")
+        self.assertTrue(adapter.abandoned)
+
+    def test_scope_and_generation(self):
+        adapter = ce.DocumentAdapter(FakeGateway(), enrich_request())
+        with self.assertRaisesRegex(BaseException, "^document_scope$"):
+            adapter.get_by_id("other")
+        adapter.gateway.document["process_begin_at"] = "log-2"
+        with self.assertRaisesRegex(BaseException, "^generation_scope$"):
+            adapter.get_by_id("doc")
+        self.assertEqual(adapter.served, [])
+
+    def test_update_writes_the_version_only(self):
+        adapter = ce.DocumentAdapter(FakeGateway(updated=0), enrich_request())
+        self.assertEqual(adapter.update_by_id("doc", {"artifact_enrichment_version": "3"}), 0)
+        self.assertEqual((adapter.stamp_version, adapter.updated), ("3", 0))
+        self.assertEqual(adapter.gateway.calls, [("version", "3")])
+        for bad in ({"run": "3"}, {"artifact_enrichment_version": "3", "progress": 1}, {"artifact_enrichment_version": 3}, "x"):
+            with self.subTest(bad=bad), self.assertRaisesRegex(BaseException, "^document_write$"):
+                adapter.update_by_id("doc", bad)
+        with self.assertRaisesRegex(BaseException, "^document_scope$"):
+            adapter.update_by_id("other", {"artifact_enrichment_version": "3"})
+        stale = ce.DocumentAdapter(FakeGateway(fail=("version", c.SideEffectDenied("document_stale"))), enrich_request())
+        with self.assertRaisesRegex(BaseException, "^document_stale$"):
+            stale.update_by_id("doc", {"artifact_enrichment_version": "3"})
+        self.assertIsNone(stale.stamp_version)
+
+
+class LookupTests(unittest.TestCase):
+    def test_embedding_resolvers_answer_the_datasets_model(self):
+        req = enrich_request()
+        req["task"]["tenant_embd_id"] = "abc123"
+        by_id, resolve, default = ce.embedding_lookup(req)
+        with patch.object(ci, "model_key", return_value="key"):
+            config = by_id("tenant", SimpleNamespace(value="embedding"), "abc123")
+            self.assertEqual(config, dict(req["model_config"], api_key="key", model_type="embedding"))
+            self.assertEqual(resolve("tenant", "embedding", "m@lab@HuggingFace")["llm_name"], "m")
+        for call, code in ((lambda: by_id("other", "embedding", "abc123"), "tenant_scope"),
+                           (lambda: by_id("tenant", "chat", "abc123"), "embedding_model_type"),
+                           (lambda: by_id("tenant", "embedding", "zzz"), "embedding_model_ref"),
+                           (lambda: resolve("tenant", "embedding", "other"), "embedding_model_ref"),
+                           (lambda: default("tenant", "embedding"), "tenant_default_model")):
+            with self.subTest(code=code), self.assertRaisesRegex(BaseException, f"^{code}$"):
+                call()
+        # Without a tenant_embd_id the by-id resolver answers nothing (the fork never calls it then).
+        _by_id, _resolve, _default = ce.embedding_lookup(enrich_request())
+        with self.assertRaisesRegex(BaseException, "^embedding_model_ref$"):
+            _by_id("tenant", "embedding", "")
+
+    def test_vlm_lookup(self):
+        by_id = ce.vlm_lookup(enrich_request())
+        config = by_id("tenant", SimpleNamespace(value="image2text"), VLM_REF)
+        self.assertEqual(config, dict(llm_factory="OpenAI-API-Compatible", llm_name="vlm-model", model_type="image2text",
+                                      api_base="http://127.0.0.1:1/run/v1", max_tokens=4096, runtime_model_name="vlm-model",
+                                      api_key=ci.CHAT_KEY_PLACEHOLDER))
+        for call, code in ((lambda: by_id("other", "image2text", VLM_REF), "tenant_scope"),
+                           (lambda: by_id("tenant", "chat", VLM_REF), "vlm_model_type"),
+                           (lambda: by_id("tenant", "image2text", "other"), "vlm_model_ref")):
+            with self.subTest(code=code), self.assertRaisesRegex(BaseException, f"^{code}$"):
+                call()
+        with self.assertRaisesRegex(BaseException, "^vlm_model_ref$"):
+            ce.vlm_lookup(enrich_request(vlm=False))("tenant", "image2text", VLM_REF)
+
+
+class DecisionStoreTests(unittest.TestCase):
+    def test_hits_count_as_reused_and_misses_as_none(self):
+        stats = ce.VLMStats(cap=3)
+        gateway = FakeGateway(decisions={"f1": ("abstain", None)})
+        store = ce.decision_store_class(gateway, enrich_request(), stats)("kb", "doc")
+        self.assertEqual(store.get("f1"), ("abstain", None))
+        self.assertIsNone(store.get("f2"))
+        self.assertEqual(stats.reused, 1)
+        store.put("f2", "merge", ["a", "b"])
+        self.assertEqual(gateway.decisions["f2"], ("merge", ["a", "b"]))
+
+    def test_backend_failures_cost_a_re_ask_refusals_end_the_process(self):
+        stats = ce.VLMStats(cap=3)
+        gateway = FakeGateway(fail=("decision_get", ci.GatewayError(502)))
+        store = ce.decision_store_class(gateway, enrich_request(), stats)("kb", "doc")
+        with self.assertLogs("ragflow.canonical_enrich", level="WARNING"):
+            self.assertIsNone(store.get("f1"))
+        self.assertEqual(stats.reused, 0)
+        gateway.fail = ("decision_put", ci.GatewayError(502))
+        with self.assertLogs("ragflow.canonical_enrich", level="WARNING"):
+            store.put("f1", "split", None)
+        gateway.fail = ("decision_get", c.SideEffectDenied("gateway_refused"))
+        with self.assertRaisesRegex(BaseException, "^gateway_refused$"):
+            store.get("f1")
+        gateway.fail = ("decision_put", c.SideEffectDenied("gateway_refused"))
+        with self.assertRaisesRegex(BaseException, "^gateway_refused$"):
+            store.put("f1", "split", None)
+
+    def test_scope(self):
+        cls = ce.decision_store_class(FakeGateway(), enrich_request(), ce.VLMStats(cap=1))
+        with self.assertRaisesRegex(BaseException, "^decision_scope$"):
+            cls("kb", "other")
+
+
+def fake_original(answers):
+    """A `_adjudicate_candidate` stand-in answering the scripted decisions in order and counting its calls."""
+    calls = []
+
+    async def original(cand, bundle, system_prompt, storage_get, crop_exists=None):
+        calls.append(cand["member_ids"])
+        return answers[len(calls) - 1]
+
+    return original, calls
+
+
+def candidates(n):
+    return [{"member_ids": [f"m{i}a", f"m{i}b"], "crop_img_ids": [f"kb-{i}a", f"kb-{i}b"], "reason": "formula_split"} for i in range(n)]
+
+
+def run_wrapper(cap, answers, count):
+    stats = ce.VLMStats(cap=cap)
+    original, calls = fake_original(answers)
+    wrapped = ce.bounded_adjudicator(original, stats)
+
+    async def drive():
+        return [await wrapped(cand, None, "prompt", None, None) for cand in candidates(count)]
+
+    return asyncio.run(drive()), calls, stats
+
+
+class BoundedAdjudicatorTests(unittest.TestCase):
+    def test_cap_stops_real_calls_and_returns_error_without_a_call(self):
+        # P41 (wrapper half)
+        decisions, calls, stats = run_wrapper(3, [("merge", ["a", "b"])] * 5, 5)
+        self.assertEqual(len(calls), 3)
+        self.assertEqual([d[0] for d in decisions], ["merge", "merge", "merge", "error", "error"])
+        self.assertEqual((stats.calls, stats.errors, stats.stopped_at_cap), (3, 0, True))
+
+    def test_first_error_stops_the_lane(self):
+        # P42 (wrapper half)
+        decisions, calls, stats = run_wrapper(10, [("merge", ["a", "b"]), ("error", None), ("merge", ["a", "b"])], 3)
+        self.assertEqual(len(calls), 2)
+        self.assertEqual([d[0] for d in decisions], ["merge", "error", "error"])
+        self.assertEqual((stats.calls, stats.errors, stats.stopped_at_cap), (2, 1, False))
+
+    def test_cap_zero_makes_no_call_and_no_crop_is_not_an_error(self):
+        decisions, calls, stats = run_wrapper(0, [], 2)
+        self.assertEqual((len(calls), [d[0] for d in decisions], stats.stopped_at_cap), (0, ["error", "error"], True))
+        decisions, calls, stats = run_wrapper(5, [("no_crop", None), ("split", None), ("abstain", None)], 3)
+        self.assertEqual((len(calls), [d[0] for d in decisions], stats.errors), (3, ["no_crop", "split", "abstain"], 0))
+
+    def test_wrapper_keeps_the_forks_signature(self):
+        import inspect
+        wrapped = ce.bounded_adjudicator(fake_original([])[0], ce.VLMStats(cap=1))
+        self.assertEqual(list(inspect.signature(wrapped).parameters), ["cand", "bundle", "system_prompt", "storage_get", "crop_exists"])
+        self.assertTrue(inspect.iscoroutinefunction(wrapped))
+
+
+class StorageTests(unittest.TestCase):
+    def setUp(self):
+        self.gateway = FakeGateway(exists=True)
+        self.store = ce.EnrichStorage(self.gateway, enrich_request())
+
+    def test_obj_exist_answers_the_inventory_and_false_outside_it(self):
+        # P47: img_id_exists calls obj_exist(bucket=, filename=).
+        self.assertTrue(self.store.obj_exist(bucket="kb", filename="crop-2"))
+        self.assertFalse(self.store.obj_exist(bucket="kb", filename="not-stored"))
+        self.assertFalse(self.store.obj_exist(bucket="other", filename="crop-2"))
+        self.assertEqual(self.gateway.calls, [("exists", "kb", "crop-2")])
+        from functools import partial
+        probe = partial(self.store.obj_exist)
+        self.assertTrue(probe(bucket="kb", filename="crop-3"))
+        self.assertFalse(probe(bucket="kb", filename="foo"))
+
+    def test_get_serves_the_inventory_only(self):
+        self.assertEqual(self.store.get("kb", "crop-2"), b"crop-bytes")
+        self.assertEqual(self.store.get(bucket="kb", fnm="crop-3"), b"crop-bytes")
+        with self.assertRaisesRegex(BaseException, "^object_read$"):
+            self.store.get(bucket="kb", fnm="outside")
+
+    def test_put_admits_the_groups_display_panel_only(self):
+        self.assertTrue(self.store.put(bucket="kb", fnm="0123456789abcdef.display.v3", binary=b"\xff\xd8", tenant_id="tenant"))
+        self.assertEqual(self.gateway.calls[-1], ("put", "kb", "0123456789abcdef.display.v3", b"\xff\xd8"))
+        self.assertEqual(self.store.puts, [("kb", "0123456789abcdef.display.v3")])
+        for kwargs, code in ((dict(bucket="kb", fnm="0123456789abcdef.display.v3", binary=b"x", tenant_id="other"), "object_scope"),
+                             (dict(bucket="other", fnm="0123456789abcdef.display.v3", binary=b"x", tenant_id="tenant"), "object_scope"),
+                             (dict(bucket="kb", fnm="foo.jpg", binary=b"x", tenant_id="tenant"), "object_key"),
+                             (dict(bucket="kb", fnm="0123456789abcdef.display.v2", binary=b"x", tenant_id="tenant"), "object_key"),
+                             (dict(bucket="kb", fnm="0123456789abcdef.display.v3", binary="x", tenant_id="tenant"), "object_bytes")):
+            with self.subTest(code=code), self.assertRaisesRegex(BaseException, f"^{code}$"):
+                self.store.put(**kwargs)
+        with patch.object(ce, "MAX_OBJECT_BYTES", 1), self.assertRaisesRegex(BaseException, "^object_limit$"):
+            self.store.put(bucket="kb", fnm="0123456789abcdef.display.v3", binary=b"xx", tenant_id="tenant")
+
+    def test_delete_is_denied(self):
+        with self.assertRaisesRegex(BaseException, "^object_write$"):
+            self.store.delete("kb", "k")
+
+
+class RecorderTests(unittest.TestCase):
+    def test_records_every_call_and_never_raises(self):
+        recorder = ce.EnrichRecorder()
+        recorder.progress("task", 0, 10, prog=-1, msg="Artifact enrichment: lost the document lock")
+        recorder.progress("task", 0, 10, 1.0, "done")
+        self.assertEqual(recorder.events, [(-1, "Artifact enrichment: lost the document lock"), (1.0, "done")])
+        self.assertEqual(recorder.last, (1.0, "done"))
+        self.assertEqual(ce.EnrichRecorder().last, (None, ""))
+
+
+def run_with(*, lost=False, served=("3",), stamp=None, prog=None, vlm=True):
+    run = ce.EnrichRun(enrich_request(vlm=vlm), FakeGateway())
+    if lost:
+        lease = ce.GatewayLease(run.gateway)
+        lease.lost = True
+        run.holder.instances.append(lease)
+    run.document.served = list(served)
+    run.document.stamp_version = stamp
+    if prog is not None:
+        run.recorder.progress("t", prog=prog, msg="final")
+    return run
+
+
+class OutcomeTests(unittest.TestCase):
+    def test_precedence(self):
+        self.assertEqual(run_with(lost=True, served=("1",), stamp="3", prog=1.0).outcome()["outcome"], "lease_lost")
+        self.assertEqual(run_with(served=("3", "1"), prog=-1).outcome()["outcome"], "abandoned")
+        done = run_with(stamp="3.vlm1.abc", prog=1.0).outcome()
+        self.assertEqual((done["outcome"], done["stamp_version"], done["progress_msg"]), ("done", "3.vlm1.abc", "final"))
+        self.assertEqual(run_with(prog=-1).outcome()["outcome"], "lane_failed")
+        self.assertIsNone(run_with(prog=-1).outcome()["stamp_version"])
+
+    def test_unclassifiable_end_is_loud(self):
+        # Lane off, no stamp, nothing abandoned or lost: no fork path ends here.
+        with self.assertRaisesRegex(c.BoundaryError, "^outcome$"):
+            run_with(vlm=False, prog=-1).outcome()
+        # A stamp without the fork's 1.0 (the fork raised after the write): not done.
+        with self.assertRaisesRegex(c.BoundaryError, "^outcome$"):
+            run_with(vlm=False, stamp="3", prog=-1).outcome()
+
+    def test_stats_shape(self):
+        stats = run_with(stamp="3", prog=1.0).outcome()["stats"]
+        self.assertEqual(set(stats), set(ce.STAT_KEYS) | {"vlm"})
+        self.assertEqual(stats["vlm"], {"calls": 0, "reused": 0, "errors": 0, "stopped_at_cap": False, "candidates": 0})
+
+
+def outcome(**changes) -> dict[str, Any]:
+    value: dict[str, Any] = {"outcome": "done", "progress_msg": "ok", "stamp_version": "3",
+             "stats": dict({k: 0 for k in ce.STAT_KEYS}, vlm={"calls": 0, "reused": 0, "errors": 0, "stopped_at_cap": False, "candidates": 0})}
+    value.update(changes)
+    return value
+
+
+class SerializeTests(unittest.TestCase):
+    def test_result_carries_identity_outcome_and_stats(self):
+        result = json.loads(ce.serialize_enrich_result(enrich_request(), outcome(), [{"program": "x", "count": 1}]))
+        self.assertEqual((result["schema"], result["request_id"], result["outcome"], result["stamp_version"]), (ce.SCHEMA, "enrich-1", "done", "3"))
+        self.assertEqual(result["scope"]["generation"], GENERATION)
+        self.assertEqual(result["executed"], [{"program": "x", "count": 1}])
+        for value in ("abandoned", "lane_failed", "lease_lost", "dry_run"):
+            ce.serialize_enrich_result(enrich_request(), outcome(outcome=value, stamp_version=None), [])
+
+    def test_refusals(self):
+        bad_stats = outcome()["stats"]
+        bad_stats.pop("groups")
+        bad_vlm = outcome()["stats"]
+        bad_vlm["vlm"]["stopped_at_cap"] = 0
+        for changes, code in ((dict(outcome="done", stamp_version=None), "stamp_version"),
+                              (dict(outcome="abandoned"), "stamp_version"),
+                              (dict(stamp_version="bad version!"), "stamp_version"),
+                              (dict(outcome="finished", stamp_version=None), "outcome"),
+                              (dict(extra=1), "outcome"),
+                              (dict(progress_msg=5), "progress_msg"),
+                              (dict(progress_msg="x" * 4097), "progress_msg"),
+                              (dict(stats=bad_stats), "stats"),
+                              (dict(stats=bad_vlm), "stats"),
+                              (dict(stats=dict(outcome()["stats"], chunks=-1)), "stats")):
+            with self.subTest(code=code), self.assertRaisesRegex(c.BoundaryError, f"^{code}$"):
+                ce.serialize_enrich_result(enrich_request(), outcome(**changes), [])
+
+
+class DispatchTests(unittest.TestCase):
+    def run_main(self, blob, prelude=""):
+        script = """
+import sys
+sys.path.insert(0, sys.argv[1])
+import canonical, canonical_bootstrap as b
+b.isolate = lambda mode="canonical": None
+b.allow_endpoint = lambda *a: None
+%s
+raise SystemExit(canonical.main())
+""" % prelude
+        process = subprocess.run([sys.executable, "-B", "-c", script, HERE], input=blob, capture_output=True, timeout=30)
+        return process.stderr.decode().strip()
+
+    def test_schema_selects_the_enrich_mode(self):
+        marker = "canonical.run_enrich_mode = lambda blob: (_ for _ in ()).throw(canonical.BoundaryError('enrich_dispatched'))"
+        self.assertEqual(self.run_main(encode({"schema": "fork-enrich.v1"}), marker), "canonical: enrich_dispatched")
+        # Without the marker the mode's own reader answers: the envelope is incomplete.
+        self.assertEqual(self.run_main(encode({"schema": "fork-enrich.v1"})), "canonical: envelope_fields")
+        self.assertEqual(self.run_main(encode({"schema": "fork-plan.v1"}), marker), "canonical: envelope_fields")
+
+    def test_isolation_mode_and_budget(self):
+        self.assertEqual(cb.BUDGETS["enrich"], cb.BUDGETS["index"])
+        self.assertEqual(cb.BUDGETS["enrich"], 3 * 60 * 60)
+        recorded = []
+        with patch.object(cb, "isolate", lambda mode="canonical": recorded.append(mode)), \
+                patch.object(ce, "read_enrich_request", side_effect=c.BoundaryError("stop")), \
+                self.assertRaisesRegex(c.BoundaryError, "^stop$"):
+            c.run_enrich_mode(b"{}")
+        self.assertEqual(recorded, ["enrich"])
+
+
+# ------------------------------------------------------------------------------------------------------------
+# Lab tier: the real fork in one isolated process
+# ------------------------------------------------------------------------------------------------------------
+
+class FakeEmbed:
+    """A TEI-shaped embedding endpoint (HuggingFaceEmbed posts {"inputs": [...]} to /embed)."""
+
+    def __init__(self):
+        self.calls = []
+        outer = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
+                inputs = body["inputs"] if isinstance(body["inputs"], list) else [body["inputs"]]
+                outer.calls.append(len(inputs))
+                vectors = [[(sum(map(ord, text)) % 97) / 97.0, 0.5, 0.25, 0.125] for text in inputs]
+                payload = json.dumps(vectors).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(payload)))
+                self.end_headers()
+                self.wfile.write(payload)
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.port = self.server.server_address[1]
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+
+    def __enter__(self):
+        self.thread.start()
+        return self
+
+    def __exit__(self, *exc):
+        self.server.shutdown()
+        self.server.server_close()
+
+
+def locator_of(call):
+    """The adjudication locator JSON ({member_ids, reason}) of a VLM call: the text part of the user message."""
+    user = call["user"]
+    text = user if isinstance(user, str) else next(part["text"] for part in user if part.get("type") == "text")
+    return json.loads(text)
+
+
+def merge_all(call):
+    return "ok", json.dumps({"decision": "merge", "member_ids": locator_of(call)["member_ids"]})
+
+
+def error_on_second(call):
+    if call["index"] == 1:
+        return "ok", "**ERROR**: the model is unreachable"
+    return merge_all(call)
+
+
+INNER = r"""
+import asyncio, copy, importlib, io, json, logging, os, sys, time
+ARGS = list(sys.argv)
+sys.path.insert(0, ARGS[1])
+import canonical as c, canonical_bootstrap as b, canonical_index as ci, canonical_enrich as ce
+print("MARKER:" + ce.__file__)
+b.isolate("enrich")
+CFG = json.loads(ARGS[2])
+os.environ["LLM_BASE_DELAY"] = "0.01"
+os.environ["LLM_MAX_RETRIES"] = "0"
+modules = b.load_index_modules()
+b.allow_endpoint("127.0.0.1", CFG["chat_port"])
+b.allow_endpoint("127.0.0.1", CFG["embed_port"])
+from api.db.services.tenant_llm_service import TenantLLMService
+from api.db.services.document_service import DocumentService
+from common import settings
+from rag.utils import vision_rag
+from PIL import Image
+import xxhash
+MODEL_INSTANCE = TenantLLMService.__dict__["model_instance"]
+# get_by_id/update_by_id are inherited from CommonService: absent from the class dict means "restore by deleting".
+DOC_METHODS = {name: DocumentService.__dict__.get(name) for name in ("get_by_id", "update_by_id")}
+task_handler = modules["task_handler"]
+executor = modules["executor"]
+ae = importlib.import_module("rag.svr.task_executor_refactor.artifact_enrichment")
+tms = importlib.import_module("api.db.joint_services.tenant_model_service")
+PATCHED = {task_handler: ["RedisDistributedLock", "get_model_config_by_id", "resolve_model_config", "get_tenant_default_model_by_type",
+                          "load_ordered_chunks_for_enrichment", "discover_artifact_groups", "discover_abstain_candidates",
+                          "build_groups_from_merges", "merge_vlm_groups", "build_and_index_ordinary_groups",
+                          "build_and_index_vision_groups", "gc_stale_group_points", "gc_stale_member_stamps"],
+           ae: ["_DecisionStore", "_adjudicate_candidate"], tms: ["get_model_config_by_id"]}
+ORIGINALS = {(id(m), n): getattr(m, n) for m, names in PATCHED.items() for n in names}
+MODULE_BY_ID = {id(m): m for m in PATCHED}
+TEXT_INDEX = "ragflow_tenant"
+VISION_INDEX = vision_rag.vision_index_name("tenant", "kb")
+
+buffer = io.BytesIO()
+image = Image.new("RGB", (64, 48), "white")
+for x in range(8, 56):
+    for y in range(8, 40):
+        image.putpixel((x, y), (20, 20, 20))
+image.save(buffer, format="PNG")
+CROP = buffer.getvalue()
+
+WARNINGS = []
+class Capture(logging.Handler):
+    def emit(self, record):
+        WARNINGS.append(record.getMessage())
+logging.getLogger().addHandler(Capture())
+logging.getLogger().setLevel(logging.WARNING)
+
+ENTERED = []
+real_run = task_handler.TaskHandler._run_artifact_enrichment
+async def spied_run(self):
+    ENTERED.append(True)
+    return await real_run(self)
+task_handler.TaskHandler._run_artifact_enrichment = spied_run
+
+INSTALL_SEEN = []
+real_install = ci.install_adapters
+def spied_install(request, gateway):
+    credits = real_install(request, gateway)
+    INSTALL_SEEN.append({"batch": settings.EMBEDDING_BATCH_SIZE, "bulk": settings.DOC_BULK_SIZE,
+                         "allowed": sorted(list(pair) for pair in settings.STORAGE_IMPL.allowed),
+                         "storage": type(settings.STORAGE_IMPL).__name__})
+    return credits
+ci.install_adapters = spied_install
+REAL_QDRANT_CONNECTION = ci.qdrant_connection
+ci.model_key = lambda: ""
+
+
+def region_id(cid):
+    return xxhash.xxh64(("vision::doc::region::" + cid).encode("utf-8", "surrogatepass")).hexdigest()
+
+
+def matches(point, condition):
+    for key, value in condition.items():
+        if key == "must_not":
+            for name in value.get("exists", []):
+                if point.get(name):
+                    return False
+            continue
+        if isinstance(value, list):
+            if point.get(key) not in value:
+                return False
+        elif point.get(key) != value:
+            return False
+    return True
+
+
+class Conn:
+    def __init__(self, spec, log):
+        self.text = {row["id"]: dict(row) for row in spec["chunks"]}
+        for extra in spec.get("extra_points", []):
+            self.text[extra["id"]] = dict(extra)
+        self.vision = {pid: dict(p) for pid, p in spec.get("vision_points", {}).items()}
+        self.vision_exists = spec.get("vision_collection", False)
+        self.refuse_canonical = spec.get("refuse_canonical_insert", False)
+        self.canonical_ids = {row["id"] for row in spec["chunks"]}
+        self.log = log
+
+    def _store(self, index):
+        return self.vision if index == VISION_INDEX else self.text
+
+    def index_exist(self, name, kb=None):
+        self.log["index_exist"].append(name)
+        return True if name == TEXT_INDEX else (self.vision_exists if name == VISION_INDEX else False)
+
+    def search(self, fields, highlight, condition, match, order_by, offset, limit, index, kbs):
+        self.log["searches"].append({"index": index, "condition": condition, "offset": offset, "engine": settings.DOC_ENGINE_QDRANT,
+                                     "store_set": settings.docStoreConn is self})
+        rows = [p for p in self._store(index).values() if matches(p, condition)]
+        return rows[offset:offset + limit]
+
+    def get_fields(self, res, fields):
+        out = {}
+        for row in res:
+            mapped = {}
+            for name in fields:
+                value = row.get(name)
+                if value is None:
+                    continue
+                if isinstance(value, list) or (name == "available_int" and isinstance(value, (int, float))):
+                    mapped[name] = value
+                else:
+                    mapped[name] = value if isinstance(value, str) else str(value)
+            out[row["id"]] = mapped
+        return out
+
+    def insert(self, docs, index, kb, refresh="wait_for"):
+        for doc in docs:
+            self.log["inserts"].append({"index": index, "id": doc["id"], "keys": sorted(doc)})
+            if self.refuse_canonical and doc["id"] in self.canonical_ids:
+                raise c.SideEffectDenied("gateway_refused")
+            self._store(index)[doc["id"]] = copy.deepcopy(doc)
+        return []
+
+    def set_payload_fields(self, index, kb, point_id, fields, expect_doc_id):
+        self.log["set_payload"].append({"index": index, "id": point_id, "fields": fields})
+        point = self._store(index).get(point_id)
+        if point is None or point.get("kb_id") != kb or point.get("doc_id") != expect_doc_id:
+            return None
+        prior = {"present": {k: point[k] for k in fields if k in point}, "missing": [k for k in fields if k not in point]}
+        point.update(fields)
+        return prior
+
+    def delete_payload_fields(self, index, kb, point_id, keys, expect_doc_id):
+        self.log["delete_payload"].append({"index": index, "id": point_id, "keys": list(keys)})
+        point = self._store(index).get(point_id)
+        if point is None or point.get("doc_id") != expect_doc_id:
+            return False
+        for key in keys:
+            point.pop(key, None)
+        return True
+
+    def delete(self, condition, index, kb):
+        self.log["deletes"].append({"index": index, "condition": condition})
+        store = self._store(index)
+        gone = [pid for pid, p in store.items() if matches(p, condition)]
+        for pid in gone:
+            del store[pid]
+        return len(gone)
+
+    def retrieve_vision_vectors(self, point_ids, index):
+        self.log["retrieves"].append(list(point_ids))
+        return {pid: {"vision_late": self.vision[pid]["vision_late"]} for pid in point_ids if pid in self.vision and "vision_late" in self.vision[pid]}
+
+    def get_points_payloads(self, point_ids, indexes):
+        return {pid: {k: v for k, v in self.vision[pid].items() if k != "vision_late"} for pid in point_ids if pid in self.vision}
+
+    def get(self, data_id, index, kbs):
+        self.log["gets"].append(data_id)
+        point = self._store(index).get(data_id)
+        return copy.deepcopy(point) if point is not None else None
+
+
+DECISIONS = {}
+
+
+class Gw:
+    def __init__(self, base, spec=None, log=None):
+        self.spec = spec
+        self.log = log
+        self.renewals = 0
+        self.lost = False
+
+    def enrich_document(self):
+        runs = self.spec.get("runs", ["3"])
+        run = runs[min(len(self.log["doc_served"]), len(runs) - 1)]
+        self.log["doc_served"].append(run)
+        return {"run": run, "process_begin_at": self.spec.get("served_generation", "log-1"),
+                "artifact_enrichment_version": self.spec.get("stored_version")}
+
+    def lease_alive(self):
+        self.renewals += 1
+        self.log["renewals"] = self.renewals
+        if self.spec.get("lose_lease_at") and self.renewals >= self.spec["lose_lease_at"]:
+            return False
+        return True
+
+    def write_version(self, version):
+        self.log["version"].append(version)
+        if self.spec.get("version_status") == 409:
+            raise c.SideEffectDenied("document_stale")
+        return self.spec.get("updated", 1)
+
+    def decision_get(self, field):
+        self.log["decision_get"].append(field)
+        stored = DECISIONS.get(field)
+        return {"found": False} if stored is None else {"found": True, "decision": stored[0], "ids": stored[1]}
+
+    def decision_put(self, field, decision, ids):
+        self.log["decision_put"].append([field, decision, ids])
+        DECISIONS[field] = (decision, ids)
+
+    def object_exists(self, bucket, key):
+        self.log["exists"].append([bucket, key])
+        return [bucket, key] in self.spec["request"]["object_keys"]
+
+    def get_object(self, bucket, key):
+        self.log["object_get"].append([bucket, key])
+        return CROP
+
+    def put_object(self, bucket, key, data):
+        self.log["object_put"].append([bucket, key, len(data)])
+
+    def __getattr__(self, name):
+        def call(*a, **k):
+            raise AssertionError("unexpected gateway call " + name)
+        return call
+
+
+def restore():
+    for (module_id, name), value in ORIGINALS.items():
+        setattr(MODULE_BY_ID[module_id], name, value)
+    for name, value in DOC_METHODS.items():
+        if value is None:
+            if name in DocumentService.__dict__:
+                delattr(DocumentService, name)
+        else:
+            setattr(DocumentService, name, value)
+    TenantLLMService.model_instance = MODEL_INSTANCE
+    settings.docStoreConn = None
+    settings.STORAGE_IMPL = None
+    settings.DOC_ENGINE_QDRANT = False
+    settings.QDRANT = {}
+    del ENTERED[:]
+    del INSTALL_SEEN[:]
+    del WARNINGS[:]
+
+
+def loaded_rows(conn, request):
+    rows = conn.get_fields(conn.search(ae.ENRICHMENT_SELECT_FIELDS, [], {"doc_id": ["doc"], "available_int": 1,
+                                       "must_not": {"exists": ["compile_kwd", "artifact_group_kind"]}}, [], None, 0, 500, TEXT_INDEX, ["kb"]),
+                           ae.ENRICHMENT_SELECT_FIELDS)
+    ordered = []
+    for cid, chunk in rows.items():
+        chunk.setdefault("id", cid)
+        ordered.append(chunk)
+    return ordered
+
+
+def seed_decisions(spec, conn, request):
+    ordered = loaded_rows(conn, request)
+    groups, _ = ae.discover_artifact_groups(ordered, "doc")
+    grouped = {m for g in groups for m in g["member_ids"]}
+    cands = ae.discover_abstain_candidates(ordered, "doc", grouped)
+    for index, (decision, ids) in spec["seed_decisions"].items():
+        cand = cands[int(index)]
+        field = ae._decision_field(spec["request"]["task"]["kb_parser_config"]["artifact_enrichment_vlm_model"], cand, request["parse_generation"])
+        DECISIONS[field] = (decision, cand["member_ids"] if ids == "members" else ids)
+    return len(cands)
+
+
+def control_max_calls(spec, conn, request):
+    # P44 (control, not a pin): the same candidates through the fork's own max_calls cap, with the original
+    # adjudicator and this run's store and storage: the fork finishes (no ResidualVlmLaneError) and would stamp.
+    ordered = loaded_rows(conn, request)
+    groups, _ = ae.discover_artifact_groups(ordered, "doc")
+    grouped = {m for g in groups for m in g["member_ids"]}
+    cands = ae.discover_abstain_candidates(ordered, "doc", grouped)
+    try:
+        merges = asyncio.run(ae.adjudicate_abstain_candidates(
+            candidates=cands, tenant_id="tenant", kb_id="kb", model_id=spec["request"]["task"]["kb_parser_config"]["artifact_enrichment_vlm_model"],
+            language="English", max_calls=spec["max_calls"], doc_id="doc", parse_generation=request["parse_generation"]))
+        return {"merges": len(merges), "candidates": len(cands), "error": None}
+    except BaseException as caught:
+        return {"merges": None, "candidates": len(cands), "error": [type(caught).__name__, str(caught)]}
+
+
+def one(spec):
+    restore()
+    if not spec.get("keep_decisions"):
+        DECISIONS.clear()
+    request = copy.deepcopy(spec["request"])
+    if request["vlm_model_config"] is not None:
+        request["vlm_model_config"]["api_base"] = "http://127.0.0.1:%d/%s/v1" % (CFG["chat_port"], spec["name"])
+    request["model_config"]["api_base"] = "http://127.0.0.1:%d" % CFG["embed_port"]
+    parsed = ce.read_enrich_request(json.dumps(request).encode())
+    if spec.get("stamped_before"):
+        # P57: the column already holds the fork's expected version (a crash after the UPDATE, redelivered).
+        spec["stored_version"] = vision_rag.expected_artifact_enrichment_version(parsed["task"]["parser_config"], parsed["task"]["kb_parser_config"])
+    LOG = {k: [] for k in ("index_exist", "searches", "inserts", "set_payload", "delete_payload", "deletes", "retrieves", "gets",
+                           "doc_served", "version", "decision_get", "decision_put", "exists", "object_get", "object_put")}
+    LOG["renewals"] = 0
+    conn = Conn(spec, LOG)
+    ci.qdrant_connection = lambda url: conn
+    ce.EnrichGateway = lambda url: Gw(url, spec, LOG)
+    extra = {}
+    if spec.get("seed_decisions"):
+        extra["seeded_candidates"] = seed_decisions(spec, conn, parsed)
+    if spec.get("max_calls"):
+        # The control uses the real store/storage through the mode's own installers: run the installers by
+        # entering enrich() in dry-run first is not the shape; install directly instead.
+        gateway = ce.EnrichGateway(request["gateway_url"])
+        ci.install_adapters(parsed, gateway)
+        ci.set_engine_settings(settings, parsed["settings"]["qdrant"])
+        settings.docStoreConn = conn
+        run = ce.EnrichRun(parsed, gateway)
+        run.install(modules, ae, tms, vision_rag, settings, DocumentService)
+        ae._adjudicate_candidate = ORIGINALS[(id(ae), "_adjudicate_candidate")]
+        return {"name": spec["name"], "control": control_max_calls(spec, conn, parsed), "log": LOG}
+    error = None
+    outcome = None
+    started = time.time()
+    try:
+        outcome = asyncio.run(ce.enrich(parsed))
+    except BaseException as caught:
+        error = [type(caught).__name__, str(caught), c.failure_code(caught)]
+    serialized = ce.serialize_enrich_result(parsed, outcome, b.executed()).decode() if outcome is not None else None
+    expected = vision_rag.expected_artifact_enrichment_version(parsed["task"]["parser_config"], parsed["task"]["kb_parser_config"])
+    return {"name": spec["name"], "outcome": outcome, "error": error, "log": LOG, "seconds": time.time() - started,
+            "serialized": serialized, "expected_version": expected, "entered": len(ENTERED), "installed": list(INSTALL_SEEN),
+            "storage_after": type(settings.STORAGE_IMPL).__name__, "engine_after": settings.DOC_ENGINE_QDRANT,
+            "warnings": [w for w in WARNINGS if "reading-order" in w], "decisions": {k: list(v) for k, v in DECISIONS.items()},
+            **extra}
+
+
+print("RESULT:" + json.dumps({"runs": [one(spec) for spec in CFG["runs"]]}, default=str))
+"""
+
+
+def run_lab(runs, chat, embed, timeout=900):
+    config = dict(chat_port=chat.port, embed_port=embed.port, runs=runs)
+    process = subprocess.run([sys.executable, "-B", "-c", INNER, HERE, json.dumps(config)], capture_output=True, timeout=timeout)
+    out = process.stdout.decode()
+    marker = next((l for l in out.splitlines() if l.startswith("MARKER:")), "")
+    line = next((l for l in out.splitlines() if l.startswith("RESULT:")), None)
+    if line is None:
+        raise AssertionError("no result (rc=%s): %s" % (process.returncode, process.stderr.decode()[-4000:]))
+    print(marker, file=sys.stderr)
+    return {run["name"]: run for run in json.loads(line[len("RESULT:"):])["runs"]}
+
+
+def spec(name, request, **changes):
+    return dict(name=name, request=request, chunks=request.pop("_chunks"), **changes)
+
+
+def with_chunks(req, rows, extra_points=None):
+    req["_chunks"] = rows
+    return req
+
+
+def vision_points(rows) -> dict[str, Any]:
+    """Stored region points with lates for every image/table chunk of the fixture (the mint's decision)."""
+    import xxhash
+    points: dict[str, Any] = {}
+    for row in rows:
+        if row.get("img_id"):
+            rid = xxhash.xxh64(("vision::doc::region::" + row["id"]).encode("utf-8", "surrogatepass")).hexdigest()
+            points[rid] = {"id": rid, "doc_id": "doc", "kb_id": "kb", "vision_late": [[0.1, 0.2, 0.3, 0.4], [0.4, 0.3, 0.2, 0.1]]}
+    return points
+
+
+def table_rows() -> list[dict[str, Any]]:
+    rows = fixture_chunks()[:2]
+    for n, row in enumerate(rows):
+        row.update(doc_type_kwd="table", img_id=f"kb-crop-{n}", position_int=[[1, 10, 90, 10 + 20 * n, 30 + 20 * n]],
+                   content_with_weight=f"<table><tr><td>row {n}</td></tr></table>")
+    return rows
+
+
+@unittest.skipUnless(LAB_RUNTIME, "needs the vendored fork in the lab runtime")
+class LabEnrichTests(unittest.TestCase):
+    runs: dict
+    chat: FakeChat
+
+    @classmethod
+    def setUpClass(cls):
+        rows = fixture_chunks()
+        stale = [stale_group_point()]
+        no_ordinals = fixture_chunks(ordinals=False, stale_stamp=False)
+        marker_rows = fixture_chunks(heading_marker=True)
+        tables = table_rows()
+        vision_req = enrich_request(vlm=False, vision=True, chunks=tables)
+        off_slot = enrich_request(vlm=False, vision=True)
+        off_slot["task"]["parser_config"].pop("enable_vision_rag")
+        off_slot["task"]["kb_parser_config"].pop("enable_vision_rag")
+        lane_missing = enrich_request(vlm=False)
+        lane_missing["task"]["kb_parser_config"]["artifact_enrichment_vlm_model"] = VLM_REF
+        scripts = {name: merge_all for name in ("happy", "lease_lost", "abandon_before_gc", "cap3", "reuse", "control", "stamped0", "vision_lane")}
+        scripts["error2"] = error_on_second
+        cls.chat = FakeChat(scripts)
+        runs = [
+            spec("happy", with_chunks(enrich_request(), rows), extra_points=stale),
+            spec("lease_lost", with_chunks(enrich_request(), rows), lose_lease_at=2),
+            spec("abandon_first", with_chunks(enrich_request(), rows), runs=["1"]),
+            spec("abandon_before_gc", with_chunks(enrich_request(), rows), runs=["3", "3", "1"], extra_points=stale),
+            spec("cap3", with_chunks(enrich_request(cap=3), rows)),
+            spec("error2", with_chunks(enrich_request(), rows)),
+            spec("reuse", with_chunks(enrich_request(), rows), seed_decisions={"0": ["merge", "members"], "1": ["split", None]}),
+            spec("control", with_chunks(enrich_request(), rows), max_calls=3),
+            spec("dry_run", with_chunks(enrich_request(dry_run=True), rows), extra_points=stale),
+            spec("epub", with_chunks(enrich_request(vlm=False, chunks=no_ordinals), no_ordinals), extra_points=stale),
+            spec("vision", with_chunks(vision_req, tables), vision_collection=True, vision_points=vision_points(tables)),
+            spec("stamped0", with_chunks(enrich_request(), rows), updated=0, stamped_before=True),
+            spec("hp_rollback", with_chunks(enrich_request(vlm=False, chunks=marker_rows), marker_rows), refuse_canonical_insert=True),
+            spec("off_slot", with_chunks(off_slot, rows)),
+            spec("lane_missing", with_chunks(lane_missing, rows)),
+            spec("wrong_generation", with_chunks(enrich_request(), rows), served_generation="log-2"),
+            spec("version_stale", with_chunks(enrich_request(vlm=False), rows), version_status=409),
+        ]
+        with FakeEmbed() as embed, cls.chat as chat:
+            cls.runs = run_lab(runs, chat, embed)
+            cls.embed_calls = list(embed.calls)
+
+    def run_(self, name):
+        run = self.runs[name]
+        return run, run["log"]
+
+    def test_happy_path_writes_groups_panels_stamps_and_the_version(self):
+        run, log = self.run_("happy")
+        self.assertIsNone(run["error"], run["error"])
+        out = run["outcome"]
+        self.assertEqual(out["outcome"], "done")
+        self.assertEqual(out["stamp_version"], run["expected_version"])
+        self.assertEqual(log["version"], [run["expected_version"]])
+        self.assertEqual(out["stats"], {"chunks": 17, "unplaced": 0, "groups": 6, "vlm_groups": 5, "vision_written": 0, "ordinary_written": 6,
+                                        "gc_removed": 1, "stamps_cleared": 1,
+                                        "vlm": {"calls": 5, "reused": 0, "errors": 0, "stopped_at_cap": False, "candidates": 5}})
+        self.assertEqual(len(self.chat.of("happy")), 5)
+        inserts = [i for i in log["inserts"] if i["index"] == "ragflow_tenant"]
+        self.assertEqual(len(inserts), 6)
+        for insert in inserts:
+            self.assertIn("q_4_vec", insert["keys"])
+            self.assertIn("display_img_id", insert["keys"])
+        # One panel per VLM group (its members carry crops); the paragraph group has text members only.
+        self.assertEqual(len(log["object_put"]), 5)
+        for bucket, key, size in log["object_put"]:
+            self.assertEqual(bucket, "kb")
+            self.assertRegex(key, r"^[0-9a-f]{16}\.display\.v3$")
+            self.assertGreater(size, 0)
+        self.assertEqual(len(log["set_payload"]), 12)
+        self.assertEqual(sorted(set(s["fields"]["artifact_group_id"] for s in log["set_payload"])), sorted(i["id"] for i in inserts))
+        self.assertEqual([d["condition"] for d in log["deletes"] if d["index"] == "ragflow_tenant"], [{"id": ["feedfacefeedface"], "doc_id": ["doc"]}])
+        self.assertEqual(log["delete_payload"], [{"index": "ragflow_tenant", "id": chunk_id(16), "keys": ["artifact_group_id", "artifact_group_ord"]}])
+        self.assertIn("6 groups (5 VLM-formed)", out["progress_msg"])
+        self.assertEqual(sorted(d[1] for d in log["decision_put"]), ["merge"] * 5)
+        self.assertEqual(len(log["decision_get"]), 5)
+        self.assertGreaterEqual(log["renewals"], 5)
+        self.assertEqual(log["doc_served"], ["3", "3", "3", "3"])
+        json.loads(run["serialized"])
+
+    def test_install_order_engine_settings_and_storage_replacement(self):
+        # P52: install_adapters received the three index-mode fields and built index Storage before the replacement.
+        run, log = self.run_("happy")
+        self.assertEqual(run["installed"], [{"batch": 16, "bulk": 4, "allowed": sorted(crop_keys(fixture_chunks())), "storage": "Storage"}])
+        self.assertEqual(run["storage_after"], "EnrichStorage")
+        # P51/P53: the engine flag and the store were set before the loader's first read.
+        first = log["searches"][0]
+        self.assertEqual((first["engine"], first["store_set"], first["index"]), (True, True, "ragflow_tenant"))
+        self.assertEqual(first["condition"], {"doc_id": ["doc"], "available_int": 1, "must_not": {"exists": ["compile_kwd", "artifact_group_kind"]}})
+
+    def test_lease_lost_on_the_second_renew(self):
+        # P39: the lost flag is read through the holder; the fork's -1 text is carried, not classified.
+        run, log = self.run_("lease_lost")
+        self.assertIsNone(run["error"], run["error"])
+        self.assertEqual(run["outcome"]["outcome"], "lease_lost")
+        self.assertIn("lost the document lock", run["outcome"]["progress_msg"])
+        self.assertEqual(log["version"], [])
+        self.assertEqual(log["renewals"], 2)
+        self.assertLessEqual(len(self.chat.of("lease_lost")), 2)
+        self.assertEqual(log["deletes"], [])
+
+    def test_handler_returning_before_the_lock_is_abandoned_not_lease_lost(self):
+        # P39 second case: run "1" at the first get_by_id (:691) — no lease was ever constructed.
+        run, log = self.run_("abandon_first")
+        self.assertIsNone(run["error"], run["error"])
+        self.assertEqual(run["outcome"]["outcome"], "abandoned")
+        self.assertEqual((log["renewals"], log["version"], log["searches"], log["doc_served"]), (0, [], [], ["1"]))
+        self.assertIn("no longer DONE", run["outcome"]["progress_msg"])
+
+    def test_reparse_before_gc_abandons_without_delete_or_stamp(self):
+        # P40
+        run, log = self.run_("abandon_before_gc")
+        self.assertIsNone(run["error"], run["error"])
+        self.assertEqual(run["outcome"]["outcome"], "abandoned")
+        self.assertEqual(log["doc_served"], ["3", "3", "1"])
+        self.assertEqual(len([i for i in log["inserts"] if i["index"] == "ragflow_tenant"]), 6)
+        self.assertEqual((log["deletes"], log["delete_payload"], log["version"]), ([], [], []))
+        self.assertEqual(run["outcome"]["stats"]["gc_removed"], 0)
+
+    def test_cap_stops_the_lane_and_the_version_is_not_stamped(self):
+        # P41
+        run, log = self.run_("cap3")
+        self.assertIsNone(run["error"], run["error"])
+        out = run["outcome"]
+        self.assertEqual(out["outcome"], "lane_failed")
+        self.assertEqual(out["stats"]["vlm"], {"calls": 3, "reused": 0, "errors": 0, "stopped_at_cap": True, "candidates": 5})
+        self.assertEqual(len(self.chat.of("cap3")), 3)
+        self.assertEqual((out["stats"]["groups"], out["stats"]["vlm_groups"], out["stats"]["ordinary_written"]), (4, 3, 4))
+        self.assertEqual(log["version"], [])
+        self.assertIn("'error': 2", out["progress_msg"])
+        self.assertIn("Version not stamped", out["progress_msg"])
+        self.assertEqual(len(log["decision_put"]), 3)
+
+    def test_model_error_stops_the_lane_after_the_failed_call(self):
+        # P42
+        run, log = self.run_("error2")
+        self.assertIsNone(run["error"], run["error"])
+        out = run["outcome"]
+        self.assertEqual(out["outcome"], "lane_failed")
+        self.assertEqual(out["stats"]["vlm"], {"calls": 2, "reused": 0, "errors": 1, "stopped_at_cap": False, "candidates": 5})
+        self.assertEqual(len(self.chat.of("error2")), 2)
+        self.assertEqual(len(log["decision_put"]), 1)
+        self.assertEqual(log["version"], [])
+
+    def test_settled_decisions_are_reused_not_called(self):
+        # P43
+        run, log = self.run_("reuse")
+        self.assertIsNone(run["error"], run["error"])
+        out = run["outcome"]
+        self.assertEqual(run["seeded_candidates"], 5)
+        self.assertEqual(out["outcome"], "done")
+        self.assertEqual(out["stats"]["vlm"], {"calls": 3, "reused": 2, "errors": 0, "stopped_at_cap": False, "candidates": 5})
+        self.assertEqual(len(self.chat.of("reuse")), 3)
+        # The seeded split is not a merge: four VLM groups, five groups in all.
+        self.assertEqual((out["stats"]["vlm_groups"], out["stats"]["groups"]), (4, 5))
+        self.assertEqual(len(log["decision_put"]), 3)
+
+    def test_control_the_forks_max_calls_truncates_silently(self):
+        # P44 (control, not a pin): the fork's own cap abstains on overflow and finishes the lane, so the handler
+        # would stamp a version over two unasked candidates. The wrapper replaces that.
+        run = self.runs["control"]
+        self.assertEqual(run["control"], {"merges": 3, "candidates": 5, "error": None})
+        self.assertEqual(len(self.chat.of("control")), 3)
+
+    def test_dry_run_discovers_without_the_handler_a_model_or_a_write(self):
+        # P45, P53
+        run, log = self.run_("dry_run")
+        self.assertIsNone(run["error"], run["error"])
+        out = run["outcome"]
+        self.assertEqual((out["outcome"], out["stamp_version"], out["progress_msg"]), ("dry_run", None, ""))
+        self.assertEqual(out["stats"], {"chunks": 17, "unplaced": 0, "groups": 1, "vlm_groups": 0, "vision_written": 0, "ordinary_written": 0,
+                                        "gc_removed": 0, "stamps_cleared": 0,
+                                        "vlm": {"calls": 0, "reused": 0, "errors": 0, "stopped_at_cap": False, "candidates": 5}})
+        self.assertEqual(run["entered"], 0)
+        self.assertEqual(len(self.chat.of("dry_run")), 0)
+        for key in ("inserts", "set_payload", "delete_payload", "deletes", "version", "decision_get", "decision_put", "object_put", "doc_served"):
+            self.assertEqual(log[key], [], key)
+        self.assertEqual(log["renewals"], 0)
+        self.assertTrue(log["searches"])
+        self.assertTrue(all(s["engine"] and s["store_set"] for s in log["searches"]))
+
+    def test_document_without_ordinals_stamps_zero_groups(self):
+        # P46 (Q9): every chunk unplaced, no group, the stale group GC'd, the version stamped, the warning logged.
+        run, log = self.run_("epub")
+        self.assertIsNone(run["error"], run["error"])
+        out = run["outcome"]
+        self.assertEqual(out["outcome"], "done")
+        self.assertEqual((out["stats"]["chunks"], out["stats"]["unplaced"], out["stats"]["groups"], out["stats"]["gc_removed"]), (17, 17, 0, 1))
+        self.assertIn("17 chunks (17 unplaced", out["progress_msg"])
+        self.assertEqual(log["version"], [run["expected_version"]])
+        self.assertTrue(any("17/17 chunks without reading-order ordinals" in w for w in run["warnings"]), run["warnings"])
+        self.assertEqual(self.chat.of("epub"), [])
+
+    def test_vision_document_writes_the_vision_group_and_deletes_the_text_twin(self):
+        # P51: the engine flag was set before the loader, so resolve_vision_runtime resolved and the vision writer ran.
+        run, log = self.run_("vision")
+        self.assertIsNone(run["error"], run["error"])
+        out = run["outcome"]
+        self.assertEqual(out["outcome"], "done")
+        self.assertEqual((out["stats"]["groups"], out["stats"]["vision_written"], out["stats"]["ordinary_written"]), (1, 1, 0))
+        self.assertTrue(log["searches"][0]["engine"])
+        vision_inserts = [i for i in log["inserts"] if i["index"] != "ragflow_tenant"]
+        self.assertEqual(len(vision_inserts), 1)
+        self.assertTrue({"vision_dense_vec", "vision_late_vec", "artifact_group_region_ids", "source_chunk_ids_kwd"} <= set(vision_inserts[0]["keys"]), vision_inserts[0]["keys"])
+        gid = vision_inserts[0]["id"]
+        self.assertIn({"index": "ragflow_tenant", "condition": {"id": gid}}, log["deletes"])
+        self.assertEqual(len(log["retrieves"]), 1)
+        self.assertEqual(len(log["object_put"]), 1)
+        self.assertEqual(len(log["set_payload"]), 2)
+        self.assertEqual(log["version"], [run["expected_version"]])
+
+    def test_rows_changed_zero_with_the_version_served_is_done(self):
+        # P57
+        run, log = self.run_("stamped0")
+        self.assertIsNone(run["error"], run["error"])
+        self.assertEqual(run["outcome"]["outcome"], "done")
+        self.assertEqual(run["outcome"]["stamp_version"], run["expected_version"])
+        self.assertEqual(log["version"], [run["expected_version"]])
+
+    def test_heading_prefix_rollback_reaches_the_store_and_a_refusal_ends_the_run(self):
+        # P59 (sidecar half): a marker on a loaded chunk with the flag off enters the rollback; the canonical-id
+        # upsert is the write the gateway refuses, and the refusal ends the process without a stamp.
+        run, log = self.run_("hp_rollback")
+        self.assertIsNone(run["outcome"])
+        self.assertEqual(run["error"][0], "SideEffectDenied")
+        self.assertEqual(run["error"][2], "gateway_refused")
+        self.assertIn(chunk_id(1), log["gets"])
+        self.assertIn(chunk_id(1), [i["id"] for i in log["inserts"]])
+        self.assertEqual(log["version"], [])
+
+    def test_slots_disagreeing_with_the_forks_predicates_are_refused_before_any_installer(self):
+        # P38 on the real predicates.
+        for name, code in (("off_slot", "vision_inputs"), ("lane_missing", "vlm_inputs")):
+            run, log = self.run_(name)
+            self.assertEqual(run["error"][:1] + run["error"][2:], ["BoundaryError", code], run["error"])
+            self.assertEqual(run["installed"], [])
+            self.assertEqual(run["entered"], 0)
+
+    def test_generation_disagreement_and_stale_stamp_end_the_process_by_name(self):
+        run, log = self.run_("wrong_generation")
+        self.assertEqual(run["error"][2], "generation_scope")
+        self.assertEqual(log["searches"], [])
+        run, log = self.run_("version_stale")
+        self.assertEqual(run["error"][2], "document_stale")
+        self.assertEqual(log["version"], [run["expected_version"]])
+
+    def test_embedding_endpoint_served_the_probe_and_the_writers(self):
+        # `_bind_embedding_model` probes with ["ok"] before every ordinary writer call; no run encoded without it.
+        self.assertIn(1, self.embed_calls)
+        self.assertGreater(len(self.embed_calls), 10)
+
+
+if __name__ == "__main__":
+    unittest.main()

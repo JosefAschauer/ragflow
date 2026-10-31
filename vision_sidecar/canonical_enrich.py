@@ -1,0 +1,762 @@
+"""Enrichment mode `fork-enrich.v1`: the fork's `TaskHandler._run_artifact_enrichment`, unmodified, with
+its side effects replaced at the boundaries index mode already uses (design `artifact_enrichment/design.md`
+Q2). Durable mutations belong to the Go gateway; this process computes and asks."""
+import json
+import logging
+import re
+import threading
+from types import SimpleNamespace
+from urllib.parse import quote, urlsplit
+
+import canonical_index as ci
+from canonical import (MAX_INPUT, MAX_OBJECT_BYTES, MAX_OBJECTS, MAX_OUTPUT, BoundaryError, SideEffectDenied,
+                       _constant, _pairs, fields, finite_tree, identifier)
+
+SCHEMA = "fork-enrich.v1"
+PROFILE = "fork-python-v1"
+# Index mode's request minus `chunks` and `source`, plus the lane fields. `object_keys`, `embedding_batch_size`
+# and `doc_bulk_size` stay because `install_adapters` is called unchanged (it reads all three).
+REQUEST_FIELDS = ("schema", "request_id", "scope", "profile", "task", "collection", "model_config", "gateway_url",
+                  "settings", "object_keys", "embedding_batch_size", "doc_bulk_size", "vision_model_config",
+                  "vlm_model_config", "vlm_call_cap", "vlm_dry_run", "parse_generation")
+# The VLM slot: the chat slot's credential-free shape with model_type image2text (design Q6).
+VLM_MODEL_TYPE = "image2text"
+VLM_MODEL_REFUSED = (("api_key", "vlm_model_credential"), ("api_key_payload", "vlm_model_payload"), ("id", "vlm_model_id"))
+OUTCOMES = ("done", "abandoned", "lane_failed", "lease_lost", "dry_run")
+STAT_KEYS = ("chunks", "unplaced", "groups", "vlm_groups", "vision_written", "ordinary_written", "gc_removed",
+             "stamps_cleared")
+VLM_STAT_KEYS = ("calls", "reused", "errors", "stopped_at_cap", "candidates")
+# The group display panel's object key (artifact_enrichment.py GROUP_DISPLAY_VERSION = "v3").
+DISPLAY_KEY = re.compile(r"[0-9a-f]{16}\.display\.v3")
+VERSION_FIELD = "artifact_enrichment_version"
+
+log = logging.getLogger("ragflow.canonical_enrich")
+
+
+# --------------------------------------------------------------------------------------------------
+# Request
+# --------------------------------------------------------------------------------------------------
+
+def _read_vlm_config(request):
+    """`vlm_model_config`: null, or exactly the credential-free chat-slot fields with model_type image2text,
+    whose ref is the dataset's `artifact_enrichment_vlm_model` picker (the id the fork resolves at
+    artifact_enrichment.py:1035). Cloud mode needs its key before any work."""
+    vlm = request["vlm_model_config"]
+    if vlm is None:
+        if request["vlm_call_cap"] > 0:
+            raise BoundaryError("vlm_call_cap")
+        return
+    if not isinstance(vlm, dict):
+        raise BoundaryError("vlm_model_config")
+    for named, code in VLM_MODEL_REFUSED:
+        if named in vlm:
+            raise BoundaryError(code)
+    if not ci.CHAT_MODEL_FIELDS <= set(vlm) or set(vlm) - ci.CHAT_MODEL_FIELDS - ci.CHAT_MODEL_OPTIONAL:
+        raise BoundaryError("vlm_model_config")
+    if vlm["model_type"] != VLM_MODEL_TYPE:
+        raise BoundaryError("vlm_model_type")
+    if vlm["mode"] not in ci.CHAT_MODES:
+        raise BoundaryError("vlm_model_mode")
+    ref = vlm["ref"]
+    if not isinstance(ref, str) or not ref or len(ref) > 512:
+        raise BoundaryError("vlm_model_config")
+    picker = request["task"]["kb_parser_config"].get("artifact_enrichment_vlm_model")
+    if not isinstance(picker, str) or picker.strip() != ref:
+        raise BoundaryError("vlm_model_ref")
+    for key in ("llm_factory", "llm_name", "api_base"):
+        if not isinstance(vlm[key], str) or not vlm[key]:
+            raise BoundaryError("vlm_model_config")
+    for key in ("profile", "runtime_model_name"):
+        if vlm.get(key) is not None and (not isinstance(vlm[key], str) or len(vlm[key]) > 512):
+            raise BoundaryError("vlm_model_config")
+    if vlm.get("is_tools") is not None and type(vlm["is_tools"]) is not bool:
+        raise BoundaryError("vlm_model_config")
+    if type(vlm["max_tokens"]) is not int or vlm["max_tokens"] < 0:
+        raise BoundaryError("vlm_model_config")
+    ci._model_endpoint(vlm, ("http", "https"))
+    ci.chat_model_key(vlm["mode"])
+
+
+def _read_object_keys(request):
+    scope = request["scope"]
+    keys = request["object_keys"]
+    if not isinstance(keys, list) or len(keys) > MAX_OBJECTS:
+        raise BoundaryError("object_keys")
+    seen = set()
+    for pair in keys:
+        if not isinstance(pair, list) or len(pair) != 2:
+            raise BoundaryError("object_keys")
+        identifier(pair[0])
+        identifier(pair[1])
+        if pair[0] != scope["kb_id"] or tuple(pair) in seen:
+            raise BoundaryError("object_keys")
+        seen.add(tuple(pair))
+
+
+def read_enrich_request(blob):
+    """The enrichment request, validated at the boundary (every field required, strict). Returns the request;
+    the fork-predicate checks that need the vendored code (`check_inputs`) run inside `enrich` before any
+    installer."""
+    if len(blob) > MAX_INPUT:
+        raise BoundaryError("input_limit")
+    try:
+        request = json.loads(blob.decode("utf-8"), object_pairs_hook=_pairs, parse_constant=_constant)
+    except (ValueError, UnicodeError, RecursionError) as error:
+        raise BoundaryError("invalid_json") from error
+    finite_tree(request)
+    fields(request, REQUEST_FIELDS)
+    if request["schema"] != SCHEMA or request["profile"] != PROFILE:
+        raise BoundaryError("schema_profile")
+    identifier(request["request_id"])
+    fields(request["scope"], ("tenant_id", "kb_id", "doc_id", "generation"))
+    for value in request["scope"].values():
+        identifier(value)
+    scope, task = request["scope"], request["task"]
+    if not isinstance(task, dict) or any(task.get(k) != scope[k] for k in ("tenant_id", "kb_id", "doc_id")):
+        raise BoundaryError("task_scope")
+    if "generation" in task and task["generation"] != scope["generation"]:
+        raise BoundaryError("task_scope")
+    identifier(task.get("id"))
+    for key in ("parser_config", "kb_parser_config"):
+        if not isinstance(task.get(key), dict):
+            raise BoundaryError("task_config")
+    if not isinstance(task.get("language"), str) or not task["language"] or len(task["language"]) > 64:
+        raise BoundaryError("task_language")
+    if not isinstance(task.get("name"), str) or not task["name"]:
+        raise BoundaryError("task_source")
+    if request["collection"] != f"ragflow_{scope['tenant_id']}":
+        raise BoundaryError("collection")
+    model = request["model_config"]
+    if not isinstance(model, dict) or not ci.MODEL_FIELDS <= set(model) or set(model) - ci.MODEL_FIELDS - ci.MODEL_OPTIONAL:
+        raise BoundaryError("model_config")
+    for key in ("embedding_batch_size", "doc_bulk_size"):
+        if type(request[key]) is not int or not 1 <= request[key] <= 1024:
+            raise BoundaryError(key)
+    gateway = urlsplit(request["gateway_url"])
+    if gateway.scheme != "http" or not gateway.hostname or gateway.path not in ("", "/"):
+        raise BoundaryError("gateway_url")
+    from canonical_bootstrap import read_settings
+    read_settings(request["settings"])
+    _read_object_keys(request)
+    if request["vision_model_config"] is not None:
+        ci.read_vision_model_config(request["vision_model_config"])
+    if type(request["vlm_call_cap"]) is not int or request["vlm_call_cap"] < 0:
+        raise BoundaryError("vlm_call_cap")
+    _read_vlm_config(request)
+    if type(request["vlm_dry_run"]) is not bool:
+        raise BoundaryError("vlm_dry_run")
+    identifier(request["parse_generation"])
+    return request
+
+
+def check_inputs(request, executor, vision_rag):
+    """The refusals that need the fork's own predicates, before any installer (P38): the vision slot is present
+    exactly when the handler's branch (`is_vision_enabled_for_doc` on the raw configs, task_handler.py:795)
+    runs the vision writer, and its ref is the effective `vision_retrieval_id`; the VLM slot is present exactly
+    when the handler's lane gate (`artifact_enrichment_vlm_model_for_doc` and
+    `is_artifact_enrichment_enabled_for_doc`, :763) is open."""
+    task = request["task"]
+    pc, kb_pc = task["parser_config"], task["kb_parser_config"]
+    vision = request["vision_model_config"]
+    if bool(vision_rag.is_vision_enabled_for_doc(pc, kb_pc)) != (vision is not None):
+        raise BoundaryError("vision_inputs")
+    if vision is not None:
+        config = executor._effective_vision_parser_config(task)
+        ref = config.get("vision_retrieval_id")
+        if not ref:
+            raise BoundaryError("vision_legacy_model" if config.get("tenant_vision_retrieval_id") else "vision_model_ref")
+        if not isinstance(ref, str) or ref.count("@") < 2:
+            raise BoundaryError("vision_legacy_model")
+        if ref != vision["ref"]:
+            raise BoundaryError("vision_model_ref")
+        mode = vision_rag.vision_sparse_mode(config)
+        sparse_model = vision_rag.vision_sparse_model_id(config)
+        if mode != "off" and not (mode == "sentence_transformers" and sparse_model == ci.SPLADE_MODEL):
+            raise BoundaryError("vision_sparse_refused")
+    lane = bool(vision_rag.artifact_enrichment_vlm_model_for_doc(pc, kb_pc)) and bool(
+        vision_rag.is_artifact_enrichment_enabled_for_doc(pc, kb_pc))
+    if lane != (request["vlm_model_config"] is not None):
+        raise BoundaryError("vlm_inputs")
+
+
+# --------------------------------------------------------------------------------------------------
+# Gateway routes of this mode
+# --------------------------------------------------------------------------------------------------
+
+class EnrichGateway(ci.Gateway):
+    """Index mode's gateway client plus the enrichment routes. A 409 on the lease and decision routes is a
+    signal the fork handles, not a refusal; a 403 is Go's recorded refusal and ends the process."""
+
+    def _answer(self, method, path, body=None, admitted=(200,)):
+        """(status, decoded body) for an admitted status; a refusal (anything else) ends the process."""
+        response = self.client.request(method, self.base + path, json=body)
+        if response.status_code not in admitted:
+            raise SideEffectDenied("gateway_refused")
+        try:
+            return response.status_code, response.json()
+        except ValueError as error:
+            raise SideEffectDenied("gateway_refused") from error
+
+    def enrich_document(self):
+        """GET /enrichment/document: {run, process_begin_at, artifact_enrichment_version}."""
+        _status, body = self._answer("GET", "/enrichment/document")
+        if not isinstance(body, dict) or body.get("run") not in ("1", "3") \
+                or not isinstance(body.get("process_begin_at"), str) \
+                or not isinstance(body.get(VERSION_FIELD), (str, type(None))):
+            raise SideEffectDenied("gateway_refused")
+        return body
+
+    def lease_alive(self):
+        """GET /enrichment/lease: True while Go holds the run lease, False once it is lost (409)."""
+        status, _body = self._answer("GET", "/enrichment/lease", admitted=(200, 409))
+        return status == 200
+
+    def write_version(self, version):
+        """PUT /enrichment/version: the rows changed (0 when the column already held the value). A document
+        that is no longer the attempt's generation (409) is a stale run, named apart from a refusal."""
+        status, body = self._answer("PUT", "/enrichment/version", {"version": version}, admitted=(200, 409))
+        if status == 409:
+            raise SideEffectDenied("document_stale")
+        updated = body.get("updated") if isinstance(body, dict) else None
+        if type(updated) is not int or updated < 0:
+            raise SideEffectDenied("gateway_refused")
+        return updated
+
+    def _decision_path(self, field):
+        return "/enrichment/decisions/" + quote(str(field), safe="")
+
+    def decision_get(self, field):
+        """GET /enrichment/decisions/{field}: {found, decision, ids}. A backend failure (502) is a GatewayError
+        the store swallows as the fork does; a refusal ends the process."""
+        response = self.client.get(self.base + self._decision_path(field))
+        if response.status_code == 502:
+            raise ci.GatewayError(502)
+        if response.status_code != 200:
+            raise SideEffectDenied("gateway_refused")
+        body = response.json()
+        if not isinstance(body, dict) or type(body.get("found")) is not bool:
+            raise SideEffectDenied("gateway_refused")
+        return body
+
+    def decision_put(self, field, decision, ids):
+        response = self.client.put(self.base + self._decision_path(field), json={"decision": decision, "ids": ids})
+        if response.status_code == 502:
+            raise ci.GatewayError(502)
+        if response.status_code != 200:
+            raise SideEffectDenied("gateway_refused")
+
+    def object_exists(self, bucket, key):
+        """GET /objects/exists for a key of the document's inventory."""
+        response = self.client.get(self.base + "/objects/exists", params={"bucket": bucket, "key": key})
+        if response.status_code != 200:
+            raise SideEffectDenied("gateway_refused")
+        body = response.json()
+        if not isinstance(body, dict) or type(body.get("exists")) is not bool:
+            raise SideEffectDenied("gateway_refused")
+        return body["exists"]
+
+
+# --------------------------------------------------------------------------------------------------
+# Adapters (side effects replaced by name; never an algorithm)
+# --------------------------------------------------------------------------------------------------
+
+class LeaseHolder:
+    """Every GatewayLease the fork constructs during one `enrich` call. The fork keeps its lock as a local
+    (task_handler.py:707) and the handler returns None, so the lost flag is read here after the handler
+    returned. No instance means the handler returned before :707, which is not a lost lease."""
+
+    def __init__(self):
+        self.instances = []
+
+    @property
+    def lost(self):
+        return any(lease.lost for lease in self.instances)
+
+
+class GatewayLease:
+    """RedisDistributedLock's surface for the enrichment run: acquire() True, renew() asks Go whether the
+    document's run lease is still held (409 → False → the fork raises _EnrichmentLeaseLost), release() nothing."""
+
+    def __init__(self, gateway):
+        self.gateway = gateway
+        self.lost = False
+        self.renewals = 0
+
+    def acquire(self):
+        return True
+
+    def renew(self):
+        self.renewals += 1
+        alive = self.gateway.lease_alive()
+        if not alive:
+            self.lost = True
+        return alive
+
+    def release(self):
+        return None
+
+
+def make_gateway_lease(gateway, request, holder, lock_key):
+    """The replacement for `task_handler.RedisDistributedLock`: the call signature of the fork's constructor
+    (key, timeout=1800, blocking_timeout=0), bound to this call's holder. Only the document's own lock key is
+    admitted."""
+    expected = lock_key(request["scope"]["kb_id"], request["scope"]["doc_id"])
+
+    def construct(key, timeout=1800, blocking_timeout=0, **kwargs):
+        if key != expected:
+            raise SideEffectDenied("lock_scope")
+        lease = GatewayLease(gateway)
+        holder.instances.append(lease)
+        return lease
+
+    return construct
+
+
+class DocumentAdapter:
+    """DocumentService.get_by_id / update_by_id for the enrichment run: the document the attempt was built for,
+    as Go serves it, and the version stamp as Go's only document write (W8)."""
+
+    def __init__(self, gateway, request):
+        self.gateway = gateway
+        self.scope = request["scope"]
+        self.parse_generation = request["parse_generation"]
+        self.served = []
+        self.stamp_version = None
+        self.updated = None
+        self._lock = threading.Lock()
+
+    @property
+    def abandoned(self):
+        """The fork abandons (-1, no stamp) when a served run is not DONE (task_handler.py:691, :716, :822, :885)."""
+        return any(run != "3" for run in self.served)
+
+    def get_by_id(self, doc_id):
+        if doc_id != self.scope["doc_id"]:
+            raise SideEffectDenied("document_scope")
+        body = self.gateway.enrich_document()
+        if body["process_begin_at"] != self.parse_generation:
+            # The gateway's attempt and this request name different parse generations: a wiring error, loud.
+            raise SideEffectDenied("generation_scope")
+        with self._lock:
+            self.served.append(body["run"])
+        return True, SimpleNamespace(id=doc_id, kb_id=self.scope["kb_id"], run=body["run"],
+                                     process_begin_at=body["process_begin_at"],
+                                     artifact_enrichment_version=body[VERSION_FIELD])
+
+    def update_by_id(self, doc_id, data):
+        if doc_id != self.scope["doc_id"]:
+            raise SideEffectDenied("document_scope")
+        if not isinstance(data, dict) or set(data) != {VERSION_FIELD} or not isinstance(data[VERSION_FIELD], str):
+            raise SideEffectDenied("document_write")
+        version = data[VERSION_FIELD]
+        updated = self.gateway.write_version(version)
+        with self._lock:
+            self.stamp_version = version
+            self.updated = updated
+        return updated
+
+
+def embedding_lookup(request):
+    """The three resolvers `_bind_embedding_model` (task_handler.py:367-416) calls from its own namespace,
+    answered from the request: the dataset's bound embedding model (tenant_embd_id by id, embd_id by ref) with
+    the model key injected; a tenant default or any other model is denied."""
+    scope, task = request["scope"], request["task"]
+    config = dict(request["model_config"])
+
+    def answer(tenant_id, model_type):
+        if tenant_id != scope["tenant_id"]:
+            raise SideEffectDenied("tenant_scope")
+        if getattr(model_type, "value", model_type) != "embedding":
+            raise SideEffectDenied("embedding_model_type")
+        return dict(config, api_key=ci.model_key(), model_type="embedding")
+
+    def by_id(tenant_id, model_type, model_id):
+        if not task.get("tenant_embd_id") or model_id != task["tenant_embd_id"]:
+            raise SideEffectDenied("embedding_model_ref")
+        return answer(tenant_id, model_type)
+
+    def resolve(tenant_id, model_type, model_ref):
+        if not task.get("embd_id") or model_ref != task["embd_id"]:
+            raise SideEffectDenied("embedding_model_ref")
+        return answer(tenant_id, model_type)
+
+    def tenant_default(*args, **kwargs):
+        raise SideEffectDenied("tenant_default_model")
+
+    return by_id, resolve, tenant_default
+
+
+def vlm_lookup(request):
+    """`tenant_model_service.get_model_config_by_id` as `_resolve_adjudication_bundle` imports it at call time
+    (artifact_enrichment.py:1035): exactly (this tenant, IMAGE2TEXT, the picker's id) → the credential-free
+    config with the chat key of the lab's mode; anything else is denied. With the lane off, every call is."""
+    scope = request["scope"]
+    vlm = request["vlm_model_config"]
+    if vlm is None:
+        def denied(*args, **kwargs):
+            raise SideEffectDenied("vlm_model_ref")
+        return denied
+    config = {key: value for key, value in vlm.items() if key not in ("ref", "mode")}
+
+    def by_id(tenant_id, model_type, model_id):
+        if tenant_id != scope["tenant_id"]:
+            raise SideEffectDenied("tenant_scope")
+        if getattr(model_type, "value", model_type) != VLM_MODEL_TYPE:
+            raise SideEffectDenied("vlm_model_type")
+        if model_id != vlm["ref"]:
+            raise SideEffectDenied("vlm_model_ref")
+        return dict(config, api_key=ci.chat_model_key(vlm["mode"]), model_type=VLM_MODEL_TYPE)
+
+    return by_id
+
+
+class VLMStats:
+    """The lane's counters the result reports: `calls`, `errors`, `stopped_at_cap` from the bounded adjudicator,
+    `reused` from the decision store's hits, `candidates` from discovery."""
+
+    def __init__(self, cap):
+        self.cap = cap
+        self.calls = 0
+        self.errors = 0
+        self.reused = 0
+        self.candidates = 0
+        self.stopped_at_cap = False
+        self.stopped = False
+        self._lock = threading.Lock()
+
+    def report(self):
+        return {"calls": self.calls, "reused": self.reused, "errors": self.errors,
+                "stopped_at_cap": self.stopped_at_cap, "candidates": self.candidates}
+
+
+def decision_store_class(gateway, request, stats):
+    """`artifact_enrichment._DecisionStore` over the gateway's decisions route (W9), the fork's shape:
+    get(field) → (decision, ids) | None, put(field, decision, ids). A backend failure costs a re-ask (get) or is
+    logged (put), as the fork's Redis failures do (artifact_enrichment.py:1133-1137); a refusal ends the process."""
+    scope = request["scope"]
+
+    class GatewayDecisionStore:
+        def __init__(self, kb_id, doc_id):
+            if kb_id != scope["kb_id"] or doc_id != scope["doc_id"]:
+                raise SideEffectDenied("decision_scope")
+
+        def get(self, field):
+            try:
+                body = gateway.decision_get(field)
+            except Exception:
+                log.warning("artifact_enrichment: decision store read failed — re-asking", exc_info=True)
+                return None
+            if not body["found"]:
+                return None
+            with stats._lock:
+                stats.reused += 1
+            return body["decision"], body["ids"]
+
+        def put(self, field, decision, ids):
+            try:
+                gateway.decision_put(field, decision, ids)
+            except Exception:
+                log.warning("artifact_enrichment: decision store write failed", exc_info=True)
+
+    return GatewayDecisionStore
+
+
+def bounded_adjudicator(original, stats):
+    """`artifact_enrichment._adjudicate_candidate` under the per-run call cap and stop-on-error (design Q6): a
+    real call is counted; once `calls == cap` or after the first `error` decision every further candidate is
+    `("error", None)` without a call. `error` is never stored, so the fork raises ResidualVlmLaneError at the end
+    and does not stamp. A cache hit never reaches this wrapper (store.get precedes it, :1178)."""
+
+    async def adjudicate(cand, bundle, system_prompt, storage_get, crop_exists=None):
+        with stats._lock:
+            if stats.stopped:
+                return "error", None
+            if stats.calls >= stats.cap:
+                stats.stopped = True
+                stats.stopped_at_cap = True
+                return "error", None
+            stats.calls += 1
+        decision, ids = await original(cand, bundle, system_prompt, storage_get, crop_exists)
+        if decision == "error":
+            with stats._lock:
+                stats.errors += 1
+                stats.stopped = True
+        return decision, ids
+
+    return adjudicate
+
+
+class EnrichStorage:
+    """The fork's STORAGE_IMPL inside the enrichment run: get (member crops of the document's inventory),
+    obj_exist (the same set; a key outside it is False, not a call: the gateway would refuse it and
+    img_id_exists only expects False), put (the group's display panel, W7), no delete."""
+
+    def __init__(self, gateway, request):
+        self.gateway = gateway
+        self.scope = request["scope"]
+        self.allowed = {tuple(pair) for pair in request["object_keys"]}
+        self.puts = []
+
+    def get(self, bucket, fnm, *args, **kwargs):
+        if (bucket, fnm) not in self.allowed:
+            raise SideEffectDenied("object_read")
+        return self.gateway.get_object(bucket, fnm)
+
+    def obj_exist(self, bucket, filename):
+        if (bucket, filename) not in self.allowed:
+            return False
+        return self.gateway.object_exists(bucket, filename)
+
+    def put(self, *, bucket, fnm, binary, tenant_id=None):
+        if bucket != self.scope["kb_id"] or tenant_id != self.scope["tenant_id"]:
+            raise SideEffectDenied("object_scope")
+        if not isinstance(fnm, str) or not DISPLAY_KEY.fullmatch(fnm):
+            raise SideEffectDenied("object_key")
+        if not isinstance(binary, (bytes, bytearray)):
+            raise SideEffectDenied("object_bytes")
+        if len(binary) > MAX_OBJECT_BYTES:
+            raise SideEffectDenied("object_limit")
+        self.gateway.put_object(bucket, fnm, bytes(binary))
+        self.puts.append((bucket, fnm))
+        # The real store returns its write result; image2id treats None as a failed upload.
+        return True
+
+    def delete(self, *args, **kwargs):
+        raise SideEffectDenied("object_write")
+
+
+class EnrichRecorder:
+    """The progress callback (ProgressRecorder's bound signature). Every (prog, msg) is recorded, nothing is
+    raised: a -1 is an outcome of the run, never a parser failure."""
+
+    def __init__(self):
+        self.events = []
+        self._lock = threading.Lock()
+
+    def progress(self, task_id, from_page=0, to_page=-1, prog=None, msg="Processing..."):
+        with self._lock:
+            self.events.append((prog, msg))
+
+    @property
+    def last(self):
+        return self.events[-1] if self.events else (None, "")
+
+
+class RunCounters:
+    """Observation-only recorders on the handler's from-imported step names: the result's counts
+    (chunks, groups, writers, GC) are locals of `_run_artifact_enrichment`, surfaced by the fork only inside its
+    final progress text. Each wrapper calls through and records the return value."""
+
+    def __init__(self):
+        self.stats = {key: 0 for key in STAT_KEYS}
+
+    def _record_async(self, original, record):
+        async def wrapped(*args, **kwargs):
+            result = await original(*args, **kwargs)
+            record(result)
+            return result
+        return wrapped
+
+    def _record(self, original, record):
+        def wrapped(*args, **kwargs):
+            result = original(*args, **kwargs)
+            record(result)
+            return result
+        return wrapped
+
+    def install(self, task_handler, artifact_enrichment, vlm):
+        stats = self.stats
+
+        def loaded(chunks):
+            stats["chunks"] = len(chunks)
+            stats["unplaced"] = sum(1 for c in chunks if not artifact_enrichment.has_required_ordinals(c))
+
+        def candidates(found):
+            vlm.candidates = len(found)
+
+        task_handler.load_ordered_chunks_for_enrichment = self._record_async(
+            task_handler.load_ordered_chunks_for_enrichment, loaded)
+        task_handler.discover_artifact_groups = self._record(
+            task_handler.discover_artifact_groups, lambda r: stats.__setitem__("groups", len(r[0])))
+        task_handler.discover_abstain_candidates = self._record(task_handler.discover_abstain_candidates, candidates)
+        task_handler.build_groups_from_merges = self._record(
+            task_handler.build_groups_from_merges, lambda r: stats.__setitem__("vlm_groups", len(r)))
+        task_handler.merge_vlm_groups = self._record(
+            task_handler.merge_vlm_groups, lambda r: stats.__setitem__("groups", len(r)))
+        task_handler.build_and_index_ordinary_groups = self._record_async(
+            task_handler.build_and_index_ordinary_groups, lambda r: stats.__setitem__("ordinary_written", stats["ordinary_written"] + r))
+        task_handler.build_and_index_vision_groups = self._record_async(
+            task_handler.build_and_index_vision_groups, lambda r: stats.__setitem__("vision_written", r[0]))
+        task_handler.gc_stale_group_points = self._record_async(
+            task_handler.gc_stale_group_points, lambda r: stats.__setitem__("gc_removed", len(r)))
+        task_handler.gc_stale_member_stamps = self._record_async(
+            task_handler.gc_stale_member_stamps, lambda r: stats.__setitem__("stamps_cleared", r))
+
+
+class EnrichRun:
+    """One `enrich` call's adapters and their flags; the outcome is read from them after the handler returned."""
+
+    def __init__(self, request, gateway):
+        self.request = request
+        self.gateway = gateway
+        self.holder = LeaseHolder()
+        self.document = DocumentAdapter(gateway, request)
+        self.vlm = VLMStats(request["vlm_call_cap"])
+        self.counters = RunCounters()
+        self.storage = EnrichStorage(gateway, request)
+        self.recorder = EnrichRecorder()
+
+    def install(self, modules, artifact_enrichment, tenant_model_service, vision_rag, settings, document_service):
+        """The enrichment overrides, after `install_adapters` (which sets get_by_id and STORAGE_IMPL itself)."""
+        task_handler = modules["task_handler"]
+        task_handler.RedisDistributedLock = make_gateway_lease(self.gateway, self.request, self.holder,
+                                                               vision_rag.artifact_enrichment_lock_key)
+        document_service.get_by_id = staticmethod(self.document.get_by_id)
+        document_service.update_by_id = staticmethod(self.document.update_by_id)
+        by_id, resolve, tenant_default = embedding_lookup(self.request)
+        task_handler.get_model_config_by_id = by_id
+        task_handler.resolve_model_config = resolve
+        task_handler.get_tenant_default_model_by_type = tenant_default
+        tenant_model_service.get_model_config_by_id = vlm_lookup(self.request)
+        artifact_enrichment._DecisionStore = decision_store_class(self.gateway, self.request, self.vlm)
+        artifact_enrichment._adjudicate_candidate = bounded_adjudicator(artifact_enrichment._adjudicate_candidate, self.vlm)
+        settings.STORAGE_IMPL = self.storage
+        self.counters.install(task_handler, artifact_enrichment, self.vlm)
+
+    def outcome(self):
+        """After the handler returned: the structured signals decide, never the progress text (Q2, Q4)."""
+        prog, msg = self.recorder.last
+        if self.holder.lost:
+            outcome = "lease_lost"
+        elif self.document.abandoned:
+            outcome = "abandoned"
+        elif self.document.stamp_version is not None and prog == 1.0:
+            outcome = "done"
+        elif self.request["vlm_model_config"] is not None and self.document.stamp_version is None:
+            outcome = "lane_failed"
+        else:
+            raise BoundaryError("outcome")
+        return {"outcome": outcome, "progress_msg": str(msg or ""),
+                "stamp_version": self.document.stamp_version if outcome == "done" else None,
+                "stats": dict(self.counters.stats, vlm=self.vlm.report())}
+
+
+# --------------------------------------------------------------------------------------------------
+# The mode
+# --------------------------------------------------------------------------------------------------
+
+def _fork_module(name):
+    """A vendored module by import name, with load_index_modules' origin check."""
+    import importlib
+    from pathlib import Path
+    from lab_imports import VENDOR
+    module = importlib.import_module(name)
+    if not module.__file__ or not Path(module.__file__).resolve().is_relative_to(VENDOR):
+        raise BoundaryError("executor_origin")
+    return module
+
+
+async def dry_run(request, ctx, artifact_enrichment, run):
+    """`vlm_dry_run`: the loader and the two discoveries the handler makes at task_handler.py:741-767, and nothing
+    else: no lock, no get_by_id, no model, no writer. The gateway's DryRun attempt refuses every write anyway."""
+    from rag.utils.element_grouping import grouping_effective_parser_config
+    ordered = await artifact_enrichment.load_ordered_chunks_for_enrichment(
+        ctx.tenant_id, ctx.kb_id, ctx.doc_id,
+        grouping_effective_parser_config(ctx.parser_config, ctx.kb_parser_config, ctx.name))
+    groups, _states = artifact_enrichment.discover_artifact_groups(ordered, ctx.doc_id)
+    grouped = {mid for g in groups for mid in g["member_ids"]}
+    candidates = artifact_enrichment.discover_abstain_candidates(ordered, ctx.doc_id, grouped)
+    stats = dict(run.counters.stats, chunks=len(ordered),
+                 unplaced=sum(1 for c in ordered if not artifact_enrichment.has_required_ordinals(c)),
+                 groups=len(groups))
+    run.vlm.candidates = len(candidates)
+    return {"outcome": "dry_run", "progress_msg": "", "stamp_version": None, "stats": dict(stats, vlm=run.vlm.report())}
+
+
+async def enrich(request):
+    """The fork's enrichment run for one document, in the order design Q2 fixes: `install_adapters` first,
+    the engine settings and the store before anything reads it, the vision adapters, then this mode's overrides."""
+    from canonical_bootstrap import build_recording_context, load_index_modules
+    modules = load_index_modules()
+    executor = modules["executor"]
+    artifact_enrichment = _fork_module("rag.svr.task_executor_refactor.artifact_enrichment")
+    tenant_model_service = _fork_module("api.db.joint_services.tenant_model_service")
+    from api.db.services.document_service import DocumentService
+    from api.db.services.tenant_llm_service import TenantLLMService
+    from common import settings
+    from rag.utils import vision_rag
+    check_inputs(request, executor, vision_rag)
+    gateway = EnrichGateway(request["gateway_url"])
+    ci.install_adapters(request, gateway)
+    ci.set_engine_settings(settings, request["settings"]["qdrant"])
+    settings.docStoreConn = ci.qdrant_connection(request["gateway_url"])
+    if request["vision_model_config"] is not None:
+        ci.install_vision_adapters(request, executor, TenantLLMService)
+    run = EnrichRun(request, gateway)
+    run.install(modules, artifact_enrichment, tenant_model_service, vision_rag, settings, DocumentService)
+    task_context = modules["task_context"]
+    with build_recording_context():
+        recording = modules["recording_context"].get_recording_context()
+        ctx = task_context.TaskContext(
+            task=request["task"],
+            limiters=task_context.TaskLimiters(chat=executor.chat_limiter, minio=executor.minio_limiter,
+                                               chunk=executor.chunk_limiter, embed=executor.embed_limiter,
+                                               kg=executor.kg_limiter),
+            callbacks=task_context.TaskCallbacks(progress=run.recorder.progress, has_canceled=executor.has_canceled),
+            recording_context=recording)
+        ci.set_task_language(ctx, modules["rag_tokenizer"])
+        if request["vlm_dry_run"]:
+            return await dry_run(request, ctx, artifact_enrichment, run)
+        await modules["task_handler"].TaskHandler(ctx)._run_artifact_enrichment()
+    return run.outcome()
+
+
+def serialize_enrich_result(request, outcome, executed):
+    result = {key: request[key] for key in ("schema", "request_id", "scope", "profile")}
+    result.update(outcome)
+    if executed:
+        result["executed"] = executed
+    finite_tree(result)
+    if set(outcome) != {"outcome", "progress_msg", "stamp_version", "stats"} or result["outcome"] not in OUTCOMES:
+        raise BoundaryError("outcome")
+    if not isinstance(result["progress_msg"], str) or len(result["progress_msg"]) > 4096:
+        raise BoundaryError("progress_msg")
+    stamp = result["stamp_version"]
+    if (result["outcome"] == "done") != (stamp is not None) or (stamp is not None and (
+            not isinstance(stamp, str) or not re.fullmatch(r"[0-9A-Za-z.]{1,32}", stamp))):
+        raise BoundaryError("stamp_version")
+    stats = result["stats"]
+    if not isinstance(stats, dict) or set(stats) != set(STAT_KEYS) | {"vlm"} or any(
+            type(stats[key]) is not int or stats[key] < 0 for key in STAT_KEYS):
+        raise BoundaryError("stats")
+    vlm = stats["vlm"]
+    if not isinstance(vlm, dict) or set(vlm) != set(VLM_STAT_KEYS) or type(vlm["stopped_at_cap"]) is not bool or any(
+            type(vlm[key]) is not int or vlm[key] < 0 for key in VLM_STAT_KEYS if key != "stopped_at_cap"):
+        raise BoundaryError("stats")
+    encoded = json.dumps(result, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode()
+    if len(encoded) > MAX_OUTPUT:
+        raise BoundaryError("output_limit")
+    return encoded + b"\n"
+
+
+def endpoints(request):
+    """The host:port pairs this mode may reach: the gateway; the embedding model (the `encode(["ok"])` probe and
+    the ordinary writer); the vision and VLM endpoints when their slots are set. A dry run reaches the gateway only."""
+    gateway = urlsplit(request["gateway_url"])
+    pairs = [(gateway.hostname, gateway.port or 80)]
+    if request["vlm_dry_run"]:
+        return pairs
+    for config, schemes in ((request["model_config"], ("http",)), (request["vision_model_config"], ("http",)),
+                            (request["vlm_model_config"], ("http", "https"))):
+        if config is None:
+            continue
+        pair = ci._model_endpoint(config, schemes)
+        if pair not in pairs:
+            pairs.append(pair)
+    return pairs
+
+
+__all__ = ["SCHEMA", "REQUEST_FIELDS", "read_enrich_request", "check_inputs", "enrich", "dry_run",
+           "serialize_enrich_result", "endpoints", "EnrichGateway", "GatewayLease", "LeaseHolder",
+           "make_gateway_lease", "DocumentAdapter", "embedding_lookup", "vlm_lookup", "VLMStats",
+           "decision_store_class", "bounded_adjudicator", "EnrichStorage", "EnrichRecorder", "RunCounters", "EnrichRun"]

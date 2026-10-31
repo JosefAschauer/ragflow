@@ -295,3 +295,121 @@ Each check is the fork's own predicate or its exact inline expression:
 | `visual_graph` | KB `visual_graph_enabled` (`document_service.py:1654`). |
 | `llm_extras` | Canonical mode's check, exactly the fork's run gates `chunk_service.py:199-215` (task `auto_keywords`/`auto_questions`, `metadata_extraction_enabled` and a metadata schema or built-in fields, dataset `tag_kb_ids`); a metadata schema alone is admitted. |
 | `parent_chunks` | A non-empty effective `children_delimiter` after the table, OCR and Element-grouping merges (`chunk_builder.py:91-99`, `naive.py:1166`). |
+
+## Enrich mode `fork-enrich.v1` (2026-10-31)
+
+Same entrypoint; the request's `schema` selects the mode (`canonical_enrich.py`; design
+`docs/develop/audits/vision_critical_path_20261018/artifact_enrichment/design.md` Q2, Q6, Q7). Enrich mode runs the
+fork's `TaskHandler._run_artifact_enrichment` (`task_handler.py:680-919`) unmodified for one document whose parse is
+COMPLETED: load the tier0 chunks in reading order, discover artifact groups, the residual-VLM lane, the ordinary or
+vision GROUP writer, the remint GC, the heading-prefix re-embed (refused by the gateway, Q10) and the version stamp.
+Every side effect is replaced by name at the boundaries index mode already uses; every durable write goes through the
+Go gateway's `Enrichment` attempt, which admits exactly the fork's enrichment writes (Q3). Budget: 3 h wall clock
+(`BUDGETS["enrich"]`, the index budget).
+
+**Request** (all fields required, strict; duplicate JSON keys reject): index mode's request minus `chunks` and
+`source`, plus the lane fields.
+- `schema`, `request_id`, `profile`, `scope` (`tenant_id`, `kb_id`, `doc_id`, `generation`), `task` (the fork task
+  dict Go builds for a range, `forkTask`; `parser_config` and `kb_parser_config` dicts, `name`, `language`, and
+  `generation` equal to the scope's when present), `collection` (`ragflow_<tenant_id>`), `model_config` (the embedding
+  slot, index mode's shape), `gateway_url`, `settings` (Gate SV-c, the same validator), `embedding_batch_size`,
+  `doc_bulk_size`.
+- `object_keys`: the document's `fork_object_inventory` pairs `[kb_id, key]` (identifiers, unique, at most
+  `MAX_OBJECTS`): the member crops the lane and the display panel read, and the set `EnrichStorage` admits. It stays
+  because `install_adapters` is called unchanged and index `Storage.__init__` reads it.
+- `vision_model_config`: `null`, or index mode's credential-free vision config. Present exactly when the handler's
+  branch runs the vision writer (`is_vision_enabled_for_doc` on the raw document and dataset configs,
+  `task_handler.py:795`); a mismatch is `vision_inputs`, the ref must be the effective `vision_retrieval_id`
+  (`vision_model_ref`), and the sparse mode must be off or the provisioned SPLADE (`vision_sparse_refused`). These
+  checks need the fork's predicates and run inside `enrich` before any installer.
+- `vlm_model_config`: `null`, or the chat slot's credential-free shape (`ref`, `llm_factory`, `llm_name`,
+  `model_type` `"image2text"`, `api_base` http or https, `max_tokens`, `mode` `"stub"` or `"cloud"`; optional
+  `profile`, `runtime_model_name`, `is_tools`; never `api_key`, `api_key_payload` or `id`, refused as
+  `vlm_model_credential`, `vlm_model_payload`, `vlm_model_id`). `ref` is the dataset's
+  `kb_parser_config.artifact_enrichment_vlm_model` verbatim (the `tenant_model` id the fork resolves at
+  `artifact_enrichment.py:1035`; `vlm_model_ref` otherwise). Present exactly when the handler's lane gate is open
+  (`artifact_enrichment_vlm_model_for_doc` non-empty and `is_artifact_enrichment_enabled_for_doc`,
+  `task_handler.py:763`; `vlm_inputs` otherwise, checked inside `enrich` before any installer). Cloud mode requires the
+  chat key secret before any work (`chat_model_key`), stub mode sends the placeholder.
+- `vlm_call_cap`: an integer `>= 0`, the per-run cap on real VLM calls (Q6); a positive cap without a lane is
+  `vlm_call_cap`.
+- `vlm_dry_run`: a boolean. `parse_generation`: an identifier, the parse generation the gateway serves as the
+  document's `process_begin_at`; a served value that differs ends the process (`generation_scope`).
+
+**Order inside `enrich`.** `load_index_modules()`; the two predicate checks above; `install_adapters(request, gateway)`
+unchanged (migration state seams, `TaskService`, `credit_task_chunks`, `install_model_construction`, index
+`Storage`, the batch sizes); `set_engine_settings` (`DOC_ENGINE_QDRANT` true and the text sparse triple: the vision
+runtime resolver returns nothing while the flag is false, and the loader reads the store next);
+`settings.docStoreConn = qdrant_connection(gateway_url)` (no `create_idx`); `install_vision_adapters` when the vision
+slot is set; then this mode's overrides; then `TaskContext`, `set_task_language`, and either the dry run or the handler.
+
+**Side effects replaced** (after `install_adapters`, which sets `get_by_id` and `STORAGE_IMPL` itself):
+- `task_handler.RedisDistributedLock` → a factory with the constructor's call signature
+  `(key, timeout=1800, blocking_timeout=0)`, admitting the document's own `artifact_enrichment_lock_key` only. Its
+  `GatewayLease`: `acquire()` true, `renew()` → `GET /enrichment/lease` (200 true; 409 false, the lease is lost and the
+  fork raises `_EnrichmentLeaseLost`; anything else a refusal), `release()` nothing. Every instance is recorded on a
+  per-call holder; the result's `lease_lost` comes from the holder after the handler returned, never from the -1 text.
+  A holder without an instance (the handler returned before `:707`) is not a lost lease.
+- `DocumentService.get_by_id` → `GET /enrichment/document` (`run` `"3"` while the document is current, else `"1"`;
+  `process_begin_at`; the stored `artifact_enrichment_version`, which the fork's rows-changed-0 stamp path compares).
+  `DocumentService.update_by_id(doc, {"artifact_enrichment_version": v})` → `PUT /enrichment/version` (the only
+  document write); the rows changed are returned (0 when the column already held the value); a 409 (the document is
+  no longer the attempt's generation) is `document_stale`, a 403 `gateway_refused`; both end the process.
+- `task_handler.get_model_config_by_id` / `resolve_model_config` / `get_tenant_default_model_by_type` (the names
+  `_bind_embedding_model` resolves in its own namespace): the request's `model_config` with `api_key = model_key()` for
+  (this tenant, embedding, `task.tenant_embd_id` by id or `task.embd_id` by ref); the tenant default and anything else
+  are denied. `LLMBundle` builds from it (`install_model_construction`), and the fork's `encode(["ok"])` probe is one
+  embedding request before each ordinary writer.
+- `api.db.joint_services.tenant_model_service.get_model_config_by_id` (imported by
+  `_resolve_adjudication_bundle` at call time): (this tenant, image2text, `vlm_model_config.ref`) → the
+  credential-free config with `chat_model_key(mode)`; anything else denied; with the lane off every call is.
+- `artifact_enrichment._DecisionStore` → `GatewayDecisionStore(kb_id, doc_id)`: `get(field)` →
+  `GET /enrichment/decisions/{field}` (`{found, decision, ids}`; a miss or a 502 is `None`, a re-ask, as the fork's
+  Redis failure); `put(field, decision, ids)` → `PUT` (a 502 is logged); a 403 ends the process. Hits count as
+  `stats.vlm.reused`.
+- `artifact_enrichment._adjudicate_candidate` → the bounded adjudicator (Q6): real calls are counted; once
+  `calls == vlm_call_cap` or after the first `error` decision every further candidate is `("error", None)` without a
+  call (`stopped_at_cap` records the former). `error` is never stored, so the fork raises `ResidualVlmLaneError` and
+  does not stamp; `no_crop`, `split` and `abstain` are not errors. Cap 0 refuses the first uncached candidate.
+- `settings.STORAGE_IMPL` → `EnrichStorage`: `get(bucket, fnm)` for `object_keys` only (`object_read`);
+  `obj_exist(bucket, filename)` → `GET /objects/exists` for `object_keys`, `False` without a call outside it
+  (`img_id_exists` expects `False`, the gateway would refuse); `put(*, bucket, fnm, binary, tenant_id)` for the
+  dataset bucket, the scope tenant and a key `^[0-9a-f]{16}\.display\.v3$` (the group's display panel) →
+  `POST /objects/put`, returns `True`; `delete` denied. A refusal is a `SideEffectDenied`, so the panel's best-effort
+  handler cannot swallow it.
+- The progress callback records every `(prog, msg)` and never raises: a -1 is an outcome, not a parser failure.
+- Observation-only recorders on the from-imported step names in `task_handler` (`load_ordered_chunks_for_enrichment`,
+  `discover_artifact_groups`, `discover_abstain_candidates`, `build_groups_from_merges`, `merge_vlm_groups`,
+  `build_and_index_ordinary_groups`, `build_and_index_vision_groups`, `gc_stale_group_points`,
+  `gc_stale_member_stamps`) call through and record the return value for the result's counts, which the fork keeps
+  as handler locals. Nothing replaces `adjudicate_abstain_candidates`.
+- `has_canceled` is false (Go cancels by ending the process; the gateway refuses the mutations of a cancelled attempt).
+
+**Dry run** (`vlm_dry_run` true): after the installers the mode itself runs `load_ordered_chunks_for_enrichment`,
+`discover_artifact_groups` and `discover_abstain_candidates` (the handler's three calls at `task_handler.py:741-767`)
+and answers `outcome: "dry_run"` with `stats.chunks/unplaced/groups` and `stats.vlm.candidates`. No lock, no
+`get_by_id`, no model, no writer; the endpoint allow-list is the gateway alone, and the gateway's `DryRun` attempt
+refuses every write (design Q2, pin P63).
+
+**Egress.** The gateway, the embedding endpoint, the vision endpoint when the slot is set, the VLM endpoint (http or
+https) when the slot is set; a dry run the gateway only.
+
+**Result.** `schema`, `request_id`, `scope`, `profile`, `outcome`, `progress_msg`, `stamp_version`, `stats`,
+optional `executed`.
+- `outcome`, decided from the adapters' flags after the handler returned (never from the fork's text), in this
+  precedence: `lease_lost` (a lease on the holder is lost); `abandoned` (a served `run` was not `"3"`: the fork's
+  re-checks at `:691`, `:716`, `:822`, `:885`); `done` (the version was written and the fork reported `1.0`);
+  `lane_failed` (the lane is on and nothing was stamped: cap, model error, unresolvable model); `dry_run`. Any other
+  end is `outcome` (a boundary failure). An exception the fork raises out of the handler (a failed insert, a failed
+  stamp, a failed embedding bind) ends the process with its code: Go's retryable sidecar-failure row.
+- `progress_msg`: the fork's last progress text verbatim (at most 4096 characters). `stamp_version`: the version the
+  gateway accepted, present exactly for `done` (`^[0-9A-Za-z.]{1,32}$`); Go cross-checks it against the stamp it wrote.
+- `stats`: `chunks`, `unplaced`, `groups` (after the VLM merge), `vlm_groups`, `vision_written`, `ordinary_written`,
+  `gc_removed`, `stamps_cleared`, and `vlm: {calls, reused, errors, stopped_at_cap, candidates}` (calls, errors and
+  the cap flag from the bounded adjudicator; reused from the decision store; candidates from discovery).
+
+**Failure codes.** `SideEffectDenied` codes of this mode: `lock_scope`, `document_scope`, `generation_scope`,
+`document_write`, `document_stale`, `tenant_scope`, `embedding_model_type`, `embedding_model_ref`,
+`tenant_default_model`, `vlm_model_type`, `vlm_model_ref`, `decision_scope`, `object_read`, `object_scope`,
+`object_key`, `object_bytes`, `object_limit`, `object_write`, `gateway_refused`. Go reads `gateway.Refusal()` before the
+exit code: a refused write that ended the process is the refusal row, not a sidecar failure (design Q3).

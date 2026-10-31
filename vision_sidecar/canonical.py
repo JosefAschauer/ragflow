@@ -422,6 +422,17 @@ def run_plan_mode(blob):
     return serialize_plan_result(request, plan(request, binary))
 
 
+def run_enrich_mode(blob):
+    from canonical_bootstrap import allow_endpoint, executed, isolate
+    from canonical_enrich import endpoints, enrich, read_enrich_request, serialize_enrich_result
+    isolate("enrich")
+    request = read_enrich_request(blob)
+    for host, port in endpoints(request):
+        allow_endpoint(host, port)
+    outcome = asyncio.run(enrich(request))
+    return serialize_enrich_result(request, outcome, executed())
+
+
 def main():
     output_fd = os.dup(1)
     error_fd = os.dup(2)
@@ -442,6 +453,8 @@ def main():
             result = run_index_mode(blob)
         elif schema == "fork-plan.v1":
             result = run_plan_mode(blob)
+        elif schema == "fork-enrich.v1":
+            result = run_enrich_mode(blob)
         else:
             isolate()
             request, binary = read_request(io.BytesIO(blob))
