@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -61,10 +62,13 @@ func (v VisionSettings) Map() map[string]string {
 // raw document and dataset configs. Enabled is is_artifact_enrichment_enabled_for_doc;
 // ExpectedVersion is expected_artifact_enrichment_version, the stamp a finished
 // enrichment writes (the enqueue skips a document whose stored version equals
-// it); VLMModel is artifact_enrichment_vlm_model_for_doc, the dataset's 32-hex
-// tenant_model id or "" while the residual-VLM lane is off; VisionForDoc is the
-// raw is_vision_enabled_for_doc the fork's vision group writer gates on, which
-// differs from PlanResult.Vision for a document type the sidecar does not render.
+// it); VLMModel is artifact_enrichment_vlm_model_for_doc, the dataset's pick as
+// stored ("" while the residual-VLM lane is off): a 32-hex tenant_model id when
+// Enabled, otherwise the plan carries RefusalEnrichmentVLMModel (the fork
+// accepts any string there and still parses a document whose enrichment is
+// off); VisionForDoc is the raw is_vision_enabled_for_doc the fork's vision
+// group writer gates on, which differs from PlanResult.Vision for a document
+// type the sidecar does not render.
 type PlanEnrichment struct {
 	Enabled         bool   `json:"enabled"`
 	ExpectedVersion string `json:"expected_version"`
@@ -93,13 +97,20 @@ type PlanResult struct {
 	Enrichment     PlanEnrichment  `json:"enrichment"`
 }
 
+// RefusalEnrichmentVLMModel is the plan refusal of an enrichment-enabled
+// document whose dataset names a VLM model that is not a tenant_model id
+// (canonical_plan.admission). A result with Enabled, a non-empty VLMModel of
+// another shape and no such refusal is ErrResult.
+const RefusalEnrichmentVLMModel = "artifact_enrichment_vlm_model"
+
 var (
 	digestPattern = regexp.MustCompile(`^[0-9a-f]{16}$`)
 	// enrichmentVersionPattern is the shape of expected_artifact_enrichment_version
-	// ("7", "7.vlm1.<10 hex>", "7.hp1"), bounded by the 32-char column.
+	// ("7", "7.vlm1.<10 hex>", "7.hp1"), bounded by the 32-char column. Go's $
+	// is end of text (RE2): a trailing newline is refused.
 	enrichmentVersionPattern = regexp.MustCompile(`^[0-9A-Za-z.]{1,32}$`)
-	// vlmModelPattern is a tenant_model id, or "" while the lane is off.
-	vlmModelPattern = regexp.MustCompile(`^[0-9a-f]{32}$|^$`)
+	// tenantModelID is the 32-hex id the lane resolves (Image2TextConfig).
+	tenantModelID = regexp.MustCompile(`^[0-9a-f]{32}$`)
 )
 
 // CallPlan runs plan mode for one document and returns the validated result.
@@ -185,7 +196,7 @@ func validatePlanResult(data []byte, request PlanRequest, limits Limits) (*PlanR
 	if result.Vision != (result.VisionSettings != nil) || (result.VisionSettings != nil && !validVisionSettings(*result.VisionSettings, limits)) {
 		return nil, ErrResult
 	}
-	if !enrichmentVersionPattern.MatchString(result.Enrichment.ExpectedVersion) || !vlmModelPattern.MatchString(result.Enrichment.VLMModel) {
+	if !validEnrichment(result.Enrichment, result.Refused, limits) {
 		return nil, ErrResult
 	}
 	seen := make(map[string]bool, len(result.Refused))
@@ -196,6 +207,20 @@ func validatePlanResult(data []byte, request PlanRequest, limits Limits) (*PlanR
 		seen[stage] = true
 	}
 	return &result, nil
+}
+
+// validEnrichment admits the verdict shapes the fork's functions produce: the
+// version within the column; the model "" or an identifier (the dataset's pick
+// as stored, any string in the fork); and, when the lane would run (Enabled with
+// a model), either a tenant_model id or the named refusal beside it.
+func validEnrichment(e PlanEnrichment, refused []string, l Limits) bool {
+	if !enrichmentVersionPattern.MatchString(e.ExpectedVersion) || (e.VLMModel != "" && !identifier(e.VLMModel, l)) {
+		return false
+	}
+	if e.Enabled && e.VLMModel != "" && !tenantModelID.MatchString(e.VLMModel) && !slices.Contains(refused, RefusalEnrichmentVLMModel) {
+		return false
+	}
+	return true
 }
 
 // planEnvelope requires exactly the plan result's keys; only vision_settings

@@ -174,12 +174,25 @@ class PlanBoundaryTests(unittest.TestCase):
         base = {"ranges": [], "refused": [], "queue_suffix": "common", "vision": False, "vision_settings": None,
                 "toc": False}
         tcm = {"enabled": True, "expected_version": "7.vlm1.928686bbc4", "vlm_model": TCM_VLM_MODEL, "vision_for_doc": True}
+        ref = "vlm-model@inst@Provider"
         for name, verdict in {"off": ENRICHMENT_OFF, "tcm": tcm, "heading prefix": dict(ENRICHMENT_OFF, expected_version="7.hp1"),
                               "32-char version": dict(tcm, expected_version="v" * 32),
-                              "lane off, vision for the document": dict(ENRICHMENT_OFF, vision_for_doc=True)}.items():
+                              "lane off, vision for the document": dict(ENRICHMENT_OFF, vision_for_doc=True),
+                              "model ref, enrichment off": dict(ENRICHMENT_OFF, vlm_model=ref),
+                              "plain model name, enrichment off": dict(ENRICHMENT_OFF, vlm_model="qwen2.5-vl-3b-instruct-AWQ"),
+                              "255-char model, enrichment off": dict(ENRICHMENT_OFF, vlm_model="m" * 255)}.items():
             with self.subTest(name):
                 out = json.loads(cp.serialize_plan_result(req, dict(base, enrichment=dict(verdict))))
                 self.assertEqual(out["enrichment"], verdict)
+        # With enrichment on, a model that is not a tenant_model id passes only beside the named refusal.
+        named = dict(base, refused=["artifact_enrichment", cp.REFUSAL_VLM_MODEL], enrichment=dict(tcm, vlm_model=ref))
+        self.assertEqual(json.loads(cp.serialize_plan_result(req, named))["refused"], ["artifact_enrichment", cp.REFUSAL_VLM_MODEL])
+        for name, outcome in {"model ref, enrichment on, no refusal": dict(base, enrichment=dict(tcm, vlm_model=ref)),
+                              "model ref, enrichment on, other refusal": dict(base, refused=["artifact_enrichment"], enrichment=dict(tcm, vlm_model=ref)),
+                              "model 31 hex, enrichment on": dict(base, enrichment=dict(tcm, vlm_model=TCM_VLM_MODEL[:31])),
+                              "model uppercase, enrichment on": dict(base, enrichment=dict(tcm, vlm_model=TCM_VLM_MODEL.upper()))}.items():
+            with self.subTest(name), self.assertRaisesRegex(c.BoundaryError, "plan_result"):
+                cp.serialize_plan_result(req, outcome)
         for name, verdict in {
                 "missing": None, "not a dict": [], "empty": {},
                 "extra key": dict(ENRICHMENT_OFF, lane="off"),
@@ -193,9 +206,10 @@ class PlanBoundaryTests(unittest.TestCase):
                 "version 33 chars": dict(ENRICHMENT_OFF, expected_version="v" * 33),
                 "version with a dash": dict(ENRICHMENT_OFF, expected_version="7-hp1"),
                 "version with a newline": dict(ENRICHMENT_OFF, expected_version="7\n"),
-                "model 31 hex": dict(tcm, vlm_model=TCM_VLM_MODEL[:31]),
-                "model uppercase": dict(tcm, vlm_model=TCM_VLM_MODEL.upper()),
-                "model as a model@instance ref": dict(tcm, vlm_model="vlm-model@inst@Provider"),
+                "model with a newline, enrichment off": dict(ENRICHMENT_OFF, vlm_model=ref + "\n"),
+                "model with a control character": dict(ENRICHMENT_OFF, vlm_model="vlm\x00model"),
+                "model with a leading space": dict(ENRICHMENT_OFF, vlm_model=" " + ref),
+                "model 256 chars": dict(ENRICHMENT_OFF, vlm_model="m" * 256),
                 "model none": dict(tcm, vlm_model=None)}.items():
             outcome = dict(base, enrichment=verdict) if verdict is not None else dict(base)
             with self.subTest(name), self.assertRaisesRegex(c.BoundaryError, "plan_result"):
@@ -206,15 +220,17 @@ class PlanBoundaryTests(unittest.TestCase):
         changes either fails here until the golden is regenerated and the Go contract re-checked."""
         golden = enrichment_golden()
         self.assertEqual(golden["header"]["case_fields"],
-                         ["name", "document", "doc_parser_config", "kb_parser_config", "enrichment", "heading_prefix_refused", "vision"])
+                         ["name", "document", "doc_parser_config", "kb_parser_config", "enrichment", "refused", "vision"])
         for name, digest in golden["header"]["sources"].items():
             with self.subTest(name):
                 self.assertEqual(hashlib.sha256((HERE / "vendor" / name).read_bytes()).hexdigest(), digest)
         for case in golden["cases"]:
             with self.subTest(case["name"]):
                 self.assertEqual(list(case), golden["header"]["case_fields"])
-                self.assertTrue(cp._enrichment_shape(case["enrichment"]), case["enrichment"])
-        self.assertGreaterEqual(len(golden["cases"]), 10)
+                self.assertTrue(cp._enrichment_shape(case["enrichment"], case["refused"]), case["enrichment"])
+        self.assertGreaterEqual(len(golden["cases"]), 14)
+        labels = {stage for case in golden["cases"] for stage in case["refused"]}
+        self.assertEqual(labels, {"artifact_enrichment", "artifact_heading_prefix", cp.REFUSAL_VLM_MODEL})
 
     def test_side_effect_adapters_deny(self):
         storage = cp.SourceStorage("unit.pdf", b"x")
@@ -502,7 +518,6 @@ class ForkPlanTests(unittest.TestCase):
             "raptor": dict(parser_config=pc | {"raptor": {"do_raptor": True}}),
             "structure_compile": dict(parser_config=pc | {"compilation_template_group_id": "group-1"}),
             "artifact_enrichment": dict(kb_parser_config={"artifact_enrichment_enabled": True}),
-            "artifact_heading_prefix": dict(kb_parser_config={"artifact_heading_prefix_enabled": True}),
             "visual_graph": dict(kb_parser_config={"visual_graph_enabled": True}),
             "llm_extras": dict(parser_config=pc | {"auto_keywords": 3}),
             "parent_chunks": dict(parser_config=pc | {"children_delimiter": "\\n"}),
@@ -697,7 +712,6 @@ class ForkPlanTests(unittest.TestCase):
             "parent_chunks": dict(parser_config=pc | {"children_delimiter": "\\n"}),
             "raptor": dict(parser_config=pc | {"raptor": {"do_raptor": True}}),
             "artifact_enrichment": dict(kb_parser_config={"artifact_enrichment_enabled": True}),
-            "artifact_heading_prefix": dict(kb_parser_config={"artifact_heading_prefix_enabled": True}),
             "visual_graph": dict(kb_parser_config={"visual_graph_enabled": True}),
             "llm_extras": dict(parser_config=pc | {"auto_keywords": 3}),
             "structure_compile": dict(parser_config=pc | {"compilation_template_group_id": "group-1"}),
@@ -717,7 +731,6 @@ class ForkPlanTests(unittest.TestCase):
         # The vision stage never absorbs or hides another stage.
         cases = {
             "artifact_enrichment": dict(kb_parser_config={"artifact_enrichment_enabled": True}),
-            "artifact_heading_prefix": dict(kb_parser_config={"artifact_heading_prefix_enabled": True}),
             "visual_graph": dict(kb_parser_config={"visual_graph_enabled": True}),
             "llm_extras": dict(parser_config={"auto_keywords": 3}),
             "parent_chunks": dict(parser_config={"children_delimiter": "\\n"}),
@@ -861,8 +874,7 @@ class ForkPlanTests(unittest.TestCase):
                 outcome = self.plan(golden_request(case))
                 self.assertEqual(outcome["enrichment"], case["enrichment"])
                 self.assertIs(outcome["vision"], case["vision"])
-                self.assertEqual("artifact_heading_prefix" in outcome["refused"], case["heading_prefix_refused"])
-                self.assertEqual("artifact_enrichment" in outcome["refused"], case["enrichment"]["enabled"])
+                self.assertEqual(outcome["refused"], case["refused"])
                 # The serializer passes every verdict the fork produces.
                 self.assertEqual(json.loads(cp.serialize_plan_result(golden_request(case), outcome))["enrichment"],
                                  case["enrichment"])
@@ -879,22 +891,57 @@ class ForkPlanTests(unittest.TestCase):
         self.assertEqual(optout["refused"], [])
 
     def test_heading_prefix_is_refused_by_name(self):
-        """P3 (design r2 Q10): the flag on refuses artifact_heading_prefix beside the kept artifact_enrichment
-        refusal; the document opt-out wins; the version carries the fork's .hp1 suffix only while the flag is on."""
+        """P3 (design r2 Q10, review r1 F2): the flag on refuses artifact_heading_prefix beside the kept
+        artifact_enrichment refusal, only while enrichment is enabled for the document (the fork's re-embed runs
+        inside the enrichment task alone); the document opt-outs win; the fork's version carries .hp1 whenever the
+        flag is on."""
+        pc = {"layout_recognize": "DeepDOC"}
         both = self.plan(request(pdf_bytes(3), kb_parser_config={"artifact_enrichment_enabled": True,
                                                                   "artifact_heading_prefix_enabled": True}))
         self.assertEqual(both["refused"], ["artifact_enrichment", "artifact_heading_prefix"])
         self.assertEqual(both["enrichment"]["expected_version"], "7.hp1")
-        alone = self.plan(request(pdf_bytes(3), kb_parser_config={"artifact_heading_prefix_enabled": True}))
-        self.assertEqual((alone["refused"], alone["enrichment"]["enabled"], alone["enrichment"]["expected_version"]),
-                         (["artifact_heading_prefix"], False, "7.hp1"))
-        document = self.plan(request(pdf_bytes(3), parser_config={"layout_recognize": "DeepDOC",
-                                                                  "artifact_heading_prefix_enabled": True}))
-        self.assertEqual((document["refused"], document["enrichment"]["expected_version"]), (["artifact_heading_prefix"], "7.hp1"))
-        optout = self.plan(request(pdf_bytes(3), parser_config={"layout_recognize": "DeepDOC", "artifact_heading_prefix_enabled": False},
-                                   kb_parser_config={"artifact_heading_prefix_enabled": True}))
-        self.assertEqual((optout["refused"], optout["enrichment"]["expected_version"]), ([], "7"))
+        document = self.plan(request(pdf_bytes(3), parser_config=pc | {"artifact_enrichment_enabled": True,
+                                                                        "artifact_heading_prefix_enabled": True}))
+        self.assertEqual(document["refused"], ["artifact_enrichment", "artifact_heading_prefix"])
+        # Enrichment off (dataset unset, dataset off, document opt-out): the flag alone refuses nothing.
+        for name, overrides in {
+                "dataset unset": dict(kb_parser_config={"artifact_heading_prefix_enabled": True}),
+                "dataset off": dict(kb_parser_config={"artifact_enrichment_enabled": False, "artifact_heading_prefix_enabled": True}),
+                "document opt-out": dict(parser_config=pc | {"artifact_enrichment_enabled": False},
+                                         kb_parser_config={"artifact_enrichment_enabled": True, "artifact_heading_prefix_enabled": True}),
+                "document flag alone": dict(parser_config=pc | {"artifact_heading_prefix_enabled": True})}.items():
+            with self.subTest(name):
+                outcome = self.plan(request(pdf_bytes(3), **overrides))
+                self.assertEqual((outcome["refused"], outcome["enrichment"]["enabled"], outcome["enrichment"]["expected_version"]),
+                                 ([], False, "7.hp1"))
+        optout = self.plan(request(pdf_bytes(3), parser_config=pc | {"artifact_heading_prefix_enabled": False},
+                                   kb_parser_config={"artifact_enrichment_enabled": True, "artifact_heading_prefix_enabled": True}))
+        self.assertEqual((optout["refused"], optout["enrichment"]["expected_version"]), (["artifact_enrichment"], "7"))
         self.assertEqual(self.plan(request(pdf_bytes(3), kb_parser_config={"artifact_heading_prefix_enabled": False}))["refused"], [])
+
+    def test_vlm_model_shape_is_refused_by_name_only_while_the_lane_would_run(self):
+        """Review r1 F1: a dataset model that is not a tenant_model id (the fork stores any string) is the named
+        refusal beside artifact_enrichment when enrichment is on for the document; with enrichment off the document
+        plans and the verdict carries the fork's string."""
+        ref = "vlm-model@inst@Provider"
+        on = self.plan(request(pdf_bytes(3), kb_parser_config={"artifact_enrichment_enabled": True, "artifact_enrichment_vlm_model": ref}))
+        self.assertEqual(on["refused"], ["artifact_enrichment", cp.REFUSAL_VLM_MODEL])
+        self.assertEqual((on["enrichment"]["enabled"], on["enrichment"]["vlm_model"]), (True, ref))
+        self.assertRegex(on["enrichment"]["expected_version"], r"^7\.vlm1\.[0-9a-f]{10}$")
+        for name, overrides in {
+                "document opt-out": dict(parser_config={"layout_recognize": "DeepDOC", "artifact_enrichment_enabled": False},
+                                         kb_parser_config={"artifact_enrichment_enabled": True, "artifact_enrichment_vlm_model": ref}),
+                "dataset off": dict(kb_parser_config={"artifact_enrichment_enabled": False, "artifact_enrichment_vlm_model": ref}),
+                "dataset unset": dict(kb_parser_config={"artifact_enrichment_vlm_model": ref})}.items():
+            with self.subTest(name):
+                off = self.plan(request(pdf_bytes(3), **overrides))
+                self.assertEqual((off["refused"], off["enrichment"]["enabled"], off["enrichment"]["expected_version"],
+                                  off["enrichment"]["vlm_model"]), ([], False, "7", ref))
+        # The hex id and an empty pick never refuse; the hex id is hashed into the version.
+        hexed = self.plan(request(pdf_bytes(3), kb_parser_config={"artifact_enrichment_enabled": True, "artifact_enrichment_vlm_model": TCM_VLM_MODEL}))
+        self.assertEqual((hexed["refused"], hexed["enrichment"]["expected_version"]), (["artifact_enrichment"], "7.vlm1.928686bbc4"))
+        empty = self.plan(request(pdf_bytes(3), kb_parser_config={"artifact_enrichment_enabled": True, "artifact_enrichment_vlm_model": ""}))
+        self.assertEqual((empty["refused"], empty["enrichment"]["vlm_model"]), (["artifact_enrichment"], ""))
 
 
 if __name__ == "__main__":

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -87,31 +88,48 @@ func TestValidatePlanResult(t *testing.T) {
 	if got, err := validatePlanResult([]byte(hp), planRequest(), limits); err != nil || got.Enrichment.ExpectedVersion != "7.hp1" || !got.Enrichment.VisionForDoc || got.Enrichment.Enabled {
 		t.Fatalf("heading-prefix verdict = %+v, %v", got, err)
 	}
+	// A dataset model of another shape (the fork stores any string): planned while
+	// the document's enrichment is off; with enrichment on only beside the named refusal.
+	ref := strings.Replace(tcm, `62812a38b00c11f1b27127838a5dd4f4`, `vlm-model@inst@Provider`, 1)
+	refOff := strings.Replace(ref, `"enabled":true`, `"enabled":false`, 1)
+	refRefused := strings.Replace(ref, `"refused":[]`, `"refused":["artifact_enrichment","`+RefusalEnrichmentVLMModel+`"]`, 1)
+	for name, plan := range map[string]string{"enrichment off": refOff, "refused by name": refRefused,
+		"plain model name, enrichment off": strings.Replace(refOff, `vlm-model@inst@Provider`, `qwen2.5-vl-3b-instruct-AWQ`, 1)} {
+		if got, err := validatePlanResult([]byte(plan), planRequest(), limits); err != nil || !strings.Contains(got.Enrichment.VLMModel, "-") {
+			t.Fatalf("%s: %+v, %v", name, got, err)
+		}
+	}
 	for name, bad := range map[string]string{
-		"enrichment missing":            strings.Replace(goodPlan, `,`+enrichmentOff, ``, 1),
-		"enrichment null":               strings.Replace(goodPlan, enrichmentOff, `"enrichment":null`, 1),
-		"enrichment not an object":      strings.Replace(goodPlan, enrichmentOff, `"enrichment":[]`, 1),
-		"enrichment extra key":          strings.Replace(goodPlan, `"vision_for_doc":false}`, `"vision_for_doc":false,"lane":"off"}`, 1),
-		"enrichment missing key":        strings.Replace(goodPlan, `"vlm_model":"",`, ``, 1),
-		"enrichment case variant key":   strings.Replace(goodPlan, `"vlm_model"`, `"VLM_model"`, 1),
-		"enabled null":                  strings.Replace(goodPlan, `"enabled":false`, `"enabled":null`, 1),
-		"enabled not a bool":            strings.Replace(goodPlan, `"enabled":false`, `"enabled":0`, 1),
-		"enabled string":                strings.Replace(goodPlan, `"enabled":false`, `"enabled":"false"`, 1),
-		"vision_for_doc null":           strings.Replace(goodPlan, `"vision_for_doc":false`, `"vision_for_doc":null`, 1),
-		"vision_for_doc not a bool":     strings.Replace(goodPlan, `"vision_for_doc":false`, `"vision_for_doc":1`, 1),
-		"version empty":                 strings.Replace(goodPlan, `"expected_version":"7"`, `"expected_version":""`, 1),
-		"version null":                  strings.Replace(goodPlan, `"expected_version":"7"`, `"expected_version":null`, 1),
-		"version number":                strings.Replace(goodPlan, `"expected_version":"7"`, `"expected_version":7`, 1),
-		"version 33 chars":              strings.Replace(tcm, `7.vlm1.928686bbc4`, strings.Repeat("v", 33), 1),
-		"version with a dash":           strings.Replace(goodPlan, `"expected_version":"7"`, `"expected_version":"7-hp1"`, 1),
-		"version with a space":          strings.Replace(goodPlan, `"expected_version":"7"`, `"expected_version":"7 "`, 1),
-		"version non-ascii":             strings.Replace(goodPlan, `"expected_version":"7"`, `"expected_version":"7é"`, 1),
-		"model 31 hex":                  strings.Replace(tcm, `62812a38b00c11f1b27127838a5dd4f4`, `62812a38b00c11f1b27127838a5dd4f`, 1),
-		"model 33 hex":                  strings.Replace(tcm, `62812a38b00c11f1b27127838a5dd4f4`, `62812a38b00c11f1b27127838a5dd4f4a`, 1),
-		"model uppercase":               strings.Replace(tcm, `62812a38b00c11f1b27127838a5dd4f4`, `62812A38B00C11F1B27127838A5DD4F4`, 1),
-		"model as a model@instance ref": strings.Replace(tcm, `62812a38b00c11f1b27127838a5dd4f4`, `vlm-model@inst@Provider`, 1),
-		"model null":                    strings.Replace(goodPlan, `"vlm_model":""`, `"vlm_model":null`, 1),
-		"model not a string":            strings.Replace(goodPlan, `"vlm_model":""`, `"vlm_model":1`, 1),
+		"enrichment missing":                      strings.Replace(goodPlan, `,`+enrichmentOff, ``, 1),
+		"enrichment null":                         strings.Replace(goodPlan, enrichmentOff, `"enrichment":null`, 1),
+		"enrichment not an object":                strings.Replace(goodPlan, enrichmentOff, `"enrichment":[]`, 1),
+		"enrichment extra key":                    strings.Replace(goodPlan, `"vision_for_doc":false}`, `"vision_for_doc":false,"lane":"off"}`, 1),
+		"enrichment missing key":                  strings.Replace(goodPlan, `"vlm_model":"",`, ``, 1),
+		"enrichment case variant key":             strings.Replace(goodPlan, `"vlm_model"`, `"VLM_model"`, 1),
+		"enabled null":                            strings.Replace(goodPlan, `"enabled":false`, `"enabled":null`, 1),
+		"enabled not a bool":                      strings.Replace(goodPlan, `"enabled":false`, `"enabled":0`, 1),
+		"enabled string":                          strings.Replace(goodPlan, `"enabled":false`, `"enabled":"false"`, 1),
+		"vision_for_doc null":                     strings.Replace(goodPlan, `"vision_for_doc":false`, `"vision_for_doc":null`, 1),
+		"vision_for_doc not a bool":               strings.Replace(goodPlan, `"vision_for_doc":false`, `"vision_for_doc":1`, 1),
+		"version empty":                           strings.Replace(goodPlan, `"expected_version":"7"`, `"expected_version":""`, 1),
+		"version null":                            strings.Replace(goodPlan, `"expected_version":"7"`, `"expected_version":null`, 1),
+		"version number":                          strings.Replace(goodPlan, `"expected_version":"7"`, `"expected_version":7`, 1),
+		"version 33 chars":                        strings.Replace(tcm, `7.vlm1.928686bbc4`, strings.Repeat("v", 33), 1),
+		"version with a dash":                     strings.Replace(goodPlan, `"expected_version":"7"`, `"expected_version":"7-hp1"`, 1),
+		"version with a space":                    strings.Replace(goodPlan, `"expected_version":"7"`, `"expected_version":"7 "`, 1),
+		"version non-ascii":                       strings.Replace(goodPlan, `"expected_version":"7"`, `"expected_version":"7é"`, 1),
+		"version trailing newline":                strings.Replace(goodPlan, `"expected_version":"7"`, `"expected_version":"7\n"`, 1),
+		"model 31 hex, enrichment on":             strings.Replace(tcm, `62812a38b00c11f1b27127838a5dd4f4`, `62812a38b00c11f1b27127838a5dd4f`, 1),
+		"model 33 hex, enrichment on":             strings.Replace(tcm, `62812a38b00c11f1b27127838a5dd4f4`, `62812a38b00c11f1b27127838a5dd4f4a`, 1),
+		"model uppercase, enrichment on":          strings.Replace(tcm, `62812a38b00c11f1b27127838a5dd4f4`, `62812A38B00C11F1B27127838A5DD4F4`, 1),
+		"model ref, enrichment on, no refusal":    ref,
+		"model ref, enrichment on, other refusal": strings.Replace(ref, `"refused":[]`, `"refused":["artifact_enrichment"]`, 1),
+		"model trailing newline":                  strings.Replace(tcm, `62812a38b00c11f1b27127838a5dd4f4"`, `62812a38b00c11f1b27127838a5dd4f4\n"`, 1),
+		"model control character":                 strings.Replace(refOff, `vlm-model@inst@Provider`, `vlm\u0000model`, 1),
+		"model leading space":                     strings.Replace(refOff, `vlm-model@inst@Provider`, ` vlm-model`, 1),
+		"model over the identifier bound":         strings.Replace(refOff, `vlm-model@inst@Provider`, strings.Repeat("m", 257), 1),
+		"model null":                              strings.Replace(goodPlan, `"vlm_model":""`, `"vlm_model":null`, 1),
+		"model not a string":                      strings.Replace(goodPlan, `"vlm_model":""`, `"vlm_model":1`, 1),
 	} {
 		if _, err := validatePlanResult([]byte(bad), planRequest(), limits); !errors.Is(err, ErrResult) {
 			t.Errorf("%s: err = %v, want ErrResult", name, err)
@@ -180,6 +198,7 @@ func TestPlanEnrichmentGolden(t *testing.T) {
 		Cases []struct {
 			Name       string          `json:"name"`
 			Enrichment json.RawMessage `json:"enrichment"`
+			Refused    []string        `json:"refused"`
 		} `json:"cases"`
 	}
 	if err := json.Unmarshal(data, &golden); err != nil || len(golden.Cases) < 10 {
@@ -187,18 +206,33 @@ func TestPlanEnrichmentGolden(t *testing.T) {
 	}
 	limits := testLimits()
 	seen := map[string]bool{}
+	refusals := map[string]bool{}
 	for _, c := range golden.Cases {
+		refused, err := json.Marshal(c.Refused)
+		if err != nil || c.Refused == nil {
+			t.Fatalf("%s: refused %v", c.Name, c.Refused)
+		}
 		plan := strings.Replace(goodPlan, enrichmentOff, `"enrichment":`+string(c.Enrichment), 1)
+		plan = strings.Replace(plan, `"refused":[]`, `"refused":`+string(refused), 1)
 		got, err := validatePlanResult([]byte(plan), planRequest(), limits)
 		if err != nil {
 			t.Errorf("%s: %v", c.Name, err)
 			continue
 		}
 		var want PlanEnrichment
-		if err := json.Unmarshal(c.Enrichment, &want); err != nil || got.Enrichment != want {
-			t.Errorf("%s: decoded %+v, golden %s (%v)", c.Name, got.Enrichment, c.Enrichment, err)
+		if err := json.Unmarshal(c.Enrichment, &want); err != nil || got.Enrichment != want || !slices.Equal(got.Refused, c.Refused) {
+			t.Errorf("%s: decoded %+v %v, golden %s %v (%v)", c.Name, got.Enrichment, got.Refused, c.Enrichment, c.Refused, err)
 		}
 		seen[want.ExpectedVersion] = true
+		for _, r := range c.Refused {
+			refusals[r] = true
+		}
+	}
+	// The golden carries every enrichment refusal label this contract admits.
+	for _, label := range []string{"artifact_enrichment", "artifact_heading_prefix", RefusalEnrichmentVLMModel} {
+		if !refusals[label] {
+			t.Errorf("golden has no case refusing %q", label)
+		}
 	}
 	// The golden spans the lane-off, VLM, heading-prefix and combined versions.
 	for _, version := range []string{"7", "7.vlm1.928686bbc4", "7.hp1", "7.vlm1.928686bbc4.hp1"} {

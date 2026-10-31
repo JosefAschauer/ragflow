@@ -37,9 +37,13 @@ MAX_RANGES = 100000
 VISION_SETTING_KEYS = ("vision_quantization", "vision_sparse_mode", "vision_sparse_model_id", "vision_retrieval_id")
 # The artifact-enrichment verdict Go records on the follow-up row (visioncanonical.PlanEnrichment).
 ENRICHMENT_FIELDS = ("enabled", "expected_version", "vlm_model", "vision_for_doc")
-# expected_artifact_enrichment_version fits the 32-char document column; the VLM model is a tenant_model id or "".
+# expected_artifact_enrichment_version fits the 32-char document column. The VLM model is the dataset's pick as
+# stored (the fork accepts any string; the web picker falls back to model@instance@provider): bounded text, and a
+# tenant_model id whenever the lane would run, else the plan carries REFUSAL_VLM_MODEL (visioncanonical mirrors both).
 _ENRICHMENT_VERSION = re.compile(r"[0-9A-Za-z.]{1,32}")
-_VLM_MODEL = re.compile(r"[0-9a-f]{32}|")
+_VLM_MODEL_TEXT = re.compile(r"[^\x00-\x1f\x7f]{0,255}")
+_TENANT_MODEL_ID = re.compile(r"[0-9a-f]{32}")
+REFUSAL_VLM_MODEL = "artifact_enrichment_vlm_model"
 _LABEL = re.compile(r"[^\x00-\x1f\x7f]{1,128}")
 
 
@@ -405,13 +409,23 @@ def admission(request, fork):
     if fork["chunk_post_processor"]._parser_config_compilation_template_group_ids(pc):
         refused.append("structure_compile")
 
-    # document_service.py:1702 (settle-time per-document enrichment task).
-    if fork["vision_rag"].is_artifact_enrichment_enabled_for_doc(pc, kb):
+    # document_service.py:1806 (settle-time per-document enrichment task).
+    vision_rag = fork["vision_rag"]
+    enrichment = vision_rag.is_artifact_enrichment_enabled_for_doc(pc, kb)
+    if enrichment:
         refused.append("artifact_enrichment")
 
-    # task_handler.py:866-868: the P3 heading-prefix re-embed (a full upsert of existing canonical ids with
-    # changed vectors) runs inside the enrichment task when the flag is on; the gateway does not admit it.
-    if fork["vision_rag"].is_artifact_heading_prefix_enabled_for_doc(pc, kb):
+    # The residual-VLM lane (task_handler.py:760-763) resolves the dataset's artifact_enrichment_vlm_model; the lab
+    # resolves it as a tenant_model id (design Q6). Any other string the fork stores is refused by name, only while
+    # the lane would run: a document whose enrichment is off parses, as in the fork.
+    model = vision_rag.artifact_enrichment_vlm_model_for_doc(pc, kb)
+    if enrichment and model and not _TENANT_MODEL_ID.fullmatch(model):
+        refused.append(REFUSAL_VLM_MODEL)
+
+    # task_handler.py:865-867: the P3 heading-prefix re-embed (a full upsert of existing canonical ids with changed
+    # vectors) runs inside the enrichment task, which the fork queues only while enrichment is enabled
+    # (document_service.py:1806); the gateway does not admit it.
+    if enrichment and vision_rag.is_artifact_heading_prefix_enabled_for_doc(pc, kb):
         refused.append("artifact_heading_prefix")
 
     # document_service.py:1654 (settle-time visual-graph build).
@@ -469,11 +483,15 @@ def plan(request, binary):
             "toc": toc_requested(request["doc"]), "enrichment": enrichment_verdict(request, fork)}
 
 
-def _enrichment_shape(verdict):
-    return (isinstance(verdict, dict) and set(verdict) == set(ENRICHMENT_FIELDS) and len(verdict) == len(ENRICHMENT_FIELDS)
+def _enrichment_shape(verdict, refused):
+    if not (isinstance(verdict, dict) and set(verdict) == set(ENRICHMENT_FIELDS) and len(verdict) == len(ENRICHMENT_FIELDS)
             and type(verdict["enabled"]) is bool and type(verdict["vision_for_doc"]) is bool
             and isinstance(verdict["expected_version"], str) and _ENRICHMENT_VERSION.fullmatch(verdict["expected_version"]) is not None
-            and isinstance(verdict["vlm_model"], str) and _VLM_MODEL.fullmatch(verdict["vlm_model"]) is not None)
+            and isinstance(verdict["vlm_model"], str) and _VLM_MODEL_TEXT.fullmatch(verdict["vlm_model"]) is not None
+            and verdict["vlm_model"].strip() == verdict["vlm_model"]):
+        return False
+    model = verdict["vlm_model"]
+    return not (verdict["enabled"] and model and not _TENANT_MODEL_ID.fullmatch(model)) or REFUSAL_VLM_MODEL in refused
 
 
 def serialize_plan_result(request, outcome):
@@ -487,7 +505,7 @@ def serialize_plan_result(request, outcome):
             or type(result["toc"]) is not bool
             or (settings is not None and (set(settings) != set(VISION_SETTING_KEYS)
                                           or any(not isinstance(v, str) for v in settings.values())))
-            or not _enrichment_shape(result["enrichment"])):
+            or not _enrichment_shape(result["enrichment"], result["refused"])):
         raise BoundaryError("plan_result")
     finite_tree(result)
     encoded = json.dumps(result, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode()

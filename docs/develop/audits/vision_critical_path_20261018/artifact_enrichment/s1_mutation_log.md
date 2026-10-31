@@ -130,20 +130,84 @@ function directly in the same test).
 - Golden header digests are the files' sha256 (equal to `manifest.json` entries `rag/utils/vision_rag.py`,
   `common/constants.py`); a re-vendor of either fails the host test until the golden is regenerated.
 
+## Review round 1 (Grok, `s1_review_r1.md`; verdict approve with findings)
+
+Each finding verified against the code before acting:
+
+- **F1 (medium, confirmed)**: `artifact_enrichment_vlm_model_for_doc` returns the dataset string unchecked
+  (`vision_rag.py:195-204`); the fork's validator accepts any string (`validation_utils.py:572`); the web picker falls
+  back to `model@instance@provider` (`model-tree-select.tsx:84-90`). The r0 gate `^[0-9a-f]{32}$|^$` failed the whole
+  plan of a document whose enrichment is off. Fix on both sides: `vlm_model` is bounded text (Go `identifier`, Python
+  `[^\x00-\x1f\x7f]{0,255}` and trimmed); when `enabled` and non-empty it is a 32-hex id or the plan carries the new
+  refusal `artifact_enrichment_vlm_model` (`visioncanonical.RefusalEnrichmentVLMModel`, emitted by `admission()` after
+  `artifact_enrichment`); a result with `enabled`, such a model and no such refusal is `plan_result`/`ErrResult`.
+- **F2 (confirmed)**: the re-embed runs only inside `_run_artifact_enrichment` (`task_handler.py:865-867`), which the
+  fork queues only while `is_artifact_enrichment_enabled_for_doc` (`document_service.py:1806`; the resweep eligibility
+  at `:1912` feeds the same queue). `admission()` now refuses `artifact_heading_prefix` only when enrichment is enabled
+  for the document and the flag is on; the fork's version still carries `.hp1` whenever the flag is on (unchanged
+  fork function). The heading-prefix-alone case left the three one-refusal-per-case tests (it refuses nothing now).
+- **F3 (low, does not reproduce)**: Go's RE2 `$` without the `m` flag is end of text (`regexp/syntax`: "$ at end of
+  text (like \z not \Z)"); checked empirically on this host (`go run`: `"7\n"`, hex+`"\n"` and `"\n"` all refused by
+  the r0 patterns). No pattern change in `plan.go`, and S2's `forkindex.versionText` was left untouched (a `\z` edit
+  would be a no-op). The newline cells were added to `TestValidatePlanResult` as evidence (`version trailing newline`,
+  `model trailing newline`), and pass against `$`.
+- **F4 (confirmed)**: `entity.Document` is in `migrateModels` (`database.go:236`, the `--migrate` action) and not in
+  `autoMigrateRuntimeModels` (`:375-387`); `docker/entrypoint.sh:159-162` runs `--migrate` before any server mode.
+  Recorded as a deploy constraint below.
+- Review's missing cells, all added: heading prefix + document enrichment opt-out (golden case 10); non-hex model with
+  document opt-out / with enrichment on / with the dataset off / the settings pin's plain `qwen2.5-vl-3b-instruct-AWQ`
+  (golden cases 13–16); `TestPlanEnrichmentGolden` now embeds each case's full `refused` list, so Go is shown to admit
+  `artifact_heading_prefix` and `artifact_enrichment_vlm_model`; Go newline cells.
+
+Golden regenerated (16 cases; `heading_prefix_refused` replaced by the full `refused` list per case; same source
+digests). Admit parity corpus: `artifact_heading_prefix beside enrichment`, `heading prefix alone plans`,
+`vlm model ref beside enrichment`. CANONICAL.md: `vlm_model` text and the two refusal rows (own section only; S3 edits
+other sections of the same file in parallel).
+
+Runs after the fixes: Go lab builder, same six package trees (forkindex included): 44 packages ok, exit 0
+(`go_s1_run2.log`). Host: `test_canonical_plan` + `test_canonical_admit` → Ran 59, OK (skipped=38). Lab runtime with
+the `/sidecar` override (marker printed): `test_canonical_plan` Ran 46, OK; `test_canonical_admit` Ran 13, OK.
+
+Mutants for the new cells (one at a time, same drivers):
+
+| Mutant | Edit | Result |
+|---|---|---|
+| G12 | drop the "refusal required beside a non-hex model" rule | killed: `model ref, enrichment on, no refusal` / `other refusal`, `model 31 hex, enrichment on`, `model uppercase, enrichment on` |
+| G13 | apply the hex gate regardless of `enabled` | killed: `enrichment off`, `plain model name, enrichment off`, `TestPlanEnrichmentGolden` (cases 13, 15) |
+| G14 | any refusal satisfies (`len(refused) == 0`) | invalid mutant (unused import, build failed); re-run as G14b |
+| G14b | a sibling refusal (`artifact_enrichment`) satisfies | killed: `model ref, enrichment on, other refusal` |
+| G15 | drop the identifier bound on the model | killed: `model control character`, `model leading space`, `model over the identifier bound`, `model trailing newline` |
+| G16 | `tenantModelID` without `$` | killed: `model 33 hex, enrichment on` |
+| PH8 | serializer: refusal not required | killed: the four `enrichment on` cells |
+| PH9 | serializer: hex gate regardless of `enabled` | killed: the three `enrichment off` cells, golden cases 13 and 15 |
+| PH10 | model bound 1024 | killed: `model 256 chars` |
+| PH11 | drop the trim check | killed: `model with a leading space` |
+| PH12 | allow control characters | killed: `model with a control character` |
+| PL6 (lab) | refuse heading prefix regardless of enrichment | killed: golden cases 9–10, `test_heading_prefix_is_refused_by_name` ×4 |
+| PL7 (lab) | drop the VLM-model refusal | killed: golden cases 14, 16, `test_vlm_model_shape_…` |
+| PL8 (lab) | refuse the model regardless of enrichment | killed: golden cases 13, 15, `test_vlm_model_shape_…` ×3 |
+
+Totals after the round: Go 17 mutants (15 killed, 1 equivalent G5, 1 invalid G14 replaced by G14b), Python 20 mutants
+(20 killed).
+
 ## Constraints for later slices
 
-- S4/S5: `enrichment.vlm_model` is validated to `^[0-9a-f]{32}$|^$` on both sides, as designed. A dataset whose
-  `artifact_enrichment_vlm_model` is any other string (the fork accepts any) fails the whole plan (`plan_result` /
-  `ErrResult`), not a named refusal. Harmless while `artifact_enrichment` is still refused (S1–S4); S5, which removes
-  that refusal, should decide whether to turn it into a named refusal (`artifact_enrichment:vlm_model`) instead.
+- S5: with `artifact_enrichment` removed, an enrichment-enabled document whose dataset model is not a 32-hex
+  `tenant_model` id stays refused by name (`artifact_enrichment_vlm_model`, both sides); a document whose enrichment is
+  off plans with the fork's string in `enrichment.vlm_model`. S4's `Image2TextConfig` resolves only the 32-hex shape.
 - Deploy: the lab `document` table has no `artifact_enrichment_version` column (checked read-only 2026-10-31; the
-  copier never wrote it). The first start after the merge adds it through AutoMigrate (`dao/database.go:236`).
+  copier never wrote it). It is created only by `bin/ragflow_server --migrate` (`migrateModels`, `database.go:236`);
+  server modes' `autoMigrateRuntimeModels` do not add it. The deploy must go through `docker/entrypoint.sh`, which
+  runs `--migrate` before any server mode (`entrypoint.sh:159-162`); a process started without it fails every
+  `resetDocumentForRun` UPDATE (unknown column), and `PrepareValidatedRun` only warns, so the counts would not be
+  taken out of the dataset aggregate.
 - `expected_version` is the fork's, never computed in Go (Q5): S4's enqueue compares `document.artifact_enrichment_version`
   with the verdict recorded on the row, and `vision_for_doc` (not `plan.Vision`) decides whether Go resolves the vision
   model for the enrich request (P32a).
 - Lab-runtime Python tests of this worktree must mount the worktree's `vision_sidecar` over `/sidecar`
   (`--volumes-from` alone tests the main checkout).
-- S5 (removal of the `artifact_enrichment` refusal) flips pins written here: `test_enrichment_verdict_equals_the_forks_functions`
-  asserts `"artifact_enrichment" in refused == enrichment.enabled`, `test_heading_prefix_is_refused_by_name` expects
-  `["artifact_enrichment", "artifact_heading_prefix"]`, and the `artifact_enrichment` cases of the three plan
-  refusal-list tests and the admit corpus expect one refusal. Those assertions become the S5 pins' inverse.
+- S5 (removal of the `artifact_enrichment` refusal) flips pins written here: every golden case's `refused` list
+  (`plan_enrichment_golden.json`, read by both sides' tests) starts with `artifact_enrichment` where `enabled` is
+  true; `test_heading_prefix_is_refused_by_name` and `test_vlm_model_shape_…` expect it first; the
+  `artifact_enrichment` cases of the three plan refusal-list tests and the admit corpus expect one refusal. S5
+  regenerates the golden's `refused` lists and these assertions.

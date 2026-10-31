@@ -261,8 +261,10 @@ denied. There is no network: the audit hook admits no endpoint.
   functions on the RAW document and dataset configs (`vision_rag.py`): `enabled`
   (`is_artifact_enrichment_enabled_for_doc`), `expected_version`
   (`expected_artifact_enrichment_version`, `^[0-9A-Za-z.]{1,32}$`, the stamp a finished enrichment
-  writes), `vlm_model` (`artifact_enrichment_vlm_model_for_doc`, the dataset's 32-hex `tenant_model`
-  id or `""` while the residual-VLM lane is off; any other value fails the result) and
+  writes), `vlm_model` (`artifact_enrichment_vlm_model_for_doc`: the dataset's pick as stored, `""`
+  while the residual-VLM lane is off; bounded text without control characters; when `enabled` and
+  non-empty it is a 32-hex `tenant_model` id or the result carries the `artifact_enrichment_vlm_model`
+  refusal, else the result is invalid) and
   `vision_for_doc` (the raw `is_vision_enabled_for_doc` the fork's vision group writer gates on,
   which stays true for a vision dataset's EPUB while `vision` is false). Go records it on the
   enrichment follow-up row; it is present with every verdict, also while `artifact_enrichment`
@@ -288,7 +290,8 @@ Each check is the fork's own predicate or its exact inline expression:
 | `raptor` | `parser_config.raptor.do_raptor` (`chunk_post_processor.py:1254-1255`). `use_raptor` is not a parse-time gate. |
 | `structure_compile` | Any `_parser_config_compilation_template_group_ids` (`chunk_post_processor.py:449-474`, `1127-1128`). Resolving the ids to templates needs the database. |
 | `artifact_enrichment` | `is_artifact_enrichment_enabled_for_doc` (`document_service.py:1702`). |
-| `artifact_heading_prefix` | `is_artifact_heading_prefix_enabled_for_doc`: the P3 re-embed (`task_handler.py:866-868`, `reembed_heading_prefixes_for_doc`) upserts existing canonical ids with changed vectors, which the gateway does not admit. The fork's default is off; the lab TCM copy has it unset everywhere. |
+| `artifact_enrichment_vlm_model` | `is_artifact_enrichment_enabled_for_doc` and a non-empty `artifact_enrichment_vlm_model_for_doc` that is not a 32-hex `tenant_model` id (the fork stores any string; the lab resolves the lane's model by id, design Q6). A document whose enrichment is off plans, as in the fork. |
+| `artifact_heading_prefix` | `is_artifact_enrichment_enabled_for_doc` and `is_artifact_heading_prefix_enabled_for_doc`: the P3 re-embed (`task_handler.py:865-867`, `reembed_heading_prefixes_for_doc`) upserts existing canonical ids with changed vectors, which the gateway does not admit; it runs only inside the enrichment task, which the fork queues only while enrichment is enabled (`document_service.py:1806`), so the flag alone refuses nothing. The fork's default is off; the lab TCM copy has it unset everywhere. |
 | `visual_graph` | KB `visual_graph_enabled` (`document_service.py:1654`). |
 | `llm_extras` | Canonical mode's check, exactly the fork's run gates `chunk_service.py:199-215` (task `auto_keywords`/`auto_questions`, `metadata_extraction_enabled` and a metadata schema or built-in fields, dataset `tag_kb_ids`); a metadata schema alone is admitted. |
 | `parent_chunks` | A non-empty effective `children_delimiter` after the table, OCR and Element-grouping merges (`chunk_builder.py:91-99`, `naive.py:1166`). |
