@@ -23,6 +23,10 @@ ten check functions are in-package and no test calls one directly (grepped `chec
 | P14 | same | a member outside `TextChunkIDs` | refused | `/foreign member` |
 | P15 | same | `display_img_id` naming an object not put / the group's own panel put by this attempt / another group's stored panel / another dataset's | refused / admitted / refused / refused | `TestEnrichmentDisplayPanel` |
 | new | `Compensate` | an enrichment attempt (after a failed panel put; after a dry run) | error, nothing removed; the failed put is in `putJournal`, not `putStored` | `TestEnrichmentDisplayPanel/journaled before store`, `TestEnrichmentDryRunChoke` |
+| F1 (review r1) | `/enrichment/decisions/{f}` | PUT `{split, ids: null}` then GET | stored and served with `ids` null | `TestEnrichmentDecisions/split with null ids` |
+| F2 (review r1) | `checkPayloadDelete` name loop | keys `[artifact_group_id, artifact_group_kind]`; `[artifact_group_kind, docnm_kwd]` | refused "exactly" each | `TestEnrichmentStampClear/one illegal key`, `/two illegal keys` |
+| F3 (review r1) | `checkGroupPoint` | `img_id` key missing / `img_id` non-empty | refused "img_id missing" / "img_id is not empty" | `TestEnrichmentGroupUpsert/img_id missing`, `/img_id set` |
+| F5 (review r1) | decisions GET+PUT, `/enrichment/document`, `/enrichment/version`, `/objects/exists` | the injected store/read fails | 502, `BackendFailure` names the read, `Refusal` nil, no column write | `TestEnrichmentDecisions/store failure is a backend failure`, `TestEnrichmentReadFailuresAreBackendFailures` |
 | P16 | same | `vision_scope_kwd` missing; `vision_scope` key; `img_id` non-empty; `available_int` `"1"` | refused each | `/scope missing`, `/r0 scope key`, `/img_id set`, `/available string` |
 | P17 | `checkUpsert` canonical attempt | W1 body without `Enrichment` | refused "point id outside this attempt" | `TestEnrichmentBodyOnIndexAttemptRefused` |
 | P50 | same | key `source_chunk_ids` (no `_kwd`) | refused naming `source_chunk_ids_kwd` | `/members key without _kwd` |
@@ -71,8 +75,8 @@ scope. Index attempts (`Enrichment == nil`) never reach the choke.
 Run 2026-10-30/31 through `docker/go-lab-test.sh ./internal/ingestion/forkindex/... -v` (the builder image; the host has
 no native libs), one exact-string mutation at a time, file restored after each run (driver: session scratchpad
 `mutate.py` + `mutations.json`). Baseline: 553 tests run, 553 pass. 45 mutants, 45 killed (one pin was strengthened
-after a first survival, see the last row); the follow-up commit added two mutants, both killed (47/47). Each row: the
-mutation, the pins that went red.
+after a first survival, see the last row); the follow-up commit added two mutants, both killed (47/47); the review-r1 fix
+commit (F1-F5) added six more, all killed (53/53), baseline then 560/560. Each row: the mutation, the pins that went red.
 
 | Mutant (cell) | Edit | Killed by |
 |---|---|---|
@@ -82,6 +86,12 @@ mutation, the pins that went red.
 | P15 | admit any `<kb>-` prefixed display id | `TestEnrichmentDisplayPanel/group naming an unstored panel refused` |
 | P15b (follow-up `a49d4f545`+1) | bind the panel to the key pattern only, not to the group's gid | `TestEnrichmentDisplayPanel/stored panel then group admitted` (another group naming a stored panel) |
 | new (follow-up) | `Compensate` runs on an enrichment attempt | `TestEnrichmentDisplayPanel/journaled before store`, `TestEnrichmentDryRunChoke` |
+| F1 (review r1 fix) | drop `split` from `settledDecisions` | `TestEnrichmentDecisions/split with null ids` |
+| F2 (review r1 fix) | delete the stamp-clear name loop | `TestEnrichmentStampClear/one illegal key`, `/two illegal keys` |
+| F3 (review r1 fix) | treat a missing `img_id` as "not empty" (one message) | `TestEnrichmentGroupUpsert/img_id missing` |
+| F5a (review r1 fix) | decision read failure back to 500 without `recordBackend` | `TestEnrichmentDecisions/store failure is a backend failure` |
+| F5b (review r1 fix) | document read failure back to 500 without `recordBackend` | `TestEnrichmentReadFailuresAreBackendFailures/document` |
+| F5c (review r1 fix) | object-exists failure back to 500 without `recordBackend` | `TestEnrichmentReadFailuresAreBackendFailures/object exists` |
 | P16a | accept `vision_scope` or a missing key | `/scope missing`, `/r0 scope key` |
 | P16b | skip the `img_id` check | `/img_id set`, `/img_id missing` |
 | P16c | compare `available_int` as a string | `/available string` |
@@ -174,3 +184,28 @@ Each chosen to match the fork code where the design was silent or looser; none c
 13. `TextChunkIDs` storage ids come from `qdrant.StorageID` (the fork's `_to_qdrant_point_id`: a UUID external id passes
     through), not `visionStorageID` (always uuid5); identical for xxh64 ids.
 14. `display_img_id` must be present on a group point (the fork always sets it, `:1601`, `:1780`); a missing key is refused.
+
+## Review r1 (Grok, accept with nits) and constraints for later slices
+
+Findings F1, F2, F3, F5 fixed and pinned above (rows marked "review r1"). F4 is a hand-off, no code change:
+
+- **S4 (F4):** set `VisionCollection` and the `VisionSettings` snapshot on the enrichment attempt whenever the dataset's
+  vision collection exists (`index_exist` true), vision-on or vision-off document: the fork's GC deletes stale groups from
+  that collection, and the gateway admits vision mutations only behind `VisionCollection` and the settings fence; reads
+  on the derived name are admitted either way (deviation 6).
+- **S4:** `Enrichment.Generation`, `ExpectedVersion` (non-empty unless `DryRun`), `VLM.InputLimit > 0`; wire `Document`,
+  `WriteVersion`, `LeaseAlive`, `Decisions`, `ObjectExists`, `PutObject` (inventory row before the store); never call
+  `Compensate` on this kind (it errors); classify a stamp 409 as stale/abandon and a recorded 403 as an admission gap;
+  the outcome cross-check reads `gateway.Stamp()`; a 502 with `BackendFailure` set and `Refusal` nil is the retryable
+  backend row.
+- **S3:** `EnrichStorage.obj_exist` answers False for a key outside its allow-set before calling `/objects/exists` (the
+  gateway 403s it, which is `SideEffectDenied` in the sidecar); the dry run calls none of `/enrichment/document`,
+  `/enrichment/lease`, `/document/status` or the decisions routes.
+
+Strict bodies of W5/W6 (the review's unverified point): qdrant-client 1.18 (`/home/jo/rf/ragflow_p1/.venv/lib/python3.13/
+site-packages/qdrant_client/http/api/points_api.py`, read-only) builds `set_payload` and `delete_payload` bodies with
+`jsonable_encoder(..., exclude_none=True, exclude_unset=True)` (`aliases_api.py:25-41`, the shared encoder), so the fork's
+calls `set_payload(points=[storage_id], payload=dict(fields), wait=True)` and `delete_payload(points=[storage_id],
+keys=list(keys), wait=True)` (`qdrant_conn.py:1421`, `:1437`) serialize to exactly `{"points": [...], "payload": {...}}`
+and `{"points": [...], "keys": [...]}`; `wait` is a query parameter. The same encoder is why the existing `checkDelete`
+admits `{points}` alone.

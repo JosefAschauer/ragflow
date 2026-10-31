@@ -37,11 +37,15 @@ const (
 type memDecisions struct {
 	mu   sync.Mutex
 	rows map[string]Decision
+	err  error // when set, every Get and Put fails with it
 }
 
 func (m *memDecisions) Get(_ context.Context, kb, doc, field string) (Decision, bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.err != nil {
+		return Decision{}, false, m.err
+	}
 	d, ok := m.rows[kb+"/"+doc+"/"+field]
 	return d, ok, nil
 }
@@ -49,6 +53,9 @@ func (m *memDecisions) Get(_ context.Context, kb, doc, field string) (Decision, 
 func (m *memDecisions) Put(_ context.Context, kb, doc, field string, d Decision) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.err != nil {
+		return m.err
+	}
 	m.rows[kb+"/"+doc+"/"+field] = d
 	return nil
 }
@@ -68,6 +75,8 @@ type enrichHarness struct {
 	putErr         error
 	settErr        error
 	doc            EnrichmentDocument
+	docErr         error
+	existsErr      error
 	written        []string
 	rows           int64
 	leaseAlive     bool
@@ -150,7 +159,7 @@ func newEnrichHarness(t *testing.T, attempt Attempt) *enrichHarness {
 	g.Document = func(context.Context) (EnrichmentDocument, error) {
 		eh.mu.Lock()
 		defer eh.mu.Unlock()
-		return eh.doc, nil
+		return eh.doc, eh.docErr
 	}
 	g.WriteVersion = func(_ context.Context, version string) (int64, error) {
 		eh.mu.Lock()
@@ -164,7 +173,9 @@ func newEnrichHarness(t *testing.T, attempt Attempt) *enrichHarness {
 		return eh.leaseAlive
 	}
 	g.Decisions = eh.decisions
-	g.ObjectExists = func(_ context.Context, bucket, key string) (bool, error) { return eh.exists[bucket+"/"+key], nil }
+	g.ObjectExists = func(_ context.Context, bucket, key string) (bool, error) {
+		return eh.exists[bucket+"/"+key], eh.existsErr
+	}
 	h.gateway = g
 	h.server = httptest.NewServer(g)
 	t.Cleanup(h.server.Close)
@@ -269,7 +280,7 @@ func TestEnrichmentGroupUpsert(t *testing.T) {
 		"scope missing":       {func(p map[string]any) { delete(payloadOf(p), visionScopeField) }, "vision_scope_kwd is not group"},
 		"r0 scope key":        {func(p map[string]any) { delete(payloadOf(p), visionScopeField); payloadOf(p)["vision_scope"] = "group" }, "vision_scope_kwd is not group"},
 		"img_id set":          {func(p map[string]any) { payloadOf(p)["img_id"] = "kb1-x" }, "img_id is not empty"},
-		"img_id missing":      {func(p map[string]any) { delete(payloadOf(p), "img_id") }, "img_id is not empty"},
+		"img_id missing":      {func(p map[string]any) { delete(payloadOf(p), "img_id") }, "img_id missing"},
 		"available string":    {func(p map[string]any) { payloadOf(p)["available_int"] = "1" }, "available_int is not the number 1"},
 		"available 0":         {func(p map[string]any) { payloadOf(p)["available_int"] = 0 }, "available_int is not the number 1"},
 		"raw gid as point id": {func(p map[string]any) { p["id"] = groupA }, "point id is not uuid5"},
@@ -678,6 +689,8 @@ func TestEnrichmentStampClear(t *testing.T) {
 		"third key":            {clear(anyList(visionStorageID(member1)), groupIDField, groupOrdField, groupKindField), "exactly"},
 		"one key":              {clear(anyList(visionStorageID(member1)), groupIDField), "exactly"},
 		"repeated key":         {clear(anyList(visionStorageID(member1)), groupIDField, groupIDField), "exactly"},
+		"one illegal key":      {clear(anyList(visionStorageID(member1)), groupIDField, groupKindField), "exactly"},
+		"two illegal keys":     {clear(anyList(visionStorageID(member1)), groupKindField, "docnm_kwd"), "exactly"},
 		"other document chunk": {clear(anyList(visionStorageID(foreignChunk)), groupIDField, groupOrdField), "outside the document's text chunks"},
 		"external id":          {clear(anyList(member1), groupIDField, groupOrdField), "outside the document's text chunks"},
 	} {
@@ -905,6 +918,29 @@ func TestEnrichmentDecisions(t *testing.T) {
 		}
 		if code, body := h.read(t, http.MethodGet, path); code != 200 || body != `{"decision":"merge","found":true,"ids":["`+member1+`","`+member2+`"]}` {
 			t.Fatalf("get = %d %s", code, body)
+		}
+	})
+	t.Run("split with null ids", func(t *testing.T) {
+		// The fork's third settled decision (_parse_adjudication: split stores ids None).
+		h := newEnrichHarness(t, vlm)
+		if code, body := h.request(t, http.MethodPut, path, []byte(`{"decision":"split","ids":null}`)); code != 200 {
+			t.Fatalf("put = %d %s", code, body)
+		}
+		if code, body := h.read(t, http.MethodGet, path); code != 200 || body != `{"decision":"split","found":true,"ids":null}` {
+			t.Fatalf("get = %d %s", code, body)
+		}
+	})
+	t.Run("store failure is a backend failure", func(t *testing.T) {
+		h := newEnrichHarness(t, vlm)
+		h.decisions.err = errors.New("db down")
+		if code, _ := h.read(t, http.MethodGet, path); code != http.StatusBadGateway {
+			t.Fatalf("get under a failing store = %d", code)
+		}
+		if code, _ := h.request(t, http.MethodPut, path, []byte(`{"decision":"abstain","ids":null}`)); code != http.StatusBadGateway {
+			t.Fatalf("put under a failing store = %d", code)
+		}
+		if h.gateway.Refusal() != nil || !strings.Contains(h.gateway.BackendFailure(), "decision read failed") {
+			t.Fatalf("refusal %v, backend %q", h.gateway.Refusal(), h.gateway.BackendFailure())
 		}
 	})
 	t.Run("without a VLM", func(t *testing.T) {
@@ -1147,4 +1183,32 @@ func TestNewValidatesTheEnrichmentAttempt(t *testing.T) {
 			t.Fatalf("%s: attempt admitted", name)
 		}
 	}
+}
+
+// F5: a failing document or inventory read behind an enrichment route is a
+// backend failure (502, BackendFailure), never a refusal and never silent.
+func TestEnrichmentReadFailuresAreBackendFailures(t *testing.T) {
+	t.Run("document", func(t *testing.T) {
+		h := newEnrichHarness(t, enrichmentAttempt(false))
+		h.docErr = errors.New("db down")
+		if code, _ := h.read(t, http.MethodGet, "/enrichment/document"); code != http.StatusBadGateway {
+			t.Fatalf("document = %d", code)
+		}
+		if code, _ := h.request(t, http.MethodPut, "/enrichment/version", []byte(`{"version":"`+expectedVersion+`"}`)); code != http.StatusBadGateway || len(h.written) != 0 {
+			t.Fatalf("stamp under a failing document read = %d, written %v", code, h.written)
+		}
+		if h.gateway.Refusal() != nil || !strings.Contains(h.gateway.BackendFailure(), "document read failed") {
+			t.Fatalf("refusal %v, backend %q", h.gateway.Refusal(), h.gateway.BackendFailure())
+		}
+	})
+	t.Run("object exists", func(t *testing.T) {
+		h := newEnrichHarness(t, enrichmentAttempt(false))
+		h.existsErr = errors.New("store down")
+		if code, _ := h.read(t, http.MethodGet, "/objects/exists?bucket=kb1&key=crop1"); code != http.StatusBadGateway {
+			t.Fatalf("exists = %d", code)
+		}
+		if h.gateway.Refusal() != nil || !strings.Contains(h.gateway.BackendFailure(), "object exists read failed") {
+			t.Fatalf("refusal %v, backend %q", h.gateway.Refusal(), h.gateway.BackendFailure())
+		}
+	})
 }

@@ -216,7 +216,11 @@ func (g *Gateway) checkGroupPoint(point map[string]any, vision bool) error {
 	if available, ok := payload["available_int"].(json.Number); !ok || available.String() != "1" {
 		return errors.New("group point: available_int is not the number 1")
 	}
-	if payload["img_id"] != "" {
+	imgID, ok := payload["img_id"]
+	if !ok {
+		return errors.New("group point: img_id missing")
+	}
+	if imgID != "" {
 		return errors.New("group point: img_id is not empty")
 	}
 	members, err := stringList(payload[visionSourceField])
@@ -442,7 +446,8 @@ func (g *Gateway) serveObjectExists(w http.ResponseWriter, r *http.Request) {
 	}
 	exists, err := g.ObjectExists(r.Context(), bucket, key)
 	if err != nil {
-		g.refuse(w, http.StatusInternalServerError, "object exists read failed")
+		g.recordBackend("object exists read failed: " + err.Error())
+		g.refuse(w, http.StatusBadGateway, "object exists read failed")
 		return
 	}
 	writeJSON(w, map[string]any{"exists": exists})
@@ -491,7 +496,8 @@ func (g *Gateway) serveEnrichmentDocument(w http.ResponseWriter, r *http.Request
 	}
 	doc, err := g.Document(r.Context())
 	if err != nil {
-		g.refuse(w, http.StatusInternalServerError, "document read failed")
+		g.recordBackend("document read failed: " + err.Error())
+		g.refuse(w, http.StatusBadGateway, "document read failed")
 		return
 	}
 	run := "1"
@@ -598,7 +604,8 @@ func (g *Gateway) serveDecision(w http.ResponseWriter, r *http.Request, field st
 	case http.MethodGet:
 		decision, found, err := g.Decisions.Get(ctx, g.attempt.KBID, g.attempt.DocID, field)
 		if err != nil {
-			g.refuse(w, http.StatusInternalServerError, "decision read failed")
+			g.recordBackend("decision read failed: " + err.Error())
+			g.refuse(w, http.StatusBadGateway, "decision read failed")
 			return
 		}
 		if !found {
@@ -619,7 +626,8 @@ func (g *Gateway) serveDecision(w http.ResponseWriter, r *http.Request, field st
 		}
 		defer g.endMutation()
 		if err := g.Decisions.Put(ctx, g.attempt.KBID, g.attempt.DocID, field, decision); err != nil {
-			g.refuse(w, http.StatusInternalServerError, "decision write failed")
+			g.recordBackend("decision write failed: " + err.Error())
+			g.refuse(w, http.StatusBadGateway, "decision write failed")
 			return
 		}
 		writeJSON(w, map[string]any{"stored": true})
