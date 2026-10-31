@@ -790,8 +790,18 @@ func TestEnrichmentVersionStamp(t *testing.T) {
 	t.Run("changed generation", func(t *testing.T) {
 		h := newEnrichHarness(t, enrichmentAttempt(false))
 		h.doc.Generation = "gen2"
-		if code, _ := put(t, h, expectedVersion); code != http.StatusConflict {
-			t.Fatalf("stamp under a newer parse = %d", code)
+		code, body := put(t, h, expectedVersion)
+		if code != http.StatusConflict || !staleBody(body) {
+			t.Fatalf("stamp under a newer parse = %d %q", code, body)
+		}
+		req, _ := http.NewRequest(http.MethodPut, h.server.URL+"/enrichment/version", strings.NewReader(`{"version":"`+expectedVersion+`"}`))
+		resp, err := h.server.Client().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusConflict || resp.Header.Get("Content-Type") != "application/json" {
+			t.Fatalf("stale answer = %d %q", resp.StatusCode, resp.Header.Get("Content-Type"))
 		}
 		if len(h.written) != 0 || h.gateway.Stamp() != "" || h.gateway.Refusal() != nil {
 			t.Fatalf("written %v, stamp %q, refusal %v", h.written, h.gateway.Stamp(), h.gateway.Refusal())
@@ -804,11 +814,11 @@ func TestEnrichmentVersionStamp(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			h := newEnrichHarness(t, enrichmentAttempt(false))
 			h.doc = doc
-			if code, _ := put(t, h, expectedVersion); code != http.StatusConflict {
-				t.Fatalf("stamp = %d", code)
+			if code, body := put(t, h, expectedVersion); code != http.StatusConflict || !staleBody(body) {
+				t.Fatalf("stamp = %d %q", code, body)
 			}
-			if len(h.written) != 0 {
-				t.Fatal("column written")
+			if len(h.written) != 0 || h.gateway.Refusal() != nil {
+				t.Fatalf("written %v, refusal %v", h.written, h.gateway.Refusal())
 			}
 		})
 	}
@@ -833,10 +843,18 @@ func TestEnrichmentVersionStamp(t *testing.T) {
 	t.Run("cancelled attempt", func(t *testing.T) {
 		h := newEnrichHarness(t, enrichmentAttempt(false))
 		h.canceled = true
-		if code, _ := put(t, h, expectedVersion); code != http.StatusConflict || len(h.written) != 0 {
-			t.Fatalf("stamp = %d, written %v", code, h.written)
+		code, body := put(t, h, expectedVersion)
+		if code != http.StatusConflict || len(h.written) != 0 || staleBody(body) {
+			t.Fatalf("stamp = %d %q, written %v", code, body, h.written)
 		}
 	})
+}
+
+// staleBody reports whether a version 409 body is the stale signal
+// {"stale":true} the sidecar maps to document_stale.
+func staleBody(body string) bool {
+	var v map[string]any
+	return json.Unmarshal([]byte(body), &v) == nil && len(v) == 1 && v["stale"] == true
 }
 
 // P57: /enrichment/document serves the stored version and the run state.

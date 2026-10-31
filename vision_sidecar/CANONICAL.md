@@ -353,8 +353,10 @@ slot is set; then this mode's overrides; then `TaskContext`, `set_task_language`
 - `DocumentService.get_by_id` → `GET /enrichment/document` (`run` `"3"` while the document is current, else `"1"`;
   `process_begin_at`; the stored `artifact_enrichment_version`, which the fork's rows-changed-0 stamp path compares).
   `DocumentService.update_by_id(doc, {"artifact_enrichment_version": v})` → `PUT /enrichment/version` (the only
-  document write); the rows changed are returned (0 when the column already held the value); a 409 (the document is
-  no longer the attempt's generation) is `document_stale`, a 403 `gateway_refused`; both end the process.
+  document write); the rows changed are returned (0 when the column already held the value). Go answers a document that is no
+  longer the attempt's generation with 409 and the JSON body `{"stale": true}`: `document_stale`. Any other 409 (Go's
+  plain-text answer for a cancelled or stopping attempt, which no refusal records and S4 retries) and a 403 are
+  `gateway_refused`; all end the process.
 - `task_handler.get_model_config_by_id` / `resolve_model_config` / `get_tenant_default_model_by_type` (the names
   `_bind_embedding_model` resolves in its own namespace): the request's `model_config` with `api_key = model_key()` for
   (this tenant, embedding, `task.tenant_embd_id` by id or `task.embd_id` by ref); the tenant default and anything else

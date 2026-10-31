@@ -213,10 +213,19 @@ class EnrichGateway(ci.Gateway):
 
     def write_version(self, version):
         """PUT /enrichment/version: the rows changed (0 when the column already held the value). A document
-        that is no longer the attempt's generation (409) is a stale run, named apart from a refusal."""
-        status, body = self._answer("PUT", "/enrichment/version", {"version": version}, admitted=(200, 409))
-        if status == 409:
-            raise SideEffectDenied("document_stale")
+        that is no longer the attempt's generation answers 409 {"stale": true}, a stale run named apart from a
+        refusal; any other 409 (Go's plain-text cancel answer) is a refusal like a 403."""
+        response = self.client.request("PUT", self.base + "/enrichment/version", json={"version": version})
+        if response.status_code not in (200, 409):
+            raise SideEffectDenied("gateway_refused")
+        try:
+            body = response.json()
+        except ValueError:
+            raise SideEffectDenied("gateway_refused") from None
+        if response.status_code == 409:
+            if isinstance(body, dict) and body.get("stale") is True:
+                raise SideEffectDenied("document_stale")
+            raise SideEffectDenied("gateway_refused")
         updated = body.get("updated") if isinstance(body, dict) else None
         if type(updated) is not int or updated < 0:
             raise SideEffectDenied("gateway_refused")

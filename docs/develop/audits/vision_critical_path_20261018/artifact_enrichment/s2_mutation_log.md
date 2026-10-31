@@ -209,3 +209,23 @@ calls `set_payload(points=[storage_id], payload=dict(fields), wait=True)` and `d
 keys=list(keys), wait=True)` (`qdrant_conn.py:1421`, `:1437`) serialize to exactly `{"points": [...], "payload": {...}}`
 and `{"points": [...], "keys": [...]}`; `wait` is a query parameter. The same encoder is why the existing `checkDelete`
 admits `{points}` alone.
+
+## Review r1 fix (S3 review, version 409 contract)
+
+The S3 review found that both 409s of `serveEnrichmentVersion` were `http.Error` text, so the sidecar could not tell
+the stale document (abandon) from the cancelled attempt (retry). The stale branch (`!documentCurrent(doc)`) now writes
+status 409 with `Content-Type: application/json` and the body `{"stale":true}`, still without recording a refusal; the
+cancel branch (`!beginMutation()`) keeps `refuse` and its text body. Pins in `TestEnrichmentVersionStamp`:
+`/changed generation` (body decodes to exactly `{"stale": true}`, content type `application/json`), `/task not
+completed` and `/document not done` (stale body, `Refusal() == nil`), `/cancelled attempt` (body is not the stale JSON).
+Run `docker/go-lab-test.sh ./internal/ingestion/forkindex/... -v`: 560/560 pass. Mutants (driver as above), all killed
+(4/4, 57/57 overall):
+
+| Mutant | Edit | Killed by |
+|---|---|---|
+| R1a | stale branch back to the `http.Error` text | `/changed generation`, `/task not completed`, `/document not done` |
+| R1b | cancel branch writes the stale JSON | `/cancelled attempt` |
+| R1c | stale branch without the `Content-Type` header (Go then sniffs `text/plain`) | `/changed generation` |
+| R1d | stale branch records a 403 refusal | `/changed generation`, `/task not completed`, `/document not done` |
+
+A first R1d that recorded status 409 survived: it is equivalent, `record` keeps no refusal for 409.

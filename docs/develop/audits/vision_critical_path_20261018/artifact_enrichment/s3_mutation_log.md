@@ -72,7 +72,7 @@ CodeGraph `callers` 2026-10-31 in the worktree:
 | P53 | dry run | `vlm_dry_run` true | the loader's scroll reached the stand-in store assigned on `settings.docStoreConn` | L `test_dry_run…` (`store_set`), `test_install_order…` |
 | P57 | version adapter | `updated 0`, GET serving the expected version | `done`, `stamp_version` = expected | L `test_rows_changed_zero…` |
 | P59 (sidecar) | `enrich()` | a loaded chunk with `heading_prefix_kwd`, flag off; the store refuses the canonical-id upsert | the fork reads and re-upserts the chunk id; `SideEffectDenied gateway_refused` ends the run, no stamp | L `test_heading_prefix_rollback…` |
-| new | `EnrichGateway` over loopback HTTP | lease 200/409/403; document body shapes, 502; version 200 `{updated}`/409/403/non-int; decisions 200 found/miss, 502, 403, PUT body; objects/exists 200/403 | True/False/refused; body/refused; int/`document_stale`/refused/refused; body/`GatewayError`/refused; bool/refused | H `GatewayRouteTests` |
+| new | `EnrichGateway` over loopback HTTP | lease 200/409/403; document body shapes, 502; version 200 `{updated}`/409 `{"stale":true}`/409 Go cancel text/409 other JSON/403/non-int; decisions 200 found/miss, 502, 403, PUT body; objects/exists 200/403 | True/False/refused; body/refused; int/`document_stale`/refused/refused/refused/refused; body/`GatewayError`/refused; bool/refused | H `GatewayRouteTests` |
 | new | `DocumentAdapter` | runs served; other doc; `process_begin_at` ≠ `parse_generation`; update with other keys / extra key / non-str; 409 | `abandoned` flag; `document_scope`; `generation_scope`; `document_write`; `document_stale`, no stamp recorded | H `DocumentAdapterTests`; L `wrong_generation`, `version_stale` |
 | new | `embedding_lookup`, `vlm_lookup` | by id / by ref / default; other tenant / type / ref; lane off | configs with keys / denied by name | H `LookupTests` |
 | new | `EnrichRun.outcome` | lost+abandoned+stamp; abandoned; stamp+1.0; lane on no stamp; lane off no stamp; stamp without 1.0 | `lease_lost` / `abandoned` / `done` / `lane_failed` / `outcome` / `outcome` | H `OutcomeTests` |
@@ -260,10 +260,46 @@ Baseline for this tier: `LabEnrichTests` 17/17 (the host classes are not run und
 - Budget `BUDGETS["enrich"]` = 3 h: Go's call deadline must not be shorter.
 - A dry-run request must carry `vision_model_config` whenever `is_vision_enabled_for_doc` is true: `check_inputs` runs
   before the dry-run branch (`vision_inputs` otherwise); `endpoints` still admits the gateway only.
-- The exit code `document_stale` (version 409) must map to the stale/abandon row, not the retryable sidecar row;
-  nothing else distinguishes the two.
+- The exit code `document_stale` (version 409 with the JSON body `{"stale": true}`, written only by the stale branch of
+  `serveEnrichmentVersion`) must map to the stale/abandon row, not the retryable sidecar row; nothing else
+  distinguishes the two. The cancel branch's 409 stays Go's plain-text `http.Error` and exits `gateway_refused` with
+  `Refusal() == nil`: the retryable row.
+- Classify a 502 (backend failure) from the gateway's `BackendFailure()` / `Refusal()`, not from the stderr code: the
+  sidecar exits `gateway_refused` on a 502 of the document and version routes as on a 403, so that name alone says
+  nothing about who failed (review r1, Low).
 - S5: the lane tests here use a loopback OpenAI-compatible fake (`FakeChat`) answering
   `{"decision","member_ids"}` from the locator JSON; the chat-stub `adjudication` rule must answer the same shape and
   the `**ERROR**` text for the stop-on-error case. `Image2TextConfig` must produce the `vlm_model_config` shape above.
 - Not pinned here: P59's refusal is the gateway's (S2); the sidecar half proves the fork reaches the canonical-id
   upsert and that a refused store write ends the run. P49/P54/P58/P60–P63 are Go pins.
+
+## Review r1 fix (version 409 contract)
+
+Review r1 (High): Go answered both version 409s with `http.Error` text, the sidecar admitted 409 and then parsed JSON,
+so the stale run exited `gateway_refused` (retried, not abandoned) against the real gateway; the loopback pin always
+sent JSON and stayed green. Fix: Go's stale branch now writes 409 `{"stale":true}` (`application/json`, no refusal
+recorded; S2 log, "Review r1 fix"); `EnrichGateway.write_version` reads a 409 body without trusting it: a JSON object
+with `stale` exactly `true` is `document_stale`, anything else (Go's cancel text, other JSON, non-object) is
+`gateway_refused`; statuses other than 200/409 are refused before any parse. `_answer` is unchanged for the other
+routes. `Loopback` answers may carry a raw body and content type; `GatewayRouteTests.test_version_rows_changed_stale_and_refused`
+now sends Go's exact bodies (`{"stale":true}\n`, `forkindex: attempt cancelled or stopping\n` as
+`text/plain; charset=utf-8`), the other-JSON 409s `{"stale": false}`, `{"stale": "true"}`, `{"held": false}`, `[true]`,
+and a 403 carrying `{"updated": 0}`.
+
+Mutants (host tier, `python3 -B -m unittest test_canonical_enrich` per mutant; all killed, 7/7):
+
+| Mutant | Edit | Killed by |
+|---|---|---|
+| PY1 | every 409 that decodes is `document_stale` | the four other-JSON 409 subtests |
+| PY2 | the pre-fix body (`_answer` admitting 409, any 409 stale) | the four other-JSON 409 subtests |
+| PY3 | stale = key present | `{"stale": false}`, `{"stale": "true"}` |
+| PY4 | stale = truthy value | `{"stale": "true"}` |
+| PY5 | drop the 200/409 status gate | the 403 `{"updated": 0}` cell |
+| PY6 | stale never matches (`== "true"`) | Go's exact stale body |
+| PY7 | an undecodable 409 is `document_stale` | Go's exact cancel text body |
+
+PY2 also shows the sidecar half alone was not the bug: against Go's new bodies the pre-fix client already maps both exact
+bodies right; the fix that matters for the wire is the Go body, the sidecar change removes the reliance on "any 409 is
+stale". Runs after the fix: host 60 tests OK (17 skipped, lab-only); lab runtime (command above) 60 tests OK, marker
+`MARKER:/sidecar/canonical_enrich.py`; `pyright --project vision_sidecar/pyrightconfig.lab.json` 6 errors, 9 warnings
+(unchanged, pre-existing); `vendor_tool.py verify` `verified: true` (no vendored change).

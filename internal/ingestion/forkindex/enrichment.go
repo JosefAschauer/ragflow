@@ -529,7 +529,9 @@ func (g *Gateway) serveEnrichmentLease(w http.ResponseWriter, r *http.Request) {
 // (W8): the value must be the row's expected version, the document must still
 // be current (the fork's re-check right before the stamp), and the coordinator
 // writes the column. It answers the rows changed: 0 when the column already
-// held the value, which the fork accepts as a stamped document.
+// held the value, which the fork accepts as a stamped document. A stale
+// document answers 409 {"stale":true}; a cancelled attempt answers the plain
+// 409 refusal text, which the sidecar keeps retryable.
 func (g *Gateway) serveEnrichmentVersion(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPut {
 		g.refuse(w, http.StatusMethodNotAllowed, "enrichment version method not admitted")
@@ -566,8 +568,11 @@ func (g *Gateway) serveEnrichmentVersion(w http.ResponseWriter, r *http.Request)
 	}
 	if !g.documentCurrent(doc) {
 		// A reparse, stop or failure since the claim: the fork abandons without a
-		// stamp. Not a verdict on the request, so not a refusal.
-		g.refuse(w, http.StatusConflict, "document is no longer the attempt's generation")
+		// stamp. Not a verdict on the request, so not a refusal. The JSON body
+		// {"stale":true} tells it apart from the retryable cancel 409 above.
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusConflict)
+		_ = json.NewEncoder(w).Encode(map[string]any{"stale": true})
 		return
 	}
 	changed, err := g.WriteVersion(r.Context(), version)

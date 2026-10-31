@@ -340,7 +340,8 @@ class LeaseTests(unittest.TestCase):
 
 
 class Loopback(BaseHTTPRequestHandler):
-    """A gateway on loopback whose answers are scripted per (method, path)."""
+    """A gateway on loopback whose answers are scripted per (method, path): (status, payload) sends the payload as
+    JSON (bytes as they are); (status, bytes, content type) sends a raw body, e.g. Go's text/plain http.Error."""
     answers: dict = {}
     seen: list = []
 
@@ -351,10 +352,10 @@ class Loopback(BaseHTTPRequestHandler):
         length = int(self.headers.get("Content-Length", 0))
         body = self.rfile.read(length) if length else b""
         Loopback.seen.append((self.command, self.path, body.decode() if body else None))
-        status, payload = Loopback.answers.get((self.command, self.path.split("?")[0]), (404, {"error": "none"}))
+        status, payload, *content_type = Loopback.answers.get((self.command, self.path.split("?")[0]), (404, {"error": "none"}))
         encoded = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
         self.send_response(status)
-        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Type", content_type[0] if content_type else "application/json")
         self.send_header("Content-Length", str(len(encoded)))
         self.end_headers()
         self.wfile.write(encoded)
@@ -398,8 +399,21 @@ class GatewayRouteTests(unittest.TestCase):
         Loopback.answers[("PUT", "/enrichment/version")] = (200, {"updated": 0})
         self.assertEqual(self.gateway.write_version("7"), 0)
         self.assertEqual((Loopback.seen[-1][:2], json.loads(Loopback.seen[-1][2])), (("PUT", "/enrichment/version"), {"version": "7"}))
-        Loopback.answers[("PUT", "/enrichment/version")] = (409, {"error": "document is no longer the attempt's generation"})
+        # Go's two 409 answers, byte for byte (enrichment.go serveEnrichmentVersion): the stale JSON signal and
+        # the http.Error text of a cancelled attempt, which must stay a (retryable) refusal.
+        Loopback.answers[("PUT", "/enrichment/version")] = (409, b'{"stale":true}\n', "application/json")
         with self.assertRaisesRegex(BaseException, "^document_stale$"):
+            self.gateway.write_version("7")
+        Loopback.answers[("PUT", "/enrichment/version")] = (
+            409, b"forkindex: attempt cancelled or stopping\n", "text/plain; charset=utf-8")
+        with self.assertRaisesRegex(BaseException, "^gateway_refused$"):
+            self.gateway.write_version("7")
+        for other in ({"stale": False}, {"stale": "true"}, {"held": False}, [True]):
+            Loopback.answers[("PUT", "/enrichment/version")] = (409, other)
+            with self.subTest(other=other), self.assertRaisesRegex(BaseException, "^gateway_refused$"):
+                self.gateway.write_version("7")
+        Loopback.answers[("PUT", "/enrichment/version")] = (403, {"updated": 0})
+        with self.assertRaisesRegex(BaseException, "^gateway_refused$"):
             self.gateway.write_version("7")
         Loopback.answers[("PUT", "/enrichment/version")] = (403, {"error": "version differs"})
         with self.assertRaisesRegex(BaseException, "^gateway_refused$"):
