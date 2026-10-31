@@ -1,0 +1,295 @@
+{
+  "header": {
+    "title": "Plan-mode enrichment verdict: what the fork's own functions return (design r2 Q5, pin P1)",
+    "fork_functions": [
+      "is_artifact_enrichment_enabled_for_doc",
+      "expected_artifact_enrichment_version",
+      "artifact_enrichment_vlm_model_for_doc",
+      "is_vision_enabled_for_doc",
+      "is_artifact_heading_prefix_enabled_for_doc"
+    ],
+    "sources": {
+      "rag/utils/vision_rag.py": "3442b036f22596af4cb50148437074711d8be167060fa398c25a63e1d157e7f8",
+      "common/constants.py": "fabe6affbf23d95b173245590e3e9388fb7e4319234240b2c687ce48bf9d8a87"
+    },
+    "case_fields": [
+      "name",
+      "document",
+      "doc_parser_config",
+      "kb_parser_config",
+      "enrichment",
+      "heading_prefix_refused",
+      "vision"
+    ],
+    "notes": [
+      "document.type/name select the plan request fixture (PDF or EPUB); doc_parser_config and kb_parser_config are the RAW configs the fork functions read.",
+      "enrichment is the plan result's enrichment object; heading_prefix_refused is whether 'artifact_heading_prefix' is in refused; vision is the plan result's vision flag.",
+      "Readers: vision_sidecar/test_canonical_plan.py (equality with the fork's functions and with plan()), internal/visioncanonical/plan_test.go (the Go contract decodes every case)."
+    ]
+  },
+  "cases": [
+    {
+      "name": "tcm dataset: enrichment on, VLM lane, vision on; document inherits",
+      "document": {
+        "type": "pdf",
+        "name": "unit.pdf"
+      },
+      "doc_parser_config": {
+        "layout_recognize": "DeepDOC",
+        "chunk_token_num": 512
+      },
+      "kb_parser_config": {
+        "enable_vision_rag": true,
+        "vision_retrieval_id": "jina@default@HuggingFace",
+        "artifact_enrichment_enabled": true,
+        "artifact_enrichment_vlm_model": "62812a38b00c11f1b27127838a5dd4f4"
+      },
+      "enrichment": {
+        "enabled": true,
+        "expected_version": "7.vlm1.928686bbc4",
+        "vlm_model": "62812a38b00c11f1b27127838a5dd4f4",
+        "vision_for_doc": true
+      },
+      "heading_prefix_refused": false,
+      "vision": true
+    },
+    {
+      "name": "document opt-out wins over the dataset toggle (no VLM hash while disabled)",
+      "document": {
+        "type": "pdf",
+        "name": "unit.pdf"
+      },
+      "doc_parser_config": {
+        "layout_recognize": "DeepDOC",
+        "chunk_token_num": 512,
+        "artifact_enrichment_enabled": false
+      },
+      "kb_parser_config": {
+        "enable_vision_rag": true,
+        "vision_retrieval_id": "jina@default@HuggingFace",
+        "artifact_enrichment_enabled": true,
+        "artifact_enrichment_vlm_model": "62812a38b00c11f1b27127838a5dd4f4"
+      },
+      "enrichment": {
+        "enabled": false,
+        "expected_version": "7",
+        "vlm_model": "62812a38b00c11f1b27127838a5dd4f4",
+        "vision_for_doc": true
+      },
+      "heading_prefix_refused": false,
+      "vision": true
+    },
+    {
+      "name": "document on, dataset unset",
+      "document": {
+        "type": "pdf",
+        "name": "unit.pdf"
+      },
+      "doc_parser_config": {
+        "layout_recognize": "DeepDOC",
+        "chunk_token_num": 512,
+        "artifact_enrichment_enabled": true
+      },
+      "kb_parser_config": {},
+      "enrichment": {
+        "enabled": true,
+        "expected_version": "7",
+        "vlm_model": "",
+        "vision_for_doc": false
+      },
+      "heading_prefix_refused": false,
+      "vision": false
+    },
+    {
+      "name": "dataset off, no model, nobody chose vision",
+      "document": {
+        "type": "pdf",
+        "name": "unit.pdf"
+      },
+      "doc_parser_config": {
+        "layout_recognize": "DeepDOC",
+        "chunk_token_num": 512
+      },
+      "kb_parser_config": {
+        "artifact_enrichment_enabled": false
+      },
+      "enrichment": {
+        "enabled": false,
+        "expected_version": "7",
+        "vlm_model": "",
+        "vision_for_doc": false
+      },
+      "heading_prefix_refused": false,
+      "vision": false
+    },
+    {
+      "name": "stale document copy of a model is ignored: the dataset's pick wins",
+      "document": {
+        "type": "pdf",
+        "name": "unit.pdf"
+      },
+      "doc_parser_config": {
+        "layout_recognize": "DeepDOC",
+        "chunk_token_num": 512,
+        "artifact_enrichment_vlm_model": "ffffffffffffffffffffffffffffffff"
+      },
+      "kb_parser_config": {
+        "artifact_enrichment_enabled": true
+      },
+      "enrichment": {
+        "enabled": true,
+        "expected_version": "7",
+        "vlm_model": "",
+        "vision_for_doc": false
+      },
+      "heading_prefix_refused": false,
+      "vision": false
+    },
+    {
+      "name": "heading prefix on with enrichment on",
+      "document": {
+        "type": "pdf",
+        "name": "unit.pdf"
+      },
+      "doc_parser_config": {
+        "layout_recognize": "DeepDOC",
+        "chunk_token_num": 512
+      },
+      "kb_parser_config": {
+        "artifact_enrichment_enabled": true,
+        "artifact_heading_prefix_enabled": true
+      },
+      "enrichment": {
+        "enabled": true,
+        "expected_version": "7.hp1",
+        "vlm_model": "",
+        "vision_for_doc": false
+      },
+      "heading_prefix_refused": true,
+      "vision": false
+    },
+    {
+      "name": "heading prefix on with enrichment on and the VLM lane",
+      "document": {
+        "type": "pdf",
+        "name": "unit.pdf"
+      },
+      "doc_parser_config": {
+        "layout_recognize": "DeepDOC",
+        "chunk_token_num": 512
+      },
+      "kb_parser_config": {
+        "enable_vision_rag": true,
+        "vision_retrieval_id": "jina@default@HuggingFace",
+        "artifact_enrichment_enabled": true,
+        "artifact_enrichment_vlm_model": "62812a38b00c11f1b27127838a5dd4f4",
+        "artifact_heading_prefix_enabled": true
+      },
+      "enrichment": {
+        "enabled": true,
+        "expected_version": "7.vlm1.928686bbc4.hp1",
+        "vlm_model": "62812a38b00c11f1b27127838a5dd4f4",
+        "vision_for_doc": true
+      },
+      "heading_prefix_refused": true,
+      "vision": true
+    },
+    {
+      "name": "document heading-prefix opt-out wins",
+      "document": {
+        "type": "pdf",
+        "name": "unit.pdf"
+      },
+      "doc_parser_config": {
+        "layout_recognize": "DeepDOC",
+        "chunk_token_num": 512,
+        "artifact_heading_prefix_enabled": false
+      },
+      "kb_parser_config": {
+        "artifact_enrichment_enabled": true,
+        "artifact_heading_prefix_enabled": true
+      },
+      "enrichment": {
+        "enabled": true,
+        "expected_version": "7",
+        "vlm_model": "",
+        "vision_for_doc": false
+      },
+      "heading_prefix_refused": false,
+      "vision": false
+    },
+    {
+      "name": "heading prefix on while enrichment is off still advances the version and is refused",
+      "document": {
+        "type": "pdf",
+        "name": "unit.pdf"
+      },
+      "doc_parser_config": {
+        "layout_recognize": "DeepDOC",
+        "chunk_token_num": 512
+      },
+      "kb_parser_config": {
+        "artifact_heading_prefix_enabled": true
+      },
+      "enrichment": {
+        "enabled": false,
+        "expected_version": "7.hp1",
+        "vlm_model": "",
+        "vision_for_doc": false
+      },
+      "heading_prefix_refused": true,
+      "vision": false
+    },
+    {
+      "name": "vision document opt-out: vision_for_doc false, enrichment untouched",
+      "document": {
+        "type": "pdf",
+        "name": "unit.pdf"
+      },
+      "doc_parser_config": {
+        "layout_recognize": "DeepDOC",
+        "chunk_token_num": 512,
+        "enable_vision_rag": false
+      },
+      "kb_parser_config": {
+        "enable_vision_rag": true,
+        "vision_retrieval_id": "jina@default@HuggingFace",
+        "artifact_enrichment_enabled": true,
+        "artifact_enrichment_vlm_model": "62812a38b00c11f1b27127838a5dd4f4"
+      },
+      "enrichment": {
+        "enabled": true,
+        "expected_version": "7.vlm1.928686bbc4",
+        "vlm_model": "62812a38b00c11f1b27127838a5dd4f4",
+        "vision_for_doc": false
+      },
+      "heading_prefix_refused": false,
+      "vision": false
+    },
+    {
+      "name": "vision on in the dataset, EPUB without vision_adaptive_scope: vision_for_doc true while plan.vision is false",
+      "document": {
+        "type": "doc",
+        "name": "unit.epub"
+      },
+      "doc_parser_config": {
+        "layout_recognize": "DeepDOC",
+        "chunk_token_num": 512
+      },
+      "kb_parser_config": {
+        "enable_vision_rag": true,
+        "vision_retrieval_id": "jina@default@HuggingFace",
+        "artifact_enrichment_enabled": true,
+        "artifact_enrichment_vlm_model": "62812a38b00c11f1b27127838a5dd4f4"
+      },
+      "enrichment": {
+        "enabled": true,
+        "expected_version": "7.vlm1.928686bbc4",
+        "vlm_model": "62812a38b00c11f1b27127838a5dd4f4",
+        "vision_for_doc": true
+      },
+      "heading_prefix_refused": false,
+      "vision": false
+    }
+  ]
+}

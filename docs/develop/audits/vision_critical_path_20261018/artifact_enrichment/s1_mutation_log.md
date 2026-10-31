@@ -1,0 +1,137 @@
+# Slice S1 (schema + plan): shape table, mutation log, design deviations
+
+Worktree `/home/jo/rf/ragflow_go-enrich`, branch `feat/lab-enrichment`. Implements design r2 §2 Q5 (version column,
+clear on reparse, copier, `PlanResult.enrichment`), Q10 (heading-prefix refusal), §4.1 cells P1–P3, P35, P36. The
+`artifact_enrichment` plan refusal stays (its removal is S5, single-merge rule).
+
+Files: `internal/entity/document.go`, `internal/service/ingestion_task_service.go` (+ test),
+`internal/forkquery/labdata/columns.go` (+ test), `internal/visioncanonical/plan.go` (+ test),
+`vision_sidecar/canonical_plan.py`, `vision_sidecar/test_canonical_plan.py`,
+`vision_sidecar/testdata/plan_enrichment_golden.json` (new, cross-boundary golden), `vision_sidecar/CANONICAL.md`.
+No vendored file changed (`vendor_tool.py verify`: `verified: true`, manifest unchanged).
+
+## Impact checked (before any edit)
+
+CodeGraph `callers`/`impact` 2026-10-30/31 in the worktree:
+
+- `PlanResult` (`plan.go:65`): 54 affected symbols — `CallPlan`, `validatePlanResult`, the forkrun fakes
+  (`runner_test.go:293` `twoRanges`, `toc_test.go:61` `tocPlan`, `vision_test.go:99`), `ingestion/service`
+  `fork_document_test.go:82`, `fork_redelivery_test.go:35`. Every fake builds a Go struct literal, so the new field
+  (zero value) compiles unchanged; no Go test carries a plan JSON besides `plan_test.go` (grepped `fork-plan.v1`:
+  `plan.go`, `plan_test.go` only). The JSON contract has two producers/consumers: `canonical_plan.serialize_plan_result`
+  and `validatePlanResult`, both changed here; `admit_integration_test.go:91` (integration tag) runs the real pair.
+- `CallPlan` ← `ProcessSidecar.Plan` (`forkrun/sidecar.go:146`) ← `Runner.Run` ← `runForkDocument`: every fork parse.
+  The new result checks can fail a plan (`ErrResult`); that reach is the design's fail-closed rule (see guard reach).
+- `validatePlanResult` ← `CallPlan`, `TestValidatePlanResult`; `planEnvelope` ← `validatePlanResult` only.
+- `resetDocumentForRun` ← `PrepareValidatedRun` (`ingestion_task_service.go:311`) only (CodeGraph; no method-value
+  use, grepped). Tests: `TestPrepareValidatedRun*` (service), `redelivery_counter_test.go:129`.
+- `mapDocument` ← `importer.go:631` (`plan`), `TestMapDocument`, `TestFinishedParseMirrorsTheRunner`; `ColumnMaps` has
+  no CodeGraph callers: it is copied into the export manifest (`export.go:169/290`), grepped.
+- `entity.Document`: 1182 symbols by CodeGraph; the column is additive and nullable, no reader changes. `dao/database.go:236`
+  AutoMigrates it. Not marshaled directly to a client (handlers use `DocumentListItem`; `dify_retrieval_handler.go`
+  reads fields), so the JSON tag keeps the siblings' `,omitempty`.
+- Python: `plan()` ← `canonical.run_plan_mode:419` only; `admission()` ← `plan()`; `serialize_plan_result` ←
+  `run_plan_mode`, `test_canonical_plan.py`. The three refusal-list tests that assert one refusal per case
+  (`test_refusal_predicates`, `test_epub_other_stages_still_refuse`, `test_other_stages_still_refuse_beside_vision`)
+  each gained the `artifact_heading_prefix` case.
+
+## Guard reach
+
+- `resetDocumentForRun` writes `artifact_enrichment_version = ""` for every run start (fork and non-fork documents):
+  the fork's `begin2parse` does the same; a non-fork document never reads the column. One writer, in scope.
+- The plan result checks (Python `BoundaryError("plan_result")`, Go `ErrResult`) reach every fork parse through
+  `Runner.Run`. They fail a parse only when the sidecar emits a verdict outside the contract; with the fork's functions
+  the only reachable case is a dataset whose `artifact_enrichment_vlm_model` is not a 32-hex `tenant_model` id (the
+  fork's validator accepts any string; the fork settings corpus carries `vlm-model@inst@Provider`). Lab data read
+  2026-10-31 (`fork_dataset_profile`, read-only): the three enrichment-enabled datasets all carry
+  `62812a38b00c11f1b27127838a5dd4f4`; heading prefix unset everywhere. See deviations/constraints.
+
+## Shape table (input shape × code path; one pin per cell)
+
+| Cell | Code path | Input shape | Expected | Pin |
+|---|---|---|---|---|
+| P1 | `enrichment_verdict` → `serialize_plan_result` → `validatePlanResult` | TCM dataset (enabled, VLM `62812a38…`, vision on), document inherits | `{enabled true, expected "7.vlm1.928686bbc4", vlm_model id, vision_for_doc true}`; equals the fork's four functions; Go decodes it | `ForkPlanTests.test_enrichment_verdict_equals_the_forks_functions` (11 golden cases, fork-direct + `plan()` + serializer), `TestPlanEnrichmentGolden`, `TestValidatePlanResult` (tcm) |
+| P2 | same | document `artifact_enrichment_enabled: false`, dataset on + model | `enabled false`, `"7"` (no VLM suffix while disabled), model still reported, no refusal | golden case 2 + the explicit opt-out assertion in the same test |
+| P2b | same | document true, dataset unset; dataset off; stale document model copy | `true/"7"/""`; `false/"7"/""`; the dataset's pick wins (`""`) | golden cases 3–5 |
+| P3 | `admission` | `artifact_heading_prefix_enabled` on the dataset (with/without enrichment on); on the document; document opt-out | refused `artifact_heading_prefix` in fixed order after `artifact_enrichment`; version `7.hp1`; opt-out: no refusal, `"7"` | `test_heading_prefix_is_refused_by_name`, the three refusal-list tests, golden cases 6–9 |
+| vision_for_doc | `enrichment_verdict` | document `enable_vision_rag: false` under a vision dataset; vision dataset + EPUB without `vision_adaptive_scope` | `false` with `vision` false; `true` with `vision` false (design Q5's writer case) | golden cases 10–11 |
+| serializer shape | `serialize_plan_result` | missing / not a dict / empty / extra key / missing key / non-bool / None / version "" / None / number / 33 chars / dash / newline / model 31 hex / uppercase / `model@inst@provider` / None | `BoundaryError("plan_result")` each; off, tcm, hp, 32-char, lane-off+vision pass | `PlanBoundaryTests.test_result_enrichment_shape`, `test_result_shape` |
+| golden digest | host test | the golden's `sources` digests vs the vendored files; `case_fields`; every case's shape | equal; a re-vendor fails until regenerated | `test_enrichment_golden_sources_are_the_vendored_files` |
+| Go envelope | `planEnvelope` + `exactObject` | enrichment missing / null / array / extra key / missing key / case-variant key | `ErrResult` each | `TestValidatePlanResult` |
+| Go bools | decoder | `enabled` null / 0 / "false"; `vision_for_doc` null / 1 | `ErrResult` (null is not silently false) | `TestValidatePlanResult` |
+| Go version | `enrichmentVersionPattern` | "" / null / 7 / 33 chars / `7-hp1` / `7 ` / `7é`; 32 chars admitted; `7.hp1` admitted | refused / admitted | `TestValidatePlanResult` |
+| Go model | `vlmModelPattern` | 31 hex / 33 hex / uppercase / `vlm-model@inst@Provider` / null / 1; "" admitted | refused / admitted | `TestValidatePlanResult`, `TestPlanEnrichmentGolden` (lane-off cases) |
+| P35 | `resetDocumentForRun` | document stamped `7.vlm1.928686bbc4` | `""` after `PrepareValidatedRun` (non-nil, empty), counters reset in the same UPDATE | `TestPrepareValidatedRunClearsTheEnrichmentStamp` |
+| P36 | `mapDocument`, `ColumnMaps["document"]` | production row with `artifact_enrichment_version "2"` | `ArtifactEnrichmentVersion nil`; manifest text names the dropped column and the reason | `TestMapDocument` |
+
+## Test runs
+
+- Go, lab builder (`LAB_RUNTIME_VISION=… bash docker/go-lab-test.sh ./internal/entity/... ./internal/visioncanonical/...
+  ./internal/ingestion/... ./internal/forkquery/... ./internal/service/... ./internal/dao/...`): 44 packages `ok`, exit 0
+  (log: session scratchpad `go_s1_run1.log`).
+- Python host: `python3 -B -m unittest test_canonical_plan` → `Ran 45, OK (skipped=31)` (no pytest on the host).
+- Python lab runtime (`ragflow-go-lab-app:local`, `--volumes-from` the ingestor **plus**
+  `-v /home/jo/rf/ragflow_go-enrich/vision_sidecar:/sidecar:ro` so the worktree, not the main checkout, is under test;
+  marker line printed from the mounted file): `Ran 45 tests in 68 s, OK`.
+- `pyright --project vision_sidecar/pyrightconfig.lab.json`: 6 errors, 9 warnings, all pre-existing import-resolution
+  diagnostics (`pypdf`, `reportlab`, `docling`, `minio`, `peewee`, `pymysql`, `probe.py:_body`); none on changed lines.
+- `python3 -B vision_sidecar/vendor_tool.py verify`: `verified: true` (1297 files).
+
+## Mutation log
+
+One exact-string mutant at a time; Go mutants overlaid read-only into the builder (`BUILDER_EXTRA` bind mount, driver
+`mut/gomut.sh` in the session scratchpad), lab Python mutants overlaid at `/sidecar/canonical_plan.py`, host Python
+mutants on a scratch copy. 11 Go mutants: 10 killed, 1 equivalent; 12 Python mutants: 12 killed.
+
+| Mutant (cell) | Edit | Result |
+|---|---|---|
+| G1 (P35) | drop `artifact_enrichment_version` from the reset map | killed: `TestPrepareValidatedRunClearsTheEnrichmentStamp` |
+| G2 (P35) | write `NULL` instead of `""` | killed: same |
+| G3 (P36) | map the column (`c.ptr`) instead of dropping | killed: `TestMapDocument` |
+| G4 (P36) | manifest text back to the bare `drop … artifact_enrichment_version` | killed: `TestMapDocument` |
+| G5 (envelope) | accept 10 or 11 keys and drop `enrichment` from the required list | **equivalent**: `exactObject(envelope.Enrichment, …)` refuses a missing/null object on its own; no observable change (G6 shows that line bites) |
+| G6 (envelope) | drop the `exactObject` sub-object check | killed: `TestValidatePlanResult` (`enabled null`, `vision_for_doc null`, `enrichment null`, missing key) |
+| G7 (version) | drop the version pattern | killed: `TestValidatePlanResult` |
+| G8 (model) | drop the model pattern | killed: `TestValidatePlanResult` |
+| G9 (version) | `{1,64}` | killed: `version 33 chars` |
+| G10 (model) | case-insensitive hex | killed: `model uppercase` |
+| G11 (model) | require a model (`\|^$` dropped) | killed: `TestValidatePlanResult`, `TestPlanEnrichmentGolden` (lane-off cases) |
+| PH1 (serializer) | `_enrichment_shape` always true | killed: `test_result_enrichment_shape` (every refusal cell) |
+| PH2 | version regex `{1,64}` | killed: `version 33 chars` |
+| PH3 | model regex case-insensitive | killed: `model uppercase` |
+| PH4 | model required | killed: `test_enrichment_golden_sources_are_the_vendored_files` (lane-off golden cases) |
+| PH5 | drop the bool type checks | killed: `enabled not a bool`, `enabled none`, `vision_for_doc not a bool` |
+| PH6 | serializer does not emit `enrichment` | killed: `test_result_shape`, `test_result_enrichment_shape` |
+| PH7 (golden) | tamper a source digest in the golden header | killed: `test_enrichment_golden_sources_are_the_vendored_files` |
+| PL1 (P2) | `is_artifact_enrichment_enabled_for_doc(kb, kb)` (the dataset clobbers the document opt-out) | killed: golden cases `document opt-out…`, `document on, dataset unset` |
+| PL2 (P1) | `expected_version` hard-coded `"7"` (the lab-side equivalent of a wrong hash) | killed: `tcm dataset…` and five more cases, `test_heading_prefix_is_refused_by_name` |
+| PL3 (P3) | remove the heading-prefix refusal | killed: `test_heading_prefix_is_refused_by_name`, `test_refusal_predicates[artifact_heading_prefix]`, three golden cases |
+| PL4 (vision_for_doc) | `is_vision_enabled(pc)` (document-only) | killed: `tcm…`, `document opt-out…`, EPUB case |
+| PL5 (P2/P3) | pass the effective (merged) config to the fork functions | killed: `document opt-out…`, `document heading-prefix opt-out wins`, `test_heading_prefix_is_refused_by_name` |
+
+The vendored `vision_rag.py` was not mutated (P1's `[:10]` mutant is in vendor code; PL2 is its lab-side equivalent:
+any divergence of the plan's version from the fork's function fails the golden equality, which also calls the fork
+function directly in the same test).
+
+## Design deviations and observations
+
+- None in behaviour. The result field is required in the envelope (always emitted), which is what the serializer does;
+  §0's "optional" reads as optional for consumers.
+- The version pattern `^[0-9A-Za-z.]{1,32}$` is defined twice (`visioncanonical.enrichmentVersionPattern`,
+  `forkindex.versionText` from S2); `visioncanonical` must not import `forkindex`. Merge-time observation, no action.
+- Golden header digests are the files' sha256 (equal to `manifest.json` entries `rag/utils/vision_rag.py`,
+  `common/constants.py`); a re-vendor of either fails the host test until the golden is regenerated.
+
+## Constraints for later slices
+
+- S4/S5: `enrichment.vlm_model` is validated to `^[0-9a-f]{32}$|^$` on both sides, as designed. A dataset whose
+  `artifact_enrichment_vlm_model` is any other string (the fork accepts any) fails the whole plan (`plan_result` /
+  `ErrResult`), not a named refusal. Harmless while `artifact_enrichment` is still refused (S1–S4); S5, which removes
+  that refusal, should decide whether to turn it into a named refusal (`artifact_enrichment:vlm_model`) instead.
+- Deploy: the lab `document` table has no `artifact_enrichment_version` column (checked read-only 2026-10-31; the
+  copier never wrote it). The first start after the merge adds it through AutoMigrate (`dao/database.go:236`).
+- `expected_version` is the fork's, never computed in Go (Q5): S4's enqueue compares `document.artifact_enrichment_version`
+  with the verdict recorded on the row, and `vision_for_doc` (not `plan.Vision`) decides whether Go resolves the vision
+  model for the enrich request (P32a).
+- Lab-runtime Python tests of this worktree must mount the worktree's `vision_sidecar` over `/sidecar`
+  (`--volumes-from` alone tests the main checkout).

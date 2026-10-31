@@ -286,6 +286,10 @@ func resetDocumentForRun(ctx context.Context, docID string) error {
 			"token_num":        int64(0),
 			"process_duration": float64(0),
 			"process_begin_at": time.Now(),
+			// The fork's begin2parse clear: a real parse start marks the
+			// artifact-enrichment stamp stale ("", not NULL), so the enrichment
+			// follow-up runs on the freshly parsed content.
+			"artifact_enrichment_version": "",
 		}).Error; err != nil {
 			return err
 		}

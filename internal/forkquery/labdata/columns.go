@@ -41,7 +41,7 @@ type TenantDefaults struct {
 // report.
 var ColumnMaps = map[string]string{
 	"knowledgebase":          "copy lab columns; parser_id canonical (naive->general); parser_config rebuilt as CreateDataset writes it (builtin DSL + parent_child); doc_num/chunk_num/token_num recomputed from the copy; every *_task_id/*_task_finish_at NULL; drop visual_graph_task_id, structure_task_id, structure_task_finish_at",
-	"document":               "copy lab columns; parser_id canonical; parser_config verbatim (production per-document snapshot); progress 1 (asserted); chunk_num = copied text points; token_num production; pipeline_id NULL; drop run, meta_fields, artifact_enrichment_version",
+	"document":               "copy lab columns; parser_id canonical; parser_config verbatim (production per-document snapshot); progress 1 (asserted); chunk_num = copied text points; token_num production; pipeline_id NULL; drop run, meta_fields; drop artifact_enrichment_version on purpose: the copied points are re-parsed in the lab and a copied stamp would skip the lab's enrichment follow-up on content it never enriched",
 	"file":                   "verbatim (92 files + 5 folders; root parent_id = id asserted)",
 	"file2document":          "verbatim",
 	"tenant":                 "id and name from production; model defaults as the lab register path (user_default_llm or empty); tenant_*_id NULL; parser_ids lab literal; credit 512; status 1; drop vision_retrieval_id, tenant_vision_retrieval_id, vision_rerank_id, tenant_vision_rerank_id",

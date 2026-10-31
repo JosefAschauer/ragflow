@@ -23,6 +23,15 @@ func TestMapDocument(t *testing.T) {
 	if doc.ProcessBeginAt == nil || doc.ProcessBeginAt.Year() != 2026 || *doc.CreateTime != 1789723100000 || doc.Thumbnail == nil {
 		t.Fatalf("times/thumbnail %+v", doc)
 	}
+	// P36 (design r2 Q5): the production row's enrichment stamp ("2" in the fixture) is dropped, so the
+	// lab's enrichment follow-up runs on the re-parsed points; the manifest text names the column and why.
+	if doc.ArtifactEnrichmentVersion != nil {
+		t.Fatalf("artifact_enrichment_version copied: %q", *doc.ArtifactEnrichmentVersion)
+	}
+	if text := ColumnMaps["document"]; !strings.Contains(text, "drop artifact_enrichment_version on purpose") ||
+		!strings.Contains(text, "re-parsed in the lab") {
+		t.Fatalf("manifest text does not name the dropped stamp and the reason: %q", text)
+	}
 	for name, mutate := range map[string]func(Row){
 		"unparsed":        func(r Row) { v := "0"; r["run"] = &v },
 		"in progress":     func(r Row) { v := "0.5"; r["progress"] = &v },

@@ -41,6 +41,11 @@ type Document struct {
 	ContentHash     *string    `gorm:"column:content_hash;size:32;index;default:''" json:"content_hash,omitempty"`
 	Suffix          string     `gorm:"column:suffix;size:32;not null;index" json:"suffix"`
 	Status          *string    `gorm:"column:status;size:1;index;default:'1'" json:"status,omitempty"`
+	// ArtifactEnrichmentVersion is the analysis version of the last artifact
+	// enrichment run (the fork's document.artifact_enrichment_version, nullable
+	// 32 chars, also declared by the sidecar's Peewee model). A real parse start
+	// clears it to ""; the enrichment stamp writes the expected version.
+	ArtifactEnrichmentVersion *string `gorm:"column:artifact_enrichment_version;size:32" json:"artifact_enrichment_version,omitempty"`
 	BaseModel
 }
 
