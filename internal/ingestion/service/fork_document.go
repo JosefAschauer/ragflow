@@ -257,8 +257,8 @@ func forkPipelineResult(docTaskCtx *taskpkg.TaskContext, out *forkrun.Output, st
 }
 
 // forkSweepInterval paces the purge sweep for fork-profile documents (rebase
-// invariant L24).
-const forkSweepInterval = 30 * time.Second
+// invariant L24) and the enrichment marker pass; tests shorten it.
+var forkSweepInterval = 30 * time.Second
 
 // leaseForkRun takes the per-document run lease for a fork-profile document.
 // It returns the context the run must use (cancelled with a lease-lost cause

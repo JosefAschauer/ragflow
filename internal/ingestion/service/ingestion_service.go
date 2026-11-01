@@ -90,6 +90,9 @@ type Ingestor struct {
 	// enrichmentSweepCursor is where the enrichment sweep's next pass resumes
 	// (the sweep goroutine's own).
 	enrichmentSweepCursor forkrun.EnrichmentSweepCursor
+	// enrichmentMarkerCursor is where the marker pass's next pass resumes (the
+	// marker goroutine's own).
+	enrichmentMarkerCursor string
 
 	// Shutdown channel - receive on this to trigger graceful shutdown
 	ShutdownCh chan struct{}
@@ -262,6 +265,7 @@ func (e *Ingestor) start() error {
 	e.startWorkerPool()
 	e.startMemoryTaskReconciler()
 	e.startForkPurgeSweep()
+	e.startForkEnrichmentMarkers()
 	e.startDatasetKnowledgeCompile()
 
 	// Run the main tasks.RAGFLOW dispatcher off the caller's goroutine so Start

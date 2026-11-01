@@ -216,3 +216,72 @@ func (e *Ingestor) sweepEnrichmentRow(rows forkrun.EnrichmentRows, c forkrun.Enr
 	defer release()
 	return rows.SweepRow(held, e.enrichmentPublisher, c.ID, configuredCap)
 }
+
+// startForkEnrichmentMarkers runs the enrichment marker pass at startup and
+// then on its own ticker (design S6 §3), in its own goroutine so a pass of
+// slow plans never delays the purge sweep.
+func (e *Ingestor) startForkEnrichmentMarkers() {
+	db := dao.DB
+	if db == nil {
+		return
+	}
+	e.forkSweepWg.Add(1)
+	go func() {
+		defer e.forkSweepWg.Done()
+		e.sweepForkEnrichmentMarkers(db)
+		ticker := time.NewTicker(forkSweepInterval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-e.ctx.Done():
+				return
+			case <-ticker.C:
+				e.sweepForkEnrichmentMarkers(db)
+			}
+		}
+	}()
+}
+
+// sweepForkEnrichmentMarkers is one marker pass: up to
+// forkrun.EnrichmentMarkerBatch due markers from where the previous pass
+// stopped, each resolved under its document's run lease
+// (forkrun.EnrichmentBackfill.ResolveMarker) with the ingestor's plan process,
+// store and publisher.
+func (e *Ingestor) sweepForkEnrichmentMarkers(db *gorm.DB) {
+	rows := forkrun.EnrichmentRows{DB: db}
+	runner, err := e.forkRunner()
+	if err != nil {
+		// Without a fork runner no marker can be planned: warn only when some wait.
+		if waiting, _, listErr := rows.DueMarkers(e.ctx, ""); listErr == nil && len(waiting) > 0 {
+			common.Warn(fmt.Sprintf("fork enrichment markers: %v", err))
+		}
+		return
+	}
+	markers, next, err := rows.DueMarkers(e.ctx, e.enrichmentMarkerCursor)
+	if err != nil {
+		if !errors.Is(err, context.Canceled) {
+			common.Warn(fmt.Sprintf("fork enrichment markers: %v", err))
+		}
+		return
+	}
+	e.enrichmentMarkerCursor = next
+	backfill := &forkrun.EnrichmentBackfill{Planner: runner.Sidecar, Store: runner.Store, Rows: rows, Publisher: e.enrichmentPublisher, Owner: e.id}
+	for _, m := range markers {
+		if e.ctx.Err() != nil {
+			return
+		}
+		outcome, err := backfill.ResolveMarker(e.ctx, m)
+		switch {
+		case outcome == forkrun.MarkerRefused:
+			common.Warn("fork enrichment backfill refused by the plan; the document is not enriched until another config change",
+				zap.String("doc_id", m.DocID), zap.Error(err))
+		case outcome == forkrun.MarkerExhausted:
+			common.Warn("fork enrichment backfill attempts exhausted; the document is not enriched until a re-parse or another config change",
+				zap.String("doc_id", m.DocID), zap.Error(err))
+		case outcome == forkrun.MarkerQueued && err != nil:
+			common.Warn(fmt.Sprintf("fork enrichment backfill of document %s: %v (the row sweep publishes the row)", m.DocID, err))
+		case err != nil && !errors.Is(err, context.Canceled):
+			common.Warn(fmt.Sprintf("fork enrichment backfill of document %s (%s): %v", m.DocID, outcome, err))
+		}
+	}
+}

@@ -236,19 +236,7 @@ type EnrichmentQueue struct {
 // when it is DONE. nil: nothing to queue. Like the fork it never fails: a
 // config that is not an object decides nothing.
 func EnrichmentBackfill(oldConfig, newConfig any, reread func() (DocumentState, bool)) *EnrichmentQueue {
-	oldPC, errOld := object(oldConfig)
-	newPC, errNew := object(newConfig)
-	if errOld != nil || errNew != nil {
-		return nil
-	}
-	changed := false
-	for _, k := range enrichmentConfigKeys {
-		if !pyEqual(oldPC[k], newPC[k]) {
-			changed = true
-			break
-		}
-	}
-	if !changed {
+	if !EnrichmentKeysChanged(oldConfig, newConfig) {
 		return nil
 	}
 	row, found := reread()
@@ -263,6 +251,23 @@ func EnrichmentBackfill(oldConfig, newConfig any, reread func() (DocumentState, 
 		priority = int64(0)
 	}
 	return &EnrichmentQueue{DocumentID: row.ID, Priority: priority, Row: row}
+}
+
+// EnrichmentKeysChanged is the trigger's predicate: one of the
+// enrichment-override keys differs between the two configs (Python equality).
+// A config that is not an object changes nothing.
+func EnrichmentKeysChanged(oldConfig, newConfig any) bool {
+	oldPC, errOld := object(oldConfig)
+	newPC, errNew := object(newConfig)
+	if errOld != nil || errNew != nil {
+		return false
+	}
+	for _, k := range enrichmentConfigKeys {
+		if !pyEqual(oldPC[k], newPC[k]) {
+			return true
+		}
+	}
+	return false
 }
 
 // enrichmentKeysOf returns the enrichment-override keys a config holds.

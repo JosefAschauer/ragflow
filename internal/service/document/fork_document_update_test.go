@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -20,6 +19,8 @@ import (
 	"ragflow/internal/forksettings/validate"
 	"ragflow/internal/ingestion/forkrun"
 	"ragflow/internal/service"
+
+	"gorm.io/gorm"
 )
 
 type fakeForkValidator struct {
@@ -582,35 +583,90 @@ func TestForkPatchSwitchToNaiveStoresGeneral(t *testing.T) {
 	}
 }
 
-// recordingBackfill records the documents the PATCH queues for enrichment.
-type recordingBackfill struct {
-	docs []string
+// enrichmentMarkers returns doc-1's enrichment-due markers.
+func (f *reparseFixture) enrichmentMarkers() []entity.Task {
+	f.t.Helper()
+	var rows []entity.Task
+	if err := f.db.Where("doc_id = ? AND task_type = ?", "doc-1", forkrun.EnrichmentBackfillTaskType).Find(&rows).Error; err != nil {
+		f.t.Fatal(err)
+	}
+	return rows
 }
 
-func (b *recordingBackfill) Queue(_ context.Context, docID string) (string, error) {
-	b.docs = append(b.docs, docID)
-	return "row-" + docID, nil
+// TestForkPatchMarksTheEnrichmentDue pins M1 (design S6 §5): a PATCH that
+// changes an enrichment key writes the document's marker in the config's
+// transaction, whatever the run state (no DONE gate); a config write that
+// fails takes the marker with it.
+func TestForkPatchMarksTheEnrichmentDue(t *testing.T) {
+	for _, status := range []string{common.COMPLETED, common.RUNNING} {
+		t.Run(status, func(t *testing.T) {
+			f := forkPatchFixture(t, `{"chunk_token_num":7}`)
+			if err := f.db.Model(&entity.IngestionTask{}).Where("document_id = ?", "doc-1").Update("status", status).Error; err != nil {
+				t.Fatal(err)
+			}
+			if _, err := f.forkPatch(`{"parser_config":{"artifact_enrichment_enabled":true}}`); err != nil {
+				t.Fatalf("PATCH = %v", err)
+			}
+			if markers := f.enrichmentMarkers(); len(markers) != 1 || markers[0].Progress != 0 || markers[0].RetryCount != 0 {
+				t.Fatalf("markers = %+v; want one due marker", markers)
+			}
+			if !strings.Contains(f.forkRow(), `"artifact_enrichment_enabled":true`) {
+				t.Fatalf("config %s; want the key stored", f.forkRow())
+			}
+		})
+	}
+	t.Run("config write fails", func(t *testing.T) {
+		f := forkPatchFixture(t, `{"chunk_token_num":7}`)
+		f.hook("update", func(tx *gorm.DB) {
+			if tx.Statement.Table == "fork_document_config" {
+				_ = tx.AddError(errors.New("injected config write failure"))
+			}
+		})
+		before := f.forkRow()
+		if _, err := f.forkPatch(`{"parser_config":{"artifact_enrichment_enabled":true}}`); err == nil {
+			t.Fatal("PATCH succeeded; want the injected failure")
+		}
+		if markers := f.enrichmentMarkers(); len(markers) != 0 || f.forkRow() != before {
+			t.Fatalf("markers %d, config %s; want neither written", len(markers), f.forkRow())
+		}
+	})
 }
 
-// TestForkPatchQueuesTheEnrichmentBackfill pins R12: a PATCH that changes an
-// enrichment key of a parsed document queues its backfill (no longer a logged
-// deferral); a PATCH of another key queues nothing.
-func TestForkPatchQueuesTheEnrichmentBackfill(t *testing.T) {
-	backfill := &recordingBackfill{}
-	previous := forkrun.EnrichmentBackfills
-	forkrun.EnrichmentBackfills = func() (forkrun.EnrichmentBackfiller, error) { return backfill, nil }
-	t.Cleanup(func() { forkrun.EnrichmentBackfills = previous })
+// TestForkPatchWithoutAnEnrichmentChangeMarksNothing pins M2: a PATCH of
+// another key, or one that resends an enrichment key's stored value, writes no
+// marker.
+func TestForkPatchWithoutAnEnrichmentChangeMarksNothing(t *testing.T) {
+	f := forkPatchFixture(t, `{"chunk_token_num":7,"artifact_heading_prefix_enabled":true}`)
+	if _, err := f.forkPatch(`{"parser_config":{"chunk_token_num":9}}`); err != nil {
+		t.Fatalf("PATCH = %v", err)
+	}
+	if _, err := f.forkPatch(`{"parser_config":{"artifact_heading_prefix_enabled":true}}`); err != nil {
+		t.Fatalf("PATCH = %v", err)
+	}
+	if markers := f.enrichmentMarkers(); len(markers) != 0 {
+		t.Fatalf("markers = %+v; want none", markers)
+	}
+}
+
+// TestForkPatchTwiceKeepsOneMarker pins M3: a second enrichment change before
+// the pass ran refreshes the one marker (new revision, retry_count 0).
+func TestForkPatchTwiceKeepsOneMarker(t *testing.T) {
 	f := forkPatchFixture(t, `{"chunk_token_num":7}`)
 	if _, err := f.forkPatch(`{"parser_config":{"artifact_enrichment_enabled":true}}`); err != nil {
 		t.Fatalf("PATCH = %v", err)
 	}
-	if fmt.Sprint(backfill.docs) != "[doc-1]" {
-		t.Fatalf("backfills = %v; want doc-1 queued once", backfill.docs)
+	first := f.enrichmentMarkers()
+	if len(first) != 1 {
+		t.Fatalf("markers = %d", len(first))
 	}
-	if _, err := f.forkPatch(`{"parser_config":{"chunk_token_num":7}}`); err != nil {
+	if err := f.db.Model(&entity.Task{}).Where("id = ?", first[0].ID).UpdateColumn("retry_count", 2).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.forkPatch(`{"parser_config":{"artifact_heading_prefix_enabled":true}}`); err != nil {
 		t.Fatalf("PATCH = %v", err)
 	}
-	if len(backfill.docs) != 1 {
-		t.Fatalf("backfills = %v; a non-enrichment key queues nothing", backfill.docs)
+	second := f.enrichmentMarkers()
+	if len(second) != 1 || second[0].ID != first[0].ID || second[0].RetryCount != 0 || *second[0].ChunkIDs == *first[0].ChunkIDs {
+		t.Fatalf("markers %+v after %+v; want one refreshed marker", second, first)
 	}
 }

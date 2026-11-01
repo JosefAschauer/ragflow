@@ -139,7 +139,18 @@ func (r EnrichmentRows) Get(ctx context.Context, id string) (*entity.Task, Enric
 // row of the same generation (supersede) is marked -1 "superseded" in the same
 // transaction, so one row per generation carries the need. The caller holds
 // the document's run lease.
-func (r EnrichmentRows) Create(ctx context.Context, docID, ingestionTaskID string, v EnrichmentVerdict) (string, error) {
+//
+// With RearmSupersededOrDone (the marker pass only, design S6 §3a) an existing
+// row is re-armed when it is done (1) or -1 superseded: the generation's other
+// unfinished rows are superseded and the row goes back to an unpublished
+// progress 0 with retry_count 0 and this call's verdict. Every other existing
+// row is left as it is and "" returned, so the caller can tell a queued row
+// from a no-op.
+func (r EnrichmentRows) Create(ctx context.Context, docID, ingestionTaskID string, v EnrichmentVerdict, opts ...CreateOption) (string, error) {
+	rearm := false
+	for _, opt := range opts {
+		rearm = rearm || opt == RearmSupersededOrDone
+	}
 	v.Published, v.Cause, v.Lane = false, "", nil
 	digest := EnrichmentDigest(docID, v.ExpectedVersion)
 	id := enrichmentRowID(ingestionTaskID, v.Generation, digest)
@@ -160,7 +171,10 @@ func (r EnrichmentRows) Create(ctx context.Context, docID, ingestionTaskID strin
 			return err
 		}
 		if existing > 0 {
-			return nil
+			if !rearm {
+				return nil
+			}
+			return rearmRow(tx, docID, &id, v)
 		}
 		if err := supersede(tx, docID, id, v.Generation); err != nil {
 			return err
@@ -178,6 +192,41 @@ func (r EnrichmentRows) Create(ctx context.Context, docID, ingestionTaskID strin
 		return "", err
 	}
 	return id, nil
+}
+
+// CreateOption changes what Create does with an existing row.
+type CreateOption int
+
+// RearmSupersededOrDone re-arms an existing done or superseded row (Create).
+const RearmSupersededOrDone CreateOption = 1
+
+// rearmRow is Create's re-arm of the existing row *id (design S6 §3a): a row
+// at 1, or at -1 superseded, is queued again; any other row is left and *id
+// cleared.
+func rearmRow(tx *gorm.DB, docID string, id *string, v EnrichmentVerdict) error {
+	var rows []entity.Task
+	if err := tx.Where("id = ?", *id).Limit(1).Find(&rows).Error; err != nil {
+		return err
+	}
+	if len(rows) == 0 {
+		*id = ""
+		return nil
+	}
+	old, err := DecodeEnrichmentVerdict(&rows[0])
+	if err != nil || !(rows[0].Progress == 1 || (rows[0].Progress == -1 && old.Cause == EnrichmentSuperseded)) {
+		*id = ""
+		return nil
+	}
+	if err := supersede(tx, docID, *id, v.Generation); err != nil {
+		return err
+	}
+	verdict, err := encodeVerdict(v)
+	if err != nil {
+		return err
+	}
+	msg := time.Now().Format("15:04:05") + " re-armed task " + EnrichmentTaskType
+	return tx.Model(&entity.Task{}).Where("id = ?", *id).
+		Updates(map[string]any{"progress": 0.0, "retry_count": 0, "progress_msg": msg, "chunk_ids": verdict}).Error
 }
 
 // supersede marks every other unfinished row of the generation (progress 0,
@@ -649,20 +698,6 @@ func (r EnrichmentRows) settingsGenerationOf(ctx context.Context, docID string) 
 	return dao.NewForkProfileDAO().SettingsGeneration(ctx, r.DB, kbIDs[0])
 }
 
-// ErrEnrichmentBackfillNotConfigured: the process serves no enrichment
-// backfill (EnrichmentBackfills' default).
-var ErrEnrichmentBackfillNotConfigured = errors.New("fork profile: the enrichment backfill is not configured")
-
-// EnrichmentBackfiller queues a parsed document's enrichment after a config
-// change (*EnrichmentBackfill); Queue returns the row id or "".
-type EnrichmentBackfiller interface {
-	Queue(ctx context.Context, docID string) (string, error)
-}
-
-// EnrichmentBackfills returns the process's enrichment backfill; the API mode
-// installs one at start-up.
-var EnrichmentBackfills = func() (EnrichmentBackfiller, error) { return nil, ErrEnrichmentBackfillNotConfigured }
-
 // Planner runs plan mode (ProcessSidecar).
 type Planner interface {
 	Plan(ctx context.Context, request visioncanonical.PlanRequest) (*visioncanonical.PlanResult, error)
@@ -670,9 +705,11 @@ type Planner interface {
 
 // EnrichmentBackfill queues the enrichment of a parsed document whose
 // enrichment configuration changed (the fork's
-// trigger_enrichment_backfill_on_config_change, design §3.1 step 2): it plans
-// the document once with its current configuration and creates and publishes
-// the row for the COMPLETED parse, under the document's run lease.
+// trigger_enrichment_backfill_on_config_change and its settle re-sweep, design
+// §3.1 step 2 and S6 §3): the marker pass resolves each due marker through it
+// (ResolveMarker), planning the document once with its current configuration
+// and creating or re-arming the row for the COMPLETED parse, under the
+// document's run lease.
 type EnrichmentBackfill struct {
 	Planner   Planner
 	Store     Store
@@ -682,64 +719,98 @@ type EnrichmentBackfill struct {
 	Owner string
 }
 
-// Queue plans the document and queues its enrichment; it returns the row id,
-// "" when nothing was queued (no COMPLETED parse, enrichment off, the stored
-// version already the expected one).
-func (b *EnrichmentBackfill) Queue(ctx context.Context, docID string) (string, error) {
-	held, release, err := HoldRunLease(ctx, docID, fmt.Sprintf("%s:backfill:%d", b.Owner, time.Now().UnixNano()))
-	if err != nil {
-		return "", err
+// BackfillOutcome is what Queue found (design S6 §3, the outcome table).
+type BackfillOutcome string
+
+const (
+	// BackfillWaiting: the document's ingestion task is in a non-terminal
+	// status; the parse decides first.
+	BackfillWaiting BackfillOutcome = "waiting"
+	// BackfillNothingParsed: the document is gone, has no ingestion task, its
+	// parse ended FAILED or STOPPED, or a COMPLETED parse has no generation.
+	BackfillNothingParsed BackfillOutcome = "nothing_parsed"
+	// BackfillDisabled: the plan says enrichment is off (DISABLE retains).
+	BackfillDisabled BackfillOutcome = "disabled"
+	// BackfillCurrent: Create queued nothing (the stored version is the
+	// expected one, or the row exists and is live or failed).
+	BackfillCurrent BackfillOutcome = "current"
+	// BackfillQueued: a row was created or re-armed; its publish may still
+	// have failed (the row sweep publishes it then).
+	BackfillQueued BackfillOutcome = "queued"
+)
+
+// Queue plans the document and queues its enrichment. The caller holds the
+// document's run lease (held). It returns the outcome, the row id when one was
+// queued, and an error: the attempt's failure (ErrNotAdmitted for a refused
+// plan), or with BackfillQueued the publish failure.
+func (b *EnrichmentBackfill) Queue(held context.Context, docID string) (BackfillOutcome, string, error) {
+	var docs []entity.Document
+	if err := b.Rows.DB.WithContext(held).Select("id").Where("id = ?", docID).Limit(1).Find(&docs).Error; err != nil {
+		return "", "", err
 	}
-	defer release()
+	if len(docs) == 0 {
+		return BackfillNothingParsed, "", nil
+	}
 	parse, err := ingestionTaskOf(held, b.Rows.DB, docID)
-	if err != nil || parse == nil || parse.Status != common.COMPLETED || parseGeneration(parse) == "" {
-		return "", err
+	switch {
+	case err != nil:
+		return "", "", err
+	case parse == nil:
+		return BackfillNothingParsed, "", nil
+	case common.IsActiveTaskStatus(parse.Status):
+		return BackfillWaiting, "", nil
+	case parse.Status != common.COMPLETED || parseGeneration(parse) == "":
+		return BackfillNothingParsed, "", nil
 	}
 	in, err := b.input(held, parse)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	profile, err := b.Store.Profile(held, in.KB.ID)
 	if err != nil {
-		return "", fmt.Errorf("fork profile: %w", err)
+		return "", "", fmt.Errorf("fork profile: %w", err)
 	}
 	if profile == nil || profile.Profile != entity.ForkProfileV1 {
-		return "", errors.New("fork profile: dataset has no fork profile")
+		return "", "", errors.New("fork profile: dataset has no fork profile")
 	}
 	source, err := b.Store.SourceBytes(held, in.Doc)
 	if err != nil {
-		return "", fmt.Errorf("fork profile: read source: %w", err)
+		return "", "", fmt.Errorf("fork profile: read source: %w", err)
 	}
 	if in.Doc.Size != int64(len(source)) {
-		return "", fmt.Errorf("fork profile: document size %d differs from the stored source (%d bytes)", in.Doc.Size, len(source))
+		return "", "", fmt.Errorf("fork profile: document size %d differs from the stored source (%d bytes)", in.Doc.Size, len(source))
 	}
 	sum := sha256.Sum256(source)
 	src := visioncanonical.Source{Name: docName(in.Doc), SHA256: hex.EncodeToString(sum[:]), BytesB64: base64.StdEncoding.EncodeToString(source)}
 	docConfig, err := b.Store.DocumentConfig(held, docID)
 	if err != nil {
-		return "", fmt.Errorf("fork profile: document config: %w", err)
+		return "", "", fmt.Errorf("fork profile: document config: %w", err)
 	}
 	parserConfig, kbParserConfig := planConfigs(profile, docConfig)
 	scope := visioncanonical.Scope{TenantID: in.Tenant.ID, KBID: in.KB.ID, DocID: docID, Generation: parseGeneration(parse)}
 	plan, err := b.Planner.Plan(held, planRequest(in, scope, src, parserConfig, kbParserConfig))
 	if err != nil {
-		return "", fmt.Errorf("fork profile: plan: %w", err)
+		return "", "", fmt.Errorf("fork profile: plan: %w", err)
 	}
 	if len(plan.Refused) > 0 {
-		return "", fmt.Errorf("%w: %s", ErrNotAdmitted, strings.Join(plan.Refused, ", "))
+		return "", "", fmt.Errorf("%w: %s", ErrNotAdmitted, strings.Join(plan.Refused, ", "))
 	}
 	if !plan.Enrichment.Enabled {
-		return "", nil
+		return BackfillDisabled, "", nil
 	}
 	id, err := b.Rows.Create(held, docID, parse.ID, EnrichmentVerdict{Generation: scope.Generation, SettingsGeneration: profile.SettingsGeneration,
-		ExpectedVersion: plan.Enrichment.ExpectedVersion, VLMModel: plan.Enrichment.VLMModel, VisionForDoc: plan.Enrichment.VisionForDoc})
-	if err != nil || id == "" {
-		return "", err
+		ExpectedVersion: plan.Enrichment.ExpectedVersion, VLMModel: plan.Enrichment.VLMModel, VisionForDoc: plan.Enrichment.VisionForDoc},
+		RearmSupersededOrDone)
+	if err != nil {
+		return "", "", err
+	}
+	if id == "" {
+		return BackfillCurrent, "", nil
 	}
 	if _, err := b.Rows.PublishUnpublished(held, b.Publisher, id); err != nil {
-		return id, err
+		return BackfillQueued, id, err
 	}
-	return id, nil
+	return BackfillQueued, id, nil
 }
 
 // input loads the parse's document, dataset and tenant.

@@ -498,14 +498,21 @@ func TestEnrichmentCapRaiseCannotLoop(t *testing.T) {
 	}
 }
 
-// backfillPlanner answers plan mode with the enrichment verdict.
+// backfillPlanner answers plan mode with the enrichment verdict; during, when
+// set, runs inside the call and its error is the call's.
 type backfillPlanner struct {
-	plan  *visioncanonical.PlanResult
-	calls []visioncanonical.PlanRequest
+	plan   *visioncanonical.PlanResult
+	calls  []visioncanonical.PlanRequest
+	during func(ctx context.Context) error
 }
 
-func (p *backfillPlanner) Plan(_ context.Context, request visioncanonical.PlanRequest) (*visioncanonical.PlanResult, error) {
+func (p *backfillPlanner) Plan(ctx context.Context, request visioncanonical.PlanRequest) (*visioncanonical.PlanResult, error) {
 	p.calls = append(p.calls, request)
+	if p.during != nil {
+		if err := p.during(ctx); err != nil {
+			return nil, err
+		}
+	}
 	return p.plan, nil
 }
 
@@ -546,66 +553,6 @@ func backfillFixture(t *testing.T, status string, enrichment visioncanonical.Pla
 		Store: SQLStore{DB: db, Objects: objects, SourceAddress: func(_ context.Context, doc *entity.Document) (string, string, error) {
 			return doc.KbID, *doc.Location, nil
 		}}}, planner, publisher
-}
-
-// TestEnrichmentBackfillQueuesTheParsedDocument pins the backfill (R12, P55
-// through the config change): a COMPLETED parse is planned once with its
-// generation, the new expected version gets its own row (published, one
-// wake-up), the generation's older live row is superseded; nothing is queued
-// for a parse that is not COMPLETED, enrichment off, the stored version equal
-// to the expected one, or a refused plan.
-func TestEnrichmentBackfillQueuesTheParsedDocument(t *testing.T) {
-	ctx := context.Background()
-	on := visioncanonical.PlanEnrichment{Enabled: true, ExpectedVersion: "7.vlm1.0123456789", VLMModel: "62812a38b00c11f1b27127838a5dd4f4"}
-	t.Run("queued", func(t *testing.T) {
-		db, backfill, planner, publisher := backfillFixture(t, common.COMPLETED, on)
-		sweepRow(t, db, "older", 0, 0, EnrichmentVerdict{Published: true})
-		id, err := backfill.Queue(ctx, "doc-1")
-		if err != nil || id == "" || len(planner.calls) != 1 || planner.calls[0].Scope.Generation != "gen-1" {
-			t.Fatalf("id %q, %v, plans %d", id, err, len(planner.calls))
-		}
-		row, v := enrichmentRow(t, db, id)
-		want := EnrichmentVerdict{Generation: "gen-1", SettingsGeneration: 5, ExpectedVersion: on.ExpectedVersion, VLMModel: on.VLMModel, Published: true}
-		if row.Progress != 0 || v != want || len(publisher.messages) != 1 || publisher.messages[0].TaskID != id {
-			t.Fatalf("row %v %+v messages %v; want %+v published", row.Progress, v, publisher.messages, want)
-		}
-		if older, v := enrichmentRow(t, db, "older"); older.Progress != -1 || v.Cause != EnrichmentSuperseded {
-			t.Fatalf("older row %v %q; want superseded", older.Progress, v.Cause)
-		}
-	})
-	t.Run("parse not completed", func(t *testing.T) {
-		_, backfill, planner, publisher := backfillFixture(t, common.RUNNING, on)
-		if id, err := backfill.Queue(ctx, "doc-1"); err != nil || id != "" || len(planner.calls) != 0 || len(publisher.messages) != 0 {
-			t.Fatalf("id %q, %v, plans %d", id, err, len(planner.calls))
-		}
-	})
-	t.Run("enrichment off", func(t *testing.T) {
-		db, backfill, _, publisher := backfillFixture(t, common.COMPLETED, visioncanonical.PlanEnrichment{ExpectedVersion: "7"})
-		if id, err := backfill.Queue(ctx, "doc-1"); err != nil || id != "" || len(publisher.messages) != 0 {
-			t.Fatalf("id %q, %v", id, err)
-		}
-		var n int64
-		db.Model(&entity.Task{}).Where("task_type = ?", EnrichmentTaskType).Count(&n)
-		if n != 0 {
-			t.Fatalf("rows %d", n)
-		}
-	})
-	t.Run("already enriched", func(t *testing.T) {
-		db, backfill, _, publisher := backfillFixture(t, common.COMPLETED, on)
-		if err := db.Model(&entity.Document{}).Where("id = ?", "doc-1").Update("artifact_enrichment_version", on.ExpectedVersion).Error; err != nil {
-			t.Fatal(err)
-		}
-		if id, err := backfill.Queue(ctx, "doc-1"); err != nil || id != "" || len(publisher.messages) != 0 {
-			t.Fatalf("id %q, %v", id, err)
-		}
-	})
-	t.Run("plan refused", func(t *testing.T) {
-		_, backfill, planner, publisher := backfillFixture(t, common.COMPLETED, on)
-		planner.plan.Refused = []string{"artifact_heading_prefix"}
-		if id, err := backfill.Queue(ctx, "doc-1"); !errors.Is(err, ErrNotAdmitted) || id != "" || len(publisher.messages) != 0 {
-			t.Fatalf("id %q, %v; want ErrNotAdmitted", id, err)
-		}
-	})
 }
 
 // TestEnrichmentSweepSupersedesAnEnrichedRow pins the sweep's skip #1: a

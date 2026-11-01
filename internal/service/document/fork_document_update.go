@@ -15,7 +15,6 @@ import (
 	"ragflow/internal/forksettings/validate"
 	"ragflow/internal/ingestion/forkrun"
 
-	"go.uber.org/zap"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -446,11 +445,21 @@ func (s *DocumentService) resetForkDocument(ctx context.Context, docID, kbID str
 }
 
 // WriteParserConfig merges the write into the document's existing fork row
-// (forksettings.ApplyConfigWrite); it never creates a row.
+// (forksettings.ApplyConfigWrite); it never creates a row. A write that
+// changes an enrichment-override key also marks the document's enrichment due
+// in the same transaction (design S6 §2 W-a), whatever its run state: the
+// ingestor's marker pass plans it once no parse is in flight.
 func (e *forkPatchEffects) WriteParserConfig(w forksettings.ConfigWrite) error {
 	_, err := dao.NewForkProfileDAO().UpdateDocumentConfig(e.ctx, dao.DB, e.doc.ID,
-		func(_ *gorm.DB, stored map[string]any) (map[string]any, bool, error) {
-			return forksettings.ApplyConfigWrite(stored, w)
+		func(tx *gorm.DB, stored map[string]any) (map[string]any, bool, error) {
+			next, write, err := forksettings.ApplyConfigWrite(stored, w)
+			if err != nil || !write || !forksettings.EnrichmentKeysChanged(stored, next) {
+				return next, write, err
+			}
+			if err := forkrun.MarkEnrichmentDue(e.ctx, tx, []string{e.doc.ID}); err != nil {
+				return nil, false, err
+			}
+			return next, write, nil
 		})
 	if err == nil {
 		e.written++
@@ -458,54 +467,9 @@ func (e *forkPatchEffects) WriteParserConfig(w forksettings.ConfigWrite) error {
 	return err
 }
 
-// TriggerEnrichmentBackfill decides the fork's enrichment backfill on the
-// re-read row and queues a decision through forkrun.EnrichmentBackfills: the
-// document is planned once with its new configuration and its enrichment row
-// created and published for the COMPLETED parse, under its run lease. A failure
-// is logged by document; like the fork's trigger it never fails the PATCH.
-func (e *forkPatchEffects) TriggerEnrichmentBackfill(old, next map[string]any) {
-	decision := forksettings.EnrichmentBackfill(old, next, func() (forksettings.DocumentState, bool) {
-		current, err := e.s.documentDAO.GetByID(e.ctx, dao.DB, e.doc.ID)
-		if err != nil {
-			return forksettings.DocumentState{}, false
-		}
-		config, err := forkDocumentConfig(e.ctx, current.KbID, current.ID)
-		if err != nil {
-			return forksettings.DocumentState{}, false
-		}
-		task, err := e.s.ingestionTaskDAO.GetByDocumentID(e.ctx, dao.DB, current.ID)
-		if err != nil {
-			return forksettings.DocumentState{}, false
-		}
-		return forksettings.DocumentState{ID: current.ID, Run: forkRunStatus(task), ParserConfig: config}, true
-	})
-	if decision == nil {
-		return
-	}
-	backfill, err := forkrun.EnrichmentBackfills()
-	if err != nil {
-		common.Warn("document PATCH: the artifact-enrichment backfill was not queued", zap.String("document_id", decision.DocumentID), zap.Error(err))
-		return
-	}
-	id, err := backfill.Queue(e.ctx, decision.DocumentID)
-	if err != nil {
-		reason := "the plan or the row create failed"
-		switch {
-		case errors.Is(err, forkrun.ErrLeaseUnavailable):
-			reason = "a parse, enrichment run or purge of the document holds its run lease"
-		case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
-			reason = "the PATCH request ended before the backfill"
-		case errors.Is(err, forkrun.ErrNotAdmitted):
-			reason = "the plan refused the new configuration"
-		}
-		common.Warn("document PATCH: the artifact-enrichment backfill was not queued; the new configuration is not enriched until a re-parse or another config change",
-			zap.String("document_id", decision.DocumentID), zap.String("reason", reason), zap.Error(err))
-		return
-	}
-	if id != "" {
-		common.Info("document PATCH: artifact-enrichment backfill queued", zap.String("document_id", decision.DocumentID), zap.String("task_id", id))
-	}
-}
+// TriggerEnrichmentBackfill does nothing: the enrichment-due marker is written
+// with the config (WriteParserConfig).
+func (e *forkPatchEffects) TriggerEnrichmentBackfill(map[string]any, map[string]any) {}
 
 // applyForkKB is the ingest request's apply_kb for a fork-profile document
 // (Gate F F18; _run_sync, document_api.py:1639-1646): the dataset config's
