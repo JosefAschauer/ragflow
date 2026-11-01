@@ -47,6 +47,22 @@ Changes since r1 (review r2, finding → section):
 - RC-45 fork fix (`44c78de3e`, invariant 210) → §3.2, §6, §4.1 P11/P12 (a cancelled document is never turned DONE).
 - New §7 "Remaining risk after round 2".
 
+S4 design line (2026-11-01, main agent, before the S4 code; a deviation from the reviewed r2, for an explicit review
+verdict): the N2 operator re-queue (an admin/CLI write) is replaced by a rule on the existing sweep. The handler records
+on a lane -1 row, in its `chunk_ids` JSON, `lane: {cause: capped|error|unresolvable_model, cap_used: <the cap this run
+sent>}` (a field, never parsed from `progress_msg`; the cap is read when the run starts, not at row create). The sweep
+re-publishes a -1 row of the current generation with `lane.cause == capped` and `lane.cap_used < ` the configured
+`enrichment_vlm_call_cap`: progress 0, `published true`, `retry_count` unchanged, one message. Each re-publish needs a
+strictly larger cap than the last run used and the next run records the configured cap, so the rule cannot loop.
+Why: the cap is lab config read when the ingestor starts, so raising it already takes an operator restart; the CLI
+action added no operator gate the restart does not give, while adding a new write surface with its own generation and
+cause checks (§7). Cost: one cap raise re-publishes every capped row of the current generation on the next sweep pass
+(batch 100), so the cap is raised after the A3 estimate, not before. Stated assumption (reversible): `lane.cause ∈
+{error, unresolvable_model}` with an unchanged model id is recovered by a re-parse of the document
+(`resetDocumentForRun` clears the stamp, S1; the new generation creates its own row) or a model change (a new digest,
+P55); an operator re-queue for those causes is deferred to a later slice if the acceptance shows a need. Sections
+changed: Q1 writers, Q6, Q8, §3.1 step 3, §3.2 lane rows, §3.3, §4 tiers, P33, P61, R3, §7.
+
 Summary of the shape: a second NATS task type carried by a ledger `task` row (`task_type = artifact_enrichment`),
 created by Go inside the parse run before `completeTask`, published after it, and claimed under the document's run
 lease; a sidecar mode
@@ -119,11 +135,12 @@ Decision: one row in the ledger `task` table (`entity/task.go:22-35`) per (docum
 generation), `task_type = "artifact_enrichment"` (the fork's `ARTIFACT_ENRICHMENT_TASK_TYPE`), `from_page = to_page
 = 100000000`, `digest = xxh64("<doc_id>:<expected_version>")` (the fork's digest, `document_service.py:1836-1838`),
 `progress` 0 (queued) → 0.01 (claimed, "enrichment started") → 1 or -1 (terminal); every re-queue (the sweep's
-bounded retry, the operator's re-queue, Q8) sets it back to 0. `progress_msg` the handler's terminal text,
+bounded retry, the sweep's lane re-publish after a cap raise, Q8) sets it back to 0. `progress_msg` the handler's terminal text,
 `retry_count` the re-queue counter (Q8), and
 `chunk_ids` (longtext, unused by this row kind in the fork) holding the row's verdict as JSON:
 `{"generation": <ingestion task pipeline_log_id>, "settings_generation": <profile generation>, "expected_version":
-..., "vlm_model": ..., "vision_for_doc": bool, "published": bool}` — the values every later reader needs (claim
+..., "vlm_model": ..., "vision_for_doc": bool, "published": bool}`, plus `"lane": {"cause": ..., "cap_used": N}`
+on a lane -1 row (written by the handler with the terminal row) — the values every later reader needs (claim
 checks, the document and stamp routes, the sweep) and that `entity.Task` has no column for. One row identity: the row
 id is derived `ledgerID`-style from (ingestion task id, generation, digest, "enrich"), where the digest is the fork's
 `xxh64("<doc_id>:<expected_version>")`. A row is therefore unique per (generation, expected version): a duplicate create
@@ -150,9 +167,9 @@ How existing filters treat the row (all three are reasons to use this table, non
   a document for purge (RC-45, §3.2).
 
 Writers of the row: the enqueue (create, progress 0; -1 "superseded" on the generation's older row) in Go; the
-publish and the sweep (`published`, -1 "abandoned", re-publish with progress 0 and `retry_count + 1`) in Go; the
-operator re-queue (progress 0, `published`, `retry_count` unchanged, under the run lease; Q8) in Go; the handler
-(progress 0.01 at claim, then -1/1, `progress_msg`, `process_duration`) in Go; the purge (delete). Readers: the
+publish and the sweep (`published`, -1 "abandoned", re-publish with progress 0 and `retry_count + 1`; the lane
+re-publish of a capped row after a cap raise with `retry_count` unchanged, Q8) in Go; the handler
+(progress 0.01 at claim, then -1/1, `progress_msg`, `process_duration`, `lane` on a lane -1) in Go; the purge (delete). Readers: the
 handler's claim, the enqueue's in-flight check, the bounded sweep (Q8), acceptance queries. The sidecar never sees the
 row (`TaskService` stays `Closed()`).
 
@@ -410,10 +427,11 @@ end (`:1193-1197`), the handler keeps the settled merges, writes the groups, end
 Result stats: `calls`, `errors`, `stopped_at_cap` from the wrapper; `reused` from `GatewayDecisionStore.get` hits
 (the fork's `stats` dict is local to `adjudicate_abstain_candidates` and surfaces only inside the error). `vlm_call_cap`
 comes from the lab config `fork_sidecar.enrichment_vlm_call_cap` (default 0: a document with a VLM model and at least
-one cache miss ends -1 "lane: capped" until the operator raises the cap **and re-queues the row** (Q8: the cap is not
-part of the expected version, so raising it changes neither the digest nor the row id); the deterministic groups are
+one cache miss ends -1 "lane: capped", with `lane.cap_used` recorded on the row, until the operator raises the cap
+(an ingestor restart: the config is read at start) and the sweep re-publishes the row (Q8: the cap is not part of the
+expected version, so raising it changes neither the digest nor the row id); the deterministic groups are
 still written; a document whose every candidate is already settled in the store stamps under cap 0, which is the
-intended reuse). A -1 for cap or error is not auto-retried (Q8). Nothing patches `adjudicate_abstain_candidates` itself; if a later slice
+intended reuse). A -1 for cap or error is not auto-retried at the same cap (Q8). Nothing patches `adjudicate_abstain_candidates` itself; if a later slice
 needs to, the binding is `task_handler.adjudicate_abstain_candidates` (from-import at `task_handler.py:56`).
 
 Decisions cache. `GatewayDecisionStore(kb_id, doc_id)` with `get(field) → (decision, ids) | None` and `put(field,
@@ -464,18 +482,22 @@ The fork re-queues at every settle poll with no backoff and no cap (`_resweep_ar
   the sweep interval, up to `enrichment_max_retries = 3`; then the row stays -1 "retries exhausted" and a warning
   names the document. A lease lost mid-run writes no terminal row at all (Q4): the redelivered message resumes the
   `0.01` row, which is neither a retry nor a `retry_count` increment. Not retried by the sweep: `abandoned` (stale
-  generation: the new parse enqueues its own row), `lane_failed` by cap, model error or unresolvable model, a gateway
-  refusal (an admission gap: a bug, not a transient; a refusal has precedence over the process exit code, Q3).
-- Operator recovery of `lane_failed`: the cap is lab config, not part of the expected version, so raising it leaves
-  the digest and the row id unchanged, and a model fix that keeps the model id does the same; the backfill path
-  (Q5) therefore cannot start the second run — a duplicate create of the same id is a no-op (Q1). Recovery is an
-  explicit operator re-queue of **that row**: an admin/CLI action (`ragflow-cli` enrichment re-queue by document) that,
-  under the document's run lease (`HoldRunLease`, like the backfill create, §3.3), takes a -1 row of the current
-  generation whose cause is `lane: …`, sets progress 0, `published true`, leaves `retry_count` unchanged (the lane
-  failure was not a transient) and publishes the message; the next claim treats it as a queued row. Only that action
-  re-queues a lane failure; a plain duplicate create of a progress-0, `0.01` or progress-1 row, and any create for an
-  id that already exists, stay no-ops (pins P61, P6). A model **change** (new id) is a new digest and a new row through
-  the backfill, as before (P55).
+  generation: the new parse enqueues its own row), `lane_failed` by cap (except the cap-raise rule below), model error
+  or unresolvable model, a gateway refusal (an admission gap: a bug, not a transient; a refusal has precedence over the
+  process exit code, Q3). The sweep reads a -1 row's class from a `cause` field the handler writes into the row's
+  `chunk_ids` JSON with the terminal row (`retryable`, `lane`, `refused`, `abandoned`, `superseded`, `exhausted`), never
+  from `progress_msg`.
+- Recovery of `lane_failed` (S4 design line): the cap is lab config, not part of the expected version, so raising it
+  leaves the digest and the row id unchanged, and a model fix that keeps the model id does the same; the backfill path
+  (Q5) therefore cannot start the second run — a duplicate create of the same id is a no-op (Q1). The sweep, under the
+  document's run lease (`HoldRunLease`, like the backfill create, §3.3), re-publishes a -1 row of the current
+  generation (ingestion task COMPLETED, `pipeline_log_id == row.generation`) whose `lane.cause == capped` and
+  `lane.cap_used <` the configured cap: progress 0, `published true`, `retry_count` unchanged (the lane failure was
+  not a transient), one message; the next claim treats it as a queued row and the run records the new `cap_used`. Only
+  that rule returns a lane row to 0; a plain duplicate create of a progress-0, `0.01` or progress-1 row, and any create
+  for an id that already exists, stay no-ops (pins P61, P6). `lane.cause ∈ {error, unresolvable_model}` is not
+  re-published at all; with the same model id it is recovered by a re-parse of the document (a new generation and row),
+  and a model **change** (new id) is a new digest and a new row through the backfill, as before (P55).
 - Crash window between the row create and the publish: the row is created with the plan verdict before
   `completeTask` and `published: false`; the publish happens after `completeTask` returned nil and sets
   `published: true`. A bounded sweep beside `sweepForkPurges` (`fork_document.go:321-342`, same ticker) handles rows
@@ -486,8 +508,8 @@ The fork re-queues at every settle poll with no backoff and no cap (`_resweep_ar
   - otherwise (`RUNNING`, or any non-terminal status, with the row's generation) → leave the row unpublished; this
     is the live parse's own row in the window between its create (step 2a, task still RUNNING) and its publish.
   The sweep also re-publishes -1 rows with `retry_count < max` and a retryable cause (progress back to 0,
-  `retry_count + 1`); it never touches a `0.01` row (a resume belongs to the broker's redelivery, Q4) and never a
-  `lane: …` or refusal row; batch 100 per pass (the fork's resweep batch, `constants.py:266`). The sweep never calls
+  `retry_count + 1`); it never touches a `0.01` row (a resume belongs to the broker's redelivery, Q4), never a
+  refusal row, and a lane row only by the cap-raise rule above; batch 100 per pass (the fork's resweep batch, `constants.py:266`). The sweep never calls
   plan mode (Q5); `stored == expected` (from the row) skips.
 
 ### Q9 Loader fields and EPUB
@@ -529,7 +551,7 @@ point, vector shape, id ∈ `TextChunkIDs`). Not a vendored change.
    leaves the row alone while the task is still RUNNING with this generation. The backfill (config PATCH,
    `TriggerEnrichmentBackfill`) re-plans once and does (a)+(b) for a COMPLETED task; the sweep does (b) only.
 3. Claim (`handleAndExecute` branch): run lease → row read: the row must be `published` with `0 <= progress < 1` (0
-   = queued, by the enqueue, a sweep retry or the operator re-queue, all of which set 0; `0.01` = a previous claim
+   = queued, by the enqueue, a sweep retry or the sweep's cap-raise re-publish, all of which set 0; `0.01` = a previous claim
    whose handler crashed or lost the lease without a terminal row, resumed as the same row); a terminal row (1 or -1)
    is acked as a duplicate delivery → generation checks (Q4: `ingestion_task.status == COMPLETED`, `pipeline_log_id ==
    row.generation`, `document.progress == 1`; only these three abandon, -1 "abandoned: reparsed"; the row's own
@@ -562,14 +584,14 @@ point, vector shape, id ∈ `TextChunkIDs`). Not a vendored change.
 | stale | one of the three document checks fails at claim or inside the run: `pipeline_log_id != row.generation`, `ingestion_task.status != COMPLETED` (FAILED, STOPPED, RUNNING under a newer parse), `document.progress != 1` (`run = "1"` served → fork abandons `:693`, `:718`, `:824`, `:889`). The row's own progress (`0.01` from an earlier claim) is not a stale signal: that row is resumed (§3.1 step 3) | -1 "abandoned: reparsed" | untouched (still DONE under its new run, or still FAILED/STOPPED: the handler never writes `document.run`/`progress`) | no; the new parse enqueues its own row |
 | resumed | redelivery after a crash or lease loss left the row at `0.01` with no terminal row (lease-lost row below) | claimed again, `0.01` → terminal | as the run converges | not a retry: `retry_count` unchanged (pin P60) |
 | superseded | the backfill creates a row with a new digest for the same generation (Q1), under the run lease | the generation's older live row -1 "superseded" | untouched | no; the new row carries the need |
-| lease unavailable | another holder (parse, purge, backfill create, operator re-queue, enrichment) | none | untouched | broker redelivery (duplicate handling as `:521-523`) |
+| lease unavailable | another holder (parse, purge, backfill create, sweep, enrichment) | none | untouched | broker redelivery (duplicate handling as `:521-523`) |
 | lease lost mid-run | `GatewayLease.renew()` 409 → the fork's `_EnrichmentLeaseLost` (`task_handler.py:732`) → `progress_cb(-1, "lost the document lock")` and a normal return (`:915-917`); the gateway refuses further mutations; or the call is cancelled by the lease context | none: the lease gate is the first step after the call (§3.1 step 5 (i)); Go decides by its lease context (`LeaseLost`/`held.Err()`), not by the sidecar's -1 or outcome string (read through the Q2 holder, for the result only); the -1 the recorder saw is not a terminal row (as `runTask:875-878`); the row stays at `0.01` | partial groups/stamps possible; the next run's GC and idempotent writes converge; the version is not stamped | redelivery resumes the same row (row "resumed" above) |
 | settings changed | `checkSettingsGeneration` | -1 "settings changed" | untouched | yes (retryable) |
 | gateway refusal | any W1–W9 refused (`gateway.Refusal() != nil`), whether the sidecar swallowed it, returned a non-`done` outcome, or died of `SideEffectDenied` with a non-zero exit: the refusal has precedence over the exit code (Q3, step 5 (ii)) | -1 "gateway refused: <reason>" | partial as above | no (admission gap → bug register / fix); pin P62 |
 | heading-prefix rollback | flag off and a loaded chunk carries `heading_prefix_kwd` (`task_handler.py:865-867`): the fork re-upserts canonical ids (W10) | -1 "gateway refused: heading-prefix rollback" | groups and GC done, no stamp | no; the operator clears the markers or a later slice admits W10 (Q10). Not reachable on TCM |
 | backend failure | Qdrant/DB error inside a check or forward | -1 "backend: <text>" | partial as above | yes |
-| lane capped / model error | wrapper (Q6) → `ResidualVlmLaneError` | -1 "lane: <stats>" | deterministic groups written, GC done, no stamp (the fork's own path `:894-900`) | not by the sweep; the operator raises the cap or fixes the model, then re-queues **the same row** (Q8: same digest, progress 0, `published`; pin P61) |
-| lane unresolvable model | `_resolve_adjudication_bundle` None with a model set (`:1156-1160`) | -1 "lane: unresolvable_model" | as above | not by the sweep; the same operator re-queue after the model is fixed; a changed model id is a new row (P55) |
+| lane capped / model error | wrapper (Q6) → `ResidualVlmLaneError` | -1 "lane: <stats>" | deterministic groups written, GC done, no stamp (the fork's own path `:894-900`) | capped (`lane.cause capped`, `cap_used` recorded): the sweep re-publishes **the same row** once the configured cap exceeds `cap_used` (an operator restart with a raised cap; Q8: same digest, progress 0, `published`, `retry_count` unchanged; pins P33, P61). Model error (`lane.cause error`): not re-published; a re-parse or a model change (new row, P55) |
+| lane unresolvable model | `_resolve_adjudication_bundle` None with a model set (`:1156-1160`) | -1 "lane: unresolvable_model" | as above | not re-published; after the model is fixed, a re-parse (new generation, new row); a changed model id is a new row (P55) |
 | sidecar failure code | process error, deadline (`BUDGETS["enrich"]`), missing result — with `gateway.Refusal() == nil`; a refusal is the refusal row above whatever the exit code (step 5 (ii)) | -1 "sidecar: <code>" | partial as above | yes, bounded |
 | ingestor shutdown | ctx cancelled | none | partial as above | redelivery |
 | user stop | there is no stop for a follow-up in the lab UI; a document delete or re-parse takes the run lease and waits/refuses as it does for a parse | — | — | — |
@@ -601,9 +623,9 @@ row therefore cannot FAIL, zero or purge the parsed document, and no enrichment 
   stamps are set-payload merges, GC deletes only what is not in the keep set, the decisions cache is keyed by
   candidate content. A re-run after any partial state converges; this is why the kind has no compensation.
 - The stamp is written once per successful run; a duplicate delivery after a terminal row is acked at the claim; a
-  redelivery of a `0.01` row resumes it (step 3). The operator re-queue of a lane-failed row (Q8) changes neither id
-  nor digest: it is the only writer that returns a `lane: …` -1 row to 0 (the sweep does the same for retryable
-  causes only), runs under the run lease, and is never implied by a create.
+  redelivery of a `0.01` row resumes it (step 3). The sweep's cap-raise re-publish of a capped row (Q8) changes neither
+  id nor digest: it is the only writer that returns a lane -1 row to 0 (the sweep's retry does the same for retryable
+  causes only), needs `lane.cap_used <` the configured cap, runs under the run lease, and is never implied by a create.
 - The enqueue skips when `stored == expected` (fork skip #1) or a row for the same (generation, digest) is in flight
   (fork skip #2; a different digest supersedes, Q1); the fork's skip #3 (the lock) is the run lease at claim. The
   backfill's create runs under the document's run lease (`HoldRunLease`, the lease the handler holds for a running
@@ -616,8 +638,8 @@ and `Stop` drains (as index mode). Member stamps already set cannot be undone by
 ## 4. Test plan
 
 Tiers: Go unit (`bash build.sh --test ./internal/ingestion/forkindex/... ./internal/ingestion/forkrun/...
-./internal/ingestion/service/... ./internal/visioncanonical/... ./internal/entity/...` plus the package that hosts the
-operator re-queue action, P61), sidecar host pytest on named
+./internal/ingestion/service/... ./internal/visioncanonical/... ./internal/entity/...` plus the packages that host the
+purge and the backfill, `./internal/service/...`), sidecar host pytest on named
 files only (`vision_sidecar/test_canonical_enrich.py`, `test_canonical_plan.py`, never the directory), `pyright
 --project vision_sidecar/pyrightconfig.lab.json`, `python3 -B vision_sidecar/vendor_tool.py verify`, and the lab-image
 unittest suite for the parts that import the fork (`canonical_enrich` adapters, the chat stub rule). Every pin is
@@ -664,7 +686,7 @@ mutation-checked: the table names the mutation that must turn it red.
 | P31 | gateway W11 | `PUT .../index` for `artifact_group_kind` keyword on an `Enrichment` attempt; the same for `foo_kwd` | admitted (existing) / refused | admit any field name on an enrichment attempt |
 | P32 | handler result | `outcome done` while the gateway recorded no stamp write, the run lease context alive | row -1 "stamp mismatch" (the cross-check runs only after the lease gate, step 5 (i); the lease-done case is P58) | skip cross-check |
 | P32a | plan/enrich reader | `vision_for_doc` true with `vision_model_config` null (and the converse) | `BoundaryError("vision_inputs")` before any work | resolve vision on `plan.Vision` |
-| P33 | handler result + sweep | `outcome lane_failed`; then a sweep pass | row -1 "lane: …", `retry_count` unchanged, the sweep does not re-publish it | retry on lane failure |
+| P33 | handler result + sweep | `outcome lane_failed` (capped) under cap N; then a sweep pass with configured cap N; the same with `lane.cause error` and a configured cap N+1 | row -1 "lane: …" with `cause lane`, `lane {cause capped, cap_used N}`, `retry_count` unchanged; the sweep does not re-publish it in either shape | retry on lane failure; record the cap at row create instead of the run's cap; re-publish an `error` row on a cap raise |
 | P34 | handler result | sidecar backend failure | re-published with `retry_count + 1` up to 3, then "retries exhausted" | unbounded |
 | P35 | `resetDocumentForRun` | document with a stamped version | version `""` after the reset UPDATE | drop the column from the update map |
 | P36 | copier | production document row with a version | dropped, manifest text names the reason | copy it |
@@ -692,7 +714,7 @@ mutation-checked: the table names the mutation that must turn it red.
 | P58 | handler (Go) | the run lease context cancelled mid-call; the sidecar returns `outcome lease_lost` (and, in a second case, returns `outcome done` after the lease was lost) | no terminal row in either case; message left for redelivery | write the terminal row from the sidecar's outcome string |
 | P59 | sidecar + gateway | flag off, one loaded chunk with `heading_prefix_kwd` | the fork enters `reembed_heading_prefixes_for_doc` (`:865-867`); the gateway refuses the canonical-id upsert; row -1 "gateway refused: heading-prefix rollback" | admit a `PUT .../points` of an id ∈ `TextChunkIDs` on an enrichment attempt |
 | P60 | claim + redelivery (Go) | the handler sets `0.01`, the run lease context ends mid-call (no terminal row, as P58); the message is redelivered with the same row, the ingestion task still COMPLETED on the row's generation, the scripted sidecar now returning `done` with the stamp | the second claim takes the `0.01` row (no new row, no `-1`), the run reaches progress 1, `retry_count` unchanged; a third delivery is acked as a duplicate | treat `progress != 0` as stale (-1 "abandoned: reparsed"); refuse the claim for `progress > 0` |
-| P61 | operator re-queue (Go) | a -1 "lane: capped" row of the current generation; (a) the cap config raised and a plain enqueue/create for the same (generation, expected version) attempted; (b) the operator re-queue action for the document | (a) no-op: same id, row still -1, no message; (b) the same row at progress 0, `published true`, `retry_count` unchanged, one message; the re-queue on a row whose `pipeline_log_id` is no longer current, or whose cause is not `lane: …`, is refused by name | let a create reset a -1 row (then (a) publishes); derive the digest from the cap; skip the generation check in the re-queue |
+| P61 | cap-raise re-publish (Go sweep) | a -1 capped row (`cap_used` N) of the current generation; (a) a plain enqueue/create for the same (generation, expected version); (b) a sweep pass with configured cap N+1; (c) the same as (b) on a row whose `pipeline_log_id` is no longer current; (d) the re-published row run again and capped at N+1, then another sweep pass at N+1 | (a) no-op: same id, row still -1, no message; (b) the same row at progress 0, `published true`, `retry_count` unchanged, one message; (c) not re-published (-1 "abandoned" or untouched, never progress 0); (d) `cap_used` N+1 recorded, not re-published | let a create reset a -1 row (then (a) publishes); derive the digest from the cap; skip the generation check in the rule; compare `<=` instead of `<` ((d) loops) |
 | P62 | handler result (Go) | the sidecar process exits non-zero after a refused `PUT .../points` (the fake gateway recorded a `Refusal`); the same exit with no refusal recorded | -1 "gateway refused: …", `retry_count` unchanged, no re-publish / -1 "sidecar: <code>", re-published once by the sweep with `retry_count 1` | classify by exit code before `Refusal()` (the first case becomes retryable) |
 | P63 | gateway DryRun choke | on a `DryRun` attempt: `POST /objects/put` with a valid `<gid>.display.v3` key, `POST /state/<name>` with a valid marker body, `PUT .../points` with a valid W1 body, `POST .../points/payload`, `PUT /enrichment/version`; then the loader `POST .../points/scroll` and the retrieve `POST .../points` | each write refused with a `DryRun` reason and nothing journaled, inventoried or forwarded; scroll and retrieve forwarded | implement the choke as a flag on the `routes` table only (`/objects/put` and `POST /state` then pass); drop retrieve from the allow-list |
 
@@ -777,7 +799,7 @@ Risks, with their class
   P12 pins the three readers.
 - R3 (pre-existing, fork) Positional `max_calls` overflow stamps the version; the lab replaces it with the wrapper
   (P41/P44). The fork's lane has no cap at all; a lab cap of 0 by default ends every VLM document with a cache miss at
-  -1 "lane: capped" until the operator raises the cap and re-queues the row (Q8, P61).
+  -1 "lane: capped" until the operator raises the cap (restart) and the sweep re-publishes the row (Q8, P61).
 - R4 (pre-existing, fork) `_stitch_group_display` is best effort; in the lab a refused put fails the attempt (a
   deliberate deviation, stated in §2 Q3). A genuine PIL failure still degrades to OCR-only as in the fork.
 - R5 (pre-existing, fork parity) EPUB documents are wholly unplaced; no groups.
@@ -814,7 +836,7 @@ Review cap reached (two rounds); N1–N7 are amended above and drop out. What st
 | Item | Class | Where |
 |---|---|---|
 | The lease holder: an implementer who reads `GatewayLease.lost` from anywhere but the per-call holder, or treats an empty holder as lost, reports the wrong outcome; the Go lease gate (step 5 (i)) makes that a logging error, not a row error | REGRESSION risk of the N3 amendment, bounded by P39 and P58 | Q2, §3.1 step 5 |
-| The operator re-queue is a new admin/CLI write on the ledger row with its own generation and cause checks; a mistake there re-runs a stale generation (the claim's checks still abandon it) | REGRESSION risk of the N2 amendment, bounded by P61 and P10 | Q8, §3.3 |
+| The cap-raise re-publish (S4 design line, replacing the N2 operator re-queue): a sweep rule that reads `lane.cause`/`cap_used` from the row; a mistake re-runs a capped row at a cap the operator did not raise (bounded: it needs `cap_used <` configured, and the claim's generation checks still abandon a stale row). A raise re-publishes every capped row of the current generation at once (cost: raise only after the A3 estimate). `error`/`unresolvable_model` rows with an unchanged model id need a re-parse | REGRESSION risk of the S4 design line, bounded by P33, P61 and P10 | Q8, §3.3 |
 | The DryRun choke is a predicate at the top of `ServeHTTP`; a route added later outside the allow-list is refused by default, a read added later must be listed | REGRESSION risk of the N6 amendment, bounded by P63 | Q2 |
 | R1 gateway admission gaps: a fork write shape not in W1–W13 | REGRESSION (new machinery); A1 is the full exercise | Q3, §5 |
 | A `0.01` resume has no counter: a handler that fails the same way on every delivery without a terminal row is bounded only by the broker's redelivery policy, the same property `runTask:875-878` already has for a lease-lost parse task | PRE-EXISTING lab mechanism, newly reached by this row kind (the N1 amendment traded an abandon of a current generation for this bound) | Q1, Q4, P60 |
