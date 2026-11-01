@@ -71,10 +71,6 @@ type EnrichCall struct {
 	CapUsed int
 }
 
-// ErrVLMUnresolved reports a lane model Go cannot resolve; the row ends as a
-// lane failure (unresolvable_model), never retried at the same model.
-var ErrVLMUnresolved = errors.New("fork profile: the enrichment VLM model is not resolvable")
-
 // EnrichInput is one enrichment row and its document's loaded context.
 type EnrichInput struct {
 	Row     *entity.Task
@@ -115,24 +111,30 @@ func (r *Runner) Enrich(ctx context.Context, in EnrichInput) (*EnrichCall, error
 		return nil, err
 	}
 	var vlm *visioncanonical.ChatModelConfig
-	capUsed := 0
+	capUsed, unresolvable := 0, false
 	if v.VLMModel != "" {
 		model, err := r.Models.Image2TextConfig(ctx, in.Tenant.ID, v.VLMModel)
-		if err != nil {
-			return nil, fmt.Errorf("%w: %v", ErrVLMUnresolved, err)
-		}
-		if model.Ref != v.VLMModel || model.ModelType != visioncanonical.VLMModelType {
-			return nil, fmt.Errorf("%w: resolved to %q (%s)", ErrVLMUnresolved, model.Ref, model.ModelType)
-		}
-		if model, err = ChatEndpoint(model, r.ChatMode, r.ChatStubURL); err != nil {
-			return nil, err
-		}
-		if r.ChatMode == visioncanonical.ChatModeCloud {
-			if err := r.requireChatKey(); err != nil {
+		switch {
+		case errors.Is(err, ErrVLMModelRefused):
+			// The fork's lookup raises for these rows and its lane treats the model as
+			// unresolvable (artifact_enrichment.py:1157-1163): the run still writes the
+			// deterministic groups and fails the lane only when there are candidates.
+			unresolvable = true
+		case err != nil:
+			return nil, fmt.Errorf("fork profile: enrichment lane model: %w", err)
+		case model.Ref != v.VLMModel || model.ModelType != visioncanonical.VLMModelType:
+			return nil, fmt.Errorf("fork profile: enrichment lane model resolved to %q (%s), not %q", model.Ref, model.ModelType, v.VLMModel)
+		default:
+			if model, err = ChatEndpoint(model, r.ChatMode, r.ChatStubURL); err != nil {
 				return nil, err
 			}
+			if r.ChatMode == visioncanonical.ChatModeCloud {
+				if err := r.requireChatKey(); err != nil {
+					return nil, err
+				}
+			}
+			vlm, capUsed = &model, r.VLMCallCap
 		}
-		vlm, capUsed = &model, r.VLMCallCap
 	}
 	inventory, err := r.Store.ObjectInventory(ctx, doc.ID)
 	if err != nil {
@@ -154,7 +156,8 @@ func (r *Runner) Enrich(ctx context.Context, in EnrichInput) (*EnrichCall, error
 	request := visioncanonical.EnrichRequest{Schema: visioncanonical.EnrichSchema, RequestID: "enrich-" + in.Row.ID, Scope: scope,
 		Profile: visioncanonical.Profile, Task: taskJSON, Collection: collection, ModelConfig: models.embedding,
 		Settings: worker.Settings{Qdrant: r.QdrantTextSparse}, ObjectKeys: inventory, EmbeddingBatchSize: r.EmbeddingBatchSize,
-		DocBulkSize: r.DocBulkSize, VLMModelConfig: vlm, VLMCallCap: capUsed, ParseGeneration: v.Generation}
+		DocBulkSize: r.DocBulkSize, VLMModelConfig: vlm, VLMCallCap: capUsed, VLMUnresolvable: unresolvable,
+		ParseGeneration: v.Generation}
 	if models.vision != nil {
 		model := models.vision.model
 		request.VisionModelConfig = &model
@@ -392,8 +395,7 @@ const documentStaleCode = "document_stale"
 // the sidecar said; (ii) a gateway refusal is the refused row whatever the exit
 // code; (iii) a failure before or of the call is retryable, read from the
 // gateway's backend failure, whatever the exit code, and the process result (a
-// document_stale exit abandons; an unresolvable lane model is a lane
-// failure); (iv) done requires
+// document_stale exit abandons); (iv) done requires
 // the stamp the gateway wrote, and any other disagreement is a stamp mismatch;
 // abandoned and lane_failed take their cause from the outcome and the lane's
 // counts, never from the message.
@@ -405,11 +407,6 @@ func ClassifyEnrichment(leaseLost bool, call *EnrichCall, setupErr error, durati
 		return &EnrichmentTerminal{Progress: -1, Message: msg, Cause: cause, Duration: duration}
 	}
 	if setupErr != nil {
-		if errors.Is(setupErr, ErrVLMUnresolved) {
-			t := failed("lane: "+LaneUnresolvableModel+" ("+setupErr.Error()+")", EnrichmentLaneFailed)
-			t.Lane = &EnrichmentLane{Cause: LaneUnresolvableModel}
-			return t
-		}
 		return failed("setup: "+setupErr.Error(), EnrichmentRetryable)
 	}
 	if call == nil {

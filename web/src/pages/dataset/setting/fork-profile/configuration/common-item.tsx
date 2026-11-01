@@ -49,6 +49,7 @@ import {
 import { symbolDomainOptions } from '../components/symbol-domain-options';
 import { useSymbolMaps } from '../components/use-symbol-maps';
 import {
+  refusesArtifactHeadingPrefix,
   refusesLlmExtras,
   refusesParser,
   refusesVisualGraph,
@@ -1495,6 +1496,10 @@ export function ArtifactEnrichmentToggle({
 export function HeadingPrefixToggle() {
   const { t } = useTranslate('knowledgeConfiguration');
   const form = useFormContext();
+  const enrichment = useWatch({
+    control: form.control,
+    name: 'parser_config.artifact_enrichment_enabled',
+  });
 
   return (
     <FormField
@@ -1521,7 +1526,13 @@ export function HeadingPrefixToggle() {
           </div>
           <div className="flex pt-1">
             <div className="w-1/4"></div>
-            <FormMessage />
+            <div className="w-3/4">
+              <RunRefusalNote
+                code="artifact_heading_prefix"
+                shown={refusesArtifactHeadingPrefix(enrichment, field.value)}
+              />
+              <FormMessage />
+            </div>
           </div>
         </FormItem>
       )}

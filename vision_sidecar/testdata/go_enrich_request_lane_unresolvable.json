@@ -1,0 +1,107 @@
+{
+ "collection": "ragflow_tenant",
+ "doc_bulk_size": 4,
+ "embedding_batch_size": 16,
+ "gateway_url": "http://forkindex:18090",
+ "model_config": {
+  "api_base": "http://127.0.0.1:1",
+  "llm_factory": "HuggingFace",
+  "llm_name": "m",
+  "max_tokens": 4096,
+  "model_type": "embedding"
+ },
+ "object_keys": [
+  [
+   "kb",
+   "crop-2"
+  ],
+  [
+   "kb",
+   "crop-3"
+  ],
+  [
+   "kb",
+   "crop-5"
+  ],
+  [
+   "kb",
+   "crop-6"
+  ],
+  [
+   "kb",
+   "crop-8"
+  ],
+  [
+   "kb",
+   "crop-9"
+  ],
+  [
+   "kb",
+   "crop-11"
+  ],
+  [
+   "kb",
+   "crop-12"
+  ],
+  [
+   "kb",
+   "crop-14"
+  ],
+  [
+   "kb",
+   "crop-15"
+  ]
+ ],
+ "parse_generation": "log-1",
+ "profile": "fork-python-v1",
+ "request_id": "enrich-1",
+ "schema": "fork-enrich.v1",
+ "scope": {
+  "doc_id": "doc",
+  "generation": "log-1",
+  "kb_id": "kb",
+  "tenant_id": "tenant"
+ },
+ "settings": {
+  "qdrant": {
+   "sparse_model": "token",
+   "sparse_vocab_size": 4294967296,
+   "text_index_tokenizer": "multilingual"
+  }
+ },
+ "task": {
+  "asr_id": "",
+  "doc_id": "doc",
+  "embd_id": "m@lab@HuggingFace",
+  "from_page": 0,
+  "generation": "log-1",
+  "id": "enrich-task",
+  "img2txt_id": "",
+  "kb_id": "kb",
+  "kb_parser_config": {
+   "artifact_enrichment_enabled": true,
+   "artifact_enrichment_vlm_model": "62812a38b00c11f1b27127838a5dd4f4",
+   "chunk_token_num": 0
+  },
+  "language": "English",
+  "llm_id": "",
+  "location": "",
+  "name": "fixture.pdf",
+  "pagerank": 0,
+  "parser_config": {
+   "chunk_token_num": 0
+  },
+  "parser_id": "naive",
+  "size": 12,
+  "tenant_embd_id": "",
+  "tenant_id": "tenant",
+  "tenant_llm_id": "",
+  "to_page": 100000000,
+  "type": "pdf"
+ },
+ "vision_model_config": null,
+ "vlm_call_cap": 0,
+ "vlm_dry_run": false,
+ "vlm_model_config": null,
+ "vlm_unresolvable": true
+}

@@ -286,3 +286,110 @@ retried (S4 classification, now reachable; pre-existing class); `chatConfig`'s o
 fork prompt change becomes a loud strict-mode miss, not a silent answer.
 Unrelated finding: `go_lab_rebase_prompt.md:1793` still says the backfill is "decided and logged by name (no lab
 queue)", stale since S4.
+
+## Review r1 fix (codex r1, `scratchpad/s5_review_r1.md`; F1 High, F2 Medium, F3 Low, all verified by the main agent)
+
+### Impact checked (before any edit)
+
+- `Runner.Enrich` (`enrich.go:91`) ← `Ingestor.runForkEnrichment` (`service/fork_enrichment.go:164`) and the
+  enrich tests. Its result goes to `ClassifyEnrichment` (← `runForkEnrichment:167` + 4 tests). `ErrVLMUnresolved`
+  is used only by `Enrich` (`:122`, `:125`), `ClassifyEnrichment` (`:408`) and two tests (`enrich_test.go:75,231`):
+  with F1/F2 no path produces a model-shaped setup error any more, so the sentinel and its classify branch are
+  deleted; a resolved config that disagrees with the reference (a Go invariant) is a plain setup error.
+- `ChatModelResolver.byID` ← `ChatConfig`, `Image2TextConfig`; the DB-read wrapper keeps the error text, so
+  `ChatConfig`'s errors are unchanged byte for byte.
+- `visioncanonical.EnrichRequest` (one new field) ← `Runner.Enrich` (builder), `CallEnrich`/`validEnrichRequest`,
+  `TestEnrichRequestCarriesTheSidecarsFields` (the REQUEST_FIELDS cross-check), the enrich tests. Sidecar:
+  `REQUEST_FIELDS`, `read_enrich_request`, `check_inputs` (lane ⇔ slot), `vlm_lookup`, `EnrichRun.outcome`,
+  `endpoints` (unchanged: no slot, no VLM endpoint), `test_canonical_enrich` (`enrich_request` builder).
+- Web F3: `run-refusals.ts` (`RunRefusalCode`, predicates), `run-refusal-note.tsx` (key map), `HeadingPrefixToggle`
+  (`common-item.tsx`), the document override dialog, `en.ts`.
+
+### Shape table
+
+| Cell | Shape | Path | Expected | Pin |
+|---|---|---|---|---|
+| U1 | lane model refused (model-shaped) + candidates | Go `Enrich` → sidecar `vlm_unresolvable` → fork bundle None | call made: slot null, cap 0, `vlm_unresolvable true`, no gateway VLM; groups written + GC, no stamp, `lane_failed` calls 0 → row lane `unresolvable_model` | Go `lane model refused`; lab `unresolvable` |
+| U2 | lane model refused + 0 candidates | same | `done`, stamped | lab `unresolvable_none` |
+| U3 | resolvable, cap 0, candidates | bounded adjudicator | `lane_failed` capped, 0 calls | lab `cap0` |
+| U4 | `vlm_unresolvable` not a bool / with a slot / with cap > 0 / missing | `read_enrich_request` | `BoundaryError("vlm_unresolvable")` / same / same / fields | host `test_rejections_by_name` |
+| U5 | `vlm_unresolvable` with the lane gate closed; slot null without the flag while the gate is open | `check_inputs` | `vlm_inputs` both | host `test_vlm_slot_must_match_the_lane_gate` |
+| U6 | `vlm_lookup` unresolvable: the exact (tenant, IMAGE2TEXT, picker) / another tenant | adapter | `LookupError` (an `Exception`, caught by the fork's `except Exception`) / `SideEffectDenied` | host `test_vlm_lookup` |
+| U7 | Go `validEnrichRequest`: flag with a slot / with a cap | Go | refused | `TestEnrichRequestValidation` |
+| U8 | shared golden `testdata/go_enrich_request_lane_unresolvable.json` | Go round-trip + sidecar read/check | equal JSON / admitted | `TestEnrichRequestLaneUnresolvableGolden`, host `test_lane_unresolvable_golden` |
+| T1 | `tenant_model` read fails (table dropped) | `Image2TextConfig` | error, not `ErrVLMModelRefused` | `TestImage2TextConfigStoreErrorsAreNotRefusals` |
+| T2 | provider / instance read fails | `byID` | same | same |
+| T3 | every P37 / oracle refusal | `Image2TextConfig` | `errors.Is(ErrVLMModelRefused)` | P37 + oracle |
+| T4 | store error at `Enrich` | Go | no call; setup error → `ClassifyEnrichment` retryable `setup:` | Go `lane model store error` |
+| W1 | enrichment on + heading prefix on (dataset form / document dialog effective state) | web | note `artifact_heading_prefix` | jest |
+| W2 | heading prefix on, enrichment off | web | no note | jest |
+
+### Changes
+
+- F1, Go: `Runner.Enrich` sends the run when the lane's model is refused from its rows (`ErrVLMModelRefused`), with
+  `VLMUnresolvable: true`, no slot, cap 0, no gateway `VLM` (the attempt then admits no decision write). A resolvable
+  lane is unchanged. `ErrVLMUnresolved` and `ClassifyEnrichment`'s setup branch for it are deleted (no producer is
+  left); the run's `lane_failed` with zero counts already classifies as lane `unresolvable_model` (not re-published,
+  S4 rule), and `done` stays `done`. `visioncanonical.EnrichRequest` gains `vlm_unresolvable`; `validEnrichRequest`
+  refuses it beside a slot or a cap.
+- F1, sidecar (`canonical_enrich.py`): `vlm_unresolvable` joins `REQUEST_FIELDS`; `read_enrich_request` requires a
+  bool and, when true, a null slot and cap 0 (`vlm_unresolvable` otherwise); `check_inputs` keeps the lane ⇔ (slot
+  or flag) invariant strict (`vlm_inputs`); `vlm_lookup` raises `LookupError` (an `Exception`, which the fork's
+  `except Exception` at `artifact_enrichment.py:1042` catches) for the exact (tenant, IMAGE2TEXT, picker) and still
+  denies anything else with `SideEffectDenied`; `outcome()` counts the flag as "lane on". Shared golden
+  `testdata/go_enrich_request_lane_unresolvable.json` (written from the test builder, read by both sides). Contract:
+  `CANONICAL.md` (request fields); design §3.2 row "lane unresolvable model" amended (the deviation note).
+- F2: `Image2TextConfig` wraps every refusal that follows from the rows in `ErrVLMModelRefused` (no row, inactive,
+  unsupported, missing bit, foreign provider, key payload, bad extras, a missing provider/instance row, empty id); a
+  failed store read (`GetByID` error that is not "not found", via a text-preserving `storeReadError` in `byID`) is not
+  wrapped, so `Enrich` returns a setup error and the row is retryable (`setup: …`), as `admitModels`. `ChatConfig`'s
+  error texts are unchanged (the wrapper delegates `Error()`).
+- F3, web: `RunRefusalCode` `artifact_heading_prefix`, `refusesArtifactHeadingPrefix(enrichment, headingPrefix)`,
+  key `forkRunRefusalArtifactHeadingPrefix` (`en.ts`; the only locale with the other refusal keys), the note under
+  `HeadingPrefixToggle` (watching the form's enrichment flag) and in the document override dialog (effective state:
+  the document's override, else the dataset's flag — the dataset fetch is back for this). oxfmt/oxlint on the 8 files.
+
+### Runs
+
+- Go narrow `./internal/visioncanonical/... ./internal/ingestion/forkrun/... ./internal/ingestion/service/...`
+  `-count=1` → ok.
+- Lab image `test_canonical_enrich test_chat_stub` → Ran 80, OK (the 3 new lab cells: `unresolvable` lane_failed
+  with calls 0 / candidates 5, groups 1, ordinary_written 1, gc_removed 1, no version, no decision route, progress
+  names `unresolvable_model`; `unresolvable_none` (`fixture_chunks(pairs=0)`) done and stamped; `cap0` lane_failed,
+  stopped_at_cap, 0 calls).
+- Host `test_canonical_enrich test_chat_stub test_canonical_plan test_canonical_admit` → Ran 139, OK (skipped=61);
+  `vendor_tool.py verify` → true; pyright lab project 6 errors / 9 warnings (baseline).
+- Web: jest per suite (`--runInBand`; the five suites in one worker pool crashed a jest child once, each suite alone
+  passes): run-refusals 7, heading-prefix-refusal 2 (new), document-dialogs 20, save-body 3,
+  artifact-enrichment-toggle 17, all passed. `tsc --noEmit`: 205 errors at `1f8d3db00` (pre-S5), 205 at `84d667f06`,
+  205 now, the same set (diff of the sorted messages without positions empty).
+
+### Mutants (r1)
+
+| Mutant | Edit | Result |
+|---|---|---|
+| R1 | `Enrich` returns the refusal (the S4 abort) | KILLED: `lane_model_refused` |
+| R2 | every resolver error taken as unresolvable | KILLED: `lane_model_store_error` |
+| R3 | store read errors wrapped as refusals | KILLED: `TestImage2TextConfigStoreErrorsAreNotRefusals` |
+| R4 | a missing provider/instance row taken as a store error | KILLED: `TestImage2TextConfigP37` |
+| R5 | request flag never set | KILLED: `lane_model_refused` (first attempt did not compile; rewritten) |
+| R6 | `validEnrichRequest` admits the flag beside a slot | KILLED: `TestEnrichRequestValidation` |
+| R7 | unknown id not wrapped as a refusal | KILLED: lane oracle + P37 |
+| PU1L | lookup denies (`SideEffectDenied`) instead of raising | KILLED: `test_vlm_lookup` |
+| PU2L | `check_inputs` ignores the flag | KILLED: `test_lane_unresolvable_golden`, `test_vlm_slot_must_match_the_lane_gate` |
+| PU3L | the flag admitted beside a slot / cap | KILLED: `test_rejections_by_name` |
+| PU4 | `outcome()` ignores the flag | KILLED (lab): `test_a_lane_model_refused_in_go_still_writes_the_deterministic_groups` |
+| PU5 | lookup denies, lab | KILLED (lab): same |
+| W2 | heading-prefix predicate ignores enrichment | KILLED: run-refusals, heading-prefix-refusal, document-dialogs |
+| W3 | dialog ignores the document override | KILLED: `E2: a document enrichment opt-out lifts the heading-prefix refusal` |
+
+14/14 killed. (PU1–PU3 first ran under the host driver, which copies only the test and `harness/`: they "failed" on
+an import error, so they did not count; re-run as PU1L–PU3L in the lab image on the host classes with the overlay.)
+
+Full runs after the fix: Go S4 package list 53 ok / 0 FAIL, rc 0; lab image `test_canonical_plan` Ran 46 OK,
+`test_canonical_admit` Ran 13 OK (plus enrich + chat_stub Ran 80 OK above).
+
+Remaining risk (r1): the Go-side refusal set is the fork's raise set as the oracle pins it (21 row sets), plus the
+lab's own stricter refusals (joined tenants, `api_key_payload`), which now also take the fork's "unresolvable model"
+path rather than aborting; a resolved config disagreeing with its reference is a plain retryable setup error (a Go
+invariant, unreachable with the shared resolver). Not verified: any real run (A1/A2), the new SQL paths on MySQL.

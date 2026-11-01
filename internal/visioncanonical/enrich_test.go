@@ -42,8 +42,48 @@ func TestEnrichRequestCarriesTheSidecarsFields(t *testing.T) {
 	}
 	sort.Strings(got)
 	sort.Strings(want)
-	if strings.Join(got, ",") != strings.Join(want, ",") || len(want) != 17 {
+	if strings.Join(got, ",") != strings.Join(want, ",") || len(want) != 18 {
 		t.Fatalf("request fields\n got %v\nwant %v", got, want)
+	}
+}
+
+// TestEnrichRequestLaneUnresolvableGolden pins review r1 F1's wire shape against
+// the golden the sidecar admits (vision_sidecar/testdata/
+// go_enrich_request_lane_unresolvable.json, read by test_canonical_enrich.py):
+// Go decodes it into exactly its fields, admits it, and encodes the lane as the
+// sidecar reads it: no slot, cap 0, vlm_unresolvable true.
+func TestEnrichRequestLaneUnresolvableGolden(t *testing.T) {
+	data, err := os.ReadFile("../../vision_sidecar/testdata/go_enrich_request_lane_unresolvable.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	decoder := json.NewDecoder(strings.NewReader(string(data)))
+	decoder.DisallowUnknownFields()
+	var request EnrichRequest
+	if err := decoder.Decode(&request); err != nil {
+		t.Fatal(err)
+	}
+	if !request.VLMUnresolvable || request.VLMModelConfig != nil || request.VLMCallCap != 0 || !validEnrichRequest(request, enrichLimits()) {
+		t.Fatalf("golden request %+v (admitted %v)", request, validEnrichRequest(request, enrichLimits()))
+	}
+	encoded, err := json.Marshal(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got, want map[string]json.RawMessage
+	if err := json.Unmarshal(encoded, &got); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(data, &want); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != len(want) {
+		t.Fatalf("fields: Go %d, golden %d", len(got), len(want))
+	}
+	for _, key := range []string{"vlm_model_config", "vlm_call_cap", "vlm_unresolvable", "vlm_dry_run"} {
+		if string(got[key]) != string(want[key]) {
+			t.Errorf("%s: Go %s, golden %s", key, got[key], want[key])
+		}
 	}
 }
 
@@ -73,6 +113,11 @@ func TestEnrichRequestValidation(t *testing.T) {
 	if !validEnrichRequest(withLane, enrichLimits()) {
 		t.Fatal("a lane request is refused")
 	}
+	unresolvable := enrichRequest()
+	unresolvable.VLMUnresolvable = true
+	if !validEnrichRequest(unresolvable, enrichLimits()) {
+		t.Fatal("an unresolvable lane without a slot is refused")
+	}
 	for name, mutate := range map[string]func(*EnrichRequest){
 		"other collection":     func(r *EnrichRequest) { r.Collection = "ragflow_t2" },
 		"other generation":     func(r *EnrichRequest) { r.ParseGeneration = "g2" },
@@ -83,6 +128,8 @@ func TestEnrichRequestValidation(t *testing.T) {
 		"negative cap":         func(r *EnrichRequest) { r.VLMModelConfig, r.VLMCallCap = vlm, -1 },
 		"chat model type lane": func(r *EnrichRequest) { c := *vlm; c.ModelType = ChatModelType; r.VLMModelConfig = &c },
 		"lane without a mode":  func(r *EnrichRequest) { c := *vlm; c.Mode = ""; r.VLMModelConfig = &c },
+		"unresolvable with a slot": func(r *EnrichRequest) { r.VLMUnresolvable, r.VLMModelConfig, r.VLMCallCap = true, vlm, 3 },
+		"unresolvable with a cap":  func(r *EnrichRequest) { r.VLMUnresolvable, r.VLMCallCap = true, 1 },
 	} {
 		r := enrichRequest()
 		mutate(&r)

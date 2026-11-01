@@ -415,6 +415,58 @@ describe('enrichment override through the documents table', () => {
         'ds-settings-run-refusal-artifact_enrichment',
       ),
     ).toBeNull();
+    expect(
+      within(modal).queryByTestId(
+        'ds-settings-run-refusal-artifact_heading_prefix',
+      ),
+    ).toBeNull();
+  });
+
+  it('E2: INHERIT under a dataset with enrichment and heading prefix on shows the heading-prefix refusal', async () => {
+    renderTable(
+      {
+        ...forkDetail,
+        fork_parser_config: {
+          artifact_enrichment_enabled: true,
+          artifact_heading_prefix_enabled: true,
+        },
+      },
+      { ...baseDocument, parser_config: {} },
+    );
+    await waitForDetail();
+    fireEvent.click(await screen.findByTestId('document-enrichment-override'));
+    const modal = await screen.findByTestId('enrichment-override-modal');
+
+    expect(
+      within(modal).getByTestId(
+        'ds-settings-run-refusal-artifact_heading_prefix',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('E2: a document enrichment opt-out lifts the heading-prefix refusal', async () => {
+    renderTable(
+      {
+        ...forkDetail,
+        fork_parser_config: {
+          artifact_enrichment_enabled: true,
+          artifact_heading_prefix_enabled: true,
+        },
+      },
+      {
+        ...baseDocument,
+        parser_config: { artifact_enrichment_enabled: false },
+      },
+    );
+    await waitForDetail();
+    fireEvent.click(await screen.findByTestId('document-enrichment-override'));
+    const modal = await screen.findByTestId('enrichment-override-modal');
+
+    expect(
+      within(modal).queryByTestId(
+        'ds-settings-run-refusal-artifact_heading_prefix',
+      ),
+    ).toBeNull();
   });
 
   it('E3: a dataset without fork_profile has no override entry', async () => {

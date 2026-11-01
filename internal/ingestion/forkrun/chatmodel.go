@@ -43,6 +43,10 @@ var (
 	// ErrVLMLegacyModel is a lane model id with no tenant_model row: the fork then
 	// resolves it as a legacy tenant_llm id, which Go does not run.
 	ErrVLMLegacyModel = errors.New("fork profile: image2text model is no tenant_model id (legacy tenant_llm reference)")
+	// ErrVLMModelRefused marks every Image2TextConfig refusal that follows from
+	// the stored rows (the fork's get_model_config_by_id raises for them, and its
+	// lane then treats the model as unresolvable); a failed store read is not one.
+	ErrVLMModelRefused = errors.New("fork profile: the enrichment lane's model is not resolvable")
 	// ErrCatalogMaxTokens is a negative factory catalog max_tokens,
 	// which the fork would take literally as the model's limit (chat and vision).
 	ErrCatalogMaxTokens = errors.New("fork profile: the factory catalog lists max_tokens 0 for the model")
@@ -87,20 +91,42 @@ func (c ChatModelResolver) ChatConfig(ctx context.Context, tenantID, ref string)
 // the fork's get_model_config_by_id(tenant, IMAGE2TEXT, id) does
 // (joint_services/tenant_model_service.py): a tenant_model id whose capability
 // bits include image2text, through the same by-id path as the chat model. The
-// stored key is dropped; the chat mode is applied by the caller.
+// stored key is dropped; the chat mode is applied by the caller. A refusal
+// that follows from the rows wraps ErrVLMModelRefused; a failed store read
+// does not (it is transient).
 func (c ChatModelResolver) Image2TextConfig(ctx context.Context, tenantID, id string) (visioncanonical.ChatModelConfig, error) {
 	var none visioncanonical.ChatModelConfig
 	if strings.TrimSpace(id) == "" {
-		return none, errors.New("fork profile: the dataset names no image2text model")
+		return none, fmt.Errorf("%w: the dataset names no image2text model", ErrVLMModelRefused)
 	}
 	model, err := dao.NewTenantModelDAO().GetByID(ctx, c.DB, id)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return none, fmt.Errorf("%w: %q", ErrVLMLegacyModel, id)
+		return none, fmt.Errorf("%w: %w: %q", ErrVLMModelRefused, ErrVLMLegacyModel, id)
 	}
 	if err != nil {
 		return none, fmt.Errorf("image2text model %q: %w", id, err)
 	}
-	return c.byID(ctx, tenantID, id, image2TextLane, model)
+	config, err := c.byID(ctx, tenantID, id, image2TextLane, model)
+	var read storeReadError
+	if err != nil && !errors.As(err, &read) {
+		return none, fmt.Errorf("%w: %w", ErrVLMModelRefused, err)
+	}
+	return config, err
+}
+
+// storeReadError is a failed read of a model row other than a missing row: the
+// error text is the read's own, so the chat model's errors read as before.
+type storeReadError struct{ err error }
+
+func (e storeReadError) Error() string { return e.err.Error() }
+func (e storeReadError) Unwrap() error { return e.err }
+
+// readFailure wraps err as a storeReadError unless the row is missing.
+func readFailure(err error) error {
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return err
+	}
+	return storeReadError{err}
 }
 
 // modelLane is what a by-id resolution requires and produces: the capability
@@ -131,14 +157,14 @@ func (c ChatModelResolver) byID(ctx context.Context, tenantID, ref string, lane 
 	}
 	provider, err := dao.NewTenantModelProviderDAO().GetByID(ctx, c.DB, model.ProviderID)
 	if err != nil {
-		return none, fmt.Errorf("%s %q: provider %q: %w", lane.noun, ref, model.ProviderID, err)
+		return none, fmt.Errorf("%s %q: provider %q: %w", lane.noun, ref, model.ProviderID, readFailure(err))
 	}
 	if provider.TenantID != tenantID {
 		return none, fmt.Errorf("%w: %q", ErrChatForeignProvider, ref)
 	}
 	instance, err := dao.NewTenantModelInstanceDAO().GetByID(ctx, c.DB, model.InstanceID)
 	if err != nil {
-		return none, fmt.Errorf("%s %q: instance %q: %w", lane.noun, ref, model.InstanceID, err)
+		return none, fmt.Errorf("%s %q: instance %q: %w", lane.noun, ref, model.InstanceID, readFailure(err))
 	}
 	decodedTools, err := decodeChatKey(instance.APIKey)
 	if err != nil {

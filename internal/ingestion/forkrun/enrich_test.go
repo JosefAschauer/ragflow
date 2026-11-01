@@ -72,9 +72,11 @@ func TestClassifyEnrichmentFollowsTheResultOrder(t *testing.T) {
 			&EnrichmentTerminal{Progress: -1, Message: "abandoned: reparsed (the version stamp found the document stale)", Cause: EnrichmentAbandoned}},
 		{"setup failed", false, nil, ErrSettingsChanged,
 			&EnrichmentTerminal{Progress: -1, Message: "setup: " + ErrSettingsChanged.Error(), Cause: EnrichmentRetryable}},
-		{"lane model not resolvable in Go", false, nil, fmt.Errorf("%w: no resolver", ErrVLMUnresolved),
-			&EnrichmentTerminal{Progress: -1, Message: "lane: unresolvable_model (" + ErrVLMUnresolved.Error() + ": no resolver)",
-				Cause: EnrichmentLaneFailed, Lane: &EnrichmentLane{Cause: LaneUnresolvableModel}}},
+		{"lane model store read failed (r1 F2)", false, nil, errors.New("fork profile: enrichment lane model: no such table"),
+			&EnrichmentTerminal{Progress: -1, Message: "setup: fork profile: enrichment lane model: no such table", Cause: EnrichmentRetryable}},
+		{"lane model refused in Go, candidates (r1 F1)", false, laneCall(visioncanonical.EnrichVLMStats{Candidates: 2}, 0), nil,
+			&EnrichmentTerminal{Progress: -1, Message: "lane: unresolvable_model (calls 0, reused 0, errors 0, candidates 2, cap 0)", Cause: EnrichmentLaneFailed,
+				Lane: &EnrichmentLane{Cause: LaneUnresolvableModel, CapUsed: 0}}},
 		{"abandoned by the fork", false, &EnrichCall{Result: &visioncanonical.EnrichResult{Outcome: visioncanonical.EnrichAbandoned, ProgressMsg: "stale"}}, nil,
 			&EnrichmentTerminal{Progress: -1, Message: "abandoned: stale", Cause: EnrichmentAbandoned}},
 		{"lane capped", false, laneCall(visioncanonical.EnrichVLMStats{Calls: 3, StoppedAtCap: true, Candidates: 5}, 3), nil,
@@ -222,14 +224,43 @@ func TestRunnerEnrichBuildsTheRequest(t *testing.T) {
 			t.Fatalf("cloud without a key: err %v, calls %d; want a refusal before any call", err, len(missing.requests))
 		}
 	})
-	t.Run("lane model unresolvable", func(t *testing.T) {
+	// r1 F1: a lane model the rows refuse still runs the enrichment, with the lane
+	// marked unresolvable (no slot, cap 0, no gateway VLM): the fork's own code
+	// writes the deterministic groups and fails the lane only with candidates.
+	t.Run("lane model refused", func(t *testing.T) {
+		sidecar := &enrichSidecar{call: doneCall("7.vlm1.0123456789")}
+		r, models := enrichRunner(t, sidecar, store)
+		models.vlmErr = fmt.Errorf("%w: image2text model %q cannot be used as a image2text model", ErrVLMModelRefused, "m")
+		call, err := r.Enrich(context.Background(), enrichInput(EnrichmentVerdict{Generation: "log-1", ExpectedVersion: "7.vlm1.0123456789",
+			VLMModel: "62812a38b00c11f1b27127838a5dd4f4"}))
+		if err != nil || call.CapUsed != 0 || len(sidecar.requests) != 1 {
+			t.Fatalf("call %+v, err %v, calls %d; want one call", call, err, len(sidecar.requests))
+		}
+		req := sidecar.requests[0]
+		if !req.VLMUnresolvable || req.VLMModelConfig != nil || req.VLMCallCap != 0 || sidecar.attempts[0].VLM != nil {
+			t.Fatalf("lane slot %+v cap %d unresolvable %v gateway VLM %+v", req.VLMModelConfig, req.VLMCallCap, req.VLMUnresolvable, sidecar.attempts[0].VLM)
+		}
+	})
+	// r1 F2: a failed store read is no model refusal: a setup error before any call (retryable).
+	t.Run("lane model store error", func(t *testing.T) {
 		sidecar := &enrichSidecar{call: doneCall("7")}
 		r, models := enrichRunner(t, sidecar, store)
-		models.vlmErr = errors.New("no image2text bit")
+		models.vlmErr = errors.New("image2text model: no such table: tenant_model")
 		_, err := r.Enrich(context.Background(), enrichInput(EnrichmentVerdict{Generation: "log-1", ExpectedVersion: "7",
 			VLMModel: "62812a38b00c11f1b27127838a5dd4f4"}))
-		if !errors.Is(err, ErrVLMUnresolved) || len(sidecar.requests) != 0 {
-			t.Fatalf("err %v, calls %d; want ErrVLMUnresolved before any call", err, len(sidecar.requests))
+		if err == nil || len(sidecar.requests) != 0 {
+			t.Fatalf("err %v, calls %d; want a setup error before any call", err, len(sidecar.requests))
+		}
+		if got := ClassifyEnrichment(false, nil, err, 0); got.Cause != EnrichmentRetryable || got.Lane != nil {
+			t.Fatalf("classified %+v; want retryable setup", got)
+		}
+	})
+	t.Run("resolvable lane carries no unresolvable flag", func(t *testing.T) {
+		sidecar := &enrichSidecar{call: doneCall("7.vlm1.0123456789")}
+		r, _ := enrichRunner(t, sidecar, store)
+		if _, err := r.Enrich(context.Background(), enrichInput(EnrichmentVerdict{Generation: "log-1", ExpectedVersion: "7.vlm1.0123456789",
+			VLMModel: "62812a38b00c11f1b27127838a5dd4f4"})); err != nil || sidecar.requests[0].VLMUnresolvable {
+			t.Fatalf("err %v, request %+v", err, sidecar.requests[0])
 		}
 	})
 }

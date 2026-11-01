@@ -169,6 +169,9 @@ func matchTheFork(t *testing.T, cases []chatCase, modelType string,
 			if err == nil {
 				t.Errorf("%s: Go resolved %+v where the fork raised %s", c.Name, got, c.ForkError)
 			}
+			if modelType == visioncanonical.VLMModelType && !errors.Is(err, ErrVLMModelRefused) {
+				t.Errorf("%s: the lane's refusal %v is no ErrVLMModelRefused", c.Name, err)
+			}
 			continue
 		}
 		resolved++
@@ -202,6 +205,28 @@ func matchTheFork(t *testing.T, cases []chatCase, modelType string,
 		}
 	}
 	return resolved, refused
+}
+
+// TestImage2TextConfigStoreErrorsAreNotRefusals pins review r1 F2: a failed
+// read of the tenant_model, provider or instance table (here: the table is
+// gone) is an error that does not wrap ErrVLMModelRefused, so the enrichment
+// row retries it instead of ending the lane; the chat model's text is the
+// read's own.
+func TestImage2TextConfigStoreErrorsAreNotRefusals(t *testing.T) {
+	var base chatCase
+	for _, c := range loadResolutionCases(t, image2TextCases, 20) {
+		if c.Name == "tcm shape: image2text bit, defaults" {
+			base = c
+		}
+	}
+	for _, table := range []string{"tenant_model", "tenant_model_provider", "tenant_model_instance"} {
+		resolver := seedChat(t, base)
+		must(t, resolver.DB.Exec("DROP TABLE "+table).Error)
+		_, err := resolver.Image2TextConfig(context.Background(), base.Tenant, base.Ref)
+		if err == nil || errors.Is(err, ErrVLMModelRefused) || !strings.Contains(err.Error(), "no such table") {
+			t.Errorf("%s dropped: err = %v, want a store error that is no model refusal", table, err)
+		}
+	}
 }
 
 // TestImage2TextConfigP37 names P37's cells on TCM-shaped rows: the dataset's
@@ -247,8 +272,17 @@ func TestImage2TextConfigP37(t *testing.T) {
 	}
 	for name, tc := range cases {
 		got, err := seedChat(t, tc.c).Image2TextConfig(context.Background(), tc.c.Tenant, tc.ref)
-		if err == nil || (tc.want != nil && !errors.Is(err, tc.want)) {
-			t.Errorf("%s: %+v, err = %v, want a refusal %v", name, got, err, tc.want)
+		if err == nil || (tc.want != nil && !errors.Is(err, tc.want)) || !errors.Is(err, ErrVLMModelRefused) {
+			t.Errorf("%s: %+v, err = %v, want a model refusal %v", name, got, err, tc.want)
+		}
+	}
+	// A missing provider or instance row is a refusal the rows decide, too.
+	for name, c := range map[string]chatCase{
+		"provider row missing": chatRows(base, func(c *chatCase) { c.Rows.Models[0].ProviderID = "gone" }),
+		"instance row missing": chatRows(base, func(c *chatCase) { c.Rows.Models[0].InstanceID = "gone" }),
+	} {
+		if _, err := seedChat(t, c).Image2TextConfig(context.Background(), c.Tenant, id); !errors.Is(err, ErrVLMModelRefused) {
+			t.Errorf("%s: err = %v, want ErrVLMModelRefused", name, err)
 		}
 	}
 	// Both capability bits resolve as the lane's model; the chat model by id still

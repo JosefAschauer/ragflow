@@ -25,7 +25,11 @@ const VLMModelType = "image2text"
 // the lane and the panels read), non-nil; VisionModelConfig is set exactly when
 // the fork's vision group writer runs for the document (is_vision_enabled_for_doc);
 // VLMModelConfig is the lane's model (model_type image2text), nil while the lane
-// is off, and VLMCallCap the per-run call cap (0 without a lane).
+// is off or its model is unresolvable, and VLMCallCap the per-run call cap (0
+// without a slot). VLMUnresolvable marks a lane whose dataset model Go refused
+// (the rows make get_model_config_by_id raise): the slot is nil, and the sidecar
+// lets the fork's lookup fail, so the fork's own code fails the lane only when
+// the document has abstain candidates.
 // ParseGeneration is the row's parse generation, which the gateway serves as
 // process_begin_at.
 type EnrichRequest struct {
@@ -44,6 +48,7 @@ type EnrichRequest struct {
 	VisionModelConfig  *VisionModelConfig `json:"vision_model_config"`
 	VLMModelConfig     *ChatModelConfig   `json:"vlm_model_config"`
 	VLMCallCap         int                `json:"vlm_call_cap"`
+	VLMUnresolvable    bool               `json:"vlm_unresolvable"`
 	VLMDryRun          bool               `json:"vlm_dry_run"`
 	ParseGeneration    string             `json:"parse_generation"`
 }
@@ -144,7 +149,8 @@ func CallEnrich(ctx context.Context, command Command, request EnrichRequest, lim
 // validEnrichRequest admits what the sidecar's read_enrich_request admits of
 // the Go-built fields: the scope and its collection, the generation, the
 // dataset's object keys without repeats, the vision slot's config, the lane's
-// image2text config and a cap only with a lane.
+// image2text config and a cap only with a lane, and an unresolvable lane only
+// without a slot or a cap.
 func validEnrichRequest(r EnrichRequest, l Limits) bool {
 	if r.Schema != EnrichSchema || r.Profile != Profile || !identifier(r.RequestID, l) || !validScope(r.Scope, l) ||
 		r.Collection != "ragflow_"+r.Scope.TenantID || r.ParseGeneration != r.Scope.Generation || len(r.Task) == 0 ||
@@ -164,6 +170,9 @@ func validEnrichRequest(r EnrichRequest, l Limits) bool {
 	}
 	if m := r.VLMModelConfig; m == nil {
 		return r.VLMCallCap == 0
+	}
+	if r.VLMUnresolvable {
+		return false
 	}
 	vlm := *r.VLMModelConfig
 	vlm.ModelType = ChatModelType

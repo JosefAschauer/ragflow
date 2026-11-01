@@ -18,7 +18,7 @@ PROFILE = "fork-python-v1"
 # and `doc_bulk_size` stay because `install_adapters` is called unchanged (it reads all three).
 REQUEST_FIELDS = ("schema", "request_id", "scope", "profile", "task", "collection", "model_config", "gateway_url",
                   "settings", "object_keys", "embedding_batch_size", "doc_bulk_size", "vision_model_config",
-                  "vlm_model_config", "vlm_call_cap", "vlm_dry_run", "parse_generation")
+                  "vlm_model_config", "vlm_call_cap", "vlm_unresolvable", "vlm_dry_run", "parse_generation")
 # The VLM slot: the chat slot's credential-free shape with model_type image2text (design Q6).
 VLM_MODEL_TYPE = "image2text"
 VLM_MODEL_REFUSED = (("api_key", "vlm_model_credential"), ("api_key_payload", "vlm_model_payload"), ("id", "vlm_model_id"))
@@ -42,6 +42,11 @@ def _read_vlm_config(request):
     whose ref is the dataset's `artifact_enrichment_vlm_model` picker (the id the fork resolves at
     artifact_enrichment.py:1035). Cloud mode needs its key before any work."""
     vlm = request["vlm_model_config"]
+    if type(request["vlm_unresolvable"]) is not bool:
+        raise BoundaryError("vlm_unresolvable")
+    if request["vlm_unresolvable"] and (vlm is not None or request["vlm_call_cap"] != 0):
+        # Go refused the lane's model (review r1 F1): no slot, no cap; the lookup fails inside the fork.
+        raise BoundaryError("vlm_unresolvable")
     if vlm is None:
         if request["vlm_call_cap"] > 0:
             raise BoundaryError("vlm_call_cap")
@@ -175,7 +180,7 @@ def check_inputs(request, executor, vision_rag):
             raise BoundaryError("vision_sparse_refused")
     lane = bool(vision_rag.artifact_enrichment_vlm_model_for_doc(pc, kb_pc)) and bool(
         vision_rag.is_artifact_enrichment_enabled_for_doc(pc, kb_pc))
-    if lane != (request["vlm_model_config"] is not None):
+    if lane != (request["vlm_model_config"] is not None or request["vlm_unresolvable"]):
         raise BoundaryError("vlm_inputs")
 
 
@@ -398,9 +403,24 @@ def embedding_lookup(request):
 def vlm_lookup(request):
     """`tenant_model_service.get_model_config_by_id` as `_resolve_adjudication_bundle` imports it at call time
     (artifact_enrichment.py:1035): exactly (this tenant, IMAGE2TEXT, the picker's id) → the credential-free
-    config with the chat key of the lab's mode; anything else is denied. With the lane off, every call is."""
+    config with the chat key of the lab's mode; anything else is denied. With the lane off, every call is. With
+    the lane's model unresolvable in Go (`vlm_unresolvable`), the exact lookup raises an ordinary exception, as the
+    fork's own lookup does for such rows: `_resolve_adjudication_bundle` catches it and the fork's lane fails only
+    when the document has candidates (artifact_enrichment.py:1157-1163)."""
     scope = request["scope"]
     vlm = request["vlm_model_config"]
+    if request["vlm_unresolvable"]:
+        picker = request["task"]["kb_parser_config"].get("artifact_enrichment_vlm_model")
+
+        def unresolvable(tenant_id, model_type, model_id):
+            if tenant_id != scope["tenant_id"]:
+                raise SideEffectDenied("tenant_scope")
+            if getattr(model_type, "value", model_type) != VLM_MODEL_TYPE:
+                raise SideEffectDenied("vlm_model_type")
+            if not isinstance(picker, str) or model_id != picker.strip():
+                raise SideEffectDenied("vlm_model_ref")
+            raise LookupError("the lane's model %s is not resolvable (Go refused its rows)" % model_id)
+        return unresolvable
     if vlm is None:
         def denied(*args, **kwargs):
             raise SideEffectDenied("vlm_model_ref")
@@ -641,7 +661,7 @@ class EnrichRun:
             outcome = "abandoned"
         elif self.document.stamp_version is not None and prog == 1.0:
             outcome = "done"
-        elif self.request["vlm_model_config"] is not None and self.document.stamp_version is None:
+        elif (self.request["vlm_model_config"] is not None or self.request["vlm_unresolvable"]) and self.document.stamp_version is None:
             outcome = "lane_failed"
         else:
             raise BoundaryError("outcome")

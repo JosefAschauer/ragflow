@@ -86,12 +86,14 @@ def crop_keys(rows):
     return [["kb", r["img_id"].split("-", 1)[1]] for r in rows if r.get("img_id")]
 
 
-def enrich_request(*, vlm=True, vision=False, dry_run=False, cap=10, chunks=None) -> dict[str, Any]:
+def enrich_request(*, vlm=True, vision=False, dry_run=False, cap=10, chunks=None, unresolvable=False) -> dict[str, Any]:
+    """`unresolvable`: the lane is on (the picker is set) but Go refused its model (review r1 F1): no slot, cap 0."""
     rows = chunks if chunks is not None else fixture_chunks()
     kb_parser_config: dict[str, Any] = dict(chunk_token_num=0, artifact_enrichment_enabled=True)
     parser_config: dict[str, Any] = dict(chunk_token_num=0)
-    if vlm:
+    if vlm or unresolvable:
         kb_parser_config["artifact_enrichment_vlm_model"] = VLM_REF
+    vlm = vlm and not unresolvable
     if vision:
         parser_config.update(enable_vision_rag=True, vision_retrieval_id=REF)
         kb_parser_config.update(enable_vision_rag=True, vision_retrieval_id=REF)
@@ -107,8 +109,8 @@ def enrich_request(*, vlm=True, vision=False, dry_run=False, cap=10, chunks=None
                 gateway_url="http://forkindex:18090", settings={"qdrant": dict(cb.QDRANT_TEXT_SPARSE)},
                 object_keys=crop_keys(rows), embedding_batch_size=16, doc_bulk_size=4,
                 vision_model_config=vision_config() if vision else None,
-                vlm_model_config=vlm_config() if vlm else None, vlm_call_cap=cap if vlm else 0, vlm_dry_run=dry_run,
-                parse_generation=GENERATION)
+                vlm_model_config=vlm_config() if vlm else None, vlm_call_cap=cap if vlm else 0, vlm_unresolvable=unresolvable,
+                vlm_dry_run=dry_run, parse_generation=GENERATION)
 
 
 def encode(value):
@@ -122,7 +124,7 @@ def encode(value):
 class RequestTests(unittest.TestCase):
     def test_admitted_shapes(self):
         for req in (enrich_request(), enrich_request(vlm=False), enrich_request(vision=True),
-                    enrich_request(dry_run=True), enrich_request(vlm=False, chunks=[])):
+                    enrich_request(dry_run=True), enrich_request(vlm=False, chunks=[]), enrich_request(unresolvable=True)):
             parsed = ce.read_enrich_request(encode(req))
             self.assertEqual(parsed["scope"]["doc_id"], "doc")
 
@@ -131,6 +133,7 @@ class RequestTests(unittest.TestCase):
             return {
                 "envelope_fields": [lambda r: r.pop("object_keys"), lambda r: r.pop("embedding_batch_size"),
                                     lambda r: r.pop("doc_bulk_size"), lambda r: r.pop("vlm_call_cap"),
+                                    lambda r: r.pop("vlm_unresolvable"),
                                     lambda r: r.pop("parse_generation"), lambda r: r.update(chunks=[]),
                                     lambda r: r.update(source=None)],
                 "schema_profile": [lambda r: r.update(schema="fork-index.v1"), lambda r: r.update(profile="x")],
@@ -163,6 +166,11 @@ class RequestTests(unittest.TestCase):
                                      lambda r: r["vlm_model_config"].update(max_tokens=-1), lambda r: r.update(vlm_model_config=[])],
                 "model_endpoint": [lambda r: r["vlm_model_config"].update(api_base="file:///etc/passwd")],
                 "vlm_dry_run": [lambda r: r.update(vlm_dry_run=1), lambda r: r.update(vlm_dry_run="false")],
+                # Review r1 F1: the marker is a bool, and only without a slot and a cap.
+                "vlm_unresolvable": [lambda r: r.update(vlm_unresolvable=1), lambda r: r.update(vlm_unresolvable=None),
+                                     lambda r: r.update(vlm_unresolvable=True),
+                                     lambda r: r.update(vlm_unresolvable=True, vlm_model_config=None),
+                                     lambda r: r.update(vlm_unresolvable=True, vlm_model_config=None, vlm_call_cap=1)],
                 "input_limit": [None],
             }
         for code, cases in mutations().items():
@@ -194,7 +202,16 @@ class RequestTests(unittest.TestCase):
     def test_request_fields_are_index_minus_chunks_and_source_plus_the_lane(self):
         self.assertEqual(set(ce.REQUEST_FIELDS),
                          set(ci.REQUEST_FIELDS) - {"chunks", "source", "chat_model_config"}
-                         | {"vlm_model_config", "vlm_call_cap", "vlm_dry_run", "parse_generation"})
+                         | {"vlm_model_config", "vlm_call_cap", "vlm_unresolvable", "vlm_dry_run", "parse_generation"})
+
+    def test_lane_unresolvable_golden(self):
+        """Review r1 F1: the shared golden of Go's request with the lane's model refused (also read by
+        internal/visioncanonical/enrich_test.go) is this builder's request and is admitted."""
+        golden = json.loads((Path(HERE) / "testdata" / "go_enrich_request_lane_unresolvable.json").read_text(encoding="utf-8"))
+        self.assertEqual(golden, enrich_request(unresolvable=True))
+        parsed = ce.read_enrich_request(encode(golden))
+        self.assertEqual((parsed["vlm_unresolvable"], parsed["vlm_model_config"], parsed["vlm_call_cap"]), (True, None, 0))
+        ce.check_inputs(parsed, *stub_fork(picker=VLM_REF))
 
 
 def stub_fork(*, vision_on=False, picker="", enabled=True, effective=None, sparse="off", sparse_model=None):
@@ -242,6 +259,10 @@ class CheckInputsTests(unittest.TestCase):
             ce.check_inputs(req, *stub_fork(picker=VLM_REF))
         ce.check_inputs(enrich_request(vlm=False), *stub_fork(picker=""))
         ce.check_inputs(enrich_request(vlm=True), *stub_fork(picker=VLM_REF))
+        # Review r1 F1: an unresolvable lane stands in for the slot, only while the gate is open.
+        ce.check_inputs(enrich_request(unresolvable=True), *stub_fork(picker=VLM_REF))
+        with self.assertRaisesRegex(c.BoundaryError, "^vlm_inputs$"):
+            ce.check_inputs(enrich_request(unresolvable=True), *stub_fork(picker=VLM_REF, enabled=False))
 
 
 class EndpointTests(unittest.TestCase):
@@ -527,6 +548,17 @@ class LookupTests(unittest.TestCase):
                 call()
         with self.assertRaisesRegex(BaseException, "^vlm_model_ref$"):
             ce.vlm_lookup(enrich_request(vlm=False))("tenant", "image2text", VLM_REF)
+        # Review r1 F1: the lane's model unresolvable in Go: the exact lookup raises an ordinary exception (the
+        # fork's `except Exception` in _resolve_adjudication_bundle catches it); any other lookup is still denied.
+        unresolvable = ce.vlm_lookup(enrich_request(unresolvable=True))
+        with self.assertRaises(Exception) as raised:
+            unresolvable("tenant", SimpleNamespace(value="image2text"), VLM_REF)
+        self.assertIs(type(raised.exception), LookupError)
+        for call, code in ((lambda: unresolvable("other", "image2text", VLM_REF), "tenant_scope"),
+                           (lambda: unresolvable("tenant", "chat", VLM_REF), "vlm_model_type"),
+                           (lambda: unresolvable("tenant", "image2text", "other"), "vlm_model_ref")):
+            with self.subTest(code=code), self.assertRaisesRegex(c.SideEffectDenied, f"^{code}$"):
+                call()
 
 
 class DecisionStoreTests(unittest.TestCase):
@@ -1237,13 +1269,15 @@ class LabEnrichTests(unittest.TestCase):
         no_ordinals = fixture_chunks(ordinals=False, stale_stamp=False)
         marker_rows = fixture_chunks(heading_marker=True)
         tables = table_rows()
+        no_pairs = fixture_chunks(pairs=0)
         vision_req = enrich_request(vlm=False, vision=True, chunks=tables)
         off_slot = enrich_request(vlm=False, vision=True)
         off_slot["task"]["parser_config"].pop("enable_vision_rag")
         off_slot["task"]["kb_parser_config"].pop("enable_vision_rag")
         lane_missing = enrich_request(vlm=False)
         lane_missing["task"]["kb_parser_config"]["artifact_enrichment_vlm_model"] = VLM_REF
-        scripts = {name: merge_all for name in ("happy", "lease_lost", "abandon_before_gc", "cap3", "reuse", "control", "stamped0", "vision_lane")}
+        scripts = {name: merge_all for name in ("happy", "lease_lost", "abandon_before_gc", "cap3", "reuse", "control", "stamped0", "vision_lane",
+                                                "unresolvable", "unresolvable_none", "cap0")}
         scripts["error2"] = error_on_second
         cls.chat = FakeChat(scripts)
         runs = [
@@ -1264,6 +1298,10 @@ class LabEnrichTests(unittest.TestCase):
             spec("lane_missing", with_chunks(lane_missing, rows)),
             spec("wrong_generation", with_chunks(enrich_request(), rows), served_generation="log-2"),
             spec("version_stale", with_chunks(enrich_request(vlm=False), rows), version_status=409),
+            # Review r1 F1: Go refused the lane's model; with candidates / without; and a resolvable lane under cap 0.
+            spec("unresolvable", with_chunks(enrich_request(unresolvable=True), rows), extra_points=stale),
+            spec("unresolvable_none", with_chunks(enrich_request(unresolvable=True, chunks=no_pairs), no_pairs)),
+            spec("cap0", with_chunks(enrich_request(cap=0), rows)),
         ]
         with FakeEmbed() as embed, cls.chat as chat:
             cls.runs = run_lab(runs, chat, embed)
@@ -1471,6 +1509,39 @@ class LabEnrichTests(unittest.TestCase):
         run, log = self.run_("version_stale")
         self.assertEqual(run["error"][2], "document_stale")
         self.assertEqual(log["version"], [run["expected_version"]])
+
+    def test_a_lane_model_refused_in_go_still_writes_the_deterministic_groups(self):
+        # Review r1 F1: the fork's lookup fails inside the fork (`_resolve_adjudication_bundle` → None), its lane
+        # raises ResidualVlmLaneError(unresolvable_model) only because candidates exist: the paragraph group is
+        # written and the stale group collected, no model call, no stamp.
+        run, log = self.run_("unresolvable")
+        self.assertIsNone(run["error"], run["error"])
+        out = run["outcome"]
+        self.assertEqual(out["outcome"], "lane_failed")
+        self.assertEqual(out["stats"]["vlm"], {"calls": 0, "reused": 0, "errors": 0, "stopped_at_cap": False, "candidates": 5})
+        self.assertEqual((out["stats"]["groups"], out["stats"]["vlm_groups"], out["stats"]["ordinary_written"], out["stats"]["gc_removed"]),
+                         (1, 0, 1, 1))
+        self.assertEqual((len(self.chat.of("unresolvable")), log["version"], log["decision_get"], log["decision_put"]), (0, [], [], []))
+        self.assertIn("unresolvable_model", out["progress_msg"])
+
+    def test_a_lane_model_refused_in_go_without_candidates_stamps(self):
+        # Review r1 F1: no candidates, so the fork never resolves the model and stamps, as it does.
+        run, log = self.run_("unresolvable_none")
+        self.assertIsNone(run["error"], run["error"])
+        out = run["outcome"]
+        self.assertEqual(out["outcome"], "done")
+        self.assertEqual(out["stamp_version"], run["expected_version"])
+        self.assertEqual(log["version"], [run["expected_version"]])
+        self.assertEqual(out["stats"]["vlm"], {"calls": 0, "reused": 0, "errors": 0, "stopped_at_cap": False, "candidates": 0})
+        self.assertEqual(len(self.chat.of("unresolvable_none")), 0)
+
+    def test_cap_zero_makes_no_call(self):
+        run, log = self.run_("cap0")
+        self.assertIsNone(run["error"], run["error"])
+        out = run["outcome"]
+        self.assertEqual(out["outcome"], "lane_failed")
+        self.assertEqual(out["stats"]["vlm"], {"calls": 0, "reused": 0, "errors": 0, "stopped_at_cap": True, "candidates": 5})
+        self.assertEqual((len(self.chat.of("cap0")), log["version"]), (0, []))
 
     def test_embedding_endpoint_served_the_probe_and_the_writers(self):
         # `_bind_embedding_model` probes with ["ok"] before every ordinary writer call; no run encoded without it.

@@ -8,7 +8,10 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
+import { useFetchKnowledgeBaseConfiguration } from '@/hooks/use-knowledge-request';
 import { IDocumentInfo } from '@/interfaces/database/document';
+import { RunRefusalNote } from '@/pages/dataset/setting/fork-profile/components/run-refusal-note';
+import { refusesArtifactHeadingPrefix } from '@/pages/dataset/setting/fork-profile/run-refusals';
 import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { EnrichmentOverrideSubmit } from './use-enrichment-override';
@@ -45,6 +48,7 @@ export function EnrichmentOverrideDialog({
   onOk,
 }: EnrichmentOverrideDialogProps) {
   const { t } = useTranslation();
+  const { data: knowledgeDetails } = useFetchKnowledgeBaseConfiguration();
   const pc = record.parser_config || {};
 
   const [enabled, setEnabled] = useState<ToggleState>(
@@ -61,6 +65,17 @@ export function EnrichmentOverrideDialog({
       { label: t('knowledgeConfiguration.enrichmentDisabled'), value: OFF },
     ],
     [t],
+  );
+
+  // The document's effective state of each toggle: its own override, else the
+  // dataset's flag. The parse run refuses the heading prefix while enrichment
+  // is on.
+  const datasetConfig = knowledgeDetails?.fork_parser_config;
+  const effective = (state: ToggleState, datasetValue: unknown) =>
+    state === INHERIT ? datasetValue : state === ON;
+  const headingPrefixRefused = refusesArtifactHeadingPrefix(
+    effective(enabled, datasetConfig?.artifact_enrichment_enabled),
+    effective(heading, datasetConfig?.artifact_heading_prefix_enabled),
   );
 
   const handleSave = useCallback(() => {
@@ -108,6 +123,10 @@ export function EnrichmentOverrideDialog({
               value={heading}
               onChange={(value) => setHeading(value as ToggleState)}
               options={toggleOptions}
+            />
+            <RunRefusalNote
+              code="artifact_heading_prefix"
+              shown={headingPrefixRefused}
             />
           </div>
         </div>

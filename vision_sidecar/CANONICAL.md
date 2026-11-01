@@ -328,10 +328,20 @@ Go gateway's `Enrichment` attempt, which admits exactly the fork's enrichment wr
   `kb_parser_config.artifact_enrichment_vlm_model` verbatim (the `tenant_model` id the fork resolves at
   `artifact_enrichment.py:1035`; `vlm_model_ref` otherwise). Present exactly when the handler's lane gate is open
   (`artifact_enrichment_vlm_model_for_doc` non-empty and `is_artifact_enrichment_enabled_for_doc`,
-  `task_handler.py:763`; `vlm_inputs` otherwise, checked inside `enrich` before any installer). Cloud mode requires the
+  `task_handler.py:763`) and Go resolved the model; slot or `vlm_unresolvable` stand for the open gate
+  (`vlm_inputs` otherwise, checked inside `enrich` before any installer). Cloud mode requires the
   chat key secret before any work (`chat_model_key`), stub mode sends the placeholder.
 - `vlm_call_cap`: an integer `>= 0`, the per-run cap on real VLM calls (Q6); a positive cap without a lane is
   `vlm_call_cap`.
+- `vlm_unresolvable` (review r1 F1): a boolean; `true` when the lane's gate is open but Go refused the dataset's model
+  from its rows (no `tenant_model` row, disabled or unsupported, no image2text bit, another tenant's provider, an
+  `api_key_payload` key, a missing provider or instance row: what makes the fork's `get_model_config_by_id` raise).
+  It requires `vlm_model_config` null and `vlm_call_cap` 0 (`vlm_unresolvable` otherwise). The exact lookup
+  (this tenant, IMAGE2TEXT, the picker's id) then raises a `LookupError` inside the fork, so
+  `_resolve_adjudication_bundle` returns None and the fork's own code fails the lane only when the document has
+  abstain candidates (`artifact_enrichment.py:1157-1163`; the deterministic groups are still written, no stamp);
+  a document without candidates stamps. Golden: `testdata/go_enrich_request_lane_unresolvable.json`, read by
+  `test_canonical_enrich.py` and `internal/visioncanonical/enrich_test.go`.
 - `vlm_dry_run`: a boolean. `parse_generation`: an identifier, the parse generation the gateway serves as the
   document's `process_begin_at`; a served value that differs ends the process (`generation_scope`).
 
