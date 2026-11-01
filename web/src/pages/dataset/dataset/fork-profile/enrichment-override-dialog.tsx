@@ -67,12 +67,19 @@ export function EnrichmentOverrideDialog({
     [t],
   );
 
-  // The document's effective state of each toggle: its own override, else the
-  // dataset's flag. The parse run refuses the heading prefix while enrichment
-  // is on.
+  // The document's effective state of each toggle, as the fork decides it: a
+  // document Off wins, else a dataset value set, else the document's own
+  // override. The parse run refuses the heading prefix while enrichment is on.
   const datasetConfig = knowledgeDetails?.fork_parser_config;
-  const effective = (state: ToggleState, datasetValue: unknown) =>
-    state === INHERIT ? datasetValue : state === ON;
+  const effective = (state: ToggleState, datasetValue: unknown) => {
+    if (state === OFF) {
+      return false;
+    }
+    if (datasetValue !== undefined && datasetValue !== null) {
+      return !!datasetValue;
+    }
+    return state === ON;
+  };
   const headingPrefixRefused = refusesArtifactHeadingPrefix(
     effective(enabled, datasetConfig?.artifact_enrichment_enabled),
     effective(heading, datasetConfig?.artifact_heading_prefix_enabled),

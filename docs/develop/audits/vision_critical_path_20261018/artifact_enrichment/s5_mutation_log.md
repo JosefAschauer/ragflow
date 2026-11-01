@@ -393,3 +393,20 @@ Remaining risk (r1): the Go-side refusal set is the fork's raise set as the orac
 lab's own stricter refusals (joined tenants, `api_key_payload`), which now also take the fork's "unresolvable model"
 path rather than aborting; a resolved config disagreeing with its reference is a plain retryable setup error (a Go
 invariant, unreachable with the shared resolver). Not verified: any real run (A1/A2), the new SQL paths on MySQL.
+
+## Review r2 (codex gpt-6-astra, cap reached)
+
+One finding, Low, display only, a regression of the F3 fix: `enrichment-override-dialog.tsx` `effective()` let a
+document On beat an explicit dataset value. Fork precedence for both flags (`vision_rag.py:169-176`, `:251-256`): a
+document False wins, else a set dataset value decides, else the document value. Fixed by the main agent; jest cell
+"E2: a document ON does not override an explicit dataset enrichment OFF". Mutant (dataset value consulted only on
+INHERIT) → that cell red, 1 failed / 20 passed; restored → 21/21. Web: 3 suites 30 passed (`--runInBand`), oxlint and
+oxfmt clean on both files. F1/F2 verified clean by r2.
+
+Remaining risk (operator decides at merge):
+- PRE-EXISTING: any `lane_failed` with errors 0 and not capped is labelled `unresolvable_model` (label only; neither
+  cause is re-published).
+- PRE-EXISTING: the lane gate is enforced only by the sidecar's `check_inputs`.
+- PRE-EXISTING lab deviations (joined tenants, `api_key_payload`, legacy tenant_llm ids) now take the fork's
+  unresolvable path instead of aborting.
+- UNVERIFIED: MySQL (SQLite only), a real lane call (A1/A2); reviewers did not re-run Go/lab/jest (the implementer did).

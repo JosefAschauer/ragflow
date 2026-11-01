@@ -469,6 +469,34 @@ describe('enrichment override through the documents table', () => {
     ).toBeNull();
   });
 
+  it('E2: a document ON does not override an explicit dataset enrichment OFF', async () => {
+    renderTable(
+      {
+        ...forkDetail,
+        fork_parser_config: {
+          artifact_enrichment_enabled: false,
+          artifact_heading_prefix_enabled: true,
+        },
+      },
+      {
+        ...baseDocument,
+        parser_config: {
+          artifact_enrichment_enabled: true,
+          artifact_heading_prefix_enabled: true,
+        },
+      },
+    );
+    await waitForDetail();
+    fireEvent.click(await screen.findByTestId('document-enrichment-override'));
+    const modal = await screen.findByTestId('enrichment-override-modal');
+
+    expect(
+      within(modal).queryByTestId(
+        'ds-settings-run-refusal-artifact_heading_prefix',
+      ),
+    ).toBeNull();
+  });
+
   it('E3: a dataset without fork_profile has no override entry', async () => {
     const detail = omit(forkDetail, 'fork_profile');
     renderTable(detail, baseDocument);
