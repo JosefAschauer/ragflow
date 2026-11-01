@@ -508,11 +508,11 @@ Driver as above (`mut/r1.json`, `mut/r1b.json`); each run the touched package(s)
 | R1-17 (F8) | every re-queue treated as a retry | `/capped, cap raised`, `TestEnrichmentSweepRowFollowsTheRules/capped, cap raised (P61 b)` |
 | R1-18 (OB) | no object-count check | `TestProcessSidecarEnrichNamesTheObjectBound` |
 | R1-19 (SC') | the unpublished kind without its progress condition | `TestEnrichmentSweepCandidatesSelectByVerdict` (the unpublished abandoned -1 row) |
-| R1-20 (SC') | the capped kind's LIKE accepts any lane cause | **survived, equivalent by construction**: the pattern is a pre-filter; `sweepEligible` re-checks `cappedBelow`, so a lane-error row is read but never a candidate (it only spends page budget). The old G4-2 pinned the pattern when it was the only filter |
+| R1-20 (SC') | the capped kind's LIKE accepts any lane cause | **survived, not equivalent** (corrected after review r2 #3): the per-row outcome is the same (`sweepEligible` re-checks `cappedBelow`), but the pass is not: with ≥ 1000 lane-error rows ahead of an eligible capped row the code finds it on pass 1, the mutant on pass 2. Unpinned latency difference, recorded |
 
 Group mutants G4-1 and G4-2 targeted the old single-query selection, which no longer exists; R1-19 and R1-20 are
 their counterparts. Counting: R1-2 is a build failure and proves nothing (replaced by R1-2b, not counted); the valid
-r1 mutants are R1-1, R1-2b, R1-3..R1-8, R1-10..R1-20 = 19, of which 18 killed and 1 equivalent (R1-20). G3-P58a
+r1 mutants are R1-1, R1-2b, R1-3..R1-8, R1-10..R1-20 = 19, of which 18 killed and 1 survived, not equivalent (R1-20, see the row; corrected after review r2). G3-P58a
 belongs to the original 64, now 64/64 killed. Totals: 83 mutants, 82 killed, 1 equivalent.
 
 ### Test-run summaries (r1)
@@ -524,3 +524,29 @@ belongs to the original 64, now 64/64 killed. Totals: 83 mutants, 82 killed, 1 e
 - Narrow re-run `forkrun`: ok. `-v` run of the new pins (forkrun + service): every new test and subtest PASS, the F5
   classify case among them.
 - Full brief package list after the fixes: 53 packages ok, 0 FAIL, exit 0 (scratchpad `r1full.log`).
+
+## Review r2 fixes (main agent, 2026-11-01)
+
+Review r2 (codex gpt-6.1-sol + reviewer verification, scratchpad `s4_review_r2.md`): SHIP WITH FIXES; F1–F8 closed.
+Two regressions of the r1 fixes, both verified by the main agent in `enrichment.go`, fixed here (cap reached: no
+round 3; remaining risk below).
+
+Impact: `SweepCandidates` ← `sweepForkEnrichment` + tests; `SweepRow` ← `sweepEnrichmentRow` + tests (unchanged
+callers since r1).
+
+| # | Fix | Pin | Mutant | Red |
+|---|---|---|---|---|
+| r2 #1 | a stale published progress-0 row is re-sent with `retry_count` unchanged and never exhausted (its wake-up may still wait behind a backlog; the lease proves no handler, not an empty queue); a stale `0.01` row keeps retry + exhausted | `TestEnrichmentSweepRequeuesAStaleRow/stale queued row, re-sent without a retry`, `/stale queued row at the retry max, re-sent` | `staleClaimed := stale` (every stale row a retry) | both subtests FAIL |
+| r2 #2 | the cursor resets to "" only when every row of the short page was examined; a batch filled inside a page resumes after the last examined row | `TestEnrichmentSweepCandidatesReachTheEligibleRows/a batch filled inside a short page resumes after it` | `if false && examined < len(rows)` (old reset) | FAIL |
+| r2 #3 | log: R1-20 is a non-equivalent survivor (pass latency), corrected above | — | — | — |
+
+Runs: `-v` forkrun `TestEnrichment*`: ok, the three new subtests PASS (scratchpad `r2fix_narrow.log`); mutants
+`mut/r2/m1.log`, `mut/r2/m2.log` rc=1 with the named subtests FAIL; full brief package list: see the commit message.
+
+Remaining risk for the operator's merge decision (S4 overall):
+- REGRESSION (S4, recorded, design §7): F6 lost backfill (no later catch vs the fork's settle re-sweep; recovery
+  re-parse); `vlm_model_ref` residual (dataset pick changed between create and claim); F9 PATCH synchronous plan
+  inside WriteTimeout, unbounded concurrent plan children; deviation 9 deterministic setup failures burn 3 retries;
+  R1-20 latency; cursor revisit delay for rows left on a busy lease once a kind holds > 1000 rows.
+- PRE-EXISTING: broker `MaxDeliver` 16 on a `0.01` row (now recovered by the stale rule).
+- Not verified: the new SQL on MySQL (unit tier is SQLite); any real `fork-enrich.v1` run (A1 is first).

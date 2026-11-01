@@ -711,6 +711,31 @@ func TestEnrichmentSweepCandidatesReachTheEligibleRows(t *testing.T) {
 			t.Fatalf("second pass %v, cursor %q; want the row and the cursor wrapped", ids, cursor[sweepCapped])
 		}
 	})
+	t.Run("a batch filled inside a short page resumes after it", func(t *testing.T) {
+		// Review r2 #2: 30 rows at the cap, then 110 below it. The batch fills
+		// at the 30th row of the 40-row second page; the next pass must start
+		// after that row, not over from the first.
+		db := sweepDB(t, common.COMPLETED)
+		var rows []*entity.Task
+		for i := 0; i < 30; i++ {
+			rows = append(rows, enrichmentRowOf("doc-1", fmt.Sprintf("a%03d", i), -1, capped(3)))
+		}
+		for i := 0; i < 110; i++ {
+			rows = append(rows, enrichmentRowOf("doc-1", fmt.Sprintf("e%03d", i), -1, capped(2)))
+		}
+		if err := db.CreateInBatches(rows, 200).Error; err != nil {
+			t.Fatal(err)
+		}
+		cursor := EnrichmentSweepCursor{}
+		er := EnrichmentRows{DB: db}
+		if ids := candidateIDs(t, er, 3, cursor); len(ids) != EnrichmentSweepBatch || cursor[sweepCapped] != "e099" {
+			t.Fatalf("first pass %d rows, cursor %q; want %d and the cursor at e099", len(ids), cursor[sweepCapped], EnrichmentSweepBatch)
+		}
+		ids := candidateIDs(t, er, 3, cursor)
+		if len(ids) != 10 || ids[0] != "e100" || ids[9] != "e109" || cursor[sweepCapped] != "" {
+			t.Fatalf("second pass %v, cursor %q; want e100..e109 and the cursor wrapped", ids, cursor[sweepCapped])
+		}
+	})
 }
 
 // TestEnrichmentSupersedeEndsTheGenerationsFailedRows pins F3 of review r1: a
@@ -781,7 +806,9 @@ func TestEnrichmentSweepRequeuesAStaleRow(t *testing.T) {
 		causeTo    string
 	}{
 		{"stale claimed row, first retry", "", 0.01, 0, EnrichmentRequeued, 1, 0, 1, ""},
-		{"stale queued row, third retry", "", 0, 2, EnrichmentRequeued, 1, 0, 3, ""},
+		// Review r2 #1: a queued row's re-send is a duplicate wake-up, never a retry.
+		{"stale queued row, re-sent without a retry", "", 0, 2, EnrichmentRequeued, 1, 0, 2, ""},
+		{"stale queued row at the retry max, re-sent", "", 0, 3, EnrichmentRequeued, 1, 0, 3, ""},
 		{"stale claimed row, exhausted", "", 0.01, 3, EnrichmentExhaustedRow, 0, -1, 3, EnrichmentExhausted},
 		{"stale claimed row, reparsed", "gen-2", 0.01, 0, EnrichmentAbandonedRow, 0, -1, 0, EnrichmentAbandoned},
 	}

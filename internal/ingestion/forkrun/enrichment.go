@@ -481,8 +481,9 @@ func (r EnrichmentRows) SweepCandidates(ctx context.Context, configuredCap int, 
 				Order("id").Limit(EnrichmentSweepBatch).Find(&rows).Error; err != nil {
 				return nil, err
 			}
+			examined := 0
 			for i := 0; i < len(rows) && eligible < EnrichmentSweepBatch; i++ {
-				after = rows[i].ID
+				after, examined = rows[i].ID, i+1
 				ok, err := r.sweepEligible(ctx, kind.name, &rows[i], configuredCap)
 				if err != nil {
 					return nil, err
@@ -492,6 +493,10 @@ func (r EnrichmentRows) SweepCandidates(ctx context.Context, configuredCap int, 
 					out = append(out, EnrichmentCandidate{ID: rows[i].ID, DocID: rows[i].DocID})
 					eligible++
 				}
+			}
+			if examined < len(rows) {
+				// The batch filled inside this page: resume after the last examined row.
+				break
 			}
 			if len(rows) < EnrichmentSweepBatch {
 				after = ""
@@ -576,6 +581,11 @@ func (r EnrichmentRows) SweepRow(ctx context.Context, publisher TaskPublisher, i
 	retryable := row.Progress == -1 && v.Cause == EnrichmentRetryable
 	raised := row.Progress == -1 && cappedBelow(v, configuredCap)
 	stale := v.Published && row.Progress >= 0 && row.Progress < 1 && staleRow(row, time.Now())
+	// A stale claimed row had a handler that never finished it: a retry. A
+	// stale queued row may still have its wake-up waiting behind a long queue
+	// (the lease proves no handler, not an empty queue): its re-send is a
+	// harmless duplicate and never a retry, so a backlog cannot exhaust it.
+	staleClaimed := stale && row.Progress > 0
 	if !retryable && !raised && !stale {
 		return EnrichmentLeft, nil
 	}
@@ -592,12 +602,12 @@ func (r EnrichmentRows) SweepRow(ctx context.Context, publisher TaskPublisher, i
 			EnrichmentSuperseded, nil, 0)
 	case retryable && row.RetryCount >= MaxEnrichmentRetries:
 		return EnrichmentExhaustedRow, writeTerminal(db, id, v, -1, "retries exhausted: "+stringValue(row.ProgressMsg), EnrichmentExhausted, nil, 0)
-	case stale && row.RetryCount >= MaxEnrichmentRetries:
+	case staleClaimed && row.RetryCount >= MaxEnrichmentRetries:
 		return EnrichmentExhaustedRow, writeTerminal(db, id, v, -1, fmt.Sprintf("retries exhausted: no handler finished the row (left at %v)",
 			row.Progress), EnrichmentExhausted, nil, 0)
 	}
 	retries, msg, from := row.RetryCount, fmt.Sprintf("re-queued: the call cap is now %d", configuredCap), "progress = -1"
-	if retryable || stale {
+	if retryable || staleClaimed {
 		generation, err := r.settingsGenerationOf(ctx, row.DocID)
 		if err != nil {
 			return "", err
@@ -605,9 +615,12 @@ func (r EnrichmentRows) SweepRow(ctx context.Context, publisher TaskPublisher, i
 		v.SettingsGeneration = generation
 		retries, msg = row.RetryCount+1, fmt.Sprintf("re-queued: retry %d of %d", row.RetryCount+1, MaxEnrichmentRetries)
 	}
-	if stale {
+	switch {
+	case staleClaimed:
 		msg, from = fmt.Sprintf("re-queued: no handler finished the row within %s; retry %d of %d", EnrichmentStaleAfter, retries,
 			MaxEnrichmentRetries), "progress >= 0 AND progress < 1"
+	case stale:
+		msg, from = fmt.Sprintf("re-sent: the row waited %s without a claim", EnrichmentStaleAfter), "progress = 0"
 	}
 	if err := publisher.PublishTaskMessage(common.TaskSubject, common.TaskMessage{TaskID: id, TaskType: common.TaskTypeForkEnrichment}); err != nil {
 		return "", fmt.Errorf("publish enrichment row %s: %w", id, err)

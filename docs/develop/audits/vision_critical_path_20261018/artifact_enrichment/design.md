@@ -521,8 +521,11 @@ The fork re-queues at every settle poll with no backoff and no cap (`_resweep_ar
   sweep takes one only when its `update_time` is older than the enrichment budget (3 h) + 15 min (amended after S4
   review r1, F2: a broker that gave up its redeliveries left such a row with no message): under `HoldRunLease`
   (the handler holds that lease from its claim to its terminal write, so holding it proves no live handler) it
-  re-reads the row and, still stale, sets progress 0, `retry_count + 1`, re-publishes; at the retry max the row ends
-  `cause exhausted` with the warning. Batch (amended after S4 review r1, F1): per kind (unpublished, retryable,
+  re-reads the row and, still stale: a `0.01` row (a handler claimed it and never finished) is set to progress 0 with
+  `retry_count + 1` and re-published, and at the retry max ends `cause exhausted` with the warning; a `0` row is only
+  re-sent, `retry_count` unchanged and never exhausted (amended after S4 review r2 #1: the lease proves no live
+  handler, not an empty queue, so its wake-up may still be waiting behind a backlog and the re-send is a harmless
+  duplicate). Batch (amended after S4 review r1, F1): per kind (unpublished, retryable,
   capped, stale), keyset pages of 100 in id order from a per-kind cursor kept across passes, each row's verdict
   decoded and the rule above applied before any lease is taken (an unpublished row of a running parse and a capped
   row at the configured cap are not candidates), stopping at 100 eligible rows (the fork's resweep batch,
