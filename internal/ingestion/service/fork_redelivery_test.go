@@ -25,7 +25,8 @@ import (
 // overrides the planned ranges (a non-nil empty slice plans none) and credit
 // makes the document a TOC document: every range's index step reports the TOC
 // chunk and credit the fork's insert_toc_chunk makes (+1 chunk, 0 tokens).
-// enrichment is the plan's enrichment verdict; onIndex runs in every index step.
+// enrichment is the plan's enrichment verdict; onIndex runs in every index
+// step and onPlan in every plan call, before it answers.
 type redeliverySidecar struct {
 	canonical  *visioncanonical.Result
 	planned    int
@@ -33,10 +34,14 @@ type redeliverySidecar struct {
 	credit     bool
 	enrichment visioncanonical.PlanEnrichment
 	onIndex    func()
+	onPlan     func(ctx context.Context)
 }
 
-func (s *redeliverySidecar) Plan(context.Context, visioncanonical.PlanRequest) (*visioncanonical.PlanResult, error) {
+func (s *redeliverySidecar) Plan(ctx context.Context, _ visioncanonical.PlanRequest) (*visioncanonical.PlanResult, error) {
 	s.planned++
+	if s.onPlan != nil {
+		s.onPlan(ctx)
+	}
 	ranges := s.ranges
 	if ranges == nil {
 		ranges = []visioncanonical.PlanRange{{FromPage: 0, ToPage: 12, Digest: "0123456789abcdef"}, {FromPage: 12, ToPage: 20, Digest: "fedcba9876543210"}}
