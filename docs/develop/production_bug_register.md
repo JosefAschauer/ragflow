@@ -1284,7 +1284,9 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     `visual_graph_*` keys `.nullish()`; the `superRefine` still requires a model when vision is on. Pin: parse a
     vision-off config with those keys null.
   - **Comparison:** none.
-  - **Production status:** open.
+  - **Production status:** fixed in the fork, not deployed (fork `f5a483cda`, invariant 214, with RC-37/38): every
+    schema key whose backend `ParserConfig` field is `| None` is `nullish()` (24 keys, incl. `vision_sparse_model_id`
+    and the `table_column_*` keys), not only the lab's set.
 - **RC-37 (code-read 2026-10-29 in the lab's D24 slice B enumeration; same code in production, latent: 0 of 18 active
   production chats hold an affected key; not fixed):** a chat settings save from the web deletes every stored
   `llm_setting` key the form schema does not declare.
@@ -1306,7 +1308,14 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     schema, or have `update_chat` merge `llm_setting` over the stored map as PATCH does. Pin: save a chat whose stored
     `llm_setting` holds `rerank_window` and assert the PUT body (or the stored row) keeps it.
   - **Comparison:** the lab drops more (every vision key) until slice B lands.
-  - **Production status:** open (latent).
+  - **Production status:** fixed in the fork, not deployed (fork `f5a483cda`, invariant 214). The operator's choice
+    "PUT merges" is kept and extended: the web switches are key-presence (`setLLMSettingEnabledValues`), so a plain
+    merge could not turn a parameter off. Rules: a submitted null removes a key and the web sends null for a
+    switched-off variable; a model pair the PUT carries replaces the stored pair whole; a submitted value drops a
+    stored `<key>_enabled`. PATCH (the SDK) is unchanged. **Deploy order:** API restart first, then the web build,
+    then a hard reload of open tabs; never the full rebase gate before the restart (it builds the web).
+  - **Lab:** slice B must keep the same wire rules (null removes; pair replaced whole) if the lab web keeps
+    key-presence switches.
 - **RC-38 (code-read and probed 2026-10-29 in the lab's D24 slice B design; production, 1 text-only chat affected;
   not fixed in production, avoided in the lab):** the chat API fills `rerank_blend_alpha: 0.7` on create and on every
   read, so the modality-aware default (inv-36: 0.7 vision, 1.0 text-only) never applies to a chat created or saved
@@ -1330,7 +1339,9 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     (at least text-only chats such as "Tarot"; the vision chats get 0.7 from the default anyway). Pin: create a chat
     without alpha and assert the stored and answered `llm_setting` has no `rerank_blend_alpha`.
   - **Comparison:** none.
-  - **Production status:** open.
+  - **Production status:** fixed in the fork, not deployed (fork `f5a483cda`, invariant 214). Production step after
+    the restart (operator OK, decided 2026-10-30): clear Tarot's 0.7 with PUT `{llm_setting: {rerank_blend_alpha:
+    null}}` through the API (null removes), GET before and after.
 - **RC-39 (observed 2026-10-29 during the inv-208 re-parses; production; not fixed):** the parse executor keeps
   Docling's layout models on the shared GPU after use, which leaves the vision encoder too little VRAM for a large
   page.
