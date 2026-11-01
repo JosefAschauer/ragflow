@@ -1448,17 +1448,38 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     `max_calls`. The resweep (`document_service.py` ~1997-2000, "deliberately no … hard retry cap") re-runs the whole
     lane each pass. A dead or failing endpoint therefore costs one paid call per candidate per run, again on every
     resweep and redelivery.
-  - **Fix:** stop the lane after the first `error` decision; the remaining candidates become `error` without a call.
-    Bound the real calls per run by a configured cap (the lab's design D26: count only cache misses).
-  - **Lab:** handled. The sidecar wrapper `bounded_adjudicator` (`vision_sidecar/canonical_enrich.py`) adds both, with
-    `fork_sidecar.enrichment_vlm_call_cap` (pins P41/P42).
+  - **Solution:**
+    1. In the loop of `adjudicate_abstain_candidates`, keep a `stopped` flag. After the first `error` decision every
+       further candidate that misses the decision store is recorded as `error` without calling
+       `_adjudicate_candidate`. A store hit is still reused, since it costs nothing.
+    2. Replace the positional `max_calls` with a bound on real calls (store misses), read from a setting
+       `ARTIFACT_ENRICHMENT_VLM_CALL_CAP` (`common/constants.py`; 0 = unbounded, so behaviour is unchanged until the
+       operator sets it). When the bound is reached, the remaining misses are `error` without a call, with
+       `stats["stopped_at_cap"] = True`. Overflow handling is RC-47.
+    3. The existing tail stays: `stats["error"] > 0` raises `ResidualVlmLaneError`, the handler keeps the settled
+       merges, writes the groups, ends -1 and does not stamp (`task_handler.py` ~896-902). The resweep re-asks only
+       the misses (invariant 153e).
+    - Pins (5-candidate fixture, scripted `_adjudicate_candidate`): candidate 2 returns `error` → 2 calls, 3 `error`,
+      raise; cap 3, all `merge` → 3 calls, `stopped_at_cap`, raise, no stamp; 2 store hits + cap 1 → 1 call, 2 reused.
+      Mutants: no break after `error`; count store hits against the cap; cap off by one.
+    - The lab's tested shape is `bounded_adjudicator` in `vision_sidecar/canonical_enrich.py` (pins P41–P43 in
+      `test_canonical_enrich.py`); port that logic into the fork function rather than wrapping it.
+  - **Production steps after the fix:** restart (operator OK). Set the cap only after a dry estimate of the candidate
+    counts. No data migration.
+  - **Lab:** handled by the wrapper with `fork_sidecar.enrichment_vlm_call_cap`. After the fork fix is re-vendored,
+    remove the wrapper and pass the lab config into the fork's setting (one path).
 - **RC-47 (code-read 2026-11-01; production; latent):** the same function's `max_calls` overflow is silent. Candidates
   past the cap count as `overflow`, never as `error`, so no `ResidualVlmLaneError` is raised and the version is
   stamped. The skipped candidates are never adjudicated again.
   - **Reach:** not reached today. The only production caller (`task_handler.py` ~768-771) passes no `max_calls`.
     It becomes live the moment anyone sets `max_calls` as the RC-46 fix: fix both together.
-  - **Fix:** an overflow is a lane failure (no stamp), like `error`.
-  - **Lab:** handled (the wrapper replaces `max_calls`; control `test_control_the_forks_max_calls_truncates_silently`).
+  - **Solution:** remove the positional `max_calls` parameter together with RC-46 step 2 (its only use is this
+    overflow branch), so no caller can truncate silently. If a positional bound is kept for the P2-4b eval snapshot, an
+    overflowed candidate counts into `stats["error"]` (lane failure, no stamp), never into a separate `overflow` bucket.
+    - Pin: 5 candidates, bound 3 → `ResidualVlmLaneError`, no stamp. Mutant: count overflow outside `error`. The lab's
+      control `test_control_the_forks_max_calls_truncates_silently` flips to the failing shape and becomes the pin.
+  - **Production steps after the fix:** none beyond the RC-46 restart.
+  - **Lab:** handled (the wrapper does not use `max_calls`).
 - **RC-48 (code-read 2026-11-01; production; not fixed; stall inferred from code, not observed):** the enrichment
   auto-queue inserts the `task` row (progress 0.0), then enqueues to Redis, and swallows a failed enqueue
   ("auto-queue failed (non-fatal)").
@@ -1470,25 +1491,114 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     - The settle loop excludes enrichment rows, and `reap_orphaned_tasks` sees only pending stream messages. Nothing
       resets the row, so the document is never enriched until it is re-parsed.
   - **Reach:** settle and resweep, on a Redis failure between the insert and the enqueue. Rare.
-  - **Fix:** enqueue before committing the row, or mark the row -1 on an enqueue failure, so the next pass re-queues.
+  - **Solution:**
+    1. Split the `try`: the insert and the enqueue get their own handling. When `queue_product` fails or returns
+       False, set the just-inserted row to -1 with `progress_msg` "enqueue failed: <error>" (`TaskService.update_by_id`),
+       then log. Skip #2 treats -1 as terminal, so the next settle or resweep re-queues the document.
+    2. Recovery for rows already stranded: a one-shot read-only probe lists enrichment rows with progress 0.0, no
+       pending stream message and `begin_at` older than the lock timeout (1800 s); an operator-approved update sets
+       them to -1. Run it once after the deploy.
+    - Pins: `queue_product` raises → row -1 and the next call queues a new row; `queue_product` returns False → same;
+      the success path is unchanged. Mutant: leave the row at 0.0 on failure.
+  - **Production steps after the fix:** restart (operator OK); run the stranded-row probe (read-only), then its update
+    with operator OK.
   - **Lab:** handled differently. Go creates the row with `published false`; the sweep publishes or abandons it (pin P7).
   - Related, not the same: RC-44 (stale lock after a crash).
-- **RC-49 (code-read 2026-11-01, EPUB enumeration; production; not fixed):** the EPUB parser drops images.
-  - **Where:** fork `deepdoc/parser/epub_parser.py`:
-    - hard caps `_MAX_IMAGES_PER_ITEM = 128` (break), `_MAX_STACK_PER_SLOT = 8` (skip), `_MAX_IMAGE_BYTES` 32 MiB (skip),
-      each with only a log warning;
-    - `if not item_sections: continue` (~143) runs before the image loop, so a spine item without text (a plate,
-      figure or cover page) loses every image.
+- **RC-49 (code-read 2026-11-01, EPUB enumeration; production; not fixed):** the EPUB path drops images.
+  - **Where:**
+    - fork `deepdoc/parser/epub_parser.py`: hard caps `_MAX_IMAGES_PER_ITEM = 128` (break), `_MAX_STACK_PER_SLOT = 8`
+      (skip), `_MAX_IMAGE_BYTES` 32 MiB (skip), each with only a log warning; `if not item_sections: continue` (~143)
+      runs before the image loop, so a spine item without text (a plate, figure or cover page) loses every image.
+    - Same class downstream: `rag/app/naive.py` (EPUB branch ~1442-1444) drops a section with empty text together
+      with its image; `rag/nlp/__init__.py` `tokenize_chunks_with_images` (~1085) skips an empty-text chunk and its
+      paired image; `naive_merge_with_images` loses an image whose section text is empty when it is the last section
+      or under custom delimiters. These are latent for the parsers checked (Markdown sections keep the image syntax as
+      text), but they would swallow the EPUB fix below.
   - **Reach:** every `.epub` through `rag/app/naive.py` (`EpubParser().parse_with_images`). The drop is not shown to the
     user. The hard caps also break the core contract (no hard caps).
-  - **Fix:** attach the images of a text-free item to a section of their own. Replace the count caps with the
-    pipeline's own resource bounds, or fail loudly and report what was dropped.
-  - **Lab:** the same vendored code (`vision_sidecar/vendor/deepdoc/parser/epub_parser.py`). Re-vendor the fix.
+  - **Solution:**
+    1. Text-free spine item: emit one section per image (or one stacked section per item) whose text is the image's
+       `alt`/`title`/`figcaption`, else the item's title, else the file name, so the image travels on a non-empty
+       section and reaches the image-chunk path (img_id, vision encoding) like other images.
+    2. Remove the three count/size caps. The real bounds already exist downstream: the image decoder's pixel limit and
+       the chunk image stack (`concat_img`). An image that fails to decode is reported, not silently skipped.
+    3. Report drops: the parse callback message lists every image not attached (count and reason), so the document's
+       `progress_msg` shows it.
+    4. Downstream guards: in the EPUB branch of `naive.py` keep a section with an image even when its text is empty
+       (the step-1 fallback text makes this rare); in `tokenize_chunks_with_images` keep an empty-text chunk that has
+       an image as an image chunk (`doc_type_kwd = "image"`) instead of `continue`.
+    - Pins: an EPUB fixture with a text-free plate item (1 image), an item with 130 images, a stacked slot of 9 and an
+      empty-text section with an image → every image stored as a chunk image; mutants: restore each `continue`/cap.
+  - **Production steps after the fix:** restart (operator OK), then re-parse the EPUB documents that have images
+    (list by suffix + `img_id` count before/after; the re-parse also re-runs enrichment).
+  - **Lab:** the same vendored code (`vision_sidecar/vendor/deepdoc/parser/epub_parser.py`, `rag/app/naive.py`,
+    `rag/nlp/__init__.py`). Fix in the lab first per the operator rule, record the vendored change (manifest
+    `lab_change`, L1), then re-parse the lab's EPUB test datasets.
 - **RC-50 (code-read 2026-11-01, F-SET-4 design; production; latent):** `JinaMultiVecEmbed.__init__`
   (`rag/llm/embedding_model.py` ~648-649, factory `Jina`) overwrites any configured `base_url` with
   `https://api.jina.ai/v1/embeddings`.
   - **Reach:** a `Jina`-factory model with a custom endpoint would post document text to the public API.
   - Production read-only probe (2026-11-01): every jina-embeddings-v4 model is under `VLLM` or `HuggingFace` with a
     local `base_url`. There is no `Jina` provider, so nothing reaches it today.
-  - **Fix:** honour `base_url` (default only when empty).
+  - **Solution:** `self.base_url = (base_url or "").strip() or "https://api.jina.ai/v1/embeddings"`; when a custom
+    base names the API root (`…/v1`), append `/embeddings` the way the other OpenAI-shaped clients normalise. Pin:
+    a constructed client with `http://local:8080/v1/embeddings` posts there (`requests.post` spy); empty → the public
+    URL. Mutant: the old unconditional assignment.
+  - **Production steps after the fix:** restart with the next deploy; no data change.
   - **Lab:** the same vendored code. Latent; the lab's Jina is the local runtime.
+- **RC-51 (code-read 2026-11-01, enrichment sweep; production; not fixed):** the residual-VLM decision store
+  (`artifact_enrichment_vlm_decisions::{kb_id}::{doc_id}`, a Redis hash) is never deleted or expired.
+  - **Where:** written only by `_DecisionStore.put` (`artifact_enrichment.py` ~1133); the key function
+    (`rag/utils/vision_rag.py:188`) has no other caller, so document delete, dataset delete and re-parse leave it.
+  - **Effect:** a slow Redis leak per enriched document. Every re-parse mints new chunk ids, so old fields are never
+    hit again ("the hash grows by the distinct candidates ever asked"). A deleted document's hash stays forever.
+  - **Solution:**
+    1. Delete the key wherever the document's chunks are purged: `DocumentService.remove_document` and the dataset
+       delete loop (per doc id), next to the existing chunk delete; best-effort with a log, never failing the delete.
+    2. On a re-parse (the `begin2parse` reset that clears `artifact_enrichment_version`), delete the key too: the old
+       fields cannot hit, since the field hash includes `parse_generation`.
+    3. No TTL: invariant 156 keeps answers across complete runs on purpose.
+    - Pins: delete a document → the key is gone; re-parse → gone; a second enrichment run without re-parse → the key
+      is kept and its fields are reused. Mutant: skip the delete in `remove_document`.
+  - **Production steps after the fix:** restart; one-shot cleanup that `SCAN`s `artifact_enrichment_vlm_decisions::*`
+    and deletes keys whose document id no longer exists (read-only listing first, delete with operator OK).
+  - **Lab:** no gap. The lab stores decisions in `fork_enrichment_decision`, purged with the document (S4).
+- **RC-52 (code-read 2026-11-01, F-SET-4 enumeration F14; production; not fixed):** a provider instance's metadata
+  update changes the encoder under datasets that already hold its vectors.
+  - **Where:** `api/apps/services/provider_api_service.py` `update_provider_instance_metadata` (~1805-1846), reached
+    from `provider_api.py` (~594-605). It rewrites `base_url` and allows an instance rename with no check of which
+    datasets use the instance's embedding models.
+  - **Effect:**
+    - A `base_url` change points the same `embd_id` at another server, so new chunks and queries are encoded by a
+      different model than the stored vectors: retrieval degrades silently and nothing reports it.
+    - A rename breaks every dataset whose `embd_id` names the instance (`model@instance@provider`): resolution
+      fails on the next parse or query.
+  - **Reach:** production read-only probe (2026-11-01): 7 live datasets with chunks reference embedding models by
+    instance name (`…@default@VLLM` 6 datasets / 33,584 chunks, `…@default@HuggingFace` 10 / 40,338,
+    `…@vllm-embedding-8000@VLLM` 1 / 43); 3 more use a tenant_model id (56,494 chunks), which a `base_url` change
+    reaches the same way.
+  - **Solution:**
+    1. In `update_provider_instance_metadata`, before writing: list the instance's models with the embedding bit and
+       the datasets that use them (`embd_id` equal to the tenant_model id or to `model@instance@provider`, and
+       `tenant_embd_id` pointing at those models) with `chunk_num > 0`.
+    2. If any exist and `base_url` changes or the instance is renamed, refuse with a message that names the datasets
+       ("re-embed or move these datasets first"), unless the request carries an explicit `force` flag; `force` is
+       logged with the dataset list. Chat/rerank models are not affected (no stored vectors).
+    3. A rename with `force` also rewrites the `embd_id` strings of the affected datasets in the same transaction, so
+       resolution keeps working.
+    - Pins: instance with an embedding model used by a dataset with chunks: `base_url` change → refused, dataset
+      named; rename → refused; same with `force` → accepted, rename rewrites `embd_id`; no dataset with chunks →
+      accepted. Mutants: skip the check; check chat models only; forget the rewrite on rename.
+  - **Production steps after the fix:** restart; no data change. Before any planned instance change, the operator runs
+    the step-1 listing.
+  - **Lab:** Go owns the provider routes in the lab; check whether the Go instance update has the same gap when this is
+    fixed (not checked).
+
+Checked and not registered (2026-11-01):
+- F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
+  without `embd_id` stores NULL. Recorded in `r35_3b/fset4a_builtin_design.md` as pre-existing with no effect on data;
+  not re-verified in fork code.
+- F-SET-4: the fork's own TOCTOU between the 1 + n scrolls of the chunk check route — a read-only consistency race
+  with no write; not a defect worth a fix.
+- Display-panel stitch failure falling back to OCR-only (`artifact_enrichment.py` ~1496): documented best-effort
+  behaviour, logged.
