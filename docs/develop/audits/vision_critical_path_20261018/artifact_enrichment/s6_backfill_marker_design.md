@@ -1,4 +1,4 @@
-# S6 design: durable "enrichment due" marker (F6 + dataset-level backfill) and the call-cap fix (draft r2 after codex review r1, 2026-11-01)
+# S6 design: durable "enrichment due" marker (F6 + dataset-level backfill) and the call-cap fix (final after codex review r1+r2, 2026-11-01)
 
 Slice S6 of the artifact-enrichment design (`design.md`). Operator decisions 2026-11-01: F6 is fixed by a marker
 slice before the merge ("marker slice first"); the slice covers **both** writers (document PATCH and dataset
@@ -121,8 +121,9 @@ marker whose re-plan creates the new-digest row and supersedes the old one (Q1).
 
 A marker pass in **its own goroutine and ticker** (`forkSweepInterval`, started beside `startForkPurgeSweep`, same
 `forkSweepWg`), so plans never delay `sweepForkPurges` (r1 F7: L24 needs the purge of a failed run's partial index
-on time). Selection: markers whose document's ingestion task is not in a non-terminal status (SQL join on
-`ingestion_task`; a document without a task is selected), keyset pages in `id` order from a per-process cursor kept
+on time). Selection: markers whose document's ingestion task is not in a non-terminal status (`NOT EXISTS` an
+`ingestion_task` of the document in a non-terminal status; no join to `document`, so a deleted document's marker is
+still selected and cleared, M22; `document_id` is unique on `ingestion_task`, `entity/ingestion_task.go:22`; r2 N3), keyset pages in `id` order from a per-process cursor kept
 across passes, restarting when the scan reached the last row (the row kinds' cursor rule, design Q8), at most 100
 attempted per pass (the fork's `ARTIFACT_ENRICHMENT_RESWEEP_BATCH`) — r1 F6: a RUNNING or lease-held document can
 never starve the rest. Each marker under `HoldRunLease(doc)`; the ingestor builds one `EnrichmentBackfill{Planner:
@@ -149,17 +150,28 @@ the next pass plans the newer config.
 The row id is derived from (ingestion task, generation, digest) (`enrichment.go:85`); a config A→B→A within one parse
 generation (heading prefix off and on, a VLM model away and back) meets the A row already terminal (1, or -1
 superseded/other). Today `Create` returns it unchanged (`:158`), the publish skips it (`:245`), and the document
-keeps B's state. The fork creates a fresh task (`get_uuid()`, `document_service.py:1848`). Fix in `Create`: when the
-id exists and the row is terminal (`progress == 1` or `progress == -1`) and the stored version ≠ expected (already
-checked above it), in the same transaction supersede the generation's other live rows and re-arm the row: progress
-0, `retry_count` 0, `published false`, verdict refreshed from the call, `progress_msg` "re-armed". A live row stays the
-no-op. Reach: the parse's own create (same generation, same digest → normally a live or absent row; a re-arm there
-needs the parse to repeat a generation, which the generation id prevents) and the marker pass. Amends `design.md` Q5 ("neither the sweep nor the claim ever re-plans") and Q8 ("the
-sweep never calls plan mode") to: the sweep plans pending markers only; rows are never re-planned.
+keeps B's state. The fork creates a fresh task (`get_uuid()`, `document_service.py:1848`). Fix (amended after r2
+R2-1): `Create` gains an option `RearmSupersededOrDone` that **only the marker pass's `Queue` passes**; the parse
+path (`service/fork_enrichment.go:33`) keeps today's no-op for every existing id, so S4 pins P6
+(`enrichment_test.go:120-143`, existing rows at 0/0.01/1/-1 untouched) and P61a (`TestEnrichmentCapRaiseCannotLoop`)
+stay as they are. With the option, when the id exists and the stored version ≠ expected (checked above it), the row
+is re-armed **only** if it is `progress == 1` (a completed A run, then B stamped over it) or `-1` with `cause ==
+superseded` (A was replaced by B before it finished): in the same transaction supersede the generation's other live
+rows (a completed B row at 1 is not touched: `supersede` takes rows below 1, `enrichment.go:189`) and set progress
+0, `retry_count` 0, `published false`, verdict refreshed from the call, `progress_msg` "re-armed". Every other
+terminal row — capped, lane error/unresolvable, exhausted, refused, retryable, abandoned — stays the no-op (its own
+recovery rules apply: the cap-raise rule, a re-parse, a model change), so a marker whose effective expected version
+did not change (a dataset-wide marker, a marker that outlived a reparse) never re-runs a failed row or spends VLM
+calls. A live row stays the no-op. Amends `design.md` Q5 ("neither the sweep nor the claim ever re-plans") and Q8
+("the sweep never calls plan mode") to: the marker pass plans pending markers only; rows are never re-planned.
 
-Cost: one plan (source read up to 128 MiB, `PlanBudget` 170 s) per marker, sequential in the sweep goroutine. A
-dataset-wide change of N documents drains over ⌈N/100⌉ passes and delays the purge sweep's next pass by the plans'
-duration. Not measured; stated risk (§6).
+Stated residual: A→B→A where the A row had failed (e.g. capped) leaves the document with B's groups and stamp while
+the config says A; the fork would re-run A and, at the same cap, fail the same way. Recovery as for any failed row
+(cap raise, re-parse).
+
+Cost: one plan (source read up to 128 MiB, `PlanBudget` 170 s) per marker, sequential in the marker goroutine. A
+dataset-wide change of N documents drains over ⌈N/100⌉ passes; the purge sweep runs on its own goroutine and is not
+delayed (M25). Not measured; stated risk (§6).
 
 F9 drops out: no plan runs inside the PATCH request any more.
 
@@ -203,14 +215,18 @@ the slice into a re-vendor (CANONICAL/provenance/verify).
 | M16 | document delete | `DeleteByDocIDs` and the delete paths | marker gone |
 | M17 | marker present, row kinds | supersede + sweep candidates + `PurgeDocument` | marker never selected, superseded or purged |
 | M18 | 100 markers left alone (RUNNING / lease held) ahead of one eligible | pass | the eligible one is planned within the cursor's cycle |
-| M19 | A→B→A, the A row completed (1) | `Create` re-arm | A row back to 0, unpublished, B row superseded |
-| M20 | A→B→A, the A row superseded (-1) | `Create` re-arm | as M19 |
+| M19 | A→B→A, the A row completed (1), B completed (1) | marker pass `Create` re-arm | A row back to 0, unpublished, retry 0; B row stays 1 (r2 N2) |
+| M20 | A→B→A, the A row superseded (-1), B live | marker pass `Create` re-arm | A row back to 0; B row superseded |
+| M20a | marker whose expected version equals an existing capped / lane-error / exhausted / refused / retryable / abandoned row (one cell each) | marker pass `Create` | row untouched (progress, cause, retry_count, published), marker deleted, no publish |
+| M20b | parse-path `Create` on an existing row at 1 and at -1 superseded | parse path, no option | row untouched (P6 kept) |
+| M20c | the same marker written twice (dataset update twice, nothing changed) | W-b ×2 + pass | one plan, no row changes, marker deleted |
 | M21 | Create commits, publish fails | pass | marker deleted; row unpublished, the row sweep publishes it |
 | M22 | document deleted / COMPLETED with empty generation | pass | marker deleted, no attempt counted |
 | M23 | shutdown during a plan | pass | marker untouched, not an attempt |
 | M24 | dataset change with a document-level opt-out; a dataset-owned VLM model; an unchanged effective version | W-b + pass | markers written; opt-out and unchanged documents cleared by `stored == expected` / disabled |
 | M25 | marker pass slow (plan stub blocks) | goroutines | the purge pass still runs on its ticker |
-| C1a–d | cap K with K candidates of < 2 members / crop-count mismatch / missing crop / unreadable crop, then one unanswered | sidecar, the **real** vendored `_adjudicate_candidate` | the unanswered one is asked (calls == 1), errors 0 for a–c |
+| C1a–c | cap K with K candidates of < 2 members / crop-count mismatch / missing crop, then one unanswered | sidecar, the **real** vendored `_adjudicate_candidate` | the unanswered one is asked (calls == 1), errors 0 |
+| C1d | an unreadable (existing) crop first, then one unanswered | sidecar, real vendored code | calls 0, errors 1, the later candidate not called (stop-on-error), row `lane: error` (r2 R2-2) |
 | C2 | cap reached on real calls, more candidates | sidecar + Go classify | errors == 0, `stopped_at_cap`, row `lane: capped`; a cap raise re-publishes it (P61 shape) |
 | C3 | first real `error` | sidecar | stop-on-error unchanged, `lane: error` |
 
