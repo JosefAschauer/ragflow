@@ -255,3 +255,34 @@ imports of the host); `pyright harness/chat_stub.py` → 3 errors, the same thre
   ./internal/server/...`): 53 packages ok, 0 FAIL, rc 0 (run before the golden case rename, which only the
   `visioncanonical` package reads; re-run ok).
 - Sidecar lab tier: `test_canonical_enrich test_chat_stub` Ran 76 OK; the four plan-side modules above.
+- Extra lab modules: `test_vendor` Ran 22 OK, `test_canonical_index_chat` Ran 56 OK. Lab scope = these eight modules
+  (enrich, chat_stub, plan, admit, fork_settings_golden, prodbug_index_writers, vendor, index_chat), not all 34.
+- Web: `oxlint` on the seven touched files rc 0.
+
+## Final report
+
+Commits: `22cec8144` (A: lane resolver, P37), `c080459e5` (B: stub `adjudication` rule, P43 + P41/P42 via the stub),
+`d5084c695` (C: refusal removal, goldens, web, docs), plus this report commit.
+Tests: Go S4 list 53 ok / 0 FAIL; host sidecar plan/admit/settings 85 OK, enrich+stub 76 OK; lab image 8 modules OK
+(46, 13, 27, 79, 76 incl. 3 new stub-lane, 22, 56); vendor verify true; pyright unchanged (6/9; stub 3 pre-existing);
+web jest 24 passed, oxlint rc 0, tsc 205 errors none in a touched file (grep; no HEAD baseline count taken).
+Mutants: 22/24 killed (A 10/10, B 9/10, C 3/4 incl. web W1); survivors LB3 (stub ignores member ids — killed at the
+stub tier by SM1) and PC2 (admit corpus is plan≡worker — the removal is pinned by PC1), both expected.
+Deviations / brief corrections:
+- `fork_settings_golden.json` carries no plan `refused` list (its hits are `_maybe_queue_artifact_enrichment` call
+  names): not regenerated. `plan_enrichment_golden.json` has no generator: scripted transform, `plan()` equality in
+  the lab tier is the proof; one stale case name renamed.
+- Added a fork oracle for the lane resolver (`gen_chat_resolution.py image2text` → `image2text_resolution_cases.json`;
+  chat output byte-identical).
+- The stub also takes an unkeyed `adjudications` answer (design said keyed on the locator): acceptance A2 runs on
+  real documents whose member ids are not known up front; keyed answers win.
+- `fixture_chunks(pairs=)` for P43's literal 3-candidate shape (S3's 5/2/3 FakeChat pin kept).
+- The dead web run-refusal note was removed (design Q5 listed `web/` unchanged; the brief asked for dead readers).
+Unverified: `Image2TextConfig` on MySQL (SQLite only); any real lane call (A2); `labModels.Image2TextConfig`
+(manual replay, not compiled here) still refuses — it runs no enrichment.
+Open risks: a DB error inside `Image2TextConfig` is wrapped as `ErrVLMUnresolved` → lane `unresolvable_model`, not
+retried (S4 classification, now reachable; pre-existing class); `chatConfig`'s own errors on the lane path still say
+"chat model" (cosmetic); the stub detects a lane request only by the exact locator keys `{member_ids, reason}` — a
+fork prompt change becomes a loud strict-mode miss, not a silent answer.
+Unrelated finding: `go_lab_rebase_prompt.md:1793` still says the backfill is "decided and logged by name (no lab
+queue)", stale since S4.
