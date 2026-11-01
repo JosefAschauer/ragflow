@@ -1477,6 +1477,16 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     counts. No data migration.
   - **Lab:** handled by the wrapper with `fork_sidecar.enrichment_vlm_call_cap`. After the fork fix is re-vendored,
     remove the wrapper and pass the lab config into the fork's setting (one path).
+  - **Fixed in the fork (2026-11-01):** fork `4bc50dfe7`, invariant 212, with RC-47. Codex gpt-6.1-sol review:
+    round 1 SHIP WITH FIXES, round 2 SHIP. 8 mutants killed. **Not deployed:** it goes live with the next authorized
+    restart. The cap defaults to 0 (unbounded), so the only live change is the stop after the first error.
+    - **Correction to step 2 above, and a lab defect (`bounded_adjudicator`, the same shape):** counting every store
+      miss is wrong. A `no_crop` candidate or one with fewer than 2 members ends before the model call and is never
+      stored, so counting it spends the bound again on every run. With at least cap-many of them ahead of an
+      unanswered candidate, that document is never stamped. The fork counts a call through a `take_call` hook that
+      `_adjudicate_candidate` asks right before `async_chat`. Pin:
+      `test_adjudicate_call_cap_never_spends_on_a_candidate_without_a_call`. The lab wrapper counts before calling
+      `original`; the re-vendor (wrapper removed, lab config passed into the fork setting) closes it.
 - **RC-47 (code-read 2026-11-01; production; latent):** the same function's `max_calls` overflow is silent. Candidates
   past the cap count as `overflow`, never as `error`, so no `ResidualVlmLaneError` is raised and the version is
   stamped. The skipped candidates are never adjudicated again.
@@ -1489,6 +1499,9 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       control `test_control_the_forks_max_calls_truncates_silently` flips to the failing shape and becomes the pin.
   - **Production steps after the fix:** none beyond the RC-46 restart.
   - **Lab:** handled (the wrapper does not use `max_calls`).
+  - **Fixed in the fork (2026-11-01):** fork `4bc50dfe7` together with RC-46 (invariant 212). `max_calls` and the
+    `overflow` bucket are removed; a candidate past the cap is `error` (pin
+    `test_adjudicate_call_cap_overflow_is_an_error_never_a_silent_stamp`). **Not deployed.**
 - **RC-48 (code-read 2026-11-01; production; not fixed; stall inferred from code, not observed):** the enrichment
   auto-queue inserts the `task` row (progress 0.0), then enqueues to Redis, and swallows a failed enqueue
   ("auto-queue failed (non-fatal)").
