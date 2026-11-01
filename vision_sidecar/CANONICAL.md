@@ -378,10 +378,17 @@ slot is set; then this mode's overrides; then `TaskContext`, `set_task_language`
   `GET /enrichment/decisions/{field}` (`{found, decision, ids}`; a miss or a 502 is `None`, a re-ask, as the fork's
   Redis failure); `put(field, decision, ids)` → `PUT` (a 502 is logged); a 403 ends the process. Hits count as
   `stats.vlm.reused`.
-- `artifact_enrichment._adjudicate_candidate` → the bounded adjudicator (Q6): real calls are counted; once
-  `calls == vlm_call_cap` or after the first `error` decision every further candidate is `("error", None)` without a
-  call (`stopped_at_cap` records the former). `error` is never stored, so the fork raises `ResidualVlmLaneError` and
-  does not stamp; `no_crop`, `split` and `abstain` are not errors. Cap 0 refuses the first uncached candidate.
+- `artifact_enrichment._adjudicate_candidate` → the bounded adjudicator (Q6, S6 §4): the cap counts real model calls
+  only. Each candidate runs the fork's function with a fresh proxy of its `bundle`, whose `async_chat` counts the
+  call or, once `calls == vlm_call_cap`, sets `stopped_at_cap` and answers an `**ERROR**` reply
+  (`rag.llm.chat_model.ERROR_PREFIX`) without a call. A decision taken before the chat call (`abstain` for fewer
+  than two members, `no_crop`, `error` for an existing crop that cannot be read) spends nothing. An `error` counts in
+  `errors` and stops the lane only when the proxy did not block it, so a capped lane reports `errors == 0`; after a
+  stop every further candidate is `("error", None)` without a call. `error` is never stored, so the fork raises
+  `ResidualVlmLaneError` and does not stamp; `no_crop`, `split` and `abstain` are not errors. Cap 0 refuses the
+  first uncached candidate that reaches its chat call. Lab-side wrapper, no vendored change; when the fork's
+  call-cap fix (`4bc50dfe7`, invariant 212, RC-46) is re-vendored, the wrapper collapses into the fork's
+  `take_call` path.
 - `settings.STORAGE_IMPL` → `EnrichStorage`: `get(bucket, fnm)` for `object_keys` only (`object_read`);
   `obj_exist(bucket, filename)` → `GET /objects/exists` for `object_keys`, `False` without a call outside it
   (`img_id_exists` expects `False`, the gateway would refuse); `put(*, bucket, fnm, binary, tenant_id)` for the

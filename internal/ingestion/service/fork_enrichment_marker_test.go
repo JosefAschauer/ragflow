@@ -23,8 +23,10 @@ import (
 // real forkrun.EnginePurger then removes only the ledger rows.
 type noStoreEngine struct{ engine.DocEngine }
 
-func (noStoreEngine) ChunkStoreExists(context.Context, string, string) (bool, error) { return false, nil }
-func (noStoreEngine) MetadataStoreExists(context.Context, string) (bool, error)      { return false, nil }
+func (noStoreEngine) ChunkStoreExists(context.Context, string, string) (bool, error) {
+	return false, nil
+}
+func (noStoreEngine) MetadataStoreExists(context.Context, string) (bool, error) { return false, nil }
 
 func markerRows(t *testing.T, db *gorm.DB, docID string) []entity.Task {
 	t.Helper()
@@ -184,8 +186,9 @@ func TestEnrichmentMarkerPassNeverDelaysThePurgeSweep(t *testing.T) {
 		t.Fatal(err)
 	}
 	planning, release := make(chan struct{}), make(chan struct{})
+	var once sync.Once
 	sidecar.onPlan = func(ctx context.Context) {
-		close(planning)
+		once.Do(func() { close(planning) })
 		select {
 		case <-release:
 		case <-ctx.Done():

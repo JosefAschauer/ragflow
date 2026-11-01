@@ -595,13 +595,38 @@ class DecisionStoreTests(unittest.TestCase):
             cls("kb", "other")
 
 
+PRE_CALL = ("abstain", "no_crop")
+
+
+class FakeBundle:
+    """The lane's model: every call is recorded and answered `**ERROR**` when `fail` says so."""
+
+    def __init__(self, fail=()):
+        self.calls = 0
+        self.fail = set(fail)
+
+    async def async_chat(self, system_prompt, history, gen_conf, images=None):
+        self.calls += 1
+        return "**ERROR**: down" if self.calls in self.fail else "{}"
+
+
 def fake_original(answers):
-    """A `_adjudicate_candidate` stand-in answering the scripted decisions in order and counting its calls."""
+    """A `_adjudicate_candidate` stand-in in the fork's shape: a scripted `abstain`/`no_crop` is decided before the
+    chat call, a scripted `unreadable` is the pre-call `error`; any other candidate calls `bundle.async_chat`, an `**ERROR**` reply is `error`, else the scripted
+    decision. `calls` records the candidates the stand-in saw."""
     calls = []
 
     async def original(cand, bundle, system_prompt, storage_get, crop_exists=None):
         calls.append(cand["member_ids"])
-        return answers[len(calls) - 1]
+        decision = answers[len(calls) - 1]
+        if decision[0] == "unreadable":
+            return "error", None  # an existing crop that cannot be read: an error before the call
+        if decision[0] in PRE_CALL:
+            return decision
+        raw = await bundle.async_chat(system_prompt, [], {}, images=[])
+        if raw.startswith("**ERROR**"):
+            return "error", None
+        return decision
 
     return original, calls
 
@@ -610,41 +635,54 @@ def candidates(n):
     return [{"member_ids": [f"m{i}a", f"m{i}b"], "crop_img_ids": [f"kb-{i}a", f"kb-{i}b"], "reason": "formula_split"} for i in range(n)]
 
 
-def run_wrapper(cap, answers, count):
+def run_wrapper(cap, answers, count, fail=()):
     stats = ce.VLMStats(cap=cap)
-    original, calls = fake_original(answers)
-    wrapped = ce.bounded_adjudicator(original, stats)
+    original, _ = fake_original(answers)
+    wrapped = ce.bounded_adjudicator(original, stats, "**ERROR**")
+    bundle = FakeBundle(fail)
 
     async def drive():
-        return [await wrapped(cand, None, "prompt", None, None) for cand in candidates(count)]
+        return [await wrapped(cand, bundle, "prompt", None, None) for cand in candidates(count)]
 
-    return asyncio.run(drive()), calls, stats
+    return asyncio.run(drive()), bundle, stats
 
 
 class BoundedAdjudicatorTests(unittest.TestCase):
     def test_cap_stops_real_calls_and_returns_error_without_a_call(self):
-        # P41 (wrapper half)
-        decisions, calls, stats = run_wrapper(3, [("merge", ["a", "b"])] * 5, 5)
-        self.assertEqual(len(calls), 3)
+        # P41 (wrapper half); C2's wrapper half: the blocked candidate is no error.
+        decisions, bundle, stats = run_wrapper(3, [("merge", ["a", "b"])] * 5, 5)
+        self.assertEqual(bundle.calls, 3)
         self.assertEqual([d[0] for d in decisions], ["merge", "merge", "merge", "error", "error"])
         self.assertEqual((stats.calls, stats.errors, stats.stopped_at_cap), (3, 0, True))
 
     def test_first_error_stops_the_lane(self):
-        # P42 (wrapper half)
-        decisions, calls, stats = run_wrapper(10, [("merge", ["a", "b"]), ("error", None), ("merge", ["a", "b"])], 3)
-        self.assertEqual(len(calls), 2)
+        # P42 (wrapper half), C3's wrapper half.
+        decisions, bundle, stats = run_wrapper(10, [("merge", ["a", "b"])] * 3, 3, fail=(2,))
+        self.assertEqual(bundle.calls, 2)
         self.assertEqual([d[0] for d in decisions], ["merge", "error", "error"])
         self.assertEqual((stats.calls, stats.errors, stats.stopped_at_cap), (2, 1, False))
 
     def test_cap_zero_makes_no_call_and_no_crop_is_not_an_error(self):
-        decisions, calls, stats = run_wrapper(0, [], 2)
-        self.assertEqual((len(calls), [d[0] for d in decisions], stats.stopped_at_cap), (0, ["error", "error"], True))
-        decisions, calls, stats = run_wrapper(5, [("no_crop", None), ("split", None), ("abstain", None)], 3)
-        self.assertEqual((len(calls), [d[0] for d in decisions], stats.errors), (3, ["no_crop", "split", "abstain"], 0))
+        decisions, bundle, stats = run_wrapper(0, [("split", None)] * 2, 2)
+        self.assertEqual((bundle.calls, [d[0] for d in decisions], stats.stopped_at_cap, stats.errors), (0, ["error", "error"], True, 0))
+        decisions, bundle, stats = run_wrapper(5, [("no_crop", None), ("split", None), ("abstain", None)], 3)
+        self.assertEqual((bundle.calls, stats.calls, [d[0] for d in decisions], stats.errors), (1, 1, ["no_crop", "split", "abstain"], 0))
+
+    def test_decisions_before_the_call_spend_no_cap(self):
+        # C1 (wrapper half): cap 1, two pre-call decisions, then the one answered candidate.
+        decisions, bundle, stats = run_wrapper(1, [("abstain", None), ("no_crop", None), ("merge", ["a", "b"])], 3)
+        self.assertEqual([d[0] for d in decisions], ["abstain", "no_crop", "merge"])
+        self.assertEqual((bundle.calls, stats.calls, stats.errors, stats.stopped_at_cap), (1, 1, 0, False))
+
+    def test_an_error_before_the_call_stops_without_spending_the_cap(self):
+        # C1d (wrapper half): an unreadable crop is an error before the call.
+        decisions, bundle, stats = run_wrapper(1, [("unreadable", None), ("merge", ["a", "b"])], 2)
+        self.assertEqual([d[0] for d in decisions], ["error", "error"])
+        self.assertEqual((bundle.calls, stats.calls, stats.errors, stats.stopped_at_cap), (0, 0, 1, False))
 
     def test_wrapper_keeps_the_forks_signature(self):
         import inspect
-        wrapped = ce.bounded_adjudicator(fake_original([])[0], ce.VLMStats(cap=1))
+        wrapped = ce.bounded_adjudicator(fake_original([])[0], ce.VLMStats(cap=1), "**ERROR**")
         self.assertEqual(list(inspect.signature(wrapped).parameters), ["cand", "bundle", "system_prompt", "storage_get", "crop_exists"])
         self.assertTrue(inspect.iscoroutinefunction(wrapped))
 
@@ -1652,6 +1690,144 @@ class LabStubLaneTests(unittest.TestCase):
                          [(candidate_members(0), None), (candidate_members(1), "error_text")])
         self.assertEqual(len(run["log"]["decision_put"]), 1)
         self.assertEqual(run["log"]["version"], [])
+
+
+ADJ_INNER = r"""
+import asyncio, importlib, io, json, sys
+ARGS = list(sys.argv)
+sys.path.insert(0, ARGS[1])
+import canonical_bootstrap as b, canonical_enrich as ce
+print("MARKER:" + ce.__file__)
+b.isolate("enrich")
+b.load_index_modules()
+from common import settings
+from PIL import Image
+ae = importlib.import_module("rag.svr.task_executor_refactor.artifact_enrichment")
+ERROR_PREFIX = importlib.import_module("rag.llm.chat_model").ERROR_PREFIX
+ORIGINAL = ae._adjudicate_candidate
+buffer = io.BytesIO()
+Image.new("RGB", (32, 24), "white").save(buffer, format="PNG")
+CROP = buffer.getvalue()
+
+
+class Storage:
+    def __init__(self, readable, existing):
+        self.readable, self.existing = readable, existing
+
+    def get(self, bucket, fnm, *args, **kwargs):
+        return CROP if (bucket, fnm) in self.readable else None
+
+    def obj_exist(self, bucket, filename):
+        return (bucket, filename) in self.existing
+
+
+class Bundle:
+    def __init__(self, fail):
+        self.calls, self.fail = [], fail
+
+    async def async_chat(self, system_prompt, history, gen_conf, images=None):
+        members = json.loads(history[0]["content"])["member_ids"]
+        self.calls.append(members)
+        if members[0] in self.fail:
+            return ERROR_PREFIX + ": the model is unreachable"
+        return json.dumps({"decision": "merge", "member_ids": members})
+
+
+results = {}
+for case in json.loads(ARGS[2]):
+    stats = ce.VLMStats(case["cap"])
+    bundle = Bundle(set(case.get("fail", [])))
+    readable = {tuple(p) for p in case["readable"]}
+    settings.STORAGE_IMPL = Storage(readable, readable | {tuple(p) for p in case.get("existing", [])})
+    ae._resolve_adjudication_bundle = lambda tenant_id, model_id, language, _bundle=bundle: (_bundle, "prompt")
+    ae._adjudicate_candidate = ce.bounded_adjudicator(ORIGINAL, stats, ERROR_PREFIX)
+    raised, merges = None, set()
+    try:
+        merges = asyncio.run(ae.adjudicate_abstain_candidates(candidates=case["candidates"], tenant_id="tenant", kb_id="kb", model_id="vlm-1"))
+    except ae.ResidualVlmLaneError as exc:
+        raised, merges = type(exc).__name__, exc.merges
+    results[case["name"]] = dict(report=stats.report(), bundle_calls=bundle.calls, raised=raised,
+                                 merges=sorted(sorted(m) for m in merges))
+print("RESULT:" + json.dumps(results))
+"""
+
+
+def adj_candidate(name, members=2, crops=None):
+    """An abstain candidate `name` with `members` member ids and crop ids kb-<name>-<i> (crops of them)."""
+    ids = [f"{name}-{i}" for i in range(members)]
+    crop_ids = [f"kb-{name}-{i}" for i in range(members if crops is None else crops)]
+    return {"member_ids": ids, "crop_img_ids": crop_ids, "reason": "formula_split"}
+
+
+def readable(*names, members=2):
+    return [["kb", f"{name}-{i}"] for name in names for i in range(members)]
+
+
+@unittest.skipUnless(LAB_RUNTIME, "needs the vendored fork in the lab runtime")
+class LabCallCapTests(unittest.TestCase):
+    """C1a-d, C2, C3 (design S6 §4/§5): the bounded adjudicator over the real vendored `_adjudicate_candidate`,
+    driven by the real `adjudicate_abstain_candidates` loop (the bundle resolution and the storage are the
+    stand-ins; no decision store)."""
+    results: dict
+
+    @classmethod
+    def setUpClass(cls):
+        cases = [
+            # C1a: cap 2, two candidates of fewer than two members, then one the model answers.
+            dict(name="c1a", cap=2, candidates=[adj_candidate("s1", members=1), adj_candidate("s2", members=1), adj_candidate("ok")],
+                 readable=readable("ok")),
+            # C1b: cap 2, two candidates whose crop count differs from the member count.
+            dict(name="c1b", cap=2, candidates=[adj_candidate("m1", crops=1), adj_candidate("m2", crops=1), adj_candidate("ok")],
+                 readable=readable("ok")),
+            # C1c: cap 2, two candidates whose crops are not stored.
+            dict(name="c1c", cap=2, candidates=[adj_candidate("x1"), adj_candidate("x2"), adj_candidate("ok")],
+                 readable=readable("ok")),
+            # C1d: an existing crop that cannot be read, then one the model would answer.
+            dict(name="c1d", cap=2, candidates=[adj_candidate("u1"), adj_candidate("ok")], readable=readable("ok"),
+                 existing=readable("u1")),
+            # C2: cap 2 reached on real calls, two more candidates.
+            dict(name="c2", cap=2, candidates=[adj_candidate(f"r{i}") for i in range(4)], readable=readable("r0", "r1", "r2", "r3")),
+            # C3: the first real call fails.
+            dict(name="c3", cap=10, candidates=[adj_candidate(f"e{i}") for i in range(3)], readable=readable("e0", "e1", "e2"),
+                 fail=["e0-0"]),
+        ]
+        process = subprocess.run([sys.executable, "-B", "-c", ADJ_INNER, HERE, json.dumps(cases)], capture_output=True, timeout=300)
+        out = process.stdout.decode()
+        line = next((l for l in out.splitlines() if l.startswith("RESULT:")), None)
+        if line is None:
+            raise AssertionError("no result (rc=%s): %s" % (process.returncode, process.stderr.decode()[-4000:]))
+        print(next((l for l in out.splitlines() if l.startswith("MARKER:")), ""), file=sys.stderr)
+        cls.results = json.loads(line[len("RESULT:"):])
+
+    def test_decisions_before_the_call_spend_no_cap(self):
+        # C1a-c: the answered candidate is asked behind cap-many pre-call decisions; no error, no cap stop.
+        for name in ("c1a", "c1b", "c1c"):
+            with self.subTest(name):
+                run = self.results[name]
+                self.assertEqual(run["bundle_calls"], [["ok-0", "ok-1"]])
+                self.assertEqual((run["report"]["calls"], run["report"]["errors"], run["report"]["stopped_at_cap"]), (1, 0, False))
+                self.assertEqual((run["raised"], run["merges"]), (None, [["ok-0", "ok-1"]]))
+
+    def test_an_unreadable_crop_is_an_error_without_a_call(self):
+        # C1d: calls 0, errors 1, the later candidate is not asked, the lane fails (Go: lane error).
+        run = self.results["c1d"]
+        self.assertEqual(run["bundle_calls"], [])
+        self.assertEqual((run["report"]["calls"], run["report"]["errors"], run["report"]["stopped_at_cap"]), (0, 1, False))
+        self.assertEqual(run["raised"], "ResidualVlmLaneError")
+
+    def test_the_cap_on_real_calls_is_no_error(self):
+        # C2: two real calls, the rest blocked without a call; errors 0 and stopped_at_cap (Go: lane capped).
+        run = self.results["c2"]
+        self.assertEqual(run["bundle_calls"], [["r0-0", "r0-1"], ["r1-0", "r1-1"]])
+        self.assertEqual((run["report"]["calls"], run["report"]["errors"], run["report"]["stopped_at_cap"]), (2, 0, True))
+        self.assertEqual((run["raised"], run["merges"]), ("ResidualVlmLaneError", [["r0-0", "r0-1"], ["r1-0", "r1-1"]]))
+
+    def test_the_first_real_error_stops_the_lane(self):
+        # C3: one failed call, nothing more is asked (Go: lane error).
+        run = self.results["c3"]
+        self.assertEqual(run["bundle_calls"], [["e0-0", "e0-1"]])
+        self.assertEqual((run["report"]["calls"], run["report"]["errors"], run["report"]["stopped_at_cap"]), (1, 1, False))
+        self.assertEqual(run["raised"], "ResidualVlmLaneError")
 
 
 if __name__ == "__main__":

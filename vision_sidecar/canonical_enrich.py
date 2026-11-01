@@ -1,6 +1,7 @@
 """Enrichment mode `fork-enrich.v1`: the fork's `TaskHandler._run_artifact_enrichment`, unmodified, with
 its side effects replaced at the boundaries index mode already uses (design `artifact_enrichment/design.md`
 Q2). Durable mutations belong to the Go gateway; this process computes and asks."""
+import importlib
 import json
 import logging
 import re
@@ -490,23 +491,41 @@ def decision_store_class(gateway, request, stats):
     return GatewayDecisionStore
 
 
-def bounded_adjudicator(original, stats):
-    """`artifact_enrichment._adjudicate_candidate` under the per-run call cap and stop-on-error (design Q6): a
-    real call is counted; once `calls == cap` or after the first `error` decision every further candidate is
-    `("error", None)` without a call. `error` is never stored, so the fork raises ResidualVlmLaneError at the end
-    and does not stamp. A cache hit never reaches this wrapper (store.get precedes it, :1178)."""
+def bounded_adjudicator(original, stats, error_prefix):
+    """`artifact_enrichment._adjudicate_candidate` under the per-run call cap and stop-on-error (design Q6, S6 §4).
+    The cap counts real model calls only: each candidate gets a fresh proxy of `bundle` whose `async_chat` counts
+    the call, or, once `calls == cap`, sets `stopped_at_cap` and answers an `error_prefix` reply without a call (a
+    reply, not an exception: the fork turns either into `error`). A candidate the fork decides before its chat call
+    (`abstain` for < 2 members, `no_crop`, `error` for an unreadable crop) spends nothing. An `error` decision counts
+    as an error and stops the lane only when the proxy did not block it, so a capped lane reports `errors == 0`
+    (Go classifies errors before the cap). After a stop every further candidate is `("error", None)` without a
+    call. `error` is never stored, so the fork raises ResidualVlmLaneError at the end and does not stamp. A cache
+    hit never reaches this wrapper (store.get precedes it, :1178)."""
+
+    class BundleProxy:
+        def __init__(self, bundle):
+            self.bundle = bundle
+            self.blocked = False
+
+        async def async_chat(self, *args, **kwargs):
+            with stats._lock:
+                if stats.calls >= stats.cap:
+                    stats.stopped = True
+                    stats.stopped_at_cap = True
+                    self.blocked = True
+                else:
+                    stats.calls += 1
+            if self.blocked:
+                return error_prefix + ": the run's VLM call cap is reached"
+            return await self.bundle.async_chat(*args, **kwargs)
 
     async def adjudicate(cand, bundle, system_prompt, storage_get, crop_exists=None):
         with stats._lock:
             if stats.stopped:
                 return "error", None
-            if stats.calls >= stats.cap:
-                stats.stopped = True
-                stats.stopped_at_cap = True
-                return "error", None
-            stats.calls += 1
-        decision, ids = await original(cand, bundle, system_prompt, storage_get, crop_exists)
-        if decision == "error":
+        proxy = BundleProxy(bundle)
+        decision, ids = await original(cand, proxy, system_prompt, storage_get, crop_exists)
+        if decision == "error" and not proxy.blocked:
             with stats._lock:
                 stats.errors += 1
                 stats.stopped = True
@@ -648,7 +667,8 @@ class EnrichRun:
         task_handler.get_tenant_default_model_by_type = tenant_default
         tenant_model_service.get_model_config_by_id = vlm_lookup(self.request)
         artifact_enrichment._DecisionStore = decision_store_class(self.gateway, self.request, self.vlm)
-        artifact_enrichment._adjudicate_candidate = bounded_adjudicator(artifact_enrichment._adjudicate_candidate, self.vlm)
+        artifact_enrichment._adjudicate_candidate = bounded_adjudicator(artifact_enrichment._adjudicate_candidate, self.vlm,
+                                                                        importlib.import_module("rag.llm.chat_model").ERROR_PREFIX)
         settings.STORAGE_IMPL = self.storage
         self.counters.install(task_handler, artifact_enrichment, self.vlm)
 

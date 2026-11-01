@@ -85,6 +85,13 @@ func TestClassifyEnrichmentFollowsTheResultOrder(t *testing.T) {
 		{"lane model error", false, laneCall(visioncanonical.EnrichVLMStats{Calls: 2, Errors: 1, Candidates: 5}, 10), nil,
 			&EnrichmentTerminal{Progress: -1, Message: "lane: error (calls 2, reused 0, errors 1, candidates 5, cap 10)", Cause: EnrichmentLaneFailed,
 				Lane: &EnrichmentLane{Cause: LaneError, CapUsed: 10}}},
+		// S6 C2 and C1d, the Go half: the reports LabCallCapTests reads from the real vendored lane.
+		{"S6 C2: capped on real calls, no error", false, laneCall(visioncanonical.EnrichVLMStats{Calls: 2, StoppedAtCap: true, Candidates: 4}, 2), nil,
+			&EnrichmentTerminal{Progress: -1, Message: "lane: capped (calls 2, reused 0, errors 0, candidates 4, cap 2)", Cause: EnrichmentLaneFailed,
+				Lane: &EnrichmentLane{Cause: LaneCapped, CapUsed: 2}}},
+		{"S6 C1d: unreadable crop, no call", false, laneCall(visioncanonical.EnrichVLMStats{Errors: 1, Candidates: 2}, 2), nil,
+			&EnrichmentTerminal{Progress: -1, Message: "lane: error (calls 0, reused 0, errors 1, candidates 2, cap 2)", Cause: EnrichmentLaneFailed,
+				Lane: &EnrichmentLane{Cause: LaneError, CapUsed: 2}}},
 		{"lane error after the cap", false, laneCall(visioncanonical.EnrichVLMStats{Calls: 3, Errors: 1, StoppedAtCap: true}, 3), nil,
 			&EnrichmentTerminal{Progress: -1, Message: "lane: error (calls 3, reused 0, errors 1, candidates 0, cap 3)", Cause: EnrichmentLaneFailed,
 				Lane: &EnrichmentLane{Cause: LaneError, CapUsed: 3}}},

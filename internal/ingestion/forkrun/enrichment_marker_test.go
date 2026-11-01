@@ -327,10 +327,13 @@ func TestEnrichmentMarkerKeepsAChangeDuringTheAttempt(t *testing.T) {
 				}
 				return tc.fail
 			}
-			m := dueMarker(t, db, "doc-1")
-			got, _ := backfill.ResolveMarker(context.Background(), m)
+			markers, _, err := backfill.Rows.DueMarkers(context.Background(), "")
+			if err != nil || len(markers) != 1 {
+				t.Fatalf("due markers %v, %v", markers, err)
+			}
+			got, _ := backfill.ResolveMarker(context.Background(), markers[0])
 			after := markerOf(t, db, "doc-1")
-			if got != MarkerChanged || after == nil || *after.ChunkIDs == m.Revision || after.RetryCount != 0 || *after.UpdateTime != *read.UpdateTime {
+			if got != MarkerChanged || after == nil || *after.ChunkIDs == *read.ChunkIDs || after.RetryCount != 0 || *after.UpdateTime != *read.UpdateTime {
 				t.Fatalf("outcome %q, marker %+v; want the refreshed marker kept", got, after)
 			}
 		})
