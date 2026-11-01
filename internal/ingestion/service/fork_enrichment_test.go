@@ -478,3 +478,34 @@ func TestForkEnrichmentLeavesAnUnpublishedRowToTheSweep(t *testing.T) {
 		t.Fatalf("row %v calls %d; want queued and no run", row.Progress, f.enricher.count())
 	}
 }
+
+// TestForkEnrichmentSweepRequeuesUnderTheLease pins the sweep's wiring: a
+// retryable row is re-queued and published under its document's run lease; a
+// held lease leaves it for the next pass.
+func TestForkEnrichmentSweepRequeuesUnderTheLease(t *testing.T) {
+	f := newEnrichFixture(t, &scriptedEnricher{call: doneEnrichCall("7")}, forkrun.EnrichmentVerdict{})
+	_, v := f.row(t)
+	if err := (forkrun.EnrichmentRows{DB: f.db}).Finish(t.Context(), f.rowID, v, forkrun.EnrichmentTerminal{Progress: -1,
+		Message: "sidecar: gateway_refused", Cause: forkrun.EnrichmentRetryable}); err != nil {
+		t.Fatal(err)
+	}
+	publisher := &recordingTaskPublisher{}
+	f.ingestor.enrichmentPublisher = publisher
+	useRunLocks(t, func(string, string) (forkrun.Lock, error) { return fakeForkLock{acquire: false}, nil })
+	f.ingestor.sweepForkEnrichment(f.db)
+	if row, _ := f.row(t); row.Progress != -1 || len(publisher.sent()) != 0 {
+		t.Fatalf("held lease: row %v messages %v; want untouched", row.Progress, publisher.sent())
+	}
+	useRunLocks(t, func(string, string) (forkrun.Lock, error) { return fakeForkLock{acquire: true, renew: true}, nil })
+	f.ingestor.sweepForkEnrichment(f.db)
+	row, v := f.row(t)
+	if row.Progress != 0 || row.RetryCount != 1 || !v.Published || v.Cause != "" ||
+		fmt.Sprint(publisher.sent()) != fmt.Sprint([]common.TaskMessage{{TaskID: f.rowID, TaskType: common.TaskTypeForkEnrichment}}) {
+		t.Fatalf("row %v retry %d verdict %+v messages %v; want re-queued once", row.Progress, row.RetryCount, v, publisher.sent())
+	}
+	// The re-queued row runs on its wake-up.
+	settled(t, f.deliver(t), 1, 0, 0)
+	if row, _ := f.row(t); row.Progress != 1 || row.RetryCount != 1 {
+		t.Fatalf("after the run: %v retry %d", row.Progress, row.RetryCount)
+	}
+}

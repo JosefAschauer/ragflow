@@ -286,7 +286,8 @@ func (e *Ingestor) leaseForkRun(task *entity.IngestionTask) (context.Context, fu
 // startForkPurgeSweep purges fork-profile documents whose run ended FAILED or
 // STOPPED and left ledger rows, at startup and then periodically: the fork
 // marks such a document failed first and purges it at settle
-// (_purge_document_chunks), never leaving a partial index searchable.
+// (_purge_document_chunks), never leaving a partial index searchable. Each pass
+// then sweeps the enrichment rows (sweepForkEnrichment).
 func (e *Ingestor) startForkPurgeSweep() {
 	db := dao.DB
 	if db == nil {
@@ -296,6 +297,7 @@ func (e *Ingestor) startForkPurgeSweep() {
 	go func() {
 		defer e.forkSweepWg.Done()
 		e.sweepForkPurges(db)
+		e.sweepForkEnrichment(db)
 		ticker := time.NewTicker(forkSweepInterval)
 		defer ticker.Stop()
 		for {
@@ -304,6 +306,7 @@ func (e *Ingestor) startForkPurgeSweep() {
 				return
 			case <-ticker.C:
 				e.sweepForkPurges(db)
+				e.sweepForkEnrichment(db)
 			}
 		}
 	}()

@@ -224,6 +224,13 @@ func startServer(ctx context.Context, serverName string, arguments *bootstrap.Se
 		return forkErr
 	}
 	defer stopForkAdmission()
+	// The document PATCH's enrichment backfill (plan mode, the enrichment row
+	// and its wake-up), when fork_sidecar is configured.
+	stopForkEnrichment, forkErr := startForkEnrichmentBackfill(globalConfig)
+	if forkErr != nil {
+		return forkErr
+	}
+	defer stopForkEnrichment()
 	// The fork's request models for the settings routes of fork-profile
 	// datasets (Gate F): the validator pool and validate.Validators, when
 	// fork_sidecar.validate is enabled; otherwise those routes fail by name.

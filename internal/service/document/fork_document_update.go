@@ -459,9 +459,10 @@ func (e *forkPatchEffects) WriteParserConfig(w forksettings.ConfigWrite) error {
 }
 
 // TriggerEnrichmentBackfill decides the fork's enrichment backfill on the
-// re-read row; the lab has no artifact-enrichment queue, so a queued decision
-// is logged by name (never a silent no-op; the fork's trigger never fails the
-// PATCH either).
+// re-read row and queues a decision through forkrun.EnrichmentBackfills: the
+// document is planned once with its new configuration and its enrichment row
+// created and published for the COMPLETED parse, under its run lease. A failure
+// is logged by document; like the fork's trigger it never fails the PATCH.
 func (e *forkPatchEffects) TriggerEnrichmentBackfill(old, next map[string]any) {
 	decision := forksettings.EnrichmentBackfill(old, next, func() (forksettings.DocumentState, bool) {
 		current, err := e.s.documentDAO.GetByID(e.ctx, dao.DB, e.doc.ID)
@@ -478,9 +479,21 @@ func (e *forkPatchEffects) TriggerEnrichmentBackfill(old, next map[string]any) {
 		}
 		return forksettings.DocumentState{ID: current.ID, Run: forkRunStatus(task), ParserConfig: config}, true
 	})
-	if decision != nil {
-		common.Warn("document PATCH: the fork would queue an artifact-enrichment backfill; the lab serves no enrichment queue (lab deferral fork_enrichment_backfill)",
-			zap.String("document_id", decision.DocumentID))
+	if decision == nil {
+		return
+	}
+	backfill, err := forkrun.EnrichmentBackfills()
+	if err != nil {
+		common.Warn("document PATCH: the artifact-enrichment backfill was not queued", zap.String("document_id", decision.DocumentID), zap.Error(err))
+		return
+	}
+	id, err := backfill.Queue(e.ctx, decision.DocumentID)
+	if err != nil {
+		common.Warn("document PATCH: the artifact-enrichment backfill failed", zap.String("document_id", decision.DocumentID), zap.Error(err))
+		return
+	}
+	if id != "" {
+		common.Info("document PATCH: artifact-enrichment backfill queued", zap.String("document_id", decision.DocumentID), zap.String("task_id", id))
 	}
 }
 

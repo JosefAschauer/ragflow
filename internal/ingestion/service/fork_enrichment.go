@@ -13,6 +13,8 @@ import (
 	"ragflow/internal/entity"
 	"ragflow/internal/ingestion/forkrun"
 	taskpkg "ragflow/internal/ingestion/task"
+
+	"gorm.io/gorm"
 )
 
 // createEnrichmentRow queues the document's artifact enrichment for this parse
@@ -163,4 +165,49 @@ func (e *Ingestor) runForkEnrichment(held context.Context, row *entity.Task, ver
 	call, runErr := runner.Enrich(held, forkrun.EnrichInput{Row: row, Verdict: verdict, Doc: &docCtx.Doc, KB: &docCtx.KB, Tenant: &docCtx.Tenant})
 	leaseEnded := held.Err() != nil || forkrun.LeaseLost(held, runErr) || (call != nil && forkrun.LeaseLost(held, call.Err))
 	return forkrun.ClassifyEnrichment(leaseEnded, call, runErr, time.Since(start).Seconds()), nil
+}
+
+// sweepForkEnrichment is the enrichment rows' bounded sweep on the purge
+// sweep's ticker (design Q8 and the S4 design line): each candidate is
+// re-decided under its document's run lease (forkrun.EnrichmentRows.SweepRow):
+// unpublished rows by their parse, retryable failures re-queued up to the
+// bound, capped lane rows re-queued once the configured call cap exceeds the
+// cap their run used. A document whose lease is held is left for the next pass.
+func (e *Ingestor) sweepForkEnrichment(db *gorm.DB) {
+	rows := forkrun.EnrichmentRows{DB: db}
+	candidates, err := rows.SweepCandidates(e.ctx)
+	if err != nil {
+		if !errors.Is(err, context.Canceled) {
+			common.Warn(fmt.Sprintf("fork enrichment sweep: %v", err))
+		}
+		return
+	}
+	if len(candidates) == 0 {
+		return
+	}
+	runner, err := e.forkRunner()
+	if err != nil {
+		common.Warn(fmt.Sprintf("fork enrichment sweep: %v", err))
+		return
+	}
+	for _, c := range candidates {
+		outcome, err := e.sweepEnrichmentRow(rows, c, runner.VLMCallCap)
+		switch {
+		case errors.Is(err, forkrun.ErrLeaseUnavailable):
+		case err != nil:
+			common.Warn(fmt.Sprintf("fork enrichment sweep of row %s (document %s): %v (retried next sweep)", c.ID, c.DocID, err))
+		case outcome == forkrun.EnrichmentExhaustedRow:
+			common.Warn("fork enrichment retries exhausted; the document stays without its enrichment until a re-parse or a config change",
+				zap.String("doc_id", c.DocID), zap.String("task_id", c.ID))
+		}
+	}
+}
+
+func (e *Ingestor) sweepEnrichmentRow(rows forkrun.EnrichmentRows, c forkrun.EnrichmentCandidate, configuredCap int) (string, error) {
+	held, release, err := forkrun.HoldRunLease(e.ctx, c.DocID, fmt.Sprintf("%s:enrichment-sweep:%d", e.id, time.Now().UnixNano()))
+	if err != nil {
+		return "", err
+	}
+	defer release()
+	return rows.SweepRow(held, e.enrichmentPublisher, c.ID, configuredCap)
 }

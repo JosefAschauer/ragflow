@@ -3,10 +3,12 @@ package forkrun
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/cespare/xxhash/v2"
@@ -15,6 +17,7 @@ import (
 	"ragflow/internal/common"
 	"ragflow/internal/entity"
 	"ragflow/internal/ingestion/forkindex"
+	"ragflow/internal/visioncanonical"
 )
 
 // EnrichmentTaskType is the ledger task_type of a document's artifact-enrichment
@@ -387,4 +390,220 @@ type EnrichmentTerminal struct {
 // Finish writes the row's terminal state.
 func (r EnrichmentRows) Finish(ctx context.Context, id string, v EnrichmentVerdict, t EnrichmentTerminal) error {
 	return writeTerminal(r.DB.WithContext(ctx), id, v, t.Progress, t.Message, t.Cause, t.Lane, t.Duration)
+}
+
+// MaxEnrichmentRetries bounds the sweep's re-queue of a retryable row
+// (design Q8, enrichment_max_retries).
+const MaxEnrichmentRetries = 3
+
+// EnrichmentSweepBatch is the rows of each kind one sweep pass reads (the
+// fork's resweep batch, constants.py:266).
+const EnrichmentSweepBatch = 100
+
+// EnrichmentCandidate is a row a sweep pass re-decides.
+type EnrichmentCandidate struct {
+	ID, DocID string
+}
+
+// sweepKinds select the rows a pass may change, by the verdict Go wrote
+// (encoding/json's compact form): unpublished queued rows, retryable failures,
+// capped lane failures. The pass decodes and re-checks every row.
+var sweepKinds = []struct{ progress, pattern string }{
+	{"0", `%"published":false%`},
+	{"-1", `%"cause":"` + EnrichmentRetryable + `"%`},
+	{"-1", `%"lane":{"cause":"` + LaneCapped + `"%`},
+}
+
+// SweepCandidates lists the rows a sweep pass may change, up to
+// EnrichmentSweepBatch per kind; a 0.01 row is never one.
+func (r EnrichmentRows) SweepCandidates(ctx context.Context) ([]EnrichmentCandidate, error) {
+	var out []EnrichmentCandidate
+	seen := map[string]bool{}
+	for _, kind := range sweepKinds {
+		var rows []entity.Task
+		if err := r.DB.WithContext(ctx).Select("id", "doc_id").Where("task_type = ? AND progress = "+kind.progress+" AND chunk_ids LIKE ?",
+			EnrichmentTaskType, kind.pattern).Order("id").Limit(EnrichmentSweepBatch).Find(&rows).Error; err != nil {
+			return nil, err
+		}
+		for _, row := range rows {
+			if !seen[row.ID] {
+				seen[row.ID] = true
+				out = append(out, EnrichmentCandidate{ID: row.ID, DocID: row.DocID})
+			}
+		}
+	}
+	return out, nil
+}
+
+// What SweepRow did with a row (besides PublishUnpublished's outcomes).
+const (
+	// EnrichmentRequeued: a retryable or capped row is queued again and its
+	// wake-up published.
+	EnrichmentRequeued = "requeued"
+	// EnrichmentExhaustedRow: a retryable row reached MaxEnrichmentRetries.
+	EnrichmentExhaustedRow = "exhausted"
+)
+
+// SweepRow re-decides one candidate under the document's run lease (design Q8
+// and the S4 design line): an unpublished queued row by its parse
+// (PublishUnpublished); a retryable -1 row is re-queued with retry_count + 1
+// up to MaxEnrichmentRetries, then marked exhausted; a capped lane row of the
+// current generation is re-queued, retry_count unchanged, once the configured
+// call cap exceeds the cap its run used. A row that is not of the current
+// parse is abandoned, one whose document already carries its expected version
+// superseded; nothing else changes (a 0.01, refused, abandoned, superseded,
+// exhausted or other lane row is left).
+func (r EnrichmentRows) SweepRow(ctx context.Context, publisher TaskPublisher, id string, configuredCap int) (string, error) {
+	row, v, err := r.Get(ctx, id)
+	if err != nil {
+		return "", err
+	}
+	if row.Progress == 0 && !v.Published {
+		return r.PublishUnpublished(ctx, publisher, id)
+	}
+	retryable := row.Progress == -1 && v.Cause == EnrichmentRetryable
+	raised := row.Progress == -1 && v.Cause == EnrichmentLaneFailed && v.Lane != nil && v.Lane.Cause == LaneCapped &&
+		v.Lane.CapUsed < configuredCap
+	if !retryable && !raised {
+		return EnrichmentLeft, nil
+	}
+	live, err := r.LiveDocument(ctx, row.DocID)
+	if err != nil {
+		return "", err
+	}
+	db := r.DB.WithContext(ctx)
+	switch {
+	case !current(live, v):
+		return EnrichmentAbandonedRow, writeTerminal(db, id, v, -1, "abandoned: the document is no longer this parse", EnrichmentAbandoned, nil, 0)
+	case live.Version == v.ExpectedVersion:
+		return EnrichmentSuperseded, writeTerminal(db, id, v, -1, "superseded: the document already carries the expected version",
+			EnrichmentSuperseded, nil, 0)
+	case retryable && row.RetryCount >= MaxEnrichmentRetries:
+		return EnrichmentExhaustedRow, writeTerminal(db, id, v, -1, "retries exhausted: "+stringValue(row.ProgressMsg), EnrichmentExhausted, nil, 0)
+	}
+	retries, msg := row.RetryCount, fmt.Sprintf("re-queued: the call cap is now %d", configuredCap)
+	if retryable {
+		retries, msg = row.RetryCount+1, fmt.Sprintf("re-queued: retry %d of %d", row.RetryCount+1, MaxEnrichmentRetries)
+	}
+	if err := publisher.PublishTaskMessage(common.TaskSubject, common.TaskMessage{TaskID: id, TaskType: common.TaskTypeForkEnrichment}); err != nil {
+		return "", fmt.Errorf("publish enrichment row %s: %w", id, err)
+	}
+	v.Published, v.Cause, v.Lane = true, "", nil
+	verdict, err := encodeVerdict(v)
+	if err != nil {
+		return "", err
+	}
+	return EnrichmentRequeued, db.Model(&entity.Task{}).Where("id = ? AND progress = -1", id).
+		Updates(map[string]any{"progress": 0.0, "retry_count": retries, "progress_msg": msg, "chunk_ids": verdict}).Error
+}
+
+// ErrEnrichmentBackfillNotConfigured: the process serves no enrichment
+// backfill (EnrichmentBackfills' default).
+var ErrEnrichmentBackfillNotConfigured = errors.New("fork profile: the enrichment backfill is not configured")
+
+// EnrichmentBackfiller queues a parsed document's enrichment after a config
+// change (*EnrichmentBackfill); Queue returns the row id or "".
+type EnrichmentBackfiller interface {
+	Queue(ctx context.Context, docID string) (string, error)
+}
+
+// EnrichmentBackfills returns the process's enrichment backfill; the API mode
+// installs one at start-up.
+var EnrichmentBackfills = func() (EnrichmentBackfiller, error) { return nil, ErrEnrichmentBackfillNotConfigured }
+
+// Planner runs plan mode (ProcessSidecar).
+type Planner interface {
+	Plan(ctx context.Context, request visioncanonical.PlanRequest) (*visioncanonical.PlanResult, error)
+}
+
+// EnrichmentBackfill queues the enrichment of a parsed document whose
+// enrichment configuration changed (the fork's
+// trigger_enrichment_backfill_on_config_change, design §3.1 step 2): it plans
+// the document once with its current configuration and creates and publishes
+// the row for the COMPLETED parse, under the document's run lease.
+type EnrichmentBackfill struct {
+	Planner   Planner
+	Store     Store
+	Rows      EnrichmentRows
+	Publisher TaskPublisher
+	// Owner prefixes the run lease's owner.
+	Owner string
+}
+
+// Queue plans the document and queues its enrichment; it returns the row id,
+// "" when nothing was queued (no COMPLETED parse, enrichment off, the stored
+// version already the expected one).
+func (b *EnrichmentBackfill) Queue(ctx context.Context, docID string) (string, error) {
+	held, release, err := HoldRunLease(ctx, docID, fmt.Sprintf("%s:backfill:%d", b.Owner, time.Now().UnixNano()))
+	if err != nil {
+		return "", err
+	}
+	defer release()
+	parse, err := ingestionTaskOf(held, b.Rows.DB, docID)
+	if err != nil || parse == nil || parse.Status != common.COMPLETED || parseGeneration(parse) == "" {
+		return "", err
+	}
+	in, err := b.input(held, parse)
+	if err != nil {
+		return "", err
+	}
+	profile, err := b.Store.Profile(held, in.KB.ID)
+	if err != nil {
+		return "", fmt.Errorf("fork profile: %w", err)
+	}
+	if profile == nil || profile.Profile != entity.ForkProfileV1 {
+		return "", errors.New("fork profile: dataset has no fork profile")
+	}
+	source, err := b.Store.SourceBytes(held, in.Doc)
+	if err != nil {
+		return "", fmt.Errorf("fork profile: read source: %w", err)
+	}
+	if in.Doc.Size != int64(len(source)) {
+		return "", fmt.Errorf("fork profile: document size %d differs from the stored source (%d bytes)", in.Doc.Size, len(source))
+	}
+	sum := sha256.Sum256(source)
+	src := visioncanonical.Source{Name: docName(in.Doc), SHA256: hex.EncodeToString(sum[:]), BytesB64: base64.StdEncoding.EncodeToString(source)}
+	docConfig, err := b.Store.DocumentConfig(held, docID)
+	if err != nil {
+		return "", fmt.Errorf("fork profile: document config: %w", err)
+	}
+	parserConfig, kbParserConfig := planConfigs(profile, docConfig)
+	scope := visioncanonical.Scope{TenantID: in.Tenant.ID, KBID: in.KB.ID, DocID: docID, Generation: parseGeneration(parse)}
+	plan, err := b.Planner.Plan(held, planRequest(in, scope, src, parserConfig, kbParserConfig))
+	if err != nil {
+		return "", fmt.Errorf("fork profile: plan: %w", err)
+	}
+	if len(plan.Refused) > 0 {
+		return "", fmt.Errorf("%w: %s", ErrNotAdmitted, strings.Join(plan.Refused, ", "))
+	}
+	if !plan.Enrichment.Enabled {
+		return "", nil
+	}
+	id, err := b.Rows.Create(held, docID, parse.ID, EnrichmentVerdict{Generation: scope.Generation, SettingsGeneration: profile.SettingsGeneration,
+		ExpectedVersion: plan.Enrichment.ExpectedVersion, VLMModel: plan.Enrichment.VLMModel, VisionForDoc: plan.Enrichment.VisionForDoc})
+	if err != nil || id == "" {
+		return "", err
+	}
+	if _, err := b.Rows.PublishUnpublished(held, b.Publisher, id); err != nil {
+		return id, err
+	}
+	return id, nil
+}
+
+// input loads the parse's document, dataset and tenant.
+func (b *EnrichmentBackfill) input(ctx context.Context, parse *entity.IngestionTask) (Input, error) {
+	db := b.Rows.DB.WithContext(ctx)
+	var doc entity.Document
+	if err := db.Where("id = ?", parse.DocumentID).Take(&doc).Error; err != nil {
+		return Input{}, fmt.Errorf("document %s: %w", parse.DocumentID, err)
+	}
+	var kb entity.Knowledgebase
+	if err := db.Where("id = ?", doc.KbID).Take(&kb).Error; err != nil {
+		return Input{}, fmt.Errorf("dataset %s: %w", doc.KbID, err)
+	}
+	var tenant entity.Tenant
+	if err := db.Where("id = ?", kb.TenantID).Take(&tenant).Error; err != nil {
+		return Input{}, fmt.Errorf("tenant %s: %w", kb.TenantID, err)
+	}
+	return Input{Task: parse, Doc: &doc, KB: &kb, Tenant: &tenant}, nil
 }

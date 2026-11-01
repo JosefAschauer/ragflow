@@ -52,6 +52,10 @@ CodeGraph CLI in the worktree, 2026-11-01:
   `internal/ingestion/service`: none outside tests); the API's `DocumentService` gets one at `document.go:53-55`.
 - Plan-capable sidecar outside the ingestor (grep `ProcessSidecar{` / `visioncanonical.Command{`): only
   `newForkRunner` (`service/fork_document.go:88`). The API builds none (see group 4).
+- Group 4 additions: `startForkPurgeSweep` (`fork_document.go:282`, its only caller `Start`) gains the enrichment sweep
+  on the same ticker; the API start-up (`server/api/server.go`, after `startForkAdmission`) gains
+  `startForkEnrichmentBackfill`; `forkrun.EnrichmentBackfills` follows `forkrun.Admitters` (one reader,
+  `TriggerEnrichmentBackfill`).
 - Boundary code readers (grep `ErrProcess` outside `visioncanonical`): none; the S3 log's "as the TOC path does" has no
   Go reader to copy, so S4 adds one (`visioncanonical.FailureCode`).
 
@@ -80,6 +84,17 @@ Group 3.
   (matched rows) alike.
 - The claim's three document checks (`current`) and its `0 <= progress < 1` predicate fail a delivery, never a parse
   write; reach: the handler only.
+
+Group 4.
+- The sweep's per-row rules (`SweepRow`) write enrichment rows only (re-queue, abandon, supersede, exhaust); reach: the
+  sweep pass, under each document's run lease. The selection (`SweepCandidates`) reads rows by the verdict Go wrote
+  (`encoding/json`'s compact form) and every row is decoded and re-checked before a write; a 0.01 row, a published
+  progress-0 row and every terminal cause other than `retryable` and `lane`/`capped` are never selected.
+- The backfill (`EnrichmentBackfill.Queue`) writes through `EnrichmentRows.Create` (group 2's guard: skip on stored ==
+  expected, no-op on an existing id, supersede within the generation) and `PublishUnpublished`; reach: the document
+  PATCH's `TriggerEnrichmentBackfill` only, under the document's run lease. A PATCH that also resets the document holds
+  that lease through its guard, so the backfill's own `HoldRunLease` answers `ErrLeaseUnavailable` and is logged (the
+  reset leaves the document not DONE anyway; the new parse queues its own row).
 
 ## Shape table (input shape × code path; one pin per cell)
 
@@ -134,6 +149,27 @@ Group 3.
 | S5 | same | settings generation moved | `ErrSettingsChanged`, no stamp | `forkrun.TestProcessSidecarEnrichFencesTheSettings` |
 | W8 | `WriteVersion` | NULL → 7; 7 again; another value | 1 / 0 / 1 | `forkrun.TestEnrichmentWriteVersionCountsChangedRows` |
 | K | config | absent; 10; -1, `"10"`, 2.5 | 0 / 10 / start-up error | `config.TestForkSidecarEnrichmentVLMCallCap` |
+
+### Group 4 (sweep, cap-raise rule, backfill; P7 sweep half, P33, P34, P56, P61, P62 second shape, R12)
+
+| Cell | Code path | Input shape | Expected | Pin |
+|---|---|---|---|---|
+| SC | `SweepCandidates` | unpublished 0; published 0; 0.01; retryable -1; capped -1; refused, abandoned, superseded, exhausted -1; lane-error -1; done 1; unpublished abandoned -1 | the unpublished 0, retryable and capped rows only | `forkrun.TestEnrichmentSweepCandidatesSelectByVerdict` |
+| P56 | `SweepRow` | unpublished, parse RUNNING on the row's generation | left (progress 0, unpublished, no message) | `forkrun.TestEnrichmentSweepRowFollowsTheRules/unpublished, parse running` |
+| P7s | same | unpublished, COMPLETED / FAILED | published (one message) / -1 abandoned | `/unpublished, parse completed`, `/parse failed` |
+| P34 | same | retryable at retry 0, 2, 3 | re-queued retry 1, re-queued retry 3, -1 exhausted (no message) | `/retryable, first retry`, `/third retry`, `/exhausted` |
+| R1 | same | retryable on another generation | -1 abandoned, no message | `/retryable, reparsed` |
+| P62s | same + ingestor | refused -1 with a raised cap; the retryable sidecar row through the ingestor's sweep | left / re-queued once with retry 1 and run to 1 | `/refused`, `service.TestForkEnrichmentSweepRequeuesUnderTheLease` |
+| R2 | same | claimed 0.01 | left | `/claimed` |
+| P33 | same | capped `cap_used` 3 at configured 3; lane error with configured 4 | left, no message (both) | `/capped at the configured cap`, `/lane error, cap raised` |
+| P61b | same | capped `cap_used` 3, retry 2, configured 4, current generation | the same row at 0, published, retry 2, lane cleared, one message | `/capped, cap raised` |
+| P61c | same | the same on generation gen-2 | -1 abandoned, no message | `/capped, cap raised, reparsed` |
+| P61a,d | `Create`, `SweepRow` | a create for the capped row's (generation, version); re-published, run capped again at 4, a pass at 4 | no-op (same id, row -1, no message) / left | `forkrun.TestEnrichmentCapRaiseCannotLoop` |
+| SS | `SweepRow` | retryable row, document already stamped with its version | -1 superseded, no message | `forkrun.TestEnrichmentSweepSupersedesAnEnrichedRow` |
+| SL | ingestor sweep | a held run lease, then a free one | untouched / re-queued | `service.TestForkEnrichmentSweepRequeuesUnderTheLease` |
+| B1 | `EnrichmentBackfill.Queue` | COMPLETED parse, plan enabled with a new version, a live row of the generation | one plan on gen-1; a new published row {gen-1, settings 5, version, lane model}, one message; the older row superseded (P55 through the backfill) | `forkrun.TestEnrichmentBackfillQueuesTheParsedDocument/queued` |
+| B2 | same | parse RUNNING; enrichment off; stored version equal; plan refused | nothing (no plan for RUNNING) / nothing / nothing / `ErrNotAdmitted` | `/parse not completed`, `/enrichment off`, `/already enriched`, `/plan refused` |
+| R12 | `TriggerEnrichmentBackfill` | PATCH of `artifact_enrichment_enabled` on a parsed document; PATCH of another key | `EnrichmentBackfills().Queue("doc-1")` once / no further call | `document.TestForkPatchQueuesTheEnrichmentBackfill` |
 
 ## Mutation log
 
@@ -204,6 +240,30 @@ the table is the second pass.
 | G3-CAP | a negative cap admitted | `TestForkSidecarEnrichmentVLMCallCap` |
 | G3-UNP | an unpublished row claimed | `TestForkEnrichmentLeavesAnUnpublishedRowToTheSweep` |
 
+### Group 4: 18 mutants, 18 killed
+
+| Mutant (cell) | Edit | Killed by |
+|---|---|---|
+| G4-1 (SC) | selection without the progress condition | `TestEnrichmentSweepCandidatesSelectByVerdict` (the unpublished abandoned row) |
+| G4-2 (SC) | any lane cause selected | same (the lane-error row) |
+| G4-3 (P34) | bound `>` instead of `>=` | `TestEnrichmentSweepRowFollowsTheRules/retryable, exhausted` |
+| G4-11 (P34) | no exhausted case | same |
+| G4-4 (P61b) | the cap-raise re-queue increments retry_count | `/capped, cap raised` |
+| G4-5 (P61d, P33) | `<=` instead of `<` | `/capped at the configured cap`, `TestEnrichmentCapRaiseCannotLoop` |
+| G4-6 (P61c, R1) | no generation check in the rule | `/capped, cap raised, reparsed`, `/retryable, reparsed` |
+| G4-7 (P33) | an error-lane row re-published on a cap raise | `/lane error, cap raised` |
+| G4-9 (P62s) | refused rows retried | `/refused` |
+| G4-10 (SS) | no stored == expected skip | `TestEnrichmentSweepSupersedesAnEnrichedRow` |
+| G4-12 (SL) | the sweep runs the row without its lease | `TestForkEnrichmentSweepRequeuesUnderTheLease` |
+| G4-18 (P7s, P56) | the sweep never publishes an unpublished row | `/unpublished, parse completed`, `/parse failed` |
+| G4-13 (B2) | the backfill plans a parse that is not COMPLETED | `TestEnrichmentBackfillQueuesTheParsedDocument/parse not completed` |
+| G4-14 (B1) | the backfill records settings generation 0 | `/queued` |
+| G4-15b (B2) | the backfill ignores plan refusals | `/plan refused` (a first G4-15 deleted the check together with the only `strings` use: build failure, no test name; replaced by this mutant) |
+| G4-17 (B1) | the backfill does not publish | `/queued` |
+| G4-16 (R12) | the PATCH does not call the backfill | `TestForkPatchQueuesTheEnrichmentBackfill` |
+
+Total: 6 + 11 + 29 + 18 = 64 mutants; 63 killed, 1 equivalent survivor (G3-P58a, explained above).
+
 ## Test-run summaries
 
 - Group 1, narrow: `./internal/ingestion/forkrun/... ./internal/ingestion/forkindex/... ./internal/ingestion/service/...
@@ -215,6 +275,9 @@ the table is the second pass.
   pin run FAIL ×2 (the envelope check `exactObject` refuses a null `stamp_version`, fixed with `exactKeys`; a pin read
   `from_page` through `fmt.Sprint` of a float64), then ok. `-v` run of the helper-process pins: all four ran and passed.
   Full brief list: 53 packages ok, 0 FAIL (`g3full.log`).
+
+- Group 4, narrow (`forkrun`, `service`, `service/document`, `server/api`): ok on the first run. Full brief list after
+  the group-4 mutants: 53 packages ok, 0 FAIL (`g4full.log`).
 
 ## Design deviations
 
@@ -255,4 +318,59 @@ the table is the second pass.
     ingestor shutdown therefore answers 409 too, which ends the fork's run as "lost the document lock"; Go writes no
     row (lease gate) either way.
 
+11. (Group 4) The sweep's skip #1 (stored == expected) marks the row -1 `superseded` instead of leaving it: a left row
+    would be selected on every pass forever. A retryable or capped row of a non-current generation is abandoned (P61
+    (c) allows "abandoned or untouched"), for the same reason.
+12. (Group 4) The sweep's re-queue publishes the wake-up before it resets the row (as deviation 1): a delivery that
+    finds the row still -1 is acked as a duplicate and the next pass re-queues again.
+13. (Group 4) "Batch 100 per pass" is 100 per kind (unpublished, retryable, capped), three bounded queries, so one kind
+    cannot starve another. The selection matches the verdict JSON with `LIKE` on Go's compact encoding; every
+    selected row is decoded and re-checked before a write.
+14. (Group 4) Retry bound: three re-queues (`retry_count` 1, 2, 3); the failure after the third ends `exhausted` with a
+    warning naming the document.
+15. (Group 4) The API mode had no plan-capable sidecar (impact list); the backfill's "re-plan once" is served by
+    `startForkEnrichmentBackfill` (`internal/server/api/fork_enrichment.go`): plan mode as a child process per
+    backfill, the run's `SQLStore` and the message-queue publisher, installed as `forkrun.EnrichmentBackfills` (the
+    `forkrun.Admitters` pattern). It is installed whenever `fork_sidecar.python` and `dir` are set. A plan refusal
+    (e.g. `artifact_heading_prefix` switched on by the PATCH) queues nothing and is logged (`ErrNotAdmitted`).
+
 ## Open questions
+
+None blocked a group. Open risks, with their class:
+
+- (new, unverified at runtime) The API container must run plan mode for the backfill (Python and `vision_sidecar`
+  there, as the admission pool already needs); no lab run exercised `startForkEnrichmentBackfill`.
+- (new) First delivery latency: the wake-up after `completeTask` is published while the parse delivery still holds the
+  document's run lease, so the first enrichment delivery always renews (P9) and the row runs on redelivery: the
+  consumer's BackOff is 5 s / 15 s / 30 s / 60 s with `MaxDeliver: 16` (`internal/engine/nats/nats.go:280-286`). A
+  published row whose message reaches `MaxDeliver` without a terminal row (16 lease-busy or lease-lost deliveries)
+  stays at 0 or 0.01 with no message; the sweep never re-publishes a published progress-0 or 0.01 row, so it waits
+  for a re-parse or a config change. Pre-existing broker policy, newly reached by this row kind (the same bound as
+  the 0.01 resume of design §7).
+- (new) A `lane_failed` outcome with neither `errors > 0` nor `stopped_at_cap` is classified `unresolvable_model`
+  (S3's `outcome()` reports `lane_failed` for any lane-on run without a stamp, which includes a fork -1 from another
+  exception caught at `task_handler.py:915`); such a row is not re-published. The lane row's message carries the
+  lane counts, not the fork's progress text, so such a case is read from the sidecar log.
+- (S5 hand-off) `forkModels.Image2TextConfig` refuses every model; every document with a lane model ends `lane:
+  unresolvable_model` until S5's resolver lands.
+- (new) `TextChunkIDs` meets the fork loader's real points first at acceptance A1 (a member the loader reads that Go
+  does not list is refused for every group of the document).
+- (new) The enrichment attempt's `LeaseAlive` is the run-lease context: an ingestor shutdown also answers the fork's
+  `renew()` with 409 (no row either way).
+- (contract question, S1/S3) The lane model ref S4 sends is the row's `VLMModel`, which S1 records as
+  `artifact_enrichment_vlm_model_for_doc` (the document's override when set); S3's `_read_vlm_config` compares the
+  ref with `task["kb_parser_config"]["artifact_enrichment_vlm_model"]` only (`canonical_enrich.py:58-60`). A document
+  whose own config names another lane model than its dataset (or one while the dataset names none) is refused
+  `vlm_model_ref` before any work: retried three times, then `exhausted`. Not changed here (neither file is S4's).
+- (new) PATCH latency: `TriggerEnrichmentBackfill` runs the backfill synchronously in the PATCH request, a plan child
+  reading the whole source, bounded by `PlanBudget` (170 s). The design accepted the source read per PATCH; the
+  request waiting for the plan's wall time is stated here.
+- (new) A document with more inventoried objects than `MaxObjects` (2048) fails `validEnrichRequest` with the bare
+  `ErrRequest`: `setup`/`sidecar` rows without the cause named, three retries, then `exhausted`.
+- (hardening not done) `ClassifyEnrichment` dereferences `call.Result` when a call returns neither an error nor a
+  result; `ProcessSidecar.Enrich` never does (a nil result always carries an error), a fake could.
+- (test gap) `startForkEnrichmentBackfill` has no zero-config start-up test (the admission start-up has one).
+- (process) The group-3 shape table was written into this log after its pins existed (before the mutant run); the
+  brief orders the table first.
+- (equivalent mutant) G3-P58a: the handler's lease gate is shadowed by the terminal write on the lease context; the
+  gate that bites is `ClassifyEnrichment`'s (G3-P58b).

@@ -9,6 +9,8 @@ import (
 
 	"ragflow/internal/common"
 	"ragflow/internal/entity"
+	"ragflow/internal/storage"
+	"ragflow/internal/visioncanonical"
 
 	"gorm.io/gorm"
 )
@@ -290,5 +292,311 @@ func TestEnrichmentWriteVersionCountsChangedRows(t *testing.T) {
 	live, err := rows.LiveDocument(context.Background(), "doc-1")
 	if err != nil || live.Version != "7.vlm1.0123456789" {
 		t.Fatalf("live %+v, %v", live, err)
+	}
+}
+
+// sweepRow writes an enrichment row of doc-1 with the given state.
+func sweepRow(t *testing.T, db *gorm.DB, id string, progress float64, retries int64, v EnrichmentVerdict) {
+	t.Helper()
+	if v.Generation == "" {
+		v.Generation = "gen-1"
+	}
+	if v.ExpectedVersion == "" {
+		v.ExpectedVersion = "7"
+	}
+	data, _ := json.Marshal(v)
+	verdict, msg, digest := string(data), "earlier", EnrichmentDigest("doc-1", v.ExpectedVersion)
+	if err := db.Create(&entity.Task{ID: id, DocID: "doc-1", TaskType: EnrichmentTaskType, FromPage: EnrichmentPage, ToPage: EnrichmentPage,
+		Progress: progress, RetryCount: retries, ChunkIDs: &verdict, ProgressMsg: &msg, Digest: &digest}).Error; err != nil {
+		t.Fatal(err)
+	}
+}
+
+// sweepDB is enrichmentDB with doc-1 parsed (progress 1) and its ingestion
+// task in status on generation gen-1.
+func sweepDB(t *testing.T, status string) *gorm.DB {
+	t.Helper()
+	db := enrichmentDB(t)
+	generation := "gen-1"
+	if err := db.Create(&entity.IngestionTask{ID: "task-1", DocumentID: "doc-1", DatasetID: "kb1", Status: status, PipelineLogID: &generation}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Model(&entity.Document{}).Where("id = ?", "doc-1").Update("progress", 1).Error; err != nil {
+		t.Fatal(err)
+	}
+	return db
+}
+
+// TestEnrichmentSweepCandidatesSelectByVerdict pins the sweep's selection: the
+// unpublished queued, retryable and capped rows; never a published queued,
+// claimed (0.01), refused, abandoned (published or not), superseded, exhausted
+// or lane-error row.
+func TestEnrichmentSweepCandidatesSelectByVerdict(t *testing.T) {
+	db := sweepDB(t, common.COMPLETED)
+	sweepRow(t, db, "unpublished", 0, 0, EnrichmentVerdict{})
+	sweepRow(t, db, "published", 0, 0, EnrichmentVerdict{Published: true})
+	sweepRow(t, db, "claimed", 0.01, 0, EnrichmentVerdict{Published: true})
+	sweepRow(t, db, "retryable", -1, 1, EnrichmentVerdict{Published: true, Cause: EnrichmentRetryable})
+	sweepRow(t, db, "capped", -1, 0, EnrichmentVerdict{Published: true, Cause: EnrichmentLaneFailed, Lane: &EnrichmentLane{Cause: LaneCapped, CapUsed: 2}})
+	for _, cause := range []string{EnrichmentRefused, EnrichmentAbandoned, EnrichmentSuperseded, EnrichmentExhausted} {
+		sweepRow(t, db, cause, -1, 0, EnrichmentVerdict{Published: true, Cause: cause})
+	}
+	sweepRow(t, db, "lane-error", -1, 0, EnrichmentVerdict{Published: true, Cause: EnrichmentLaneFailed, Lane: &EnrichmentLane{Cause: LaneError, CapUsed: 2}})
+	// An unpublished row the publish rule abandoned keeps published false.
+	sweepRow(t, db, "abandoned-unpublished", -1, 0, EnrichmentVerdict{Cause: EnrichmentAbandoned})
+	sweepRow(t, db, "done", 1, 0, EnrichmentVerdict{Published: true})
+	candidates, err := EnrichmentRows{DB: db}.SweepCandidates(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := []string{}
+	for _, c := range candidates {
+		if c.DocID != "doc-1" {
+			t.Fatalf("candidate %+v", c)
+		}
+		ids = append(ids, c.ID)
+	}
+	if fmt.Sprint(ids) != "[unpublished retryable capped]" {
+		t.Fatalf("candidates = %v; want the unpublished, retryable and capped rows", ids)
+	}
+}
+
+// TestEnrichmentSweepRowFollowsTheRules pins the sweep's per-row rules (design
+// Q8, the S4 design line): P56 (a running parse's own row is left), P7's sweep
+// half, P34 (retry up to three, then exhausted), P62's second shape (the
+// retryable sidecar row re-published once with retry_count 1), P33 (a capped
+// row at the configured cap and a lane-error row are not re-published), P61
+// (b) a cap raise re-publishes the same row with retry_count unchanged, (c) not
+// for a stale generation; a claimed row and a refused row are never touched.
+func TestEnrichmentSweepRowFollowsTheRules(t *testing.T) {
+	capped := func(capUsed int) EnrichmentVerdict {
+		return EnrichmentVerdict{Published: true, Cause: EnrichmentLaneFailed, Lane: &EnrichmentLane{Cause: LaneCapped, CapUsed: capUsed}}
+	}
+	cases := []struct {
+		name       string
+		status     string
+		generation string
+		progress   float64
+		retries    int64
+		verdict    EnrichmentVerdict
+		cap        int
+		want       string
+		messages   int
+		progressTo float64
+		retriesTo  int64
+		causeTo    string
+	}{
+		{"unpublished, parse running (P56)", common.RUNNING, "", 0, 0, EnrichmentVerdict{}, 0, EnrichmentLeft, 0, 0, 0, ""},
+		{"unpublished, parse completed (P7)", common.COMPLETED, "", 0, 0, EnrichmentVerdict{}, 0, EnrichmentPublished, 1, 0, 0, ""},
+		{"unpublished, parse failed (P7)", common.FAILED, "", 0, 0, EnrichmentVerdict{}, 0, EnrichmentAbandonedRow, 0, -1, 0, EnrichmentAbandoned},
+		{"retryable, first retry (P34, P62)", common.COMPLETED, "", -1, 0, EnrichmentVerdict{Published: true, Cause: EnrichmentRetryable}, 0,
+			EnrichmentRequeued, 1, 0, 1, ""},
+		{"retryable, third retry (P34)", common.COMPLETED, "", -1, 2, EnrichmentVerdict{Published: true, Cause: EnrichmentRetryable}, 0,
+			EnrichmentRequeued, 1, 0, 3, ""},
+		{"retryable, exhausted (P34)", common.COMPLETED, "", -1, 3, EnrichmentVerdict{Published: true, Cause: EnrichmentRetryable}, 0,
+			EnrichmentExhaustedRow, 0, -1, 3, EnrichmentExhausted},
+		{"retryable, reparsed", common.COMPLETED, "gen-2", -1, 0, EnrichmentVerdict{Published: true, Cause: EnrichmentRetryable}, 0,
+			EnrichmentAbandonedRow, 0, -1, 0, EnrichmentAbandoned},
+		{"refused (P62)", common.COMPLETED, "", -1, 0, EnrichmentVerdict{Published: true, Cause: EnrichmentRefused}, 9, EnrichmentLeft, 0, -1, 0, EnrichmentRefused},
+		{"claimed", common.COMPLETED, "", 0.01, 0, EnrichmentVerdict{Published: true}, 9, EnrichmentLeft, 0, 0.01, 0, ""},
+		{"capped at the configured cap (P33)", common.COMPLETED, "", -1, 0, capped(3), 3, EnrichmentLeft, 0, -1, 0, EnrichmentLaneFailed},
+		{"lane error, cap raised (P33)", common.COMPLETED, "", -1, 0, EnrichmentVerdict{Published: true, Cause: EnrichmentLaneFailed,
+			Lane: &EnrichmentLane{Cause: LaneError, CapUsed: 3}}, 4, EnrichmentLeft, 0, -1, 0, EnrichmentLaneFailed},
+		{"capped, cap raised (P61 b)", common.COMPLETED, "", -1, 2, capped(3), 4, EnrichmentRequeued, 1, 0, 2, ""},
+		{"capped, cap raised, reparsed (P61 c)", common.COMPLETED, "gen-2", -1, 0, capped(3), 4, EnrichmentAbandonedRow, 0, -1, 0, EnrichmentAbandoned},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			db := sweepDB(t, tc.status)
+			if tc.generation != "" {
+				if err := db.Model(&entity.IngestionTask{}).Where("id = ?", "task-1").Update("pipeline_log_id", tc.generation).Error; err != nil {
+					t.Fatal(err)
+				}
+			}
+			sweepRow(t, db, "row", tc.progress, tc.retries, tc.verdict)
+			publisher := &recordingPublisher{}
+			got, err := EnrichmentRows{DB: db}.SweepRow(context.Background(), publisher, "row", tc.cap)
+			if err != nil || got != tc.want {
+				t.Fatalf("outcome %q, %v; want %q", got, err, tc.want)
+			}
+			row, v := enrichmentRow(t, db, "row")
+			if len(publisher.messages) != tc.messages || row.Progress != tc.progressTo || row.RetryCount != tc.retriesTo || v.Cause != tc.causeTo {
+				t.Fatalf("messages %d, progress %v, retries %d, cause %q; want %d, %v, %d, %q", len(publisher.messages), row.Progress,
+					row.RetryCount, v.Cause, tc.messages, tc.progressTo, tc.retriesTo, tc.causeTo)
+			}
+			if tc.want == EnrichmentRequeued && (!v.Published || v.Lane != nil || publisher.messages[0].TaskID != "row") {
+				t.Fatalf("re-queued verdict %+v, messages %v", v, publisher.messages)
+			}
+		})
+	}
+}
+
+// TestEnrichmentCapRaiseCannotLoop pins P61 (a) and (d): a create for the
+// capped row's (generation, expected version) is a no-op; after the
+// re-published row ran again and was capped at the raised cap, the next pass at
+// that cap leaves it.
+func TestEnrichmentCapRaiseCannotLoop(t *testing.T) {
+	ctx := context.Background()
+	db := sweepDB(t, common.COMPLETED)
+	rows := EnrichmentRows{DB: db}
+	v := EnrichmentVerdict{Generation: "gen-1", ExpectedVersion: "7.vlm1.0123456789", VLMModel: "62812a38b00c11f1b27127838a5dd4f4"}
+	id, err := rows.Create(ctx, "doc-1", "task-1", v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	publisher := &recordingPublisher{}
+	if _, err := rows.PublishUnpublished(ctx, publisher, id); err != nil {
+		t.Fatal(err)
+	}
+	_, v = enrichmentRow(t, db, id)
+	if err := rows.Finish(ctx, id, v, EnrichmentTerminal{Progress: -1, Message: "lane: capped", Cause: EnrichmentLaneFailed,
+		Lane: &EnrichmentLane{Cause: LaneCapped, CapUsed: 3}}); err != nil {
+		t.Fatal(err)
+	}
+	if again, err := rows.Create(ctx, "doc-1", "task-1", EnrichmentVerdict{Generation: "gen-1", ExpectedVersion: v.ExpectedVersion,
+		VLMModel: v.VLMModel}); err != nil || again != id {
+		t.Fatalf("create %q, %v", again, err)
+	}
+	if row, _ := enrichmentRow(t, db, id); row.Progress != -1 || len(publisher.messages) != 1 {
+		t.Fatalf("after (a): progress %v, messages %d; want the capped row untouched", row.Progress, len(publisher.messages))
+	}
+	if got, err := rows.SweepRow(ctx, publisher, id, 4); err != nil || got != EnrichmentRequeued || len(publisher.messages) != 2 {
+		t.Fatalf("raise to 4: %q, %v, messages %d", got, err, len(publisher.messages))
+	}
+	_, v = enrichmentRow(t, db, id)
+	if err := rows.Finish(ctx, id, v, EnrichmentTerminal{Progress: -1, Message: "lane: capped", Cause: EnrichmentLaneFailed,
+		Lane: &EnrichmentLane{Cause: LaneCapped, CapUsed: 4}}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := rows.SweepRow(ctx, publisher, id, 4); err != nil || got != EnrichmentLeft || len(publisher.messages) != 2 {
+		t.Fatalf("(d) at 4: %q, %v, messages %d; want left", got, err, len(publisher.messages))
+	}
+}
+
+// backfillPlanner answers plan mode with the enrichment verdict.
+type backfillPlanner struct {
+	plan  *visioncanonical.PlanResult
+	calls []visioncanonical.PlanRequest
+}
+
+func (p *backfillPlanner) Plan(_ context.Context, request visioncanonical.PlanRequest) (*visioncanonical.PlanResult, error) {
+	p.calls = append(p.calls, request)
+	return p.plan, nil
+}
+
+// backfillFixture is sweepDB plus the dataset, tenant and profile, the source
+// object and a backfill over them.
+func backfillFixture(t *testing.T, status string, enrichment visioncanonical.PlanEnrichment) (*gorm.DB, *EnrichmentBackfill, *backfillPlanner, *recordingPublisher) {
+	t.Helper()
+	db := sweepDB(t, status)
+	if err := db.AutoMigrate(&entity.Knowledgebase{}, &entity.Tenant{}, &entity.ForkDatasetProfile{}, &entity.ForkDocumentConfig{}); err != nil {
+		t.Fatal(err)
+	}
+	name, location := "doc-1.pdf", "doc-1.pdf"
+	source := []byte("%PDF-backfill")
+	for _, row := range []any{
+		&entity.Knowledgebase{ID: "kb1", TenantID: "t1", Name: "kb", EmbdID: "embd"},
+		&entity.Tenant{ID: "t1"},
+		&entity.ForkDatasetProfile{KbID: "kb1", Profile: entity.ForkProfileV1, SettingsGeneration: 5},
+	} {
+		if err := db.Create(row).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := db.Model(&entity.Document{}).Where("id = ?", "doc-1").Updates(map[string]any{"name": name, "location": location, "size": len(source)}).Error; err != nil {
+		t.Fatal(err)
+	}
+	objects := storage.NewMemoryStorage()
+	if err := objects.Put(context.Background(), "kb1", location, source); err != nil {
+		t.Fatal(err)
+	}
+	previous := RunLocks
+	t.Cleanup(func() { RunLocks = previous })
+	var released []string
+	RunLocks = func(docID, _ string) (Lock, error) {
+		return guardLock{free: true, released: &released, doc: docID}, nil
+	}
+	planner := &backfillPlanner{plan: &visioncanonical.PlanResult{Refused: []string{}, Enrichment: enrichment}}
+	publisher := &recordingPublisher{}
+	return db, &EnrichmentBackfill{Planner: planner, Rows: EnrichmentRows{DB: db}, Publisher: publisher, Owner: "test",
+		Store: SQLStore{DB: db, Objects: objects, SourceAddress: func(_ context.Context, doc *entity.Document) (string, string, error) {
+			return doc.KbID, *doc.Location, nil
+		}}}, planner, publisher
+}
+
+// TestEnrichmentBackfillQueuesTheParsedDocument pins the backfill (R12, P55
+// through the config change): a COMPLETED parse is planned once with its
+// generation, the new expected version gets its own row (published, one
+// wake-up), the generation's older live row is superseded; nothing is queued
+// for a parse that is not COMPLETED, enrichment off, the stored version equal
+// to the expected one, or a refused plan.
+func TestEnrichmentBackfillQueuesTheParsedDocument(t *testing.T) {
+	ctx := context.Background()
+	on := visioncanonical.PlanEnrichment{Enabled: true, ExpectedVersion: "7.vlm1.0123456789", VLMModel: "62812a38b00c11f1b27127838a5dd4f4"}
+	t.Run("queued", func(t *testing.T) {
+		db, backfill, planner, publisher := backfillFixture(t, common.COMPLETED, on)
+		sweepRow(t, db, "older", 0, 0, EnrichmentVerdict{Published: true})
+		id, err := backfill.Queue(ctx, "doc-1")
+		if err != nil || id == "" || len(planner.calls) != 1 || planner.calls[0].Scope.Generation != "gen-1" {
+			t.Fatalf("id %q, %v, plans %d", id, err, len(planner.calls))
+		}
+		row, v := enrichmentRow(t, db, id)
+		want := EnrichmentVerdict{Generation: "gen-1", SettingsGeneration: 5, ExpectedVersion: on.ExpectedVersion, VLMModel: on.VLMModel, Published: true}
+		if row.Progress != 0 || v != want || len(publisher.messages) != 1 || publisher.messages[0].TaskID != id {
+			t.Fatalf("row %v %+v messages %v; want %+v published", row.Progress, v, publisher.messages, want)
+		}
+		if older, v := enrichmentRow(t, db, "older"); older.Progress != -1 || v.Cause != EnrichmentSuperseded {
+			t.Fatalf("older row %v %q; want superseded", older.Progress, v.Cause)
+		}
+	})
+	t.Run("parse not completed", func(t *testing.T) {
+		_, backfill, planner, publisher := backfillFixture(t, common.RUNNING, on)
+		if id, err := backfill.Queue(ctx, "doc-1"); err != nil || id != "" || len(planner.calls) != 0 || len(publisher.messages) != 0 {
+			t.Fatalf("id %q, %v, plans %d", id, err, len(planner.calls))
+		}
+	})
+	t.Run("enrichment off", func(t *testing.T) {
+		db, backfill, _, publisher := backfillFixture(t, common.COMPLETED, visioncanonical.PlanEnrichment{ExpectedVersion: "7"})
+		if id, err := backfill.Queue(ctx, "doc-1"); err != nil || id != "" || len(publisher.messages) != 0 {
+			t.Fatalf("id %q, %v", id, err)
+		}
+		var n int64
+		db.Model(&entity.Task{}).Where("task_type = ?", EnrichmentTaskType).Count(&n)
+		if n != 0 {
+			t.Fatalf("rows %d", n)
+		}
+	})
+	t.Run("already enriched", func(t *testing.T) {
+		db, backfill, _, publisher := backfillFixture(t, common.COMPLETED, on)
+		if err := db.Model(&entity.Document{}).Where("id = ?", "doc-1").Update("artifact_enrichment_version", on.ExpectedVersion).Error; err != nil {
+			t.Fatal(err)
+		}
+		if id, err := backfill.Queue(ctx, "doc-1"); err != nil || id != "" || len(publisher.messages) != 0 {
+			t.Fatalf("id %q, %v", id, err)
+		}
+	})
+	t.Run("plan refused", func(t *testing.T) {
+		_, backfill, planner, publisher := backfillFixture(t, common.COMPLETED, on)
+		planner.plan.Refused = []string{"artifact_heading_prefix"}
+		if id, err := backfill.Queue(ctx, "doc-1"); !errors.Is(err, ErrNotAdmitted) || id != "" || len(publisher.messages) != 0 {
+			t.Fatalf("id %q, %v; want ErrNotAdmitted", id, err)
+		}
+	})
+}
+
+// TestEnrichmentSweepSupersedesAnEnrichedRow pins the sweep's skip #1: a
+// retryable or capped row whose document already carries its expected version
+// (another row stamped it) is superseded, not re-queued.
+func TestEnrichmentSweepSupersedesAnEnrichedRow(t *testing.T) {
+	db := sweepDB(t, common.COMPLETED)
+	if err := db.Model(&entity.Document{}).Where("id = ?", "doc-1").Update("artifact_enrichment_version", "7").Error; err != nil {
+		t.Fatal(err)
+	}
+	sweepRow(t, db, "row", -1, 0, EnrichmentVerdict{Published: true, Cause: EnrichmentRetryable})
+	publisher := &recordingPublisher{}
+	got, err := EnrichmentRows{DB: db}.SweepRow(context.Background(), publisher, "row", 0)
+	row, v := enrichmentRow(t, db, "row")
+	if err != nil || got != EnrichmentSuperseded || row.Progress != -1 || v.Cause != EnrichmentSuperseded || len(publisher.messages) != 0 {
+		t.Fatalf("outcome %q, %v, row %v %q, messages %d", got, err, row.Progress, v.Cause, len(publisher.messages))
 	}
 }

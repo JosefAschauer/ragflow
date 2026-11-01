@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -17,6 +18,7 @@ import (
 	"ragflow/internal/entity"
 	"ragflow/internal/forksettings"
 	"ragflow/internal/forksettings/validate"
+	"ragflow/internal/ingestion/forkrun"
 	"ragflow/internal/service"
 )
 
@@ -577,5 +579,38 @@ func TestForkPatchSwitchToNaiveStoresGeneral(t *testing.T) {
 	// that boundary), whichever id the would-be document carries.
 	if rec := f.admitter.calls[0].records[0]; rec["parser_id"] != "naive" {
 		t.Fatalf("admitted parser = %v; want the fork's naive", rec["parser_id"])
+	}
+}
+
+// recordingBackfill records the documents the PATCH queues for enrichment.
+type recordingBackfill struct {
+	docs []string
+}
+
+func (b *recordingBackfill) Queue(_ context.Context, docID string) (string, error) {
+	b.docs = append(b.docs, docID)
+	return "row-" + docID, nil
+}
+
+// TestForkPatchQueuesTheEnrichmentBackfill pins R12: a PATCH that changes an
+// enrichment key of a parsed document queues its backfill (no longer a logged
+// deferral); a PATCH of another key queues nothing.
+func TestForkPatchQueuesTheEnrichmentBackfill(t *testing.T) {
+	backfill := &recordingBackfill{}
+	previous := forkrun.EnrichmentBackfills
+	forkrun.EnrichmentBackfills = func() (forkrun.EnrichmentBackfiller, error) { return backfill, nil }
+	t.Cleanup(func() { forkrun.EnrichmentBackfills = previous })
+	f := forkPatchFixture(t, `{"chunk_token_num":7}`)
+	if _, err := f.forkPatch(`{"parser_config":{"artifact_enrichment_enabled":true}}`); err != nil {
+		t.Fatalf("PATCH = %v", err)
+	}
+	if fmt.Sprint(backfill.docs) != "[doc-1]" {
+		t.Fatalf("backfills = %v; want doc-1 queued once", backfill.docs)
+	}
+	if _, err := f.forkPatch(`{"parser_config":{"chunk_token_num":7}}`); err != nil {
+		t.Fatalf("PATCH = %v", err)
+	}
+	if len(backfill.docs) != 1 {
+		t.Fatalf("backfills = %v; a non-enrichment key queues nothing", backfill.docs)
 	}
 }
