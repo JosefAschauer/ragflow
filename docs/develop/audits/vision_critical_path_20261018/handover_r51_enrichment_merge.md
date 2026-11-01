@@ -38,6 +38,14 @@ Remaining risk (operator decides at merge, with S4's list in `s4_mutation_log.md
 - Unrelated stale doc: `docs/develop/go_lab_rebase_prompt.md:1793` still says the backfill has "no lab queue" (stale
   since S4) — fix in the merge.
 
+## Register (added 2026-11-01, `a00ed6c14`, `28975b2db`)
+
+RC-46..RC-52 with solutions (fork defects from the enrichment/EPUB/F-SET-4 docs; code-read, not observed). Lab
+relevance: RC-46/47/48/51 are already handled by the lab design; **RC-49 (EPUB image drops) is live in the lab's
+vendored parser** — fix it in the lab before the EPUB acceptance/TCM re-parses that should carry images; RC-50/52
+latent in the lab (RC-52: check the Go instance-update route). Solutions are unreviewed drafts: a codex review
+before any implementation.
+
 ## Next
 
 1. Operator: F6 decision and a restart window.
