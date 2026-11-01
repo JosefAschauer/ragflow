@@ -1,0 +1,149 @@
+# Slice S5 (lane model resolver, chat-stub adjudication rule, plan refusal removal): impact, shapes, mutations
+
+Worktree `/home/jo/rf/ragflow_go-enrich`, branch `feat/lab-enrichment` (from `1f8d3db00`). Implements design r2 §0
+rows `forkrun.Models`/`ChatModelResolver`, G1 (refusal removal), §2 Q6 "Scripted responses", pins P37 and P43 (P41/P42
+re-run through the stub). Go tests: `LAB_RUNTIME_VISION=/home/jo/rf/ragflow_go/.runtime/vision bash
+docker/go-lab-test.sh <pkgs>`; sidecar host tests `python3 -B -m unittest <named file>`; lab-image tier with the
+worktree mounted read-only over `/sidecar` (command of `s3_mutation_log.md`).
+
+## Impact checked (before any edit)
+
+CodeGraph CLI in the worktree (`codegraph sync` first), 2026-11-01:
+
+- `forkModels.Image2TextConfig` (`service/fork_document.go:155`) and `errNoImage2TextResolver` (`:151`, one
+  reference, the method): the method is reached only through the interface `forkrun.Models.Image2TextConfig`
+  (`runner.go:157`), whose one caller is `Runner.Enrich` (`enrich.go:120`). `forkModels` is built only by
+  `NewForkModels` (`:129`) ← `newForkRunner` (`:115`, ingestor) and `startForkAdmission` (`server/api/fork_admission.go:58`,
+  API: admission never calls `Image2TextConfig`). Implementers of the interface (CodeGraph 9 definitions, grep
+  `func (.*) Image2TextConfig` the same 8 methods + the interface): `fakeModels` (`forkrun/runner_test.go:240`),
+  `recordModels` (`record_manual_test.go:156`, manual), `labModels` (`vision_replay_manual_test.go:226`, manual; the
+  replay runs no enrichment, left as is), `batchModels` (`service/fork_admission_test.go:215`), `redeliveryModels`
+  (`service/fork_redelivery_test.go:100`), `parseModels` (`service/chunk/chunk_reparse_test.go:53`), `reparseModels`
+  (`service/document/document_reparse_test.go:191`). None changes: the interface signature stays.
+- `ChatModelResolver.byID` (`chatmodel.go:84`) ← `ChatModelResolver.ChatConfig` (`:76`) only. `ChatConfig` ←
+  `forkModels.ChatConfig` (`fork_document.go:145`), `labModels.ChatConfig` (manual), five tests in
+  `chatmodel_test.go` (the fork oracle `TestChatModelResolverMatchesTheFork` over
+  `testdata/chat_resolution_cases.json`, 52 cases incl. "by id, image2text-only (no fallback by id)"). The
+  `fromProviderInstance` path (chat → image2text fallback) is not touched. `chatConfig` (builder) ← `byID`,
+  `fromProviderInstance`; it gains the model type as a parameter (chat for both existing callers).
+- `ChatEndpoint` ← `admitModels` (`runner.go:479`), `Runner.Enrich` (`enrich.go:127`), one test: unchanged; the lane's
+  mode is applied once there (see the shape table, cells E1/E2).
+- `canonical_plan.admission` ← `plan` (`canonical_plan.py:480`), `canonical_admit.judge` (`canonical_admit.py:95`):
+  both readers drop the refusal together (plan mode and the re-parse admission give one verdict). Go readers of the
+  plan's `refused`: `Runner.Run` (`runner.go:264`, any refusal fails the run), `admitResources` (`admit.go:286`, any
+  refusal refuses the re-parse), `Backfill` re-plan (`enrichment.go:728`, any refusal queues nothing). None names
+  `artifact_enrichment`; each gates on "any refusal", so with the refusal gone an enrichment-enabled document parses,
+  is admitted and its backfill is queued (the S4 enqueue pins already use plans with `Refused: []`:
+  `fork_redelivery_test.go:44`, `enrichment_test.go:543`; the backfill's refusal cell uses `artifact_heading_prefix`,
+  `enrichment_test.go:604`). `validEnrichment` (`plan.go:216`, ← `validatePlanResult`) reads only
+  `artifact_enrichment_vlm_model`: unchanged.
+- `chat_stub.Run.decide` ← `Handler.do_POST`; `kind_of` ← `decide` (record mode, miss record) — the stub has no other
+  importer than the harness tests (`test_chat_stub.py`) and `oracle_run.py`/`f_h_acceptance.py`/`lab_chat_setup.py`
+  (which talk to it over HTTP with `fail` rules of kinds `batch`/`levels` only; grep). The new kind is additive.
+
+### Refusal sweep (`artifact_enrichment` as a refusal name), classified before any edit
+
+Grep `"artifact_enrichment"` / `artifact_enrichment\b` over `*.go *.py *.json *.md *.ts *.tsx` outside `vendor/`:
+
+| Hit | Class | Action |
+|---|---|---|
+| `vision_sidecar/canonical_plan.py:414-416` | producer | remove; restructure so no empty block remains |
+| `vision_sidecar/testdata/plan_enrichment_golden.json` (10 `refused` lists) | refusal-list golden | regenerate from `plan()` output (no generator exists; S1 wrote it) |
+| `vision_sidecar/testdata/fork_settings_golden.json` (`DocumentService._maybe_queue_artifact_enrichment` call names) | unrelated (call name) | none — the file carries no plan `refused` list (`"refused"` occurs 3 times, all `reset_document_for_reparse` fixture flags) |
+| `harness/gen_fork_settings_golden.py:598,638,842`, `test_fork_settings_golden.py:243` | unrelated (call name) | none |
+| `internal/forksettings/golden_test.go:420` | unrelated (call name) | none |
+| `internal/ingestion/forkrun/enrichment.go:28` `EnrichmentTaskType` | unrelated (task type) | none |
+| `internal/visioncanonical/plan_test.go:95,126,232` | reader of the refusal | update |
+| `test_canonical_plan.py:188-191,233,520,714,733,901-944` | reader | update |
+| `test_canonical_admit.py:172` (corpus label) | reader (case label; the corpus compares plan with the worker) | rename the case |
+| `test_prodbug_index_writers.py:51`, `test_canonical_enrich.py:854`, `canonical_enrich.py:691` (module name) | unrelated | none |
+| `vision_sidecar/CANONICAL.md:270-271,292` | contract doc | update |
+| `docs/develop/go_lab_rebase_prompt.md:886,1208-1211,1459` | rebase invariant doc | update |
+| `web/.../run-refusals.ts` (`RunRefusalCode`, `refusesArtifactEnrichment`), `run-refusal-note.tsx` (message key), `common-item.tsx:1487-1490`, `enrichment-override-dialog.tsx:115-118`, `__tests__/run-refusals.test.ts:30-31`, `__tests__/document-dialogs.test.tsx:407-432` (E2), `locales/*` `forkRunRefusalArtifactEnrichment` | reader of the refusal (UI note "refused by the lab parse run") | remove (dead after the removal) |
+| `docs/develop/audits/**` (dated audits, design, handovers) | history | none |
+| `docs/develop/rfc_go_vision_seam.md:37` ("artifact enrichment/reminting" in the product gate) | unrelated | none |
+
+## Shape table (input shapes × code paths, one pin per cell)
+
+`Image2TextConfig(tenant, id)` → `TenantModelDAO.GetByID` → `byID(lane image2text)` → `chatConfig(model_type
+image2text)`; caller `Runner.Enrich` → `ChatEndpoint` → `requireChatKey` (cloud).
+
+| Cell | Shape | Path | Expected | Pin |
+|---|---|---|---|---|
+| R1 | TCM-shaped 32-hex id, `model_type` = image2text bit (8), active, own provider, instance `base_url` | by id | config: `ref` = id, factory/name of the rows, `model_type image2text`, `api_base` = base_url, `max_tokens` 8192, `runtime_model_name` = model name, `mode` empty | P37 `TestImage2TextConfigP37` + oracle |
+| R2 | chat-only bit (1) | by id | refused (cannot be used as image2text) | P37 + oracle |
+| R3 | vision_retrieval-only bit (128) | by id | refused | P37 + oracle |
+| R4 | embedding-only bit (2) | by id | refused | oracle |
+| R5 | chat + image2text bits (9) | by id | config | oracle |
+| R6 | status `inactive` / `unsupported` | by id | refused / refused | P37 + oracle |
+| R7 | provider of another tenant | by id | `ErrChatForeignProvider` (the fork admits joined tenants; Go does not, as for chat) | P37 + oracle |
+| R8 | unknown id (no tenant_model row; the fork tries the legacy tenant_llm id) | lookup | refused (`ErrVLMLegacyModel`) | P37 + oracle |
+| R9 | model extra `max_tokens`/`runtime_model_name`/`profile`/`is_tools`; instance profile/runtime name; stored-key `is_tools`; instance `is_tools` not consulted | by id | the fork's values | oracle |
+| R10 | stored key in `api_key_payload` form | by id | `ErrChatKeyPayload` (Go stricter on purpose, as for chat) | P37 |
+| R11 | empty id | entry | refused before any lookup | P37 |
+| C1 | `ChatConfig` by id with an image2text-only model | chat by id | still refused (no image2text acceptance by id) | existing oracle case "by id, image2text-only (no fallback by id)" |
+| C2 | `ChatConfig` provider path with an image2text-only model | provider instance | still a chat config (fallback kept) | existing `TestChatModelResolverFallsBackToImageToText` |
+| W1 | `NewForkModels(...).Image2TextConfig` over seeded rows | service wiring | the resolver's config (no refusal) | `TestForkModelsResolveTheLaneModel` (service) |
+| E1 | lane on, stub mode | `Enrich` | `mode stub`, `api_base` = stub URL (applied once) | existing `TestRunnerEnrichBuildsTheRequest/vision_on,_lane_on` |
+| E2 | lane on, cloud mode, key present / key missing | `Enrich` | `mode cloud`, `api_base` = resolved base_url / error before the call | new subtest `lane on, cloud` |
+
+Plan refusal (producer `admission`, readers plan/admit/Go):
+
+| Cell | Shape | Expected | Pin |
+|---|---|---|---|
+| A1 | enrichment on (dataset), PDF, no other stage | `refused []`, verdict `enabled` | `test_refusal_predicates` (new admitted cell), golden |
+| A2 | enrichment on beside vision | `refused []`, `vision true` | `test_other_stages_still_refuse_beside_vision` |
+| A3 | enrichment on, EPUB | `refused []` | `test_epub_other_stages_still_refuse` |
+| A4 | enrichment on + heading prefix | `["artifact_heading_prefix"]` | `test_heading_prefix_is_refused_by_name` |
+| A5 | enrichment on + non-hex model | `["artifact_enrichment_vlm_model"]` | `test_vlm_model_shape_…`, Go `plan_test` |
+| A6 | golden cases (16) | `refused` = plan output; label set {heading prefix, vlm model} | `test_enrichment_verdict_equals_the_forks_functions`, `TestPlanEnrichmentGolden` |
+| A7 | Go `Runner.Run`/backfill with an enabled verdict and `Refused []` | runs / queues | existing S4 pins (`fork_enrichment_test.go:117,170`, `enrichment_test.go:543`) |
+
+Chat stub `adjudication` rule (`Run.decide`):
+
+| Cell | Shape | Expected | Pin |
+|---|---|---|---|
+| S1 | adjudication request (user text part = locator JSON), rule keyed on its `member_ids`, `decision merge` | 200, `{"decision":"merge","member_ids":<locator ids>}`, transcript `kind adjudication`, `member_ids`, hit | `test_chat_stub` new |
+| S2 | two candidates, rules merge / split by `member_ids` | each answered by its own rule | `test_chat_stub` (kills "ignore member_ids") |
+| S3 | same locator, different crops (data URIs) in the body | same answer (not keyed on the body hash) | `test_chat_stub` (kills "key on the whole body") |
+| S4 | adjudication request without a matching rule, strict | miss, 500, recorded | `test_chat_stub` |
+| S5 | `fail` rule `{"kind":"adjudication","member_ids":…,"action":"error_text"}` / `http500` | `**ERROR**` 200 / 500 for that candidate only | `test_chat_stub` |
+| S6 | TOC batch/levels requests in the same run | unchanged fixture/hash behaviour | existing `test_chat_stub` tests |
+| L1 | lab tier: 3 candidates, 2 settled in the store, stub strict | 1 call, `reused 2`, done | P43 `LabStubLaneTests` |
+| L2 | lab tier: 5 candidates cap 3 via the stub | 3 calls, stopped at cap | P41 through the stub |
+| L3 | lab tier: candidate 2 `error_text` via the stub | 2 calls, 1 error | P42 through the stub |
+
+## Group A: lane model resolver (P37)
+
+Change: `ChatModelResolver.Image2TextConfig` (`chatmodel.go`) looks the id up as a `tenant_model` row and runs the
+shared `byID`, now parameterized by a `modelLane` (capability bit, config `model_type`, error noun); `chatLane` keeps
+the chat bit (ChatConfig unchanged, its provider-instance fallback untouched), `image2TextLane` requires the vision
+bit (`calculate_model_type("image2text")`). An unknown id is `ErrVLMLegacyModel` (the fork then tries the legacy
+tenant_llm id). `forkModels.Image2TextConfig` delegates to it; `errNoImage2TextResolver` is deleted. `chatConfig`
+takes the model type. `Enrich` is unchanged: it applies `ChatEndpoint` once and `requireChatKey` in cloud mode.
+
+Oracle: `harness/gen_chat_resolution.py image2text` runs the vendored `get_model_config_by_id(tenant,
+LLMType.IMAGE2TEXT, id)` over 21 row sets → `testdata/image2text_resolution_cases.json` (11 resolved, 10 raised). The
+argument is read before the bootstrap (it replaces `sys.argv`; the first run silently printed the chat cases).
+Lab image, worktree over `/sidecar`: both modes rc 0; the chat output is byte-identical to the committed
+`chat_resolution_cases.json` (`cmp`).
+
+Tests: `go-lab-test.sh ./internal/ingestion/forkrun/... ./internal/ingestion/service/...` → both ok;
+`-run 'Image2Text|ForkModels|RunnerEnrichBuilds|ChatModelResolver' -v -count=1` → all PASS
+(`TestImage2TextConfigMatchesTheFork`, `TestImage2TextConfigP37`, `TestForkModelsResolveTheLaneModel`,
+`TestRunnerEnrichBuildsTheRequest/lane_on,_cloud` new).
+
+| Mutant | Edit | Result |
+|---|---|---|
+| A1 (brief's) | `Image2TextConfig` reuses `ChatConfig` | KILLED: `TestImage2TextConfigMatchesTheFork`, `TestImage2TextConfigP37` |
+| A2 | lane bit accepts chat too | KILLED: both lane tests (chat-only cell) |
+| A3 | lane config `model_type chat` | KILLED: both lane tests |
+| A4 | drop the `inactive` check | KILLED: chat oracle + both lane tests |
+| A5 | drop the foreign-provider check | KILLED: chat oracle, chat refusals, both lane tests |
+| A6 | `forkModels` keeps the old refusal | KILLED: `TestForkModelsResolveTheLaneModel` |
+| A7 | `Enrich` skips `ChatEndpoint` for the lane | KILLED: `lane_on,_cloud`, `vision_on,_lane_on` |
+| A8 | `Enrich` skips `requireChatKey` | KILLED: `lane_on,_cloud` |
+| A9 | chat lane accepts the image2text bit by id | KILLED: chat oracle ("by id, image2text-only"), P37 |
+| A10 | model-extra `max_tokens` ignored | KILLED: `TestImage2TextConfigMatchesTheFork` |
+
+10/10 killed (driver `mutate.py` from the S4 session, overlay per mutant, narrowed `-run`).

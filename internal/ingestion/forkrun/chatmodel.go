@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"ragflow/internal/dao"
+	"ragflow/internal/entity"
 	"ragflow/internal/visioncanonical"
 
 	"gorm.io/gorm"
@@ -39,6 +40,9 @@ var (
 	// ErrChatForeignProvider is a tenant_model whose provider belongs to another
 	// tenant (the fork also admits joined tenants; the lab does not).
 	ErrChatForeignProvider = errors.New("fork profile: chat model provider belongs to another tenant")
+	// ErrVLMLegacyModel is a lane model id with no tenant_model row: the fork then
+	// resolves it as a legacy tenant_llm id, which Go does not run.
+	ErrVLMLegacyModel = errors.New("fork profile: image2text model is no tenant_model id (legacy tenant_llm reference)")
 	// ErrCatalogMaxTokens is a negative factory catalog max_tokens,
 	// which the fork would take literally as the model's limit (chat and vision).
 	ErrCatalogMaxTokens = errors.New("fork profile: the factory catalog lists max_tokens 0 for the model")
@@ -49,7 +53,8 @@ var (
 // (joint_services/tenant_model_service.py): by tenant_model id, else through the
 // provider-instance tables (with the chat to image2text fallback), and produces
 // the credential-free config the sidecar takes. The stored key is dropped: the
-// chat key is a separate secret the sidecar reads.
+// chat key is a separate secret the sidecar reads. Image2TextConfig resolves the
+// enrichment lane's model through the same by-id path.
 type ChatModelResolver struct {
 	DB *gorm.DB
 	// CatalogMaxTokens is the fork's _resolve_factory_max_tokens(model) of the
@@ -73,48 +78,83 @@ func (c ChatModelResolver) ChatConfig(ctx context.Context, tenantID, ref string)
 		if err != nil {
 			return none, fmt.Errorf("chat model %q: %w", ref, err)
 		}
-		return c.byID(ctx, tenantID, ref, model.ModelType, model.ModelName, model.ProviderID, model.InstanceID, model.Status, model.Extra)
+		return c.byID(ctx, tenantID, ref, chatLane, model)
 	}
 	return c.fromProviderInstance(ctx, tenantID, ref)
 }
 
-// byID is get_model_config_by_id for a tenant_model row: the capability bit must
-// include chat (no image2text acceptance here), max_tokens falls back to 8192
-// with no catalog, and is_tools has no instance-extra level.
-func (c ChatModelResolver) byID(ctx context.Context, tenantID, ref string, modelType int, modelName, providerID, instanceID, status, extra string) (visioncanonical.ChatModelConfig, error) {
+// Image2TextConfig resolves the dataset's artifact_enrichment_vlm_model the way
+// the fork's get_model_config_by_id(tenant, IMAGE2TEXT, id) does
+// (joint_services/tenant_model_service.py): a tenant_model id whose capability
+// bits include image2text, through the same by-id path as the chat model. The
+// stored key is dropped; the chat mode is applied by the caller.
+func (c ChatModelResolver) Image2TextConfig(ctx context.Context, tenantID, id string) (visioncanonical.ChatModelConfig, error) {
 	var none visioncanonical.ChatModelConfig
-	if status == "inactive" {
-		return none, fmt.Errorf("chat model %q is disabled", ref)
+	if strings.TrimSpace(id) == "" {
+		return none, errors.New("fork profile: the dataset names no image2text model")
 	}
-	if status == "unsupported" || modelType&chatBit == 0 {
-		return none, fmt.Errorf("chat model %q cannot be used as a chat model", ref)
+	model, err := dao.NewTenantModelDAO().GetByID(ctx, c.DB, id)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return none, fmt.Errorf("%w: %q", ErrVLMLegacyModel, id)
 	}
-	provider, err := dao.NewTenantModelProviderDAO().GetByID(ctx, c.DB, providerID)
 	if err != nil {
-		return none, fmt.Errorf("chat model %q: provider %q: %w", ref, providerID, err)
+		return none, fmt.Errorf("image2text model %q: %w", id, err)
+	}
+	return c.byID(ctx, tenantID, id, image2TextLane, model)
+}
+
+// modelLane is what a by-id resolution requires and produces: the capability
+// bit the row must carry, the logical model_type of the config and the noun of
+// its errors.
+type modelLane struct {
+	bit       int
+	modelType string
+	noun      string
+}
+
+var (
+	chatLane = modelLane{bit: chatBit, modelType: visioncanonical.ChatModelType, noun: "chat model"}
+	// image2TextLane is calculate_model_type("image2text"): the vision bit.
+	image2TextLane = modelLane{bit: imageToTextBit, modelType: visioncanonical.VLMModelType, noun: "image2text model"}
+)
+
+// byID is get_model_config_by_id for a tenant_model row: the capability bit must
+// include the lane's (chat accepts no image2text model here), max_tokens falls
+// back to 8192 with no catalog, and is_tools has no instance-extra level.
+func (c ChatModelResolver) byID(ctx context.Context, tenantID, ref string, lane modelLane, model *entity.TenantModel) (visioncanonical.ChatModelConfig, error) {
+	var none visioncanonical.ChatModelConfig
+	if model.Status == "inactive" {
+		return none, fmt.Errorf("%s %q is disabled", lane.noun, ref)
+	}
+	if model.Status == "unsupported" || model.ModelType&lane.bit == 0 {
+		return none, fmt.Errorf("%s %q cannot be used as a %s", lane.noun, ref, lane.noun)
+	}
+	provider, err := dao.NewTenantModelProviderDAO().GetByID(ctx, c.DB, model.ProviderID)
+	if err != nil {
+		return none, fmt.Errorf("%s %q: provider %q: %w", lane.noun, ref, model.ProviderID, err)
 	}
 	if provider.TenantID != tenantID {
 		return none, fmt.Errorf("%w: %q", ErrChatForeignProvider, ref)
 	}
-	instance, err := dao.NewTenantModelInstanceDAO().GetByID(ctx, c.DB, instanceID)
+	instance, err := dao.NewTenantModelInstanceDAO().GetByID(ctx, c.DB, model.InstanceID)
 	if err != nil {
-		return none, fmt.Errorf("chat model %q: instance %q: %w", ref, instanceID, err)
+		return none, fmt.Errorf("%s %q: instance %q: %w", lane.noun, ref, model.InstanceID, err)
 	}
 	decodedTools, err := decodeChatKey(instance.APIKey)
 	if err != nil {
-		return none, fmt.Errorf("chat model %q: %w", ref, err)
+		return none, fmt.Errorf("%s %q: %w", lane.noun, ref, err)
 	}
 	instanceExtra, err := decodeExtra(instance.Extra)
 	if err != nil {
-		return none, fmt.Errorf("chat model %q: instance extra: %w", ref, err)
+		return none, fmt.Errorf("%s %q: instance extra: %w", lane.noun, ref, err)
 	}
-	modelExtra, err := decodeExtra(extra)
+	modelExtra, err := decodeExtra(model.Extra)
 	if err != nil {
-		return none, fmt.Errorf("chat model %q: model extra: %w", ref, err)
+		return none, fmt.Errorf("%s %q: model extra: %w", lane.noun, ref, err)
 	}
 	maxTokens, err := chatMaxTokens(modelExtra)
 	if err != nil {
-		return none, fmt.Errorf("chat model %q: %w", ref, err)
+		return none, fmt.Errorf("%s %q: %w", lane.noun, ref, err)
 	}
 	if maxTokens == 0 {
 		maxTokens = defaultChatMaxTokens
@@ -122,9 +162,9 @@ func (c ChatModelResolver) byID(ctx context.Context, tenantID, ref string, model
 	// get_model_config_by_id: model_extra.get("is_tools", is_tool).
 	tools, err := chatIsTools(modelExtra, nil, decodedTools)
 	if err != nil {
-		return none, fmt.Errorf("chat model %q: %w", ref, err)
+		return none, fmt.Errorf("%s %q: %w", lane.noun, ref, err)
 	}
-	return chatConfig(ref, provider.ProviderName, modelName, instanceExtra, modelExtra, maxTokens, tools)
+	return chatConfig(ref, lane.modelType, provider.ProviderName, model.ModelName, instanceExtra, modelExtra, maxTokens, tools)
 }
 
 // fromProviderInstance is get_model_config_from_provider_instance for chat:
@@ -196,7 +236,7 @@ func (c ChatModelResolver) fromProviderInstance(ctx context.Context, tenantID, r
 	if err != nil {
 		return none, fmt.Errorf("chat model %q: %w", ref, err)
 	}
-	return chatConfig(ref, provider.ProviderName, model.ModelName, instanceExtra, modelExtra, maxTokens, tools)
+	return chatConfig(ref, visioncanonical.ChatModelType, provider.ProviderName, model.ModelName, instanceExtra, modelExtra, maxTokens, tools)
 }
 
 // notFound wraps a missing provider, instance or model: the fork then falls
@@ -208,7 +248,7 @@ func notFound(ref, what string, err error) error {
 	return fmt.Errorf("chat model %q: %s: %w", ref, what, err)
 }
 
-func chatConfig(ref, provider, modelName string, instanceExtra, modelExtra map[string]any, maxTokens int, tools *bool) (visioncanonical.ChatModelConfig, error) {
+func chatConfig(ref, modelType, provider, modelName string, instanceExtra, modelExtra map[string]any, maxTokens int, tools *bool) (visioncanonical.ChatModelConfig, error) {
 	var none visioncanonical.ChatModelConfig
 	apiBase := ""
 	if value, present := instanceExtra["base_url"]; present {
@@ -224,7 +264,7 @@ func chatConfig(ref, provider, modelName string, instanceExtra, modelExtra map[s
 	}
 	runtime := runtimeModelName(modelName, modelExtra, instanceExtra)
 	return visioncanonical.ChatModelConfig{Ref: ref, LLMFactory: provider, LLMName: modelName,
-		ModelType: visioncanonical.ChatModelType, APIBase: apiBase, MaxTokens: maxTokens, Profile: profile,
+		ModelType: modelType, APIBase: apiBase, MaxTokens: maxTokens, Profile: profile,
 		RuntimeModelName: &runtime, IsTools: tools}, nil
 }
 

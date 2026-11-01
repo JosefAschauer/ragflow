@@ -145,15 +145,12 @@ func (m forkModels) ChatConfig(ctx context.Context, tenantID, ref string) (visio
 	return m.chat.ChatConfig(ctx, tenantID, ref)
 }
 
-// errNoImage2TextResolver refuses a lane model: the lab resolves no
-// image2text model yet, so a document with a residual-VLM model ends its
-// enrichment as a lane failure (unresolvable_model) before any call.
-var errNoImage2TextResolver = errors.New("fork profile: no image2text model resolver is configured")
-
-// Image2TextConfig resolves the dataset's artifact_enrichment_vlm_model; it
-// refuses every model (errNoImage2TextResolver).
-func (forkModels) Image2TextConfig(context.Context, string, string) (visioncanonical.ChatModelConfig, error) {
-	return visioncanonical.ChatModelConfig{}, errNoImage2TextResolver
+// Image2TextConfig resolves the dataset's artifact_enrichment_vlm_model (a
+// tenant_model id with the image2text bit) as the fork's
+// get_model_config_by_id(tenant, IMAGE2TEXT, id) does; it never carries a
+// credential.
+func (m forkModels) Image2TextConfig(ctx context.Context, tenantID, id string) (visioncanonical.ChatModelConfig, error) {
+	return m.chat.Image2TextConfig(ctx, tenantID, id)
 }
 
 // kvrocksLLMCache is the fork's shared LLM answer cache on Kvrocks (the lab's

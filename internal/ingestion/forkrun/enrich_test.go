@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -192,6 +193,33 @@ func TestRunnerEnrichBuildsTheRequest(t *testing.T) {
 		if req.VisionModelConfig != nil || req.VLMModelConfig != nil || req.VLMCallCap != 0 || sidecar.attempts[0].VLM != nil ||
 			len(models.asked) != 0 || len(models.vlmAsked) != 0 {
 			t.Fatalf("slots %+v %+v cap %d", req.VisionModelConfig, req.VLMModelConfig, req.VLMCallCap)
+		}
+	})
+	// E1/E2 (S5): the caller applies the lane's chat mode once. Stub mode is the
+	// subtest above (stub URL, mode stub); in cloud mode the resolved endpoint is
+	// kept with mode cloud, and a missing chat key refuses before any call.
+	t.Run("lane on, cloud", func(t *testing.T) {
+		v := EnrichmentVerdict{Generation: "log-1", ExpectedVersion: "7.vlm1.0123456789", VLMModel: "62812a38b00c11f1b27127838a5dd4f4"}
+		key := filepath.Join(t.TempDir(), "chat_key")
+		if err := os.WriteFile(key, []byte("sk-test\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		sidecar := &enrichSidecar{call: doneCall("7.vlm1.0123456789")}
+		r, _ := enrichRunner(t, sidecar, store)
+		r.ChatMode, r.ChatKeyFile = "cloud", key
+		if _, err := r.Enrich(context.Background(), enrichInput(v)); err != nil {
+			t.Fatal(err)
+		}
+		req := sidecar.requests[0]
+		if req.VLMModelConfig == nil || req.VLMModelConfig.Mode != visioncanonical.ChatModeCloud ||
+			req.VLMModelConfig.APIBase != "https://api.cloud.example/v1" || sidecar.attempts[0].VLM.Mode != "cloud" {
+			t.Fatalf("cloud lane slot %+v", req.VLMModelConfig)
+		}
+		missing := &enrichSidecar{call: doneCall("7.vlm1.0123456789")}
+		r, _ = enrichRunner(t, missing, store)
+		r.ChatMode, r.ChatKeyFile = "cloud", filepath.Join(t.TempDir(), "absent")
+		if _, err := r.Enrich(context.Background(), enrichInput(v)); err == nil || len(missing.requests) != 0 {
+			t.Fatalf("cloud without a key: err %v, calls %d; want a refusal before any call", err, len(missing.requests))
 		}
 	})
 	t.Run("lane model unresolvable", func(t *testing.T) {
