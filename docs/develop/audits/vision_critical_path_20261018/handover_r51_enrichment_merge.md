@@ -53,4 +53,12 @@ before any implementation.
    mode, log scan (`byte drift|traceback|panic`), smoke one retrieval per test dataset; run `rebase-invariant-verifier`
    after the merge.
 3. A1 (throwaway, lane off; scan sidecar stderr for `canonical: <code>`), A2 (VLM sample under cap, cloud only with
-   operator OK), A3 (TCM estimate via `vlm_dry_run` first). Then visual graph.
+   operator OK), A3 (TCM estimate via `vlm_dry_run` first).
+4. Register, can run while waiting for the window (does not touch the enrichment worktree): codex review (TIER
+   regular) of the RC-46..RC-52 solutions in `production_bug_register.md`; then the RC-49 lab fix (EPUB parser +
+   `naive.py` + `tokenize_chunks_with_images`, own worktree, vendored-change record, pins per the entry) before any
+   EPUB re-parse that should carry images; check RC-52 against the Go instance-update route. Production fixes stay
+   with the "Ragflow Prod fixes" session (`git diff` the register before staging — it edits it live).
+5. Then visual graph.
+6. Every session end: grep the session's docs for fork-side findings ("pre-existing", "the fork …") and register them
+   (memory `feedback_register_sweep_each_session.md`).
