@@ -1221,7 +1221,16 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     there was none; never restore after the write committed. Pin: re-add existing content with an image under a
     refused insert, and update a chunk's image under a refused update — the stored object must be byte-identical.
   - **Comparison:** none (no Q1-e cell writes chunks).
-  - **Production status:** open.
+  - **Production status:** **fixed in the fork, NOT deployed** (fork `81fc31153`, invariant 211, 2026-11-01).
+    - A port of the lab fix: `store_chunk_image` returns the prior object, and each route restores it in a
+      `try/finally` until its index write commits.
+    - 16 pins, mutants M1-M6 killed, Codex review SHIP.
+    - Goes live at the next authorized restart. No data step.
+    - Recorded gaps:
+      - no per-chunk lock;
+      - `obj_exist` reads a storage error as absence;
+      - the MinIO `put` swallows failures (pre-existing; a candidate entry).
+  - **Lab:** nothing to re-vendor (the lab owns these routes in Go, fixed by `49dc9f2e4`).
 - **RC-35 (code-read 2026-10-28 in the lab's 3b slice F-Q-10; same code in production; lab parity, nothing to fix in
   the lab):** the inv-180 tenant order is stated as "request order" but is the datasets' primary-key order.
   - **Where (fork `5f8f78522`):** `api/apps/restful_apis/chunk_api.py:552` and `api/db/services/dialog_service.py:1251,
