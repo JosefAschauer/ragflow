@@ -58,8 +58,9 @@ func (s *redeliverySidecar) Index(_ context.Context, request visioncanonical.Ind
 	return result, nil
 }
 
-// ledgerPurger removes the run's ledger and inventory rows, as
-// forkrun.EnginePurger does last, and records how many ledger rows it found.
+// ledgerPurger removes the run's ledger, enrichment, decision and inventory
+// rows, as forkrun.EnginePurger does last, and records how many range ledger
+// rows it found.
 type ledgerPurger struct {
 	db    *gorm.DB
 	found []int64
@@ -74,7 +75,10 @@ func (p *ledgerPurger) PurgeDocument(ctx context.Context, _, _, docID string) er
 	if err := p.db.WithContext(ctx).Where("doc_id = ?", docID).Delete(&entity.ForkObjectInventory{}).Error; err != nil {
 		return err
 	}
-	return p.db.WithContext(ctx).Where("doc_id = ? AND task_type = ''", docID).Delete(&entity.Task{}).Error
+	if err := p.db.WithContext(ctx).Where("doc_id = ?", docID).Delete(&entity.ForkEnrichmentDecision{}).Error; err != nil {
+		return err
+	}
+	return p.db.WithContext(ctx).Where("doc_id = ? AND task_type IN ?", docID, []string{"", forkrun.EnrichmentTaskType}).Delete(&entity.Task{}).Error
 }
 
 type redeliveryModels struct{}

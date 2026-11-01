@@ -79,6 +79,7 @@ func SetupTestDB(t *testing.T, tables ...any) *gorm.DB {
 			&entity.ForkDatasetProfile{},
 			&entity.ForkDocumentConfig{},
 			&entity.ForkObjectInventory{},
+			&entity.ForkEnrichmentDecision{},
 			&entity.Tenant{},
 			&entity.File{},
 			&entity.File2Document{},

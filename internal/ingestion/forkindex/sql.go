@@ -2,12 +2,14 @@ package forkindex
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 
 	"ragflow/internal/dao"
 	"ragflow/internal/entity"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // SQLStateStore writes migration state to system_settings through the upstream
@@ -70,4 +72,43 @@ func (c SQLTaskCheckpoint) SetChunkIDs(ctx context.Context, taskID string, chunk
 		return c.DB.WithContext(ctx).Model(&entity.Task{}).Where("id = ?", taskID).Update("chunk_ids", gorm.Expr("NULL")).Error
 	}
 	return c.DAO.UpdateChunkIDs(ctx, c.DB, taskID, *chunkIDs)
+}
+
+// SQLDecisionStore keeps the enrichment decisions in fork_enrichment_decision.
+// A Put overwrites the field's stored decision, as the fork's hset does.
+type SQLDecisionStore struct {
+	DB *gorm.DB
+}
+
+func (s SQLDecisionStore) Get(ctx context.Context, kbID, docID, field string) (Decision, bool, error) {
+	var rows []entity.ForkEnrichmentDecision
+	if err := s.DB.WithContext(ctx).Where("kb_id = ? AND doc_id = ? AND field = ?", kbID, docID, field).Limit(1).Find(&rows).Error; err != nil {
+		return Decision{}, false, err
+	}
+	if len(rows) == 0 {
+		return Decision{}, false, nil
+	}
+	decision := Decision{Decision: rows[0].Decision, Model: rows[0].ModelName}
+	if rows[0].IDsJSON != nil {
+		if err := json.Unmarshal([]byte(*rows[0].IDsJSON), &decision.IDs); err != nil || decision.IDs == nil {
+			return Decision{}, false, errors.New("forkindex: stored decision ids are not a JSON list")
+		}
+	}
+	return decision, true, nil
+}
+
+func (s SQLDecisionStore) Put(ctx context.Context, kbID, docID, field string, decision Decision) error {
+	row := entity.ForkEnrichmentDecision{KbID: kbID, DocID: docID, Field: field, Decision: decision.Decision, ModelName: decision.Model}
+	if decision.IDs != nil {
+		data, err := json.Marshal(decision.IDs)
+		if err != nil {
+			return err
+		}
+		ids := string(data)
+		row.IDsJSON = &ids
+	}
+	return s.DB.WithContext(ctx).Clauses(clause.OnConflict{
+		Columns:   []clause.Column{{Name: "kb_id"}, {Name: "doc_id"}, {Name: "field"}},
+		DoUpdates: clause.AssignmentColumns([]string{"decision", "ids_json", "model_name", "update_time", "update_date"}),
+	}).Create(&row).Error
 }

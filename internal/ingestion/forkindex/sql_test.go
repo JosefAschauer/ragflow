@@ -77,3 +77,41 @@ func TestSQLTaskCheckpointRestoresNull(t *testing.T) {
 		t.Fatal("missing task must fail")
 	}
 }
+
+// TestSQLDecisionStoreKeepsTheForksShape pins the decisions table the gateway's
+// W9 route writes: abstain and split keep null ids, merge its list; a Put
+// overwrites the field (the fork's hset); fields are scoped by dataset and
+// document.
+func TestSQLDecisionStoreKeepsTheForksShape(t *testing.T) {
+	db := sqlFixture(t)
+	if err := db.AutoMigrate(&entity.ForkEnrichmentDecision{}); err != nil {
+		t.Fatal(err)
+	}
+	store := SQLDecisionStore{DB: db}
+	ctx := context.Background()
+	if _, found, err := store.Get(ctx, "kb1", "doc1", "0123456789abcdef"); err != nil || found {
+		t.Fatalf("miss = %v, %v; want not found", found, err)
+	}
+	if err := store.Put(ctx, "kb1", "doc1", "0123456789abcdef", Decision{Decision: "abstain", Model: "vlm"}); err != nil {
+		t.Fatal(err)
+	}
+	got, found, err := store.Get(ctx, "kb1", "doc1", "0123456789abcdef")
+	if err != nil || !found || got.Decision != "abstain" || got.IDs != nil || got.Model != "vlm" {
+		t.Fatalf("abstain = %+v, %v, %v; want null ids", got, found, err)
+	}
+	if err := store.Put(ctx, "kb1", "doc1", "0123456789abcdef", Decision{Decision: "merge", IDs: []string{"a", "b"}, Model: "vlm2"}); err != nil {
+		t.Fatal(err)
+	}
+	got, found, err = store.Get(ctx, "kb1", "doc1", "0123456789abcdef")
+	if err != nil || !found || got.Decision != "merge" || len(got.IDs) != 2 || got.IDs[1] != "b" || got.Model != "vlm2" {
+		t.Fatalf("overwritten = %+v, %v, %v; want merge [a b] by vlm2", got, found, err)
+	}
+	if _, found, err := store.Get(ctx, "kb1", "doc2", "0123456789abcdef"); err != nil || found {
+		t.Fatalf("another document's field = %v, %v; want not found", found, err)
+	}
+	var rows int64
+	db.Model(&entity.ForkEnrichmentDecision{}).Count(&rows)
+	if rows != 1 {
+		t.Fatalf("rows = %d; want one row per field", rows)
+	}
+}
