@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"sync"
 	"testing"
+	"time"
 
 	"ragflow/internal/common"
 	"ragflow/internal/entity"
@@ -507,5 +508,74 @@ func TestForkEnrichmentSweepRequeuesUnderTheLease(t *testing.T) {
 	settled(t, f.deliver(t), 1, 0, 0)
 	if row, _ := f.row(t); row.Progress != 1 || row.RetryCount != 1 {
 		t.Fatalf("after the run: %v retry %d", row.Progress, row.RetryCount)
+	}
+}
+
+// collectionLeaseLost returns the error a run's call carries when its
+// collection lease was lost (forkrun's leaseError wraps the lease-lost cause).
+func collectionLeaseLost(t *testing.T) error {
+	t.Helper()
+	lost, release, err := forkrun.HoldLease(t.Context(), fakeForkLock{acquire: true, renew: false}, 20*time.Millisecond, 5*time.Millisecond)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	select {
+	case <-lost.Done():
+	case <-time.After(5 * time.Second):
+		t.Fatal("the collection lease was never lost")
+	}
+	return fmt.Errorf("%w (index call: context canceled)", context.Cause(lost))
+}
+
+// TestForkEnrichmentLeavesACollectionLeaseLossForRedelivery pins F4 of review
+// r1 (P58's second shape): the collection lease is lost during the call while
+// the document's run lease lives; no terminal row is written, whatever the
+// sidecar returned, and the message is nacked.
+func TestForkEnrichmentLeavesACollectionLeaseLossForRedelivery(t *testing.T) {
+	lost := collectionLeaseLost(t)
+	for name, call := range map[string]*forkrun.EnrichCall{
+		"no result":    {Err: lost},
+		"sidecar done": {Err: lost, Stamp: "7", Result: doneEnrichCall("7").Result},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newEnrichFixture(t, &scriptedEnricher{call: call}, forkrun.EnrichmentVerdict{})
+			settled(t, f.deliver(t), 0, 1, 0)
+			if row, v := f.row(t); row.Progress != 0.01 || v.Cause != "" {
+				t.Fatalf("row %v cause %q; want left at 0.01", row.Progress, v.Cause)
+			}
+		})
+	}
+}
+
+// TestForkEnrichmentSweepTakesNoLeaseForAnIneligibleRow pins F7 of review r1: a
+// capped row at the configured cap is not a candidate, so the sweep takes no
+// run lease for it; once the cap is raised it is taken and the row re-queued.
+func TestForkEnrichmentSweepTakesNoLeaseForAnIneligibleRow(t *testing.T) {
+	f := newEnrichFixture(t, &scriptedEnricher{call: doneEnrichCall("7")}, forkrun.EnrichmentVerdict{})
+	_, v := f.row(t)
+	if err := (forkrun.EnrichmentRows{DB: f.db}).Finish(t.Context(), f.rowID, v, forkrun.EnrichmentTerminal{Progress: -1,
+		Message: "lane: capped", Cause: forkrun.EnrichmentLaneFailed, Lane: &forkrun.EnrichmentLane{Cause: forkrun.LaneCapped, CapUsed: 3}}); err != nil {
+		t.Fatal(err)
+	}
+	f.ingestor.enrichmentPublisher = &recordingTaskPublisher{}
+	var leases sync.Map
+	count := func() int {
+		n := 0
+		leases.Range(func(any, any) bool { n++; return true })
+		return n
+	}
+	useRunLocks(t, func(docID, owner string) (forkrun.Lock, error) {
+		leases.Store(owner, docID)
+		return fakeForkLock{acquire: true, renew: true}, nil
+	})
+	f.ingestor.sweepForkEnrichment(f.db)
+	if row, _ := f.row(t); row.Progress != -1 || count() != 0 {
+		t.Fatalf("at the cap: row %v, leases %d; want untouched and no lease", row.Progress, count())
+	}
+	f.ingestor.fork.VLMCallCap = 4
+	f.ingestor.sweepForkEnrichment(f.db)
+	if row, _ := f.row(t); row.Progress != 0 || count() != 1 {
+		t.Fatalf("after the raise: row %v, leases %d; want re-queued under one lease", row.Progress, count())
 	}
 }

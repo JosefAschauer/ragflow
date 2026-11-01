@@ -489,7 +489,17 @@ func (e *forkPatchEffects) TriggerEnrichmentBackfill(old, next map[string]any) {
 	}
 	id, err := backfill.Queue(e.ctx, decision.DocumentID)
 	if err != nil {
-		common.Warn("document PATCH: the artifact-enrichment backfill failed", zap.String("document_id", decision.DocumentID), zap.Error(err))
+		reason := "the plan or the row create failed"
+		switch {
+		case errors.Is(err, forkrun.ErrLeaseUnavailable):
+			reason = "a parse, enrichment run or purge of the document holds its run lease"
+		case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
+			reason = "the PATCH request ended before the backfill"
+		case errors.Is(err, forkrun.ErrNotAdmitted):
+			reason = "the plan refused the new configuration"
+		}
+		common.Warn("document PATCH: the artifact-enrichment backfill was not queued; the new configuration is not enriched until a re-parse or another config change",
+			zap.String("document_id", decision.DocumentID), zap.String("reason", reason), zap.Error(err))
 		return
 	}
 	if id != "" {

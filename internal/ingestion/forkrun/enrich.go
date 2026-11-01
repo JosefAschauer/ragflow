@@ -229,6 +229,10 @@ func (p *ProcessSidecar) Enrich(ctx context.Context, request visioncanonical.Enr
 	if (attempt.VLM != nil) != (request.VLMModelConfig != nil) {
 		return nil, errors.New("enrich: the request and the attempt disagree on the VLM model")
 	}
+	if len(request.ObjectKeys) > p.Limits.Enrich.MaxObjects {
+		return nil, fmt.Errorf("enrich: the document has %d inventoried objects, over the sidecar request's bound of %d",
+			len(request.ObjectKeys), p.Limits.Enrich.MaxObjects)
+	}
 	client, err := qdrant.NewClient(p.QdrantURL, p.HTTPClient)
 	if err != nil {
 		return nil, err
@@ -387,8 +391,9 @@ const documentStaleCode = "document_stale"
 // (nil: the message is left for redelivery and the 0.01 row resumed), whatever
 // the sidecar said; (ii) a gateway refusal is the refused row whatever the exit
 // code; (iii) a failure before or of the call is retryable, read from the
-// gateway's backend failure and the process result (a document_stale exit
-// abandons; an unresolvable lane model is a lane failure); (iv) done requires
+// gateway's backend failure, whatever the exit code, and the process result (a
+// document_stale exit abandons; an unresolvable lane model is a lane
+// failure); (iv) done requires
 // the stamp the gateway wrote, and any other disagreement is a stamp mismatch;
 // abandoned and lane_failed take their cause from the outcome and the lane's
 // counts, never from the message.
@@ -428,6 +433,12 @@ func ClassifyEnrichment(leaseLost bool, call *EnrichCall, setupErr error, durati
 		default:
 			return failed("sidecar: "+call.Err.Error(), EnrichmentRetryable)
 		}
+	}
+	if call.Backend != "" {
+		// The fork's lane catches every exception as a lane failure
+		// (task_handler.py), so a backend failure behind an exit 0 is the
+		// transient, not the lane's model.
+		return failed("backend: "+call.Backend, EnrichmentRetryable)
 	}
 	result := call.Result
 	stamped := result.StampVersion != nil && call.Stamp != "" && *result.StampVersion == call.Stamp

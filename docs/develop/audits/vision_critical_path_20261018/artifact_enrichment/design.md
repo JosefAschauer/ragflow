@@ -63,6 +63,13 @@ cause checks (§7). Cost: one cap raise re-publishes every capped row of the cur
 P55); an operator re-queue for those causes is deferred to a later slice if the acceptance shows a need. Sections
 changed: Q1 writers, Q6, Q8, §3.1 step 3, §3.2 lane rows, §3.3, §4 tiers, P33, P61, R3, §7.
 
+S4 review r1 amendments (2026-11-01, main agent): (F2) the sweep also re-queues a published `0`/`0.01` row older than
+the enrichment budget + 15 min under the run lease (`retry_count + 1`, exhausted at the max), which replaces "the
+sweep never touches a `0.01` row"; (F1, F7) the sweep's batch is keyset-paged per kind with a cursor kept across
+passes and the eligibility rule applied before any lease; (F3) a new expected version supersedes every unfinished row
+of its generation, -1 included (not one already superseded); (F5) a gateway backend failure is retryable whatever
+the outcome; (F8) a retry carries the dataset's live settings generation. Sections changed: Q8, §7.
+
 Summary of the shape: a second NATS task type carried by a ledger `task` row (`task_type = artifact_enrichment`),
 created by Go inside the parse run before `completeTask`, published after it, and claimed under the document's run
 lease; a sidecar mode
@@ -508,9 +515,19 @@ The fork re-queues at every settle poll with no backoff and no cap (`_resweep_ar
   - otherwise (`RUNNING`, or any non-terminal status, with the row's generation) → leave the row unpublished; this
     is the live parse's own row in the window between its create (step 2a, task still RUNNING) and its publish.
   The sweep also re-publishes -1 rows with `retry_count < max` and a retryable cause (progress back to 0,
-  `retry_count + 1`); it never touches a `0.01` row (a resume belongs to the broker's redelivery, Q4), never a
-  refusal row, and a lane row only by the cap-raise rule above; batch 100 per pass (the fork's resweep batch, `constants.py:266`). The sweep never calls
-  plan mode (Q5); `stored == expected` (from the row) skips.
+  `retry_count + 1`, the dataset's live settings generation: a vision-settings change re-parses no parsed document,
+  so the parse's generation would fail every retry's fence), never a refusal row, and a lane row only by the
+  cap-raise rule above. A published `0` or `0.01` row is normally the broker's (the redelivery resumes it, Q4); the
+  sweep takes one only when its `update_time` is older than the enrichment budget (3 h) + 15 min (amended after S4
+  review r1, F2: a broker that gave up its redeliveries left such a row with no message): under `HoldRunLease`
+  (the handler holds that lease from its claim to its terminal write, so holding it proves no live handler) it
+  re-reads the row and, still stale, sets progress 0, `retry_count + 1`, re-publishes; at the retry max the row ends
+  `cause exhausted` with the warning. Batch (amended after S4 review r1, F1): per kind (unpublished, retryable,
+  capped, stale), keyset pages of 100 in id order from a per-kind cursor kept across passes, each row's verdict
+  decoded and the rule above applied before any lease is taken (an unpublished row of a running parse and a capped
+  row at the configured cap are not candidates), stopping at 100 eligible rows (the fork's resweep batch,
+  `constants.py:266`) or 10 pages; a kind whose scan reached its last row starts over on the next pass. The sweep
+  never calls plan mode (Q5); `stored == expected` (from the row) skips.
 
 ### Q9 Loader fields and EPUB
 
@@ -839,7 +856,7 @@ Review cap reached (two rounds); N1–N7 are amended above and drop out. What st
 | The cap-raise re-publish (S4 design line, replacing the N2 operator re-queue): a sweep rule that reads `lane.cause`/`cap_used` from the row; a mistake re-runs a capped row at a cap the operator did not raise (bounded: it needs `cap_used <` configured, and the claim's generation checks still abandon a stale row). A raise re-publishes every capped row of the current generation at once (cost: raise only after the A3 estimate). `error`/`unresolvable_model` rows with an unchanged model id need a re-parse | REGRESSION risk of the S4 design line, bounded by P33, P61 and P10 | Q8, §3.3 |
 | The DryRun choke is a predicate at the top of `ServeHTTP`; a route added later outside the allow-list is refused by default, a read added later must be listed | REGRESSION risk of the N6 amendment, bounded by P63 | Q2 |
 | R1 gateway admission gaps: a fork write shape not in W1–W13 | REGRESSION (new machinery); A1 is the full exercise | Q3, §5 |
-| A `0.01` resume has no counter: a handler that fails the same way on every delivery without a terminal row is bounded only by the broker's redelivery policy, the same property `runTask:875-878` already has for a lease-lost parse task | PRE-EXISTING lab mechanism, newly reached by this row kind (the N1 amendment traded an abandon of a current generation for this bound) | Q1, Q4, P60 |
+| A `0.01` resume has no counter within one redelivery run: a handler that fails the same way on every delivery without a terminal row is bounded by the broker's redelivery policy (`MaxDeliver` 16); once the broker gives up, the sweep's stale rule (Q8, S4 review r1 F2) re-queues the row after the budget + 15 min with `retry_count + 1`, exhausted at the max | PRE-EXISTING lab mechanism (`runTask:875-878`), newly reached by this row kind; bounded by the stale rule | Q1, Q4, Q8, P60 |
 | R9 whether `LLMBundle(vision_retrieval)` construction contacts the Jina runtime | REGRESSION class (new machinery), open until A1's log check decides the vision lease | Q4 |
 | R10 chat stub hashing versus crop data URIs; the `adjudication` rule is a harness change | REGRESSION class (new harness rule), open until the rule lands | Q6, §4.3 |
 | R14 cap 0 stamps a fully cached document | Stated, intended | Q6 |
@@ -848,3 +865,7 @@ Review cap reached (two rounds); N1–N7 are amended above and drop out. What st
 | RC-43 no progress during enrichment | PRE-EXISTING (fork), inherited | §6 |
 | R7 decisions table grows until the document purge | REGRESSION class (new table), bounded by candidates per document | Q6 |
 | R11 no web view of the enrichment state | SCOPE, deferred | — |
+| (S4 r1 F6) A backfill that cannot take the run lease within 1 s (a parse or a 3 h enrichment run holds it), whose plan fails, or whose PATCH request ends is lost after one warning naming the document and the reason: the sweep never plans (Q5). The fork's settle re-sweep re-plans KB-inheriting documents later and catches it; a PATCH during a parse is also lost here (the row carries the plan-time version of the run start, the backfill is refused). Lab recovery: a re-parse or another config change | REGRESSION vs the fork (its settle re-sweep) | Q5, §3.1 step 2, R12 |
+| (S4 r1, `vlm_model_ref` residual) A dataset lane-model pick that changes between row create and claim is refused `vlm_model_ref` by the sidecar, retried three times and exhausted; the fork's settle re-sweep recomputes the expected version. Lab recovery: a re-parse | REGRESSION vs the fork | Q6, Q8 |
+| (S4 r1 F9) The backfill runs plan mode synchronously in the PATCH request (bounded by `PlanBudget` 170 s inside the API's `WriteTimeout` 180 s); a slow plan can cut the response after the config was written; concurrent PATCHes spawn plan children without a bound | REGRESSION class (new machinery), timing not measured | R12 |
+| (S4 deviation 9) Deterministic setup failures (vision settings unrecorded, an inventoried object outside the dataset's bucket, more than 2048 inventoried objects (the row's message names the count and the bound), a `vlm_model_ref` refusal) are classified retryable and burn the three retries before `exhausted` | REGRESSION class (new machinery), bounded by `MaxEnrichmentRetries` | Q8 |

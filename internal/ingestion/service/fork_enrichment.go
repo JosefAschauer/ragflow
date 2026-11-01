@@ -168,26 +168,31 @@ func (e *Ingestor) runForkEnrichment(held context.Context, row *entity.Task, ver
 }
 
 // sweepForkEnrichment is the enrichment rows' bounded sweep on the purge
-// sweep's ticker (design Q8 and the S4 design line): each candidate is
-// re-decided under its document's run lease (forkrun.EnrichmentRows.SweepRow):
-// unpublished rows by their parse, retryable failures re-queued up to the
-// bound, capped lane rows re-queued once the configured call cap exceeds the
-// cap their run used. A document whose lease is held is left for the next pass.
+// sweep's ticker (design Q8 and the S4 design line): the eligible candidates,
+// read from where the previous pass stopped (forkrun.EnrichmentRows.
+// SweepCandidates), are each re-decided under their document's run lease
+// (SweepRow): unpublished rows by their parse, retryable failures and stale
+// published rows re-queued up to the bound, capped lane rows re-queued once
+// the configured call cap exceeds the cap their run used. A document whose
+// lease is held is left for the next pass.
 func (e *Ingestor) sweepForkEnrichment(db *gorm.DB) {
 	rows := forkrun.EnrichmentRows{DB: db}
-	candidates, err := rows.SweepCandidates(e.ctx)
+	runner, err := e.forkRunner()
 	if err != nil {
-		if !errors.Is(err, context.Canceled) {
+		// Without a fork runner nothing here runs a row: warn only when rows wait.
+		if waiting, listErr := rows.SweepCandidates(e.ctx, 0, nil); listErr == nil && len(waiting) > 0 {
 			common.Warn(fmt.Sprintf("fork enrichment sweep: %v", err))
 		}
 		return
 	}
-	if len(candidates) == 0 {
-		return
+	if e.enrichmentSweepCursor == nil {
+		e.enrichmentSweepCursor = forkrun.EnrichmentSweepCursor{}
 	}
-	runner, err := e.forkRunner()
+	candidates, err := rows.SweepCandidates(e.ctx, runner.VLMCallCap, e.enrichmentSweepCursor)
 	if err != nil {
-		common.Warn(fmt.Sprintf("fork enrichment sweep: %v", err))
+		if !errors.Is(err, context.Canceled) {
+			common.Warn(fmt.Sprintf("fork enrichment sweep: %v", err))
+		}
 		return
 	}
 	for _, c := range candidates {

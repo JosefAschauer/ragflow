@@ -87,6 +87,9 @@ type Ingestor struct {
 	// enrichmentPublisher publishes enrichment wake-ups (tasks.RAGFLOW); tests
 	// replace it.
 	enrichmentPublisher forkrun.TaskPublisher
+	// enrichmentSweepCursor is where the enrichment sweep's next pass resumes
+	// (the sweep goroutine's own).
+	enrichmentSweepCursor forkrun.EnrichmentSweepCursor
 
 	// Shutdown channel - receive on this to trigger graceful shutdown
 	ShutdownCh chan struct{}

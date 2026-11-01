@@ -15,6 +15,7 @@ import (
 	"gorm.io/gorm"
 
 	"ragflow/internal/common"
+	"ragflow/internal/dao"
 	"ragflow/internal/entity"
 	"ragflow/internal/ingestion/forkindex"
 	"ragflow/internal/visioncanonical"
@@ -134,9 +135,9 @@ func (r EnrichmentRows) Get(ctx context.Context, id string) (*entity.Task, Enric
 // version (design §3.1 step 2a, the fork's skip-queue #1 and #2): nothing when
 // the stored version already equals the expected one ("" returned); the
 // existing row, unchanged, when one with this id exists, whatever its progress;
-// otherwise a new unpublished row at progress 0, and every other live row (0 <=
-// progress < 1) of the same generation is marked -1 "superseded" in the same
-// transaction, so one live row per generation carries the need. The caller holds
+// otherwise a new unpublished row at progress 0, and every other unfinished
+// row of the same generation (supersede) is marked -1 "superseded" in the same
+// transaction, so one row per generation carries the need. The caller holds
 // the document's run lease.
 func (r EnrichmentRows) Create(ctx context.Context, docID, ingestionTaskID string, v EnrichmentVerdict) (string, error) {
 	v.Published, v.Cause, v.Lane = false, "", nil
@@ -179,19 +180,22 @@ func (r EnrichmentRows) Create(ctx context.Context, docID, ingestionTaskID strin
 	return id, nil
 }
 
-// supersede marks every other live row of the generation -1 "superseded".
+// supersede marks every other unfinished row of the generation (progress 0,
+// 0.01 or -1, except a -1 row already superseded) -1 "superseded", so no older expected
+// version of the generation can be re-queued by the sweep. The creator holds
+// the document's run lease, so a 0.01 row here belongs to no live handler.
 func supersede(tx *gorm.DB, docID, keep, generation string) error {
-	var live []entity.Task
-	if err := tx.Where("doc_id = ? AND task_type = ? AND id <> ? AND progress >= 0 AND progress < 1", docID, EnrichmentTaskType, keep).
-		Find(&live).Error; err != nil {
+	var unfinished []entity.Task
+	if err := tx.Where("doc_id = ? AND task_type = ? AND id <> ? AND progress < 1", docID, EnrichmentTaskType, keep).
+		Find(&unfinished).Error; err != nil {
 		return err
 	}
-	for i := range live {
-		v, err := DecodeEnrichmentVerdict(&live[i])
-		if err != nil || v.Generation != generation {
+	for i := range unfinished {
+		v, err := DecodeEnrichmentVerdict(&unfinished[i])
+		if err != nil || v.Generation != generation || (unfinished[i].Progress == -1 && v.Cause == EnrichmentSuperseded) {
 			continue
 		}
-		if err := writeTerminal(tx, live[i].ID, v, -1, "superseded", EnrichmentSuperseded, nil, 0); err != nil {
+		if err := writeTerminal(tx, unfinished[i].ID, v, -1, "superseded", EnrichmentSuperseded, nil, 0); err != nil {
 			return err
 		}
 	}
@@ -245,11 +249,11 @@ func (r EnrichmentRows) PublishUnpublished(ctx context.Context, publisher TaskPu
 	if err != nil {
 		return "", err
 	}
-	switch {
-	case parse == nil || parseGeneration(parse) != v.Generation || parse.Status == common.FAILED || parse.Status == common.STOPPED:
+	switch parseOutcome(parse, v) {
+	case EnrichmentAbandonedRow:
 		return EnrichmentAbandonedRow, writeTerminal(r.DB.WithContext(ctx), id, v, -1,
 			"abandoned: the parse of this generation did not complete", EnrichmentAbandoned, nil, 0)
-	case parse.Status != common.COMPLETED:
+	case EnrichmentLeft:
 		return EnrichmentLeft, nil
 	}
 	if err := publisher.PublishTaskMessage(common.TaskSubject, common.TaskMessage{TaskID: id, TaskType: common.TaskTypeForkEnrichment}); err != nil {
@@ -261,6 +265,21 @@ func (r EnrichmentRows) PublishUnpublished(ctx context.Context, publisher TaskPu
 		return "", err
 	}
 	return EnrichmentPublished, r.DB.WithContext(ctx).Model(&entity.Task{}).Where("id = ?", id).Update("chunk_ids", verdict).Error
+}
+
+// parseOutcome is what the publish rule does with an unpublished row given
+// the document's ingestion task: abandon it when no parse or a newer one owns
+// the document or the row's parse ended FAILED or STOPPED, publish it once
+// that parse is COMPLETED, leave it otherwise.
+func parseOutcome(parse *entity.IngestionTask, v EnrichmentVerdict) string {
+	switch {
+	case parse == nil || parseGeneration(parse) != v.Generation || parse.Status == common.FAILED || parse.Status == common.STOPPED:
+		return EnrichmentAbandonedRow
+	case parse.Status == common.COMPLETED:
+		return EnrichmentPublished
+	default:
+		return EnrichmentLeft
+	}
 }
 
 // ingestionTaskOf reads the document's ingestion task (one per document), nil
@@ -392,67 +411,160 @@ func (r EnrichmentRows) Finish(ctx context.Context, id string, v EnrichmentVerdi
 	return writeTerminal(r.DB.WithContext(ctx), id, v, t.Progress, t.Message, t.Cause, t.Lane, t.Duration)
 }
 
-// MaxEnrichmentRetries bounds the sweep's re-queue of a retryable row
-// (design Q8, enrichment_max_retries).
+// MaxEnrichmentRetries bounds the sweep's re-queue of a retryable or stale
+// row (design Q8, enrichment_max_retries).
 const MaxEnrichmentRetries = 3
 
-// EnrichmentSweepBatch is the rows of each kind one sweep pass reads (the
-// fork's resweep batch, constants.py:266).
-const EnrichmentSweepBatch = 100
+// EnrichmentSweepBatch is the eligible rows of each kind one sweep pass
+// re-decides (the fork's resweep batch, constants.py:266); EnrichmentSweepPages
+// bounds the rows of each kind one pass reads to that many batches.
+const (
+	EnrichmentSweepBatch = 100
+	EnrichmentSweepPages = 10
+)
+
+// EnrichmentStaleAfter is how long a published row may stay at 0 or 0.01
+// without a write before the sweep re-queues it: the enrichment call's budget
+// and a margin. A handler holds the document's run lease from its claim to its
+// terminal write, so a row the sweep reaches under that lease has no live
+// handler; the age keeps the rule off a row whose wake-up is still being
+// redelivered.
+const EnrichmentStaleAfter = EnrichBudget + 15*time.Minute
 
 // EnrichmentCandidate is a row a sweep pass re-decides.
 type EnrichmentCandidate struct {
 	ID, DocID string
 }
 
+// EnrichmentSweepCursor is, per candidate kind, the last row id a pass read;
+// the next pass resumes after it, and a kind whose scan reached its last row
+// starts over, so rows the sweep leaves cannot hide the rows behind them.
+type EnrichmentSweepCursor map[string]string
+
+// Candidate kinds of the sweep.
+const (
+	sweepUnpublished = "unpublished"
+	sweepRetryable   = "retryable"
+	sweepCapped      = "capped"
+	sweepStale       = "stale"
+)
+
 // sweepKinds select the rows a pass may change, by the verdict Go wrote
 // (encoding/json's compact form): unpublished queued rows, retryable failures,
-// capped lane failures. The pass decodes and re-checks every row.
-var sweepKinds = []struct{ progress, pattern string }{
-	{"0", `%"published":false%`},
-	{"-1", `%"cause":"` + EnrichmentRetryable + `"%`},
-	{"-1", `%"lane":{"cause":"` + LaneCapped + `"%`},
+// capped lane failures, and published 0 or 0.01 rows without a write for
+// EnrichmentStaleAfter. The pass decodes every row, keeps the eligible ones
+// (sweepEligible), and SweepRow re-checks each under the lease.
+var sweepKinds = []struct{ name, where, pattern string }{
+	{sweepUnpublished, "progress = 0", `%"published":false%`},
+	{sweepRetryable, "progress = -1", `%"cause":"` + EnrichmentRetryable + `"%`},
+	{sweepCapped, "progress = -1", `%"lane":{"cause":"` + LaneCapped + `"%`},
+	{sweepStale, "progress >= 0 AND progress < 1 AND update_time < ?", `%"published":true%`},
 }
 
-// SweepCandidates lists the rows a sweep pass may change, up to
-// EnrichmentSweepBatch per kind; a 0.01 row is never one.
-func (r EnrichmentRows) SweepCandidates(ctx context.Context) ([]EnrichmentCandidate, error) {
+// SweepCandidates lists the rows a sweep pass may change: per kind, in id
+// order from the cursor, up to EnrichmentSweepBatch eligible rows out of at
+// most EnrichmentSweepPages pages of EnrichmentSweepBatch rows. It advances
+// cursor (nil: every kind from its first row, nothing kept).
+func (r EnrichmentRows) SweepCandidates(ctx context.Context, configuredCap int, cursor EnrichmentSweepCursor) ([]EnrichmentCandidate, error) {
 	var out []EnrichmentCandidate
 	seen := map[string]bool{}
+	staleBefore := time.Now().Add(-EnrichmentStaleAfter).UnixMilli()
 	for _, kind := range sweepKinds {
-		var rows []entity.Task
-		if err := r.DB.WithContext(ctx).Select("id", "doc_id").Where("task_type = ? AND progress = "+kind.progress+" AND chunk_ids LIKE ?",
-			EnrichmentTaskType, kind.pattern).Order("id").Limit(EnrichmentSweepBatch).Find(&rows).Error; err != nil {
-			return nil, err
-		}
-		for _, row := range rows {
-			if !seen[row.ID] {
-				seen[row.ID] = true
-				out = append(out, EnrichmentCandidate{ID: row.ID, DocID: row.DocID})
+		after, eligible := cursor[kind.name], 0
+		for page := 0; page < EnrichmentSweepPages && eligible < EnrichmentSweepBatch; page++ {
+			args := []any{EnrichmentTaskType, kind.pattern, after}
+			if kind.name == sweepStale {
+				args = append(args, staleBefore)
 			}
+			var rows []entity.Task
+			if err := r.DB.WithContext(ctx).Where("task_type = ? AND chunk_ids LIKE ? AND id > ? AND "+kind.where, args...).
+				Order("id").Limit(EnrichmentSweepBatch).Find(&rows).Error; err != nil {
+				return nil, err
+			}
+			for i := 0; i < len(rows) && eligible < EnrichmentSweepBatch; i++ {
+				after = rows[i].ID
+				ok, err := r.sweepEligible(ctx, kind.name, &rows[i], configuredCap)
+				if err != nil {
+					return nil, err
+				}
+				if ok && !seen[rows[i].ID] {
+					seen[rows[i].ID] = true
+					out = append(out, EnrichmentCandidate{ID: rows[i].ID, DocID: rows[i].DocID})
+					eligible++
+				}
+			}
+			if len(rows) < EnrichmentSweepBatch {
+				after = ""
+				break
+			}
+		}
+		if cursor != nil {
+			cursor[kind.name] = after
 		}
 	}
 	return out, nil
 }
 
+// sweepEligible is a candidate's check before the pass takes its lease, the
+// rule SweepRow applies from the verdict: an unpublished row unless its parse
+// is still running, a retryable row, a capped row only below the configured
+// cap, a stale published row (its age is the query's).
+func (r EnrichmentRows) sweepEligible(ctx context.Context, kind string, row *entity.Task, configuredCap int) (bool, error) {
+	v, err := DecodeEnrichmentVerdict(row)
+	if err != nil {
+		return false, nil
+	}
+	switch kind {
+	case sweepUnpublished:
+		if v.Published {
+			return false, nil
+		}
+		parse, err := ingestionTaskOf(ctx, r.DB, row.DocID)
+		if err != nil {
+			return false, err
+		}
+		return parseOutcome(parse, v) != EnrichmentLeft, nil
+	case sweepRetryable:
+		return v.Cause == EnrichmentRetryable, nil
+	case sweepCapped:
+		return cappedBelow(v, configuredCap), nil
+	default:
+		return v.Published, nil
+	}
+}
+
+// cappedBelow reports a capped lane row whose run used a cap below the
+// configured one (the S4 design line's cap-raise rule).
+func cappedBelow(v EnrichmentVerdict, configuredCap int) bool {
+	return v.Cause == EnrichmentLaneFailed && v.Lane != nil && v.Lane.Cause == LaneCapped && v.Lane.CapUsed < configuredCap
+}
+
+// staleRow reports a row without a write for EnrichmentStaleAfter.
+func staleRow(row *entity.Task, now time.Time) bool {
+	return row.UpdateTime != nil && *row.UpdateTime < now.Add(-EnrichmentStaleAfter).UnixMilli()
+}
+
 // What SweepRow did with a row (besides PublishUnpublished's outcomes).
 const (
-	// EnrichmentRequeued: a retryable or capped row is queued again and its
-	// wake-up published.
+	// EnrichmentRequeued: a retryable, stale or capped row is queued again and
+	// its wake-up published.
 	EnrichmentRequeued = "requeued"
-	// EnrichmentExhaustedRow: a retryable row reached MaxEnrichmentRetries.
+	// EnrichmentExhaustedRow: a retryable or stale row reached
+	// MaxEnrichmentRetries.
 	EnrichmentExhaustedRow = "exhausted"
 )
 
 // SweepRow re-decides one candidate under the document's run lease (design Q8
 // and the S4 design line): an unpublished queued row by its parse
-// (PublishUnpublished); a retryable -1 row is re-queued with retry_count + 1
-// up to MaxEnrichmentRetries, then marked exhausted; a capped lane row of the
-// current generation is re-queued, retry_count unchanged, once the configured
-// call cap exceeds the cap its run used. A row that is not of the current
-// parse is abandoned, one whose document already carries its expected version
-// superseded; nothing else changes (a 0.01, refused, abandoned, superseded,
-// exhausted or other lane row is left).
+// (PublishUnpublished); a retryable -1 row, and a published 0 or 0.01 row
+// without a write for EnrichmentStaleAfter (no handler holds the lease, its
+// wake-up is spent), are re-queued with retry_count + 1 and the dataset's live
+// settings generation up to MaxEnrichmentRetries, then marked exhausted; a
+// capped lane row of the current generation is re-queued, retry_count
+// unchanged, once the configured call cap exceeds the cap its run used. A row
+// that is not of the current parse is abandoned, one whose document already
+// carries its expected version superseded; nothing else changes (a recent 0 or
+// 0.01, refused, abandoned, superseded, exhausted or other lane row is left).
 func (r EnrichmentRows) SweepRow(ctx context.Context, publisher TaskPublisher, id string, configuredCap int) (string, error) {
 	row, v, err := r.Get(ctx, id)
 	if err != nil {
@@ -462,9 +574,9 @@ func (r EnrichmentRows) SweepRow(ctx context.Context, publisher TaskPublisher, i
 		return r.PublishUnpublished(ctx, publisher, id)
 	}
 	retryable := row.Progress == -1 && v.Cause == EnrichmentRetryable
-	raised := row.Progress == -1 && v.Cause == EnrichmentLaneFailed && v.Lane != nil && v.Lane.Cause == LaneCapped &&
-		v.Lane.CapUsed < configuredCap
-	if !retryable && !raised {
+	raised := row.Progress == -1 && cappedBelow(v, configuredCap)
+	stale := v.Published && row.Progress >= 0 && row.Progress < 1 && staleRow(row, time.Now())
+	if !retryable && !raised && !stale {
 		return EnrichmentLeft, nil
 	}
 	live, err := r.LiveDocument(ctx, row.DocID)
@@ -480,10 +592,22 @@ func (r EnrichmentRows) SweepRow(ctx context.Context, publisher TaskPublisher, i
 			EnrichmentSuperseded, nil, 0)
 	case retryable && row.RetryCount >= MaxEnrichmentRetries:
 		return EnrichmentExhaustedRow, writeTerminal(db, id, v, -1, "retries exhausted: "+stringValue(row.ProgressMsg), EnrichmentExhausted, nil, 0)
+	case stale && row.RetryCount >= MaxEnrichmentRetries:
+		return EnrichmentExhaustedRow, writeTerminal(db, id, v, -1, fmt.Sprintf("retries exhausted: no handler finished the row (left at %v)",
+			row.Progress), EnrichmentExhausted, nil, 0)
 	}
-	retries, msg := row.RetryCount, fmt.Sprintf("re-queued: the call cap is now %d", configuredCap)
-	if retryable {
+	retries, msg, from := row.RetryCount, fmt.Sprintf("re-queued: the call cap is now %d", configuredCap), "progress = -1"
+	if retryable || stale {
+		generation, err := r.settingsGenerationOf(ctx, row.DocID)
+		if err != nil {
+			return "", err
+		}
+		v.SettingsGeneration = generation
 		retries, msg = row.RetryCount+1, fmt.Sprintf("re-queued: retry %d of %d", row.RetryCount+1, MaxEnrichmentRetries)
+	}
+	if stale {
+		msg, from = fmt.Sprintf("re-queued: no handler finished the row within %s; retry %d of %d", EnrichmentStaleAfter, retries,
+			MaxEnrichmentRetries), "progress >= 0 AND progress < 1"
 	}
 	if err := publisher.PublishTaskMessage(common.TaskSubject, common.TaskMessage{TaskID: id, TaskType: common.TaskTypeForkEnrichment}); err != nil {
 		return "", fmt.Errorf("publish enrichment row %s: %w", id, err)
@@ -493,8 +617,23 @@ func (r EnrichmentRows) SweepRow(ctx context.Context, publisher TaskPublisher, i
 	if err != nil {
 		return "", err
 	}
-	return EnrichmentRequeued, db.Model(&entity.Task{}).Where("id = ? AND progress = -1", id).
+	return EnrichmentRequeued, db.Model(&entity.Task{}).Where("id = ? AND "+from, id).
 		Updates(map[string]any{"progress": 0.0, "retry_count": retries, "progress_msg": msg, "chunk_ids": verdict}).Error
+}
+
+// settingsGenerationOf reads the live settings generation of the document's
+// dataset: a retry runs against the settings as they are now (a settings
+// change re-parses no parsed document, so the parse's generation would fail
+// every retry's fence).
+func (r EnrichmentRows) settingsGenerationOf(ctx context.Context, docID string) (int64, error) {
+	var kbIDs []string
+	if err := r.DB.WithContext(ctx).Model(&entity.Document{}).Where("id = ?", docID).Limit(1).Pluck("kb_id", &kbIDs).Error; err != nil {
+		return 0, err
+	}
+	if len(kbIDs) == 0 {
+		return 0, fmt.Errorf("document %s not found", docID)
+	}
+	return dao.NewForkProfileDAO().SettingsGeneration(ctx, r.DB, kbIDs[0])
 }
 
 // ErrEnrichmentBackfillNotConfigured: the process serves no enrichment

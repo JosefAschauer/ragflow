@@ -35,7 +35,7 @@ func laneCall(vlm visioncanonical.EnrichVLMStats, capUsed int) *EnrichCall {
 // TestClassifyEnrichmentFollowsTheResultOrder pins design §3.1 step 5 on the
 // row it writes: the lease gate first (P58: no row whatever the sidecar said),
 // the refusal before the exit code (P62), retryable failures from the backend
-// and the process, the stale exit, the stamp cross-check (P32) and the lane's
+// (whatever the exit code, F5) and the process, the stale exit, the stamp cross-check (P32) and the lane's
 // cause from its counts (P33's handler half).
 func TestClassifyEnrichmentFollowsTheResultOrder(t *testing.T) {
 	refusal := &forkindex.Refusal{Status: http.StatusForbidden, Reason: "point id outside this attempt"}
@@ -85,6 +85,9 @@ func TestClassifyEnrichmentFollowsTheResultOrder(t *testing.T) {
 		{"lane error after the cap", false, laneCall(visioncanonical.EnrichVLMStats{Calls: 3, Errors: 1, StoppedAtCap: true}, 3), nil,
 			&EnrichmentTerminal{Progress: -1, Message: "lane: error (calls 3, reused 0, errors 1, candidates 0, cap 3)", Cause: EnrichmentLaneFailed,
 				Lane: &EnrichmentLane{Cause: LaneError, CapUsed: 3}}},
+		{"lane failed on a backend, exit 0 (F5)", false, &EnrichCall{CapUsed: 4, Backend: "object read failed: down",
+			Result: laneCall(visioncanonical.EnrichVLMStats{Candidates: 2}, 4).Result}, nil,
+			&EnrichmentTerminal{Progress: -1, Message: "backend: object read failed: down", Cause: EnrichmentRetryable}},
 		{"lane bundle unresolvable", false, laneCall(visioncanonical.EnrichVLMStats{Candidates: 2}, 4), nil,
 			&EnrichmentTerminal{Progress: -1, Message: "lane: unresolvable_model (calls 0, reused 0, errors 0, candidates 2, cap 4)", Cause: EnrichmentLaneFailed,
 				Lane: &EnrichmentLane{Cause: LaneUnresolvableModel, CapUsed: 4}}},
@@ -439,5 +442,28 @@ func TestProcessSidecarEnrichFencesTheSettings(t *testing.T) {
 	attempt.CurrentGeneration = func(context.Context) (int64, error) { return 1, nil }
 	if _, err := enrichProcess(t, "stamp", q).Enrich(context.Background(), request, attempt); !errors.Is(err, ErrSettingsChanged) || len(written) != 0 {
 		t.Fatalf("err %v, written %v; want ErrSettingsChanged before the call", err, written)
+	}
+}
+
+// TestProcessSidecarEnrichNamesTheObjectBound pins that a document with more
+// inventoried objects than the request admits fails before any call with the
+// count and the bound named (the row's setup message), not the bare
+// request error.
+func TestProcessSidecarEnrichNamesTheObjectBound(t *testing.T) {
+	var written []string
+	request, attempt := enrichRequestAttempt(&written)
+	limits := testIndexLimits()
+	for i := 0; i <= limits.MaxObjects; i++ {
+		request.ObjectKeys = append(request.ObjectKeys, [2]string{"kb1", fmt.Sprintf("crop-%d", i)})
+	}
+	attempt.ObjectKeys = request.ObjectKeys
+	p := &ProcessSidecar{Limits: Limits{Enrich: limits}, QdrantURL: "http://127.0.0.1:1"}
+	call, err := p.Enrich(context.Background(), request, attempt)
+	want := fmt.Sprintf("enrich: the document has %d inventoried objects, over the sidecar request's bound of %d", limits.MaxObjects+1, limits.MaxObjects)
+	if call != nil || err == nil || err.Error() != want {
+		t.Fatalf("call %v, err %v; want %q", call, err, want)
+	}
+	if got := ClassifyEnrichment(false, nil, err, 0); got.Message != "setup: "+want || got.Cause != EnrichmentRetryable {
+		t.Fatalf("row %+v", got)
 	}
 }

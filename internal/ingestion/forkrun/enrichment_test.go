@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"testing"
+	"time"
 
 	"ragflow/internal/common"
 	"ragflow/internal/entity"
@@ -324,13 +325,30 @@ func sweepDB(t *testing.T, status string) *gorm.DB {
 	if err := db.Model(&entity.Document{}).Where("id = ?", "doc-1").Update("progress", 1).Error; err != nil {
 		t.Fatal(err)
 	}
+	if err := db.AutoMigrate(&entity.ForkDatasetProfile{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&entity.ForkDatasetProfile{KbID: "kb1", Profile: entity.ForkProfileV1, SettingsGeneration: 5}).Error; err != nil {
+		t.Fatal(err)
+	}
 	return db
 }
 
+// backdate moves a row's last write before EnrichmentStaleAfter (UpdateColumn
+// skips the update-time hook).
+func backdate(t *testing.T, db *gorm.DB, id string) {
+	t.Helper()
+	old := time.Now().Add(-EnrichmentStaleAfter - time.Minute).UnixMilli()
+	if err := db.Model(&entity.Task{}).Where("id = ?", id).UpdateColumn("update_time", old).Error; err != nil {
+		t.Fatal(err)
+	}
+}
+
 // TestEnrichmentSweepCandidatesSelectByVerdict pins the sweep's selection: the
-// unpublished queued, retryable and capped rows; never a published queued,
-// claimed (0.01), refused, abandoned (published or not), superseded, exhausted
-// or lane-error row.
+// unpublished queued, retryable and capped (below the configured cap) rows and
+// the stale published 0 and 0.01 rows; never a recent published queued or
+// claimed (0.01), refused, abandoned (published or not), superseded,
+// exhausted, lane-error or done row.
 func TestEnrichmentSweepCandidatesSelectByVerdict(t *testing.T) {
 	db := sweepDB(t, common.COMPLETED)
 	sweepRow(t, db, "unpublished", 0, 0, EnrichmentVerdict{})
@@ -345,7 +363,14 @@ func TestEnrichmentSweepCandidatesSelectByVerdict(t *testing.T) {
 	// An unpublished row the publish rule abandoned keeps published false.
 	sweepRow(t, db, "abandoned-unpublished", -1, 0, EnrichmentVerdict{Cause: EnrichmentAbandoned})
 	sweepRow(t, db, "done", 1, 0, EnrichmentVerdict{Published: true})
-	candidates, err := EnrichmentRows{DB: db}.SweepCandidates(context.Background())
+	// Published 0 and 0.01 rows without a write for EnrichmentStaleAfter (F2).
+	sweepRow(t, db, "stale-published", 0, 0, EnrichmentVerdict{Published: true})
+	sweepRow(t, db, "stale-claimed", 0.01, 0, EnrichmentVerdict{Published: true})
+	sweepRow(t, db, "stale-done", 1, 0, EnrichmentVerdict{Published: true})
+	for _, id := range []string{"stale-published", "stale-claimed", "stale-done"} {
+		backdate(t, db, id)
+	}
+	candidates, err := EnrichmentRows{DB: db}.SweepCandidates(context.Background(), 3, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -356,8 +381,8 @@ func TestEnrichmentSweepCandidatesSelectByVerdict(t *testing.T) {
 		}
 		ids = append(ids, c.ID)
 	}
-	if fmt.Sprint(ids) != "[unpublished retryable capped]" {
-		t.Fatalf("candidates = %v; want the unpublished, retryable and capped rows", ids)
+	if fmt.Sprint(ids) != "[unpublished retryable capped stale-claimed stale-published]" {
+		t.Fatalf("candidates = %v; want the unpublished, retryable, capped and stale rows", ids)
 	}
 }
 
@@ -497,7 +522,6 @@ func backfillFixture(t *testing.T, status string, enrichment visioncanonical.Pla
 	for _, row := range []any{
 		&entity.Knowledgebase{ID: "kb1", TenantID: "t1", Name: "kb", EmbdID: "embd"},
 		&entity.Tenant{ID: "t1"},
-		&entity.ForkDatasetProfile{KbID: "kb1", Profile: entity.ForkProfileV1, SettingsGeneration: 5},
 	} {
 		if err := db.Create(row).Error; err != nil {
 			t.Fatal(err)
@@ -598,5 +622,240 @@ func TestEnrichmentSweepSupersedesAnEnrichedRow(t *testing.T) {
 	row, v := enrichmentRow(t, db, "row")
 	if err != nil || got != EnrichmentSuperseded || row.Progress != -1 || v.Cause != EnrichmentSuperseded || len(publisher.messages) != 0 {
 		t.Fatalf("outcome %q, %v, row %v %q, messages %d", got, err, row.Progress, v.Cause, len(publisher.messages))
+	}
+}
+
+// enrichmentRowOf writes an enrichment row of docID at progress with v.
+func enrichmentRowOf(docID, id string, progress float64, v EnrichmentVerdict) *entity.Task {
+	data, _ := json.Marshal(v)
+	verdict, digest := string(data), EnrichmentDigest(docID, v.ExpectedVersion)
+	return &entity.Task{ID: id, DocID: docID, TaskType: EnrichmentTaskType, FromPage: EnrichmentPage, ToPage: EnrichmentPage,
+		Progress: progress, ChunkIDs: &verdict, Digest: &digest}
+}
+
+func candidateIDs(t *testing.T, rows EnrichmentRows, configuredCap int, cursor EnrichmentSweepCursor) []string {
+	t.Helper()
+	candidates, err := rows.SweepCandidates(context.Background(), configuredCap, cursor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := []string{}
+	for _, c := range candidates {
+		ids = append(ids, c.ID)
+	}
+	return ids
+}
+
+// TestEnrichmentSweepCandidatesReachTheEligibleRows pins F1 and F7 of review r1:
+// rows the sweep would leave (capped at the configured cap, unpublished rows
+// of running parses) neither fill a pass's batch nor take a lease, so the only
+// eligible row reaches the pass although it sorts after more than a batch of
+// them; and past the per-pass page bound the next pass resumes from the
+// cursor and reaches it.
+func TestEnrichmentSweepCandidatesReachTheEligibleRows(t *testing.T) {
+	capped := func(capUsed int) EnrichmentVerdict {
+		return EnrichmentVerdict{Generation: "gen-1", ExpectedVersion: "7", Published: true, Cause: EnrichmentLaneFailed,
+			Lane: &EnrichmentLane{Cause: LaneCapped, CapUsed: capUsed}}
+	}
+	t.Run("capped rows at the configured cap", func(t *testing.T) {
+		db := sweepDB(t, common.COMPLETED)
+		var rows []*entity.Task
+		for i := 0; i < EnrichmentSweepBatch+20; i++ {
+			rows = append(rows, enrichmentRowOf("doc-1", fmt.Sprintf("c%04d", i), -1, capped(3)))
+		}
+		rows = append(rows, enrichmentRowOf("doc-1", "zzz", -1, capped(2)))
+		if err := db.CreateInBatches(rows, 200).Error; err != nil {
+			t.Fatal(err)
+		}
+		if ids := candidateIDs(t, EnrichmentRows{DB: db}, 3, EnrichmentSweepCursor{}); fmt.Sprint(ids) != "[zzz]" {
+			t.Fatalf("candidates %v; want the one row below the cap", ids)
+		}
+	})
+	t.Run("unpublished rows of running parses", func(t *testing.T) {
+		db := sweepDB(t, common.COMPLETED)
+		generation := "gen-1"
+		var rows []*entity.Task
+		for i := 0; i < EnrichmentSweepBatch+20; i++ {
+			docID := fmt.Sprintf("d%04d", i)
+			if err := db.Create(&entity.IngestionTask{ID: "task-" + docID, DocumentID: docID, DatasetID: "kb1", Status: common.RUNNING,
+				PipelineLogID: &generation}).Error; err != nil {
+				t.Fatal(err)
+			}
+			rows = append(rows, enrichmentRowOf(docID, fmt.Sprintf("u%04d", i), 0, EnrichmentVerdict{Generation: "gen-1", ExpectedVersion: "7"}))
+		}
+		rows = append(rows, enrichmentRowOf("doc-1", "zzz", 0, EnrichmentVerdict{Generation: "gen-1", ExpectedVersion: "7"}))
+		if err := db.CreateInBatches(rows, 200).Error; err != nil {
+			t.Fatal(err)
+		}
+		if ids := candidateIDs(t, EnrichmentRows{DB: db}, 0, EnrichmentSweepCursor{}); fmt.Sprint(ids) != "[zzz]" {
+			t.Fatalf("candidates %v; want the completed parse's row only", ids)
+		}
+	})
+	t.Run("past the page bound the cursor resumes", func(t *testing.T) {
+		db := sweepDB(t, common.COMPLETED)
+		var rows []*entity.Task
+		for i := 0; i < EnrichmentSweepPages*EnrichmentSweepBatch+50; i++ {
+			rows = append(rows, enrichmentRowOf("doc-1", fmt.Sprintf("c%04d", i), -1, capped(3)))
+		}
+		rows = append(rows, enrichmentRowOf("doc-1", "zzz", -1, capped(2)))
+		if err := db.CreateInBatches(rows, 200).Error; err != nil {
+			t.Fatal(err)
+		}
+		cursor := EnrichmentSweepCursor{}
+		er := EnrichmentRows{DB: db}
+		last := fmt.Sprintf("c%04d", EnrichmentSweepPages*EnrichmentSweepBatch-1)
+		if ids := candidateIDs(t, er, 3, cursor); len(ids) != 0 || cursor[sweepCapped] != last {
+			t.Fatalf("first pass %v, cursor %q; want nothing and the cursor at %s", ids, cursor[sweepCapped], last)
+		}
+		if ids := candidateIDs(t, er, 3, cursor); fmt.Sprint(ids) != "[zzz]" || cursor[sweepCapped] != "" {
+			t.Fatalf("second pass %v, cursor %q; want the row and the cursor wrapped", ids, cursor[sweepCapped])
+		}
+	})
+}
+
+// TestEnrichmentSupersedeEndsTheGenerationsFailedRows pins F3 of review r1: a
+// new expected version supersedes every unfinished row of its generation, -1
+// rows included, so a cap raise cannot revive a capped (or a retryable)
+// predecessor next to the new row; a row already superseded keeps its
+// message, a finished row and another generation's row are untouched.
+func TestEnrichmentSupersedeEndsTheGenerationsFailedRows(t *testing.T) {
+	ctx := context.Background()
+	db := sweepDB(t, common.COMPLETED)
+	sweepRow(t, db, "capped", -1, 0, EnrichmentVerdict{ExpectedVersion: "7.vlm1.a", Published: true, Cause: EnrichmentLaneFailed,
+		Lane: &EnrichmentLane{Cause: LaneCapped, CapUsed: 0}})
+	sweepRow(t, db, "retryable", -1, 1, EnrichmentVerdict{ExpectedVersion: "7.vlm1.b", Published: true, Cause: EnrichmentRetryable})
+	sweepRow(t, db, "superseded", -1, 0, EnrichmentVerdict{ExpectedVersion: "7.vlm1.c", Published: true, Cause: EnrichmentSuperseded})
+	sweepRow(t, db, "done", 1, 0, EnrichmentVerdict{ExpectedVersion: "7.vlm1.d", Published: true})
+	sweepRow(t, db, "other-generation", -1, 0, EnrichmentVerdict{Generation: "gen-0", ExpectedVersion: "6", Published: true,
+		Cause: EnrichmentRetryable})
+	rows := EnrichmentRows{DB: db}
+	id, err := rows.Create(ctx, "doc-1", "task-1", EnrichmentVerdict{Generation: "gen-1", ExpectedVersion: "7.vlm2.e"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, old := range []string{"capped", "retryable"} {
+		if row, v := enrichmentRow(t, db, old); row.Progress != -1 || v.Cause != EnrichmentSuperseded || v.Lane != nil {
+			t.Fatalf("%s: %v %+v; want -1 superseded", old, row.Progress, v)
+		}
+	}
+	if row, _ := enrichmentRow(t, db, "superseded"); *row.ProgressMsg != "earlier" {
+		t.Fatalf("superseded row rewritten: %q", *row.ProgressMsg)
+	}
+	if row, _ := enrichmentRow(t, db, "done"); row.Progress != 1 {
+		t.Fatalf("done row %v", row.Progress)
+	}
+	if _, v := enrichmentRow(t, db, "other-generation"); v.Cause != EnrichmentRetryable {
+		t.Fatalf("other generation's row %+v", v)
+	}
+	// The cap raise: the predecessor is neither a candidate nor re-queued.
+	if ids := candidateIDs(t, rows, 3, nil); fmt.Sprint(ids) != fmt.Sprint([]string{id, "other-generation"}) {
+		t.Fatalf("candidates %v; want the new row and the other generation's retryable row", ids)
+	}
+	publisher := &recordingPublisher{}
+	if got, err := rows.SweepRow(ctx, publisher, "capped", 3); err != nil || got != EnrichmentLeft || len(publisher.messages) != 0 {
+		t.Fatalf("capped predecessor at a raised cap: %q, %v, messages %d", got, err, len(publisher.messages))
+	}
+	var revivable int64
+	db.Model(&entity.Task{}).Where("task_type = ? AND progress < 1 AND chunk_ids LIKE ? AND (chunk_ids LIKE ? OR chunk_ids LIKE ?)",
+		EnrichmentTaskType, `%"generation":"gen-1"%`, `%"cause":"retryable"%`, `%"cause":"lane"%`).Count(&revivable)
+	if revivable != 0 {
+		t.Fatalf("gen-1 rows the sweep could re-queue = %d; want none besides the new row", revivable)
+	}
+}
+
+// TestEnrichmentSweepRequeuesAStaleRow pins F2 of review r1: a published 0 or
+// 0.01 row without a write for EnrichmentStaleAfter, reached under the run
+// lease (no live handler), is re-queued once with retry_count + 1, then ends
+// exhausted at the bound, abandoned once reparsed; a row a claim just wrote
+// (the claim refreshes update_time) is left, so P60's resume is intact.
+func TestEnrichmentSweepRequeuesAStaleRow(t *testing.T) {
+	cases := []struct {
+		name       string
+		generation string
+		progress   float64
+		retries    int64
+		want       string
+		messages   int
+		progressTo float64
+		retriesTo  int64
+		causeTo    string
+	}{
+		{"stale claimed row, first retry", "", 0.01, 0, EnrichmentRequeued, 1, 0, 1, ""},
+		{"stale queued row, third retry", "", 0, 2, EnrichmentRequeued, 1, 0, 3, ""},
+		{"stale claimed row, exhausted", "", 0.01, 3, EnrichmentExhaustedRow, 0, -1, 3, EnrichmentExhausted},
+		{"stale claimed row, reparsed", "gen-2", 0.01, 0, EnrichmentAbandonedRow, 0, -1, 0, EnrichmentAbandoned},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			db := sweepDB(t, common.COMPLETED)
+			if tc.generation != "" {
+				if err := db.Model(&entity.IngestionTask{}).Where("id = ?", "task-1").Update("pipeline_log_id", tc.generation).Error; err != nil {
+					t.Fatal(err)
+				}
+			}
+			sweepRow(t, db, "row", tc.progress, tc.retries, EnrichmentVerdict{Published: true})
+			backdate(t, db, "row")
+			publisher := &recordingPublisher{}
+			got, err := EnrichmentRows{DB: db}.SweepRow(context.Background(), publisher, "row", 0)
+			if err != nil || got != tc.want {
+				t.Fatalf("outcome %q, %v; want %q", got, err, tc.want)
+			}
+			row, v := enrichmentRow(t, db, "row")
+			if len(publisher.messages) != tc.messages || row.Progress != tc.progressTo || row.RetryCount != tc.retriesTo || v.Cause != tc.causeTo {
+				t.Fatalf("messages %d, progress %v, retries %d, cause %q; want %d, %v, %d, %q", len(publisher.messages), row.Progress,
+					row.RetryCount, v.Cause, tc.messages, tc.progressTo, tc.retriesTo, tc.causeTo)
+			}
+			if tc.want == EnrichmentRequeued && (!v.Published || staleRow(row, time.Now()) || publisher.messages[0].TaskID != "row") {
+				t.Fatalf("re-queued row %+v verdict %+v messages %v", row, v, publisher.messages)
+			}
+		})
+	}
+	t.Run("a claim refreshes the row (P60)", func(t *testing.T) {
+		db := sweepDB(t, common.COMPLETED)
+		sweepRow(t, db, "row", 0, 0, EnrichmentVerdict{Published: true})
+		backdate(t, db, "row")
+		rows := EnrichmentRows{DB: db}
+		if _, _, claim, err := rows.Claim(context.Background(), "row"); err != nil || claim != EnrichmentClaimed {
+			t.Fatalf("claim %q, %v", claim, err)
+		}
+		if ids := candidateIDs(t, rows, 0, nil); len(ids) != 0 {
+			t.Fatalf("candidates %v; want none for a just-claimed row", ids)
+		}
+		publisher := &recordingPublisher{}
+		if got, err := rows.SweepRow(context.Background(), publisher, "row", 0); err != nil || got != EnrichmentLeft || len(publisher.messages) != 0 {
+			t.Fatalf("outcome %q, %v, messages %d; want left", got, err, len(publisher.messages))
+		}
+		if row, _ := enrichmentRow(t, db, "row"); row.Progress != 0.01 || row.RetryCount != 0 {
+			t.Fatalf("row %v retry %d", row.Progress, row.RetryCount)
+		}
+	})
+}
+
+// TestEnrichmentRetryReadsTheLiveSettingsGeneration pins F8 of review r1: a
+// vision-settings change bumps the dataset's settings generation without
+// re-parsing a parsed document, so the sweep's retry carries the live
+// generation (5) instead of the parse's (3); a cap-raise re-queue is not a
+// retry and keeps the row's.
+func TestEnrichmentRetryReadsTheLiveSettingsGeneration(t *testing.T) {
+	for name, tc := range map[string]struct {
+		verdict EnrichmentVerdict
+		cap     int
+		want    int64
+	}{
+		"retryable": {EnrichmentVerdict{SettingsGeneration: 3, Published: true, Cause: EnrichmentRetryable}, 0, 5},
+		"capped, cap raised": {EnrichmentVerdict{SettingsGeneration: 3, Published: true, Cause: EnrichmentLaneFailed,
+			Lane: &EnrichmentLane{Cause: LaneCapped, CapUsed: 1}}, 2, 3},
+	} {
+		t.Run(name, func(t *testing.T) {
+			db := sweepDB(t, common.COMPLETED)
+			sweepRow(t, db, "row", -1, 0, tc.verdict)
+			got, err := EnrichmentRows{DB: db}.SweepRow(context.Background(), &recordingPublisher{}, "row", tc.cap)
+			if err != nil || got != EnrichmentRequeued {
+				t.Fatalf("outcome %q, %v", got, err)
+			}
+			if _, v := enrichmentRow(t, db, "row"); v.SettingsGeneration != tc.want {
+				t.Fatalf("settings generation %d; want %d", v.SettingsGeneration, tc.want)
+			}
+		})
 	}
 }
