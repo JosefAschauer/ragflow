@@ -448,6 +448,12 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       success (data loss on Qdrant). Draft delete-then-insert has the same shape.
     - Site table and fix order: fork `docs/develop/audits/prodbug_round4_20261025/triage_r5_register.md`.
   - **The bookkeeping kinds are fixed** (invariant 193, RC-6).
+  - **Data-loss slice fixed in the fork (2026-11-01), not deployed:** fork `a3a1b47f8`, invariant 213, design
+    `audits/prodbug_round4_20261025/design_RC12_delete_before_insert.md`. `run_corpus2skill` inserts first, reads
+    the new ids back and sweeps only the stale ids; `_wiki_persist_draft` has no pre-delete; `delete_skill` checks the
+    parent read and both rewrites; `ESConnection.insert` answers an error, not `[]`, after all attempts timed out.
+    Visible effect on Qdrant: a skill run now ends -1 "store refused N of N rows" instead of a false "built", until
+    (b) makes skill rows storable. (b) and (c) stay open. Found while doing it: RC-53..RC-56.
 - **RC-13 (verified by review, 2026-10-16; pre-existing in the fork):** dataflow rows can reach Qdrant without a dense
   vector and fail their whole insert batch with `missing_dense_vector`. `rag/flow/tokenizer/tokenizer.py:87` (fork) skips
   embedding when its text field is empty or table-tags only, while `dataflow_service.py:145` and `task_executor.py:2322`
@@ -1615,6 +1621,34 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     the step-1 listing.
   - **Lab:** Go owns the provider routes in the lab; check whether the Go instance update has the same gap when this is
     fixed (not checked).
+- **RC-53 (code-read 2026-11-01, RC-12 slice design review; ES/Infinity deployments; latent in production):** a
+  `delete` whose `id` list is empty matches the whole KB.
+  - **Where:** fork `rag/utils/es_conn.py` `ESConnection.delete` (~581-589: "If chunk_ids is empty, we don't add an
+    ids filter"); `common/doc_store/infinity_conn_base.py` ~340 (`if not v: continue`), used by `delete` (~770). Only
+    the `kb_id` the adapter adds remains, so `delete({"id": []}, …)` deletes every row of the dataset.
+  - **Reach:** any caller that builds an id list that can be empty. Production runs Qdrant, where `MatchAny([])`
+    matches nothing (`qdrant_conn.py` ~622-623), so production is not reached. The RC-12 sweep never passes an empty
+    list (invariant 213).
+  - **Solution:** in both adapters, an `id` key with an empty list deletes nothing and answers 0 (Qdrant parity).
+    Pin per adapter: `{"id": []}` with rows present → 0 deleted. Before the change, list the callers that pass `id`
+    (`codegraph callers delete` is too wide; grep `delete({"id"` / `"id":` conditions) and confirm none relies on
+    the match-all.
+- **RC-54 (code-read 2026-11-01, RC-12 slice; ES deployments; latent in production):** `ESConnection.delete`
+  swallows every error except not_found and answers 0 (`es_conn.py` ~631-644), so a caller cannot tell "nothing
+  matched" from "the delete failed". The RC-12 sweep re-lists to compensate (invariant 213).
+  - **Solution:** raise after the attempts are exhausted (not_found stays 0); audit the callers that treat 0 as
+    success first.
+- **RC-55 (code-read 2026-11-01, RC-12 slice design review; all stores; not fixed):** skill row ids can collide.
+  `skill_node_es_row` ids are `xxh64("skill:{kb}:{folder_name}")` and folder names leave out the parent path
+  (`group-NN-<label>`, label falling back to "cluster"), so nodes under different parents can share an id: one
+  overwrites the other on Qdrant/ES; Infinity holds both; `delete_skill` by `skill_kwd` removes both.
+  - **Solution:** derive the id (and `skill_kwd`) from the full path, with a migration of stored rows, together with
+    RC-12 (b) since skill rows are not stored on Qdrant today.
+- **RC-56 (observed 2026-11-01 in the fork; tests only):** `test/testcases/test_http_api/test_chat_assistant_management/test_chat_sdk_routes_unit.py`
+  cannot pass at HEAD: all 17 tests fail on import under `--noconftest` (the quart stub lacks `g`, then `api.apps`
+  lacks `AUTH_API`, possibly more), and without `--noconftest` the directory conftest exits on a missing
+  `ZHIPU_AI_API_KEY`. The PUT/PATCH chat route tests in it protect nothing. Candidate for the test-drift sweep (with
+  the 10 `test_doc_sdk_routes_unit.py` failures and the 4 `test_chunk_app` files noted in handover r9).
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
