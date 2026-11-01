@@ -1,5 +1,4 @@
 import {
-  refusesArtifactEnrichment,
   refusesLlmExtras,
   refusesParentChunks,
   refusesParser,
@@ -26,9 +25,7 @@ describe('run refusals of stored settings', () => {
     expect(refusesRaptor('yes')).toBe(true);
   });
 
-  it('artifact_enrichment and visual_graph: the flag itself', () => {
-    expect(refusesArtifactEnrichment(true)).toBe(true);
-    expect(refusesArtifactEnrichment(null)).toBe(false);
+  it('visual_graph: the flag itself', () => {
     expect(refusesVisualGraph(true)).toBe(true);
     expect(refusesVisualGraph(false)).toBe(false);
   });

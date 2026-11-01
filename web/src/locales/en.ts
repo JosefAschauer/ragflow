@@ -764,8 +764,6 @@ Example: A 1 KB message with 1024-dim embedding uses ~9 KB. The 5 MB default lim
         'The lab parses only General (naive) PDFs with the DeepDOC or Docling layout; documents parsed with this setting are refused (parser).',
       forkRunRefusalRaptor:
         'Inline RAPTOR is refused by the lab parse run (raptor).',
-      forkRunRefusalArtifactEnrichment:
-        'Artifact grouping is refused by the lab parse run (artifact_enrichment).',
       forkRunRefusalVisualGraph:
         'The visual graph build is refused by the lab parse run (visual_graph).',
       forkRunRefusalLlmExtras:

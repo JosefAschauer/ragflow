@@ -92,7 +92,7 @@ func TestValidatePlanResult(t *testing.T) {
 	// the document's enrichment is off; with enrichment on only beside the named refusal.
 	ref := strings.Replace(tcm, `62812a38b00c11f1b27127838a5dd4f4`, `vlm-model@inst@Provider`, 1)
 	refOff := strings.Replace(ref, `"enabled":true`, `"enabled":false`, 1)
-	refRefused := strings.Replace(ref, `"refused":[]`, `"refused":["artifact_enrichment","`+RefusalEnrichmentVLMModel+`"]`, 1)
+	refRefused := strings.Replace(ref, `"refused":[]`, `"refused":["`+RefusalEnrichmentVLMModel+`"]`, 1)
 	for name, plan := range map[string]string{"enrichment off": refOff, "refused by name": refRefused,
 		"plain model name, enrichment off": strings.Replace(refOff, `vlm-model@inst@Provider`, `qwen2.5-vl-3b-instruct-AWQ`, 1)} {
 		if got, err := validatePlanResult([]byte(plan), planRequest(), limits); err != nil || !strings.Contains(got.Enrichment.VLMModel, "-") {
@@ -123,7 +123,7 @@ func TestValidatePlanResult(t *testing.T) {
 		"model 33 hex, enrichment on":             strings.Replace(tcm, `62812a38b00c11f1b27127838a5dd4f4`, `62812a38b00c11f1b27127838a5dd4f4a`, 1),
 		"model uppercase, enrichment on":          strings.Replace(tcm, `62812a38b00c11f1b27127838a5dd4f4`, `62812A38B00C11F1B27127838A5DD4F4`, 1),
 		"model ref, enrichment on, no refusal":    ref,
-		"model ref, enrichment on, other refusal": strings.Replace(ref, `"refused":[]`, `"refused":["artifact_enrichment"]`, 1),
+		"model ref, enrichment on, other refusal": strings.Replace(ref, `"refused":[]`, `"refused":["artifact_heading_prefix"]`, 1),
 		"model trailing newline":                  strings.Replace(tcm, `62812a38b00c11f1b27127838a5dd4f4"`, `62812a38b00c11f1b27127838a5dd4f4\n"`, 1),
 		"model control character":                 strings.Replace(refOff, `vlm-model@inst@Provider`, `vlm\u0000model`, 1),
 		"model leading space":                     strings.Replace(refOff, `vlm-model@inst@Provider`, ` vlm-model`, 1),
@@ -229,7 +229,7 @@ func TestPlanEnrichmentGolden(t *testing.T) {
 		}
 	}
 	// The golden carries every enrichment refusal label this contract admits.
-	for _, label := range []string{"artifact_enrichment", "artifact_heading_prefix", RefusalEnrichmentVLMModel} {
+	for _, label := range []string{"artifact_heading_prefix", RefusalEnrichmentVLMModel} {
 		if !refusals[label] {
 			t.Errorf("golden has no case refusing %q", label)
 		}

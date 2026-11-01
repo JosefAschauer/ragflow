@@ -49,7 +49,6 @@ import {
 import { symbolDomainOptions } from '../components/symbol-domain-options';
 import { useSymbolMaps } from '../components/use-symbol-maps';
 import {
-  refusesArtifactEnrichment,
   refusesLlmExtras,
   refusesParser,
   refusesVisualGraph,
@@ -1484,10 +1483,6 @@ export function ArtifactEnrichmentToggle({
           <div className="flex pt-1">
             <div className="w-1/4"></div>
             <div className="w-3/4">
-              <RunRefusalNote
-                code="artifact_enrichment"
-                shown={refusesArtifactEnrichment(field.value)}
-              />
               <FormMessage />
             </div>
           </div>

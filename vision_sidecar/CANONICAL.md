@@ -267,8 +267,8 @@ denied. There is no network: the audit hook admits no endpoint.
   refusal, else the result is invalid) and
   `vision_for_doc` (the raw `is_vision_enabled_for_doc` the fork's vision group writer gates on,
   which stays true for a vision dataset's EPUB while `vision` is false). Go records it on the
-  enrichment follow-up row; it is present with every verdict, also while `artifact_enrichment`
-  is still refused. Golden: `testdata/plan_enrichment_golden.json`, read by
+  enrichment follow-up row, which enrich mode runs after the parse (below); an enabled verdict is
+  no refusal (2026-11-01, S5). Golden: `testdata/plan_enrichment_golden.json`, read by
   `test_canonical_plan.py` and `internal/visioncanonical/plan_test.go`.
 
 **Digests are informational.** The fork hashes `str(value)` of every chunking-config field, so a
@@ -289,7 +289,6 @@ Each check is the fork's own predicate or its exact inline expression:
 | `vision:<reason>` | Only when the vision step runs: `is_vision_enabled` on the effective config and `_supports_vision_sidecar_indexing` (`task_executor.py:1062-1079`: a PDF or VISUAL type, else the effective `vision_adaptive_scope`). Otherwise the document runs text-only with no vision refusal. |
 | `raptor` | `parser_config.raptor.do_raptor` (`chunk_post_processor.py:1254-1255`). `use_raptor` is not a parse-time gate. |
 | `structure_compile` | Any `_parser_config_compilation_template_group_ids` (`chunk_post_processor.py:449-474`, `1127-1128`). Resolving the ids to templates needs the database. |
-| `artifact_enrichment` | `is_artifact_enrichment_enabled_for_doc` (`document_service.py:1702`). |
 | `artifact_enrichment_vlm_model` | `is_artifact_enrichment_enabled_for_doc` and a non-empty `artifact_enrichment_vlm_model_for_doc` that is not a 32-hex `tenant_model` id (the fork stores any string; the lab resolves the lane's model by id, design Q6). A document whose enrichment is off plans, as in the fork. |
 | `artifact_heading_prefix` | `is_artifact_enrichment_enabled_for_doc` and `is_artifact_heading_prefix_enabled_for_doc`: the P3 re-embed (`task_handler.py:865-867`, `reembed_heading_prefixes_for_doc`) upserts existing canonical ids with changed vectors, which the gateway does not admit; it runs only inside the enrichment task, which the fork queues only while enrichment is enabled (`document_service.py:1806`), so the flag alone refuses nothing. The fork's default is off; the lab TCM copy has it unset everywhere. |
 | `visual_graph` | KB `visual_graph_enabled` (`document_service.py:1654`). |

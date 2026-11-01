@@ -192,3 +192,66 @@ Runs: host `python3 -B -m unittest test_canonical_enrich test_chat_stub` → Ran
 
 9/10 killed; the survivor is covered by SM1. Driver: session scratchpad `mut/pymut.py` (host: a scratch copy of the
 test and `harness/` with the mutant; lab: `-v <mutant>:/sidecar/<path>:ro`).
+
+## Group C: plan refusal `artifact_enrichment` removed (G1)
+
+Change: `canonical_plan.admission` no longer appends `artifact_enrichment`; the `enrichment` predicate stays and gates
+`artifact_enrichment_vlm_model` and `artifact_heading_prefix` (no empty block: the predicate is a plain assignment
+with a comment naming the follow-up). Readers updated per the sweep table (Impact section):
+
+- Golden `testdata/plan_enrichment_golden.json`: no generator exists (S1 wrote the file); scripted transform dropping
+  the label from each case's `refused` (same `indent=2`, `ensure_ascii=False` round-trip as the original, header and
+  source digests untouched). `git diff`: 10 cases changed, only `refused` lines (6 lists become `[]`, 4 lose their
+  first entry). The lab-tier `test_enrichment_verdict_equals_the_forks_functions` asserts `plan()` emits exactly the
+  golden's `refused` for every case — the proof the transform equals the producer.
+- `test_canonical_plan.py`: the refusal tables lose the `artifact_enrichment` row and gain an admitted cell each
+  (PDF `test_refusal_predicates`, EPUB `test_epub_other_stages_still_refuse`, vision
+  `test_other_stages_still_refuse_beside_vision`: `refused []` with the verdict `enabled`); the heading-prefix and
+  VLM-shape tests expect the named refusal alone; the serializer's "other refusal" cell now uses
+  `artifact_heading_prefix` as the sibling (S1 mutant G14b stays killable); the golden label set is
+  `{artifact_heading_prefix, artifact_enrichment_vlm_model}`.
+- `test_canonical_admit.py` corpus: case renamed `artifact enrichment admitted` (the corpus compares plan with the
+  worker, both through the same `admission`).
+- Go `internal/visioncanonical/plan_test.go`: `refRefused` carries the VLM refusal alone; "other refusal" uses
+  `artifact_heading_prefix`; the golden label list drops the entry. No Go production code names the refusal
+  (`Runner.Run`, `admitResources` and the backfill gate on "any refusal"); the S4 enqueue pins already use plans with
+  `Refused: []` and an enabled verdict (A7).
+- Web (dead reader of the refusal): `RunRefusalCode` member, `refusesArtifactEnrichment`, the message key and the
+  English string `forkRunRefusalArtifactEnrichment` (only `en.ts` has it), the note under the dataset toggle
+  (`common-item.tsx`) and in the document override dialog (with its now-unused KB fetch and effective-state
+  computation), the predicate's unit case; `document-dialogs.test.tsx` E2 becomes one cell: a dataset with
+  enrichment on shows no run-refusal note.
+- Docs: `CANONICAL.md` (the verdict paragraph and the refusal table row), `go_lab_rebase_prompt.md` (`:886` stage list
+  with a dated note, `:1208-1211` vision invariant, `:1459` TOC invariant).
+
+Runs: host `python3 -B -m unittest test_canonical_plan test_canonical_admit test_fork_settings_golden` → Ran 85, OK
+(skipped=39); `vendor_tool.py verify` → `verified: true` (1297 files; `static_dependency_complete false` with the two
+known missing local imports, unchanged); Go `./internal/visioncanonical/... ./internal/forksettings/...` → ok; web
+(node_modules symlinked from `ragflow_go-d24a`, the same `package.json`, as `ragflow_go-d24b` does): `npx tsc
+--noEmit` → 205 errors, none in a touched file (pre-existing elsewhere: `admin-service.ts`, `knowledge-service.ts`,
+…); `npx jest --no-cache --coverage=false run-refusals.test.ts document-dialogs.test.tsx` → 2 suites, 24 tests passed.
+
+| Mutant | Edit | Result |
+|---|---|---|
+| C1 (G14b on the new sibling) | `validEnrichment` accepts a non-hex model beside any refusal | KILLED: `TestValidatePlanResult` ("model ref, enrichment on, other refusal") |
+| W1 | the three web files and `en.ts` at HEAD (the note back) | KILLED: `E2: the lab runs artifact enrichment, so the dialog shows no run refusal` |
+| PC1 | lab: `admission` appends `artifact_enrichment` again | KILLED: `test_enrichment_verdict_equals_the_forks_functions` (10 golden cases), `test_refusal_predicates`, `test_epub_other_stages_still_refuse`, `test_other_stages_still_refuse_beside_vision`, `test_heading_prefix_is_refused_by_name`, `test_vlm_model_shape_…` |
+| PC2 | the same, against `test_canonical_admit` | SURVIVED (expected: the corpus compares plan with the worker, both through the same `admission`; PC1 pins the removal) |
+
+3/4 group C mutants killed plus the expected PC2 survivor. One golden case name still said "refused by name beside
+artifact_enrichment"; renamed (no reader keys on it; host plan test, lab `test_canonical_plan` Ran 46 OK and Go
+`visioncanonical` ok re-run after the rename).
+
+Lab image, worktree over `/sidecar` (README "Lab-runtime test suite" mounts): `test_canonical_plan` Ran 46 OK,
+`test_canonical_admit` Ran 13 OK, `test_fork_settings_golden` Ran 27 OK, `test_prodbug_index_writers` Ran 79 OK.
+`pyright --project vision_sidecar/pyrightconfig.lab.json` → 6 errors, 9 warnings (the S3/S4 baseline; all unresolved
+imports of the host); `pyright harness/chat_stub.py` → 3 errors, the same three Optional accesses as the file at
+`1f8d3db00`.
+
+## Full runs after all three groups
+
+- Go, the S4 package list (`./internal/entity/... ./internal/visioncanonical/... ./internal/ingestion/...
+  ./internal/forkquery/... ./internal/service/... ./internal/dao/... ./internal/forksettings/... ./internal/common/...
+  ./internal/server/...`): 53 packages ok, 0 FAIL, rc 0 (run before the golden case rename, which only the
+  `visioncanonical` package reads; re-run ok).
+- Sidecar lab tier: `test_canonical_enrich test_chat_stub` Ran 76 OK; the four plan-side modules above.

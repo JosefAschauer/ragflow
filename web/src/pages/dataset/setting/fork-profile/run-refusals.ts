@@ -8,7 +8,6 @@
 export type RunRefusalCode =
   | 'parser'
   | 'raptor'
-  | 'artifact_enrichment'
   | 'visual_graph'
   | 'llm_extras'
   | 'parent_chunks';
@@ -31,11 +30,6 @@ export function refusesRaptor(raptor: unknown): boolean {
   if (raptor === undefined || raptor === null) return false;
   if (typeof raptor !== 'object' || Array.isArray(raptor)) return !!raptor;
   return !!(raptor as Record<string, unknown>).do_raptor;
-}
-
-/** artifact_enrichment: the dataset's enrichment flag. */
-export function refusesArtifactEnrichment(enabled: unknown): boolean {
-  return !!enabled;
 }
 
 /** visual_graph: the settle-time visual-graph build. */

@@ -8,10 +8,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
-import { useFetchKnowledgeBaseConfiguration } from '@/hooks/use-knowledge-request';
 import { IDocumentInfo } from '@/interfaces/database/document';
-import { RunRefusalNote } from '@/pages/dataset/setting/fork-profile/components/run-refusal-note';
-import { refusesArtifactEnrichment } from '@/pages/dataset/setting/fork-profile/run-refusals';
 import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { EnrichmentOverrideSubmit } from './use-enrichment-override';
@@ -48,7 +45,6 @@ export function EnrichmentOverrideDialog({
   onOk,
 }: EnrichmentOverrideDialogProps) {
   const { t } = useTranslation();
-  const { data: knowledgeDetails } = useFetchKnowledgeBaseConfiguration();
   const pc = record.parser_config || {};
 
   const [enabled, setEnabled] = useState<ToggleState>(
@@ -66,13 +62,6 @@ export function EnrichmentOverrideDialog({
     ],
     [t],
   );
-
-  // The parse run refuses artifact enrichment; the document's effective
-  // state is its own override, else the dataset's flag.
-  const effectiveEnrichment =
-    enabled === INHERIT
-      ? knowledgeDetails?.fork_parser_config?.artifact_enrichment_enabled
-      : enabled === ON;
 
   const handleSave = useCallback(() => {
     const parserConfig: EnrichmentOverrideSubmit['parserConfig'] = {};
@@ -111,10 +100,6 @@ export function EnrichmentOverrideDialog({
               value={enabled}
               onChange={(value) => setEnabled(value as ToggleState)}
               options={toggleOptions}
-            />
-            <RunRefusalNote
-              code="artifact_enrichment"
-              shown={refusesArtifactEnrichment(effectiveEnrichment)}
             />
           </div>
           <div className="space-y-1">

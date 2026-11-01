@@ -4,8 +4,6 @@ import { RunRefusalCode } from '../run-refusals';
 const RunRefusalMessageKeys: Record<RunRefusalCode, string> = {
   parser: 'knowledgeConfiguration.forkRunRefusalParser',
   raptor: 'knowledgeConfiguration.forkRunRefusalRaptor',
-  artifact_enrichment:
-    'knowledgeConfiguration.forkRunRefusalArtifactEnrichment',
   visual_graph: 'knowledgeConfiguration.forkRunRefusalVisualGraph',
   llm_extras: 'knowledgeConfiguration.forkRunRefusalLlmExtras',
   parent_chunks: 'knowledgeConfiguration.forkRunRefusalParentChunks',

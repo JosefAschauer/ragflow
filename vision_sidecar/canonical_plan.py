@@ -409,11 +409,10 @@ def admission(request, fork):
     if fork["chunk_post_processor"]._parser_config_compilation_template_group_ids(pc):
         refused.append("structure_compile")
 
-    # document_service.py:1806 (settle-time per-document enrichment task).
+    # document_service.py:1806: the settle-time per-document enrichment task is not refused; Go runs it as the
+    # enrichment follow-up row (enrich mode, CANONICAL.md). Whether it runs gates the two refusals below.
     vision_rag = fork["vision_rag"]
     enrichment = vision_rag.is_artifact_enrichment_enabled_for_doc(pc, kb)
-    if enrichment:
-        refused.append("artifact_enrichment")
 
     # The residual-VLM lane (task_handler.py:760-763) resolves the dataset's artifact_enrichment_vlm_model; the lab
     # resolves it as a tenant_model id (design Q6). Any other string the fork stores is refused by name, only while

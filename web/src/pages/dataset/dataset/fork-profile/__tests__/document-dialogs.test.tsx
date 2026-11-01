@@ -398,7 +398,7 @@ describe('enrichment override through the documents table', () => {
     });
   });
 
-  it('E2: INHERIT under a dataset with enrichment on shows the note', async () => {
+  it('E2: the lab runs artifact enrichment, so the dialog shows no run refusal', async () => {
     renderTable(
       {
         ...forkDetail,
@@ -406,17 +406,6 @@ describe('enrichment override through the documents table', () => {
       },
       { ...baseDocument, parser_config: {} },
     );
-    await waitForDetail();
-    fireEvent.click(await screen.findByTestId('document-enrichment-override'));
-    const modal = await screen.findByTestId('enrichment-override-modal');
-
-    expect(
-      within(modal).getByTestId('ds-settings-run-refusal-artifact_enrichment'),
-    ).toBeInTheDocument();
-  });
-
-  it('E2: INHERIT under a dataset with enrichment off shows no note', async () => {
-    renderTable(forkDetail, { ...baseDocument, parser_config: {} });
     await waitForDetail();
     fireEvent.click(await screen.findByTestId('document-enrichment-override'));
     const modal = await screen.findByTestId('enrichment-override-modal');

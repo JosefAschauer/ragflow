@@ -50,9 +50,7 @@
         "vlm_model": "62812a38b00c11f1b27127838a5dd4f4",
         "vision_for_doc": true
       },
-      "refused": [
-        "artifact_enrichment"
-      ],
+      "refused": [],
       "vision": true
     },
     {
@@ -99,9 +97,7 @@
         "vlm_model": "",
         "vision_for_doc": false
       },
-      "refused": [
-        "artifact_enrichment"
-      ],
+      "refused": [],
       "vision": false
     },
     {
@@ -146,9 +142,7 @@
         "vlm_model": "",
         "vision_for_doc": false
       },
-      "refused": [
-        "artifact_enrichment"
-      ],
+      "refused": [],
       "vision": false
     },
     {
@@ -172,7 +166,6 @@
         "vision_for_doc": false
       },
       "refused": [
-        "artifact_enrichment",
         "artifact_heading_prefix"
       ],
       "vision": false
@@ -201,7 +194,6 @@
         "vision_for_doc": true
       },
       "refused": [
-        "artifact_enrichment",
         "artifact_heading_prefix"
       ],
       "vision": true
@@ -227,9 +219,7 @@
         "vlm_model": "",
         "vision_for_doc": false
       },
-      "refused": [
-        "artifact_enrichment"
-      ],
+      "refused": [],
       "vision": false
     },
     {
@@ -301,9 +291,7 @@
         "vlm_model": "62812a38b00c11f1b27127838a5dd4f4",
         "vision_for_doc": false
       },
-      "refused": [
-        "artifact_enrichment"
-      ],
+      "refused": [],
       "vision": false
     },
     {
@@ -328,9 +316,7 @@
         "vlm_model": "62812a38b00c11f1b27127838a5dd4f4",
         "vision_for_doc": true
       },
-      "refused": [
-        "artifact_enrichment"
-      ],
+      "refused": [],
       "vision": false
     },
     {
@@ -358,7 +344,7 @@
       "vision": false
     },
     {
-      "name": "dataset model model@instance@provider with enrichment on: refused by name beside artifact_enrichment",
+      "name": "dataset model model@instance@provider with enrichment on: refused by name",
       "document": {
         "type": "pdf",
         "name": "unit.pdf"
@@ -378,7 +364,6 @@
         "vision_for_doc": false
       },
       "refused": [
-        "artifact_enrichment",
         "artifact_enrichment_vlm_model"
       ],
       "vision": false
@@ -427,7 +412,6 @@
         "vision_for_doc": false
       },
       "refused": [
-        "artifact_enrichment",
         "artifact_enrichment_vlm_model"
       ],
       "vision": false

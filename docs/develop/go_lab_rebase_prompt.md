@@ -883,9 +883,12 @@ counts (with L16) and the folded metadata delta. A fork-profile document never f
 canvas pipeline, and a custom pipeline (`pipeline_id`) in a fork-profile dataset is refused.
 
 The sidecar's plan mode refuses every stage the Go lifecycle does not run yet, using the fork's own
-predicates: RAPTOR, structure compile, artifact enrichment, visual graph, LLM extras, parent chunks,
+predicates: RAPTOR, structure compile, visual graph, LLM extras, parent chunks,
 and any (parser, layout) pair other than the observed `naive`/`general` with DeepDOC/Docling on a
-PDF (vision runs under L25, TOC under L28). A refusal fails the task, and the message names the
+PDF (vision runs under L25, TOC under L28; artifact enrichment is no refusal since 2026-11-01: Go runs the fork's
+settle-time follow-up as the enrichment row through enrich mode, `vision_sidecar/CANONICAL.md`, design
+`audits/vision_critical_path_20261018/artifact_enrichment/design.md`; its residual-VLM model shape and the heading-prefix
+re-embed stay refused by name). A refusal fails the task, and the message names the
 stages. At a re-parse with delete the same verdict, plus the Go custom-pipeline, model and source
 checks, is taken before anything is purged and answered to the request (L32). The custom-pipeline
 refusal lives in `forkrun` (`refuseCustomPipeline`), called by `Runner.Run` (first, before the
@@ -1205,10 +1208,9 @@ effect it has is replaced by a named adapter; no adapter reimplements an algorit
   EPUB under `vision_adaptive_scope` (region-only, 2026-10-30, see below). The step runs as the fork decides
   (`is_vision_enabled` and `_supports_vision_sidecar_indexing`); a document it does not run for has no vision refusal.
   Refused by name in the plan when it runs (`vision:model_ref`, `vision:legacy_model`, `vision:sparse_mode`,
-  `vision:sparse_model`), beside the other stages that stay refused (`artifact_enrichment`,
-  `visual_graph`, `figure_description`, `llm_extras`, `parent_chunks`, `raptor`,
-  `structure_compile`; `toc` is admitted since L28). `artifact_enrichment` is read from the raw configs, so it is never
-  absorbed by the vision stage.
+  `vision:sparse_model`), beside the other stages that stay refused (`visual_graph`, `figure_description`,
+  `llm_extras`, `parent_chunks`, `raptor`, `structure_compile`; `toc` is admitted since L28, artifact enrichment since
+  2026-11-01). The plan's enrichment verdict is read from the raw configs, so the vision stage never absorbs it.
 - Inputs. `IndexRequest.Source` (base64 PDF), `ObjectKeys` (the range's canonical objects,
   the only objects `/objects/get` serves) and `VisionModelConfig` are set together or all null
   (`validVisionFields`; Python `vision_fields`). The index request cap is its own
@@ -1456,8 +1458,8 @@ for tests; parity gaps are closed (the invariant-170 re-vendor, the Go-side LLM 
   (`forkParserID` in `internal/ingestion/forkrun/runner.go`, from `entity.LegacyParserID`) in the plan
   request's `doc.parser_id` and `chunking_config.parser_id` and in every canonical task; Go-stored
   `general` rows therefore get the TOC. The stored row is never rewritten. Admitted beside vision. RAPTOR, GraphRAG, figure
-  description, LLM extras, artifact enrichment, visual graph, parent chunks and structure compile stay
-  refused. `toc_enhance` (the read side) is not part of this invariant.
+  description, LLM extras, visual graph, parent chunks and structure compile stay
+  refused (artifact enrichment runs as the enrichment follow-up since 2026-11-01). `toc_enhance` (the read side) is not part of this invariant.
 - **Ranges are `queue_tasks`'.** `toc_extraction` maximises the task page size, but the fork still
   queues one task per `parser_config.pages` entry and each task builds its own TOC chunk; the plan
   emits exactly those ranges (Go never computes ranges, L20) and no `toc` refusal.
