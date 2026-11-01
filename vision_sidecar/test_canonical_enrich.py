@@ -5,7 +5,8 @@ The host tier needs no fork: the request reader, the gateway client over a loopb
 stand-in gateways, the bounded adjudicator with a fake original, the serializer and the mode dispatch. The
 LAB_RUNTIME tier runs the real vendored `TaskHandler._run_artifact_enrichment` once per spec in one isolated
 process, against a recording store stand-in, a recording gateway stand-in, a fake TEI embedding endpoint and the
-TOC tests' fake OpenAI-compatible chat endpoint as the VLM.
+TOC tests' fake OpenAI-compatible chat endpoint as the VLM; `LabStubLaneTests` runs the lane against the harness
+chat stub (harness/chat_stub.py) in strict mode instead, answered by its `adjudication` rule (design Q6).
 """
 import asyncio
 import json
@@ -42,9 +43,9 @@ def chunk_id(n):
     return "%016x" % (0x1000 + n)
 
 
-def fixture_chunks(*, ordinals=True, stale_stamp=True, heading_marker=False) -> list[dict[str, Any]]:
+def fixture_chunks(*, ordinals=True, stale_stamp=True, heading_marker=False, pairs=5) -> list[dict[str, Any]]:
     """A text-only document the discovery turns into one deterministic paragraph group (chunks 0,1: the first ends
-    in a comma) and five `formula_split` abstain candidates (adjacent image pairs with crops, separated by
+    in a comma) and `pairs` (five) `formula_split` abstain candidates (adjacent image pairs with crops, separated by
     sentence-final text so no pair touches the next), plus a stale group point and a stale member stamp for the
     GC. Every content is unique (the skip filter drops stems repeated across pages)."""
     rows: list[dict[str, Any]] = []
@@ -61,7 +62,7 @@ def fixture_chunks(*, ordinals=True, stale_stamp=True, heading_marker=False) -> 
     row(1, "Beta closes the paragraph.")
     words = ["gamma", "delta", "epsilon", "zeta", "eta", "theta", "iota", "kappa", "lambda", "mu"]
     n = 2
-    for pair in range(5):
+    for pair in range(pairs):
         for side in range(2):
             word = words[pair * 2 + side]
             row(n, f"Panel {word} crop.", doc_type_kwd="image", img_id=f"kb-crop-{n}",
@@ -1117,12 +1118,23 @@ def control_max_calls(spec, conn, request):
         return {"merges": None, "candidates": len(cands), "error": [type(caught).__name__, str(caught)]}
 
 
+def stub_control(method, name, payload=None):
+    # The harness chat stub scopes a run by its control route, not by path: begin before the spec, end after it.
+    import urllib.request
+    data = json.dumps(payload).encode() if payload is not None else None
+    url = "http://127.0.0.1:%d/_run/%s" % (CFG["chat_port"], name)
+    with urllib.request.urlopen(urllib.request.Request(url, data=data, method=method), timeout=30) as answer:
+        return json.loads(answer.read())
+
+
 def one(spec):
     restore()
     if not spec.get("keep_decisions"):
         DECISIONS.clear()
     request = copy.deepcopy(spec["request"])
-    if request["vlm_model_config"] is not None:
+    if request["vlm_model_config"] is not None and spec.get("stub"):
+        request["vlm_model_config"]["api_base"] = "http://127.0.0.1:%d/v1" % CFG["chat_port"]
+    elif request["vlm_model_config"] is not None:
         request["vlm_model_config"]["api_base"] = "http://127.0.0.1:%d/%s/v1" % (CFG["chat_port"], spec["name"])
     request["model_config"]["api_base"] = "http://127.0.0.1:%d" % CFG["embed_port"]
     parsed = ce.read_enrich_request(json.dumps(request).encode())
@@ -1152,10 +1164,14 @@ def one(spec):
     error = None
     outcome = None
     started = time.time()
+    if spec.get("stub"):
+        stub_control("PUT", spec["name"], spec["stub"])
     try:
         outcome = asyncio.run(ce.enrich(parsed))
     except BaseException as caught:
         error = [type(caught).__name__, str(caught), c.failure_code(caught)]
+    if spec.get("stub"):
+        extra["stub_summary"] = stub_control("DELETE", spec["name"])
     serialized = ce.serialize_enrich_result(parsed, outcome, b.executed()).decode() if outcome is not None else None
     expected = vision_rag.expected_artifact_enrichment_version(parsed["task"]["parser_config"], parsed["task"]["kb_parser_config"])
     return {"name": spec["name"], "outcome": outcome, "error": error, "log": LOG, "seconds": time.time() - started,
@@ -1460,6 +1476,111 @@ class LabEnrichTests(unittest.TestCase):
         # `_bind_embedding_model` probes with ["ok"] before every ordinary writer call; no run encoded without it.
         self.assertIn(1, self.embed_calls)
         self.assertGreater(len(self.embed_calls), 10)
+
+
+class StubServer:
+    """The harness chat stub (harness/chat_stub.py) on loopback, its fixtures and transcripts in a temporary
+    directory (restored on exit). Strict runs only: every lane request must be answered by an adjudication rule."""
+
+    def __init__(self):
+        import tempfile
+        sys.path.insert(0, str(Path(HERE) / "harness"))
+        import chat_stub
+        self.stub = chat_stub
+        self.saved = (chat_stub.FIXTURES, chat_stub.TRANSCRIPTS, chat_stub.STATE["shape"])
+        self.dir = Path(tempfile.mkdtemp())
+        chat_stub.FIXTURES, chat_stub.TRANSCRIPTS = self.dir / "fixtures", self.dir / "transcripts"
+        chat_stub.FIXTURES.mkdir()
+        chat_stub.STATE["shape"] = chat_stub.Shape([])
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), chat_stub.Handler)
+        self.server.daemon_threads = True
+        self.port = self.server.server_address[1]
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+
+    def __enter__(self):
+        self.thread.start()
+        return self
+
+    def __exit__(self, *exc):
+        self.server.shutdown()
+        self.server.server_close()
+        self.stub.FIXTURES, self.stub.TRANSCRIPTS, self.stub.STATE["shape"] = self.saved
+
+    def transcript(self, run):
+        return [json.loads(line) for line in (self.stub.TRANSCRIPTS / (run + ".jsonl")).read_text().splitlines()]
+
+
+def candidate_members(pair):
+    """The member ids of fixture_chunks' abstain candidate `pair` (its two image chunks, in reading order)."""
+    return [chunk_id(2 + 3 * pair), chunk_id(3 + 3 * pair)]
+
+
+@unittest.skipUnless(LAB_RUNTIME, "needs the vendored fork in the lab runtime")
+class LabStubLaneTests(unittest.TestCase):
+    """P43, P41 and P42 with the lane's model calls served by the harness chat stub in strict mode (not FakeChat):
+    the stub answers by the locator's member ids before its hash lookup; a request no rule answers is a miss
+    (HTTP 500), which the fork reports as an `**ERROR**` call."""
+    runs: dict
+    stub: StubServer
+
+    @classmethod
+    def setUpClass(cls):
+        three = fixture_chunks(pairs=3)
+        rows = fixture_chunks()
+        strict = dict(mode="strict", fixtures=["none"])
+        runs = [
+            # P43: candidates 0 and 1 are settled in the store; the stub answers candidate 2 only.
+            spec("stub_reuse", with_chunks(enrich_request(chunks=three), three),
+                 seed_decisions={"0": ["merge", "members"], "1": ["split", None]},
+                 stub=dict(strict, adjudications=[dict(member_ids=candidate_members(2), decision="merge")])),
+            # P41: five candidates under cap 3, every request answered merge.
+            spec("stub_cap3", with_chunks(enrich_request(cap=3), rows), stub=dict(strict, adjudications=[dict(decision="merge")])),
+            # P42: the second candidate's call answers `**ERROR**`.
+            spec("stub_error2", with_chunks(enrich_request(), rows),
+                 stub=dict(strict, adjudications=[dict(decision="merge")],
+                           fail=[dict(kind="adjudication", member_ids=candidate_members(1), action="error_text")])),
+        ]
+        with FakeEmbed() as embed, StubServer() as stub:
+            cls.runs = run_lab(runs, stub, embed)
+            cls.transcripts = {name: stub.transcript(name) for name in cls.runs}
+
+    def test_settled_decisions_are_reused_and_the_one_unsettled_candidate_reaches_the_stub(self):
+        # P43: 3 candidates, 2 settled → 1 call, reused 2, through the stub in strict mode.
+        run = self.runs["stub_reuse"]
+        self.assertIsNone(run["error"], run["error"])
+        out = run["outcome"]
+        self.assertEqual(run["seeded_candidates"], 3)
+        self.assertEqual(out["outcome"], "done")
+        self.assertEqual(out["stats"]["vlm"], {"calls": 1, "reused": 2, "errors": 0, "stopped_at_cap": False, "candidates": 3})
+        summary = run["stub_summary"]
+        self.assertEqual((summary["mode"], summary["requests"], summary["hits"], summary["misses"], summary["kinds"]),
+                         ("strict", 1, 1, 0, {"adjudication": 1}))
+        self.assertEqual([(t["member_ids"], t["status"]) for t in self.transcripts["stub_reuse"]], [(candidate_members(2), 200)])
+        # The seeded merge and the stub's merge form two VLM groups beside the paragraph group; the split forms none.
+        self.assertEqual((out["stats"]["vlm_groups"], out["stats"]["groups"]), (2, 3))
+        self.assertEqual(len(run["log"]["decision_put"]), 1)
+
+    def test_cap_stops_the_lane_through_the_stub(self):
+        # P41 through the stub: three calls reach it, the other two candidates are errors without a call.
+        run = self.runs["stub_cap3"]
+        self.assertIsNone(run["error"], run["error"])
+        out = run["outcome"]
+        self.assertEqual(out["outcome"], "lane_failed")
+        self.assertEqual(out["stats"]["vlm"], {"calls": 3, "reused": 0, "errors": 0, "stopped_at_cap": True, "candidates": 5})
+        self.assertEqual([t["member_ids"] for t in self.transcripts["stub_cap3"]], [candidate_members(n) for n in range(3)])
+        self.assertEqual(run["log"]["version"], [])
+
+    def test_an_error_text_answer_stops_the_lane_through_the_stub(self):
+        # P42 through the stub: the second call answers `**ERROR**`; no third call; no stamp.
+        run = self.runs["stub_error2"]
+        self.assertIsNone(run["error"], run["error"])
+        out = run["outcome"]
+        self.assertEqual(out["outcome"], "lane_failed")
+        self.assertEqual(out["stats"]["vlm"], {"calls": 2, "reused": 0, "errors": 1, "stopped_at_cap": False, "candidates": 5})
+        self.assertEqual([(t["member_ids"], t["action"]) for t in self.transcripts["stub_error2"]],
+                         [(candidate_members(0), None), (candidate_members(1), "error_text")])
+        self.assertEqual(len(run["log"]["decision_put"]), 1)
+        self.assertEqual(run["log"]["version"], [])
 
 
 if __name__ == "__main__":

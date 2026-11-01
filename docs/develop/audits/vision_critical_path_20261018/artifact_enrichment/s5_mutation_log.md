@@ -147,3 +147,48 @@ Tests: `go-lab-test.sh ./internal/ingestion/forkrun/... ./internal/ingestion/ser
 | A10 | model-extra `max_tokens` ignored | KILLED: `TestImage2TextConfigMatchesTheFork` |
 
 10/10 killed (driver `mutate.py` from the S4 session, overlay per mutant, narrowed `-run`).
+
+## Group B: chat-stub `adjudication` rule (P43; P41/P42 through the stub)
+
+Change (`harness/chat_stub.py`): an adjudication request is recognised by its user text (the string, or the text
+parts of a multimodal content list) being exactly the locator JSON `{"member_ids", "reason"}`
+(`artifact_enrichment.py:1077`); it is matched **before** the hash lookup (its body carries the crops as data URIs),
+in both modes, by the run spec's new `adjudications` list (`{"decision"[, "member_ids"]}`; a keyed answer wins over
+an unkeyed one; none is a miss, HTTP 500). The answer is the body S3's FakeChat sends:
+`{"decision": d, "member_ids": <locator ids>}`. `fail` rules gain an optional `member_ids` key for the `adjudication`
+kind (`http500`, `error_text` as before). The transcript line carries `member_ids`; the summary counts the kind. A
+malformed `adjudications` spec is a 400 at begin. Existing kinds, strict/record modes and the fixture/transcript
+directories are unchanged.
+
+Wiring of the lab tier (verified, not assumed): `LabStubLaneTests` hosts `chat_stub.Handler` on loopback in the test
+process (fixtures/transcripts redirected to a temp dir, restored after), passes its port as the run's chat port
+(`b.allow_endpoint` admits it), and each spec carrying `stub` makes INNER begin `PUT /_run/<spec>` and end `DELETE`
+around `enrich()`; the VLM `api_base` is `http://127.0.0.1:<stub>/v1` (the stub serves only `/v1/chat/completions`).
+FakeChat is not started in this class. The pins assert the stub's own summary (`mode strict`, `requests`, `hits`,
+`misses 0`, `kinds {"adjudication": n}`) and transcript member ids.
+
+`fixture_chunks(pairs=3)` gives P43's literal shape (3 candidates). Cells: L1 `stub_reuse` (candidates 0, 1 seeded
+merge/split; the stub has one keyed answer, for candidate 2) → `done`, vlm `{calls 1, reused 2, errors 0,
+stopped_at_cap false, candidates 3}`, stub 1 request, 1 hit, 0 misses; L2 `stub_cap3` → 3 calls (candidates 0-2 in the
+transcript), stopped at cap; L3 `stub_error2` (`error_text` keyed on candidate 1) → calls 2, errors 1, transcript
+`[(c0, None), (c1, "error_text")]`.
+
+Runs: host `python3 -B -m unittest test_canonical_enrich test_chat_stub` → Ran 76, OK (skipped=20); host
+`test_chat_stub` alone → Ran 13, OK. Lab image (worktree over `/sidecar`): `test_canonical_enrich.LabStubLaneTests`
+→ Ran 3, OK (51 s); `test_canonical_enrich test_chat_stub` → Ran 76, OK (148 s), MARKER `/sidecar/canonical_enrich.py`.
+
+| Mutant | Tier | Edit | Result |
+|---|---|---|---|
+| SM1 (brief's "ignore member_ids") | host stub | answer = first answer regardless of member ids | KILLED: 3 adjudication tests |
+| SM2 (brief's "key on the whole body") | host stub | no adjudication branch (hash lookup) | KILLED: 3 adjudication tests |
+| SM3 | host stub | fail rule ignores `member_ids` | KILLED: `test_failure_rules_name_one_candidate_or_every_adjudication` |
+| SM4 | host stub | transcript without `member_ids` | KILLED: 2 tests |
+| SM5 | host stub | multimodal content not read | KILLED: 4 tests |
+| SM6 | host stub | unkeyed answer wins over keyed | KILLED: `test_a_keyed_answer_wins_…` |
+| SM7 | host stub | malformed `adjudications` accepted | KILLED: `test_a_malformed_adjudication_answer_is_refused_at_begin` (+ cascade) |
+| LB1 (brief's "count reused as calls") | lab | `GatewayDecisionStore.get` hit also counts a call | KILLED: P43 |
+| LB2 | lab | stub keyed on the whole body | KILLED: P41, P42, P43 via the stub |
+| LB3 | lab | stub ignores member ids | SURVIVED (expected: the lab specs carry one keyed answer and only candidate 2 is asked; SM1 kills it at the stub tier) |
+
+9/10 killed; the survivor is covered by SM1. Driver: session scratchpad `mut/pymut.py` (host: a scratch copy of the
+test and `harness/` with the mutant; lab: `-v <mutant>:/sidecar/<path>:ro`).
