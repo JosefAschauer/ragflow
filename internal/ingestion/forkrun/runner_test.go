@@ -128,6 +128,8 @@ type fakeStore struct {
 	// turn (the profile's when exhausted); generationReads counts the calls.
 	generations     []int64
 	generationReads int
+	// inventory is the document's object inventory (ObjectInventory).
+	inventory [][2]string
 }
 
 // noSettingsChange is an index attempt's settings fence for tests that do
@@ -204,6 +206,13 @@ func (s *fakeStore) DocumentStatus(context.Context, string) (string, error) {
 	s.statuses = s.statuses[1:]
 	return status, nil
 }
+func (s *fakeStore) ObjectInventory(context.Context, string) ([][2]string, error) {
+	return s.inventory, nil
+}
+func (s *fakeStore) ObjectExists(_ context.Context, bucket, key string) (bool, error) {
+	_, ok := s.objects[bucket+"/"+key]
+	return ok, nil
+}
 func (s *fakeStore) SourceBytes(context.Context, *entity.Document) ([]byte, error) {
 	return []byte("%PDF-fixture"), nil
 }
@@ -224,6 +233,17 @@ type fakeModels struct {
 	chatAsked    []string
 	embeddingErr error
 	embedAsked   int
+	vlmErr       error
+	vlmAsked     []string
+}
+
+func (m *fakeModels) Image2TextConfig(_ context.Context, tenantID, id string) (visioncanonical.ChatModelConfig, error) {
+	m.vlmAsked = append(m.vlmAsked, tenantID+"|"+id)
+	if m.vlmErr != nil {
+		return visioncanonical.ChatModelConfig{}, m.vlmErr
+	}
+	return visioncanonical.ChatModelConfig{Ref: id, LLMFactory: "OpenRouter", LLMName: "vlm-model", ModelType: visioncanonical.VLMModelType,
+		APIBase: "https://api.cloud.example/v1", MaxTokens: 8192}, nil
 }
 
 func (m *fakeModels) ChatConfig(_ context.Context, tenantID, ref string) (visioncanonical.ChatModelConfig, error) {

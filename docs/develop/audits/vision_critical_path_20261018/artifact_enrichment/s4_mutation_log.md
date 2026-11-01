@@ -68,6 +68,19 @@ deletes its decisions; a decisions row exists only for a fork document. The whol
 drop every task row of the document. The readers that select a document for purge (`forkPurgeCandidates`) or a prior
 run (`SQLStore.Ledger`) keep `task_type = ''`.
 
+Group 3.
+- `enrichmentCheckpoint` (the `TaskCheckpoint` of every enrichment attempt's gateway) fails `GET|PUT /task/chunk_ids`.
+  Reach: that route on an enrichment attempt only (index attempts keep `SQLTaskCheckpoint`). The fork's enrichment run
+  has no caller of it (`TaskService` is not reached, design Q2 table, S3 binding sites); without the guard a
+  checkpoint write of the row id would overwrite the row's verdict. It answers 500 ("checkpoint read failed"), which
+  the gateway's `record` does not keep as a refusal, so a hit ends as the retryable sidecar row, not the refused one
+  (pinned as such; a 403 would be a gateway change, S2's file).
+- `EnrichmentRows.WriteVersion` writes only when the column differs (`IS NULL OR <> ?`). Reach: the gateway's
+  `PUT /enrichment/version` (W8), its only caller; it makes rows-changed explicit on MySQL (changed rows) and sqlite
+  (matched rows) alike.
+- The claim's three document checks (`current`) and its `0 <= progress < 1` predicate fail a delivery, never a parse
+  write; reach: the handler only.
+
 ## Shape table (input shape × code path; one pin per cell)
 
 ### Group 1 (decisions table, purge widening; P12)
@@ -91,6 +104,36 @@ run (`SQLStore.Ledger`) keep `task_type = ''`.
 | P7a | `runTask` with a failing `completeTask` | task moved out of RUNNING during the run | row created (progress 0, unpublished), no wake-up | `service.TestForkParseWhoseCompletionFailsLeavesTheRowUnpublished` |
 | P7b | `PublishUnpublished` | task RUNNING / SCHEDULED on the row's generation; COMPLETED; FAILED; STOPPED; COMPLETED or RUNNING on another generation; COMPLETED with a failing broker | left / published (one message, marked) / -1 abandoned ×4 / error, unpublished; a second pass never publishes again | `forkrun.TestEnrichmentPublishFollowsTheParse` |
 | P55 | `Create` + `supersede` | same generation, a new expected version, the generation's other row at 0.01, a finished row of the generation, a live row of another generation | new id and digest, progress 0, unpublished; the 0.01 row -1 `superseded`; the finished and the other generation's rows untouched; one live row of the generation | `forkrun.TestEnrichmentCreateSupersedesTheGenerationsLiveRow` |
+
+### Group 3 (dispatch / claim / handler; P8–P11, P32, P33 handler half, P54, P58, P60, P62)
+
+| Cell | Code path | Input shape | Expected | Pin |
+|---|---|---|---|---|
+| H0 | `handleForkEnrichment` happy path | published row, task COMPLETED gen-1, doc progress 1, sidecar done with the gateway's stamp | row 1 with the fork's message, ack, document untouched | `service.TestForkEnrichmentRunsAPublishedRow` |
+| P8 | dispatch | `fork_enrichment` wake-up for a row with `task_type ''` whose chunk_ids decodes as a verdict | ack, no run, row untouched | `service.TestForkEnrichmentSkipsANonEnrichmentRow` |
+| P9 | run lease | lease held elsewhere | broker handle renewed (InProgress), no ack/nack, row untouched | `service.TestForkEnrichmentWaitsForAHeldLease` |
+| P10 | claim | `pipeline_log_id` gen-2 | -1 `abandoned: reparsed`, cause abandoned, no run, ack, document untouched | `service.TestForkEnrichmentAbandonsAStaleRow/reparsed` |
+| P11a | claim | ingestion task FAILED | same | `/failed` |
+| P11b | claim | ingestion task STOPPED, document progress -1 (cancelled, RC-45) | same; document progress -1 and chunk_num kept; `LiveDocument` not current (the stamp route's 409, S2-pinned) | `/stopped, cancel` |
+| P11c | claim | document progress 0.5 | same | `/document not done` |
+| P60 | claim + run | row left at 0.01 with retry_count 1; then a further delivery | claimed and run to 1, retry_count 1, one row; the later delivery acked without a run | `service.TestForkEnrichmentResumesAClaimedRow` |
+| P58 | lease gate | the run's lease context ends during the call (ingestor shutdown); sidecar returns done with stamp / lease_lost | no terminal row (0.01, no cause), nack | `service.TestForkEnrichmentLeavesALostRunForRedelivery` |
+| P33h | handler + classify | lane_failed, `stopped_at_cap`, the row names a lane model, `VLMCallCap` 3 | -1, cause lane, lane {capped, 3}, retry_count 0, request cap 3 | `service.TestForkEnrichmentRecordsTheLaneAndTheRefusal/lane capped` |
+| P62h | handler + classify | refusal recorded + exit `gateway_refused` | -1 `gateway refused: …`, cause refused | `/refused with an exit` |
+| U | claim | a delivery that finds the row unpublished | ack, no run, row queued | `service.TestForkEnrichmentLeavesAnUnpublishedRowToTheSweep` |
+| C | `ClassifyEnrichment` | 22 shapes: lease lost × (done, lease_lost, setup error); done ± stamp, other stamp, stamp on abandoned (P32); refusal × (exit, done) and exit without refusal (P62); backend + exit; deadline; `document_stale`; setup error; `ErrVLMUnresolved`; fork abandoned; lane capped / error / error after cap / unresolvable; lease_lost with the lease held; no call | the table's terminal per row | `forkrun.TestClassifyEnrichmentFollowsTheResultOrder` |
+| P54 | `Runner.Enrich` request | vision_for_doc with dataset and document refs differing, lane model, cap 7; vision off lane off; lane model unresolvable | qdrant settings, vision slot with the dataset's ref (effective config), image2text slot on the stub, cap 7, gateway VLM model, inventory keys, sentinel task / no slots, cap 0 / `ErrVLMUnresolved` before any call. The design's "result `vision_written > 0`" half is the sidecar's (S3 P51), not asserted here | `forkrun.TestRunnerEnrichBuildsTheRequest` |
+| F | request golden | `EnrichRequest` JSON keys | exactly `REQUEST_FIELDS` parsed from `vision_sidecar/canonical_enrich.py` (17) | `visioncanonical.TestEnrichRequestCarriesTheSidecarsFields` |
+| RQ | `validEnrichRequest` | other collection, generation, foreign bucket, repeated key, nil keys, cap without lane, negative cap, chat-type lane, lane without mode | refused each; base and lane request admitted | `visioncanonical.TestEnrichRequestValidation` |
+| RS | `validateEnrichResult` | done, lane (null stamp), dry run; done without stamp, stamp on abandoned, dry_run on a run, unknown outcome, bad stamp, missing stat, negative count, `stopped_at_cap` 0, extra key, other request id, 4097-rune message, done on a dry run | admitted ×3 / ErrResult ×12 | `visioncanonical.TestEnrichResultValidation` |
+| FC | `ProcessError`, `FailureCode` | wrapped coded failure; bare `ErrProcess`; a plain error with the same text | Is ErrProcess, code, text kept / no code ×2 | `visioncanonical.TestFailureCodeReadsTheProcessCode` |
+| S1 | `documentPointIDs` | two scroll pages; a group (`artifact_group_kind` set), a compiled product, an empty kind | text: the plain and the empty-kind points; vision: all four | `forkrun.TestDocumentPointIDsReadsTheForksMembers` |
+| S2 | `ProcessSidecar.Enrich` | helper stamps through the gateway and reports done | stamp `7`, result done, no refusal, `WriteVersion` once | `forkrun.TestProcessSidecarEnrichCallsWithoutCompensation` |
+| S3 | same | helper PUTs `/task/chunk_ids` of the row | not admitted, exit code reaches the call, retryable row | `forkrun.TestProcessSidecarEnrichRefusesTheCheckpoint` |
+| S4 | same | an existing vision collection without / with recorded settings | `ErrVisionSettingsUnrecorded` before the call / admitted, vision points scrolled | `forkrun.TestProcessSidecarEnrichAdmitsAnExistingVisionCollection` |
+| S5 | same | settings generation moved | `ErrSettingsChanged`, no stamp | `forkrun.TestProcessSidecarEnrichFencesTheSettings` |
+| W8 | `WriteVersion` | NULL → 7; 7 again; another value | 1 / 0 / 1 | `forkrun.TestEnrichmentWriteVersionCountsChangedRows` |
+| K | config | absent; 10; -1, `"10"`, 2.5 | 0 / 10 / start-up error | `config.TestForkSidecarEnrichmentVLMCallCap` |
 
 ## Mutation log
 
@@ -127,6 +170,40 @@ the table is the second pass.
 | G2-9 (P55) | supersede across generations | same |
 | G2-10 (P55) | no supersede | same |
 
+### Group 3: 29 mutants, 28 killed, 1 equivalent (survived)
+
+| Mutant (cell) | Edit | Killed by |
+|---|---|---|
+| G3-P8 | `DecodeEnrichmentVerdict` drops the task-type check | `TestForkEnrichmentSkipsANonEnrichmentRow` |
+| G3-P9 | ack instead of renewing on a held lease | `TestForkEnrichmentWaitsForAHeldLease` |
+| G3-P10 | `current` drops the generation | `TestForkEnrichmentAbandonsAStaleRow/reparsed` |
+| G3-P11a | `current` drops COMPLETED | `/failed` |
+| G3-P11c | `current` drops document progress 1 | `/document not done` |
+| G3-P60a | claim only `progress = 0` | `TestForkEnrichmentResumesAClaimedRow` |
+| G3-P60b | a non-zero progress is stale | same |
+| G3-P58a | `leaseEnded := false` in the handler | **survived, equivalent**: the terminal write runs on the lease context (`rows.Finish(held, …)`), so with the lease ended it fails and the delivery is nacked exactly as the gate does; the gate in `ClassifyEnrichment` is G3-P58b |
+| G3-P58b | `ClassifyEnrichment` without the lease gate | `TestClassifyEnrichmentFollowsTheResultOrder/lease lost ×3` |
+| G3-P32 | `stamped` ignores the gateway's stamp | `/done without a stamp write`, `/done with another stamp` |
+| G3-P62 | the refusal only when the process succeeded | `/refused, process exited`, `TestForkEnrichmentRecordsTheLaneAndTheRefusal/refused with an exit` |
+| G3-L1 | `stopped_at_cap` before `errors` | `/lane error after the cap` |
+| G3-L2 | the lane row without `cap_used` | `/lane capped`, `/lane model error`, `/lane bundle unresolvable` |
+| G3-L3 | the configured cap sent without a lane | `TestRunnerEnrichBuildsTheRequest/vision off, lane off` |
+| G3-L4 | `ErrVLMUnresolved` as a retryable setup failure | `/lane model not resolvable in Go` |
+| G3-P54 | no vision slot for a vision_for_doc row | `TestRunnerEnrichBuildsTheRequest/vision on, lane on` |
+| G3-P54b | the document's vision ref wins over the dataset's | same |
+| G3-RF | json tag `parse_generation` renamed | `TestEnrichRequestCarriesTheSidecarsFields` |
+| G3-SC | compiled products kept in `TextChunkIDs` | `TestDocumentPointIDsReadsTheForksMembers` |
+| G3-CK | the attempt's checkpoint store is the index one | `TestProcessSidecarEnrichRefusesTheCheckpoint` |
+| G3-VS | an unrecorded vision collection admitted | `TestProcessSidecarEnrichAdmitsAnExistingVisionCollection` |
+| G3-FN | no settings fence | `TestProcessSidecarEnrichFencesTheSettings` |
+| G3-WV | the stamp write unconditional (sqlite then counts matched rows) | `TestEnrichmentWriteVersionCountsChangedRows` |
+| G3-EK | the envelope check refuses a null stamp | `TestEnrichResultValidation` |
+| G3-PE | `ProcessError` does not unwrap to `ErrProcess` | `TestFailureCodeReadsTheProcessCode` |
+| G3-RV | a cap admitted without a lane | `TestEnrichRequestValidation` |
+| G3-DR | dry_run admitted on a real run | `TestEnrichResultValidation` |
+| G3-CAP | a negative cap admitted | `TestForkSidecarEnrichmentVLMCallCap` |
+| G3-UNP | an unpublished row claimed | `TestForkEnrichmentLeavesAnUnpublishedRowToTheSweep` |
+
 ## Test-run summaries
 
 - Group 1, narrow: `./internal/ingestion/forkrun/... ./internal/ingestion/forkindex/... ./internal/ingestion/service/...
@@ -134,6 +211,10 @@ the table is the second pass.
   seed's own task row; the pin now counts the enrichment row), re-run of `service` ok; the other four packages ok.
 - Group 1, full brief list: 53 packages ok, 0 FAIL (exit 0; scratchpad `g1full.log`).
 - Group 2, narrow (`forkrun`, `service`, `common`): ok. Full brief list: 53 packages ok, 0 FAIL (`g2full.log`).
+- Group 3, narrow (`visioncanonical`, `forkrun`, `service`, `server/config`, `service/document`, `service/chunk`): first
+  pin run FAIL ×2 (the envelope check `exactObject` refuses a null `stamp_version`, fixed with `exactKeys`; a pin read
+  `from_page` through `fmt.Sprint` of a float64), then ok. `-v` run of the helper-process pins: all four ran and passed.
+  Full brief list: 53 packages ok, 0 FAIL (`g3full.log`).
 
 ## Design deviations
 
@@ -152,5 +233,26 @@ the table is the second pass.
    (`completeOrSettle`), and that row is then abandoned instead of published.
 4. (Group 2) A failed row create is logged by document and does not fail the parse (the fork's queueing is non-fatal,
    `document_service.py` "auto-queue failed (non-fatal)").
+
+5. (Group 3) A stamp mismatch (outcome `done` without the gateway's stamp, or a stamp with another outcome) carries
+   cause `refused`: the design names the row ("stamp mismatch", P32) but no cause; it is an inconsistency, not a
+   transient, so the sweep does not retry it.
+6. (Group 3) The attempt's vision settings snapshot is the dataset's recorded create-time record (`Store.VisionSettings`),
+   not a plan snapshot: the row carries no plan settings, and the existing collection's record is what the gateway's
+   fence compares against. The vision model ref is the effective `vision_retrieval_id` of the configs the parse
+   planned with (`effectiveVisionRef`, the one key of `_effective_vision_parser_config` the slot needs: the dataset's
+   value when set); the sidecar's `check_inputs` refuses a different ref by name.
+7. (Group 3) `TextChunkIDs` omits the loader's `available_int = 1` condition (a superset of what the loader reads: a
+   member is still a chunk of the document). It excludes group points and compiled products by payload truthiness
+   (the loader's belt-and-suspenders), not by a Qdrant `must_not`.
+8. (Group 3) `forkModels.Image2TextConfig` refuses every model (`errNoImage2TextResolver`): S5 writes the resolver.
+   Until then every lab document whose dataset names a lane model ends `lane: unresolvable_model` before any call
+   (classified from `ErrVLMUnresolved`, never retried at the same model).
+9. (Group 3) Failures before the call (model resolution, inventory, scroll, tenant lock, settings fence) end the row -1
+   `setup: …` with cause `retryable` (bounded by the sweep's three retries), except an unresolvable lane model (lane
+   failure) and a lease that ended (no row).
+10. (Group 3) `GatewayLease.renew()` is answered from the run-lease context the handler passes (`ctx.Err() == nil`); an
+    ingestor shutdown therefore answers 409 too, which ends the fork's run as "lost the document lock"; Go writes no
+    row (lease gate) either way.
 
 ## Open questions

@@ -131,6 +131,10 @@ type Store interface {
 	SourceBytes(ctx context.Context, doc *entity.Document) ([]byte, error)
 	// DocumentStatus re-reads the document's status ("1" enabled, "0" disabled).
 	DocumentStatus(ctx context.Context, docID string) (string, error)
+	// ObjectInventory lists the (bucket, key) objects inventoried for the
+	// document; ObjectExists asks object storage whether one exists.
+	ObjectInventory(ctx context.Context, docID string) ([][2]string, error)
+	ObjectExists(ctx context.Context, bucket, key string) (bool, error)
 }
 
 // Purger removes everything a prior fork run of the document left behind.
@@ -146,6 +150,11 @@ type Models interface {
 	// ChatConfig resolves the tenant's llm_id the way the fork's TOC build does,
 	// without a credential and with the resolved (cloud) endpoint.
 	ChatConfig(ctx context.Context, tenantID, ref string) (visioncanonical.ChatModelConfig, error)
+	// Image2TextConfig resolves the dataset's artifact_enrichment_vlm_model (a
+	// tenant_model id with the image2text capability, the fork's
+	// get_model_config_by_id(tenant, IMAGE2TEXT, id)) without a credential;
+	// the chat mode is applied by the caller.
+	Image2TextConfig(ctx context.Context, tenantID, id string) (visioncanonical.ChatModelConfig, error)
 }
 
 // Progress receives run progress; nil drops it.
@@ -177,6 +186,12 @@ type Runner struct {
 	// refuses a document with TOC before any work unless it holds a non-empty key;
 	// stub mode never reads it.
 	ChatKeyFile string
+	// Enricher runs a document's artifact enrichment (enrich.go), Enrichment
+	// holds the enrichment rows and the document state its gateway reads, and
+	// VLMCallCap is fork_sidecar.enrichment_vlm_call_cap, sent with every lane.
+	Enricher   EnrichSidecar
+	Enrichment EnrichmentRows
+	VLMCallCap int
 }
 
 // ChatKeyPath is the chat model key's secret mount, in the ingestor's own

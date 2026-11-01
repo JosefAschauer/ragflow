@@ -50,6 +50,10 @@ func (parseModels) VisionConfig(_ context.Context, _, ref string) (visioncanonic
 	return visioncanonical.VisionModelConfig{Ref: ref, ModelType: visioncanonical.VisionModelType}, nil
 }
 
+func (parseModels) Image2TextConfig(context.Context, string, string) (visioncanonical.ChatModelConfig, error) {
+	return visioncanonical.ChatModelConfig{}, errors.New("the parse fixture has no VLM model")
+}
+
 func (parseModels) ChatConfig(_ context.Context, _, ref string) (visioncanonical.ChatModelConfig, error) {
 	return visioncanonical.ChatModelConfig{Ref: ref, ModelType: visioncanonical.ChatModelType}, nil
 }

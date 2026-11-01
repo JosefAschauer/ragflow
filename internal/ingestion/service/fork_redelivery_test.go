@@ -97,6 +97,11 @@ func (redeliveryModels) VisionConfig(context.Context, string, string) (visioncan
 	return visioncanonical.VisionModelConfig{}, errors.New("the redelivery fixture has no vision model")
 }
 
+func (redeliveryModels) Image2TextConfig(_ context.Context, _, id string) (visioncanonical.ChatModelConfig, error) {
+	return visioncanonical.ChatModelConfig{Ref: id, LLMFactory: "OpenRouter", LLMName: "vlm-model", ModelType: visioncanonical.VLMModelType,
+		APIBase: "https://api.cloud.example/v1", MaxTokens: 8192}, nil
+}
+
 func (redeliveryModels) ChatConfig(_ context.Context, _, ref string) (visioncanonical.ChatModelConfig, error) {
 	return visioncanonical.ChatModelConfig{Ref: ref, LLMFactory: "OpenAI-API-Compatible", LLMName: "chat-model", ModelType: visioncanonical.ChatModelType,
 		APIBase: "https://api.cloud.example/v1", MaxTokens: 16384}, nil

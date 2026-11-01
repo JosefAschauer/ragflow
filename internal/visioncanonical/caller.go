@@ -3,6 +3,7 @@ package visioncanonical
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os/exec"
 	"path/filepath"
@@ -89,11 +90,31 @@ func runProcess(ctx context.Context, command Command, request []byte, maxResult,
 	}
 	if err != nil {
 		if reason := lastLine(stderr.buf.Bytes()); reason != "" {
-			return nil, fmt.Errorf("%w: %s", ErrProcess, reason)
+			return nil, &ProcessError{Code: reason}
 		}
 		return nil, ErrProcess
 	}
 	return stdout.buf.Bytes(), nil
+}
+
+// ProcessError is a processor failure that reported its code (boundaryCode).
+// It is ErrProcess for errors.Is.
+type ProcessError struct {
+	Code string
+}
+
+func (e *ProcessError) Error() string { return fmt.Sprintf("%v: %s", ErrProcess, e.Code) }
+
+func (e *ProcessError) Unwrap() error { return ErrProcess }
+
+// FailureCode is the code a failed processor reported ("" when err carries
+// none).
+func FailureCode(err error) string {
+	var failure *ProcessError
+	if errors.As(err, &failure) {
+		return failure.Code
+	}
+	return ""
 }
 
 // boundaryCode is the processor's failure code when its last stderr line is

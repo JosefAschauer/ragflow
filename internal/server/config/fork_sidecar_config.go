@@ -26,6 +26,11 @@ type ForkSidecarConfig struct {
 	ChatModel string `mapstructure:"chat_model"`
 	// ChatStubURL is the stub chat server's http base URL (stub mode).
 	ChatStubURL string `mapstructure:"chat_stub_url"`
+	// EnrichmentVLMCallCap is the residual-VLM lane's per-run call cap of an
+	// artifact-enrichment run (fork_sidecar.enrichment_vlm_call_cap, default 0:
+	// a document with a lane model and an unsettled candidate ends "lane:
+	// capped" until the operator raises it). It is read at start-up.
+	EnrichmentVLMCallCap int `mapstructure:"enrichment_vlm_call_cap"`
 	// Query serves the fork's POST /api/v1/retrieval (Gate Q1) when Workers > 0.
 	Query ForkQueryConfig
 	// Admit runs the fork's admission verdict (fork-admit.v1) for a
@@ -259,6 +264,13 @@ func (c *Config) parseForkSidecarConfig(v *viper.Viper) error {
 		c.forkSidecar.ChatModel = sub.GetString("chat_model")
 	}
 	c.forkSidecar.ChatStubURL = sub.GetString("chat_stub_url")
+	if sub.IsSet("enrichment_vlm_call_cap") {
+		capValue, err := configInt(sub.Get("enrichment_vlm_call_cap"), 0)
+		if err != nil {
+			return fmt.Errorf("fork_sidecar.enrichment_vlm_call_cap: %w", err)
+		}
+		c.forkSidecar.EnrichmentVLMCallCap = capValue
+	}
 	c.forkSidecar.SymbolMapDirs = sub.GetStringSlice("symbol_map_dirs")
 	for _, dir := range c.forkSidecar.SymbolMapDirs {
 		if !filepath.IsAbs(dir) {

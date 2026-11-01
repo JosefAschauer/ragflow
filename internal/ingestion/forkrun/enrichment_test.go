@@ -271,3 +271,24 @@ func TestEnrichmentPublishFollowsTheParse(t *testing.T) {
 		})
 	}
 }
+
+// TestEnrichmentWriteVersionCountsChangedRows pins the stamp write's rows
+// changed as the fork reads them (task_handler.py:905-913): 1 from NULL, 0 for
+// the value the column already holds, 1 for another value, on every driver.
+func TestEnrichmentWriteVersionCountsChangedRows(t *testing.T) {
+	db := enrichmentDB(t)
+	rows := EnrichmentRows{DB: db}
+	for i, step := range []struct {
+		version string
+		want    int64
+	}{{"7", 1}, {"7", 0}, {"7.vlm1.0123456789", 1}} {
+		n, err := rows.WriteVersion(context.Background(), "doc-1", step.version)
+		if err != nil || n != step.want {
+			t.Fatalf("step %d: %d, %v; want %d", i, n, err, step.want)
+		}
+	}
+	live, err := rows.LiveDocument(context.Background(), "doc-1")
+	if err != nil || live.Version != "7.vlm1.0123456789" {
+		t.Fatalf("live %+v, %v", live, err)
+	}
+}

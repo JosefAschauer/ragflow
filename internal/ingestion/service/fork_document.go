@@ -84,28 +84,32 @@ func newForkRunner() (*forkrun.Runner, error) {
 	}
 	qdrant := cfg.GetQdrantConfig()
 	documents := documentpkg.NewDocumentService()
-	return &forkrun.Runner{
-		Sidecar: &forkrun.ProcessSidecar{
-			Command: visioncanonical.Command{Executable: sidecar.Python, Args: []string{"-B", filepath.Join(sidecar.Dir, "canonical.py")},
-				Env: sidecar.Env, Dir: sidecar.Dir},
-			Limits:     forkrun.ProcessLimits(),
-			QdrantURL:  qdrant.Endpoint(),
-			HTTPClient: &http.Client{Timeout: 120 * time.Second},
-			State:      forkindex.SQLStateStore{DB: dao.DB, DAO: dao.NewSystemSettingsDAO()},
-			Tasks:      forkindex.SQLTaskCheckpoint{DB: dao.DB, DAO: dao.NewTaskDAO()},
-			RemoveObj: func(ctx context.Context, bucket, key string) error {
-				return objects.Remove(ctx, bucket, key)
-			},
-			CollectionLock: func(collection string) forkrun.Lock {
-				// Contention waits up to a whole index call instead of failing the
-				// document (the lock covers the call; D5 narrows it to schema steps).
-				return kvrocks.Get().NewLock(forkrun.IndexLockKey(collection), "", 5*time.Minute, forkrun.IndexBudget)
-			},
-			VisionLock: func() forkrun.Lock {
-				return kvrocks.Get().NewLock(forkrun.VisionRuntimeLease, "", 5*time.Minute, forkrun.VisionWait)
-			},
-			LockTTL: 5 * time.Minute, LockRenewEvery: time.Minute, StopTimeout: 150 * time.Second,
+	process := &forkrun.ProcessSidecar{
+		Command: visioncanonical.Command{Executable: sidecar.Python, Args: []string{"-B", filepath.Join(sidecar.Dir, "canonical.py")},
+			Env: sidecar.Env, Dir: sidecar.Dir},
+		Limits:     forkrun.ProcessLimits(),
+		QdrantURL:  qdrant.Endpoint(),
+		HTTPClient: &http.Client{Timeout: 120 * time.Second},
+		State:      forkindex.SQLStateStore{DB: dao.DB, DAO: dao.NewSystemSettingsDAO()},
+		Tasks:      forkindex.SQLTaskCheckpoint{DB: dao.DB, DAO: dao.NewTaskDAO()},
+		RemoveObj: func(ctx context.Context, bucket, key string) error {
+			return objects.Remove(ctx, bucket, key)
 		},
+		CollectionLock: func(collection string) forkrun.Lock {
+			// Contention waits up to a whole index call instead of failing the
+			// document (the lock covers the call; D5 narrows it to schema steps).
+			return kvrocks.Get().NewLock(forkrun.IndexLockKey(collection), "", 5*time.Minute, forkrun.IndexBudget)
+		},
+		VisionLock: func() forkrun.Lock {
+			return kvrocks.Get().NewLock(forkrun.VisionRuntimeLease, "", 5*time.Minute, forkrun.VisionWait)
+		},
+		LockTTL: 5 * time.Minute, LockRenewEvery: time.Minute, StopTimeout: 150 * time.Second,
+	}
+	return &forkrun.Runner{
+		Sidecar:            process,
+		Enricher:           process,
+		Enrichment:         forkrun.EnrichmentRows{DB: dao.DB},
+		VLMCallCap:         sidecar.EnrichmentVLMCallCap,
 		Store:              forkrun.SQLStore{DB: dao.DB, Objects: objects, SourceAddress: documents.GetDocumentStorageAddress},
 		Purger:             forkrun.EnginePurger{DB: dao.DB, Engine: docEngine, Objects: objects},
 		Models:             NewForkModels(catalog),
@@ -139,6 +143,17 @@ type forkModels struct {
 // carries a credential.
 func (m forkModels) ChatConfig(ctx context.Context, tenantID, ref string) (visioncanonical.ChatModelConfig, error) {
 	return m.chat.ChatConfig(ctx, tenantID, ref)
+}
+
+// errNoImage2TextResolver refuses a lane model: the lab resolves no
+// image2text model yet, so a document with a residual-VLM model ends its
+// enrichment as a lane failure (unresolvable_model) before any call.
+var errNoImage2TextResolver = errors.New("fork profile: no image2text model resolver is configured")
+
+// Image2TextConfig resolves the dataset's artifact_enrichment_vlm_model; it
+// refuses every model (errNoImage2TextResolver).
+func (forkModels) Image2TextConfig(context.Context, string, string) (visioncanonical.ChatModelConfig, error) {
+	return visioncanonical.ChatModelConfig{}, errNoImage2TextResolver
 }
 
 // kvrocksLLMCache is the fork's shared LLM answer cache on Kvrocks (the lab's

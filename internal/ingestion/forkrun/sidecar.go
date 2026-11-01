@@ -22,7 +22,7 @@ import (
 
 // Limits are the per-mode sidecar bounds.
 type Limits struct {
-	Plan, Canonical, Index visioncanonical.Limits
+	Plan, Canonical, Index, Enrich visioncanonical.Limits
 }
 
 // Sidecar bounds. Sources follow the fork's DOC_MAXIMUM_SIZE
@@ -60,7 +60,8 @@ func IndexLimits(timeout time.Duration) visioncanonical.Limits {
 
 // ProcessLimits are the per-mode limits the ingestor runs the sidecar with.
 func ProcessLimits() Limits {
-	return Limits{Plan: SidecarLimits(PlanBudget), Canonical: SidecarLimits(CanonicalBudget), Index: IndexLimits(IndexBudget)}
+	return Limits{Plan: SidecarLimits(PlanBudget), Canonical: SidecarLimits(CanonicalBudget), Index: IndexLimits(IndexBudget),
+		Enrich: SidecarLimits(EnrichBudget)}
 }
 
 // VisionRuntimeLease is the lab-wide lease on the shared Jina runtime (operator

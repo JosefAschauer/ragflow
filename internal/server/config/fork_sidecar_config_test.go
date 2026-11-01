@@ -379,3 +379,22 @@ func TestForkSidecarSymbolMapDirs(t *testing.T) {
 		t.Fatalf("relative symbol map dir: err = %v", err)
 	}
 }
+
+// fork_sidecar.enrichment_vlm_call_cap defaults to 0 (no residual-VLM call
+// without the operator's raise) and fails start-up on a negative or non-integer
+// value.
+func TestForkSidecarEnrichmentVLMCallCap(t *testing.T) {
+	if got := parseForkSidecar(t, map[string]any{"fork_sidecar": map[string]any{"python": "/p", "dir": "/d"}}); got.EnrichmentVLMCallCap != 0 {
+		t.Fatalf("default cap = %d, want 0", got.EnrichmentVLMCallCap)
+	}
+	if got := parseForkSidecar(t, map[string]any{"fork_sidecar": map[string]any{"python": "/p", "dir": "/d", "enrichment_vlm_call_cap": 10}}); got.EnrichmentVLMCallCap != 10 {
+		t.Fatalf("cap = %d, want 10", got.EnrichmentVLMCallCap)
+	}
+	for _, bad := range []any{-1, "10", 2.5} {
+		v := viper.New()
+		v.Set("fork_sidecar", map[string]any{"python": "/p", "dir": "/d", "enrichment_vlm_call_cap": bad})
+		if err := (&Config{}).parseForkSidecarConfig(v); err == nil {
+			t.Fatalf("cap %v accepted", bad)
+		}
+	}
+}

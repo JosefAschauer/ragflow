@@ -14,6 +14,7 @@ import (
 
 	"ragflow/internal/common"
 	"ragflow/internal/entity"
+	"ragflow/internal/ingestion/forkindex"
 )
 
 // EnrichmentTaskType is the ledger task_type of a document's artifact-enrichment
@@ -25,6 +26,14 @@ const EnrichmentTaskType = "artifact_enrichment"
 // EnrichmentPage is the from_page and to_page of an enrichment row (the fork's
 // MAXIMUM_TASK_PAGE_NUMBER).
 const EnrichmentPage = 100000000
+
+// Lane causes of a lane -1 row (EnrichmentLane.Cause): the cap stopped the lane,
+// a model call failed, or the lane's model could not be resolved.
+const (
+	LaneCapped            = "capped"
+	LaneError             = "error"
+	LaneUnresolvableModel = "unresolvable_model"
+)
 
 // Causes of a terminal enrichment row, kept in its verdict: the sweep decides a
 // re-queue by the cause, never by progress_msg.
@@ -269,4 +278,113 @@ func parseGeneration(task *entity.IngestionTask) string {
 		return ""
 	}
 	return *task.PipelineLogID
+}
+
+// LiveDocument is the document state an enrichment run is checked against:
+// its ingestion task's status and generation, whether document.progress is 1,
+// and the stored version.
+func (r EnrichmentRows) LiveDocument(ctx context.Context, docID string) (forkindex.EnrichmentDocument, error) {
+	var docs []entity.Document
+	if err := r.DB.WithContext(ctx).Select("id", "progress", "artifact_enrichment_version").Where("id = ?", docID).Limit(1).
+		Find(&docs).Error; err != nil {
+		return forkindex.EnrichmentDocument{}, err
+	}
+	if len(docs) == 0 {
+		return forkindex.EnrichmentDocument{}, fmt.Errorf("document %s not found", docID)
+	}
+	parse, err := ingestionTaskOf(ctx, r.DB, docID)
+	if err != nil {
+		return forkindex.EnrichmentDocument{}, err
+	}
+	live := forkindex.EnrichmentDocument{Done: docs[0].Progress == 1}
+	if parse != nil {
+		live.Completed, live.Generation = parse.Status == common.COMPLETED, parseGeneration(parse)
+	}
+	if docs[0].ArtifactEnrichmentVersion != nil {
+		live.Version = *docs[0].ArtifactEnrichmentVersion
+	}
+	return live, nil
+}
+
+// current reports whether the live document is the row's parse, done.
+func current(live forkindex.EnrichmentDocument, v EnrichmentVerdict) bool {
+	return live.Completed && live.Generation == v.Generation && live.Done
+}
+
+// WriteVersion stamps the document's artifact_enrichment_version (the
+// gateway's W8, after its checks) and returns the rows changed: 0 when the
+// column already holds the value, explicitly, whatever the driver counts.
+func (r EnrichmentRows) WriteVersion(ctx context.Context, docID, version string) (int64, error) {
+	result := r.DB.WithContext(ctx).Model(&entity.Document{}).
+		Where("id = ? AND (artifact_enrichment_version IS NULL OR artifact_enrichment_version <> ?)", docID, version).
+		Update("artifact_enrichment_version", version)
+	return result.RowsAffected, result.Error
+}
+
+// What Claim found.
+const (
+	// EnrichmentClaimed: the row is now at 0.01, this delivery runs it.
+	EnrichmentClaimed = "claimed"
+	// EnrichmentDuplicate: the row is terminal (1 or -1), or another claim took
+	// it; the delivery is a duplicate.
+	EnrichmentDuplicate = "duplicate"
+	// EnrichmentUnpublished: the row is not published yet; the sweep owns it.
+	EnrichmentUnpublished = "unpublished"
+	// EnrichmentStale: the document is no longer the row's parse; the row is now
+	// -1 "abandoned: reparsed".
+	EnrichmentStale = "stale"
+)
+
+// Claim takes a published row for this delivery (design §3.1 step 3) under the
+// document's run lease: a queued row (0) or one a crashed or lease-lost handler
+// left at 0.01 (a resume of the same row, retry_count unchanged); a terminal row
+// is a duplicate. Only the three document checks (ingestion task COMPLETED, its
+// pipeline_log_id the row's generation, document.progress 1) abandon the row.
+func (r EnrichmentRows) Claim(ctx context.Context, id string) (*entity.Task, EnrichmentVerdict, string, error) {
+	row, v, err := r.Get(ctx, id)
+	if err != nil {
+		return nil, v, "", err
+	}
+	if row.Progress < 0 || row.Progress >= 1 {
+		return row, v, EnrichmentDuplicate, nil
+	}
+	if !v.Published {
+		return row, v, EnrichmentUnpublished, nil
+	}
+	live, err := r.LiveDocument(ctx, row.DocID)
+	if err != nil {
+		return nil, v, "", err
+	}
+	if !current(live, v) {
+		return row, v, EnrichmentStale, writeTerminal(r.DB.WithContext(ctx), id, v, -1, "abandoned: reparsed", EnrichmentAbandoned, nil, 0)
+	}
+	now := time.Now()
+	result := r.DB.WithContext(ctx).Model(&entity.Task{}).Where("id = ? AND progress >= 0 AND progress < 1", id).
+		Updates(map[string]any{"progress": claimedProgress, "progress_msg": now.Format("15:04:05") + " enrichment started", "begin_at": now})
+	if result.Error != nil {
+		return nil, v, "", result.Error
+	}
+	if result.RowsAffected == 0 {
+		return row, v, EnrichmentDuplicate, nil
+	}
+	row.Progress = claimedProgress
+	return row, v, EnrichmentClaimed, nil
+}
+
+// claimedProgress is a claimed row's progress ("enrichment started").
+const claimedProgress = 0.01
+
+// EnrichmentTerminal is a row's terminal write: progress 1 or -1, the message,
+// the cause (none on success), the lane on a lane failure and the duration.
+type EnrichmentTerminal struct {
+	Progress float64
+	Message  string
+	Cause    string
+	Lane     *EnrichmentLane
+	Duration float64
+}
+
+// Finish writes the row's terminal state.
+func (r EnrichmentRows) Finish(ctx context.Context, id string, v EnrichmentVerdict, t EnrichmentTerminal) error {
+	return writeTerminal(r.DB.WithContext(ctx), id, v, t.Progress, t.Message, t.Cause, t.Lane, t.Duration)
 }

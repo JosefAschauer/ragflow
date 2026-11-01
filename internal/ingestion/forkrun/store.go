@@ -119,3 +119,22 @@ func (s SQLStore) SourceBytes(ctx context.Context, doc *entity.Document) ([]byte
 	}
 	return data, nil
 }
+
+func (s SQLStore) ObjectInventory(ctx context.Context, docID string) ([][2]string, error) {
+	var rows []entity.ForkObjectInventory
+	if err := s.DB.WithContext(ctx).Where("doc_id = ?", docID).Order("bucket, object_key").Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	keys := make([][2]string, 0, len(rows))
+	for _, row := range rows {
+		keys = append(keys, [2]string{row.Bucket, row.Key})
+	}
+	return keys, nil
+}
+
+func (s SQLStore) ObjectExists(ctx context.Context, bucket, key string) (bool, error) {
+	if s.Objects == nil {
+		return false, errors.New("no object storage configured")
+	}
+	return s.Objects.ObjectExists(ctx, bucket, key)
+}

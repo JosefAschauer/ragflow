@@ -504,6 +504,14 @@ func (e *Ingestor) handleAndExecute(handle common.TaskHandle) {
 		return
 	}
 
+	// A fork-profile document's artifact enrichment runs under the document's
+	// run lease on its own ledger row (fork_enrichment.go), never through the
+	// ingestion state machine.
+	if taskMessage.TaskType == common.TaskTypeForkEnrichment {
+		e.handleForkEnrichment(hb, handle, taskMessage.TaskID)
+		return
+	}
+
 	if taskMessage.TaskType != common.TaskTypeIngestionTask {
 		common.Info(fmt.Sprintf("task %s is not an ingestion task", taskMessage.TaskID))
 		e.ackHandle(hb, handle, taskMessage.TaskID)
