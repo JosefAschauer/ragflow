@@ -1437,3 +1437,58 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - **Lab:** a hard input to the lab's enrichment design: a follow-up row's -1 must never FAIL or purge the parsed
     document.
   - **Production status:** **DEPLOYED** 2026-11-01 09:56 UTC together with RC-41 (fork `44c78de3e`).
+- **RC-46 (code-read 2026-11-01, lab enrichment S1–S5 sweep; production; not fixed):** the residual-VLM lane of
+  artifact enrichment has no stop-on-error and no call bound. After a model error it still calls the model for every
+  remaining candidate. It raises only after the loop, and stores nothing for an `error` decision.
+  - **Where:** fork `rag/svr/task_executor_refactor/artifact_enrichment.py` `adjudicate_abstain_candidates`:
+    - `cap = max_calls if max_calls is not None else len(candidates)`;
+    - the loop never breaks on `error`;
+    - `if stats["error"]: raise ResidualVlmLaneError` comes only after the loop.
+  - **Reach:** `task_handler.py` ~763-771 runs the lane whenever a VLM model is set and enrichment is on, and passes no
+    `max_calls`. The resweep (`document_service.py` ~1997-2000, "deliberately no … hard retry cap") re-runs the whole
+    lane each pass. A dead or failing endpoint therefore costs one paid call per candidate per run, again on every
+    resweep and redelivery.
+  - **Fix:** stop the lane after the first `error` decision; the remaining candidates become `error` without a call.
+    Bound the real calls per run by a configured cap (the lab's design D26: count only cache misses).
+  - **Lab:** handled. The sidecar wrapper `bounded_adjudicator` (`vision_sidecar/canonical_enrich.py`) adds both, with
+    `fork_sidecar.enrichment_vlm_call_cap` (pins P41/P42).
+- **RC-47 (code-read 2026-11-01; production; latent):** the same function's `max_calls` overflow is silent. Candidates
+  past the cap count as `overflow`, never as `error`, so no `ResidualVlmLaneError` is raised and the version is
+  stamped. The skipped candidates are never adjudicated again.
+  - **Reach:** not reached today. The only production caller (`task_handler.py` ~768-771) passes no `max_calls`.
+    It becomes live the moment anyone sets `max_calls` as the RC-46 fix: fix both together.
+  - **Fix:** an overflow is a lane failure (no stamp), like `error`.
+  - **Lab:** handled (the wrapper replaces `max_calls`; control `test_control_the_forks_max_calls_truncates_silently`).
+- **RC-48 (code-read 2026-11-01; production; not fixed; stall inferred from code, not observed):** the enrichment
+  auto-queue inserts the `task` row (progress 0.0), then enqueues to Redis, and swallows a failed enqueue
+  ("auto-queue failed (non-fatal)").
+  - **Where:** fork `api/db/services/document_service.py` `_maybe_queue_artifact_enrichment`:
+    `bulk_insert_into_db(Task, …)` then `assert REDIS_CONN.queue_product(…)` inside `except Exception`.
+  - **Effect:** the row stays at 0.0 with no message behind it.
+    - Skip #2 of the same function treats any progress outside {-1, 1} as in flight, so every later settle, resweep
+      or config backfill skips the document.
+    - The settle loop excludes enrichment rows, and `reap_orphaned_tasks` sees only pending stream messages. Nothing
+      resets the row, so the document is never enriched until it is re-parsed.
+  - **Reach:** settle and resweep, on a Redis failure between the insert and the enqueue. Rare.
+  - **Fix:** enqueue before committing the row, or mark the row -1 on an enqueue failure, so the next pass re-queues.
+  - **Lab:** handled differently. Go creates the row with `published false`; the sweep publishes or abandons it (pin P7).
+  - Related, not the same: RC-44 (stale lock after a crash).
+- **RC-49 (code-read 2026-11-01, EPUB enumeration; production; not fixed):** the EPUB parser drops images.
+  - **Where:** fork `deepdoc/parser/epub_parser.py`:
+    - hard caps `_MAX_IMAGES_PER_ITEM = 128` (break), `_MAX_STACK_PER_SLOT = 8` (skip), `_MAX_IMAGE_BYTES` 32 MiB (skip),
+      each with only a log warning;
+    - `if not item_sections: continue` (~143) runs before the image loop, so a spine item without text (a plate,
+      figure or cover page) loses every image.
+  - **Reach:** every `.epub` through `rag/app/naive.py` (`EpubParser().parse_with_images`). The drop is not shown to the
+    user. The hard caps also break the core contract (no hard caps).
+  - **Fix:** attach the images of a text-free item to a section of their own. Replace the count caps with the
+    pipeline's own resource bounds, or fail loudly and report what was dropped.
+  - **Lab:** the same vendored code (`vision_sidecar/vendor/deepdoc/parser/epub_parser.py`). Re-vendor the fix.
+- **RC-50 (code-read 2026-11-01, F-SET-4 design; production; latent):** `JinaMultiVecEmbed.__init__`
+  (`rag/llm/embedding_model.py` ~648-649, factory `Jina`) overwrites any configured `base_url` with
+  `https://api.jina.ai/v1/embeddings`.
+  - **Reach:** a `Jina`-factory model with a custom endpoint would post document text to the public API.
+  - Production read-only probe (2026-11-01): every jina-embeddings-v4 model is under `VLLM` or `HuggingFace` with a
+    local `base_url`. There is no `Jina` provider, so nothing reaches it today.
+  - **Fix:** honour `base_url` (default only when empty).
+  - **Lab:** the same vendored code. Latent; the lab's Jina is the local runtime.
