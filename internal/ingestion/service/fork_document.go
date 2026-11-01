@@ -221,6 +221,7 @@ func (e *Ingestor) runForkDocument(ctx context.Context, ingestionTask *entity.In
 	if err != nil {
 		return err
 	}
+	e.createEnrichmentRow(ctx, ingestionTask, docTaskCtx.Doc.ID, out)
 	result := forkPipelineResult(docTaskCtx, out, start)
 	e.stagePendingCompileEvent(ingestionTask.ID, docTaskCtx.Tenant.ID, result)
 	e.docState.apply(ctx, result)

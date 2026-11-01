@@ -25,11 +25,14 @@ import (
 // overrides the planned ranges (a non-nil empty slice plans none) and credit
 // makes the document a TOC document: every range's index step reports the TOC
 // chunk and credit the fork's insert_toc_chunk makes (+1 chunk, 0 tokens).
+// enrichment is the plan's enrichment verdict; onIndex runs in every index step.
 type redeliverySidecar struct {
-	canonical *visioncanonical.Result
-	planned   int
-	ranges    []visioncanonical.PlanRange
-	credit    bool
+	canonical  *visioncanonical.Result
+	planned    int
+	ranges     []visioncanonical.PlanRange
+	credit     bool
+	enrichment visioncanonical.PlanEnrichment
+	onIndex    func()
 }
 
 func (s *redeliverySidecar) Plan(context.Context, visioncanonical.PlanRequest) (*visioncanonical.PlanResult, error) {
@@ -38,7 +41,7 @@ func (s *redeliverySidecar) Plan(context.Context, visioncanonical.PlanRequest) (
 	if ranges == nil {
 		ranges = []visioncanonical.PlanRange{{FromPage: 0, ToPage: 12, Digest: "0123456789abcdef"}, {FromPage: 12, ToPage: 20, Digest: "fedcba9876543210"}}
 	}
-	return &visioncanonical.PlanResult{QueueSuffix: "common", Refused: []string{}, Ranges: ranges, TOC: s.credit}, nil
+	return &visioncanonical.PlanResult{QueueSuffix: "common", Refused: []string{}, Ranges: ranges, TOC: s.credit, Enrichment: s.enrichment}, nil
 }
 
 func (s *redeliverySidecar) Canonical(context.Context, []byte, visioncanonical.Expected) (*visioncanonical.Result, error) {
@@ -46,6 +49,9 @@ func (s *redeliverySidecar) Canonical(context.Context, []byte, visioncanonical.E
 }
 
 func (s *redeliverySidecar) Index(_ context.Context, request visioncanonical.IndexRequest, _ forkrun.IndexAttempt) (*visioncanonical.IndexResult, error) {
+	if s.onIndex != nil {
+		s.onIndex()
+	}
 	n := int64(len(request.Chunks))
 	result := &visioncanonical.IndexResult{ChunkCount: n, TokenCount: 4 * n, VectorSize: 2048,
 		Accounting: visioncanonical.IndexAccounting{TokenCount: 4 * n, ChunkCount: n}}

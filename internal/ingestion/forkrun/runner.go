@@ -198,6 +198,11 @@ type Output struct {
 	// Metadata is the fork's document-metadata delta of all ranges, folded in
 	// range order with the fork's merge rule; nil when no range wrote any.
 	Metadata map[string]any
+	// Enrichment is the plan's artifact-enrichment verdict and
+	// SettingsGeneration the profile's settings generation the run read: the
+	// enrichment row the run creates records both.
+	Enrichment         visioncanonical.PlanEnrichment
+	SettingsGeneration int64
 }
 
 // Run parses, embeds and indexes the document with the fork's code. A prior
@@ -297,7 +302,7 @@ func (r *Runner) Run(ctx context.Context, in Input, progress Progress) (*Output,
 		progress.Total(ctx, 2*len(plan.Ranges))
 	}
 
-	out := &Output{}
+	out := &Output{Enrichment: plan.Enrichment, SettingsGeneration: profile.SettingsGeneration}
 	for i, rng := range plan.Ranges {
 		task := forkTask(in, scope, src, ledger[i].ID, rng, parserConfig, kbParserConfig, len(source))
 		chunks, metadata, err := r.canonicalRange(ctx, scope, src, task, ledger[i].ID)

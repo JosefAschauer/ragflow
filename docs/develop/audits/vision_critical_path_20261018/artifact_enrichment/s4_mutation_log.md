@@ -79,6 +79,19 @@ run (`SQLStore.Ledger`) keep `task_type = ''`.
 | P12c | `EnginePurger.PurgeDocument` | doc-1 and doc-2 each with range/enrichment rows and a decision; purge doc-1 | doc-1's range, enrichment and decision rows gone; doc-2's rows and the foreign kind kept | same |
 | D1 | `SQLDecisionStore.Get/Put` | miss; abstain (ids nil); overwrite with merge [a b]; another document's field | not found / ids nil / merge [a b], model updated, one row / not found | `forkindex.TestSQLDecisionStoreKeepsTheForksShape` |
 
+### Group 2 (row create / supersede / publish; P4–P7, P55)
+
+| Cell | Code path | Input shape | Expected | Pin |
+|---|---|---|---|---|
+| P4 | `runForkDocument` → `createEnrichmentRow` → `runTask` → `publishPendingEnrichment` | enabled plan, expected `7`, stored NULL, settings generation 3; parse COMPLETED | one row: `artifact_enrichment`, digest `e0b3707a21cda635` (Python `xxhash.xxh64("docling_outline:7")`), pages 1e8-1e8, progress 0, retry 0, verdict {generation = pipeline_log_id, 3, `7`, vision_for_doc, published true}; one wake-up {row id, `fork_enrichment`} | `service.TestForkParseQueuesAndPublishesTheEnrichmentRow` |
+| P4d | `EnrichmentDigest` | three (doc, version) pairs | the Python digests | `forkrun.TestEnrichmentDigestIsTheForks` |
+| P5a | `EnrichmentRows.Create` | stored version equals expected | "" returned, no row | `forkrun.TestEnrichmentCreateSkipsAndKeepsExistingRows/stored equals expected` |
+| P5b | `createEnrichmentRow` | plan with enrichment off | no row, no wake-up | `service.TestForkParseSkipsADisabledDocument` |
+| P6 | `Create` on an existing id | existing row at 0, 0.01, 1, -1 (published, cause, retry 2, message) | same id returned; the row unchanged; one row | `forkrun.TestEnrichmentCreateSkipsAndKeepsExistingRows/existing *` |
+| P7a | `runTask` with a failing `completeTask` | task moved out of RUNNING during the run | row created (progress 0, unpublished), no wake-up | `service.TestForkParseWhoseCompletionFailsLeavesTheRowUnpublished` |
+| P7b | `PublishUnpublished` | task RUNNING / SCHEDULED on the row's generation; COMPLETED; FAILED; STOPPED; COMPLETED or RUNNING on another generation; COMPLETED with a failing broker | left / published (one message, marked) / -1 abandoned ×4 / error, unpublished; a second pass never publishes again | `forkrun.TestEnrichmentPublishFollowsTheParse` |
+| P55 | `Create` + `supersede` | same generation, a new expected version, the generation's other row at 0.01, a finished row of the generation, a live row of another generation | new id and digest, progress 0, unpublished; the 0.01 row -1 `superseded`; the finished and the other generation's rows untouched; one live row of the generation | `forkrun.TestEnrichmentCreateSupersedesTheGenerationsLiveRow` |
+
 ## Mutation log
 
 Driver: session scratchpad `mut/mutate.py` + `mut/g<N>.json` (one exact-string mutant at a time, overlaid read-only
@@ -98,13 +111,46 @@ the table is the second pass.
 | G1-5 (D1) | `Put` writes `ids_json` for a nil list (JSON `null`) | `TestSQLDecisionStoreKeepsTheForksShape` |
 | G1-6 (D1) | `Put` does nothing on conflict (no overwrite) | same |
 
+### Group 2: 11 mutants, 11 killed
+
+| Mutant (cell) | Edit | Killed by |
+|---|---|---|
+| G2-1 (P4) | digest of the doc id only | `TestEnrichmentDigestIsTheForks`, `TestForkParseQueuesAndPublishesTheEnrichmentRow`, `TestEnrichmentCreateSupersedesTheGenerationsLiveRow` |
+| G2-2 (P5a) | `stored != expected` skips | `TestEnrichmentCreateSkipsAndKeepsExistingRows/stored equals expected` (and every existing-row subtest) |
+| G2-3 (P5b) | drop the `Enabled` check | `TestForkParseSkipsADisabledDocument` |
+| G2-4 (P6) | a create over an existing id replaces it | `TestEnrichmentCreateSkipsAndKeepsExistingRows/existing queued, claimed, done, failed` |
+| G2-5a (P7) | publish before `completeTask` | `TestForkParseQueuesAndPublishesTheEnrichmentRow` (the publish rule leaves a RUNNING task's row, the pending entry is consumed, no wake-up ever goes out) |
+| G2-5b (P7b) | publish whatever the task's status | `TestEnrichmentPublishFollowsTheParse/RUNNING`, `/SCHEDULED` |
+| G2-6 (P7b, P56's rule) | abandon any non-COMPLETED task | same two subtests |
+| G2-7 (P7b) | ignore the generation | `/COMPLETED/gen-2`, `/RUNNING/gen-2` |
+| G2-8 (P55) | row id without the digest | `TestEnrichmentCreateSupersedesTheGenerationsLiveRow` |
+| G2-9 (P55) | supersede across generations | same |
+| G2-10 (P55) | no supersede | same |
+
 ## Test-run summaries
 
 - Group 1, narrow: `./internal/ingestion/forkrun/... ./internal/ingestion/forkindex/... ./internal/ingestion/service/...
   ./internal/dao/... ./internal/entity/...`: first run FAIL (`TestEnrichmentRowNeverMakesAPurgeCandidate` counted the
   seed's own task row; the pin now counts the enrichment row), re-run of `service` ok; the other four packages ok.
 - Group 1, full brief list: 53 packages ok, 0 FAIL (exit 0; scratchpad `g1full.log`).
+- Group 2, narrow (`forkrun`, `service`, `common`): ok. Full brief list: 53 packages ok, 0 FAIL (`g2full.log`).
 
 ## Design deviations
+
+1. (Group 2) Publish order: §3.1 step 2b reads "set `published true`, publish the message". `PublishUnpublished`
+   publishes the wake-up first and marks the row after: a crash between the two then leaves an unpublished row the
+   sweep publishes again, where the stated order would leave a published row with no message, which nothing re-sends
+   (the sweep never touches a published progress-0 row). A delivery that finds the row still unpublished leaves it to
+   the sweep (group 3 claim). Under the run lease the two orders are otherwise equal: at the publish after
+   `completeTask` the parse delivery still holds the document's run lease, so the handler cannot claim before the
+   mark.
+2. (Group 2) The parse-time create cannot meet the fork's skip #1 (stored == expected): the run start clears the
+   stored version (S1, `resetDocumentForRun`). The skip is pinned on `EnrichmentRows.Create` itself (P5a); it is live
+   for the backfill (group 4).
+3. (Group 2) The publish after `completeTask` and the sweep share one rule (`PublishUnpublished`), which re-reads the
+   ingestion task: `completeTask` returns nil also when it settled a concurrently stopped task to STOPPED
+   (`completeOrSettle`), and that row is then abandoned instead of published.
+4. (Group 2) A failed row create is logged by document and does not fail the parse (the fork's queueing is non-fatal,
+   `document_service.py` "auto-queue failed (non-fatal)").
 
 ## Open questions

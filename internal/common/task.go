@@ -35,6 +35,10 @@ const (
 	// pool with ingestion tasks; handleAndExecute dispatches them by TaskType.
 	// Their TaskMessage is only a wake-up; input lives in memory_task.
 	TaskTypeMemory = "memory"
+	// TaskTypeForkEnrichment is the wake-up of a fork-profile document's
+	// artifact-enrichment row (a ledger task row of task_type
+	// artifact_enrichment); the Ingestor runs it under the document's run lease.
+	TaskTypeForkEnrichment = "fork_enrichment"
 )
 
 // TaskMessage is a broker wake-up that identifies one durable task.
