@@ -1356,8 +1356,8 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     also feeds `ensure_qdrant_filter_indexes.py`. The pin and 3 mutants are in place, and Grok asked for no code
     change. The script's dry run on production reports every collection `complete`.
   - **Lab:** the re-vendor must widen the Go gateway `checkPayloadIndex` to the new fields.
-  - **Production status:** indexes applied on the main tenant; the code goes live with the next restart, and
-    nothing in production waits on it.
+  - **Production status:** indexes applied on the main tenant. **DEPLOYED** 2026-11-01 09:56 UTC (fork
+    `3269f0be9`, restart together with RC-41 and RC-45).
 - **RC-41 (observed 2026-10-29; production):** a parse task cancelled while its window was encoding keeps its row at
   progress 0.95. Nothing settles it, so the document can never be re-parsed.
   - **Where:** the row froze just after "Docling Parsing done / Generate N chunks" when the encoder failed (RC-39) and
@@ -1376,7 +1376,7 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     - Fable verification (SQLite probe): a CANCEL document whose rows are all -1 is purged, and the parse endpoint
       then accepts it.
     - Grok: commit, hold the restart.
-  - **Production status:** code committed, NOT live. **Do not restart to deploy it before RC-45 lands.**
+  - **Production status:** **DEPLOYED** 2026-11-01 09:56 UTC together with RC-45 (fork `3269f0be9`).
   - **Lab:** `task_executor.py` and `task_service.py` are vendored, so the re-vendor covers RC-41 after RC-45.
 - **RC-42 (observed 2026-10-30, the post-B2 TCM visual-graph rebuild; production; not fixed):** the visual-graph
   text kNN (stage 6a) fails whole batches on chunk rows that have no `dense` vector, so the build aborts.
@@ -1436,5 +1436,4 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       latent. Enrichment rows are the live additive rows.
   - **Lab:** a hard input to the lab's enrichment design: a follow-up row's -1 must never FAIL or purge the parsed
     document.
-  - **Production status:** code committed, NOT live. It goes live together with RC-41 at the next authorized
-    restart.
+  - **Production status:** **DEPLOYED** 2026-11-01 09:56 UTC together with RC-41 (fork `44c78de3e`).
