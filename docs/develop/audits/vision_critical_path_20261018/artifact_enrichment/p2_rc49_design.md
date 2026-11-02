@@ -106,3 +106,42 @@ files, `vendor_tool.py verify` with the `lab_change` record, the lab-runtime sui
 `test_canonical.py:1018`), the mutation log. No Go change. Deploy is a merge (bind mount, 0 active ingestion); then a
 live parse of Accupressure's Potent Points (419 images) on a throwaway dataset with vision on: objects stored, image
 chunks, region units, retrieval of one figure by its caption, log scan.
+
+## Amendments after codex review r2 (`review_p2_design_r2.md`, SHIP WITH FIXES; binding for the implementation)
+
+These rules override the Shape and Cells above where they differ. Review cap reached (2 rounds); the diff review
+checks them.
+
+- **R2-1 images inside a table:** `html_parser` returns a table as one HTML string appended after the item's prose
+  (`html_parser.py:73-74`, `:133-141`). The marker for an image inside a `<table>` goes immediately **before the
+  table element**, not inside it; the table HTML stays intact (the image tag stays in it). The image chunk therefore
+  sorts before the item's tables, which are appended after the prose as today (pre-existing reorder, unchanged).
+  Cell C17: an image in a table cell → one image chunk, the table chunk is valid HTML and contains no marker.
+- **R2-2 context:** `append_context2table_image4pdf` stops at pages without text. For EPUB, context (when
+  `image_context_size` > 0) is collected by walking **text entries only** before and after the image, with the same
+  token budget semantics. C16 uses a run of 3 images; each gets context.
+- **R2-3 captionless runs:** in a run of consecutive images without caption, only the **first** image takes the
+  preceding text section as its text; the others keep the empty text (retrievable through vision only, reported in the
+  count of captionless images). An `alt` or `title` equal to the image's file name (or its stem) counts as absent.
+  `post_fix.py` reports caption coverage per book (alt/title/figcaption/preceding/empty).
+- **R2-4 encode safety:** the parser excludes zero-size images (reason "empty image", reported). `image2id` gets a final
+  fallback: if the JPEG save still raises after the mode rules, retry once with `convert("RGB")`; only then fail as
+  today.
+- **R2-5:** `LA`/`PA` are composited onto white (new modes only; today's `RGBA`/`P` path stays byte-identical, C11).
+- **R2-6:** `post_fix.py` reports the peak RSS of the parse per book (all images decoded); the design accepts the
+  result only if the largest book stays well below the canonical worker's memory bound — the implementer states that
+  bound and the numbers.
+- **R2-7 markers:** each parse uses a random nonce in the marker (not a fixed private-use string), the split is by
+  substring (loose text may share the marker's line), and every image tag the soup finds outside the parsed root
+  is counted with reason "outside body". A global pin asserts no chunk text, table HTML or token field contains the
+  nonce, with the real tokenizer.
+- **R2-8:** with child delimiters, C8's uniqueness holds for parent chunks (children share their parent's position,
+  as today).
+- **R2-9:** items are decoded with `decode_text` as `RAGFlowHtmlParser.__call__` does; an item without image tags is
+  parsed exactly as today (no soup rewrite), so C12 holds by construction.
+- **R2-10:** an inline image splits its sentence or heading into text before/after (accepted; C7 documents it).
+- **R2-11:** the reach scripts are rewritten against the new parser output (no `_IMG_REF_RE`); the post-deploy log scan
+  adds `images not stored`; the RTL normalization (`naive.py:1447`) stays on the text entries.
+
+Remaining risk after r2 — pre-existing, not blocking: `RGBA`/`P` alpha loss; tables sorted after prose; no lab channel
+for a completed parse's message (F13); V1; unseen reference types (F9); the 2,048-object bound.
