@@ -1678,11 +1678,23 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     Pin per adapter: `{"id": []}` with rows present → 0 deleted. Before the change, list the callers that pass `id`
     (`codegraph callers delete` is too wide; grep `delete({"id"` / `"id":` conditions) and confirm none relies on
     the match-all.
+  - **Status (2026-11-02): FIXED in the fork `1a52b52d7` (invariant 225), not deployed.** The hole was wider than
+    written: OpenSearch had the same ids drop; OB, SereneDB, Infinity and memory GaussDB skipped *any* empty value;
+    memory ES turned `{"id": []}` into `match_all` without `memory_id`. Correction: Infinity `{"id": []}` alone raised
+    (unconstrained-filter guard); with `doc_id` it deleted the whole document. Fix: a top-level empty collection
+    matches nothing in every non-Qdrant `delete` (`DocStoreConnection.delete_matches_nothing`). Enumeration of 82
+    sites (`audits/prodbug_round4_20261025/enum_RC53_54.md` in the fork): no caller can pass an empty list today.
+    Production steps: restart; no data change.
 - **RC-54 (code-read 2026-11-01, RC-12 slice; ES deployments; latent in production):** `ESConnection.delete`
   swallows every error except not_found and answers 0 (`es_conn.py` ~631-644), so a caller cannot tell "nothing
   matched" from "the delete failed". The RC-12 sweep re-lists to compensate (invariant 213).
   - **Solution:** raise after the attempts are exhausted (not_found stays 0); audit the callers that treat 0 as
     success first.
+  - **Status (2026-11-02): FIXED in the fork `1a52b52d7` (invariant 226), not deployed.** ES, OpenSearch, memory ES
+    raise the last error; a 200 answer with `timed_out`/`failures` raises `PartialDeleteError` without retry; OB
+    re-raises. GaussDB not changed (RC-74). Callers that now surface a failure on ES: RAPTOR stale cleanup fails the
+    task, user deletion aborts with `success False` instead of orphaning chunks, chunk routes answer an error instead
+    of a false "deleted 0". Production steps: restart; no data change.
 - **RC-55 (code-read 2026-11-01, RC-12 slice design review; all stores; not fixed):** skill row ids can collide.
   `skill_node_es_row` ids are `xxh64("skill:{kb}:{folder_name}")` and folder names leave out the parent path
   (`group-NN-<label>`, label falling back to "cluster"), so nodes under different parents can share an id: one
@@ -1882,6 +1894,34 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   such overrides; the event trigger covers the change itself, but a failed trigger or a lost enrichment run is not
   re-swept. **Solution:** re-check the scope decision (a doc-level stale-version clause without starvation), then
   update the note.
+- **RC-73 (code-read 2026-11-02, RC-53/54 enumeration; memory on ES; latent):** memory ES `delete`
+  (`memory/utils/es_conn.py` ~502-509): any `id` key builds `Q("ids")` alone and drops `memory_id` and every other
+  condition, so `{"id": [x], "memory_id"-scope}` can delete a same-id message of another memory. No caller passes `id`
+  today. **Solution:** combine the ids filter with the other conditions as the doc-store ES delete does; pin.
+- **RC-74 (code-read 2026-11-02, RC-53/54 review; GaussDB deployments; latent):** GaussDB `delete`
+  (`rag/utils/gaussdb_conn.py` ~460-462) and memory GaussDB delete (~382-384) answer 0 on every error, database
+  execution errors included (RC-54's class). Upstream pins the validation case (`test_tc_wrt_609` expects 0 for an
+  unsupported column). **Solution:** operator decision: raise on execution errors (keep or drop the validation 0);
+  update the upstream pin if raised.
+- **RC-75 (code-read 2026-11-02, RC-53/54 plan review; OB/SereneDB/Infinity; latent):** `update` widens on an empty
+  list through the same builders (`ob_conn.py` ~337-341, `serenedb_conn.py` 318-319, `infinity_conn_base.py` 340):
+  `update({"doc_id": []}, …)` updates the whole dataset. OB's builder also drops `available_int: 0` and `""`, so
+  `{"doc_id": X, "available_int": 0}` deletes/updates all of X. No reaching caller found. **Solution:** apply the
+  `delete_matches_nothing` rule at `update`; give OB `available_int` the special case the other builders have.
+- **RC-76 (code-read 2026-11-02, RC-53/54 enumeration; ES deployments; pre-existing ordering):**
+  `TaskService` queueing (`task_service.py` ~749-757) deletes the task rows before the stale-chunk delete; since
+  RC-54 a failing ES delete raises there and leaves the document with no task rows. **Solution:** delete the chunks
+  first, or restore the rows on failure; pin.
+- **RC-77 (code-read 2026-11-02, RC-53/54 enumeration; all stores):** `knowlege_compile/dataset_nav.py` ~377-378
+  swallows a failed nav-row delete with a bare `except Exception: pass`. **Solution:** log it and report the row as
+  not removed.
+- **RC-78 (code-read 2026-11-02, RC-53/54 review; memory; unverified):** when the FIFO delete in
+  `memory_message_service.py` ~239 raises, the progress -1 update (~481) is skipped; whether the outer executor marks
+  the task failed is not traced. **Solution:** trace, then pin the failure state.
+- **RC-79 (code-read 2026-11-02, RC-54 round-2 review; ES/OpenSearch; pre-existing):** a transport timeout that lands
+  after the server already deleted rows is retried, and the retry's `deleted` omits them (under-count, e.g.
+  `chunk_api` decrements too little and reports a mismatch). **Solution:** after a timeout, re-count instead of
+  trusting the retry's figure, or answer the failure.
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
