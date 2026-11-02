@@ -2185,9 +2185,17 @@
       "sha256": "891ffc11d2a3ac32e5c0d8b25b35aa62ab8cda1033c9e0a93782e9d45e759586"
     },
     "deepdoc/parser/epub_parser.py": {
-      "bytes": 12202,
+      "bytes": 12098,
       "dirty": false,
-      "sha256": "aec46be06e0b3b754ec2c9a3f22b2a9229ef3b357fedb0a1aeaa03f548bd7fc5"
+      "lab_change": {
+        "fork_sha256": "aec46be06e0b3b754ec2c9a3f22b2a9229ef3b357fedb0a1aeaa03f548bd7fc5",
+        "plan": "docs/develop/audits/vision_critical_path_20261018/artifact_enrichment/p2_rc49_design.md",
+        "reason": "RC-49: parse_with_images returns one reading-order stream of text sections and images (markers split the parsed sections); every loaded image is kept; drops counted by reason",
+        "register": [
+          "RC-49"
+        ]
+      },
+      "sha256": "8d799b7a3ab75fe85ca4fc59d86cc563bf13b08efc5ef68daaaa5d67466eed07"
     },
     "deepdoc/parser/excel_parser.py": {
       "bytes": 12929,
@@ -2730,9 +2738,17 @@
       "sha256": "2e9bfaa1e60237b66194211f433eaa346975492d27f082654c4ec2bc4593182e"
     },
     "rag/app/naive.py": {
-      "bytes": 68929,
+      "bytes": 72527,
       "dirty": false,
-      "sha256": "b49f20f7d887259738b499890fbaedebb13fe5bc2454b79c2ac23462d4940e20"
+      "lab_change": {
+        "fork_sha256": "b49f20f7d887259738b499890fbaedebb13fe5bc2454b79c2ac23462d4940e20",
+        "plan": "docs/develop/audits/vision_critical_path_20261018/artifact_enrichment/p2_rc49_design.md",
+        "reason": "RC-49: the EPUB branch makes every image its own image chunk between the text runs, one reading-order ordinal per chunk, caption/context text, one parse message about images",
+        "register": [
+          "RC-49"
+        ]
+      },
+      "sha256": "7ec490ef78a6a28802ace8add6a58f5d1eed54dd9ba12b1d2b800bb64aced107"
     },
     "rag/app/one.py": {
       "bytes": 8683,
@@ -3810,9 +3826,17 @@
       "sha256": "e2c7d07761a52edaad124d61bfb8940b3f40635bfd2d6537140dc732b2f43019"
     },
     "rag/utils/base64_image.py": {
-      "bytes": 7626,
+      "bytes": 9183,
       "dirty": false,
-      "sha256": "edd88b0fe0bd5333c5c80e1a06db395499274b5e012f5eac445b121fd52ba3be"
+      "lab_change": {
+        "fork_sha256": "edd88b0fe0bd5333c5c80e1a06db395499274b5e012f5eac445b121fd52ba3be",
+        "plan": "docs/develop/audits/vision_critical_path_20261018/artifact_enrichment/p2_rc49_design.md",
+        "reason": "RC-49: image2id encodes LA/PA (on white), 16- and 32-bit modes, and retries other unwritable modes as RGB; today's encodings unchanged",
+        "register": [
+          "RC-49"
+        ]
+      },
+      "sha256": "767f087305308373ecce504e40cb0712e555b54436ac1cd180c0be66ed5b3d72"
     },
     "rag/utils/chunk_identity.py": {
       "bytes": 2693,
@@ -5400,9 +5424,17 @@
       "sha256": "d4100fb499af114d5fb50ed9f879f66d6d77e0efd92db722421be849cb61032a"
     },
     "test/unit_test/deepdoc/test_epub_images.py": {
-      "bytes": 3532,
+      "bytes": 15626,
       "dirty": false,
-      "sha256": "9b3bf5de31bb3a9b5d7248fa32432627fa6d66f965e0ef71aa1a751d942f7319"
+      "lab_change": {
+        "fork_sha256": "9b3bf5de31bb3a9b5d7248fa32432627fa6d66f965e0ef71aa1a751d942f7319",
+        "plan": "docs/develop/audits/vision_critical_path_20261018/artifact_enrichment/p2_rc49_design.md",
+        "reason": "RC-49 pins (cells C1-C12, C16, C17, R2-3, R2-4, R2-7, R2-9)",
+        "register": [
+          "RC-49"
+        ]
+      },
+      "sha256": "1d7810797890b677506d599a8424fd4f3a2891b4596ba7c9812282b94c1c0fb9"
     },
     "test/unit_test/deepdoc/test_landscape_types.py": {
       "bytes": 3266,
@@ -6495,9 +6527,17 @@
       "sha256": "1e2aba970f5efb87d587b8a0b609a3a8cc35cc57177386a22bbe561e8a7006bd"
     },
     "test/unit_test/rag/utils/test_base64_image.py": {
-      "bytes": 8220,
+      "bytes": 11277,
       "dirty": false,
-      "sha256": "daef87c1edecb68a7f6cec7fec5045d21ad27c80de09f73dac59b8c1cc304890"
+      "lab_change": {
+        "fork_sha256": "daef87c1edecb68a7f6cec7fec5045d21ad27c80de09f73dac59b8c1cc304890",
+        "plan": "docs/develop/audits/vision_critical_path_20261018/artifact_enrichment/p2_rc49_design.md",
+        "reason": "RC-49 image2id pins (cells C10, C11, R2-4, R2-5)",
+        "register": [
+          "RC-49"
+        ]
+      },
+      "sha256": "e0ee6cce8701b6f3dc2f7645c0d7431af613c6b7e3464c47919c00a482560ccb"
     },
     "test/unit_test/rag/utils/test_bookkeeping_insert_results_inv198.py": {
       "bytes": 4843,

@@ -17,13 +17,18 @@
 import logging
 import posixpath
 import re
+import secrets
 import warnings
 import zipfile
+from collections import Counter
 from io import BytesIO
 from urllib.parse import unquote, urlparse
 from xml.etree import ElementTree
 
+from bs4 import BeautifulSoup
 from PIL import Image
+
+from rag.nlp import decode_text
 
 from .html_parser import RAGFlowHtmlParser
 
@@ -34,24 +39,11 @@ _CONTAINER_NS = "urn:oasis:names:tc:opendocument:xmlns:container"
 # Media types that contain readable XHTML content
 _XHTML_MEDIA_TYPES = {"application/xhtml+xml", "text/html", "text/xml"}
 
-# <img src=…> and SVG <image (xlink:)href=…> references, kept in document order
-# so extracted images stay aligned with their surrounding text.
-_IMG_REF_RE = re.compile(
-    r"<img\b[^>]*?\bsrc\s*=\s*[\"']([^\"']+)[\"'][^>]*/?>"
-    r"|<image\b[^>]*?\b(?:xlink:)?href\s*=\s*[\"']([^\"']+)[\"'][^>]*/?>",
-    re.IGNORECASE | re.DOTALL,
-)
+# Image markers: private-use delimiters around a per-parse nonce and the image's ordinal.
+_MARK_OPEN = "\ue000"
+_MARK_CLOSE = "\ue001"
 
 logger = logging.getLogger(__name__)
-
-# Resource-safety bounds for embedded-image extraction (2026-07-06, external-
-# review find): hostile or degenerate EPUBs must not create memory spikes.
-# These are safety ceilings against adversarial input, not quality dials —
-# PIL's default decompression-bomb guard additionally rejects oversized
-# pixel counts at Image.open.
-_MAX_IMAGES_PER_ITEM = 128
-_MAX_STACK_PER_SLOT = 8
-_MAX_IMAGE_BYTES = 32 * 1024 * 1024
 
 
 class RAGFlowEpubParser:
@@ -93,20 +85,19 @@ class RAGFlowEpubParser:
             zf.close()
 
     def parse_with_images(self, fnm, binary=None, chunk_token_num=512):
-        """Sections plus aligned embedded images (never discarded).
+        """One reading-order stream of text sections and embedded images.
 
-        2026-07-05 (user directive): EPUB parsing must not drop embedded
-        images. Each spine item is parsed ONCE exactly as the legacy path
-        does (identical sections); images are then associated by text order —
-        an image attaches to the section containing the text that immediately
-        precedes it in the document (leading images attach to the item's
-        first section). Returns ``(sections, section_images)`` shaped for
-        ``naive_merge_with_images``; multiple images in one slot are stacked.
-        A single unreadable image is skipped with a warning — one bad image
-        must not fail a whole book's parse.
+        Every ``<img>`` and SVG ``<image>`` of a spine item is replaced by a
+        paragraph holding a unique marker (inside a table: placed just before
+        the table, which stays intact), the item is parsed by
+        RAGFlowHtmlParser as usual, and the sections are split at the markers.
+        Returns ``(entries, report)``: entries are ``("text", section)`` or
+        ``("image", image, caption)`` in reading order; ``report`` holds the
+        number of images found, the not-stored count per reason and the
+        message "N of M images not stored: <reason> xK, ..." (empty when all
+        were stored). An item without image tags is parsed exactly as
+        ``__call__`` parses it.
         """
-        import html as _html
-
         if binary is not None:
             if not binary:
                 raise ValueError("Empty EPUB binary payload")
@@ -114,88 +105,94 @@ class RAGFlowEpubParser:
         else:
             zf = zipfile.ZipFile(fnm)
 
-        def _plain(text: str) -> str:
-            text = re.sub(r"<[^>]+>", " ", text or "")
-            return re.sub(r"\s+", " ", _html.unescape(text)).strip().lower()
-
+        nonce = secrets.token_hex(8)
+        marker_re = re.compile(re.escape(_MARK_OPEN + nonce) + r"(\d+)" + re.escape(_MARK_CLOSE))
+        found = 0
+        not_stored = Counter()
         try:
-            content_items = self._get_spine_items(zf)
             html_parser = RAGFlowHtmlParser()
-            sections: list[str] = []
-            section_images: list = []
-
-            for item_path in content_items:
+            entries = []
+            for item_path in self._get_spine_items(zf):
                 try:
                     html_bytes = zf.read(item_path)
                 except KeyError:
                     continue
                 if not html_bytes:
                     continue
+                txt, _ = decode_text(html_bytes, document_type="HTML document")
+                soup = BeautifulSoup(txt, "html.parser")
+                tags = soup.find_all(["img", "image"])
+                images = {}
+                if tags:
+                    found += len(tags)
+                    for tag in tags:
+                        if soup.body is not None and not any(parent is soup.body for parent in tag.parents):
+                            not_stored["outside body"] += 1
+                            continue
+                        src = tag.get("src") if tag.name == "img" else (tag.get("xlink:href") or tag.get("href"))
+                        image, reason = self._load_archive_image(zf, item_path, src)
+                        if image is None:
+                            not_stored[reason] += 1
+                            continue
+                        ordinal = len(images)
+                        images[ordinal] = (image, self._caption(tag, src))
+                        marker = soup.new_tag("p")
+                        marker.string = f" {_MARK_OPEN}{nonce}{ordinal}{_MARK_CLOSE} "
+                        tables = tag.find_parents("table")
+                        if tables:
+                            tables[-1].insert_before(marker)
+                        else:
+                            tag.replace_with(marker)
+                    if images:
+                        txt = str(soup)
                 with warnings.catch_warnings():
                     warnings.filterwarnings("ignore", category=UserWarning)
-                    item_sections = html_parser(
-                        item_path, binary=html_bytes, chunk_token_num=chunk_token_num
-                    )
-                base = len(sections)
-                for section in item_sections:
-                    sections.append(section)
-                    section_images.append(None)
-                if not item_sections:
+                    sections = html_parser.parser_txt(txt, chunk_token_num)
+                if not images:
+                    entries.extend(("text", section) for section in sections if section)
                     continue
-
-                html_text = html_bytes.decode("utf-8", errors="replace")
-                normalized_sections = [_plain(s) for s in item_sections]
-                item_image_count = 0
-                for match in _IMG_REF_RE.finditer(html_text):
-                    if item_image_count >= _MAX_IMAGES_PER_ITEM:
-                        logger.warning("EPUB item %s exceeds %d images; remaining skipped (safety bound)", item_path, _MAX_IMAGES_PER_ITEM)
-                        break
-                    image = self._load_archive_image(zf, item_path, match.group(1) or match.group(2) or "")
-                    if image is None:
-                        continue
-                    item_image_count += 1
-                    tail = _plain(html_text[: match.start()])[-60:]
-                    target = base  # leading image → first section of the item
-                    if tail:
-                        for offset in range(len(normalized_sections) - 1, -1, -1):
-                            if tail in normalized_sections[offset] or normalized_sections[offset] and normalized_sections[offset][-40:] in tail:
-                                target = base + offset
-                                break
-                    existing = section_images[target]
-                    if existing is not None and getattr(existing, "_stack_count", 1) >= _MAX_STACK_PER_SLOT:
-                        logger.warning("EPUB slot already stacks %d images; extra image skipped (safety bound)", _MAX_STACK_PER_SLOT)
-                        continue
-                    stacked = self._stack_images(existing, image) if existing else image
-                    try:
-                        stacked._stack_count = (getattr(existing, "_stack_count", 1) if existing else 0) + 1
-                    except Exception:
-                        pass
-                    section_images[target] = stacked
-            return sections, section_images
+                placed = set()
+                for section in sections:
+                    for i, part in enumerate(marker_re.split(section)):
+                        if i % 2:
+                            placed.add(int(part))
+                            entries.append(("image", *images[int(part)]))
+                        elif part.strip():
+                            entries.append(("text", part.strip()))
+                lost = len(images) - len(placed)
+                if lost:
+                    not_stored["marker lost"] += lost
+            message = ""
+            if not_stored:
+                reasons = ", ".join(f"{reason} x{count}" for reason, count in not_stored.items())
+                message = f"{sum(not_stored.values())} of {found} images not stored: {reasons}"
+            return entries, {"images": found, "not_stored": dict(not_stored), "message": message}
         finally:
             zf.close()
 
     @staticmethod
-    def _stack_images(top, bottom):
-        """Vertically stack two PIL images (multiple images in one text gap)."""
-        if top is None:
-            return bottom
-        if bottom is None:
-            return top
-        width = max(top.width, bottom.width)
-        canvas = Image.new("RGB", (width, top.height + bottom.height), (255, 255, 255))
-        canvas.paste(top.convert("RGB") if top.mode != "RGB" else top, (0, 0))
-        canvas.paste(bottom.convert("RGB") if bottom.mode != "RGB" else bottom, (0, top.height))
-        return canvas
+    def _caption(tag, src):
+        """alt, else title, else the enclosing figure's figcaption; a file name (or its stem) is no caption."""
+        name = posixpath.basename(unquote(urlparse(str(src or "")).path)).casefold()
+        names = {name, posixpath.splitext(name)[0]} - {""}
+        figure = tag.find_parent("figure")
+        figcaption = figure.find("figcaption") if figure is not None else None
+        candidates = (tag.get("alt"), tag.get("title"), figcaption.get_text(" ") if figcaption is not None else None)
+        for candidate in candidates:
+            text = " ".join(str(candidate or "").split())
+            if text and text.casefold() not in names:
+                return text
+        return ""
 
     @staticmethod
     def _load_archive_image(zf, item_path, src):
+        """``(image, None)`` or ``(None, reason)`` for the reference ``src`` of ``item_path``."""
         src = unquote(urlparse(str(src or "")).path)
         if not src:
-            return None
+            return None, "empty src"
         item_dir = item_path.rsplit("/", 1)[0] + "/" if "/" in item_path else ""
         candidates = [posixpath.normpath(posixpath.join(item_dir, src)), posixpath.normpath(src.lstrip("/"))]
-        names = None
+        data = None
         for candidate in candidates:
             try:
                 data = zf.read(candidate)
@@ -203,27 +200,25 @@ class RAGFlowEpubParser:
             except KeyError:
                 data = None
         if data is None:
-            if names is None:
-                names = zf.namelist()
             base = posixpath.basename(src)
-            match = next((n for n in names if posixpath.basename(n) == base), None)
+            match = next((n for n in zf.namelist() if posixpath.basename(n) == base), None)
             if match is None:
                 logger.warning("EPUB image reference not found in archive: %r (from %s)", src, item_path)
-                return None
+                return None, "not found"
             try:
                 data = zf.read(match)
             except KeyError:
-                return None
-        if len(data) > _MAX_IMAGE_BYTES:
-            logger.warning("EPUB image %r exceeds %d bytes; skipped (safety bound)", src, _MAX_IMAGE_BYTES)
-            return None
+                return None, "not found"
         try:
             image = Image.open(BytesIO(data))
             image.load()
-            return image
         except Exception as exc:
             logger.warning("EPUB image %r unreadable, skipping: %s", src, exc)
-            return None
+            return None, "unreadable"
+        if image.width == 0 or image.height == 0:
+            logger.warning("EPUB image %r has no pixels, skipping", src)
+            return None, "empty image"
+        return image, None
 
     @staticmethod
     def _get_spine_items(zf):

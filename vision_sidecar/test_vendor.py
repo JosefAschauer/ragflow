@@ -34,9 +34,17 @@ class VendorTests(unittest.TestCase):
             self.assertTrue(Path(path).is_relative_to(lab_imports.VENDOR))
 
     # The lab changes recorded under the operator ruling of 2026-10-08 (L1), with the fork digests they replace.
-    # None since the r34 re-vendor to fork e2261192e: the fork's bytes supersede every earlier record
-    # (revendor_r34_enumeration.md §3).
-    LAB_CHANGES = {}
+    # The r34 re-vendor to fork e2261192e superseded every earlier record (revendor_r34_enumeration.md §3);
+    # RC-49 (P2, every EPUB image its own image chunk) is the first since.
+    LAB_CHANGES = {
+        "deepdoc/parser/epub_parser.py": ("aec46be06e0b3b754ec2c9a3f22b2a9229ef3b357fedb0a1aeaa03f548bd7fc5", ["RC-49"]),
+        "rag/app/naive.py": ("b49f20f7d887259738b499890fbaedebb13fe5bc2454b79c2ac23462d4940e20", ["RC-49"]),
+        "rag/utils/base64_image.py": ("edd88b0fe0bd5333c5c80e1a06db395499274b5e012f5eac445b121fd52ba3be", ["RC-49"]),
+        "test/unit_test/deepdoc/test_epub_images.py": (
+            "9b3bf5de31bb3a9b5d7248fa32432627fa6d66f965e0ef71aa1a751d942f7319", ["RC-49"]),
+        "test/unit_test/rag/utils/test_base64_image.py": (
+            "daef87c1edecb68a7f6cec7fec5045d21ad27c80de09f73dac59b8c1cc304890", ["RC-49"]),
+    }
 
     def test_lab_changes_are_exactly_the_recorded_ones(self):
         manifest = json.loads((vendor.BASE / "manifest.json").read_text())

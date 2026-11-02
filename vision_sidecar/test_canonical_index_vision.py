@@ -10,8 +10,10 @@ import contextlib
 import copy
 import json
 from pathlib import Path
+import os
 import subprocess
 import sys
+import tempfile
 import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -22,7 +24,7 @@ from unittest.mock import patch
 import canonical as c
 import canonical_bootstrap as bootstrap
 import canonical_index as ci
-from test_canonical import epub_bytes
+from test_canonical import EPUB_PARSE, epub_bytes, epub_fixture
 from test_canonical_index import encode, request
 
 # The approved runtime, as test_canonical decides it.
@@ -1123,6 +1125,44 @@ got = [(p["vision_scope_kwd"], p["page_num_int"], p.get("img_id"), p["vision_reg
 assert sorted(got) == [("region", [2], "kb-c1", "c1"), ("region", [3], "kb-c2", "c2")], got
 """
         process = lab(script, epub_vision_request())
+        self.assertEqual(process.returncode, 0, process.stderr.decode()[-3000:])
+
+    def test_epub_region_units_from_the_real_parse_one_per_image_chunk(self):
+        # C15 (RC-49): the fork's naive EPUB parse (parse mode, three images) feeds the fork's build_vision_points
+        # (stub encoder, the parse's own objects): one region unit per image chunk, with its pseudo-page.
+        request_value = epub_fixture(epub_bytes(3))
+        request_value["task"]["parser_config"]["chunk_token_num"] = 8
+        with tempfile.TemporaryDirectory() as tmp:
+            out = os.path.join(tmp, "result.json")
+            process = subprocess.run([sys.executable, "-B", "-c", EPUB_PARSE, HERE, json.dumps(request_value), "{}", out],
+                                     capture_output=True, timeout=600)
+            self.assertEqual(process.returncode, 0, process.stderr.decode()[-3000:])
+            parsed = json.loads(Path(out).read_text())
+        self.assertNotIn("failure", parsed)
+        self.assertEqual(sum(chunk.get("doc_type_kwd") == "image" for chunk in parsed["chunks"]), 3)
+        script = self.EPUB_VISION + """
+import json
+parsed = json.loads(%r)
+objects = {o["key"]: base64.b64decode(o["bytes_b64"]) for o in parsed["objects"]}
+gw.get_object = lambda bucket, key: objects[key]
+class Model:
+    def encode_visual_pages(self, images):
+        return [numpy.ones((2, 4), dtype="float32") for _ in images], 0
+    def pool_multivector_toolkit(self, late, **kwargs):
+        return numpy.ones(4, dtype="float32")
+    def pool_multivector(self, late):
+        return [1.0] * 4
+settings.docStoreConn = None
+chunks = parsed["chunks"]
+points = asyncio.run(executor.build_vision_points(req["task"], binary, chunks, Model(), None, None))
+got = sorted((p["vision_scope_kwd"], p["page_num_int"], p.get("img_id"), p["vision_region_chunk_id_kwd"]) for p in points)
+want = sorted(("region", chunk["page_num_int"], chunk["img_id"], chunk["id"]) for chunk in chunks
+              if chunk.get("doc_type_kwd") == "image")
+assert len(want) == 3 and got == want, (got, want)
+""" % json.dumps(parsed)
+        index_request = epub_vision_request()
+        index_request["object_keys"] = [["kb", o["key"]] for o in parsed["objects"]]
+        process = lab(script, index_request)
         self.assertEqual(process.returncode, 0, process.stderr.decode()[-3000:])
 
     def test_epub_without_images_succeeds_with_no_points(self):

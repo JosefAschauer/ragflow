@@ -1023,6 +1023,17 @@ class EpubParseTests(unittest.TestCase):
         self.assertEqual(image_ids, objects)
         self.assertTrue(all(base64.b64decode(o["bytes_b64"])[:3] == b"\xff\xd8\xff" for o in result["objects"]))
 
+    def test_epub_every_image_is_its_own_image_chunk(self):
+        # C14 (RC-49): vision off, three images -> three image chunks (caption = alt), each with its own captured
+        # object; text chunks carry no image.
+        result = self.parse(images=3)
+        self.assertNotIn("failure", result)
+        images = [chunk for chunk in result["chunks"] if chunk.get("doc_type_kwd") == "image"]
+        self.assertEqual(sorted(chunk["content_with_weight"] for chunk in images), ["figure 0", "figure 1", "figure 2"])
+        self.assertEqual(len(result["objects"]), 3)
+        self.assertEqual({chunk["img_id"] for chunk in images}, {"kb-" + o["key"] for o in result["objects"]})
+        self.assertFalse([chunk for chunk in result["chunks"] if chunk.get("img_id") and chunk not in images])
+
     def test_epub_images_over_the_object_budget_fail_the_range(self):
         # R4: the lab's aggregate object bounds fail the only range closed (the fork would drop and continue).
         self.assertEqual(self.parse(images=2, limits={"MAX_OBJECTS": 1}), {"failure": "object_limit"})

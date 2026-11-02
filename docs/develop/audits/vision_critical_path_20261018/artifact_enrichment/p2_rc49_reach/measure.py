@@ -1,5 +1,8 @@
 """RC-49 reach: per EPUB, where images are lost on the vendored naive path (offline, read-only).
 
+Frozen pre-fix artifact: it reads the parser before RC-49 (`_IMG_REF_RE`, the old `parse_with_images`) and
+does not run against the fixed tree; post_fix.py measures the fix.
+
 Counts per document (dataset config: chunk_token_num 512, delimiter "\\n", no child delimiter):
   refs        <img>/<image> references in spine items (the parser's regex)
   zero_sec    refs in items whose HTML yields no section (epub_parser `if not item_sections: continue`)

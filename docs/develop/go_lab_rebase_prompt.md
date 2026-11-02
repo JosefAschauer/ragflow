@@ -120,6 +120,30 @@ runtime.
     changes. Keep the arm.
   - On a re-vendor of a fork commit at or after `109e9bfbf`: the four changed files' fork side equals or supersedes
     the lab side; take the fork bytes (an operator decision with `--allow-lab-change`) and drop the "not taken" notes.
+- **RC-49 (2026-11-02, P2: every EPUB image becomes its own image chunk; operator decision; design
+  `audits/vision_critical_path_20261018/artifact_enrichment/p2_rc49_design.md` with its r2 amendments).** Lab changes
+  recorded with `vendor_tool.record_lab_changes` (register `RC-49`), the first since the r34 re-vendor:
+  - `deepdoc/parser/epub_parser.py`: `parse_with_images` returns `(entries, report)`, one reading-order stream of
+    `("text", section)` and `("image", image, caption)`. Each `<img>`/SVG `<image>` becomes a marker paragraph (private-use
+    delimiters, a nonce per parse; inside a table: just before the table), the item goes through `parser_txt` and the
+    sections are split at the markers. Every loaded image is kept; drops are counted by reason (`empty src`,
+    `not found`, `unreadable`, `empty image`, `outside body`). An item without image tags is parsed as `__call__` does.
+    `_IMG_REF_RE`, `_stack_images` and the 128/8/32 MiB bounds are gone.
+  - `rag/app/naive.py`: the EPUB branch builds its chunks in `_epub_chunks`: text runs between images through
+    `naive_merge`, each image one `tokenize_table` image chunk (caption, else the nearest text entry before it, else
+    after it; only the first of a captionless run; with `image_context_size` the text entries around it), one 0-based
+    reading-order ordinal per emitted chunk; one callback message and WARNING about images not stored or without text.
+  - `rag/utils/base64_image.py` `image2id`: `LA`/`PA` composited onto white, `I;16*` scaled and `I`/`F` stretched to
+    8-bit `L`, one `convert("RGB")` retry after a failed JPEG save; every mode that encoded before stores the same bytes.
+  - The vendored `test/unit_test/deepdoc/test_epub_images.py` and `test/unit_test/rag/utils/test_base64_image.py`
+    carry the pins (lab changes too).
+  - Pins: those two files (cells C1-C12, C16, C17, R2-3/4/5/7/9; mutation log
+    `artifact_enrichment/p2_mutation_log.md`), `test_canonical.EpubParseTests.test_epub_every_image_is_its_own_image_chunk`
+    (C14), `test_canonical_index_vision.LabRuntimeTests.test_epub_region_units_from_the_real_parse_one_per_image_chunk`
+    (C15), `test_vendor.LAB_CHANGES`.
+  - On a rebase or re-vendor: keep one image chunk per EPUB image and one ordinal per chunk (retrieval collapses text
+    candidates by `doc::page`); take the fork's bytes only once the fork carries the same fix (the prod-fix session
+    ports it).
 
 ## L2 — Fork canonical rows are never normalized by Go
 

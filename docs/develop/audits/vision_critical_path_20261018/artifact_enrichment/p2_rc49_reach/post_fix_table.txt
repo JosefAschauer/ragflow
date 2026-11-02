@@ -1,0 +1,31 @@
+book                                  found   stored  txt_bef  txt_aft   chunks  objects   sumMiB   maxMiB     encF    inTab   inline emptyRun   decMiB   rssMiB  captions alt/title/fig/prec/empty  not_stored
+World Century Compendium to Tcm -      2036     2036      552     2224     4260     2036     1.94    0.004        0        0     2035        0      4.7   1591.0  2036/0/0/0/0  
+Acupressure for Emotional Heali -       516      516      186      335      851      516     5.69     0.09        0        0        0        0     31.0   1577.8  516/0/0/0/0  
+Accupressure's Potent Points_ A -       419      419      162      476      895      419    12.24    0.093        0        0       43        3     77.0   1648.1  0/0/0/415/4  
+Chinese Physical Exercises and - W      415      415      101      440      855      415     6.62    0.192        0        0        0        0    137.1   1731.9  415/0/0/0/0  
+Quantum Acupuncture_ - the Next -       397      397       76      364      761      397     8.96     0.08        0        0      141        0    214.9   1806.4  396/0/0/1/0  
+Optimal Healing_ A Guide to Tra -       330      330      168      436      766      330     0.68    0.052        0        0      315        0      7.9   1529.6  329/0/0/1/0  
+Acupuncture Physical Medicine - Se      326      326      447      506      832      326     0.85    0.047        0      326      291       12      4.2   1518.0  35/0/0/79/212  
+Acupressure - Unbekannt.epub            319      319      120      343      662      319     3.52    0.038        0        0        0        0     35.1   1559.7  1/0/0/318/0  
+Mastering Yang Style Taijiquan - Z      303      303      132      363      666      303     3.63    0.076        0        7       10        3     51.8   1612.4  0/0/0/296/7  
+Face Reading in Chinese Medicin -       243      243      230      371      614      243     4.55    0.088        0        0      233        0    106.2   1658.3  241/0/0/2/0  
+Fromm, Erich/Erich Fromm Gesamtaus      168      168     8241     8343     8511      168    10.51    0.268        0        0        0        0    215.4   1984.8  160/0/0/8/0  
+Complete Book of Chinese Health -       154      154      372      457      611      154     1.27     0.06        0        0        0        1     16.4   1552.5  0/0/0/147/7  
+Dry Needling for Manual Therapi -       133      133      221      278      411      133     2.51    0.107        0        0        0        0     69.2   1628.0  132/0/0/1/0  
+Western Herbs According to Trad -       128      128      235      289      417      128      4.9    0.093        0        0        0       11     76.0   1644.1  42/0/0/65/21  
+Pulse Diagnosis_ A Clinical Gui -        82       82      375      412      494       82      0.9     0.04        0       51       30        0      6.5   1564.8  82/0/0/0/0  
+Healing Your Eyes With Chinese - R       75       75      101      149      224       75     1.06    0.043        0        0        0        3      9.3   1526.2  0/0/0/70/5  
+The Divergent Channels - Jing B -        56       56      169      208      264       56     0.88    0.224        0        0       21        0     21.9   1552.1  55/0/0/1/0  
+The Healing Power of Acupressur -        34       34      120      137      171       34     0.67    0.112        0        0        1        0     15.7   1529.7  34/0/0/0/0  
+The Foundations of Balance Acupunc       32       32       49       67       99       32     1.21    0.093        0        0        0        0     46.1   1571.1  2/0/0/30/0  
+Samtliche Werke - Freud, Sigmund.e       23       23     4796     4809     4832       23     0.42    0.064        0        0        3        0      3.4   1650.5  0/0/0/23/0  
+Jung, C. G_/Introduction to Jungia       23       23      202      219      242       23     0.88    0.103        0        0        0        0     13.1   1538.4  23/0/0/0/0  
+Principles of Chinese Medicine_ -        22       22      129      138      160       22     0.37    0.102        0        0       15        0     11.2   1528.4  22/0/0/0/0  
+The Healing Power of the Breath -        15       15      108      112      127       15     0.42    0.047        0        0        0        0      8.4   1523.1  11/0/0/4/0  
+Fromm, Erich/Das Unbewusste und di        4        4       52       52       56        4     0.16     0.04        0        0        0        1      3.4   1513.8  0/0/0/3/1  
+Fromm, Erich/Sexualitat und sexuel        4        4       35       36       40        4     0.15    0.039        0        0        0        1      3.4   1513.5  0/0/0/3/1  
+Fromm, Erich/Mann und Frau_ Man -         3        3       25       26       29        3      0.1    0.039        0        0        0        0      2.4   1510.8  0/0/0/3/0  
+Fromm, Erich/Sexualitat und Charak        3        3       15       16       19        3     0.12     0.04        0        0        0        0      2.4   1511.3  0/0/0/3/0  
+Fromm, Erich/Wege aus einer kranke        3        3      393      394      397        3     0.18    0.079        0        0        0        0      4.5   1525.3  2/0/0/1/0  
+The Essential Teachings of Shin -         3        3      230      232      235        3     0.07    0.066        0        0        0        0      0.8   1527.4  1/0/0/2/0  
+books 29, errors 0; images found 6269, stored 6269; max aggregate 12.24 MiB, max objects 2036, max chunks 8511, encode failures 0, max peak RSS 1984.8 MiB

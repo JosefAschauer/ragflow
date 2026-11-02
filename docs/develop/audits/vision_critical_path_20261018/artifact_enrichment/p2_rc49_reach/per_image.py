@@ -1,5 +1,8 @@
 """RC-49 fix shape: every image reference loaded and encoded once, exactly as image2id would (only RGBA/P -> RGB).
 
+Frozen pre-fix artifact: it reads the parser before RC-49 (`_IMG_REF_RE`, the old `parse_with_images`) and
+does not run against the fixed tree; post_fix.py measures the fix.
+
 Per book: refs, loaded, encode_fail (JPEG save raises), distinct (by encoded sha256), sum bytes of distinct objects,
 sum bytes of all (no dedup), max single object, max side (px).
 """
