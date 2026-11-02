@@ -1527,7 +1527,9 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - **Fixed in the fork (2026-11-01):** fork `4bc50dfe7` together with RC-46 (invariant 212). `max_calls` and the
     `overflow` bucket are removed; a candidate past the cap is `error` (pin
     `test_adjudicate_call_cap_overflow_is_an_error_never_a_silent_stamp`). **Not deployed.**
-- **RC-48 (code-read 2026-11-01; production; not fixed; stall inferred from code, not observed):** the enrichment
+- **RC-48 (code-read 2026-11-01; production; FIXED in the fork 2026-11-02 `30a2c0b4f`, invariant 217, NOT deployed;
+  built as DELETE of the row, not -1: a persistent fault would add a -1 row per poll; prod probe 0 stranded rows, so
+  no recovery update; stall inferred from code, not observed):** the enrichment
   auto-queue inserts the `task` row (progress 0.0), then enqueues to Redis, and swallows a failed enqueue
   ("auto-queue failed (non-fatal)").
   - **Where:** fork `api/db/services/document_service.py` `_maybe_queue_artifact_enrichment`:
@@ -1753,6 +1755,20 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
 - **RC-61 (observed 2026-11-02 in the fork; tests only):** `test/unit_test/api/db/services/test_task_service_queue_tasks.py`
   (2 tests) fails whenever it is collected together with `test/unit_test/rag/svr/task_executor_refactor/test_task_handler.py`
   (conftest `_StubPdfParser` has no `total_page_number`); each file passes alone. Fix the stub or isolate it.
+- **RC-62 (code-read 2026-11-02, RC-48 review; production; not fixed):** the document "stop" route counts a failed
+  enrichment row as in flight.
+  - **Where:** fork `api/apps/restful_apis/document_api.py` (~1634, ~1888): `enrichment_in_flight` is
+    `(t.progress or 0) < 1`, so a -1 row counts.
+  - **Effect:** "stop" on a DONE document with any failed enrichment row calls `cancel_non_ingestion_tasks_of` and
+    answers success instead of DATA_ERROR ("nothing to stop").
+  - **Solution:** `0 <= (t.progress or 0) < 1`, the same rule as skip #2 and the resweep. Pins: -1 row → DATA_ERROR;
+    0.4 row → cancel. Mutant: the old condition.
+- **RC-63 (code-read 2026-11-02, RC-48 review round 2; production; latent):** the Redis client has no
+  `socket_timeout` (`rag/utils/redis_conn.py` ~127-138), so a blackholed connection can hang any caller, including the
+  API's `update_progress` poll (which, since invariant 217, retries a failed enrichment enqueue every poll).
+  - **Solution:** set `socket_timeout` / `socket_connect_timeout` from configuration with a default that is longer
+    than the slowest legitimate call (stream reads use their own block timeout); check the blocking `XREADGROUP` callers
+    before choosing it.
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
