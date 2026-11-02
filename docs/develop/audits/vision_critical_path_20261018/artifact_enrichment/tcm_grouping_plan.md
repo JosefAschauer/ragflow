@@ -36,56 +36,86 @@ the range-failure writers), P2 (RC-49: vendored `epub_parser.py`, `naive.py` EPU
 
 ## Steps
 
-P0 Docs (this commit): Q4 amendment; RC-58; this plan. Codex review of the plan (TIER complex).
+Review r1 (codex gpt-6-astra, 2026-11-02, findings F1–F9 verified; `review_tcm_grouping_plan_r1.md`): amended below.
 
-P1 Lab slice "range failure carries the fork's message" (enumeration → review → design → implement → review): a
-fork `progress(-1, msg)` in index mode ends the range with that message in the document's `progress_msg` and the log
-(today: a flag, then `parser_failure`). Needed before P5 so OCR refusals are diagnosable without offline repros.
+P0 Docs: Q4 amendment; RC-58; this plan; codex review r1 (SHIP WITH FIXES for the plan; P5 as first written: do
+not execute).
 
-P2 RC-49 lab fix (EPUB image drops; register solution reviewed first, TIER regular, with RC-46..52/57): own worktree,
-vendored-change record (manifest `lab_change`, L1), pins per the entry, mutation checks. Needed before P5 because
-the re-parse includes the 21 EPUBs.
+P1 Lab slice "a range failure carries the fork's message" (enumeration → review → design → implement → review): a
+fork `progress(-1, msg)` ends the range with that message in the document's `progress_msg` and the log, in **both**
+modes: canonical mode (Docling chunking, where OCR refusals happen: `canonical.py` `progress` ~304-307, run by
+`canonicalRange` before `indexRange`, `runner.go` ~323) and index mode (`ProgressRecorder`, `canonical_index.py`
+~415-428), carried through `visioncanonical.runProcess` (`caller.go`) to the range-failure writer. Verified end to
+end into `progress_msg` (F4). Needed before P5 so OCR refusals are diagnosable without offline repros.
 
-P3 A2 on a throwaway Docling/0 dataset with the A1 PDF and `artifact_enrichment_vlm_model` = `2c389cc2…`:
-`vlm_dry_run` (candidate count), then stub `adjudication` (lane path, decisions table, stamps), all without network.
+P2 RC-49 lab fix (EPUB image drops; register solution reviewed first, TIER regular, with RC-46..52/57/58): own
+worktree, vendored-change record (manifest `lab_change`, L1), pins per the entry, mutation checks. Needed before P5
+because the re-parse includes the 21 EPUBs.
 
-P4 Ingestor cloud path for the VLM (infra, no code): an ingestor egress to openrouter.ai on the pattern of the
-API's answer-chat egress, the chat key file mounted read-only, the endpoint on the sidecar allowlist; lab restart.
-Then A2 cloud with `enrichment_vlm_call_cap: 10` on the throwaway PDF (operator OK for the paid calls): calls ≤ 10,
-`stats`, tokens per call from the provider usage. `chat_model: cloud` also switches the TOC slot to cloud for every
-document with TOC extraction; TCM has `toc_extraction` false, `auto_keywords`/`auto_questions` 0 (read 2026-11-02;
-`use_raptor`/`use_graphrag` true are not parse-time gates, operator 2026-10-30), so the VLM lane is the only paid
-call of P5. A throwaway or other dataset with TOC on would also call the cloud while `chat_model: cloud` is set.
+P3 A2 stub on a throwaway Docling/0 dataset (tenant of the VLM: Joe `18ae…`, since `2c389cc2…` is that tenant's
+model; created and deleted by the script) with the A1 PDF and `artifact_enrichment_vlm_model` = `2c389cc2…`:
+`vlm_dry_run` (candidate count); then stub `adjudication` with `enrichment_vlm_call_cap` = the dry-run candidate
+count (pinned before the run; lane path, decisions table, stamps), no network. Delete the throwaway afterwards (F5,
+F6: its decisions must not be reused by P4 and its rows must not be re-published by a later cap raise).
+
+P4 Ingestor cloud path for the VLM (infra, no code), following the reviewed lab procedure `chat-cloud-egress`
+(`docker/compose.go-egress.yml` profile `cloud-chat`, static forwarder 172.31.250.2, L28; F8): `CHAT_CLOUD_HOST=
+openrouter.ai`, ingestor `extra_hosts openrouter.ai:172.31.250.2`, key at `/run/secrets/chat-model-api-key`
+(`runner.go` ~199), the L14 probes; the sidecar allowlist is derived per run from the model slots (no allowlist
+config). Then A2 cloud on a **fresh** throwaway (new document, so no decision is reused; require `reused == 0` and
+real provider calls, F5) with `chat_model: cloud`, `enrichment_vlm_call_cap: 10` (operator OK for ≤ 10 paid calls):
+`stats`, tokens per call from the provider usage. **P4 ends with an explicit revert (F1):** delete the throwaway,
+`chat_model: stub`, cap unset (0), forwarder stopped, mapping removed, api + ingestor restarted, live config read
+back. `chat_model: cloud` also routes every TOC slot to the cloud; TCM has `toc_extraction` false and
+`auto_keywords`/`auto_questions` 0 (read 2026-11-02; `use_raptor`/`use_graphrag` true are not parse-time gates,
+operator 2026-10-30).
 
 P5 TCM switch and re-parse (operator go on the estimate below):
-1. A0: no ingestion RUNNING; MySQL backup (`ragflow-go-lab/backups/…sql.gz`); Qdrant snapshot of the tenant text
-   collection and the TCM vision collection (`qdrant-go` snapshot API); record per-document chunk counts.
-2. One dataset update: `chunk_token_num` 0, `children_delimiter` "", `artifact_enrichment_vlm_model` `2c389cc2…`
-   (55 markers). Immediately (within the 30 s pass) re-parse all 55 documents with `delete: true` so every ingestion
-   task is non-terminal before the pass: the markers then wait, and after each parse the pass finds `stored ==
-   expected` and deletes them (no plan of the old chunks).
-3. Run with `enrichment_vlm_call_cap` 0 (or stub): enrichment rows end `lane: capped` with the deterministic groups
-   written and no stamp, no VLM call. OCR refusals (P1 shows them) get a per-document explicit OCR language, then a
-   re-parse of that document.
-4. A3: `vlm_dry_run` over all TCM documents → Σ candidates − settled decisions → calls × measured tokens per call →
-   per-document table in the audit directory. Operator approves calls, tokens and the per-run cap; raise the cap with
-   `chat_model: cloud` → the sweep re-publishes the capped rows (Q8 cap-raise rule). Stop rule: any `lane_failed`
-   beyond the first document stops the run.
-5. Smoke one retrieval per test dataset; log scan; TCM retrieval comparison before/after on the gold set (granularity
+1. A0 (F1, F3, F9):
+   - live config: `chat_model: stub`, cap 0, no cloud forwarder; no TCM ingestion task in CREATED, SCHEDULED, RUNNING
+     or STOPPING (the dataset update is refused otherwise);
+   - document overrides: all 55 TCM documents carry `chunk_token_num` (512) and `children_delimiter` in
+     `fork_document_config` (read 2026-11-02), none carries an enrichment key. For PDFs the dataset's grouping mode
+     overrides them (`grouping_effective_parser_config`, applied in the parse `chunk_builder.py:99`, plan mode and
+     enrichment); EPUBs stay ungrouped anyway. No document update needed;
+   - backups: MySQL dump; Qdrant snapshots of the tenant text collection and the TCM vision collection, **downloaded**
+     into `ragflow-go-lab/backups/` (qdrant-go has no `snapshots_path`; snapshots otherwise stay in the container
+     layer); a copy of the TCM MinIO prefix (the purge deletes chunk images and objects). The tenant text collection
+     is shared with other lab datasets, so a restore rolls them back too: rollback = restore all three together into
+     a stopped lab, or re-parse back with the old config (documented in the run record);
+   - baseline: the TCM gold-set retrieval run on the old index, saved before anything is purged.
+2. Switch without a marker race (F2): stop `ragflow-go-app-ingestor-1` (the marker pass runs there); one dataset
+   update through the API (`chunk_token_num` 0, `children_delimiter` "", `artifact_enrichment_vlm_model`
+   `2c389cc2…`); check 55 `artifact_enrichment_backfill` markers; re-parse with `delete: true` in batches small
+   enough for one 60 s admission budget each (`admit.go:21`); check 55 ingestion tasks CREATED; start the ingestor.
+   The markers then wait while their task is non-terminal; after each parse the pass deletes them (`stored ==
+   expected` for a stamped row, or `Create` finds the live/terminal capped row of the same id and leaves it).
+3. Run with stub **and** cap 0: rows with candidates end `lane: capped` with the deterministic groups written and no
+   stamp; documents without candidates are stamped. No VLM call. OCR refusals (visible after P1) get a per-document
+   explicit OCR language, then a re-parse of that document.
+4. A3 (F6, F7): `vlm_dry_run` over all TCM documents → Σ candidates − settled decisions → calls × tokens per call
+   (P4) → per-document table in the audit directory. Before any raise: list every capped row in the lab (the sweep's
+   cap-raise has no dataset filter) and every row per `lane.cause`; non-TCM capped rows are deleted or counted.
+   `lane: error` (e.g. unreadable crop), `unresolvable_model` and `exhausted` rows are never re-published: each gets
+   its recovery (re-parse or model change) listed. Operator approves calls, tokens and the per-run cap; then P4's
+   cloud setup, the raised cap, restart → the sweep re-publishes the capped rows (≤ 100 per pass). Stop action: cap 0
+   or stub + ingestor restart (queued rows end capped again); stop rule: any `lane_failed` beyond the first document.
+5. Smoke one retrieval per test dataset; log scan; TCM gold-set comparison against the A0 baseline (granularity
    changes from 512-token windows to elements: expect different citations).
 
 ## Estimate for the operator (P5)
 
 ~30–35 h wall for the 34 PDFs at 2 workers (A1 rate, Docling CPU), plus EPUBs (minutes each) and vision encodes for
 region scope (GPU, overlapping). Chunk and point counts grow (atomic chunks), plus group points. VLM calls: unknown
-until A3's dry run; at cap 0 none.
+until A3's dry run; at cap 0 none. While TCM tasks are active every TCM vision-path dataset update is refused
+(settings frozen for the whole run; no settings-generation fence can fire mid-run).
 
 ## Risks
 
-- R1 Chat key / egress on the ingestor widens what the sidecar can reach: allowlist exactly openrouter.ai:443 for the
-  ingestor; TOC extraction then goes to the cloud too (cost) unless `toc_extraction` is off.
-- R2 Re-parse loses the current 512-chunk index used by retrieval tests until done: snapshot first (step 1); queries
-  during the window see partial results.
+- R1 Cloud egress on the ingestor: only during P4 and A3's raise, reverted after each (F1); every TOC slot goes to the
+  cloud while it is set.
+- R2 The re-parse purges the 512-chunk index used by retrieval tests until done: A0 backups and baseline; queries
+  during the window see partial results; rollback per A0.
 - R3 OCR refusals on atlas-like PDFs (A1: 1 of 2 ranges): handled per document after P1.
 - R4 Host memory: no MemPalace hallway run during P5.
-- R5 Retrieval quality shift from element granularity: measure with the gold set (step 5) before calling it done.
+- R5 Retrieval quality shift from element granularity: measured against the A0 baseline before calling it done.
