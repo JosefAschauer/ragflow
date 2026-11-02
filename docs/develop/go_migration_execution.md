@@ -282,6 +282,24 @@ grouping mode — production TCM/Psychology/music ran 263 such tasks; the lab TC
 an operator decision first); lab gap: a fork `progress(-1, msg)` reaches the user as a bare `parser_failure` (the
 OCR-language refusal's message is lost). Next: `handover_r53_enrichment_a2_decision.md`.
 
+**P1 (a range failure carries the fork's message) merged and deployed 2026-11-02 17:19 UTC** (merge `86179fe2b` of
+`lab/p1-failure-message`; enumeration, design, reviews and mutation log `p1_*.md`/`review_p1_*.md` in
+`audits/vision_critical_path_20261018/artifact_enrichment/`). The sidecar keeps the code as the last stderr line and,
+on failure before any result byte, writes the fork's last `progress(-1, msg)` (≤ 2000 code points) to stdout as a
+strict `fork-failure.v1` document; Go reads it only when a stderr code matched and `forkrun` wraps it into the range
+error, so the terminal ingestion event and the ingestor log carry it (upstream never writes `document.progress_msg`
+for Go runs). Lone surrogates: message dropped, code kept; lease loss drops it by design. Reviews: enumeration r1,
+design r1, diff r1 (codex gpt-6-astra), all SHIP WITH FIXES, applied; every pin mutation-checked. Main agent re-ran
+the Go visioncanonical/forkrun packages and the lab-image suite (34 modules; `test_q1e_window` docker-in-container
+cells only). Deploy: 0 active ingestion; no schema change (no backup, no `--migrate`); previous binary
+`build/bin/ragflow_server.9f894.bak`, new `6c68d1a81e08…` (LLD 20.1.8, help in the app image); api/ingestor/admin
+recreated; smoke TCM 9.7 s, Psychology 3.9 s, music 1.3 s, TCM+rerank 25.2 s, HTTP 200, 30 chunks each; log scan 0.
+Live: the A1 OCR-refusal case re-run on a throwaway Docling/0 dataset ends with the terminal event `Task failed: fork
+profile: range 12-24: Internal server error while chunking: OCR_REVIEW_REQUIRED: automatic language confidence 0.314
+is below 0.700; select a per-document OCR language.: canonical: canonical transport: processor failed: parser_failure`
+(`artifact_enrichment/acceptance/run_p1_live/`); throwaway dataset and token deleted. Next: P2 (RC-49 EPUB images,
+register review first), `artifact_enrichment/tcm_grouping_plan.md`.
+
 **Artifact enrichment S1–S6 merged and deployed 2026-11-02 00:26 UTC** (merge `7a03d8884` of `feat/lab-enrichment`;
 designs, reviews and logs in `audits/vision_critical_path_20261018/artifact_enrichment/`). The plan refusal
 `artifact_enrichment` is gone; the parse's follow-up runs as an `artifact_enrichment` ledger row through

@@ -1,0 +1,13 @@
+2026-11-02 live re-run of the A1 OCR-refusal case on binary 6c68d1a81e08 (merge 86179fe2b), throwaway dataset
+c880884d00b245e38607eb9a37d30317 (Docling, chunk_token_num 0, ocr unset = auto, vision off, enrichment on), document
+05b30fb9bc5b4bf9a1595a3a2df8099a (stux_p138-161.pdf). RUNNING 17:22:12, FAILED 17:25:02 UTC.
+
+ingestion_task_log, latest two events:
+event_type 2: Task failed: fork profile: range 12-24: Internal server error while chunking: OCR_REVIEW_REQUIRED: automatic language confidence 0.314 is below 0.700; select a per-document OCR language.: canonical: canonical transport: processor failed: parser_failure
+event_type 0: Page(1~12): indexed 67 chunks
+
+ingestor log:
+2026-11-02 17:24:54.527+00:00 error ingestor_server Task 4d9be10fc53b4ad9b4c30791c8dafbae failed, fork profile: range 12-24: Internal server error while chunking: OCR_REVIEW_REQUIRED: automatic language confidence 0.314 is below 0.700; select a per-document OCR language.: canonical: canonical transport: processor failed: parser_failure
+
+Cleanup: dataset deleted (no text point, vision collection 404), temporary token removed (0 left).
+Log scan 17:19 onward, api/admin/ingestor: 0 byte drift|traceback|panic.
