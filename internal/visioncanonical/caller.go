@@ -3,6 +3,7 @@ package visioncanonical
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os/exec"
@@ -11,6 +12,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 )
 
 // Command is trusted coordinator configuration, never decoded from a request.
@@ -58,7 +60,9 @@ func Call(ctx context.Context, command Command, request []byte, expected Expecte
 
 // runProcess runs one processor with the frozen request on stdin and returns
 // its complete stdout. Output beyond the bounds, a nonzero exit, cancellation
-// and the timeout all fail without returning partial output.
+// and the timeout all fail without returning partial output. A failure with a
+// reported code may carry the fork's message from a strict fork-failure.v1
+// stdout document (failureMessage); no other stdout of a failure is read.
 func runProcess(ctx context.Context, command Command, request []byte, maxResult, maxStderr int, timeout time.Duration) ([]byte, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -90,7 +94,7 @@ func runProcess(ctx context.Context, command Command, request []byte, maxResult,
 	}
 	if err != nil {
 		if reason := lastLine(stderr.buf.Bytes()); reason != "" {
-			return nil, &ProcessError{Code: reason}
+			return nil, &ProcessError{Code: reason, Message: failureMessage(stdout.buf.Bytes())}
 		}
 		return nil, ErrProcess
 	}
@@ -98,9 +102,12 @@ func runProcess(ctx context.Context, command Command, request []byte, maxResult,
 }
 
 // ProcessError is a processor failure that reported its code (boundaryCode).
-// It is ErrProcess for errors.Is.
+// It is ErrProcess for errors.Is. Message is the fork's last negative-progress
+// text from the failure document ("" when there is none or it is invalid); it
+// is diagnostic text, never read for a code, and Error() leaves it out.
 type ProcessError struct {
-	Code string
+	Code    string
+	Message string
 }
 
 func (e *ProcessError) Error() string { return fmt.Sprintf("%v: %s", ErrProcess, e.Code) }
@@ -117,12 +124,58 @@ func FailureCode(err error) string {
 	return ""
 }
 
+// FailureMessage is the fork's message a failed processor reported in its
+// failure document ("" when err carries none).
+func FailureMessage(err error) string {
+	var failure *ProcessError
+	if errors.As(err, &failure) {
+		return failure.Message
+	}
+	return ""
+}
+
+// The failure document's bounds (canonical.py failure_document): the sidecar
+// cuts the message to 2000 code points at the source, ASCII-escaped well under
+// 32 KiB; Go refuses anything larger rather than cutting it again.
+const (
+	failureSchema          = "fork-failure.v1"
+	maxFailureDocument     = 32 << 10
+	maxFailureMessageRunes = 2000
+	maxFailureMessageBytes = 8000
+)
+
+// failureDocumentLimits bound the document's JSON: one flat object.
+var failureDocumentLimits = Limits{MaxJSONDepth: 1, MaxNumberBytes: 64}
+
+// failureMessage is progress_msg of a strict fork-failure.v1 document, or "":
+// valid UTF-8 and JSON with valid escapes, no duplicate or trailing value,
+// exactly the two keys in exact case, the schema, and a string of 1 to 2000
+// runes and at most 8000 bytes. A bad document drops the message, never the
+// code.
+func failureMessage(data []byte) string {
+	if len(data) > maxFailureDocument || inspectJSON(data, failureDocumentLimits) != nil ||
+		!exactKeys(data, "schema", "progress_msg") {
+		return ""
+	}
+	var fields map[string]json.RawMessage
+	var schema, message string
+	if json.Unmarshal(data, &fields) != nil || json.Unmarshal(fields["schema"], &schema) != nil ||
+		json.Unmarshal(fields["progress_msg"], &message) != nil || schema != failureSchema {
+		return ""
+	}
+	if n := utf8.RuneCountInString(message); n == 0 || n > maxFailureMessageRunes || len(message) > maxFailureMessageBytes {
+		return ""
+	}
+	return message
+}
+
 // boundaryCode is the processor's failure code when its last stderr line is
 // exactly "canonical: <code>" in the sidecar's own grammar (canonical.py
 // failure_code: a boundary code, missing_dependency:<module> or
 // runtime_failure:<Class>:<module>, never an exception message). Any other
 // output is never reported, so a failure cannot reflect input, credentials or
-// arbitrary processor output.
+// arbitrary processor output. The fork's message comes only from the stdout
+// failure document (failureMessage) and is never matched for a code.
 var boundaryCode = regexp.MustCompile(`^canonical: ([a-z_]{1,64}|missing_dependency:[A-Za-z0-9_.]{1,128}|runtime_failure:[A-Za-z_][A-Za-z0-9_]{0,63}:[A-Za-z0-9_.]{1,128})$`)
 
 func lastLine(data []byte) string {

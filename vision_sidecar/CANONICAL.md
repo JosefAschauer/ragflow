@@ -6,7 +6,7 @@ INTENT: the lab compares two different canonical parsers; the approved task requ
 
 ## Frozen initial transport
 
-One JSON request and one JSON result over stdin/stdout per subprocess. JSON field names below are the transport envelope, never replacements for canonical chunk field names. No server route, credentials, Docker socket or production source mount is implied. The parent supplies executable/arguments as trusted configuration, never from request data. Logs must not pollute stdout or leak input/credentials. Failures return nonzero without a success envelope. Input/output/resource limits are explicit fail-closed limits, never truncation.
+One JSON request and one JSON result over stdin/stdout per subprocess. JSON field names below are the transport envelope, never replacements for canonical chunk field names. No server route, credentials, Docker socket or production source mount is implied. The parent supplies executable/arguments as trusted configuration, never from request data. Logs must not pollute stdout or leak input/credentials. Failures return nonzero without a success envelope; a canonical or index failure may write one `fork-failure.v1` document (the fork's last negative-progress text, at most 2000 characters, cut at the source with `…`). Input/output/resource limits are explicit fail-closed limits, never truncation; the one exemption is that document's marked source cut of a diagnostic text.
 
 Request required fields:
 
@@ -39,6 +39,8 @@ Python may compute and capture object puts in memory; it must not contact SQL, Q
 Ownership and image-reference checks apply to known top-level task/chunk fields, not arbitrary metadata keys that happen to share their names. Preserve nested open dictionaries unchanged. Resolve an image name against complete authorized `(bucket, key)` identities, never split on the first hyphen; reject ambiguous concatenations. Actual authorization still belongs to the trusted coordinator.
 
 Process creation is recorded, not denied (see above); the former import-phase `PermissionError` denial and eager threadpoolctl initialization are removed.
+
+**Failure document.** A negative progress (`progress(prog < 0, msg)`) records `msg` (`str(msg)`; `None` or empty records nothing; recording never raises) and then ends the run as `parser_failure`, as before. On that failure `main` writes the stderr code line first, then, in its own guard and only when no result byte reached stdout, one line to stdout: `{"schema":"fork-failure.v1","progress_msg":"<text>"}`, ASCII JSON (`json.dumps` default escaping). The text is the fork's own, unformatted; longer than 2000 code points, it keeps the first 1999 and ends with `…`. The code stays `failure_code`'s and comes from stderr only; Go reads the message only from this document, only beside a matched code, and refuses anything but this exact shape (duplicate, unknown or case-variant keys, trailing data, an invalid escape including a lone surrogate, a non-string, an empty or over-2000-rune message, a document over 32 KiB): the message is dropped, the code kept. The shared golden is `testdata/fork_failure_document.json`.
 
 ## Acceptance checklist
 
@@ -194,6 +196,12 @@ other `settings.QDRANT` reader, `QdrantConnection.__init__`, never runs (the con
 `__new__`). Zero chunks means no embedding and no insert, as in the fork. The fork's
 create-before-chunking order and its `encode(["ok"])` vector-size probe are a known difference:
 the collection is created after embedding, with the observed vector size.
+
+**Failure document.** `ProgressRecorder` records the latest negative-progress `msg` under its lock into the
+same holder as canonical mode (`canonical.record_failure_message`; one module through the
+`sys.modules["canonical"]` alias), so a failed range writes the canonical section's `fork-failure.v1` document.
+The vision step's `Vision indexing failed: <error>` comes last, after any text the fork's vision chain reported;
+its code stays the original exception's. Go puts the message into the range error (`fork profile: range N-M: <message>: index: …`).
 
 ## Plan mode `fork-plan.v1` (2026-10-05)
 

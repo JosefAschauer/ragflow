@@ -54,6 +54,25 @@ func TestProcessorHelper(t *testing.T) {
 		time.Sleep(time.Minute)
 	case "wait":
 		time.Sleep(time.Minute)
+	case "report", "report-wait":
+		// A failed run's two streams, as files: the failure document cases
+		// carry bytes an environment variable cannot.
+		for _, stream := range []struct {
+			env string
+			out *os.File
+		}{{"VISIONCANONICAL_TEST_STDOUT", os.Stdout}, {"VISIONCANONICAL_TEST_STDERR", os.Stderr}} {
+			if path := os.Getenv(stream.env); path != "" {
+				b, err := os.ReadFile(path)
+				if err != nil {
+					os.Exit(9)
+				}
+				_, _ = stream.out.Write(b)
+			}
+		}
+		if mode == "report-wait" {
+			time.Sleep(time.Minute)
+		}
+		os.Exit(1)
 	case "environment":
 		if os.Getenv("VISIONCANONICAL_PARENT_SECRET") != "" {
 			os.Exit(6)

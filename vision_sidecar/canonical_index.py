@@ -20,7 +20,7 @@ from urllib.parse import quote, urlsplit
 
 from canonical import (BoundaryError, MAX_CHUNKS, MAX_OBJECT_BYTES, MAX_OBJECTS, MAX_OUTPUT, MAX_SOURCE,
                        SideEffectDenied, _constant, _pairs, check_task_pages, fields, finite_tree, identifier, is_epub,
-                       read_source)
+                       read_source, record_failure_message)
 
 SCHEMA = "fork-index.v1"
 PROFILE = "fork-python-v1"
@@ -412,7 +412,8 @@ class ProgressRecorder:
     """The index-mode progress callback. A negative progress is recorded, never
     raised: the fork's own error handling then runs and the original error
     reaches the caller. If the step ends without an exception, the recorded
-    failure still fails the range (check)."""
+    failure still fails the range (check). The latest negative message is
+    recorded for the failure document."""
 
     def __init__(self):
         self.failed = False
@@ -422,6 +423,7 @@ class ProgressRecorder:
         if prog is not None and prog < 0:
             with self._lock:
                 self.failed = True
+                record_failure_message(msg)
 
     def check(self):
         if self.failed:
