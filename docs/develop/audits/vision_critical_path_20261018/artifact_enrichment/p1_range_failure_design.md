@@ -1,6 +1,8 @@
 # P1 design: a range failure carries the fork's message (2026-11-02)
 
-Input: `p1_range_failure_enumeration.md` (codex r1 fixes applied, `f5c47deb0`). This design picks option **(b1)**:
+Input: `p1_range_failure_enumeration.md` (codex r1 fixes applied, `f5c47deb0`). Design reviewed by codex r1
+(gpt-6-astra, SHIP WITH FIXES, #1–#8 verified by the main agent against the code; `review_p1_design_r1.md`), all
+applied below. This design picks option **(b1)**:
 exit ≠ 0, the code on stderr as today, and the fork's message in a framed failure document on stdout.
 
 ## Hard facts (verified this session)
@@ -33,8 +35,10 @@ exit ≠ 0, the code on stderr as today, and the fork's message in a framed fail
 
 ### D1. Channel: a framed failure document on stdout, written only by `main` (option b1)
 
-On a failed canonical or index run that recorded a negative-progress message, `main` writes one JSON object to the
-saved stdout fd, then the stderr code line as today:
+On a failed canonical or index run that recorded a negative-progress message, `main` first writes the stderr code
+line as today. Then, in its own `try/except` that swallows any error, it writes one JSON object to the saved stdout
+fd (r1 #2: a failing document write can never cost the code; Go reads both streams only after exit, so the order
+does not matter to Go):
 
 ```
 {"schema":"fork-failure.v1","progress_msg":"<text>"}
@@ -71,6 +75,10 @@ What (b1) keeps:
 - **No formatting.** The text is exactly what fork code passed. `[ERROR]`, `Page(…)` and the timestamp come from
   `set_progress` in production, and here from the range and the event (D5).
 - **Type.** A non-`str` `msg` is recorded as `str(msg)`. `None` or empty records nothing.
+- **`record_failure_message` is total (r1 #7).** It wraps `str()` and the cut in `try/except Exception`; on any error
+  it records nothing. So recording can never replace `parser_failure` with a `runtime_failure` code.
+- **Lone surrogates (r1 #4).** Python escapes them (`\ud800`). Go's decoder turns them into U+FFFD, which is accepted
+  for a diagnostic text. The pins check the wire bytes and the Go output separately.
 - **Scope.** Plan, enrich, admit, query, answer and validate modes write no failure document. Plan has no -1 path,
   enrich keeps its own Result field, and the others are separate processes.
 
@@ -94,22 +102,32 @@ What (b1) keeps:
 **Go.** `runProcess` reads the document only on a failure with a matched code. It accepts it only if all of these hold:
 
 - stdout is at most 32 KiB;
-- the JSON decodes strictly: one object, exactly the keys `schema` and `progress_msg`, `schema == "fork-failure.v1"`,
-  and no trailing data;
+- the JSON decodes strictly through the package's existing helpers (r1 #3): `inspectJSON` (`json.go:13`: valid
+  UTF-8, valid JSON, valid escapes, no duplicate key), then `exactKeys(data, "schema", "progress_msg")`
+  (`enrich.go:106`), with an exact-case check of both keys, because `encoding/json` matches keys
+  case-insensitively. The schema must be `"fork-failure.v1"` and there must be no trailing data;
 - `progress_msg` is a string of 1 to 2000 runes and at most 8000 bytes after decoding.
 
 Anything else drops the message and keeps the code: fail-closed on the message, never on the code.
 
-**Fit with the event writer.** "Task failed: fork profile: range N-M: " + 2000 runes + ": canonical transport:
-processor failed: <code>" + annotations stays well under 4000 runes / 16384 bytes. The terminal-event writer never
-cuts it.
+**Fit with the event writer (r1 #5).** "Task failed: fork profile: range N-M: " + 2000 runes + ": canonical:
+canonical transport: processor failed: <code>" stays well under 4000 runes / 16384 bytes. Compensation errors
+joined after it (`forkindex/state.go:255-262`, `sidecar.go:284`, one per failed object delete) can push the text
+past the limit. The writer keeps the start, so the message and the code always survive and only the cleanup tail
+can be cut.
 
 ### D5. Go surface: `ProcessError.Message` and the range wrap; terminal event and log only
 
 - `ProcessError` gains `Message string`. `Error()` keeps its current text, so every other consumer stays unchanged.
 - `visioncanonical.FailureMessage(err) string`, by `errors.As`, is the message reader, next to `FailureCode`.
-- `forkrun/runner.go:321-333`: when `FailureMessage(err) != ""`, the range error becomes
-  `fork profile: range %d-%d: <message>: %w` (pages as in the current text). Otherwise it is unchanged.
+- `forkrun/runner.go:321-333`, **both** range-error branches (`:323` canonical, `:331` index): when
+  `FailureMessage(err) != ""`, the range error becomes `fork profile: range %d-%d: <message>: %w` (pages as in the
+  current text). Otherwise it is unchanged. The full chain is `fork profile: range 12-24: <message>: canonical:
+  canonical transport: processor failed: parser_failure`, or `…: index: …` (inner prefixes `runner.go:370`, `:592`;
+  r1 #1).
+- **Lease loss.** `leaseError` (`sidecar.go:470-475`) re-wraps with `%v`, so the `ProcessError` is not reachable and
+  no message is attached. That is correct: the task is left for redelivery, and the next run reports its own
+  failure.
 
 The text then reaches the existing writers unchanged:
 
@@ -132,7 +150,10 @@ outside them.
 - `vision_sidecar/CANONICAL.md`: in the transport paragraph (`:9`), replace "Failures return nonzero without a
   success envelope" with "Failures return nonzero without a success envelope; a canonical or index failure may
   write one `fork-failure.v1` document (the fork's last negative-progress text, at most 2000 characters, cut at the
-  source with `…`)". Add a short "Failure document" paragraph under the canonical and index sections.
+  source with `…`)".
+  - In the same paragraph, amend "Input/output/resource limits are explicit fail-closed limits, never truncation" so
+    that it exempts only this field's marked source cut (r1 #6).
+  - Add a short "Failure document" paragraph under the canonical and index sections.
 - `vision_sidecar/README.md:29` and `:40-46`: stdout on failure is empty or the failure document. The stderr code
   rule is unchanged ("never exception messages" stays true for stderr). The failure document carries fork progress
   text, which can include exception text, as production shows it.
@@ -143,7 +164,8 @@ outside them.
   (`canonical.py` `failure_code`), never other stderr output (`TestProcessFailureReportsOnlyABoundaryCode`). A
   canonical or index failure may add the fork's last negative-progress text through a strict `fork-failure.v1`
   stdout document (≤ 2000 runes); Go carries it into the range error and never reads a code from it
-  (`TestFailureDocument…`)."
+  (`TestFailureDocument…`). Cancellation is re-checked after result validation." The last sentence is the existing
+  clause at `:1031`, kept (r1 #6).
 
 ## Change list (implementer)
 
@@ -177,6 +199,10 @@ outside them.
 | P8 | two negative messages | index | the last one wins |
 | P9 | message of 2001 / 2000 code points, and a 4-byte character at the cut | either | cut to 1999 + `…` / unchanged; valid JSON |
 | P10 | message with `\n`, `\r`, `\x00`, a lone surrogate, and an embedded line `canonical: document_stale` | either | ASCII JSON; stderr code still `parser_failure` |
+| P11 | the result write fails part-way | `main` | no document written after a partial result |
+| P12 | `python3 -B canonical.py` subprocess, index request whose fork reports -1 (pattern of `test_canonical.py:390`) | index via `main` | stdout is the document: single holder through `sys.modules["canonical"]` |
+| P13 | `msg` whose `str()` raises | either | nothing recorded; code `parser_failure` |
+| P14 | the document write raises | `main` | stderr code line still written; exit 1 |
 
 ### Go (`internal/visioncanonical`, `internal/ingestion/forkrun`)
 
@@ -184,10 +210,15 @@ outside them.
 |---|---|---|
 | G1 | exit 1, stdout = valid document, stderr code | `ProcessError{Code, Message}` |
 | G2 | valid document, but stderr has no matching code | bare `ErrProcess`, no message |
-| G3 | stdout: extra key / wrong schema / trailing data / two objects / not JSON / > 32 KiB / message > 2000 runes / > 8000 bytes / empty string / non-string | code kept, message "" |
+| G3 | stdout: extra key / wrong schema / trailing data / two objects / not JSON / > 32 KiB / message > 2000 runes / > 8000 bytes / empty string / non-string / duplicate key / case-variant key (`Progress_Msg`) | code kept, message "" |
+| G3b | lone-surrogate escape in the document | message carries U+FFFD |
+| G10 | the document on stderr, stdout empty (`runProcess` level) | code from the last line if it matches; message "" |
+| G11 | valid document plus timeout / parent cancel / stdout or stderr over the limit | `ctx.Err()` / `ErrLimit`; no message |
+| G12 | message-bearing failure plus failed compensation deletes (`errors.Join`) | terminal text starts with the range, message and code; `FailureMessage` still found |
 | G4 | a message containing `canonical: document_stale` | `FailureCode` = stderr code; `ClassifyEnrichment` path unchanged |
 | G5 | success with stdout result | unchanged (existing pins) |
-| G6 | runner range failure with a message | `fork profile: range 12-24: <msg>: canonical transport: processor failed: parser_failure`; `errors.Is(err, ErrProcess)` |
+| G6a | `Runner.Run`, canonical range failure with a message | `fork profile: range 12-24: <msg>: canonical: canonical transport: processor failed: parser_failure`; `errors.Is(err, ErrProcess)`, `FailureCode`, `FailureMessage` |
+| G6b | `Runner.Run`, index range failure with a message | the same with `index: `; same three checks |
 | G7 | runner range failure without a message | today's text exactly |
 | G8 | `ProcessSidecar.Index` with a message-bearing failure | refusal/backend annotation and `Compensate` as today (existing compensation pin, now with a message) |
 | G9 | `TestProcessFailureReportsOnlyABoundaryCode` | unchanged cases still pass; arbitrary stderr still never reaches `Code` or `Message` |
@@ -195,7 +226,10 @@ outside them.
 ### Shared golden
 
 `vision_sidecar/testdata/fork_failure_document.json`, used by P9/P10 and G1/G3: a list of
-`{message_in, document_bytes, go_message}` cases, read by both sides (memory `feedback_cross_boundary_golden`).
+`{message_code_points, document_bytes, go_message}` cases, read by both sides (memory `feedback_cross_boundary_golden`).
+`message_code_points` is a list of integers, so lone surrogates and control characters are stored losslessly
+(r1 #4). `document_bytes` is the exact ASCII wire text; `go_message` is Go's decoded result (U+FFFD for a
+surrogate).
 
 ### Mutation checks
 
@@ -207,7 +241,10 @@ Each must turn its pin red:
 - `ensure_ascii=False` → P10;
 - read the code from the document → G4;
 - accept unknown keys → G3;
-- do not wrap in the runner → G6.
+- do not wrap in the canonical branch → G6a; do not wrap in the index branch → G6b (separately);
+- write the document before the code line, without its own `try` → P14;
+- decode with plain `json.Unmarshal` (no `inspectJSON`) → the G3 duplicate-key cell;
+- read the document even when no code matched → G2/G10.
 
 ## Verification
 
@@ -219,7 +256,8 @@ Each must turn its pin red:
 - Live, after the operator's deploy window:
   - re-run the A1 OCR case on a throwaway Docling/0 dataset: stux pages 13-24, OCR auto;
   - expect the parsing card's latest event and the ingestor log to show `Task failed: fork profile: range 12-24:
-    Internal server error while chunking: OCR_REVIEW_REQUIRED: automatic language confidence 0.31… below 0.700…`;
+    Internal server error while chunking: OCR_REVIEW_REQUIRED: automatic language confidence 0.31… below 0.700…:
+    canonical: canonical transport: processor failed: parser_failure`;
   - delete the throwaway;
   - log scan `byte drift|traceback|panic`.
 
