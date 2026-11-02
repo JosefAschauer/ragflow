@@ -1578,6 +1578,21 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
        an image as an image chunk (`doc_type_kwd = "image"`) instead of `continue`.
     - Pins: an EPUB fixture with a text-free plate item (1 image), an item with 130 images, a stacked slot of 9 and an
       empty-text section with an image → every image stored as a chunk image; mutants: restore each `continue`/cap.
+  - **Measured reach (2026-11-02, lab P2 enumeration `artifact_enrichment/p2_rc49_enumeration.md` §5/§7):** the
+    vendored (= fork) parser on the 29 lab EPUBs (21 TCM, 8 Psychology, same books as production) drops 1,152 of
+    6,269 image references: text-free items 93 (25 books), 128-per-item cap 525 (3 books), 8-per-slot cap 534
+    (17 books); Mastering Yang Style Taijiquan keeps 48 of 303. Production's 110 EPUBs were parsed 2026-05-09..10-09;
+    the sampled book parsed before the image path (2026-07-05) has no stored image at all, so a re-parse is what
+    brings the drops (and the images) in.
+  - **Solution corrections (codex review r1 of the enumeration, verified):** step 4 must also cover
+    `naive_merge_with_images` (an empty or delimiter-only section gets no paragraph at `rag/nlp/__init__.py:2195-2196`,
+    at any position); step 2's "pixel limit + `concat_img`" is not a bound (`concat_img`/`_stack_images` grow without
+    limit) and JPEG refuses a side above 65,500 px — merged chunk images already reach 62,666 px on Accupressure's
+    Potent Points, so removing the stack cap needs a split rule for tall stacks, not a bigger stack; `image2id`
+    converts only `RGBA`/`P`, so an `LA`/`I;16` chunk image fails the document on a vision run and is dropped
+    otherwise (`rag/utils/base64_image.py:80`, `:108`, `:115-118`; latent on these books); `_load_region_vision_units`
+    skips an image whose `id2image` is None (`rag/svr/task_executor.py:866-868`). The lab design (P2) settles the
+    solution; this entry is updated with it.
   - **Production steps after the fix:** restart (operator OK), then re-parse the EPUB documents that have images
     (list by suffix + `img_id` count before/after; the re-parse also re-runs enrichment).
   - **Lab:** the same vendored code (`vision_sidecar/vendor/deepdoc/parser/epub_parser.py`, `rag/app/naive.py`,
