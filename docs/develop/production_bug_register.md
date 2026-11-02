@@ -1747,6 +1747,17 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     the doc's non-ingestion rows). Check `queue_tasks`/`queue_dataflow` re-parse entries for the same gap. Pins: a
     DONE document with a running enrichment row → its cancel flag set before the rows go. Mutant: drop the call.
   - **Lab:** check whether the Go re-parse cancels the enrichment run.
+  - **Update 2026-11-02 (design reviewed, not implemented):** the gap is at ten re-parse entries, not one, and the
+    proposed single call is not enough (`RedisDB.set` returns False instead of raising, so a failed flag is silent;
+    refusing after the RUNNING stamp would strand a document). Plan: step A `stop_additive_runs_for_reparse` (flags
+    live non-ingestion rows and the enrichment lease holder, refuses on a failed flag, before any mutation) and step B
+    `delete_tasks_for_reparse` at the status route, parse route, chunk_api parse route (before its atomic stamp),
+    both pipeline reruns, `scripts/audit_vision_image_refs.py --requeue`, the connector refresh of an existing
+    document (`file_service` ~614-630 → `connector_service` ~597, no guard), and `reset_document_for_reparse`
+    (chunk-method/pipeline change: wipes the index, deletes no rows). Design
+    `ragflow_p1/docs/develop/audits/prodbug_round4_20261025/design_RC59_62.md` (Codex plan rounds 1-2, APPROVE WITH
+    CHANGES, folded in); invariant 219 reserved. Residual windows recorded there (a worker taking the lease after
+    step B at sites 2/4/5; writes in flight when the flag lands).
 - **RC-60 (code-read 2026-11-02, RC-51 review round 2; production; rare; not fixed):** two races can still recreate
   the residual-VLM decision hash of a deleted document after invariant 216.
   - (1) One hung VLM call (`LLM_TIMEOUT_SECONDS` 600 × `LLM_MAX_RETRIES` 5) can outlast the 1800 s lease;
@@ -1757,10 +1768,12 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     can queue an enrichment that takes the lease and writes after the drop (suspected, timing not traced). Fix: mark
     the document before the purge so the resweep skips it.
   - Both leave orphans only; the post-deploy SCAN of RC-51 removes them once.
-- **RC-61 (observed 2026-11-02 in the fork; tests only):** `test/unit_test/api/db/services/test_task_service_queue_tasks.py`
+- **RC-61 (observed 2026-11-02 in the fork; tests only; FIXED in the fork 2026-11-02 `6c0c276b1`: the stub gained
+  `total_page_number`; both collection orders pass):** `test/unit_test/api/db/services/test_task_service_queue_tasks.py`
   (2 tests) fails whenever it is collected together with `test/unit_test/rag/svr/task_executor_refactor/test_task_handler.py`
   (conftest `_StubPdfParser` has no `total_page_number`); each file passes alone. Fix the stub or isolate it.
-- **RC-62 (code-read 2026-11-02, RC-48 review; production; not fixed):** the document "stop" route counts a failed
+- **RC-62 (code-read 2026-11-02, RC-48 review; production; FIXED in the fork 2026-11-02 `6c0c276b1`, invariant 220,
+  NOT deployed (API restart)):** the document "stop" route counts a failed
   enrichment row as in flight.
   - **Where:** fork `api/apps/restful_apis/document_api.py` (~1634, ~1888): `enrichment_in_flight` is
     `(t.progress or 0) < 1`, so a -1 row counts.
