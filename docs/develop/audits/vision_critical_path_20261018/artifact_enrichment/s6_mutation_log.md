@@ -57,6 +57,7 @@ route (`applyInTx` has one caller).
 | M2 | `TestForkPatchWithoutAnEnrichmentChangeMarksNothing` | service/document |
 | M3 | `TestForkPatchTwiceKeepsOneMarker` (+ carrier pin) | service/document |
 | M4 | `TestUpdateForkDatasetMarksEveryDocumentsEnrichmentDue` (each of the three keys; parsed, unparsed, with/without fork row; other dataset none) | service/dataset |
+| M4 reach | `TestUpdateForkDatasetMarksTheEnrichmentDueOnEveryDatasetShape` (vision off with chunks over an unrecorded collection, vision never configured, vision on with chunks and a recorded collection: the A1 and TCM shapes; the held pass's `applyInTx` is reached for each) | service/dataset |
 | M5 | `TestUpdateForkDatasetWithoutAnEnrichmentChangeMarksNothing` | service/dataset |
 | M6 | `TestEnrichmentMarkerQueuesTheParsedDocument` | forkrun |
 | M7 | `TestEnrichmentMarkerWaitsForTheParse` (each active status: not selected; flipped after the read: left by the lease re-read) | forkrun |
@@ -116,6 +117,7 @@ overlaid on `/sidecar/canonical_enrich.py` (lab, `MARKER` checked) (`pymut.py`).
 | D1 | W-b writes no marker | KILLED: M4, M20c, M24 |
 | D2 | W-b marks unparsed documents only (`progress <= 0`) | KILLED: M4, M20c, M24 |
 | D3 | W-b marks without a key change | KILLED: M5 |
+| D1b, D2b | D1 and D2 against the dataset-shape pin alone | KILLED: M4 reach (all three shapes) |
 | S1 | selection without `NOT EXISTS` | KILLED: M7, M18 |
 | S2 | selection inner-joins `document` | KILLED: M9/M22 (document deleted), M18 |
 | S3 | cursor never kept | KILLED: M18 |
@@ -154,7 +156,7 @@ overlaid on `/sidecar/canonical_enrich.py` (lab, `MARKER` checked) (`pymut.py`).
   ./internal/forksettings/... ./internal/server/...` → rc 0, 43 `ok`, 0 FAIL.
 - Final, same command with `-count=1` at the last code commit: rc 0, 43 `ok`, 0 FAIL (4 packages without tests).
   The S6 pins alone (`-run` over the cells above plus P6, P61a and the classify table, `-v`): 32 top-level tests PASS,
-  0 FAIL.
+  0 FAIL; the M4-reach pin added after them: PASS (3 subtests), `service/dataset` package ok.
 - Build (`build.sh --go` in the builder, output to a scratch `bin` and a scratch copy of the native cache, so the
   lab's `build/bin` and native cache were not touched): ok; `.comment` shows clang 20.1.8 and **LLD 20.1.8**;
   `ragflow_server --api --help` and `--ingestor --help` print their usage, exit 1 (as designed).
@@ -177,4 +179,5 @@ overlaid on `/sidecar/canonical_enrich.py` (lab, `MARKER` checked) (`pymut.py`).
   `production_bug_register.md` (the worktree copy predates RC-46) and was not edited from the worktree.
 - Not verified: the upsert (`ON CONFLICT … DO UPDATE`, `excluded.` columns), the `NOT EXISTS` selection and the keyset
   paging on MySQL (SQLite unit tier only, as S4/S5). Plan cost of a dataset-wide marker set not measured.
-- `forkSweepInterval` became a package variable so M25 can run the purge ticker at 20 ms.
+- `forkSweepInterval` became a package variable so M25 can run the purge ticker at 20 ms; no test in
+  `internal/ingestion/service` calls `t.Parallel()` (grep: 0), so the write cannot race another test.

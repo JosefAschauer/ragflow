@@ -241,3 +241,35 @@ func TestUpdateForkDatasetMarkerPassClearsTheUnreachedDocuments(t *testing.T) {
 		t.Fatalf("rows %+v, messages %d; want d-inherits queued and every marker gone", rows, len(publisher.messages))
 	}
 }
+
+// TestUpdateForkDatasetMarksTheEnrichmentDueOnEveryDatasetShape pins M4's reach
+// beyond the vision-on empty dataset: a vision-off dataset (the A1 shape) and a
+// vision-on dataset with chunks and a recorded collection (the TCM shape) both
+// mark every document when an enrichment key changes.
+func TestUpdateForkDatasetMarksTheEnrichmentDueOnEveryDatasetShape(t *testing.T) {
+	cases := map[string]func(t *testing.T) (*DatasetService, *gorm.DB){
+		"vision off, chunks": func(t *testing.T) (*DatasetService, *gorm.DB) {
+			svc, db, _ := visionFixture(t, visionStored(t, map[string]any{"enable_vision_rag": false}), 5, map[string]string{}, perDatasetVision)
+			return svc, db
+		},
+		"vision off, never vision": func(t *testing.T) (*DatasetService, *gorm.DB) {
+			svc, db, _ := visionFixture(t, visionStored(t, map[string]any{"enable_vision_rag": false, "vision_retrieval_id": absentKey,
+				"tenant_vision_retrieval_id": absentKey}), 0, nil)
+			return svc, db
+		},
+		"vision on, chunks, recorded collection": func(t *testing.T) (*DatasetService, *gorm.DB) {
+			svc, db, _ := visionFixture(t, visionStored(t, nil), 5, visionRecord(nil), perDatasetVision)
+			return svc, db
+		},
+	}
+	for name, setup := range cases {
+		t.Run(name, func(t *testing.T) {
+			svc, db := setup(t)
+			markerDocs(t, db, "d-1", "d-2")
+			updateDataset(t, svc, `{"artifact_enrichment_enabled":true,"artifact_enrichment_vlm_model":"tm-vlm"}`)
+			if markers := datasetMarkers(t, db); len(markers) != 2 || markers["d-1"].ID == "" || markers["d-2"].ID == "" {
+				t.Fatalf("markers %v; want d-1 and d-2", markers)
+			}
+		})
+	}
+}
