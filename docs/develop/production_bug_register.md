@@ -1668,6 +1668,43 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   lacks `AUTH_API`, possibly more), and without `--noconftest` the directory conftest exits on a missing
   `ZHIPU_AI_API_KEY`. The PUT/PATCH chat route tests in it protect nothing. Candidate for the test-drift sweep (with
   the 10 `test_doc_sdk_routes_unit.py` failures and the 4 `test_chunk_app` files noted in handover r9).
+- **RC-57 (observed 2026-11-02 in production, read-only, and in the lab enrichment acceptance A1; production; not
+  fixed):** "Artifact grouping" (`artifact_enrichment_enabled`) on a dataset without element grouping does nothing,
+  stamps the document as enriched and reports success.
+  - **Where:** `rag/svr/task_executor_refactor/artifact_enrichment.py` `enrichment_ungrouped_by_config` (~93-116,
+    `chunk_token_num != 0` or a child delimiter → ungrouped) and `load_ordered_chunks_for_enrichment` (~155, returns
+    `[]`); the handler then stamps the version and writes "Artifact enrichment: 0 chunks … 0 groups"
+    (`task_handler.py` ~903-914). Reading-order ordinals exist only on the Docling path (`rag/nlp/__init__.py`
+    ~1019-1029, ~1144-1159), so DeepDOC documents at `chunk_token_num 0` load but are all "unplaced". UI:
+    `web/src/pages/dataset/setting/python/configuration/common-item.tsx` `ArtifactEnrichmentToggle` (~1469) and the VLM
+    picker (~1600) have no gate or warning; only the separate "Element grouping" switch (~1555) sets
+    `chunk_token_num 0`, and only it warns about Docling. Same code vendored under `vision_sidecar/vendor/`.
+  - **Effect:** the toggle's tooltip promises figure/caption and table grouping; with the default 512-token chunks it
+    never groups anything, the residual-VLM lane never sees a candidate (the configured VLM model is never used), and
+    the stamp makes every later sweep skip the document as done. Nothing in the UI, the task message or the log says
+    why.
+  - **Evidence:** production read-only probe 2026-11-02: TCM, Psychology and music have `artifact_enrichment_enabled`
+    true and a VLM model, dataset and every document at `chunk_token_num 512` with Docling (music also DeepDOC); all
+    263 `artifact_enrichment` tasks of the three datasets ended progress 1 with "0 chunks … 0 groups". Only "TCM Test"
+    (`chunk_token_num` 0/1) formed groups (e.g. 28,608 chunks → 6,177 groups). Lab A1
+    (`audits/vision_critical_path_20261018/artifact_enrichment/acceptance/`): 512 → 0 chunks; DeepDOC at 0 → all
+    chunks unplaced, 0 groups; both stamped.
+  - **Solution:**
+    1. UI: show the enrichment toggle's warning when element grouping is off or the layout is not Docling ("grouping
+       needs Element grouping and Docling; with the current settings nothing will be grouped"), and the same under the
+       VLM picker.
+    2. Handler: when the loader is ungrouped by config, end the task message with the cause ("ungrouped:
+       chunk_token_num 512 / no reading-order ordinals") and log it once per document at info, so the task list shows
+       why. Keep the stamp (re-running would change nothing until the config changes, and a config change re-sweeps).
+    3. Dataset update API: no refusal (an existing dataset may be switched to grouping later), but return the warning.
+    - Pins: toggle on with `chunk_token_num 512` → warning rendered; Element grouping on + Docling → no warning;
+      handler at 512 → message names the cause, stamp written; at 0 + DeepDOC → message says "no reading-order
+      ordinals". Mutant: drop the cause from the message.
+  - **Production steps after the fix:** restart and web build; no data change. The operator decides per dataset
+    whether to switch TCM/Psychology/music to element grouping, which means a re-parse (chunk size changes).
+  - **Lab:** same behaviour (vendored code unchanged); the lab TCM copy is a faithful 512/Docling copy, so the A2/A3
+    VLM sample and the TCM backfill would make no calls and form no groups under the current config. Not fixed in the
+    lab yet.
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create

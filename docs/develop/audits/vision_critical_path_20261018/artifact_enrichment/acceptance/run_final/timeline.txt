@@ -1,0 +1,11 @@
+2026-11-02T08:21:16Z parse start
+2026-11-02T08:27:33Z rows terminal
+2026-11-02T08:28:48Z toggle false put
+2026-11-02T08:28:48Z toggle false markers cleared=0
+2026-11-02T08:28:48Z toggle true put
+2026-11-02T08:28:49Z toggle true markers cleared=0
+2026-11-02T08:29:07Z toggle false put
+2026-11-02T08:30:28Z toggle false markers cleared=0
+2026-11-02T08:30:28Z toggle true put
+2026-11-02T08:31:29Z toggle true markers cleared=0
+2026-11-02T08:33:15Z rows terminal
