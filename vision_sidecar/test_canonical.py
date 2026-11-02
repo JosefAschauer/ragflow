@@ -686,6 +686,17 @@ if mode == "document_raises":
         raise RuntimeError("document write failed")
     canonical.failure_document = broken
     mode = "callback"
+if mode == "write_raises":
+    # The document is built; the stdout stream it is written to fails.
+    class Broken:
+        def __enter__(self):
+            return self
+        def __exit__(self, *args):
+            return False
+        def write(self, data):
+            raise OSError("pipe closed")
+    os.fdopen = lambda fd, *args, **kwargs: Broken()
+    mode = "callback"
 raise SystemExit(canonical.main())
 """
 
@@ -854,8 +865,9 @@ class FailureDocumentTests(unittest.TestCase):
         self.assertEqual(c.FAILURE_MESSAGE, "404")
 
     def test_a_failing_document_write_keeps_the_code(self):
-        # P14.
+        # P14: building the document fails, and writing the built document fails.
         self.assertEqual(self.canonical_main("document_raises", "lost"), (1, b"", b"canonical: parser_failure\n"))
+        self.assertEqual(self.canonical_main("write_raises", "lost"), (1, b"", b"canonical: parser_failure\n"))
 
 
 def ci_recorder():

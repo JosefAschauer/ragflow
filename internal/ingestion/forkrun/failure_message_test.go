@@ -198,3 +198,46 @@ func TestIndexCompensatesAMessageBearingFailure(t *testing.T) {
 		})
 	}
 }
+
+// TestIndexBackendFailureKeepsTheForksMessage pins G8's backend cell: a
+// message-bearing failure after a gateway backend failure (the vision settings
+// gate's exists check fails) keeps the code and the message, carries the
+// backend text as context, and wrote nothing to Qdrant.
+func TestIndexBackendFailureKeepsTheForksMessage(t *testing.T) {
+	executable, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	quantNone := visionSettings().Map()
+	quantNone["vision_quantization"] = "none"
+	q := &recordingQdrant{upserted: make(chan struct{})}
+	existsFront := existsServer(t, func() (int, bool) { return http.StatusInternalServerError, false })
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/exists") {
+			existsFront.Config.Handler.ServeHTTP(w, r)
+			return
+		}
+		q.ServeHTTP(w, r)
+	}))
+	t.Cleanup(upstream.Close)
+	request, attempt := visionIndexInputs("t1")
+	attempt.Vision.Settings = quantNone
+	attempt.Vision.Recorded = func(context.Context) (map[string]string, error) { return nil, nil }
+	attempt.Vision.Record = func(context.Context, map[string]string) error { return nil }
+	sidecar := leaseSidecar(t, newMemLocks(), upstream.URL, executable, time.Second)
+	sidecar.Command = visioncanonical.Command{Executable: executable, Args: []string{"-test.run=^TestForkIndexSettingsHelperProcess$"},
+		Env: []string{"FORKRUN_INDEX_HELPER=settings-message"}}
+	sidecar.LockTTL, sidecar.LockRenewEvery = time.Minute, 20*time.Second
+	_, err = sidecar.Index(context.Background(), request, attempt)
+	if visioncanonical.FailureCode(err) != "parser_failure" || visioncanonical.FailureMessage(err) != "Insert chunk error: "+forkMessage {
+		t.Fatalf("Index error = %v; want the code and the fork's message", err)
+	}
+	if !strings.HasPrefix(err.Error(), "canonical transport: processor failed: parser_failure (after gateway backend failure: ") {
+		t.Fatalf("Index error = %q; want the sidecar's failure first and the backend text as context", err.Error())
+	}
+	for _, path := range q.snapshot() {
+		if strings.HasPrefix(path, "PUT ") {
+			t.Fatalf("a failed settings check reached Qdrant: %v", q.snapshot())
+		}
+	}
+}

@@ -40,3 +40,15 @@ pytest subtests of `test_the_golden_documents`).
 | `ProgressRecorder.progress` skips the record | P5-P8, P12 | `FailureMessageTests::test_insert_reports_then_raises`, `::test_insert_reports_then_returns`, `::test_vision_failure_keeps_its_code_and_carries_the_message`, `::test_the_last_negative_message_wins`, `test_index_mode_records_into_the_main_modules_holder`, golden subtests (path `index`); 13 failed |
 
 All files were restored after each run; `git status` showed only the untracked `.codegraph/` index afterwards.
+
+## Review r1 follow-up (main agent, 2026-11-02)
+
+Codex diff review r1 (`review_p1_diff_r1.md`, SHIP WITH FIXES) found two Low pin gaps; both closed.
+
+| Mutation | Pin | Observed |
+|---|---|---|
+| `main`: build the document guarded, but write it unguarded **before** the code line | `FailureDocumentTests::test_a_failing_document_write_keeps_the_code` (new `write_raises` case) | red: `(1, b'', b'') != (1, b'', b'canonical: parser_failure\n')`. The `document_raises` case alone stays green under this mutation, so the new case is the one that bites. |
+| `sidecar.go` backend annotation `%w` → `%v` | `TestIndexBackendFailureKeepsTheForksMessage` (new, G8 backend cell) | red: `Index error = canonical transport: processor failed: parser_failure (after gateway backend failure: vision settings check failed: …); want the code and the fork's message` |
+
+Both files were restored from copies; `git diff --stat` was empty for each afterwards.
+Re-run after restore: `visioncanonical` ok, `ingestion/forkrun` ok (offline builder wrapper), `test_canonical.py -k FailureDocument` 10 passed.
