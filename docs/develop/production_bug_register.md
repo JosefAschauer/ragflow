@@ -1735,7 +1735,8 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     check on dataset save that the picked VLM resolves and answers (fork has none).
   - **Lab:** the lab copy points at the TCM chat model instead (operator 2026-11-02); the old id is not registered in
     the lab.
-- **RC-59 (code-read 2026-11-02, RC-51 review; production; not fixed):** a re-parse of a DONE document does not
+- **RC-59 (code-read 2026-11-02, RC-51 review; production; FIXED in the fork 2026-11-02 `4b2162eaa` + `0aae6943f`,
+  invariant 219, NOT deployed (API restart); ten re-parse entries, design `design_RC59_62.md`; Codex 2 rounds):** a re-parse of a DONE document does not
   cancel a running artifact enrichment.
   - **Where:** fork `api/apps/restful_apis/document_api.py` re-parse `_run_sync` (~1763-1783): the guard refuses only
     RUNNING/SCHEDULE and FAIL/CANCEL with tasks; for DONE it deletes every task row (`TaskService.filter_delete`), the
@@ -1815,7 +1816,28 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     `test_doc_sdk_routes_unit.py` imports again, `test_parse_branches` and the two other chunk_api parse tests reach
     RC-59's step A (invariant 219), which at `chunk_api.parse` runs before the RUNNING stamp. Their
     `document_service` stub must then provide `stop_additive_runs_for_reparse` and `delete_tasks_for_reparse`, or the
-    tests read and write the container's Redis, which is production.
+    tests read and write the container's Redis, which is production. `chunk_api` no longer imports `TaskService`
+    (its bare delete became step B), so those tests' `module.TaskService.filter_delete` patches must move to the
+    step-B helper.
+- **RC-67 (code-read 2026-11-02, RC-59 code review r2; production; latent, narrow):** one document PATCH that both
+  needs a re-parse and changes an enrichment key runs `trigger_enrichment_backfill_on_config_change`
+  (`api/apps/restful_apis/document_api.py` ~380) after RC-59's step A and before `reset_document_for_reparse`.
+  - **Effect:** the document is still DONE, so the trigger can queue an enrichment row that step A never flagged.
+    The reset then wipes the indexes under that row. The user's later parse flags it if it is still live, but a run
+    that already finished may have written artifacts against chunks that are gone. Reach: no GUI path writes a
+    per-doc enrichment override; `parser_config_reset_keys` or a raw API PATCH can.
+  - **Solution:** skip the backfill trigger when `reparse_needed`; the following parse enriches the new content.
+- **RC-68 (code-read 2026-11-02, RC-59 code review r2; production; pre-existing):** poll-window connectors (RSS and
+  others) advance `poll_range_start/end` to `max_update` in `increase_docs` (`api/db/services/connector_service.py`
+  ~515-521) even when the batch had per-file errors. A refused or failed refresh is then not delivered again until
+  the source changes or a full reindex runs. Blob connectors (S3/R2/OCI/GCS) re-fetch by fingerprint and do retry.
+  - **Solution:** do not advance the poll window past a batch with per-file errors, or record the refused ids for
+    the next sync.
+- **RC-69 (code-read 2026-11-02, RC-59 code review r2; production; accepted residual, RC-60 class):** on the
+  connector path (no step B) and between step B and `task_service.queue_tasks` (~749) on the route paths, a run that
+  takes the enrichment lease after step A is not flagged again before `queue_tasks` deletes the rows. The DONE check
+  under the lock (`task_handler.py` ~741) stops it once the document is RUNNING; the remaining window is recorded
+  with RC-60.
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
