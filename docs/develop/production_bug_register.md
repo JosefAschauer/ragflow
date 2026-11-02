@@ -1799,6 +1799,23 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   ingestion run still settling is orphaned (ingestion rows are not cancelled there).
   - **Solution:** the same guard as `document_api.py` `_run_sync` (RUNNING/SCHEDULE, or FAIL/CANCEL with rows →
     refuse). Pin per state.
+- **RC-66 (observed 2026-11-02 in the fork, RC-59 test-reach probe; tests only; not fixed):** four
+  `test/testcases/**/*_unit.py` files fail when run alone with `--noconftest` (stub drift: their module stubs lack names
+  the fork code now imports):
+  - `test_http_api/test_file_management_within_dataset/test_doc_sdk_routes_unit.py` (10 of 15 fail):
+    `validate_dataset_embedding_models` (knowledgebase_service stub), `reparse_blocked` (document_api_service stub),
+    one `assert 102 == 0`. Not in the gate.
+  - `test_http_api/test_session_management/test_session_sdk_routes_unit.py` (9 of 39 fail alone):
+    `_LLMType` has no `VISION_RERANK`. It is in the gate's run at line ~1700 together with three other files.
+  - `test_web_api/test_agent_app/test_agents_webhook_unit.py` (17 of 17): `AUTH_JWT` from `api.apps`.
+  - `test_web_api/test_connector_app/test_connector_routes_unit.py` (7 of 7): `ConnectorAuthorizationError` from
+    `connector_service`. Its basename equals `restful_api/test_connector_routes_unit.py`, so the two cannot be collected
+    in one process ("import file mismatch").
+  - **Solution:** add the missing names to each stub; rename one connector test file. **Trap:** once
+    `test_doc_sdk_routes_unit.py` imports again, `test_parse_branches` and the two other chunk_api parse tests reach
+    RC-59's step A (invariant 219), which at `chunk_api.parse` runs before the RUNNING stamp. Their
+    `document_service` stub must then provide `stop_additive_runs_for_reparse` and `delete_tasks_for_reparse`, or the
+    tests read and write the container's Redis, which is production.
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
