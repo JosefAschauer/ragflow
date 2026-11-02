@@ -270,6 +270,25 @@ COMPLETED with 3 region points = the 3 chunks carrying `img_id`, and retrieval r
 (`vision_scope: region`). Datasets, points, vision collections and the temporary token deleted (22 PASS, 0 FAIL).
 `use_raptor`/`use_graphrag` true on create is the fork's default and not a parse gate (indexing is started by hand).
 
+**Artifact enrichment S1–S6 merged and deployed 2026-11-02 00:26 UTC** (merge `7a03d8884` of `feat/lab-enrichment`;
+designs, reviews and logs in `audits/vision_critical_path_20261018/artifact_enrichment/`). The plan refusal
+`artifact_enrichment` is gone; the parse's follow-up runs as an `artifact_enrichment` ledger row through
+`fork-enrich.v1`. S6 (operator 2026-11-01: F6 marker before the merge, both writers): a durable per-document
+"enrichment due" marker (`task_type artifact_enrichment_backfill`) written in the config transaction by the document
+PATCH and by a dataset update that changes an enrichment key (the lab had no dataset-level backfill at all; the fork
+covers it with its settle re-sweep); an ingestor marker pass in its own goroutine plans pending markers under the run
+lease; the synchronous PATCH backfill and `startForkEnrichmentBackfill` are deleted (F9 gone); the VLM call cap counts
+real model calls only (peer report from the prod-fixes session, fork `4bc50dfe7`). Reviews: S6 design codex r1+r2,
+diff r1 SHIP WITH FIXES (Medium: attempts counted from a pre-lease snapshot, fixed `85b3ff2d7`, pin M13a mutant
+killed) and r2 SHIP (Lows fixed `5b4f519b9`). Main agent re-ran the Go set (ingestion/service/forksettings/server) 43
+ok, 0 FAIL. Deploy: 0 active ingestion (COMPLETED 120 / FAILED 9 / STOPPED 2) checked before the merge; backup
+`ragflow-go-lab/backups/ragflow_go_20261102_pre_enrichment.sql.gz`; previous binary `build/bin/ragflow_server.3dd3e.bak`;
+new `9f894dacc39d…` (LLD 20.1.8, help per mode in the app image); one `--migrate` (adds only
+`fork_enrichment_decision` and `document.artifact_enrichment_version`); api/ingestor/admin recreated; smoke TCM 10.2 s,
+Psychology 3.5 s, music 1.6 s, HTTP 200, 30 chunks each; log scan 0. Not verified: the S4–S6 SQL on MySQL (A1 runs it),
+any real `fork-enrich.v1` run. `rebase-invariant-verifier` exists only in ragflow_p1's agents and was not run; the
+diff review checked the rebase prompt's S6 pins exist. Next: `handover_r52_enrichment_acceptance.md`.
+
 **EPUB ingestion deployed 2026-10-30 16:11 UTC** (merge `80c81b6a5` of `lab/epub`; enumeration, design and reviews in
 `audits/vision_critical_path_20261018/nonpdf_ingestion/`: enumeration r1 READY WITH FIXES, design r1 SHIP WITH FIXES,
 diff r1 SHIP with no findings; record `impl.md`, every pin mutation-checked incl. three vendored-fork mutants). A naive
