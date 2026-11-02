@@ -1440,6 +1440,14 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   task meets the dead run's per-document lock (`timeout=1800`, `task_handler.py:707-709`) and ends at -1 with
   "another run holds this doc". That reason is false: nothing holds it.
   - Fix: an honest skip reason (lease left by a dead run), or a lease owner check.
+  - **Fixed in the fork (2026-11-02), not deployed:** fork `e56a3e697`, invariant 215, together with RC-43 (stage
+    progress 0.10/0.20/0.60/0.90 and a 30 s heartbeat on the task row). RC-44 took the honest-reason option: the
+    lease value is `"<task id>:<uuid>"` and a failed acquire names the holder and its TTL. A lease keyed by the task
+    id alone was rejected in review: `queue_product` retries XADD, so one task id can be delivered twice while the
+    first run is live, and a shared token lets the duplicate delete the live lease (invariant 156d).
+  - **Follow-up (not done):** an evidence-based takeover of a dead run's lease (same consumer with another boot time,
+    or a dead consumer heartbeat, plus an atomic compare-and-delete on the full old value), so a redelivery after a
+    restart need not wait up to 30 min. Only if that wait matters.
 - **RC-45 (found 2026-10-30, RC-41 verification; both; pre-existing; fork fixed, not deployed):** `DocumentService._sync_progress`
   counts a per-document RAPTOR (non-ingestion) -1 row as `bad`. A document whose ingestion rows are all 1.0 then ends
   FAIL, and `_purge_document_chunks` wipes its parsed chunks.
