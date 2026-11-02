@@ -1,0 +1,10 @@
+  PASS upload pdf+epub
+  PASS ingest code 0
+  07:55:54 dd9908be3261474a96fed79c04c7eee5 ingestion RUNNING
+  08:03:07 dd9908be3261474a96fed79c04c7eee5 ingestion COMPLETED
+  PASS dd9908be3261474a96fed79c04c7eee5 ingestion COMPLETED
+  08:03:07 345ebf6d1827402bab2f70918a5d165b ingestion COMPLETED
+  PASS 345ebf6d1827402bab2f70918a5d165b ingestion COMPLETED
+  08:03:53 dd9908be3261474a96fed79c04c7eee5 enrichment row progress 1
+  08:03:53 345ebf6d1827402bab2f70918a5d165b enrichment row progress 1
+== parse: 4 PASS, 0 FAIL

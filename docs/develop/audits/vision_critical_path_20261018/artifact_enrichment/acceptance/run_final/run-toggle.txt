@@ -1,0 +1,19 @@
+  PASS PUT enabled=false code 0
+  markers right after PUT: 2
+id	doc_id	progress	retry_count	chunk_ids	update_date
+c431fd7786c33767	45d9d2a2fd9d4a72a52d91a0bfe40231	0	0	{"revision":"add77959c54c4c1a8e60523a6306348c"}	2026-11-02 08:29:07.000
+778d8bbaa8962f1f	f2afc5c4daa54ec0897072838418127d	0	0	{"revision":"eade78dd50a14b8f86abfe396b0508e5"}	2026-11-02 08:29:07.000
+  PASS toggle false: one marker per document (2)
+  PASS toggle false: markers cleared by the pass
+  PASS toggle false: no new enrichment row
+  stamps: pdf=7 epub=7
+  PASS PUT enabled=true code 0
+  markers right after PUT: 2
+id	doc_id	progress	retry_count	chunk_ids	update_date
+c431fd7786c33767	45d9d2a2fd9d4a72a52d91a0bfe40231	0	0	{"revision":"321c4e786cd1450fa277e1feee3021cd"}	2026-11-02 08:30:28.000
+778d8bbaa8962f1f	f2afc5c4daa54ec0897072838418127d	0	0	{"revision":"da2e85bb845f42be96a61553049e3655"}	2026-11-02 08:30:28.000
+  PASS toggle true: one marker per document (2)
+  PASS toggle true: markers cleared by the pass
+  PASS toggle true: no new enrichment row
+  stamps: pdf=7 epub=7
+== toggle: 8 PASS, 0 FAIL

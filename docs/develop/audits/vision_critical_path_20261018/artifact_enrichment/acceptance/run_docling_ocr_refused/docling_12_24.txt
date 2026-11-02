@@ -1,0 +1,53 @@
+/lab-python/lib/python3.13/site-packages/xgboost/compat.py:105: UserWarning: pkg_resources is deprecated as an API. See https://setuptools.pypa.io/en/latest/pkg_resources.html. The pkg_resources package is slated for removal as early as 2025-11-30. Refrain from using this package or pin to Setuptools<81.
+  import pkg_resources
+CB 0.1 Start to parse.
+Traceback (most recent call last):
+  File "/w/docling_check.py", line 20, in <module>
+    res = naive.chunk("stux_p138-161.pdf", binary=data, from_page=f, to_page=t, lang="English", callback=cb,
+                      parser_config={"chunk_token_num": 0, "children_delimiter": "", "layout_recognize": "Docling",
+                                     "delimiter": "\n", "artifact_enrichment_enabled": True})
+  File "/sidecar/vendor/rag/app/naive.py", line 1282, in chunk
+    sections, tables, pdf_parser = parser(
+                                   ~~~~~~^
+        filename=filename,
+        ^^^^^^^^^^^^^^^^^^
+    ...<11 lines>...
+        **kwargs,
+        ^^^^^^^^^
+    )
+    ^
+  File "/sidecar/vendor/rag/app/naive.py", line 311, in by_docling
+    sections, tables = pdf_parser.parse_pdf(
+                       ~~~~~~~~~~~~~~~~~~~~^
+        filepath=filename,
+        ^^^^^^^^^^^^^^^^^^
+    ...<9 lines>...
+        ocr_config=parser_config.get("ocr"),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "<@beartype(deepdoc.parser.docling_parser.DoclingParser.parse_pdf) at 0x7f07f7d667a0>", line 257, in parse_pdf
+  File "/sidecar/vendor/deepdoc/parser/docling_parser.py", line 1396, in parse_pdf
+    ocr_resolution = resolve_ocr_language(
+        pdf_path=effective_path,
+    ...<4 lines>...
+        to_page=to_page,
+    )
+  File "<@beartype(deepdoc.parser.ocr_language.resolve_ocr_language) at 0x7f07f7e73b00>", line 135, in resolve_ocr_language
+  File "/sidecar/vendor/deepdoc/parser/ocr_language.py", line 652, in resolve_ocr_language
+    text_language, text_language_confidence = _classify_language(
+                                              ~~~~~~~~~~~~~~~~~~^
+        native_text,
+        ^^^^^^^^^^^^
+        text_script,
+        ^^^^^^^^^^^^
+        hint,
+        ^^^^^
+    )
+    ^
+  File "<@beartype(deepdoc.parser.ocr_language._classify_language) at 0x7f07f7e72c00>", line 71, in _classify_language
+  File "/sidecar/vendor/deepdoc/parser/ocr_language.py", line 343, in _classify_language
+    raise OcrLanguageReviewRequired(
+    ...<3 lines>...
+    )
+deepdoc.parser.ocr_language.OcrLanguageReviewRequired: OCR_REVIEW_REQUIRED: automatic language confidence 0.314 is below 0.700; select a per-document OCR language.

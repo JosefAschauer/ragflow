@@ -1,0 +1,14 @@
+  FAIL delete PDF code 0 ({"message":"deleted successfully"})
+  PASS PDF delete: 0 points (groups+members), 0 enrichment rows, 0 inventory rows
+  PASS PDF delete: panel objects gone
+  PASS re-parse EPUB code 0
+  version right after re-parse request:  (was 7)
+  08:31:48 45d9d2a2fd9d4a72a52d91a0bfe40231 ingestion RUNNING
+  08:34:19 45d9d2a2fd9d4a72a52d91a0bfe40231 ingestion COMPLETED
+  PASS EPUB re-parse COMPLETED
+  08:34:54 45d9d2a2fd9d4a72a52d91a0bfe40231 enrichment row progress 1
+beea09d3b299fafe43b6a1d4128bb28e	1	0	Artifact enrichment: 447 chunks (447 unplaced  no reading-order ordinals), 0 groups (0 VLM-formed), 0 vision + 0 ordinary GROUP points; 0 stale GROUP points GC	{"generation":"1960b4877f8f428cafeb98a55fe2084b","settings_generation":2,"expected_version":"7","vlm_m
+  PASS EPUB re-parse: new generation
+  PASS EPUB re-parse: one row, generation = new pipeline_log_id, progress 1
+  PASS EPUB re-stamped
+== delete_reparse: 7 PASS, 1 FAIL

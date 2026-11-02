@@ -1,0 +1,1 @@
+da0fdfcfcc5673e88f184208dc22c5c6	1	0	Artifact enrichment: 447 chunks (447 unplaced — no reading-order ordinals), 0 groups (0 VLM-formed), 0 vision + 0 ordinary GROUP points; 0 stale GROUP points GC	{"generation":"1dc0a0ae571d40f8b46fa6c1f8260a93","settings_generation":0,"expected_version":"7","vlm_model":"","vision_for_doc":false,"published":true}

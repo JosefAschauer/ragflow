@@ -1,0 +1,7 @@
+  PASS upload pdf+epub
+  PASS ingest code 0
+  08:13:32 f1a6074934f34518b0da3af0f20b97be ingestion RUNNING
+  08:18:13 f1a6074934f34518b0da3af0f20b97be ingestion FAILED
+  FAIL f1a6074934f34518b0da3af0f20b97be ingestion COMPLETED (FAILED)
+  08:18:13 6d639f5fc7374c8b9b64267fc9071e4c ingestion COMPLETED
+  PASS 6d639f5fc7374c8b9b64267fc9071e4c ingestion COMPLETED

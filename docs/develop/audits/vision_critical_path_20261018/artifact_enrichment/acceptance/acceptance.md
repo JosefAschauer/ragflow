@@ -43,7 +43,7 @@ runs used other configs and show that gate; the third shows the OCR refusal; the
 
 ## Acceptance run (dataset A, vision off)
 
-Parse 08:21:16 → both COMPLETED 08:26:47 → enrichment rows terminal 08:27:33 (`check-final.log`).
+Parse 08:21:16 → both COMPLETED 08:26:47 → enrichment rows terminal 08:27:33 (`check-final.txt`).
 
 - PDF: one row, progress 1, `generation` = `ingestion_task.pipeline_log_id`, `vlm_model` "", `vision_for_doc` false,
   stamp `7` = `expected_version`. "132 chunks (0 unplaced), 34 groups (0 VLM-formed), 0 vision + 34 ordinary GROUP
@@ -60,7 +60,7 @@ Parse 08:21:16 → both COMPLETED 08:26:47 → enrichment rows terminal 08:27:33
   `artifact_enrichment_backfill` marker per document (2; the second PUT re-armed the same ids with a new revision),
   the marker pass cleared them (81 s and 61 s after the PUT, 30 s ticker; `timeline.txt`), no enrichment row was created, stamps unchanged. The first
   attempt was refused by the lab rule `fork_vision_settings_null` (`vision_quantization`, `vision_adaptive_scope`
-  unset on a dataset created through the API; `toggle-refused.log`); the passing run sends them with the fork
+  unset on a dataset created through the API; `toggle-refused.txt`); the passing run sends them with the fork
   defaults (`none`, false) in the same request.
 - Delete the PDF: 0 points of the document (groups and members), 0 enrichment rows, 0 inventory rows, 0 of the 34
   panel objects left.
@@ -116,7 +116,7 @@ writes no `canonical: <code>` line other than that one.
 6. Script notes: the document DELETE route answers `{"message": …}` without `code` (the check expected `code 0`; the
    effects were verified). A detached check of the OCR-refused run ran late against the final dataset's state after
    the PDF delete and overwrote the PDF's group/member/row files with empty results; those files were removed, the
-   original check output is `run_final/check-final.log`, and the pair/MinIO/retrieval/point files were written by
+   original check output is `run_final/check-final.txt`, and the pair/MinIO/retrieval/point files were written by
    separate commands before the delete. The committed point and retrieval dumps were trimmed to ids, keys and
    60-character snippets (no book text).
 

@@ -1,0 +1,14 @@
+  stored keys: {"artifact_enrichment_enabled":true,"artifact_enrichment_vlm_model":null,"artifact_heading_prefix_enabled":null,"enable_vision_rag":true,"toc_extraction":false,"auto_keywords":0,"auto_questions":0,"raptor":false,"graphrag":false}
+  mysql: NULL	true
+  08:35:06 2d27e04b664547d99ec83c00125a5db8 ingestion RUNNING
+  08:38:57 2d27e04b664547d99ec83c00125a5db8 ingestion COMPLETED
+  PASS B ingestion COMPLETED
+  08:39:47 2d27e04b664547d99ec83c00125a5db8 enrichment row progress 1
+ffce9f6db9836c17114914c43bb28385	1	0	Artifact enrichment: 132 chunks (0 unplaced  no reading-order ordinals), 34 groups (0 VLM-formed), 2 vision + 32 ordinary GROUP points; 0 stale GROUP points GC	{"generation":"eaf95c1cb8bb41e8b04af62db8dabd50","settings_generation":0,"expected_version":"7","vlm_model":"","vision_for_doc":true,"published":true}
+  PASS B row progress 1, vision_for_doc true
+id	begin_at	create_date	update_date
+ffce9f6db9836c17114914c43bb28385	2026-11-02 08:38:54.558	2026-11-02 08:38:54.000	2026-11-02 08:39:44.000
+  vision groups=2 text groups=32 twins=0
+  PASS B vision groups > 0
+  PASS B no text twin of a vision group
+== vision: 4 PASS, 0 FAIL

@@ -1,0 +1,13 @@
+  FAIL PUT enabled=false code 0 ({"code":102,"message":"vision settings cannot change while vision_quantization, vision_adaptive_scope is null or unset on the dataset: a document's own value would decide its runs; set these keys explicitly first, in this request or before it (lab refusal fork_vision_settings_null)"})
+  markers right after PUT: 0
+  FAIL toggle false: one marker per document (2) (0)
+  PASS toggle false: markers cleared by the pass
+  PASS toggle false: no new enrichment row
+  stamps: pdf=7 epub=7
+  PASS PUT enabled=true code 0
+  markers right after PUT: 0
+  FAIL toggle true: one marker per document (2) (0)
+  PASS toggle true: markers cleared by the pass
+  PASS toggle true: no new enrichment row
+  stamps: pdf=7 epub=7
+== toggle: 5 PASS, 3 FAIL

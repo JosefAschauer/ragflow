@@ -1,0 +1,4 @@
+  stored keys: {"artifact_enrichment_enabled":true,"artifact_enrichment_vlm_model":null,"artifact_heading_prefix_enabled":null,"enable_vision_rag":false,"toc_extraction":false,"auto_keywords":0,"auto_questions":0,"raptor":false,"graphrag":false}
+  mysql: NULL	true
+  dataset A 251d8842db5540ff9b9d1949babeda85
+== setup: 0 PASS, 0 FAIL

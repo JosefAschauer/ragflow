@@ -1,0 +1,1 @@
+64eef1c920338fe87d69fcdda9437c2f	1	0	Artifact enrichment: 0 chunks (0 unplaced — no reading-order ordinals), 0 groups (0 VLM-formed), 0 vision + 0 ordinary GROUP points; 0 stale GROUP points GC'd (	{"generation":"c937b3c7fbb64b19acd9e70082847121","settings_generation":0,"expected_version":"7","vlm_model":"","vision_for_doc":false,"published":true}

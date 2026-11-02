@@ -1,0 +1,50 @@
+  PASS f2afc5c4daa54ec0897072838418127d ingestion COMPLETED
+  08:26:47 45d9d2a2fd9d4a72a52d91a0bfe40231 ingestion COMPLETED
+  PASS 45d9d2a2fd9d4a72a52d91a0bfe40231 ingestion COMPLETED
+  08:27:33 f2afc5c4daa54ec0897072838418127d enrichment row progress 1
+  08:27:33 45d9d2a2fd9d4a72a52d91a0bfe40231 enrichment row progress 1
+== parse: 4 PASS, 0 FAIL
+== doc f2afc5c4daa54ec0897072838418127d (PDF)
+9e3a61971f86d3152cf1c101d76db755	1	0	Artifact enrichment: 132 chunks (0 unplaced  no reading-order ordinals), 34 groups (0 VLM-formed), 0 vision + 34 ordinary GROUP points; 0 stale GROUP points GC	{"generation":"cb75d5182aa941bc9c0c20d358fb6f96","settings_generation":0,"expected_version":"7","vlm_model":"","vision_for_doc":false,"published":true}
+  PASS one enrichment row
+  PASS row progress 1
+  PASS row generation = pipeline_log_id
+  PASS row vlm_model empty, vision_for_doc false
+  PASS stamp = expected_version
+  groups=34 members_stamped=108 inventory_rows=169
+      1 {"artifact_group_kind":"caption_bind","display_img_id":"e540c5d4447c4e568329a01d99bcd8ca-970ee0b76f70601a.display.v3","members":3}
+      1 {"artifact_group_kind":"caption_bind","display_img_id":"e540c5d4447c4e568329a01d99bcd8ca-9cb14e3dfd41723e.display.v3","members":3}
+      1 {"artifact_group_kind":"section","display_img_id":"e540c5d4447c4e568329a01d99bcd8ca-0dbe443ab25f1c55.display.v3","members":3}
+      1 {"artifact_group_kind":"section","display_img_id":"e540c5d4447c4e568329a01d99bcd8ca-0ed7e805f2c74735.display.v3","members":3}
+      1 {"artifact_group_kind":"section","display_img_id":"e540c5d4447c4e568329a01d99bcd8ca-1d1db386daf3b321.display.v3","members":3}
+      1 {"artifact_group_kind":"section","display_img_id":"e540c5d4447c4e568329a01d99bcd8ca-22dce3c05f14eee7.display.v3","members":3}
+      1 {"artifact_group_kind":"section","display_img_id":"e540c5d4447c4e568329a01d99bcd8ca-3068d816baaef384.display.v3","members":3}
+      1 {"artifact_group_kind":"section","display_img_id":"e540c5d4447c4e568329a01d99bcd8ca-33487b6ab8f2326d.display.v3","members":3}
+      1 {"artifact_group_kind":"section","display_img_id":"e540c5d4447c4e568329a01d99bcd8ca-53a6875e140f5eda.display.v3","members":3}
+      1 {"artifact_group_kind":"section","display_img_id":"e540c5d4447c4e568329a01d99bcd8ca-552e87329259d332.display.v3","members":3}
+      1 {"artifact_group_kind":"section","display_img_id":"e540c5d4447c4e568329a01d99bcd8ca-7a8f3dc306a0efbf.display.v3","members":3}
+      1 {"artifact_group_kind":"section","display_img_id":"e540c5d4447c4e568329a01d99bcd8ca-7d35fe6cfef8c76f.display.v3","members":3}
+      1 {"artifact_group_kind":"section","display_img_id":"e540c5d4447c4e568329a01d99bcd8ca-8243444705266456.display.v3","members":3}
+      1 {"artifact_group_kind":"section","display_img_id":"e540c5d4447c4e568329a01d99bcd8ca-8640143f40b200f6.display.v3","members":3}
+      1 {"artifact_group_kind":"section","display_img_id":"e540c5d4447c4e568329a01d99bcd8ca-8a412497b4998655.display.v3","members":3}
+      1 {"artifact_group_kind":"section","display_img_id":"e540c5d4447c4e568329a01d99bcd8ca-8b1d04aeaab2c473.display.v3","members":3}
+      1 {"artifact_group_kind":"section","display_img_id":"e540c5d4447c4e568329a01d99bcd8ca-9169e2625467d145.display.v3","members":3}
+      1 {"artifact_group_kind":"section","display_img_id":"e540c5d4447c4e568329a01d99bcd8ca-95e9afd95dc27b97.display.v3","members":3}
+      1 {"artifact_group_kind":"section","display_img_id":"e540c5d4447c4e568329a01d99bcd8ca-aaedc5f1dd17b553.display.v3","members":3}
+      1 {"artifact_group_kind":"section","display_img_id":"e540c5d4447c4e568329a01d99bcd8ca-adb292619f38b43f.display.v3","members":3}
+  PASS PDF groups > 0
+  FAIL PDF stamped members = listed members (listed 0 stamped 108; diff in /tmp/claude-1000/-home-jo-rf-ragflow-go/6babb278-3d6f-4c1f-908d-27d4946c1d53/scratchpad/a1/run)
+  PASS every member's group exists
+  panels: 34
+== doc 45d9d2a2fd9d4a72a52d91a0bfe40231 (EPUB)
+89d081f9d20f0e63caf784c236aa9dc8	1	0	Artifact enrichment: 447 chunks (447 unplaced  no reading-order ordinals), 0 groups (0 VLM-formed), 0 vision + 0 ordinary GROUP points; 0 stale GROUP points GC	{"generation":"a79531115a61477aae5ddb7ff40b2fd4","settings_generation":0,"expected_version":"7","vlm_model":"","vision_for_doc":false,"published":true}
+  PASS one enrichment row
+  PASS row progress 1
+  PASS row generation = pipeline_log_id
+  PASS row vlm_model empty, vision_for_doc false
+  PASS stamp = expected_version
+  groups=0 members_stamped=0 inventory_rows=352
+  PASS EPUB 0 groups, 0 stamped members
+== check: 13 PASS, 1 FAIL
+
+[exited with code 0]

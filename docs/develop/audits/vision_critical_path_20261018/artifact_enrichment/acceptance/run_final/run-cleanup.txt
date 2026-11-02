@@ -1,0 +1,9 @@
+  delete: {"code":0,"data":{"errors":[],"success_count":5}}
+  PASS cleanup 251d8842db5540ff9b9d1949babeda85: no text point, vision collection gone
+  PASS cleanup 5148a4fbac06463a8e197fbb9fbe6592: no text point, vision collection gone
+  PASS cleanup 1acc81d3d1f84af89f728157724aa574: no text point, vision collection gone
+  PASS cleanup e540c5d4447c4e568329a01d99bcd8ca: no text point, vision collection gone
+  PASS cleanup 7e85e6662ead444698edf55cc5899229: no text point, vision collection gone
+  enrichment/marker rows of the run's docs: 
+  tokens left: 0
+== cleanup: 5 PASS, 0 FAIL

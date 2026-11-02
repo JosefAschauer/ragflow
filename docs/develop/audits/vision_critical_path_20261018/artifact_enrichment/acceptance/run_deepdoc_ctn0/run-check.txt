@@ -1,0 +1,22 @@
+== doc 39de49cb617245ab915ed1f717c577a3 (PDF)
+6a7f96b0bded8649ec7960123311f317	1	0	Artifact enrichment: 27 chunks (27 unplaced  no reading-order ordinals), 0 groups (0 VLM-formed), 0 vision + 0 ordinary GROUP points; 0 stale GROUP points GC'd	{"generation":"7e84a28e277d437cbadbb2c7e2dad92f","settings_generation":0,"expected_version":"7","vlm_model":"","vision_for_doc":false,"published":true}
+  PASS one enrichment row
+  PASS row progress 1
+  PASS row generation = pipeline_log_id
+  PASS row vlm_model empty, vision_for_doc false
+  PASS stamp = expected_version
+  groups=0 members_stamped=0 inventory_rows=27
+  FAIL PDF groups > 0 (0)
+  PASS PDF stamped members = listed members
+  PASS every member's group exists
+  panels: 0
+== doc a17e70ae9452412e9c8e22da386f6059 (EPUB)
+da0fdfcfcc5673e88f184208dc22c5c6	1	0	Artifact enrichment: 447 chunks (447 unplaced  no reading-order ordinals), 0 groups (0 VLM-formed), 0 vision + 0 ordinary GROUP points; 0 stale GROUP points GC	{"generation":"1dc0a0ae571d40f8b46fa6c1f8260a93","settings_generation":0,"expected_version":"7","vlm_model":"","vision_for_doc":false,"published":true}
+  PASS one enrichment row
+  PASS row progress 1
+  PASS row generation = pipeline_log_id
+  PASS row vlm_model empty, vision_for_doc false
+  PASS stamp = expected_version
+  groups=0 members_stamped=0 inventory_rows=352
+  PASS EPUB 0 groups, 0 stamped members
+== check: 13 PASS, 1 FAIL
