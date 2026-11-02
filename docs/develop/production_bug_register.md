@@ -1593,8 +1593,12 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     URL. Mutant: the old unconditional assignment.
   - **Production steps after the fix:** restart with the next deploy; no data change.
   - **Lab:** the same vendored code. Latent; the lab's Jina is the local runtime.
-- **RC-51 (code-read 2026-11-01, enrichment sweep; production; not fixed):** the residual-VLM decision store
+- **RC-51 (code-read 2026-11-01, enrichment sweep; production; FIXED in the fork 2026-11-02 `bab755c35`, invariant
+  216, NOT deployed):** the residual-VLM decision store
   (`artifact_enrichment_vlm_decisions::{kb_id}::{doc_id}`, a Redis hash) is never deleted or expired.
+  - **Fix as built:** solution 1 and 2 below, plus a lease barrier: `remove_document` refuses while an enrichment run
+    holds the lease and sets that task's cancel flag (a re-parse deletes the run's row without cancelling it, RC-59).
+    Design `ragflow_p1/docs/develop/audits/prodbug_round4_20261025/design_RC51.md`. Remaining races: RC-60.
   - **Where:** written only by `_DecisionStore.put` (`artifact_enrichment.py` ~1133); the key function
     (`rag/utils/vision_rag.py:188`) has no other caller, so document delete, dataset delete and re-parse leave it.
   - **Effect:** a slow Redis leak per enriched document. Every re-parse mints new chunk ids, so old fields are never
@@ -1724,6 +1728,31 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     check on dataset save that the picked VLM resolves and answers (fork has none).
   - **Lab:** the lab copy points at the TCM chat model instead (operator 2026-11-02); the old id is not registered in
     the lab.
+- **RC-59 (code-read 2026-11-02, RC-51 review; production; not fixed):** a re-parse of a DONE document does not
+  cancel a running artifact enrichment.
+  - **Where:** fork `api/apps/restful_apis/document_api.py` re-parse `_run_sync` (~1763-1783): the guard refuses only
+    RUNNING/SCHEDULE and FAIL/CANCEL with tasks; for DONE it deletes every task row (`TaskService.filter_delete`), the
+    enrichment row included, without setting its cancel flag.
+  - **Effect:** the old run keeps its lease, keeps calling the VLM (paid calls) and writing old-generation decision
+    fields until its pre-GC generation check abandons it; the new parse's enrichment meets the held lease (-1) until
+    it ends. Since invariant 216 a document delete waits for that run (lease barrier).
+  - **Solution:** call `cancel_non_ingestion_tasks_of(doc_id)` before the `filter_delete` (it sets the cancel flag of
+    the doc's non-ingestion rows). Check `queue_tasks`/`queue_dataflow` re-parse entries for the same gap. Pins: a
+    DONE document with a running enrichment row → its cancel flag set before the rows go. Mutant: drop the call.
+  - **Lab:** check whether the Go re-parse cancels the enrichment run.
+- **RC-60 (code-read 2026-11-02, RC-51 review round 2; production; rare; not fixed):** two races can still recreate
+  the residual-VLM decision hash of a deleted document after invariant 216.
+  - (1) One hung VLM call (`LLM_TIMEOUT_SECONDS` 600 × `LLM_MAX_RETRIES` 5) can outlast the 1800 s lease;
+    `adjudicate_abstain_candidates` (`artifact_enrichment.py` ~1209-1212) calls `store.put` before the next
+    `cancel_check`/renew. Narrow fix: `cancel_check()` after the await and before `store.put` (a lost lease raises);
+    full fix: an HSET that checks the lease token atomically.
+  - (2) `remove_document` keeps the document DONE during `record_doc_deletion` and the purge; a resweep in that window
+    can queue an enrichment that takes the lease and writes after the drop (suspected, timing not traced). Fix: mark
+    the document before the purge so the resweep skips it.
+  - Both leave orphans only; the post-deploy SCAN of RC-51 removes them once.
+- **RC-61 (observed 2026-11-02 in the fork; tests only):** `test/unit_test/api/db/services/test_task_service_queue_tasks.py`
+  (2 tests) fails whenever it is collected together with `test/unit_test/rag/svr/task_executor_refactor/test_task_handler.py`
+  (conftest `_StubPdfParser` has no `total_page_number`); each file passes alone. Fix the stub or isolate it.
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
