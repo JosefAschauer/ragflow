@@ -130,7 +130,9 @@ Goals
 Non-goals
 - Visual graph (its own design after the RC-42 re-vendor, D25).
 - The P3 heading-prefix re-embed: refused by the plan (`artifact_heading_prefix`), see Q10.
-- The fork's resweep loop and its unbounded retry; the fork's Redis lock and decisions hash as such.
+- The fork's resweep loop and its unbounded retry; the fork's Redis lock and decisions hash as such. Qualified by S6
+  (`s6_backfill_marker_design.md`): config-change backfills (document PATCH and dataset update) are covered by the
+  event-driven enrichment-due marker; a vendored enrichment-version constant bump is not (§7, S6 r1 F8).
 - Web UI for enrichment state; `DocumentListItem` and `web/` untouched.
 - Compensation of a failed enrichment attempt beyond what the fork's own idempotent re-run gives (§3).
 
@@ -400,9 +402,10 @@ cross-check (§3.1 step 5 (i)–(iv), the same order) → terminal row write →
   `vision_model_config` disagree.
 - Where the verdict is kept: the parse run records the plan's `enrichment` verdict on the enrichment ledger row
   (`chunk_ids` JSON, Q1) when it creates the row, before `completeTask` (§3.1). A plan request carries the full
-  source (`planRequest`, `runner.go:655-660`, `Source` = base64 of up to 128 MiB), so neither the sweep nor the
-  claim ever re-plans: they read the row. Only the config-change backfill (`TriggerEnrichmentBackfill`) re-plans,
-  once per PATCH, because the expected version changed with the config; that one source read per PATCH is accepted
+  source (`planRequest`, `runner.go:655-660`, `Source` = base64 of up to 128 MiB), so neither the row sweep nor the
+  claim ever re-plans a row: they read it. Amended by S6: the marker pass plans pending enrichment-due markers only
+  (one plan per marker, written by a document PATCH or a dataset update that changes an enrichment key, because the
+  expected version changed with the config); rows are never re-planned. That one source read per marker is accepted
   (no config-only plan variant: new machinery).
 - Copier: keeps dropping the column (`columns.go:256`), now on purpose: a copied document's stored points are
   re-parsed in the lab, and a copied stamp would skip the follow-up on content the lab never enriched. The manifest
@@ -529,8 +532,9 @@ The fork re-queues at every settle poll with no backoff and no cap (`_resweep_ar
   capped, stale), keyset pages of 100 in id order from a per-kind cursor kept across passes, each row's verdict
   decoded and the rule above applied before any lease is taken (an unpublished row of a running parse and a capped
   row at the configured cap are not candidates), stopping at 100 eligible rows (the fork's resweep batch,
-  `constants.py:266`) or 10 pages; a kind whose scan reached its last row starts over on the next pass. The sweep
-  never calls plan mode (Q5); `stored == expected` (from the row) skips.
+  `constants.py:266`) or 10 pages; a kind whose scan reached its last row starts over on the next pass. The row sweep
+  never calls plan mode; the marker pass plans pending markers only (Q5, S6 §3); `stored == expected` (from the row)
+  skips.
 
 ### Q9 Loader fields and EPUB
 
@@ -568,8 +572,9 @@ point, vector shape, id ∈ `TextChunkIDs`). Not a vendored change.
    live row -1 "superseded" (Q1). (b) Publish (Go, after `completeTask` returned nil, `:917`): set `published true`,
    publish `TaskMessage{row id, "fork_enrichment"}`. The publish is after the ingestion task is COMPLETED, so the
    handler's claim check holds immediately; a crash between (a) and (b) leaves the sweep to publish (Q8), and the sweep
-   leaves the row alone while the task is still RUNNING with this generation. The backfill (config PATCH,
-   `TriggerEnrichmentBackfill`) re-plans once and does (a)+(b) for a COMPLETED task; the sweep does (b) only.
+   leaves the row alone while the task is still RUNNING with this generation. The marker pass (S6 §3: the
+   enrichment-due marker a config PATCH or a dataset update writes with the config) plans once and does (a)+(b) for
+   a COMPLETED task, re-arming an existing done or superseded row of the same id (S6 §3a); the sweep does (b) only.
 3. Claim (`handleAndExecute` branch): run lease → row read: the row must be `published` with `0 <= progress < 1` (0
    = queued, by the enqueue, a sweep retry or the sweep's cap-raise re-publish, all of which set 0; `0.01` = a previous claim
    whose handler crashed or lost the lease without a terminal row, resumed as the same row); a terminal row (1 or -1)
@@ -767,7 +772,9 @@ EPUB: version cleared at run start, new row for the new generation, stamped agai
 panic`. Vision ON variant on a second throwaway dataset (jina-v4 tenant model, D24 precedent): vision groups in
 the vision collection, text twins absent, Jina request log shows no encode during the enrichment window (Q4).
 
-A2 Small VLM sample under caps. Same dataset, set `artifact_enrichment_vlm_model` to the TCM VLM id; first
+A2 Small VLM sample under caps. Same dataset, set `artifact_enrichment_vlm_model` to the TCM VLM id (a dataset
+update: it writes the enrichment-due marker of every document of the dataset, and the marker pass queues the parsed
+ones, S6 W-b); first
 `vlm_dry_run` on both documents (candidates count); then stub mode with the `adjudication` rule (P41-P43 live in
 the lab); then, with operator OK, `chat_model: cloud` for the ingestor, `enrichment_vlm_call_cap: 10`, one PDF:
 expect calls ≤ 10 (transcript/OpenRouter), `stats` in the row message, a `lane: capped` -1 if candidates > 10 with
@@ -777,7 +784,9 @@ the VLM in this step (the cap is per run; the dataset holds the two documents).
 A3 TCM estimate and run. `vlm_dry_run` over all TCM documents (plan + enrich dry run, no writes): Σ candidates,
 minus settled decisions (0 at first) → calls; × measured tokens per call → tokens; written to the audit directory
 with the per-document table. Operator approves calls and tokens and the per-run cap (sized to the largest
-document's candidates). Then the backfill enqueue for TCM (the KB already has the model); the sweep runs the rows
+document's candidates). Then the backfill for TCM: the dataset update with the model writes the markers (S6 W-b; if
+the copy already carries the model, an update that changes an enrichment key and one that restores it before the pass
+plans each document once, M20c), and the marker pass queues 100 documents per pass; the sweep runs the rows
 with the lab's concurrency; stop rule: any `lane_failed` beyond the first document stops the operator's run (no
 auto-retry of lane failures). Smoke one retrieval per test dataset afterwards.
 
@@ -837,8 +846,9 @@ Risks, with their class
 - R10 (open) The chat stub's request hashing versus crop data URIs: the harness rule (Q6) is a change to
   `chat_stub.py`; until it lands the sidecar lane tests run against a local fake endpoint in the test process.
 - R11 (scope) `DocumentListItem`/web do not show the enrichment state; operators read the ledger row. Deferred.
-- R12 (pre-existing, lab) `TriggerEnrichmentBackfill` logged a deferral; it now enqueues. The PATCH route's
-  behaviour otherwise unchanged; the backfill decision function is the already-golden-tested `EnrichmentBackfill`.
+- R12 (pre-existing, lab) `TriggerEnrichmentBackfill` logged a deferral. Since S6 the PATCH writes the
+  enrichment-due marker in the config transaction and the ingestor's marker pass enqueues; the effect is a no-op and
+  the port `EnrichmentBackfill` stays the golden oracle (its predicate is `EnrichmentKeysChanged`).
 - R13 (stated non-check) W2 admits `vision_global` as optional without tying it to `vision_search_stages`: the
   settings snapshot does not carry the stage (`visionSettingKeys`), the existing unit rule is the same, and a vector
   the collection schema lacks fails at Qdrant. Widening the snapshot is a separate settings-fence change, not this slice.
@@ -868,7 +878,13 @@ Review cap reached (two rounds); N1–N7 are amended above and drop out. What st
 | RC-43 no progress during enrichment | PRE-EXISTING (fork), inherited | §6 |
 | R7 decisions table grows until the document purge | REGRESSION class (new table), bounded by candidates per document | Q6 |
 | R11 no web view of the enrichment state | SCOPE, deferred | — |
-| (S4 r1 F6) A backfill that cannot take the run lease within 1 s (a parse or a 3 h enrichment run holds it), whose plan fails, or whose PATCH request ends is lost after one warning naming the document and the reason: the sweep never plans (Q5). The fork's settle re-sweep re-plans KB-inheriting documents later and catches it; a PATCH during a parse is also lost here (the row carries the plan-time version of the run start, the backfill is refused). Lab recovery: a re-parse or another config change | REGRESSION vs the fork (its settle re-sweep) | Q5, §3.1 step 2, R12 |
-| (S4 r1, `vlm_model_ref` residual) A dataset lane-model pick that changes between row create and claim is refused `vlm_model_ref` by the sidecar, retried three times and exhausted; the fork's settle re-sweep recomputes the expected version. Lab recovery: a re-parse | REGRESSION vs the fork | Q6, Q8 |
-| (S4 r1 F9) The backfill runs plan mode synchronously in the PATCH request (bounded by `PlanBudget` 170 s inside the API's `WriteTimeout` 180 s); a slow plan can cut the response after the config was written; concurrent PATCHes spawn plan children without a bound | REGRESSION class (new machinery), timing not measured | R12 |
+| (S4 r1 F6) A backfill that could not take the run lease, whose plan failed, or whose PATCH request ended was lost after one warning; a PATCH during a parse was lost; a dataset-level change enqueued nothing. **Closed by S6**: the marker commits with the config (document and dataset writers), waits out a non-terminal parse and a held lease, survives a rerun purge, and is retried up to three attempts. Pins M1, M4, M7, M8, M13, M14a, M14b, M18, M23, M24 (`s6_mutation_log.md`) | Closed (was REGRESSION vs the fork) | Q5, §3.1 step 2, R12 |
+| (S4 r1, `vlm_model_ref` residual) A dataset lane-model pick that changes between row create and claim was refused `vlm_model_ref`, retried and exhausted with nothing re-planning. **Closed by S6**: the pick is a dataset update that writes the markers; the marker pass's plan creates the new-digest row and supersedes the generation's old live row (the old row's own refusal no longer matters). Pins M24, M6 (older live row superseded), M14b, M20 | Closed (was REGRESSION vs the fork) | Q6, Q8 |
+| (S4 r1 F9) The backfill ran plan mode synchronously in the PATCH request. **Closed by S6**: no plan runs in the API (`startForkEnrichmentBackfill` and `forkrun.EnrichmentBackfills` deleted, the effect is a no-op); the PATCH writes only the marker. Pins M1, M2, M3 | Closed | R12 |
+| (S6) Dataset-wide markers plan N documents one after another in the marker goroutine (100 per pass, ⌈N/100⌉ passes); plan cost per document (source read up to 128 MiB, `PlanBudget` 170 s) not measured. The purge sweep runs on its own goroutine and is not delayed | REGRESSION class (new machinery), bounded by M25 | S6 §3, §6 |
+| (S6) The marker delete after `Create`, the revision guard on every marker write and the backfill-only `Create` re-arm are new invariants | REGRESSION class (new machinery), pinned by M6, M15, M19-M21, M20a/b | S6 §1, §3, §3a |
+| (S6 r1 F8) A re-vendor that bumps a vendored enrichment-version constant leaves DONE documents at the old version: markers are written by config changes only; the fork's settle re-sweep re-enriches them. Lab recovery: a re-parse or a dataset enrichment-key round-trip; the rebase prompt's re-vendor checklist carries the line | PRE-EXISTING vs the fork (§1 non-goal), recorded | S6 §6 |
+| (S6) A→B→A where the A row had failed (capped, lane error, exhausted, refused, retryable, abandoned): the marker pass leaves the failed row, the document keeps B's groups and stamp while the config says A; recovery as for any failed row (cap raise, re-parse) | Stated residual (S6 r2 R2-1 trade-off: no paid re-run of a failed row) | S6 §3a |
+| (S6) A crashed RUNNING ingestion task with no lease holder keeps its document's marker until a re-parse (the selection skips non-terminal tasks); a lease that cannot be checked or is lost during an attempt is no attempt either (the marker stays for the next pass) | PRE-EXISTING (stuck parse); harmless | S6 §3 |
+| (S6) The marker upsert (`ON CONFLICT`), the `NOT EXISTS` selection and the keyset paging are verified on SQLite only (unit tier); MySQL not run | REGRESSION class, verification gap (as S4/S5) | S6 §6 |
 | (S4 deviation 9) Deterministic setup failures (vision settings unrecorded, an inventoried object outside the dataset's bucket, more than 2048 inventoried objects (the row's message names the count and the bound), a `vlm_model_ref` refusal) are classified retryable and burn the three retries before `exhausted` | REGRESSION class (new machinery), bounded by `MaxEnrichmentRetries` | Q8 |
