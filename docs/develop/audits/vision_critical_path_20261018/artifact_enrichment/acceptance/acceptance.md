@@ -1,5 +1,9 @@
 # Artifact enrichment acceptance A1 (2026-11-02)
 
+Verdict: every A1 check passed on the Docling run except one. The criterion "no Jina encode during the enrichment
+window" (vision-on variant) is not met as written: 65 text encodes, 0 image encodes (see the vision-on section; an
+operator decision).
+
 Design `design.md` §5 A1, handover r52. Binary `9f894dacc39d…` (merge `7a03d8884`). Lab only: stub chat model,
 `enrichment_vlm_call_cap` unset (Go default 0), no VLM model on any dataset. Tenant `ingest-check`, a temporary
 `api_token` (source `a1e5c0de`) deleted at the end; five throwaway datasets `a1e5c0de-enrich-*`, all deleted (cleanup
@@ -70,10 +74,15 @@ Parse 08:35:06 → COMPLETED 08:38:57; enrichment row 08:38:54.558 → 08:39:44,
 only region chunks have lates). Vision groups are in the vision collection, 0 of them has a text twin.
 
 Jina runtime log (`jina-hf-runtime`, read for the row's window): 65 `POST /embed` from the lab egress
-(172.18.0.16), all "Encoding texts", 0 "Encoding images". The vision writer encodes nothing (design Q4 holds). The
-text encodes are the ordinary GROUP writer embedding the 32 fallback groups with the dataset's text model, which here
-is jina-v4 on the same runtime. Q4 takes no vision runtime lease because the vision writer makes no encode; whether a
-text encode on the shared jina runtime should take it is an open design question (not observed to conflict).
+(172.18.0.16), all "Encoding texts", 0 "Encoding images". **The A1 criterion "no encode during the enrichment
+window" is not met as written.** The vision writer itself encodes nothing (its lates are pooled from storage); the
+65 requests are the ordinary GROUP writer embedding the 32 fallback groups with the dataset's text model, which here is
+jina-v4 on the same runtime. Q4's rule for this case: "if any encode request appears, the lease is added before the
+tenant lock as index mode does". Index mode (`forkrun/sidecar.go` `Index`, ~157-200) takes the vision runtime lease
+for a range with vision and holds it for the whole range, its text embedding included; a vision-off range embeds
+text on the same runtime without it. So the enrichment of a vision-on document embeds text unleased where index mode
+would hold the lease: an operator decision between adding the lease to `Enrich` for vision-on documents (index-mode
+parity) and amending Q4 to scope the lease to vision encodes. Not observed to conflict in this run.
 
 ## Logs
 
@@ -91,16 +100,25 @@ writes no `canonical: <code>` line other than that one.
 2. **Lab gap (not production):** a range that fails with the fork's `progress(-1, msg)` ends as `parser_failure` and
    the fork's message is dropped: the document's `progress_msg` stays NULL and the log says only "processor failed:
    parser_failure" (`canonical_index.py` `ProgressRecorder` keeps a flag; `caller.go` keeps only the last stderr
-   line). Production shows the message (here `OCR_REVIEW_REQUIRED … select a per-document OCR language`), which is
-   what tells the user to set an OCR language.
+   line). In production the fork's `set_progress` writes that message to the task (code read, not observed here),
+   which is what tells the user to set an OCR language (here `OCR_REVIEW_REQUIRED … select a per-document OCR
+   language`).
 3. The `fork_vision_settings_null` refusal also applies to enrichment-key updates (S6: the three keys are vision
    keys). A dataset whose `vision_quantization`/`vision_adaptive_scope` are unset must send them in the same request.
    The TCM copy has both set (`"none"`, true).
-4. Script notes: the document DELETE route answers `{"message": …}` without `code` (the check expected `code 0`; the
+4. **The TCM copy's VLM id `62812a38…` exists in no lab model table** (`tenant_model`, `_instance`, `_provider`,
+   `tenant_llm`: 0 rows). In production it is `Qwen/Qwen2.5-VL-3B-Instruct-AWQ` (`tenant_model`, type 9, read-only
+   probe). Any A2/A3 run with it ends `lane: unresolvable_model`; the model and a reachable endpoint must be
+   registered in the lab first (and `ingest-check` has no image2text model at all).
+5. Retrieval on the vision-off dataset labels table chunks `vision_scope: "region"` with `modality: "text"`: the
+   fork's ranker marks text chunks with an `img_id` and a table/figure type as region-like for display
+   (`search.py` ~212-217, ~370). Response shape, not a defect.
+6. Script notes: the document DELETE route answers `{"message": …}` without `code` (the check expected `code 0`; the
    effects were verified). A detached check of the OCR-refused run ran late against the final dataset's state after
    the PDF delete and overwrote the PDF's group/member/row files with empty results; those files were removed, the
    original check output is `run_final/check-final.log`, and the pair/MinIO/retrieval/point files were written by
-   separate commands before the delete.
+   separate commands before the delete. The committed point and retrieval dumps were trimmed to ids, keys and
+   60-character snippets (no book text).
 
 ## Not covered
 

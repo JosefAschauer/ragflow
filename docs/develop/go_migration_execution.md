@@ -270,13 +270,14 @@ COMPLETED with 3 region points = the 3 chunks carrying `img_id`, and retrieval r
 (`vision_scope: region`). Datasets, points, vision collections and the temporary token deleted (22 PASS, 0 FAIL).
 `use_raptor`/`use_graphrag` true on create is the fork's default and not a parse gate (indexing is started by hand).
 
-**Artifact enrichment acceptance A1 passed 2026-11-02** (`audits/vision_critical_path_20261018/artifact_enrichment/
+**Artifact enrichment acceptance A1 run 2026-11-02, all checks passed but one** (`audits/vision_critical_path_20261018/artifact_enrichment/
 acceptance/acceptance.md`, script and evidence beside it; throwaway datasets and token deleted). Docling, chunk size 0,
 explicit OCR language, 24-page TCM PDF excerpt + one TCM EPUB: rows, stamps, 34 groups with 108 members exactly as
 listed, 34/34 panels, retrieval excludes group points and hydrates 11/11 members; the S6 marker path ran on MySQL
 (dataset toggle → one marker per document → cleared by the pass, no row, no stamp change); PDF delete removes points,
 rows, inventory and panels; EPUB re-parse gives a new generation with one row; vision-on variant 2 vision + 32 ordinary
-groups, no text twin, no image encode. Log scan 0. Findings: RC-57 (enrichment is a silent no-op outside element-
+groups, no text twin, no image encode — but 65 unleased text encodes on the shared jina runtime, so the "no encode"
+criterion is not met as written (Q4 lease decision). Log scan 0. The TCM VLM id is in no lab model table. Findings: RC-57 (enrichment is a silent no-op outside element-
 grouping mode — production TCM/Psychology/music ran 263 such tasks; the lab TCM copy is the same, so A2/A3 on TCM need
 an operator decision first); lab gap: a fork `progress(-1, msg)` reaches the user as a bare `parser_failure` (the
 OCR-language refusal's message is lost). Next: `handover_r53_enrichment_a2_decision.md`.
