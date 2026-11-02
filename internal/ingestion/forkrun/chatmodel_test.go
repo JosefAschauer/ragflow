@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"ragflow/internal/entity"
+	"ragflow/internal/visioncanonical"
 
 	"gorm.io/gorm"
 )
@@ -20,6 +21,11 @@ import (
 // llm_id) returned for them, produced in the lab image by
 // vision_sidecar/harness/gen_chat_resolution.py.
 const chatCases = "../../../vision_sidecar/testdata/chat_resolution_cases.json"
+
+// image2TextCases is the same oracle for the enrichment lane's model: what the
+// vendored get_model_config_by_id(tenant, IMAGE2TEXT, id) returned (the same
+// generator with the argument image2text).
+const image2TextCases = "../../../vision_sidecar/testdata/image2text_resolution_cases.json"
 
 type chatCase struct {
 	Name      string `json:"name"`
@@ -39,13 +45,18 @@ type chatRowSet struct {
 
 func loadChatCases(t *testing.T) []chatCase {
 	t.Helper()
-	raw, err := os.ReadFile(chatCases)
+	return loadResolutionCases(t, chatCases, 50)
+}
+
+func loadResolutionCases(t *testing.T, path string, least int) []chatCase {
+	t.Helper()
+	raw, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var cases []chatCase
-	if err := json.Unmarshal(raw, &cases); err != nil || len(cases) < 50 {
-		t.Fatalf("fixture: %d cases, %v", len(cases), err)
+	if err := json.Unmarshal(raw, &cases); err != nil || len(cases) < least {
+		t.Fatalf("fixture %s: %d cases, %v", path, len(cases), err)
 	}
 	return cases
 }
@@ -121,14 +132,45 @@ func must(t *testing.T, err error) {
 // it), factory, endpoint, limits, runtime name, profile and is_tools; where the
 // fork raises, Go refuses.
 func TestChatModelResolverMatchesTheFork(t *testing.T) {
-	var resolved, refused int
-	for _, c := range loadChatCases(t) {
+	resolved, refused := matchTheFork(t, loadChatCases(t), visioncanonical.ChatModelType,
+		func(r *ChatModelResolver, tenant, ref string) (visioncanonical.ChatModelConfig, error) {
+			return r.ChatConfig(context.Background(), tenant, ref)
+		})
+	if resolved < 25 || refused < 10 {
+		t.Fatalf("the fixture covers %d resolutions and %d refusals", resolved, refused)
+	}
+}
+
+// TestImage2TextConfigMatchesTheFork pins P37 against the fork: for every row set
+// get_model_config_by_id(tenant, IMAGE2TEXT, id) resolves, Go's lane config has
+// the same fields with model_type image2text; where the fork raises (a chat-only,
+// vision_retrieval-only or embedding-only row, a disabled or unsupported row,
+// another tenant's provider, an unknown id), Go refuses.
+func TestImage2TextConfigMatchesTheFork(t *testing.T) {
+	resolved, refused := matchTheFork(t, loadResolutionCases(t, image2TextCases, 20), visioncanonical.VLMModelType,
+		func(r *ChatModelResolver, tenant, ref string) (visioncanonical.ChatModelConfig, error) {
+			return r.Image2TextConfig(context.Background(), tenant, ref)
+		})
+	if resolved < 10 || refused < 10 {
+		t.Fatalf("the fixture covers %d resolutions and %d refusals", resolved, refused)
+	}
+}
+
+// matchTheFork resolves every case with resolve and compares it with the fork's
+// fields; it returns the counts of resolved and refused cases.
+func matchTheFork(t *testing.T, cases []chatCase, modelType string,
+	resolve func(*ChatModelResolver, string, string) (visioncanonical.ChatModelConfig, error)) (resolved, refused int) {
+	t.Helper()
+	for _, c := range cases {
 		resolver := seedChat(t, c)
-		got, err := resolver.ChatConfig(context.Background(), c.Tenant, c.Ref)
+		got, err := resolve(resolver, c.Tenant, c.Ref)
 		if c.Fork == nil {
 			refused++
 			if err == nil {
 				t.Errorf("%s: Go resolved %+v where the fork raised %s", c.Name, got, c.ForkError)
+			}
+			if modelType == visioncanonical.VLMModelType && !errors.Is(err, ErrVLMModelRefused) {
+				t.Errorf("%s: the lane's refusal %v is no ErrVLMModelRefused", c.Name, err)
 			}
 			continue
 		}
@@ -153,8 +195,8 @@ func TestChatModelResolverMatchesTheFork(t *testing.T) {
 				t.Errorf("%s: %s = %v, fork has %v", c.Name, key, have, want)
 			}
 		}
-		if got.Ref != c.Ref || got.ModelType != "chat" {
-			t.Errorf("%s: ref %q type %q", c.Name, got.Ref, got.ModelType)
+		if got.Ref != c.Ref || got.ModelType != modelType || got.Mode != "" {
+			t.Errorf("%s: ref %q type %q mode %q", c.Name, got.Ref, got.ModelType, got.Mode)
 		}
 		for _, banned := range []string{"id", "api_key", "api_key_payload"} {
 			if _, present := gotFields[banned]; present {
@@ -162,8 +204,95 @@ func TestChatModelResolverMatchesTheFork(t *testing.T) {
 			}
 		}
 	}
-	if resolved < 25 || refused < 10 {
-		t.Fatalf("the fixture covers %d resolutions and %d refusals", resolved, refused)
+	return resolved, refused
+}
+
+// TestImage2TextConfigStoreErrorsAreNotRefusals pins review r1 F2: a failed
+// read of the tenant_model, provider or instance table (here: the table is
+// gone) is an error that does not wrap ErrVLMModelRefused, so the enrichment
+// row retries it instead of ending the lane; the chat model's text is the
+// read's own.
+func TestImage2TextConfigStoreErrorsAreNotRefusals(t *testing.T) {
+	var base chatCase
+	for _, c := range loadResolutionCases(t, image2TextCases, 20) {
+		if c.Name == "tcm shape: image2text bit, defaults" {
+			base = c
+		}
+	}
+	for _, table := range []string{"tenant_model", "tenant_model_provider", "tenant_model_instance"} {
+		resolver := seedChat(t, base)
+		must(t, resolver.DB.Exec("DROP TABLE "+table).Error)
+		_, err := resolver.Image2TextConfig(context.Background(), base.Tenant, base.Ref)
+		if err == nil || errors.Is(err, ErrVLMModelRefused) || !strings.Contains(err.Error(), "no such table") {
+			t.Errorf("%s dropped: err = %v, want a store error that is no model refusal", table, err)
+		}
+	}
+}
+
+// TestImage2TextConfigP37 names P37's cells on TCM-shaped rows: the dataset's
+// 32-hex tenant_model id with the image2text bit resolves to the vlm_model_config
+// shape (ref verbatim, model_type image2text, no mode: the caller applies it);
+// a chat-only or vision_retrieval-only row, a disabled or unsupported row,
+// another tenant's provider, an unknown id, an api_key_payload key and an empty
+// id are refused.
+func TestImage2TextConfigP37(t *testing.T) {
+	const id = "62812a38b00c11f1b27127838a5dd4f4"
+	var base chatCase
+	for _, c := range loadResolutionCases(t, image2TextCases, 20) {
+		if c.Name == "tcm shape: image2text bit, defaults" {
+			base = c
+		}
+	}
+	if base.Ref != id || base.Rows.Models[0].ModelType != imageToTextBit {
+		t.Fatalf("no TCM-shaped base case: %+v", base)
+	}
+	got, err := seedChat(t, base).Image2TextConfig(context.Background(), base.Tenant, id)
+	want := visioncanonical.ChatModelConfig{Ref: id, LLMFactory: "OpenAI-API-Compatible", LLMName: "vlm-x",
+		ModelType: visioncanonical.VLMModelType, APIBase: "https://api.cloud.example/v1", MaxTokens: defaultChatMaxTokens,
+		RuntimeModelName: got.RuntimeModelName}
+	if err != nil || !reflect.DeepEqual(got, want) || got.RuntimeModelName == nil || *got.RuntimeModelName != "vlm-x" {
+		t.Fatalf("TCM-shaped id = %+v, %v", got, err)
+	}
+	cases := map[string]struct {
+		c    chatCase
+		ref  string
+		want error
+	}{
+		"chat-only bit":             {chatRows(base, func(c *chatCase) { c.Rows.Models[0].ModelType = chatBit }), id, nil},
+		"vision_retrieval-only bit": {chatRows(base, func(c *chatCase) { c.Rows.Models[0].ModelType = 128 }), id, nil},
+		"inactive":                  {chatRows(base, func(c *chatCase) { c.Rows.Models[0].Status = "inactive" }), id, nil},
+		"unsupported":               {chatRows(base, func(c *chatCase) { c.Rows.Models[0].Status = "unsupported" }), id, nil},
+		"provider of another tenant": {chatRows(base, func(c *chatCase) {
+			c.Rows.Providers = c.Rows.Providers[:1]
+			c.Rows.Providers[0].TenantID = "t2"
+		}), id, ErrChatForeignProvider},
+		"unknown id":      {base, "0123456789abcdef0123456789abcdef", ErrVLMLegacyModel},
+		"api_key_payload": {chatRows(base, func(c *chatCase) { c.Rows.Instances[0].APIKey = `{"region":"x"}` }), id, ErrChatKeyPayload},
+		"empty id":        {base, " ", nil},
+	}
+	for name, tc := range cases {
+		got, err := seedChat(t, tc.c).Image2TextConfig(context.Background(), tc.c.Tenant, tc.ref)
+		if err == nil || (tc.want != nil && !errors.Is(err, tc.want)) || !errors.Is(err, ErrVLMModelRefused) {
+			t.Errorf("%s: %+v, err = %v, want a model refusal %v", name, got, err, tc.want)
+		}
+	}
+	// A missing provider or instance row is a refusal the rows decide, too.
+	for name, c := range map[string]chatCase{
+		"provider row missing": chatRows(base, func(c *chatCase) { c.Rows.Models[0].ProviderID = "gone" }),
+		"instance row missing": chatRows(base, func(c *chatCase) { c.Rows.Models[0].InstanceID = "gone" }),
+	} {
+		if _, err := seedChat(t, c).Image2TextConfig(context.Background(), c.Tenant, id); !errors.Is(err, ErrVLMModelRefused) {
+			t.Errorf("%s: err = %v, want ErrVLMModelRefused", name, err)
+		}
+	}
+	// Both capability bits resolve as the lane's model; the chat model by id still
+	// refuses an image2text-only row (ChatConfig keeps the chat bit).
+	both := chatRows(base, func(c *chatCase) { c.Rows.Models[0].ModelType = chatBit | imageToTextBit })
+	if got, err := seedChat(t, both).Image2TextConfig(context.Background(), both.Tenant, id); err != nil || got.ModelType != visioncanonical.VLMModelType {
+		t.Errorf("chat and image2text bits = %+v, %v", got, err)
+	}
+	if got, err := seedChat(t, base).ChatConfig(context.Background(), base.Tenant, id); err == nil {
+		t.Errorf("ChatConfig resolved the image2text-only row by id: %+v", got)
 	}
 }
 

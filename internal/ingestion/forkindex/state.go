@@ -235,8 +235,14 @@ func writeJSON(w http.ResponseWriter, v any) {
 // objects it may have put through /objects/put, and restores the task
 // checkpoint (including SQL NULL). Call it only after Stop has returned nil.
 // Migration state is left as the fork left it; a collection that reached
-// phase complete stays ready (and empty of this attempt's points).
+// phase complete stays ready (and empty of this attempt's points). An
+// enrichment attempt has no compensation (its run is idempotent and converges
+// by re-running; its journal exists for the checks and the audit log), so
+// Compensate refuses it instead of undoing admitted work.
 func (g *Gateway) Compensate(ctx context.Context) error {
+	if g.attempt.Enrichment != nil {
+		return errors.New("forkindex: an enrichment attempt has no compensation")
+	}
 	var errs []error
 	for _, collection := range []string{g.attempt.Collection, g.attempt.VisionCollection} {
 		if collection == "" {

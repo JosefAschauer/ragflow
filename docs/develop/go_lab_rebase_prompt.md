@@ -883,13 +883,40 @@ counts (with L16) and the folded metadata delta. A fork-profile document never f
 canvas pipeline, and a custom pipeline (`pipeline_id`) in a fork-profile dataset is refused.
 
 The sidecar's plan mode refuses every stage the Go lifecycle does not run yet, using the fork's own
-predicates: RAPTOR, structure compile, artifact enrichment, visual graph, LLM extras, parent chunks,
+predicates: RAPTOR, structure compile, visual graph, LLM extras, parent chunks,
 and any (parser, layout) pair other than the observed `naive`/`general` with DeepDOC/Docling on a
-PDF (vision runs under L25, TOC under L28). A refusal fails the task, and the message names the
+PDF (vision runs under L25, TOC under L28; artifact enrichment is no refusal since 2026-11-01: Go runs the fork's
+settle-time follow-up as the enrichment row through enrich mode, `vision_sidecar/CANONICAL.md`, design
+`audits/vision_critical_path_20261018/artifact_enrichment/design.md`; its residual-VLM model shape and the heading-prefix
+re-embed stay refused by name). A refusal fails the task, and the message names the
 stages. At a re-parse with delete the same verdict, plus the Go custom-pipeline, model and source
 checks, is taken before anything is purged and answered to the request (L32). The custom-pipeline
 refusal lives in `forkrun` (`refuseCustomPipeline`), called by `Runner.Run` (first, before the
 profile read) and by the request's admission.
+
+The enrichment backfill after a config change (S6, 2026-11-01, `artifact_enrichment/s6_backfill_marker_design.md`)
+is a durable "enrichment due" marker, never a plan inside a request. Keep through a rebase:
+- The marker is one ledger `task` row per document, `task_type` `artifact_enrichment_backfill`
+  (`forkrun.EnrichmentBackfillTaskType`), id `xxh64("<doc_id>:enrichment-backfill")`, a revision token in
+  `chunk_ids`, written by `forkrun.MarkEnrichmentDue` as an upsert that sets `chunk_ids`, `retry_count` 0,
+  `progress_msg`, `update_time` and `update_date` itself. Its two writers run inside the config's transaction: the
+  document PATCH's `WriteParserConfig` callback when `forksettings.EnrichmentKeysChanged` (no `run == DONE` gate) and
+  the dataset update's `applyInTx` (every document of the dataset, statements of 100). The port
+  `forksettings.EnrichmentBackfill` stays the golden oracle; the effect `TriggerEnrichmentBackfill` is a no-op. The API
+  mode runs no plan for it.
+- No ledger reader selects the marker: `SQLStore.Ledger` and the purge candidates read `task_type = ''`, supersede and
+  the row sweep read `artifact_enrichment`, and `PurgeDocument`'s IN list is not widened (a rerun purge after the run's
+  config read must not take a marker written in between). A document delete takes it with `doc_id`.
+- The ingestor's marker pass runs in its own goroutine and ticker (never delaying the purge sweep): `DueMarkers`
+  selects with `NOT EXISTS` an `ingestion_task` of the document in an active status, no join to `document`, in id
+  order from a cursor kept across passes, 100 per pass; `EnrichmentBackfill.ResolveMarker` takes the run lease, maps
+  `Queue`'s typed outcome to left/deleted/counted, and guards every marker write by the revision read. Shutdown and a
+  lost lease are no attempt; three failed attempts delete it with a warning.
+- `EnrichmentRows.Create`'s `RearmSupersededOrDone` is passed by the marker pass only: an existing row at 1 or at -1
+  `superseded` is re-armed (generation superseded, progress 0, unpublished, retry 0); any other existing row stays the
+  no-op. The parse path's create never re-arms (P6, P61a).
+- The lab call cap (`bounded_adjudicator`) counts real model calls through a per-call bundle proxy; a blocked call is
+  no error, so a capped lane classifies `lane: capped`.
 
 RAPTOR and structure compile are refused for now by operator decision (2026-10-08;
 `audits/go_raptor_20261008/gate_r_decision.md`, `audits/go_structure_compile_20261008/gate_s_decision.md`):
@@ -918,7 +945,17 @@ canvas. Progress counts two steps per range (canonical, index).
   refusal is caught), `TestRunnerRefusesACustomPipelineFirst`, `TestForkRunOutlineReachesDocumentMetadata`,
   `TestRunnerFailsClosedOnRefusedStage` (ignoring a refusal is caught), and the sidecar's
   `test_canonical_plan.py` predicate tests (including `figure_description`; dropping the rule is
-  caught) and `test_canonical.py::TenantLookupTests` (dropping the tenant answer is caught).
+  caught) and `test_canonical.py::TenantLookupTests` (dropping the tenant answer is caught). The S6 marker:
+  `TestForkPatchMarksTheEnrichmentDue`, `TestUpdateForkDatasetMarksEveryDocumentsEnrichmentDue`,
+  `TestEnrichmentMarkerSurvivesTheRerunPurge`, `TestEnrichmentMarkerIsNoRowKind`,
+  `TestEnrichmentMarkerKeepsAChangeDuringTheAttempt`, `TestEnrichmentMarkerCursorReachesTheEligibleMarker`,
+  `TestEnrichmentMarkerPassNeverDelaysThePurgeSweep`, `TestEnrichmentRearmCompletedRow`,
+  `TestEnrichmentParseCreateNeverRearms`, `TestEnrichmentMarkerLeavesAFailedRow`, and the sidecar's
+  `test_canonical_enrich.py::LabCallCapTests` (the call cap over the real vendored lane); the full map is
+  `artifact_enrichment/s6_mutation_log.md`.
+- Re-vendor checklist (S6 r1 F8): markers are written by config changes only, so a re-vendor that bumps a vendored
+  enrichment-version constant (`ARTIFACT_ENRICHMENT_*_VERSION`) needs a re-parse or a dataset enrichment-key round-trip
+  of the affected documents; the fork's settle re-sweep would re-enrich them by itself.
 
 ## L20 — The parse-task split is the fork's own `queue_tasks` (Gate D2/D3, 2026-10-05)
 
@@ -1205,10 +1242,9 @@ effect it has is replaced by a named adapter; no adapter reimplements an algorit
   EPUB under `vision_adaptive_scope` (region-only, 2026-10-30, see below). The step runs as the fork decides
   (`is_vision_enabled` and `_supports_vision_sidecar_indexing`); a document it does not run for has no vision refusal.
   Refused by name in the plan when it runs (`vision:model_ref`, `vision:legacy_model`, `vision:sparse_mode`,
-  `vision:sparse_model`), beside the other stages that stay refused (`artifact_enrichment`,
-  `visual_graph`, `figure_description`, `llm_extras`, `parent_chunks`, `raptor`,
-  `structure_compile`; `toc` is admitted since L28). `artifact_enrichment` is read from the raw configs, so it is never
-  absorbed by the vision stage.
+  `vision:sparse_model`), beside the other stages that stay refused (`visual_graph`, `figure_description`,
+  `llm_extras`, `parent_chunks`, `raptor`, `structure_compile`; `toc` is admitted since L28, artifact enrichment since
+  2026-11-01). The plan's enrichment verdict is read from the raw configs, so the vision stage never absorbs it.
 - Inputs. `IndexRequest.Source` (base64 PDF), `ObjectKeys` (the range's canonical objects,
   the only objects `/objects/get` serves) and `VisionModelConfig` are set together or all null
   (`validVisionFields`; Python `vision_fields`). The index request cap is its own
@@ -1456,8 +1492,8 @@ for tests; parity gaps are closed (the invariant-170 re-vendor, the Go-side LLM 
   (`forkParserID` in `internal/ingestion/forkrun/runner.go`, from `entity.LegacyParserID`) in the plan
   request's `doc.parser_id` and `chunking_config.parser_id` and in every canonical task; Go-stored
   `general` rows therefore get the TOC. The stored row is never rewritten. Admitted beside vision. RAPTOR, GraphRAG, figure
-  description, LLM extras, artifact enrichment, visual graph, parent chunks and structure compile stay
-  refused. `toc_enhance` (the read side) is not part of this invariant.
+  description, LLM extras, visual graph, parent chunks and structure compile stay
+  refused (artifact enrichment runs as the enrichment follow-up since 2026-11-01). `toc_enhance` (the read side) is not part of this invariant.
 - **Ranges are `queue_tasks`'.** `toc_extraction` maximises the task page size, but the fork still
   queues one task per `parser_config.pages` entry and each task builds its own TOC chunk; the plan
   emits exactly those ranges (Go never computes ranges, L20) and no `toc` refusal.
@@ -1790,7 +1826,8 @@ Storage and lock order are L18's.
   resolver cannot run (F13; a resolvable `model@instance@provider` reference stores its `tenant_model` id as the fork
   does); component-scoped `parser_config` keys on `PUT` (interim settings page, F15); the dataset and document
   `metadata/config` PUTs (V22-2); the vision write-time rules' refusals (below). The permission change stays owner-only
-  (upstream Go). The fork's enrichment backfill trigger is decided and logged by name (no lab queue). A rename of a
+  (upstream Go). The fork's enrichment backfill trigger is the enrichment-due marker the config write commits with; the ingestor's
+  marker pass queues it (L19, S6). A rename of a
   document with points in the tenant text collection is refused before any write (`fork_rename_indexed`; probe
   `qdrant.DocEngine.DocumentChunksIndexed`, a failed probe refuses): the fork rewrites the points' title tokens and
   rebuilds their `text_lexical` vectors, which Go cannot compute (L4, L17). Without points (or without the collection)

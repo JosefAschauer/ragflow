@@ -32,7 +32,8 @@ var _ VisionLifecycle = (*qdrant.Client)(nil)
 // EnginePurger removes a document's fork-run output, in the order of the
 // fork's _purge_document_chunks (document_service.py:1406-1470): chunk and
 // vision images, text rows, vision points, document metadata, then the run's
-// ledger rows only after every other step succeeded. Each step is idempotent,
+// ledger rows, the document's enrichment rows and its enrichment decisions only
+// after every other step succeeded. Each step is idempotent,
 // so a failed purge is retried.
 //
 // Vision is the engine's vision store (a Qdrant engine provides it), or Vision
@@ -122,11 +123,17 @@ func (p EnginePurger) PurgeDocument(ctx context.Context, tenantID, kbID, docID s
 			return fmt.Errorf("delete document metadata: %w", err)
 		}
 	}
+	// The ledger goes with the document's enrichment rows and decisions: they
+	// describe output this purge removed. The widening only deletes; no reader
+	// selects a document for purge by an enrichment row.
 	return p.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Where("doc_id = ?", docID).Delete(&entity.ForkObjectInventory{}).Error; err != nil {
 			return err
 		}
-		return tx.Where("doc_id = ? AND task_type = ''", docID).Delete(&entity.Task{}).Error
+		if err := tx.Where("doc_id = ?", docID).Delete(&entity.ForkEnrichmentDecision{}).Error; err != nil {
+			return err
+		}
+		return tx.Where("doc_id = ? AND task_type IN ?", docID, []string{"", EnrichmentTaskType}).Delete(&entity.Task{}).Error
 	})
 }
 

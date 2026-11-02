@@ -126,6 +126,12 @@ func (s *recordingStore) RecordVisionSettings(context.Context, string, map[strin
 func (s *recordingStore) SourceBytes(context.Context, *entity.Document) ([]byte, error) {
 	return s.source, nil
 }
+func (s *recordingStore) ObjectInventory(context.Context, string) ([][2]string, error) {
+	return nil, nil
+}
+func (s *recordingStore) ObjectExists(context.Context, string, string) (bool, error) {
+	return false, nil
+}
 func (s *recordingStore) DocumentStatus(context.Context, string) (string, error) {
 	if s.in.Doc.Status == nil {
 		return "1", nil
@@ -145,6 +151,10 @@ func (recordModels) EmbeddingConfig(context.Context, string, string) (visioncano
 
 func (recordModels) VisionConfig(context.Context, string, string) (visioncanonical.VisionModelConfig, error) {
 	return visioncanonical.VisionModelConfig{}, errors.New("the recording runs no vision step")
+}
+
+func (recordModels) Image2TextConfig(context.Context, string, string) (visioncanonical.ChatModelConfig, error) {
+	return visioncanonical.ChatModelConfig{}, errors.New("the recording has no VLM model")
 }
 
 func (recordModels) ChatConfig(context.Context, string, string) (visioncanonical.ChatModelConfig, error) {

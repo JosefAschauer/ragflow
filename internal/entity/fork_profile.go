@@ -63,3 +63,21 @@ type ForkObjectInventory struct {
 }
 
 func (ForkObjectInventory) TableName() string { return "fork_object_inventory" }
+
+// ForkEnrichmentDecision is one settled residual-VLM decision of a document's
+// artifact enrichment (the fork's _DecisionStore hash, artifact_enrichment.py),
+// keyed by the candidate's field (xxh64 of its content and parse generation).
+// Decision is merge, split or abstain; IDsJSON the merged member ids as a JSON
+// list, NULL otherwise. Go-only: the gateway's decisions route writes it and the
+// document purge deletes it with the document.
+type ForkEnrichmentDecision struct {
+	KbID      string  `gorm:"column:kb_id;primaryKey;size:32" json:"kb_id"`
+	DocID     string  `gorm:"column:doc_id;primaryKey;size:32" json:"doc_id"`
+	Field     string  `gorm:"column:field;primaryKey;size:16" json:"field"`
+	Decision  string  `gorm:"column:decision;size:16;not null" json:"decision"`
+	IDsJSON   *string `gorm:"column:ids_json;type:longtext" json:"ids_json,omitempty"`
+	ModelName string  `gorm:"column:model_name;size:128;not null;default:''" json:"model_name"`
+	BaseModel
+}
+
+func (ForkEnrichmentDecision) TableName() string { return "fork_enrichment_decision" }

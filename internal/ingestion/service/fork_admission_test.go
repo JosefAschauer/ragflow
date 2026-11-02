@@ -212,6 +212,10 @@ type batchModels struct{}
 func (batchModels) VisionConfig(_ context.Context, _, ref string) (visioncanonical.VisionModelConfig, error) {
 	return visioncanonical.VisionModelConfig{Ref: ref, ModelType: visioncanonical.VisionModelType}, nil
 }
+func (batchModels) Image2TextConfig(context.Context, string, string) (visioncanonical.ChatModelConfig, error) {
+	return visioncanonical.ChatModelConfig{}, fmt.Errorf("the admission fixture has no VLM model")
+}
+
 func (batchModels) ChatConfig(_ context.Context, _, ref string) (visioncanonical.ChatModelConfig, error) {
 	return visioncanonical.ChatModelConfig{Ref: ref, ModelType: visioncanonical.ChatModelType}, nil
 }

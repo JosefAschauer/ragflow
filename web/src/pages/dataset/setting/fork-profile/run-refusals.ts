@@ -8,7 +8,7 @@
 export type RunRefusalCode =
   | 'parser'
   | 'raptor'
-  | 'artifact_enrichment'
+  | 'artifact_heading_prefix'
   | 'visual_graph'
   | 'llm_extras'
   | 'parent_chunks';
@@ -33,9 +33,15 @@ export function refusesRaptor(raptor: unknown): boolean {
   return !!(raptor as Record<string, unknown>).do_raptor;
 }
 
-/** artifact_enrichment: the dataset's enrichment flag. */
-export function refusesArtifactEnrichment(enabled: unknown): boolean {
-  return !!enabled;
+/**
+ * artifact_heading_prefix: the heading-prefix re-embed runs inside the
+ * enrichment follow-up, so the flag refuses only while enrichment is on.
+ */
+export function refusesArtifactHeadingPrefix(
+  enrichment: unknown,
+  headingPrefix: unknown,
+): boolean {
+  return !!enrichment && !!headingPrefix;
 }
 
 /** visual_graph: the settle-time visual-graph build. */

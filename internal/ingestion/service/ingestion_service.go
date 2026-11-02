@@ -80,6 +80,20 @@ type Ingestor struct {
 	leasesMu             sync.Mutex
 	stopLeases           atomic.Bool
 
+	// pendingEnrichment is the enrichment row a fork run created, by ingestion
+	// task id, published once completeTask returned (fork_enrichment.go).
+	pendingEnrichment   map[string]string
+	pendingEnrichmentMu sync.Mutex
+	// enrichmentPublisher publishes enrichment wake-ups (tasks.RAGFLOW); tests
+	// replace it.
+	enrichmentPublisher forkrun.TaskPublisher
+	// enrichmentSweepCursor is where the enrichment sweep's next pass resumes
+	// (the sweep goroutine's own).
+	enrichmentSweepCursor forkrun.EnrichmentSweepCursor
+	// enrichmentMarkerCursor is where the marker pass's next pass resumes (the
+	// marker goroutine's own).
+	enrichmentMarkerCursor string
+
 	// Shutdown channel - receive on this to trigger graceful shutdown
 	ShutdownCh chan struct{}
 
@@ -183,6 +197,8 @@ func NewIngestor(name string, maxConcurrency int32, supportedTypes []string) *In
 		version:                  "1.0.0",
 		currentTasks:             make(map[string]struct{}),
 		pendingCompileEvents:     make(map[string]pendingDocumentCompileEvent),
+		pendingEnrichment:        make(map[string]string),
+		enrichmentPublisher:      servicepkg.NewMessageQueueTaskPublisher(),
 		activeLeases:             make(map[*Heartbeat]*activeLease),
 		workerQueue:              make(chan *worker, maxConcurrency),
 		ShutdownCh:               make(chan struct{}, 1),
@@ -249,6 +265,7 @@ func (e *Ingestor) start() error {
 	e.startWorkerPool()
 	e.startMemoryTaskReconciler()
 	e.startForkPurgeSweep()
+	e.startForkEnrichmentMarkers()
 	e.startDatasetKnowledgeCompile()
 
 	// Run the main tasks.RAGFLOW dispatcher off the caller's goroutine so Start
@@ -491,6 +508,14 @@ func (e *Ingestor) handleAndExecute(handle common.TaskHandle) {
 		}
 		taskCtx := taskpkg.NewMemoryTaskContextForScheduling(e.ctx, taskMessage.TaskID, handle)
 		e.executeMemoryTaskWithHeartbeat(e.ctx, taskCtx, hb)
+		return
+	}
+
+	// A fork-profile document's artifact enrichment runs under the document's
+	// run lease on its own ledger row (fork_enrichment.go), never through the
+	// ingestion state machine.
+	if taskMessage.TaskType == common.TaskTypeForkEnrichment {
+		e.handleForkEnrichment(hb, handle, taskMessage.TaskID)
 		return
 	}
 
@@ -876,6 +901,7 @@ func (e *Ingestor) runTask(ctx context.Context, task *entity.IngestionTask) bool
 
 	if err := e.runDocumentTask(ctx, task); err != nil {
 		e.clearPendingCompileEvent(task.ID)
+		e.clearPendingEnrichment(task.ID)
 		if forkrun.LeaseLost(ctx, err) {
 			common.Info(fmt.Sprintf("Task %s lost its fork run lease, leaving for redelivery", task.ID))
 			return false
@@ -912,10 +938,12 @@ func (e *Ingestor) runTask(ctx context.Context, task *entity.IngestionTask) bool
 
 	if err := e.completeTask(ctx, task.ID); err != nil {
 		common.Error(fmt.Sprintf("Task %s update status failed", task.ID), err)
+		e.clearPendingEnrichment(task.ID)
 		return false
 	}
 	e.recordTerminalPipelineLog(ctx, task, string(entity.TaskStatusDone), "Task completed.")
 	e.publishPendingCompileEvent(ctx, task)
+	e.publishPendingEnrichment(ctx, task)
 
 	common.Info(fmt.Sprintf("Task %s completed", task.ID))
 	return true

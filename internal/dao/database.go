@@ -273,6 +273,7 @@ func migrateModels() []interface{} {
 		&entity.ForkDatasetProfile{},
 		&entity.ForkDocumentConfig{},
 		&entity.ForkObjectInventory{},
+		&entity.ForkEnrichmentDecision{},
 	}
 }
 
@@ -384,6 +385,7 @@ func autoMigrateRuntimeModels(ctx context.Context, db *gorm.DB) error {
 		&entity.ForkDatasetProfile{},
 		&entity.ForkDocumentConfig{},
 		&entity.ForkObjectInventory{},
+		&entity.ForkEnrichmentDecision{},
 	}
 	for _, m := range goRuntimeModels {
 		if err := autoMigrateSafely(ctx, db, m); err != nil {

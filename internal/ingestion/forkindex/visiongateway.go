@@ -57,7 +57,8 @@ func (g *Gateway) initVision() error {
 	if a.VisionCollection != a.Collection+"_"+a.KBID+"_vision" || strings.Contains(a.VisionCollection, "/") {
 		return errors.New("forkindex: vision collection is not ragflow_<tenant>_<kb>_vision of this attempt")
 	}
-	if a.FromPage < 0 || a.ToPage <= a.FromPage || (a.PageUnits && a.ToPage-a.FromPage > maxVisionRangePages) {
+	// An enrichment attempt has no range: it writes group points, never units.
+	if a.Enrichment == nil && (a.FromPage < 0 || a.ToPage <= a.FromPage || (a.PageUnits && a.ToPage-a.FromPage > maxVisionRangePages)) {
 		return errors.New("forkindex: invalid vision page range")
 	}
 	if len(a.VisionSettings) != len(visionSettingKeys) {
@@ -77,8 +78,12 @@ func (g *Gateway) initVision() error {
 	for _, chunk := range a.Chunks {
 		chunks = append(chunks, visionChunk{ID: chunk.ID, SourceBlocks: chunk.SourceBlocks})
 	}
-	g.units = classifyVisionUnits(a.DocID, a.FromPage, a.ToPage, a.PageUnits, chunks)
 	g.unitByStorage = map[string]string{}
+	if a.Enrichment != nil {
+		g.units = visionUnitSet{pages: map[string]int{}, regions: map[string]string{}, structural: map[string]structuralUnit{}}
+		return nil
+	}
+	g.units = classifyVisionUnits(a.DocID, a.FromPage, a.ToPage, a.PageUnits, chunks)
 	for _, kind := range []func(func(string)){
 		func(f func(string)) {
 			for id := range g.units.pages {
@@ -154,7 +159,7 @@ func expectedMultivector(size json.Number, quantization map[string]any) map[stri
 // fork's create_vision_idx under the attempt's quantization: the two
 // MaxSim multivectors (and vision_global when it has a size), the idf
 // sparse vector and on-disk payload; null fields are omitted.
-func (g *Gateway) checkVisionCreate(body any, _ []string) error {
+func (g *Gateway) checkVisionCreate(_ context.Context, body any, _ []string) error {
 	create, err := StrictObject(body, "vectors", "sparse_vectors", "on_disk_payload")
 	if err != nil || create["on_disk_payload"] != true {
 		return errors.New("vision collection create differs from the fork's")
@@ -205,7 +210,7 @@ func vectorSize(value any) (json.Number, error) {
 
 // checkVisionSparsePatch admits the fork's _ensure_sparse_schema update of a
 // vision collection: only the sparse vector's params.
-func checkVisionSparsePatch(_ *Gateway, body any, _ []string) error {
+func checkVisionSparsePatch(_ *Gateway, _ context.Context, body any, _ []string) error {
 	patch, err := StrictObject(body, "sparse_vectors")
 	if err != nil {
 		return errors.New("vision collection update differs from the fork's")
@@ -241,8 +246,9 @@ func (g *Gateway) checkVisionSettings(ctx context.Context) error {
 // checkVisionUpsert admits at most the fork's four points per request, each
 // one a unit Go computed for this range, scoped to this document and dataset
 // and to the range's pages and chunks, carrying only the fork's vectors and
-// images this attempt stored (or the canonical chunk's own).
-func (g *Gateway) checkVisionUpsert(body any, _ []string) error {
+// images this attempt stored (or the canonical chunk's own). On an enrichment
+// attempt each point is a vision group instead (checkGroupPoint).
+func (g *Gateway) checkVisionUpsert(_ context.Context, body any, _ []string) error {
 	points, err := upsertPoints(body)
 	if err != nil {
 		return err
@@ -251,7 +257,13 @@ func (g *Gateway) checkVisionUpsert(body any, _ []string) error {
 		return errors.New("vision upsert carries more points than the fork's batch")
 	}
 	for _, point := range points {
-		if err := g.checkVisionPoint(point); err != nil {
+		var err error
+		if g.attempt.Enrichment != nil {
+			err = g.checkGroupPoint(point, true)
+		} else {
+			err = g.checkVisionPoint(point)
+		}
+		if err != nil {
 			return err
 		}
 	}
@@ -468,8 +480,9 @@ func (g *Gateway) serveObjectGet(w http.ResponseWriter, r *http.Request) {
 }
 
 // serveObjectPut stores the JPEG of one page or structural unit of the range
-// in the dataset bucket. The object is journalled for compensation before the
-// coordinator is asked to store it.
+// (or, on an enrichment attempt, of one group display panel) in the dataset
+// bucket. The object is journalled for compensation before the coordinator is
+// asked to store it.
 func (g *Gateway) serveObjectPut(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		g.refuse(w, http.StatusMethodNotAllowed, "object put method not admitted")
@@ -480,8 +493,8 @@ func (g *Gateway) serveObjectPut(w http.ResponseWriter, r *http.Request) {
 		g.refuseErr(w, http.StatusForbidden, err)
 		return
 	}
-	if bucket != g.attempt.KBID || !g.imageUnit(key) {
-		g.refuse(w, http.StatusForbidden, "object is not an image unit of this attempt")
+	if bucket != g.attempt.KBID || !g.putKey(key) {
+		g.refuse(w, http.StatusForbidden, "object is not an image unit or display panel of this attempt")
 		return
 	}
 	if g.PutObject == nil {

@@ -177,8 +177,8 @@ for m in $(cd vision_sidecar && ls test_*.py | sed 's/\.py$//'); do
 done
 ```
 
-The modules (33): test_answer_stub test_auth_goldens test_canonical test_canonical_admit test_canonical_answer
-test_canonical_index test_canonical_index_chat test_canonical_index_language test_canonical_index_toc
+The modules (34): test_answer_stub test_auth_goldens test_canonical test_canonical_admit test_canonical_answer
+test_canonical_enrich test_canonical_index test_canonical_index_chat test_canonical_index_language test_canonical_index_toc
 test_canonical_index_vision test_canonical_plan test_canonical_query test_canonical_validate test_chat_stub
 test_fork_embedding_check test_fork_settings_golden test_form_goldens test_prodbug_evidence_text test_prodbug_index_writers
 test_prodbug_qdrant_fork test_prodbug_qdrant_write test_prodbug_rerank_refusal test_prodbug_synonym_order test_q1e3

@@ -15,6 +15,18 @@ Serving (strict mode, the default)
     {"kind": "levels", "action": "http500"}
   A request that matches a rule is a hit (the fixture identified it).
 
+Adjudication (the fork's residual-VLM lane, artifact_enrichment.py _adjudicate_candidate)
+  Such a request carries its member crops as data URIs, so it is not served by hash: its user message's text
+  is the locator JSON {"member_ids", "reason"}, and the run's `adjudications` answer it by member ids
+  (before any fixture lookup, in both modes), with the body the fork parses:
+    {"member_ids": ["c1", "c2"], "decision": "merge"}   answers {"decision": "merge", "member_ids": ["c1", "c2"]}
+    {"decision": "split"}                                 every adjudication request no keyed answer names
+  A keyed answer wins over an unkeyed one. An adjudication request without an answer is a miss. Failure rules
+  name the candidate by its member ids:
+    {"kind": "adjudication", "member_ids": ["c1", "c2"], "action": "error_text"}
+    {"kind": "adjudication", "action": "http500"}         every adjudication request
+  The transcript line of an adjudication request carries its member_ids.
+
 Recording (record mode, for harvesting only, never for an acceptance run)
   The answer is computed from the request by `answer_for` (the same function the fixture renderer uses) and
   stored with the full body in <transcripts>/<run>.harvest.json.
@@ -24,7 +36,8 @@ Transcripts
   status, model, bytes). `end` writes <run>.summary.json (counts and a digest of the sorted hash multiset).
 
 Control (same port, no published port; reachable from the networks the stub joins)
-  PUT /_run/<run>   body {"mode": "strict"|"record", "fail": [rules], "fixtures": [names]}  -> begins a run
+  PUT /_run/<run>   body {"mode": "strict"|"record", "fail": [rules], "fixtures": [names],
+                          "adjudications": [answers]}                                       -> begins a run
   DELETE /_run/<run>                                                                         -> ends it, summary
   GET /_run                                                                                  -> state
 Command line: `chat_stub.py serve` runs the server; `chat_stub.py ctl <begin|end|state> ...` talks to it.
@@ -46,6 +59,7 @@ LISTEN = ("0.0.0.0", int(os.environ.get("CHAT_STUB_PORT", "18090")))
 FIXTURES = Path(os.environ.get("CHAT_STUB_FIXTURES", "/fixtures"))
 TRANSCRIPTS = Path(os.environ.get("CHAT_STUB_TRANSCRIPTS", "/transcripts"))
 ERROR_TEXT = "**ERROR**: chat stub injected failure"
+ADJUDICATION_DECISIONS = ("merge", "split", "abstain")
 MAX_BODY = 64 * 1024 * 1024
 
 
@@ -59,8 +73,39 @@ def request_hash(body):
     return hashlib.sha256(canonical_body(body).encode("utf-8", "surrogatepass")).hexdigest()
 
 
+def user_text(body):
+    """The text of the last user message: the string, or the text parts of a multimodal content list."""
+    content = next((m.get("content", "") for m in reversed(body.get("messages", [])) if m.get("role") == "user"), "")
+    if isinstance(content, list):
+        return "\n".join(str(part.get("text", "")) for part in content if isinstance(part, dict) and part.get("type") == "text")
+    return content if isinstance(content, str) else ""
+
+
+def adjudication_members(body):
+    """The member ids of an adjudication request (its user text is exactly the locator JSON {"member_ids",
+    "reason"}, artifact_enrichment.py _adjudicate_candidate), else None."""
+    try:
+        locator = json.loads(user_text(body))
+    except ValueError:
+        return None
+    if not isinstance(locator, dict) or set(locator) != {"member_ids", "reason"} or not isinstance(locator["member_ids"], list):
+        return None
+    return [str(member) for member in locator["member_ids"]]
+
+
+def valid_adjudications(answers):
+    """The run spec's adjudication answers: a list of {"decision"[, "member_ids"]} with a known decision."""
+    return isinstance(answers, list) and all(
+        isinstance(a, dict) and set(a) <= {"decision", "member_ids"} and a.get("decision") in ADJUDICATION_DECISIONS
+        and (a.get("member_ids") is None or (isinstance(a["member_ids"], list) and all(isinstance(m, str) for m in a["member_ids"])))
+        for a in answers)
+
+
 def kind_of(body):
-    """"levels" for the fork's assign_toc_levels prompt, else "batch" (the TOC-from-text prompt)."""
+    """"adjudication" for the residual-VLM lane's request, "levels" for the fork's assign_toc_levels prompt, else
+    "batch" (the TOC-from-text prompt)."""
+    if adjudication_members(body) is not None:
+        return "adjudication"
     system = next((m.get("content", "") for m in body.get("messages", []) if m.get("role") == "system"), "")
     return "levels" if system.startswith("You are given a JSON array of TOC") else "batch"
 
@@ -141,8 +186,9 @@ def load_shape():
 
 
 class Run:
-    def __init__(self, label, mode, fail, names):
+    def __init__(self, label, mode, fail, names, adjudications=()):
         self.label, self.mode, self.fail, self.names = label, mode, fail, names
+        self.adjudications = list(adjudications)
         self.fixtures = load_fixtures(names) if mode == "strict" else {}
         self.seq = 0
         self.records = []
@@ -151,11 +197,22 @@ class Run:
         TRANSCRIPTS.mkdir(parents=True, exist_ok=True)
         self.log = open(TRANSCRIPTS / (label + ".jsonl"), "w", encoding="utf-8")
 
-    def action_for(self, kind, first_chunk):
+    def action_for(self, kind, first_chunk, members=None):
         for rule in self.fail:
-            if rule.get("kind") == kind and rule.get("first_chunk") in (None, first_chunk):
+            if rule.get("kind") == kind and rule.get("first_chunk") in (None, first_chunk) and rule.get("member_ids") in (None, members):
                 return rule["action"]
         return None
+
+    def adjudication_entry(self, members):
+        """The fixture-shaped entry answering an adjudication request: the answer naming these member ids, else
+        the first unkeyed answer, else None (a miss)."""
+        keyed = [a for a in self.adjudications if a.get("member_ids") == members]
+        unkeyed = [a for a in self.adjudications if a.get("member_ids") is None]
+        answer = (keyed or unkeyed or [None])[0]
+        if answer is None:
+            return None
+        return {"kind": "adjudication", "first_chunk": None,
+                "answer": json.dumps({"decision": answer["decision"], "member_ids": members})}
 
     def decide(self, body, shape):
         """(record, status, text): the stub's reaction to one request."""
@@ -163,7 +220,12 @@ class Run:
         with LOCK:
             self.seq += 1
             seq = self.seq
-        if self.mode == "record":
+        members = adjudication_members(body)
+        if members is not None:
+            # Matched before the hash lookup: the body carries the crops, the locator names the candidate.
+            entry = self.adjudication_entry(members)
+            hit = entry is not None
+        elif self.mode == "record":
             kind = kind_of(body)
             first = min(batch_chunks(body)) if kind == "batch" else None
             text = answer_for(body, shape)
@@ -175,10 +237,12 @@ class Run:
             hit = entry is not None
         record = {"seq": seq, "t": round(time.time() - self.started, 3), "hash": key, "hit": hit, "model": body.get("model"),
                   "kind": entry["kind"] if hit else kind_of(body), "first_chunk": entry.get("first_chunk") if hit else None, "action": None}
+        if members is not None:
+            record["member_ids"] = members
         if not hit:
             record["status"] = 500
             return record, 500, None
-        action = self.action_for(record["kind"], record["first_chunk"])
+        action = self.action_for(record["kind"], record["first_chunk"], members)
         record["action"] = action
         if action == "http500":
             record["status"] = 500
@@ -271,7 +335,11 @@ class Handler(BaseHTTPRequestHandler):
         if mode not in ("strict", "record"):
             self.reply(400, {"error": "mode"})
             return
-        STATE["run"] = Run(label, mode, spec.get("fail", []), spec.get("fixtures") or None)
+        adjudications = spec.get("adjudications", [])
+        if not valid_adjudications(adjudications):
+            self.reply(400, {"error": "adjudications"})
+            return
+        STATE["run"] = Run(label, mode, spec.get("fail", []), spec.get("fixtures") or None, adjudications)
         self.reply(200, {"run": label, "mode": mode, "fixtures": len(STATE["run"].fixtures)})
 
     def do_DELETE(self):

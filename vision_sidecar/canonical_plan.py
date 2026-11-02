@@ -35,6 +35,15 @@ _NOTHING_TO_PARSE_MSG = re.compile(r"\d{2}:\d{2}:\d{2} " + re.escape(NOTHING_TO_
 MAX_RANGES = 100000
 # The settings Go records per dataset (the gateway's visionSettingKeys).
 VISION_SETTING_KEYS = ("vision_quantization", "vision_sparse_mode", "vision_sparse_model_id", "vision_retrieval_id")
+# The artifact-enrichment verdict Go records on the follow-up row (visioncanonical.PlanEnrichment).
+ENRICHMENT_FIELDS = ("enabled", "expected_version", "vlm_model", "vision_for_doc")
+# expected_artifact_enrichment_version fits the 32-char document column. The VLM model is the dataset's pick as
+# stored (the fork accepts any string; the web picker falls back to model@instance@provider): bounded text, and a
+# tenant_model id whenever the lane would run, else the plan carries REFUSAL_VLM_MODEL (visioncanonical mirrors both).
+_ENRICHMENT_VERSION = re.compile(r"[0-9A-Za-z.]{1,32}")
+_VLM_MODEL_TEXT = re.compile(r"[^\x00-\x1f\x7f]{0,255}")
+_TENANT_MODEL_ID = re.compile(r"[0-9a-f]{32}")
+REFUSAL_VLM_MODEL = "artifact_enrichment_vlm_model"
 _LABEL = re.compile(r"[^\x00-\x1f\x7f]{1,128}")
 
 
@@ -400,9 +409,23 @@ def admission(request, fork):
     if fork["chunk_post_processor"]._parser_config_compilation_template_group_ids(pc):
         refused.append("structure_compile")
 
-    # document_service.py:1702 (settle-time per-document enrichment task).
-    if fork["vision_rag"].is_artifact_enrichment_enabled_for_doc(pc, kb):
-        refused.append("artifact_enrichment")
+    # document_service.py:1806: the settle-time per-document enrichment task is not refused; Go runs it as the
+    # enrichment follow-up row (enrich mode, CANONICAL.md). Whether it runs gates the two refusals below.
+    vision_rag = fork["vision_rag"]
+    enrichment = vision_rag.is_artifact_enrichment_enabled_for_doc(pc, kb)
+
+    # The residual-VLM lane (task_handler.py:760-763) resolves the dataset's artifact_enrichment_vlm_model; the lab
+    # resolves it as a tenant_model id (design Q6). Any other string the fork stores is refused by name, only while
+    # the lane would run: a document whose enrichment is off parses, as in the fork.
+    model = vision_rag.artifact_enrichment_vlm_model_for_doc(pc, kb)
+    if enrichment and model and not _TENANT_MODEL_ID.fullmatch(model):
+        refused.append(REFUSAL_VLM_MODEL)
+
+    # task_handler.py:865-867: the P3 heading-prefix re-embed (a full upsert of existing canonical ids with changed
+    # vectors) runs inside the enrichment task, which the fork queues only while enrichment is enabled
+    # (document_service.py:1806); the gateway does not admit it.
+    if enrichment and vision_rag.is_artifact_heading_prefix_enabled_for_doc(pc, kb):
+        refused.append("artifact_heading_prefix")
 
     # document_service.py:1654 (settle-time visual-graph build).
     if (kb or {}).get("visual_graph_enabled") or False:
@@ -432,6 +455,20 @@ def admission(request, fork):
     return refused, vision_settings
 
 
+def enrichment_verdict(request, fork):
+    """The fork's artifact-enrichment verdict for the document, from its own functions on the RAW document and
+    dataset configs (vision_rag.py; the effective-vision merge would let the dataset clobber a document opt-out).
+    vision_for_doc is the raw is_vision_enabled_for_doc the fork's vision group writer gates on
+    (task_handler.py:797), not the plan's vision flag, which also needs a type the sidecar renders."""
+    vision_rag = fork["vision_rag"]
+    pc = request["doc"]["parser_config"]
+    kb = request["kb_parser_config"]
+    return {"enabled": vision_rag.is_artifact_enrichment_enabled_for_doc(pc, kb),
+            "expected_version": vision_rag.expected_artifact_enrichment_version(pc, kb),
+            "vlm_model": vision_rag.artifact_enrichment_vlm_model_for_doc(pc, kb),
+            "vision_for_doc": vision_rag.is_vision_enabled_for_doc(pc, kb)}
+
+
 def plan(request, binary):
     """Run the fork's queue_tasks once and return its split and the admission verdict."""
     from canonical_bootstrap import load_plan_modules
@@ -442,19 +479,32 @@ def plan(request, binary):
     refused, vision_settings = admission(request, fork)
     return {"ranges": recorder.ranges(), "refused": refused, "queue_suffix": recorder.queue_suffix(),
             "vision": vision_settings is not None, "vision_settings": vision_settings,
-            "toc": toc_requested(request["doc"])}
+            "toc": toc_requested(request["doc"]), "enrichment": enrichment_verdict(request, fork)}
+
+
+def _enrichment_shape(verdict, refused):
+    if not (isinstance(verdict, dict) and set(verdict) == set(ENRICHMENT_FIELDS) and len(verdict) == len(ENRICHMENT_FIELDS)
+            and type(verdict["enabled"]) is bool and type(verdict["vision_for_doc"]) is bool
+            and isinstance(verdict["expected_version"], str) and _ENRICHMENT_VERSION.fullmatch(verdict["expected_version"]) is not None
+            and isinstance(verdict["vlm_model"], str) and _VLM_MODEL_TEXT.fullmatch(verdict["vlm_model"]) is not None
+            and verdict["vlm_model"].strip() == verdict["vlm_model"]):
+        return False
+    model = verdict["vlm_model"]
+    return not (verdict["enabled"] and model and not _TENANT_MODEL_ID.fullmatch(model)) or REFUSAL_VLM_MODEL in refused
 
 
 def serialize_plan_result(request, outcome):
     result = {key: request[key] for key in ("schema", "request_id", "scope", "profile")}
     result.update(ranges=outcome["ranges"], refused=outcome["refused"], queue_suffix=outcome["queue_suffix"],
-                  vision=outcome["vision"], vision_settings=outcome["vision_settings"], toc=outcome.get("toc"))
+                  vision=outcome["vision"], vision_settings=outcome["vision_settings"], toc=outcome.get("toc"),
+                  enrichment=outcome.get("enrichment"))
     settings = result["vision_settings"]
     if (result["queue_suffix"] not in ("common", "resume") or len(set(result["refused"])) != len(result["refused"])
             or type(result["vision"]) is not bool or result["vision"] != (settings is not None)
             or type(result["toc"]) is not bool
             or (settings is not None and (set(settings) != set(VISION_SETTING_KEYS)
-                                          or any(not isinstance(v, str) for v in settings.values())))):
+                                          or any(not isinstance(v, str) for v in settings.values())))
+            or not _enrichment_shape(result["enrichment"], result["refused"])):
         raise BoundaryError("plan_result")
     finite_tree(result)
     encoded = json.dumps(result, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode()

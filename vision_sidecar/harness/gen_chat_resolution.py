@@ -4,17 +4,25 @@ Runs the vendored `resolve_model_config(tenant, CHAT, llm_id)` unchanged over
 in-memory stand-ins for the model tables and prints testdata/chat_resolution_cases.json:
 each case's rows, reference and catalog, and the credential-free fields the fork
 resolves (or that it fails). Go's ChatModelResolver is pinned against that file.
+With the argument `image2text` it runs the vendored `get_model_config_by_id(tenant,
+IMAGE2TEXT, id)` (the enrichment lane's resolver, artifact_enrichment.py:1039) over the
+IMAGE2TEXT_CASES instead and prints testdata/image2text_resolution_cases.json, which pins
+ChatModelResolver.Image2TextConfig.
 
 Run in the lab image (the audit hook is not installed, only the ORM guard):
     docker run --rm --network none --volumes-from ragflow-go-app-ingestor-1 --user 0:1000 \
       --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp -w /sidecar \
-      --entrypoint /lab-python/bin/python ragflow-go-lab-app:local -B harness/gen_chat_resolution.py
+      --entrypoint /lab-python/bin/python ragflow-go-lab-app:local -B harness/gen_chat_resolution.py [image2text]
 """
 import copy
 import json
 import sys
 from types import SimpleNamespace
 
+# Read before the bootstrap, which replaces sys.argv.
+LANE = sys.argv[1] if len(sys.argv) > 1 else "chat"
+if LANE not in ("chat", "image2text"):
+    raise SystemExit("usage: gen_chat_resolution.py [image2text]")
 sys.path.insert(0, "/sidecar")
 import canonical_bootstrap as b  # noqa: E402
 
@@ -122,6 +130,40 @@ CASES = [
          providers=[dict(id="prov1", provider_name="OpenAI-API-Compatible", tenant_id="t2")]),
 ]
 
+# The lane's model: a tenant_model id (the dataset picker, TCM-shaped 32 hex) resolved by id with the image2text
+# capability (calculate_model_type("image2text") is the vision bit).
+VLM_ID = "62812a38b00c11f1b27127838a5dd4f4"
+
+
+def vlm_case(name, model=None, **kwargs):
+    return case(name, ref=kwargs.pop("ref", VLM_ID), model=dict(dict(id=VLM_ID, model_name="vlm-x", model_type=VISION), **(model or {})),
+                **kwargs)
+
+
+IMAGE2TEXT_CASES = [
+    vlm_case("tcm shape: image2text bit, defaults"),
+    vlm_case("defaults ignore the catalog", catalog={"OpenAI-API-Compatible": {"vlm-x": 32000}}),
+    vlm_case("model extra", model_extra=dict(max_tokens=2048, runtime_model_name="rt", profile="p", is_tools=True)),
+    vlm_case("zero max_tokens falls to 8192", model_extra=dict(max_tokens=0)),
+    vlm_case("instance is_tools is not consulted", instance_extra=dict(base_url=BASE, is_tools=True)),
+    vlm_case("stored key is_tools", instance=dict(api_key=json.dumps(dict(api_key="k", is_tools=True)))),
+    vlm_case("plain stored key", instance=dict(api_key="sk-secret")),
+    vlm_case("profile and runtime name from the instance", instance_extra=dict(base_url=BASE, profile="inst-p", runtime_model_name="inst-rt")),
+    vlm_case("explicit null profile on the model wins", instance_extra=dict(base_url=BASE, profile="inst-p"), model_extra=dict(profile=None)),
+    vlm_case("no base_url", instance_extra={}),
+    vlm_case("chat and image2text bits", model=dict(model_type=CHAT | VISION)),
+    vlm_case("chat-only model", model=dict(model_type=CHAT)),
+    vlm_case("vision_retrieval-only model", model=dict(model_type=VISION_RETRIEVAL)),
+    vlm_case("embedding-only model", model=dict(model_type=EMBEDDING)),
+    vlm_case("disabled model", model=dict(status="inactive")),
+    vlm_case("unsupported model", model=dict(status="unsupported")),
+    vlm_case("provider of another tenant", providers=[dict(id="prov1", provider_name="OpenAI-API-Compatible", tenant_id="t2")]),
+    vlm_case("unknown id", ref="0123456789abcdef0123456789abcdef"),
+    vlm_case("model name reference is no id", ref="vlm-x@default@OpenAI-API-Compatible"),
+    vlm_case("model extra that is not json", model_extra="{"),
+    vlm_case("instance extra that is not json", instance_extra="{"),
+]
+
 
 class Table:
     def __init__(self, items):
@@ -200,12 +242,17 @@ def install(case_rows, catalog, tenant):
 
 
 FIELDS = ("llm_factory", "llm_name", "api_base", "model_type", "is_tools", "max_tokens", "runtime_model_name", "profile")
+from common.constants import LLMType  # noqa: E402
+
 output = []
-for item in CASES:
+for item in (IMAGE2TEXT_CASES if LANE == "image2text" else CASES):
     install(item["rows"], item["catalog"], item["tenant"])
     result = dict(item)
     try:
-        config = svc.resolve_model_config(item["tenant"], "chat", item["ref"])
+        if LANE == "image2text":
+            config = svc.get_model_config_by_id(item["tenant"], LLMType.IMAGE2TEXT, item["ref"])
+        else:
+            config = svc.resolve_model_config(item["tenant"], "chat", item["ref"])
         result["fork"] = {key: config.get(key) for key in FIELDS}
         result["fork_payload"] = "api_key_payload" in config
     except Exception as error:

@@ -214,7 +214,9 @@ def audit(event, args):
 # Plan mode imports the fork and counts pages or rows; it parses nothing. CPU
 # time is never tighter than the wall clock on every core: the fork's parsers
 # and OCR run multithreaded, and no fork bound limits CPU separately.
-BUDGETS = {"canonical": 60 * 80, "index": 60 * 60 * 3, "plan": 150}
+# Enrich mode runs the fork's whole-document enrichment (a vision-ON document reads all its lates; the
+# fork's own lock lease is 1800 s, renewable): the index budget.
+BUDGETS = {"canonical": 60 * 80, "index": 60 * 60 * 3, "plan": 150, "enrich": 60 * 60 * 3}
 # Query mode is a long-lived worker serving one request at a time: no
 # process-lifetime alarm and no cumulative CPU limit. Its parent bounds the
 # start-up (until the ready frame) and every request with its own deadline, and

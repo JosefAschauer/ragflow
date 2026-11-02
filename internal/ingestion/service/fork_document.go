@@ -84,28 +84,32 @@ func newForkRunner() (*forkrun.Runner, error) {
 	}
 	qdrant := cfg.GetQdrantConfig()
 	documents := documentpkg.NewDocumentService()
-	return &forkrun.Runner{
-		Sidecar: &forkrun.ProcessSidecar{
-			Command: visioncanonical.Command{Executable: sidecar.Python, Args: []string{"-B", filepath.Join(sidecar.Dir, "canonical.py")},
-				Env: sidecar.Env, Dir: sidecar.Dir},
-			Limits:     forkrun.ProcessLimits(),
-			QdrantURL:  qdrant.Endpoint(),
-			HTTPClient: &http.Client{Timeout: 120 * time.Second},
-			State:      forkindex.SQLStateStore{DB: dao.DB, DAO: dao.NewSystemSettingsDAO()},
-			Tasks:      forkindex.SQLTaskCheckpoint{DB: dao.DB, DAO: dao.NewTaskDAO()},
-			RemoveObj: func(ctx context.Context, bucket, key string) error {
-				return objects.Remove(ctx, bucket, key)
-			},
-			CollectionLock: func(collection string) forkrun.Lock {
-				// Contention waits up to a whole index call instead of failing the
-				// document (the lock covers the call; D5 narrows it to schema steps).
-				return kvrocks.Get().NewLock(forkrun.IndexLockKey(collection), "", 5*time.Minute, forkrun.IndexBudget)
-			},
-			VisionLock: func() forkrun.Lock {
-				return kvrocks.Get().NewLock(forkrun.VisionRuntimeLease, "", 5*time.Minute, forkrun.VisionWait)
-			},
-			LockTTL: 5 * time.Minute, LockRenewEvery: time.Minute, StopTimeout: 150 * time.Second,
+	process := &forkrun.ProcessSidecar{
+		Command: visioncanonical.Command{Executable: sidecar.Python, Args: []string{"-B", filepath.Join(sidecar.Dir, "canonical.py")},
+			Env: sidecar.Env, Dir: sidecar.Dir},
+		Limits:     forkrun.ProcessLimits(),
+		QdrantURL:  qdrant.Endpoint(),
+		HTTPClient: &http.Client{Timeout: 120 * time.Second},
+		State:      forkindex.SQLStateStore{DB: dao.DB, DAO: dao.NewSystemSettingsDAO()},
+		Tasks:      forkindex.SQLTaskCheckpoint{DB: dao.DB, DAO: dao.NewTaskDAO()},
+		RemoveObj: func(ctx context.Context, bucket, key string) error {
+			return objects.Remove(ctx, bucket, key)
 		},
+		CollectionLock: func(collection string) forkrun.Lock {
+			// Contention waits up to a whole index call instead of failing the
+			// document (the lock covers the call; D5 narrows it to schema steps).
+			return kvrocks.Get().NewLock(forkrun.IndexLockKey(collection), "", 5*time.Minute, forkrun.IndexBudget)
+		},
+		VisionLock: func() forkrun.Lock {
+			return kvrocks.Get().NewLock(forkrun.VisionRuntimeLease, "", 5*time.Minute, forkrun.VisionWait)
+		},
+		LockTTL: 5 * time.Minute, LockRenewEvery: time.Minute, StopTimeout: 150 * time.Second,
+	}
+	return &forkrun.Runner{
+		Sidecar:            process,
+		Enricher:           process,
+		Enrichment:         forkrun.EnrichmentRows{DB: dao.DB},
+		VLMCallCap:         sidecar.EnrichmentVLMCallCap,
 		Store:              forkrun.SQLStore{DB: dao.DB, Objects: objects, SourceAddress: documents.GetDocumentStorageAddress},
 		Purger:             forkrun.EnginePurger{DB: dao.DB, Engine: docEngine, Objects: objects},
 		Models:             NewForkModels(catalog),
@@ -139,6 +143,14 @@ type forkModels struct {
 // carries a credential.
 func (m forkModels) ChatConfig(ctx context.Context, tenantID, ref string) (visioncanonical.ChatModelConfig, error) {
 	return m.chat.ChatConfig(ctx, tenantID, ref)
+}
+
+// Image2TextConfig resolves the dataset's artifact_enrichment_vlm_model (a
+// tenant_model id with the image2text bit) as the fork's
+// get_model_config_by_id(tenant, IMAGE2TEXT, id) does; it never carries a
+// credential.
+func (m forkModels) Image2TextConfig(ctx context.Context, tenantID, id string) (visioncanonical.ChatModelConfig, error) {
+	return m.chat.Image2TextConfig(ctx, tenantID, id)
 }
 
 // kvrocksLLMCache is the fork's shared LLM answer cache on Kvrocks (the lab's
@@ -221,6 +233,7 @@ func (e *Ingestor) runForkDocument(ctx context.Context, ingestionTask *entity.In
 	if err != nil {
 		return err
 	}
+	e.createEnrichmentRow(ctx, ingestionTask, docTaskCtx.Doc.ID, out)
 	result := forkPipelineResult(docTaskCtx, out, start)
 	e.stagePendingCompileEvent(ingestionTask.ID, docTaskCtx.Tenant.ID, result)
 	e.docState.apply(ctx, result)
@@ -244,8 +257,8 @@ func forkPipelineResult(docTaskCtx *taskpkg.TaskContext, out *forkrun.Output, st
 }
 
 // forkSweepInterval paces the purge sweep for fork-profile documents (rebase
-// invariant L24).
-const forkSweepInterval = 30 * time.Second
+// invariant L24) and the enrichment marker pass; tests shorten it.
+var forkSweepInterval = 30 * time.Second
 
 // leaseForkRun takes the per-document run lease for a fork-profile document.
 // It returns the context the run must use (cancelled with a lease-lost cause
@@ -270,7 +283,8 @@ func (e *Ingestor) leaseForkRun(task *entity.IngestionTask) (context.Context, fu
 // startForkPurgeSweep purges fork-profile documents whose run ended FAILED or
 // STOPPED and left ledger rows, at startup and then periodically: the fork
 // marks such a document failed first and purges it at settle
-// (_purge_document_chunks), never leaving a partial index searchable.
+// (_purge_document_chunks), never leaving a partial index searchable. Each pass
+// then sweeps the enrichment rows (sweepForkEnrichment).
 func (e *Ingestor) startForkPurgeSweep() {
 	db := dao.DB
 	if db == nil {
@@ -280,6 +294,7 @@ func (e *Ingestor) startForkPurgeSweep() {
 	go func() {
 		defer e.forkSweepWg.Done()
 		e.sweepForkPurges(db)
+		e.sweepForkEnrichment(db)
 		ticker := time.NewTicker(forkSweepInterval)
 		defer ticker.Stop()
 		for {
@@ -288,6 +303,7 @@ func (e *Ingestor) startForkPurgeSweep() {
 				return
 			case <-ticker.C:
 				e.sweepForkPurges(db)
+				e.sweepForkEnrichment(db)
 			}
 		}
 	}()

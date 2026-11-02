@@ -552,6 +552,49 @@ func TestPrepareValidatedRunResetsDocumentProgress(t *testing.T) {
 	}
 }
 
+// TestPrepareValidatedRunClearsTheEnrichmentStamp pins P35 (design r2 Q5): a
+// real parse start clears document.artifact_enrichment_version to "" (the
+// fork's begin2parse clear), in the same UPDATE as the counters; NULL is not
+// the fork's value.
+func TestPrepareValidatedRunClearsTheEnrichmentStamp(t *testing.T) {
+	db := setupServiceTestDB(t)
+	pushServiceDB(t, db)
+	insertTestKB(t, "kb-1", "tenant-1", 1, 0, 0)
+	insertTestDoc(t, "doc-1", "kb-1", 100, 10)
+	insertTestIngestionTask(t, "task-1", "user-1", "doc-1", "kb-1")
+	if err := db.Model(&entity.Document{}).Where("id = ?", "doc-1").
+		Updates(map[string]interface{}{"artifact_enrichment_version": "7.vlm1.928686bbc4"}).Error; err != nil {
+		t.Fatalf("seed stamp: %v", err)
+	}
+	var seeded entity.Document
+	if err := db.Where("id = ?", "doc-1").First(&seeded).Error; err != nil || seeded.ArtifactEnrichmentVersion == nil ||
+		*seeded.ArtifactEnrichmentVersion != "7.vlm1.928686bbc4" {
+		t.Fatalf("seeded stamp = %v, %v", seeded.ArtifactEnrichmentVersion, err)
+	}
+
+	svc := NewIngestionTaskService()
+	ctx := t.Context()
+	task, err := svc.TransitionTaskToRunning(ctx, "task-1")
+	if err != nil {
+		t.Fatalf("TransitionTaskToRunning failed: %v", err)
+	}
+	svc.PrepareValidatedRun(ctx, task)
+
+	var doc entity.Document
+	if err := db.Where("id = ?", "doc-1").First(&doc).Error; err != nil {
+		t.Fatalf("reload document: %v", err)
+	}
+	if doc.ArtifactEnrichmentVersion == nil {
+		t.Fatalf("artifact_enrichment_version is NULL after the reset; want \"\"")
+	}
+	if *doc.ArtifactEnrichmentVersion != "" {
+		t.Fatalf("artifact_enrichment_version = %q after the reset; want \"\"", *doc.ArtifactEnrichmentVersion)
+	}
+	if doc.Progress != 0 || doc.ChunkNum != 0 || doc.TokenNum != 0 {
+		t.Fatalf("counters not reset in the same update: %+v", doc)
+	}
+}
+
 // TestStartRunningLeavesTerminalDocumentUntouched locks in the no-resurrection
 // invariant: a task already in a terminal status is returned as-is by
 // StartRunning, and its document's finished run status/counters are not reset.

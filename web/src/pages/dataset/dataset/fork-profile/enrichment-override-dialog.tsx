@@ -11,7 +11,7 @@ import { Label } from '@/components/ui/label';
 import { useFetchKnowledgeBaseConfiguration } from '@/hooks/use-knowledge-request';
 import { IDocumentInfo } from '@/interfaces/database/document';
 import { RunRefusalNote } from '@/pages/dataset/setting/fork-profile/components/run-refusal-note';
-import { refusesArtifactEnrichment } from '@/pages/dataset/setting/fork-profile/run-refusals';
+import { refusesArtifactHeadingPrefix } from '@/pages/dataset/setting/fork-profile/run-refusals';
 import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { EnrichmentOverrideSubmit } from './use-enrichment-override';
@@ -67,12 +67,23 @@ export function EnrichmentOverrideDialog({
     [t],
   );
 
-  // The parse run refuses artifact enrichment; the document's effective
-  // state is its own override, else the dataset's flag.
-  const effectiveEnrichment =
-    enabled === INHERIT
-      ? knowledgeDetails?.fork_parser_config?.artifact_enrichment_enabled
-      : enabled === ON;
+  // The document's effective state of each toggle, as the fork decides it: a
+  // document Off wins, else a dataset value set, else the document's own
+  // override. The parse run refuses the heading prefix while enrichment is on.
+  const datasetConfig = knowledgeDetails?.fork_parser_config;
+  const effective = (state: ToggleState, datasetValue: unknown) => {
+    if (state === OFF) {
+      return false;
+    }
+    if (datasetValue !== undefined && datasetValue !== null) {
+      return !!datasetValue;
+    }
+    return state === ON;
+  };
+  const headingPrefixRefused = refusesArtifactHeadingPrefix(
+    effective(enabled, datasetConfig?.artifact_enrichment_enabled),
+    effective(heading, datasetConfig?.artifact_heading_prefix_enabled),
+  );
 
   const handleSave = useCallback(() => {
     const parserConfig: EnrichmentOverrideSubmit['parserConfig'] = {};
@@ -112,10 +123,6 @@ export function EnrichmentOverrideDialog({
               onChange={(value) => setEnabled(value as ToggleState)}
               options={toggleOptions}
             />
-            <RunRefusalNote
-              code="artifact_enrichment"
-              shown={refusesArtifactEnrichment(effectiveEnrichment)}
-            />
           </div>
           <div className="space-y-1">
             <Label>{t('knowledgeConfiguration.headingPrefix')}</Label>
@@ -123,6 +130,10 @@ export function EnrichmentOverrideDialog({
               value={heading}
               onChange={(value) => setHeading(value as ToggleState)}
               options={toggleOptions}
+            />
+            <RunRefusalNote
+              code="artifact_heading_prefix"
+              shown={headingPrefixRefused}
             />
           </div>
         </div>

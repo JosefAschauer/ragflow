@@ -223,6 +223,10 @@ type labModels struct {
 	chat   forkrun.ChatModelResolver
 }
 
+func (m labModels) Image2TextConfig(context.Context, string, string) (visioncanonical.ChatModelConfig, error) {
+	return visioncanonical.ChatModelConfig{}, errors.New("the replay has no VLM model")
+}
+
 func (m labModels) ChatConfig(ctx context.Context, tenantID, ref string) (visioncanonical.ChatModelConfig, error) {
 	return m.chat.ChatConfig(ctx, tenantID, ref)
 }

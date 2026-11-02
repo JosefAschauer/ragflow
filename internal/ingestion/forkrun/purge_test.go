@@ -77,7 +77,7 @@ func purgeDB(t *testing.T) *gorm.DB {
 	if sqlDB, err := db.DB(); err == nil {
 		t.Cleanup(func() { _ = sqlDB.Close() })
 	}
-	if err := db.AutoMigrate(&entity.Task{}, &entity.ForkObjectInventory{}); err != nil {
+	if err := db.AutoMigrate(&entity.Task{}, &entity.ForkObjectInventory{}, &entity.ForkEnrichmentDecision{}); err != nil {
 		t.Fatal(err)
 	}
 	for _, row := range []any{

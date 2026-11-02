@@ -25,20 +25,28 @@ import (
 // overrides the planned ranges (a non-nil empty slice plans none) and credit
 // makes the document a TOC document: every range's index step reports the TOC
 // chunk and credit the fork's insert_toc_chunk makes (+1 chunk, 0 tokens).
+// enrichment is the plan's enrichment verdict; onIndex runs in every index
+// step and onPlan in every plan call, before it answers.
 type redeliverySidecar struct {
-	canonical *visioncanonical.Result
-	planned   int
-	ranges    []visioncanonical.PlanRange
-	credit    bool
+	canonical  *visioncanonical.Result
+	planned    int
+	ranges     []visioncanonical.PlanRange
+	credit     bool
+	enrichment visioncanonical.PlanEnrichment
+	onIndex    func()
+	onPlan     func(ctx context.Context)
 }
 
-func (s *redeliverySidecar) Plan(context.Context, visioncanonical.PlanRequest) (*visioncanonical.PlanResult, error) {
+func (s *redeliverySidecar) Plan(ctx context.Context, _ visioncanonical.PlanRequest) (*visioncanonical.PlanResult, error) {
 	s.planned++
+	if s.onPlan != nil {
+		s.onPlan(ctx)
+	}
 	ranges := s.ranges
 	if ranges == nil {
 		ranges = []visioncanonical.PlanRange{{FromPage: 0, ToPage: 12, Digest: "0123456789abcdef"}, {FromPage: 12, ToPage: 20, Digest: "fedcba9876543210"}}
 	}
-	return &visioncanonical.PlanResult{QueueSuffix: "common", Refused: []string{}, Ranges: ranges, TOC: s.credit}, nil
+	return &visioncanonical.PlanResult{QueueSuffix: "common", Refused: []string{}, Ranges: ranges, TOC: s.credit, Enrichment: s.enrichment}, nil
 }
 
 func (s *redeliverySidecar) Canonical(context.Context, []byte, visioncanonical.Expected) (*visioncanonical.Result, error) {
@@ -46,6 +54,9 @@ func (s *redeliverySidecar) Canonical(context.Context, []byte, visioncanonical.E
 }
 
 func (s *redeliverySidecar) Index(_ context.Context, request visioncanonical.IndexRequest, _ forkrun.IndexAttempt) (*visioncanonical.IndexResult, error) {
+	if s.onIndex != nil {
+		s.onIndex()
+	}
 	n := int64(len(request.Chunks))
 	result := &visioncanonical.IndexResult{ChunkCount: n, TokenCount: 4 * n, VectorSize: 2048,
 		Accounting: visioncanonical.IndexAccounting{TokenCount: 4 * n, ChunkCount: n}}
@@ -58,8 +69,9 @@ func (s *redeliverySidecar) Index(_ context.Context, request visioncanonical.Ind
 	return result, nil
 }
 
-// ledgerPurger removes the run's ledger and inventory rows, as
-// forkrun.EnginePurger does last, and records how many ledger rows it found.
+// ledgerPurger removes the run's ledger, enrichment, decision and inventory
+// rows, as forkrun.EnginePurger does last, and records how many range ledger
+// rows it found.
 type ledgerPurger struct {
 	db    *gorm.DB
 	found []int64
@@ -74,7 +86,10 @@ func (p *ledgerPurger) PurgeDocument(ctx context.Context, _, _, docID string) er
 	if err := p.db.WithContext(ctx).Where("doc_id = ?", docID).Delete(&entity.ForkObjectInventory{}).Error; err != nil {
 		return err
 	}
-	return p.db.WithContext(ctx).Where("doc_id = ? AND task_type = ''", docID).Delete(&entity.Task{}).Error
+	if err := p.db.WithContext(ctx).Where("doc_id = ?", docID).Delete(&entity.ForkEnrichmentDecision{}).Error; err != nil {
+		return err
+	}
+	return p.db.WithContext(ctx).Where("doc_id = ? AND task_type IN ?", docID, []string{"", forkrun.EnrichmentTaskType}).Delete(&entity.Task{}).Error
 }
 
 type redeliveryModels struct{}
@@ -85,6 +100,11 @@ func (redeliveryModels) EmbeddingConfig(context.Context, string, string) (vision
 
 func (redeliveryModels) VisionConfig(context.Context, string, string) (visioncanonical.VisionModelConfig, error) {
 	return visioncanonical.VisionModelConfig{}, errors.New("the redelivery fixture has no vision model")
+}
+
+func (redeliveryModels) Image2TextConfig(_ context.Context, _, id string) (visioncanonical.ChatModelConfig, error) {
+	return visioncanonical.ChatModelConfig{Ref: id, LLMFactory: "OpenRouter", LLMName: "vlm-model", ModelType: visioncanonical.VLMModelType,
+		APIBase: "https://api.cloud.example/v1", MaxTokens: 8192}, nil
 }
 
 func (redeliveryModels) ChatConfig(_ context.Context, _, ref string) (visioncanonical.ChatModelConfig, error) {

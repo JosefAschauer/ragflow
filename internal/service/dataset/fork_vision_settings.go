@@ -468,7 +468,26 @@ func (h *forkVisionHeld) applyInTx(ctx context.Context, tx *gorm.DB, kb *entity.
 	if err := propagateForkVisionSettings(ctx, tx, kb.ID, next, stored); err != nil {
 		return forkRefusal(common.CodeDataError, fmt.Sprintf("vision settings could not be propagated to the unparsed documents: %v; nothing was saved", err))
 	}
+	if err := markDatasetEnrichmentDue(ctx, tx, kb.ID, stored, next); err != nil {
+		return forkRefusal(common.CodeDataError, fmt.Sprintf("the enrichment backfill could not be marked: %v; nothing was saved", err))
+	}
 	return nil
+}
+
+// markDatasetEnrichmentDue marks the enrichment of every document of the
+// dataset due when the update changes an enrichment key (design S6 §2 W-b),
+// inside the update's transaction. The marker pass clears the documents the
+// change does not reach (a document-level override keeps the expected
+// version, an unparsed document has no COMPLETED parse).
+func markDatasetEnrichmentDue(ctx context.Context, tx *gorm.DB, kbID string, stored, next map[string]any) error {
+	if !forksettings.EnrichmentKeysChanged(stored, next) {
+		return nil
+	}
+	var ids []string
+	if err := tx.WithContext(ctx).Model(&entity.Document{}).Where("kb_id = ?", kbID).Order("id").Pluck("id", &ids).Error; err != nil {
+		return err
+	}
+	return forkrun.MarkEnrichmentDue(ctx, tx, ids)
 }
 
 // propagateForkVisionSettings ports
