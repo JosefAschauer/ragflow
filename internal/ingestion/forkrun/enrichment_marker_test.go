@@ -299,6 +299,32 @@ func TestEnrichmentMarkerCountsTransientFailures(t *testing.T) {
 	}
 }
 
+// TestEnrichmentMarkerCountsFromTheStoredAttempts pins M13a (S6 diff review
+// r1): a pass that reuses one marker snapshot across attempts (two ingestors
+// reading the same marker) still counts 1, 2 and exhausts at the third failure,
+// and a marker deleted since the snapshot is reported changed, not attempted.
+func TestEnrichmentMarkerCountsFromTheStoredAttempts(t *testing.T) {
+	db, backfill, planner, _ := backfillFixture(t, common.COMPLETED, markerOn)
+	planner.during = func(context.Context) error { return errors.New("plan process exited 1") }
+	markDue(t, db, "doc-1")
+	snapshot := dueMarker(t, db, "doc-1")
+	for attempt, want := range []string{MarkerRetried, MarkerRetried, MarkerExhausted} {
+		got, err := backfill.ResolveMarker(context.Background(), snapshot)
+		if got != want || err == nil {
+			t.Fatalf("attempt %d: %q, %v; want %q with the failure", attempt+1, got, err, want)
+		}
+		if want == MarkerRetried {
+			if m := markerOf(t, db, "doc-1"); m.RetryCount != int64(attempt+1) {
+				t.Fatalf("attempt %d: retry_count %d", attempt+1, m.RetryCount)
+			}
+		}
+	}
+	calls := len(planner.calls)
+	if got, err := backfill.ResolveMarker(context.Background(), snapshot); got != MarkerChanged || err != nil || len(planner.calls) != calls {
+		t.Fatalf("deleted marker: %q, %v, plans %d; want changed without a plan", got, err, len(planner.calls)-calls)
+	}
+}
+
 // TestEnrichmentMarkerKeepsAChangeDuringTheAttempt pins M15: a config change
 // that lands between the pass's read and its write (the success delete, an
 // attempt's +1, the refusal delete), with the refresh's update_time equal to

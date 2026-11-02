@@ -181,3 +181,17 @@ overlaid on `/sidecar/canonical_enrich.py` (lab, `MARKER` checked) (`pymut.py`).
   paging on MySQL (SQLite unit tier only, as S4/S5). Plan cost of a dataset-wide marker set not measured.
 - `forkSweepInterval` became a package variable so M25 can run the purge ticker at 20 ms; no test in
   `internal/ingestion/service` calls `t.Parallel()` (grep: 0), so the write cannot race another test.
+
+## Diff review r1 (codex gpt-6-astra, 2026-11-02) and fix (main agent)
+
+Verdict SHIP WITH FIXES, no High (`review_s6_diff_r1.md`).
+- F1 Medium (S6 regression, verified): `ResolveMarker` counted `m.Attempts+1` from the pass's pre-lease snapshot;
+  two ingestors on one revision counted 1,1,2,2 and exhausted at the fifth failure. Fix: re-read the marker by
+  (id, task_type, revision) under the run lease and count from the stored `retry_count`; a marker gone or changed
+  since the snapshot is `MarkerChanged` without a plan.
+- F2 Low (pin gap): M13 reloads the marker before each attempt. New pin M13a
+  `TestEnrichmentMarkerCountsFromTheStoredAttempts` reuses one snapshot across three failures, then once more after
+  the delete.
+- Mutant: the re-read's assignment dropped (`_ = stored[0].RetryCount`) → M13a FAIL, M13 PASS: killed.
+- Runs: `TestEnrichmentMarker*` -v all PASS; full set `./internal/ingestion/... ./internal/service/...
+  ./internal/forksettings/... ./internal/server/...` via `docker/go-lab-test.sh`: rc 0, 43 ok, 0 FAIL.

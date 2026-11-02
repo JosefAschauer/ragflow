@@ -142,6 +142,17 @@ func (b *EnrichmentBackfill) ResolveMarker(ctx context.Context, m EnrichmentMark
 		return "", err
 	}
 	defer release()
+	// The attempts are re-read under the lease: the pass's snapshot may predate
+	// another ingestor's attempt on the same revision.
+	var stored []entity.Task
+	if err := b.Rows.DB.WithContext(held).Where("id = ? AND task_type = ? AND chunk_ids = ?", m.ID, EnrichmentBackfillTaskType, m.Revision).
+		Limit(1).Find(&stored).Error; err != nil {
+		return "", err
+	}
+	if len(stored) == 0 {
+		return MarkerChanged, nil
+	}
+	m.Attempts = stored[0].RetryCount
 	outcome, _, queueErr := b.Queue(held, m.DocID)
 	switch {
 	case outcome == BackfillQueued:
