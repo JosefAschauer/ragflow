@@ -1843,7 +1843,9 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     chunk harness got one in `19c8654e2`). `chunk_api` no longer imports `TaskService`
     (its bare delete became step B), so those tests' `module.TaskService.filter_delete` patches must move to the
     step-B helper.
-- **RC-67 (code-read 2026-11-02, RC-59 code review r2; production; latent, narrow):** one document PATCH that both
+- **RC-67 (code-read 2026-11-02, RC-59 code review r2; production; latent, narrow; FIXED in the fork 2026-11-02
+  `8ac8b8cf0`, invariant 224, NOT deployed (API restart); design `design_RC67.md`; Codex SWF all taken; reach
+  corrected: the GUI override dialog writes overrides but never with a reparse term):** one document PATCH that both
   needs a re-parse and changes an enrichment key runs `trigger_enrichment_backfill_on_config_change`
   (`api/apps/restful_apis/document_api.py` ~380) after RC-59's step A and before `reset_document_for_reparse`.
   - **Effect:** the document is still DONE, so the trigger can queue an enrichment row that step A never flagged.
@@ -1862,6 +1864,24 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   takes the enrichment lease after step A is not flagged again before `queue_tasks` deletes the rows. The DONE check
   under the lock (`task_handler.py` ~741) stops it once the document is RUNNING; the remaining window is recorded
   with RC-60.
+- **RC-70 (code-read 2026-11-02, RC-67 review; production; pre-existing, rare):** the document PATCH
+  (`api/apps/restful_apis/document_api.py` `update_document`) writes the parser config (~377) before the reset
+  (`reset_document_for_reparse`, whose first write sets `run = UNSTART`). If that first write raises, the document
+  stays DONE with the new config and is never reset; a retried PATCH sees no change, so neither a reset nor (since
+  invariant 224) an enrichment backfill happens. Same family as F-SET-10.
+  - **Solution:** make the config write and the reset one step (write the config inside the reset's update, or
+    reset first and write the config after), so a failure leaves the request repeatable.
+- **RC-71 (code-read 2026-11-02, RC-67 review; production; harmless repeat):** a PATCH with the same chunk method, a
+  document that has a `pipeline_id`, and a template-group or OCR-override change resets twice
+  (`document_api_service.update_chunk_method` ~113, then `document_api.py` ~400). Nothing is lost; the second reset
+  repeats the index cleanup. **Solution:** skip the second reset when `update_chunk_method` already reset.
+- **RC-72 (code-read 2026-11-02, RC-67 review; production; stale design note):**
+  `DocumentService.get_docs_needing_enrichment_resweep` (`document_service.py` ~2069) says there is "NO write path
+  for a per-document enrichment override", and its scope decision (no doc-level resweep clause) rests on that. The
+  GUI enrichment-override dialog (`web/src/pages/dataset/dataset/enrichment-override-dialog.tsx`) and the API write
+  such overrides; the event trigger covers the change itself, but a failed trigger or a lost enrichment run is not
+  re-swept. **Solution:** re-check the scope decision (a doc-level stale-version clause without starvation), then
+  update the note.
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
