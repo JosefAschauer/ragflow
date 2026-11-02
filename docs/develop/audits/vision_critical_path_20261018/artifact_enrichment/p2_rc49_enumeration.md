@@ -15,7 +15,7 @@ this enumeration).
 - An EPUB runs on the fork's single task `(0, 100000000]`: every image of the book lands in one canonical/index call.
 - Lab datasets with EPUBs: TCM copy `415b04a6…` (21 EPUBs, chunk 512, delimiter `\n`, no child delimiter, vision on,
   adaptive scope on) and Psychology `119fa2d4…` (8 EPUBs, chunk 512, delimiter `\n`, vision on, adaptive scope unset).
-- Chunk images are stored by `rag/utils/base64_image.py` `image2id` as JPEG (Pillow default quality).
+- Chunk images are stored by `rag/utils/base64_image.py` `image2id` as JPEG (Pillow default quality); it converts only `RGBA`/`P` to RGB (`:80`). An encode failure fails the document on a vision-enabled run (`fail_closed`, `:108`) and otherwise drops the image with a log warning (`:115-118`; the same pair for a failed upload at `:126`/`:135`).
 
 ## 1. Drop sites (all vendored, all silent to the user)
 
@@ -80,7 +80,7 @@ Method: `p2_rc49_reach/measure.py` (copied beside this file) runs the vendored p
 (`--network none`, sidecar volumes, the bootstrap's isolated `service_conf.yaml`) on the 29 lab EPUBs fetched read-only
 from lab MinIO, with the datasets' config (chunk 512, delimiter `\n`, no child delimiter). Per document it counts each
 drop site; `objects` = merged chunks that carry an image (= stored chunk images), `sumJPEG` = their JPEG bytes as
-`image2id` encodes them (Pillow default quality; an estimate of the stored bytes, not read back from storage).
+`image2id` encodes them exactly as `image2id` does after review r1 F3 (only `RGBA`/`P` converted; re-run `reach.jsonl`), not read back from storage.
 Cross-check: "Quantum Acupuncture" gives 45 stack-cap drops computed and 45 logged by the parser.
 
 | Site | Images lost (29 books) | Books hit |
@@ -125,3 +125,37 @@ has no aggregate object bound; the parser caps are its only bounds.
    message, but a completed parse's progress text is not a terminal failure — where does the drop report land in the
    lab (ingestion event message)?
 6. The flow parser (`rag/flow/parser/parser.py:1421`, text-only EPUB) — out of scope if the lab never reaches it.
+
+## 7. Amendments after codex review r1 (`review_p2_enumeration_r1.md`, SHIP WITH FIXES)
+
+All findings verified against the code by the main agent; the reach was re-run with `image2id`'s exact encoding.
+
+- **F1 (§1, register step 4):** M1 drops an empty or delimiter-only section's image at any position, not only the
+  last; a whitespace-only section passes M1 and is dropped at T1. Keeping such a section in `naive.py` alone does not
+  save its image: the design must cover `naive_merge_with_images` too.
+- **F2 (register step 2):** `concat_img` and `_stack_images` grow without bound; "pixel limit + `concat_img`" is not a
+  bound. The real bounds today are the lab's (§3) and JPEG's 65,500 px per side (F8).
+- **F7 (new site I1):** a chunk image in a mode other than RGB/L/CMYK/1/RGBA/P (e.g. `LA`, `I;16`) that is not stacked
+  or merged reaches `image2id` unchanged and the JPEG save raises: the document fails on a vision run, the image is
+  dropped otherwise (`base64_image.py:80`, `:108`, `:115-118`). The lab books hold only RGB 2,161, L 167, P 79, 1 2,
+  RGBA 2 chunk images: 0 encode failures (latent here).
+- **F8 (new site I2):** JPEG refuses a side above 65,500 px. Merging stacks member images vertically, so this is
+  close today: tallest chunk image 62,666 px (Accupressure's Potent Points), 56,532 (Acupressure, Unbekannt), 47,842,
+  46,420. Removing the 8-per-slot cap or merging more images per chunk crosses it and fails the book (vision run) or
+  drops the image. A design that keeps every image needs a split rule for tall stacks, not a bigger stack.
+- **F13 (§6.5):** canonical `progress` (`canonical.py:338-343`) keeps only a failure message; a drop report on a
+  completed parse has no lab channel. The design needs a result field or an ingestion event.
+- **F3:** re-run with exact encoding: the same three books exceed 32 MiB (101.6, 39.8, 35.6 MiB); Emotional Healing
+  31.3 MiB; max objects 496; max single object 5.0 MiB. The capture mechanism is confirmed
+  (`canonical_bootstrap.py:390` → `ObjectCapture`).
+- **F6 (new site V1):** `_load_region_vision_units` skips an image whose `id2image` returns None
+  (`task_executor.py:866-868`) — a vision-unit loss downstream of a stored chunk image.
+- **F9:** `refs` undercounts: non-XHTML spine items (an SVG cover, `epub_parser.py:280-283`) and references the regex
+  does not match (unquoted `src`, `srcset`/`data-src` only, `<object>`, CSS backgrounds) are never seen. Not measured.
+- **F10:** a section's image is stored once per chunk it spans (5 books have more objects than attached images, e.g.
+  319 → 352); `sumJPEG` includes these copies. A child delimiter would copy it into every child.
+- **F12:** EPUB image chunks are vision-encoded only under `vision_adaptive_scope` (TCM on, Psychology unset).
+- F4 (`concat_img` merges distinct images with equal raw bytes), F5 (E2 counts loaded images; equal to refs here
+  because nothing failed to load), F11 (an empty-text image chunk would embed empty text) — Low, noted for the design.
+- Callers settled: only EPUB reaches `naive.py:1541`; the flow parser `_epub` is not reached by lab fork-profile
+  ingestion (canonical runs `ChunkService`).

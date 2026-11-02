@@ -10,7 +10,9 @@ Counts per document (dataset config: chunk_token_num 512, delimiter "\\n", no ch
   naive_empty images on an empty section (naive.py EPUB branch `if not section: continue`)
   merge_lost  images on a section whose text splits into no paragraph (naive_merge_with_images default path)
   tok_lost    merged chunks with an image whose text is blank (tokenize_chunks_with_images)
-  objects     chunk images reaching storage; max_jpeg / sum_jpeg = their JPEG bytes (Pillow default quality)
+  encode_fail chunk images whose JPEG save raises in image2id (image2id then fails the document)
+  modes/max_h chunk image modes and tallest chunk image (px)
+  objects     chunk images reaching storage; max_jpeg / sum_jpeg = their JPEG bytes, encoded exactly as image2id
 """
 import io
 import json
@@ -81,7 +83,8 @@ def measure(path):
         parts = [p for p in re.split(r"(%s)" % dels, normalize_text_newlines(text), flags=re.DOTALL) if p and not re.fullmatch(dels, p)]
         if not parts:
             merge_lost += getattr(image, "_stack_count", 1)
-    objects = tok_lost = max_jpeg = sum_jpeg = 0
+    objects = tok_lost = max_jpeg = sum_jpeg = encode_fail = max_h = 0
+    modes = {}
     if any(i is not None for i in imgs):
         chunks, cimgs = naive_merge_with_images(texts, imgs, 512, "\n", 0)
         for ck, im in zip(chunks, cimgs):
@@ -90,8 +93,15 @@ def measure(path):
             if not ck.strip():
                 tok_lost += 1
                 continue
+            modes[im.mode] = modes.get(im.mode, 0) + 1
+            max_h = max(max_h, im.size[1])
+            enc = im.convert("RGB") if im.mode in ("RGBA", "P") else im  # exactly image2id's conversion
             buf = io.BytesIO()
-            (im if im.mode == "RGB" else im.convert("RGB")).save(buf, format="JPEG")
+            try:
+                enc.save(buf, format="JPEG")
+            except (OSError, ValueError):
+                encode_fail += 1
+                continue
             size = len(buf.getvalue())
             objects += 1
             sum_jpeg += size
@@ -99,7 +109,7 @@ def measure(path):
     stack_drop = refs - zero_sec - over_cap - load_none - attached
     return dict(refs=refs, zero_sec=zero_sec, over_cap=over_cap, load_none=load_none, reasons=handler.counts,
                 stack_drop=stack_drop, attached=attached, naive_empty=naive_empty, merge_lost=merge_lost,
-                tok_lost=tok_lost, objects=objects, max_jpeg=max_jpeg, sum_jpeg=sum_jpeg)
+                tok_lost=tok_lost, encode_fail=encode_fail, modes=modes, max_h=max_h, objects=objects, max_jpeg=max_jpeg, sum_jpeg=sum_jpeg)
 
 
 for p in sys.argv[1:]:
