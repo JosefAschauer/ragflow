@@ -1583,7 +1583,12 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - **Lab:** the same vendored code (`vision_sidecar/vendor/deepdoc/parser/epub_parser.py`, `rag/app/naive.py`,
     `rag/nlp/__init__.py`). Fix in the lab first per the operator rule, record the vendored change (manifest
     `lab_change`, L1), then re-parse the lab's EPUB test datasets.
-- **RC-50 (code-read 2026-11-01, F-SET-4 design; production; latent):** `JinaMultiVecEmbed.__init__`
+- **RC-50 (code-read 2026-11-01, F-SET-4 design; production; latent; FIXED in the fork 2026-11-02 `19385de3f`,
+  invariant 218, NOT deployed):** fix reads the URL path like JinaRerank's `_jina_endpoint_url` (one Jina provider
+  `base_url` feeds both): `rerank`/`score` → `embeddings`, `v1` → `v1/embeddings`, bare host → `/v1/embeddings`, empty
+  → public URL; host and query kept (not the substring rule proposed below; Codex). Design
+  `ragflow_p1/docs/develop/audits/prodbug_round4_20261025/design_RC50.md`. Original entry:
+  `JinaMultiVecEmbed.__init__`
   (`rag/llm/embedding_model.py` ~648-649, factory `Jina`) overwrites any configured `base_url` with
   `https://api.jina.ai/v1/embeddings`.
   - **Reach:** a `Jina`-factory model with a custom endpoint would post document text to the public API.
@@ -1769,6 +1774,18 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - **Solution:** set `socket_timeout` / `socket_connect_timeout` from configuration with a default that is longer
     than the slowest legitimate call (stream reads use their own block timeout); check the blocking `XREADGROUP` callers
     before choosing it.
+- **RC-64 (code-read 2026-11-02, RC-50 review; production; latent):** `SILICONFLOWEmbed.__init__`
+  (`rag/llm/embedding_model.py` ~1190) appends `/embeddings` only when the substring `"/embeddings"` is absent from the
+  whole URL: a host named `embeddings…` (`http://embeddings:8080/v1`) is left at `/v1` (404), and `urljoin` drops the
+  last path segment before a query (`http://host/v1?x=1` → `http://host/embeddings`).
+  - **Solution:** the path-only rule of invariant 218 (RC-50) without the rerank swap. Pin + mutant as for RC-50.
+  - **Lab:** the same vendored code.
+- **RC-65 (code-read 2026-11-02, RC-59 plan review; production; not fixed):** the parse-documents route
+  (`api/apps/restful_apis/chunk_api.py` ~331-341) refuses only `run == RUNNING`; unlike the parse route, the status
+  route and the pipeline reruns it accepts SCHEDULE, and FAIL/CANCEL with task rows left, then deletes those rows. An
+  ingestion run still settling is orphaned (ingestion rows are not cancelled there).
+  - **Solution:** the same guard as `document_api.py` `_run_sync` (RUNNING/SCHEDULE, or FAIL/CANCEL with rows →
+    refuse). Pin per state.
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
