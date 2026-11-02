@@ -36,7 +36,16 @@ the range-failure writers), P2 (RC-49: vendored `epub_parser.py`, `naive.py` EPU
 
 ## Steps
 
-Review r1 (codex gpt-6-astra, 2026-11-02, findings F1–F9 verified; `review_tcm_grouping_plan_r1.md`): amended below.
+Review r1 (codex gpt-6-astra, 2026-11-02, findings F1–F9 verified; `review_tcm_grouping_plan_r1.md`) and r2 (codex
+gpt-6.1-sol, SHIP WITH FIXES, #1–#5 verified; `review_tcm_grouping_plan_r2.md`): amended below. Review cap reached.
+
+**Revert checklist (used at the end of P4 and at the end of P5 step 4, r2 #5):** `chat_model: stub`, cap unset (0),
+forwarder `chat-cloud-egress` down, ingestor removed from `ragflow-go-lab_cloud-chat`, `extra_hosts` mapping and the
+key mount removed, api + ingestor **recreated** with the old config (not just restarted), live config read back.
+
+**The cap is the only stop (r2 #1):** `Runner.Enrich` passes `enrichment_vlm_call_cap` in stub mode too
+(`enrich.go:127-136`), so stub with a positive cap adjudicates with scripted decisions and stamps. Every "no VLM"
+state in this plan is cap 0.
 
 P0 Docs: Q4 amendment; RC-58; this plan; codex review r1 (SHIP WITH FIXES for the plan; P5 as first written: do
 not execute).
@@ -64,30 +73,36 @@ openrouter.ai`, ingestor `extra_hosts openrouter.ai:172.31.250.2`, key at `/run/
 (`runner.go` ~199), the L14 probes; the sidecar allowlist is derived per run from the model slots (no allowlist
 config). Then A2 cloud on a **fresh** throwaway (new document, so no decision is reused; require `reused == 0` and
 real provider calls, F5) with `chat_model: cloud`, `enrichment_vlm_call_cap: 10` (operator OK for ≤ 10 paid calls):
-`stats`, tokens per call from the provider usage. **P4 ends with an explicit revert (F1):** delete the throwaway,
-`chat_model: stub`, cap unset (0), forwarder stopped, mapping removed, api + ingestor restarted, live config read
-back. `chat_model: cloud` also routes every TOC slot to the cloud; TCM has `toc_extraction` false and
+`stats`, tokens per call from the provider usage. **P4 ends with the revert checklist (F1)** and the throwaway
+deleted. `chat_model: cloud` also routes every TOC slot to the cloud; TCM has `toc_extraction` false and
 `auto_keywords`/`auto_questions` 0 (read 2026-11-02; `use_raptor`/`use_graphrag` true are not parse-time gates,
 operator 2026-10-30).
 
 P5 TCM switch and re-parse (operator go on the estimate below):
 1. A0 (F1, F3, F9):
-   - live config: `chat_model: stub`, cap 0, no cloud forwarder; no TCM ingestion task in CREATED, SCHEDULED, RUNNING
-     or STOPPING (the dataset update is refused otherwise);
+   - live config: `chat_model: stub`, cap 0, no cloud forwarder; **no** ingestion task in CREATED, SCHEDULED, RUNNING
+     or STOPPING and no live enrichment row (`0 <= progress < 1`) **anywhere in the lab** (step 2 stops the shared
+     ingestor; the TCM update is refused while a TCM task is active; r2 #4);
    - document overrides: all 55 TCM documents carry `chunk_token_num` (512) and `children_delimiter` in
      `fork_document_config` (read 2026-11-02), none carries an enrichment key. For PDFs the dataset's grouping mode
      overrides them (`grouping_effective_parser_config`, applied in the parse `chunk_builder.py:99`, plan mode and
      enrichment); EPUBs stay ungrouped anyway. No document update needed;
-   - backups: MySQL dump; Qdrant snapshots of the tenant text collection and the TCM vision collection, **downloaded**
+   - backups, all taken at one quiescent point (ingestor stopped, no active task; r2 #3): MySQL dump; Qdrant
+     snapshots of the tenant text collection, the tenant doc-meta collection `ragflow_doc_meta_18ae692a…` (the purge
+     deletes each document's metadata incl. the parse outline, `purge.go:117-124`) and the TCM vision collection,
+     **downloaded**
      into `ragflow-go-lab/backups/` (qdrant-go has no `snapshots_path`; snapshots otherwise stay in the container
      layer); a copy of the TCM MinIO prefix (the purge deletes chunk images and objects). The tenant text collection
-     is shared with other lab datasets, so a restore rolls them back too: rollback = restore all three together into
-     a stopped lab, or re-parse back with the old config (documented in the run record);
+     and doc-meta collections are shared with other lab datasets, so a restore rolls them back too: rollback =
+     restore MySQL, the three collections and the MinIO prefix together into a stopped lab, or re-parse back with the
+     old config (documented in the run record);
    - baseline: the TCM gold-set retrieval run on the old index, saved before anything is purged.
 2. Switch without a marker race (F2): stop `ragflow-go-app-ingestor-1` (the marker pass runs there); one dataset
    update through the API (`chunk_token_num` 0, `children_delimiter` "", `artifact_enrichment_vlm_model`
    `2c389cc2…`); check 55 `artifact_enrichment_backfill` markers; re-parse with `delete: true` in batches small
-   enough for one 60 s admission budget each (`admit.go:21`); check 55 ingestion tasks CREATED; start the ingestor.
+   enough for one 60 s admission budget each (`admit.go:21`); check 55 ingestion tasks SCHEDULED (the API publishes
+   to the durable NATS work queue and marks them itself, `ingestion_task_service.go:711-716`; any CREATED or FAILED
+   row is a recovery case, CREATED leftovers are republished at ingestor start); start the ingestor.
    The markers then wait while their task is non-terminal; after each parse the pass deletes them (`stored ==
    expected` for a stamped row, or `Create` finds the live/terminal capped row of the same id and leaves it).
 3. Run with stub **and** cap 0: rows with candidates end `lane: capped` with the deterministic groups written and no
@@ -99,7 +114,8 @@ P5 TCM switch and re-parse (operator go on the estimate below):
    `lane: error` (e.g. unreadable crop), `unresolvable_model` and `exhausted` rows are never re-published: each gets
    its recovery (re-parse or model change) listed. Operator approves calls, tokens and the per-run cap; then P4's
    cloud setup, the raised cap, restart → the sweep re-publishes the capped rows (≤ 100 per pass). Stop action: cap 0
-   or stub + ingestor restart (queued rows end capped again); stop rule: any `lane_failed` beyond the first document.
+   + ingestor restart (stub optional on top; queued rows end capped again, r2 #1); stop rule: any `lane_failed`
+   beyond the first document. At the end of the run: the revert checklist.
 5. Smoke one retrieval per test dataset; log scan; TCM gold-set comparison against the A0 baseline (granularity
    changes from 512-token windows to elements: expect different citations).
 
