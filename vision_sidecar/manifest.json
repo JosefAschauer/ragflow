@@ -2185,7 +2185,7 @@
       "sha256": "891ffc11d2a3ac32e5c0d8b25b35aa62ab8cda1033c9e0a93782e9d45e759586"
     },
     "deepdoc/parser/epub_parser.py": {
-      "bytes": 12098,
+      "bytes": 12361,
       "dirty": false,
       "lab_change": {
         "fork_sha256": "aec46be06e0b3b754ec2c9a3f22b2a9229ef3b357fedb0a1aeaa03f548bd7fc5",
@@ -2195,7 +2195,7 @@
           "RC-49"
         ]
       },
-      "sha256": "8d799b7a3ab75fe85ca4fc59d86cc563bf13b08efc5ef68daaaa5d67466eed07"
+      "sha256": "e974f0186c0e8ef664bffe32f8a1b738613da6e274c85f840ff550b4db68b812"
     },
     "deepdoc/parser/excel_parser.py": {
       "bytes": 12929,
@@ -2738,7 +2738,7 @@
       "sha256": "2e9bfaa1e60237b66194211f433eaa346975492d27f082654c4ec2bc4593182e"
     },
     "rag/app/naive.py": {
-      "bytes": 72527,
+      "bytes": 72914,
       "dirty": false,
       "lab_change": {
         "fork_sha256": "b49f20f7d887259738b499890fbaedebb13fe5bc2454b79c2ac23462d4940e20",
@@ -2748,7 +2748,7 @@
           "RC-49"
         ]
       },
-      "sha256": "7ec490ef78a6a28802ace8add6a58f5d1eed54dd9ba12b1d2b800bb64aced107"
+      "sha256": "4a768a42c1cf28a99db9a9f6b964068a4ca9cf9b354db501397fc23b968dd565"
     },
     "rag/app/one.py": {
       "bytes": 8683,
@@ -5424,7 +5424,7 @@
       "sha256": "d4100fb499af114d5fb50ed9f879f66d6d77e0efd92db722421be849cb61032a"
     },
     "test/unit_test/deepdoc/test_epub_images.py": {
-      "bytes": 15626,
+      "bytes": 17810,
       "dirty": false,
       "lab_change": {
         "fork_sha256": "9b3bf5de31bb3a9b5d7248fa32432627fa6d66f965e0ef71aa1a751d942f7319",
@@ -5434,7 +5434,7 @@
           "RC-49"
         ]
       },
-      "sha256": "1d7810797890b677506d599a8424fd4f3a2891b4596ba7c9812282b94c1c0fb9"
+      "sha256": "9e31a5da2723a61373d31fc1c9a9faeafa3554bd9a51c5db7b2f4ea0ee29a2f4"
     },
     "test/unit_test/deepdoc/test_landscape_types.py": {
       "bytes": 3266,

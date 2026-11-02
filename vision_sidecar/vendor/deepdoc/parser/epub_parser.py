@@ -125,17 +125,21 @@ class RAGFlowEpubParser:
                 images = {}
                 if tags:
                     found += len(tags)
+                    # Captions are read before any marker goes in: a figcaption may hold images too.
+                    planned = []
                     for tag in tags:
                         if soup.body is not None and not any(parent is soup.body for parent in tag.parents):
                             not_stored["outside body"] += 1
                             continue
                         src = tag.get("src") if tag.name == "img" else (tag.get("xlink:href") or tag.get("href"))
+                        planned.append((tag, src, self._caption(tag, src)))
+                    for tag, src, caption in planned:
                         image, reason = self._load_archive_image(zf, item_path, src)
                         if image is None:
                             not_stored[reason] += 1
                             continue
                         ordinal = len(images)
-                        images[ordinal] = (image, self._caption(tag, src))
+                        images[ordinal] = (image, caption)
                         marker = soup.new_tag("p")
                         marker.string = f" {_MARK_OPEN}{nonce}{ordinal}{_MARK_CLOSE} "
                         tables = tag.find_parents("table")
@@ -172,17 +176,17 @@ class RAGFlowEpubParser:
 
     @staticmethod
     def _caption(tag, src):
-        """alt, else title, else the enclosing figure's figcaption; a file name (or its stem) is no caption."""
+        """alt, else title, else the enclosing figure's figcaption; an alt or title equal to the file name (or
+        its stem) is no caption."""
         name = posixpath.basename(unquote(urlparse(str(src or "")).path)).casefold()
         names = {name, posixpath.splitext(name)[0]} - {""}
-        figure = tag.find_parent("figure")
-        figcaption = figure.find("figcaption") if figure is not None else None
-        candidates = (tag.get("alt"), tag.get("title"), figcaption.get_text(" ") if figcaption is not None else None)
-        for candidate in candidates:
-            text = " ".join(str(candidate or "").split())
+        for attribute in (tag.get("alt"), tag.get("title")):
+            text = " ".join(str(attribute or "").split())
             if text and text.casefold() not in names:
                 return text
-        return ""
+        figure = tag.find_parent("figure")
+        figcaption = figure.find("figcaption") if figure is not None else None
+        return " ".join(figcaption.get_text(" ").split()) if figcaption is not None else ""
 
     @staticmethod
     def _load_archive_image(zf, item_path, src):

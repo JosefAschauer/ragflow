@@ -130,8 +130,9 @@ runtime.
     `not found`, `unreadable`, `empty image`, `outside body`). An item without image tags is parsed as `__call__` does.
     `_IMG_REF_RE`, `_stack_images` and the 128/8/32 MiB bounds are gone.
   - `rag/app/naive.py`: the EPUB branch builds its chunks in `_epub_chunks`: text runs between images through
-    `naive_merge`, each image one `tokenize_table` image chunk (caption, else the nearest text entry before it, else
-    after it; only the first of a captionless run; with `image_context_size` the text entries around it), one 0-based
+    `naive_merge`, each image one `tokenize_table` image chunk (caption read before any marker goes in, else the
+    nearest prose entry before it, else after it, table HTML skipped; only the first of a captionless run; with
+    `image_context_size` the prose around it, not repeating the fallback section), one 0-based
     reading-order ordinal per emitted chunk; one callback message and WARNING about images not stored or without text.
   - `rag/utils/base64_image.py` `image2id`: `LA`/`PA` composited onto white, `I;16*` scaled and `I`/`F` stretched to
     8-bit `L`, one `convert("RGB")` retry after a failed JPEG save; every mode that encoded before stores the same bytes.

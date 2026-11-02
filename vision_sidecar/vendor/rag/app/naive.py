@@ -123,12 +123,12 @@ def _normalize_section_text_for_rtl_presentation_forms(sections):
 _CONTEXT_SPLIT_RE = re.compile(r"([。!?？；！\n]|\. )", flags=re.DOTALL)
 
 
-def _epub_image_context(texts, split, size):
-    """Context above and below an EPUB image whose text entries before it are texts[:split]:
-    the text entries around it, walked as append_context2table_image4pdf walks a PDF
-    figure's page blocks (same sentence split and token budget), skipping images."""
+def _epub_image_context(texts, above, below, size):
+    """Context above and below an EPUB image: texts[:above] walked upwards and texts[below:]
+    downwards, as append_context2table_image4pdf walks a PDF figure's page blocks (same
+    sentence split and token budget), skipping images."""
     upper = ""
-    for text in reversed(texts[:split]):
+    for text in reversed(texts[:above]):
         if num_tokens_from_string(upper) >= size:
             break
         parts = _CONTEXT_SPLIT_RE.split(text)[::-1]
@@ -137,7 +137,7 @@ def _epub_image_context(texts, split, size):
             if num_tokens_from_string(upper) > size:
                 break
     lower = ""
-    for text in texts[split:]:
+    for text in texts[below:]:
         if num_tokens_from_string(lower) >= size:
             break
         parts = _CONTEXT_SPLIT_RE.split(text)
@@ -152,7 +152,7 @@ def _epub_chunks(entries, image_report, doc, eng, lang, parser_config, child_del
     """Chunks of an EPUB's reading-order entries and the parse message about its images.
 
     Consecutive text entries form a run that goes through naive_merge, so no text chunk
-    spans an image. Each image becomes one image chunk: its caption, else the nearest text
+    spans an image. Each image becomes one image chunk: its caption, else the nearest prose
     entry before it (after it when none precedes); in a run of captionless images only the
     first takes that text. Every emitted chunk gets its own 0-based reading-order ordinal.
     """
@@ -161,7 +161,8 @@ def _epub_chunks(entries, image_report, doc, eng, lang, parser_config, child_del
     overlapped_percent = normalize_overlapped_percent(parser_config.get("overlapped_percent", 0))
     texts = iter(_normalize_section_text_for_rtl_presentation_forms([entry[1] for entry in entries if entry[0] == "text"]))
     stream: list[tuple] = [(entry[0], next(texts)) if entry[0] == "text" else entry for entry in entries]
-    text_entries = [entry[1] for entry in stream if entry[0] == "text"]
+    # Fallback and context come from prose: a table's HTML (appended after its item's prose) is no image text.
+    prose = [entry[1] for entry in stream if entry[0] == "text" and not entry[1].lstrip().startswith("<table")]
 
     res = []
     ordinal = 0
@@ -178,20 +179,27 @@ def _epub_chunks(entries, image_report, doc, eng, lang, parser_config, child_del
             ordinal += 1
         run.clear()
 
-    texts_before = 0
+    prose_before = 0
     for i, entry in enumerate(stream):
         if entry[0] == "text":
             run.append(entry[1])
-            texts_before += 1
+            prose_before += not entry[1].lstrip().startswith("<table")
             continue
         flush_run()
         _, image, caption = entry
         text = caption
         run_first = i == 0 or stream[i - 1][0] != "image" or bool(stream[i - 1][2])
-        if not text and run_first and text_entries:
-            text = text_entries[texts_before - 1] if texts_before else text_entries[0]
+        above = below = prose_before
+        if not text and run_first and prose:
+            # The context walk starts beyond the section taken as text, so it is not repeated.
+            if prose_before:
+                text = prose[prose_before - 1]
+                above -= 1
+            else:
+                text = prose[0]
+                below += 1
         if image_context_size:
-            upper, lower = _epub_image_context(text_entries, texts_before, image_context_size)
+            upper, lower = _epub_image_context(prose, above, below, image_context_size)
             text = upper + text + lower
         stored += 1
         captionless += not text.strip()

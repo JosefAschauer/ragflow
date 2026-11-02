@@ -140,6 +140,7 @@ def test_c5_image_only_book_keeps_captionless_images_and_reports_them():
         ('<img src="pic.png" alt="pic.png"/>', "Preceding section."),
         ('<img src="pic.png" alt="PIC" title=" "/>', "Preceding section."),
         ('<img src="pic.png"/>', "Preceding section."),
+        ('<figure><img src="pic.png"/><figcaption>Pic</figcaption></figure>', "Pic"),
     ],
 )
 def test_c6_caption_sources_in_order(tag, expected):
@@ -156,6 +157,44 @@ def test_c6_a_leading_captionless_image_takes_the_following_section_never_a_name
                       {"cover.png": _png_bytes()})
     res, _ = _chunk(epub)
     assert _kinds(res) == [("image", "Following section."), ("text", "\nFollowing section.")]
+
+
+@pytest.mark.p1
+def test_f1_captions_are_read_before_markers_go_in():
+    # Images inside a figcaption: the captions must not pick up an earlier image's marker.
+    html = _body('<figure><img src="a.png" alt="First"/><figcaption>Caption <img src="b.png"/><img src="c.png"/>'
+                 "</figcaption></figure><p>After.</p>")
+    epub = _make_epub({"ch1.xhtml": html}, {n: _png_bytes() for n in ("a.png", "b.png", "c.png")})
+    entries, _ = RAGFlowEpubParser().parse_with_images("book.epub", binary=epub)
+    assert [e[2] for e in entries if e[0] == "image"] == ["First", "Caption", "Caption"]
+    res, _ = _chunk(epub)
+    assert sum(d.get("doc_type_kwd") == "image" for d in res) == 3
+    for d in res:
+        for value in d.values():
+            for v in value if isinstance(value, list) else [value]:
+                if isinstance(v, str):
+                    assert epub_parser._MARK_OPEN not in v and epub_parser._MARK_CLOSE not in v, v
+
+
+@pytest.mark.p1
+def test_f3_the_fallback_skips_a_table_that_ends_the_previous_item():
+    epub = _make_epub({"ch1.xhtml": _body("<p>Prose one.</p><table><tr><td>cell</td></tr></table>"),
+                       "ch2.xhtml": _body('<img src="a.png"/><p>Next item.</p>')},
+                      {"a.png": _png_bytes()})
+    for config, expected in (({}, "Prose one."), ({"image_context_size": 64}, "Prose one.Next item.")):
+        res, _ = _chunk(epub, **config)
+        assert [d["content_with_weight"] for d in res if d.get("doc_type_kwd") == "image"] == [expected], config
+
+
+@pytest.mark.p1
+def test_f4_context_does_not_repeat_the_fallback_section():
+    # Two prose entries above (two items), the nearer one taken as the image's text.
+    epub = _make_epub({"ch1.xhtml": _body("<p>Far above.</p>"),
+                       "ch2.xhtml": _body('<p>Just above.</p><img src="a.png"/><p>Below.</p>')},
+                      {"a.png": _png_bytes()})
+    res, _ = _chunk(epub, image_context_size=64)
+    images = [d["content_with_weight"] for d in res if d.get("doc_type_kwd") == "image"]
+    assert images == ["Far above.Just above.Below."], images
 
 
 @pytest.mark.p1

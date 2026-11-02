@@ -97,3 +97,34 @@ with or without the retry.
 After the final table two cosmetic vendored edits landed (a docstring re-wrap in `epub_parser.py`; `Image.fromarray`
 without the mode argument recent Pillow deprecates, the array's `uint8` dtype gives `L`). The vendored pin files were
 re-run (25 and 32 passed) and M10, M10b, M11, M11b re-run on them with the same red tests.
+
+## Fix round after diff review r1 (`review_p2_diff_r1.md`, F1-F6)
+
+| Finding | Fix | Pin | Mutation | Observed red |
+|---|---|---|---|---|
+| F1 | `parse_with_images` reads every tag's caption in a pre-pass, before any marker goes in | `test_f1_captions_are_read_before_markers_go_in` (images inside a figcaption: captions `First`, `Caption`, `Caption`; no marker character in any chunk field) | MF1: caption read in the placement loop (after earlier markers) | `test_f1_captions_are_read_before_markers_go_in` |
+| F2 | the file-name/stem filter applies to `alt`/`title` only | new C6 case `<figure><img src="pic.png"/><figcaption>Pic</figcaption></figure>` -> `Pic` | MF2: filter applied to the figcaption too | `test_c6_caption_sources_in_order[...<figcaption>Pic</figcaption>...-Pic]` |
+| F3 | fallback text and context walk use prose entries only (a table's HTML, appended after its item's prose, is skipped) | `test_f3_the_fallback_skips_a_table_that_ends_the_previous_item` (with and without context) | MF3: table HTML counted as prose | `test_f3_the_fallback_skips_a_table_that_ends_the_previous_item` |
+| F4 | when the fallback took the preceding prose entry, `upper` walks from the entry before it (a following-entry fallback starts `lower` after it) | `test_f4_context_does_not_repeat_the_fallback_section` | MF4: `upper` walks from the fallback entry itself | `test_f4_context_does_not_repeat_the_fallback_section` |
+
+The whole table above was re-run on the fixed code (M6a, M6b and M6c re-pointed at the rewritten `_caption` and fallback
+lines): all 30 mutants red.
+
+F5, C12 wording: C12 holds as "identical to the section path except gap-free ordinals". The old `tokenize_chunks`
+skipped a whitespace-only merged chunk but consumed its ordinal; `_epub_chunks` skips it without consuming one, so for an
+image-free EPUB whose delimiter makes `naive_merge` emit such a chunk (the backtick-delimiter path), the pseudo-pages and
+chunk ids after it shift by one. Pseudo-pages stay unique 1..n; harmless for retrieval. The C12 pin uses a delimiter
+that emits none.
+
+F6, memory bound: the parse runs in the ingestor container, `mem_limit: 12g` (12 GiB, `docker/compose.go-app.yml`,
+`docker inspect` 12884901888), shared with the Go ingestor process. Measured peak RSS of one book's parse + encode
+(`post_fix.py`, one process per book): at most 1,985 MiB (Fromm Gesamtausgabe), of which about 1,510 MiB is the import
+baseline; the largest increment is under 500 MiB.
+
+Reach after the fix: the image-chunk texts of the naive branch were compared book by book, committed tree
+(`4dfd63590`) against the fixed tree (scratch script, same dataset config as `post_fix.py`). 80 image texts change on
+two books, all F3 (the old text was table HTML): Acupuncture Physical Medicine 79 (the book has no prose entry at all,
+every section is a table, so these become empty text: empty 212 -> 291, preceding 79 -> 0, longest empty run 12 ->
+132), Western Herbs According to TCM 1 (table HTML -> the preceding prose; coverage counts unchanged). F1 and F2 change
+no image text on the 29 books. `post_fix.py` was re-run for those two books and their lines replaced in
+`post_fix.jsonl` / `post_fix_table.txt`; the other 27 books' image texts are unchanged.
