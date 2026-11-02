@@ -1759,12 +1759,15 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     `ragflow_p1/docs/develop/audits/prodbug_round4_20261025/design_RC59_62.md` (Codex plan rounds 1-2, APPROVE WITH
     CHANGES, folded in); invariant 219 reserved. Residual windows recorded there (a worker taking the lease after
     step B at sites 2/4/5; writes in flight when the flag lands).
-- **RC-60 (code-read 2026-11-02, RC-51 review round 2; production; rare; not fixed):** two races can still recreate
+- **RC-60 (code-read 2026-11-02, RC-51 review round 2; production; rare; (1) FIXED in the fork 2026-11-02
+  `0a176123b`, invariant 221, NOT deployed (executor restart); (2) not fixed):** two races can still recreate
   the residual-VLM decision hash of a deleted document after invariant 216.
   - (1) One hung VLM call (`LLM_TIMEOUT_SECONDS` 600 × `LLM_MAX_RETRIES` 5) can outlast the 1800 s lease;
     `adjudicate_abstain_candidates` (`artifact_enrichment.py` ~1209-1212) calls `store.put` before the next
     `cancel_check`/renew. Narrow fix: `cancel_check()` after the await and before `store.put` (a lost lease raises);
-    full fix: an HSET that checks the lease token atomically.
+    full fix: an HSET that checks the lease token atomically. **Narrow fix done** (`0a176123b`, write branch only;
+    design `ragflow_p1/docs/develop/audits/prodbug_round4_20261025/design_RC60.md`; Codex SHIP). Residual: a stall of
+    more than 1800 s between the renew and the HSET; the atomic HSET is not taken.
   - (2) `remove_document` keeps the document DONE during `record_doc_deletion` and the purge; a resweep in that window
     can queue an enrichment that takes the lease and writes after the drop (suspected, timing not traced). Fix: mark
     the document before the purge so the resweep skips it.
@@ -1788,13 +1791,17 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - **Solution:** set `socket_timeout` / `socket_connect_timeout` from configuration with a default that is longer
     than the slowest legitimate call (stream reads use their own block timeout); check the blocking `XREADGROUP` callers
     before choosing it.
-- **RC-64 (code-read 2026-11-02, RC-50 review; production; latent):** `SILICONFLOWEmbed.__init__`
+- **RC-64 (code-read 2026-11-02, RC-50 review; production; latent; FIXED in the fork 2026-11-02 `11f4d083c`,
+  invariant 222, NOT deployed (restart); also fixed: a blank NovitaAI/GiteeAI `base_url` fell back to the SiliconFlow
+  URL and sent that key to siliconflow.cn; design `design_RC64.md`):** `SILICONFLOWEmbed.__init__`
   (`rag/llm/embedding_model.py` ~1190) appends `/embeddings` only when the substring `"/embeddings"` is absent from the
   whole URL: a host named `embeddings…` (`http://embeddings:8080/v1`) is left at `/v1` (404), and `urljoin` drops the
   last path segment before a query (`http://host/v1?x=1` → `http://host/embeddings`).
   - **Solution:** the path-only rule of invariant 218 (RC-50) without the rerank swap. Pin + mutant as for RC-50.
   - **Lab:** the same vendored code.
-- **RC-65 (code-read 2026-11-02, RC-59 plan review; production; not fixed):** the parse-documents route
+- **RC-65 (code-read 2026-11-02, RC-59 plan review; production; FIXED in the fork 2026-11-02 `19c8654e2`, invariant
+  223, NOT deployed (API restart); `reparse_blocked` before step A, its refusal names the document; design
+  `design_RC65.md`):** the parse-documents route
   (`api/apps/restful_apis/chunk_api.py` ~331-341) refuses only `run == RUNNING`; unlike the parse route, the status
   route and the pipeline reruns it accepts SCHEDULE, and FAIL/CANCEL with task rows left, then deletes those rows. An
   ingestion run still settling is orphaned (ingestion rows are not cancelled there).
@@ -1816,7 +1823,9 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     `test_doc_sdk_routes_unit.py` imports again, `test_parse_branches` and the two other chunk_api parse tests reach
     RC-59's step A (invariant 219), which at `chunk_api.parse` runs before the RUNNING stamp. Their
     `document_service` stub must then provide `stop_additive_runs_for_reparse` and `delete_tasks_for_reparse`, or the
-    tests read and write the container's Redis, which is production. `chunk_api` no longer imports `TaskService`
+    tests read and write the container's Redis, which is production. Since invariant 223 (RC-65) `chunk_api` also
+    imports `reparse_blocked` from `document_api_service` at module level, so that stub must provide it (the gate's
+    chunk harness got one in `19c8654e2`). `chunk_api` no longer imports `TaskService`
     (its bare delete became step B), so those tests' `module.TaskService.filter_delete` patches must move to the
     step-B helper.
 - **RC-67 (code-read 2026-11-02, RC-59 code review r2; production; latent, narrow):** one document PATCH that both
