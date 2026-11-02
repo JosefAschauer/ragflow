@@ -160,6 +160,26 @@ def test_c6_a_leading_captionless_image_takes_the_following_section_never_a_name
 
 
 @pytest.mark.p1
+def test_r2_3_a_leading_image_context_starts_below_the_following_section():
+    epub = _make_epub({"ch1.xhtml": _body('<img src="cover.png"/><p>Following section.</p>'),
+                       "ch2.xhtml": _body("<p>Further below.</p>")},
+                      {"cover.png": _png_bytes()})
+    res, _ = _chunk(epub, image_context_size=64)
+    images = [d["content_with_weight"] for d in res if d.get("doc_type_kwd") == "image"]
+    assert images == ["Following section.Further below."], images
+
+
+@pytest.mark.p1
+def test_r2_1_prose_that_starts_like_a_table_tag_stays_prose():
+    epub = _make_epub({"ch1.xhtml": _body("<p>&lt;table is an incomplete start tag.</p>"),
+                       "ch2.xhtml": _body('<img src="a.png"/><p>Next item.</p>')},
+                      {"a.png": _png_bytes()})
+    res, _ = _chunk(epub)
+    images = [d["content_with_weight"] for d in res if d.get("doc_type_kwd") == "image"]
+    assert images == ["<table is an incomplete start tag."], images
+
+
+@pytest.mark.p1
 def test_f1_captions_are_read_before_markers_go_in():
     # Images inside a figcaption: the captions must not pick up an earlier image's marker.
     html = _body('<figure><img src="a.png" alt="First"/><figcaption>Caption <img src="b.png"/><img src="c.png"/>'

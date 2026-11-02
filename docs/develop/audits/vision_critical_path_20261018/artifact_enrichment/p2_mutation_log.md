@@ -128,3 +128,15 @@ every section is a table, so these become empty text: empty 212 -> 291, precedin
 132), Western Herbs According to TCM 1 (table HTML -> the preceding prose; coverage counts unchanged). F1 and F2 change
 no image text on the 29 books. `post_fix.py` was re-run for those two books and their lines replaced in
 `post_fix.jsonl` / `post_fix_table.txt`; the other 27 books' image texts are unchanged.
+
+## Diff review r2 follow-up (main session)
+
+Review r2 (`review_p2_diff_r2.md`, verdict SHIP) left three Low items.
+
+| Item | Change | Pin | Mutant | Result |
+|---|---|---|---|---|
+| R2-1 | Table HTML is recognized by `_TABLE_HTML_RE` (`<table` followed by whitespace or `>`, ending in `</table>`), not by a `<table` prefix, so prose such as `&lt;table is …` stays prose | `test_r2_1_prose_that_starts_like_a_table_tag_stays_prose` | prefix check restored | red (`['Next item.']`) |
+| R2-3 | (no code change) the `below += 1` step for a leading image's context gets its pin | `test_r2_3_a_leading_image_context_starts_below_the_following_section` | `below += 1` → `pass` | red (`Following section.` repeated) |
+| R2-2 | Recorded, not changed: in text P, captionless image 1, table, captionless image 2, both images take P as text (the table is skipped). It adds to the captionless-fallback duplicate-text risk; at most 1 image on the 29 books has the shape. | — | — | — |
+
+Lab image, on a copy: `test_epub_images.py` + `test_epub_parser.py` + `test_base64_image.py` + every `test_naive_*.py` under `test/unit_test/rag` → 142 passed. Host `test_vendor`/`test_canonical`/`test_canonical_index_vision` → 113 passed, 14 skipped. `vendor_tool.py verify` → verified true. Manifest records for `naive.py` and `test_epub_images.py` re-recorded with `record_lab_changes` (fork digests kept).

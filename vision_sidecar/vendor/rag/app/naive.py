@@ -123,6 +123,9 @@ def _normalize_section_text_for_rtl_presentation_forms(sections):
 _CONTEXT_SPLIT_RE = re.compile(r"([。!?？；！\n]|\. )", flags=re.DOTALL)
 
 
+_TABLE_HTML_RE = re.compile(r"\s*<table[\s>].*</table>\s*", re.DOTALL | re.IGNORECASE)
+
+
 def _epub_image_context(texts, above, below, size):
     """Context above and below an EPUB image: texts[:above] walked upwards and texts[below:]
     downwards, as append_context2table_image4pdf walks a PDF figure's page blocks (same
@@ -162,7 +165,7 @@ def _epub_chunks(entries, image_report, doc, eng, lang, parser_config, child_del
     texts = iter(_normalize_section_text_for_rtl_presentation_forms([entry[1] for entry in entries if entry[0] == "text"]))
     stream: list[tuple] = [(entry[0], next(texts)) if entry[0] == "text" else entry for entry in entries]
     # Fallback and context come from prose: a table's HTML (appended after its item's prose) is no image text.
-    prose = [entry[1] for entry in stream if entry[0] == "text" and not entry[1].lstrip().startswith("<table")]
+    prose = [entry[1] for entry in stream if entry[0] == "text" and not _TABLE_HTML_RE.fullmatch(entry[1])]
 
     res = []
     ordinal = 0
@@ -183,7 +186,7 @@ def _epub_chunks(entries, image_report, doc, eng, lang, parser_config, child_del
     for i, entry in enumerate(stream):
         if entry[0] == "text":
             run.append(entry[1])
-            prose_before += not entry[1].lstrip().startswith("<table")
+            prose_before += not _TABLE_HTML_RE.fullmatch(entry[1])
             continue
         flush_run()
         _, image, caption = entry

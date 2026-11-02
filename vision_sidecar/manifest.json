@@ -2738,7 +2738,7 @@
       "sha256": "2e9bfaa1e60237b66194211f433eaa346975492d27f082654c4ec2bc4593182e"
     },
     "rag/app/naive.py": {
-      "bytes": 72914,
+      "bytes": 72995,
       "dirty": false,
       "lab_change": {
         "fork_sha256": "b49f20f7d887259738b499890fbaedebb13fe5bc2454b79c2ac23462d4940e20",
@@ -2748,7 +2748,7 @@
           "RC-49"
         ]
       },
-      "sha256": "4a768a42c1cf28a99db9a9f6b964068a4ca9cf9b354db501397fc23b968dd565"
+      "sha256": "bea9e8e96980e5f563031b35381cf5b6ed5c135586ad4e171b8d103f83df3b22"
     },
     "rag/app/one.py": {
       "bytes": 8683,
@@ -5424,7 +5424,7 @@
       "sha256": "d4100fb499af114d5fb50ed9f879f66d6d77e0efd92db722421be849cb61032a"
     },
     "test/unit_test/deepdoc/test_epub_images.py": {
-      "bytes": 17810,
+      "bytes": 18808,
       "dirty": false,
       "lab_change": {
         "fork_sha256": "9b3bf5de31bb3a9b5d7248fa32432627fa6d66f965e0ef71aa1a751d942f7319",
@@ -5434,7 +5434,7 @@
           "RC-49"
         ]
       },
-      "sha256": "9e31a5da2723a61373d31fc1c9a9faeafa3554bd9a51c5db7b2f4ea0ee29a2f4"
+      "sha256": "f2403d498df2715c18da3f4a8ec73ce06fa3bd165c87dc55f9225eb38bc82c59"
     },
     "test/unit_test/deepdoc/test_landscape_types.py": {
       "bytes": 3266,
