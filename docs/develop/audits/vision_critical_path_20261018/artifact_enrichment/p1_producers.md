@@ -1,4 +1,5 @@
 # P1 producers of negative progress (vision_sidecar, read-only)
+> Reach marks below are superseded by `p1_range_failure_enumeration.md` §4 (codex r1 F1, F2): only the admitted canonical and index paths count.
 
 ## 1. Wiring of progress into fork code
 - canonical.py:304 `def progress(...)` raises SideEffectDenied("parser_failure") on prog<0 (msg dropped).
