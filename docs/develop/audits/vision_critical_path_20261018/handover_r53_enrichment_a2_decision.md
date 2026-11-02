@@ -19,31 +19,17 @@ Supersedes `handover_r52_enrichment_acceptance.md` (its hard facts still apply).
 - A dataset update that changes an enrichment key is subject to the lab refusal `fork_vision_settings_null` unless
   `vision_quantization`/`vision_adaptive_scope` are set (TCM has both).
 
-## Operator decisions needed
+## Operator decisions (2026-11-02, taken)
 
-1. **TCM grouping (RC-57).** As configured, A2 on TCM documents and the A3 backfill form no group and make no VLM
-   call. Either:
-   a. switch the TCM copy to element grouping (`chunk_token_num` 0, child delimiter "") and re-parse every TCM
-      document (chunk boundaries change to element/paragraph level). The re-parse includes the EPUBs, so **RC-49
-      (EPUB image drops) must be fixed in the lab first**. Docling's OCR auto-detection may refuse atlas-like ranges
-      (`OCR_REVIEW_REQUIRED`): set an OCR language;
-   b. keep TCM at 512 and run A2 only on a throwaway Docling/0 dataset, accepting enrichment as a no-op on TCM (as in
-      production).
-2. **VLM model in the lab.** Register the production VLM (`Qwen2.5-VL-3B-Instruct-AWQ`) or another image2text model
-   with a reachable endpoint for the tenant that runs A2, and point the dataset at its lab id; otherwise every lane run
-   ends `unresolvable_model`.
-3. **Q4 lease.** Enrichment of a vision-on document embeds ordinary-group text on the shared jina runtime without the
-   vision runtime lease; index mode holds that lease for a whole vision range, its text embedding included
-   (`forkrun/sidecar.go` ~157-200). Add the lease to `Enrich` for vision-on documents (index-mode parity; a small
-   slice) or amend Q4 to scope the lease to vision encodes.
+1. TCM copy → element grouping (full re-parse). 2. Enrichment VLM = the TCM chat model `2c389cc2…`
+(`qwen/qwen3-vl-235b-a22b-instruct@def`, OpenRouter); production's own VLM is down/mismatched (RC-58). 3. Text in
+enrichment is by design: Q4 amended (lease scoped to image encodes), A1 passed under the amended criterion.
 
-## Next
+## Next: execute `artifact_enrichment/tcm_grouping_plan.md`
 
-1. The decisions above.
-2. A2 on a Docling/0 throwaway with the A1 PDF (34 deterministic groups; the dry run shows the candidate count):
-   `vlm_dry_run` first, stub `adjudication`, cloud only with operator OK.
-3. Lab gap from A1: carry the fork's `progress(-1, msg)` message into the range failure (`ProgressRecorder` keeps
-   only a flag; `caller.go` keeps the last stderr line) so the user sees e.g. the OCR-language refusal. Own slice.
-4. Register: codex review (TIER regular) of the RC-46..52 **and RC-57** solutions; RC-49 lab fix before any EPUB
-   re-parse that should carry images; RC-52 vs the Go instance-update route.
-5. Unchanged from r52: re-vendor notes; then visual graph.
+Plan reviewed by codex r1 (gpt-6-astra, F1–F9) and r2 (gpt-6.1-sol, #1–#5), all fixes applied (`6f050647f`); review
+cap reached. Order: P1 (range failure carries the fork's message, canonical + index mode) → P2 (RC-49 EPUB images,
+register review first with RC-46..52/57/58) → P3 (A2 stub on a Joe-tenant throwaway) → P4 (cloud egress via the
+`chat-cloud-egress` procedure, A2 cloud ≤ 10 calls with operator OK, revert checklist) → P5 (operator go on the
+~30–35 h estimate; ingestor stopped for the switch; cap 0 is the only "no VLM" state). Then visual graph.
+Every session end: register sweep (memory `feedback_register_sweep_each_session.md`).
