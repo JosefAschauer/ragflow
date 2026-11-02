@@ -195,3 +195,7 @@ Verdict SHIP WITH FIXES, no High (`review_s6_diff_r1.md`).
 - Mutant: the re-read's assignment dropped (`_ = stored[0].RetryCount`) → M13a FAIL, M13 PASS: killed.
 - Runs: `TestEnrichmentMarker*` -v all PASS; full set `./internal/ingestion/... ./internal/service/...
   ./internal/forksettings/... ./internal/server/...` via `docker/go-lab-test.sh`: rc 0, 43 ok, 0 FAIL.
+
+## Diff review r2 (codex gpt-6.1-sol, 2026-11-02)
+
+Verdict SHIP; F1/F2 of r1 closed. Two Lows fixed by the main agent: the `MarkerChanged` comment names the deleted-marker case; the unused `EnrichmentMarker.Attempts` field removed (ResolveMarker counts from the row re-read under the lease). Full set rc 0, 43 ok, 0 FAIL. Remaining risk: MySQL statements unexecuted (A1 exercises them); multi-ingestor concurrency only simulated (lab runs one ingestor); lost-lease overlap pre-existing.

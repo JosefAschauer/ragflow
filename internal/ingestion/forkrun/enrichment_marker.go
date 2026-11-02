@@ -73,11 +73,11 @@ func MarkEnrichmentDue(ctx context.Context, db *gorm.DB, docIDs []string) error 
 	return nil
 }
 
-// EnrichmentMarker is a due marker as the pass read it: its document, the
-// revision its writes compare and the attempts counted so far.
+// EnrichmentMarker is a due marker as the pass read it: its document and the
+// revision its writes compare (ResolveMarker re-reads the attempts under the
+// lease).
 type EnrichmentMarker struct {
 	ID, DocID, Revision string
-	Attempts            int64
 }
 
 // DueMarkers reads up to EnrichmentMarkerBatch markers after the cursor, in id
@@ -96,7 +96,7 @@ func (r EnrichmentRows) DueMarkers(ctx context.Context, after string) ([]Enrichm
 	}
 	markers := make([]EnrichmentMarker, len(rows))
 	for i, row := range rows {
-		markers[i] = EnrichmentMarker{ID: row.ID, DocID: row.DocID, Revision: stringValue(row.ChunkIDs), Attempts: row.RetryCount}
+		markers[i] = EnrichmentMarker{ID: row.ID, DocID: row.DocID, Revision: stringValue(row.ChunkIDs)}
 	}
 	next := ""
 	if len(rows) == EnrichmentMarkerBatch {
@@ -122,8 +122,9 @@ const (
 	// MarkerExhausted: the attempt failed for the MaxEnrichmentRetries-th
 	// time; deleted.
 	MarkerExhausted = "exhausted"
-	// MarkerChanged: a newer write of the marker landed during the attempt; it
-	// stays for the next pass with its new revision.
+	// MarkerChanged: the marker no longer carries the revision read: a newer
+	// write landed (it stays for the next pass with its new revision) or it was
+	// deleted since the pass read it.
 	MarkerChanged = "changed"
 )
 
@@ -152,7 +153,7 @@ func (b *EnrichmentBackfill) ResolveMarker(ctx context.Context, m EnrichmentMark
 	if len(stored) == 0 {
 		return MarkerChanged, nil
 	}
-	m.Attempts = stored[0].RetryCount
+	attempts := stored[0].RetryCount
 	outcome, _, queueErr := b.Queue(held, m.DocID)
 	switch {
 	case outcome == BackfillQueued:
@@ -166,11 +167,11 @@ func (b *EnrichmentBackfill) ResolveMarker(ctx context.Context, m EnrichmentMark
 		return MarkerLeft, queueErr
 	case errors.Is(queueErr, ErrNotAdmitted):
 		return b.dropMarker(held, m, MarkerRefused, queueErr)
-	case m.Attempts+1 >= MaxEnrichmentRetries:
+	case attempts+1 >= MaxEnrichmentRetries:
 		return b.dropMarker(held, m, MarkerExhausted, queueErr)
 	}
 	result := b.Rows.DB.WithContext(held).Model(&entity.Task{}).Where("id = ? AND chunk_ids = ?", m.ID, m.Revision).
-		Updates(map[string]any{"retry_count": m.Attempts + 1, "progress_msg": fmt.Sprintf("attempt %d of %d failed: %v", m.Attempts+1,
+		Updates(map[string]any{"retry_count": attempts + 1, "progress_msg": fmt.Sprintf("attempt %d of %d failed: %v", attempts+1,
 			MaxEnrichmentRetries, queueErr)})
 	if result.Error != nil {
 		return "", result.Error

@@ -50,7 +50,7 @@ func dueMarker(t *testing.T, db *gorm.DB, docID string) EnrichmentMarker {
 	if row == nil {
 		t.Fatalf("document %s has no marker", docID)
 	}
-	return EnrichmentMarker{ID: row.ID, DocID: row.DocID, Revision: *row.ChunkIDs, Attempts: row.RetryCount}
+	return EnrichmentMarker{ID: row.ID, DocID: row.DocID, Revision: *row.ChunkIDs}
 }
 
 func enrichmentRowCount(t *testing.T, db *gorm.DB) int64 {
