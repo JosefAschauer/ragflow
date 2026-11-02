@@ -1704,7 +1704,26 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     whether to switch TCM/Psychology/music to element grouping, which means a re-parse (chunk size changes).
   - **Lab:** same behaviour (vendored code unchanged); the lab TCM copy is a faithful 512/Docling copy, so the A2/A3
     VLM sample and the TCM backfill would make no calls and form no groups under the current config. Not fixed in the
-    lab yet.
+    lab yet. Operator 2026-11-02: the lab TCM copy moves to element grouping (re-parse), see RC-58 for its VLM.
+- **RC-58 (observed 2026-11-02 in production, read-only; production configuration; not fixed):** the residual-VLM
+  model of TCM, Psychology and music points at a server that is down and, if restarted, would serve another model.
+  - **Where:** `tenant_model` `62812a38b00c11f1b27127838a5dd4f4` = `Qwen/Qwen2.5-VL-3B-Instruct-AWQ` (type 9) on
+    instance `qwen-vl-server` (`http://qwen-vl-server:8000/v1`), referenced by `artifact_enrichment_vlm_model` of the
+    three datasets. Container `qwen-vl-server` (created 2026-09-26 06:00, `vllm/vllm-openai:v0.25.1`, restart
+    `unless-stopped`) exited 1 at 10:45:36 the same day: "Free memory on device cuda:0 (7.73/23.55 GiB) on startup is
+    less than desired GPU memory utilization (0.5, 11.78 GiB)". Its command serves `QuantTrio/Qwen3.5-9B-AWQ` with
+    `--language-model-only` (text only), not the registered image model.
+  - **Effect:** every residual-VLM call of those datasets would fail (connection refused); a restart without a GPU
+    budget fails the same way; a successful restart would answer image prompts with a text-only model under the
+    VL model's name. Masked today by RC-57 (no candidate ever reaches the lane at `chunk_token_num` 512); it surfaces
+    as soon as a dataset moves to element grouping.
+  - **Solution:** operator choice of the VLM for enrichment: point the datasets at a reachable image2text model (the
+    lab uses the TCM chat model `qwen/qwen3-vl-235b-a22b-instruct@def`, `2c389cc2…`, OpenRouter) or rebuild
+    `qwen-vl-server` with the VL model and a GPU budget that fits beside the jina runtime and the reranker (~9 GiB free
+    on 2026-11-02). Either way, verify with one image prompt before enabling grouping. Optionally a model-validation
+    check on dataset save that the picked VLM resolves and answers (fork has none).
+  - **Lab:** the lab copy points at the TCM chat model instead (operator 2026-11-02); the old id is not registered in
+    the lab.
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create

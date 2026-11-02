@@ -1,8 +1,9 @@
 # Artifact enrichment acceptance A1 (2026-11-02)
 
-Verdict: every A1 check passed on the Docling run except one. The criterion "no Jina encode during the enrichment
-window" (vision-on variant) is not met as written: 65 text encodes, 0 image encodes (see the vision-on section; an
-operator decision).
+Verdict: every A1 check passed on the Docling run. The criterion "no Jina encode during the enrichment window"
+(vision-on variant) was not met as first written (65 text encodes, 0 image encodes); operator 2026-11-02: text in
+enrichment is by design (a figure needs its caption/legend), so the criterion is amended to "no image encode" and Q4's
+lease stays scoped to vision encodes (`design.md` Q4 amendment). Under the amended criterion A1 passed.
 
 Design `design.md` §5 A1, handover r52. Binary `9f894dacc39d…` (merge `7a03d8884`). Lab only: stub chat model,
 `enrichment_vlm_call_cap` unset (Go default 0), no VLM model on any dataset. Tenant `ingest-check`, a temporary

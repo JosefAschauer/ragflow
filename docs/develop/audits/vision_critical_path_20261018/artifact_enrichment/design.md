@@ -376,6 +376,13 @@ Ordering: run lease (handler) → claim checks → tenant lock → settings fenc
 lease gate (`held.Err() != nil` → no terminal row, return for redelivery) → refusal check → process result → outcome/stamp
 cross-check (§3.1 step 5 (i)–(iv), the same order) → terminal row write → release.
 
+Amendment 2026-11-02 (A1, operator): the vision-runtime-lease rule above is scoped to **vision (image) encodes**.
+A1's vision-on run showed 65 text encodes and 0 image encodes on the shared jina runtime in the enrichment window:
+the ordinary GROUP writer embeds the group text (a figure with its caption or legend, stitched text) with the
+dataset's text model, which is part of enrichment by design. Text encodes take no vision runtime lease, as index mode
+does for a vision-off range; the lease stays not taken. The acceptance criterion is "no image encode in the window"
+(`acceptance/acceptance.md`).
+
 ### Q5 Version column, clear on reparse, copier
 
 - `entity.Document.ArtifactEnrichmentVersion *string` `gorm:"column:artifact_enrichment_version;size:32"`
