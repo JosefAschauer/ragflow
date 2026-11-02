@@ -633,6 +633,248 @@ raise SystemExit(canonical.main())
                          [dict(id="chunk", doc_id="doc", kb_id="kb", content_with_weight="unit")])
 
 
+FAILURE_GOLDEN = Path(__file__).resolve().parent / "testdata" / "fork_failure_document.json"
+
+# Canonical mode through the real main(): the fake build reports what argv[2] names with the message whose code
+# points are argv[3] (argv cannot carry NUL or a lone surrogate).
+CANONICAL_FAILURE_MAIN = """
+import json, os, sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+sys.path.insert(0, str(Path(sys.argv[1]) / 'vendor'))
+import canonical, canonical_bootstrap
+canonical_bootstrap.isolate = lambda *args: None
+mode, message = sys.argv[2], "".join(map(chr, json.loads(sys.argv[3])))
+class OcrLanguageReviewRequired(RuntimeError):
+    pass
+def load(request, capture, metadata, progress):
+    async def build(source):
+        if mode == "raise":
+            # chunk_builder.run_chunking's catch-all around the parser's raise
+            try:
+                raise OcrLanguageReviewRequired(message)
+            except Exception as e:
+                progress("task", 0, 100, -1, msg="Internal server error while chunking: %s" % str(e).replace("'", ""))
+                raise
+        if mode == "callback":
+            progress("task", 0, 100, -1, message)
+            return []
+        progress("task", 0, 100, 0.5, "working")
+        if mode == "partial":
+            canonical.record_failure_message(message)
+            real = os.fdopen
+            class Partial:
+                def __init__(self, fd):
+                    self.fd = fd
+                def __enter__(self):
+                    return self
+                def __exit__(self, *args):
+                    return False
+                def write(self, data):
+                    os.write(self.fd, data[:7])
+                    raise OSError("pipe closed")
+            calls = []
+            def fdopen(fd, *args, **kwargs):
+                calls.append(fd)
+                return Partial(fd) if len(calls) == 1 else real(fd, *args, **kwargs)
+            os.fdopen = fdopen
+        return [dict(id="chunk", doc_id="doc", kb_id="kb", content_with_weight="unit")]
+    return build, {}
+canonical_bootstrap.load_chunk_service = load
+if mode == "document_raises":
+    def broken():
+        raise RuntimeError("document write failed")
+    canonical.failure_document = broken
+    mode = "callback"
+if mode == "write_raises":
+    # The document is built; the stdout stream it is written to fails.
+    class Broken:
+        def __enter__(self):
+            return self
+        def __exit__(self, *args):
+            return False
+        def write(self, data):
+            raise OSError("pipe closed")
+    os.fdopen = lambda fd, *args, **kwargs: Broken()
+    mode = "callback"
+raise SystemExit(canonical.main())
+"""
+
+# Index mode through canonical.py run as __main__ (its sys.modules["canonical"] alias), with the fork's step
+# replaced after import by one that reports through the real ProgressRecorder.
+INDEX_FAILURE_MAIN = """
+import importlib.abc, importlib.machinery, json, runpy, sys
+from pathlib import Path
+here, mode, message = sys.argv[1], sys.argv[2], "".join(map(chr, json.loads(sys.argv[3])))
+sys.path.insert(0, here)
+def patch_bootstrap(module):
+    module.isolate = lambda *args: None
+def patch_index(ci):
+    async def index(request, binary):
+        recorder = ci.ProgressRecorder()
+        recorder.progress("task", 0, 10, 0.5, "working")
+        if mode == "failure":
+            recorder.progress("task", 0, 10, -1, msg=message)
+        recorder.check()
+        return {}
+    ci.index, ci.read_index_request, ci.endpoints = index, lambda blob: ({}, b""), lambda request: []
+    ci.serialize_index_result = lambda request, outcome, executed: b'{"indexed":true}\\n'
+PATCHES = {"canonical_bootstrap": patch_bootstrap, "canonical_index": patch_index}
+class AfterImport(importlib.abc.MetaPathFinder):
+    def find_spec(self, name, path, target=None):
+        if name not in PATCHES:
+            return None
+        spec = importlib.machinery.PathFinder.find_spec(name, path)
+        run = spec.loader.exec_module
+        def exec_module(module):
+            run(module)
+            PATCHES[name](module)
+        spec.loader.exec_module = exec_module
+        return spec
+sys.meta_path.insert(0, AfterImport())
+sys.argv = [str(Path(here) / "canonical.py")]
+runpy.run_path(sys.argv[0], run_name="__main__")
+"""
+
+
+class FailureDocumentTests(unittest.TestCase):
+    """The fork-failure.v1 stdout document (P1 design): the fork's last negative-progress text, beside the stderr
+    code and never instead of it."""
+
+    def setUp(self):
+        c.FAILURE_MESSAGE = None
+        self.addCleanup(setattr, c, "FAILURE_MESSAGE", None)
+
+    @staticmethod
+    def golden():
+        return json.loads(FAILURE_GOLDEN.read_text())
+
+    @staticmethod
+    def document(message):
+        return (json.dumps({"schema": "fork-failure.v1", "progress_msg": message}, separators=(",", ":"))
+                + "\n").encode()
+
+    def canonical_main(self, mode, message="", request=None):
+        process = subprocess.run(
+            [sys.executable, "-B", "-c", CANONICAL_FAILURE_MAIN, str(Path(c.__file__).parent), mode,
+             json.dumps([ord(ch) for ch in message])],
+            input=json.dumps(request or fixture()).encode(), capture_output=True, timeout=20)
+        return process.returncode, process.stdout, process.stderr
+
+    def index_main(self, mode, message=""):
+        process = subprocess.run(
+            [sys.executable, "-B", "-c", INDEX_FAILURE_MAIN, str(Path(c.__file__).parent), mode,
+             json.dumps([ord(ch) for ch in message])],
+            input=b'{"schema":"fork-index.v1"}', capture_output=True, timeout=20)
+        return process.returncode, process.stdout, process.stderr
+
+    def test_a_raised_ocr_refusal_reaches_the_document(self):
+        # P1: the fork's catch-all text, the one the vendored chunk_builder writes, beside the unchanged code.
+        source = (Path(c.__file__).parent / "vendor/rag/svr/task_executor_refactor/chunk_builder.py").read_text()
+        self.assertIn('ctx.progress_cb(-1, msg="Internal server error while chunking: %s" % str(e).replace("\'", ""))',
+                      source)
+        reason = "OCR_REVIEW_REQUIRED: automatic language confidence 0.314 is below 0.700"
+        code, stdout, stderr = self.canonical_main("raise", reason)
+        self.assertEqual((code, stderr), (1, b"canonical: parser_failure\n"))
+        self.assertEqual(stdout, self.document("Internal server error while chunking: " + reason))
+
+    def test_a_negative_callback_reaches_the_document(self):
+        # P2: naive.py's callback(-1, text) shape.
+        code, stdout, stderr = self.canonical_main("callback", "Docling parsing failed: no pages")
+        self.assertEqual((code, stderr), (1, b"canonical: parser_failure\n"))
+        self.assertEqual(stdout, self.document("Docling parsing failed: no pages"))
+
+    def test_success_writes_the_result_only(self):
+        # P3, canonical and index.
+        code, stdout, stderr = self.canonical_main("success")
+        self.assertEqual((code, stderr), (0, b""))
+        self.assertNotIn(b"fork-failure.v1", stdout)
+        self.assertEqual(json.loads(stdout)["chunks"], [dict(id="chunk", doc_id="doc", kb_id="kb", content_with_weight="unit")])
+        self.assertEqual(self.index_main("success"), (0, b'{"indexed":true}\n', b""))
+
+    def test_a_failure_without_a_negative_progress_writes_nothing(self):
+        # P4: a refusal before any fork work.
+        request = fixture()
+        request["task"]["parser_id"] = "book"
+        self.assertEqual(self.canonical_main("callback", "never reached", request),
+                         (1, b"", b"canonical: unsupported_parser\n"))
+
+    def test_the_golden_documents(self):
+        # P9, P10: the shared golden (Go reads the same file): the cut, astral characters at the cut and at the
+        # bound, controls, a code-like line and a lone surrogate, all as ASCII JSON.
+        for case in self.golden():
+            message = "".join(map(chr, case["message_code_points"]))
+            for name, record in (("canonical", lambda m: c.progress("task", 0, 100, -1, m)),
+                                 ("index", lambda m: ci_recorder().progress("task", 0, 100, -1, m))):
+                with self.subTest(case=case["name"], path=name):
+                    c.FAILURE_MESSAGE = None
+                    try:
+                        record(message)
+                    except c.SideEffectDenied as denied:
+                        self.assertEqual(str(denied), "parser_failure")
+                    document = c.failure_document()
+                    self.assertEqual(document, case["document_bytes"].encode("ascii"))
+                    decoded = json.loads(document or b"null")
+                    self.assertEqual(set(decoded), {"schema", "progress_msg"})
+                    self.assertLessEqual(len(decoded["progress_msg"]), c.MAX_FAILURE_MESSAGE)
+                    if len(message) > c.MAX_FAILURE_MESSAGE:
+                        self.assertEqual(decoded["progress_msg"], message[:1999] + "…")
+                    else:
+                        self.assertEqual(decoded["progress_msg"], message)
+
+    def test_a_code_like_message_line_never_reaches_stderr(self):
+        # P10 through main: the message's own lines stay inside the document.
+        message = "".join(map(chr, next(case for case in self.golden()
+                                        if case["name"] == "controls_and_a_code_line")["message_code_points"]))
+        code, stdout, stderr = self.canonical_main("callback", message)
+        self.assertEqual((code, stderr), (1, b"canonical: parser_failure\n"))
+        self.assertEqual(stdout, self.document(message))
+        self.assertTrue(stdout.isascii())
+
+    def test_no_document_after_a_partial_result(self):
+        # P11: a result write that failed part-way leaves only its own bytes; a message recorded (here directly)
+        # never follows them.
+        code, stdout, stderr = self.canonical_main("partial", "recorded before the result")
+        self.assertEqual(code, 1)
+        self.assertEqual(stdout, b'{"schem')
+        self.assertTrue(stderr.startswith(b"canonical: runtime_failure:OSError:"), stderr)
+
+    def test_index_mode_records_into_the_main_modules_holder(self):
+        # P12: canonical.py as __main__; canonical_index reaches the same holder through sys.modules["canonical"].
+        self.assertEqual(self.index_main("failure", "Insert chunk error: doc store refused"),
+                         (1, self.document("Insert chunk error: doc store refused"), b"canonical: parser_failure\n"))
+
+    def test_an_unprintable_message_records_nothing(self):
+        # P13: recording is total; the code stays parser_failure.
+        class Unprintable:
+            def __str__(self):
+                raise ValueError("no text")
+        unprintable: Any = Unprintable()
+        with self.assertRaisesRegex(c.SideEffectDenied, "^parser_failure$"):
+            c.progress("task", 0, 100, -1, unprintable)
+        self.assertIsNone(c.failure_document())
+        recorder = ci_recorder()
+        recorder.progress("task", 0, 100, -1, unprintable)
+        self.assertIsNone(c.failure_document())
+        with self.assertRaisesRegex(c.SideEffectDenied, "^parser_failure$"):
+            recorder.check()
+        for empty in (None, ""):
+            c.record_failure_message(empty)
+            self.assertIsNone(c.FAILURE_MESSAGE)
+        c.record_failure_message(404)
+        self.assertEqual(c.FAILURE_MESSAGE, "404")
+
+    def test_a_failing_document_write_keeps_the_code(self):
+        # P14: building the document fails, and writing the built document fails.
+        self.assertEqual(self.canonical_main("document_raises", "lost"), (1, b"", b"canonical: parser_failure\n"))
+        self.assertEqual(self.canonical_main("write_raises", "lost"), (1, b"", b"canonical: parser_failure\n"))
+
+
+def ci_recorder():
+    import canonical_index
+    return canonical_index.ProgressRecorder()
+
+
 class TenantLookupTests(unittest.TestCase):
     def test_tenant_row_serves_only_the_task_model_columns(self):
         row = bootstrap.TenantRow({"img2txt_id": "", "llm_id": "chat@Factory", "embd_id": "jina@HuggingFace"})

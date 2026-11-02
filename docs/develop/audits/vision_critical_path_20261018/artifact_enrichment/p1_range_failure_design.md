@@ -77,8 +77,10 @@ What (b1) keeps:
 - **Type.** A non-`str` `msg` is recorded as `str(msg)`. `None` or empty records nothing.
 - **`record_failure_message` is total (r1 #7).** It wraps `str()` and the cut in `try/except Exception`; on any error
   it records nothing. So recording can never replace `parser_failure` with a `runtime_failure` code.
-- **Lone surrogates (r1 #4).** Python escapes them (`\ud800`). Go's decoder turns them into U+FFFD, which is accepted
-  for a diagnostic text. The pins check the wire bytes and the Go output separately.
+- **Lone surrogates (r1 #4).** Python escapes them (`\ud800`). Go's `inspectJSON` (`validUnicodeEscapes`,
+  `json.go:33-60`) refuses a lone surrogate escape, so that message is dropped and the code kept (implementation
+  finding, accepted 2026-11-02: stricter than U+FFFD and no second decoder for one field). A valid pair decodes.
+  The pins check the wire bytes and the Go output separately.
 - **Scope.** Plan, enrich, admit, query, answer and validate modes write no failure document. Plan has no -1 path,
   enrich keeps its own Result field, and the others are separate processes.
 
@@ -211,7 +213,7 @@ outside them.
 | G1 | exit 1, stdout = valid document, stderr code | `ProcessError{Code, Message}` |
 | G2 | valid document, but stderr has no matching code | bare `ErrProcess`, no message |
 | G3 | stdout: extra key / wrong schema / trailing data / two objects / not JSON / > 32 KiB / message > 2000 runes / > 8000 bytes / empty string / non-string / duplicate key / case-variant key (`Progress_Msg`) | code kept, message "" |
-| G3b | lone-surrogate escape in the document | message carries U+FFFD |
+| G3b | lone-surrogate escape in the document (high, low) / a valid pair | message "" and code kept / pair decoded |
 | G10 | the document on stderr, stdout empty (`runProcess` level) | code from the last line if it matches; message "" |
 | G11 | valid document plus timeout / parent cancel / stdout or stderr over the limit | `ctx.Err()` / `ErrLimit`; no message |
 | G12 | message-bearing failure plus failed compensation deletes (`errors.Join`) | terminal text starts with the range, message and code; `FailureMessage` still found |
@@ -228,7 +230,7 @@ outside them.
 `vision_sidecar/testdata/fork_failure_document.json`, used by P9/P10 and G1/G3: a list of
 `{message_code_points, document_bytes, go_message}` cases, read by both sides (memory `feedback_cross_boundary_golden`).
 `message_code_points` is a list of integers, so lone surrogates and control characters are stored losslessly
-(r1 #4). `document_bytes` is the exact ASCII wire text; `go_message` is Go's decoded result (U+FFFD for a
+(r1 #4). `document_bytes` is the exact ASCII wire text; `go_message` is Go's decoded result (`""` for a lone
 surrogate).
 
 ### Mutation checks

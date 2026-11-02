@@ -322,14 +322,14 @@ func (r *Runner) Run(ctx context.Context, in Input, progress Progress) (*Output,
 		task := forkTask(in, scope, src, ledger[i].ID, rng, parserConfig, kbParserConfig, len(source))
 		chunks, metadata, err := r.canonicalRange(ctx, scope, src, task, ledger[i].ID)
 		if err != nil {
-			return nil, fmt.Errorf("fork profile: range %d-%d: %w", rng.FromPage, rng.ToPage, err)
+			return nil, rangeError(rng, err)
 		}
 		if progress != nil {
 			progress.Step(ctx, fmt.Sprintf("canonical %d-%d", rng.FromPage, rng.ToPage), fmt.Sprintf("Page(%d~%d): %d chunks", rng.FromPage+1, rng.ToPage, len(chunks.Chunks)))
 		}
 		indexed, err := r.indexRange(ctx, in, scope, src, task, ledger[i].ID, rng, chunks, modelConfig, vision, chat, profile.SettingsGeneration)
 		if err != nil {
-			return nil, fmt.Errorf("fork profile: range %d-%d: %w", rng.FromPage, rng.ToPage, err)
+			return nil, rangeError(rng, err)
 		}
 		if err := r.Store.CompleteRange(ctx, ledger[i].ID); err != nil {
 			return nil, fmt.Errorf("fork profile: complete range: %w", err)
@@ -506,6 +506,16 @@ func (r *Runner) requireChatKey() error {
 		return fmt.Errorf("fork profile: fork_sidecar.chat_model is cloud but the chat key file %s is empty", path)
 	}
 	return nil
+}
+
+// rangeError names the failed range. The fork's message, when the sidecar
+// reported one, follows the pages and precedes the chain that ends in the
+// boundary code, so the terminal event shows what the fork's task log shows.
+func rangeError(rng visioncanonical.PlanRange, err error) error {
+	if message := visioncanonical.FailureMessage(err); message != "" {
+		return fmt.Errorf("fork profile: range %d-%d: %s: %w", rng.FromPage, rng.ToPage, message, err)
+	}
+	return fmt.Errorf("fork profile: range %d-%d: %w", rng.FromPage, rng.ToPage, err)
 }
 
 // tocReport is the progress text of a range that inserted a TOC chunk; "" otherwise.

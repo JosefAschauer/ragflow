@@ -301,9 +301,45 @@ class MetadataCapture(Closed):
         return True
 
 
+FAILURE_SCHEMA = "fork-failure.v1"
+# The failure document's message bound, in code points: a longer message keeps
+# its start and is marked cut with "…" at the source.
+MAX_FAILURE_MESSAGE = 2000
+# The fork's last negative-progress text of a canonical or index run, for the
+# failure document main writes; one holder through sys.modules["canonical"].
+FAILURE_MESSAGE: str | None = None
+
+
+def record_failure_message(msg):
+    """Record the fork's negative-progress text verbatim (str(msg), cut to
+    MAX_FAILURE_MESSAGE). Never raises: recording cannot change a failure code."""
+    global FAILURE_MESSAGE
+    try:
+        if msg is None:
+            return
+        text = msg if isinstance(msg, str) else str(msg)
+        if not text:
+            return
+        if len(text) > MAX_FAILURE_MESSAGE:
+            text = text[:MAX_FAILURE_MESSAGE - 1] + "…"
+        FAILURE_MESSAGE = text
+    except Exception:
+        return
+
+
+def failure_document():
+    """The fork-failure.v1 document for the recorded message (ASCII JSON), or None."""
+    if FAILURE_MESSAGE is None:
+        return None
+    return (json.dumps({"schema": FAILURE_SCHEMA, "progress_msg": FAILURE_MESSAGE},
+                       separators=(",", ":")) + "\n").encode("ascii")
+
+
 def progress(task_id, from_page=0, to_page=-1, prog=None, msg="Processing..."):
-    """The fork's set_progress signature; parser failure ends the job, nothing is written."""
+    """The fork's set_progress signature; parser failure ends the job, nothing is
+    written. The failure's message is recorded for the failure document."""
     if prog is not None and prog < 0:
+        record_failure_message(msg)
         raise SideEffectDenied("parser_failure")
 
 
@@ -369,7 +405,8 @@ async def compute(request, binary):
 
 
 def failure_code(error):
-    """Fixed boundary codes or exception class/module, never exception messages."""
+    """Fixed boundary codes or exception class/module, never exception messages.
+    The fork's own failure text travels separately, in the stdout failure document."""
     if isinstance(error, (BoundaryError, SideEffectDenied)):
         code = str(error)
         return code if re.fullmatch(r"[a-z_]{1,64}", code) else "boundary_failure"
@@ -436,6 +473,7 @@ def run_enrich_mode(blob):
 def main():
     output_fd = os.dup(1)
     error_fd = os.dup(2)
+    result_started = False
     try:
         # Suppress Python and native library logs before fork imports.
         with open(os.devnull, "wb") as sink:
@@ -460,12 +498,23 @@ def main():
             request, binary = read_request(io.BytesIO(blob))
             result = asyncio.run(compute(request, binary))
         with os.fdopen(output_fd, "wb", closefd=False) as stream:
+            result_started = True
             stream.write(result)
         return 0
     except BaseException as error:
         # Never echo arbitrary exception text, paths, document content or config.
         code = failure_code(error)
         os.write(error_fd, ("canonical: " + code + "\n").encode())
+        # The fork's message, after the code and only on a stdout no result byte
+        # reached; a failing document write never costs the code.
+        if not result_started:
+            try:
+                document = failure_document()
+                if document is not None:
+                    with os.fdopen(output_fd, "wb", closefd=False) as stream:
+                        stream.write(document)
+            except BaseException:
+                pass
         return 1
     finally:
         os.close(output_fd)

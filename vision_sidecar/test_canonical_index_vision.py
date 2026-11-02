@@ -693,6 +693,44 @@ def decision(parser_config, **config):
     return ci.vision_decision(req, modules["executor"], vision_rag)
 
 
+class FailureMessageTests(unittest.TestCase):
+    """Index mode records the fork's latest negative-progress text for the failure document; the code is
+    failure_code's as before (P1 design P5-P8)."""
+
+    def setUp(self):
+        c.FAILURE_MESSAGE = None
+        self.addCleanup(setattr, c, "FAILURE_MESSAGE", None)
+
+    def test_insert_reports_then_raises(self):
+        # P5
+        _, _, outcome, error, _ = run_index(request(), None, insert_progress=-1, insert_raises=Exception("x"))
+        self.assertIsNone(outcome)
+        self.assertEqual((c.failure_code(error), c.FAILURE_MESSAGE), ("parser_failure", "insert trouble"))
+
+    def test_insert_reports_then_returns(self):
+        # P6: recorder.check() fails the range.
+        _, _, outcome, error, _ = run_index(vision_request(), PDF, insert_progress=-1)
+        self.assertIsNone(outcome)
+        self.assertEqual((c.failure_code(error), c.FAILURE_MESSAGE), ("parser_failure", "insert trouble"))
+
+    def test_vision_failure_keeps_its_code_and_carries_the_message(self):
+        # P7
+        _, _, _, error, _ = run_index(vision_request(), PDF, vision_raises=RuntimeError("render failed"))
+        self.assertEqual(c.failure_code(error), "runtime_failure:RuntimeError:test_canonical_index_vision")
+        self.assertEqual(c.FAILURE_MESSAGE, "Vision indexing failed: render failed")
+
+    def test_the_last_negative_message_wins(self):
+        # P8: the vision step's progress(-1), then the wrap that names its raise.
+        _, _, _, error, _ = run_index(vision_request(), PDF, vision_progress=-1, vision_raises=RuntimeError("late"))
+        self.assertEqual(c.failure_code(error), "runtime_failure:RuntimeError:test_canonical_index_vision")
+        self.assertEqual(c.FAILURE_MESSAGE, "Vision indexing failed: late")
+
+    def test_success_records_nothing(self):
+        _, _, outcome, error, _ = run_index(vision_request(), PDF)
+        self.assertIsNone(error)
+        self.assertIsNone(c.FAILURE_MESSAGE)
+
+
 class DecisionTests(unittest.TestCase):
     def test_admitted_configurations(self):
         base = dict(enable_vision_rag=True, vision_retrieval_id=REF)

@@ -1027,8 +1027,11 @@ configured `fork_sidecar` interpreter, directory and environment, through
   file-size limit allows writing several sources' worth to `/tmp`.
 - Budgets are the fork's own: canonical 80 min (`build_chunks`), index 3 h (task), plan 150 s.
   CPU time is never tighter than the wall clock on every core.
-- A failed sidecar reports only its boundary code (`canonical.py` `failure_code`) in the Go error,
-  never other output (`TestProcessFailureReportsOnlyABoundaryCode`). Cancellation is re-checked
+- A failed sidecar reports its boundary code from stderr only (`canonical.py` `failure_code`), never
+  other stderr output (`TestProcessFailureReportsOnlyABoundaryCode`). A canonical or index failure may
+  add the fork's last negative-progress text through a strict `fork-failure.v1` stdout document
+  (≤ 2000 runes); Go carries it into the range error and never reads a code from it
+  (`TestFailureDocument…`, `TestRangeFailureCarriesTheForksMessage`). Cancellation is re-checked
   after result validation.
 - Per-job container isolation (network none) is replaced by per-process guards: the audited
   endpoint allowlist, budgets and process recording.

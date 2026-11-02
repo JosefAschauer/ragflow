@@ -50,6 +50,8 @@ type fakeSidecar struct {
 	indexed   []IndexAttempt
 	requests  []visioncanonical.IndexRequest
 	indexErr  error
+	// canonicalErr fails every canonical call after its request check.
+	canonicalErr error
 	// cacheErrors and cacheRefusals are what a range with a chat model reports.
 	cacheErrors   int64
 	cacheRefusals map[string]int
@@ -79,6 +81,9 @@ func (f *fakeSidecar) Canonical(_ context.Context, request []byte, expected visi
 		return nil, fmt.Errorf("unexpected expectation %+v", expected)
 	}
 	f.canonCall = append(f.canonCall, r.Task)
+	if f.canonicalErr != nil {
+		return nil, f.canonicalErr
+	}
 	return f.canonical, nil
 }
 

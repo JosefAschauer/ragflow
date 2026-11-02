@@ -355,7 +355,8 @@ func TestEarlySettingsCheckLeavesUnclearStatesToTheGateway(t *testing.T) {
 // fails or is not admitted, and the fake exits with a bare code like the real
 // sidecar.
 func TestForkIndexSettingsHelperProcess(t *testing.T) {
-	if os.Getenv("FORKRUN_INDEX_HELPER") != "settings" {
+	mode := os.Getenv("FORKRUN_INDEX_HELPER")
+	if mode != "settings" && mode != "settings-message" {
 		return
 	}
 	var request visioncanonical.IndexRequest
@@ -378,6 +379,14 @@ func TestForkIndexSettingsHelperProcess(t *testing.T) {
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil || resp.StatusCode < 400 {
 		os.Exit(4)
+	}
+	if mode == "settings-message" {
+		// The real sidecar after the fork's progress(-1): the failure document
+		// on stdout, the code on stderr.
+		document, _ := json.Marshal(map[string]string{"schema": "fork-failure.v1", "progress_msg": "Insert chunk error: " + forkMessage})
+		_, _ = os.Stdout.Write(append(document, '\n'))
+		_, _ = os.Stderr.WriteString("canonical: parser_failure\n")
+		os.Exit(1)
 	}
 	os.Exit(7)
 }

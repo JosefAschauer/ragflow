@@ -26,8 +26,9 @@ not mutate chunks or captured objects.
 
 The main agent must launch `/lab-python/bin/python -B /sidecar/canonical.py`
 with exactly one UTF-8 JSON request on stdin and EOF. Successful stdout is one
-complete result; failure exits nonzero with empty stdout and a sanitized stderr
-code. Fork/native logs are suppressed at file-descriptor level. Do not use
+complete result; failure exits nonzero with a sanitized stderr code and a stdout
+that is empty or, for a canonical or index failure after a negative progress,
+the `fork-failure.v1` failure document (CANONICAL.md). Fork/native logs are suppressed at file-descriptor level. Do not use
 `-I`: adjacent bootstrap helpers must resolve from `/sidecar`. Use a clean parent
 environment; the processor also clears variables before fork imports. No
 executable, environment or resource path comes from request data.
@@ -43,7 +44,10 @@ and denies SQL before fork imports. No parser or missing dependency is stubbed;
 missing imports emit `missing_dependency:<module>`.
 Other runtime failures emit `runtime_failure:<exception-class>:<module>` using
 only validated names from the exception type and deepest traceback frame, never
-exception messages, paths, source lines, locals or configuration.
+exception messages, paths, source lines, locals or configuration. That rule is
+the stderr code's. The failure document carries the fork's own progress text,
+which can include exception text, as production's task log shows it; Go reads
+no code from it.
 
 The venv's pinned interpreter stdlib is read-allowed only under
 `/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13`.
