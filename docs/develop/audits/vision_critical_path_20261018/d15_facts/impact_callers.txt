@@ -1,0 +1,66 @@
+=== resetDocumentTasks
+method DocumentService::resetDocumentTasks (go) — internal/service/document/document_parse.go:539	internal/service/document/fork_reset_supersede_test.go:192
+internal/service/document/fork_reset_supersede_test.go:161	internal/service/document/fork_document_update.go:420
+internal/service/document/document_parse.go:477	
+=== cleanupDocumentTask
+method DocumentService::cleanupDocumentTask (go) — internal/service/document/document_parse.go:71	internal/service/document/document_crud.go:298
+internal/service/document/document_crud.go:355	
+=== clearParseResults
+method DocumentService::clearParseResults (go) — internal/service/document/document_parse.go:428	internal/service/document/document_parse.go:158
+internal/service/document/document_parse.go:383	
+=== clearDocumentParseResults
+method DocumentService::clearDocumentParseResults (go) — internal/service/document/document_parse.go:382	internal/service/document/document_test.go:3571, 3747, 3750, 37
+internal/service/document/document_test.go:994	internal/service/document/fork_reset_test.go:438
+internal/service/document/document_test.go:1060	internal/service/document/document_ingest.go:224
+=== checkForkKB
+function checkForkKB (go) — internal/service/document/fork_document_update.go:518	internal/service/document/document_parse.go:137
+=== checkForkDocumentRow
+function checkForkDocumentRow (go) — internal/service/document/fork_document_update.go:526	internal/service/document/fork_document_update.go:519
+internal/service/document/document_ingest.go:86	
+=== applyForkKB
+function applyForkKB (go) — internal/service/document/fork_document_update.go:482	internal/service/document/fork_document_update_test.go:312, 327, 336
+internal/service/document/document_parse.go:171	
+=== applyKnowledgebaseParserConfig
+method DocumentService::applyKnowledgebaseParserConfig (go) — internal/service/document/document_parse.go:207	internal/service/document/document_test.go:2231, 2234
+internal/service/document/document_parse.go:143	
+=== supersedeUnstartedTask
+method IngestionTaskService::supersedeUnstartedTask (go) — internal/service/ingestion_task_service.go:367	internal/service/ingestion_task_service.go:363
+internal/service/ingestion_task_service.go:406	
+=== PrepareDocumentTaskForCleanup
+method IngestionTaskService::PrepareDocumentTaskForCleanup (go) — internal/service/ingestion_task_service.go:396	internal/service/ingestion_task_service_test.go:1476, 1
+internal/service/ingestion_task_service_test.go:1222	internal/service/ingestion_task_service_test.go:1405
+internal/service/ingestion_task_service_test.go:1288, 1323	internal/service/ingestion_task_service_test.go:2521
+internal/service/document/document_parse.go:72	internal/service/document/document_parse.go:551
+=== DeleteIfTerminal
+method IngestionTaskDAO::DeleteIfTerminal (go) — internal/dao/ingestion_task.go:301	internal/dao/ingestion_task_test.go:392, 400
+internal/service/document/document_parse.go:106	
+=== InsertDocument
+method DocumentService::InsertDocument (go) — internal/service/document/document_crud.go:394	internal/service/document/fork_snapshot_test.go:137
+internal/service/document/fork_snapshot_test.go:192	internal/service/document/lock_order_mysql_integration_test.go:101
+internal/service/document/document_upload.go:143	internal/service/document/document_upload.go:283
+internal/service/document/file2document.go:266	internal/service/document/sync_document.go:137
+internal/service/document/document_upload.go:95	
+=== storedParserID
+=== UpdateDatasetDocument
+method documentServiceIface::UpdateDatasetDocument (go) — internal/handler/document.go:79 (1):	internal/handler/document.go:1730
+method DocumentHandler::UpdateDatasetDocument (go) — internal/handler/document.go:1639 (6):	internal/handler/document_test.go:2567
+internal/handler/document_test.go:2533	internal/handler/fork_settings_test.go:172, 191, 204
+internal/handler/document_test.go:2422	internal/router/router.go:419
+internal/router/router.go:419	method fakeDocumentService::UpdateDatasetDocument (go) — internal/handler/document_test.go:212 (1):
+internal/handler/document.go:79	method DocumentService::UpdateDatasetDocument (go) — internal/service/document/document_dataset_update.go:234 (20 of 28):
+internal/service/document/document_version_pin_update_test.go:281	internal/service/document/document_modify_guard_test.go:121
+internal/service/document/document_dataset_update_test.go:458	internal/service/document/document_modify_guard_test.go:204
+internal/service/document/document_dataset_update_test.go:301	internal/service/document/document_version_pin_update_test.go:170
+internal/service/document/document_dataset_update_test.go:342	internal/service/document/document_dataset_update_test.go:210
+internal/service/document/document_version_pin_update_test.go:194	internal/service/document/document_dataset_update_test.go:97
+internal/service/document/document_dataset_update_test.go:158	internal/service/document/document_version_pin_update_test.go:94
+internal/service/document/document_version_pin_update_test.go:148	internal/service/document/document_version_pin_update_test.go:120
+internal/service/document/document_version_pin_update_test.go:237	internal/service/document/document_dataset_update_test.go:262
+=== StartParseDocuments
+method DocumentService::StartParseDocuments (go) — internal/service/document/document_parse.go:121	internal/service/document/document_test.go:5094
+internal/service/document/document_test.go:2351, 2357	internal/service/document/document_test.go:1977
+internal/service/document/document_test.go:2168	internal/service/document/document_test.go:2400, 2403
+internal/service/document/document_test.go:1776	internal/service/document/document_test.go:2264
+internal/service/document/document_reparse_test.go:351	internal/service/document/sync_document.go:248
+internal/service/document/sync_document.go:414	internal/service/document/sync_document.go:162
+internal/service/document/document_ingest.go:176	internal/service/chunk/chunk.go:806
