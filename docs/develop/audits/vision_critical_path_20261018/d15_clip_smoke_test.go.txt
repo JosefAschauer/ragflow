@@ -1,0 +1,59 @@
+//go:build cgo
+
+package d15smoketmp
+
+import (
+	"image"
+	"image/color"
+	"image/draw"
+	"os"
+	"testing"
+
+	. "ragflow/internal/deepdoc/native"
+
+	"golang.org/x/image/font"
+	"golang.org/x/image/font/basicfont"
+	"golang.org/x/image/math/fixed"
+)
+
+// D15 throwaway smoke (not committed): det.ort and rec.ort contain Clip ops;
+// inference must run on the linked ORT archive.
+func TestD15ClipSmoke(t *testing.T) {
+	if err := InitORT(); err != nil {
+		t.Fatalf("InitORT: %v", err)
+	}
+	small := image.NewRGBA(image.Rect(0, 0, 300, 60))
+	draw.Draw(small, small.Bounds(), image.NewUniform(color.White), image.Point{}, draw.Src)
+	d := font.Drawer{Dst: small, Src: image.NewUniform(color.Black), Face: basicfont.Face7x13}
+	for i, line := range []string{"HELLO WORLD 2026", "ONNX RUNTIME CLIP"} {
+		d.Dot = fixed.P(10, 20+i*20)
+		d.DrawString(line)
+	}
+	page := image.NewRGBA(image.Rect(0, 0, 1200, 240))
+	for y := 0; y < 240; y++ {
+		for x := 0; x < 1200; x++ {
+			page.Set(x, y, small.At(x/4, y/4))
+		}
+	}
+	img, err := FromImage(page)
+	if err != nil {
+		t.Fatal(err)
+	}
+	det, err := RunDet(t.Context(), os.Getenv("MODEL_DIR"), img)
+	if err != nil {
+		t.Fatalf("RunDet: %v", err)
+	}
+	t.Logf("det boxes: %d", len(det.Boxes))
+	line, err := FromImage(page.SubImage(image.Rect(0, 40, 1200, 120)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec, err := RunOCRRec(t.Context(), os.Getenv("MODEL_DIR"), line)
+	if err != nil {
+		t.Fatalf("RunOCRRec: %v", err)
+	}
+	t.Logf("rec: %q score %.3f", rec.Text, rec.Score)
+	if len(det.Boxes) == 0 || rec.Text == "" {
+		t.Fatalf("empty inference result: boxes=%d text=%q", len(det.Boxes), rec.Text)
+	}
+}
