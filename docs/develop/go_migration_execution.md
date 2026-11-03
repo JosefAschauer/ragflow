@@ -293,7 +293,8 @@ into main as `c71bb283b`; decisions in the rebase prompt L38; plan `audits/visio
   - The app image was rebuilt (cl100k table at `deps/`).
   - Live config: `ingestor.max_concurrent_workers` renamed to `concurrent_workers` (rc3 renamed it; the old key
     silently gives 1 worker).
-  - One `--migrate`: rc 0, marker `v1.0.0-rc3.dev7`, owner rows and references as in the dry run.
+  - One `--migrate`: rc 0, marker `v1.0.0-rc3.dev7`, owner rows and references as in the dry run. The dry run
+    used the earlier binary; this live run with the rebuilt one matching it is what closes that gap.
   - api, ingestor and admin recreated. The ingestor runs 2 workers and finds cl100k.
 - **After the deploy.**
   - Smoke: TCM, Psychology and music HTTP 200, code 0, 30 chunks (10.1/3.7/1.5 s); TCM with rerank 17.3 s, top
@@ -301,11 +302,19 @@ into main as `c71bb283b`; decisions in the rebase prompt L38; plan `audits/visio
   - Logs over 10 min: 0 byte drift/traceback/panic/error lines in api, ingestor and admin.
   - Step 0 (unpaid stub, `w2a/step0_d15/`): PASS 13/13, worker exit 0, rerank control 0.9845 before and after,
     egress 341 targets OK.
+  - Live fork chat through Go on the migrated DB (stub dialog `4fd968f6…`, tenant defaults from its owner row, no
+    paid call): non-stream `POST /api/v1/chat/completions` HTTP 200 in 23.1 s, code 0, `outcome final`, `retire
+    false`, `refusals []`. The answer is the dialog's `empty_response`, as in S3D. The persisted assistant message
+    (position 3) carries the reference (6 chunks) on its row.
+  - The §9 "token count on a parse-free probe" was not run as a separate probe. Evidence is only the ingestor's
+    start log (`cl100k_base` available).
+  - Shared build root: `build/native/onnxruntime` was swapped for the rc3 (patch2) copy. The rc2 copy is kept as
+    `onnxruntime.rc2-2da6c6ac`, and `build-rc2` stays as well. The main checkout got the ignored mount placeholder
+    `deps/cl100k_base.tiktoken`. `go-lab-test.sh` on the default root then passed (forkanswer, dao) and linked
+    `v1.29.0-d5e6a117…`.
 - **Rollback.** Only by restoring the DB backup together with the old binary and image (the migrate drops
   columns).
 - **Open.**
-  - The shared `build/` root still holds rc2 natives (ORT rc2 full build). A build from main there links the rc2
-    ORT. Use `build-rc3`, or swap the natives.
   - The end-to-end runs of `TestManualPlanThroughTheRealSidecar` and of a D6 recording need the sidecar
     container (UNVERIFIED).
   - The e2e tier breaks on rc3's own `pipeline_e2e_test.go`.
