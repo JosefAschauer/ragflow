@@ -851,10 +851,9 @@ Amended by Gate F (plan v2 F3, slice F-d, 2026-10-10):
   read. The Kvrocks lock is taken before any row lock, and no writer waits for it while holding a
   row lock.
 - Fork parser ids: `entity.LegacyParserID` into the fork ports and fork-facing responses, Go's id
-  (`BuiltinParserAliases`) in storage. The document PATCH write path translates a fork document's
-  `parser_id` / `chunk_method` into Go's id and compares the stored id the same way, so a re-save
-  of the list's `naive` stores `general` and is no parser change (`TestForkPatchStoresGosParserID`;
-  the full fork PATCH is F-e).
+  (`BuiltinParserAliases`) in storage. The upstream document PATCH refuses fork-profile documents by
+  name (`dao.ErrForkDocumentPatch`, `TestForkPatchIsRefusedByName`, D15, L38); fork documents are
+  written by the fork PATCH (F-e) and by apply-parser-config through the fork row (L38).
 
 - Anchors: `internal/entity/fork_profile.go`, `internal/dao/fork_profile.go`,
   `internal/service/dataset/crud.go` (create, GET and delete), `internal/service/document/document_crud.go`,
@@ -1076,8 +1075,6 @@ Every upstream delete and rerun path purges a fork-profile document through a `f
 (L24) before it removes the document's own rows, and propagates a purge failure:
 - `StartParseDocuments`' clear (`clearParseResults`, rerun with delete), after the re-parse is
   admitted (L32); `clearDocumentParseResults` (delete-only ingest), which never admits;
-- `UpdateDatasetDocument`, before `resetDocumentForReparse` (parser change), after the would-be
-  document is admitted, before any field is persisted (L32);
 - `deleteDocumentFull` and `RemoveDocumentKeepFile`, before the ingestion task is removed;
 - dataset delete, for all documents before any object is removed;
 - connector rebuild.
@@ -1126,9 +1123,8 @@ rows are gone, so no delivery starts between the purge and the row deletion.
   `Ingest`/`ChunkService.Parse`, taken before the admission and passed down with `WithGuard`, or
   the clear's own guard for a caller without a token (the connector sync). A refusal releases the
   lease with nothing changed.
-- A dataset-document update that may re-parse (`parse_type`, or `chunk_method`) takes the guard
-  before it persists any field, admits the would-be document under it (L32), and only then writes,
-  purges and resets; a refusal releases the lease with nothing written.
+- The upstream dataset-document update (`UpdateDatasetDocument`) takes no guard: it refuses a fork-profile
+  document by name before any write (`dao.ErrForkDocumentPatch`, D15, L38).
 - Dataset delete takes the guard for all its documents before it removes any source object or
   the bucket. Connector rebuild takes it before deleting chunks and holds it through
   `RebuildConnector`'s row deletion.
@@ -1920,8 +1916,7 @@ Storage and lock order are L18's.
   runs after the lease is released. A failure inside `Reset` (store, database) comes after the PATCH's
   writes and is answered as an error; after a successful purge it leaves the output gone with the row's run and
   counters as they were and the config written, which a re-parse with delete repairs (recorded, f_g_report
-  deviation 2). The upstream PATCH keeps
-  `resetDocumentForReparse`. F-g pins: `internal/service/document` (`TestForkPatchReset*`,
+  deviation 2). The upstream PATCH refuses fork-profile documents by name (D15, L38). F-g pins: `internal/service/document` (`TestForkPatchReset*`,
   `TestForkPatchTwoResetsReleaseOnce`, `TestForkPatchAdmitsTheWouldBeConfiguration`,
   `TestForkPatchReadmitsAConcurrentlyWrittenConfiguration`, `TestForkReset*`, `TestClearParseResultsStopsWithALostLease`),
   `internal/forksettings` (`TestPlanConfigIsTheConfigAfterEveryWrite`), `internal/ingestion/forkrun`
@@ -1971,9 +1966,7 @@ Plans `audits/go_query_seam_20261008/plan_before_purge_plan_v2.md`, `_v2_1.md`,
   `Guard.Holds` on the guard's targets only), under the clear's own lease.
 - The runner refuses a custom pipeline first, and purges a prior run only after its own plan admitted the document and
   its models resolved (and before the zero-range "Nothing to parse" end, as the fork does).
-- A document PATCH that resets the parser (E5) admits the would-be document (new parser, pipeline and name; the
-  configuration the run would use) under its guard before any field is written; a refusal changes nothing (operator
-  decision 2026-10-09). The fork PATCH judges the configuration after its own writes (`DocumentPlan.Config` through
+- E5: the upstream document PATCH refuses fork-profile documents by name before any write (D15, L38). The fork PATCH judges the configuration after its own writes (`DocumentPlan.Config` through
   `forkrun.AdmitDocumentAs`, Gate F-g, L31), not the stored row.
 - Delete-only paths never admit. Non-fork datasets never reach the worker.
 - Configuration: `fork_sidecar.admit` (workers 1, queue 8, startup budget 81 s, call timeout 10 s, RSS bound
@@ -2129,8 +2122,8 @@ manages sandbox providers, host-level execution included. The lab runs the fork'
   `tenant`, and passed silently on a mismatch. The refusal text drops the fork's Python migration command. A
   database error on the tenant lookup refuses the start (the fork's `get_by_id` swallows it and inserts).
 - Every bootstrap error stops the admin server (upstream logged and served on).
-- The bootstrap tenant uses `newOwnerTenant`, shared with `CreateUser` (Go's configured default models and parser
-  list), and its owner membership gets an id (upstream inserted an empty primary key). Its name is
+- The bootstrap tenant uses `createOwnerTenant` (parser list) and `withConfiguredDefaultModels` (Go's configured
+  default models, written on the owner `user_tenant` row since D15, L38), and its owner membership gets an id (upstream inserted an empty primary key). Its name is
   `<nickname>‘s Kingdom` with U+2018, as the fork's `add_tenant_for_admin` and upstream Python wrote it (upstream Go
   used an ASCII apostrophe, here and in `UserService.Register`; both sites changed, review_round6 B3).
 - `internal/server/config` no longer reads `DEFAULT_SUPERUSER_*` (it held the password in the config of every mode,
@@ -2406,3 +2399,75 @@ forkanswer `TestStartFrame`, `TestDecodeTerminal`, `TestPoolAnswerer`, `TestLabE
 `test_canonical_answer` `test_inv199a_*`, `test_alive_is_throttled_*`, `test_a_draining_frame_that_does_not_encode_*`.
 Every pin was mutation-checked (`w2d_slice{A,B,C}_impl.md`, `r35_3b/inv199a_impl.md`). On a merge, re-check that no
 new write in `ChatCompletions`, `ChatbotCompletion` or `HandleIncomingMessage` precedes its fork check.
+
+## L38 — Upstream v1.0.0-rc3 merge decisions (D15, 2026-11-03)
+
+Merge `0aef34f67` (lab tip `7030143dd` + rc3 `03c124615`) and its follow-ups through `83d304038`, merged into main as
+`c71bb283b`. Plan `audits/vision_critical_path_20261018/d15_rc3_plan.md` (r2 + §12 operator decisions); per-hunk log
+`d15_rc3_merge_log.md`; invariant check `d15_invariant_verification.md`; migrate dry run `d15_migrate_dry_run.md`;
+branch reviews `review_d15_branch_r{1,2}.md`.
+
+- Tenant default models (option A). rc3's `migrateTenantDefaultModels` (marker `v1.0.0-rc3.dev5`) copies the tenant's
+  default-model columns onto its owner `user_tenant` row and drops them from `tenant`. Every lab reader goes through
+  `dao.TenantDefaultModels` (owner row: role `owner`, else `user_id = tenant_id`; status `1`; none = empty
+  defaults), with the same rule as rc3's `GetOwnerByTenantID`. Readers: forkrun `Input.Defaults` (set by `Runner.Run`
+  from `Store.TenantDefaults`, and by admission, enrichment and backfill), the Gate F backfill, fork dataset
+  create, and the answer frame. Writers of the owner row: admin `createOwnerTenant` + `withConfiguredDefaultModels`,
+  `addTenantForAdmin`, the lab-data importer (`mapUserTenant`), and rc3's `CreateUser`/`SetTenantDefaultModels`.
+  Answer mode: `forkanswer.AnswerFrame.TenantDefaults` (top-level frame key `tenant_defaults`, never inside
+  `request`) carries the dialog tenant's owner-row values. The sidecar's `TenantDefaultColumn`
+  (`canonical_answer.py`) answers the 14 fork `Tenant` columns for that tenant only, within the turn. Any other row,
+  class access, writes and reads outside the turn raise `schema_divergent`. Shared golden
+  `vision_sidecar/testdata/answer_tenant_defaults.json` (Go `TestTenantDefaultsGolden`, Python
+  `TenantDefaultsTests`). On the database: `LabTenantDefaultsTests` (the fork's chat default,
+  `_resolve_dialog_chat_model_types`, grounder IMAGE2TEXT fallback, `expand_vision_hits` on a migrated DB).
+- Fork chat references live on the assistant message rows (rc3 `migrateConversationReferences` drops
+  `conversation_reference`/`api_4_conversation_reference`). `forkHistory` reads the session with `IncludeReference`
+  and rebuilds one reference per answered turn. `forkPersist` stores the turn's reference on its assistant message.
+  The sidecar wire is unchanged (L37).
+- The upstream document PATCH and the dataset-document update refuse fork-profile documents by name
+  (`dao.ErrForkDocumentPatch`, after rc3's permission checks, before any write; `TestForkPatchIsRefusedByName`).
+  The fork PATCH (L31) is unchanged. rc3's `apply_kb` runs only for datasets without a fork profile (`checkForkKB`);
+  the fork's apply_kb writes the fork row (`TestIngestWithApplyKBWritesTheForkRow`).
+- apply-parser-config on fork datasets (operator decision, plan §12.2; `document_apply_parser_config.go` routes,
+  `fork_apply_parser_config.go`, `forksettings/apply_dataset.go`): the fork row gets the dataset's upload snapshot,
+  replacing rather than merging (table-column and vision keys kept as the row has them). `parser_id` comes from the
+  `get_parser` port (`DocumentParserID`). A change the fork PATCH would reset (method, OCR override, template
+  groups) is applied only to documents without parse output; parsed ones are counted in
+  `reparse_required_documents`. There is no purge, task, counter or enrichment write. It runs in one transaction in
+  L18 lock order and re-checks the update grant on that transaction. Pins (mutation record
+  `d15_apply_parser_config_impl.md`):
+  `TestForkApply*` (`ChecksPermissionFirst`, `RefusesBeforeAnyWrite`, `RechecksTheGrantBeforeWriting`,
+  `FollowsTheL18LockOrder`, `PlansFromTheLockedRow`, `MethodChangeByParseState`, `ConfigResetByParseState`,
+  `ConfigOnlyChangeOnParsedDocument`, `CountsAMixedDataset`, `KeepsTheRowsEnrichmentKeys`, `LeavesAnEqualRowAlone`,
+  `RollsBackAcrossPages`, `TargetsTheDatasetMethodNotTheStaleTemplate`), `TestDatasetConfigForDocument*`,
+  `TestDocumentParserID*`, `TestApplyDatasetParserConfigForkLeavesUpstreamColumns`, handler
+  `TestApplyDatasetParserConfigHandlerReportsReparseRequired`, and MySQL
+  `TestForkApplyRacingUploadAndPatchDoesNotDeadlockOnMySQL`. Gaps: lock duration on a large dataset is unmeasured; the
+  `parser_id` write has no MySQL concurrency pin; strings are English-only. Lab follow-up: uploads into fork datasets
+  pick `parser_id` through `resolveDocumentParser`, which diverges from `get_parser` (images, emails, case,
+  `.dps/.dpt`).
+- `common.SuccessNoMessage` is the fork's `get_result` success envelope (no `message` key) on the fork wire.
+- `entity.ModelTypeDecision` is `1<<9` (512), beside the lab's `vision_retrieval` 128 and `vision_rerank` 256 (shared
+  model-type bits with the fork). A new upstream type must take a free bit.
+- chunk_method values: rc3's builtin-registry check is not taken; L34's fork value set stays (rc3's templates lack
+  `knowledge_graph`/`tag`). `arch_test` whitelists four lab fork files that still use singletons (moving them onto
+  `ingestion.Deps` is a follow-up). `resetDocumentTasks` deletes through `DeleteIfTerminal`.
+- `--migrate` (marker `v1.0.0-rc3.dev7`) adds, in order: user_tenant dedupe and unique `(user_id, tenant_id)`,
+  permissions, the default-model move, the `tenant_model_provider` unique `(provider_name, tenant_id, user_id)`, the
+  knowledge-compile queue tables, DSL version columns, and the reference move. All of it runs inside the L18
+  migrate lock on the pool (`TestConcurrentMigratesRunOneAfterTheOtherOnMySQL` runs the full rc3 `migrateSchema`).
+  The fork tables are untouched (dry run, byte for byte). No sidecar worker mode calls `ensure_model_indexes`. Only
+  `harness/oracle_run.py` (and the vendor server/init_data) would re-create the old provider pair index if pointed at
+  a lab database.
+- Config: rc3 renamed `ingestor.max_concurrent_workers` to `ingestor.concurrent_workers`. An old key is ignored
+  silently and the ingestor falls back to 1 worker.
+- Build: rc3 pins ORT `onnxruntime-v1.29.0-patch2` (build root `build-rc3`). The lab's rc2 ORT archive was always the
+  full build, so plan §1's claim that rc2 lacked the Clip opset-13 kernel was wrong. The cl100k table moved from
+  `ragflow_deps/` to `deps/` (`Dockerfile.go-lab-app`, `go-lab-test.sh`). L6: rc3 folded `SetNXErr` into `SetNX
+  (bool, error)`.
+- Tagged tiers: the unit tier never compiles `integration`/`manual`/`e2e` files. After a merge, typecheck them
+  (`build.sh --test-{integration-go,manual,e2e} -run '^$' ./...`); D15 found three stale fixtures this way.
+  `pipeline_e2e_test.go` is broken in rc3 itself (`NewEngine` without ctx).
+- Superseded: `TestApplyDatasetParserConfigRefusesForkDatasets` (the temporary refusal, removed by the apply slice;
+  its mentions in `d15_invariant_verification.md` are historical).

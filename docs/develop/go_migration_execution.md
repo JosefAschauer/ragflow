@@ -270,6 +270,49 @@ COMPLETED with 3 region points = the 3 chunks carrying `img_id`, and retrieval r
 (`vision_scope: region`). Datasets, points, vision collections and the temporary token deleted (22 PASS, 0 FAIL).
 `use_raptor`/`use_graphrag` true on create is the fork's default and not a parse gate (indexing is started by hand).
 
+**D15: upstream v1.0.0-rc3 merged and deployed 2026-11-03 19:49 UTC** (branch `lab/d15-rc3` `83d304038`, merged
+into main as `c71bb283b`; decisions in the rebase prompt L38; plan `audits/vision_critical_path_20261018/d15_rc3_plan.md`).
+- **Before the deploy.** Migrate dry run on a copy of the lab DB in a throwaway MySQL (`d15_migrate_dry_run.md`):
+  - result: rc 0 in about 2 s, marker `v1.0.0-rc3.dev7`; the owner `user_tenant` rows hold the old tenant
+    defaults; the fork tables are byte-identical; the 4 references moved into the message rows; a second run was
+    idempotent;
+  - the §8.7 answer worker on the migrated copy passed, including the new `LabTenantDefaultsTests` (real fork
+    readers);
+  - the tagged tiers had stale fixtures, fixed: the migrate-lock MySQL pin, the forkrun manual tier (review r1
+    F1/F2, F3 pre-existing), and `d6_record.sh` (r2 R2-1).
+  - Branch reviews r1 (gpt-6-astra) and r2 (gpt-6.1-sol) both came back SHIP WITH FIXES, all fixed, cap reached.
+- **Deploy.**
+  - Preflight: no ingestion RUNNING (COMPLETED 127 / FAILED 11 / STOPPED 2). api, ingestor and admin stopped
+    before the merge, because the sidecar is live-mounted.
+  - Backups under `ragflow-go-lab/backups/`: `ragflow_server.20261103_pre_d15`,
+    `service_conf.go-lab.yaml.20261103_pre_d15`, `ragflow_go_20261103_pre_d15_migrate.sql.gz`, plus the image tag
+    `ragflow-go-lab-app:pre-d15`.
+  - The binary was rebuilt from the tip (the earlier `build-rc3` binary predated the apply slice; old copy
+    `build-rc3/bin/ragflow_server.0aef34f67`). LLD 20.1.8, ORT patch2; every mode's help printed usage. It was
+    installed into the shared `build/bin`.
+  - The app image was rebuilt (cl100k table at `deps/`).
+  - Live config: `ingestor.max_concurrent_workers` renamed to `concurrent_workers` (rc3 renamed it; the old key
+    silently gives 1 worker).
+  - One `--migrate`: rc 0, marker `v1.0.0-rc3.dev7`, owner rows and references as in the dry run.
+  - api, ingestor and admin recreated. The ingestor runs 2 workers and finds cl100k.
+- **After the deploy.**
+  - Smoke: TCM, Psychology and music HTTP 200, code 0, 30 chunks (10.1/3.7/1.5 s); TCM with rerank 17.3 s, top
+    0.89.
+  - Logs over 10 min: 0 byte drift/traceback/panic/error lines in api, ingestor and admin.
+  - Step 0 (unpaid stub, `w2a/step0_d15/`): PASS 13/13, worker exit 0, rerank control 0.9845 before and after,
+    egress 341 targets OK.
+- **Rollback.** Only by restoring the DB backup together with the old binary and image (the migrate drops
+  columns).
+- **Open.**
+  - The shared `build/` root still holds rc2 natives (ORT rc2 full build). A build from main there links the rc2
+    ORT. Use `build-rc3`, or swap the natives.
+  - The end-to-end runs of `TestManualPlanThroughTheRealSidecar` and of a D6 recording need the sidecar
+    container (UNVERIFIED).
+  - The e2e tier breaks on rc3's own `pipeline_e2e_test.go`.
+  - Lab follow-ups from the apply slice: L38.
+- **Register sweep.** No new production entry: every finding this round was lab test or tooling, or upstream's own
+  file.
+
 **Artifact enrichment acceptance A1 run 2026-11-02, all checks passed but one** (`audits/vision_critical_path_20261018/artifact_enrichment/
 acceptance/acceptance.md`, script and evidence beside it; throwaway datasets and token deleted). Docling, chunk size 0,
 explicit OCR language, 24-page TCM PDF excerpt + one TCM EPUB: rows, stamps, 34 groups with 108 members exactly as
