@@ -380,9 +380,10 @@ class RouteCopyTests(unittest.TestCase):
 
 
 # ---------------------------------------------------------------- narrowing and loader (W0 P2, P7, P8, P9)
-# The lab's column gaps against the fork models (information_schema of ragflow_go, read 2026-10-19).
+# The lab's column gaps against the fork models (information_schema of ragflow_go, read 2026-10-19; re-read
+# 2026-11-03 on a migrated copy: Go's entity.Document has carried artifact_enrichment_version since 2026-10-31).
 LAB_GAPS = {"api_4_conversation": {"message", "reference"}, "chat_channel": {"agent_id"},
-            "conversation": {"message", "reference"}, "document": {"artifact_enrichment_version", "run"},
+            "conversation": {"message", "reference"}, "document": {"run"},
             "knowledgebase": {"structure_task_finish_at", "structure_task_id", "visual_graph_task_id"},
             "task": {"chunk_credit"},
             # rc3's migrateTenantDefaultModels dropped the 14 default-model columns (D15 option A).
@@ -1861,6 +1862,96 @@ for key, (pid, dialog_id) in cells.items():
         out["error"] = type(error).__name__ + ": " + str(error)[:300]
 print(json.dumps(out))
 """
+
+# D15 §8.7: the fork's default-model readers on a database rc3's migrate converted, each through the real function.
+# tenant_defaults is the owner user_tenant row read with Go's rule (dao.TenantDefaultModels: role owner, else
+# user_id = tenant_id; status 1), keyed by TENANT_DEFAULT_COLUMNS as Go sends it.
+TENANT_DEFAULTS_PROBE = r"""
+import asyncio, json, sys
+sys.path.insert(0, "/sidecar")
+import canonical as c, canonical_answer as ca, canonical_bootstrap as b
+b.arm_input_deadline()
+b.isolate("answer")
+database = json.loads(sys.argv[1])
+b.allow_database(database["host"], database["port"])
+modules = ca.load_answer_modules(database, ca.read_database_password(), set())
+db = modules["db_models"].DB
+vp, ds = modules["vision_pipeline"], modules["dialog_service"]
+tms = sys.modules["api.db.joint_services.tenant_model_service"]
+LLMType = vp.LLMType
+columns = ", ".join(ca.TENANT_DEFAULT_COLUMNS)
+def owner_values(tenant_id):
+    for rule in ("role = 'owner'", "user_id = tenant_id"):
+        row = db.execute_sql("SELECT %s FROM user_tenant WHERE tenant_id = %%s AND %s AND status = '1' LIMIT 1"
+                             % (columns, rule), (tenant_id,)).fetchone()
+        if row:
+            return {k: v for k, v in zip(ca.TENANT_DEFAULT_COLUMNS, row) if v is not None}
+    return {}
+tenants = [r[0] for r in db.execute_sql("SELECT id FROM tenant ORDER BY id").fetchall()]
+chosen = [t for t in tenants if owner_values(t).get("llm_id")]
+tenant, other = chosen[0], [t for t in tenants if t != chosen[0]][0]
+values = owner_values(tenant)
+out = {"owner": values}
+def attempt(name, action):
+    try:
+        out[name] = action()
+    except c.SideEffectDenied as error:
+        out[name] = "denied:" + str(error)
+    except Exception as error:
+        out[name] = "error:" + type(error).__name__ + ":" + str(error)[:200]
+dialog = ds.Dialog(tenant_id=tenant, llm_id="", tenant_llm_id=None, llm_setting={})
+hit = [{"image_id": "img", "modality": "vision", "content_with_weight": "x"}]
+def reads():
+    attempt("tenant.llm_id", lambda: ds.TenantService.get_by_id(tenant)[1].llm_id)
+    attempt("chat_default", lambda: tms.get_tenant_default_model_by_type(tenant, LLMType.CHAT)["llm_name"])
+    attempt("chat_model_types", lambda: ds._resolve_dialog_chat_model_types(dialog))
+    attempt("image2text_default", lambda: tms.get_tenant_default_model_by_type(tenant, LLMType.IMAGE2TEXT))
+    attempt("grounder", lambda: vp._resolve_grounder_model(dialog, None))
+    attempt("expand_vision_hits", lambda: asyncio.run(vp.expand_vision_hits("q", hit, tenant)))
+turn = ca.read_tenant_defaults({"tenant_id": tenant, "values": values})
+with ca.turn_tenant_defaults(turn):
+    reads()
+    out["in_turn"] = {k: out.pop(k) for k in list(out) if k != "owner"}
+    attempt("other_tenant", lambda: tms.get_tenant_default_model_by_type(other, LLMType.CHAT))
+    attempt("vision_retrieval", lambda: tms.get_tenant_default_model_by_type(tenant, LLMType.VISION_RETRIEVAL))
+    attempt("expected_chat_types", lambda: tms.resolve_model_type(tenant, values["llm_id"]))
+reads()
+out["after_turn"] = {k: out.pop(k) for k in ("tenant.llm_id", "chat_default", "chat_model_types",
+                                               "image2text_default", "grounder", "expand_vision_hits")}
+print(json.dumps(out, default=str))
+"""
+
+
+@unittest.skipUnless(LAB_RUNTIME and ANSWER_DB_PASSWORD.exists(),
+                     "needs the lab runtime on the lab database network with the golab_answer secret")
+class LabTenantDefaultsTests(unittest.TestCase):
+    """D15 §8.7 (option A) on a database rc3's migrate converted, read-only: the chat default, the vision-capability
+    check, the grounder IMAGE2TEXT fallback and expand_vision_hits read the dialog tenant's owner row through the
+    turn's tenant_defaults; another tenant, an unrelated masked column and every read after the turn raise."""
+
+    def test_the_fork_default_model_readers_answer_the_owner_row(self):
+        done = subprocess.run([sys.executable, "-B", "-c", TENANT_DEFAULTS_PROBE, json.dumps(LAB_DATABASE)],
+                              capture_output=True, timeout=600, cwd=str(HERE), env={"PATH": "/usr/bin:/bin"})
+        self.assertEqual(done.returncode, 0, done.stderr.decode()[-3000:])
+        result = json.loads(done.stdout.decode().splitlines()[-1])
+        owner, turn, after = result["owner"], result["in_turn"], result["after_turn"]
+        self.assertEqual(turn["tenant.llm_id"], owner["llm_id"])
+        self.assertEqual(turn["chat_default"], owner["llm_id"].split("@")[0])
+        self.assertIn("chat", turn["chat_model_types"])
+        self.assertEqual(turn["chat_model_types"], result["expected_chat_types"])
+        if owner.get("img2txt_id"):
+            self.assertIsInstance(turn["image2text_default"], dict)
+        else:
+            # No IMAGE2TEXT default on the owner row: the fork's own "not set" outcome, which the callers catch.
+            self.assertRegex(turn["image2text_default"], r"^error:Exception:No default .* model is set\.$")
+            self.assertIsNone(turn["grounder"])
+            self.assertIsNone(turn["expand_vision_hits"])
+        self.assertRegex(result["other_tenant"], r"^denied:schema_divergent:tenant\.(tenant_)?llm_id$")
+        self.assertEqual(result["vision_retrieval"], "denied:schema_divergent:tenant.vision_retrieval_id")
+        # Outside a turn every reader reaches the masked column; except Exception in the callers does not catch it.
+        for name, outcome in after.items():
+            with self.subTest(name=name):
+                self.assertRegex(outcome, r"^denied:schema_divergent:tenant\.")
 
 
 @unittest.skipUnless(LAB_RUNTIME and ANSWER_DB_PASSWORD.exists(),
