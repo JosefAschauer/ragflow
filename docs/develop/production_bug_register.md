@@ -1600,7 +1600,7 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     `lab_change`, L1), then re-parse the lab's EPUB test datasets.
   - **Lab status (2026-11-03):** implemented on branch `lab/p2-epub-images` (`4dfd63590`, `590a34ed3`, `13638d1e6`;
     diff reviews r1/r2 in `artifact_enrichment/review_p2_diff_r*.md`), not merged: the operator asked to fix the
-    captionless-image duplicate text first (P2b, `handover_r54_p2b_crowding.md`). Files the fork port touches:
+    captionless-image duplicate text first (P2b, Part 2 of `handover_r54_rc3_then_p2b.md`). Files the fork port touches:
     `deepdoc/parser/epub_parser.py`, `rag/app/naive.py`, `rag/utils/base64_image.py`,
     `test/unit_test/deepdoc/test_epub_images.py`, `test/unit_test/rag/utils/test_base64_image.py`.
   - **Pre-existing side findings (verified in ragflow_p1 2026-11-03, not fixed by P2):** `image2id`
