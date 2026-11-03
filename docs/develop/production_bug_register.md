@@ -1965,6 +1965,24 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   (899) excludes only `compile_kwd` (Python also excludes `artifact_group_kind` and, since inv-227, `mom_kwd`), so the
   Go list offers GROUP points and parent rows as `SwitchChunks` targets. Not served by fork production (only
   `api/ragflow_server.py` runs). **Solution:** the lab's Go list takes Python's exclusion list.
+- **RC-84 (code-read 2026-11-03, D15 silent-blend item 4; connectors; authorization; pre-existing):**
+  `Connector2KbService.link_connectors` (`api/db/services/connector_service.py:615-630`) saves every `connector_id`
+  from a dataset update without an ownership or `accessible` check (its `tenant_id` argument is unused). Its one
+  caller (`api/apps/services/dataset_api_service.py:859`) passes the raw request list, `validation_utils.py:1077`
+  only types it, `dataset_api.py` never reads it, and `SyncLogsService.schedule` checks nothing. The sync task
+  takes the connector's own tenant and credentials (`connector_service.py:392`, `rag/svr/sync_data_source.py:633`,
+  `:1719`) and writes into the caller's dataset. A user who can update a dataset and knows another tenant's
+  connector UUID can therefore sync that tenant's source into their own dataset. This is a code read only: it was
+  not reproduced, and it needs a known connector UUID. **Lab fix:** none needed, because the Go writer
+  `LinkDatasetConnectorsTx` (`internal/dao/connector.go:144`) already requires `connector.tenant_id = kb.tenant_id`.
+  **Solution:** refuse each connector the caller cannot access (`ConnectorService.accessible`, or tenant equality as
+  in Go) before `save`.
+- **RC-85 (code-read 2026-11-03, D15 silent-blend item 8; chat settings; cosmetic; pre-existing):**
+  `prompt_config.toc_enhance` is honoured by `api/db/services/dialog_service.py:1659`, but no UI can set it. It is
+  declared in `web/src/interfaces/database/chat.ts:27` and hard-coded to `false` in
+  `web/src/pages/next-chats/hooks/use-create-chat.ts:39`, and no `.tsx` references it. Only the API sets it. The lab
+  is the same (`internal/service/chat_fork.go:380` honours it, and rc3 removed even the declaration). **Solution:**
+  expose it in the chat settings, or drop the flag.
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
@@ -1974,3 +1992,13 @@ Checked and not registered (2026-11-01):
   with no write; not a defect worth a fix.
 - Display-panel stitch failure falling back to OCR-only (`artifact_enrichment.py` ~1496): documented best-effort
   behaviour, logged.
+- Connector rebuild purge tenant (D15 silent-blend item 4, 2026-11-03). Fork: `FileService.delete_docs` resolves each
+  document's tenant again (`file_service.py:770`), so the purge hits the dataset owner's index. Lab:
+  `RebuildConnector` purges with `connector.TenantID` (`internal/service/connector.go:1121`), but the only
+  `connector2kb` creator (`internal/dao/connector.go:144`) requires that tenant to equal the dataset's, and
+  `internal/admin/user_delete.go` only deletes. A cross-tenant binding is therefore unreachable.
+- rc3 metadata summary with empty `doc_ids` reads a whole fork dataset's doc-meta through the Go route
+  (`d15_invariant_verification.md` §4). Read-only, the caller is authorised, and it is lab-only, so not a fork defect.
+- rc3 `repairDuplicateIngestionTasks` (`internal/dao/migration.go:293`) deletes older terminal duplicates without
+  `purgeTaskState`, which leaves their Kvrocks manifests behind. This matches upstream, it is cosmetic and lab-only,
+  and the lab DB has no duplicates (2026-11-03).
