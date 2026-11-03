@@ -1598,6 +1598,18 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - **Lab:** the same vendored code (`vision_sidecar/vendor/deepdoc/parser/epub_parser.py`, `rag/app/naive.py`,
     `rag/nlp/__init__.py`). Fix in the lab first per the operator rule, record the vendored change (manifest
     `lab_change`, L1), then re-parse the lab's EPUB test datasets.
+  - **Lab status (2026-11-03):** implemented on branch `lab/p2-epub-images` (`4dfd63590`, `590a34ed3`, `13638d1e6`;
+    diff reviews r1/r2 in `artifact_enrichment/review_p2_diff_r*.md`), not merged: the operator asked to fix the
+    captionless-image duplicate text first (P2b, `handover_r54_p2b_crowding.md`). Files the fork port touches:
+    `deepdoc/parser/epub_parser.py`, `rag/app/naive.py`, `rag/utils/base64_image.py`,
+    `test/unit_test/deepdoc/test_epub_images.py`, `test/unit_test/rag/utils/test_base64_image.py`.
+  - **Pre-existing side findings (verified in ragflow_p1 2026-11-03, not fixed by P2):** `image2id`
+    (`rag/utils/base64_image.py:80`) converts `RGBA`/`P` with `convert("RGB")`, so transparent areas turn black
+    instead of being composited (shared by every image producer); `_load_region_vision_units`
+    (`rag/svr/task_executor.py:866-868`) skips an image chunk whose `id2image` is None without a log or count (V1);
+    references the parser never sees (non-XHTML spine items such as an SVG cover, CSS backgrounds, `<object>`) are
+    neither stored nor counted (F9); table HTML is appended after its item's prose, so table images and table text
+    are out of reading order.
 - **RC-50 (code-read 2026-11-01, F-SET-4 design; production; latent; FIXED in the fork 2026-11-02 `19385de3f`,
   invariant 218, NOT deployed):** fix reads the URL path like JinaRerank's `_jina_endpoint_url` (one Jina provider
   `base_url` feeds both): `rerank`/`score` → `embeddings`, `v1` → `v1/embeddings`, bare host → `/v1/embeddings`, empty
