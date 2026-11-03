@@ -68,7 +68,7 @@ func TestConcurrentMigratesRunOneAfterTheOtherOnMySQL(t *testing.T) {
 	dbA, dbB, observer := open(2), open(2), open(4)
 	ctx := t.Context()
 
-	if err := observer.AutoMigrate(&entity.Knowledgebase{}, &entity.Document{}, &entity.Tenant{},
+	if err := observer.AutoMigrate(&entity.Knowledgebase{}, &entity.Document{}, &entity.Tenant{}, &entity.UserTenant{},
 		&entity.ForkDatasetProfile{}, &entity.ForkDocumentConfig{}); err != nil {
 		t.Fatal(err)
 	}
@@ -81,9 +81,7 @@ func TestConcurrentMigratesRunOneAfterTheOtherOnMySQL(t *testing.T) {
 		}
 	}
 	f := backfillFixture{db: observer}
-	if err := observer.Create(&entity.Tenant{ID: "tenant-1", LLMID: "chat@factory", EmbdID: "e", ASRID: "a"}).Error; err != nil {
-		t.Fatal(err)
-	}
+	createForkSettingsTenant(t, observer)
 	f.kb(t, "kb-1", "general", "tenant-1", `{}`)
 	f.doc(t, "doc-1", "kb-1")
 
