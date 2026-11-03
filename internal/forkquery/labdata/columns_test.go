@@ -104,11 +104,11 @@ func TestMapKnowledgebase(t *testing.T) {
 }
 
 func TestMapIdentityAndModels(t *testing.T) {
-	tenant, err := mapTenant(fixtureTenantRow(), TenantDefaults{LLMID: "lab-chat-stub@chat-stub@OpenAI-API-Compatible"})
+	tenant, err := mapTenant(fixtureTenantRow())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if tenant.LLMID != "lab-chat-stub@chat-stub@OpenAI-API-Compatible" || tenant.EmbdID != "" || tenant.TenantEmbdID != nil || tenant.ParserIDs != labParserIDs || tenant.Credit != 512 || *tenant.Name != "Joe's Kingdom" {
+	if tenant.ParserIDs != labParserIDs || tenant.Credit != 512 || *tenant.Name != "Joe's Kingdom" {
 		t.Fatalf("tenant %+v", tenant)
 	}
 	user, err := mapUser(fixtureUserRow())
@@ -124,8 +124,8 @@ func TestMapIdentityAndModels(t *testing.T) {
 	if _, err := mapUser(leaked); err == nil {
 		t.Fatal("exported password accepted")
 	}
-	ut, err := mapUserTenant(fixtureUserTenantRow())
-	if err != nil || ut.Role != "owner" {
+	ut, err := mapUserTenant(fixtureUserTenantRow(), TenantDefaults{LLMID: "lab-chat-stub@chat-stub@OpenAI-API-Compatible"})
+	if err != nil || ut.Role != "owner" || ut.LLMID != "lab-chat-stub@chat-stub@OpenAI-API-Compatible" || ut.EmbdID != "" || ut.TenantEmbdID != nil {
 		t.Fatalf("user_tenant %+v %v", ut, err)
 	}
 	inst, err := mapInstance(fixtureInstanceRow())

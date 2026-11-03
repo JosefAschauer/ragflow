@@ -30,6 +30,7 @@ import (
 	"testing/iotest"
 
 	"ragflow/internal/common"
+	"ragflow/internal/dao"
 	"ragflow/internal/entity"
 	"ragflow/internal/ingestion/testutil"
 	"ragflow/internal/server"
@@ -531,9 +532,10 @@ func TestBootstrapRepairsTheAdminsOwnerMembership(t *testing.T) {
 		{name: "C7 owner membership disabled", tenant: true, memberships: [][4]string{{"m1", "u1", "u1", "owner"}}, status: "0", wantMemberships: 1},
 		{name: "C8 another user's membership of the admin's tenant", tenant: true, memberships: [][4]string{{"m1", "u1", "u2", "normal"}}, wantMemberships: 2, wantOwnerAdded: true},
 		{name: "C9 the admin's membership of another tenant", tenant: true, memberships: [][4]string{{"m1", "t9", "u1", "owner"}}, wantMemberships: 2, wantOwnerAdded: true},
-		{name: "C4 another role only", tenant: true, memberships: [][4]string{{"m1", "u1", "u1", "normal"}, {"m2", "u1", "u1", "normal"}, {"m3", "u1", "u1", "admin"}}, wantMemberships: 3,
-			wantRoleLog: "Admin admin@ragflow.io has no 'owner' membership of its own tenant u1 (found roles: ['admin', 'normal']); fix the user_tenant row manually."},
-		{name: "C4 owner beside another role", tenant: true, memberships: [][4]string{{"m1", "u1", "u1", "normal"}, {"m2", "u1", "u1", "owner"}}, wantMemberships: 2},
+		// rc3's unique (user_id, tenant_id) index allows one membership of a
+		// user in a tenant, so "another role only" is that one row.
+		{name: "C4 another role only", tenant: true, memberships: [][4]string{{"m1", "u1", "u1", "admin"}}, wantMemberships: 1,
+			wantRoleLog: "Admin admin@ragflow.io has no 'owner' membership of its own tenant u1 (found roles: ['admin']); fix the user_tenant row manually."},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			db, _, logs := setupBootstrapTest(t)
@@ -1041,4 +1043,46 @@ func TestBootstrapRefusesOnAMembershipLookupError(t *testing.T) {
 	if err == nil || !strings.HasPrefix(err.Error(), "failed to read the default admin's membership: ") {
 		t.Fatalf("error = %v", err)
 	}
+}
+
+// The tenant's default models live on its owner membership (D15 option A): every
+// admin writer of a user's own tenant leaves the owner row the reader rule
+// (dao.TenantDefaultModels) finds: the bootstrap with nothing yet, the
+// bootstrap of an existing tenant without its membership, and CreateUser.
+func TestAdminWritersLeaveTheOwnerRowTheDefaultsReaderFinds(t *testing.T) {
+	ownerRow := func(t *testing.T, db *gorm.DB, tenantID string) {
+		t.Helper()
+		owner, err := dao.TenantDefaultModels(t.Context(), db, tenantID)
+		if err != nil || owner.ID == "" || owner.Role != "owner" || owner.UserID != tenantID {
+			t.Fatalf("tenant %s defaults row = %+v, %v; want its owner membership", tenantID, owner, err)
+		}
+	}
+	for _, tenantExists := range []bool{false, true} {
+		t.Run(fmt.Sprintf("bootstrap tenant=%v", tenantExists), func(t *testing.T) {
+			db, _, _ := setupBootstrapTest(t)
+			seedSuperuser(t, db, "u1", "admin@ragflow.io", "admin", "1", "1")
+			if tenantExists {
+				seedTenant(t, db, "u1")
+			}
+			if err := (&Service{}).Bootstrap(true); err != nil {
+				t.Fatal(err)
+			}
+			ownerRow(t, db, "u1")
+		})
+	}
+	t.Run("CreateUser", func(t *testing.T) {
+		db, _, _ := setupBootstrapTest(t)
+		if err := db.AutoMigrate(&entity.File{}); err != nil {
+			t.Fatal(err)
+		}
+		created, err := NewService().CreateUser(t.Context(), "new@example.com", "plain-password", "user")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var user entity.User
+		if err := db.Where("email = ?", "new@example.com").Take(&user).Error; err != nil {
+			t.Fatalf("created %v: %v", created, err)
+		}
+		ownerRow(t, db, user.ID)
+	})
 }

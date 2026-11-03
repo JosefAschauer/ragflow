@@ -32,7 +32,10 @@ import { pick } from 'lodash';
 import { useMemo } from 'react';
 import { ShowManageMetadataModalProps } from '../components/metedata/interface';
 import ProcessLogModal from '../process-log-modal';
-import { ChangeParserDialog } from './change-parser-dialog';
+import {
+  ChangeParserDialog,
+  ReparseConfirmDialog,
+} from './change-parser-dialog';
 import { EnrichmentOverrideDialog } from './fork-profile/enrichment-override-dialog';
 import { useEnrichmentOverride } from './fork-profile/use-enrichment-override';
 import { useShowLog } from './hooks';
@@ -72,6 +75,9 @@ export function DatasetTable({
     hideChangeParserModal,
     showChangeParserModal,
     changeParserRecord,
+    reparseVisible,
+    hideReparseModal,
+    confirmReparse,
   } = useChangeDocumentParser();
 
   const {
@@ -216,6 +222,14 @@ export function DatasetTable({
           onOk={onEnrichmentOverrideOk}
           hideModal={hideEnrichmentOverrideModal}
           loading={enrichmentOverrideLoading}
+        />
+      )}
+
+      {reparseVisible && (
+        <ReparseConfirmDialog
+          visible={reparseVisible}
+          onOk={confirmReparse}
+          onCancel={hideReparseModal}
         />
       )}
 

@@ -385,8 +385,11 @@ LAB_GAPS = {"api_4_conversation": {"message", "reference"}, "chat_channel": {"ag
             "conversation": {"message", "reference"}, "document": {"artifact_enrichment_version", "run"},
             "knowledgebase": {"structure_task_finish_at", "structure_task_id", "visual_graph_task_id"},
             "task": {"chunk_credit"},
+            # rc3's migrateTenantDefaultModels dropped the 14 default-model columns (D15 option A).
             "tenant": {"tenant_vision_rerank_id", "tenant_vision_retrieval_id", "vision_rerank_id",
-                       "vision_retrieval_id"},
+                       "vision_retrieval_id", "llm_id", "tenant_llm_id", "embd_id", "tenant_embd_id", "asr_id",
+                       "tenant_asr_id", "img2txt_id", "tenant_img2txt_id", "rerank_id", "tenant_rerank_id", "tts_id",
+                       "tenant_tts_id", "ocr_id", "tenant_ocr_id"},
             "tenant_llm": {"profile", "runtime_model_name"}}
 EXPECTED_MASKED = {table: sorted(columns | ({"parser_config"} if table in ("document", "knowledgebase") else set()))
                    for table, columns in LAB_GAPS.items()}
@@ -449,6 +452,19 @@ attempt("TenantLLM.query(profile=None)", lambda: m.TenantLLM.query(profile=None)
 attempt("TenantLLM.query(profile=x)", lambda: m.TenantLLM.query(profile="x"))
 attempt("Knowledgebase.tenant_id:class", lambda: m.Knowledgebase.tenant_id)
 attempt("Conversation.name:read", lambda: m.Conversation(name="n").name)
+tenant = {}
+with ca.turn_tenant_defaults({"tenant_id": "t1", "values": {"llm_id": "m@i@p"}}):
+    tenant["turn"] = m.Tenant(id="t1").llm_id
+    tenant["unset"] = m.Tenant(id="t1").tts_id
+    try:
+        m.Tenant(id="t2").llm_id
+    except c.SideEffectDenied as error:
+        tenant["other"] = str(error)
+try:
+    m.Tenant(id="t1").llm_id
+except c.SideEffectDenied as error:
+    tenant["after"] = str(error)
+out["tenant_defaults"] = tenant
 if cell == "dropped_tables":
     out["dropped_columns"] = {model._meta.table_name: sorted(f.column_name for f in before_fields[model])
                               for model in (m.TenantModelGroup, m.TenantModelGroupMapping)}
@@ -484,6 +500,13 @@ class NarrowingTests(unittest.TestCase):
                 else:
                     model, field = name.split(":")[0].split(".")
                     self.assertEqual(outcome, "schema_divergent:%s.%s" % (tables[model], field))
+
+    def test_the_tenant_default_columns_answer_the_turns_tenant_only(self):
+        # D15 option A on the real fork Tenant model: rc3 dropped the columns; the turn's tenant reads its values.
+        result = self.probe("narrow")
+        self.assertEqual(result["tenant_defaults"], {"turn": "m@i@p", "unset": None,
+                                                     "other": "schema_divergent:tenant.llm_id",
+                                                     "after": "schema_divergent:tenant.llm_id"})
 
     def test_a_stale_relocated_entry_fails_start_up_before_any_narrowing(self):
         result = self.probe("stale_relocated")
@@ -789,7 +812,7 @@ def answer_frame(rid, request, chat_id="d", session_id="s", message_id="m1", **c
                               "message": [{"role": "assistant", "content": "Hi"},
                                           {"role": "user", "content": "q1", "id": message_id}],
                               "reference": []},
-             "request": request}
+             "request": request, "tenant_defaults": {"tenant_id": "t1", "values": {"llm_id": "chat@factory"}}}
     frame.update(changes)
     return frame
 
@@ -820,7 +843,9 @@ class AnswerFrameTests(unittest.TestCase):
 
     def test_valid_frame(self):
         turn, binding = ca.read_answer(answer_frame("a-1", {"question": "q1"}))
-        self.assertEqual(sorted(turn), ["chat_id", "conversation", "message_id", "request", "session_id"])
+        self.assertEqual(sorted(turn), ["chat_id", "conversation", "message_id", "request", "session_id",
+                                        "tenant_defaults"])
+        self.assertEqual(turn["tenant_defaults"], {"tenant_id": "t1", "values": {"llm_id": "chat@factory"}})
         self.assertEqual((binding.binding.token, binding.binding.tenant_ids), (TOKEN, ["t1"]))
 
     def test_refusals(self):
@@ -839,10 +864,67 @@ class AnswerFrameTests(unittest.TestCase):
             (dict(good, conversation=dict(conversation, dialog_id="other")), "conversation"),
             (dict(good, conversation=dict(conversation, message={})), "conversation"),
             (dict(good, request=["question"]), "request"),
+            ({k: v for k, v in good.items() if k != "tenant_defaults"}, "envelope_fields"),
+            (dict(good, tenant_defaults={"tenant_id": "t1"}), "envelope_fields"),
+            (dict(good, tenant_defaults={"tenant_id": "bad tenant", "values": {}}), "identifier"),
+            (dict(good, tenant_defaults={"tenant_id": "t1", "values": {"vision_rerank_id": "x"}}), "tenant_defaults"),
+            (dict(good, tenant_defaults={"tenant_id": "t1", "values": {"llm_id": 7}}), "tenant_defaults"),
+            (dict(good, tenant_defaults={"tenant_id": "t1", "values": []}), "tenant_defaults"),
         )
         for frame, code in cells:
             with self.subTest(code=code), self.assertRaisesRegex(c.BoundaryError, "^%s$" % code):
                 ca.read_answer(frame)
+
+
+class TenantDefaultsTests(unittest.TestCase):
+    """D15 option A (host): the shared golden (Go's TestTenantDefaultsGolden encodes the same value) and the column
+    adapter: the turn's tenant row answers its values; another row, class access, writes and reads outside a turn
+    raise as a masked column does; the values end with the turn."""
+
+    def setUp(self):
+        with open(HERE / "testdata" / "answer_tenant_defaults.json") as stream:
+            self.golden = json.load(stream)["tenant_defaults"]
+
+        class Row:
+            def __init__(self, row_id):
+                self.__data__ = {"id": row_id}
+        for column in ca.TENANT_DEFAULT_COLUMNS:
+            setattr(Row, column, ca.TenantDefaultColumn("tenant", column))
+        self.Row = Row
+
+    def test_the_golden_is_a_valid_frame_value_over_the_fork_columns(self):
+        self.assertEqual(sorted(self.golden["values"]), sorted(ca.TENANT_DEFAULT_COLUMNS))
+        self.assertEqual(ca.read_tenant_defaults(self.golden), self.golden)
+
+    def test_the_turns_tenant_reads_its_values(self):
+        with ca.turn_tenant_defaults(ca.read_tenant_defaults(self.golden)):
+            row = self.Row(self.golden["tenant_id"])
+            for column, value in self.golden["values"].items():
+                self.assertEqual(getattr(row, column), value)
+            # the fork's own guarded read (dialog_service._resolve_dialog_chat_model_types)
+            self.assertEqual(getattr(row, "tenant_llm_id", "") or getattr(row, "llm_id", ""), "tm-chat")
+
+    def test_an_absent_value_is_null(self):
+        with ca.turn_tenant_defaults({"tenant_id": "t1", "values": {"llm_id": "m"}}):
+            self.assertIsNone(getattr(self.Row("t1"), "rerank_id"))
+
+    def test_every_other_access_raises(self):
+        code = "schema_divergent:tenant.llm_id"
+        with ca.turn_tenant_defaults({"tenant_id": "t1", "values": {"llm_id": "m"}}):
+            for name, action in (("other tenant", lambda: getattr(self.Row("t2"), "llm_id")),
+                                 ("class", lambda: getattr(self.Row, "llm_id")),
+                                 ("write", lambda: setattr(self.Row("t1"), "llm_id", "x"))):
+                with self.subTest(name), self.assertRaisesRegex(c.SideEffectDenied, "^%s$" % code):
+                    action()
+        with self.assertRaisesRegex(c.SideEffectDenied, "^%s$" % code):
+            getattr(self.Row("t1"), "llm_id")
+
+    def test_the_values_end_with_the_turn(self):
+        with self.assertRaises(RuntimeError):
+            with ca.turn_tenant_defaults({"tenant_id": "t1", "values": {"llm_id": "m"}}):
+                raise RuntimeError("turn failed")
+        with self.assertRaises(c.SideEffectDenied):
+            getattr(self.Row("t1"), "llm_id")
 
 
 class HandleValidationTests(unittest.TestCase):

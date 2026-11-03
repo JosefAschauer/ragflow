@@ -46,25 +46,26 @@ import (
 
 // Service admin service layer
 type Service struct {
-	userDAO             *dao.UserDAO
-	licenseDAO          *dao.LicenseDAO
-	timeRecordDAO       *dao.TimeRecordDAO
-	systemSettingsDAO   *dao.SystemSettingsDAO
-	tenantDAO           *dao.TenantDAO
-	userTenantDAO       *dao.UserTenantDAO
-	fileDAO             *dao.FileDAO
-	documentDAO         *dao.DocumentDAO
-	taskDAO             *dao.TaskDAO
-	kbDAO               *dao.KnowledgebaseDAO
-	canvasDAO           *dao.UserCanvasDAO
-	chatDAO             *dao.ChatDAO
-	chatSessionDAO      *dao.ChatSessionDAO
-	apiTokenDAO         *dao.APITokenDAO
-	api4ConvDAO         *dao.API4ConversationDAO
-	llmDAO              *dao.LLMDAO
-	ingestionTaskDAO    *dao.IngestionTaskDAO
-	ingestionTaskLogDao *dao.IngestionTaskLogDAO
-	ingestionTaskSvc    *servicepkg.IngestionTaskService
+	userDAO              *dao.UserDAO
+	licenseDAO           *dao.LicenseDAO
+	timeRecordDAO        *dao.TimeRecordDAO
+	systemSettingsDAO    *dao.SystemSettingsDAO
+	tenantDAO            *dao.TenantDAO
+	userTenantDAO        *dao.UserTenantDAO
+	fileDAO              *dao.FileDAO
+	documentDAO          *dao.DocumentDAO
+	taskDAO              *dao.TaskDAO
+	kbDAO                *dao.KnowledgebaseDAO
+	canvasDAO            *dao.UserCanvasDAO
+	chatDAO              *dao.ChatDAO
+	chatSessionDAO       *dao.ChatSessionDAO
+	apiTokenDAO          *dao.APITokenDAO
+	api4ConvDAO          *dao.API4ConversationDAO
+	llmDAO               *dao.LLMDAO
+	ingestionTaskDAO     *dao.IngestionTaskDAO
+	ingestionTaskLogDao  *dao.IngestionTaskLogDAO
+	ingestionTaskSvc     *servicepkg.IngestionTaskService
+	modelProviderService *servicepkg.ModelProviderService
 
 	BillingProductDAO      *dao.BillingProductDAO
 	BillingSubscriptionDAO *dao.BillingSubscriptionDAO
@@ -77,25 +78,26 @@ type Service struct {
 // NewService create admin service
 func NewService() *Service {
 	return &Service{
-		userDAO:             dao.NewUserDAO(),
-		licenseDAO:          dao.NewLicenseDAO(),
-		timeRecordDAO:       dao.NewTimeRecordDAO(),
-		systemSettingsDAO:   dao.NewSystemSettingsDAO(),
-		tenantDAO:           dao.NewTenantDAO(),
-		userTenantDAO:       dao.NewUserTenantDAO(),
-		fileDAO:             dao.NewFileDAO(),
-		documentDAO:         dao.NewDocumentDAO(),
-		taskDAO:             dao.NewTaskDAO(),
-		kbDAO:               dao.NewKnowledgebaseDAO(),
-		canvasDAO:           dao.NewUserCanvasDAO(),
-		chatDAO:             dao.NewChatDAO(),
-		chatSessionDAO:      dao.NewChatSessionDAO(),
-		apiTokenDAO:         dao.NewAPITokenDAO(),
-		api4ConvDAO:         dao.NewAPI4ConversationDAO(),
-		llmDAO:              dao.NewLLMDAO(),
-		ingestionTaskDAO:    dao.NewIngestionTaskDAO(),
-		ingestionTaskLogDao: dao.NewIngestionTaskLogDAO(),
-		ingestionTaskSvc:    servicepkg.NewIngestionTaskService(),
+		userDAO:              dao.NewUserDAO(),
+		licenseDAO:           dao.NewLicenseDAO(),
+		timeRecordDAO:        dao.NewTimeRecordDAO(),
+		systemSettingsDAO:    dao.NewSystemSettingsDAO(),
+		tenantDAO:            dao.NewTenantDAO(),
+		userTenantDAO:        dao.NewUserTenantDAO(),
+		fileDAO:              dao.NewFileDAO(),
+		documentDAO:          dao.NewDocumentDAO(),
+		taskDAO:              dao.NewTaskDAO(),
+		kbDAO:                dao.NewKnowledgebaseDAO(),
+		canvasDAO:            dao.NewUserCanvasDAO(),
+		chatDAO:              dao.NewChatDAO(),
+		chatSessionDAO:       dao.NewChatSessionDAO(),
+		apiTokenDAO:          dao.NewAPITokenDAO(),
+		api4ConvDAO:          dao.NewAPI4ConversationDAO(),
+		llmDAO:               dao.NewLLMDAO(),
+		ingestionTaskDAO:     dao.NewIngestionTaskDAO(),
+		ingestionTaskLogDao:  dao.NewIngestionTaskLogDAO(),
+		ingestionTaskSvc:     servicepkg.NewIngestionTaskService(),
+		modelProviderService: servicepkg.NewModelProviderService(),
 
 		BillingProductDAO:      dao.NewBillingProductDAO(),
 		BillingSubscriptionDAO: dao.NewBillingSubscriptionDAO(),
@@ -112,19 +114,6 @@ func (s *Service) Logout(ctx context.Context, user interface{}) error {
 		return s.userDAO.UpdateAccessToken(ctx, dao.DB, u, invalidToken)
 	}
 	return nil
-}
-
-// ListIngestionTasks list all ingestion tasks for admin user
-func (s *Service) ListIngestionTasks(ctx context.Context) ([]map[string]interface{}, error) {
-	return s.ingestionTaskSvc.ListAllForAdmin(ctx)
-}
-
-func (s *Service) RemoveIngestionTasks(ctx context.Context, tasks []string) ([]map[string]string, error) {
-	return s.ingestionTaskSvc.RemoveMany(ctx, tasks, nil)
-}
-
-func (s *Service) StopIngestionTasks(ctx context.Context, tasks []string) ([]*entity.IngestionTask, error) {
-	return s.ingestionTaskSvc.RequestStopMany(ctx, tasks, nil)
 }
 
 // GetUserByToken get user by access token
@@ -152,11 +141,11 @@ func generateRandomHex(n int) string {
 	return hex.EncodeToString(bytes)
 }
 
-// ListUsers list all users
-func (s *Service) ListUsers(ctx context.Context, pageIndex, pageSize int, name, status, sort, orderBy string) ([]map[string]interface{}, error) {
-	users, _, err := s.userDAO.List(ctx, dao.DB, (pageIndex-1)*pageSize, pageSize, name, status, sort, orderBy)
+// ListUsers returns a page of users and the total number of users.
+func (s *Service) ListUsers(ctx context.Context, pageIndex, pageSize int, name, status, sort, orderBy string) ([]map[string]interface{}, int64, error) {
+	users, total, err := s.userDAO.List(ctx, dao.DB, (pageIndex-1)*pageSize, pageSize, name, status, sort, orderBy)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 
 	result := make([]map[string]interface{}, 0, len(users))
@@ -169,7 +158,7 @@ func (s *Service) ListUsers(ctx context.Context, pageIndex, pageSize int, name, 
 			"is_superuser": user.IsSuperuser,
 		})
 	}
-	return result, nil
+	return result, total, nil
 }
 
 // CreateUser create a new user
@@ -242,21 +231,21 @@ func (s *Service) CreateUser(ctx context.Context, username, password, role strin
 	}
 
 	// 2. Create tenant (tenant_id = user_id)
-	if err = tx.Create(newOwnerTenant(userID, user.Nickname)).Error; err != nil {
+	if err = createOwnerTenant(ctx, tx, userID, user.Nickname); err != nil {
 		rollbackTx()
 		return nil, fmt.Errorf("failed to create tenant: %w", err)
 	}
 
 	// 3. Create user-tenant relation
 	userTenantStatus := "1"
-	userTenant := &entity.UserTenant{
+	userTenant := withConfiguredDefaultModels(&entity.UserTenant{
 		ID:        common.GenerateToken(),
 		UserID:    userID,
 		TenantID:  userID,
 		Role:      "owner",
 		InvitedBy: userID,
 		Status:    &userTenantStatus,
-	}
+	})
 	if err = tx.Create(userTenant).Error; err != nil {
 		rollbackTx()
 		return nil, fmt.Errorf("failed to create user-tenant relation: %w", err)
@@ -526,7 +515,7 @@ func (s *Service) ListUserAPITokens(ctx context.Context, username string) ([]map
 	}
 
 	// 2. Get user's tenants
-	userTenants, err := s.userTenantDAO.GetByUserID(ctx, dao.DB, user.ID)
+	userTenants, err := s.userTenantDAO.GetByUserIDAndRole(ctx, dao.DB, user.ID, "owner")
 	if err != nil || len(userTenants) == 0 {
 		return nil, fmt.Errorf("tenant not found")
 	}
@@ -543,6 +532,7 @@ func (s *Service) ListUserAPITokens(ctx context.Context, username string) ([]map
 	result := make([]map[string]interface{}, 0, len(tokens))
 	for _, token := range tokens {
 		result = append(result, map[string]interface{}{
+			"user_id":     token.UserID,
 			"tenant_id":   token.TenantID,
 			"token":       token.Token,
 			"beta":        token.Beta,
@@ -567,7 +557,7 @@ func (s *Service) GenerateUserAPIToken(ctx context.Context, username string) (ma
 	}
 
 	// 2. Get user's tenants
-	userTenants, err := s.userTenantDAO.GetByUserID(ctx, dao.DB, user.ID)
+	userTenants, err := s.userTenantDAO.GetByUserIDAndRole(ctx, dao.DB, user.ID, "owner")
 	if err != nil || len(userTenants) == 0 {
 		return nil, fmt.Errorf("tenant not found")
 	}
@@ -580,6 +570,7 @@ func (s *Service) GenerateUserAPIToken(ctx context.Context, username string) (ma
 
 	apiToken := &entity.APIToken{
 		TenantID: tenantID,
+		UserID:   &user.ID,
 		Token:    key,
 		Beta:     &beta,
 	}
@@ -590,6 +581,7 @@ func (s *Service) GenerateUserAPIToken(ctx context.Context, username string) (ma
 	}
 
 	return map[string]interface{}{
+		"user_id":     user.ID,
 		"tenant_id":   tenantID,
 		"token":       key,
 		"beta":        beta,
@@ -609,7 +601,7 @@ func (s *Service) DeleteUserAPIToken(ctx context.Context, username, key string) 
 	}
 
 	// 2. Get user's tenants
-	userTenants, err := s.userTenantDAO.GetByUserID(ctx, dao.DB, user.ID)
+	userTenants, err := s.userTenantDAO.GetByUserIDAndRole(ctx, dao.DB, user.ID, "owner")
 	if err != nil || len(userTenants) == 0 {
 		return fmt.Errorf("tenant not found")
 	}
@@ -735,11 +727,12 @@ func (s *Service) ListServices(ctx context.Context) ([]ServiceStatus, error) {
 	results = append(results, s.GetEEServicesStatus(ctx)...)
 
 	serverList := GlobalServerStore.ListInfos()
+	serverList = AppendServiceList(serverList)
 	for _, serverStatus := range serverList {
 		now := time.Now()
 		serverItem := newServiceStatus(string(serverStatus.ServerType), serverStatus.ServerName, serverStatus.Host, serverStatus.Port, "", serverStatus.Timestamp, "")
 		// the difference between now and serverStatus.Timestamp is less than 5 seconds, then the server is alive
-		if now.Sub(serverStatus.Timestamp) < 45*time.Second {
+		if now.Sub(serverStatus.Timestamp) < 5*globalConfig.GetHeartbeatInterval() {
 			serverItem.Status = "alive"
 		} else {
 			serverItem.Status = "timeout"
@@ -1141,7 +1134,7 @@ func (s *Service) ListEnvironments() ([]map[string]interface{}, error) {
 		storageImpl = "minio"
 	}
 	result = append(result, map[string]interface{}{
-		"env":   "STORAGE",
+		"env":   "STORAGE_IMPL",
 		"value": storageImpl,
 	})
 
@@ -1287,47 +1280,41 @@ func (s *Service) HandleHeartbeat(message *common.BaseMessage) (common.ErrorCode
 // the U+2018 the fork writes (admin/server/auth.py add_tenant_for_admin).
 const ownerTenantNameSuffix = "\U00002018s Kingdom"
 
-// newOwnerTenant builds a user's own tenant with the configured default models.
-func newOwnerTenant(userID, nickname string) *entity.Tenant {
+// createOwnerTenant creates a user's own tenant in tx. Its default models live
+// on the owner membership (withConfiguredDefaultModels), not on the tenant.
+func createOwnerTenant(ctx context.Context, tx *gorm.DB, userID, nickname string) error {
 	tenantName := nickname + ownerTenantNameSuffix
-
-	cfg := server.GetConfig()
-	chatModel := ""
-	embeddingModel := ""
-	asrModel := ""
-	vlmModel := ""
-	rerankModel := ""
-	var ttsModel *string
-	var ocrModel *string
-	parserIDs := "naive:General,qa:Q&A,manual:Manual,table:Table,paper:Paper,book:Book,laws:Laws,presentation:Presentation,picture:Picture,one:One,audio:Audio,email:Email"
-
-	if cfg != nil {
-		chatModel = cfg.GetDefaultChatModel().Name
-		embeddingModel = cfg.GetDefaultEmbeddingModel().Name
-		asrModel = cfg.GetDefaultASRModel().Name
-		vlmModel = cfg.GetDefaultVisionModel().Name
-		rerankModel = cfg.GetDefaultRerankModel().Name
-		ttsModelStr := cfg.GetDefaultTTSModel().Name
-		ttsModel = &ttsModelStr
-		ocrModelStr := cfg.GetDefaultOCRModel().Name
-		ocrModel = &ocrModelStr
-	}
-
 	tenantStatus := "1"
-	return &entity.Tenant{
+	tenant := &entity.Tenant{
 		ID:        userID,
 		Name:      &tenantName,
-		LLMID:     chatModel,
-		EmbdID:    embeddingModel,
-		ASRID:     asrModel,
-		Img2TxtID: vlmModel,
-		RerankID:  rerankModel,
-		TTSID:     ttsModel,
-		OCRID:     ocrModel,
-		ParserIDs: parserIDs,
+		ParserIDs: "naive:General,qa:Q&A,manual:Manual,table:Table,paper:Paper,book:Book,laws:Laws,presentation:Presentation,picture:Picture,one:One,audio:Audio,email:Email",
 		Credit:    512,
 		Status:    &tenantStatus,
 	}
+	if err := dao.ApplyDefaultTenantInviteEnabled(ctx, tx, tenant); err != nil {
+		return fmt.Errorf("failed to initialize tenant invitation setting: %w", err)
+	}
+	return dao.NewTenantDAO().Create(ctx, tx, tenant)
+}
+
+// withConfiguredDefaultModels sets the configured default models on a
+// tenant's owner membership, the store of the tenant's defaults.
+func withConfiguredDefaultModels(owner *entity.UserTenant) *entity.UserTenant {
+	cfg := server.GetConfig()
+	if cfg == nil {
+		return owner
+	}
+	tts := cfg.GetDefaultTTSModel().Name
+	ocr := cfg.GetDefaultOCRModel().Name
+	owner.LLMID = cfg.GetDefaultChatModel().Name
+	owner.EmbdID = cfg.GetDefaultEmbeddingModel().Name
+	owner.ASRID = cfg.GetDefaultASRModel().Name
+	owner.Img2TxtID = cfg.GetDefaultVisionModel().Name
+	owner.RerankID = cfg.GetDefaultRerankModel().Name
+	owner.TTSID = &tts
+	owner.OCRID = &ocr
+	return owner
 }
 
 // ListAllModels list all models

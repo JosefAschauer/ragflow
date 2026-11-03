@@ -417,7 +417,7 @@ func (e *forkPatchEffects) Reset(r forksettings.Reset) (*forksettings.Refusal, e
 // The text, vision, object, metadata and ledger cleanup the fork does in this
 // function is Guard.Purge (L23), which runs before.
 func (s *DocumentService) resetForkDocument(ctx context.Context, docID, kbID string, parserID, pipelineID *string) error {
-	if err := s.resetDocumentTasks(ctx, docID); err != nil {
+	if err := s.resetDocumentTasks(ctx, docID, taskTerminalMessageSuperseded); err != nil {
 		return err
 	}
 
@@ -515,30 +515,31 @@ func applyForkKB(ctx context.Context, doc *entity.Document) error {
 // a fork-profile dataset without its fork_document_config row. The parse
 // start runs it before the clear; applyForkKB still refuses a row that went
 // missing in between.
-func checkForkKB(ctx context.Context, doc *entity.Document) error {
+func checkForkKB(ctx context.Context, doc *entity.Document) (bool, error) {
 	return checkForkDocumentRow(ctx, doc, "apply_kb")
 }
 
 // checkForkDocumentRow refuses, before any write, a document of a
 // fork-profile dataset without its fork_document_config row, which the
-// ingest request's key (apply_kb, enable_vision_rag) would write into.
-func checkForkDocumentRow(ctx context.Context, doc *entity.Document, key string) error {
+// ingest request's key (apply_kb, enable_vision_rag) would write into. It
+// reports whether doc's dataset has a fork profile.
+func checkForkDocumentRow(ctx context.Context, doc *entity.Document, key string) (bool, error) {
 	profiles := dao.NewForkProfileDAO()
 	_, _, fork, err := profiles.ProfileConfig(ctx, dao.DB, doc.KbID)
 	if err != nil {
-		return fmt.Errorf("%s: read the fork config of dataset %s: %w", key, doc.KbID, err)
+		return false, fmt.Errorf("%s: read the fork config of dataset %s: %w", key, doc.KbID, err)
 	}
 	if !fork {
-		return nil
+		return false, nil
 	}
 	configs, err := profiles.DocumentConfigs(ctx, dao.DB, doc.KbID, []string{doc.ID})
 	if err != nil {
-		return fmt.Errorf("%s: %w", key, err)
+		return true, fmt.Errorf("%s: %w", key, err)
 	}
 	if _, ok := configs[doc.ID]; !ok {
-		return fmt.Errorf("%s: %w: %s", key, dao.ErrNoDocumentConfig, doc.ID)
+		return true, fmt.Errorf("%s: %w: %s", key, dao.ErrNoDocumentConfig, doc.ID)
 	}
-	return nil
+	return true, nil
 }
 
 // errIngestVisionToggle is _run_sync's answer to a present enable_vision_rag

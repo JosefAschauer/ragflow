@@ -22,7 +22,7 @@ exec docker run --rm --network none --read-only --user 1000:1000 \
   --mount type=bind,src="$B/script-cache",dst=/src/.cache \
   --mount type=bind,src="$B/cpp",dst=/src/internal/binding/cpp/cmake-build-release \
   --mount type=bind,src="$B/bin",dst=/src/bin \
-  --mount type=bind,src="$B/deps/cl100k_base.tiktoken",dst=/src/ragflow_deps/cl100k_base.tiktoken,readonly \
+  --mount type=bind,src="$B/deps/cl100k_base.tiktoken",dst=/src/deps/cl100k_base.tiktoken,readonly \
   --mount type=bind,src="$B/native",dst=/home/alice/ragflow-native-libs \
   --mount type=bind,src="$B/tmp",dst=/build/tmp \
   --mount type=bind,src="$WN/wordnet",dst=/build/wordnet,readonly \

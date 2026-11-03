@@ -198,13 +198,18 @@ func (s *ChatSessionService) forkTurn(ctx context.Context, in forkTurnInput) (ma
 	// question is written, so a row the branch cannot read leaves no orphan
 	// question behind.
 	question := forkQuestion(payload, in.messageID, in.receivedAt)
-	stored, err := decodeNumberList(session.Message)
+	stored, reference, err := s.forkHistory(ctx, session.ID)
 	if err != nil {
-		return nil, fmt.Errorf("fork chat: stored message: %w", err)
+		return nil, err
 	}
-	reference, err := decodeNumberList(session.Reference)
+	// The dialog tenant's default models (its owner row), never the
+	// requesting user's (D15 option A).
+	if answer.TenantDefaults == nil {
+		return nil, errors.New("fork chat: tenant default models are not configured")
+	}
+	defaults, err := answer.TenantDefaults(ctx, in.dialog.TenantID)
 	if err != nil {
-		return nil, fmt.Errorf("fork chat: stored reference: %w", err)
+		return nil, fmt.Errorf("fork chat: tenant default models: %w", err)
 	}
 	message, err := encodeNumbers(append(stored, question))
 	if err != nil {
@@ -226,8 +231,42 @@ func (s *ChatSessionService) forkTurn(ctx context.Context, in forkTurnInput) (ma
 		SessionID: session.ID, MessageID: in.messageID, TenantIDs: tenantIDs, KBs: kbs,
 		Conversation: forkanswer.Conversation{ID: session.ID, DialogID: in.chatID, Name: name, UserID: in.userID,
 			Message: message, Reference: referenceJSON},
-		Request: in.body}
+		Request: in.body, TenantDefaults: forkanswer.TenantDefaultsOf(in.dialog.TenantID, defaults)}
 	return s.forkRelay(ctx, in, forkTurnState{answer: answer, token: token, frame: frame, session: session})
+}
+
+// forkHistory is the stored conversation as the fork's conversation row holds
+// it: the messages, and the reference list, one entry per answered turn in
+// order. The references live on the assistant messages themselves
+// (migrateConversationReferences: the assistant messages after the first
+// question, in order); the messages the fork sees carry none.
+func (s *ChatSessionService) forkHistory(ctx context.Context, sessionID string) (messages, references []interface{}, err error) {
+	row, err := s.chatSessionDAO.GetByID(ctx, dao.DB, sessionID, dao.ConversationHistoryOptions{IncludeReference: true})
+	if err != nil {
+		return nil, nil, fmt.Errorf("fork chat: stored conversation: %w", err)
+	}
+	if messages, err = decodeNumberList(row.Message); err != nil {
+		return nil, nil, fmt.Errorf("fork chat: stored message: %w", err)
+	}
+	references = []interface{}{}
+	asked := false
+	for _, item := range messages {
+		message, _ := item.(map[string]interface{})
+		if message == nil {
+			continue
+		}
+		reference, has := message["reference"]
+		delete(message, "reference")
+		switch stringValue(message["role"]) {
+		case "user":
+			asked = true
+		case "assistant":
+			if asked && has && reference != nil {
+				references = append(references, reference)
+			}
+		}
+	}
+	return messages, references, nil
 }
 
 // forkLabError is a route helper's refusal as the chat path's LabError; any

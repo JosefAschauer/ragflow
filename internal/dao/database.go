@@ -164,6 +164,11 @@ func InitDB(ctx context.Context, migrateDB bool) error {
 			return err
 		}
 	} else {
+		for _, column := range []string{"backlog_doc_ids", "inflight_doc_ids"} {
+			if DB.WithContext(ctx).Migrator().HasColumn(&entity.KnowledgeCompileDataset{}, column) {
+				return fmt.Errorf("knowledge compilation queues need migration: stop queue producers and ingestors, then run ragflow_server --migrate")
+			}
+		}
 		if err = migrateIngestionLogRunIdentity(ctx, DB); err != nil {
 			return err
 		}
@@ -176,6 +181,9 @@ func InitDB(ctx context.Context, migrateDB bool) error {
 		if err = requireForkSettingsBackfill(ctx, DB); err != nil {
 			return err
 		}
+	}
+	if err = initializeSystemSettingsEE(ctx, DB); err != nil {
+		return fmt.Errorf("failed to initialize enterprise system settings: %w", err)
 	}
 	// Conversation lists filter by dialog and usually order by update time.
 	for _, table := range []string{"conversation", "api_4_conversation"} {
@@ -214,7 +222,7 @@ func InitDB(ctx context.Context, migrateDB bool) error {
 
 // migrateModels lists every model the migrate mode creates and converges.
 func migrateModels() []interface{} {
-	return []interface{}{
+	models := []interface{}{
 		&entity.User{},
 		&entity.Tenant{},
 		&entity.UserTenant{},
@@ -225,16 +233,15 @@ func migrateModels() []interface{} {
 		&entity.ChatChannel{},
 		&entity.ChatSession{},
 		&entity.ConversationMessage{},
-		&entity.ConversationReference{},
 		&entity.Task{},
 		&entity.APIToken{},
 		&entity.API4Conversation{},
 		&entity.API4ConversationMessage{},
-		&entity.API4ConversationReference{},
 		&entity.Knowledgebase{},
 		&entity.InvitationCode{},
 		&entity.Document{},
 		&entity.UserCanvas{},
+		&entity.AgentWebhookCredential{},
 		&entity.CanvasTemplate{},
 		&entity.UserCanvasVersion{},
 		&entity.LLMFactories{},
@@ -264,6 +271,8 @@ func migrateModels() []interface{} {
 		&entity.FileCommit{},
 		&entity.FileCommitItem{},
 		&entity.KnowledgeCompileDataset{},
+		&entity.KnowledgeCompileBacklog{},
+		&entity.KnowledgeCompileInflight{},
 		&entity.WikiDocumentDirty{},
 		// Knowledge-compile compilation templates and their groups. The Go
 		// KnowledgeCompilerComponent resolves a compilation_template (or group)
@@ -275,10 +284,12 @@ func migrateModels() []interface{} {
 		&entity.ForkObjectInventory{},
 		&entity.ForkEnrichmentDecision{},
 	}
+	return append(append(models, permissionDataModelsEE()...), billingDataModelsEE()...)
 }
 
 // migrateSchema is the migrate mode's work: the manual migrations, AutoMigrate
 // of every model, then the data migrations that need the converged schema.
+// Every step runs on db, the connection holding the migrate lock.
 func migrateSchema(ctx context.Context, db *gorm.DB) error {
 	var err error
 	// Mirror the Python flow, where tools/scripts/run_migrations.sh runs before
@@ -292,6 +303,9 @@ func migrateSchema(ctx context.Context, db *gorm.DB) error {
 	if err = migrateIngestionLogRunIdentity(ctx, db); err != nil {
 		return err
 	}
+	if err = migrateUserTenantDuplicates(ctx, db); err != nil {
+		return fmt.Errorf("failed to deduplicate user_tenant memberships: %w", err)
+	}
 
 	common.Info("Migrating database schema...")
 	for _, m := range migrateModels() {
@@ -299,7 +313,9 @@ func migrateSchema(ctx context.Context, db *gorm.DB) error {
 			return fmt.Errorf("failed to migrate model %T: %w", m, err)
 		}
 	}
-	common.Info("Database schema migrated successfully")
+	if err = migrateBillingSchemaEE(ctx, db); err != nil {
+		return fmt.Errorf("failed to migrate billing schema: %w", err)
+	}
 
 	// Split the conversation message and reference payloads out of their
 	// parent tables. It has to run after AutoMigrate, which unlike
@@ -315,6 +331,33 @@ func migrateSchema(ctx context.Context, db *gorm.DB) error {
 	if err = migrateTenantModelMaxTokens(ctx, db); err != nil {
 		return fmt.Errorf("failed to backfill tenant model max_tokens: %w", err)
 	}
+	if err = migratePermissions(ctx, db); err != nil {
+		return fmt.Errorf("failed to migrate permissions: %w", err)
+	}
+	if err = migrateTenantDefaultModels(ctx, db); err != nil {
+		return fmt.Errorf("failed to migrate tenant default models: %w", err)
+	}
+	if err = migrateTenantModelProviderUserUniqueIndex(ctx, db); err != nil {
+		return fmt.Errorf("failed to migrate tenant model provider unique index: %w", err)
+	}
+	if err = migrateKnowledgeCompileQueues(ctx, db); err != nil {
+		return fmt.Errorf("failed to split knowledge compilation queues: %w", err)
+	}
+	// Add pipeline_version_id columns and lock existing dataflow bindings to a
+	// version. Runs after the lower-target migrations so the marker advances to
+	// v1.0.0-rc3.dev6 after every lower-target migration (notably the
+	// v1.0.0-rc3.dev5 tenant default-model column drop) has already run.
+	if err = MigrateDSLVersionColumns(ctx, db); err != nil {
+		return fmt.Errorf("failed to add DSL version columns: %w", err)
+	}
+	if err = BackfillDSLVersionBindings(ctx, db); err != nil {
+		return fmt.Errorf("failed to backfill DSL version bindings: %w", err)
+	}
+	if err = migrateConversationReferences(ctx, db); err != nil {
+		return fmt.Errorf("failed to move references into messages: %w", err)
+	}
+	common.Info("Database schema migrated successfully")
+
 	if err = migrateForkSettingsGeneration(ctx, db); err != nil {
 		return err
 	}
@@ -378,10 +421,10 @@ func autoMigrateRuntimeModels(ctx context.Context, db *gorm.DB) error {
 		&entity.IngestionTask{},
 		&entity.IngestionTaskLog{},
 		&entity.MemoryTask{},
+		&entity.KnowledgeCompileBacklog{},
+		&entity.KnowledgeCompileInflight{},
 		&entity.ConversationMessage{},
-		&entity.ConversationReference{},
 		&entity.API4ConversationMessage{},
-		&entity.API4ConversationReference{},
 		&entity.ForkDatasetProfile{},
 		&entity.ForkDocumentConfig{},
 		&entity.ForkObjectInventory{},

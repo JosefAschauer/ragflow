@@ -43,15 +43,16 @@ func setupChatRESTUpdateServiceTestDB(t *testing.T) *gorm.DB {
 	status := string(entity.StatusValid)
 	if err := db.Create(&entity.Tenant{
 		ID:        "user-1",
-		LLMID:     "model-a",
-		EmbdID:    "embd-a",
-		ASRID:     "asr-a",
-		Img2TxtID: "img2txt-a",
-		RerankID:  "rerank-a",
 		ParserIDs: "naive",
 		Status:    &status,
 	}).Error; err != nil {
 		t.Fatalf("failed to create tenant: %v", err)
+	}
+	if err := db.Create(&entity.UserTenant{
+		ID: "owner-user-1", UserID: "user-1", TenantID: "user-1", Role: "owner", Status: &status,
+		LLMID: "model-a", EmbdID: "embd-a", ASRID: "asr-a", Img2TxtID: "img2txt-a", RerankID: "rerank-a",
+	}).Error; err != nil {
+		t.Fatalf("failed to create owner membership: %v", err)
 	}
 	if err := db.Create(&entity.TenantModelProvider{
 		ID:           "provider-a",
@@ -134,6 +135,59 @@ func createChatRESTUpdateServiceTestChat(t *testing.T, db *gorm.DB, id, tenantID
 	}
 }
 
+func insertForeignPrivateDatasetForChatTest(t *testing.T, db *gorm.DB) {
+	t.Helper()
+
+	status := string(entity.StatusValid)
+	if err := db.Create(&entity.Tenant{ID: "user-2", Status: &status}).Error; err != nil {
+		t.Fatalf("failed to create foreign tenant: %v", err)
+	}
+	if err := db.Create(&entity.UserTenant{
+		ID: "owner-user-2", UserID: "user-2", TenantID: "user-2", Role: "owner", Status: &status,
+	}).Error; err != nil {
+		t.Fatalf("failed to create foreign tenant owner: %v", err)
+	}
+	if err := db.Create(&entity.Knowledgebase{
+		ID: "kb-private", TenantID: "user-2", CreatedBy: "user-2", Name: "private dataset",
+		ChunkNum: 1, Permission: string(entity.TenantPermissionMe), Status: &status,
+	}).Error; err != nil {
+		t.Fatalf("failed to create private dataset: %v", err)
+	}
+}
+
+func TestChatServiceCreateRejectsForeignKBIDs(t *testing.T) {
+	db := setupChatRESTUpdateServiceTestDB(t)
+	insertForeignPrivateDatasetForChatTest(t, db)
+
+	_, _, err := NewChatService().Create(serviceTestContext(t, "user-1", "user-1"), "user-1", map[string]interface{}{
+		"name":   "chat with foreign dataset",
+		"kb_ids": []interface{}{"kb-private"},
+	})
+	if !isAccessDeniedOrHidden(err) {
+		t.Fatalf("Create error = %v, want access denied or hidden resource", err)
+	}
+}
+
+func TestChatServicePatchRejectsForeignKBIDs(t *testing.T) {
+	db := setupChatRESTUpdateServiceTestDB(t)
+	insertForeignPrivateDatasetForChatTest(t, db)
+	createChatRESTUpdateServiceTestChat(t, db, "chat-1", "user-1")
+
+	_, err := NewChatService().PatchChat(serviceTestContext(t, "user-1", "user-1"), "user-1", "chat-1", map[string]interface{}{
+		"kb_ids": []interface{}{"kb-private"},
+	})
+	if !isAccessDeniedOrHidden(err) {
+		t.Fatalf("PatchChat error = %v, want access denied or hidden resource", err)
+	}
+	chat, loadErr := dao.NewChatDAO().GetByID(t.Context(), db, "chat-1")
+	if loadErr != nil {
+		t.Fatalf("failed to reload chat: %v", loadErr)
+	}
+	if len(chat.KBIDs) != 0 {
+		t.Fatalf("PatchChat persisted unauthorized dataset IDs: %v", chat.KBIDs)
+	}
+}
+
 func assertEmptyMetaDataFilter(t *testing.T, value interface{}) {
 	t.Helper()
 
@@ -155,7 +209,7 @@ func TestChatServiceCreateDefaultsMetaDataFilter(t *testing.T) {
 	setupChatRESTUpdateServiceTestDB(t)
 
 	svc := NewChatService()
-	ctx := t.Context()
+	ctx := serviceTestContext(t, "user-1", "user-1")
 	resp, code, err := svc.Create(ctx, "user-1", map[string]interface{}{
 		"name": "created chat",
 	})
@@ -185,7 +239,7 @@ func TestChatServiceCreateAcceptsNilMetaDataFilter(t *testing.T) {
 	setupChatRESTUpdateServiceTestDB(t)
 
 	svc := NewChatService()
-	ctx := t.Context()
+	ctx := serviceTestContext(t, "user-1", "user-1")
 	resp, code, err := svc.Create(ctx, "user-1", map[string]interface{}{
 		"name":             "created chat",
 		"meta_data_filter": nil,
@@ -203,7 +257,7 @@ func TestChatServiceCreateRejectsInvalidMetaDataFilter(t *testing.T) {
 	setupChatRESTUpdateServiceTestDB(t)
 
 	svc := NewChatService()
-	ctx := t.Context()
+	ctx := serviceTestContext(t, "user-1", "user-1")
 	_, code, err := svc.Create(ctx, "user-1", map[string]interface{}{
 		"name":             "created chat",
 		"meta_data_filter": []interface{}{"invalid"},
@@ -221,7 +275,7 @@ func TestChatServicePatchChatMergesPromptConfigAndLLMSetting(t *testing.T) {
 	createChatRESTUpdateServiceTestChat(t, db, "chat-1", "user-1")
 
 	svc := NewChatService()
-	ctx := t.Context()
+	ctx := serviceTestContext(t, "user-1", "user-1")
 	resp, err := svc.PatchChat(ctx, "user-1", "chat-1", map[string]interface{}{
 		"prompt_config": map[string]interface{}{"quote": false},
 		"llm_setting":   map[string]interface{}{"temperature": float64(0.2)},
@@ -259,7 +313,7 @@ func TestChatServiceUpdateChatRejectsTenantID(t *testing.T) {
 	createChatRESTUpdateServiceTestChat(t, db, "chat-1", "user-1")
 
 	svc := NewChatService()
-	ctx := t.Context()
+	ctx := serviceTestContext(t, "user-1", "user-1")
 	_, err := svc.UpdateChat(ctx, "user-1", "chat-1", map[string]interface{}{
 		"tenant_id": "tenant-2",
 	})
@@ -273,7 +327,7 @@ func TestChatServiceUpdateChatRejectsInvalidLLMSetting(t *testing.T) {
 	createChatRESTUpdateServiceTestChat(t, db, "chat-1", "user-1")
 
 	svc := NewChatService()
-	ctx := t.Context()
+	ctx := serviceTestContext(t, "user-1", "user-1")
 	_, err := svc.UpdateChat(ctx, "user-1", "chat-1", map[string]interface{}{
 		"llm_setting": "invalid",
 	})
@@ -295,7 +349,7 @@ func TestChatServiceUpdateChatAcceptsMetaDataFilterObject(t *testing.T) {
 	createChatRESTUpdateServiceTestChat(t, db, "chat-1", "user-1")
 
 	svc := NewChatService()
-	ctx := t.Context()
+	ctx := serviceTestContext(t, "user-1", "user-1")
 	_, err := svc.UpdateChat(ctx, "user-1", "chat-1", map[string]interface{}{
 		"name": "chat-chat-1",
 		"meta_data_filter": map[string]interface{}{
@@ -321,7 +375,8 @@ func TestChatServiceUpdateChatNormalizesKeywordsSimilarityWeight(t *testing.T) {
 	createChatRESTUpdateServiceTestChat(t, db, "chat-1", "user-1")
 
 	svc := NewChatService()
-	resp, err := svc.UpdateChat(t.Context(), "user-1", "chat-1", map[string]interface{}{
+	ctx := serviceTestContext(t, "user-1", "user-1")
+	resp, err := svc.UpdateChat(ctx, "user-1", "chat-1", map[string]interface{}{
 		"name":                       "chat-chat-1",
 		"keywords_similarity_weight": 0.7,
 	})
@@ -329,7 +384,7 @@ func TestChatServiceUpdateChatNormalizesKeywordsSimilarityWeight(t *testing.T) {
 		t.Fatalf("UpdateChat failed: %v", err)
 	}
 
-	chat, err := svc.chatDAO.GetByID(t.Context(), dao.DB, "chat-1")
+	chat, err := svc.chatDAO.GetByID(ctx, dao.DB, "chat-1")
 	if err != nil {
 		t.Fatalf("failed to fetch chat: %v", err)
 	}
@@ -371,7 +426,7 @@ func TestChatServiceUpdateChatRejectsMismatchedSimilarityWeights(t *testing.T) {
 	db := setupChatRESTUpdateServiceTestDB(t)
 	createChatRESTUpdateServiceTestChat(t, db, "chat-1", "user-1")
 
-	_, err := NewChatService().UpdateChat(t.Context(), "user-1", "chat-1", map[string]interface{}{
+	_, err := NewChatService().UpdateChat(serviceTestContext(t, "user-1", "user-1"), "user-1", "chat-1", map[string]interface{}{
 		"name":                       "chat-chat-1",
 		"keywords_similarity_weight": 0.7,
 		"vector_similarity_weight":   0.4,
@@ -386,7 +441,7 @@ func TestChatServiceUpdateChatBackfillsNilMetaDataFilter(t *testing.T) {
 	createChatRESTUpdateServiceTestChat(t, db, "chat-1", "user-1")
 
 	svc := NewChatService()
-	ctx := t.Context()
+	ctx := serviceTestContext(t, "user-1", "user-1")
 	resp, err := svc.UpdateChat(ctx, "user-1", "chat-1", map[string]interface{}{
 		"name": "chat-chat-1",
 	})
@@ -410,7 +465,7 @@ func TestChatServicePatchChatIgnoresTenantIDAndUpdatesName(t *testing.T) {
 	createChatRESTUpdateServiceTestChat(t, db, "chat-1", "user-1")
 
 	svc := NewChatService()
-	ctx := t.Context()
+	ctx := serviceTestContext(t, "user-1", "user-1")
 	_, err := svc.PatchChat(ctx, "user-1", "chat-1", map[string]interface{}{
 		"tenant_id": "tenant-2",
 		"name":      "  renamed chat  ",
@@ -435,7 +490,7 @@ func TestChatServiceCreateValidatesName(t *testing.T) {
 	setupChatRESTUpdateServiceTestDB(t)
 
 	svc := NewChatService()
-	ctx := t.Context()
+	ctx := serviceTestContext(t, "user-1", "user-1")
 	_, code, err := svc.Create(ctx, "user-1", map[string]interface{}{"name": "   "})
 	if err == nil {
 		t.Fatal("expected name validation error")
@@ -453,7 +508,7 @@ func TestChatServiceCreateDedupesDuplicateName(t *testing.T) {
 	createChatRESTUpdateServiceTestChat(t, db, "chat-1", "user-1")
 
 	svc := NewChatService()
-	ctx := t.Context()
+	ctx := serviceTestContext(t, "user-1", "user-1")
 	_, code, err := svc.Create(ctx, "user-1", map[string]interface{}{"name": "chat-chat-1"})
 	if err != nil {
 		t.Fatalf("expected deduped create to succeed, got %v", err)
@@ -472,7 +527,7 @@ func TestChatServiceUpdateValidatesName(t *testing.T) {
 	createChatRESTUpdateServiceTestChat(t, db, "chat-1", "user-1")
 
 	svc := NewChatService()
-	ctx := t.Context()
+	ctx := serviceTestContext(t, "user-1", "user-1")
 	_, err := svc.UpdateChat(ctx, "user-1", "chat-1", map[string]interface{}{"name": "   "})
 	if err == nil {
 		t.Fatal("expected name validation error")
@@ -488,7 +543,7 @@ func TestChatServiceUpdateRejectsDuplicateName(t *testing.T) {
 	createChatRESTUpdateServiceTestChat(t, db, "chat-2", "user-1")
 
 	svc := NewChatService()
-	ctx := t.Context()
+	ctx := serviceTestContext(t, "user-1", "user-1")
 	_, err := svc.UpdateChat(ctx, "user-1", "chat-1", map[string]interface{}{"name": "chat-chat-2"})
 	if err == nil {
 		t.Fatal("expected duplicate name error")
@@ -503,7 +558,7 @@ func TestChatServicePatchChatRejectsEmptyName(t *testing.T) {
 	createChatRESTUpdateServiceTestChat(t, db, "chat-1", "user-1")
 
 	svc := NewChatService()
-	ctx := t.Context()
+	ctx := serviceTestContext(t, "user-1", "user-1")
 	_, err := svc.PatchChat(ctx, "user-1", "chat-1", map[string]interface{}{"name": ""})
 	if err == nil || err.Error() != "`name` cannot be empty" {
 		t.Fatalf("expected empty name error, got %v", err)
@@ -515,7 +570,7 @@ func TestChatServicePatchChatRejectsNonStringName(t *testing.T) {
 	createChatRESTUpdateServiceTestChat(t, db, "chat-1", "user-1")
 
 	svc := NewChatService()
-	ctx := t.Context()
+	ctx := serviceTestContext(t, "user-1", "user-1")
 	_, err := svc.PatchChat(ctx, "user-1", "chat-1", map[string]interface{}{"name": 123})
 	if err == nil || err.Error() != "chat name must be a string" {
 		t.Fatalf("expected non-string name error, got %v", err)
@@ -527,7 +582,7 @@ func TestChatServicePatchChatRejectsTooLongName(t *testing.T) {
 	createChatRESTUpdateServiceTestChat(t, db, "chat-1", "user-1")
 
 	svc := NewChatService()
-	ctx := t.Context()
+	ctx := serviceTestContext(t, "user-1", "user-1")
 	longName := strings.Repeat("a", 256)
 	_, err := svc.PatchChat(ctx, "user-1", "chat-1", map[string]interface{}{"name": longName})
 	if err == nil {
@@ -544,7 +599,7 @@ func TestChatServiceUpdateRejectsDuplicateNameCaseInsensitive(t *testing.T) {
 	createChatRESTUpdateServiceTestChat(t, db, "chat-2", "user-1")
 
 	svc := NewChatService()
-	ctx := t.Context()
+	ctx := serviceTestContext(t, "user-1", "user-1")
 	_, err := svc.PatchChat(ctx, "user-1", "chat-1", map[string]interface{}{"name": "CHAT-CHAT-2"})
 	if err == nil || err.Error() != "duplicated chat name" {
 		t.Fatalf("expected case-insensitive duplicate name error, got %v", err)
@@ -555,7 +610,7 @@ func TestChatServiceCreateRejectsTenantID(t *testing.T) {
 	setupChatRESTUpdateServiceTestDB(t)
 
 	svc := NewChatService()
-	ctx := t.Context()
+	ctx := serviceTestContext(t, "user-1", "user-1")
 	_, code, err := svc.Create(ctx, "user-1", map[string]interface{}{
 		"name":      "valid chat",
 		"tenant_id": "other-tenant",
@@ -572,7 +627,7 @@ func TestChatServiceCreateRejectsInvalidPromptConfig(t *testing.T) {
 	setupChatRESTUpdateServiceTestDB(t)
 
 	svc := NewChatService()
-	ctx := t.Context()
+	ctx := serviceTestContext(t, "user-1", "user-1")
 	_, code, err := svc.Create(ctx, "user-1", map[string]interface{}{
 		"name":          "valid chat",
 		"prompt_config": "invalid",
@@ -590,7 +645,7 @@ func TestChatServiceUpdateRejectsDuplicatePromptParameterKeys(t *testing.T) {
 	createChatRESTUpdateServiceTestChat(t, db, "chat-1", "user-1")
 
 	svc := NewChatService()
-	_, err := svc.UpdateChat(t.Context(), "user-1", "chat-1", map[string]interface{}{
+	_, err := svc.UpdateChat(serviceTestContext(t, "user-1", "user-1"), "user-1", "chat-1", map[string]interface{}{
 		"prompt_config": map[string]interface{}{
 			"parameters": []interface{}{
 				map[string]interface{}{"key": "knowledge"},
@@ -607,7 +662,7 @@ func TestChatServiceCreatePromptDefaultsContract(t *testing.T) {
 	setupChatRESTUpdateServiceTestDB(t)
 
 	svc := NewChatService()
-	ctx := t.Context()
+	ctx := serviceTestContext(t, "user-1", "user-1")
 	resp, code, err := svc.Create(ctx, "user-1", map[string]interface{}{
 		"name": "prompt defaults chat",
 	})
@@ -645,10 +700,17 @@ func TestChatServiceCreatePromptDefaultsContract(t *testing.T) {
 }
 
 func TestChatServiceCreateWithDatasetSeedsDatasetSystemPrompt(t *testing.T) {
-	setupChatRESTUpdateServiceTestDB(t)
+	db := setupChatRESTUpdateServiceTestDB(t)
+	status := string(entity.StatusValid)
+	if err := db.Create(&entity.Knowledgebase{
+		ID: "kb-1", TenantID: "user-1", CreatedBy: "user-1", Name: "dataset",
+		ChunkNum: 1, Permission: string(entity.TenantPermissionMe), Status: &status,
+	}).Error; err != nil {
+		t.Fatalf("failed to create dataset: %v", err)
+	}
 
 	svc := NewChatService()
-	ctx := t.Context()
+	ctx := serviceTestContext(t, "user-1", "user-1")
 	resp, code, err := svc.Create(ctx, "user-1", map[string]interface{}{
 		"name":   "prompt defaults chat with dataset",
 		"kb_ids": []interface{}{"kb-1"},

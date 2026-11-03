@@ -11,7 +11,7 @@ FROM ragflow-go-lab-builder:local AS resources
 # sha256:765e899aad6a0a7af7eab5afe25a2eaaf7539ef9064a7c7db1619fb9dd856ed9.
 FROM ragflow-test-local:v0.27.1-ocr
 COPY --from=resources /opt/ragflow-deepdoc-models /ragflow-go/rag/res/deepdoc
-COPY --from=resources /opt/ragflow_deps/cl100k_base.tiktoken /ragflow-go/ragflow_deps/cl100k_base.tiktoken
+COPY --from=resources /opt/ragflow_deps/cl100k_base.tiktoken /ragflow-go/deps/cl100k_base.tiktoken
 COPY --from=resources /usr/share/infinity/resource /usr/share/infinity/resource
 WORKDIR /ragflow-go
 ENV MODEL_DIR=/ragflow-go/rag/res/deepdoc DEEPDOC_MODEL_DIR=/ragflow-go/rag/res/deepdoc

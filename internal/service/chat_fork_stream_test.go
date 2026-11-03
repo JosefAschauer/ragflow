@@ -74,12 +74,12 @@ func (f *forkFixture) assertPersistWritten(t *testing.T) {
 	}
 	write := f.store.updateCalled[1]
 	message, _ := write.updates["message"].([]byte)
-	reference, _ := write.updates["reference"].([]byte)
 	if !bytes.Contains(message, []byte(`"big":9007199254740993`)) || !bytes.Contains(message, []byte(`"role":"assistant"`)) || !bytes.Contains(message, []byte(`"id":"msg-1"`)) {
 		t.Errorf("persist message row %s", message)
 	}
-	if !bytes.Contains(reference, []byte(`"vision_scope":"page"`)) || !bytes.Contains(reference, []byte(`"n":9007199254740993`)) || bytes.Contains(reference, []byte("rerank_fallback")) {
-		t.Errorf("persist reference row %s", reference)
+	// The turn's reference is stored on its assistant message (rc3).
+	if !bytes.Contains(message, []byte(`"vision_scope":"page"`)) || !bytes.Contains(message, []byte(`"n":9007199254740993`)) || bytes.Contains(message, []byte("rerank_fallback")) {
+		t.Errorf("persist reference %s", message)
 	}
 	messages := parseMessages(f.store.sessions["session-1"].Message)
 	if len(messages) != 3 || stringValue(messages[2]["role"]) != "assistant" || stringValue(messages[1]["id"]) != "msg-1" {
@@ -725,13 +725,11 @@ func TestForkPersistAppendsToTheStoredRow(t *testing.T) {
 		t.Fatal("no RouteSuccess")
 	}
 	session := f.store.sessions["session-1"]
-	references := parseReferenceList(session.Reference)
-	if len(references) != 1 {
-		t.Fatalf("references %s", session.Reference)
-	}
-	reference, _ := references[0].(map[string]interface{})
+	messages := parseMessages(session.Message)
+	answer := messages[len(messages)-1]
+	reference, _ := answer["reference"].(map[string]interface{})
 	chunks, _ := reference["chunks"].([]interface{})
-	if len(chunks) != 1 {
-		t.Errorf("stored reference %s", session.Reference)
+	if stringValue(answer["role"]) != "assistant" || len(chunks) != 1 {
+		t.Errorf("stored answer %s; want the assistant message carrying the turn's reference", session.Message)
 	}
 }

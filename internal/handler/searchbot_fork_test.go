@@ -30,8 +30,9 @@ func askForkDB(t *testing.T) *gorm.DB {
 	}
 	valid := "1"
 	for _, row := range []any{
-		&entity.Tenant{ID: "user-1", LLMID: "chat@factory", Status: &valid},
-		&entity.UserTenant{ID: "user-1-owner", UserID: "user-1", TenantID: "user-1", Role: "owner", InvitedBy: "user-1", Status: &valid},
+		&entity.Tenant{ID: "user-1", Status: &valid},
+		&entity.UserTenant{ID: "user-1-owner", UserID: "user-1", TenantID: "user-1", Role: "owner", InvitedBy: "user-1", Status: &valid,
+			LLMID: "chat@factory"},
 		&entity.Search{ID: "search-1", TenantID: "user-1", Name: "s", CreatedBy: "user-1", Status: &valid,
 			SearchConfig: entity.JSONMap{"kb_ids": []interface{}{"kb-fork"}, "chat_id": "chat@factory"}},
 		&entity.Knowledgebase{ID: "kb-fork", TenantID: "user-1", Name: "fork", EmbdID: "embed@x", Permission: string(entity.TenantPermissionMe),

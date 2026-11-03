@@ -135,6 +135,8 @@ type fakeStore struct {
 	generationReads int
 	// inventory is the document's object inventory (ObjectInventory).
 	inventory [][2]string
+	// defaults are the tenant's default models (TenantDefaults).
+	defaults entity.UserTenant
 }
 
 // noSettingsChange is an index attempt's settings fence for tests that do
@@ -146,6 +148,10 @@ func (s *fakeStore) Profile(context.Context, string) (*entity.ForkDatasetProfile
 }
 func (s *fakeStore) DocumentConfig(context.Context, string) (*entity.ForkDocumentConfig, error) {
 	return s.docConfig, nil
+}
+func (s *fakeStore) TenantDefaults(context.Context, string) (*entity.UserTenant, error) {
+	defaults := s.defaults
+	return &defaults, nil
 }
 func (s *fakeStore) Ledger(context.Context, string) ([]*entity.Task, error) { return s.prior, nil }
 func (s *fakeStore) CreateLedger(_ context.Context, rows []*entity.Task) error {

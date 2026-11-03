@@ -254,6 +254,8 @@ func (d *DatasetNavigationByTree) InvokableRun(ctx context.Context, argumentsInJ
 			TenantID:                 tenantID,
 			DocScope:                 docScope,
 			RetrievalFrom:            "dataset",
+			// Agentic, so no dense-only rescue.
+			AllowDenseFallback: new(false),
 		})
 		if errors.Is(err, dao.ErrForkRetrieval) {
 			// The lab's named refusal (Gate Q1) is the tool's answer, never a

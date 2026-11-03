@@ -68,6 +68,7 @@ func (a PoolAdmitter) Admit(ctx context.Context, req visioncanonical.AdmitReques
 type AdmissionStore interface {
 	Profile(ctx context.Context, kbID string) (*entity.ForkDatasetProfile, error)
 	DocumentConfig(ctx context.Context, docID string) (*entity.ForkDocumentConfig, error)
+	TenantDefaults(ctx context.Context, tenantID string) (*entity.UserTenant, error)
 }
 
 // Admissions is what a re-parse request needs to admit fork-profile
@@ -237,6 +238,10 @@ func admitDocuments(ctx context.Context, kb *entity.Knowledgebase, tenant *entit
 	if profile == nil || profile.Profile != entity.ForkProfileV1 {
 		return nil, fmt.Errorf("fork profile: dataset %s has no fork profile", kb.ID)
 	}
+	defaults, err := admissions.Store.TenantDefaults(ctx, tenant.ID)
+	if err != nil {
+		return nil, fmt.Errorf("fork profile: tenant default models: %w", err)
+	}
 
 	var reasons []string
 	refuse := func(doc *entity.Document, reason string) {
@@ -261,7 +266,7 @@ func admitDocuments(ctx context.Context, kb *entity.Knowledgebase, tenant *entit
 			return nil, err
 		}
 		judged = append(judged, doc)
-		records = append(records, admitDocument(Input{Doc: doc, KB: kb, Tenant: tenant}, parserConfig, kbParserConfig))
+		records = append(records, admitDocument(Input{Doc: doc, KB: kb, Tenant: tenant, Defaults: defaults}, parserConfig, kbParserConfig))
 	}
 
 	admitted := make(map[string]bool, len(judged))
@@ -286,7 +291,7 @@ func admitDocuments(ctx context.Context, kb *entity.Knowledgebase, tenant *entit
 			case len(verdict.Refused) > 0:
 				refuse(doc, fmt.Sprintf("%v: %s", ErrNotAdmitted, strings.Join(verdict.Refused, ", ")))
 			default:
-				reason, err := admissions.admitResources(ctx, kb, tenant, doc, verdict)
+				reason, err := admissions.admitResources(ctx, kb, tenant, defaults, doc, verdict)
 				if err != nil {
 					return nil, err
 				}
@@ -322,9 +327,9 @@ func admitRequestID(kbID string, start int) string {
 // records: the models the run resolves and the source object the run reads.
 // It returns the refusal reason ("" when admitted) or a failure that is not
 // the document's (a deadline, a storage error).
-func (a *Admissions) admitResources(ctx context.Context, kb *entity.Knowledgebase, tenant *entity.Tenant, doc *entity.Document,
-	verdict visioncanonical.AdmitVerdict) (string, error) {
-	if _, err := admitModels(ctx, a.Models, a.ChatMode, a.ChatStubURL, tenant.ID, kb, tenant.LLMID,
+func (a *Admissions) admitResources(ctx context.Context, kb *entity.Knowledgebase, tenant *entity.Tenant, defaults *entity.UserTenant,
+	doc *entity.Document, verdict visioncanonical.AdmitVerdict) (string, error) {
+	if _, err := admitModels(ctx, a.Models, a.ChatMode, a.ChatStubURL, tenant.ID, kb, defaults.LLMID,
 		modelNeeds{vision: verdict.Vision, settings: verdict.VisionSettings, toc: verdict.TOC}); err != nil {
 		if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
 			return "", err

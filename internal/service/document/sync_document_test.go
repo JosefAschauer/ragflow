@@ -1131,8 +1131,10 @@ func TestSyncUpsertEndStates(t *testing.T) {
 			inject: func(f *syncFixture) {
 				f.svc.purgeTaskState = func(context.Context, string) error { return errors.New("task state purge failed") }
 			},
+			// The task cache is purged after the row is deleted (rc3's
+			// cleanupDocumentTask order, D15 §4): a failed purge leaves no row.
 			clear: func(f *syncFixture) { f.svc.purgeTaskState = func(context.Context, string) error { return nil } },
-			row:   "old-null", prevKept: true, purged: true, task: common.COMPLETED},
+			row:   "old-null", prevKept: true, purged: true},
 		{name: "publish write", fork: true, autoParse: true,
 			inject: func(f *syncFixture) { f.fault("update", "document", updates([]string{"location"}), "publish failed") }, clear: dropFaults,
 			row: "old-null", prevKept: true, purged: true},

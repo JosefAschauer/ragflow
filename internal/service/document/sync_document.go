@@ -120,6 +120,9 @@ func (s *DocumentService) insertSyncDocument(ctx context.Context, input service.
 
 	selection, parserConfig := resolveDocumentParser(ctx, kb, filename, utility.FileType(filetype), kb.ParserConfig)
 	doc := s.newDatasetDocument(kb, tenantID, filename, "", filetype, selection, parserConfig, input.SourceType, int64(len(input.SourceDocument.Blob)), input.SourceDocument.Blob)
+	if ownerID := strings.TrimSpace(kb.CreatedBy); ownerID != "" {
+		doc.CreatedBy = ownerID
+	}
 	doc.ID = input.DocumentID
 	// The insert stores the column default, never the blob's hash; the
 	// location write below stores NULL explicitly.

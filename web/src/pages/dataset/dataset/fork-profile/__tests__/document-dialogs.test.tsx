@@ -35,6 +35,20 @@ globalThis.ResizeObserver ??= NoopResizeObserver as never;
 Element.prototype.scrollIntoView ??= () => {};
 
 jest.mock('@/routes', () => ({ Routes: {} }));
+// The pipeline dialog drags the compilation-template graph (markdown editor ->
+// mermaid ESM) into jsdom; these tests never open it.
+jest.mock('@/components/document-pipeline-dialog', () => ({
+  DocumentPipelineDialog: () => null,
+}));
+// The real module drags the compilation-template graph (markdown editor ->
+// mermaid/lexical ESM) into jsdom; these tests never exercise parser_config
+// validation.
+jest.mock(
+  '@/components/pipeline-operator-tabs/parser-config-validation',
+  () => ({
+    addParserConfigIssues: () => {},
+  }),
+);
 
 jest.mock('@/services/knowledge-service', () => ({
   ...jest.requireActual('@/services/knowledge-service'),
@@ -157,7 +171,10 @@ async function waitForDetail() {
 }
 
 async function openChunkMethodDialog(chunkMethodLabel: string) {
-  const trigger = screen.getByRole('button', { name: chunkMethodLabel });
+  // The parser button shows the method's label (rc3: "General", "Book").
+  const trigger = screen.getByRole('button', {
+    name: new RegExp(`^${chunkMethodLabel}$`, 'i'),
+  });
   fireEvent.keyDown(trigger, { key: 'Enter' });
   fireEvent.click(await screen.findByRole('menuitem'));
   return screen.findByRole('dialog');
@@ -501,7 +518,7 @@ describe('enrichment override through the documents table', () => {
     const detail = omit(forkDetail, 'fork_profile');
     renderTable(detail, baseDocument);
     await waitForDetail();
-    await screen.findByRole('button', { name: 'general' });
+    await screen.findByRole('button', { name: 'General' });
 
     expect(screen.queryByTestId('document-enrichment-override')).toBeNull();
   });

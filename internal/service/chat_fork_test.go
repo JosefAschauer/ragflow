@@ -25,6 +25,12 @@ import (
 	"gorm.io/gorm"
 )
 
+// ownerDefaults is the frame's tenant-defaults reader over a tenant whose
+// owner row sets only the default chat model.
+func ownerDefaults(_ context.Context, tenantID string) (*entity.UserTenant, error) {
+	return &entity.UserTenant{TenantID: tenantID, Role: "owner", LLMID: "chat@factory"}, nil
+}
+
 func refusingChatGuard(calls *int) dao.ForkGuard {
 	return func(_ context.Context, _ *gorm.DB, kbIDs []string) error {
 		*calls++
@@ -43,6 +49,7 @@ func forkDialog() *entity.Chat {
 // goroutine, so no model is called (plan q1d3 v4 C3); a no-KB chat never
 // reaches the guard. It is the backstop behind the callers' own refusals.
 func TestAsyncChatRefusesForkProfileChats(t *testing.T) {
+	forkChatDB(t)
 	calls := 0
 	s := &ChatPipelineService{forkGuard: refusingChatGuard(&calls)}
 	messages := []map[string]interface{}{{"role": "user", "content": "hi"}}
@@ -70,6 +77,7 @@ func TestAgenticChatIsRefusedBeforeTheAgent(t *testing.T) {
 		"agent_mode":      {"agent_mode": "smart"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			forkChatDB(t)
 			calls := 0
 			s := &ChatPipelineService{forkGuard: refusingChatGuard(&calls)}
 			_, err := s.AsyncChat(t.Context(), "user-1", forkDialog(), []map[string]interface{}{{"role": "user", "content": "why"}}, true, kwargs)
@@ -266,7 +274,7 @@ func newForkFixture(t *testing.T, dialog *entity.Chat, rows []route.Knowledgebas
 	store.dialogExists["user-1|"+dialog.ID] = true
 	store.dialogs[dialog.ID] = dialog
 	store.sessions["session-1"] = &entity.ChatSession{ID: "session-1", DialogID: dialog.ID, UserID: strPtr("user-1"), Name: strPtr("First"),
-		Message: json.RawMessage(`[{"role":"assistant","content":"Welcome!"}]`), Reference: json.RawMessage(`[]`)}
+		Message: json.RawMessage(`[{"role":"assistant","content":"Welcome!"}]`)}
 	f.store = &loggingStore{fakeSessionStore: store, log: &f.log}
 	f.kbs = &fakeForkKBs{rows: rows}
 	f.reg = &fakeDelegations{log: &f.log}
@@ -274,7 +282,7 @@ func newForkFixture(t *testing.T, dialog *entity.Chat, rows []route.Knowledgebas
 	f.pipe = &fakePipeline{err: errors.New("the upstream pipeline must not run")}
 	f.svc = &ChatSessionService{chatSessionDAO: f.store, permissionChecker: store, pipeline: f.pipe, forkKBs: f.kbs}
 	if answerOn {
-		f.svc.SetForkAnswer(forkanswer.Service{Answerer: f.ans, Delegations: f.reg, Timeout: 900 * time.Second})
+		f.svc.SetForkAnswer(forkanswer.Service{Answerer: f.ans, Delegations: f.reg, TenantDefaults: ownerDefaults, Timeout: 900 * time.Second})
 	}
 	return f
 }
@@ -735,8 +743,7 @@ func TestChatCompletionsMisspelledDatasetIDRefusesBeforeAnyWrite(t *testing.T) {
 // is written (no orphan question); the session row of a new turn exists by then.
 func TestForkTurnUnreadableRowWritesNoQuestion(t *testing.T) {
 	for name, mutate := range map[string]func(*entity.ChatSession){
-		"message":   func(s *entity.ChatSession) { s.Message = json.RawMessage(`not json`) },
-		"reference": func(s *entity.ChatSession) { s.Reference = json.RawMessage(`{"not":"a list"}`) },
+		"message": func(s *entity.ChatSession) { s.Message = json.RawMessage(`not json`) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newForkFixture(t, forkDialog(), []route.Knowledgebase{forkRow("kb-fork", "tenant-1", true, "{}")}, true)
@@ -771,8 +778,10 @@ func decodeFrameMessage(t *testing.T, frame *forkanswer.AnswerFrame) []map[strin
 // row and conversation.message[-1] keep an integer above 2^53 exactly.
 func TestForkTurnFrame(t *testing.T) {
 	f := newForkFixture(t, forkDialog(), []route.Knowledgebase{forkRow("kb-fork", "tenant-1", true, "{}")}, true)
-	f.store.sessions["session-1"].Message = json.RawMessage(`[{"role":"assistant","content":"<b>Welcome</b> & more","big":9007199254740993}]`)
-	f.store.sessions["session-1"].Reference = json.RawMessage(`[{"chunks":[{"vision_scope":"page","n":9007199254740993,"image_id":"img"}],"doc_aggs":[]}]`)
+	// The answered turn's reference is stored on its assistant message.
+	f.store.sessions["session-1"].Message = json.RawMessage(`[{"role":"assistant","content":"<b>Welcome</b> & more","big":9007199254740993},` +
+		`{"role":"user","content":"q0"},{"role":"assistant","content":"a0",` +
+		`"reference":{"chunks":[{"vision_scope":"page","n":9007199254740993,"image_id":"img"}],"doc_aggs":[]}}]`)
 	body := `{"chat_id":"dialog-fork","session_id":"session-1","messages":[{"role":"user","content":"hi","param":9007199254740993}],` +
 		`"thinking":"enabled","temperature":0.5,"quote":true,"max_tokens":9007199254740993}`
 	_, err := f.run(t, body, true, false)
@@ -787,13 +796,20 @@ func TestForkTurnFrame(t *testing.T) {
 		t.Errorf("frame head %+v", frame)
 	}
 	messages := decodeFrameMessage(t, frame)
-	if len(messages) != 2 || messages[0]["big"] != json.Number("9007199254740993") || messages[0]["content"] != "<b>Welcome</b> & more" {
+	if len(messages) != 4 || messages[0]["big"] != json.Number("9007199254740993") || messages[0]["content"] != "<b>Welcome</b> & more" {
 		t.Errorf("stored message in the frame: %s", frame.Conversation.Message)
+	}
+	if bytes.Contains(frame.Conversation.Message, []byte(`"reference"`)) {
+		t.Errorf("a message in the frame carries its reference: %s", frame.Conversation.Message)
+	}
+	// The dialog tenant's defaults (D15 option A), never inside the request.
+	if llm := frame.TenantDefaults.Values["llm_id"]; frame.TenantDefaults.TenantID != "tenant-1" || llm == nil || *llm != "chat@factory" {
+		t.Errorf("tenant_defaults %+v", frame.TenantDefaults)
 	}
 	if bytes.Contains(frame.Conversation.Message, []byte("\\u003c")) {
 		t.Errorf("HTML-escaped message: %s", frame.Conversation.Message)
 	}
-	question := messages[1]
+	question := messages[3]
 	if question["param"] != json.Number("9007199254740993") || question["content"] != "hi" || question["role"] != "user" ||
 		question["id"] != frame.MessageID || question["created_at"] == nil {
 		t.Errorf("question in the frame: %v (message_id %s)", question, frame.MessageID)
@@ -815,7 +831,7 @@ func TestForkTurnFrame(t *testing.T) {
 	}
 	var keys map[string]json.RawMessage
 	_ = json.Unmarshal(encoded, &keys)
-	if _, ok := keys["documents"]; ok || len(keys) != 10 {
+	if _, ok := keys["documents"]; ok || len(keys) != 11 {
 		t.Errorf("frame keys %v", keys)
 	}
 }
@@ -931,16 +947,23 @@ func forkChatDB(t *testing.T) *gorm.DB {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AutoMigrate(&entity.Chat{}, &entity.UserTenant{}, &entity.API4Conversation{}, &entity.API4ConversationMessage{},
-		&entity.API4ConversationReference{}); err != nil {
+	if err := db.AutoMigrate(&entity.Chat{}, &entity.UserTenant{}, &entity.Knowledgebase{}, &entity.API4Conversation{},
+		&entity.API4ConversationMessage{}); err != nil {
 		t.Fatal(err)
 	}
 	valid := "1"
-	if err := db.Create(forkDialog()).Error; err != nil {
-		t.Fatal(err)
-	}
-	if err := db.Create(&entity.UserTenant{ID: "ut-1", UserID: "tenant-1", TenantID: "tenant-1", Role: "owner", Status: &valid}).Error; err != nil {
-		t.Fatal(err)
+	// The chat's dataset, which rc3's dataset-access check (before the fork
+	// guard) reads; user-1 is a member of its tenant.
+	for _, row := range []any{
+		forkDialog(),
+		&entity.UserTenant{ID: "ut-1", UserID: "tenant-1", TenantID: "tenant-1", Role: "owner", Status: &valid},
+		&entity.UserTenant{ID: "ut-2", UserID: "user-1", TenantID: "tenant-1", Role: "normal", Status: &valid},
+		&entity.Knowledgebase{ID: "kb-fork", TenantID: "tenant-1", Name: "fork", EmbdID: "embd", Permission: string(entity.TenantPermissionTeam),
+			CreatedBy: "tenant-1", ParserID: "naive", ParserConfig: entity.JSONMap{}, Status: &valid},
+	} {
+		if err := db.Create(row).Error; err != nil {
+			t.Fatal(err)
+		}
 	}
 	previous := dao.DB
 	dao.DB = db

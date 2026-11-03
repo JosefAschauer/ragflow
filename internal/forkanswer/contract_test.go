@@ -4,12 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
 	"reflect"
 	"sort"
 	"strings"
 	"testing"
 	"time"
 
+	"ragflow/internal/entity"
 	"ragflow/internal/forkquery/route"
 	"ragflow/internal/forkquery/worker"
 )
@@ -64,7 +66,7 @@ func TestAnswerFrameEncode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"chat_id", "conversation", "kbs", "message_id", "request", "request_id", "session_id", "tenant_ids", "token", "type"}
+	want := []string{"chat_id", "conversation", "kbs", "message_id", "request", "request_id", "session_id", "tenant_defaults", "tenant_ids", "token", "type"}
 	if got := sortedKeys(t, body); !reflect.DeepEqual(got, want) {
 		t.Errorf("answer keys %v\nwant %v", got, want)
 	}
@@ -257,5 +259,53 @@ func TestDecodeDrainingKinds(t *testing.T) {
 		if kind == "final" && string(a.Draining.Data) != "{\"answer\":\"<think>a&b</think>\u2028\"}" {
 			t.Errorf("draining data %s", a.Draining.Data)
 		}
+	}
+}
+
+// TestTenantDefaultsGolden pins the tenant_defaults frame value against the
+// golden the sidecar's test reads too (vision_sidecar/testdata/
+// answer_tenant_defaults.json, test_canonical_answer.TenantDefaultsTests):
+// the owner row's fourteen fork columns, a nil pointer as null.
+func TestTenantDefaultsGolden(t *testing.T) {
+	raw, err := os.ReadFile("../../vision_sidecar/testdata/answer_tenant_defaults.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var golden struct {
+		Owner          map[string]*string `json:"owner"`
+		TenantDefaults json.RawMessage    `json:"tenant_defaults"`
+	}
+	if err := json.Unmarshal(raw, &golden); err != nil {
+		t.Fatal(err)
+	}
+	text := func(key string) string {
+		if golden.Owner[key] == nil {
+			return ""
+		}
+		return *golden.Owner[key]
+	}
+	owner := &entity.UserTenant{LLMID: text("llm_id"), TenantLLMID: golden.Owner["tenant_llm_id"],
+		EmbdID: text("embd_id"), TenantEmbdID: golden.Owner["tenant_embd_id"],
+		ASRID: text("asr_id"), TenantASRID: golden.Owner["tenant_asr_id"],
+		Img2TxtID: text("img2txt_id"), TenantImg2TxtID: golden.Owner["tenant_img2txt_id"],
+		RerankID: text("rerank_id"), TenantRerankID: golden.Owner["tenant_rerank_id"],
+		TTSID: golden.Owner["tts_id"], TenantTTSID: golden.Owner["tenant_tts_id"],
+		OCRID: golden.Owner["ocr_id"], TenantOCRID: golden.Owner["tenant_ocr_id"]}
+	got, err := json.Marshal(TenantDefaultsOf("tenant-1", owner))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var want, have any
+	if err := json.Unmarshal(golden.TenantDefaults, &want); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(got, &have); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(have, want) {
+		t.Fatalf("tenant_defaults\n got %s\nwant %s", got, golden.TenantDefaults)
+	}
+	if len(golden.Owner) != 14 {
+		t.Fatalf("golden owner has %d columns, want the fork's 14", len(golden.Owner))
 	}
 }

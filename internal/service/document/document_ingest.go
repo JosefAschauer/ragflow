@@ -83,7 +83,7 @@ func (s *DocumentService) Ingest(ctx context.Context, userID string, req *Ingest
 	// refused before any document of the request changes.
 	if visionToggle != nil {
 		for _, vd := range validated {
-			if err := checkForkDocumentRow(ctx, vd.doc, "enable_vision_rag"); err != nil {
+			if _, err := checkForkDocumentRow(ctx, vd.doc, "enable_vision_rag"); err != nil {
 				return common.CodeDataError, err
 			}
 		}
@@ -193,7 +193,7 @@ func (s *DocumentService) Ingest(ctx context.Context, userID string, req *Ingest
 		if run == string(entity.TaskStatusCancel) {
 			if err = s.CancelDocParse(ctx, doc); err != nil {
 				common.Error(fmt.Sprintf("go side, start to process %s, run is cancel", doc.ID), err)
-				if errors.Is(err, errParseNotRunning) {
+				if errors.Is(err, ErrParseNotRunning) {
 					// Mirror the Python /documents/ingest endpoint's message.
 					return common.CodeDataError, errors.New("Cannot cancel a task that is not in RUNNING status")
 				}
@@ -216,9 +216,14 @@ func (s *DocumentService) Ingest(ctx context.Context, userID string, req *Ingest
 		// Delete-only: user asked to remove prior parse results without
 		// starting a new parse. RUNNING already continued above. The results
 		// go first, so a refused clear (rebase invariant L24) leaves the
-		// document as it was.
+		// document as it was. The clear is serialized with StartParseDocuments
+		// so a concurrent parse cannot reuse the task while its old cache
+		// state is being removed.
 		if req.Delete {
-			if err := s.clearDocumentParseResults(ctx, doc, kb.TenantID); err != nil {
+			unlock := lockDocumentParse(doc.ID)
+			err := s.clearDocumentParseResults(ctx, doc, kb.TenantID, taskTerminalMessageParseResultsDeleted)
+			unlock()
+			if err != nil {
 				return common.CodeExceptionError, err
 			}
 		}

@@ -89,14 +89,13 @@ func TestObjectSizeS3Storage(t *testing.T) {
 func TestObjectSizeOSSStorage(t *testing.T) {
 	for _, test := range s3SizeCases {
 		var url string
-		client := newS3TestStorage("us-east-1", func(req *http.Request) (*http.Response, error) {
+		storage := newOSSTestStorage(func(req *http.Request) (*http.Response, error) {
 			if req.Method != http.MethodHead {
 				t.Fatalf("%s: unexpected request %s %s", test.name, req.Method, req.URL)
 			}
 			url = req.URL.Path
 			return test.answer(req), nil
-		}).client
-		storage := &OSSStorage{client: client, bucket: "physical", prefixPath: "pre"}
+		}, "physical", "pre")
 		size, exists, err := storage.ObjectSize(t.Context(), "kb01", "doc/file.pdf")
 		checkObjectSize(t, test, size, exists, err)
 		if url != "/physical/pre/doc/file.pdf" {

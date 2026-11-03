@@ -1,11 +1,13 @@
 package forkanswer
 
 import (
+	"context"
 	"encoding/json"
 	"strconv"
 	"time"
 
 	"ragflow/internal/common"
+	"ragflow/internal/entity"
 	"ragflow/internal/forkquery"
 	"ragflow/internal/forkquery/route"
 )
@@ -179,6 +181,9 @@ var _ Delegations = (*forkquery.Registry)(nil)
 type Service struct {
 	Answerer    Answerer
 	Delegations Delegations
+	// TenantDefaults reads a tenant's default models for the frame's
+	// tenant_defaults (dao.TenantDefaultModels).
+	TenantDefaults func(ctx context.Context, tenantID string) (*entity.UserTenant, error)
 	// Timeout is the outer cap of a turn until its bound or draining frame
 	// (inv-199a): a stream turn's bound frame replaces it by the fork's
 	// silence bound, a draining frame by DrainTimeout.

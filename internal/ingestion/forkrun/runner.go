@@ -109,6 +109,8 @@ type VisionAttempt struct {
 // Store is the durable state the runner owns in SQL and object storage.
 type Store interface {
 	Profile(ctx context.Context, kbID string) (*entity.ForkDatasetProfile, error)
+	// TenantDefaults is the tenant's default models (dao.TenantDefaultModels).
+	TenantDefaults(ctx context.Context, tenantID string) (*entity.UserTenant, error)
 	DocumentConfig(ctx context.Context, docID string) (*entity.ForkDocumentConfig, error)
 	// Ledger returns the document's existing range rows (a prior fork run).
 	Ledger(ctx context.Context, docID string) ([]*entity.Task, error)
@@ -204,6 +206,9 @@ type Input struct {
 	Doc    *entity.Document
 	KB     *entity.Knowledgebase
 	Tenant *entity.Tenant
+	// Defaults is the tenant's default models, its owner membership (the
+	// run's entry reads it through the Store).
+	Defaults *entity.UserTenant
 }
 
 // Output is what the run contributes to upstream's PipelineResult.
@@ -237,6 +242,9 @@ func (r *Runner) Run(ctx context.Context, in Input, progress Progress) (*Output,
 	}
 	if profile == nil || profile.Profile != entity.ForkProfileV1 {
 		return nil, errors.New("fork profile: dataset has no fork profile")
+	}
+	if in.Defaults, err = r.Store.TenantDefaults(ctx, in.Tenant.ID); err != nil {
+		return nil, fmt.Errorf("fork profile: tenant default models: %w", err)
 	}
 	scope := visioncanonical.Scope{TenantID: in.Tenant.ID, KBID: kb.ID, DocID: doc.ID, Generation: *in.Task.PipelineLogID}
 
@@ -273,7 +281,7 @@ func (r *Runner) Run(ctx context.Context, in Input, progress Progress) (*Output,
 		if err := r.runOnlyChecks(plan, doc.Type); err != nil {
 			return nil, err
 		}
-		if models, err = admitModels(ctx, r.Models, r.ChatMode, r.ChatStubURL, scope.TenantID, kb, in.Tenant.LLMID,
+		if models, err = admitModels(ctx, r.Models, r.ChatMode, r.ChatStubURL, scope.TenantID, kb, in.Defaults.LLMID,
 			modelNeeds{vision: plan.Vision, settings: plan.VisionSettings, toc: plan.TOC}); err != nil {
 			return nil, err
 		}
@@ -673,8 +681,8 @@ func planRecords(in Input, parserConfig, kbParserConfig map[string]any) (docJSON
 		"parser_id": forkParserID(in), "parser_config": parserConfig, "size": in.Doc.Size, "location": stringValue(in.Doc.Location)}
 	chunking := map[string]any{"id": in.Doc.ID, "kb_id": in.KB.ID, "parser_id": forkParserID(in), "parser_config": parserConfig,
 		"size": in.Doc.Size, "content_hash": stringValue(in.Doc.ContentHash), "language": stringValue(in.KB.Language),
-		"embd_id": in.KB.EmbdID, "tenant_id": in.Tenant.ID, "img2txt_id": in.Tenant.Img2TxtID,
-		"asr_id": in.Tenant.ASRID, "llm_id": in.Tenant.LLMID}
+		"embd_id": in.KB.EmbdID, "tenant_id": in.Tenant.ID, "img2txt_id": in.Defaults.Img2TxtID,
+		"asr_id": in.Defaults.ASRID, "llm_id": in.Defaults.LLMID}
 	docJSON, _ = json.Marshal(doc)
 	kbJSON, _ = json.Marshal(kbParserConfig)
 	chunkingJSON, _ = json.Marshal(chunking)
@@ -696,9 +704,9 @@ func forkTask(in Input, scope visioncanonical.Scope, src visioncanonical.Source,
 	return map[string]any{"id": taskID, "doc_id": in.Doc.ID, "kb_id": in.KB.ID, "tenant_id": in.Tenant.ID,
 		"generation": scope.Generation, "name": src.Name, "type": in.Doc.Type, "size": size,
 		"location": stringValue(in.Doc.Location), "parser_id": forkParserID(in), "from_page": rng.FromPage,
-		"to_page": rng.ToPage, "language": stringValue(in.KB.Language), "pagerank": in.KB.Pagerank, "llm_id": in.Tenant.LLMID,
-		"embd_id": in.KB.EmbdID, "tenant_embd_id": stringValue(in.KB.TenantEmbdID), "tenant_llm_id": stringValue(in.Tenant.TenantLLMID),
-		"img2txt_id": in.Tenant.Img2TxtID, "asr_id": in.Tenant.ASRID,
+		"to_page": rng.ToPage, "language": stringValue(in.KB.Language), "pagerank": in.KB.Pagerank, "llm_id": in.Defaults.LLMID,
+		"embd_id": in.KB.EmbdID, "tenant_embd_id": stringValue(in.KB.TenantEmbdID), "tenant_llm_id": stringValue(in.Defaults.TenantLLMID),
+		"img2txt_id": in.Defaults.Img2TxtID, "asr_id": in.Defaults.ASRID,
 		"parser_config": parserConfig, "kb_parser_config": kbParserConfig}
 }
 

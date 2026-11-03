@@ -376,6 +376,40 @@ func TestIngestionTaskDAOCountActiveByDatasetID(t *testing.T) {
 	}
 }
 
+func TestIngestionTaskDAODeleteIfTerminalRequiresMatchingTerminalTask(t *testing.T) {
+	db := setupTaskTestDB(t)
+	for _, task := range []*entity.IngestionTask{
+		{ID: "task-terminal", UserID: "user-1", DocumentID: "doc-terminal", DatasetID: "kb-1", Status: common.COMPLETED},
+		{ID: "task-running", UserID: "user-1", DocumentID: "doc-running", DatasetID: "kb-1", Status: common.RUNNING},
+		{ID: "task-queued", UserID: "user-1", DocumentID: "doc-queued", DatasetID: "kb-1", Status: common.SCHEDULED},
+	} {
+		if err := db.Create(task).Error; err != nil {
+			t.Fatalf("create task %s: %v", task.ID, err)
+		}
+	}
+
+	taskDAO := NewIngestionTaskDAO()
+	deleted, err := taskDAO.DeleteIfTerminal(t.Context(), db, "task-terminal")
+	if err != nil {
+		t.Fatalf("delete terminal task: %v", err)
+	}
+	if deleted != 1 {
+		t.Fatalf("deleted terminal rows = %d, want 1", deleted)
+	}
+	for _, taskID := range []string{"task-running", "task-queued"} {
+		deleted, err := taskDAO.DeleteIfTerminal(t.Context(), db, taskID)
+		if err != nil {
+			t.Fatalf("delete %s: %v", taskID, err)
+		}
+		if deleted != 0 {
+			t.Fatalf("deleted %s rows = %d, want 0", taskID, deleted)
+		}
+		if _, err := taskDAO.GetByID(t.Context(), db, taskID); err != nil {
+			t.Fatalf("%s was removed despite non-terminal status: %v", taskID, err)
+		}
+	}
+}
+
 func TestIngestionTaskDAOCountActiveByDatasetIDUsesLatestTask(t *testing.T) {
 	db := setupTaskTestDB(t)
 	if err := db.Exec("DROP INDEX idx_ingestion_task_document_id").Error; err != nil {

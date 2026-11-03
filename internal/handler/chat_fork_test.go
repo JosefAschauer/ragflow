@@ -93,7 +93,7 @@ func TestChatCompletionsForkRefusalAnswersCode102(t *testing.T) {
 	db := forkHandlerDB(t)
 	svc := service.NewChatSessionService()
 	answerer := &stubAnswerer{}
-	svc.SetForkAnswer(forkanswer.Service{Answerer: answerer, Delegations: &stubDelegations{}, Timeout: time.Minute})
+	svc.SetForkAnswer(forkanswer.Service{TenantDefaults: ownerDefaults, Answerer: answerer, Delegations: &stubDelegations{}, Timeout: time.Minute})
 	h := NewChatSessionHandler(svc, nil)
 
 	recorder := postChatCompletions(t, h, `{"chat_id":"dialog-fork","question":"x","messages":[{"role":"user","content":"hi"}],"stream":false}`)
@@ -162,7 +162,7 @@ func TestChatCompletionsForkRouteBodies(t *testing.T) {
 	forkHandlerDB(t)
 	body := `{"chat_id":"dialog-fork","messages":[{"role":"user","content":"hi"}],"stream":false}`
 	svc := service.NewChatSessionService()
-	svc.SetForkAnswer(forkanswer.Service{Answerer: &scriptedAnswerer{terminal: &forkanswer.Terminal{Type: "final",
+	svc.SetForkAnswer(forkanswer.Service{TenantDefaults: ownerDefaults, Answerer: &scriptedAnswerer{terminal: &forkanswer.Terminal{Type: "final",
 		Data: json.RawMessage(`{"answer":"<think>t</think> ü & 9007199254740993","reference":{"chunks":[]}}`)}},
 		Delegations: &stubDelegations{}, Timeout: time.Minute})
 	recorder := postChatCompletions(t, NewChatSessionHandler(svc, nil), body)
@@ -173,11 +173,17 @@ func TestChatCompletionsForkRouteBodies(t *testing.T) {
 
 	status := 401
 	svc = service.NewChatSessionService()
-	svc.SetForkAnswer(forkanswer.Service{Answerer: &scriptedAnswerer{terminal: &forkanswer.Terminal{Type: "error", Phase: "generate",
+	svc.SetForkAnswer(forkanswer.Service{TenantDefaults: ownerDefaults, Answerer: &scriptedAnswerer{terminal: &forkanswer.Terminal{Type: "error", Phase: "generate",
 		Data: json.RawMessage(`{"code":401,"message":"Unauthorized","data":null}`), HTTPStatus: &status}},
 		Delegations: &stubDelegations{}, Timeout: time.Minute})
 	recorder = postChatCompletions(t, NewChatSessionHandler(svc, nil), body)
 	if recorder.Code != 401 || recorder.Body.String() != `{"code":401,"message":"Unauthorized","data":null}` {
 		t.Errorf("route error: %d %q", recorder.Code, recorder.Body.String())
 	}
+}
+
+// ownerDefaults is the frame's tenant-defaults reader over a tenant whose
+// owner row sets no default model.
+func ownerDefaults(_ context.Context, tenantID string) (*entity.UserTenant, error) {
+	return &entity.UserTenant{TenantID: tenantID, Role: "owner"}, nil
 }

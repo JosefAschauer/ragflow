@@ -508,6 +508,13 @@ func TestUpdateForkDatasetNullClearsTheColumn(t *testing.T) {
 func TestForkMetadataConfigRoutesAreRefused(t *testing.T) {
 	svc, db := forkUpdateFixture(t, `{"chunk_token_num":128}`, 0)
 	svc.tenantDAO = dao.NewTenantDAO()
+	// rc3 reads the dataset's tenant before the refusal (upstream checks first).
+	if err := db.AutoMigrate(&entity.Tenant{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Where("id = ?", "tenant-1").FirstOrCreate(&entity.Tenant{ID: "tenant-1"}).Error; err != nil {
+		t.Fatal(err)
+	}
 	name := "d.pdf"
 	if err := db.Create(&entity.Document{ID: "doc-f", KbID: "kb-f", ParserID: "general", Name: &name, Type: "pdf",
 		Suffix: "pdf", CreatedBy: "tenant-1", ParserConfig: entity.JSONMap{"a": 1}}).Error; err != nil {
