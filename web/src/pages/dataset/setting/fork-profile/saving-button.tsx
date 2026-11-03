@@ -1,9 +1,12 @@
 import { ButtonLoading } from '@/components/ui/button';
 import { ParseType } from '@/constants/knowledge';
 import { useUpdateKnowledge } from '@/hooks/use-knowledge-request';
+import { isEqual } from 'lodash';
+import { useState } from 'react';
 import { useFormContext } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router';
+import { ApplyParserConfigDialog } from '../apply-parser-config-dialog';
 import { buildDatasetUpdateRequestBody } from './request-body';
 
 /**
@@ -25,28 +28,65 @@ export function forkSettingsSaveBody(originalValues: Record<string, any>) {
   return buildDatasetUpdateRequestBody(values);
 }
 
-export function SavingButton() {
+/**
+ * Whether a save changes the dataset's chunk method or parser config: both
+ * sides go through the save transform, so only a change that reaches the
+ * request body counts.
+ */
+export function forkParserSettingsChanged(
+  saved: Record<string, any> | undefined,
+  submitted: Record<string, any>,
+) {
+  if (!saved) {
+    return false;
+  }
+  const [before, after] = [saved, submitted].map(forkSettingsSaveBody);
+  return (
+    (before.chunk_method || '') !== (after.chunk_method || '') ||
+    !isEqual(before.parser_config, after.parser_config)
+  );
+}
+
+export function SavingButton({ documentCount }: { documentCount?: number }) {
   const { saveKnowledgeConfiguration, loading: submitLoading } =
     useUpdateKnowledge();
   const form = useFormContext();
   const { id: kb_id } = useParams();
   const { t } = useTranslation();
+  const [applyOpen, setApplyOpen] = useState(false);
 
   return (
-    <ButtonLoading
-      loading={submitLoading}
-      data-testid="ds-settings-page-save-btn"
-      type="button"
-      onClick={() => {
-        void form.handleSubmit(async (values) => {
-          await saveKnowledgeConfiguration({
-            kb_id,
-            ...forkSettingsSaveBody(values),
-          });
-        })();
-      }}
-    >
-      {t('knowledgeConfiguration.save')}
-    </ButtonLoading>
+    <>
+      <ButtonLoading
+        loading={submitLoading}
+        data-testid="ds-settings-page-save-btn"
+        type="button"
+        onClick={() => {
+          void form.handleSubmit(async (values) => {
+            const changed = forkParserSettingsChanged(
+              form.formState?.defaultValues,
+              values,
+            );
+            const result = await saveKnowledgeConfiguration({
+              kb_id,
+              ...forkSettingsSaveBody(values),
+            });
+            if (result?.code === 0 && changed && (documentCount ?? 0) > 0) {
+              setApplyOpen(true);
+            }
+          })();
+        }}
+      >
+        {t('knowledgeConfiguration.save')}
+      </ButtonLoading>
+      {kb_id && (
+        <ApplyParserConfigDialog
+          datasetId={kb_id}
+          open={applyOpen}
+          onOpenChange={setApplyOpen}
+          variant="fork"
+        />
+      )}
+    </>
   );
 }

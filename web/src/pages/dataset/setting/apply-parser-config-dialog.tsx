@@ -7,16 +7,21 @@ type ApplyParserConfigDialogProps = {
   datasetId: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  // fork: a fork-profile dataset, whose apply keeps table-column and vision
+  // settings and skips parsed files it would reset.
+  variant?: 'upstream' | 'fork';
 };
 
 export function ApplyParserConfigDialog({
   datasetId,
   open,
   onOpenChange,
+  variant = 'upstream',
 }: ApplyParserConfigDialogProps) {
   const { t } = useTranslation();
   const { mutateAsync, isPending, error, reset } =
     useApplyDatasetParserConfig(datasetId);
+  const fork = variant === 'fork';
 
   const handleCancel = () => {
     if (isPending) {
@@ -31,8 +36,15 @@ export function ApplyParserConfigDialog({
       return;
     }
     try {
-      await mutateAsync();
-      message.success(t('knowledgeConfiguration.parserSettingsApplied'));
+      const result = await mutateAsync();
+      const skipped = result?.reparse_required_documents ?? 0;
+      message.success(
+        fork && skipped > 0
+          ? t('knowledgeConfiguration.forkParserSettingsAppliedSkipped', {
+              count: skipped,
+            })
+          : t('knowledgeConfiguration.parserSettingsApplied'),
+      );
       onOpenChange(false);
     } catch {
       // Keep the dialog open so Yes can retry the operation.
@@ -44,7 +56,11 @@ export function ApplyParserConfigDialog({
       open={open}
       title={t('knowledgeConfiguration.applyParserSettingsTitle')}
       content={{
-        title: t('knowledgeConfiguration.parserSettingsChangeWarning'),
+        title: t(
+          fork
+            ? 'knowledgeConfiguration.forkParserSettingsChangeWarning'
+            : 'knowledgeConfiguration.parserSettingsChangeWarning',
+        ),
         node: error ? (
           <p role="alert" className="text-state-error text-sm">
             {t('knowledgeConfiguration.parserSettingsApplyFailed')}{' '}

@@ -2,7 +2,6 @@ package document
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"reflect"
 	"strings"
@@ -45,7 +44,7 @@ func TestApplyDatasetParserConfigReplacesSettingsAndPreservesContent(t *testing.
 	if err != nil || code != common.CodeSuccess {
 		t.Fatalf("apply: code=%d err=%v", code, err)
 	}
-	if result.TotalDocuments != 205 || result.UpdatedDocuments != 205 || result.UnchangedDocuments != 0 {
+	if result.TotalDocuments != 205 || result.UpdatedDocuments != 205 || result.UnchangedDocuments != 0 || result.ReparseRequiredDocuments != 0 {
 		t.Fatalf("unexpected counts: %+v", result)
 	}
 	var docs []entity.Document
@@ -231,11 +230,10 @@ func TestApplyDatasetParserConfigCopiesPipelineVersion(t *testing.T) {
 	}
 }
 
-// TestApplyDatasetParserConfigRefusesForkDatasets pins D15 §12.2's temporary
-// refusal: a fork-profile dataset's documents keep their parser columns and
-// their fork rows (L31) until the support slice lands. Mutation: without the
-// guard the documents take the dataset's parser_id.
-func TestApplyDatasetParserConfigRefusesForkDatasets(t *testing.T) {
+// TestApplyDatasetParserConfigForkLeavesUpstreamColumns pins the fork
+// branch's reach: the fork row is the document's config (L31), so the
+// upstream pipeline columns and document.parser_config stay as they are.
+func TestApplyDatasetParserConfigForkLeavesUpstreamColumns(t *testing.T) {
 	db := setupConcurrentServiceTestDB(t)
 	pushServiceDB(t, db)
 	insertTestKB(t, "kb-1", "tenant-1", 1, 0, 0)
@@ -245,6 +243,12 @@ func TestApplyDatasetParserConfigRefusesForkDatasets(t *testing.T) {
 		t.Fatal(err)
 	}
 	insertNamedTestDoc(t, "doc-1", "kb-1", "report.txt", 0, 0)
+	if err := db.Model(&entity.Document{}).Where("id = ?", "doc-1").Updates(map[string]any{
+		"parser_id": "general", "pipeline_version_id": "old-version",
+		"parser_config": entity.JSONMap{"FileOnly:Old": map[string]any{"value": "keep"}},
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
 	for _, row := range []any{
 		&entity.ForkDatasetProfile{KbID: "kb-1", Profile: entity.ForkProfileV1},
 		&entity.ForkDocumentConfig{DocID: "doc-1", KbID: "kb-1", ParserConfig: entity.JSONMap{"layout_recognize": "Docling"}},
@@ -253,23 +257,22 @@ func TestApplyDatasetParserConfigRefusesForkDatasets(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	snapshot := func() string {
+	upstream := func() string {
 		var doc entity.Document
-		var config entity.ForkDocumentConfig
 		if err := db.Where("id = ?", "doc-1").Take(&doc).Error; err != nil {
 			t.Fatal(err)
 		}
-		if err := db.Where("doc_id = ?", "doc-1").Take(&config).Error; err != nil {
-			t.Fatal(err)
-		}
-		return fmt.Sprint(doc.ParserID, doc.PipelineID, doc.PipelineVersionID, doc.ParserConfig, config.ParserConfig)
+		return fmt.Sprint(doc.ParserID, doc.PipelineID, *doc.PipelineVersionID, doc.ParserConfig)
 	}
-	before := snapshot()
-	_, code, err := testDocumentService(t).ApplyDatasetParserConfig(documentTestContext(t.Context()), "user-1", "kb-1")
-	if code != common.CodeDataError || !errors.Is(err, dao.ErrForkDocumentPatch) {
-		t.Fatalf("apply on a fork dataset = %v, %v; want the named refusal", code, err)
+	before := upstream()
+	result, code, err := testDocumentService(t).ApplyDatasetParserConfig(documentTestContext(t.Context()), "user-1", "kb-1")
+	if err != nil || code != common.CodeSuccess || result.UpdatedDocuments != 1 {
+		t.Fatalf("apply on a fork dataset = %+v, %v, %v", result, code, err)
 	}
-	if after := snapshot(); after != before {
-		t.Fatalf("fork documents changed:\nbefore %s\nafter  %s", before, after)
+	if after := upstream(); after != before {
+		t.Fatalf("upstream columns changed:\nbefore %s\nafter  %s", before, after)
+	}
+	if text, _ := forkRowText(t, "doc-1"); text != "{}" {
+		t.Fatalf("fork row = %s; want the (empty) profile snapshot", text)
 	}
 }

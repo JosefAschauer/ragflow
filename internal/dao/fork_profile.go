@@ -192,6 +192,16 @@ func (ForkProfileDAO) ProfileConfig(ctx context.Context, db *gorm.DB, kbID strin
 	return row.Profile, config, true, nil
 }
 
+// LockProfileConfig is ProfileConfig with the profile row held FOR UPDATE on
+// tx (rebase invariant L18: after the document and knowledgebase rows).
+func (ForkProfileDAO) LockProfileConfig(ctx context.Context, tx *gorm.DB, kbID string) (config map[string]any, found bool, err error) {
+	row, config, err := readProfileConfig(ctx, tx, kbID, true)
+	if err != nil || row == nil {
+		return nil, false, err
+	}
+	return config, true, nil
+}
+
 // ProfileConfig is one dataset's profile marker and fork config.
 type ProfileConfig struct {
 	Profile string

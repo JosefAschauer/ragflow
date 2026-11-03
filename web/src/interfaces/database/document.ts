@@ -6,6 +6,9 @@ export interface IApplyDatasetParserConfigResult {
   total_documents: number;
   updated_documents: number;
   unchanged_documents: number;
+  // Fork-profile datasets: parsed files whose settings were kept because
+  // applying them would reset the file (0 on other datasets).
+  reparse_required_documents: number;
 }
 
 export interface IDocumentInfo {

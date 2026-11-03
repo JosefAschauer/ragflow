@@ -885,6 +885,10 @@ Example: A 1 KB message with 1024-dim embedding uses ~9 KB. The 5 MB default lim
         'Parser settings applied. Re-parse files manually to update their content.',
       parserSettingsApplyFailed:
         'Dataset settings saved, but existing files were not updated. Choose “Yes” to retry.',
+      forkParserSettingsChangeWarning:
+        'Updated parser settings apply only to newly uploaded files by default. Choose “Yes” to replace the settings of the existing files in this dataset with the dataset’s, except each file’s table-column and vision settings. Parsed files whose chunk method, OCR override or template groups would change are skipped, because changing those resets the file. Applying starts no parsing or enrichment; re-parse files manually to update their content. Choose “No” to keep existing files’ settings unchanged.',
+      forkParserSettingsAppliedSkipped:
+        'Parser settings applied. {{count}} parsed files keep their settings because applying them would reset the file; changing them per file resets the file. Re-parse files manually to update their content.',
       noConfigChunkerHint:
         'The built-in {{name}} parser handles chunking automatically, so no additional configuration is required.',
       titleDescription:

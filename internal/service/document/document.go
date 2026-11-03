@@ -29,6 +29,8 @@ import (
 	"ragflow/internal/engine"
 	"ragflow/internal/ingestion/forkrun"
 	"ragflow/internal/ingestion/knowledge_compile"
+
+	"gorm.io/gorm"
 )
 
 // DocumentService document service
@@ -46,6 +48,9 @@ type DocumentService struct {
 	api4ConvDAO         *dao.API4ConversationDAO
 	purgeTaskState      func(context.Context, string) error
 	metadataLock        metadataLockFunc // nil: Kvrocks lock
+	// afterForkApplyPreflight runs inside the fork apply's transaction
+	// between its fork-row preflight and its row writes (tests only).
+	afterForkApplyPreflight func(tx *gorm.DB)
 }
 
 // NewDocumentService create document service
