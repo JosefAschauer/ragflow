@@ -466,6 +466,32 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     parent read and both rewrites; `ESConnection.insert` answers an error, not `[]`, after all attempts timed out.
     Visible effect on Qdrant: a skill run now ends -1 "store refused N of N rows" instead of a false "built", until
     (b) makes skill rows storable. (b) and (c) stay open. Found while doing it: RC-53..RC-56.
+  - **(b) fixed in the fork (2026-11-03), not deployed:** invariant 228, design
+    `audits/prodbug_round4_20261025/design_RC12b.md`, enumeration `enum_RC12b.md` (Codex gpt-6-astra: enumeration
+    r1 REVISE; plan r1 REVISE, r2 PROCEED; code r1 SHIP WITH FIXES, r2 SHIP WITH FIXES with one recorded gap, RC-89).
+    - Closed set (now `rag/utils/vectorless_rows.py`): kg `community_report`; compile `skill`, `skill_all`,
+      `wiki_refine_failure`, `wiki_doc_page_source`, `wiki_plan_group`, `wiki_map_extract`, `wiki_reduce_result`,
+      `wiki_compilation_plan`, `wiki_mode_meta`, `wiki_entity`, `wiki_relation`, `raptor_graph`,
+      `wiki_commit_content`. The writers write `available_int` 0. These rows get an empty `text_lexical` vector, so
+      they add nothing to Qdrant's IDF statistics.
+    - Operator decision: the wiki graph rows stay vector-less at 0. They leave ES chat full-text; their reader is a
+      filter + payload text match.
+    - The five delete-then-insert writers (refine failure, reduce, plan, page graph buckets, RAPTOR graph) and both
+      tracking writers (doc page source, plan group) go through `replace_rows`: list, insert, check the answer,
+      sweep stale ids.
+    - The other wiki writers handle a refused write like an exception.
+    - `_wiki_refine_page` no longer updates by a bare slug. Before, that rewrote the failure marker into a duplicate
+      page; live on ES.
+    - `wiki_refine_failure` is in reset/clear.
+    - `switch_chunks`/`update_chunk` refuse ids that are not chunks of the document.
+    - Correction to triage r5: invariant 58 does not keep compiled rows out of chat; it covers only the
+      visual-graph universe.
+    - **Production steps:** restart (API + executors) and a web build; no data step (Qdrant holds none of these
+      rows).
+    - **Lab:** re-vendor `vectorless_rows.py`, `doc_store_replace.py`, `text_lexical.py`, `qdrant_conn.py`, the
+      skill, wiki and RAPTOR writers, `chunk_api.py`, `dataset_api_service.py`, `file_commit_service.py`, plus
+      `web/src/pages/dataset/compilation/utils/skill-tree.ts`.
+    - (c) stays open.
 - **RC-13 (verified by review, 2026-10-16; pre-existing in the fork):** dataflow rows can reach Qdrant without a dense
   vector and fail their whole insert batch with `missing_dense_vector`. `rag/flow/tokenizer/tokenizer.py:87` (fork) skips
   embedding when its text field is empty or table-tags only, while `dataflow_service.py:145` and `task_executor.py:2322`
@@ -1725,6 +1751,13 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   overwrites the other on Qdrant/ES; Infinity holds both; `delete_skill` by `skill_kwd` removes both.
   - **Solution:** derive the id (and `skill_kwd`) from the full path, with a migration of stored rows, together with
     RC-12 (b) since skill rows are not stored on Qdrant today.
+  - **Fixed in the fork (2026-11-03, invariant 228, with RC-12 (b)), not deployed:** `assign_skill_folders` gives
+    every node its full path as `folder_name`/`skill_kwd`/id. The md `name` and the web tree label show the last
+    segment. Routes are already `<path:skill_kwd>`.
+    - No migration: the next skill run writes the new ids and the invariant-213 sweep removes the old flat rows on
+      ES/Infinity. Qdrant held none.
+    - Lab: the Go server's skill routes are single-segment and query other field names; it does not serve Python
+      skill rows today (RC-83).
 - **RC-56 (observed 2026-11-01 in the fork; tests only):** `test/testcases/test_http_api/test_chat_assistant_management/test_chat_sdk_routes_unit.py`
   cannot pass at HEAD: all 17 tests fail on import under `--noconftest` (the quart stub lacks `g`, then `api.apps`
   lacks `AUTH_API`, possibly more), and without `--noconftest` the directory conftest exits on a missing
@@ -1983,6 +2016,32 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   `web/src/pages/next-chats/hooks/use-create-chat.ts:39`, and no `.tsx` references it. Only the API sets it. The lab
   is the same (`internal/service/chat_fork.go:380` honours it, and rc3 removed even the declaration). **Solution:**
   expose it in the chat settings, or drop the flag.
+- **RC-86 (code-read 2026-11-03, RC-12 (b) enumeration; ES/Infinity/other stores; pre-existing):**
+  `_replace_community_reports` (`rag/graphrag/general/index.py:1971-1975`) raises `GraphRAGExtractionError` on
+  every store except Qdrant ("requires the Qdrant scroll/filter contract"). GraphRAG community extraction therefore
+  cannot finish on ES/Infinity deployments. Production (Qdrant) is not affected. **Solution:** replace the reports
+  through `rag/utils/doc_store_replace.replace_rows` (adapter-neutral, invariant 228) instead of the Qdrant-only
+  `must_not` delete.
+- **RC-87 (code-read 2026-11-03, RC-12 (b) enumeration; wiki; pre-existing):** `wiki_reduce_from_extracts`
+  (`rag/advanced_rag/knowlege_compile/wiki.py`) has no production caller; it is only imported in `__init__.py`. The
+  reader `_wiki_load_reduce_result` is live through `wiki_plan_from_reduction` (`runner.py:734`), so the synthesis
+  phase reads a REDUCE result nothing writes. **Solution:** decide whether synthesis must run REDUCE first (wire it)
+  or read MAP extracts directly (drop the reader); needs a trace of the synthesis template path.
+- **RC-88 (code-read 2026-11-03, RC-12 (b) enumeration; dataset navigation; pre-existing):** `dataset_nav` rows
+  (kg `entity`, `rag/advanced_rag/knowlege_compile/dataset_nav.py:459-515`) get a vector only when the embedding is
+  non-empty. `_store_upsert` (`:358`) ignores the error list, so on Qdrant a row without an embedding is refused
+  silently. Not closed-set material, because it is content. **Solution:** check the answer and fail or skip the row
+  loudly; embed every row.
+- **RC-89 (code review r2 of invariant 228, 2026-11-03; OpenSearch; regression recorded by operator decision):**
+  OpenSearch `search` pages with plain `from/size` and has no `search_after` fallback (`rag/utils/opensearch_conn.py`
+  ~452). `rag/utils/doc_store_replace.list_row_ids` (invariant 228) and the invariant-213 skill sweep
+  (`_list_skill_row_ids`) therefore fail past the 10,000-result window. Replacing a wiki graph bucket of 10k+ rows
+  raises, logs and keeps the old graph (no loss); before invariant 228, delete-then-insert worked there. Qdrant, ES
+  and Infinity are not affected. **Solution:** port ES's `_search_with_search_after` to the OpenSearch adapter.
+- **RC-90 (code-read 2026-11-03, RC-12 (b) enumeration; Qdrant; pre-existing; cosmetic):** Qdrant `get_fields`
+  stringifies scalar values other than `available_int` (`rag/utils/qdrant_conn.py` ~1966-1969). So `delete_skill`'s
+  parent rewrite stores `depth_int` back as a string. **Solution:** keep numeric types for `_int`/`_flt` fields in
+  `get_fields`, after checking its other callers.
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
