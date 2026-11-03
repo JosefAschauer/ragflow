@@ -375,7 +375,7 @@ func addTenantForAdmin(tx *gorm.DB, userID, nickname, email string) (adminRowsAd
 	err := tx.Where("id = ?", userID).Take(&tenant).Error
 	switch {
 	case errors.Is(err, gorm.ErrRecordNotFound):
-		if err := tx.Create(newOwnerTenant(userID, nickname)).Error; err != nil {
+		if err := createOwnerTenant(tx.Statement.Context, tx, userID, nickname); err != nil {
 			return added, err
 		}
 		added.tenant = true
@@ -389,14 +389,14 @@ func addTenantForAdmin(tx *gorm.DB, userID, nickname, email string) (adminRowsAd
 	}
 	if len(memberships) == 0 {
 		status := "1"
-		userTenant := &entity.UserTenant{
+		userTenant := withConfiguredDefaultModels(&entity.UserTenant{
 			ID:        common.GenerateToken(),
 			TenantID:  userID,
 			UserID:    userID,
 			InvitedBy: userID,
 			Role:      "owner",
 			Status:    &status,
-		}
+		})
 		if err := tx.Create(userTenant).Error; err != nil {
 			return added, err
 		}

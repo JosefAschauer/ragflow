@@ -224,17 +224,21 @@ func (d *DatasetService) CreateForkDataset(ctx context.Context, tenantID string,
 	if err != nil || tenant == nil {
 		return nil, forkRefusal(common.CodeDataError, "Tenant not found.")
 	}
+	defaults, err := dao.TenantDefaultModels(ctx, dao.DB, tenantID)
+	if err != nil {
+		return nil, err
+	}
 	forkParserID := forkString(req["parser_id"])
 	if forkParserID == "" {
 		forkParserID = string(entity.ParserTypeNaive)
 	}
 	requested, _ := req["parser_config"].(map[string]any)
-	forkConfig, err := forksettings.DatasetParserConfig(forkParserID, requested, tenant.LLMID, forksettings.ProductionEnv())
+	forkConfig, err := forksettings.DatasetParserConfig(forkParserID, requested, defaults.LLMID, forksettings.ProductionEnv())
 	if err != nil {
 		return nil, forkConfigError(err, forkParserID)
 	}
 
-	embdID, tenantEmbdID := tenant.EmbdID, ptrStringValue(tenant.TenantEmbdID)
+	embdID, tenantEmbdID := defaults.EmbdID, ptrStringValue(defaults.TenantEmbdID)
 	if requestedEmbd := forkString(req["embd_id"]); requestedEmbd != "" {
 		if refusal := d.forkEmbeddingAvailability(ctx, tenantID, requestedEmbd); refusal != nil {
 			return nil, refusal
@@ -267,6 +271,10 @@ func (d *DatasetService) CreateForkDataset(ctx context.Context, tenantID string,
 	if err != nil {
 		return nil, err
 	}
+	upstreamConfig, err := UpstreamParserConfig(ctx, parserID, nil, nil, map[string]interface{}{}, defaults.LLMID)
+	if err != nil {
+		return nil, err
+	}
 	status := string(entity.StatusValid)
 	kb := &entity.Knowledgebase{
 		ID:           common.GenerateToken(),
@@ -274,7 +282,7 @@ func (d *DatasetService) CreateForkDataset(ctx context.Context, tenantID string,
 		TenantID:     tenantID,
 		CreatedBy:    tenantID,
 		ParserID:     parserID,
-		ParserConfig: UpstreamParserConfig(ctx, parserID, nil, map[string]interface{}{}, tenant.LLMID),
+		ParserConfig: upstreamConfig,
 		Permission:   forkString(req["permission"]),
 		EmbdID:       embdID,
 		TenantEmbdID: stringPtrIfNotEmpty(tenantEmbdID),
@@ -357,7 +365,7 @@ func forkExtColumns(req map[string]any) (map[string]any, error) {
 // forkDatasetResponse is a fork-profile dataset's create/update answer:
 // datasetToMap plus the fork keys.
 func (d *DatasetService) forkDatasetResponse(ctx context.Context, kb *entity.Knowledgebase) (map[string]interface{}, error) {
-	data := datasetToMap(kb)
+	data := datasetToMap(ctx, kb)
 	profile, config, fork, err := dao.NewForkProfileDAO().ProfileConfig(ctx, dao.DB, kb.ID)
 	if err != nil {
 		return nil, forkRefusal(common.CodeServerError, "database operation failed")

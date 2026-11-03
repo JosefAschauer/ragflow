@@ -13,6 +13,7 @@ import (
 	"gorm.io/gorm"
 
 	"ragflow/internal/common"
+	"ragflow/internal/dao"
 	"ragflow/internal/entity"
 	"ragflow/internal/ingestion/forkrun"
 	"ragflow/internal/visioncanonical"
@@ -240,11 +241,16 @@ func newReparseFixture(t *testing.T) *reparseFixture {
 		purger: &reparsePurger{log: log},
 		store:  &sizedStorage{fakeUploadStorage: newFakeUploadStorage(), sizes: map[string]int64{}}}
 	f.admitter = &reparseAdmitter{log: log, locks: f.locks, refuse: map[string][]string{}}
-	if err := db.Create(&entity.Tenant{ID: "tenant-1", LLMID: "chat@cloud@OpenAI", EmbdID: "embd-1", ParserIDs: "naive"}).Error; err != nil {
+	if err := db.Create(&entity.Tenant{ID: "tenant-1", ParserIDs: "naive"}).Error; err != nil {
 		t.Fatal(err)
 	}
-	// The fork convention: the owner's user id is the tenant id.
+	// The fork convention: the owner's user id is the tenant id. The owner
+	// row holds the tenant's default models.
 	ensureTestTenantOwner(t, "tenant-1", "tenant-1")
+	if err := db.Model(&entity.UserTenant{}).Where("tenant_id = ? AND role = ?", "tenant-1", "owner").
+		Updates(map[string]any{"llm_id": "chat@cloud@OpenAI", "embd_id": "embd-1"}).Error; err != nil {
+		t.Fatal(err)
+	}
 	f.svc = testDocumentService(t)
 	f.svc.ingestionTaskSvc.SetTaskPublisher(f.publisher)
 	f.adm = &forkrun.Admissions{Admitter: f.admitter, Store: forkrun.SQLStore{DB: db}, Objects: f.store,
@@ -824,109 +830,31 @@ func (f *reparseFixture) patch(req *UpdateDatasetDocumentRequest, present ...str
 	return code, err
 }
 
-// TestForkPatchRefusedParserChangeChangesNothing pins §2.9: a PATCH that would
-// reset a fork-profile document to a parser the lab refuses writes nothing:
-// not its name, metadata or parser_config, not the reset, no purge.
-func TestForkPatchRefusedParserChangeChangesNothing(t *testing.T) {
+// TestForkPatchIsRefusedByName pins D15 §5: the upstream document PATCH
+// refuses a fork-profile document by name (its config is the fork row,
+// changed through the fork's document PATCH, L31) before it writes anything:
+// no field, no admission, purge, reset or lease. Mutation: without the guard
+// the PATCH stores parser_id "book".
+func TestForkPatchIsRefusedByName(t *testing.T) {
 	f := newReparseFixture(t)
 	f.forkDataset("kb-1")
 	f.document("doc-1", "kb-1")
-	f.admitter.refuse["doc-1"] = []string{"parser:book/DeepDOC"}
 	before := f.snapshot()
 	code, err := f.patch(&UpdateDatasetDocumentRequest{ChunkMethod: sptr("book"), Name: sptr("renamed.pdf"),
 		MetaFields: map[string]any{"author": "x"}, ParserConfig: map[string]any{"pages": []any{[]any{1, 2}}}},
 		"chunk_method", "name", "meta_fields", "parser_config")
-	if code != common.CodeDataError || !errors.Is(err, forkrun.ErrNotAdmitted) ||
-		err.Error() != "document doc-1: fork profile: stage not admitted: parser:book/DeepDOC" {
-		t.Fatalf("PATCH = %v, %v", code, err)
-	}
-	f.assertUntouched(before)
-}
-
-// TestForkPatchAdmitsTheWouldBeDocument pins that the PATCH admits the document
-// as it will be re-parsed: the new parser, the dropped pipeline and the new
-// name, with the configuration the run uses (the profile's), under the lease.
-func TestForkPatchAdmitsTheWouldBeDocument(t *testing.T) {
-	f := newReparseFixture(t)
-	f.forkDataset("kb-1")
-	f.document("doc-1", "kb-1")
-	if err := f.db.Model(&entity.Document{}).Where("id = ?", "doc-1").Update("pipeline_id", "canvas-1").Error; err != nil {
-		t.Fatal(err)
-	}
-	code, err := f.patch(&UpdateDatasetDocumentRequest{ChunkMethod: sptr("book"), Name: sptr("renamed.pdf"),
-		ParserConfig: map[string]any{"from": "patch"}}, "chunk_method", "name", "parser_config")
-	if code != common.CodeSuccess || err != nil {
-		t.Fatalf("PATCH = %v, %v", code, err)
-	}
-	if len(f.admitter.calls) != 1 || !f.admitter.calls[0].held[0] {
-		t.Fatalf("admission calls %+v; want one under the lease", f.admitter.calls)
-	}
-	record := f.admitter.calls[0].records[0]
-	config, _ := json.Marshal(record["parser_config"])
-	if record["parser_id"] != "book" || record["name"] != "renamed.pdf" || string(config) != `{"layout_recognize":"DeepDOC"}` {
-		t.Fatalf("admitted record %v; want parser book, the new name and the profile's configuration", record)
-	}
-}
-
-// TestForkPatchRefusesACustomPipelineBeforeAnyWrite pins #3 at the PATCH.
-func TestForkPatchRefusesACustomPipelineBeforeAnyWrite(t *testing.T) {
-	f := newReparseFixture(t)
-	f.forkDataset("kb-1")
-	f.document("doc-1", "kb-1")
-	// A canvas the caller may use, so the refusal is the fork's, not the
-	// canvas dependency check's.
-	insertTestCanvas(t, "canvas-1", "tenant-1")
-	before := f.snapshot()
-	parseType := 2
-	code, err := f.patch(&UpdateDatasetDocumentRequest{ParseType: &parseType, PipelineID: sptr("canvas-1"), Name: sptr("renamed.pdf")},
-		"parse_type", "pipeline_id", "name")
-	if code != common.CodeDataError || err == nil || !strings.Contains(err.Error(), "custom pipelines are refused") {
-		t.Fatalf("PATCH = %v, %v", code, err)
+	if code != common.CodeDataError || !errors.Is(err, dao.ErrForkDocumentPatch) {
+		t.Fatalf("PATCH = %v, %v; want the named refusal", code, err)
 	}
 	if len(f.admitter.calls) != 0 {
-		t.Fatalf("the worker judged a custom pipeline: %+v", f.admitter.calls)
+		t.Fatalf("admission calls %+v; want none", f.admitter.calls)
 	}
 	f.assertUntouched(before)
 }
 
-// TestForkPatchAdmittedPurgesThenResets pins the admitted PATCH: guard,
-// admission, then today's writes, purge and reset.
-func TestForkPatchAdmittedPurgesThenResets(t *testing.T) {
-	f := newReparseFixture(t)
-	f.forkDataset("kb-1")
-	f.document("doc-1", "kb-1")
-	code, err := f.patch(&UpdateDatasetDocumentRequest{ChunkMethod: sptr("book")}, "chunk_method")
-	if code != common.CodeSuccess || err != nil {
-		t.Fatalf("PATCH = %v, %v", code, err)
-	}
-	if got := f.log.String(); got != "lease doc-1, admit doc-1, purge doc-1, release doc-1" {
-		t.Fatalf("order = %s", got)
-	}
-	doc, err := f.svc.documentDAO.GetByID(t.Context(), f.db, "doc-1")
-	if err != nil || doc.ParserID != "book" || doc.TokenNum != 0 || doc.ChunkNum != 0 || doc.Progress != 0 {
-		t.Fatalf("document after the reset = %+v, %v", doc, err)
-	}
-}
-
-// TestForkPatchWithoutResetNeverAdmits pins that only a PATCH that resets a
-// fork-profile document's parser is admitted.
-func TestForkPatchWithoutResetNeverAdmits(t *testing.T) {
-	f := newReparseFixture(t)
-	f.forkDataset("kb-1")
-	f.document("doc-1", "kb-1")
-	if code, err := f.patch(&UpdateDatasetDocumentRequest{Name: sptr("renamed.pdf")}, "name"); code != common.CodeSuccess || err != nil {
-		t.Fatalf("rename PATCH = %v, %v", code, err)
-	}
-	if code, err := f.patch(&UpdateDatasetDocumentRequest{MetaFields: map[string]any{"author": "x"}}, "meta_fields"); code != common.CodeSuccess || err != nil {
-		t.Fatalf("metadata PATCH = %v, %v", code, err)
-	}
-	if code, err := f.patch(&UpdateDatasetDocumentRequest{ChunkMethod: sptr("naive")}, "chunk_method"); code != common.CodeSuccess || err != nil {
-		t.Fatalf("same-parser PATCH = %v, %v", code, err)
-	}
-	if len(f.admitter.calls) != 0 || len(f.purger.docs) != 0 {
-		t.Fatalf("admissions %d, purges %v; want none", len(f.admitter.calls), f.purger.docs)
-	}
-
+// TestUpstreamPatchNeverAdmits pins that a document of a dataset without a
+// fork profile is updated without the fork admission.
+func TestUpstreamPatchNeverAdmits(t *testing.T) {
 	plain := newReparseFixture(t)
 	ensureTestTenantOwner(t, "tenant-1", "tenant-1")
 	insertTestKB(t, "kb-1", "tenant-1", 1, 30, 10)

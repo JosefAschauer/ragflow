@@ -52,7 +52,14 @@ GENERATION_PARAMS = "api/apps/restful_apis/_generation_params.py"
 HTTPS_MODEL_TYPES = ("chat", "image2text")
 START_FIELDS = ("type", "gateway_url", "allow", "settings", "database")
 ANSWER_FIELDS = ("type", "request_id", "token", "chat_id", "session_id", "message_id", "tenant_ids", "kbs",
-                 "conversation", "request")
+                 "conversation", "request", "tenant_defaults")
+# The fork Tenant model's default-model columns (db_models.py Tenant) that upstream Go v1.0.0-rc3 moved from the tenant
+# row to the tenant's owner user_tenant row (migrateTenantDefaultModels, D15 option A). Go sends the dialog tenant's
+# owner-row values in the answer frame (`tenant_defaults`); TenantDefaultColumn answers them for that tenant only.
+TENANT_DEFAULT_COLUMNS = ("llm_id", "tenant_llm_id", "embd_id", "tenant_embd_id", "asr_id", "tenant_asr_id",
+                          "img2txt_id", "tenant_img2txt_id", "rerank_id", "tenant_rerank_id", "tts_id",
+                          "tenant_tts_id", "ocr_id", "tenant_ocr_id")
+TENANT_DEFAULTS_FIELDS = ("tenant_id", "values")
 # The narrowing's code (MaskedColumn): Go names the column from the boundary frame's detail.
 SCHEMA_DIVERGENT = re.compile(r"schema_divergent:([a-z_]+\.[a-z_]+)")
 # fork-answer.v1 event frames: the inbound frame limit; terminal frames: canonical.MAX_OUTPUT (encode_frame).
@@ -117,6 +124,38 @@ class MaskedColumn:
         raise SideEffectDenied(self.code)
 
 
+class TenantDefaultColumn(MaskedColumn):
+    """A masked tenant default-model column (TENANT_DEFAULT_COLUMNS) answered from the turn's `tenant_defaults`: an
+    instance read of the row whose id is the turn's tenant returns its value (an absent value is NULL, as a tenant
+    without that default). Class access, any other row, a read outside a turn and every write raise as a
+    MaskedColumn does."""
+
+    def __init__(self, table, column):
+        super().__init__(table, column)
+        self.column = column
+
+    def __get__(self, instance, owner=None):
+        current = _TURN_TENANT_DEFAULTS
+        if instance is None or current is None or instance.__data__.get("id") != current["tenant_id"]:
+            raise SideEffectDenied(self.code)
+        return current["values"].get(self.column)
+
+
+# The current turn's tenant_defaults (one turn at a time per worker); None outside a turn.
+_TURN_TENANT_DEFAULTS = None
+
+
+@contextmanager
+def turn_tenant_defaults(defaults):
+    """The turn's tenant_defaults for TenantDefaultColumn, cleared when the turn (and its drain) ends."""
+    global _TURN_TENANT_DEFAULTS
+    _TURN_TENANT_DEFAULTS = defaults
+    try:
+        yield
+    finally:
+        _TURN_TENANT_DEFAULTS = None
+
+
 def fork_models(db_models):
     """Every concrete fork model (a DataBaseModel subclass defined in db_models)."""
     base = db_models.DataBaseModel
@@ -149,7 +188,8 @@ def narrow_models(models, lab_columns):
         for column in hidden:
             field = columns[column]
             model._meta.remove_field(field.name)
-            setattr(model, field.name, MaskedColumn(table, column))
+            masked_type = TenantDefaultColumn if table == "tenant" and column in TENANT_DEFAULT_COLUMNS else MaskedColumn
+            setattr(model, field.name, masked_type(table, column))
         if hidden:
             masked[table] = hidden
     return masked
@@ -323,7 +363,7 @@ class AnswerWorker:
         recorder = self.modules["rerank_fallback"]
         stream = stream_mode(turn["request"])
         fallback = []
-        with binding, TurnTasks(loop) as tasks:
+        with binding, turn_tenant_defaults(turn["tenant_defaults"]), TurnTasks(loop) as tasks:
             turn_task = loop.create_task(run_turn(self.modules, turn, frames.event, frames.reporting))
             try:
                 result = loop.run_until_complete(turn_task)
@@ -657,7 +697,8 @@ async def run_turn(modules, turn, emit, reporting=None):
 def run_turn_sync(modules, turn, emit, loop=None):
     """run_turn on the worker's event loop (one turn at a time)."""
     loop = loop or asyncio.new_event_loop()
-    return loop.run_until_complete(run_turn(modules, turn, emit))
+    with turn_tenant_defaults(turn.get("tenant_defaults")):
+        return loop.run_until_complete(run_turn(modules, turn, emit))
 
 
 # ---------------------------------------------------------------- the route's error bodies (w2b_design.md §4.5)
@@ -752,7 +793,20 @@ def read_answer(frame):
     if not isinstance(frame["request"], dict):
         raise BoundaryError("request")
     turn = {key: frame[key] for key in ("chat_id", "session_id", "message_id", "conversation", "request")}
+    turn["tenant_defaults"] = read_tenant_defaults(frame["tenant_defaults"])
     return turn, binding
+
+
+def read_tenant_defaults(defaults):
+    """The answer frame's `tenant_defaults`: the dialog tenant's id and its default-model values, each a string or
+    null, keyed by TENANT_DEFAULT_COLUMNS (absent = null)."""
+    fields(defaults, TENANT_DEFAULTS_FIELDS)
+    identifier(defaults["tenant_id"])
+    values = defaults["values"]
+    if not isinstance(values, dict) or any(key not in TENANT_DEFAULT_COLUMNS for key in values) \
+            or any(value is not None and not isinstance(value, str) for value in values.values()):
+        raise BoundaryError("tenant_defaults")
+    return {"tenant_id": defaults["tenant_id"], "values": dict(values)}
 
 
 def stream_mode(request):

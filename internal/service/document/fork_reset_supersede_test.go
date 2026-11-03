@@ -158,7 +158,7 @@ func TestResetTasksReReadsAfterASupersedeConflict(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
-	if err := f.svc.resetDocumentTasks(t.Context(), "doc-1"); err != nil {
+	if err := f.svc.resetDocumentTasks(t.Context(), "doc-1", taskTerminalMessageSuperseded); err != nil {
 		t.Fatalf("task step = %v; want the conflict read again", err)
 	}
 	if !settled {
@@ -169,9 +169,9 @@ func TestResetTasksReReadsAfterASupersedeConflict(t *testing.T) {
 	}
 }
 
-// TestResetTasksStopsAfterItsRoundBound pins the bound: a row that changes
-// before every delete ends the step after maxTaskResetRounds rounds with a
-// named error.
+// TestResetTasksStopsAfterItsRoundBound pins the bound: a row re-queued
+// (terminal -> CREATED) between every settle and its delete is never deleted;
+// the step ends after maxTaskResetRounds rounds with a named error.
 func TestResetTasksStopsAfterItsRoundBound(t *testing.T) {
 	f := forkPatchFixture(t, `{"chunk_token_num":7}`)
 	rounds := 0
@@ -180,21 +180,44 @@ func TestResetTasksStopsAfterItsRoundBound(t *testing.T) {
 			return
 		}
 		rounds++
-		next := common.FAILED
-		if rounds%2 == 0 {
-			next = common.COMPLETED
-		}
 		if err := tx.Session(&gorm.Session{NewDB: true}).Model(&entity.IngestionTask{}).Where("id = ?", "it-doc-1").
-			Update("status", next).Error; err != nil {
+			Update("status", common.CREATED).Error; err != nil {
 			t.Fatal(err)
 		}
 	})
-	err := f.svc.resetDocumentTasks(t.Context(), "doc-1")
+	err := f.svc.resetDocumentTasks(t.Context(), "doc-1", taskTerminalMessageSuperseded)
 	if err == nil || !strings.Contains(err.Error(), "keeps changing") {
 		t.Fatalf("task step = %v; want the named bound", err)
 	}
 	if rounds != maxTaskResetRounds || len(f.taskRows()) != 1 {
 		t.Fatalf("rounds = %d, tasks %v; want %d rounds and the row kept", rounds, f.taskRows(), maxTaskResetRounds)
+	}
+}
+
+// TestResetTasksFailsWhenATerminalRowsLogDoesNotSettle pins the fail-closed
+// settle: a terminal row whose run log cannot be closed is not deleted, and
+// the reset fails.
+func TestResetTasksFailsWhenATerminalRowsLogDoesNotSettle(t *testing.T) {
+	f := forkPatchFixture(t, `{"chunk_token_num":7}`)
+	task := f.queueRun()
+	if err := f.db.Model(&entity.IngestionTask{}).Where("id = ?", task.ID).Update("status", common.FAILED).Error; err != nil {
+		t.Fatal(err)
+	}
+	failed := false
+	f.hook("update", func(tx *gorm.DB) {
+		if tx.Statement.Table == "pipeline_operation_log" {
+			failed = true
+			_ = tx.AddError(errors.New("log store down"))
+		}
+	})
+	if err := f.svc.resetDocumentTasks(t.Context(), "doc-1", taskTerminalMessageSuperseded); err == nil {
+		t.Fatal("reset succeeded with an unsettled log")
+	}
+	if !failed {
+		t.Fatal("the log failure was not staged")
+	}
+	if tasks := f.taskRows(); len(tasks) != 1 {
+		t.Fatalf("tasks = %+v; want the unsettled row kept", tasks)
 	}
 }
 

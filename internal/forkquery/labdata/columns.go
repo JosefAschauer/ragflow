@@ -44,9 +44,9 @@ var ColumnMaps = map[string]string{
 	"document":               "copy lab columns; parser_id canonical; parser_config verbatim (production per-document snapshot); progress 1 (asserted); chunk_num = copied text points; token_num production; pipeline_id NULL; drop run, meta_fields; drop artifact_enrichment_version on purpose: the copied points are re-parsed in the lab and a copied stamp would skip the lab's enrichment follow-up on content it never enriched",
 	"file":                   "verbatim (92 files + 5 folders; root parent_id = id asserted)",
 	"file2document":          "verbatim",
-	"tenant":                 "id and name from production; model defaults as the lab register path (user_default_llm or empty); tenant_*_id NULL; parser_ids lab literal; credit 512; status 1; drop vision_retrieval_id, tenant_vision_retrieval_id, vision_rerank_id, tenant_vision_rerank_id",
+	"tenant":                 "id and name from production; parser_ids lab literal; credit 512; status 1; drop the model default columns (the lab stores them on the owner user_tenant row) and vision_retrieval_id, tenant_vision_retrieval_id, vision_rerank_id, tenant_vision_rerank_id",
 	"user":                   "id and nickname from production; email tcm-copy@lab.invalid; password/access_token NULL (set through the lab API); other columns the lab register defaults",
-	"user_tenant":            "verbatim (owner row)",
+	"user_tenant":            "verbatim (owner row); model defaults as the lab register path (user_default_llm or empty); tenant_*_id NULL",
 	"tenant_model_provider":  "verbatim (HuggingFace)",
 	"tenant_model_instance":  "the default instance only; id/name/provider/status verbatim; api_key never exported, written empty; extra verbatim except base_url = http://model-egress:18080, asserted to name no other endpoint",
 	"tenant_model":           "verbatim (the rows the refs use: each dataset's tenant_embd_id and the vision_retrieval_id model, all on the default instance); extra asserted to name no endpoint",
@@ -280,12 +280,10 @@ func mapFile2Document(row Row) (*entity.File2Document, error) {
 	return f, nil
 }
 
-func mapTenant(row Row, defaults TenantDefaults) (*entity.Tenant, error) {
+func mapTenant(row Row) (*entity.Tenant, error) {
 	c := newColReader("tenant", row)
 	status := "1"
-	t := &entity.Tenant{ID: c.str("id"), Name: c.ptr("name"), LLMID: defaults.LLMID, EmbdID: defaults.EmbdID, ASRID: defaults.ASRID,
-		Img2TxtID: defaults.Img2TxtID, RerankID: defaults.RerankID, TTSID: strPtr(defaults.TTSID), OCRID: strPtr(defaults.OCRID),
-		ParserIDs: labParserIDs, Credit: 512, Status: &status, BaseModel: c.base()}
+	t := &entity.Tenant{ID: c.str("id"), Name: c.ptr("name"), ParserIDs: labParserIDs, Credit: 512, Status: &status, BaseModel: c.base()}
 	c.drop("public_key", "llm_id", "embd_id", "asr_id", "img2txt_id", "rerank_id", "tts_id", "parser_ids", "credit", "status",
 		"tenant_llm_id", "tenant_embd_id", "tenant_asr_id", "tenant_img2txt_id", "tenant_rerank_id", "tenant_tts_id",
 		"ocr_id", "tenant_ocr_id", "vision_retrieval_id", "tenant_vision_retrieval_id", "vision_rerank_id", "tenant_vision_rerank_id")
@@ -313,10 +311,14 @@ func mapUser(row Row) (*entity.User, error) {
 	return u, nil
 }
 
-func mapUserTenant(row Row) (*entity.UserTenant, error) {
+// mapUserTenant maps the owner row, which carries the tenant's default models
+// (the lab register path's).
+func mapUserTenant(row Row, defaults TenantDefaults) (*entity.UserTenant, error) {
 	c := newColReader("user_tenant", row)
 	ut := &entity.UserTenant{ID: c.str("id"), UserID: c.str("user_id"), TenantID: c.str("tenant_id"), Role: c.str("role"),
-		InvitedBy: c.str("invited_by"), Status: c.ptr("status"), BaseModel: c.base()}
+		InvitedBy: c.str("invited_by"), Status: c.ptr("status"), BaseModel: c.base(),
+		LLMID: defaults.LLMID, EmbdID: defaults.EmbdID, ASRID: defaults.ASRID, Img2TxtID: defaults.Img2TxtID,
+		RerankID: defaults.RerankID, TTSID: strPtr(defaults.TTSID), OCRID: strPtr(defaults.OCRID)}
 	if ut.Role != "owner" {
 		return nil, fmt.Errorf("user_tenant %s has role %q, not owner", ut.ID, ut.Role)
 	}
@@ -439,10 +441,10 @@ func flatParserConfig(row Row, table string) (map[string]any, error) {
 // with no requested keys: the fork config lives in fork_dataset_profile).
 // An import fails on a DSL the create path would only log.
 func labKnowledgebaseParserConfig(parserID, tenantLLMID string) (entity.JSONMap, error) {
-	if _, err := service.LoadPipelineDSL(context.Background(), false, parserID, nil); err != nil {
+	if _, err := service.LoadPipelineDSL(context.Background(), false, parserID, nil, nil); err != nil {
 		return nil, err
 	}
-	return dataset.UpstreamParserConfig(context.Background(), parserID, nil, map[string]any{}, tenantLLMID), nil
+	return dataset.UpstreamParserConfig(context.Background(), parserID, nil, nil, map[string]any{}, tenantLLMID)
 }
 
 // visionSettingsFor is the dataset's create-time vision snapshot

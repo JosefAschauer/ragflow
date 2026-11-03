@@ -1,0 +1,98 @@
+NEW TABLE agent_webhook_credential
+== api_4_conversation_message
+  + `elapsed_ms` double DEFAULT NULL
+  + `prompt` longtext COLLATE utf8mb4_unicode_ci
+  + `reference` longtext COLLATE utf8mb4_unicode_ci
+  + `usage` longtext COLLATE utf8mb4_unicode_ci
+DROPPED TABLE api_4_conversation_reference
+== api_token
+  + `user_id` varchar(32) COLLATE utf8mb4_unicode_ci DEFAULT NULL
+== conversation_message
+  + `elapsed_ms` double DEFAULT NULL
+  + `prompt` longtext COLLATE utf8mb4_unicode_ci
+  + `reference` longtext COLLATE utf8mb4_unicode_ci
+  + `usage` longtext COLLATE utf8mb4_unicode_ci
+DROPPED TABLE conversation_reference
+== dialog
+  + KEY `idx_dialog_tenant_decision_id` (`tenant_decision_id`)
+  + `decision_id` varchar(256) COLLATE utf8mb4_unicode_ci DEFAULT NULL
+  + `tenant_decision_id` varchar(32) COLLATE utf8mb4_unicode_ci DEFAULT NULL
+== document
+  + KEY `idx_document_pipeline_version_id` (`pipeline_version_id`)
+  + `pipeline_version_id` varchar(32) COLLATE utf8mb4_unicode_ci DEFAULT NULL
+== ingestion_task
+  + KEY `idx_ingestion_task_status` (`status`)
+  + KEY `idx_ingestion_task_user_id` (`user_id`)
+== knowledge_compile_docs
+  - `backlog_doc_ids` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL
+  - `inflight_doc_ids` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL
+NEW TABLE knowledge_compile_docs_backlog
+NEW TABLE knowledge_compile_docs_inflight
+== knowledgebase
+  + KEY `idx_knowledgebase_pipeline_version_id` (`pipeline_version_id`)
+  + `pipeline_version_id` varchar(32) COLLATE utf8mb4_unicode_ci DEFAULT NULL
+== tenant
+  - KEY `idx_tenant_asr_id` (`asr_id`)
+  - KEY `idx_tenant_embd_id` (`embd_id`)
+  - KEY `idx_tenant_img2_txt_id` (`img2txt_id`)
+  - KEY `idx_tenant_llm_id` (`llm_id`)
+  - KEY `idx_tenant_ocr_id` (`ocr_id`)
+  - KEY `idx_tenant_rerank_id` (`rerank_id`)
+  - KEY `idx_tenant_tenant_asr_id` (`tenant_asr_id`)
+  - KEY `idx_tenant_tenant_embd_id` (`tenant_embd_id`)
+  - KEY `idx_tenant_tenant_img2_txt_id` (`tenant_img2txt_id`)
+  - KEY `idx_tenant_tenant_llm_id` (`tenant_llm_id`)
+  - KEY `idx_tenant_tenant_ocr_id` (`tenant_ocr_id`)
+  - KEY `idx_tenant_tenant_rerank_id` (`tenant_rerank_id`)
+  - KEY `idx_tenant_tenant_tts_id` (`tenant_tts_id`)
+  - KEY `idx_tenant_tts_id` (`tts_id`)
+  - `asr_id` varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL
+  - `embd_id` varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL
+  - `img2txt_id` varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL
+  - `llm_id` varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL
+  - `ocr_id` varchar(256) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL
+  - `rerank_id` varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL
+  - `tenant_asr_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL
+  - `tenant_embd_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL
+  - `tenant_img2txt_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL
+  - `tenant_llm_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL
+  - `tenant_ocr_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL
+  - `tenant_rerank_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL
+  - `tenant_tts_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL
+  - `tts_id` varchar(256) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL
+  + `invite_enabled` tinyint(1) NOT NULL DEFAULT '0'
+  + `role_id` int DEFAULT NULL
+== tenant_model_provider
+  - UNIQUE KEY `idx_tenant_provider_unique` (`provider_name`,`tenant_id`)
+  + KEY `idx_tenant_model_provider_user_id` (`user_id`)
+  + UNIQUE KEY `idx_tenant_provider_user_unique` (`provider_name`,`tenant_id`,`user_id`)
+  + `user_id` varchar(32) COLLATE utf8mb4_unicode_ci DEFAULT NULL
+== user
+  + KEY `idx_user_role_id` (`role_id`)
+  + `role_id` int DEFAULT NULL
+== user_canvas
+  + `tenant_id` varchar(32) COLLATE utf8mb4_unicode_ci DEFAULT NULL
+== user_canvas_version
+  + `alias` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL
+== user_tenant
+  - `invited_by` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL
+  - `status` varchar(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT '1'
+  + UNIQUE KEY `idx_user_tenant_user_tenant` (`user_id`,`tenant_id`)
+  + `asr_id` varchar(128) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT ''
+  + `decision_id` varchar(256) COLLATE utf8mb4_unicode_ci DEFAULT NULL
+  + `embd_id` varchar(128) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT ''
+  + `img2txt_id` varchar(128) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT ''
+  + `invited_by` varchar(32) COLLATE utf8mb4_unicode_ci DEFAULT NULL
+  + `llm_id` varchar(128) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT ''
+  + `ocr_id` varchar(256) COLLATE utf8mb4_unicode_ci DEFAULT NULL
+  + `rerank_id` varchar(128) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT ''
+  + `status` varchar(16) COLLATE utf8mb4_unicode_ci DEFAULT '1'
+  + `tenant_asr_id` varchar(32) COLLATE utf8mb4_unicode_ci DEFAULT NULL
+  + `tenant_decision_id` varchar(32) COLLATE utf8mb4_unicode_ci DEFAULT NULL
+  + `tenant_embd_id` varchar(32) COLLATE utf8mb4_unicode_ci DEFAULT NULL
+  + `tenant_img2txt_id` varchar(32) COLLATE utf8mb4_unicode_ci DEFAULT NULL
+  + `tenant_llm_id` varchar(32) COLLATE utf8mb4_unicode_ci DEFAULT NULL
+  + `tenant_ocr_id` varchar(32) COLLATE utf8mb4_unicode_ci DEFAULT NULL
+  + `tenant_rerank_id` varchar(32) COLLATE utf8mb4_unicode_ci DEFAULT NULL
+  + `tenant_tts_id` varchar(32) COLLATE utf8mb4_unicode_ci DEFAULT NULL
+  + `tts_id` varchar(256) COLLATE utf8mb4_unicode_ci DEFAULT NULL

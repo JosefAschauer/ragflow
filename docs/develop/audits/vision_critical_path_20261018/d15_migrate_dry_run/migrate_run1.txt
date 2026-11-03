@@ -1,0 +1,19 @@
+2026-11-03 17:20:45.481+00:00	info	migrate_server	Starting migrate server: migrate, mode: release	{"pid": 1}
+2026-11-03 17:20:45.484+00:00	info	migrate_server	Running database migrations	{"pid": 1}
+2026-11-03 17:20:45.498+00:00	info	migrate_server	Modifying column type	{"pid": 1, "table": "dialog", "column": "top_k", "from": "bigint", "to": "int"}
+2026-11-03 17:20:45.568+00:00	info	migrate_server	Tenant model tables already migrated, skipping base step	{"pid": 1, "current_version": "v1.0.0-rc2", "step_version": "v0.26.0"}
+2026-11-03 17:20:45.568+00:00	info	migrate_server	Tenant model data already migrated, skipping	{"pid": 1, "current_version": "v1.0.0-rc2", "target_version": "v0.27.2"}
+2026-11-03 17:20:45.569+00:00	info	migrate_server	All manual migrations completed successfully	{"pid": 1}
+2026-11-03 17:20:45.576+00:00	info	migrate_server	Migrating database schema...	{"pid": 1}
+2026-11-03 17:20:46.430+00:00	info	migrate_server	Conversation history already split, skipping	{"pid": 1, "current_version": "v1.0.0-rc2", "target_version": "v1.0.0-rc1"}
+2026-11-03 17:20:46.432+00:00	info	migrate_server	Tenant model max_tokens already migrated, skipping	{"pid": 1, "current_version": "v1.0.0-rc2", "target_version": "v1.0.0-rc2"}
+2026-11-03 17:20:47.124+00:00	info	migrate_server	Migrating knowledge compilation queue	{"pid": 1, "source_column": "backlog_doc_ids", "target_table": "knowledge_compile_docs_backlog", "target_version": "v1.0.0-rc3.dev5", "datasets_total": 0}
+2026-11-03 17:20:47.137+00:00	info	migrate_server	Dropped migrated knowledge compilation queue column	{"pid": 1, "source_column": "backlog_doc_ids", "target_table": "knowledge_compile_docs_backlog", "datasets_processed": 0, "entries_copied": 0}
+2026-11-03 17:20:47.138+00:00	info	migrate_server	Migrating knowledge compilation queue	{"pid": 1, "source_column": "inflight_doc_ids", "target_table": "knowledge_compile_docs_inflight", "target_version": "v1.0.0-rc3.dev5", "datasets_total": 0}
+2026-11-03 17:20:47.150+00:00	info	migrate_server	Dropped migrated knowledge compilation queue column	{"pid": 1, "source_column": "inflight_doc_ids", "target_table": "knowledge_compile_docs_inflight", "datasets_processed": 0, "entries_copied": 0}
+2026-11-03 17:20:47.150+00:00	info	migrate_server	Knowledge compilation queue migration completed	{"pid": 1, "version": "v1.0.0-rc3.dev5", "target_version": "v1.0.0-rc3.dev5"}
+2026-11-03 17:20:47.181+00:00	info	migrate_server	Database schema migrated successfully	{"pid": 1}
+2026-11-03 17:20:47.188+00:00	warn	migrate_server	No template directories found, skipping canvas template seeding	{"pid": 1}
+2026-11-03 17:20:47.188+00:00	info	migrate_server	Database connected and migrated successfully	{"pid": 1}
+2026-11-03 17:20:47.199+00:00	info	migrate_server	Model providers loaded successfully	{"pid": 1}
+2026-11-03 17:20:47.199+00:00	info	migrate_server	Database migrations completed	{"pid": 1}

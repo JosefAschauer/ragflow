@@ -491,9 +491,9 @@ func seed(t *testing.T, g *goldenFileT, c *goldenCase) *gorm.DB {
 		}
 	}
 	for id, r := range w.tables["tenant"] {
-		create(&entity.Tenant{ID: id, LLMID: text(r["llm_id"]), TenantLLMID: strOrNil(r["tenant_llm_id"]),
-			EmbdID: text(r["embd_id"]), TenantEmbdID: strOrNil(r["tenant_embd_id"]), ParserIDs: "naive:General",
-			Status: strOrNil(r["status"])})
+		// The route reads no tenant default model (they live on the owner
+		// user_tenant row in Go's schema).
+		create(&entity.Tenant{ID: id, ParserIDs: "naive:General", Status: strOrNil(r["status"])})
 	}
 	for i, r := range w.ut {
 		create(&entity.UserTenant{ID: fmt.Sprintf("ut%02d", i), UserID: text(r["user_id"]), TenantID: text(r["tenant_id"]),

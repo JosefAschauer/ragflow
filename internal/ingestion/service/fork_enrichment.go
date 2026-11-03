@@ -154,7 +154,7 @@ func (e *Ingestor) runForkEnrichment(held context.Context, row *entity.Task, ver
 	if err != nil {
 		return nil, err
 	}
-	docCtx, err := taskpkg.LoadFromIngestionTask(held, &entity.IngestionTask{ID: row.ID, DocumentID: row.DocID})
+	docCtx, err := taskpkg.LoadFromIngestionTask(held, e.deps.DB, &entity.IngestionTask{ID: row.ID, DocumentID: row.DocID})
 	if err != nil {
 		if held.Err() != nil {
 			return nil, nil

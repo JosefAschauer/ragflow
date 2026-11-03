@@ -19,6 +19,7 @@ package service
 import (
 	"fmt"
 	"ragflow/internal/common"
+	"sort"
 	"strings"
 
 	"ragflow/internal/tokenizer"
@@ -105,9 +106,15 @@ func formatChunkEntry(ck SourcedChunk, index int) string {
 	}
 	if ck.DocumentMetadata != nil {
 		// Attributes only: structural keys (the PDF outline) are not document
-		// metadata for the model.
-		for k, v := range common.DocumentAttributes(ck.DocumentMetadata) {
-			fmt.Fprintf(&b, "├── %s: %v\n", k, collapseNewlines(fmt.Sprint(v)))
+		// metadata for the model. Sorted, so the prompt is stable.
+		attributes := common.DocumentAttributes(ck.DocumentMetadata)
+		keys := make([]string, 0, len(attributes))
+		for k := range attributes {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			fmt.Fprintf(&b, "├── %s: %v\n", k, collapseNewlines(fmt.Sprint(attributes[k])))
 		}
 	}
 	b.WriteString("└── Content:\n")

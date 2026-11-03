@@ -1,6 +1,21 @@
 import { settingPageOf } from '..';
 
 jest.mock('@/routes', () => ({ Routes: {} }));
+// The pipeline operator tabs drag the compilation-template graph (markdown
+// editor -> mermaid ESM) into jsdom; the fork-profile page never shows them.
+jest.mock('@/components/pipeline-operator-tabs', () => ({
+  __esModule: true,
+  default: () => null,
+}));
+// The real module drags the compilation-template graph (markdown editor ->
+// mermaid/lexical ESM) into jsdom; these tests never exercise parser_config
+// validation.
+jest.mock(
+  '@/components/pipeline-operator-tabs/parser-config-validation',
+  () => ({
+    addParserConfigIssues: () => {},
+  }),
+);
 
 // The settings route answers the fork's form for a fork-profile dataset (the
 // detail's fork_profile), the upstream page otherwise.

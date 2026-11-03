@@ -285,11 +285,15 @@ func (s *ChatSessionService) forkPersist(ctx context.Context, st forkTurnState, 
 		common.Warn("fork answer persist reference", zap.String("session_id", st.session.ID), zap.Error(err))
 		return false
 	}
-	latest, _ := reference.(map[string]interface{})
+	// The turn's reference is stored on its assistant message (forkHistory
+	// reads it back as the conversation's next reference entry).
+	if latest, _ := reference.(map[string]interface{}); latest != nil {
+		message["reference"] = latest
+	}
 	// The one writer's update (updateSessionMessages' shape), called here
 	// directly so a failed save is seen: the fork's finally save would raise.
 	updates := map[string]interface{}{"history_update": dao.ConversationHistoryUpdate{Message: message,
-		QuestionID: stringValue(message["id"]), Reference: latest, AppendReference: true}}
+		QuestionID: stringValue(message["id"])}}
 	if err := s.chatSessionDAO.UpdateByID(ctx, dao.DB, st.session.ID, updates); err != nil {
 		common.Warn("fork answer persist write failed", zap.String("session_id", st.session.ID), zap.Error(err))
 		return false

@@ -124,6 +124,10 @@ func (u unreachableNavService) Search(context.Context, string, string, string, [
 	u.t.Fatal("a refused navigation searched the nav tree (the search embeds the topic)")
 	return nil, nil
 }
+func (u unreachableNavService) EncodeQueryVector(context.Context, string, string) []float64 {
+	u.t.Fatal("a refused navigation embedded the topic")
+	return nil
+}
 func (u unreachableNavService) ListClusters(context.Context, string, string, string, int, int) ([]nav.NavNode, int64, error) {
 	u.t.Fatal("a refused navigation walked the clusters")
 	return nil, 0, nil

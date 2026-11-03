@@ -256,7 +256,7 @@ func (m labModels) VisionConfig(ctx context.Context, tenantID, ref string) (visi
 }
 
 func (labModels) EmbeddingConfig(ctx context.Context, tenantID, embdID string) (visioncanonical.IndexModelConfig, error) {
-	target, err := servicepkg.NewModelSolver().ResolveModelConfig(ctx, tenantID, entity.ModelTypeEmbedding, embdID)
+	target, err := servicepkg.NewModelFactory().ResolveForkIndexModel(ctx, tenantID, entity.ModelTypeEmbedding, embdID)
 	if err != nil {
 		return visioncanonical.IndexModelConfig{}, err
 	}
@@ -267,7 +267,7 @@ func (labModels) EmbeddingConfig(ctx context.Context, tenantID, embdID string) (
 		return visioncanonical.IndexModelConfig{}, fmt.Errorf("embedding model %s has an API key; the fork sidecar takes none yet", embdID)
 	}
 	return visioncanonical.IndexModelConfig{LLMFactory: target.ProviderName, LLMName: target.ModelName, ModelType: "embedding",
-		APIBase: *target.APIConfig.BaseURL, MaxTokens: target.MaxTokens}, nil
+		APIBase: *target.APIConfig.BaseURL, MaxTokens: target.ContextLength}, nil
 }
 
 // TestManualReplayTheOracleRange stores one oracle-recorded range in the LAB stack through the lab's real

@@ -66,14 +66,13 @@ func tocPlan() *visioncanonical.PlanResult {
 
 func tocStore() *fakeStore {
 	return &fakeStore{profile: &entity.ForkDatasetProfile{KbID: "trial-kb", Profile: entity.ForkProfileV1,
-		ParserConfig: entity.JSONMap{"toc_extraction": true}}, objects: map[string][]byte{}}
+		ParserConfig: entity.JSONMap{"toc_extraction": true}}, objects: map[string][]byte{}, defaults: entity.UserTenant{LLMID: tocChatRef}}
 }
 
 func tocInput() Input {
 	in := testInput()
 	language := "English"
 	in.KB.Language = &language
-	in.Tenant.LLMID = tocChatRef
 	return in
 }
 
@@ -290,9 +289,8 @@ func TestRunnerRefusesTOCBeforeTheLedger(t *testing.T) {
 		runner := tocRunner(sidecar, store, c.models, c.cache)
 		runner.ChatMode, runner.ChatStubURL = c.mode, c.stub
 		runner.ChatKeyFile = keyFile(t, "a-key", true)
-		in := tocInput()
-		in.Tenant.LLMID = c.llmID
-		_, err := runner.Run(context.Background(), in, nil)
+		store.defaults.LLMID = c.llmID
+		_, err := runner.Run(context.Background(), tocInput(), nil)
 		if err == nil || (c.want != nil && !errors.Is(err, c.want)) || len(store.ledger) != 0 || len(sidecar.canonCall) != 0 || len(sidecar.requests) != 0 {
 			t.Errorf("%s: err = %v, ledger = %d, canonical = %d, index = %d; want a refusal before any work", name, err, len(store.ledger), len(sidecar.canonCall), len(sidecar.requests))
 		}

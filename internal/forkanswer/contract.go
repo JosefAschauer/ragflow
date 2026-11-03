@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"ragflow/internal/entity"
 	"ragflow/internal/forkquery/route"
 	"ragflow/internal/forkquery/worker"
 )
@@ -76,6 +77,31 @@ type AnswerFrame struct {
 	Conversation Conversation    `json:"conversation"`
 	// Request is the client's body as received.
 	Request json.RawMessage `json:"request"`
+	// TenantDefaults is the dialog tenant's default models (never inside
+	// Request, which is the client's body).
+	TenantDefaults TenantDefaults `json:"tenant_defaults"`
+}
+
+// TenantDefaults is a tenant's default models as the fork's tenant columns
+// name them, from its owner user_tenant row (dao.TenantDefaultModels), where
+// upstream's v1.0.0-rc3 migrate moved them (ANSWER.md "tenant_defaults").
+type TenantDefaults struct {
+	TenantID string             `json:"tenant_id"`
+	Values   map[string]*string `json:"values"`
+}
+
+// TenantDefaultsOf is the frame value of the tenant's owner row.
+func TenantDefaultsOf(tenantID string, owner *entity.UserTenant) TenantDefaults {
+	text := func(value string) *string { return &value }
+	return TenantDefaults{TenantID: tenantID, Values: map[string]*string{
+		"llm_id": text(owner.LLMID), "tenant_llm_id": owner.TenantLLMID,
+		"embd_id": text(owner.EmbdID), "tenant_embd_id": owner.TenantEmbdID,
+		"asr_id": text(owner.ASRID), "tenant_asr_id": owner.TenantASRID,
+		"img2txt_id": text(owner.Img2TxtID), "tenant_img2txt_id": owner.TenantImg2TxtID,
+		"rerank_id": text(owner.RerankID), "tenant_rerank_id": owner.TenantRerankID,
+		"tts_id": owner.TTSID, "tenant_tts_id": owner.TenantTTSID,
+		"ocr_id": owner.OCRID, "tenant_ocr_id": owner.TenantOCRID,
+	}}
 }
 
 // Encode is the frame's bytes. Raw values keep their numbers; strings are not

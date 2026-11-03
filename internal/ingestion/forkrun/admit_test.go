@@ -63,12 +63,12 @@ func admissionsFor(t *testing.T, store AdmissionStore, models Models, docs ...*e
 		ChatMode: "stub", ChatStubURL: stubURL}, admitter
 }
 
-// richInput is testInput with every record field the plan request carries set.
+// richInput is testInput with every document and dataset record field the plan
+// request carries set (the tenant defaults are the store's).
 func richInput() Input {
 	in := testInput()
 	location, hash, language := "trial-kb/outline.pdf", "abc123", "English"
 	in.Doc.Location, in.Doc.ContentHash, in.KB.Language = &location, &hash, &language
-	in.Tenant.LLMID, in.Tenant.Img2TxtID, in.Tenant.ASRID = tocChatRef, "img2txt@local@HuggingFace", "asr@x@y"
 	return in
 }
 
@@ -86,7 +86,8 @@ func TestAdmissionRequestMatchesThePlanRequest(t *testing.T) {
 			refused := twoRanges()
 			refused.Refused = []string{"visual_graph"}
 			store := &fakeStore{profile: &entity.ForkDatasetProfile{KbID: "trial-kb", Profile: entity.ForkProfileV1,
-				ParserConfig: entity.JSONMap{"layout_recognize": "DeepDOC", "toc_extraction": true}}, docConfig: docConfig}
+				ParserConfig: entity.JSONMap{"layout_recognize": "DeepDOC", "toc_extraction": true}}, docConfig: docConfig,
+				defaults: entity.UserTenant{LLMID: tocChatRef, Img2TxtID: "img2txt@local@HuggingFace", ASRID: "asr@x@y"}}
 			sidecar := &fakeSidecar{plan: refused}
 			if _, err := testRunner(sidecar, store, &fakePurger{}).Run(context.Background(), in, nil); !errors.Is(err, ErrNotAdmitted) {
 				t.Fatalf("run: %v", err)
@@ -142,6 +143,7 @@ func TestAdmitModelsIsSharedByRunAndRequest(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			in := tocInput()
 			store := priorStore()
+			store.defaults.LLMID = tocChatRef
 			runner := tocRunner(&fakeSidecar{plan: tc.plan()}, store, tc.models, newMemLLMCache())
 			runner.Purger = orderedPurger{store}
 			_, runErr := runner.Run(context.Background(), in, nil)
@@ -163,6 +165,7 @@ func TestAdmitModelsIsSharedByRunAndRequest(t *testing.T) {
 		empty := twoRanges()
 		empty.Ranges = []visioncanonical.PlanRange{}
 		store := priorStore()
+		store.defaults.LLMID = tocChatRef
 		runner := tocRunner(&fakeSidecar{plan: empty}, store, models, newMemLLMCache())
 		runner.Purger = orderedPurger{store}
 		if _, err := runner.Run(context.Background(), in, nil); !errors.Is(err, ErrNothingToParse) || fmt.Sprint(store.order) != "[purge]" || models.embedAsked != 0 {
