@@ -75,7 +75,7 @@ the slice lands the endpoint refuses fork datasets by name (`document_apply_pars
 | `resetForkDocument` / `forkPatchEffects.Reset` | the PATCH only | none under option A (§4); reused under option B |
 | `PropagateVisionSettings` | propagateForkVisionSettings, tests | none |
 | `resolveDocumentParser` | upload (2), convertFiles, sync, apply | parser-id choice reused (§3.3), its config not |
-| `forkrun.MarkEnrichmentDue` | WriteParserConfig path, marker tests | one new caller |
+| `forkrun.MarkEnrichmentDue` | WriteParserConfig path, markDatasetEnrichmentDue, marker tests | not called (r2 R2-1: the enrichment keys are vision keys, which the apply never changes) |
 
 ## 3. Design (option A; r2 after `review_d15_apply_parser_config_r1.md`)
 
@@ -99,11 +99,11 @@ written, L18, so a dataset cannot change sides; the re-check guards a concurrent
    request with `ErrNoDocumentConfig` by name, before any write (L31). Nothing else is decided on this plain read
    (r1 #3);
 6. per document, `UpdateDocumentConfig` (locks the config row, rank 5); inside its callback, from the locked
-   `stored`, the plan of §3.3 (kept keys, target, reset-equivalence, no-op, `EnrichmentKeysChanged`), and
-   `MarkEnrichmentDue` in the same transaction when the enrichment keys change (as `WriteParserConfig`). Then the
+   `stored`, the plan of §3.3 (kept keys, target, reset-equivalence, no-op). No enrichment marker: the three
+   enrichment-override keys (`forksettings/document.go:180`) are all `VISION_PARSER_CONFIG_KEYS`
+   (`parser_config.go:200-202`), which the apply keeps as the row has them (R2-1). Then the
    `document.parser_id` update where §3.3 allows it (the row is already locked by step 1: no new lock). No purge,
-   no task change, no counter change, no Qdrant call. The enrichment-marker `task` upsert comes after the config
-   row, as in every existing writer (r1 impact section).
+   no task change, no counter change, no Qdrant call.
 
 A `locktest.Record` pin asserts the sequence document, knowledgebase, fork_dataset_profile,
 fork_document_config. r1 found no cycle against `InsertDocument`, `deleteDocRecordWithCounters`, the dataset
@@ -115,7 +115,7 @@ run creation.
   (`file_service.py:736-745`): `VISUAL` -> `picture`, `AURAL` -> `audio`, `\.(ppt|pptx|pages)$` -> `presentation`,
   `\.(msg|eml)$` -> `email`, else the dataset's method (`LegacyParserID(kb.parser_id)`); then `GoParserID`. It
   reads only `kb.parser_id` and the document's type and name; never `knowledgebase.parser_config` (stale after a
-  fork method change, r1 #5) and never a DSL. `resolveDocumentParser` is not used on this path. Lives in
+  fork method change, r1 #5) and never a DSL. `resolveDocumentParser` and `dedicatedDocumentParserID` are not used on this path (the latter lowercases names and adds `.dps`/`.dpt`, R2-2). Exact Python semantics: file type first; the regexes are case-sensitive and `$` also matches before one trailing newline (Go: `(?:\n)?\z`). Lives in
   `forksettings` (pure, unit-pinned against the fork's four cases and the default).
 - **Target config** = `UploadSnapshot(profile config, kept)`; the row is replaced by it, not merged (the action
   means "the dataset's settings"; keys only a document PATCH or an import added are dropped, pinned). `kept`, read
@@ -154,7 +154,7 @@ not queue a parse).
   `parser_config` on a dataset with documents, open `ApplyParserConfigDialog` (as `index.tsx:276-286`).
 - The dialog takes a `variant` (fork / upstream). Fork text: the files' settings are replaced by the dataset's
   except table-column and vision settings; parsed files whose chunk method, OCR override or template groups would
-  change are skipped; re-parse to update content; enrichment work may follow. The success toast uses the
+  change are skipped; re-parse to update content; no enrichment is triggered by the apply. The success toast uses the
   response: `reparse_required_documents` > 0 shows the count. Upstream text and behaviour unchanged.
 - `IApplyDatasetParserConfigResult` gains the field. Jest: dialog opens / does not open (failed save, no change,
   no documents), zero / non-zero skipped rendering.
@@ -177,7 +177,10 @@ not queue a parse).
 | concurrent PATCH writing `enable_vision_rag=false` between preflight and lock | false survives | kept keys from the preflight read |
 | doc without a fork row | whole request refused, nothing written | row-check after writes |
 | non-terminal task | `CodeConflict`, nothing written | task check dropped |
-| enrichment key changed | marker row exists | marker call dropped |
+| profile and row differ in enrichment keys | row keeps its enrichment keys; no marker row | enrichment keys taken from the profile |
+| selector edge: `X.PPT`, `.dps`, `.dpt`, `a.eml\n`, a VISUAL file named `.pptx` | dataset method, dataset method, dataset method, `email`, `picture` | lowercasing; Go's extension list; `$` as `\z`; extension before type |
+| OCR override equivalence: absent / `null` / `inherit`; case, whitespace, duplicate-language variants | no reset (written on parsed docs) | raw `!=` comparison |
+| template groups equivalence: top-level vs `ext`, string vs list, duplicates, reordered; removed entirely | equal: no reset; removed: reset-equivalent | raw comparison; removal not detected |
 | mixed dataset | `total = updated + unchanged + reparse_required` | a counter dropped |
 | > 200 documents, failure on page 2 | all rolled back | per-page commit |
 | lock order | locktest sequence | kb lock before documents |
@@ -211,5 +214,17 @@ Each finding re-checked against the code before acceptance.
    (`dataset_api_service.py:382-392`); §1's "schema changes refused" is narrowed to the vision on/off change and
    the schema settings it names. Irrelevant to the design (the apply writes no vision key).
 - Implementer question (vision keys without the Kvrocks lock): answered by never writing a vision key (§3.3).
-- Open points: skip-and-count extended to (b)/(c); replace from the locked row; no enrichment cap, dialog says
-  enrichment may follow; one transaction, with the >200 rollback pin and the MySQL race check.
+- Open points: skip-and-count extended to (b)/(c); replace from the locked row; no enrichment marking at all
+  (R2-1); one transaction, with the >200 rollback pin and the MySQL race check.
+
+## 6. Review r2 disposition (Round 2 section of `review_d15_apply_parser_config_r1.md`, SHIP WITH FIXES; cap reached)
+- R2-1 (Low) accepted, verified (`document.go:180`, `parser_config.go:200-202`): marker call, its pin and the
+  dialog's enrichment sentence removed; a no-marker pin added.
+- R2-2 (Medium) accepted, verified for the selector (`document_parser_selection.go:29-49` lowercases and adds
+  `.dps`/`.dpt`): equivalence and boundary cells added to §3.6. The OCR/template normalizers are reused from
+  `forksettings` (the PATCH's own), so equivalence is the PATCH's by construction; the pins prove it.
+- Remaining risk. Regression (this slice): none known in the design; the >200 rollback and the MySQL race are
+  unobserved until implemented. Pre-existing: lab uploads into fork datasets choose `parser_id` through
+  `resolveDocumentParser` (diverges from `get_parser`; mislabelled parsed files will show up in
+  `reparse_required_documents`), admission runs only naive/general PDF and EPUB, rc3 locks the knowledgebase row
+  first on non-fork datasets.

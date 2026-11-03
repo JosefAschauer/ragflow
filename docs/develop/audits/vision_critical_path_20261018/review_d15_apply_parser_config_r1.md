@@ -59,3 +59,57 @@ None (plan review; nothing executed).
 ## Verdict
 
 SHIP WITH FIXES (design). Option A is right; fix the selector (#1, #5), reset-sensitive settings (#2), locked-state planning (#3) and the web result/text (#4) before implementation.
+
+# Round 2 (final, cap 2): design r2 at `377312e40`
+
+Reviewer: codex gpt-6-astra (profile: default); findings verified by the codex-code-reviewer agent, who reached R2-1 independently before Codex reported it. Raw output: `/tmp/ragflow-go-codex-review-d15apc-r2.out`. Tree unchanged.
+
+## Impact checked (round 2)
+
+CodeGraph initialized; Serena for the `WriteParserConfig` dispatch (`DocumentPlan.Execute`).
+- `GoParserID` / `LegacyParserID` (entity/dataset.go:79,99): the only alias is `naive` <-> `general`; `picture`, `audio`, `presentation`, `email`, `knowledge_graph`, `tag` pass unchanged both ways. Callers: dataset create/update, PATCH `CheckReset`/`Reset`; `forkParserID` (runner.go:654), backfill, list projection, `UpdateForkDocument`.
+- `get_parser` inputs: Python call sites `file_service.py:667` and `file2document_api.py:78` pass `kb.parser_id` as the default (the r2 port reads the same); stored `document.type` values `visual`/`aural` agree.
+- `documentOCROverrideChanged`, `normalizeTemplateGroupIDs`, `templateGroupIDsChanged`: PATCH planner and golden tests.
+- `planConfigs` (admission, `Run`, `Enrich`, backfill `Queue`); `forkParserID` -> `planRecords`, `forkTask`.
+- Vision-key readers: sidecar `canonical_plan.py:324` (effective config fills non-null profile values), `vision_rag.py:141` (explicit `false` opt-out). Absent-stays-absent therefore matches today's run behaviour.
+- `EnrichmentKeysChanged` key set `document.go:180` vs `visionParserConfigKeys` `parser_config.go:183-202`: all three enrichment keys are vision keys.
+
+## Round-1 disposition check
+
+| R1 item | r2 | Evidence |
+|---|---|---|
+| #1 selector | Resolved | §3.3 ports `get_parser` (`file_service.py:736-745`), reads only `kb.parser_id`, type, name |
+| #2 reset-sensitive | Resolved in design, pins incomplete (R2-2) | §3.3 (b)/(c), removal = inherit; `forksettings/document.go:473-510` |
+| #3 stale planning | Resolved | §3.2 step 6 plans in the callback; `fork_profile.go:308-325` locks and decodes before calling it |
+| #4 web | Resolved in design | §3.5 variant text, skipped count, `code === 0` gating |
+| #5 stale upstream config | Resolved | selector never reads `knowledgebase.parser_config` |
+| #6 enumeration | Resolved via §5 | — |
+| #7 quantization wording | Resolved | §5 |
+| vision-key question | Resolved (never write a vision key) | consequence R2-1 |
+| pin gaps | Partly (R2-2, R2-1) | — |
+
+Parser-id write after the config lock: no new lock (document rows held since step 1), same transaction, decision from the locked `stored`. Consistent with L18. No new lock-order issue.
+
+## New findings (round 2)
+
+| # | Severity | Where | Issue | Fix | Status |
+|---|---|---|---|---|---|
+| R2-1 | Low | §3.2 step 6, §3.5 ("enrichment work may follow"), §3.6 row "enrichment key changed"; `document.go:180,259-271`; `parser_config.go:200-202` | `EnrichmentKeysChanged` compares only `artifact_enrichment_enabled`, `artifact_enrichment_vlm_model`, `artifact_heading_prefix_enabled`; all three are `VISION_PARSER_CONFIG_KEYS`, which r2 keeps exactly (absence included). The apply can never change them, so the `MarkEnrichmentDue` call is dead and the pin is unsatisfiable (its mutant cannot be killed). The dialog's "enrichment work may follow" is false for the apply itself. | Drop the marker call and that pin. Add the opposite pin instead: profile and row enrichment keys differ, the apply writes no marker and leaves the keys as they are. Remove the enrichment sentence from the fork dialog text, or attribute it to the preceding dataset save (`markDatasetEnrichmentDue`). | VERIFIED |
+| R2-2 | Medium | §3.3 (b)/(c), §3.6; `normalise.go:67,108,157-165`; `file_service.py:736-745` | The pin table still misses the equivalence and boundary cells that prove an exact port. (b): absent / null / explicit `inherit` and case/whitespace/duplicate-language variants normalise equal (no reset). (c): groups removed entirely, top level vs `ext`, string vs list, duplicates, reordering. Selector: Python's regex is case-sensitive (`X.PPT` -> dataset method), so is `.dps`/`.dpt` (dataset method; Go's `dedicatedDocumentParserID` lowercases and adds `.dps`/`.dpt`); type wins over suffix (visual `.pptx`); Python `$` also matches before a trailing newline. | Enumerate these cells with the expected id / reset decision. Require normalised OCR comparison; do not reuse `dedicatedDocumentParserID` or lowercase the name. | VERIFIED (by reading Python and Go; not executed) |
+
+## Remaining risk
+
+REGRESSION (this slice, before implementation): R2-1 and R2-2. The >200-document rollback and the MySQL race are planned pins, not observed.
+
+PRE-EXISTING (not this slice):
+- Uploads into fork datasets choose `parser_id` through `resolveDocumentParser`, not `get_parser` (lab defect, D15 follow-up list per §3.3; the fork is correct, so not the production register). A consequence for this slice: after any apply, parsed documents that the upload mislabelled (for example an image stored as `general` in a naive dataset) show up as `reparse_required_documents` although the user changed nothing for them; unparsed ones are corrected. Expected, but the dialog count will surprise until the upload is fixed.
+- Fork admission only runs naive/general PDF and EPUB (`vision_sidecar/canonical_plan.py:384-389`). `picture`/`email`/`tag`/... are mapped and recognised by the sidecar's chunker dispatch but refused at admission, so the apply can set an id the lab cannot run yet. Known gate; do not report it as new support.
+- rc3's knowledgebase-first lock order on non-fork datasets (logged in the merge plan).
+
+## Tests touched (round 2)
+
+None (plan review; nothing executed).
+
+## Verdict (round 2)
+
+SHIP WITH FIXES. No High finding remains. R2-1 and R2-2 are edits to the plan text and the pin table; both can be applied without another review round (cap reached).
