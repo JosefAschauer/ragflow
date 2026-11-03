@@ -55,7 +55,6 @@ Do not reintroduce backend-variant primitives or detection helpers (e.g. a `useI
 - Adding a new overlay means adding the empty file here and the implementation downstream in the same change.
 
 ### CSS and Layout Debugging
-### CSS and Layout Debugging
 
 When fixing CSS/layout issues (especially flex truncation, ellipsis, or element sizing), **always inspect the full parent hierarchy** for `flex-shrink`, `min-width`, and `overflow` constraints before applying fixes like `min-w-0`. Do not repeatedly apply the same fix without verifying the root cause.
 
