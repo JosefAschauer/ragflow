@@ -1,4 +1,4 @@
-# D15 §12.2: apply-parser-config on fork datasets: enumeration and design (r1, 2026-11-03)
+# D15 §12.2: apply-parser-config on fork datasets: enumeration and design (r2, 2026-11-03)
 
 Operator decision (plan §12.2): rc3's `POST /api/v1/datasets/:dataset_id/documents/apply-parser-config` is
 supported on fork-profile datasets **through the fork row**, as its own slice inside D15, before the deploy. Until
@@ -46,7 +46,7 @@ the slice lands the endpoint refuses fork datasets by name (`document_apply_pars
   lease and admits (`CheckReset`), and `Reset` purges the fork output (`Guard.Purge`, L23), resets the task rows
   and releases the counters (`resetForkDocument`). The fork's dataset update accepts a chunk-method change on a
   dataset with chunks (`dataset_api_service.py:769`) and leaves the documents' `parser_id` as it was.
-- **Vision keys.** The fork refuses a vision on/off change and schema changes on a dataset with chunks
+- **Vision keys.** The fork refuses a vision on/off change and the vision schema changes it names on a dataset with chunks; a quantization change is applied in place (`:382-392`)
   (`dataset_api_service.py:750-762`), and its dataset update is the propagator of vision keys to unparsed documents
   (F-f, under the tenant index lock, L18 amendment). The document-level `enable_vision_rag=false` is a deliberate
   per-document opt-out (`applyForkVisionToggle`; the propagation warns before overriding it).
@@ -77,7 +77,7 @@ the slice lands the endpoint refuses fork datasets by name (`document_apply_pars
 | `resolveDocumentParser` | upload (2), convertFiles, sync, apply | parser-id choice reused (§3.3), its config not |
 | `forkrun.MarkEnrichmentDue` | WriteParserConfig path, marker tests | one new caller |
 
-## 3. Design (option A, recommended)
+## 3. Design (option A; r2 after `review_d15_apply_parser_config_r1.md`)
 
 ### 3.1 Routing
 In `ApplyDatasetParserConfig`, before rc3's locking transaction: read the dataset (no lock), run rc3's permission
@@ -93,79 +93,123 @@ written, L18, so a dataset cannot change sides; the re-check guards a concurrent
 2. their `ingestion_task` rows `FOR UPDATE` per page, in rc3's document -> task order; any non-terminal task
    refuses the request with rc3's `CodeConflict` message (before any write);
 3. the `knowledgebase` row `FOR UPDATE` (status valid; gone -> rc3's hidden not-found);
-4. the profile row `FOR UPDATE` and its config (the snapshot every document gets; a concurrent dataset update
-   waits);
-5. the documents' `fork_document_config` rows read (`DocumentConfigs`); a fork document without one refuses the
-   whole request with `ErrNoDocumentConfig` by name, before any write (L31: no partial rows, refusals first);
-6. per document the plan (§3.3), then the writes: `document.parser_id` (only where §3.3 allows) and the fork row
-   through `UpdateDocumentConfig` (which locks the row `FOR UPDATE`, rank 5), with `MarkEnrichmentDue` in the same
-   transaction when `EnrichmentKeysChanged`. No purge, no task change, no counter change, no Qdrant call.
+4. the profile row `FOR UPDATE` and its config (the snapshot every document gets; the profile row serialises the
+   apply against a concurrent dataset update);
+5. preflight only: `DocumentConfigs` for the dataset's documents; a fork document without a row refuses the whole
+   request with `ErrNoDocumentConfig` by name, before any write (L31). Nothing else is decided on this plain read
+   (r1 #3);
+6. per document, `UpdateDocumentConfig` (locks the config row, rank 5); inside its callback, from the locked
+   `stored`, the plan of §3.3 (kept keys, target, reset-equivalence, no-op, `EnrichmentKeysChanged`), and
+   `MarkEnrichmentDue` in the same transaction when the enrichment keys change (as `WriteParserConfig`). Then the
+   `document.parser_id` update where §3.3 allows it (the row is already locked by step 1: no new lock). No purge,
+   no task change, no counter change, no Qdrant call. The enrichment-marker `task` upsert comes after the config
+   row, as in every existing writer (r1 impact section).
 
 A `locktest.Record` pin asserts the sequence document, knowledgebase, fork_dataset_profile,
-fork_document_config.
+fork_document_config. r1 found no cycle against `InsertDocument`, `deleteDocRecordWithCounters`, the dataset
+update with propagation, `applyForkKB`, `applyForkVisionToggle`, the PATCH config write, `resetForkDocument` and
+run creation.
 
-### 3.3 Per-document plan
-- **Target config** = `UploadSnapshot(profile config, kept)`, where `kept` is the document row's current values of
-  (a) the upload's admitted form keys `table_column_mode`, `table_column_roles` (per-file form input; the fork's
-  upload puts them over the dataset config), and (b) every `VISION_PARSER_CONFIG_KEYS` key the row holds (the
-  dataset update is the one propagator of vision keys, F-f; this keeps a per-document `enable_vision_rag=false`
-  opt-out). A key in (a) or (b) the row does not hold stays as the profile has it. The write replaces the row's
-  config with the target (the apply's meaning: "the dataset's settings"), not a merge.
-- **Target parser id** = the parser an upload of the same file would get now: the selection of
-  `resolveDocumentParser(kb, name, filetype, kb.ParserConfig)` (Go id), its config discarded. This keeps the
-  dedicated-parser families (pictures, audio, …) as the upload assigns them. **To be checked in implementation:**
-  that the selection never needs a DSL for the fork's ids; where `rebuildParserConfig` fails it keeps the dataset
-  selection, which is the fork's dataset method, also acceptable.
-- **Parser change and parse state.** A document whose target parser id differs from its own:
-  - with no parse output (`chunk_num` 0 and `progress <= 0`, the fork's own unparsed predicate, and every task
-    terminal, already enforced): `parser_id` and the fork row are written; nothing to purge (a failed run's partial
-    output is purged by the next re-parse with delete, as today);
-  - with parse output: **left unchanged** (neither `parser_id` nor the row), and counted. Writing the new method's
-    config under the old `parser_id`, or the new `parser_id` over the old method's chunks, both break the pairing
-    every fork run and retrieval assumes; the fork's only way to change a parsed document's method is the reset.
-  A document whose parser id stays gets its row written whatever its parse state (a config-only change, as the
-  fork PATCH's config path does without a reset).
+### 3.3 Per-document plan (computed from the locked row)
+- **Target parser id** (r1 #1, #5): a port of the fork's `FileService.get_parser(doc_type, filename, default)`
+  (`file_service.py:736-745`): `VISUAL` -> `picture`, `AURAL` -> `audio`, `\.(ppt|pptx|pages)$` -> `presentation`,
+  `\.(msg|eml)$` -> `email`, else the dataset's method (`LegacyParserID(kb.parser_id)`); then `GoParserID`. It
+  reads only `kb.parser_id` and the document's type and name; never `knowledgebase.parser_config` (stale after a
+  fork method change, r1 #5) and never a DSL. `resolveDocumentParser` is not used on this path. Lives in
+  `forksettings` (pure, unit-pinned against the fork's four cases and the default).
+- **Target config** = `UploadSnapshot(profile config, kept)`; the row is replaced by it, not merged (the action
+  means "the dataset's settings"; keys only a document PATCH or an import added are dropped, pinned). `kept`, read
+  from the locked `stored`:
+  - `table_column_mode`, `table_column_roles` when the row holds them (the upload's per-file form keys);
+  - **every `VISION_PARSER_CONFIG_KEYS` key exactly as the row has it**: a key the row holds keeps its value
+    (explicit `false`/`null` included), a key the row lacks stays absent (removed from the snapshot). The apply
+    therefore never writes a vision key, so the F-f rule (vision writes to document rows under the tenant index
+    lock) does not arise, and the dataset update stays the one propagator of vision keys.
+- **Reset-equivalent change** (r1 #2): the change would make the fork PATCH reset the document when (a) the target
+  parser id differs from the row's `parser_id` (`chunkMethodSteps`), or (b) `ocr_override` differs between `stored`
+  and the target, *including its removal* (a new comparison; `documentOCROverrideChanged` is false when the new
+  config lacks the key, so it is not reused as is), or (c) the compilation-template group ids differ
+  (`normalizeTemplateGroupIDs` + `templateGroupIDsChanged` on copies).
+- **Parse state**: a document "has parse output" unless `chunk_num == 0` and `progress <= 0` (the fork's own
+  propagation predicate; every task is terminal by step 2). A reset-equivalent change on a document with parse
+  output leaves it **unchanged** (neither `parser_id` nor the row) and counts it in `reparse_required_documents`.
+  Otherwise the row (and, for (a), `parser_id`) is written. A failed run's partial output (`progress < 0`) is
+  purged by the next re-parse with delete, as today.
 - `pipeline_id` / `pipeline_version_id` / upstream `document.parser_config` on fork documents: untouched (no fork
   reader; fork datasets refuse pipelines).
+- Recorded, not fixed here (lab-only, rc3-merge-era): uploads into fork datasets choose `parser_id` through
+  `resolveDocumentParser`, which diverges from `get_parser` (images and emails in fork datasets whose upstream
+  config declares those families; by reading). Goes to the D15 follow-ups list; not the production register (the
+  fork is correct).
 
 ### 3.4 Response and wire
-rc3's counts keep their meaning: `total_documents`; `updated_documents` (row or parser id written);
-`unchanged_documents` (target equals the row and the parser id). New additive field
-`reparse_required_documents` (int64, always present, 0 on non-fork datasets) for the
-parsed documents left unchanged because their method would change, and the handler's message names them: "...
-N parsed files keep their chunk method; change it per file (this re-parses them)". The web dialog shows the
-message it is given (to verify; otherwise a small web change).
+rc3's counts keep their meaning; `total_documents = updated_documents + unchanged_documents +
+reparse_required_documents`. New additive field `reparse_required_documents` (int64, always present, 0 on non-fork
+datasets). The handler's success message stays rc3's when it is 0; otherwise it says N parsed files keep their
+settings because applying them would reset the file, and that changing them per file resets the file (it does
+not queue a parse).
 
-### 3.5 Web half
-`fork-profile/saving-button.tsx`: after a successful save that changed `chunk_method` or `parser_config` on a
-dataset with documents, open the existing `ApplyParserConfigDialog` (as `index.tsx:276-286` does). Jest pin for
-the open/no-open cases. This makes §12.2's "the web action stays visible for fork datasets" true.
+### 3.5 Web half (required, r1 #4)
+- `fork-profile/saving-button.tsx`: after a save answered `code === 0` that changed `chunk_method` or
+  `parser_config` on a dataset with documents, open `ApplyParserConfigDialog` (as `index.tsx:276-286`).
+- The dialog takes a `variant` (fork / upstream). Fork text: the files' settings are replaced by the dataset's
+  except table-column and vision settings; parsed files whose chunk method, OCR override or template groups would
+  change are skipped; re-parse to update content; enrichment work may follow. The success toast uses the
+  response: `reparse_required_documents` > 0 shows the count. Upstream text and behaviour unchanged.
+- `IApplyDatasetParserConfigResult` gains the field. Jest: dialog opens / does not open (failed save, no change,
+  no documents), zero / non-zero skipped rendering.
 
 ### 3.6 Pins (one per input-shape cell; each mutation-checked)
 | Cell | Pin asserts | Mutant that must fail it |
 |---|---|---|
-| same method, config differs, parsed doc | row = snapshot; parser_id, chunks, counters, tasks unchanged | write skipped |
-| kept keys | `table_column_*` and vision keys (incl. `enable_vision_rag=false`) survive | kept set emptied |
-| method change, unparsed doc | parser_id = target Go id, row = snapshot | parser write dropped |
-| method change, parsed doc | doc and row unchanged; `reparse_required_documents` 1 | parse-state check dropped |
-| doc without a fork row | whole request refused, no row/doc written | row-check moved after writes |
+| `get_parser` port: visual, aural, ppt/pptx/pages, msg/eml, other x dataset methods incl. `knowledge_graph`, `tag` | the fork's id, Go-mapped | one branch dropped / order swapped |
+| method changed after create (naive -> book) x image, eml, spreadsheet | target from `kb.parser_id`, not the stale upstream config | selector reads `knowledgebase.parser_config` |
+| same parser, config differs, parsed doc | row = snapshot; parser_id, chunks, counters, tasks unchanged | write skipped |
+| target equals row | unchanged count; no write, no marker | equality dropped |
+| document-only key / imported row with keys the profile lacks | key dropped (replace) | merge instead of replace |
+| table-column keys held / not held | kept / absent as profile has it | kept set emptied |
+| vision keys: held true, held false, held null, absent | exactly as the row had them | vision keys taken from the profile |
+| method change, unparsed (progress 0, chunk 0) | parser_id = target, row = snapshot | parser write dropped |
+| method change, parsed (chunk > 0); progress > 0 with chunk 0 | unchanged, counted | parse-state check dropped / predicate narrowed to chunk_num |
+| method change, failed (progress < 0, chunk 0) | written | predicate `progress == 0` |
+| OCR override changed / removed, same parser, parsed and unparsed | parsed skipped+counted, unparsed written | reset check (b) dropped; removal not detected |
+| template groups changed, same parser, parsed and unparsed | as above | reset check (c) dropped |
+| concurrent PATCH writing `enable_vision_rag=false` between preflight and lock | false survives | kept keys from the preflight read |
+| doc without a fork row | whole request refused, nothing written | row-check after writes |
 | non-terminal task | `CodeConflict`, nothing written | task check dropped |
-| enrichment key changed | `task` marker row exists | marker call dropped |
+| enrichment key changed | marker row exists | marker call dropped |
+| mixed dataset | `total = updated + unchanged + reparse_required` | a counter dropped |
+| > 200 documents, failure on page 2 | all rolled back | per-page commit |
 | lock order | locktest sequence | kb lock before documents |
-| non-fork dataset | rc3's existing five tests unchanged | — |
-| permission | other tenant -> hidden not-found before any lock | permission after writes |
+| permission | other tenant: hidden not-found before any lock | permission after writes |
+| non-fork dataset | rc3's five existing tests unchanged; `reparse_required_documents` 0 | — |
+| MySQL (integration tier) | apply racing a document PATCH and an upload: no deadlock | — |
+| web | per §3.5 | — |
 
 ## 4. Option B (not recommended): reset parsed documents whose method changes
 Per changed document, the PATCH's reset: run lease (`GuardForkDocuments`), prior-parse refusal, admission
 (`admitForkReparseAs`), `Guard.Purge`, `resetForkDocument`. Equals N fork chunk-method PATCHes. Costs: a bulk
-destructive purge (Qdrant text and vision points, objects, metadata) behind a dialog whose text says "re-parse
-files manually"; leases and purges cannot run inside one SQL transaction, so the all-or-nothing rollback rc3
-pins is lost (partial application on failure); admission per document. It would need its own operator OK.
+destructive purge (Qdrant text and vision points, objects, metadata) behind a confirm dialog; leases and purges
+cannot run inside one SQL transaction, so rc3's all-or-nothing rollback is lost; admission per document. It would
+need its own operator OK.
 
-## 5. Open points for the review
-1. Option A's skip-and-count vs refusing the whole request when a parsed document's method would change.
-2. Whether replacing the row (vs merging the snapshot over it) is the right reading of "apply the dataset's
-   settings" for keys a document PATCH added that the profile lacks.
-3. Whether enrichment marking on many parsed documents at once needs a cap or an operator note (LLM cost; the
-   PATCH marks one document at a time).
-4. Locking every document row of a large dataset in one transaction (rc3 does the same, page by page).
+## 5. Review r1 disposition (`review_d15_apply_parser_config_r1.md`, codex gpt-6-astra, SHIP WITH FIXES)
+Each finding re-checked against the code before acceptance.
+1. #1 (High) accepted: `get_parser` port (`file_service.py:736-745` read; `document_parser_selection.go:159-161`
+   keeps the dataset method for declared families). §3.3.
+2. #2 (High) accepted: OCR override / template group resets (`forksettings/document.go:473-510` read). §3.3.
+3. #3 (High) accepted: plan computed in the `UpdateDocumentConfig` callback. §3.2 step 5-6.
+4. #4 (Medium) accepted: `en.ts:882` promises replacement of all file-specific settings; the hook discards the
+   result. §3.5.
+5. #5 (Medium) accepted: the fork dataset update writes `parser_id` only (`fork_routes.go:584-588`;
+   `UpstreamParserConfig` only at create, :274). Covered by #1's selector; pins added.
+6. #6 (Low) accepted: second row creator is the lab-data importer (`labdata/importer.go:668`); bulk marker
+   `markDatasetEnrichmentDue` (`fork_vision_settings.go:482`) already exists, so no cap (open point 3);
+   `applyForkVisionToggle` is reached from `Ingest` too; readers of `fork_document_config`: forkrun
+   (`planConfigs`, admission), the PATCH, the list/GET projections, the vision propagation.
+7. #7 (Low) accepted: the fork applies a quantization change in place on a dataset with chunks
+   (`dataset_api_service.py:382-392`); §1's "schema changes refused" is narrowed to the vision on/off change and
+   the schema settings it names. Irrelevant to the design (the apply writes no vision key).
+- Implementer question (vision keys without the Kvrocks lock): answered by never writing a vision key (§3.3).
+- Open points: skip-and-count extended to (b)/(c); replace from the locked row; no enrichment cap, dialog says
+  enrichment may follow; one transaction, with the >200 rollback pin and the MySQL race check.
