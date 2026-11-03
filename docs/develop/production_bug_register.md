@@ -431,6 +431,18 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     - Readers of parent text: `Dealer.retrieval_by_children` from chat (`dialog_service.py`), the harness search tool
       (`rag/advanced_rag/harness/tools/search.py:106`) and the agent retrieval tool (`agent/tools/retrieval.py:211`).
   - **Lab status (2026-10-26, r34 step 3a):** the vendored task paths carry inv-198 (target `e2261192e`), deployed 2026-10-26 (`b1ca2e4a2`). The add-chunk half is a Go route in the lab: Go already refuses without a count credit, but a refused add-chunk leaves its stored image behind (`internal/service/chunk/chunk.go:1502-1546`; `revendor_r34_enumeration.md` row `6a7dadf60`). Lab defect, ported in a 3b slice.
+  - **Fixed in the fork (2026-11-03), not deployed:** fork `a9f24b4cd`, invariant 227 (D-B3 feature round), design
+    `audits/prodbug_round4_20261025/design_RC11.md`, enumeration `enum_RC11.md`. The four embed sites (standard and
+    dataflow, both executors) encode each distinct parent text with the children's formula and carry the vector on the
+    children under `mom_q_vec`; `ChunkService._create_mother_chunks` is the one builder (legacy calls it), pops the key
+    and gives the parent its vector and `mom_kwd = "mom"`. `mom_kwd` is excluded by the document toggle and by
+    `list_chunks` (search and `?id=`). Codex gpt-6-astra: plan 3 rounds, code r2 SHIP; 24 mutants; full gate EXIT=0.
+    Deploy = API + executor restart; then `Astro_Auto` may be parsed (operator decision). New pre-existing items from
+    its enumeration: RC-80..RC-83.
+  - **Lab steps:** re-vendor `embedding_utils.py`, `embedding_service.py`, `dataflow_service.py`, `chunk_service.py`,
+    legacy `task_executor.py`, `rag/utils/chunk_identity.py`; the lab Go `List`/`SwitchChunks`
+    (`internal/service/chunk/chunk.go:899, 1069`) need `mom_kwd` (and `artifact_group_kind`) in the list exclusion,
+    see RC-83.
 - **RC-12 (candidates from the same audit, not re-verified):** community-report rows get no vector and the insert raises;
   `knowlege_compile/structure.py:2877` relation rows never get a vector, so their mixed batch fails; about a dozen wiki
   and skill meta rows fail on Qdrant with the result ignored (see the C0 audit for sites).
@@ -1934,6 +1946,25 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   after the server already deleted rows is retried, and the retry's `deleted` omits them (under-count, e.g.
   `chunk_api` decrements too little and reports a mismatch). **Solution:** after a timeout, re-count instead of
   trusting the retry's figure, or answer the failure.
+- **RC-80 (code-read 2026-11-03, RC-11 enumeration; all stores; pre-existing):** GraphRAG `rag/graphrag/general/index.py:1070`
+  reads a document's chunks with `chunk_list` WITHOUT `available_only`, so parent rows (children-delimiter datasets) are
+  extracted as source text beside their children: duplicate entity/relation evidence. **Solution:** pass
+  `available_only=True` like the RAPTOR loaders, or exclude `mom_kwd` (fork invariant 227).
+- **RC-81 (code-read 2026-11-03, RC-11 plan reviews; OpenSearch / GaussDB / OceanBase / SereneDB; pre-existing):** the
+  document toggle's `must_not: {exists: [compile_kwd, toc_kwd, mom_kwd]}` (F-T-1) only holds on Qdrant/ES/Infinity:
+  the OpenSearch bulk update parser raises on the nested dict (`opensearch_conn.py:601`); GaussDB's concrete
+  `_build_where_clause` passes the list to column validation (`gaussdb_conn.py:1094`), `update` returns False; OB
+  (`ob_conn.py:334-351`) and SereneDB (`serenedb_conn.py:319-325`) drop exclusions on fields that are not columns, so a
+  toggle flips TOC, compiled and parent rows. **Solution:** list support in GaussDB/OpenSearch; JSON `extra` predicates
+  in OB/SereneDB.
+- **RC-82 (code-read 2026-11-03, RC-11 plan review r3; Infinity; pre-existing class):** a chunk table whose `create_idx`
+  was interrupted before `q_vec_idx` is skipped by `_migrate_db` (`infinity_conn_base.py:237`); a later `create_idx`
+  (`ConflictType.Ignore`) adds the index but no columns, so it never gets a mapped column added later and an insert
+  carrying one fails. **Solution:** migrate columns in `create_idx` too, or key the migration on the table prefix.
+- **RC-83 (code-read 2026-11-03, RC-11 plan review r2; Go chunk routes; lab):** `internal/service/chunk/chunk.go` `List`
+  (899) excludes only `compile_kwd` (Python also excludes `artifact_group_kind` and, since inv-227, `mom_kwd`), so the
+  Go list offers GROUP points and parent rows as `SwitchChunks` targets. Not served by fork production (only
+  `api/ragflow_server.py` runs). **Solution:** the lab's Go list takes Python's exclusion list.
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
