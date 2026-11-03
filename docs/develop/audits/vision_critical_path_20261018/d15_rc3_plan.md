@@ -354,3 +354,15 @@ Remaining risks (operator decides):
    exactly one): pre-existing data shape that rc3 makes load-bearing; decided only if the §8.6 listing finds any.
 Pre-existing lab gap (not a regression): the fork-only `vision_retrieval_id`/`vision_rerank_id` tenant defaults are
 absent from the lab schema; a register candidate only if a reader is ever reached.
+
+## 12. Operator decisions (2026-11-03)
+
+1. Tenant default-model columns: **option A** (§5a as amended in r2).
+2. apply-parser-config on fork datasets: **support it through the fork row** (not the refusal §5a-3 proposed).
+   A new lab feature, so it runs as its own slice inside D15, before the deploy: enumeration (the fork's dataset ->
+   document config propagation it must equal: `forksettings` ApplyKB / dataset PATCH propagation (Gate F), the fork
+   row writers, reset semantics when parser_id changes, which columns of the upstream row stay untouched) -> design ->
+   codex review (TIER complex) -> implement -> diff review. Until that slice lands in the branch, the endpoint refuses
+   fork datasets by name (the temporary refusal is removed by the slice; never deployed without the slice). The web
+   action stays visible for fork datasets once the slice lands (R2-6 then moot).
+3. Deploy window: asked at deploy time (§9), after resolution, tests, the migrate dry run and the diff review.
