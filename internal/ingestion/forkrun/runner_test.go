@@ -300,10 +300,11 @@ func testLimits() visioncanonical.Limits {
 func testInput() Input {
 	log, name, status := "log-1", "outline-fixture.pdf", "1"
 	return Input{
-		Task:   &entity.IngestionTask{ID: "task-1", DocumentID: "docling_outline", PipelineLogID: &log},
-		Doc:    &entity.Document{ID: "docling_outline", KbID: "trial-kb", Name: &name, Type: "pdf", ParserID: "naive", Status: &status, Size: int64(len("%PDF-fixture"))},
-		KB:     &entity.Knowledgebase{ID: "trial-kb", TenantID: "trial-tenant", EmbdID: "embd"},
-		Tenant: &entity.Tenant{ID: "trial-tenant"},
+		Task:     &entity.IngestionTask{ID: "task-1", DocumentID: "docling_outline", PipelineLogID: &log},
+		Doc:      &entity.Document{ID: "docling_outline", KbID: "trial-kb", Name: &name, Type: "pdf", ParserID: "naive", Status: &status, Size: int64(len("%PDF-fixture"))},
+		KB:       &entity.Knowledgebase{ID: "trial-kb", TenantID: "trial-tenant", EmbdID: "embd"},
+		Tenant:   &entity.Tenant{ID: "trial-tenant"},
+		Defaults: &entity.UserTenant{TenantID: "trial-tenant"},
 	}
 }
 
