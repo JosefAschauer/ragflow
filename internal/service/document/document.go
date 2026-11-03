@@ -49,7 +49,8 @@ type DocumentService struct {
 	purgeTaskState      func(context.Context, string) error
 	metadataLock        metadataLockFunc // nil: Kvrocks lock
 	// afterForkApplyPreflight runs inside the fork apply's transaction
-	// between its fork-row preflight and its row writes (tests only).
+	// between its fork-row preflight and its grant re-check and row writes
+	// (tests only).
 	afterForkApplyPreflight func(tx *gorm.DB)
 }
 

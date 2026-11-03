@@ -33,8 +33,10 @@ import (
 // their ingestion tasks (any active task refuses), the knowledgebase row, the
 // profile row, then each fork_document_config row, planned from the locked
 // row. A document without a fork row refuses the request before any write
-// (L31). The parser_id write re-touches a document row held since the start.
-func (s *DocumentService) applyForkDatasetParserConfig(ctx context.Context, datasetID string) (*ApplyDatasetParserConfigResponse, common.ErrorCode, error) {
+// (L31). The update grant is checked again on the transaction just before the
+// first write (the routing's check ran without locks). The parser_id write
+// re-touches a document row held since the start.
+func (s *DocumentService) applyForkDatasetParserConfig(ctx context.Context, userID, datasetID string) (*ApplyDatasetParserConfigResponse, common.ErrorCode, error) {
 	result := &ApplyDatasetParserConfigResponse{DatasetID: datasetID}
 	code := common.CodeServerError
 	profiles := dao.NewForkProfileDAO()
@@ -108,6 +110,13 @@ func (s *DocumentService) applyForkDatasetParserConfig(ctx context.Context, data
 		}
 		if s.afterForkApplyPreflight != nil {
 			s.afterForkApplyPreflight(tx)
+		}
+		subject := permission.Subject{UserID: userID, TenantID: kb.TenantID}
+		ref := permission.ResourceRef{Kind: permission.ResourceKindDataset, ID: datasetID}
+		if err := permission.NewDatabaseChecker(tx).CheckResource(ctx, subject, ref, permission.OperationUpdate); err != nil {
+			var normalized error
+			code, normalized = permissionresponse.NormalizeHidden(err)
+			return normalized
 		}
 
 		for i := range docs {

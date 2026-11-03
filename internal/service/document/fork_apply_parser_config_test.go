@@ -423,3 +423,24 @@ func TestForkApplyChecksPermissionFirst(t *testing.T) {
 		t.Fatalf("doc written: %s %s", parserID, row)
 	}
 }
+
+// TestForkApplyRechecksTheGrantBeforeWriting pins diff review r1 #1: access
+// revoked after the routing's unlocked check (the member's user_tenant row
+// removed) refuses with the hidden not-found and writes nothing.
+func TestForkApplyRechecksTheGrantBeforeWriting(t *testing.T) {
+	db := forkApplyFixture(t, "book", forkApplyProfile,
+		forkApplyDoc{"doc-1", "a.pdf", "pdf", "general", 0, 0, `{}`})
+	svc := testDocumentService(t)
+	svc.afterForkApplyPreflight = func(tx *gorm.DB) {
+		if err := tx.Exec("DELETE FROM user_tenant WHERE user_id = ?", "user-1").Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	result, code, err := forkApply(t, svc)
+	if err == nil || code == common.CodeSuccess || result != nil {
+		t.Fatalf("revoked apply = %+v, %d, %v", result, code, err)
+	}
+	if parserID, row, _, _ := forkDocState(t, db, "doc-1"); parserID != "general" || row != "{}" {
+		t.Fatalf("doc written: %s %s", parserID, row)
+	}
+}

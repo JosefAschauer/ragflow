@@ -106,3 +106,12 @@ removed afterwards). rc3's existing `TestUploadRacingDatasetDeleteDoesNotDeadloc
   `resolveDocumentParser`, so mislabelled parsed files appear in `reparse_required_documents`; admission runs only
   naive/general PDF and EPUB, so the apply can set an id the lab cannot run yet.
 - The handler message and the web toast are English only (other locales fall back).
+
+## Diff review r1 fix (`review_d15_apply_parser_config_diff_r1.md`, codex gpt-6-astra, SHIP WITH FIXES)
+- #1 (Medium, verified: the fork transaction locked the knowledgebase row without re-checking the grant the
+  routing checked unlocked; rc3's path re-checks under its lock): `applyForkDatasetParserConfig` takes `userID`
+  and runs `CheckResource(... OperationUpdate)` on the transaction after the fork-row preflight, before the first
+  write, normalised as rc3 (`NormalizeHidden`). Pin `TestForkApplyRechecksTheGrantBeforeWriting` (the member's
+  `user_tenant` row deleted inside the transaction through `afterForkApplyPreflight`).
+  Mutant: the re-check's error ignored -> `revoked apply = &{... UpdatedDocuments:1 ...}, 0, <nil>` (killed).
+  `bash docker/go-lab-test.sh ./internal/service/document/...`: ok.

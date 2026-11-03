@@ -43,7 +43,7 @@ func (s *DocumentService) ApplyDatasetParserConfig(ctx context.Context, userID, 
 		return nil, code, err
 	}
 	if fork {
-		return s.applyForkDatasetParserConfig(ctx, datasetID)
+		return s.applyForkDatasetParserConfig(ctx, userID, datasetID)
 	}
 	result := &ApplyDatasetParserConfigResponse{DatasetID: datasetID}
 	code = common.CodeServerError
