@@ -424,23 +424,47 @@ func TestForkApplyChecksPermissionFirst(t *testing.T) {
 	}
 }
 
-// TestForkApplyRechecksTheGrantBeforeWriting pins diff review r1 #1: access
-// revoked after the routing's unlocked check (the member's user_tenant row
-// removed) refuses with the hidden not-found and writes nothing.
+// TestForkApplyRechecksTheGrantBeforeWriting pins diff review r1 #1: a team
+// member whose membership is removed after the routing's unlocked check (its
+// user_tenant row deleted inside the transaction) gets the hidden not-found
+// and nothing is written. The control shows the member's grant passes
+// without the revocation.
 func TestForkApplyRechecksTheGrantBeforeWriting(t *testing.T) {
-	db := forkApplyFixture(t, "book", forkApplyProfile,
-		forkApplyDoc{"doc-1", "a.pdf", "pdf", "general", 0, 0, `{}`})
-	svc := testDocumentService(t)
-	svc.afterForkApplyPreflight = func(tx *gorm.DB) {
-		if err := tx.Exec("DELETE FROM user_tenant WHERE user_id = ?", "user-1").Error; err != nil {
-			t.Fatal(err)
-		}
-	}
-	result, code, err := forkApply(t, svc)
-	if err == nil || code == common.CodeSuccess || result != nil {
-		t.Fatalf("revoked apply = %+v, %d, %v", result, code, err)
-	}
-	if parserID, row, _, _ := forkDocState(t, db, "doc-1"); parserID != "general" || row != "{}" {
-		t.Fatalf("doc written: %s %s", parserID, row)
+	for _, revoke := range []bool{false, true} {
+		t.Run(fmt.Sprintf("revoke=%v", revoke), func(t *testing.T) {
+			db := forkApplyFixture(t, "book", forkApplyProfile,
+				forkApplyDoc{"doc-1", "a.pdf", "pdf", "general", 0, 0, `{}`})
+			status := string(entity.StatusValid)
+			if err := db.Create(&entity.User{ID: "member-1", Nickname: "member", Email: "member-1@test.com"}).Error; err != nil {
+				t.Fatal(err)
+			}
+			if err := db.Create(&entity.UserTenant{ID: "member-1_tenant-1", UserID: "member-1", TenantID: "tenant-1",
+				Role: "normal", InvitedBy: "user-1", Status: &status}).Error; err != nil {
+				t.Fatal(err)
+			}
+			svc := testDocumentService(t)
+			if revoke {
+				svc.afterForkApplyPreflight = func(tx *gorm.DB) {
+					if err := tx.Exec("DELETE FROM user_tenant WHERE user_id = ?", "member-1").Error; err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			result, code, err := svc.ApplyDatasetParserConfig(
+				documentTestActorContext(t.Context(), "member-1", "tenant-1"), "member-1", "kb-1")
+			parserID, row, _, _ := forkDocState(t, db, "doc-1")
+			if !revoke {
+				if err != nil || code != common.CodeSuccess || parserID != "book" {
+					t.Fatalf("member apply = %+v, %d, %v; parser %s", result, code, err, parserID)
+				}
+				return
+			}
+			if code != common.CodeNotFound || err == nil || err.Error() != "Resource not found" || result != nil {
+				t.Fatalf("revoked apply = %+v, %d, %v; want CodeNotFound, Resource not found", result, code, err)
+			}
+			if parserID != "general" || row != "{}" {
+				t.Fatalf("doc written: %s %s", parserID, row)
+			}
+		})
 	}
 }

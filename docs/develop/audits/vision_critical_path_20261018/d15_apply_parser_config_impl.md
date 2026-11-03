@@ -115,3 +115,9 @@ removed afterwards). rc3's existing `TestUploadRacingDatasetDeleteDoesNotDeadloc
   `user_tenant` row deleted inside the transaction through `afterForkApplyPreflight`).
   Mutant: the re-check's error ignored -> `revoked apply = &{... UpdatedDocuments:1 ...}, 0, <nil>` (killed).
   `bash docker/go-lab-test.sh ./internal/service/document/...`: ok.
+- Round 2 (gpt-6.1-sol, SHIP WITH FIXES; cap reached) R2-1 (Low, test only, verified: the pin revoked the tenant
+  owner, which fails as `ErrInvalidPermission`/server error, and asserted only "not success"): the pin now uses a
+  non-owner team member (`member-1`, role normal) with a control case (no revocation: apply succeeds, parser
+  `book`) and asserts `CodeNotFound` / "Resource not found" after the revocation. Mutant (re-check error ignored)
+  -> `revoke=true: revoked apply = &{... UpdatedDocuments:1 ...}, 0, <nil>` (killed). Full unit tier `./...`: 155
+  packages ok, 0 FAIL.

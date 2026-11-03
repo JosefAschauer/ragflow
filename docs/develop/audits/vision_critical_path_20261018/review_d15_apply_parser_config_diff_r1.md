@@ -53,3 +53,30 @@ Go: forksettings/apply_dataset_test.go, service/document/fork_apply_parser_confi
 ## Verdict
 
 SHIP WITH FIXES (fix #1 and pin it).
+
+## Round 2 (final)
+
+Reviewer: codex gpt-6.1-sol (profile: default), findings verified by the codex-code-reviewer agent.
+Scope: `git diff 57e98c0aa..2b45fc94e` (fix for #1). Raw output: `/tmp/ragflow-go-codex-review-r2.out`.
+
+### Impact checked
+CodeGraph: handler -> `ApplyDatasetParserConfig` -> `applyForkDatasetParserConfig(ctx, userID, datasetID)` (sole caller, signature updated); `CheckResource` -> policy delegation. Serena: `afterForkApplyPreflight` has one production invocation and two test assignments.
+
+### Findings
+
+| # | Severity | File:Line | Issue | Fix | Status |
+|---|---|---|---|---|---|
+| R2-1 | Low (test only) | internal/service/document/fork_apply_parser_config_test.go:434-442 | The pin deletes `user-1`'s `user_tenant` row, but `insertTestKB` makes `user-1` the tenant owner (`ensureTestTenantOwner`, document_test.go:663). With no active owner, `loadDatasets` returns `ErrInvalidPermission` (permission/database_source.go:1043), which `NormalizeHidden` maps to `CodeServerError` "Permission check failed", not the hidden not-found the comment claims; the assertion only checks `code != CodeSuccess`, so it accepts either. The pin still bites (without the re-check the apply succeeds and the test fails), but it exercises the "tenant has no owner" path, not member revocation, and would not catch a normalisation regression. | Add a non-owner team member as the caller, delete only that member's row (or switch the dataset to `me` via the seam), keep the owner, and assert `CodeNotFound` with "Resource not found". | VERIFIED |
+
+### Verified clean
+- Placement: every production step before the re-check is a locking read, a non-locking read, decoding or validation; the first writes (`UpdateDocumentConfig`, `parser_id` update) follow it. Nothing is written before the check.
+- Normalisation: identical to rc3's in-tx check (`NormalizeHidden`); a membership or visibility denial returns `CodeNotFound`, an unexpected checker error `CodeServerError`; `code` is set before return.
+- MySQL REPEATABLE READ: every query before the kb lock is a locking read; the first consistent read (preflight `DocumentConfigs`, or the checker itself on an empty dataset) comes after the kb lock, so a revocation committed between routing and the lock is visible to the re-check. Source ordering only, no live repro.
+- A revocation committed after the re-check orders after the apply; that is not a defect.
+
+### Remaining risk
+- Regression: none in production code. R2-1 leaves the member-revocation and `permission -> me` cells unpinned; the implementation covers them by the same checker call.
+- Pre-existing: as listed in round 1 (rc3 kb-first lock order on the non-fork path; `setting/index.test.tsx` load failure).
+
+### Verdict
+SHIP WITH FIXES: production code is correct; R2-1 is a test-only tightening that can land with the merge or be recorded as a gap (re-review cap reached).
