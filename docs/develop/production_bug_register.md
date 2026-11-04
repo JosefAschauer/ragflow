@@ -2128,6 +2128,15 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   first document as an owner. Its verification search (~1015-1029) checks only its own document. Record: fork
   `enum_RC12d.md` §6 C10. **Solution:** serialize detach per (kb, row), or have the update remove a single owner
   instead of writing the list back; the RC-12 (d) lock may cover it for structure rows.
+- **RC-99 (RC-12 (d) plan review r3, code-read 2026-11-04; fork; pre-existing; recovery path UNVERIFIED):** the
+  RESTful parse route stamps the document `run=RUNNING, progress=0` (`api/apps/restful_apis/chunk_api.py` ~354-365)
+  before two steps that can return an error: `_release_doc_counters` (~366) and
+  `_delete_document_indexes_for_reparse` (~368-372, "Vision document cleanup failure"). Both exits leave the document
+  RUNNING with no queued task and its old task rows intact (`delete_tasks_for_reparse` at ~373 never runs), so
+  `reparse_blocked` (`api/apps/services/document_api_service.py` ~130-138) refuses every later re-parse. Whether
+  stop-parsing clears this state is not checked. Record: fork `design_RC12d.md` §10 #4. **Solution:** on either
+  error exit, roll the stamp back to the pre-call run/progress (or to FAIL with the error message) so that a retry
+  is accepted; pin both exits.
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
