@@ -322,6 +322,31 @@ into main as `c71bb283b`; decisions in the rebase prompt L38; plan `audits/visio
 - **Register sweep.** No new production entry: every finding this round was lab test or tooling, or upstream's own
   file.
 
+**P2 (RC-49 EPUB images) + P2b (captionless-image crowding) merged and deployed 2026-11-04 19:01 UTC** (merge
+`44fd65cf2` of `lab/p2-epub-images` `d0a7ab200`; design `artifact_enrichment/p2b_crowding_design.md` r4, reviews and
+mutation log beside it; handover R60). Operator released the merge with the recorded gaps (RC-49 "Lab status
+2026-11-04").
+- **Operator decisions (design §6, 2026-11-04):** the TCM loss (a text hit on the donor prose no longer brings a
+  captionless figure) is accepted; **follow-up:** figure/text adjacency (visual-graph neighbour or pseudo-page), gated on
+  TCM eval evidence. Psychology gets `vision_adaptive_scope` and a re-parse in P5 step 6 (`tcm_grouping_plan.md`);
+  History and TCM Test stay on the fallback. `image_context_size` stays 0 on every EPUB dataset.
+- **Deploy.** Preflight: `ingestion_task` COMPLETED 127 / FAILED 11 / STOPPED 2, no `task` row in progress; api,
+  ingestor and admin stopped before the merge (live-mounted sidecar). Backups `ragflow-go-lab/backups/
+  ragflow_server.20261104_pre_p2b`, `service_conf.go-lab.yaml.20261104_pre_p2b`. `vendor_tool verify` true. `build.sh
+  --go` in the lab builder (shared root, LLD 20.1.8); help printed usage for api/admin/ingestor/syncer;
+  `go-lab-test.sh` `visioncanonical` and `forkrun` ok. Containers started on the new binary (sha256 `e5b865d8…`
+  inside = on disk). No DB migration, no image rebuild (sidecar and binary are bind-mounted).
+- **After the deploy** (`artifact_enrichment/p2b_live/results.md`): Potent Points on a throwaway with TCM chunking and
+  the flag on: 895 chunks (= reach), 419/419 images stored with empty text, 419 region vision points, every `img_id`
+  has its object, no image twin; retrievals code 0; 0 `byte drift|traceback|panic|images not stored|region images
+  skipped` and 0 error lines in api/ingestor/admin; throwaway, collection, objects and token deleted. A first run with
+  a wrong delimiter (literal `\n`) corrupted the text and was discarded (RC-106).
+- **Lab gaps (recorded):** F13 (no lab channel for a completed parse's message, see RC-104), the 2,036/2,048 object
+  margin, Pillow 12.2.0 vs the pinned `>=12.3.0`.
+- **Tooling:** rc3 requires `api_token.user_id`; `acceptance/a1_accept.sh` predates it and needs the same binding as
+  `p2b_live.sh`.
+- **Register sweep.** RC-49 lab status; new RC-101..RC-106.
+
 **Artifact enrichment acceptance A1 run 2026-11-02, all checks passed but one** (`audits/vision_critical_path_20261018/artifact_enrichment/
 acceptance/acceptance.md`, script and evidence beside it; throwaway datasets and token deleted). Docling, chunk size 0,
 explicit OCR language, 24-page TCM PDF excerpt + one TCM EPUB: rows, stamps, 34 groups with 108 members exactly as

@@ -1680,6 +1680,19 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     references the parser never sees (non-XHTML spine items such as an SVG cover, CSS backgrounds, `<object>`) are
     neither stored nor counted (F9); table HTML is appended after its item's prose, so table images and table text
     are out of reading order.
+  - **Lab status (2026-11-04):** P2 and P2b (captionless-image crowding, `artifact_enrichment/p2b_crowding_design.md`
+    r4) merged into main as `44fd65cf2` and deployed 19:01 UTC. Live parse of Potent Points on a throwaway dataset
+    with `vision_adaptive_scope` on: 895 chunks, 419/419 images stored with empty text, 419 region vision points, no
+    image twin, clean logs (`artifact_enrichment/p2b_live/results.md`). Recorded gaps accepted by the operator: World
+    Century's 2,035 inline glyphs, table-only books with empty-text images (Acupuncture PM 291 of 326), the
+    2,036/2,048 object margin, F13, the non-flagged datasets keep the old crowding until flagged and re-parsed
+    (Psychology is planned in P5 step 6), and on TCM a text hit on the donor prose no longer brings the figure.
+    **Files the fork port touches** (vendored paths = fork paths): `deepdoc/parser/epub_parser.py`,
+    `rag/app/naive.py`, `rag/svr/task_executor.py`, `rag/svr/task_executor_refactor/chunk_builder.py`,
+    `rag/svr/task_executor_refactor/task_handler.py`, `rag/utils/base64_image.py`, and the tests
+    `test/unit_test/deepdoc/test_epub_images.py`, `test/unit_test/rag/svr/test_task_executor.py`,
+    `test/unit_test/rag/utils/test_base64_image.py`. In production the skip report appears as an extra
+    `callback(0.8, msg)` line in `progress_msg` and a WARNING (at most 20 ids).
 - **RC-50 (code-read 2026-11-01, F-SET-4 design; production; latent; FIXED in the fork 2026-11-02 `19385de3f`,
   invariant 218, NOT deployed):** fix reads the URL path like JinaRerank's `_jina_endpoint_url` (one Jina provider
   `base_url` feeds both): `rerank`/`score` → `embeddings`, `v1` → `v1/embeddings`, bare host → `/v1/embeddings`, empty
@@ -2143,6 +2156,36 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   kind (~2580-2586, ~2775). Rows still stamped with the old kind can be shown under the new kind's label when the old
   kind is requested. Record: fork `design_RC12d_core.md` §10. **Solution:** label buckets with the stamped row kind
   everywhere; RC-12 (d-core)'s whole-pair rebuild removes the old-kind dataset rows once the new kind's build runs.
+- **RC-101 (P2b design review r3, 2026-11-04; lab; pre-existing):** a missing stored object fails the lab's vision
+  range, where the fork skips the image. Lab `Storage.get`/`Gateway.get_object` (`vision_sidecar/canonical_index.py`)
+  raise `SideEffectDenied` (a `BaseException`) on the Go gateway's 403/500 (`visiongateway.go` `serveObjectGet`), which
+  passes `id2image`'s `except Exception`. **Solution:** map a missing object (404-class answer) to `None` inside the
+  lab storage adapter, so it is counted as a region skip like the fork; keep `SideEffectDenied` for a key outside the
+  set.
+- **RC-102 (P2b design review r3, 2026-11-04; fork and lab; pre-existing):** the purge after a failed vision step is
+  best-effort (fork `rag/svr/task_executor.py` ~486-540, `document_service.py` ~1490-1538; Go sweep
+  `fork_document.go` ~317-382, `purge.go` ~102-137 keeps its ledger until the delete succeeds). A purge that fails
+  after retries leaves partial points. **Solution:** record the leftover in a retry ledger on the fork side as Go does.
+- **RC-103 (P2b design review r3 R3-5, 2026-11-04; lab; pre-existing):** `id2image` logs one traceback per decode
+  failure. In lab index mode fork logging goes to stderr, which is capped at 64 KiB (`forkrun/sidecar.go:50`), and an
+  overflow fails the range with `ErrLimit` even on success (`visioncanonical/caller.go:82-87`). Many undecodable images
+  can therefore fail an otherwise good parse. **Solution:** log decode failures without the traceback (one line with
+  the id), or route sidecar logging to a bounded handler.
+- **RC-104 (P2b design review r3 R3-7, 2026-11-04; lab; pre-existing):** Go runs never write
+  `document.progress_msg` (`go_migration_execution.md`, D15 entry). The fork's parse messages, including the P2b skip
+  report, land only in the ingestion task log and the ingestor log, so a user sees none of them. **Solution:** write
+  the Step texts of a fork run to `progress_msg` as the fork does.
+- **RC-105 (P2b diff review r2, 2026-11-04; fork; pre-existing):** a cancel during the vision step is reported as
+  "Vision indexing failed: Task has been canceled." with the `runtime_failure` code: `TaskCanceledException` is an
+  `Exception` subclass and reaches the generic handler of `run_vision_sidecar`. **Solution:** catch the cancel before
+  the generic handler and report it as a cancel.
+- **RC-106 (P2b live parse, 2026-11-04; fork; measured in the lab; UI reach UNVERIFIED):** a delimiter field holding
+  the two characters `\n` (not a newline) makes `naive_merge` split on `\` and on `n`, and the delimiter text is
+  dropped, so every letter `n` disappears from the chunks ("You do ot have to use all of these poi ts"). Code:
+  `rag/nlp/delim.py` `parse_delimiter_field` (identical in ragflow_p1), `rag/nlp/__init__.py` `naive_merge` ~2092.
+  Evidence: `artifact_enrichment/p2b_live/results.md` run 1 (962 chunks, text corrupted). Whether the production UI or
+  API can store a literal `\n` is not checked. **Solution:** decode `\n`/`\t` escapes in an unwrapped field, or refuse
+  a field whose single-letter delimiters are alphanumeric.
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
