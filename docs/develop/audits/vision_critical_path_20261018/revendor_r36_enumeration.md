@@ -1,8 +1,12 @@
 # Lab re-vendor r36 (fork invariants 209-230, prodbug round 4): enumeration
 
 Status: 2026-11-04, v2, enumeration only. No code was changed and nothing was vendored. Review r1 (codex
-gpt-6-astra + reviewer, SHIP WITH FIXES) is folded in; §8 maps each finding to its change. Next: the operator decides
-O1-O7.
+gpt-6-astra + reviewer, SHIP WITH FIXES, `review_revendor_r36_enum_r1.md`) is folded in; §8 maps each finding to its
+change. **Operator decisions 2026-11-04: O1-O7 accepted as recommended in §6** (O1 lab ahead of production on
+216-230, structure-row count recorded; O2 Option A nullable Go column; O3 reduced wrapper with `take_call`, lab cap 0 =
+no calls; O4 both backfill scripts in `EXACT`, not run; O5 RC-37 merge ported to Go `UpdateChat` + web; O6 indexes
+only where `payload_schema` lacks them, after a backup; O7 busy refusal recorded as a deviation, "stop the
+enrichment, then reset" a later slice). Next: implementation in `/home/jo/rf/ragflow_go-revendor-r36`.
 Target: fork `22bb643314478d4399b6a19b410c611ae38dfbf5`, committed tree only. The fork working tree is dirty
 (`AGENTS.md`, `.serena`, untracked files) and was ignored. Base: vendor `source_head`
 `9b5b74784ebd67120e334e28a7da811f63ff8c49` (r35, 2026-10-27).
