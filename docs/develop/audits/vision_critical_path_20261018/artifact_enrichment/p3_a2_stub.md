@@ -69,3 +69,8 @@ capped query has no dataset filter) and refuses an existing backup that differs 
 
 Stop rules: any stub miss, any row ending `lane: error`, `unresolvable_model` or `exhausted`, or a run outside the
 throwaway → revert (step 5) and stop. Evidence goes to `p3_a2/`.
+
+## Outcome (2026-11-04)
+
+Passed on the second attempt; the first failed on a stale chat-stub container (harness, not lane). See
+`p3_a2/results.md`.

@@ -1,0 +1,3 @@
+{"action": null, "bytes": 32863, "first_chunk": null, "hash": "f03498c0a7a1fcd3fe7fa397ab974482fe819c799b0e4b17e40fbd553ec1407f", "hit": false, "kind": "batch", "model": "qwen/qwen3-vl-235b-a22b-instruct", "seq": 1, "status": 500, "t": 40.055}
+{"action": null, "bytes": 32863, "first_chunk": null, "hash": "f03498c0a7a1fcd3fe7fa397ab974482fe819c799b0e4b17e40fbd553ec1407f", "hit": false, "kind": "batch", "model": "qwen/qwen3-vl-235b-a22b-instruct", "seq": 2, "status": 500, "t": 40.55}
+{"action": null, "bytes": 32863, "first_chunk": null, "hash": "f03498c0a7a1fcd3fe7fa397ab974482fe819c799b0e4b17e40fbd553ec1407f", "hit": false, "kind": "batch", "model": "qwen/qwen3-vl-235b-a22b-instruct", "seq": 3, "status": 500, "t": 41.393}

@@ -1,0 +1,50 @@
+### run0
+75:  # TOC chat model (L28): the local stub, never the cloud endpoint (chat_model: cloud needs an explicit
+77:  chat_model: stub
+  PASS live cap unset and chat_model stub
+  stub before: {"active": null, "unscoped": 0, "requests": 0}
+  stub: {"run": "p3a2-cap0", "mode": "strict", "fixtures": 54}
+  PASS stub run p3a2-cap0 begun
+  PASS upload
+  PASS ingest code 0
+  21:20:23 ingestion RUNNING
+  21:23:54 ingestion COMPLETED
+  PASS ingestion COMPLETED
+  21:24:44 row 72bd0d4b048e3287dff74bb8cd9e90e9	-1	0
+  PASS row0 capped at cap 0 with calls 0
+  PASS row0 not stamped (NULL or empty)
+  PASS row0: no decision stored
+  group points: 34; candidates N=3
+  stub summary: {"run":"p3a2-cap0","mode":"strict","fail":[],"fixtures":null,"requests":0,"hits":0,"misses":0,"statuses":{},"kinds":{},"distinct_hashes":0,"multiset_sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","seconds":261.1}
+  PASS stub: no request in the cap-0 run
+== run0: 9 PASS, 0 FAIL
+### raise
+  PASS N > 0 (something to adjudicate)
+  PASS no enrichment row outside the throwaway document (the cap raise is lab-wide)
+  PASS live config has no cap
+  PASS existing backup equals the live config
+  backup /home/jo/rf/ragflow-go-lab/backups/service_conf.go-lab.yaml.20261104_pre_p3
+  PASS the edit adds exactly the cap line
+  PASS chat stub runs the repo's chat_stub.py
+  stub: {"run": "p3a2-cap", "mode": "strict", "fixtures": 54}
+  PASS stub run p3a2-cap begun
+77a78
+>   enrichment_vlm_call_cap: 3
+ Container ragflow-go-app-ingestor-1 Starting 
+ Container ragflow-go-app-ingestor-1 Started 
+75:  # TOC chat model (L28): the local stub, never the cloud endpoint (chat_model: cloud needs an explicit
+77:  chat_model: stub
+78:  enrichment_vlm_call_cap: 3
+  PASS live cap = 3
+== raise: 8 PASS, 0 FAIL
+### run1
+  21:25:46 row 72bd0d4b048e3287dff74bb8cd9e90e9	1	0
+  rows for the document: 1; message: Artifact enrichment: 132 chunks (0 unplaced — no reading-order ordinals), 37 groups (3 VLM-formed), 0 vision + 37 ordinary GROUP points; 0 stale GROUP points GC'd (0 ex-member stamps cleared); heading-prefix 0 applied/0 rolled back/0 skipped; version 7.vlm1.f316c2c5b6.
+  PASS same row re-run (one row for the document)
+  PASS row1 done (progress 1, not capped)
+  PASS stamped = expected_version
+  stub summary: {"run":"p3a2-cap","mode":"strict","fail":[],"fixtures":null,"requests":3,"hits":3,"misses":0,"statuses":{"200":3},"kinds":{"adjudication":3},"distinct_hashes":3,"multiset_sha256":"d9c01ca3540a84a05a7806558659d6cf4b5fa40130bf900ea193b26e5db369af","seconds":61.5}
+  PASS stub: 0 misses, 1 <= adjudication hits <= N (3)
+  PASS decisions stored = hits (3)
+  group points after adjudication: 37
+== run1: 5 PASS, 0 FAIL

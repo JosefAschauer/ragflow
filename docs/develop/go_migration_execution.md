@@ -347,6 +347,18 @@ mutation log beside it; handover R60). Operator released the merge with the reco
   `p2b_live.sh`.
 - **Register sweep.** RC-49 lab status; new RC-101..RC-106.
 
+**P3 (A2 stub on a throwaway) passed 2026-11-04** (`artifact_enrichment/p3_a2/results.md`, runbook `p3_a2_stub.md`
+reviewed by codex gpt-6.1-sol, 9 findings fixed; evidence beside it). Cap-0 run: row capped with `candidates 3`, 34
+groups, 0 stub requests. Cap raised to 3 (ingestor recreated): the sweep re-queued the same row, 3 adjudication hits,
+0 misses, 3 decisions, stamped `7.vlm1.f316c2c5b6`, 37 groups. Config reverted, throwaway, rows, decisions and token
+deleted. `vlm_dry_run` is unreachable (no builder sets it); the cap-0 capped row's `candidates N` replaces it for P3
+and P5 step 4.
+- **First attempt failed on the harness:** the chat-stub container ran a stale `chat_stub.py` (single-file bind
+  mount kept the pre-adjudication inode since 2026-10-07), so the adjudication rule was never live. Stub recreated
+  (config hash unchanged); the script now checks the stub's file against the repo.
+- **Register sweep.** No production entry: lab harness and script only.
+- **Next:** P4 (cloud egress, operator OK, at most 10 paid calls).
+
 **Artifact enrichment acceptance A1 run 2026-11-02, all checks passed but one** (`audits/vision_critical_path_20261018/artifact_enrichment/
 acceptance/acceptance.md`, script and evidence beside it; throwaway datasets and token deleted). Docling, chunk size 0,
 explicit OCR language, 24-page TCM PDF excerpt + one TCM EPUB: rows, stamps, 34 groups with 108 members exactly as

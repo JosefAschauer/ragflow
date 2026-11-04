@@ -56,6 +56,9 @@ recreate_ingestor() {
   for i in $(seq 1 30); do [ "$(docker inspect -f '{{.State.Status}}' ragflow-go-app-ingestor-1 2>/dev/null)" = running ] && break; sleep 2; done
   conf_cap
 }
+# The stub's source is a single-file bind mount: a git checkout replaces the inode and a running stub keeps the old
+# file (2026-11-04: it ran the pre-adjudication code for weeks and ignored `adjudications`). Recreate it when this fails.
+stub_current() { need "chat stub runs the repo's chat_stub.py" "$([ "$(docker exec $STUB md5sum /stub/chat_stub.py | cut -d' ' -f1)" = "$(md5sum /home/jo/rf/ragflow_go/vision_sidecar/harness/chat_stub.py | cut -d' ' -f1)" ] && echo true)" "docker compose -f docker/compose.chat-stub.yml up -d --force-recreate chat-stub"; }
 stub_begin() { # $1 run label, $2 spec, $3 output file
   CTL -X PUT -d "$2" http://chat-stub:18090/_run/$1 > $OUT/$3; echo "  stub: $(cat $OUT/$3)"
   need "stub run $1 begun" "$(jq --arg r $1 '.run == $r' $OUT/$3)" "$(cat $OUT/$3)"
@@ -67,6 +70,7 @@ setup)
   active=$(echo "select count(*) from ingestion_task where status not in ('COMPLETED','FAILED','STOPPED');" | MY)
   rows=$(echo "select count(*) from task where task_type like 'artifact_enrichment%';" | MY)
   need "preflight: no active ingestion, no enrichment row in the lab" "$([ "$active" = 0 ] && [ "$rows" = 0 ] && echo true)" "active=$active rows=$rows"
+  stub_current
   need "input PDF present" "$([ -s "$PDF" ] && echo true)" "$PDF"
   if [ -z "${TOK:-}" ]; then TOK="ragflow-p3a2stub$(head -c 12 /dev/urandom | od -An -tx1 | tr -d ' \n')"
   echo "insert into api_token (tenant_id, token, source, user_id, create_time, create_date, update_time, update_date) values ('$TEN', '$TOK', 'p3a2stub', '$TEN', 1793600000000, now(3), 1793600000000, now(3));" | MY
@@ -102,7 +106,7 @@ run0)
   N=$(echo "$msg" | sed -n 's/.*candidates \([0-9]*\), cap 0.*/\1/p'); save N "${N:-}"
   echo "$(date -u +%FT%TZ) row0 terminal: $msg" >> $OUT/timeline.txt
   check "row0 capped at cap 0 with calls 0" "$(echo "$r" | cut -f2 | grep -qx -- -1 && echo "$msg" | grep -q 'lane: capped (calls 0, reused 0, errors 0, candidates [0-9]*, cap 0)' && echo true)" "$r"
-  check "row0 not stamped" "$([ "$(VER)" = NULL ] && echo true)" "$(VER)"
+  check "row0 not stamped (NULL or empty)" "$(case "$(VER)" in NULL|"") echo true;; esac)" "$(VER)"
   check "row0: no decision stored" "$([ "$(DECISIONS)" = 0 ] && echo true)" "$(DECISIONS)"
   echo "  group points: $(GROUPS); candidates N=${N:-?}"
   CTL -X DELETE http://chat-stub:18090/_run/p3a2-cap0 > $OUT/stub_end0.json; echo "  stub summary: $(jq -c . $OUT/stub_end0.json | cut -c1-300)"
@@ -115,7 +119,8 @@ raise)
   else cp -p $CONF $BACKUP; fi; echo "  backup $BACKUP"
   # Write in place: a single-file bind mount pins the inode, so sed -i would leave the api container on the old file.
   sed "s/^\(  chat_model: stub\)$/\1\n  enrichment_vlm_call_cap: $N/" $BACKUP > $S/conf.new
-  need "the edit adds exactly the cap line" "$(diff $BACKUP $S/conf.new | grep -c '^>' | grep -qx 1 && grep -qx "  enrichment_vlm_call_cap: $N" $S/conf.new && echo true)" "$(diff $BACKUP $S/conf.new)"
+  need "the edit adds exactly the cap line" "$({ diff $BACKUP $S/conf.new; true; } | grep -c '^[<>]' | grep -qx 1 && grep -qx "  enrichment_vlm_call_cap: $N" $S/conf.new && echo true)" "$(diff $BACKUP $S/conf.new)"
+  stub_current
   stub_begin p3a2-cap '{"mode":"strict","adjudications":[{"decision":"merge"}]}' stub_begin1.json
   cat $S/conf.new > $CONF; diff $BACKUP $CONF
   echo "$(date -u +%FT%TZ) cap $N, ingestor recreate" >> $OUT/timeline.txt

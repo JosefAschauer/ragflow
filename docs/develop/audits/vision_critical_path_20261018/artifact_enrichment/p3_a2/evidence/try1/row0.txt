@@ -1,0 +1,1 @@
+bf9c260c20f35044a0f8dce5a80bcd79	-1	0	lane: capped (calls 0, reused 0, errors 0, candidates 3, cap 0)	{"generation":"e610001cf69c44d1b97b58ce36f9626d","settings_generation":0,"expected_version":"7.vlm1.f316c2c5b6","vlm_model":"2c389cc2a7a111f19b903bcfa63b3c9b","vision_for_doc":false,"published":true,"cause":"lane","lane":{"cause":"capped","cap_used":0}}

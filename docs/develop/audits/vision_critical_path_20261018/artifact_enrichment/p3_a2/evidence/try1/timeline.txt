@@ -1,0 +1,5 @@
+2026-11-04T21:09:09Z parse start
+2026-11-04T21:13:35Z row0 terminal: lane: capped (calls 0, reused 0, errors 0, candidates 3, cap 0)
+2026-11-04T21:14:08Z cap 3, ingestor recreate
+2026-11-04T21:15:13Z row1 terminal: lane: error (calls 1, reused 0, errors 1, candidates 3, cap 3)
+2026-11-04T21:15:24Z revert, ingestor recreate

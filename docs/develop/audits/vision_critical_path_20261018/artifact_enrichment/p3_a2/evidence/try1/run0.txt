@@ -1,0 +1,19 @@
+75:  # TOC chat model (L28): the local stub, never the cloud endpoint (chat_model: cloud needs an explicit
+77:  chat_model: stub
+  PASS live cap unset and chat_model stub
+  stub before: {"active": null, "unscoped": 32, "requests": 0}
+  stub: {"run": "p3a2-cap0", "mode": "strict", "fixtures": 54}
+  PASS stub run p3a2-cap0 begun
+  PASS upload
+  PASS ingest code 0
+  21:09:09 ingestion RUNNING
+  21:12:55 ingestion COMPLETED
+  PASS ingestion COMPLETED
+  21:13:35 row bf9c260c20f35044a0f8dce5a80bcd79	-1	0
+  PASS row0 capped at cap 0 with calls 0
+  FAIL row0 not stamped ()
+  PASS row0: no decision stored
+  group points: 34; candidates N=3
+  stub summary: {"run":"p3a2-cap0","mode":"strict","fail":[],"fixtures":null,"requests":0,"hits":0,"misses":0,"statuses":{},"kinds":{},"distinct_hashes":0,"multiset_sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","seconds":266.1}
+  PASS stub: no request in the cap-0 run
+== run0: 8 PASS, 1 FAIL

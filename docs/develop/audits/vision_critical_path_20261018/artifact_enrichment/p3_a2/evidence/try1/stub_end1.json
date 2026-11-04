@@ -1,0 +1,1 @@
+{"run": "p3a2-cap", "mode": "strict", "fail": [], "fixtures": null, "requests": 3, "hits": 0, "misses": 3, "statuses": {"500": 3}, "kinds": {"batch": 3}, "distinct_hashes": 1, "multiset_sha256": "9807ea7ada8d0c23ff90baa593239d62a8faf5c453f0669ec5aa4f80cb7cd5d8", "seconds": 65.4}

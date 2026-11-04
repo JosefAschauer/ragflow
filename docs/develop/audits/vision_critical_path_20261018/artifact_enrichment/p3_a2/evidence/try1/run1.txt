@@ -1,0 +1,10 @@
+  21:15:13 row bf9c260c20f35044a0f8dce5a80bcd79	-1	0
+  rows for the document: 1; message: lane: error (calls 1, reused 0, errors 1, candidates 3, cap 3)
+  PASS same row re-run (one row for the document)
+  FAIL row1 done (progress 1, not capped) (bf9c260c20f35044a0f8dce5a80bcd79	-1	0	lane: error (calls 1, reused 0, errors 1, candidates 3, cap 3)	{"generation":"e610001cf69c44d1b97b58ce36f9626d","settings_generation":0,"expected_version":"7.vlm1.f316c2c5b6","vlm_model":"2c389cc2a7a111f19b903bcfa63b3c9b","vision_for_doc":false,"published":true,"cause":"lane","lane":{"cause":"error","cap_used":3}})
+  FAIL stamped = expected_version (stamp= row={"generation":"e610001cf69c44d1b97b58ce36f9626d","settings_generation":0,"expected_version":"7.vlm1.f316c2c5b6","vlm_model":"2c389cc2a7a111f19b903bcfa63b3c9b","vision_for_doc":false,"published":true,"cause":"lane","lane":{"cause":"error","cap_used":3}})
+  stub summary: {"run":"p3a2-cap","mode":"strict","fail":[],"fixtures":null,"requests":3,"hits":0,"misses":3,"statuses":{"500":3},"kinds":{"batch":3},"distinct_hashes":1,"multiset_sha256":"9807ea7ada8d0c23ff90baa593239d62a8faf5c453f0669ec5aa4f80cb7cd5d8","seconds":65.4}
+  FAIL stub: 0 misses, 1 <= adjudication hits <= N (3) (hits=0 misses=3)
+  PASS decisions stored = hits (0)
+  group points after adjudication: 34
+== run1: 2 PASS, 3 FAIL
