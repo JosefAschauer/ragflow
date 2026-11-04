@@ -124,6 +124,8 @@ checks them.
   preceding text section as its text; the others keep the empty text (retrievable through vision only, reported in the
   count of captionless images). An `alt` or `title` equal to the image's file name (or its stem) counts as absent.
   `post_fix.py` reports caption coverage per book (alt/title/figcaption/preceding/empty).
+  Amended by P2b (`p2b_crowding_design.md` r4, section 3): where the effective EPUB vision gate is on (derived key
+  `epub_vision_indexes`), no captionless image takes the preceding section; the fallback above stays for the off case.
 - **R2-4 encode safety:** the parser excludes zero-size images (reason "empty image", reported). `image2id` gets a final
   fallback: if the JPEG save still raises after the mode rules, retry once with `convert("RGB")`; only then fail as
   today.

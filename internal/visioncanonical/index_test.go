@@ -1,6 +1,7 @@
 package visioncanonical
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -450,5 +451,97 @@ func TestValidateIndexResultAcceptsTheSidecarsTOCResult(t *testing.T) {
 	request.ChatModelConfig = nil
 	if _, err := validateIndexResult(result, request, 6, testLimits()); !errors.Is(err, ErrResult) {
 		t.Fatalf("a TOC result for a request without a chat model: err = %v, want ErrResult", err)
+	}
+}
+
+// TestValidateIndexResultVisionRegionSkips pins vision_region_skips (P2b
+// P10d-val, P10c-empty): present exactly for a request with a vision model and
+// at least one chunk (the vision step ran), the three counts as non-negative
+// integers with skipped_without_text <= skipped <= candidates.
+func TestValidateIndexResultVisionRegionSkips(t *testing.T) {
+	limits := testLimits()
+	good := recordedIndexResult(t)
+	with := func(value string) string {
+		return strings.Replace(good, `"vector_size"`, `"vision_region_skips":`+value+`,"vector_size"`, 1)
+	}
+	got, err := validateIndexResult([]byte(with(`{"candidates":2,"skipped":1,"skipped_without_text":1}`)), visionIndexRequest(), 6, limits)
+	if err != nil || got.VisionRegionSkips == nil || *got.VisionRegionSkips != (RegionSkips{Candidates: 2, Skipped: 1, SkippedWithoutText: 1}) {
+		t.Fatalf("vision result = %+v, %v", got, err)
+	}
+	if got, err := validateIndexResult([]byte(with(`{"candidates":0,"skipped":0,"skipped_without_text":0}`)), visionIndexRequest(), 6, limits); err != nil || *got.VisionRegionSkips != (RegionSkips{}) {
+		t.Fatalf("zero counts = %+v, %v", got, err)
+	}
+	zero := `{"schema":"fork-index.v1","request_id":"idx-docling-1","scope":{"tenant_id":"trial-tenant","kb_id":"trial-kb","doc_id":"docling_outline","generation":"pin"},"profile":"fork-python-v1","token_count":0,"vector_size":0,"chunk_count":0,"embedding_events":[],"accounting":{"token_count":0,"chunk_count":0,"duration":0}}`
+	// An empty range returns before the vision step: no field, and the field is refused there.
+	if _, err := validateIndexResult([]byte(zero), visionIndexRequest(), 0, limits); err != nil {
+		t.Fatalf("empty vision range without the field: %v", err)
+	}
+	withZero := strings.Replace(zero, `"vector_size"`, `"vision_region_skips":{"candidates":0,"skipped":0,"skipped_without_text":0},"vector_size"`, 1)
+	if _, err := validateIndexResult([]byte(withZero), visionIndexRequest(), 0, limits); !errors.Is(err, ErrResult) {
+		t.Fatalf("empty vision range with the field: err = %v, want ErrResult", err)
+	}
+	for name, c := range map[string]struct {
+		result  string
+		request IndexRequest
+	}{
+		"missing for a vision range": {good, visionIndexRequest()},
+		"present without vision":     {with(`{"candidates":1,"skipped":0,"skipped_without_text":0}`), recordedIndexRequest()},
+		"extra key":                  {with(`{"candidates":1,"skipped":0,"skipped_without_text":0,"x":0}`), visionIndexRequest()},
+		"missing key":                {with(`{"candidates":1,"skipped":0}`), visionIndexRequest()},
+		"skipped over candidates":    {with(`{"candidates":1,"skipped":2,"skipped_without_text":0}`), visionIndexRequest()},
+		"without text over skipped":  {with(`{"candidates":3,"skipped":1,"skipped_without_text":2}`), visionIndexRequest()},
+		"negative":                   {with(`{"candidates":-1,"skipped":-1,"skipped_without_text":-1}`), visionIndexRequest()},
+		"negative without text":      {with(`{"candidates":1,"skipped":0,"skipped_without_text":-1}`), visionIndexRequest()},
+		"fractional":                 {with(`{"candidates":1.5,"skipped":0,"skipped_without_text":0}`), visionIndexRequest()},
+		"string":                     {with(`{"candidates":"1","skipped":0,"skipped_without_text":0}`), visionIndexRequest()},
+		"null":                       {with("null"), visionIndexRequest()},
+		"null count":                 {with(`{"candidates":null,"skipped":0,"skipped_without_text":0}`), visionIndexRequest()},
+		"not an object":              {with("[1,0,0]"), visionIndexRequest()},
+	} {
+		if _, err := validateIndexResult([]byte(c.result), c.request, 6, limits); !errors.Is(err, ErrResult) {
+			t.Errorf("%s: err = %v, want ErrResult", name, err)
+		}
+	}
+}
+
+// TestValidateIndexResultAcceptsTheSidecarsVisionResult pins the result of an
+// EPUB vision range as the sidecar produced it on the real fork's vision step
+// (P2b P10e; test_canonical_index_vision.P2bLabTests regenerates the file and
+// fails when it differs): one of two region images skipped, the skipped one
+// without text. Go decodes the field to the same bytes.
+func TestValidateIndexResultAcceptsTheSidecarsVisionResult(t *testing.T) {
+	result, err := os.ReadFile("../../vision_sidecar/testdata/go_vision_index_result.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var echo struct {
+		RequestID  string `json:"request_id"`
+		Scope      Scope  `json:"scope"`
+		ChunkCount int64  `json:"chunk_count"`
+	}
+	if err := json.Unmarshal(result, &echo); err != nil {
+		t.Fatal(err)
+	}
+	request := visionIndexRequest()
+	request.RequestID, request.Scope = echo.RequestID, echo.Scope
+	got, err := validateIndexResult(result, request, echo.ChunkCount, testLimits())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.VisionRegionSkips == nil || *got.VisionRegionSkips != (RegionSkips{Candidates: 2, Skipped: 1, SkippedWithoutText: 1}) {
+		t.Fatalf("vision_region_skips = %+v", got.VisionRegionSkips)
+	}
+	wire, err := json.Marshal(got.VisionRegionSkips)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var compact bytes.Buffer
+	if err := json.Compact(&compact, rawField(result, "vision_region_skips")); err != nil || compact.String() != string(wire) {
+		t.Fatalf("Go encodes %s, the sidecar wrote %s (%v)", wire, compact.String(), err)
+	}
+	// The same result for a request without vision is not the fork's.
+	request.VisionModelConfig = nil
+	if _, err := validateIndexResult(result, request, echo.ChunkCount, testLimits()); !errors.Is(err, ErrResult) {
+		t.Fatalf("a vision result for a request without vision: err = %v, want ErrResult", err)
 	}
 }

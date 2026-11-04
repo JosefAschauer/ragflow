@@ -42,12 +42,14 @@ def png_bytes(width=64, height=48, rgb=(200, 30, 30)):
             + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
 
 
-def epub_bytes(images=1):
+def epub_bytes(images=1, captionless=()):
     """An EPUB the fork's parser reads (container.xml -> OPF manifest and spine -> one XHTML item): text
-    paragraphs, the first `images` of them each followed by an in-archive image."""
+    paragraphs, the first `images` of them each followed by an in-archive image (alt "figure i", none for the
+    indexes in `captionless`)."""
     paragraphs = "".join(
         f"<p>Paragraph {i} explains the meridian chart in plain words, part {i}.</p>"
-        + (f'<img src="images/fig{i}.png" alt="figure {i}"/>' if i < images else "")
+        + ((f'<img src="images/fig{i}.png"/>' if i in captionless else f'<img src="images/fig{i}.png" alt="figure {i}"/>')
+           if i < images else "")
         for i in range(max(images, 2)))
     xhtml = ('<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml">'
              f"<head><title>Unit</title></head><body><h1>Chapter one</h1>{paragraphs}</body></html>")
@@ -1022,6 +1024,17 @@ class EpubParseTests(unittest.TestCase):
         self.assertEqual(len(image_ids), 2)
         self.assertEqual(image_ids, objects)
         self.assertTrue(all(base64.b64decode(o["bytes_b64"])[:3] == b"\xff\xd8\xff" for o in result["objects"]))
+
+    def test_epub_every_image_is_its_own_image_chunk(self):
+        # C14 (RC-49): vision off, three images -> three image chunks (caption = alt), each with its own captured
+        # object; text chunks carry no image.
+        result = self.parse(images=3)
+        self.assertNotIn("failure", result)
+        images = [chunk for chunk in result["chunks"] if chunk.get("doc_type_kwd") == "image"]
+        self.assertEqual(sorted(chunk["content_with_weight"] for chunk in images), ["figure 0", "figure 1", "figure 2"])
+        self.assertEqual(len(result["objects"]), 3)
+        self.assertEqual({chunk["img_id"] for chunk in images}, {"kb-" + o["key"] for o in result["objects"]})
+        self.assertFalse([chunk for chunk in result["chunks"] if chunk.get("img_id") and chunk not in images])
 
     def test_epub_images_over_the_object_budget_fail_the_range(self):
         # R4: the lab's aggregate object bounds fail the only range closed (the fork would drop and continue).

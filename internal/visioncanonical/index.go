@@ -167,6 +167,10 @@ type IndexResult struct {
 	// swallowed (the fork's Redis wrapper swallows them too). It is present
 	// exactly for a request with a chat model; acceptance runs require 0.
 	CacheErrors *int64 `json:"cache_errors,omitempty"`
+	// VisionRegionSkips is the fork's count of the range's region images whose
+	// stored image could not be read. It is present exactly for a range that
+	// ran the vision step (a vision model config and at least one chunk).
+	VisionRegionSkips *RegionSkips `json:"vision_region_skips,omitempty"`
 	// CacheRefusals counts the gateway's LLM cache failures of the attempt by
 	// reason. The caller of the sidecar fills it from the gateway; it is not part
 	// of the sidecar's output.
@@ -257,6 +261,15 @@ func validChatField(m *ChatModelConfig, l Limits) bool {
 	return true
 }
 
+// RegionSkips is run_vision_sidecar's report: the region image candidates,
+// those skipped because their image could not be read, and the skipped ones
+// without text (unretrievable).
+type RegionSkips struct {
+	Candidates         int64 `json:"candidates"`
+	Skipped            int64 `json:"skipped"`
+	SkippedWithoutText int64 `json:"skipped_without_text"`
+}
+
 // chunkIDs returns the distinct ids of the rows, as the fork counts them.
 func chunkIDs(chunks []json.RawMessage) (map[string]bool, error) {
 	ids := make(map[string]bool, len(chunks))
@@ -299,6 +312,13 @@ func validateIndexResult(data []byte, request IndexRequest, distinct int64, limi
 	if request.ChatModelConfig != nil {
 		fields = append(fields, "cache_errors")
 	}
+	// Present exactly when the vision step ran: an empty range returns before it.
+	if request.VisionModelConfig != nil && distinct > 0 {
+		fields = append(fields, "vision_region_skips")
+		if !exactObject(rawField(data, "vision_region_skips"), "candidates", "skipped", "skipped_without_text") {
+			return nil, ErrResult
+		}
+	}
 	if !exactObject(data, fields...) || !exactObject(rawField(data, "scope"), "tenant_id", "kb_id", "doc_id", "generation") ||
 		!exactObject(rawField(data, "accounting"), "token_count", "chunk_count", "duration") {
 		return nil, ErrResult
@@ -334,6 +354,9 @@ func validateIndexResult(data []byte, request IndexRequest, distinct int64, limi
 	}
 	// Presence follows the request (the envelope check above); the count is never negative.
 	if result.CacheErrors != nil && *result.CacheErrors < 0 {
+		return nil, ErrResult
+	}
+	if s := result.VisionRegionSkips; s != nil && (s.SkippedWithoutText < 0 || s.SkippedWithoutText > s.Skipped || s.Skipped > s.Candidates) {
 		return nil, ErrResult
 	}
 	for _, e := range result.EmbeddingEvents {

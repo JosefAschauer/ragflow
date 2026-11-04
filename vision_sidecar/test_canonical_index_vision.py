@@ -10,11 +10,13 @@ import contextlib
 import copy
 import json
 from pathlib import Path
+import os
 import subprocess
 import sys
+import tempfile
 import threading
 import unittest
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import patch
@@ -22,7 +24,7 @@ from unittest.mock import patch
 import canonical as c
 import canonical_bootstrap as bootstrap
 import canonical_index as ci
-from test_canonical import epub_bytes
+from test_canonical import EPUB_PARSE, epub_bytes, epub_fixture
 from test_canonical_index import encode, request
 
 # The approved runtime, as test_canonical decides it.
@@ -371,7 +373,8 @@ def stub_fork():
         insert_progress=None, insert_result=True, insert_raises=None, vision_raises=None,
         vision_progress=None, vision_enabled=True, embed_raises=None, insert_hook=None,
         toc_chunk=None, toc_raises=None, toc_insert_result=True, toc_insert_progress=None,
-        wait_for_toc=False), toc_started=threading.Event())
+        wait_for_toc=False, region_skips={"candidates": 0, "skipped": 0, "skipped_without_text": 0}),
+        toc_started=threading.Event())
 
     class Ctx:
         def __init__(self, task, limiters, callbacks, recording_context):
@@ -470,15 +473,17 @@ def stub_fork():
             progress(log.script.vision_progress, msg="vision trouble")
         if log.script.vision_raises:
             raise log.script.vision_raises
+        # run_vision_sidecar returns its region-image skip report (the result's vision_region_skips).
+        return log.script.region_skips
 
     settings = SimpleNamespace(DOC_ENGINE_QDRANT=False, QDRANT={}, docStoreConn=None)
     executor = SimpleNamespace(
         chat_limiter=1, minio_limiter=2, chunk_limiter=3, embed_limiter=4, kg_limiter=5,
         has_canceled=lambda *a: False, run_vision_sidecar=run_vision,
         _effective_vision_parser_config=lambda task: dict(task.get("parser_config") or {}),
-        # task_executor.py:1077-1079 on the stub's effective config.
-        _supports_vision_sidecar_indexing=lambda task: task.get("type") in {"pdf", "visual"} or bool(
-            (task.get("parser_config") or {}).get("vision_adaptive_scope")),
+        # task_executor.vision_sidecar_required on the stub's effective config (:1077-1079 for the backend).
+        vision_sidecar_required=lambda task: bool((task.get("parser_config") or {}).get("enable_vision_rag")) and (
+            task.get("type") in {"pdf", "visual"} or bool((task.get("parser_config") or {}).get("vision_adaptive_scope"))),
         get_vision_sparse_model=lambda mode, name=None: "sparse", get_vision_model_config_by_name=None,
         get_model_config_by_id=None, cleanup_partial_document_index=None)
     task_handler = SimpleNamespace(TaskHandler=Handler, resolve_model_config=None, LLMBundle=Bundle)
@@ -685,6 +690,59 @@ class IndexFlowTests(unittest.TestCase):
         self.assertEqual(log.events, [])
 
 
+class RegionSkipResultTests(unittest.TestCase):
+    """P2b: the vision step's region-image skip report travels as the result's vision_region_skips, present
+    exactly when the vision step ran (a vision model config and at least one chunk), zeros included."""
+
+    def test_a_vision_range_carries_the_report_the_fork_returned(self):
+        skips = {"candidates": 3, "skipped": 1, "skipped_without_text": 1}
+        log, _, outcome, error, parsed = run_index(vision_request(), PDF, region_skips=dict(skips))
+        self.assertIsNone(error)
+        self.assertEqual(outcome["vision_region_skips"], skips)
+        self.assertEqual(json.loads(ci.serialize_index_result(parsed, outcome, []))["vision_region_skips"], skips)
+        log, _, outcome, error, parsed = run_index(vision_request(), PDF)
+        self.assertEqual(json.loads(ci.serialize_index_result(parsed, outcome, []))["vision_region_skips"],
+                         {"candidates": 0, "skipped": 0, "skipped_without_text": 0})
+
+    def test_p10c_empty_an_empty_vision_range_has_no_field(self):
+        req = vision_request()
+        req["chunks"] = []
+        log, _, outcome, error, parsed = run_index(req, PDF)
+        self.assertIsNone(error)
+        self.assertNotIn("vision_region_skips", outcome)
+        self.assertNotIn("vision_region_skips", json.loads(ci.serialize_index_result(parsed, outcome, [])))
+        outcome["vision_region_skips"] = {"candidates": 0, "skipped": 0, "skipped_without_text": 0}
+        with self.assertRaisesRegex(BaseException, "^vision_region_skips$"):
+            ci.serialize_index_result(parsed, outcome, [])
+
+    def test_a_missing_or_malformed_report_is_refused(self):
+        log, _, outcome, error, parsed = run_index(vision_request(), PDF, region_skips=None)
+        self.assertIsNone(error)
+        self.assertIsNone(outcome["vision_region_skips"])
+        bad = [None, {}, [0, 0, 0], {"candidates": 1, "skipped": 0},
+               {"candidates": 1, "skipped": 0, "skipped_without_text": 0, "extra": 0},
+               {"candidates": 1, "skipped": 2, "skipped_without_text": 0},
+               {"candidates": 2, "skipped": 1, "skipped_without_text": 2},
+               {"candidates": -1, "skipped": 0, "skipped_without_text": 0},
+               {"candidates": 1, "skipped": 0, "skipped_without_text": -1},
+               {"candidates": 1.0, "skipped": 0, "skipped_without_text": 0},
+               {"candidates": True, "skipped": 0, "skipped_without_text": 0}]
+        for value in bad:
+            with self.subTest(value=value), self.assertRaisesRegex(BaseException, "^vision_region_skips$"):
+                ci.serialize_index_result(parsed, dict(outcome, vision_region_skips=value), [])
+        del outcome["vision_region_skips"]
+        with self.assertRaisesRegex(BaseException, "^vision_region_skips$"):
+            ci.serialize_index_result(parsed, outcome, [])
+
+    def test_a_text_only_range_has_no_field(self):
+        log, _, outcome, error, parsed = run_index(request(), None)
+        self.assertIsNone(error)
+        self.assertNotIn("vision_region_skips", outcome)
+        with self.assertRaisesRegex(BaseException, "^vision_region_skips$"):
+            ci.serialize_index_result(parsed, dict(outcome, vision_region_skips={"candidates": 0, "skipped": 0,
+                                                                                  "skipped_without_text": 0}), [])
+
+
 def decision(parser_config, **config):
     req, _ = ci.read_index_request(encode(vision_request()))
     req["task"]["parser_config"] = parser_config
@@ -719,11 +777,21 @@ class FailureMessageTests(unittest.TestCase):
         self.assertEqual(c.failure_code(error), "runtime_failure:RuntimeError:test_canonical_index_vision")
         self.assertEqual(c.FAILURE_MESSAGE, "Vision indexing failed: render failed")
 
-    def test_the_last_negative_message_wins(self):
-        # P8: the vision step's progress(-1), then the wrap that names its raise.
+    def test_the_vision_steps_own_negative_message_is_kept(self):
+        # P8, amended by P2b review r1 F1: when the vision step reported progress(-1) before raising (the fork's
+        # handler does on every Exception, its text carrying the region-skip count), the wrap does not overwrite it;
+        # it names the raise only when the step reported nothing (test_vision_failure_keeps_its_code_…).
         _, _, _, error, _ = run_index(vision_request(), PDF, vision_progress=-1, vision_raises=RuntimeError("late"))
         self.assertEqual(c.failure_code(error), "runtime_failure:RuntimeError:test_canonical_index_vision")
-        self.assertEqual(c.FAILURE_MESSAGE, "Vision indexing failed: late")
+        self.assertEqual(c.FAILURE_MESSAGE, "vision trouble")
+
+    def test_the_last_negative_message_wins(self):
+        # P8 (record_failure_message keeps the last text), pinned on the recorder itself.
+        recorder = ci.ProgressRecorder()
+        recorder.progress("task", 0, 10, -1, msg="first trouble")
+        recorder.progress("task", 0, 10, 0.5, msg="not a failure")
+        recorder.progress("task", 0, 10, -1, msg="later trouble")
+        self.assertEqual(c.FAILURE_MESSAGE, "later trouble")
 
     def test_success_records_nothing(self):
         _, _, outcome, error, _ = run_index(vision_request(), PDF)
@@ -1125,11 +1193,49 @@ assert sorted(got) == [("region", [2], "kb-c1", "c1"), ("region", [3], "kb-c2", 
         process = lab(script, epub_vision_request())
         self.assertEqual(process.returncode, 0, process.stderr.decode()[-3000:])
 
+    def test_epub_region_units_from_the_real_parse_one_per_image_chunk(self):
+        # C15 (RC-49): the fork's naive EPUB parse (parse mode, three images) feeds the fork's build_vision_points
+        # (stub encoder, the parse's own objects): one region unit per image chunk, with its pseudo-page.
+        request_value = epub_fixture(epub_bytes(3))
+        request_value["task"]["parser_config"]["chunk_token_num"] = 8
+        with tempfile.TemporaryDirectory() as tmp:
+            out = os.path.join(tmp, "result.json")
+            process = subprocess.run([sys.executable, "-B", "-c", EPUB_PARSE, HERE, json.dumps(request_value), "{}", out],
+                                     capture_output=True, timeout=600)
+            self.assertEqual(process.returncode, 0, process.stderr.decode()[-3000:])
+            parsed = json.loads(Path(out).read_text())
+        self.assertNotIn("failure", parsed)
+        self.assertEqual(sum(chunk.get("doc_type_kwd") == "image" for chunk in parsed["chunks"]), 3)
+        script = self.EPUB_VISION + """
+import json
+parsed = json.loads(%r)
+objects = {o["key"]: base64.b64decode(o["bytes_b64"]) for o in parsed["objects"]}
+gw.get_object = lambda bucket, key: objects[key]
+class Model:
+    def encode_visual_pages(self, images):
+        return [numpy.ones((2, 4), dtype="float32") for _ in images], 0
+    def pool_multivector_toolkit(self, late, **kwargs):
+        return numpy.ones(4, dtype="float32")
+    def pool_multivector(self, late):
+        return [1.0] * 4
+settings.docStoreConn = None
+chunks = parsed["chunks"]
+points = asyncio.run(executor.build_vision_points(req["task"], binary, chunks, Model(), None, None))
+got = sorted((p["vision_scope_kwd"], p["page_num_int"], p.get("img_id"), p["vision_region_chunk_id_kwd"]) for p in points)
+want = sorted(("region", chunk["page_num_int"], chunk["img_id"], chunk["id"]) for chunk in chunks
+              if chunk.get("doc_type_kwd") == "image")
+assert len(want) == 3 and got == want, (got, want)
+""" % json.dumps(parsed)
+        index_request = epub_vision_request()
+        index_request["object_keys"] = [["kb", o["key"]] for o in parsed["objects"]]
+        process = lab(script, index_request)
+        self.assertEqual(process.returncode, 0, process.stderr.decode()[-3000:])
+
     def test_epub_without_images_succeeds_with_no_points(self):
         # I3: no region candidate under the flag is the fork's success (task_executor.py:1690-1694), before any
         # insert; candidates whose images all fail to load raise instead (:1695-1697).
         script = self.EPUB_VISION + """
-assert run(epub_chunks([])) is None
+assert run(epub_chunks([])) == {"candidates": 0, "skipped": 0, "skipped_without_text": 0}
 assert not recorder.failed
 assert "Adaptive vision scope: reflowable document has no embedded visual regions." in messages, messages
 gw.image = b""
@@ -1156,6 +1262,327 @@ assert vectors and len(vectors[0].indices) > 0
 """
         process = lab(script, vision_request(), timeout=900)
         self.assertEqual(process.returncode, 0, process.stderr.decode()[-3000:])
+
+
+
+# ---- P2b (p2b_crowding_design.md section 4): captionless EPUB images where vision indexes, and the skip report ----
+
+P2B_KB_ON = {"enable_vision_rag": True, "vision_adaptive_scope": True}
+
+
+def p2b_parse(kb_parser_config, parser_config=None, binary=None):
+    """Parse mode on the fork's naive EPUB branch (P7a): two images, the second captionless."""
+    request_value = epub_fixture(binary or epub_bytes(2, captionless={1}))
+    request_value["task"]["parser_config"]["chunk_token_num"] = 8
+    request_value["task"]["parser_config"].update(parser_config or {})
+    request_value["task"]["kb_parser_config"] = kb_parser_config
+    with tempfile.TemporaryDirectory() as tmp:
+        out = os.path.join(tmp, "result.json")
+        process = subprocess.run([sys.executable, "-B", "-c", EPUB_PARSE, HERE, json.dumps(request_value), "{}", out],
+                                 capture_output=True, timeout=600)
+        if process.returncode != 0:
+            raise AssertionError(process.stderr.decode()[-3000:])
+        return json.loads(Path(out).read_text())
+
+
+def p2b_images(parsed):
+    return sorted((chunk["content_with_weight"], chunk["img_id"]) for chunk in parsed["chunks"] if chunk.get("doc_type_kwd") == "image")
+
+
+# The real fork's index(): its vision decision, run_vision_sidecar, build_vision_points and region loader, the
+# real Storage and Gateway (HTTP) against a loopback gateway double serving the parse's objects. Stand-ins: the
+# text embedding (as test_canonical_index_toc), the Qdrant connection, the vision encoder (as C15).
+P2B_INDEX = r"""
+import asyncio, json, sys
+ARGS = list(sys.argv)
+sys.path.insert(0, ARGS[1])
+import canonical as c, canonical_bootstrap as b, canonical_index as ci
+b.isolate("index")
+CFG = json.loads(ARGS[2])
+modules = b.load_index_modules()
+b.allow_endpoint("127.0.0.1", CFG["port"])
+executor = modules["executor"]
+import numpy
+from rag.svr.task_executor_refactor import embedding_service
+from api.db.services.tenant_llm_service import TenantLLMService
+MODEL_INSTANCE = TenantLLMService.__dict__["model_instance"]
+
+async def embed_chunks(self, chunks, model, parser_config):
+    for chunk in chunks:
+        if chunk.get("content_with_weight"):
+            chunk["q_4_vec"] = [0.5, 0.25, 0.125, 0.0625]
+    return 11, 4
+embedding_service.EmbeddingService.embed_chunks = embed_chunks
+
+ENCODE_FAILS = []
+
+class Model:
+    def encode_visual_pages(self, images):
+        if ENCODE_FAILS:
+            raise RuntimeError("encoder down")
+        return [numpy.ones((2, 4), dtype="float32") for _ in images], 0
+    def pool_multivector_toolkit(self, late, **kwargs):
+        return numpy.ones(4, dtype="float32")
+    def pool_multivector(self, late):
+        return [1.0] * 4
+
+async def resolve_vision_runtime(task):
+    return Model(), None
+executor.resolve_vision_runtime = resolve_vision_runtime
+ci.model_key = lambda: ""
+
+def one(spec):
+    # one index() per process in production; the adapters unwrap the constructor once
+    TenantLLMService.model_instance = MODEL_INSTANCE
+    c.FAILURE_MESSAGE = None
+    ENCODE_FAILS[:] = [True] if spec.get("encode_fails") else []
+    INSERTS = []
+    class Conn:
+        def create_idx(self, *args):
+            pass
+        def insert(self, chunks, index_name, kb_id, refresh="wait_for"):
+            INSERTS.append([index_name, [{k: ch.get(k) for k in ("id", "content_with_weight", "vision_scope_kwd",
+                                                                 "vision_region_chunk_id_kwd")} for ch in chunks]])
+            return []
+    ci.qdrant_connection = lambda url: Conn()
+    request = spec["request"]
+    request["gateway_url"] = "http://127.0.0.1:%d" % CFG["port"]
+    parsed, binary = ci.read_index_request(json.dumps(request).encode())
+    # The run's own objects behind the one loopback double (read_index_request admits no path).
+    parsed["gateway_url"] += "/" + spec["name"]
+    error, outcome, serialized = None, None, None
+    try:
+        outcome = asyncio.run(ci.index(parsed, binary))
+        serialized = ci.serialize_index_result(parsed, outcome, []).decode()
+    except BaseException as caught:
+        error = [type(caught).__name__, str(caught), c.failure_code(caught), c.FAILURE_MESSAGE]
+    return {"name": spec["name"], "error": error, "outcome": outcome, "serialized": serialized, "inserts": INSERTS}
+
+print("RESULT:" + json.dumps([one(spec) for spec in CFG["runs"]], default=str))
+"""
+
+
+class P2bGateway:
+    """The Go gateway's routes the fork's index step calls, on loopback in THIS process; each run reaches its own
+    objects through the path prefix /<run> (a missing key answers 404, as the gateway refuses it)."""
+
+    def __init__(self, served):
+        self.served = served
+        outer = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def reply(self, status, body=b"", kind="application/json"):
+                self.send_response(status)
+                self.send_header("Content-Type", kind)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def do_GET(self):
+                from urllib.parse import parse_qs, urlparse
+                url = urlparse(self.path)
+                run, _, route = url.path.lstrip("/").partition("/")
+                if route == "objects/get":
+                    objects = outer.served.get(run, {})
+                    key = parse_qs(url.query)["key"][0]
+                    return self.reply(200, objects[key], "application/octet-stream") if key in objects else self.reply(404)
+                if route == "document/status":
+                    return self.reply(200, b'{"status": "1"}')
+                if route == "task/chunk_ids":
+                    return self.reply(200, b'{"chunk_ids": null}')
+                if route.startswith("state/"):
+                    return self.reply(200, b'{"records": []}')
+                return self.reply(500)
+
+            def do_PUT(self):
+                self.rfile.read(int(self.headers.get("Content-Length", 0)))
+                return self.reply(200, b"{}")
+
+            do_POST = do_PUT
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.port = self.server.server_address[1]
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+
+    def __enter__(self):
+        self.thread.start()
+        return self
+
+    def __exit__(self, *exc):
+        self.server.shutdown()
+        self.server.server_close()
+
+
+def p2b_index_request(parsed, binary):
+    req = epub_vision_request()
+    req["source"] = dict(name="unit.epub", sha256=c.sha256(binary), bytes_b64=base64.b64encode(binary).decode())
+    req["task"].update(size=len(binary), kb_parser_config=dict(P2B_KB_ON))
+    req["chunks"] = parsed["chunks"]
+    req["object_keys"] = [["kb", o["key"]] for o in parsed["objects"]]
+    return req
+
+
+def p2b_run_index(runs):
+    served = {run["name"]: {k: base64.b64decode(v) for k, v in run.pop("served").items()} for run in runs}
+    with P2bGateway(served) as gateway:
+        process = subprocess.run([sys.executable, "-B", "-c", P2B_INDEX, HERE, json.dumps({"runs": runs, "port": gateway.port})],
+                                 capture_output=True, timeout=900)
+    line = next((l for l in process.stdout.decode().splitlines() if l.startswith("RESULT:")), None)
+    if line is None:
+        raise AssertionError("no result (rc=%s): %s" % (process.returncode, process.stderr.decode()[-3000:]))
+    return {run["name"]: run for run in json.loads(line[len("RESULT:"):])}
+
+
+@unittest.skipUnless(LAB_RUNTIME, "needs the vendored fork in the lab runtime")
+class P2bLabTests(unittest.TestCase):
+    """P7a-P7d and P10c, P10c-miss, P10e on the real fork."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.binary = epub_bytes(2, captionless={1})
+        cls.on = p2b_parse(dict(P2B_KB_ON))
+        # The second image in reading order is the captionless one (fig1), whatever text the parse gave it; the
+        # index runs need it (a parse that lost it leaves them absent and P7a reports why).
+        images = sorted((chunk for chunk in cls.on.get("chunks", []) if chunk.get("doc_type_kwd") == "image"),
+                        key=lambda chunk: chunk["page_num_int"][0])
+        cls.runs, cls.captionless_id = {}, None
+        if len(images) != 2:
+            return
+        captionless = images[1]
+        objects = {o["key"]: o["bytes_b64"] for o in cls.on["objects"]}
+        empty_key = captionless["img_id"].split("-", 1)[1]
+        request_value = p2b_index_request(cls.on, cls.binary)
+        no_images = epub_bytes(0)
+        cls.no_images = p2b_parse(dict(P2B_KB_ON), binary=no_images)
+        cls.captionless_id = captionless["id"]
+        cls.runs = p2b_run_index([
+            dict(name="valid", request=copy.deepcopy(request_value), served=objects),
+            dict(name="skip", request=copy.deepcopy(request_value), served=dict(objects, **{empty_key: ""})),
+            dict(name="undecodable", request=copy.deepcopy(request_value),
+                 served=dict(objects, **{empty_key: base64.b64encode(b"not an image").decode()})),
+            dict(name="miss", request=copy.deepcopy(request_value),
+                 served={k: v for k, v in objects.items() if k != empty_key}),
+            dict(name="noregion", request=p2b_index_request(cls.no_images, no_images), served={}),
+            dict(name="skipthenencode", request=copy.deepcopy(request_value), served=dict(objects, **{empty_key: ""}),
+                 encode_fails=True),
+            dict(name="allskipped", request=copy.deepcopy(request_value), served={k: "" for k in objects}),
+        ])
+
+    def test_p7a_the_captionless_image_has_empty_text_where_the_dataset_flag_is_on(self):
+        self.assertNotIn("failure", self.on)
+        images = p2b_images(self.on)
+        self.assertEqual([text for text, _ in images], ["", "figure 0"])
+        self.assertEqual({img_id for _, img_id in images}, {"kb-" + o["key"] for o in self.on["objects"]})
+
+    def test_p7a_twin_the_document_flag_with_an_unset_dataset_key_is_on(self):
+        twin = p2b_parse({}, parser_config=dict(enable_vision_rag=True, vision_retrieval_id=REF, vision_adaptive_scope=True))
+        self.assertEqual([text for text, _ in p2b_images(twin)], ["", "figure 0"])
+
+    def test_p7a_off_without_the_flag_the_fallback_text_stays(self):
+        off = p2b_parse({})
+        texts = {text for text, _ in p2b_images(off)}
+        self.assertIn("figure 0", texts)
+        [fallback] = texts - {"figure 0"}
+        # the nearest preceding section of the parse (chunk_token_num 8 splits the paragraph)
+        self.assertTrue(fallback and fallback in "Paragraph 1 explains the meridian chart in plain words, part 1.", fallback)
+
+    def test_p7b_the_empty_text_chunk_is_stored_without_text_vectors(self):
+        script = """
+import numpy
+from types import SimpleNamespace
+from rag.svr.task_executor_refactor.embedding_service import EmbeddingService
+chunks = json.loads(%r)
+class Model:
+    max_length = 512
+    def encode(self, texts):
+        return numpy.ones((len(texts), 4)), len(texts)
+ctx = SimpleNamespace(embed_limiter=asyncio.Semaphore(1), progress_cb=None)
+asyncio.run(EmbeddingService(ctx).embed_chunks(chunks, Model(), {}))
+empty = [ck for ck in chunks if not ck["content_with_weight"]]
+assert len(empty) == 1 and "q_4_vec" not in empty[0], empty
+assert all("q_4_vec" in ck for ck in chunks if ck["content_with_weight"]), chunks
+""" % json.dumps(self.on["chunks"])
+        process = lab(script, epub_vision_request())
+        self.assertEqual(process.returncode, 0, process.stderr.decode()[-3000:])
+
+    def test_p7c_the_empty_text_chunk_gets_its_region_unit(self):
+        script = self.__class__.P7C % json.dumps(self.on)
+        index_request = epub_vision_request()
+        index_request["object_keys"] = [["kb", o["key"]] for o in self.on["objects"]]
+        process = lab(LabRuntimeTests.EPUB_VISION + script, index_request)
+        self.assertEqual(process.returncode, 0, process.stderr.decode()[-3000:])
+
+    P7C = """
+import json
+parsed = json.loads(%r)
+objects = {o["key"]: base64.b64decode(o["bytes_b64"]) for o in parsed["objects"]}
+gw.get_object = lambda bucket, key: objects[key]
+class Model:
+    def encode_visual_pages(self, images):
+        return [numpy.ones((2, 4), dtype="float32") for _ in images], 0
+    def pool_multivector_toolkit(self, late, **kwargs):
+        return numpy.ones(4, dtype="float32")
+    def pool_multivector(self, late):
+        return [1.0] * 4
+settings.docStoreConn = None
+chunks = parsed["chunks"]
+points = asyncio.run(executor.build_vision_points(req["task"], binary, chunks, Model(), None, None))
+empty = [ck for ck in chunks if ck.get("doc_type_kwd") == "image" and not ck["content_with_weight"]]
+units = [p for p in points if p["vision_region_chunk_id_kwd"] == empty[0]["id"]]
+assert len(empty) == 1 and len(units) == 1 and units[0]["content_with_weight"] == "", (empty, units)
+"""
+
+    def vision_inserts(self, run):
+        return [point for index, batch in run["inserts"] if index.endswith("_vision") for point in batch]
+
+    def test_p7d_the_index_decision_admits_the_flagged_epub_and_builds_the_region_unit(self):
+        run = self.runs["valid"]
+        self.assertIsNone(run["error"])
+        regions = sorted(p["vision_region_chunk_id_kwd"] for p in self.vision_inserts(run))
+        self.assertIn(self.captionless_id, regions)
+        self.assertEqual(len(regions), 2)
+
+    def test_p10c_the_result_counts_the_skipped_region_images(self):
+        for name, want in (("valid", {"candidates": 2, "skipped": 0, "skipped_without_text": 0}),
+                           ("skip", {"candidates": 2, "skipped": 1, "skipped_without_text": 1}),
+                           ("undecodable", {"candidates": 2, "skipped": 1, "skipped_without_text": 1}),
+                           ("noregion", {"candidates": 0, "skipped": 0, "skipped_without_text": 0})):
+            run = self.runs[name]
+            self.assertIsNone(run["error"], name)
+            self.assertEqual(json.loads(run["serialized"])["vision_region_skips"], want, name)
+        self.assertNotIn(self.captionless_id, [p["vision_region_chunk_id_kwd"] for p in self.vision_inserts(self.runs["skip"])])
+
+    def test_p10c_miss_a_missing_object_fails_the_range(self):
+        run = self.runs["miss"]
+        self.assertIsNone(run["serialized"])
+        self.assertEqual(run["error"][2], "gateway_refused", run["error"])
+
+    def test_p10f_lab_the_failure_text_keeps_the_skip_count_after_a_later_failure(self):
+        # Review r1 F1: the index wrapper does not overwrite the fork's count-bearing -1 text (the failure document
+        # keeps the last negative message).
+        run = self.runs["skipthenencode"]
+        self.assertIsNone(run["serialized"])
+        self.assertEqual(run["error"][:2], ["RuntimeError", "encoder down"], run["error"])
+        self.assertEqual(run["error"][3], "Vision indexing failed: 1 of 2 region images skipped: image unavailable "
+                                          "(1 without text, unretrievable); encoder down")
+
+    def test_p10f_lab_the_all_skipped_failure_text(self):
+        run = self.runs["allskipped"]
+        self.assertEqual(run["error"][3], "Vision indexing failed: 2 of 2 region images skipped: image unavailable "
+                                          "(1 without text, unretrievable); Vision RAG is enabled but no vision points "
+                                          "were generated.", run["error"])
+
+    def test_p10e_the_result_is_what_go_validates(self):
+        # The skip run's result, serialized by the sidecar, is the fixture Go's validateIndexResult is pinned
+        # against (TestValidateIndexResultAcceptsTheSidecarsVisionResult).
+        fixture = Path(HERE) / "testdata" / "go_vision_index_result.json"
+        produced = self.runs["skip"]["serialized"]
+        self.assertIn('"vision_region_skips":{"candidates":2,"skipped":1,"skipped_without_text":1}', produced)
+        if not fixture.exists() or json.loads(fixture.read_text(encoding="utf-8")) != json.loads(produced):
+            self.fail("testdata/go_vision_index_result.json is not the skip run's result:\n" + produced)
 
 
 if __name__ == "__main__":

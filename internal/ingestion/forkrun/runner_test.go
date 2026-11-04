@@ -11,6 +11,10 @@ import (
 	"testing"
 	"time"
 
+	"go.uber.org/zap"
+	"go.uber.org/zap/zaptest/observer"
+
+	"ragflow/internal/common"
 	"ragflow/internal/entity"
 	"ragflow/internal/forkquery/worker"
 	"ragflow/internal/utility"
@@ -58,6 +62,8 @@ type fakeSidecar struct {
 	// tocRanges lists the indexes of the ranges whose TOC chunk the fork inserted
 	// (the result carries the toc and credit fields, +1 chunk, 0 tokens).
 	tocRanges map[int]bool
+	// regionSkips is what a vision range with chunks reports (zero counts when nil).
+	regionSkips *visioncanonical.RegionSkips
 }
 
 func (f *fakeSidecar) Plan(_ context.Context, request visioncanonical.PlanRequest) (*visioncanonical.PlanResult, error) {
@@ -104,6 +110,13 @@ func (f *fakeSidecar) Index(_ context.Context, request visioncanonical.IndexRequ
 	n := int64(len(request.Chunks))
 	result := &visioncanonical.IndexResult{ChunkCount: n, TokenCount: 4 * n, VectorSize: 2048,
 		Accounting: visioncanonical.IndexAccounting{TokenCount: 4 * n, ChunkCount: n}}
+	if request.VisionModelConfig != nil && n > 0 {
+		skips := visioncanonical.RegionSkips{}
+		if f.regionSkips != nil {
+			skips = *f.regionSkips
+		}
+		result.VisionRegionSkips = &skips
+	}
 	if request.ChatModelConfig != nil {
 		errs := f.cacheErrors
 		result.CacheErrors, result.CacheRefusals = &errs, f.cacheRefusals
@@ -638,5 +651,128 @@ func TestForkSeesTheLegacyParserIDOfABuiltinAlias(t *testing.T) {
 		if in.Doc.ParserID != stored {
 			t.Fatalf("the stored document id was rewritten: %s", in.Doc.ParserID)
 		}
+	}
+}
+
+// TestPlanAndRangeTasksCarryTheSameConfigs pins P2b P9: the plan request and
+// every range's parse and index task embed the same document and dataset
+// parser configs (planConfigs is read once), so the plan's vision decision and
+// the chunker's derived epub_vision_indexes key come from one input. The two
+// maps differ, so a swap or a second read is caught.
+func TestPlanAndRangeTasksCarryTheSameConfigs(t *testing.T) {
+	sidecar := &fakeSidecar{plan: twoRanges(), canonical: recordedDocling(t)}
+	store := &fakeStore{
+		profile: &entity.ForkDatasetProfile{KbID: "trial-kb", Profile: entity.ForkProfileV1,
+			ParserConfig: entity.JSONMap{"enable_vision_rag": true, "vision_adaptive_scope": true, "dataset_only": "kb"}},
+		docConfig: &entity.ForkDocumentConfig{DocID: "docling_outline", KbID: "trial-kb",
+			ParserConfig: entity.JSONMap{"vision_adaptive_scope": false, "document_only": "doc"}},
+	}
+	if _, err := testRunner(sidecar, store, &fakePurger{}).Run(context.Background(), testInput(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if len(sidecar.planCalls) != 1 || len(sidecar.canonCall) != 2 || len(sidecar.requests) != 2 {
+		t.Fatalf("plan calls %d, canonical calls %d, index calls %d", len(sidecar.planCalls), len(sidecar.canonCall), len(sidecar.requests))
+	}
+	plan := sidecar.planCalls[0]
+	var doc, chunking struct {
+		ParserConfig map[string]any `json:"parser_config"`
+	}
+	var kb map[string]any
+	for raw, into := range map[string]any{string(plan.Doc): &doc, string(plan.ChunkingConfig): &chunking, string(plan.KBParserConfig): &kb} {
+		if err := json.Unmarshal([]byte(raw), into); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if doc.ParserConfig["document_only"] != "doc" || kb["dataset_only"] != "kb" || !reflect.DeepEqual(doc.ParserConfig, chunking.ParserConfig) {
+		t.Fatalf("plan configs: doc %v, chunking %v, kb %v", doc.ParserConfig, chunking.ParserConfig, kb)
+	}
+	tasks := append([]map[string]any{}, sidecar.canonCall...)
+	for _, request := range sidecar.requests {
+		var task map[string]any
+		if err := json.Unmarshal(request.Task, &task); err != nil {
+			t.Fatal(err)
+		}
+		tasks = append(tasks, task)
+	}
+	for i, task := range tasks {
+		if !reflect.DeepEqual(task["parser_config"], doc.ParserConfig) || !reflect.DeepEqual(task["kb_parser_config"], kb) {
+			t.Fatalf("task %d: parser_config %v, kb_parser_config %v; want the plan's %v and %v",
+				i, task["parser_config"], task["kb_parser_config"], doc.ParserConfig, kb)
+		}
+	}
+}
+
+// TestRunnerReportsSkippedRegionImages pins P2b P10d: a vision range whose fork
+// skipped region images it could not read says so in its index step and logs a
+// warning with the counts; a range with none skipped adds nothing and logs
+// nothing.
+func TestRunnerReportsSkippedRegionImages(t *testing.T) {
+	core, logs := observer.New(zap.WarnLevel)
+	previous := common.Logger
+	common.Logger = zap.New(core)
+	t.Cleanup(func() { common.Logger = previous })
+	indexSteps := func(progress *recordedProgress) []string {
+		var out []string
+		for _, step := range progress.steps {
+			if strings.HasPrefix(step, "index ") {
+				out = append(out, step)
+			}
+		}
+		return out
+	}
+
+	sidecar := &fakeSidecar{plan: visionPlan(), canonical: recordedDocling(t),
+		regionSkips: &visioncanonical.RegionSkips{Candidates: 3, Skipped: 1, SkippedWithoutText: 1}}
+	runner := testRunner(sidecar, visionStore(), &fakePurger{})
+	progress := &recordedProgress{}
+	if _, err := runner.Run(context.Background(), testInput(), progress); err != nil {
+		t.Fatal(err)
+	}
+	steps := indexSteps(progress)
+	if len(steps) != 2 {
+		t.Fatalf("index steps = %v", progress.steps)
+	}
+	for _, step := range steps {
+		if !strings.HasSuffix(step, " chunks, region images skipped: 1 (1 without text)") {
+			t.Errorf("step %q does not carry the skip count", step)
+		}
+	}
+	entries := logs.FilterMessage("fork index region images skipped").All()
+	if len(entries) != 2 {
+		t.Fatalf("%d skip warnings, want one per range", len(entries))
+	}
+	fields := entries[0].ContextMap()
+	if id, _ := fields["task_id"].(string); id == "" || fields["doc_id"] != testInput().Doc.ID || fields["skipped"] != int64(1) ||
+		fields["skipped_without_text"] != int64(1) || fields["candidates"] != int64(3) ||
+		fields["report"] != "region images skipped: 1 (1 without text)" {
+		t.Fatalf("warning fields = %v", fields)
+	}
+
+	// Logged without a progress reporter too.
+	logs.TakeAll()
+	sidecar = &fakeSidecar{plan: visionPlan(), canonical: recordedDocling(t),
+		regionSkips: &visioncanonical.RegionSkips{Candidates: 3, Skipped: 2}}
+	if _, err := testRunner(sidecar, visionStore(), &fakePurger{}).Run(context.Background(), testInput(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := logs.FilterMessage("fork index region images skipped").Len(); got != 2 {
+		t.Fatalf("%d warnings without progress, want 2", got)
+	}
+
+	// Nothing skipped: no text, no warning.
+	logs.TakeAll()
+	sidecar = &fakeSidecar{plan: visionPlan(), canonical: recordedDocling(t),
+		regionSkips: &visioncanonical.RegionSkips{Candidates: 3}}
+	progress = &recordedProgress{}
+	if _, err := testRunner(sidecar, visionStore(), &fakePurger{}).Run(context.Background(), testInput(), progress); err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range indexSteps(progress) {
+		if strings.Contains(step, "region images") {
+			t.Errorf("step %q reports a skip of zero", step)
+		}
+	}
+	if got := logs.FilterMessage("fork index region images skipped").Len(); got != 0 {
+		t.Fatalf("%d warnings for no skip", got)
 	}
 }

@@ -186,6 +186,17 @@ process's English.
   be the one TOC point its gateway admitted (both absent, or the same id; else the attempt fails
   and is compensated), then counts the chunk: +1 chunk, +0 tokens, in the document's absolute
   counts.
+- `vision_region_skips` (present exactly when `vision_model_config` is set and `chunk_count > 0`,
+  i.e. the vision step ran; zeros included): `{candidates, skipped, skipped_without_text}`, the
+  report `run_vision_sidecar` returns. `candidates` counts the range's stored region images,
+  `skipped` those whose image `id2image` could not read (a zero-length or undecodable object; a
+  missing one makes the gateway refuse and fails the range), `skipped_without_text` the skipped
+  chunks with empty text, which no index then reaches. Non-negative ints with
+  `skipped_without_text <= skipped <= candidates`; the sidecar refuses a missing report there
+  (`vision_region_skips`) and Go refuses the field where it must be absent. When `skipped > 0`
+  Go appends `, region images skipped: N (K without text)` to the range's index progress text
+  and logs a WARN with the task and document ids; the fork reports the same count through its
+  progress callback and a WARNING naming at most 20 `img_id`s.
 
 The text sparse vector (`q_sparse_vec`, Qdrant's `sparse`) is the fork's own: `embed_chunks` attaches it
 (invariant 171) under the request's triple, and the TOC row's is re-encoded from its own content
@@ -200,8 +211,9 @@ the collection is created after embedding, with the observed vector size.
 **Failure document.** `ProgressRecorder` records the latest negative-progress `msg` under its lock into the
 same holder as canonical mode (`canonical.record_failure_message`; one module through the
 `sys.modules["canonical"]` alias), so a failed range writes the canonical section's `fork-failure.v1` document.
-The vision step's `Vision indexing failed: <error>` comes last, after any text the fork's vision chain reported;
-its code stays the original exception's. Go puts the message into the range error (`fork profile: range N-M: <message>: index: …`).
+When the fork's vision chain reported a negative text of its own (it carries the region-skip count), that text is
+kept; the wrapper writes `Vision indexing failed: <error>` only when the vision step recorded none. The code stays
+the original exception's. Go puts the message into the range error (`fork profile: range N-M: <message>: index: …`).
 
 ## Plan mode `fork-plan.v1` (2026-10-05)
 

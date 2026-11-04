@@ -1034,12 +1034,12 @@ class TaskHandler:
         # before post-processing). Text-only docs (EPUB et al.) skip naturally
         # via _supports_vision_sidecar_indexing.
         from rag.svr.task_executor import (
-            _supports_vision_sidecar_indexing,
             _effective_vision_parser_config,
             run_vision_sidecar,
+            vision_sidecar_required,
         )
         vision_enabled = is_vision_enabled(_effective_vision_parser_config(ctx.raw_task))
-        vision_required = vision_enabled and _supports_vision_sidecar_indexing(ctx.raw_task)
+        vision_required = vision_sidecar_required(ctx.raw_task)
         if vision_enabled and not vision_required:
             logging.info(
                 "Vision sidecar not supported for %s; indexing text-only.",
