@@ -2738,17 +2738,17 @@
       "sha256": "2e9bfaa1e60237b66194211f433eaa346975492d27f082654c4ec2bc4593182e"
     },
     "rag/app/naive.py": {
-      "bytes": 72995,
+      "bytes": 73582,
       "dirty": false,
       "lab_change": {
         "fork_sha256": "b49f20f7d887259738b499890fbaedebb13fe5bc2454b79c2ac23462d4940e20",
         "plan": "docs/develop/audits/vision_critical_path_20261018/artifact_enrichment/p2_rc49_design.md",
-        "reason": "RC-49: the EPUB branch makes every image its own image chunk between the text runs, one reading-order ordinal per chunk, caption/context text, one parse message about images",
+        "reason": "RC-49: the EPUB branch makes every image its own image chunk between the text runs, one reading-order ordinal per chunk, caption/context text, one parse message about images; RC-49 P2b: a captionless EPUB image keeps empty text when the derived epub_vision_indexes key is set (its region vision unit is built); otherwise the fallback text as before",
         "register": [
           "RC-49"
         ]
       },
-      "sha256": "bea9e8e96980e5f563031b35381cf5b6ed5c135586ad4e171b8d103f83df3b22"
+      "sha256": "0854837836ffce8372e59fd36b84c17e1a27d9ed76de83c1a4f8e772a5fc0c91"
     },
     "rag/app/one.py": {
       "bytes": 8683,
@@ -3691,9 +3691,17 @@
       "sha256": "5698b483ea497fb57282602a972f6265a585581ae7ded69ac870c2791832afc4"
     },
     "rag/svr/task_executor.py": {
-      "bytes": 180401,
+      "bytes": 184553,
       "dirty": false,
-      "sha256": "8e0e1189e5c16141a551e52267748449b8822e34ffeda9b1a0b5bf82a2b31cd1"
+      "lab_change": {
+        "fork_sha256": "8e0e1189e5c16141a551e52267748449b8822e34ffeda9b1a0b5bf82a2b31cd1",
+        "plan": "docs/develop/audits/vision_critical_path_20261018/artifact_enrichment/p2b_crowding_design.md",
+        "reason": "RC-49 P2b: vision_sidecar_required is the one vision gate; merge_vision_indexes_parser_config attaches the decision to the chunk-time parser config; region images skipped for an unreadable image are counted, reported and returned by run_vision_sidecar",
+        "register": [
+          "RC-49"
+        ]
+      },
+      "sha256": "c90a8d96b1e672ad29267c1a2d9126103b1bde7b106dd3d93e69545e247f3832"
     },
     "rag/svr/task_executor_limiter.py": {
       "bytes": 1202,
@@ -3706,9 +3714,17 @@
       "sha256": "426611677cedcd035d9bcb7f20b48afeba997367a907a079084ba7ee38d5c9ee"
     },
     "rag/svr/task_executor_refactor/chunk_builder.py": {
-      "bytes": 6152,
+      "bytes": 6413,
       "dirty": false,
-      "sha256": "d6dffe9e08f58994ba826d73572a3a2dece1e1f1fc31b7f8f264289928d7061a"
+      "lab_change": {
+        "fork_sha256": "d6dffe9e08f58994ba826d73572a3a2dece1e1f1fc31b7f8f264289928d7061a",
+        "plan": "docs/develop/audits/vision_critical_path_20261018/artifact_enrichment/p2b_crowding_design.md",
+        "reason": "RC-49 P2b: the vision decision attached to the OCR merge's copy",
+        "register": [
+          "RC-49"
+        ]
+      },
+      "sha256": "bfa80eba6cb11806ee62e36641958aac06e6823584b42a057be844b259104773"
     },
     "rag/svr/task_executor_refactor/chunk_post_processor.py": {
       "bytes": 51394,
@@ -3796,9 +3812,17 @@
       "sha256": "90bfbf145d3d21cfd8df5dfb5cfc0c542f299c50c6dc1733347d8c1065fa6a60"
     },
     "rag/svr/task_executor_refactor/task_handler.py": {
-      "bytes": 69812,
+      "bytes": 69773,
       "dirty": false,
-      "sha256": "1b943e79107fe03e8929f625cc65bda8f138d306def3a305fb90a596f2068cd3"
+      "lab_change": {
+        "fork_sha256": "1b943e79107fe03e8929f625cc65bda8f138d306def3a305fb90a596f2068cd3",
+        "plan": "docs/develop/audits/vision_critical_path_20261018/artifact_enrichment/p2b_crowding_design.md",
+        "reason": "RC-49 P2b: the vision gate through vision_sidecar_required",
+        "register": [
+          "RC-49"
+        ]
+      },
+      "sha256": "86d122802e18165c96fdd0f8809a3451f5cda6256001677419b8ab16e9129a49"
     },
     "rag/svr/task_executor_refactor/task_manager.py": {
       "bytes": 7276,
@@ -5424,17 +5448,17 @@
       "sha256": "d4100fb499af114d5fb50ed9f879f66d6d77e0efd92db722421be849cb61032a"
     },
     "test/unit_test/deepdoc/test_epub_images.py": {
-      "bytes": 18808,
+      "bytes": 26538,
       "dirty": false,
       "lab_change": {
         "fork_sha256": "9b3bf5de31bb3a9b5d7248fa32432627fa6d66f965e0ef71aa1a751d942f7319",
         "plan": "docs/develop/audits/vision_critical_path_20261018/artifact_enrichment/p2_rc49_design.md",
-        "reason": "RC-49 pins (cells C1-C12, C16, C17, R2-3, R2-4, R2-7, R2-9)",
+        "reason": "RC-49 pins (cells C1-C12, C16, C17, R2-3, R2-4, R2-7, R2-9); RC-49 P2b pins (p2b_crowding_design.md section 4)",
         "register": [
           "RC-49"
         ]
       },
-      "sha256": "f2403d498df2715c18da3f4a8ec73ce06fa3bd165c87dc55f9225eb38bc82c59"
+      "sha256": "4e7ef3054dc1a38139d5f75e86109cb49efb332783b721e9a6e25fe78b2375f1"
     },
     "test/unit_test/deepdoc/test_landscape_types.py": {
       "bytes": 3266,
@@ -6392,9 +6416,17 @@
       "sha256": "8606f20fedba63bd317e166e93c3514c7cc8333ad0360ba56eca12082b2f4474"
     },
     "test/unit_test/rag/svr/test_task_executor.py": {
-      "bytes": 53397,
+      "bytes": 66453,
       "dirty": false,
-      "sha256": "506af612ced2841ec9188e7fd5b73b4302cb1a6aeadf8adeb532e4a7bb4d3709"
+      "lab_change": {
+        "fork_sha256": "506af612ced2841ec9188e7fd5b73b4302cb1a6aeadf8adeb532e4a7bb4d3709",
+        "plan": "docs/develop/audits/vision_critical_path_20261018/artifact_enrichment/p2b_crowding_design.md",
+        "reason": "RC-49 P2b pins (p2b_crowding_design.md section 4)",
+        "register": [
+          "RC-49"
+        ]
+      },
+      "sha256": "ebdea808a7a30a6caa6c1c4222eb7aeda62e1fc68fe0dd6f1c02b3cf79f12fa0"
     },
     "test/unit_test/rag/svr/test_vision_frame_writer_inv208.py": {
       "bytes": 8689,

@@ -140,3 +140,129 @@ Review r2 (`review_p2_diff_r2.md`, verdict SHIP) left three Low items.
 | R2-2 | Recorded, not changed: in text P, captionless image 1, table, captionless image 2, both images take P as text (the table is skipped). It adds to the captionless-fallback duplicate-text risk; at most 1 image on the 29 books has the shape. | — | — | — |
 
 Lab image, on a copy: `test_epub_images.py` + `test_epub_parser.py` + `test_base64_image.py` + every `test_naive_*.py` under `test/unit_test/rag` → 142 passed. Host `test_vendor`/`test_canonical`/`test_canonical_index_vision` → 113 passed, 14 skipped. `vendor_tool.py verify` → verified true. Manifest records for `naive.py` and `test_epub_images.py` re-recorded with `record_lab_changes` (fork digests kept).
+
+## P2b (2026-11-04): captionless EPUB images where vision indexes, and the skipped-region report
+
+Design `p2b_crowding_design.md` r4 (cells P1-P10f, section 4). Same method as above: every mutant is one or more
+textual replacements on a scratch copy of the worktree's `vision_sidecar/` (each asserted to match exactly once; a
+mutated vendored file re-recorded in the copy's manifest so the lab loader sees no byte drift); the worktree was never
+mutated. Runners: vendored pytest in the lab image (vendor tree copied to `/tmp` in the container), lab `unittest` in
+the lab image with the copy mounted read-only at `/sidecar` (README recipe plus the minimal
+`/lab-assets/conf`), host pytest for the serializer cells, and Go through `docker/go-lab-test.sh` with the mutated file
+overlaid read-only (`BUILDER_EXTRA`). The existing fallback pins (`test_c6_caption_sources_in_order` fallback cases,
+`test_c6_a_leading_…`, `test_r2_3_…`, `test_f3_…`, `test_f4_…`, `test_r2_1_…`, `test_c9_…`) are the off half
+(key absent) and stay unchanged.
+
+### Shapes and pins
+
+| Cell | Input shape | Path | Pin |
+|---|---|---|---|
+| P1 | P, captionless image, P; context 0; key on | gated branch | `test_p1_a_captionless_image_keeps_empty_text_where_vision_indexes` |
+| P1-off | same, key absent | fallback | `test_c6_caption_sources_in_order[<img src="pic.png"/>-Preceding section.]` (unchanged) |
+| P2 | on; 3-sentence preceding section, each sentence over the budget; context 8 | context walk from `prose_before` | `test_p2_context_on_a_captionless_image_takes_the_neighbouring_sentences_only` |
+| P2b | on; one-sentence 30+ token section, run of 2; context 8 | whole-part rule (fact 3, documented) | `test_p2b_a_one_sentence_section_is_repeated_whole_into_every_image_of_a_run` |
+| P3 | on; captionless run of 3 between prose | | `test_p3_every_image_of_a_captionless_run_keeps_empty_text` |
+| P3b | on; P, image, table (own item), image | R2-2 shape | `test_p3b_a_table_between_two_captionless_images_leaves_both_empty` |
+| P3c | on; C9 fixture | drop + captionless counts | `test_p3c_drops_and_captionless_images_are_both_counted_where_vision_indexes` ("2 of 2"; `test_c9_…` keeps "1 of 2") |
+| P4 | on; leading image; context 0 and 8 over a following section of 5 short sentences | `prose_before == 0` | `test_p4_a_leading_captionless_image_takes_no_section_and_bounded_context` |
+| P5 | on; table-only item, then image + prose; context 0 and 64 | `_TABLE_HTML_RE` | `test_p5_a_table_only_item_before_the_image_is_no_context` |
+| P5b | on; `&lt;table …` prose, then image; context 64 | R2-1 predicate | `test_p5b_prose_that_starts_like_a_table_tag_is_context` |
+| P6 control | on; alt+title, title, figcaption, alt = file name; C16 run with context 16 | caption path | `test_p6_captions_are_unchanged_where_vision_indexes` (4), `test_p6_context_reaches_every_captioned_image_of_a_run_where_vision_indexes` |
+| P6b | on; captionless image, context 8, prose both sides | counting rule | `test_p6b_a_captionless_image_with_context_text_is_not_counted_as_textless` |
+| P7a | lab parse mode, `epub_bytes(2, captionless={1})`, KB `{enable_vision_rag, vision_adaptive_scope}` | `canonical.compute` → `chunk_builder` merge → `naive.chunk` | `P2bLabTests.test_p7a_the_captionless_image_has_empty_text_where_the_dataset_flag_is_on` |
+| P7a-twin | same, flag and model ref in the task's `parser_config`, KB `{}` | | `P2bLabTests.test_p7a_twin_the_document_flag_with_an_unset_dataset_key_is_on` |
+| P7a-off | same, KB `{}`, no flag | | `P2bLabTests.test_p7a_off_without_the_flag_the_fallback_text_stays` |
+| P7b | the P7a chunks through the real `EmbeddingService.embed_chunks` (stub encoder) | PB-3 | `P2bLabTests.test_p7b_the_empty_text_chunk_is_stored_without_text_vectors` |
+| P7c | the P7a chunks through the real `build_vision_points` (C15 harness) | region units | `P2bLabTests.test_p7c_the_empty_text_chunk_gets_its_region_unit` |
+| P7d | the real `ci.index` on the P7a chunks, vision admitted | `vision_decision` through `vision_sidecar_required` | `P2bLabTests.test_p7d_the_index_decision_admits_the_flagged_epub_and_builds_the_region_unit` |
+| P8a-d | doc/KB combinations (KB on + doc without keys; KB on + doc adaptive false; KB on + doc opt-out; doc on + KB `{}`; text-only) | both merge sites | `test_p8_the_vision_key_at_both_merge_sites_equals_the_gate` (5 cases) |
+| P8c (chunker) | opted-out document's merged key through `naive.chunk` | fallback, no message | `test_p8c_an_opted_out_epub_keeps_the_fallback_text_and_no_message` |
+| P8e | legacy `build_chunks` and refactored `run_chunking` on the same task | both sites | same test as P8a-d (asserts each site) |
+| P8f | three tasks, both sites | write order | `test_p8f_the_key_lives_on_the_merged_copy_never_on_the_task` |
+| P9 | `Runner.Run` with distinct doc and dataset configs | `runner.go` plan/parse/index | Go `TestPlanAndRangeTasksCarryTheSameConfigs` |
+| P10a | 3 region chunks, the captionless one's image None | `_load_region_vision_units` | `test_p10a_a_skipped_region_image_is_counted` |
+| P10b | `run_vision_sidecar` with 1 skip; with none; 23 of 25 skipped | message, WARNING, return, 20-id cap | `test_p10b_a_skip_is_reported_logged_and_returned`, `test_p10b_no_skip_reports_nothing_and_returns_zeros`, `test_p10b_the_warning_names_at_most_twenty_img_ids` |
+| P10c | real `ci.index`, real Gateway against a loopback double: both objects valid; captionless object zero-length; undecodable; EPUB without images | `canonical_index` → `serialize_index_result` | `P2bLabTests.test_p10c_the_result_counts_the_skipped_region_images` ({2,0,0}, {2,1,1}, {2,1,1}, {0,0,0}) |
+| P10c-miss | same, captionless object absent (404) | `SideEffectDenied` escapes `id2image` | `P2bLabTests.test_p10c_miss_a_missing_object_fails_the_range` (`gateway_refused`) |
+| P10c-empty | vision admitted, no chunks | early return | host `RegionSkipResultTests.test_p10c_empty_an_empty_vision_range_has_no_field`; Go `TestValidateIndexResultVisionRegionSkips` (empty-range half) |
+| P10c (serializer) | report present/missing/None/malformed, text-only with field | presence rule, shape | host `RegionSkipResultTests` (4 tests) |
+| P10d | Go `Run` with skipped 1, skipped 2 without progress, skipped 0 | `regionSkipReport` | Go `TestRunnerReportsSkippedRegionImages` |
+| P10d-val | missing, extra key, missing key, inequalities, negatives, fractional, string, null | `validateIndexResult` | Go `TestValidateIndexResultVisionRegionSkips` |
+| P10e | `testdata/go_vision_index_result.json` (the P10c skip run, serialized by the sidecar) | cross-boundary | lab `P2bLabTests.test_p10e_the_result_is_what_go_validates`; Go `TestValidateIndexResultAcceptsTheSidecarsVisionResult` |
+| P10f | all region images skipped; insert failure after a skip; encoder failure after a skip | emission in `build_vision_points`, failure-text prefix | `test_p10f_all_skipped_reports_before_the_failure_and_leads_the_error`, `test_p10f_a_later_failure_text_leads_with_the_skip_count`, `test_p10f_an_encode_failure_after_the_skip_is_reported_after_the_skip` |
+
+### Mutations (all re-run on the final code; logs in the session scratchpad `p2b/mutants/`)
+
+| Cell | Mutation | File | Red test(s) | Output line |
+|---|---|---|---|---|
+| P1, P2 (a), P3, P3b, P3c, P4 | fallback always (`and not vision_indexes` dropped) | `naive.py` | `test_p1_…`, `test_p2_…`, `test_p3_…`, `test_p3b_…`, `test_p3c_…`, `test_p4_…` | 6 failed, 40 deselected |
+| P1-off | fallback block deleted (A unconditional: `if False and …`) | `naive.py` | `test_c6_caption_sources_in_order` (3 fallback cases), `test_c6_a_leading_…` | 4 failed, 4 passed |
+| P7a-off | same, lab boundary | `naive.py` | `P2bLabTests.test_p7a_off_without_the_flag_the_fallback_text_stays` | FAILED (failures=1) |
+| P2 (b), P4 (context), P5, P6 | context ignored (`if image_context_size:` → `if False:`) | `naive.py` | `test_p2_…`, `test_p4_…`, `test_p5_…` (+3 more, incl. the P6 context twin) | 6 failed, 4 passed |
+| P2b | a part whose prospective size exceeds the budget is rejected before it is appended | `naive.py` | `test_p2b_…` | 1 failed, 45 deselected |
+| P2b | the part truncated to the budget | `naive.py` | `test_p2b_…` | 1 failed, 45 deselected |
+| P4 | lower bound dropped | `naive.py` | `test_p4_…` | 1 failed, 45 deselected |
+| P5 | MF3: table HTML counted as prose | `naive.py` | `test_p5_…` | 1 failed, 1 passed |
+| P5b | prefix check restored (`startswith("<table")`) | `naive.py` | `test_p5b_…` | 1 failed, 45 deselected |
+| P6 | M6a: title before alt | `epub_parser.py` | `test_p6_captions_are_unchanged_where_vision_indexes[…alt="Alt text" title="Title text"…]` | 1 failed, 4 passed |
+| P6 | M6b: a file-name alt is a caption | `epub_parser.py` | `test_p6_captions_are_unchanged_where_vision_indexes[<img src="pic.png" alt="pic.png"/>-]` | 1 failed, 4 passed |
+| P6 | M16b-like: context dropped next to a neighbouring image | `naive.py` | `test_p6_context_reaches_every_captioned_image_of_a_run_where_vision_indexes` | 1 failed, 4 passed |
+| P6 | (survived, discarded) no context after the run's first image: a no-op for captioned runs, where `run_first` holds for every image; replaced by the row above | `naive.py` | none | 5 passed |
+| P6b | count by `not caption` | `naive.py` | `test_p6b_…` | 1 failed, 45 deselected |
+| P7a | merge removed in `chunk_builder` (lab path) | `chunk_builder.py` | `P2bLabTests.test_p7a_the_captionless_image_…`, `test_p7a_twin_…` | FAILED (failures=2) |
+| P7a | M5 at the boundary: an empty-text image chunk is dropped | `naive.py` | `P2bLabTests.test_p7a_the_captionless_image_…` | FAILED (failures=1) |
+| P7a-twin, P8d | KB-only read (`parser_config={}`) | `task_executor.py` | lab `test_p7a_twin_…`; vendored `test_p8_…[P8c]`, `[P8d]`, `test_p8c_an_opted_out_epub_…` | FAILED (failures=1); 3 failed, 6 passed |
+| P7b | PB-3 filter removed | `embedding_service.py` | `P2bLabTests.test_p7b_…` | FAILED (failures=1) |
+| P7c | `_region_chunk_candidates` skips empty text | `task_executor.py` | `P2bLabTests.test_p7c_…` | FAILED (failures=1) |
+| P7d | `vision_sidecar_required` inverted alone | `task_executor.py` | `P2bLabTests.test_p7d_…` (`['BoundaryError', 'vision_inputs', …]`) | FAILED (failures=1) |
+| P8a | merge reads the doc snapshot (`kb_parser_config={}`) | `task_executor.py` | `test_p8_…[P8a]`, `[P8b]` | 2 failed, 7 passed |
+| P8b | doc value preferred over the KB | `task_executor.py` | `test_p8_…[P8b]` | 1 failed, 8 passed |
+| P8c | opt-out ignored | `task_executor.py` | `test_p8_…[P8c]`, `[P8d]`, `test_p8c_an_opted_out_epub_…` | 3 failed, 6 passed |
+| P8e | legacy site skipped | `task_executor.py` | `test_p8_…` (5), `test_p8f_…` (3) | 8 failed, 1 passed |
+| P8e | refactored site skipped | `chunk_builder.py` | `test_p8_…` (5), `test_p8f_…` (3) | 8 failed, 1 passed |
+| P8f | attach before the OCR merge (onto `merge_table`'s return, the task's own dict) | `task_executor.py` | `test_p8f_…[doc1-kb1]`, `[doc2-kb2]` (the `{}` case: `merge_table` returns a fresh `{}`) | 2 failed, 1 passed |
+| P9 | `forkTask` built from swapped configs | `runner.go` | `TestPlanAndRangeTasksCarryTheSameConfigs` | `runner_test.go:699: task 0: parser_config map[dataset_only:kb …]` |
+| P9 | `planConfigs` read a second time with another input (`planConfigs(profile, nil)`) | `runner.go` | `TestPlanAndRangeTasksCarryTheSameConfigs` | `runner_test.go:699` |
+| P10a, P10c | the skip records nothing | `task_executor.py` | `test_p10a_…`, `test_p10b_…` (2), `test_p10f_…` (3); lab `test_p10c_…` ({2,0,0}) | 6 failed, 1 passed; FAILED (failures=1) |
+| P10b | message only when `skipped == candidates` | `task_executor.py` | `test_p10b_a_skip_…`, `test_p10b_the_warning_…` | 2 failed, 1 passed |
+| P10b | WARNING removed | `task_executor.py` | `test_p10b_a_skip_…`, `test_p10b_the_warning_…` | 2 failed, 1 passed |
+| P10b | message emitted at zero | `task_executor.py` | `test_p10b_no_skip_…` | 1 failed, 2 passed |
+| P10b (R3-5) | id cap 20 → 25 | `task_executor.py` | `test_p10b_the_warning_names_at_most_twenty_img_ids` | 1 failed, 2 passed |
+| P10c | field omitted from the outcome | `canonical_index.py` | lab `test_p10c_…` | FAILED (failures=1) |
+| P10c-miss | `SideEffectDenied` caught in `id2image` (`except BaseException`) | `base64_image.py` | lab `test_p10c_miss_…` | FAILED (failures=1) |
+| P10c-empty | presence "whenever `vision_model_config` is set" (Python) | `canonical_index.py` | host `test_p10c_empty_an_empty_vision_range_has_no_field` | 1 failed, 3 passed |
+| P10c-empty | presence "whenever `VisionModelConfig` is set" (Go) | `index.go` | `TestValidateIndexResultVisionRegionSkips` | `index_test.go:477: empty vision range without the field` |
+| P10c (shape) | report validity check dropped (Python) | `canonical_index.py` | host `RegionSkipResultTests` | 11 failed, 4 passed (subtests) |
+| P10d | report dropped from the step (`return ""`) | `runner.go` | `TestRunnerReportsSkippedRegionImages` | `runner_test.go:737: step … does not carry the skip count` |
+| P10d | appended at 0 | `runner.go` | `TestRunnerReportsSkippedRegionImages` | `runner_test.go:772: … reports a skip of zero` |
+| P10d | WARN downgraded to debug | `runner.go` | `TestRunnerReportsSkippedRegionImages` | `runner_test.go:742: 0 skip warnings` |
+| P10d-val | key not added to the field list | `index.go` | `TestValidateIndexResultVisionRegionSkips`, `TestValidateIndexResultAcceptsTheSidecarsVisionResult` | `index_test.go:469`, `:529` |
+| P10d-val | inequality check dropped | `index.go` | `TestValidateIndexResultVisionRegionSkips` | `index_test.go:502: without text over skipped`, `skipped over candidates` |
+| P10d-val | exact-object check dropped | `index.go` | `TestValidateIndexResultVisionRegionSkips` | `index_test.go:502: missing key`, `null count` |
+| P10e | Go renames the field (json tag) | `index.go` | both Go tests above | `index_test.go:529` |
+| P10e | Python renames the field | `canonical_index.py` | lab `test_p10e_…` (serializer refuses, no result) | FAILED (errors=1) |
+| P10f | emission moved after the empty-points checks (lost on the raise) | `task_executor.py` | `test_p10f_all_skipped_…`, `test_p10f_an_encode_failure_…` | 2 failed, 1 passed |
+| P10f | emission moved to right after `build_vision_points` returns | `task_executor.py` | `test_p10f_an_encode_failure_after_the_skip_…` | 1 failed, 2 passed |
+| P10f | prefix dropped from the all-skipped `RuntimeError` | `task_executor.py` | `test_p10f_all_skipped_…` | 1 failed, 2 passed |
+| P10f | prefix dropped from the handler's `-1` text | `task_executor.py` | `test_p10f_a_later_failure_…`, `test_p10f_an_encode_failure_…` | 2 failed, 1 passed |
+
+Note on the design's `:1718`: the `TaskCanceledException` handler of `run_vision_sidecar` emits no `-1` text, so the
+prefix applies to the `Exception` handler's text (`Vision indexing failed: <skip count>; <error>`), the insert-error
+text and the all-skipped `RuntimeError`; the lab's own `Vision indexing failed: {error}` (`canonical_index.py`), the
+last negative message and so the fork-failure text, carries the count only when the raised error does (the
+all-skipped case).
+
+### Reach (section 5), `p2_rc49_reach/post_fix.py` re-run on the 29 books in the lab image
+
+`post_fix.py` sets `epub_vision_indexes` per book from `docs.tsv` (TCM on, Psychology off). `post_fix_table_r2.txt`
+and `post_fix_r2.jsonl` keep the previous run.
+
+| Expectation | Observed |
+|---|---|
+| TCM `prec` 1,353 → 0 on all 21 books | 1,353 → 0; 0 books with `prec` > 0 |
+| TCM `empty` 335 → 1,688 | 335 → 1,688 |
+| 14 TCM books change text | 14 |
+| 15 TCM books carry the message | 6 → 15 |
+| `longest_empty_run` rises | rises on 14 books, max 132 → 419 (Potent Points) |
+| Psychology unchanged (44 `prec`, 2 `empty`, 2 message books) | 44, 2, 2; no book changes |
+| `found`/`stored`/`txt_bef`/`txt_aft`/`chunks`/`objects`/`inTab`/`inline` identical | identical on all 29 (also `not_stored`, `encode_fail`) |

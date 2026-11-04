@@ -371,3 +371,160 @@ def test_r2_7_no_marker_leaks_into_any_chunk_field():
                 for v in value if isinstance(value, list) else [value]:
                     if isinstance(v, str):
                         assert epub_parser._MARK_OPEN not in v and epub_parser._MARK_CLOSE not in v, (key, v)
+
+
+# P2b (p2b_crowding_design.md section 4): where vision indexes the document (the derived key the chunk-time merge
+# attaches, task_executor.merge_vision_indexes_parser_config), a captionless image keeps empty text; its region
+# vision unit makes it retrievable. The fallback tests above are the off half (key absent).
+ON = {"epub_vision_indexes": True}
+
+
+def _images(res):
+    return [d["content_with_weight"] for d in res if d.get("doc_type_kwd") == "image"]
+
+
+@pytest.mark.p1
+def test_p1_a_captionless_image_keeps_empty_text_where_vision_indexes():
+    epub = _make_epub({"ch1.xhtml": _body('<p>Preceding.</p><img src="pic.png"/><p>Following.</p>')},
+                      {"pic.png": _png_bytes()})
+    res, messages = _chunk(epub, **ON)
+    assert _kinds(res) == [("text", "\nPreceding."), ("image", ""), ("text", "\nFollowing.")]
+    assert "1 of 1 stored images have no text (retrievable by vision only)" in messages
+
+
+LONG = ("Alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima. "
+        "Mike november oscar papa quebec romeo sierra tango uniform victor whiskey. "
+        "Xray yankee zulu one two three four five six seven eight nine ten.")
+FOLLOW = ("Eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty. "
+          "Thirty forty fifty sixty seventy eighty ninety hundred thousand million billion.")
+
+
+@pytest.mark.p1
+def test_p2_context_on_a_captionless_image_takes_the_neighbouring_sentences_only():
+    epub = _make_epub({"ch1.xhtml": _body(f'<p>{LONG}</p><img src="pic.png"/><p>{FOLLOW}</p>')},
+                      {"pic.png": _png_bytes()})
+    res, _ = _chunk(epub, image_context_size=8, **ON)
+    [text] = _images(res)
+    assert "Xray yankee zulu one two three four five six seven eight nine ten." in text, text
+    assert "Eleven twelve thirteen" in text, text
+    assert "Alpha bravo" not in text and "Thirty forty" not in text, text
+
+
+ONE = "Onesentence " + " ".join(f"word{i}" for i in range(28)) + " end."
+TAIL = "Following words " + " ".join(f"tail{i}" for i in range(12)) + " stop."
+
+
+@pytest.mark.p1
+def test_p2b_a_one_sentence_section_is_repeated_whole_into_every_image_of_a_run():
+    # Fact 3, recorded not fixed: the context walk adds a whole split part before checking the budget.
+    epub = _make_epub({"ch1.xhtml": _body(f'<p>{ONE}</p><img src="a.png"/><img src="b.png"/><p>{TAIL}</p>')},
+                      {n: _png_bytes() for n in ("a.png", "b.png")})
+    assert naive.num_tokens_from_string(ONE) >= 30
+    res, _ = _chunk(epub, image_context_size=8, **ON)
+    assert _images(res) == [ONE + TAIL, ONE + TAIL]
+
+
+@pytest.mark.p1
+def test_p3_every_image_of_a_captionless_run_keeps_empty_text():
+    imgs = '<img src="a.png"/><img src="b.png"/><img src="c.png"/>'
+    epub = _make_epub({"ch1.xhtml": _body(f"<p>Preceding section.</p>{imgs}<p>Following section.</p>")},
+                      {n: _png_bytes() for n in ("a.png", "b.png", "c.png")})
+    res, messages = _chunk(epub, **ON)
+    assert _kinds(res) == [("text", "\nPreceding section."), ("image", ""), ("image", ""), ("image", ""),
+                           ("text", "\nFollowing section.")]
+    assert "3 of 3 stored images have no text (retrievable by vision only)" in messages
+
+
+@pytest.mark.p1
+def test_p3b_a_table_between_two_captionless_images_leaves_both_empty():
+    # R2-2 shape: P, image, table, image (the table is a text entry of its own item).
+    table = "<table><tr><td>cell</td></tr></table>"
+    epub = _make_epub({"ch1.xhtml": _body('<p>Prose paragraph.</p><img src="a.png"/>'), "ch2.xhtml": _body(table),
+                       "ch3.xhtml": _body('<img src="b.png"/>')},
+                      {n: _png_bytes() for n in ("a.png", "b.png")})
+    res, _ = _chunk(epub, **ON)
+    kinds = _kinds(res)
+    assert [k for k, _ in kinds] == ["text", "image", "text", "image"], kinds
+    assert kinds[1][1] == "" and kinds[3][1] == ""
+    assert kinds[2][1].strip().startswith("<table>") and kinds[2][1].strip().endswith("</table>")
+
+
+@pytest.mark.p1
+def test_p3c_drops_and_captionless_images_are_both_counted_where_vision_indexes():
+    epub = _make_epub(
+        {"ch1.xhtml": _body('<p>Text.</p><img src="ghost.png"/><img src="bad.png"/><img src=""/>'
+                            '<img src="a.png" alt="A"/><image xlink:href="b.png"/>')},
+        {"bad.png": b"not an image", "a.png": _png_bytes(), "b.png": _png_bytes()},
+    )
+    res, messages = _chunk(epub, **ON)
+    assert ("3 of 5 images not stored: not found x1, unreadable x1, empty src x1; "
+            "2 of 2 stored images have no text (retrievable by vision only)") in messages
+
+
+SHORT = "Alpha beta gamma. Delta epsilon zeta. Eta theta iota. Kappa lambda mu. Nu xi omicron."
+
+
+@pytest.mark.p1
+def test_p4_a_leading_captionless_image_takes_no_section_and_bounded_context():
+    epub = _make_epub({"ch1.xhtml": _body(f'<img src="cover.png"/><p>{SHORT}</p>')}, {"cover.png": _png_bytes()})
+    assert naive.num_tokens_from_string(SHORT) > 16
+    res, _ = _chunk(epub, **ON)
+    assert _images(res) == [""]
+    res, _ = _chunk(epub, image_context_size=8, **ON)
+    [text] = _images(res)
+    assert text.startswith("Alpha beta gamma.") and "Nu xi omicron." not in text, text
+
+
+@pytest.mark.p1
+def test_p5_a_table_only_item_before_the_image_is_no_context():
+    epub = _make_epub({"ch1.xhtml": _body("<table><tr><td>cell</td></tr></table>"),
+                       "ch2.xhtml": _body('<img src="a.png"/><p>Next item.</p>')},
+                      {"a.png": _png_bytes()})
+    res, _ = _chunk(epub, **ON)
+    assert _images(res) == [""]
+    res, _ = _chunk(epub, image_context_size=64, **ON)
+    assert _images(res) == ["Next item."]
+
+
+@pytest.mark.p1
+def test_p5b_prose_that_starts_like_a_table_tag_is_context():
+    epub = _make_epub({"ch1.xhtml": _body("<p>&lt;table is an incomplete start tag.</p>"),
+                       "ch2.xhtml": _body('<img src="a.png"/><p>Next item.</p>')},
+                      {"a.png": _png_bytes()})
+    res, _ = _chunk(epub, image_context_size=64, **ON)
+    assert _images(res) == ["<table is an incomplete start tag.Next item."]
+
+
+@pytest.mark.p1
+@pytest.mark.parametrize(
+    "tag, expected",
+    [
+        ('<img src="pic.png" alt="Alt text" title="Title text"/>', "Alt text"),
+        ('<img src="pic.png" title="Title text"/>', "Title text"),
+        ('<figure><img src="pic.png"/><figcaption>Figure caption</figcaption></figure>', "Figure caption"),
+        ('<img src="pic.png" alt="pic.png"/>', ""),
+    ],
+)
+def test_p6_captions_are_unchanged_where_vision_indexes(tag, expected):
+    epub = _make_epub({"ch1.xhtml": _body(f"<p>Preceding section.</p>{tag}<p>Following section.</p>")},
+                      {"pic.png": _png_bytes()})
+    res, _ = _chunk(epub, **ON)
+    assert _images(res) == [expected]
+
+
+@pytest.mark.p1
+def test_p6_context_reaches_every_captioned_image_of_a_run_where_vision_indexes():
+    imgs = '<img src="a.png" alt="CapA"/><img src="b.png" alt="CapB"/><img src="c.png" alt="CapC"/>'
+    epub = _make_epub({"ch1.xhtml": _body(f"<p>Above the run.</p>{imgs}<p>Below the run.</p>")},
+                      {n: _png_bytes() for n in ("a.png", "b.png", "c.png")})
+    res, _ = _chunk(epub, image_context_size=16, **ON)
+    assert _images(res) == [f"Above the run.Cap{x}Below the run." for x in "ABC"]
+
+
+@pytest.mark.p1
+def test_p6b_a_captionless_image_with_context_text_is_not_counted_as_textless():
+    epub = _make_epub({"ch1.xhtml": _body('<p>Before it.</p><img src="pic.png"/><p>After it.</p>')},
+                      {"pic.png": _png_bytes()})
+    res, messages = _chunk(epub, image_context_size=8, **ON)
+    assert _images(res) == ["Before it.After it."]
+    assert not any("stored images have no text" in m for m in messages), messages

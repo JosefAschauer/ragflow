@@ -280,6 +280,7 @@ def one(spec):
                 # the fork's own stamp function over measured pages (task_executor.py:1241)
                 chunk["source_region_provenance"] = region_provenance(pages, executor._region_position_int(chunk))
             LOG["events"].append("vision-stamped")
+            return executor.new_region_skip_report()
         executor.run_vision_sidecar = run_vision_sidecar
         parsed["vision_model_config"] = object()  # decided below by the patched decision
         ci.vision_decision = lambda request, executor, vision_rag: {"vision_retrieval_id": "x"}

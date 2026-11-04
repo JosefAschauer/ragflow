@@ -436,7 +436,7 @@ def vision_decision(request, executor, vision_rag):
     any work. Returns the effective vision parser config, or None."""
     task = request["task"]
     config = executor._effective_vision_parser_config(task)
-    required = bool(vision_rag.is_vision_enabled(config)) and bool(executor._supports_vision_sidecar_indexing(task))
+    required = bool(executor.vision_sidecar_required(task))
     vision = request["vision_model_config"]
     if required != (vision is not None):
         raise BoundaryError("vision_inputs")
@@ -805,13 +805,15 @@ async def index(request, binary=None):
             if recorder.failed:
                 raise SideEffectDenied("parser_failure") from error
             raise
+        region_skips = None
         try:
             if vision is not None:
                 from api.db.services.tenant_llm_service import TenantLLMService
                 install_vision_adapters(request, executor, TenantLLMService)
                 try:
-                    # The same chunks object the text insert mutated, and the same task dict.
-                    await executor.run_vision_sidecar(
+                    # The same chunks object the text insert mutated, and the same task dict; it returns
+                    # the region-image skip report the result carries.
+                    region_skips = await executor.run_vision_sidecar(
                         ctx.raw_task, binary, chunks, ctx.progress_cb, task_tenant_id=ctx.tenant_id,
                         task_dataset_id=ctx.kb_id, task_doc_id=ctx.doc_id, inserted_text_chunks=True)
                 except Exception as error:
@@ -842,7 +844,17 @@ async def index(request, binary=None):
             outcome["toc"] = {"id": toc_chunk["id"], "chunk_num": chunk_num, "token_num": token_num}
         if cache is not None:
             outcome["cache_errors"] = cache.errors
+        if vision is not None:
+            outcome["vision_region_skips"] = region_skips
         return outcome
+
+
+def region_skips_valid(skips):
+    """run_vision_sidecar's report: exactly the three counts, non-negative ints,
+    skipped_without_text <= skipped <= candidates."""
+    return isinstance(skips, dict) and set(skips) == {"candidates", "skipped", "skipped_without_text"} \
+        and all(type(skips[key]) is int and skips[key] >= 0 for key in skips) \
+        and skips["skipped_without_text"] <= skips["skipped"] <= skips["candidates"]
 
 
 def serialize_index_result(request, outcome, executed):
@@ -870,6 +882,11 @@ def serialize_index_result(request, outcome, executed):
                 or any(type(toc[key]) is not int or toc[key] < 0 for key in ("chunk_num", "token_num")) \
                 or result.get("credit") != {"toc": {"chunk_num": toc["chunk_num"], "token_num": toc["token_num"]}}:
             raise BoundaryError("toc")
+    # Present exactly for a range that ran the vision step: vision admitted and chunks to index (an empty
+    # range returns before it); zeros included. A missing report there is refused, not dropped.
+    vision_ran = request["vision_model_config"] is not None and result["chunk_count"] > 0
+    if vision_ran != ("vision_region_skips" in result) or (vision_ran and not region_skips_valid(result["vision_region_skips"])):
+        raise BoundaryError("vision_region_skips")
     credit = result.get("credit")
     if credit is not None and (not credit or not isinstance(credit, dict) or set(credit) - set(CREDIT_PHASES) or any(
             not isinstance(v, dict) or set(v) != {"chunk_num", "token_num"}

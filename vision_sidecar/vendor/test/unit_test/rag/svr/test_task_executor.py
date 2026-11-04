@@ -1134,3 +1134,268 @@ def test_document_disabled_reads_the_status(monkeypatch):
     monkeypatch.setattr(task_executor.DocumentService, "get_by_id", lambda did: (True, types.SimpleNamespace(status="1")))
     assert task_executor._document_disabled("d") is False
     assert task_executor._document_disabled("") is False
+
+
+# ---- P2b (p2b_crowding_design.md section 4): the derived vision key at both chunk-time merge sites ----
+
+class _StopAfterMerge(Exception):
+    pass
+
+
+def _epub_task(parser_config, kb_parser_config):
+    return {"id": "task", "doc_id": "doc", "kb_id": "kb", "tenant_id": "tenant", "name": "book.epub", "type": "doc",
+            "location": "book.epub", "size": 10, "parser_id": "naive", "from_page": 0, "to_page": 100000000,
+            "language": "English", "parser_config": parser_config, "kb_parser_config": kb_parser_config}
+
+
+async def _legacy_chunk_config(monkeypatch, task):
+    """The parser_config build_chunks hands the chunker (the legacy merge site)."""
+    seen = {}
+
+    async def binary(*_):
+        return b"epub"
+
+    async def execute(fn, *args, **kwargs):
+        seen.update(kwargs)
+        raise _StopAfterMerge()
+
+    monkeypatch.setattr(task_executor.File2DocumentService, "get_storage_address", lambda **_: ("bucket", "name"))
+    monkeypatch.setattr(task_executor, "get_storage_binary", binary)
+    monkeypatch.setattr(task_executor, "thread_pool_exec", execute)
+    monkeypatch.setattr(task_executor, "get_recording_context", lambda: types.SimpleNamespace(record=lambda *a, **k: None))
+    with pytest.raises(_StopAfterMerge):
+        await task_executor.build_chunks(task, lambda *a, **k: None)
+    return seen["parser_config"]
+
+
+async def _refactored_chunk_config(task):
+    """The parser_config run_chunking hands the chunker (the refactored merge site, the lab's path)."""
+    from unittest.mock import patch
+    from rag.svr.task_executor_refactor import chunk_builder
+    from test.unit_test.rag.svr.task_executor_refactor.conftest import make_task_context
+    seen = {}
+
+    async def execute(fn, *args, **kwargs):
+        seen.update(kwargs)
+        return []
+
+    ctx = make_task_context(name=task["name"], kb_parser_config=task["kb_parser_config"])
+    ctx.raw_task = task
+    with patch.object(chunk_builder, "thread_pool_exec", execute):
+        await chunk_builder.run_chunking(types.SimpleNamespace(chunk=None), b"epub", ctx)
+    return seen["parser_config"]
+
+
+ON_KB = {"enable_vision_rag": True, "vision_adaptive_scope": True}
+
+
+@pytest.mark.p1
+@pytest.mark.parametrize("name, doc, kb, expected", [
+    ("P8a kb on, doc snapshot without the keys", {}, ON_KB, True),
+    ("P8b kb wins over the doc snapshot", {"vision_adaptive_scope": False}, ON_KB, True),
+    ("P8c doc opt-out", {"enable_vision_rag": False}, ON_KB, False),
+    ("P8d doc value stands when the kb key is unset", dict(ON_KB), {}, True),
+    ("text-only dataset", {}, {}, False),
+])
+async def test_p8_the_vision_key_at_both_merge_sites_equals_the_gate(monkeypatch, name, doc, kb, expected):
+    task = _epub_task(doc, kb)
+    legacy = await _legacy_chunk_config(monkeypatch, _epub_task(dict(doc), dict(kb)))
+    refactored = await _refactored_chunk_config(task)
+    assert task_executor.vision_sidecar_required(task) is expected, name
+    # P8e: present at both sites and equal to the gate (the whole configs differ: grouping on the refactored one).
+    assert legacy[task_executor.EPUB_VISION_INDEXES_KEY] is expected, name
+    assert refactored[task_executor.EPUB_VISION_INDEXES_KEY] is expected, name
+
+
+@pytest.mark.p1
+@pytest.mark.parametrize("doc, kb", [({}, ON_KB), (dict(ON_KB), {}), ({"enable_vision_rag": False}, ON_KB)])
+async def test_p8f_the_key_lives_on_the_merged_copy_never_on_the_task(monkeypatch, doc, kb):
+    for site in ("legacy", "refactored"):
+        task = _epub_task(dict(doc), dict(kb))
+        own = task["parser_config"]
+        before = dict(own)
+        merged = await (_legacy_chunk_config(monkeypatch, task) if site == "legacy" else _refactored_chunk_config(task))
+        assert task["parser_config"] is own and own == before, site
+        assert task_executor.EPUB_VISION_INDEXES_KEY in merged and merged is not own, site
+
+
+@pytest.mark.p1
+def test_p8c_an_opted_out_epub_keeps_the_fallback_text_and_no_message():
+    # The opted-out document's merged key (false) through the real chunker: today's fallback, no textless count.
+    import io
+    import zipfile
+    from PIL import Image
+    task = _epub_task({"enable_vision_rag": False}, ON_KB)
+    config = task_executor.merge_vision_indexes_parser_config(task, {"chunk_token_num": 512, "delimiter": "\n"})
+    assert config[task_executor.EPUB_VISION_INDEXES_KEY] is False
+    png = io.BytesIO()
+    Image.new("RGB", (40, 30)).save(png, format="PNG")
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("META-INF/container.xml", '<?xml version="1.0"?><container xmlns="urn:oasis:names:tc:opendocument:'
+                    'xmlns:container"><rootfiles><rootfile full-path="content.opf" media-type="application/oebps-'
+                    'package+xml"/></rootfiles></container>')
+        zf.writestr("content.opf", '<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0">'
+                    '<manifest><item id="0" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="img0" '
+                    'href="pic.png" media-type="image/png"/></manifest><spine><itemref idref="0"/></spine></package>')
+        zf.writestr("ch1.xhtml", '<html><body><p>Preceding.</p><img src="pic.png"/><p>Following.</p></body></html>')
+        zf.writestr("pic.png", png.getvalue())
+    from rag.app import naive
+    messages = []
+    res = naive.chunk("book.epub", binary=buf.getvalue(), callback=lambda prog=None, msg="": messages.append(msg),
+                      lang="English", parser_config=config)
+    assert [d["content_with_weight"] for d in res if d.get("doc_type_kwd") == "image"] == ["Preceding."]
+    assert not any("have no text" in m for m in messages), messages
+
+
+# ---- P2b section 3b: region images skipped because their image cannot be read ----
+
+def _region_chunks():
+    return [
+        {"id": "ck-a", "img_id": "kb-a", "position_int": [(1, 1, 2, 3, 4)], "content_with_weight": "caption a"},
+        {"id": "ck-b", "img_id": "kb-b", "position_int": [(2, 1, 2, 3, 4)], "content_with_weight": ""},
+        {"id": "ck-c", "img_id": "kb-c", "position_int": [(3, 1, 2, 3, 4)], "content_with_weight": "caption c"},
+    ]
+
+
+def _serve_images(monkeypatch, missing):
+    from PIL import Image
+
+    async def execute(fn, *args, **kwargs):
+        return fn(*args, **kwargs)
+
+    monkeypatch.setattr(task_executor, "thread_pool_exec", execute)
+    monkeypatch.setattr(task_executor, "id2image",
+                        lambda img_id, getter: None if img_id in missing else Image.new("RGB", (300, 200)))
+    monkeypatch.setattr(task_executor.settings, "STORAGE_IMPL", types.SimpleNamespace(get=lambda *a, **k: b""))
+
+
+@pytest.mark.p1
+async def test_p10a_a_skipped_region_image_is_counted(monkeypatch):
+    _serve_images(monkeypatch, {"kb-b"})
+    report = {}
+    units = await task_executor._load_region_vision_units({"doc_id": "doc"}, _region_chunks(), set(), report)
+    assert [u[task_executor.VISION_REGION_CHUNK_ID_FIELD] for u in units] == ["ck-a", "ck-c"]
+    assert report == {"candidates": 3, "skipped": 1, "skipped_without_text": 1}
+
+
+def _epub_vision_task():
+    return {"id": "task", "doc_id": "doc", "kb_id": "kb", "name": "book.epub", "type": "doc",
+            "parser_config": {"vision_adaptive_scope": True}}
+
+
+class _VisionModel:
+    def encode_visual_pages(self, images):
+        import numpy
+        return [numpy.ones((2, 4), dtype="float32") for _ in images], 0
+
+    def pool_multivector_toolkit(self, late, **kwargs):
+        import numpy
+        return numpy.ones(4, dtype="float32")
+
+    def pool_multivector(self, late):
+        return [1.0] * 4
+
+
+def _run_vision(monkeypatch, missing):
+    async def runtime(_task):
+        return _VisionModel(), None
+
+    _serve_images(monkeypatch, missing)
+    monkeypatch.setattr(task_executor, "resolve_vision_runtime", runtime)
+    monkeypatch.setattr(task_executor, "_render_vision_units", lambda _binary, _task: ([], {}))
+    monkeypatch.setattr(task_executor, "has_canceled", lambda *_: False)
+    monkeypatch.setattr(task_executor, "_document_disabled", lambda doc_id: False)
+    monkeypatch.setattr(task_executor.gc, "collect", lambda: 0)
+    monkeypatch.setattr(task_executor.settings, "docStoreConn", types.SimpleNamespace(insert=lambda *a, **k: []))
+    events = []
+
+    def progress(prog=None, msg=""):
+        events.append((prog, msg))
+
+    operation = task_executor.run_vision_sidecar(_epub_vision_task(), b"epub", _region_chunks(), progress,
+                                                 task_tenant_id="t", task_dataset_id="kb", task_doc_id="doc",
+                                                 inserted_text_chunks=False)
+    return operation, events
+
+
+@pytest.mark.p1
+async def test_p10b_a_skip_is_reported_logged_and_returned(monkeypatch, caplog):
+    import logging
+    operation, events = _run_vision(monkeypatch, {"kb-b"})
+    with caplog.at_level(logging.WARNING):
+        report = await operation
+    message = "1 of 3 region images skipped: image unavailable (1 without text, unretrievable)"
+    assert (None, message) in events, events
+    warnings_ = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING and "region images skipped" in r.getMessage()]
+    assert len(warnings_) == 1 and message in warnings_[0] and "img_id=kb-b" in warnings_[0], warnings_
+    assert report == {"candidates": 3, "skipped": 1, "skipped_without_text": 1}
+
+
+@pytest.mark.p1
+async def test_p10b_no_skip_reports_nothing_and_returns_zeros(monkeypatch, caplog):
+    import logging
+    operation, events = _run_vision(monkeypatch, set())
+    with caplog.at_level(logging.WARNING):
+        report = await operation
+    assert not any("region images skipped" in str(msg) for _prog, msg in events), events
+    assert not any("region images skipped" in r.getMessage() for r in caplog.records)
+    assert report == {"candidates": 3, "skipped": 0, "skipped_without_text": 0}
+
+
+@pytest.mark.p1
+async def test_p10b_the_warning_names_at_most_twenty_img_ids(monkeypatch, caplog):
+    import logging
+    chunks = [{"id": f"ck-{i}", "img_id": f"kb-{i}", "position_int": [(i + 1, 1, 2, 3, 4)], "content_with_weight": ""}
+              for i in range(25)]
+    _serve_images(monkeypatch, {c["img_id"] for c in chunks[:23]})
+    report = {}
+    with caplog.at_level(logging.WARNING):
+        await task_executor._load_region_vision_units({"doc_id": "doc"}, chunks, set(), report)
+    [warning] = [r.getMessage() for r in caplog.records if "region images skipped" in r.getMessage()]
+    assert "23 of 25 region images skipped" in warning and warning.endswith("kb-19 (+3 more)"), warning
+    assert "kb-20" not in warning
+    assert report == {"candidates": 25, "skipped": 23, "skipped_without_text": 23}
+
+
+@pytest.mark.p1
+async def test_p10f_all_skipped_reports_before_the_failure_and_leads_the_error(monkeypatch):
+    operation, events = _run_vision(monkeypatch, {"kb-a", "kb-b", "kb-c"})
+    with pytest.raises(RuntimeError) as raised:
+        await operation
+    message = "3 of 3 region images skipped: image unavailable (1 without text, unretrievable)"
+    assert str(raised.value).startswith(message) and "no vision points were generated" in str(raised.value)
+    skip = events.index((None, message))
+    failure = next(i for i, (prog, _msg) in enumerate(events) if prog == -1)
+    assert skip < failure, events
+    assert events[failure][1] == "Vision indexing failed: " + str(raised.value)
+
+
+@pytest.mark.p1
+async def test_p10f_a_later_failure_text_leads_with_the_skip_count(monkeypatch):
+    operation, events = _run_vision(monkeypatch, {"kb-b"})
+    monkeypatch.setattr(task_executor.settings, "docStoreConn", types.SimpleNamespace(insert=lambda *a, **k: ["boom"]))
+    with pytest.raises(Exception, match="Insert vision point error"):
+        await operation
+    message = "1 of 3 region images skipped: image unavailable (1 without text, unretrievable)"
+    failures = [msg for prog, msg in events if prog == -1]
+    assert failures and all(message in msg for msg in failures), failures
+    assert failures[-1] == f"Vision indexing failed: {message}; Insert vision point error: ['boom']"
+
+
+@pytest.mark.p1
+async def test_p10f_an_encode_failure_after_the_skip_is_reported_after_the_skip(monkeypatch):
+    # The message is emitted where the regions are loaded, inside build_vision_points: a failure later in it
+    # (here the encoder) cannot lose it, and the failure text leads with the count.
+    operation, events = _run_vision(monkeypatch, {"kb-b"})
+
+    def broken(self, images):
+        raise RuntimeError("encoder down")
+    monkeypatch.setattr(_VisionModel, "encode_visual_pages", broken)
+    with pytest.raises(RuntimeError, match="encoder down"):
+        await operation
+    message = "1 of 3 region images skipped: image unavailable (1 without text, unretrievable)"
+    skip = events.index((None, message))
+    failure = next(i for i, (prog, _msg) in enumerate(events) if prog == -1)
+    assert skip < failure, events
+    assert events[failure][1] == f"Vision indexing failed: {message}; encoder down", events

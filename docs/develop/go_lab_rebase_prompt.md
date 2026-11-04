@@ -134,14 +134,29 @@ runtime.
     nearest prose entry before it, else after it, table HTML skipped; only the first of a captionless run; with
     `image_context_size` the prose around it, not repeating the fallback section), one 0-based
     reading-order ordinal per emitted chunk; one callback message and WARNING about images not stored or without text.
+    P2b (2026-11-04, `artifact_enrichment/p2b_crowding_design.md` r4): a captionless image keeps empty text, no
+    fallback section, when the derived parser-config key `epub_vision_indexes` is true (its region vision unit is
+    built); key absent or false: the fallback above.
+  - `rag/svr/task_executor.py` (P2b): `vision_sidecar_required(task)` is the one vision gate, called by `do_handle_task`,
+    `task_handler.py` and `canonical_index.vision_decision`; `merge_vision_indexes_parser_config` puts it on the chunk-time
+    parser config as `epub_vision_indexes`, onto the copy `merge_ocr_parser_config_from_kb` returned, at both merge sites
+    (`build_chunks` and `chunk_builder.run_chunking`, also lab changes); the task's own `parser_config` is never written.
+    `_load_region_vision_units` counts the region images skipped because `id2image` returned None; `build_vision_points`
+    reports a skip through `progress_callback` right after the region load and the loader logs one WARNING with at most
+    20 img_ids; `run_vision_sidecar` returns `{candidates, skipped, skipped_without_text}` from every return and its
+    failure texts lead with the count when images were skipped. Index mode puts the report in the result as
+    `vision_region_skips` (CANONICAL.md); Go validates it and appends it to the index step text.
   - `rag/utils/base64_image.py` `image2id`: `LA`/`PA` composited onto white, `I;16*` scaled and `I`/`F` stretched to
     8-bit `L`, one `convert("RGB")` retry after a failed JPEG save; every mode that encoded before stores the same bytes.
-  - The vendored `test/unit_test/deepdoc/test_epub_images.py` and `test/unit_test/rag/utils/test_base64_image.py`
-    carry the pins (lab changes too).
-  - Pins: those two files (cells C1-C12, C16, C17, R2-3/4/5/7/9; mutation log
+  - The vendored `test/unit_test/deepdoc/test_epub_images.py`, `test/unit_test/rag/utils/test_base64_image.py` and
+    `test/unit_test/rag/svr/test_task_executor.py` carry the pins (lab changes too).
+  - Pins: those files (cells C1-C12, C16, C17, R2-3/4/5/7/9; P2b P1-P6b, P8a-f, P10a, P10b, P10f; mutation log
     `artifact_enrichment/p2_mutation_log.md`), `test_canonical.EpubParseTests.test_epub_every_image_is_its_own_image_chunk`
     (C14), `test_canonical_index_vision.LabRuntimeTests.test_epub_region_units_from_the_real_parse_one_per_image_chunk`
-    (C15), `test_vendor.LAB_CHANGES`.
+    (C15), `test_canonical_index_vision.P2bLabTests` (P7a-d, P10c, P10e with `testdata/go_vision_index_result.json`),
+    `RegionSkipResultTests`, Go `TestValidateIndexResultVisionRegionSkips`,
+    `TestValidateIndexResultAcceptsTheSidecarsVisionResult`, `TestPlanAndRangeTasksCarryTheSameConfigs`,
+    `TestRunnerReportsSkippedRegionImages`, `test_vendor.LAB_CHANGES`.
   - On a rebase or re-vendor: keep one image chunk per EPUB image and one ordinal per chunk (retrieval collapses text
     candidates by `doc::page`); take the fork's bytes only once the fork carries the same fix (the prod-fix session
     ports it).

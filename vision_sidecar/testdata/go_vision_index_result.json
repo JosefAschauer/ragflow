@@ -1,0 +1,25 @@
+{
+ "schema": "fork-index.v1",
+ "request_id": "idx-1",
+ "scope": {
+  "tenant_id": "tenant",
+  "kb_id": "kb",
+  "doc_id": "doc",
+  "generation": "1"
+ },
+ "profile": "fork-python-v1",
+ "token_count": 11,
+ "vector_size": 4,
+ "chunk_count": 7,
+ "embedding_events": [],
+ "vision_region_skips": {
+  "candidates": 2,
+  "skipped": 1,
+  "skipped_without_text": 1
+ },
+ "accounting": {
+  "token_count": 11,
+  "chunk_count": 7,
+  "duration": 0
+ }
+}

@@ -1,7 +1,9 @@
 """RC-49 reach after the fix: the patched naive EPUB branch on each book (offline, read-only).
 
 `post_fix.py --driver BOOK...` measures each book in its own child process (peak RSS is per process). Dataset config as in
-measure.py: chunk_token_num 512, delimiter "\\n", no child delimiter, image_context_size 0.
+measure.py: chunk_token_num 512, delimiter "\\n", no child delimiter, image_context_size 0. P2b: the derived
+`epub_vision_indexes` key the chunk-time merge attaches is set per book from its dataset (docs.tsv beside this script):
+on for TCM (effective vision_adaptive_scope true), off for Psychology (unset), the production-effective values.
 
 Per book:
   found / stored / not_stored  image tags seen, image chunks emitted, drops by reason (parse report)
@@ -16,6 +18,7 @@ Per book:
   decoded_mib                  sum of w*h*bands of the stored images (decoded pixels held until upload)
   rss_base_mib / rss_peak_mib  max RSS after imports and after parse + encode
   message                      the parse callback message about images
+  vision_indexes               the epub_vision_indexes key the book was chunked with
 """
 import asyncio
 import json
@@ -42,6 +45,9 @@ from rag.utils import base64_image  # noqa: E402
 
 MIB = 1024 * 1024
 CONFIG = {"chunk_token_num": 512, "delimiter": "\n"}
+# Datasets whose EPUBs vision indexes (prod fact 2 amendment, p2b_facts.md): TCM; Psychology is off.
+VISION_DATASETS = {"415b04a62bad11f1b4cf95d41b044d0b"}
+DATASET = dict(line.split("\t")[:2] for line in open(__file__.rsplit("/", 1)[0] + "/docs.tsv").read().splitlines() if line)
 
 
 def rss_mib():
@@ -75,8 +81,9 @@ def measure(path):
     EpubParser._caption = staticmethod(recording_caption)
     EpubParser.parse_with_images = recording_parse
     messages = []
+    vision_indexes = DATASET[path.rsplit("/", 1)[-1][:-5]] in VISION_DATASETS
     res = naive.chunk(path.rsplit("/", 1)[-1], binary=data, callback=lambda prog=None, msg="": messages.append(msg),
-                      lang="English", parser_config=dict(CONFIG))
+                      lang="English", parser_config=dict(CONFIG, epub_vision_indexes=vision_indexes))
     EpubParser._caption = staticmethod(original)
     EpubParser.parse_with_images = parse
     report = reports[-1]
@@ -113,7 +120,7 @@ def measure(path):
                 encode_fail=encode_fail, captions=captions, captions_aligned=len(sources) == len(images),
                 longest_empty_run=longest, in_table=in_table[0], inline=inline[0],
                 decoded_mib=round(decoded / MIB, 1), rss_base_mib=rss_base, rss_peak_mib=rss_mib(),
-                message=next((m for m in messages if "images" in m), ""))
+                message=next((m for m in messages if "images" in m), ""), vision_indexes=vision_indexes)
 
 
 path = sys.argv[1]

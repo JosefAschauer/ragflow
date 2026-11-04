@@ -151,13 +151,16 @@ def _epub_image_context(texts, above, below, size):
     return upper, lower
 
 
-def _epub_chunks(entries, image_report, doc, eng, lang, parser_config, child_deli, image_context_size):
+def _epub_chunks(entries, image_report, doc, eng, lang, parser_config, child_deli, image_context_size, vision_indexes=False):
     """Chunks of an EPUB's reading-order entries and the parse message about its images.
 
     Consecutive text entries form a run that goes through naive_merge, so no text chunk
-    spans an image. Each image becomes one image chunk: its caption, else the nearest prose
-    entry before it (after it when none precedes); in a run of captionless images only the
-    first takes that text. Every emitted chunk gets its own 0-based reading-order ordinal.
+    spans an image. Each image becomes one image chunk with its caption as text. A
+    captionless image keeps empty text when vision indexes the document (its region vision
+    unit makes it retrievable, and its section is not copied); otherwise it takes the nearest
+    prose entry before it (after it when none precedes), and in a run of captionless images
+    only the first takes that text. image_context_size adds the prose around it either way.
+    Every emitted chunk gets its own 0-based reading-order ordinal.
     """
     chunk_token_num = int(parser_config.get("chunk_token_num", 128))
     delimiter = parser_config.get("delimiter", DEFAULT_DELIMITER)
@@ -193,7 +196,7 @@ def _epub_chunks(entries, image_report, doc, eng, lang, parser_config, child_del
         text = caption
         run_first = i == 0 or stream[i - 1][0] != "image" or bool(stream[i - 1][2])
         above = below = prose_before
-        if not text and run_first and prose:
+        if not text and run_first and prose and not vision_indexes:
             # The context walk starts beyond the section taken as text, so it is not repeated.
             if prose_before:
                 text = prose[prose_before - 1]
@@ -1270,6 +1273,9 @@ def chunk(filename, binary=None, from_page=0, to_page=MAXIMUM_PAGE_NUMBER, lang=
     is_markdown = False
     table_context_size = max(0, int(parser_config.get("table_context_size", 0) or 0))
     image_context_size = max(0, int(parser_config.get("image_context_size", 0) or 0))
+    # The vision decision the merge attached (task_executor.merge_vision_indexes_parser_config); absent means
+    # the EPUB fallback text for captionless images.
+    vision_indexes = bool(parser_config.get("epub_vision_indexes", False))
 
     # Neutralize an inherited grouping/atomic chunk_token_num==0 on text-born types that
     # cannot produce grouping ordinals (PDF is handled in its own branch, on real output).
@@ -1532,7 +1538,8 @@ def chunk(filename, binary=None, from_page=0, to_page=MAXIMUM_PAGE_NUMBER, lang=
         # reading order between the text chunks (RC-49); the chunks are built
         # here, so the shared merge below gets no sections.
         entries, image_report = EpubParser().parse_with_images(filename, binary, chunk_token_num)
-        res, image_message = _epub_chunks(entries, image_report, doc, is_english, lang, parser_config, child_deli, image_context_size)
+        res, image_message = _epub_chunks(entries, image_report, doc, is_english, lang, parser_config, child_deli,
+                                          image_context_size, vision_indexes)
         sections = []
         if image_message:
             logging.warning("EPUB %s: %s", filename, image_message)

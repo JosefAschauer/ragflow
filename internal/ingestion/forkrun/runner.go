@@ -342,9 +342,12 @@ func (r *Runner) Run(ctx context.Context, in Input, progress Progress) (*Output,
 		if err := r.Store.CompleteRange(ctx, ledger[i].ID); err != nil {
 			return nil, fmt.Errorf("fork profile: complete range: %w", err)
 		}
+		// Logged whether or not progress is reported.
+		skips := regionSkipReport(in, ledger[i].ID, indexed)
 		if progress != nil {
 			progress.Step(ctx, fmt.Sprintf("index %d-%d", rng.FromPage, rng.ToPage),
-				fmt.Sprintf("Page(%d~%d): indexed %d chunks%s%s", rng.FromPage+1, rng.ToPage, indexed.ChunkCount, tocReport(indexed), cacheReport(in, ledger[i].ID, indexed)))
+				fmt.Sprintf("Page(%d~%d): indexed %d chunks%s%s%s", rng.FromPage+1, rng.ToPage, indexed.ChunkCount, tocReport(indexed),
+					cacheReport(in, ledger[i].ID, indexed), skips))
 		}
 		out.ChunkCount += int(indexed.Accounting.ChunkCount)
 		out.TokenCount += int(indexed.Accounting.TokenCount)
@@ -524,6 +527,25 @@ func rangeError(rng visioncanonical.PlanRange, err error) error {
 		return fmt.Errorf("fork profile: range %d-%d: %s: %w", rng.FromPage, rng.ToPage, message, err)
 	}
 	return fmt.Errorf("fork profile: range %d-%d: %w", rng.FromPage, rng.ToPage, err)
+}
+
+// regionSkipReport is the progress text of a vision range whose fork skipped
+// region images it could not read, logged as a warning; "" when none was
+// skipped.
+func regionSkipReport(in Input, rangeTaskID string, result *visioncanonical.IndexResult) string {
+	if result == nil || result.VisionRegionSkips == nil || result.VisionRegionSkips.Skipped == 0 {
+		return ""
+	}
+	skips := result.VisionRegionSkips
+	docID := ""
+	if in.Doc != nil {
+		docID = in.Doc.ID
+	}
+	note := fmt.Sprintf(", region images skipped: %d (%d without text)", skips.Skipped, skips.SkippedWithoutText)
+	common.Warn("fork index region images skipped", zap.String("task_id", rangeTaskID), zap.String("doc_id", docID),
+		zap.Int64("candidates", skips.Candidates), zap.Int64("skipped", skips.Skipped),
+		zap.Int64("skipped_without_text", skips.SkippedWithoutText), zap.String("report", strings.TrimPrefix(note, ", ")))
+	return note
 }
 
 // tocReport is the progress text of a range that inserted a TOC chunk; "" otherwise.
