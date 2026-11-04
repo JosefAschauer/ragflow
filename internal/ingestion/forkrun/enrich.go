@@ -106,7 +106,11 @@ func (r *Runner) Enrich(ctx context.Context, in EnrichInput) (*EnrichCall, error
 		needs.vision = true
 		needs.settings = &visioncanonical.VisionSettings{RetrievalID: effectiveVisionRef(parserConfig, kbParserConfig)}
 	}
-	models, err := admitModels(ctx, r.Models, r.ChatMode, r.ChatStubURL, in.Tenant.ID, kb, in.Tenant.LLMID, needs)
+	defaults, err := r.Store.TenantDefaults(ctx, in.Tenant.ID)
+	if err != nil {
+		return nil, fmt.Errorf("fork profile: tenant default models: %w", err)
+	}
+	models, err := admitModels(ctx, r.Models, r.ChatMode, r.ChatStubURL, in.Tenant.ID, kb, defaults.LLMID, needs)
 	if err != nil {
 		return nil, err
 	}
@@ -146,7 +150,7 @@ func (r *Runner) Enrich(ctx context.Context, in EnrichInput) (*EnrichCall, error
 		}
 	}
 	scope := visioncanonical.Scope{TenantID: in.Tenant.ID, KBID: kb.ID, DocID: doc.ID, Generation: v.Generation}
-	task := forkTask(Input{Doc: doc, KB: kb, Tenant: in.Tenant}, scope, visioncanonical.Source{Name: docName(doc)}, in.Row.ID,
+	task := forkTask(Input{Doc: doc, KB: kb, Tenant: in.Tenant, Defaults: defaults}, scope, visioncanonical.Source{Name: docName(doc)}, in.Row.ID,
 		visioncanonical.PlanRange{FromPage: EnrichmentPage, ToPage: EnrichmentPage}, parserConfig, kbParserConfig, int(doc.Size))
 	taskJSON, err := json.Marshal(task)
 	if err != nil {

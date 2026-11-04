@@ -443,7 +443,9 @@ export function ChunkMethodDialog({
                     namePrefix="parser_config.ocr_override"
                     allowInherit
                   />
-                  {isMineruSelected && <MinerUOptionsFormField />}
+                  {isMineruSelected && (
+                    <MinerUOptionsFormField namePrefix="parser_config" />
+                  )}
                 </>
               )}
 

@@ -23,6 +23,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"ragflow/internal/utility"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -98,6 +99,9 @@ func Run(ctx context.Context, serverName string, args *bootstrap.ServerArgs) err
 	if err := adminService.Bootstrap(args.InitSuperUser); err != nil {
 		return fmt.Errorf("bootstrap the default superuser: %w", err)
 	}
+	validator := utility.NewScheduledTask("Admin validator", globalConfig.GetHeartbeatInterval(), adminapi.CheckServicePeriodically)
+	validator.Start()
+	defer validator.Stop()
 
 	// Start HTTP server in a goroutine
 	go func() {

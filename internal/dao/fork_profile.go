@@ -192,6 +192,16 @@ func (ForkProfileDAO) ProfileConfig(ctx context.Context, db *gorm.DB, kbID strin
 	return row.Profile, config, true, nil
 }
 
+// LockProfileConfig is ProfileConfig with the profile row held FOR UPDATE on
+// tx (rebase invariant L18: after the document and knowledgebase rows).
+func (ForkProfileDAO) LockProfileConfig(ctx context.Context, tx *gorm.DB, kbID string) (config map[string]any, found bool, err error) {
+	row, config, err := readProfileConfig(ctx, tx, kbID, true)
+	if err != nil || row == nil {
+		return nil, false, err
+	}
+	return config, true, nil
+}
+
 // ProfileConfig is one dataset's profile marker and fork config.
 type ProfileConfig struct {
 	Profile string
@@ -415,6 +425,10 @@ var (
 	// but the served one (POST /api/v1/chat/completions with answer workers,
 	// W2d); a coded error so every chat route answers it in its envelope.
 	ErrForkChat = common.NewCodedError(common.CodeDataError, "fork-profile chats are served on POST /api/v1/chat/completions (lab refusal fork_profile_chat)")
+	// ErrForkDocumentPatch refuses an upstream write of a fork-profile
+	// document's parser columns: its config is the fork row (L31), written by
+	// the fork's document PATCH.
+	ErrForkDocumentPatch = errors.New("fork-profile documents are configured through the fork's document PATCH (lab refusal fork_document_patch)")
 )
 
 // ForkGuard is the predicate a retrieval entry holds: nil when none of kbIDs

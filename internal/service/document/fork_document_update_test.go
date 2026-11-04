@@ -348,6 +348,16 @@ func TestIngestWithApplyKBWritesTheForkRow(t *testing.T) {
 			`{"llm_id":"kb-chat","enable_metadata":true,"metadata":{"b":2}}`, "kb-1").Error; err != nil {
 			t.Fatal(err)
 		}
+		// The upstream columns rc3's apply_kb would merge (an Extractor node
+		// without llm_id, the dataset's llm_id): a fork document's stay as
+		// they are, its config is the fork row only (D15 §4, L18/L31).
+		upstream := `{"Extractor:Keys":{"llm_id":""}}`
+		if err := f.db.Exec("UPDATE knowledgebase SET parser_config = ? WHERE id = ?", `{"llm_id":"kb-upstream"}`, "kb-1").Error; err != nil {
+			t.Fatal(err)
+		}
+		if err := f.db.Exec("UPDATE document SET parser_config = ? WHERE id = ?", upstream, "doc-1").Error; err != nil {
+			t.Fatal(err)
+		}
 		code, err := f.svc.Ingest(t.Context(), "tenant-1", &IngestDocumentRequest{DocIDs: []string{"doc-1"}, Run: "1", Delete: true, ApplyKB: applyKB})
 		if code != common.CodeSuccess || err != nil {
 			t.Fatalf("apply_kb=%v: Ingest = %v, %v", applyKB, code, err)
@@ -361,6 +371,10 @@ func TestIngestWithApplyKBWritesTheForkRow(t *testing.T) {
 		}
 		if len(f.publisher.messages) != 1 {
 			t.Fatalf("apply_kb=%v: enqueued %d", applyKB, len(f.publisher.messages))
+		}
+		var column []string
+		if err := f.db.Table("document").Where("id = ?", "doc-1").Pluck("parser_config", &column).Error; err != nil || len(column) != 1 || column[0] != upstream {
+			t.Fatalf("apply_kb=%v: document.parser_config = %v, %v; want it untouched", applyKB, column, err)
 		}
 	}
 }

@@ -36,6 +36,80 @@ jest.mock('react-router', () => ({
   useParams: () => ({ id: 'kb-1' }),
 }));
 
+jest.mock('../../apply-parser-config-dialog', () => ({
+  ApplyParserConfigDialog: ({ open, variant }: any) => {
+    const { jsx } = require('react/jsx-runtime');
+    return open
+      ? jsx('div', { 'data-testid': `apply-dialog-${variant}` })
+      : null;
+  },
+}));
+
+describe('SavingButton apply-parser-config offer', () => {
+  const saved = {
+    name: 'KB',
+    parse_type: 1,
+    chunk_method: 'naive',
+    pipeline_id: '',
+    parser_config: { chunk_token_num: 512 },
+  };
+
+  const save = async ({
+    submitted,
+    code,
+    documentCount,
+  }: {
+    submitted: Record<string, any>;
+    code: number;
+    documentCount: number;
+  }) => {
+    mockSaveKnowledgeConfiguration.mockResolvedValue({ code });
+    mockUseFormContext.mockReturnValue({
+      formState: { errors: {}, defaultValues: saved },
+      handleSubmit: (callback: (payload: any) => Promise<void>) => () =>
+        callback({ ...submitted }),
+    });
+    render(<SavingButton documentCount={documentCount} />);
+    fireEvent.click(screen.getByTestId('ds-settings-page-save-btn'));
+    await waitFor(() =>
+      expect(mockSaveKnowledgeConfiguration).toHaveBeenCalled(),
+    );
+  };
+
+  beforeEach(() => {
+    mockSaveKnowledgeConfiguration.mockReset();
+    mockUseFormContext.mockReset();
+  });
+
+  it('opens the fork dialog after a saved chunk-method change', async () => {
+    await save({
+      submitted: { ...saved, chunk_method: 'book' },
+      code: 0,
+      documentCount: 3,
+    });
+    expect(await screen.findByTestId('apply-dialog-fork')).toBeTruthy();
+  });
+
+  it('opens the fork dialog after a saved parser_config change', async () => {
+    await save({
+      submitted: { ...saved, parser_config: { chunk_token_num: 256 } },
+      code: 0,
+      documentCount: 3,
+    });
+    expect(await screen.findByTestId('apply-dialog-fork')).toBeTruthy();
+  });
+
+  it.each([
+    ['a failed save', { chunk_method: 'book' }, 102, 3],
+    ['no parser change', { name: 'Renamed' }, 0, 3],
+    ['no documents', { chunk_method: 'book' }, 0, 0],
+  ])('does not open after %s', async (_, change, code, documentCount) => {
+    await save({ submitted: { ...saved, ...change }, code, documentCount });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(screen.queryByTestId('apply-dialog-fork')).toBeNull();
+  });
+});
+
 describe('SavingButton', () => {
   beforeEach(() => {
     mockSaveKnowledgeConfiguration.mockReset();

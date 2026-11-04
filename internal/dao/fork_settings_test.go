@@ -23,10 +23,24 @@ func setupForkSettingsDB(t *testing.T) *gorm.DB {
 	t.Helper()
 	db := setupTaskTestDB(t)
 	if err := db.AutoMigrate(&entity.ForkDatasetProfile{}, &entity.ForkDocumentConfig{}, &entity.Knowledgebase{},
-		&entity.Document{}, &entity.Tenant{}); err != nil {
+		&entity.Document{}, &entity.Tenant{}, &entity.UserTenant{}); err != nil {
 		t.Fatal(err)
 	}
 	return db
+}
+
+// createForkSettingsTenant creates tenant-1 whose owner row holds its default
+// chat, embedding and ASR models.
+func createForkSettingsTenant(t *testing.T, db *gorm.DB) {
+	t.Helper()
+	status := "1"
+	if err := db.Create(&entity.Tenant{ID: "tenant-1"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&entity.UserTenant{ID: "ut-1", UserID: "tenant-1", TenantID: "tenant-1", Role: "owner", InvitedBy: "tenant-1",
+		Status: &status, LLMID: "chat@factory", EmbdID: "e", ASRID: "a"}).Error; err != nil {
+		t.Fatal(err)
+	}
 }
 
 // rawConfig is a fork row's stored parser_config text.
@@ -259,9 +273,7 @@ func TestForkSettingsBackfill(t *testing.T) {
 	ctx := t.Context()
 	f := backfillFixture{db: db}
 	env := forksettings.ProductionEnv()
-	if err := db.Create(&entity.Tenant{ID: "tenant-1", LLMID: "chat@factory", EmbdID: "e", ASRID: "a"}).Error; err != nil {
-		t.Fatal(err)
-	}
+	createForkSettingsTenant(t, db)
 
 	f.kb(t, "kb-empty", "general", "tenant-1", `{}`)
 	f.kb(t, "kb-partial", "general", "tenant-1", `{"llm_id":"own","raptor":{"use_raptor":false},"graphrag":{"retry_backoff_seconds":3.0}}`)
@@ -337,9 +349,7 @@ func TestForkSettingsBackfillRunsOnce(t *testing.T) {
 	db := setupForkSettingsDB(t)
 	ctx := t.Context()
 	f := backfillFixture{db: db}
-	if err := db.Create(&entity.Tenant{ID: "tenant-1", LLMID: "chat@factory", EmbdID: "e", ASRID: "a"}).Error; err != nil {
-		t.Fatal(err)
-	}
+	createForkSettingsTenant(t, db)
 	f.kb(t, "kb-1", "general", "tenant-1", `{}`)
 	if done, err := forkSettingsBackfilled(ctx, db); err != nil || done {
 		t.Fatalf("marker before the backfill = %v, %v; want absent", done, err)
@@ -383,9 +393,7 @@ func TestForkSettingsBackfillSkipsWhatItCannotComplete(t *testing.T) {
 	db := setupForkSettingsDB(t)
 	ctx := t.Context()
 	f := backfillFixture{db: db}
-	if err := db.Create(&entity.Tenant{ID: "tenant-1", LLMID: "chat@factory", EmbdID: "e", ASRID: "a"}).Error; err != nil {
-		t.Fatal(err)
-	}
+	createForkSettingsTenant(t, db)
 	f.kb(t, "kb-a-not-json", "general", "tenant-1", `{"x":`)
 	f.kb(t, "kb-b-list", "general", "tenant-1", `[1]`)
 	f.kb(t, "kb-c-unknown", "bogus_method", "tenant-1", `{"x":1}`)
@@ -490,9 +498,7 @@ func TestServerStartRequiresTheForkSettingsBackfill(t *testing.T) {
 func TestMigrateOnAnEmptyDatabaseRecordsTheBackfill(t *testing.T) {
 	db := setupForkSettingsDB(t)
 	ctx := t.Context()
-	if err := db.Create(&entity.Tenant{ID: "tenant-1", LLMID: "chat@factory", EmbdID: "e", ASRID: "a"}).Error; err != nil {
-		t.Fatal(err)
-	}
+	createForkSettingsTenant(t, db)
 	if err := migrateForkSettingsBackfill(ctx, db); err != nil {
 		t.Fatal(err)
 	}

@@ -34,6 +34,9 @@ jest.mock('@/routes', () => ({ Routes: {} }));
 jest.mock('@/hooks/use-chat-request', () => ({
   useFetchChat: () => ({ data: mockChat, loading: false }),
   useUpdateChat: () => ({ updateChat: mockUpdateChat, loading: false }),
+  // rc3's agentic section reads the shipped agentic_rag defaults.
+  useFetchAgenticRagConfig: () => ({ data: undefined, loading: false }),
+  AgenticRagKeys: { config: (id?: string) => ['agenticRagConfig', id] },
 }));
 
 jest.mock('@/services/knowledge-service', () => ({
@@ -325,6 +328,8 @@ describe('ChatSettings save keeps the stored llm_setting', () => {
   it('S3b: an absent alpha left untouched is not saved', async () => {
     await openPanel(chat('c1', {}));
     openSection('Advanced settings');
+    // rc3 groups the retrieval settings under the naive section.
+    openSection('Naive');
 
     const params = await save();
 
@@ -334,6 +339,8 @@ describe('ChatSettings save keeps the stored llm_setting', () => {
   it('S3c: an absent alpha moved to 0.6 is saved', async () => {
     await openPanel(chat('c1', {}));
     openSection('Advanced settings');
+    // rc3 groups the retrieval settings under the naive section.
+    openSection('Naive');
     setNumberInput('chat-settings-rerank-blend-alpha-input', '0.6');
 
     const params = await save();
@@ -389,6 +396,8 @@ describe('ChatSettings vision panel', () => {
       dataset_ids: [VisionKbId],
     });
     openSection('Advanced settings');
+    // rc3 groups the retrieval settings under the naive section.
+    openSection('Naive');
 
     expect(
       await screen.findByTestId('chat-settings-run-refusal-vision_rerank'),
@@ -412,6 +421,8 @@ describe('ChatSettings vision panel', () => {
       dataset_ids: [VisionKbId],
     });
     openSection('Advanced settings');
+    // rc3 groups the retrieval settings under the naive section.
+    openSection('Naive');
 
     expect(await screen.findByText('Vision Rerank Model')).toBeInTheDocument();
     expect(

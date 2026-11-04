@@ -1,12 +1,15 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"path/filepath"
 	"strconv"
 
 	"ragflow/internal/common"
+	"ragflow/internal/dao"
+	"ragflow/internal/entity"
 	"ragflow/internal/forkanswer"
 	"ragflow/internal/forkquery/worker"
 	"ragflow/internal/server/config"
@@ -44,8 +47,11 @@ func startForkAnswer(cfg *config.Config, gw *forkGateway) (answer *forkanswer.Se
 	}
 	pool.Start()
 	common.Info("fork answer workers started", zap.Int("workers", sidecar.Answer.Workers), zap.Int("gateway_port", gw.port))
+	tenantDefaults := func(ctx context.Context, tenantID string) (*entity.UserTenant, error) {
+		return dao.TenantDefaultModels(ctx, dao.DB, tenantID)
+	}
 	return &forkanswer.Service{Answerer: forkanswer.PoolAnswerer{Pool: pool}, Delegations: gw.registry,
-		Timeout: sidecar.Answer.Timeout, DrainTimeout: sidecar.Answer.DrainTimeout}, pool.Stop, nil
+		TenantDefaults: tenantDefaults, Timeout: sidecar.Answer.Timeout, DrainTimeout: sidecar.Answer.DrainTimeout}, pool.Stop, nil
 }
 
 // forkAnswerPoolConfig is the answer pool's worker configuration and start

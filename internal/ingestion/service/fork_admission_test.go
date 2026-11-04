@@ -239,9 +239,15 @@ func TestForkBatchReparseKeepsAQueuedDeliveryWaiting(t *testing.T) {
 		t.Fatal(err)
 	}
 	ownerStatus := string(entity.StatusValid)
-	if err := db.Create(&entity.UserTenant{ID: tenantID + "-owner", UserID: tenantID, TenantID: tenantID, Role: "owner",
-		InvitedBy: tenantID, Status: &ownerStatus}).Error; err != nil {
+	var owners int64
+	if err := db.Model(&entity.UserTenant{}).Where("user_id = ? AND tenant_id = ?", tenantID, tenantID).Count(&owners).Error; err != nil {
 		t.Fatal(err)
+	}
+	if owners == 0 {
+		if err := db.Create(&entity.UserTenant{ID: tenantID + "-owner", UserID: tenantID, TenantID: tenantID, Role: "owner",
+			InvitedBy: tenantID, Status: &ownerStatus}).Error; err != nil {
+			t.Fatal(err)
+		}
 	}
 	const source = "%PDF-1.7 batch"
 	runCount, runB := 1, "run-task-b"

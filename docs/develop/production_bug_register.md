@@ -431,6 +431,18 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     - Readers of parent text: `Dealer.retrieval_by_children` from chat (`dialog_service.py`), the harness search tool
       (`rag/advanced_rag/harness/tools/search.py:106`) and the agent retrieval tool (`agent/tools/retrieval.py:211`).
   - **Lab status (2026-10-26, r34 step 3a):** the vendored task paths carry inv-198 (target `e2261192e`), deployed 2026-10-26 (`b1ca2e4a2`). The add-chunk half is a Go route in the lab: Go already refuses without a count credit, but a refused add-chunk leaves its stored image behind (`internal/service/chunk/chunk.go:1502-1546`; `revendor_r34_enumeration.md` row `6a7dadf60`). Lab defect, ported in a 3b slice.
+  - **Fixed in the fork (2026-11-03), not deployed:** fork `a9f24b4cd`, invariant 227 (D-B3 feature round), design
+    `audits/prodbug_round4_20261025/design_RC11.md`, enumeration `enum_RC11.md`. The four embed sites (standard and
+    dataflow, both executors) encode each distinct parent text with the children's formula and carry the vector on the
+    children under `mom_q_vec`; `ChunkService._create_mother_chunks` is the one builder (legacy calls it), pops the key
+    and gives the parent its vector and `mom_kwd = "mom"`. `mom_kwd` is excluded by the document toggle and by
+    `list_chunks` (search and `?id=`). Codex gpt-6-astra: plan 3 rounds, code r2 SHIP; 24 mutants; full gate EXIT=0.
+    Deploy = API + executor restart; then `Astro_Auto` may be parsed (operator decision). New pre-existing items from
+    its enumeration: RC-80..RC-83.
+  - **Lab steps:** re-vendor `embedding_utils.py`, `embedding_service.py`, `dataflow_service.py`, `chunk_service.py`,
+    legacy `task_executor.py`, `rag/utils/chunk_identity.py`; the lab Go `List`/`SwitchChunks`
+    (`internal/service/chunk/chunk.go:899, 1069`) need `mom_kwd` (and `artifact_group_kind`) in the list exclusion,
+    see RC-83.
 - **RC-12 (candidates from the same audit, not re-verified):** community-report rows get no vector and the insert raises;
   `knowlege_compile/structure.py:2877` relation rows never get a vector, so their mixed batch fails; about a dozen wiki
   and skill meta rows fail on Qdrant with the result ignored (see the C0 audit for sites).
@@ -454,6 +466,32 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     parent read and both rewrites; `ESConnection.insert` answers an error, not `[]`, after all attempts timed out.
     Visible effect on Qdrant: a skill run now ends -1 "store refused N of N rows" instead of a false "built", until
     (b) makes skill rows storable. (b) and (c) stay open. Found while doing it: RC-53..RC-56.
+  - **(b) fixed in the fork (2026-11-03), not deployed:** invariant 228, design
+    `audits/prodbug_round4_20261025/design_RC12b.md`, enumeration `enum_RC12b.md` (Codex gpt-6-astra: enumeration
+    r1 REVISE; plan r1 REVISE, r2 PROCEED; code r1 SHIP WITH FIXES, r2 SHIP WITH FIXES with one recorded gap, RC-89).
+    - Closed set (now `rag/utils/vectorless_rows.py`): kg `community_report`; compile `skill`, `skill_all`,
+      `wiki_refine_failure`, `wiki_doc_page_source`, `wiki_plan_group`, `wiki_map_extract`, `wiki_reduce_result`,
+      `wiki_compilation_plan`, `wiki_mode_meta`, `wiki_entity`, `wiki_relation`, `raptor_graph`,
+      `wiki_commit_content`. The writers write `available_int` 0. These rows get an empty `text_lexical` vector, so
+      they add nothing to Qdrant's IDF statistics.
+    - Operator decision: the wiki graph rows stay vector-less at 0. They leave ES chat full-text; their reader is a
+      filter + payload text match.
+    - The five delete-then-insert writers (refine failure, reduce, plan, page graph buckets, RAPTOR graph) and both
+      tracking writers (doc page source, plan group) go through `replace_rows`: list, insert, check the answer,
+      sweep stale ids.
+    - The other wiki writers handle a refused write like an exception.
+    - `_wiki_refine_page` no longer updates by a bare slug. Before, that rewrote the failure marker into a duplicate
+      page; live on ES.
+    - `wiki_refine_failure` is in reset/clear.
+    - `switch_chunks`/`update_chunk` refuse ids that are not chunks of the document.
+    - Correction to triage r5: invariant 58 does not keep compiled rows out of chat; it covers only the
+      visual-graph universe.
+    - **Production steps:** restart (API + executors) and a web build; no data step (Qdrant holds none of these
+      rows).
+    - **Lab:** re-vendor `vectorless_rows.py`, `doc_store_replace.py`, `text_lexical.py`, `qdrant_conn.py`, the
+      skill, wiki and RAPTOR writers, `chunk_api.py`, `dataset_api_service.py`, `file_commit_service.py`, plus
+      `web/src/pages/dataset/compilation/utils/skill-tree.ts`.
+    - (c) stays open.
 - **RC-13 (verified by review, 2026-10-16; pre-existing in the fork):** dataflow rows can reach Qdrant without a dense
   vector and fail their whole insert batch with `missing_dense_vector`. `rag/flow/tokenizer/tokenizer.py:87` (fork) skips
   embedding when its text field is empty or table-tags only, while `dataflow_service.py:145` and `task_executor.py:2322`
@@ -1598,6 +1636,18 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - **Lab:** the same vendored code (`vision_sidecar/vendor/deepdoc/parser/epub_parser.py`, `rag/app/naive.py`,
     `rag/nlp/__init__.py`). Fix in the lab first per the operator rule, record the vendored change (manifest
     `lab_change`, L1), then re-parse the lab's EPUB test datasets.
+  - **Lab status (2026-11-03):** implemented on branch `lab/p2-epub-images` (`4dfd63590`, `590a34ed3`, `13638d1e6`;
+    diff reviews r1/r2 in `artifact_enrichment/review_p2_diff_r*.md`), not merged: the operator asked to fix the
+    captionless-image duplicate text first (P2b, Part 2 of `handover_r54_rc3_then_p2b.md`). Files the fork port touches:
+    `deepdoc/parser/epub_parser.py`, `rag/app/naive.py`, `rag/utils/base64_image.py`,
+    `test/unit_test/deepdoc/test_epub_images.py`, `test/unit_test/rag/utils/test_base64_image.py`.
+  - **Pre-existing side findings (verified in ragflow_p1 2026-11-03, not fixed by P2):** `image2id`
+    (`rag/utils/base64_image.py:80`) converts `RGBA`/`P` with `convert("RGB")`, so transparent areas turn black
+    instead of being composited (shared by every image producer); `_load_region_vision_units`
+    (`rag/svr/task_executor.py:866-868`) skips an image chunk whose `id2image` is None without a log or count (V1);
+    references the parser never sees (non-XHTML spine items such as an SVG cover, CSS backgrounds, `<object>`) are
+    neither stored nor counted (F9); table HTML is appended after its item's prose, so table images and table text
+    are out of reading order.
 - **RC-50 (code-read 2026-11-01, F-SET-4 design; production; latent; FIXED in the fork 2026-11-02 `19385de3f`,
   invariant 218, NOT deployed):** fix reads the URL path like JinaRerank's `_jina_endpoint_url` (one Jina provider
   `base_url` feeds both): `rerank`/`score` → `embeddings`, `v1` → `v1/embeddings`, bare host → `/v1/embeddings`, empty
@@ -1678,17 +1728,36 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     Pin per adapter: `{"id": []}` with rows present → 0 deleted. Before the change, list the callers that pass `id`
     (`codegraph callers delete` is too wide; grep `delete({"id"` / `"id":` conditions) and confirm none relies on
     the match-all.
+  - **Status (2026-11-02): FIXED in the fork `1a52b52d7` (invariant 225), not deployed.** The hole was wider than
+    written: OpenSearch had the same ids drop; OB, SereneDB, Infinity and memory GaussDB skipped *any* empty value;
+    memory ES turned `{"id": []}` into `match_all` without `memory_id`. Correction: Infinity `{"id": []}` alone raised
+    (unconstrained-filter guard); with `doc_id` it deleted the whole document. Fix: a top-level empty collection
+    matches nothing in every non-Qdrant `delete` (`DocStoreConnection.delete_matches_nothing`). Enumeration of 82
+    sites (`audits/prodbug_round4_20261025/enum_RC53_54.md` in the fork): no caller can pass an empty list today.
+    Production steps: restart; no data change.
 - **RC-54 (code-read 2026-11-01, RC-12 slice; ES deployments; latent in production):** `ESConnection.delete`
   swallows every error except not_found and answers 0 (`es_conn.py` ~631-644), so a caller cannot tell "nothing
   matched" from "the delete failed". The RC-12 sweep re-lists to compensate (invariant 213).
   - **Solution:** raise after the attempts are exhausted (not_found stays 0); audit the callers that treat 0 as
     success first.
+  - **Status (2026-11-02): FIXED in the fork `1a52b52d7` (invariant 226), not deployed.** ES, OpenSearch, memory ES
+    raise the last error; a 200 answer with `timed_out`/`failures` raises `PartialDeleteError` without retry; OB
+    re-raises. GaussDB not changed (RC-74). Callers that now surface a failure on ES: RAPTOR stale cleanup fails the
+    task, user deletion aborts with `success False` instead of orphaning chunks, chunk routes answer an error instead
+    of a false "deleted 0". Production steps: restart; no data change.
 - **RC-55 (code-read 2026-11-01, RC-12 slice design review; all stores; not fixed):** skill row ids can collide.
   `skill_node_es_row` ids are `xxh64("skill:{kb}:{folder_name}")` and folder names leave out the parent path
   (`group-NN-<label>`, label falling back to "cluster"), so nodes under different parents can share an id: one
   overwrites the other on Qdrant/ES; Infinity holds both; `delete_skill` by `skill_kwd` removes both.
   - **Solution:** derive the id (and `skill_kwd`) from the full path, with a migration of stored rows, together with
     RC-12 (b) since skill rows are not stored on Qdrant today.
+  - **Fixed in the fork (2026-11-03, invariant 228, with RC-12 (b)), not deployed:** `assign_skill_folders` gives
+    every node its full path as `folder_name`/`skill_kwd`/id. The md `name` and the web tree label show the last
+    segment. Routes are already `<path:skill_kwd>`.
+    - No migration: the next skill run writes the new ids and the invariant-213 sweep removes the old flat rows on
+      ES/Infinity. Qdrant held none.
+    - Lab: the Go server's skill routes are single-segment and query other field names; it does not serve Python
+      skill rows today (RC-83).
 - **RC-56 (observed 2026-11-01 in the fork; tests only):** `test/testcases/test_http_api/test_chat_assistant_management/test_chat_sdk_routes_unit.py`
   cannot pass at HEAD: all 17 tests fail on import under `--noconftest` (the quart stub lacks `g`, then `api.apps`
   lacks `AUTH_API`, possibly more), and without `--noconftest` the directory conftest exits on a missing
@@ -1882,6 +1951,97 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   such overrides; the event trigger covers the change itself, but a failed trigger or a lost enrichment run is not
   re-swept. **Solution:** re-check the scope decision (a doc-level stale-version clause without starvation), then
   update the note.
+- **RC-73 (code-read 2026-11-02, RC-53/54 enumeration; memory on ES; latent):** memory ES `delete`
+  (`memory/utils/es_conn.py` ~502-509): any `id` key builds `Q("ids")` alone and drops `memory_id` and every other
+  condition, so `{"id": [x], "memory_id"-scope}` can delete a same-id message of another memory. No caller passes `id`
+  today. **Solution:** combine the ids filter with the other conditions as the doc-store ES delete does; pin.
+- **RC-74 (code-read 2026-11-02, RC-53/54 review; GaussDB deployments; latent):** GaussDB `delete`
+  (`rag/utils/gaussdb_conn.py` ~460-462) and memory GaussDB delete (~382-384) answer 0 on every error, database
+  execution errors included (RC-54's class). Upstream pins the validation case (`test_tc_wrt_609` expects 0 for an
+  unsupported column). **Solution:** operator decision: raise on execution errors (keep or drop the validation 0);
+  update the upstream pin if raised.
+- **RC-75 (code-read 2026-11-02, RC-53/54 plan review; OB/SereneDB/Infinity; latent):** `update` widens on an empty
+  list through the same builders (`ob_conn.py` ~337-341, `serenedb_conn.py` 318-319, `infinity_conn_base.py` 340):
+  `update({"doc_id": []}, …)` updates the whole dataset. OB's builder also drops `available_int: 0` and `""`, so
+  `{"doc_id": X, "available_int": 0}` deletes/updates all of X. No reaching caller found. **Solution:** apply the
+  `delete_matches_nothing` rule at `update`; give OB `available_int` the special case the other builders have.
+- **RC-76 (code-read 2026-11-02, RC-53/54 enumeration; ES deployments; pre-existing ordering):**
+  `TaskService` queueing (`task_service.py` ~749-757) deletes the task rows before the stale-chunk delete; since
+  RC-54 a failing ES delete raises there and leaves the document with no task rows. **Solution:** delete the chunks
+  first, or restore the rows on failure; pin.
+- **RC-77 (code-read 2026-11-02, RC-53/54 enumeration; all stores):** `knowlege_compile/dataset_nav.py` ~377-378
+  swallows a failed nav-row delete with a bare `except Exception: pass`. **Solution:** log it and report the row as
+  not removed.
+- **RC-78 (code-read 2026-11-02, RC-53/54 review; memory; unverified):** when the FIFO delete in
+  `memory_message_service.py` ~239 raises, the progress -1 update (~481) is skipped; whether the outer executor marks
+  the task failed is not traced. **Solution:** trace, then pin the failure state.
+- **RC-79 (code-read 2026-11-02, RC-54 round-2 review; ES/OpenSearch; pre-existing):** a transport timeout that lands
+  after the server already deleted rows is retried, and the retry's `deleted` omits them (under-count, e.g.
+  `chunk_api` decrements too little and reports a mismatch). **Solution:** after a timeout, re-count instead of
+  trusting the retry's figure, or answer the failure.
+- **RC-80 (code-read 2026-11-03, RC-11 enumeration; all stores; pre-existing):** GraphRAG `rag/graphrag/general/index.py:1070`
+  reads a document's chunks with `chunk_list` WITHOUT `available_only`, so parent rows (children-delimiter datasets) are
+  extracted as source text beside their children: duplicate entity/relation evidence. **Solution:** pass
+  `available_only=True` like the RAPTOR loaders, or exclude `mom_kwd` (fork invariant 227).
+- **RC-81 (code-read 2026-11-03, RC-11 plan reviews; OpenSearch / GaussDB / OceanBase / SereneDB; pre-existing):** the
+  document toggle's `must_not: {exists: [compile_kwd, toc_kwd, mom_kwd]}` (F-T-1) only holds on Qdrant/ES/Infinity:
+  the OpenSearch bulk update parser raises on the nested dict (`opensearch_conn.py:601`); GaussDB's concrete
+  `_build_where_clause` passes the list to column validation (`gaussdb_conn.py:1094`), `update` returns False; OB
+  (`ob_conn.py:334-351`) and SereneDB (`serenedb_conn.py:319-325`) drop exclusions on fields that are not columns, so a
+  toggle flips TOC, compiled and parent rows. **Solution:** list support in GaussDB/OpenSearch; JSON `extra` predicates
+  in OB/SereneDB.
+- **RC-82 (code-read 2026-11-03, RC-11 plan review r3; Infinity; pre-existing class):** a chunk table whose `create_idx`
+  was interrupted before `q_vec_idx` is skipped by `_migrate_db` (`infinity_conn_base.py:237`); a later `create_idx`
+  (`ConflictType.Ignore`) adds the index but no columns, so it never gets a mapped column added later and an insert
+  carrying one fails. **Solution:** migrate columns in `create_idx` too, or key the migration on the table prefix.
+- **RC-83 (code-read 2026-11-03, RC-11 plan review r2; Go chunk routes; lab):** `internal/service/chunk/chunk.go` `List`
+  (899) excludes only `compile_kwd` (Python also excludes `artifact_group_kind` and, since inv-227, `mom_kwd`), so the
+  Go list offers GROUP points and parent rows as `SwitchChunks` targets. Not served by fork production (only
+  `api/ragflow_server.py` runs). **Solution:** the lab's Go list takes Python's exclusion list.
+- **RC-84 (code-read 2026-11-03, D15 silent-blend item 4; connectors; authorization; pre-existing):**
+  `Connector2KbService.link_connectors` (`api/db/services/connector_service.py:615-630`) saves every `connector_id`
+  from a dataset update without an ownership or `accessible` check (its `tenant_id` argument is unused). Its one
+  caller (`api/apps/services/dataset_api_service.py:859`) passes the raw request list, `validation_utils.py:1077`
+  only types it, `dataset_api.py` never reads it, and `SyncLogsService.schedule` checks nothing. The sync task
+  takes the connector's own tenant and credentials (`connector_service.py:392`, `rag/svr/sync_data_source.py:633`,
+  `:1719`) and writes into the caller's dataset. A user who can update a dataset and knows another tenant's
+  connector UUID can therefore sync that tenant's source into their own dataset. This is a code read only: it was
+  not reproduced, and it needs a known connector UUID. **Lab fix:** none needed, because the Go writer
+  `LinkDatasetConnectorsTx` (`internal/dao/connector.go:144`) already requires `connector.tenant_id = kb.tenant_id`.
+  **Solution:** refuse each connector the caller cannot access (`ConnectorService.accessible`, or tenant equality as
+  in Go) before `save`.
+- **RC-85 (code-read 2026-11-03, D15 silent-blend item 8; chat settings; cosmetic; pre-existing):**
+  `prompt_config.toc_enhance` is honoured by `api/db/services/dialog_service.py:1659`, but no UI can set it. It is
+  declared in `web/src/interfaces/database/chat.ts:27` and hard-coded to `false` in
+  `web/src/pages/next-chats/hooks/use-create-chat.ts:39`, and no `.tsx` references it. Only the API sets it. The lab
+  is the same (`internal/service/chat_fork.go:380` honours it, and rc3 removed even the declaration). **Solution:**
+  expose it in the chat settings, or drop the flag.
+- **RC-86 (code-read 2026-11-03, RC-12 (b) enumeration; ES/Infinity/other stores; pre-existing):**
+  `_replace_community_reports` (`rag/graphrag/general/index.py:1971-1975`) raises `GraphRAGExtractionError` on
+  every store except Qdrant ("requires the Qdrant scroll/filter contract"). GraphRAG community extraction therefore
+  cannot finish on ES/Infinity deployments. Production (Qdrant) is not affected. **Solution:** replace the reports
+  through `rag/utils/doc_store_replace.replace_rows` (adapter-neutral, invariant 228) instead of the Qdrant-only
+  `must_not` delete.
+- **RC-87 (code-read 2026-11-03, RC-12 (b) enumeration; wiki; pre-existing):** `wiki_reduce_from_extracts`
+  (`rag/advanced_rag/knowlege_compile/wiki.py`) has no production caller; it is only imported in `__init__.py`. The
+  reader `_wiki_load_reduce_result` is live through `wiki_plan_from_reduction` (`runner.py:734`), so the synthesis
+  phase reads a REDUCE result nothing writes. **Solution:** decide whether synthesis must run REDUCE first (wire it)
+  or read MAP extracts directly (drop the reader); needs a trace of the synthesis template path.
+- **RC-88 (code-read 2026-11-03, RC-12 (b) enumeration; dataset navigation; pre-existing):** `dataset_nav` rows
+  (kg `entity`, `rag/advanced_rag/knowlege_compile/dataset_nav.py:459-515`) get a vector only when the embedding is
+  non-empty. `_store_upsert` (`:358`) ignores the error list, so on Qdrant a row without an embedding is refused
+  silently. Not closed-set material, because it is content. **Solution:** check the answer and fail or skip the row
+  loudly; embed every row.
+- **RC-89 (code review r2 of invariant 228, 2026-11-03; OpenSearch; regression recorded by operator decision):**
+  OpenSearch `search` pages with plain `from/size` and has no `search_after` fallback (`rag/utils/opensearch_conn.py`
+  ~452). `rag/utils/doc_store_replace.list_row_ids` (invariant 228) and the invariant-213 skill sweep
+  (`_list_skill_row_ids`) therefore fail past the 10,000-result window. Replacing a wiki graph bucket of 10k+ rows
+  raises, logs and keeps the old graph (no loss); before invariant 228, delete-then-insert worked there. Qdrant, ES
+  and Infinity are not affected. **Solution:** port ES's `_search_with_search_after` to the OpenSearch adapter.
+- **RC-90 (code-read 2026-11-03, RC-12 (b) enumeration; Qdrant; pre-existing; cosmetic):** Qdrant `get_fields`
+  stringifies scalar values other than `available_int` (`rag/utils/qdrant_conn.py` ~1966-1969). So `delete_skill`'s
+  parent rewrite stores `depth_int` back as a string. **Solution:** keep numeric types for `_int`/`_flt` fields in
+  `get_fields`, after checking its other callers.
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
@@ -1891,3 +2051,13 @@ Checked and not registered (2026-11-01):
   with no write; not a defect worth a fix.
 - Display-panel stitch failure falling back to OCR-only (`artifact_enrichment.py` ~1496): documented best-effort
   behaviour, logged.
+- Connector rebuild purge tenant (D15 silent-blend item 4, 2026-11-03). Fork: `FileService.delete_docs` resolves each
+  document's tenant again (`file_service.py:770`), so the purge hits the dataset owner's index. Lab:
+  `RebuildConnector` purges with `connector.TenantID` (`internal/service/connector.go:1121`), but the only
+  `connector2kb` creator (`internal/dao/connector.go:144`) requires that tenant to equal the dataset's, and
+  `internal/admin/user_delete.go` only deletes. A cross-tenant binding is therefore unreachable.
+- rc3 metadata summary with empty `doc_ids` reads a whole fork dataset's doc-meta through the Go route
+  (`d15_invariant_verification.md` §4). Read-only, the caller is authorised, and it is lab-only, so not a fork defect.
+- rc3 `repairDuplicateIngestionTasks` (`internal/dao/migration.go:293`) deletes older terminal duplicates without
+  `purgeTaskState`, which leaves their Kvrocks manifests behind. This matches upstream, it is cosmetic and lab-only,
+  and the lab DB has no duplicates (2026-11-03).

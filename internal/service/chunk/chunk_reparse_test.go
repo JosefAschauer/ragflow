@@ -108,19 +108,24 @@ const parseSource = "%PDF-1.7 parse source"
 func newForkParseFixture(t *testing.T) *parseFixture {
 	t.Helper()
 	db := setupChunkTestDB(t)
-	if err := db.AutoMigrate(&entity.ForkDatasetProfile{}, &entity.ForkDocumentConfig{}, &entity.ForkObjectInventory{}, &entity.Tenant{}); err != nil {
+	if err := db.AutoMigrate(&entity.ForkDatasetProfile{}, &entity.ForkDocumentConfig{}, &entity.ForkObjectInventory{}, &entity.Tenant{}, &entity.UserTenant{}); err != nil {
 		t.Fatal(err)
 	}
 	pushChunkTestDB(t, db)
 	insertChunkTestKB(t, "kb-1", "user-1")
 	objects := storage.NewMemoryStorage()
 	for _, row := range []any{
-		&entity.Tenant{ID: "user-1", LLMID: "chat@cloud@OpenAI", EmbdID: "embd", ParserIDs: "naive"},
+		&entity.Tenant{ID: "user-1", ParserIDs: "naive"},
 		&entity.ForkDatasetProfile{KbID: "kb-1", Profile: entity.ForkProfileV1},
 	} {
 		if err := db.Create(row).Error; err != nil {
 			t.Fatal(err)
 		}
+	}
+	// The owner row insertChunkTestKB created holds the tenant's default models.
+	if err := db.Model(&entity.UserTenant{}).Where("tenant_id = ? AND role = ?", "user-1", "owner").
+		Updates(map[string]any{"llm_id": "chat@cloud@OpenAI", "embd_id": "embd"}).Error; err != nil {
+		t.Fatal(err)
 	}
 	for _, id := range []string{"doc-1", "doc-2"} {
 		name, location, status := id+".pdf", id+".pdf", "1"

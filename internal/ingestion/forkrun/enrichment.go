@@ -813,7 +813,7 @@ func (b *EnrichmentBackfill) Queue(held context.Context, docID string) (Backfill
 	return BackfillQueued, id, nil
 }
 
-// input loads the parse's document, dataset and tenant.
+// input loads the parse's document, dataset, tenant and its default models.
 func (b *EnrichmentBackfill) input(ctx context.Context, parse *entity.IngestionTask) (Input, error) {
 	db := b.Rows.DB.WithContext(ctx)
 	var doc entity.Document
@@ -828,5 +828,9 @@ func (b *EnrichmentBackfill) input(ctx context.Context, parse *entity.IngestionT
 	if err := db.Where("id = ?", kb.TenantID).Take(&tenant).Error; err != nil {
 		return Input{}, fmt.Errorf("tenant %s: %w", kb.TenantID, err)
 	}
-	return Input{Task: parse, Doc: &doc, KB: &kb, Tenant: &tenant}, nil
+	defaults, err := b.Store.TenantDefaults(ctx, kb.TenantID)
+	if err != nil {
+		return Input{}, fmt.Errorf("tenant %s default models: %w", kb.TenantID, err)
+	}
+	return Input{Task: parse, Doc: &doc, KB: &kb, Tenant: &tenant, Defaults: defaults}, nil
 }

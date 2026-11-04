@@ -196,7 +196,9 @@ export default function ForkProfileDatasetSetting() {
                     {t('knowledgeConfiguration.cancel')}
                   </Button>
 
-                  <SavingButton />
+                  <SavingButton
+                    documentCount={knowledgeDetails?.document_count}
+                  />
                 </div>
               </form>
             </Form>

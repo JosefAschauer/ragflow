@@ -55,7 +55,8 @@ from `/run/secrets/answer-db-password` before `ready`.
  "message_id": "<id of the stored question>", "tenant_ids": ["<sorted, distinct>"], "kbs": [<QUERY.md kb rows>],
  "conversation": {"id": "<session_id>", "dialog_id": "<chat_id>", "name": "…", "user_id": "…",
                   "message": [...], "reference": [...]},
- "request": {<the client's body>}}
+ "request": {<the client's body>},
+ "tenant_defaults": {"tenant_id": "<the dialog's tenant>", "values": {"llm_id": "…", "tenant_llm_id": null, …}}}
 ```
 
 - Exact key set. `type` ≠ `answer` or an invalid `request_id` is a protocol error (`fatal`, exit 1).
@@ -68,6 +69,12 @@ from `/run/secrets/answer-db-password` before `ready`.
   exact and floats parse as the fork's `request.json` parses them.
 - There is no `documents` key: the document restriction is the gateway delegation Go registers; the fork's own
   `doc_ids` travel inside `request` (see "Recorded deviations").
+- `tenant_defaults` is the dialog tenant's default models from its owner `user_tenant` row, where upstream's
+  v1.0.0-rc3 migrate moved the tenant's default-model columns (D15 option A). `values` keys are the fork `Tenant`
+  model's 14 columns (`llm_id`, `embd_id`, `asr_id`, `img2txt_id`, `rerank_id`, `tts_id`, `ocr_id` and their
+  `tenant_*` twins), each a string or null (absent = null); anything else answers `boundary` `tenant_defaults`. It
+  never travels inside `request` (an `llm_id` there is a model override). Golden:
+  `testdata/answer_tenant_defaults.json` (Go `TestTenantDefaultsGolden`, Python `TenantDefaultsTests`).
 
 ### event (worker → parent, 0..n per answer)
 
@@ -204,7 +211,9 @@ documents (`w2c_audit.md` §4). The service's creation of a missing doc-meta col
 1. `lab_imports.activate`; `common.settings` only. 2. `settings.DATABASE` from the start frame and the password.
 3. `FACTORY_LLM_INFOS` from `/lab-assets/conf/llm_factories.json` (never `init_settings()`, never `api.apps`).
 4. `api.db.db_models` and its pool identity; one `information_schema.columns` SELECT; every fork model narrowed to
-the lab columns (absent and relocated columns raise `SideEffectDenied("schema_divergent:<table>.<column>")`).
+the lab columns (absent and relocated columns raise `SideEffectDenied("schema_divergent:<table>.<column>")`;
+the dropped tenant default-model columns are `TenantDefaultColumn`s: an instance of the turn's `tenant_defaults`
+tenant reads its value, every other access raises the same way, and the values end with the turn and its drain).
 6. The retrieval core and the answer path, origin-checked; `_generation_params.py` by file path. 7. Adapters: kb rows
 from the frame, `configure()` as query mode with `settings.docStoreConn` = the gateway-routed connection.
 8. The endpoint check on every model construction (`SideEffectDenied("model_endpoint")`). 9. The RC-21 recorder.

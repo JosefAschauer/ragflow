@@ -1,0 +1,11 @@
+{
+  "owner": {"llm_id": "chat@factory@OpenAI-API-Compatible", "tenant_llm_id": "tm-chat", "embd_id": "embd@local@HuggingFace",
+            "tenant_embd_id": null, "asr_id": "", "tenant_asr_id": null, "img2txt_id": "vlm@cloud@OpenRouter",
+            "tenant_img2txt_id": "tm-vlm", "rerank_id": "rerank@local@HuggingFace", "tenant_rerank_id": null,
+            "tts_id": null, "tenant_tts_id": null, "ocr_id": "", "tenant_ocr_id": null},
+  "tenant_defaults": {"tenant_id": "tenant-1", "values": {
+    "asr_id": "", "embd_id": "embd@local@HuggingFace", "img2txt_id": "vlm@cloud@OpenRouter",
+    "llm_id": "chat@factory@OpenAI-API-Compatible", "ocr_id": "", "rerank_id": "rerank@local@HuggingFace",
+    "tenant_asr_id": null, "tenant_embd_id": null, "tenant_img2txt_id": "tm-vlm", "tenant_llm_id": "tm-chat",
+    "tenant_ocr_id": null, "tenant_rerank_id": null, "tenant_tts_id": null, "tts_id": null}}
+}

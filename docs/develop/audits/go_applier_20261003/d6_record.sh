@@ -20,7 +20,10 @@ def sql64(q):
     return base64.b64decode(sql(q), validate=True).decode()
 doc = json.loads(sql64("SELECT REPLACE(TO_BASE64(JSON_OBJECT('id', id, 'kb_id', kb_id, 'name', name, 'type', type, 'parser_id', parser_id, 'location', location, 'size', size, 'status', status, 'suffix', suffix)), CHAR(10), '') FROM document WHERE id='$DOC'"))
 kb = json.loads(sql64("SELECT REPLACE(TO_BASE64(JSON_OBJECT('id', id, 'tenant_id', tenant_id, 'embd_id', embd_id, 'tenant_embd_id', tenant_embd_id, 'language', language, 'pagerank', pagerank)), CHAR(10), '') FROM knowledgebase WHERE id='$KB'"))
-tenant = json.loads(sql64("SELECT REPLACE(TO_BASE64(JSON_OBJECT('id', t.id, 'llm_id', t.llm_id, 'tenant_llm_id', t.tenant_llm_id, 'img2txt_id', t.img2txt_id, 'asr_id', t.asr_id)), CHAR(10), '') FROM tenant t JOIN knowledgebase k ON k.tenant_id=t.id WHERE k.id='$KB'"))
+tenant = {"id": kb["tenant_id"]}
+# The tenant's default models live on its owner user_tenant row since rc3 (dao.TenantDefaultModels: role owner, else
+# user_id = tenant_id; status 1).
+defaults = json.loads(sql64("SELECT REPLACE(TO_BASE64(JSON_OBJECT('tenant_id', tenant_id, 'llm_id', llm_id, 'tenant_llm_id', tenant_llm_id, 'img2txt_id', img2txt_id, 'asr_id', asr_id)), CHAR(10), '') FROM user_tenant WHERE tenant_id='%s' AND (role='owner' OR user_id=tenant_id) AND status='1' ORDER BY role='owner' DESC LIMIT 1" % kb["tenant_id"]) or "{}")
 task, generation = sql("SELECT id, pipeline_log_id FROM ingestion_task WHERE document_id='$DOC'").split("\t")
 config = json.loads(sql64("SELECT REPLACE(TO_BASE64(parser_config), CHAR(10), '') FROM fork_document_config WHERE doc_id='$DOC'"))
 expected = d6_config.merged(json.loads(sys.argv[2]))
@@ -28,7 +31,7 @@ if config != expected:
     raise SystemExit("stored fork_document_config differs from the scenario's config: transport or fixture defect")
 kbconfig = json.loads(sql64("SELECT REPLACE(TO_BASE64(COALESCE(parser_config, '{}')), CHAR(10), '') FROM fork_dataset_profile WHERE kb_id='$KB'"))
 json.dump({"Doc": {k: v for k, v in doc.items() if v is not None}, "KB": {k: v for k, v in kb.items() if v is not None},
-           "Tenant": {k: v for k, v in tenant.items() if v is not None}, "TaskID": task, "Generation": generation,
+           "Tenant": tenant, "Defaults": {k: v for k, v in defaults.items() if v is not None}, "TaskID": task, "Generation": generation,
            "ParserConfig": config, "KbParserConfig": kbconfig, "Source": "/record/source.pdf"},
           open(sys.argv[1], "w"), ensure_ascii=False)
 PY

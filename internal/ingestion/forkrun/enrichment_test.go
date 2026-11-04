@@ -521,7 +521,7 @@ func (p *backfillPlanner) Plan(ctx context.Context, request visioncanonical.Plan
 func backfillFixture(t *testing.T, status string, enrichment visioncanonical.PlanEnrichment) (*gorm.DB, *EnrichmentBackfill, *backfillPlanner, *recordingPublisher) {
 	t.Helper()
 	db := sweepDB(t, status)
-	if err := db.AutoMigrate(&entity.Knowledgebase{}, &entity.Tenant{}, &entity.ForkDatasetProfile{}, &entity.ForkDocumentConfig{}); err != nil {
+	if err := db.AutoMigrate(&entity.Knowledgebase{}, &entity.Tenant{}, &entity.UserTenant{}, &entity.ForkDatasetProfile{}, &entity.ForkDocumentConfig{}); err != nil {
 		t.Fatal(err)
 	}
 	name, location := "doc-1.pdf", "doc-1.pdf"

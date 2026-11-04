@@ -19,12 +19,14 @@ import (
 )
 
 // recordIn is the indexed run's exact scope: its document, dataset and
-// tenant rows and its run identity, read from the lab's SQL (Gate D6 plan
-// v3.1, self-consistency oracle).
+// tenant rows, the tenant's default models (its owner user_tenant row,
+// dao.TenantDefaultModels) and its run identity, read from the lab's SQL
+// (Gate D6 plan v3.1, self-consistency oracle).
 type recordIn struct {
 	Doc                          entity.Document
 	KB                           entity.Knowledgebase
 	Tenant                       entity.Tenant
+	Defaults                     entity.UserTenant
 	TaskID, Generation           string
 	ParserConfig, KbParserConfig map[string]any
 	Source                       string
@@ -84,6 +86,10 @@ type recordingStore struct {
 
 func (s *recordingStore) Profile(context.Context, string) (*entity.ForkDatasetProfile, error) {
 	return &entity.ForkDatasetProfile{KbID: s.in.KB.ID, Profile: entity.ForkProfileV1, ParserConfig: s.in.KbParserConfig}, nil
+}
+func (s *recordingStore) TenantDefaults(context.Context, string) (*entity.UserTenant, error) {
+	defaults := s.in.Defaults
+	return &defaults, nil
 }
 func (s *recordingStore) DocumentConfig(context.Context, string) (*entity.ForkDocumentConfig, error) {
 	return &entity.ForkDocumentConfig{DocID: s.in.Doc.ID, KbID: s.in.KB.ID, ParserConfig: s.in.ParserConfig}, nil

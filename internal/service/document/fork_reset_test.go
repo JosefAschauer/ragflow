@@ -435,7 +435,7 @@ func TestClearParseResultsStopsWithALostLease(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer guard.Release()
-	if err := f.svc.clearDocumentParseResults(forkrun.WithGuard(t.Context(), guard), doc, "tenant-1"); !errors.Is(err, context.Canceled) {
+	if err := f.svc.clearDocumentParseResults(forkrun.WithGuard(t.Context(), guard), doc, "tenant-1", taskTerminalMessageParseResultsDeleted); !errors.Is(err, context.Canceled) {
 		t.Fatalf("clear = %v; want the lost lease's cancellation", err)
 	}
 	after := f.docRow()

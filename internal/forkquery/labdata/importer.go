@@ -570,7 +570,7 @@ func (im *Importer) plan() error {
 	if err != nil {
 		return err
 	}
-	tenant, err := mapTenant(tenantRow, im.cfg.Defaults)
+	tenant, err := mapTenant(tenantRow)
 	if err != nil {
 		return err
 	}
@@ -582,7 +582,7 @@ func (im *Importer) plan() error {
 	if err != nil {
 		return err
 	}
-	ut, err := mapUserTenant(utRow)
+	ut, err := mapUserTenant(utRow, im.cfg.Defaults)
 	if err != nil {
 		return err
 	}
@@ -637,7 +637,7 @@ func (im *Importer) plan() error {
 			kbDocs = append(kbDocs, doc)
 			docs[doc.ID] = doc
 		}
-		parserConfig, err := labKnowledgebaseParserConfig(canonicalParserID(kbRow.Val("parser_id")), tenant.LLMID)
+		parserConfig, err := labKnowledgebaseParserConfig(canonicalParserID(kbRow.Val("parser_id")), ut.LLMID)
 		if err != nil {
 			return err
 		}

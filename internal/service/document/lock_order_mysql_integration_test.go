@@ -50,7 +50,14 @@ func TestUploadRacingDatasetDeleteDoesNotDeadlockOnMySQL(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := db.AutoMigrate(&entity.Knowledgebase{}, &entity.Document{}, &entity.ForkDatasetProfile{},
-		&entity.ForkDocumentConfig{}, &entity.ForkObjectInventory{}, &entity.File{}, &entity.File2Document{}, &entity.Task{}); err != nil {
+		&entity.ForkDocumentConfig{}, &entity.ForkObjectInventory{}, &entity.File{}, &entity.File2Document{}, &entity.Task{},
+		&entity.UserTenant{}); err != nil {
+		t.Fatal(err)
+	}
+	// The dataset permission check resolves the tenant's active owner.
+	active := string(entity.StatusValid)
+	if err := db.Create(&entity.UserTenant{ID: "tenant-1-owner", UserID: "tenant-1", TenantID: "tenant-1",
+		Role: string(permission.RoleOwner), InvitedBy: "tenant-1", Status: &active}).Error; err != nil {
 		t.Fatal(err)
 	}
 	previousDB := dao.DB
