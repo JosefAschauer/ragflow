@@ -18,8 +18,9 @@ forwarder or cloud-chat network, ingestor on its default networks without the ke
 - RC-35 B is not in the fork yet; it sends the commit id. Until then the lab keeps primary-key order (F-Q-10).
 - Evidence unit (section group = one grounding unit, glued page panels, per-dialog "max pages glued per panel",
   default 3): one design; the lab ports the fork RFC `docs/develop/rfc_section_evidence_unit.md` (not written yet).
-  Fork enumeration `prodbug_round4_20261025/enum_evidence_unit.md`: §3 text path, §4 grounder sites G1-G25 (re-check
-  for bare numeric slice caps at port time), §5 the lab's Go facts (Go passes the ranked package through; the setting
+  Fork enumeration `prodbug_round4_20261025/enum_evidence_unit.md` r3 (fork `36449962a`): §3 text path, §4 grounder
+  sites G1-G25, §6 answer decoration, reference serialization and turn state A0-A5c (re-check all of them, incl. bare
+  numeric slice caps, at port time); the RFC waits on the operator. §5 the lab's Go facts (Go passes the ranked package through; the setting
   needs Go dialog API + web plumbing; whether the Go handler validates `llm_setting` keys is still open).
 - RC-49 port: queued on the prod side behind its r20 list; it takes the file list from the register.
 
