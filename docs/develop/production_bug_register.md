@@ -2111,6 +2111,23 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   refuses as "already running". None has ever been queued in production. UNVERIFIED for `raptor`, `mindmap`,
   `wiki` and `skill`. **Solution:** route those types to the `common` stream (keep task type, fake-doc sentinel and a
   real doc anchor), or run typed executors; part of RC-12 (d) for the structure types.
+- **RC-97 (RC-12 (d) enumeration, code-read 2026-11-04; fork; pre-existing; extent UNVERIFIED):** dataset delete
+  leaves the dataset's rows in the shared tenant text index. `_delete_datasets_sync`
+  (`api/apps/services/dataset_api_service.py` ~524-570) removes documents one by one, then calls
+  `docStoreConn.delete_idx(idxnm, kb_id)`, which returns at once for a non-empty dataset id on ES
+  (`common/doc_store/es_conn_base.py:205-208`) and Qdrant (`rag/utils/qdrant_conn.py:1250-1252`). Nothing deletes by
+  `kb_id`, so rows without a real document's `doc_id` survive: the `doc_deleted` markers (one per deleted document),
+  `kg_build_meta`, `dataset_graph` meta rows and dataset-scope structure rows without provenance. KB-level tasks on
+  the fake doc id are not cancelled. Not checked: which other KB-scoped rows (GraphRAG, wiki, nav, RAPTOR) survive the
+  per-document deletes, and the row count in production (read-only probe). Record: fork
+  `enum_RC12d.md` §4b D8. **Solution:** a by-`kb_id` delete of the text index after the document loop, plus
+  cancelling the KB-level task ids; check every engine adapter.
+- **RC-98 (RC-12 (d) enumeration review, code-read 2026-11-04; fork; pre-existing):** two document deletes that share a
+  derived row lose an update. `detach_document_qdrant_ownership` (`api/db/services/document_service.py` ~985-1013)
+  reads the owner list, then writes `remaining` with no compare-and-set or lock, so the second writer re-adds the
+  first document as an owner. Its verification search (~1015-1029) checks only its own document. Record: fork
+  `enum_RC12d.md` §6 C10. **Solution:** serialize detach per (kb, row), or have the update remove a single owner
+  instead of writing the list back; the RC-12 (d) lock may cover it for structure rows.
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
