@@ -1223,6 +1223,23 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - **Open questions:** does section grouping (invariants 162/201) cover this document? Should page adjacency
     expand a vision page hit when its text runs over the page edge? Is live top 12 being one book a separate
     diversity issue? Needs its own design, plus the operator's decision on scope.
+  - **Update 2026-11-04 (fork enumeration `enum_RC31.md` r2, fork `225d10565`; read-only probes):**
+    - The 10-26 observation cannot be repeated. The book was re-parsed on 2026-10-30, and pages 190-193 now have
+      no vision point. That fits adaptive vision scope; the exclusion decision itself was not observed.
+    - Section assembly (invariants 162/201) brings in the whole Dang Gui entry, 7/7 across p.193→194, for each of
+      the four members tested.
+    - The 12-regions-of-one-book result holds only for the default probe call. q6's first retrieval under the
+      TCM dialog's own settings mixes four books, but the Dang Gui chunks are not in its top 50. The final
+      package was not measured.
+    - Real gap for option (2): a vision page hit without a text twin takes the identity of its **first** source
+      chunk (`search.py:1119`). Grouping then attaches the page to that chunk's segment only: the p.194 page hit
+      becomes the Fig. 16.1 chunk, and 0/7 Dang Gui members join it.
+    - Recorded behaviour that bounds every keep-together fix:
+      - `kb_prompt` emits an over-budget group's anchor alone (`generator.py:813-822`);
+      - the image budget truncates an oversized candidate's trailing images (`vision_pipeline.py` ~4543).
+    - New items from the enumeration: RC-107 (unresolved segments) and RC-108 (continuation pull-in).
+    - Operator questions are open (enumeration §5): option (1)'s measurement, and the reading of the anchor
+      fallback.
   - **Production status:** open.
 
 - **RC-32 (observed 2026-10-26 in the fork's RC-28 answer comparison; pre-existing; fixed in the fork, deployed 2026-10-27 but inert while grounding is off):** patch grounding's
@@ -2201,6 +2218,29 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   Evidence: `artifact_enrichment/p2b_live/results.md` run 1 (962 chunks, text corrupted). Whether the production UI or
   API can store a literal `\n` is not checked. **Solution:** decode `\n`/`\t` escapes in an unwrapped field, or refuse
   a field whose single-letter delimiters are alphanumeric.
+- **RC-107 (fork RC-31 enumeration §1.5, 2026-11-04; fork, and the lab wherever it vendors section grouping;
+  pre-existing; measured read-only in production):** many outline segments never form a section group.
+  - **Measured:** the production `section_members` over each node of the two Yang books in TCM Test.
+    - `eb0351a4`: 562 of 649 segments resolved (87 %), 85 `unanchored`. 23 of them close at a bare
+      chapter-number bookmark ("17"), and every such bookmark has no heading unit.
+    - `f8e3a40e`: 1,781 of 2,153 resolved (83 %), 371 `unanchored`.
+    - Missing endpoint, `eb0351a4`: start only 32, closing only 32, both 21. `f8e3a40e`: 169 / 169 / 33.
+  - **Effect:** a selected chunk in such a segment stays single (invariant 162 never guesses), so its section's
+    evidence is not kept together.
+  - **Not yet known:** why those bookmarks find no heading unit. **Next:** an enumeration of the unanchored
+    bookmarks by cause, before any design.
+- **RC-108 (fork RC-31 enumeration §1.6, 2026-11-04; fork; pre-existing; code reading, not run):** the continuation
+  pull-in (`api/db/services/vision_pipeline.py` `extend_with_continuation_chunks` ~4342) can append the wrong
+  chunk.
+  - For a chunk whose text ends without a terminal, it fetches **at most 4** rows of **page + 1** with an empty
+    `OrderByExpr`. It appends the one with the smallest `top_int` among those four.
+  - This breaks in three ways:
+    - a continuation on the same page is never found (Yang p.194: `7959bde0` continues in `0dd43b74`);
+    - the chosen row is not established as the page's topmost;
+    - the limit of 4 is a hard cap.
+  - Downstream, the appended row consumes prompt and image budget and can form its own section group.
+  - **Solution direction:** take the successor from flow order (the next chunk ordinal or unit), not from page
+    + 1, with no row cap. Or retire the pull-in where section grouping already covers the chunk.
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
