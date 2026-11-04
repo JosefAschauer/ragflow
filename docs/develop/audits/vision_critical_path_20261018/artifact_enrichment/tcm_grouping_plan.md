@@ -118,6 +118,10 @@ P5 TCM switch and re-parse (operator go on the estimate below):
    beyond the first document. At the end of the run: the revert checklist.
 5. Smoke one retrieval per test dataset; log scan; TCM gold-set comparison against the A0 baseline (granularity
    changes from 512-token windows to elements: expect different citations).
+6. Psychology flag + re-parse (operator 2026-11-04, `p2b_crowding_design.md` §6 Q2): set `vision_adaptive_scope` on
+   Psychology and re-parse it, so its captionless EPUB images get shape A. Plan the step before running it, with the
+   same A0 discipline: quiescent lab, backups (MySQL, the tenant text and doc-meta collections, the Psychology vision
+   collection, its MinIO prefix), and a gold-set baseline. Then smoke and run the log scan.
 
 ## Estimate for the operator (P5)
 

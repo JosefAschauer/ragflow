@@ -259,10 +259,15 @@ post-deploy log scan adds `region images skipped`.
 1. **Gated losses accepted on TCM?** 1,688 images vision-only; no locator prose for a vision-cited captionless image, doc-name-
    only vision sparse input when vision sparse is on [F4]; a text hit on the donor prose returns no figure. If not, track a
    follow-up (visual-graph neighbour or pseudo-page adjacency) rather than re-adding text.
+   **Decided 2026-11-04: losses accepted for P2b.** Figure/text adjacency (visual-graph neighbour or pseudo-page) is a
+   separate follow-up in the ledger, gated on TCM eval evidence; it does not block the merge.
 2. **Psychology/History/TCM Test stay on the fallback** (today's crowding) until their flag is set and they are re-parsed.
    Intended end state, or should P5 include a flag + re-parse for Psychology?
+   **Decided 2026-11-04: P5 includes the flag + re-parse for Psychology** (`tcm_grouping_plan.md` P5 step 6).
+   History and TCM Test stay on the fallback.
 3. **`image_context_size`** on TCM: bounded neighbour text for captionless images at the price of whole-part repetition and a
    change for every PDF figure there. Dataset config, not proposed here.
+   **Decided 2026-11-04: no; stays 0 on all EPUB datasets.** The Q1 adjacency follow-up is the lever.
 4. ~~Skip report channel on the lab side~~ **Decided 2026-11-04: result field in this slice** (review r3 evidence: success
    messages and stderr are dropped on success, so no existing channel can carry it).
 
