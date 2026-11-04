@@ -1,6 +1,7 @@
 # P3: A2 stub on a throwaway (runbook, 2026-11-04)
 
-Plan step P3 of `tcm_grouping_plan.md`. Lab only, no network to a model, no paid call.
+Plan step P3 of `tcm_grouping_plan.md`. Lab only, no paid call: the VLM is the chat stub; embeddings use the lab's
+jina egress (`jina-hf-runtime`), as every lab parse does.
 
 ## Hard facts (verified 2026-11-04, main `7d5a28454`, deployed binary `e5b865d8…`)
 
@@ -23,7 +24,13 @@ Plan step P3 of `tcm_grouping_plan.md`. Lab only, no network to a model, no paid
   (`vision_sidecar/harness/chat_stub.py` header).
 - Decisions are stored in MySQL `fork_enrichment_decision` (`forkindex/sql.go:77`), purged with the document.
 - rc3 API tokens need `api_token.user_id` (`resolveAPITokenIdentity`).
-- Input: the A1 PDF excerpt `stux_p138-161.pdf` (24 pages, A1 found 34 groups / 108 members).
+- Input: the A1 PDF excerpt `p3_a2/stux_p138-161.pdf` (24 pages, A1 found 34 groups / 108 members; sha256 `f69176c8…`).
+- The cap counts real model calls only (`canonical_enrich.py` `_adjudicate_candidate` wrapper). A candidate decided before
+  its call (`no_crop`, fewer than 2 members) costs nothing and is not stored, so run1 can make fewer than N calls.
+- A cap raise re-queues the **same** row (progress 0, same `retry_count`, message `re-queued: the call cap is now N`,
+  `forkrun/enrichment.go` `SweepRow`). A done row's message is the fork's own last text, not the `calls …` lane format.
+- Dataset delete purges `fork_object_inventory`, `fork_enrichment_decision` and the enrichment rows in one transaction,
+  and Qdrant deletes wait (`?wait=true`), so cleanup needs no poll.
 
 ## Amendment to P3 (and to P5 step 4)
 
@@ -46,14 +53,19 @@ from the contract or given a trigger is a separate decision (AGENTS.md: unused s
 3. **raise:** back up the live config; set `fork_sidecar.enrichment_vlm_call_cap: N`; begin stub run `p3a2-cap` with
    `adjudications: [{"decision": "merge"}]`; recreate the ingestor (`docker compose -f docker/compose.go-app.yml up -d
    --force-recreate --no-deps ingestor`); read the config back from the container.
-4. **run1:** the sweep re-publishes the capped row once. Wait for it to be terminal. Expect: `progress 1`, stamped
-   (`artifact_enrichment_version` = the row's `expected_version`), `calls N, reused 0, errors 0`, not capped; stub
-   transcript N adjudication hits, 0 misses; `fork_enrichment_decision` holds N rows for the document; group points
-   present.
-5. **revert:** end the stub run (summary saved); restore the config backup (cap unset); recreate the ingestor; read
+4. **run1:** the sweep re-publishes the capped row once (same row). Wait until it was seen re-queued and is terminal
+   again. Expect: one row for the document, `progress 1`, not capped, stamped (`artifact_enrichment_version` = the
+   row's `expected_version`); stub transcript 0 misses and 1 ≤ adjudication hits ≤ N; `fork_enrichment_decision`
+   holds exactly `hits` rows for the document (each hit is a stored merge); group points present.
+5. **revert:** end whichever stub run is still active (summary saved); restore the config backup (cap unset); recreate the ingestor; read
    it back (`enrichment_vlm_call_cap` absent, `chat_model: stub`).
 6. **cleanup:** delete the dataset (F5/F6: its decisions must not be reused by P4 and its rows must not be re-published
-   later); check 0 text points, 0 `task` rows, 0 decision rows, 0 objects for the dataset; delete the token.
+   later); check the delete's code, 0 text points, 0 `task` rows, 0 decision rows, 0 objects for the dataset; delete
+   exactly this run's token.
+
+The script exits before any change when a precondition fails (`need`), and each phase exits 1 when a check failed.
+`raise` re-checks that no enrichment row exists outside the throwaway document (the cap is lab-wide and the sweep's
+capped query has no dataset filter) and refuses an existing backup that differs from the live config.
 
 Stop rules: any stub miss, any row ending `lane: error`, `unresolvable_model` or `exhausted`, or a run outside the
 throwaway → revert (step 5) and stop. Evidence goes to `p3_a2/`.

@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# P3 A2 stub (runbook ../p3_a2_stub.md). Lab only, chat stub, no network to a model.
+# P3 A2 stub (runbook ../p3_a2_stub.md). Lab only; the VLM is the chat stub, embeddings use the lab's jina egress.
 # Phases (state in $S/state.env):  bash p3_a2_stub.sh setup|run0|raise|run1|revert|cleanup
+# A failed precondition exits before any change; the phase exits 1 when any check failed.
 set -uo pipefail
 S=${S:?set S to a scratch dir}; OUT=$S/run; mkdir -p $OUT
-PDF=${PDF:?set PDF to stux_p138-161.pdf}
+PDF=${PDF:-$(dirname "$0")/stux_p138-161.pdf}
 TEN=18ae692a25c011f0b40b0242ac140007          # Joe: owner of the VLM tenant_model
 VLM=2c389cc2a7a111f19b903bcfa63b3c9b
 MODEL_REF="jinaai/jina-embeddings-v4@default@HuggingFace"
@@ -21,21 +22,33 @@ QCOUNT() { Q -X POST -d "{\"exact\":true,\"filter\":$2}" "http://qdrant-go:6333/
 CTL() { docker exec -i ragflow-go-app-ingestor-1 curl -sS -m 30 -H 'Content-Type: application/json' "$@"; }  # the ingestor shares the stub's network
 PASS=0; FAIL=0
 check() { if [ "$2" = true ]; then echo "  PASS $1"; PASS=$((PASS+1)); else echo "  FAIL $1 ($3)"; FAIL=$((FAIL+1)); fi; }
+need() { check "$@"; [ "$2" = true ] || { echo "== ${PHASE}: stopped before any change"; exit 1; }; }
 NOLLM='"toc_extraction":false,"auto_keywords":0,"auto_questions":0,"raptor":{"use_raptor":false},"graphrag":{"use_graphrag":false}'
 TEXT="ragflow_$TEN"
+# One snapshot: id, progress, retry_count, message, verdict.
 ROW() { echo "select id, progress, retry_count, replace(progress_msg,'\n',' | '), chunk_ids from task where doc_id='$D' and task_type='artifact_enrichment' order by create_time desc limit 1;" | MY; }
 ROWS_N() { echo "select count(*) from task where doc_id='$D' and task_type='artifact_enrichment';" | MY; }
+OTHER_ROWS() { echo "select count(*) from task where task_type like 'artifact_enrichment%' and doc_id <> '${D:-}';" | MY; }
 VER() { echo "select ifnull(artifact_enrichment_version,'NULL') from document where id='$D';" | MY; }
-DECISIONS() { echo "select count(*) from fork_enrichment_decision where doc_id='$D';" | MY; }
-wait_row() { # $1 = previous row progress to wait past ("" for the first row)
-  local p deadline=$(( $(date +%s) + ${2:-2400} ))
+DECISIONS() { echo "select count(*) from fork_enrichment_decision where doc_id='${D:-}';" | MY; }
+GROUPS() { QCOUNT $TEXT "{\"must\":[{\"key\":\"doc_id\",\"match\":{\"value\":\"$D\"}},{\"key\":\"vision_scope_kwd\",\"match\":{\"value\":\"group\"}}]}"; }
+# wait_row PREV TIMEOUT: wait for a terminal row (progress 1 or -1). With PREV (row0's id<TAB>progress<TAB>retry_count), a
+# cap raise re-queues the same row (same id and retry_count, progress 0, "re-queued: ..."), so a terminal state counts only
+# after the row was seen non-terminal or its message changed from row0's. Prints the final snapshot to $OUT/$3.
+wait_row() {
+  local snap p key requeued=0 deadline=$(( $(date +%s) + $2 )) msg0=""
+  [ -n "$1" ] && msg0=$(cut -f4 $OUT/row0.txt)
   while :; do
-    p=$(ROW | cut -f2)
-    case "$p" in 1|-1) [ "$(ROW | cut -f1,2,3)" != "${1:-}" ] && break;; esac
-    [ "$(date +%s)" -gt "$deadline" ] && echo "  row timeout (progress '$p')" && break
+    snap=$(ROW); p=$(echo "$snap" | cut -f2); key=$(echo "$snap" | cut -f1-3)
+    case "$p" in 1|-1) ;; "") ;; *) requeued=1;; esac
+    if [ "$p" = 1 ] || [ "$p" = -1 ]; then
+      if [ -z "$1" ] || [ "$requeued" = 1 ] || [ "$key" != "$1" ] || [ "$(echo "$snap" | cut -f4)" != "$msg0" ]; then break; fi
+    fi
+    [ "$(date +%s)" -gt "$deadline" ] && echo "  row timeout (progress '$p', seen re-queued $requeued)" && break
     sleep 10
   done
-  echo "  $(date +%T) row $(ROW | cut -f1-3)"
+  echo "$snap" > $OUT/$3
+  echo "  $(date +%T) row $(echo "$snap" | cut -f1-3)"
 }
 conf_cap() { docker exec ragflow-go-app-ingestor-1 sh -c 'grep -n "enrichment_vlm_call_cap\|chat_model:" /ragflow-go/lab-conf/service_conf.yaml' ; }
 recreate_ingestor() {
@@ -43,27 +56,33 @@ recreate_ingestor() {
   for i in $(seq 1 30); do [ "$(docker inspect -f '{{.State.Status}}' ragflow-go-app-ingestor-1 2>/dev/null)" = running ] && break; sleep 2; done
   conf_cap
 }
+stub_begin() { # $1 run label, $2 spec, $3 output file
+  CTL -X PUT -d "$2" http://chat-stub:18090/_run/$1 > $OUT/$3; echo "  stub: $(cat $OUT/$3)"
+  need "stub run $1 begun" "$(jq --arg r $1 '.run == $r' $OUT/$3)" "$(cat $OUT/$3)"
+}
 
-case "${1:-}" in
+PHASE=${1:-}
+case "$PHASE" in
 setup)
   active=$(echo "select count(*) from ingestion_task where status not in ('COMPLETED','FAILED','STOPPED');" | MY)
   rows=$(echo "select count(*) from task where task_type like 'artifact_enrichment%';" | MY)
-  check "preflight: no active ingestion, no enrichment row in the lab" "$([ "$active" = 0 ] && [ "$rows" = 0 ] && echo true)" "active=$active rows=$rows"
-  [ "$FAIL" = 0 ] || exit 1
+  need "preflight: no active ingestion, no enrichment row in the lab" "$([ "$active" = 0 ] && [ "$rows" = 0 ] && echo true)" "active=$active rows=$rows"
+  need "input PDF present" "$([ -s "$PDF" ] && echo true)" "$PDF"
   if [ -z "${TOK:-}" ]; then TOK="ragflow-p3a2stub$(head -c 12 /dev/urandom | od -An -tx1 | tr -d ' \n')"
   echo "insert into api_token (tenant_id, token, source, user_id, create_time, create_date, update_time, update_date) values ('$TEN', '$TOK', 'p3a2stub', '$TEN', 1793600000000, now(3), 1793600000000, now(3));" | MY
   save TOK "$TOK"; fi
   J -X POST -d "{\"name\":\"p3a2stub-$(date +%s)\",\"chunk_method\":\"naive\",\"language\":\"English\",\"embedding_model\":\"$MODEL_REF\",\"parser_config\":{\"chunk_token_num\":0,\"children_delimiter\":\"\",\"layout_recognize\":\"Docling\",\"ocr\":{\"mode\":\"explicit\",\"languages\":[\"en\"],\"scan_policy\":\"auto\"},$NOLLM,\"enable_vision_rag\":false,\"artifact_enrichment_enabled\":true,\"artifact_enrichment_vlm_model\":\"$VLM\"}}" \
     http://127.0.0.1:9380/api/v1/datasets > $OUT/create.json
   KB=$(jq -r '.data.id // empty' $OUT/create.json)
-  check "dataset created" "$([ -n "$KB" ] && echo true)" "$(jq -c '{code,message}' $OUT/create.json)"; [ -n "$KB" ] || exit 1; save KB $KB
+  need "dataset created" "$([ -n "$KB" ] && echo true)" "$(jq -c '{code,message}' $OUT/create.json)"; save KB $KB
   J http://127.0.0.1:9380/api/v1/datasets/$KB > $OUT/get.json
   echo "  stored: $(jq -c '.data.fork_parser_config | {chunk_token_num, children_delimiter, layout_recognize, enable_vision_rag, artifact_enrichment_enabled, artifact_enrichment_vlm_model, toc_extraction, auto_keywords, auto_questions}' $OUT/get.json)"
   check "stored: Docling, chunk 0, no child delimiter, enrichment on with the VLM, no LLM stage" "$(jq --arg v $VLM '.data.fork_parser_config | .chunk_token_num == 0 and ((.children_delimiter // "") == "") and .layout_recognize == "Docling" and .artifact_enrichment_enabled == true and .artifact_enrichment_vlm_model == $v and ((.toc_extraction // false) == false) and ((.auto_keywords // 0) == 0) and ((.auto_questions // 0) == 0)' $OUT/get.json)" "see get.json";;
 run0)
   conf_cap | tee $OUT/conf_run0.txt
-  check "live cap unset and chat_model stub" "$(! grep -q enrichment_vlm_call_cap $OUT/conf_run0.txt && grep -q 'chat_model: stub' $OUT/conf_run0.txt && echo true)" "$(cat $OUT/conf_run0.txt)"
-  CTL -X PUT -d '{"mode":"strict"}' http://chat-stub:18090/_run/p3a2-cap0 > $OUT/stub_begin0.json; echo "  stub: $(cat $OUT/stub_begin0.json)"
+  need "live cap unset and chat_model stub" "$(! grep -q enrichment_vlm_call_cap $OUT/conf_run0.txt && grep -q 'chat_model: stub' $OUT/conf_run0.txt && echo true)" "$(cat $OUT/conf_run0.txt)"
+  CTL http://chat-stub:18090/_run > $OUT/stub_pre0.json; echo "  stub before: $(cat $OUT/stub_pre0.json)"
+  stub_begin p3a2-cap0 '{"mode":"strict"}' stub_begin0.json
   API -F "file=@-;filename=stux_p138-161.pdf;type=application/pdf" http://127.0.0.1:9380/api/v1/datasets/$KB/documents < $PDF > $OUT/upload.json
   D=$(jq -r '.data[0].id // empty' $OUT/upload.json); check "upload" "$([ -n "$D" ] && echo true)" "$(jq -c . $OUT/upload.json)"; save D $D
   J -X POST -d "{\"doc_ids\":[\"$D\"],\"run\":1}" http://127.0.0.1:9380/api/v1/documents/ingest > $OUT/ingest.json
@@ -78,59 +97,67 @@ run0)
     sleep 15
   done
   check "ingestion COMPLETED" "$([ "$st" = COMPLETED ] && echo true)" "$st"
-  wait_row ""
-  r=$(ROW); echo "$r" > $OUT/row0.txt; msg=$(echo "$r" | cut -f4)
+  wait_row "" 2400 row0.txt
+  r=$(cat $OUT/row0.txt); msg=$(echo "$r" | cut -f4)
   N=$(echo "$msg" | sed -n 's/.*candidates \([0-9]*\), cap 0.*/\1/p'); save N "${N:-}"
   echo "$(date -u +%FT%TZ) row0 terminal: $msg" >> $OUT/timeline.txt
   check "row0 capped at cap 0 with calls 0" "$(echo "$r" | cut -f2 | grep -qx -- -1 && echo "$msg" | grep -q 'lane: capped (calls 0, reused 0, errors 0, candidates [0-9]*, cap 0)' && echo true)" "$r"
   check "row0 not stamped" "$([ "$(VER)" = NULL ] && echo true)" "$(VER)"
-  g=$(QCOUNT $TEXT "{\"must\":[{\"key\":\"doc_id\",\"match\":{\"value\":\"$D\"}},{\"key\":\"vision_scope_kwd\",\"match\":{\"value\":\"group\"}}]}")
-  echo "  group points: $g; candidates N=${N:-?}"
-  CTL http://chat-stub:18090/_run > $OUT/stub_state0.json
+  check "row0: no decision stored" "$([ "$(DECISIONS)" = 0 ] && echo true)" "$(DECISIONS)"
+  echo "  group points: $(GROUPS); candidates N=${N:-?}"
   CTL -X DELETE http://chat-stub:18090/_run/p3a2-cap0 > $OUT/stub_end0.json; echo "  stub summary: $(jq -c . $OUT/stub_end0.json | cut -c1-300)"
-  check "stub: no request in the cap-0 run" "$(jq '(.requests // .count // 0) == 0' $OUT/stub_end0.json)" "$(jq -c . $OUT/stub_end0.json | cut -c1-200)";;
+  check "stub: no request in the cap-0 run" "$(jq '.requests == 0 and .misses == 0' $OUT/stub_end0.json)" "$(jq -c . $OUT/stub_end0.json | cut -c1-200)";;
 raise)
-  [ -n "${N:-}" ] && [ "$N" -gt 0 ] || { echo "  N='${N:-}': nothing to adjudicate, stop"; exit 1; }
-  [ -f $BACKUP ] || cp -p $CONF $BACKUP; echo "  backup $BACKUP"
-  grep -q "enrichment_vlm_call_cap" $CONF && { echo "  live config already has a cap: stop"; exit 1; }
-  sed -i "s/^\(  chat_model: stub\)$/\1\n  enrichment_vlm_call_cap: $N/" $CONF
-  diff $BACKUP $CONF
-  CTL -X PUT -d '{"mode":"strict","adjudications":[{"decision":"merge"}]}' http://chat-stub:18090/_run/p3a2-cap > $OUT/stub_begin1.json; echo "  stub: $(cat $OUT/stub_begin1.json)"
+  need "N > 0 (something to adjudicate)" "$([ -n "${N:-}" ] && [ "$N" -gt 0 ] && echo true)" "N='${N:-}'"
+  need "no enrichment row outside the throwaway document (the cap raise is lab-wide)" "$([ "$(OTHER_ROWS)" = 0 ] && echo true)" "other rows $(OTHER_ROWS)"
+  need "live config has no cap" "$(! grep -q enrichment_vlm_call_cap $CONF && echo true)" "$(grep -n enrichment_vlm_call_cap $CONF)"
+  if [ -f $BACKUP ]; then need "existing backup equals the live config" "$(cmp -s $BACKUP $CONF && echo true)" "diff $BACKUP $CONF"
+  else cp -p $CONF $BACKUP; fi; echo "  backup $BACKUP"
+  # Write in place: a single-file bind mount pins the inode, so sed -i would leave the api container on the old file.
+  sed "s/^\(  chat_model: stub\)$/\1\n  enrichment_vlm_call_cap: $N/" $BACKUP > $S/conf.new
+  need "the edit adds exactly the cap line" "$(diff $BACKUP $S/conf.new | grep -c '^>' | grep -qx 1 && grep -qx "  enrichment_vlm_call_cap: $N" $S/conf.new && echo true)" "$(diff $BACKUP $S/conf.new)"
+  stub_begin p3a2-cap '{"mode":"strict","adjudications":[{"decision":"merge"}]}' stub_begin1.json
+  cat $S/conf.new > $CONF; diff $BACKUP $CONF
   echo "$(date -u +%FT%TZ) cap $N, ingestor recreate" >> $OUT/timeline.txt
   recreate_ingestor | tee $OUT/conf_raise.txt
   check "live cap = $N" "$(grep -q "enrichment_vlm_call_cap: $N" $OUT/conf_raise.txt && echo true)" "$(cat $OUT/conf_raise.txt)";;
 run1)
-  prev=$(cut -f1,2,3 $OUT/row0.txt)
-  wait_row "$prev" 1800
-  r=$(ROW); echo "$r" > $OUT/row1.txt; msg=$(echo "$r" | cut -f4); cj=$(echo "$r" | cut -f5)
+  wait_row "$(cut -f1-3 $OUT/row0.txt)" 1800 row1.txt
+  r=$(cat $OUT/row1.txt); msg=$(echo "$r" | cut -f4); cj=$(echo "$r" | cut -f5)
   echo "$(date -u +%FT%TZ) row1 terminal: $msg" >> $OUT/timeline.txt
   echo "  rows for the document: $(ROWS_N); message: $msg"
-  check "row1 done (progress 1)" "$(echo "$r" | cut -f2 | grep -qx 1 && echo true)" "$r"
+  check "same row re-run (one row for the document)" "$([ "$(ROWS_N)" = 1 ] && echo true)" "$(ROWS_N)"
+  check "row1 done (progress 1, not capped)" "$(echo "$r" | cut -f2 | grep -qx 1 && ! echo "$msg" | grep -q 'lane: capped' && echo true)" "$r"
   check "stamped = expected_version" "$(echo "$cj" | jq --arg v "$(VER)" '.expected_version == $v')" "stamp=$(VER) row=$cj"
-  check "decisions stored = N ($N)" "$([ "$(DECISIONS)" = "$N" ] && echo true)" "$(DECISIONS)"
   CTL -X DELETE http://chat-stub:18090/_run/p3a2-cap > $OUT/stub_end1.json; echo "  stub summary: $(jq -c . $OUT/stub_end1.json | cut -c1-400)"
   docker exec $STUB sh -c 'cat /transcripts/p3a2-cap.jsonl' > $OUT/stub_transcript1.jsonl 2>/dev/null
+  # The cap counts real calls only: a candidate decided before its call (no_crop, < 2 members) costs nothing and is not
+  # stored, so hits <= N and every hit (a merge) is one stored decision.
   hits=$(jq -s '[.[] | select(.kind == "adjudication" and .hit == true)] | length' $OUT/stub_transcript1.jsonl)
   miss=$(jq -s '[.[] | select(.hit != true)] | length' $OUT/stub_transcript1.jsonl)
-  check "stub: N adjudication hits, 0 misses" "$([ "$hits" = "$N" ] && [ "$miss" = 0 ] && echo true)" "hits=$hits misses=$miss"
-  g=$(QCOUNT $TEXT "{\"must\":[{\"key\":\"doc_id\",\"match\":{\"value\":\"$D\"}},{\"key\":\"vision_scope_kwd\",\"match\":{\"value\":\"group\"}}]}")
-  echo "  group points after adjudication: $g";;
+  dec=$(DECISIONS)
+  check "stub: 0 misses, 1 <= adjudication hits <= N ($N)" "$([ "$miss" = 0 ] && [ "$hits" -ge 1 ] && [ "$hits" -le "$N" ] && echo true)" "hits=$hits misses=$miss"
+  check "decisions stored = hits ($hits)" "$([ "$dec" = "$hits" ] && echo true)" "decisions=$dec"
+  echo "  group points after adjudication: $(GROUPS)";;
 revert)
   [ -f $BACKUP ] || { echo "  no backup"; exit 1; }
-  cp -p $BACKUP $CONF; diff $BACKUP $CONF && echo "  config restored"
-  CTL http://chat-stub:18090/_run > $OUT/stub_state_revert.json; echo "  stub state: $(cat $OUT/stub_state_revert.json | cut -c1-200)"
+  CTL http://chat-stub:18090/_run > $OUT/stub_state_revert.json; echo "  stub state: $(cat $OUT/stub_state_revert.json)"
+  active=$(jq -r '.active // empty' $OUT/stub_state_revert.json)
+  if [ -n "$active" ]; then CTL -X DELETE http://chat-stub:18090/_run/$active > $OUT/stub_end_revert_$active.json; echo "  ended stub run $active: $(cut -c1-300 $OUT/stub_end_revert_$active.json)"; fi
+  cat $BACKUP > $CONF; diff $BACKUP $CONF && echo "  config restored"
   echo "$(date -u +%FT%TZ) revert, ingestor recreate" >> $OUT/timeline.txt
   recreate_ingestor | tee $OUT/conf_revert.txt
   check "live cap absent, chat_model stub" "$(! grep -q enrichment_vlm_call_cap $OUT/conf_revert.txt && grep -q 'chat_model: stub' $OUT/conf_revert.txt && echo true)" "$(cat $OUT/conf_revert.txt)";;
 cleanup)
   J -X DELETE -d "{\"ids\":[\"$KB\"]}" http://127.0.0.1:9380/api/v1/datasets > $OUT/cleanup.json
-  echo "  delete: $(jq -c '{code, data}' $OUT/cleanup.json)"; sleep 10
+  check "dataset delete code 0" "$(jq '.code == 0' $OUT/cleanup.json)" "$(jq -c . $OUT/cleanup.json)"
   left=$(QCOUNT $TEXT "{\"must\":[{\"key\":\"kb_id\",\"match\":{\"value\":\"$KB\"}}]}")
-  rows=$(echo "select count(*) from task where doc_id='$D';" | MY); dec=$(DECISIONS)
-  inv=$(echo "select count(*) from fork_object_inventory where doc_id='$D';" | MY)
+  rows=$(echo "select count(*) from task where doc_id='${D:-}';" | MY); dec=$(DECISIONS)
+  inv=$(echo "select count(*) from fork_object_inventory where doc_id='${D:-}';" | MY)
   check "cleanup: 0 points, 0 task rows, 0 decisions, 0 inventory" "$([ "$left" = 0 ] && [ "$rows" = 0 ] && [ "$dec" = 0 ] && [ "$inv" = 0 ] && echo true)" "points=$left rows=$rows decisions=$dec inv=$inv"
-  echo "delete from api_token where source='p3a2stub';" | MY
-  echo "  tokens left: $(echo "select count(*) from api_token where source='p3a2stub';" | MY)";;
+  echo "delete from api_token where token='$TOK';" | MY
+  echo "  token left: $(echo "select count(*) from api_token where token='$TOK';" | MY)";;
 *) echo "usage: $0 setup|run0|raise|run1|revert|cleanup"; exit 2;;
 esac
-echo "== ${1}: $PASS PASS, $FAIL FAIL"
+echo "== ${PHASE}: $PASS PASS, $FAIL FAIL"
+[ "$FAIL" = 0 ]
