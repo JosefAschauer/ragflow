@@ -211,8 +211,9 @@ the collection is created after embedding, with the observed vector size.
 **Failure document.** `ProgressRecorder` records the latest negative-progress `msg` under its lock into the
 same holder as canonical mode (`canonical.record_failure_message`; one module through the
 `sys.modules["canonical"]` alias), so a failed range writes the canonical section's `fork-failure.v1` document.
-The vision step's `Vision indexing failed: <error>` comes last, after any text the fork's vision chain reported;
-its code stays the original exception's. Go puts the message into the range error (`fork profile: range N-M: <message>: index: …`).
+When the fork's vision chain reported a negative text of its own (it carries the region-skip count), that text is
+kept; the wrapper writes `Vision indexing failed: <error>` only when the vision step recorded none. The code stays
+the original exception's. Go puts the message into the range error (`fork profile: range N-M: <message>: index: …`).
 
 ## Plan mode `fork-plan.v1` (2026-10-05)
 
