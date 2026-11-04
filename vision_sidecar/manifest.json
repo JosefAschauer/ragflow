@@ -3691,7 +3691,7 @@
       "sha256": "5698b483ea497fb57282602a972f6265a585581ae7ded69ac870c2791832afc4"
     },
     "rag/svr/task_executor.py": {
-      "bytes": 184553,
+      "bytes": 184529,
       "dirty": false,
       "lab_change": {
         "fork_sha256": "8e0e1189e5c16141a551e52267748449b8822e34ffeda9b1a0b5bf82a2b31cd1",
@@ -3701,7 +3701,7 @@
           "RC-49"
         ]
       },
-      "sha256": "c90a8d96b1e672ad29267c1a2d9126103b1bde7b106dd3d93e69545e247f3832"
+      "sha256": "794895ed19fba23b7ee261c38699eeadcaa8f5477e6f4a096c7fd4ae198996ef"
     },
     "rag/svr/task_executor_limiter.py": {
       "bytes": 1202,
@@ -6416,7 +6416,7 @@
       "sha256": "8606f20fedba63bd317e166e93c3514c7cc8333ad0360ba56eca12082b2f4474"
     },
     "test/unit_test/rag/svr/test_task_executor.py": {
-      "bytes": 66453,
+      "bytes": 67643,
       "dirty": false,
       "lab_change": {
         "fork_sha256": "506af612ced2841ec9188e7fd5b73b4302cb1a6aeadf8adeb532e4a7bb4d3709",
@@ -6426,7 +6426,7 @@
           "RC-49"
         ]
       },
-      "sha256": "ebdea808a7a30a6caa6c1c4222eb7aeda62e1fc68fe0dd6f1c02b3cf79f12fa0"
+      "sha256": "8069a4b322e541dda89f06d4ebc8f2c4f1d0e8c82af93273761ed891193fe7f0"
     },
     "test/unit_test/rag/svr/test_vision_frame_writer_inv208.py": {
       "bytes": 8689,

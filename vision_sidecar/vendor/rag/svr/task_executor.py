@@ -879,9 +879,11 @@ async def _load_region_vision_units(task: dict, chunks: list[dict], skip_source_
     one WARNING naming the first REGION_SKIP_LOG_IDS img_ids."""
     skip_source_chunk_ids = skip_source_chunk_ids or set()
     region_chunks = [chunk for chunk in _region_chunk_candidates(chunks) if chunk.get("id") not in skip_source_chunk_ids]
-    if report is not None:
-        report.update(new_region_skip_report())
-        report["candidates"] = len(region_chunks)
+    counts = new_region_skip_report()
+    counts["candidates"] = len(region_chunks)
+    # Filled in place as each skip happens, so a later failure in the loop keeps the earlier skips.
+    report = report if report is not None else {}
+    report.update(counts)
     if not region_chunks:
         return []
 
@@ -891,7 +893,10 @@ async def _load_region_vision_units(task: dict, chunks: list[dict], skip_source_
     for chunk in region_chunks:
         image = await thread_pool_exec(id2image, chunk.get("img_id"), storage_get)
         if image is None:
-            skipped.append((chunk.get("id"), chunk.get("img_id"), not str(chunk.get("content_with_weight") or "").strip()))
+            empty = not str(chunk.get("content_with_weight") or "").strip()
+            skipped.append(chunk.get("img_id"))
+            report["skipped"] += 1
+            report["skipped_without_text"] += empty
             continue
         positions = _region_position_int(chunk)
         pages = _chunk_pages(chunk)
@@ -922,13 +927,9 @@ async def _load_region_vision_units(task: dict, chunks: list[dict], skip_source_
             }
         )
     if skipped:
-        counts = {"candidates": len(region_chunks), "skipped": len(skipped),
-                  "skipped_without_text": sum(1 for _id, _img, empty in skipped if empty)}
-        if report is not None:
-            report.update(counts)
-        ids = [str(img_id) for _id, img_id, _empty in skipped]
+        ids = [str(img_id) for img_id in skipped]
         more = len(ids) - REGION_SKIP_LOG_IDS
-        logging.warning("Vision doc %s: %s; img_id=%s%s", task.get("doc_id"), region_skip_message(counts),
+        logging.warning("Vision doc %s: %s; img_id=%s%s", task.get("doc_id"), region_skip_message(report),
                         ", ".join(ids[:REGION_SKIP_LOG_IDS]), f" (+{more} more)" if more > 0 else "")
     return units
 

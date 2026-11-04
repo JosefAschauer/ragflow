@@ -1399,3 +1399,29 @@ async def test_p10f_an_encode_failure_after_the_skip_is_reported_after_the_skip(
     failure = next(i for i, (prog, _msg) in enumerate(events) if prog == -1)
     assert skip < failure, events
     assert events[failure][1] == f"Vision indexing failed: {message}; encoder down", events
+
+
+@pytest.mark.p1
+async def test_p10_a_later_failure_in_the_region_loop_keeps_the_earlier_skips(monkeypatch):
+    # Review r1 F2: the report is filled as each skip happens; an exception in a later iteration keeps it, and
+    # the failure text leads with it.
+    from PIL import Image
+
+    def load(img_id, getter):
+        if img_id == "kb-a":
+            return None
+        if img_id == "kb-b":
+            raise RuntimeError("storage down")
+        return Image.new("RGB", (300, 200))
+
+    operation, events = _run_vision(monkeypatch, set())
+    monkeypatch.setattr(task_executor, "id2image", load)
+    with pytest.raises(RuntimeError, match="storage down"):
+        await operation
+    failures = [msg for prog, msg in events if prog == -1]
+    assert failures == ["Vision indexing failed: 1 of 3 region images skipped: image unavailable "
+                        "(0 without text, unretrievable); storage down"], failures
+    report = {}
+    with pytest.raises(RuntimeError, match="storage down"):
+        await task_executor._load_region_vision_units({"doc_id": "doc"}, _region_chunks(), set(), report)
+    assert report == {"candidates": 3, "skipped": 1, "skipped_without_text": 0}

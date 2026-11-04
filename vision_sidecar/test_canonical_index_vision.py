@@ -777,11 +777,21 @@ class FailureMessageTests(unittest.TestCase):
         self.assertEqual(c.failure_code(error), "runtime_failure:RuntimeError:test_canonical_index_vision")
         self.assertEqual(c.FAILURE_MESSAGE, "Vision indexing failed: render failed")
 
-    def test_the_last_negative_message_wins(self):
-        # P8: the vision step's progress(-1), then the wrap that names its raise.
+    def test_the_vision_steps_own_negative_message_is_kept(self):
+        # P8, amended by P2b review r1 F1: when the vision step reported progress(-1) before raising (the fork's
+        # handler does on every Exception, its text carrying the region-skip count), the wrap does not overwrite it;
+        # it names the raise only when the step reported nothing (test_vision_failure_keeps_its_code_…).
         _, _, _, error, _ = run_index(vision_request(), PDF, vision_progress=-1, vision_raises=RuntimeError("late"))
         self.assertEqual(c.failure_code(error), "runtime_failure:RuntimeError:test_canonical_index_vision")
-        self.assertEqual(c.FAILURE_MESSAGE, "Vision indexing failed: late")
+        self.assertEqual(c.FAILURE_MESSAGE, "vision trouble")
+
+    def test_the_last_negative_message_wins(self):
+        # P8 (record_failure_message keeps the last text), pinned on the recorder itself.
+        recorder = ci.ProgressRecorder()
+        recorder.progress("task", 0, 10, -1, msg="first trouble")
+        recorder.progress("task", 0, 10, 0.5, msg="not a failure")
+        recorder.progress("task", 0, 10, -1, msg="later trouble")
+        self.assertEqual(c.FAILURE_MESSAGE, "later trouble")
 
     def test_success_records_nothing(self):
         _, _, outcome, error, _ = run_index(vision_request(), PDF)
@@ -1304,8 +1314,12 @@ async def embed_chunks(self, chunks, model, parser_config):
     return 11, 4
 embedding_service.EmbeddingService.embed_chunks = embed_chunks
 
+ENCODE_FAILS = []
+
 class Model:
     def encode_visual_pages(self, images):
+        if ENCODE_FAILS:
+            raise RuntimeError("encoder down")
         return [numpy.ones((2, 4), dtype="float32") for _ in images], 0
     def pool_multivector_toolkit(self, late, **kwargs):
         return numpy.ones(4, dtype="float32")
@@ -1320,6 +1334,8 @@ ci.model_key = lambda: ""
 def one(spec):
     # one index() per process in production; the adapters unwrap the constructor once
     TenantLLMService.model_instance = MODEL_INSTANCE
+    c.FAILURE_MESSAGE = None
+    ENCODE_FAILS[:] = [True] if spec.get("encode_fails") else []
     INSERTS = []
     class Conn:
         def create_idx(self, *args):
@@ -1450,6 +1466,9 @@ class P2bLabTests(unittest.TestCase):
             dict(name="miss", request=copy.deepcopy(request_value),
                  served={k: v for k, v in objects.items() if k != empty_key}),
             dict(name="noregion", request=p2b_index_request(cls.no_images, no_images), served={}),
+            dict(name="skipthenencode", request=copy.deepcopy(request_value), served=dict(objects, **{empty_key: ""}),
+                 encode_fails=True),
+            dict(name="allskipped", request=copy.deepcopy(request_value), served={k: "" for k in objects}),
         ])
 
     def test_p7a_the_captionless_image_has_empty_text_where_the_dataset_flag_is_on(self):
@@ -1540,6 +1559,21 @@ assert len(empty) == 1 and len(units) == 1 and units[0]["content_with_weight"] =
         run = self.runs["miss"]
         self.assertIsNone(run["serialized"])
         self.assertEqual(run["error"][2], "gateway_refused", run["error"])
+
+    def test_p10f_lab_the_failure_text_keeps_the_skip_count_after_a_later_failure(self):
+        # Review r1 F1: the index wrapper does not overwrite the fork's count-bearing -1 text (the failure document
+        # keeps the last negative message).
+        run = self.runs["skipthenencode"]
+        self.assertIsNone(run["serialized"])
+        self.assertEqual(run["error"][:2], ["RuntimeError", "encoder down"], run["error"])
+        self.assertEqual(run["error"][3], "Vision indexing failed: 1 of 2 region images skipped: image unavailable "
+                                          "(1 without text, unretrievable); encoder down")
+
+    def test_p10f_lab_the_all_skipped_failure_text(self):
+        run = self.runs["allskipped"]
+        self.assertEqual(run["error"][3], "Vision indexing failed: 2 of 2 region images skipped: image unavailable "
+                                          "(1 without text, unretrievable); Vision RAG is enabled but no vision points "
+                                          "were generated.", run["error"])
 
     def test_p10e_the_result_is_what_go_validates(self):
         # The skip run's result, serialized by the sidecar, is the fixture Go's validateIndexResult is pinned

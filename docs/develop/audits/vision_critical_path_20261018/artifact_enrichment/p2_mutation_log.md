@@ -266,3 +266,28 @@ and `post_fix_r2.jsonl` keep the previous run.
 | `longest_empty_run` rises | rises on 14 books, max 132 → 419 (Potent Points) |
 | Psychology unchanged (44 `prec`, 2 `empty`, 2 message books) | 44, 2, 2; no book changes |
 | `found`/`stored`/`txt_bef`/`txt_aft`/`chunks`/`objects`/`inTab`/`inline` identical | identical on all 29 (also `not_stored`, `encode_fail`) |
+
+### Diff review r1 fix round (`review_p2b_diff_r1.md`, SHIP WITH FIXES)
+
+- **F1** (`canonical_index.py`): the index wrapper re-emits `Vision indexing failed: {error}` only when the recorder
+  holds no failure yet. Preconditions checked in code: `recorder.check()` runs after the text insert, so the recorder is
+  clean when the vision step starts; the TOC thread running beside it emits no negative progress
+  (`_build_toc`/`run_toc_from_text` pass only positive messages); `run_vision_sidecar`'s `except Exception` handler emits
+  its own `-1` text before re-raising, and an Exception that left without one (its `TaskCanceledException` branch)
+  still gets the wrapper's text because the guard is then false. The earlier pin
+  `FailureMessageTests.test_the_last_negative_message_wins` (P1 design P8), which asserted the wrapper's text
+  overwrote the step's own, protected the superseded behaviour: it is renamed
+  `test_the_vision_steps_own_negative_message_is_kept` and inverted. A new `test_the_last_negative_message_wins`
+  pins last-wins on `ProgressRecorder` directly, so the P1 "first message kept" mutant stays killed.
+- **F2** (`task_executor._load_region_vision_units`): `candidates` is set before the loop and `skipped` /
+  `skipped_without_text` are incremented inside `if image is None:`; the WARNING stays after the loop. Pin chosen:
+  the fork-side equivalent. In the lab, a missing object raises `SideEffectDenied`, a BaseException that bypasses both
+  handlers, so no failure text exists on that path (it still fails the range as `gateway_refused`, P10c-miss).
+  The pin therefore raises an Exception in a later loop iteration instead.
+
+| Cell | Mutation | File | Red test(s) | Output line |
+|---|---|---|---|---|
+| F1 (lab) | guard removed (wrapper always re-emits) | `canonical_index.py` | lab `P2bLabTests.test_p10f_lab_the_failure_text_keeps_the_skip_count_after_a_later_failure` (the all-skipped text pin `test_p10f_lab_the_all_skipped_failure_text` stays green: both texts are equal there) | `- Vision indexing failed: encoder down`; FAILED (failures=1) of 2 |
+| F1 (host) | guard removed | `canonical_index.py` | `FailureMessageTests.test_the_vision_steps_own_negative_message_is_kept` | `'Vision indexing failed: late' != 'vision trouble'`; 1 failed, 5 passed |
+| P8 (P1 design) | `record_failure_message` keeps the first text | `canonical.py` | `FailureMessageTests.test_the_last_negative_message_wins` | 1 failed, 5 passed |
+| F2 | counters incremented after the loop (from a list), not per skip | `task_executor.py` | `test_p10_a_later_failure_in_the_region_loop_keeps_the_earlier_skips` | `['Vision indexing failed: storage down']`; 1 failed, 7 passed |

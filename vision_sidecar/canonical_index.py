@@ -817,7 +817,10 @@ async def index(request, binary=None):
                         ctx.raw_task, binary, chunks, ctx.progress_cb, task_tenant_id=ctx.tenant_id,
                         task_dataset_id=ctx.kb_id, task_doc_id=ctx.doc_id, inserted_text_chunks=True)
                 except Exception as error:
-                    ctx.progress_cb(-1, msg=f"Vision indexing failed: {error}")
+                    # The fork's handler already reported its own -1 text (carrying the region-skip count);
+                    # the failure document keeps the last one, so report only an error the fork did not.
+                    if not recorder.failed:
+                        ctx.progress_cb(-1, msg=f"Vision indexing failed: {error}")
                     raise
                 recorder.check()
             # task_handler.py:1070-1073: awaited after the text insert and the vision step; an
