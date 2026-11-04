@@ -22,6 +22,7 @@ Per book:
 """
 import asyncio
 import json
+import os
 import resource
 import subprocess
 import sys
@@ -47,7 +48,7 @@ MIB = 1024 * 1024
 CONFIG = {"chunk_token_num": 512, "delimiter": "\n"}
 # Datasets whose EPUBs vision indexes (prod fact 2 amendment, p2b_facts.md): TCM; Psychology is off.
 VISION_DATASETS = {"415b04a62bad11f1b4cf95d41b044d0b"}
-DATASET = dict(line.split("\t")[:2] for line in open(__file__.rsplit("/", 1)[0] + "/docs.tsv").read().splitlines() if line)
+DATASET = dict(line.split("\t")[:2] for line in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "docs.tsv")).read().splitlines() if line)
 
 
 def rss_mib():
