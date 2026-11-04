@@ -524,6 +524,18 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       (RC-96).
     - The per-kind structure wipe misses W4 relation rows (no `compilation_template_kind_kwd`).
     - Candidate direction: every W5 run is a full rebuild per template under a lock.
+  - **(d-core) fixed in the fork (2026-11-04), not deployed:** fork `22bb64331`, invariant 230, design
+    `audits/prodbug_round4_20261025/design_RC12d_core.md` r3 (plan r1/r2 REVISE, r3 PROCEED WITH FIXES); code review
+    Codex gpt-6-astra r1/r2 SHIP WITH FIXES, all closed; gate EXIT=0. W5 owns the dataset rows under the KB lease
+    `structure_dataset:{kb}`: every owned pair is rebuilt or emptied via `replace_rows`, and the published set feeds
+    KB-wide compiled expansion. W2 is doc-scoped and W4 is removed; the watermark and markers are retired. Structure
+    tasks are routed to `common` with a KB anchor. Explicit trigger only. Also fixed: `api.db.VALID_PIPELINE_TASK_TYPES`
+    lacked the structure types, so every structure completion log raised. Deploy: API server first (`migrate_db`
+    adds `Knowledgebase.structure_published`), then the executors.
+  - **(e) open (operator split, 2026-11-04):** automatic trigger, coalescing, pause, lost-message recovery and
+    durable dirty state (`design_RC12d.md` D3/D4/D6 enqueue). Starts with an enumeration of the task layer's state
+    transitions, seeded with `design_RC12d.md` §9-§10. Until then, dataset rows and the published set stay as the
+    last explicit merge left them (accepted freshness regression for `dataset_merge` templates; production has none).
 - **RC-13 (verified by review, 2026-10-16; pre-existing in the fork):** dataflow rows can reach Qdrant without a dense
   vector and fail their whole insert batch with `missing_dense_vector`. `rag/flow/tokenizer/tokenizer.py:87` (fork) skips
   embedding when its text field is empty or table-tags only, while `dataflow_service.py:145` and `task_executor.py:2322`
@@ -2124,6 +2136,9 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   refuses as "already running". None has ever been queued in production. UNVERIFIED for `raptor`, `mindmap`,
   `wiki` and `skill`. **Solution:** route those types to the `common` stream (keep task type, fake-doc sentinel and a
   real doc anchor), or run typed executors; part of RC-12 (d) for the structure types.
+  - **Structure part fixed in the fork (2026-11-04, RC-12 (d-core), invariant 230, fork `22bb64331`), not
+    deployed:** the six structure types queue on `te.<prio>.common`, and their message carries `kb_id`/`tenant_id`.
+    `raptor`/`mindmap`/`wiki`/`skill` are still open.
 - **RC-97 (RC-12 (d) enumeration, code-read 2026-11-04; fork; pre-existing; extent UNVERIFIED):** dataset delete
   leaves the dataset's rows in the shared tenant text index. `_delete_datasets_sync`
   (`api/apps/services/dataset_api_service.py` ~524-570) removes documents one by one, then calls
