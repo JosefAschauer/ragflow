@@ -491,7 +491,39 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     - **Lab:** re-vendor `vectorless_rows.py`, `doc_store_replace.py`, `text_lexical.py`, `qdrant_conn.py`, the
       skill, wiki and RAPTOR writers, `chunk_api.py`, `dataset_api_service.py`, `file_commit_service.py`, plus
       `web/src/pages/dataset/compilation/utils/skill-tree.ts`.
-    - (c) stays open.
+  - **(c) fixed in the fork (2026-11-04), not deployed:** fork `9e5f56c6c`, invariant 229, design
+    `audits/prodbug_round4_20261025/design_RC12c.md`, enumeration `enum_RC12c.md`. Reviews (Codex gpt-6-astra):
+    enumeration r1 REVISE; plan r1 REVISE (all on the ownership change, split out as (d)), r2 PROCEED WITH FIXES;
+    code r1 and r2 SHIP WITH FIXES, all taken.
+    - Structure-compile entity/relation rows (`compile_kwd`) are structure-API rows. Every KGSearch leg,
+      `get_relation` and GraphRAG `del_edges` exclude `compile_kwd`.
+    - Chat, agent and SDK retrieval (`Dealer.retrieval`) exclude kg entity/relation by equality (operator decision:
+      chat too).
+    - The GraphRAG wipe (default kind list) keeps them, and the visual-graph alignment skips them.
+    - Fixed in passing: `KeyError('entity_kwd')` on a structure hit in KGSearch, which failed the chat/agent turn
+      on Qdrant (code reading); the GraphRAG wipe deleting every structure row; visual-graph refresh failing closed.
+    - Contract in `rag/utils/structure_rows.py`. On OceanBase/SeekDB it warns once per process, because it cannot
+      express the exclusion.
+    - **Production steps:** restart (API + executors); no data step (production has no structure templates).
+    - **Lab:** re-vendor `rag/utils/structure_rows.py`, `rag/nlp/search.py`, `rag/graphrag/search.py`,
+      `rag/graphrag/utils.py`, `rag/visual_graph.py`, `api/apps/services/dataset_api_service.py`. The Go KG pipeline
+      needs its own exclusion (RC-93).
+  - **(d) open (operator split, 2026-11-03):** the dataset-row ownership change.
+    - The per-parse writer W4 (`_struct_upsert_dataset_graph_json`) and the merge task W5
+      (`dataset_structure_merger`) write the same row ids. W4 is vector-less: Qdrant refuses its batch ("FAILED" in
+      progress). On ES it overwrites W5's vectored rows and stamps the KB id as provenance.
+    - Operator decision: W5 owns the rows; a W5 merge is queued where W4 ran.
+    - First, the pre-existing W5 defects must be fixed (design_RC12c §6, all verified):
+      - structure rows carry no `create_timestamp_flt`, so incremental runs skip every new row after the first
+        build; the watermark is the build end time;
+      - incremental merges drop earlier contributors' provenance;
+      - a per-kind task consumes the whole KB's deletion markers;
+      - auto and API merges are not serialized;
+      - W2's dataset-scope dedup and alias rewrite rewrite dataset rows with `scope="doc"`.
+    - The trigger must come from the actual compile selection, and structure merge tasks must reach a consumer
+      (RC-96).
+    - The per-kind structure wipe misses W4 relation rows (no `compilation_template_kind_kwd`).
+    - Candidate direction: every W5 run is a full rebuild per template under a lock.
 - **RC-13 (verified by review, 2026-10-16; pre-existing in the fork):** dataflow rows can reach Qdrant without a dense
   vector and fail their whole insert batch with `missing_dense_vector`. `rag/flow/tokenizer/tokenizer.py:87` (fork) skips
   embedding when its text field is empty or table-tags only, while `dataflow_service.py:145` and `task_executor.py:2322`
@@ -2042,6 +2074,43 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   stringifies scalar values other than `available_int` (`rag/utils/qdrant_conn.py` ~1966-1969). So `delete_skill`'s
   parent rewrite stores `depth_int` back as a string. **Solution:** keep numeric types for `_int`/`_flt` fields in
   `get_fields`, after checking its other callers.
+- **RC-91 (code-read 2026-11-03, RC-12 (c) enumeration, confirmed statically by Codex; ES; pre-existing):**
+  `ESConnection.get_fields` (`rag/utils/es_conn.py` ~664-700) reads `_source` only and never injects the hit `_score`.
+  `KGSearch._ent_info_from_` / `_relation_info_from_` then treat every ES KNN hit as `_score` 0 and drop it at the
+  0.3 threshold (`rag/graphrag/search.py` ~85), GraphRAG rows included. GraphRAG KG retrieval on ES may return
+  nothing. Production (Qdrant) is not affected. Not reproduced at runtime. **Solution:** inject `_score` in
+  `get_fields` as `_get_source` does (`common/doc_store/es_conn_base.py` ~312-318); confirm with a runtime probe.
+- **RC-92 (code-read 2026-11-03, RC-12 (c) enumeration; RAPTOR/GraphRAG input; pre-existing; operator: decide
+  separately):** `Dealer.chunk_list` deliberately keeps `compile_kwd` rows, so doc-scope structure entity/relation
+  rows (JSON payload text, vectored) are RAPTOR leaves (`raptor_service.py` ~334/366, `available_only`) and GraphRAG
+  extraction input (`index.py` ~1070). **Solution:** decide whether these builds should exclude structure rows;
+  that needs a rebuild to take effect.
+- **RC-93 (Codex enumeration review r1, 2026-11-03; lab Go; pre-existing):** the Go structure writers stamp
+  `entity_type_kwd` (`internal/ingestion/knowledge_compile/writer.go`, `component.go` ~682). The Go chat KG pipeline
+  (`internal/service/graph/pipeline.go` ~202, ~264) filters only by KG kind, so it takes structure rows as KG
+  evidence. Fork production runs no Go server. **Solution:** the same `compile_kwd` exclusion on the Go KG legs (lab
+  parity with invariant 229).
+- **RC-94 (RC-12 (c) design, 2026-11-03; Infinity/OceanBase; recorded limitation):** Infinity drops the
+  `Dealer.retrieval` equality exclusion (its adapter logs every drop); the KG-leg and wipe exclusions work there.
+  OceanBase/SeekDB cannot express any of them: `compile_kwd` is not a column, and `must_not` equality is ignored.
+  The GraphRAG wipe there still deletes structure rows; invariant 229 warns once per process. **Solution:** adapter
+  work (a `compile_kwd` column on OceanBase; NULL-safe equality negation on Infinity), if those engines matter.
+- **RC-95 (RC-12 (c) harness check, 2026-11-04; tests; pre-existing):** these test files fail when run alone, with
+  identical results on a HEAD copy:
+  `test/testcases/test_web_api/test_agent_app/test_agents_webhook_unit.py` (17),
+  `test_connector_app/test_connector_routes_unit.py` (7), `test_user_app/test_user_app_unit.py` (3),
+  `restful_api/test_user_tenant_routes_unit.py` (2),
+  `test_http_api/test_file_management_within_dataset/test_doc_sdk_routes_unit.py` (10), all with `--noconftest`;
+  `test/unit_test/rag/prompts/test_vision_figure_prompt.py` (4), `test_generator_message_fit_in.py` (5);
+  `test/unit_test/rag/app/test_gaussdb_table_chunk_column_roles.py` (3 errors). Not in the rebase gate.
+  **Solution:** triage per file (stub drift is the usual cause).
+- **RC-96 (code-read + read-only process/MySQL check 2026-11-03; fork; latent):** `queue_raptor_o_graphrag_tasks`
+  queues to `te.<prio>.<task type>` (`document_service.py` ~2271), and executors consume only their own `-t` type.
+  Production runs `common`, `graphrag` and `visual_graph` executors only. A structure merge task (`structure_graph`,
+  `structure`, ...) queued by `run_index` therefore has no consumer. It stays at progress 0, and `run_index` then
+  refuses as "already running". None has ever been queued in production. UNVERIFIED for `raptor`, `mindmap`,
+  `wiki` and `skill`. **Solution:** route those types to the `common` stream (keep task type, fake-doc sentinel and a
+  real doc anchor), or run typed executors; part of RC-12 (d) for the structure types.
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
