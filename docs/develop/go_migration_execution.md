@@ -359,6 +359,18 @@ and P5 step 4.
 - **Register sweep.** No production entry: lab harness and script only.
 - **Next:** P4 (cloud egress, operator OK, at most 10 paid calls).
 
+**P4 (A2 cloud on a throwaway) passed 2026-11-04, 3 real provider calls** (`artifact_enrichment/p4_a2/results.md`,
+runbook `p4_a2_cloud.md`; codex gpt-6-astra r1 DO NOT SHIP (paid calls could start before the probes; no auto-off)
+→ fixed, r2 SHIP WITH FIXES → applied; operator accepted the HTTP-retry residual). Ingestor-only cloud path through
+`chat-cloud-egress` (172.31.250.2 → `openrouter.ai:443`), gated with cap 0 and L14 probes (29 ports derived from
+`docker ps`, 0 unexpected), then cap 10: the same row re-ran, done in ~70 s, stamped, 3 decisions (merge 2, split 1),
+36 groups, stub tripwire 0. Revert checklist complete (config, ingestor hash = compose, forwarder and networks
+removed, probes with the cloud host blocked); throwaway and token deleted.
+- **Gaps:** tokens per call and HTTP attempts per call are not observable on this path; the operator reads the billed
+  count on the OpenRouter activity page (22:18–22:20 UTC).
+- **Register sweep.** No production entry: lab procedure only.
+- **Next:** P5 (TCM switch and re-parse, operator go), after the re-vendor round (prod session list).
+
 **Artifact enrichment acceptance A1 run 2026-11-02, all checks passed but one** (`audits/vision_critical_path_20261018/artifact_enrichment/
 acceptance/acceptance.md`, script and evidence beside it; throwaway datasets and token deleted). Docling, chunk size 0,
 explicit OCR language, 24-page TCM PDF excerpt + one TCM EPUB: rows, stamps, 34 groups with 108 members exactly as

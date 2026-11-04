@@ -1,0 +1,2 @@
+75:  # TOC chat model (L28): the local stub, never the cloud endpoint (chat_model: cloud needs an explicit
+77:  chat_model: cloud
