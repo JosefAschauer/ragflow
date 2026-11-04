@@ -1,0 +1,16 @@
+# P4 only (../p4_a2_cloud.md): the ingestor's cloud chat path for one run, applied with
+#   docker compose -f docker/compose.go-app.yml -f <this> up -d --force-recreate --no-deps ingestor
+# and removed by recreating the ingestor from docker/compose.go-app.yml alone. Procedure: docker/compose.go-egress.yml
+# profile cloud-chat (forwarder chat-cloud-egress at 172.31.250.2, L28).
+services:
+  ingestor:
+    networks:
+      cloud-chat: {}
+    extra_hosts:
+      - "openrouter.ai:172.31.250.2"
+    volumes:
+      - {type: bind, source: /home/jo/rf/config_go/secrets/chat-model-api-key, target: /run/secrets/chat-model-api-key, read_only: true, bind: {create_host_path: false}}
+networks:
+  cloud-chat:
+    name: ragflow-go-lab_cloud-chat
+    external: true
