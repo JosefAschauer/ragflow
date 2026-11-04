@@ -2137,6 +2137,12 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   stop-parsing clears this state is not checked. Record: fork `design_RC12d.md` §10 #4. **Solution:** on either
   error exit, roll the stamp back to the pre-call run/progress (or to FAIL with the error message) so that a retry
   is accepted; pin both exits.
+- **RC-100 (RC-12 (d-core) plan review r3, code-read 2026-11-04; fork; pre-existing; latent):** after a compilation
+  template changes kind, the dataset structure API (`get_dataset_structure`, `api/apps/services/dataset_api_service.py`)
+  selects buckets by the rows' stamped kind (~2625-2631), but labels normal-mode metadata with the template's current
+  kind (~2580-2586, ~2775). Rows still stamped with the old kind can be shown under the new kind's label when the old
+  kind is requested. Record: fork `design_RC12d_core.md` §10. **Solution:** label buckets with the stamped row kind
+  everywhere; RC-12 (d-core)'s whole-pair rebuild removes the old-kind dataset rows once the new kind's build runs.
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
