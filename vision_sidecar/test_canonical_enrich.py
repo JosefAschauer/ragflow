@@ -611,18 +611,21 @@ class FakeBundle:
 
 
 def fake_original(answers):
-    """A `_adjudicate_candidate` stand-in in the fork's shape: a scripted `abstain`/`no_crop` is decided before the
-    chat call, a scripted `unreadable` is the pre-call `error`; any other candidate calls `bundle.async_chat`, an `**ERROR**` reply is `error`, else the scripted
-    decision. `calls` records the candidates the stand-in saw."""
+    """A `_adjudicate_candidate` stand-in in the fork's shape (inv-212, six arguments): a scripted
+    `abstain`/`no_crop` is decided before the chat call, a scripted `unreadable` is the pre-call `error`; any other
+    candidate asks `take_call` (False: `error` without a call), then calls `bundle.async_chat`, an `**ERROR**` reply
+    is `error`, else the scripted decision. `calls` records the candidates the stand-in saw."""
     calls = []
 
-    async def original(cand, bundle, system_prompt, storage_get, crop_exists=None):
+    async def original(cand, bundle, system_prompt, storage_get, crop_exists=None, take_call=None):
         calls.append(cand["member_ids"])
         decision = answers[len(calls) - 1]
         if decision[0] == "unreadable":
             return "error", None  # an existing crop that cannot be read: an error before the call
         if decision[0] in PRE_CALL:
             return decision
+        if take_call is not None and not take_call():
+            return "error", None
         raw = await bundle.async_chat(system_prompt, [], {}, images=[])
         if raw.startswith("**ERROR**"):
             return "error", None
@@ -636,15 +639,33 @@ def candidates(n):
 
 
 def run_wrapper(cap, answers, count, fail=()):
+    """The wrapper driven as the fork's `adjudicate_abstain_candidates` loop drives `_adjudicate_candidate`: its
+    `_take_call` (cap unset: unbounded, counts) as the sixth argument, no further call after the first `error`."""
     stats = ce.VLMStats(cap=cap)
     original, _ = fake_original(answers)
-    wrapped = ce.bounded_adjudicator(original, stats, "**ERROR**")
+    wrapped = ce.bounded_adjudicator(original, stats)
     bundle = FakeBundle(fail)
+    fork_calls = []
+
+    def fork_take_call():
+        fork_calls.append(1)
+        return True
 
     async def drive():
-        return [await wrapped(cand, bundle, "prompt", None, None) for cand in candidates(count)]
+        out, stopped = [], False
+        for cand in candidates(count):
+            if stopped:
+                out.append(("error", None))
+                continue
+            decision = await wrapped(cand, bundle, "prompt", None, None, fork_take_call)
+            stopped = decision[0] == "error"
+            out.append(decision)
+        return out
 
-    return asyncio.run(drive()), bundle, stats
+    decisions = asyncio.run(drive())
+    if len(fork_calls) != bundle.calls:
+        raise AssertionError("the fork's take_call was asked %d times for %d calls" % (len(fork_calls), bundle.calls))
+    return decisions, bundle, stats
 
 
 class BoundedAdjudicatorTests(unittest.TestCase):
@@ -681,10 +702,22 @@ class BoundedAdjudicatorTests(unittest.TestCase):
         self.assertEqual((bundle.calls, stats.calls, stats.errors, stats.stopped_at_cap), (0, 0, 1, False))
 
     def test_wrapper_keeps_the_forks_signature(self):
+        # RC-46/47 (r36): the fork calls `_adjudicate_candidate` with six positional arguments (take_call last).
         import inspect
-        wrapped = ce.bounded_adjudicator(fake_original([])[0], ce.VLMStats(cap=1), "**ERROR**")
-        self.assertEqual(list(inspect.signature(wrapped).parameters), ["cand", "bundle", "system_prompt", "storage_get", "crop_exists"])
+        wrapped = ce.bounded_adjudicator(fake_original([])[0], ce.VLMStats(cap=1))
+        self.assertEqual(list(inspect.signature(wrapped).parameters),
+                         ["cand", "bundle", "system_prompt", "storage_get", "crop_exists", "take_call"])
         self.assertTrue(inspect.iscoroutinefunction(wrapped))
+
+    def test_the_forks_own_bound_refuses_without_a_lab_error(self):
+        # A fork bound that refuses (ARTIFACT_ENRICHMENT_VLM_CALL_CAP set) is no error and no lab call.
+        stats = ce.VLMStats(cap=5)
+        original, _ = fake_original([("merge", ["a", "b"])])
+        bundle = FakeBundle()
+        decision = asyncio.run(ce.bounded_adjudicator(original, stats)(candidates(1)[0], bundle, "p", None, None,
+                                                                        lambda: False))
+        self.assertEqual((decision[0], bundle.calls, stats.calls, stats.errors, stats.stopped_at_cap),
+                         ("error", 0, 0, 0, False))
 
 
 class StorageTests(unittest.TestCase):
@@ -1172,22 +1205,6 @@ def seed_decisions(spec, conn, request):
     return len(cands)
 
 
-def control_max_calls(spec, conn, request):
-    # P44 (control, not a pin): the same candidates through the fork's own max_calls cap, with the original
-    # adjudicator and this run's store and storage: the fork finishes (no ResidualVlmLaneError) and would stamp.
-    ordered = loaded_rows(conn, request)
-    groups, _ = ae.discover_artifact_groups(ordered, "doc")
-    grouped = {m for g in groups for m in g["member_ids"]}
-    cands = ae.discover_abstain_candidates(ordered, "doc", grouped)
-    try:
-        merges = asyncio.run(ae.adjudicate_abstain_candidates(
-            candidates=cands, tenant_id="tenant", kb_id="kb", model_id=spec["request"]["task"]["kb_parser_config"]["artifact_enrichment_vlm_model"],
-            language="English", max_calls=spec["max_calls"], doc_id="doc", parse_generation=request["parse_generation"]))
-        return {"merges": len(merges), "candidates": len(cands), "error": None}
-    except BaseException as caught:
-        return {"merges": None, "candidates": len(cands), "error": [type(caught).__name__, str(caught)]}
-
-
 def stub_control(method, name, payload=None):
     # The harness chat stub scopes a run by its control route, not by path: begin before the spec, end after it.
     import urllib.request
@@ -1220,17 +1237,6 @@ def one(spec):
     extra = {}
     if spec.get("seed_decisions"):
         extra["seeded_candidates"] = seed_decisions(spec, conn, parsed)
-    if spec.get("max_calls"):
-        # The control uses the real store/storage through the mode's own installers: run the installers by
-        # entering enrich() in dry-run first is not the shape; install directly instead.
-        gateway = ce.EnrichGateway(request["gateway_url"])
-        ci.install_adapters(parsed, gateway)
-        ci.set_engine_settings(settings, parsed["settings"]["qdrant"])
-        settings.docStoreConn = conn
-        run = ce.EnrichRun(parsed, gateway)
-        run.install(modules, ae, tms, vision_rag, settings, DocumentService)
-        ae._adjudicate_candidate = ORIGINALS[(id(ae), "_adjudicate_candidate")]
-        return {"name": spec["name"], "control": control_max_calls(spec, conn, parsed), "log": LOG}
     error = None
     outcome = None
     started = time.time()
@@ -1314,7 +1320,7 @@ class LabEnrichTests(unittest.TestCase):
         off_slot["task"]["kb_parser_config"].pop("enable_vision_rag")
         lane_missing = enrich_request(vlm=False)
         lane_missing["task"]["kb_parser_config"]["artifact_enrichment_vlm_model"] = VLM_REF
-        scripts = {name: merge_all for name in ("happy", "lease_lost", "abandon_before_gc", "cap3", "reuse", "control", "stamped0", "vision_lane",
+        scripts = {name: merge_all for name in ("happy", "lease_lost", "abandon_before_gc", "cap3", "reuse", "stamped0", "vision_lane",
                                                 "unresolvable", "unresolvable_none", "cap0")}
         scripts["error2"] = error_on_second
         cls.chat = FakeChat(scripts)
@@ -1326,7 +1332,6 @@ class LabEnrichTests(unittest.TestCase):
             spec("cap3", with_chunks(enrich_request(cap=3), rows)),
             spec("error2", with_chunks(enrich_request(), rows)),
             spec("reuse", with_chunks(enrich_request(), rows), seed_decisions={"0": ["merge", "members"], "1": ["split", None]}),
-            spec("control", with_chunks(enrich_request(), rows), max_calls=3),
             spec("dry_run", with_chunks(enrich_request(dry_run=True), rows), extra_points=stale),
             spec("epub", with_chunks(enrich_request(vlm=False, chunks=no_ordinals), no_ordinals), extra_points=stale),
             spec("vision", with_chunks(vision_req, tables), vision_collection=True, vision_points=vision_points(tables)),
@@ -1458,13 +1463,6 @@ class LabEnrichTests(unittest.TestCase):
         # The seeded split is not a merge: four VLM groups, five groups in all.
         self.assertEqual((out["stats"]["vlm_groups"], out["stats"]["groups"]), (4, 5))
         self.assertEqual(len(log["decision_put"]), 3)
-
-    def test_control_the_forks_max_calls_truncates_silently(self):
-        # P44 (control, not a pin): the fork's own cap abstains on overflow and finishes the lane, so the handler
-        # would stamp a version over two unasked candidates. The wrapper replaces that.
-        run = self.runs["control"]
-        self.assertEqual(run["control"], {"merges": 3, "candidates": 5, "error": None})
-        self.assertEqual(len(self.chat.of("control")), 3)
 
     def test_dry_run_discovers_without_the_handler_a_model_or_a_write(self):
         # P45, P53
@@ -1740,7 +1738,7 @@ for case in json.loads(ARGS[2]):
     readable = {tuple(p) for p in case["readable"]}
     settings.STORAGE_IMPL = Storage(readable, readable | {tuple(p) for p in case.get("existing", [])})
     ae._resolve_adjudication_bundle = lambda tenant_id, model_id, language, _bundle=bundle: (_bundle, "prompt")
-    ae._adjudicate_candidate = ce.bounded_adjudicator(ORIGINAL, stats, ERROR_PREFIX)
+    ae._adjudicate_candidate = ce.bounded_adjudicator(ORIGINAL, stats)
     raised, merges = None, set()
     try:
         merges = asyncio.run(ae.adjudicate_abstain_candidates(candidates=case["candidates"], tenant_id="tenant", kb_id="kb", model_id="vlm-1"))
@@ -1787,6 +1785,8 @@ class LabCallCapTests(unittest.TestCase):
                  existing=readable("u1")),
             # C2: cap 2 reached on real calls, two more candidates.
             dict(name="c2", cap=2, candidates=[adj_candidate(f"r{i}") for i in range(4)], readable=readable("r0", "r1", "r2", "r3")),
+            # C0 (RC-46/47, r36): the lab's cap 0 makes no call (the fork's 0 would be unbounded).
+            dict(name="c0", cap=0, candidates=[adj_candidate(f"z{i}") for i in range(2)], readable=readable("z0", "z1")),
             # C3: the first real call fails.
             dict(name="c3", cap=10, candidates=[adj_candidate(f"e{i}") for i in range(3)], readable=readable("e0", "e1", "e2"),
                  fail=["e0-0"]),
@@ -1821,6 +1821,13 @@ class LabCallCapTests(unittest.TestCase):
         self.assertEqual(run["bundle_calls"], [["r0-0", "r0-1"], ["r1-0", "r1-1"]])
         self.assertEqual((run["report"]["calls"], run["report"]["errors"], run["report"]["stopped_at_cap"]), (2, 0, True))
         self.assertEqual((run["raised"], run["merges"]), ("ResidualVlmLaneError", [["r0-0", "r0-1"], ["r1-0", "r1-1"]]))
+
+    def test_cap_zero_makes_no_call(self):
+        # C0: no call, no error, stopped_at_cap; the lane fails and is not stamped (Go: lane capped).
+        run = self.results["c0"]
+        self.assertEqual(run["bundle_calls"], [])
+        self.assertEqual((run["report"]["calls"], run["report"]["errors"], run["report"]["stopped_at_cap"]), (0, 0, True))
+        self.assertEqual((run["raised"], run["merges"]), ("ResidualVlmLaneError", []))
 
     def test_the_first_real_error_stops_the_lane(self):
         # C3: one failed call, nothing more is asked (Go: lane error).

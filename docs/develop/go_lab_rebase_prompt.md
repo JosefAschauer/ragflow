@@ -996,6 +996,13 @@ canvas. Progress counts two steps per range (canonical, index).
   `TestEnrichmentParseCreateNeverRearms`, `TestEnrichmentMarkerLeavesAFailedRow`, and the sidecar's
   `test_canonical_enrich.py::LabCallCapTests` (the call cap over the real vendored lane); the full map is
   `artifact_enrichment/s6_mutation_log.md`.
+- RC-46/47 (r36, fork inv-212): the fork's `_adjudicate_candidate(cand, bundle, system_prompt, storage_get,
+  crop_exists=None, take_call=None)` is called with six positional arguments and the fork stops its lane after the
+  first error and at `ARTIFACT_ENRICHMENT_VLM_CALL_CAP` (0 = unbounded, unset in the lab). Keep the reduced
+  `canonical_enrich.bounded_adjudicator(original, stats)`: it passes the fork a `lab_take_call` (lab cap, 0 = no
+  call, `stopped_at_cap`; then the fork's own bound) and counts errors only when the call was not refused. Do not
+  remove it (the lab's cap 0 differs from the fork's, and the result needs `calls`/`stopped_at_cap`). Pins:
+  `BoundedAdjudicatorTests` (six-argument signature, the fork's own refusal) and `LabCallCapTests` C0-C3.
 - Re-vendor checklist (S6 r1 F8): markers are written by config changes only, so a re-vendor that bumps a vendored
   enrichment-version constant (`ARTIFACT_ENRICHMENT_*_VERSION`) needs a re-parse or a dataset enrichment-key round-trip
   of the affected documents; the fork's settle re-sweep would re-enrich them by itself.

@@ -451,7 +451,6 @@ class VLMStats:
         self.reused = 0
         self.candidates = 0
         self.stopped_at_cap = False
-        self.stopped = False
         self._lock = threading.Lock()
 
     def report(self):
@@ -491,44 +490,38 @@ def decision_store_class(gateway, request, stats):
     return GatewayDecisionStore
 
 
-def bounded_adjudicator(original, stats, error_prefix):
-    """`artifact_enrichment._adjudicate_candidate` under the per-run call cap and stop-on-error (design Q6, S6 §4).
-    The cap counts real model calls only: each candidate gets a fresh proxy of `bundle` whose `async_chat` counts
-    the call, or, once `calls == cap`, sets `stopped_at_cap` and answers an `error_prefix` reply without a call (a
-    reply, not an exception: the fork turns either into `error`). A candidate the fork decides before its chat call
-    (`abstain` for < 2 members, `no_crop`, `error` for an unreadable crop) spends nothing. An `error` decision counts
-    as an error and stops the lane only when the proxy did not block it, so a capped lane reports `errors == 0`
-    (Go classifies errors before the cap). After a stop every further candidate is `("error", None)` without a
-    call. `error` is never stored, so the fork raises ResidualVlmLaneError at the end and does not stamp. A cache
-    hit never reaches this wrapper (store.get precedes it, :1178)."""
+def bounded_adjudicator(original, stats):
+    """`artifact_enrichment._adjudicate_candidate` under the lab's per-run call cap (design Q6, S6 §4; RC-46/47 r36).
+    The fork asks its `take_call` right before the model call (inv-212) and stops its lane after the first `error`
+    and at its own cap (`ARTIFACT_ENRICHMENT_VLM_CALL_CAP`, unset in the lab: unbounded). The wrapper passes the
+    fork a `lab_take_call` that refuses once `calls == cap` (the lab's cap; 0 = no call, `stopped_at_cap` set),
+    otherwise asks the fork's own bound and counts the call. A candidate the fork decides before its call (`abstain`
+    for < 2 members, `no_crop`, `error` for an unreadable crop) spends nothing. An `error` counts as an error only when
+    the call was not refused, so a capped lane reports `errors == 0` (Go classifies errors before the cap). `error` is
+    never stored, so the fork raises ResidualVlmLaneError at the end and does not stamp. A cache hit never reaches
+    this wrapper (the fork's store.get precedes it)."""
 
-    class BundleProxy:
-        def __init__(self, bundle):
-            self.bundle = bundle
-            self.blocked = False
+    async def adjudicate(cand, bundle, system_prompt, storage_get, crop_exists=None, take_call=None):
+        refused = False
 
-        async def async_chat(self, *args, **kwargs):
+        def lab_take_call():
+            nonlocal refused
             with stats._lock:
                 if stats.calls >= stats.cap:
-                    stats.stopped = True
                     stats.stopped_at_cap = True
-                    self.blocked = True
-                else:
-                    stats.calls += 1
-            if self.blocked:
-                return error_prefix + ": the run's VLM call cap is reached"
-            return await self.bundle.async_chat(*args, **kwargs)
+                    refused = True
+                    return False
+            if take_call is not None and not take_call():
+                refused = True
+                return False
+            with stats._lock:
+                stats.calls += 1
+            return True
 
-    async def adjudicate(cand, bundle, system_prompt, storage_get, crop_exists=None):
-        with stats._lock:
-            if stats.stopped:
-                return "error", None
-        proxy = BundleProxy(bundle)
-        decision, ids = await original(cand, proxy, system_prompt, storage_get, crop_exists)
-        if decision == "error" and not proxy.blocked:
+        decision, ids = await original(cand, bundle, system_prompt, storage_get, crop_exists, lab_take_call)
+        if decision == "error" and not refused:
             with stats._lock:
                 stats.errors += 1
-                stats.stopped = True
         return decision, ids
 
     return adjudicate
@@ -667,8 +660,7 @@ class EnrichRun:
         task_handler.get_tenant_default_model_by_type = tenant_default
         tenant_model_service.get_model_config_by_id = vlm_lookup(self.request)
         artifact_enrichment._DecisionStore = decision_store_class(self.gateway, self.request, self.vlm)
-        artifact_enrichment._adjudicate_candidate = bounded_adjudicator(artifact_enrichment._adjudicate_candidate, self.vlm,
-                                                                        importlib.import_module("rag.llm.chat_model").ERROR_PREFIX)
+        artifact_enrichment._adjudicate_candidate = bounded_adjudicator(artifact_enrichment._adjudicate_candidate, self.vlm)
         settings.STORAGE_IMPL = self.storage
         self.counters.install(task_handler, artifact_enrichment, self.vlm)
 
