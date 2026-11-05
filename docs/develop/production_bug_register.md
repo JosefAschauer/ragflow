@@ -2366,9 +2366,10 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - **Solution direction:** call the ownership detach from the re-parse purge as well. Pin: after a re-parse no row
     in the main index names the document through any owner field except rows written by the new parse. Lab: the
     same in `PurgeDocument`, in the D25 visual-graph slice.
-  - **Reach (prod session, fork code read 2026-11-05):** `_delete_document_indexes_for_reparse`
-    (`document_api.py:88-103`: text delete by `doc_id`, `delete_vision_points_by_doc_id`, `delete_document_metadata`)
-    has 5 callers, all in scope: `chunk_api.py:369`, `:426`, `document_api.py:1671`, `:1797`, `:1939`. The detach's
+  - **Reach (prod session, fork code read 2026-11-05; corrected by lab review r2 N3):** two helpers of the same
+    name. `document_api.py:88-103` (text delete by `doc_id`, `delete_vision_points_by_doc_id`,
+    `delete_document_metadata`; callers `:1671`, `:1797`, `:1939`) and `chunk_api.py:263-272` (text and vision only,
+    no metadata delete; callers `:369`, `:426`). All 5 callers are in scope. The detach's
     only caller is `_purge_document_chunks` (`document_service.py:1597`). Pin base: `test_document_service_purge.py:178`
     (covers the detach's provenance fields), extended to the re-parse path.
   - **Production status:** open (confirmed in fork code by the prod session; fix waits for the operator).
@@ -2382,6 +2383,19 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - **Solution direction:** a durable "graph due" flag per dataset (set on every settle that changes the dataset's
     documents, including a purge under D27). The flag is cleared only by a build that started after it was set; it
     is re-checked when a build ends. Pin: a document settling during an in-flight build leads to a second build.
+  - **Production status:** open.
+- **RC-114 (lab VG enumeration review r2 N1, 2026-11-05; fork; pre-existing; code reading, not run):** a visual-graph
+  build can write back rows for a document that was purged during the build.
+  - `rag/visual_graph.py` ~2195-2205 computes and embeds the rows outside the `_kb_build_lock` lease, by design
+  (hours). Only the delete and insert window holds the lease. No purge path takes `visual_graph_build:{kb}`.
+  - Sequence: a build reads document A, A is purged and its ownership detached (delete or failed parse), then the
+    build deletes the graph and inserts rows that name A again. A later build repairs a deleted document's rows (under
+    RC-113's due flag). After a dataset delete nothing rebuilds, so the rows stay as orphans. After a re-parse, rows
+    point at dead chunk ids until the next build.
+  - **Solution direction:** a publication fence. Before the write window, the build checks that no document of its
+    snapshot was purged since the snapshot (a per-dataset purge epoch read at snapshot time and compared under the
+    lease). Otherwise it drops the snapshot and stays due. Pin: purge during compute, then no row names the purged
+    document.
   - **Production status:** open.
 
 Checked and not registered (2026-11-01):
