@@ -2342,6 +2342,16 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   windows absorb the overflow (`dialog_service.py:2760-2790`). No such stop exists.
   - **Solution direction:** correct invariant 20's text to the code's behaviour (planned in the invariant 231
     implementation commit), or restore the stop by decision.
+- **RC-111 (fork RC-31 evidence-unit RFC r3 review M11, 2026-11-05; fork, and the lab wherever it vendors
+  follow-up planning; pre-existing; code reading, not run):** the follow-up planner prompt receives the prior turn's
+  whole evidence ledger, record text included, with no budget.
+  - `_planner_prior_turn_summary` copies `evidence_ledger` whole (`follow_up.py:725-727`). Each record's `to_dict`
+    carries its full `text` (`follow_up.py:257`). The planner template serialises the whole object
+    (`rag/prompts/generator.py:1135`, `json.dumps(prior_turn_state, ...)`).
+  - That path bypasses `_compact_conversation_context`, so a long prior selection can inflate the planner prompt.
+    Whether the ledger text is bounded where the ledger is written is **UNVERIFIED**.
+  - **Solution direction:** a budgeted prompt view of the ledger (identity metadata plus a text projection), kept
+    apart from the canonical ledger. The evidence-unit RFC §4.6 needs the same view.
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
