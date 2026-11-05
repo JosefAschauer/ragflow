@@ -19,6 +19,7 @@ gaps and another round. The fixes are listed in §6, which overrides §1 to §3 
 
 **v5** (after review r4, NEEDS FIXES): §8, overrides §7. **v6** (after review r5, NEEDS FIXES): §9, unreviewed,
 overrides §8.
+**v7** (operator choice A after review r6): §10 replaces the purge-lock rule with the token fence; unreviewed.
 
 For D25 and D27 (`decisions.md:92,94`). Input: enumeration v2 (`vg_followup_enumeration.md`, e6af8cc86), accepted by
 the operator on 2026-11-05 with review r2's recorded gaps N2, N4 and N5 (`review_vg_enumeration_r2.md`). Requirements
@@ -348,6 +349,70 @@ made progress (it needs a concurrent link). The §4 runtime items and the pre-ex
 findings 1 and 2 (`file_delete.go:108-110`, `lease.go:38`, `validate/route.go:57`). This is the third failed
 fix-review cycle on the purge-lock rule (r4, r5, r6), so the design stops here for an operator decision on the
 approach (handover R67 status).
+
+## 10. v7: purges are fenced by the token, not by a purge lock (operator choice A, 2026-11-05; unreviewed)
+
+The operator chose to replace the purge-lock rule after three failed fix-review cycles on it (r4, r5, r6). **§10
+replaces** V5's "Purge lock" and "Build snapshot" bullets, R3-4 (§7), §8 rows 1-2 and the §8 wait rule, and all of §9
+except rows 7 and 8, which stay, amended below. Precedence: §10 > §9 > §8 > §7 > §6 > §1-§3.
+
+**Why the purge lock existed** (re-read in V5, V6, R2-3): (1) a build snapshot must not fall inside a purge (r1
+M2); (2) the D27 detach is a read-modify-write of shared owner lists, so two purges of one dataset can lose an update
+(r1 F1). Neither needs a lock that every writer takes at guard acquisition.
+
+**(1) Snapshot vs purge: the purge-open row under the fence lock.**
+- `PurgeDocument` writes, in one transaction under the fence lock `forkvg_fence_<kb>` and **before its first engine
+  delete**: the token bump (marker upsert, new revision and token) and the purge-open row (R2-3). Object removal may
+  come before it (images are not build inputs).
+- The gate takes the snapshot under the same fence lock: no purge-open row in the dataset, then read the token and
+  `snapshot_ms`, then write the build row. Otherwise it stays DUE and logs the open purge.
+- The purge's success transaction deletes the purge-open row after its last delete (as today). No second bump.
+- Cases. Snapshot before a purge's bump: the token moves, so every later build mutation and the publication are
+  refused (V5 fence, unchanged), and mutations before the bump landed before the detach scrolls. Snapshot after the
+  bump: the purge-open row exists until all of that purge's deletes are done, so no snapshot falls inside it. A failed
+  purge keeps its row, so builds stay blocked until the sweep re-runs it (R3-6, unchanged).
+
+**(2) Detach vs detach: a short detach mutex.** `forkvg_detach_<kb>` (Kvrocks, renewed lease) is held only around the
+D27 detach of one document inside `PurgeDocument` (V6), taken after the purge-open write, released before the ledger
+transaction. Nothing else is held or taken inside it, so it adds no lock-order edge. Its wait is bounded by the
+caller's context, as every other purge step is. A timeout fails that purge like any other step failure: the
+purge-open row stays, the sweep re-runs it, builds of the dataset stay blocked meanwhile. The build never takes it:
+its mutations are fenced by the token (a detach runs after the bump, so build writes to the same rows are refused).
+
+**What goes away.** No purge lock at guard acquisition, no lock order across datasets, no wait classes, no
+`ErrDatasetPurgeBusy`, no 409 contract, no request-level guards added for this slice, no `convertFiles` or syncer
+changes, no `HoldPurgeLock`. Guards keep their current behaviour (`purge.go:231-320`). r6 findings 1, 2, 3, 5, 6, 7
+and 9 have nothing left to apply to. A purge that fails part-way through a multi-document request is the recorded
+pre-existing gap "partial deletes", now for every failure reason.
+
+**Kept and amended.**
+- §8 row 4 / §9 row 7: the purge-open predicate in `forkPurgeCandidates` is an **OR branch** next to the existing
+  FAILED/STOPPED ledger condition, not ANDed into its join (r6 finding 8), and the recheck under the run lease uses
+  the same function.
+- §9 row 8: arm-time counting **replaces** counting at the terminal write (no double count), and it does not count
+  an attempt that ended "contended" or "superseded" (V4; r6 finding 4). The `ended` column takes `shutdown`,
+  `contended`, `superseded`, `failed`, `success`; arm counts retry + 1 only when it is empty (crash, lost lease, stale
+  reclaim) or `failed`, and clears it.
+- §8 row 3, row 5 (the `CollectionLock` wait/hold split) and Notes R3-2: unchanged.
+
+**Pins replacing P11, P25 and the §8/§9 P25 cells.**
+- P11: a purge-open row in the dataset ⇒ the gate takes no snapshot and logs it; after the purge succeeds ⇒ snapshot.
+- P25a: snapshot, then a purge bumps the token ⇒ the build's next mutation and its publication are refused, and the
+  graph holds no row owned only by the purged document.
+- P25b: two purges of one dataset, documents A and B sharing a vg1 row, run concurrently ⇒ the row loses both owners
+  (deleted when none remain). Mutation check: without the detach mutex the pin fails (scripted interleaving).
+- P25c: the detach mutex is held past the caller's deadline ⇒ the purge fails, the purge-open row stays, a sweep then
+  completes it and the row is gone.
+- P25d: the fence lock is held by a build mutation ⇒ the purge's bump waits for it (at most the 90 s forward
+  deadline, within `WriteTimeout` 180 s; the 2 min TTL if the holder died), then proceeds.
+- P21: 3 graceful restarts ⇒ not exhausted; a crash ⇒ retry + 1 once; a "contended" end ⇒ no retry; a failed attempt
+  ⇒ retry + 1 once (not twice).
+
+**Remaining risk.** Regressions if v7 is wrong: the fence-lock bump plus purge-open write, the snapshot rule and the
+detach mutex. The two §4 runtime items are unchanged (a timed-out Qdrant write landing after `verify 0`; the ≤ 1 h
+`CollectionLock`). The fence lock is now on every purge's path (a few ms per purge, contended only by build
+mutations). Pre-existing, recorded: partial multi-document deletes, R3-1, RC-116, RC-117, N2/N4/N5, the 5-min
+`cleanupCtx`.
 
 ### Operator answers to §5 (2026-11-05)
 
