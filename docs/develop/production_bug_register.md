@@ -2366,7 +2366,12 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - **Solution direction:** call the ownership detach from the re-parse purge as well. Pin: after a re-parse no row
     in the main index names the document through any owner field except rows written by the new parse. Lab: the
     same in `PurgeDocument`, in the D25 visual-graph slice.
-  - **Production status:** open.
+  - **Reach (prod session, fork code read 2026-11-05):** `_delete_document_indexes_for_reparse`
+    (`document_api.py:88-103`: text delete by `doc_id`, `delete_vision_points_by_doc_id`, `delete_document_metadata`)
+    has 5 callers, all in scope: `chunk_api.py:369`, `:426`, `document_api.py:1671`, `:1797`, `:1939`. The detach's
+    only caller is `_purge_document_chunks` (`document_service.py:1597`). Pin base: `test_document_service_purge.py:178`
+    (covers the detach's provenance fields), extended to the re-parse path.
+  - **Production status:** open (confirmed in fork code by the prod session; fix waits for the operator).
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
