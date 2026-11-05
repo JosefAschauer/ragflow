@@ -2352,6 +2352,21 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     Whether the ledger text is bounded where the ledger is written is **UNVERIFIED**.
   - **Solution direction:** a budgeted prompt view of the ledger (identity metadata plus a text projection), kept
     apart from the canonical ledger. The evidence-unit RFC §4.6 needs the same view.
+- **RC-112 (lab P5 2026-11-05; fork and lab; pre-existing; code reading plus lab data):** a re-parse leaves the
+  document's derived rows (visual graph, and every row that names the document only through `source_id`,
+  `source_doc_ids` or `doc_ids_kwd`) in the main index, pointing at chunks that no longer exist.
+  - Fork: the re-parse purge deletes `{"doc_id": doc_id}` only (`api/apps/restful_apis/document_api.py:88-95`).
+    Only document delete and the failed-parse purge call `detach_document_qdrant_ownership`
+    (`document_service.py:951`, through `_purge_document_chunks` `:1587`, callers `:759` and `:1770`).
+  - Lab: `PurgeDocument` deletes text rows by `doc_id` only (`internal/ingestion/forkrun/purge.go:108`). All 314,126
+    visual-graph rows of the lab TCM copy have `visual_graph_kwd` set and no `doc_id` (count 2026-11-05).
+  - **Rule (operator 2026-11-05, D27):** derived rows belong to the document lifecycle, the same as stored vectors:
+    every purge of a document (re-parse, delete, failed parse) removes the document from them (delete solely owned
+    rows, drop the owner from shared ones). A rebuild then writes fresh rows.
+  - **Solution direction:** call the ownership detach from the re-parse purge as well. Pin: after a re-parse no row
+    in the main index names the document through any owner field except rows written by the new parse. Lab: the
+    same in `PurgeDocument`, in the D25 visual-graph slice.
+  - **Production status:** open.
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
