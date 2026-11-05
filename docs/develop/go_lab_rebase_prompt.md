@@ -1841,8 +1841,10 @@ run does not catch a missing entry; `bash build.sh --go` does).
   it. An old gateway with a new sidecar (or the reverse) refuses every text retrieval: deploy them together. Pin:
   `TestStructureRowExclusion` and the recorded bodies in `forkquery/testdata/recorded_requests.json`.
 - `knowledgebase.structure_published` (r36, fork inv-230): Go declares the nullable column (`type:text`, the fork's
-  `TextField(null=True)`, `json:"-"`) so AutoMigrate adds it before an answer worker reads the row; no Go code writes
-  it and `labdata` drops it on import. Recreate the api before the answer workers on a deploy that adds it. Pins:
+  `TextField(null=True)`, `json:"-"`) so `ragflow_server --migrate` adds it; a server-mode start does not migrate
+  `knowledgebase` (only `autoMigrateRuntimeModels`). No Go code writes it and `labdata` drops it on import. A deploy
+  that adds a fork column runs one `--migrate` with the app stopped, then starts the api: the answer worker reads the
+  schema once at start and masks an absent column, which fails an agentic turn (`SideEffectDenied`). Pins:
   `TestKnowledgebaseStructurePublishedColumn`, sidecar `test_canonical_answer` A1/A2.
 
 ## L31 — Fork settings on fork-profile datasets: the fork's validators, the Go ports, refusals before side effects, no partial document rows (Gate F, 2026-10-10)

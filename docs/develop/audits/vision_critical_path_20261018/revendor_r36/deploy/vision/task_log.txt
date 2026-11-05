@@ -1,0 +1,7 @@
+0	1		Task is queued...
+0	1		Task is running...
+1	0	canonical 28-40	Page(29~40): 40 chunks
+1	0	index 28-40	Page(29~40): indexed 40 chunks
+1	0	canonical 40-42	Page(41~42): 7 chunks
+1	0	index 40-42	Page(41~42): indexed 7 chunks
+0	2		Task completed.

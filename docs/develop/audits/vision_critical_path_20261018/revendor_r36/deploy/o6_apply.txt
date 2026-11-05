@@ -1,0 +1,12 @@
+ragflow_18ae692a25c011f0b40b0242ac140007 source_doc_ids ok completed 1.7 s
+ragflow_18ae692a25c011f0b40b0242ac140007 source_id ok completed 1.8 s
+ragflow_18ae692a25c011f0b40b0242ac140007 doc_ids_kwd ok completed 1.7 s
+ragflow_b6d5c4fe0e4445399d07b8102c27d857 source_doc_ids ok completed 0.1 s
+ragflow_b6d5c4fe0e4445399d07b8102c27d857 source_id ok completed 0.1 s
+ragflow_b6d5c4fe0e4445399d07b8102c27d857 doc_ids_kwd ok completed 0.1 s
+ragflow_trial-tenant source_doc_ids ok completed 0.1 s
+ragflow_trial-tenant source_id ok completed 0.1 s
+ragflow_trial-tenant doc_ids_kwd ok completed 0.1 s
+ragflow_18ae692a25c011f0b40b0242ac140007 {'source_doc_ids': ('keyword', 0), 'source_id': ('keyword', 314126), 'doc_ids_kwd': ('keyword', 0)}
+ragflow_b6d5c4fe0e4445399d07b8102c27d857 {'source_doc_ids': ('keyword', 0), 'source_id': ('keyword', 0), 'doc_ids_kwd': ('keyword', 0)}
+ragflow_trial-tenant {'source_doc_ids': ('keyword', 0), 'source_id': ('keyword', 0), 'doc_ids_kwd': ('keyword', 0)}

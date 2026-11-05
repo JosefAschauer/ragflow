@@ -1,0 +1,5 @@
+2026-11-05T02:35:53Z parse start
+2026-11-05T02:40:44Z row0 terminal: lane: capped (calls 0, reused 0, errors 0, candidates 3, cap 0)
+2026-11-05T02:42:02Z cap 3, ingestor recreate
+2026-11-05T02:43:03Z row1 terminal: Artifact enrichment: 132 chunks (0 unplaced — no reading-order ordinals), 37 groups (3 VLM-formed), 0 vision + 37 ordinary GROUP points; 0 stale GROUP points GC'd (0 ex-member stamps cleared); heading-prefix 0 applied/0 rolled back/0 skipped; version 7.vlm1.f316c2c5b6.
+2026-11-05T02:43:14Z revert, ingestor recreate

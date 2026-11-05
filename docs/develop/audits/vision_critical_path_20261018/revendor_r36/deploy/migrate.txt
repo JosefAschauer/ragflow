@@ -1,0 +1,33 @@
+ Container ragflow-go-app-api-run-f8330c8cd8f8 Creating 
+ Container ragflow-go-app-api-run-f8330c8cd8f8 Created 
+2026-11-05 02:33:55.149+00:00	info	migrate_server	Starting migrate server: migrate, mode: release	{"pid": 1}
+2026-11-05 02:33:55.151+00:00	info	migrate_server	=== All Configurations ===	{"pid": 1}
+2026-11-05 02:33:55.151+00:00	info	migrate_server	config	{"pid": 1, "key": "kvrocks", "value": {"db":1,"host":"kvrocks-go:6379","password":"<redacted>","username":""}}
+2026-11-05 02:33:55.151+00:00	info	migrate_server	config	{"pid": 1, "key": "mysql", "value": {"charset":"utf8mb4","host":"mysql-go","max_allowed_packet":67108864,"max_connections":50,"name":"ragflow_go","password":"<redacted>","port":3306,"stale_timeout":300,"user":"golab"}}
+2026-11-05 02:33:55.151+00:00	info	migrate_server	config	{"pid": 1, "key": "nats", "value": {"host":"nats-go","port":4222}}
+2026-11-05 02:33:55.151+00:00	info	migrate_server	config	{"pid": 1, "key": "fork_sidecar", "value": {"admit":{"max_rss_mib":2240,"queue":8,"startup_budget":"81s","timeout":"10s","workers":1},"answer":{"db_user":"golab_answer","endpoints":["model-egress:18080","jina-reranker-m0:8000","openrouter.ai:443","chat-stub:18090"],"workers":1},"chat_model":"stub","chat_stub_url":"http://chat-stub:18090/v1","dir":"/sidecar","env":[],"python":"/lab-python/bin/python","query":{"endpoints":["model-egress:18080","jina-reranker-m0:8000"],"max_content_length":1000000000,"max_rss_mib":3072,"queue":4,"startup_budget":"120s","timeout":"600s","workers":1},"symbol_map_dirs":["/lab-assets/rag/res/symbol_maps","/config/symbol_maps"],"validate":{"max_rss_mib":128,"queue":8,"startup_budget":"30s","timeout":"10s","workers":1}}}
+2026-11-05 02:33:55.151+00:00	info	migrate_server	config	{"pid": 1, "key": "otel", "value": {"enable":false,"host":"otel-go","port":4318,"sample_ratio":0,"secure":false,"stdout":false}}
+2026-11-05 02:33:55.151+00:00	info	migrate_server	config	{"pid": 1, "key": "ingestor", "value": {"compiler_pool_size":0,"concurrent_workers":2,"mq_type":"nats"}}
+2026-11-05 02:33:55.151+00:00	info	migrate_server	config	{"pid": 1, "key": "general", "value": {"analytic_engine":"clickhouse","cache_engine":"kvrocks","database":"mysql","doc_engine":"qdrant","language":"en","mode":"release","queue_engine":"nats","storage_engine":"minio"}}
+2026-11-05 02:33:55.151+00:00	info	migrate_server	config	{"pid": 1, "key": "api", "value": {"host":"0.0.0.0","http_port":9380,"trusted_proxies":[]}}
+2026-11-05 02:33:55.151+00:00	info	migrate_server	config	{"pid": 1, "key": "minio", "value": {"bucket":"ragflow-go","host":"minio-go:9000","password":"<redacted>","prefix_path":"","region":"","secure":false,"user":"c144179f6cda48bc0f0a","verify":true}}
+2026-11-05 02:33:55.151+00:00	info	migrate_server	config	{"pid": 1, "key": "admin", "value": {"host":"0.0.0.0","http_port":9381}}
+2026-11-05 02:33:55.151+00:00	info	migrate_server	config	{"pid": 1, "key": "log", "value": {"level":"info"}}
+2026-11-05 02:33:55.151+00:00	info	migrate_server	config	{"pid": 1, "key": "qdrant", "value": {"host":"qdrant-go","http_port":6333,"timeout":60}}
+2026-11-05 02:33:55.151+00:00	info	migrate_server	config	{"pid": 1, "key": "clickhouse", "value": {"database":"ragflow_go","host":"clickhouse-go","password":"<redacted>","port":9000,"user":"golab"}}
+2026-11-05 02:33:55.151+00:00	info	migrate_server	=== End Configurations ===	{"pid": 1}
+2026-11-05 02:33:55.151+00:00	info	migrate_server	Running database migrations	{"pid": 1}
+2026-11-05 02:33:55.160+00:00	info	migrate_server	Modifying column type	{"pid": 1, "table": "dialog", "column": "top_k", "from": "bigint", "to": "int"}
+2026-11-05 02:33:55.236+00:00	info	migrate_server	Tenant model tables already migrated, skipping base step	{"pid": 1, "current_version": "v1.0.0-rc3.dev7", "step_version": "v0.26.0"}
+2026-11-05 02:33:55.236+00:00	info	migrate_server	Tenant model data already migrated, skipping	{"pid": 1, "current_version": "v1.0.0-rc3.dev7", "target_version": "v0.27.2"}
+2026-11-05 02:33:55.237+00:00	info	migrate_server	All manual migrations completed successfully	{"pid": 1}
+2026-11-05 02:33:55.243+00:00	info	migrate_server	Migrating database schema...	{"pid": 1}
+2026-11-05 02:33:55.674+00:00	info	migrate_server	Conversation history already split, skipping	{"pid": 1, "current_version": "v1.0.0-rc3.dev7", "target_version": "v1.0.0-rc1"}
+2026-11-05 02:33:55.676+00:00	info	migrate_server	Tenant model max_tokens already migrated, skipping	{"pid": 1, "current_version": "v1.0.0-rc3.dev7", "target_version": "v1.0.0-rc2"}
+2026-11-05 02:33:55.682+00:00	info	migrate_server	Knowledge compilation queue migration completed	{"pid": 1, "version": "v1.0.0-rc3.dev7", "target_version": "v1.0.0-rc3.dev5"}
+2026-11-05 02:33:55.685+00:00	info	migrate_server	DSL version bindings already backfilled, skipping	{"pid": 1, "current_version": "v1.0.0-rc3.dev7", "target_version": "v1.0.0-rc3.dev6"}
+2026-11-05 02:33:55.687+00:00	info	migrate_server	Database schema migrated successfully	{"pid": 1}
+2026-11-05 02:33:55.693+00:00	warn	migrate_server	No template directories found, skipping canvas template seeding	{"pid": 1}
+2026-11-05 02:33:55.694+00:00	info	migrate_server	Database connected and migrated successfully	{"pid": 1}
+2026-11-05 02:33:55.702+00:00	info	migrate_server	Model providers loaded successfully	{"pid": 1}
+2026-11-05 02:33:55.702+00:00	info	migrate_server	Database migrations completed	{"pid": 1}

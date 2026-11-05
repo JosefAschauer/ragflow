@@ -343,3 +343,64 @@ Preflight: 0 RUNNING `ingestion_task` before each of the three runs (COMPLETED 1
   `information_schema` has 0 rows for that column in the lab DB. Pre-deploy, such a turn would therefore fail with
   `SideEffectDenied: schema_divergent:knowledgebase.structure_published` (cell A2). After the deploy adds the column
   (O2 option A), run one agentic turn with a KB-wide compiled expansion and check it does not fail.
+
+## 10. Diff review (codex gpt-6-astra r1, `review_revendor_r36_impl_r1.md`)
+
+SHIP WITH FIXES, no blocker; fixed in `ef1e5447d`:
+- F1 (Medium, regression): the multi-model card's Apply was a second PUT caller that still omitted switched-off
+  sampling keys, which the new Go PUT merge keeps. It now sends them as `null` through `withRemovedLlmSettingKeys`;
+  jest cells updated (mutant: wrapper dropped → 2 of 3 fail).
+- F2 (deploy order): carried by §11 (app stopped from before the fast-forward until the new api runs).
+- F3: `structure_published` declared `type:text` (the fork's `TextField(null=True)`), not `longtext`.
+- F4: rebase-prompt invariant lines for RC-12(c), `structure_published`, RC-40, RC-37 and RC-67.
+Re-run after the fixes: jest card suite 3/3, oxlint 0 on the touched files, oxfmt clean, Go `dao`/`entity`/`service`
+0 FAIL (`TestKnowledgebaseStructurePublishedColumn` PASS).
+
+## 11. Deploy (2026-11-05 02:28-02:35 UTC; lab restarts pre-cleared; `revendor_r36/deploy/`)
+
+- **Build:** `build.sh --go` in the offline builder from `fb480f958` (the reviewed tip), root `build-r36`; LLD 20.1.8;
+  `--api/--admin/--ingestor/--syncer --help` print usage; sha256 `b1c433c1…`.
+- **Preflight:** `ingestion_task` COMPLETED 132 / FAILED 11 / STOPPED 2, 0 active; 0 `artifact_enrichment` task rows;
+  26 GiB available.
+- **Backups** (`/home/jo/rf/ragflow-go-lab/backups/`, tag `20261105_pre_r36`): binary (`e5b865d8…`), service_conf,
+  `ragflow_go_20261105_pre_r36.sql.gz` (dump completed 02:29:15); Qdrant snapshots of the 3 text collections (O6
+  targets), all `ok` (`qdrant_snapshots_pre_r36.txt`, inside qdrant-go's storage).
+- **Quiesce (review N3 + F2):** ingestor, admin, api stopped before the fast-forward.
+- **Fast-forward** of the lab main (`spike/go-qdrant-rc1`) `002430983` → `fb480f958`; `vendor_tool verify` true (1,331
+  files, 0 `.pyc` under `vendor/`; 22 ignored `.pyc` in `vision_sidecar/__pycache__` and `harness/__pycache__`,
+  outside the vendor tree). Binary installed into `build/bin` by copy + rename.
+- **Correction to the plan (enumeration step 11, review F2, the implementer's §7):** "Go AutoMigrate runs in the api
+  first" is wrong since rc3 (D15): a server-mode start only converges `autoMigrateRuntimeModels`; `knowledgebase` is
+  migrated by `ragflow_server --migrate` only (`internal/dao/database.go` `InitDB`). The first api start left the
+  column absent and the answer worker masked it. Remedy: api stopped, one `docker compose -f docker/compose.go-app.yml
+  run --rm --no-deps api --migrate -f /ragflow-go/lab-conf/service_conf.yaml` (rc 0, `migrate.txt`), column
+  `structure_published text NULL`, 27 datasets, 0 non-NULL. Every future deploy that adds a fork column needs the same
+  `--migrate` before the server modes.
+- **Recreate** api → admin → ingestor (`--no-deps --pull never --force-recreate`), all three on `b1c433c1…`. The answer
+  worker's masked `knowledgebase` list no longer names `structure_published`. Smoke 4/4 (`deploy_smoke.txt`): 4 workers
+  ready; TCM 6.4 s, Psychology 1.1 s, music 1.0 s, 30 chunks each; TCM reranked 18.4 s, top 0.8948/0.8406/0.836 (as
+  r34/r35); log scan 0 in all three services. The one `refus` match is the known admin heartbeat race at start.
+- **O6 (RC-40 data step):** the 3 text collections lacked `source_doc_ids`, `source_id`, `doc_ids_kwd`. Created with
+  Qdrant's REST `PUT /collections/<c>/index?wait=true` `{"field_schema": "keyword"}`, the request the fork's
+  `ensure_filter_indexes` sends for a missing field (deviation: the vendored script needs a lab service_conf for the
+  sidecar settings, whose earlier copy is gone; the REST call is the same request). 9 created (TCM 1.7-1.8 s each,
+  others 0.1 s); read back: all 3 keyword on each collection (`o6_apply.txt`).
+
+## 12. Gate 8 (post-deploy) (2026-11-05 02:35-02:46 UTC)
+
+- **Vision ingest** (`deploy/vision/`): dataset `1ed5d597…` from r35's deploy request (Docling, Yang PDF pp. 29-43, sha256
+  `93ac4dcd…`, read from lab MinIO), COMPLETED in 300 s, 47 chunks (as r34/r35). 7 vision points on pages 41-42, equal
+  to r35's: page 41 framed (`crop [129, 0, 1072, 1356]`, stored 943×1356), page 42 unframed (930×1355), 5 regions.
+  `NameError` 0 in the ingestor log, the document's `progress_msg` (NULL) and the task log; traceback/byte drift/panic 0.
+  - `vision_region_skips`: not observable on this document. Go writes it into the step text only when `skipped > 0`
+    (`forkrun/runner.go:536`); here the step texts are "indexed 40 chunks" / "indexed 7 chunks". The result was
+    validated by `visioncanonical` (a malformed report fails the step). UNVERIFIED that the field was present.
+- **Enrichment lane** (the P3 stub procedure, `deploy/enrich/`): run0 cap 0 → `lane: capped (calls 0, … candidates 3,
+  cap 0)`, 0 stub requests, 34 groups; cap 3 → same row done, 3 stub adjudication hits, 3 decisions, stamped
+  `7.vlm1.f316c2c5b6`, 37 groups (P3's result exactly). Revert: config equal to the pre-r36 backup; cleanup 0 points,
+  rows, decisions, inventory; token deleted.
+- **Agentic KB-wide compiled-expansion turn: not run.** The lab stub cannot emit tool calls and the TCM dialog has
+  `reasoning` false (§9 item 4). Covered instead by: the column present and no longer masked, and `test_canonical_answer`
+  A1/A2. Open.
+- **Cleanup:** vision throwaway deleted through Go (code 0): collection 404, 0 text points, 0 document/kb/inventory rows,
+  0 active ingestion.

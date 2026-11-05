@@ -371,6 +371,30 @@ removed, probes with the cloud host blocked); throwaway and token deleted.
 - **Register sweep.** No production entry: lab procedure only.
 - **Next:** P5 (TCM switch and re-parse, operator go), after the re-vendor round (prod session list).
 
+**r36 re-vendor deployed 2026-11-05 02:35 UTC — vendor at fork `22bb64331` (92 fork commits, invariants 208-230).**
+Enumeration `audits/vision_critical_path_20261018/revendor_r36_enumeration.md` v2 (codex gpt-6-astra r1 folded;
+operator decisions O1-O7 accepted as recommended), evidence `revendor_r36.md` (§10 review, §11 deploy, §12 post-deploy
+gate 8). Taken: vendor update (116 paths, 1,331 files); `task_executor.py` merged by hand (a plain merge leaves
+`report`/`progress_callback` undefined: `NameError` on every vision ingest, pinned); RC-12(c) `must_not` admitted on
+the text and S16 leaves only; RC-40 indexes; RC-67 Go port; `knowledgebase.structure_published` (nullable `text`);
+RC-37 Go PUT `llm_setting` merge + web (both PUT callers); RC-36 nullish keys; reduced `bounded_adjudicator` with
+`take_call` (RC-46/47); validator digest bump. Diff review r1 SHIP WITH FIXES (`ef1e5447d`: the multi-model card's
+PUT, `type:text`, rebase-prompt lines).
+- **Gates:** verify, host pytest, pyright 0, lab-image suite 1,311 tests (pre-existing `test_q1e_window` 19), Go
+  all-unit 155 ok, web jest/lint; 15 vendored pins unrunnable in the lab (ES/MySQL/Redis), classified. Gate 8
+  pre-deploy: 13 TCM stub turns PASS on worktree and main (equal call counts), replay 0 refusals; the cross replay
+  shows the coupling (old gateway refuses the new sidecar's 13 hybrid text searches).
+- **Deploy:** backups (DB dump, binary `e5b865d8…`, config, Qdrant snapshots of the 3 text collections); app stopped
+  before the fast-forward; binary `b1c433c1…`. **Plan correction:** a server-mode start does not migrate
+  `knowledgebase` since rc3; one `--migrate` added the column (the first api start had masked it). Smoke 4/4 (tops as
+  r34/r35), log scan 0. O6: 9 keyword indexes on the 3 text collections (REST, the fork script's request).
+- **Post-deploy gate 8:** Yang pp. 29-43 vision ingest = r35's (47 chunks, 7 vision points, page 41 framed), 0
+  `NameError`; enrichment cap 0 → capped 0 calls, cap 3 → 3 stub hits, 3 decisions, 37 groups (= P3). Throwaways
+  deleted. Not run: an agentic compiled-expansion turn (no stub tool calls); `vision_region_skips` not observable with
+  0 skips.
+- **Register sweep.** Lab-status lines for the RCs taken.
+- **Next:** send the prod session the list; P5 (operator go).
+
 **Artifact enrichment acceptance A1 run 2026-11-02, all checks passed but one** (`audits/vision_critical_path_20261018/artifact_enrichment/
 acceptance/acceptance.md`, script and evidence beside it; throwaway datasets and token deleted). Docling, chunk size 0,
 explicit OCR language, 24-page TCM PDF excerpt + one TCM EPUB: rows, stamps, 34 groups with 108 members exactly as
