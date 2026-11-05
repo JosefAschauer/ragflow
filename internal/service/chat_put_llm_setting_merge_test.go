@@ -85,6 +85,17 @@ func TestChatPutReplacesOnlyTheSubmittedPair(t *testing.T) {
 	assertSettingValue(t, setting, "tenant_vision_grounding_id", "vision-a")
 	assertSettingValue(t, setting, "vision_rerank_id", "old-rerank")
 
+	// The submitted id alone defines the pair: the stored (stale) name is dropped
+	// with it, so the name is derived from the id instead of overriding it.
+	setting, err = putOver(t, stored, map[string]interface{}{"tenant_vision_grounding_id": "vision-a"})
+	if err != nil {
+		t.Fatalf("the stored name of a replaced pair was resolved: %v", err)
+	}
+	assertSettingValue(t, setting, "tenant_vision_grounding_id", "vision-a")
+	if setting["vision_grounding_id"] == "stale-model@def@OpenAI-API-Compatible" {
+		t.Fatalf("stored pair name kept: %+v", setting)
+	}
+
 	// A submitted null pair key stays for the normalizer, which clears the pair.
 	setting, err = putOver(t, stored, map[string]interface{}{"vision_grounding_id": nil})
 	if err != nil {
