@@ -20,8 +20,8 @@ vendor fork `22bb64331`, `chat_model: stub`, no cap, TCM profile equal to `p5/pr
      dataset-wide, so first a one-document throwaway dataset, then one TCM document (16 h build).
      The order of these two steps is my assumption; the operator has not confirmed it.
   3. Livelock accepted: a re-parse during a build aborts it and a fresh build follows.
-- **Round 4 (operator-authorised) on §7 is running**; fold it, write §5's answers into the design, then write the
-  implementer handover for a new session.
+- **Round 4** (operator-authorised) NEEDS FIXES (`review_vg_design_r4.md`). It is folded as v5 §8, which is
+  unreviewed. **Resume from `handover_r67_vg_implement.md`.**
 - **After that:** the implementer worktree (`/home/jo/rf/ragflow_go-vg`, plus `codegraph init`), then the diff
   review and the deploy.
 

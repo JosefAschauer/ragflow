@@ -281,6 +281,32 @@ needing §4 runtime evidence: a Qdrant write that times out and lands after the 
 `CollectionLock` claim. Pre-existing: the dataset-delete 5-min cleanup budget (lab), partially failed purges, RC-116,
 RC-117 (M7), N2.
 
+## 8. v5 amendments (review r4, operator-authorised fourth round on §7; unreviewed)
+
+Review r4 (`review_vg_design_r4.md`, NEEDS FIXES). The main agent re-checked findings 1, 2, 4 and 5 against the
+code they cite (listed in the review header). §8 overrides §7 and anything earlier where they conflict.
+
+| r4 | Change |
+|---|---|
+| 1, 2 (Medium, R3-4) | **Where the purge lock is taken moves to guard acquisition.** `forkvg_purge_<kb>` is taken inside the guard's lease acquisition (`GuardForkDocuments` / `GuardDocumentsByID`, the outermost guard only), right after the documents' `forkrun_<doc>` leases (V5 order kept). It is held and renewed for the guard's life and released by `Guard.Release`; `PurgeDocument` asserts it is held and never takes it. So one acquisition covers every target of a multi-document purge (`Guard.Purge`'s loop, the batch re-parse under `WithGuard`), and a busy lock refuses before the first target. Every writer acquires its guard before its first write. Checked: file/folder delete (guard `file_delete.go:73`, blob `:80`), fork PATCH (`CheckReset` precheck, before any PATCH write), batch re-parse (`document_ingest.go`, guard before the step loop), dataset delete (`crud.go:506`). **Two changes:** (a) `StartParseDocuments` writes `enable_vision_rag` (`document_parse.go:153`) before `clearParseResults` takes its guard (`:448`) when no outer guard exists (chunk re-parse, connector sync); with `RerunWithDelete` it takes the guard at entry, before the toggle, and `clearParseResults` reuses it. The connector's `BeforePurge` (`sync_document.go:250`) already runs after acquisition. (b) `DeleteDocuments` takes one request-level guard over all ids before its loop (the per-document guards reuse it). `ErrDatasetPurgeBusy` is not swallowed by the loop's Warn-and-continue (`document_crud.go:262-266`); it returns, and the handler maps it to 409. **The wait** is chosen when the guard is acquired: 30 s by default; 10 min only for callers with no HTTP request behind them, named in code: the purge sweep, `Runner.Run`, connector sync. `convertFiles` keeps the default. Pin P25 becomes one cell per writer: purge lock held ⇒ 409 / typed error and no change at all. Covered writers: document delete with 1 and with 2 ids, file delete, folder delete, fork PATCH, batch re-parse with 2 documents, chunk re-parse, dataset delete, admin user delete |
+| 4 (Medium, R3-6) | **The sweep must not wipe a good parse.** `Runner.Run` purges when the ledger has rows (`runner.go:293-301`); it also purges when a `visual_graph_purging` row exists for the document. A successful `PurgeDocument` deletes that row in its success transaction (§7). So after any successful purge, including the run's own, the row is gone, and the sweep finds no candidate. Sweep and run serialise on `forkrun_<doc>`. Pin: purge fails on a document with no fork output, then a successful parse ⇒ the row is gone, then the sweep ⇒ counts and chunks are unchanged |
+| 5 (Low, R3-3) | **What happens when the `CollectionLock`'s renewal fails.** A new lease helper splits the wait context from the hold context. The wait is bound by the `acquire()` request; the hold is bound by the build lease context (`hold()` at `lease.go:67-75` binds both to one context and is not reused). When renewal fails past `ttl - renewEvery`, the hold context is cancelled with `errLeaseLost`. From then on the stand-in's `.lock.owned()` returns false, the gateway refuses the attempt's writes (as Index mode does, `sidecar.go:212`), and the publication fence refuses too. P16 gains a cell: `CollectionLock` renewal lost ⇒ the next write is refused |
+| 3 (Low, R3-5) | **Shutdown is recorded.** A graceful shutdown writes `ended: shutdown` on the build row before it releases the lease. A stale reclaim of a row with that mark does not count; one without it counts retry + 1. A failed shutdown write is therefore counted as a crash: conservative and bounded. P21 gains a cell: 3 graceful restarts ⇒ not exhausted |
+| Notes | R3-2: the shared marker writer runs inside admin delete's `deleteDatabaseRows` transaction (`user_delete.go:94`). This replaces §7's "in its own transaction". It writes only for fork-profile datasets and never touches the marker's `digest` (the purge token); only purges bump the token. |
+
+Remaining risk after r4. Regressions if v5 is wrong: the five changes above, which nobody has reviewed. The two
+items needing §4 runtime evidence are unchanged. Pre-existing: a multi-document delete makes partial progress when
+it fails for a reason other than a busy lock; the 5-min `cleanupCtx` of dataset delete; RC-116, RC-117, N2; the
+R3-1 clock skew.
+
+### Operator answers to §5 (2026-11-05)
+
+1. No manual control surface in this slice; it can come later.
+2. The sweep stays behind a flag, off by default (§1's automatic start is overridden). The test starts with one
+   re-parsed document: first on a one-document throwaway dataset, then on one TCM document, which starts a 16 h
+   build because the build is dataset-wide. That order is the main agent's assumption, not confirmed by the operator.
+3. The livelock is accepted: a re-parse during a build aborts it, and a fresh build follows.
+
 ## Impact checked
 
 - **CodeGraph CLI, this session.**
