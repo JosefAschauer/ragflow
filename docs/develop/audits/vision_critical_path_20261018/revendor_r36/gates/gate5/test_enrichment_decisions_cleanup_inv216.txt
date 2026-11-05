@@ -1,0 +1,549 @@
+============================= test session starts ==============================
+platform linux -- Python 3.13.11, pytest-9.0.2, pluggy-1.6.0
+rootdir: /tmp/v
+configfile: pyproject.toml
+plugins: Faker-40.27.0, anyio-4.12.1, hypothesis-6.150.1, xdist-3.8.0, asyncio-1.4.0, langsmith-0.12.1
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collected 17 items
+
+test/unit_test/api/db/services/test_enrichment_decisions_cleanup_inv216.py F [  5%]
+FFFFFFF...FF....                                                         [100%]
+
+=================================== FAILURES ===================================
+_________________________ test_reparse_drops_decisions _________________________
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:661: in connect
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:864: in create_connection
+    raise exceptions[0]
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:849: in create_connection
+    sock.connect(sa)
+E   ConnectionRefusedError: [Errno 111] Connection refused
+
+During handling of the above exception, another exception occurred:
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    ???
+E   pymysql.err.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+
+During handling of the above exception, another exception occurred:
+test/unit_test/api/db/services/test_enrichment_decisions_cleanup_inv216.py:80: in test_reparse_drops_decisions
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3158: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3153: in __enter__
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:128: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3262: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3088: in __exit__
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:196: in reraise
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    ???
+E   peewee.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+----------------------------- Captured stderr call -----------------------------
+[92m00:41:48 - LiteLLM:WARNING[0m: get_model_cost_map.py:271 - LiteLLM: Failed to fetch remote model cost map from https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json: [Errno -3] Temporary failure in name resolution. Falling back to local backup.
+------------------------------ Captured log call -------------------------------
+WARNING  LiteLLM:get_model_cost_map.py:271 LiteLLM: Failed to fetch remote model cost map from https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json: [Errno -3] Temporary failure in name resolution. Falling back to local backup.
+WARNING  root:redis_conn.py:144 Redis can't be connected. Error: 'host'
+___________________ test_graph_raptor_start_keeps_decisions ____________________
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:661: in connect
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:864: in create_connection
+    raise exceptions[0]
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:849: in create_connection
+    sock.connect(sa)
+E   ConnectionRefusedError: [Errno 111] Connection refused
+
+During handling of the above exception, another exception occurred:
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    ???
+E   pymysql.err.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+
+During handling of the above exception, another exception occurred:
+test/unit_test/api/db/services/test_enrichment_decisions_cleanup_inv216.py:88: in test_graph_raptor_start_keeps_decisions
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3158: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3153: in __enter__
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:128: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3262: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3088: in __exit__
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:196: in reraise
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    ???
+E   peewee.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+______________________ test_cancelled_doc_keeps_decisions ______________________
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:661: in connect
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:864: in create_connection
+    raise exceptions[0]
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:849: in create_connection
+    sock.connect(sa)
+E   ConnectionRefusedError: [Errno 111] Connection refused
+
+During handling of the above exception, another exception occurred:
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    ???
+E   pymysql.err.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+
+During handling of the above exception, another exception occurred:
+test/unit_test/api/db/services/test_enrichment_decisions_cleanup_inv216.py:97: in test_cancelled_doc_keeps_decisions
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3158: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3153: in __enter__
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:128: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3262: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3088: in __exit__
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:196: in reraise
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    ???
+E   peewee.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+____________________ test_reparse_without_kb_drops_nothing _____________________
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:661: in connect
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:864: in create_connection
+    raise exceptions[0]
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:849: in create_connection
+    sock.connect(sa)
+E   ConnectionRefusedError: [Errno 111] Connection refused
+
+During handling of the above exception, another exception occurred:
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    ???
+E   pymysql.err.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+
+During handling of the above exception, another exception occurred:
+test/unit_test/api/db/services/test_enrichment_decisions_cleanup_inv216.py:105: in test_reparse_without_kb_drops_nothing
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3158: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3153: in __enter__
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:128: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3262: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3088: in __exit__
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:196: in reraise
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    ???
+E   peewee.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+___________________ test_begin2parse_keeps_the_cancel_guard ____________________
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:661: in connect
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:864: in create_connection
+    raise exceptions[0]
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:849: in create_connection
+    sock.connect(sa)
+E   ConnectionRefusedError: [Errno 111] Connection refused
+
+During handling of the above exception, another exception occurred:
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    ???
+E   pymysql.err.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+
+During handling of the above exception, another exception occurred:
+test/unit_test/api/db/services/test_enrichment_decisions_cleanup_inv216.py:123: in test_begin2parse_keeps_the_cancel_guard
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3158: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3153: in __enter__
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:128: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3262: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3088: in __exit__
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:196: in reraise
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    ???
+E   peewee.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+____________ test_refused_delete_keeps_decisions[workers_settling] _____________
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:661: in connect
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:864: in create_connection
+    raise exceptions[0]
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:849: in create_connection
+    sock.connect(sa)
+E   ConnectionRefusedError: [Errno 111] Connection refused
+
+During handling of the above exception, another exception occurred:
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    ???
+E   pymysql.err.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+
+During handling of the above exception, another exception occurred:
+test/unit_test/api/db/services/test_enrichment_decisions_cleanup_inv216.py:167: in test_refused_delete_keeps_decisions
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3158: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3153: in __enter__
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:128: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3262: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3088: in __exit__
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:196: in reraise
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    ???
+E   peewee.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+__________ test_refused_delete_keeps_decisions[enrichment_lease_held] __________
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:661: in connect
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:864: in create_connection
+    raise exceptions[0]
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:849: in create_connection
+    sock.connect(sa)
+E   ConnectionRefusedError: [Errno 111] Connection refused
+
+During handling of the above exception, another exception occurred:
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    ???
+E   pymysql.err.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+
+During handling of the above exception, another exception occurred:
+test/unit_test/api/db/services/test_enrichment_decisions_cleanup_inv216.py:167: in test_refused_delete_keeps_decisions
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3158: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3153: in __enter__
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:128: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3262: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3088: in __exit__
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:196: in reraise
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    ???
+E   peewee.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+____________ test_refused_delete_keeps_decisions[thumbnail_failed] _____________
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:661: in connect
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:864: in create_connection
+    raise exceptions[0]
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:849: in create_connection
+    sock.connect(sa)
+E   ConnectionRefusedError: [Errno 111] Connection refused
+
+During handling of the above exception, another exception occurred:
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    ???
+E   pymysql.err.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+
+During handling of the above exception, another exception occurred:
+test/unit_test/api/db/services/test_enrichment_decisions_cleanup_inv216.py:167: in test_refused_delete_keeps_decisions
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3158: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3153: in __enter__
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:128: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3262: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3088: in __exit__
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:196: in reraise
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    ???
+E   peewee.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+_____________________ test_document_delete_drops_decisions _____________________
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:661: in connect
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:864: in create_connection
+    raise exceptions[0]
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:849: in create_connection
+    sock.connect(sa)
+E   ConnectionRefusedError: [Errno 111] Connection refused
+
+During handling of the above exception, another exception occurred:
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    ???
+E   pymysql.err.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+
+During handling of the above exception, another exception occurred:
+test/unit_test/api/db/services/test_enrichment_decisions_cleanup_inv216.py:220: in test_document_delete_drops_decisions
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3158: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3153: in __enter__
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:128: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3262: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3088: in __exit__
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:196: in reraise
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    ???
+E   peewee.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+______________________ test_failed_purge_keeps_decisions _______________________
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:661: in connect
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:864: in create_connection
+    raise exceptions[0]
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:849: in create_connection
+    sock.connect(sa)
+E   ConnectionRefusedError: [Errno 111] Connection refused
+
+During handling of the above exception, another exception occurred:
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    ???
+E   pymysql.err.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+
+During handling of the above exception, another exception occurred:
+test/unit_test/api/db/services/test_enrichment_decisions_cleanup_inv216.py:230: in test_failed_purge_keeps_decisions
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3158: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3153: in __enter__
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:128: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3262: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3088: in __exit__
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:196: in reraise
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    ???
+E   peewee.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+=========================== short test summary info ============================
+FAILED test/unit_test/api/db/services/test_enrichment_decisions_cleanup_inv216.py::test_reparse_drops_decisions
+FAILED test/unit_test/api/db/services/test_enrichment_decisions_cleanup_inv216.py::test_graph_raptor_start_keeps_decisions
+FAILED test/unit_test/api/db/services/test_enrichment_decisions_cleanup_inv216.py::test_cancelled_doc_keeps_decisions
+FAILED test/unit_test/api/db/services/test_enrichment_decisions_cleanup_inv216.py::test_reparse_without_kb_drops_nothing
+FAILED test/unit_test/api/db/services/test_enrichment_decisions_cleanup_inv216.py::test_begin2parse_keeps_the_cancel_guard
+FAILED test/unit_test/api/db/services/test_enrichment_decisions_cleanup_inv216.py::test_refused_delete_keeps_decisions[workers_settling]
+FAILED test/unit_test/api/db/services/test_enrichment_decisions_cleanup_inv216.py::test_refused_delete_keeps_decisions[enrichment_lease_held]
+FAILED test/unit_test/api/db/services/test_enrichment_decisions_cleanup_inv216.py::test_refused_delete_keeps_decisions[thumbnail_failed]
+FAILED test/unit_test/api/db/services/test_enrichment_decisions_cleanup_inv216.py::test_document_delete_drops_decisions
+FAILED test/unit_test/api/db/services/test_enrichment_decisions_cleanup_inv216.py::test_failed_purge_keeps_decisions
+========================= 10 failed, 7 passed in 9.39s =========================

@@ -1,0 +1,17 @@
+test_ready_frame (test_canonical_validate.ValidateWorkerTests.test_ready_frame) ... ERROR
+
+======================================================================
+ERROR: test_ready_frame (test_canonical_validate.ValidateWorkerTests.test_ready_frame)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_canonical_validate.py", line 291, in test_ready_frame
+    self.assertEqual((ready["type"], ready["protocol"]), ("ready", "fork-validate.v1"))
+                                     ~~~~~^^^^^^^^^^^^
+KeyError: 'protocol'
+
+----------------------------------------------------------------------
+Ran 1 test in 4.652s
+
+FAILED (errors=1)
+KILLED py4_validator_old_digest (rc=1)
+old digest -> BoundaryError route_drift

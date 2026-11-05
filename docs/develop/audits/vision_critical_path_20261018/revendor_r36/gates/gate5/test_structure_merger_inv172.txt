@@ -1,0 +1,32 @@
+============================= test session starts ==============================
+platform linux -- Python 3.13.11, pytest-9.0.2, pluggy-1.6.0
+rootdir: /tmp/v
+configfile: pyproject.toml
+plugins: Faker-40.27.0, anyio-4.12.1, hypothesis-6.150.1, xdist-3.8.0, asyncio-1.4.0, langsmith-0.12.1
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collected 21 items
+
+test/unit_test/rag/svr/task_executor_refactor/test_structure_merger_inv172.py . [  4%]
+...................F                                                     [100%]
+
+=================================== FAILURES ===================================
+______________________ test_the_lease_key_and_value_shape ______________________
+test/unit_test/rag/svr/task_executor_refactor/test_structure_merger_inv172.py:266: in test_the_lease_key_and_value_shape
+    lease = dsm.StructureLease("kbX", "task7", blocking_timeout=0)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+rag/svr/task_executor_refactor/dataset_structure_merger.py:133: in __init__
+    self._lock = RedisDistributedLock(
+rag/utils/redis_conn.py:595: in __init__
+    self.lock = Lock(REDIS_CONN.REDIS, lock_key, timeout=timeout, blocking_timeout=blocking_timeout)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/valkey/lock.py:145: in __init__
+    self.register_scripts()
+/lab-python/lib/python3.13/site-packages/valkey/lock.py:151: in register_scripts
+    cls.lua_release = client.register_script(cls.LUA_RELEASE_SCRIPT)
+                      ^^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: 'NoneType' object has no attribute 'register_script'
+------------------------------ Captured log call -------------------------------
+WARNING  root:redis_conn.py:144 Redis can't be connected. Error: 'host'
+=========================== short test summary info ============================
+FAILED test/unit_test/rag/svr/task_executor_refactor/test_structure_merger_inv172.py::test_the_lease_key_and_value_shape
+======================== 1 failed, 20 passed in 14.96s =========================

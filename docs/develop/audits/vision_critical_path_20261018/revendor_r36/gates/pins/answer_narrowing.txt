@@ -1,0 +1,26 @@
+test_a_fork_table_missing_from_the_lab_fails_start_up_before_any_narrowing (test_canonical_answer.NarrowingTests.test_a_fork_table_missing_from_the_lab_fails_start_up_before_any_narrowing) ... ok
+test_a_masked_published_structure_set_fails_the_turn (test_canonical_answer.NarrowingTests.test_a_masked_published_structure_set_fails_the_turn) ... FAIL
+test_a_stale_dropped_entry_fails_start_up_before_any_narrowing (test_canonical_answer.NarrowingTests.test_a_stale_dropped_entry_fails_start_up_before_any_narrowing) ... ok
+test_a_stale_relocated_entry_fails_start_up_before_any_narrowing (test_canonical_answer.NarrowingTests.test_a_stale_relocated_entry_fails_start_up_before_any_narrowing) ... ok
+test_masked_columns_raise_on_every_access (test_canonical_answer.NarrowingTests.test_masked_columns_raise_on_every_access) ... ok
+test_the_published_structure_set_reads_as_none_published (test_canonical_answer.NarrowingTests.test_the_published_structure_set_reads_as_none_published) ... ok
+test_the_tenant_default_columns_answer_the_turns_tenant_only (test_canonical_answer.NarrowingTests.test_the_tenant_default_columns_answer_the_turns_tenant_only) ... ok
+test_upstream_dropped_tables_are_masked_whole_not_refused (test_canonical_answer.NarrowingTests.test_upstream_dropped_tables_are_masked_whole_not_refused) ... ok
+
+======================================================================
+FAIL: test_a_masked_published_structure_set_fails_the_turn (test_canonical_answer.NarrowingTests.test_a_masked_published_structure_set_fails_the_turn)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_canonical_answer.py", line 554, in test_a_masked_published_structure_set_fails_the_turn
+    self.assertEqual(self.probe("published_masked"),
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                     {"published": "SideEffectDenied:schema_divergent:knowledgebase.structure_published"})
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: {'published': []} != {'published': 'SideEffectDenied:schema_divergent:knowle[24 chars]hed'}
+- {'published': []}
++ {'published': 'SideEffectDenied:schema_divergent:knowledgebase.structure_published'}
+
+----------------------------------------------------------------------
+Ran 8 tests in 113.238s
+
+FAILED (failures=1)

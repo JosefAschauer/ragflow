@@ -1,0 +1,105 @@
+============================= test session starts ==============================
+platform linux -- Python 3.13.11, pytest-9.0.2, pluggy-1.6.0
+rootdir: /tmp/v
+configfile: pyproject.toml
+plugins: Faker-40.27.0, anyio-4.12.1, hypothesis-6.150.1, xdist-3.8.0, asyncio-1.4.0, langsmith-0.12.1
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collected 2 items
+
+test/unit_test/rag/utils/test_structure_graph_rebuild_visibility.py FF   [100%]
+
+=================================== FAILURES ===================================
+_ test_a_parse_merges_in_document_scope_and_makes_no_w4_call[dataset-merge-template] _
+common/doc_store/es_conn_pool.py:38: in __init__
+    if self._connect():
+       ^^^^^^^^^^^^^^^
+common/doc_store/es_conn_pool.py:73: in _connect
+    self.ES_CONFIG["hosts"].split(","),
+    ^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'hosts'
+
+During handling of the above exception, another exception occurred:
+test/unit_test/rag/utils/test_structure_graph_rebuild_visibility.py:55: in test_a_parse_merges_in_document_scope_and_makes_no_w4_call
+    asyncio.run(
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/base_events.py:725: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+rag/advanced_rag/knowlege_compile/runner.py:310: in run_structure_compile_over_batches
+    from api.apps.restful_apis.chunk_api import _compilation_template_kind
+api/apps/__init__.py:41: in <module>
+    settings.init_settings()
+common/settings.py:433: in init_settings
+    docStoreConn = rag.utils.es_conn.ESConnection()
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+common/decorator.py:29: in _singleton
+    instances[key] = cls(*args, **kw)
+                     ^^^^^^^^^^^^^^^^
+common/doc_store/es_conn_base.py:39: in __init__
+    from common.doc_store.es_conn_pool import ES_CONN
+common/doc_store/es_conn_pool.py:101: in <module>
+    ES_CONN = ElasticSearchConnectionPool()
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+common/decorator.py:29: in _singleton
+    instances[key] = cls(*args, **kw)
+                     ^^^^^^^^^^^^^^^^
+common/doc_store/es_conn_pool.py:43: in __init__
+    self.ES_CONFIG["hosts"],
+    ^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'hosts'
+----------------------------- Captured stderr call -----------------------------
+[92m00:59:47 - LiteLLM:WARNING[0m: get_model_cost_map.py:271 - LiteLLM: Failed to fetch remote model cost map from https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json: [Errno -3] Temporary failure in name resolution. Falling back to local backup.
+------------------------------ Captured log call -------------------------------
+WARNING  LiteLLM:get_model_cost_map.py:271 LiteLLM: Failed to fetch remote model cost map from https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json: [Errno -3] Temporary failure in name resolution. Falling back to local backup.
+___ test_a_parse_merges_in_document_scope_and_makes_no_w4_call[doc-template] ___
+common/doc_store/es_conn_pool.py:38: in __init__
+    if self._connect():
+       ^^^^^^^^^^^^^^^
+common/doc_store/es_conn_pool.py:73: in _connect
+    self.ES_CONFIG["hosts"].split(","),
+    ^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'hosts'
+
+During handling of the above exception, another exception occurred:
+test/unit_test/rag/utils/test_structure_graph_rebuild_visibility.py:55: in test_a_parse_merges_in_document_scope_and_makes_no_w4_call
+    asyncio.run(
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/base_events.py:725: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+rag/advanced_rag/knowlege_compile/runner.py:310: in run_structure_compile_over_batches
+    from api.apps.restful_apis.chunk_api import _compilation_template_kind
+api/apps/__init__.py:41: in <module>
+    settings.init_settings()
+common/settings.py:433: in init_settings
+    docStoreConn = rag.utils.es_conn.ESConnection()
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+common/decorator.py:29: in _singleton
+    instances[key] = cls(*args, **kw)
+                     ^^^^^^^^^^^^^^^^
+common/doc_store/es_conn_base.py:39: in __init__
+    from common.doc_store.es_conn_pool import ES_CONN
+common/doc_store/es_conn_pool.py:101: in <module>
+    ES_CONN = ElasticSearchConnectionPool()
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+common/decorator.py:29: in _singleton
+    instances[key] = cls(*args, **kw)
+                     ^^^^^^^^^^^^^^^^
+common/doc_store/es_conn_pool.py:43: in __init__
+    self.ES_CONFIG["hosts"],
+    ^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'hosts'
+=========================== short test summary info ============================
+FAILED test/unit_test/rag/utils/test_structure_graph_rebuild_visibility.py::test_a_parse_merges_in_document_scope_and_makes_no_w4_call[dataset-merge-template]
+FAILED test/unit_test/rag/utils/test_structure_graph_rebuild_visibility.py::test_a_parse_merges_in_document_scope_and_makes_no_w4_call[doc-template]
+============================== 2 failed in 14.87s ==============================

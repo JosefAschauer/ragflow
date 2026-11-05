@@ -1,0 +1,120 @@
+============================= test session starts ==============================
+platform linux -- Python 3.13.11, pytest-9.0.2, pluggy-1.6.0
+rootdir: /tmp/v
+configfile: pyproject.toml
+plugins: Faker-40.27.0, anyio-4.12.1, hypothesis-6.150.1, xdist-3.8.0, asyncio-1.4.0, langsmith-0.12.1
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collected 22 items
+
+test/unit_test/api/db/services/test_artifact_enrichment_queue.py ....... [ 31%]
+FF.............                                                          [100%]
+
+=================================== FAILURES ===================================
+___________ test_begin2parse_clears_enrichment_version_on_real_parse ___________
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:661: in connect
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:864: in create_connection
+    raise exceptions[0]
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:849: in create_connection
+    sock.connect(sa)
+E   ConnectionRefusedError: [Errno 111] Connection refused
+
+During handling of the above exception, another exception occurred:
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    ???
+E   pymysql.err.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+
+During handling of the above exception, another exception occurred:
+test/unit_test/api/db/services/test_artifact_enrichment_queue.py:216: in test_begin2parse_clears_enrichment_version_on_real_parse
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3158: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3153: in __enter__
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:128: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3262: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3088: in __exit__
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:196: in reraise
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    ???
+E   peewee.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+__________ test_begin2parse_keeps_enrichment_version_for_raptor_graph __________
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:661: in connect
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:864: in create_connection
+    raise exceptions[0]
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:849: in create_connection
+    sock.connect(sa)
+E   ConnectionRefusedError: [Errno 111] Connection refused
+
+During handling of the above exception, another exception occurred:
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    ???
+E   pymysql.err.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+
+During handling of the above exception, another exception occurred:
+test/unit_test/api/db/services/test_artifact_enrichment_queue.py:226: in test_begin2parse_keeps_enrichment_version_for_raptor_graph
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3158: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3153: in __enter__
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:128: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3262: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3088: in __exit__
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:196: in reraise
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    ???
+E   peewee.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+=========================== short test summary info ============================
+FAILED test/unit_test/api/db/services/test_artifact_enrichment_queue.py::test_begin2parse_clears_enrichment_version_on_real_parse
+FAILED test/unit_test/api/db/services/test_artifact_enrichment_queue.py::test_begin2parse_keeps_enrichment_version_for_raptor_graph
+========================= 2 failed, 20 passed in 9.80s =========================

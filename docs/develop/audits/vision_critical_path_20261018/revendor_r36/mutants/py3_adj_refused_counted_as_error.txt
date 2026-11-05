@@ -1,0 +1,121 @@
+MARKER:/sidecar/canonical_enrich.py
+test_an_unreadable_crop_is_an_error_without_a_call (test_canonical_enrich.LabCallCapTests.test_an_unreadable_crop_is_an_error_without_a_call) ... ok
+test_cap_zero_makes_no_call (test_canonical_enrich.LabCallCapTests.test_cap_zero_makes_no_call) ... FAIL
+test_decisions_before_the_call_spend_no_cap (test_canonical_enrich.LabCallCapTests.test_decisions_before_the_call_spend_no_cap) ... ok
+test_the_cap_on_real_calls_is_no_error (test_canonical_enrich.LabCallCapTests.test_the_cap_on_real_calls_is_no_error) ... FAIL
+test_the_first_real_error_stops_the_lane (test_canonical_enrich.LabCallCapTests.test_the_first_real_error_stops_the_lane) ... ok
+test_an_error_before_the_call_stops_without_spending_the_cap (test_canonical_enrich.BoundedAdjudicatorTests.test_an_error_before_the_call_stops_without_spending_the_cap) ... ok
+test_cap_stops_real_calls_and_returns_error_without_a_call (test_canonical_enrich.BoundedAdjudicatorTests.test_cap_stops_real_calls_and_returns_error_without_a_call) ... FAIL
+test_cap_zero_makes_no_call_and_no_crop_is_not_an_error (test_canonical_enrich.BoundedAdjudicatorTests.test_cap_zero_makes_no_call_and_no_crop_is_not_an_error) ... FAIL
+test_decisions_before_the_call_spend_no_cap (test_canonical_enrich.BoundedAdjudicatorTests.test_decisions_before_the_call_spend_no_cap) ... ok
+test_first_error_stops_the_lane (test_canonical_enrich.BoundedAdjudicatorTests.test_first_error_stops_the_lane) ... ok
+test_the_forks_own_bound_refuses_without_a_lab_error (test_canonical_enrich.BoundedAdjudicatorTests.test_the_forks_own_bound_refuses_without_a_lab_error) ... FAIL
+test_wrapper_keeps_the_forks_signature (test_canonical_enrich.BoundedAdjudicatorTests.test_wrapper_keeps_the_forks_signature) ... ok
+
+======================================================================
+FAIL: test_cap_zero_makes_no_call (test_canonical_enrich.LabCallCapTests.test_cap_zero_makes_no_call)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_canonical_enrich.py", line 1829, in test_cap_zero_makes_no_call
+    self.assertEqual((run["report"]["calls"], run["report"]["errors"], run["report"]["stopped_at_cap"]), (0, 0, True))
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Tuples differ: (0, 1, True) != (0, 0, True)
+
+First differing element 1:
+1
+0
+
+- (0, 1, True)
+?     ^
+
++ (0, 0, True)
+?     ^
+
+
+======================================================================
+FAIL: test_the_cap_on_real_calls_is_no_error (test_canonical_enrich.LabCallCapTests.test_the_cap_on_real_calls_is_no_error)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_canonical_enrich.py", line 1822, in test_the_cap_on_real_calls_is_no_error
+    self.assertEqual((run["report"]["calls"], run["report"]["errors"], run["report"]["stopped_at_cap"]), (2, 0, True))
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Tuples differ: (2, 1, True) != (2, 0, True)
+
+First differing element 1:
+1
+0
+
+- (2, 1, True)
+?     ^
+
++ (2, 0, True)
+?     ^
+
+
+======================================================================
+FAIL: test_cap_stops_real_calls_and_returns_error_without_a_call (test_canonical_enrich.BoundedAdjudicatorTests.test_cap_stops_real_calls_and_returns_error_without_a_call)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_canonical_enrich.py", line 677, in test_cap_stops_real_calls_and_returns_error_without_a_call
+    self.assertEqual((stats.calls, stats.errors, stats.stopped_at_cap), (3, 0, True))
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Tuples differ: (3, 1, True) != (3, 0, True)
+
+First differing element 1:
+1
+0
+
+- (3, 1, True)
+?     ^
+
++ (3, 0, True)
+?     ^
+
+
+======================================================================
+FAIL: test_cap_zero_makes_no_call_and_no_crop_is_not_an_error (test_canonical_enrich.BoundedAdjudicatorTests.test_cap_zero_makes_no_call_and_no_crop_is_not_an_error)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_canonical_enrich.py", line 688, in test_cap_zero_makes_no_call_and_no_crop_is_not_an_error
+    self.assertEqual((bundle.calls, [d[0] for d in decisions], stats.stopped_at_cap, stats.errors), (0, ["error", "error"], True, 0))
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Tuples differ: (0, ['error', 'error'], True, 1) != (0, ['error', 'error'], True, 0)
+
+First differing element 3:
+1
+0
+
+- (0, ['error', 'error'], True, 1)
+?                               ^
+
++ (0, ['error', 'error'], True, 0)
+?                               ^
+
+
+======================================================================
+FAIL: test_the_forks_own_bound_refuses_without_a_lab_error (test_canonical_enrich.BoundedAdjudicatorTests.test_the_forks_own_bound_refuses_without_a_lab_error)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_canonical_enrich.py", line 719, in test_the_forks_own_bound_refuses_without_a_lab_error
+    self.assertEqual((decision[0], bundle.calls, stats.calls, stats.errors, stats.stopped_at_cap),
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                     ("error", 0, 0, 0, False))
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Tuples differ: ('error', 0, 0, 1, False) != ('error', 0, 0, 0, False)
+
+First differing element 3:
+1
+0
+
+- ('error', 0, 0, 1, False)
+?                 ^
+
++ ('error', 0, 0, 0, False)
+?                 ^
+
+
+----------------------------------------------------------------------
+Ran 12 tests in 45.755s
+
+FAILED (failures=5)
+KILLED py3_adj_refused_counted_as_error (rc=1)

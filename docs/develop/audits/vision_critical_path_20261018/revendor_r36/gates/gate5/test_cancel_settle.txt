@@ -1,0 +1,580 @@
+============================= test session starts ==============================
+platform linux -- Python 3.13.11, pytest-9.0.2, pluggy-1.6.0
+rootdir: /tmp/v
+configfile: pyproject.toml
+plugins: Faker-40.27.0, anyio-4.12.1, hypothesis-6.150.1, xdist-3.8.0, asyncio-1.4.0, langsmith-0.12.1
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collected 13 items
+
+test/unit_test/rag/svr/test_cancel_settle.py ....FFFFFFFFF               [100%]
+
+=================================== FAILURES ===================================
+______ test_settle_appends_to_the_log_only_on_a_non_terminal_row[0-True] _______
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:661: in connect
+    sock = socket.create_connection(
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:864: in create_connection
+    raise exceptions[0]
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:849: in create_connection
+    sock.connect(sa)
+E   ConnectionRefusedError: [Errno 111] Connection refused
+
+During handling of the above exception, another exception occurred:
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    self._state.set_connection(self._connect())
+                               ^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    return fn(self, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    conn = super(PooledDatabase, self)._connect()
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    conn = mysql.connect(db=self.database, autocommit=True,
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    self.connect()
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    raise exc
+E   pymysql.err.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+
+During handling of the above exception, another exception occurred:
+test/unit_test/rag/svr/test_cancel_settle.py:114: in test_settle_appends_to_the_log_only_on_a_non_terminal_row
+    rows = TaskService.settle_stalled_task("t1", "10:05:00 Task has been canceled. [Canceled]", append=True)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:3158: in inner
+    with ConnectionContext(self.db):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:3153: in __enter__
+    self.db.connect()
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:128: in connect
+    return super(PooledDatabase, self).connect(reuse_if_open)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:3262: in connect
+    with __exception_wrapper__:
+         ^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:3088: in __exit__
+    reraise(new_type, new_type(exc_value, *exc_args), traceback)
+/lab-python/lib/python3.13/site-packages/peewee.py:196: in reraise
+    raise value.with_traceback(tb)
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    self._state.set_connection(self._connect())
+                               ^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    return fn(self, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    conn = super(PooledDatabase, self)._connect()
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    conn = mysql.connect(db=self.database, autocommit=True,
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    self.connect()
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    raise exc
+E   peewee.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+_____ test_settle_appends_to_the_log_only_on_a_non_terminal_row[0.95-True] _____
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:661: in connect
+    sock = socket.create_connection(
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:864: in create_connection
+    raise exceptions[0]
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:849: in create_connection
+    sock.connect(sa)
+E   ConnectionRefusedError: [Errno 111] Connection refused
+
+During handling of the above exception, another exception occurred:
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    self._state.set_connection(self._connect())
+                               ^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    return fn(self, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    conn = super(PooledDatabase, self)._connect()
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    conn = mysql.connect(db=self.database, autocommit=True,
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    self.connect()
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    raise exc
+E   pymysql.err.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+
+During handling of the above exception, another exception occurred:
+test/unit_test/rag/svr/test_cancel_settle.py:114: in test_settle_appends_to_the_log_only_on_a_non_terminal_row
+    rows = TaskService.settle_stalled_task("t1", "10:05:00 Task has been canceled. [Canceled]", append=True)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:3158: in inner
+    with ConnectionContext(self.db):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:3153: in __enter__
+    self.db.connect()
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:128: in connect
+    return super(PooledDatabase, self).connect(reuse_if_open)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:3262: in connect
+    with __exception_wrapper__:
+         ^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:3088: in __exit__
+    reraise(new_type, new_type(exc_value, *exc_args), traceback)
+/lab-python/lib/python3.13/site-packages/peewee.py:196: in reraise
+    raise value.with_traceback(tb)
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    self._state.set_connection(self._connect())
+                               ^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    return fn(self, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    conn = super(PooledDatabase, self)._connect()
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    conn = mysql.connect(db=self.database, autocommit=True,
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    self.connect()
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    raise exc
+E   peewee.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+______ test_settle_appends_to_the_log_only_on_a_non_terminal_row[1-False] ______
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:661: in connect
+    sock = socket.create_connection(
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:864: in create_connection
+    raise exceptions[0]
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:849: in create_connection
+    sock.connect(sa)
+E   ConnectionRefusedError: [Errno 111] Connection refused
+
+During handling of the above exception, another exception occurred:
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    self._state.set_connection(self._connect())
+                               ^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    return fn(self, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    conn = super(PooledDatabase, self)._connect()
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    conn = mysql.connect(db=self.database, autocommit=True,
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    self.connect()
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    raise exc
+E   pymysql.err.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+
+During handling of the above exception, another exception occurred:
+test/unit_test/rag/svr/test_cancel_settle.py:114: in test_settle_appends_to_the_log_only_on_a_non_terminal_row
+    rows = TaskService.settle_stalled_task("t1", "10:05:00 Task has been canceled. [Canceled]", append=True)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:3158: in inner
+    with ConnectionContext(self.db):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:3153: in __enter__
+    self.db.connect()
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:128: in connect
+    return super(PooledDatabase, self).connect(reuse_if_open)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:3262: in connect
+    with __exception_wrapper__:
+         ^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:3088: in __exit__
+    reraise(new_type, new_type(exc_value, *exc_args), traceback)
+/lab-python/lib/python3.13/site-packages/peewee.py:196: in reraise
+    raise value.with_traceback(tb)
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    self._state.set_connection(self._connect())
+                               ^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    return fn(self, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    conn = super(PooledDatabase, self)._connect()
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    conn = mysql.connect(db=self.database, autocommit=True,
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    self.connect()
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    raise exc
+E   peewee.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+_____ test_settle_appends_to_the_log_only_on_a_non_terminal_row[-1-False] ______
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:661: in connect
+    sock = socket.create_connection(
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:864: in create_connection
+    raise exceptions[0]
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:849: in create_connection
+    sock.connect(sa)
+E   ConnectionRefusedError: [Errno 111] Connection refused
+
+During handling of the above exception, another exception occurred:
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    self._state.set_connection(self._connect())
+                               ^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    return fn(self, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    conn = super(PooledDatabase, self)._connect()
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    conn = mysql.connect(db=self.database, autocommit=True,
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    self.connect()
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    raise exc
+E   pymysql.err.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+
+During handling of the above exception, another exception occurred:
+test/unit_test/rag/svr/test_cancel_settle.py:114: in test_settle_appends_to_the_log_only_on_a_non_terminal_row
+    rows = TaskService.settle_stalled_task("t1", "10:05:00 Task has been canceled. [Canceled]", append=True)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:3158: in inner
+    with ConnectionContext(self.db):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:3153: in __enter__
+    self.db.connect()
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:128: in connect
+    return super(PooledDatabase, self).connect(reuse_if_open)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:3262: in connect
+    with __exception_wrapper__:
+         ^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:3088: in __exit__
+    reraise(new_type, new_type(exc_value, *exc_args), traceback)
+/lab-python/lib/python3.13/site-packages/peewee.py:196: in reraise
+    raise value.with_traceback(tb)
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    self._state.set_connection(self._connect())
+                               ^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    return fn(self, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    conn = super(PooledDatabase, self)._connect()
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    conn = mysql.connect(db=self.database, autocommit=True,
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    self.connect()
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    raise exc
+E   peewee.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+_____ test_settle_with_append_on_an_empty_log_writes_the_cancel_line[None] _____
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:661: in connect
+    sock = socket.create_connection(
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:864: in create_connection
+    raise exceptions[0]
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:849: in create_connection
+    sock.connect(sa)
+E   ConnectionRefusedError: [Errno 111] Connection refused
+
+During handling of the above exception, another exception occurred:
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    self._state.set_connection(self._connect())
+                               ^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    return fn(self, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    conn = super(PooledDatabase, self)._connect()
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    conn = mysql.connect(db=self.database, autocommit=True,
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    self.connect()
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    raise exc
+E   pymysql.err.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+
+During handling of the above exception, another exception occurred:
+test/unit_test/rag/svr/test_cancel_settle.py:128: in test_settle_with_append_on_an_empty_log_writes_the_cancel_line
+    assert TaskService.settle_stalled_task("t1", "10:05:00 canceled", append=True) == 1
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:3158: in inner
+    with ConnectionContext(self.db):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:3153: in __enter__
+    self.db.connect()
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:128: in connect
+    return super(PooledDatabase, self).connect(reuse_if_open)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:3262: in connect
+    with __exception_wrapper__:
+         ^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:3088: in __exit__
+    reraise(new_type, new_type(exc_value, *exc_args), traceback)
+/lab-python/lib/python3.13/site-packages/peewee.py:196: in reraise
+    raise value.with_traceback(tb)
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    self._state.set_connection(self._connect())
+                               ^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    return fn(self, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    conn = super(PooledDatabase, self)._connect()
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    conn = mysql.connect(db=self.database, autocommit=True,
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    self.connect()
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    raise exc
+E   peewee.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+_______ test_settle_with_append_on_an_empty_log_writes_the_cancel_line[] _______
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:661: in connect
+    sock = socket.create_connection(
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:864: in create_connection
+    raise exceptions[0]
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:849: in create_connection
+    sock.connect(sa)
+E   ConnectionRefusedError: [Errno 111] Connection refused
+
+During handling of the above exception, another exception occurred:
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    self._state.set_connection(self._connect())
+                               ^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    return fn(self, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    conn = super(PooledDatabase, self)._connect()
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    conn = mysql.connect(db=self.database, autocommit=True,
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    self.connect()
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    raise exc
+E   pymysql.err.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+
+During handling of the above exception, another exception occurred:
+test/unit_test/rag/svr/test_cancel_settle.py:128: in test_settle_with_append_on_an_empty_log_writes_the_cancel_line
+    assert TaskService.settle_stalled_task("t1", "10:05:00 canceled", append=True) == 1
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:3158: in inner
+    with ConnectionContext(self.db):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:3153: in __enter__
+    self.db.connect()
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:128: in connect
+    return super(PooledDatabase, self).connect(reuse_if_open)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:3262: in connect
+    with __exception_wrapper__:
+         ^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:3088: in __exit__
+    reraise(new_type, new_type(exc_value, *exc_args), traceback)
+/lab-python/lib/python3.13/site-packages/peewee.py:196: in reraise
+    raise value.with_traceback(tb)
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    self._state.set_connection(self._connect())
+                               ^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    return fn(self, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    conn = super(PooledDatabase, self)._connect()
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    conn = mysql.connect(db=self.database, autocommit=True,
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    self.connect()
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    raise exc
+E   peewee.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+_____ test_settle_with_append_on_an_empty_log_writes_the_cancel_line[  \n] _____
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:661: in connect
+    sock = socket.create_connection(
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:864: in create_connection
+    raise exceptions[0]
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:849: in create_connection
+    sock.connect(sa)
+E   ConnectionRefusedError: [Errno 111] Connection refused
+
+During handling of the above exception, another exception occurred:
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    self._state.set_connection(self._connect())
+                               ^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    return fn(self, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    conn = super(PooledDatabase, self)._connect()
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    conn = mysql.connect(db=self.database, autocommit=True,
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    self.connect()
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    raise exc
+E   pymysql.err.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+
+During handling of the above exception, another exception occurred:
+test/unit_test/rag/svr/test_cancel_settle.py:128: in test_settle_with_append_on_an_empty_log_writes_the_cancel_line
+    assert TaskService.settle_stalled_task("t1", "10:05:00 canceled", append=True) == 1
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:3158: in inner
+    with ConnectionContext(self.db):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:3153: in __enter__
+    self.db.connect()
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:128: in connect
+    return super(PooledDatabase, self).connect(reuse_if_open)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:3262: in connect
+    with __exception_wrapper__:
+         ^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:3088: in __exit__
+    reraise(new_type, new_type(exc_value, *exc_args), traceback)
+/lab-python/lib/python3.13/site-packages/peewee.py:196: in reraise
+    raise value.with_traceback(tb)
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    self._state.set_connection(self._connect())
+                               ^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    return fn(self, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    conn = super(PooledDatabase, self)._connect()
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    conn = mysql.connect(db=self.database, autocommit=True,
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    self.connect()
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    raise exc
+E   peewee.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+______________ test_settle_with_append_on_a_missing_row_is_a_noop ______________
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:661: in connect
+    sock = socket.create_connection(
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:864: in create_connection
+    raise exceptions[0]
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:849: in create_connection
+    sock.connect(sa)
+E   ConnectionRefusedError: [Errno 111] Connection refused
+
+During handling of the above exception, another exception occurred:
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    self._state.set_connection(self._connect())
+                               ^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    return fn(self, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    conn = super(PooledDatabase, self)._connect()
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    conn = mysql.connect(db=self.database, autocommit=True,
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    self.connect()
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    raise exc
+E   pymysql.err.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+
+During handling of the above exception, another exception occurred:
+test/unit_test/rag/svr/test_cancel_settle.py:135: in test_settle_with_append_on_a_missing_row_is_a_noop
+    assert TaskService.settle_stalled_task("gone", "10:05:00 canceled", append=True) == 0
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:3158: in inner
+    with ConnectionContext(self.db):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:3153: in __enter__
+    self.db.connect()
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:128: in connect
+    return super(PooledDatabase, self).connect(reuse_if_open)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:3262: in connect
+    with __exception_wrapper__:
+         ^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:3088: in __exit__
+    reraise(new_type, new_type(exc_value, *exc_args), traceback)
+/lab-python/lib/python3.13/site-packages/peewee.py:196: in reraise
+    raise value.with_traceback(tb)
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    self._state.set_connection(self._connect())
+                               ^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    return fn(self, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    conn = super(PooledDatabase, self)._connect()
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    conn = mysql.connect(db=self.database, autocommit=True,
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    self.connect()
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    raise exc
+E   peewee.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+_________________ test_settle_without_append_replaces_the_log __________________
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:661: in connect
+    sock = socket.create_connection(
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:864: in create_connection
+    raise exceptions[0]
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:849: in create_connection
+    sock.connect(sa)
+E   ConnectionRefusedError: [Errno 111] Connection refused
+
+During handling of the above exception, another exception occurred:
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    self._state.set_connection(self._connect())
+                               ^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    return fn(self, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    conn = super(PooledDatabase, self)._connect()
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    conn = mysql.connect(db=self.database, autocommit=True,
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    self.connect()
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    raise exc
+E   pymysql.err.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+
+During handling of the above exception, another exception occurred:
+test/unit_test/rag/svr/test_cancel_settle.py:143: in test_settle_without_append_replaces_the_log
+    assert TaskService.settle_stalled_task("t1", "reaped") == 1
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:3158: in inner
+    with ConnectionContext(self.db):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:3153: in __enter__
+    self.db.connect()
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:128: in connect
+    return super(PooledDatabase, self).connect(reuse_if_open)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:3262: in connect
+    with __exception_wrapper__:
+         ^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:3088: in __exit__
+    reraise(new_type, new_type(exc_value, *exc_args), traceback)
+/lab-python/lib/python3.13/site-packages/peewee.py:196: in reraise
+    raise value.with_traceback(tb)
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    self._state.set_connection(self._connect())
+                               ^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    return fn(self, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    conn = super(PooledDatabase, self)._connect()
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    conn = mysql.connect(db=self.database, autocommit=True,
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    self.connect()
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    raise exc
+E   peewee.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+=========================== short test summary info ============================
+FAILED test/unit_test/rag/svr/test_cancel_settle.py::test_settle_appends_to_the_log_only_on_a_non_terminal_row[0-True]
+FAILED test/unit_test/rag/svr/test_cancel_settle.py::test_settle_appends_to_the_log_only_on_a_non_terminal_row[0.95-True]
+FAILED test/unit_test/rag/svr/test_cancel_settle.py::test_settle_appends_to_the_log_only_on_a_non_terminal_row[1-False]
+FAILED test/unit_test/rag/svr/test_cancel_settle.py::test_settle_appends_to_the_log_only_on_a_non_terminal_row[-1-False]
+FAILED test/unit_test/rag/svr/test_cancel_settle.py::test_settle_with_append_on_an_empty_log_writes_the_cancel_line[None]
+FAILED test/unit_test/rag/svr/test_cancel_settle.py::test_settle_with_append_on_an_empty_log_writes_the_cancel_line[]
+FAILED test/unit_test/rag/svr/test_cancel_settle.py::test_settle_with_append_on_an_empty_log_writes_the_cancel_line[  \n]
+FAILED test/unit_test/rag/svr/test_cancel_settle.py::test_settle_with_append_on_a_missing_row_is_a_noop
+FAILED test/unit_test/rag/svr/test_cancel_settle.py::test_settle_without_append_replaces_the_log
+========================= 9 failed, 4 passed in 32.07s =========================

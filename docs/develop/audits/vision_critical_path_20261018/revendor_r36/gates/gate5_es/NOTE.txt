@@ -1,0 +1,1 @@
+killed after the first file: with es.hosts set the ES pool connects at import and blocks (>3 min on the second test); needs a live Elasticsearch

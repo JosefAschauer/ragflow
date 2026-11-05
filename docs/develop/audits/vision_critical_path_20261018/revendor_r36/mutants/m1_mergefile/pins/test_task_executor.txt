@@ -1,0 +1,257 @@
+============================= test session starts ==============================
+platform linux -- Python 3.13.11, pytest-9.0.2, pluggy-1.6.0
+rootdir: /tmp/v
+configfile: pyproject.toml
+plugins: Faker-40.27.0, anyio-4.12.1, hypothesis-6.150.1, xdist-3.8.0, asyncio-1.4.0, langsmith-0.12.1
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collected 91 items
+
+test/unit_test/rag/svr/test_task_executor.py ..........F................ [ 29%]
+........FF.................FFFF.......FFFF...............FF.FFFF         [100%]
+
+=================================== FAILURES ===================================
+____________ test_build_vision_points_passes_through_when_no_chunks ____________
+test/unit_test/rag/svr/test_task_executor.py:401: in test_build_vision_points_passes_through_when_no_chunks
+    result = await task_executor.build_vision_points(task, b"pdf-bytes", chunks=[], vision_model=object(), sparse_model=None)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+rag/svr/task_executor.py:1359: in build_vision_points
+    vision_units, frame_scale = await _build_vision_units(task, binary, chunks)
+                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+rag/svr/task_executor.py:1431: in _build_vision_units
+    region_units = await _load_region_vision_units(task, chunks, structural_region_chunk_ids, report)
+                                                                                              ^^^^^^
+E   NameError: name 'report' is not defined
+------------------------------ Captured log call -------------------------------
+ERROR    root:task_executor.py:1422 Unable to measure source-region provenance for doc doc-1
+Traceback (most recent call last):
+  File "/tmp/v/rag/svr/task_executor.py", line 1418, in _build_vision_units
+    source_pages = await thread_pool_exec(inspect_pdf_regions, binary, set(page_image_map))
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/v/common/misc_utils.py", line 260, in thread_pool_exec
+    return await loop.run_in_executor(executor, ctx.run, func, *args)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/concurrent/futures/thread.py", line 59, in run
+    result = self.fn(*self.args, **self.kwargs)
+  File "/tmp/v/rag/utils/vision_provenance.py", line 41, in inspect_pdf_regions
+    for page_num, page in enumerate(PDFPage.get_pages(BytesIO(binary)), 1):
+                          ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lab-python/lib/python3.13/site-packages/pdfminer/pdfpage.py", line 165, in get_pages
+    doc = PDFDocument(parser, password=password, caching=caching)
+  File "/lab-python/lib/python3.13/site-packages/pdfminer/pdfdocument.py", line 744, in __init__
+    raise PDFSyntaxError("No /Root object! - Is this really a PDF?")
+pdfminer.pdfparser.PDFSyntaxError: No /Root object! - Is this really a PDF?
+_ test_build_vision_points_native_prose_is_excluded_with_either_scope_setting[False] _
+test/unit_test/rag/svr/test_task_executor.py:747: in test_build_vision_points_native_prose_is_excluded_with_either_scope_setting
+    points = await task_executor.build_vision_points(task, b"source", [chunk], object(), None)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+rag/svr/task_executor.py:1359: in build_vision_points
+    vision_units, frame_scale = await _build_vision_units(task, binary, chunks)
+                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+rag/svr/task_executor.py:1431: in _build_vision_units
+    region_units = await _load_region_vision_units(task, chunks, structural_region_chunk_ids, report)
+                                                                                              ^^^^^^
+E   NameError: name 'report' is not defined
+_ test_build_vision_points_native_prose_is_excluded_with_either_scope_setting[True] _
+test/unit_test/rag/svr/test_task_executor.py:747: in test_build_vision_points_native_prose_is_excluded_with_either_scope_setting
+    points = await task_executor.build_vision_points(task, b"source", [chunk], object(), None)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+rag/svr/task_executor.py:1359: in build_vision_points
+    vision_units, frame_scale = await _build_vision_units(task, binary, chunks)
+                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+rag/svr/task_executor.py:1431: in _build_vision_units
+    region_units = await _load_region_vision_units(task, chunks, structural_region_chunk_ids, report)
+                                                                                              ^^^^^^
+E   NameError: name 'report' is not defined
+_ test_actual_sidecar_retains_unknown_prose_on_native_pages[unknown_pages0-expected_pages0-False] _
+test/unit_test/rag/svr/test_task_executor.py:852: in test_actual_sidecar_retains_unknown_prose_on_native_pages
+    await task_executor.run_vision_sidecar(task, b"source", chunks, lambda *a, **k: None,
+rag/svr/task_executor.py:1768: in run_vision_sidecar
+    vision_points = await build_vision_points(
+rag/svr/task_executor.py:1359: in build_vision_points
+    vision_units, frame_scale = await _build_vision_units(task, binary, chunks)
+                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+rag/svr/task_executor.py:1431: in _build_vision_units
+    region_units = await _load_region_vision_units(task, chunks, structural_region_chunk_ids, report)
+                                                                                              ^^^^^^
+E   NameError: name 'report' is not defined
+_ test_actual_sidecar_retains_unknown_prose_on_native_pages[unknown_pages0-expected_pages0-True] _
+test/unit_test/rag/svr/test_task_executor.py:852: in test_actual_sidecar_retains_unknown_prose_on_native_pages
+    await task_executor.run_vision_sidecar(task, b"source", chunks, lambda *a, **k: None,
+rag/svr/task_executor.py:1768: in run_vision_sidecar
+    vision_points = await build_vision_points(
+rag/svr/task_executor.py:1359: in build_vision_points
+    vision_units, frame_scale = await _build_vision_units(task, binary, chunks)
+                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+rag/svr/task_executor.py:1431: in _build_vision_units
+    region_units = await _load_region_vision_units(task, chunks, structural_region_chunk_ids, report)
+                                                                                              ^^^^^^
+E   NameError: name 'report' is not defined
+_ test_actual_sidecar_retains_unknown_prose_on_native_pages[None-expected_pages1-False] _
+test/unit_test/rag/svr/test_task_executor.py:852: in test_actual_sidecar_retains_unknown_prose_on_native_pages
+    await task_executor.run_vision_sidecar(task, b"source", chunks, lambda *a, **k: None,
+rag/svr/task_executor.py:1768: in run_vision_sidecar
+    vision_points = await build_vision_points(
+rag/svr/task_executor.py:1359: in build_vision_points
+    vision_units, frame_scale = await _build_vision_units(task, binary, chunks)
+                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+rag/svr/task_executor.py:1431: in _build_vision_units
+    region_units = await _load_region_vision_units(task, chunks, structural_region_chunk_ids, report)
+                                                                                              ^^^^^^
+E   NameError: name 'report' is not defined
+_ test_actual_sidecar_retains_unknown_prose_on_native_pages[None-expected_pages1-True] _
+test/unit_test/rag/svr/test_task_executor.py:852: in test_actual_sidecar_retains_unknown_prose_on_native_pages
+    await task_executor.run_vision_sidecar(task, b"source", chunks, lambda *a, **k: None,
+rag/svr/task_executor.py:1768: in run_vision_sidecar
+    vision_points = await build_vision_points(
+rag/svr/task_executor.py:1359: in build_vision_points
+    vision_units, frame_scale = await _build_vision_units(task, binary, chunks)
+                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+rag/svr/task_executor.py:1431: in _build_vision_units
+    region_units = await _load_region_vision_units(task, chunks, structural_region_chunk_ids, report)
+                                                                                              ^^^^^^
+E   NameError: name 'report' is not defined
+__ test_full_vision_builder_preserves_owned_companions_without_parent_leakage __
+test/unit_test/rag/svr/test_task_executor.py:991: in test_full_vision_builder_preserves_owned_companions_without_parent_leakage
+    points = await task_executor.build_vision_points(task, b"source bytes", [canonical, parent], model, None)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+rag/svr/task_executor.py:1359: in build_vision_points
+    vision_units, frame_scale = await _build_vision_units(task, binary, chunks)
+                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+rag/svr/task_executor.py:1431: in _build_vision_units
+    region_units = await _load_region_vision_units(task, chunks, structural_region_chunk_ids, report)
+                                                                                              ^^^^^^
+E   NameError: name 'report' is not defined
+_ test_only_a_page_point_stores_its_encoder_image_size_inv206[plain-rendered0-stored0] _
+test/unit_test/rag/svr/test_task_executor.py:1070: in test_only_a_page_point_stores_its_encoder_image_size_inv206
+    points = await task_executor.build_vision_points(task, b"source bytes", [region, parent], model, None)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+rag/svr/task_executor.py:1359: in build_vision_points
+    vision_units, frame_scale = await _build_vision_units(task, binary, chunks)
+                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+rag/svr/task_executor.py:1431: in _build_vision_units
+    region_units = await _load_region_vision_units(task, chunks, structural_region_chunk_ids, report)
+                                                                                              ^^^^^^
+E   NameError: name 'report' is not defined
+_ test_only_a_page_point_stores_its_encoder_image_size_inv206[autocropped-rendered1-stored1] _
+test/unit_test/rag/svr/test_task_executor.py:1070: in test_only_a_page_point_stores_its_encoder_image_size_inv206
+    points = await task_executor.build_vision_points(task, b"source bytes", [region, parent], model, None)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+rag/svr/task_executor.py:1359: in build_vision_points
+    vision_units, frame_scale = await _build_vision_units(task, binary, chunks)
+                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+rag/svr/task_executor.py:1431: in _build_vision_units
+    region_units = await _load_region_vision_units(task, chunks, structural_region_chunk_ids, report)
+                                                                                              ^^^^^^
+E   NameError: name 'report' is not defined
+_ test_only_a_page_point_stores_its_encoder_image_size_inv206[aspect-padded-rendered2-stored2] _
+test/unit_test/rag/svr/test_task_executor.py:1070: in test_only_a_page_point_stores_its_encoder_image_size_inv206
+    points = await task_executor.build_vision_points(task, b"source bytes", [region, parent], model, None)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+rag/svr/task_executor.py:1359: in build_vision_points
+    vision_units, frame_scale = await _build_vision_units(task, binary, chunks)
+                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+rag/svr/task_executor.py:1431: in _build_vision_units
+    region_units = await _load_region_vision_units(task, chunks, structural_region_chunk_ids, report)
+                                                                                              ^^^^^^
+E   NameError: name 'report' is not defined
+_______________ test_p10b_a_skip_is_reported_logged_and_returned _______________
+test/unit_test/rag/svr/test_task_executor.py:1327: in test_p10b_a_skip_is_reported_logged_and_returned
+    report = await operation
+             ^^^^^^^^^^^^^^^
+rag/svr/task_executor.py:1768: in run_vision_sidecar
+    vision_points = await build_vision_points(
+rag/svr/task_executor.py:1359: in build_vision_points
+    vision_units, frame_scale = await _build_vision_units(task, binary, chunks)
+                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+rag/svr/task_executor.py:1431: in _build_vision_units
+    region_units = await _load_region_vision_units(task, chunks, structural_region_chunk_ids, report)
+                                                                                              ^^^^^^
+E   NameError: name 'report' is not defined
+_____________ test_p10b_no_skip_reports_nothing_and_returns_zeros ______________
+test/unit_test/rag/svr/test_task_executor.py:1340: in test_p10b_no_skip_reports_nothing_and_returns_zeros
+    report = await operation
+             ^^^^^^^^^^^^^^^
+rag/svr/task_executor.py:1768: in run_vision_sidecar
+    vision_points = await build_vision_points(
+rag/svr/task_executor.py:1359: in build_vision_points
+    vision_units, frame_scale = await _build_vision_units(task, binary, chunks)
+                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+rag/svr/task_executor.py:1431: in _build_vision_units
+    region_units = await _load_region_vision_units(task, chunks, structural_region_chunk_ids, report)
+                                                                                              ^^^^^^
+E   NameError: name 'report' is not defined
+_____ test_p10f_all_skipped_reports_before_the_failure_and_leads_the_error _____
+test/unit_test/rag/svr/test_task_executor.py:1365: in test_p10f_all_skipped_reports_before_the_failure_and_leads_the_error
+    await operation
+rag/svr/task_executor.py:1768: in run_vision_sidecar
+    vision_points = await build_vision_points(
+rag/svr/task_executor.py:1359: in build_vision_points
+    vision_units, frame_scale = await _build_vision_units(task, binary, chunks)
+                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+rag/svr/task_executor.py:1431: in _build_vision_units
+    region_units = await _load_region_vision_units(task, chunks, structural_region_chunk_ids, report)
+                                                                                              ^^^^^^
+E   NameError: name 'report' is not defined
+___________ test_p10f_a_later_failure_text_leads_with_the_skip_count ___________
+test/unit_test/rag/svr/test_task_executor.py:1379: in test_p10f_a_later_failure_text_leads_with_the_skip_count
+    await operation
+rag/svr/task_executor.py:1768: in run_vision_sidecar
+    vision_points = await build_vision_points(
+rag/svr/task_executor.py:1359: in build_vision_points
+    vision_units, frame_scale = await _build_vision_units(task, binary, chunks)
+                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+rag/svr/task_executor.py:1431: in _build_vision_units
+    region_units = await _load_region_vision_units(task, chunks, structural_region_chunk_ids, report)
+                                                                                              ^^^^^^
+E   NameError: name 'report' is not defined
+
+During handling of the above exception, another exception occurred:
+test/unit_test/rag/svr/test_task_executor.py:1378: in test_p10f_a_later_failure_text_leads_with_the_skip_count
+    with pytest.raises(Exception, match="Insert vision point error"):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AssertionError: Regex pattern did not match.
+E     Expected regex: 'Insert vision point error'
+E     Actual message: "name 'report' is not defined"
+____ test_p10f_an_encode_failure_after_the_skip_is_reported_after_the_skip _____
+test/unit_test/rag/svr/test_task_executor.py:1396: in test_p10f_an_encode_failure_after_the_skip_is_reported_after_the_skip
+    await operation
+rag/svr/task_executor.py:1768: in run_vision_sidecar
+    vision_points = await build_vision_points(
+rag/svr/task_executor.py:1359: in build_vision_points
+    vision_units, frame_scale = await _build_vision_units(task, binary, chunks)
+                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+rag/svr/task_executor.py:1431: in _build_vision_units
+    region_units = await _load_region_vision_units(task, chunks, structural_region_chunk_ids, report)
+                                                                                              ^^^^^^
+E   NameError: name 'report' is not defined
+_____ test_p10_a_later_failure_in_the_region_loop_keeps_the_earlier_skips ______
+test/unit_test/rag/svr/test_task_executor.py:1420: in test_p10_a_later_failure_in_the_region_loop_keeps_the_earlier_skips
+    await operation
+rag/svr/task_executor.py:1768: in run_vision_sidecar
+    vision_points = await build_vision_points(
+rag/svr/task_executor.py:1359: in build_vision_points
+    vision_units, frame_scale = await _build_vision_units(task, binary, chunks)
+                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+rag/svr/task_executor.py:1431: in _build_vision_units
+    region_units = await _load_region_vision_units(task, chunks, structural_region_chunk_ids, report)
+                                                                                              ^^^^^^
+E   NameError: name 'report' is not defined
+=========================== short test summary info ============================
+FAILED test/unit_test/rag/svr/test_task_executor.py::test_build_vision_points_passes_through_when_no_chunks
+FAILED test/unit_test/rag/svr/test_task_executor.py::test_build_vision_points_native_prose_is_excluded_with_either_scope_setting[False]
+FAILED test/unit_test/rag/svr/test_task_executor.py::test_build_vision_points_native_prose_is_excluded_with_either_scope_setting[True]
+FAILED test/unit_test/rag/svr/test_task_executor.py::test_actual_sidecar_retains_unknown_prose_on_native_pages[unknown_pages0-expected_pages0-False]
+FAILED test/unit_test/rag/svr/test_task_executor.py::test_actual_sidecar_retains_unknown_prose_on_native_pages[unknown_pages0-expected_pages0-True]
+FAILED test/unit_test/rag/svr/test_task_executor.py::test_actual_sidecar_retains_unknown_prose_on_native_pages[None-expected_pages1-False]
+FAILED test/unit_test/rag/svr/test_task_executor.py::test_actual_sidecar_retains_unknown_prose_on_native_pages[None-expected_pages1-True]
+FAILED test/unit_test/rag/svr/test_task_executor.py::test_full_vision_builder_preserves_owned_companions_without_parent_leakage
+FAILED test/unit_test/rag/svr/test_task_executor.py::test_only_a_page_point_stores_its_encoder_image_size_inv206[plain-rendered0-stored0]
+FAILED test/unit_test/rag/svr/test_task_executor.py::test_only_a_page_point_stores_its_encoder_image_size_inv206[autocropped-rendered1-stored1]
+FAILED test/unit_test/rag/svr/test_task_executor.py::test_only_a_page_point_stores_its_encoder_image_size_inv206[aspect-padded-rendered2-stored2]
+FAILED test/unit_test/rag/svr/test_task_executor.py::test_p10b_a_skip_is_reported_logged_and_returned
+FAILED test/unit_test/rag/svr/test_task_executor.py::test_p10b_no_skip_reports_nothing_and_returns_zeros
+FAILED test/unit_test/rag/svr/test_task_executor.py::test_p10f_all_skipped_reports_before_the_failure_and_leads_the_error
+FAILED test/unit_test/rag/svr/test_task_executor.py::test_p10f_a_later_failure_text_leads_with_the_skip_count
+FAILED test/unit_test/rag/svr/test_task_executor.py::test_p10f_an_encode_failure_after_the_skip_is_reported_after_the_skip
+FAILED test/unit_test/rag/svr/test_task_executor.py::test_p10_a_later_failure_in_the_region_loop_keeps_the_earlier_skips
+======================== 17 failed, 74 passed in 19.33s ========================

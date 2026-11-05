@@ -1,0 +1,203 @@
+setUpClass (test_canonical_enrich.LabCallCapTests) ... ERROR
+test_an_error_before_the_call_stops_without_spending_the_cap (test_canonical_enrich.BoundedAdjudicatorTests.test_an_error_before_the_call_stops_without_spending_the_cap) ... ERROR
+test_cap_stops_real_calls_and_returns_error_without_a_call (test_canonical_enrich.BoundedAdjudicatorTests.test_cap_stops_real_calls_and_returns_error_without_a_call) ... ERROR
+test_cap_zero_makes_no_call_and_no_crop_is_not_an_error (test_canonical_enrich.BoundedAdjudicatorTests.test_cap_zero_makes_no_call_and_no_crop_is_not_an_error) ... ERROR
+test_decisions_before_the_call_spend_no_cap (test_canonical_enrich.BoundedAdjudicatorTests.test_decisions_before_the_call_spend_no_cap) ... ERROR
+test_first_error_stops_the_lane (test_canonical_enrich.BoundedAdjudicatorTests.test_first_error_stops_the_lane) ... ERROR
+test_the_forks_own_bound_refuses_without_a_lab_error (test_canonical_enrich.BoundedAdjudicatorTests.test_the_forks_own_bound_refuses_without_a_lab_error) ... ERROR
+test_wrapper_keeps_the_forks_signature (test_canonical_enrich.BoundedAdjudicatorTests.test_wrapper_keeps_the_forks_signature) ... FAIL
+
+======================================================================
+ERROR: setUpClass (test_canonical_enrich.LabCallCapTests)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_canonical_enrich.py", line 1798, in setUpClass
+    raise AssertionError("no result (rc=%s): %s" % (process.returncode, process.stderr.decode()[-4000:]))
+AssertionError: no result (rc=1): /lab-python/lib/python3.13/site-packages/xgboost/compat.py:105: UserWarning: pkg_resources is deprecated as an API. See https://setuptools.pypa.io/en/latest/pkg_resources.html. The pkg_resources package is slated for removal as early as 2025-11-30. Refrain from using this package or pin to Setuptools<81.
+  import pkg_resources
+WARNING:root:Redis can't be connected. Error: 'host'
+/lab-python/lib/python3.13/site-packages/scholarly/_scholarly.py:312: SyntaxWarning: invalid escape sequence '\d'
+  m = re.search("cites=[\d+,]*", object["citedby_url"])
+/lab-python/lib/python3.13/site-packages/graspologic/align/seedless_procrustes.py:125: SyntaxWarning: invalid escape sequence '\i'
+  are represented with matrices :math:`X \in M_{n, d}` and
+/lab-python/lib/python3.13/site-packages/hyppo/kgof/kernel.py:90: SyntaxWarning: invalid escape sequence '\s'
+  Compute \sum_{i=1}^d \frac{\partial^2 k(X, Y)}{\partial x_i \partial y_i}
+/lab-python/lib/python3.13/site-packages/hyppo/kgof/kernel.py:129: SyntaxWarning: invalid escape sequence '\s'
+  Compute \sum_{i=1}^d \frac{\partial^2 k(x, Y)}{\partial x_i \partial y_i}
+/lab-python/lib/python3.13/site-packages/hyppo/kgof/kernel.py:264: SyntaxWarning: invalid escape sequence '\s'
+  Compute \sum_{i=1}^d \frac{\partial^2 k(X, Y)}{\partial x_i \partial y_i}
+/lab-python/lib/python3.13/site-packages/graspologic/match/wrappers.py:227: SyntaxWarning: invalid escape sequence '\s'
+  .. math:: f(P) = - \sum_{k=1}^K \|A^{(k)} - PB^{(k)}P^T\|_F^2 - \sum_{k=1}^K \|(AB)^{(k)}P^T - P(BA)^{(k)}\|_F^2 + trace(SP^T)
+/lab-python/lib/python3.13/site-packages/graspologic/pipeline/embed/adjacency_spectral_embedding.py:123: SyntaxWarning: invalid escape sequence '\S'
+  .. math:: A = U \Sigma V^T
+/lab-python/lib/python3.13/site-packages/graspologic/pipeline/embed/laplacian_spectral_embedding.py:127: SyntaxWarning: invalid escape sequence '\S'
+  .. math:: A = U \Sigma V^T
+Traceback (most recent call last):
+  File "<string>", line 52, in <module>
+    merges = asyncio.run(ae.adjudicate_abstain_candidates(candidates=case["candidates"], tenant_id="tenant", kb_id="kb", model_id="vlm-1"))
+  File "/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py", line 195, in run
+    return runner.run(main)
+           ~~~~~~~~~~^^^^^^
+  File "/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py", line 118, in run
+    return self._loop.run_until_complete(task)
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^
+  File "/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/base_events.py", line 725, in run_until_complete
+    return future.result()
+           ~~~~~~~~~~~~~^^
+  File "/sidecar/vendor/rag/svr/task_executor_refactor/artifact_enrichment.py", line 1208, in adjudicate_abstain_candidates
+    decision, ids = await _adjudicate_candidate(cand, bundle, system_prompt, storage_get, partial(settings.STORAGE_IMPL.obj_exist), _take_call)
+                          ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+TypeError: bounded_adjudicator.<locals>.adjudicate() takes from 4 to 5 positional arguments but 6 were given
+
+
+======================================================================
+ERROR: test_an_error_before_the_call_stops_without_spending_the_cap (test_canonical_enrich.BoundedAdjudicatorTests.test_an_error_before_the_call_stops_without_spending_the_cap)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_canonical_enrich.py", line 700, in test_an_error_before_the_call_stops_without_spending_the_cap
+    decisions, bundle, stats = run_wrapper(1, [("unreadable", None), ("merge", ["a", "b"])], 2)
+                               ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/test_canonical_enrich.py", line 665, in run_wrapper
+    decisions = asyncio.run(drive())
+  File "/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py", line 195, in run
+    return runner.run(main)
+           ~~~~~~~~~~^^^^^^
+  File "/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py", line 118, in run
+    return self._loop.run_until_complete(task)
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^
+  File "/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/base_events.py", line 725, in run_until_complete
+    return future.result()
+           ~~~~~~~~~~~~~^^
+  File "/sidecar/test_canonical_enrich.py", line 660, in drive
+    decision = await wrapped(cand, bundle, "prompt", None, None, fork_take_call)
+                     ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+TypeError: bounded_adjudicator.<locals>.adjudicate() takes from 4 to 5 positional arguments but 6 were given
+
+======================================================================
+ERROR: test_cap_stops_real_calls_and_returns_error_without_a_call (test_canonical_enrich.BoundedAdjudicatorTests.test_cap_stops_real_calls_and_returns_error_without_a_call)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_canonical_enrich.py", line 674, in test_cap_stops_real_calls_and_returns_error_without_a_call
+    decisions, bundle, stats = run_wrapper(3, [("merge", ["a", "b"])] * 5, 5)
+                               ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/test_canonical_enrich.py", line 665, in run_wrapper
+    decisions = asyncio.run(drive())
+  File "/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py", line 195, in run
+    return runner.run(main)
+           ~~~~~~~~~~^^^^^^
+  File "/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py", line 118, in run
+    return self._loop.run_until_complete(task)
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^
+  File "/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/base_events.py", line 725, in run_until_complete
+    return future.result()
+           ~~~~~~~~~~~~~^^
+  File "/sidecar/test_canonical_enrich.py", line 660, in drive
+    decision = await wrapped(cand, bundle, "prompt", None, None, fork_take_call)
+                     ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+TypeError: bounded_adjudicator.<locals>.adjudicate() takes from 4 to 5 positional arguments but 6 were given
+
+======================================================================
+ERROR: test_cap_zero_makes_no_call_and_no_crop_is_not_an_error (test_canonical_enrich.BoundedAdjudicatorTests.test_cap_zero_makes_no_call_and_no_crop_is_not_an_error)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_canonical_enrich.py", line 687, in test_cap_zero_makes_no_call_and_no_crop_is_not_an_error
+    decisions, bundle, stats = run_wrapper(0, [("split", None)] * 2, 2)
+                               ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/test_canonical_enrich.py", line 665, in run_wrapper
+    decisions = asyncio.run(drive())
+  File "/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py", line 195, in run
+    return runner.run(main)
+           ~~~~~~~~~~^^^^^^
+  File "/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py", line 118, in run
+    return self._loop.run_until_complete(task)
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^
+  File "/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/base_events.py", line 725, in run_until_complete
+    return future.result()
+           ~~~~~~~~~~~~~^^
+  File "/sidecar/test_canonical_enrich.py", line 660, in drive
+    decision = await wrapped(cand, bundle, "prompt", None, None, fork_take_call)
+                     ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+TypeError: bounded_adjudicator.<locals>.adjudicate() takes from 4 to 5 positional arguments but 6 were given
+
+======================================================================
+ERROR: test_decisions_before_the_call_spend_no_cap (test_canonical_enrich.BoundedAdjudicatorTests.test_decisions_before_the_call_spend_no_cap)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_canonical_enrich.py", line 694, in test_decisions_before_the_call_spend_no_cap
+    decisions, bundle, stats = run_wrapper(1, [("abstain", None), ("no_crop", None), ("merge", ["a", "b"])], 3)
+                               ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/test_canonical_enrich.py", line 665, in run_wrapper
+    decisions = asyncio.run(drive())
+  File "/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py", line 195, in run
+    return runner.run(main)
+           ~~~~~~~~~~^^^^^^
+  File "/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py", line 118, in run
+    return self._loop.run_until_complete(task)
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^
+  File "/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/base_events.py", line 725, in run_until_complete
+    return future.result()
+           ~~~~~~~~~~~~~^^
+  File "/sidecar/test_canonical_enrich.py", line 660, in drive
+    decision = await wrapped(cand, bundle, "prompt", None, None, fork_take_call)
+                     ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+TypeError: bounded_adjudicator.<locals>.adjudicate() takes from 4 to 5 positional arguments but 6 were given
+
+======================================================================
+ERROR: test_first_error_stops_the_lane (test_canonical_enrich.BoundedAdjudicatorTests.test_first_error_stops_the_lane)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_canonical_enrich.py", line 681, in test_first_error_stops_the_lane
+    decisions, bundle, stats = run_wrapper(10, [("merge", ["a", "b"])] * 3, 3, fail=(2,))
+                               ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/test_canonical_enrich.py", line 665, in run_wrapper
+    decisions = asyncio.run(drive())
+  File "/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py", line 195, in run
+    return runner.run(main)
+           ~~~~~~~~~~^^^^^^
+  File "/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py", line 118, in run
+    return self._loop.run_until_complete(task)
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^
+  File "/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/base_events.py", line 725, in run_until_complete
+    return future.result()
+           ~~~~~~~~~~~~~^^
+  File "/sidecar/test_canonical_enrich.py", line 660, in drive
+    decision = await wrapped(cand, bundle, "prompt", None, None, fork_take_call)
+                     ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+TypeError: bounded_adjudicator.<locals>.adjudicate() takes from 4 to 5 positional arguments but 6 were given
+
+======================================================================
+ERROR: test_the_forks_own_bound_refuses_without_a_lab_error (test_canonical_enrich.BoundedAdjudicatorTests.test_the_forks_own_bound_refuses_without_a_lab_error)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_canonical_enrich.py", line 717, in test_the_forks_own_bound_refuses_without_a_lab_error
+    decision = asyncio.run(ce.bounded_adjudicator(original, stats)(candidates(1)[0], bundle, "p", None, None,
+                           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                                                                    lambda: False))
+                                                                    ^^^^^^^^^^^^^^
+TypeError: bounded_adjudicator.<locals>.adjudicate() takes from 4 to 5 positional arguments but 6 were given
+
+======================================================================
+FAIL: test_wrapper_keeps_the_forks_signature (test_canonical_enrich.BoundedAdjudicatorTests.test_wrapper_keeps_the_forks_signature)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_canonical_enrich.py", line 708, in test_wrapper_keeps_the_forks_signature
+    self.assertEqual(list(inspect.signature(wrapped).parameters),
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                     ["cand", "bundle", "system_prompt", "storage_get", "crop_exists", "take_call"])
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Lists differ: ['cand', 'bundle', 'system_prompt', 'storage_get', 'crop_exists'] != ['cand', 'bundle', 'system_prompt', 'storage_get', 'crop_exists', 'take_call']
+
+Second list contains 1 additional elements.
+First extra element 5:
+'take_call'
+
+- ['cand', 'bundle', 'system_prompt', 'storage_get', 'crop_exists']
++ ['cand', 'bundle', 'system_prompt', 'storage_get', 'crop_exists', 'take_call']
+?                                                                 +++++++++++++
+
+
+----------------------------------------------------------------------
+Ran 7 tests in 46.608s
+
+FAILED (failures=1, errors=7)
+KILLED py1_adj_five_args (rc=1)

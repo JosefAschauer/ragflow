@@ -1,0 +1,15 @@
+test/unit_test/api/apps/restful_apis/test_chunk_api_parse_guard_inv223.py
+test/unit_test/api/apps/services/test_ingest_prodbug_fixes.py
+test/unit_test/api/db/services/test_artifact_enrichment_queue.py
+test/unit_test/api/db/services/test_enrichment_decisions_cleanup_inv216.py
+test/unit_test/api/db/services/test_reparse_stops_additive_inv219.py
+test/unit_test/api/db/services/test_settle_additive_rc45.py
+test/unit_test/api/db/services/test_structure_task_anchor_inv230.py
+test/unit_test/api/db/services/test_vision_toggles.py
+test/unit_test/rag/svr/task_executor_refactor/test_dataset_structure_merger.py
+test/unit_test/rag/svr/task_executor_refactor/test_parent_embed_inv227.py
+test/unit_test/rag/svr/task_executor_refactor/test_structure_merger_inv172.py
+test/unit_test/rag/svr/test_cancel_settle.py
+test/unit_test/rag/test_structure_rows_excluded_inv229.py
+test/unit_test/rag/test_visual_graph.py
+test/unit_test/rag/utils/test_structure_graph_rebuild_visibility.py

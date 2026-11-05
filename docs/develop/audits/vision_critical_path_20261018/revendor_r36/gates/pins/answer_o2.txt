@@ -1,0 +1,7 @@
+test_the_published_structure_set_reads_as_none_published (test_canonical_answer.NarrowingTests.test_the_published_structure_set_reads_as_none_published) ... ok
+test_a_masked_published_structure_set_fails_the_turn (test_canonical_answer.NarrowingTests.test_a_masked_published_structure_set_fails_the_turn) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 42.761s
+
+OK

@@ -1,0 +1,302 @@
+npm notice run npx
+npm notice run 'jest' src/pages/next-chats/chat/app-settings
+FAIL src/pages/next-chats/chat/app-settings/__tests__/llm-setting-put-body.test.ts
+  ● chat settings PUT body (RC-37) › W1: a switched-off variable is sent as null
+
+    expect(received).toHaveProperty(path, value)
+
+    Expected path: "temperature"
+    Received path: []
+
+    Expected value: null
+    Received value: {"conversation_memory_enabled": null}
+
+      14 |       llm_setting: { temperature: 0.4 },
+      15 |     });
+    > 16 |     expect(body).toHaveProperty('temperature', null);
+         |                  ^
+      17 |   });
+      18 |
+      19 |   it('W2: a switched-on variable keeps its value', () => {
+
+      at Object.<anonymous> (src/pages/next-chats/chat/app-settings/__tests__/llm-setting-put-body.test.ts:16:18)
+
+  ● chat settings PUT body (RC-37) › W3: a switched-on variable with an emptied value is sent as null
+
+    expect(received).toHaveProperty(path, value)
+
+    Expected path: "max_tokens"
+    Received path: []
+
+    Expected value: null
+    Received value: {"conversation_memory_enabled": null}
+
+      32 |       llm_setting: { max_tokens: '' },
+      33 |     });
+    > 34 |     expect(body).toHaveProperty('max_tokens', null);
+         |                  ^
+      35 |   });
+      36 |
+      37 |   it('W4: the legacy conversation_memory_enabled is sent as null, other keys untouched', () => {
+
+      at Object.<anonymous> (src/pages/next-chats/chat/app-settings/__tests__/llm-setting-put-body.test.ts:34:18)
+
+  ● chat settings PUT body (RC-37) › every switch variable is present in the body, set or null
+
+    expect(received).toHaveProperty(path, value)
+
+    Expected path: "temperature"
+    Received path: []
+
+    Expected value: null
+    Received value: {"conversation_memory_enabled": null}
+
+      56 |       'frequency_penalty',
+      57 |       'max_tokens',
+    > 58 |     ].forEach((field) => expect(body).toHaveProperty(field, null));
+         |                                       ^
+      59 |   });
+      60 | });
+      61 |
+
+      at src/pages/next-chats/chat/app-settings/__tests__/llm-setting-put-body.test.ts:58:39
+          at Array.forEach (<anonymous>)
+      at Object.<anonymous> (src/pages/next-chats/chat/app-settings/__tests__/llm-setting-put-body.test.ts:58:7)
+
+PASS src/pages/next-chats/chat/app-settings/agentic-rag-submit.test.ts
+PASS src/pages/next-chats/chat/app-settings/validate-chat-prompt.test.ts
+PASS src/pages/next-chats/chat/app-settings/use-reveal-submit-errors.test.tsx
+PASS src/pages/next-chats/chat/app-settings/agentic-template-form-field.test.tsx
+  ● Console
+
+    console.error
+      Warning: An update to Harness inside a test was not wrapped in act(...).
+      
+      When testing, code that causes React state updates should be wrapped into act(...):
+      
+      act(() => {
+        /* fire events that update state */
+      });
+      /* assert on the output */
+      
+      This ensures that you're testing the behavior the user would see in the browser. Learn more at https://reactjs.org/link/wrap-tests-with-act
+          at defaultValues (/home/jo/rf/ragflow_go-revendor-r36/web/src/pages/next-chats/chat/app-settings/agentic-template-form-field.test.tsx:19:3)
+
+      at printWarning (node_modules/react-dom/cjs/react-dom.development.js:86:30)
+      at error (node_modules/react-dom/cjs/react-dom.development.js:60:7)
+      at warnIfUpdatesNotWrappedWithActDEV (node_modules/react-dom/cjs/react-dom.development.js:27628:9)
+      at scheduleUpdateOnFiber (node_modules/react-dom/cjs/react-dom.development.js:25547:5)
+      at dispatchSetState (node_modules/react-dom/cjs/react-dom.development.js:16708:7)
+      at Object.control [as callback] (node_modules/react-hook-form/src/useForm.ts:113:7)
+      at Object.name (node_modules/react-hook-form/src/logic/createFormControl.ts:1081:58)
+      at Object.next (node_modules/react-hook-form/src/utils/extractFormValues.ts:3:15)
+      at errors (node_modules/react-hook-form/src/logic/createFormControl.ts:928:7)
+
+PASS src/pages/next-chats/chat/app-settings/__tests__/vision-chat-retrieval-settings.test.tsx
+  ● Console
+
+    console.error
+      Warning: Function components cannot be given refs. Attempts to access this ref will fail. Did you mean to use React.forwardRef()?
+      
+      Check the render method of `Slot.SlotClone`.
+          at modelTypes (/home/jo/rf/ragflow_go-revendor-r36/web/src/pages/next-chats/chat/app-settings/__tests__/vision-chat-retrieval-settings.test.tsx:23:5)
+          at /home/jo/rf/ragflow_go-revendor-r36/web/node_modules/@radix-ui/react-slot/src/slot.tsx:102:11
+          at /home/jo/rf/ragflow_go-revendor-r36/web/node_modules/@radix-ui/react-slot/src/slot.tsx:46:11
+          at /home/jo/rf/ragflow_go-revendor-r36/web/src/components/ui/form.tsx:122:9
+          at div
+          at /home/jo/rf/ragflow_go-revendor-r36/web/src/components/ui/form.tsx:79:6
+          at onSubmit (/home/jo/rf/ragflow_go-revendor-r36/web/node_modules/react-hook-form/src/form.tsx:39:5)
+          at FormField (/home/jo/rf/ragflow_go-revendor-r36/web/src/components/ui/form.tsx:44:6)
+          at div
+          at VisionChatRetrievalSettings (/home/jo/rf/ragflow_go-revendor-r36/web/src/pages/next-chats/chat/app-settings/vision-chat-retrieval-settings.tsx:21:16)
+          at disabled (/home/jo/rf/ragflow_go-revendor-r36/web/node_modules/react-hook-form/src/formStateSubscribe.tsx:22:3)
+          at Provider (/home/jo/rf/ragflow_go-revendor-r36/web/node_modules/@radix-ui/react-context/src/create-context.tsx:59:15)
+          at TooltipProvider (/home/jo/rf/ragflow_go-revendor-r36/web/node_modules/@radix-ui/react-tooltip/src/tooltip.tsx:68:5)
+          at useForm (/home/jo/rf/ragflow_go-revendor-r36/web/src/pages/next-chats/chat/app-settings/__tests__/vision-chat-retrieval-settings.test.tsx:40:18)
+
+      57 |     );
+      58 |   }
+    > 59 |   render(<Wrapper />);
+         |   ^
+      60 |   return () => holder.form;
+      61 | }
+      62 |
+
+      at printWarning (node_modules/react-dom/cjs/react-dom.development.js:86:30)
+      at error (node_modules/react-dom/cjs/react-dom.development.js:60:7)
+      at validateFunctionComponentInDev (node_modules/react-dom/cjs/react-dom.development.js:20222:9)
+      at mountIndeterminateComponent (node_modules/react-dom/cjs/react-dom.development.js:20189:7)
+      at beginWork (node_modules/react-dom/cjs/react-dom.development.js:21626:16)
+      at beginWork$1 (node_modules/react-dom/cjs/react-dom.development.js:27465:14)
+      at performUnitOfWork (node_modules/react-dom/cjs/react-dom.development.js:26599:12)
+      at workLoopSync (node_modules/react-dom/cjs/react-dom.development.js:26505:5)
+      at renderRootSync (node_modules/react-dom/cjs/react-dom.development.js:26473:7)
+      at performConcurrentWorkOnRoot (node_modules/react-dom/cjs/react-dom.development.js:25777:74)
+      at flushActQueue (node_modules/react/cjs/react.development.js:2667:24)
+      at act (node_modules/react/cjs/react.development.js:2582:11)
+      at node_modules/@testing-library/react/dist/act-compat.js:47:25
+      at renderRoot (node_modules/@testing-library/react/dist/pure.js:180:26)
+      at render (node_modules/@testing-library/react/dist/pure.js:271:10)
+      at render (src/pages/next-chats/chat/app-settings/__tests__/vision-chat-retrieval-settings.test.tsx:59:3)
+      at renderPanel (src/pages/next-chats/chat/app-settings/__tests__/vision-chat-retrieval-settings.test.tsx:70:20)
+
+    console.warn
+      react-i18next:: You will need to pass in an i18next instance by using initReactI18next
+
+      156 |     ref,
+      157 |   ) => {
+    > 158 |     const { t } = useTranslation();
+          |                   ^
+      159 |     const resolvedPlaceholder = placeholder ?? t('common.selectPlaceholder');
+      160 |     const resolvedEmptyData = emptyData ?? t('common.noDataFound');
+      161 |     const id = useId();
+
+      at warn (node_modules/react-i18next/dist/commonjs/utils.js:15:13)
+      at warnOnce (node_modules/react-i18next/dist/commonjs/utils.js:25:3)
+      at useTranslation (node_modules/react-i18next/dist/commonjs/useTranslation.js:31:25)
+      at src/components/originui/select-with-search.tsx:158:19
+      at renderWithHooks (node_modules/react-dom/cjs/react-dom.development.js:15486:18)
+      at updateForwardRef (node_modules/react-dom/cjs/react-dom.development.js:19245:20)
+      at beginWork (node_modules/react-dom/cjs/react-dom.development.js:21675:16)
+      at beginWork$1 (node_modules/react-dom/cjs/react-dom.development.js:27465:14)
+      at performUnitOfWork (node_modules/react-dom/cjs/react-dom.development.js:26599:12)
+      at workLoopSync (node_modules/react-dom/cjs/react-dom.development.js:26505:5)
+      at renderRootSync (node_modules/react-dom/cjs/react-dom.development.js:26473:7)
+      at performConcurrentWorkOnRoot (node_modules/react-dom/cjs/react-dom.development.js:25777:74)
+      at flushActQueue (node_modules/react/cjs/react.development.js:2667:24)
+      at act (node_modules/react/cjs/react.development.js:2582:11)
+      at node_modules/@testing-library/react/dist/act-compat.js:47:25
+      at renderRoot (node_modules/@testing-library/react/dist/pure.js:180:26)
+      at render (node_modules/@testing-library/react/dist/pure.js:271:10)
+      at render (src/pages/next-chats/chat/app-settings/__tests__/vision-chat-retrieval-settings.test.tsx:59:3)
+      at renderPanel (src/pages/next-chats/chat/app-settings/__tests__/vision-chat-retrieval-settings.test.tsx:70:20)
+
+PASS src/pages/next-chats/chat/app-settings/__tests__/chat-llm-setting-schema.test.ts
+PASS src/pages/next-chats/chat/app-settings/chat-setting-schema.test.ts
+FAIL src/pages/next-chats/chat/app-settings/__tests__/chat-settings-save.test.tsx
+  ● ChatSettings save keeps the stored llm_setting › S1: an unchanged save of the lab TCM row sends its 24 keys plus the form defaults it lacks
+
+    expect(received).toStrictEqual(expected) // deep equality
+
+    - Expected  - 1
+    + Received  + 0
+
+    @@ -1,11 +1,10 @@
+      Object {
+        "answer_faithfulness_check": true,
+        "conversation_memory_context_size": 9000,
+        "conversation_memory_enabled": null,
+        "frequency_penalty": 0,
+    -   "max_tokens": null,
+        "model_type": Array [
+          "chat",
+          "image2text",
+        ],
+        "presence_penalty": 0,
+
+      258 |     const params = await save();
+      259 |
+    > 260 |     expect(params.llm_setting).toStrictEqual({
+          |                                ^
+      261 |       ...LabTcmLlmSetting,
+      262 |       vision_grounding_budget_mode: 'fixed',
+      263 |       tenant_vision_grounding_id: null,
+
+      at Object.toStrictEqual (src/pages/next-chats/chat/app-settings/__tests__/chat-settings-save.test.tsx:260:32)
+
+  ● ChatSettings save keeps the stored llm_setting › S1x: an unchanged save of a vision chat sends no API-only key (the PUT merge keeps them)
+
+    expect(received).toStrictEqual(expected) // deep equality
+
+    - Expected  - 1
+    + Received  + 0
+
+    @@ -1,11 +1,10 @@
+      Object {
+        "answer_faithfulness_check": true,
+        "conversation_memory_context_size": 8000,
+        "conversation_memory_enabled": null,
+        "frequency_penalty": 0.7,
+    -   "max_tokens": null,
+        "model_type": Array [
+          "chat",
+          "image2text",
+        ],
+        "presence_penalty": 0.4,
+
+      280 |       ...declared
+      281 |     } = TcmLlmSetting;
+    > 282 |     expect(params.llm_setting).toStrictEqual({
+          |                                ^
+      283 |       ...declared,
+      284 |       vision_grounding_budget_mode: 'fixed',
+      285 |       tenant_vision_grounding_id: null,
+
+      at Object.toStrictEqual (src/pages/next-chats/chat/app-settings/__tests__/chat-settings-save.test.tsx:282:32)
+
+  ● ChatSettings save keeps the stored llm_setting › S2: an empty stored map saves the form defaults without an alpha
+
+    expect(received).toStrictEqual(expected) // deep equality
+
+    - Expected  - 5
+    + Received  + 0
+
+    @@ -1,21 +1,16 @@
+      Object {
+        "answer_faithfulness_check": true,
+        "conversation_memory_context_size": 8000,
+        "conversation_memory_enabled": null,
+    -   "frequency_penalty": null,
+    -   "max_tokens": null,
+        "model_type": Array [
+          "chat",
+          "vision",
+        ],
+    -   "presence_penalty": null,
+        "structured_citation_attribution": false,
+    -   "temperature": null,
+        "tenant_vision_grounding_id": null,
+        "tenant_vision_rerank_id": null,
+    -   "top_p": null,
+        "vision_answer_expansion": false,
+        "vision_candidate_k": 128,
+        "vision_grounding_budget_mode": "fixed",
+        "vision_grounding_enabled": true,
+        "vision_grounding_id": "",
+
+      311 |     const params = await save();
+      312 |
+    > 313 |     expect(params.llm_setting).toStrictEqual({
+          |                                ^
+      314 |       vision_candidate_k: 128,
+      315 |       vision_rrf_k: 60,
+      316 |       vision_rrf_weights: '0.25,0.10,0.65',
+
+      at Object.toStrictEqual (src/pages/next-chats/chat/app-settings/__tests__/chat-settings-save.test.tsx:313:32)
+
+  ● ChatSettings save keeps the stored llm_setting › S5: a temperature switched off is removed from the stored map (null)
+
+    expect(received).toHaveProperty(path, value)
+
+    Expected path: "temperature"
+    Received path: []
+
+    Expected value: null
+    Received value: {"answer_faithfulness_check": true, "conversation_memory_context_size": 8000, "conversation_memory_enabled": null, "model_type": ["chat", "vision"], "structured_citation_attribution": false, "tenant_vision_grounding_id": null, "tenant_vision_rerank_id": null, "thinking": undefined, "vision_answer_expansion": false, "vision_candidate_k": 128, "vision_grounding_budget_mode": "fixed", "vision_grounding_enabled": true, "vision_grounding_id": "", "vision_grounding_max_completion_tokens": 2048, "vision_grounding_parallel_batches": 1, "vision_grounding_regions_per_batch": 0, "vision_grounding_topk": 12, "vision_multimodal_answer": false, "vision_rerank_id": "", "vision_rerank_min_relative": 0.85, "vision_rrf_k": 60, "vision_rrf_weights": "0.25,0.10,0.65", "vision_sparse_topk": 24, "vision_topk": 20}
+
+      395 |     const params = await save();
+      396 |
+    > 397 |     expect(params.llm_setting).toHaveProperty('temperature', null);
+          |                                ^
+      398 |   });
+      399 |
+      400 |   it('S6: an undeclared stored key is not sent (the PUT merge keeps it)', async () => {
+
+      at Object.toHaveProperty (src/pages/next-chats/chat/app-settings/__tests__/chat-settings-save.test.tsx:397:32)
+
+Test Suites: 2 failed, 7 passed, 9 total
+Tests:       7 failed, 46 passed, 53 total
+Snapshots:   0 total
+Time:        3.313 s
+Ran all test suites matching /src\/pages\/next-chats\/chat\/app-settings/i.
+rc=1

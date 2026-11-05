@@ -1,0 +1,53 @@
+header cuts update_document (route) [{'reason': "validator worker (F-b) and Go route (F-e); validate_document_update_fields, the config merge, the reparse precondition, the config write  -> [{'reason': "validator worker (F-b) and Go route (F-e); validate_document_update_fields, the config merge, the reparse precondition, the config write 
+header extracted flatten_document_parser_config_ext {'file': 'api/apps/services/document_api_service.py', 'lines': [31, 39], 'sha256': 'c0df116174691fa17ea5e0d6a556ccc4b787bc8d0e82b62fa8ee6aaa6c6bebc9'} -> {'file': 'api/apps/services/document_api_service.py', 'lines': [32, 40], 'sha256': 'c0df116174691fa17ea5e0d6a556ccc4b787bc8d0e82b62fa8ee6aaa6c6bebc9'}
+header extracted update_metadata_config write {'file': 'api/apps/restful_apis/document_api.py', 'lines': [1385, 1390], 'sha256': 'f2037442d4bf0cc5ab72e77e147311ad5f26906405475833f8962f4af066df0b'} -> {'file': 'api/apps/restful_apis/document_api.py', 'lines': [1392, 1397], 'sha256': 'f2037442d4bf0cc5ab72e77e147311ad5f26906405475833f8962f4af066df0b'}
+header extracted validate_document_update_fields {'file': 'api/apps/services/document_api_service.py', 'lines': [259, 293], 'sha256': 'fa1ba6dc137d52662fa128676f7449fd31c99fa0d5ecb0c5037331580a45f767 -> {'file': 'api/apps/services/document_api_service.py', 'lines': [260, 294], 'sha256': 'fa1ba6dc137d52662fa128676f7449fd31c99fa0d5ecb0c5037331580a45f767
+header extracted _normalize_parser_config_compilation_template_group_ids {'file': 'api/apps/restful_apis/document_api.py', 'lines': [144, 158], 'sha256': 'b3aeaa432afc36ccbb690ac21068d89264b985246256ed820b8f37f64695b929'} -> {'file': 'api/apps/restful_apis/document_api.py', 'lines': [143, 157], 'sha256': 'b3aeaa432afc36ccbb690ac21068d89264b985246256ed820b8f37f64695b929'}
+header extracted update_document reparse precondition {'file': 'api/apps/restful_apis/document_api.py', 'lines': [346, 354], 'sha256': 'c8de92a87618cca5975aa753bca911bfa093d1108c11b369ae8efdb3de7d00a9'} -> {'file': 'api/apps/restful_apis/document_api.py', 'lines': [345, 353], 'sha256': 'c8de92a87618cca5975aa753bca911bfa093d1108c11b369ae8efdb3de7d00a9'}
+header extracted update_chunk_method {'file': 'api/apps/services/document_api_service.py', 'lines': [89, 123], 'sha256': 'bded8c5c6d5e271acd0a1721b6d8be2c628c1135b66e307960e8ff1bb49b8eeb' -> {'file': 'api/apps/services/document_api_service.py', 'lines': [90, 124], 'sha256': 'bded8c5c6d5e271acd0a1721b6d8be2c628c1135b66e307960e8ff1bb49b8eeb'
+header extracted update_document parser_config write {'file': 'api/apps/restful_apis/document_api.py', 'lines': [373, 378], 'sha256': 'b063e99c84e25981645b22e3b0d3b4c69450606b9ef6041be782e3bcad279e33'} -> {'file': 'api/apps/restful_apis/document_api.py', 'lines': [376, 385], 'sha256': 'f6d08a26c41dd97de7191a8b57231ab100c895466023a9c535408d83823b4d3a'}
+header extracted merge_document_parser_config {'file': 'api/apps/services/document_api_service.py', 'lines': [42, 50], 'sha256': '130f71fd657d8c0a6dd8fef87388e61f238bd82ae36788d5fe193b72ade078e9'} -> {'file': 'api/apps/services/document_api_service.py', 'lines': [43, 51], 'sha256': '130f71fd657d8c0a6dd8fef87388e61f238bd82ae36788d5fe193b72ade078e9'}
+header extracted DocumentService._ENRICHMENT_CONFIG_KEYS {'file': 'api/db/services/document_service.py', 'lines': [1855, 1855], 'sha256': '9b9b4dd630416ea7a4596ae73cabc7b1cb1d0fb2bd5fe72f53a3d4d688051929'} -> {'file': 'api/db/services/document_service.py', 'lines': [1976, 1976], 'sha256': '9b9b4dd630416ea7a4596ae73cabc7b1cb1d0fb2bd5fe72f53a3d4d688051929'}
+header extracted DocumentService.update_parser_config (pure part) {'file': 'api/db/services/document_service.py', 'lines': [1427, 1451], 'sha256': 'af23fae0cfabefced566f9cece2009d6ae519be327c4dca9f13951fb065d421e'} -> {'file': 'api/db/services/document_service.py', 'lines': [1430, 1454], 'sha256': 'af23fae0cfabefced566f9cece2009d6ae519be327c4dca9f13951fb065d421e'}
+header extracted _compilation_template_group_id_changed {'file': 'api/apps/restful_apis/document_api.py', 'lines': [136, 141], 'sha256': 'cf8fdb1eb285741daffbf6bfbc24a0718028e2503087bc8c9919a9a94bcaa05b'} -> {'file': 'api/apps/restful_apis/document_api.py', 'lines': [135, 140], 'sha256': 'cf8fdb1eb285741daffbf6bfbc24a0718028e2503087bc8c9919a9a94bcaa05b'}
+header extracted DocumentService.trigger_enrichment_backfill_on_config_change {'file': 'api/db/services/document_service.py', 'lines': [1874, 1901], 'sha256': 'd1fa5e8548757290c74cc88f48ba354ccdd5f09912c1eb0a964d7d7cdc7c8ba3'} -> {'file': 'api/db/services/document_service.py', 'lines': [1995, 2022], 'sha256': 'd1fa5e8548757290c74cc88f48ba354ccdd5f09912c1eb0a964d7d7cdc7c8ba3'}
+header extracted update_document reparse block {'file': 'api/apps/restful_apis/document_api.py', 'lines': [382, 397], 'sha256': '1e8093cee2933a7659205e1ecb474bdf6f4e6fb1f019db081466f1886f8f9bf8'} -> {'file': 'api/apps/restful_apis/document_api.py', 'lines': [389, 404], 'sha256': '1e8093cee2933a7659205e1ecb474bdf6f4e6fb1f019db081466f1886f8f9bf8'}
+header extracted _normalize_legacy_raptor_config {'file': 'api/apps/restful_apis/document_api.py', 'lines': [107, 133], 'sha256': 'c13a59c2b086ae4095f1f7f8d536c30ee2a317fc6f9c9759fcbe810fe396215f'} -> {'file': 'api/apps/restful_apis/document_api.py', 'lines': [106, 132], 'sha256': 'c13a59c2b086ae4095f1f7f8d536c30ee2a317fc6f9c9759fcbe810fe396215f'}
+header extracted _run_sync apply_kb block {'file': 'api/apps/restful_apis/document_api.py', 'lines': [1664, 1671], 'sha256': '3a95b9f5ca1945410dae3d8b5f8bad00570e4d28caca9f8dc33a186d239dde1f'} -> {'file': 'api/apps/restful_apis/document_api.py', 'lines': [1675, 1682], 'sha256': '3a95b9f5ca1945410dae3d8b5f8bad00570e4d28caca9f8dc33a186d239dde1f'}
+header extracted DocumentService.apply_enrichment_override_reset {'file': 'api/db/services/document_service.py', 'lines': [1858, 1871], 'sha256': '7074cc8cff4e3b7bc95cf566f3facd94a110c51cf294354c6e46a66e4c85361b'} -> {'file': 'api/db/services/document_service.py', 'lines': [1979, 1992], 'sha256': '7074cc8cff4e3b7bc95cf566f3facd94a110c51cf294354c6e46a66e4c85361b'}
+header extracted update_document parser_config block {'file': 'api/apps/restful_apis/document_api.py', 'lines': [316, 344], 'sha256': 'f622249bc1cb668947cc60e7890b312576d2d16782ef409f2c1d2306367b80c3'} -> {'file': 'api/apps/restful_apis/document_api.py', 'lines': [315, 343], 'sha256': 'f622249bc1cb668947cc60e7890b312576d2d16782ef409f2c1d2306367b80c3'}
+header manifest_source_head 9b5b74784ebd67120e334e28a7da811f63ff8c49 -> 22bb643314478d4399b6a19b410c611ae38dfbf5
+header sources api/db/services/document_service.py b54ac8d6992cd8ba46a972cbec7929852d993c7de0ed92112895b46389757bb6 -> d91a15035d06a74f06febbeb6036b58d6bf286473858095d8346e8ba2bb2aa88
+header sources api/apps/restful_apis/document_api.py 44f282227df7ed3771e2a7c233793b45115359abd774ea408c1599213f3ddf67 -> 3f7b987ad78aa7404fd51765e909b24938ed853c66272a140e975ddab31bd9aa
+header sources api/apps/services/dataset_api_service.py 6d75c060a9f7e6f85e7235b13c4e658e7cc2515ab0513440c6888204180425bc -> 1ed9258bdd7a118eaf991a2d8eb05c355e046f64406e1b5bc300ad17cb9f8ff2
+header sources api/apps/services/document_api_service.py e3f239ceb7ad06e01851665e14b78ba78cd697496245dc3bc64c21c6e5bab690 -> bfcc7a6b5966b57744331d3dd87efacfad125424d23a8ffa51e19c61d70994f4
+header sources common/constants.py fabe6affbf23d95b173245590e3e9388fb7e4319234240b2c687ce48bf9d8a87 -> d43247c8ceed76b8fcc0ab64d37402c276ea3bbe5bbbebc982508de34f3437b8
+header sources api/db/__init__.py 1f4ad1d2d37cfb2c4e9546e4475227216cd84df69973cf9a0d2ba790d01fd8a1 -> 10e7c59da39f7ac902221e371d9f043b68649966226b4c3ec0013dd7a178b9e6
+dict ['DocumentService.trigger_enrichment_backfill_on_config_change', 'DocumentService.update_parser_config (pure part)', 'VISION_PARSER_CONFIG_KEYS']
+CHANGED case document PATCH config path | UI: chunk dialog submit, explicit OCR override + pages
+CHANGED case document PATCH config path | UI: chunk dialog submit, method switch to book, parent-child on
+CHANGED case document PATCH config path | ocr_override absent -> explicit
+CHANGED case document PATCH config path | ocr_override absent -> auto via ext
+CHANGED case document PATCH config path | ocr_override explicit -> inherit
+CHANGED case document PATCH config path | ocr_override explicit -> null
+CHANGED case document PATCH config path | ocr_override change with same chunk_method
+CHANGED case document PATCH config path | ocr_override change with method change
+CHANGED case document PATCH config path | template group list
+CHANGED case document PATCH config path | template group string
+CHANGED case document PATCH config path | template group reordered
+CHANGED case document PATCH config path | template group via ext
+NEW case document PATCH config path | pipeline_id with a config change: no backfill trigger
+NEW case document PATCH config path | same chunk_method on a pipeline document with a config change: no backfill trigger
+NEW case document PATCH config path | enrichment config change without a reset: backfill trigger
+CHANGED case document PATCH config path | production document shape 27 (naive, 6 documents) <- UI dialog
+CHANGED case document PATCH config path | production document shape 40 (naive, 2 documents) <- UI dialog
+CHANGED case document PATCH config path | production document shape 46 (naive, 1 documents) <- UI dialog
+CHANGED case document PATCH config path | production document shape 50 (naive, 1 documents) <- UI dialog
+CHANGED case document PATCH config path | production document shape 51 (naive, 1 documents) <- UI dialog
+CHANGED case document PATCH config path | production document shape 54 (naive, 1 documents) <- UI dialog
+CHANGED case document PATCH config path | production document shape 60 (naive, 1 documents) <- UI dialog
+total cases 725 changed/new 22
+Counter({(('output',), ('calls',), ('DocumentService.trigger_enrichment_backfill_on_config_change',), 0): 19})
+pipeline_id with a config change: no backfill trigger ['reparse_blocked', 'DocumentService.update_parser_config', 'reset_document_for_reparse']
+same chunk_method on a pipeline document with a config change: no backfill trigger ['reparse_blocked', 'DocumentService.update_parser_config', 'reset_document_for_reparse']
+enrichment config change without a reset: backfill trigger ['DocumentService.update_parser_config', 'DocumentService.trigger_enrichment_backfill_on_config_change', 'DocumentService.get_by_id', 'DocumentService._maybe_queue_artifact_enrichment']

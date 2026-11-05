@@ -1,0 +1,51 @@
+test/unit_test/api/apps/restful_apis/test_chat_llm_setting_put_inv214.py	0	============================== 22 passed in 0.53s ==============================
+test/unit_test/api/apps/restful_apis/test_chunk_api_parse_guard_inv223.py	1	======================== 10 failed, 1 passed in 15.88s =========================
+test/unit_test/api/apps/restful_apis/test_chunk_write_refusal_inv228.py	0	============================== 11 passed in 0.58s ==============================
+test/unit_test/api/apps/restful_apis/test_patch_backfill_skip_inv224.py	0	============================== 3 passed in 0.54s ===============================
+test/unit_test/api/apps/restful_apis/test_rerun_agent_authorization.py	0	============================== 3 passed in 1.07s ===============================
+test/unit_test/api/apps/restful_apis/test_stop_failed_enrichment_inv220.py	0	============================= 12 passed in 16.21s ==============================
+test/unit_test/api/apps/services/test_dataset_api_service.py	0	============================= 43 passed in 17.45s ==============================
+test/unit_test/api/apps/services/test_delete_skill_inv213.py	0	============================== 7 passed in 0.75s ===============================
+test/unit_test/api/apps/services/test_document_reparse_lifecycle.py	0	============================== 2 passed in 16.95s ==============================
+test/unit_test/api/apps/services/test_ingest_prodbug_fixes.py	2	============================== 1 error in 15.82s ===============================
+test/unit_test/api/db/services/test_artifact_enrichment_queue.py	1	========================= 2 failed, 20 passed in 9.80s =========================
+test/unit_test/api/db/services/test_enrichment_decisions_cleanup_inv216.py	1	========================= 10 failed, 7 passed in 9.39s =========================
+test/unit_test/api/db/services/test_enrichment_enqueue_failure_inv217.py	0	============================== 5 passed in 9.50s ===============================
+test/unit_test/api/db/services/test_reparse_stops_additive_inv219.py	1	======================== 2 failed, 38 passed in 10.36s =========================
+test/unit_test/api/db/services/test_settle_additive_rc45.py	1	============================== 10 failed in 9.83s ==============================
+test/unit_test/api/db/services/test_structure_task_anchor_inv230.py	1	======================== 19 failed, 20 passed in 39.12s ========================
+test/unit_test/api/db/services/test_vision_toggles.py	1	========================= 2 failed, 30 passed in 5.94s =========================
+test/unit_test/api/db/test_file_commit_store_inv228.py	0	============================== 2 passed in 15.63s ==============================
+test/unit_test/common/test_delete_query_construction.py	0	============================== 11 passed in 5.12s ==============================
+test/unit_test/common/test_doc_store_delete_inv225_226.py	0	============================== 88 passed in 7.14s ==============================
+test/unit_test/rag/advanced_rag/harness/tools/test_compiled_expansion_inv230.py	0	============================= 20 passed in 15.89s ==============================
+test/unit_test/rag/advanced_rag/knowlege_compile/test_wiki_incremental.py	0	============================= 76 passed in 15.21s ==============================
+test/unit_test/rag/advanced_rag/knowlege_compile/test_wiki_rows_inv228.py	0	============================== 7 passed in 15.01s ==============================
+test/unit_test/rag/llm/test_jina_multivec_base_url_inv218.py	0	============================== 17 passed in 0.73s ==============================
+test/unit_test/rag/llm/test_siliconflow_base_url_inv222.py	0	============================== 26 passed in 0.75s ==============================
+test/unit_test/rag/nlp/test_group_collapse.py	0	============================= 16 passed in 14.78s ==============================
+test/unit_test/rag/nlp/test_visual_neighbor_expansion.py	0	============================== 8 passed in 14.96s ==============================
+test/unit_test/rag/svr/task_executor_refactor/test_artifact_enrichment.py	0	============================= 160 passed in 21.76s =============================
+test/unit_test/rag/svr/task_executor_refactor/test_dataset_structure_merger_dedup.py	0	============================== 7 passed in 14.59s ==============================
+test/unit_test/rag/svr/task_executor_refactor/test_dataset_structure_merger.py	1	======================== 6 failed, 29 passed in 15.36s =========================
+test/unit_test/rag/svr/task_executor_refactor/test_delete_before_insert_inv213.py	0	============================= 12 passed in 14.84s ==============================
+test/unit_test/rag/svr/task_executor_refactor/test_enrichment_progress_lease_inv215.py	0	============================== 5 passed in 21.69s ==============================
+test/unit_test/rag/svr/task_executor_refactor/test_parent_embed_inv227.py	1	======================== 1 failed, 26 passed in 22.17s =========================
+test/unit_test/rag/svr/task_executor_refactor/test_skill_paths_inv228.py	0	============================= 22 passed in 15.06s ==============================
+test/unit_test/rag/svr/task_executor_refactor/test_structure_merger_inv172.py	1	======================== 1 failed, 20 passed in 14.96s =========================
+test/unit_test/rag/svr/test_backfill_vision_frames_inv208.py	0	============================= 13 passed in 21.95s ==============================
+test/unit_test/rag/svr/test_backfill_vision_structural_inv208.py	0	============================= 74 passed in 36.50s ==============================
+test/unit_test/rag/svr/test_cancel_settle.py	1	========================= 9 failed, 4 passed in 32.07s =========================
+test/unit_test/rag/svr/test_task_executor.py	0	======================== 91 passed in 198.57s (0:03:18) ========================
+test/unit_test/rag/svr/test_vision_frame_writer_inv208.py	0	============================== 7 passed in 19.69s ==============================
+test/unit_test/rag/test_search_pagination.py	0	============================= 123 passed in 5.20s ==============================
+test/unit_test/rag/test_structure_rows_excluded_inv229.py	1	======================== 8 failed, 20 passed in 16.32s =========================
+test/unit_test/rag/test_visual_graph.py	1	======================== 2 failed, 33 passed in 19.17s =========================
+test/unit_test/rag/utils/test_bookkeeping_insert_results_inv198.py	0	============================== 3 passed in 14.44s ==============================
+test/unit_test/rag/utils/test_doc_store_replace_inv228.py	0	============================= 25 passed in 15.03s ==============================
+test/unit_test/rag/utils/test_qdrant_bookkeeping_rows.py	0	============================= 21 passed in 15.57s ==============================
+test/unit_test/rag/utils/test_qdrant_conn.py	0	============================== 56 passed in 6.59s ==============================
+test/unit_test/rag/utils/test_qdrant_filter_indexes.py	0	============================== 10 passed in 0.68s ==============================
+test/unit_test/rag/utils/test_structure_graph_rebuild_visibility.py	1	============================== 2 failed in 14.87s ==============================
+test/unit_test/rag/utils/test_structure_key_sort_es_inv230.py	0	============================== 1 passed in 5.33s ===============================
+test/unit_test/rag/utils/test_vectorless_rows_inv228.py	0	============================== 95 passed in 6.11s ==============================

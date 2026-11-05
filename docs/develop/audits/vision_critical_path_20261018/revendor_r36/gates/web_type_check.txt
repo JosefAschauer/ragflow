@@ -1,0 +1,100 @@
+npm notice run type-check
+npm notice run tsc --noEmit
+src/components/dynamic-form.tsx(307,11): error TS2740: Type '{}' is missing the following properties from type 'ZodType<any, ZodTypeDef, any>': _type, _output, _input, _def, and 34 more.
+src/components/dynamic-form.tsx(309,9): error TS2322: Type 'ZodType<any, ZodTypeDef, any>' is not assignable to type 'Record<string, ZodType<any, ZodTypeDef, any>>'.
+  Index signature for type 'string' is missing in type 'ZodType<any, ZodTypeDef, any>'.
+src/components/dynamic-form.tsx(403,52): error TS2345: Argument of type '{}' is not assignable to parameter of type 'ControllerRenderProps'.
+  Type '{}' is missing the following properties from type 'ControllerRenderProps': onChange, onBlur, value, name, ref
+src/components/dynamic-form.tsx(761,15): error TS2862: Type 'FieldErrors<T> | { [x: string]: never; }' is generic and can only be indexed for reading.
+src/components/dynamic-form.tsx(787,30): error TS6133: 'values' is declared but its value is never read.
+src/components/dynamic-form.tsx(1037,18): error TS2339: Property 'displayName' does not exist on type '<T extends FieldValues>(props: DynamicFormProps<T> & { ref?: Ref<DynamicFormRef> | undefined; }) => ReactElement<any, string | JSXElementConstructor<any>>'.
+src/components/jsonjoy-builder/components/features/json-validator.tsx(10,30): error TS2307: Cannot find module 'monaco-editor' or its corresponding type declarations.
+src/components/jsonjoy-builder/hooks/use-monaco-theme.ts(2,30): error TS2307: Cannot find module 'monaco-editor' or its corresponding type declarations.
+src/hooks/logic-hooks.ts(804,27): error TS2551: Property 'message' does not exist on type 'IClientConversation'. Did you mean 'messages'?
+src/hooks/logic-hooks.ts(804,47): error TS7006: Parameter 'x' implicitly has an 'any' type.
+src/hooks/logic-hooks.ts(806,34): error TS2551: Property 'message' does not exist on type 'IClientConversation'. Did you mean 'messages'?
+src/lib/editor/plugins/floating-selection-toolbar.tsx(97,9): error TS6133: 'toggleLink' is declared but its value is never read.
+src/lib/editor/raw-markdown-editor.tsx(12,45): error TS2307: Cannot find module 'monaco-editor' or its corresponding type declarations.
+src/lib/editor/raw-markdown-editor.tsx(28,44): error TS2307: Cannot find module 'monaco-editor' or its corresponding type declarations.
+src/lib/editor/raw-markdown-editor.tsx(68,42): error TS2307: Cannot find module 'monaco-editor' or its corresponding type declarations.
+src/pages/admin/utils.tsx(46,28): error TS6133: 'columnId' is declared but its value is never read.
+src/pages/agent/canvas/context-menu/index.tsx(81,13): error TS6133: 'pane' is declared but its value is never read.
+src/pages/agent/debug-content/uploader.test.tsx(3,1): error TS6133: 'React' is declared but its value is never read.
+src/pages/agent/form/begin-form/use-edit-query.ts(19,27): error TS6133: 'item' is declared but its value is never read.
+src/pages/agent/form/begin-form/use-edit-query.ts(51,10): error TS6133: 'item' is declared but its value is never read.
+src/pages/agent/form/code-form/next-variable.tsx(86,25): error TS2322: Type '{ options: ({ value?: string | undefined; } & Record<string, any>)[]; }[]' is not assignable to type 'SelectWithSearchFlagOptionType[]'.
+  Property 'label' is missing in type '{ options: ({ value?: string; } & Record<string, any>)[]; }' but required in type 'SelectWithSearchFlagOptionType'.
+src/pages/agent/form/components/query-variable-list.tsx(25,37): error TS2345: Argument of type '{ options: ({ value?: string | undefined; } & Record<string, any>)[]; }[]' is not assignable to parameter of type 'DefaultOptionType[]'.
+  Type '{ options: ({ value?: string | undefined; } & Record<string, any>)[]; }' is missing the following properties from type 'DefaultOptionType': label, value
+src/pages/agent/form/components/query-variable.tsx(65,9): error TS2322: Type '{ options: ({ value?: string | undefined; } & Record<string, any>)[]; }[]' is not assignable to type 'Group[]'.
+  Property 'label' is missing in type '{ options: ({ value?: string; } & Record<string, any>)[]; }' but required in type 'Group'.
+src/pages/agent/form/components/query-variable.tsx(72,9): error TS2322: Type 'QueryVariableType[]' is not assignable to type 'JsonSchemaDataType[]'.
+  Type 'QueryVariableType' is not assignable to type 'JsonSchemaDataType'.
+    Type 'VariableType.String' is not assignable to type 'JsonSchemaDataType'.
+src/pages/agent/form/switch-form/index.tsx(107,11): error TS2322: Type '{ options: ({ value?: string | undefined; } & Record<string, any>)[]; }[]' is not assignable to type 'Group[]'.
+  Property 'label' is missing in type '{ options: ({ value?: string; } & Record<string, any>)[]; }' but required in type 'Group'.
+src/pages/agent/hooks/use-get-begin-query.tsx(472,28): error TS2339: Property 'options' does not exist on type 'DefaultOptionType'.
+src/pages/agent/hooks/use-get-begin-query.tsx(491,24): error TS2345: Argument of type '{ options: ({ value?: string | undefined; } & Record<string, any>)[]; }[]' is not assignable to parameter of type 'DefaultOptionType[]'.
+  Type '{ options: ({ value?: string | undefined; } & Record<string, any>)[]; }' is missing the following properties from type 'DefaultOptionType': label, value
+src/pages/agent/hooks/use-get-begin-query.tsx(527,19): error TS2339: Property 'parentLabel' does not exist on type 'DefaultOptionType'.
+src/pages/agent/hooks/use-get-begin-query.tsx(539,23): error TS2339: Property 'type' does not exist on type 'DefaultOptionType'.
+src/pages/agent/options.ts(2166,9): error TS6133: 'x' is declared but its value is never read.
+src/pages/agent/store.ts(265,26): error TS6133: 'event' is declared but its value is never read.
+src/pages/agent/store.ts(272,26): error TS6133: 'event' is declared but its value is never read.
+src/pages/agent/use-agent-history-manager.ts(11,11): error TS6133: 'lastSavedState' is declared but its value is never read.
+src/pages/agent/utils.ts(809,18): error TS7006: Parameter 'inputs' implicitly has an 'any' type.
+src/pages/agent/utils.ts(809,28): error TS7031: Binding element 'key' implicitly has an 'any' type.
+src/pages/agents/agent-log-page.tsx(378,31): error TS2345: Argument of type 'string | number | boolean | IAgentLogMessage[] | undefined' is not assignable to parameter of type 'string'.
+  Type 'undefined' is not assignable to type 'string'.
+src/pages/dataflow-result/components/parse-editer/index.tsx(36,11): error TS2322: Type '{ key: "html" | "text" | "json" | "chunks"; type: string; value: { [key: string]: string; }[]; params: ComponentParams; }' is not assignable to type '{ key: "json" | "chunks"; type: string; value: { [key: string]: string; }[]; params: ComponentParams; }'.
+  Types of property 'key' are incompatible.
+    Type '"html" | "text" | "json" | "chunks"' is not assignable to type '"json" | "chunks"'.
+      Type '"html"' is not assignable to type '"json" | "chunks"'.
+src/pages/dataflow-result/components/parse-editer/index.tsx(53,11): error TS2322: Type '{ key: "html" | "text" | "json" | "chunks"; type: string; value: { [key: string]: string; }[]; params: ComponentParams; }' is not assignable to type '{ key: string; type: string; value: string; params: ComponentParams; }'.
+  Types of property 'value' are incompatible.
+    Type '{ [key: string]: string; }[]' is not assignable to type 'string'.
+src/pages/dataflow-result/components/parse-editer/json-parser.tsx(43,6): error TS6133: 'e' is declared but its value is never read.
+src/pages/dataflow-result/components/time-line/index.tsx(22,29): error TS6133: 'step' is declared but its value is never read.
+src/pages/dataflow-result/hooks.ts(2,1): error TS6133: 'message' is declared but its value is never read.
+src/pages/dataflow-result/hooks.ts(7,8): error TS6133: 'kbService' is declared but its value is never read.
+src/pages/dataflow-result/hooks.ts(10,10): error TS6133: 'useMutation' is declared but its value is never read.
+src/pages/dataflow-result/parser.tsx(117,15): error TS2322: Type '{ key: "html" | "text" | "json" | "chunks"; type: string; value: never[]; params?: undefined; } | { key: "html" | "text" | "json" | "chunks"; type: any; value: any; params: ComponentParams; }' is not assignable to type '{ key: "html" | "text" | "json" | "chunks"; type: string; value: { [key: string]: string; }[]; params: ComponentParams; }'.
+  Type '{ key: "text" | "html" | "json" | "chunks"; type: string; value: never[]; params?: undefined; }' is not assignable to type '{ key: "html" | "text" | "json" | "chunks"; type: string; value: { [key: string]: string; }[]; params: ComponentParams; }'.
+    Types of property 'params' are incompatible.
+      Type 'undefined' is not assignable to type 'ComponentParams'.
+src/pages/dataset/compilation/skills-view.tsx(60,9): error TS2322: Type '{ type: ViewMode.Skills; disabled: boolean; data: ITraceInfo | undefined; }' is not assignable to type 'IntrinsicAttributes & ICompilationEmptyStateProps'.
+  Property 'disabled' does not exist on type 'IntrinsicAttributes & ICompilationEmptyStateProps'.
+src/pages/dataset/dataset-overview/dataset-filter.tsx(30,8): error TS6133: 'rest' is declared but its value is never read.
+src/pages/dataset/dataset-overview/dataset-filter.tsx(36,18): error TS2365: Operator '+' cannot be applied to types 'number' and 'number | string[]'.
+src/pages/dataset/dataset/use-change-document-parser.test.tsx(2,1): error TS6133: 'React' is declared but its value is never read.
+src/pages/dataset/knowledge-graph/util.ts(11,13): error TS6133: 'x' is declared but its value is never read.
+src/pages/files/use-upload-file.ts(19,48): error TS2322: Type '(File | { path: string; file: File; })[]' is not assignable to type 'File[]'.
+  Type 'File | { path: string; file: File; }' is not assignable to type 'File'.
+    Type '{ path: string; file: File; }' is missing the following properties from type 'File': lastModified, name, webkitRelativePath, size, and 6 more.
+src/pages/home/datasets.tsx(44,14): error TS18048: 'kbs.length' is possibly 'undefined'.
+src/pages/login-next/index.tsx(297,11): error TS2322: Type 'string | undefined' is not assignable to type 'string'.
+  Type 'undefined' is not assignable to type 'string'.
+src/pages/memories/hooks.ts(192,21): error TS2339: Property 'getMemoryDetailShare' does not exist on type 'Record<"createMemory" | "getMemoryList" | "deleteMemory" | "getMemoryConfig" | "deleteMemoryMessage" | "getMessageContent" | "updateMessageState" | "getMemoryFilters", (config?: string | ... 4 more ... | undefined, useAxiosNativeConfig?: boolean | undefined) => Promise<...>>'.
+src/pages/memories/hooks.ts(193,21): error TS2339: Property 'getMemoryDetail' does not exist on type 'Record<"createMemory" | "getMemoryList" | "deleteMemory" | "getMemoryConfig" | "deleteMemoryMessage" | "getMessageContent" | "updateMessageState" | "getMemoryFilters", (config?: string | ... 4 more ... | undefined, useAxiosNativeConfig?: boolean | undefined) => Promise<...>>'.
+src/pages/memories/hooks.ts(269,17): error TS6133: 'data' is declared but its value is never read.
+src/pages/memory/memory-message/index.tsx(16,5): error TS6133: 'loading' is declared but its value is never read.
+src/pages/memory/memory-setting/hook.ts(11,11): error TS6133: 'res' is declared but its value is never read.
+src/pages/next-searches/hooks.ts(325,17): error TS6133: 'data' is declared but its value is never read.
+src/pages/skills/types.ts(156,10): error TS1205: Re-exporting a type when 'isolatedModules' is enabled requires using 'export type'.
+src/pages/skills/types.ts(178,12): error TS2304: Cannot find name 'SkillSearchConfig'.
+src/pages/skills/types.ts(179,20): error TS2304: Cannot find name 'SkillSearchConfig'.
+src/pages/user-setting/compilation-templates/edit-next/utils.test.ts(17,10): error TS2305: Module '"./utils"' has no exported member 'sortSectionNames'.
+src/pages/user-setting/data-source/log-summary.tsx(57,48): error TS2367: This comparison appears to be unintentional because the types 'RunningStatus.UNSTART | RunningStatus.RUNNING | RunningStatus.CANCEL | RunningStatus.DONE | RunningStatus.FAIL | RunningStatus.QUEUED' and '"5"' have no overlap.
+src/pages/user-setting/data-source/log-summary.tsx(61,47): error TS2367: This comparison appears to be unintentional because the types 'RunningStatus.UNSTART | RunningStatus.CANCEL | RunningStatus.DONE | RunningStatus.FAIL | RunningStatus.QUEUED' and '"1"' have no overlap.
+src/pages/user-setting/data-source/log-summary.tsx(65,44): error TS2367: This comparison appears to be unintentional because the types 'RunningStatus.UNSTART | RunningStatus.CANCEL | RunningStatus.DONE | RunningStatus.QUEUED' and '"4"' have no overlap.
+src/pages/user-setting/data-source/log-summary.tsx(69,46): error TS2367: This comparison appears to be unintentional because the types 'RunningStatus.UNSTART | RunningStatus.DONE | RunningStatus.QUEUED' and '"2"' have no overlap.
+src/pages/user-setting/setting-model/instance-card/components/draft-mode-card.tsx(23,1): error TS6133: 'VerifyButton' is declared but its value is never read.
+src/pages/user-setting/setting-model/instance-card/components/draft-mode-card.tsx(38,3): error TS6133: 'handleVerify' is declared but its value is never read.
+src/pages/user-setting/setting-model/instance-card/components/saved-mode-card.tsx(26,1): error TS6133: 'LLMFactory' is declared but its value is never read.
+src/pages/user-setting/setting-model/instance-card/components/saved-mode-card.tsx(39,1): error TS6133: 'VerifyButton' is declared but its value is never read.
+src/pages/user-setting/setting-model/instance-card/components/saved-mode-card.tsx(57,3): error TS6133: 'handleVerify' is declared but its value is never read.
+src/pages/user-setting/setting-model/instance-card/components/saved-mode-card.tsx(102,9): error TS6133: 'startRename' is declared but its value is never read.
+src/pages/user-setting/setting-model/instance-card/models-section/index.tsx(33,3): error TS6133: 'LogIn' is declared but its value is never read.
+src/pages/user-setting/setting-model/instance-card/models-section/index.tsx(34,3): error TS6133: 'LogOut' is declared but its value is never read.
+src/services/knowledge-service.ts(41,3): error TS2339: Property 'getMetaKeys' does not exist on type '{ login: string; logout: string; register: string; setting: string; userInfo: string; tenantInfo: string; addTenantUser: (tenantId: string) => string; listTenantUser: (tenantId: string) => string; deleteTenantUser: (tenantId: string) => string; ... 259 more ...; skillReindex: string; }'.
+rc=2

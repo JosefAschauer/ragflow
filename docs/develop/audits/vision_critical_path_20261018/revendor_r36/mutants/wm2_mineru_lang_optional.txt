@@ -1,0 +1,62 @@
+npm notice run npx
+npm notice run 'jest' src/pages/dataset/setting/fork-profile/__tests__/form-schema.test.ts
+FAIL src/pages/dataset/setting/fork-profile/__tests__/form-schema.test.ts
+  dataset setting form schema
+    ✓ preserves modern vision parser config fields during validation (3 ms)
+    ✓ admits the JSON nulls stored for unset vision and visual-graph keys (5 ms)
+    ✓ admits a stored null for image_table_context_window (RC-36) (1 ms)
+    ✓ admits a stored null for overlapped_percent (RC-36)
+    ✓ admits a stored null for mineru_parse_method (RC-36) (1 ms)
+    ✓ admits a stored null for mineru_formula_enable (RC-36)
+    ✓ admits a stored null for mineru_table_enable (RC-36)
+    ✕ admits a stored null for mineru_lang (RC-36) (3 ms)
+    ✓ admits a stored null for built_in_metadata (RC-36) (1 ms)
+    ✓ admits a stored null for enable_metadata (RC-36)
+    ✓ admits a stored null for llm_id (RC-36)
+    ✓ admits a stored null for table_column_mode (RC-36)
+    ✓ admits a stored null for table_column_roles (RC-36) (1 ms)
+    ✓ admits a stored null for table_column_names (RC-36)
+    ✓ admits a stored null for vision_sparse_model_id (RC-36)
+    ✓ refuses vision on without a vision model (1 ms)
+    ✓ preserves a GraphRAG extraction system prefix
+    ✓ accepts explicit auto tokens, removes GET-only diagnostics, and rejects invalid nonzero minimums (1 ms)
+    ✓ preserves a supported explicit Docling OCR language
+    ✓ rejects explicit OCR mode without a language
+
+  ● dataset setting form schema › admits a stored null for mineru_lang (RC-36)
+
+    expect(received).toEqual(expected) // deep equality
+
+    - Expected  -  1
+    + Received  + 12
+
+    - Array []
+    + Array [
+    +   Object {
+    +     "code": "invalid_type",
+    +     "expected": "string",
+    +     "message": "Expected string, received null",
+    +     "path": Array [
+    +       "parser_config",
+    +       "mineru_lang",
+    +     ],
+    +     "received": "null",
+    +   },
+    + ]
+
+      124 |     });
+      125 |
+    > 126 |     expect(result.error?.issues ?? []).toEqual([]);
+          |                                        ^
+      127 |     expect(result.data?.parser_config).toHaveProperty(key, null);
+      128 |   });
+      129 |
+
+      at src/pages/dataset/setting/fork-profile/__tests__/form-schema.test.ts:126:40
+
+Test Suites: 1 failed, 1 total
+Tests:       1 failed, 19 passed, 20 total
+Snapshots:   0 total
+Time:        0.486 s, estimated 1 s
+Ran all test suites matching /src\/pages\/dataset\/setting\/fork-profile\/__tests__\/form-schema.test.ts/i.
+rc=1

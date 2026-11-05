@@ -1,0 +1,515 @@
+test_a_deviation_is_exactly_a_case_the_lab_rules_change (test_fork_settings_golden.CommittedGoldenTests.test_a_deviation_is_exactly_a_case_the_lab_rules_change) ... ok
+test_backfill_is_idempotent (test_fork_settings_golden.CommittedGoldenTests.test_backfill_is_idempotent) ... ok
+test_case_names_are_unique_and_results_present (test_fork_settings_golden.CommittedGoldenTests.test_case_names_are_unique_and_results_present) ... ok
+test_corpus_digest (test_fork_settings_golden.CommittedGoldenTests.test_corpus_digest) ... ok
+test_corpus_shapes_hold_no_values (test_fork_settings_golden.CommittedGoldenTests.test_corpus_shapes_hold_no_values) ... ok
+test_deviations_are_declared_and_used (test_fork_settings_golden.CommittedGoldenTests.test_deviations_are_declared_and_used) ... ok
+test_exception_records_are_matched_by_class (test_fork_settings_golden.CommittedGoldenTests.test_exception_records_are_matched_by_class) ... ok
+test_f_set_10_refuses_before_writing (test_fork_settings_golden.CommittedGoldenTests.test_f_set_10_refuses_before_writing) ... ok
+test_f_set_11_audio_gets_the_base_defaults (test_fork_settings_golden.CommittedGoldenTests.test_f_set_11_audio_gets_the_base_defaults) ... ok
+test_f_set_12_reset_to_inherit_is_persisted (test_fork_settings_golden.CommittedGoldenTests.test_f_set_12_reset_to_inherit_is_persisted) ... ok
+test_f_set_13_only_an_explicit_clear_drops_raptor (test_fork_settings_golden.CommittedGoldenTests.test_f_set_13_only_an_explicit_clear_drops_raptor) ... ok
+test_f_set_1_stored_keys_win_over_the_method_defaults (test_fork_settings_golden.CommittedGoldenTests.test_f_set_1_stored_keys_win_over_the_method_defaults) ... ok
+test_f_set_5_only_a_child_chunking_request_flattens (test_fork_settings_golden.CommittedGoldenTests.test_f_set_5_only_a_child_chunking_request_flattens) ... ok
+test_f_set_6_document_ext_is_flattened_and_removed (test_fork_settings_golden.CommittedGoldenTests.test_f_set_6_document_ext_is_flattened_and_removed) ... ok
+test_new_oracles (test_fork_settings_golden.CommittedGoldenTests.test_new_oracles) ... ok
+test_parser_ids (test_fork_settings_golden.CommittedGoldenTests.test_parser_ids) ... ok
+test_source_digests_equal_the_manifest (test_fork_settings_golden.CommittedGoldenTests.test_source_digests_equal_the_manifest) ... ok
+test_validated_tags_are_route_inputs (test_fork_settings_golden.CommittedGoldenTests.test_validated_tags_are_route_inputs) ... ok
+test_vision_parser_config_keys (test_fork_settings_golden.CommittedGoldenTests.test_vision_parser_config_keys) ... ok
+test_validated_tags_match_the_fork_request_models (test_fork_settings_golden.ForkValidatorTests.test_validated_tags_match_the_fork_request_models) ... ok
+test_a_changed_helper_changes_the_golden (test_fork_settings_golden.GeneratorTests.test_a_changed_helper_changes_the_golden) ... ok
+test_a_statement_between_the_config_and_reparse_blocks_stops_generation (test_fork_settings_golden.GeneratorTests.test_a_statement_between_the_config_and_reparse_blocks_stops_generation) ... ok
+test_a_swallowed_harness_name_error_stops_generation (test_fork_settings_golden.GeneratorTests.test_a_swallowed_harness_name_error_stops_generation) ... ok
+test_a_swallowed_stub_attribute_error_stops_generation (test_fork_settings_golden.GeneratorTests.test_a_swallowed_stub_attribute_error_stops_generation) ... ok
+test_a_swallowed_stub_signature_mismatch_stops_generation (test_fork_settings_golden.GeneratorTests.test_a_swallowed_stub_signature_mismatch_stops_generation) ... ok
+test_a_vendored_file_off_the_manifest_refuses_generation (test_fork_settings_golden.GeneratorTests.test_a_vendored_file_off_the_manifest_refuses_generation) ... ok
+test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) ... 
+  test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='0', helper='document PATCH config path', case='UI: chunk dialog submit, explicit OCR override + pages') ... FAIL
+  test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='0', helper='document PATCH config path', case='UI: chunk dialog submit, method switch to book, parent-child on') ... FAIL
+  test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='0', helper='document PATCH config path', case='ocr_override absent -> explicit') ... FAIL
+  test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='0', helper='document PATCH config path', case='ocr_override absent -> auto via ext') ... FAIL
+  test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='0', helper='document PATCH config path', case='ocr_override explicit -> inherit') ... FAIL
+  test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='0', helper='document PATCH config path', case='ocr_override explicit -> null') ... FAIL
+  test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='0', helper='document PATCH config path', case='ocr_override change with same chunk_method') ... FAIL
+  test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='0', helper='document PATCH config path', case='ocr_override change with method change') ... FAIL
+  test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='0', helper='document PATCH config path', case='template group list') ... FAIL
+  test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='0', helper='document PATCH config path', case='template group string') ... FAIL
+  test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='0', helper='document PATCH config path', case='template group reordered') ... FAIL
+  test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='0', helper='document PATCH config path', case='template group via ext') ... FAIL
+  test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='0', helper='document PATCH config path', case='pipeline_id with a config change: no backfill trigger') ... FAIL
+  test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='0', helper='document PATCH config path', case='same chunk_method on a pipeline document with a config change: no backfill trigger') ... FAIL
+  test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='0', helper='document PATCH config path', case='production document shape 27 (naive, 6 documents) <- UI dialog') ... FAIL
+  test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='0', helper='document PATCH config path', case='production document shape 40 (naive, 2 documents) <- UI dialog') ... FAIL
+  test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='0', helper='document PATCH config path', case='production document shape 46 (naive, 1 documents) <- UI dialog') ... FAIL
+  test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='0', helper='document PATCH config path', case='production document shape 50 (naive, 1 documents) <- UI dialog') ... FAIL
+  test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='0', helper='document PATCH config path', case='production document shape 51 (naive, 1 documents) <- UI dialog') ... FAIL
+  test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='0', helper='document PATCH config path', case='production document shape 54 (naive, 1 documents) <- UI dialog') ... FAIL
+  test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='0', helper='document PATCH config path', case='production document shape 60 (naive, 1 documents) <- UI dialog') ... FAIL
+  test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='0') ... FAIL
+  test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='1', helper='document PATCH config path', case='UI: chunk dialog submit, explicit OCR override + pages') ... FAIL
+  test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='1', helper='document PATCH config path', case='UI: chunk dialog submit, method switch to book, parent-child on') ... FAIL
+  test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='1', helper='document PATCH config path', case='ocr_override absent -> explicit') ... FAIL
+  test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='1', helper='document PATCH config path', case='ocr_override absent -> auto via ext') ... FAIL
+  test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='1', helper='document PATCH config path', case='ocr_override explicit -> inherit') ... FAIL
+  test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='1', helper='document PATCH config path', case='ocr_override explicit -> null') ... FAIL
+  test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='1', helper='document PATCH config path', case='ocr_override change with same chunk_method') ... FAIL
+  test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='1', helper='document PATCH config path', case='ocr_override change with method change') ... FAIL
+  test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='1', helper='document PATCH config path', case='template group list') ... FAIL
+  test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='1', helper='document PATCH config path', case='template group string') ... FAIL
+  test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='1', helper='document PATCH config path', case='template group reordered') ... FAIL
+  test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='1', helper='document PATCH config path', case='template group via ext') ... FAIL
+  test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='1', helper='document PATCH config path', case='pipeline_id with a config change: no backfill trigger') ... FAIL
+  test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='1', helper='document PATCH config path', case='same chunk_method on a pipeline document with a config change: no backfill trigger') ... FAIL
+  test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='1', helper='document PATCH config path', case='production document shape 27 (naive, 6 documents) <- UI dialog') ... FAIL
+  test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='1', helper='document PATCH config path', case='production document shape 40 (naive, 2 documents) <- UI dialog') ... FAIL
+  test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='1', helper='document PATCH config path', case='production document shape 46 (naive, 1 documents) <- UI dialog') ... FAIL
+  test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='1', helper='document PATCH config path', case='production document shape 50 (naive, 1 documents) <- UI dialog') ... FAIL
+  test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='1', helper='document PATCH config path', case='production document shape 51 (naive, 1 documents) <- UI dialog') ... FAIL
+  test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='1', helper='document PATCH config path', case='production document shape 54 (naive, 1 documents) <- UI dialog') ... FAIL
+  test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='1', helper='document PATCH config path', case='production document shape 60 (naive, 1 documents) <- UI dialog') ... FAIL
+  test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='1') ... FAIL
+
+======================================================================
+FAIL: test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='0', helper='document PATCH config path', case='UI: chunk dialog submit, explicit OCR override + pages')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_fork_settings_golden.py", line 310, in test_golden_is_what_the_vendored_helpers_return
+    self.assertEqual(a, b)
+    ~~~~~~~~~~~~~~~~^^^^^^
+AssertionError: {'inp[3014 chars]l': 'DocumentService.trigger_enrichment_backfi[2046 chars]alse} != {'inp[3014 chars]l': 'reset_document_for_reparse'}], 'ocr_overr[1972 chars]alse}
+Diff is 11700 characters long. Set self.maxDiff to None to see it.
+
+======================================================================
+FAIL: test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='0', helper='document PATCH config path', case='UI: chunk dialog submit, method switch to book, parent-child on')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_fork_settings_golden.py", line 310, in test_golden_is_what_the_vendored_helpers_return
+    self.assertEqual(a, b)
+    ~~~~~~~~~~~~~~~~^^^^^^
+AssertionError: {'inp[2955 chars]l': 'DocumentService.trigger_enrichment_backfi[2057 chars]lse}} != {'inp[2955 chars]l': 'reset_document_for_reparse', 'parser_id':[1983 chars]lse}}
+Diff is 11858 characters long. Set self.maxDiff to None to see it.
+
+======================================================================
+FAIL: test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='0', helper='document PATCH config path', case='ocr_override absent -> explicit')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_fork_settings_golden.py", line 310, in test_golden_is_what_the_vendored_helpers_return
+    self.assertEqual(a, b)
+    ~~~~~~~~~~~~~~~~^^^^^^
+AssertionError: {'inp[2057 chars]l': 'DocumentService.trigger_enrichment_backfi[1963 chars]lse}} != {'inp[2057 chars]l': 'reset_document_for_reparse'}], 'ocr_overr[1889 chars]lse}}
+Diff is 9511 characters long. Set self.maxDiff to None to see it.
+
+======================================================================
+FAIL: test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='0', helper='document PATCH config path', case='ocr_override absent -> auto via ext')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_fork_settings_golden.py", line 310, in test_golden_is_what_the_vendored_helpers_return
+    self.assertEqual(a, b)
+    ~~~~~~~~~~~~~~~~^^^^^^
+AssertionError: {'inp[2062 chars]l': 'DocumentService.trigger_enrichment_backfi[1955 chars]lse}} != {'inp[2062 chars]l': 'reset_document_for_reparse'}], 'ocr_overr[1881 chars]lse}}
+Diff is 9524 characters long. Set self.maxDiff to None to see it.
+
+======================================================================
+FAIL: test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='0', helper='document PATCH config path', case='ocr_override explicit -> inherit')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_fork_settings_golden.py", line 310, in test_golden_is_what_the_vendored_helpers_return
+    self.assertEqual(a, b)
+    ~~~~~~~~~~~~~~~~^^^^^^
+AssertionError: {'inp[2135 chars]l': 'DocumentService.trigger_enrichment_backfi[1958 chars]lse}} != {'inp[2135 chars]l': 'reset_document_for_reparse'}], 'ocr_overr[1884 chars]lse}}
+Diff is 9690 characters long. Set self.maxDiff to None to see it.
+
+======================================================================
+FAIL: test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='0', helper='document PATCH config path', case='ocr_override explicit -> null')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_fork_settings_golden.py", line 310, in test_golden_is_what_the_vendored_helpers_return
+    self.assertEqual(a, b)
+    ~~~~~~~~~~~~~~~~^^^^^^
+AssertionError: {'inp[2077 chars]l': 'DocumentService.trigger_enrichment_backfi[1903 chars]lse}} != {'inp[2077 chars]l': 'reset_document_for_reparse'}], 'ocr_overr[1829 chars]lse}}
+Diff is 9369 characters long. Set self.maxDiff to None to see it.
+
+======================================================================
+FAIL: test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='0', helper='document PATCH config path', case='ocr_override change with same chunk_method')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_fork_settings_golden.py", line 310, in test_golden_is_what_the_vendored_helpers_return
+    self.assertEqual(a, b)
+    ~~~~~~~~~~~~~~~~^^^^^^
+AssertionError: {'inp[2086 chars]l': 'DocumentService.trigger_enrichment_backfi[1956 chars]lse}} != {'inp[2086 chars]l': 'reset_document_for_reparse'}], 'ocr_overr[1882 chars]lse}}
+Diff is 9554 characters long. Set self.maxDiff to None to see it.
+
+======================================================================
+FAIL: test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='0', helper='document PATCH config path', case='ocr_override change with method change')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_fork_settings_golden.py", line 310, in test_golden_is_what_the_vendored_helpers_return
+    self.assertEqual(a, b)
+    ~~~~~~~~~~~~~~~~^^^^^^
+AssertionError: {'inp[2081 chars]l': 'DocumentService.trigger_enrichment_backfi[1996 chars]lse}} != {'inp[2081 chars]l': 'reset_document_for_reparse', 'parser_id':[1922 chars]lse}}
+Diff is 9639 characters long. Set self.maxDiff to None to see it.
+
+======================================================================
+FAIL: test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='0', helper='document PATCH config path', case='template group list')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_fork_settings_golden.py", line 310, in test_golden_is_what_the_vendored_helpers_return
+    self.assertEqual(a, b)
+    ~~~~~~~~~~~~~~~~^^^^^^
+AssertionError: {'inp[2010 chars]l': 'DocumentService.trigger_enrichment_backfi[1928 chars]rue}} != {'inp[2010 chars]l': 'reset_document_for_reparse'}], 'ocr_overr[1854 chars]rue}}
+Diff is 9294 characters long. Set self.maxDiff to None to see it.
+
+======================================================================
+FAIL: test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='0', helper='document PATCH config path', case='template group string')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_fork_settings_golden.py", line 310, in test_golden_is_what_the_vendored_helpers_return
+    self.assertEqual(a, b)
+    ~~~~~~~~~~~~~~~~^^^^^^
+AssertionError: {'inp[2004 chars]l': 'DocumentService.trigger_enrichment_backfi[1922 chars]rue}} != {'inp[2004 chars]l': 'reset_document_for_reparse'}], 'ocr_overr[1848 chars]rue}}
+Diff is 9209 characters long. Set self.maxDiff to None to see it.
+
+======================================================================
+FAIL: test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='0', helper='document PATCH config path', case='template group reordered')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_fork_settings_golden.py", line 310, in test_golden_is_what_the_vendored_helpers_return
+    self.assertEqual(a, b)
+    ~~~~~~~~~~~~~~~~^^^^^^
+AssertionError: {'inp[2062 chars]l': 'DocumentService.trigger_enrichment_backfi[1928 chars]rue}} != {'inp[2062 chars]l': 'reset_document_for_reparse'}], 'ocr_overr[1854 chars]rue}}
+Diff is 9370 characters long. Set self.maxDiff to None to see it.
+
+======================================================================
+FAIL: test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='0', helper='document PATCH config path', case='template group via ext')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_fork_settings_golden.py", line 310, in test_golden_is_what_the_vendored_helpers_return
+    self.assertEqual(a, b)
+    ~~~~~~~~~~~~~~~~^^^^^^
+AssertionError: {'inp[2014 chars]l': 'DocumentService.trigger_enrichment_backfi[1922 chars]rue}} != {'inp[2014 chars]l': 'reset_document_for_reparse'}], 'ocr_overr[1848 chars]rue}}
+Diff is 9219 characters long. Set self.maxDiff to None to see it.
+
+======================================================================
+FAIL: test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='0', helper='document PATCH config path', case='pipeline_id with a config change: no backfill trigger')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_fork_settings_golden.py", line 310, in test_golden_is_what_the_vendored_helpers_return
+    self.assertEqual(a, b)
+    ~~~~~~~~~~~~~~~~^^^^^^
+AssertionError: {'inp[2194 chars]l': 'DocumentService.trigger_enrichment_backfi[2348 chars]lse}} != {'inp[2194 chars]l': 'reset_document_for_reparse', 'pipeline_id[1968 chars]lse}}
+Diff is 10197 characters long. Set self.maxDiff to None to see it.
+
+======================================================================
+FAIL: test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='0', helper='document PATCH config path', case='same chunk_method on a pipeline document with a config change: no backfill trigger')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_fork_settings_golden.py", line 310, in test_golden_is_what_the_vendored_helpers_return
+    self.assertEqual(a, b)
+    ~~~~~~~~~~~~~~~~^^^^^^
+AssertionError: {'inp[2248 chars]l': 'DocumentService.trigger_enrichment_backfi[2346 chars]lse}} != {'inp[2248 chars]l': 'reset_document_for_reparse', 'pipeline_id[1966 chars]lse}}
+Diff is 10263 characters long. Set self.maxDiff to None to see it.
+
+======================================================================
+FAIL: test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='0', helper='document PATCH config path', case='production document shape 27 (naive, 6 documents) <- UI dialog')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_fork_settings_golden.py", line 310, in test_golden_is_what_the_vendored_helpers_return
+    self.assertEqual(a, b)
+    ~~~~~~~~~~~~~~~~^^^^^^
+AssertionError: {'inp[3687 chars]l': 'DocumentService.trigger_enrichment_backfi[2288 chars]lse}} != {'inp[3687 chars]l': 'reset_document_for_reparse'}], 'ocr_overr[2214 chars]lse}}
+Diff is 13496 characters long. Set self.maxDiff to None to see it.
+
+======================================================================
+FAIL: test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='0', helper='document PATCH config path', case='production document shape 40 (naive, 2 documents) <- UI dialog')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_fork_settings_golden.py", line 310, in test_golden_is_what_the_vendored_helpers_return
+    self.assertEqual(a, b)
+    ~~~~~~~~~~~~~~~~^^^^^^
+AssertionError: {'inp[4362 chars]l': 'DocumentService.trigger_enrichment_backfi[3097 chars]lse}} != {'inp[4362 chars]l': 'reset_document_for_reparse'}], 'ocr_overr[3023 chars]lse}}
+Diff is 16173 characters long. Set self.maxDiff to None to see it.
+
+======================================================================
+FAIL: test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='0', helper='document PATCH config path', case='production document shape 46 (naive, 1 documents) <- UI dialog')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_fork_settings_golden.py", line 310, in test_golden_is_what_the_vendored_helpers_return
+    self.assertEqual(a, b)
+    ~~~~~~~~~~~~~~~~^^^^^^
+AssertionError: {'inp[4533 chars]l': 'DocumentService.trigger_enrichment_backfi[3097 chars]lse}} != {'inp[4533 chars]l': 'reset_document_for_reparse'}], 'ocr_overr[3023 chars]lse}}
+Diff is 16648 characters long. Set self.maxDiff to None to see it.
+
+======================================================================
+FAIL: test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='0', helper='document PATCH config path', case='production document shape 50 (naive, 1 documents) <- UI dialog')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_fork_settings_golden.py", line 310, in test_golden_is_what_the_vendored_helpers_return
+    self.assertEqual(a, b)
+    ~~~~~~~~~~~~~~~~^^^^^^
+AssertionError: {'inp[4331 chars]l': 'DocumentService.trigger_enrichment_backfi[3060 chars]lse}} != {'inp[4331 chars]l': 'reset_document_for_reparse'}], 'ocr_overr[2986 chars]lse}}
+Diff is 16050 characters long. Set self.maxDiff to None to see it.
+
+======================================================================
+FAIL: test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='0', helper='document PATCH config path', case='production document shape 51 (naive, 1 documents) <- UI dialog')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_fork_settings_golden.py", line 310, in test_golden_is_what_the_vendored_helpers_return
+    self.assertEqual(a, b)
+    ~~~~~~~~~~~~~~~~^^^^^^
+AssertionError: {'inp[4496 chars]l': 'DocumentService.trigger_enrichment_backfi[3060 chars]lse}} != {'inp[4496 chars]l': 'reset_document_for_reparse'}], 'ocr_overr[2986 chars]lse}}
+Diff is 16519 characters long. Set self.maxDiff to None to see it.
+
+======================================================================
+FAIL: test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='0', helper='document PATCH config path', case='production document shape 54 (naive, 1 documents) <- UI dialog')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_fork_settings_golden.py", line 310, in test_golden_is_what_the_vendored_helpers_return
+    self.assertEqual(a, b)
+    ~~~~~~~~~~~~~~~~^^^^^^
+AssertionError: {'inp[3766 chars]l': 'DocumentService.trigger_enrichment_backfi[2320 chars]lse}} != {'inp[3766 chars]l': 'reset_document_for_reparse'}], 'ocr_overr[2246 chars]lse}}
+Diff is 13754 characters long. Set self.maxDiff to None to see it.
+
+======================================================================
+FAIL: test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='0', helper='document PATCH config path', case='production document shape 60 (naive, 1 documents) <- UI dialog')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_fork_settings_golden.py", line 310, in test_golden_is_what_the_vendored_helpers_return
+    self.assertEqual(a, b)
+    ~~~~~~~~~~~~~~~~^^^^^^
+AssertionError: {'inp[2305 chars]l': 'DocumentService.trigger_enrichment_backfi[1464 chars]lse}} != {'inp[2305 chars]l': 'reset_document_for_reparse'}], 'ocr_overr[1390 chars]lse}}
+Diff is 8618 characters long. Set self.maxDiff to None to see it.
+
+======================================================================
+FAIL: test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='0')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_fork_settings_golden.py", line 312, in test_golden_is_what_the_vendored_helpers_return
+    self.assertEqual(out, GOLDEN.read_bytes())
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: b'{\n[1061254 chars]l": "DocumentService.trigger_enrichment_backfi[1708297 chars]n}\n' != b'{\n[1061254 chars]l": "reset_document_for_reparse"\n       }\n  [1705276 chars]n}\n'
+
+======================================================================
+FAIL: test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='1', helper='document PATCH config path', case='UI: chunk dialog submit, explicit OCR override + pages')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_fork_settings_golden.py", line 310, in test_golden_is_what_the_vendored_helpers_return
+    self.assertEqual(a, b)
+    ~~~~~~~~~~~~~~~~^^^^^^
+AssertionError: {'inp[3014 chars]l': 'DocumentService.trigger_enrichment_backfi[2046 chars]alse} != {'inp[3014 chars]l': 'reset_document_for_reparse'}], 'ocr_overr[1972 chars]alse}
+Diff is 11700 characters long. Set self.maxDiff to None to see it.
+
+======================================================================
+FAIL: test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='1', helper='document PATCH config path', case='UI: chunk dialog submit, method switch to book, parent-child on')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_fork_settings_golden.py", line 310, in test_golden_is_what_the_vendored_helpers_return
+    self.assertEqual(a, b)
+    ~~~~~~~~~~~~~~~~^^^^^^
+AssertionError: {'inp[2955 chars]l': 'DocumentService.trigger_enrichment_backfi[2057 chars]lse}} != {'inp[2955 chars]l': 'reset_document_for_reparse', 'parser_id':[1983 chars]lse}}
+Diff is 11858 characters long. Set self.maxDiff to None to see it.
+
+======================================================================
+FAIL: test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='1', helper='document PATCH config path', case='ocr_override absent -> explicit')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_fork_settings_golden.py", line 310, in test_golden_is_what_the_vendored_helpers_return
+    self.assertEqual(a, b)
+    ~~~~~~~~~~~~~~~~^^^^^^
+AssertionError: {'inp[2057 chars]l': 'DocumentService.trigger_enrichment_backfi[1963 chars]lse}} != {'inp[2057 chars]l': 'reset_document_for_reparse'}], 'ocr_overr[1889 chars]lse}}
+Diff is 9511 characters long. Set self.maxDiff to None to see it.
+
+======================================================================
+FAIL: test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='1', helper='document PATCH config path', case='ocr_override absent -> auto via ext')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_fork_settings_golden.py", line 310, in test_golden_is_what_the_vendored_helpers_return
+    self.assertEqual(a, b)
+    ~~~~~~~~~~~~~~~~^^^^^^
+AssertionError: {'inp[2062 chars]l': 'DocumentService.trigger_enrichment_backfi[1955 chars]lse}} != {'inp[2062 chars]l': 'reset_document_for_reparse'}], 'ocr_overr[1881 chars]lse}}
+Diff is 9524 characters long. Set self.maxDiff to None to see it.
+
+======================================================================
+FAIL: test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='1', helper='document PATCH config path', case='ocr_override explicit -> inherit')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_fork_settings_golden.py", line 310, in test_golden_is_what_the_vendored_helpers_return
+    self.assertEqual(a, b)
+    ~~~~~~~~~~~~~~~~^^^^^^
+AssertionError: {'inp[2135 chars]l': 'DocumentService.trigger_enrichment_backfi[1958 chars]lse}} != {'inp[2135 chars]l': 'reset_document_for_reparse'}], 'ocr_overr[1884 chars]lse}}
+Diff is 9690 characters long. Set self.maxDiff to None to see it.
+
+======================================================================
+FAIL: test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='1', helper='document PATCH config path', case='ocr_override explicit -> null')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_fork_settings_golden.py", line 310, in test_golden_is_what_the_vendored_helpers_return
+    self.assertEqual(a, b)
+    ~~~~~~~~~~~~~~~~^^^^^^
+AssertionError: {'inp[2077 chars]l': 'DocumentService.trigger_enrichment_backfi[1903 chars]lse}} != {'inp[2077 chars]l': 'reset_document_for_reparse'}], 'ocr_overr[1829 chars]lse}}
+Diff is 9369 characters long. Set self.maxDiff to None to see it.
+
+======================================================================
+FAIL: test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='1', helper='document PATCH config path', case='ocr_override change with same chunk_method')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_fork_settings_golden.py", line 310, in test_golden_is_what_the_vendored_helpers_return
+    self.assertEqual(a, b)
+    ~~~~~~~~~~~~~~~~^^^^^^
+AssertionError: {'inp[2086 chars]l': 'DocumentService.trigger_enrichment_backfi[1956 chars]lse}} != {'inp[2086 chars]l': 'reset_document_for_reparse'}], 'ocr_overr[1882 chars]lse}}
+Diff is 9554 characters long. Set self.maxDiff to None to see it.
+
+======================================================================
+FAIL: test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='1', helper='document PATCH config path', case='ocr_override change with method change')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_fork_settings_golden.py", line 310, in test_golden_is_what_the_vendored_helpers_return
+    self.assertEqual(a, b)
+    ~~~~~~~~~~~~~~~~^^^^^^
+AssertionError: {'inp[2081 chars]l': 'DocumentService.trigger_enrichment_backfi[1996 chars]lse}} != {'inp[2081 chars]l': 'reset_document_for_reparse', 'parser_id':[1922 chars]lse}}
+Diff is 9639 characters long. Set self.maxDiff to None to see it.
+
+======================================================================
+FAIL: test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='1', helper='document PATCH config path', case='template group list')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_fork_settings_golden.py", line 310, in test_golden_is_what_the_vendored_helpers_return
+    self.assertEqual(a, b)
+    ~~~~~~~~~~~~~~~~^^^^^^
+AssertionError: {'inp[2010 chars]l': 'DocumentService.trigger_enrichment_backfi[1928 chars]rue}} != {'inp[2010 chars]l': 'reset_document_for_reparse'}], 'ocr_overr[1854 chars]rue}}
+Diff is 9294 characters long. Set self.maxDiff to None to see it.
+
+======================================================================
+FAIL: test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='1', helper='document PATCH config path', case='template group string')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_fork_settings_golden.py", line 310, in test_golden_is_what_the_vendored_helpers_return
+    self.assertEqual(a, b)
+    ~~~~~~~~~~~~~~~~^^^^^^
+AssertionError: {'inp[2004 chars]l': 'DocumentService.trigger_enrichment_backfi[1922 chars]rue}} != {'inp[2004 chars]l': 'reset_document_for_reparse'}], 'ocr_overr[1848 chars]rue}}
+Diff is 9209 characters long. Set self.maxDiff to None to see it.
+
+======================================================================
+FAIL: test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='1', helper='document PATCH config path', case='template group reordered')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_fork_settings_golden.py", line 310, in test_golden_is_what_the_vendored_helpers_return
+    self.assertEqual(a, b)
+    ~~~~~~~~~~~~~~~~^^^^^^
+AssertionError: {'inp[2062 chars]l': 'DocumentService.trigger_enrichment_backfi[1928 chars]rue}} != {'inp[2062 chars]l': 'reset_document_for_reparse'}], 'ocr_overr[1854 chars]rue}}
+Diff is 9370 characters long. Set self.maxDiff to None to see it.
+
+======================================================================
+FAIL: test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='1', helper='document PATCH config path', case='template group via ext')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_fork_settings_golden.py", line 310, in test_golden_is_what_the_vendored_helpers_return
+    self.assertEqual(a, b)
+    ~~~~~~~~~~~~~~~~^^^^^^
+AssertionError: {'inp[2014 chars]l': 'DocumentService.trigger_enrichment_backfi[1922 chars]rue}} != {'inp[2014 chars]l': 'reset_document_for_reparse'}], 'ocr_overr[1848 chars]rue}}
+Diff is 9219 characters long. Set self.maxDiff to None to see it.
+
+======================================================================
+FAIL: test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='1', helper='document PATCH config path', case='pipeline_id with a config change: no backfill trigger')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_fork_settings_golden.py", line 310, in test_golden_is_what_the_vendored_helpers_return
+    self.assertEqual(a, b)
+    ~~~~~~~~~~~~~~~~^^^^^^
+AssertionError: {'inp[2194 chars]l': 'DocumentService.trigger_enrichment_backfi[2348 chars]lse}} != {'inp[2194 chars]l': 'reset_document_for_reparse', 'pipeline_id[1968 chars]lse}}
+Diff is 10197 characters long. Set self.maxDiff to None to see it.
+
+======================================================================
+FAIL: test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='1', helper='document PATCH config path', case='same chunk_method on a pipeline document with a config change: no backfill trigger')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_fork_settings_golden.py", line 310, in test_golden_is_what_the_vendored_helpers_return
+    self.assertEqual(a, b)
+    ~~~~~~~~~~~~~~~~^^^^^^
+AssertionError: {'inp[2248 chars]l': 'DocumentService.trigger_enrichment_backfi[2346 chars]lse}} != {'inp[2248 chars]l': 'reset_document_for_reparse', 'pipeline_id[1966 chars]lse}}
+Diff is 10263 characters long. Set self.maxDiff to None to see it.
+
+======================================================================
+FAIL: test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='1', helper='document PATCH config path', case='production document shape 27 (naive, 6 documents) <- UI dialog')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_fork_settings_golden.py", line 310, in test_golden_is_what_the_vendored_helpers_return
+    self.assertEqual(a, b)
+    ~~~~~~~~~~~~~~~~^^^^^^
+AssertionError: {'inp[3687 chars]l': 'DocumentService.trigger_enrichment_backfi[2288 chars]lse}} != {'inp[3687 chars]l': 'reset_document_for_reparse'}], 'ocr_overr[2214 chars]lse}}
+Diff is 13496 characters long. Set self.maxDiff to None to see it.
+
+======================================================================
+FAIL: test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='1', helper='document PATCH config path', case='production document shape 40 (naive, 2 documents) <- UI dialog')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_fork_settings_golden.py", line 310, in test_golden_is_what_the_vendored_helpers_return
+    self.assertEqual(a, b)
+    ~~~~~~~~~~~~~~~~^^^^^^
+AssertionError: {'inp[4362 chars]l': 'DocumentService.trigger_enrichment_backfi[3097 chars]lse}} != {'inp[4362 chars]l': 'reset_document_for_reparse'}], 'ocr_overr[3023 chars]lse}}
+Diff is 16173 characters long. Set self.maxDiff to None to see it.
+
+======================================================================
+FAIL: test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='1', helper='document PATCH config path', case='production document shape 46 (naive, 1 documents) <- UI dialog')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_fork_settings_golden.py", line 310, in test_golden_is_what_the_vendored_helpers_return
+    self.assertEqual(a, b)
+    ~~~~~~~~~~~~~~~~^^^^^^
+AssertionError: {'inp[4533 chars]l': 'DocumentService.trigger_enrichment_backfi[3097 chars]lse}} != {'inp[4533 chars]l': 'reset_document_for_reparse'}], 'ocr_overr[3023 chars]lse}}
+Diff is 16648 characters long. Set self.maxDiff to None to see it.
+
+======================================================================
+FAIL: test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='1', helper='document PATCH config path', case='production document shape 50 (naive, 1 documents) <- UI dialog')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_fork_settings_golden.py", line 310, in test_golden_is_what_the_vendored_helpers_return
+    self.assertEqual(a, b)
+    ~~~~~~~~~~~~~~~~^^^^^^
+AssertionError: {'inp[4331 chars]l': 'DocumentService.trigger_enrichment_backfi[3060 chars]lse}} != {'inp[4331 chars]l': 'reset_document_for_reparse'}], 'ocr_overr[2986 chars]lse}}
+Diff is 16050 characters long. Set self.maxDiff to None to see it.
+
+======================================================================
+FAIL: test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='1', helper='document PATCH config path', case='production document shape 51 (naive, 1 documents) <- UI dialog')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_fork_settings_golden.py", line 310, in test_golden_is_what_the_vendored_helpers_return
+    self.assertEqual(a, b)
+    ~~~~~~~~~~~~~~~~^^^^^^
+AssertionError: {'inp[4496 chars]l': 'DocumentService.trigger_enrichment_backfi[3060 chars]lse}} != {'inp[4496 chars]l': 'reset_document_for_reparse'}], 'ocr_overr[2986 chars]lse}}
+Diff is 16519 characters long. Set self.maxDiff to None to see it.
+
+======================================================================
+FAIL: test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='1', helper='document PATCH config path', case='production document shape 54 (naive, 1 documents) <- UI dialog')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_fork_settings_golden.py", line 310, in test_golden_is_what_the_vendored_helpers_return
+    self.assertEqual(a, b)
+    ~~~~~~~~~~~~~~~~^^^^^^
+AssertionError: {'inp[3766 chars]l': 'DocumentService.trigger_enrichment_backfi[2320 chars]lse}} != {'inp[3766 chars]l': 'reset_document_for_reparse'}], 'ocr_overr[2246 chars]lse}}
+Diff is 13754 characters long. Set self.maxDiff to None to see it.
+
+======================================================================
+FAIL: test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='1', helper='document PATCH config path', case='production document shape 60 (naive, 1 documents) <- UI dialog')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_fork_settings_golden.py", line 310, in test_golden_is_what_the_vendored_helpers_return
+    self.assertEqual(a, b)
+    ~~~~~~~~~~~~~~~~^^^^^^
+AssertionError: {'inp[2305 chars]l': 'DocumentService.trigger_enrichment_backfi[1464 chars]lse}} != {'inp[2305 chars]l': 'reset_document_for_reparse'}], 'ocr_overr[1390 chars]lse}}
+Diff is 8618 characters long. Set self.maxDiff to None to see it.
+
+======================================================================
+FAIL: test_golden_is_what_the_vendored_helpers_return (test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return) (seed='1')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_fork_settings_golden.py", line 312, in test_golden_is_what_the_vendored_helpers_return
+    self.assertEqual(out, GOLDEN.read_bytes())
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: b'{\n[1061254 chars]l": "DocumentService.trigger_enrichment_backfi[1708297 chars]n}\n' != b'{\n[1061254 chars]l": "reset_document_for_reparse"\n       }\n  [1705276 chars]n}\n'
+
+----------------------------------------------------------------------
+Ran 27 tests in 9.812s
+
+FAILED (failures=44)
+KILLED py5_generator_ignores_reparse_needed (rc=1)

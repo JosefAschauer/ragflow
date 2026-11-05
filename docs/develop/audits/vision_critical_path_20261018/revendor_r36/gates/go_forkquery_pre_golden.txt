@@ -1,0 +1,115 @@
+[0;32m=== RAGFlow Go Server Build Script ===[0m
+
+[1;33m>>> Checking go dependencies[0m
+✓ Required tools are available
+
+[1;33m>>> Checking ONNX Runtime version consistency[0m
+[0;32m✓ ONNX Runtime native version consistent: 1.29.0[0m
+
+[1;33m>>> Running Go tests[0m
+check if the cl100k_base BPE table exists at /src/deps/cl100k_base.tiktoken
+  cl100k_base.tiktoken → /src/deps/cl100k_base.tiktoken (already present)
+
+[1;33m>>> Checking office_oxide native library[0m
+check if dep office_oxide exists in /home/alice/ragflow-native-libs/office_oxide or /opt/ragflow-native-libs/office_oxide
+  office_oxide → /home/alice/ragflow-native-libs/office_oxide (user cache)
+✓ office_oxide v0.1.12 native library found at /home/alice/ragflow-native-libs/office_oxide
+check if dep pdfium-static exists in /home/alice/ragflow-native-libs/pdfium-static or /opt/ragflow-native-libs/pdfium-static
+  pdfium-static → /home/alice/ragflow-native-libs/pdfium-static (user cache)
+  pdfium (static) → /home/alice/ragflow-native-libs/pdfium-static
+check if dep pdf_oxide exists in /home/alice/ragflow-native-libs/pdf_oxide or /opt/ragflow-native-libs/pdf_oxide
+  pdf_oxide → /home/alice/ragflow-native-libs/pdf_oxide (user cache)
+  pdf_oxide (static) → /home/alice/ragflow-native-libs/pdf_oxide
+check if dep onnxruntime exists in /home/alice/ragflow-native-libs/onnxruntime or /opt/ragflow-native-libs/onnxruntime
+  onnxruntime → /home/alice/ragflow-native-libs/onnxruntime (user cache)
+  (no local onnxruntime-v1.29.0-linux-x86_64.zip; skipping sha256 check — CI seed assumed authoritative)
+✓ onnxruntime v1.29.0 static lib verified under /home/alice/ragflow-native-libs/onnxruntime/static_lib
+  onnxruntime (static) → /home/alice/ragflow-native-libs/onnxruntime/static_lib
+CGO_CFLAGS:   -I/home/alice/ragflow-native-libs/office_oxide/include/office_oxide_c
+CGO_LDFLAGS:  /home/alice/ragflow-native-libs/office_oxide/lib/v0.1.12/liboffice_oxide.a /home/alice/ragflow-native-libs/pdfium-static/lib/libpdfium.a             /home/alice/ragflow-native-libs/pdfium-static/lib/libc++.a             /home/alice/ragflow-native-libs/pdfium-static/lib/libc++abi.a             -fuse-ld=lld -Wl,--allow-multiple-definition /home/alice/ragflow-native-libs/pdf_oxide/lib/linux_amd64/v0.3.73/libpdf_oxide.a -Wl,--undefined=OrtGetApiBase -Wl,--dynamic-list=/src/.cache/ort_dynamic_list.txt  /home/alice/ragflow-native-libs/onnxruntime/static_lib/v1.29.0-d5e6a117d7444fe3/libonnxruntime.a -lstdc++ -lm -lpthread -ldl -lrt -lgcc_s -lutil -lc
+--- FAIL: TestRecordedRequestsAreAdmitted (0.20s)
+    --- FAIL: TestRecordedRequestsAreAdmitted/T7d (0.01s)
+        gateway_test.go:580: request 3 POST /qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/points/query: status 403 refusal "filter" body forkquery: refused filter
+    --- FAIL: TestRecordedRequestsAreAdmitted/T9 (0.01s)
+        gateway_test.go:580: request 3 POST /qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/points/query: status 403 refusal "filter" body forkquery: refused filter
+    --- FAIL: TestRecordedRequestsAreAdmitted/SIM (0.01s)
+        gateway_test.go:580: request 3 POST /qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/points/query: status 403 refusal "filter" body forkquery: refused filter
+    --- FAIL: TestRecordedRequestsAreAdmitted/VG (0.01s)
+        gateway_test.go:580: request 3 POST /qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/points/query: status 403 refusal "filter" body forkquery: refused filter
+    --- FAIL: TestRecordedRequestsAreAdmitted/T2 (0.01s)
+        gateway_test.go:580: request 4 POST /qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/points/query: status 403 refusal "filter" body forkquery: refused filter
+    --- FAIL: TestRecordedRequestsAreAdmitted/T3 (0.01s)
+        gateway_test.go:580: request 3 POST /qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/points/query: status 403 refusal "filter" body forkquery: refused filter
+    --- FAIL: TestRecordedRequestsAreAdmitted/T12 (0.01s)
+        gateway_test.go:580: request 3 POST /qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/points/query: status 403 refusal "filter" body forkquery: refused filter
+    --- FAIL: TestRecordedRequestsAreAdmitted/V3 (0.01s)
+        gateway_test.go:580: request 3 POST /qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/points/query: status 403 refusal "filter" body forkquery: refused filter
+    --- FAIL: TestRecordedRequestsAreAdmitted/Vdoc (0.01s)
+        gateway_test.go:580: request 3 POST /qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/points/query: status 403 refusal "filter" body forkquery: refused filter
+    --- FAIL: TestRecordedRequestsAreAdmitted/Vint8 (0.01s)
+        gateway_test.go:580: request 3 POST /qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/points/query: status 403 refusal "filter" body forkquery: refused filter
+    --- FAIL: TestRecordedRequestsAreAdmitted/TB (0.01s)
+        gateway_test.go:580: request 4 POST /qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/points/query: status 403 refusal "filter" body forkquery: refused filter
+    --- FAIL: TestRecordedRequestsAreAdmitted/T8 (0.01s)
+        gateway_test.go:580: request 3 POST /qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/points/query: status 403 refusal "filter" body forkquery: refused filter
+    --- FAIL: TestRecordedRequestsAreAdmitted/T13 (0.01s)
+        gateway_test.go:580: request 1 POST /qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/points/query: status 403 refusal "filter" body forkquery: refused filter
+    --- FAIL: TestRecordedRequestsAreAdmitted/T13d (0.01s)
+        gateway_test.go:580: request 1 POST /qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/points/query: status 403 refusal "filter" body forkquery: refused filter
+    --- FAIL: TestRecordedRequestsAreAdmitted/Vthr (0.01s)
+        gateway_test.go:580: request 3 POST /qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/points/query: status 403 refusal "filter" body forkquery: refused filter
+    --- FAIL: TestRecordedRequestsAreAdmitted/VT (0.01s)
+        gateway_test.go:580: request 3 POST /qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/points/query: status 403 refusal "filter" body forkquery: refused filter
+    --- FAIL: TestRecordedRequestsAreAdmitted/VGdoc (0.01s)
+        gateway_test.go:580: request 3 POST /qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/points/query: status 403 refusal "filter" body forkquery: refused filter
+    --- FAIL: TestRecordedRequestsAreAdmitted/T1 (0.01s)
+        gateway_test.go:580: request 3 POST /qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/points/query: status 403 refusal "filter" body forkquery: refused filter
+    --- FAIL: TestRecordedRequestsAreAdmitted/T7 (0.01s)
+        gateway_test.go:580: request 3 POST /qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/points/query: status 403 refusal "filter" body forkquery: refused filter
+    --- FAIL: TestRecordedRequestsAreAdmitted/P1 (0.01s)
+        gateway_test.go:580: request 3 POST /qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/points/query: status 403 refusal "filter" body forkquery: refused filter
+    --- FAIL: TestRecordedRequestsAreAdmitted/V1 (0.01s)
+        gateway_test.go:580: request 3 POST /qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/points/query: status 403 refusal "filter" body forkquery: refused filter
+    --- FAIL: TestRecordedRequestsAreAdmitted/V2 (0.01s)
+        gateway_test.go:580: request 3 POST /qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/points/query: status 403 refusal "filter" body forkquery: refused filter
+    --- FAIL: TestRecordedRequestsAreAdmitted/Vcomp (0.01s)
+        gateway_test.go:580: request 3 POST /qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/points/query: status 403 refusal "filter" body forkquery: refused filter
+--- FAIL: TestRefusals (0.97s)
+    --- FAIL: TestRefusals/foreign_kb (0.01s)
+        gateway_test.go:979: status 403 refusal "filter", want 403 "kb_scope" (forkquery: refused filter
+            )
+    --- FAIL: TestRefusals/foreign_document (0.01s)
+        gateway_test.go:979: status 403 refusal "filter", want 403 "doc_scope" (forkquery: refused filter
+            )
+    --- FAIL: TestRefusals/document_restriction_dropped (0.01s)
+        gateway_test.go:979: status 403 refusal "filter", want 403 "doc_scope" (forkquery: refused filter
+            )
+    --- FAIL: TestRefusals/dense-only_without_doc_id_under_a_restriction (0.01s)
+        gateway_test.go:979: status 403 refusal "filter", want 403 "doc_scope" (forkquery: refused filter
+            )
+    --- FAIL: TestRefusals/scroll_foreign_kb (0.01s)
+        gateway_test.go:979: status 403 refusal "filter", want 403 "kb_scope" (forkquery: refused filter
+            )
+--- FAIL: TestScrollContinuation (0.01s)
+    gateway_test.go:1105: got {status:403 refusal:filter body:[102 111 114 107 113 117 101 114 121 58 32 114 101 102 117 115 101 100 32 102 105 108 116 101 114 10]}, want refusal "continuation"
+--- FAIL: TestLargeLimitsAreAdmitted (0.01s)
+    gateway_test.go:1138: hybrid limit 20000: {status:403 refusal:filter body:[102 111 114 107 113 117 101 114 121 58 32 114 101 102 117 115 101 100 32 102 105 108 116 101 114 10]}, forwarded 0
+--- FAIL: TestScrollRestartForgetsEarlierOffsets (0.01s)
+    gateway_test.go:1177: got {status:403 refusal:filter body:[102 111 114 107 113 117 101 114 121 58 32 114 101 102 117 115 101 100 32 102 105 108 116 101 114 10]}, want refusal ""
+--- FAIL: TestScrollStaleContinuationRecordsNothing (0.01s)
+    gateway_test.go:1208: got {status:403 refusal:filter body:[102 111 114 107 113 117 101 114 121 58 32 114 101 102 117 115 101 100 32 102 105 108 116 101 114 10]}, want refusal ""
+--- FAIL: TestScrollChainsAreBounded (0.02s)
+    gateway_test.go:1269: got {status:403 refusal:filter body:[102 111 114 107 113 117 101 114 121 58 32 114 101 102 117 115 101 100 32 102 105 108 116 101 114 10]}, want refusal ""
+--- FAIL: TestForwardEndsAtTheDelegationDeadline (0.01s)
+    gateway_test.go:1315: got {status:403 refusal:filter body:[102 111 114 107 113 117 101 114 121 58 32 114 101 102 117 115 101 100 32 102 105 108 116 101 114 10]} after 278.514µs, want a backend failure at the deadline
+--- FAIL: TestTwoUserIsolation (0.01s)
+    gateway_test.go:1807: B on its own dataset: {status:403 refusal:filter body:[102 111 114 107 113 117 101 114 121 58 32 114 101 102 117 115 101 100 32 102 105 108 116 101 114 10]}
+
+2026/11/05 00:10:59 [31;1m/src/internal/dao/kb.go:379 [35;1mrecord not found
+[0m[33m[0.065ms] [34;1m[rows:0][0m SELECT * FROM `knowledgebase` WHERE id = "c0ffee01c0ffee01c0ffee01c0ffee01" AND status = "1" ORDER BY `knowledgebase`.`id` LIMIT 1
+
+2026/11/05 00:10:59 [31;1m/src/internal/dao/kb.go:379 [35;1msql: database is closed
+[0m[33m[0.005ms] [34;1m[rows:0][0m SELECT * FROM `knowledgebase` WHERE id = "c0ffee01c0ffee01c0ffee01c0ffee01" AND status = "1" ORDER BY `knowledgebase`.`id` LIMIT 1
+FAIL
+FAIL	ragflow/internal/forkquery	2.564s
+FAIL
