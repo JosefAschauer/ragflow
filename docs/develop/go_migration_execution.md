@@ -404,8 +404,8 @@ PUT, `type:text`, rebase-prompt lines).
   nothing: `stage not admitted: visual_graph` for every TCM document (D25: the lab has no visual-graph follow-up), and
   `source_name` for one WebDAV document whose name contains `/`. Update reverted (profile equal to the pre-P5 copy),
   markers deleted, ingestor up, log scan 0.
-- 314,126 of the 355,876 TCM text points carry `visual_graph_kwd`; a re-parse purges them, so the follow-up must
-  rebuild them.
+- 314,126 of the 355,876 TCM text points carry `visual_graph_kwd`. They carry no `doc_id` (only `source_id`), so the
+  re-parse purge (by `doc_id`) leaves them stale, as the fork's re-parse does; the follow-up rebuilds them dataset-wide.
 - **Next (operator 2026-11-05):** the D25 visual-graph follow-up slice plus the `source_name` fix first (enumeration
   `p5/vg_followup_enumeration.md` → review → design → implement), then P5 again from A0.
 
