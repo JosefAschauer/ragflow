@@ -17,6 +17,9 @@ gaps and another round. The fixes are listed in §6, which overrides §1 to §3 
 
 **v4** (after review r3, operator-authorised, NEEDS FIXES): §7. Its amendments are unreviewed and override §6.
 
+**v5** (after review r4, NEEDS FIXES): §8, overrides §7. **v6** (after review r5, NEEDS FIXES): §9, unreviewed,
+overrides §8.
+
 For D25 and D27 (`decisions.md:92,94`). Input: enumeration v2 (`vg_followup_enumeration.md`, e6af8cc86), accepted by
 the operator on 2026-11-05 with review r2's recorded gaps N2, N4 and N5 (`review_vg_enumeration_r2.md`). Requirements
 carried in: D27 detach, RC-113 durable "graph due", RC-114/N1 publication fence, an own lock, the importer guard (F7)
@@ -299,13 +302,57 @@ items needing §4 runtime evidence are unchanged. Pre-existing: a multi-document
 it fails for a reason other than a busy lock; the 5-min `cleanupCtx` of dataset delete; RC-116, RC-117, N2; the
 R3-1 clock skew.
 
+## 9. v6 amendments (review r5, operator-authorised fifth round on §8; unreviewed)
+
+Review r5 (`review_vg_design_r5.md`, NEEDS FIXES, 8 findings). The main agent re-checked findings 1-7 at the cited
+lines (`user_delete.go:447-459`, `fork_document.go:278-282,364-384`, `purge.go:231-320,359-380`,
+`dataset/crud.go:472-479`, `file/file_delete.go:46-57`, `document_ingest.go:222-228`, `file2document.go:205-215`,
+`fork_document_update.go:155-158,285-287`, `sync_prune_service.go:55-66`); finding 8 is a gap in §8's text. §9
+overrides §8 and anything earlier where they conflict.
+
+**One acquisition rule.** Every acquisition takes, in this order: the run leases of its documents (try-once, as
+today), then the purge locks `forkvg_purge_<kb>` of their distinct datasets in **ascending `kb_id`**, under **one
+deadline for all of them** (the wait class). The doc leases never wait, the purge locks are the only waits and are
+always taken in one global order, so no wait cycle exists. A guard on `ctx` (`WithGuard`) is reused per item: a
+document it holds is not leased again, a dataset whose purge lock it holds is not locked again; anything not covered
+is taken by the inner acquisition under the same rule. `PurgeDocument` asserts that the purge lock of its `kb` is
+held on its `ctx` and never takes it.
+
+| r5 | Change |
+|---|---|
+| 1 (Medium) | The purge-lock step lives in `HoldGuard`, the common core under `GuardForkDocuments`, `GuardDocumentsByID` and admin user delete (`user_delete.go:459`). `Runner.Run`'s purge branch and the sweep's `purgeForkDocument` take a new `HoldPurgeLock(ctx, kb)` right after `HoldRunLease` (same order: lease, then lock), with the 10 min class |
+| 2 (Medium) | **A request takes one guard before its first write**, over every fork document it can reach, and runs its loop under `WithGuard`: dataset delete with several datasets (all their documents, before `crud.go:473`); file and folder delete (the documents linked to every selected file, folders enumerated recursively first, before `file_delete.go:46`); delete-only ingest (before the loop at `document_ingest.go:222`). `convertFiles` has no request behind it: per file, on `ErrDatasetPurgeBusy` it skips that file's whole re-link (no `RemoveDocumentKeepFile`, no new links) and warns, instead of linking anyway. A busy refusal therefore happens before any change on every HTTP path |
+| 3 (Medium) | The ascending `kb_id` order and the single deadline above. A guard over five busy datasets waits at most 30 s in total, inside `WriteTimeout` 180 s |
+| 4 (Medium) | `forkrun.ErrDatasetPurgeBusy` is a sentinel, wrapped and never turned into a string. HTTP 409 at: `DeleteDocument`/`DeleteDocuments` (`handler/document.go:511-520`), file and folder delete, batch ingest (`document_ingest.go:161`), chunk re-parse (`chunk.go:798`), dataset delete (`dataset/crud.go:476`), connector rebuild (`connector.go:1123`), admin user delete. Fork PATCH: `forkPatchEffects.Reset` returns the error instead of a `CodeDataError` refusal, and `CheckReset` maps it to `RouteError{Status: 409}` (today HTTP 200, `fork_document_update.go:155-158`) |
+| 5 (Low) | Syncer prune (`sync_prune_service.go:62` → `deleteDocumentFull`) is a writer with the 10 min class. A busy lock ends the prune with the error; the deletions before it are final and correct, and the next sync resumes the prune. P25 gains prune and connector rebuild |
+| 6 (Low) | Covered by the per-dataset reuse rule: a document linked during a file delete takes only its own lease; the request already holds its dataset's purge lock (or takes a missing one under the same order) |
+| 7 (Low) | The `visual_graph_purging` predicate lives in `forkPurgeCandidates` itself, so the recheck under the lease (`fork_document.go:371`) sees it. A document whose purging row vanished between selection and lease (a parse finished) is skipped |
+| 8 (Low) | The shutdown mark is the build row's `ended` column. Arming an attempt (the statement that takes the row for the new attempt) reads it and clears it in the same statement. Counting happens at arm time for every re-arm, stale reclaim and lease expiry alike: the previous attempt counts retry + 1 unless it ended `shutdown`, succeeded, or was superseded. P21 cells: 3 graceful restarts ⇒ not exhausted; shutdown, then a crash ⇒ counted once |
+
+**Wait classes (named in code at the call site):** 30 s for HTTP requests (all of finding 4's sites, admin
+included); 10 min for `Runner.Run`, the sweep, connector sync, syncer prune and `convertFiles`. §8's "convertFiles
+keeps the default" is replaced.
+
+**P25, one cell per writer and shape** (purge lock held ⇒ typed error or 409, no change at all): document delete with
+1 and 2 ids; file delete with 1 and 2 files; folder delete; fork PATCH (409, not 200); batch re-parse with 2
+documents; delete-only ingest; chunk re-parse; dataset delete with 1 and 2 datasets; admin user delete; connector
+rebuild; connector sync; syncer prune (stops; earlier deletions stay); `convertFiles` (file not re-linked);
+`Runner.Run`; the sweep. Plus: two guards over datasets {A, B} requested in opposite orders ⇒ one waits, both finish,
+no refusal while neither is held elsewhere; five busy datasets ⇒ refusal within 30 s.
+
+Remaining risk after r5. Regressions if v6 is wrong: the rules above, unreviewed. Recorded gap (new): a document
+linked into a dataset the request did not lock, while a file delete runs, can still be refused after the request
+made progress (it needs a concurrent link). The §4 runtime items and the pre-existing gaps are unchanged.
+
 ### Operator answers to §5 (2026-11-05)
 
 1. No manual control surface in this slice; it can come later.
 2. The sweep stays behind a flag, off by default (§1's automatic start is overridden). The test starts with one
    re-parsed document: first on a one-document throwaway dataset, then on one TCM document, which starts a 16 h
-   build because the build is dataset-wide. That order is the main agent's assumption, not confirmed by the operator.
+   build because the build is dataset-wide. The operator confirmed that order on 2026-11-05.
 3. The livelock is accepted: a re-parse during a build aborts it, and a fresh build follows.
+4. §8 gets its own review (round 5, operator-authorised on 2026-11-05) before any code; the diff review does not
+   replace it.
 
 ## Impact checked
 
