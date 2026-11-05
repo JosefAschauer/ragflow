@@ -1,175 +1,249 @@
-# Visual-graph follow-up and `source_name`: design v1, states and variants (2026-11-05)
+# Visual-graph follow-up and `source_name`: design v2, states and variants (2026-11-05)
+
+**Changelog.** v1 `cfe7a0ef0`. v2 folds review r1 (`review_vg_design_r1.md`, codex gpt-6-astra, NEEDS FIXES). Each
+finding was re-checked against the code at the cited lines:
+- F1, M2: a per-dataset purge lock serialises purges, and a build snapshot never falls inside a purge.
+- F2: "due" is derived from completed parses; the settle marker is no longer load-bearing.
+- F3, F4, F5, M9: V9 is rebuilt from what the fork actually sends.
+- M1: the tenant lock is taken in the lease stand-in with its own wait.
+- M3: the token moves on every purge of a dataset with a fork profile.
+- M4: dataset delete gets an explicit `vg1` delete.
+- M5: the stand-in's surface is specified.
+- M6, M7, M8, M10: corrected or specified.
 
 For D25 and D27 (`decisions.md:92,94`). Input: enumeration v2 (`vg_followup_enumeration.md`, e6af8cc86), accepted by
 the operator on 2026-11-05 with review r2's recorded gaps N2, N4 and N5 (`review_vg_enumeration_r2.md`). Requirements
 carried in: D27 detach, RC-113 durable "graph due", RC-114/N1 publication fence, an own lock, the importer guard (F7)
-and `source_name`. This is the states/variants page. Code-level detail follows once the review accepts it.
+and `source_name`. Code-level detail follows once the review accepts this page.
 
-## Hard facts (verified in this session or by the enumeration and both reviews)
+## Hard facts (verified in this session, by the enumeration or by review r1)
 
 - Lab: pre-P5 state (`p5/run.md`): binary `b1c433c1…`, vendor fork `22bb64331`, 0 enrichment rows, 0 `task` rows for
   TCM. `vision_sidecar/` is bind-mounted live from the main checkout. Implementation goes in a separate worktree;
   the merge is the live switch.
-- TCM tenant collection: 314,126 `vg1` rows, all TCM. None has a `doc_id`. `source_id` is the only owner field in use
-  (`source_doc_ids` and `doc_ids_kwd` are on 0 points). The production build took 16.5 h, about 14.7 h of it embedding
-  and writing, with no LLM call.
-- `EnginePurger.PurgeDocument` (`forkrun/purge.go:66`) deletes text rows by `doc_id` only (`:107-111`). Its callers are
-  `Runner.Run`, `purgeForkDocument` and `Guard.Purge`; every lab purge path reaches it (CodeGraph, enumeration E2).
-- Qdrant `parseChunkCondition` accepts `kb_id`, `doc_id`, `id` and `available_int` only; there is no owner-array
-  update.
-- `entity.Task` has no `kb_id` column. `doc_id` is `size:32, not null, index` (`entity/task.go:24`).
-- Task deleters: `crud.go:559` (`id IN` index task ids), `crud.go:571` and `dao/connector.go:330` (`doc_id IN`
-  documents), `dao/task.go:99`, `admin/user_delete.go:692,695` (memory ids, document ids). `PurgeDocument:136` deletes
-  `task_type IN ('', artifact_enrichment)`.
-- The S6 marker (`forkrun/enrichment_marker.go`) is a `task` row whose `chunk_ids = {"revision": uuid}` changes on
-  every write. Every write of the marker pass is guarded by `WHERE chunk_ids = <revision read>`.
-- Enrichment holds the tenant `CollectionLock` across the whole sidecar call (`enrich.go:278` to `CallEnrich:310`).
-  Sidecar `BUDGETS["enrich"]` is 3 h (`canonical_bootstrap.py:219`). The CPU rlimit is wall × cores.
-- `assertNoLabWork` (`labdata/importer.go:1244`) checks `ingestion_task`, `pipeline_operation_log`, `document` and
-  `knowledgebase`. It does not check `task`.
-- The sidecar runs with `DOCLING_OUTPUT_DIR=/tmp/docling` (`canonical_bootstrap.py`, `isolate`).
-- Fork detach `detach_document_qdrant_ownership` (`document_service.py:951-1020`): it calls
-  `remove_dataset_nav_doc_sync` first, then, for each of `source_doc_ids`, `source_id` and `doc_ids_kwd`, pages through
-  rows with `kb_id ∧ field ∋ doc` (1,000 per page). Each row with other owners is rewritten to keep only those owners;
-  each row with no other owner is deleted. A final verification query raises if any row still names the document.
-  The nav step is a lock-guarded tree removal that also cascades away empty clusters (`dataset_nav.py:1106-1143`).
+- TCM tenant collection: 314,126 `vg1` rows, none with a `doc_id`, `source_id` the only owner field in use.
+  Production's build took 16.5 h, with no LLM call.
+- `PurgeDocument` (`forkrun/purge.go:66`) runs these steps in order:
+  1. object removal (`:100-104`);
+  2. text rows deleted by `doc_id` (`:107-111`);
+  3. vision points deleted (`:113-116`);
+  4. metadata (`:118-126`);
+  5. the ledger transaction (`:130-137`).
+  Every lab purge path reaches it.
+- Each purge holds only its document's lease `forkrun_<doc>` (`purge.go:282-296`). Nothing serialises purges of two
+  documents in one dataset (r1 F1).
+- Qdrant `parseChunkCondition` accepts `kb_id`, `doc_id`, `id` and `available_int` only.
+- `entity.Task` has no `kb_id` column; `doc_id` is `size:32`.
+- `ingestion_task` has `dataset_id`, `status` and `BaseModel` update_time, with an index on `(dataset_id, status)`.
+- `runTask` sends any `runDocumentTask` error to `markFailed` and acks the message. Only a lost lease or a shutdown
+  leaves the message for redelivery (`ingestion_service.go:930-964`). `completeTask` is called from `runTask` (`:967`).
+- `Runner.Run` purges only when prior ledger rows exist (`runner.go:293-300`). A fresh upload never purges.
+- The sidecar's Qdrant client has a 60 s timeout per request (`canonical_index.py:595-598`).
+- `CollectionLock` waits up to `IndexBudget` (3 h 1 min, `fork_document.go:98-101`, `sidecar.go:43`). Index and
+  enrichment calls hold it for the whole call (`enrich.go:278→310`).
+- The fork's writes, as sent:
+  - **Delete.** `delete(condition)` scrolls the matching rows, then sends `points/delete {"points": [ids]}` in batches,
+    with no filter (`qdrant_conn.py:1873-1893`). The gateway's `checkDelete` admits only ids written by the same
+    attempt (`gateway.go:1037-1056`).
+  - **Insert.** `insert` first calls `_ensure_sparse_schema` and `_ensure_text_indexes` (`qdrant_conn.py:1684-1688`).
+    `_make_point` copies the whole row into the payload (`:935-941`), so figure rows also carry `title_tks` and `id`
+    (`visual_graph.py:1399-1405`). Inserts use `wait=True` (`:1712`).
+- The fork's build lease is `RedisDistributedLock("visual_graph_build:{kb}", timeout=…, blocking_timeout=0)`.
+  - It is imported inside the function from `rag.utils.redis_conn` (`visual_graph.py:1774-1781`).
+  - The fork calls `acquire()`, `lock.lock.extend(ttl, replace_ttl=True)`, `lock.lock.owned()` and `release()`
+    (`:1709,1800`).
+  - It is taken after computation, around the write window (enumeration E1).
+- `_load_vision_points` tries `ragflow_<tenant>_<kb>_vision`, then the legacy `ragflow_<tenant>_vision`
+  (`visual_graph.py:1921-1925`). The gateway admits only the attempt's collections (`gateway.go:725-736`).
+- `deleteDatasetEngineData` deletes by `doc_id` only (`crud.go:905`). It is skipped when the dataset has no documents
+  (`crud.go:543`).
+- Task deleters:
+  - `crud.go:559` and `user_delete.go:692` delete by `id IN`;
+  - `crud.go:571`, `connector.go:330`, `dao/task.go:99` and `user_delete.go:695` delete by `doc_id IN <documents>`;
+  - `PurgeDocument:136` deletes `task_type IN ('', artifact_enrichment)`.
+- The S6 marker (`forkrun/enrichment_marker.go`): `chunk_ids = {"revision"}`, and every write is guarded by
+  `WHERE chunk_ids = <revision read>`.
+- `assertNoLabWork` (`labdata/importer.go:1244`) does not check `task`.
+- The fork detach (`document_service.py:951-1020`) is read-modify-write per row. The fork has the same lost-update
+  race as F1 (pre-existing).
 
-## 1. States (per VG-enabled dataset)
+## 1. States (per dataset with the visual graph on)
 
-Two `task` rows per dataset, both with `doc_id = kb_id` (32 hex, unique per dataset). The fork uses the shared fake
-id `graph_raptor_x`, which no `doc_id IN <documents>` deleter would ever reach.
+Two `task` rows per dataset, both with `doc_id = kb_id`. The fork's shared fake id `graph_raptor_x` is not used.
 
 | Row | id | task_type | Fields |
 |---|---|---|---|
-| due marker | `xxh64("<kb>:visual-graph-due")` | `visual_graph_due` | `chunk_ids = {"revision"}`, new on every write; `digest` = the **purge token**, new on purge writes only; `retry_count`; `progress_msg` |
-| build row | `xxh64("<kb>:visual-graph")` | `visual_graph` | `chunk_ids` verdict `{due_revision, purge_token, owner}` taken at start; `progress` (0 queued, 0.01-0.99 running, 1 done, -1 failed); `retry_count`; re-armed per build (one row per dataset, the fork's `visual_graph_task_id`) |
+| due marker | `xxh64("<kb>:visual-graph-due")` | `visual_graph_due` | `chunk_ids = {"revision"}`, new on every write; `digest` = the **purge token**, new on every purge; `retry_count`; `progress_msg` |
+| build row | `xxh64("<kb>:visual-graph")` | `visual_graph` | `chunk_ids` verdict `{due_revision, purge_token, snapshot_ms, owner}`; `progress` (0, 0.01-0.99, 1, -1); `retry_count`; re-armed per build (the fork's `visual_graph_task_id`) |
+
+**Due** (derived, so it cannot be lost: RC-113, r1 F2) means the marker exists, **or** the dataset has a `COMPLETED`
+`ingestion_task` whose `update_time` is later than the last build row's `snapshot_ms`. The writers of the marker:
+- (b) every `PurgeDocument` of a dataset with a fork profile, whatever the VG flag (r1 M3);
+- (c) a dataset update that changes a `visual_graph_*` key.
+The settle write V2(a) of v1 is dropped: a completed parse needs no marker, because the reconciliation finds it, and a
+failed tail always goes through the sweep purge, which is (b). The first sweep after deploy finds TCM due, because no
+build row exists yet. That build is the §4 acceptance build, triggered by the deploy, and this is stated here so it
+is no surprise.
 
 ```
-            settle / purge / VG-key change (upsert: new revision; a purge also gets a new token)
-                 v
- (no marker) --> DUE --gate passes, KB lease taken--> BUILDING(due_revision=R, purge_token=P)
-                  ^                                     |
-                  |  marker re-written during the build |-- success, marker still at R --> marker deleted, build 1
-                  +-------------------------------------|-- success, marker moved past R --> build 1, marker stays DUE
-                                                        |-- purge token != P at a write --> ABORTED (vg1 wiped, verified 0),
-                                                        |     build -1 "superseded" (not counted as a retry), marker stays DUE
-                                                        |-- failure --> retry_count+1, DUE; at MaxRetries 3: build -1,
-                                                        |     marker kept with progress_msg "exhausted" and skipped until
-                                                        |     its revision changes
-                                                        +-- lease lost / shutdown --> no terminal write, DUE (redelivery)
+ settle (derived) / purge (marker, new token) / VG-key change (marker)
+        v
+   DUE --gate passes; snapshot under the purge lock--> COMPUTING(token P, snapshot_ms S)
+    ^                                                    | stand-in acquire(): Go takes CollectionLock (wait ≤ IndexBudget)
+    |                                                    v
+    |                                               WRITING (fence-checked mutations)
+    |   success, token still P, no completion after S ------> build 1; marker deleted iff revision unchanged
+    |   success, but due again (marker moved, or a completion after S) --> build 1, still DUE
+    +-- token moved at a mutation, or dataset gone ---------> refused. Mutations before it: Go wipes vg1 and verifies 0;
+    |                                                          none: the old graph stays. Build -1 "superseded", not a retry
+    +-- other failure ------------------------------------> same wipe rule (r1 M7: never a partial graph); retry+1;
+    |                                                          at MaxRetries 3 the marker is "exhausted" until its revision moves
+    +-- lease lost / shutdown -----------------------------> no terminal write, no wipe (another holder may be writing);
+                                                               partial graph possible until the next build (pre-existing in the fork)
+ VG turned off: no new build. A running build finishes (the flag is read at the gate only). Rows stay, as in the
+ fork, and the query reader is gated by the flag. Turning VG on again writes the marker (c). The sweep deletes the
+ marker of a VG-off dataset only while the KB lease is free.
 ```
 
-**Gate** (the ingestor sweep, own goroutine and ticker beside the S6 marker pass, keyset cursor): the build starts
-only when all of these hold:
-- a marker exists and is not exhausted;
-- `fork_dataset_profile.parser_config.visual_graph_enabled` is true;
-- no `ingestion_task` of the dataset is in an active status;
-- no enrichment row of the dataset is queued or running, and no S6 enrichment marker of the dataset is unresolved;
-- the KB VG lease is free.
-A marker on a dataset whose VG is off, or which no longer exists, is deleted.
-The fork's gate covers only "no other doc RUNNING" plus the in-flight guard. The added enrichment condition makes
-the P5 order "re-parses, then enrichment, then one build" deterministic. In the fork that order is a race (E6 Q4);
-the lab picks the converged state, where the graph sees the GROUP rows.
+**Gate** (the ingestor sweep, own goroutine and ticker, keyset cursor over datasets with a fork profile). A build
+starts only when all of these hold:
+- the dataset is due;
+- `visual_graph_enabled` is true;
+- no `ingestion_task` of the dataset is active;
+- no enrichment row of the dataset is queued or running, and no S6 marker of the dataset is unresolved;
+- the KB lease `forkvg_<kb>` is taken.
+Then, under the purge lock (try-acquire; when it is held, release the KB lease and stay DUE), read the token and
+`snapshot_ms` and write the build row. The added enrichment condition makes the P5 order deterministic: re-parses,
+then enrichment, then one build.
 
 ## 2. Variants and picks
 
 | # | Question | Pick | Rejected, and why |
 |---|---|---|---|
-| V1 | Granularity | Dataset-wide build. Fork code runs unmodified (`TaskHandler._run_visual_graph` → `run_visual_graph_for_kb`), with cross-document edges by default. | Per-document: not fork code. `visual_graph_scope=file` limits only similarity nomination |
-| V2 | Trigger carrier | The due marker above (S6 pattern). Writers: (a) a DONE settle, written in `runForkDocument` before `completeTask`; a failed write fails the run step, so redelivery retries it and the trigger is never silently lost (RC-113); (b) every `PurgeDocument` of a VG-enabled dataset, which covers a failed or stopped tail and every delete; (c) a dataset update that changes any `visual_graph_*` key (the lab's substitute for the fork's manual `run_index`) | The fork's in-flight guard (loses triggers, RC-113); a `knowledgebase` column (needs a migrate, a shared schema, and a whole-struct writer enumeration) |
-| V3 | Single flight | Kvrocks KB lease `forkvg_<kb>`, held and renewed by Go for the whole build. The fork's `_kb_build_lock` (`visual_graph.py:1760`) is replaced by name at the sidecar boundary with a stand-in that answers from Go's lease, like `GatewayLease` in enrich mode | Holding the tenant `CollectionLock` for 16 h, which would serialise every parse of the tenant (F5) |
-| V4 | Tenant `CollectionLock` | Taken by Go when the gateway admits the build's **first mutation** (the fork's `vg1` delete), and held until the call ends. Every write comes last in the fork (`:2196-2259`), so this covers the write window only. The settings fence is checked right after it is taken | The whole call (F5); no lock at all (the write would race a parse's `_ensure_*` schema calls) |
-| V5 | Publication fence (N1, RC-114) | The **purge token** (below) | Purges take the KB lease: a delete would wait up to the 16 h build. Filtering rows in the gateway: the fork's count verification (`:2244-2259`) then fails anyway, and the result is a mixed graph |
-| V6 | D27 detach | A new Qdrant primitive `DetachDocumentOwner(ctx, index, kbID, docID)` that mirrors the fork's loop field for field: a scroll with `kb_id ∧ field ∋ doc`, `set_payload` with the remaining owners or a delete by id, and a count verification per field (L27). It is reached by type assertion, as `engineVision` is, because only a Qdrant engine holds fork rows. It runs in `PurgeDocument` after the `doc_id` text delete and before metadata, and is idempotent | Extending `DocEngine` and `parseChunkCondition` for every engine (no other engine holds owner rows) |
-| V7 | Nav step of the detach | Not ported: the lab has no nav writer and 0 nav rows (E5, N2). The three-field detach removes `nav_cluster` rows that name the document through `doc_ids_kwd`. The parent-cluster cascade is a recorded gap, to be done when a nav writer is admitted | Porting the nav tree now (no reader, no writer) |
-| V8 | Sidecar mode | `fork-vg.v1` (`canonical_vg.py`). Request: index mode's model slots (the dataset text embedding; the vision retrieval model when `align_k > 0` or `text_vision_budget > 0`), scope `{tenant, kb}`, `gateway_url` and `settings`. `BUDGETS["visual_graph"] = 24 h`; Go's `VisualGraphBudget = 24 h + 1 min` | Reusing `enrich` (doc-scoped, 3 h) |
-| V9 | Gateway attempt kind `VisualGraph` | Admits: the reads index mode already admits (scroll, count, get), plus `points/query/batch` (read) on the dataset's vision collection and the tenant text collection; on the text collection only, a delete with exactly the filter `kb_id = kb ∧ visual_graph_kwd non-empty`; an upsert of points whose payload has `visual_graph_kwd = "vg1"`, `kb_id = kb`, no `doc_id`, field names from the E1 output list only, and `source_id` ⊆ the documents of the dataset at the snapshot. Refuses everything else, including every vision-collection write | Admitting unchecked writes (the single-applier rule) |
-| V10 | Vision runtime lease | Not taken. The rule of enrichment amendment A1 applies: VG makes text encodes only (row embeddings, the 6b text→vision queries); figures are read as stored multivectors. Acceptance criterion: no image encode in the build window | Holding it for 16 h (would block every vision parse) |
-| V11 | Sweep bounds | Stale-after = budget + 1 h for a running build row; `MaxRetries 3`; a lease renewal of 1 min with a 5 min TTL (L24 values) | Enrichment's 3 h bounds |
-| V12 | `source_name` | Option (a): `check_source_name` admits `/`; NUL, control characters, `.`/`..` and the 255-byte limit stay. This is production parity (`naive.py:1284` keeps the full name in `docnm_kwd` and `title_tks`). Docling writes `Path(name).name` (no traversal). A same-basename collision in `/tmp/docling` exists today for any two same-named documents; `/` does not introduce it (pre-existing; INFERRED, to be traced in the implementation, not fixed here) | (b) sending a basename, which breaks parity in `docnm_kwd` and the title tokens |
-| V13 | Control surface | No `run_index`, `trace_index` or `delete_index` port in this slice. The trigger substitute is V2(c). State is readable from the build row. Recorded as a decision for the operator | Porting the three endpoints (no lab UI for them) |
+| V1 | Granularity | Dataset-wide build: the fork's `TaskHandler._run_visual_graph` → `run_visual_graph_for_kb`, unmodified | Per-document (not fork code) |
+| V2 | Trigger | "Due" derived from completed parses, plus the marker (§1) | A marker write at settle that fails the step: a failed task is acked, not redelivered, and the sweep then purges good output (r1 F2) |
+| V3 | Single flight and the fork's lease | Go holds the KB lease `forkvg_<kb>` for the whole build. The sidecar boundary replaces `rag.utils.redis_conn.RedisDistributedLock` with a stand-in, accepted only for the key `visual_graph_build:{kb}` of the request's kb. Its surface is `acquire()`, `release()`, `.lock.extend(ttl, replace_ttl=True)` and `.lock.owned()`, each a call to a gateway lease route answered from Go's lease context (r1 M5). Its HTTP client has its own timeout, longer than the 60 s Qdrant client | Holding the tenant `CollectionLock` for the build (F5 of the enumeration) |
+| V4 | Tenant `CollectionLock` | Taken by Go inside the stand-in's `acquire()`, with a wait of up to `IndexBudget`; the computed result is not thrown away because another dataset of the tenant is parsing. Released at `release()` or at the call's end. The settings fence is checked right after it is taken. It covers the write window: the delete, the schema calls (F5) and the inserts. **Bound claimed: ≤ 1 h for TCM** (about 5,000 batches of 64; embedding runs before `acquire()`, enumeration E1). §4 checks the claim; an overrun is a finding, not a recalibration. On an `acquire()` timeout the fork raises, and the build is -1 "contended", DUE, not a retry | Taking it on the first mutation inside a Qdrant request: the 60 s client timeout fires first (r1 M1) |
+| V5 | Publication fence | Purge lock + purge token, specified below | Purges take the KB lease (a delete would wait 16 h); filtering rows in the gateway (the fork's count check fails, and the graph is mixed) |
+| V6 | D27 detach | New Qdrant primitive `DetachDocumentOwner(ctx, index, kbID, docID)`, mirroring the fork field for field: a scroll of `kb_id ∧ field ∋ doc` (1,000 per page), then `set_payload` of the remaining owners or a delete by id, then a count verification per field (L27). Reached by type assertion, as `engineVision` is. It runs inside the purge lock, so the read-modify-write cannot lose an update (r1 F1; the fork's race stays recorded as pre-existing) | Extending `DocEngine` for every engine (no other engine holds owner rows) |
+| V7 | Nav step | Not ported. The lab has no nav writer and 0 nav rows. The detach removes `doc_ids_kwd` rows; the parent-cluster cascade is a recorded gap (N2) | Porting the nav tree now |
+| V8 | Sidecar mode | `fork-vg.v1` (`canonical_vg.py`). Request: the model slots of index mode (the text embedding; the vision retrieval model when `align_k > 0` or `text_vision_budget > 0`), scope `{tenant, kb}`, `gateway_url`, `settings`. `BUDGETS["visual_graph"] = 24 h`, which includes the V4 wait; Go's `VisualGraphBudget = 24 h + 1 min` | Reusing `enrich` (doc-scoped, 3 h) |
+| V9 | Gateway attempt kind `VisualGraph` | Reads: the reads of index mode on the tenant text collection, the per-KB and the legacy vision collections (r1 M9; the implementer first checks where TCM's points live), and `points/query/batch` on those collections. Schema: the checked schema routes of index mode, unchanged (r1 F5). **Delete**: `points/delete {"points": ids}` only. Each batch's ids are retrieved first, and every one must be a row with `kb_id = kb` and `visual_graph_kwd == "vg1"` (r1 F3: the fork matches the value, not "non-empty"). **Upsert**: every point needs `kb_id = kb`, `visual_graph_kwd == "vg1"`, no `doc_id`, `source_id` ⊆ the documents of the dataset, and a field set equal to one of the per-family golden field sets. The goldens are captured from `_build_rows` → `_make_point` in the lab image, per family: figure, text and cluster entities, and each relation type (r1 F4). Every vision-collection write is refused | Hand-listed fields from copied rows (r1 F4) |
+| V10 | Vision runtime lease | Not taken (enrichment amendment A1: text encodes only). Acceptance: no image encode in the window | Holding it for 16 h |
+| V11 | Sweep bounds | Stale-after = budget + 1 h; `MaxRetries 3`; the L24 renewal (1 min, 5 min TTL) | The enrichment bounds (3 h) |
+| V12 | `source_name` | `check_source_name` admits `/`; `\`, NUL, control characters, `.`/`..` and the 255-byte limit stay refused. `\` stays because no lab or production name was seen with it (r1 M8). Production parity: `naive.py:1284` writes the full name to `docnm_kwd`/`title_tks`; Docling writes `Path(name).name`. A same-basename collision in `/tmp/docling` exists today for any two same-named documents (pre-existing; INFERRED, traced in the implementation) | Sending a basename (a parity break) |
+| V13 | Control surface | No port of `run_index`, `trace_index` or `delete_index`; the trigger is V2(c), the state lives in the build row. For the operator to confirm | The three endpoints |
 
-**The purge token (V5).** A short Kvrocks fence lock, `forkvg_fence_<kb>`, serialises two critical sections:
-- **Purge.** Under the fence lock, upsert the due marker with a new revision and a new token. Release the lock, then
-  run the detach (V6).
-- **Gateway, for every build mutation.** Under the fence lock, read the marker and compare its token to the build's
-  snapshot token P. If they match, forward the request and then release the lock. If they do not, or the marker is
-  missing (dataset deleted), refuse.
+**V5 fence.** Two locks, both Kvrocks, both keyed by the dataset. The lock order is `forkrun_<doc>` → `forkvg_purge_<kb>`
+→ `forkvg_fence_<kb>`. The build holds `forkvg_<kb>` and takes the other two only briefly.
 
-The order follows: a batch forwarded before the token moved is seen by that purge's detach. Every later batch is
-refused. A refusal before any mutation went through (the purge landed during the 14 h compute) leaves the old graph,
-already detached by the purge. A refusal after the first mutation makes Go run the abort itself: under the
-`CollectionLock`, delete the dataset's `vg1` rows and verify a count of 0, so the dataset never holds a mixed graph,
-in line with the fork's own invariant (`:2214-2215`). Dataset delete removes the marker in its transaction, so an
-in-flight build is refused at its next write. The forked `run_visual_graph_for_kb` then fails on the refusal, which is
-the expected path. Livelock risk: a dataset purged at least once in every 16 h window never finishes a build. That is
-bounded by operator activity, and the gate's "no active parse" condition makes it unlikely; recorded, not designed
-around.
+- **Purge lock** `forkvg_purge_<kb>`. `PurgeDocument` takes it after object removal (images are not build inputs) and
+  holds it across these steps:
+  1. a token bump (marker upsert, new revision and token, under the fence lock);
+  2. the text delete;
+  3. the vision delete;
+  4. the D27 detach;
+  5. metadata.
+  Its wait is bounded (10 min); a timeout fails the purge, which the callers already retry or report. Purges of one
+  dataset are therefore serial (r1 F1).
+- **Build snapshot.** The token and `snapshot_ms` are read under the purge lock (try-acquire). The snapshot therefore
+  lies before the bump of every purge it overlaps, or after the end of that purge's input deletes (r1 M2).
+- **Fence lock** `forkvg_fence_<kb>` has a TTL of 2 min (r1 M10). Every build mutation runs under it:
+  1. read the token;
+  2. if it equals P and the `knowledgebase` row exists, forward the request with a deadline of 90 s, cancelled when
+     the client disconnects;
+  3. otherwise refuse.
+  A forward that times out counts as a mutation and as a refusal.
 
-**Carrier reach (S6 table, re-run for `doc_id = kb_id`).**
+Correctness, case by case:
+- **The snapshot is before a purge's bump.** Every mutation after the bump is refused. Mutations before it landed with
+  `wait=True` before the purge's detach scrolls, so the detach covers them.
+- **The snapshot is after the purge.** The purged inputs were gone when the snapshot was taken, so the build never
+  read them.
+- **Dataset delete.** It purges every document, so the token moves. It then deletes both rows and, explicitly, the
+  dataset's `kb_id ∧ vg1` rows (r1 M4). That delete also runs when the dataset has no documents, and it removes rows
+  whose owners are no longer documents.
 
-| Site | Reaches the VG rows? | Change |
+Livelock (r1 M6, corrected): a re-parse started during the build purges and aborts the build; a fresh upload does
+not. The cost is one lost build per re-parse that overlaps one. This is recorded, not designed around.
+
+**Carrier reach (`doc_id = kb_id`).** Review r1 checked the readers with Serena and found none that would read these
+rows by mistake.
+
+| Site | Reaches? | Change |
 |---|---|---|
-| `SQLStore.Ledger`, `forkPurgeCandidates` (`task_type = ''`), enrichment supersede and sweep (`= artifact_enrichment`), S6 `DueMarkers` (`= …_backfill`) | no (type filter) | none |
-| `PurgeDocument:136` (`doc_id = <doc>`) | no (`doc_id` is the kb) | none (a purge writes the marker; it never deletes it) |
-| `crud.go:571`, `connector.go:330`, `dao/task.go:99`, `user_delete.go:695` (`doc_id IN <documents>`) | no | **dataset delete** (`crud.go` transaction) and **admin user delete** also delete `doc_id IN <kb ids> AND task_type IN (visual_graph, visual_graph_due)`; otherwise the rows outlive their dataset |
-| `crud.go:559`, `user_delete.go:692` (`id IN …`) | no | none |
-| `assertNoLabWork` | no today | add `task` with `doc_id IN <kbs> OR doc_id IN <docs>`, so a VG row or any other lab ledger row refuses rollback (F7) |
+| `SQLStore.Ledger`, `forkPurgeCandidates`, enrichment supersede and sweep, S6 `DueMarkers` | no (type filter) | none |
+| `PurgeDocument:136` | no | none (it writes the marker) |
+| `crud.go:571`, `connector.go:330`, `dao/task.go:99`, `user_delete.go:695` | no | **dataset delete** and **admin user delete** also delete `doc_id IN <kb ids> AND task_type IN (visual_graph, visual_graph_due)` |
+| `crud.go:559`, `user_delete.go:692` | no | none |
+| `assertNoLabWork` | no | add `task` with `doc_id IN <kbs> OR doc_id IN <docs>` (F7) |
 
 ## 3. Pins (input shape × code path, one per cell; each mutation-tested)
 
 | # | Shape | Path | Expect |
 |---|---|---|---|
-| P1 | Row owned only by doc A, one per field (`source_id`, `source_doc_ids`, `doc_ids_kwd`) | `PurgeDocument(A)` | deleted; verification count 0 |
-| P2 | Shared row (`source_id = [A, B]`) | `PurgeDocument(A)` | rewritten to `[B]` |
-| P3 | Owner rows in another dataset naming A | same | untouched (kb filter) |
-| P4 | Dataset delete with VG rows | `deleteDataset` | 0 `vg1` rows; marker and build row gone |
+| P1 | Row owned only by A, one per owner field | `PurgeDocument(A)` | deleted; verification 0 |
+| P2 | Shared row `[A, B]`, one per owner field | `PurgeDocument(A)` | rewritten to `[B]` |
+| P2b | Shared row `[A, B]`, concurrent purges of A and B | two `PurgeDocument` | row gone; neither owner comes back (r1 F1) |
+| P3 | An owner row naming A in another dataset | `PurgeDocument(A)` | untouched |
+| P4 | Dataset delete: with documents, with no documents, with a `vg1` row whose owner is not a document | `deleteDataset` | 0 `vg1` rows; both ledger rows gone (r1 M4) |
 | P5 | Admin user delete | `deleteExternalData` | the dataset-level rows gone |
-| P6 | DONE settle, VG on / off | `runForkDocument` | marker written / not written; a failed write fails the step |
-| P7 | Failed tail (last document fails) | sweep purge | marker written (RC-113) |
-| P8 | Settle during a build | gate + build end | marker survives (revision moved); a second build follows |
-| P9 | Purge during compute | gateway first mutation | refused; old graph intact minus the detached rows; build "superseded" |
-| P10 | Purge between two insert batches | gateway | later batch refused; abort wipes `vg1` and verifies 0; no row names A |
-| P11 | Gate: an active parse, a queued enrichment row, an unresolved S6 marker, the lease held | sweep | no build; the marker stays |
-| P12 | VG off, or the dataset gone | sweep | marker deleted |
-| P13 | Gateway: a vision write, a `doc_id` on a VG row, a foreign `kb_id`, a non-`vg1` delete filter, `source_id` outside the dataset | gateway | each refused |
-| P14 | Rollback with a VG ledger row | `assertNoLabWork` | refused |
-| P15 | `"a/b.pdf"` / `"a\x00b"` / `".."` / 256-byte name | `check_source_name` | admitted / refused / refused / refused |
-| P16 | KB `visual_graph_enabled` | `admission()` | admitted (the refusal is removed); the integration pin `admit_integration_test.go:82-110` is updated |
+| P6 | A COMPLETED parse after the last snapshot, no marker | gate | due; a build starts (r1 F2) |
+| P7 | Failed tail | sweep purge | marker written, token moved |
+| P8 | A parse completes during a build | build end | still DUE; a second build follows |
+| P9 | Purge during the compute | first mutation | refused; old graph intact minus the detached rows; "superseded" |
+| P10 | Purge between two insert batches | gateway | later batch refused; Go wipes `vg1` and verifies 0; no row names A |
+| P11 | A build snapshot attempted while a purge holds the purge lock | gate | no snapshot; DUE (r1 M2) |
+| P12 | A purge of a VG-off dataset with a build running | purge | token moved; the build is refused (r1 M3) |
+| P13 | Gate: an active parse, a queued enrichment row, an unresolved S6 marker, the KB lease held | sweep | no build |
+| P14 | VG off with the lease free / the dataset gone | sweep | marker deleted |
+| P15 | Gateway: a vision write; a delete id that is not `vg1` or is in another kb; an upsert with `doc_id`, a foreign `kb_id`, `source_id` outside the dataset, or a field set outside the goldens | gateway | each refused |
+| P15b | Gateway: the fork's real delete (graph populated / empty), its real upsert per family, the schema calls (existing / missing schema) | gateway | admitted (r1 F3, F4, F5) |
+| P16 | Stand-in `acquire()` with `CollectionLock` held elsewhere: released within the wait / timed out | V4 | write proceeds / build "contended", DUE |
+| P17 | A failure after the first mutation; a lost lease after it | build end | wiped and verified 0 / no wipe |
+| P18 | Rollback with a VG ledger row | `assertNoLabWork` | refused |
+| P19 | `"a/b.pdf"` / `"a\\b.pdf"` / `"a\x00b"` / `".."` / a 256-byte name | `check_source_name` | admitted / refused / refused / refused / refused |
+| P20 | KB `visual_graph_enabled` | `admission()` | admitted; `admit_integration_test.go:82-110` updated |
 
-Sample-refusal Go tests move to a stage that stays refused (`raptor`): the E4 list plus N4
-(`chunk_reparse_test.go:172,234`). Contract and invariant text moves with them: `CANONICAL.md:314` (stale `:1654`),
-`go_lab_rebase_prompt.md:1144,1300,1477,1743,2116`, and the stale comment at `purge.go:32-37`.
+The Go tests that use `visual_graph` as a sample refusal move to `raptor`: the E4 list plus N4
+(`chunk_reparse_test.go:172,234`). The contract and invariant text that moves with this:
+- `CANONICAL.md:314`, which also carries the stale `:1654`;
+- `go_lab_rebase_prompt.md:1144`, `:1300`, `:1477`, `:1743` and `:2116`;
+- the stale comment at `purge.go:32-37`.
 
 ## 4. Acceptance (after deploy, before P5)
 
-- Run one TCM build from the copied state (its first act replaces the 314,126 copied rows).
-- Record the wall time per phase, the `CollectionLock` hold time (the V4 claim), the image-encode count (V10, expect 0)
-  and the final row counts against production's 317,399.
-- Then re-run P5 from A0 (handover R66 item 2).
+The first sweep after deploy runs one TCM build from the copied state (§1). Record:
+- the wall time per phase;
+- the `CollectionLock` hold time, checked against the ≤ 1 h claim (V4);
+- the image-encode count (V10, expect 0);
+- the row counts by family, against production's 317,399.
+Then re-run P5 from A0 (handover R66 item 2).
 
-## 5. Open for the reviewer / operator
+## 5. Open for the operator
 
-1. V2(a): should a failed due-marker write fail the settle step (the pick), or only be logged with the enrichment
-   create? Losing it silently is RC-113.
-2. V13: confirm there is no manual control surface in this slice.
-3. The livelock in V5 is recorded and not designed around.
+1. V13: no manual control surface in this slice.
+2. Deploying starts a 16 h TCM build automatically (§1). The alternative is to hold the sweep behind a flag until
+   the operator starts it.
+3. The livelock (V5) is recorded and not designed around.
 
-Recorded gaps carried, not reopened: N2 (GraphRAG and nav owner rows absent from the owner table; the detach is keyed
-by field), N4 (folded into §3), N5 (all `clearParseResults` entry points converge on `PurgeDocument`; the P1/P2 pins sit
-at `PurgeDocument`).
+Recorded gaps carried, not reopened: N2, N4 (folded into §3), N5. Pre-existing in the fork: the lost-update race of
+the detach (F1) and the partial graph after a lost lease (M7). Both are recorded for the register.
 
 ## Impact checked
 
-CodeGraph CLI (`codegraph callers`, this session, HEAD 426351676):
-- `PurgeDocument` → `Runner.Run`, `Guard.Purge`, `purgeForkDocument`, plus tests.
-- `deleteDatasetEngineData` → `deleteDataset` (`crud.go:545`).
-- `assertNoLabWork` → `rollback`.
-- `check_source_name` → `check_document`, `read_source`.
-- `createEnrichmentRow` → `runForkDocument` (`fork_document.go:236`).
-- `startForkPurgeSweep` → `start` (`ingestion_service.go:282`).
-
-The `task` deleters were found with grep for `Delete(&entity.Task` and `removeIDs` (listed in the hard facts).
-The `Guard.Purge` caller set (7 sites) and the method-value sites behind `clearParseResults` come from review r2,
-which checked them with Serena. They were not re-run here. Before the code step, the implementer re-runs Serena
-`find_referencing_symbols` on `PurgeDocument`, `Guard.Purge` and the `task` deleters.
+- **CodeGraph CLI, this session.**
+  - `PurgeDocument` → `Runner.Run`, `Guard.Purge`, `purgeForkDocument`.
+  - `deleteDatasetEngineData` → `deleteDataset`.
+  - `assertNoLabWork` → `rollback`.
+  - `check_source_name` → `check_document`, `read_source`.
+  - `createEnrichmentRow` → `runForkDocument`.
+  - `startForkPurgeSweep` → `start`.
+- **Review r1** (CodeGraph and Serena).
+  - `Guard.Purge` → the 7 sites: dataset delete, admin user delete, document delete, keep-file delete, parse-result
+    clear, fork reset and connector.
+  - `runForkDocument` → `defaultRunDocumentTask` → `runTask` (`ingestion_service.go:1282`).
+  - Serena found no `task` reader without a type filter.
+- **Grep**: the `task` deleters.
+- **Before the code step**, the implementer re-runs Serena `find_referencing_symbols` on `PurgeDocument`,
+  `Guard.Purge` and the `task` deleters, and CodeGraph impact on `checkDelete`, `checkUpsert` and the gateway routes.
