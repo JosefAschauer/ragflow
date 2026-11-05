@@ -246,7 +246,18 @@ today, and O1's eval divergence against production is nil on the current lab dat
 ## 8. Open risks
 
 - 15 vendored pin files do not run in the lab environment (§5 classes); their bytes equal the fork's, whose own gate
-  runs them with services. 12 of them are new, so no lab run covers them.
+  runs them with services. 12 of them are new, so no lab run covers them. Only one covers code the lab reaches at
+  runtime: `test_structure_rows_excluded_inv229` (`rag/nlp/search.py`, query and answer modes); its effect is covered
+  here by the worker's recorded bodies and the forkquery cells. The rest cover Go-owned routes or paths the lab
+  refuses (`handle_task`, structure compile: no `canonical_*.py` caller of `run_structure_compile_over_batches`,
+  `canonical_plan.py:409-410` refuses `structure_compile`; RC-11 parents; the VG build).
+- **Deploy coupling:** the Go binary and the sidecar ship together. The new gateway requires the clause the new
+  sidecar sends; an old sidecar against the new binary, or the new sidecar against the old binary, refuses every text
+  retrieval. The web ships with (not before) the Go PUT merge: the form now sends nulls, which the old PUT refuses as
+  non-numbers.
+- Build root: `/home/jo/rf/ragflow-go-lab/build-r36` (copies of `build-rc3`'s native, cpp, script-cache and deps;
+  go-cache, go-mod and wordnet symlinked to `build/`); the r36 binaries are in its `bin/`. The worktree's
+  `.runtime/vision` is a symlink to main's.
 - `recorded_requests.json` derives 10 of 23 cases (D1); the gateway admission of those 10 rests on the rule, which the
   13 recorded cases validate.
 - `/documents/exists` disappearance from some recordings is unexplained (D2); harmless for the gateway shapes.
