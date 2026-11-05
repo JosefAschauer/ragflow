@@ -2383,7 +2383,7 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - **Solution direction:** a durable "graph due" flag per dataset (set on every settle that changes the dataset's
     documents, including a purge under D27). The flag is cleared only by a build that started after it was set; it
     is re-checked when a build ends. Pin: a document settling during an in-flight build leads to a second build.
-  - **Production status:** open.
+  - **Production status:** open (confirmed in fork code by the prod session 2026-11-05: guards at `:1826`, `:1867`, `:1872`).
 - **RC-114 (lab VG enumeration review r2 N1, 2026-11-05; fork; pre-existing; code reading, not run):** a visual-graph
   build can write back rows for a document that was purged during the build.
   - `rag/visual_graph.py` ~2195-2205 computes and embeds the rows outside the `_kb_build_lock` lease, by design
@@ -2396,7 +2396,8 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     snapshot was purged since the snapshot (a per-dataset purge epoch read at snapshot time and compared under the
     lease). Otherwise it drops the snapshot and stays due. Pin: purge during compute, then no row names the purged
     document.
-  - **Production status:** open.
+  - **Production status:** open (confirmed in fork code by the prod session 2026-11-05: `_build_rows` at `:2201`
+    before the lease at `:2208`; `_kb_build_lock` is used only at `:2208` and `:2617`).
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
