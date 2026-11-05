@@ -414,6 +414,23 @@ detach mutex. The two §4 runtime items are unchanged (a timed-out Qdrant write 
 mutations). Pre-existing, recorded: partial multi-document deletes, R3-1, RC-116, RC-117, N2/N4/N5, the 5-min
 `cleanupCtx`.
 
+### 10.1 v7.1: review r7 folded (`review_vg_design_r7.md`, gpt-6.1-sol, NEEDS FIXES, six Low)
+
+The main agent re-checked findings 1 and 6 (`kvrocks/redis.go:1092-1118`: `AcquireWithin` polls `SET NX` every
+100 ms, no hand-off; `purge.go:100-104`: object removal is `PurgeDocument`'s first change). §10.1 overrides §10.
+
+| r7 | Change |
+|---|---|
+| 1 | **Purges get priority at the fence.** Before it waits, the purge sets `forkvg_bump_pending_<kb>` (Kvrocks, TTL 3 min, value = its owner). The gateway refuses every build mutation while that key exists (the token is about to move, so the mutation would be refused anyway). The purge therefore waits at most for one in-flight mutation (90 s forward deadline). Its fence wait has a named `blockingTimeout` of 2 min; a timeout fails the purge **before any change** (row 6) and deletes the pending key. P25d: back-to-back build mutations ⇒ the purge acquires within one mutation; holder dead ⇒ TTL; wait timeout ⇒ error, nothing changed |
+| 2 | The detach mutex has a named `blockingTimeout` of 2 min, independent of the caller's context (callers without a deadline: `convertFiles`, the sweep, `Runner.Run`). A timeout fails the purge with the purge-open row kept; the sweep re-runs it. P25c gains the cell with a deadline-free context |
+| 3 | The detach's rewrite and delete go through a filter (`kb_id = kb` and the point ids, the repo's payload-write form at `qdrant/connector.go:576`), never bare ids, so a concurrent build wipe of the same row cannot be resurrected by it. Pin: a build wipe deletes a vg1 row between the detach scroll and its rewrite ⇒ the row stays deleted. (Already true of V5/V6; stated here.) |
+| 4 | Kvrocks fence, MySQL rows: the purge **commits** the bump + purge-open transaction before it releases the fence lock; the gate's check and read, and every mutation's token read, start a **new** transaction after acquiring the fence lock (never one opened before it). P11 cell: a gate transaction opened before the fence is acquired is not reused (the reads run after the purge's commit and see the row) |
+| 5 | Pins added, one per cell: the bump + purge-open commit precedes the first engine delete and the first object removal; r6-8 OR branch (a failed delete-purge of a COMPLETED document, then the sweep ⇒ purged, row gone); a purging row that vanished before the recheck ⇒ skipped, nothing changed; P21 `superseded` and `success` ⇒ no retry; arm counts **before** it checks exhaustion (the third crash makes the next arm exhausted); dataset delete while a purge of one of its documents runs ⇒ refused before any change (the run lease) |
+| 6 | **The fenced transaction is `PurgeDocument`'s first change**, before object removal (the reads of the inventory and image references may precede it; they change nothing). A fence failure therefore changes nothing; a failure after it leaves the purge-open row, which the sweep picks up. P23 cell: fence wait fails ⇒ objects, rows and ledger unchanged |
+
+Remaining risk after r7 (fold unreviewed; the diff review checks it against the code): the six rows above. The §4
+runtime items and the pre-existing gaps (including `lockDocumentParse` held across a purge) are unchanged.
+
 ### Operator answers to §5 (2026-11-05)
 
 1. No manual control surface in this slice; it can come later.
