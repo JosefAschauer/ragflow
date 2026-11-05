@@ -226,7 +226,9 @@ func mapKnowledgebase(row Row, counts KBCounts, parserConfig entity.JSONMap) (*e
 		"skill_task_id", "skill_task_finish_at", "structure_graph_task_id", "structure_graph_task_finish_at",
 		"structure_mindmap_task_id", "structure_mindmap_task_finish_at", "timeline_task_id", "timeline_task_finish_at",
 		"session_graph_task_id", "session_graph_task_finish_at", "session_essence_task_id", "session_essence_task_finish_at",
-		"visual_graph_task_id", "structure_task_id", "structure_task_finish_at")
+		"visual_graph_task_id", "structure_task_id", "structure_task_finish_at",
+		// inv-230: production's published dataset structure pairs; the lab does not copy them (revendor_r36).
+		"structure_published")
 	if err := c.done(); err != nil {
 		return nil, err
 	}

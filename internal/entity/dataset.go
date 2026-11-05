@@ -183,6 +183,11 @@ type Knowledgebase struct {
 	SessionEssenceTaskFinishAt   *time.Time `gorm:"column:session_essence_task_finish_at" json:"session_essence_task_finish_at,omitempty"`
 	OperatorPermission           int32      `gorm:"-" json:"operator_permission,omitempty"`
 	Status                       *string    `gorm:"column:status;size:1;index;default:'1'" json:"status,omitempty"`
+	// StructurePublished is the fork's published dataset structure pairs
+	// (inv-230, db_models.Knowledgebase.structure_published, a nullable JSON
+	// text). No Go code writes it: the lab keeps it NULL, which the vendored
+	// answer path reads as no published pairs (document rows only).
+	StructurePublished *string `gorm:"column:structure_published;type:longtext" json:"-"`
 	BaseModel
 }
 

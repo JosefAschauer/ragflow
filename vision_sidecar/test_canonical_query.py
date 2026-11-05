@@ -42,10 +42,14 @@ TOKEN_B = "token-b-0123456789abcdef"
 SPLADE = {"mode": "sentence_transformers", "model_id": "naver/splade-v3-distilbert"}
 TCM_VISION_REF = "jinaai/jina-embeddings-v4@default@HuggingFace"
 
-# The inventory's request shapes (inventory.md appendix), as query_shape digests.
-FILTER = ["available_int", "is_empty:artifact_group_kind", "is_empty:navigation_kind_kwd", "kb_id"]
-FILTER_DOC = ["available_int", "doc_id", "is_empty:artifact_group_kind", "is_empty:navigation_kind_kwd", "kb_id"]
-FILTER_VISION = FILTER + ["vision_context_only_b"]
+# The inventory's request shapes (inventory.md appendix), as query_shape digests. The ranked text leaves carry the
+# structure-row exclusion `must_not knowledge_graph_kwd any [entity, relation]` (fork inv-229, r36); the vision leaves
+# never do.
+FILTER_BASE = ["available_int", "is_empty:artifact_group_kind", "is_empty:navigation_kind_kwd", "kb_id"]
+FILTER = FILTER_BASE + ["knowledge_graph_kwd"]
+FILTER_DOC = ["available_int", "doc_id", "is_empty:artifact_group_kind", "is_empty:navigation_kind_kwd", "kb_id",
+              "knowledge_graph_kwd"]
+FILTER_VISION = FILTER_BASE + ["vision_context_only_b"]
 
 
 def hybrid(filter_keys, threshold=0.2):
@@ -995,7 +999,8 @@ class QueryWorkerTests(unittest.TestCase):
                                      {"key": "doc_id", "match": {"any": [fg.D1]}},
                                      {"is_empty": {"key": "artifact_group_kind"}},
                                      {"is_empty": {"key": "navigation_kind_kwd"}}],
-                            "must_not": [{"key": "available_int", "range": {"lt": 1.0}}]},
+                            "must_not": [{"key": "available_int", "range": {"lt": 1.0}},
+                                         {"key": "knowledge_graph_kwd", "match": {"any": ["entity", "relation"]}}]},
                  "limit": 256, "with_payload": True, "with_vector": False}
         self.assertEqual(scrolls, [first, dict(first, offset="d88d9602-9c73-5321-b114-d955c6a48d5a")])
         self.assertEqual(len(answer["ranks"]["chunks"]), 30)

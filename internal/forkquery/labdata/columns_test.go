@@ -96,6 +96,13 @@ func TestMapKnowledgebase(t *testing.T) {
 	if _, err := mapKnowledgebase(r, KBCounts{}, config); err == nil {
 		t.Error("pipeline dataset accepted")
 	}
+	// inv-230 (r36): a production row carrying structure_published maps; the column is dropped, not copied.
+	r = fixtureKnowledgebaseRow()
+	published := `[{"template_id":"t1","compile_kwd":"tree","kind":"tree"}]`
+	r["structure_published"] = &published
+	if _, err := mapKnowledgebase(r, KBCounts{}, config); err != nil {
+		t.Errorf("structure_published row refused: %v", err)
+	}
 	r = fixtureKnowledgebaseRow()
 	r["brand_new"] = &v
 	if _, err := mapKnowledgebase(r, KBCounts{}, config); err == nil {

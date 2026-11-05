@@ -626,7 +626,9 @@ func checkSparsePatch(_ *Gateway, _ context.Context, body any, _ []string) error
 var (
 	textFilterIndexes = map[string]string{"kb_id": "keyword", "doc_id": "keyword", "available_int": "integer",
 		"artifact_group_kind": "keyword", "navigation_kind_kwd": "keyword", "compile_kwd": "keyword",
-		"knowledge_graph_kwd": "keyword"}
+		"knowledge_graph_kwd": "keyword",
+		// RC-40 (inv-209): the owner fields the fork's failed-parse cleanup scrolls on.
+		"source_doc_ids": "keyword", "source_id": "keyword", "doc_ids_kwd": "keyword"}
 	visionFilterIndexes = map[string]string{"kb_id": "keyword", "doc_id": "keyword", "available_int": "integer",
 		"artifact_group_kind": "keyword", "navigation_kind_kwd": "keyword", "vision_context_only_b": "bool"}
 )

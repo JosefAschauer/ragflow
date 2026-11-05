@@ -233,16 +233,23 @@ type leafSpec struct {
 	emptyOptional             []string
 	availableInt              bool // must_not available_int < 1
 	visionContextOnly         bool // must_not vision_context_only_b == true
+	// structureGraphRows: must_not knowledge_graph_kwd any [entity, relation]
+	// (inv-229, RC-12 (c): search.py _exclude_structure_graph_rows on ranked
+	// text retrieval only; the vision leaves never carry it).
+	structureGraphRows bool
 }
 
 var (
 	// Text retrieval leaves (S2/S10/S13/S15 prefetches, S14): kb_id, the
-	// group and navigation exclusions, compile_kwd when compilation is off.
+	// group and navigation exclusions, compile_kwd when compilation is off,
+	// the structure-row exclusion.
 	textSearchLeaf = leafSpec{anyRequired: []string{"kb_id"}, anyOptional: []string{"doc_id"}, docRequiredWhenRestricted: true,
-		emptyRequired: []string{"artifact_group_kind", "navigation_kind_kwd"}, emptyOptional: []string{"compile_kwd"}, availableInt: true}
+		emptyRequired: []string{"artifact_group_kind", "navigation_kind_kwd"}, emptyOptional: []string{"compile_kwd"}, availableInt: true,
+		structureGraphRows: true}
 	// S16: the zero-hit retry scrolls the same filter; it runs only with doc_id.
 	documentScrollLeaf = leafSpec{anyRequired: []string{"kb_id", "doc_id"},
-		emptyRequired: []string{"artifact_group_kind", "navigation_kind_kwd"}, emptyOptional: []string{"compile_kwd"}, availableInt: true}
+		emptyRequired: []string{"artifact_group_kind", "navigation_kind_kwd"}, emptyOptional: []string{"compile_kwd"}, availableInt: true,
+		structureGraphRows: true}
 	// Vision retrieval leaves (S19/S23 innermost prefetch, S20).
 	visionSearchLeaf = leafSpec{anyRequired: []string{"kb_id"}, anyOptional: []string{"doc_id"}, docRequiredWhenRestricted: true,
 		emptyRequired: []string{"artifact_group_kind", "navigation_kind_kwd"}, availableInt: true, visionContextOnly: true}
@@ -515,8 +522,9 @@ func isEmptyClause(clause any) (string, bool) {
 	return key, ok
 }
 
-// checkMustNot admits exactly the spec's must_not clauses: available_int < 1
-// and vision_context_only_b == true.
+// checkMustNot admits exactly the spec's must_not clauses, in any order:
+// available_int < 1, vision_context_only_b == true and knowledge_graph_kwd any
+// [entity, relation].
 func checkMustNot(filter map[string]any, spec leafSpec) error {
 	raw, present := filter["must_not"]
 	want := 0
@@ -524,6 +532,9 @@ func checkMustNot(filter map[string]any, spec leafSpec) error {
 		want++
 	}
 	if spec.visionContextOnly {
+		want++
+	}
+	if spec.structureGraphRows {
 		want++
 	}
 	if !present {
@@ -536,13 +547,15 @@ func checkMustNot(filter map[string]any, spec leafSpec) error {
 	if !ok || len(list) != want {
 		return refuse(RefusalFilter)
 	}
-	seenAvailable, seenContext := false, false
+	seenAvailable, seenContext, seenStructure := false, false, false
 	for _, clause := range list {
 		switch {
 		case spec.availableInt && !seenAvailable && availableClause(clause):
 			seenAvailable = true
 		case spec.visionContextOnly && !seenContext && contextOnlyClause(clause):
 			seenContext = true
+		case spec.structureGraphRows && !seenStructure && structureGraphRowsClause(clause):
+			seenStructure = true
 		default:
 			return refuse(RefusalFilter)
 		}
@@ -570,6 +583,22 @@ func contextOnlyClause(clause any) bool {
 	}
 	match, err := forkindex.StrictObject(obj["match"], "value")
 	return err == nil && len(match) == 1 && match["value"] == true
+}
+
+// structureGraphRowsClause is search.py _exclude_structure_graph_rows as
+// qdrant_conn.py _build_filter renders it: exactly the kinds of
+// structure_rows.STRUCTURE_GRAPH_ROW_KINDS, in their order.
+func structureGraphRowsClause(clause any) bool {
+	obj, err := forkindex.StrictObject(clause, "key", "match")
+	if err != nil || len(obj) != 2 || obj["key"] != "knowledge_graph_kwd" {
+		return false
+	}
+	match, err := forkindex.StrictObject(obj["match"], "any")
+	if err != nil || len(match) != 1 {
+		return false
+	}
+	kinds, ok := match["any"].([]any)
+	return ok && len(kinds) == 2 && kinds[0] == "entity" && kinds[1] == "relation"
 }
 
 // ---------------------------------------------------------------- queries

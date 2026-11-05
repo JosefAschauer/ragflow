@@ -265,7 +265,7 @@ func (s *ChatService) Create(ctx context.Context, userID string, req map[string]
 		if !ok {
 			return nil, common.CodeDataError, errors.New("`llm_setting` should be an object")
 		}
-		if err := normalizeVisionModelPairs(ctx, llmSetting, userID); err != nil {
+		if err := normalizeVisionModelPairs(ctx, llmSetting, userID, nil); err != nil {
 			return nil, common.CodeDataError, err
 		}
 	}
@@ -917,7 +917,7 @@ func (s *ChatService) updateChatREST(ctx context.Context, userID, chatID string,
 		delete(req, "dataset_ids")
 	}
 
-	var llmSetting map[string]interface{}
+	var llmSetting, submittedLLMSetting map[string]interface{}
 	llmSettingProvided := false
 	if value, ok := req["llm_setting"]; ok {
 		llmSettingProvided = true
@@ -925,10 +925,18 @@ func (s *ChatService) updateChatREST(ctx context.Context, userID, chatID string,
 		if !ok {
 			return nil, errors.New("`llm_setting` should be an object")
 		}
+		llmSetting = setting
+		if !patch {
+			// A PUT's null removes the key (inv-214, RC-37): it is not a value to validate.
+			setting = withoutNullValues(setting)
+		}
 		if err := validateChatLLMSetting(setting); err != nil {
 			return nil, err
 		}
-		llmSetting = setting
+		if !patch {
+			submittedLLMSetting = llmSetting
+			llmSetting = mergePutLLMSetting(currentChat.LLMSetting, submittedLLMSetting)
+		}
 	}
 
 	if value, ok := req["llm_id"]; ok {
@@ -969,15 +977,16 @@ func (s *ChatService) updateChatREST(ctx context.Context, userID, chatID string,
 		}
 	}
 
-	// PUT replaces llm_setting with the submitted map; PATCH merges it over
-	// the stored one. The vision model pairs are normalized on the result, so
-	// a PATCH re-resolves a stored pair (the fork's update and patch order).
+	// PUT stores mergePutLLMSetting's map and normalizes only the model pairs
+	// it submitted (inv-214, RC-37); PATCH merges over the stored map and
+	// normalizes every pair, so it re-resolves a stored pair (the fork's
+	// update and patch order).
 	if llmSettingProvided {
 		next := llmSetting
 		if patch {
 			next = mergeJSONMap(currentChat.LLMSetting, llmSetting)
 		}
-		if err := normalizeVisionModelPairs(ctx, next, userID); err != nil {
+		if err := normalizeVisionModelPairs(ctx, next, userID, submittedLLMSetting); err != nil {
 			return nil, err
 		}
 		req["llm_setting"] = entity.JSONMap(next)
@@ -1229,17 +1238,72 @@ var visionModelPairs = []struct {
 
 // normalizeVisionModelPairs ports the fork's _normalize_vision_model_pairs
 // (chat_api.py): each pair of llmSetting is validated and synchronized in
-// place; the first refusal is returned. A nil map is left alone.
-func normalizeVisionModelPairs(ctx context.Context, llmSetting map[string]interface{}, tenantID string) error {
+// place; the first refusal is returned. A nil map is left alone. With
+// submitted (a PUT's own llm_setting) only the pairs it carries are
+// normalized, so a pair kept from the stored row is not re-resolved.
+func normalizeVisionModelPairs(ctx context.Context, llmSetting map[string]interface{}, tenantID string, submitted map[string]interface{}) error {
 	if llmSetting == nil {
 		return nil
 	}
 	for _, pair := range visionModelPairs {
+		if submitted != nil {
+			_, name := submitted[pair.nameField]
+			_, id := submitted[pair.idField]
+			if !name && !id {
+				continue
+			}
+		}
 		if err := normalizeModelPair(ctx, llmSetting, tenantID, pair.nameField, pair.idField, pair.modelType); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// mergePutLLMSetting ports the fork's _merge_put_llm_setting (chat_api.py,
+// inv-214, RC-37): the map a PUT stores is the submitted llm_setting over the
+// stored one, so a key the form does not declare survives a save. A model
+// pair the PUT carries replaces the stored pair whole; a submitted <key>
+// drops a stored <key>_enabled the PUT does not carry; a submitted null
+// removes the key, except a pair key, which keeps its null for the pair
+// normalizer.
+func mergePutLLMSetting(stored entity.JSONMap, submitted map[string]interface{}) map[string]interface{} {
+	merged := make(map[string]interface{}, len(stored)+len(submitted))
+	for key, value := range stored {
+		merged[key] = value
+	}
+	pairKeys := map[string]bool{}
+	for _, pair := range visionModelPairs {
+		pairKeys[pair.nameField], pairKeys[pair.idField] = true, true
+		_, name := submitted[pair.nameField]
+		_, id := submitted[pair.idField]
+		if name || id {
+			delete(merged, pair.nameField)
+			delete(merged, pair.idField)
+		}
+	}
+	for key, value := range submitted {
+		if _, ok := submitted[key+"_enabled"]; !ok {
+			delete(merged, key+"_enabled")
+		}
+		if value == nil && !pairKeys[key] {
+			delete(merged, key)
+		} else {
+			merged[key] = value
+		}
+	}
+	return merged
+}
+
+// withoutNullValues is setting without its null values.
+func withoutNullValues(setting map[string]interface{}) map[string]interface{} {
+	out := make(map[string]interface{}, len(setting))
+	for key, value := range setting {
+		if value != nil {
+			out[key] = value
+		}
+	}
+	return out
 }
 
 // normalizeModelPair ports the fork's _normalize_model_pair: a submitted name

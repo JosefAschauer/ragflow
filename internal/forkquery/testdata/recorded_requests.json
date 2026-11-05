@@ -1,5 +1,5 @@
 {
- "provenance": "Recorded 2026-10-08 (Gate Q1 slice Q1-c): every request the Q1-b query worker (vision_sidecar/canonical_query.py, working tree of that day) sent to harness/q1_fake_gateway.py in image ragflow-go-lab-app:local (--network none), driven by the worker harness of test_canonical_query.py. Bodies are verbatim except numeric vectors: dense vectors keep their first 4 values and multivectors their first 2 rows of 4 (the gateway checks vector structure, not dimensions). Ids are the golden generator's (harness/q1_fake_gateway.py). Cases VG and VGdoc were recorded 2026-10-09 (slice Q1-vg) the same way: the visual-graph neighbour expansion (fake world flag visual_graph; VGdoc with document_ids [DV], which the fake gateway refuses at the by-id fetch, so the recording ends there).",
+ "provenance": "Recorded 2026-10-08 (Gate Q1 slice Q1-c): every request the Q1-b query worker (vision_sidecar/canonical_query.py, working tree of that day) sent to harness/q1_fake_gateway.py in image ragflow-go-lab-app:local (--network none), driven by the worker harness of test_canonical_query.py. Bodies are verbatim except numeric vectors: dense vectors keep their first 4 values and multivectors their first 2 rows of 4 (the gateway checks vector structure, not dimensions). Ids are the golden generator's (harness/q1_fake_gateway.py). Cases VG and VGdoc were recorded 2026-10-09 (slice Q1-vg) the same way: the visual-graph neighbour expansion (fake world flag visual_graph; VGdoc with document_ids [DV], which the fake gateway refuses at the by-id fetch, so the recording ends there). Re-recorded 2026-11-05 (r36, fork 22bb64331, inv-229 RC-12 (c)): the vendored search.py adds must_not knowledge_graph_kwd any [entity, relation] to every ranked text leaf (hybrid prefetches, S14, S16); vision leaves never carry it. Cases T1 T2 T3 T7 T7d P1 T8 T9 T12 T13 V1 V2 VG: every body is the target worker's own (revendor_r36/record/record_r36.py over test_canonical_query in the lab image), equal to the earlier body plus the clause. The other cases (T13d SIM V3 Vdoc Vthr Vint8 VT Vcomp TB VGdoc) have no worker test with their exact configuration: the clause is added by the rule the recorded cases follow (a text-collection query or scroll filter with both is_empty exclusions and the availability must_not), which reproduces the recorded cases exactly.",
  "cases": {
   "T1": [
    {
@@ -65,6 +65,15 @@
           "range": {
            "lt": 1.0
           }
+         },
+         {
+          "key": "knowledge_graph_kwd",
+          "match": {
+           "any": [
+            "entity",
+            "relation"
+           ]
+          }
          }
         ]
        },
@@ -111,6 +120,15 @@
           "key": "available_int",
           "range": {
            "lt": 1.0
+          }
+         },
+         {
+          "key": "knowledge_graph_kwd",
+          "match": {
+           "any": [
+            "entity",
+            "relation"
+           ]
           }
          }
         ]
@@ -208,6 +226,15 @@
           "range": {
            "lt": 1.0
           }
+         },
+         {
+          "key": "knowledge_graph_kwd",
+          "match": {
+           "any": [
+            "entity",
+            "relation"
+           ]
+          }
          }
         ]
        },
@@ -255,6 +282,15 @@
           "key": "available_int",
           "range": {
            "lt": 1.0
+          }
+         },
+         {
+          "key": "knowledge_graph_kwd",
+          "match": {
+           "any": [
+            "entity",
+            "relation"
+           ]
           }
          }
         ]
@@ -329,6 +365,15 @@
           "range": {
            "lt": 1.0
           }
+         },
+         {
+          "key": "knowledge_graph_kwd",
+          "match": {
+           "any": [
+            "entity",
+            "relation"
+           ]
+          }
          }
         ]
        },
@@ -376,6 +421,15 @@
           "key": "available_int",
           "range": {
            "lt": 1.0
+          }
+         },
+         {
+          "key": "knowledge_graph_kwd",
+          "match": {
+           "any": [
+            "entity",
+            "relation"
+           ]
           }
          }
         ]
@@ -473,6 +527,15 @@
           "range": {
            "lt": 1.0
           }
+         },
+         {
+          "key": "knowledge_graph_kwd",
+          "match": {
+           "any": [
+            "entity",
+            "relation"
+           ]
+          }
          }
         ]
        },
@@ -527,6 +590,15 @@
           "key": "available_int",
           "range": {
            "lt": 1.0
+          }
+         },
+         {
+          "key": "knowledge_graph_kwd",
+          "match": {
+           "any": [
+            "entity",
+            "relation"
+           ]
           }
          }
         ]
@@ -607,6 +679,15 @@
           "range": {
            "lt": 1.0
           }
+         },
+         {
+          "key": "knowledge_graph_kwd",
+          "match": {
+           "any": [
+            "entity",
+            "relation"
+           ]
+          }
          }
         ]
        },
@@ -653,6 +734,15 @@
           "key": "available_int",
           "range": {
            "lt": 1.0
+          }
+         },
+         {
+          "key": "knowledge_graph_kwd",
+          "match": {
+           "any": [
+            "entity",
+            "relation"
+           ]
           }
          }
         ]
@@ -731,6 +821,15 @@
           "range": {
            "lt": 1.0
           }
+         },
+         {
+          "key": "knowledge_graph_kwd",
+          "match": {
+           "any": [
+            "entity",
+            "relation"
+           ]
+          }
          }
         ]
        },
@@ -777,6 +876,15 @@
           "key": "available_int",
           "range": {
            "lt": 1.0
+          }
+         },
+         {
+          "key": "knowledge_graph_kwd",
+          "match": {
+           "any": [
+            "entity",
+            "relation"
+           ]
           }
          }
         ]
@@ -865,6 +973,15 @@
           "range": {
            "lt": 1.0
           }
+         },
+         {
+          "key": "knowledge_graph_kwd",
+          "match": {
+           "any": [
+            "entity",
+            "relation"
+           ]
+          }
          }
         ]
        },
@@ -919,6 +1036,15 @@
           "key": "available_int",
           "range": {
            "lt": 1.0
+          }
+         },
+         {
+          "key": "knowledge_graph_kwd",
+          "match": {
+           "any": [
+            "entity",
+            "relation"
+           ]
           }
          }
         ]
@@ -978,6 +1104,15 @@
         "key": "available_int",
         "range": {
          "lt": 1.0
+        }
+       },
+       {
+        "key": "knowledge_graph_kwd",
+        "match": {
+         "any": [
+          "entity",
+          "relation"
+         ]
         }
        }
       ]
@@ -1059,6 +1194,15 @@
           "range": {
            "lt": 1.0
           }
+         },
+         {
+          "key": "knowledge_graph_kwd",
+          "match": {
+           "any": [
+            "entity",
+            "relation"
+           ]
+          }
          }
         ]
        },
@@ -1113,6 +1257,15 @@
           "key": "available_int",
           "range": {
            "lt": 1.0
+          }
+         },
+         {
+          "key": "knowledge_graph_kwd",
+          "match": {
+           "any": [
+            "entity",
+            "relation"
+           ]
           }
          }
         ]
@@ -1173,6 +1326,15 @@
         "range": {
          "lt": 1.0
         }
+       },
+       {
+        "key": "knowledge_graph_kwd",
+        "match": {
+         "any": [
+          "entity",
+          "relation"
+         ]
+        }
        }
       ]
      },
@@ -1220,6 +1382,15 @@
         "key": "available_int",
         "range": {
          "lt": 1.0
+        }
+       },
+       {
+        "key": "knowledge_graph_kwd",
+        "match": {
+         "any": [
+          "entity",
+          "relation"
+         ]
         }
        }
       ]
@@ -1293,6 +1464,15 @@
           "range": {
            "lt": 1.0
           }
+         },
+         {
+          "key": "knowledge_graph_kwd",
+          "match": {
+           "any": [
+            "entity",
+            "relation"
+           ]
+          }
          }
         ]
        },
@@ -1339,6 +1519,15 @@
           "key": "available_int",
           "range": {
            "lt": 1.0
+          }
+         },
+         {
+          "key": "knowledge_graph_kwd",
+          "match": {
+           "any": [
+            "entity",
+            "relation"
+           ]
           }
          }
         ]
@@ -1432,6 +1621,15 @@
           "range": {
            "lt": 1.0
           }
+         },
+         {
+          "key": "knowledge_graph_kwd",
+          "match": {
+           "any": [
+            "entity",
+            "relation"
+           ]
+          }
          }
         ]
        },
@@ -1478,6 +1676,15 @@
           "key": "available_int",
           "range": {
            "lt": 1.0
+          }
+         },
+         {
+          "key": "knowledge_graph_kwd",
+          "match": {
+           "any": [
+            "entity",
+            "relation"
+           ]
           }
          }
         ]
@@ -1610,6 +1817,15 @@
           "range": {
            "lt": 1.0
           }
+         },
+         {
+          "key": "knowledge_graph_kwd",
+          "match": {
+           "any": [
+            "entity",
+            "relation"
+           ]
+          }
          }
         ]
        },
@@ -1661,6 +1877,15 @@
           "key": "available_int",
           "range": {
            "lt": 1.0
+          }
+         },
+         {
+          "key": "knowledge_graph_kwd",
+          "match": {
+           "any": [
+            "entity",
+            "relation"
+           ]
           }
          }
         ]
@@ -1722,6 +1947,15 @@
         "key": "available_int",
         "range": {
          "lt": 1.0
+        }
+       },
+       {
+        "key": "knowledge_graph_kwd",
+        "match": {
+         "any": [
+          "entity",
+          "relation"
+         ]
         }
        }
       ]
@@ -1786,6 +2020,15 @@
         "key": "available_int",
         "range": {
          "lt": 1.0
+        }
+       },
+       {
+        "key": "knowledge_graph_kwd",
+        "match": {
+         "any": [
+          "entity",
+          "relation"
+         ]
         }
        }
       ]
@@ -1861,6 +2104,15 @@
           "range": {
            "lt": 1.0
           }
+         },
+         {
+          "key": "knowledge_graph_kwd",
+          "match": {
+           "any": [
+            "entity",
+            "relation"
+           ]
+          }
          }
         ]
        },
@@ -1907,6 +2159,15 @@
           "key": "available_int",
           "range": {
            "lt": 1.0
+          }
+         },
+         {
+          "key": "knowledge_graph_kwd",
+          "match": {
+           "any": [
+            "entity",
+            "relation"
+           ]
           }
          }
         ]
@@ -1987,6 +2248,15 @@
           "range": {
            "lt": 1.0
           }
+         },
+         {
+          "key": "knowledge_graph_kwd",
+          "match": {
+           "any": [
+            "entity",
+            "relation"
+           ]
+          }
          }
         ]
        },
@@ -2033,6 +2303,15 @@
           "key": "available_int",
           "range": {
            "lt": 1.0
+          }
+         },
+         {
+          "key": "knowledge_graph_kwd",
+          "match": {
+           "any": [
+            "entity",
+            "relation"
+           ]
           }
          }
         ]
@@ -2574,6 +2853,15 @@
           "range": {
            "lt": 1.0
           }
+         },
+         {
+          "key": "knowledge_graph_kwd",
+          "match": {
+           "any": [
+            "entity",
+            "relation"
+           ]
+          }
          }
         ]
        },
@@ -2620,6 +2908,15 @@
           "key": "available_int",
           "range": {
            "lt": 1.0
+          }
+         },
+         {
+          "key": "knowledge_graph_kwd",
+          "match": {
+           "any": [
+            "entity",
+            "relation"
+           ]
           }
          }
         ]
@@ -3172,6 +3469,15 @@
           "range": {
            "lt": 1.0
           }
+         },
+         {
+          "key": "knowledge_graph_kwd",
+          "match": {
+           "any": [
+            "entity",
+            "relation"
+           ]
+          }
          }
         ]
        },
@@ -3218,6 +3524,15 @@
           "key": "available_int",
           "range": {
            "lt": 1.0
+          }
+         },
+         {
+          "key": "knowledge_graph_kwd",
+          "match": {
+           "any": [
+            "entity",
+            "relation"
+           ]
           }
          }
         ]
@@ -3778,6 +4093,15 @@
           "range": {
            "lt": 1.0
           }
+         },
+         {
+          "key": "knowledge_graph_kwd",
+          "match": {
+           "any": [
+            "entity",
+            "relation"
+           ]
+          }
          }
         ]
        },
@@ -3832,6 +4156,15 @@
           "key": "available_int",
           "range": {
            "lt": 1.0
+          }
+         },
+         {
+          "key": "knowledge_graph_kwd",
+          "match": {
+           "any": [
+            "entity",
+            "relation"
+           ]
           }
          }
         ]
@@ -4396,6 +4729,15 @@
           "range": {
            "lt": 1.0
           }
+         },
+         {
+          "key": "knowledge_graph_kwd",
+          "match": {
+           "any": [
+            "entity",
+            "relation"
+           ]
+          }
          }
         ]
        },
@@ -4442,6 +4784,15 @@
           "key": "available_int",
           "range": {
            "lt": 1.0
+          }
+         },
+         {
+          "key": "knowledge_graph_kwd",
+          "match": {
+           "any": [
+            "entity",
+            "relation"
+           ]
           }
          }
         ]
@@ -4976,6 +5327,15 @@
           "range": {
            "lt": 1.0
           }
+         },
+         {
+          "key": "knowledge_graph_kwd",
+          "match": {
+           "any": [
+            "entity",
+            "relation"
+           ]
+          }
          }
         ]
        },
@@ -5022,6 +5382,15 @@
           "key": "available_int",
           "range": {
            "lt": 1.0
+          }
+         },
+         {
+          "key": "knowledge_graph_kwd",
+          "match": {
+           "any": [
+            "entity",
+            "relation"
+           ]
           }
          }
         ]
@@ -5567,6 +5936,15 @@
           "range": {
            "lt": 1.0
           }
+         },
+         {
+          "key": "knowledge_graph_kwd",
+          "match": {
+           "any": [
+            "entity",
+            "relation"
+           ]
+          }
          }
         ]
        },
@@ -5614,6 +5992,15 @@
           "key": "available_int",
           "range": {
            "lt": 1.0
+          }
+         },
+         {
+          "key": "knowledge_graph_kwd",
+          "match": {
+           "any": [
+            "entity",
+            "relation"
+           ]
           }
          }
         ]
@@ -6166,6 +6553,15 @@
           "range": {
            "lt": 1.0
           }
+         },
+         {
+          "key": "knowledge_graph_kwd",
+          "match": {
+           "any": [
+            "entity",
+            "relation"
+           ]
+          }
          }
         ]
        },
@@ -6217,6 +6613,15 @@
           "key": "available_int",
           "range": {
            "lt": 1.0
+          }
+         },
+         {
+          "key": "knowledge_graph_kwd",
+          "match": {
+           "any": [
+            "entity",
+            "relation"
+           ]
           }
          }
         ]
@@ -6755,6 +7160,15 @@
           "range": {
            "lt": 1.0
           }
+         },
+         {
+          "key": "knowledge_graph_kwd",
+          "match": {
+           "any": [
+            "entity",
+            "relation"
+           ]
+          }
          }
         ]
        },
@@ -6802,6 +7216,15 @@
           "key": "available_int",
           "range": {
            "lt": 1.0
+          }
+         },
+         {
+          "key": "knowledge_graph_kwd",
+          "match": {
+           "any": [
+            "entity",
+            "relation"
+           ]
           }
          }
         ]
@@ -6876,6 +7299,15 @@
           "range": {
            "lt": 1.0
           }
+         },
+         {
+          "key": "knowledge_graph_kwd",
+          "match": {
+           "any": [
+            "entity",
+            "relation"
+           ]
+          }
          }
         ]
        },
@@ -6923,6 +7355,15 @@
           "key": "available_int",
           "range": {
            "lt": 1.0
+          }
+         },
+         {
+          "key": "knowledge_graph_kwd",
+          "match": {
+           "any": [
+            "entity",
+            "relation"
+           ]
           }
          }
         ]
@@ -7029,6 +7470,15 @@
           "range": {
            "lt": 1.0
           }
+         },
+         {
+          "key": "knowledge_graph_kwd",
+          "match": {
+           "any": [
+            "entity",
+            "relation"
+           ]
+          }
          }
         ]
        },
@@ -7075,6 +7525,15 @@
           "key": "available_int",
           "range": {
            "lt": 1.0
+          }
+         },
+         {
+          "key": "knowledge_graph_kwd",
+          "match": {
+           "any": [
+            "entity",
+            "relation"
+           ]
           }
          }
         ]
@@ -7769,6 +8228,15 @@
           "range": {
            "lt": 1.0
           }
+         },
+         {
+          "key": "knowledge_graph_kwd",
+          "match": {
+           "any": [
+            "entity",
+            "relation"
+           ]
+          }
          }
         ]
        },
@@ -7823,6 +8291,15 @@
           "key": "available_int",
           "range": {
            "lt": 1.0
+          }
+         },
+         {
+          "key": "knowledge_graph_kwd",
+          "match": {
+           "any": [
+            "entity",
+            "relation"
+           ]
           }
          }
         ]

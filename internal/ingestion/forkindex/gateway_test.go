@@ -359,8 +359,15 @@ func TestGatewayAdmitsTheForkSchemaBodies(t *testing.T) {
 		}
 	}
 	// inv-200: the text collection's filter indexes (qdrant_conn.py TEXT_FILTER_INDEX_FIELDS).
-	if len(textFilterIndexes) != 7 {
-		t.Fatalf("text filter indexes = %v; the fork has 7", textFilterIndexes)
+	if len(textFilterIndexes) != 10 {
+		t.Fatalf("text filter indexes = %v; the fork has 10", textFilterIndexes)
+	}
+	// RC-40 (inv-209): the three owner fields, each admitted on its own.
+	for _, field := range []string{"source_doc_ids", "source_id", "doc_ids_kwd"} {
+		body := fmt.Sprintf(`{"field_name":%q,"field_schema":"keyword"}`, field)
+		if code := h.do(t, http.MethodPut, "/qdrant/collections/"+testCollection+"/index?wait=true", body); code != 200 {
+			t.Fatalf("RC-40 filter index %s = %d", field, code)
+		}
 	}
 	for field, schema := range textFilterIndexes {
 		body := fmt.Sprintf(`{"field_name":%q,"field_schema":%q}`, field, schema)
@@ -374,18 +381,19 @@ func TestGatewayRefusesNonForkSchemaValues(t *testing.T) {
 	h := newHarness(t, true)
 	params := `{"index":{"on_disk":true},"modifier":"idf"}`
 	for name, c := range map[string][3]string{
-		"patch modifier none":      {http.MethodPatch, "/qdrant/collections/" + testCollection, `{"sparse_vectors":{"text_lexical":{"modifier":"none"}}}`},
-		"patch in-memory index":    {http.MethodPatch, "/qdrant/collections/" + testCollection, `{"sparse_vectors":{"sparse":{"index":{"on_disk":false},"modifier":"idf"}}}`},
-		"keyword text index":       {http.MethodPut, "/qdrant/collections/" + testCollection + "/index", `{"field_name":"content_with_weight","field_schema":"keyword"}`},
-		"text index without lower": {http.MethodPut, "/qdrant/collections/" + testCollection + "/index", `{"field_name":"content_with_weight","field_schema":{"type":"text","tokenizer":"multilingual","lowercase":false,"on_disk":true}}`},
-		"marker as text":           {http.MethodPut, "/qdrant/collections/" + testCollection + "/index", `{"field_name":"text_lexical_generation_kwd","field_schema":{"type":"text"}}`},
-		"kb_id index as integer":   {http.MethodPut, "/qdrant/collections/" + testCollection + "/index", `{"field_name":"kb_id","field_schema":"integer"}`},
-		"available_int as keyword": {http.MethodPut, "/qdrant/collections/" + testCollection + "/index", `{"field_name":"available_int","field_schema":"keyword"}`},
-		"vision field on text":     {http.MethodPut, "/qdrant/collections/" + testCollection + "/index", `{"field_name":"vision_context_only_b","field_schema":"bool"}`},
-		"create without disk":      {http.MethodPut, "/qdrant/collections/" + testCollection, `{"vectors":{"dense":{"size":8,"distance":"Cosine"}},"sparse_vectors":{"sparse":` + params + `,"text_lexical":` + params + `}}`},
-		"create one sparse":        {http.MethodPut, "/qdrant/collections/" + testCollection, `{"vectors":{"dense":{"size":8,"distance":"Cosine"}},"sparse_vectors":{"sparse":` + params + `},"on_disk_payload":true}`},
-		"create quantized":         {http.MethodPut, "/qdrant/collections/" + testCollection, `{"vectors":{"dense":{"size":8,"distance":"Cosine","quantization_config":{"scalar":{"type":"int8"}}}},"sparse_vectors":{"sparse":` + params + `,"text_lexical":` + params + `},"on_disk_payload":true}`},
-		"named vector non-idf":     {http.MethodPut, "/qdrant/collections/" + testCollection + "/vectors/text_lexical", `{"sparse":{}}`},
+		"patch modifier none":       {http.MethodPatch, "/qdrant/collections/" + testCollection, `{"sparse_vectors":{"text_lexical":{"modifier":"none"}}}`},
+		"patch in-memory index":     {http.MethodPatch, "/qdrant/collections/" + testCollection, `{"sparse_vectors":{"sparse":{"index":{"on_disk":false},"modifier":"idf"}}}`},
+		"keyword text index":        {http.MethodPut, "/qdrant/collections/" + testCollection + "/index", `{"field_name":"content_with_weight","field_schema":"keyword"}`},
+		"text index without lower":  {http.MethodPut, "/qdrant/collections/" + testCollection + "/index", `{"field_name":"content_with_weight","field_schema":{"type":"text","tokenizer":"multilingual","lowercase":false,"on_disk":true}}`},
+		"marker as text":            {http.MethodPut, "/qdrant/collections/" + testCollection + "/index", `{"field_name":"text_lexical_generation_kwd","field_schema":{"type":"text"}}`},
+		"kb_id index as integer":    {http.MethodPut, "/qdrant/collections/" + testCollection + "/index", `{"field_name":"kb_id","field_schema":"integer"}`},
+		"available_int as keyword":  {http.MethodPut, "/qdrant/collections/" + testCollection + "/index", `{"field_name":"available_int","field_schema":"keyword"}`},
+		"source_doc_ids as integer": {http.MethodPut, "/qdrant/collections/" + testCollection + "/index", `{"field_name":"source_doc_ids","field_schema":"integer"}`},
+		"vision field on text":      {http.MethodPut, "/qdrant/collections/" + testCollection + "/index", `{"field_name":"vision_context_only_b","field_schema":"bool"}`},
+		"create without disk":       {http.MethodPut, "/qdrant/collections/" + testCollection, `{"vectors":{"dense":{"size":8,"distance":"Cosine"}},"sparse_vectors":{"sparse":` + params + `,"text_lexical":` + params + `}}`},
+		"create one sparse":         {http.MethodPut, "/qdrant/collections/" + testCollection, `{"vectors":{"dense":{"size":8,"distance":"Cosine"}},"sparse_vectors":{"sparse":` + params + `},"on_disk_payload":true}`},
+		"create quantized":          {http.MethodPut, "/qdrant/collections/" + testCollection, `{"vectors":{"dense":{"size":8,"distance":"Cosine","quantization_config":{"scalar":{"type":"int8"}}}},"sparse_vectors":{"sparse":` + params + `,"text_lexical":` + params + `},"on_disk_payload":true}`},
+		"named vector non-idf":      {http.MethodPut, "/qdrant/collections/" + testCollection + "/vectors/text_lexical", `{"sparse":{}}`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if code := h.do(t, c[0], c[1], c[2]); code/100 == 2 {

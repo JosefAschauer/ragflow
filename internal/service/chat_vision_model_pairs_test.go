@@ -101,8 +101,11 @@ func TestVisionPairPUTUnchangedTCMSave(t *testing.T) {
 	assertSettingValue(t, setting, "vision_grounding_budget_mode", "fixed")
 	assertSettingValue(t, setting, "rerank_window", float64(40))
 	assertSettingValue(t, setting, "temperature", float64(0.1))
-	if len(setting) != 7 {
-		t.Fatalf("stored llm_setting has keys beyond the body: %+v", setting)
+	// inv-214 (RC-37): the PUT merges over the stored map, so the stored
+	// top_p the body does not carry survives.
+	assertSettingValue(t, setting, "top_p", float64(0.9))
+	if len(setting) != 8 {
+		t.Fatalf("stored llm_setting has keys beyond the body and the stored map: %+v", setting)
 	}
 }
 

@@ -2170,3 +2170,90 @@ func TestRegistryExtendConcurrentReads(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+// setStructureExclusion replaces the filter's knowledge_graph_kwd must_not
+// clause (search.py _exclude_structure_graph_rows) by one over kinds, or drops
+// it when kinds is nil.
+func setStructureExclusion(filter map[string]any, kinds []any) {
+	var out []any
+	list, _ := filter["must_not"].([]any)
+	for _, clause := range list {
+		if c, ok := clause.(map[string]any); ok && c["key"] == "knowledge_graph_kwd" {
+			continue
+		}
+		out = append(out, clause)
+	}
+	if kinds != nil {
+		out = append(out, map[string]any{"key": "knowledge_graph_kwd", "match": map[string]any{"any": kinds}})
+	}
+	filter["must_not"] = out
+}
+
+// TestStructureRowExclusion pins inv-229 (RC-12 (c), r36): the ranked text
+// leaves (hybrid, S14 dense-only, S16 document scroll) carry the must_not
+// knowledge_graph_kwd any [entity, relation] clause and are refused without
+// it or with other kinds; the vision leaves never carry it.
+func TestStructureRowExclusion(t *testing.T) {
+	hybrid := recorded(t, "T1", "/points/query", 0)
+	dense := recorded(t, "T13", "/points/query", 0)
+	scrollDocs := recorded(t, "T7d", "/points/scroll", 0)
+	vision := recorded(t, "V1", "_vision/points/query", 0)
+	visionSparse := recorded(t, "V1", "_vision/points/query", 2)
+	text := "/qdrant/collections/ragflow_" + TA
+	visionColl := "/qdrant/collections/ragflow_" + TA + "_" + KBV + "_vision"
+	kinds := func(k ...any) []any { return k }
+	hybridWith := func(k []any) []byte {
+		return mutate(t, hybrid, func(b map[string]any) { bothFilters(b, func(f map[string]any) { setStructureExclusion(f, k) }) })
+	}
+	topWith := func(r recordedRequest, k []any) []byte {
+		return mutate(t, r, func(b map[string]any) { setStructureExclusion(b["filter"].(map[string]any), k) })
+	}
+	both := kinds("entity", "relation")
+	for _, c := range []struct {
+		name, path string
+		body       []byte
+		docs       []string
+		want       string // "" = admitted
+	}{
+		{"hybrid with the exclusion", text + "/points/query", hybridWith(both), nil, ""},
+		{"S14 dense-only with the exclusion", text + "/points/query", topWith(dense, both), nil, ""},
+		{"S16 document scroll with the exclusion", text + "/points/scroll", topWith(scrollDocs, both), []string{D1}, ""},
+		{"hybrid without the exclusion", text + "/points/query", hybridWith(nil), nil, RefusalFilter},
+		{"S14 dense-only without the exclusion", text + "/points/query", topWith(dense, nil), nil, RefusalFilter},
+		{"S16 document scroll without the exclusion", text + "/points/scroll", topWith(scrollDocs, nil), []string{D1}, RefusalFilter},
+		{"hybrid excluding entity only", text + "/points/query", hybridWith(kinds("entity")), nil, RefusalFilter},
+		{"hybrid excluding another kind too", text + "/points/query", hybridWith(kinds("entity", "relation", "mind_map")), nil, RefusalFilter},
+		{"hybrid excluding another kind instead", text + "/points/query", hybridWith(kinds("entity", "subgraph")), nil, RefusalFilter},
+		{"hybrid with the exclusion twice", text + "/points/query", mutate(t, hybrid, func(b map[string]any) {
+			bothFilters(b, func(f map[string]any) {
+				setStructureExclusion(f, both)
+				addMustNot(f, map[string]any{"key": "knowledge_graph_kwd", "match": map[string]any{"any": both}})
+			})
+		}), nil, RefusalFilter},
+		{"vision MaxSim carrying the exclusion", visionColl + "/points/query", mutate(t, vision, func(b map[string]any) {
+			setStructureExclusion(prefetchFilter(b, 0), both)
+		}), nil, RefusalFilter},
+		{"vision sparse carrying the exclusion", visionColl + "/points/query", topWith(visionSparse, both), nil, RefusalFilter},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			v := newEnv(t)
+			token := v.register(TA, datasets(KB1, KBV), c.docs, true)
+			got := v.send(token, http.MethodPost, c.path, c.body)
+			if c.want == "" {
+				if got.status != http.StatusOK || got.refusal != "" {
+					t.Fatalf("status %d refusal %q, want admitted (%s)", got.status, got.refusal, got.body)
+				}
+				if refused := v.reg.Refused(token); refused != nil {
+					t.Fatalf("ledger %v", refused)
+				}
+				return
+			}
+			if got.status != http.StatusForbidden || got.refusal != c.want {
+				t.Fatalf("status %d refusal %q, want 403 %q (%s)", got.status, got.refusal, c.want, got.body)
+			}
+			if forwarded := v.qdrant.forwarded(); len(forwarded) != 0 {
+				t.Fatalf("refused request reached Qdrant: %+v", forwarded)
+			}
+		})
+	}
+}
