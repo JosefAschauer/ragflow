@@ -443,6 +443,9 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     legacy `task_executor.py`, `rag/utils/chunk_identity.py`; the lab Go `List`/`SwitchChunks`
     (`internal/service/chunk/chunk.go:899, 1069`) need `mom_kwd` (and `artifact_group_kind`) in the list exclusion,
     see RC-83.
+  - **Lab status (2026-11-05, r36):** vendored at fork `22bb64331` (`a4750ba1f`), not reached: the plan refuses
+    `parent_chunks` (`canonical_plan.py`) and the index refuses `mom` rows (`canonical_index.py`); existing refusal
+    pins cover it. The Go `List`/`SwitchChunks` `mom_kwd` exclusion stays open as RC-83. Deployed 2026-11-05.
 - **RC-12 (candidates from the same audit, not re-verified):** community-report rows get no vector and the insert raises;
   `knowlege_compile/structure.py:2877` relation rows never get a vector, so their mixed batch fails; about a dozen wiki
   and skill meta rows fail on Qdrant with the result ignored (see the C0 audit for sites).
@@ -536,6 +539,13 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     durable dirty state (`design_RC12d.md` D3/D4/D6 enqueue). Starts with an enumeration of the task layer's state
     transitions, seeded with `design_RC12d.md` §9-§10. Until then, dataset rows and the published set stay as the
     last explicit merge left them (accepted freshness regression for `dataset_merge` templates; production has none).
+  - **Lab status (2026-11-05, r36):** (a), (b), (d-core) writers and W5 merges are vendored and dead in the lab
+    (RAPTOR and `structure_compile` refused in plan; the lab's structure merges are Go-native). (c) ported:
+    `internal/forkquery` leaf flag on `textSearchLeaf` and `documentScrollLeaf` only, never on the vision leaves
+    (`TestStructureRowExclusion`, mutants gm1-gm4 killed; gate 8: 13/13 text hybrid searches carry the clause, 0
+    refusals). (d-core) answer mode: nullable `entity.Knowledgebase.StructurePublished` (`structure_published text NULL`,
+    O2 option A; A1/A2 cells), column added by `ragflow_server --migrate` at deploy. Agentic KB-wide compiled-expansion
+    turn not run post-deploy (open). Commits `b03eeb747`, `5a0952e1c`; deployed 2026-11-05.
 - **RC-13 (verified by review, 2026-10-16; pre-existing in the fork):** dataflow rows can reach Qdrant without a dense
   vector and fail their whole insert batch with `missing_dense_vector`. `rag/flow/tokenizer/tokenizer.py:87` (fork) skips
   embedding when its text field is empty or table-tags only, while `dataflow_service.py:145` and `task_executor.py:2322`
@@ -1336,6 +1346,8 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       - `obj_exist` reads a storage error as absence;
       - the MinIO `put` swallows failures (pre-existing; a candidate entry).
   - **Lab:** nothing to re-vendor (the lab owns these routes in Go, fixed by `49dc9f2e4`).
+  - **Lab status (2026-11-05, r36):** the fork's files are vendored only (`a4750ba1f`); the routes are Go-owned, so
+    no Go change and no new pin. Deployed 2026-11-05.
 - **RC-35 (code-read 2026-10-28 in the lab's 3b slice F-Q-10; same code in production; lab parity, nothing to fix in
   the lab):** the inv-180 tenant order is stated as "request order" but is the datasets' primary-key order.
   - **Where (fork `5f8f78522`):** `api/apps/restful_apis/chunk_api.py:552` and `api/db/services/dialog_service.py:1251,
@@ -1386,6 +1398,8 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - **Production status:** fixed in the fork, not deployed (fork `f5a483cda`, invariant 214, with RC-37/38): every
     schema key whose backend `ParserConfig` field is `| None` is `nullish()` (24 keys, incl. `vision_sparse_model_id`
     and the `table_column_*` keys), not only the lab's set.
+  - **Lab status (2026-11-05, r36):** ported in `web/` `fork-profile/form-schema.ts` (the 13 keys the lab lacked);
+    `form-schema.test.ts` `it.each` per key, mutant wm2 killed. Commit `66f6fcf2d`; merged 2026-11-05 (the lab serves no web build).
 - **RC-37 (code-read 2026-10-29 in the lab's D24 slice B enumeration; same code in production, latent: 0 of 18 active
   production chats hold an affected key; not fixed):** a chat settings save from the web deletes every stored
   `llm_setting` key the form schema does not declare.
@@ -1415,6 +1429,10 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     then a hard reload of open tabs; never the full rebase gate before the restart (it builds the web).
   - **Lab:** slice B must keep the same wire rules (null removes; pair replaced whole) if the lab web keeps
     key-presence switches.
+  - **Lab status (2026-11-05, r36):** ported (O5). Go `UpdateChat` PUT merges over the stored `llm_setting` in
+    `internal/service/chat.go` (null removes; a submitted pair replaces whole; `<key>` drops `<key>_enabled`); PATCH
+    unchanged. Web `withRemovedLlmSettingKeys` replaces `mergeChatLlmSetting` (D3). Pins `TestChatPut*`, mutants
+    cm1-cm6 killed (cm6 after an added cell). Commits `b03eeb747`, `66f6fcf2d`, `ef1e5447d`; Go deployed 2026-11-05, web merged (the lab serves no web build).
 - **RC-38 (code-read and probed 2026-10-29 in the lab's D24 slice B design; production, 1 text-only chat affected;
   not fixed in production, avoided in the lab):** the chat API fills `rerank_blend_alpha: 0.7` on create and on every
   read, so the modality-aware default (inv-36: 0.7 vision, 1.0 text-only) never applies to a chat created or saved
@@ -1441,6 +1459,8 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - **Production status:** fixed in the fork, not deployed (fork `f5a483cda`, invariant 214). Production step after
     the restart (operator OK, decided 2026-10-30): clear Tarot's 0.7 with PUT `{llm_setting: {rerank_blend_alpha:
     null}}` through the API (null removes), GET before and after.
+  - **Lab status (2026-11-05, r36):** no Go change (Go fills no `rerank_blend_alpha`); the null-removes PUT rule now
+    holds in the lab through the RC-37 port (`TestChatPutNullRemovesTheKey`). Go deployed 2026-11-05.
 - **RC-39 (observed 2026-10-29 during the inv-208 re-parses; production; not fixed):** the parse executor keeps
   Docling's layout models on the shared GPU after use, which leaves the vision encoder too little VRAM for a large
   page.
@@ -1481,6 +1501,10 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     also feeds `ensure_qdrant_filter_indexes.py`. The pin and 3 mutants are in place, and Grok asked for no code
     change. The script's dry run on production reports every collection `complete`.
   - **Lab:** the re-vendor must widen the Go gateway `checkPayloadIndex` to the new fields.
+  - **Lab status (2026-11-05, r36):** done. `textFilterIndexes` in `internal/forkindex` now holds 10 fields (the three
+    added as keyword; `TestGatewayAdmitsTheForkSchemaBodies`, wrong-schema refusal cell, mutants im1/im2 killed).
+    O6: the 3 text collections lacked the indexes; 9 keyword indexes created 2026-11-05 after Qdrant snapshots.
+    Commit `b03eeb747`; deployed 2026-11-05.
   - **Production status:** indexes applied on the main tenant. **DEPLOYED** 2026-11-01 09:56 UTC (fork
     `3269f0be9`, restart together with RC-41 and RC-45).
 - **RC-41 (observed 2026-10-29; production):** a parse task cancelled while its window was encoding keeps its row at
@@ -1503,6 +1527,10 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     - Grok: commit, hold the restart.
   - **Production status:** **DEPLOYED** 2026-11-01 09:56 UTC together with RC-45 (fork `3269f0be9`).
   - **Lab:** `task_executor.py` and `task_service.py` are vendored, so the re-vendor covers RC-41 after RC-45.
+  - **Lab status (2026-11-05, r36):** vendored but dead in the lab: the lab never runs `handle_task`
+    (`has_canceled` is `lambda: False`, `canonical_bootstrap.py`), so the "re-vendor covers RC-41" line above is
+    refuted. Go's ingestion task has its own STOPPED state machine (`internal/service/document_parse.go`). The
+    vendored `test_cancel_settle` needs live MySQL and did not run in the lab (revendor_r36.md §5). Deployed 2026-11-05.
 - **RC-42 (observed 2026-10-30, the post-B2 TCM visual-graph rebuild; production; not fixed):** the visual-graph
   text kNN (stage 6a) fails whole batches on chunk rows that have no `dense` vector, so the build aborts.
   - **Where:** `rag/visual_graph.py:520-560`. 6a scrolls the dataset's text chunks with `chunk_filter`, then
@@ -1528,6 +1556,9 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - **Production status:** fixed in the fork, not deployed (restart pending). Blocks the inv-208 TCM rebuild until then.
   - **Update 2026-10-30:** deployed by the 18:37 UTC restart. TCM rebuild task `513b33f0` finished 6a on 37,651
     chunks (41,742 − 4,091 vectorless), past the point where `b7ad553a` died.
+  - **Lab status (2026-11-05, r36):** done by the vendor update (`a4750ba1f`; "re-vendor the fix" above). Not reached
+    in the lab: the VG build is refused in plan mode and the query leaf S24 is unchanged. The vendored
+    `test_visual_graph` needs live Redis (revendor_r36.md §5). Deployed 2026-11-05.
 - **RC-43 (observed 2026-10-30, fork triage r5; production; not fixed):** artifact enrichment reports no progress
   for hours.
   - Between entry and the final `progress_cb(1.0)` (`task_handler.py:914`), the only `progress_cb` calls are cancel,
@@ -1535,6 +1566,9 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Run `6a062d5e…` (TCM Herbology book) sat at 0.056 from 13:54 to 18:37 UTC while doing VLM work and then
     encoding. It looked stuck, and the 18:37 restart killed it. The settle loop re-queued it as `37b1d05c`.
   - Fix: stage progress inside enrichment. Observation, not verified: encodes may not be batched.
+  - **Lab status (2026-11-05, r36):** vendored (with RC-44, fork `e56a3e697`); no Go change. Enrichment is reached,
+    but stage progress goes to `EnrichRecorder` only and the Go row shows none (a gateway route would be needed,
+    not proposed). `test_canonical_enrich` 74 OK incl. the lane-failure messages. Deployed 2026-11-05.
 - **RC-44 (observed 2026-10-30, fork triage r5; production; not fixed):** after a crash, the redelivered enrichment
   task meets the dead run's per-document lock (`timeout=1800`, `task_handler.py:707-709`) and ends at -1 with
   "another run holds this doc". That reason is false: nothing holds it.
@@ -1547,6 +1581,9 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - **Follow-up (not done):** an evidence-based takeover of a dead run's lease (same consumer with another boot time,
     or a dead consumer heartbeat, plus an atomic compare-and-delete on the full old value), so a redelivery after a
     restart need not wait up to 30 min. Only if that wait matters.
+  - **Lab status (2026-11-05, r36):** vendored with RC-43; no Go change. `lock_value` is absorbed by the lease
+    adapter and `GatewayLease.acquire` always returns True; Go's lease owner is already unique per run
+    (`forkrun/fork_enrichment.go`). `test_canonical_enrich` 74 OK. Deployed 2026-11-05.
 - **RC-45 (found 2026-10-30, RC-41 verification; both; pre-existing; fork fixed, not deployed):** `DocumentService._sync_progress`
   counts a per-document RAPTOR (non-ingestion) -1 row as `bad`. A document whose ingestion rows are all 1.0 then ends
   FAIL, and `_purge_document_chunks` wipes its parsed chunks.
@@ -1569,6 +1606,10 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       latent. Enrichment rows are the live additive rows.
   - **Lab:** a hard input to the lab's enrichment design: a follow-up row's -1 must never FAIL or purge the parsed
     document.
+  - **Lab status (2026-11-05, r36):** vendored (fork `44c78de3e`); Go-owned document progress, no Go change: Go's
+    ledger readers select only the empty `task_type`, so enrichment rows never set document state
+    (`internal/ingestion/forkrun/enrichment.go`). Vendored `test_settle_additive_rc45` collects but needs live MySQL
+    (revendor_r36.md §5). Deployed 2026-11-05.
   - **Production status:** **DEPLOYED** 2026-11-01 09:56 UTC together with RC-41 (fork `44c78de3e`).
 - **RC-46 (code-read 2026-11-01, lab enrichment S1–S5 sweep; production; not fixed):** the residual-VLM lane of
   artifact enrichment has no stop-on-error and no call bound. After a model error it still calls the model for every
@@ -1611,6 +1652,11 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       `_adjudicate_candidate` asks right before `async_chat`. Pin:
       `test_adjudicate_call_cap_never_spends_on_a_candidate_without_a_call`. The lab wrapper counts before calling
       `original`; the re-vendor (wrapper removed, lab config passed into the fork setting) closes it.
+  - **Lab status (2026-11-05, r36):** wrapper reduced, not removed (O3; the "wrapper removed" lines above are
+    superseded). `bounded_adjudicator` in `vision_sidecar/canonical_enrich.py` now takes the fork's 6th argument
+    `take_call` and enforces the lab cap (0 = no calls) through it, so the fork's call no longer raises `TypeError`.
+    `LabCallCapTests`, mutants py1-py3 killed; post-deploy stub run: cap 0 made 0 calls, cap 3 made 3. Commit
+    `19b9e93bc`; deployed 2026-11-05.
 - **RC-47 (code-read 2026-11-01; production; latent):** the same function's `max_calls` overflow is silent. Candidates
   past the cap count as `overflow`, never as `error`, so no `ResidualVlmLaneError` is raised and the version is
   stamped. The skipped candidates are never adjudicated again.
@@ -1626,6 +1672,9 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - **Fixed in the fork (2026-11-01):** fork `4bc50dfe7` together with RC-46 (invariant 212). `max_calls` and the
     `overflow` bucket are removed; a candidate past the cap is `error` (pin
     `test_adjudicate_call_cap_overflow_is_an_error_never_a_silent_stamp`). **Not deployed.**
+  - **Lab status (2026-11-05, r36):** taken with RC-46: the vendored loop has no `max_calls` or `overflow`; a call
+    past the lab cap ends as `error` via the reduced wrapper (`LabCallCapTests` C2, stop-at-cap). Commit `19b9e93bc`;
+    deployed 2026-11-05.
 - **RC-48 (code-read 2026-11-01; production; FIXED in the fork 2026-11-02 `30a2c0b4f`, invariant 217, NOT deployed;
   built as DELETE of the row, not -1: a persistent fault would add a -1 row per poll; prod probe 0 stranded rows, so
   no recovery update; stall inferred from code, not observed):** the enrichment
@@ -1651,6 +1700,8 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - **Production steps after the fix:** restart (operator OK); run the stranded-row probe (read-only), then its update
     with operator OK.
   - **Lab:** handled differently. Go creates the row with `published false`; the sweep publishes or abandons it (pin P7).
+  - **Lab status (2026-11-05, r36):** confirmed, no change: Go-owned (`internal/ingestion/forkrun/enrichment.go`
+    unpublished row plus sweep); the vendored fix is dead in the lab. Deployed 2026-11-05.
   - Related, not the same: RC-44 (stale lock after a crash).
 - **RC-49 (code-read 2026-11-01, EPUB enumeration; production; not fixed):** the EPUB path drops images.
   - **Where:**
@@ -1739,6 +1790,9 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     URL. Mutant: the old unconditional assignment.
   - **Production steps after the fix:** restart with the next deploy; no data change.
   - **Lab:** the same vendored code. Latent; the lab's Jina is the local runtime.
+  - **Lab status (2026-11-05, r36):** vendored (fork `19385de3f`, with RC-64), model construction in the index/query
+    workers. `embedding_check_golden.json` regenerated: only `vendored_source_head`/`source_sha256` moved, no case
+    changed. Which factory the lab model rows resolve to is not recorded: see revendor_r36.md §3. Deployed 2026-11-05.
 - **RC-51 (code-read 2026-11-01, enrichment sweep; production; FIXED in the fork 2026-11-02 `bab755c35`, invariant
   216, NOT deployed):** the residual-VLM decision store
   (`artifact_enrichment_vlm_decisions::{kb_id}::{doc_id}`, a Redis hash) is never deleted or expired.
@@ -1760,6 +1814,9 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - **Production steps after the fix:** restart; one-shot cleanup that `SCAN`s `artifact_enrichment_vlm_decisions::*`
     and deletes keys whose document id no longer exists (read-only listing first, delete with operator OK).
   - **Lab:** no gap. The lab stores decisions in `fork_enrichment_decision`, purged with the document (S4).
+  - **Lab status (2026-11-05, r36):** "no gap" confirmed against the target: Go-owned, decisions purged with the
+    document (`internal/ingestion/forkrun/purge.go`); the vendored fix is dead in the lab, no change. Deployed
+    2026-11-05.
 - **RC-52 (code-read 2026-11-01, F-SET-4 enumeration F14; production; not fixed):** a provider instance's metadata
   update changes the encoder under datasets that already hold its vectors.
   - **Where:** `api/apps/services/provider_api_service.py` `update_provider_instance_metadata` (~1805-1846), reached
@@ -1809,6 +1866,9 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     matches nothing in every non-Qdrant `delete` (`DocStoreConnection.delete_matches_nothing`). Enumeration of 82
     sites (`audits/prodbug_round4_20261025/enum_RC53_54.md` in the fork): no caller can pass an empty list today.
     Production steps: restart; no data change.
+  - **Lab status (2026-11-05, r36):** vendored (fork `1a52b52d7`), not reached: the lab's Qdrant adapter
+    (`qdrant_conn.py`) is untouched and the changed adapters are other stores. Vendored
+    `test_doc_store_delete_inv225_226`; see revendor_r36.md §3. Deployed 2026-11-05.
 - **RC-54 (code-read 2026-11-01, RC-12 slice; ES deployments; latent in production):** `ESConnection.delete`
   swallows every error except not_found and answers 0 (`es_conn.py` ~631-644), so a caller cannot tell "nothing
   matched" from "the delete failed". The RC-12 sweep re-lists to compensate (invariant 213).
@@ -1819,6 +1879,8 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     re-raises. GaussDB not changed (RC-74). Callers that now surface a failure on ES: RAPTOR stale cleanup fails the
     task, user deletion aborts with `success False` instead of orphaning chunks, chunk routes answer an error instead
     of a false "deleted 0". Production steps: restart; no data change.
+  - **Lab status (2026-11-05, r36):** vendored with RC-53 (fork `1a52b52d7`), not reached (`qdrant_conn.py`
+    untouched; ES/OpenSearch paths only). Deployed 2026-11-05.
 - **RC-55 (code-read 2026-11-01, RC-12 slice design review; all stores; not fixed):** skill row ids can collide.
   `skill_node_es_row` ids are `xxh64("skill:{kb}:{folder_name}")` and folder names leave out the parent path
   (`group-NN-<label>`, label falling back to "cluster"), so nodes under different parents can share an id: one
@@ -1832,6 +1894,8 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       ES/Infinity. Qdrant held none.
     - Lab: the Go server's skill routes are single-segment and query other field names; it does not serve Python
       skill rows today (RC-83).
+  - **Lab status (2026-11-05, r36):** the vendored writers (with RC-12 (b), fork `6f61fb8e6`) are not reached in the
+    lab: RAPTOR and `structure_compile` are refused in plan. See RC-12. Deployed 2026-11-05.
 - **RC-56 (observed 2026-11-01 in the fork; tests only):** `test/testcases/test_http_api/test_chat_assistant_management/test_chat_sdk_routes_unit.py`
   cannot pass at HEAD: all 17 tests fail on import under `--noconftest` (the quart stub lacks `g`, then `api.apps`
   lacks `AUTH_API`, possibly more), and without `--noconftest` the directory conftest exits on a missing
@@ -1917,6 +1981,12 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     `ragflow_p1/docs/develop/audits/prodbug_round4_20261025/design_RC59_62.md` (Codex plan rounds 1-2, APPROVE WITH
     CHANGES, folded in); invariant 219 reserved. Residual windows recorded there (a worker taking the lease after
     step B at sites 2/4/5; writes in flight when the flag lands).
+  - **Lab status (2026-11-05, r36):** answers the "check whether the Go re-parse cancels" line: no data-safety gap.
+    Parse, purge, the marker pass and enrichment share the `forkrun_<doc>` Kvrocks lease and the gateway checks the
+    parse generation. Behaviour differs (O7): during an enrichment run a lab reset PATCH is refused as busy by
+    `GuardForkDocuments` (`internal/ingestion/forkrun/purge.go`), and the Go stop does not cancel enrichment; "stop
+    the enrichment, then reset" is a later slice. The settings generator carries a recorded cut with that reason
+    (D5). Commit `ed9cce805`; deployed 2026-11-05.
 - **RC-60 (code-read 2026-11-02, RC-51 review round 2; production; rare; (1) FIXED in the fork 2026-11-02
   `0a176123b`, invariant 221, NOT deployed (executor restart); (2) not fixed):** two races can still recreate
   the residual-VLM decision hash of a deleted document after invariant 216.
@@ -1930,6 +2000,9 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     can queue an enrichment that takes the lease and writes after the drop (suspected, timing not traced). Fix: mark
     the document before the purge so the resweep skips it.
   - Both leave orphans only; the post-deploy SCAN of RC-51 removes them once.
+  - **Lab status (2026-11-05, r36):** (1) vendored (fork `0a176123b`); enrichment is reached, no Go change (one more
+    lease renew per stored decision through the admitted `GET /enrichment/lease`; Go refuses a put after stop). No
+    new pin in r36. Deployed 2026-11-05.
 - **RC-61 (observed 2026-11-02 in the fork; tests only; FIXED in the fork 2026-11-02 `6c0c276b1`: the stub gained
   `total_page_number`; both collection orders pass):** `test/unit_test/api/db/services/test_task_service_queue_tasks.py`
   (2 tests) fails whenever it is collected together with `test/unit_test/rag/svr/task_executor_refactor/test_task_handler.py`
@@ -1943,6 +2016,9 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     answers success instead of DATA_ERROR ("nothing to stop").
   - **Solution:** `0 <= (t.progress or 0) < 1`, the same rule as skip #2 and the resweep. Pins: -1 row → DATA_ERROR;
     0.4 row → cancel. Mutant: the old condition.
+  - **Lab status (2026-11-05, r36):** no data-safety gap (Go `StopParseDocuments` cancels only the ingestion task,
+    `internal/service/document_parse.go`). Behaviour differs (O7): the lab stop cannot stop a running enrichment, so
+    a reset PATCH during one is refused as busy (see RC-59). Deployed 2026-11-05.
 - **RC-63 (code-read 2026-11-02, RC-48 review round 2; production; latent):** the Redis client has no
   `socket_timeout` (`rag/utils/redis_conn.py` ~127-138), so a blackholed connection can hang any caller, including the
   API's `update_progress` poll (which, since invariant 217, retries a failed enrichment enqueue every poll).
@@ -1957,6 +2033,9 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   last path segment before a query (`http://host/v1?x=1` → `http://host/embeddings`).
   - **Solution:** the path-only rule of invariant 218 (RC-50) without the rerank swap. Pin + mutant as for RC-50.
   - **Lab:** the same vendored code.
+  - **Lab status (2026-11-05, r36):** vendored (fork `11f4d083c`) with RC-50; same golden result (only the source
+    head and sha moved) and the same open question of which factory the lab rows resolve to: see revendor_r36.md §3.
+    Deployed 2026-11-05.
 - **RC-65 (code-read 2026-11-02, RC-59 plan review; production; FIXED in the fork 2026-11-02 `19c8654e2`, invariant
   223, NOT deployed (API restart); `reparse_blocked` before step A, its refusal names the document; design
   `design_RC65.md`):** the parse-documents route
@@ -1965,6 +2044,9 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   ingestion run still settling is orphaned (ingestion rows are not cancelled there).
   - **Solution:** the same guard as `document_api.py` `_run_sync` (RUNNING/SCHEDULE, or FAIL/CANCEL with rows →
     refuse). Pin per state.
+  - **Lab status (2026-11-05, r36):** observation only, no Go port (D4): Go never deletes an ingestion row under a
+    live run (`clearParseResults` refuses RUNNING and STOPPING; `DeleteIfTerminal` for SCHEDULED). New pin
+    `TestReparseClearOfAnActiveOrSettlingTask`, mutant rm1 killed. Commit `37ab2393d`; deployed 2026-11-05.
 - **RC-66 (observed 2026-11-02 in the fork, RC-59 test-reach probe; tests only; not fixed):** four
   `test/testcases/**/*_unit.py` files fail when run alone with `--noconftest` (stub drift: their module stubs lack names
   the fork code now imports):
@@ -1996,6 +2078,10 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     that already finished may have written artifacts against chunks that are gone. Reach: no GUI path writes a
     per-doc enrichment override; `parser_config_reset_keys` or a raw API PATCH can.
   - **Solution:** skip the backfill trigger when `reparse_needed`; the following parse enriches the new content.
+  - **Lab status (2026-11-05, r36):** the lab had the gap; ported in Go `forksettings` (`PlanDocumentPatch` drops
+    `StepEnrichmentTrigger` whenever the plan holds a `StepReset`, which equals the fork's `reparse_needed` on all six
+    cells). `TestDocumentPatchResetDropsTheEnrichmentTrigger`, settings golden (19 cases move), mutants pm1/pm2 killed.
+    Commit `ed9cce805`; deployed 2026-11-05.
 - **RC-68 (code-read 2026-11-02, RC-59 code review r2; production; pre-existing):** poll-window connectors (RSS and
   others) advance `poll_range_start/end` to `max_update` in `increase_docs` (`api/db/services/connector_service.py`
   ~515-521) even when the batch had per-file errors. A refused or failed refresh is then not delivered again until
