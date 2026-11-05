@@ -2372,6 +2372,17 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     only caller is `_purge_document_chunks` (`document_service.py:1597`). Pin base: `test_document_service_purge.py:178`
     (covers the detach's provenance fields), extended to the re-parse path.
   - **Production status:** open (confirmed in fork code by the prod session; fix waits for the operator).
+- **RC-113 (lab VG enumeration review r1 F4, 2026-11-05; fork; pre-existing; code reading, not run):** the
+  visual-graph auto-build loses its trigger in two cases, and nothing replays it, so the graph stays stale.
+  - `_maybe_queue_visual_graph` (`api/db/services/document_service.py` ~1841-1880) returns without recording
+    anything when a build is in flight (`visual_graph_task_id` with progress not in (-1, 1)). Documents that settle
+    during a long build (TCM: 16.5 h) are never built in. The re-sweep in `update_progress` covers enrichment only.
+  - The call (`:1826`) runs only for a successful finisher (`finished and not bad and not cancelled`). A batch whose
+    last document fails queues no build, even when its other documents succeeded.
+  - **Solution direction:** a durable "graph due" flag per dataset (set on every settle that changes the dataset's
+    documents, including a purge under D27). The flag is cleared only by a build that started after it was set; it
+    is re-checked when a build ends. Pin: a document settling during an in-flight build leads to a second build.
+  - **Production status:** open.
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
