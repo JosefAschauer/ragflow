@@ -344,6 +344,11 @@ Remaining risk after r5. Regressions if v6 is wrong: the rules above, unreviewed
 linked into a dataset the request did not lock, while a file delete runs, can still be refused after the request
 made progress (it needs a concurrent link). The §4 runtime items and the pre-existing gaps are unchanged.
 
+**Review r6 (`review_vg_design_r6.md`): NEEDS FIXES, 2 Medium and 7 Low; not folded.** The main agent re-checked
+findings 1 and 2 (`file_delete.go:108-110`, `lease.go:38`, `validate/route.go:57`). This is the third failed
+fix-review cycle on the purge-lock rule (r4, r5, r6), so the design stops here for an operator decision on the
+approach (handover R67 status).
+
 ### Operator answers to §5 (2026-11-05)
 
 1. No manual control surface in this slice; it can come later.
