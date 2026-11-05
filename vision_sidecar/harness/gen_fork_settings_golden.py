@@ -494,7 +494,13 @@ def extract():
         raise SystemExit("document PATCH: the reparse decision no longer follows the parser_config merge")
     expect(document_api, precondition[2], "if reparse_needed and (error := reparse_blocked(doc)):\n    return error",
            "document PATCH reparse precondition")
-    writes = route.body[index + 4:write_index]
+    # RC-59 (fork inv-219): the stop-additive check after the precondition is cut (CUTS below).
+    cut("update_document (route)", document_api, route.body[index + 4],
+        "if reparse_needed and not DocumentService.stop_additive_runs_for_reparse(doc):\n"
+        "    return get_error_data_result(message=\"Could not stop the document's enrichment run; retry.\")",
+        "the lab's parse, purge, marker pass and enrichment share the forkrun_<doc> lease, so a reset PATCH during an "
+        "enrichment run is refused busy (GuardForkDocuments) instead of stopping the run (r36 decision O7)")
+    writes = route.body[index + 5:write_index]
     if [if_test(document_api, n) for n in writes] != ['"meta_fields" in req', '"name" in req and req["name"] != doc.name']:
         raise SystemExit("document PATCH: the meta_fields and rename writes no longer stand between the precondition "
                          "and the config write")
@@ -506,16 +512,18 @@ def extract():
          "update_document_parser_config_block(update_doc_req, req, doc)", flags + [route.body[index]],
          "return (parser_config_ocr_override_changed, parser_config_template_group_changed, "
          "parser_config_remove_keys, old_parser_config)")
+    # The precondition answers its refusal or, when it passes, the route's reparse_needed (a bool), which the
+    # config write reads (inv-224, RC-67: no enrichment backfill on a PATCH that resets the document).
     wrap("update_document reparse precondition", document_api,
          "update_document_reparse_precondition(req, update_doc_req, doc, parser_config_template_group_changed, "
-         "parser_config_ocr_override_changed)", precondition, "return None")
+         "parser_config_ocr_override_changed)", precondition, "return reparse_needed")
     wrap("update_document parser_config write", document_api,
-         "update_document_parser_config_write(update_doc_req, req, doc, parser_config_remove_keys, old_parser_config)",
-         [route.body[write_index]], "return None")
+         "update_document_parser_config_write(update_doc_req, req, doc, parser_config_remove_keys, old_parser_config, "
+         "reparse_needed)", [route.body[write_index]], "return None")
     wrap("update_document reparse block", document_api,
          "update_document_reparse_block(req, update_doc_req, doc, tenant_id, parser_config_template_group_changed, "
          "parser_config_ocr_override_changed)", [reparse_block], "return None")
-    CUTS["update_document (route)"] = [
+    CUTS["update_document (route)"][:0] = [
         {"statement": "UpdateDocumentReq validation, ownership, null-name check, the `parser_id` file-type check, "
                       "meta_fields, rename write, enabled, response",
          "reason": "validator worker (F-b) and Go route (F-e); validate_document_update_fields, the config merge, "
@@ -891,8 +899,8 @@ def call_document_patch(stored, doc, req, reset_refuses=False):
             ocr_changed, group_changed, remove_keys, old = NS["update_document_parser_config_block"](validated, body,
                                                                                                      row)
             returned = NS["update_document_reparse_precondition"](body, validated, row, group_changed, ocr_changed)
-            if returned is None:
-                NS["update_document_parser_config_write"](validated, body, row, remove_keys, old)
+            if isinstance(returned, bool):
+                NS["update_document_parser_config_write"](validated, body, row, remove_keys, old, returned)
                 returned = NS["update_document_reparse_block"](body, validated, row, "<tenant>", group_changed,
                                                                ocr_changed)
     return {"return": returned, "ocr_override_changed": ocr_changed, "template_group_changed": group_changed,
@@ -1912,6 +1920,14 @@ def build():
                {"parser_config_reset_keys": ["artifact_enrichment_enabled"]})
     patch_case(h, "pipeline_id set", snap, {"pipeline_id": "p1", "chunk_method": "naive"})
     patch_case(h, "pipeline_id empty clears", snap, {"pipeline_id": ""}, doc={"parser_id": "naive", "pipeline_id": "p1"})
+    # inv-224 (RC-67, r36): a config change on a PATCH that resets queues no enrichment backfill.
+    patch_case(h, "pipeline_id with a config change: no backfill trigger", enriched,
+               {"pipeline_id": "p1", "parser_config": {"artifact_enrichment_enabled": False}})
+    patch_case(h, "same chunk_method on a pipeline document with a config change: no backfill trigger", enriched,
+               {"chunk_method": "naive", "parser_config": {"artifact_enrichment_enabled": False}},
+               doc={"parser_id": "naive", "pipeline_id": "p1"})
+    patch_case(h, "enrichment config change without a reset: backfill trigger", enriched,
+               {"parser_config": {"artifact_enrichment_enabled": False}})
     patch_case(h, "pipeline_id with a config change, reset refuses", snap,
                {"pipeline_id": "p1", "parser_config": {"chunk_token_num": 256}}, reset_refuses=True)
     patch_case(h, "chunk_method only, same method", dict(copy.deepcopy(snap), layout_recognize="Docling",

@@ -402,10 +402,37 @@ func PlanDocumentPatch(body map[string]any, doc DocumentRow, stored map[string]a
 	if err != nil || plan.Refusal != nil {
 		return plan, err
 	}
+	plan.dropEnrichmentTriggerOnReset()
 	if plan.Config, err = plan.configAfterWrites(stored); err != nil {
 		return nil, err
 	}
 	return plan, nil
+}
+
+// dropEnrichmentTriggerOnReset removes the enrichment backfill trigger from a
+// plan that resets the document (inv-224, RC-67: the fork's `if not
+// reparse_needed`): the reset wipes the chunks the backfill would enrich, and
+// the next parse enriches instead. The fork's reparse_needed holds exactly when
+// this plan carries a StepReset (pipeline_id, a method change, the same method
+// on a pipeline document, a template-group or OCR-override change).
+func (p *DocumentPlan) dropEnrichmentTriggerOnReset() {
+	reset := false
+	for _, s := range p.Steps {
+		if s.Kind == StepReset {
+			reset = true
+			break
+		}
+	}
+	if !reset {
+		return
+	}
+	kept := p.Steps[:0]
+	for _, s := range p.Steps {
+		if s.Kind != StepEnrichmentTrigger {
+			kept = append(kept, s)
+		}
+	}
+	p.Steps = kept
 }
 
 // configAfterWrites folds the plan's config writes, in their order, over a

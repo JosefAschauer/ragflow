@@ -106,6 +106,10 @@
     {
      "reason": "the prior-parse check (document run state and its tasks): recorded, its refusal a fixture",
      "statement": "reparse_blocked(doc)"
+    },
+    {
+     "reason": "the lab's parse, purge, marker pass and enrichment share the forkrun_<doc> lease, so a reset PATCH during an enrichment run is refused busy (GuardForkDocuments) instead of stopping the run (r36 decision O7)",
+     "statement": "if reparse_needed and not DocumentService.stop_additive_runs_for_reparse(doc):\n    return get_error_data_result(message=\"Could not stop the document's enrichment run; retry.\")"
     }
    ],
    "update_metadata_config write": [
@@ -163,32 +167,32 @@
    "DocumentService._ENRICHMENT_CONFIG_KEYS": {
     "file": "api/db/services/document_service.py",
     "lines": [
-     1855,
-     1855
+     1976,
+     1976
     ],
     "sha256": "9b9b4dd630416ea7a4596ae73cabc7b1cb1d0fb2bd5fe72f53a3d4d688051929"
    },
    "DocumentService.apply_enrichment_override_reset": {
     "file": "api/db/services/document_service.py",
     "lines": [
-     1858,
-     1871
+     1979,
+     1992
     ],
     "sha256": "7074cc8cff4e3b7bc95cf566f3facd94a110c51cf294354c6e46a66e4c85361b"
    },
    "DocumentService.trigger_enrichment_backfill_on_config_change": {
     "file": "api/db/services/document_service.py",
     "lines": [
-     1874,
-     1901
+     1995,
+     2022
     ],
     "sha256": "d1fa5e8548757290c74cc88f48ba354ccdd5f09912c1eb0a964d7d7cdc7c8ba3"
    },
    "DocumentService.update_parser_config (pure part)": {
     "file": "api/db/services/document_service.py",
     "lines": [
-     1427,
-     1451
+     1430,
+     1454
     ],
     "sha256": "af23fae0cfabefced566f9cece2009d6ae519be327c4dca9f13951fb065d421e"
    },
@@ -299,8 +303,8 @@
    "_compilation_template_group_id_changed": {
     "file": "api/apps/restful_apis/document_api.py",
     "lines": [
-     136,
-     141
+     135,
+     140
     ],
     "sha256": "cf8fdb1eb285741daffbf6bfbc24a0718028e2503087bc8c9919a9a94bcaa05b"
    },
@@ -363,16 +367,16 @@
    "_normalize_legacy_raptor_config": {
     "file": "api/apps/restful_apis/document_api.py",
     "lines": [
-     107,
-     133
+     106,
+     132
     ],
     "sha256": "c13a59c2b086ae4095f1f7f8d536c30ee2a317fc6f9c9759fcbe810fe396215f"
    },
    "_normalize_parser_config_compilation_template_group_ids": {
     "file": "api/apps/restful_apis/document_api.py",
     "lines": [
-     144,
-     158
+     143,
+     157
     ],
     "sha256": "b3aeaa432afc36ccbb690ac21068d89264b985246256ed820b8f37f64695b929"
    },
@@ -395,8 +399,8 @@
    "_run_sync apply_kb block": {
     "file": "api/apps/restful_apis/document_api.py",
     "lines": [
-     1664,
-     1671
+     1675,
+     1682
     ],
     "sha256": "3a95b9f5ca1945410dae3d8b5f8bad00570e4d28caca9f8dc33a186d239dde1f"
    },
@@ -427,8 +431,8 @@
    "flatten_document_parser_config_ext": {
     "file": "api/apps/services/document_api_service.py",
     "lines": [
-     31,
-     39
+     32,
+     40
     ],
     "sha256": "c0df116174691fa17ea5e0d6a556ccc4b787bc8d0e82b62fa8ee6aaa6c6bebc9"
    },
@@ -443,8 +447,8 @@
    "merge_document_parser_config": {
     "file": "api/apps/services/document_api_service.py",
     "lines": [
-     42,
-     50
+     43,
+     51
     ],
     "sha256": "130f71fd657d8c0a6dd8fef87388e61f238bd82ae36788d5fe193b72ade078e9"
    },
@@ -491,8 +495,8 @@
    "update_chunk_method": {
     "file": "api/apps/services/document_api_service.py",
     "lines": [
-     89,
-     123
+     90,
+     124
     ],
     "sha256": "bded8c5c6d5e271acd0a1721b6d8be2c628c1135b66e307960e8ff1bb49b8eeb"
    },
@@ -539,40 +543,40 @@
    "update_document parser_config block": {
     "file": "api/apps/restful_apis/document_api.py",
     "lines": [
-     316,
-     344
+     315,
+     343
     ],
     "sha256": "f622249bc1cb668947cc60e7890b312576d2d16782ef409f2c1d2306367b80c3"
    },
    "update_document parser_config write": {
     "file": "api/apps/restful_apis/document_api.py",
     "lines": [
-     373,
-     378
+     376,
+     385
     ],
-    "sha256": "b063e99c84e25981645b22e3b0d3b4c69450606b9ef6041be782e3bcad279e33"
+    "sha256": "f6d08a26c41dd97de7191a8b57231ab100c895466023a9c535408d83823b4d3a"
    },
    "update_document reparse block": {
     "file": "api/apps/restful_apis/document_api.py",
     "lines": [
-     382,
-     397
+     389,
+     404
     ],
     "sha256": "1e8093cee2933a7659205e1ecb474bdf6f4e6fb1f019db081466f1886f8f9bf8"
    },
    "update_document reparse precondition": {
     "file": "api/apps/restful_apis/document_api.py",
     "lines": [
-     346,
-     354
+     345,
+     353
     ],
     "sha256": "c8de92a87618cca5975aa753bca911bfa093d1108c11b369ae8efdb3de7d00a9"
    },
    "update_metadata_config write": {
     "file": "api/apps/restful_apis/document_api.py",
     "lines": [
-     1385,
-     1390
+     1392,
+     1397
     ],
     "sha256": "f2037442d4bf0cc5ab72e77e147311ad5f26906405475833f8962f4af066df0b"
    },
@@ -595,8 +599,8 @@
    "validate_document_update_fields": {
     "file": "api/apps/services/document_api_service.py",
     "lines": [
-     259,
-     293
+     260,
+     294
     ],
     "sha256": "fa1ba6dc137d52662fa128676f7449fd31c99fa0d5ecb0c5037331580a45f767"
    },
@@ -634,22 +638,22 @@
    }
   },
   "generator": "vision_sidecar/harness/gen_fork_settings_golden.py",
-  "manifest_source_head": "9b5b74784ebd67120e334e28a7da811f63ff8c49",
+  "manifest_source_head": "22bb643314478d4399b6a19b410c611ae38dfbf5",
   "parser_ids": "every input uses the fork's parser ids (naive, not general); see the get_parser_config `general` case",
   "reset_refusal_fixture": {
    "code": 102,
    "message": "<reset_document_for_reparse refused (fixture)>"
   },
   "sources": {
-   "api/apps/restful_apis/document_api.py": "44f282227df7ed3771e2a7c233793b45115359abd774ea408c1599213f3ddf67",
-   "api/apps/services/dataset_api_service.py": "6d75c060a9f7e6f85e7235b13c4e658e7cc2515ab0513440c6888204180425bc",
-   "api/apps/services/document_api_service.py": "e3f239ceb7ad06e01851665e14b78ba78cd697496245dc3bc64c21c6e5bab690",
+   "api/apps/restful_apis/document_api.py": "3f7b987ad78aa7404fd51765e909b24938ed853c66272a140e975ddab31bd9aa",
+   "api/apps/services/dataset_api_service.py": "1ed9258bdd7a118eaf991a2d8eb05c355e046f64406e1b5bc300ad17cb9f8ff2",
+   "api/apps/services/document_api_service.py": "bfcc7a6b5966b57744331d3dd87efacfad125424d23a8ffa51e19c61d70994f4",
    "api/constants.py": "29e619aca479ccee64a5f921acd236991377afeb9808041a368c6f0be1ce5ad6",
-   "api/db/__init__.py": "1f4ad1d2d37cfb2c4e9546e4475227216cd84df69973cf9a0d2ba790d01fd8a1",
-   "api/db/services/document_service.py": "b54ac8d6992cd8ba46a972cbec7929852d993c7de0ed92112895b46389757bb6",
+   "api/db/__init__.py": "10e7c59da39f7ac902221e371d9f043b68649966226b4c3ec0013dd7a178b9e6",
+   "api/db/services/document_service.py": "d91a15035d06a74f06febbeb6036b58d6bf286473858095d8346e8ba2bb2aa88",
    "api/utils/api_utils.py": "502ac55e418f768658c16c8b0a05bff470a4a12531410bfc8c3f324e1b91a9a2",
    "api/utils/validation_utils.py": "42a9ed1e09e5f38bc7b6bdf15c92897475477f4acd103f4db4c407dd608448aa",
-   "common/constants.py": "fabe6affbf23d95b173245590e3e9388fb7e4319234240b2c687ce48bf9d8a87",
+   "common/constants.py": "d43247c8ceed76b8fcc0ab64d37402c276ea3bbe5bbbebc982508de34f3437b8",
    "common/metadata_utils.py": "da4423920aab2d8b1950af8ac5c14e15bbe6a3e35c0718e9cbcc832d6741f322",
    "rag/graphrag/config.py": "b7d5fb05bfa9cc06e500967ec3639b0b5d40be74a9b325ed393a3844d7352a20",
    "rag/svr/task_executor_refactor/chunk_post_processor.py": "8dbf775b7fd25f3f1a0a5e094c27702bb84df96f264e4f6080ad7294bc893cf0",
@@ -32445,9 +32449,6 @@
         "call": "DocumentService.update_parser_config"
        },
        {
-        "call": "DocumentService.trigger_enrichment_backfill_on_config_change"
-       },
-       {
         "call": "reset_document_for_reparse"
        }
       ],
@@ -32670,9 +32671,6 @@
        },
        {
         "call": "DocumentService.update_parser_config"
-       },
-       {
-        "call": "DocumentService.trigger_enrichment_backfill_on_config_change"
        },
        {
         "call": "reset_document_for_reparse",
@@ -33553,9 +33551,6 @@
         "call": "DocumentService.update_parser_config"
        },
        {
-        "call": "DocumentService.trigger_enrichment_backfill_on_config_change"
-       },
-       {
         "call": "reset_document_for_reparse"
        }
       ],
@@ -33873,9 +33868,6 @@
        },
        {
         "call": "DocumentService.update_parser_config"
-       },
-       {
-        "call": "DocumentService.trigger_enrichment_backfill_on_config_change"
        },
        {
         "call": "reset_document_for_reparse"
@@ -34205,9 +34197,6 @@
         "call": "DocumentService.update_parser_config"
        },
        {
-        "call": "DocumentService.trigger_enrichment_backfill_on_config_change"
-       },
-       {
         "call": "reset_document_for_reparse"
        }
       ],
@@ -34370,9 +34359,6 @@
         "call": "DocumentService.update_parser_config"
        },
        {
-        "call": "DocumentService.trigger_enrichment_backfill_on_config_change"
-       },
-       {
         "call": "reset_document_for_reparse"
        }
       ],
@@ -34527,9 +34513,6 @@
        },
        {
         "call": "DocumentService.update_parser_config"
-       },
-       {
-        "call": "DocumentService.trigger_enrichment_backfill_on_config_change"
        },
        {
         "call": "reset_document_for_reparse"
@@ -34690,9 +34673,6 @@
        },
        {
         "call": "DocumentService.update_parser_config"
-       },
-       {
-        "call": "DocumentService.trigger_enrichment_backfill_on_config_change"
        },
        {
         "call": "reset_document_for_reparse",
@@ -35009,9 +34989,6 @@
         "call": "DocumentService.update_parser_config"
        },
        {
-        "call": "DocumentService.trigger_enrichment_backfill_on_config_change"
-       },
-       {
         "call": "reset_document_for_reparse"
        }
       ],
@@ -35164,9 +35141,6 @@
        },
        {
         "call": "DocumentService.update_parser_config"
-       },
-       {
-        "call": "DocumentService.trigger_enrichment_backfill_on_config_change"
        },
        {
         "call": "reset_document_for_reparse"
@@ -35488,9 +35462,6 @@
         "call": "DocumentService.update_parser_config"
        },
        {
-        "call": "DocumentService.trigger_enrichment_backfill_on_config_change"
-       },
-       {
         "call": "reset_document_for_reparse"
        }
       ],
@@ -35645,9 +35616,6 @@
        },
        {
         "call": "DocumentService.update_parser_config"
-       },
-       {
-        "call": "DocumentService.trigger_enrichment_backfill_on_config_change"
        },
        {
         "call": "reset_document_for_reparse"
@@ -36735,6 +36703,491 @@
       "ocr_override_changed": false,
       "return": null,
       "stored_after": {
+       "auto_keywords": 0,
+       "auto_questions": 0,
+       "children_delimiter": "",
+       "chunk_token_num": 512,
+       "delimiter": "\n",
+       "enable_vision_rag": false,
+       "graphrag": {
+        "batch_chunk_token_size": 4096,
+        "build_subgraph_min_timeout_seconds": 600,
+        "build_subgraph_timeout_per_chunk_seconds": 300,
+        "community_timeout_seconds": 1800,
+        "entity_types": [
+         "organization",
+         "person",
+         "geo",
+         "event",
+         "category"
+        ],
+        "lock_acquire_timeout_seconds": 600,
+        "merge_timeout_seconds": 180,
+        "method": "light",
+        "resolution_timeout_seconds": 1800,
+        "retry_attempts": 2,
+        "retry_backoff_max_seconds": 60.0,
+        "retry_backoff_seconds": 2.0,
+        "use_graphrag": true
+       },
+       "html4excel": false,
+       "image_context_size": 0,
+       "layout_recognize": "DeepDOC",
+       "llm_id": "chat-model@inst@Provider",
+       "parent_child": {
+        "children_delimiter": "\n",
+        "use_parent_child": false
+       },
+       "raptor": {
+        "clustering_ratio": 0.5,
+        "clustering_threshold": 0.1,
+        "max_cluster": 64,
+        "max_token": 256,
+        "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+        "random_seed": 0,
+        "use_raptor": true
+       },
+       "table_context_size": 0,
+       "tenant_vision_retrieval_id": null,
+       "topn_tags": 3,
+       "vision_answer_expansion": false,
+       "vision_batch_size": 8,
+       "vision_candidate_k": 128,
+       "vision_page_dpi": 144,
+       "vision_retrieval_id": null,
+       "vision_rrf_k": 60,
+       "vision_rrf_weights": "0.25,0.10,0.65",
+       "vision_sparse_mode": "sentence_transformers",
+       "vision_sparse_model_id": "naver/splade-v3-distilbert",
+       "vision_sparse_topk": 24,
+       "vision_topk": 20
+      },
+      "template_group_changed": false
+     }
+    },
+    {
+     "input": {
+      "doc": {
+       "parser_id": "naive"
+      },
+      "req": {
+       "parser_config": {
+        "artifact_enrichment_enabled": false
+       },
+       "pipeline_id": "p1"
+      },
+      "reset_refuses": false,
+      "stored": {
+       "artifact_enrichment_enabled": true,
+       "artifact_enrichment_vlm_model": "vlm-model@inst@Provider",
+       "artifact_heading_prefix_enabled": true,
+       "auto_keywords": 0,
+       "auto_questions": 0,
+       "children_delimiter": "",
+       "chunk_token_num": 512,
+       "delimiter": "\n",
+       "enable_vision_rag": false,
+       "graphrag": {
+        "batch_chunk_token_size": 4096,
+        "build_subgraph_min_timeout_seconds": 600,
+        "build_subgraph_timeout_per_chunk_seconds": 300,
+        "community_timeout_seconds": 1800,
+        "entity_types": [
+         "organization",
+         "person",
+         "geo",
+         "event",
+         "category"
+        ],
+        "lock_acquire_timeout_seconds": 600,
+        "merge_timeout_seconds": 180,
+        "method": "light",
+        "resolution_timeout_seconds": 1800,
+        "retry_attempts": 2,
+        "retry_backoff_max_seconds": 60.0,
+        "retry_backoff_seconds": 2.0,
+        "use_graphrag": true
+       },
+       "html4excel": false,
+       "image_context_size": 0,
+       "layout_recognize": "DeepDOC",
+       "llm_id": "chat-model@inst@Provider",
+       "parent_child": {
+        "children_delimiter": "\n",
+        "use_parent_child": false
+       },
+       "raptor": {
+        "clustering_ratio": 0.5,
+        "clustering_threshold": 0.1,
+        "max_cluster": 64,
+        "max_token": 256,
+        "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+        "random_seed": 0,
+        "use_raptor": true
+       },
+       "table_context_size": 0,
+       "tenant_vision_retrieval_id": null,
+       "topn_tags": 3,
+       "vision_answer_expansion": false,
+       "vision_batch_size": 8,
+       "vision_candidate_k": 128,
+       "vision_page_dpi": 144,
+       "vision_retrieval_id": null,
+       "vision_rrf_k": 60,
+       "vision_rrf_weights": "0.25,0.10,0.65",
+       "vision_sparse_mode": "sentence_transformers",
+       "vision_sparse_model_id": "naver/splade-v3-distilbert",
+       "vision_sparse_topk": 24,
+       "vision_topk": 20
+      }
+     },
+     "name": "pipeline_id with a config change: no backfill trigger",
+     "output": {
+      "calls": [
+       {
+        "call": "reparse_blocked"
+       },
+       {
+        "call": "DocumentService.update_parser_config"
+       },
+       {
+        "call": "reset_document_for_reparse",
+        "pipeline_id": "p1"
+       }
+      ],
+      "ocr_override_changed": false,
+      "return": null,
+      "stored_after": {
+       "artifact_enrichment_enabled": false,
+       "artifact_enrichment_vlm_model": "vlm-model@inst@Provider",
+       "artifact_heading_prefix_enabled": true,
+       "auto_keywords": 0,
+       "auto_questions": 0,
+       "children_delimiter": "",
+       "chunk_token_num": 512,
+       "delimiter": "\n",
+       "enable_vision_rag": false,
+       "graphrag": {
+        "batch_chunk_token_size": 4096,
+        "build_subgraph_min_timeout_seconds": 600,
+        "build_subgraph_timeout_per_chunk_seconds": 300,
+        "community_timeout_seconds": 1800,
+        "entity_types": [
+         "organization",
+         "person",
+         "geo",
+         "event",
+         "category"
+        ],
+        "lock_acquire_timeout_seconds": 600,
+        "merge_timeout_seconds": 180,
+        "method": "light",
+        "resolution_timeout_seconds": 1800,
+        "retry_attempts": 2,
+        "retry_backoff_max_seconds": 60.0,
+        "retry_backoff_seconds": 2.0,
+        "use_graphrag": true
+       },
+       "html4excel": false,
+       "image_context_size": 0,
+       "layout_recognize": "DeepDOC",
+       "llm_id": "chat-model@inst@Provider",
+       "parent_child": {
+        "children_delimiter": "\n",
+        "use_parent_child": false
+       },
+       "raptor": {
+        "clustering_ratio": 0.5,
+        "clustering_threshold": 0.1,
+        "max_cluster": 64,
+        "max_token": 256,
+        "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+        "random_seed": 0,
+        "use_raptor": true
+       },
+       "table_context_size": 0,
+       "tenant_vision_retrieval_id": null,
+       "topn_tags": 3,
+       "vision_answer_expansion": false,
+       "vision_batch_size": 8,
+       "vision_candidate_k": 128,
+       "vision_page_dpi": 144,
+       "vision_retrieval_id": null,
+       "vision_rrf_k": 60,
+       "vision_rrf_weights": "0.25,0.10,0.65",
+       "vision_sparse_mode": "sentence_transformers",
+       "vision_sparse_model_id": "naver/splade-v3-distilbert",
+       "vision_sparse_topk": 24,
+       "vision_topk": 20
+      },
+      "template_group_changed": false
+     }
+    },
+    {
+     "input": {
+      "doc": {
+       "parser_id": "naive",
+       "pipeline_id": "p1"
+      },
+      "req": {
+       "chunk_method": "naive",
+       "parser_config": {
+        "artifact_enrichment_enabled": false
+       }
+      },
+      "reset_refuses": false,
+      "stored": {
+       "artifact_enrichment_enabled": true,
+       "artifact_enrichment_vlm_model": "vlm-model@inst@Provider",
+       "artifact_heading_prefix_enabled": true,
+       "auto_keywords": 0,
+       "auto_questions": 0,
+       "children_delimiter": "",
+       "chunk_token_num": 512,
+       "delimiter": "\n",
+       "enable_vision_rag": false,
+       "graphrag": {
+        "batch_chunk_token_size": 4096,
+        "build_subgraph_min_timeout_seconds": 600,
+        "build_subgraph_timeout_per_chunk_seconds": 300,
+        "community_timeout_seconds": 1800,
+        "entity_types": [
+         "organization",
+         "person",
+         "geo",
+         "event",
+         "category"
+        ],
+        "lock_acquire_timeout_seconds": 600,
+        "merge_timeout_seconds": 180,
+        "method": "light",
+        "resolution_timeout_seconds": 1800,
+        "retry_attempts": 2,
+        "retry_backoff_max_seconds": 60.0,
+        "retry_backoff_seconds": 2.0,
+        "use_graphrag": true
+       },
+       "html4excel": false,
+       "image_context_size": 0,
+       "layout_recognize": "DeepDOC",
+       "llm_id": "chat-model@inst@Provider",
+       "parent_child": {
+        "children_delimiter": "\n",
+        "use_parent_child": false
+       },
+       "raptor": {
+        "clustering_ratio": 0.5,
+        "clustering_threshold": 0.1,
+        "max_cluster": 64,
+        "max_token": 256,
+        "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+        "random_seed": 0,
+        "use_raptor": true
+       },
+       "table_context_size": 0,
+       "tenant_vision_retrieval_id": null,
+       "topn_tags": 3,
+       "vision_answer_expansion": false,
+       "vision_batch_size": 8,
+       "vision_candidate_k": 128,
+       "vision_page_dpi": 144,
+       "vision_retrieval_id": null,
+       "vision_rrf_k": 60,
+       "vision_rrf_weights": "0.25,0.10,0.65",
+       "vision_sparse_mode": "sentence_transformers",
+       "vision_sparse_model_id": "naver/splade-v3-distilbert",
+       "vision_sparse_topk": 24,
+       "vision_topk": 20
+      }
+     },
+     "name": "same chunk_method on a pipeline document with a config change: no backfill trigger",
+     "output": {
+      "calls": [
+       {
+        "call": "reparse_blocked"
+       },
+       {
+        "call": "DocumentService.update_parser_config"
+       },
+       {
+        "call": "reset_document_for_reparse",
+        "pipeline_id": ""
+       }
+      ],
+      "ocr_override_changed": false,
+      "return": null,
+      "stored_after": {
+       "artifact_enrichment_enabled": false,
+       "artifact_enrichment_vlm_model": "vlm-model@inst@Provider",
+       "artifact_heading_prefix_enabled": true,
+       "auto_keywords": 0,
+       "auto_questions": 0,
+       "children_delimiter": "",
+       "chunk_token_num": 512,
+       "delimiter": "\n",
+       "enable_vision_rag": false,
+       "graphrag": {
+        "batch_chunk_token_size": 4096,
+        "build_subgraph_min_timeout_seconds": 600,
+        "build_subgraph_timeout_per_chunk_seconds": 300,
+        "community_timeout_seconds": 1800,
+        "entity_types": [
+         "organization",
+         "person",
+         "geo",
+         "event",
+         "category"
+        ],
+        "lock_acquire_timeout_seconds": 600,
+        "merge_timeout_seconds": 180,
+        "method": "light",
+        "resolution_timeout_seconds": 1800,
+        "retry_attempts": 2,
+        "retry_backoff_max_seconds": 60.0,
+        "retry_backoff_seconds": 2.0,
+        "use_graphrag": true
+       },
+       "html4excel": false,
+       "image_context_size": 0,
+       "layout_recognize": "DeepDOC",
+       "llm_id": "chat-model@inst@Provider",
+       "parent_child": {
+        "children_delimiter": "\n",
+        "use_parent_child": false
+       },
+       "raptor": {
+        "clustering_ratio": 0.5,
+        "clustering_threshold": 0.1,
+        "max_cluster": 64,
+        "max_token": 256,
+        "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+        "random_seed": 0,
+        "use_raptor": true
+       },
+       "table_context_size": 0,
+       "tenant_vision_retrieval_id": null,
+       "topn_tags": 3,
+       "vision_answer_expansion": false,
+       "vision_batch_size": 8,
+       "vision_candidate_k": 128,
+       "vision_page_dpi": 144,
+       "vision_retrieval_id": null,
+       "vision_rrf_k": 60,
+       "vision_rrf_weights": "0.25,0.10,0.65",
+       "vision_sparse_mode": "sentence_transformers",
+       "vision_sparse_model_id": "naver/splade-v3-distilbert",
+       "vision_sparse_topk": 24,
+       "vision_topk": 20
+      },
+      "template_group_changed": false
+     }
+    },
+    {
+     "input": {
+      "doc": {
+       "parser_id": "naive"
+      },
+      "req": {
+       "parser_config": {
+        "artifact_enrichment_enabled": false
+       }
+      },
+      "reset_refuses": false,
+      "stored": {
+       "artifact_enrichment_enabled": true,
+       "artifact_enrichment_vlm_model": "vlm-model@inst@Provider",
+       "artifact_heading_prefix_enabled": true,
+       "auto_keywords": 0,
+       "auto_questions": 0,
+       "children_delimiter": "",
+       "chunk_token_num": 512,
+       "delimiter": "\n",
+       "enable_vision_rag": false,
+       "graphrag": {
+        "batch_chunk_token_size": 4096,
+        "build_subgraph_min_timeout_seconds": 600,
+        "build_subgraph_timeout_per_chunk_seconds": 300,
+        "community_timeout_seconds": 1800,
+        "entity_types": [
+         "organization",
+         "person",
+         "geo",
+         "event",
+         "category"
+        ],
+        "lock_acquire_timeout_seconds": 600,
+        "merge_timeout_seconds": 180,
+        "method": "light",
+        "resolution_timeout_seconds": 1800,
+        "retry_attempts": 2,
+        "retry_backoff_max_seconds": 60.0,
+        "retry_backoff_seconds": 2.0,
+        "use_graphrag": true
+       },
+       "html4excel": false,
+       "image_context_size": 0,
+       "layout_recognize": "DeepDOC",
+       "llm_id": "chat-model@inst@Provider",
+       "parent_child": {
+        "children_delimiter": "\n",
+        "use_parent_child": false
+       },
+       "raptor": {
+        "clustering_ratio": 0.5,
+        "clustering_threshold": 0.1,
+        "max_cluster": 64,
+        "max_token": 256,
+        "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+        "random_seed": 0,
+        "use_raptor": true
+       },
+       "table_context_size": 0,
+       "tenant_vision_retrieval_id": null,
+       "topn_tags": 3,
+       "vision_answer_expansion": false,
+       "vision_batch_size": 8,
+       "vision_candidate_k": 128,
+       "vision_page_dpi": 144,
+       "vision_retrieval_id": null,
+       "vision_rrf_k": 60,
+       "vision_rrf_weights": "0.25,0.10,0.65",
+       "vision_sparse_mode": "sentence_transformers",
+       "vision_sparse_model_id": "naver/splade-v3-distilbert",
+       "vision_sparse_topk": 24,
+       "vision_topk": 20
+      }
+     },
+     "name": "enrichment config change without a reset: backfill trigger",
+     "output": {
+      "calls": [
+       {
+        "call": "DocumentService.update_parser_config"
+       },
+       {
+        "call": "DocumentService.trigger_enrichment_backfill_on_config_change"
+       },
+       {
+        "call": "DocumentService.get_by_id"
+       },
+       {
+        "call": "DocumentService._maybe_queue_artifact_enrichment",
+        "doc_row": {
+         "id": "<doc>",
+         "priority": 0
+        },
+        "enrichment_config": {
+         "artifact_enrichment_enabled": false,
+         "artifact_enrichment_vlm_model": "vlm-model@inst@Provider",
+         "artifact_heading_prefix_enabled": true
+        }
+       }
+      ],
+      "ocr_override_changed": false,
+      "return": null,
+      "stored_after": {
+       "artifact_enrichment_enabled": false,
+       "artifact_enrichment_vlm_model": "vlm-model@inst@Provider",
+       "artifact_heading_prefix_enabled": true,
        "auto_keywords": 0,
        "auto_questions": 0,
        "children_delimiter": "",
@@ -44086,9 +44539,6 @@
         "call": "DocumentService.update_parser_config"
        },
        {
-        "call": "DocumentService.trigger_enrichment_backfill_on_config_change"
-       },
-       {
         "call": "reset_document_for_reparse"
        }
       ],
@@ -46616,9 +47066,6 @@
         "call": "DocumentService.update_parser_config"
        },
        {
-        "call": "DocumentService.trigger_enrichment_backfill_on_config_change"
-       },
-       {
         "call": "reset_document_for_reparse"
        }
       ],
@@ -47812,9 +48259,6 @@
         "call": "DocumentService.update_parser_config"
        },
        {
-        "call": "DocumentService.trigger_enrichment_backfill_on_config_change"
-       },
-       {
         "call": "reset_document_for_reparse"
        }
       ],
@@ -48852,9 +49296,6 @@
         "call": "DocumentService.update_parser_config"
        },
        {
-        "call": "DocumentService.trigger_enrichment_backfill_on_config_change"
-       },
-       {
         "call": "reset_document_for_reparse"
        }
       ],
@@ -49182,9 +49623,6 @@
        },
        {
         "call": "DocumentService.update_parser_config"
-       },
-       {
-        "call": "DocumentService.trigger_enrichment_backfill_on_config_change"
        },
        {
         "call": "reset_document_for_reparse"
@@ -49992,9 +50430,6 @@
        },
        {
         "call": "DocumentService.update_parser_config"
-       },
-       {
-        "call": "DocumentService.trigger_enrichment_backfill_on_config_change"
        },
        {
         "call": "reset_document_for_reparse"
@@ -51398,9 +51833,6 @@
        },
        {
         "call": "DocumentService.update_parser_config"
-       },
-       {
-        "call": "DocumentService.trigger_enrichment_backfill_on_config_change"
        },
        {
         "call": "reset_document_for_reparse"

@@ -75,7 +75,7 @@ var portedPieces = map[string]struct{ sha, ports string }{
 	"update_dataset embedding guard + pagerank refusal":            {"40e5ccf3e507eb6d866756bde59d85f4956236ce41d6c73bfb12e817df99e5ef", "service/dataset updateForkDatasetPass (the embedding guard), forkEmbeddingGuard"},
 	"update_dataset vision guard block":                            {"c18b1f05b1c112a481d5513d0a5a32a0fae5083100a0143fbab08def7e4b4884", "PlanVisionGuard"},
 	"update_document parser_config block":                          {"f622249bc1cb668947cc60e7890b312576d2d16782ef409f2c1d2306367b80c3", "PlanDocumentPatch (parser_config block, remove_keys)"},
-	"update_document parser_config write":                          {"b063e99c84e25981645b22e3b0d3b4c69450606b9ef6041be782e3bcad279e33", "PlanDocumentPatch (the StepWriteConfig and StepEnrichmentTrigger steps)"},
+	"update_document parser_config write":                          {"f6d08a26c41dd97de7191a8b57231ab100c895466023a9c535408d83823b4d3a", "PlanDocumentPatch (the StepWriteConfig and StepEnrichmentTrigger steps; no trigger on a reset, inv-224)"},
 	"update_document reparse block":                                {"1e8093cee2933a7659205e1ecb474bdf6f4e6fb1f019db081466f1886f8f9bf8", "PlanDocumentPatch (reparse block), DocumentPlan.Precheck, DocumentPlan.Execute"},
 	"update_document reparse precondition":                         {"c8de92a87618cca5975aa753bca911bfa093d1108c11b369ae8efdb3de7d00a9", "DocumentPlan.Precheck (DocumentEffects.CheckReset)"},
 	"update_metadata_config write":                                 {"f2037442d4bf0cc5ab72e77e147311ad5f26906405475833f8962f4af066df0b", "metadataConfigWrite"},

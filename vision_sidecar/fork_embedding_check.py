@@ -1,8 +1,8 @@
 """The fork's embedding check verdict for the query worker's `embedding_check` frame (F-SET-4 v2, QUERY.md).
 
-A reviewed copy of api/apps/services/dataset_api_service.py `check_embedding` (vendored :1797-2019, fork
-e2261192e): its nested `_to_1d` (:1831-1833), `_cos_sim` (:1835-1842) and `_clean` (:1924-1925), and its body from
-`results, eff_sims = [], []` (:1954) to the end (:2019), unchanged. One structural deviation: the body is a function
+A reviewed copy of api/apps/services/dataset_api_service.py `check_embedding` (vendored :1852-2074, fork
+22bb64331; unchanged since e2261192e): its nested `_to_1d` (:1886-1888), `_cos_sim` (:1890-1897) and `_clean`
+(:1979-1980), and its body from `results, eff_sims = [], []` (:2009) to the end (:2074), unchanged. One structural deviation: the body is a function
 of `(dataset_id, embd_id, emb_mdl, samples)`; Go runs everything before it (access, model resolution, `int(check_num)`
 and the sampler, whose sample dicts it sends) and the worker builds `emb_mdl`. Namespace: `re`, `logging`, `numpy`,
 `RetCode`, nothing else. test_fork_embedding_check.py pins the vendored function's digest and the copy's statements
