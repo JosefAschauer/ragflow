@@ -1,5 +1,9 @@
 # VG follow-up slice: unit plan (2026-11-05)
 
+**r1** (`review_vg_unit_plan_r1.md`, gpt-6.1-sol, NEEDS FIXES, plan text only; D-a accepted): all findings folded and
+checked against the code (F-A5a/b/c re-read at `purge.go:103-129`, `user_delete.go:85,93`,
+`fork_vision_settings.go:166`).
+
 Input: `vg_followup_design.md` v7.1, precedence **§10.1 > §10 > §9 (rows 7-8) > §8 (rows 3, 4, 5, Notes) > §7 > §6 >
 §1-§3**. Handover R68. The plan adds no behaviour; where it has to choose between two readings of the design it says so
 under "Plan decisions", for the review to confirm.
@@ -20,8 +24,8 @@ under "Plan decisions", for the review to confirm.
 
 Anchors (file:line in the worktree):
 - `EnginePurger.PurgeDocument` `forkrun/purge.go:66`. Steps today: inventory read `:69`, image refs `:76-97`, **object
-  removal `:98-102` (first change)**, text delete `:103-107`, vision delete `:108-112`, metadata `:113-121`, success
-  transaction `:125-135` (deletes `task_type IN ('', artifact_enrichment)`). Built at `purge.go:263`,
+  removal `:102-106` (first change)**, text delete `:107-111`, vision delete `:112-116`, metadata `:117-125`, success
+  transaction `:129-137` (task delete `:136`, `task_type IN ('', artifact_enrichment)`). Built at `purge.go:263`,
   `fork_document.go:114` and `admin/user_delete.go:459`, each as `EnginePurger{DB, Engine, Objects}`.
 - Purger callers: `runner.go:298` (`Run`, when `Ledger` has rows, `:293-301`), `purge.go:386` (`Guard.Purge`),
   `fork_document.go:382` (`purgeForkDocument`). `Ledger` filters `task_type = ''` (`store.go:38-41`).
@@ -42,12 +46,12 @@ Anchors (file:line in the worktree):
   `WHERE id = ? AND status IN (… COMPLETED …)` at about `:146-158`; callers `service/ingestion_task_service.go:557`
   (`Remove`) and `:807` (`rollbackCreatedTask`). This is design R2-2's writer.
 - Admin user delete: transaction `user_delete.go:93-95` → `deleteDatabaseRows` `:484`; ingestion-task ids `:576-585`,
-  removal `:686`; `task` deletes `:692` (by id), `:695` (by doc_id). `deleteExternalData` `:226` runs after commit.
+  removal `:686`; `task` deletes `:692` (by id), `:695` (by doc_id). `deleteExternalData` `:226` runs **before** the transaction (call `:85`), deleting engine data per dataset.
 - Dataset delete `service/dataset/crud.go:487`: `cleanupCtx` 5 min `:500`, guard `:506`, `Guard.Purge` `:511`,
   `deleteDatasetEngineData` only when documents exist `:544-546`, `DropDatasetVision` `:552`, transaction `:556`
   (`task` by id `:559`, by doc_id `:571`, knowledgebase row `:598`). It deletes no `ingestion_task` row.
-- Dataset update (fork): `UpdateForkDataset` (`service/dataset/fork_routes.go`) → `updateForkDatasetPass` →
-  `decideForkVision` `:510` → `forksettings.VisionKeysChanged` (`forksettings/dataset.go:194`, key set
+- Dataset update (fork): `UpdateForkDataset` (`service/dataset/fork_routes.go`) → `updateForkDatasetPass` (update transaction `:481`,
+  `UpdateConfig` callback `:501`) → `decideForkVision` (defined `fork_vision_settings.go:166`, called `fork_routes.go:510`) → `forksettings.VisionKeysChanged` (`forksettings/dataset.go:194`, key set
   `visionParserConfigKeys` `parser_config.go:183`). **No `visual_graph_*` key is compared anywhere today.**
   `markDatasetEnrichmentDue` (`fork_vision_settings.go:482`) runs inside the vision step's transaction.
 - `visual_graph_enabled` in Go: read only by `forkquery/route/datasets.go:85`. The refusal is the sidecar's
@@ -72,7 +76,10 @@ Anchors (file:line in the worktree):
   column, and a column needs a `--migrate` with the app stopped. The verdict (`chunk_ids`) already carries
   `{due_revision, purge_token, snapshot_ms, owner}`. Adding `ended` and `built_through_ms` there changes nothing in
   §9 row 8 / §10: arming reads the row and writes it with `WHERE id = ? AND chunk_ids = <read>` (the S6 compare-and-set),
-  so "reads and clears it in the same statement" holds as a compare-and-set. If the review rejects this, U1 adds the
+  so "reads and clears it in the same statement" holds as a compare-and-set. Every writer of the build row (arm, end,
+  shutdown, stale reclaim) changes `chunk_ids` and writes with that compare-and-set. An arm whose count reaches
+  `MaxRetries` writes the counted `retry_count` and `ended: exhausted` in the same compare-and-set and refuses; an arm
+  that finds `ended: exhausted` counts nothing and refuses until new evidence resets the row (r1 F-Q1a). If the review rejects this, U1 adds the
   column and the deploy gains one `--migrate` step.
 - **D-b R2-2's writer is `IngestionTaskDAO.Delete`**, inside its transaction, when the deleted row was COMPLETED and
   its dataset has a fork profile. The design's `dao/ingestion_task.go:139-149` is that delete.
@@ -80,8 +87,9 @@ Anchors (file:line in the worktree):
   `VisionKeysChanged`, over the `visual_graph_*` keys the fork's `parser_config` carries. It writes the marker in the
   update's transaction. It does not join the vision step: a VG-key change takes no tenant settings lock.
 - **D-d The admin user delete stays in one unit (U7)**, the dataset-level row delete (P5) together with the R3-2 marker,
-  because both edit `deleteDatabaseRows`. The implementer checks whether `deleteExternalData` drops the whole tenant
-  collection (then the `vg1` rows go with it) or only the deleted datasets' rows (then it calls U3's wipe per dataset).
+  because both edit `deleteDatabaseRows`. `deleteExternalData` runs before the transaction and deletes each deleted
+  dataset's engine rows by dataset (`DropChunkStore`, review r1), so the `vg1` rows go with them and U7 needs no U3
+  wipe; P5 pins that 0 `vg1` rows remain.
 - **D-e Lease-route wire contract** (fixed here, so U8, U9 and U10 run in parallel). Paths are under the gateway's
   non-Qdrant prefix, as `lease` is for enrichment:
   - `POST vg-lease/acquire`: Go waits for `CollectionLock` within the request context (≤ `IndexBudget`); then the
@@ -118,16 +126,20 @@ another's output.
     attempt retry + 1 when `ended` is empty or `failed`, clears `ended`, resets to 0 on new evidence (a marker revision or
     a completion after the last snapshot), **counts before it checks exhaustion** (§10.1 row 5), and refuses at
     `MaxRetries 3`. Compare-and-set on `chunk_ids` (D-a).
-  - `EndBuild(db, kb, owner, ended, progress)`: the terminal write, owner-guarded. On success it sets
-    `built_through_ms = snapshot_ms` and deletes the marker iff its revision equals the armed `due_revision`.
+  - `EndBuild(tx, kb, owner, ended, progress)`: the terminal write, owner-guarded, in a transaction the caller opens
+    **after** taking the fence lock (U11). **Publication fence:** a `success` is published only if the token still
+    equals the armed `purge_token` and the KB row exists; otherwise it is written as `superseded` (r1 F-Q2d). On a
+    published success it sets `built_through_ms = snapshot_ms` and deletes the marker iff its revision equals the armed
+    `due_revision`.
   - `DeleteDatasetRows(tx, kbIDs)`: both dataset rows.
 - **Input:** design §1, §6 R2-1/R2-3, §7 R3-2/R3-5, §8 row 3, §10 "Kept and amended", §10.1 row 5.
 - **Output:** the functions above, used by U4-U7 and U11.
 - **Failure state:** each function runs in the caller's transaction or in one of its own and returns its error. Nothing
   is written partly. A lost compare-and-set returns a typed `ErrBuildRowChanged`.
-- **Pins:** P6, P21 (all cells: 3 shutdowns ⇒ not exhausted; crash ⇒ +1 once; `contended`/`superseded`/`success` ⇒ no
-  retry; `failed` ⇒ +1 once; the third crash makes the next arm exhausted; new evidence resets), P22's DAO half, the
-  marker-delete-iff-revision cell (P8's DAO half).
+- **Pins:** P6's DAO half (`Due` true for a completion after `built_through_ms` with no marker), P21 (all cells: 3 shutdowns ⇒ not exhausted; crash ⇒ +1 once; `contended`/`superseded`/`success` ⇒ no
+  retry; `failed` ⇒ +1 once; the third crash makes the next arm exhausted; an exhausted arm does not count again; new
+  evidence resets), P22's DAO half, the marker-delete-iff-revision cell (P8's DAO half), P25a's DAO half (token moved
+  ⇒ `EndBuild(success)` writes `superseded`, `built_through_ms` unchanged).
 - **Touches:** a new file in `internal/dao/` and its test. No schema change (D-a).
 
 ### U2 VG Kvrocks keys (`forkrun`)
@@ -182,17 +194,18 @@ another's output.
 - **Input:** §10 (1)-(2), §10.1 rows 1-4 and 6, §6 R2-3, §7 R3-6.
 - **Output:** the new `PurgeDocument`. Callers are unchanged.
 - **Failure state:**
-  - A fence-wait timeout or a bump-pending write error deletes the pending key and returns **before any change**.
+  - A fence-wait timeout, a bump-pending write error, or a failed `BumpPurgeToken` transaction (rolled back) releases
+    the fence, deletes the pending key and returns **before any change**.
   - Any later step's error returns with the purge-open row kept, so U5's sweep re-runs the purge.
   - A detach-mutex timeout is such a later error.
 - **Pins:**
   - Change order: the bump + purge-open commit comes before the first object removal and the first engine delete.
   - P23: the fence wait fails ⇒ objects, rows and ledger unchanged; the vision delete fails after the text delete ⇒ the
     purge-open row stays.
-  - P25b: concurrent detaches of A and B on a shared row (scripted interleaving) ⇒ both owners gone. Mutation check:
-    without the mutex the pin fails.
+  - P2b / P25b: concurrent purges of A and B on a shared row `[A, B]` (scripted interleaving) ⇒ the row is gone and
+    neither owner comes back. Mutation check: without the mutex the pin fails.
   - P25c: the mutex is held past the deadline, with a deadline and with a deadline-free context ⇒ the purge fails and
-    the row stays.
+    the purge-open row stays (the sweep half is U5's).
   - P25d: purge-side cells (the pending key set before the wait; the holder dead ⇒ TTL; the wait times out ⇒ an error and
     nothing changed).
   - P12: a VG-off dataset ⇒ the token still moves.
@@ -200,7 +213,8 @@ another's output.
 - **Touches:** `forkrun/purge.go`, `forkrun/purge_test.go`.
 
 ### U5 Purge-open re-run (`service/fork_document.go`, `forkrun/runner.go`)
-- **Reads:** U1 (the row type constant).
+- **Reads:** U1 (the row type constant), U4 (its pins need U4's purge-open write and its success-transaction delete; r1
+  F-Q3a).
 - **Job:**
   - `forkPurgeCandidates` gains an **OR branch**: documents of fork-profile datasets that have a `visual_graph_purging`
     row, next to the existing ledger ∧ FAILED/STOPPED condition, not ANDed into its join (§10 / r6-8). The recheck at
@@ -215,6 +229,8 @@ another's output.
   - §8 row 4: a purge fails on a document with no fork output, then a parse succeeds ⇒ the row is gone; the sweep then
     leaves counts and chunks unchanged.
   - P23's extension: a failed purge, then the sweep ⇒ the row is gone.
+  - P25c's sweep half: after the mutex timeout, a sweep completes the purge and the row is gone.
+  - P7: a failed tail, then the sweep purge ⇒ marker written, token moved.
   - `TestEnrichmentRowNeverMakesAPurgeCandidate` still passes.
 - **Touches:** `service/fork_document.go`, `forkrun/runner.go` and their tests.
 
@@ -244,7 +260,7 @@ another's output.
 - **Output:** three writer sites.
 - **Failure state:** the marker write fails the enclosing transaction, so the delete or update does not commit and
   returns its error. That is the existing contract of each site.
-- **Pins:** P5, P22, P24; (c): a `visual_graph_*` change ⇒ marker; an unrelated key ⇒ no marker; a non-fork-profile
+- **Pins:** P5 (dataset rows gone, 0 `vg1` rows), P22, P24; (c): a `visual_graph_*` change ⇒ marker; an unrelated key ⇒ no marker; a non-fork-profile
   dataset ⇒ no marker.
 - **Touches:** `dao/ingestion_task.go`, `admin/user_delete.go`, `service/dataset/fork_routes.go` (or
   `fork_vision_settings.go`), `forksettings/dataset.go`, and their tests.
@@ -279,7 +295,8 @@ another's output.
   - Bump-pending set ⇒ refused.
   - P25a's gateway half: token moved ⇒ refused and `superseded`.
   - P10's gateway half: a purge between two batches ⇒ the later batch is refused.
-  - P11 cell (§10.1 row 4): the token read runs in a transaction opened after the fence lock.
+  - §10.1 row 4, mutation side: the token read runs in a transaction opened after the fence lock (the gate-side P11
+    cell is U11's).
   - P25d's gateway half: back-to-back mutations ⇒ a pending purge gets the fence within one mutation.
 - **Touches:** a new `forkindex/visualgraph.go` and its test; route-table entries in `gateway.go`.
 
@@ -322,7 +339,8 @@ another's output.
     - `contended` (acquire timeout);
     - `failed`;
     - lease lost;
-    - shutdown (the ingestor context ends; written as `ended: shutdown` before the lease goes).
+    - shutdown (the ingestor context ends). U10 only returns it; U11 writes `ended: shutdown` through `EndBuild`
+      before it releases the lease (r1 F-Q3c).
   - The wipe rule: after `Mutated()` with any outcome except success, lease lost and shutdown, call `WipeVisualGraph`
     and verify 0; without mutations, no wipe.
   - No vision runtime lease (V10).
@@ -349,15 +367,24 @@ another's output.
     unresolved S6 marker, then the KB lease.
   - Then the snapshot: under the fence lock, in a **new** transaction, no open purge (`OpenPurges`), `ReadFence`, then
     `ArmBuild`. Otherwise it releases the lease, logs the open purge and stays DUE.
-  - Run U10, then `EndBuild`.
+  - Run U10, then, under the fence lock in a new transaction, `EndBuild` (the publication fence is U1's).
   - VG off with the lease free, or the dataset gone ⇒ delete the marker.
   - Stale reclaim at budget + 1 h.
   - Config field and default (D-f).
 - **Input:** §1 gate and diagram, §2 V11, §6 R2-1, §7 R3-5, §8 row 3, §10 (1), §10.1 row 4.
 - **Output:** the sweep.
 - **Failure state:** any error before `ArmBuild` leaves the dataset DUE and untouched; it is logged, and the next tick
-  retries. An error after arming ends the attempt as `failed`; a crash leaves `ended` empty for arm-time counting.
-- **Pins:** P6, P8, P11 (open purge ⇒ no snapshot, logged; after success ⇒ snapshot), P13 (each gate condition), P14,
+  retries. After arming, by U10's outcome:
+  - `success`, `superseded`, `contended`, `failed` (any other error included) ⇒ `EndBuild` with that `ended`;
+  - shutdown ⇒ `EndBuild(ended: shutdown)` before the lease is released;
+  - lease lost ⇒ **no terminal write** (another holder may be writing); `ended` stays empty and the next arm counts it;
+  - a crash ⇒ nothing written; the same.
+  An `EndBuild` that fails (including a lost compare-and-set) is logged; the row stays armed and the stale reclaim
+  counts it (r1 F-Q4a).
+- **Pins:** P6's sweep half (a build starts), P8, P11 (open purge ⇒ no snapshot, logged; after success ⇒ snapshot),
+  the §10.1 row 4 gate cell (a gate transaction opened before the fence is acquired is not reused; the reads run after
+  the purge's commit and see the row; r1 F-Q2c), P25a's publication cell (token moved during the build ⇒ `superseded`,
+  DUE), lease lost ⇒ no terminal write, P13 (each gate condition), P14,
   P21 end-to-end with a fake U10, flag off ⇒ no goroutine.
 - **Touches:** a new `service/fork_visual_graph.go` and its test, `ingestion_service.go` (start), `ingestor_config.go`.
 
@@ -390,12 +417,13 @@ another's output.
   - Register entries for the pre-existing defects: the fork's detach race; a partial graph after a lost lease (M7);
     the nav cascade gap (N2). Check RC-116/RC-117 first so nothing is entered twice.
   - Each line describes the merged code, so this unit runs last.
-- **Touches:** docs only.
+- **Touches:** docs, plus the comment at `forkrun/purge.go:32-37` (r1 F-Q2g).
 
 ## Dependencies and order
 
 ```
 U1 ─┬─> U4, U5, U6, U7, U8, U11
+U4 ───> U5
 U2 ─┼─> U4, U6, U8, U10, U11
 U3 ─┴─> U4, U6, U10
 U9 ───> U8 (goldens), U10
@@ -404,11 +432,12 @@ U12, U13, U14: no dependency
 all ──> U15
 ```
 
-Waves: **W1** U1, U2, U3, U9, U12, U13, U14 → **W2** U4, U5, U6, U7, U8 → **W3** U10 → **W4** U11 → **W5** U15.
+Waves: **W1** U1, U2, U3, U9, U12, U13, U14 → **W2** U4 before U5; U6, U7, U8 → **W3** U10 → **W4** U11 → **W5** U15.
 
 Execution rule: Go units run **one at a time** in `/home/jo/rf/ragflow_go-vg`, because concurrent `build.sh` runs share
-the build tree. Sidecar-only units (U9, U12 and the Python half of U13) may run at the same time as one Go unit; their
-files are disjoint. Each unit commits on `feat/vg-followup` before the next one starts. A unit that fails goes back
+the build tree. Sidecar units (U9, U12 and the Python half of U13) also run one at a time, because U9 and U12 both edit
+`vision_sidecar/canonical.py` (r1 F-Q3b). One sidecar unit may run at the same time as one Go unit; those files are
+disjoint. Each unit commits on `feat/vg-followup` before the next one starts. A unit that fails goes back
 alone with its UNIT / VERDICT / REASON / EVIDENCE / SCOPE record; passed units are not redone.
 
 ## Implementer brief (each unit)
