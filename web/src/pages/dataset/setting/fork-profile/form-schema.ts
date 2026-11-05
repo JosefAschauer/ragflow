@@ -49,13 +49,16 @@ export const formSchema = z
         html4excel: z.boolean(),
         tag_kb_ids: z.array(z.string()).nullish(),
         topn_tags: z.number().optional(),
-        image_table_context_window: z.number().optional(),
-        overlapped_percent: z.number().optional(),
+        // nullish: every key whose backend ParserConfig field is `| None` (fork
+        // inv-214, RC-36). A stored null refused here blocks Save with no
+        // visible message.
+        image_table_context_window: z.number().nullish(),
+        overlapped_percent: z.number().nullish(),
         // MinerU-specific options
-        mineru_parse_method: z.enum(['auto', 'txt', 'ocr']).optional(),
-        mineru_formula_enable: z.boolean().optional(),
-        mineru_table_enable: z.boolean().optional(),
-        mineru_lang: z.string().optional(),
+        mineru_parse_method: z.enum(['auto', 'txt', 'ocr']).nullish(),
+        mineru_formula_enable: z.boolean().nullish(),
+        mineru_table_enable: z.boolean().nullish(),
+        mineru_lang: z.string().nullish(),
         ocr: z
           .object({
             mode: z.enum(['auto', 'explicit']),
@@ -207,11 +210,11 @@ export const formSchema = z
               type: z.string().optional(),
             }),
           )
-          .optional(),
-        enable_metadata: z.boolean().optional(),
-        llm_id: z.string().optional(),
+          .nullish(),
+        enable_metadata: z.boolean().nullish(),
+        llm_id: z.string().nullish(),
         // Table parser: "auto" = all columns both, "manual" = use column role selector
-        table_column_mode: z.enum(['auto', 'manual']).optional(),
+        table_column_mode: z.enum(['auto', 'manual']).nullish(),
         // Table parser: column name -> role (indexing | metadata | both); legacy "vectorize" -> indexing
         table_column_roles: z
           .record(
@@ -219,9 +222,9 @@ export const formSchema = z
               .enum(['indexing', 'metadata', 'both', 'vectorize'])
               .transform((role) => (role === 'vectorize' ? 'indexing' : role)),
           )
-          .optional(),
+          .nullish(),
         // Table parser: column names list (set by backend after first parse)
-        table_column_names: z.array(z.string()).optional(),
+        table_column_names: z.array(z.string()).nullish(),
         // Stored configs carry JSON null for unset vision and visual-graph
         // keys (lab and production); a refused null on a hidden field would
         // block every save of the dataset.
@@ -241,7 +244,7 @@ export const formSchema = z
         visual_graph_text_vision_budget: z.number().min(0).nullish(),
         visual_graph_scope: z.string().nullish(),
         vision_sparse_mode: z.string().optional(),
-        vision_sparse_model_id: z.string().optional(),
+        vision_sparse_model_id: z.string().nullish(),
         vision_quantization: z.string().optional(),
         vision_token_pool: z.string().optional(),
         vision_batch_size: z.coerce.number().optional(),

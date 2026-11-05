@@ -32,11 +32,11 @@ import { z } from 'zod';
 import ChatBasicSetting from './chat-basic-settings';
 import {
   buildChatLlmSettingFormValues,
-  mergeChatLlmSetting,
   savedChatModelType,
 } from './chat-llm-setting-schema';
 import { ChatPromptEngine } from './chat-prompt-engine';
 import { resolveAgenticRagSubmitValue } from './agentic-rag-submit';
+import { withRemovedLlmSettingKeys } from './llm-setting-put-body';
 import { SavingButton } from './saving-button';
 import { useChatSettingSchema } from './use-chat-setting-schema';
 import { useRevealSubmitErrors } from './use-reveal-submit-errors';
@@ -121,8 +121,12 @@ export function ChatSettings({ hasSingleChatBox }: ChatSettingsProps) {
     const storedLlmSetting: Record<string, any> = data?.llm_setting ?? {};
 
     if (nextValues.llm_setting) {
-      // The memory switch only seeds the size on load; the size is saved.
-      delete nextValues.llm_setting.conversation_memory_enabled;
+      // The PUT merges llm_setting over the stored map (inv-214, RC-37): a key
+      // the form removes travels as null (switched-off variables, and the
+      // memory switch, which only seeds the size on load).
+      nextValues.llm_setting = withRemovedLlmSettingKeys(
+        nextValues.llm_setting,
+      );
 
       // Keep rerank_blend_alpha only when the user moved it or the chat
       // stores one; otherwise the answer path applies its modality-aware
@@ -147,13 +151,6 @@ export function ChatSettings({ hasSingleChatBox }: ChatSettingsProps) {
         ),
       };
     }
-
-    // The PUT replaces the stored map, so stored keys the form does not
-    // declare are carried over.
-    nextValues.llm_setting = mergeChatLlmSetting(
-      storedLlmSetting,
-      nextValues.llm_setting,
-    );
 
     // Keep the override in sync with the shipped default on every save while
     // preserving a custom content or complete tools override.

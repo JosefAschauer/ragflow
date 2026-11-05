@@ -1,5 +1,4 @@
 import { LlmSettingFieldSchema } from '@/components/llm-setting-items/next';
-import { omit } from 'lodash';
 import { z } from 'zod';
 
 /**
@@ -83,20 +82,6 @@ export function buildChatLlmSettingFormValues(
     llmSetting.conversation_memory_context_size ??
     (llmSetting.conversation_memory_enabled === false ? 1000 : 8000);
   return values;
-}
-
-/**
- * The saved `llm_setting`: stored keys the form does not declare survive
- * (the PUT replaces the stored map); declared keys follow the form.
- */
-export function mergeChatLlmSetting(
-  stored: Record<string, any> | undefined,
-  submitted: Record<string, any> | undefined,
-): Record<string, any> {
-  return {
-    ...omit(stored, Object.keys(ChatLlmSettingFieldSchema)),
-    ...submitted,
-  };
 }
 
 /**

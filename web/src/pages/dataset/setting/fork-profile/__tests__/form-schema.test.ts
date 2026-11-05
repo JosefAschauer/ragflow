@@ -86,6 +86,47 @@ describe('dataset setting form schema', () => {
     }
   });
 
+  // Fork inv-214 (RC-36): every key whose backend ParserConfig field is
+  // `| None` admits a stored null, one key at a time.
+  it.each([
+    'image_table_context_window',
+    'overlapped_percent',
+    'mineru_parse_method',
+    'mineru_formula_enable',
+    'mineru_table_enable',
+    'mineru_lang',
+    'built_in_metadata',
+    'enable_metadata',
+    'llm_id',
+    'table_column_mode',
+    'table_column_roles',
+    'table_column_names',
+    'vision_sparse_model_id',
+  ])('admits a stored null for %s (RC-36)', (key) => {
+    const result = formSchema.safeParse({
+      parse_type: 1,
+      name: 'Text KB',
+      embedding_model: 'embed-1',
+      chunk_method: 'naive',
+      pagerank: 0,
+      parser_config: {
+        layout_recognize: 'DeepDOC',
+        chunk_token_num: 512,
+        delimiter: '\n',
+        enable_children: false,
+        children_delimiter: '',
+        html4excel: false,
+        raptor: {},
+        graphrag: {},
+        enable_vision_rag: false,
+        [key]: null,
+      },
+    });
+
+    expect(result.error?.issues ?? []).toEqual([]);
+    expect(result.data?.parser_config).toHaveProperty(key, null);
+  });
+
   it('refuses vision on without a vision model', () => {
     const result = formSchema.safeParse({
       parse_type: 1,

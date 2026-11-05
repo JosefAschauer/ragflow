@@ -13,7 +13,10 @@ import { ChatSettings } from '../chat-settings';
 /*
  * The chat settings save, end to end in the panel: the stored chat loads
  * into the form, the save validates with the real schema and resolver, and
- * the body updateChat receives keeps every stored llm_setting key.
+ * the body updateChat receives. The PUT merges llm_setting over the stored
+ * map (inv-214, RC-37), so the body carries the form's keys, a null for every
+ * key the form removes (switched-off variables, the memory switch), and no
+ * stored key the form does not declare (the server keeps it).
  */
 
 const mockUpdateChat = jest.fn();
@@ -243,6 +246,11 @@ beforeEach(() => {
   mockAddedModels = [GroundingModel];
 });
 
+/** The keys the form removes on every save: sent as null (inv-214, RC-37). */
+const RemovedWhenUnset = {
+  conversation_memory_enabled: null,
+};
+
 describe('ChatSettings save keeps the stored llm_setting', () => {
   it('S1: an unchanged save of the lab TCM row sends its 24 keys plus the form defaults it lacks', async () => {
     await openPanel(chat('c1', LabTcmLlmSetting));
@@ -254,19 +262,30 @@ describe('ChatSettings save keeps the stored llm_setting', () => {
       vision_grounding_budget_mode: 'fixed',
       tenant_vision_grounding_id: null,
       tenant_vision_rerank_id: null,
+      max_tokens: null,
+      ...RemovedWhenUnset,
     });
   });
 
-  it('S1x: an unchanged save keeps the API-only keys of a vision chat', async () => {
+  it('S1x: an unchanged save of a vision chat sends no API-only key (the PUT merge keeps them)', async () => {
     await openPanel(chat('c1', TcmLlmSetting));
 
     const params = await save();
 
+    const {
+      rerank_window: _rerankWindow,
+      citation_fallback_max: _citationFallbackMax,
+      answer_revision_enabled: _answerRevisionEnabled,
+      vision_grounding_request_timeout_seconds: _groundingTimeout,
+      ...declared
+    } = TcmLlmSetting;
     expect(params.llm_setting).toStrictEqual({
-      ...TcmLlmSetting,
+      ...declared,
       vision_grounding_budget_mode: 'fixed',
       tenant_vision_grounding_id: null,
       tenant_vision_rerank_id: null,
+      max_tokens: null,
+      ...RemovedWhenUnset,
     });
   });
 
@@ -314,6 +333,12 @@ describe('ChatSettings save keeps the stored llm_setting', () => {
       answer_faithfulness_check: true,
       conversation_memory_context_size: 8000,
       model_type: ['chat', 'vision'],
+      temperature: null,
+      top_p: null,
+      presence_penalty: null,
+      frequency_penalty: null,
+      max_tokens: null,
+      ...RemovedWhenUnset,
     });
   });
 
@@ -348,18 +373,19 @@ describe('ChatSettings save keeps the stored llm_setting', () => {
     expect(params.llm_setting.rerank_blend_alpha).toBe(0.6);
   });
 
-  it('S4: a stored memory switch off becomes size 1000 and is not saved', async () => {
+  it('S4: a stored memory switch off becomes size 1000 and is removed (null)', async () => {
     await openPanel(chat('c1', { conversation_memory_enabled: false }));
 
     const params = await save();
 
-    expect(params.llm_setting).not.toHaveProperty(
+    expect(params.llm_setting).toHaveProperty(
       'conversation_memory_enabled',
+      null,
     );
     expect(params.llm_setting.conversation_memory_context_size).toBe(1000);
   });
 
-  it('S5: a temperature switched off is not saved from the stored map', async () => {
+  it('S5: a temperature switched off is removed from the stored map (null)', async () => {
     await openPanel(chat('c1', { temperature: 0.3 }));
     openSection('Model settings');
     const temperatureSwitch = switchNear('Temperature');
@@ -368,15 +394,15 @@ describe('ChatSettings save keeps the stored llm_setting', () => {
 
     const params = await save();
 
-    expect(params.llm_setting).not.toHaveProperty('temperature');
+    expect(params.llm_setting).toHaveProperty('temperature', null);
   });
 
-  it('S6: an undeclared stored key survives', async () => {
+  it('S6: an undeclared stored key is not sent (the PUT merge keeps it)', async () => {
     await openPanel(chat('c1', { rerank_window: 40 }));
 
     const params = await save();
 
-    expect(params.llm_setting.rerank_window).toBe(40);
+    expect(params.llm_setting).not.toHaveProperty('rerank_window');
   });
 });
 
