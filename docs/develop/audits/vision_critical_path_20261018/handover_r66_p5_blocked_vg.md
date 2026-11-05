@@ -10,7 +10,22 @@ vendor fork `22bb64331`, `chat_model: stub`, no cap, TCM profile equal to `p5/pr
    `artifact_enrichment/p5/vg_followup_enumeration.md` → codex review (TIER complex) → design → review →
    implement → review → deploy. Facts: 314,126 of 355,876 TCM text points carry `visual_graph_kwd`, none with a `doc_id`
    (only `source_id`), so the re-parse purge leaves them stale; the fork builds the graph dataset-wide (16.5 h for
-   TCM in production, no LLM calls). Enumeration v1 written, review pending.
+   TCM in production, no LLM calls). **Enumeration v2 done** (`e6af8cc86`), codex review r1 NEEDS FIXES (folded),
+   r2 READY WITH RECORDED GAPS (`120ae3ab9`, cap reached). **Next: the design** (one-page states/variants first,
+   codex TIER complex). Design requirements from the enumeration and reviews:
+   - D27 (operator): every purge detaches the document from rows owned via `source_id`/`source_doc_ids`/
+     `doc_ids_kwd` (solely owned rows deleted, shared rows drop the owner). Single place: `EnginePurger.PurgeDocument`
+     (`purge.go:66`), which every lab purge path reaches; this also fixes dataset delete's VG orphans
+     (`crud.go:899-912`). Needs a new Qdrant engine primitive (the DocEngine accepts only kb_id/doc_id/id/available_int).
+   - A durable "graph due" flag per dataset (RC-113), set on settle and on purge, cleared only by a build started
+     after it.
+   - A publication fence against republishing purged documents (RC-114, review r2 N1), with a pin.
+   - Its own lock: no 16 h hold of the tenant `CollectionLock` (enrich.go:278-310 holds it across the sidecar call).
+   - The importer rollback guard `assertNoLabWork` must see a dataset-level VG ledger row (F7).
+   - `source_name`: drop the lab's `/` refusal and keep the full name (production parity, `naive.py:1284`); Docling
+     writes `Path(name).name` only (`docling_parser.py:1361-1372`). Re-point the "sample refused stage" Go tests.
+   - Gaps recorded by r2 (pre-existing, low): N2 (GraphRAG/nav owner rows absent from the table, none in the lab),
+     N4 (`chunk_reparse_test.go:172,234`), N5 (`clearParseResults` is also the delete-only clear).
 2. **P5 again from A0** after the slice is deployed: new backups (the `*_pre_p5` set then describes a stale state),
    re-run `p5/baseline/run_retrieval.sh`, add an admission check to A0 (a dry admission of all 55 documents) before
    the dataset update. Re-parse in batches; a refused batch changes nothing.
