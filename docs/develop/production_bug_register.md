@@ -2398,6 +2398,19 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     document.
   - **Production status:** open (confirmed in fork code by the prod session 2026-11-05: `_build_rows` at `:2201`
     before the lease at `:2208`; `_kb_build_lock` is used only at `:2208` and `:2617`).
+- **RC-115 (fork RC-31 evidence-unit RFC r6, 2026-11-05; fork, and the lab wherever it vendors multimodal grounding;
+  pre-existing; code reading, not run):** a prompt chunk whose only image fails to load drops out of the image batches
+  without moving to the text-only calls.
+  - The loader skips a spec whose image is `None` (NoSuchKey) with a warning (`vision_pipeline.py:5596-5610`), so
+    the chunk has no image in any batch. `text_only_indices` is computed by the predicate before loading
+    (`dialog_service.py:2322`), so the chunk is not in it either.
+  - Whether the main locator text still carries that chunk's text into some grounder call is **UNVERIFIED**. If it
+    does not, the chunk reaches the grounder nowhere and Stage 2 sees it only through fallback.
+  - Known trigger: missing page images (e.g. p. 192 of the Dang Gui probe; page frames absent until the invariant
+    208 backfill).
+  - **Solution direction:** the evidence-unit RFC (invariant 231) admits text independently of image loading and
+    pins it ("F1 / R6 load failure"). Until that ships, re-plan a failed-load chunk into a text-only call.
+  - **Production status:** open.
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
