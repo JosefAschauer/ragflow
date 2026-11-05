@@ -1,0 +1,15 @@
+2026-11-05T09:23:09Z stop ingestor
+active=0 enrich_rows=0
+2026-11-05T09:23:10Z mysql dump done
+ragflow_doc_meta_18ae692a25c011f0b40b0242ac140007 snapshot ragflow_doc_meta_18ae692a25c011f0b40b0242ac140007-279112450581438-2026-11-05-09-23-20.snapshot
+  downloaded 1140224 bytes; server checksum 1140224 d66ef62a38217b38c3df23b53c48dd8d9c7ed24870dec1cdb7f31540a9aa4f49  local d66ef62a38217b38c3df23b53c48dd8d9c7ed24870dec1cdb7f31540a9aa4f49
+ragflow_18ae692a25c011f0b40b0242ac140007 snapshot ragflow_18ae692a25c011f0b40b0242ac140007-279112450581438-2026-11-05-09-23-20.snapshot
+  downloaded 4550005760 bytes; server checksum 4550005760 fe5b72483ad9db62c2242c52f1efcb43f2bbaf7de9578cf594a8eccbfd9a1698  local fe5b72483ad9db62c2242c52f1efcb43f2bbaf7de9578cf594a8eccbfd9a1698
+ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision snapshot ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision-279112450581438-2026-11-05-09-23-47.snapshot
+  downloaded 10532975104 bytes; server checksum 10532975104 a5bceb92c8db1efdec4c89b5cc4d825b07ba89de93acc8a6cbe73c4468dbbe89  local a5bceb92c8db1efdec4c89b5cc4d825b07ba89de93acc8a6cbe73c4468dbbe89
+src 75290 files 7640587656 B; dst 75290 files 7640587656 B
+2026-11-05T09:25:34Z minio copy done
+2026-11-05T09:25:51Z dataset update
+2026-11-05T09:26:07Z p5batch_00 10 docs 0.0s {"code":102,"message":"document 0285b39db15a6bf783e9aeed4f55a450: fork profile: stage not admitted: visual_graph; document 0870d1fe282afa29f72971e46c8a96d8: fork profile: stage not admitted: visual_graph; document 116af3f5e67018e336c814e6659932f2: fork profile: stage not admitted: visual_graph; document 16c0ee6c3456720f76638c2588f6eafe: fork profile: stage not admitted: visual_graph; document 1c50b25c87e53940187f2eab4fe5eadf: fork profile: stage not admitted: visual_graph; document 1d68adfb1c2b905477a7725a383d92bf: fork profile: request not admissible: source_name; document 1ea7cf83ca6a3ff853d67e8435855d03: fork profile: stage not admitted: visual_graph; document 20fd28667051bc27f0c9b80a6194b97c: fork profile: stage not admitted: visual_graph; document 346f94ccaa8c4d093ba0d026ed444d3f: fork profile: stage not admitted: visual_graph; document 356d87d1cb5d8a43c9b2f7d0fd949d04: fork profile: stage not admitted: visual_graph"}
+2026-11-05T09:26:59Z reverted dataset update, deleted 55 markers
+2026-11-05T09:26:59Z start ingestor
