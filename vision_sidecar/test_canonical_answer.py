@@ -425,6 +425,8 @@ if cell in ("dropped_tables", "stale_dropped"):
     lab.pop("tenant_model_group_mapping")
 if cell == "stale_dropped":
     ca.DROPPED_TABLES = ca.DROPPED_TABLES + ("no_such_table",)
+if cell == "published_masked":
+    lab["knowledgebase"].discard("structure_published")
 before = {model: set(model._meta.fields) for model in models}
 before_fields = {model: list(model._meta.sorted_fields) for model in models}
 try:
@@ -432,6 +434,28 @@ try:
 except c.BoundaryError as error:
     print(json.dumps({"boundary": str(error),
                       "unchanged": all(set(model._meta.fields) == before[model] for model in models)}))
+    raise SystemExit(0)
+if cell in ("published", "published_masked"):
+    # inv-230 (r36, O2 option A): the fork's KB-wide compiled expansion reads the published structure set; the
+    # fork catches `Exception` only, so a masked column (SideEffectDenied, a BaseException) fails the turn.
+    import asyncio
+    from peewee import SqliteDatabase
+    from rag.advanced_rag.harness.tools import compiled_expansion as ce
+    # The KB rows in a scratch SQLite file (the two columns the read selects; a file, because the read runs on a
+    # pool thread and an in-memory database is per connection); the fork's pooled DB is not opened.
+    import tempfile
+    lite = SqliteDatabase(os.path.join(tempfile.mkdtemp(), "kb.sqlite"))
+    lite.execute_sql("CREATE TABLE knowledgebase (id TEXT, structure_published TEXT)")
+    lite.execute_sql("INSERT INTO knowledgebase VALUES ('kb1', NULL), ('kb2', ?)",
+                     ('[{"template_id": "t1", "compile_kwd": "tree", "kind": "tree"}]',))
+    m.Knowledgebase._meta.set_database(lite)
+    m.DB.is_closed = lambda: False
+    m.DB.close = lambda: True
+    try:
+        print(json.dumps({"published": asyncio.run(ce._published_template_ids("kb1")),
+                          "published_kb2": asyncio.run(ce._published_template_ids("kb2"))}))
+    except BaseException as error:
+        print(json.dumps({"published": "%s:%s" % (type(error).__name__, error)}))
     raise SystemExit(0)
 out = {"masked": masked, "cases": {}}
 def attempt(name, action):
@@ -528,6 +552,19 @@ class NarrowingTests(unittest.TestCase):
         self.assertEqual(result["cases"]["TenantModelGroup.id:class"], "schema_divergent:tenant_model_group.id")
         self.assertEqual(result["cases"]["TenantModelGroupMapping.read"],
                          "schema_divergent:tenant_model_group_mapping.group_id")
+
+    def test_the_published_structure_set_reads_as_none_published(self):
+        # A1 (inv-230, r36, O2 option A): Go's nullable knowledgebase.structure_published is in the lab schema, so
+        # the narrowing leaves it unmasked: the lab's NULL reads as no published template (document rows only), a
+        # stored set is read as such. LAB_GAPS holds no such gap.
+        self.assertNotIn("structure_published", LAB_GAPS["knowledgebase"])
+        self.assertEqual(self.probe("published"), {"published": [], "published_kb2": ["t1"]})
+
+    def test_a_masked_published_structure_set_fails_the_turn(self):
+        # A2: without the column the masked read raises SideEffectDenied, a BaseException the fork's
+        # `except Exception` does not catch (the reason for option A).
+        self.assertEqual(self.probe("published_masked"),
+                         {"published": "SideEffectDenied:schema_divergent:knowledgebase.structure_published"})
 
     def test_a_stale_dropped_entry_fails_start_up_before_any_narrowing(self):
         result = self.probe("stale_dropped")
