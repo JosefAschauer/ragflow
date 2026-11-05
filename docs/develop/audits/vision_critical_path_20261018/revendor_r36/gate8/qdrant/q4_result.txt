@@ -1,0 +1,4 @@
+herpes_table A/A fused id->score maps (same body, 5 calls): distinct 4
+  dense leaf: tied scores among 14 of 1024
+insomnia_acupoints A/A fused id->score maps (same body, 5 calls): distinct 2
+  dense leaf: tied scores among 9 of 1024

@@ -1,0 +1,5 @@
+{"continuation":false,"kind":"text","label":"original","refusal":"filter","seq":1,"shape":"S2/S10/S13/S15"}
+{"continuation":false,"kind":"text","label":"entity_only_both_leaves","refusal":"filter","seq":2,"shape":"S2/S10/S13/S15"}
+{"continuation":false,"kind":"text","label":"entity_only_dense_leaf","refusal":"filter","seq":3,"shape":"S2/S10/S13/S15"}
+{"continuation":false,"kind":"text","label":"relation_entity_order","refusal":"filter","seq":4,"shape":"S2/S10/S13/S15"}
+{"continuation":false,"kind":"text","label":"clause_dropped","refusal":"","seq":5,"shape":"S2/S10/S13/S15"}

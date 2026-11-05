@@ -1,0 +1,17 @@
+top-level keys {'prefetch': '...', 'query': '...', 'limit': 1024, 'with_vector': False, 'with_payload': True}
+query {"fusion": "rrf"}
+prefetch dense limit 1024 params None filter {"must": [{"key": "kb_id", "match": {"any": ["415b04a62bad11f1b4cf95d41b044d0b"]}}, {"is_empty": {"key": "artifact_group_kind"}}, {"is_empty": {"key": "navigation_kind_kwd"}}], "must_not": [{"key": "available_int", "range": {"lt": 1.0}}, {"key": "knowledge_graph_kwd", "match": {"any": ["entity", "relation"]}}]}
+prefetch sparse limit 1024 params None filter {"must": [{"key": "kb_id", "match": {"any": ["415b04a62bad11f1b4cf95d41b044d0b"]}}, {"is_empty": {"key": "artifact_group_kind"}}, {"is_empty": {"key": "navigation_kind_kwd"}}], "must_not": [{"key": "available_int", "range": {"lt": 1.0}}, {"key": "knowledge_graph_kwd", "match": {"any": ["entity", "relation"]}}]}
+sinusitis_a                  A/A with False A/A without False same id set True overlap 1024 first rank diff 26 top30 eq False top128 eq False
+sinusitis_b                  A/A with False A/A without False same id set True overlap 1024 first rank diff 12 top30 eq False top128 eq False
+lung_qi_herbs                A/A with False A/A without False same id set True overlap 1024 first rank diff 9 top30 eq False top128 eq False
+herpes_table                 A/A with False A/A without False same id set True overlap 1024 first rank diff 10 top30 eq False top128 eq False
+stomach_meridian_chart       A/A with False A/A without False same id set False overlap 1023 first rank diff 21 top30 eq False top128 eq False
+insomnia_acupoints           A/A with False A/A without False same id set False overlap 1023 first rank diff 22 top30 eq False top128 eq False
+governor_vessel              A/A with False A/A without False same id set True overlap 1024 first rank diff 44 top30 eq True top128 eq False
+citri_semen                  A/A with False A/A without False same id set False overlap 1023 first rank diff 8 top30 eq False top128 eq False
+qi_blood_stagnation          A/A with False A/A without False same id set True overlap 1024 first rank diff 14 top30 eq False top128 eq False
+nieren_meridian_de           A/A with False A/A without False same id set True overlap 1024 first rank diff 2 top30 eq False top128 eq False
+low_back_followup            A/A with False A/A without False same id set True overlap 1024 first rank diff 8 top30 eq False top128 eq False
+sinusitis_a#non_stream       A/A with False A/A without False same id set True overlap 1024 first rank diff 4 top30 eq False top128 eq False
+low_back_followup#non_stream A/A with False A/A without False same id set True overlap 1024 first rank diff 4 top30 eq False top128 eq False

@@ -222,7 +222,8 @@ today, and O1's eval divergence against production is nil on the current lab dat
 
 ## 7. Not done here (main agent: steps 9 gate 8, 10-12)
 
-- **Gate 8** (live lab ingest and stub TCM turns, worktree vs main): not run (brief). What to look for:
+- **Gate 8** (live lab ingest and stub TCM turns, worktree vs main): the pre-deploy stub TCM part is in §9; the
+  throwaway vision ingest, the agentic turn (post-deploy, §9) and the enrichment run are still open. What to look for:
   - a throwaway vision ingest: vision points written, `vision_region_skips` present, no `NameError` in the logs **or in
     the document's `progress_msg`** (`run_vision_sidecar` swallows it into "Vision indexing failed: name 'report' …");
   - stub TCM turns: text retrievals admitted with the new `must_not`, vision unchanged, 0 `RefusalFilter`; one agentic
@@ -263,3 +264,82 @@ today, and O1's eval divergence against production is nil on the current lab dat
 - `/documents/exists` disappearance from some recordings is unexplained (D2); harmless for the gateway shapes.
 - RC-37: the Go PUT now accepts a null for any `llm_setting` key (removal); PATCH and create still validate nulls as
   numbers (unchanged, fork PATCH unchanged).
+
+## 9. Gate 8 (pre-deploy) (2026-11-05 01:55-02:23 UTC, stub chat, no paid call; `revendor_r36/gate8/`)
+
+r35's procedure (§6 of `revendor_r35.md`): the 13 TCM stub turns of `w2a/cases.json` (sha256 `3f2866f0…`, as r35)
+in one-off `run --rm` containers, worktree against a same-day main control (main checkout `002430983`, vendor fork
+`9b5b74784`), with the S3b recording copy of the harness; then the recorded store logs through the gateway checks.
+Overrides `gate8/compose.r36_g8tcm_{wt,main}.yml` are r35's, retargeted (project name, the three worktree binds,
+output dir); `gate8/run.sh` runs one side with the watchdog. No lab app container, lab DB row or production service was
+touched; the answer-chat forwarder was not joined (no `answer-chat` network, no key). Every bind mount lands in a
+fresh container, so the single-file inode trap does not apply.
+
+Preflight: 0 RUNNING `ingestion_task` before each of the three runs (COMPLETED 132, FAILED 11, STOPPED 2);
+`vendor_tool verify` true on both trees (worktree 1,331 files, main 1,297); `free -m` 26.4 GiB available. Watchdog
+(stop below 3 GiB): minimum 24,290 MiB (worktree), 24,172 and 24,654 MiB (main runs 1 and 2); it never fired.
+
+- **13 TCM turns: PASS.** Worktree 13/13 PASS, main control 13/13 PASS, chat-call counts equal on all 13 turns
+  (`tcm13/{worktree,main_1}/step0_summary.txt`). Worker provenance: worktree fork `22bb6433…` (manifest
+  `736f18b7…`), main `9b5b7478…` (`2dbf4c8c…`).
+  Per-turn logs (`gate8/turn_diff.py`, turns split at `Follow-up plan:`, timestamps and timing lines dropped):
+  12 of 13 turns differ somewhere, 1 is identical (`tcm13/turn_diff_wt_vs_main1.txt`). Every first difference is in
+  one of four classes: equal-score vision candidates in another order (`insomnia_acupoints` line 59,
+  `sinusitis_a#non_stream` line 62, score 13.4447 / 6.5057 on both sides), a live jina-embeddings-v4 query-score
+  variance (`qi_blood_stagnation` line 5, page-sparse 96.3841 vs 96.2775), live reranker jitter
+  (`Post-fusion cross-encoder rerank` top blended ±0.0001-0.0008, same candidate count; on `stomach_meridian_chart`
+  a different top candidate at near-equal blended score), and lines downstream of those (evidence selection,
+  follow-up metrics). To show these are run-to-run noise and not r36, main ran a second time (A/A,
+  `tcm13/main_2/`, `tcm13/turn_diff_main1_vs_main2_AA.txt`): 11 of 13 turns differ between the two main runs, with
+  the same four classes at the same lines (including r35's `a550a4cc…` 25.7459 vs 26.0783), and the A/A run even moved
+  two call counts (`stomach_meridian_chart` 151 → 105, `citri_semen` 54 → 53) where worktree vs main moved none.
+- **Text ranking unchanged by the new clause (direct check on lab `qdrant-go`, container network, read-only
+  `points/query` and `points/count`; `gate8/qdrant/`).** TCM text collection: 375,306 points, 314,126 with
+  `knowledge_graph_kwd` in [entity, relation], **0** of them at `available_int >= 1`, so the clause excludes nothing
+  the existing `available_int < 1` clause does not already exclude. The 13 recorded worktree hybrid bodies, each sent
+  with and without the clause: every dense and sparse leaf returns the same id→score map (13/13, `q3_result.txt`);
+  the fused RRF maps are equal on 11/13. The other two are Qdrant's own RRF tie order: the same body sent five times
+  gives 4 and 2 distinct fused maps (`q4_result.txt`; the dense leaves carry 14 and 9 tied scores). Raw rank order is
+  not reproducible even for one body (A/A false on all 13, `q2_result.txt`). The recorded text-hybrid bodies of
+  worktree and main are equal as canonical JSON apart from the clause on 12/13 turns; on `qi_blood_stagnation` the query vector
+  differs (the embedding variance above) (`replay/store_cmp_wt_vs_main1.txt`).
+- **Replay through the gateway checks: PASS.** The overlay compiles against the worktree's `internal/forkquery`
+  (`s3b/classify.sh` run from the worktree, builder root `build-r36`; main's tree through `gate8/classify_with.sh`,
+  same overlay and builder, `<repo>` as argument):
+
+  | store log | gateway checks | requests | refusals |
+  |---|---|---|---|
+  | worktree run | worktree forkquery | 1,564 | **0** (`replay/r36_wt_out.jsonl`) |
+  | main run 1 | main forkquery | 1,569 | **0** (`replay/r36_main_out.jsonl`) |
+  | worktree run | main forkquery (deployed) | 1,564 | 13, all `filter` on the 13 text hybrid searches |
+  | main run 1 | worktree forkquery | 1,569 | 13, all `filter` on the 13 text hybrid searches |
+
+  The two cross rows are the deploy coupling (§8): the new sidecar needs the new gateway and the old sidecar is refused
+  by it. The clause (`replay/mustnot_*.txt`, `gate8/mustnot_count.py`): worktree **13/13** text hybrid searches carry
+  it, on both the dense and the sparse leaf; 0 on every other shape (S1, S21, S24, S29, S30, doc-meta, every vision
+  shape). Main: 0/13. No dense-only text search (S14) and no S16 retry occurred in these turns on either side, so those
+  two leaves are covered by the forkquery cells only, not by this replay. The 26 S24 visual-graph scrolls use
+  `knowledge_graph_kwd` as a positive `relation` match on both sides (unchanged, admitted).
+  Request counts: vision S25 36 and vision `exists` 113 on both; the 5-request difference is doc-meta S26 (324 vs
+  329), which follows the selected evidence (main vs main moves per-turn Qdrant counts too: `stomach_meridian_chart`
+  113 vs 121).
+  **Negative control** (`replay/negctl_*`): one recorded worktree hybrid body and four variants. Worktree forkquery:
+  original admitted; `["entity"]` on both leaves, `["entity"]` on the dense leaf only, `["relation","entity"]` and the
+  clause dropped are each refused `filter`. Main forkquery: the original is refused `filter`, the clause-dropped body
+  admitted.
+- **Logs: PASS** (`tcm13/*/log_scan.txt`, `gate8/log_scan.sh`). Each of the three runs: 16 tracebacks, all
+  `RuntimeError: object read failed: HTTP 404`, each followed by `skipped image load failure` (the known 16 TCM page
+  images missing in lab MinIO, as r34/r35); 0 `byte drift`, 0 `NameError`, 0 `SideEffectDenied`, 0
+  `schema_divergent`, 0 `RefusalFilter`, 0 `panic`; 1 shutdown `Task was destroyed` per run (known).
+- **KB-wide agentic turn with compiled expansion: not runnable pre-deploy; a post-deploy check.** The harness cannot
+  reach it: the TCM dialog `7e44d1a3…` has `prompt_config.reasoning = false` (lab SELECT), the driver's request
+  carries only `question`, `session_id` and `stream` (`harness/w2a_step0.py` `build_turn`), so `rag_agent` falls
+  through to `async_chat` (both non-stream turns record site `async_chat`). `_published_template_ids` is reached only
+  from `_expand_with_compiled`, i.e. `hybrid_search(use_compiled=True)` in the agentic loop
+  (`orchestrator/direct.py`, `action_session.py`). Forcing it would need a dialog change (a lab DB write, not allowed
+  here) or a harness change, and the stub chat would have to emit tool calls. The harness sources the schema from
+  `information_schema.columns` (loader statement in the summary) and masks absent columns: the worktree run's
+  `masked` line now lists `knowledgebase.structure_published` (main's does not; the two lines are otherwise equal), and
+  `information_schema` has 0 rows for that column in the lab DB. Pre-deploy, such a turn would therefore fail with
+  `SideEffectDenied: schema_divergent:knowledgebase.structure_published` (cell A2). After the deploy adds the column
+  (O2 option A), run one agentic turn with a KB-wide compiled expansion and check it does not fail.

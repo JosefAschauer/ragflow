@@ -1,0 +1,15 @@
+TCM text collection points: 375306 entity/relation rows: 314126 of them available_int>=1: 0
+sinusitis_a with clause 1024 without 1024 DIFFER
+sinusitis_b with clause 1024 without 1024 DIFFER
+lung_qi_herbs with clause 1024 without 1024 DIFFER
+herpes_table with clause 1024 without 1024 DIFFER
+stomach_meridian_chart with clause 1024 without 1024 DIFFER
+insomnia_acupoints with clause 1024 without 1024 DIFFER
+governor_vessel with clause 1024 without 1024 DIFFER
+citri_semen with clause 1024 without 1024 DIFFER
+qi_blood_stagnation with clause 1024 without 1024 DIFFER
+nieren_meridian_de with clause 1024 without 1024 DIFFER
+low_back_followup with clause 1024 without 1024 DIFFER
+sinusitis_a#non_stream with clause 1024 without 1024 DIFFER
+low_back_followup#non_stream with clause 1024 without 1024 DIFFER
+identical 0 of 13

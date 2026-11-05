@@ -1,0 +1,19 @@
+requests 1564, refusals 13
+kind     shape                                     total   clause other knowledge_graph_kwd use
+doc_meta S26                                         324        0 0
+text     S1                                           13        0 0
+text     S2/S10/S13/S15                               13       13 0
+text     S21                                          52        0 0
+text     S21 (continuation)                            4        0 0
+text     S24                                          26        0 26
+text     S29                                         290        0 0
+text     S29 (continuation)                           32        0 0
+text     S30                                         114        0 0
+text     exists                                      495        0 0
+text     info                                         13        0 0
+vision   S19                                          13        0 0
+vision   S20                                          13        0 0
+vision   S25                                          36        0 0
+vision   exists                                      113        0 0
+vision   info                                         13        0 0
+refused text S2/S10/S13/S15: filter x13

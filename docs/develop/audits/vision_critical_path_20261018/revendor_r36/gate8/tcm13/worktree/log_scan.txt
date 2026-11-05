@@ -1,0 +1,14 @@
+Traceback                    worker    16  console     0
+byte drift                   worker     0  console     0
+NameError                    worker     0  console     0
+SideEffectDenied             worker     0  console     0
+RefusalFilter                worker     0  console     0
+refusal                      worker     0  console     1
+schema_divergent             worker     0  console     0
+skipped image load failure   worker    16  console     0
+Task was destroyed           worker     1  console     0
+panic                        worker     0  console     0
+-- traceback exception lines (worker):
+     16 RuntimeError: object read failed: HTTP 404
+-- tracebacks followed within 3 lines by 'skipped image load failure':
+16

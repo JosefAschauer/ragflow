@@ -1,0 +1,36 @@
+turn segments: wt 13, main 13, summary rows 13
+sinusitis_a                    first difference at line 65 of 126/126
+   wt:   INFO root Vision vision candidate: key=9a20eeb87e0911f1acc2755379fdd7ca::region::415b04a62bad11f1b4cf95d41b044d0b-21f9132b838ca04b page=[34] scope=region score=6.5057 img_id=415b04a62bad11f1b4cf95d41b044d0b-21f9132b838ca04b
+   main: INFO root Vision vision candidate: key=9af982827e0911f1acc2755379fdd7ca::region::415b04a62bad11f1b4cf95d41b044d0b-92b06ad9009156f0 page=[33] scope=region score=6.5057 img_id=415b04a62bad11f1b4cf95d41b044d0b-92b06ad9009156f0
+sinusitis_b                    first difference at line 98 of 123/123
+   wt:   INFO root Post-fusion cross-encoder rerank: 140/140 candidates scored, top blended=0.9389 (CE=0.9250, blend_alpha=0.70) model=LLMBundle multimodal=True rrf_tail=0 images_refused=0 refused_unscored=0
+   main: INFO root Post-fusion cross-encoder rerank: 140/140 candidates scored, top blended=0.9388 (CE=0.9250, blend_alpha=0.70) model=LLMBundle multimodal=True rrf_tail=0 images_refused=0 refused_unscored=0
+lung_qi_herbs                  first difference at line 101 of 123/123
+   wt:   INFO root Prompt evidence selection: ranked query (shape=unclassified) selected [('c804462fa9da19bbc863ab4f3c847288', 661, 'page'), ('c804462fa9da19bbc863ab4f3c847288', 661, 'region'), ('c804462fa9da19bbc863ab4f3c847288', 662, 'page'), ('6908751318b849486e35ae31aa377334', 199, 'page'), ('6908751318b
+   main: INFO root Prompt evidence selection: ranked query (shape=unclassified) selected [('c804462fa9da19bbc863ab4f3c847288', 661, 'page'), ('c804462fa9da19bbc863ab4f3c847288', 661, 'region'), ('c804462fa9da19bbc863ab4f3c847288', 662, 'page'), ('6908751318b849486e35ae31aa377334', 199, 'page'), ('6908751318b
+herpes_table                   identical (122 lines)
+stomach_meridian_chart         first difference at line 55 of 122/123
+   wt:   INFO root Vision vision candidate: key=5dac3976f89e637caf65be0d1f6d8c33::region::415b04a62bad11f1b4cf95d41b044d0b-a550a4cc0e73e496 page=[350] scope=region score=25.7459 img_id=415b04a62bad11f1b4cf95d41b044d0b-a550a4cc0e73e496
+   main: INFO root Vision vision candidate: key=5dac3976f89e637caf65be0d1f6d8c33::region::415b04a62bad11f1b4cf95d41b044d0b-a550a4cc0e73e496 page=[350] scope=region score=26.0783 img_id=415b04a62bad11f1b4cf95d41b044d0b-a550a4cc0e73e496
+insomnia_acupoints             first difference at line 59 of 122/122
+   wt:   INFO root Vision vision candidate: key=4dcff8ae399ba379b45c4475b9fe09d8::region::415b04a62bad11f1b4cf95d41b044d0b-3b5c732f523085af page=[362] scope=region score=13.4447 img_id=415b04a62bad11f1b4cf95d41b044d0b-3b5c732f523085af
+   main: INFO root Vision vision candidate: key=4dcff8ae399ba379b45c4475b9fe09d8::region::415b04a62bad11f1b4cf95d41b044d0b-c07432cb6aba0b85 page=[360] scope=region score=13.4447 img_id=415b04a62bad11f1b4cf95d41b044d0b-c07432cb6aba0b85
+governor_vessel                identical (121 lines)
+citri_semen                    first difference at line 99 of 123/123
+   wt:   INFO root Skip extra visual retrieval fallback: initial retrieval already returned 34 vision hits
+   main: INFO root Skip extra visual retrieval fallback: initial retrieval already returned 35 vision hits
+qi_blood_stagnation            first difference at line 5 of 123/123
+   wt:   INFO root Vision page_sparse candidate: key=1c50b25c87e53940187f2eab4fe5eadf::region::415b04a62bad11f1b4cf95d41b044d0b-fbcae2ab861d47b6 page=[59] scope=region score=96.2775 img_id=415b04a62bad11f1b4cf95d41b044d0b-fbcae2ab861d47b6
+   main: INFO root Vision page_sparse candidate: key=1c50b25c87e53940187f2eab4fe5eadf::region::415b04a62bad11f1b4cf95d41b044d0b-fbcae2ab861d47b6 page=[59] scope=region score=96.1387 img_id=415b04a62bad11f1b4cf95d41b044d0b-fbcae2ab861d47b6
+nieren_meridian_de             first difference at line 100 of 125/125
+   wt:   INFO root Prompt evidence selection: ranked query (shape=focused) selected [('40c7f1847ec911f1993b31a3871b2b61', 142, 'region'), ('40c7f1847ec911f1993b31a3871b2b61', 142, 'page'), ('40c7f1847ec911f1993b31a3871b2b61', 201, 'region'), ('40c7f1847ec911f1993b31a3871b2b61', 395, 'region'), ('40c7f1847ec9
+   main: INFO root Prompt evidence selection: ranked query (shape=focused) selected [('40c7f1847ec911f1993b31a3871b2b61', 142, 'region'), ('40c7f1847ec911f1993b31a3871b2b61', 142, 'page'), ('40c7f1847ec911f1993b31a3871b2b61', 201, 'region'), ('40c7f1847ec911f1993b31a3871b2b61', 395, 'region'), ('40c7f1847ec9
+low_back_followup              first difference at line 98 of 210/210
+   wt:   INFO root Post-fusion cross-encoder rerank: 147/147 candidates scored, top blended=0.9115 (CE=0.8915, blend_alpha=0.70) model=LLMBundle multimodal=True rrf_tail=0 images_refused=0 refused_unscored=0
+   main: INFO root Post-fusion cross-encoder rerank: 147/147 candidates scored, top blended=0.9118 (CE=0.8915, blend_alpha=0.70) model=LLMBundle multimodal=True rrf_tail=0 images_refused=0 refused_unscored=0
+sinusitis_a#non_stream         first difference at line 62 of 126/126
+   wt:   INFO root Vision vision candidate: key=9a20eeb87e0911f1acc2755379fdd7ca::region::415b04a62bad11f1b4cf95d41b044d0b-21f9132b838ca04b page=[34] scope=region score=6.5057 img_id=415b04a62bad11f1b4cf95d41b044d0b-21f9132b838ca04b
+   main: INFO root Vision vision candidate: key=9af982827e0911f1acc2755379fdd7ca::region::415b04a62bad11f1b4cf95d41b044d0b-92b06ad9009156f0 page=[33] scope=region score=6.5057 img_id=415b04a62bad11f1b4cf95d41b044d0b-92b06ad9009156f0
+low_back_followup#non_stream   first difference at line 98 of 217/217
+   wt:   INFO root Post-fusion cross-encoder rerank: 147/147 candidates scored, top blended=0.9114 (CE=0.8915, blend_alpha=0.70) model=LLMBundle multimodal=True rrf_tail=0 images_refused=0 refused_unscored=0
+   main: INFO root Post-fusion cross-encoder rerank: 147/147 candidates scored, top blended=0.9118 (CE=0.8915, blend_alpha=0.70) model=LLMBundle multimodal=True rrf_tail=0 images_refused=0 refused_unscored=0

@@ -1,0 +1,13 @@
+sinusitis_a                    qdrant 105/107  text-hybrid 1/1 body-eq(minus clause) 1 resp_bytes-eq 1 | all text 70/70 body+resp eq 53 | vision 11/11 eq 7
+sinusitis_b                    qdrant 111/111  text-hybrid 1/1 body-eq(minus clause) 1 resp_bytes-eq 0 | all text 70/70 body+resp eq 52 | vision 11/11 eq 10
+lung_qi_herbs                  qdrant 131/131  text-hybrid 1/1 body-eq(minus clause) 1 resp_bytes-eq 1 | all text 92/92 body+resp eq 72 | vision 11/11 eq 8
+herpes_table                   qdrant 77/77  text-hybrid 1/1 body-eq(minus clause) 1 resp_bytes-eq 0 | all text 54/54 body+resp eq 41 | vision 11/11 eq 7
+stomach_meridian_chart         qdrant 113/113  text-hybrid 1/1 body-eq(minus clause) 1 resp_bytes-eq 1 | all text 76/76 body+resp eq 60 | vision 9/9 eq 6
+insomnia_acupoints             qdrant 130/130  text-hybrid 1/1 body-eq(minus clause) 1 resp_bytes-eq 0 | all text 93/93 body+resp eq 68 | vision 11/11 eq 8
+governor_vessel                qdrant 99/99  text-hybrid 1/1 body-eq(minus clause) 1 resp_bytes-eq 1 | all text 66/66 body+resp eq 51 | vision 9/9 eq 6
+citri_semen                    qdrant 159/159  text-hybrid 1/1 body-eq(minus clause) 1 resp_bytes-eq 1 | all text 126/126 body+resp eq 94 | vision 11/11 eq 8
+qi_blood_stagnation            qdrant 149/152  text-hybrid 1/1 body-eq(minus clause) 0 resp_bytes-eq 0 | all text 106/106 body+resp eq 57 | vision 11/11 eq 5
+nieren_meridian_de             qdrant 147/147  text-hybrid 1/1 body-eq(minus clause) 1 resp_bytes-eq 0 | all text 104/104 body+resp eq 75 | vision 9/9 eq 7
+low_back_followup              qdrant 119/119  text-hybrid 1/1 body-eq(minus clause) 1 resp_bytes-eq 0 | all text 88/88 body+resp eq 68 | vision 11/11 eq 6
+sinusitis_a#non_stream         qdrant 105/105  text-hybrid 1/1 body-eq(minus clause) 1 resp_bytes-eq 1 | all text 70/70 body+resp eq 49 | vision 11/11 eq 3
+low_back_followup#non_stream   qdrant 119/119  text-hybrid 1/1 body-eq(minus clause) 1 resp_bytes-eq 1 | all text 88/88 body+resp eq 66 | vision 11/11 eq 7
