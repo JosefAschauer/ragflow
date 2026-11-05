@@ -11,6 +11,10 @@ finding was re-checked against the code at the cited lines:
 - M5: the stand-in's surface is specified.
 - M6, M7, M8, M10: corrected or specified.
 
+**v3** (after review r2, `review_vg_design_r2.md`, NEEDS FIXES, cap reached; the main agent verified every finding
+at the cited lines). v3's fixes have **not been reviewed**; the operator decides between merging with them as recorded
+gaps and another round. The fixes are listed in §6, which overrides §1 to §3 wherever they conflict.
+
 For D25 and D27 (`decisions.md:92,94`). Input: enumeration v2 (`vg_followup_enumeration.md`, e6af8cc86), accepted by
 the operator on 2026-11-05 with review r2's recorded gaps N2, N4 and N5 (`review_vg_enumeration_r2.md`). Requirements
 carried in: D27 detach, RC-113 durable "graph due", RC-114/N1 publication fence, an own lock, the importer guard (F7)
@@ -229,6 +233,31 @@ Then re-run P5 from A0 (handover R66 item 2).
 
 Recorded gaps carried, not reopened: N2, N4 (folded into §3), N5. Pre-existing in the fork: the lost-update race of
 the detach (F1) and the partial graph after a lost lease (M7). Both are recorded for the register.
+
+## 6. v3 amendments (review r2; unreviewed)
+
+| r2 | Change |
+|---|---|
+| R2-1 (High) | The build row holds two separate times: `built_through_ms` (the `snapshot_ms` of the last **successful** build) and the current attempt's `snapshot_ms`. **Due** = the marker exists, **or** there is a COMPLETED `ingestion_task` of the dataset with `update_time > built_through_ms` (no build row ⇒ due). The retry and exhausted state lives on the build row. After `MaxRetries`, the dataset is "exhausted" until a marker write, or a completion later than the exhausted attempt's `snapshot_ms`. A crash, lost lease, "contended" or failure after the snapshot therefore leaves the dataset due. Pin P21: crash after the snapshot ⇒ still due; exhausted ⇒ no build until new evidence |
+| R2-2 (Medium) | A new writer of the marker: `RemoveIngestionTasks` (`dao/ingestion_task.go:139-149`), when it deletes a COMPLETED task of a dataset with a fork profile, writes the marker in the same transaction. Pin P22: a fresh upload completes, its task is removed before the sweep runs ⇒ the dataset is due |
+| R2-3 (Medium) | A durable **purge-open** row, `task_type = visual_graph_purging`, `doc_id = <doc>`, id `xxh64("<doc>:visual-graph-purging")`. It is written with the token bump and deleted in the final ledger transaction of a successful purge only. The gate refuses a dataset while any of its documents has such a row (`doc_id IN (SELECT id FROM document WHERE kb_id = ?)`). Every document deleter already removes it, through `doc_id IN <documents>`. The purge lock is taken **before** object removal. A failed purge therefore blocks builds of its dataset until a retried purge succeeds, which the gate logs. Pin P23: the vision delete fails after the text delete ⇒ no snapshot until the purge succeeds |
+| R2-4 (Low) | The stand-in's lease client timeout is `IndexBudget + 5 min`. The gateway lease handler binds the `CollectionLock` wait and hold to the request context: if the request ends before the lock is acquired, the wait is abandoned; if it ends after, the lock is released |
+| R2-5 (Low) | Dataset delete, after its per-document purges: under the fence lock, bump the token (even for a dataset with no documents), then delete `kb_id ∧ vg1`, then run the transaction that removes the rows and the knowledgebase row |
+
+Remaining risk after r2 (operator decision). Regressions if v3 is wrong:
+- the five unreviewed fixes above;
+- a timed-out (90 s) Qdrant write that lands after the Go wipe's `verify 0` (§4 needs runtime evidence);
+- the ≤ 1 h `CollectionLock` claim (§4).
+
+Pre-existing, for the bug register:
+- the fork's detach lost-update race;
+- a partial graph after a lost lease (M7);
+- partially failed purges in general;
+- the nav cascade gap (N2).
+
+Recorded design costs, not defects:
+- one lost build per overlapping re-parse;
+- a failed purge blocks the dataset's builds (R2-3).
 
 ## Impact checked
 
