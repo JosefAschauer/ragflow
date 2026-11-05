@@ -187,7 +187,7 @@ type Knowledgebase struct {
 	// (inv-230, db_models.Knowledgebase.structure_published, a nullable JSON
 	// text). No Go code writes it: the lab keeps it NULL, which the vendored
 	// answer path reads as no published pairs (document rows only).
-	StructurePublished *string `gorm:"column:structure_published;type:longtext" json:"-"`
+	StructurePublished *string `gorm:"column:structure_published;type:text" json:"-"`
 	BaseModel
 }
 

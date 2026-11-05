@@ -717,6 +717,11 @@ Migration state stays as the fork left it. Coordinator (`tools/golabforkindex`):
 - Pins: `internal/ingestion/forkindex/*_test.go`. Mutation-checked: dropping the payload scope
   check, the rollback-delete journal check or the state-name check is each caught, and so is
   removing ids from the journal on a delete (`TestRollbackDeleteKeepsInFlightUpsertInJournal`).
+- RC-40 (r36, fork inv-209): `textFilterIndexes` equals the fork's `TEXT_FILTER_INDEX_FIELDS` (10 fields, adds
+  `source_doc_ids`, `source_id`, `doc_ids_kwd` as keyword). The fork creates them only with a new collection; existing
+  lab collections get them from `scripts/ensure_qdrant_filter_indexes.py` (vendored, run per O6 where
+  `payload_schema` lacks them). On a re-vendor, re-compare the set with the fork's list. Pin: the count and schema
+  cells in `forkindex/gateway_test.go`.
 
 
 ## L16 — A new run takes its document's counts out of the knowledge base (Gate D1, 2026-10-04)
@@ -1830,6 +1835,15 @@ run does not catch a missing entry; `bash build.sh --go` does).
   (`TestAgentHybridSearchCarriesTheForkRefusal`), `internal/engine/qdrant`
   (`TestSearchRefusalsNameTheForkRoute`), sidecar `test_auth_goldens` (lab runtime). Mutation table:
   `audits/go_query_seam_20261008/q1d3_implementation_report.md`.
+- RC-12(c) (r36, fork inv-229): the fork's `retrieval()` adds `must_not knowledge_graph_kwd in [entity, relation]`
+  (`_exclude_structure_graph_rows`, `search.py`). `checkMustNot` admits exactly that clause, once, only on leaves with
+  `structureGraphRows` (`textSearchLeaf`, `documentScrollLeaf`); no vision, hydration, group or section leaf takes
+  it. An old gateway with a new sidecar (or the reverse) refuses every text retrieval: deploy them together. Pin:
+  `TestStructureRowExclusion` and the recorded bodies in `forkquery/testdata/recorded_requests.json`.
+- `knowledgebase.structure_published` (r36, fork inv-230): Go declares the nullable column (`type:text`, the fork's
+  `TextField(null=True)`, `json:"-"`) so AutoMigrate adds it before an answer worker reads the row; no Go code writes
+  it and `labdata` drops it on import. Recreate the api before the answer workers on a deploy that adds it. Pins:
+  `TestKnowledgebaseStructurePublishedColumn`, sidecar `test_canonical_answer` A1/A2.
 
 ## L31 — Fork settings on fork-profile datasets: the fork's validators, the Go ports, refusals before side effects, no partial document rows (Gate F, 2026-10-10)
 
@@ -1995,6 +2009,10 @@ Storage and lock order are L18's.
   `internal/ingestion/forkrun` (`TestVisionModelIDIsTheResolvedTenantModel`); integration tier against the real worker
   `TestIntegrationForkDatasetRoutesWithTheRealValidator`, `TestIntegrationForkPatchWithTheRealValidator`. Mutation table:
   `f_e_report.md`.
+- RC-67 (r36, fork inv-224): a document PATCH plan that carries a `StepReset` drops its `StepEnrichmentTrigger`
+  (`DocumentPlan.dropEnrichmentTriggerOnReset`, the fork's `if not reparse_needed`); a `StepReset` is produced exactly
+  where the fork sets `reparse_needed`. A new reset producer must keep that equality. Pin:
+  `TestDocumentPatchResetDropsTheEnrichmentTrigger`; the settings golden carries `reparse_needed` per case.
 
 ## L32 — A re-parse is admitted before anything is purged; a connector sync publishes only after its parse start passed the clear (plan-before-purge, 2026-10-09)
 
@@ -2450,6 +2468,13 @@ forkanswer `TestStartFrame`, `TestDecodeTerminal`, `TestPoolAnswerer`, `TestLabE
 `test_canonical_answer` `test_inv199a_*`, `test_alive_is_throttled_*`, `test_a_draining_frame_that_does_not_encode_*`.
 Every pin was mutation-checked (`w2d_slice{A,B,C}_impl.md`, `r35_3b/inv199a_impl.md`). On a merge, re-check that no
 new write in `ChatCompletions`, `ChatbotCompletion` or `HandleIncomingMessage` precedes its fork check.
+- RC-37 (r36, fork inv-214): `UpdateChat` (PUT) merges the submitted `llm_setting` over the stored one
+  (`mergePutLLMSetting`, a port of the fork's `_merge_put_llm_setting`): a submitted `null` removes the key, an
+  omitted key is kept, a submitted value drops its stored enabled switch, and only submitted model pairs are
+  normalized. PATCH keeps its own merge. Every web PUT caller sends removed keys as `null` through
+  `withRemovedLlmSettingKeys` (`chat-settings.tsx` and the multi-model card's Apply); ship the web with the Go PUT,
+  never before it. Pins: `TestChatPut*`, `TestChatPatchKeepsItsMerge`, jest `llm-setting-put-body`,
+  `chat-settings-save`, `next-multiple-chat-box`.
 
 ## L38 — Upstream v1.0.0-rc3 merge decisions (D15, 2026-11-03)
 

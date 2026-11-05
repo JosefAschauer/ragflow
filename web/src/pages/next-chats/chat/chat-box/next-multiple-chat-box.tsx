@@ -62,6 +62,7 @@ import {
 } from '../../hooks/use-send-single-message';
 import { useUploadFile } from '../../hooks/use-upload-file';
 import { EmptyReference } from '../../utils';
+import { withRemovedLlmSettingKeys } from '../app-settings/llm-setting-put-body';
 import { useAddChatBox } from '../use-add-box';
 import { useShowInternet } from '../use-show-internet';
 import { useMessageReferences } from '../../hooks/use-message-references';
@@ -171,17 +172,16 @@ const ChatCard = forwardRef(function ChatCard(
     const values = form.getValues();
     const llmId = values.llm_id;
     const llmSetting = removeUselessFieldsFromValues(values, '');
-    // Replace the full settings object so disabled fields are removed instead
-    // of surviving a PATCH merge with the previously saved values.
+    // The PUT merges over the saved settings, so disabled fields go out as null.
     updateChat({
       chatId: dialogId!,
       params: {
         llm_id: llmId,
         tenant_llm_id: llmId,
-        llm_setting: {
+        llm_setting: withRemovedLlmSettingKeys({
           ...omit(llmSetting, 'llm_id'),
           model_type: findLlmByUuid(llmId)?.model_type || 'chat',
-        },
+        }),
       },
     });
   }, [dialogId, form, updateChat, findLlmByUuid]);

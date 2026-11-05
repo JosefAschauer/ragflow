@@ -158,7 +158,7 @@ describe('MultipleChatBox model settings', () => {
     };
   });
 
-  it('replaces the saved settings without disabled parameters or UI flags', async () => {
+  it('sends disabled parameters as null so the PUT merge removes them, without UI flags', async () => {
     renderMultipleChatBox();
 
     const applyButton = screen.getByTestId('chat-detail-multimodel-card-apply');
@@ -174,6 +174,9 @@ describe('MultipleChatBox model settings', () => {
           temperature: 0.2,
           top_p: 0.75,
           presence_penalty: 0.5,
+          frequency_penalty: null,
+          max_tokens: null,
+          conversation_memory_enabled: null,
           thinking: 'default',
           model_type: 'chat',
         },
@@ -181,7 +184,7 @@ describe('MultipleChatBox model settings', () => {
     });
   });
 
-  it('keeps an enabled preset frequency penalty but omits disabled max tokens', async () => {
+  it('keeps an enabled preset frequency penalty but nulls disabled max tokens', async () => {
     mockModelFormValues.parameter = 'Precise';
     mockModelFormValues.frequencyPenaltyEnabled = true;
     renderMultipleChatBox();
@@ -194,7 +197,7 @@ describe('MultipleChatBox model settings', () => {
     expect(request.params.llm_setting).toMatchObject({
       frequency_penalty: 0.5,
     });
-    expect(request.params.llm_setting).not.toHaveProperty('max_tokens');
+    expect(request.params.llm_setting.max_tokens).toBeNull();
     expect(request.params.llm_setting).not.toHaveProperty(
       'frequencyPenaltyEnabled',
     );
