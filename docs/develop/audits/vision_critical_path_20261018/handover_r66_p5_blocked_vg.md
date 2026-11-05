@@ -14,6 +14,13 @@ vendor fork `22bb64331`, `chat_model: stub`, no cap, TCM profile equal to `p5/pr
    re-run `p5/baseline/run_retrieval.sh`, add an admission check to A0 (a dry admission of all 55 documents) before
    the dataset update. Re-parse in batches; a refused batch changes nothing.
 
+## From the prod session (2026-11-05)
+- Evidence-unit RFC (fork `docs/develop/rfc_section_evidence_unit.md`, `fb44e9f4d`) is NOT final: do not port. Codex
+  r1-r3 REWORK, review cap reached; r3 corrections listed in its §14, not applied; the operator decides
+  accept-with-gaps or r4.
+- Register entries RC-109, RC-110 (`4021b9eda`) and RC-111 (`86b3ebf2e`) were committed by the prod session on this
+  branch; `git diff` the register before editing it.
+
 ## Carried over
 - Qdrant snapshots `*-2026-11-05-02-29-*` (r36) and `*-2026-11-05-09-23-*` (P5) inside qdrant-go: the operator agreed
   to delete them after P5; the P5 ones also exist downloaded in `ragflow-go-lab/backups/qdrant_20261105_pre_p5/`.
