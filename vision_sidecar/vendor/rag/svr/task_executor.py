@@ -865,17 +865,49 @@ async def _load_structural_region_vision_units(
     return units, chunk_ids_with_structural_regions
 
 
-async def _load_region_vision_units(task: dict, chunks: list[dict], skip_source_chunk_ids: set[str] | None = None) -> list[dict]:
+def new_region_skip_report() -> dict:
+    """The count of a vision run's stored region images: candidates, those skipped because
+    their image could not be read, and the skipped ones without text (unretrievable)."""
+    return {"candidates": 0, "skipped": 0, "skipped_without_text": 0}
+
+
+def region_skip_message(report: dict | None) -> str:
+    """The progress text of skipped region images; "" when none was skipped."""
+    if not report or not report.get("skipped"):
+        return ""
+    return (f"{report['skipped']} of {report['candidates']} region images skipped: image unavailable "
+            f"({report['skipped_without_text']} without text, unretrievable)")
+
+
+# The WARNING names at most this many skipped img_ids (lab index mode keeps stderr within its budget).
+REGION_SKIP_LOG_IDS = 20
+
+
+async def _load_region_vision_units(task: dict, chunks: list[dict], skip_source_chunk_ids: set[str] | None = None,
+                                    report: dict | None = None) -> list[dict]:
+    """Region vision units of the chunks' stored images. A chunk whose image cannot be read
+    (id2image None) is skipped and counted in `report` (filled in place, when given), with
+    one WARNING naming the first REGION_SKIP_LOG_IDS img_ids."""
     skip_source_chunk_ids = skip_source_chunk_ids or set()
     region_chunks = [chunk for chunk in _region_chunk_candidates(chunks) if chunk.get("id") not in skip_source_chunk_ids]
+    counts = new_region_skip_report()
+    counts["candidates"] = len(region_chunks)
+    # Filled in place as each skip happens, so a later failure in the loop keeps the earlier skips.
+    report = report if report is not None else {}
+    report.update(counts)
     if not region_chunks:
         return []
 
     storage_get = partial(settings.STORAGE_IMPL.get)
     units = []
+    skipped = []
     for chunk in region_chunks:
         image = await thread_pool_exec(id2image, chunk.get("img_id"), storage_get)
         if image is None:
+            empty = not str(chunk.get("content_with_weight") or "").strip()
+            skipped.append(chunk.get("img_id"))
+            report["skipped"] += 1
+            report["skipped_without_text"] += empty
             continue
         positions = _region_position_int(chunk)
         pages = _chunk_pages(chunk)
@@ -905,6 +937,11 @@ async def _load_region_vision_units(task: dict, chunks: list[dict], skip_source_
                 VISION_SOURCE_CHUNK_IDS_FIELD: [chunk["id"]],
             }
         )
+    if skipped:
+        ids = [str(img_id) for img_id in skipped]
+        more = len(ids) - REGION_SKIP_LOG_IDS
+        logging.warning("Vision doc %s: %s; img_id=%s%s", task.get("doc_id"), region_skip_message(report),
+                        ", ".join(ids[:REGION_SKIP_LOG_IDS]), f" (+{more} more)" if more > 0 else "")
     return units
 
 
@@ -1088,6 +1125,28 @@ def _supports_vision_sidecar_indexing(task: dict) -> bool:
     if task.get("type") in {FileType.PDF.value, FileType.VISUAL.value}:
         return True
     return vision_adaptive_scope(_effective_vision_parser_config(task))
+
+
+def vision_sidecar_required(task: dict) -> bool:
+    """Whether the task's document gets vision points: the effective vision toggle and a
+    backend that can build them. The one decision of every vision gate (do_handle_task,
+    the refactored task handler, the lab's index mode) and of the EPUB chunker's
+    captionless image text (EPUB_VISION_INDEXES_KEY)."""
+    return bool(is_vision_enabled(_effective_vision_parser_config(task))) and _supports_vision_sidecar_indexing(task)
+
+
+# Derived per task, never stored: a captionless EPUB image takes no fallback text when
+# its region vision unit will be built.
+EPUB_VISION_INDEXES_KEY = "epub_vision_indexes"
+
+
+def merge_vision_indexes_parser_config(task: dict, parser_config: dict) -> dict:
+    """Attach the vision decision to the runtime parser config the chunker receives.
+
+    `parser_config` is the copy merge_ocr_parser_config_from_kb returned; the task's own
+    parser_config is never written."""
+    parser_config[EPUB_VISION_INDEXES_KEY] = vision_sidecar_required(task)
+    return parser_config
 
 
 def _vision_sidecar_unsupported_message(task: dict) -> str:
@@ -1290,20 +1349,25 @@ def _pad_unit_images_to_aspect_limit(vision_units: list[dict]) -> None:
             unit["frame_pad"] = ((padded.size[0] - image.size[0]) // 2, (padded.size[1] - image.size[1]) // 2)
 
 
-async def build_vision_points(task, binary: bytes, chunks: list[dict], vision_model, sparse_model, progress_callback=None):
+async def build_vision_points(task, binary: bytes, chunks: list[dict], vision_model, sparse_model, progress_callback=None,
+                              report: dict | None = None):
+    """The document's vision points. `report`, when given, is filled in place with the
+    region-image skip count (_load_region_vision_units); a skip is reported through
+    progress_callback as soon as the regions are loaded, before any later failure."""
     if not vision_model:
         return []
-    vision_units, frame_scale = await _build_vision_units(task, binary, chunks)
+    vision_units, frame_scale = await _build_vision_units(task, binary, chunks, report, progress_callback)
     if not vision_units:
         return []
     return await _encode_vision_units(task, vision_units, vision_model, sparse_model, frame_scale, progress_callback)
 
 
-async def _build_vision_units(task, binary: bytes, chunks: list[dict]) -> tuple[list[dict], float]:
+async def _build_vision_units(task, binary: bytes, chunks: list[dict], report: dict | None = None,
+                              progress_callback=None) -> tuple[list[dict], float]:
     """The writer's units for the task's pages: ``(units, frame_scale)``, no encoding.
 
     Invariant 208 backfill B2 replays this on stored chunks (design_RC28 §16.14); ingest calls it through
-    ``build_vision_points``.
+    ``build_vision_points``, which passes its `report` and `progress_callback` for the region-image skip.
     """
     rendered_units, page_geometry = await thread_pool_exec(_render_vision_units, binary, task)
     # Vision rendering may silently return an empty list when the source
@@ -1365,7 +1429,10 @@ async def _build_vision_units(task, binary: bytes, chunks: list[dict]) -> tuple[
     structural_region_units, structural_region_chunk_ids = await _load_structural_region_vision_units(
         task, chunks, page_image_map, frame_pages=frame_pages, scale=frame_scale,
     )
-    region_units = await _load_region_vision_units(task, chunks, structural_region_chunk_ids)
+    region_units = await _load_region_vision_units(task, chunks, structural_region_chunk_ids, report)
+    skip_message = region_skip_message(report)
+    if skip_message and progress_callback is not None:
+        progress_callback(msg=skip_message)
     region_units = structural_region_units + region_units
     if not rendered_units and not region_units:
         return [], frame_scale
@@ -1674,6 +1741,9 @@ async def run_vision_sidecar(
     # call site so an upstream rewrite of do_handle_task only re-attaches the
     # call instead of conflicting with an interleaved block. Exceptions are
     # re-raised so do_handle_task's outer handler still owns task failure.
+    # Returns the region-image skip report (new_region_skip_report) from every
+    # return; the lab's index mode puts it in its result.
+    report = new_region_skip_report()
     # Free parser/embedding intermediates before loading the vision model.
     # Docling in particular keeps large layout-analysis models that are
     # only reachable through Python's GC at this point.
@@ -1703,6 +1773,7 @@ async def run_vision_sidecar(
             vision_model,
             vision_sparse_model,
             progress_callback,
+            report,
         )
         if not vision_points:
             native_prose_only = bool(chunks) and all(
@@ -1716,14 +1787,14 @@ async def run_vision_sidecar(
                 # result, establish this legitimate text-index-only outcome.
                 progress_callback(msg="Source provenance: native prose is text-index only; no vision evidence required.")
                 logging.info("Source provenance: doc %s produced no vision points (verified native prose)", task.get("doc_id"))
-                return
+                return report
             if (task.get("type") not in {FileType.PDF.value, FileType.VISUAL.value}
                     and vision_adaptive_scope(_effective_vision_parser_config(task))
                     and not _region_chunk_candidates(chunks)):
                 progress_callback(msg="Adaptive vision scope: reflowable document has no embedded visual regions.")
-                return
+                return report
             raise RuntimeError(
-                "Vision RAG is enabled but no vision points were generated."
+                _with_region_skips(report, "Vision RAG is enabled but no vision points were generated.")
             )
         # Fork (F-V-1): a disabled document's vision points are stored unavailable, like
         # its text chunks (chunk_service._apply_document_availability). They were always
@@ -1743,7 +1814,7 @@ async def run_vision_sidecar(
             )
             if doc_store_result:
                 error_message = f"Insert vision point error: {doc_store_result}"
-                progress_callback(-1, msg=error_message)
+                progress_callback(-1, msg=_with_region_skips(report, error_message))
                 raise Exception(error_message)
     except TaskCanceledException:
         # Cancellation between text-chunk insertion and vision-point
@@ -1764,7 +1835,7 @@ async def run_vision_sidecar(
             )
         raise
     except Exception as e:
-        progress_callback(-1, msg=f"Vision indexing failed: {e}")
+        progress_callback(-1, msg=f"Vision indexing failed: {_with_region_skips(report, str(e))}")
         if inserted_text_chunks:
             await cleanup_partial_document_index(
                 task_tenant_id,
@@ -1772,6 +1843,15 @@ async def run_vision_sidecar(
                 task_doc_id,
             )
         raise
+    return report
+
+
+def _with_region_skips(report: dict, text: str) -> str:
+    """A vision failure text, led by the region-image skip count when images were skipped."""
+    message = region_skip_message(report)
+    if not message or text.startswith(message):
+        return text
+    return f"{message}; {text}"
 
 
 @timeout(60 * 80, 1)
@@ -1810,6 +1890,7 @@ async def build_chunks(task, progress_callback, on_chunking_start=None):
         task,
         parser_config=parser_config_for_chunk,
     )
+    parser_config_for_chunk = merge_vision_indexes_parser_config(task, parser_config_for_chunk)
     if task.get("parser_id", "").lower() == "table" and task.get("kb_parser_config"):
         logging.debug(
             "[TASK_EXECUTOR_DEBUG] table parser: merged KB keys into parser_config for chunk; "
@@ -3299,7 +3380,7 @@ async def do_handle_task(task):
     chunk_count = len(set([chunk["id"] for chunk in chunks]))
     start_ts = timer()
     vision_enabled = is_vision_enabled(_effective_vision_parser_config(task))
-    vision_required = vision_enabled and _supports_vision_sidecar_indexing(task)
+    vision_required = vision_sidecar_required(task)
     if vision_enabled and not vision_required:
         msg = _vision_sidecar_unsupported_message(task)
         logging.info(msg)

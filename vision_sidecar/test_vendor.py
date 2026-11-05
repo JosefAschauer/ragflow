@@ -35,15 +35,16 @@ class VendorTests(unittest.TestCase):
 
     # The lab changes recorded under the operator ruling of 2026-10-08 (L1), with the fork digests they replace.
     # The r34 re-vendor to fork e2261192e superseded every earlier record (revendor_r34_enumeration.md §3);
-    # RC-49 (P2, every EPUB image its own image chunk) is the first since.
+    # RC-49 (P2, every EPUB image its own image chunk) is the first since; the r36 re-vendor to fork 22bb64331
+    # re-recorded all nine (the fork digests of task_executor.py and task_handler.py moved, revendor_r36.md).
     LAB_CHANGES = {
         "deepdoc/parser/epub_parser.py": ("aec46be06e0b3b754ec2c9a3f22b2a9229ef3b357fedb0a1aeaa03f548bd7fc5", ["RC-49"]),
         "rag/app/naive.py": ("b49f20f7d887259738b499890fbaedebb13fe5bc2454b79c2ac23462d4940e20", ["RC-49"]),
-        "rag/svr/task_executor.py": ("8e0e1189e5c16141a551e52267748449b8822e34ffeda9b1a0b5bf82a2b31cd1", ["RC-49"]),
+        "rag/svr/task_executor.py": ("d20c0c2a785877cd5826b68e74c671ad600f1e4273abf7a2142fa33209bdaa86", ["RC-49"]),
         "rag/svr/task_executor_refactor/chunk_builder.py": (
             "d6dffe9e08f58994ba826d73572a3a2dece1e1f1fc31b7f8f264289928d7061a", ["RC-49"]),
         "rag/svr/task_executor_refactor/task_handler.py": (
-            "1b943e79107fe03e8929f625cc65bda8f138d306def3a305fb90a596f2068cd3", ["RC-49"]),
+            "40e2e8f6b43a91589d6528a0266ff080a21554774bb515a311c4997cbc792790", ["RC-49"]),
         "rag/utils/base64_image.py": ("edd88b0fe0bd5333c5c80e1a06db395499274b5e012f5eac445b121fd52ba3be", ["RC-49"]),
         "test/unit_test/deepdoc/test_epub_images.py": (
             "9b3bf5de31bb3a9b5d7248fa32432627fa6d66f965e0ef71aa1a751d942f7319", ["RC-49"]),

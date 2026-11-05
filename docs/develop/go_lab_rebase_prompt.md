@@ -142,7 +142,11 @@ runtime.
     parser config as `epub_vision_indexes`, onto the copy `merge_ocr_parser_config_from_kb` returned, at both merge sites
     (`build_chunks` and `chunk_builder.run_chunking`, also lab changes); the task's own `parser_config` is never written.
     `_load_region_vision_units` counts the region images skipped because `id2image` returned None; `build_vision_points`
-    reports a skip through `progress_callback` right after the region load and the loader logs one WARNING with at most
+    reports a skip through `progress_callback` right after the region load. Since the r36 re-vendor (fork `22bb64331`,
+    inv-208 B2 split `build_vision_points` into `_build_vision_units` + `_encode_vision_units`) the region load sits in
+    `_build_vision_units(task, binary, chunks, report=None, progress_callback=None)`, and `build_vision_points` passes
+    both: a plain `git merge-file` exits 0 but leaves `report`/`progress_callback` undefined there (`NameError` on every
+    vision ingest, pinned by the vendored P2b cells). The loader logs one WARNING with at most
     20 img_ids; `run_vision_sidecar` returns `{candidates, skipped, skipped_without_text}` from every return and its
     failure texts lead with the count when images were skipped. Index mode puts the report in the result as
     `vision_region_skips` (CANONICAL.md); Go validates it and appends it to the index step text.
