@@ -4,6 +4,12 @@
 checked against the code (F-A5a/b/c re-read at `purge.go:103-129`, `user_delete.go:85,93`,
 `fork_vision_settings.go:166`).
 
+**r2** (`review_vg_unit_plan_r2.md`, the final round under the cap). The reviewer said ACCEPT WITH RECORDED GAPS and
+Codex said NEEDS FIXES; all findings are Low and plan text only. R2-1, R2-2, R2-3 and r1's F-Q1b are folded below. The
+fold is **unreviewed**: it binds the implementers, and the diff review checks it against the code. Remaining risk: the
+four folds, which are a regression only if the code departs from them. The pre-existing gaps are unchanged (design §10,
+"Remaining risk").
+
 Input: `vg_followup_design.md` v7.1, precedence **§10.1 > §10 > §9 (rows 7-8) > §8 (rows 3, 4, 5, Notes) > §7 > §6 >
 §1-§3**. Handover R68. The plan adds no behaviour; where it has to choose between two readings of the design it says so
 under "Plan decisions", for the review to confirm.
@@ -147,8 +153,10 @@ another's output.
   - the KB lease `forkvg_<kb>` (`RunLeaseTTL`/`RunLeaseRenew`);
   - the fence lock `forkvg_fence_<kb>` (TTL 2 min);
   - the detach mutex `forkvg_detach_<kb>` (`blockingTimeout` 2 min, independent of the caller's deadline, §10.1 row 2);
-  - the bump-pending key `forkvg_bump_pending_<kb>` (TTL 3 min, value = owner, written with `SetNX`/`Set` and checked
-    with `Exist`, errors surfaced).
+  - the bump-pending key `forkvg_bump_pending_<kb>`: a **counter**, not an owner value, so two concurrent purges of
+    one dataset cannot clear each other's priority (r1 F-Q1b). A purge does `IncrBy +1` and refreshes the 3 min TTL
+    before it waits, and `IncrBy -1` when it is done or has failed. The gateway refuses while the value is > 0. A dead
+    purge's increment lapses with the TTL. Errors are surfaced (`IncrBy`, `kvrocks/redis.go:674`).
   - A wait/hold-split lease helper, `holdSplit(waitCtx, holdCtx, lock, …)`: the wait is bound to `waitCtx`, renewal and
     cancellation (with `errLeaseLost`) to `holdCtx` (§8 row 5). `hold` stays as it is.
 - **Input:** §2 V5, §8 row 5, §10 (2), §10.1 rows 1-2.
@@ -182,10 +190,10 @@ another's output.
 - **Reads:** U1, U2, U3.
 - **Job:** the new step order.
   1. Reads first: inventory and image references (they change nothing).
-  2. Set bump-pending.
+  2. Increment bump-pending (U2).
   3. Take the fence lock, waiting at most 2 min (`blockingTimeout`).
-  4. In a **new** transaction: `BumpPurgeToken`, then **commit**, then release the fence lock and delete the pending
-     key (§10.1 rows 1, 4, 6).
+  4. In a **new** transaction: `BumpPurgeToken`, then **commit**, then release the fence lock and decrement
+     bump-pending (§10.1 rows 1, 4, 6).
   5. Object removal, text delete, vision delete.
   6. `DetachDocumentOwner` under the detach mutex, when the tenant collection exists.
   7. Metadata.
@@ -195,7 +203,7 @@ another's output.
 - **Output:** the new `PurgeDocument`. Callers are unchanged.
 - **Failure state:**
   - A fence-wait timeout, a bump-pending write error, or a failed `BumpPurgeToken` transaction (rolled back) releases
-    the fence, deletes the pending key and returns **before any change**.
+    the fence, decrements bump-pending and returns **before any change**.
   - Any later step's error returns with the purge-open row kept, so U5's sweep re-runs the purge.
   - A detach-mutex timeout is such a later error.
 - **Pins:**
@@ -206,8 +214,8 @@ another's output.
     neither owner comes back. Mutation check: without the mutex the pin fails.
   - P25c: the mutex is held past the deadline, with a deadline and with a deadline-free context ⇒ the purge fails and
     the purge-open row stays (the sweep half is U5's).
-  - P25d: purge-side cells (the pending key set before the wait; the holder dead ⇒ TTL; the wait times out ⇒ an error and
-    nothing changed).
+  - P25d: purge-side cells (bump-pending incremented before the wait; two concurrent purges keep it > 0 until
+    both are done; the holder dead ⇒ TTL; the wait times out ⇒ an error and nothing changed).
   - P12: a VG-off dataset ⇒ the token still moves.
   - Existing `purge_test.go` cases updated to the new order.
 - **Touches:** `forkrun/purge.go`, `forkrun/purge_test.go`.
@@ -277,7 +285,7 @@ another's output.
   - Upsert: `kb_id = kb`, `vg1`, no `doc_id`, `source_id` ⊆ the documents, and a field set equal to one golden family.
   - Every vision-collection write is refused.
   - **Every build mutation:**
-    1. refuse while bump-pending exists;
+    1. refuse while bump-pending is > 0;
     2. take the fence lock;
     3. in a new transaction, `ReadFence`: the token equals P and the KB row exists;
     4. forward with a 90 s deadline, cancelled with the client;
@@ -359,7 +367,7 @@ another's output.
 - **Touches:** a new `forkrun/visualgraph.go` and its test; constants in `sidecar.go`.
 
 ### U11 Gate and sweep (`service`), behind the flag
-- **Reads:** U1, U2, U10.
+- **Reads:** U1, U2, U4 (its P25a cell runs a real purge), U10.
 - **Job:**
   - Own goroutine and ticker in the ingestor, started next to `startForkPurgeSweep` only when `VisualGraphSweep` is on.
   - Keyset cursor over the datasets with a fork profile.
@@ -367,7 +375,10 @@ another's output.
     unresolved S6 marker, then the KB lease.
   - Then the snapshot: under the fence lock, in a **new** transaction, no open purge (`OpenPurges`), `ReadFence`, then
     `ArmBuild`. Otherwise it releases the lease, logs the open purge and stays DUE.
-  - Run U10, then, under the fence lock in a new transaction, `EndBuild` (the publication fence is U1's).
+  - Run U10, then `EndBuild`. For `success` only, it first takes the fence lock and opens a new transaction (the
+    publication fence is U1's). Every other `ended` is written without the fence. The shutdown write runs on
+    `context.WithoutCancel(ctx)` bounded to 10 s, because the ingestor context is already cancelled at shutdown
+    (r2 R2-3).
   - VG off with the lease free, or the dataset gone ⇒ delete the marker.
   - Stale reclaim at budget + 1 h.
   - Config field and default (D-f).
@@ -379,12 +390,15 @@ another's output.
   - shutdown ⇒ `EndBuild(ended: shutdown)` before the lease is released;
   - lease lost ⇒ **no terminal write** (another holder may be writing); `ended` stays empty and the next arm counts it;
   - a crash ⇒ nothing written; the same.
-  An `EndBuild` that fails (including a lost compare-and-set) is logged; the row stays armed and the stale reclaim
-  counts it (r1 F-Q4a).
+  If `EndBuild` returns `ErrBuildRowChanged`, the row was re-armed or deleted: nothing more is written and it is
+  logged. Any other `EndBuild` failure (rolled back on an unchanged row) is logged; the row stays armed and the stale
+  reclaim counts it (r1 F-Q4a, r2 R2-2).
 - **Pins:** P6's sweep half (a build starts), P8, P11 (open purge ⇒ no snapshot, logged; after success ⇒ snapshot),
   the §10.1 row 4 gate cell (a gate transaction opened before the fence is acquired is not reused; the reads run after
   the purge's commit and see the row; r1 F-Q2c), P25a's publication cell (token moved during the build ⇒ `superseded`,
-  DUE), lease lost ⇒ no terminal write, P13 (each gate condition), P14,
+  DUE), P25a's graph clause (the token moves after the build's last write: U10 returns success with no wipe,
+  `EndBuild` writes `superseded`, and the graph holds no row owned only by the purged document; r2 R2-1), 3 graceful
+  restarts on the real shutdown path ⇒ not exhausted, lease lost ⇒ no terminal write, P13 (each gate condition), P14,
   P21 end-to-end with a fake U10, flag off ⇒ no goroutine.
 - **Touches:** a new `service/fork_visual_graph.go` and its test, `ingestion_service.go` (start), `ingestor_config.go`.
 
@@ -423,7 +437,7 @@ another's output.
 
 ```
 U1 ─┬─> U4, U5, U6, U7, U8, U11
-U4 ───> U5
+U4 ───> U5, U11
 U2 ─┼─> U4, U6, U8, U10, U11
 U3 ─┴─> U4, U6, U10
 U9 ───> U8 (goldens), U10
