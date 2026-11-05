@@ -3,6 +3,19 @@
 Supersedes R65. The lab is in its pre-P5 state (run record `artifact_enrichment/p5/run.md`): lab binary `b1c433c1…`,
 vendor fork `22bb64331`, `chat_model: stub`, no cap, TCM profile equal to `p5/profile_before.json`, 0 enrichment rows.
 
+## Status 2026-11-05 (later)
+- **Design done to the review cap:** `artifact_enrichment/p5/vg_followup_design.md`.
+  - v1 `cfe7a0ef0`.
+  - v2 `9dbccf0ba`, after r1 NEEDS FIXES (`review_vg_design_r1.md`).
+  - v3 `58b0c03ad`, after r2 NEEDS FIXES (`review_vg_design_r2.md`; the §6 amendments R2-1 to R2-5 are **unreviewed**).
+  - Register RC-116 and RC-117 (`7a4ce93a1`).
+- **Waiting on the operator.** Accept v3 with recorded gaps, or run a third review round. Then answer §5:
+  - no manual control surface in this slice;
+  - the deploy starts a 16 h TCM build automatically, or the sweep stays behind a flag;
+  - livelock recorded.
+- **After that:** the implementer worktree (`/home/jo/rf/ragflow_go-vg`, plus `codegraph init`), then the diff
+  review and the deploy.
+
 ## Next
 1. **VG follow-up slice** (operator 2026-11-05, decision D25): run the fork's settle-time visual-graph build as a
    lab follow-up (sidecar runs fork code, Go the only applier), modelled on the enrichment follow-up (S1-S6), and fix
