@@ -8,8 +8,9 @@ vendor fork `22bb64331`, `chat_model: stub`, no cap, TCM profile equal to `p5/pr
    lab follow-up (sidecar runs fork code, Go the only applier), modelled on the enrichment follow-up (S1-S6), and fix
    the `source_name` refusal of WebDAV path names (doc `1d68adfb…`). Order: enumeration
    `artifact_enrichment/p5/vg_followup_enumeration.md` → codex review (TIER complex) → design → review →
-   implement → review → deploy. Facts: 314,126 of 355,876 TCM text points carry `visual_graph_kwd`; the re-parse
-   purge deletes them.
+   implement → review → deploy. Facts: 314,126 of 355,876 TCM text points carry `visual_graph_kwd`, none with a `doc_id`
+   (only `source_id`), so the re-parse purge leaves them stale; the fork builds the graph dataset-wide (16.5 h for
+   TCM in production, no LLM calls). Enumeration v1 written, review pending.
 2. **P5 again from A0** after the slice is deployed: new backups (the `*_pre_p5` set then describes a stale state),
    re-run `p5/baseline/run_retrieval.sh`, add an admission check to A0 (a dry admission of all 55 documents) before
    the dataset update. Re-parse in batches; a refused batch changes nothing.
