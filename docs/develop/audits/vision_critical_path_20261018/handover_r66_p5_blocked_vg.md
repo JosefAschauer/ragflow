@@ -14,6 +14,14 @@ vendor fork `22bb64331`, `chat_model: stub`, no cap, TCM profile equal to `p5/pr
   - no manual control surface in this slice;
   - the deploy starts a 16 h TCM build automatically, or the sweep stays behind a flag;
   - livelock recorded.
+- **Operator answers to §5 (2026-11-05):**
+  1. No manual control surface in this slice; it can come later.
+  2. The sweep stays behind a flag, off by default. The test starts with a re-parse of one document. The build is
+     dataset-wide, so first a one-document throwaway dataset, then one TCM document (16 h build).
+     The order of these two steps is my assumption; the operator has not confirmed it.
+  3. Livelock accepted: a re-parse during a build aborts it and a fresh build follows.
+- **Round 4 (operator-authorised) on §7 is running**; fold it, write §5's answers into the design, then write the
+  implementer handover for a new session.
 - **After that:** the implementer worktree (`/home/jo/rf/ragflow_go-vg`, plus `codegraph init`), then the diff
   review and the deploy.
 
