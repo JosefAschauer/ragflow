@@ -2411,6 +2411,28 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - **Solution direction:** the evidence-unit RFC (invariant 231) admits text independently of image loading and
     pins it ("F1 / R6 load failure"). Until that ships, re-plan a failed-load chunk into a text-only call.
   - **Production status:** open.
+- **RC-116 (lab VG design review r1 F1, 2026-11-05; fork; pre-existing; code reading, not run):** two concurrent
+  purges of documents that share a derived row can put a removed owner back.
+  - `detach_document_qdrant_ownership` (`api/db/services/document_service.py:951-1020`) reads each row's owners, then
+    writes back the remainder (`:989-1004`). Nothing serialises purges of different documents in one dataset.
+  - Sequence: the row has `source_id = [A, B]`. Purges of A and B both read it. A writes `[B]`, then B writes `[A]`.
+    Both verification queries pass (each checks only its own document), and the row names the purged document A again.
+  - With the visual graph on, a later build replaces the `vg1` rows. Other owner-field families (wiki, structure,
+    GraphRAG) are never repaired.
+  - **Solution direction:** serialise the detach per dataset (a per-KB lock across the read and the write), or
+    remove the owner with a compare-and-set. Pin: two concurrent purges of one shared row, per owner field. The lab
+    design takes the per-KB lock (`p5/vg_followup_design.md` V5/V6).
+  - **Production status:** open (not yet confirmed by the prod session).
+- **RC-117 (lab VG design review r1 M7, 2026-11-05; fork; pre-existing; code reading, not run):** a visual-graph build
+  that fails after its first write leaves a partial graph.
+  - `run_visual_graph_for_kb` (`rag/visual_graph.py` ~2214-2259) deletes every `vg1` row, then inserts in batches of
+    64 and verifies the count. Its comment promises "never a mixed graph", which holds only for a crash between the
+    delete and the first insert. A failed batch, a failed count check or a lost lease part-way leaves the inserted
+    batches in place.
+  - Query-time expansion (`_expand_visual_neighbors`) then reads a partial neighbour set until the next build.
+  - **Solution direction:** on any failure after the delete, delete the dataset's `vg1` rows and verify 0, except on
+    a lost lease (another holder may be writing). The lab design does this (`p5/vg_followup_design.md` §1).
+  - **Production status:** open (not yet confirmed by the prod session).
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
