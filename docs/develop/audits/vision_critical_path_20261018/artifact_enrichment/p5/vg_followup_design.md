@@ -15,6 +15,8 @@ finding was re-checked against the code at the cited lines:
 at the cited lines). v3's fixes have **not been reviewed**; the operator decides between merging with them as recorded
 gaps and another round. The fixes are listed in §6, which overrides §1 to §3 wherever they conflict.
 
+**v4** (after review r3, operator-authorised, NEEDS FIXES): §7. Its amendments are unreviewed and override §6.
+
 For D25 and D27 (`decisions.md:92,94`). Input: enumeration v2 (`vg_followup_enumeration.md`, e6af8cc86), accepted by
 the operator on 2026-11-05 with review r2's recorded gaps N2, N4 and N5 (`review_vg_enumeration_r2.md`). Requirements
 carried in: D27 detach, RC-113 durable "graph due", RC-114/N1 publication fence, an own lock, the importer guard (F7)
@@ -258,6 +260,26 @@ Pre-existing, for the bug register:
 Recorded design costs, not defects:
 - one lost build per overlapping re-parse;
 - a failed purge blocks the dataset's builds (R2-3).
+
+## 7. v4 amendments (review r3, operator-authorised third round; unreviewed)
+
+Review r3 (`review_vg_design_r3.md`, NEEDS FIXES). The main agent re-checked R3-2 (`user_delete.go:576-586`) and R3-4
+(`crud.go:500` 5-min `cleanupCtx` before `Guard.Purge:511`; API `WriteTimeout` 180 s, `server.go:447`); R3-3 follows
+from §6's own wording and `net/http` request-context semantics. §7 overrides §6 and §1-§3 where they conflict.
+
+| r3 | Change |
+|---|---|
+| R3-3 (High) | **R2-4 corrected.** Only the `CollectionLock` **wait** is bound to the `acquire()` request's context: if that request ends first, the wait is abandoned and nothing is held. Once acquired, the lock is held on the **build's lease context** (V3's `forkvg_<kb>`), until `release()`, the loss of that lease, or the end of the sidecar call, whichever comes first. P16 gains a cell: the lock is still held after `acquire()` has returned, and the settings fence ran under it |
+| R3-2 (Medium) | Admin user delete writes the marker, in its own transaction, for every dataset that survives the delete and loses a COMPLETED `ingestion_task` (a member's parse of another user's document). The marker writer becomes one shared function in `dao` (`forkrun` imports `dao`). Both `IngestionTaskDAO.Delete` (R2-2) and admin user delete call it with their transaction. Pin P24: member U parsed V's document in a shared dataset, then U is deleted ⇒ the dataset is due |
+| R3-4 (Medium) | The purge-lock wait gets its own short bound, not the 10 min of §2 V5. On the request paths (document delete, keep-file delete, `clearParseResults`, fork reset, connector, dataset delete, admin delete) the bound is **30 s**. On a timeout the purge returns a typed `ErrDatasetPurgeBusy` **before any change** (before the token bump and before the purge-open row), and the API maps it to 409 "retry". The sweep's `purgeForkDocument` and `Runner.Run` wait up to 10 min on their own contexts. The pre-existing 5-min `cleanupCtx` of dataset delete (serial purges of a large dataset can exhaust it already) is recorded, not changed here. Pin P25: purge lock held ⇒ a document delete returns 409 and changes nothing |
+| R3-6 (Low) | The purge sweep gets a second candidate set: documents with a `visual_graph_purging` row. `purgeForkDocument` re-runs the purge for them, so the dataset's inputs end consistent and the block lifts without a person acting. For a document whose user-requested delete failed, the document row stays until the user deletes again; the sweep only finishes the engine half. Implementation requirements: the ledger delete at `purge.go:136` adds `visual_graph_purging` to its success transaction, and the purge-open write is an upsert on the stable id. Pin P23 extended: a failed purge, then the sweep ⇒ purge-open row gone, then a build |
+| R3-5 (Low) | Retry accounting on the build row: a crash, a stale reclaim (stale-after = budget + 1 h) or a lost lease counts **retry + 1**; a shutdown does not. Re-arming the build row for a new attempt **keeps** `retry_count`. It resets to 0 only on success, or on new evidence: a marker revision written after the last attempt's snapshot, or a completion later than it. P21 gains a cell: a deterministic crash ⇒ exhausted after 3 attempts, not an endless 16 h loop |
+| R3-1 (Low, recorded) | The "due" comparison uses Go wall-clock milliseconds written by whichever process stamps `update_time`. Across hosts with clock skew, a completion stamped behind a snapshot can be missed. The lab runs every mode on one host, so this is **latent, recorded as a gap**. Computing `built_through` as `MAX(update_time)` (r3's suggestion) narrows the window but does not remove it across skewed writers. A complete fix needs a database-assigned sequence and is out of scope |
+
+Remaining risk after r3. Regressions if v4 is wrong: the six amendments above, which nobody has reviewed. Still
+needing §4 runtime evidence: a Qdrant write that times out and lands after the wipe's `verify 0`; the ≤ 1 h
+`CollectionLock` claim. Pre-existing: the dataset-delete 5-min cleanup budget (lab), partially failed purges, RC-116,
+RC-117 (M7), N2.
 
 ## Impact checked
 

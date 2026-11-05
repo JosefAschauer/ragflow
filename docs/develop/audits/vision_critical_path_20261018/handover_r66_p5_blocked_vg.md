@@ -9,7 +9,8 @@ vendor fork `22bb64331`, `chat_model: stub`, no cap, TCM profile equal to `p5/pr
   - v2 `9dbccf0ba`, after r1 NEEDS FIXES (`review_vg_design_r1.md`).
   - v3 `58b0c03ad`, after r2 NEEDS FIXES (`review_vg_design_r2.md`; the §6 amendments R2-1 to R2-5 are **unreviewed**).
   - Register RC-116 and RC-117 (`7a4ce93a1`).
-- **Waiting on the operator.** Accept v3 with recorded gaps, or run a third review round. Then answer §5:
+- v4 (§7), after the operator-authorised r3 NEEDS FIXES (`review_vg_design_r3.md`); the §7 amendments are **unreviewed**.
+- **Waiting on the operator.** Accept v4 with recorded gaps, or run a fourth round on §7 only. Then answer §5:
   - no manual control surface in this slice;
   - the deploy starts a 16 h TCM build automatically, or the sweep stays behind a flag;
   - livelock recorded.

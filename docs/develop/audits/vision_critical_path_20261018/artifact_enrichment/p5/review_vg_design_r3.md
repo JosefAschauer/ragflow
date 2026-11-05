@@ -1,0 +1,15 @@
+# Review r3 (final) — vg_followup_design.md §6 v3 (file at 58b0c03ad, HEAD cb51e9da0), TIER complex
+Reviewer: codex gpt-6-astra (profile: default) + main-reviewer verification and additions
+Codex raw: /tmp/claude-1000/-home-jo-rf-ragflow-go/5425d45e-6d2e-44de-9f12-9d61aefd5aad/scratchpad/codex_r3.out (report from line 8765)
+
+Fold: R2-1 PARTIAL (R3-1 Low, R3-5); R2-2 PARTIAL (R3-2); R2-3 FOLDED w/ R3-4, R3-6; R2-4 PARTIAL (R3-3); R2-5 FOLDED.
+
+R3-3 High   R2-4 binds CollectionLock HOLD to the lease-handler request ctx; acquire() is its own request -> lock released when acquire returns (net/http cancels r.Context after ServeHTTP). design:244 vs :129-130. VERIFIED. regression.
+R3-2 Med    user_delete.go:576-586,686 deletes ingestion_task by user_id; a COMPLETED task the deleted user ran on a surviving doc of another user's dataset (task.user_id = actor, ingestion_task_service.go:181) goes without purge/marker. VERIFIED. regression (R2-2 incomplete).
+R3-6 Low    purge-open row: no automatic retrier for delete-path purge failures; forkPurgeCandidates needs it.status FAILED/STOPPED (fork_document.go:319-331); deleteDocumentFull returns before task cleanup, DeleteDocuments only Warns + continues (document_crud.go:262-265,292-295). VG of the dataset blocked until a human re-deletes; the "retried purge" in R2-3 has no driver. VERIFIED. regression (new block), partial purge pre-existing.
+R3-4 Med    dataset delete: cleanupCtx (5 min) created before Guard.Purge (crud.go:500-512); purge lock wait up to 10 min can expire it before object/bucket cleanup; HTTP WriteTimeout 180 s (server.go:447), web 300 s. VERIFIED. pre-existing (serial purges already eat the budget), aggravated by R2-3 lock wait (regression part).
+R3-5 Low    R2-1: design silent on whether a crash / lost lease / stale reclaim consumes a retry, and §1:81 "re-armed per build". Inherited enrichment pattern counts a stale claim as retry+1 (enrichment.go:654-665) but resets retry_count to 0 on re-arm (:229); copied verbatim per build -> never exhausts. VERIFIED (design text + pattern). regression (spec gap).
+R3-1 Low    R2-1 wall-clock ordering: update_time (ingestor clock, base.go:36,101-117) vs snapshot_ms (gate clock). Single host clock: safe (active check precedes snapshot; any later completion stamps > S). Multi-host skew: a fresh upload completing after S can stamp <= S and be lost. Codex rated High; downgraded: lab is one host. Fix: built_through = MAX(update_time) of COMPLETED tasks read in the snapshot statement (clock-independent). VERIFIED (design). regression.
+
+Clean: ingestion_task deleters inventory (see report); resetDocumentTasks / cleanupDocumentTask callers purge first (marker b covers); migration.go:346 one-shot pre-index; importer rollback removes datasets; DeleteIngestionTasksByDocIDs test-only; Ledger / forkPurgeCandidates / DueMarkers / enrichment readers type-filtered; sidecar TaskService stubbed per attempt (canonical_index.py:563-574); orphan purge-open row cannot block (gate subquery over existing docs); R2-5 order sound.
+Verdict: NEEDS FIXES (R3-3 must be fixed; R3-2, R3-6, R3-4 small spec fixes; R3-1/R3-5 may be recorded).
