@@ -26,7 +26,8 @@ from quart import request
 
 from api.apps import login_required
 from api.apps.services import structure_graph_common as sgc
-from api.db.db_models import Document, Task
+from api.apps.services.document_api_service import reparse_blocked
+from api.db.db_models import Document
 from api.db.joint_services.tenant_model_service import (
     get_model_config_by_id,
     get_model_config_from_provider_instance,
@@ -39,7 +40,7 @@ from api.db.services.document_service import DocumentService
 from api.db.services.knowledgebase_service import KnowledgebaseService, validate_dataset_embedding_models
 from api.db.services.llm_service import LLMBundle
 from api.db.services.search_service import SearchService
-from api.db.services.task_service import TaskService, cancel_all_task_of
+from api.db.services.task_service import cancel_all_task_of
 from api.db.services.tenant_llm_service import TenantLLMService
 from common.llm_request_context import normalize_llm_user_id, reset_llm_request_context, set_llm_request_context
 from api.utils.api_utils import (
@@ -68,6 +69,7 @@ from common.tag_feature_utils import validate_tag_features
 from rag.app.tag import label_question
 from rag.nlp import search
 from rag.prompts.generator import cross_languages, keyword_extraction
+from rag.utils.chunk_identity import MOTHER_KIND_FIELD
 from rag.utils.sparse_vector import attach_sparse_vector, sparse_source_text
 
 
@@ -148,16 +150,30 @@ def _decode_chunk_image_base64(image_base64):
 
 
 def _store_chunk_image_or_error(dataset_id, chunk_id, image_binary):
+    """Answers ``(prior, error)``. ``prior`` is what ``_restore_chunk_image`` puts back when the index write that
+    follows fails (RC-34): the replaced bytes, or None when the key held no object."""
     try:
-        store_chunk_image(dataset_id, chunk_id, image_binary)
+        prior = store_chunk_image(dataset_id, chunk_id, image_binary)
     except Exception:
         logging.exception(
             "Failed to store chunk image. dataset_id=%s chunk_id=%s",
             dataset_id,
             chunk_id,
         )
-        return "Failed to store chunk image"
-    return None
+        return None, "Failed to store chunk image"
+    return prior, None
+
+
+def _restore_chunk_image(dataset_id, chunk_id, prior):
+    """RC-34: put the chunk image back as it was before a write that the index refused or never reached. Called only
+    before the index write commits; a failure is logged and never replaces the request's own error."""
+    try:
+        if prior is None:
+            settings.STORAGE_IMPL.rm(dataset_id, chunk_id)
+        else:
+            settings.STORAGE_IMPL.put(dataset_id, chunk_id, prior)
+    except Exception:
+        logging.exception("Failed to restore the chunk image after a failed write. dataset_id=%s chunk_id=%s", dataset_id, chunk_id)
 
 
 class Chunk(BaseModel):
@@ -264,6 +280,19 @@ def _enrich_chunks_with_document_metadata(chunks: list[dict], metadata_fields=No
     enrich_chunks_with_document_metadata(chunks, metadata_fields)
 
 
+def _chunk_write_refusal(chunk, document_id) -> str:
+    """Why a per-chunk write may not touch this stored row, or "" when it may (invariant 228). Compiled rows
+    (skills, wiki state, page graph, RAPTOR graph) share the chunk index and some carry a real ``doc_id``; a chunk
+    write would make a vector-less row available or rewrite it. GraphRAG rows carry no ``doc_id``."""
+    if chunk is None:
+        return "not found"
+    if str(chunk.get("doc_id", chunk.get("document_id"))) != str(document_id):
+        return "not a chunk of this document"
+    if chunk.get("compile_kwd"):
+        return "not a chunk"
+    return ""
+
+
 def _release_doc_counters(doc):
     """Roll back the document's and knowledgebase's chunk/token/duration counters
     so a re-parse starts from zero. Callers that delete a document's chunks must
@@ -314,6 +343,14 @@ async def parse(tenant_id, dataset_id):
             continue
         if not doc:
             return get_error_data_result(message=f"you don't own the document {id}")
+        # RC-65 (invariant 223): the parse route's guard; the RUNNING stamp below refused only RUNNING, so a
+        # SCHEDULE document or a FAIL/CANCEL one still settling had its task rows deleted under it.
+        if blocked := reparse_blocked(doc[0]):
+            return blocked
+        # RC-59 (invariant 219): before the atomic RUNNING stamp, which is the guard here; a refused stamp
+        # leaves only the cancel flags, which reach additive runs only.
+        if not DocumentService.stop_additive_runs_for_reparse(doc[0]):
+            return get_error_data_result(message="Could not stop the document's enrichment run; retry the re-parse.")
         info = {"run": "1", "progress": 0, "progress_msg": ""}
         if (
             DocumentService.filter_update(
@@ -333,7 +370,7 @@ async def parse(tenant_id, dataset_id):
         except Exception:
             logging.exception("Failed to remove text/vision points before reparse for doc %s", id)
             return get_error_data_result(message="Vision document cleanup failure")
-        TaskService.filter_delete([Task.doc_id == id])
+        DocumentService.delete_tasks_for_reparse(doc[0])
         e, doc = DocumentService.get_by_id(id)
         doc = doc.to_dict()
         DocumentService.run(tenant_id, doc, kb_table_num_map, user_id=llm_user_id)
@@ -661,7 +698,8 @@ async def list_chunks(tenant_id, dataset_id, document_id):
         # points (they carry artifact_group_kind; members do not) — a GROUP is a
         # derived retrieval unit, never an operator-editable chunk (RFC §6-4). The
         # list-exists filter is cross-engine-safe (5b) and keeps sres.total correct.
-        "must_not": {"exists": ["compile_kwd", "artifact_group_kind"]},
+        # Parent rows (invariant 227) are never offered as switch/update targets either.
+        "must_not": {"exists": ["compile_kwd", "artifact_group_kind", MOTHER_KIND_FIELD]},
     }
     if chunk_ids:
         query["id"] = chunk_ids
@@ -675,7 +713,7 @@ async def list_chunks(tenant_id, dataset_id, document_id):
             return get_result(message=f"Chunk not found: {dataset_id}/{req.get('id')}", code=RetCode.DATA_ERROR)
         if str(chunk.get("doc_id", chunk.get("document_id"))) != str(document_id):
             return get_result(message=f"Chunk not found: {dataset_id}/{req.get('id')}", code=RetCode.DATA_ERROR)
-        if chunk.get("compile_kwd") or chunk.get("artifact_group_kind"):  # compile chunk / tier1 GROUP point (RFC §6-4)
+        if chunk.get("compile_kwd") or chunk.get("artifact_group_kind") or chunk.get(MOTHER_KIND_FIELD):  # compile chunk / tier1 GROUP point (RFC §6-4) / parent (inv 227)
             return get_result(message=f"Chunk not found: {dataset_id}/{req.get('id')}", code=RetCode.DATA_ERROR)
         _strip_chunk_runtime_fields(chunk)
         res["total"] = 1
@@ -1239,29 +1277,33 @@ async def add_chunk(tenant_id, dataset_id, document_id):
         except ValueError as exc:
             return get_error_data_result(f"`tag_feas` {exc}")
 
+    image_stored, image_prior = False, None
     if "image_base64" in req:
         image_binary, image_err = _decode_chunk_image_base64(req.get("image_base64"))
         if image_err:
             return get_error_data_result(message=image_err)
-        store_err = _store_chunk_image_or_error(dataset_id, chunk_id, image_binary)
+        image_prior, store_err = _store_chunk_image_or_error(dataset_id, chunk_id, image_binary)
         if store_err:
             return get_error_data_result(message=store_err)
+        image_stored = True
         d["img_id"] = f"{dataset_id}-{chunk_id}"
         d["doc_type_kwd"] = "image"
 
-    model_config = _resolve_document_embedding_model_config(document_id, dataset_tenant_id)
-    embd_mdl = TenantLLMService.model_instance(model_config)
-    c = _attach_chunk_vectors(embd_mdl, model_config, doc, d, _chunk_embedding_text(d), req)
-    # insert reports a refusal as a non-empty error list, not an exception (invariant 198).
-    insert_errors = settings.docStoreConn.insert([d], search.index_name(dataset_tenant_id), dataset_id)
-    if insert_errors:
-        if d.get("img_id"):
-            # The chunk id is new, so the image stored above belongs to this refused chunk only (review r1 #3).
-            try:
-                settings.STORAGE_IMPL.rm(dataset_id, chunk_id)
-            except Exception:
-                logging.exception("Failed to remove the image of a refused chunk. dataset_id=%s chunk_id=%s", dataset_id, chunk_id)
-        return get_error_data_result(message=f"Index inserting failure: {insert_errors}")
+    # RC-34: until the insert succeeds, any failure puts the chunk image back as it was. The chunk id derives from
+    # the content, so re-adding existing content reaches an existing chunk's image.
+    inserted = False
+    try:
+        model_config = _resolve_document_embedding_model_config(document_id, dataset_tenant_id)
+        embd_mdl = TenantLLMService.model_instance(model_config)
+        c = _attach_chunk_vectors(embd_mdl, model_config, doc, d, _chunk_embedding_text(d), req)
+        # insert reports a refusal as a non-empty error list, not an exception (invariant 198).
+        insert_errors = settings.docStoreConn.insert([d], search.index_name(dataset_tenant_id), dataset_id)
+        if insert_errors:
+            return get_error_data_result(message=f"Index inserting failure: {insert_errors}")
+        inserted = True
+    finally:
+        if image_stored and not inserted:
+            _restore_chunk_image(dataset_id, chunk_id, image_prior)
 
     DocumentService.increment_chunk_num(doc.id, doc.kb_id, c, 1, 0)
     key_mapping = {
@@ -1368,7 +1410,7 @@ async def update_chunk(tenant_id, dataset_id, document_id, chunk_id):
         return get_error_data_result(message=f"you don't own the document {document_id}")
     doc = doc[0]
     chunk = settings.docStoreConn.get(chunk_id, search.index_name(dataset_tenant_id), [dataset_id])
-    if chunk is None or str(chunk.get("doc_id", chunk.get("document_id"))) != str(document_id):
+    if _chunk_write_refusal(chunk, document_id):
         return get_error_data_result(f"Can't find this chunk {chunk_id}")
     req = await get_request_json()
     content = req.get("content")
@@ -1410,29 +1452,39 @@ async def update_chunk(tenant_id, dataset_id, document_id, chunk_id):
             d["tag_feas"] = validate_tag_features(req["tag_feas"])
         except ValueError as exc:
             return get_error_data_result(f"`tag_feas` {exc}")
+    image_stored, image_prior = False, None
     if "image_base64" in req:
         image_binary, image_err = _decode_chunk_image_base64(req.get("image_base64"))
         if image_err:
             return get_error_data_result(message=image_err)
-        store_err = _store_chunk_image_or_error(dataset_id, chunk_id, image_binary)
+        image_prior, store_err = _store_chunk_image_or_error(dataset_id, chunk_id, image_binary)
         if store_err:
             return get_error_data_result(message=store_err)
+        image_stored = True
         d["img_id"] = f"{dataset_id}-{chunk_id}"
         d["doc_type_kwd"] = "image"
 
-    model_config = _resolve_document_embedding_model_config(document_id, dataset_tenant_id)
-    embd_mdl = TenantLLMService.model_instance(model_config)
-    if doc.parser_id == ParserType.QA:
-        arr = [t for t in re.split(r"[\n\t]", d["content_with_weight"]) if len(t) > 1]
-        if len(arr) != 2:
-            return get_error_data_result(message="Q&A must be separated by TAB/ENTER key.")
-        q, a = rmPrefix(arr[0]), rmPrefix(arr[1])
-        d = beAdoc(d, arr[0], arr[1], not any([rag_tokenizer.is_chinese(t) for t in q + a]))
+    # RC-34: until the update succeeds, any failure (Q&A refusal, exception, refused update) puts the chunk image
+    # back as it was. After it, the index points at the new image and nothing is restored.
+    updated = False
+    try:
+        model_config = _resolve_document_embedding_model_config(document_id, dataset_tenant_id)
+        embd_mdl = TenantLLMService.model_instance(model_config)
+        if doc.parser_id == ParserType.QA:
+            arr = [t for t in re.split(r"[\n\t]", d["content_with_weight"]) if len(t) > 1]
+            if len(arr) != 2:
+                return get_error_data_result(message="Q&A must be separated by TAB/ENTER key.")
+            q, a = rmPrefix(arr[0]), rmPrefix(arr[1])
+            d = beAdoc(d, arr[0], arr[1], not any([rag_tokenizer.is_chinese(t) for t in q + a]))
 
-    _attach_chunk_vectors(embd_mdl, model_config, doc, d, _chunk_embedding_text(d, stored=chunk), req,
-                          title_weighted=doc.parser_id != ParserType.QA, stored=chunk)
-    if not settings.docStoreConn.update({"id": chunk_id}, d, search.index_name(dataset_tenant_id), dataset_id):
-        return get_error_data_result(message="Index updating failure")
+        _attach_chunk_vectors(embd_mdl, model_config, doc, d, _chunk_embedding_text(d, stored=chunk), req,
+                              title_weighted=doc.parser_id != ParserType.QA, stored=chunk)
+        if not settings.docStoreConn.update({"id": chunk_id}, d, search.index_name(dataset_tenant_id), dataset_id):
+            return get_error_data_result(message="Index updating failure")
+        updated = True
+    finally:
+        if image_stored and not updated:
+            _restore_chunk_image(dataset_id, chunk_id, image_prior)
     # The chunk's vision region/page points are derived from its text and follow
     # its availability, as in switch_chunks (invariant 168).
     if not DocumentService.sync_vision_points_to_chunk(dataset_tenant_id, doc, chunk_id):
@@ -1470,6 +1522,12 @@ async def switch_chunks(tenant_id, dataset_id, document_id):
                 return get_error_data_result(message="document not found")
             if not doc or str(doc.kb_id) != str(dataset_id):
                 return get_error_data_result(message="document not found")
+            index_nm = search.index_name(dataset_tenant_id)
+            # Invariant 228: every id must be a chunk of this document, checked before the first write.
+            for cid in req["chunk_ids"]:
+                refusal = _chunk_write_refusal(settings.docStoreConn.get(cid, index_nm, [doc.kb_id]), document_id)
+                if refusal:
+                    return get_error_data_result(message=f"Can't switch {cid}: {refusal}")
             for cid in req["chunk_ids"]:
                 if not settings.docStoreConn.update(
                     {"id": cid},

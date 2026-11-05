@@ -619,6 +619,9 @@ class OBConnectionBase(DocStoreConnection):
             raise e
 
     def delete(self, condition: dict, index_name: str, dataset_id: str) -> int:
+        # `_get_filters` skips empty values, so an empty list would widen the delete (RC-53, invariant 225).
+        if self.delete_matches_nothing(condition):
+            return 0
         if not self._check_table_exists_cached(index_name):
             return 0
         # For doc_meta tables, don't add dataset_id to condition
@@ -644,8 +647,9 @@ class OBConnectionBase(DocStoreConnection):
             )
             return len(ids)
         except Exception as e:
+            # Raise, not 0: a caller must tell a failed delete from an empty match (RC-54, invariant 226).
             self.logger.error(f"OBConnection.delete error: {str(e)}")
-        return 0
+            raise
 
     """
     Abstract CRUD methods that must be implemented by subclasses

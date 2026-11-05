@@ -32,6 +32,7 @@ from common.doc_store.doc_store_base import MatchDenseExpr, FusionExpr, MatchMul
 from common.liveness import reports_liveness
 from rag.utils.sparse_vector import SPARSE_VECTOR_NAME, dense_vector_field_name
 from rag.utils.text_lexical import TEXT_LEXICAL_VECTOR_NAME, build_text_lexical_query
+from rag.utils.structure_rows import STRUCTURE_GRAPH_ROW_KINDS, warn_if_structure_exclusion_unexpressed  # noqa: F401  (invariant 229; re-exported)
 from rag.utils.vision_rag import (
     CITED_CONTENT_FIELD,
     NAVIGATION_KIND_FIELD,
@@ -1186,6 +1187,21 @@ class Dealer:
         if NAVIGATION_KIND_FIELD not in fields:
             fields.append(NAVIGATION_KIND_FIELD)
         composed["exists"] = fields[0] if len(fields) == 1 else fields
+        return composed
+
+    @staticmethod
+    def _exclude_structure_graph_rows(must_not: dict | None) -> dict:
+        """Invariant 229: structure-compile entity/relation rows are read through the structure API only, never as
+        ranked evidence. They are the only `knowledge_graph_kwd` entity/relation rows at `available_int` 1 (GraphRAG
+        and visual-graph rows are 0). An equality, not `exists`: wiki pages and mind maps carry other
+        `knowledge_graph_kwd` values and stay. Composed with the caller's ``must_not`` and the `exists` list."""
+        composed = dict(must_not or {})
+        existing = composed.get("knowledge_graph_kwd")
+        kinds = [existing] if isinstance(existing, str) else list(existing or [])
+        for kind in STRUCTURE_GRAPH_ROW_KINDS:
+            if kind not in kinds:
+                kinds.append(kind)
+        composed["knowledge_graph_kwd"] = kinds
         return composed
 
     @staticmethod
@@ -2709,7 +2725,8 @@ class Dealer:
             "knn_top_k": knn_top_k,
             "knn_num_candidates": knn_num_candidates,
         }
-        req["must_not"] = self._exclude_navigation_points(self._exclude_group_points(must_not if isinstance(must_not, dict) else None))
+        req["must_not"] = self._exclude_structure_graph_rows(self._exclude_navigation_points(self._exclude_group_points(must_not if isinstance(must_not, dict) else None)))
+        warn_if_structure_exclusion_unexpressed("ranked retrieval")
         logging.debug(
             "[Search] global_offset=%s candidate_window=%s page_size=%s page=%s knn_top_k=%s knn_num_candidates=%s",
             global_offset,

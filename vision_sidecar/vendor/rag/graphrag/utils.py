@@ -501,7 +501,8 @@ async def get_relation(tenant_id, kb_id, from_ent_name, to_ent_name, size=1):
         to_ent_name = [to_ent_name]
     ents.extend(to_ent_name)
     ents = list(set(ents))
-    conds = {"fields": ["content_with_weight"], "size": size, "from_entity_kwd": ents, "to_entity_kwd": ents, "knowledge_graph_kwd": ["relation"]}
+    # Invariant 229: structure-compile relations carry the same from/to fields; they are never GraphRAG edges.
+    conds = {"fields": ["content_with_weight"], "size": size, "from_entity_kwd": ents, "to_entity_kwd": ents, "knowledge_graph_kwd": ["relation"], "must_not": {"exists": "compile_kwd"}}
     res = []
     es_res = await settings.retriever.search(conds, search.index_name(tenant_id), [kb_id] if isinstance(kb_id, str) else kb_id)
     for id in es_res.ids:
@@ -759,13 +760,19 @@ async def set_graph(tenant_id: str, kb_id: str, embd_mdl, graph: nx.Graph, chang
 
     if change.removed_edges:
 
+        search.warn_if_structure_exclusion_unexpressed("the GraphRAG edge delete")
+
         async def del_edges(from_node, to_node):
             max_retries = 3
             for attempt in range(max_retries):
                 try:
                     async with chat_limiter:
+                        # Invariant 229: a structure relation with the same endpoint names is not this graph's edge.
                         await persistent_store_exec(
-                            settings.docStoreConn.delete, {"knowledge_graph_kwd": ["relation"], "from_entity_kwd": from_node, "to_entity_kwd": to_node}, search.index_name(tenant_id), kb_id
+                            settings.docStoreConn.delete,
+                            {"knowledge_graph_kwd": ["relation"], "from_entity_kwd": from_node, "to_entity_kwd": to_node, "must_not": {"exists": "compile_kwd"}},
+                            search.index_name(tenant_id),
+                            kb_id,
                         )
                     return
                 except Exception as e:

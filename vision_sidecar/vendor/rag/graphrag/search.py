@@ -26,7 +26,7 @@ from rag.graphrag.query_analyze_prompt import PROMPTS
 from rag.graphrag.utils import get_entity_type2samples, get_llm_cache, set_llm_cache, get_relation
 from common.token_utils import num_tokens_from_string
 
-from rag.nlp.search import Dealer, index_name
+from rag.nlp.search import Dealer, index_name, warn_if_structure_exclusion_unexpressed
 from common.float_utils import get_float
 from common import settings
 from common.doc_store.doc_store_base import OrderByExpr
@@ -168,7 +168,11 @@ class KGSearch(Dealer):
         # below deep-copies this one filters dict, so it covers them all.
         # Flat filter: a mixed set (some KBs on, some off) suppresses
         # conservatively for all of them, logged.
-        req: dict = {"kb_ids": kb_ids}
+        # Invariant 229: structure-compile entity/relation rows (`compile_kwd`) share these kinds but are read through
+        # the structure API only, never as KG evidence. GraphRAG and visual-graph rows never carry `compile_kwd`.
+        # Unconditional: it does not depend on the visual-graph gate below or on its lookup succeeding.
+        req: dict = {"kb_ids": kb_ids, "must_not": {"exists": "compile_kwd"}}
+        warn_if_structure_exclusion_unexpressed("KG retrieval")
         try:
             from api.db.services.knowledgebase_service import KnowledgebaseService
             from rag.visual_graph import VISUAL_GRAPH_MARKER, VISUAL_GRAPH_MARKER_FIELD
@@ -176,7 +180,7 @@ class KGSearch(Dealer):
             vg_kbs = KnowledgebaseService.get_by_ids(kb_ids)
             vg_off = [kb.id for kb in vg_kbs if not ((kb.parser_config or {}).get("visual_graph_enabled") or False)]
             if vg_off:
-                req["must_not"] = {VISUAL_GRAPH_MARKER_FIELD: VISUAL_GRAPH_MARKER}
+                req["must_not"][VISUAL_GRAPH_MARKER_FIELD] = VISUAL_GRAPH_MARKER
                 if len(vg_off) < len(vg_kbs):
                     logging.info("KG retrieval: visual-graph rows suppressed for all %d KBs because %d have the toggle off (flat filter is conservative on mixed sets)", len(vg_kbs), len(vg_off))
         except Exception:

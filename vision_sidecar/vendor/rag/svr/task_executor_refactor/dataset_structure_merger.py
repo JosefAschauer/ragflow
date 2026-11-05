@@ -14,29 +14,31 @@
 #  limitations under the License.
 #
 
-"""KB-wide structure-graph merge task (incremental, bucketed).
+"""KB-wide structure-graph merge task (W5, invariant 230).
 
-Triggered when the user POSTs to ``/datasets/<id>/index`` with a structure
-index type.  Scans ``scope_kwd="doc"`` entity rows grouped by ``(name, type)``,
-merges them into ``scope_kwd="dataset"`` rows with bucketing for bounded memory.
+Triggered when the user POSTs to ``/datasets/<id>/index`` with a structure index type. W5 is the only writer of
+the dataset-scope (``scope_kwd="dataset"``) entity/relation rows.
 
-Key design:
-  - 256 hash buckets — all rows accumulated in memory, merged once after scan
-  - Incremental: only processes doc_graph rows changed since ``last_build_time``
-  - Document deletions tracked via ``record_doc_deletion()`` – ghost entities
-    are cleaned up incrementally at the start of the next build
-  - Template changes still require a full rebuild
-  - Resulting dataset_graph rows are searchable (``available_int=1``)
+Key design (``docs/develop/audits/prodbug_round4_20261025/design_RC12d_core.md``):
+  - A pair is ``(compile_kwd, template_id)``: the key the dataset row id is hashed from. Pairs are discovered from
+    entity AND relation rows of both scopes, so a relation-only pair and a pair whose sources are gone are found.
+  - Ownership: merge-all (``structure``) owns every pair; a per-kind task owns a pair whose template's current kind is
+    its kind, or, for an invalidated template, whose rows carry its kind.
+  - Every owned pair is rebuilt from its doc rows, or emptied (invalidated template, ``tree``, no output), through
+    ``replace_rows``: the new rows are stored before the stale ones are deleted.
+  - One Redis lease per KB (``structure_dataset:{kb}``) guards every dataset-row write and the published set; the
+    structure wipe takes the same lease.
+  - A successful build rewrites ``Knowledgebase.structure_published`` (what KB-wide compiled expansion reads).
+  - Resulting dataset rows are searchable (``available_int=1``).
 """
 
 from __future__ import annotations
 
 import asyncio
-import inspect
 import json
 import logging
-from functools import lru_cache
-from typing import Optional
+import uuid
+from typing import Callable, Optional
 
 import xxhash
 
@@ -54,32 +56,37 @@ from rag.advanced_rag.knowlege_compile._common import (
 from rag.nlp import search
 from rag.svr.task_executor_refactor.embedding_utils import EmbeddingUtils
 from rag.svr.task_executor_refactor.task_context import TaskContext
+from rag.utils.doc_store_replace import replace_rows
 
 # ---------------------------------------------------------------------------
 # Constants
 # ---------------------------------------------------------------------------
 
 _BUCKET_COUNT = 256
-_BUCKET_FLUSH_THRESHOLD = 500
 _PAGE_SIZE = 1000
 _SCOPE_KWD_DOC = "doc"
 _SCOPE_KWD_DATASET = "dataset"
-_DELETION_META_KWD = "doc_deleted"
 _EMBED_BATCH_SIZE = 32
 _EMBED_MAX_IN_FLIGHT = 4
 _BUCKET_MERGE_MAX_IN_FLIGHT = 4
+# W5 never merges a hierarchy; its dataset rows are emptied (invariant 230).
+_TREE_COMPILE_KWD = "tree"
+# The string a dataset row id is hashed from; unique within a pair's scope, so it is the replace listing's sort.
+_STRUCTURE_KEY_FIELD = "structure_key_kwd"
+# Pair discovery and the source scan page with an explicit sort (ES pages past 10k with search_after on it).
+_SOURCE_SORT = ("doc_id", "name_kwd", "from_entity_kwd", "to_entity_kwd")
 
-# Row id seeds for metadata
-_META_ROW_KWD = "kg_build_meta"
+# The KB structure lease (invariant 230): value ``<owner>:<uuid>``, bounded acquire, token-checked renew.
+_LEASE_TIMEOUT_S = 600
+_LEASE_ACQUIRE_TIMEOUT_S = 5
 
-
-@lru_cache(maxsize=None)
-def _supports_bulk_refresh(connection_type: type) -> bool:
-    try:
-        return "refresh" in inspect.signature(connection_type.insert).parameters
-    except (TypeError, ValueError):
-        return False
-
+_TASK_TYPE_TO_KIND = {
+    "structure_graph": "knowledge_graph",
+    "structure_mindmap": "mind_map",
+    "timeline": "timeline",
+    "session_graph": "session_graph",
+    "session_essence": "session_essence",
+}
 
 STRUCTURE_MERGE_TASK_TYPES = frozenset(
     {
@@ -98,6 +105,92 @@ def is_structure_merge_task(task_type: str) -> bool:
 
 
 # ---------------------------------------------------------------------------
+# The KB structure lease
+# ---------------------------------------------------------------------------
+
+
+def structure_dataset_lock_key(kb_id: str) -> str:
+    return f"structure_dataset:{kb_id}"
+
+
+class StructureLeaseLost(RuntimeError):
+    """This writer no longer holds the KB structure lease; it writes nothing further."""
+
+
+class StructureLease:
+    """The one lease over a KB's dataset structure rows and published set (invariant 230).
+
+    Held by a W5 build and by the structure wipe. ``renew`` raises :class:`StructureLeaseLost` before the write it
+    guards. There is no datastore fence: a write already in flight when the lease expires can still land.
+
+    The lock keeps its token thread-locally: acquire, renew and release must all run on one thread (the event loop
+    thread for a build; never inside ``thread_pool_exec``)."""
+
+    def __init__(self, kb_id: str, owner: str, blocking_timeout: float = _LEASE_ACQUIRE_TIMEOUT_S):
+        from rag.utils.redis_conn import RedisDistributedLock
+
+        self.kb_id = kb_id
+        self._lock = RedisDistributedLock(
+            structure_dataset_lock_key(kb_id),
+            lock_value=f"{owner}:{uuid.uuid4().hex}",
+            timeout=_LEASE_TIMEOUT_S,
+            blocking_timeout=blocking_timeout,
+        )
+
+    def acquire(self) -> bool:
+        try:
+            return bool(self._lock.acquire())
+        except Exception:
+            logging.exception("structure lease: acquire failed for kb=%s", self.kb_id)
+            return False
+
+    def renew(self) -> None:
+        if not self._lock.renew():
+            raise StructureLeaseLost(f"lost the dataset structure lease of kb={self.kb_id}")
+
+    def release(self) -> None:
+        try:
+            self._lock.release()
+        except Exception:
+            logging.exception("structure lease: release failed for kb=%s", self.kb_id)
+
+
+def publish_structure_entries(
+    kb_id: str,
+    lease: StructureLease,
+    *,
+    rebuilt: list[dict],
+    owned: set[tuple[str, str]],
+    replace_all: bool,
+) -> None:
+    """Rewrite the KB's published set under ``lease``.
+
+    ``replace_all`` (merge-all): the set becomes exactly ``rebuilt``. Otherwise the entries of the ``owned``
+    ``(template_id, compile_kwd)`` pairs are replaced by ``rebuilt`` and every other entry is kept."""
+    from api.db.services.knowledgebase_service import KnowledgebaseService
+
+    if replace_all:
+        entries = list(rebuilt)
+    else:
+        current = KnowledgebaseService.get_structure_published(kb_id)
+        entries = [e for e in current if (e.get("template_id"), e.get("compile_kwd")) not in owned] + list(rebuilt)
+    lease.renew()
+    KnowledgebaseService.set_structure_published(kb_id, entries)
+
+
+def unpublish_structure_kind(kb_id: str, lease: StructureLease, kind: str | None) -> None:
+    """The wipe's published-set write: drop the entries of ``kind`` (its stored kind), or all of them."""
+    from api.db.services.knowledgebase_service import KnowledgebaseService
+
+    if kind is None:
+        entries: list[dict] = []
+    else:
+        entries = [e for e in KnowledgebaseService.get_structure_published(kb_id) if e.get("kind") != kind]
+    lease.renew()
+    KnowledgebaseService.set_structure_published(kb_id, entries)
+
+
+# ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
 
@@ -106,19 +199,35 @@ def _index_name(tenant_id: str) -> str:
     return search.index_name(tenant_id)
 
 
-def _meta_row_id(kb_id: str, compile_kwd: str, template_id: str | None) -> str:
-    return xxhash.xxh64(
-        f"{_META_ROW_KWD}:{kb_id}:{compile_kwd}:{template_id or ''}".encode("utf-8", "surrogatepass"),
-    ).hexdigest()
-
-
 def _dataset_entity_row_id(kb_id: str, compile_kwd: str, template_id: str | None, name: str) -> str:
     return _stable_row_id(name, kb_id, compile_kwd, template_id or "", _SCOPE_KWD_DATASET)
 
 
+def _relation_key(src: str, tgt: str, rel_type: str) -> str:
+    return f"{src.lower()} -> {rel_type.lower()} -> {tgt.lower()}"
+
+
 def _dataset_relation_row_id(kb_id: str, compile_kwd: str, template_id: str | None, src: str, tgt: str, rel_type: str) -> str:
-    key = f"{src.lower()} -> {rel_type.lower()} -> {tgt.lower()}"
-    return _stable_row_id(key, kb_id, compile_kwd, template_id or "", _SCOPE_KWD_DATASET)
+    return _stable_row_id(_relation_key(src, tgt, rel_type), kb_id, compile_kwd, template_id or "", _SCOPE_KWD_DATASET)
+
+
+def _pair_scope(kb_id: str, compile_kwd: str, template_id: str) -> dict:
+    """The dataset rows of one pair. It carries no kind: the row id is hashed without one."""
+    return {
+        "kb_id": [kb_id],
+        "scope_kwd": [_SCOPE_KWD_DATASET],
+        "compile_kwd": [compile_kwd],
+        "compilation_template_ids": [template_id],
+        "knowledge_graph_kwd": ["entity", "relation"],
+    }
+
+
+def _template_ids(raw) -> list[str]:
+    if isinstance(raw, list):
+        return [t for t in raw if isinstance(t, str) and t]
+    if isinstance(raw, str) and raw:
+        return [raw]
+    return []
 
 
 # ---------------------------------------------------------------------------
@@ -133,12 +242,16 @@ async def _index_search(
     fields: list[str],
     limit: int = 10000,
     offset: int = 0,
+    sort_fields: tuple[str, ...] = (),
 ) -> list[dict]:
     from common.doc_store.doc_store_base import OrderByExpr
 
     index = _index_name(tenant_id)
     if not settings.docStoreConn.index_exist(index, kb_id):
         return []
+    order_by = OrderByExpr()
+    for field_name in sort_fields:
+        order_by.asc(field_name)
     # Invariant 172: a failed search raises. An empty list is only a real "no rows".
     res = await thread_pool_exec(
         settings.docStoreConn.search,
@@ -146,7 +259,7 @@ async def _index_search(
         [],
         condition,
         [],
-        OrderByExpr(),
+        order_by,
         offset,
         limit,
         index,
@@ -156,31 +269,22 @@ async def _index_search(
     return list(field_map.values())
 
 
-def _raise_on_insert_errors(result, what: str, kb_id: str) -> None:
-    """``insert`` reports failure as a non-empty error list (Qdrant, ES), not always an exception."""
-    if isinstance(result, (list, tuple)) and result:
-        raise RuntimeError(f"structure_merge: {what} failed for kb={kb_id}: {list(result)[:3]}")
-
-
-async def _index_delete(tenant_id: str, kb_id: str, condition: dict) -> None:
-    index = _index_name(tenant_id)
-    await thread_pool_exec(settings.docStoreConn.delete, condition, index, kb_id)
-
-
-async def _index_insert(tenant_id: str, kb_id: str, rows: list[dict]) -> None:
-    if not rows:
-        return
-    index = _index_name(tenant_id)
-    insert = settings.docStoreConn.insert
-    if _supports_bulk_refresh(type(settings.docStoreConn)):
-        result = await thread_pool_exec(insert, rows, index, kb_id, refresh=False)
-    else:
-        result = await thread_pool_exec(insert, rows, index, kb_id)
-    _raise_on_insert_errors(result, "row insert", kb_id)
+async def _scan_pages(tenant_id: str, kb_id: str, condition: dict, fields: list[str], renew: Callable[[], None]):
+    """Every row ``condition`` matches, page by page in ``_SOURCE_SORT`` order; renews the lease per page."""
+    offset = 0
+    while True:
+        renew()
+        rows = await _index_search(tenant_id, kb_id, condition, fields, limit=_PAGE_SIZE, offset=offset, sort_fields=_SOURCE_SORT)
+        if not rows:
+            return
+        yield rows
+        if len(rows) < _PAGE_SIZE:
+            return
+        offset += _PAGE_SIZE
 
 
 async def _refresh_index(tenant_id: str, kb_id: str) -> None:
-    """Refresh search visibility once after a merge, instead of per bulk write.
+    """Refresh search visibility once after a merge.
 
     Raises when the refresh fails (an exception, or ``False`` as ES/OpenSearch return)."""
     refresh_idx = getattr(settings.docStoreConn, "refresh_idx", None)
@@ -217,105 +321,8 @@ async def _disabled_doc_ids(kb_id: str) -> set[str]:
 
 
 # ---------------------------------------------------------------------------
-# Document deletion tracking (sync, called from DocumentService.remove_document)
-# ---------------------------------------------------------------------------
-_UPGRADED_TABLES: set[tuple[str, str]] = set()
-
-
-def record_doc_deletion(tenant_id: str, kb_id: str, doc_id: str) -> None:
-    """Write a deletion-marker row into the chunk table.
-
-    The row is consumed by :func:`_cleanup_deleted_docs` during the next
-    incremental merge build to strip the deleted doc's ID from candidate
-    entity rows and purge ghost entities (those whose *only* source document
-    was the deleted doc).
-
-    The deleted doc ID is stored in **deleted_doc_id** (not ``doc_id``) so the
-    row survives the ``doc_id``-based chunk sweep that runs in
-    ``DocumentService.remove_document``.
-
-    Must be callable from a synchronous context (``DocumentService.remove_document``).
-    """
-    import datetime
-
-    try:
-        index = search.index_name(tenant_id)
-        if not settings.docStoreConn.index_exist(index, kb_id):
-            return
-        # Chunk tables created before #17685 don't have a `deleted_doc_id`
-        # column; the next insert() would fail with 3013. Upgrade the table
-        # in place if needed. New tables pick the column up from
-        # conf/infinity_mapping.json automatically.
-        if (index, kb_id) not in _UPGRADED_TABLES:
-            ensure_fn = getattr(settings.docStoreConn, "ensure_columns", None)
-            if callable(ensure_fn):
-                ensure_fn(
-                    index,
-                    kb_id,
-                    {"deleted_doc_id": {"type": "varchar", "default": "", "analyzer": "whitespace-#"}},
-                )
-        row = {
-            "id": f"{_DELETION_META_KWD}:{kb_id}:{doc_id}",
-            "kb_id": kb_id,
-            "deleted_doc_id": doc_id,
-            "knowledge_graph_kwd": _DELETION_META_KWD,
-            "compile_kwd": "*",
-            "create_timestamp_flt": datetime.datetime.now().timestamp(),
-            # Invariant 193: a vector-less bookkeeping row, never retrieved; Qdrant stores it with a zero vector.
-            "available_int": 0,
-        }
-        _raise_on_insert_errors(settings.docStoreConn.insert([row], index, kb_id), "deletion marker insert", kb_id)
-        _UPGRADED_TABLES.add((index, kb_id))
-    except Exception:
-        logging.exception("structure_merge: failed to record doc deletion kb=%s doc=%s", kb_id, doc_id)
-        raise
-
-
-# ---------------------------------------------------------------------------
 # Merge logic
 # ---------------------------------------------------------------------------
-
-
-async def _load_last_build_time(tenant_id: str, kb_id: str, compile_kwd: str, template_id: str | None) -> float | None:
-    """Read the last build timestamp from a metadata row."""
-    meta_id = _meta_row_id(kb_id, compile_kwd, template_id)
-    index = _index_name(tenant_id)
-    if not settings.docStoreConn.index_exist(index, kb_id):
-        return None
-    # Invariant 172: a read error raises. None means "never built" and triggers a FULL rebuild that
-    # deletes rows, so only a genuinely missing row may produce it.
-    row = await thread_pool_exec(settings.docStoreConn.get, meta_id, index, [kb_id])
-    if row:
-        ts = row.get("build_timestamp_flt")
-        if ts is not None and isinstance(ts, (int, float)) and ts > 0:
-            return float(ts)
-    return None
-
-
-async def _save_build_time(tenant_id: str, kb_id: str, compile_kwd: str, template_id: str | None, timestamp: float) -> None:
-    """Persist the build timestamp."""
-    import datetime
-
-    meta_id = _meta_row_id(kb_id, compile_kwd, template_id)
-    index = _index_name(tenant_id)
-    payload = {
-        "id": meta_id,
-        "kb_id": kb_id,
-        "doc_id": kb_id,
-        "compile_kwd": compile_kwd,
-        "knowledge_graph_kwd": _META_ROW_KWD,
-        "build_timestamp_flt": timestamp,
-        "create_time": datetime.datetime.now().isoformat(),
-        # Invariant 193: a vector-less bookkeeping row, never retrieved; Qdrant stores it with a zero vector.
-        "available_int": 0,
-    }
-    existing = await thread_pool_exec(settings.docStoreConn.get, meta_id, index, [kb_id])
-    if existing:
-        updated = await thread_pool_exec(settings.docStoreConn.update, {"id": meta_id}, payload, index, kb_id)
-        if updated is False:
-            raise RuntimeError(f"structure_merge: build watermark update failed for kb={kb_id}")
-    else:
-        _raise_on_insert_errors(await thread_pool_exec(settings.docStoreConn.insert, [payload], index, kb_id), "build watermark insert", kb_id)
 
 
 def _bucket_id(name: str, bucket_count: int = _BUCKET_COUNT) -> int:
@@ -400,6 +407,8 @@ async def _merge_bucket(
             "doc_id": kb_id,
             "kb_id": kb_id,
             "name_kwd": name_lower,
+            # Invariant 230: the id's seed, unique in the pair's scope; the replace listing sorts on it.
+            _STRUCTURE_KEY_FIELD: name_lower,
             "source_chunk_ids": all_chunks,
             "doc_ids_kwd": all_docs,
             "content_ltks": ltks,
@@ -415,9 +424,7 @@ async def _merge_bucket(
         embedding_texts.append(best_desc)
 
     await _embed_rows(embd_mdl, rows_out, embedding_texts)
-    # Invariant 171: these entity/relation rows are searchable (available_int=1); the marker rows
-    # (kg_build_meta, deletion meta) carry no content and are never embedded (available_int=0; on Qdrant a zero
-    # vector, invariant 193).
+    # Invariant 171: these entity/relation rows are searchable (available_int=1).
     await thread_pool_exec(EmbeddingUtils.attach_sparse_vectors, rows_out)
 
     return rows_out
@@ -482,7 +489,8 @@ async def _merge_relations(
         row_id = _dataset_relation_row_id(kb_id, compile_kwd, template_id, src, tgt, rel_type)
         row = {
             "id": row_id,
-            "content_with_weight": json.dumps({"from": src, "to": tgt, "type": rel_type}, ensure_ascii=False),
+            # Invariant 230 (D7.2): the merged relation keeps its best description.
+            "content_with_weight": json.dumps({"from": src, "to": tgt, "type": rel_type, "description": best_desc}, ensure_ascii=False),
             "compile_kwd": compile_kwd,
             "knowledge_graph_kwd": "relation",
             "scope_kwd": _SCOPE_KWD_DATASET,
@@ -490,6 +498,7 @@ async def _merge_relations(
             "kb_id": kb_id,
             "from_entity_kwd": src,
             "to_entity_kwd": tgt,
+            _STRUCTURE_KEY_FIELD: _relation_key(src, tgt, rel_type),
             "source_chunk_ids": all_chunks,
             "doc_ids_kwd": all_docs,
             "content_ltks": ltks,
@@ -504,342 +513,90 @@ async def _merge_relations(
         embedding_texts.append(best_desc)
 
     await _embed_rows(embd_mdl, rows_out, embedding_texts)
-    # Invariant 171: these entity/relation rows are searchable (available_int=1); the marker rows
-    # (kg_build_meta, deletion meta) carry no content and are never embedded (available_int=0; on Qdrant a zero
-    # vector, invariant 193).
+    # Invariant 171: these entity/relation rows are searchable (available_int=1).
     await thread_pool_exec(EmbeddingUtils.attach_sparse_vectors, rows_out)
 
     return rows_out
 
 
-# ---------------------------------------------------------------------------
-# Deletion-driven ghost cleanup
-# ---------------------------------------------------------------------------
+async def _replace_pair(tenant_id: str, kb_id: str, compile_kwd: str, template_id: str, rows: list[dict], renew: Callable[[], None]) -> None:
+    """Store ``rows`` as the pair's whole dataset content (``[]`` empties it). The lease is renewed before the
+    listing, before the insert and before the stale delete; a refused insert deletes nothing (invariant 228)."""
+    renew()
+    await replace_rows(
+        _pair_scope(kb_id, compile_kwd, template_id),
+        rows,
+        (_STRUCTURE_KEY_FIELD,),
+        _index_name(tenant_id),
+        kb_id,
+        f"structure_merge kb={kb_id} compile_kwd={compile_kwd} template={template_id}",
+        check=renew,
+    )
 
 
-async def _cleanup_deleted_docs(
+async def _build_pair(
     tenant_id: str,
     kb_id: str,
     compile_kwd: str,
-    template_id: str | None,
-) -> bool:
-    """Clean dataset-level entity rows whose *only* source doc was deleted.
-
-    Called once per (compile_kwd, template_id) at the beginning of an
-    incremental build.  Works in two passes:
-
-    1. Read all pending ``doc_deleted`` meta rows for this kb (stored under
-       ``deleted_doc_id``).
-    2. Find dataset entity/relation rows whose ``doc_ids_kwd`` references a
-       deleted doc.  If after removing the deleted doc ID the ``doc_ids_kwd``
-       list is empty the row is a **ghost** and gets deleted.
-
-    Shared entities (those still referenced by other live docs) keep their
-    existing content — the next incremental re-merge will correct any stale
-    descriptions or mention counts.
-
-    Returns ``True`` when Pass 2 completed without store errors, ``False``
-    otherwise.  The caller must delete the processed meta rows only after
-    **all** (compile_kwd, template_id) pairs have been handled successfully.
-    """
-    from common.doc_store.doc_store_base import OrderByExpr
-
-    index = _index_name(tenant_id)
-    if not settings.docStoreConn.index_exist(index, kb_id):
-        return False
-
-    # ── Pass 1: collect pending deletions ────────────────────────────
-    cursor: dict[str, str] = {}  # meta_row_id → deleted_doc_id
-    offset = 0
-    while True:
-        # Invariant 172: a failed marker scan raises (it must not read as "no markers").
-        res = await thread_pool_exec(
-            settings.docStoreConn.search,
-            ["id", "deleted_doc_id"],
-            [],
-            {"kb_id": [kb_id], "knowledge_graph_kwd": [_DELETION_META_KWD]},
-            [],
-            OrderByExpr(),
-            offset,
-            _PAGE_SIZE,
-            index,
-            [kb_id],
-        )
-        fm = settings.docStoreConn.get_fields(res, ["id", "deleted_doc_id"]) or {}
-        if not fm:
-            break
-        for row in fm.values():
-            did = row.get("deleted_doc_id")
-            if did:
-                cursor[row["id"]] = did
-        if len(fm) < _PAGE_SIZE:
-            break
-        offset += _PAGE_SIZE
-
-    if not cursor:
-        return True  # no markers — nothing to do
-    deleted_doc_ids_by_key: dict = {}
-    for v in cursor.values():
-        deleted_doc_ids_by_key.setdefault(hashable_key(v), v)
-    deleted_doc_ids_set = set(deleted_doc_ids_by_key.keys())
-    deleted_doc_ids = list(deleted_doc_ids_by_key.values())
-
-    # ── Pass 2: find affected dataset rows and remove ghosts ─────────
-    dataset_del_cond: dict = {
-        "scope_kwd": [_SCOPE_KWD_DATASET],
-        "compile_kwd": [compile_kwd],
-        "kb_id": [kb_id],
-        "doc_ids_kwd": deleted_doc_ids,
-    }
-    if template_id:
-        dataset_del_cond["compilation_template_ids"] = [template_id]
-
-    ids_to_delete: list[str] = []
-    ids_to_update: list[tuple[str, list[str]]] = []  # (row_id, new_doc_ids)
-    offset = 0
-    while True:
-        res = await thread_pool_exec(
-            settings.docStoreConn.search,
-            ["id", "doc_ids_kwd"],
-            [],
-            dataset_del_cond,
-            [],
-            OrderByExpr(),
-            offset,
-            _PAGE_SIZE,
-            index,
-            [kb_id],
-        )
-        fm = settings.docStoreConn.get_fields(res, ["id", "doc_ids_kwd"]) or {}
-        if not fm:
-            break
-        for row in fm.values():
-            current: list = row.get("doc_ids_kwd") or []
-            if not isinstance(current, list):
-                current = []
-            remaining = [d for d in current if hashable_key(d) not in deleted_doc_ids_set]
-            if not remaining:
-                ids_to_delete.append(row["id"])
-            elif len(remaining) < len(current):
-                ids_to_update.append((row["id"], remaining))
-        if len(fm) < _PAGE_SIZE:
-            break
-        offset += _PAGE_SIZE
-
-    # Execute deletions
-    if ids_to_delete:
-        logging.info(
-            "structure_merge: deleting %d ghost dataset rows for kb=%s compile=%s",
-            len(ids_to_delete),
-            kb_id,
-            compile_kwd,
-        )
-        await _index_delete(tenant_id, kb_id, {"id": ids_to_delete})
-
-    # Execute updates (remove stale doc_id from doc_ids_kwd)
-    if ids_to_update:
-        logging.info(
-            "structure_merge: updating doc_ids_kwd on %d shared dataset rows for kb=%s compile=%s",
-            len(ids_to_update),
-            kb_id,
-            compile_kwd,
-        )
-        for rid, remaining in ids_to_update:
-            updated = await thread_pool_exec(
-                settings.docStoreConn.update,
-                {"id": [rid]},
-                {"doc_ids_kwd": remaining},
-                index,
-                kb_id,
-            )
-            if updated is False:
-                raise RuntimeError(f"structure_merge: doc_ids_kwd update reported failure on row {rid} (kb={kb_id})")
-
-    # Markers are NOT deleted here — caller (run_structure_merge) deletes
-    # them once after all (compile_kwd, template_id) pairs succeed.
-    return True
-
-
-async def _consume_deletion_markers(tenant_id: str, kb_id: str) -> None:
-    """Remove all pending ``doc_deleted`` meta rows for *kb_id*.
-
-    Called from :func:`run_structure_merge` *after* every eligible
-    ``(compile_kwd, template_id)`` pair has been processed successfully.
-    """
-    from common.doc_store.doc_store_base import OrderByExpr
-
-    index = _index_name(tenant_id)
-    if not settings.docStoreConn.index_exist(index, kb_id):
-        return
-    offset = 0
-    all_marker_ids: list[str] = []
-    while True:
-        # Invariant 172: raise before any delete; a partial scan must not delete a partial set.
-        res = await thread_pool_exec(
-            settings.docStoreConn.search,
-            ["id"],
-            [],
-            {"kb_id": [kb_id], "knowledge_graph_kwd": [_DELETION_META_KWD]},
-            [],
-            OrderByExpr(),
-            offset,
-            _PAGE_SIZE,
-            index,
-            [kb_id],
-        )
-        fm = settings.docStoreConn.get_fields(res, ["id"]) or {}
-        if not fm:
-            break
-        all_marker_ids.extend(row["id"] for row in fm.values() if row.get("id"))
-        if len(fm) < _PAGE_SIZE:
-            break
-        offset += _PAGE_SIZE
-    if all_marker_ids:
-        await _index_delete(tenant_id, kb_id, {"id": all_marker_ids})
-
-
-async def _do_build(
-    tenant_id: str,
-    kb_id: str,
-    compile_kwd: str,
-    template_id: str | None,
+    template_id: str,
     structure_kind: str | None,
     embd_mdl,
-    incremental: bool = True,
-    disabled_doc_ids: set[str] | None = None,
-) -> tuple[bool, float]:
-    """Core build logic — read doc_graph rows, bucket, merge, write dataset rows.
-
-    When *incremental* is True, only processes rows changed since the last build
-    timestamp.  When False (full rebuild), reads ALL doc_graph rows for the
-    given (compile_kwd, template) and deletes existing dataset rows first.
-
-    Document deletions are tracked via :func:`record_doc_deletion` and cleaned
-    up incrementally (:func:`_cleanup_deleted_docs`) so that deleting a
-    document no longer forces a full rebuild.
-
-    Returns ``(cleanup_ok, build_timestamp)``: ``cleanup_ok`` is ``False`` when the deletion
-    cleanup could not run; ``build_timestamp`` is the watermark the caller must save once the
-    whole merge is visible. Any store failure raises (invariant 172).
-    """
-    cleanup_ok = True
-    disabled_doc_ids = disabled_doc_ids or set()
-
-    index = _index_name(tenant_id)
-
-    # ── Determine the time window ─────────────────────────────────────
-    last_build_time = None
-    if incremental:
-        last_build_time = await _load_last_build_time(tenant_id, kb_id, compile_kwd, template_id)
-
-    # ── Full rebuild: delete existing dataset rows ────────────────────
-    if not incremental or last_build_time is None:
-        del_cond: dict = {
-            "scope_kwd": [_SCOPE_KWD_DATASET],
-            "compile_kwd": [compile_kwd],
-            "kb_id": [kb_id],
-        }
-        if template_id:
-            del_cond["compilation_template_ids"] = [template_id]
-        # Delete by condition in one operation. Paging through matches while
-        # deleting them shifts subsequent offsets and leaves every later page
-        # behind, which is especially visible on large timeline graphs.
-        await _index_delete(tenant_id, kb_id, del_cond)
-        # Also delete the meta rows
-        meta_id = _meta_row_id(kb_id, compile_kwd, template_id)
-        await thread_pool_exec(settings.docStoreConn.delete, {"id": [meta_id]}, index, kb_id)
-
-    # ── Incremental: clean up ghosts from deleted docs ───────────────
-    if incremental and last_build_time is not None:
-        cleanup_ok = await _cleanup_deleted_docs(tenant_id, kb_id, compile_kwd, template_id)
-
-    # ── Scan document-level graph rows ───────────────────────────────
-    base_cond = {
+    disabled_doc_ids: set[str],
+    renew: Callable[[], None],
+) -> int:
+    """Rebuild one pair from its doc rows and replace its dataset rows. Returns the number of output rows (zero
+    empties the pair). Any store failure raises (invariant 172)."""
+    condition = {
         "compile_kwd": [compile_kwd],
         "knowledge_graph_kwd": ["entity", "relation"],
+        "compilation_template_ids": [template_id],
+        # Dataset-level rows are this task's output and never its input.
+        "scope_kwd": [_SCOPE_KWD_DOC],
     }
-    if template_id:
-        base_cond["compilation_template_ids"] = [template_id]
-    scan_all = not incremental or last_build_time is None
-    # A full rebuild must only scan document-level rows.  Dataset-level rows
-    # are the output of this task and must never become input on the next run.
-    # This also makes disabled-document filtering effective after a rebuild.
-    base_cond["scope_kwd"] = [_SCOPE_KWD_DOC]
-
-    # Build timestamp filter for incremental mode
-    ts_cond = None
-    if not scan_all and last_build_time is not None:
-        ts_cond = {"create_timestamp_flt": {"gte": last_build_time}}
-
-    limit = _PAGE_SIZE
-    offset = 0
+    fields = [
+        "id",
+        "content_with_weight",
+        "source_chunk_ids",
+        "doc_id",
+        "name_kwd",
+        "knowledge_graph_kwd",
+        "mention_count_int",
+        "compilation_template_ids",
+        "from_entity_kwd",
+        "to_entity_kwd",
+    ]
     buckets: list[list] = [[] for _ in range(_BUCKET_COUNT)]
     rel_buckets: list[list] = [[] for _ in range(_BUCKET_COUNT)]
-
-    last_page = False
-    while not last_page:
-        rows = await _index_search(
-            tenant_id,
-            kb_id,
-            base_cond,
-            [
-                "id",
-                "content_with_weight",
-                "source_chunk_ids",
-                "doc_id",
-                "name_kwd",
-                "mention_count_int",
-                "compilation_template_ids",
-                "create_timestamp_flt",
-                "from_entity_kwd",
-                "to_entity_kwd",
-            ],
-            limit=limit,
-            offset=offset,
-        )
-        if not rows:
-            break
+    source_count = 0
+    async for rows in _scan_pages(tenant_id, kb_id, condition, fields, renew):
         for row in rows:
             if str(row.get("doc_id") or "") in disabled_doc_ids:
                 continue
-            # Time filter (incremental mode)
-            if ts_cond:
-                ts = row.get("create_timestamp_flt", 0)
-                if isinstance(ts, (int, float)) and ts < ts_cond["create_timestamp_flt"]["gte"]:
-                    continue
-            is_rel = row.get("knowledge_graph_kwd") == "relation" or "from_entity_kwd" in row
-            if is_rel:
-                # Bucketize relations by stable hash of src/type/tgt
+            # D7.1: classify by the stored kind; a relation without from/to is still a relation.
+            if row.get("knowledge_graph_kwd") == "relation":
                 payload = json.loads(row.get("content_with_weight") or "{}")
                 rsrc = (payload.get("from") or row.get("from_entity_kwd") or "").strip().lower()
                 rtgt = (payload.get("to") or row.get("to_entity_kwd") or "").strip().lower()
                 rtype = (payload.get("type") or "related").strip().lower()
-                rbid = _bucket_id(f"{rsrc}:{rtype}:{rtgt}")
-                if rbid < _BUCKET_COUNT:
-                    rel_buckets[rbid].append(row)
+                rel_buckets[_bucket_id(f"{rsrc}:{rtype}:{rtgt}")].append(row)
+                source_count += 1
             else:
                 name = row.get("name_kwd", "")
                 if not name:
                     continue
-                bid = _bucket_id(name)
-                if bid < _BUCKET_COUNT:
-                    buckets[bid].append(row)
-        if len(rows) < limit:
-            last_page = True
-        else:
-            offset += limit
+                buckets[_bucket_id(name)].append(row)
+                source_count += 1
+
+    output: list[dict] = []
 
     async def _merge_buckets(bucket_rows, merge_fn):
         non_empty = [rows for rows in bucket_rows if rows]
         for start in range(0, len(non_empty), _BUCKET_MERGE_MAX_IN_FLIGHT):
+            renew()
             merged = await asyncio.gather(*(merge_fn(rows) for rows in non_empty[start : start + _BUCKET_MERGE_MAX_IN_FLIGHT]))
             for rows in merged:
-                for batch_start in range(0, len(rows), _BUCKET_FLUSH_THRESHOLD):
-                    await _index_insert(tenant_id, kb_id, rows[batch_start : batch_start + _BUCKET_FLUSH_THRESHOLD])
+                output.extend(rows)
 
-    # Merge entity and relation buckets concurrently in bounded groups. Each
-    # bucket embeds its rows in batches, so neither the bucket loop nor the
-    # individual row loop is a serial embedding bottleneck.
     await _merge_buckets(
         buckets,
         lambda rows: _merge_bucket(tenant_id, kb_id, compile_kwd, template_id, rows, embd_mdl, structure_kind),
@@ -848,219 +605,183 @@ async def _do_build(
         rel_buckets,
         lambda rows: _merge_relations(tenant_id, kb_id, compile_kwd, template_id, rows, embd_mdl, structure_kind),
     )
+    logging.info(
+        "structure_merge: kb=%s compile_kwd=%s template=%s source_rows=%d output_rows=%d",
+        kb_id,
+        compile_kwd,
+        template_id,
+        source_count,
+        len(output),
+    )
+    await _replace_pair(tenant_id, kb_id, compile_kwd, template_id, output, renew)
+    return len(output)
 
-    # Invariant 172: the watermark is NOT saved here. The caller saves it only after every template
-    # built and the index refresh succeeded; a failure above raised, so no timestamp is returned.
-    import datetime
 
-    return cleanup_ok, datetime.datetime.now().timestamp()
+async def _collect_structure_pairs(tenant_id: str, kb_id: str, renew: Callable[[], None]) -> dict[tuple[str, str], set[str]]:
+    """Distinct ``(compile_kwd, template_id)`` pairs of entity OR relation rows of either scope, each with the set of
+    stored kinds (``compilation_template_kind_kwd``) seen on its rows. An unstamped row adds no kind."""
+    index = _index_name(tenant_id)
+    if not settings.docStoreConn.index_exist(index, kb_id):
+        return {}
+
+    # No scope_kwd filter: legacy doc rows predate the field, and dataset rows whose sources are gone must still be
+    # found so their pair is emptied.
+    fields = ["id", "compile_kwd", "compilation_template_ids", "compilation_template_kind_kwd"]
+    pairs: dict[tuple[str, str], set[str]] = {}
+    async for rows in _scan_pages(tenant_id, kb_id, {"knowledge_graph_kwd": ["entity", "relation"]}, fields, renew):
+        for row in rows:
+            compile_kwd = row.get("compile_kwd")
+            if not isinstance(compile_kwd, str) or not compile_kwd:
+                continue
+            kind = row.get("compilation_template_kind_kwd")
+            for tid in _template_ids(row.get("compilation_template_ids")):
+                kinds = pairs.setdefault((compile_kwd, tid), set())
+                if isinstance(kind, str) and kind:
+                    kinds.add(kind)
+    return pairs
+
+
+def _resolve_embedding(ctx: TaskContext):
+    """The KB's dataset vectors use ``tenant_embd_id`` first, then ``embd_id`` (D7.3)."""
+    from api.db.joint_services.tenant_model_service import get_model_config_by_id, resolve_model_config
+    from api.db.services.knowledgebase_service import KnowledgebaseService
+    from api.db.services.llm_service import LLMBundle
+    from common.constants import LLMType
+
+    ok, kb = KnowledgebaseService.get_by_id(ctx.kb_id)
+    if not ok or not kb:
+        raise RuntimeError(f"Knowledge base {ctx.kb_id} not found")
+    if getattr(kb, "tenant_embd_id", None):
+        model_config = get_model_config_by_id(kb.tenant_id, LLMType.EMBEDDING, str(kb.tenant_embd_id))
+    else:
+        model_config = resolve_model_config(ctx.tenant_id, LLMType.EMBEDDING.value, kb.embd_id)
+    return LLMBundle(ctx.tenant_id, model_config, lang=ctx.language)
 
 
 async def run_structure_merge(ctx: TaskContext) -> None:
     """Entry point — called from task_handler.py when ``is_structure_merge_task`` matches."""
-    from api.db.services.compilation_template_service import CompilationTemplateService
-
     progress = ctx.progress_cb
     task_type = (ctx.task_type or "").lower()
-    target_kind = {
-        "structure_graph": "knowledge_graph",
-        "structure_mindmap": "mind_map",
-        "timeline": "timeline",
-        "session_graph": "session_graph",
-        "session_essence": "session_essence",
-    }.get(task_type)
+    target_kind = _TASK_TYPE_TO_KIND.get(task_type)
     merge_all = task_type == "structure"
 
-    # Resolve embedding model (required for re-embedding dataset rows)
-    embd_mdl = None
     try:
-        from api.apps.services.dataset_api_service import resolve_model_config
-        from api.db.services.knowledgebase_service import KnowledgebaseService
-        from api.db.services.llm_service import LLMBundle
-        from common.constants import LLMType
-
-        ok, kb = KnowledgebaseService.get_by_id(ctx.kb_id)
-        if ok and kb:
-            model_config = resolve_model_config(ctx.tenant_id, LLMType.EMBEDDING.value, kb.embd_id)
-            embd_mdl = LLMBundle(ctx.tenant_id, model_config, lang=ctx.language)
-        else:
-            raise RuntimeError(f"Knowledge base {ctx.kb_id} not found")
+        embd_mdl = _resolve_embedding(ctx)
     except Exception:
         logging.exception("structure_merge: failed to bind embedding model for kb=%s", ctx.kb_id)
         progress(-1, "Failed to bind embedding model — aborting.")
         return
 
-    progress(0.0, "Scanning doc_graph rows...")
+    # Non-blocking, on the loop thread: the lock's token is thread-local, and every renew runs here too.
+    lease = StructureLease(ctx.kb_id, str(ctx.id), blocking_timeout=0)
+    if not lease.acquire():
+        progress(-1, "A dataset structure build or wipe holds the lease; try again when it has finished.")
+        return
     try:
-        pairs = await _collect_structure_pairs(ctx.tenant_id, ctx.kb_id)
+        await _run_locked(ctx, progress, task_type, target_kind, merge_all, embd_mdl, lease)
+    except StructureLeaseLost as e:
+        # Task-local settlement needs no lease: the -1 and its message still land.
+        logging.error("structure_merge: %s; stopped before the next write", e)
+        progress(-1, f"Stopped: {e}. Nothing further was written; run the merge again.")
+    finally:
+        lease.release()
+
+
+async def _run_locked(ctx, progress, task_type, target_kind, merge_all, embd_mdl, lease: StructureLease) -> None:
+    from api.db.services.compilation_template_service import CompilationTemplateService
+
+    renew = lease.renew
+    progress(0.0, "Scanning structure rows...")
+    try:
+        pairs = await _collect_structure_pairs(ctx.tenant_id, ctx.kb_id, renew)
+    except StructureLeaseLost:
+        raise
     except Exception as e:
-        logging.exception("structure_merge: doc_graph scan failed for kb=%s", ctx.kb_id)
-        progress(-1, f"Failed to scan doc_graph rows: {e}")
-        return
-    if not pairs:
-        progress(1.0, "No doc_graph rows found.")
+        logging.exception("structure_merge: structure row scan failed for kb=%s", ctx.kb_id)
+        progress(-1, f"Failed to scan structure rows: {e}")
         return
 
-    template_meta: dict[str, tuple[bool, Optional[str]]] = {}
-
-    def _resolve_template(template_id: str) -> tuple[bool, Optional[str]]:
-        cached = template_meta.get(template_id)
-        if cached is not None:
-            return cached
-        keep = False
-        structure_kind: Optional[str] = None
+    failed: list[str] = []
+    # (compile_kwd, template_id, rebuild?, kind to stamp)
+    owned: list[tuple[str, str, bool, Optional[str]]] = []
+    for (compile_kwd, template_id), stored_kinds in sorted(pairs.items()):
         try:
             saved = CompilationTemplateService.get_saved(template_id, ctx.tenant_id)
-            if saved:
-                structure_kind = (saved.get("kind") or "").strip() or None
-                kind_ok = merge_all or (structure_kind == target_kind)
-                keep = kind_ok
         except Exception:
-            # Invariant 172: a failed lookup is a failure, not "ineligible". A template that
-            # resolves to another kind, or does not exist (falsy), stays legitimately ineligible.
-            lookup_failed.add(template_id)
+            # Invariant 172: a failed lookup is a failure, not "invalidated"; the pair is neither built nor emptied.
             logging.exception("structure_merge: failed to resolve template %s", template_id)
-        result = (keep, structure_kind)
-        template_meta[template_id] = result
-        return result
+            failed.append(f"{template_id} (template lookup failed)")
+            continue
+        current_kind = ((saved.get("kind") or "").strip() or None) if saved else None
+        if merge_all:
+            is_owner = True
+        elif saved:
+            is_owner = current_kind == target_kind
+        else:
+            # An invalidated template has no kind; the kinds stamped on its rows decide.
+            is_owner = target_kind in stored_kinds
+        if is_owner:
+            owned.append((compile_kwd, template_id, bool(saved) and compile_kwd != _TREE_COMPILE_KWD, current_kind))
 
-    lookup_failed: set[str] = set()
-    eligible = []
-    for compile_kwd, template_id in sorted(pairs):
-        keep, structure_kind = _resolve_template(template_id)
-        if keep:
-            eligible.append((compile_kwd, template_id, structure_kind))
-    lookup_failures = [f"{t} (template lookup failed)" for t in sorted(lookup_failed)]
-
-    if not eligible:
-        if lookup_failures:
-            progress(-1, f"No template could be built; failed: {', '.join(lookup_failures)}")
-            return
-        kind_label = "any kind" if merge_all else (target_kind or task_type)
-        progress(1.0, f"No eligible templates for {kind_label}.")
+    kind_label = "all kinds" if merge_all else (target_kind or task_type)
+    if failed:
+        # Invariant 172/230: ownership is undecidable while a lookup fails, so the build fails before any write.
+        progress(-1, f"No dataset structure was built or emptied; failed: {', '.join(failed)}")
+        return
+    if not owned:
+        if merge_all and not ctx.has_canceled_func(ctx.id):
+            # No pair exists at all: a merge-all still clears a stale published set (not after a cancel).
+            publish_structure_entries(ctx.kb_id, lease, rebuilt=[], owned=set(), replace_all=True)
+        progress(1.0, f"No structure pairs for {kind_label}.")
         return
 
     disabled_doc_ids = await _disabled_doc_ids(ctx.kb_id)
-    # A disabled document does not trigger an immediate rebuild. On the next
-    # explicit merge, rebuild from all active source rows so shared entities
-    # and relations are recalculated without the disabled document's data.
-    rebuild_all = bool(disabled_doc_ids)
-    total = len(eligible)
-    rebuilt = 0
-    all_cleanup_ok = not lookup_failures
-    failed: list[str] = list(lookup_failures)
-    built: list[tuple[str, Optional[str], float]] = []  # (compile_kwd, template_id, watermark)
-    for i, (compile_kwd, template_id, structure_kind) in enumerate(eligible):
+    total = len(owned)
+    done = 0
+    rebuilt_entries: list[dict] = []
+    for i, (compile_kwd, template_id, rebuild, structure_kind) in enumerate(owned):
         if ctx.has_canceled_func(ctx.id):
             if failed:
                 # Invariant 172: a cancel must not turn an earlier failure into success.
-                progress(-1, f"Cancelled after {rebuilt}/{total} dataset graph(s); failed: {', '.join(failed)}")
+                progress(-1, f"Cancelled after {done}/{total} dataset graph(s); failed: {', '.join(failed)}")
             else:
-                progress(1.0, f"Cancelled after {rebuilt}/{total} dataset graph(s).")
+                progress(1.0, f"Cancelled after {done}/{total} dataset graph(s).")
             return
-        progress(0.05 + 0.9 * (i / total), f"Building dataset graph {i + 1}/{total} ...")
+        progress(0.05 + 0.9 * (i / total), f"{'Building' if rebuild else 'Emptying'} dataset graph {i + 1}/{total} ...")
         try:
-            cleanup_ok, build_ts = await _do_build(
-                ctx.tenant_id,
-                ctx.kb_id,
-                compile_kwd,
-                template_id,
-                structure_kind,
-                embd_mdl,
-                incremental=not rebuild_all,
-                disabled_doc_ids=disabled_doc_ids,
-            )
-            if cleanup_ok:
-                built.append((compile_kwd, template_id, build_ts))
-                rebuilt += 1
+            if rebuild:
+                written = await _build_pair(
+                    ctx.tenant_id, ctx.kb_id, compile_kwd, template_id, structure_kind, embd_mdl, disabled_doc_ids, renew
+                )
+                if written:
+                    rebuilt_entries.append({"template_id": template_id, "compile_kwd": compile_kwd, "kind": structure_kind})
             else:
-                # Unclean (e.g. the deletion cleanup could not run): no watermark, no marker
-                # consumption, final -1; the next run redoes it from the old watermark.
-                all_cleanup_ok = False
-                failed.append(f"{compile_kwd}/{template_id} (cleanup incomplete)")
+                logging.info("structure_merge: emptying kb=%s compile_kwd=%s template=%s", ctx.kb_id, compile_kwd, template_id)
+                await _replace_pair(ctx.tenant_id, ctx.kb_id, compile_kwd, template_id, [], renew)
+            done += 1
+        except StructureLeaseLost:
+            raise
         except Exception:
-            all_cleanup_ok = False
             failed.append(f"{compile_kwd}/{template_id}")
-            logging.exception("structure_merge: build failed for kb=%s compile_kwd=%s", ctx.kb_id, compile_kwd)
+            logging.exception("structure_merge: build failed for kb=%s compile_kwd=%s template=%s", ctx.kb_id, compile_kwd, template_id)
 
-    # Invariant 172. Bulk inserts use refresh=False; make the complete merge visible once all
-    # templates have been written. Watermarks are saved only for templates that built cleanly and
-    # only after the refresh succeeded; a failure leaves the old watermark so the next run re-merges
-    # (row ids are stable upserts, so rows written before a failure are simply rewritten).
     try:
         await _refresh_index(ctx.tenant_id, ctx.kb_id)
-        for compile_kwd, template_id, build_ts in built:
-            try:
-                await _save_build_time(ctx.tenant_id, ctx.kb_id, compile_kwd, template_id, build_ts)
-            except Exception:
-                all_cleanup_ok = False
-                failed.append(f"{compile_kwd}/{template_id} (watermark)")
-                logging.exception("structure_merge: watermark save failed for kb=%s compile_kwd=%s", ctx.kb_id, compile_kwd)
     except Exception as e:
         logging.exception("structure_merge: final index refresh failed for kb=%s", ctx.kb_id)
-        progress(-1, f"Built {rebuilt}/{total} dataset graph(s) but the index refresh failed: {e}")
+        progress(-1, f"Built {done}/{total} dataset graph(s) but the index refresh failed: {e}")
         return
-
-    # Delete pending deletion markers only after every pair was processed and saved. If any pair
-    # failed the markers survive so the next run retries the cleanup.
-    if all_cleanup_ok:
-        try:
-            await _consume_deletion_markers(ctx.tenant_id, ctx.kb_id)
-        except Exception as e:
-            logging.exception("structure_merge: consuming deletion markers failed for kb=%s", ctx.kb_id)
-            progress(-1, f"Built {rebuilt}/{total} dataset graph(s) but consuming deletion markers failed: {e}")
-            return
 
     if failed:
-        progress(-1, f"Built {rebuilt}/{total} dataset graph(s); failed: {', '.join(failed)}")
+        # A failed build leaves the published set as it was.
+        progress(-1, f"Built {done}/{total} dataset graph(s); failed: {', '.join(failed)}")
         return
-    progress(1.0, f"Built {rebuilt}/{total} dataset graph(s).")
-
-
-async def _collect_structure_pairs(tenant_id: str, kb_id: str) -> set[tuple[str, str]]:
-    """Collect distinct (compile_kwd, template_id) pairs from doc_graph entity rows."""
-    from common.doc_store.doc_store_base import OrderByExpr
-
-    index = _index_name(tenant_id)
-    if not settings.docStoreConn.index_exist(index, kb_id):
-        return set()
-
-    # NOTE: No scope_kwd filter here because old doc_graph rows that predate
-    # the scope_kwd field won't have it — applying ["doc"] would miss those
-    # rows and prevent their pairs from ever being rebuilt.  The scan in
-    # _do_build adds its own scope_kwd constraint.
-    pairs: set[tuple[str, str]] = set()
-    offset = 0
-    while True:
-        # Invariant 172: a failed scan raises; a partial pair set must not read as "no doc_graph rows".
-        res = await thread_pool_exec(
-            settings.docStoreConn.search,
-            ["id", "compile_kwd", "compilation_template_ids"],
-            [],
-            {"knowledge_graph_kwd": ["entity"]},
-            [],
-            OrderByExpr(),
-            offset,
-            _PAGE_SIZE,
-            index,
-            [kb_id],
-        )
-        field_map = settings.docStoreConn.get_fields(res, ["id", "compile_kwd", "compilation_template_ids"]) or {}
-        if not field_map:
-            break
-        for row in field_map.values():
-            compile_kwd = row.get("compile_kwd")
-            if not isinstance(compile_kwd, str) or not compile_kwd:
-                continue
-            raw_tids = row.get("compilation_template_ids")
-            tids = []
-            if isinstance(raw_tids, list):
-                tids = [t for t in raw_tids if isinstance(t, str) and t]
-            elif isinstance(raw_tids, str) and raw_tids:
-                tids = [raw_tids]
-            for tid in tids:
-                pairs.add((compile_kwd, tid))
-        if len(field_map) < _PAGE_SIZE:
-            break
-        offset += _PAGE_SIZE
-    return pairs
+    if ctx.has_canceled_func(ctx.id):
+        # A cancel that arrived during the last pair or the refresh: the rows may be rewritten, the published set is
+        # not (invariant 230).
+        progress(1.0, f"Cancelled after {done}/{total} dataset graph(s).")
+        return
+    owned_keys = {(template_id, compile_kwd) for compile_kwd, template_id, _r, _k in owned}
+    # On the loop thread (the lease token is thread-local); one short MySQL read and write.
+    publish_structure_entries(ctx.kb_id, lease, rebuilt=rebuilt_entries, owned=owned_keys, replace_all=merge_all)
+    progress(1.0, f"Built {done}/{total} dataset graph(s) for {kind_label}.")

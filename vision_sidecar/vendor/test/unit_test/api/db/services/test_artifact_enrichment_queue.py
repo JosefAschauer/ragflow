@@ -201,6 +201,9 @@ def _capture_begin2parse_info(monkeypatch):
             return _Q()
 
     monkeypatch.setattr(DocumentService, "model", _Model)
+    # RC-51 (invariant 216) side effect, pinned in test_enrichment_decisions_cleanup_inv216.py.
+    monkeypatch.setattr(DocumentService, "get_knowledgebase_id", classmethod(lambda cls, _d: "kb-1"))
+    monkeypatch.setattr(DocumentService, "drop_artifact_enrichment_vlm_decisions", staticmethod(lambda *_a: None))
     return captured
 
 

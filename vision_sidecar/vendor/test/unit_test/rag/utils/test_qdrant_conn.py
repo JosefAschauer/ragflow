@@ -581,6 +581,13 @@ def _load_qdrant_module(monkeypatch):
     monkeypatch.setitem(sys.modules, "rag.utils.text_lexical", text_lexical_mod)
     monkeypatch.setitem(sys.modules, "rag.utils.text_lexical_migration", migration_mod)
     monkeypatch.setitem(sys.modules, "rag.utils.vision_rag", vision_rag_mod)
+    # Invariant 228: the closed set of vector-less rows is import-light, so the real module is loaded from its file.
+    vectorless_spec = importlib.util.spec_from_file_location(
+        "rag.utils.vectorless_rows", REPO_ROOT / "rag" / "utils" / "vectorless_rows.py"
+    )
+    vectorless_mod = importlib.util.module_from_spec(vectorless_spec)
+    vectorless_spec.loader.exec_module(vectorless_mod)
+    monkeypatch.setitem(sys.modules, "rag.utils.vectorless_rows", vectorless_mod)
     monkeypatch.setitem(sys.modules, "rag.nlp", nlp_mod)
 
     fake_models = SimpleNamespace(

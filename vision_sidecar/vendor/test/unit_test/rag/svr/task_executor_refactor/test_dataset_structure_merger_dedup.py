@@ -15,7 +15,7 @@
 #
 """Regression tests for the quadratic dedup fix in dataset_structure_merger.py.
 
-``_merge_bucket``, ``_merge_relations`` and ``_cleanup_deleted_docs`` used to
+``_merge_bucket`` and ``_merge_relations`` used to
 dedup by scanning a plain list (``item not in some_list``) on every row —
 O(n^2) over a bucket/page. The fix tracks a ``seen`` set alongside each
 ordered list. These tests pin dedup + relative-order behavior across
@@ -25,12 +25,10 @@ silently.
 """
 
 import json
-from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
 from rag.svr.task_executor_refactor.dataset_structure_merger import (
-    _cleanup_deleted_docs,
     _merge_bucket,
     _merge_relations,
 )
@@ -210,115 +208,3 @@ async def test_merge_relations_dedups_dict_chunks_regardless_of_key_order():
     row = rows_out[0]
     assert row["source_chunk_ids"] == [{"a": 1, "b": 2}, "c2"]
     assert row["doc_ids_kwd"] == [{"x": 1, "y": 2}]
-
-
-def _fake_get_fields(res, fields):
-    return {row["id"]: {f: row.get(f) for f in fields} for row in res}
-
-
-@pytest.mark.p1
-@pytest.mark.asyncio
-async def test_cleanup_deleted_docs_dedups_deleted_ids_and_preserves_live_docs():
-    # Pass 1: two deletion markers point at the same doc (e.g. a retried
-    # record_doc_deletion call) — the dedup must collapse them.
-    pass1_rows = [
-        {"id": "meta1", "deleted_doc_id": "docA"},
-        {"id": "meta2", "deleted_doc_id": "docA"},
-        {"id": "meta3", "deleted_doc_id": "docB"},
-    ]
-    pass2_rows = [
-        # duplicate + interleaved deleted ids, one live doc left over -> update, order preserved
-        {"id": "entity1", "doc_ids_kwd": ["docA", "docA", "docB", "docC"]},
-        # only deleted docs left -> ghost, delete
-        {"id": "entity2", "doc_ids_kwd": ["docA"]},
-        # malformed provenance (not a list) must not crash the pass
-        {"id": "entity3", "doc_ids_kwd": "docA"},
-    ]
-
-    mock_conn = MagicMock()
-    mock_conn.index_exist.return_value = True
-    mock_conn.search.side_effect = [pass1_rows, pass2_rows]
-    mock_conn.get_fields.side_effect = _fake_get_fields
-
-    mock_settings = MagicMock()
-    mock_settings.docStoreConn = mock_conn
-
-    with (
-        patch("rag.svr.task_executor_refactor.dataset_structure_merger.settings", mock_settings),
-        patch("rag.svr.task_executor_refactor.dataset_structure_merger._index_delete", new_callable=AsyncMock) as mock_index_delete,
-    ):
-        ok = await _cleanup_deleted_docs("tenant1", "kb1", "compile1", None)
-
-    assert ok is True
-    mock_index_delete.assert_awaited_once_with("tenant1", "kb1", {"id": ["entity2", "entity3"]})
-
-    update_calls = [c for c in mock_conn.update.call_args_list]
-    assert len(update_calls) == 1
-    args = update_calls[0].args
-    assert args[0] == {"id": ["entity1"]}
-    assert args[1] == {"doc_ids_kwd": ["docC"]}
-
-
-@pytest.mark.p1
-@pytest.mark.asyncio
-async def test_cleanup_deleted_docs_tolerates_unhashable_doc_ids_kwd_entries():
-    """A doc_ids_kwd entry that's a list/dict (malformed provenance) must not
-    raise TypeError just because the membership filter is set-backed."""
-    pass1_rows = [{"id": "meta1", "deleted_doc_id": "docA"}]
-    pass2_rows = [
-        {"id": "entity1", "doc_ids_kwd": ["docA", ["bad", "entry"], "docC"]},
-    ]
-
-    mock_conn = MagicMock()
-    mock_conn.index_exist.return_value = True
-    mock_conn.search.side_effect = [pass1_rows, pass2_rows]
-    mock_conn.get_fields.side_effect = _fake_get_fields
-
-    mock_settings = MagicMock()
-    mock_settings.docStoreConn = mock_conn
-
-    with (
-        patch("rag.svr.task_executor_refactor.dataset_structure_merger.settings", mock_settings),
-        patch("rag.svr.task_executor_refactor.dataset_structure_merger._index_delete", new_callable=AsyncMock),
-    ):
-        ok = await _cleanup_deleted_docs("tenant1", "kb1", "compile1", None)
-
-    assert ok is True
-    update_calls = mock_conn.update.call_args_list
-    assert len(update_calls) == 1
-    args = update_calls[0].args
-    assert args[0] == {"id": ["entity1"]}
-    assert args[1] == {"doc_ids_kwd": [["bad", "entry"], "docC"]}
-
-
-@pytest.mark.p1
-@pytest.mark.asyncio
-async def test_cleanup_deleted_docs_matches_reordered_malformed_doc_id():
-    """A deleted marker doc_id that's a dict must still match a doc_ids_kwd
-    entry holding the same dict with keys in a different order."""
-    pass1_rows = [{"id": "meta1", "deleted_doc_id": {"a": 1, "b": 2}}]
-    pass2_rows = [
-        {"id": "entity1", "doc_ids_kwd": [{"b": 2, "a": 1}, "docC"]},
-    ]
-
-    mock_conn = MagicMock()
-    mock_conn.index_exist.return_value = True
-    mock_conn.search.side_effect = [pass1_rows, pass2_rows]
-    mock_conn.get_fields.side_effect = _fake_get_fields
-
-    mock_settings = MagicMock()
-    mock_settings.docStoreConn = mock_conn
-
-    with (
-        patch("rag.svr.task_executor_refactor.dataset_structure_merger.settings", mock_settings),
-        patch("rag.svr.task_executor_refactor.dataset_structure_merger._index_delete", new_callable=AsyncMock),
-    ):
-        ok = await _cleanup_deleted_docs("tenant1", "kb1", "compile1", None)
-
-    assert ok is True
-    update_calls = mock_conn.update.call_args_list
-    assert len(update_calls) == 1
-    args = update_calls[0].args
-    assert args[0] == {"id": ["entity1"]}
-    # the reordered dict must be recognized as the deleted doc and removed
-    assert args[1] == {"doc_ids_kwd": ["docC"]}

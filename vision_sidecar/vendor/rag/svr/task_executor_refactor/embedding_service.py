@@ -28,7 +28,7 @@ from common import settings
 from common.exceptions import TaskCanceledException
 from common.misc_utils import thread_pool_exec
 from common.token_utils import truncate
-from rag.svr.task_executor_refactor.embedding_utils import EmbeddingUtils
+from rag.svr.task_executor_refactor.embedding_utils import EmbeddingUtils, attach_mother_vectors, mother_embedding_text, mother_texts_to_embed
 from rag.svr.task_executor_refactor.task_context import TaskContext
 
 
@@ -86,10 +86,12 @@ class EmbeddingService:
         # Encode the title once; its dimension is the vector size when no chunk has text.
         tk_count = 0
         title_size = 0
+        title_vec = None
         if len(titles) > 0:
             async with self._task_context.embed_limiter:
                 vts, c = await thread_pool_exec(embedding_model.encode, titles[0:1])
-            tts = np.tile(vts[0], (len(contents), 1))
+            title_vec = vts[0]
+            tts = np.tile(title_vec, (len(contents), 1))
             title_size = len(vts[0])
             tk_count += c
         else:
@@ -117,6 +119,19 @@ class EmbeddingService:
 
         # Attach vectors to the chunks with evidence text using EmbeddingUtils
         vector_size = EmbeddingUtils.attach_vectors(embedded_docs, vects) if embedded_docs else title_size
+
+        # Invariant 227: the parent texts, with the children's formula (same title blend); no sparse vector.
+        mother_texts = mother_texts_to_embed(docs)
+        if mother_texts:
+            mother_vects_batches = []
+            for i in range(0, len(mother_texts), self._embedding_batch_size):
+                batch = [truncate(mother_embedding_text(t), embedding_model.max_length - 10) for t in mother_texts[i : i + self._embedding_batch_size]]
+                vts, c = await self._encode_batch_resilient(batch, embedding_model)
+                mother_vects_batches.append(vts)
+                tk_count += c
+            mother_cnts = EmbeddingUtils.stack_vectors(mother_vects_batches)
+            mother_tts = np.tile(title_vec, (len(mother_texts), 1)) if title_vec is not None else None
+            attach_mother_vectors(docs, mother_texts, EmbeddingUtils.combine_title_content_vectors(mother_tts, mother_cnts, title_weight))
         # Invariant 171: the text sparse vector, from sparse_source_text(doc) like the migration.
         await thread_pool_exec(EmbeddingUtils.attach_sparse_vectors, docs)
 

@@ -46,5 +46,5 @@ def test_reparse_refuses_terminal_document_while_cleanup_task_rows_remain(monkey
 
     result = document_api_service.reset_document_for_reparse(doc, "tenant-1")
 
-    assert result["message"] == "The prior parse is still active or being cleaned; stop it and wait before reparsing."
+    assert result["message"] == "Document doc-1: the prior parse is still active or being cleaned; stop it and wait before reparsing."
     assert updates == []

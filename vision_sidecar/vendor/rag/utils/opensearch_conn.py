@@ -26,7 +26,7 @@ from opensearchpy import UpdateByQuery, Q, Search, Index
 from opensearchpy import ConnectionTimeout
 from common.decorator import singleton
 from common.file_utils import get_project_base_directory
-from common.doc_store.doc_store_base import DocStoreConnection, MatchExpr, OrderByExpr, MatchTextExpr, MatchDenseExpr, FusionExpr
+from common.doc_store.doc_store_base import DocStoreConnection, MatchExpr, OrderByExpr, MatchTextExpr, MatchDenseExpr, FusionExpr, PartialDeleteError
 from rag.nlp import is_english, rag_tokenizer
 from common.constants import PAGERANK_FLD, TAG_FLD
 from common import settings
@@ -707,6 +707,8 @@ class OSConnection(DocStoreConnection):
 
     def delete(self, condition: dict, indexName: str, knowledgebaseId: str) -> int:
         assert "_id" not in condition
+        if self.delete_matches_nothing(condition):
+            return 0
         condition["kb_id"] = knowledgebaseId
 
         # Build a bool query that combines id filter with other conditions
@@ -754,19 +756,26 @@ class OSConnection(DocStoreConnection):
         else:
             qry = bool_query
         logger.debug("OSConnection.delete query: " + json.dumps(qry.to_dict()))
+        # A failed delete raises once the attempts are exhausted; only not_found
+        # answers 0 (RC-54, invariant 226; Qdrant parity).
+        last_error = None
         for _ in range(ATTEMPT_TIME):
             try:
                 # print(Search().query(qry).to_dict(), flush=True)
                 res = self.os.delete_by_query(index=indexName, body=Search().query(qry).to_dict(), refresh=True)
+                self.raise_on_partial_delete(res)
                 return res["deleted"]
+            except PartialDeleteError:
+                raise
             except Exception as e:
                 logger.warning("OSConnection.delete got exception: " + str(e))
+                last_error = e
                 if re.search(r"(timeout|connection)", str(e).lower()):
                     time.sleep(3)
                     continue
                 if re.search(r"(not_found)", str(e), re.IGNORECASE):
                     return 0
-        return 0
+        raise last_error
 
     """
     Helper functions for search result

@@ -94,6 +94,46 @@ def toc_source_row(docs: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     return None
 
 
+# Invariant 227 (RC-11): a parent ("mother") row needs a dense vector to be stored on Qdrant, and two of its write
+# paths (dataflow, TOC) have no embedding model at insert time. So the embed sites encode each parent text and put the
+# vector on its children under this key; ``ChunkService._create_mother_chunks`` gives it to the parent and pops the key
+# from every row, so it never reaches a store. Not a ``q_<n>_vec`` name: no store reads it as a vector.
+MOTHER_VECTOR_FIELD = "mom_q_vec"
+
+
+def chunk_mother_text(ck: Dict[str, Any]) -> str:
+    """The parent text a chunk carries (both chunkers), or ``""``."""
+    return ck.get("mom") or ck.get("mom_with_weight") or ""
+
+
+def mother_texts_to_embed(chunks: List[Dict[str, Any]]) -> List[str]:
+    """The distinct parent texts, in first-seen order, that no chunk of the batch carries a parent vector for."""
+    carried = {chunk_mother_text(ck) for ck in chunks if MOTHER_VECTOR_FIELD in ck}
+    texts: Dict[str, None] = {}
+    for ck in chunks:
+        mom = chunk_mother_text(ck)
+        if mom and mom not in carried:
+            texts.setdefault(mom, None)
+    return list(texts)
+
+
+def mother_embedding_text(mom: str) -> str:
+    """What the standard executors encode for a parent text: the children's rule (``chunk_embedding_text``). A parent
+    row is stored whatever its text, so it always takes a vector: the raw text when the rule leaves nothing."""
+    return chunk_embedding_text(None, mom, None) or mom
+
+
+def attach_mother_vectors(chunks: List[Dict[str, Any]], texts: List[str], vectors: np.ndarray) -> None:
+    """Put the vector of each encoded parent text on every chunk of that parent that carries none."""
+    if len(vectors) != len(texts):
+        raise ValueError(f"parent vectors/texts length mismatch: {len(vectors)} != {len(texts)}")
+    by_text = {text: vectors[i].tolist() for i, text in enumerate(texts)}
+    for ck in chunks:
+        vector = by_text.get(chunk_mother_text(ck))
+        if vector is not None and MOTHER_VECTOR_FIELD not in ck:
+            ck[MOTHER_VECTOR_FIELD] = vector
+
+
 class EmbeddingUtils:
     """Utility class for common embedding operations.
 

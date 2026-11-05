@@ -923,6 +923,10 @@ async def test_doc_page_source_update_targets_only_tracking_row():
         ]
     )
 
+    # Invariant 228: the writer replaces its kind-scoped row set; the adapters list rows by id (`get_doc_ids`).
+    doc_store.get_doc_ids = MagicMock(side_effect=lambda res: [h["_source"]["id"] for h in res["hits"]["hits"]])
+    doc_store.insert = MagicMock(return_value=[])
+
     with patch("common.settings.docStoreConn", doc_store):
         await _wiki._wiki_update_doc_page_source(
             "t1",
@@ -933,8 +937,15 @@ async def test_doc_page_source_update_targets_only_tracking_row():
             map_checksum="new",
         )
 
-    condition = doc_store.update.call_args.args[0]
-    assert condition == {"id": tracking_id}
+    # No write is addressed by doc_id alone: nothing is updated, the tracking row is written by its stable id, and
+    # every listing/delete is scoped to the tracking kind.
+    doc_store.update.assert_not_called()
+    (row,) = doc_store.insert.call_args.args[0]
+    assert row["id"] == tracking_id and row["available_int"] == 0
+    for call in doc_store.search.call_args_list + doc_store.delete.call_args_list:
+        assert call.args[2 if call in doc_store.search.call_args_list else 0]["compile_kwd"] == [
+            _wiki.WIKI_DOC_PAGE_SOURCE_COMPILE_KWD
+        ]
 
 
 # ---- End-to-end: Entity Matching → REDUCE ---------------------------------

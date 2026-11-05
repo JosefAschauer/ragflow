@@ -24,7 +24,7 @@ from elasticsearch_dsl import Q, Search, UpdateByQuery
 
 from common.constants import PAGERANK_FLD, TAG_FLD
 from common.decorator import singleton
-from common.doc_store.doc_store_base import FusionExpr, MatchDenseExpr, MatchExpr, MatchTextExpr, OrderByExpr
+from common.doc_store.doc_store_base import FusionExpr, MatchDenseExpr, MatchExpr, MatchTextExpr, OrderByExpr, PartialDeleteError
 from common.doc_store.es_conn_base import ESConnectionBase
 from common.float_utils import format_minimum_should_match_percent, get_float
 
@@ -380,6 +380,9 @@ class ESConnection(ESConnectionBase):
                 return res
             except ConnectionTimeout:
                 self.logger.exception("ES request timeout")
+                # Invariant 213: a write whose every attempt timed out must answer an error, never
+                # [] (callers read [] as "stored" and delete the rows it replaces).
+                res = [f"ES bulk insert timed out after {ATTEMPT_TIME} attempts"]
                 time.sleep(3)
                 self._connect()
                 continue
@@ -573,6 +576,8 @@ class ESConnection(ESConnectionBase):
 
     def delete(self, condition: dict, index_name: str, knowledgebase_id: str) -> int:
         assert "_id" not in condition
+        if self.delete_matches_nothing(condition):
+            return 0
         condition["kb_id"] = knowledgebase_id
 
         # Build a bool query that combines id filter with other conditions
@@ -628,20 +633,29 @@ class ESConnection(ESConnectionBase):
         else:
             qry = bool_query
         self.logger.debug("ESConnection.delete query: " + json.dumps(qry.to_dict()))
+        # A failed delete raises once the attempts are exhausted; only not_found
+        # answers 0, so a caller can tell "nothing matched" from "the delete
+        # failed" (RC-54, invariant 226; Qdrant parity).
+        last_error = None
         for _ in range(ATTEMPT_TIME):
             try:
                 res = self.es.delete_by_query(index=index_name, body=Search().query(qry).to_dict(), refresh=True)
+                self.raise_on_partial_delete(res)
                 return res["deleted"]
-            except ConnectionTimeout:
+            except ConnectionTimeout as e:
                 self.logger.exception("ES request timeout")
+                last_error = e
                 time.sleep(3)
                 self._connect()
                 continue
+            except PartialDeleteError:
+                raise
             except Exception as e:
                 self.logger.warning("ESConnection.delete got exception: " + str(e))
                 if re.search(r"(not_found)", str(e), re.IGNORECASE):
                     return 0
-        return 0
+                last_error = e
+        raise last_error
 
     """
     Helper functions for search result

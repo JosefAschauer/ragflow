@@ -155,5 +155,6 @@ def test_static_pin_kg_retrieval_gates_visual_graph_inside_kgsearch():
 
     ksrc = inspect.getsource(KGSearch.retrieval)
     assert "visual_graph_enabled" in ksrc
-    assert 'req["must_not"] = {VISUAL_GRAPH_MARKER_FIELD: VISUAL_GRAPH_MARKER}' in ksrc
+    # Invariant 229: the marker is added to the request's must_not, which already carries the compile_kwd exclusion.
+    assert 'req["must_not"][VISUAL_GRAPH_MARKER_FIELD] = VISUAL_GRAPH_MARKER' in ksrc
     assert "self.get_filters(req)" in ksrc

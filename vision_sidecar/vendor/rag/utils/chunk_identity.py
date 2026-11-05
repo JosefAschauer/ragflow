@@ -48,6 +48,13 @@ def dataflow_chunk_id(chunk: dict, doc_id, ordinal) -> str:
     return chunk_identity(chunk.get("text"), doc_id, chunk.get("positions"), ordinal)
 
 
+# Invariant 227 (RC-11): marks a stored parent row. A parent carries a dense vector and is stored with available_int=0;
+# availability writers that reach a document's rows (the document toggle, the chunk list offering switch targets)
+# exclude rows with this field, as they exclude the TOC row by `toc_kwd`.
+MOTHER_KIND_FIELD = "mom_kwd"
+MOTHER_KIND = "mom"
+
+
 def mother_chunk_id(mother_text: str, doc_id) -> str:
     """Parent ("mother") chunk id. Upstream hashed the parent text ALONE, so two documents with
     the same parent text overwrote each other's parent across documents. Within one document the

@@ -486,11 +486,21 @@ async def _evidence_text_extension(
     # everywhere else. All three stay EXCLUSIONS: a row missing the field is
     # never matched, so no ingest path that omits one silently shrinks the
     # universe.
+    #
+    # RC-42: a chunk row WITHOUT evidence text is stored with no text vectors
+    # (`has_evidence_text`, the single rule; image-only chunks are the common
+    # case). It has nothing to contribute — no text for a structural edge or a
+    # text node, nothing for 6b to encode — and querying it by id on `dense`
+    # 404s, failing its whole kNN batch. Requiring the dense vector removes
+    # exactly those rows: the store refuses any other row without one.
+    from rag.utils.sparse_vector import DENSE_VECTOR_NAME
+
     chunk_filter = qmodels.Filter(
         must=[
             qmodels.FieldCondition(key="kb_id", match=qmodels.MatchAny(any=[str(kb_id)])),
             qmodels.IsEmptyCondition(is_empty=qmodels.PayloadField(key="knowledge_graph_kwd")),
             qmodels.IsEmptyCondition(is_empty=qmodels.PayloadField(key="compile_kwd")),
+            qmodels.HasVectorCondition(has_vector=DENSE_VECTOR_NAME),
         ],
         must_not=[
             qmodels.FieldCondition(key="raptor_kwd", match=qmodels.MatchAny(any=["raptor", "raptor_tree"])),
@@ -534,8 +544,6 @@ async def _evidence_text_extension(
 
     text_edges: list[tuple[str, str, int]] = []
     if text_k > 0:
-        from rag.utils.sparse_vector import DENSE_VECTOR_NAME
-
         ordered = sorted(text_points)
         neighbor_ranks: dict[str, list[str]] = {}
         failures = 0
@@ -967,6 +975,9 @@ async def _align_entities_to_figures(
             # marker is the ownership signal (invariant #71) and it cannot be
             # outgrown by a new node-name prefix (codex review 2026-08-03).
             qmodels.IsEmptyCondition(is_empty=qmodels.PayloadField(key=VISUAL_GRAPH_MARKER_FIELD)),
+            # Invariant 229: structure-compile entity rows are kg `entity` rows too, but no extracted concept and
+            # carry no `entity_kwd`; they belong to the structure API. Without this a refresh failed closed on them.
+            qmodels.IsEmptyCondition(is_empty=qmodels.PayloadField(key="compile_kwd")),
         ]
     )
     offset = None

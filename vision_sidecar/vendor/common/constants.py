@@ -200,7 +200,7 @@ class PipelineTaskType(StrEnum):
     # runtime task_type (``.lower()`` == "wiki") matches the wiki index/task type.
     ARTIFACT = "Wiki"
     SKILL = "Skill"
-    # KB-wide structure-graph merge tasks (rebuild_dataset_structure_graph_json).
+    # KB-wide structure-graph merge tasks (run_structure_merge, invariant 230).
     STRUCTURE_GRAPH = "StructureGraph"
     STRUCTURE_MINDMAP = "StructureMindmap"
     TIMELINE = "Timeline"
@@ -264,6 +264,18 @@ ARTIFACT_ENRICHMENT_DEFAULT_ON = False
 # In-flight docs are excluded, so the budget always advances to not-yet-queued docs. An infra
 # admission limit, NOT a behavioural cap (every eligible doc is still processed, just paced).
 ARTIFACT_ENRICHMENT_RESWEEP_BATCH = 100
+
+# Per-run bound on the §3c residual-VLM lane's real model calls (a stored answer, a missing crop or a
+# candidate under two members never reaches the model and never counts). 0 = unbounded. When the bound is reached the remaining misses
+# are errors without a call: the run raises ResidualVlmLaneError, is not stamped, and the resweep
+# re-asks only those misses (invariants 153e, 212). Set it only after a dry estimate of the
+# candidate counts: a bound below a document's candidate count keeps that document unstamped.
+ARTIFACT_ENRICHMENT_VLM_CALL_CAP = int(os.environ.get("ARTIFACT_ENRICHMENT_VLM_CALL_CAP", "0"))
+
+# Least seconds between two in-stage progress heartbeats of an artifact enrichment run (invariant
+# 215, RC-43). The cancel check and the lease renewal still run on every unit of work; only the
+# task-row write is throttled, so a long stage shows it is alive without one DB write per unit.
+ARTIFACT_ENRICHMENT_PROGRESS_INTERVAL_S = 30
 
 
 VALID_PIPELINE_TASK_TYPES = {

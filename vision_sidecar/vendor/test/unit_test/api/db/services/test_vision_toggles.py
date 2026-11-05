@@ -197,9 +197,11 @@ def test_default_llm_setting_includes_all_toggle_concerns():
         '"vision_rerank_id":',
         '"answer_faithfulness_check": True',
         '"conversation_memory_context_size": 8000',
-        '"rerank_blend_alpha": 0.7',
     ):
         assert key in text, f"_DEFAULT_LLM_SETTING is missing literal: {key}"
+    # Invariant 214 (RC-38): alpha has no server default; absent = the modality-aware default.
+    block = text.split("_DEFAULT_LLM_SETTING = {", 1)[1].split("\n}", 1)[0]
+    assert '"rerank_blend_alpha"' not in block
 
 
 def test_default_llm_setting_bounds_grounding_requests_at_600_seconds():

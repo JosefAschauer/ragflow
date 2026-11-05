@@ -42,7 +42,7 @@ from api.utils.api_utils import (
 from agent.canvas import Canvas
 from agent.dsl_migration import normalize_chunker_dsl
 from peewee import MySQLDatabase, PostgresqlDatabase
-from api.db.db_models import APIToken, Task
+from api.db.db_models import APIToken
 
 from rag.flow.pipeline import Pipeline
 from rag.nlp import search
@@ -337,6 +337,9 @@ async def rerun():
     ):
         return get_data_error_result(message=f"`{doc['name']}` is processing or awaiting cleanup...")
 
+    # RC-59 (invariant 219): stop the additive runs before any document or index change.
+    if not DocumentService.stop_additive_runs_for_reparse(doc):
+        return get_data_error_result(message="Could not stop the document's enrichment run; retry the re-parse.")
     try:
         if settings.docStoreConn.index_exist(search.index_name(current_user.id), doc["kb_id"]):
             settings.docStoreConn.delete({"doc_id": doc["id"]}, search.index_name(current_user.id), doc["kb_id"])
@@ -355,7 +358,7 @@ async def rerun():
     doc["token_num"] = 0
     DocumentService.clear_chunk_num_when_rerun(doc["id"])
     DocumentService.update_by_id(doc["id"], doc)
-    TaskService.filter_delete([Task.doc_id == doc["id"]])
+    DocumentService.delete_tasks_for_reparse(doc)
 
     dsl = req["dsl"]
     dsl["path"] = [req["component_id"]]

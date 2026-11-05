@@ -72,6 +72,11 @@ TEXT_FILTER_INDEX_FIELDS = (
     ("navigation_kind_kwd", "KEYWORD"),
     ("compile_kwd", "KEYWORD"),
     ("knowledge_graph_kwd", "KEYWORD"),
+    # RC-40: the owner fields `detach_document_qdrant_ownership` scrolls on in the failed-parse cleanup. Unindexed,
+    # that scroll timed out on a large collection and stalled the server's settle loop.
+    ("source_doc_ids", "KEYWORD"),
+    ("source_id", "KEYWORD"),
+    ("doc_ids_kwd", "KEYWORD"),
 )
 # The vision leg filters on kb_id too: `_build_filter` adds it for every non-metadata collection, and the legacy
 # tenant-wide vision collection holds several datasets.
@@ -83,26 +88,9 @@ VISION_FILTER_INDEX_FIELDS = (
     ("navigation_kind_kwd", "KEYWORD"),
     ("vision_context_only_b", "BOOL"),
 )
-# Invariant 193: the vector-less bookkeeping rows, as exact (field, values) pairs. Each is written with
-# available_int=0 and never retrieved; Qdrant needs a vector per point, so `_make_point` gives them a zero dense
-# vector. Writers: GraphRAG checkpoints (subgraph, graph), `record_doc_deletion` (doc_deleted),
-# `_save_build_time` (kg_build_meta), the dataset-graph meta row (dataset_graph), and the wiki map-state rows and
-# marker (`_wiki_commit_active_map_state`). Never add a whole namespace: a vector-less wiki page or entity is an
-# embedding bug and must still be refused.
-VECTORLESS_BOOKKEEPING_KINDS = (
-    ("knowledge_graph_kwd", frozenset({"subgraph", "graph", "doc_deleted", "kg_build_meta", "dataset_graph"})),
-    ("compile_kwd", frozenset({"wiki_map_state", "wiki_map_state_meta"})),
-)
-
-
-def is_vectorless_bookkeeping_row(payload: dict) -> bool:
-    if not any(isinstance(payload.get(field), str) and payload[field] in values
-               for field, values in VECTORLESS_BOOKKEEPING_KINDS):
-        return False
-    # Exactly the number 0. Retrieval excludes a row with `must_not Range(lt=1)`, which a missing value, None or a
-    # string does not match, so such a row counts as available and must keep the vector guard.
-    flag = payload.get("available_int", 1)
-    return isinstance(flag, (int, float)) and not isinstance(flag, bool) and flag == 0
+# Invariants 193 and 228: the closed set of vector-less rows lives in `rag.utils.vectorless_rows` (import-light, so
+# the lexical encoder can use it too); re-exported here for the existing importers.
+from rag.utils.vectorless_rows import VECTORLESS_BOOKKEEPING_KINDS, is_vectorless_bookkeeping_row  # noqa: E402,F401
 
 
 class QdrantConnection(DocStoreConnection):

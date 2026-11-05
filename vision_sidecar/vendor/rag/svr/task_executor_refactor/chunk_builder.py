@@ -94,9 +94,6 @@ async def run_chunking(
             ctx.raw_task,
             parser_config=parser_config,
         )
-        # The vision decision goes on the OCR merge's copy (lazy import, as task_handler does).
-        from rag.svr.task_executor import merge_vision_indexes_parser_config
-        parser_config = merge_vision_indexes_parser_config(ctx.raw_task, parser_config)
         # Dataset Element grouping forces a PDF atomic regardless of its per-document chunk
         # size; the enrichment gate reads the same effective config (invariant 147f).
         parser_config = grouping_effective_parser_config(parser_config, ctx.kb_parser_config, ctx.name)

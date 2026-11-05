@@ -1298,7 +1298,7 @@ class Knowledgebase(DataBaseModel):
     skill_task_id = CharField(max_length=32, null=True, help_text="Skill generation task ID", index=True)
     skill_task_finish_at = DateTimeField(null=True)
     # KB-wide structure-graph merge tasks, one traceable task id per merged kind
-    # (rebuild_dataset_structure_graph_json). ``structure_task_id`` is the
+    # (run_structure_merge, invariant 230). ``structure_task_id`` is the
     # merge-all variant that rebuilds every dataset-merge kind at once.
     structure_graph_task_id = CharField(max_length=32, null=True, help_text="Structure graph merge task ID", index=True)
     structure_graph_task_finish_at = DateTimeField(null=True)
@@ -1312,6 +1312,9 @@ class Knowledgebase(DataBaseModel):
     session_essence_task_finish_at = DateTimeField(null=True)
     structure_task_id = CharField(max_length=32, null=True, help_text="Structure merge-all task ID", index=True)
     structure_task_finish_at = DateTimeField(null=True)
+    # Invariant 230: the (template_id, compile_kwd, kind) pairs whose dataset structure rows KB-wide compiled expansion
+    # reads (a JSON list). Written only while holding the KB structure lease.
+    structure_published = TextField(null=True, help_text="Published dataset structure pairs (JSON list)")
 
     status = CharField(max_length=1, null=True, help_text="is it validate(0: wasted, 1: validate)", default="1", index=True)
 
@@ -2637,6 +2640,7 @@ def migrate_db():
     for _structure_type in ("structure_graph", "structure_mindmap", "timeline", "session_graph", "session_essence", "structure"):
         alter_db_add_column(migrator, "knowledgebase", f"{_structure_type}_task_id", CharField(max_length=32, null=True, help_text=f"{_structure_type} merge task ID", index=True))
         alter_db_add_column(migrator, "knowledgebase", f"{_structure_type}_task_finish_at", DateTimeField(null=True))
+    alter_db_add_column(migrator, "knowledgebase", "structure_published", TextField(null=True, help_text="Published dataset structure pairs (JSON list)"))
     alter_db_column_type(migrator, "tenant_llm", "api_key", TextField(null=True, help_text="API KEY"))
     alter_db_add_column(migrator, "tenant_llm", "status", CharField(max_length=1, null=False, help_text="is it validate(0: wasted, 1: validate)", default="1", index=True))
     alter_db_add_column(migrator, "connector2kb", "auto_parse", CharField(max_length=1, null=False, default="1", index=False))

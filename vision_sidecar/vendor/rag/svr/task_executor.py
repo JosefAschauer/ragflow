@@ -15,7 +15,16 @@
 import argparse
 import time
 
-from rag.svr.task_executor_refactor.embedding_utils import EmbeddingUtils, dataflow_chunk_content, dataflow_chunk_questions, dataflow_chunks_to_embed, toc_source_row
+from rag.svr.task_executor_refactor.embedding_utils import (
+    EmbeddingUtils,
+    attach_mother_vectors,
+    dataflow_chunk_content,
+    dataflow_chunk_questions,
+    dataflow_chunks_to_embed,
+    mother_embedding_text,
+    mother_texts_to_embed,
+    toc_source_row,
+)
 from rag.svr.task_executor_refactor.raptor_service import RAPTOR_SOURCE_FIELDS, raptor_source_rows
 from rag.svr.task_executor_refactor.task_manager import TaskManager
 from rag.svr.task_executor_refactor.recording_context import timed_with_recording, get_recording_context, RecordingContext, set_recording_context, NullRecordingContext
@@ -42,14 +51,14 @@ import sys
 import threading
 from collections import defaultdict
 
-from api.db import FileType, KB_LEVEL_FAN_OUT_TASK_TYPES
+from api.db import FileType, KB_LEVEL_FAN_OUT_TASK_TYPES, STRUCTURE_MERGE_TASK_TYPES
 from api.db.services.knowledgebase_service import KnowledgebaseService
 from api.db.services.pipeline_operation_log_service import PipelineOperationLogService
 from api.db.joint_services.memory_message_service import handle_save_to_memory_task
 from common.connection_utils import timeout
 from common.metadata_utils import enforce_metadata_schema, metadata_extraction_enabled, schema_enforcement_gaps, turn2jsonschema, update_metadata_to
 from rag.utils.base64_image import image2id, id2image, img_id_exists
-from rag.utils.chunk_identity import dataflow_chunk_id, mother_chunk_id, parse_chunk_id
+from rag.utils.chunk_identity import dataflow_chunk_id, parse_chunk_id
 from rag.utils.raptor_utils import (
     RAPTOR_LEAF_EXCLUDED_FIELDS,
     RAPTOR_TREE_BUILDER,
@@ -346,7 +355,9 @@ async def collect():
     if msg.get("doc_id", "") in [GRAPH_RAPTOR_FAKE_DOC_ID, CANVAS_DEBUG_DOC_ID]:
         task = msg
         if task["task_type"] in KB_LEVEL_FAN_OUT_TASK_TYPES:
-            task = TaskService.get_task(msg["id"], msg["doc_ids"])
+            # A structure merge message names its KB (invariant 230), so the task still hydrates when every
+            # anchor document was deleted while it was queued.
+            task = TaskService.get_task(msg["id"], msg["doc_ids"], kb_id=msg.get("kb_id"), tenant_id=msg.get("tenant_id"))
             if task:
                 task["doc_id"] = msg["doc_id"]
                 task["doc_ids"] = msg.get("doc_ids", []) or []
@@ -854,49 +865,17 @@ async def _load_structural_region_vision_units(
     return units, chunk_ids_with_structural_regions
 
 
-def new_region_skip_report() -> dict:
-    """The count of a vision run's stored region images: candidates, those skipped because
-    their image could not be read, and the skipped ones without text (unretrievable)."""
-    return {"candidates": 0, "skipped": 0, "skipped_without_text": 0}
-
-
-def region_skip_message(report: dict | None) -> str:
-    """The progress text of skipped region images; "" when none was skipped."""
-    if not report or not report.get("skipped"):
-        return ""
-    return (f"{report['skipped']} of {report['candidates']} region images skipped: image unavailable "
-            f"({report['skipped_without_text']} without text, unretrievable)")
-
-
-# The WARNING names at most this many skipped img_ids (lab index mode keeps stderr within its budget).
-REGION_SKIP_LOG_IDS = 20
-
-
-async def _load_region_vision_units(task: dict, chunks: list[dict], skip_source_chunk_ids: set[str] | None = None,
-                                    report: dict | None = None) -> list[dict]:
-    """Region vision units of the chunks' stored images. A chunk whose image cannot be read
-    (id2image None) is skipped and counted in `report` (filled in place, when given), with
-    one WARNING naming the first REGION_SKIP_LOG_IDS img_ids."""
+async def _load_region_vision_units(task: dict, chunks: list[dict], skip_source_chunk_ids: set[str] | None = None) -> list[dict]:
     skip_source_chunk_ids = skip_source_chunk_ids or set()
     region_chunks = [chunk for chunk in _region_chunk_candidates(chunks) if chunk.get("id") not in skip_source_chunk_ids]
-    counts = new_region_skip_report()
-    counts["candidates"] = len(region_chunks)
-    # Filled in place as each skip happens, so a later failure in the loop keeps the earlier skips.
-    report = report if report is not None else {}
-    report.update(counts)
     if not region_chunks:
         return []
 
     storage_get = partial(settings.STORAGE_IMPL.get)
     units = []
-    skipped = []
     for chunk in region_chunks:
         image = await thread_pool_exec(id2image, chunk.get("img_id"), storage_get)
         if image is None:
-            empty = not str(chunk.get("content_with_weight") or "").strip()
-            skipped.append(chunk.get("img_id"))
-            report["skipped"] += 1
-            report["skipped_without_text"] += empty
             continue
         positions = _region_position_int(chunk)
         pages = _chunk_pages(chunk)
@@ -926,11 +905,6 @@ async def _load_region_vision_units(task: dict, chunks: list[dict], skip_source_
                 VISION_SOURCE_CHUNK_IDS_FIELD: [chunk["id"]],
             }
         )
-    if skipped:
-        ids = [str(img_id) for img_id in skipped]
-        more = len(ids) - REGION_SKIP_LOG_IDS
-        logging.warning("Vision doc %s: %s; img_id=%s%s", task.get("doc_id"), region_skip_message(report),
-                        ", ".join(ids[:REGION_SKIP_LOG_IDS]), f" (+{more} more)" if more > 0 else "")
     return units
 
 
@@ -1114,28 +1088,6 @@ def _supports_vision_sidecar_indexing(task: dict) -> bool:
     if task.get("type") in {FileType.PDF.value, FileType.VISUAL.value}:
         return True
     return vision_adaptive_scope(_effective_vision_parser_config(task))
-
-
-def vision_sidecar_required(task: dict) -> bool:
-    """Whether the task's document gets vision points: the effective vision toggle and a
-    backend that can build them. The one decision of every vision gate (do_handle_task,
-    the refactored task handler, the lab's index mode) and of the EPUB chunker's
-    captionless image text (EPUB_VISION_INDEXES_KEY)."""
-    return bool(is_vision_enabled(_effective_vision_parser_config(task))) and _supports_vision_sidecar_indexing(task)
-
-
-# Derived per task, never stored: a captionless EPUB image takes no fallback text when
-# its region vision unit will be built.
-EPUB_VISION_INDEXES_KEY = "epub_vision_indexes"
-
-
-def merge_vision_indexes_parser_config(task: dict, parser_config: dict) -> dict:
-    """Attach the vision decision to the runtime parser config the chunker receives.
-
-    `parser_config` is the copy merge_ocr_parser_config_from_kb returned; the task's own
-    parser_config is never written."""
-    parser_config[EPUB_VISION_INDEXES_KEY] = vision_sidecar_required(task)
-    return parser_config
 
 
 def _vision_sidecar_unsupported_message(task: dict) -> str:
@@ -1338,14 +1290,21 @@ def _pad_unit_images_to_aspect_limit(vision_units: list[dict]) -> None:
             unit["frame_pad"] = ((padded.size[0] - image.size[0]) // 2, (padded.size[1] - image.size[1]) // 2)
 
 
-async def build_vision_points(task, binary: bytes, chunks: list[dict], vision_model, sparse_model, progress_callback=None,
-                              report: dict | None = None):
-    """The document's vision points. `report`, when given, is filled in place with the
-    region-image skip count (_load_region_vision_units); a skip is reported through
-    progress_callback as soon as the regions are loaded, before any later failure."""
+async def build_vision_points(task, binary: bytes, chunks: list[dict], vision_model, sparse_model, progress_callback=None):
     if not vision_model:
         return []
+    vision_units, frame_scale = await _build_vision_units(task, binary, chunks)
+    if not vision_units:
+        return []
+    return await _encode_vision_units(task, vision_units, vision_model, sparse_model, frame_scale, progress_callback)
 
+
+async def _build_vision_units(task, binary: bytes, chunks: list[dict]) -> tuple[list[dict], float]:
+    """The writer's units for the task's pages: ``(units, frame_scale)``, no encoding.
+
+    Invariant 208 backfill B2 replays this on stored chunks (design_RC28 §16.14); ingest calls it through
+    ``build_vision_points``.
+    """
     rendered_units, page_geometry = await thread_pool_exec(_render_vision_units, binary, task)
     # Vision rendering may silently return an empty list when the source
     # parses as zero pages (e.g. pdfplumber opens the file but `pdf.pages` is
@@ -1406,13 +1365,10 @@ async def build_vision_points(task, binary: bytes, chunks: list[dict], vision_mo
     structural_region_units, structural_region_chunk_ids = await _load_structural_region_vision_units(
         task, chunks, page_image_map, frame_pages=frame_pages, scale=frame_scale,
     )
-    region_units = await _load_region_vision_units(task, chunks, structural_region_chunk_ids, report)
-    skip_message = region_skip_message(report)
-    if skip_message and progress_callback is not None:
-        progress_callback(msg=skip_message)
+    region_units = await _load_region_vision_units(task, chunks, structural_region_chunk_ids)
     region_units = structural_region_units + region_units
     if not rendered_units and not region_units:
-        return []
+        return [], frame_scale
     region_pages = {int(p) for unit in region_units for p in (unit.get("page_num_int") or [])}
     context_only_pages = _native_prose_context_pages(chunks, source_pages, region_pages)
 
@@ -1502,6 +1458,13 @@ async def build_vision_points(task, binary: bytes, chunks: list[dict], vision_mo
             unit["source_region_provenance"] = page_provenance(source_pages, unit["page_num_int"][0])
         else:
             unit["source_region_provenance"] = region_provenance(source_pages, unit["position_int"])
+    return vision_units, frame_scale
+
+
+async def _encode_vision_units(task, vision_units: list[dict], vision_model, sparse_model, frame_scale: float,
+                               progress_callback=None) -> list[dict]:
+    """Encode the writer's units into points. A unit that already has an ``img_id`` keeps it (no image stored);
+    otherwise its image is stored under ``unit["object_name"]``, or the point id."""
     parser_config = _effective_vision_parser_config(task)
     total_units = len(vision_units)
     batch_size = _vision_batch_size(parser_config, total_units)
@@ -1636,10 +1599,11 @@ async def build_vision_points(task, binary: bytes, chunks: list[dict], vision_mo
                     attach_sparse_vector(payload, sparse_vectors[idx])
                 if unit.get("image") is not None and not unit.get("img_id"):
                     payload["image"] = unit["image"]
+                    # Backfill B2 (invariant 208) stores a re-cut crop under a new name, never over the live object.
                     await image2id(
                         payload,
                         partial(settings.STORAGE_IMPL.put, tenant_id=task["tenant_id"]),
-                        payload["id"],
+                        unit.get("object_name") or payload["id"],
                         task["kb_id"],
                     )
                     unit["image"] = None
@@ -1710,9 +1674,6 @@ async def run_vision_sidecar(
     # call site so an upstream rewrite of do_handle_task only re-attaches the
     # call instead of conflicting with an interleaved block. Exceptions are
     # re-raised so do_handle_task's outer handler still owns task failure.
-    # Returns the region-image skip report (new_region_skip_report) from every
-    # return; the lab's index mode puts it in its result.
-    report = new_region_skip_report()
     # Free parser/embedding intermediates before loading the vision model.
     # Docling in particular keeps large layout-analysis models that are
     # only reachable through Python's GC at this point.
@@ -1742,7 +1703,6 @@ async def run_vision_sidecar(
             vision_model,
             vision_sparse_model,
             progress_callback,
-            report,
         )
         if not vision_points:
             native_prose_only = bool(chunks) and all(
@@ -1756,14 +1716,14 @@ async def run_vision_sidecar(
                 # result, establish this legitimate text-index-only outcome.
                 progress_callback(msg="Source provenance: native prose is text-index only; no vision evidence required.")
                 logging.info("Source provenance: doc %s produced no vision points (verified native prose)", task.get("doc_id"))
-                return report
+                return
             if (task.get("type") not in {FileType.PDF.value, FileType.VISUAL.value}
                     and vision_adaptive_scope(_effective_vision_parser_config(task))
                     and not _region_chunk_candidates(chunks)):
                 progress_callback(msg="Adaptive vision scope: reflowable document has no embedded visual regions.")
-                return report
+                return
             raise RuntimeError(
-                _with_region_skips(report, "Vision RAG is enabled but no vision points were generated.")
+                "Vision RAG is enabled but no vision points were generated."
             )
         # Fork (F-V-1): a disabled document's vision points are stored unavailable, like
         # its text chunks (chunk_service._apply_document_availability). They were always
@@ -1783,7 +1743,7 @@ async def run_vision_sidecar(
             )
             if doc_store_result:
                 error_message = f"Insert vision point error: {doc_store_result}"
-                progress_callback(-1, msg=_with_region_skips(report, error_message))
+                progress_callback(-1, msg=error_message)
                 raise Exception(error_message)
     except TaskCanceledException:
         # Cancellation between text-chunk insertion and vision-point
@@ -1804,7 +1764,7 @@ async def run_vision_sidecar(
             )
         raise
     except Exception as e:
-        progress_callback(-1, msg=f"Vision indexing failed: {_with_region_skips(report, str(e))}")
+        progress_callback(-1, msg=f"Vision indexing failed: {e}")
         if inserted_text_chunks:
             await cleanup_partial_document_index(
                 task_tenant_id,
@@ -1812,15 +1772,6 @@ async def run_vision_sidecar(
                 task_doc_id,
             )
         raise
-    return report
-
-
-def _with_region_skips(report: dict, text: str) -> str:
-    """A vision failure text, led by the region-image skip count when images were skipped."""
-    message = region_skip_message(report)
-    if not message or text.startswith(message):
-        return text
-    return f"{message}; {text}"
 
 
 @timeout(60 * 80, 1)
@@ -1859,7 +1810,6 @@ async def build_chunks(task, progress_callback, on_chunking_start=None):
         task,
         parser_config=parser_config_for_chunk,
     )
-    parser_config_for_chunk = merge_vision_indexes_parser_config(task, parser_config_for_chunk)
     if task.get("parser_id", "").lower() == "table" and task.get("kb_parser_config"):
         logging.debug(
             "[TASK_EXECUTOR_DEBUG] table parser: merged KB keys into parser_config for chunk; "
@@ -2339,8 +2289,10 @@ async def embedding(docs, mdl, parser_config=None, callback=None):
     # The title is encoded once; its dimension is the vector size when no chunk has text.
     tk_count = 0
     title_size = 0
+    title_vec = None
     if docs:
         vts, c = await thread_pool_exec(mdl.encode, [docs[0].get("docnm_kwd", "Title")])
+        title_vec = vts[0]
         tts = np.tile(vts[0], (len(cnts), 1))
         title_size = len(vts[0])
         tk_count += c
@@ -2391,6 +2343,19 @@ async def embedding(docs, mdl, parser_config=None, callback=None):
         vects = title_w * tts + (1 - title_w) * cnts
     else:
         vects = cnts
+
+    # Invariant 227: the parent texts, with the children's formula (same title blend); no sparse vector.
+    mother_texts = mother_texts_to_embed(docs)
+    if mother_texts:
+        mother_batches = []
+        for i in range(0, len(mother_texts), settings.EMBEDDING_BATCH_SIZE):
+            async with embed_limiter:
+                vts, c = await batch_encode_with_retry([mother_embedding_text(t) for t in mother_texts[i : i + settings.EMBEDDING_BATCH_SIZE]])
+            mother_batches.append(vts)
+            tk_count += c
+        mother_cnts = np.vstack(mother_batches)
+        mother_vects = title_w * np.tile(title_vec, (len(mother_texts), 1)) + (1 - title_w) * mother_cnts
+        attach_mother_vectors(docs, mother_texts, mother_vects)
 
     sparse_vectors = []
     if embedded_docs and hasattr(mdl, "supports_sparse") and mdl.supports_sparse():
@@ -2446,6 +2411,20 @@ async def embed_dataflow_chunks(task_id, chunks, embedding_model):
         # ColPali/ColQwen PR hook:
         # dataflow outputs will need to add visual vectors here once page
         # rendering or image-region embeddings are available.
+
+    # Invariant 227: the parent texts, with the children's formula (plain encode).
+    mother_texts = mother_texts_to_embed(chunks)
+    if mother_texts:
+        mother_batches = []
+        for i in range(0, len(mother_texts), settings.EMBEDDING_BATCH_SIZE):
+            async with embed_limiter:
+                vts, c = await thread_pool_exec(batch_encode, mother_texts[i : i + settings.EMBEDDING_BATCH_SIZE])
+            mother_batches.append(vts)
+            token_count += c
+        mother_vects = np.vstack(mother_batches)
+        attach_mother_vectors(chunks, mother_texts, mother_vects)
+        if len(vects) == 0:
+            vects = mother_vects  # only parents were encoded: their dimension is the vector size
     return token_count, len(vects[0]) if len(vects) > 0 else 0
 
 
@@ -2523,7 +2502,8 @@ async def run_dataflow(task: dict):
 
     # The gate reads the stored view, inside the try: a chunk it cannot read is an embedding error.
     try:
-        if dataflow_chunks_to_embed(chunks):
+        # Invariant 227: pre-embedded children still leave their parents to encode.
+        if dataflow_chunks_to_embed(chunks) or mother_texts_to_embed(chunks):
             set_progress(task_id, prog=0.82, msg="\n-------------------------------------\nStart to embedding...")
             e, kb = KnowledgebaseService.get_by_id(task["kb_id"])
             embedding_id = kb.embd_id
@@ -2984,7 +2964,7 @@ async def insert_chunks(task_id, task_tenant_id, task_dataset_id, chunks, progre
         append_task_chunk_ids: Add to the task's recorded chunk ids instead of
             replacing them (TOC written after the main chunks; invariant 170).
     """
-    from rag.svr.task_executor_refactor.chunk_service import apply_source_chunks_document_availability
+    from rag.svr.task_executor_refactor.chunk_service import ChunkService, apply_source_chunks_document_availability
 
     apply_source_chunks_document_availability(chunks)
     recorded_ids = []
@@ -2992,26 +2972,8 @@ async def insert_chunks(task_id, task_tenant_id, task_dataset_id, chunks, progre
         ok, recorded_task = TaskService.get_by_id(task_id)
         recorded_ids = (recorded_task.chunk_ids or "").split() if ok and recorded_task else []
 
-    mothers = []
-    mother_ids = set([])
-    for ck in chunks:
-        mom = ck.get("mom") or ck.get("mom_with_weight") or ""
-        if not mom:
-            continue
-        id = mother_chunk_id(mom, ck["doc_id"])
-        ck["mom_id"] = id
-        if id in mother_ids:
-            continue
-        mother_ids.add(id)
-        mom_ck = copy.deepcopy(ck)
-        mom_ck["id"] = id
-        mom_ck["content_with_weight"] = mom
-        mom_ck["available_int"] = 0
-        flds = list(mom_ck.keys())
-        for fld in flds:
-            if fld not in ["id", "content_with_weight", "doc_id", "docnm_kwd", "kb_id", "available_int", "position_int", "create_timestamp_flt", "page_num_int", "top_int"]:
-                del mom_ck[fld]
-        mothers.append(mom_ck)
+    # Invariant 227: the one parent builder (vector from the embed sites, marker, transient key popped).
+    mothers = ChunkService._create_mother_chunks(chunks)
 
     for b in range(0, len(mothers), settings.DOC_BULK_SIZE):
         ret = await thread_pool_exec(
@@ -3337,7 +3299,7 @@ async def do_handle_task(task):
     chunk_count = len(set([chunk["id"] for chunk in chunks]))
     start_ts = timer()
     vision_enabled = is_vision_enabled(_effective_vision_parser_config(task))
-    vision_required = vision_sidecar_required(task)
+    vision_required = vision_enabled and _supports_vision_sidecar_indexing(task)
     if vision_enabled and not vision_required:
         msg = _vision_sidecar_unsupported_message(task)
         logging.info(msg)
@@ -3540,6 +3502,17 @@ async def handle_task() -> bool:
         DONE_TASKS += 1
         CURRENT_TASKS.pop(task_id, None)
         logging.info(f"handle_task canceled for task {task_id}: {getattr(e, 'msg', str(e))}")
+        # RC-41: a cancel raised directly (embedding, vision insert, GraphRAG stages) skips set_progress, so the
+        # row kept its last progress and the document could never settle or be re-parsed. Settle it only while
+        # it is non-terminal; a cancel that went through set_progress is already -1 and this is a no-op. Wrapped
+        # so a DB error cannot skip the ack below.
+        try:
+            rows = TaskService.settle_stalled_task(
+                task_id, datetime.now().strftime("%H:%M:%S") + " Task has been canceled. [Canceled]", append=True)
+            if rows:
+                logging.info(f"handle_task canceled: settled task {task_id} to -1")
+        except Exception:
+            logging.exception(f"handle_task canceled: could not settle task {task_id}")
     except Exception as e:
         FAILED_TASKS += 1
         CURRENT_TASKS.pop(task_id, None)
@@ -3562,8 +3535,10 @@ async def handle_task() -> bool:
                 # task["doc_ids"]; the first entry is used as a referent so
                 # the pipeline operation log has something to anchor to.
                 referred_document_id = (task.get("doc_ids") or [None])[0]
+            # A structure merge also names its KB: the log re-anchors when that document is gone (invariant 230).
+            log_kb_id = task.get("kb_id") if task_type in STRUCTURE_MERGE_TASK_TYPES else None
             ret = PipelineOperationLogService.record_pipeline_operation(
-                document_id=task["doc_id"], pipeline_id="", task_type=pipeline_task_type, task_id=task_id, referred_document_id=referred_document_id
+                document_id=task["doc_id"], pipeline_id="", task_type=pipeline_task_type, task_id=task_id, referred_document_id=referred_document_id, kb_id=log_kb_id
             )
             get_recording_context().save_func_return_value("PipelineOperationLogService.record_pipeline_operation", ret)
 

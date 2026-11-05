@@ -631,6 +631,9 @@ ORDER BY _score DESC LIMIT {n} OFFSET {offset}"""
             return False
 
     def delete(self, condition: dict, index_name: str, dataset_id: str) -> int:
+        # `_get_filters` skips empty values, so an empty list would widen the delete (RC-53, invariant 225).
+        if self.delete_matches_nothing(condition):
+            return 0
         if not self.index_exist(index_name):
             return 0
         condition = dict(condition or {})

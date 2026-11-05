@@ -314,6 +314,117 @@ def test_evidence_universe_excludes_raptor_and_unavailable_rows():
     # MISSING the field is never matched, so the universe cannot silently shrink.
     assert must_not["available_int"].range.lt == 1
     assert must_not["available_int"].match is None
+    # RC-42: rows without the dense vector (chunks without evidence text) are
+    # outside the universe; querying one by id on `dense` 404s its whole batch.
+    from rag.utils.sparse_vector import DENSE_VECTOR_NAME
+
+    assert [c.has_vector for c in captured["filter"].must if getattr(c, "has_vector", None)] == [DENSE_VECTOR_NAME]
+
+
+class _VectorAwareClient:
+    """Fake text store that behaves like Qdrant on the RC-42 path: scroll and
+    query honor ``has_vector`` against each point's vector names, and a query
+    BY ID for a point without the ``dense`` vector fails its whole batch."""
+
+    def __init__(self, points, neighbors):
+        # points: {cid: (vector_names, doc_id)}; neighbors: {cid: [cid, ...]} in rank order
+        self.points = points
+        self.neighbors = neighbors
+        self.filters = []
+        self.query_filters = []
+
+    @staticmethod
+    def _required_vectors(flt):
+        return {c.has_vector for c in (getattr(flt, "must", None) or []) if getattr(c, "has_vector", None)}
+
+    def _visible(self, cid, flt):
+        return self._required_vectors(flt) <= self.points[cid][0]
+
+    def _pt(self, cid):
+        class _P:
+            pass
+
+        p = _P()
+        p.id = f"q-{cid}"
+        p.payload = {"id": cid, "doc_id": self.points[cid][1], "page_num_int": [1], "content_with_weight": "" if "dense" not in self.points[cid][0] else f"text {cid}"}
+        return p
+
+    def scroll(self, **kw):
+        self.filters.append(kw["scroll_filter"])
+        return [self._pt(cid) for cid in sorted(self.points) if self._visible(cid, kw["scroll_filter"])], None
+
+    def query_batch_points(self, **kw):
+        out = []
+        for req in kw["requests"]:
+            self.query_filters.append(req.filter)
+            cid = str(req.query)[2:]
+            if req.using not in self.points[cid][0]:
+                raise RuntimeError(f'Not found: Vector with name "{req.using}" for point {req.query}')
+
+            class _R:
+                pass
+
+            r = _R()
+            r.points = [self._pt(n) for n in self.neighbors.get(cid, []) if self._visible(n, req.filter)][: req.limit]
+            out.append(r)
+        return out
+
+
+def _run_extension(client, figures_by_id=None, scope="dataset", text_k=2):
+    import asyncio
+
+    from rag.visual_graph import _evidence_text_extension
+
+    return asyncio.run(
+        _evidence_text_extension(
+            client=client, text_index="idx", kb_id="kb1",
+            figures_by_id=figures_by_id or {}, text_k=text_k, scope=scope, progress=lambda *a, **k: None,
+        )
+    )
+
+
+def test_6a_one_vectorless_chunk_builds_and_earns_no_edge():
+    """RC-42 shape: one chunk without the dense vector among real chunks. The
+    build succeeds (no 404 batch failure), the vectorless chunk is outside the
+    universe, and it earns neither a text edge nor a structural edge."""
+    from rag.utils.vision_rag import VISION_SOURCE_CHUNK_IDS_FIELD
+
+    dense = {"dense", "sparse"}
+    client = _VectorAwareClient(
+        points={"a": (dense, "d"), "b": (dense, "d"), "img": (set(), "d")},
+        neighbors={"a": ["img", "b"], "b": ["img", "a"]},
+    )
+    fig = {"id": "p1", VISION_SOURCE_CHUNK_IDS_FIELD: ["img", "a"]}
+    nodes, edges, structural, universe = _run_extension(client, figures_by_id={"p1": fig}, scope="file")
+
+    assert set(universe) == {"a", "b"}
+    assert [(x, y) for x, y, _r in edges] == [("a", "b")]
+    assert structural == [("p1", "a")]
+    assert "img" not in nodes
+    # The scroll filter and every per-point kNN filter (file scope adds doc_id)
+    # require the dense vector.
+    assert client.filters and all(client._required_vectors(f) == {"dense"} for f in client.filters)
+    assert len(client.query_filters) == 2
+    for f in client.query_filters:
+        assert client._required_vectors(f) == {"dense"}
+        assert any(getattr(c, "key", None) == "doc_id" and c.match.value == "d" for c in f.must)
+
+
+def test_6a_all_chunks_vectorless_returns_empty_without_raising():
+    client = _VectorAwareClient(points={"x": (set(), "d"), "y": (set(), "d")}, neighbors={"x": ["y"], "y": ["x"]})
+    assert _run_extension(client) == ({}, [], [], {})
+
+
+def test_6a_no_vectorless_chunk_keeps_the_mutual_knn_edges():
+    dense = {"dense"}
+    client = _VectorAwareClient(
+        points={"a": (dense, "d"), "b": (dense, "d"), "c": (dense, "d")},
+        neighbors={"a": ["b", "c"], "b": ["a", "c"], "c": ["a", "b"]},
+    )
+    nodes, edges, structural, universe = _run_extension(client)
+    assert set(universe) == {"a", "b", "c"}
+    assert sorted((x, y) for x, y, _r in edges) == [("a", "b"), ("a", "c"), ("b", "c")]
+    assert set(nodes) == {"a", "b", "c"} and structural == []
 
 
 def test_graph_scope_and_scoped_knn_filter():

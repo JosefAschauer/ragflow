@@ -130,7 +130,7 @@ def test_the_toggle_never_touches_the_toc_row_or_compiled_products(monkeypatch):
     doc = SimpleNamespace(id="d1", status="0", kb_id="kb")
     assert das.update_document_status_only(1, doc, SimpleNamespace(tenant_id="t1")) is None
     text = [w for w in writes if w[0] == "text"][0]
-    assert text[1] == {"doc_id": "d1", "must_not": {"exists": ["compile_kwd", "toc_kwd"]}}
+    assert text[1] == {"doc_id": "d1", "must_not": {"exists": ["compile_kwd", "toc_kwd", "mom_kwd"]}}
 
 
 def test_a_failed_vision_update_is_an_error_and_a_retry_reconciles(monkeypatch):

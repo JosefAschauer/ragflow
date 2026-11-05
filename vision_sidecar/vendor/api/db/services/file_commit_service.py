@@ -121,7 +121,10 @@ def _store_content_after(kb_id: str, content: str) -> tuple[str, str]:
             "available_int": 0,
         }
         try:
-            settings.docStoreConn.insert([payload], index, kb_id)
+            errors = settings.docStoreConn.insert([payload], index, kb_id)
+            if errors:
+                # Invariant 228: a refused write is handled like an exception here.
+                raise RuntimeError(f"store refused the row: {list(errors)[:3]}")
         except Exception:
             logging.exception(
                 "record_page_edit: ES insert failed for kb=%s hash=%s",

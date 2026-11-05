@@ -113,6 +113,7 @@ class SkillNode:
     doc_ids: list[str]
     doc_texts: dict[str, str] = field(default_factory=dict)
     children: list["SkillNode"] = field(default_factory=list)
+    # The node's full path from its root (`skill-00-x/group-01-y`), unique per KB (RC-55, invariant 228).
     folder_name: str = ""
 
 
@@ -129,6 +130,29 @@ def skill_safe_name(text: str, max_len: int = 50) -> str:
     name = re.sub(r"\s+", "-", name)
     name = name.strip("-")[:max_len]
     return name
+
+
+def assign_skill_folders(roots: list["SkillNode"]) -> None:
+    """Folder naming: roots get ``skill-NN-<label>``; deeper nodes get ``group-NN-<label>`` keyed by their position
+    in the parent's children list (mirrors Corpus2Skill's skill_builder). RC-55 (invariant 228): a node's
+    folder_name is its full path under its root, so two same-label nodes at the same position under different
+    parents keep distinct ids and skill_kwd."""
+
+    def _assign(node: "SkillNode", idx: int, parent_path: str) -> None:
+        slug = skill_safe_name(node.label)
+        prefix = f"group-{idx:02d}" if parent_path else f"skill-{idx:02d}"
+        segment = f"{prefix}-{slug}" if slug else prefix
+        node.folder_name = f"{parent_path}/{segment}" if parent_path else segment
+        for ci, child in enumerate(node.children):
+            _assign(child, ci, node.folder_name)
+
+    for ri, root in enumerate(roots):
+        _assign(root, ri, "")
+
+
+def skill_folder_segment(folder_name: str) -> str:
+    """The node's own folder name: the last segment of its path (``skill_safe_name`` never emits ``/``)."""
+    return (folder_name or "").rsplit("/", 1)[-1]
 
 
 async def label_skill_node_one(
@@ -268,7 +292,7 @@ def build_skill_md(node: "SkillNode", doc_names: Optional[Dict] = None) -> str:
     missing entry falls back to the bare ``doc_id``.
     """
     depth = node.level
-    name = node.folder_name or node.label or f"cluster-{depth}"
+    name = skill_folder_segment(node.folder_name) or node.label or f"cluster-{depth}"
     desc = _truncate_at_sentence_end(_strip_md_headings(node.summary or ""))
     desc_block = "\n".join(f"  {ln}" if ln.strip() else "" for ln in desc.split("\n"))
     lines: list[str] = [
@@ -291,7 +315,7 @@ def build_skill_md(node: "SkillNode", doc_names: Optional[Dict] = None) -> str:
         lines.append("### Sub-groups (directories)")
         lines.append("")
         for child in node.children:
-            child_name = child.folder_name or child.label or "cluster"
+            child_name = skill_folder_segment(child.folder_name) or child.label or "cluster"
             summary_snip = _truncate_at_sentence_end((child.summary or "").replace("\n", " ").strip(), limit=200)
             lines.append(f"- **{child_name}/** ({len(child.doc_ids)} docs): {summary_snip}")
         lines.append("")
@@ -328,7 +352,8 @@ def skill_node_es_row(ctx: TaskContext, node: "SkillNode", parent_kwd: str = "",
         "children_kwd": [c.folder_name for c in node.children],
         "source_doc_ids": list(node.doc_ids),
         "md_with_weight": build_skill_md(node, doc_names),
-        "available_int": 1,
+        # Invariant 228: a vector-less closed-set row, read by kind, never by similarity.
+        "available_int": 0,
     }
 
 
@@ -374,11 +399,83 @@ def skill_all_es_row(ctx: TaskContext, roots: list["SkillNode"], doc_names: Opti
             ensure_ascii=False,
             indent=2,
         ),
-        "available_int": 1,
+        "available_int": 0,  # invariant 228
     }
 
 
 # ----- main entry ----------------------------------------------------
+
+
+_SKILL_ROW_KINDS = ["skill", "skill_all"]
+_SKILL_LIST_PAGE = 500
+
+
+async def _list_skill_row_ids(index: str, kb_id: str) -> set[str]:
+    """Every ``skill``/``skill_all`` row id of the KB. The explicit sort lets ES page past
+    10k rows with search_after (``id`` is not an ES sort key)."""
+    from common.doc_store.doc_store_base import OrderByExpr
+
+    ids: set[str] = set()
+    offset = 0
+    while True:
+        res = await thread_pool_exec(
+            settings.docStoreConn.search,
+            ["id"],
+            [],
+            {"compile_kwd": _SKILL_ROW_KINDS},
+            [],
+            OrderByExpr().asc("skill_kwd"),
+            offset,
+            _SKILL_LIST_PAGE,
+            index,
+            [kb_id],
+        )
+        page = settings.docStoreConn.get_fields(res, ["id"])
+        if not page:
+            return ids
+        ids.update(str(i) for i in page)
+        if len(page) < _SKILL_LIST_PAGE:
+            return ids
+        offset += _SKILL_LIST_PAGE
+
+
+async def _persist_skill_rows(rows: list[dict], index: str, kb_id: str, progress) -> bool:
+    """Write the new skill rows, then delete only the old rows they do not replace
+    (invariant 213). The old rows are never deleted before the new ones are read back:
+    the store answers a refused write with an error list rather than raising (Qdrant refuses
+    the whole batch), so the list is checked, and the read-back catches a write answered as
+    clean that did not land. Ends the task at -1 on any failure; True when the new tree is
+    stored and no stale row is left."""
+    new_ids = {str(r["id"]) for r in rows}
+    try:
+        errors = await thread_pool_exec(settings.docStoreConn.insert, rows, index, kb_id)
+    except Exception as exc:
+        logging.exception("skill: bulk insert failed (rows=%d)", len(rows))
+        progress(-1, f"skill: storing {len(rows)} rows failed: {exc}")
+        return False
+    if errors:
+        logging.error("skill: store refused %d of %d rows: %s", len(errors), len(rows), errors[:3])
+        progress(-1, f"skill: store refused {len(errors)} of {len(rows)} rows: {errors[0]}")
+        return False
+    try:
+        listed = await _list_skill_row_ids(index, kb_id)
+        missing = new_ids - listed
+        if missing:
+            progress(-1, f"skill: {len(missing)} new rows not found after the insert; old rows kept")
+            return False
+        stale = sorted(listed - new_ids)
+        if stale:
+            # Never with an empty list: ES drops an empty id filter and deletes the whole KB.
+            await thread_pool_exec(settings.docStoreConn.delete, {"id": stale, "compile_kwd": _SKILL_ROW_KINDS}, index, kb_id)
+            left = await _list_skill_row_ids(index, kb_id) & set(stale)
+            if left:
+                progress(-1, f"skill: built, but {len(left)} stale rows could not be removed")
+                return False
+    except Exception as exc:
+        logging.exception("skill: stale-row sweep failed")
+        progress(-1, f"skill: built, but the stale-row sweep failed: {exc}")
+        return False
+    return True
 
 
 async def run_corpus2skill(
@@ -606,39 +703,16 @@ async def run_corpus2skill(
     for n, lbl in zip(all_nodes, labels_out):
         n.label = lbl or "cluster"
 
-    # Folder naming: roots get ``skill-NN-<label>``; deeper nodes get
-    # ``group-NN-<label>`` keyed by their position in the parent's
-    # children list (mirrors Corpus2Skill's skill_builder).
-    def _assign_folders(node: SkillNode, idx: int, is_root: bool) -> None:
-        slug = skill_safe_name(node.label)
-        prefix = f"skill-{idx:02d}" if is_root else f"group-{idx:02d}"
-        node.folder_name = f"{prefix}-{slug}" if slug else prefix
-        for ci, child in enumerate(node.children):
-            _assign_folders(child, ci, is_root=False)
+    assign_skill_folders(roots)
 
-    for ri, root in enumerate(roots):
-        _assign_folders(root, ri, is_root=True)
-
-    # Final gate before the destructive delete + bulk insert. This is
-    # the most important check — without it a late cancel would still
-    # wipe the KB's existing ``skill``/``skill_all`` rows AND spend a
-    # full bulk-insert round-trip on data the caller no longer wants.
+    # Final gate before the bulk insert and the stale-row sweep. Without
+    # it a late cancel would still replace the KB's existing
+    # ``skill``/``skill_all`` rows with data the caller no longer wants.
     if ctx.has_canceled_func(ctx.id):
         progress(-1, "skill: task has been canceled")
         return
 
-    # ---- Phase 6: clean + bulk insert.
-    index = search.index_name(ctx.tenant_id)
-    try:
-        await thread_pool_exec(
-            settings.docStoreConn.delete,
-            {"compile_kwd": ["skill", "skill_all"]},
-            index,
-            ctx.kb_id,
-        )
-    except Exception:
-        logging.debug("skill: prior delete failed; relying on id-upsert")
-
+    # ---- Phase 6: bulk insert, then sweep the stale rows (invariant 213).
     rows: list[dict] = []
     for r in roots:
         _collect_skill_rows(ctx, r, "", rows, doc_names)
@@ -647,15 +721,7 @@ async def run_corpus2skill(
         progress(1.0, "skill: nothing to persist")
         return
 
-    try:
-        await thread_pool_exec(
-            settings.docStoreConn.insert,
-            rows,
-            index,
-            ctx.kb_id,
-        )
-    except Exception:
-        logging.exception("skill: bulk insert failed (rows=%d)", len(rows))
+    if not await _persist_skill_rows(rows, search.index_name(ctx.tenant_id), ctx.kb_id, progress):
         return
 
     progress(

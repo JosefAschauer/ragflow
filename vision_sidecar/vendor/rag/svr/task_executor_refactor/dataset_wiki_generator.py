@@ -57,6 +57,7 @@ from common import settings
 from common.constants import LLMType
 from common.misc_utils import thread_pool_exec
 from rag.nlp import search
+from rag.utils.doc_store_replace import replace_rows
 from rag.advanced_rag.knowlege_compile.wiki import (
     WIKI_MAP_STATE_COMPILE_KWD,
     WIKI_MAP_STATE_META_COMPILE_KWD,
@@ -626,14 +627,18 @@ async def _wiki_save_mode(tenant_id: str, kb_id: str, mode: str, embedding_finge
         "embedding_model_kwd": embedding_fingerprint,
         "kb_id": kb_id,
         "create_timestamp_flt": float(__import__("time").time()),
+        # Invariant 228: a vector-less closed-set row, read by kind, never by similarity.
+        "available_int": 0,
     }
     try:
-        await thread_pool_exec(
+        errors = await thread_pool_exec(
             settings.docStoreConn.insert,
             [row],
             index,
             kb_id,
         )
+        if errors:
+            raise RuntimeError(f"store refused the row: {list(errors)[:3]}")
     except Exception:
         logging.exception("wiki: failed to save mode meta for kb=%s", kb_id)
 
@@ -663,6 +668,8 @@ async def _wiki_reset_all_wiki_state(tenant_id: str, kb_id: str) -> None:
         WIKI_MAP_STATE_COMPILE_KWD,
         WIKI_MAP_STATE_META_COMPILE_KWD,
         "wiki_mode_meta",
+        # Invariant 228: stored on Qdrant now, so a reset must not leave them for the next run to read.
+        "wiki_refine_failure",
     ]
     # Delete in one bulk call using compile_kwd IN filter.
     try:
@@ -764,7 +771,9 @@ def build_wiki_page_graph(
                 ).hexdigest(),
                 "kb_id": kb_id,
                 "doc_id": kb_id,  # KB-scoped sentinel
-                "available_int": 1,
+                # Invariant 228: vector-less closed-set row, read by the wiki graph (filter + payload text match),
+                # never by similarity; 0 also keeps it out of chat full-text.
+                "available_int": 0,
                 "compile_kwd": "wiki_entity",
                 "type_kwd": "wiki_" + page_type,
                 "slug_kwd": slug,
@@ -808,7 +817,7 @@ def build_wiki_page_graph(
                     ).hexdigest(),
                     "kb_id": kb_id,
                     "doc_id": kb_id,
-                    "available_int": 1,
+                    "available_int": 0,  # invariant 228
                     "compile_kwd": "wiki_relation",
                     "type_kwd": "wiki_relation",
                     "from_kwd": src,
@@ -844,28 +853,14 @@ async def persist_wiki_page_graph(
 
     index = search.index_name(ctx.tenant_id)
 
+    # The listing sort per bucket: entity slugs are unique per KB, relations by their endpoint pair.
+    bucket_sort = {"wiki_entity": ("slug_kwd",), "wiki_relation": ("from_kwd", "to_kwd")}
+
     async def _replace_bucket(kwd: str, rows: List[Dict]) -> None:
         try:
-            await thread_pool_exec(
-                settings.docStoreConn.delete,
-                {"compile_kwd": kwd},
-                index,
-                ctx.kb_id,
-            )
-        except Exception:
-            logging.debug(
-                "%s: prior delete failed; relying on id-upsert",
-                kwd,
-            )
-        if not rows:
-            return
-        try:
-            await thread_pool_exec(
-                settings.docStoreConn.insert,
-                rows,
-                index,
-                ctx.kb_id,
-            )
+            # Invariant 228: insert first, then sweep, so a refused write keeps the previous graph; an emptied
+            # bucket makes no insert and still removes its old rows.
+            await replace_rows({"compile_kwd": kwd}, rows, bucket_sort[kwd], index, ctx.kb_id, kwd)
         except Exception:
             logging.exception(
                 "%s: insert failed for kb=%s (%d rows)",

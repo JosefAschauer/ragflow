@@ -568,7 +568,9 @@ class SyncLogsService(CommonService):
             for d in docs
         ]
         doc_ids = []
-        err, doc_blob_pairs = FileService.upload_document(kb, files, tenant_id, src)
+        err, doc_blob_pairs = FileService.upload_document(
+            kb, files, tenant_id, src, reparse=bool(auto_parse) and auto_parse != "0"
+        )
         errs.extend(err)
 
         # Create a mapping from filename to metadata for later use

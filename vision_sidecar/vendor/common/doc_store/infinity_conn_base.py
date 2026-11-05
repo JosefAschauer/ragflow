@@ -755,6 +755,9 @@ class InfinityConnectionBase(DocStoreConnection):
         raise NotImplementedError("Not implemented")
 
     def delete(self, condition: dict, index_name: str, dataset_id: str) -> int:
+        # `equivalent_condition_to_str` skips empty values, so an empty list would widen the delete (RC-53, invariant 225).
+        if self.delete_matches_nothing(condition):
+            return 0
         inf_conn = self.connPool.get_conn()
         try:
             db_instance = inf_conn.get_database(self.dbName)

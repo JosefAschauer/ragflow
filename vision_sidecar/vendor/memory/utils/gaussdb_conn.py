@@ -365,7 +365,7 @@ class GaussDBMemoryConnection(GaussDBConnectionBase):
     def delete(self, condition: dict, index_name: str, memory_id: str) -> int:
         if not condition:
             return 0
-        if self._has_empty_delete_list(condition):
+        if self.delete_matches_nothing(condition) or self._has_empty_delete_list(condition):
             # An empty-list delete is a no-op. Building SQL from it could collapse
             # to a DELETE constrained only by memory_id and erase the memory.
             return 0

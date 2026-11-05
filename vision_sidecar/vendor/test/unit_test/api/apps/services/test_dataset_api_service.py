@@ -176,6 +176,12 @@ def _load_dataset_api_service_module(monkeypatch):
     fake_nlp.search = SimpleNamespace(index_name=lambda tenant_id: f"index_{tenant_id}")
     fake_visual_graph = types.ModuleType("rag.visual_graph")
     fake_visual_graph.VISUAL_GRAPH_MARKER_FIELD = "visual_graph_kwd"
+    # Invariant 229: the structure-row exclusion contract is import-light, so the real module is loaded from its file.
+    structure_rows_spec = importlib.util.spec_from_file_location(
+        "rag.utils.structure_rows", Path(__file__).resolve().parents[5] / "rag/utils/structure_rows.py"
+    )
+    structure_rows_mod = importlib.util.module_from_spec(structure_rows_spec)
+    structure_rows_spec.loader.exec_module(structure_rows_mod)
 
     for name, module in (
         ("api", api_pkg),
@@ -204,6 +210,7 @@ def _load_dataset_api_service_module(monkeypatch):
         ("rag.utils", rag_utils_pkg),
         ("rag.utils.redis_conn", fake_redis_conn),
         ("rag.utils.vision_rag", fake_vision_rag),
+        ("rag.utils.structure_rows", structure_rows_mod),
         ("rag.graphrag.checkpoints", fake_checkpoints),
         ("rag.graphrag.phase_markers", fake_phase_markers),
         ("rag.advanced_rag.knowlege_compile.wiki", fake_wiki),
@@ -392,7 +399,8 @@ def test_run_index_queues_wiki_and_structure_rebuilds(monkeypatch, index_type, e
     )
     monkeypatch.setattr(dataset_api_service.KnowledgebaseService, "accessible", lambda *_args: True, raising=False)
     monkeypatch.setattr(dataset_api_service.KnowledgebaseService, "get_by_id", lambda *_args: (True, kb), raising=False)
-    monkeypatch.setattr(dataset_api_service.KnowledgebaseService, "update_by_id", lambda *_args: True, raising=False)
+    recorded = []
+    monkeypatch.setattr(dataset_api_service.KnowledgebaseService, "update_by_id", lambda *args: recorded.append(args) or True, raising=False)
     monkeypatch.setattr(
         dataset_api_service.DocumentService,
         "get_by_kb_id",
@@ -409,6 +417,8 @@ def test_run_index_queues_wiki_and_structure_rebuilds(monkeypatch, index_type, e
 
     assert ok is True
     assert result == {"task_id": "task-1"}
+    # Invariant 230 (P8): the per-kind task id is still recorded, so trace, guard and pause are unchanged.
+    assert recorded == [("kb-1", {f"{'wiki' if index_type == 'artifact' else index_type}_task_id": "task-1"})]
     assert queued == [
         {
             "sample_doc": {"id": "doc-1", "status": "1"},
@@ -1167,12 +1177,19 @@ def test_fixed_schema_engines_get_no_marker_predicate(monkeypatch):
     those engines cannot store the field: OceanBase keeps unknown fields in
     `extra` (codex review 2026-08-02)."""
     dataset_api_service = _load_dataset_api_service_module(monkeypatch)
+    from rag.visual_graph import VISUAL_GRAPH_MARKER_FIELD
+
+    def _excluded(condition):
+        fields = (condition.get("must_not") or {}).get("exists") or []
+        return [fields] if isinstance(fields, str) else list(fields)
+
+    # Invariant 229: Infinity now carries the `compile_kwd` exclusion (a real column there), never the marker.
     for engine in ("infinity", "oceanbase", "seekdb"):
         dataset_api_service.settings.DOC_ENGINE = engine
-        assert "must_not" not in dataset_api_service.graphrag_row_delete_condition(), f"{engine} cannot express the marker predicate, but the wipe still sends it"
+        assert VISUAL_GRAPH_MARKER_FIELD not in _excluded(dataset_api_service.graphrag_row_delete_condition()), f"{engine} cannot express the marker predicate, but the wipe still sends it"
     for engine in ("elasticsearch", "opensearch", "qdrant"):
         dataset_api_service.settings.DOC_ENGINE = engine
-        assert "must_not" in dataset_api_service.graphrag_row_delete_condition(), f"{engine} can express the marker predicate but the wipe no longer sends it"
+        assert VISUAL_GRAPH_MARKER_FIELD in _excluded(dataset_api_service.graphrag_row_delete_condition()), f"{engine} can express the marker predicate but the wipe no longer sends it"
 
 
 def test_seekdb_is_not_missed_by_a_deny_list(monkeypatch):
@@ -1205,7 +1222,8 @@ def test_the_exclusion_is_expressed_as_an_exists_check(monkeypatch):
 
     dataset_api_service.settings.DOC_ENGINE = "elasticsearch"
     must_not = dataset_api_service.graphrag_row_delete_condition().get("must_not")
-    assert isinstance(must_not, dict) and must_not.get("exists") == VISUAL_GRAPH_MARKER_FIELD, f"the exclusion is not expressed as an `exists` check and will be dropped by Elasticsearch: {must_not}"
+    # Invariant 229 adds `compile_kwd` to the same `exists` list.
+    assert isinstance(must_not, dict) and set(must_not.get("exists") or []) == {"compile_kwd", VISUAL_GRAPH_MARKER_FIELD}, f"the exclusion is not expressed as an `exists` check and will be dropped by Elasticsearch: {must_not}"
 
 
 def test_all_text_graph_wipe_routes_use_the_scoped_canonical_path(monkeypatch):

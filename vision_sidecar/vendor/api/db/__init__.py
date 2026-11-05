@@ -70,6 +70,14 @@ VALID_PIPELINE_TASK_TYPES = {
     PipelineTaskType.MINDMAP,
     PipelineTaskType.ARTIFACT,
     PipelineTaskType.SKILL,
+    # Invariant 230: dataset structure merges write their completion log and finish time too (the same set as
+    # common.constants.VALID_PIPELINE_TASK_TYPES).
+    PipelineTaskType.STRUCTURE_GRAPH,
+    PipelineTaskType.STRUCTURE_MINDMAP,
+    PipelineTaskType.TIMELINE,
+    PipelineTaskType.SESSION_GRAPH,
+    PipelineTaskType.SESSION_ESSENCE,
+    PipelineTaskType.STRUCTURE,
     PipelineTaskType.ARTIFACT_ENRICHMENT,
 }
 
@@ -108,6 +116,13 @@ PIPELINE_SPECIAL_PROGRESS_FREEZE_TASK_TYPES = {
 # per-document progress for it is a separate question. Kept separate so adding
 # a fan-out type never has to be traded against a progress-reporting change.
 KB_LEVEL_FAN_OUT_TASK_TYPES = PIPELINE_SPECIAL_PROGRESS_FREEZE_TASK_TYPES | {"visual_graph"}
+
+# Dataset structure merge task types (invariant 230). They are queued on the common stream, their Redis message
+# names the KB and tenant, and their task view can hydrate from the KB when the anchor document is gone.
+# Equal to ``dataset_structure_merger.STRUCTURE_MERGE_TASK_TYPES``.
+STRUCTURE_MERGE_TASK_TYPES = frozenset(
+    {"structure_graph", "structure_mindmap", "timeline", "session_graph", "session_essence", "structure"}
+)
 
 
 KNOWLEDGEBASE_FOLDER_NAME = ".knowledgebase"

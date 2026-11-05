@@ -45,7 +45,6 @@ from api.db.db_models import API4Conversation, DB
 from api.db.services import duplicate_name
 from api.db.services.doc_metadata_service import DocMetadataService
 from api.db.services.document_counter_service import release_reparse_counters
-from api.db.db_models import Task
 from api.db.services.document_service import DocumentService
 from api.db.services.file2document_service import File2DocumentService
 from api.db.services.file_service import FileService
@@ -352,6 +351,10 @@ async def update_document(tenant_id, dataset_id, document_id):
     )
     if reparse_needed and (error := reparse_blocked(doc)):
         return error
+    # RC-59 (invariant 219): the reset below wipes the indexes and orphans any additive run; stop them before
+    # the first write of this request (metadata, name, parser config), so a refused PATCH can be retried as is.
+    if reparse_needed and not DocumentService.stop_additive_runs_for_reparse(doc):
+        return get_error_data_result(message="Could not stop the document's enrichment run; retry.")
 
     # All validations passed, now perform all updates
     # meta_fields provided, then update it
@@ -375,7 +378,11 @@ async def update_document(tenant_id, dataset_id, document_id):
         # Per-doc enrichment override changed on a settled doc → re-enrich WITHOUT a reparse
         # (refetches the persisted config + guards internally; no-op unless a real change). A reset
         # (key removed) is a change vs old_parser_config, so this also fires on "inherit".
-        DocumentService.trigger_enrichment_backfill_on_config_change(doc.id, old_parser_config, req["parser_config"])
+        # Not when this PATCH resets the document below: the doc is still DONE here, so a run queued now
+        # would escape RC-59's step A and enrich chunks the reset wipes; the next parse enriches instead
+        # (invariant 224, RC-67).
+        if not reparse_needed:
+            DocumentService.trigger_enrichment_backfill_on_config_change(doc.id, old_parser_config, req["parser_config"])
 
     # A non-empty pipeline_id selects pipeline parsing; an explicitly empty
     # value clears it and switches back to the direct parser path.
@@ -1631,7 +1638,8 @@ def _run_sync(user_id: str, req):
             # doc must NOT let a user "stop" mark the doc CANCEL / zero its
             # progress / wipe its chunks (artifact-enrichment slice 3a).
             has_unfinished_ingestion = any((t.progress or 0) < 1 and is_document_ingestion_task(t.task_type) for t in tasks)
-            enrichment_in_flight = any((t.progress or 0) < 1 and not is_document_ingestion_task(t.task_type) for t in tasks)
+            # A failed (-1) additive row is not in flight (invariant 220, RC-62).
+            enrichment_in_flight = any(0 <= (t.progress or 0) < 1 and not is_document_ingestion_task(t.task_type) for t in tasks)
             if str(doc.run) in [TaskStatus.RUNNING.value, TaskStatus.CANCEL.value] or has_unfinished_ingestion:
                 cancel_all_task_of(doc_id)
                 # Append a "stopped by user" marker so the history is preserved and
@@ -1646,6 +1654,9 @@ def _run_sync(user_id: str, req):
                 continue
             else:
                 return RetCode.DATA_ERROR, "Cannot cancel a task that is not in RUNNING status"
+        # RC-59 (invariant 219): stop the additive runs before the rows they report to are deleted.
+        if (str(req["run"]) == TaskStatus.RUNNING.value or req.get("delete", False)) and not DocumentService.stop_additive_runs_for_reparse(doc):
+            return RetCode.DATA_ERROR, "Could not stop the document's enrichment run; retry."
         if all([rerun_with_delete, str(doc.run) == TaskStatus.DONE.value]):
             DocumentService.clear_chunk_num_when_rerun(doc_id)
 
@@ -1658,7 +1669,7 @@ def _run_sync(user_id: str, req):
         DocumentService.update_by_id(doc_id, info)
         if req.get("delete", False):
             _delete_document_indexes_for_reparse(doc_id, doc_tenant_id, doc.kb_id)
-            TaskService.filter_delete([Task.doc_id == doc_id])
+            DocumentService.delete_tasks_for_reparse(doc)
 
         if str(req["run"]) == TaskStatus.RUNNING.value:
             if req.get("apply_kb"):
@@ -1770,6 +1781,10 @@ async def parse_documents(tenant_id, dataset_id):
                         "stop it and wait for cleanup before reparsing"
                     )
                     continue
+                # RC-59 (invariant 219): stop the additive runs before any document or index change.
+                if not DocumentService.stop_additive_runs_for_reparse(doc):
+                    errors.append(f"Document {doc_id}: could not stop its enrichment run; retry the re-parse")
+                    continue
 
                 info = {"run": str(TaskStatus.RUNNING.value), "progress": 0}
                 # If re-running a completed document, clear previous chunks
@@ -1780,7 +1795,7 @@ async def parse_documents(tenant_id, dataset_id):
                     info["token_num"] = 0
 
                 _delete_document_indexes_for_reparse(doc_id, tenant_id, doc.kb_id)
-                TaskService.filter_delete([Task.doc_id == doc_id])
+                DocumentService.delete_tasks_for_reparse(doc)
                 DocumentService.update_by_id(doc_id, info)
 
                 doc_dict = doc.to_dict()
@@ -1885,7 +1900,8 @@ async def stop_parse_documents(tenant_id, dataset_id):
                 # on a settled doc is stopped WITHOUT wiping its chunks (slice 3a).
                 tasks = list(TaskService.query(doc_id=doc_id))
                 has_unfinished_ingestion = any((t.progress or 0) < 1 and is_document_ingestion_task(t.task_type) for t in tasks)
-                enrichment_in_flight = any((t.progress or 0) < 1 and not is_document_ingestion_task(t.task_type) for t in tasks)
+                # A failed (-1) additive row is not in flight (invariant 220, RC-62).
+                enrichment_in_flight = any(0 <= (t.progress or 0) < 1 and not is_document_ingestion_task(t.task_type) for t in tasks)
                 if str(doc.run) not in [TaskStatus.RUNNING.value, TaskStatus.CANCEL.value] and not has_unfinished_ingestion:
                     if enrichment_in_flight:
                         # Settled doc with only additive work in flight: cancel

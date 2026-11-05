@@ -32,7 +32,7 @@ import numpy as np
 
 from common import settings
 from rag.utils.chunk_identity import dataflow_chunk_id
-from rag.svr.task_executor_refactor.embedding_utils import EmbeddingUtils, dataflow_chunk_content, dataflow_chunk_questions, dataflow_chunks_to_embed
+from rag.svr.task_executor_refactor.embedding_utils import EmbeddingUtils, attach_mother_vectors, dataflow_chunk_content, dataflow_chunk_questions, dataflow_chunks_to_embed, mother_texts_to_embed
 from rag.flow.pipeline import Pipeline
 
 from api.db.services.canvas_service import UserCanvasService
@@ -260,7 +260,9 @@ class DataflowService:
         ctx = self._task_context
         try:
             embedded = dataflow_chunks_to_embed(chunks)
-            if not embedded:
+            # Invariant 227: pre-embedded children still leave their parents to encode.
+            mother_texts, mother_vects_batches = mother_texts_to_embed(chunks), []
+            if not embedded and not mother_texts:
                 return chunks, token_consumption
             self._progress(prog=0.82, msg="\n-------------------------------------\nStart to embedding...")
             e, kb = self._get_kb_by_id(ctx.kb_id)
@@ -298,6 +300,16 @@ class DataflowService:
 
                 # Attach vectors using EmbeddingUtils
                 EmbeddingUtils.attach_vectors(embedded, vects)
+
+                # Invariant 227: the parent texts, with the children's formula (plain encode).
+                for i in range(0, len(mother_texts), self._embedding_batch_size):
+                    batch = mother_texts[i : i + self._embedding_batch_size]
+                    async with ctx.embed_limiter:
+                        vts, c = await thread_pool_exec(self._encode_batch, batch, embedding_model)
+                    mother_vects_batches.append(vts)
+                    token_consumption += c
+                if mother_texts:
+                    attach_mother_vectors(chunks, mother_texts, EmbeddingUtils.stack_vectors(mother_vects_batches))
 
                 return chunks, token_consumption
 

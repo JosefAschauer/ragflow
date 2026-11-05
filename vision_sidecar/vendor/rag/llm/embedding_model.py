@@ -19,7 +19,7 @@ import threading
 from abc import ABC
 from contextlib import contextmanager
 from typing import Any
-from urllib.parse import urljoin, urlparse
+from urllib.parse import urlparse
 from json.decoder import JSONDecodeError
 
 import dashscope
@@ -646,7 +646,18 @@ class JinaMultiVecEmbed(Base):
     _FACTORY_NAME = "Jina"
 
     def __init__(self, key, model_name="jina-embeddings-v4", base_url="https://api.jina.ai/v1/embeddings"):
-        self.base_url = "https://api.jina.ai/v1/embeddings"
+        # A configured endpoint is honoured, read like JinaRerank's _jina_endpoint_url because one Jina provider
+        # base_url feeds both: ".../rerank" or ".../score" -> ".../embeddings", ".../v1" -> ".../v1/embeddings",
+        # a bare host -> "<host>/v1/embeddings" (invariant 218, RC-50).
+        parsed = urlparse((base_url or "").strip() or "https://api.jina.ai/v1/embeddings")
+        segments = parsed.path.rstrip("/").split("/")
+        if segments[-1] in {"rerank", "score"}:
+            segments[-1] = "embeddings"
+        elif segments[-1] == "v1":
+            segments.append("embeddings")
+        elif segments[-1] != "embeddings":
+            segments += ["v1", "embeddings"]
+        self.base_url = parsed._replace(path="/".join(segments)).geturl()
         self.headers = {"Content-Type": "application/json", "Authorization": f"Bearer {key}"}
         self.model_name = model_name
 
@@ -1182,8 +1193,13 @@ class SILICONFLOWEmbed(Base):
         normalized_base_url = (base_url or "").strip()
         if not normalized_base_url:
             normalized_base_url = "https://api.siliconflow.cn/v1/embeddings"
-        if "/embeddings" not in normalized_base_url:
-            normalized_base_url = urljoin(f"{normalized_base_url.rstrip('/')}/", "embeddings").rstrip("/")
+        # Only the URL path decides: a last segment "embeddings" is kept, any other path gets "/embeddings"; the
+        # host and the query are kept (invariant 222, RC-64).
+        parsed = urlparse(normalized_base_url)
+        path = parsed.path.rstrip("/")
+        if path.split("/")[-1] != "embeddings":
+            path = f"{path}/embeddings"
+        normalized_base_url = parsed._replace(path=path).geturl()
         self.headers = {
             "accept": "application/json",
             "content-type": "application/json",
@@ -1465,7 +1481,7 @@ class NovitaEmbed(SILICONFLOWEmbed):
     _FACTORY_NAME = "NovitaAI"
 
     def __init__(self, key, model_name, base_url="https://api.novita.ai/v3/openai/embeddings"):
-        if not base_url:
+        if not (base_url or "").strip():  # a blank value must not fall through to the SiliconFlow default
             base_url = "https://api.novita.ai/v3/openai/embeddings"
         super().__init__(key, model_name, base_url)
 
@@ -1474,7 +1490,7 @@ class GiteeEmbed(SILICONFLOWEmbed):
     _FACTORY_NAME = "GiteeAI"
 
     def __init__(self, key, model_name, base_url="https://ai.gitee.com/v1/embeddings"):
-        if not base_url:
+        if not (base_url or "").strip():  # a blank value must not fall through to the SiliconFlow default
             base_url = "https://ai.gitee.com/v1/embeddings"
         super().__init__(key, model_name, base_url)
 

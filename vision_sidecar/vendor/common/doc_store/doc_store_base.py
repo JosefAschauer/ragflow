@@ -171,6 +171,10 @@ class OrderByExpr:
         return self.fields
 
 
+class PartialDeleteError(RuntimeError):
+    """A delete-by-query that ran only in part (invariant 226); never read as not_found."""
+
+
 class DocStoreConnection(ABC):
     """
     Database operations
@@ -266,6 +270,40 @@ class DocStoreConnection(ABC):
         Delete rows with given conjunctive equivalent filtering condition
         """
         raise NotImplementedError("Not implemented")
+
+    @staticmethod
+    def delete_matches_nothing(condition: dict) -> bool:
+        """True when a top-level condition value is an empty collection.
+
+        A conjunctive condition with an empty value list matches no row (Qdrant's
+        behaviour). Several engines' condition builders skip empty values instead,
+        which widens a delete to whatever the other keys, or only the adapter-added
+        dataset scope, still match (RC-53, invariant 225). Each `delete` calls this
+        before it builds a filter. Nested `must_not` / `exists` values are not
+        top-level conditions and are left to the builders.
+        """
+        return any(isinstance(value, (list, tuple, set)) and not value for value in (condition or {}).values())
+
+    @staticmethod
+    def raise_on_partial_delete(response) -> None:
+        """Raise PartialDeleteError when a delete-by-query response reports a timeout or failures.
+
+        Elasticsearch/OpenSearch answer HTTP 200 with `timed_out` or a `failures`
+        list when part of the delete did not run; its `deleted` count then
+        under-reports, and a caller would confirm rows removed that are still
+        stored (RC-54, invariant 226). The Elasticsearch client returns an
+        `ObjectApiResponse` (not a dict) whose `body` is the dict; OpenSearch
+        returns the dict itself. Callers re-raise it without retrying: a retry
+        would count only its own deletions and lose the partial attempt's.
+        """
+        body = getattr(response, "body", response)
+        if not isinstance(body, dict):
+            return
+        if body.get("timed_out") or body.get("failures"):
+            raise PartialDeleteError(
+                f"delete_by_query incomplete: deleted={body.get('deleted')!r}, "
+                f"timed_out={body.get('timed_out')!r}, failures={body.get('failures')!r}"
+            )
 
     # NOTE: deliberately NOT @abstractmethod — the artifact-group field-scoped
     # writers are Qdrant-only in this fork; making them abstract would break every

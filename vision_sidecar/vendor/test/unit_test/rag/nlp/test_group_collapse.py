@@ -120,7 +120,8 @@ async def test_retrieval_excludes_group_points_in_the_text_search(monkeypatch):
     monkeypatch.setattr(dealer, "_prune_deleted_chunks", passthrough)
     monkeypatch.setattr(dealer, "_resolve_vision_context", no_vision)
     await dealer.retrieval("q", None, ["t1"], ["kb1"], 1, 10, must_not={"exists": "compile_kwd"})
-    assert captured["req"]["must_not"] == {"exists": ["compile_kwd", "artifact_group_kind", "navigation_kind_kwd"]}
+    # Invariant 229 composes the structure-row equality next to the exists list.
+    assert captured["req"]["must_not"] == {"exists": ["compile_kwd", "artifact_group_kind", "navigation_kind_kwd"], "knowledge_graph_kwd": ["entity", "relation"]}
 
 
 # --- guard: drop GROUPs, never fold members ----------------------------------------------------

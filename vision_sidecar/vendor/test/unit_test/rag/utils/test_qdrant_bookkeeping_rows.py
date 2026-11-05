@@ -70,28 +70,22 @@ class _MakePointStore:
 # ---- the writers ----------------------------------------------------------------------------------------------
 
 
-def test_deletion_marker_is_stored_with_a_zero_vector():
-    from rag.svr.task_executor_refactor import dataset_structure_merger as dsm
-
-    store = _MakePointStore()
-    with patch.object(dsm.settings, "docStoreConn", store, create=True):
-        dsm.record_doc_deletion("tenant1", "kb1", "doc1")
-    (point,) = store.points
+@pytest.mark.parametrize(
+    "row",
+    [
+        {"id": "doc_deleted:kb1:doc1", "kb_id": "kb1", "deleted_doc_id": "doc1", "knowledge_graph_kwd": "doc_deleted",
+         "compile_kwd": "*", "create_timestamp_flt": 1.0, "available_int": 0},
+        {"id": "m", "kb_id": "kb1", "doc_id": "kb1", "compile_kwd": "ck", "knowledge_graph_kwd": "kg_build_meta",
+         "build_timestamp_flt": 123.0, "available_int": 0},
+    ],
+    ids=["legacy-deletion-marker", "legacy-build-watermark"],
+)
+def test_legacy_merger_bookkeeping_rows_stay_storable(row):
+    # Invariant 230 retired their writers (the structure merger rebuilds every pair); rows already stored by an
+    # older build stay in the closed set, pinned by the shape the retired writers wrote.
+    point = _conn()._make_point("idx", row, "kb1")[2]
     assert point.vector[DENSE_VECTOR_NAME] == [0.0] * DENSE
     assert point.payload["available_int"] == 0
-    assert point.payload["deleted_doc_id"] == "doc1"
-
-
-def test_build_watermark_is_stored_with_a_zero_vector():
-    from rag.svr.task_executor_refactor import dataset_structure_merger as dsm
-
-    store = _MakePointStore()
-    with patch.object(dsm.settings, "docStoreConn", store, create=True):
-        asyncio.run(dsm._save_build_time("tenant1", "kb1", "ck", "t1", 123.0))
-    (point,) = store.points
-    assert point.vector[DENSE_VECTOR_NAME] == [0.0] * DENSE
-    assert point.payload["available_int"] == 0
-    assert point.payload["build_timestamp_flt"] == 123.0
 
 
 def test_wiki_map_state_rows_and_marker_are_stored():
@@ -124,30 +118,8 @@ def test_dataset_graph_meta_row_shape_is_stored():
     assert point.vector[DENSE_VECTOR_NAME] == [0.0] * DENSE
 
 
-def test_an_existing_build_watermark_is_updated_not_reinserted():
-    from rag.svr.task_executor_refactor import dataset_structure_merger as dsm
-
-    class _Existing(_MakePointStore):
-        def __init__(self):
-            super().__init__()
-            self.updates = []
-
-        def get(self, *_a):
-            return {"id": "m"}
-
-        def update(self, cond, payload, index, kb_id):
-            self.updates.append(payload)
-            return True
-
-    store = _Existing()
-    with patch.object(dsm.settings, "docStoreConn", store, create=True):
-        asyncio.run(dsm._save_build_time("tenant1", "kb1", "ck", "t1", 7.0))
-    assert not store.points
-    assert store.updates[0]["available_int"] == 0 and store.updates[0]["build_timestamp_flt"] == 7.0
-
-
 def test_remove_document_reaches_the_purge(monkeypatch):
-    """The user-facing path: with the marker stored, a delete is no longer refused before its purge."""
+    """The user-facing path: a delete reaches its purge, and (invariant 230) writes no deletion marker first."""
     from types import SimpleNamespace
 
     from api.db.services import document_service, task_service
@@ -164,7 +136,7 @@ def test_remove_document_reaches_the_purge(monkeypatch):
     doc = SimpleNamespace(id="doc1", kb_id="kb1", thumbnail=None)
     remove(document_service.DocumentService, doc, "tenant1")
     assert purged == ["doc1"]
-    assert [p.payload["deleted_doc_id"] for p in store.points] == ["doc1"]
+    assert store.points == []
 
 
 # ---- the guard stays closed -----------------------------------------------------------------------------------
@@ -195,11 +167,13 @@ def test_a_listed_kind_that_is_retrievable_still_raises(row):
     "row",
     [
         {"compile_kwd": "wiki", "content_with_weight": "a page", "available_int": 0},
-        {"compile_kwd": "skill", "content_with_weight": "{}", "available_int": 0},
-        {"knowledge_graph_kwd": "community_report", "content_with_weight": "x", "available_int": 0},
+        {"compile_kwd": "wiki_page", "content_with_weight": "a page", "available_int": 0},
+        {"compile_kwd": "wiki_page_draft", "content_with_weight": "a draft", "available_int": 0},
+        {"compile_kwd": "wiki_canonical_entity", "content_with_weight": "{}", "available_int": 0},
         {"knowledge_graph_kwd": "entity", "available_int": 0},
+        {"knowledge_graph_kwd": "relation", "available_int": 0},
     ],
-    ids=["wiki-page", "skill", "community-report", "entity"],
+    ids=["wiki", "wiki-page", "wiki-draft", "canonical-entity", "entity", "relation"],
 )
 def test_other_vectorless_rows_still_raise(row):
     with pytest.raises(ValueError, match="missing_dense_vector"):
@@ -207,12 +181,31 @@ def test_other_vectorless_rows_still_raise(row):
 
 
 def test_the_closed_set_names_the_writers_constants():
-    from rag.advanced_rag.knowlege_compile import wiki
-    from rag.svr.task_executor_refactor import dataset_structure_merger as dsm
+    from api.db.services import file_commit_service
+    from rag.advanced_rag.knowlege_compile import wiki, wiki_incremental
     from rag.utils import qdrant_conn
 
     kinds = dict(qdrant_conn.VECTORLESS_BOOKKEEPING_KINDS)
-    assert {dsm._DELETION_META_KWD, dsm._META_ROW_KWD, "dataset_graph", "subgraph", "graph"} == set(
+    # Invariant 228 adds community reports. Invariant 230 retired the writers of doc_deleted / kg_build_meta; the
+    # kinds stay so rows an older build stored remain readable and deletable.
+    assert {"doc_deleted", "kg_build_meta", "dataset_graph", "subgraph", "graph", "community_report"} == set(
         kinds["knowledge_graph_kwd"]
     )
-    assert {wiki.WIKI_MAP_STATE_COMPILE_KWD, wiki.WIKI_MAP_STATE_META_COMPILE_KWD} == set(kinds["compile_kwd"])
+    # Invariant 228 adds the skill rows, the wiki state and page-graph rows, the RAPTOR graph blob and commit content.
+    assert {
+        wiki.WIKI_MAP_STATE_COMPILE_KWD,
+        wiki.WIKI_MAP_STATE_META_COMPILE_KWD,
+        "skill",
+        "skill_all",
+        wiki_incremental.WIKI_REFINE_FAILURE_COMPILE_KWD,
+        wiki_incremental.WIKI_DOC_PAGE_SOURCE_COMPILE_KWD,
+        wiki_incremental.WIKI_PLAN_GROUP_COMPILE_KWD,
+        wiki.WIKI_MAP_COMPILE_KWD,
+        wiki.WIKI_REDUCE_COMPILE_KWD,
+        wiki.WIKI_PLAN_COMPILE_KWD,
+        "wiki_mode_meta",
+        "wiki_entity",
+        "wiki_relation",
+        "raptor_graph",
+        file_commit_service._WIKI_ES_KWD,
+    } == set(kinds["compile_kwd"])

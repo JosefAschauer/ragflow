@@ -76,6 +76,12 @@ def _make_pdf_parser_stub():
         def __images__(self, fnm, zoomin=3, page_from=0, page_to=100000, callback=None):
             raise NotImplementedError("stub PDF parser has no OCR")
 
+        # task_service binds PdfParser to this stub when a rag/ test imports first; its tests patch
+        # total_page_number, which must exist for monkeypatch.setattr (RC-61).
+        @staticmethod
+        def total_page_number(fnm, binary=None):
+            raise NotImplementedError("stub PDF parser has no page counter")
+
     pdf_parser.RAGFlowPdfParser = _StubPdfParser
     pdf_parser.PlainParser = _StubPdfParser
     pdf_parser.VisionParser = _StubPdfParser

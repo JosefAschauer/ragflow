@@ -26,6 +26,7 @@ from common.constants import TaskStatus
 from api.utils.api_utils import deep_merge, get_error_data_result, server_error_response, get_parser_config
 from api.utils.validation_utils import UpdateDocumentReq
 from rag.nlp import rag_tokenizer, search
+from rag.utils.chunk_identity import MOTHER_KIND_FIELD
 
 
 def flatten_document_parser_config_ext(parser_config):
@@ -131,7 +132,7 @@ def reparse_blocked(doc):
         str(doc.run) in (TaskStatus.FAIL.value, TaskStatus.CANCEL.value) and old_tasks
     ):
         return get_error_data_result(
-            message="The prior parse is still active or being cleaned; stop it and wait before reparsing."
+            message=f"Document {doc.id}: the prior parse is still active or being cleaned; stop it and wait before reparsing."
         )
     return None
 
@@ -237,8 +238,8 @@ def update_document_status_only(status: int, doc, kb):
 
 # Fork (F-T-1): rows a document toggle must never touch. The TOC row is stored at
 # available_int 0 (it is read by doc_id + toc_kwd, never retrieved as evidence), and
-# compiled products keep their own availability.
-DOCUMENT_TOGGLE_EXCLUDED_FIELDS = ["compile_kwd", "toc_kwd"]
+# compiled products keep their own availability. Parent rows (invariant 227) carry a dense vector and stay at 0.
+DOCUMENT_TOGGLE_EXCLUDED_FIELDS = ["compile_kwd", "toc_kwd", MOTHER_KIND_FIELD]
 
 
 def apply_document_availability_to_stores(doc_id, tenant_id, kb_id, status):

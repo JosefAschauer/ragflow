@@ -113,9 +113,12 @@ async def test_retrieval_fetches_rerank_candidates_once_and_slices_requested_pag
 
 
 @pytest.mark.asyncio
-async def test_retrieval_rejects_page_beyond_rerank_candidates_count():
+async def test_retrieval_rejects_page_beyond_rerank_candidates_count(monkeypatch):
+    dealer = Dealer.__new__(Dealer)
+    # The query-language lookup reads the KB rows from MySQL; this unit pin needs no database.
+    monkeypatch.setattr(dealer, "_set_query_language", lambda _kb_ids: None)
     with pytest.raises(Exception, match=r"rerank_candidates_count\(64\) must be greater than page \* page_size\(70\)"):
-        await Dealer.__new__(Dealer).retrieval(
+        await dealer.retrieval(
             question="question",
             embd_mdl=object(),
             tenant_ids=["tenant-1"],

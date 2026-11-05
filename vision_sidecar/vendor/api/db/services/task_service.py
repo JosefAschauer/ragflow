@@ -23,7 +23,7 @@ from api.db.db_utils import bulk_insert_into_db
 from deepdoc.parser import PdfParser
 from peewee import JOIN
 from api.db.db_models import DB, File2Document, File
-from api.db import KB_LEVEL_FAN_OUT_TASK_TYPES, FileType
+from api.db import KB_LEVEL_FAN_OUT_TASK_TYPES, STRUCTURE_MERGE_TASK_TYPES, FileType
 from api.db.db_models import Task, Document, Knowledgebase, Tenant
 from api.db.joint_services.tenant_model_service import get_composite_model_name_by_id
 from api.db.services.common_service import CommonService
@@ -198,7 +198,7 @@ class TaskService(CommonService):
 
     @classmethod
     @DB.connection_context()
-    def get_task(cls, task_id, doc_ids=[]):
+    def get_task(cls, task_id, doc_ids=[], kb_id=None, tenant_id=None):
         """Retrieve detailed task information by task ID — and RECEIVE it.
 
         This method fetches comprehensive task details including associated document,
@@ -213,11 +213,62 @@ class TaskService(CommonService):
         Returns:
             dict: Task details dictionary containing all task information and related metadata.
                  Returns None if task is not found or has exceeded retry limit.
+
+        ``kb_id`` / ``tenant_id`` come from a structure task's Redis message (invariant 230): when its anchor
+        document is gone, the view hydrates from that KB instead.
         """
         docs = cls._task_view_rows(task_id, doc_ids)
+        if not docs and kb_id and tenant_id:
+            docs = cls._structure_task_kb_rows(task_id, kb_id, tenant_id)
         if not docs:
             return None
         return cls._receive_task(docs, doc_ids)
+
+    @classmethod
+    def _structure_task_kb_rows(cls, task_id, kb_id, tenant_id):
+        """The task view of a structure merge task hydrated from its KB, not from an anchor document (invariant 230).
+
+        Used only for structure task types, and only when the anchor document no longer resolves (it was deleted
+        while the task was queued). The KB must belong to the message's tenant; otherwise nothing is returned and
+        the task settles at -1 as before. The document fields read by the handler come from the KB."""
+        fields = [
+            cls.model.id,
+            cls.model.doc_id,
+            cls.model.from_page,
+            cls.model.to_page,
+            cls.model.task_type,
+            cls.model.retry_count,
+            Knowledgebase.id.alias("kb_id"),
+            Knowledgebase.parser_id,
+            Knowledgebase.parser_config,
+            Knowledgebase.tenant_id,
+            Knowledgebase.language,
+            Knowledgebase.embd_id,
+            Knowledgebase.tenant_embd_id,
+            Knowledgebase.pagerank,
+            Knowledgebase.parser_config.alias("kb_parser_config"),
+            Tenant.img2txt_id,
+            Tenant.asr_id,
+            Tenant.llm_id,
+            Tenant.tenant_llm_id,
+            cls.model.update_time,
+        ]
+        rows = list(
+            cls.model.select(*fields)
+            .join(Knowledgebase, on=(Knowledgebase.id == kb_id))
+            .join(Tenant, on=(Knowledgebase.tenant_id == Tenant.id))
+            .where(
+                (cls.model.id == task_id)
+                & (cls.model.task_type.in_(sorted(STRUCTURE_MERGE_TASK_TYPES)))
+                & (Knowledgebase.tenant_id == tenant_id)
+            )
+            .dicts()
+        )
+        if not rows:
+            logging.warning("structure task %s: KB %s of tenant %s does not resolve; not hydrated", task_id, kb_id, tenant_id)
+        for row in rows:
+            row.update({"doc_progress": 0, "doc_run": None, "name": "", "type": "", "location": "", "size": 0})
+        return rows
 
     @classmethod
     @DB.connection_context()
@@ -560,15 +611,21 @@ class TaskService(CommonService):
 
     @classmethod
     @DB.connection_context()
-    def settle_stalled_task(cls, task_id, msg: str) -> int:
+    def settle_stalled_task(cls, task_id, msg: str, append: bool = False) -> int:
         """Atomically FAIL a task ONLY if it is still non-terminal (0 <= progress < 1).
 
-        Used by the orphan reaper (task_executor). The conditional WHERE is load-bearing: a plain
-        update_progress(-1) guards only `progress != -1`, so it would clobber a task that completed to
-        1.0 in the read→write window and thereby FAIL (and purge) a finished document. Gating on
-        `0 <= progress < 1` at write time makes the settle a no-op against an already-terminal row
-        (1.0 or -1). Returns the number of rows updated (0 if the task was already terminal).
+        Used by the orphan reaper and the executor loop's cancel branch (task_executor, RC-41). The
+        conditional WHERE is load-bearing: a plain update_progress(-1) guards only `progress != -1`, so
+        it would clobber a task that completed to 1.0 in the read→write window and thereby FAIL (and
+        purge) a finished document. Gating on `0 <= progress < 1` at write time makes the settle a no-op
+        against an already-terminal row (1.0 or -1). *append* keeps the task's log, which the document's
+        log is built from, and adds *msg* to it. Returns the number of rows updated (0 if the task was
+        already terminal).
         """
+        if append:
+            row = cls.model.get_or_none(cls.model.id == task_id)
+            if row is not None and (row.progress_msg or "").strip():
+                msg = trim_header_by_lines(row.progress_msg + "\n" + msg, TASK_MAX_LOG_LENGTH)
         return (
             cls.model.update(progress=-1, progress_msg=msg)
             .where((cls.model.id == task_id) & (cls.model.progress >= 0) & (cls.model.progress < 1))
@@ -603,6 +660,45 @@ def queue_tasks(doc: dict, bucket: str, name: str, priority: int, user_id: str |
                 "progress_msg": f"{datetime.now().strftime('%H:%M:%S')} Could not start parsing: {exc}",
             })
         raise
+
+
+def pdf_task_page_ranges(doc: dict, pages: int) -> list[tuple[int, int]]:
+    """The ``(from_page, to_page)`` of each parse task of a PDF with ``pages`` pages (0-based from, exclusive to).
+
+    Fork: one definition for task creation and for invariant 208 backfill B2, which replays the vision writer in the
+    same windows (a structural block is cut only on pages its task rendered; design_RC28 §16.14).
+    """
+    page_size = doc["parser_config"].get("task_page_size") or 12
+    if doc["parser_id"] == "paper":
+        page_size = doc["parser_config"].get("task_page_size") or 22
+
+    # Splitting MinerU parsing into page-based tasks would repeatedly upload the entire PDF to the MinerU API server, increasing network bandwidth usage without improving parsing speed. The MinerU API server would also store duplicate copies of these files, wasting disk space.
+    is_mineru = False
+    layout_recognizer = doc["parser_config"].get("layout_recognize", "")
+    if isinstance(layout_recognizer, str) and len(layout_recognizer) == 32:
+        try:
+            layout_recognizer = get_composite_model_name_by_id(layout_recognizer)
+            if layout_recognizer.lower().endswith("@mineru"):
+                is_mineru = True
+        except LookupError:
+            pass
+    if is_mineru:
+        logging.info("Document %s selected MinerU unsplit-task mode with page size %s", doc["id"], MAXIMUM_TASK_PAGE_NUMBER)
+    if doc["parser_id"] in ["one", "knowledge_graph", "resume"] or doc["parser_config"].get("toc_extraction", False) or is_mineru:
+        page_size = MAXIMUM_TASK_PAGE_NUMBER
+    page_ranges = doc["parser_config"].get("pages") or [(1, MAXIMUM_PAGE_NUMBER)]
+    if doc["parser_id"] == "resume":
+        # The resume parser ignores from_page and to_page, so every task parses the whole
+        # file. Collapse the configured ranges into one range to keep a resume document at a single task.
+        page_ranges = [(1, MAXIMUM_PAGE_NUMBER)]
+    ranges = []
+    for s, e in page_ranges:
+        s -= 1
+        s = max(0, s)
+        e = min(e - 1, pages)
+        for p in range(s, e, page_size):
+            ranges.append((p, min(p + page_size, e)))
+    return ranges
 
 
 def _queue_tasks(doc: dict, bucket: str, name: str, priority: int, user_id: str | None = None, state: dict | None = None):
@@ -644,40 +740,11 @@ def _queue_tasks(doc: dict, bucket: str, name: str, priority: int, user_id: str 
     if doc["type"] == FileType.PDF.value:
         file_bin = settings.STORAGE_IMPL.get(bucket, name)
         pages = PdfParser.total_page_number(doc["name"], file_bin)
-        if pages is None:
-            pages = 0
-        page_size = doc["parser_config"].get("task_page_size") or 12
-        if doc["parser_id"] == "paper":
-            page_size = doc["parser_config"].get("task_page_size") or 22
-
-        # Splitting MinerU parsing into page-based tasks would repeatedly upload the entire PDF to the MinerU API server, increasing network bandwidth usage without improving parsing speed. The MinerU API server would also store duplicate copies of these files, wasting disk space.
-        is_mineru = False
-        layout_recognizer = doc["parser_config"].get("layout_recognize", "")
-        if isinstance(layout_recognizer, str) and len(layout_recognizer) == 32:
-            try:
-                layout_recognizer = get_composite_model_name_by_id(layout_recognizer)
-                if layout_recognizer.lower().endswith("@mineru"):
-                    is_mineru = True
-            except LookupError:
-                pass
-        if is_mineru:
-            logging.info("Document %s selected MinerU unsplit-task mode with page size %s", doc["id"], MAXIMUM_TASK_PAGE_NUMBER)
-        if doc["parser_id"] in ["one", "knowledge_graph", "resume"] or doc["parser_config"].get("toc_extraction", False) or is_mineru:
-            page_size = MAXIMUM_TASK_PAGE_NUMBER
-        page_ranges = doc["parser_config"].get("pages") or [(1, MAXIMUM_PAGE_NUMBER)]
-        if doc["parser_id"] == "resume":
-            # The resume parser ignores from_page and to_page, so every task parses the whole
-            # file. Collapse the configured ranges into one range to keep a resume document at a single task.
-            page_ranges = [(1, MAXIMUM_PAGE_NUMBER)]
-        for s, e in page_ranges:
-            s -= 1
-            s = max(0, s)
-            e = min(e - 1, pages)
-            for p in range(s, e, page_size):
-                task = new_task()
-                task["from_page"] = p
-                task["to_page"] = min(p + page_size, e)
-                parse_task_array.append(task)
+        for from_page, to_page in pdf_task_page_ranges(doc, pages or 0):
+            task = new_task()
+            task["from_page"] = from_page
+            task["to_page"] = to_page
+            parse_task_array.append(task)
 
     elif doc["parser_id"] == "table":
         file_bin = settings.STORAGE_IMPL.get(bucket, name)

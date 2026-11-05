@@ -578,7 +578,7 @@ class FileService(CommonService):
 
     @classmethod
     @DB.connection_context()
-    def upload_document(self, kb, file_objs, user_id, src="local", parent_path: str | None = None, parser_config_override: dict | None = None):
+    def upload_document(self, kb, file_objs, user_id, src="local", parent_path: str | None = None, parser_config_override: dict | None = None, reparse: bool = True):
         root_folder = self.get_root_folder(user_id)
         pf_id = root_folder["id"]
         self.init_knowledgebase_docs(pf_id, user_id)
@@ -621,6 +621,12 @@ class FileService(CommonService):
                     incoming_fp = getattr(file, "fingerprint", None)
                     new_hash = incoming_fp or xxhash.xxh128(blob).hexdigest()
                     old_hash = doc.content_hash or ""
+                    # RC-59 (invariant 219): changed content the caller will re-parse (``reparse``) has its task
+                    # rows deleted; stop the additive runs before the blob or hash changes, so a refused refresh
+                    # is retried by the next sync (the stored hash still differs).
+                    if reparse and new_hash != old_hash and not DocumentService.stop_additive_runs_for_reparse(doc):
+                        err.append(file.filename + ": could not stop its enrichment run; retry the sync")
+                        continue
                     settings.STORAGE_IMPL.put(kb.id, doc.location, blob, kb.tenant_id)
                     doc.size = len(blob)
                     doc.content_hash = new_hash

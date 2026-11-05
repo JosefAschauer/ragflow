@@ -22,13 +22,13 @@ from datetime import datetime, timedelta
 from peewee import fn
 
 from api.db import VALID_PIPELINE_TASK_TYPES
-from api.db.db_models import DB, Document, PipelineOperationLog
+from api.db.db_models import DB, Document, Knowledgebase, PipelineOperationLog
 from api.db.services.canvas_service import UserCanvasService
 from api.db.services.common_service import CommonService
 from api.db.services.document_service import DocumentService
 from api.db.services.knowledgebase_service import KnowledgebaseService
 from api.db.services.task_service import GRAPH_RAPTOR_FAKE_DOC_ID, TaskService
-from common.constants import PipelineTaskType, TaskStatus
+from common.constants import PipelineTaskType, StatusEnum, TaskStatus
 from common.misc_utils import get_uuid
 from common.time_utils import current_timestamp, datetime_format
 
@@ -50,6 +50,17 @@ _PIPELINE_TASK_TYPE_TO_FINISH_FIELD = {
     PipelineTaskType.SESSION_ESSENCE: "session_essence_task_finish_at",
     PipelineTaskType.STRUCTURE: "structure_task_finish_at",
 }
+# Dataset structure merges (invariant 230): conditional finish write, KB-anchored completion log.
+_STRUCTURE_PIPELINE_TASK_TYPES = frozenset(
+    {
+        PipelineTaskType.STRUCTURE_GRAPH,
+        PipelineTaskType.STRUCTURE_MINDMAP,
+        PipelineTaskType.TIMELINE,
+        PipelineTaskType.SESSION_GRAPH,
+        PipelineTaskType.SESSION_ESSENCE,
+        PipelineTaskType.STRUCTURE,
+    }
+)
 
 _EMBEDDING_VECTOR_FIELD = re.compile(r"^q_\d+_vec$")
 
@@ -136,8 +147,38 @@ class PipelineOperationLogService(CommonService):
         return sample_obj
 
     @classmethod
+    def _write_task_finish_at(cls, task_type, task_id, kb_id, finish_at) -> None:
+        """Stamp the KB's ``<type>_task_finish_at``. For a structure type (invariant 230) only while the KB still
+        records this task as its current ``<type>_task_id``: a wipe that cleared the field, or a newer task, wins."""
+        finish_field = _PIPELINE_TASK_TYPE_TO_FINISH_FIELD[task_type]
+        if task_type not in _STRUCTURE_PIPELINE_TASK_TYPES:
+            KnowledgebaseService.update_by_id(kb_id, {finish_field: finish_at})
+            return
+        task_id_field = finish_field.replace("_task_finish_at", "_task_id")
+        updated = (
+            Knowledgebase.update({finish_field: finish_at})
+            .where((Knowledgebase.id == kb_id) & (getattr(Knowledgebase, task_id_field) == task_id))
+            .execute()
+        )
+        if not updated:
+            logging.info("structure task %s is no longer the current %s of kb=%s; %s left unchanged", task_id, task_id_field, kb_id, finish_field)
+
+    @classmethod
+    def _structure_log_anchor(cls, kb_id):
+        """The first enabled document of ``kb_id`` (the completion log's anchor), or None."""
+        return (
+            Document.select()
+            .where((Document.kb_id == kb_id) & (Document.status == StatusEnum.VALID.value))
+            .order_by(Document.create_time.asc())
+            .first()
+        )
+
+    @classmethod
     @DB.connection_context()
-    def create(cls, document_id, pipeline_id, task_type, task_id=None, referred_document_id=None, dsl: str = "{}"):
+    def create(cls, document_id, pipeline_id, task_type, task_id=None, referred_document_id=None, dsl: str = "{}", kb_id=None):
+        """``kb_id`` is the KB a structure merge task ran for (invariant 230). When its referred document was
+        deleted, the log anchors on the KB's first enabled document; with none left the log row is skipped with a
+        warning, and the KB finish time is still written."""
         if document_id != GRAPH_RAPTOR_FAKE_DOC_ID:
             referred_document_id = document_id
 
@@ -150,6 +191,17 @@ class PipelineOperationLogService(CommonService):
             DocumentService.update_progress_immediately([document.to_dict()])
 
         ok, document = DocumentService.get_by_id(referred_document_id)
+        if not ok and task_type in _STRUCTURE_PIPELINE_TASK_TYPES and kb_id:
+            document = cls._structure_log_anchor(kb_id)
+            if document is None:
+                logging.warning(
+                    "structure task %s: kb=%s has no enabled document left; the completion log row is skipped", task_id, kb_id
+                )
+                ok, task = TaskService.get_by_id(task_id)
+                if ok and cls._is_final_state(task.progress, ""):
+                    cls._write_task_finish_at(task_type, task_id, kb_id, task.begin_at + timedelta(seconds=task.process_duration))
+                return None
+            ok = True
         if not ok:
             logging.warning(f"Document for referred_document_id {referred_document_id} not found")
             return None
@@ -198,10 +250,7 @@ class PipelineOperationLogService(CommonService):
                 return None
 
             finish_at = process_begin_at + timedelta(seconds=process_duration)
-            KnowledgebaseService.update_by_id(
-                document.kb_id,
-                {_PIPELINE_TASK_TYPE_TO_FINISH_FIELD[task_type]: finish_at},
-            )
+            cls._write_task_finish_at(task_type, task_id, document.kb_id, finish_at)
         elif not cls._is_final_state(progress, operation_status):
             logging.info("Skip non-final file pipeline operation log document_id=%s task_type=%s progress=%s", document_id, task_type, progress)
             return None
@@ -281,8 +330,10 @@ class PipelineOperationLogService(CommonService):
 
     @classmethod
     @DB.connection_context()
-    def record_pipeline_operation(cls, document_id, pipeline_id, task_type, task_id=None, referred_document_id=None):
-        return cls.create(document_id=document_id, pipeline_id=pipeline_id, task_type=task_type, task_id=task_id, referred_document_id=referred_document_id)
+    def record_pipeline_operation(cls, document_id, pipeline_id, task_type, task_id=None, referred_document_id=None, kb_id=None):
+        return cls.create(
+            document_id=document_id, pipeline_id=pipeline_id, task_type=task_type, task_id=task_id, referred_document_id=referred_document_id, kb_id=kb_id
+        )
 
     @classmethod
     @DB.connection_context()

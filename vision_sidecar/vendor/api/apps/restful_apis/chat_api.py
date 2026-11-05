@@ -264,7 +264,9 @@ _DEFAULT_LLM_SETTING = {
     "vision_multimodal_answer": False,
     "vision_rerank_id": "",
     "vision_rerank_min_relative": 0.85,
-    "rerank_blend_alpha": 0.7,
+    # No rerank_blend_alpha (invariant 214, RC-38): absent means the modality-aware default
+    # (0.7 vision, 1.0 text-only, dialog_service._coerce_optional_blend_alpha); a filled 0.7
+    # made every API-created or web-saved chat blend 30% on the text-only path too.
     # Default OFF for the vision pipeline: the VLM grounder establishes the correct
     # figure<->content association by reading the page image, and legacy inline [ID:N]
     # preserves that association end-to-end. Structured claim-anchor mode re-derives
@@ -596,21 +598,56 @@ async def _normalize_model_pair(req, tenant_id, name_field, id_field, model_type
     return None
 
 
-async def _normalize_vision_model_pairs(req, tenant_id):
-    """Normalize provider-instance model bindings stored inside llm_setting."""
+_VISION_MODEL_PAIRS = (
+    ("vision_rerank_id", "tenant_vision_rerank_id", LLMType.VISION_RERANK),
+    ("vision_grounding_id", "tenant_vision_grounding_id", LLMType.IMAGE2TEXT),
+)
+
+
+async def _normalize_vision_model_pairs(req, tenant_id, submitted=None):
+    """Normalize provider-instance model bindings stored inside llm_setting. With
+    ``submitted`` (a PUT's own llm_setting), only the pairs it carries are normalized: a pair
+    kept from the stored row is not re-resolved, so a stale stored model never blocks a save."""
     llm_setting = req.get("llm_setting")
     if llm_setting is None:
         return None
     if not isinstance(llm_setting, dict):
         return "`llm_setting` should be an object."
-    for name_field, id_field, model_type in (
-        ("vision_rerank_id", "tenant_vision_rerank_id", LLMType.VISION_RERANK),
-        ("vision_grounding_id", "tenant_vision_grounding_id", LLMType.IMAGE2TEXT),
-    ):
+    for name_field, id_field, model_type in _VISION_MODEL_PAIRS:
+        if submitted is not None and name_field not in submitted and id_field not in submitted:
+            continue
         err = await _normalize_model_pair(llm_setting, tenant_id, name_field, id_field, model_type)
         if err:
             return err
     return None
+
+
+def _merge_put_llm_setting(stored, submitted):
+    """The map a PUT stores (invariant 214, RC-37): the submitted ``llm_setting`` over the
+    stored one, so a key the web form does not declare survives a save.
+
+    - A model pair the PUT carries replaces the stored pair whole (the submitted keys alone
+      define it, as a full replace did), so a cleared name is not re-derived from a stored id.
+    - A submitted ``<key>`` drops a stored ``<key>_enabled`` the PUT does not carry, so an
+      API-written switch cannot silently override a value the user just set.
+    - A submitted null removes the key (the form sends null for a switched-off variable);
+      pair keys keep their null for the pair normalizer.
+    """
+    merged = deepcopy(stored or {})
+    pair_keys = set()
+    for name_field, id_field, _ in _VISION_MODEL_PAIRS:
+        pair_keys.update((name_field, id_field))
+        if name_field in submitted or id_field in submitted:
+            merged.pop(name_field, None)
+            merged.pop(id_field, None)
+    for key, value in submitted.items():
+        if f"{key}_enabled" not in submitted:
+            merged.pop(f"{key}_enabled", None)
+        if value is None and key not in pair_keys:
+            merged.pop(key, None)
+        else:
+            merged[key] = value
+    return merged
 
 
 async def _validate_llm_id(llm_id, tenant_id, llm_setting=None):
@@ -940,6 +977,13 @@ async def update_chat(chat_id):
             req["kb_ids"] = kb_ids
             req.pop("dataset_ids", None)
 
+        submitted_llm_setting = None
+        if "llm_setting" in req:
+            if not isinstance(req["llm_setting"], dict):
+                return get_data_error_result(message="`llm_setting` should be an object.")
+            submitted_llm_setting = req["llm_setting"]
+            req["llm_setting"] = _merge_put_llm_setting(current_chat.get("llm_setting"), submitted_llm_setting)
+
         effective_llm_setting = req.get("llm_setting", current_chat.get("llm_setting", {}))
         err = await _normalize_model_pair(req, current_user.id, "llm_id", "tenant_llm_id", _llm_model_type(effective_llm_setting))
         if err:
@@ -947,7 +991,7 @@ async def update_chat(chat_id):
         err = await _normalize_model_pair(req, current_user.id, "rerank_id", "tenant_rerank_id", "rerank")
         if err:
             return get_data_error_result(message=err)
-        err = await _normalize_vision_model_pairs(req, current_user.id)
+        err = await _normalize_vision_model_pairs(req, current_user.id, submitted=submitted_llm_setting)
         if err:
             return get_data_error_result(message=err)
 

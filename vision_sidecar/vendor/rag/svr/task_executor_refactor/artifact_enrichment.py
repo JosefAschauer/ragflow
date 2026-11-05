@@ -1044,12 +1044,14 @@ def _resolve_adjudication_bundle(tenant_id, model_id, language):
         return None
 
 
-async def _adjudicate_candidate(cand, bundle, system_prompt, storage_get, crop_exists=None) -> tuple:
+async def _adjudicate_candidate(cand, bundle, system_prompt, storage_get, crop_exists=None, take_call=None) -> tuple:
     """Adjudicate ONE abstain candidate: load its member crops, ask the model, parse. Returns
     ``(decision, ids)`` with ``decision`` in ``merge|split|abstain|no_crop|error`` — the FULL raw
     decision (split vs abstain distinguished), which the production lane collapses to a merge set
     but the P2-4b eval keeps. Fail-closed: a missing crop → ``no_crop``, an LLM/parse/import failure
-    → ``error`` (both = no merge). NEVER a union crop; one data-URI per member, reading order."""
+    → ``error`` (both = no merge). NEVER a union crop; one data-URI per member, reading order.
+    ``take_call`` (the lane's call bound, invariant 212) is asked right before the model call, so
+    only a real call counts; ``False`` → ``error`` without a call."""
     member_ids = [str(m) for m in (cand.get("member_ids") or [])]
     crop_ids = [str(c) for c in (cand.get("crop_img_ids") or [])]
     if len(member_ids) < 2:
@@ -1075,6 +1077,8 @@ async def _adjudicate_candidate(cand, bundle, system_prompt, storage_get, crop_e
                 return "no_crop", None  # any missing member crop → cannot adjudicate
             uris.append(uri)
         locator = json.dumps({"member_ids": member_ids, "reason": cand.get("reason")})
+        if take_call is not None and not take_call():
+            return "error", None
         raw = await bundle.async_chat(system_prompt, [{"role": "user", "content": locator}], {}, images=uris)
         from rag.llm.chat_model import ERROR_PREFIX
 
@@ -1108,8 +1112,9 @@ def _decision_field(model_id, cand, parse_generation=None) -> str:
 class _DecisionStore:
     """The lane's settled decisions for one document (Redis hash), so a retry after failed calls
     re-asks only the failed candidates (invariant 153e) and a later re-enrichment only NEW
-    candidates (invariant 156). A reparse gives chunks new ids, so its candidates simply miss; the
-    hash grows by the distinct candidates ever asked. A Redis failure is logged and costs only a
+    candidates (invariant 156). A reparse starts a new parse generation, so its candidates simply
+    miss; the hash is deleted at that reparse and at document delete (RC-51, invariant 216,
+    ``DocumentService.drop_artifact_enrichment_vlm_decisions``). A Redis failure is logged and costs only a
     re-ask; it never changes a decision."""
 
     def __init__(self, kb_id, doc_id):
@@ -1137,7 +1142,7 @@ class _DecisionStore:
             logging.warning("artifact_enrichment: §3c decision store write failed (%s)", self._key, exc_info=True)
 
 
-async def adjudicate_abstain_candidates(*, candidates, tenant_id, kb_id, model_id, language="English", max_calls=None, doc_id=None, cancel_check=None, parse_generation=None) -> set:
+async def adjudicate_abstain_candidates(*, candidates, tenant_id, kb_id, model_id, language="English", doc_id=None, cancel_check=None, parse_generation=None) -> set:
     """RFC §3c (P2-2): the residual local-VLM lane. For each abstain candidate
     (``discover_abstain_candidates``), load its member CROPS and ask the CONFIGURED IMAGE2TEXT
     model (``model_id`` — the dataset's ``artifact_enrichment_vlm_model`` picker, never the tenant
@@ -1148,8 +1153,10 @@ async def adjudicate_abstain_candidates(*, candidates, tenant_id, kb_id, model_i
     deterministic one). Fail-CLOSED to abstain (→ no merge, the honest P1 leftover) on every
     uncertain path: empty ``model_id`` (lane OFF), an unresolvable/invalid IMAGE2TEXT bundle, a
     missing member crop, an LLM error, unparseable output, a non-``merge`` decision, or a returned
-    id set not a ≥2 subset of the candidate. Capped at ``max_calls`` (default = #candidates);
-    overflow abstains. NEVER invents boxes / rewrites OCR (prompt-forbidden; only the decision +
+    id set not a ≥2 subset of the candidate. Stops calling after the first ``error`` decision and
+    after ``ARTIFACT_ENRICHMENT_VLM_CALL_CAP`` store misses (0 = unbounded); every later miss is an
+    ``error`` without a call, so the run raises and is not stamped (invariant 212, never a silent
+    overflow). A stored answer is still reused after a stop. NEVER invents boxes / rewrites OCR (prompt-forbidden; only the decision +
     the member-id subset is consumed). Crops are loaded per member (``id2image``), never a union.
     Telemetry-logged. Pure w.r.t. the store — writes nothing; the caller mints via the §5 writer.
     """
@@ -1164,16 +1171,30 @@ async def adjudicate_abstain_candidates(*, candidates, tenant_id, kb_id, model_i
         return merges  # lane OFF (no picker selection) → honest P1 leftovers
     bundle, system_prompt = resolved
     storage_get = partial(settings.STORAGE_IMPL.get)
-    cap = max_calls if max_calls is not None else len(candidates)
-    stats = {"merge": 0, "split": 0, "abstain": 0, "no_crop": 0, "error": 0, "overflow": 0, "reused": 0}
+    from common import constants
+
+    cap = constants.ARTIFACT_ENRICHMENT_VLM_CALL_CAP
+    if cap < 0:
+        raise ValueError(f"ARTIFACT_ENRICHMENT_VLM_CALL_CAP must be >= 0, got {cap}")
+    stats = {"merge": 0, "split": 0, "abstain": 0, "no_crop": 0, "error": 0, "reused": 0, "calls": 0, "stopped_at_cap": False}
+    stopped = False  # after the first error or at the cap: no further call this run
+
+    def _take_call():
+        # Counts only a real model call: a candidate that ends before it (no_crop, < 2 members)
+        # is never stored, so counting it would spend the bound again on every run.
+        nonlocal stopped
+        if cap and stats["calls"] >= cap:
+            stopped = True
+            stats["stopped_at_cap"] = True
+            return False
+        stats["calls"] += 1
+        return True
+
     # With a doc_id (the production handler), settled answers survive a failed run: its retry
     # re-asks only the failed candidates. Without one (unit callers) every candidate is asked.
     store = _DecisionStore(kb_id, doc_id) if doc_id else None
 
-    for idx, cand in enumerate(candidates):
-        if idx >= cap:
-            stats["overflow"] += 1
-            continue
+    for cand in candidates:
         if cancel_check:
             cancel_check()  # outside _adjudicate_candidate's catch-all: a cancel must propagate
         field = _decision_field(model_id, cand, parse_generation) if store else None
@@ -1181,9 +1202,17 @@ async def adjudicate_abstain_candidates(*, candidates, tenant_id, kb_id, model_i
         if settled:
             decision, ids = settled
             stats["reused"] += 1
+        elif stopped:
+            decision, ids = "error", None
         else:
-            decision, ids = await _adjudicate_candidate(cand, bundle, system_prompt, storage_get, partial(settings.STORAGE_IMPL.obj_exist))
-            if store and decision in _SETTLED_DECISIONS:
+            decision, ids = await _adjudicate_candidate(cand, bundle, system_prompt, storage_get, partial(settings.STORAGE_IMPL.obj_exist), _take_call)
+            if decision == "error":
+                stopped = True
+            elif store and decision in _SETTLED_DECISIONS:
+                if cancel_check:
+                    # One call can outlast the lease (timeout x retries): a run that lost it, or was
+                    # cancelled by a delete, must not write the hash after the drop (invariant 221, RC-60).
+                    cancel_check()
                 store.put(field, decision, ids)
         stats[decision] = stats.get(decision, 0) + 1
         if decision == "merge" and ids:
@@ -1686,6 +1715,28 @@ def _minted_member_region_ids(candidates: tuple[list[str], str], minted: set[str
     return None
 
 
+def pool_group_vectors(member_lates: list, vision_model, parser_config: dict) -> dict:
+    """A vision GROUP's named vectors from its members' stacked lates (RFC §5 F1): the late pooled to the largest
+    member's rows, the dense pooled from it with the KB's strategy, and the global when the KB searches three stages.
+    Shared by the group writer and backfill B2 (design_RC28 §16.14)."""
+    import numpy as np
+
+    target = max(m.shape[0] for m in member_lates)
+    group_late = vision_model.pool_multivector_rows(np.vstack(member_lates), max_rows=target)
+    vision_dense = vision_model.pool_multivector_toolkit(
+        group_late, strategy=vision_pool_strategy(parser_config), max_rows=vision_pool_max_rows(parser_config),
+        model_name=parser_config.get("vision_retrieval_id") or "",
+    )
+    vectors = {
+        VISION_DENSE_VECTOR_FIELD: vision_dense.tolist() if hasattr(vision_dense, "tolist") else vision_dense,
+        VISION_LATE_VECTOR_FIELD: group_late.tolist() if hasattr(group_late, "tolist") else group_late,
+    }
+    if vision_search_stages(parser_config) >= 3 and hasattr(vision_model, "pool_multivector"):
+        gv = vision_model.pool_multivector(group_late)
+        vectors[VISION_GLOBAL_VECTOR_FIELD] = gv.tolist() if hasattr(gv, "tolist") else gv
+    return vectors
+
+
 async def build_and_index_vision_groups(*, task, groups, chunk_by_id, vision_model, cancel_check=None) -> tuple[int, list]:
     """Mint VISION-authoritative tier1 GROUP points (RFC §5, F1 late pool) for a
     vision-ON doc. Returns ``(vision_written, ordinary_fallback_groups)``: a group
@@ -1708,10 +1759,6 @@ async def build_and_index_vision_groups(*, task, groups, chunk_by_id, vision_mod
     tenant_id = task["tenant_id"]
     language = task.get("language") or "English"
     pc = _effective_vision_parser_config(task)
-    strategy = vision_pool_strategy(pc)
-    pool_max = vision_pool_max_rows(pc)
-    model_name = pc.get("vision_retrieval_id") or ""
-    compute_global = vision_search_stages(pc) >= 3
     vindex = vision_index_name(tenant_id, kb_id)
     text_index = search.index_name(tenant_id)
     eng = is_english([task.get("name") or ""])
@@ -1753,10 +1800,7 @@ async def build_and_index_vision_groups(*, task, groups, chunk_by_id, vision_mod
         if missing or not member_lates:
             fallback.append(group)
             continue
-        target = max(m.shape[0] for m in member_lates)
-        concat = np.vstack(member_lates)
-        group_late = vision_model.pool_multivector_rows(concat, max_rows=target)
-        vision_dense = vision_model.pool_multivector_toolkit(group_late, strategy=strategy, max_rows=pool_max, model_name=model_name)
+        vectors = pool_group_vectors(member_lates, vision_model, pc)
 
         joined = _join_member_ocr(member_ids, chunk_by_id)
         display_img_id, display_members_json = await _stitch_group_display(gid, member_ids, chunk_by_id, tenant_id, kb_id)
@@ -1779,12 +1823,8 @@ async def build_and_index_vision_groups(*, task, groups, chunk_by_id, vision_mod
             # panel would be torn.
             "display_img_id": display_img_id,
             "display_members_json": display_members_json,
-            VISION_DENSE_VECTOR_FIELD: vision_dense.tolist() if hasattr(vision_dense, "tolist") else vision_dense,
-            VISION_LATE_VECTOR_FIELD: group_late.tolist() if hasattr(group_late, "tolist") else group_late,
+            **vectors,
         }
-        if compute_global and hasattr(vision_model, "pool_multivector"):
-            gv = vision_model.pool_multivector(group_late)
-            point[VISION_GLOBAL_VECTOR_FIELD] = gv.tolist() if hasattr(gv, "tolist") else gv
         # OCR for sparse/text (content_ltks); markup already stripped by the joiner.
         tokenize(point, joined, eng, language=language)
 

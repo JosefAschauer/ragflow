@@ -93,6 +93,9 @@ def _load_agent_api_for_rerun(monkeypatch, *, documents_info, accessible):
             clear_chunk_num_when_rerun=lambda _doc_id: destructive_calls.__setitem__("clear", destructive_calls["clear"] + 1),
             update_by_id=lambda *_a, **_k: destructive_calls.__setitem__("update", destructive_calls["update"] + 1) or True,
             delete_vision_points_by_doc_id=lambda *_a, **_k: destructive_calls.__setitem__("vision_delete", destructive_calls["vision_delete"] + 1),
+            # RC-59 (invariant 219): never the container's Redis.
+            stop_additive_runs_for_reparse=lambda _doc: True,
+            delete_tasks_for_reparse=lambda _doc: destructive_calls.__setitem__("delete_tasks", destructive_calls["delete_tasks"] + 1),
         ),
     )
     _stub(monkeypatch, "api.db.services.doc_metadata_service", DocMetadataService=SimpleNamespace(delete_document_metadata=lambda *_a, **_k: True))
@@ -259,5 +262,6 @@ class TestRerunAgentAuthorization:
 
         assert result == {"code": 0, "message": "", "data": True}
         assert module._destructive_calls["clear"] == 1
+        assert module._destructive_calls["delete_tasks"] == 1
         assert module._destructive_calls["queue"] == 1
         assert module._destructive_calls["vision_delete"] == 1

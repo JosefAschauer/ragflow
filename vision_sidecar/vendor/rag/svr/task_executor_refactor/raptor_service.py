@@ -38,6 +38,7 @@ from common.constants import PAGERANK_FLD
 from common.misc_utils import thread_pool_exec
 from common.token_utils import num_tokens_from_string
 from rag.nlp import rag_tokenizer, search
+from rag.utils.doc_store_replace import replace_rows
 from rag.utils.raptor_utils import (
     RAPTOR_LEAF_EXCLUDED_FIELDS,
     collect_raptor_chunk_ids,
@@ -825,24 +826,14 @@ class RaptorService:
             "available_int": 0,
         }
         try:
-            await thread_pool_exec(
-                settings.docStoreConn.delete,
+            # Invariant 228: insert first, then sweep, so a refused write keeps the previous graph.
+            await replace_rows(
                 {"compile_kwd": "raptor_graph", "doc_id": [doc_id]},
-                index_nm,
-                ctx.kb_id,
-            )
-        except Exception:
-            logging.debug(
-                "raptor_graph: prior delete failed for kb=%s doc=%s; relying on id-upsert",
-                kb_id_str,
-                doc_id,
-            )
-        try:
-            await thread_pool_exec(
-                settings.docStoreConn.insert,
                 [row],
+                ("compile_kwd",),
                 index_nm,
                 ctx.kb_id,
+                "raptor_graph",
             )
             logging.info(
                 "raptor_graph: stored %d entities / %d relations for kb=%s doc=%s",

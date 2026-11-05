@@ -1052,6 +1052,7 @@ def graphrag_row_delete_condition(
     `DOC_ENGINE_OCEANBASE` (`common/settings.py`), so a deny-list keyed on that
     flag would silently miss it.
     """
+    from rag.utils.structure_rows import ENGINES_EXPRESSING_STRUCTURE_EXCLUSION, warn_if_structure_exclusion_unexpressed
     from rag.visual_graph import VISUAL_GRAPH_MARKER_FIELD
 
     condition = {
@@ -1060,9 +1061,19 @@ def graphrag_row_delete_condition(
         **extra_filters,
     }
     engine = (getattr(settings, "DOC_ENGINE", "") or "").strip().lower()
+    excluded_fields = []
+    # Invariant 229: the default list is the GraphRAG wipe; structure-compile entity/relation rows share its kinds
+    # and are not its rows. An explicit kind list (the structure wipe) wants exactly those rows, so it never gets it.
+    if not knowledge_graph_kwd:
+        if engine in ENGINES_EXPRESSING_STRUCTURE_EXCLUSION:
+            excluded_fields.append("compile_kwd")
+        else:
+            warn_if_structure_exclusion_unexpressed("the GraphRAG wipe")
     if engine in ENGINES_THAT_CAN_EXCLUDE_VISUAL_ROWS:
-        condition["must_not"] = {"exists": VISUAL_GRAPH_MARKER_FIELD}
-    else:
+        excluded_fields.append(VISUAL_GRAPH_MARKER_FIELD)
+    if excluded_fields:
+        condition["must_not"] = {"exists": excluded_fields[0] if len(excluded_fields) == 1 else excluded_fields}
+    if engine not in ENGINES_THAT_CAN_EXCLUDE_VISUAL_ROWS:
         # Never silent: if this is wrong, the operator needs to know the wipe ran
         # unscoped rather than discover it by a missing graph.
         logging.warning(
@@ -1458,10 +1469,14 @@ def delete_index(dataset_id: str, tenant_id: str, index_type: str, wipe: bool = 
 
     logging.info("delete_index: dataset=%s index_type=%s wipe=%s", dataset_id, index_type, wipe)
 
+    if wipe and index_type in _STRUCTURE_INDEX_TYPES:
+        return _wipe_dataset_structure(kb, dataset_id, index_type, task_id, task_id_field, task_finish_at_field)
+
     # Pause and non-GraphRAG wipes keep the established eager cancellation
     # behavior. A GraphRAG full wipe is different: writing its cancellation
     # marker before the shared lease and generation fence would leave a live
-    # task spuriously cancelled when either guard fails.
+    # task spuriously cancelled when either guard fails. The structure wipe
+    # likewise takes its KB lease first (above, invariant 230).
     if task_id and (not wipe or index_type != "graph"):
         from rag.utils.redis_conn import REDIS_CONN
 
@@ -1572,12 +1587,42 @@ def delete_index(dataset_id: str, tenant_id: str, index_type: str, wipe: bool = 
         from rag.nlp import search
 
         settings.docStoreConn.delete({"compile_kwd": ["skill", "skill_all"]}, search.index_name(kb.tenant_id), dataset_id)
-    elif wipe and index_type in _STRUCTURE_INDEX_TYPES:
-        from rag.nlp import search
 
-        # Wipe the merged KB-wide metadata and entity/relation rows for the
-        # requested kind (all kinds for the merge-all "structure" type). The
-        # per-document entity/relation rows the merge reads from are left intact.
+    KnowledgebaseService.update_by_id(kb.id, {task_id_field: "", task_finish_at_field: None})
+    return True, {}
+
+
+def _wipe_dataset_structure(kb, dataset_id: str, index_type: str, task_id, task_id_field: str, task_finish_at_field: str):
+    """Wipe the merged KB-wide structure rows of one kind (all kinds for the merge-all ``structure`` type).
+
+    Invariant 230: the KB structure lease is taken FIRST. A refused acquire changes nothing (no cancel, no task
+    change). Holding it, the lease is renewed before each guarded write: the two deletes, the task delete, the KB
+    task-field reset and the published-set write; a lost lease stops before the next one. The per-document
+    entity/relation rows the merge reads from are left intact."""
+    from rag.nlp import search
+    from rag.svr.task_executor_refactor.dataset_structure_merger import (
+        StructureLease,
+        StructureLeaseLost,
+        unpublish_structure_kind,
+    )
+
+    lease = StructureLease(dataset_id, "wipe")
+    if not lease.acquire():
+        logging.warning("delete_index: dataset structure lease is held dataset=%s index_type=%s", dataset_id, index_type)
+        return False, "A dataset structure build is running; cancel it first."
+    try:
+        if task_id:
+            from rag.utils.redis_conn import REDIS_CONN
+
+            try:
+                cancel_set = REDIS_CONN.set(f"{task_id}-cancel", "x")
+            except Exception as e:
+                logging.exception("delete_index: failed to set cancel flag for task %s: %s", task_id, e)
+                return False, "Failed to pause indexing task"
+            if not cancel_set:
+                logging.error("delete_index: Redis rejected cancel flag for task %s", task_id)
+                return False, "Failed to pause indexing task"
+
         friendly = _STRUCTURE_INDEX_TYPE_TO_KIND.get(index_type)
         resolved_kind = _resolve_dataset_structure_kind(friendly) if friendly else None
         conditions = [
@@ -1590,10 +1635,20 @@ def delete_index(dataset_id: str, tenant_id: str, index_type: str, wipe: bool = 
         for condition in conditions:
             if resolved_kind:
                 condition["compilation_template_kind_kwd"] = [resolved_kind]
+            lease.renew()
             settings.docStoreConn.delete(condition, search.index_name(kb.tenant_id), dataset_id)
-
-    KnowledgebaseService.update_by_id(kb.id, {task_id_field: "", task_finish_at_field: None})
-    return True, {}
+        if task_id:
+            lease.renew()
+            TaskService.delete_by_id(task_id)
+        lease.renew()
+        KnowledgebaseService.update_by_id(kb.id, {task_id_field: "", task_finish_at_field: None})
+        unpublish_structure_kind(dataset_id, lease, resolved_kind)
+        return True, {}
+    except StructureLeaseLost as e:
+        logging.error("delete_index: %s; the wipe stopped before its next write dataset=%s", e, dataset_id)
+        return False, "Lost the dataset structure lease during the wipe; run it again."
+    finally:
+        lease.release()
 
 
 def rename_tag(dataset_id: str, tenant_id: str, from_tag: str, to_tag: str):
@@ -2490,7 +2545,7 @@ async def get_dataset_structure(dataset_id: str, tenant_id: str, kind: str, keyw
 
     ``kind`` is one of ``graph`` / ``mindmap`` / ``timeline`` /
     ``session_essence`` / ``session_graph``. The ``knowledge_graph_kwd="dataset_graph"``
-    blob rows (one per template, written by ``rebuild_dataset_structure_graph_json``)
+    blob rows (one per template, written by the retired W4 rebuild; legacy since invariant 230)
     are used only to DISCOVER the requested kind's template buckets; each bucket's
     entities/relations are then fetched from the raw KB-wide ``entity`` / ``relation``
     rows with subgraph sampling — identical to the per-document endpoint but scoped
@@ -2766,7 +2821,7 @@ async def get_dataset_structure(dataset_id: str, tenant_id: str, kind: str, keyw
 
     # Legacy template-less dataset_graph rows have no template id to scope raw
     # rows by, so fall back to their blob content directly (no sampling). Rare —
-    # rebuild_dataset_structure_graph_json always stamps a template id.
+    # the retired W4 rebuild always stamped a template id, and W5 writes no blob (invariant 230).
     if has_templateless:
         try:
             res_l = await thread_pool_exec(
@@ -3868,15 +3923,25 @@ async def delete_skill(dataset_id: str, tenant_id: str, skill_kwd: str):
             fm = settings.docStoreConn.get_fields(res, _NODE_SELECT)
         except Exception:
             logging.exception("delete_skill: read parent failed kb=%s parent=%s", dataset_id, parent_kwd)
+            return False, "Failed to update parent skill."
+        # Invariant 213: every rewrite below checks the store's answer. The subtree delete stays
+        # first: a failed rewrite leaves the node in skill_all, so a retry finds it and converges.
+        if not fm:
+            # No parent row to update (it is listed in skill_all only); failing here would make
+            # the node undeletable, so only the tree rewrite below remains.
+            logging.warning("delete_skill: parent row missing kb=%s parent=%s", dataset_id, parent_kwd)
         else:
-            if fm:
-                _, parent_row = next(iter(fm.items()))
-                children = [c for c in _parse_list_field(parent_row.get("children_kwd", [])) if c != skill_kwd]
-                parent_row["children_kwd"] = children
-                try:
-                    settings.docStoreConn.insert([parent_row], index_nm, dataset_id)
-                except Exception:
-                    logging.exception("delete_skill: update parent children_kwd failed kb=%s parent=%s", dataset_id, parent_kwd)
+            _, parent_row = next(iter(fm.items()))
+            children = [c for c in _parse_list_field(parent_row.get("children_kwd", [])) if c != skill_kwd]
+            parent_row["children_kwd"] = children
+            try:
+                errors = settings.docStoreConn.insert([parent_row], index_nm, dataset_id)
+            except Exception:
+                logging.exception("delete_skill: update parent children_kwd failed kb=%s parent=%s", dataset_id, parent_kwd)
+                return False, "Failed to update parent skill."
+            if errors:
+                logging.error("delete_skill: store refused the parent rewrite kb=%s parent=%s: %s", dataset_id, parent_kwd, errors[:3])
+                return False, "Failed to update parent skill."
 
     # ------------------------------------------------------------------
     # 5. Prune and rewrite skill_all tree
@@ -3885,9 +3950,12 @@ async def delete_skill(dataset_id: str, tenant_id: str, skill_kwd: str):
         deleted_set = set(all_kwds)
         pruned_tree = _prune_skill_tree(tree, deleted_set)
         skill_all_row["skill_with_weight"] = json.dumps(pruned_tree, ensure_ascii=False, indent=2)
-        settings.docStoreConn.insert([skill_all_row], index_nm, dataset_id)
+        errors = settings.docStoreConn.insert([skill_all_row], index_nm, dataset_id)
     except Exception:
         logging.exception("delete_skill: rewrite skill_all failed kb=%s skill=%s", dataset_id, skill_kwd)
+        return False, "Failed to update skill tree."
+    if errors:
+        logging.error("delete_skill: store refused the skill_all rewrite kb=%s skill=%s: %s", dataset_id, skill_kwd, errors[:3])
         return False, "Failed to update skill tree."
 
     return True, {"deleted": int(deleted or 0)}
@@ -5079,6 +5147,8 @@ _WIKI_COMPILE_KWDS = (
     "wiki_entity",
     "wiki_relation",
     "wiki_page_graph",
+    # Invariant 228: stored on Qdrant now, so clearing the wiki must remove them too.
+    "wiki_refine_failure",
 )
 
 # Tunables for the incremental graph loader. See ``get_wiki_graph``.

@@ -30,7 +30,9 @@ import pytest
 import test_qdrant_conn as harness
 
 TEXT_FIELDS = {"kb_id": "keyword", "doc_id": "keyword", "available_int": "integer", "artifact_group_kind": "keyword",
-               "navigation_kind_kwd": "keyword", "compile_kwd": "keyword", "knowledge_graph_kwd": "keyword"}
+               "navigation_kind_kwd": "keyword", "compile_kwd": "keyword", "knowledge_graph_kwd": "keyword",
+               # RC-40: the owner fields the failed-parse cleanup filters on.
+               "source_doc_ids": "keyword", "source_id": "keyword", "doc_ids_kwd": "keyword"}
 # Review r1 #1: the vision leg filters on kb_id too (the legacy tenant-wide vision collection holds several datasets).
 VISION_FIELDS = {"kb_id": "keyword", "doc_id": "keyword", "available_int": "integer", "artifact_group_kind": "keyword",
                  "navigation_kind_kwd": "keyword", "vision_context_only_b": "bool"}

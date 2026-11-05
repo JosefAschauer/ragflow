@@ -19,7 +19,6 @@ import logging
 from functools import partial
 from io import BytesIO
 
-import numpy as np
 from PIL import Image
 
 
@@ -82,25 +81,6 @@ async def image2id(
                 converted = img.convert("RGB")
                 owned_images.append(converted)
                 img = converted
-            elif img.mode in ("LA", "PA"):
-                # Composited onto white so dark line art on transparency stays visible.
-                rgba = img.convert("RGBA")
-                converted = Image.new("RGB", rgba.size, (255, 255, 255))
-                converted.paste(rgba, mask=rgba.getchannel("A"))
-                owned_images.extend((rgba, converted))
-                img = converted
-            elif img.mode.startswith("I;16") or img.mode in ("I", "F"):
-                # 16-bit samples scale to 8 bits; I and F have no fixed depth, so
-                # their value range is stretched to 8 bits.
-                values = np.asarray(img, dtype=np.float64)
-                if img.mode.startswith("I;16"):
-                    values = values / 257
-                else:
-                    low, high = (values.min(), values.max()) if values.size else (0, 0)
-                    values = (values - low) * (255 / (high - low)) if high > low else values * 0
-                converted = Image.fromarray(np.rint(values).clip(0, 255).astype(np.uint8))
-                owned_images.append(converted)
-                img = converted
 
             # Our guard, kept on upstream's cleaner encode path: a 0x0 image
             # saves as a corrupt JPEG that fails downstream with no useful error.
@@ -108,17 +88,9 @@ async def image2id(
                 logging.warning("Skipping empty image (0x0)")
                 return None
 
-            try:
-                with BytesIO() as buf:
-                    img.save(buf, format="JPEG")
-                    return buf.getvalue()
-            except (OSError, ValueError) as e:
-                logging.warning(f"Saving image as {img.mode} failed ({e}); retrying as RGB")
-                converted = img.convert("RGB")
-                owned_images.append(converted)
-                with BytesIO() as buf:
-                    converted.save(buf, format="JPEG")
-                    return buf.getvalue()
+            with BytesIO() as buf:
+                img.save(buf, format="JPEG")
+                return buf.getvalue()
         except (OSError, ValueError) as e:
             logging.warning(f"Saving image exception: {e}")
             return None

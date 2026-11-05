@@ -17,6 +17,7 @@ import unicodedata
 from typing import Any
 
 from common.doc_store.doc_store_base import SparseVector
+from rag.utils.vectorless_rows import is_vectorless_bookkeeping_row
 
 TEXT_LEXICAL_VECTOR_NAME = "text_lexical"
 TEXT_LEXICAL_GENERATION_FIELD = "text_lexical_generation_kwd"
@@ -108,6 +109,10 @@ class TextLexicalEncoder:
 
 
 def build_text_lexical_vector(payload: dict) -> SparseVector:
+    # Invariant 228: a closed-set vector-less row is never read through this vector, and Qdrant's IDF statistics
+    # cover every point of the collection, so its text would shift the scores of real chunks.
+    if is_vectorless_bookkeeping_row(payload):
+        return SparseVector(indices=[], values=[])
     return TextLexicalEncoder.encode_document(payload)
 
 

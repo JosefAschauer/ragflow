@@ -44,6 +44,7 @@ from urllib.parse import urlsplit
 from common.misc_utils import thread_pool_exec
 from common.token_utils import num_tokens_from_string
 from rag.prompts.generator import gen_json, message_fit_in
+from rag.utils.doc_store_replace import replace_rows
 
 import xxhash as _xxhash
 
@@ -821,7 +822,10 @@ async def _wiki_persist_extracts(
     if not docs:
         return
     try:
-        await thread_pool_exec(settings.docStoreConn.insert, docs, index, kb_id)
+        errors = await thread_pool_exec(settings.docStoreConn.insert, docs, index, kb_id)
+        if errors:
+            # Invariant 228: a refused write is handled like an exception here.
+            raise RuntimeError(f"store refused {len(errors)} of {len(docs)} rows: {list(errors)[:3]}")
     except Exception:
         logging.exception("wiki_map: failed to persist %d resume docs", len(docs))
 
@@ -1709,7 +1713,6 @@ async def _wiki_persist_reduce(
     ``source_doc_ids`` is the set of documents that fed this reduction, used
     for delete-time reference counting.
     """
-    from common import settings
     from rag.nlp import search as _rag_search
 
     index = _rag_search.index_name(tenant_id)
@@ -1728,17 +1731,8 @@ async def _wiki_persist_reduce(
         "available_int": 0,
     }
     try:
-        # Best-effort delete then insert so re-runs replace cleanly.
-        try:
-            await thread_pool_exec(
-                settings.docStoreConn.delete,
-                {"compile_kwd": WIKI_REDUCE_COMPILE_KWD},
-                index,
-                kb_id,
-            )
-        except Exception:
-            logging.debug("wiki_reduce: prior result delete failed; will overwrite by id")
-        await thread_pool_exec(settings.docStoreConn.insert, [doc], index, kb_id)
+        # Invariant 228: insert first, then sweep, so a refused write keeps the previous result.
+        await replace_rows({"compile_kwd": WIKI_REDUCE_COMPILE_KWD}, [doc], ("compile_kwd",), index, kb_id, "wiki_reduce")
     except Exception:
         logging.exception("wiki_reduce: failed to persist result row")
 
@@ -2618,7 +2612,6 @@ async def _wiki_persist_plan(
     ``source_doc_ids`` is the set of documents that fed this plan, used for
     delete-time reference counting.
     """
-    from common import settings
     from rag.nlp import search as _rag_search
 
     index = _rag_search.index_name(tenant_id)
@@ -2636,16 +2629,8 @@ async def _wiki_persist_plan(
         "available_int": 0,
     }
     try:
-        try:
-            await thread_pool_exec(
-                settings.docStoreConn.delete,
-                {"compile_kwd": WIKI_PLAN_COMPILE_KWD},
-                index,
-                kb_id,
-            )
-        except Exception:
-            logging.debug("wiki_plan: prior plan delete failed; relying on id-based upsert")
-        await thread_pool_exec(settings.docStoreConn.insert, [doc], index, kb_id)
+        # Invariant 228: insert first, then sweep, so a refused write keeps the previous plan.
+        await replace_rows({"compile_kwd": WIKI_PLAN_COMPILE_KWD}, [doc], ("compile_kwd",), index, kb_id, "wiki_plan")
     except Exception:
         logging.exception("wiki_plan: failed to persist plan row")
 
@@ -3749,17 +3734,13 @@ async def _wiki_persist_draft(
         except Exception:
             logging.exception("wiki_refine: draft embedding failed slug=%s; row stays non-searchable", slug)
 
+    # Invariant 213: no delete first. The id is deterministic per (kb, slug), so the insert
+    # replaces the previous draft; a refused insert (the store answers an error list, e.g. a
+    # vector-less draft on Qdrant) keeps it instead of losing it.
     try:
-        try:
-            await thread_pool_exec(
-                settings.docStoreConn.delete,
-                {"compile_kwd": WIKI_DRAFT_COMPILE_KWD, "wiki_slug_kwd": slug},
-                index,
-                kb_id,
-            )
-        except Exception:
-            logging.debug("wiki_refine: prior draft delete failed; relying on id upsert")
-        await thread_pool_exec(settings.docStoreConn.insert, [row], index, kb_id)
+        errors = await thread_pool_exec(settings.docStoreConn.insert, [row], index, kb_id)
+        if errors:
+            raise RuntimeError(f"store refused the draft: {errors[0]}")
     except Exception:
         logging.exception("wiki_refine: failed to persist draft slug=%s", slug)
 

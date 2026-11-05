@@ -22,6 +22,12 @@ from common import settings
 
 
 def store_chunk_image(bucket, name, image_binary):
+    """Store ``image_binary`` as the chunk's image, stacked below an existing one.
+
+    Returns the object it replaced: its bytes, or None when the key held none. A caller whose index write then fails
+    puts that back (RC-34). An existing object that cannot be read fails the store before any write, so a restore
+    never removes an image that existed.
+    """
     if settings.STORAGE_IMPL.obj_exist(bucket, name):
         old_binary = settings.STORAGE_IMPL.get(bucket, name)
         old_img = Image.open(BytesIO(old_binary))
@@ -36,5 +42,6 @@ def store_chunk_image(bucket, name, image_binary):
         buf = BytesIO()
         combined.save(buf, format="JPEG")
         settings.STORAGE_IMPL.put(bucket, name, buf.getvalue())
-    else:
-        settings.STORAGE_IMPL.put(bucket, name, image_binary)
+        return old_binary
+    settings.STORAGE_IMPL.put(bucket, name, image_binary)
+    return None

@@ -23,6 +23,8 @@ for handling document processing tasks with refactored, testable methods.
 import asyncio
 import logging
 import json
+import time
+import uuid
 
 # Wiki / artifact compilation pipeline lives in
 # ``rag.svr.task_executor_refactor.dataset_wiki_generator`` — see the
@@ -47,7 +49,7 @@ from api.db.joint_services.tenant_model_service import (
 )
 from api.db.services.llm_service import LLMBundle
 from api.db.services.task_service import GRAPH_RAPTOR_FAKE_DOC_ID, abort_doc_chunking_counter, is_document_ingestion_task
-from common.constants import ARTIFACT_ENRICHMENT_TASK_TYPE, LLMType, TaskStatus
+from common.constants import ARTIFACT_ENRICHMENT_PROGRESS_INTERVAL_S, ARTIFACT_ENRICHMENT_TASK_TYPE, LLMType, TaskStatus
 from common.exceptions import TaskCanceledException
 from common.connection_utils import timeout
 from common.misc_utils import thread_pool_exec
@@ -127,6 +129,27 @@ def _parser_config_compilation_template_ids(parser_config, tenant_id: str) -> li
 
 class _EnrichmentLeaseLost(Exception):
     """This enrichment run no longer owns its document's single-flight lock (invariant 156d)."""
+
+
+def _enrichment_lease_holder(lock_key: str) -> str:
+    """What is known about the lease a failed acquire met (invariant 215, RC-44): its value names
+    the holding task (``<task id>:<uuid>``; scripts hold a bare uuid) and its TTL says when it
+    lapses. A run that died (e.g. a restart) leaves the lease until then; nothing here takes it over."""
+    from rag.utils.redis_conn import REDIS_CONN
+
+    try:
+        # The raw client: RedisDB.get swallows errors into None, which would read as "just ended".
+        holder = REDIS_CONN.REDIS.get(lock_key)
+        ttl_ms = REDIS_CONN.REDIS.pttl(lock_key) if holder is not None else -2
+    except Exception:
+        logging.warning("artifact_enrichment: reading the lease holder of %s failed", lock_key, exc_info=True)
+        return "the document lease is held (holder unknown)"
+    if holder is None:
+        return "the document lease was held by a run that has just ended"
+    if isinstance(holder, bytes):
+        holder = holder.decode("utf-8", "replace")
+    expires = f"expires in {ttl_ms // 1000} s" if ttl_ms and ttl_ms > 0 else "no expiry set"
+    return f"the document lease is held by {holder} ({expires}): a live run, or one that died (e.g. a restart)"
 
 
 class TaskHandler:
@@ -704,9 +727,11 @@ class TaskHandler:
         # parse-generation check below makes a lease EXPIRY safe without a renewer — a
         # same-parse concurrent run has an identical keep set (idempotent GC), and a
         # different-parse (reparse) run is caught by the token re-check before GC/stamp.
-        lock = RedisDistributedLock(artifact_enrichment_lock_key(ctx.kb_id, ctx.doc_id), timeout=1800, blocking_timeout=0)
+        # The lease value names the task but stays unique per execution (invariant 215, RC-44): a
+        # duplicate delivery of one task id must never share a live run's token.
+        lock = RedisDistributedLock(artifact_enrichment_lock_key(ctx.kb_id, ctx.doc_id), lock_value=f"{ctx.id}:{uuid.uuid4().hex}", timeout=1800, blocking_timeout=0)
         if not lock.acquire():
-            ctx.progress_cb(prog=-1, msg="Artifact enrichment: another run holds this doc; skipping (the in-flight run stamps the version).")
+            ctx.progress_cb(prog=-1, msg=f"Artifact enrichment: {_enrichment_lease_holder(lock.lock_key)}; skipping. The settle sweep retries; a retry proceeds once the lease expires.")
             return
         try:
             # Re-check under the lock: a reparse may have flipped run→RUNNING (and cleared
@@ -718,6 +743,14 @@ class TaskHandler:
                 ctx.progress_cb(prog=-1, msg="Artifact enrichment: document no longer DONE under lock (reparsed/removed); skipping stale stamp.")
                 return
             parse_generation = getattr(doc, "process_begin_at", None)
+            # RC-43 (invariant 215): stage progress below 1.0, and an in-stage heartbeat from
+            # cancel_check at most once per ARTIFACT_ENRICHMENT_PROGRESS_INTERVAL_S. A report resets
+            # the unit count and the clock; stage None (the GC/stamp boundary checks) reports nothing.
+            stage = {"name": None, "prog": 0.0, "units": 0, "at": time.monotonic()}
+
+            def report_stage(name, prog, msg):
+                ctx.progress_cb(prog=prog, msg=f"Artifact enrichment: {msg}")
+                stage.update(name=name, prog=prog, units=0, at=time.monotonic())
 
             def cancel_check():
                 # Checked once per unit of work in every long stage (VLM call, GROUP write,
@@ -731,6 +764,12 @@ class TaskHandler:
                 # groups. A lost lease stops this run before it writes anything else (inv-156d).
                 if not lock.renew():
                     raise _EnrichmentLeaseLost()
+                if stage["name"] is None:
+                    return
+                stage["units"] += 1
+                if time.monotonic() - stage["at"] >= ARTIFACT_ENRICHMENT_PROGRESS_INTERVAL_S:
+                    ctx.progress_cb(prog=stage["prog"], msg=f"Artifact enrichment: {stage['name']}: {stage['units']} started")
+                    stage["at"] = time.monotonic()
             # §3b discovery: load the tier0 chunks in reading order. A transient store error
             # PROPAGATES (task retries, no stamp); an empty list means the doc is legitimately
             # ungrouped.
@@ -742,6 +781,7 @@ class TaskHandler:
             )
             # §3b predicate: pure discovery → group list + per-chunk state.
             groups, _states = discover_artifact_groups(ordered_chunks, ctx.doc_id)
+            report_stage(None, 0.10, f"{len(groups)} groups found in {len(ordered_chunks)} chunks.")
 
             # §3c residual-VLM lane (P2, RFC §3c): when a dedicated adjudicator model is picked
             # (`artifact_enrichment_vlm_model`) AND enrichment is enabled for the doc, ask it about
@@ -765,6 +805,7 @@ class TaskHandler:
                 try:
                     grouped_ids = {mid for g in groups for mid in g["member_ids"]}
                     candidates = discover_abstain_candidates(ordered_chunks, ctx.doc_id, grouped_ids)
+                    report_stage("VLM adjudication", 0.20, f"VLM adjudication of {len(candidates)} candidates.")
                     merges = await adjudicate_abstain_candidates(
                         candidates=candidates, tenant_id=ctx.tenant_id, kb_id=ctx.kb_id,
                         model_id=vlm_model, language=ctx.language, doc_id=ctx.doc_id, cancel_check=cancel_check,
@@ -791,6 +832,7 @@ class TaskHandler:
             vision_written = 0
             vision_off = not is_vision_enabled_for_doc(ctx.parser_config, ctx.kb_parser_config)
             if groups:
+                report_stage("GROUP writing", 0.60, f"writing {len(groups)} groups.")
                 chunk_by_id = {str(c.get("id")): c for c in ordered_chunks}
                 if vision_off:
                     bound = await self._bind_embedding_model()
@@ -835,6 +877,7 @@ class TaskHandler:
                     or getattr(doc2, "process_begin_at", None) != parse_generation:
                 ctx.progress_cb(prog=-1, msg="Artifact enrichment: doc reparsed during the run; abandoning before GC/stamp (settle re-queues).")
                 return
+            stage["name"] = None  # boundary checks below are not units of a stage
             cancel_check()  # a cancel or a lost lease during the last write must stop BEFORE the GC
             # RFC §5e Remint GC: artifact_group_id is a hash of ordered members, so a
             # membership change mints a new GROUP and orphans the old one. Drop every stale
@@ -865,6 +908,7 @@ class TaskHandler:
             hp_enabled = is_artifact_heading_prefix_enabled_for_doc(ctx.parser_config, ctx.kb_parser_config)
             hp_has_markers = any(str(c.get("heading_prefix_kwd") or "") for c in ordered_chunks)
             if ordered_chunks and (hp_enabled or hp_has_markers):
+                report_stage("heading re-embed", 0.90, "heading-prefix re-embed.")
                 bound = await self._bind_embedding_model()
                 hp_embedding_model, _hp_vector_size = bound
                 with hp_embedding_model:
@@ -887,6 +931,7 @@ class TaskHandler:
                     or getattr(doc3, "process_begin_at", None) != parse_generation:
                 ctx.progress_cb(prog=-1, msg="Artifact enrichment: doc reparsed during GC/re-embed; abandoning before stamp (the new parse enriches).")
                 return
+            stage["name"] = None
             cancel_check()  # ... and before the stamp
             # Stamp the VERSION SSoT (expected_artifact_enrichment_version): the plain analysis
             # version when the residual VLM lane is off, or the VLM-scoped version (analysis + VLM
@@ -1034,12 +1079,12 @@ class TaskHandler:
         # before post-processing). Text-only docs (EPUB et al.) skip naturally
         # via _supports_vision_sidecar_indexing.
         from rag.svr.task_executor import (
+            _supports_vision_sidecar_indexing,
             _effective_vision_parser_config,
             run_vision_sidecar,
-            vision_sidecar_required,
         )
         vision_enabled = is_vision_enabled(_effective_vision_parser_config(ctx.raw_task))
-        vision_required = vision_sidecar_required(ctx.raw_task)
+        vision_required = vision_enabled and _supports_vision_sidecar_indexing(ctx.raw_task)
         if vision_enabled and not vision_required:
             logging.info(
                 "Vision sidecar not supported for %s; indexing text-only.",

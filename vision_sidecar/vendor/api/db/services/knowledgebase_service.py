@@ -13,6 +13,8 @@
 #  See the License for the specific language governing permissions and
 #  limitations under the License.
 #
+import json
+import logging
 from datetime import datetime
 
 from peewee import JOIN, fn
@@ -113,6 +115,33 @@ class KnowledgebaseService(CommonService):
     """
 
     model = Knowledgebase
+
+    @classmethod
+    @DB.connection_context()
+    def get_structure_published(cls, kb_id: str) -> list[dict]:
+        """The published dataset structure pairs of ``kb_id`` (invariant 230), read fresh from the KB row.
+
+        Each entry is ``{"template_id", "compile_kwd", "kind"}``. A missing KB or an unset column reads as ``[]``; a
+        database error raises."""
+        row = cls.model.select(cls.model.structure_published).where(cls.model.id == kb_id).first()
+        raw = row.structure_published if row else None
+        if not raw:
+            return []
+        try:
+            entries = json.loads(raw)
+        except (TypeError, ValueError):
+            logging.warning("structure_published of kb=%s is not JSON; reading it as empty", kb_id)
+            return []
+        if not isinstance(entries, list):
+            return []
+        return [e for e in entries if isinstance(e, dict) and e.get("template_id") and e.get("compile_kwd")]
+
+    @classmethod
+    @DB.connection_context()
+    def set_structure_published(cls, kb_id: str, entries: list[dict]) -> None:
+        """Replace the published dataset structure pairs of ``kb_id``. Callers hold the KB structure lease
+        (invariant 230)."""
+        cls.model.update(structure_published=json.dumps(entries, ensure_ascii=False)).where(cls.model.id == kb_id).execute()
 
     @classmethod
     def _visibility_and_status_filter(cls, joined_tenant_ids, user_id):

@@ -27,6 +27,7 @@ This module orchestrates the chunk building pipeline by delegating to:
 import asyncio
 import copy
 import logging
+import re
 from datetime import datetime
 from functools import partial
 from timeit import default_timer as timer
@@ -44,7 +45,8 @@ from rag.nlp import search, DEFAULT_DELIMITER
 from rag.svr.task_executor_refactor.constants import GRAPH_RAPTOR_FAKE_DOC_ID
 from rag.svr.task_executor_refactor.task_context import TaskContext
 from rag.utils.base64_image import image2id, img_id_exists
-from rag.utils.chunk_identity import mother_chunk_id, parse_chunk_id
+from rag.svr.task_executor_refactor.embedding_utils import MOTHER_VECTOR_FIELD, chunk_mother_text
+from rag.utils.chunk_identity import MOTHER_KIND, MOTHER_KIND_FIELD, mother_chunk_id, parse_chunk_id
 
 # Re-export for backward compatibility
 from rag.svr.task_executor_refactor.chunk_builder import (
@@ -374,36 +376,43 @@ class ChunkService:
         """Create mother chunks from summary fields.
 
         Mother chunks are summary/abstract chunks that are stored separately.
+
+        Invariant 227 (RC-11): a mother takes its dense vector from the first of its children that carries one under
+        ``MOTHER_VECTOR_FIELD`` (set by the embed sites), and ``MOTHER_KIND_FIELD`` so availability writers leave it
+        unavailable. The transient key is popped from every chunk here, so no store sees it. A mother no child
+        carries a vector for is written without one (Qdrant refuses it; invariant 198 fails the task).
+        Shared by both executors.
         """
-        mothers = []
-        mother_ids = set()
+        mothers = {}
 
         for ck in chunks:
-            mom = ck.get("mom") or ck.get("mom_with_weight") or ""
+            mother_vector = ck.pop(MOTHER_VECTOR_FIELD, None)
+            mom = chunk_mother_text(ck)
             if not mom:
                 continue
 
             mom_id = mother_chunk_id(mom, ck["doc_id"])
             ck["mom_id"] = mom_id
 
-            if mom_id in mother_ids:
-                continue
+            mom_ck = mothers.get(mom_id)
+            if mom_ck is None:
+                mom_ck = copy.deepcopy(ck)
+                mom_ck["id"] = mom_id
+                mom_ck["content_with_weight"] = mom
+                mom_ck["available_int"] = 0
 
-            mother_ids.add(mom_id)
-            mom_ck = copy.deepcopy(ck)
-            mom_ck["id"] = mom_id
-            mom_ck["content_with_weight"] = mom
-            mom_ck["available_int"] = 0
+                # Keep only essential fields
+                allowed_fields = ["id", "content_with_weight", "doc_id", "docnm_kwd", "kb_id", "available_int", "position_int", "create_timestamp_flt", "page_num_int", "top_int"]
+                for fld in list(mom_ck.keys()):
+                    if fld not in allowed_fields:
+                        del mom_ck[fld]
+                mom_ck[MOTHER_KIND_FIELD] = MOTHER_KIND
+                mothers[mom_id] = mom_ck
 
-            # Keep only essential fields
-            allowed_fields = ["id", "content_with_weight", "doc_id", "docnm_kwd", "kb_id", "available_int", "position_int", "create_timestamp_flt", "page_num_int", "top_int"]
-            for fld in list(mom_ck.keys()):
-                if fld not in allowed_fields:
-                    del mom_ck[fld]
+            if mother_vector is not None and not any(re.fullmatch(r"q_\d+_vec", str(k)) for k in mom_ck):
+                mom_ck["q_%d_vec" % len(mother_vector)] = mother_vector
 
-            mothers.append(mom_ck)
-
-        return mothers
+        return list(mothers.values())
 
     async def _insert_mother_chunks(
         self,

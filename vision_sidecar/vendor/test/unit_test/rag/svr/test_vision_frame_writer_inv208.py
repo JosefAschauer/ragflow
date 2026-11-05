@@ -58,7 +58,13 @@ def _render_in_process(binary, from_page, to_page, dpi, *, sideways_dpi=None, wi
     return (pages, attempted, failures, geometry) if with_geometry else (pages, attempted, failures)
 
 
-async def _build(monkeypatch, binary, *, layout="DeepDOC", block=_BLOCK):
+def _task(*, layout="DeepDOC", config=None) -> dict:
+    return {"id": "task", "doc_id": "doc", "kb_id": "kb", "tenant_id": "tenant", "name": "source.pdf",
+            "type": task_executor.FileType.PDF.value,
+            "parser_config": {"vision_search_stages": 2, "layout_recognize": layout, **(config or {})}}
+
+
+async def _build(monkeypatch, binary, *, layout="DeepDOC", block=_BLOCK, config=None):
     stored = {}
     sideways_dpis = []
 
@@ -89,9 +95,7 @@ async def _build(monkeypatch, binary, *, layout="DeepDOC", block=_BLOCK):
              "position_int": [list(block)],
              "source_blocks_json": json.dumps([{"id": "fig", "layout": "figure", "text": "Figure OCR",
                                                 "positions": [list(block)]}])}
-    task = {"id": "task", "doc_id": "doc", "kb_id": "kb", "tenant_id": "tenant", "name": "source.pdf",
-            "type": task_executor.FileType.PDF.value,
-            "parser_config": {"vision_search_stages": 2, "layout_recognize": layout}}
+    task = _task(layout=layout, config=config)
     model = types.SimpleNamespace(pool_multivector_toolkit=lambda vector, **_: np.mean(vector, axis=0))
     points = await task_executor.build_vision_points(task, binary, [chunk], model, None)
     by_region = {point.get(task_executor.VISION_REGION_CHUNK_ID_FIELD): point for point in points}

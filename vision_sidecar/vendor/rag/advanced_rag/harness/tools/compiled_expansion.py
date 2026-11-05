@@ -175,6 +175,8 @@ async def _search_compiled_rows(
         "from_entity_kwd",
         "to_entity_kwd",
         "name_kwd",
+        # Invariant 230: a dataset row's chunks load through the KB, not through its ``doc_id`` (= the KB id).
+        "scope_kwd",
     ]
     exprs = []
     if text:
@@ -249,6 +251,254 @@ async def _load_chunks_for_doc(tools, doc_id: str, chunk_ids: list[str]) -> list
         return []
 
 
+async def _load_chunks_for_kb(kb_id: str, tenant_id: str, chunk_ids: list[str]) -> list[dict]:
+    """Load chunks by id within one KB (invariant 230): the source chunks of dataset-scope rows, whose ``doc_id`` is
+    the KB id. The KB is the one ``_expand_compiled_strategy`` runs for, already authorized by ``_kg_scopes``. The
+    chunks keep their real ``doc_id``."""
+    if not chunk_ids:
+        return []
+    from common import settings
+    from common.doc_store.doc_store_base import OrderByExpr
+    from common.misc_utils import thread_pool_exec
+    from rag.nlp import search
+
+    fields = ["content_with_weight", "docnm_kwd", "doc_id", "id"]
+    try:
+        res = await thread_pool_exec(
+            settings.docStoreConn.search,
+            fields,
+            [],
+            {"id": list(chunk_ids)},
+            [],
+            OrderByExpr(),
+            0,
+            len(chunk_ids),
+            search.index_name(tenant_id),
+            [kb_id],
+        )
+        rows = settings.docStoreConn.get_fields(res, fields)
+        if not rows:
+            return []
+        return [{**v, "chunk_id": k} for k, v in rows.items()]
+    except Exception:
+        _LOG.exception("[Compiled expand] failed to load dataset-row chunks for kb_id=%s", kb_id)
+        return []
+
+
+_DATASET_SCOPE = "dataset"
+
+
+async def _published_template_ids(kb_id: str) -> list[str]:
+    """The template ids whose dataset rows the KB publishes, read fresh from MySQL (invariant 230): a tools instance
+    outlives the build or wipe that changed them. A failed read falls back to document rows only."""
+    from api.db.services.knowledgebase_service import KnowledgebaseService
+    from common.misc_utils import thread_pool_exec
+
+    try:
+        entries = await thread_pool_exec(KnowledgebaseService.get_structure_published, kb_id)
+    except Exception:
+        _LOG.exception("[Compiled expand] failed to read the published structure set of kb=%s; using document rows", kb_id)
+        return []
+    return sorted({str(e["template_id"]) for e in entries})
+
+
+def _kb_wide_partitions(published: list[str]) -> list[tuple[str, dict]]:
+    """The scope conditions of a KB-wide expansion, dataset partition first (invariant 230).
+
+    No published template: document rows only. Otherwise the dataset rows of the published templates, and the
+    document rows of every other template. Each must_not key rejects on its own match, so a template's rows come
+    from exactly one scope."""
+    if not published:
+        return [("doc", {"must_not": {"scope_kwd": [_DATASET_SCOPE]}})]
+    return [
+        (_DATASET_SCOPE, {"scope_kwd": [_DATASET_SCOPE], "compilation_template_ids": list(published)}),
+        ("doc", {"must_not": {"scope_kwd": [_DATASET_SCOPE], "compilation_template_ids": list(published)}}),
+    ]
+
+
+async def _neighbour_rows(
+    tools,
+    kb_id: str,
+    tenant_id: str,
+    doc_ids: list[str] | None,
+    query: str,
+    *,
+    compile_kwd: str | None,
+    template_kind: str | None,
+    scope: dict | None = None,
+) -> dict:
+    """Stages 1-4 of the 1-hop expansion in one scope: seed entities, forward and backward relations, neighbour
+    entities. Returns the neighbour entity rows in rank order."""
+    import json
+
+    scope = scope or {}
+
+    # -- 1. Seed entities --
+    seed_rows = await _search_compiled_rows(
+        tools,
+        kb_id,
+        tenant_id,
+        doc_ids,
+        "entity",
+        text=query,
+        top_n=5,
+        compile_kwd=compile_kwd,
+        template_kind=template_kind,
+        extra=dict(scope) if scope else None,
+    )
+    if not seed_rows:
+        return {}
+
+    seed_names: set[str] = set()
+    for r in seed_rows.values():
+        try:
+            payload = json.loads(r.get("content_with_weight") or "{}")
+        except Exception:
+            continue
+        name = (payload.get("name") or payload.get("title") or "").strip()
+        if name:
+            seed_names.add(name)
+    if not seed_names:
+        return {}
+
+    # -- 2. Adjacent relations (outgoing + incoming) --
+    # Provide both original and lowercased names — dataset_structure_merger
+    # lowercases merged-row endpoints while per-doc rows keep original case.
+    seed_list = sorted({n.lower() for n in seed_names} | seed_names)
+    fwd = await _search_compiled_rows(
+        tools,
+        kb_id,
+        tenant_id,
+        doc_ids,
+        "relation",
+        top_n=50,
+        compile_kwd=compile_kwd,
+        template_kind=template_kind,
+        extra={**scope, "from_entity_kwd": seed_list},
+    )
+    bwd = await _search_compiled_rows(
+        tools,
+        kb_id,
+        tenant_id,
+        doc_ids,
+        "relation",
+        top_n=50,
+        compile_kwd=compile_kwd,
+        template_kind=template_kind,
+        extra={**scope, "to_entity_kwd": seed_list},
+    )
+    all_rels = {**fwd, **bwd}
+
+    # -- 3. Neighbour names (1-hop, exclude seeds) --
+    seed_lower = {n.lower() for n in seed_names}
+    neighbour_names: set[str] = set()
+    for r in all_rels.values():
+        frm = (r.get("from_entity_kwd") or "").strip()
+        frm_lower = frm.lower()
+        to = (r.get("to_entity_kwd") or "").strip()
+        to_lower = to.lower()
+        if frm_lower in seed_lower and to and to_lower not in seed_lower:
+            neighbour_names.add(to)
+        if to_lower in seed_lower and frm and frm_lower not in seed_lower:
+            neighbour_names.add(frm)
+    if not neighbour_names:
+        return {}
+
+    # -- 4. Neighbour entity source_chunk_ids --
+    # Provide both original and lowercased — same as seed_list above.
+    neigh_list = sorted({n.lower() for n in neighbour_names} | neighbour_names)
+    if len(neigh_list) > 100:
+        neigh_list = neigh_list[:100]  # reasonable cap for name_kwd search
+    return await _search_compiled_rows(
+        tools,
+        kb_id,
+        tenant_id,
+        doc_ids,
+        "entity",
+        top_n=len(neigh_list),
+        compile_kwd=compile_kwd,
+        template_kind=template_kind,
+        extra={**scope, "name_kwd": neigh_list},
+    )
+
+
+def _candidate_chunks(rows: dict) -> list[tuple[str, tuple[str, str]]]:
+    """One partition's ordered candidates: ``(chunk_id, loader key)`` in row rank order, then each row's
+    ``source_chunk_ids`` order, duplicates removed. A dataset row loads through the KB; a row without ``scope_kwd``
+    is a (legacy) document row."""
+    out: list[tuple[str, tuple[str, str]]] = []
+    seen: set[str] = set()
+    for r in rows.values():
+        if r.get("scope_kwd") == _DATASET_SCOPE:
+            key = (_DATASET_SCOPE, "")
+        else:
+            key = ("doc", r.get("doc_id") or "")
+        for cid in r.get("source_chunk_ids") or []:
+            if cid and cid not in seen:
+                seen.add(cid)
+                out.append((cid, key))
+    return out
+
+
+async def _interleave_chunks(
+    tools, kb_id: str, tenant_id: str, partitions: list[list[tuple[str, tuple[str, str]]]], seen_ids: set[str], max_chunks: int
+) -> list[dict]:
+    """Alternate EMITTED chunks between the partitions (invariant 230): on its turn a partition advances along its
+    own list, skipping ids already seen (including ids the other partition emitted) and ids its loader does not
+    return, until it emits one chunk or runs out. A partition that runs out stops taking turns. Loading is batched
+    per loader; every chunk id is loaded at most once."""
+    loaded: dict[str, dict | None] = {}
+    positions = [0] * len(partitions)
+
+    async def _load_ahead(items: list[tuple[str, tuple[str, str]]], start: int, budget: int) -> None:
+        batch: dict[tuple[str, str], list[str]] = {}
+        taken = 0
+        for cid, key in items[start:]:
+            if taken >= budget:
+                break
+            if cid in seen_ids or cid in loaded:
+                continue
+            batch.setdefault(key, []).append(cid)
+            taken += 1
+        for (kind, doc_id), cids in batch.items():
+            if kind == _DATASET_SCOPE:
+                chunks = await _load_chunks_for_kb(kb_id, tenant_id, cids)
+            else:
+                chunks = await _load_chunks_for_doc(tools, doc_id, cids)
+            by_id = {(c.get("chunk_id") or c.get("id")): c for c in chunks}
+            for cid in cids:
+                loaded[cid] = by_id.get(cid)
+
+    out: list[dict] = []
+    active = [i for i, items in enumerate(partitions) if items]
+    while active and len(out) < max_chunks:
+        still_active = []
+        for p in active:
+            if len(out) >= max_chunks:
+                still_active.append(p)
+                continue
+            items = partitions[p]
+            emitted = False
+            while positions[p] < len(items):
+                cid, _key = items[positions[p]]
+                if cid in seen_ids:
+                    positions[p] += 1
+                    continue
+                if cid not in loaded:
+                    await _load_ahead(items, positions[p], max_chunks - len(out))
+                positions[p] += 1
+                chunk = loaded.get(cid)
+                if chunk is not None:
+                    seen_ids.add(cid)
+                    out.append(chunk)
+                    emitted = True
+                    break
+            if emitted and positions[p] < len(items):
+                still_active.append(p)
+        active = still_active
+    return out
+
+
 async def _expand_compiled_strategy(
     tools,
     kb_id: str,
@@ -271,95 +521,24 @@ async def _expand_compiled_strategy(
 
     *compile_kwd* is used for structure graphs (e.g. "tree").
     *template_kind* is used for entity extraction rows (e.g. "knowledge_graph").
+
+    Invariant 230: a KB-wide query (no *doc_ids*) runs stages 1-4 once per scope partition (the dataset rows of the
+    KB's published templates, and the document rows of every other template) and alternates their emitted chunks.
+    A document query keeps one unpartitioned pass.
     """
-    import json
+    if not doc_ids:
+        published = await _published_template_ids(kb_id)
+        candidates = []
+        for _name, scope in _kb_wide_partitions(published):
+            rows = await _neighbour_rows(
+                tools, kb_id, tenant_id, doc_ids, query, compile_kwd=compile_kwd, template_kind=template_kind, scope=scope
+            )
+            candidates.append(_candidate_chunks(rows))
+        return await _interleave_chunks(tools, kb_id, tenant_id, candidates, seen_ids, max_chunks)
 
-    # -- 1. Seed entities --
-    seed_rows = await _search_compiled_rows(
-        tools,
-        kb_id,
-        tenant_id,
-        doc_ids,
-        "entity",
-        text=query,
-        top_n=5,
-        compile_kwd=compile_kwd,
-        template_kind=template_kind,
-    )
-    if not seed_rows:
+    neigh_rows = await _neighbour_rows(tools, kb_id, tenant_id, doc_ids, query, compile_kwd=compile_kwd, template_kind=template_kind)
+    if not neigh_rows:
         return []
-
-    seed_names: set[str] = set()
-    for r in seed_rows.values():
-        try:
-            payload = json.loads(r.get("content_with_weight") or "{}")
-        except Exception:
-            continue
-        name = (payload.get("name") or payload.get("title") or "").strip()
-        if name:
-            seed_names.add(name)
-    if not seed_names:
-        return []
-
-    # -- 2. Adjacent relations (outgoing + incoming) --
-    # Provide both original and lowercased names — dataset_structure_merger
-    # lowercases merged-row endpoints while per-doc rows keep original case.
-    seed_list = sorted({n.lower() for n in seed_names} | seed_names)
-    fwd = await _search_compiled_rows(
-        tools,
-        kb_id,
-        tenant_id,
-        doc_ids,
-        "relation",
-        top_n=50,
-        compile_kwd=compile_kwd,
-        template_kind=template_kind,
-        extra={"from_entity_kwd": seed_list},
-    )
-    bwd = await _search_compiled_rows(
-        tools,
-        kb_id,
-        tenant_id,
-        doc_ids,
-        "relation",
-        top_n=50,
-        compile_kwd=compile_kwd,
-        template_kind=template_kind,
-        extra={"to_entity_kwd": seed_list},
-    )
-    all_rels = {**fwd, **bwd}
-
-    # -- 3. Neighbour names (1-hop, exclude seeds) --
-    seed_lower = {n.lower() for n in seed_names}
-    neighbour_names: set[str] = set()
-    for r in all_rels.values():
-        frm = (r.get("from_entity_kwd") or "").strip()
-        frm_lower = frm.lower()
-        to = (r.get("to_entity_kwd") or "").strip()
-        to_lower = to.lower()
-        if frm_lower in seed_lower and to and to_lower not in seed_lower:
-            neighbour_names.add(to)
-        if to_lower in seed_lower and frm and frm_lower not in seed_lower:
-            neighbour_names.add(frm)
-    if not neighbour_names:
-        return []
-
-    # -- 4. Neighbour entity source_chunk_ids --
-    # Provide both original and lowercased — same as seed_list above.
-    neigh_list = sorted({n.lower() for n in neighbour_names} | neighbour_names)
-    if len(neigh_list) > 100:
-        neigh_list = neigh_list[:100]  # reasonable cap for name_kwd search
-    neigh_rows = await _search_compiled_rows(
-        tools,
-        kb_id,
-        tenant_id,
-        doc_ids,
-        "entity",
-        top_n=len(neigh_list),
-        compile_kwd=compile_kwd,
-        template_kind=template_kind,
-        extra={"name_kwd": neigh_list},
-    )
 
     # Group chunk IDs by doc
     by_doc: dict[str, set[str]] = {}

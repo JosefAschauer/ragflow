@@ -216,6 +216,19 @@ class RAGFlowMinio:
             return False
 
     @use_default_bucket
+    @use_prefix_path
+    def obj_missing(self, bucket, filename, tenant_id=None) -> bool:
+        """Whether the object is proven absent. ``obj_exist`` (and ``rm``) read a storage error as absence; a
+        deletion check must not, so any error other than not-found raises (fork: invariant 208 backfill B2 purge)."""
+        try:
+            self.conn.stat_object(bucket, filename)
+            return False
+        except S3Error as e:
+            if e.code in ["NoSuchKey", "NoSuchBucket", "ResourceNotFound"]:
+                return True
+            raise
+
+    @use_default_bucket
     def bucket_exists(self, bucket):
         try:
             if not self.conn.bucket_exists(bucket):

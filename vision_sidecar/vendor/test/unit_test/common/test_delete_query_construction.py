@@ -142,24 +142,25 @@ class TestDeleteQueryConstruction:
         assert len(ids_filter) == 1
         assert ids_filter[0]["ids"]["values"] == ["single_chunk"]
 
-    def test_delete_empty_chunk_ids_uses_other_conditions(self):
+    def test_delete_empty_chunk_ids_deletes_nothing(self):
         """
-        When chunk_ids is empty, should rely on other conditions (doc_id, kb_id).
-        This is used for deleting all chunks of a document.
+        An empty chunk-id list matches no chunk (invariant 225, register RC-53).
+        It used to drop the ids filter, so the delete fell back to doc_id/kb_id and
+        removed the whole document or dataset. Deleting all chunks of a document is
+        written as `{"doc_id": ...}`. Pinned on the real ESConnection, not on the
+        replica above.
         """
-        condition = {"id": [], "doc_id": "doc456"}
-        query = self.build_delete_query(condition, "kb123")
+        from unittest.mock import MagicMock
 
-        query_dict = query["query"]["bool"]
+        import common.settings  # noqa: F401  (non-circular import order for the adapter)
+        from rag.utils.es_conn import ESConnection
 
-        # Empty chunk_ids should NOT add an ids filter
-        ids_filter = [f for f in query_dict.get("filter", []) if "ids" in f]
-        assert len(ids_filter) == 0, "Empty chunk_ids should not create ids filter"
+        cls = next(c.cell_contents for c in ESConnection.__closure__ if isinstance(c.cell_contents, type))
+        conn = object.__new__(cls)
+        conn.es = MagicMock()
 
-        # But kb_id and doc_id should still be present
-        must_terms = query_dict.get("must", [])
-        assert any("kb_id" in str(t) for t in must_terms), "kb_id must be present"
-        assert any("doc_id" in str(t) for t in must_terms), "doc_id must be present"
+        assert conn.delete({"id": [], "doc_id": "doc456"}, "ragflow_tenant", "kb123") == 0
+        assert not conn.es.delete_by_query.called
 
     def test_delete_by_doc_id_only(self):
         """

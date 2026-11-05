@@ -13,11 +13,11 @@
 #  See the License for the specific language governing permissions and
 #  limitations under the License.
 #
-"""Invariant 198 (register B1 RC-6 writers): the wiki map-state writer and the dataset_graph
-meta writer read the document store's answer. ``insert`` reports failure as a non-empty error
-list and ``update`` as ``False`` (invariant 172 style); a refusal raises instead of being
-credited silently. Lives next to ``test_qdrant_bookkeeping_rows.py``: the knowlege_compile
-test directory's conftest replaces ``structure`` in ``sys.modules`` with a stub."""
+"""Invariant 198 (register B1 RC-6 writers): the wiki map-state writer reads the document store's answer.
+``insert`` reports failure as a non-empty error list and ``update`` as ``False`` (invariant 172 style); a refusal
+raises instead of being credited silently. The dataset_graph meta writer (W4) was retired by invariant 230. Lives
+next to ``test_qdrant_bookkeeping_rows.py``: the knowlege_compile test directory's conftest replaces ``structure``
+in ``sys.modules`` with a stub."""
 
 import asyncio
 from unittest.mock import patch
@@ -85,38 +85,9 @@ def test_wiki_marker_refused_raises():
     assert len(store.inserted) == 2
 
 
-def _upsert_dataset_graph(store):
+def test_dataset_graph_writer_is_retired():
+    # Invariant 230: W5 is the only writer of dataset structure rows; the W4 dataset_graph writer is gone.
     from rag.advanced_rag.knowlege_compile import structure
 
-    with patch.object(settings, "docStoreConn", store, create=True):
-        asyncio.run(structure._struct_upsert_dataset_graph_json({"entities": [], "relations": []}, "tenant1", "kb1", "ck", "t1"))
-
-
-def test_dataset_graph_meta_insert_refused_raises():
-    store = RefusingStore(refuse={"dataset_graph"})
-    with pytest.raises(RuntimeError, match="missing_dense_vector"):
-        _upsert_dataset_graph(store)
-
-
-def test_dataset_graph_meta_update_refused_raises():
-    store = RefusingStore(existing={"id": "m"}, update_ok=False)
-    with pytest.raises(RuntimeError, match="dataset_graph"):
-        _upsert_dataset_graph(store)
-    assert store.updated and store.inserted == []
-
-
-def test_dataset_graph_rows_refused_raise():
-    """Review r1 #1: a refused entity/relation batch must not leave the meta row standing with no graph behind it."""
-    from rag.advanced_rag.knowlege_compile import structure
-
-    store = RefusingStore(refuse={"relation"})
-    graph = {"entities": [], "relations": [{"from": "Alpha", "to": "Beta", "type": "links"}]}
-    with patch.object(settings, "docStoreConn", store, create=True):
-        with pytest.raises(RuntimeError, match="dataset_graph rows insert failed"):
-            asyncio.run(structure._struct_upsert_dataset_graph_json(graph, "tenant1", "kb1", "ck", "t1"))
-
-
-def test_dataset_graph_meta_healthy_write_completes():
-    store = RefusingStore()
-    _upsert_dataset_graph(store)
-    assert store.inserted[0][0]["knowledge_graph_kwd"] == "dataset_graph"
+    assert not hasattr(structure, "_struct_upsert_dataset_graph_json")
+    assert not hasattr(structure, "rebuild_dataset_structure_graph_json")

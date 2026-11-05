@@ -1589,11 +1589,11 @@ async def test_adjudicate_crop_count_mismatch_abstains(_adj_env):
 
 @pytest.mark.asyncio
 async def test_adjudicate_llm_error_fails_the_lane_but_keeps_the_answered_merges(_adj_env):
-    _adj_env([RuntimeError("boom"), '{"decision":"merge","member_ids":["c","d"]}'])
+    _adj_env(['{"decision":"merge","member_ids":["a","b"]}', RuntimeError("boom")])
     with pytest.raises(ae.ResidualVlmLaneError) as err:
         await ae.adjudicate_abstain_candidates(
             candidates=[_cand(["a", "b"]), _cand(["c", "d"])], tenant_id="t1", kb_id="kb1", model_id="qwen-vl")
-    assert err.value.merges == {frozenset({"c", "d"})}  # the second candidate was still adjudicated
+    assert err.value.merges == {frozenset({"a", "b"})}  # the merge answered before the error is kept
     assert err.value.stats["error"] == 1
 
 
@@ -1634,12 +1634,12 @@ async def test_adjudicate_retry_reasks_only_the_failed_candidates(_adj_env, monk
     calls = _adj_env(['{"decision":"merge","member_ids":["a","b"]}', RuntimeError("502"), '{"decision":"split"}'])
     with pytest.raises(ae.ResidualVlmLaneError):
         await ae.adjudicate_abstain_candidates(candidates=cands, tenant_id="t1", kb_id="kb1", model_id="vl", doc_id="d1")
-    assert calls["n"] == 3
+    assert calls["n"] == 2  # inv-212: no call after the first error
 
-    calls = _adj_env(['{"decision":"merge","member_ids":["c","d"]}'])
+    calls = _adj_env(['{"decision":"merge","member_ids":["c","d"]}', '{"decision":"split"}'])
     calls["n"] = 0
     merges = await ae.adjudicate_abstain_candidates(candidates=cands, tenant_id="t1", kb_id="kb1", model_id="vl", doc_id="d1")
-    assert calls["n"] == 1  # only the failed candidate was asked again
+    assert calls["n"] == 2  # only the failed and the never-asked candidates were asked
     assert merges == {frozenset({"a", "b"}), frozenset({"c", "d"})}
 
     # inv-156: a complete run KEEPS the answers, so a re-enrichment (version bump) asks nothing again.
@@ -1683,6 +1683,75 @@ async def test_adjudicate_cancel_propagates_and_is_not_an_error(_adj_env):
             candidates=[_cand(["a", "b"]), _cand(["c", "d"]), _cand(["e", "f"])],
             tenant_id="t1", kb_id="kb1", model_id="vl", cancel_check=_cancel_after_first)
     assert calls["n"] == 1  # stopped before the second VLM call
+
+
+class _LeaseLost(Exception):
+    pass
+
+
+@pytest.mark.asyncio
+async def test_adjudicate_lost_lease_after_the_call_writes_no_decision(_adj_env, monkeypatch):
+    # inv-221 (RC-60): one call can outlast the 1800 s lease; a document delete then drops the hash,
+    # and a store.put without a check recreated it for a document that is gone.
+    import rag.utils.redis_conn as redis_conn
+
+    fake = _FakeRedis()
+    monkeypatch.setattr(redis_conn, "REDIS_CONN", SimpleNamespace(REDIS=fake))
+    calls = _adj_env(['{"decision":"merge","member_ids":["a","b"]}'])
+    checks = {"n": 0}
+
+    def _lease_lost_during_call():
+        checks["n"] += 1
+        if checks["n"] > 1:  # the per-candidate check passes; the lease is gone once the call returns
+            raise _LeaseLost()
+
+    with pytest.raises(_LeaseLost):
+        await ae.adjudicate_abstain_candidates(
+            candidates=[_cand(["a", "b"])], tenant_id="t1", kb_id="kb1", model_id="vl", doc_id="d1",
+            cancel_check=_lease_lost_during_call)
+    assert calls["n"] == 1 and checks["n"] == 2
+    assert fake.h == {}  # nothing written after the lease was lost
+
+
+@pytest.mark.asyncio
+async def test_adjudicate_checks_once_more_only_before_a_store_write(_adj_env, monkeypatch):
+    # inv-221: a held lease still stores the answer; the extra check runs only for a write, so a
+    # store-less caller, a reused answer and an error see one check per candidate.
+    import rag.utils.redis_conn as redis_conn
+
+    fake = _FakeRedis()
+    monkeypatch.setattr(redis_conn, "REDIS_CONN", SimpleNamespace(REDIS=fake))
+    checks = {"n": 0}
+
+    def _count():
+        checks["n"] += 1
+
+    cands = [_cand(["a", "b"]), _cand(["c", "d"])]
+    _adj_env(['{"decision":"merge","member_ids":["a","b"]}', '{"decision":"split"}'])
+    merges = await ae.adjudicate_abstain_candidates(
+        candidates=cands, tenant_id="t1", kb_id="kb1", model_id="vl", doc_id="d1", cancel_check=_count)
+    assert merges == {frozenset({"a", "b"})} and checks["n"] == 4  # 2 candidates + 2 writes
+    assert sum(len(v) for v in fake.h.values()) == 2
+
+    checks["n"] = 0
+    calls = _adj_env(['{"decision":"abstain"}'])
+    calls["n"] = 0
+    again = await ae.adjudicate_abstain_candidates(
+        candidates=cands, tenant_id="t1", kb_id="kb1", model_id="vl", doc_id="d1", cancel_check=_count)
+    assert again == merges and calls["n"] == 0 and checks["n"] == 2  # reused: no write, no extra check
+
+    checks["n"] = 0
+    _adj_env(['{"decision":"merge","member_ids":["a","b"]}'])
+    await ae.adjudicate_abstain_candidates(
+        candidates=[_cand(["a", "b"])], tenant_id="t1", kb_id="kb1", model_id="vl", cancel_check=_count)
+    assert checks["n"] == 1  # no doc_id: no store, no extra check
+
+    checks["n"] = 0
+    _adj_env([RuntimeError("502")])
+    with pytest.raises(ae.ResidualVlmLaneError):
+        await ae.adjudicate_abstain_candidates(
+            candidates=[_cand(["e", "f"])], tenant_id="t1", kb_id="kb1", model_id="vl", doc_id="d1", cancel_check=_count)
+    assert checks["n"] == 1  # an error is not stored, so no extra check
 
 
 class _Canceled(Exception):
@@ -1774,12 +1843,95 @@ async def test_stitch_never_strips_a_visual_members_crop(_stitch_env, monkeypatc
     assert _stitch_env["panel"].size == crop.size
 
 
+def _five_cands():
+    return [_cand([f"m{i}a", f"m{i}b"]) for i in range(5)]
+
+
+def _merge_reply(i):
+    return '{"decision":"merge","member_ids":["m%da","m%db"]}' % (i, i)
+
+
 @pytest.mark.asyncio
-async def test_adjudicate_cap_overflow_abstains(_adj_env):
-    calls = _adj_env(['{"decision":"merge","member_ids":["a","b"]}', '{"decision":"merge","member_ids":["c","d"]}'])
-    merges = await ae.adjudicate_abstain_candidates(
-        candidates=[_cand(["a", "b"]), _cand(["c", "d"])], tenant_id="t1", kb_id="kb1", model_id="qwen-vl", max_calls=1)
-    assert merges == {frozenset({"a", "b"})} and calls["n"] == 1  # 2nd candidate over the cap -> not called
+async def test_adjudicate_stops_calling_after_the_first_error(_adj_env):
+    # RC-46 / inv-212: a dead endpoint cost one paid call per candidate per run; now the lane
+    # stops at the first error and the rest are errors without a call.
+    calls = _adj_env([_merge_reply(0), "**ERROR**: 502", _merge_reply(2)])
+    with pytest.raises(ae.ResidualVlmLaneError) as err:
+        await ae.adjudicate_abstain_candidates(candidates=_five_cands(), tenant_id="t1", kb_id="kb1", model_id="vl")
+    assert calls["n"] == 2
+    assert err.value.stats["error"] == 4 and err.value.stats["calls"] == 2 and err.value.stats["merge"] == 1
+    assert err.value.merges == {frozenset({"m0a", "m0b"})}
+
+
+@pytest.mark.asyncio
+async def test_adjudicate_call_cap_overflow_is_an_error_never_a_silent_stamp(_adj_env, monkeypatch):
+    # RC-46 + RC-47 / inv-212: the old positional max_calls counted overflow apart from errors,
+    # so a capped run stamped and the skipped candidates were never asked.
+    from common import constants
+
+    monkeypatch.setattr(constants, "ARTIFACT_ENRICHMENT_VLM_CALL_CAP", 3)
+    calls = _adj_env([_merge_reply(i) for i in range(5)])
+    with pytest.raises(ae.ResidualVlmLaneError) as err:
+        await ae.adjudicate_abstain_candidates(candidates=_five_cands(), tenant_id="t1", kb_id="kb1", model_id="vl")
+    assert calls["n"] == 3
+    stats = err.value.stats
+    assert stats["calls"] == 3 and stats["error"] == 2 and stats["stopped_at_cap"] is True and "overflow" not in stats
+    assert err.value.merges == {frozenset({f"m{i}a", f"m{i}b"}) for i in range(3)}
+
+
+@pytest.mark.asyncio
+async def test_adjudicate_call_cap_counts_only_store_misses(_adj_env, monkeypatch):
+    # inv-212: a stored answer is free; only real adjudications count against the cap, and a
+    # stored answer is still reused after the lane stopped.
+    import rag.utils.redis_conn as redis_conn
+    from common import constants
+
+    monkeypatch.setattr(redis_conn, "REDIS_CONN", SimpleNamespace(REDIS=_FakeRedis()))
+    cands = _five_cands()[:3]
+    _adj_env([_merge_reply(0), _merge_reply(1), _merge_reply(2)])
+    await ae.adjudicate_abstain_candidates(candidates=cands[:2], tenant_id="t1", kb_id="kb1", model_id="vl", doc_id="d1")
+
+    monkeypatch.setattr(constants, "ARTIFACT_ENRICHMENT_VLM_CALL_CAP", 1)
+    calls = _adj_env([_merge_reply(2)])
+    calls["n"] = 0
+    merges = await ae.adjudicate_abstain_candidates(candidates=cands, tenant_id="t1", kb_id="kb1", model_id="vl", doc_id="d1")
+    assert calls["n"] == 1 and len(merges) == 3
+
+    # The cap stops the lane after one call; the three stored answers after the stop are still reused.
+    monkeypatch.setattr(constants, "ARTIFACT_ENRICHMENT_VLM_CALL_CAP", 1)
+    calls = _adj_env([_merge_reply(3), _merge_reply(4)])
+    calls["n"] = 0
+    order = [_five_cands()[3], _five_cands()[4]] + cands
+    with pytest.raises(ae.ResidualVlmLaneError) as err:
+        await ae.adjudicate_abstain_candidates(candidates=order, tenant_id="t1", kb_id="kb1", model_id="vl", doc_id="d1")
+    assert calls["n"] == 1
+    assert err.value.stats["reused"] == 3 and err.value.stats["error"] == 1 and err.value.stats["stopped_at_cap"] is True
+
+
+@pytest.mark.asyncio
+async def test_adjudicate_call_cap_never_spends_on_a_candidate_without_a_call(_adj_env, monkeypatch):
+    # Review (Codex, 2026-11-01): no_crop and the < 2-member abstain end before the model call and
+    # are never stored; counted against the cap they would spend it again on every run and the
+    # candidates behind them would never be asked.
+    from common import constants
+
+    monkeypatch.setattr(constants, "ARTIFACT_ENRICHMENT_VLM_CALL_CAP", 2)
+    calls = _adj_env([_merge_reply(0), _merge_reply(1)])
+    cands = [_cand(["x", "y"], crops=["MISSING", "MISSING"]), _cand(["z"]), _cand(["p", "q"], crops=["MISSING"])]
+    cands += _five_cands()[:2]
+    merges = await ae.adjudicate_abstain_candidates(candidates=cands, tenant_id="t1", kb_id="kb1", model_id="vl")
+    assert calls["n"] == 2 and len(merges) == 2
+
+
+@pytest.mark.asyncio
+async def test_adjudicate_negative_call_cap_is_refused(_adj_env, monkeypatch):
+    from common import constants
+
+    monkeypatch.setattr(constants, "ARTIFACT_ENRICHMENT_VLM_CALL_CAP", -1)
+    calls = _adj_env([_merge_reply(0)])
+    with pytest.raises(ValueError):
+        await ae.adjudicate_abstain_candidates(candidates=_five_cands(), tenant_id="t1", kb_id="kb1", model_id="vl")
+    assert calls["n"] == 0
 
 
 @pytest.mark.asyncio

@@ -28,7 +28,7 @@ import xxhash
 from peewee import fn, Case, JOIN
 
 from api.constants import IMG_BASE64_PREFIX, FILE_NAME_LEN_LIMIT
-from api.db import KB_LEVEL_FAN_OUT_TASK_TYPES, PIPELINE_SPECIAL_PROGRESS_FREEZE_TASK_TYPES, FileType, UserTenantRole, CanvasCategory
+from api.db import KB_LEVEL_FAN_OUT_TASK_TYPES, PIPELINE_SPECIAL_PROGRESS_FREEZE_TASK_TYPES, STRUCTURE_MERGE_TASK_TYPES, FileType, UserTenantRole, CanvasCategory
 from api.db.db_models import DB, Document, Knowledgebase, Task, Tenant, UserTenant, File2Document, File, UserCanvas, User
 from api.db.db_utils import bulk_insert_into_db
 from api.db.services.common_service import CommonService, retry_deadlock_operation
@@ -44,7 +44,7 @@ from common.time_utils import current_timestamp, get_format_time
 from rag.utils.chunk_identity import parse_chunk_id
 from rag.utils.sparse_vector import attach_sparse_vector
 from rag.nlp import rag_tokenizer, search
-from rag.utils.vision_rag import VISION_SOURCE_CHUNK_IDS_FIELD, vision_index_name, is_vision_enabled_for_doc, is_artifact_enrichment_enabled_for_doc, is_artifact_heading_prefix_enabled_for_doc, expected_artifact_enrichment_version, artifact_enrichment_lock_key
+from rag.utils.vision_rag import VISION_SOURCE_CHUNK_IDS_FIELD, vision_index_name, is_vision_enabled_for_doc, is_artifact_enrichment_enabled_for_doc, is_artifact_heading_prefix_enabled_for_doc, expected_artifact_enrichment_version, artifact_enrichment_lock_key, artifact_enrichment_vlm_decisions_key
 from rag.utils.redis_conn import REDIS_CONN
 
 
@@ -749,17 +749,13 @@ class DocumentService(CommonService):
             cls.update_by_id(doc.id, {"run": TaskStatus.CANCEL.value, "progress": 0})
             logging.info("Document %s deletion is waiting for ingestion workers to settle", doc.id)
             return False
-
-        # Record deletion before the source rows disappear so incremental
-        # structure compilation can rebuild shared semantic aggregates.
-        try:
-            from rag.svr.task_executor_refactor.dataset_structure_merger import record_doc_deletion
-
-            record_doc_deletion(tenant_id, doc.kb_id, doc.id)
-        except Exception as e:
-            logging.error("Failed to record document deletion barrier for %s: %s", doc.id, e)
+        # RC-51 (invariant 216): a re-parse deletes the task rows without cancelling a running
+        # enrichment, which keeps its lease and would recreate the decision hash after the drop below.
+        if cls._cancel_lease_holding_enrichment(doc):
             return False
 
+        # Invariant 230: no deletion marker. The next dataset structure build recomputes every pair from the
+        # remaining doc rows.
         if not cls._purge_document_chunks(doc, tenant_id):
             return False
 
@@ -771,6 +767,7 @@ class DocumentService(CommonService):
             logging.error(f"Failed to delete thumbnail for document {doc.id}: {e}")
             return False
 
+        cls.drop_artifact_enrichment_vlm_decisions(doc.kb_id, doc.id)
         return bool(cls.delete_document_and_update_kb_counts(doc.id))
 
     @classmethod
@@ -781,6 +778,12 @@ class DocumentService(CommonService):
 
         if any(0 <= (task.progress or 0) < 1 for task in TaskService.query(doc_id=doc_id)):
             return "is still being processed; retry the delete shortly"
+        doc = cls.model.get_or_none(cls.model.id == doc_id)
+        try:
+            if doc is not None and REDIS_CONN.REDIS.exists(artifact_enrichment_lock_key(doc.kb_id, doc_id)):
+                return "is still being enriched; the run was asked to stop, retry the delete shortly"
+        except Exception:
+            logging.warning("RC-51: could not read the enrichment lease of %s", doc_id, exc_info=True)
         return "could not be removed (cancel, purge or delete failed; see the server log)"
 
     @classmethod
@@ -1475,7 +1478,101 @@ class DocumentService(CommonService):
             # mindmap) is NOT a reparse and must leave the version intact.
             info["artifact_enrichment_version"] = ""
 
-        cls.model.update(info).where((cls.model.id == doc_id) & ((cls.model.run.is_null(True)) | (cls.model.run != TaskStatus.CANCEL.value))).execute()
+        updated = cls.model.update(info).where((cls.model.id == doc_id) & ((cls.model.run.is_null(True)) | (cls.model.run != TaskStatus.CANCEL.value))).execute()
+        if updated and not keep_progress:
+            # RC-51 (invariant 216): the new process_begin_at is a new parse generation, which every
+            # §3c decision field hashes, so no stored answer can hit again.
+            kb_id = cls.get_knowledgebase_id(doc_id)
+            if kb_id:
+                cls.drop_artifact_enrichment_vlm_decisions(kb_id, doc_id)
+
+    @staticmethod
+    def _cancel_lease_holding_enrichment(doc) -> bool:
+        """RC-51 (invariant 216): True when an enrichment run holds the document's lease; that run is
+        asked to stop through the cancel flag of the task its lease value names ("<task id>:<uuid>",
+        invariant 215), and the caller refuses the delete for now. The run releases the lease when it
+        stops; a dead worker's lease expires (1800 s). A Redis error answers False: the delete goes on."""
+        key = artifact_enrichment_lock_key(doc.kb_id, doc.id)
+        try:
+            holder = REDIS_CONN.REDIS.get(key)
+        except Exception:
+            logging.warning("RC-51: could not read the enrichment lease %s", key, exc_info=True)
+            return False
+        if holder is None:
+            return False
+        holder = holder.decode() if isinstance(holder, bytes) else str(holder)
+        task_id = holder.split(":", 1)[0]
+        if task_id:
+            REDIS_CONN.set(f"{task_id}-cancel", "x")
+        logging.info("Document %s deletion is waiting for enrichment run %s to stop", doc.id, holder)
+        return True
+
+    @staticmethod
+    def _enrichment_lease_task_id(doc_id, kb_id):
+        """The task id the document's enrichment lease names ("<task id>:<uuid>", invariant 215), or None.
+        Read through REDIS_CONN.REDIS: RedisDB.get swallows errors as None, which would read as "no lease".
+        A Redis error raises."""
+        holder = REDIS_CONN.REDIS.get(artifact_enrichment_lock_key(kb_id, doc_id))
+        if holder is None:
+            return None
+        holder = holder.decode() if isinstance(holder, bytes) else str(holder)
+        return holder.split(":", 1)[0] or None
+
+    @classmethod
+    def stop_additive_runs_for_reparse(cls, doc) -> bool:
+        """RC-59 (invariant 219), step A of a re-parse, called after the site's guard and before its first
+        mutation: sets the cancel flag of every additive row (artifact_enrichment, per-doc RAPTOR) still in
+        flight (0 <= progress < 1) and of the task the enrichment lease names (its row may be gone).
+        False when the lease could not be read or a flag not written; the caller refuses the re-parse.
+        RedisDB.set never raises, so its return value is the only failure signal."""
+        from api.db.services.task_service import TaskService, is_document_ingestion_task
+
+        doc_id, kb_id = (doc["id"], doc["kb_id"]) if isinstance(doc, dict) else (doc.id, doc.kb_id)
+        task_ids = [
+            t.id for t in TaskService.query(doc_id=doc_id)
+            if not is_document_ingestion_task(t.task_type) and 0 <= (t.progress or 0) < 1
+        ]
+        try:
+            lease_task_id = cls._enrichment_lease_task_id(doc_id, kb_id)
+        except Exception:
+            logging.warning("RC-59: could not read the enrichment lease of document %s", doc_id, exc_info=True)
+            return False
+        if lease_task_id and lease_task_id not in task_ids:
+            task_ids.append(lease_task_id)
+        stopped = True
+        for task_id in task_ids:
+            if not REDIS_CONN.set(f"{task_id}-cancel", "x"):
+                logging.warning("RC-59: could not set the cancel flag of task %s (document %s)", task_id, doc_id)
+                stopped = False
+        return stopped
+
+    @classmethod
+    def delete_tasks_for_reparse(cls, doc):
+        """RC-59 (invariant 219), step B: deletes the document's task rows for a re-parse after flagging the
+        enrichment lease holder again (a run that took the lease after step A). The flag is best effort: a
+        Redis failure is logged and the rows are deleted anyway."""
+        from api.db.services.task_service import TaskService
+
+        doc_id, kb_id = (doc["id"], doc["kb_id"]) if isinstance(doc, dict) else (doc.id, doc.kb_id)
+        try:
+            lease_task_id = cls._enrichment_lease_task_id(doc_id, kb_id)
+            if lease_task_id and not REDIS_CONN.set(f"{lease_task_id}-cancel", "x"):
+                logging.warning("RC-59: could not flag enrichment run %s of document %s", lease_task_id, doc_id)
+        except Exception:
+            logging.warning("RC-59: could not read the enrichment lease of document %s", doc_id, exc_info=True)
+        TaskService.filter_delete([Task.doc_id == doc_id])
+
+    @staticmethod
+    def drop_artifact_enrichment_vlm_decisions(kb_id, doc_id):
+        """RC-51 (invariant 216): delete the document's §3c residual-VLM decision hash when its answers
+        can no longer hit (document delete, re-parse). Best-effort: a Redis failure is logged and
+        leaves the hash; it never fails the delete or the parse. No TTL — invariant 156 keeps the
+        answers across complete enrichment runs of one parse."""
+        key = artifact_enrichment_vlm_decisions_key(kb_id, doc_id)
+        try:
+            REDIS_CONN.REDIS.delete(key)
+        except Exception:
+            logging.warning("RC-51: could not delete the residual-VLM decision hash %s", key, exc_info=True)
 
     @staticmethod
     def _is_vision_enabled_for_doc(doc, kb) -> bool:
@@ -1646,15 +1743,27 @@ class DocumentService(CommonService):
                     # doc-level. Skip the purge iff the doc was cancelled while
                     # every INGESTION task had already completed AND an
                     # artifact_enrichment row exists (that row is in `tsks`, not
-                    # `settle_tsks`). Parse FAIL (`bad`) and cancel-mid-parse
+                    # `settle_tsks`); RC-45 below widens this to any additive row. Parse FAIL (`bad`) and cancel-mid-parse
                     # (some ingestion task not complete) still purge. 3b invariant:
                     # enrichment is only queued after parse is DONE, so no
                     # enrichment row coexists with an in-flight parse.
+                    #
+                    # RC-45: the same holds for every additive (non-ingestion)
+                    # row, not only enrichment, as `TaskService.update_progress`
+                    # already says. When every ingestion task completed and the
+                    # document is not cancelled, a -1 can only come from an
+                    # additive row: the parse stands, so the document ends DONE
+                    # unpurged. A cancelled document stays CANCEL (a stop or a
+                    # pending delete may already have discarded the parse);
+                    # only the purge is skipped, as B3 did for enrichment.
                     ingestion_settle_tsks = [t for t in settle_tsks if is_document_ingestion_task(t.task_type)]
                     all_ingestion_complete = bool(ingestion_settle_tsks) and all((t.progress or 0) >= 1 for t in ingestion_settle_tsks)
-                    enrichment_row_exists = len(tsks) != len(settle_tsks)
-                    cancel_of_enrichment_only = cancelled and all_ingestion_complete and enrichment_row_exists
-                    if has_ingestion_task and not cancel_of_enrichment_only:
+                    additive_row_exists = len(tsks) != len(ingestion_settle_tsks)
+                    parse_stands = all_ingestion_complete and additive_row_exists
+                    if parse_stands and not cancelled:
+                        prg = 1
+                        status = TaskStatus.DONE.value
+                    elif has_ingestion_task and not parse_stands:
                         try:
                             ok_kb, kb = KnowledgebaseService.get_by_id(doc.kb_id)
                             if ok_kb:
@@ -1845,7 +1954,19 @@ class DocumentService(CommonService):
                 "begin_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             }
             bulk_insert_into_db(Task, [task], True)
-            assert REDIS_CONN.queue_product(settings.get_svr_queue_name(priority, "common"), message=task), "Can't access Redis. Please check the Redis' status."
+            # RC-48 (invariant 217): a row left at 0.0 without a message would block skip #2 forever,
+            # so a failed enqueue deletes the row and the next settle or resweep re-queues. Deleted, not
+            # -1: a persistent fault would add a -1 row per poll, and a False can hide a landed XADD,
+            # whose message the executor drops when the row is gone.
+            try:
+                queued = REDIS_CONN.queue_product(settings.get_svr_queue_name(priority, "common"), message=task)
+                error = None if queued else "queue_product returned False"
+            except Exception as e:
+                error = repr(e)
+            if error:
+                TaskService.filter_delete([Task.id == task["id"]])
+                logging.error("artifact_enrichment: enqueue of task %s for doc %s failed (%s); row deleted, the next poll re-queues", task["id"], doc.id, error)
+                return
             logging.info("artifact_enrichment: queued task %s for doc %s (batch tail)", task["id"], doc.id)
         except Exception:
             logging.exception("artifact_enrichment auto-queue failed (non-fatal)")
@@ -1998,7 +2119,9 @@ class DocumentService(CommonService):
 
         Persistent failure is not a hot loop: a re-queued task is in-flight (skip #2 blocks further
         re-queue) until it terminates, so retries run at task-duration cadence and self-heal when the
-        cause clears; there is deliberately no magic-number backoff or hard retry cap."""
+        cause clears; there is deliberately no magic-number backoff or hard retry cap. The exception is a
+        failed enqueue (RC-48, invariant 217): its row is deleted, so the doc is retried on every poll with
+        one error log each, and no rows accumulate."""
         for d in cls.get_docs_needing_enrichment_resweep():
             try:
                 ok, doc = cls.get_by_id(d["id"])
@@ -2136,8 +2259,17 @@ def queue_raptor_o_graphrag_tasks(sample_doc, ty, priority, fake_doc_id="", doc_
     bulk_insert_into_db(Task, [task], True)
 
     task["doc_ids"] = doc_ids
+    queue_suffix = ty
+    if ty in STRUCTURE_MERGE_TASK_TYPES:
+        # Invariant 230: the common executors consume structure merges, and the message names the KB so the task
+        # still hydrates when every anchor document was deleted while it was queued.
+        queue_suffix = "common"
+        ok, kb = KnowledgebaseService.get_by_id(sample_doc["kb_id"])
+        assert ok and kb, f"Knowledge base {sample_doc['kb_id']} not found"
+        task["kb_id"] = kb.id
+        task["tenant_id"] = kb.tenant_id
     DocumentService.begin2parse(task["doc_id"], keep_progress=True)
-    assert REDIS_CONN.queue_product(settings.get_svr_queue_name(priority, ty), message=task), "Can't access Redis. Please check the Redis' status."
+    assert REDIS_CONN.queue_product(settings.get_svr_queue_name(priority, queue_suffix), message=task), "Can't access Redis. Please check the Redis' status."
     return task["id"]
 
 

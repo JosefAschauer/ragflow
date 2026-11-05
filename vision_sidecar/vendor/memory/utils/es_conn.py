@@ -23,7 +23,7 @@ from elasticsearch import NotFoundError
 from elasticsearch_dsl import UpdateByQuery, Q, Search
 from elastic_transport import ConnectionTimeout
 from common.decorator import singleton
-from common.doc_store.doc_store_base import MatchExpr, OrderByExpr, MatchTextExpr, MatchDenseExpr, FusionExpr
+from common.doc_store.doc_store_base import MatchExpr, OrderByExpr, MatchTextExpr, MatchDenseExpr, FusionExpr, PartialDeleteError
 from common.doc_store.es_conn_base import ESConnectionBase
 from common.float_utils import format_minimum_should_match_percent, get_float
 from common.constants import PAGERANK_FLD, TAG_FLD
@@ -498,15 +498,16 @@ class ESConnection(ESConnectionBase):
     def delete(self, condition: dict, index_name: str, memory_id: str) -> int:
         assert "_id" not in condition
         condition_dict = {self.convert_field_name(k): v for k, v in condition.items()}
+        # An empty id list used to become match_all over the tenant's whole message
+        # index, without even the memory_id scope (RC-53, invariant 225).
+        if self.delete_matches_nothing(condition_dict):
+            return 0
         condition_dict["memory_id"] = memory_id
         if "id" in condition_dict:
             message_ids = condition_dict["id"]
             if not isinstance(message_ids, list):
                 message_ids = [message_ids]
-            if not message_ids:  # when message_ids is empty, delete all
-                qry = Q("match_all")
-            else:
-                qry = Q("ids", values=message_ids)
+            qry = Q("ids", values=message_ids)
         else:
             qry = Q("bool")
             for k, v in condition_dict.items():
@@ -526,20 +527,28 @@ class ESConnection(ESConnectionBase):
                 else:
                     raise Exception("Condition value must be int, str or list.")
         self.logger.debug("ESConnection.delete query: " + json.dumps(qry.to_dict()))
+        # A failed delete raises once the attempts are exhausted; only not_found
+        # answers 0 (RC-54, invariant 226; Qdrant parity).
+        last_error = None
         for _ in range(ATTEMPT_TIME):
             try:
                 res = self.es.delete_by_query(index=index_name, body=Search().query(qry).to_dict(), refresh=True)
+                self.raise_on_partial_delete(res)
                 return res["deleted"]
-            except ConnectionTimeout:
+            except ConnectionTimeout as e:
                 self.logger.exception("ES request timeout")
+                last_error = e
                 time.sleep(3)
                 self._connect()
                 continue
+            except PartialDeleteError:
+                raise
             except Exception as e:
                 self.logger.warning("ESConnection.delete got exception: " + str(e))
                 if re.search(r"(not_found)", str(e), re.IGNORECASE):
                     return 0
-        return 0
+                last_error = e
+        raise last_error
 
     """
     Helper functions for search result

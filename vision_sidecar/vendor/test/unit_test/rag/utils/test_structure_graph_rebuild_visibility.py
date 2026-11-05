@@ -13,63 +13,59 @@
 #  See the License for the specific language governing permissions and
 #  limitations under the License.
 #
-"""Pin invariant 202 (a): a failed dataset structure graph rebuild is reported in the task's progress log.
+"""Pin invariant 230 (W2/W4): a document parse never writes dataset structure rows.
 
-The rebuild runs after a document's chunks are stored, so it does not fail the parse. It used to be logged to the
-server log only, so a user saw a finished parse over a stale dataset graph. Lives outside the advanced_rag test
-directory, whose conftest replaces modules in sys.modules."""
+Before invariant 230 a ``dataset_merge`` template's parse merged in dataset scope (W2, under the ``struct_merge``
+lock) and then rebuilt the KB-wide dataset graph (W4). The explicit dataset structure merge (W5) now owns those
+rows: every template merges in document scope, the runner makes no W4 call and queues nothing. Lives outside the
+advanced_rag test directory, whose conftest replaces modules in sys.modules."""
 
 import asyncio
 
 import pytest
 
 import common.settings  # noqa: F401  (resolves the settings/redis import cycle first)
-from common.exceptions import TaskCanceledException
 
 
-def _run(runner, monkeypatch, rebuild, cancel=lambda: False):
-    messages = []
-    monkeypatch.setattr(runner, "rebuild_dataset_structure_graph_json", rebuild)
-    monkeypatch.setattr(runner.CompilationTemplateService, "get_saved", staticmethod(lambda *_a: {"kind": "knowledge_graph"}))
-    failed = asyncio.run(runner._rebuild_dataset_structure_graphs(
-        active_templates=[("t1", {}), ("t2", {})],
-        merge_scope_by_tid={"t1": runner.MERGE_SCOPE_DATASET, "t2": "doc"},
-        compile_kwds_by_tid={"t1": {"ck_b", "ck_a"}, "t2": {"ck_c"}},
-        tenant_id="tenant", kb_id="kb", progress_cb=lambda msg="", **_k: messages.append(msg), cancel_check=cancel,
-    ))
-    return failed, messages
+async def _one_batch():
+    yield [{"id": "c1", "content_with_weight": "Alpha founded Beta."}]
 
 
-def test_a_failed_rebuild_is_reported_and_the_others_still_run(monkeypatch):
+@pytest.mark.parametrize("dataset_merge", [True, False], ids=["dataset-merge-template", "doc-template"])
+def test_a_parse_merges_in_document_scope_and_makes_no_w4_call(monkeypatch, dataset_merge):
     from rag.advanced_rag.knowlege_compile import runner
 
-    ran = []
+    scopes = []
 
-    async def rebuild(tenant, kb, compile_kwd, **_kw):
-        ran.append(compile_kwd)
-        if compile_kwd == "ck_a":
-            raise RuntimeError("store refused the batch")
+    async def compile_structure_from_text(batch, *_a, **_k):
+        return [{"id": "r1", "content_with_weight": "{}"}]
 
-    failed, messages = _run(runner, monkeypatch, rebuild)
-    assert failed == ["ck_a"] and ran == ["ck_a", "ck_b"]  # ck_c's template is document-scope
-    assert any("FAILED (compile_kwd=ck_a): store refused the batch" in m and "stale" in m for m in messages)
+    async def merge_compiled_structures(docs, *_a, merge_scope=None, doc_storage_waiter=None, doc_storage_releaser=None, **_k):
+        scopes.append(merge_scope)
+        await doc_storage_waiter()
+        await doc_storage_releaser()
+        return {"inserted": len(docs)}
 
+    async def no_nav(**_k):
+        return None
 
-def test_a_healthy_rebuild_reports_no_failure(monkeypatch):
-    from rag.advanced_rag.knowlege_compile import runner
-
-    async def rebuild(*_a, **_kw):
-        return {}
-
-    failed, messages = _run(runner, monkeypatch, rebuild)
-    assert failed == [] and not any("FAILED" in m for m in messages)
-
-
-def test_cancellation_still_propagates(monkeypatch):
-    from rag.advanced_rag.knowlege_compile import runner
-
-    async def rebuild(*_a, **_kw):
-        raise TaskCanceledException("cancelled")
-
-    with pytest.raises(TaskCanceledException):
-        _run(runner, monkeypatch, rebuild)
+    monkeypatch.setattr(runner, "compile_structure_from_text", compile_structure_from_text)
+    monkeypatch.setattr(runner, "merge_compiled_structures", merge_compiled_structures)
+    monkeypatch.setattr(runner, "_upsert_dataset_nav_from_page_index", no_nav)
+    asyncio.run(
+        runner.run_structure_compile_over_batches(
+            active_templates=[("t1", {"kind": "knowledge_graph", "dataset_merge": dataset_merge})],
+            chat_mdl_by_tid={"t1": object()},
+            embedding_model=object(),
+            tenant_id="tenant",
+            kb_id="kb",
+            doc_id="d1",
+            doc_name="d1.pdf",
+            language="English",
+            chunk_batches=_one_batch(),
+            progress_cb=lambda *_a, **_k: None,
+        )
+    )
+    assert scopes and set(scopes) == {runner.MERGE_SCOPE_DOC}
+    assert not hasattr(runner, "_rebuild_dataset_structure_graphs")
+    assert not hasattr(runner, "rebuild_dataset_structure_graph_json")

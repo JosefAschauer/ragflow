@@ -445,7 +445,7 @@ class GaussDBConnection(GaussDBConnectionBase):
             self.pool.put_conn(conn)
 
     def delete(self, condition: dict, index_name: str, knowledgebase_id: str) -> int:
-        if not condition:
+        if not condition or self.delete_matches_nothing(condition):
             return 0
         if not (normalize_kb_id(knowledgebase_id) or normalize_kb_id(condition.get("kb_id"))):
             return 0

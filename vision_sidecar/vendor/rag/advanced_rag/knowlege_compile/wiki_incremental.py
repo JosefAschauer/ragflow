@@ -26,6 +26,7 @@ from common.doc_store.doc_store_base import MatchDenseExpr, OrderByExpr
 from common.misc_utils import thread_pool_exec
 from rag.prompts.generator import message_fit_in
 from rag.nlp import search
+from rag.utils.doc_store_replace import replace_rows
 
 from ._common import (
     knowledge_compile_gen_conf as _knowledge_compile_gen_conf,
@@ -394,13 +395,15 @@ async def _wiki_record_refine_failure(
         "available_int": 0,
     }
     try:
-        await thread_pool_exec(
-            settings.docStoreConn.delete,
+        # Invariant 228: insert first, then sweep, so a refused write keeps the previous marker.
+        await replace_rows(
             {"compile_kwd": [WIKI_REFINE_FAILURE_COMPILE_KWD], "slug_kwd": [page_id]},
+            [row],
+            ("compile_kwd",),
             index,
             kb_id,
+            "wiki refine failure",
         )
-        await thread_pool_exec(settings.docStoreConn.insert, [row], index, kb_id)
     except Exception:
         logging.exception("wiki: failed to persist REFINE failure page=%s", page_id)
 
@@ -1879,26 +1882,15 @@ async def _wiki_update_doc_page_source(
         "source_chunk_hashes": json.dumps(chunk_hashes or {}, ensure_ascii=False),
         "map_checksum": map_checksum or "",
         "compile_kwd": WIKI_DOC_PAGE_SOURCE_COMPILE_KWD,
+        # Invariant 228: a vector-less closed-set row, read by kind, never by similarity.
+        "available_int": 0,
     }
-    if existing_map:
-        await thread_pool_exec(
-            settings.docStoreConn.update,
-            # ``doc_id`` is shared by source chunks, MAP resume rows, and this
-            # tracking row. Updating by doc_id rewrites every one of them into
-            # ``wiki_doc_page_source``. The tracking row has a stable unique
-            # id, so updates must always use that identity.
-            {"id": doc["id"]},
-            doc,
-            index,
-            kb_id,
-        )
-    else:
-        await thread_pool_exec(
-            settings.docStoreConn.insert,
-            [doc],
-            index,
-            kb_id,
-        )
+    # ``doc_id`` is shared by source chunks, MAP resume rows, and this
+    # tracking row, so the write is scoped by kind too; never by doc_id alone.
+    # Invariant 228: the complete row replaces the scope (insert by its stable
+    # id, then sweep any other tracking row of the document), and a refused
+    # write raises instead of passing as stored.
+    await replace_rows(condition, [doc], ("compile_kwd",), index, kb_id, "wiki doc page source")
 
 
 async def _wiki_load_doc_page_source(
@@ -2283,7 +2275,9 @@ async def _wiki_refine_page(
     if settings.docStoreConn.get_fields(existing_entry, ["slug_kwd"]):
         await thread_pool_exec(
             settings.docStoreConn.update,
-            {"slug_kwd": page_id},
+            # Invariant 228: the lookup's own condition. A bare slug also matches the page's refine-failure marker
+            # and its wiki_entity row, and the update would rewrite them into wiki_page rows.
+            {"compile_kwd": [WIKI_PAGE_COMPILE_KWD], "slug_kwd": [page_id]},
             page,
             index,
             kb_id,
@@ -4709,8 +4703,6 @@ async def _wiki_update_plan_group(
 ) -> None:
     """Update or create plan_group row (Mode B)."""
     from rag.nlp import search
-    from common.misc_utils import thread_pool_exec
-    from common.doc_store.doc_store_base import OrderByExpr
 
     index = search.index_name(tenant_id)
     condition = {
@@ -4725,35 +4717,14 @@ async def _wiki_update_plan_group(
         "entity_names": json.dumps(entity_names, ensure_ascii=False),
         "page_version_int": page_version,
         "compile_kwd": WIKI_PLAN_GROUP_COMPILE_KWD,
+        # Invariant 228: a vector-less closed-set row, read by kind, never by similarity.
+        "available_int": 0,
     }
 
-    existing = await thread_pool_exec(
-        settings.docStoreConn.search,
-        ["page_id"],
-        [],
-        condition,
-        [],
-        OrderByExpr(),
-        0,
-        1,
-        index,
-        [kb_id],
-    )
-    if settings.docStoreConn.get_fields(existing, ["page_id"]):
-        await thread_pool_exec(
-            settings.docStoreConn.update,
-            {"page_id": page_id},
-            doc,
-            index,
-            kb_id,
-        )
-    else:
-        await thread_pool_exec(
-            settings.docStoreConn.insert,
-            [doc],
-            index,
-            kb_id,
-        )
+    # Invariant 228: the complete row replaces the kind-scoped condition (a bare `page_id` condition matches any kind
+    # carrying that field): insert by its stable id, then sweep any other plan group row of the page, so a legacy
+    # row cannot override the new membership on readback; a refused write raises.
+    await replace_rows(condition, [doc], ("compile_kwd",), index, kb_id, "wiki plan group")
 
 
 async def _wiki_delete_plan_group(tenant_id: str, kb_id: str, page_id: str) -> None:
