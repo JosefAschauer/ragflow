@@ -395,6 +395,20 @@ PUT, `type:text`, rebase-prompt lines).
 - **Register sweep.** Lab-status lines for the RCs taken.
 - **Next:** send the prod session the list; P5 (operator go).
 
+**P5 run 1 2026-11-05: stopped at the re-parse admission before any purge; lab restored**
+(`audits/vision_critical_path_20261018/artifact_enrichment/p5/run.md`).
+- A0 done: preflight clean; retrieval baseline (13 reranked TCM questions, 3 from the gold set) in `p5/baseline/pre/`;
+  backups at one quiescent point in `ragflow-go-lab/backups/*20261105_pre_p5*` (MySQL, config, the text, doc-meta and
+  TCM vision collection snapshots downloaded with matching sha256, the TCM MinIO prefix).
+- The dataset update applied as planned (55 markers). The first re-parse batch was refused with code 102 and changed
+  nothing: `stage not admitted: visual_graph` for every TCM document (D25: the lab has no visual-graph follow-up), and
+  `source_name` for one WebDAV document whose name contains `/`. Update reverted (profile equal to the pre-P5 copy),
+  markers deleted, ingestor up, log scan 0.
+- 314,126 of the 355,876 TCM text points carry `visual_graph_kwd`; a re-parse purges them, so the follow-up must
+  rebuild them.
+- **Next (operator 2026-11-05):** the D25 visual-graph follow-up slice plus the `source_name` fix first (enumeration
+  `p5/vg_followup_enumeration.md` → review → design → implement), then P5 again from A0.
+
 **Artifact enrichment acceptance A1 run 2026-11-02, all checks passed but one** (`audits/vision_critical_path_20261018/artifact_enrichment/
 acceptance/acceptance.md`, script and evidence beside it; throwaway datasets and token deleted). Docling, chunk size 0,
 explicit OCR language, 24-page TCM PDF excerpt + one TCM EPUB: rows, stamps, 34 groups with 108 members exactly as
