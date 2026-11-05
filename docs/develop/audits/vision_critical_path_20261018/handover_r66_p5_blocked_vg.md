@@ -11,8 +11,8 @@ vendor fork `22bb64331`, `chat_model: stub`, no cap, TCM profile equal to `p5/pr
    implement → review → deploy. Facts: 314,126 of 355,876 TCM text points carry `visual_graph_kwd`, none with a `doc_id`
    (only `source_id`), so the re-parse purge leaves them stale; the fork builds the graph dataset-wide (16.5 h for
    TCM in production, no LLM calls). **Enumeration v2 done** (`e6af8cc86`), codex review r1 NEEDS FIXES (folded),
-   r2 READY WITH RECORDED GAPS (`120ae3ab9`, cap reached). **Next: the design** (one-page states/variants first,
-   codex TIER complex). Design requirements from the enumeration and reviews:
+   r2 READY WITH RECORDED GAPS (`120ae3ab9`, cap reached); operator 2026-11-05 accepted the enumeration with the
+   recorded gaps N2, N4, N5. **Next: the design** (one-page states/variants first, codex TIER complex). Design requirements from the enumeration and reviews:
    - D27 (operator): every purge detaches the document from rows owned via `source_id`/`source_doc_ids`/
      `doc_ids_kwd` (solely owned rows deleted, shared rows drop the owner). Single place: `EnginePurger.PurgeDocument`
      (`purge.go:66`), which every lab purge path reaches; this also fixes dataset delete's VG orphans
