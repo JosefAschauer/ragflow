@@ -2327,6 +2327,21 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Downstream, the appended row consumes prompt and image budget and can form its own section group.
   - **Solution direction:** take the successor from flow order (the next chunk ordinal or unit), not from page
     + 1, with no row cap. Or retire the pull-in where section grouping already covers the chunk.
+- **RC-109 (fork RC-31 evidence-unit RFC §12, D3, 2026-11-05; fork, and the lab wherever it vendors the answer
+  path; pre-existing; code reading, not run):** on the condensed fallback (R3) and the extraction route, the
+  faithfulness check reads the wrong evidence.
+  - `verify_answer_faithfulness` reads `evidence_for_prompt`, else `knowledges` (`dialog_service.py:3619`).
+    `evidence_for_prompt` is empty (2249) until the grounded synthesis branch fills it (3215).
+  - So on R3 and extraction the check judges the answer against the earlier `knowledges` text, not the evidence
+    those routes sent to the answer model. A verdict (and a revision, A3) can follow from evidence the model never saw.
+  - Operator (2026-11-05): register only; not fixed by the evidence-unit RFC.
+  - **Solution direction:** each route records the evidence it delivered and the check reads that.
+- **RC-110 (fork RC-31 evidence-unit RFC §6.4/§12, 2026-11-05; fork rebase prompt; pre-existing doc/code
+  disagreement):** invariant 20 (`vision_rag_rebase_prompt.md:1165`) says batched grounding stops at a
+  token-aware bound. The code schedules every image batch and text-only call and keeps every successful part; Stage-2
+  windows absorb the overflow (`dialog_service.py:2760-2790`). No such stop exists.
+  - **Solution direction:** correct invariant 20's text to the code's behaviour (planned in the invariant 231
+    implementation commit), or restore the stop by decision.
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
