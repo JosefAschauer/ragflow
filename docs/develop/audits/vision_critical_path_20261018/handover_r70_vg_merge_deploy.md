@@ -26,7 +26,25 @@ Supersedes R69. R67's "Hard facts" and "Recorded gaps" still apply.
 - **Register:** RC-118 (fork nav removal skipped in a purge) and the Docling basename-collision candidate are added;
   RC-116 and RC-117 already existed.
 
-## Operator decisions open
+## Done after the handover was written (2026-11-06)
+- **Operator:** merge and deploy with the flag off; drop `visual_graph_neighbor_k` from the marker key set. That key
+  is retrieval-only; the build computes neighbour edges from `knn_k`, `adjacency_radius`, `text_k` and the rest.
+  Commit `e2c37eddd`, pinned against the vendored build code.
+- **Merged** as `ccd4d316c` and deployed about 13:26 UTC with the binary `600c84d0`.
+  - Backups: `*_20261106_pre_vg` under `ragflow-go-lab/backups/`.
+  - Smoke: music, Psychology and TCM each returned HTTP 200 with 30 chunks.
+  - Log scan clean.
+  - Ledger checkpoint: `go_migration_execution.md`, "VG follow-up slice ... deployed".
+- **Items 1, 2 and 4 below are closed.**
+- **Next is item 3, the flag-on test.** Set `ingestor.visual_graph_sweep: true` in
+  `/home/jo/rf/config_go/service_conf.go-lab.yaml` (back it up first), then recreate the ingestor.
+  - Expect the sweep to find TCM due at once: it has no build row. Every other VG-on dataset is due too. Check
+    which datasets have VG on before you turn the flag on.
+  - To run the throwaway dataset first, as the operator ordered, keep TCM from starting before it. Turn VG off on
+    TCM for the throwaway step, or set the flag only after the throwaway build has run in isolation. This needs
+    a plan.
+
+## Operator decisions (as written before the deploy)
 1. **Merge `feat/vg-followup` into `spike/go-qdrant-rc1`.** This is the live switch: the main checkout's
    `vision_sidecar/` is bind-mounted into the lab. Check first that no ingestion task is RUNNING. Expect
    `go_migration_execution.md` to need a look; merge-tree reports no conflict.
