@@ -2533,6 +2533,9 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     (`task_service.py:657-672`), while the executor re-reads the row (`task_service.py:297-299`). A PATCH that changes
     the parser or config between the read and the dispatch gives tasks split for one configuration and run with
     another.
+  - Worse with `enable_vision_rag` or `apply_kb` (`document_api.py:1663-1669,1675-1682`): `_run_sync` writes the stale
+    snapshot's config back, so a concurrent PATCH's new settings are lost, not just mismatched (RC-120 design review
+    r2, G6).
   - Same class on the PATCH side: a parse that stamps RUNNING between the PATCH route's read (`document_api.py:290-300`)
     and the reset's first row write is overwritten by that write's unconditional `run=UNSTART`
     (`document_api_service.py:172`). This is identical before and after the RC-120 fix.
