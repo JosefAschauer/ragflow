@@ -203,3 +203,22 @@ carries a payload index (the resolution scans by `kb_id` otherwise, as the fork'
 lab. Unverified: no timing experiment and no mutation run yet; every Qdrant claim comes from the retained `v1.19.0`
 copies, read offline. Residuals named in §3.1 are recorded, not closed. The document is longer than one page because
 the brief's six sections each need their evidence.
+
+## Review cap reached (r2, sol, 2026-11-06): OK WITH RECORDED GAPS (`review_vg_late_write_design_r2.md`)
+
+Binding on the implementation, with no further design round:
+- **R2-1:** the cross-attempt residual. A `shutdown` or `failed` end releases `forkvg_K` at once, and a re-arm can then
+  overwrite `ended`. W(K) can turn false while the old attempt's upsert is still queued. Either name it as a residual in
+  §3.1, or carry the evidence across the arm with a flag that only a fenced wipe that verified 0 clears. This is the one
+  item that needs an operator decision if the dataset-delete paths are to be closed rather than narrowed.
+- **R2-2:** correct the wording. A success demoted to `superseded` never ran a wipe; nothing is queued because every
+  forward returned 2xx with `wait=True`. `:512` holds the key, but it always takes the snapshot path.
+- **R2-4:** P-L5's variant mutation is the snapshot path, not an id delete.
+- **R2-5:** `VGLeaseHeld` uses `Exist`/`Get` through `vgClient()`, not `TTL`, and a probe error fails closed (fenced).
+- **R2-6:** P-L6 gains the cells "no key and no row" (false), "probe error" (fenced) and the R2-1 cross-attempt cell.
+- **R2-7:** `VGLeaseHeld` is an exported, replaceable var, as `VGLocks` is.
+- **R2-8:** add the fenced method to `vgDeleteEngine`, a row in the text-write fence table (`docengine_test.go:843`),
+  and rows in the scope guards (`visual_graph_test.go:384,392`).
+- **Recorded:** R2-3 (E' bound per caller; measure the `:573` trailer under the WAL gate) and R2-9 (a premise:
+  index-mode `checkUpsert` does not reject `visual_graph_kwd`, and the gateway does not force `wait=true`; both rely on
+  today's fork behaviour).
