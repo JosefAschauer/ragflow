@@ -1,0 +1,285 @@
+{
+  "families": {
+    "entity:figure": {
+      "discriminators": {
+        "available_int": 0,
+        "entity_type_kwd": "figure",
+        "knowledge_graph_kwd": "entity",
+        "visual_graph_kwd": "vg1"
+      },
+      "payload_fields": [
+        "available_int",
+        "content_ltks",
+        "content_sm_ltks",
+        "content_with_weight",
+        "entity_kwd",
+        "entity_type_kwd",
+        "id",
+        "important_kwd",
+        "kb_id",
+        "knowledge_graph_kwd",
+        "n_hop_with_weight",
+        "rank_flt",
+        "source_id",
+        "text_lexical_generation_kwd",
+        "title_tks",
+        "visual_graph_kwd"
+      ],
+      "vector_names": [
+        "dense",
+        "sparse",
+        "text_lexical"
+      ]
+    },
+    "entity:figure_cluster": {
+      "discriminators": {
+        "available_int": 0,
+        "entity_type_kwd": "figure_cluster",
+        "knowledge_graph_kwd": "entity",
+        "visual_graph_kwd": "vg1"
+      },
+      "payload_fields": [
+        "available_int",
+        "content_ltks",
+        "content_sm_ltks",
+        "content_with_weight",
+        "entity_kwd",
+        "entity_type_kwd",
+        "id",
+        "important_kwd",
+        "kb_id",
+        "knowledge_graph_kwd",
+        "n_hop_with_weight",
+        "rank_flt",
+        "source_id",
+        "text_lexical_generation_kwd",
+        "title_tks",
+        "visual_graph_kwd"
+      ],
+      "vector_names": [
+        "dense",
+        "sparse",
+        "text_lexical"
+      ]
+    },
+    "entity:text_chunk": {
+      "discriminators": {
+        "available_int": 0,
+        "entity_type_kwd": "text_chunk",
+        "knowledge_graph_kwd": "entity",
+        "visual_graph_kwd": "vg1"
+      },
+      "payload_fields": [
+        "available_int",
+        "content_ltks",
+        "content_sm_ltks",
+        "content_with_weight",
+        "entity_kwd",
+        "entity_type_kwd",
+        "id",
+        "important_kwd",
+        "kb_id",
+        "knowledge_graph_kwd",
+        "n_hop_with_weight",
+        "rank_flt",
+        "source_id",
+        "text_lexical_generation_kwd",
+        "title_tks",
+        "visual_graph_kwd"
+      ],
+      "vector_names": [
+        "dense",
+        "sparse",
+        "text_lexical"
+      ]
+    },
+    "relation:adjacent": {
+      "discriminators": {
+        "available_int": 0,
+        "important_kwd": [
+          "adjacent"
+        ],
+        "knowledge_graph_kwd": "relation",
+        "visual_graph_kwd": "vg1"
+      },
+      "payload_fields": [
+        "available_int",
+        "content_ltks",
+        "content_sm_ltks",
+        "content_with_weight",
+        "from_entity_kwd",
+        "id",
+        "important_kwd",
+        "kb_id",
+        "knowledge_graph_kwd",
+        "source_id",
+        "text_lexical_generation_kwd",
+        "to_entity_kwd",
+        "visual_graph_kwd",
+        "weight_int"
+      ],
+      "vector_names": [
+        "dense",
+        "sparse",
+        "text_lexical"
+      ]
+    },
+    "relation:cross_modal_similar": {
+      "discriminators": {
+        "available_int": 0,
+        "important_kwd": [
+          "cross_modal_similar"
+        ],
+        "knowledge_graph_kwd": "relation",
+        "visual_graph_kwd": "vg1"
+      },
+      "payload_fields": [
+        "available_int",
+        "content_ltks",
+        "content_sm_ltks",
+        "content_with_weight",
+        "from_entity_kwd",
+        "id",
+        "important_kwd",
+        "kb_id",
+        "knowledge_graph_kwd",
+        "source_id",
+        "text_lexical_generation_kwd",
+        "to_entity_kwd",
+        "visual_graph_kwd",
+        "weight_int"
+      ],
+      "vector_names": [
+        "dense",
+        "sparse",
+        "text_lexical"
+      ]
+    },
+    "relation:depicted_in": {
+      "discriminators": {
+        "available_int": 0,
+        "important_kwd": [
+          "depicted_in"
+        ],
+        "knowledge_graph_kwd": "relation",
+        "visual_graph_kwd": "vg1"
+      },
+      "payload_fields": [
+        "available_int",
+        "content_ltks",
+        "content_sm_ltks",
+        "content_with_weight",
+        "from_entity_kwd",
+        "id",
+        "important_kwd",
+        "kb_id",
+        "knowledge_graph_kwd",
+        "source_id",
+        "text_lexical_generation_kwd",
+        "to_entity_kwd",
+        "visual_graph_kwd",
+        "weight_int"
+      ],
+      "vector_names": [
+        "dense",
+        "sparse",
+        "text_lexical"
+      ]
+    },
+    "relation:in_visual_cluster": {
+      "discriminators": {
+        "available_int": 0,
+        "important_kwd": [
+          "in_visual_cluster"
+        ],
+        "knowledge_graph_kwd": "relation",
+        "visual_graph_kwd": "vg1"
+      },
+      "payload_fields": [
+        "available_int",
+        "content_ltks",
+        "content_sm_ltks",
+        "content_with_weight",
+        "from_entity_kwd",
+        "id",
+        "important_kwd",
+        "kb_id",
+        "knowledge_graph_kwd",
+        "source_id",
+        "text_lexical_generation_kwd",
+        "to_entity_kwd",
+        "visual_graph_kwd",
+        "weight_int"
+      ],
+      "vector_names": [
+        "dense",
+        "sparse",
+        "text_lexical"
+      ]
+    },
+    "relation:textually_similar": {
+      "discriminators": {
+        "available_int": 0,
+        "important_kwd": [
+          "textually_similar"
+        ],
+        "knowledge_graph_kwd": "relation",
+        "visual_graph_kwd": "vg1"
+      },
+      "payload_fields": [
+        "available_int",
+        "content_ltks",
+        "content_sm_ltks",
+        "content_with_weight",
+        "from_entity_kwd",
+        "id",
+        "important_kwd",
+        "kb_id",
+        "knowledge_graph_kwd",
+        "source_id",
+        "text_lexical_generation_kwd",
+        "to_entity_kwd",
+        "visual_graph_kwd",
+        "weight_int"
+      ],
+      "vector_names": [
+        "dense",
+        "sparse",
+        "text_lexical"
+      ]
+    },
+    "relation:visually_similar": {
+      "discriminators": {
+        "available_int": 0,
+        "important_kwd": [
+          "visually_similar"
+        ],
+        "knowledge_graph_kwd": "relation",
+        "visual_graph_kwd": "vg1"
+      },
+      "payload_fields": [
+        "available_int",
+        "content_ltks",
+        "content_sm_ltks",
+        "content_with_weight",
+        "from_entity_kwd",
+        "id",
+        "important_kwd",
+        "kb_id",
+        "knowledge_graph_kwd",
+        "source_id",
+        "text_lexical_generation_kwd",
+        "to_entity_kwd",
+        "visual_graph_kwd",
+        "weight_int"
+      ],
+      "vector_names": [
+        "dense",
+        "sparse",
+        "text_lexical"
+      ]
+    }
+  },
+  "schema": "vg-point-fields.v1",
+  "source": "vision_sidecar/test_canonical_vg.py capture_point_fields: rag/visual_graph.py _build_rows -> rag/utils/qdrant_conn.py QdrantConnection._make_point (include_text_lexical=True)"
+}

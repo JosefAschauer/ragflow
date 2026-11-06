@@ -216,7 +216,10 @@ def audit(event, args):
 # and OCR run multithreaded, and no fork bound limits CPU separately.
 # Enrich mode runs the fork's whole-document enrichment (a vision-ON document reads all its lates; the
 # fork's own lock lease is 1800 s, renewable): the index budget.
-BUDGETS = {"canonical": 60 * 80, "index": 60 * 60 * 3, "plan": 150, "enrich": 60 * 60 * 3}
+# Visual-graph mode builds one dataset's graph (the fork's TCM build ran 59,471 s), including the wait for the
+# tenant CollectionLock inside its lease acquire (design V4, V8): 24 h; Go's VisualGraphBudget is 24 h + 1 min.
+BUDGETS = {"canonical": 60 * 80, "index": 60 * 60 * 3, "plan": 150, "enrich": 60 * 60 * 3,
+           "visual_graph": 24 * 60 * 60}
 # Query mode is a long-lived worker serving one request at a time: no
 # process-lifetime alarm and no cumulative CPU limit. Its parent bounds the
 # start-up (until the ready frame) and every request with its own deadline, and

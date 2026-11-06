@@ -470,6 +470,16 @@ def run_enrich_mode(blob):
     return serialize_enrich_result(request, outcome, executed())
 
 
+def run_vg_mode(blob):
+    from canonical_bootstrap import allow_endpoint, isolate
+    from canonical_vg import build, endpoints, read_vg_request, serialize_vg_result
+    isolate("visual_graph")
+    request = read_vg_request(blob)
+    for host, port in endpoints(request):
+        allow_endpoint(host, port)
+    return serialize_vg_result(asyncio.run(build(request)))
+
+
 def main():
     output_fd = os.dup(1)
     error_fd = os.dup(2)
@@ -493,6 +503,8 @@ def main():
             result = run_plan_mode(blob)
         elif schema == "fork-enrich.v1":
             result = run_enrich_mode(blob)
+        elif schema == "fork-vg.v1":
+            result = run_vg_mode(blob)
         else:
             isolate()
             request, binary = read_request(io.BytesIO(blob))
