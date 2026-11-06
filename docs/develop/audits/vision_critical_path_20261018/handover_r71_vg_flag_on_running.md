@@ -1,0 +1,63 @@
+# Handover R71: the TCM VG build is running with the flag on; P5 run 2 and two fixes are ready behind it (written 2026-11-06)
+
+Supersedes R70. R67's "Hard facts" and "Recorded gaps" still apply.
+
+## Lab state (2026-11-06, about 18:00 UTC)
+- **Flag:** `ingestor.visual_graph_sweep: true` has been live since 17:01 UTC.
+  - Config `/home/jo/rf/config_go/service_conf.go-lab.yaml`.
+  - Backup `ragflow-go-lab/backups/service_conf.go-lab.yaml.20261106_pre_vgflag`.
+- **TCM build:**
+  - Armed at 17:25:44 UTC (snapshot 1793985944115), owner `4fcf4672…:vg:1793985944108441277`, lease `forkvg_415b…`.
+  - Expected to end around 09:30 UTC on 2026-11-07.
+  - TCM's old graph (314,126 `vg1`: relation 241,866, entity 72,260) stays readable until the build's delete.
+- **Monitor:**
+  - Read-only, pid in `$S/monitor.pid`, where
+    `S=/tmp/claude-1000/-home-jo-rf-ragflow-go/a65a56b5-e316-4d81-b4ca-23edb48eaddb/scratchpad/vgflag`.
+  - It writes `artifact_enrichment/p5/vg_flag_on/monitor.tsv` every 30 s and `ingestor_capture.txt` every 30 min.
+  - It stops at its bound, about 13:00 UTC on 2026-11-07.
+- **Throwaway:**
+  - Dataset `bf91081b99754762bc13ce6e060803f0` (tenant ingest-check) is still present: built, `success`, 274 `vg1`.
+  - API tokens with `source='vgflag01'` (one for TCM's tenant, one for ingest-check; `user_id` set) are still present.
+  - Both are deleted in unit 8.
+- **TCM profile:** byte-identical to the pre-test profile. RC-119's side effect was reverted by SQL;
+  see `vg_flag_on/units5_7_tcm.md`.
+
+## When the build ends (flag-on plan `artifact_enrichment/p5/vg_flag_on_plan.md`, unit 7 onwards)
+1. `select retry_count, progress, chunk_ids from task where doc_id='415b04a62bad11f1b4cf95d41b044d0b' and
+   task_type='visual_graph'`, plus the ingestor line "fork visual-graph build ended". Not `success`: follow the plan's
+   failure states.
+2. §4:
+   - **Hold time:** the span of `forkindex_ragflow_18ae692a25c011f0b40b0242ac140007` in `monitor.tsv`, bounded by the
+     absent samples on both sides, with one lock value throughout.
+   - **0 image encodes:** `docker logs -t` of `jina-hf-runtime` over the build window. The source IP is the lab egress
+     172.18.0.16, and nothing else may use the Jina runtime during the window.
+   - **`vg1` by family:** the Qdrant facet on `knowledge_graph_kwd`, compared with 314,126 and production's 317,399.
+   - **No late write after `verify 0`:** a recorded gap.
+   - **Smoke:** a TCM smoke and the log scan.
+3. Unit 8:
+   - Delete the throwaway dataset and verify 0 `vg1`. Delete the `vgflag01` tokens.
+   - Ledger checkpoint in `go_migration_execution.md`. Commit the evidence (`.gitignore` drops `*.log`; the capture
+     file is `.txt`).
+
+## Ready behind the build
+- **Go source-name fix:** branch `fix/u12-go-source-name` (`/home/jo/rf/ragflow_go-u12go`), `dbe750665` and
+  `e17efc05d`.
+  - What it fixes: Go's `ValidateRequest` refused `/` in `source.name`. Without the fix, the WebDAV TCM document
+    `1d68adfb…` is admitted and then fails every range.
+  - Review: astra SHIP (`review_u12_go_source_name.md` in that worktree), with a 200k-string differential against
+    Python.
+  - Tests: Go `visioncanonical` and the Python test pass; the mutation was killed.
+  - Next: merge into `spike/go-qdrant-rc1` after the build (the sidecar is live-mounted), build, deploy. That is
+    P5 run 2's first A0 step.
+- **P5 run 2 plan:** `artifact_enrichment/p5/p5_run2_plan.md`, sol r1 folded in.
+  - Admission probe evidence: `p5/probe_r2/probe.md`.
+  - Operator questions: (1) sweep off during P5 with one build at the end (recommended); (2) RC-119 before P5 (not
+    needed with the plan's update body).
+- **RC-119 fix:** branch `fix/rc119-parent-child` (`/home/jo/rf/ragflow_go-rc119`), design
+  `rc119_parent_child_design.md` (Fable). Sol r1 gave OK WITH FIXES; v2 folds them in, with create and backfill in
+  scope (see the latest commit there). Next: sol r2 (the cap), then the implementation units (vendored block +
+  `LAB_CHANGES`, golden, Go port), and a merge after the build. The prod repair needs the operator's OK. The prod
+  session (`Ragflow Prod fixes`) has the root cause and the complete prod list.
+
+## Then
+P5 run 2 after the build, the §4 numbers and the deploy of the Go fix.
