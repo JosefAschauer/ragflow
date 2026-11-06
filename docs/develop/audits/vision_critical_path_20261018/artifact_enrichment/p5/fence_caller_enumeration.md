@@ -40,7 +40,9 @@ callers and rg. The keep-file ordering was checked by the main agent (`file_dele
    whose source is gone until they retry; a retry converges. This also predates the VG slice: an engine error in the
    purge had the same effect.
 2. **PATCH Reset commits meta, rename and config before the purge.** A refused Reset leaves the new settings stored
-   without the reset. A retry re-applies them and converges.
+   without the reset. *Corrected after the pins:* a retry converges only when the reset is planned from the document
+   row (method switch, `pipeline_id`). A config-triggered reset (`ocr_override`, template group) is planned against the
+   stored config, which already holds the new values, so the retry succeeds without a reset. That is register RC-120.
 3. Reparse batches and connector rebuild loops are not atomic across documents. That is batch semantics; documents
    handled before the failing one keep their reset.
 

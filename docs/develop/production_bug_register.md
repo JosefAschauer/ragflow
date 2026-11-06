@@ -2482,6 +2482,29 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       `children_delimiter` "\n". It chunks with children now; a round trip carrying `parent_child` turns that off
       (traced in the design's state table).
     - Every other KB is consistent. A prod data repair or code fix needs the operator's OK.
+- **RC-120 (lab fence-refusal pins, 2026-11-06; fork; pre-existing; observed in the lab, prod by code reading):** a
+  document PATCH whose reset fails after the new parser config is stored can never be completed by a retry.
+  - The fork's PATCH (`api/apps/restful_apis/document_api.py:378-404`) first stores the merged parser config
+    (`update_parser_config`, `:378`), then resets the document (`reset_document_for_reparse`, `:402`). The reset can fail
+    after that write: `document_api_service.py` returns an error when the metadata cleanup fails (`:199-200`), and the
+    vision-point delete raises (`raise_on_error=True`). The lab adds a third cause, the VG purge fence.
+  - The trigger for a config-driven reset is computed against the stored row (`document_ocr_override_changed`, `:338`;
+    template group `:343`). On a retry the stored row already holds the new config, so no reset is planned and the
+    PATCH succeeds. The document keeps its old chunks with the new OCR or template settings stored, and nothing marks it
+    for re-parse. A method switch or `pipeline_id` reset is planned from the document row, which only the reset writes,
+    so those shapes do converge.
+  - RC-59's comment (`:353-354`, "so a refused PATCH can be retried as is") holds only for refusals before the first
+    write.
+  - Lab: the probe in `/home/jo/rf/ragflow_go-fencetests` showed attempt 1 refused by the fence with the row already
+    `{"ocr_override":{"scan_policy":"force"}}`; attempt 2 returned success with no purge and no reset. The lab port
+    (`internal/forksettings/document.go:500-536` planning, `internal/service/document/fork_document_update.go:162-190`
+    write order) has the same behaviour. The pin `TestForkPatchResetFenceRefusalThenRetryConverges` covers the converging
+    method-switch shape only.
+  - **Solution direction:** run the reset (or its fallible steps) before storing the config, or store the config and
+    the reset intent together so that a retry re-plans the reset (for example, a pending-reset marker written in the
+    config transaction and cleared by the reset). Pin: a config-triggered reset refused once, then retried, ends reset
+    with the new config.
+  - **Production status:** open (not yet confirmed by the prod session).
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
