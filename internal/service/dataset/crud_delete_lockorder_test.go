@@ -2,7 +2,11 @@ package dataset
 
 import (
 	"context"
+	"fmt"
+	"strings"
 	"testing"
+
+	"gorm.io/gorm"
 
 	"ragflow/internal/dao"
 	"ragflow/internal/dao/locktest"
@@ -60,10 +64,43 @@ func TestDeleteDatasetFollowsTheL18LockOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 	locks := locktest.Record(t, db)
+	// The visual-graph task delete comes after every ranked row, as the fork
+	// dataset update writes the marker after the knowledgebase and profile rows.
+	var writes []string
+	record := func(tx *gorm.DB) {
+		table := tx.Statement.Table
+		if table == "task" && strings.Contains(fmt.Sprint(tx.Statement.Vars...), "visual_graph") {
+			table = "visual_graph task"
+		}
+		writes = append(writes, table)
+	}
+	if err := db.Callback().Delete().After("gorm:delete").Register("test:vg-writes", record); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Callback().Delete().Remove("test:vg-writes") })
 	if err := testDatasetUpdateService(t).deleteDataset(t.Context(), kb); err != nil {
 		t.Fatal(err)
 	}
 	locks.AssertSequence(t, "document", "knowledgebase", "fork_dataset_profile", "fork_object_inventory", "fork_document_config")
+	lastVG, lastRanked := -1, -1
+	for i, table := range writes {
+		switch table {
+		case "visual_graph task":
+			lastVG = i
+		case "document", "knowledgebase", "fork_dataset_profile", "fork_object_inventory", "fork_document_config":
+			lastRanked = i
+		}
+	}
+	firstVG := -1
+	for i, table := range writes {
+		if table == "visual_graph task" {
+			firstVG = i
+			break
+		}
+	}
+	if lastVG < 0 || firstVG < lastRanked {
+		t.Fatalf("deletes in order %v; want the visual-graph task delete after every ranked row", writes)
+	}
 	for _, table := range []string{"document", "knowledgebase", "fork_dataset_profile", "fork_document_config", "fork_object_inventory"} {
 		var left int64
 		column := "kb_id"

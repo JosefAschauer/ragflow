@@ -582,12 +582,6 @@ func (d *DatasetService) deleteDataset(ctx context.Context, kb *entity.Knowledge
 				return fmt.Errorf("delete dataset error for %s", kb.ID)
 			}
 		}
-		// The dataset's visual-graph marker and build row; the documents'
-		// purge-open rows go with their tasks below.
-		if err := dao.DeleteDatasetRows(ctx, tx, []string{kb.ID}); err != nil {
-			return fmt.Errorf("delete dataset error for %s", kb.ID)
-		}
-
 		if len(docIDs) > 0 {
 			var mappings []entity.File2Document
 			if err := tx.Where("document_id IN ?", docIDs).Find(&mappings).Error; err != nil {
@@ -626,6 +620,13 @@ func (d *DatasetService) deleteDataset(ctx context.Context, kb *entity.Knowledge
 			return fmt.Errorf("delete dataset error for %s", kb.ID)
 		}
 		if err := dao.NewForkProfileDAO().DeleteByDataset(ctx, tx, kb.ID); err != nil {
+			return fmt.Errorf("delete dataset error for %s", kb.ID)
+		}
+		// The dataset's visual-graph marker and build row come last: the fork
+		// dataset update writes the marker after the knowledgebase and profile
+		// rows, so this order cannot invert against it. The documents'
+		// purge-open rows went with their tasks above.
+		if err := dao.DeleteDatasetRows(ctx, tx, []string{kb.ID}); err != nil {
 			return fmt.Errorf("delete dataset error for %s", kb.ID)
 		}
 		return nil
