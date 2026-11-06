@@ -409,8 +409,8 @@ PUT, `type:text`, rebase-prompt lines).
 - **Next (operator 2026-11-05):** the D25 visual-graph follow-up slice plus the `source_name` fix first (enumeration
   `p5/vg_followup_enumeration.md` → review → design → implement), then P5 again from A0.
 
-**VG follow-up slice implemented 2026-11-06 in `/home/jo/rf/ragflow_go-vg` (branch `feat/vg-followup`); not reviewed,
-not merged, not deployed** (design `p5/vg_followup_design.md` v7.1, unit plan `p5/vg_unit_plan.md` with its done and
+**VG follow-up slice implemented, reviewed, merged and deployed (flag off) 2026-11-06** (branch `feat/vg-followup`,
+merged as `ccd4d316c`; design `p5/vg_followup_design.md` v7.1, unit plan `p5/vg_unit_plan.md` with its done and
 "As built" notes; rebase invariants L39, L40; contract `vision_sidecar/CANONICAL.md` `fork-vg.v1`).
 - Commits by unit: U1 `0204592df` (ledger rows); U2 `61f1e827c`, `4243f6b6e`, `f39689808` (Kvrocks keys, `holdSplit`;
   `hold` delegates to it), `a0e651993`; U3 `f61fd7682`, `61e9676b6` (Qdrant detach and wipe); U4 `569648b26` (purge
@@ -423,11 +423,27 @@ not merged, not deployed** (design `p5/vg_followup_design.md` v7.1, unit plan `p
 - Verified per unit: pins mutation-checked; Go unit suite in the worktree green (148 internal packages); binary help
   for `--api`, `--admin`, `--ingestor`, `--syncer`; the 314,126 production-built TCM `vg1` rows match the goldens
   (read-only, lab Qdrant).
-- **Not done:** the diff review (sol), the merge and deploy (flag off; no `--migrate` under plan D-a), the §4
+- **Diff review (sol), two rounds:**
+  - r1: SHIP WITH FIXES, five fixes `e5b3136d3`..`0347fc9dc`. The High one: a build armed on the empty purge token
+    was refused, so TCM could never build.
+  - r2: SHIP WITH RECORDED GAPS (`vg_unit_plan.md` "Diff review").
+  - Operator 2026-11-06: `visual_graph_neighbor_k` is retrieval-only and no longer marks a dataset due
+    (`e2c37eddd`).
+- **Deploy 2026-11-06 ~13:26 UTC, flag off:**
+  - Preflight: 0 active ingestion tasks (COMPLETED 134, FAILED 11, STOPPED 2). api, ingestor and admin were stopped
+    before the merge, because the sidecar is live-mounted.
+  - Backups under `ragflow-go-lab/backups/`: `ragflow_server.20261106_pre_vg` (`b1c433c1`),
+    `service_conf.go-lab.yaml.20261106_pre_vg`, `ragflow_go_20261106_pre_vg.sql.gz` (dump complete).
+  - The binary was built from the merge tip with the `build-rc3` caches into a scratch bin: LLD 20.1.8, every mode's
+    help printed usage. It was installed into `build/bin` as `600c84d0`, and all three containers run it (sha
+    checked inside).
+  - No `--migrate` (D-a) and no image rebuild. `visual_graph_sweep` is absent from the live config, so it is off.
+  - Smoke: music, Psychology and TCM each returned HTTP 200, code 0, 30 chunks (3.5, 4.6 and 8.0 s).
+  - Log scan: 0 byte drift, traceback or panic lines, and 0 error lines in api, ingestor and admin. The ingestor
+    runs 2 workers and finds cl100k.
+- **Not done:** the §4
   acceptance (CollectionLock hold ≤ 1 h, a timed-out Qdrant write does not land after `verify 0`, 0 image encodes,
   counts by family against 317,399), the flag-on test (throwaway dataset, then one TCM document), P5 from A0.
-- **Open for the operator:** a change to `visual_graph_neighbor_k` (read only at retrieval) marks the dataset due, a
-  16 h rebuild for nothing; narrowing the marker's key set is a one-line change.
 
 **Artifact enrichment acceptance A1 run 2026-11-02, all checks passed but one** (`audits/vision_critical_path_20261018/artifact_enrichment/
 acceptance/acceptance.md`, script and evidence beside it; throwaway datasets and token deleted). Docling, chunk size 0,
