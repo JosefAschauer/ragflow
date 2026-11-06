@@ -32,9 +32,10 @@ var _ VisionLifecycle = (*qdrant.Client)(nil)
 // EnginePurger removes a document's fork-run output. Its first change is the
 // dataset's visual-graph token bump with the document's purge-open row,
 // committed under the publication fence (VG design §10, §10.1 rows 1, 4, 6);
-// then, as the fork's _purge_document_chunks (document_service.py:1406-1470):
-// chunk and vision images, text rows, vision points, the derived-row owner
-// detach under the dataset's detach mutex, document metadata, and last the
+// then the steps of the fork's _purge_document_chunks
+// (document_service.py:1587-1644): chunk and vision images, text rows, vision
+// points, the derived-row owner detach under the dataset's detach mutex (the
+// fork runs its detach first, :1597), document metadata, and last the
 // run's ledger rows, the document's enrichment rows and decisions and its
 // purge-open row, only after every other step succeeded. Each step is
 // idempotent; a purge that failed after the bump keeps its purge-open row, so

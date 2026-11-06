@@ -95,7 +95,7 @@ exception the fork's predicates raise for one document is answered `invalid: "ad
 
 ```json
 {"type": "result", "request_id": "a-1",
- "verdicts": [{"doc_id": "…", "invalid": null, "refused": ["visual_graph"], "vision": true,
+ "verdicts": [{"doc_id": "…", "invalid": null, "refused": ["raptor"], "vision": true,
                "vision_settings": {"vision_quantization": "none", "vision_sparse_mode": "off",
                                    "vision_sparse_model_id": "", "vision_retrieval_id": "m@i@p"},
                "toc": false}]}
@@ -126,7 +126,8 @@ emit it (each verdict's `doc_id` is its entry's own, in order).
 `test_canonical_admit.py`: the frame reader's fatal set, the shared record and name checks against
 `read_plan_request` (same codes), per-document `invalid` answers, the verdict self-check anywhere; in the lab runtime
 a worker process: the ready frame, verdicts equal to `plan()`'s over the predicate corpus in one frame (refusals,
-vision admitted and refused, `visual_graph` beside vision settings, TOC, figure description), invalid names answered
+vision admitted and refused, `raptor` beside vision settings, `visual_graph_enabled` admitted, TOC, figure
+description), invalid names answered
 with the worker serving on, a fork exception as `admission_error`, a store read as `fatal`, a protocol error, and the
 isolation of admit mode. Go: `internal/visioncanonical` (`admit_test.go`; `admit_integration_test.go` against the
 real worker in the lab runtime).

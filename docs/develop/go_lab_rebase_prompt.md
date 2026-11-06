@@ -931,12 +931,13 @@ counts (with L16) and the folded metadata delta. A fork-profile document never f
 canvas pipeline, and a custom pipeline (`pipeline_id`) in a fork-profile dataset is refused.
 
 The sidecar's plan mode refuses every stage the Go lifecycle does not run yet, using the fork's own
-predicates: RAPTOR, structure compile, visual graph, LLM extras, parent chunks,
+predicates: RAPTOR, structure compile, LLM extras, parent chunks,
 and any (parser, layout) pair other than the observed `naive`/`general` with DeepDOC/Docling on a
 PDF (vision runs under L25, TOC under L28; artifact enrichment is no refusal since 2026-11-01: Go runs the fork's
 settle-time follow-up as the enrichment row through enrich mode, `vision_sidecar/CANONICAL.md`, design
 `audits/vision_critical_path_20261018/artifact_enrichment/design.md`; its residual-VLM model shape and the heading-prefix
-re-embed stay refused by name). A refusal fails the task, and the message names the
+re-embed stay refused by name; the visual graph is no refusal since 2026-11-06: Go's sweep runs the fork's dataset build
+in visual-graph mode, L40). A refusal fails the task, and the message names the
 stages. At a re-parse with delete the same verdict, plus the Go custom-pipeline, model and source
 checks, is taken before anything is purged and answered to the request (L32). The custom-pipeline
 refusal lives in `forkrun` (`refuseCustomPipeline`), called by `Runner.Run` (first, before the
@@ -1120,6 +1121,9 @@ configured `fork_sidecar` interpreter, directory and environment, through
 3. document metadata;
 4. the ledger and inventory rows, last, and only when every earlier step succeeded.
 
+This list is the Gate D order. L27 adds the vision steps; L39 adds the visual-graph token bump as the first change,
+the derived-row owner detach and the purge-open row.
+
 Each step is idempotent. Vision points are not purged yet, because vision is refused. Every fork run
 whose plan admitted the document purges a prior run's ledger rows before writing its own (the
 visibility window is in L20).
@@ -1210,7 +1214,9 @@ rows are gone, so no delivery starts between the purge and the row deletion.
   document, since a rerun may have completed in between, then zeroes the document's counts with
   the knowledge-base delta (`ApplyDocCounts`) and purges. Counts go first, so a failed purge leaves
   the ledger and the document stays a candidate with consistent counts. This follows the fork's
-  order: mark failed first, purge at settle.
+  order: mark failed first, purge at settle. Since L39 the sweep also selects every fork-profile
+  document with a purge-open row (`visual_graph_purging`), whatever its task status.
+- The dataset's visual-graph build holds its own lease `forkvg_<kb>`, not the documents' run leases (L40).
 
 Open deviations, recorded rather than fixed:
 - RUNNING-orphan reaping (plan N2/C3) is not implemented. A crashed run's message is redelivered
@@ -1297,8 +1303,8 @@ effect it has is replaced by a named adapter; no adapter reimplements an algorit
   EPUB under `vision_adaptive_scope` (region-only, 2026-10-30, see below). The step runs as the fork decides
   (`is_vision_enabled` and `_supports_vision_sidecar_indexing`); a document it does not run for has no vision refusal.
   Refused by name in the plan when it runs (`vision:model_ref`, `vision:legacy_model`, `vision:sparse_mode`,
-  `vision:sparse_model`), beside the other stages that stay refused (`visual_graph`, `figure_description`,
-  `llm_extras`, `parent_chunks`, `raptor`, `structure_compile`; `toc` is admitted since L28, artifact enrichment since
+  `vision:sparse_model`), beside the other stages that stay refused (`figure_description`,
+  `llm_extras`, `parent_chunks`, `raptor`, `structure_compile`; `toc` is admitted since L28, `visual_graph` since L40, artifact enrichment since
   2026-11-01). The plan's enrichment verdict is read from the raw configs, so the vision stage never absorbs it.
 - Inputs. `IndexRequest.Source` (base64 PDF), `ObjectKeys` (the range's canonical objects,
   the only objects `/objects/get` serves) and `VisionModelConfig` are set together or all null
@@ -1489,6 +1495,8 @@ writes `available_int` on the document's vision points (per-dataset and legacy, 
 waited) after the text update, inside the fork's `chunk_num > 0` guard on the batch path and
 unconditionally on the single-document path. Vision never changes `chunk_num`/`token_num`. Admin
 user delete also drops the vision of fork-profile datasets the user created in other tenants.
+The same purge also detaches the document from derived rows, and dataset delete and admin user delete retire the
+dataset's visual graph (L39).
 
 - Recorded deviation (fork defect F-V-2): the fork's `update_vision_doc_availability` swallows
   every error and its equal-status early return then answers the retry; the lab reports the error
@@ -1547,8 +1555,9 @@ for tests; parity gaps are closed (the invariant-170 re-vendor, the Go-side LLM 
   (`forkParserID` in `internal/ingestion/forkrun/runner.go`, from `entity.LegacyParserID`) in the plan
   request's `doc.parser_id` and `chunking_config.parser_id` and in every canonical task; Go-stored
   `general` rows therefore get the TOC. The stored row is never rewritten. Admitted beside vision. RAPTOR, GraphRAG, figure
-  description, LLM extras, visual graph, parent chunks and structure compile stay
-  refused (artifact enrichment runs as the enrichment follow-up since 2026-11-01). `toc_enhance` (the read side) is not part of this invariant.
+  description, LLM extras, parent chunks and structure compile stay
+  refused (artifact enrichment runs as the enrichment follow-up since 2026-11-01, the visual graph as the dataset build
+  since L40). `toc_enhance` (the read side) is not part of this invariant.
 - **Ranges are `queue_tasks`'.** `toc_extraction` maximises the task page size, but the fork still
   queues one task per `parser_config.pages` entry and each task builds its own TOC chunk; the plan
   emits exactly those ranges (Go never computes ranges, L20) and no `toc` refusal.
@@ -1740,7 +1749,8 @@ run does not catch a missing entry; `bash build.sh --go` does).
   and write deadline (provisional at entry, then deadline + 30 s).
 - Shutdown: API server, then the workers, then the gateway (its 5 s context created when it runs).
 - Visual graph: the delegation's `VisualGraph` flag (set by the route when a delegated dataset has
-  `visual_graph_enabled` truthy) gates the relation scroll (S24) and the neighbour fetch (S25).
+  `visual_graph_enabled` truthy) gates the relation scroll (S24) and the neighbour fetch (S25). The
+  `vg1` rows these read are written by the lab's own dataset build since L40; the read side is unchanged.
   Under a `document_ids` restriction the gateway drops neighbours of other documents from the S25
   answer; the fork drops them itself since F-Q-16 (`e2261192e`), so the drop is a second line and VG2 is answered
   through the worker as the golden.
@@ -2113,7 +2123,7 @@ Plans `audits/go_query_seam_20261008/plan_before_purge_plan_v2.md`, `_v2_1.md`,
 - Anchors: `forkrun/admit.go` (`Admitters`, `AdmitDocuments`, `refuseCustomPipeline`, `PoolAdmitter`),
   `forkrun/runner.go` `Run`, `forkrun/purge.go` (`Guard.Holds`, `GuardDocumentsByID`), `visioncanonical/admit.go`,
   `canonical_admit.py`, `canonical_plan.py` shared checks (`check_doc`, `check_chunking`), `canonical.py`
-  `check_source_name`, `canonical_bootstrap.py` `LONG_LIVED_MODES`, `document_reparse.go` `PrepareForkReparse`,
+  `check_source_name` (admits `/` folder segments since L40), `canonical_bootstrap.py` `LONG_LIVED_MODES`, `document_reparse.go` `PrepareForkReparse`,
   `document_parse.go` `clearParseResults`/`StartParseDocuments`, `document_dataset_update.go`
   `UpdateDatasetDocument`, `document_ingest.go` `Ingest`, `chunk.go` `Parse`, `sync_document.go` (`Upsert`,
   `updateSyncDocument`, `insertSyncDocument`, `commitSyncDocument`, `ensureSyncDocumentPostWrite`,
@@ -2549,3 +2559,188 @@ branch reviews `review_d15_branch_r{1,2}.md`.
   `pipeline_e2e_test.go` is broken in rc3 itself (`NewEngine` without ctx).
 - Superseded: `TestApplyDatasetParserConfigRefusesForkDatasets` (the temporary refusal, removed by the apply slice;
   its mentions in `d15_invariant_verification.md` are historical).
+
+## L39 — Every fork purge moves the dataset's visual-graph token under the fence first; derived rows are detached under a mutex (VG slice, 2026-11-06)
+
+Branch `feat/vg-followup` (units U1-U7, U14). Design `audits/vision_critical_path_20261018/artifact_enrichment/p5/
+vg_followup_design.md` v7.1 (§10, §10.1), unit plan `p5/vg_unit_plan.md`. The build side is L40. These rows and keys
+exist whether or not the build sweep is on (L40): purges always bump and detach, and markers always accrue.
+
+- **Ledger rows** (`dao/visual_graph_ledger.go`), all in the shared `task` table, no schema change (plan D-a): the due
+  marker `visual_graph_due` (dataset row, id `xxh64("<kb>:visual-graph-due")`, `chunk_ids = {"revision"}` new on every
+  write, `digest` = the **purge token**, new on every purge); the build row `visual_graph` (L40); the purge-open row
+  `visual_graph_purging` (document row, id `xxh64("<doc>:visual-graph-purging")`). Range-ledger readers, the purge
+  candidates' ledger branch and the enrichment readers filter other task types. Pins: `TestVisualGraphLedgerIDs`,
+  `TestVisualGraphBumpPurgeTokenAndOpenPurges`, `TestVisualGraphMarkDueWritesOnlyForkProfilesAndKeepsTheToken`.
+- **Token fence.** `EnginePurger.PurgeDocument` (`forkrun/purge.go`) reads first (inventory, image refs), then its
+  first change is `BumpPurgeTokenUnderFence`: raise bump-pending, take the fence lock `forkvg_fence_<kb>` (TTL 2 min,
+  wait 2 min whatever the caller's deadline), and in a **new** transaction opened under the lock `dao.BumpPurgeToken`
+  (marker upsert with a new token, plus the document's purge-open row), committed before the lock is released and
+  the count lowered. Only then objects, text rows, vision points, the detach, metadata; the success transaction deletes
+  the ledger, enrichment rows and decisions and the purge-open row together. A fence wait or bump failure returns
+  before any change; any later failure keeps the purge-open row. Pins: `TestPurgeBumpCommitsBeforeTheFirstChange`,
+  `TestPurgeFenceFailureChangesNothing`, `TestPurgeFenceOfADeadHolderLapses`,
+  `TestPurgeMovesTheTokenWithTheVisualGraphOff`, `TestPurgeLowerFailureAfterTheCommitKeepsThePurgeOpen`.
+- **Bump-pending is a counter** `forkvg_bump_pending_<kb>` (`forkrun/vg_lease.go`, `RaiseBumpPending` /
+  `LowerBumpPending` / `BumpPending`): +1 before the fence wait, -1 after the commit or the failure (once per raise,
+  on `context.WithoutCancel`), TTL 3 min refreshed on each change so a dead purge's increment lapses. Two purges never
+  clear each other's priority. A Kvrocks error is an error, never "none pending". While it is above zero the build
+  gateway refuses every mutation (L40). Pins: `TestBumpPendingCountsConcurrentPurges`,
+  `TestBumpPendingIncrementRefreshesTheTTL`, `TestBumpPendingLapsedCountNeverGoesNegative`,
+  `TestBumpPendingSurfacesKvrocksErrors`, `TestBumpPendingCoversEveryWaitingPurge`.
+- **Detach under a mutex, filtered writes.** When the tenant text collection exists and the engine implements it,
+  the purge runs `DetachDocumentOwner` (`engine/qdrant/visual_graph.go`) under the detach mutex `forkvg_detach_<kb>`
+  (`detachUnderMutex`, renewed lease, wait bounded at 2 min whatever the caller's deadline; a timeout fails the purge
+  and keeps the purge-open row). The detach is the fork's `detach_document_qdrant_ownership`
+  (`document_service.py:951-1023`) field for field (`source_doc_ids`, `source_id`, `doc_ids_kwd`; 1,000 per page;
+  every page read before any write; Python truthiness for the remaining owners), except that every rewrite and delete
+  goes through the filter `kb_id = kb ∧ id ∈ ids`, never bare point ids, so a row wiped concurrently stays deleted;
+  then each field is verified empty. The fork serialises nothing (register RC-116); the fork detaches first, the lab
+  after the vision delete. Pins: `TestConcurrentPurgesDetachASharedRow` (fails without the mutex),
+  `TestDetachMutexTimeoutFailsThePurge`, `TestPurgeDetachNeedsDerivedRows`,
+  `TestDetachDeletesSoleOwnedRowsOfEveryOwnerField`, `TestDetachRewritesSharedRowsToTheRemainingOwners`,
+  `TestDetachLeavesOtherDatasetsAndOwnersUntouched`, `TestDetachRewriteCannotResurrectAWipedRow`,
+  `TestDetachReadsEveryPageBeforeWriting`, `TestDetachFailsWhenARowSurvivesVerification`,
+  `TestDetachAndWipeGuardsBeforeWriting`, `TestRemainingOwnersIsPythonTruthy`,
+  `TestVGDetachAndFenceWaitsAreBoundedWithoutACallerDeadline`, `TestVGLockKeysAndTTLs`.
+- **Purge-open re-run.** `forkPurgeCandidates` (`ingestion/service/fork_document.go`) selects, besides ledger rows
+  with a FAILED/STOPPED ingestion task, every fork-profile document with a purge-open row: an OR branch, not ANDed into
+  the ledger join; the recheck under the run lease uses the same query. `Runner.Run` (`forkrun/runner.go`) purges
+  when `Store.Ledger` has rows **or** `Store.PurgeOpen` reports the row. Pins: `TestPurgeOpenCandidates`,
+  `TestSweepFinishesAFailedDeletePurgeOfACompletedDocument`, `TestSweepSkipsAPurgeOpenRowThatVanished`,
+  `TestSweepFinishesAPurgeThatFailedAfterTheTextDelete`, `TestSweepFinishesAPurgeAfterADetachMutexTimeout`,
+  `TestSweepPurgeOfAFailedTailMovesTheToken`, `TestParseAfterAFailedPurgeLeavesNothingToSweep`,
+  `TestRunnerFinishesAnOpenPurge`; `TestEnrichmentRowNeverMakesAPurgeCandidate` still holds.
+- **Dataset delete** (`service/dataset/crud.go` `deleteDataset`): after the per-document purges, for a fork-profile
+  dataset, `BumpPurgeTokenUnderFence` with no document (also for a dataset without documents), then, after the
+  engine and vision deletes, `WipeVisualGraph` (`kb_id ∧ visual_graph_kwd = vg1`, verified 0); then the transaction.
+  In it the visual-graph `task` writes (`dao.DeleteDatasetRows`: marker and build row) come **after every L18-ranked
+  row** (documents, knowledgebase, profile), the order the fork dataset update writes the marker in, so the two cannot
+  wait on each other. A fence or wipe failure returns before the transaction (HTTP 500, as any cleanup failure); the
+  dataset survives and a retry repeats the idempotent steps. Pins: `TestDeleteDatasetRetiresTheVisualGraph`,
+  `TestDeleteDatasetFenceRefusalChangesNothing`, `TestDeleteDatasetWipeErrorKeepsTheDataset`,
+  `TestDeleteDatasetWithoutForkProfileSkipsTheVisualGraph`, `TestDeleteDatasetFollowsTheL18LockOrder`,
+  `TestWipeVisualGraphDeletesOnlyTheDatasetsMarkedRows`, `TestWipeVisualGraphFailsWhenARowSurvives`.
+- **Admin user delete** (`admin/user_delete.go` `deleteDatabaseRows`): the deleted datasets' marker and build rows go
+  (`DeleteDatasetRows`, 1,000 ids per statement) after every L18-ranked row; their `vg1` points went with
+  `deleteExternalData`'s per-dataset chunk delete. Surviving datasets that lose a COMPLETED ingestion task (a member's
+  parse in another user's dataset) get `MarkVisualGraphDue` in the same transaction (R3-2). Pins:
+  `TestDeleteUserRemovesTheDeletedDatasetsVisualGraph`, `TestDeleteUserMarksSurvivingDatasetsDue`,
+  `TestDeleteUserRowsFollowTheL18LockOrder`.
+- **Other marker writers.** `IngestionTaskDAO.Delete` writes the marker in its transaction when it removes a
+  COMPLETED task of a fork-profile dataset, and refuses a task whose status changed between its read and its delete
+  ("status changed"). The fork dataset update (`service/dataset/fork_routes.go`) marks the dataset due in its
+  transaction when `forksettings.VisualGraphKeysChanged` reports any of the fork `ParserConfig`'s 11
+  `visual_graph_*` keys changed (no tenant settings lock; `visual_graph_neighbor_k` included, operator question
+  open). `MarkVisualGraphDue` writes only for fork-profile datasets and never moves the token. Pins:
+  `TestIngestionTaskDeleteMarksTheVisualGraphDue`, `TestVisualGraphKeysChanged`,
+  `TestVisualGraphKeysAreTheForkParserConfigFields`, `TestUpdateForkDatasetMarksTheVisualGraphDue`.
+- **Importer rollback** (`forkquery/labdata/importer.go` `assertNoLabWork`) also refuses over `task` rows whose
+  `doc_id` is an imported dataset or document (the ledger rows above). Pin: `TestImportRollbackRefusesOverLabWork`.
+- MySQL lock order with the visual-graph keys faked: `lock_order_mysql_integration_test.go` (integration tier).
+
+## L40 — The dataset visual-graph build runs the fork's code in `fork-vg.v1` mode, gated, armed and published under the fence (VG slice, 2026-11-06)
+
+Branch `feat/vg-followup` (units U8-U13). Contract `vision_sidecar/CANONICAL.md` "Visual-graph mode `fork-vg.v1`".
+Purge side: L39.
+
+- **Admission.** `visual_graph_enabled` is no refusal (`canonical_plan.py` `admission()`); the fork's settle hook
+  `_maybe_queue_visual_graph` (`document_service.py:1826-1830`, `:1842`) is the dataset build below. Pins (P20):
+  `test_canonical_plan.py` (`test_refusal_predicates`, `test_other_stages_still_refuse_beside_vision`,
+  `test_epub_other_stages_still_refuse`), the admit corpus case `visual_graph admitted` (`test_canonical_admit.py`,
+  lab runtime), integration `TestAdmitPoolThroughTheRealWorker`. Go tests that used `visual_graph` as a sample
+  refusal use `raptor`.
+- **`source_name`** (`canonical.py` `check_source_name`): 1-255 UTF-8 bytes, no `\`, NUL or control character; `/`
+  separates folder segments (the fork stores the full name, `docnm_kwd`/`title_tks` keep it); no segment is empty,
+  `.` or `..`. Pin (P19): `test_canonical.py` `test_source_name_admits_folder_segments`.
+- **Sweep flag.** `ingestor.visual_graph_sweep` (`IngestorConfig.VisualGraphSweep`, default **false**; a non-bool is a
+  config error). Off, no goroutine starts and nothing builds; L39's bumps, detaches and markers still run. On,
+  `startForkVisualGraphSweep` (`ingestion/service/fork_visual_graph.go`) runs its own goroutine and 30 s ticker beside
+  the purge sweep, one build at a time, never blocking the purge, enrichment or marker sweeps. Pins:
+  `TestVGSweepRunsOnlyBehindTheFlag`, `TestVGSweepFlagComesFromTheConfig`, `TestParseIngestorConfigVisualGraphSweep`,
+  `TestVGBuildDoesNotBlockThePurgeSweep`.
+- **Gate** (keyset cursor over fork profiles): KB row gone ⇒ delete the marker; VG off ⇒ delete the marker only
+  while the lease is free; else `dao.Due` (marker, or no build row, or a COMPLETED ingestion task after
+  `built_through_ms`), no active ingestion task, no queued or running enrichment row, no S6 marker, then the KB lease
+  `forkvg_<kb>` (`VGLocks`, `RunLeaseTTL`), under which the gate is read again. Pins: `TestVGGateEachConditionBlocks`,
+  `TestVGSweepMarkerOfAnOffOrGoneDataset`, `TestVGSweepRereadsTheGateUnderTheLease`, `TestVisualGraphDue`,
+  `TestVGSweepBuildsACompletionAfterTheLastBuild`.
+- **Snapshot and arm-time counting** (plan D-a: the verdict lives in the build row's `chunk_ids` JSON,
+  `{due_revision, purge_token, snapshot_ms, owner, ended, built_through_ms}`, `retry_count` its count; every write is
+  a compare-and-set on `chunk_ids`, a lost one `ErrBuildRowChanged`). Under the fence lock, in a transaction opened
+  after it: no open purge (`OpenPurges`; else logged, still due), `ReadFence`, the dataset's documents, then
+  `dao.ArmBuild`. It counts the previous attempt +1 when its `ended` is empty (crash, lost lease, end not written) or
+  `failed`; `shutdown`, `contended`, `superseded` and `success` count nothing; new evidence (another marker revision,
+  a completion after the last snapshot) resets to 0. It counts **before** the exhaustion check: reaching
+  `VisualGraphMaxRetries` (3) writes the count and `ended: exhausted` and refuses; an `exhausted` row counts nothing
+  and refuses until new evidence. A row left armed by a dead ingestor is counted by the next arm, once the KB lease
+  lapses. Pins: `TestVisualGraphArmCounting`, `TestVisualGraphCompareAndSet`, `TestVGSweepWaitsForAnOpenPurge`,
+  `TestVGSnapshotReadsAfterTheFence`, `TestVGSweepRetryAccountingEndToEnd`,
+  `TestVGSweepShutdownOnTheRealStopPathIsNotCounted`, `TestVGSweepLeaseLostWritesNoEnd`.
+- **Publication fence** (`dao.EndBuild`, owner-guarded, only on the owner's unended attempt). A `success` is written
+  by the sweep under the fence lock in a new transaction, and published only if the token still equals the armed
+  `purge_token` and the KB row exists; otherwise it is written `superseded` (progress -1, `built_through_ms`
+  unchanged). A published success sets `built_through_ms = snapshot_ms`, resets the count and deletes the marker iff
+  its revision is the armed `due_revision`. Other ends are written without the fence on `context.WithoutCancel`
+  (10 s; shutdown is written before the lease is released); a lost lease writes nothing. Pins:
+  `TestVisualGraphEndBuild`, `TestVGSweepTokenMovedDuringTheBuildSupersedes`,
+  `TestVGSweepPurgeAfterTheLastWriteLeavesNoOrphanRow`, `TestVGSweepParseDuringABuildPublishesAndStaysDue`.
+- **U6 rule.** When `EndBuild` writes `superseded` and `ReadFence` then finds the KB row gone, the sweep wipes the
+  dataset's `vg1` rows (`WipeVisualGraph`, verified 0): a build that armed on the dataset delete's new token and wrote
+  before the KB row went leaves rows nothing else removes. Pin: `TestVGSweepSupersededWithTheDatasetGoneWipes`.
+- **Coordinator** (`forkrun/visualgraph.go` `ProcessSidecar.VisualGraph`, `VisualGraphBudget` 24 h + 1 min, wire
+  `visioncanonical/visualgraph.go`). Outcomes: `success`; `superseded` (token moved, dataset gone, a purge pending, or
+  acquire's settings refusal); `contended`; `failed`; `lease_lost`; `shutdown`. After a mutation, `superseded`,
+  `contended` and `failed` wipe `vg1` and verify 0 on the build lease's context (never a partial graph, RC-117); a
+  failed wipe is `failed`; `lease_lost` and `shutdown` wipe nothing (another holder may write). The gateway server
+  sets no whole-request `ReadTimeout` (acquire waits within its request). No vision runtime lease. Pins:
+  `TestVisualGraphSuccess`, `TestVisualGraphFailureAfterAMutationWipes`, `TestVisualGraphWipeFailureIsFailed`,
+  `TestVisualGraphLostBuildLeaseDoesNotWipe`, `TestVisualGraphShutdownIsReturnedNotWritten`,
+  `TestVisualGraphShutdownBeforeAnyWrite`, `TestVisualGraphPurgeDuringTheComputeSupersedes`,
+  `TestVisualGraphPurgeBetweenBatchesWipes`, `TestVisualGraphDatasetGoneSupersedes`,
+  `TestVisualGraphBumpPendingSupersedes`, `TestVisualGraphBumpPendingAfterAMutationWipes`,
+  `TestVisualGraphSidecarStartFailureIsFailed`, `TestVisualGraphRefusesAnEngineWithoutTheWipe`,
+  `TestVisualGraphServerLetsAcquireWaitPastTheReadTimeout`, `TestVisualGraphWireFieldsMatchTheSidecar`,
+  `TestVisualGraphNeedsVisionIsTheForksCount`, `TestVisualGraphRequestValidation`, `TestVisualGraphResultValidation`,
+  `TestCallVisualGraphRefusesBeforeTheProcess`, `TestRunnerVisualGraphInput`.
+- **Build-mutation fence** (`vgFence.run`, the gateway's `Fence` hook, plan D-g): bump-pending > 0 ⇒ refused as
+  superseded; else the fence lock, `ReadFence` in a transaction opened under it (token equal and KB row present, else
+  superseded), the collection-lock hold still alive, then one forward bounded to 90 s. Kvrocks or SQL errors are
+  backend failures (502), never "free". Pins: `TestVisualGraphTokenReadOpensItsTransactionUnderTheFence`,
+  `TestVisualGraphPendingPurgeGetsTheFenceWithinOneMutation`, `TestVisualGraphFenceBackendErrorIsAFailure`,
+  `TestVisualGraphHoldEndingDuringTheFenceWaitRefuses`, `TestVisualGraphLostCollectionHoldRefusesTheNextWrite`.
+- **Gateway `VisualGraph` attempt kind** (`forkindex/visualgraph.go`, routes in `gateway.go`): index-mode reads on
+  the tenant text collection and on the per-KB and legacy vision collections (`points/query/batch` on these only),
+  index mode's checked schema routes, `/state/*` reads (writes refused: the build never migrates), and `/vg-lease/*`.
+  Delete: `points/delete {"points": ids}` only, every id read back first and a `vg1` row of this dataset (an absent
+  id is refused). Upsert: `kb_id` this dataset, `visual_graph_kwd = vg1`, no `doc_id`, `source_id` a list of
+  non-empty documents of the snapshot, the point id the storage id of the payload id, and a field set and vectors
+  equal to one golden family. Every vision-collection write is refused; there is no compensation (the coordinator
+  wipes). Every admitted mutation is forwarded only inside the `Fence` hook; `Mutated()`/`Superseded()` report to the
+  coordinator. Pins: `TestVisualGraphUpsertEveryGoldenFamily`, `TestVisualGraphUpsertRefusals`,
+  `TestVisualGraphRefusesVisionWritesAndForeignCollections`, `TestVisualGraphReads`,
+  `TestQueryBatchRefusedOnIndexAttempt`, `TestVisualGraphForkDelete`, `TestVisualGraphDeleteRefusals`,
+  `TestVisualGraphSchemaRoutes`, `TestVisualGraphStateAndClosedRoutes`, `TestVisualGraphFence`,
+  `TestVisualGraphEveryMutationIsFenced`, `TestVisualGraphPurgeBetweenBatches`, `TestNewValidatesTheVisualGraphAttempt`.
+- **Shared golden** `internal/ingestion/forkindex/testdata/vg_point_fields.json` (`vg-point-fields.v1`, 9 families;
+  all entity families share one field set and all relation families another, told apart by `knowledge_graph_kwd`,
+  `visual_graph_kwd`, `available_int`, `entity_type_kwd`/`important_kwd`). Captured in the lab image by
+  `test_canonical_vg.py --regenerate`. Go `TestVisualGraphGolden`; Python `GoldenFileTests`, `LabGoldenTests`. A
+  re-vendor that changes `_build_rows`/`_make_point` must regenerate it on both sides.
+- **Lease routes** (plan D-e; `serveVisualGraphLease`): `POST vg-lease/acquire` 200 `{"acquired": true}`, 409
+  `{"reason": "contended"|"settings"}`; `POST vg-lease/extend` 200 `{"extended": true}` / 409 `{"extended": false}`;
+  `GET vg-lease/owned` 200 `{"owned": bool}`; `POST vg-lease/release` 200 `{"released": true}`, idempotent. The
+  stand-in (`canonical_vg.py`, only the key `visual_graph_build:{kb}`, lease client timeout `IndexBudget` + 5 min).
+  Pins: `TestVisualGraphLeaseRoutes`; Python `LeaseTests`, `LabForkLeaseTests`.
+- **CollectionLock wait/hold split.** acquire waits for the tenant `CollectionLock` within the request (at most
+  `IndexBudget`, never past the build lease) and holds it on the build lease's context (`holdSplit(requestCtx,
+  buildCtx, …)`), then checks the settings fence under it. `holdSplit` binds the wait to `waitCtx` and renewal and
+  cancellation (`errLeaseLost`) to `holdCtx`; `hold` (every run, guard and index lease) delegates to
+  `holdSplit(ctx, ctx, …)`, one renewal loop. Pins: `TestHoldSplitWaitEndsWithWaitContext`,
+  `TestHoldSplitKeepsTheHoldWhenTheWaitContextEnds`, `TestHoldSplitLostRenewalCancelsTheHold`,
+  `TestHoldSplitHoldContextBoundsTheHold`, `TestHoldSplitContentionIsUnavailable`,
+  `TestVisualGraphAcquireWaitsForARelease`, `TestVisualGraphAcquireTimeoutIsContended`,
+  `TestVisualGraphAcquireHoldsTheLockAfterReturning`, `TestVisualGraphSettingsFenceRefusal`; `hold`'s callers keep
+  L24's pins (`TestForkRunLeaseHeldForTheRunAndReleased`, `TestForkRunLeaseDispositions`).
+- Not pinned here: the §4 acceptance claims (CollectionLock hold ≤ 1 h; a timed-out Qdrant write does not land after
+  `verify 0`; 0 image encodes; counts by family against production) need a deploy and a flag-on run.

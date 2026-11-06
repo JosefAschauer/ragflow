@@ -161,6 +161,9 @@ Anchors (file:line in the worktree):
   slice keeps that; narrowing it is a one-line change to the key set.
 - **Handed on by U4:** every purge now writes the dataset's `visual_graph_due` row. U6 (dataset delete) and U7 (admin
   user delete) pin that it is gone afterwards.
+- **U10 `dd5e0225d`, `9ed74ef8a`; U11 `1138c77e6`; U15 (contract and invariant text, rebase invariants L39, L40).**
+  U11 reclassified two U10 outcomes as `superseded` (no retry, still due): a mutation refused while a purge waits to
+  bump, and acquire's `settings` refusal. Stale reclaim: see the "As built" note under U11.
 
 ## Units
 
@@ -433,6 +436,9 @@ another's output.
     (r2 R2-3).
   - VG off with the lease free, or the dataset gone ⇒ delete the marker.
   - Stale reclaim at budget + 1 h.
+    **As built (U11, `1138c77e6`):** there is no timed reclaim. A row whose end was never written stays armed with
+    `ended` empty; once the dead holder's KB lease `forkvg_<kb>` lapses (`RunLeaseTTL`), the next pass takes the lease
+    and `ArmBuild` counts that empty end (+1), as for a crash. A live holder renews the lease, so no reclaim can race it.
   - Config field and default (D-f).
 - **Input:** §1 gate and diagram, §2 V11, §6 R2-1, §7 R3-5, §8 row 3, §10 (1), §10.1 row 4.
 - **Output:** the sweep.
