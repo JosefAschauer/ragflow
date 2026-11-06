@@ -62,6 +62,10 @@ type IngestorConfig struct {
 	// pool that drives the cross-doc KNN / LLM-merge / write stages. 0/negative
 	// falls back to runtime.NumCPU() (or KC_COMPILE_CONCURRENCY if set).
 	CompilerPoolSize int `mapstructure:"compiler_pool_size"`
+	// VisualGraphSweep turns on the fork-profile visual-graph build sweep
+	// (ingestor.visual_graph_sweep, default false). Off, nothing builds; purges
+	// still move the datasets' purge tokens and due markers still accrue.
+	VisualGraphSweep bool `mapstructure:"visual_graph_sweep"`
 	// deepDocInferenceConcurrency bounds how many DeepDoc ONNX Runs this process
 	// may have in flight at once (K). Each Run opens with
 	// max(1, deepDocInferenceCPUCores / deepDocInferenceConcurrency) intra-op
@@ -108,6 +112,7 @@ func (c *Config) ParseIngestorConfig(v *viper.Viper) error {
 	c.ingestor.ConcurrentWorkers = 1
 	c.ingestor.PageConcurrency = 2
 	c.ingestor.CompilerPoolSize = 0
+	c.ingestor.VisualGraphSweep = false
 	c.ingestor.deepDocInferenceConcurrency = 1
 	c.ingestor.deepDocInferenceConcurrencySet = false
 	c.ingestor.deepDocInferenceCPUCores = 0
@@ -131,6 +136,13 @@ func (c *Config) ParseIngestorConfig(v *viper.Viper) error {
 	}
 	if sub.IsSet("compiler_pool_size") {
 		c.ingestor.CompilerPoolSize = sub.GetInt("compiler_pool_size")
+	}
+	if sub.IsSet("visual_graph_sweep") {
+		on, err := cast.ToBoolE(sub.Get("visual_graph_sweep"))
+		if err != nil {
+			return fmt.Errorf("invalid ingestor.visual_graph_sweep: %w", err)
+		}
+		c.ingestor.VisualGraphSweep = on
 	}
 
 	// Read the DeepDoc inference keys from FILE-ONLY data. sub inherits

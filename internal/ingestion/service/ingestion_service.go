@@ -34,6 +34,7 @@ import (
 	"ragflow/internal/ingestion/knowledge_compile"
 	pipelinepkg "ragflow/internal/ingestion/pipeline"
 	taskpkg "ragflow/internal/ingestion/task"
+	"ragflow/internal/server"
 	servicepkg "ragflow/internal/service"
 	documentpkg "ragflow/internal/service/document"
 	"ragflow/internal/utility"
@@ -92,6 +93,12 @@ type Ingestor struct {
 	// enrichmentMarkerCursor is where the marker pass's next pass resumes (the
 	// marker goroutine's own).
 	enrichmentMarkerCursor string
+	// visualGraphSweep is ingestor.visual_graph_sweep: the visual-graph sweep
+	// runs only when it is on (fork_visual_graph.go).
+	visualGraphSweep bool
+	// vgSweep is the visual-graph sweep's state, built from the fork runner on
+	// its first pass; tests set it.
+	vgSweep *visualGraphSweep
 
 	// Shutdown channel - receive on this to trigger graceful shutdown
 	ShutdownCh chan struct{}
@@ -228,6 +235,9 @@ func NewIngestor(name string, maxConcurrency int32, supportedTypes []string, dep
 	ingestor.reconcileMemoryTasks = ingestor.defaultReconcileMemoryTasks
 	ingestor.cancelCheck = ingestor.defaultCancelCheck
 	ingestor.kcConcurrency = maxConcurrency // parallel dataset-level compile workers default to the task width
+	if cfg := server.GetConfig(); cfg != nil {
+		ingestor.visualGraphSweep = cfg.GetIngestorConfig().VisualGraphSweep
+	}
 	return ingestor
 }
 
@@ -281,6 +291,7 @@ func (e *Ingestor) start() error {
 	e.startMemoryTaskReconciler()
 	e.startForkPurgeSweep()
 	e.startForkEnrichmentMarkers()
+	e.startForkVisualGraphSweep()
 	e.startDatasetKnowledgeCompile()
 
 	// Run the main tasks.RAGFLOW dispatcher off the caller's goroutine so Start

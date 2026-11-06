@@ -254,3 +254,36 @@ func TestGetIngestorPageConcurrency(t *testing.T) {
 		})
 	}
 }
+
+// TestParseIngestorConfigVisualGraphSweep pins ingestor.visual_graph_sweep:
+// off when no ingestor section or no key is configured, read when set, and a
+// value that is no boolean is an error, never a silent off.
+func TestParseIngestorConfigVisualGraphSweep(t *testing.T) {
+	for name, c := range map[string]struct {
+		ingestor map[string]any
+		want     bool
+		wantErr  bool
+	}{
+		"no section": {nil, false, false},
+		"no key":     {map[string]any{"concurrent_workers": 2}, false, false},
+		"true":       {map[string]any{"visual_graph_sweep": true}, true, false},
+		"false":      {map[string]any{"visual_graph_sweep": false}, false, false},
+		"yaml text":  {map[string]any{"visual_graph_sweep": "true"}, true, false},
+		"not a bool": {map[string]any{"visual_graph_sweep": "sometimes"}, false, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			v := viper.New()
+			if c.ingestor != nil {
+				v.Set("ingestor", c.ingestor)
+			}
+			config := &Config{}
+			err := config.ParseIngestorConfig(v)
+			if (err != nil) != c.wantErr {
+				t.Fatalf("err %v, want error %v", err, c.wantErr)
+			}
+			if got := config.GetIngestorConfig().VisualGraphSweep; !c.wantErr && got != c.want {
+				t.Fatalf("visual graph sweep %v, want %v", got, c.want)
+			}
+		})
+	}
+}

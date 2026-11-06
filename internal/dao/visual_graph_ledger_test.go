@@ -327,7 +327,7 @@ func casRace(t *testing.T, db *gorm.DB) {
 		}
 		fired = true
 		if err := tx.Session(&gorm.Session{NewDB: true}).Exec("UPDATE task SET chunk_ids = ? WHERE id = ?",
-			`{"owner":"other"}`, visualGraphBuildID("kb-1")).Error; err != nil {
+			`{"owner":"other"}`, VisualGraphBuildID("kb-1")).Error; err != nil {
 			t.Error(err)
 		}
 	}); err != nil {
@@ -496,11 +496,34 @@ func TestVisualGraphDeleteDatasetRows(t *testing.T) {
 	}
 }
 
+// TestVisualGraphDeleteMarker pins DeleteVisualGraphMarker: the dataset's
+// marker goes; its build row, its purge-open rows and another dataset's
+// marker stay.
+func TestVisualGraphDeleteMarker(t *testing.T) {
+	db := vgLedgerDB(t)
+	ctx := t.Context()
+	for _, kb := range []string{"kb-1", "kb-2"} {
+		if err := BumpPurgeToken(ctx, db, kb, "doc-"+kb); err != nil {
+			t.Fatal(err)
+		}
+		vgArmEnd(t, db, kb, 1, "")
+	}
+	if err := DeleteVisualGraphMarker(ctx, db, "kb-1"); err != nil {
+		t.Fatal(err)
+	}
+	if vgMarker(t, db, "kb-1") != nil || vgMarker(t, db, "kb-2") == nil {
+		t.Fatal("want kb-1's marker gone and kb-2's kept")
+	}
+	if row, _ := vgBuild(t, db, "kb-1"); row == nil || vgTask(t, db, visualGraphPurgingID("doc-kb-1"), VisualGraphPurgingTaskType) == nil {
+		t.Fatal("the build row and the purge-open row are not the marker")
+	}
+}
+
 // TestVisualGraphLedgerIDs pins the row ids (VG design §1, R2-3).
 func TestVisualGraphLedgerIDs(t *testing.T) {
 	for _, c := range []struct{ got, key string }{
 		{visualGraphDueID("kb"), "kb:visual-graph-due"},
-		{visualGraphBuildID("kb"), "kb:visual-graph"},
+		{VisualGraphBuildID("kb"), "kb:visual-graph"},
 		{visualGraphPurgingID("doc"), "doc:visual-graph-purging"},
 	} {
 		if len(c.got) != 16 || c.got != vgID(c.key) {

@@ -16,6 +16,7 @@ import (
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
 	"ragflow/internal/engine"
+	"ragflow/internal/entity"
 	"ragflow/internal/forkquery/worker"
 	"ragflow/internal/ingestion/forkindex"
 	"ragflow/internal/visioncanonical"
@@ -30,14 +31,15 @@ const (
 	// VisualGraphSuccess: the fork's build completed and the gateway refused
 	// nothing.
 	VisualGraphSuccess VisualGraphOutcome = "success"
-	// VisualGraphSuperseded: the fence refused a mutation because the purge
-	// token moved or the dataset row is gone.
+	// VisualGraphSuperseded: the attempt's inputs changed under it, so it is
+	// not a retry and the dataset stays due: the fence refused a mutation
+	// because the purge token moved, the dataset row is gone or a purge waits
+	// to move the token, or acquire() found the settings generation moved.
 	VisualGraphSuperseded VisualGraphOutcome = "superseded"
 	// VisualGraphContended: the tenant collection lock stayed with other
 	// holders for the whole wait of the fork's acquire().
 	VisualGraphContended VisualGraphOutcome = "contended"
-	// VisualGraphFailed: any other failure, the settings fence of acquire()
-	// and a failed wipe included.
+	// VisualGraphFailed: any other failure, a failed wipe included.
 	VisualGraphFailed VisualGraphOutcome = "failed"
 	// VisualGraphLeaseLost: the build lease or the collection-lock hold was
 	// lost; another holder may be writing, so nothing is wiped.
@@ -49,7 +51,8 @@ const (
 
 // errVisualGraphPurgePending refuses a build mutation while a purge of the
 // dataset waits to bump its token: the purge gets the fence within one
-// mutation (VG design §10.1 row 1). It is a refusal, not a supersession.
+// mutation (VG design §10.1 row 1). The token is about to move, so the fence
+// returns it wrapped in forkindex.ErrVisualGraphSuperseded.
 var errVisualGraphPurgePending = errors.New("visual graph build mutation refused: a purge of the dataset waits for the fence")
 
 // errVisualGraphContended is the error of a contended build.
@@ -82,6 +85,43 @@ type VisualGraphInput struct {
 	CurrentGeneration  func(ctx context.Context) (int64, error)
 	DB                 *gorm.DB
 	Engine             engine.DocEngine
+}
+
+// VisualGraphInput resolves what a build of the dataset reads before it is
+// armed, as a parse run of the dataset resolves it: the profile's
+// parser_config as the dataset's, its settings generation and the live one,
+// the dataset's language, its embedding model and, exactly when the
+// parser_config asks for it (visioncanonical.VisualGraphNeedsVision), the
+// vision model of its vision_retrieval_id, and the fork's text sparse
+// settings. The caller sets the build row, the token, the documents, the
+// database and the engine when it arms the build.
+func (r *Runner) VisualGraphInput(ctx context.Context, kb *entity.Knowledgebase) (VisualGraphInput, error) {
+	profile, err := r.Store.Profile(ctx, kb.ID)
+	if err != nil {
+		return VisualGraphInput{}, fmt.Errorf("fork profile: %w", err)
+	}
+	if profile == nil || profile.Profile != entity.ForkProfileV1 {
+		return VisualGraphInput{}, errors.New("fork profile: dataset has no fork profile")
+	}
+	_, kbParserConfig := planConfigs(profile, nil)
+	needs := modelNeeds{}
+	if visioncanonical.VisualGraphNeedsVision(kbParserConfig) {
+		needs.vision = true
+		needs.settings = &visioncanonical.VisionSettings{RetrievalID: effectiveVisionRef(kbParserConfig, kbParserConfig)}
+	}
+	models, err := admitModels(ctx, r.Models, r.ChatMode, r.ChatStubURL, kb.TenantID, kb, "", needs)
+	if err != nil {
+		return VisualGraphInput{}, err
+	}
+	in := VisualGraphInput{TenantID: kb.TenantID, KBID: kb.ID, Language: stringValue(kb.Language), KBParserConfig: kbParserConfig,
+		ModelConfig: models.embedding, Settings: worker.Settings{Qdrant: r.QdrantTextSparse},
+		SettingsGeneration: profile.SettingsGeneration,
+		CurrentGeneration:  func(ctx context.Context) (int64, error) { return r.Store.SettingsGeneration(ctx, kb.ID) }}
+	if models.vision != nil {
+		model := models.vision.model
+		in.VisionModelConfig = &model
+	}
+	return in, nil
 }
 
 // VisualGraphRun is one build's account: the outcome, the validated sidecar
@@ -187,6 +227,13 @@ func (p *ProcessSidecar) VisualGraph(ctx context.Context, in VisualGraphInput) (
 		run.Outcome, runErr = VisualGraphShutdown, fmt.Errorf("visual graph build stopped: %w", context.Cause(ctx))
 	case gateway.Superseded():
 		run.Outcome, runErr = VisualGraphSuperseded, forkindex.ErrVisualGraphSuperseded
+		if errors.Is(run.Refusal, forkindex.ErrVisualGraphSuperseded) {
+			runErr = run.Refusal
+		}
+	case run.LeaseRefusal == forkindex.VisualGraphLeaseSettings:
+		// The settings generation moved since the build read it: its inputs
+		// changed, so it is no retry; the dataset stays due.
+		run.Outcome, runErr = VisualGraphSuperseded, errors.Join(forkindex.ErrVisualGraphSuperseded, ErrSettingsChanged)
 	case run.LeaseRefusal == forkindex.VisualGraphLeaseContended:
 		run.Outcome, runErr = VisualGraphContended, errVisualGraphContended
 	case callErr == nil && stopErr == nil && result.Status == visioncanonical.VisualGraphOK && run.Refusal == nil &&
@@ -228,14 +275,11 @@ func visualGraphServer(handler http.Handler) *http.Server {
 	return &http.Server{Handler: handler, ReadHeaderTimeout: 10 * time.Second}
 }
 
-// visualGraphFailure is the error of a failed build: the settings fence's
-// refusal, the call's error or the fork's own message, the gateway's refusal
-// and backend failure, and a gateway that did not stop.
+// visualGraphFailure is the error of a failed build: the call's error or the
+// fork's own message, the gateway's refusal and backend failure, and a gateway
+// that did not stop.
 func visualGraphFailure(run VisualGraphRun, callErr, stopErr error) error {
 	var errs []error
-	if run.LeaseRefusal == forkindex.VisualGraphLeaseSettings {
-		errs = append(errs, ErrSettingsChanged)
-	}
 	switch {
 	case callErr != nil:
 		errs = append(errs, fmt.Errorf("visual graph call: %w", callErr))
@@ -393,7 +437,7 @@ func (f *vgFence) run(ctx context.Context, forward func(context.Context) error) 
 		return err
 	}
 	if pending {
-		return forkindex.Verdict(errVisualGraphPurgePending)
+		return fmt.Errorf("%w: %w", forkindex.ErrVisualGraphSuperseded, errVisualGraphPurgePending)
 	}
 	lock, err := VGFenceLocks(f.kb, fmt.Sprintf("%s-%d", f.owner, f.calls.Add(1)))
 	if err != nil {

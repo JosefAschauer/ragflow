@@ -25,6 +25,7 @@ import (
 	"ragflow/internal/dao"
 	"ragflow/internal/engine/qdrant"
 	"ragflow/internal/entity"
+	"ragflow/internal/forkquery/worker"
 	"ragflow/internal/ingestion/forkindex"
 	"ragflow/internal/visioncanonical"
 )
@@ -636,18 +637,22 @@ func TestVisualGraphAcquireHoldsTheLockAfterReturning(t *testing.T) {
 }
 
 // TestVisualGraphSettingsFenceRefusal pins D-e's settings refusal: a moved
-// settings generation answers 409 settings, frees the lock, and the build
-// fails with ErrSettingsChanged.
+// settings generation answers 409 settings, frees the lock, and the build is
+// superseded with ErrSettingsChanged (its inputs changed: no retry counted,
+// the dataset stays due).
 func TestVisualGraphSettingsFenceRefusal(t *testing.T) {
 	e := newVGEnv(t)
 	e.gen.Store(2)
 	var heldAfter bool
 	e.barriers["after"] = func() { heldAfter = e.lock.heldNow() }
 	run, err := e.run(context.Background(), acquireStep(), barrierStep("after"), resultStep("error", "RuntimeError: lease", false))
-	if !errors.Is(err, ErrSettingsChanged) {
+	if !errors.Is(err, ErrSettingsChanged) || !errors.Is(err, forkindex.ErrVisualGraphSuperseded) {
 		t.Fatalf("err %v", err)
 	}
-	wantOutcome(t, run, VisualGraphFailed)
+	wantOutcome(t, run, VisualGraphSuperseded)
+	if run.Mutated || run.Wiped {
+		t.Fatalf("nothing was written, nothing is wiped: %+v", run)
+	}
 	wantStatuses(t, e, 409, 200, 0)
 	if e.report[0].Body != `{"reason":"settings"}` || run.LeaseRefusal != forkindex.VisualGraphLeaseSettings || heldAfter {
 		t.Fatalf("acquire answered %q, recorded %q, lock held after %v", e.report[0].Body, run.LeaseRefusal, heldAfter)
@@ -847,11 +852,13 @@ func TestVisualGraphDatasetGoneSupersedes(t *testing.T) {
 	wantStatuses(t, e, 200, 200, 403, 0)
 }
 
-// TestVisualGraphBumpPendingRefusesNotSupersedes pins the fence's first check
-// (moved from U8 by D-g): with a purge waiting to bump, the mutation is
-// refused, the attempt is not superseded and nothing is forwarded.
-func TestVisualGraphBumpPendingRefusesNotSupersedes(t *testing.T) {
+// TestVisualGraphBumpPendingSupersedes pins the fence's first check (moved
+// from U8 by D-g): with a purge waiting to bump, the mutation is refused and
+// nothing is forwarded; the token is about to move, so the attempt is
+// superseded, and with no mutation before it the old graph stays.
+func TestVisualGraphBumpPendingSupersedes(t *testing.T) {
 	e := newVGEnv(t)
+	old := e.oldRow()
 	e.barriers["pending"] = func() {
 		if err := RaiseBumpPending(context.Background(), "kb1"); err != nil {
 			t.Error(err)
@@ -859,13 +866,86 @@ func TestVisualGraphBumpPendingRefusesNotSupersedes(t *testing.T) {
 	}
 	run, err := e.run(context.Background(), acquireStep(), barrierStep("pending"), upsertStep(1, "doc1"),
 		resultStep("error", "boom", false))
-	if !errors.Is(err, errVisualGraphPurgePending) {
+	if !errors.Is(err, errVisualGraphPurgePending) || !errors.Is(err, forkindex.ErrVisualGraphSuperseded) {
 		t.Fatalf("err %v", err)
 	}
-	wantOutcome(t, run, VisualGraphFailed)
+	wantOutcome(t, run, VisualGraphSuperseded)
 	wantStatuses(t, e, 200, 200, 403, 0)
-	if run.Mutated || e.store.putCount() != 0 {
-		t.Fatalf("run %+v puts %d", run, e.store.putCount())
+	if run.Mutated || run.Wiped || e.store.putCount() != 0 || !reflect.DeepEqual(e.store.graphRows(), []string{old}) {
+		t.Fatalf("run %+v puts %d rows %v", run, e.store.putCount(), e.store.graphRows())
+	}
+}
+
+// TestVisualGraphBumpPendingAfterAMutationWipes keeps the wipe rule for the
+// pending-purge supersession: a batch landed, a purge then waits to bump, the
+// next batch is refused, and the dataset's vg1 rows are wiped.
+func TestVisualGraphBumpPendingAfterAMutationWipes(t *testing.T) {
+	e := newVGEnv(t)
+	e.oldRow()
+	e.barriers["pending"] = func() {
+		if err := RaiseBumpPending(context.Background(), "kb1"); err != nil {
+			t.Error(err)
+		}
+	}
+	run, _ := e.run(context.Background(), acquireStep(), upsertStep(1, "doc1"), barrierStep("pending"), upsertStep(2, "doc1"),
+		resultStep("error", "boom", false))
+	wantOutcome(t, run, VisualGraphSuperseded)
+	wantStatuses(t, e, 200, 200, 200, 403, 0)
+	if !run.Mutated || !run.Wiped || len(e.store.graphRows()) != 0 {
+		t.Fatalf("run %+v rows %v", run, e.store.graphRows())
+	}
+}
+
+// TestRunnerVisualGraphInput pins the build's resolved inputs, one cell per
+// vision shape: the profile's parser_config as the dataset's, the dataset's
+// language, the profile's settings generation and the live one, the
+// embedding model, the fork's text sparse settings, and the vision model of
+// the dataset's vision_retrieval_id exactly when VisualGraphNeedsVision; a
+// dataset without a fork profile and a model that does not resolve are
+// errors.
+func TestRunnerVisualGraphInput(t *testing.T) {
+	lang := "English"
+	kb := &entity.Knowledgebase{ID: "trial-kb", TenantID: "trial-tenant", EmbdID: "embd", Language: &lang}
+	for name, c := range map[string]struct {
+		config     entity.JSONMap
+		wantVision bool
+	}{
+		"no vision":   {entity.JSONMap{"visual_graph_enabled": true, "vision_retrieval_id": "v@i@p"}, false},
+		"align_k":     {entity.JSONMap{"visual_graph_enabled": true, "visual_graph_align_k": 8, "vision_retrieval_id": "v@i@p"}, true},
+		"text budget": {entity.JSONMap{"visual_graph_enabled": true, "visual_graph_text_vision_budget": "2000", "vision_retrieval_id": "v@i@p"}, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			store := &fakeStore{profile: &entity.ForkDatasetProfile{KbID: "trial-kb", Profile: entity.ForkProfileV1, ParserConfig: c.config,
+				SettingsGeneration: 4}, generations: []int64{5}}
+			models := &fakeModels{}
+			r := &Runner{Store: store, Models: models, QdrantTextSparse: worker.QdrantSettings{SparseModel: "x"}}
+			in, err := r.VisualGraphInput(t.Context(), kb)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if in.TenantID != "trial-tenant" || in.KBID != "trial-kb" || in.Language != "English" ||
+				!reflect.DeepEqual(in.KBParserConfig, map[string]any(c.config)) || in.SettingsGeneration != 4 ||
+				in.ModelConfig.LLMName != "m" || models.embedAsked != 1 || !reflect.DeepEqual(in.Settings.Qdrant, worker.QdrantSettings{SparseModel: "x"}) {
+				t.Fatalf("input %+v (embeddings asked %d)", in, models.embedAsked)
+			}
+			if live, err := in.CurrentGeneration(t.Context()); err != nil || live != 5 {
+				t.Fatalf("live generation %d, %v", live, err)
+			}
+			if got := in.VisionModelConfig != nil; got != c.wantVision {
+				t.Fatalf("vision slot %v, want %v (asked %v)", got, c.wantVision, models.asked)
+			}
+			if c.wantVision && (in.VisionModelConfig.Ref != "v@i@p" || !reflect.DeepEqual(models.asked, []string{"trial-tenant|v@i@p"})) {
+				t.Fatalf("vision model %+v asked %v", in.VisionModelConfig, models.asked)
+			}
+		})
+	}
+	if _, err := (&Runner{Store: &fakeStore{}, Models: &fakeModels{}}).VisualGraphInput(t.Context(), kb); err == nil {
+		t.Fatal("a dataset without a fork profile must be refused")
+	}
+	profile := &entity.ForkDatasetProfile{KbID: "trial-kb", Profile: entity.ForkProfileV1}
+	if _, err := (&Runner{Store: &fakeStore{profile: profile}, Models: &fakeModels{embeddingErr: errors.New("down")}}).
+		VisualGraphInput(t.Context(), kb); err == nil {
+		t.Fatal("an unresolved embedding model must be an error")
 	}
 }
 

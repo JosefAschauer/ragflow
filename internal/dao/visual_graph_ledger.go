@@ -63,9 +63,11 @@ const visualGraphMarkerBatch = 100
 func vgID(key string) string { return fmt.Sprintf("%016x", xxhash.Sum64String(key)) }
 
 func visualGraphDueID(kbID string) string      { return vgID(kbID + ":visual-graph-due") }
-func visualGraphBuildID(kbID string) string    { return vgID(kbID + ":visual-graph") }
 func visualGraphPurgingID(docID string) string { return vgID(docID + ":visual-graph-purging") }
-func visualGraphRevision() (string, error)     { return markerRevisionJSON(common.GenerateUUID()) }
+
+// VisualGraphBuildID is the id of the dataset's build row, the build's task id.
+func VisualGraphBuildID(kbID string) string { return vgID(kbID + ":visual-graph") }
+func visualGraphRevision() (string, error)  { return markerRevisionJSON(common.GenerateUUID()) }
 func markerRevisionJSON(rev string) (string, error) {
 	data, err := json.Marshal(struct {
 		Revision string `json:"revision"`
@@ -226,7 +228,7 @@ func completedAfter(ctx context.Context, db *gorm.DB, kbID string, ms int64) (bo
 // readBuild reads the build row and its verdict; nil when absent.
 func readBuild(ctx context.Context, db *gorm.DB, kbID string) (*entity.Task, visualGraphVerdict, error) {
 	var verdict visualGraphVerdict
-	row, err := findTask(ctx, db, visualGraphBuildID(kbID), VisualGraphTaskType)
+	row, err := findTask(ctx, db, VisualGraphBuildID(kbID), VisualGraphTaskType)
 	if err != nil || row == nil {
 		return nil, verdict, err
 	}
@@ -272,7 +274,7 @@ func writeBuild(ctx context.Context, tx *gorm.DB, kbID, read string, verdict vis
 	}
 	set["chunk_ids"] = string(data)
 	result := tx.WithContext(ctx).Model(&entity.Task{}).
-		Where("id = ? AND task_type = ? AND chunk_ids = ?", visualGraphBuildID(kbID), VisualGraphTaskType, read).Updates(set)
+		Where("id = ? AND task_type = ? AND chunk_ids = ?", VisualGraphBuildID(kbID), VisualGraphTaskType, read).Updates(set)
 	if result.Error != nil {
 		return result.Error
 	}
@@ -308,7 +310,7 @@ func ArmBuild(ctx context.Context, tx *gorm.DB, kbID, token string, snapshotMs i
 			return err
 		}
 		verdict := string(data)
-		create := entity.Task{ID: visualGraphBuildID(kbID), DocID: kbID, TaskType: VisualGraphTaskType, ChunkIDs: &verdict}
+		create := entity.Task{ID: VisualGraphBuildID(kbID), DocID: kbID, TaskType: VisualGraphTaskType, ChunkIDs: &verdict}
 		result := tx.WithContext(ctx).Clauses(clause.OnConflict{DoNothing: true}).Create(&create)
 		if result.Error != nil {
 			return result.Error
@@ -398,6 +400,14 @@ func EndBuild(ctx context.Context, tx *gorm.DB, kbID, owner, ended string, progr
 		}
 	}
 	return ended, nil
+}
+
+// DeleteVisualGraphMarker deletes the dataset's due marker, its purge token
+// with it. The sweep calls it for a dataset whose visual graph is off (while
+// no build holds the dataset's lease) or whose knowledgebase row is gone.
+func DeleteVisualGraphMarker(ctx context.Context, tx *gorm.DB, kbID string) error {
+	return tx.WithContext(ctx).Where("id = ? AND task_type = ?", visualGraphDueID(kbID), VisualGraphDueTaskType).
+		Delete(&entity.Task{}).Error
 }
 
 // DeleteDatasetRows deletes the due marker and the build row of the datasets.
