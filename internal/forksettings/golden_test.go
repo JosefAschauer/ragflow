@@ -71,7 +71,7 @@ var portedPieces = map[string]struct{ sha, ports string }{
 	"update_chunk_method":                                          {"bded8c5c6d5e271acd0a1721b6d8be2c628c1135b66e307960e8ff1bb49b8eeb", "planChunkMethodUpdate, chunkMethodSteps, ApplyConfigWrite (DefaultsFor)"},
 	"update_dataset chunk-method block":                            {"3ee21c98e653f9530c32ace32c7540077533682e8d66c9675b1b092d653ec915", "DatasetChunkMethodBlock"},
 	"update_dataset ext + auto_metadata_config block":              {"8ff12d3259a69c9b12839b5737d00c398dca5206ccea5fd320de746a0696ef64", "ApplyDatasetExt"},
-	"update_dataset parent_child + merge block":                    {"0952fea5a43733e4e0c7626c7eed6820bfc4c3aafd61a7aaecee04707c42a28c", "DatasetParserConfigBlock"},
+	"update_dataset parent_child + merge block":                    {"9d444f3717695089cca3d835df895f833ac464d109c14f5dbcfba6eb5aeee98f", "DatasetParserConfigBlock"},
 	"update_dataset embedding guard + pagerank refusal":            {"40e5ccf3e507eb6d866756bde59d85f4956236ce41d6c73bfb12e817df99e5ef", "service/dataset updateForkDatasetPass (the embedding guard), forkEmbeddingGuard"},
 	"update_dataset vision guard block":                            {"c18b1f05b1c112a481d5513d0a5a32a0fae5083100a0143fbab08def7e4b4884", "PlanVisionGuard"},
 	"update_document parser_config block":                          {"f622249bc1cb668947cc60e7890b312576d2d16782ef409f2c1d2306367b80c3", "PlanDocumentPatch (parser_config block, remove_keys)"},

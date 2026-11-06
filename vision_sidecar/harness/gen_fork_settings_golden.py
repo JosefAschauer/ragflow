@@ -1259,6 +1259,49 @@ def build():
                                                                                       "languages": ["de"],
                                                                                       "scan_policy": "auto"}}}},
            kb={"parser_config": stored})
+
+    # RC-119 (rc119_parent_child_design.md §2): the stored chunking shapes, each echoed back (a GET body with one
+    # unrelated key changed) leaves the three keys untouched; the off branch stores a full parent_child object.
+    def shape(drop=(), **keys):
+        cfg = copy.deepcopy(stored)
+        for k in drop:
+            cfg.pop(k, None)
+        cfg.update(keys)
+        return cfg
+
+    chunking_shapes = {
+        "ON": shape(parent_child={"use_parent_child": True, "children_delimiter": "\n"}, enable_children=True,
+                    children_delimiter="\n"),
+        "OFF": shape(parent_child={"use_parent_child": False, "children_delimiter": "\n"}, enable_children=False,
+                     children_delimiter=""),
+        "OFF0": shape(drop=("enable_children",), parent_child={"use_parent_child": False, "children_delimiter": "\n"},
+                      children_delimiter=""),
+        "TCM": shape(parent_child={"use_parent_child": True, "children_delimiter": "\n"}, enable_children=False,
+                     children_delimiter=""),
+        "ASTRO": shape(drop=("parent_child",), enable_children=True, children_delimiter="\n"),
+        "OFF5": shape(parent_child={"use_parent_child": False, "children_delimiter": "\n"}, enable_children=True,
+                      children_delimiter=""),
+    }
+    for shape_name, cfg in chunking_shapes.items():
+        echo = copy.deepcopy(cfg)
+        echo["chunk_token_num"] = 256 if cfg.get("chunk_token_num") != 256 else 128
+        h.case("RC-119 echo over stored " + shape_name, req={"parser_config": echo}, kb={"parser_config": cfg})
+    h.case("RC-119 parent_child equal to the stored one over TCM (reads as an echo)",
+           req={"parser_config": {"parent_child": {"use_parent_child": True, "children_delimiter": "\n"}}},
+           kb={"parser_config": chunking_shapes["TCM"]})
+    h.case("RC-119 settings page off over ASTRO: off object with the fallback delimiter",
+           req={"parser_config": {"enable_children": False, "children_delimiter": "\n"}},
+           kb={"parser_config": chunking_shapes["ASTRO"]})
+    h.case("RC-119 parent_child off with its own delimiter",
+           req={"parser_config": {"parent_child": {"use_parent_child": False, "children_delimiter": "|"}}},
+           kb={"parser_config": pc_on})
+    h.case("RC-119 parent_child off over a stored non-object parent_child",
+           req={"parser_config": {"parent_child": {"use_parent_child": False}}},
+           kb={"parser_config": shape(parent_child="\n\n", enable_children=True, children_delimiter="\n\n")})
+    h.case("RC-119 parent_child off over a stored empty delimiter",
+           req={"parser_config": {"parent_child": {"use_parent_child": False}}},
+           kb={"parser_config": shape(parent_child={"use_parent_child": True, "children_delimiter": ""},
+                                      enable_children=True, children_delimiter="\n")})
     for ui_name, body in UI.items():
         if ui_name.startswith("dataset settings save"):
             h.case("UI: " + ui_name, req={"parser_config": body["parser_config"]}, kb={"parser_config": stored},
