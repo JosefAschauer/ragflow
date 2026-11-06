@@ -190,11 +190,14 @@ func (s *DocumentService) UpdateForkDocument(ctx context.Context, tenantID, data
 		if err != nil {
 			return nil, validate.Failure(err)
 		}
-		current, err := s.documentDAO.GetByID(ctx, dao.DB, doc.ID)
+		// Under the reset's lease, as the plan's writes (RC-120 G4): a lost
+		// lease ends this write too.
+		leased := effects.guard.Context(ctx)
+		current, err := s.documentDAO.GetByID(leased, dao.DB, doc.ID)
 		if err != nil {
 			return nil, validate.Failure(err)
 		}
-		if err := s.updateDocumentStatusOnly(ctx, current, kb, int(enabled)); err != nil {
+		if err := s.updateDocumentStatusOnly(leased, current, kb, int(enabled)); err != nil {
 			return nil, &validate.RouteError{Status: http.StatusOK, Code: common.CodeServerError, Message: err.Error()}
 		}
 	}

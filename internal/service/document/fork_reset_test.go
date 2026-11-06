@@ -3,6 +3,7 @@ package document
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"reflect"
 	"strings"
@@ -425,6 +426,12 @@ func TestForkPatchReadmitsAConcurrentlyWrittenConfiguration(t *testing.T) {
 			if !c.refused {
 				if err != nil || f.docRow().ChunkNum != 0 || len(f.purger.docs) != 1 {
 					t.Fatalf("PATCH = %v, purges %v; want the reset", err, f.purger.docs)
+				}
+				// This PATCH's write lands after the reset, on top of the
+				// concurrent one (RC-120).
+				var row map[string]any
+				if err := json.Unmarshal([]byte(f.forkRow()), &row); err != nil || row["layout_recognize"] != c.layout || row["ocr_override"] == nil {
+					t.Fatalf("row = %s; want the concurrent layout_recognize and this PATCH's ocr_override", f.forkRow())
 				}
 				return
 			}
