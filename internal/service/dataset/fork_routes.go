@@ -511,6 +511,15 @@ func (d *DatasetService) updateForkDatasetPass(ctx context.Context, datasetID, t
 			if r != nil {
 				return nil, refuse(r)
 			}
+			// A visual_graph_* change marks the dataset's visual graph due in
+			// this transaction (VG design §1 writer (c)), after the
+			// knowledgebase and profile rows are locked; it takes no tenant
+			// settings lock.
+			if len(forksettings.VisualGraphKeysChanged(stored, next)) > 0 {
+				if err := dao.MarkVisualGraphDue(ctx, tx, []string{kb.ID}); err != nil {
+					return nil, err
+				}
+			}
 			if change == nil {
 				return next, nil
 			}
