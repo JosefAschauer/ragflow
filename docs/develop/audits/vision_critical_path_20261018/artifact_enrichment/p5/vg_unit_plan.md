@@ -110,6 +110,17 @@ Anchors (file:line in the worktree):
 - **D-f The sweep flag** is `IngestorConfig.VisualGraphSweep` (`ingestor.visual_graph_sweep`, default false). Only U11
   reads it. With the flag off nothing builds; purges still bump the token and detach, and markers still accrue.
 
+- **D-g (amendment after U2, 2026-11-06) The build-mutation fence is a hook U10 supplies to the gateway.** `forkrun`
+  imports `forkindex`, so U8's gateway cannot import U2's factories. U8 defines `VisualGraph.Fence func(ctx
+  context.Context, forward func(context.Context) error) error` and calls it around each build mutation's forward; U8's
+  pins use a fake hook (refusal ⇒ not forwarded and `superseded` recorded; a backend error ⇒ 502). U10 implements the
+  hook: bump-pending > 0 ⇒ refuse; take the fence lock; `dao.ReadFence` in a new transaction (token == P, KB row
+  exists); forward with a 90 s deadline; release. The gateway-side pins that need the real keys (bump-pending ⇒
+  refused; the §10.1 row 4 mutation side; P25d's gateway half) move to U10. U8 no longer reads U2; U10 still does.
+- **U4 lowers bump-pending right after the bump transaction commits** (step 4), not at the end of the purge, so the
+  priority holds only across the wait it exists for (§10.1 row 1).
+- **Done so far:** U1 `0204592df`; U2 `61f1e827c`, `4243f6b6e`, `f39689808` (`hold` delegates to `holdSplit`).
+
 ## Units
 
 Each unit: one job, its input, its output, its failure state (what the unit does when its own step fails or comes back
@@ -438,7 +449,7 @@ another's output.
 ```
 U1 ─┬─> U4, U5, U6, U7, U8, U11
 U4 ───> U5, U11
-U2 ─┼─> U4, U6, U8, U10, U11
+U2 ─┼─> U4, U6, U10, U11
 U3 ─┴─> U4, U6, U10
 U9 ───> U8 (goldens), U10
 U8 ───> U10 ───> U11
