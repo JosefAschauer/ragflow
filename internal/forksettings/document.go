@@ -319,7 +319,9 @@ type Step struct {
 // fork's PATCH (document_api.py update_document) checks reparse_blocked
 // after validation and before it writes meta_fields, the name and the
 // config, so the route plans (PlanDocumentPatch), answers Refusal, runs
-// Precheck, and only then writes meta_fields and the name and runs Execute.
+// Precheck and its own refusals, and then runs Execute, which makes every
+// write: the resets, then BeforeWrites (meta_fields and the name), then the
+// config writes (register RC-120).
 type DocumentPlan struct {
 	Refusal              *Refusal
 	OCROverrideChanged   bool
@@ -345,13 +347,16 @@ type DocumentEffects interface {
 	// TriggerEnrichmentBackfill runs EnrichmentBackfill(old, new, re-read)
 	// and queues its decision; the fork's trigger never fails the PATCH.
 	TriggerEnrichmentBackfill(old, new map[string]any)
+	// BeforeWrites makes the caller's writes that a reset would undo
+	// (meta_fields, the name): Execute calls it once, after every reset and
+	// before the first other step.
+	BeforeWrites() error
 }
 
 // Precheck answers the plan's refusal before any side effect: the
 // validation refusal, else the first reset's refusal (the fork's
 // reparse_blocked when a reparse is needed, F-SET-10). nil: the PATCH may
-// write. The route runs it before its own meta_fields and rename writes
-// (DocumentPlan).
+// write. The route runs it before its own refusals (DocumentPlan).
 func (p *DocumentPlan) Precheck(effects DocumentEffects) (*Refusal, error) {
 	if p.Refusal != nil {
 		return p.Refusal, nil
@@ -364,13 +369,28 @@ func (p *DocumentPlan) Precheck(effects DocumentEffects) (*Refusal, error) {
 	return nil, nil
 }
 
-// Execute runs the plan: Precheck, then the steps in the fork's order; a
-// reset that refuses stops the path with its refusal.
+// Execute runs the plan: Precheck, then the steps in the plan's order
+// (resets first), with BeforeWrites once after the last reset and before the
+// first other step (after the last step when every step is a reset); a reset
+// that refuses stops the path with its refusal.
 func (p *DocumentPlan) Execute(effects DocumentEffects) (*Refusal, error) {
 	if r, err := p.Precheck(effects); r != nil || err != nil {
 		return r, err
 	}
+	wrote := false
+	beforeWrites := func() error {
+		if wrote {
+			return nil
+		}
+		wrote = true
+		return effects.BeforeWrites()
+	}
 	for _, s := range p.Steps {
+		if s.Kind != StepReset {
+			if err := beforeWrites(); err != nil {
+				return nil, err
+			}
+		}
 		switch s.Kind {
 		case StepWriteConfig:
 			if err := effects.WriteParserConfig(s.Write); err != nil {
@@ -383,6 +403,9 @@ func (p *DocumentPlan) Execute(effects DocumentEffects) (*Refusal, error) {
 				return r, err
 			}
 		}
+	}
+	if err := beforeWrites(); err != nil {
+		return nil, err
 	}
 	return nil, nil
 }

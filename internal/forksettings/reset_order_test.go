@@ -83,3 +83,68 @@ func TestPlanOrdersTheResetBeforeTheConfigWrite(t *testing.T) {
 		})
 	}
 }
+
+// orderRecorder records the effects Execute runs, by name.
+type orderRecorder struct {
+	calls   []string
+	refuses bool
+}
+
+func (r *orderRecorder) CheckReset(Reset, map[string]any) (*Refusal, error) {
+	if r.refuses {
+		return &Refusal{Message: "refused"}, nil
+	}
+	return nil, nil
+}
+
+func (r *orderRecorder) Reset(Reset) (*Refusal, error) {
+	r.calls = append(r.calls, "reset")
+	return nil, nil
+}
+
+func (r *orderRecorder) WriteParserConfig(ConfigWrite) error {
+	r.calls = append(r.calls, "write")
+	return nil
+}
+
+func (r *orderRecorder) TriggerEnrichmentBackfill(map[string]any, map[string]any) {
+	r.calls = append(r.calls, "trigger")
+}
+
+func (r *orderRecorder) BeforeWrites() error {
+	r.calls = append(r.calls, "before")
+	return nil
+}
+
+// TestExecuteCallsBeforeWritesAfterTheLastReset pins where Execute makes the
+// caller's own writes (meta_fields, the rename: BeforeWrites): exactly once,
+// after every reset and before the first other step; last when every step is
+// a reset, first when none is, and never when the plan refuses.
+func TestExecuteCallsBeforeWritesAfterTheLastReset(t *testing.T) {
+	reset, write, trigger := Step{Kind: StepReset}, Step{Kind: StepWriteConfig}, Step{Kind: StepEnrichmentTrigger}
+	for _, c := range []struct {
+		name    string
+		steps   []Step
+		refuses bool
+		want    []string
+	}{
+		{"resets then a write", []Step{reset, reset, write}, false, []string{"reset", "reset", "before", "write"}},
+		{"a reset then the defaults and a config write", []Step{reset, write, write}, false, []string{"reset", "before", "write", "write"}},
+		{"resets only", []Step{reset}, false, []string{"reset", "before"}},
+		{"no reset", []Step{write, trigger}, false, []string{"before", "write", "trigger"}},
+		{"no step", nil, false, []string{"before"}},
+		{"refused", []Step{reset, write}, true, nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			r := &orderRecorder{refuses: c.refuses}
+			plan := &DocumentPlan{Steps: c.steps, Config: map[string]any{}}
+			refusal, err := plan.Execute(r)
+			if err != nil || (refusal != nil) != c.refuses {
+				t.Fatalf("Execute = %v, %v", refusal, err)
+			}
+			if !reflect.DeepEqual(r.calls, c.want) {
+				t.Fatalf("calls = %v; want %v", r.calls, c.want)
+			}
+		})
+	}
+}
