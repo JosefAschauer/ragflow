@@ -93,7 +93,8 @@ members_of() {
 case "${1:-}" in
 setup)
   if [ -z "${TOK:-}" ]; then TOK="ragflow-a1e5c0de$(head -c 12 /dev/urandom | od -An -tx1 | tr -d ' \n')"
-  echo "insert into api_token (tenant_id, token, source, create_time, create_date, update_time, update_date) values ('$TEN', '$TOK', 'a1e5c0de', 1793600000000, now(3), 1793600000000, now(3));" | MY
+  # The API resolves a token through its user_id (service/user.go resolveAPITokenIdentity): bind the tenant owner.
+  echo "insert into api_token (tenant_id, user_id, token, source, create_time, create_date, update_time, update_date) select '$TEN', user_id, '$TOK', 'a1e5c0de', 1793600000000, now(3), 1793600000000, now(3) from user_tenant where tenant_id='$TEN' and role='owner' limit 1;" | MY
   save TOK "$TOK"; fi
   KA=$(create_ds "a1e5c0de-enrich-a-$(date +%s)" "{\"chunk_token_num\":${CTN:-0},\"children_delimiter\":\"\",\"layout_recognize\":\"${LAYOUT:-Docling}\",\"ocr\":{\"mode\":\"explicit\",\"languages\":[\"en\"],\"scan_policy\":\"auto\"},$NOLLM,\"enable_vision_rag\":false,\"artifact_enrichment_enabled\":true}") || exit 1
   save KA $KA; echo "  dataset A $KA";;
