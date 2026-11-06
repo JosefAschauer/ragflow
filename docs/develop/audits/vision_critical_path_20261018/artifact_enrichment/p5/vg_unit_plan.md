@@ -142,6 +142,16 @@ Anchors (file:line in the worktree):
   as any other cleanup failure does (§10 dropped the 409 contract).
 - **Done since:** U5 `c52349ebd`; U12 `7410ac2ec`, `9315e22de`; U13 `d6cd4c228`; U6 `e87ed3839`, `2125ef4d5`
   (`forkrun.BumpPurgeTokenUnderFence` is the shared fenced bump); arch whitelist `a0e651993`.
+- **U7 `b1a10b3f3`; lock-order fix `4c130e10f`.**
+  - The visual-graph `task` writes come after every L18-ranked row, in admin delete and in dataset delete. Dataset delete
+    first had them before the knowledgebase row, which inverted against the fork update (knowledgebase, profile, then
+    marker). Both are pinned.
+  - `IngestionTaskDAO.Delete` now refuses a task that completed between its read and its delete ("status changed"),
+    so the marker cannot be lost in that race. For the diff review.
+  - The VG key list is the fork `ParserConfig`'s 11 `visual_graph_*` fields, pinned against the vendored class.
+- **Open for the operator:** `visual_graph_neighbor_k` is read only at retrieval (`rag/nlp/search.py`), yet a change to
+  it marks the dataset due, which means a 16 h rebuild for nothing. Design (c) says any `visual_graph_*` key, and the
+  slice keeps that; narrowing it is a one-line change to the key set.
 - **Handed on by U4:** every purge now writes the dataset's `visual_graph_due` row. U6 (dataset delete) and U7 (admin
   user delete) pin that it is gone afterwards.
 
