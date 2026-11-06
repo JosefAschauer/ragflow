@@ -156,6 +156,9 @@ func TestBumpPendingCountsConcurrentPurges(t *testing.T) {
 	if !pending() {
 		t.Fatal("one purge done must not clear the other purge's priority")
 	}
+	if ttl := mr.TTL("forkvg_bump_pending_kb"); ttl <= 0 {
+		t.Fatalf("the remaining count lost its TTL (%v); a dead purge's increment would never lapse", ttl)
+	}
 	if err := LowerBumpPending(ctx, "kb"); err != nil {
 		t.Fatal(err)
 	}

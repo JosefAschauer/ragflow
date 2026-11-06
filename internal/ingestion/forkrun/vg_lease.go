@@ -74,7 +74,8 @@ func vgBumpPendingKey(kbID string) string { return "forkvg_bump_pending_" + kbID
 
 // RaiseBumpPending counts one more purge of the dataset waiting to bump its
 // token and refreshes the count's TTL, so a dead purge's increment lapses.
-func RaiseBumpPending(ctx context.Context, kbID string) error {
+// Tests replace it.
+var RaiseBumpPending = func(ctx context.Context, kbID string) error {
 	client, err := vgClient()
 	if err != nil {
 		return err
@@ -86,8 +87,8 @@ func RaiseBumpPending(ctx context.Context, kbID string) error {
 }
 
 // LowerBumpPending takes back one RaiseBumpPending, on success and on failure
-// alike. Other purges' increments stay counted.
-func LowerBumpPending(ctx context.Context, kbID string) error {
+// alike. Other purges' increments stay counted. Tests replace it.
+var LowerBumpPending = func(ctx context.Context, kbID string) error {
 	client, err := vgClient()
 	if err != nil {
 		return err
@@ -99,8 +100,8 @@ func LowerBumpPending(ctx context.Context, kbID string) error {
 }
 
 // BumpPending reports whether a purge of the dataset waits to bump its token.
-// A Kvrocks error is returned, never read as "none pending".
-func BumpPending(ctx context.Context, kbID string) (bool, error) {
+// A Kvrocks error is returned, never read as "none pending". Tests replace it.
+var BumpPending = func(ctx context.Context, kbID string) (bool, error) {
 	client, err := vgClient()
 	if err != nil {
 		return false, err
