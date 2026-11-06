@@ -2459,8 +2459,14 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     the request changes `parent_child` or `enable_children` relative to the stored value. Pin: a GET→PUT round trip
     with one unrelated key changed leaves every chunking key unchanged.
   - Lab: TCM's two keys were restored to their pre-test values by SQL (`p5/vg_flag_on/units5_7_tcm.md`).
-  - **Production status:** open. Whether production TCM holds the same inconsistent pair is not confirmed (this
-    session had no read access to the production MySQL).
+  - **Production status:** open; data confirmed by the prod session (one read-only SELECT, 25 KBs, 2026-11-06):
+    - `415b04a62bad11f1b4cf95d41b044d0b` TCM and `92a55eb44eb711f18addb1893da93722` test(1): the same shape as lab
+      TCM (`use_parent_child` true, `enable_children` false, `children_delimiter` ""). A settings save turns child
+      chunking on for their next parses.
+    - `bacba444f77911f0aafaad5783f6bd40` Astro_Auto, reverse shape: `parent_child` absent, `enable_children` true,
+      `children_delimiter` "\n". It chunks with children now; a round trip carrying `parent_child` presumably turns
+      that off (not traced).
+    - Every other KB is consistent. A prod data repair or code fix needs the operator's OK.
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
