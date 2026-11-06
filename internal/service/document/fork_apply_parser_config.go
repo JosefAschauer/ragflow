@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"sort"
 
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
@@ -30,9 +31,9 @@ import (
 // ReparseRequiredDocuments. No purge, task, counter or enrichment write.
 //
 // One transaction in the order of rebase invariant L18: every document row,
-// their ingestion tasks (any active task refuses), the knowledgebase row, the
-// profile row, then each fork_document_config row, planned from the locked
-// row. A document without a fork row refuses the request before any write
+// then their ingestion tasks in id order (any active task refuses), the
+// knowledgebase row, the profile row, then each fork_document_config row,
+// planned from the locked row. A document without a fork row refuses the request before any write
 // (L31). The update grant is checked again on the transaction just before the
 // first write (the routing's check ran without locks). The parser_id write
 // re-touches a document row held since the start.
@@ -53,13 +54,33 @@ func (s *DocumentService) applyForkDatasetParserConfig(ctx context.Context, user
 			if len(page) == 0 {
 				break
 			}
+			docs = append(docs, page...)
+			lastID = page[len(page)-1].ID
+		}
+		// The documents' ingestion tasks are locked after every document row,
+		// in id order (the lock order of rebase invariant L18): locking each
+		// page's tasks before the next page's documents would wait in a cycle
+		// with admin user delete, which locks documents, then tasks. A task
+		// created since the read below belongs to a document held here, so its
+		// run request waits for this transaction (it locks the document first).
+		var taskIDs []string
+		for start := 0; start < len(docs); start += 1000 {
+			page := docs[start:min(start+1000, len(docs))]
 			ids := make([]string, len(page))
 			for i := range page {
 				ids[i] = page[i].ID
 			}
+			var pageTaskIDs []string
+			if err := tx.Model(&entity.IngestionTask{}).Where("document_id IN ?", ids).Pluck("id", &pageTaskIDs).Error; err != nil {
+				return err
+			}
+			taskIDs = append(taskIDs, pageTaskIDs...)
+		}
+		sort.Strings(taskIDs)
+		for start := 0; start < len(taskIDs); start += 1000 {
 			var tasks []entity.IngestionTask
 			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-				Where("document_id IN ?", ids).Order("document_id").Find(&tasks).Error; err != nil {
+				Where("id IN ?", taskIDs[start:min(start+1000, len(taskIDs))]).Order("id").Find(&tasks).Error; err != nil {
 				return err
 			}
 			for _, task := range tasks {
@@ -68,8 +89,6 @@ func (s *DocumentService) applyForkDatasetParserConfig(ctx context.Context, user
 					return fmt.Errorf("document %s has ingestion status %q; stop parsing or wait for it to finish before applying parser settings", task.DocumentID, task.Status)
 				}
 			}
-			docs = append(docs, page...)
-			lastID = page[len(page)-1].ID
 		}
 
 		var kb entity.Knowledgebase

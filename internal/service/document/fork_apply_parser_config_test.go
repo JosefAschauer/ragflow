@@ -3,6 +3,9 @@ package document
 import (
 	"errors"
 	"fmt"
+	"slices"
+	"sort"
+	"strings"
 	"testing"
 
 	"ragflow/internal/common"
@@ -405,6 +408,55 @@ func TestForkApplyFollowsTheL18LockOrder(t *testing.T) {
 		t.Fatalf("apply = %d, %v", code, err)
 	}
 	locks.AssertSequence(t, "document", "knowledgebase", "fork_dataset_profile", "fork_document_config")
+}
+
+// TestForkApplyParserConfigLocksAllDocumentsBeforeTasks pins P2 of the
+// lock-order design (B.2 item 2): on 201 documents (two pages), each with a
+// terminal ingestion task, every document row is locked before any task row,
+// and the tasks are locked by id, in id order (task ids here run against the
+// document order), so the transaction cannot wait in a cycle with admin user
+// delete (documents, then tasks).
+func TestForkApplyParserConfigLocksAllDocumentsBeforeTasks(t *testing.T) {
+	docs := make([]forkApplyDoc, 201)
+	for i := range docs {
+		docs[i] = forkApplyDoc{fmt.Sprintf("doc-%03d", i), "a.pdf", "pdf", "general", 0, 0, `{}`}
+	}
+	db := forkApplyFixture(t, "general", forkApplyProfile, docs...)
+	var wantTaskIDs []string
+	for i := range docs {
+		id := fmt.Sprintf("task-%03d", len(docs)-1-i)
+		insertTestIngestionTaskWithStatus(t, id, "user-1", docs[i].id, "kb-1", common.COMPLETED)
+		wantTaskIDs = append(wantTaskIDs, id)
+	}
+	sort.Strings(wantTaskIDs)
+	var lockSQL []string
+	var lockVars []string
+	if err := db.Callback().Query().After("gorm:query").Register("test:task-locks", func(tx *gorm.DB) {
+		if _, locking := tx.Statement.Clauses["FOR"]; locking && tx.Statement.Table == "ingestion_task" {
+			lockSQL = append(lockSQL, tx.Statement.SQL.String())
+			for _, v := range tx.Statement.Vars {
+				if id, ok := v.(string); ok {
+					lockVars = append(lockVars, id)
+				}
+			}
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Callback().Query().Remove("test:task-locks") })
+	locks := locktest.Record(t, db)
+	if _, code, err := forkApply(t, nil); err != nil || code != common.CodeSuccess {
+		t.Fatalf("apply = %d, %v", code, err)
+	}
+	locks.AssertSequence(t, "document", "ingestion_task", "knowledgebase", "fork_dataset_profile", "fork_document_config")
+	for _, sql := range lockSQL {
+		if strings.Contains(sql, "document_id") || !strings.Contains(sql, "id IN") || !strings.Contains(sql, "ORDER BY id") {
+			t.Fatalf("task lock SQL %q; want the rows locked by id, in id order", sql)
+		}
+	}
+	if !slices.Equal(lockVars, wantTaskIDs) {
+		t.Fatalf("task lock ids %v; want every task id, sorted", lockVars)
+	}
 }
 
 // TestForkApplyChecksPermissionFirst pins the routing's grant check: another
