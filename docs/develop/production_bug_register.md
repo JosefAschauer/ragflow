@@ -2452,3 +2452,11 @@ Checked and not registered (2026-11-01):
 - rc3 `repairDuplicateIngestionTasks` (`internal/dao/migration.go:293`) deletes older terminal duplicates without
   `purgeTaskState`, which leaves their Kvrocks manifests behind. This matches upstream, it is cosmetic and lab-only,
   and the lab DB has no duplicates (2026-11-03).
+- Docling temp-file name collision (candidate, 2026-11-06; found by the lab VG slice's U12, mechanism traced in the
+  fork, occurrence not observed). `DoclingParser` writes the document bytes to `<output_dir>/<Path(filepath).name>`
+  (`deepdoc/parser/docling_parser.py:1363-1374`). `output_dir` is `DOCLING_OUTPUT_DIR`, or `.docling_tmp` under the
+  working directory (`rag/app/naive.py:317`), so one directory is shared by every parse in a container. Two documents
+  with the same basename, parsed at the same time (in different datasets, or in different folders, as `a/x.pdf` and
+  `b/x.pdf`), can overwrite or delete each other's input. Run one after the other, they do not collide: the file is
+  deleted after each parse (`DOCLING_DELETE_OUTPUT`, default 1). Fix direction: a per-parse temporary directory. Not
+  fixed in the lab or the fork.
