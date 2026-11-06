@@ -316,6 +316,35 @@ func TestUpdateForkDatasetMergesUnderTheDatasetLock(t *testing.T) {
 	}
 }
 
+// TestUpdateForkDatasetEchoKeepsTCMOff pins RC-119 on the update route: a
+// TCM-shaped profile (parent_child on, children_delimiter "", child chunking
+// off at runtime) sent back as read with one unrelated key changed keeps its
+// three chunking keys; before the echo guard the round trip switched child
+// chunking on.
+func TestUpdateForkDatasetEchoKeepsTCMOff(t *testing.T) {
+	stored := `{"chunk_token_num":512,"parent_child":{"use_parent_child":true,"children_delimiter":"\n"},"enable_children":false,"children_delimiter":""}`
+	svc, _ := forkUpdateFixture(t, stored, 0)
+	echo := `{"parser_config":{"chunk_token_num":256,"parent_child":{"use_parent_child":true,"children_delimiter":"\n"},"enable_children":false,"children_delimiter":""}}`
+	useForkValidator(t, &fakeValidator{answers: []*validate.Answer{updateAnswer(echo, `{}`)}})
+	if _, err := svc.UpdateForkDataset(t.Context(), "kb-f", "tenant-1", nil, []byte(echo)); err != nil {
+		t.Fatalf("UpdateForkDataset = %v", err)
+	}
+	var got map[string]any
+	if err := json.Unmarshal([]byte(forkProfileText(t, "kb-f")), &got); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]any{"parent_child": map[string]any{"use_parent_child": true, "children_delimiter": "\n"},
+		"enable_children": false, "children_delimiter": ""}
+	for k, v := range want {
+		if !reflect.DeepEqual(got[k], v) {
+			t.Fatalf("profile %s = %#v; want the stored %#v (config %v)", k, got[k], v, got)
+		}
+	}
+	if got["chunk_token_num"] != float64(256) {
+		t.Fatalf("profile chunk_token_num = %v; want 256", got["chunk_token_num"])
+	}
+}
+
 // TestUpdateForkDatasetChunkMethodSwitch pins update_dataset's chunk-method
 // block on the profile: a switch without parser_config stores the new
 // method's defaults with the stored vision keys carried over (the fork's
