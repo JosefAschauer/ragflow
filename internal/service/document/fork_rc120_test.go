@@ -167,3 +167,19 @@ func TestForkPatchWritesStopWithALostLease(t *testing.T) {
 		t.Fatalf("metadata = %v; want it unchanged", meta)
 	}
 }
+
+// TestForkPatchRenameFollowsTheReset pins a rename with a config-triggered
+// reset: the document is reset, then renamed (BeforeWrites), and the row
+// holds the override.
+func TestForkPatchRenameFollowsTheReset(t *testing.T) {
+	f := forkPatchFixture(t, `{"chunk_token_num":7}`)
+	if _, err := f.forkPatch(`{"name":"renamed.pdf","parser_config":{"ocr_override":{"scan_policy":"force"}}}`); err != nil {
+		t.Fatalf("PATCH = %v", err)
+	}
+	if doc := f.docRow(); doc.Name == nil || *doc.Name != "renamed.pdf" || doc.ChunkNum != 0 || len(f.purger.docs) != 1 {
+		t.Fatalf("document %+v, purges %v; want it reset and renamed", doc, f.purger.docs)
+	}
+	if got := f.forkRow(); !strings.Contains(got, `"scan_policy":"force"`) {
+		t.Fatalf("row = %s; want the override stored", got)
+	}
+}
