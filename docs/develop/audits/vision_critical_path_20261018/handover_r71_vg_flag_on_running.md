@@ -66,8 +66,10 @@ Supersedes R70. R67's "Hard facts" and "Recorded gaps" still apply.
     (`Ragflow Prod fixes`) has the root cause and the complete prod list.
 
 ## Overnight mandate (operator, 2026-11-06 ~23:00 UTC)
-"Then proceed without asking anymore. I go to sleep now." The same was relayed to the prod session. Decisions taken
-under it are recorded in this file and in the ledger.
+"Then proceed without asking anymore. I go to sleep now." Then: "Where you or the prod agent can decide instead me, go
+the BP way". Both were relayed to the prod session. Where a decision would wait for the operator, take the
+best-practice option and record it with its reason in this file and in the ledger. Destructive lab steps keep a
+backup first.
 - **Designs reviewed to the cap, with binding gaps:**
   - Lock-order + R2-4 (`p5/lock_order_r2_4_design.md`): the operator chose "bind and implement". The implementer is
     working in `/home/jo/rf/ragflow_go-lockorder` (`fix/lock-order-r2-4`).
