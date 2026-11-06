@@ -152,7 +152,7 @@ func (p *ProcessSidecar) VisualGraph(ctx context.Context, in VisualGraphInput) (
 	if err != nil {
 		return run, err
 	}
-	server := &http.Server{Handler: gateway, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 2 * time.Minute}
+	server := visualGraphServer(gateway)
 	served := make(chan struct{})
 	go func() {
 		defer close(served)
@@ -217,6 +217,15 @@ func (p *ProcessSidecar) VisualGraph(ctx context.Context, in VisualGraphInput) (
 		run.Wiped = true
 	}
 	return run, runErr
+}
+
+// visualGraphServer serves one build's gateway. It sets no whole-request
+// ReadTimeout: net/http keeps that read deadline while a handler runs and
+// cancels the request's context when it passes, and acquire() legitimately
+// waits up to IndexBudget for the collection lock within its request. The
+// header read stays bounded; the child's Qdrant client bounds its own calls.
+func visualGraphServer(handler http.Handler) *http.Server {
+	return &http.Server{Handler: handler, ReadHeaderTimeout: 10 * time.Second}
 }
 
 // visualGraphFailure is the error of a failed build: the settings fence's

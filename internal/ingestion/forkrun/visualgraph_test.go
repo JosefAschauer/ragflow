@@ -975,6 +975,17 @@ func TestVisualGraphSidecarStartFailureIsFailed(t *testing.T) {
 	}
 }
 
+// TestVisualGraphServerLetsAcquireWaitPastTheReadTimeout pins the gateway
+// server's bounds: no whole-request ReadTimeout (net/http would cancel an
+// acquire() request's context when it passes, long before IndexBudget), a
+// bounded header read.
+func TestVisualGraphServerLetsAcquireWaitPastTheReadTimeout(t *testing.T) {
+	server := visualGraphServer(http.NotFoundHandler())
+	if server.ReadTimeout != 0 || server.ReadHeaderTimeout <= 0 || server.WriteTimeout != 0 {
+		t.Fatalf("read %v, header %v, write %v", server.ReadTimeout, server.ReadHeaderTimeout, server.WriteTimeout)
+	}
+}
+
 // TestVisualGraphRefusesAnEngineWithoutTheWipe pins the precondition: a build
 // whose engine cannot wipe never starts.
 func TestVisualGraphRefusesAnEngineWithoutTheWipe(t *testing.T) {
