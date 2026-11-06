@@ -3,6 +3,9 @@ package forkrun
 import (
 	"context"
 	"errors"
+	"os"
+	"regexp"
+	"strconv"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -261,6 +264,7 @@ func TestVGLockKeysAndTTLs(t *testing.T) {
 	}{
 		{VGLocks, "forkvg_kb", RunLeaseTTL},
 		{VGFenceLocks, "forkvg_fence_kb", 2 * time.Minute},
+		{vgBuildFenceLocks, "forkvg_fence_kb", 2 * time.Minute},
 		{VGDetachLocks, "forkvg_detach_kb", RunLeaseTTL},
 	} {
 		lock, err := c.factory("kb", "me")
@@ -276,6 +280,7 @@ func TestVGLockKeysAndTTLs(t *testing.T) {
 		if ttl := mr.TTL(c.key); ttl != c.ttl {
 			t.Fatalf("%s ttl = %v, want %v", c.key, ttl, c.ttl)
 		}
+		mr.Del(c.key)
 	}
 }
 
@@ -299,17 +304,51 @@ func contendedWait(t *testing.T, mr *miniredis.Miniredis, key string, factory fu
 }
 
 func TestVGDetachAndFenceWaitsAreBoundedWithoutACallerDeadline(t *testing.T) {
-	if vgDetachWait != 2*time.Minute || vgFenceWait != 2*time.Minute {
-		t.Fatalf("waits = %v detach, %v fence; want 2m each", vgDetachWait, vgFenceWait)
+	if vgDetachWait != 2*time.Minute || vgFenceWait != 2*time.Minute || vgBuildFenceWait != 15*time.Second {
+		t.Fatalf("waits = %v detach, %v fence, %v build fence; want 2m, 2m, 15s", vgDetachWait, vgFenceWait, vgBuildFenceWait)
 	}
 	mr := withVGKvrocks(t)
-	previousDetach, previousFence := vgDetachWait, vgFenceWait
-	t.Cleanup(func() { vgDetachWait, vgFenceWait = previousDetach, previousFence })
-	vgDetachWait, vgFenceWait = 300*time.Millisecond, 300*time.Millisecond
-	for key, factory := range map[string]func(string, string) (Lock, error){
-		"forkvg_detach_kb": VGDetachLocks, "forkvg_fence_kb": VGFenceLocks} {
-		if waited := contendedWait(t, mr, key, factory); waited < 300*time.Millisecond || waited > 2*time.Second {
-			t.Fatalf("%s waited %v, want about its 300ms bound", key, waited)
+	previousDetach, previousFence, previousBuild := vgDetachWait, vgFenceWait, vgBuildFenceWait
+	t.Cleanup(func() { vgDetachWait, vgFenceWait, vgBuildFenceWait = previousDetach, previousFence, previousBuild })
+	vgDetachWait, vgFenceWait, vgBuildFenceWait = 300*time.Millisecond, 300*time.Millisecond, 300*time.Millisecond
+	for name, factory := range map[string]func(string, string) (Lock, error){
+		"detach": VGDetachLocks, "fence": VGFenceLocks, "build fence": vgBuildFenceLocks} {
+		key := "forkvg_fence_kb"
+		if name == "detach" {
+			key = "forkvg_detach_kb"
 		}
+		if waited := contendedWait(t, mr, key, factory); waited < 300*time.Millisecond || waited > 2*time.Second {
+			t.Fatalf("%s waited %v, want about its 300ms bound", name, waited)
+		}
+	}
+}
+
+// TestVGBuildMutationEndsBeforeTheForkClientGivesUp pins review r1 B-F2: a
+// build mutation's fence wait plus its bounded token read and forward stay
+// below the fork child's Qdrant client timeout, read from the sidecar source
+// (cross-boundary golden), and the forward stays inside the fence lock's TTL.
+// Purges keep the 2-minute fence wait.
+func TestVGBuildMutationEndsBeforeTheForkClientGivesUp(t *testing.T) {
+	raw, err := os.ReadFile("../../../vision_sidecar/canonical_index.py")
+	if err != nil {
+		t.Fatal(err)
+	}
+	match := regexp.MustCompile(`(?m)^\s*conn\.timeout = (\d+)\s*$`).FindAllSubmatch(raw, -1)
+	if len(match) != 1 {
+		t.Fatalf("canonical_index.py: %d conn.timeout assignments, want 1", len(match))
+	}
+	seconds, err := strconv.Atoi(string(match[0][1]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if client := time.Duration(seconds) * time.Second; client != vgForkClientTimeout {
+		t.Fatalf("fork client timeout %v, Go's vgForkClientTimeout %v", client, vgForkClientTimeout)
+	}
+	if vgBuildFenceWait+vgBuildForwardTimeout >= vgForkClientTimeout {
+		t.Fatalf("build fence wait %v + forward %v >= fork client timeout %v", vgBuildFenceWait, vgBuildForwardTimeout,
+			vgForkClientTimeout)
+	}
+	if vgBuildForwardTimeout >= vgFenceTTL || vgFenceWait != 2*time.Minute {
+		t.Fatalf("forward %v vs fence TTL %v, purge fence wait %v", vgBuildForwardTimeout, vgFenceTTL, vgFenceWait)
 	}
 }

@@ -1038,9 +1038,9 @@ func TestVisualGraphFenceBackendErrorIsAFailure(t *testing.T) {
 // the fence lock is held and before it is released.
 func TestVisualGraphTokenReadOpensItsTransactionUnderTheFence(t *testing.T) {
 	e := newVGEnv(t)
-	previous := VGFenceLocks
-	t.Cleanup(func() { VGFenceLocks = previous })
-	VGFenceLocks = func(kbID, owner string) (Lock, error) {
+	previous := vgBuildFenceLocks
+	t.Cleanup(func() { vgBuildFenceLocks = previous })
+	vgBuildFenceLocks = func(kbID, owner string) (Lock, error) {
 		lock, err := previous(kbID, owner)
 		return fenceLogLock{Lock: lock, log: e.events.add}, err
 	}
@@ -1056,6 +1056,56 @@ func TestVisualGraphTokenReadOpensItsTransactionUnderTheFence(t *testing.T) {
 	if got := events[mark+1:]; !reflect.DeepEqual(got, []string{"fence acquire", "begin", "fence release", "fence acquire",
 		"begin", "fence release"}) {
 		t.Fatalf("events after the mark: %v", got)
+	}
+}
+
+// TestVGBuildFenceBoundsTheWaitTheReadAndTheForward pins review r1 B-F2 on
+// the real fence: a mutation waits for the fence lock at most
+// vgBuildFenceWait (not the purges' wait), and its token read and its forward
+// run under one deadline at most vgBuildForwardTimeout away.
+func TestVGBuildFenceBoundsTheWaitTheReadAndTheForward(t *testing.T) {
+	e := newVGEnv(t)
+	fence := &vgFence{db: e.db, kb: "kb1", token: e.in.Token, owner: "vg-test", alive: func() bool { return true }}
+	var readDeadline []bool
+	if err := e.db.Callback().Query().Before("gorm:query").Register("test:deadline", func(tx *gorm.DB) {
+		_, ok := tx.Statement.Context.Deadline()
+		readDeadline = append(readDeadline, ok)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = e.db.Callback().Query().Remove("test:deadline") })
+	var forwardDeadline time.Time
+	start := time.Now()
+	if err := fence.run(context.Background(), func(ctx context.Context) error {
+		forwardDeadline, _ = ctx.Deadline()
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if forwardDeadline.IsZero() || forwardDeadline.After(start.Add(vgBuildForwardTimeout+time.Second)) {
+		t.Fatalf("forward deadline %v, want within %v", forwardDeadline, vgBuildForwardTimeout)
+	}
+	if len(readDeadline) == 0 || slices.Contains(readDeadline, false) {
+		t.Fatalf("token read deadlines %v, want every query bounded", readDeadline)
+	}
+
+	previousBuild, previousFence := vgBuildFenceWait, vgFenceWait
+	t.Cleanup(func() { vgBuildFenceWait, vgFenceWait = previousBuild, previousFence })
+	vgBuildFenceWait, vgFenceWait = 300*time.Millisecond, 10*time.Second
+	holder, err := VGFenceLocks("kb1", "purge")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := holder.AcquireWithin(context.Background()); !ok || err != nil {
+		t.Fatalf("fence held elsewhere: %v %v", ok, err)
+	}
+	start = time.Now()
+	err = fence.run(context.Background(), func(context.Context) error {
+		t.Error("forwarded while the fence was held elsewhere")
+		return nil
+	})
+	if !errors.Is(err, ErrLeaseUnavailable) || time.Since(start) > 3*time.Second {
+		t.Fatalf("contended mutation: %v after %v; want ErrLeaseUnavailable within the build wait", err, time.Since(start))
 	}
 }
 

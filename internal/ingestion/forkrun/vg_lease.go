@@ -24,11 +24,21 @@ const (
 )
 
 // The fence and detach waits are bounded on their own, whatever deadline the
-// caller's context has (the sweep and Runner.Run have none). Tests shorten them.
+// caller's context has (the sweep and Runner.Run have none). A build
+// mutation's fence wait is shorter: the mutation is one request of the fork's
+// Qdrant client, which gives up after vgForkClientTimeout, so its fence wait
+// plus its bounded token read and forward (vgBuildForwardTimeout) stay below
+// that. Tests shorten them.
 var (
-	vgFenceWait  = 2 * time.Minute
-	vgDetachWait = 2 * time.Minute
+	vgFenceWait      = 2 * time.Minute
+	vgBuildFenceWait = 15 * time.Second
+	vgDetachWait     = 2 * time.Minute
 )
+
+// vgForkClientTimeout is the fork-vg.v1 child's Qdrant client timeout
+// (vision_sidecar/canonical_index.py, QdrantConnection timeout); a Go test
+// reads the literal there.
+const vgForkClientTimeout = 60 * time.Second
 
 // vgKvrocks returns the client behind the visual-graph keys. Tests replace it.
 var vgKvrocks = kvrocks.Get
@@ -51,13 +61,25 @@ var VGLocks = func(kbID, owner string) (Lock, error) {
 	return client.NewLock("forkvg_"+kbID, owner, RunLeaseTTL, time.Second), nil
 }
 
-// VGFenceLocks returns a dataset's publication fence lock. Tests replace it.
+// VGFenceLocks returns a dataset's publication fence lock, as purges, the
+// sweep's snapshot and publication and dataset delete take it. Tests replace
+// it.
 var VGFenceLocks = func(kbID, owner string) (Lock, error) {
+	return vgFenceLock(kbID, owner, vgFenceWait)
+}
+
+// vgBuildFenceLocks returns the same fence lock with a build mutation's wait.
+// Tests replace it.
+var vgBuildFenceLocks = func(kbID, owner string) (Lock, error) {
+	return vgFenceLock(kbID, owner, vgBuildFenceWait)
+}
+
+func vgFenceLock(kbID, owner string, wait time.Duration) (Lock, error) {
 	client, err := vgClient()
 	if err != nil {
 		return nil, err
 	}
-	return client.NewLock("forkvg_fence_"+kbID, owner, vgFenceTTL, vgFenceWait), nil
+	return client.NewLock("forkvg_fence_"+kbID, owner, vgFenceTTL, wait), nil
 }
 
 // VGDetachLocks returns a dataset's detach mutex, a renewed lease (RunLeaseTTL,

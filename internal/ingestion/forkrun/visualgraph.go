@@ -60,9 +60,12 @@ var errVisualGraphContended = errors.New("visual graph build: the tenant collect
 
 var errVisualGraphHoldEnded = errors.New("visual graph build mutation refused: the collection lock is not held")
 
-// vgForwardTimeout bounds one fenced forward, well inside the fence lock's
-// TTL (vgFenceTTL), which is not renewed.
-const vgForwardTimeout = 90 * time.Second
+// vgBuildForwardTimeout bounds one build mutation's token read and forward,
+// once its fence lock is held: well inside the fence lock's TTL (vgFenceTTL),
+// which is not renewed, and, with the fence wait (vgBuildFenceWait), below the
+// fork client's timeout (vgForkClientTimeout), so the child never gives up on
+// a mutation Go still runs.
+const vgBuildForwardTimeout = 40 * time.Second
 
 // VisualGraphInput is one armed build: the dataset, the purge token and the
 // build row it armed, the dataset's documents at the snapshot (the only
@@ -421,9 +424,9 @@ func (l *vgLease) releaseHold() {
 }
 
 // vgFence is the build-mutation fence (unit plan D-g, VG design §10.1 rows 1
-// and 4): no purge pending, then the dataset's fence lock, then the purge
-// token and the dataset row read in a transaction opened under it, then one
-// forward bounded by vgForwardTimeout.
+// and 4): no purge pending, then the dataset's fence lock (vgBuildFenceWait),
+// then the purge token and the dataset row read in a transaction opened under
+// it and one forward, both bounded by vgBuildForwardTimeout.
 type vgFence struct {
 	db               *gorm.DB
 	kb, token, owner string
@@ -439,7 +442,7 @@ func (f *vgFence) run(ctx context.Context, forward func(context.Context) error) 
 	if pending {
 		return fmt.Errorf("%w: %w", forkindex.ErrVisualGraphSuperseded, errVisualGraphPurgePending)
 	}
-	lock, err := VGFenceLocks(f.kb, fmt.Sprintf("%s-%d", f.owner, f.calls.Add(1)))
+	lock, err := vgBuildFenceLocks(f.kb, fmt.Sprintf("%s-%d", f.owner, f.calls.Add(1)))
 	if err != nil {
 		return fmt.Errorf("visual graph fence of dataset %s: %w", f.kb, err)
 	}
@@ -451,13 +454,15 @@ func (f *vgFence) run(ctx context.Context, forward func(context.Context) error) 
 		return fmt.Errorf("visual graph fence of dataset %s: %w", f.kb, ErrLeaseUnavailable)
 	}
 	defer lock.Release(context.WithoutCancel(ctx))
+	heldCtx, cancel := context.WithTimeout(ctx, vgBuildForwardTimeout)
+	defer cancel()
 	var token string
 	var exists bool
 	// A new transaction, opened after the fence is held (§10.1 row 4): it sees
 	// every bump committed before the fence was released to this mutation.
-	if err := f.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	if err := f.db.WithContext(heldCtx).Transaction(func(tx *gorm.DB) error {
 		var err error
-		token, exists, err = dao.ReadFence(ctx, tx, f.kb)
+		token, exists, err = dao.ReadFence(heldCtx, tx, f.kb)
 		return err
 	}); err != nil {
 		return fmt.Errorf("visual graph fence of dataset %s: %w", f.kb, err)
@@ -472,9 +477,7 @@ func (f *vgFence) run(ctx context.Context, forward func(context.Context) error) 
 	if !f.alive() {
 		return forkindex.Verdict(errVisualGraphHoldEnded)
 	}
-	forwardCtx, cancel := context.WithTimeout(ctx, vgForwardTimeout)
-	defer cancel()
-	return forward(forwardCtx)
+	return forward(heldCtx)
 }
 
 // visualGraphCheckpoint refuses the task checkpoint: the build row's chunk_ids
