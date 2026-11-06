@@ -159,6 +159,19 @@ func useRunLocks(t *testing.T, locks func(docID, owner string) (forkrun.Lock, er
 	t.Cleanup(func() { forkrun.RunLocks = previous })
 }
 
+// useFreeVGKeys gives a real forkrun.EnginePurger free visual-graph keys: the
+// fence and the detach mutex are always acquired, bump-pending is not kept.
+func useFreeVGKeys(t *testing.T) {
+	raise, lower, fence, detach := forkrun.RaiseBumpPending, forkrun.LowerBumpPending, forkrun.VGFenceLocks, forkrun.VGDetachLocks
+	t.Cleanup(func() {
+		forkrun.RaiseBumpPending, forkrun.LowerBumpPending, forkrun.VGFenceLocks, forkrun.VGDetachLocks = raise, lower, fence, detach
+	})
+	free := func(string, string) (forkrun.Lock, error) { return fakeForkLock{acquire: true, renew: true}, nil }
+	forkrun.RaiseBumpPending = func(context.Context, string) error { return nil }
+	forkrun.LowerBumpPending = func(context.Context, string) error { return nil }
+	forkrun.VGFenceLocks, forkrun.VGDetachLocks = free, free
+}
+
 // TestForkRunLeaseGuardsOnlyForkDocuments pins L24: a fork-profile document is
 // run only under its lease, and a delivery that cannot take it does not run;
 // other datasets are not leased.

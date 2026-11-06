@@ -587,6 +587,15 @@ func TestDeleteUserPurgesForkDocumentOutput(t *testing.T) {
 	}
 	previous := forkrun.RunLocks
 	t.Cleanup(func() { forkrun.RunLocks = previous })
+	// The purge's visual-graph keys: the fence and the detach mutex are free.
+	raise, lower, fence, detach := forkrun.RaiseBumpPending, forkrun.LowerBumpPending, forkrun.VGFenceLocks, forkrun.VGDetachLocks
+	t.Cleanup(func() {
+		forkrun.RaiseBumpPending, forkrun.LowerBumpPending, forkrun.VGFenceLocks, forkrun.VGDetachLocks = raise, lower, fence, detach
+	})
+	free := func(string, string) (forkrun.Lock, error) { return userDeleteRunLock{free: true}, nil }
+	forkrun.RaiseBumpPending = func(context.Context, string) error { return nil }
+	forkrun.LowerBumpPending = func(context.Context, string) error { return nil }
+	forkrun.VGFenceLocks, forkrun.VGDetachLocks = free, free
 	service := NewService()
 	service.deleteEngine = &deletionEngine{}
 

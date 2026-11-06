@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"ragflow/internal/common"
+	"ragflow/internal/dao"
 	"ragflow/internal/entity"
 	"ragflow/internal/storage"
 	"ragflow/internal/visioncanonical"
@@ -45,7 +46,8 @@ func TestEnrichmentRowsStayOutOfTheLedgerAndGoWithThePurge(t *testing.T) {
 		t.Fatal(err)
 	}
 	var left []entity.Task
-	if err := db.Order("id").Find(&left).Error; err != nil {
+	// The dataset's visual-graph due marker (the purge's token bump) is a dataset row.
+	if err := db.Where("task_type <> ?", dao.VisualGraphDueTaskType).Order("id").Find(&left).Error; err != nil {
 		t.Fatal(err)
 	}
 	ids := []string{}
