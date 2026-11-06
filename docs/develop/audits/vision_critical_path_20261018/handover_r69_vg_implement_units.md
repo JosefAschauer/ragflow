@@ -23,6 +23,8 @@ Under the cap, the operator chooses between:
 - (a) implementing now with the r2 fold binding;
 - (b) a further plan round.
 
+**Decided (operator, 2026-11-06): (a)**, implement now; the r2 fold binds.
+
 ## Next (after the decision)
 1. **Implement in wave order** with the `implementer` agent in the worktree.
    - Go units run one at a time, and so do sidecar units. One sidecar unit may run beside one Go unit.
