@@ -58,6 +58,12 @@ func (g *Gateway) serveState(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]any{"records": records})
 		return
 	}
+	if g.attempt.VisualGraph != nil {
+		// The visual-graph build only reads the migration state (its insert and
+		// delete check it); it never migrates the tenant collection.
+		g.refuse(w, http.StatusForbidden, "a visual-graph attempt writes no migration state")
+		return
+	}
 	if !g.beginMutation() {
 		g.refuse(w, http.StatusConflict, "attempt cancelled or stopping")
 		return

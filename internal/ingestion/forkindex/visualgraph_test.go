@@ -723,6 +723,17 @@ func TestVisualGraphStateAndClosedRoutes(t *testing.T) {
 	if status, _ := h.call(t, http.MethodGet, "/state/"+StatePrefix+"ragflow_tenant2", ""); status != http.StatusForbidden {
 		t.Fatalf("foreign state: %d", status)
 	}
+	// The build never writes the migration state, even its own collection's.
+	record := `{"value":"{\"collection\":\"` + vgText + `\",\"phase\":\"started\"}","source":"` + stateSource + `","data_type":"json"}`
+	before := h.state.rows[StatePrefix+vgText]
+	for _, method := range []string{http.MethodPost, http.MethodPut, http.MethodDelete} {
+		if status, body := h.call(t, method, "/state/"+StatePrefix+vgText, record); status != http.StatusForbidden {
+			t.Fatalf("state %s: %d %s", method, status, body)
+		}
+	}
+	if h.state.rows[StatePrefix+vgText] != before {
+		t.Fatal("a visual-graph attempt changed the migration state")
+	}
 	for _, c := range []struct{ method, path, body string }{
 		{http.MethodPut, "/task/chunk_ids", `{"task_id":"build1","chunk_ids":"x"}`},
 		{http.MethodGet, "/task/chunk_ids?task_id=build1", ""},
