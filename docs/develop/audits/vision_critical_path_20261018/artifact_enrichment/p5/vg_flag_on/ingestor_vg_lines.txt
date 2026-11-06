@@ -1,0 +1,2 @@
+2026-11-06 17:01:09.525+00:00	info	ingestor_server	config	{"pid": 1, "key": "ingestor", "value": {"compiler_pool_size":0,"concurrent_workers":2,"mq_type":"nats","visual_graph_sweep":true}}
+2026-11-06 17:02:14.105+00:00	info	ingestor_server	fork visual-graph build ended	{"pid": 1, "kb_id": "bf91081b99754762bc13ce6e060803f0", "ended": "success"}

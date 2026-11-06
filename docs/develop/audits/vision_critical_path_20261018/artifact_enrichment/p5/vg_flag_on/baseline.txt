@@ -1,0 +1,6 @@
+baseline 2026-11-06 16:24:40Z
+TCM vg1 total 314126
+relation 241866
+entity 72260
+config md5 0103b9d10a79ce397feed1069d9e1d8b (backup service_conf.go-lab.yaml.20261106_pre_vgflag)
+kvrocks forkvg_* none, forkindex_* none; ingestion_task COMPLETED 134 FAILED 11 STOPPED 2; task non-empty type 0

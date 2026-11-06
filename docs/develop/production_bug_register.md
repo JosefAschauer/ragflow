@@ -2445,6 +2445,22 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     that cannot be acquired fails the purge, and the retry removes the empty parent. Related, not a duplicate: RC-40.
   - Lab: no nav writer and 0 nav rows; the cascade is not ported (VG design V7, a recorded gap).
   - **Production status:** open (not yet confirmed by the prod session).
+- **RC-119 (lab VG flag-on test, 2026-11-06; fork; pre-existing; observed in the lab):** reading a dataset's settings and
+  writing them back unchanged switches parent-child chunking on when the stored config is inconsistent.
+  - Lab TCM (imported from production) stores `parent_child: {use_parent_child: true, children_delimiter: "\n"}` but
+    the flattened `enable_children: false` and `children_delimiter: ""`. `naive.chunk` reads `children_delimiter`
+    alone, so TCM is chunked without children.
+  - `update_dataset` (`api/apps/services/dataset_api_service.py:732-740`) flattens `parent_child` into the top-level
+    keys whenever the request carries `parent_child` or `enable_children`. A PUT built from the dataset GET carries
+    both, so a change to an unrelated key (here `visual_graph_enabled`) also stored `enable_children: true` and
+    `children_delimiter: "\n"`. Every later parse then chunks with children. The lab port
+    (`forksettings.DatasetParserConfigBlock`, `internal/forksettings/dataset.go:251-279`) has the same behaviour.
+  - **Solution direction:** make the stored state consistent (one source for child chunking), and flatten only when
+    the request changes `parent_child` or `enable_children` relative to the stored value. Pin: a GET→PUT round trip
+    with one unrelated key changed leaves every chunking key unchanged.
+  - Lab: TCM's two keys were restored to their pre-test values by SQL (`p5/vg_flag_on/units5_7_tcm.md`).
+  - **Production status:** open. Whether production TCM holds the same inconsistent pair is not confirmed (this
+    session had no read access to the production MySQL).
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
