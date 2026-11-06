@@ -281,3 +281,18 @@ deviation disappears at the re-vendor (§5.5). Verification: `bash build.sh --te
   test); whether a peewee `for_update()` row lock orders against `update_by_id` on the deployed MySQL isolation
   level (expected: yes, InnoDB row lock); the P2 fixture; the golden case count; the re-vendor's recorded call
   shape; `applyDocumentRename` on zero chunks.
+
+## Review cap reached (r2, sol, 2026-11-06): OK WITH RECORDED GAPS (`review_rc120_design_r2.md`)
+
+Binding on the implementation (operator overnight mandate: best practice, no further design round):
+- **G1:** `update_chunk_method` receives `remove_keys` (`parser_config_remove_keys`) and passes it into its reset. Add a
+  prod pin cell for M with `parser_config_reset_keys` or a legacy `ext`.
+- **G2:** the guard is `if parser_config or remove_keys` (the `:1430` condition). The pure `merge_parser_config` always
+  returns a dict; the early return stays in the wrapper.
+- **G3:** in the double-reset shape (same method on a pipeline document, plus the trigger), the last reset carries the
+  write.
+- **G4 (lab):** `WriteParserConfig` and `BeforeWrites` run on `e.guard.Context(e.ctx)` (the lease context), not on
+  `e.ctx`.
+- **G5 (prod):** the raw `Document.update` sets `update_time` and `update_date` in `fields`.
+- **G6:** RC-122 also covers `_run_sync` writing the stale snapshot's config back (`enable_vision_rag` / `apply_kb`,
+  `document_api.py:1663-1669,1675-1682`), which loses the PATCH's settings. Recorded in the register.
