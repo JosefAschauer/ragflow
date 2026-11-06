@@ -812,30 +812,61 @@ Amended by Gate F (plan v2 F3, slice F-d, 2026-10-10):
 - Every write of the dataset config goes through `ForkProfileDAO.UpdateConfig`: one transaction
   holding the profile row `FOR UPDATE`, the stored config decoded with `json.Number`, the full
   result stored.
-- Lock order (review_f_d finding 1, fix round 2026-10-10): every transaction that locks rows of
-  these tables locks them in the order `document` rows, `knowledgebase` row, `fork_dataset_profile`
-  row, `fork_object_inventory`, `fork_document_config`; a writer may skip any of them. Writers:
+- Lock order (review_f_d finding 1, fix round 2026-10-10; extended by the lock-order design
+  `audits/vision_critical_path_20261018/artifact_enrichment/p5/lock_order_r2_4_design.md`, 2026-11-06):
+  every transaction that locks rows of these tables locks them in the order `document` rows,
+  `ingestion_task` rows, `knowledgebase` row, `fork_dataset_profile` row, `fork_object_inventory`,
+  `fork_document_config`, `task` rows (document-scoped rows, enrichment markers and the
+  visual-graph rows alike); a writer may skip any of them. Within a table, bulk writers lock rows
+  in primary-key order (sorted id lists, chunks of 1000, `ORDER BY id`). Writers:
   `InsertDocument` (new document row, knowledgebase `doc_num`, profile `FOR UPDATE`, new
   document config); `deleteDocRecordWithCounters` (document row, knowledgebase counters, then the
-  document's config); dataset delete (`deleteDataset`: document rows, the knowledgebase row, then
-  `DeleteByDataset`: profile, inventory, document configs); admin user delete
-  (`deleteDatabaseRows`: document rows, owned knowledgebase rows deleted and joined ones' counters
-  updated in id order, then profiles, inventory, document configs); connector rebuild
-  (`ConnectorDAO.RebuildConnector`: the old documents' rows, knowledgebase counters, then their
-  configs; fix round 9); dataset create (new knowledgebase row, then the new profile row);
-  `UpdateConfig` callers lock the knowledgebase row first when they lock it at all (F-e's update);
-  the backfill takes the profile row first and then inserts document configs, without the
-  knowledgebase lock (a subsequence of the order). Every other writer of these tables either
-  takes `document` then `knowledgebase` (the chunk, parse, rerun and task counter updates) or locks
-  rows of one ranked table only (dataset update, vision settings, object inventory records and
-  purges, single-row knowledgebase updates); the sweep is in review_f_d_fix.md "Fix round 9". The
-  deletes keep the document rows before the knowledgebase row, because a single document delete
-  takes them in that order without a run lease on non-fork datasets. Pinned by `locktest.Record`
-  in `TestInsertAndDeleteDocumentFollowTheL18LockOrder`, `TestDeleteDatasetFollowsTheL18LockOrder`
-  (with a document and its config), `TestDeleteUserRowsFollowTheL18LockOrder`,
-  `TestRebuildConnectorFollowsTheL18LockOrder`, `TestForkSettingsBackfillLocksTheProfileFirst`, and
-  on MySQL by the integration-tier `TestUploadRacingDatasetDeleteDoesNotDeadlockOnMySQL` (its
-  rendezvous counts only lock waits on its own database's `knowledgebase` table).
+  document's config); `ensureRunIdentity` (document `FOR UPDATE`, then its ingestion task);
+  dataset delete (`deleteDataset`: document rows, the knowledgebase row, `DeleteByDataset`:
+  profile, inventory, document configs, then the index and document task rows and the
+  visual-graph rows); admin user delete (`deleteDatabaseRows`: document rows in id order, the
+  ingestion tasks locked `FOR UPDATE` in id order and deleted, owned knowledgebase rows deleted and
+  joined ones' counters updated in id order, profiles, inventory, document configs, then the task
+  rows: the range-ledger check `FOR SHARE`, memory and document task rows, visual-graph rows and the
+  surviving datasets' due markers); connector rebuild (`ConnectorDAO.RebuildConnector`: the old
+  documents' rows, knowledgebase counters, their configs, then their task rows; fix round 9);
+  fork apply-parser-config (`applyForkDatasetParserConfig`: every document row in pages, then the
+  documents' ingestion tasks by id in id order, the knowledgebase row, the profile row, the
+  document configs); the fork dataset update (knowledgebase row, profile row, the vision change's
+  document configs and enrichment markers, then the visual-graph marker; the profile row written
+  back at the end is a re-touch of a held row); `IngestionTaskDAO.Delete` (ingestion task, then
+  the marker); the fork document PATCH's `WriteParserConfig` (document config, then the enrichment
+  marker); dataset create (new knowledgebase row, then the new profile row); `UpdateConfig`
+  callers lock the knowledgebase row first when they lock it at all (F-e's update); the backfill
+  takes the profile row first and then inserts document configs, without the knowledgebase lock (a
+  subsequence of the order). Every other writer of these tables either takes `document` then
+  `knowledgebase` (the chunk, parse, rerun and task counter updates) or locks rows of one ranked
+  table only (dataset update, vision settings, object inventory records and purges, single-row
+  knowledgebase updates, the task-only visual-graph and enrichment writers); the sweep is in
+  review_f_d_fix.md "Fix round 9" and Part A of the lock-order design. The deletes keep the
+  document rows before the knowledgebase row, because a single document delete takes them in that
+  order without a run lease on non-fork datasets. Known exception: the non-fork
+  `applyDatasetParserConfig` locks the knowledgebase row before the documents (upstream code,
+  unreachable on the qdrant engine, where every dataset has a profile); the fix shape is the fork
+  apply's. Admin user delete refuses, before any external delete and again under the row lock,
+  while a task it would remove is RUNNING or STOPPING, or is not COMPLETED on a document outside
+  the delete that still has range-ledger rows (`task_type` empty); the refusal names
+  `POST /datasets/:dataset_id/documents/stop` first. The RUNNING/STOPPING refusal covers the
+  user's own documents too, which on non-fork engines no run lease keeps a parse out of (r2 R2-6).
+  Open, operational (r2 R2-2): a STOPPING or RUNNING row whose broker message is lost has no
+  reaper and blocks the delete until it settles, as it blocks `Remove`. Pinned by `locktest.Record` (statements grouped
+  by transaction; autocommit statements, GORM's implicit single-write transactions and plain reads
+  are not recorded) in `TestInsertAndDeleteDocumentFollowTheL18LockOrder`,
+  `TestDeleteDatasetFollowsTheLockOrder` (with a document, its config and a range-ledger row),
+  `TestDeleteUserRowsFollowTheLockOrder`, `TestRebuildConnectorFollowsTheLockOrder`,
+  `TestForkApplyParserConfigLocksAllDocumentsBeforeTasks`,
+  `TestForkDatasetUpdateMarksTheVisualGraphAfterTheConfigRows` (first touches),
+  `TestDeleteUserLocksRowsInIdOrder`, `TestForkSettingsBackfillLocksTheProfileFirst`, the refusal by
+  `TestDeleteUserRefusesWhileAMemberParseIsRunning`, `TestDeleteUserDeletesQueuedAndTerminalMemberTasks`
+  and `TestRefusedDeleteKeepsTheParseAsVisualGraphEvidence`, and on MySQL by the integration-tier
+  `TestUploadRacingDatasetDeleteDoesNotDeadlockOnMySQL` (its rendezvous counts only lock waits on
+  its own database's `knowledgebase` table) and `TestRunCreationRacingUserDeleteDoesNotDeadlockOnMySQL`
+  (a run request racing admin user delete; any lock wait in its own database).
 - `fork_document_config` rows are full snapshots, created only by
   `ForkProfileDAO.SnapshotDocumentConfig` inside `InsertDocument`'s transaction (every insert
   path: upload, empty, web, file-manager link, syncer), with the upload's admitted form keys
@@ -2633,17 +2664,20 @@ exist whether or not the build sweep is on (L40): purges always bump and detach,
   pins `TestDeleteDatasetWipesABuildPublishedBeforeTheCommit`, `TestDeleteDatasetPostCommitWipeFailureIsLogged`).
   Pins: `TestDeleteDatasetRetiresTheVisualGraph`,
   `TestDeleteDatasetFenceRefusalChangesNothing`, `TestDeleteDatasetWipeErrorKeepsTheDataset`,
-  `TestDeleteDatasetWithoutForkProfileSkipsTheVisualGraph`, `TestDeleteDatasetFollowsTheL18LockOrder`,
+  `TestDeleteDatasetWithoutForkProfileSkipsTheVisualGraph`, `TestDeleteDatasetFollowsTheLockOrder`,
   `TestWipeVisualGraphDeletesOnlyTheDatasetsMarkedRows`, `TestWipeVisualGraphFailsWhenARowSurvives`.
 - **Admin user delete** (`admin/user_delete.go` `deleteDatabaseRows`): the deleted datasets' marker and build rows go
   (`DeleteDatasetRows`, 1,000 ids per statement) after every L18-ranked row; their `vg1` points went with
   `deleteExternalData`'s per-dataset chunk delete. Surviving datasets that lose a COMPLETED ingestion task (a member's
   parse in another user's dataset) get `MarkVisualGraphDue` in the same transaction (R3-2). The statuses that decide
-  this are read with every to-be-deleted `ingestion_task` row locked `FOR UPDATE` (`survivingCompletedDatasets`),
-  right before the rows' delete, which locked them at that point already: a parse that completes meanwhile waits for
-  the commit, so no COMPLETED task goes unmarked (review r1 A-F1). Pins:
-  `TestDeleteUserRemovesTheDeletedDatasetsVisualGraph`, `TestDeleteUserMarksSurvivingDatasetsDue`,
-  `TestSurvivingCompletedDatasetsLocksOnMySQL`, `TestDeleteUserRowsFollowTheL18LockOrder`.
+  this are read with every to-be-deleted `ingestion_task` row locked `FOR UPDATE` (`lockDeletedTasks`, after the
+  document rows, L18), right before the rows' delete: a parse that completes meanwhile waits for the commit, so no
+  COMPLETED task goes unmarked (review r1 A-F1). A RUNNING or STOPPING task refuses the delete there, and a task not
+  COMPLETED on a document outside the delete refuses it in the task phase while the document still has range-ledger
+  rows (read `FOR SHARE`): the deleted row would be the purge sweep's only trigger (lock-order design B.3, r2 R2-1,
+  R2-3). Pins: `TestDeleteUserRemovesTheDeletedDatasetsVisualGraph`, `TestDeleteUserMarksSurvivingDatasetsDue`,
+  `TestLockDeletedTasksLocksOnMySQL`, `TestDeleteUserRowsFollowTheLockOrder`,
+  `TestRefusedDeleteKeepsTheParseAsVisualGraphEvidence`.
 - **Other marker writers.** `IngestionTaskDAO.Delete` writes the marker in its transaction when it removes a
   COMPLETED task of a fork-profile dataset, and refuses a task whose status changed between its read and its delete
   ("status changed"). The fork dataset update (`service/dataset/fork_routes.go`) marks the dataset due in its
