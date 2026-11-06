@@ -74,6 +74,7 @@ var globalAccessWhitelist = map[string]string{
 	// assemble the runner and its enrichment rows.
 	"internal/ingestion/forkrun/lease.go":           "fork run lease: package-level API for the API process's document service",
 	"internal/ingestion/forkrun/purge.go":           "fork output purge: package-level API for the API process's document service",
+	"internal/ingestion/forkrun/vg_lease.go":        "visual-graph keys: package-level API beside the run lease, used by every purge",
 	"internal/ingestion/service/fork_document.go":   "fork runner assembly (recorded follow-up: inject through ingestion.Deps)",
 	"internal/ingestion/service/fork_enrichment.go": "fork enrichment rows (recorded follow-up: inject through ingestion.Deps)",
 }
