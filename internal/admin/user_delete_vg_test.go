@@ -281,11 +281,13 @@ func TestDeleteUserMarksSurvivingDatasetsDue(t *testing.T) {
 	})
 }
 
-// TestSurvivingCompletedDatasetsLocksOnMySQL pins A-F1's SQL on the MySQL
-// dialect (a dry run, no server): every task row the delete removes is read
-// FOR UPDATE, whatever its status; the COMPLETED filter runs on the locked
-// rows.
-func TestSurvivingCompletedDatasetsLocksOnMySQL(t *testing.T) {
+// TestLockDeletedTasksLocksOnMySQL pins A-F1's SQL on the MySQL dialect (a
+// dry run, no server): every task row the delete removes is read FOR UPDATE,
+// whatever its status; the status filters run on the locked rows. The task
+// phase's range-ledger read is a locking read too (FOR SHARE, design r2
+// R2-3): a plain read would see the transaction's snapshot and miss a range
+// that landed since.
+func TestLockDeletedTasksLocksOnMySQL(t *testing.T) {
 	db, err := gorm.Open(mysql.New(mysql.Config{DSN: "u:p@tcp(127.0.0.1:1)/ragflow", SkipInitializeWithVersion: true}),
 		&gorm.Config{DryRun: true, DisableAutomaticPing: true})
 	if err != nil {
@@ -297,7 +299,7 @@ func TestSurvivingCompletedDatasetsLocksOnMySQL(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := survivingCompletedDatasets(context.Background(), db, []string{"task-1", "task-2"}, nil); err != nil {
+	if _, _, err := (&userDeletionData{}).lockDeletedTasks(context.Background(), db, "user-1", []string{"task-1", "task-2"}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if len(statements) != 1 {
@@ -307,5 +309,14 @@ func TestSurvivingCompletedDatasetsLocksOnMySQL(t *testing.T) {
 	if !strings.HasSuffix(sql, "FOR UPDATE") || !strings.Contains(sql, "`id` IN (?,?)") && !strings.Contains(sql, "id IN (?,?)") ||
 		strings.Contains(sql, "status =") {
 		t.Fatalf("SQL %q; want every listed row read FOR UPDATE, unfiltered by status", sql)
+	}
+
+	statements = nil
+	candidates := []entity.IngestionTask{{ID: "task-1", DocumentID: "doc-1"}, {ID: "task-2", DocumentID: "doc-2"}}
+	if _, err := rangeLedgerDocuments(context.Background(), db, candidates, &clause.Locking{Strength: "SHARE"}); err != nil {
+		t.Fatal(err)
+	}
+	if len(statements) != 1 || !strings.HasSuffix(statements[0], "FOR SHARE") || !strings.Contains(statements[0], "task_type = ?") {
+		t.Fatalf("range-ledger SQL %q; want one read FOR SHARE", statements)
 	}
 }
