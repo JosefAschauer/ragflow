@@ -2497,8 +2497,11 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     cleanup returns its error (`:199-200`). The stuck document is UNSTART with no text chunks and released counters,
     with stale vision points (if `:191` raised) and/or stale metadata (`:199`), and with chunk images not deleted
     (`:204` never reached). Prod line numbers at that HEAD: config write `document_api.py:377`, reset calls `:400`/`:403`,
-    triggers `:338`/`:343` against `old_parser_config` (`:318`). A method switch or `pipeline_id` reset is planned from the document row, which only the reset writes,
-    so those shapes do converge.
+    triggers `:338`/`:343` against `old_parser_config` (`:318`). Correction (lab RC-120 design, verified on both sides): in prod a method switch does NOT converge either,
+    because `reset_document_for_reparse` writes `parser_id`/`pipeline_id` in its first row update
+    (`document_api_service.py:161-172`), before the fallible steps. A retry then sees `parser_id == chunk_method` and
+    plans nothing (`document_api.py:346-351`). Only an explicit `pipeline_id` (`:347`) always re-plans. The lab writes
+    the parser last, so its method switch converges.
   - RC-59's comment (`:353-354`, "so a refused PATCH can be retried as is") holds only for refusals before the first
     write.
   - Lab: the probe in `/home/jo/rf/ragflow_go-fencetests` showed attempt 1 refused by the fence with the row already
@@ -2512,6 +2515,17 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     with the new config.
   - **Production status:** open; confirmed by the prod session by code reading (2026-11-06). A fix needs the operator's
     OK.
+- **RC-121 (lab RC-120 design, 2026-11-06; fork; pre-existing; code reading on both sides):** a document PATCH that
+  carries `meta_fields` and also triggers a reset loses the new metadata.
+  - The fork's PATCH writes the metadata first (`document_api.py:361-367`, `DocMetadataService.update_document_metadata`,
+    which upserts the `{"id": doc_id}` row of the doc-meta index). The reset then deletes that same row
+    (`document_api_service.py:198-200`, `delete_document_metadata`).
+  - The lab is the same: `SetDocumentMetadata` → `UpdateMetadata(docID)` (`document_metadata.go:68`), then the reset's
+    `PurgeDocument` → `DeleteMetadata({"id": docID})` (`internal/ingestion/forkrun/purge.go:137`).
+  - **Solution direction:** the RC-120 rule (write everything the planner reads, and the metadata, after every
+    fallible reset step) also fixes this. Design: `rc120_reset_retry_design.md`, branch `fix/rc120-reset-retry`. Pin: a
+    reset PATCH with `meta_fields` keeps them.
+  - **Production status:** open (not yet confirmed by the prod session; the operator OK for RC-120 covers this flow).
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
