@@ -356,3 +356,22 @@ purged (pre-check before external deletes, authoritative check under the row loc
 the worker-side marker is unnecessary. Recorded: the log-table pair (SUSPECTED, isolation level unverified), W3,
 STOPPING refuted while the row exists (purge sweep covers STOPPED/FAILED fork runs), W13's FAILED/STOPPED delete of
 unpurged output (pre-existing, same fix shape).
+
+## Review cap reached (r2, sol, 2026-11-06): REWORK limited to B.3 (`review_lock_order_design_r2.md`)
+
+Binding on the implementation unit (no third design round unless the operator asks for one):
+- **R2-1 (High), B.3 rule (b):** refuse ANY non-COMPLETED ingestion task row (CREATED, SCHEDULED, FAILED, STOPPED) on a
+  document outside `data.documents` that still has range-ledger rows (`task.task_type = ''`). A retry moves the same row
+  FAILED/STOPPED → CREATED → SCHEDULED while the prior ranges and chunks stay. P6b gains CREATED/SCHEDULED cells, with
+  and without range rows.
+- **R2-3 (Medium):** the range part of the authoritative check is a locking read (`FOR SHARE`) in W4's task phase
+  (rank 6, after `fork_document_config`), which refuses and rolls back there. A plain re-read sees the
+  REPEATABLE READ snapshot. The status part stays at the ingestion_task row lock.
+- **R2-2:** in B.3/B.5, record the lost-message STOPPING gap as open and operational: no reaper finalizes STOPPING, and
+  the refusal, like `Remove` today, then blocks indefinitely. Pre-existing underneath.
+- **R2-4:** the refusal message names `POST /datasets/:dataset_id/documents/stop` first (any member with `OperationRun`).
+- **R2-5:** P9's fixture makes the append order differ from id order.
+- **R2-6:** state the behaviour change: the pre-check refuses a RUNNING task on the user's own document on non-fork
+  engines too. Add one own-document cell to P6a.
+- **Recorded, lab-only Go, not a production-register candidate:** W13 `Remove` deletes unpurged FAILED/STOPPED rows
+  (upstream `686663845`; the sweep trigger it removes comes from D5 `a814a577d`). The fork has no `ingestion_task` table.
