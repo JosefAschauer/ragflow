@@ -105,7 +105,7 @@ func (p EnginePurger) PurgeDocument(ctx context.Context, tenantID, kbID, docID s
 		}
 	}
 	owner := fmt.Sprintf("purge:%s:%d", docID, time.Now().UnixNano())
-	if err := p.bumpPurgeToken(ctx, kbID, docID, owner); err != nil {
+	if err := BumpPurgeTokenUnderFence(ctx, p.DB, kbID, docID, owner); err != nil {
 		return err
 	}
 	for object := range objects {
@@ -153,15 +153,16 @@ func (p EnginePurger) PurgeDocument(ctx context.Context, tenantID, kbID, docID s
 	})
 }
 
-// bumpPurgeToken moves the dataset's visual-graph purge token and writes the
-// document's purge-open row, in one transaction committed under the
-// publication fence (VG design §10 (1), §10.1 rows 1, 4, 6). The purge counts
-// itself bump-pending before it waits, so the gateway refuses new build
-// mutations and the wait is at most one in-flight mutation; the fence is
-// released and the count taken back as soon as the commit is done or the
-// attempt failed. A failure here returns before any change; a failed take-back
-// after the commit fails the purge with its purge-open row kept.
-func (p EnginePurger) bumpPurgeToken(ctx context.Context, kbID, docID, owner string) (err error) {
+// BumpPurgeTokenUnderFence moves the dataset's visual-graph purge token and,
+// for a document (docID not empty), writes its purge-open row, in one
+// transaction committed under the publication fence (VG design §10 (1), §10.1
+// rows 1, 4, 6). The caller counts itself bump-pending before it waits, so the
+// gateway refuses new build mutations and the wait is at most one in-flight
+// mutation; the fence is released and the count taken back as soon as the
+// commit is done or the attempt failed. A failure here returns before any
+// change; a failed take-back after the commit returns an error with the bump
+// kept. Document purges and dataset delete (R2-5) use it.
+func BumpPurgeTokenUnderFence(ctx context.Context, db *gorm.DB, kbID, docID, owner string) (err error) {
 	if err := RaiseBumpPending(ctx, kbID); err != nil {
 		return fmt.Errorf("visual graph purge fence of dataset %s: %w", kbID, err)
 	}
@@ -185,7 +186,7 @@ func (p EnginePurger) bumpPurgeToken(ctx context.Context, kbID, docID, owner str
 	defer fence.Release(context.WithoutCancel(ctx))
 	// A new transaction, opened after the fence is held and committed before
 	// it is released (§10.1 row 4).
-	return p.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	return db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		return dao.BumpPurgeToken(ctx, tx, kbID, docID)
 	})
 }

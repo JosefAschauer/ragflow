@@ -10,6 +10,7 @@ import (
 
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
+	"ragflow/internal/engine/qdrant"
 	"ragflow/internal/entity"
 	"ragflow/internal/ingestion/forkrun"
 	pipelinepkg "ragflow/internal/ingestion/pipeline"
@@ -511,6 +512,20 @@ func (d *DatasetService) deleteDataset(ctx context.Context, kb *entity.Knowledge
 	if err := forkGuard.Purge(); err != nil {
 		return err
 	}
+	// Every document's purge moved the visual-graph token; the dataset's own
+	// bump also covers a dataset without documents (VG design R2-5). It is the
+	// first change after the purges and is committed under the fence, so an
+	// in-flight build's next mutation is refused.
+	forkProfile, err := dao.NewForkProfileDAO().Get(ctx, dao.DB, kb.ID)
+	if err != nil {
+		return fmt.Errorf("fork profile of dataset %s: %w", kb.ID, err)
+	}
+	if forkProfile != nil {
+		owner := fmt.Sprintf("dataset-delete:%s:%d", kb.ID, time.Now().UnixNano())
+		if err := forkrun.BumpPurgeTokenUnderFence(ctx, dao.DB, kb.ID, "", owner); err != nil {
+			return err
+		}
+	}
 	for _, document := range documents {
 		if document.Location == nil || *document.Location == "" {
 			continue
@@ -552,6 +567,13 @@ func (d *DatasetService) deleteDataset(ctx context.Context, kb *entity.Knowledge
 	if err := forkrun.DropDatasetVision(cleanupCtx, d.docEngine, kb.TenantID, kb.ID); err != nil {
 		return fmt.Errorf("drop vision data of dataset %s: %w", kb.ID, err)
 	}
+	// The dataset's visual-graph rows go by dataset scope, also those whose
+	// owners are no longer documents (VG design §2 "Dataset delete", r1 M4).
+	if wiper, ok := d.docEngine.(visualGraphWiper); ok && forkProfile != nil {
+		if err := wiper.WipeVisualGraph(cleanupCtx, "ragflow_"+kb.TenantID, kb.ID); err != nil {
+			return fmt.Errorf("wipe visual graph of dataset %s: %w", kb.ID, err)
+		}
+	}
 
 	if err := dao.DB.Transaction(func(tx *gorm.DB) error {
 		// Delete index tasks referencing this KB.
@@ -559,6 +581,11 @@ func (d *DatasetService) deleteDataset(ctx context.Context, kb *entity.Knowledge
 			if err := tx.Where("id IN ?", taskIDs).Delete(&entity.Task{}).Error; err != nil {
 				return fmt.Errorf("delete dataset error for %s", kb.ID)
 			}
+		}
+		// The dataset's visual-graph marker and build row; the documents'
+		// purge-open rows go with their tasks below.
+		if err := dao.DeleteDatasetRows(ctx, tx, []string{kb.ID}); err != nil {
+			return fmt.Errorf("delete dataset error for %s", kb.ID)
 		}
 
 		if len(docIDs) > 0 {
@@ -608,6 +635,14 @@ func (d *DatasetService) deleteDataset(ctx context.Context, kb *entity.Knowledge
 	common.Info("Deleted dataset", zap.String("dataset", datasetNameID), zap.String("kb_id", kb.ID))
 	return nil
 }
+
+// visualGraphWiper is the engine side of a dataset's visual-graph wipe;
+// *qdrant.DocEngine implements it.
+type visualGraphWiper interface {
+	WipeVisualGraph(ctx context.Context, index, kbID string) error
+}
+
+var _ visualGraphWiper = (*qdrant.DocEngine)(nil)
 
 func documentNameAndID(document entity.Document) string {
 	if document.Name == nil || *document.Name == "" {

@@ -36,6 +36,7 @@ func deleteDatasetWithVision(t *testing.T, forkProfile bool) (calls []string, de
 		if err := db.Create(&entity.ForkDatasetProfile{KbID: "kb-1", Profile: entity.ForkProfileV1}).Error; err != nil {
 			t.Fatal(err)
 		}
+		useDatasetVGKeys(t, db, true)
 	}
 	factory := storage.GetStorageFactory()
 	previous := factory.GetStorage()

@@ -54,6 +54,7 @@ func TestDeleteDatasetFollowsTheL18LockOrder(t *testing.T) {
 	forkrun.RunLocks = func(string, string) (forkrun.Lock, error) { return freeRunLock{}, nil }
 	forkrun.Purgers = func() (forkrun.Purger, error) { return noopForkPurger{}, nil }
 	t.Cleanup(func() { forkrun.RunLocks, forkrun.Purgers = previousLocks, previousPurgers })
+	useDatasetVGKeys(t, db, true)
 	kb, err := dao.NewKnowledgebaseDAO().GetByID(t.Context(), db, "kb-1")
 	if err != nil {
 		t.Fatal(err)
