@@ -542,3 +542,33 @@ CodeGraph callers in the worktree: `PurgeDocument` (10 call sites: 9 tests, `run
 `IngestionTaskDAO.Delete` (`Remove`, `rollbackCreatedTask`, 2 tests), `MarkEnrichmentDue` (`WriteParserConfig`,
 `markDatasetEnrichmentDue`), `NewLock` (5 production sites). `checkDelete`/`checkUpsert` have no static callers (route
 table method values); U8 runs Serena on them first.
+
+## Diff review (2026-11-06, sol, two rounds; operator rule: at most two)
+
+- **Round 1** (`review_vg_diff_A_r1.md` purge/ledger, `review_vg_diff_B_r1.md` build path): SHIP WITH FIXES. Fixed, one
+  commit each, every pin mutation-checked; full `./internal/...` 148 packages pass:
+  - B-F1 (High): a build armed on the empty purge token was refused by the gateway, so a never-purged dataset (TCM)
+    could never build. `e5b3136d3`.
+  - B-F2: a build mutation now waits 15 s for the fence and has one 40 s deadline for the token read and the forward
+    (55 s, below the fork client's 60 s, pinned against the Python literal). This replaces the 90 s in U8/U10 above.
+    `ba44a351d`.
+  - A-F2/A-F3: every fenced transaction is bounded at 30 s. `957715d5d`.
+  - A-F1: admin user delete locks the ingestion tasks it deletes before reading their statuses. `37c866947`.
+  - A-F4: dataset delete wipes `vg1` again under the fence after its commit. `0347fc9dc`.
+- **Round 2** (`review_vg_diff_r2.md`, final): SHIP WITH RECORDED GAPS. Recorded, binding on the next step, not fixed:
+  - R2-1 (pre-existing remainder): the 30 s bound does not cover the MySQL COMMIT. L39's wording is corrected.
+  - R2-2 (small regression from B-F2): the 15 s + 40 s split is fixed rather than adaptive. A forward that takes
+    40-55 s on a free fence now fails, and a 15 s wait behind a stalled purge bump ends `failed` (retry + 1, wipe),
+    not `superseded`. Liveness only.
+  - R2-3: if the post-commit wipe of a deleted dataset fails, it is logged and never retried. The orphaned `vg1`
+    rows are not served.
+  - R2-4 (suspected): a member parse that completes while admin delete holds its row lock updates 0 rows, so the
+    surviving dataset gets no marker although its chunks landed. Lab VG behaviour, not a production defect.
+- **Also recorded:**
+  - A pre-existing lab lock-order inversion: `ensureRunIdentity` locks document, then ingestion_task
+    (`internal/service/ingestion_task_service.go:932-936`); user delete takes them the other way. MySQL detects the
+    deadlock (1213).
+  - No caller-level fence-refusal tests for connector rebuild, reparse, document delete, keep-file delete or PATCH
+    Reset.
+  - Dataset delete can take about 2.5 min more after its commit when the fence is contended.
+

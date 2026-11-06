@@ -2579,8 +2579,11 @@ exist whether or not the build sweep is on (L40): purges always bump and detach,
   the count lowered. Every transaction held under the fence (this bump, the sweep's snapshot and publication, L40)
   runs through `forkrun.FencedTransaction`, bounded at `VGFencedTxTimeout` (30 s) whatever the caller's deadline:
   below the fence TTL (2 min, not renewed), and fence wait + transaction below the bump-pending TTL (3 min), so
-  neither lapses under a live purge; a transaction still open at the bound is rolled back and the purge fails before
-  any change (review r1 A-F2/A-F3; pins `TestVGFencedTransactionFitsTheFenceAndThePendingCount`, the
+  neither lapses under a live purge; a statement still running at the bound is cancelled, the transaction rolls back
+  and the purge fails before any change. The bound does not cover the COMMIT itself (go-sql-driver/mysql sends it
+  without the context and the DSN sets no read timeout): a stalled COMMIT can outlive the bound, and a bump that
+  commits but reports failure leaves its purge-open row for the sweep (review r2 R2-1, recorded) (review r1
+  A-F2/A-F3; pins `TestVGFencedTransactionFitsTheFenceAndThePendingCount`, the
   "bump transaction blocks past its bound" cell of `TestPurgeFenceFailureChangesNothing`,
   `TestVGFencedTransactionsAreBounded`). Only then objects, text rows, vision points, the detach, metadata; the success transaction deletes
   the ledger, enrichment rows and decisions and the purge-open row together. A fence wait or bump failure returns
