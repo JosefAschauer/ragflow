@@ -5693,6 +5693,190 @@ func TestFileAndFolderDeleteRemoveForkDocumentsUnderOneGuard(t *testing.T) {
 	}
 }
 
+// testVGFence is a dataset's visual-graph publication fence: while held,
+// another holder keeps it past the wait, so AcquireWithin answers false and a
+// purge fails with ErrLeaseUnavailable before it changes anything.
+type testVGFence struct {
+	held            bool
+	raised, lowered int
+}
+
+type testVGFenceLock struct{ fence *testVGFence }
+
+func (l testVGFenceLock) AcquireWithin(context.Context) (bool, error) { return !l.fence.held, nil }
+func (l testVGFenceLock) Renew(context.Context) bool                  { return !l.fence.held }
+func (l testVGFenceLock) Release(context.Context) bool                { return true }
+
+// useHeldVGFence routes every guard's purge through the engine purger, so it
+// takes the real fence path (BumpPurgeTokenUnderFence), with the bump-pending
+// count and the fence in memory. The fence starts held elsewhere; the test
+// frees it by clearing held.
+func useHeldVGFence(t *testing.T, db *gorm.DB, objects storage.Storage) *testVGFence {
+	t.Helper()
+	// A purge past the fence also drops the document's enrichment decisions.
+	if err := db.AutoMigrate(&entity.ForkEnrichmentDecision{}); err != nil {
+		t.Fatal(err)
+	}
+	fence := &testVGFence{held: true}
+	purgers, raise, lower, fences := forkrun.Purgers, forkrun.RaiseBumpPending, forkrun.LowerBumpPending, forkrun.VGFenceLocks
+	t.Cleanup(func() {
+		forkrun.Purgers, forkrun.RaiseBumpPending, forkrun.LowerBumpPending, forkrun.VGFenceLocks = purgers, raise, lower, fences
+	})
+	forkrun.Purgers = func() (forkrun.Purger, error) {
+		return forkrun.EnginePurger{DB: db, Engine: fakeChatDocEngine{}, Objects: objects}, nil
+	}
+	forkrun.RaiseBumpPending = func(context.Context, string) error { fence.raised++; return nil }
+	forkrun.LowerBumpPending = func(context.Context, string) error { fence.lowered++; return nil }
+	forkrun.VGFenceLocks = func(string, string) (forkrun.Lock, error) { return testVGFenceLock{fence: fence}, nil }
+	return fence
+}
+
+// useExclusiveRunLocks replaces the run leases with in-memory ones that
+// exclude each other per document.
+func useExclusiveRunLocks(t *testing.T) *exclusiveRunLocks {
+	t.Helper()
+	locks := &exclusiveRunLocks{held: map[string]string{}}
+	previous := forkrun.RunLocks
+	forkrun.RunLocks = func(docID, _ string) (forkrun.Lock, error) {
+		locks.mu.Lock()
+		defer locks.mu.Unlock()
+		locks.n++
+		return exclusiveRunLock{locks: locks, doc: docID, owner: fmt.Sprint(locks.n)}, nil
+	}
+	t.Cleanup(func() { forkrun.RunLocks = previous })
+	return locks
+}
+
+// chunkDeleteCountingEngine counts DeleteChunks calls.
+type chunkDeleteCountingEngine struct {
+	fakeChatDocEngine
+	deletes int
+}
+
+func (e *chunkDeleteCountingEngine) DeleteChunks(context.Context, map[string]interface{}, string, string) (int64, error) {
+	e.deletes++
+	return 0, nil
+}
+
+// TestDeleteDocumentFenceRefusalKeepsTheDocument pins document delete's
+// failure state at the visual-graph fence: the fence held elsewhere past the
+// wait fails DeleteDocument before anything goes; the document row, its
+// chunks, its file mapping and its ingestion task stay, bump-pending is taken
+// back and no lease is left.
+func TestDeleteDocumentFenceRefusalKeepsTheDocument(t *testing.T) {
+	db := setupServiceTestDB(t)
+	pushServiceDB(t, db)
+	insertTestKB(t, "kb-1", "tenant-1", 1, 30, 10)
+	insertTestDoc(t, "doc-1", "kb-1", 30, 10)
+	insertTestIngestionTaskWithStatus(t, "task-1", "user-1", "doc-1", "kb-1", common.COMPLETED)
+	if err := db.Create(&entity.ForkDatasetProfile{KbID: "kb-1", Profile: entity.ForkProfileV1}).Error; err != nil {
+		t.Fatal(err)
+	}
+	loc := "doc.pdf"
+	insertTestFile(t, "file-1", "kb-1", "doc.pdf", &loc)
+	insertTestFile2Document(t, "f2d-1", "file-1", "doc-1")
+	locks := useExclusiveRunLocks(t)
+	fence := useHeldVGFence(t, db, newFakeUploadStorage())
+	svc := testDocumentService(t)
+	chunks := &chunkDeleteCountingEngine{}
+	svc.docEngine = chunks
+
+	if err := svc.DeleteDocument(t.Context(), "doc-1"); !errors.Is(err, forkrun.ErrLeaseUnavailable) {
+		t.Fatalf("DeleteDocument = %v; want the fence's ErrLeaseUnavailable", err)
+	}
+	if _, err := svc.documentDAO.GetByID(t.Context(), db, "doc-1"); err != nil {
+		t.Fatalf("document removed after the fence refusal: %v", err)
+	}
+	if chunks.deletes != 0 {
+		t.Fatalf("%d chunk deletes after the fence refusal; want none", chunks.deletes)
+	}
+	if mappings, err := dao.NewFile2DocumentDAO().GetByDocumentID(t.Context(), db, "doc-1"); err != nil || len(mappings) != 1 {
+		t.Fatalf("file mappings = %v, %v; want the one kept", mappings, err)
+	}
+	if files, err := dao.NewFileDAO().GetByIDs(t.Context(), db, []string{"file-1"}); err != nil || len(files) != 1 {
+		t.Fatalf("file records = %v, %v; want the one kept", files, err)
+	}
+	if task, err := svc.ingestionTaskDAO.GetByDocumentID(t.Context(), db, "doc-1"); err != nil || task == nil {
+		t.Fatalf("ingestion task removed after the fence refusal: %v, %v", task, err)
+	}
+	if fence.raised != 1 || fence.lowered != 1 || len(locks.held) != 0 {
+		t.Fatalf("bump-pending raised %d, lowered %d, leases left %v; want 1, 1, none", fence.raised, fence.lowered, locks.held)
+	}
+}
+
+// TestFileDeleteFenceRefusalRemovesTheObjectFirstThenTheRetryConverges pins
+// keep-file delete at the visual-graph fence, with its known ordering
+// (fence_caller_enumeration.md finding 1; a fix that removes the object after
+// the purge flips the object assertion): the file's storage object goes
+// before the document removal reaches the fence,
+// so the refused first attempt has removed the object while the file, its
+// mapping and the document stay. The retry with the fence free completes the
+// delete and tolerates the missing object.
+func TestFileDeleteFenceRefusalRemovesTheObjectFirstThenTheRetryConverges(t *testing.T) {
+	db := setupServiceTestDB(t)
+	pushServiceDB(t, db)
+	ctx := documentTestContextFor(t.Context(), "tenant-1")
+	ensureTestTenantOwner(t, "tenant-1", "tenant-1")
+	insertTestKB(t, "kb-1", "tenant-1", 1, 30, 10)
+	insertTestDoc(t, "doc-1", "kb-1", 30, 10)
+	if err := db.Create(&entity.ForkDatasetProfile{KbID: "kb-1", Profile: entity.ForkProfileV1}).Error; err != nil {
+		t.Fatal(err)
+	}
+	loc := "doc.pdf"
+	if err := dao.DB.Create(&entity.File{ID: "file-1", ParentID: "kb-1", TenantID: "tenant-1", CreatedBy: "user-1",
+		Name: "test.pdf", Location: &loc, Type: "pdf"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	insertTestFile2Document(t, "f2d-1", "file-1", "doc-1")
+	store := newFakeUploadStorage()
+	if err := store.Put(ctx, "kb-1", loc, []byte("document")); err != nil {
+		t.Fatal(err)
+	}
+	factory := storage.GetStorageFactory()
+	originalStorage := factory.GetStorage()
+	factory.SetStorage(store)
+	t.Cleanup(func() { factory.SetStorage(originalStorage) })
+	locks := useExclusiveRunLocks(t)
+	fence := useHeldVGFence(t, db, store)
+	fileSvc := file.NewFileService(testDocumentService(t))
+
+	if err := fileSvc.DeleteFiles(ctx, "tenant-1", []string{"file-1"}); !errors.Is(err, forkrun.ErrLeaseUnavailable) {
+		t.Fatalf("file delete with the fence held = %v; want the fence's ErrLeaseUnavailable", err)
+	}
+	if exists, err := store.ObjectExists(ctx, "kb-1", loc); err != nil || exists {
+		t.Fatalf("source object exists = %v, %v; the first attempt removes it before the fence", exists, err)
+	}
+	if _, err := dao.NewDocumentDAO().GetByID(ctx, db, "doc-1"); err != nil {
+		t.Fatalf("document removed after the fence refusal: %v", err)
+	}
+	if files, err := dao.NewFileDAO().GetByIDs(ctx, db, []string{"file-1"}); err != nil || len(files) != 1 {
+		t.Fatalf("file records = %v, %v; want the one kept", files, err)
+	}
+	if mappings, err := dao.NewFile2DocumentDAO().GetByFileID(ctx, db, "file-1"); err != nil || len(mappings) != 1 {
+		t.Fatalf("file mappings = %v, %v; want the one kept", mappings, err)
+	}
+	if fence.raised != 1 || fence.lowered != 1 || len(locks.held) != 0 {
+		t.Fatalf("bump-pending raised %d, lowered %d, leases left %v; want 1, 1, none", fence.raised, fence.lowered, locks.held)
+	}
+
+	fence.held = false
+	if err := fileSvc.DeleteFiles(ctx, "tenant-1", []string{"file-1"}); err != nil {
+		t.Fatalf("retry with the fence free = %v; want the delete to complete", err)
+	}
+	if _, err := dao.NewDocumentDAO().GetByID(ctx, db, "doc-1"); err == nil {
+		t.Fatal("the retry kept the document")
+	}
+	if files, err := dao.NewFileDAO().GetByIDs(ctx, db, []string{"file-1"}); err != nil || len(files) != 0 {
+		t.Fatalf("file records = %v, %v; want none after the retry", files, err)
+	}
+	if mappings, err := dao.NewFile2DocumentDAO().GetByFileID(ctx, db, "file-1"); err != nil || len(mappings) != 0 {
+		t.Fatalf("file mappings = %v, %v; want none after the retry", mappings, err)
+	}
+	if fence.raised != 2 || fence.lowered != 2 || len(locks.held) != 0 {
+		t.Fatalf("bump-pending raised %d, lowered %d, leases left %v; want 2, 2, none", fence.raised, fence.lowered, locks.held)
+	}
+}
+
 func TestDownloadEmptyDocumentAndMissingBlob(t *testing.T) {
 	db := setupServiceTestDB(t)
 	pushServiceDB(t, db)

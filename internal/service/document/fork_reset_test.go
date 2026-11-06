@@ -272,6 +272,54 @@ func TestForkPatchResetFailsClosedOnARunningTask(t *testing.T) {
 	}
 }
 
+// TestForkPatchResetFenceRefusalThenRetryConverges pins the PATCH's reset at
+// the visual-graph fence, on a method switch (the reset is planned from the
+// document's parser, which only the reset writes): the fence held elsewhere
+// past the wait answers the refusal (102) after the config write landed,
+// with the document neither reset nor switched. The same PATCH with the
+// fence free resets and switches the document, and the row holds the
+// requested config. Only this method-switch shape converges: a reset
+// triggered by the config alone (ocr_override, template group) is planned
+// against the stored config and is never retried (register RC-120). The
+// write-before-reset assertion below records today's order; the RC-120 fix
+// flips it.
+func TestForkPatchResetFenceRefusalThenRetryConverges(t *testing.T) {
+	const body = `{"chunk_method":"book","parser_config":{"chunk_token_num":9}}`
+	f := forkPatchFixture(t, `{"chunk_token_num":7}`)
+	fence := useHeldVGFence(t, f.db, f.store)
+
+	_, err := f.forkPatch(body)
+	if r := forkRouteError(t, err); r.Code != common.CodeDataError || !strings.Contains(r.Message, forkrun.ErrLeaseUnavailable.Error()) {
+		t.Fatalf("answer = %+v; want 102 carrying the fence's refusal", r)
+	}
+	if doc := f.docRow(); doc.ParserID != "general" || doc.ChunkNum != 10 || doc.Progress != 1 || len(f.taskRows()) != 1 {
+		t.Fatalf("document %+v, tasks %v; want neither reset nor switched", doc, f.taskRows())
+	}
+	if got := f.forkRow(); got != `{"chunk_token_num":9}` {
+		t.Fatalf("row = %s; today the config write lands before the reset (flip this check with the RC-120 fix)", got)
+	}
+	if fence.raised != 1 || fence.lowered != 1 || f.locks.heldCount() != 0 {
+		t.Fatalf("bump-pending raised %d, lowered %d, leases left %v; want 1, 1, none", fence.raised, fence.lowered, f.locks.held)
+	}
+
+	fence.held = false
+	if _, err := f.forkPatch(body); err != nil {
+		t.Fatalf("retry with the fence free = %v; want the reset", err)
+	}
+	if doc := f.docRow(); doc.ParserID != "book" || doc.ChunkNum != 0 || doc.Progress != 0 || len(f.taskRows()) != 0 {
+		t.Fatalf("document %+v, tasks %v; want switched to book and reset", doc, f.taskRows())
+	}
+	if kb := f.kbRow(); kb.ChunkNum != 0 || kb.TokenNum != 0 {
+		t.Fatalf("dataset counters = %d/%d; want the document's released", kb.TokenNum, kb.ChunkNum)
+	}
+	if got := f.forkRow(); got != `{"chunk_token_num":9}` {
+		t.Fatalf("row = %s; want the requested config", got)
+	}
+	if fence.raised != 2 || fence.lowered != 2 || f.locks.heldCount() != 0 {
+		t.Fatalf("bump-pending raised %d, lowered %d, leases left %v; want 2, 2, none", fence.raised, fence.lowered, f.locks.held)
+	}
+}
+
 // TestForkResetWithoutItsCheckChangesNothing pins that Reset never runs
 // without CheckReset's lease and admission.
 func TestForkResetWithoutItsCheckChangesNothing(t *testing.T) {

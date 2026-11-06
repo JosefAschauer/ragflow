@@ -2,12 +2,14 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"testing"
 
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
 	"ragflow/internal/entity"
+	"ragflow/internal/ingestion/forkrun"
 	"ragflow/internal/permission"
 	syncerconnector "ragflow/internal/syncer/connector"
 )
@@ -341,6 +343,105 @@ func TestRebuildConnectorRejectsCrossTenantAndUnboundKB(t *testing.T) {
 	}
 	if ok || (code != common.CodeForbidden && code != common.CodeNotFound) {
 		t.Fatalf("ok/code = %v/%v, want false/denied", ok, code)
+	}
+}
+
+// freeRunLock is a run lease no other holder has.
+type freeRunLock struct{}
+
+func (freeRunLock) AcquireWithin(context.Context) (bool, error) { return true, nil }
+func (freeRunLock) Renew(context.Context) bool                  { return true }
+func (freeRunLock) Release(context.Context) bool                { return true }
+
+// heldVGFenceLock is a visual-graph publication fence another holder keeps
+// past the wait.
+type heldVGFenceLock struct{}
+
+func (heldVGFenceLock) AcquireWithin(context.Context) (bool, error) { return false, nil }
+func (heldVGFenceLock) Renew(context.Context) bool                  { return false }
+func (heldVGFenceLock) Release(context.Context) bool                { return true }
+
+// TestRebuildConnectorFenceRefusalChangesNoConnectorRow pins connector
+// rebuild's failure state at the visual-graph fence: a fork-profile
+// connector document's purge, through the engine purger, meets the fence
+// held elsewhere past the wait; RebuildConnector answers CodeServerError
+// with the fence's refusal before any connector, mapping, sync-log, document
+// or ledger row changes, publishes nothing and takes bump-pending back.
+func TestRebuildConnectorFenceRefusalChangesNoConnectorRow(t *testing.T) {
+	db := setupServiceTestDB(t)
+	pushServiceDB(t, db)
+	if err := db.AutoMigrate(&entity.Connector{}, &entity.Connector2Kb{}, &entity.SyncLogs{}, &entity.ForkObjectInventory{}, &entity.ForkDocumentConfig{}); err != nil {
+		t.Fatalf("migrate connector tables: %v", err)
+	}
+	for _, row := range []any{
+		&entity.Connector{ID: "conn-1", TenantID: "user-1", Name: "conn-1", Source: "gmail", InputType: "poll",
+			Config: entity.JSONMap{}, Status: string(entity.TaskStatusFail), TimeoutSecs: 60},
+		&entity.Knowledgebase{ID: "kb-1", TenantID: "user-1", Name: "kb-1", CreatedBy: "user-1", EmbdID: "embd",
+			Permission: string(entity.TenantPermissionMe), Status: sptr(string(entity.StatusValid))},
+		&entity.UserTenant{ID: "ut-owner", UserID: "user-1", TenantID: "user-1", Role: "owner", Status: sptr(string(entity.StatusValid))},
+		&entity.Connector2Kb{ID: "conn-1-kb-1", ConnectorID: "conn-1", KbID: "kb-1", AutoParse: "1"},
+		&entity.SyncLogs{ID: "done-sync", ConnectorID: "conn-1", KbID: "kb-1", TaskType: dao.TaskTypeSync, Status: string(entity.TaskStatusDone)},
+		&entity.ForkDatasetProfile{KbID: "kb-1", Profile: entity.ForkProfileV1},
+		&entity.Document{ID: "doc-1", KbID: "kb-1", ParserID: "naive", ParserConfig: entity.JSONMap{}, CreatedBy: "user-1",
+			SourceType: "gmail/conn-1", Suffix: ".eml", Status: sptr("1")},
+		&entity.Task{ID: "range-doc-1", DocID: "doc-1"},
+	} {
+		if err := db.Create(row).Error; err != nil {
+			t.Fatalf("insert %T: %v", row, err)
+		}
+	}
+	snapshot := func() string {
+		t.Helper()
+		var connectors []entity.Connector
+		var mappings []entity.Connector2Kb
+		var logs []entity.SyncLogs
+		var docs []entity.Document
+		var ledger []entity.Task
+		for _, dest := range []any{&connectors, &mappings, &logs, &docs, &ledger} {
+			if err := db.Order("id").Find(dest).Error; err != nil {
+				t.Fatal(err)
+			}
+		}
+		out, err := json.Marshal([]any{connectors, mappings, logs, docs, ledger})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(out)
+	}
+
+	publisher := &fakeSyncerTaskPublisher{}
+	store := &fakeSyncCheckpointLoader{}
+	previousPublisher, previousDeleter := getSyncerTaskPublisher, getSyncCheckpointDeleter
+	getSyncerTaskPublisher = func() (syncTaskPublisher, bool) { return publisher, true }
+	getSyncCheckpointDeleter = func() (syncCheckpointDeleter, bool) { return store, true }
+	runLocks, purgers, raise, lower, fences := forkrun.RunLocks, forkrun.Purgers, forkrun.RaiseBumpPending, forkrun.LowerBumpPending, forkrun.VGFenceLocks
+	t.Cleanup(func() {
+		getSyncerTaskPublisher, getSyncCheckpointDeleter = previousPublisher, previousDeleter
+		forkrun.RunLocks, forkrun.Purgers, forkrun.RaiseBumpPending, forkrun.LowerBumpPending, forkrun.VGFenceLocks = runLocks, purgers, raise, lower, fences
+	})
+	raised, lowered := 0, 0
+	forkrun.RunLocks = func(string, string) (forkrun.Lock, error) { return freeRunLock{}, nil }
+	// The engine purger reaches the fence; nothing past it runs on refusal.
+	forkrun.Purgers = func() (forkrun.Purger, error) {
+		return forkrun.EnginePurger{DB: db, Engine: fakeChatDocEngine{}}, nil
+	}
+	forkrun.RaiseBumpPending = func(context.Context, string) error { raised++; return nil }
+	forkrun.LowerBumpPending = func(context.Context, string) error { lowered++; return nil }
+	forkrun.VGFenceLocks = func(string, string) (forkrun.Lock, error) { return heldVGFenceLock{}, nil }
+
+	before := snapshot()
+	ok, code, err := NewConnectorService().RebuildConnector(serviceTestContext(t, "user-1", "user-1"), "conn-1", "user-1", "kb-1")
+	if !errors.Is(err, forkrun.ErrLeaseUnavailable) || ok || code != common.CodeServerError {
+		t.Fatalf("RebuildConnector = %v, %v, %v; want false, CodeServerError, the fence's ErrLeaseUnavailable", ok, code, err)
+	}
+	if after := snapshot(); after != before {
+		t.Fatalf("rows changed:\nbefore %s\nafter  %s", before, after)
+	}
+	if len(publisher.taskIDs) != 0 || len(store.deletedIDs) != 0 {
+		t.Fatalf("published %v, deleted checkpoints %v; want none", publisher.taskIDs, store.deletedIDs)
+	}
+	if raised != 1 || lowered != 1 {
+		t.Fatalf("bump-pending raised %d, lowered %d; want 1, 1", raised, lowered)
 	}
 }
 
