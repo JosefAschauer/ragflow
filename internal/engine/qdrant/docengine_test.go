@@ -839,6 +839,8 @@ func TestTextWriteFenceGuardsEveryTextWrite(t *testing.T) {
 			return e.UpdateChunks(ctx, map[string]any{"kb_id": "kb1"}, map[string]any{"pagerank_fea": 2}, textCollection, "kb1")
 		},
 		"drop dataset": func(e *DocEngine) error { return e.DropChunkStore(ctx, textCollection, "kb1") },
+		"detach owner": func(e *DocEngine) error { return e.DetachDocumentOwner(ctx, textCollection, "kb1", "docA") },
+		"wipe visual graph": func(e *DocEngine) error { return e.WipeVisualGraph(ctx, textCollection, "kb1") },
 	}
 	for name, write := range writes {
 		for _, want := range []error{fenceErr, readErr} {
