@@ -2462,10 +2462,16 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     (`p5/probe_r2/probe.md`).
   - **Trigger:** API/SDK round trips only. The web settings form (zod object schema) strips `parent_child` from the
     GET, so page saves do not carry it.
-  - **Solution direction:** design `rc119_parent_child_design.md` (branch `fix/rc119-parent-child`; under review).
-    An echoed `parent_child` (absent, or equal to the stored one) no longer overrides the flat keys; every write stores
-    the full triple, and the off form is `{use_parent_child: false, children_delimiter: D}`, never `{}`. Pin: a GET→PUT
-    round trip with one unrelated key changed leaves `children_delimiter` unchanged.
+  - **Fix (narrow, operator 2026-11-06):** design v3 `rc119_parent_child_design.md` on branch `fix/rc119-parent-child`
+    (`/home/jo/rf/ragflow_go-rc119`; sol reviews: design v3 r1 OK WITH FIXES, diff r1 SHIP WITH FIXES, both folded).
+    (1) Echo guard: when every chunking key the request carries equals the stored value, the three keys are left
+    untouched. (2) The off branch writes `{use_parent_child: false, children_delimiter: D}` instead of `{}`
+    (D = request, then stored non-empty, then "\n"). Create and backfill are unchanged (recorded gap). Lab commits
+    `78da919bc` (vendored block), `d09f7b2f4` (golden), `52afb6ff0` + `677cd6579` (Go port, pins; mutation-checked).
+    Not merged: waits for the TCM VG build (the sidecar is live-mounted).
+  - **Prod fix steps:** the design's §5 (the same two changes in `dataset_api_service.py:732-740`, inside the
+    unchanged trigger), then the §4 data repair (guarded inventory SELECT, two UPDATEs, count check) on `knowledgebase`
+    with the operator's OK, then one settings save + parse smoke on a repaired KB.
   - Lab: TCM's two keys were restored to their pre-test values by SQL (`p5/vg_flag_on/units5_7_tcm.md`).
   - **Production status:** open; data confirmed by the prod session (one read-only SELECT, 25 KBs, 2026-11-06):
     - `415b04a62bad11f1b4cf95d41b044d0b` TCM and `92a55eb44eb711f18addb1893da93722` test(1): the same shape as lab
