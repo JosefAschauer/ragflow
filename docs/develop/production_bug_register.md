@@ -2455,17 +2455,26 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     both, so a change to an unrelated key (here `visual_graph_enabled`) also stored `enable_children: true` and
     `children_delimiter: "\n"`. Every later parse then chunks with children. The lab port
     (`forksettings.DatasetParserConfigBlock`, `internal/forksettings/dataset.go:251-279`) has the same behaviour.
-  - **Solution direction:** make the stored state consistent (one source for child chunking), and flatten only when
-    the request changes `parent_child` or `enable_children` relative to the stored value. Pin: a GET→PUT round trip
-    with one unrelated key changed leaves every chunking key unchanged.
+  - **Root cause of the inconsistent shape:** the off branch writes `parent_child: {}`, and `deep_merge`
+    (`api/utils/api_utils.py:704`) merges object keys recursively, so `{}` over a stored `{use_parent_child: true, …}` is
+    a no-op. Every child-chunking switch-off keeps `use_parent_child: true`. The lab `mergeInto`
+    (`internal/forksettings/parser_config.go:170-180`) is the same. The create path flattens the same way
+    (`p5/probe_r2/probe.md`).
+  - **Trigger:** API/SDK round trips only. The web settings form (zod object schema) strips `parent_child` from the
+    GET, so page saves do not carry it.
+  - **Solution direction:** design `rc119_parent_child_design.md` (branch `fix/rc119-parent-child`; under review).
+    An echoed `parent_child` (absent, or equal to the stored one) no longer overrides the flat keys; every write stores
+    the full triple, and the off form is `{use_parent_child: false, children_delimiter: D}`, never `{}`. Pin: a GET→PUT
+    round trip with one unrelated key changed leaves `children_delimiter` unchanged.
   - Lab: TCM's two keys were restored to their pre-test values by SQL (`p5/vg_flag_on/units5_7_tcm.md`).
   - **Production status:** open; data confirmed by the prod session (one read-only SELECT, 25 KBs, 2026-11-06):
     - `415b04a62bad11f1b4cf95d41b044d0b` TCM and `92a55eb44eb711f18addb1893da93722` test(1): the same shape as lab
-      TCM (`use_parent_child` true, `enable_children` false, `children_delimiter` ""). A settings save turns child
-      chunking on for their next parses.
+      TCM (`use_parent_child` true, `enable_children` false, `children_delimiter` ""). An API round trip carrying
+      `parent_child` turns child chunking on for their next parses. These two are the complete list for the predicate
+      `use_parent_child = true AND children_delimiter = ""`.
     - `bacba444f77911f0aafaad5783f6bd40` Astro_Auto, reverse shape: `parent_child` absent, `enable_children` true,
-      `children_delimiter` "\n". It chunks with children now; a round trip carrying `parent_child` presumably turns
-      that off (not traced).
+      `children_delimiter` "\n". It chunks with children now; a round trip carrying `parent_child` turns that off
+      (traced in the design's state table).
     - Every other KB is consistent. A prod data repair or code fix needs the operator's OK.
 
 Checked and not registered (2026-11-01):
