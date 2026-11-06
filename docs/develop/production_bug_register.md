@@ -2490,8 +2490,14 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     vision-point delete raises (`raise_on_error=True`). The lab adds a third cause, the VG purge fence.
   - The trigger for a config-driven reset is computed against the stored row (`document_ocr_override_changed`, `:338`;
     template group `:343`). On a retry the stored row already holds the new config, so no reset is planned and the
-    PATCH succeeds. The document keeps its old chunks with the new OCR or template settings stored, and nothing marks it
-    for re-parse. A method switch or `pipeline_id` reset is planned from the document row, which only the reset writes,
+    PATCH succeeds and nothing marks the document for re-parse.
+  - **End state (prod session, read-only at `dc0f8ec53`):** the fallible steps come after the destructive ones.
+    `reset_document_for_reparse` has already set `run=UNSTART`, progress 0 (`document_api_service.py:172`), released the
+    counters (`:181`) and deleted the text chunks (`:186`) before the vision delete raises (`:191`) or the metadata
+    cleanup returns its error (`:199-200`). The stuck document is UNSTART with no text chunks and released counters,
+    with stale vision points (if `:191` raised) and/or stale metadata (`:199`), and with chunk images not deleted
+    (`:204` never reached). Prod line numbers at that HEAD: config write `document_api.py:377`, reset calls `:400`/`:403`,
+    triggers `:338`/`:343` against `old_parser_config` (`:318`). A method switch or `pipeline_id` reset is planned from the document row, which only the reset writes,
     so those shapes do converge.
   - RC-59's comment (`:353-354`, "so a refused PATCH can be retried as is") holds only for refusals before the first
     write.
@@ -2504,7 +2510,8 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     the reset intent together so that a retry re-plans the reset (for example, a pending-reset marker written in the
     config transaction and cleared by the reset). Pin: a config-triggered reset refused once, then retried, ends reset
     with the new config.
-  - **Production status:** open (not yet confirmed by the prod session).
+  - **Production status:** open; confirmed by the prod session by code reading (2026-11-06). A fix needs the operator's
+    OK.
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
