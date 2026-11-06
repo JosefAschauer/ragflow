@@ -359,7 +359,7 @@ unpurged output (pre-existing, same fix shape).
 
 ## Review cap reached (r2, sol, 2026-11-06): REWORK limited to B.3 (`review_lock_order_design_r2.md`)
 
-Binding on the implementation unit (no third design round unless the operator asks for one):
+Binding on the implementation unit (operator 2026-11-06: bind and implement, no third design round):
 - **R2-1 (High), B.3 rule (b):** refuse ANY non-COMPLETED ingestion task row (CREATED, SCHEDULED, FAILED, STOPPED) on a
   document outside `data.documents` that still has range-ledger rows (`task.task_type = ''`). A retry moves the same row
   FAILED/STOPPED → CREATED → SCHEDULED while the prior ranges and chunks stay. P6b gains CREATED/SCHEDULED cells, with

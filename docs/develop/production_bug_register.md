@@ -2526,6 +2526,21 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     fallible reset step) also fixes this. Design: `rc120_reset_retry_design.md`, branch `fix/rc120-reset-retry`. Pin: a
     reset PATCH with `meta_fields` keeps them.
   - **Production status:** open (not yet confirmed by the prod session; the operator OK for RC-120 covers this flow).
+- **RC-122 (lab RC-120 design v2, 2026-11-06; fork; pre-existing; code reading):** the parse start dispatches from an
+  unlocked document snapshot.
+  - `_run_sync` reads the document at `api/apps/restful_apis/document_api.py:1622`, stamps RUNNING at `:1669` and
+    dispatches at `:1683` from that snapshot. `queue_tasks` splits the work by the snapshot's parser
+    (`task_service.py:657-672`), while the executor re-reads the row (`task_service.py:297-299`). A PATCH that changes
+    the parser or config between the read and the dispatch gives tasks split for one configuration and run with
+    another.
+  - Same class on the PATCH side: a parse that stamps RUNNING between the PATCH route's read (`document_api.py:290-300`)
+    and the reset's first row write is overwritten by that write's unconditional `run=UNSTART`
+    (`document_api_service.py:172`). This is identical before and after the RC-120 fix.
+  - Lab: not reachable. The ingestor takes the run lease (`ingestion_service.go:584`) before it loads the row and the
+    config (`fork_document.go:230`, `runner.go:265`).
+  - **Solution direction:** in `_run_sync`, lock and re-read the row, stamp RUNNING and dispatch from the locked read.
+    Optionally make the reset's first row write a lock-and-check too (refuse RUNNING/SCHEDULE).
+  - **Production status:** open (not yet confirmed by the prod session).
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create

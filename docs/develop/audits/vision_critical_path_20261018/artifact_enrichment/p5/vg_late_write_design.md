@@ -207,7 +207,7 @@ the brief's six sections each need their evidence.
 ## Review cap reached (r2, sol, 2026-11-06): OK WITH RECORDED GAPS (`review_vg_late_write_design_r2.md`)
 
 Binding on the implementation, with no further design round:
-- **R2-1:** the cross-attempt residual. A `shutdown` or `failed` end releases `forkvg_K` at once, and a re-arm can then
+- **R2-1 (operator 2026-11-06: recorded as a residual, not closed):** the cross-attempt residual. A `shutdown` or `failed` end releases `forkvg_K` at once, and a re-arm can then
   overwrite `ended`. W(K) can turn false while the old attempt's upsert is still queued. Either name it as a residual in
   §3.1, or carry the evidence across the arm with a flag that only a fenced wipe that verified 0 clears. This is the one
   item that needs an operator decision if the dataset-delete paths are to be closed rather than narrowed.
