@@ -187,9 +187,25 @@ func BumpPurgeTokenUnderFence(ctx context.Context, db *gorm.DB, kbID, docID, own
 	defer fence.Release(context.WithoutCancel(ctx))
 	// A new transaction, opened after the fence is held and committed before
 	// it is released (§10.1 row 4).
-	return db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	return FencedTransaction(ctx, db, func(ctx context.Context, tx *gorm.DB) error {
 		return dao.BumpPurgeToken(ctx, tx, kbID, docID)
 	})
+}
+
+// VGFencedTxTimeout bounds one transaction run while the fence lock is held
+// (a purge's token bump, the sweep's snapshot and publication): the lock's
+// TTL (vgFenceTTL) is not renewed, and a purge's bump-pending count must not
+// lapse during its fence wait plus its transaction (vgBumpPendingTTL). Tests
+// shorten it.
+var VGFencedTxTimeout = 30 * time.Second
+
+// FencedTransaction runs fn in a new transaction under ctx bounded by
+// VGFencedTxTimeout; fn gets the bounded context. A transaction still open at
+// the bound is cancelled and rolled back.
+func FencedTransaction(ctx context.Context, db *gorm.DB, fn func(ctx context.Context, tx *gorm.DB) error) error {
+	ctx, cancel := context.WithTimeout(ctx, VGFencedTxTimeout)
+	defer cancel()
+	return db.WithContext(ctx).Transaction(func(tx *gorm.DB) error { return fn(ctx, tx) })
 }
 
 // ownerDetacher is the engine side of the derived-row owner detach;

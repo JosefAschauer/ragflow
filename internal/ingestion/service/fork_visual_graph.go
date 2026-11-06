@@ -373,7 +373,7 @@ func (s *visualGraphSweep) snapshot(ctx context.Context, kbID, owner string, in 
 	}
 	defer fence.Release(context.WithoutCancel(ctx))
 	step := ""
-	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	err = forkrun.FencedTransaction(ctx, s.db, func(ctx context.Context, tx *gorm.DB) error {
 		open, err := dao.OpenPurges(ctx, tx, kbID)
 		if err != nil {
 			return err
@@ -479,7 +479,7 @@ func (s *visualGraphSweep) publish(ctx context.Context, kbID, owner string) (str
 	}
 	defer fence.Release(context.WithoutCancel(ctx))
 	var ended string
-	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	err = forkrun.FencedTransaction(ctx, s.db, func(ctx context.Context, tx *gorm.DB) error {
 		var err error
 		ended, err = dao.EndBuild(ctx, tx, kbID, owner, dao.VisualGraphEndedSuccess, 1)
 		return err

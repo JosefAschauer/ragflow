@@ -391,6 +391,81 @@ func (f *vgFixture) published(snapshotMs int64) {
 	}
 }
 
+// TestVGFencedTransactionsAreBounded pins review r1 A-F2 on the sweep: the
+// snapshot's and the publication's transactions, held under the fence lock
+// (TTL not renewed), are cancelled at forkrun.VGFencedTxTimeout although the
+// caller's context has no deadline; the fence is released and nothing is
+// written.
+func TestVGFencedTransactionsAreBounded(t *testing.T) {
+	for _, name := range []string{"snapshot", "publish"} {
+		t.Run(name, func(t *testing.T) {
+			f := newVGFixture(t, vgOn())
+			f.mark()
+			ctx := context.Background()
+			if name == "publish" {
+				var in forkrun.VisualGraphInput
+				if step, err := f.sweep.snapshot(ctx, vgKB, "ingestor-1", &in); step != "" || err != nil {
+					t.Fatalf("arm: %s %v", step, err)
+				}
+			}
+			// database/sql discards the connection of a transaction whose
+			// context ended; a second connection keeps the shared-cache
+			// in-memory database alive.
+			sqlDB, err := f.db.DB()
+			if err != nil {
+				t.Fatal(err)
+			}
+			sqlDB.SetMaxOpenConns(2)
+			keep, err := sqlDB.Conn(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = keep.Close() })
+			previous := forkrun.VGFencedTxTimeout
+			t.Cleanup(func() { forkrun.VGFencedTxTimeout = previous })
+			forkrun.VGFencedTxTimeout = 300 * time.Millisecond
+			if err := f.db.Callback().Query().Before("gorm:query").Register("test:block", func(tx *gorm.DB) {
+				select {
+				case <-tx.Statement.Context.Done():
+					_ = tx.AddError(tx.Statement.Context.Err())
+				case <-time.After(3 * time.Second):
+					_ = tx.AddError(errors.New("the fenced transaction was not cancelled"))
+				}
+			}); err != nil {
+				t.Fatal(err)
+			}
+			blocked := true
+			unblock := func() {
+				if blocked {
+					_ = f.db.Callback().Query().Remove("test:block")
+					blocked = false
+				}
+			}
+			t.Cleanup(unblock)
+			if name == "snapshot" {
+				var in forkrun.VisualGraphInput
+				_, err = f.sweep.snapshot(ctx, vgKB, "ingestor-1", &in)
+			} else {
+				_, err = f.sweep.publish(ctx, vgKB, "ingestor-1")
+			}
+			unblock()
+			if !errors.Is(err, context.DeadlineExceeded) {
+				t.Fatalf("%s error %v, want the transaction's deadline", name, err)
+			}
+			if f.locks.isHeld("forkvg_fence_" + vgKB) {
+				t.Fatal("the fence is still held")
+			}
+			b := f.build()
+			if name == "snapshot" && b.Exists {
+				t.Fatalf("build row %+v armed by a cancelled snapshot", b)
+			}
+			if name == "publish" && (b.Ended != "" || !f.hasMarker()) {
+				t.Fatalf("build %+v marker %v; want the attempt still armed and the marker kept", b, f.hasMarker())
+			}
+		})
+	}
+}
+
 // TestVGSweepBuildsACompletionAfterTheLastBuild pins P6's sweep half: with
 // the last build published at S and no marker, the dataset is not due and no
 // build starts; a parse completed after S makes it due and the pass starts a

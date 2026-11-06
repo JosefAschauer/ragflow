@@ -808,26 +808,27 @@ func TestPurgeFenceFailureChangesNothing(t *testing.T) {
 	for name, tc := range map[string]struct {
 		setup     func(t *testing.T, db *gorm.DB, mr *miniredis.Miniredis) context.Context
 		wantLower int
+		wantErr   error
 	}{
 		"fence wait times out": {func(t *testing.T, db *gorm.DB, mr *miniredis.Miniredis) context.Context {
 			holdFence(t, mr, "build")
 			shortFenceWait(t)
 			return context.Background()
-		}, 1},
+		}, 1, nil},
 		"caller deadline ends the fence wait": {func(t *testing.T, db *gorm.DB, mr *miniredis.Miniredis) context.Context {
 			holdFence(t, mr, "build")
 			ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
 			t.Cleanup(cancel)
 			return ctx
-		}, 1},
+		}, 1, nil},
 		"fence lock unavailable": {func(t *testing.T, db *gorm.DB, mr *miniredis.Miniredis) context.Context {
 			VGFenceLocks = func(string, string) (Lock, error) { return nil, errors.New("kvrocks down") }
 			return context.Background()
-		}, 1},
+		}, 1, nil},
 		"bump-pending raise fails": {func(t *testing.T, db *gorm.DB, mr *miniredis.Miniredis) context.Context {
 			RaiseBumpPending = func(context.Context, string) error { return errors.New("kvrocks down") }
 			return context.Background()
-		}, 0},
+		}, 0, nil},
 		"bump transaction fails": {func(t *testing.T, db *gorm.DB, mr *miniredis.Miniredis) context.Context {
 			// The purge-open insert fails after the marker upsert: the whole
 			// transaction rolls back.
@@ -839,7 +840,16 @@ func TestPurgeFenceFailureChangesNothing(t *testing.T) {
 				t.Fatal(err)
 			}
 			return context.Background()
-		}, 1},
+		}, 1, nil},
+		"bump transaction blocks past its bound": {func(t *testing.T, db *gorm.DB, mr *miniredis.Miniredis) context.Context {
+			// Review r1 A-F2: the transaction held under the fence (whose TTL
+			// is not renewed) is cancelled at VGFencedTxTimeout, also when the
+			// caller's context has no deadline.
+			shortFencedTx(t)
+			keepMemoryDB(t, db)
+			blockMarkerUpsert(t, db)
+			return context.Background()
+		}, 1, context.DeadlineExceeded},
 	} {
 		t.Run(name, func(t *testing.T) {
 			db, mr := purgeFixture(t)
@@ -857,6 +867,9 @@ func TestPurgeFenceFailureChangesNothing(t *testing.T) {
 			err := (EnginePurger{DB: db, Engine: eng, Objects: store, Vision: vision}).PurgeDocument(ctx, "t1", "kb1", "doc-1")
 			if err == nil {
 				t.Fatal("a failed fence step must fail the purge")
+			}
+			if tc.wantErr != nil && !errors.Is(err, tc.wantErr) {
+				t.Fatalf("error %v, want %v", err, tc.wantErr)
 			}
 			if waited := time.Since(start); waited > 5*time.Second {
 				t.Fatalf("the purge waited %v", waited)
@@ -882,6 +895,71 @@ func TestPurgeFenceFailureChangesNothing(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// shortFencedTx shortens VGFencedTxTimeout for one test.
+func shortFencedTx(t *testing.T) {
+	t.Helper()
+	previous := VGFencedTxTimeout
+	t.Cleanup(func() { VGFencedTxTimeout = previous })
+	VGFencedTxTimeout = 300 * time.Millisecond
+}
+
+// keepMemoryDB holds one more connection to db's shared-cache in-memory
+// database for the test: database/sql discards the connection of a
+// transaction whose context ended, and the in-memory database lives only
+// while a connection is open.
+func keepMemoryDB(t *testing.T, db *gorm.DB) {
+	t.Helper()
+	sqlDB, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stats := sqlDB.Stats()
+	if stats.MaxOpenConnections > 0 {
+		sqlDB.SetMaxOpenConns(stats.MaxOpenConnections + 1)
+	}
+	conn, err := sqlDB.Conn(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+}
+
+// blockMarkerUpsert makes the visual-graph marker upsert wait until its
+// statement's context ends (at most 3 s), then fail with the context's error.
+func blockMarkerUpsert(t *testing.T, db *gorm.DB) {
+	t.Helper()
+	if err := db.Callback().Create().Before("gorm:create").Register("block_marker", func(tx *gorm.DB) {
+		if rows, ok := tx.Statement.Dest.(*[]entity.Task); !ok || len(*rows) == 0 || (*rows)[0].TaskType != dao.VisualGraphDueTaskType {
+			return
+		}
+		select {
+		case <-tx.Statement.Context.Done():
+			_ = tx.AddError(tx.Statement.Context.Err())
+		case <-time.After(3 * time.Second):
+			_ = tx.AddError(errors.New("the fenced transaction was not cancelled"))
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Callback().Create().Remove("block_marker") })
+}
+
+// TestVGFencedTransactionFitsTheFenceAndThePendingCount pins review r1
+// A-F2/A-F3: a fenced transaction ends before the fence lock's TTL, and a
+// purge's fence wait plus its transaction end before its bump-pending count
+// lapses, so the count cannot expire under a live purge.
+func TestVGFencedTransactionFitsTheFenceAndThePendingCount(t *testing.T) {
+	if VGFencedTxTimeout != 30*time.Second {
+		t.Fatalf("VGFencedTxTimeout = %v, want 30s", VGFencedTxTimeout)
+	}
+	if VGFencedTxTimeout >= vgFenceTTL {
+		t.Fatalf("fenced transaction %v >= fence TTL %v", VGFencedTxTimeout, vgFenceTTL)
+	}
+	if vgFenceWait+VGFencedTxTimeout >= vgBumpPendingTTL {
+		t.Fatalf("fence wait %v + transaction %v >= bump-pending TTL %v", vgFenceWait, VGFencedTxTimeout, vgBumpPendingTTL)
 	}
 }
 

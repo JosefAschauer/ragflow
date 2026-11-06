@@ -2576,7 +2576,13 @@ exist whether or not the build sweep is on (L40): purges always bump and detach,
   first change is `BumpPurgeTokenUnderFence`: raise bump-pending, take the fence lock `forkvg_fence_<kb>` (TTL 2 min,
   wait 2 min whatever the caller's deadline), and in a **new** transaction opened under the lock `dao.BumpPurgeToken`
   (marker upsert with a new token, plus the document's purge-open row), committed before the lock is released and
-  the count lowered. Only then objects, text rows, vision points, the detach, metadata; the success transaction deletes
+  the count lowered. Every transaction held under the fence (this bump, the sweep's snapshot and publication, L40)
+  runs through `forkrun.FencedTransaction`, bounded at `VGFencedTxTimeout` (30 s) whatever the caller's deadline:
+  below the fence TTL (2 min, not renewed), and fence wait + transaction below the bump-pending TTL (3 min), so
+  neither lapses under a live purge; a transaction still open at the bound is rolled back and the purge fails before
+  any change (review r1 A-F2/A-F3; pins `TestVGFencedTransactionFitsTheFenceAndThePendingCount`, the
+  "bump transaction blocks past its bound" cell of `TestPurgeFenceFailureChangesNothing`,
+  `TestVGFencedTransactionsAreBounded`). Only then objects, text rows, vision points, the detach, metadata; the success transaction deletes
   the ledger, enrichment rows and decisions and the purge-open row together. A fence wait or bump failure returns
   before any change; any later failure keeps the purge-open row. Pins: `TestPurgeBumpCommitsBeforeTheFirstChange`,
   `TestPurgeFenceFailureChangesNothing`, `TestPurgeFenceOfADeadHolderLapses`,
