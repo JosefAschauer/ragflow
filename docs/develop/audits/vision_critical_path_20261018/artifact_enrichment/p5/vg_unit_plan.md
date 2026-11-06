@@ -134,6 +134,14 @@ Anchors (file:line in the worktree):
     field set and all relation families share another, so U8 tells families apart by their discriminators
     (`knowledge_graph_kwd`, `visual_graph_kwd`, `available_int`, `entity_type_kwd` / `important_kwd`).
   - A dataset with `visual_graph_harvest` truthy ends the process with `visual_graph_harvest`; TCM has it unset.
+- **Handed on by U6 (binding on U11):** dataset delete bumps the token under the fence and wipes `vg1` before its
+  transaction removes the KB row. A build that arms on the new token in that window and finishes its last write
+  before the KB row goes is demoted by `EndBuild` to `superseded` (dataset gone), and nothing else wipes its rows.
+  Rule: when U11's `EndBuild` writes `superseded` and `ReadFence` reports the KB row missing, U11 calls
+  `WipeVisualGraph` for that dataset (verify 0). Pin in U11. A fence refusal of dataset delete surfaces as HTTP 500,
+  as any other cleanup failure does (§10 dropped the 409 contract).
+- **Done since:** U5 `c52349ebd`; U12 `7410ac2ec`, `9315e22de`; U13 `d6cd4c228`; U6 `e87ed3839`, `2125ef4d5`
+  (`forkrun.BumpPurgeTokenUnderFence` is the shared fenced bump); arch whitelist `a0e651993`.
 - **Handed on by U4:** every purge now writes the dataset's `visual_graph_due` row. U6 (dataset delete) and U7 (admin
   user delete) pin that it is gone afterwards.
 
