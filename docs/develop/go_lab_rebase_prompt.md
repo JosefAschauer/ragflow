@@ -2706,7 +2706,10 @@ Purge side: L39.
 - **Build-mutation fence** (`vgFence.run`, the gateway's `Fence` hook, plan D-g): bump-pending > 0 ⇒ refused as
   superseded; else the fence lock, `ReadFence` in a transaction opened under it (token equal and KB row present, else
   superseded), the collection-lock hold still alive, then one forward bounded to 90 s. Kvrocks or SQL errors are
-  backend failures (502), never "free". Pins: `TestVisualGraphTokenReadOpensItsTransactionUnderTheFence`,
+  backend failures (502), never "free". The armed token may be empty (no marker, or a marker without a token: never
+  purged, or recreated after a published build); it is compared by equality like any other, so the first purge's
+  token supersedes it (review r1 B-F1; `TestVisualGraphEmptyTokenBuilds`,
+  `TestVisualGraphEmptyTokenThenPurgeSupersedes`). Pins: `TestVisualGraphTokenReadOpensItsTransactionUnderTheFence`,
   `TestVisualGraphPendingPurgeGetsTheFenceWithinOneMutation`, `TestVisualGraphFenceBackendErrorIsAFailure`,
   `TestVisualGraphHoldEndingDuringTheFenceWaitRefuses`, `TestVisualGraphLostCollectionHoldRefusesTheNextWrite`.
 - **Gateway `VisualGraph` attempt kind** (`forkindex/visualgraph.go`, routes in `gateway.go`): index-mode reads on

@@ -410,6 +410,9 @@ func TestVGSweepBuildsACompletionAfterTheLastBuild(t *testing.T) {
 	if f.builder.calls() != 1 {
 		t.Fatalf("builds %d, want one after a completion past built_through", f.builder.calls())
 	}
+	// The published build deleted the marker, so the build is armed on the
+	// empty token (review r1 B-F1); the real gateway and fence accept it
+	// (forkrun TestVisualGraphEmptyTokenBuilds).
 	in := f.builder.inputs[0]
 	if in.BuildID != dao.VisualGraphBuildID(vgKB) || in.Token != "" || !reflect.DeepEqual(in.Documents, []string{"doc-a", "doc-b"}) ||
 		in.DB != f.db || in.Engine != f.engine || in.TenantID != vgTenant {

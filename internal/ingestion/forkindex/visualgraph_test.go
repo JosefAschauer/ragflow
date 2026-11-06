@@ -942,11 +942,17 @@ func TestNewValidatesTheVisualGraphAttempt(t *testing.T) {
 	if _, err := New(valid(), "http://qdrant:6333", http.DefaultClient, nil, nil, nil, nil); err != nil {
 		t.Fatal(err)
 	}
+	// The empty token is a dataset's token before its first purge (review r1
+	// B-F1): admitted, the fence compares it like any other.
+	unpurged := valid()
+	unpurged.VisualGraph.Token = ""
+	if _, err := New(unpurged, "http://qdrant:6333", http.DefaultClient, nil, nil, nil, nil); err != nil {
+		t.Fatalf("empty token: %v", err)
+	}
 	for name, edit := range map[string]func(a *Attempt){
 		"doc id":            func(a *Attempt) { a.DocID = "doc1" },
 		"no task":           func(a *Attempt) { a.TaskID = "" },
 		"kb differs":        func(a *Attempt) { a.VisualGraph.KB = "kb2" },
-		"no token":          func(a *Attempt) { a.VisualGraph.Token = "" },
 		"no fence":          func(a *Attempt) { a.VisualGraph.Fence = nil },
 		"empty document":    func(a *Attempt) { a.VisualGraph.Documents = []string{""} },
 		"chunks":            func(a *Attempt) { a.Chunks = []Chunk{{ID: "aa"}} },

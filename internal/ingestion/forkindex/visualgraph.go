@@ -48,7 +48,10 @@ const (
 type VisualGraphAttempt struct {
 	// KB is the dataset; it equals Attempt.KBID.
 	KB string `json:"kb"`
-	// Token is the purge token the build armed on.
+	// Token is the purge token the build armed on; "" when the dataset's
+	// marker carries none (never purged, or recreated after a published
+	// build). The fence compares it by equality, so a later purge's token
+	// still supersedes the build.
 	Token string `json:"token"`
 	// Documents are the dataset's document ids at the build snapshot: the only
 	// values a row's source_id may hold.
@@ -168,9 +171,6 @@ func (g *Gateway) initVisualGraph() error {
 	}
 	if v.KB == "" || v.KB != a.KBID {
 		return errors.New("forkindex: visual-graph attempt dataset differs from the attempt's")
-	}
-	if v.Token == "" {
-		return errors.New("forkindex: visual-graph attempt without a purge token")
 	}
 	if v.Fence == nil {
 		return errors.New("forkindex: visual-graph attempt without a fence")

@@ -394,6 +394,14 @@ type vgEnv struct {
 
 func newVGEnv(t *testing.T) *vgEnv {
 	t.Helper()
+	return newVGEnvPurged(t, true)
+}
+
+// newVGEnvPurged is newVGEnv; with purged false the dataset has no marker and
+// the build is armed on the empty token, as the sweep arms a dataset never
+// purged.
+func newVGEnvPurged(t *testing.T, purged bool) *vgEnv {
+	t.Helper()
 	withVGKvrocks(t)
 	e := &vgEnv{t: t, store: &vgStore{points: map[string]map[string]any{}, sticky: map[string]bool{}},
 		lock: &vgCollLock{wait: 2 * time.Second}, events: &vgEvents{}, barriers: map[string]func(){}}
@@ -416,10 +424,13 @@ func newVGEnv(t *testing.T) *vgEnv {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
-	if err := e.db.Transaction(func(tx *gorm.DB) error { return dao.BumpPurgeToken(ctx, tx, "kb1", "") }); err != nil {
-		t.Fatal(err)
+	token := ""
+	if purged {
+		if err := e.db.Transaction(func(tx *gorm.DB) error { return dao.BumpPurgeToken(ctx, tx, "kb1", "") }); err != nil {
+			t.Fatal(err)
+		}
+		token = purgeToken(t, e.db, "kb1")
 	}
-	token := purgeToken(t, e.db, "kb1")
 	upstream := httptest.NewServer(e.store)
 	t.Cleanup(upstream.Close)
 	client, err := qdrant.NewClient(upstream.URL, upstream.Client())
@@ -826,6 +837,64 @@ func TestVisualGraphPurgeDuringTheComputeSupersedes(t *testing.T) {
 func TestVisualGraphPurgeBetweenBatchesWipes(t *testing.T) {
 	e := newVGEnv(t)
 	e.oldRow()
+	e.barriers["purge"] = func() { e.purge("docA") }
+	run, err := e.run(context.Background(), acquireStep(), upsertStep(1, "docA"), barrierStep("purge"), upsertStep(2, "docA"),
+		resultStep("error", "boom", false))
+	if !errors.Is(err, forkindex.ErrVisualGraphSuperseded) {
+		t.Fatalf("err %v", err)
+	}
+	wantOutcome(t, run, VisualGraphSuperseded)
+	wantStatuses(t, e, 200, 200, 200, 403, 0)
+	if !run.Mutated || !run.Wiped || e.store.putCount() != 1 || len(e.store.graphRows()) != 0 {
+		t.Fatalf("run %+v puts %d rows %v", run, e.store.putCount(), e.store.graphRows())
+	}
+}
+
+// TestVisualGraphEmptyTokenBuilds pins review r1 B-F1: a build armed on the
+// empty token (no marker, or a marker without a token: never purged, or
+// recreated by MarkVisualGraphDue after a published build) runs through the
+// real gateway and fence and succeeds.
+func TestVisualGraphEmptyTokenBuilds(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		marker bool
+	}{{"no marker", false}, {"marker without a token", true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newVGEnvPurged(t, false)
+			if tc.marker {
+				if err := e.db.AutoMigrate(&entity.ForkDatasetProfile{}); err != nil {
+					t.Fatal(err)
+				}
+				if err := e.db.Create(&entity.ForkDatasetProfile{KbID: "kb1", Profile: entity.ForkProfileV1}).Error; err != nil {
+					t.Fatal(err)
+				}
+				if err := dao.MarkVisualGraphDue(context.Background(), e.db, []string{"kb1"}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			token, exists, err := dao.ReadFence(context.Background(), e.db, "kb1")
+			if err != nil || !exists || token != "" || e.in.Token != "" {
+				t.Fatalf("fence %q %v %v, armed %q; want an existing dataset and both tokens empty", token, exists, err, e.in.Token)
+			}
+			run, err := e.run(context.Background(), acquireStep(), upsertStep(1, "doc1"), upsertStep(2, "docA"),
+				vgStep{Op: "result", Status: "ok", Rows: map[string]int64{"entity:text_chunk": 2}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			wantOutcome(t, run, VisualGraphSuccess)
+			wantStatuses(t, e, 200, 200, 200, 0)
+			if run.Wiped || len(e.store.graphRows()) != 2 {
+				t.Fatalf("run %+v rows %v; want both rows kept", run, e.store.graphRows())
+			}
+		})
+	}
+}
+
+// TestVisualGraphEmptyTokenThenPurgeSupersedes pins B-F1's fence half: a
+// build armed on the empty token is superseded by the first purge's token at
+// its next mutation, and its rows are wiped.
+func TestVisualGraphEmptyTokenThenPurgeSupersedes(t *testing.T) {
+	e := newVGEnvPurged(t, false)
 	e.barriers["purge"] = func() { e.purge("docA") }
 	run, err := e.run(context.Background(), acquireStep(), upsertStep(1, "docA"), barrierStep("purge"), upsertStep(2, "docA"),
 		resultStep("error", "boom", false))
