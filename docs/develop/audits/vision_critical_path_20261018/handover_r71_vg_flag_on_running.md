@@ -53,11 +53,17 @@ Supersedes R70. R67's "Hard facts" and "Recorded gaps" still apply.
   - Admission probe evidence: `p5/probe_r2/probe.md`.
   - Operator questions: (1) sweep off during P5 with one build at the end (recommended); (2) RC-119 before P5 (not
     needed with the plan's update body).
-- **RC-119 fix:** branch `fix/rc119-parent-child` (`/home/jo/rf/ragflow_go-rc119`), design
-  `rc119_parent_child_design.md` (Fable). Sol r1 gave OK WITH FIXES; v2 folds them in, with create and backfill in
-  scope (see the latest commit there). Next: sol r2 (the cap), then the implementation units (vendored block +
-  `LAB_CHANGES`, golden, Go port), and a merge after the build. The prod repair needs the operator's OK. The prod
-  session (`Ragflow Prod fixes`) has the root cause and the complete prod list.
+- **RC-119 fix:** done on branch `fix/rc119-parent-child` (`/home/jo/rf/ragflow_go-rc119`, HEAD `677cd6579`).
+  - History: the broad v2 hit the review cap (r2 REWORK). The operator chose the narrow v3: an echo guard plus the
+    off-branch object.
+  - Reviews: design sol OK WITH FIXES, diff sol SHIP WITH FIXES, both folded.
+  - Tests: Go `forksettings` and `service/dataset` pass, `vendor verify` passes, the lab-image golden and
+    test_vendor pass, and the mutations were killed. 3 vendored prodbug tests fail identically on HEAD
+    (`KeyError 'hosts'`, from the container config).
+  - Next: merge after the build together with the Go source-name fix, then build and deploy. Then the §4 data repair
+    on the lab `fork_dataset_profile`: the inventory SELECT first, expecting TCM (whose `parent_child` is still
+    `{true,"\n"}`). The prod repair needs the operator's OK; steps are in register RC-119. The prod session
+    (`Ragflow Prod fixes`) has the root cause and the complete prod list.
 
 ## Then
 P5 run 2 after the build, the §4 numbers and the deploy of the Go fix.
