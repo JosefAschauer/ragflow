@@ -219,13 +219,21 @@ var visualGraphParserConfigKeys = []string{
 	"visual_graph_text_vision_budget",
 }
 
-// VisualGraphKeysChanged returns the visual_graph_* keys whose value differs
-// (Python ==; an absent key is None) between the stored dataset config and
-// next, sorted. A dataset update with such a change marks the dataset's
-// visual graph due (VG design §1 marker writer (c)).
+// visualGraphRetrievalOnlyKeys are the visual_graph_* fields only retrieval
+// reads (rag/nlp/search.py); the build never does, so changing one leaves the
+// built graph valid.
+var visualGraphRetrievalOnlyKeys = map[string]bool{"visual_graph_neighbor_k": true}
+
+// VisualGraphKeysChanged returns the visual_graph_* keys the build depends on
+// whose value differs (Python ==; an absent key is None) between the stored
+// dataset config and next, sorted. A dataset update with such a change marks
+// the dataset's visual graph due (VG design §1 marker writer (c)).
 func VisualGraphKeysChanged(stored, next map[string]any) []string {
 	var changed []string
 	for _, k := range visualGraphParserConfigKeys {
+		if visualGraphRetrievalOnlyKeys[k] {
+			continue
+		}
 		if !pyEqual(stored[k], next[k]) {
 			changed = append(changed, k)
 		}
