@@ -240,6 +240,9 @@ func writeJSON(w http.ResponseWriter, v any) {
 // by re-running; its journal exists for the checks and the audit log), so
 // Compensate refuses it instead of undoing admitted work.
 func (g *Gateway) Compensate(ctx context.Context) error {
+	if g.attempt.VisualGraph != nil {
+		return errors.New("forkindex: a visual-graph attempt has no compensation (its coordinator wipes the rows)")
+	}
 	if g.attempt.Enrichment != nil {
 		return errors.New("forkindex: an enrichment attempt has no compensation")
 	}

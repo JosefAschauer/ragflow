@@ -136,6 +136,11 @@ type Attempt struct {
 	// canonical chunks, objects or chat model; the group, stamp, delete, panel,
 	// version and decisions writes of the fork's enrichment run instead.
 	Enrichment *EnrichmentAttempt `json:"enrichment,omitempty"`
+
+	// VisualGraph makes this a dataset visual-graph build attempt
+	// (visualgraph.go): no document, canonical chunks, objects or vision writes;
+	// TaskID is the build row. The graph rows' upsert and delete run instead.
+	VisualGraph *VisualGraphAttempt `json:"visual_graph,omitempty"`
 }
 
 // Gateway serves one attempt. It is safe for concurrent requests.
@@ -202,6 +207,14 @@ type Gateway struct {
 	visionPoints   map[string]struct{}
 	visionReadName string
 
+	// vgDocuments and vgVisionReads are a VisualGraph attempt's dataset
+	// documents and its readable vision collections; vgMutated and
+	// vgSuperseded back Mutated and Superseded.
+	vgDocuments   map[string]struct{}
+	vgVisionReads map[string]struct{}
+	vgMutated     atomic.Bool
+	vgSuperseded  atomic.Bool
+
 	// OnForward, when set, receives every forwarded mutation's exact request
 	// and response status (audit evidence), including compensation.
 	OnForward func(method, path, query string, body []byte, status int)
@@ -249,7 +262,9 @@ func New(attempt Attempt, qdrantURL string, client *http.Client, state StateStor
 	if err != nil || base.Scheme == "" || base.Host == "" {
 		return nil, errors.New("forkindex: invalid Qdrant URL")
 	}
-	if !ordinaryCollection(attempt.Collection) || attempt.KBID == "" || attempt.DocID == "" || attempt.TaskID == "" {
+	// A visual-graph attempt is scoped to a dataset, never to a document.
+	if !ordinaryCollection(attempt.Collection) || attempt.KBID == "" || attempt.TaskID == "" ||
+		(attempt.DocID == "") != (attempt.VisualGraph != nil) {
 		return nil, errors.New("forkindex: invalid attempt scope")
 	}
 	if len(StatePrefix)+len(attempt.Collection) > 128 {
@@ -285,6 +300,11 @@ func New(attempt Attempt, qdrantURL string, client *http.Client, state StateStor
 	}
 	if attempt.Enrichment != nil {
 		if err := g.initEnrichment(); err != nil {
+			return nil, err
+		}
+	}
+	if attempt.VisualGraph != nil {
+		if err := g.initVisualGraph(); err != nil {
 			return nil, err
 		}
 	}
@@ -368,6 +388,10 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		g.refuse(w, http.StatusForbidden, "dry run admits reads only: "+r.Method+" "+r.URL.Path)
 		return
 	}
+	if g.attempt.VisualGraph != nil && !visualGraphPath(r.URL.Path) {
+		g.refuse(w, http.StatusForbidden, "route not admitted on a visual-graph attempt: "+r.URL.Path)
+		return
+	}
 	switch {
 	case strings.HasPrefix(r.URL.Path, "/qdrant/") || r.URL.Path == "/qdrant":
 		g.serveQdrant(w, r)
@@ -389,6 +413,8 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		g.serveDocumentStatus(w, r)
 	case strings.HasPrefix(r.URL.Path, "/enrichment/"):
 		g.serveEnrichment(w, r)
+	case strings.HasPrefix(r.URL.Path, "/vg-lease/"):
+		g.serveVisualGraphLease(w, r)
 	default:
 		g.refuse(w, http.StatusNotFound, "unknown endpoint")
 	}
@@ -514,7 +540,13 @@ type route struct {
 	mutation bool
 	// enrichment marks a route admitted on an Enrichment attempt only.
 	enrichment bool
-	check      func(g *Gateway, ctx context.Context, body any, m []string) error
+	// visualGraph marks a route admitted on a VisualGraph attempt only.
+	visualGraph bool
+	check       func(g *Gateway, ctx context.Context, body any, m []string) error
+	// vgCheck replaces check on a VisualGraph attempt; a route without one keeps
+	// check (the schema routes). pointWrite marks the graph-row writes.
+	vgCheck    func(g *Gateway, ctx context.Context, body any, m []string) error
+	pointWrite bool
 	// visionCheck judges the same request on the attempt's vision collection;
 	// a mutation without one is refused there. Reads are admitted on both.
 	visionCheck func(g *Gateway, ctx context.Context, body any, m []string) error
@@ -544,11 +576,15 @@ var routes = []route{
 		visionCheck: checkVisionPayloadIndex},
 	{method: http.MethodPut, pattern: regexp.MustCompile(`^/collections/([^/]+)/vectors/([^/]+)$`), mutation: true, check: checkVectorName},
 	{method: http.MethodPut, pattern: regexp.MustCompile(`^/collections/([^/]+)/points$`), mutation: true, check: (*Gateway).checkUpsert,
-		visionCheck: (*Gateway).checkVisionUpsert, visionSettings: true, settingsBeforeBody: true},
+		visionCheck: (*Gateway).checkVisionUpsert, visionSettings: true, settingsBeforeBody: true,
+		vgCheck: (*Gateway).checkVisualGraphUpsert, pointWrite: true},
 	{method: http.MethodPost, pattern: regexp.MustCompile(`^/collections/([^/]+)/points/count$`)},
 	{method: http.MethodPost, pattern: regexp.MustCompile(`^/collections/([^/]+)/points/scroll$`)},
 	{method: http.MethodPost, pattern: regexp.MustCompile(`^/collections/([^/]+)/points/delete$`), mutation: true,
-		check: (*Gateway).checkDelete, visionCheck: (*Gateway).checkDelete},
+		check: (*Gateway).checkDelete, visionCheck: (*Gateway).checkDelete,
+		vgCheck: (*Gateway).checkVisualGraphDelete, pointWrite: true},
+	// The visual-graph build's batched kNN reads (query_batch_points).
+	{method: http.MethodPost, pattern: regexp.MustCompile(`^/collections/([^/]+)/points/query/batch$`), visualGraph: true},
 	// The enrichment run's retrieve (a read on both collections, unscoped like
 	// scroll) and its member stamps on the text collection only.
 	{method: http.MethodPost, pattern: regexp.MustCompile(`^/collections/([^/]+)/points$`), enrichment: true},
@@ -722,6 +758,11 @@ func (g *Gateway) serveQdrant(w http.ResponseWriter, r *http.Request) {
 		g.refuse(w, http.StatusForbidden, "request admitted on an enrichment attempt only")
 		return
 	}
+	vg := g.attempt.VisualGraph != nil
+	if matched.visualGraph && !vg {
+		g.refuse(w, http.StatusForbidden, "request admitted on a visual-graph attempt only")
+		return
+	}
 	vision := false
 	if len(groups) > 1 {
 		switch {
@@ -732,12 +773,22 @@ func (g *Gateway) serveQdrant(w http.ResponseWriter, r *http.Request) {
 			// The enrichment run asks whether the dataset's vision collection
 			// exists (its GC) whether or not the attempt writes vision points.
 			vision = true
+		case vg && g.isVisualGraphVision(groups[1]):
+			// The build reads the dataset's vision points and never writes them.
+			if matched.mutation {
+				g.refuse(w, http.StatusForbidden, "a visual-graph attempt writes no vision collection")
+				return
+			}
+			vision = true
 		default:
 			g.refuse(w, http.StatusForbidden, "foreign collection")
 			return
 		}
 	}
 	check := matched.check
+	if vg && matched.vgCheck != nil {
+		check = matched.vgCheck
+	}
 	if vision {
 		check = matched.visionCheck
 		if matched.mutation && check == nil {
@@ -800,16 +851,46 @@ func (g *Gateway) serveQdrant(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		// Journal intended writes before forwarding: a transport failure after
-		// Qdrant committed must still be compensated.
-		g.journalIntent(groups, path, parsed)
+		// Qdrant committed must still be compensated. A visual-graph attempt has
+		// no compensation: its coordinator wipes the dataset's vg1 rows.
+		if !vg {
+			g.journalIntent(groups, path, parsed)
+		}
 	}
-	status, header, response, err := g.forward(r.Context(), r.Method, path, r.URL.RawQuery, r.Header.Get("Content-Type"), body)
+	var status int
+	var header http.Header
+	var response []byte
+	if vg && matched.mutation {
+		// Every mutation of a visual-graph attempt is forwarded inside the fence.
+		res, fenceErr := g.forwardFenced(r.Context(), r.Method, path, r.URL.RawQuery, r.Header.Get("Content-Type"), body,
+			matched.pointWrite)
+		if !res.called {
+			if fenceErr == nil {
+				fenceErr = errors.New("fence returned without forwarding")
+			}
+			g.fenceRefused(w, fenceErr)
+			return
+		}
+		status, header, response, err = res.status, res.header, res.response, res.err
+		if err == nil && fenceErr != nil {
+			// The forward ran, then the fence failed (its release): the write may
+			// have landed, and the fork must not take it as done.
+			err = fenceErr
+		}
+	} else {
+		status, header, response, err = g.forward(r.Context(), r.Method, path, r.URL.RawQuery, r.Header.Get("Content-Type"), body)
+	}
 	if matched.mutation {
 		if g.OnForward != nil {
 			g.OnForward(r.Method, path, r.URL.RawQuery, body, status)
 		}
 	}
 	if err != nil {
+		if vg && matched.mutation {
+			// A fenced forward that failed or timed out counts as a mutation
+			// (Mutated) and is recorded.
+			g.recordBackend("fenced forward failed: " + err.Error())
+		}
 		g.refuse(w, http.StatusBadGateway, "qdrant unavailable")
 		return
 	}
