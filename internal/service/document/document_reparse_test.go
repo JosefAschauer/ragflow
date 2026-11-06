@@ -422,6 +422,47 @@ func TestForkReparseAdmittedPurgesThenEnqueues(t *testing.T) {
 	}
 }
 
+// TestForkReparseFenceRefusalEnqueuesNothing pins the re-parse's failure
+// state at the visual-graph fence: the fence held elsewhere past the wait
+// fails the clear's purge, through Ingest and through StartParseDocuments,
+// before the document's tasks are reset; every row stays byte-equal (no
+// purge-open row, the COMPLETED ingestion task kept), nothing is enqueued,
+// bump-pending is taken back and no lease is left.
+func TestForkReparseFenceRefusalEnqueuesNothing(t *testing.T) {
+	for name, run := range map[string]func(f *reparseFixture) error{
+		"Ingest": func(f *reparseFixture) error {
+			code, err := f.ingest("doc-1")
+			if code != common.CodeExceptionError {
+				f.t.Errorf("Ingest code = %v; want CodeExceptionError", code)
+			}
+			return err
+		},
+		"StartParseDocuments": func(f *reparseFixture) error {
+			return f.startParse(f.t.Context(), "doc-1", StartParseOptions{RerunWithDelete: true})
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newReparseFixture(t)
+			f.forkDataset("kb-1")
+			f.document("doc-1", "kb-1")
+			fence := useHeldVGFence(t, f.db, f.store)
+			before := f.snapshot()
+			if err := run(f); !errors.Is(err, forkrun.ErrLeaseUnavailable) || !strings.Contains(err.Error(), "doc-1") {
+				t.Fatalf("re-parse with the fence held = %v; want the fence's ErrLeaseUnavailable naming doc-1", err)
+			}
+			if after := f.snapshot(); after != before {
+				t.Errorf("rows changed:\nbefore %s\nafter  %s", before, after)
+			}
+			if len(f.publisher.messages) != 0 || f.locks.heldCount() != 0 {
+				t.Errorf("enqueued %d, leases left %v; want none", len(f.publisher.messages), f.locks.held)
+			}
+			if fence.raised != 1 || fence.lowered != 1 {
+				t.Errorf("bump-pending raised %d, lowered %d; want 1, 1", fence.raised, fence.lowered)
+			}
+		})
+	}
+}
+
 // publishLogger logs each enqueue into the fixture's order.
 type publishLogger struct {
 	*recordingTaskPublisher
