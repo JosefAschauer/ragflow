@@ -114,6 +114,9 @@ type Store interface {
 	DocumentConfig(ctx context.Context, docID string) (*entity.ForkDocumentConfig, error)
 	// Ledger returns the document's existing range rows (a prior fork run).
 	Ledger(ctx context.Context, docID string) ([]*entity.Task, error)
+	// PurgeOpen reports whether the document has a purge-open row (a purge
+	// that failed after it opened).
+	PurgeOpen(ctx context.Context, docID string) (bool, error)
 	CreateLedger(ctx context.Context, rows []*entity.Task) error
 	CompleteRange(ctx context.Context, taskID string) error
 	// RecordObject inventories an object before it is stored, so a purge can
@@ -289,12 +292,20 @@ func (r *Runner) Run(ctx context.Context, in Input, progress Progress) (*Output,
 
 	// A prior fork run of this document (a rerun, a redelivery) leaves points,
 	// objects, metadata and ledger rows; this run starts from nothing, as the
-	// fork's rerun does, once its own plan admitted the document.
+	// fork's rerun does, once its own plan admitted the document. A purge that
+	// failed after it opened (a purge-open row) is finished here too, so the
+	// row goes with this run's purge (VG design §8 row 4).
 	prior, err := r.Store.Ledger(ctx, doc.ID)
 	if err != nil {
 		return nil, fmt.Errorf("fork profile: read ledger: %w", err)
 	}
-	if len(prior) > 0 {
+	purgeOpen := false
+	if len(prior) == 0 {
+		if purgeOpen, err = r.Store.PurgeOpen(ctx, doc.ID); err != nil {
+			return nil, fmt.Errorf("fork profile: read purge-open row: %w", err)
+		}
+	}
+	if len(prior) > 0 || purgeOpen {
 		if err := r.Purger.PurgeDocument(ctx, scope.TenantID, scope.KBID, scope.DocID); err != nil {
 			return nil, fmt.Errorf("fork profile: purge prior run: %w", err)
 		}

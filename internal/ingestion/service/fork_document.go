@@ -283,8 +283,10 @@ func (e *Ingestor) leaseForkRun(task *entity.IngestionTask) (context.Context, fu
 // startForkPurgeSweep purges fork-profile documents whose run ended FAILED or
 // STOPPED and left ledger rows, at startup and then periodically: the fork
 // marks such a document failed first and purges it at settle
-// (_purge_document_chunks), never leaving a partial index searchable. Each pass
-// then sweeps the enrichment rows (sweepForkEnrichment).
+// (_purge_document_chunks), never leaving a partial index searchable. It also
+// re-runs every purge that failed after it opened (a purge-open row), so the
+// dataset's visual-graph builds are unblocked. Each pass then sweeps the
+// enrichment rows (sweepForkEnrichment).
 func (e *Ingestor) startForkPurgeSweep() {
 	db := dao.DB
 	if db == nil {
@@ -314,17 +316,20 @@ type forkPurgeCandidate struct {
 	ProcessDuration       float64
 }
 
-// forkPurgeCandidates returns the fork-profile documents with ledger rows
-// whose ingestion task is FAILED or STOPPED, optionally only docID.
+// forkPurgeCandidates returns the fork-profile documents to purge, optionally
+// only docID: those with ledger rows and a FAILED or STOPPED ingestion task,
+// and those with a purge-open row, whatever their ingestion tasks (VG design
+// §10, §8 row 4). A successful purge, the run's own included, deletes the
+// purge-open row, so a document parsed since is not selected again.
 func forkPurgeCandidates(ctx context.Context, db *gorm.DB, docID string) ([]forkPurgeCandidate, error) {
-	query := `SELECT DISTINCT d.id AS doc_id, d.kb_id AS kb_id, kb.tenant_id AS tenant_id, d.process_duration AS process_duration
-		FROM task t
-		JOIN document d ON d.id = t.doc_id
+	query := `SELECT d.id AS doc_id, d.kb_id AS kb_id, kb.tenant_id AS tenant_id, d.process_duration AS process_duration
+		FROM document d
 		JOIN knowledgebase kb ON kb.id = d.kb_id
 		JOIN fork_dataset_profile p ON p.kb_id = d.kb_id
-		JOIN ingestion_task it ON it.document_id = d.id
-		WHERE t.task_type = '' AND it.status IN (?, ?)`
-	args := []any{common.FAILED, common.STOPPED}
+		WHERE ((EXISTS (SELECT 1 FROM task t WHERE t.doc_id = d.id AND t.task_type = '')
+				AND EXISTS (SELECT 1 FROM ingestion_task it WHERE it.document_id = d.id AND it.status IN (?, ?)))
+			OR EXISTS (SELECT 1 FROM task v WHERE v.doc_id = d.id AND v.task_type = ?))`
+	args := []any{common.FAILED, common.STOPPED, dao.VisualGraphPurgingTaskType}
 	if docID != "" {
 		query += ` AND d.id = ?`
 		args = append(args, docID)

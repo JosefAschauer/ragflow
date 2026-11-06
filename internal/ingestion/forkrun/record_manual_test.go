@@ -95,6 +95,7 @@ func (s *recordingStore) DocumentConfig(context.Context, string) (*entity.ForkDo
 	return &entity.ForkDocumentConfig{DocID: s.in.Doc.ID, KbID: s.in.KB.ID, ParserConfig: s.in.ParserConfig}, nil
 }
 func (s *recordingStore) Ledger(context.Context, string) ([]*entity.Task, error) { return nil, nil }
+func (s *recordingStore) PurgeOpen(context.Context, string) (bool, error)        { return false, nil }
 func (s *recordingStore) CreateLedger(_ context.Context, rows []*entity.Task) error {
 	for _, row := range rows {
 		s.sidecar.ranges = append(s.sidecar.ranges, recordedRange{LedgerID: row.ID, FromPage: row.FromPage, ToPage: row.ToPage})
