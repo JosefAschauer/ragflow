@@ -119,7 +119,23 @@ Anchors (file:line in the worktree):
   refused; the §10.1 row 4 mutation side; P25d's gateway half) move to U10. U8 no longer reads U2; U10 still does.
 - **U4 lowers bump-pending right after the bump transaction commits** (step 4), not at the end of the purge, so the
   priority holds only across the wait it exists for (§10.1 row 1).
-- **Done so far:** U1 `0204592df`; U2 `61f1e827c`, `4243f6b6e`, `f39689808` (`hold` delegates to `holdSplit`).
+- **Done so far:** U1 `0204592df`; U2 `61f1e827c`, `4243f6b6e`, `f39689808` (`hold` delegates to `holdSplit`); U3
+  `f61fd7682`, `61e9676b6`; U14 `4f16d929c`; U4 `569648b26`; U9 `1f0f026b4`, `9cc465678`.
+- **Handed on by U9 (binding on U8 and U10):**
+  - The request carries `task = {id (the build row), tenant_id, kb_id, task_type: "visual_graph", language,
+    kb_parser_config}` beside D-e's fields; U10 builds it.
+  - The vision slot is present exactly when `visual_graph_align_k > 0` or `visual_graph_text_vision_budget > 0`. TCM
+    has `align_k` 8 and budget 2000, so it needs the slot. TCM's vision points are in the per-KB collection (49,996
+    points); there is no legacy collection.
+  - The result does not separate `contended` from `settings`: U10 records the 409 reason it sent.
+  - Beyond D-e, U8 serves `/state/*` (the text-lexical fence the fork's insert and delete check), the per-KB and legacy
+    vision collection-exists GETs, and the `settings.retriever` search after the delete.
+  - Golden `internal/ingestion/forkindex/testdata/vg_point_fields.json`, 9 families. All entity families share one
+    field set and all relation families share another, so U8 tells families apart by their discriminators
+    (`knowledge_graph_kwd`, `visual_graph_kwd`, `available_int`, `entity_type_kwd` / `important_kwd`).
+  - A dataset with `visual_graph_harvest` truthy ends the process with `visual_graph_harvest`; TCM has it unset.
+- **Handed on by U4:** every purge now writes the dataset's `visual_graph_due` row. U6 (dataset delete) and U7 (admin
+  user delete) pin that it is gone afterwards.
 
 ## Units
 
