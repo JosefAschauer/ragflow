@@ -275,7 +275,7 @@ class AdmitModeTests(unittest.TestCase):
     def test_invalid_documents_are_answered_and_the_worker_stays(self):
         """A5.4: user-renamed documents get `invalid` in the not-judged shape; the others are judged; the same
         worker answers the next frame."""
-        answer = self.ask(frame(entry(renamed(request(), "a/b.pdf"), "d1"), entry(renamed(request(), "x\x01.pdf"), "d2"),
+        answer = self.ask(frame(entry(renamed(request(), "a\\b.pdf"), "d1"), entry(renamed(request(), "x\x01.pdf"), "d2"),
                                 entry(request(), "d3"), request_id="a-names"))
         self.assertEqual(answer["verdicts"], [ca.not_judged("d1", "source_name"), ca.not_judged("d2", "source_name"),
                                               {"doc_id": "d3", "invalid": None, "refused": [], "vision": False,
