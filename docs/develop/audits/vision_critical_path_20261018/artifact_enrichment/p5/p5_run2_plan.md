@@ -42,6 +42,10 @@ Not started: it waits for the TCM VG build and its §4 acceptance. Review r1 (so
      slice and the new graph.
    - Re-run `baseline/run_retrieval.sh` into `baseline/pre_r2/`, because TCM's VG neighbours now take part in the
      retrieval.
+   - **Deploy the Go source-name fix first** (`fix/u12-go-source-name` `dbe750665`). The probe below already ran on
+     2026-11-06 (`probe_r2/probe.md`): all three documents were admitted, and then the WebDAV-named copy failed every
+     range on Go's `/` refusal. The deploy restarts the ingestor, so it waits for the TCM build to end. After the
+     deploy, re-run the probe for the WebDAV copy through to COMPLETED.
    - **Admission probe on a throwaway first (r1 F3):** a dataset in `ingest-check` with the TCM profile as P5 will
      store it, and copies of `1d68adfb…`, one PDF and one EPUB, re-parsed through the same API. A refusal there costs
      nothing. In TCM itself, the first admitted batch commits P5 for good.
