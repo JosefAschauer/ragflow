@@ -2433,6 +2433,18 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - **Solution direction:** on any failure after the delete, delete the dataset's `vg1` rows and verify 0, except on
     a lost lease (another holder may be writing). The lab design does this (`p5/vg_followup_design.md` §1).
   - **Production status:** open (not yet confirmed by the prod session).
+- **RC-118 (lab VG design N2, 2026-11-06; fork; pre-existing; code reading, not run):** a document purge reports
+  success when its nav-tree removal was skipped, which can leave empty nav parent clusters.
+  - `detach_document_qdrant_ownership` (`api/db/services/document_service.py:951-961`) calls
+    `remove_dataset_nav_doc_sync` first and ignores its outcome.
+  - `remove_dataset_nav_doc` (`rag/advanced_rag/knowlege_compile/dataset_nav.py:1106-1140`) returns silently when the
+    nav lock cannot be acquired, and only logs a failed removal, so the parent-cluster cascade never runs.
+  - The field loop then deletes the solely owned `doc_ids_kwd` rows, and both document delete and the failed-parse
+    purge succeed. The empty-cluster cleanup was not traced end to end.
+  - **Solution direction:** let the nav removal's failure fail the purge, so the purge is retried. Pin: a nav lock
+    that cannot be acquired fails the purge, and the retry removes the empty parent. Related, not a duplicate: RC-40.
+  - Lab: no nav writer and 0 nav rows; the cascade is not ported (VG design V7, a recorded gap).
+  - **Production status:** open (not yet confirmed by the prod session).
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
