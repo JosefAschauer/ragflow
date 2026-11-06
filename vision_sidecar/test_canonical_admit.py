@@ -38,10 +38,11 @@ def renamed(req, name):
 
 
 # Names the shared source-name rule refuses (canonical.check_source_name), and names it admits.
-BAD_NAMES = {"slash": "a/b.pdf", "backslash": "a\\b.pdf", "nul": "a\x00b.pdf", "control": "x\x01.pdf",
+BAD_NAMES = {"dotdot segment": "a/../b.pdf", "dot segment": "./b.pdf", "leading slash": "/b.pdf",
+             "trailing slash": "a/", "double slash": "a//b.pdf", "backslash": "a\\b.pdf", "nul": "a\x00b.pdf", "control": "x\x01.pdf",
              "unit separator": "x\x1f.pdf", "newline": "a\nb.pdf", "dot": ".", "dotdot": "..", "empty": "",
              "256 bytes": "a" * 252 + ".pdf", "256 bytes multibyte": "é" * 128, "not a string": 7}
-GOOD_NAMES = ("a" * 251 + ".pdf", "Anna’s Archive.pdf", "..pdf", "a b.pdf")
+GOOD_NAMES = ("a" * 251 + ".pdf", "Anna’s Archive.pdf", "..pdf", "a b.pdf", "a/b.pdf", "x/y/a..b.pdf")
 
 # Record mutations both readers refuse with the same code (read_plan_request's list in test_canonical_plan).
 RECORD_MUTATIONS = {
@@ -142,7 +143,7 @@ class FrameTests(unittest.TestCase):
     def test_verdict_self_check(self):
         settings = dict(vision_quantization="none", vision_sparse_mode="off", vision_sparse_model_id="",
                         vision_retrieval_id="m@i@p")
-        good = {"doc_id": "d", "invalid": None, "refused": ["visual_graph"], "vision": True, "vision_settings": settings,
+        good = {"doc_id": "d", "invalid": None, "refused": ["raptor"], "vision": True, "vision_settings": settings,
                 "toc": False}
         ca.check_verdict(good)
         ca.check_verdict(ca.not_judged("d", "source_name"))
@@ -175,7 +176,7 @@ def corpus():
         "heading prefix alone plans": dict(kb_parser_config={"artifact_heading_prefix_enabled": True}),
         "vlm model ref beside enrichment": dict(kb_parser_config={"artifact_enrichment_enabled": True,
                                                                   "artifact_enrichment_vlm_model": "vlm-model@inst@Provider"}),
-        "visual_graph": dict(kb_parser_config={"visual_graph_enabled": True}),
+        "visual_graph admitted": dict(kb_parser_config={"visual_graph_enabled": True}),
         "llm_extras": dict(parser_config=pc | {"auto_keywords": 3}),
         "parent_chunks": dict(parser_config=pc | {"children_delimiter": "\\n"}),
         "parser:naive/MinerU": dict(parser_config={"layout_recognize": "MinerU"}),
@@ -262,15 +263,19 @@ class AdmitModeTests(unittest.TestCase):
                 self.assertEqual(judged(got), want)
         by_name = {name: got for (name, _), got in zip(cases, answer["verdicts"])}
         # The labdata §7.1 case: refused beside the vision settings (v2.1 A2).
+        self.assertEqual((by_name["vision beside raptor"]["refused"], by_name["vision beside raptor"]["vision"]),
+                         (["raptor"], True))
+        # P20: the visual-graph flag is no refusal, beside vision or alone.
         self.assertEqual((by_name["vision beside visual_graph"]["refused"], by_name["vision beside visual_graph"]["vision"]),
-                         (["visual_graph"], True))
+                         ([], True))
+        self.assertEqual(by_name["visual_graph admitted"]["refused"], [])
         self.assertIs(by_name["toc"]["toc"], True)
         self.assertIs(by_name["vision admitted"]["vision"], True)
 
     def test_invalid_documents_are_answered_and_the_worker_stays(self):
         """A5.4: user-renamed documents get `invalid` in the not-judged shape; the others are judged; the same
         worker answers the next frame."""
-        answer = self.ask(frame(entry(renamed(request(), "a/b.pdf"), "d1"), entry(renamed(request(), "x\x01.pdf"), "d2"),
+        answer = self.ask(frame(entry(renamed(request(), "a\\b.pdf"), "d1"), entry(renamed(request(), "x\x01.pdf"), "d2"),
                                 entry(request(), "d3"), request_id="a-names"))
         self.assertEqual(answer["verdicts"], [ca.not_judged("d1", "source_name"), ca.not_judged("d2", "source_name"),
                                               {"doc_id": "d3", "invalid": None, "refused": [], "vision": False,

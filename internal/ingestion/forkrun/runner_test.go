@@ -132,6 +132,7 @@ type fakeStore struct {
 	statuses  []string // per DocumentStatus call; "1" when exhausted
 	profile   *entity.ForkDatasetProfile
 	prior     []*entity.Task
+	purgeOpen bool // the document has a purge-open row (PurgeOpen)
 	ledger    []*entity.Task
 	completed []string
 	events    []string
@@ -167,6 +168,7 @@ func (s *fakeStore) TenantDefaults(context.Context, string) (*entity.UserTenant,
 	return &defaults, nil
 }
 func (s *fakeStore) Ledger(context.Context, string) ([]*entity.Task, error) { return s.prior, nil }
+func (s *fakeStore) PurgeOpen(context.Context, string) (bool, error)        { return s.purgeOpen, nil }
 func (s *fakeStore) CreateLedger(_ context.Context, rows []*entity.Task) error {
 	s.ledger = append(s.ledger, rows...)
 	s.order = append(s.order, "ledger")
@@ -502,7 +504,7 @@ func priorStore() *fakeStore {
 // unresolvable model leaves the prior output in place.
 func TestRunnerPurgesAPriorRunOnlyAfterAdmission(t *testing.T) {
 	refused := twoRanges()
-	refused.Refused = []string{"visual_graph"}
+	refused.Refused = []string{"raptor"}
 	vision := twoRanges()
 	vision.Vision = true
 	vision.VisionSettings = &visioncanonical.VisionSettings{Quantization: "none", SparseMode: "off", RetrievalID: "jina@local@HuggingFace"}
@@ -543,6 +545,29 @@ func TestRunnerPurgesAPriorRunOnlyAfterAdmission(t *testing.T) {
 	}
 	if fresh.calls != 0 {
 		t.Fatal("a fresh document must not be purged")
+	}
+}
+
+// TestRunnerFinishesAnOpenPurge pins VG design §8 row 4 (run half): a document
+// with no ledger rows but a purge-open row is purged once, before the new
+// ledger; with neither it is not purged.
+func TestRunnerFinishesAnOpenPurge(t *testing.T) {
+	for name, open := range map[string]bool{"purge-open row": true, "no purge-open row": false} {
+		t.Run(name, func(t *testing.T) {
+			store := &fakeStore{profile: &entity.ForkDatasetProfile{KbID: "trial-kb", Profile: entity.ForkProfileV1}, purgeOpen: open}
+			runner := testRunner(&fakeSidecar{plan: twoRanges(), canonical: recordedDocling(t)}, store, nil)
+			runner.Purger = orderedPurger{store}
+			if _, err := runner.Run(context.Background(), testInput(), nil); err != nil {
+				t.Fatal(err)
+			}
+			want := "[ledger]"
+			if open {
+				want = "[purge ledger]"
+			}
+			if fmt.Sprint(store.order) != want {
+				t.Fatalf("order = %v, want %s", store.order, want)
+			}
+		})
 	}
 }
 

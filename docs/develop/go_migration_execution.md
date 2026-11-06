@@ -409,6 +409,26 @@ PUT, `type:text`, rebase-prompt lines).
 - **Next (operator 2026-11-05):** the D25 visual-graph follow-up slice plus the `source_name` fix first (enumeration
   `p5/vg_followup_enumeration.md` → review → design → implement), then P5 again from A0.
 
+**VG follow-up slice implemented 2026-11-06 in `/home/jo/rf/ragflow_go-vg` (branch `feat/vg-followup`); not reviewed,
+not merged, not deployed** (design `p5/vg_followup_design.md` v7.1, unit plan `p5/vg_unit_plan.md` with its done and
+"As built" notes; rebase invariants L39, L40; contract `vision_sidecar/CANONICAL.md` `fork-vg.v1`).
+- Commits by unit: U1 `0204592df` (ledger rows); U2 `61f1e827c`, `4243f6b6e`, `f39689808` (Kvrocks keys, `holdSplit`;
+  `hold` delegates to it), `a0e651993`; U3 `f61fd7682`, `61e9676b6` (Qdrant detach and wipe); U4 `569648b26` (purge
+  token fence, detach mutex); U5 `c52349ebd` (purge-open re-run); U6 `e87ed3839`, `2125ef4d5`, `4c130e10f` (dataset
+  delete); U7 `b1a10b3f3` (marker writers, admin delete); U8 `fc5c2df51`, `3bf43c1c1` (gateway `VisualGraph` kind); U9
+  `1f0f026b4`, `9cc465678` (sidecar `fork-vg.v1`, shared golden); U10 `dd5e0225d`, `9ed74ef8a` (coordinator); U11
+  `1138c77e6` (gate and sweep behind `ingestor.visual_graph_sweep`, default false); U12 `7410ac2ec`, `9315e22de`
+  (`source_name` admits `/`); U13 `d6cd4c228` (`visual_graph_enabled` admitted); U14 `4f16d929c` (importer guard);
+  U15 (this text).
+- Verified per unit: pins mutation-checked; Go unit suite in the worktree green (148 internal packages); binary help
+  for `--api`, `--admin`, `--ingestor`, `--syncer`; the 314,126 production-built TCM `vg1` rows match the goldens
+  (read-only, lab Qdrant).
+- **Not done:** the diff review (sol), the merge and deploy (flag off; no `--migrate` under plan D-a), the §4
+  acceptance (CollectionLock hold ≤ 1 h, a timed-out Qdrant write does not land after `verify 0`, 0 image encodes,
+  counts by family against 317,399), the flag-on test (throwaway dataset, then one TCM document), P5 from A0.
+- **Open for the operator:** a change to `visual_graph_neighbor_k` (read only at retrieval) marks the dataset due, a
+  16 h rebuild for nothing; narrowing the marker's key set is a one-line change.
+
 **Artifact enrichment acceptance A1 run 2026-11-02, all checks passed but one** (`audits/vision_critical_path_20261018/artifact_enrichment/
 acceptance/acceptance.md`, script and evidence beside it; throwaway datasets and token deleted). Docling, chunk size 0,
 explicit OCR language, 24-page TCM PDF excerpt + one TCM EPUB: rows, stamps, 34 groups with 108 members exactly as

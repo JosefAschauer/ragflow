@@ -6,7 +6,7 @@ Status codes below: **wire** means executable HTTP request and response checks a
 
 ## `DocEngine` surface
 
-Text-collection writes (`DeleteChunks`, `UpdateChunks`, `DropChunkStore`) first call the injected `TextWriteFence`, the Go form of `_assert_text_lexical_writable` (qdrant_conn.py:114-127); a nil fence refuses them. Chunk methods accept only `ragflow_<tenant>`; vision (`*_vision`) and metadata (`ragflow_doc_meta_*`) collections are refused there and never consult the fence.
+Text-collection writes (`DeleteChunks`, `UpdateChunks`, `DropChunkStore`, `DetachDocumentOwner`, `WipeVisualGraph`) first call the injected `TextWriteFence`, the Go form of `_assert_text_lexical_writable` (qdrant_conn.py:114-127); a nil fence refuses them. Chunk methods accept only `ragflow_<tenant>`; vision (`*_vision`) and metadata (`ragflow_doc_meta_*`) collections are refused there and never consult the fence.
 
 | Go method | Status and supported shapes | Python anchor |
 | --- | --- | --- |

@@ -41,6 +41,13 @@ func (s SQLStore) Ledger(ctx context.Context, docID string) ([]*entity.Task, err
 	return rows, err
 }
 
+func (s SQLStore) PurgeOpen(ctx context.Context, docID string) (bool, error) {
+	var ids []string
+	err := s.DB.WithContext(ctx).Model(&entity.Task{}).Where("doc_id = ? AND task_type = ?", docID, dao.VisualGraphPurgingTaskType).
+		Limit(1).Pluck("id", &ids).Error
+	return len(ids) > 0, err
+}
+
 func (s SQLStore) CreateLedger(ctx context.Context, rows []*entity.Task) error {
 	return s.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		for _, row := range rows {

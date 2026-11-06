@@ -29,16 +29,22 @@ type VisionLifecycle interface {
 
 var _ VisionLifecycle = (*qdrant.Client)(nil)
 
-// EnginePurger removes a document's fork-run output, in the order of the
-// fork's _purge_document_chunks (document_service.py:1406-1470): chunk and
-// vision images, text rows, vision points, document metadata, then the run's
-// ledger rows, the document's enrichment rows and its enrichment decisions only
-// after every other step succeeded. Each step is idempotent,
-// so a failed purge is retried.
+// EnginePurger removes a document's fork-run output. Its first change is the
+// dataset's visual-graph token bump with the document's purge-open row,
+// committed under the publication fence (VG design §10, §10.1 rows 1, 4, 6);
+// then the steps of the fork's _purge_document_chunks
+// (document_service.py:1587-1644): chunk and vision images, text rows, vision
+// points, the derived-row owner detach under the dataset's detach mutex (the
+// fork runs its detach first, :1597), document metadata, and last the
+// run's ledger rows, the document's enrichment rows and decisions and its
+// purge-open row, only after every other step succeeded. Each step is
+// idempotent; a purge that failed after the bump keeps its purge-open row, so
+// the sweep re-runs it.
 //
 // Vision is the engine's vision store (a Qdrant engine provides it), or Vision
 // when set. An engine without one holds no vision points and the vision steps
-// are skipped.
+// are skipped. An engine without DetachDocumentOwner holds no derived rows and
+// the detach is skipped.
 type EnginePurger struct {
 	DB      *gorm.DB
 	Engine  engine.DocEngine
@@ -99,6 +105,10 @@ func (p EnginePurger) PurgeDocument(ctx context.Context, tenantID, kbID, docID s
 			}
 		}
 	}
+	owner := fmt.Sprintf("purge:%s:%d", docID, time.Now().UnixNano())
+	if err := BumpPurgeTokenUnderFence(ctx, p.DB, kbID, docID, owner); err != nil {
+		return err
+	}
 	for object := range objects {
 		if err := p.Objects.Remove(ctx, object[0], object[1]); err != nil {
 			return fmt.Errorf("remove object %s/%s: %w", object[0], object[1], err)
@@ -114,6 +124,11 @@ func (p EnginePurger) PurgeDocument(ctx context.Context, tenantID, kbID, docID s
 			return fmt.Errorf("delete vision points: %w", err)
 		}
 	}
+	if detacher, ok := p.Engine.(ownerDetacher); ok && exists {
+		if err := detachUnderMutex(ctx, detacher, index, kbID, docID, owner); err != nil {
+			return err
+		}
+	}
 	metadataExists, err := p.Engine.MetadataStoreExists(ctx, tenantID)
 	if err != nil {
 		return fmt.Errorf("check metadata store: %w", err)
@@ -125,7 +140,8 @@ func (p EnginePurger) PurgeDocument(ctx context.Context, tenantID, kbID, docID s
 	}
 	// The ledger goes with the document's enrichment rows and decisions: they
 	// describe output this purge removed. The widening only deletes; no reader
-	// selects a document for purge by an enrichment row.
+	// selects a document for purge by an enrichment row. The purge-open row
+	// goes with them: every delete of this purge is done.
 	return p.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Where("doc_id = ?", docID).Delete(&entity.ForkObjectInventory{}).Error; err != nil {
 			return err
@@ -133,8 +149,92 @@ func (p EnginePurger) PurgeDocument(ctx context.Context, tenantID, kbID, docID s
 		if err := tx.Where("doc_id = ?", docID).Delete(&entity.ForkEnrichmentDecision{}).Error; err != nil {
 			return err
 		}
-		return tx.Where("doc_id = ? AND task_type IN ?", docID, []string{"", EnrichmentTaskType}).Delete(&entity.Task{}).Error
+		return tx.Where("doc_id = ? AND task_type IN ?", docID,
+			[]string{"", EnrichmentTaskType, dao.VisualGraphPurgingTaskType}).Delete(&entity.Task{}).Error
 	})
+}
+
+// BumpPurgeTokenUnderFence moves the dataset's visual-graph purge token and,
+// for a document (docID not empty), writes its purge-open row, in one
+// transaction committed under the publication fence (VG design §10 (1), §10.1
+// rows 1, 4, 6). The caller counts itself bump-pending before it waits, so the
+// gateway refuses new build mutations and the wait is at most one in-flight
+// mutation; the fence is released and the count taken back as soon as the
+// commit is done or the attempt failed. A failure here returns before any
+// change; a failed take-back after the commit returns an error with the bump
+// kept. Document purges and dataset delete (R2-5) use it.
+func BumpPurgeTokenUnderFence(ctx context.Context, db *gorm.DB, kbID, docID, owner string) (err error) {
+	if err := RaiseBumpPending(ctx, kbID); err != nil {
+		return fmt.Errorf("visual graph purge fence of dataset %s: %w", kbID, err)
+	}
+	// Exactly one take-back per raise, also when ctx has ended.
+	defer func() {
+		if lowerErr := LowerBumpPending(context.WithoutCancel(ctx), kbID); lowerErr != nil {
+			err = errors.Join(err, fmt.Errorf("visual graph purge fence of dataset %s: %w", kbID, lowerErr))
+		}
+	}()
+	fence, err := VGFenceLocks(kbID, owner)
+	if err != nil {
+		return fmt.Errorf("visual graph purge fence of dataset %s: %w", kbID, err)
+	}
+	acquired, err := fence.AcquireWithin(ctx)
+	if err != nil {
+		return fmt.Errorf("visual graph purge fence of dataset %s: %w", kbID, err)
+	}
+	if !acquired {
+		return fmt.Errorf("visual graph purge fence of dataset %s: %w", kbID, ErrLeaseUnavailable)
+	}
+	defer fence.Release(context.WithoutCancel(ctx))
+	// A new transaction, opened after the fence is held and committed before
+	// it is released (§10.1 row 4).
+	return FencedTransaction(ctx, db, func(ctx context.Context, tx *gorm.DB) error {
+		return dao.BumpPurgeToken(ctx, tx, kbID, docID)
+	})
+}
+
+// VGFencedTxTimeout bounds one transaction run while the fence lock is held
+// (a purge's token bump, the sweep's snapshot and publication): the lock's
+// TTL (vgFenceTTL) is not renewed, and a purge's bump-pending count must not
+// lapse during its fence wait plus its transaction (vgBumpPendingTTL). Tests
+// shorten it.
+var VGFencedTxTimeout = 30 * time.Second
+
+// FencedTransaction runs fn in a new transaction under ctx bounded by
+// VGFencedTxTimeout; fn gets the bounded context. A transaction still open at
+// the bound is cancelled and rolled back.
+func FencedTransaction(ctx context.Context, db *gorm.DB, fn func(ctx context.Context, tx *gorm.DB) error) error {
+	ctx, cancel := context.WithTimeout(ctx, VGFencedTxTimeout)
+	defer cancel()
+	return db.WithContext(ctx).Transaction(func(tx *gorm.DB) error { return fn(ctx, tx) })
+}
+
+// ownerDetacher is the engine side of the derived-row owner detach;
+// *qdrant.DocEngine implements it.
+type ownerDetacher interface {
+	DetachDocumentOwner(ctx context.Context, index, kbID, docID string) error
+}
+
+var _ ownerDetacher = (*qdrant.DocEngine)(nil)
+
+// detachUnderMutex runs the document's owner detach, a read-modify-write of
+// owner lists other documents' purges share, under the dataset's detach mutex
+// (VG design §10 (2)). The mutex wait is bounded (VGDetachLocks) whatever
+// deadline ctx has; a timeout fails the purge like any later step. Nothing
+// else is taken while it is held.
+func detachUnderMutex(ctx context.Context, detacher ownerDetacher, index, kbID, docID, owner string) error {
+	lock, err := VGDetachLocks(kbID, owner)
+	if err != nil {
+		return fmt.Errorf("visual graph detach mutex of dataset %s: %w", kbID, err)
+	}
+	held, release, err := HoldLease(ctx, lock, RunLeaseTTL, RunLeaseRenew)
+	if err != nil {
+		return fmt.Errorf("visual graph detach mutex of dataset %s: %w", kbID, err)
+	}
+	defer release()
+	if err := detacher.DetachDocumentOwner(held, index, kbID, docID); err != nil {
+		return fmt.Errorf("detach derived-row owner: %w", err)
+	}
+	return nil
 }
 
 // datasetObject maps an image name to its object in the dataset's bucket.

@@ -138,6 +138,7 @@ func TestDeleteDatasetRefusesALiveForkRunFirst(t *testing.T) {
 	previousLocks := forkrun.RunLocks
 	forkrun.RunLocks = func(string, string) (forkrun.Lock, error) { return busyRunLock{}, nil }
 	t.Cleanup(func() { forkrun.RunLocks = previousLocks })
+	keys := useDatasetVGKeys(t, db, true)
 
 	kb, err := dao.NewKnowledgebaseDAO().GetByID(t.Context(), db, "kb-1")
 	if err != nil {
@@ -152,5 +153,8 @@ func TestDeleteDatasetRefusesALiveForkRunFirst(t *testing.T) {
 	var count int64
 	if err := db.Model(&entity.Knowledgebase{}).Where("id = ?", "kb-1").Count(&count).Error; err != nil || count != 1 {
 		t.Fatalf("dataset row = %d, %v; want kept", count, err)
+	}
+	if keys.raised != 0 || len(keys.fences) != 0 {
+		t.Fatalf("bump-pending raised %d, fences %v; the run-lease refusal must precede the visual-graph bump", keys.raised, keys.fences)
 	}
 }

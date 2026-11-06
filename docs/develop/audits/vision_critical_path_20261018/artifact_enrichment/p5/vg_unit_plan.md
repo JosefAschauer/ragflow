@@ -110,6 +110,61 @@ Anchors (file:line in the worktree):
 - **D-f The sweep flag** is `IngestorConfig.VisualGraphSweep` (`ingestor.visual_graph_sweep`, default false). Only U11
   reads it. With the flag off nothing builds; purges still bump the token and detach, and markers still accrue.
 
+- **D-g (amendment after U2, 2026-11-06) The build-mutation fence is a hook U10 supplies to the gateway.** `forkrun`
+  imports `forkindex`, so U8's gateway cannot import U2's factories. U8 defines `VisualGraph.Fence func(ctx
+  context.Context, forward func(context.Context) error) error` and calls it around each build mutation's forward; U8's
+  pins use a fake hook (refusal ⇒ not forwarded and `superseded` recorded; a backend error ⇒ 502). U10 implements the
+  hook: bump-pending > 0 ⇒ refuse; take the fence lock; `dao.ReadFence` in a new transaction (token == P, KB row
+  exists); forward with a 90 s deadline; release. The gateway-side pins that need the real keys (bump-pending ⇒
+  refused; the §10.1 row 4 mutation side; P25d's gateway half) move to U10. U8 no longer reads U2; U10 still does.
+- **U4 lowers bump-pending right after the bump transaction commits** (step 4), not at the end of the purge, so the
+  priority holds only across the wait it exists for (§10.1 row 1).
+- **Done so far:** U1 `0204592df`; U2 `61f1e827c`, `4243f6b6e`, `f39689808` (`hold` delegates to `holdSplit`); U3
+  `f61fd7682`, `61e9676b6`; U14 `4f16d929c`; U4 `569648b26`; U9 `1f0f026b4`, `9cc465678`.
+- **Handed on by U9 (binding on U8 and U10):**
+  - The request carries `task = {id (the build row), tenant_id, kb_id, task_type: "visual_graph", language,
+    kb_parser_config}` beside D-e's fields; U10 builds it.
+  - The vision slot is present exactly when `visual_graph_align_k > 0` or `visual_graph_text_vision_budget > 0`. TCM
+    has `align_k` 8 and budget 2000, so it needs the slot. TCM's vision points are in the per-KB collection (49,996
+    points); there is no legacy collection.
+  - The result does not separate `contended` from `settings`: U10 records the 409 reason it sent.
+  - Beyond D-e, U8 serves `/state/*` (the text-lexical fence the fork's insert and delete check), the per-KB and legacy
+    vision collection-exists GETs, and the `settings.retriever` search after the delete.
+  - Golden `internal/ingestion/forkindex/testdata/vg_point_fields.json`, 9 families. All entity families share one
+    field set and all relation families share another, so U8 tells families apart by their discriminators
+    (`knowledge_graph_kwd`, `visual_graph_kwd`, `available_int`, `entity_type_kwd` / `important_kwd`).
+  - A dataset with `visual_graph_harvest` truthy ends the process with `visual_graph_harvest`; TCM has it unset.
+- **Handed on by U6 (binding on U11):** dataset delete bumps the token under the fence and wipes `vg1` before its
+  transaction removes the KB row. A build that arms on the new token in that window and finishes its last write
+  before the KB row goes is demoted by `EndBuild` to `superseded` (dataset gone), and nothing else wipes its rows.
+  Rule: when U11's `EndBuild` writes `superseded` and `ReadFence` reports the KB row missing, U11 calls
+  `WipeVisualGraph` for that dataset (verify 0). Pin in U11. A fence refusal of dataset delete surfaces as HTTP 500,
+  as any other cleanup failure does (§10 dropped the 409 contract).
+- **Done since:** U5 `c52349ebd`; U12 `7410ac2ec`, `9315e22de`; U13 `d6cd4c228`; U6 `e87ed3839`, `2125ef4d5`
+  (`forkrun.BumpPurgeTokenUnderFence` is the shared fenced bump); arch whitelist `a0e651993`.
+- **U7 `b1a10b3f3`; lock-order fix `4c130e10f`.**
+  - The visual-graph `task` writes come after every L18-ranked row, in admin delete and in dataset delete. Dataset delete
+    first had them before the knowledgebase row, which inverted against the fork update (knowledgebase, profile, then
+    marker). Both are pinned.
+  - `IngestionTaskDAO.Delete` now refuses a task that completed between its read and its delete ("status changed"),
+    so the marker cannot be lost in that race. For the diff review.
+  - The VG key list is the fork `ParserConfig`'s 11 `visual_graph_*` fields, pinned against the vendored class.
+- **U8 `fc5c2df51`, `3bf43c1c1`.**
+  - Its API for U10 is in the U8 commit (`VisualGraphAttempt{KB, Token, Documents, Fence, Acquire, Extend, Owned,
+    Release}`, `ErrVisualGraphSuperseded`, `Mutated()`, `Superseded()`).
+  - Cross-check, read-only, on lab Qdrant (2026-11-06): all 314,126 production-built TCM `vg1` rows match the goldens
+    exactly (field set, discriminators, `source_id` a list of non-empty strings, all three vectors present). The five
+    families TCM holds: relations `adjacent`, `visually_similar`, `textually_similar`; entities `text_chunk`, `figure`.
+    U8's fail-closed refusals of `""` sources and of vector-less rows therefore match no real row.
+- **Open for the operator:** `visual_graph_neighbor_k` is read only at retrieval (`rag/nlp/search.py`), yet a change to
+  it marks the dataset due, which means a 16 h rebuild for nothing. Design (c) says any `visual_graph_*` key, and the
+  slice keeps that; narrowing it is a one-line change to the key set.
+- **Handed on by U4:** every purge now writes the dataset's `visual_graph_due` row. U6 (dataset delete) and U7 (admin
+  user delete) pin that it is gone afterwards.
+- **U10 `dd5e0225d`, `9ed74ef8a`; U11 `1138c77e6`; U15 (contract and invariant text, rebase invariants L39, L40).**
+  U11 reclassified two U10 outcomes as `superseded` (no retry, still due): a mutation refused while a purge waits to
+  bump, and acquire's `settings` refusal. Stale reclaim: see the "As built" note under U11.
+
 ## Units
 
 Each unit: one job, its input, its output, its failure state (what the unit does when its own step fails or comes back
@@ -381,6 +436,9 @@ another's output.
     (r2 R2-3).
   - VG off with the lease free, or the dataset gone ⇒ delete the marker.
   - Stale reclaim at budget + 1 h.
+    **As built (U11, `1138c77e6`):** there is no timed reclaim. A row whose end was never written stays armed with
+    `ended` empty; once the dead holder's KB lease `forkvg_<kb>` lapses (`RunLeaseTTL`), the next pass takes the lease
+    and `ArmBuild` counts that empty end (+1), as for a crash. A live holder renews the lease, so no reclaim can race it.
   - Config field and default (D-f).
 - **Input:** §1 gate and diagram, §2 V11, §6 R2-1, §7 R3-5, §8 row 3, §10 (1), §10.1 row 4.
 - **Output:** the sweep.
@@ -438,7 +496,7 @@ another's output.
 ```
 U1 ─┬─> U4, U5, U6, U7, U8, U11
 U4 ───> U5, U11
-U2 ─┼─> U4, U6, U8, U10, U11
+U2 ─┼─> U4, U6, U10, U11
 U3 ─┴─> U4, U6, U10
 U9 ───> U8 (goldens), U10
 U8 ───> U10 ───> U11
@@ -484,3 +542,33 @@ CodeGraph callers in the worktree: `PurgeDocument` (10 call sites: 9 tests, `run
 `IngestionTaskDAO.Delete` (`Remove`, `rollbackCreatedTask`, 2 tests), `MarkEnrichmentDue` (`WriteParserConfig`,
 `markDatasetEnrichmentDue`), `NewLock` (5 production sites). `checkDelete`/`checkUpsert` have no static callers (route
 table method values); U8 runs Serena on them first.
+
+## Diff review (2026-11-06, sol, two rounds; operator rule: at most two)
+
+- **Round 1** (`review_vg_diff_A_r1.md` purge/ledger, `review_vg_diff_B_r1.md` build path): SHIP WITH FIXES. Fixed, one
+  commit each, every pin mutation-checked; full `./internal/...` 148 packages pass:
+  - B-F1 (High): a build armed on the empty purge token was refused by the gateway, so a never-purged dataset (TCM)
+    could never build. `e5b3136d3`.
+  - B-F2: a build mutation now waits 15 s for the fence and has one 40 s deadline for the token read and the forward
+    (55 s, below the fork client's 60 s, pinned against the Python literal). This replaces the 90 s in U8/U10 above.
+    `ba44a351d`.
+  - A-F2/A-F3: every fenced transaction is bounded at 30 s. `957715d5d`.
+  - A-F1: admin user delete locks the ingestion tasks it deletes before reading their statuses. `37c866947`.
+  - A-F4: dataset delete wipes `vg1` again under the fence after its commit. `0347fc9dc`.
+- **Round 2** (`review_vg_diff_r2.md`, final): SHIP WITH RECORDED GAPS. Recorded, binding on the next step, not fixed:
+  - R2-1 (pre-existing remainder): the 30 s bound does not cover the MySQL COMMIT. L39's wording is corrected.
+  - R2-2 (small regression from B-F2): the 15 s + 40 s split is fixed rather than adaptive. A forward that takes
+    40-55 s on a free fence now fails, and a 15 s wait behind a stalled purge bump ends `failed` (retry + 1, wipe),
+    not `superseded`. Liveness only.
+  - R2-3: if the post-commit wipe of a deleted dataset fails, it is logged and never retried. The orphaned `vg1`
+    rows are not served.
+  - R2-4 (suspected): a member parse that completes while admin delete holds its row lock updates 0 rows, so the
+    surviving dataset gets no marker although its chunks landed. Lab VG behaviour, not a production defect.
+- **Also recorded:**
+  - A pre-existing lab lock-order inversion: `ensureRunIdentity` locks document, then ingestion_task
+    (`internal/service/ingestion_task_service.go:932-936`); user delete takes them the other way. MySQL detects the
+    deadlock (1213).
+  - No caller-level fence-refusal tests for connector rebuild, reparse, document delete, keep-file delete or PATCH
+    Reset.
+  - Dataset delete can take about 2.5 min more after its commit when the fence is contended.
+

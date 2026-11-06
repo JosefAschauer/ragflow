@@ -59,7 +59,7 @@ func labSQLite(t *testing.T) *gorm.DB {
 	if err := db.AutoMigrate(&entity.User{}, &entity.Tenant{}, &entity.UserTenant{}, &entity.TenantModelProvider{}, &entity.TenantModelInstance{},
 		&entity.TenantModel{}, &entity.Knowledgebase{}, &entity.ForkDatasetProfile{}, &entity.ForkDocumentConfig{}, &entity.ForkObjectInventory{},
 		&entity.Document{}, &entity.File{}, &entity.File2Document{}, &entity.SystemSettings{}, &entity.IngestionTask{}, &entity.IngestionTaskLog{},
-		&entity.PipelineOperationLog{}); err != nil {
+		&entity.PipelineOperationLog{}, &entity.Task{}); err != nil {
 		t.Fatal(err)
 	}
 	return db

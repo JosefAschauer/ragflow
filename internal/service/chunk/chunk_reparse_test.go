@@ -169,7 +169,7 @@ func (f *parseFixture) parse(t *testing.T) (common.ErrorCode, error) {
 // document of the request is started, purged or left leased.
 func TestForkReparseRefusesTheWholeBatchFirst(t *testing.T) {
 	f := newForkParseFixture(t)
-	f.admitter.refuse["doc-2"] = []string{"visual_graph"}
+	f.admitter.refuse["doc-2"] = []string{"raptor"}
 	code, err := f.parse(t)
 	if code != common.CodeDataError || !errors.Is(err, forkrun.ErrNotAdmitted) || !strings.Contains(err.Error(), "document doc-2") {
 		t.Fatalf("Parse = %v, %v; want doc-2 refused", code, err)
@@ -231,7 +231,7 @@ func TestParseRefusalKeepsAQueuedTask(t *testing.T) {
 	if err := dao.DB.Model(&entity.IngestionTask{}).Where("id = ?", "it-doc-2").Update("status", common.CREATED).Error; err != nil {
 		t.Fatal(err)
 	}
-	f.admitter.refuse["doc-1"] = []string{"visual_graph"}
+	f.admitter.refuse["doc-1"] = []string{"raptor"}
 	if code, _ := f.parse(t); code != common.CodeDataError {
 		t.Fatalf("Parse code = %v", code)
 	}

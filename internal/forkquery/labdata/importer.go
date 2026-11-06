@@ -1236,7 +1236,8 @@ func (im *Importer) rollback(ctx context.Context) error {
 
 // assertNoLabWork refuses rollback when the lab has changed the imported data
 // since the import: a task or run log of an imported document that is not the
-// import's own (a re-parse), a document in an imported dataset or a dataset of
+// import's own (a re-parse), a sidecar task row on an imported dataset (a
+// visual-graph build, doc_id = kb id) or document (a purge), a document in an imported dataset or a dataset of
 // the imported tenant that the import did not create. Rollback deletes the
 // documents, datasets, objects and the tenant-wide collections ragflow_<tenant>
 // and ragflow_doc_meta_<tenant>, so it would orphan that work, delete its
@@ -1260,6 +1261,7 @@ func (im *Importer) assertNoLabWork() error {
 	}{
 		{"tasks of imported documents the import did not write (a lab re-parse)", "ingestion_task", "document_id IN ? AND id NOT IN ?", []any{docs, ownTasks}},
 		{"run logs of imported documents the import did not write (a lab re-parse)", "pipeline_operation_log", "document_id IN ? AND id NOT IN ?", []any{docs, ownLogs}},
+		{"sidecar tasks of imported datasets or documents (a visual-graph build or a purge; the import writes none)", "task", "doc_id IN ? OR doc_id IN ?", []any{kbs, docs}},
 		{"documents in imported datasets the import did not create", "document", "kb_id IN ? AND id NOT IN ?", []any{kbs, docs}},
 		{"datasets of the imported tenant the import did not create", "knowledgebase", "tenant_id = ? AND id NOT IN ?", []any{sel.TenantID, kbs}},
 	}
@@ -1282,7 +1284,7 @@ func (im *Importer) assertNoLabWork() error {
 	return fmt.Errorf("rollback refused, nothing was deleted: the lab changed since the import: %s. "+
 		"Rollback would delete the documents, datasets, objects and the collections %s and %s this work depends on. "+
 		"Recover by hand: stop any running task, delete that lab work (the datasets and documents through the lab UI or API; "+
-		"the listed tasks, their ingestion_task_log events and the listed run logs in MySQL), then run rollback again; "+
+		"the listed tasks, their ingestion_task_log events, the listed sidecar task rows and the listed run logs in MySQL), then run rollback again; "+
 		"or restore the lab from the step-2 backup",
 		strings.Join(found, "; "), textCollection(sel.TenantID), docMetaCollection(sel.TenantID))
 }

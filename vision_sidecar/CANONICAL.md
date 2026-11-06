@@ -311,9 +311,13 @@ Each check is the fork's own predicate or its exact inline expression:
 | `structure_compile` | Any `_parser_config_compilation_template_group_ids` (`chunk_post_processor.py:449-474`, `1127-1128`). Resolving the ids to templates needs the database. |
 | `artifact_enrichment_vlm_model` | `is_artifact_enrichment_enabled_for_doc` and a non-empty `artifact_enrichment_vlm_model_for_doc` that is not a 32-hex `tenant_model` id (the fork stores any string; the lab resolves the lane's model by id, design Q6). A document whose enrichment is off plans, as in the fork. |
 | `artifact_heading_prefix` | `is_artifact_enrichment_enabled_for_doc` and `is_artifact_heading_prefix_enabled_for_doc`: the P3 re-embed (`task_handler.py:865-867`, `reembed_heading_prefixes_for_doc`) upserts existing canonical ids with changed vectors, which the gateway does not admit; it runs only inside the enrichment task, which the fork queues only while enrichment is enabled (`document_service.py:1806`), so the flag alone refuses nothing. The fork's default is off; the lab TCM copy has it unset everywhere. |
-| `visual_graph` | KB `visual_graph_enabled` (`document_service.py:1654`). |
 | `llm_extras` | Canonical mode's check, exactly the fork's run gates `chunk_service.py:199-215` (task `auto_keywords`/`auto_questions`, `metadata_extraction_enabled` and a metadata schema or built-in fields, dataset `tag_kb_ids`); a metadata schema alone is admitted. |
 | `parent_chunks` | A non-empty effective `children_delimiter` after the table, OCR and Element-grouping merges (`chunk_builder.py:91-99`, `naive.py:1166`). |
+
+KB `visual_graph_enabled` is no refusal (since 2026-11-06, `canonical_plan.py:430-431`). In the fork it gates no
+document's parse: it queues the dataset's settle-time build (`DocumentService._maybe_queue_visual_graph`,
+`document_service.py:1842`, called from the settle at `:1826-1830`). The lab runs that build per dataset in
+visual-graph mode (below), started by Go's sweep (rebase invariant L40).
 
 ## Enrich mode `fork-enrich.v1` (2026-10-31)
 
@@ -451,3 +455,111 @@ optional `executed`.
 `tenant_default_model`, `vlm_model_type`, `vlm_model_ref`, `decision_scope`, `object_read`, `object_scope`,
 `object_key`, `object_bytes`, `object_limit`, `object_write`, `gateway_refused`. Go reads `gateway.Refusal()` before the
 exit code: a refused write that ended the process is the refusal row, not a sidecar failure (design Q3).
+
+## Visual-graph mode `fork-vg.v1` (2026-11-06)
+
+Same entrypoint; the request's `schema` selects the mode (`canonical_vg.py`; design
+`docs/develop/audits/vision_critical_path_20261018/artifact_enrichment/p5/vg_followup_design.md` V3, V8, V9, R2-4;
+unit plan `vg_unit_plan.md` D-e, U9). Visual-graph mode runs the fork's `TaskHandler._run_visual_graph`
+(`task_handler.py:627`) → `run_visual_graph_for_kb` (`rag/visual_graph.py:1970`) unmodified for one dataset: scroll
+the dataset's vision points, the kNN and text rails, `_build_rows` (embedding outside the lease), then, under the
+build lease, delete the dataset's `vg1` rows, insert in batches of 64 and verify the count. Every side effect is
+replaced by name at the boundaries index mode uses; every durable write goes through the Go gateway's `VisualGraph`
+attempt (unit U8). Budget: 24 h wall clock (`BUDGETS["visual_graph"]`), which includes the wait for the tenant
+`CollectionLock` inside the lease acquire; Go's `VisualGraphBudget` is 24 h + 1 min.
+
+**Request** (all fields required, strict; duplicate JSON keys reject):
+- `schema`, `request_id`, `profile`, `scope` (`tenant_id`, `kb_id`: dataset-scoped, no document), `collection`
+  (`ragflow_<tenant_id>`), `model_config` (the embedding slot, index mode's shape), `gateway_url`, `settings` (Gate
+  SV-c, the same validator).
+- `task`: exactly `id` (the build row's id), `tenant_id`, `kb_id` (equal to the scope's), `task_type`
+  (`"visual_graph"`), `language` (the tokenizer language the fork's handler sets), `kb_parser_config` (the dataset's
+  parser_config, which the handler reads through `KnowledgebaseService.get_by_id`); `task_scope`, `task_language`,
+  `task_config` otherwise.
+- `vision_model_config`: `null`, or index mode's credential-free vision config. Present exactly when the handler
+  resolves a vision model: `visual_graph_align_k > 0` or `visual_graph_text_vision_budget > 0`, each parsed as the
+  handler parses it (`max(0, int(v or 0))`, 0 when unparsable; `task_handler.py:644-652`); a mismatch is
+  `vision_inputs`. The ref must be `kb_parser_config.vision_retrieval_id` (`vision_model_ref`); a dataset with only the
+  legacy `tenant_vision_retrieval_id` is `vision_legacy_model`.
+
+**Order inside `build`.** `load_index_modules()`; the migration-state seams over `/state/*` (as index mode wires
+them; `QdrantConnection.insert` and `delete` read the text-lexical fence); `install_model_construction`;
+`TenantLLMService.increase_usage_by_id` denied; `set_engine_settings`; `settings.STORAGE_IMPL` closed;
+`settings.docStoreConn = qdrant_connection(gateway_url)`; `settings.retriever = search.Dealer(docStoreConn)` (the
+leftover check after the delete, `rag/visual_graph.py:2223`); the overrides below; `TaskContext` from `task`,
+`set_task_language`; the embedding `LLMBundle` from `model_config` with `model_key()`, as index mode builds it (the
+handler's `_bind_embedding_model` and `_init_kb` do not run: Go owns the collection); then
+`TaskHandler(ctx)._run_visual_graph(embedding_model)` inside `with embedding_model`.
+
+**Side effects replaced:**
+- `rag.utils.redis_conn.RedisDistributedLock` (imported by `_kb_build_lock` at call time) → a factory with the
+  constructor's call signature `(lock_key, lock_value=None, timeout=10, blocking_timeout=1)`, admitting only
+  `visual_graph_build:{scope.kb_id}`; any other key is `lock_scope` before any route. Its lease answers from Go's
+  lease context over the gateway's non-Qdrant routes, on its own HTTP client with a timeout of Go's `IndexBudget`
+  (3 h 1 min, `forkrun/sidecar.go:43`) + 5 min (R2-4); every other gateway call keeps index mode's 60 s client:
+  - `acquire()` → `POST /vg-lease/acquire`: 200 `{"acquired": true}` is `True`; 409 `{"reason": "contended"}` or
+    `{"reason": "settings"}` is `False`, and the fork raises its own `RuntimeError` ("another build already holds
+    the lease"), before any delete.
+  - `.lock.extend(ttl, replace_ttl=True)` → `POST /vg-lease/extend`: 200 (`{"extended": true}`) is `True`; 409
+    (`{"extended": false}`) marks the lease lost and
+    raises `LeaseLost`, an ordinary `Exception` (valkey's `LockNotOwnedError` stand-in), which the fork's renewer
+    catches; every later `extend` raises without a call.
+  - `.lock.owned()` → `False` without a call once lost; else `GET /vg-lease/owned` (200 `{"owned": bool}`), and
+    `false` for an acquired lease marks it lost. The fork's `_assert_still_owned` before the delete, before each
+    insert batch and before the verify then aborts with its own `RuntimeError`.
+  - `release()` → `POST /vg-lease/release` (200 `{"released": true}`, idempotent; Go answers 502 when the release
+    fails).
+  - The stand-in reads only the status of `extend` and `release`; their bodies must still be JSON objects. Any other
+    status or body on these routes is `gateway_refused` and ends the process. Go serves these routes in
+    `forkindex/visualgraph.go` `serveVisualGraphLease` (answering from `forkrun/visualgraph.go` `vgLease`).
+- `rag.utils.redis_conn.REDIS_CONN` closed; `rag.visual_graph_harvest.read_harvest` / `clear_harvest` denied
+  (`visual_graph_harvest`): the grounding-anchor harvest lives in Redis, which the lab does not admit.
+- `KnowledgebaseService.get_by_id` → the request's dataset (`id`, `tenant_id`, a copy of `kb_parser_config`);
+  another id is `dataset_scope`.
+- `api.db.joint_services.tenant_model_service.get_vision_model_config_by_name` / `get_model_config_by_id`
+  (imported by the handler at call time) → index mode's vision lookup (this tenant, vision_retrieval,
+  `vision_model_config.ref` by name; the legacy id path denied); both denied without the slot.
+- The progress callback records every `(prog, msg)` and never raises.
+- Observation only: the connection's `insert` counts the rows of every insert that returned no error, by family;
+  `LLMBundle.encode_visual_pages` counts the images it is handed.
+
+**Families.** `entity:<entity_type_kwd>` or `relation:<important_kwd[0]>` (`point_family`): `entity:figure`,
+`entity:text_chunk`, `entity:figure_cluster`, `relation:adjacent` (figure-figure and the structural figure-text
+edge), `relation:visually_similar`, `relation:depicted_in` (shared-space and grounding), `relation:in_visual_cluster`,
+`relation:textually_similar`, `relation:cross_modal_similar`. Golden:
+`internal/ingestion/forkindex/testdata/vg_point_fields.json` (schema `vg-point-fields.v1`): per family the payload
+field set and the named vectors of the point `QdrantConnection._make_point` builds from the `_build_rows` row (as
+`insert` calls it, text-lexical collection), with the discriminators (`knowledge_graph_kwd`, `visual_graph_kwd`
+`"vg1"`, `available_int` 0, `entity_type_kwd` or `important_kwd`). The variants of one family share one field set
+(the capture refuses otherwise); all entity families share one set and all relation families another, so a gateway
+check names the family by its discriminators. No family carries `doc_id`. Captured in the lab image by
+`test_canonical_vg.py --regenerate`; compared there by `LabGoldenTests` and read by the Go half (unit U8).
+
+**Gateway routes this mode reaches.** The Qdrant reads of the build (collection exists for the per-KB
+`ragflow_<tenant>_<kb>_vision`, then the legacy `ragflow_<tenant>_vision`; scrolls; `points/query/batch`; counts),
+the text collection's scroll, delete by id list (`points/delete` with `{"points": ids}`: `QdrantConnection.delete`
+scrolls the matching ids first) and upsert; `/state/*` `GET` (the build only reads the migration state; Go refuses
+`POST`, `PUT` and `DELETE` there with 403); `/vg-lease/*`.
+
+**Egress.** The gateway, the embedding endpoint, and the vision endpoint when the slot is set.
+
+**Result** (unit plan D-e; read by unit U10): exactly `schema`, `status` (`"ok"` or `"error"`), `error` (present
+exactly for `"error"`, at most 4096 characters), `rows_by_family` (`{family: n}`, the rows the store accepted),
+`lease_lost` (a lease that was acquired and later saw a 409 extend or `owned: false`; an acquire 409 is not a lost
+lease), `image_encodes` (images handed to `encode_visual_pages`; the build encodes only text into the shared space,
+`encode_visual_query`, so the acceptance expects 0).
+- `status` is `"ok"` exactly when the handler returned after its final progress 1.0 with no negative progress.
+  An ordinary exception out of the handler is `"error"` with `"<ExceptionType>: <text>"`; a negative progress
+  without an exception (no dataset, no vision model) is `"error"` with that progress text; a return without the final
+  progress is `"error"`. The mode never retries; `rows_by_family` is reported with an error too, since rows may have
+  landed before it.
+- A boundary refusal (`SideEffectDenied`) is not a result: it ends the process with its code, as in the other modes.
+  The acquire's `contended` and `settings` refusals reach the result only as the fork's one `RuntimeError` text; Go
+  answered them and records which (unit U10).
+
+**Failure codes.** `SideEffectDenied` codes of this mode: `lock_scope`, `dataset_scope`, `visual_graph_harvest`,
+`tenant_scope`, `vision_model_type`, `vision_model_ref`, `vision_legacy_model`, `side_effect_denied`,
+`gateway_refused`. Boundary codes of the request: `envelope_fields`, `schema_profile`, `task_scope`,
+`task_language`, `task_config`, `collection`, `model_config`, `gateway_url`, `qdrant_settings`, `vision_inputs`,
+`vision_model_ref`, `vision_legacy_model`, and the result's `vg_result`, `vg_error`, `rows_by_family`, `lease_lost`,
+`image_encodes`, `output_limit`.

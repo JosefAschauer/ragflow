@@ -4,7 +4,7 @@
     "vendor_tool.py", "lab_imports.py", "test_vendor.py",
     "canonical.py", "canonical_bootstrap.py", "test_canonical.py",
     "canonical_plan.py", "test_canonical_plan.py",
-    "canonical_enrich.py", "test_canonical_enrich.py",
+    "canonical_enrich.py", "test_canonical_enrich.py", "canonical_vg.py", "test_canonical_vg.py",
     "canonical_answer.py", "test_canonical_answer.py",
     "harness/answer_stub.py", "test_answer_stub.py", "harness/w2a_step0.py", "test_w2a_step0.py",
     "fork_embedding_check.py", "test_fork_embedding_check.py", "harness/gen_embedding_check_golden.py",

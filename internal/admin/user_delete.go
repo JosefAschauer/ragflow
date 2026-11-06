@@ -33,6 +33,7 @@ import (
 
 	"go.uber.org/zap"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 type userDeletionData struct {
@@ -473,6 +474,37 @@ func dropUserChunkStore(ctx context.Context, docEngine engine.DocEngine, indexNa
 	return docEngine.DropChunkStore(ctx, indexName, "")
 }
 
+// survivingCompletedDatasets locks the ingestion tasks taskIDs (the rows the
+// delete removes) and returns, sorted, the datasets of the COMPLETED ones that
+// are not in deleted. The row lock holds every status until the delete
+// commits, so a parse that completes meanwhile waits for it and none is
+// deleted unmarked (review r1 A-F1).
+func survivingCompletedDatasets(ctx context.Context, tx *gorm.DB, taskIDs, deleted []string) ([]string, error) {
+	gone := make(map[string]struct{}, len(deleted))
+	for _, id := range deleted {
+		gone[id] = struct{}{}
+	}
+	found := map[string]struct{}{}
+	for start := 0; start < len(taskIDs); start += 1000 {
+		var rows []entity.IngestionTask
+		if err := tx.WithContext(ctx).Clauses(clause.Locking{Strength: "UPDATE"}).Select("id", "dataset_id", "status").
+			Where("id IN ?", taskIDs[start:min(start+1000, len(taskIDs))]).Order("id").Find(&rows).Error; err != nil {
+			return nil, fmt.Errorf("lock ingestion tasks: %w", err)
+		}
+		for _, row := range rows {
+			if _, deleting := gone[row.DatasetID]; row.Status == common.COMPLETED && !deleting {
+				found[row.DatasetID] = struct{}{}
+			}
+		}
+	}
+	out := make([]string, 0, len(found))
+	for id := range found {
+		out = append(out, id)
+	}
+	sort.Strings(out)
+	return out, nil
+}
+
 func memoryIDs(memories []entity.Memory) []string {
 	ids := make([]string, 0, len(memories))
 	for _, memory := range memories {
@@ -677,6 +709,15 @@ func (data *userDeletionData) deleteDatabaseRows(ctx context.Context, tx *gorm.D
 			return err
 		}
 	}
+	// The datasets that survive the delete and lose a COMPLETED ingestion task
+	// (a member's parse in another user's dataset) get their visual graph
+	// marked due below (VG design R3-2): the removed task can no longer make
+	// them due by itself. The rows are locked here, where the delete below
+	// locks them anyway (before the L18 rows), so the lock order is unchanged.
+	markDue, err := survivingCompletedDatasets(ctx, tx, ingestionTaskIDs, data.datasetIDs)
+	if err != nil {
+		return err
+	}
 	if err := removeIDs("ingestion task logs", &entity.IngestionTaskLog{}, "task_id", ingestionTaskIDs); err != nil {
 		return err
 	}
@@ -795,6 +836,20 @@ func (data *userDeletionData) deleteDatabaseRows(ctx context.Context, tx *gorm.D
 		return err
 	}
 	if err := removeIDs("fork document configs", &entity.ForkDocumentConfig{}, "kb_id", data.datasetIDs); err != nil {
+		return err
+	}
+	// The visual-graph task rows come after every L18-ranked row, as in the
+	// fork dataset update (knowledgebase, profile, then the marker), so the
+	// two cannot wait on each other on a surviving dataset. The deleted
+	// datasets lose their marker (every purge above wrote one) and build row;
+	// their vg1 points went with their chunks in deleteExternalData, which
+	// deletes by kb_id.
+	for start := 0; start < len(data.datasetIDs); start += 1000 {
+		if err := dao.DeleteDatasetRows(ctx, tx, data.datasetIDs[start:min(start+1000, len(data.datasetIDs))]); err != nil {
+			return fmt.Errorf("delete visual graph rows: %w", err)
+		}
+	}
+	if err := dao.MarkVisualGraphDue(ctx, tx, markDue); err != nil {
 		return err
 	}
 	if err := removeIDs("models", &entity.TenantModel{}, "id", modelIDs); err != nil {

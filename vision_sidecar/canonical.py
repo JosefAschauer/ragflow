@@ -171,10 +171,11 @@ def read_request(stream):
 
 
 def check_source_name(name):
-    """A source name: 1-255 UTF-8 bytes, not `.` or `..`, no `/`, `\\`, NUL or control character. Shared by every
-    mode that reads a document name (plan mode through read_source, admit mode on the document row's name)."""
+    """A source name: 1-255 UTF-8 bytes, no `\\`, NUL or control character. `/` separates folder segments (the
+    fork stores the full name); no segment is empty, `.` or `..`. Shared by every mode that reads a document name
+    (plan mode through read_source, admit mode on the document row's name)."""
     if (not isinstance(name, str) or not 1 <= len(name.encode("utf-8")) <= 255
-            or name in {".", ".."} or any(c in name for c in '/\\\x00')
+            or any(part in {"", ".", ".."} for part in name.split("/")) or any(c in name for c in '\\\x00')
             or any(ord(c) < 32 for c in name)):
         raise BoundaryError("source_name")
 
@@ -470,6 +471,16 @@ def run_enrich_mode(blob):
     return serialize_enrich_result(request, outcome, executed())
 
 
+def run_vg_mode(blob):
+    from canonical_bootstrap import allow_endpoint, isolate
+    from canonical_vg import build, endpoints, read_vg_request, serialize_vg_result
+    isolate("visual_graph")
+    request = read_vg_request(blob)
+    for host, port in endpoints(request):
+        allow_endpoint(host, port)
+    return serialize_vg_result(asyncio.run(build(request)))
+
+
 def main():
     output_fd = os.dup(1)
     error_fd = os.dup(2)
@@ -493,6 +504,8 @@ def main():
             result = run_plan_mode(blob)
         elif schema == "fork-enrich.v1":
             result = run_enrich_mode(blob)
+        elif schema == "fork-vg.v1":
+            result = run_vg_mode(blob)
         else:
             isolate()
             request, binary = read_request(io.BytesIO(blob))

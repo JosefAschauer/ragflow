@@ -100,12 +100,8 @@ func TestAdmitPoolThroughTheRealWorker(t *testing.T) {
 			t.Errorf("visual_graph %v: admit %+v, plan refused=%v vision=%v settings=%+v toc=%v", visualGraph, got, plan.Refused,
 				plan.Vision, plan.VisionSettings, plan.TOC)
 		}
-		wantRefused := []string{}
-		if visualGraph {
-			wantRefused = []string{"visual_graph"}
-		}
-		// The refused verdict keeps the vision stage's settings (v2.1 A2).
-		if !reflect.DeepEqual(got.Refused, wantRefused) || !got.Vision || got.VisionSettings == nil ||
+		// P20: visual_graph_enabled is no refusal; the admitted verdict carries the vision stage's settings either way.
+		if !reflect.DeepEqual(got.Refused, []string{}) || !got.Vision || got.VisionSettings == nil ||
 			got.VisionSettings.RetrievalID != "jina@default@HuggingFace" || got.VisionSettings.Quantization != "none" {
 			t.Errorf("visual_graph %v: verdict %+v", visualGraph, got)
 		}
@@ -113,7 +109,7 @@ func TestAdmitPoolThroughTheRealWorker(t *testing.T) {
 
 	// A5.4: a renamed document is answered invalid in the same frame as a judged one; the same worker answers the
 	// next frame at once (a replacement worker needs the whole start-up, about 27 s: measurements.md M4).
-	result, _ := call(AdmitRequest{RequestID: "a-names", Documents: []AdmitDocument{admitDoc("doc2", "a/b.pdf", map[string]any{}),
+	result, _ := call(AdmitRequest{RequestID: "a-names", Documents: []AdmitDocument{admitDoc("doc2", `a\b.pdf`, map[string]any{}),
 		admitDoc("doc3", "thirty-pages.pdf", map[string]any{})}})
 	if v := result.Verdicts[0]; v.Invalid == nil || *v.Invalid != "source_name" || len(v.Refused) != 0 || v.Vision || v.TOC {
 		t.Errorf("renamed document: %+v", v)

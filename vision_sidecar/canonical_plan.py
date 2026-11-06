@@ -427,9 +427,8 @@ def admission(request, fork):
     if enrichment and vision_rag.is_artifact_heading_prefix_enabled_for_doc(pc, kb):
         refused.append("artifact_heading_prefix")
 
-    # document_service.py:1654 (settle-time visual-graph build).
-    if (kb or {}).get("visual_graph_enabled") or False:
-        refused.append("visual_graph")
+    # The dataset's visual-graph build (DocumentService._maybe_queue_visual_graph) is not refused: Go's sweep runs
+    # it per dataset in VG mode, so visual_graph_enabled never gates a document's parse.
 
     # chunk_service.py:199-215, through the shared check (the fork's exact gates).
     if requests_model_capability(pc, kb):

@@ -90,6 +90,7 @@ func TestEnrichmentMarkerSurvivesTheRerunPurge(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			sidecar := &redeliverySidecar{canonical: recordedForkResult(t), enrichment: visioncanonical.PlanEnrichment{Enabled: true, ExpectedVersion: "A"}}
 			f := newRedeliveryFixture(t, sidecar)
+			useFreeVGKeys(t)
 			f.ingestor.fork.Purger = forkrun.EnginePurger{DB: f.db, Engine: noStoreEngine{}, Objects: storage.NewMemoryStorage()}
 			publisher := &recordingTaskPublisher{}
 			f.ingestor.enrichmentPublisher = publisher

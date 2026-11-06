@@ -144,14 +144,28 @@ func (dao *IngestionTaskDAO) Delete(ctx context.Context, db *gorm.DB, taskID str
 		// there are no task-level files to delete here.
 		var filesToDelete []string
 
+		// A COMPLETED task is evidence of the dataset's visual graph (VG
+		// design R2-2): deleting one writes the dataset's due marker in this
+		// transaction. A task read in another status is deleted only while it
+		// is still not COMPLETED, so none goes without its marker.
+		completed := taskStatus == common.COMPLETED
+		deletable := []string{common.CREATED, common.SCHEDULED, common.STOPPED, common.FAILED}
+		if completed {
+			deletable = append(deletable, common.COMPLETED)
+		}
 		result := tx.Model(&entity.IngestionTask{}).
-			Where("id = ? AND status IN ?", taskID, []string{common.CREATED, common.SCHEDULED, common.STOPPED, common.COMPLETED, common.FAILED}).
+			Where("id = ? AND status IN ?", taskID, deletable).
 			Delete(&entity.IngestionTask{})
 		if result.Error != nil {
 			return nil, result.Error
 		}
 		if result.RowsAffected != 1 {
 			return nil, fmt.Errorf("task %s status changed, cannot be removed", taskID)
+		}
+		if completed {
+			if err := MarkVisualGraphDue(ctx, tx, []string{tasks[0].DatasetID}); err != nil {
+				return nil, err
+			}
 		}
 
 		taskInfo := &TaskInfo{
