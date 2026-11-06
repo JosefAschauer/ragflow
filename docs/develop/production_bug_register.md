@@ -2525,7 +2525,8 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - **Solution direction:** the RC-120 rule (write everything the planner reads, and the metadata, after every
     fallible reset step) also fixes this. Design: `rc120_reset_retry_design.md`, branch `fix/rc120-reset-retry`. Pin: a
     reset PATCH with `meta_fields` keeps them.
-  - **Production status:** open (not yet confirmed by the prod session; the operator OK for RC-120 covers this flow).
+  - **Production status:** open; confirmed by the prod session by code reading at `dc0f8ec53` (`doc_metadata_service.py:569`
+    writes and `:696` deletes the same doc-meta row). Fixed by the RC-120 change.
 - **RC-122 (lab RC-120 design v2, 2026-11-06; fork; pre-existing; code reading):** the parse start dispatches from an
   unlocked document snapshot.
   - `_run_sync` reads the document at `api/apps/restful_apis/document_api.py:1622`, stamps RUNNING at `:1669` and
@@ -2543,7 +2544,9 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     config (`fork_document.go:230`, `runner.go:265`).
   - **Solution direction:** in `_run_sync`, lock and re-read the row, stamp RUNNING and dispatch from the locked read.
     Optionally make the reset's first row write a lock-and-check too (refuse RUNNING/SCHEDULE).
-  - **Production status:** open (not yet confirmed by the prod session).
+  - **Production status:** open; confirmed by the prod session by code reading at `dc0f8ec53` (read `:1621`, write
+    `:1669`, dispatch `:1680-1681`, `apply_kb` write-back `:1679`; the PATCH-side `run=UNSTART` at
+    `document_api_service.py:172`). Not covered by the RC-120 OK; the fix waits for its own design.
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
