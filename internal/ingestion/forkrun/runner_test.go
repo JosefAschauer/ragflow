@@ -504,7 +504,7 @@ func priorStore() *fakeStore {
 // unresolvable model leaves the prior output in place.
 func TestRunnerPurgesAPriorRunOnlyAfterAdmission(t *testing.T) {
 	refused := twoRanges()
-	refused.Refused = []string{"visual_graph"}
+	refused.Refused = []string{"raptor"}
 	vision := twoRanges()
 	vision.Vision = true
 	vision.VisionSettings = &visioncanonical.VisionSettings{Quantization: "none", SparseMode: "off", RetrievalID: "jina@local@HuggingFace"}

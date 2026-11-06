@@ -84,7 +84,7 @@ func TestAdmissionRequestMatchesThePlanRequest(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			in := richInput()
 			refused := twoRanges()
-			refused.Refused = []string{"visual_graph"}
+			refused.Refused = []string{"raptor"}
 			store := &fakeStore{profile: &entity.ForkDatasetProfile{KbID: "trial-kb", Profile: entity.ForkProfileV1,
 				ParserConfig: entity.JSONMap{"layout_recognize": "DeepDOC", "toc_extraction": true}}, docConfig: docConfig,
 				defaults: entity.UserTenant{LLMID: tocChatRef, Img2TxtID: "img2txt@local@HuggingFace", ASRID: "asr@x@y"}}

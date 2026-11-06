@@ -143,7 +143,7 @@ class FrameTests(unittest.TestCase):
     def test_verdict_self_check(self):
         settings = dict(vision_quantization="none", vision_sparse_mode="off", vision_sparse_model_id="",
                         vision_retrieval_id="m@i@p")
-        good = {"doc_id": "d", "invalid": None, "refused": ["visual_graph"], "vision": True, "vision_settings": settings,
+        good = {"doc_id": "d", "invalid": None, "refused": ["raptor"], "vision": True, "vision_settings": settings,
                 "toc": False}
         ca.check_verdict(good)
         ca.check_verdict(ca.not_judged("d", "source_name"))
@@ -176,7 +176,7 @@ def corpus():
         "heading prefix alone plans": dict(kb_parser_config={"artifact_heading_prefix_enabled": True}),
         "vlm model ref beside enrichment": dict(kb_parser_config={"artifact_enrichment_enabled": True,
                                                                   "artifact_enrichment_vlm_model": "vlm-model@inst@Provider"}),
-        "visual_graph": dict(kb_parser_config={"visual_graph_enabled": True}),
+        "visual_graph admitted": dict(kb_parser_config={"visual_graph_enabled": True}),
         "llm_extras": dict(parser_config=pc | {"auto_keywords": 3}),
         "parent_chunks": dict(parser_config=pc | {"children_delimiter": "\\n"}),
         "parser:naive/MinerU": dict(parser_config={"layout_recognize": "MinerU"}),
@@ -263,8 +263,12 @@ class AdmitModeTests(unittest.TestCase):
                 self.assertEqual(judged(got), want)
         by_name = {name: got for (name, _), got in zip(cases, answer["verdicts"])}
         # The labdata §7.1 case: refused beside the vision settings (v2.1 A2).
+        self.assertEqual((by_name["vision beside raptor"]["refused"], by_name["vision beside raptor"]["vision"]),
+                         (["raptor"], True))
+        # P20: the visual-graph flag is no refusal, beside vision or alone.
         self.assertEqual((by_name["vision beside visual_graph"]["refused"], by_name["vision beside visual_graph"]["vision"]),
-                         (["visual_graph"], True))
+                         ([], True))
+        self.assertEqual(by_name["visual_graph admitted"]["refused"], [])
         self.assertIs(by_name["toc"]["toc"], True)
         self.assertIs(by_name["vision admitted"]["vision"], True)
 

@@ -517,7 +517,6 @@ class ForkPlanTests(unittest.TestCase):
             "vision:model_ref": dict(kb_parser_config={"enable_vision_rag": True}),
             "raptor": dict(parser_config=pc | {"raptor": {"do_raptor": True}}),
             "structure_compile": dict(parser_config=pc | {"compilation_template_group_id": "group-1"}),
-            "visual_graph": dict(kb_parser_config={"visual_graph_enabled": True}),
             "llm_extras": dict(parser_config=pc | {"auto_keywords": 3}),
             "parent_chunks": dict(parser_config=pc | {"children_delimiter": "\\n"}),
             "parser:naive/MinerU": dict(parser_config={"layout_recognize": "MinerU"}),
@@ -526,6 +525,8 @@ class ForkPlanTests(unittest.TestCase):
         for stage, overrides in cases.items():
             with self.subTest(stage=stage):
                 self.assertEqual(self.plan(request(pdf_bytes(3), **overrides))["refused"], [stage])
+        # P20: the settle-time visual-graph build runs in Go (vg mode), so the dataset flag is no refusal.
+        self.assertEqual(self.plan(request(pdf_bytes(3), kb_parser_config={"visual_graph_enabled": True}))["refused"], [])
         # Artifact enrichment is no refusal (S5): Go runs the settle-time follow-up; the verdict carries it.
         enriched = self.plan(request(pdf_bytes(3), kb_parser_config={"artifact_enrichment_enabled": True}))
         self.assertEqual((enriched["refused"], enriched["enrichment"]["enabled"]), ([], True))
@@ -713,13 +714,13 @@ class ForkPlanTests(unittest.TestCase):
         cases = {
             "parent_chunks": dict(parser_config=pc | {"children_delimiter": "\\n"}),
             "raptor": dict(parser_config=pc | {"raptor": {"do_raptor": True}}),
-            "visual_graph": dict(kb_parser_config={"visual_graph_enabled": True}),
             "llm_extras": dict(parser_config=pc | {"auto_keywords": 3}),
             "structure_compile": dict(parser_config=pc | {"compilation_template_group_id": "group-1"}),
         }
         for stage, overrides in cases.items():
             with self.subTest(stage=stage):
                 self.assertEqual(self.epub(vision=False, **overrides)["refused"], [stage])
+        self.assertEqual(self.epub(vision=False, kb_parser_config={"visual_graph_enabled": True})["refused"], [])
         enriched = self.epub(vision=False, kb_parser_config={"artifact_enrichment_enabled": True})
         self.assertEqual((enriched["refused"], enriched["enrichment"]["enabled"]), ([], True))
 
@@ -733,7 +734,6 @@ class ForkPlanTests(unittest.TestCase):
     def test_other_stages_still_refuse_beside_vision(self):
         # The vision stage never absorbs or hides another stage.
         cases = {
-            "visual_graph": dict(kb_parser_config={"visual_graph_enabled": True}),
             "llm_extras": dict(parser_config={"auto_keywords": 3}),
             "parent_chunks": dict(parser_config={"children_delimiter": "\\n"}),
             "structure_compile": dict(parser_config={"compilation_template_group_id": "group-1"}),
@@ -744,6 +744,8 @@ class ForkPlanTests(unittest.TestCase):
                 outcome = self.vision(**overrides)
                 self.assertEqual(outcome["refused"], [stage])
                 self.assertIs(outcome["vision"], True)
+        beside_vg = self.vision(kb_parser_config={"visual_graph_enabled": True})
+        self.assertEqual((beside_vg["refused"], beside_vg["vision"]), ([], True))
         # Artifact enrichment beside vision is no refusal; the verdict is read from the RAW configs, so a
         # document-level opt-out beats the dataset.
         enriched = self.vision(kb_parser_config={"artifact_enrichment_enabled": True})

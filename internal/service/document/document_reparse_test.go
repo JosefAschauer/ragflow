@@ -364,12 +364,12 @@ func TestForkReparseRefusalLeavesTheDocumentUntouched(t *testing.T) {
 	f := newReparseFixture(t)
 	f.forkDataset("kb-1")
 	f.document("doc-1", "kb-1")
-	f.admitter.refuse["doc-1"] = []string{"visual_graph"}
+	f.admitter.refuse["doc-1"] = []string{"raptor"}
 	before := f.snapshot()
 	code, err := f.ingest("doc-1")
 	if code != common.CodeDataError || !errors.Is(err, forkrun.ErrNotAdmitted) ||
-		err.Error() != "document doc-1: fork profile: stage not admitted: visual_graph" {
-		t.Fatalf("Ingest = %v, %v; want CodeDataError naming doc-1 and visual_graph", code, err)
+		err.Error() != "document doc-1: fork profile: stage not admitted: raptor" {
+		t.Fatalf("Ingest = %v, %v; want CodeDataError naming doc-1 and raptor", code, err)
 	}
 	f.assertUntouched(before)
 }
@@ -440,7 +440,7 @@ func TestForkReparseRefusesTheWholeBatchFirst(t *testing.T) {
 	f.forkDataset("kb-1")
 	f.document("doc-1", "kb-1")
 	f.document("doc-2", "kb-1")
-	f.admitter.refuse["doc-2"] = []string{"visual_graph"}
+	f.admitter.refuse["doc-2"] = []string{"raptor"}
 	before := f.snapshot()
 	code, err := f.ingest("doc-1", "doc-2")
 	if code != common.CodeDataError || !errors.Is(err, forkrun.ErrNotAdmitted) || !strings.Contains(err.Error(), "document doc-2") ||
@@ -539,7 +539,7 @@ func TestForkReparseQueuedTaskSupersededOnlyAfterAdmission(t *testing.T) {
 	if err := f.db.Model(&entity.IngestionTask{}).Where("id = ?", "it-doc-1").Update("status", common.CREATED).Error; err != nil {
 		t.Fatal(err)
 	}
-	f.admitter.refuse["doc-1"] = []string{"visual_graph"}
+	f.admitter.refuse["doc-1"] = []string{"raptor"}
 	before := f.snapshot()
 	if err := f.startParse(t.Context(), "doc-1", StartParseOptions{RerunWithDelete: true}); !errors.Is(err, forkrun.ErrNotAdmitted) {
 		t.Fatalf("StartParseDocuments = %v", err)
@@ -634,7 +634,7 @@ func TestDeleteOnlyIngestNeverAdmits(t *testing.T) {
 	f := newReparseFixture(t)
 	f.forkDataset("kb-1")
 	f.document("doc-1", "kb-1")
-	f.admitter.refuse["doc-1"] = []string{"visual_graph"}
+	f.admitter.refuse["doc-1"] = []string{"raptor"}
 	code, err := f.svc.Ingest(t.Context(), "tenant-1", &IngestDocumentRequest{DocIDs: []string{"doc-1"}, Run: "0", Delete: true})
 	if code != common.CodeSuccess || err != nil {
 		t.Fatalf("Ingest = %v, %v", code, err)
@@ -659,7 +659,7 @@ func TestAdmissionTokenCoversOnlyItsDocuments(t *testing.T) {
 		t.Fatalf("PrepareForkReparse = %v, %v", token, err)
 	}
 	guard.Release()
-	f.admitter.refuse["doc-b"] = []string{"visual_graph"}
+	f.admitter.refuse["doc-b"] = []string{"raptor"}
 	before := f.snapshot()
 	if err := f.startParse(ctx, "doc-b", StartParseOptions{RerunWithDelete: true, Admission: token}); !errors.Is(err, forkrun.ErrNotAdmitted) {
 		t.Fatalf("doc-b under doc-a's token = %v; want its own refusal", err)
@@ -691,7 +691,7 @@ func TestAdmissionTokenGapUnderTheBatchGuardAdmitsOrRefuses(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer guard.Release()
-	f.admitter.refuse["doc-b"] = []string{"visual_graph"}
+	f.admitter.refuse["doc-b"] = []string{"raptor"}
 	before := f.snapshot()
 	err = f.startParse(forkrun.WithGuard(ctx, guard), "doc-b", StartParseOptions{RerunWithDelete: true, Admission: tokenA})
 	if !errors.Is(err, forkrun.ErrNotAdmitted) || !strings.Contains(err.Error(), "document doc-b") {
@@ -795,7 +795,7 @@ func TestStartParseHooksRunInTheirSlots(t *testing.T) {
 		f := newReparseFixture(t)
 		f.forkDataset("kb-1")
 		f.document("doc-1", "kb-1")
-		f.admitter.refuse["doc-1"] = []string{"visual_graph"}
+		f.admitter.refuse["doc-1"] = []string{"raptor"}
 		if err := f.startParse(t.Context(), "doc-1", hooks(f, nil, nil)); !errors.Is(err, forkrun.ErrNotAdmitted) {
 			t.Fatalf("err = %v", err)
 		}

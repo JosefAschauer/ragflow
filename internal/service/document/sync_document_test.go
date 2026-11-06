@@ -379,11 +379,11 @@ func TestSyncUpsertRefusedReparseChangesNothing(t *testing.T) {
 	f.forkDataset("kb-1")
 	h0 := contentHashHex([]byte(syncBlob0))
 	f.syncedDocument("doc-1", "kb-1", stagedKey("doc-1", "t0"), syncBlob0, h0)
-	f.admitter.refuse["doc-1"] = []string{"visual_graph"}
+	f.admitter.refuse["doc-1"] = []string{"raptor"}
 	before := f.syncSnapshot()
 	for attempt := 1; attempt <= 2; attempt++ {
 		_, err := f.upsert(f.input("kb-1", "doc-1", syncBlob1, "", true))
-		if !errors.Is(err, forkrun.ErrNotAdmitted) || err.Error() != "document doc-1: fork profile: stage not admitted: visual_graph" {
+		if !errors.Is(err, forkrun.ErrNotAdmitted) || err.Error() != "document doc-1: fork profile: stage not admitted: raptor" {
 			t.Fatalf("attempt %d: Upsert = %v; want the refusal", attempt, err)
 		}
 		f.assertSyncUntouched(before)

@@ -24,7 +24,7 @@ func admitRequest(ids ...string) AdmitRequest {
 const (
 	admittedVerdict = `{"doc_id":"d1","invalid":null,"refused":[],"vision":false,"vision_settings":null,"toc":true}`
 	// The labdata §7.1 case: a refusal beside the vision stage's settings (plan v2.1 A2).
-	refusedVisionVerdict = `{"doc_id":"d2","invalid":null,"refused":["visual_graph"],"vision":true,"vision_settings":` +
+	refusedVisionVerdict = `{"doc_id":"d2","invalid":null,"refused":["raptor"],"vision":true,"vision_settings":` +
 		visionSettingsJSON + `,"toc":false}`
 	invalidVerdict = `{"doc_id":"d3","invalid":"source_name","refused":[],"vision":false,"vision_settings":null,"toc":false}`
 )
@@ -46,7 +46,7 @@ func TestCheckAdmitResult(t *testing.T) {
 		t.Errorf("admitted verdict = %+v", v)
 	}
 	if v := got.Verdicts[1]; v.Admitted() || !v.Vision || v.VisionSettings == nil || v.VisionSettings.Quantization != "int8" ||
-		len(v.Refused) != 1 || v.Refused[0] != "visual_graph" {
+		len(v.Refused) != 1 || v.Refused[0] != "raptor" {
 		t.Errorf("refused vision verdict = %+v", v)
 	}
 	if v := got.Verdicts[2]; v.Admitted() || v.Invalid == nil || *v.Invalid != "source_name" {
@@ -84,10 +84,10 @@ func TestCheckAdmitResult(t *testing.T) {
 			`"vision_settings":{"vision_quantization":"none","vision_sparse_mode":"off","vision_sparse_model_id":null,"vision_retrieval_id":"m@i@p"}`, 1), invalidVerdict},
 		"vision_settings missing": {admittedVerdict, strings.Replace(admittedVerdict, `,"vision_settings":null`, ``, 1), invalidVerdict},
 		"unknown verdict key":     {admittedVerdict, refusedVisionVerdict, strings.Replace(invalidVerdict, `"toc":false`, `"toc":false,"x":1`, 1)},
-		"duplicate refusal": {admittedVerdict, strings.Replace(refusedVisionVerdict, `["visual_graph"]`,
-			`["visual_graph","visual_graph"]`, 1), invalidVerdict},
-		"empty refusal":            {admittedVerdict, strings.Replace(refusedVisionVerdict, `["visual_graph"]`, `[""]`, 1), invalidVerdict},
-		"padded refusal":           {admittedVerdict, strings.Replace(refusedVisionVerdict, `["visual_graph"]`, `[" raptor"]`, 1), invalidVerdict},
+		"duplicate refusal": {admittedVerdict, strings.Replace(refusedVisionVerdict, `["raptor"]`,
+			`["raptor","raptor"]`, 1), invalidVerdict},
+		"empty refusal":            {admittedVerdict, strings.Replace(refusedVisionVerdict, `["raptor"]`, `[""]`, 1), invalidVerdict},
+		"padded refusal":           {admittedVerdict, strings.Replace(refusedVisionVerdict, `["raptor"]`, `[" raptor"]`, 1), invalidVerdict},
 		"refused null":             {strings.Replace(admittedVerdict, `"refused":[]`, `"refused":null`, 1), refusedVisionVerdict, invalidVerdict},
 		"toc null":                 {strings.Replace(admittedVerdict, `"toc":true`, `"toc":null`, 1), refusedVisionVerdict, invalidVerdict},
 		"toc not a bool":           {strings.Replace(admittedVerdict, `"toc":true`, `"toc":1`, 1), refusedVisionVerdict, invalidVerdict},

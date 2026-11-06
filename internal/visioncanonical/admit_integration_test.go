@@ -100,12 +100,8 @@ func TestAdmitPoolThroughTheRealWorker(t *testing.T) {
 			t.Errorf("visual_graph %v: admit %+v, plan refused=%v vision=%v settings=%+v toc=%v", visualGraph, got, plan.Refused,
 				plan.Vision, plan.VisionSettings, plan.TOC)
 		}
-		wantRefused := []string{}
-		if visualGraph {
-			wantRefused = []string{"visual_graph"}
-		}
-		// The refused verdict keeps the vision stage's settings (v2.1 A2).
-		if !reflect.DeepEqual(got.Refused, wantRefused) || !got.Vision || got.VisionSettings == nil ||
+		// P20: visual_graph_enabled is no refusal; the admitted verdict carries the vision stage's settings either way.
+		if !reflect.DeepEqual(got.Refused, []string{}) || !got.Vision || got.VisionSettings == nil ||
 			got.VisionSettings.RetrievalID != "jina@default@HuggingFace" || got.VisionSettings.Quantization != "none" {
 			t.Errorf("visual_graph %v: verdict %+v", visualGraph, got)
 		}
