@@ -1,0 +1,28 @@
+{
+ "_comment": "source.name cases shared by vision_sidecar/canonical.py check_source_name and Go visioncanonical.sourceName (P19).",
+ "admit": [
+  "a/b.pdf",
+  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.pdf",
+  "dir/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.pdf",
+  "ebooks / Chin-Medizin_en / Zhou, Jiaju / Encyclopedia of Traditional Chinese (403) / Encyclopedia of Traditional Chi - Zhou, Jiaju.pdf",
+  " Encyclopedia of Traditional Chi - Zhou, Jiaju.pdf",
+  "ärztliche Sicht.pdf"
+ ],
+ "refuse": [
+  "",
+  "a\\b.pdf",
+  "a\u0000b",
+  "..",
+  ".",
+  "a\u0001b.pdf",
+  "a\tb.pdf",
+  "a\nb.pdf",
+  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.pdf",
+  "a/../b.pdf",
+  "./b.pdf",
+  "/b.pdf",
+  "a//b.pdf",
+  "a/",
+  "ääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääää"
+ ]
+}

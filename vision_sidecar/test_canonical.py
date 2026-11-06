@@ -89,12 +89,12 @@ def read(request):
 class BoundaryTests(unittest.TestCase):
     def test_source_name_admits_folder_segments(self):
         # P19: `/` separates folder segments; `\\`, NUL, control characters, `.`/`..` segments and names over
-        # 255 UTF-8 bytes stay refused.
-        for name in ("a/b.pdf", "a" * 251 + ".pdf", "dir/" + "a" * 247 + ".pdf"):
+        # 255 UTF-8 bytes stay refused. Go's visioncanonical.sourceName reads the same cases.
+        cases = json.loads((Path(__file__).resolve().parent / "testdata" / "source_name_cases.json").read_text("utf-8"))
+        for name in cases["admit"]:
             with self.subTest(name=name[:20]):
                 c.check_source_name(name)
-        for name in ("a\\b.pdf", "a\x00b", "..", ".", "a\x01b.pdf", "a" * 252 + ".pdf", "a/../b.pdf", "./b.pdf",
-                     "/b.pdf", "a//b.pdf", "a/"):
+        for name in cases["refuse"]:
             with self.subTest(name=name[:20]), self.assertRaisesRegex(c.BoundaryError, "^source_name$"):
                 c.check_source_name(name)
 
