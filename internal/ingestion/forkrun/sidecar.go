@@ -22,7 +22,7 @@ import (
 
 // Limits are the per-mode sidecar bounds.
 type Limits struct {
-	Plan, Canonical, Index, Enrich visioncanonical.Limits
+	Plan, Canonical, Index, Enrich, VisualGraph visioncanonical.Limits
 }
 
 // Sidecar bounds. Sources follow the fork's DOC_MAXIMUM_SIZE
@@ -41,6 +41,10 @@ const (
 	PlanBudget      = 150*time.Second + 20*time.Second
 	CanonicalBudget = 80*time.Minute + time.Minute
 	IndexBudget     = 3*time.Hour + time.Minute
+	// VisualGraphBudget bounds one dataset visual-graph build:
+	// canonical_bootstrap.BUDGETS["visual_graph"] (24 h, which includes the
+	// collection-lock wait) with the index call's margin.
+	VisualGraphBudget = 24*time.Hour + time.Minute
 )
 
 // SidecarLimits are the bounds of one sidecar call with the given budget.
@@ -61,7 +65,7 @@ func IndexLimits(timeout time.Duration) visioncanonical.Limits {
 // ProcessLimits are the per-mode limits the ingestor runs the sidecar with.
 func ProcessLimits() Limits {
 	return Limits{Plan: SidecarLimits(PlanBudget), Canonical: SidecarLimits(CanonicalBudget), Index: IndexLimits(IndexBudget),
-		Enrich: SidecarLimits(EnrichBudget)}
+		Enrich: SidecarLimits(EnrichBudget), VisualGraph: SidecarLimits(VisualGraphBudget)}
 }
 
 // VisionRuntimeLease is the lab-wide lease on the shared Jina runtime (operator
