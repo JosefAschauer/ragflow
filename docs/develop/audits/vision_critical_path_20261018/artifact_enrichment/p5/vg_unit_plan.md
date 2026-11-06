@@ -149,6 +149,13 @@ Anchors (file:line in the worktree):
   - `IngestionTaskDAO.Delete` now refuses a task that completed between its read and its delete ("status changed"),
     so the marker cannot be lost in that race. For the diff review.
   - The VG key list is the fork `ParserConfig`'s 11 `visual_graph_*` fields, pinned against the vendored class.
+- **U8 `fc5c2df51`, `3bf43c1c1`.**
+  - Its API for U10 is in the U8 commit (`VisualGraphAttempt{KB, Token, Documents, Fence, Acquire, Extend, Owned,
+    Release}`, `ErrVisualGraphSuperseded`, `Mutated()`, `Superseded()`).
+  - Cross-check, read-only, on lab Qdrant (2026-11-06): all 314,126 production-built TCM `vg1` rows match the goldens
+    exactly (field set, discriminators, `source_id` a list of non-empty strings, all three vectors present). The five
+    families TCM holds: relations `adjacent`, `visually_similar`, `textually_similar`; entities `text_chunk`, `figure`.
+    U8's fail-closed refusals of `""` sources and of vector-less rows therefore match no real row.
 - **Open for the operator:** `visual_graph_neighbor_k` is read only at retrieval (`rag/nlp/search.py`), yet a change to
   it marks the dataset due, which means a 16 h rebuild for nothing. Design (c) says any `visual_graph_*` key, and the
   slice keeps that; narrowing it is a one-line change to the key set.
