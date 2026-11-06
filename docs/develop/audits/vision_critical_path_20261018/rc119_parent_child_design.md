@@ -1,4 +1,4 @@
-# RC-119 design v3 (narrow fix): echo guard + off-branch object + data repair
+# RC-119 design v3 (narrow fix): echo guard + off-branch object + data repair — v3 r1 (sol) OK WITH FIXES, F1-F4 folded
 
 Date 2026-11-06. Operator decision after sol r2 (`review_rc119_design_r2.md`, 94847d7df): NARROW FIX. v2 (create,
 backfill, precedence) is in git history (5b4cec46b) and is not pursued. Design only; no code; lab untouched.
@@ -79,18 +79,21 @@ Golden cases whose output changes (`gen_fork_settings_golden.py:1236-1256`, stor
 `:1253` "enable_children false without parent_child (page off)" → pc `{false,"\n\n"}` (same reason);
 `:1255` "enable_children true without parent_child" over `pc_on` → echo (ec equal, nothing else carried) → untouched,
 on `"\n\n"` (today: off, `cd ""`). New cases: echo over TCM, ASTRO, OFF0, OFF5, ON, OFF; TCM × SDK pc = stored;
-ASTRO × page-off. Expected unchanged: `:1236-1247`, `:1251` (`parent_child: null` → `{}` path → off object `{false,"\n"}`,
-same bytes as today's merge), the UI bodies (page-on/off over `stored`). U2 stop rule: the regenerated golden may
-differ only in those three cases plus the new ones; anything else is cut drift.
+ASTRO × page-off. Also changed (v3 r1 F1, Codex re-ran all 725 cases: 16 change): `production KB shape 01-12, 14 <- UI
+defaults save` (`:1266-1269`) → pc `{false,"\n"}` instead of `{}`, runtime still off. Expected unchanged: `:1236-1247`,
+`:1251` (`parent_child: null` → off object `{false,"\n"}`, same bytes as today's merge). U2 stop rule: the regenerated
+golden may differ only in those 16 cases plus the new ones; anything else is cut drift.
 
 Route (one unit chain, as v2 F6): U1 patch `vision_sidecar/vendor/api/apps/services/dataset_api_service.py:732-740`,
 `record_lab_changes` (Python call, `register ["RC-119"]`, `plan` = this file), `vision_sidecar/test_vendor.py:21`
 `LAB_CHANGES` gains the entry (fork digest = the manifest's current sha), host pytest `test_canonical.py test_vendor.py`,
-`pyright --project vision_sidecar/pyrightconfig.lab.json`, `python3 -B vision_sidecar/vendor_tool.py verify`. U2
+`pyright --project vision_sidecar/pyrightconfig.lab.json`, `python3 -B vision_sidecar/vendor_tool.py verify`, and the
+vendored `test_settings_prodbug_fixes.py` (calls `update_dataset` directly) in the lab image (v3 r1 F4). U2
 regenerate the golden (host), review the diff against the list above, update the sha at `golden_test.go:74`, run
 `test_fork_settings_golden` in a throwaway lab-image container with the worktree's `vision_sidecar` at `/sidecar`
 (keep the image's `/lab-python`, `/lab-assets`; md5 the mounted file inside first; not the ingestor's mounts). U3 Go
-port of the two changes in `DatasetParserConfigBlock` + pins,
+port of the two changes in `DatasetParserConfigBlock` + pins (the stored-pc fallback tests a non-empty delimiter
+and an object type, v3 r1 F3 and the Q3 note; one golden case with a non-object stored `parent_child`),
 `GO_LAB_BUILD=/home/jo/rf/ragflow-go-lab/build-rc3 bash docker/go-lab-test.sh ./internal/forksettings/... ./internal/service/dataset/...`,
 then the mutation checks. Merge into the main checkout only after the 16 h TCM build (`vision_sidecar` is bind-mounted live).
 
@@ -103,16 +106,15 @@ changed-row sum = SELECT count, SELECT again = 0. Prod `knowledgebase` (`id`; op
 `JSON_SET` reserialises the text (harmless, both readers parse). Dry-run `SELECT JSON_OBJECT('d','\n')` first.
 
 ```sql
--- P = pc.use_parent_child is true; C = cd is a non-empty JSON string; E = enable_children is true (missing → 0)
+-- P = pc.use_parent_child is true; C = cd is a non-empty JSON string; E = enable_children is true. Each is
+-- COALESCEd to 0 so a missing key is classified, never NULL (v3 r1 F2: a NULL C hid the row from all three).
 SELECT id, JSON_EXTRACT(parser_config,'$.parent_child') AS pc,
        JSON_EXTRACT(parser_config,'$.children_delimiter') AS cd, JSON_EXTRACT(parser_config,'$.enable_children') AS ec
 FROM knowledgebase
 WHERE NOT (
    COALESCE(JSON_EXTRACT(parser_config,'$.parent_child.use_parent_child') = CAST('true' AS JSON), 0)
- = (JSON_TYPE(JSON_EXTRACT(parser_config,'$.children_delimiter')) = 'STRING'
-    AND JSON_UNQUOTE(JSON_EXTRACT(parser_config,'$.children_delimiter')) <> '')
- AND (JSON_TYPE(JSON_EXTRACT(parser_config,'$.children_delimiter')) = 'STRING'
-    AND JSON_UNQUOTE(JSON_EXTRACT(parser_config,'$.children_delimiter')) <> '')
+ = COALESCE(JSON_TYPE(JSON_EXTRACT(parser_config,'$.children_delimiter')) = 'STRING' AND JSON_UNQUOTE(JSON_EXTRACT(parser_config,'$.children_delimiter')) <> '', 0)
+ AND COALESCE(JSON_TYPE(JSON_EXTRACT(parser_config,'$.children_delimiter')) = 'STRING' AND JSON_UNQUOTE(JSON_EXTRACT(parser_config,'$.children_delimiter')) <> '', 0)
  = COALESCE(JSON_EXTRACT(parser_config,'$.enable_children') = CAST('true' AS JSON), 0));
 -- expected (prod, 2026-11-06 data): 415b…, 92a5… (TCM), bacba… (ASTRO), plus unlisted TCM/OFF5 rows.
 
@@ -121,8 +123,7 @@ UPDATE knowledgebase SET parser_config = JSON_SET(parser_config,
    '$.parent_child', JSON_OBJECT('use_parent_child', CAST('true' AS JSON),
                                  'children_delimiter', JSON_UNQUOTE(JSON_EXTRACT(parser_config,'$.children_delimiter'))),
    '$.enable_children', CAST('true' AS JSON))
-WHERE <predicate> AND JSON_TYPE(JSON_EXTRACT(parser_config,'$.children_delimiter')) = 'STRING'
-  AND JSON_UNQUOTE(JSON_EXTRACT(parser_config,'$.children_delimiter')) <> '';
+WHERE <predicate> AND COALESCE(JSON_TYPE(JSON_EXTRACT(parser_config,'$.children_delimiter')) = 'STRING' AND JSON_UNQUOTE(JSON_EXTRACT(parser_config,'$.children_delimiter')) <> '', 0) = 1;
 -- C false → OFF triple, delimiter = the pc's non-empty string, else "\n"
 UPDATE knowledgebase SET parser_config = JSON_SET(parser_config,
    '$.parent_child', JSON_OBJECT('use_parent_child', CAST('false' AS JSON),
@@ -130,8 +131,7 @@ UPDATE knowledgebase SET parser_config = JSON_SET(parser_config,
                                    AND JSON_UNQUOTE(JSON_EXTRACT(parser_config,'$.parent_child.children_delimiter')) <> ''
                                   THEN JSON_UNQUOTE(JSON_EXTRACT(parser_config,'$.parent_child.children_delimiter')) ELSE '\n' END),
    '$.enable_children', CAST('false' AS JSON), '$.children_delimiter', '')
-WHERE <predicate> AND NOT (JSON_TYPE(JSON_EXTRACT(parser_config,'$.children_delimiter')) = 'STRING'
-  AND JSON_UNQUOTE(JSON_EXTRACT(parser_config,'$.children_delimiter')) <> '');
+WHERE <predicate> AND COALESCE(JSON_TYPE(JSON_EXTRACT(parser_config,'$.children_delimiter')) = 'STRING' AND JSON_UNQUOTE(JSON_EXTRACT(parser_config,'$.children_delimiter')) <> '', 0) = 0;
 ```
 Documents: no repair (snapshots are read via `cd` only and never pass the dataset flatten; the fork propagates only
 vision keys, `p1:dataset_api_service.py:166-220`). One read-only check before closing: no TCM document snapshot with
@@ -149,7 +149,8 @@ if not echo:
         cfg["children_delimiter"] = pc.get("children_delimiter", "\n")          # unchanged
         cfg["enable_children"] = pc.get("use_parent_child", True)              # unchanged
     else:
-        stored_pc = stored.get("parent_child") or {}
+        stored_pc = stored.get("parent_child")
+        stored_pc = stored_pc if isinstance(stored_pc, dict) else {}   # v3 r1 F3: a non-object stored value
         delim = pc.get("children_delimiter") or stored_pc.get("children_delimiter") or "\n"
         cfg["children_delimiter"] = ""
         cfg["enable_children"] = False
