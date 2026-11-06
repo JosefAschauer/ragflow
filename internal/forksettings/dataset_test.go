@@ -64,14 +64,19 @@ func TestDatasetBlockEchoLeavesChunkingKeys(t *testing.T) {
 	}
 }
 
-// TestDatasetBlockParentChildEqualToStoredOverTCM pins the design's F4 cell:
-// a parent_child-only body equal to the stored one is an echo, so a TCM row
-// stays off (children_delimiter "") until the data repair.
+// TestDatasetBlockParentChildEqualToStoredOverTCM pins the design's F4 cell
+// and its byte-only siblings: a parent_child-only body equal to the stored one
+// is an echo, so the stored keys stay as they are (a TCM row stays off until
+// the data repair; OFF0 and OFF5 gain no enable_children).
 func TestDatasetBlockParentChildEqualToStoredOverTCM(t *testing.T) {
-	stored := rc119Shapes()["TCM"]
-	got := runDatasetBlock(t, map[string]any{"parent_child": map[string]any{"use_parent_child": true, "children_delimiter": "\n"}}, stored)
-	if !reflect.DeepEqual(chunkingKeys(got), chunkingKeys(stored)) {
-		t.Fatalf("TCM x pc = stored: chunking keys %#v; want the stored %#v", chunkingKeys(got), chunkingKeys(stored))
+	shapes := rc119Shapes()
+	for _, name := range []string{"TCM", "OFF0", "OFF5"} {
+		stored := shapes[name]
+		pc := deepCopy(stored["parent_child"]).(map[string]any)
+		got := runDatasetBlock(t, map[string]any{"parent_child": pc}, stored)
+		if !reflect.DeepEqual(chunkingKeys(got), chunkingKeys(stored)) {
+			t.Errorf("%s x pc = stored: chunking keys %#v; want the stored %#v", name, chunkingKeys(got), chunkingKeys(stored))
+		}
 	}
 }
 
@@ -97,6 +102,9 @@ func TestDatasetBlockOffStoresAFullParentChild(t *testing.T) {
 		{"ON x page-off", pageOff, shapes["ON"], "\n"},
 		{"ON (stored delimiter \\n\\n) x SDK off", sdkOff, on2, "\n\n"},
 		{"ASTRO x page-off (fallback)", pageOff, shapes["ASTRO"], "\n"},
+		{"TCM x page-off", pageOff, shapes["TCM"], "\n"},
+		{"TCM x SDK off", sdkOff, shapes["TCM"], "\n"},
+		{"ASTRO x SDK off (fallback)", sdkOff, shapes["ASTRO"], "\n"},
 		{"request delimiter |", map[string]any{"parent_child": map[string]any{"use_parent_child": false, "children_delimiter": "|"}}, on2, "|"},
 		{"stored empty delimiter (fallback)", sdkOff, emptyDelim, "\n"},
 		{"stored non-object parent_child (fallback)", sdkOff, nonObject, "\n"},
