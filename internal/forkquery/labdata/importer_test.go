@@ -403,7 +403,8 @@ func TestImportRollbackRefusesOverANewerRun(t *testing.T) {
 // Rollback refuses while the lab holds any one kind of work on the imported
 // tenant: a task or run log of an imported document that is not the
 // import's, a document added to an imported dataset, a dataset added to the
-// imported tenant.
+// imported tenant, a sidecar task row on an imported dataset (visual graph)
+// or document (purge).
 func TestImportRollbackRefusesOverLabWork(t *testing.T) {
 	foreign, runCount := "cccccccccccccccccccccccccccccccc", 2
 	for _, c := range []struct {
@@ -414,6 +415,8 @@ func TestImportRollbackRefusesOverLabWork(t *testing.T) {
 		{"task", &entity.IngestionTask{ID: foreign, UserID: fixtureTenant, DocumentID: fixtureDoc, DatasetID: fixtureKB, Status: common.RUNNING}, "ingestion_task " + foreign},
 		{"run log", &entity.PipelineOperationLog{ID: foreign, DocumentID: fixtureDoc, RunCount: &runCount, TenantID: fixtureTenant, KbID: fixtureKB, ParserID: "naive",
 			DSL: entity.JSONMap{}, TaskType: string(entity.PipelineTaskTypeParse), OperationStatus: string(entity.TaskStatusRunning)}, "pipeline_operation_log " + foreign},
+		{"visual-graph task", &entity.Task{ID: foreign, DocID: fixtureKB, TaskType: "visual_graph"}, "task " + foreign},
+		{"purge task", &entity.Task{ID: foreign, DocID: fixtureDoc, TaskType: "purge"}, "task " + foreign},
 		{"document", &entity.Document{ID: foreign, KbID: fixtureKB, ParserID: "naive", ParserConfig: entity.JSONMap{}, Type: "pdf", CreatedBy: fixtureTenant, Suffix: "pdf"}, "document " + foreign},
 		{"dataset", &entity.Knowledgebase{ID: foreign, TenantID: fixtureTenant, Name: "lab dataset", EmbdID: "e", CreatedBy: fixtureTenant, ParserConfig: entity.JSONMap{}}, "knowledgebase " + foreign},
 	} {
