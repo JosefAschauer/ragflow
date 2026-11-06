@@ -278,7 +278,11 @@ func TestForkPatchResetFailsClosedOnARunningTask(t *testing.T) {
 // past the wait answers the refusal (102) after the config write landed,
 // with the document neither reset nor switched. The same PATCH with the
 // fence free resets and switches the document, and the row holds the
-// requested config.
+// requested config. Only this method-switch shape converges: a reset
+// triggered by the config alone (ocr_override, template group) is planned
+// against the stored config and is never retried (register RC-120). The
+// write-before-reset assertion below records today's order; the RC-120 fix
+// flips it.
 func TestForkPatchResetFenceRefusalThenRetryConverges(t *testing.T) {
 	const body = `{"chunk_method":"book","parser_config":{"chunk_token_num":9}}`
 	f := forkPatchFixture(t, `{"chunk_token_num":7}`)
@@ -292,7 +296,7 @@ func TestForkPatchResetFenceRefusalThenRetryConverges(t *testing.T) {
 		t.Fatalf("document %+v, tasks %v; want neither reset nor switched", doc, f.taskRows())
 	}
 	if got := f.forkRow(); got != `{"chunk_token_num":9}` {
-		t.Fatalf("row = %s; the config write lands before the reset", got)
+		t.Fatalf("row = %s; today the config write lands before the reset (flip this check with the RC-120 fix)", got)
 	}
 	if fence.raised != 1 || fence.lowered != 1 || f.locks.heldCount() != 0 {
 		t.Fatalf("bump-pending raised %d, lowered %d, leases left %v; want 1, 1, none", fence.raised, fence.lowered, f.locks.held)

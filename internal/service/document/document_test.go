@@ -5805,8 +5805,10 @@ func TestDeleteDocumentFenceRefusalKeepsTheDocument(t *testing.T) {
 }
 
 // TestFileDeleteFenceRefusalRemovesTheObjectFirstThenTheRetryConverges pins
-// keep-file delete at the visual-graph fence, with its known ordering: the
-// file's storage object goes before the document removal reaches the fence,
+// keep-file delete at the visual-graph fence, with its known ordering
+// (fence_caller_enumeration.md finding 1; a fix that removes the object after
+// the purge flips the object assertion): the file's storage object goes
+// before the document removal reaches the fence,
 // so the refused first attempt has removed the object while the file, its
 // mapping and the document stay. The retry with the fence free completes the
 // delete and tolerates the missing object.
