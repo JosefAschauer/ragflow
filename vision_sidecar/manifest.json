@@ -998,9 +998,17 @@
       "sha256": "6d8800e5c903f2f27518df07e70a9015f4948531f5ea7e2d5bed3c15b19e8654"
     },
     "api/apps/services/dataset_api_service.py": {
-      "bytes": 240448,
+      "bytes": 241193,
       "dirty": false,
-      "sha256": "1ed9258bdd7a118eaf991a2d8eb05c355e046f64406e1b5bc300ad17cb9f8ff2"
+      "lab_change": {
+        "fork_sha256": "1ed9258bdd7a118eaf991a2d8eb05c355e046f64406e1b5bc300ad17cb9f8ff2",
+        "plan": "docs/develop/audits/vision_critical_path_20261018/rc119_parent_child_design.md",
+        "reason": "RC-119: update_dataset leaves the chunking keys untouched when every one the request carries equals the stored value (a GET body sent back); the off branch stores parent_child {use_parent_child: false, children_delimiter: D} instead of {} (the recursive merge kept a stored use_parent_child: true)",
+        "register": [
+          "RC-119"
+        ]
+      },
+      "sha256": "829d7620d7daf8a70d57eb18ea7234b550c9f326cd32bdf1e008826f15a8ac05"
     },
     "api/apps/services/document_api_service.py": {
       "bytes": 15519,
