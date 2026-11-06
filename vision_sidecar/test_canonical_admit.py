@@ -38,10 +38,11 @@ def renamed(req, name):
 
 
 # Names the shared source-name rule refuses (canonical.check_source_name), and names it admits.
-BAD_NAMES = {"slash": "a/b.pdf", "backslash": "a\\b.pdf", "nul": "a\x00b.pdf", "control": "x\x01.pdf",
+BAD_NAMES = {"dotdot segment": "a/../b.pdf", "dot segment": "./b.pdf", "leading slash": "/b.pdf",
+             "trailing slash": "a/", "double slash": "a//b.pdf", "backslash": "a\\b.pdf", "nul": "a\x00b.pdf", "control": "x\x01.pdf",
              "unit separator": "x\x1f.pdf", "newline": "a\nb.pdf", "dot": ".", "dotdot": "..", "empty": "",
              "256 bytes": "a" * 252 + ".pdf", "256 bytes multibyte": "é" * 128, "not a string": 7}
-GOOD_NAMES = ("a" * 251 + ".pdf", "Anna’s Archive.pdf", "..pdf", "a b.pdf")
+GOOD_NAMES = ("a" * 251 + ".pdf", "Anna’s Archive.pdf", "..pdf", "a b.pdf", "a/b.pdf", "x/y/a..b.pdf")
 
 # Record mutations both readers refuse with the same code (read_plan_request's list in test_canonical_plan).
 RECORD_MUTATIONS = {
