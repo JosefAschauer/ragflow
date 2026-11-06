@@ -2623,7 +2623,12 @@ exist whether or not the build sweep is on (L40): purges always bump and detach,
   In it the visual-graph `task` writes (`dao.DeleteDatasetRows`: marker and build row) come **after every L18-ranked
   row** (documents, knowledgebase, profile), the order the fork dataset update writes the marker in, so the two cannot
   wait on each other. A fence or wipe failure returns before the transaction (HTTP 500, as any cleanup failure); the
-  dataset survives and a retry repeats the idempotent steps. Pins: `TestDeleteDatasetRetiresTheVisualGraph`,
+  dataset survives and a retry repeats the idempotent steps. After the commit the delete takes the fence lock once
+  more and wipes again (`wipeVisualGraphAfterDelete`): a build armed on the new token between the bump and the commit
+  may have written and published rows; under the fence no build mutation is in flight, and every later one finds the
+  knowledgebase row gone. The dataset is already gone, so a failure there is logged, not returned (review r1 A-F4;
+  pins `TestDeleteDatasetWipesABuildPublishedBeforeTheCommit`, `TestDeleteDatasetPostCommitWipeFailureIsLogged`).
+  Pins: `TestDeleteDatasetRetiresTheVisualGraph`,
   `TestDeleteDatasetFenceRefusalChangesNothing`, `TestDeleteDatasetWipeErrorKeepsTheDataset`,
   `TestDeleteDatasetWithoutForkProfileSkipsTheVisualGraph`, `TestDeleteDatasetFollowsTheL18LockOrder`,
   `TestWipeVisualGraphDeletesOnlyTheDatasetsMarkedRows`, `TestWipeVisualGraphFailsWhenARowSurvives`.

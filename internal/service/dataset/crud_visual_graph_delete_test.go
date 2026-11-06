@@ -3,6 +3,7 @@ package dataset
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	"ragflow/internal/dao"
@@ -20,6 +21,10 @@ type vgKeys struct {
 	// dueAtRelease is whether the dataset's visual_graph_due row was committed
 	// when the fence was released.
 	dueAtRelease []bool
+	// held is whether the fence is held now; refuseFrom, when set, refuses
+	// the fence from that acquisition (1-based) on.
+	held                 bool
+	acquires, refuseFrom int
 }
 
 type vgFenceLock struct {
@@ -29,9 +34,17 @@ type vgFenceLock struct {
 	acquire bool
 }
 
-func (l vgFenceLock) AcquireWithin(context.Context) (bool, error) { return l.acquire, nil }
-func (l vgFenceLock) Renew(context.Context) bool                  { return l.acquire }
+func (l vgFenceLock) AcquireWithin(context.Context) (bool, error) {
+	l.keys.acquires++
+	if !l.acquire || (l.keys.refuseFrom > 0 && l.keys.acquires >= l.keys.refuseFrom) {
+		return false, nil
+	}
+	l.keys.held = true
+	return true, nil
+}
+func (l vgFenceLock) Renew(context.Context) bool { return l.acquire }
 func (l vgFenceLock) Release(context.Context) bool {
+	l.keys.held = false
 	var n int64
 	l.db.Model(&entity.Task{}).Where("doc_id = ? AND task_type = ?", l.kbID, dao.VisualGraphDueTaskType).Count(&n)
 	l.keys.dueAtRelease = append(l.keys.dueAtRelease, n == 1)
@@ -68,6 +81,8 @@ type vgDeleteEngine struct {
 	rows    []vgRow
 	wipes   [][2]string
 	wipeErr error
+	// afterWipe, when set, runs after each wipe with its 1-based number.
+	afterWipe func(n int)
 }
 
 func (e *vgDeleteEngine) DeleteChunks(_ context.Context, filter map[string]interface{}, index, kbID string) (int64, error) {
@@ -87,6 +102,9 @@ func (e *vgDeleteEngine) WipeVisualGraph(_ context.Context, index, kbID string) 
 		return e.wipeErr
 	}
 	e.keep(func(r vgRow) bool { return !(r.index == index && r.kbID == kbID && r.vg1) })
+	if e.afterWipe != nil {
+		e.afterWipe(len(e.wipes))
+	}
 	return nil
 }
 
@@ -216,14 +234,18 @@ func TestDeleteDatasetRetiresTheVisualGraph(t *testing.T) {
 			if err := f.delete(t); err != nil {
 				t.Fatal(err)
 			}
-			if len(f.keys.fences) != 1 || f.keys.fences[0] != "kb-1" || len(f.keys.dueAtRelease) != 1 || !f.keys.dueAtRelease[0] {
-				t.Fatalf("fence %v, marker committed at release %v; want one fenced bump of kb-1", f.keys.fences, f.keys.dueAtRelease)
+			// The fenced bump (marker committed at its release), then the
+			// fenced wipe after the commit (marker gone with the dataset).
+			if !slices.Equal(f.keys.fences, []string{"kb-1", "kb-1"}) || !slices.Equal(f.keys.dueAtRelease, []bool{true, false}) {
+				t.Fatalf("fence %v, marker committed at release %v; want the bump and the post-commit wipe of kb-1",
+					f.keys.fences, f.keys.dueAtRelease)
 			}
 			if f.keys.raised != 1 || f.keys.lowered != 1 {
 				t.Fatalf("bump-pending raised %d, lowered %d; want 1, 1", f.keys.raised, f.keys.lowered)
 			}
-			if len(f.engine.wipes) != 1 || f.engine.wipes[0] != [2]string{"ragflow_tenant-1", "kb-1"} {
-				t.Fatalf("wipes %v; want one of ragflow_tenant-1/kb-1", f.engine.wipes)
+			want := [2]string{"ragflow_tenant-1", "kb-1"}
+			if !slices.Equal(f.engine.wipes, [][2]string{want, want}) {
+				t.Fatalf("wipes %v; want two of ragflow_tenant-1/kb-1", f.engine.wipes)
 			}
 			if n := f.engine.vg1Rows("kb-1"); n != 0 {
 				t.Fatalf("%d vg1 rows of the deleted dataset left", n)
@@ -303,5 +325,64 @@ func TestDeleteDatasetWithoutForkProfileSkipsTheVisualGraph(t *testing.T) {
 	}
 	if n := f.kbRows(t); n != 0 {
 		t.Fatalf("dataset row = %d; want deleted", n)
+	}
+}
+
+// TestDeleteDatasetWipesABuildPublishedBeforeTheCommit pins review r1 A-F4: a
+// build that writes vg1 rows after the pre-transaction wipe and before the
+// commit (it armed on the dataset's new token) leaves none: the delete wipes
+// again after the commit, under the fence, with the dataset row gone.
+func TestDeleteDatasetWipesABuildPublishedBeforeTheCommit(t *testing.T) {
+	f := newVGDeleteFixture(t, true, true, true)
+	var kbAtWipe []int64
+	var fenceAtWipe []bool
+	f.engine.afterWipe = func(n int) {
+		kbAtWipe, fenceAtWipe = append(kbAtWipe, f.kbRows(t)), append(fenceAtWipe, f.keys.held)
+		if n == 1 {
+			f.engine.rows = append(f.engine.rows, vgRow{index: "ragflow_tenant-1", kbID: "kb-1", docID: "doc-1", vg1: true})
+		}
+	}
+	if err := f.delete(t); err != nil {
+		t.Fatal(err)
+	}
+	if n := f.engine.vg1Rows("kb-1"); n != 0 {
+		t.Fatalf("%d vg1 rows of the deleted dataset left", n)
+	}
+	if !slices.Equal(kbAtWipe, []int64{1, 0}) || !slices.Equal(fenceAtWipe, []bool{false, true}) {
+		t.Fatalf("dataset rows at the wipes %v, fence held %v; want the second wipe after the commit, under the fence",
+			kbAtWipe, fenceAtWipe)
+	}
+	if n := f.engine.vg1Rows("kb-2"); n != 1 {
+		t.Fatalf("another dataset's vg1 rows = %d; want 1", n)
+	}
+}
+
+// TestDeleteDatasetPostCommitWipeFailureIsLogged pins A-F4's failure state:
+// the dataset is already deleted, so a fence refusal or a wipe error after the
+// commit is logged and the delete succeeds.
+func TestDeleteDatasetPostCommitWipeFailureIsLogged(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		setup     func(f *vgDeleteFixture)
+		wantWipes int
+	}{
+		{"fence refused", func(f *vgDeleteFixture) { f.keys.refuseFrom = 2 }, 1},
+		{"wipe fails", func(f *vgDeleteFixture) {
+			f.engine.afterWipe = func(int) { f.engine.wipeErr = errors.New("wipe failed") }
+		}, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newVGDeleteFixture(t, false, true, true)
+			tc.setup(f)
+			if err := f.delete(t); err != nil {
+				t.Fatalf("delete: %v; want success with the failure logged", err)
+			}
+			if n := f.kbRows(t); n != 0 {
+				t.Fatalf("dataset row = %d; want deleted", n)
+			}
+			if len(f.engine.wipes) != tc.wantWipes || f.keys.held {
+				t.Fatalf("wipes %v, fence held %v; want %d wipes and the fence released", f.engine.wipes, f.keys.held, tc.wantWipes)
+			}
+		})
 	}
 }

@@ -633,8 +633,49 @@ func (d *DatasetService) deleteDataset(ctx context.Context, kb *entity.Knowledge
 	}); err != nil {
 		return err
 	}
+	if forkProfile != nil {
+		d.wipeVisualGraphAfterDelete(ctx, kb)
+	}
 	common.Info("Deleted dataset", zap.String("dataset", datasetNameID), zap.String("kb_id", kb.ID))
 	return nil
+}
+
+// wipeVisualGraphAfterDelete wipes the deleted dataset's vg1 rows once more,
+// under the fence lock (review r1 A-F4): a build armed on the dataset's new
+// token after its bump could write and publish rows before the knowledgebase
+// row went. Under the fence no build mutation is in flight, and every later
+// one finds the row gone and is refused. The dataset is already deleted, so a
+// failure here is logged, not returned.
+func (d *DatasetService) wipeVisualGraphAfterDelete(ctx context.Context, kb *entity.Knowledgebase) {
+	wiper, ok := d.docEngine.(visualGraphWiper)
+	if !ok {
+		return
+	}
+	ctx = context.WithoutCancel(ctx)
+	fail := func(err error) {
+		common.Warn("Deleted dataset's visual graph not wiped after the delete", zap.String("kb_id", kb.ID), zap.Error(err))
+	}
+	fence, err := forkrun.VGFenceLocks(kb.ID, fmt.Sprintf("dataset-delete-wipe:%s:%d", kb.ID, time.Now().UnixNano()))
+	if err != nil {
+		fail(err)
+		return
+	}
+	acquired, err := fence.AcquireWithin(ctx)
+	if err != nil {
+		fail(err)
+		return
+	}
+	if !acquired {
+		fail(forkrun.ErrLeaseUnavailable)
+		return
+	}
+	defer fence.Release(ctx)
+	// Bounded like a fenced transaction: inside the fence lock's TTL.
+	wipeCtx, cancel := context.WithTimeout(ctx, forkrun.VGFencedTxTimeout)
+	defer cancel()
+	if err := wiper.WipeVisualGraph(wipeCtx, "ragflow_"+kb.TenantID, kb.ID); err != nil {
+		fail(err)
+	}
 }
 
 // visualGraphWiper is the engine side of a dataset's visual-graph wipe;
