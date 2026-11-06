@@ -65,5 +65,27 @@ Supersedes R70. R67's "Hard facts" and "Recorded gaps" still apply.
     `{true,"\n"}`). The prod repair needs the operator's OK; steps are in register RC-119. The prod session
     (`Ragflow Prod fixes`) has the root cause and the complete prod list.
 
+## Overnight mandate (operator, 2026-11-06 ~23:00 UTC)
+"Then proceed without asking anymore. I go to sleep now." The same was relayed to the prod session. Decisions taken
+under it are recorded in this file and in the ledger.
+- **Designs reviewed to the cap, with binding gaps:**
+  - Lock-order + R2-4 (`p5/lock_order_r2_4_design.md`): the operator chose "bind and implement". The implementer is
+    working in `/home/jo/rf/ragflow_go-lockorder` (`fix/lock-order-r2-4`).
+  - Late-write (`p5/vg_late_write_design.md`): R2-1 is recorded as a residual (operator). Implementation comes after
+    the lock-order merge (both touch `crud.go`), and its WAL-size gate needs the lab after the build.
+- **RC-120 design v2** (`/home/jo/rf/ragflow_go-rc120`, `833ad5caf`): in its final sol review, then the lab
+  implementation. The prod half is the prod session's.
+- **Fence-refusal pins:** `test/fence-refusal-callers` (`114a83f68`), reviewed SHIP WITH FIXES (folded).
+- **Register this session:** RC-119..RC-122.
+- **Order once the TCM build ends:**
+  1. §4 acceptance and unit 8.
+  2. Merge `fix/u12-go-source-name`, `fix/rc119-parent-child`, `test/fence-refusal-callers` and, once reviewed,
+     `fix/lock-order-r2-4` into `spike/go-qdrant-rc1`, with the ingestor stopped first (the sidecar is
+     live-mounted).
+  3. Build into a scratch bin with build-rc3, then the LLD and help checks; install; recreate api, ingestor and admin.
+  4. Smoke and log scan.
+  5. The RC-119 lab data repair on `fork_dataset_profile`.
+  6. P5 run 2 (plan `p5/p5_run2_plan.md`; sweep off during P5, the recommended default).
+
 ## Then
 P5 run 2 after the build, the §4 numbers and the deploy of the Go fix.
