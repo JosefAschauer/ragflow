@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
 	"ragflow/internal/common"
@@ -11,7 +12,9 @@ import (
 	"ragflow/internal/entity"
 	"ragflow/internal/ingestion/forkrun"
 
+	"gorm.io/driver/mysql"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // useFreeVGKeys frees the run leases and the purge's visual-graph keys (the
@@ -215,6 +218,45 @@ func TestDeleteUserMarksSurvivingDatasetsDue(t *testing.T) {
 			t.Fatalf("fork-kb due = %v, %v; want due", due, err)
 		}
 	})
+	t.Run("the deleted task rows are locked before their statuses are read", func(t *testing.T) {
+		// Review r1 A-F1: the statuses that decide the markers are read under
+		// a row lock, before the delete removes the rows.
+		db := p24Fixture(t)
+		var events []string
+		const name = "test:ingestion-task-locks"
+		record := func(kind string) func(*gorm.DB) {
+			return func(tx *gorm.DB) {
+				if tx.Statement.Table != (entity.IngestionTask{}).TableName() {
+					return
+				}
+				if kind == "read" {
+					if locking, ok := tx.Statement.Clauses["FOR"].Expression.(clause.Locking); ok && locking.Strength == "UPDATE" {
+						kind = "locked read"
+					}
+				}
+				events = append(events, kind)
+			}
+		}
+		for _, err := range []error{
+			db.Callback().Query().Before("gorm:query").Register(name, record("read")),
+			db.Callback().Delete().Before("gorm:delete").Register(name, record("delete")),
+		} {
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		t.Cleanup(func() {
+			_ = db.Callback().Query().Remove(name)
+			_ = db.Callback().Delete().Remove(name)
+		})
+		if _, err := p24Service().DeleteUser(t.Context(), "user@example.com"); err != nil {
+			t.Fatalf("DeleteUser: %v", err)
+		}
+		locked, deleted := slices.Index(events, "locked read"), slices.Index(events, "delete")
+		if locked < 0 || deleted < 0 || locked > deleted {
+			t.Fatalf("ingestion_task statements %v; want a locked read before the delete", events)
+		}
+	})
 	t.Run("a failed marker write rolls the delete back", func(t *testing.T) {
 		db := p24Fixture(t)
 		const name = "test:fail-visual-graph-marker"
@@ -237,4 +279,33 @@ func TestDeleteUserMarksSurvivingDatasetsDue(t *testing.T) {
 			t.Fatalf("ingestion tasks = %d, %v; want all 3 kept", tasks, err)
 		}
 	})
+}
+
+// TestSurvivingCompletedDatasetsLocksOnMySQL pins A-F1's SQL on the MySQL
+// dialect (a dry run, no server): every task row the delete removes is read
+// FOR UPDATE, whatever its status; the COMPLETED filter runs on the locked
+// rows.
+func TestSurvivingCompletedDatasetsLocksOnMySQL(t *testing.T) {
+	db, err := gorm.Open(mysql.New(mysql.Config{DSN: "u:p@tcp(127.0.0.1:1)/ragflow", SkipInitializeWithVersion: true}),
+		&gorm.Config{DryRun: true, DisableAutomaticPing: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var statements []string
+	if err := db.Callback().Query().After("gorm:query").Register("test:sql", func(tx *gorm.DB) {
+		statements = append(statements, tx.Statement.SQL.String())
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := survivingCompletedDatasets(context.Background(), db, []string{"task-1", "task-2"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if len(statements) != 1 {
+		t.Fatalf("statements %q, want one", statements)
+	}
+	sql := statements[0]
+	if !strings.HasSuffix(sql, "FOR UPDATE") || !strings.Contains(sql, "`id` IN (?,?)") && !strings.Contains(sql, "id IN (?,?)") ||
+		strings.Contains(sql, "status =") {
+		t.Fatalf("SQL %q; want every listed row read FOR UPDATE, unfiltered by status", sql)
+	}
 }

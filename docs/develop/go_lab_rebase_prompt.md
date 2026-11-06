@@ -2630,9 +2630,12 @@ exist whether or not the build sweep is on (L40): purges always bump and detach,
 - **Admin user delete** (`admin/user_delete.go` `deleteDatabaseRows`): the deleted datasets' marker and build rows go
   (`DeleteDatasetRows`, 1,000 ids per statement) after every L18-ranked row; their `vg1` points went with
   `deleteExternalData`'s per-dataset chunk delete. Surviving datasets that lose a COMPLETED ingestion task (a member's
-  parse in another user's dataset) get `MarkVisualGraphDue` in the same transaction (R3-2). Pins:
+  parse in another user's dataset) get `MarkVisualGraphDue` in the same transaction (R3-2). The statuses that decide
+  this are read with every to-be-deleted `ingestion_task` row locked `FOR UPDATE` (`survivingCompletedDatasets`),
+  right before the rows' delete, which locked them at that point already: a parse that completes meanwhile waits for
+  the commit, so no COMPLETED task goes unmarked (review r1 A-F1). Pins:
   `TestDeleteUserRemovesTheDeletedDatasetsVisualGraph`, `TestDeleteUserMarksSurvivingDatasetsDue`,
-  `TestDeleteUserRowsFollowTheL18LockOrder`.
+  `TestSurvivingCompletedDatasetsLocksOnMySQL`, `TestDeleteUserRowsFollowTheL18LockOrder`.
 - **Other marker writers.** `IngestionTaskDAO.Delete` writes the marker in its transaction when it removes a
   COMPLETED task of a fork-profile dataset, and refuses a task whose status changed between its read and its delete
   ("status changed"). The fork dataset update (`service/dataset/fork_routes.go`) marks the dataset due in its
