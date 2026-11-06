@@ -11,6 +11,7 @@ import (
 
 	"ragflow/internal/dao"
 	"ragflow/internal/entity"
+	"ragflow/internal/ingestion/forkrun"
 	"ragflow/internal/permission"
 	"ragflow/internal/service/dataset"
 	"ragflow/internal/storage"
@@ -21,6 +22,13 @@ import (
 )
 
 type pauseAfterKBUpdate struct{}
+
+// freeVGFence is a visual-graph fence lock nobody else holds.
+type freeVGFence struct{}
+
+func (freeVGFence) AcquireWithin(context.Context) (bool, error) { return true, nil }
+func (freeVGFence) Renew(context.Context) bool                  { return true }
+func (freeVGFence) Release(context.Context) bool                { return true }
 
 // TestUploadRacingDatasetDeleteDoesNotDeadlockOnMySQL pins rebase invariant
 // L18's lock order on MySQL (review_f_d finding 1): an upload into a fork
@@ -63,6 +71,13 @@ func TestUploadRacingDatasetDeleteDoesNotDeadlockOnMySQL(t *testing.T) {
 	previousDB := dao.DB
 	dao.DB = db
 	t.Cleanup(func() { dao.DB = previousDB })
+	// The fork dataset's delete bumps its visual-graph token under the fence;
+	// this test has no Kvrocks.
+	raise, lower, fence := forkrun.RaiseBumpPending, forkrun.LowerBumpPending, forkrun.VGFenceLocks
+	t.Cleanup(func() { forkrun.RaiseBumpPending, forkrun.LowerBumpPending, forkrun.VGFenceLocks = raise, lower, fence })
+	forkrun.RaiseBumpPending = func(context.Context, string) error { return nil }
+	forkrun.LowerBumpPending = func(context.Context, string) error { return nil }
+	forkrun.VGFenceLocks = func(string, string) (forkrun.Lock, error) { return freeVGFence{}, nil }
 	factory := storage.GetStorageFactory()
 	previousStorage := factory.GetStorage()
 	factory.SetStorage(storage.NewMemoryStorage())
