@@ -127,9 +127,10 @@ class CommittedGoldenTests(unittest.TestCase):
         self.assertIn("match: class", self.header["case_fields"]["exception"])
 
     def test_deviations_are_declared_and_used(self):
-        # No lab rule since the r34 re-vendor (fork e2261192e superseded F-SET-1, -10, -11, -12 and -13).
+        # The r34 re-vendor (fork e2261192e) superseded F-SET-1, -10, -11, -12 and -13; RC-120 (the document PATCH
+        # resets before it writes the config) stays until the fork's fix is re-vendored.
         declared = set(self.header["deviations"])
-        self.assertEqual(declared, set())
+        self.assertEqual(declared, {"RC-120"})
         used = set()
         for helper, c in self.all_cases():
             for dev in filter(None, (c.get("deviation") or "").split(", ")):

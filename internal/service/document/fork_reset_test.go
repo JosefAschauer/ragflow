@@ -273,16 +273,12 @@ func TestForkPatchResetFailsClosedOnARunningTask(t *testing.T) {
 }
 
 // TestForkPatchResetFenceRefusalThenRetryConverges pins the PATCH's reset at
-// the visual-graph fence, on a method switch (the reset is planned from the
-// document's parser, which only the reset writes): the fence held elsewhere
-// past the wait answers the refusal (102) after the config write landed,
-// with the document neither reset nor switched. The same PATCH with the
-// fence free resets and switches the document, and the row holds the
-// requested config. Only this method-switch shape converges: a reset
-// triggered by the config alone (ocr_override, template group) is planned
-// against the stored config and is never retried (register RC-120). The
-// write-before-reset assertion below records today's order; the RC-120 fix
-// flips it.
+// the visual-graph fence, on a method switch with a parser_config: the fence
+// held elsewhere past the wait answers the refusal (102) before any write
+// (the reset runs before the config write, register RC-120), with the
+// document neither reset nor switched and the row unchanged. The same PATCH
+// with the fence free resets and switches the document, and the row holds
+// the requested config.
 func TestForkPatchResetFenceRefusalThenRetryConverges(t *testing.T) {
 	const body = `{"chunk_method":"book","parser_config":{"chunk_token_num":9}}`
 	f := forkPatchFixture(t, `{"chunk_token_num":7}`)
@@ -295,8 +291,8 @@ func TestForkPatchResetFenceRefusalThenRetryConverges(t *testing.T) {
 	if doc := f.docRow(); doc.ParserID != "general" || doc.ChunkNum != 10 || doc.Progress != 1 || len(f.taskRows()) != 1 {
 		t.Fatalf("document %+v, tasks %v; want neither reset nor switched", doc, f.taskRows())
 	}
-	if got := f.forkRow(); got != `{"chunk_token_num":9}` {
-		t.Fatalf("row = %s; today the config write lands before the reset (flip this check with the RC-120 fix)", got)
+	if got := f.forkRow(); got != `{"chunk_token_num":7}` {
+		t.Fatalf("row = %s; want it unchanged: nothing was written before the refused reset", got)
 	}
 	if fence.raised != 1 || fence.lowered != 1 || f.locks.heldCount() != 0 {
 		t.Fatalf("bump-pending raised %d, lowered %d, leases left %v; want 1, 1, none", fence.raised, fence.lowered, f.locks.held)
@@ -391,8 +387,10 @@ func TestForkPatchResetSupersedesATaskRequeuedInsideTheTaskStep(t *testing.T) {
 // finding 2: a config-only PATCH of the same document that writes between
 // this PATCH's admission and its own write is merged under this PATCH's
 // write; the reset admits the configuration as it then stands before the
-// purge. Refused: an error, nothing purged, counters and task untouched
-// (the configs are written). Admitted: a second admission, then the reset.
+// purge. Refused: an error, nothing purged, counters and task untouched, and
+// the row holds the other PATCH's write only (this PATCH writes its config
+// after the reset, register RC-120). Admitted: a second admission, then the
+// reset.
 func TestForkPatchReadmitsAConcurrentlyWrittenConfiguration(t *testing.T) {
 	for _, c := range []struct {
 		name, layout string
@@ -437,8 +435,8 @@ func TestForkPatchReadmitsAConcurrentlyWrittenConfiguration(t *testing.T) {
 			if len(f.purger.docs) != 0 || doc.ChunkNum != 10 || doc.Progress != 1 || len(f.taskRows()) != 1 {
 				t.Fatalf("purges %v, document %+v; want nothing purged or reset", f.purger.docs, doc)
 			}
-			if row := f.forkRow(); !strings.Contains(row, `"layout_recognize":"Bad"`) || !strings.Contains(row, `"scan_policy":"force"`) {
-				t.Fatalf("row = %s; want both writes", row)
+			if row := f.forkRow(); row != `{"chunk_token_num":7,"layout_recognize":"Bad"}` {
+				t.Fatalf("row = %s; want the other PATCH's write only", row)
 			}
 		})
 	}

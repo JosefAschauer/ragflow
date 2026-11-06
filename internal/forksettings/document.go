@@ -302,7 +302,8 @@ type Reset struct {
 	PipelineID *string
 }
 
-// Step is one side effect of the PATCH path, in the fork's order.
+// Step is one side effect of the PATCH path, in the plan's order (resets
+// first, PlanDocumentPatch).
 type Step struct {
 	Kind  StepKind
 	Write ConfigWrite
@@ -387,12 +388,13 @@ func (p *DocumentPlan) Execute(effects DocumentEffects) (*Refusal, error) {
 }
 
 // PlanDocumentPatch ports the document PATCH route's config path
-// (update_document, document_api.py) in its order: the legacy RAPTOR
-// normaliser on the body, validate_document_update_fields, the parser_config
-// block (merge with the validated ext, enrichment reset, ocr_override and
-// template-group change detection, write, enrichment trigger) and the reparse
-// block (pipeline_id, chunk method through update_chunk_method, or a
-// config-triggered reset). body is the request body as the validator answered
+// (update_document, document_api.py): the legacy RAPTOR normaliser on the
+// body, validate_document_update_fields, the parser_config block (merge with
+// the validated ext, enrichment reset, ocr_override and template-group change
+// detection, write, enrichment trigger) and the reparse block (pipeline_id,
+// chunk method through update_chunk_method, or a config-triggered reset).
+// The steps run every reset before the config writes (orderResetsFirst,
+// register RC-120; the fork writes the config first). body is the request body as the validator answered
 // it (UpdateDocumentReq accepted it); it is changed in place as the fork
 // changes `req`. stored is the row's parser_config. A failed docsNamed lookup is returned as the error. A plan without a
 // refusal carries Config, the row's parser_config after all its writes.
@@ -403,6 +405,7 @@ func PlanDocumentPatch(body map[string]any, doc DocumentRow, stored map[string]a
 		return plan, err
 	}
 	plan.dropEnrichmentTriggerOnReset()
+	plan.orderResetsFirst()
 	if plan.Config, err = plan.configAfterWrites(stored); err != nil {
 		return nil, err
 	}
@@ -433,6 +436,27 @@ func (p *DocumentPlan) dropEnrichmentTriggerOnReset() {
 		}
 	}
 	p.Steps = kept
+}
+
+// orderResetsFirst moves every reset ahead of the other steps, each group in
+// its own order (register RC-120): a reset can fail after its destructive
+// steps, and a retry plans its reset from the stored config and parser, so the
+// config a retry's planner reads is written only after every reset step
+// succeeded. A failed reset leaves the old config, and the same PATCH re-plans
+// the same reset.
+func (p *DocumentPlan) orderResetsFirst() {
+	ordered := make([]Step, 0, len(p.Steps))
+	for _, s := range p.Steps {
+		if s.Kind == StepReset {
+			ordered = append(ordered, s)
+		}
+	}
+	for _, s := range p.Steps {
+		if s.Kind != StepReset {
+			ordered = append(ordered, s)
+		}
+	}
+	p.Steps = ordered
 }
 
 // configAfterWrites folds the plan's config writes, in their order, over a
