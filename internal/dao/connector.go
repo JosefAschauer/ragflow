@@ -327,9 +327,6 @@ func (dao *ConnectorDAO) RebuildConnector(ctx context.Context, db *gorm.DB, conn
 				fileIDs = append(fileIDs, *mapping.FileID)
 			}
 
-			if err := tx.WithContext(ctx).Where("doc_id IN ?", docIDs).Delete(&entity.Task{}).Error; err != nil {
-				return err
-			}
 			if err := tx.WithContext(ctx).Where("document_id IN ?", docIDs).Delete(&entity.File2Document{}).Error; err != nil {
 				return err
 			}
@@ -341,7 +338,8 @@ func (dao *ConnectorDAO) RebuildConnector(ctx context.Context, db *gorm.DB, conn
 				}
 			}
 			// Rebase invariant L18's lock order: document rows, the
-			// knowledgebase row, then the documents' fork configs. The
+			// knowledgebase row, the documents' fork configs, then their task
+			// rows. The
 			// counters drop only by the rows this transaction locks and
 			// deletes: a single delete committed since the caller's read
 			// already decremented its document (deleteDocRecordWithCounters).
@@ -373,6 +371,9 @@ func (dao *ConnectorDAO) RebuildConnector(ctx context.Context, db *gorm.DB, conn
 				}
 			}
 			if err := NewForkProfileDAO().DeleteDocumentConfigs(ctx, tx, docIDs); err != nil {
+				return err
+			}
+			if err := tx.WithContext(ctx).Where("doc_id IN ?", docIDs).Delete(&entity.Task{}).Error; err != nil {
 				return err
 			}
 		}

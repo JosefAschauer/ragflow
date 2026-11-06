@@ -177,3 +177,24 @@ func (r *Recorder) assert(t testing.TB, what string, got, want [][]string) {
 		t.Fatalf("transactions %s %v, want %v (lock order: %s)", what, got, want, order)
 	}
 }
+
+// AssertFirstTouches is AssertSequences on the order in which each
+// transaction first locked each ranked table: a later statement on a table
+// the transaction already holds rows of (a re-touch of a held row, such as a
+// profile row written back at the end) is not recorded again.
+func (r *Recorder) AssertFirstTouches(t testing.TB, want ...[]string) {
+	t.Helper()
+	got := r.sequences()
+	for i, sequence := range got {
+		seen := map[string]bool{}
+		first := sequence[:0:0]
+		for _, table := range sequence {
+			if !seen[table] {
+				seen[table] = true
+				first = append(first, table)
+			}
+		}
+		got[i] = first
+	}
+	r.assert(t, "first locked tables in order", got, want)
+}

@@ -576,12 +576,6 @@ func (d *DatasetService) deleteDataset(ctx context.Context, kb *entity.Knowledge
 	}
 
 	if err := dao.DB.Transaction(func(tx *gorm.DB) error {
-		// Delete index tasks referencing this KB.
-		if taskIDs := datasetIndexTaskIDs(kb); len(taskIDs) > 0 {
-			if err := tx.Where("id IN ?", taskIDs).Delete(&entity.Task{}).Error; err != nil {
-				return fmt.Errorf("delete dataset error for %s", kb.ID)
-			}
-		}
 		if len(docIDs) > 0 {
 			var mappings []entity.File2Document
 			if err := tx.Where("document_id IN ?", docIDs).Find(&mappings).Error; err != nil {
@@ -589,9 +583,6 @@ func (d *DatasetService) deleteDataset(ctx context.Context, kb *entity.Knowledge
 			}
 			fileIDs := extractUniqueFileIDs(mappings)
 
-			if err := tx.Where("doc_id IN ?", docIDs).Delete(&entity.Task{}).Error; err != nil {
-				return fmt.Errorf("delete dataset error for %s", kb.ID)
-			}
 			if err := tx.Where("document_id IN ?", docIDs).Delete(&entity.File2Document{}).Error; err != nil {
 				return fmt.Errorf("delete dataset error for %s", kb.ID)
 			}
@@ -615,17 +606,27 @@ func (d *DatasetService) deleteDataset(ctx context.Context, kb *entity.Knowledge
 
 		// Rebase invariant L18's lock order: the document rows above, then
 		// the knowledgebase row, then the fork rows (InsertDocument takes the
-		// knowledgebase row before the profile row).
+		// knowledgebase row before the profile row), then the task rows.
 		if err := tx.Where("id = ?", kb.ID).Delete(&entity.Knowledgebase{}).Error; err != nil {
 			return fmt.Errorf("delete dataset error for %s", kb.ID)
 		}
 		if err := dao.NewForkProfileDAO().DeleteByDataset(ctx, tx, kb.ID); err != nil {
 			return fmt.Errorf("delete dataset error for %s", kb.ID)
 		}
-		// The dataset's visual-graph marker and build row come last: the fork
-		// dataset update writes the marker after the knowledgebase and profile
-		// rows, so this order cannot invert against it. The documents'
-		// purge-open rows went with their tasks above.
+		// The task rows come last: the index tasks referencing this KB, the
+		// documents' tasks (their purge-open rows with them), then the
+		// dataset's visual-graph marker and build row (the fork dataset update
+		// writes the marker after the knowledgebase and profile rows).
+		if taskIDs := datasetIndexTaskIDs(kb); len(taskIDs) > 0 {
+			if err := tx.Where("id IN ?", taskIDs).Delete(&entity.Task{}).Error; err != nil {
+				return fmt.Errorf("delete dataset error for %s", kb.ID)
+			}
+		}
+		if len(docIDs) > 0 {
+			if err := tx.Where("doc_id IN ?", docIDs).Delete(&entity.Task{}).Error; err != nil {
+				return fmt.Errorf("delete dataset error for %s", kb.ID)
+			}
+		}
 		if err := dao.DeleteDatasetRows(ctx, tx, []string{kb.ID}); err != nil {
 			return fmt.Errorf("delete dataset error for %s", kb.ID)
 		}

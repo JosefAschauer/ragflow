@@ -7,12 +7,13 @@ import (
 	"ragflow/internal/entity"
 )
 
-// TestRebuildConnectorFollowsTheL18LockOrder pins rebase invariant L18's lock
-// order in a connector rebuild (review_f_d_fix finding 1): the old documents'
-// rows, the knowledgebase counters, then their fork configs. With the configs
-// first, a rebuild racing a single document delete (document, knowledgebase,
-// config) or a dataset delete waits on each other in a cycle on MySQL.
-func TestRebuildConnectorFollowsTheL18LockOrder(t *testing.T) {
+// TestRebuildConnectorFollowsTheLockOrder pins rebase invariant L18's lock
+// order in a connector rebuild (review_f_d_fix finding 1, lock-order design
+// P4): the old documents' rows, the knowledgebase counters, their fork
+// configs, then their task rows. With the configs first, a rebuild racing a
+// single document delete (document, knowledgebase, config) or a dataset
+// delete waits on each other in a cycle on MySQL.
+func TestRebuildConnectorFollowsTheLockOrder(t *testing.T) {
 	db := setupForkSettingsDB(t)
 	if err := db.AutoMigrate(&entity.Connector{}, &entity.SyncLogs{}, &entity.File{}, &entity.File2Document{}); err != nil {
 		t.Fatal(err)
@@ -25,6 +26,9 @@ func TestRebuildConnectorFollowsTheL18LockOrder(t *testing.T) {
 		if err := db.Create(&entity.ForkDocumentConfig{DocID: id, KbID: "kb-1", ParserConfig: entity.JSONMap{}}).Error; err != nil {
 			t.Fatal(err)
 		}
+	}
+	if err := db.Exec("INSERT INTO task (id, doc_id, task_type) VALUES (?, ?, ?)", "range-1", "doc-1", "").Error; err != nil {
+		t.Fatal(err)
 	}
 	connector := &entity.Connector{ID: "conn-1", TenantID: "tenant-1", Name: "c", Source: "rest_api", InputType: "poll",
 		Config: entity.JSONMap{}, Status: string(entity.TaskStatusDone)}
@@ -40,7 +44,11 @@ func TestRebuildConnectorFollowsTheL18LockOrder(t *testing.T) {
 	if _, _, err := NewConnectorDAO().RebuildConnector(t.Context(), db, connector, "kb-1", documents); err != nil {
 		t.Fatal(err)
 	}
-	locks.AssertSequence(t, "document", "knowledgebase", "fork_document_config")
+	locks.AssertSequence(t, "document", "knowledgebase", "fork_document_config", "task")
+	var tasks int64
+	if err := db.Table("task").Where("doc_id = ?", "doc-1").Count(&tasks).Error; err != nil || tasks != 0 {
+		t.Fatalf("task rows of the rebuilt documents = %d, %v; want 0", tasks, err)
+	}
 	for _, table := range []string{"document", "fork_document_config"} {
 		var left int64
 		if err := db.Table(table).Where("kb_id = ?", "kb-1").Count(&left).Error; err != nil || left != 0 {
@@ -96,7 +104,7 @@ func TestRebuildConnectorDecrementsOnlyTheDocumentsItDeletes(t *testing.T) {
 	if _, _, err := NewConnectorDAO().RebuildConnector(t.Context(), db, connector, "kb-1", documents); err != nil {
 		t.Fatal(err)
 	}
-	locks.AssertSequence(t, "document", "knowledgebase", "fork_document_config")
+	locks.AssertSequence(t, "document", "knowledgebase", "fork_document_config", "task")
 	var kb entity.Knowledgebase
 	if err := db.Where("id = ?", "kb-1").Take(&kb).Error; err != nil {
 		t.Fatal(err)

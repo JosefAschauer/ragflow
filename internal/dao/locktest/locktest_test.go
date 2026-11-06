@@ -69,3 +69,21 @@ func TestRecorderGroupsByTransaction(t *testing.T) {
 	rec.Reset()
 	rec.AssertSequence(t)
 }
+
+// TestRecorderFirstTouchesDropTheRetouch pins AssertFirstTouches: a table the
+// transaction locked before is not recorded again.
+func TestRecorderFirstTouchesDropTheRetouch(t *testing.T) {
+	db := recorderDB(t)
+	rec := Record(t, db)
+	if err := db.Transaction(func(tx *gorm.DB) error {
+		for i, table := range []string{"knowledgebase", "fork_dataset_profile", "task", "fork_dataset_profile"} {
+			if err := tx.Table(table).Create(&row{ID: fmt.Sprint(i)}).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	rec.AssertFirstTouches(t, []string{"knowledgebase", "fork_dataset_profile", "task"})
+}
