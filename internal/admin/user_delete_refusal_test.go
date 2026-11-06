@@ -163,13 +163,14 @@ func mapsEqual(a, b map[string]int64) bool {
 // dataset marked due; a CREATED, SCHEDULED, FAILED or STOPPED one is deleted
 // unmarked while its document has no range-ledger row, and refuses the delete
 // while it has one (the earlier run's output waits for the purge sweep,
-// whose trigger is the task row). The same row on the user's own document is
-// deleted: the delete purges that document itself.
+// whose trigger is the task row). The same row on the user's own document, or
+// in a dataset the delete removes, is deleted: the delete purges that output
+// itself.
 func TestDeleteUserDeletesQueuedAndTerminalMemberTasks(t *testing.T) {
 	for _, cell := range []struct {
-		name, docID, status string
-		ranges, refused     bool
-		marked              []string
+		name, docID, kbID, status string
+		ranges, refused           bool
+		marked                    []string
 	}{
 		{name: "COMPLETED", docID: "team-doc", status: common.COMPLETED, marked: []string{"team-kb"}},
 		{name: "CREATED", docID: "team-doc", status: common.CREATED},
@@ -181,9 +182,16 @@ func TestDeleteUserDeletesQueuedAndTerminalMemberTasks(t *testing.T) {
 		{name: "FAILED with ranges", docID: "team-doc", status: common.FAILED, ranges: true, refused: true},
 		{name: "STOPPED with ranges", docID: "team-doc", status: common.STOPPED, ranges: true, refused: true},
 		{name: "FAILED with ranges on the own document", docID: "joined-doc", status: common.FAILED, ranges: true},
+		// A task of the deleted own-kb naming a document row that is gone: the
+		// dataset's chunks and vision go with it.
+		{name: "FAILED with ranges in a deleted dataset", docID: "gone-doc", kbID: "own-kb", status: common.FAILED, ranges: true},
 	} {
 		t.Run(cell.name, func(t *testing.T) {
-			db := refusalFixture(t, entity.IngestionTask{ID: "joined-task", DocumentID: cell.docID, DatasetID: "team-kb", Status: cell.status})
+			kbID := cell.kbID
+			if kbID == "" {
+				kbID = "team-kb"
+			}
+			db := refusalFixture(t, entity.IngestionTask{ID: "joined-task", DocumentID: cell.docID, DatasetID: kbID, Status: cell.status})
 			if cell.ranges {
 				addRangeRow(t, db, cell.docID)
 			}

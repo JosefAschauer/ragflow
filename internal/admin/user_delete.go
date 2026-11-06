@@ -542,18 +542,28 @@ func (data *userDeletionData) blockedTasksError(ctx context.Context, db *gorm.DB
 // unpurgedCandidate reports whether the task's document may still hold the
 // output of an earlier run that only the purge sweep removes: a task not
 // COMPLETED on a document outside the delete (the fork guard purges the
-// user's own documents first).
-func (data *userDeletionData) unpurgedCandidate(owned map[string]struct{}, task entity.IngestionTask) bool {
-	_, deleting := owned[task.DocumentID]
-	return task.Status != common.COMPLETED && !deleting
+// user's own documents first) and in a dataset that survives it (a deleted
+// dataset's chunks and vision go with it, whatever its task rows name).
+func (scope deletionScope) unpurgedCandidate(task entity.IngestionTask) bool {
+	_, deletingDocument := scope.documents[task.DocumentID]
+	_, deletingDataset := scope.datasets[task.DatasetID]
+	return task.Status != common.COMPLETED && !deletingDocument && !deletingDataset
 }
 
-func (data *userDeletionData) ownedDocuments() map[string]struct{} {
-	owned := make(map[string]struct{}, len(data.documentIDs))
+// deletionScope is the documents and datasets the delete removes.
+type deletionScope struct {
+	documents, datasets map[string]struct{}
+}
+
+func (data *userDeletionData) scope() deletionScope {
+	scope := deletionScope{documents: make(map[string]struct{}, len(data.documentIDs)), datasets: make(map[string]struct{}, len(data.datasetIDs))}
 	for _, id := range data.documentIDs {
-		owned[id] = struct{}{}
+		scope.documents[id] = struct{}{}
 	}
-	return owned
+	for _, id := range data.datasetIDs {
+		scope.datasets[id] = struct{}{}
+	}
+	return scope
 }
 
 // rangeLedgerDocuments returns the documents of candidates that still have
@@ -607,14 +617,14 @@ func (data *userDeletionData) refuseBlockedTasks(ctx context.Context, db *gorm.D
 		Order("id").Find(&tasks).Error; err != nil {
 		return fmt.Errorf("load ingestion tasks: %w", err)
 	}
-	owned := data.ownedDocuments()
+	scope := data.scope()
 	var blocked []blockedTask
 	var candidates []entity.IngestionTask
 	for _, task := range tasks {
 		switch {
 		case common.IsRunningOrStopping(task.Status):
 			blocked = append(blocked, blockedTask{id: task.ID, datasetID: task.DatasetID, status: task.Status})
-		case data.unpurgedCandidate(owned, task):
+		case scope.unpurgedCandidate(task):
 			candidates = append(candidates, task)
 		}
 	}
@@ -641,7 +651,7 @@ func (data *userDeletionData) lockDeletedTasks(ctx context.Context, tx *gorm.DB,
 	for _, id := range deleted {
 		gone[id] = struct{}{}
 	}
-	owned := data.ownedDocuments()
+	scope := data.scope()
 	found := map[string]struct{}{}
 	var blocked []blockedTask
 	var candidates []entity.IngestionTask
@@ -659,7 +669,7 @@ func (data *userDeletionData) lockDeletedTasks(ctx context.Context, tx *gorm.DB,
 				if _, deleting := gone[row.DatasetID]; !deleting {
 					found[row.DatasetID] = struct{}{}
 				}
-			case data.unpurgedCandidate(owned, row):
+			case scope.unpurgedCandidate(row):
 				candidates = append(candidates, row)
 			}
 		}
