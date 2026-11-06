@@ -6,7 +6,10 @@
   "dir/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.pdf",
   "ebooks / Chin-Medizin_en / Zhou, Jiaju / Encyclopedia of Traditional Chinese (403) / Encyclopedia of Traditional Chi - Zhou, Jiaju.pdf",
   " Encyclopedia of Traditional Chi - Zhou, Jiaju.pdf",
-  "ärztliche Sicht.pdf"
+  "ärztliche Sicht.pdf",
+  "a.pdf ",
+  "a .pdf",
+  "ab.pdf"
  ],
  "refuse": [
   "",
@@ -23,6 +26,7 @@
   "/b.pdf",
   "a//b.pdf",
   "a/",
-  "ääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääää"
+  "ääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääää",
+  "a\rb.pdf"
  ]
 }
