@@ -126,9 +126,9 @@ func (s *deletionStorage) BucketExistsWithError(_ context.Context, bucket string
 	return !s.missing, nil
 }
 
-func setupUserDeletionDB(t *testing.T) *gorm.DB {
-	t.Helper()
-	db := testutil.SetupTestDB(t,
+// userDeletionTables is every table admin user delete reads or writes.
+func userDeletionTables() []any {
+	return []any{
 		&entity.User{}, &entity.Tenant{}, &entity.UserTenant{},
 		&entity.Knowledgebase{}, &entity.ForkDatasetProfile{}, &entity.ForkDocumentConfig{}, &entity.ForkObjectInventory{}, &entity.ForkEnrichmentDecision{}, &entity.Document{}, &entity.Task{}, &entity.File{}, &entity.File2Document{},
 		&entity.Chat{}, &entity.ChatSession{}, &entity.ConversationMessage{}, &entity.ConversationReference{},
@@ -143,7 +143,12 @@ func setupUserDeletionDB(t *testing.T) *gorm.DB {
 		&entity.IngestionTask{}, &entity.IngestionTaskLog{}, &entity.FileCommit{}, &entity.FileCommitItem{},
 		&entity.TenantModelProvider{}, &entity.TenantModelInstance{}, &entity.TenantModel{},
 		&entity.TenantLangfuse{}, &entity.APIToken{}, &entity.InvitationCode{},
-	)
+	}
+}
+
+func setupUserDeletionDB(t *testing.T) *gorm.DB {
+	t.Helper()
+	db := testutil.SetupTestDB(t, userDeletionTables()...)
 	t.Cleanup(testutil.ReplaceDBForTest(t, db))
 	return db
 }

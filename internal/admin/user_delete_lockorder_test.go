@@ -1,23 +1,24 @@
 package admin
 
 import (
-	"fmt"
-	"strings"
 	"testing"
 
 	"ragflow/internal/dao/locktest"
 	"ragflow/internal/entity"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
-// TestDeleteUserRowsFollowTheL18LockOrder pins rebase invariant L18's lock
-// order in admin user delete (review_f_d finding 1): the user's document
-// rows, then the knowledgebase rows (the owned dataset deleted, the joined
-// dataset's counters updated), then the fork rows (profile, inventory,
-// document configs). Taking a fork row before the knowledgebase row inverts
-// with InsertDocument (knowledgebase row, then profile row).
-func TestDeleteUserRowsFollowTheL18LockOrder(t *testing.T) {
+// TestDeleteUserRowsFollowTheLockOrder pins the lock order of rebase
+// invariant L18 in admin user delete (review_f_d finding 1, lock-order design
+// P1): the user's document rows, then the ingestion tasks (a run request locks
+// its document before its task), the knowledgebase rows (the owned dataset
+// deleted, the joined dataset's counters updated), the fork rows (profile,
+// inventory, document configs), and the task rows last: the range-ledger
+// check of the member's FAILED task (FOR SHARE), the document tasks, the
+// visual-graph rows and the marker.
+func TestDeleteUserRowsFollowTheLockOrder(t *testing.T) {
 	db := setupUserDeletionDB(t)
 	for _, q := range [][]interface{}{
 		{"INSERT INTO knowledgebase (id, tenant_id, name, embd_id, permission, created_by, parser_id, doc_num) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", "own-kb", "user-1", "Own", "embd", "me", "user-1", "general", 1},
@@ -32,6 +33,9 @@ func TestDeleteUserRowsFollowTheL18LockOrder(t *testing.T) {
 		// user-1's COMPLETED parse of another member's document in team-kb: its
 		// removal marks team-kb's visual graph due (VG design R3-2).
 		{"INSERT INTO ingestion_task (id, user_id, document_id, dataset_id, status) VALUES (?, ?, ?, ?, ?)", "joined-task", "user-1", "team-other-doc", "team-kb", "COMPLETED"},
+		// user-1's FAILED parse of another member's document, without range
+		// rows: deleted after the task phase's range-ledger check.
+		{"INSERT INTO ingestion_task (id, user_id, document_id, dataset_id, status) VALUES (?, ?, ?, ?, ?)", "failed-task", "user-1", "team-failed-doc", "team-kb", "FAILED"},
 	} {
 		if err := db.Exec(q[0].(string), q[1:]...).Error; err != nil {
 			t.Fatal(err)
@@ -40,54 +44,28 @@ func TestDeleteUserRowsFollowTheL18LockOrder(t *testing.T) {
 	data := &userDeletionData{
 		ownedTenantID: "user-1",
 		datasetIDs:    []string{"own-kb"},
-		documentIDs:   []string{"own-doc", "joined-doc"},
+		documentIDs:   []string{"joined-doc", "own-doc"},
 		documents:     []entity.Document{{ID: "own-doc", KbID: "own-kb"}, {ID: "joined-doc", KbID: "team-kb"}},
 	}
 	locks := locktest.Record(t, db)
-	// The visual-graph task writes (the deleted dataset's rows, the surviving
-	// dataset's marker) come after every ranked row, as in the fork dataset
-	// update, whose marker follows the knowledgebase and profile rows.
-	var writes []string
-	record := func(tx *gorm.DB) {
-		table := tx.Statement.Table
-		if table == "task" && strings.Contains(fmt.Sprint(tx.Statement.Vars...), "visual_graph") {
-			table = "visual_graph task"
+	// The range-ledger check is a locking read (design r2 R2-3).
+	sharedTaskReads := 0
+	if err := db.Callback().Query().Before("gorm:query").Register("test:shared-task-reads", func(tx *gorm.DB) {
+		if locking, ok := tx.Statement.Clauses["FOR"].Expression.(clause.Locking); ok && locking.Strength == "SHARE" && tx.Statement.Table == "task" {
+			sharedTaskReads++
 		}
-		writes = append(writes, table)
+	}); err != nil {
+		t.Fatal(err)
 	}
-	for _, err := range []error{
-		db.Callback().Create().After("gorm:create").Register("test:vg-writes", record),
-		db.Callback().Update().After("gorm:update").Register("test:vg-writes", record),
-		db.Callback().Delete().After("gorm:delete").Register("test:vg-writes", record),
-	} {
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
-	t.Cleanup(func() {
-		_ = db.Callback().Create().Remove("test:vg-writes")
-		_ = db.Callback().Update().Remove("test:vg-writes")
-		_ = db.Callback().Delete().Remove("test:vg-writes")
-	})
+	t.Cleanup(func() { _ = db.Callback().Query().Remove("test:shared-task-reads") })
 	if err := db.Transaction(func(tx *gorm.DB) error {
 		return data.deleteDatabaseRows(t.Context(), tx, "user-1", &DeleteUserResult{})
 	}); err != nil {
 		t.Fatal(err)
 	}
-	locks.AssertSequence(t, "document", "knowledgebase", "fork_dataset_profile", "fork_object_inventory", "fork_document_config")
-	firstVG, lastRanked := -1, -1
-	for i, table := range writes {
-		switch table {
-		case "visual_graph task":
-			if firstVG < 0 {
-				firstVG = i
-			}
-		case "document", "knowledgebase", "fork_dataset_profile", "fork_object_inventory", "fork_document_config":
-			lastRanked = i
-		}
-	}
-	if firstVG < 0 || firstVG < lastRanked {
-		t.Fatalf("writes in order %v; want the visual-graph task writes after every ranked row", writes)
+	locks.AssertSequence(t, "document", "ingestion_task", "knowledgebase", "fork_dataset_profile", "fork_object_inventory", "fork_document_config", "task")
+	if sharedTaskReads != 1 {
+		t.Fatalf("range-ledger reads FOR SHARE = %d; want 1", sharedTaskReads)
 	}
 	var marked int64
 	if err := db.Table("task").Where("doc_id = ? AND task_type = ?", "team-kb", "visual_graph_due").Count(&marked).Error; err != nil || marked != 1 {

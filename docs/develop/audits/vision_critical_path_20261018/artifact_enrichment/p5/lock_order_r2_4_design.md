@@ -375,3 +375,19 @@ Binding on the implementation unit (operator 2026-11-06: bind and implement, no 
   engines too. Add one own-document cell to P6a.
 - **Recorded, lab-only Go, not a production-register candidate:** W13 `Remove` deletes unpurged FAILED/STOPPED rows
   (upstream `686663845`; the sweep trigger it removes comes from D5 `a814a577d`). The fork has no `ingestion_task` table.
+
+### Implementation deviations (recorded 2026-11-07, after the diff reviews `review_lock_order_diff_r1.md` and `review_lock_order_astra.md`)
+
+- **Against R2-1, deviation (b):** rule (b) exempts a task of a dataset the delete removes (`deletionScope.unpurgedCandidate`,
+  commit `d2c0206d3`). The loader puts every document of a deleted dataset into `data.documents`, so the exemption
+  reaches only tasks whose document row is gone (or whose `dataset_id` differs from the document's `kb_id`, which run
+  creation rules out). Such a dataset's chunks go by `kb_id` and its vision per dataset, and the purge sweep (which
+  joins `document`) could never clear the row, so without the exemption the delete would be refused forever. The
+  refusal contract reads: not COMPLETED, on a document outside the delete, in a dataset that survives the delete,
+  with range-ledger rows. Pin: the P6b cell "FAILED with ranges in a deleted dataset".
+- **Lock-conflict retry (astra #1, Medium; covers astra #2 where W4 is the victim):** two concurrent W4s can deadlock
+  on `task.doc_id` gap locks (each one's FOR SHARE range read over documents without ledger rows, then each one's
+  due-marker insert). `deleteUserData` retries the row transaction alone on MySQL 1213/1205, three attempts with a
+  short jittered pause; the pre-check and the external deletes are not re-run. Pins:
+  `TestDeleteUserRetriesTheTransactionOnALockConflict` (unit) and `TestConcurrentUserDeletesRetryAGapDeadlockOnMySQL`
+  (integration, not run in the implementing session).

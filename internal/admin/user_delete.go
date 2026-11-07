@@ -18,8 +18,12 @@ package admin
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"math/rand/v2"
+	"slices"
 	"sort"
+	"strings"
 	"time"
 
 	"ragflow/internal/common"
@@ -31,6 +35,7 @@ import (
 	servicepkg "ragflow/internal/service"
 	"ragflow/internal/storage"
 
+	mysqldriver "github.com/go-sql-driver/mysql"
 	"go.uber.org/zap"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -68,6 +73,11 @@ func (s *Service) deleteUserData(ctx context.Context, user *entity.User) (*Delet
 	if err != nil {
 		return nil, err
 	}
+	// Refuse before any external object or chunk is removed; the transaction
+	// checks again under the row locks.
+	if err := data.refuseBlockedTasks(ctx, dao.DB.WithContext(ctx), user.ID, user.Email); err != nil {
+		return nil, fmt.Errorf("failed to delete user data: %w", err)
+	}
 	docEngine := s.deleteEngine
 	if docEngine == nil {
 		docEngine = engine.Get()
@@ -87,12 +97,17 @@ func (s *Service) deleteUserData(ctx context.Context, user *entity.User) (*Delet
 		return nil, err
 	}
 
-	result := &DeleteUserResult{
-		Username:       user.Email,
-		DeletedDetails: []string{fmt.Sprintf("Drop user: %s", user.Email)},
-	}
-	if err := dao.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		return data.deleteDatabaseRows(ctx, tx, user.ID, result)
+	// The row transaction alone is retried on a lock conflict: the pre-check
+	// and the external deletes above are done and idempotent.
+	var result *DeleteUserResult
+	if err := retryLockConflicts(ctx, lockConflictAttempts, func() error {
+		result = &DeleteUserResult{
+			Username:       user.Email,
+			DeletedDetails: []string{fmt.Sprintf("Drop user: %s", user.Email)},
+		}
+		return dao.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+			return data.deleteDatabaseRows(ctx, tx, user.ID, result)
+		})
 	}); err != nil {
 		return nil, fmt.Errorf("failed to delete user data: %w", err)
 	}
@@ -123,6 +138,41 @@ func (s *Service) deleteUserData(ctx context.Context, user *entity.User) (*Delet
 	result.DeletedDetails = append(result.DeletedDetails, "Delete done!")
 	common.Info("Delete user success with all related data")
 	return result, nil
+}
+
+// lockConflictAttempts bounds the attempts of the user delete's row
+// transaction.
+const lockConflictAttempts = 3
+
+// isLockConflict reports MySQL's deadlock (1213, ER_LOCK_DEADLOCK) and lock
+// wait timeout (1205, ER_LOCK_WAIT_TIMEOUT). Both roll the transaction back
+// (1205 too, as the delete returns its error from the transaction callback),
+// so the whole transaction can run again. Two concurrent user deletes can
+// deadlock on gap locks of task.doc_id: each one's range-ledger read FOR
+// SHARE over documents without ledger rows holds a gap lock that the other's
+// due-marker insert waits on.
+func isLockConflict(err error) bool {
+	var mysqlErr *mysqldriver.MySQLError
+	return errors.As(err, &mysqlErr) && (mysqlErr.Number == 1213 || mysqlErr.Number == 1205)
+}
+
+// retryLockConflicts runs attempt up to attempts times while it fails with a
+// lock conflict, with a short jittered pause between attempts; any other
+// error, the last attempt's error and a cancelled context end it.
+func retryLockConflicts(ctx context.Context, attempts int, attempt func() error) error {
+	var err error
+	for i := 1; ; i++ {
+		if err = attempt(); err == nil || !isLockConflict(err) || i == attempts {
+			return err
+		}
+		common.Warn("user delete transaction hit a lock conflict; retrying", zap.Int("attempt", i), zap.Error(err))
+		pause := time.Duration(i)*50*time.Millisecond + rand.N(50*time.Millisecond)
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(pause):
+		}
+	}
 }
 
 func loadUserDeletionData(ctx context.Context, userID string) (*userDeletionData, error) {
@@ -173,6 +223,9 @@ func loadUserDeletionData(ctx context.Context, userID string) (*userDeletionData
 	for _, document := range data.documents {
 		data.documentIDs = append(data.documentIDs, document.ID)
 	}
+	// The chunked document deletes walk primary-key order, as every other
+	// bulk writer of the lock order does.
+	sort.Strings(data.documentIDs)
 	data.docTenants = make(map[string]string)
 	if len(data.documents) > 0 {
 		deletingDatasets := make(map[string]struct{}, len(data.datasetIDs))
@@ -474,35 +527,206 @@ func dropUserChunkStore(ctx context.Context, docEngine engine.DocEngine, indexNa
 	return docEngine.DropChunkStore(ctx, indexName, "")
 }
 
-// survivingCompletedDatasets locks the ingestion tasks taskIDs (the rows the
-// delete removes) and returns, sorted, the datasets of the COMPLETED ones that
-// are not in deleted. The row lock holds every status until the delete
-// commits, so a parse that completes meanwhile waits for it and none is
-// deleted unmarked (review r1 A-F1).
-func survivingCompletedDatasets(ctx context.Context, tx *gorm.DB, taskIDs, deleted []string) ([]string, error) {
+// ingestionTasks is the query of the ingestion tasks the delete removes: the
+// user's own, and every task of the user's documents and datasets.
+func (data *userDeletionData) ingestionTasks(db *gorm.DB, userID string) *gorm.DB {
+	query := db.Model(&entity.IngestionTask{}).Where("user_id = ?", userID)
+	if len(data.documentIDs) > 0 {
+		query = query.Or("document_id IN ?", data.documentIDs)
+	}
+	if len(data.datasetIDs) > 0 {
+		query = query.Or("dataset_id IN ?", data.datasetIDs)
+	}
+	return query
+}
+
+// blockedTask is an ingestion task the delete must not remove yet.
+type blockedTask struct {
+	id, datasetID, status string
+	unpurged              bool
+}
+
+// blockedTasksError is the refusal of both checks: the stop route first (any
+// member allowed to run parses in the dataset can stop the task, whoever
+// started it), then waiting for the run to end or its output to be purged.
+func (data *userDeletionData) blockedTasksError(ctx context.Context, db *gorm.DB, user string, blocked []blockedTask) error {
+	names := make(map[string]string, len(blocked))
+	var unknown []string
+	for _, task := range blocked {
+		if name, ok := data.datasetNames[task.datasetID]; ok {
+			names[task.datasetID] = name
+		} else if _, listed := names[task.datasetID]; !listed {
+			names[task.datasetID] = ""
+			unknown = append(unknown, task.datasetID)
+		}
+	}
+	if len(unknown) > 0 {
+		var datasets []entity.Knowledgebase
+		if err := db.WithContext(ctx).Select("id", "name").Where("id IN ?", unknown).Find(&datasets).Error; err == nil {
+			for _, dataset := range datasets {
+				names[dataset.ID] = dataset.Name
+			}
+		}
+	}
+	parts := make([]string, 0, len(blocked))
+	for _, task := range blocked {
+		detail := fmt.Sprintf("task %s (dataset %s, status %s", task.id, namedID(names[task.datasetID], task.datasetID), task.status)
+		if task.unpurged {
+			detail += ", output not yet purged"
+		}
+		parts = append(parts, detail+")")
+	}
+	return fmt.Errorf("user %s has %d ingestion task(s) that cannot be removed yet: %s; "+
+		"stop a running parse with POST /datasets/:dataset_id/documents/stop (any member allowed to run parses in the dataset), "+
+		"or wait for the parses to finish and their output to be purged, then retry the delete",
+		user, len(blocked), strings.Join(parts, ", "))
+}
+
+// unpurgedCandidate reports whether the task's document may still hold the
+// output of an earlier run that only the purge sweep removes: a task not
+// COMPLETED on a document outside the delete (the fork guard purges the
+// user's own documents first) and in a dataset that survives it (a deleted
+// dataset's chunks and vision go with it, whatever its task rows name).
+func (scope deletionScope) unpurgedCandidate(task entity.IngestionTask) bool {
+	_, deletingDocument := scope.documents[task.DocumentID]
+	_, deletingDataset := scope.datasets[task.DatasetID]
+	return task.Status != common.COMPLETED && !deletingDocument && !deletingDataset
+}
+
+// deletionScope is the documents and datasets the delete removes.
+type deletionScope struct {
+	documents, datasets map[string]struct{}
+}
+
+func (data *userDeletionData) scope() deletionScope {
+	scope := deletionScope{documents: make(map[string]struct{}, len(data.documentIDs)), datasets: make(map[string]struct{}, len(data.datasetIDs))}
+	for _, id := range data.documentIDs {
+		scope.documents[id] = struct{}{}
+	}
+	for _, id := range data.datasetIDs {
+		scope.datasets[id] = struct{}{}
+	}
+	return scope
+}
+
+// rangeLedgerDocuments returns the documents of candidates that still have
+// range-ledger rows (task rows with an empty task_type), read with locking
+// when it is set.
+func rangeLedgerDocuments(ctx context.Context, db *gorm.DB, candidates []entity.IngestionTask, locking *clause.Locking) (map[string]struct{}, error) {
+	docIDs := make([]string, 0, len(candidates))
+	for _, task := range candidates {
+		docIDs = append(docIDs, task.DocumentID)
+	}
+	sort.Strings(docIDs)
+	docIDs = slices.Compact(docIDs)
+	found := map[string]struct{}{}
+	for start := 0; start < len(docIDs); start += 1000 {
+		query := db.WithContext(ctx).Model(&entity.Task{})
+		if locking != nil {
+			query = query.Clauses(*locking)
+		}
+		var ids []string
+		if err := query.Where("task_type = ? AND doc_id IN ?", "", docIDs[start:min(start+1000, len(docIDs))]).
+			Order("id").Pluck("doc_id", &ids).Error; err != nil {
+			return nil, fmt.Errorf("read range ledger rows: %w", err)
+		}
+		for _, id := range ids {
+			found[id] = struct{}{}
+		}
+	}
+	return found, nil
+}
+
+// unpurged returns the candidates whose documents still have range-ledger
+// rows, as refusals.
+func unpurged(candidates []entity.IngestionTask, ledger map[string]struct{}) []blockedTask {
+	var blocked []blockedTask
+	for _, task := range candidates {
+		if _, held := ledger[task.DocumentID]; held {
+			blocked = append(blocked, blockedTask{id: task.ID, datasetID: task.DatasetID, status: task.Status, unpurged: true})
+		}
+	}
+	return blocked
+}
+
+// refuseBlockedTasks is the pre-check of the delete (a plain read, before any
+// external change): it refuses while a task the delete removes is RUNNING or
+// STOPPING, or is not COMPLETED on a document outside the delete, in a dataset
+// that survives the delete, that still has range-ledger rows (the purge
+// sweep's trigger is that task row; a retry
+// moves it back to CREATED and SCHEDULED while the earlier output stays).
+func (data *userDeletionData) refuseBlockedTasks(ctx context.Context, db *gorm.DB, userID, user string) error {
+	var tasks []entity.IngestionTask
+	if err := data.ingestionTasks(db.WithContext(ctx), userID).Select("id", "document_id", "dataset_id", "status").
+		Order("id").Find(&tasks).Error; err != nil {
+		return fmt.Errorf("load ingestion tasks: %w", err)
+	}
+	scope := data.scope()
+	var blocked []blockedTask
+	var candidates []entity.IngestionTask
+	for _, task := range tasks {
+		switch {
+		case common.IsRunningOrStopping(task.Status):
+			blocked = append(blocked, blockedTask{id: task.ID, datasetID: task.DatasetID, status: task.Status})
+		case scope.unpurgedCandidate(task):
+			candidates = append(candidates, task)
+		}
+	}
+	ledger, err := rangeLedgerDocuments(ctx, db, candidates, nil)
+	if err != nil {
+		return err
+	}
+	if blocked = append(blocked, unpurged(candidates, ledger)...); len(blocked) > 0 {
+		return data.blockedTasksError(ctx, db, user, blocked)
+	}
+	return nil
+}
+
+// lockDeletedTasks locks the ingestion tasks taskIDs (the rows the delete
+// removes, sorted) and refuses while one of them is RUNNING or STOPPING: its
+// completion would update a deleted row, and nothing marks the dataset due.
+// It returns, sorted, the surviving datasets (not in deleted) of the COMPLETED
+// ones, which the delete marks due, and the rows whose documents' range-ledger
+// rows the task phase checks (unpurgedCandidate). The row lock holds every
+// status until the delete commits, so a parse that completes meanwhile waits
+// for it and none is deleted unmarked (review r1 A-F1).
+func (data *userDeletionData) lockDeletedTasks(ctx context.Context, tx *gorm.DB, user string, taskIDs, deleted []string) ([]string, []entity.IngestionTask, error) {
 	gone := make(map[string]struct{}, len(deleted))
 	for _, id := range deleted {
 		gone[id] = struct{}{}
 	}
+	scope := data.scope()
 	found := map[string]struct{}{}
+	var blocked []blockedTask
+	var candidates []entity.IngestionTask
 	for start := 0; start < len(taskIDs); start += 1000 {
 		var rows []entity.IngestionTask
-		if err := tx.WithContext(ctx).Clauses(clause.Locking{Strength: "UPDATE"}).Select("id", "dataset_id", "status").
+		if err := tx.WithContext(ctx).Clauses(clause.Locking{Strength: "UPDATE"}).Select("id", "document_id", "dataset_id", "status").
 			Where("id IN ?", taskIDs[start:min(start+1000, len(taskIDs))]).Order("id").Find(&rows).Error; err != nil {
-			return nil, fmt.Errorf("lock ingestion tasks: %w", err)
+			return nil, nil, fmt.Errorf("lock ingestion tasks: %w", err)
 		}
 		for _, row := range rows {
-			if _, deleting := gone[row.DatasetID]; row.Status == common.COMPLETED && !deleting {
-				found[row.DatasetID] = struct{}{}
+			switch {
+			case common.IsRunningOrStopping(row.Status):
+				blocked = append(blocked, blockedTask{id: row.ID, datasetID: row.DatasetID, status: row.Status})
+			case row.Status == common.COMPLETED:
+				if _, deleting := gone[row.DatasetID]; !deleting {
+					found[row.DatasetID] = struct{}{}
+				}
+			case scope.unpurgedCandidate(row):
+				candidates = append(candidates, row)
 			}
 		}
+	}
+	if len(blocked) > 0 {
+		return nil, nil, data.blockedTasksError(ctx, tx, user, blocked)
 	}
 	out := make([]string, 0, len(found))
 	for id := range found {
 		out = append(out, id)
 	}
 	sort.Strings(out)
-	return out, nil
+	return out, candidates, nil
 }
 
 func memoryIDs(memories []entity.Memory) []string {
@@ -543,6 +767,10 @@ func (data *userDeletionData) deleteDatabaseRows(ctx context.Context, tx *gorm.D
 			result.DeletedDetails = append(result.DeletedDetails, fmt.Sprintf("- Deleted %d %s records.", total, label))
 		}
 		return nil
+	}
+	user := result.Username
+	if user == "" {
+		user = userID
 	}
 	owner := data.ownedTenantID
 	var chatIDs, canvasIDs, conversationIDs, apiConversationIDs []string
@@ -604,21 +832,10 @@ func (data *userDeletionData) deleteDatabaseRows(ctx context.Context, tx *gorm.D
 			return err
 		}
 	}
-	if len(data.documentIDs) > 0 || len(data.datasetIDs) > 0 {
-		query := tx.Model(&entity.IngestionTask{}).Where("user_id = ?", userID)
-		if len(data.documentIDs) > 0 {
-			query = query.Or("document_id IN ?", data.documentIDs)
-		}
-		if len(data.datasetIDs) > 0 {
-			query = query.Or("dataset_id IN ?", data.datasetIDs)
-		}
-		err = query.Pluck("id", &ingestionTaskIDs).Error
-	} else {
-		ingestionTaskIDs, err = selectIDs(&entity.IngestionTask{}, "user_id = ?", userID)
-	}
-	if err != nil {
+	if err = data.ingestionTasks(tx.WithContext(ctx), userID).Pluck("id", &ingestionTaskIDs).Error; err != nil {
 		return err
 	}
+	sort.Strings(ingestionTaskIDs)
 	if owner != "" || len(data.documentIDs) > 0 || len(data.datasetIDs) > 0 {
 		pipelineLogQuery := tx.Model(&entity.PipelineOperationLog{})
 		switch {
@@ -709,12 +926,28 @@ func (data *userDeletionData) deleteDatabaseRows(ctx context.Context, tx *gorm.D
 			return err
 		}
 	}
-	// The datasets that survive the delete and lose a COMPLETED ingestion task
-	// (a member's parse in another user's dataset) get their visual graph
-	// marked due below (VG design R3-2): the removed task can no longer make
-	// them due by itself. The rows are locked here, where the delete below
-	// locks them anyway (before the L18 rows), so the lock order is unchanged.
-	markDue, err := survivingCompletedDatasets(ctx, tx, ingestionTaskIDs, data.datasetIDs)
+	if err := removeIDs("memory tasks", &entity.MemoryTask{}, "memory_id", memoryIDs(data.memories)); err != nil {
+		return err
+	}
+	if err := removeIDs("document file links", &entity.File2Document{}, "document_id", data.documentIDs); err != nil {
+		return err
+	}
+	if err := removeIDs("file document links", &entity.File2Document{}, "file_id", data.fileIDs); err != nil {
+		return err
+	}
+	if err := removeIDs("documents", &entity.Document{}, "id", data.documentIDs); err != nil {
+		return err
+	}
+	// The lock order (rebase invariant L18): the document rows above, then
+	// the ingestion tasks, the knowledgebase rows, the fork rows and the task
+	// rows last, each table in id order. A run request locks its document
+	// before its task (ensureRunIdentity), so locking the tasks first would
+	// deadlock against it. The datasets that survive the delete and lose a
+	// COMPLETED ingestion task (a member's parse in another user's dataset)
+	// get their visual graph marked due below (VG design R3-2): the removed
+	// task can no longer make them due by itself. A task that is RUNNING or
+	// STOPPING refuses the delete here, under its row lock.
+	markDue, ledgerCandidates, err := data.lockDeletedTasks(ctx, tx, user, ingestionTaskIDs, data.datasetIDs)
 	if err != nil {
 		return err
 	}
@@ -725,24 +958,6 @@ func (data *userDeletionData) deleteDatabaseRows(ctx context.Context, tx *gorm.D
 		return err
 	}
 	if err := removeIDs("ingestion tasks", &entity.IngestionTask{}, "id", ingestionTaskIDs); err != nil {
-		return err
-	}
-	if err := removeIDs("memory tasks", &entity.MemoryTask{}, "memory_id", memoryIDs(data.memories)); err != nil {
-		return err
-	}
-	if err := removeIDs("memory task records", &entity.Task{}, "id", memoryTaskIDs); err != nil {
-		return err
-	}
-	if err := removeIDs("document tasks", &entity.Task{}, "doc_id", data.documentIDs); err != nil {
-		return err
-	}
-	if err := removeIDs("document file links", &entity.File2Document{}, "document_id", data.documentIDs); err != nil {
-		return err
-	}
-	if err := removeIDs("file document links", &entity.File2Document{}, "file_id", data.fileIDs); err != nil {
-		return err
-	}
-	if err := removeIDs("documents", &entity.Document{}, "id", data.documentIDs); err != nil {
 		return err
 	}
 	if err := removeIDs("file commit items", &entity.FileCommitItem{}, "commit_id", commitIDs); err != nil {
@@ -787,9 +1002,8 @@ func (data *userDeletionData) deleteDatabaseRows(ctx context.Context, tx *gorm.D
 	if err := removeIDs("pipeline logs", &entity.PipelineOperationLog{}, "kb_id", data.datasetIDs); err != nil {
 		return err
 	}
-	// Rebase invariant L18's lock order: the document rows above, then the
-	// knowledgebase rows (deleted, or their counters updated, in id order),
-	// then the fork rows: profile, inventory, document configs.
+	// The knowledgebase rows (deleted, or their counters updated, in id
+	// order), then the fork rows: profile, inventory, document configs.
 	if err := removeIDs("datasets", &entity.Knowledgebase{}, "id", data.datasetIDs); err != nil {
 		return err
 	}
@@ -838,12 +1052,29 @@ func (data *userDeletionData) deleteDatabaseRows(ctx context.Context, tx *gorm.D
 	if err := removeIDs("fork document configs", &entity.ForkDocumentConfig{}, "kb_id", data.datasetIDs); err != nil {
 		return err
 	}
-	// The visual-graph task rows come after every L18-ranked row, as in the
-	// fork dataset update (knowledgebase, profile, then the marker), so the
-	// two cannot wait on each other on a surviving dataset. The deleted
-	// datasets lose their marker (every purge above wrote one) and build row;
-	// their vg1 points went with their chunks in deleteExternalData, which
-	// deletes by kb_id.
+	// The task rows come last. A task not COMPLETED on a document outside
+	// the delete, in a dataset that survives the delete, refuses it while
+	// that document still has range-ledger rows:
+	// the earlier run's output stays in the index until the purge sweep,
+	// whose trigger is the task row. The read locks the rows (FOR SHARE), so
+	// it sees a purge or a range that landed since the transaction's
+	// snapshot.
+	ledger, err := rangeLedgerDocuments(ctx, tx, ledgerCandidates, &clause.Locking{Strength: "SHARE"})
+	if err != nil {
+		return err
+	}
+	if blocked := unpurged(ledgerCandidates, ledger); len(blocked) > 0 {
+		return data.blockedTasksError(ctx, tx, user, blocked)
+	}
+	if err := removeIDs("memory task records", &entity.Task{}, "id", memoryTaskIDs); err != nil {
+		return err
+	}
+	if err := removeIDs("document tasks", &entity.Task{}, "doc_id", data.documentIDs); err != nil {
+		return err
+	}
+	// The visual-graph rows: the deleted datasets lose their marker (every
+	// purge above wrote one) and build row; their vg1 points went with their
+	// chunks in deleteExternalData, which deletes by kb_id.
 	for start := 0; start < len(data.datasetIDs); start += 1000 {
 		if err := dao.DeleteDatasetRows(ctx, tx, data.datasetIDs[start:min(start+1000, len(data.datasetIDs))]); err != nil {
 			return fmt.Errorf("delete visual graph rows: %w", err)
