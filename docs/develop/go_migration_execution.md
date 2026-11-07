@@ -505,6 +505,32 @@ the app was stopped).
     (R57).
 - Next (R72 order): P5 run 2 (`p5/p5_run2_plan.md`; the sweep is off and the source-name fix is deployed).
 
+**P5 run 2 (2026-11-07): 51 of 55 TCM documents re-parsing at cap 0 since 15:38 UTC; 4 PDFs over the 128 MiB
+source limit not re-parsed** (operator: "All approved"; record `p5/run2/run.md`). Backups `*_20261107_pre_p5r2`
+(MySQL, config, three Qdrant snapshots with checksums equal, MinIO prefix equal). The dataset update changed exactly
+the two keys, and 55 markers were written. Four batches were refused all-or-nothing on `maxSource`
+(`forkrun/sidecar.go:33`, `canonical.py:21`): `f9478b05`, `69f1d25c`, `c804462f` and `99569ec4` (198-270 MB, all
+parsed in production). The other 51 were admitted. The four keep their 512-token index, and their markers were
+exhausted on the same limit with no row. Lab parity gap: enumerate, review and fix the limit on both sides, then
+re-parse the four. The probe and the `vgflag01` tokens are deleted.
+
+**P5 run 2, step 0 and A0 (2026-11-07)** (plan `p5/p5_run2_plan.md`; worktree `ragflow_go-deploy72`
+removed together with its branch, which equalled `ace809416`).
+- Step 0, the neighbour gap, is closed without a paid call (`p5/vg_flag_on/unit7_build_end.md`). A throwaway copy of
+  the TCM dialog used the lab chat stub with grounding off. Its turn's `fork answer turn` line admitted `vision_query` 2
+  and `vision_neighbours` 2. The dialog and its conversation are deleted.
+- `vg1` P5 baseline at 12:57 UTC: 338,166 (relation 267,534, entity 70,632), unchanged since the build ended.
+- A0 preflight: 0 active ingestion tasks and 0 `artifact_enrichment` task rows. Enrichment rows are `task` rows with
+  that `task_type` (`forkrun/enrichment.go:28`); no table of that name exists.
+- Retrieval baseline `p5/baseline/pre_r2/` (12:59-13:03 UTC): 13/13 code 0, 30 chunks each. Against run 1's `pre`
+  (11-05) the top 30 overlap 22-30 of 30 per question, and none keeps the same order. Between the two runs came the
+  VG rebuild, the RC-119 data repair and the r72 deploy. The P5 comparisons use `pre_r2`.
+- Admission probe re-run on the deployed source-name fix: throwaway `a3f83fef…` in TCM's tenant. Its profile is
+  TCM's current one with only `chunk_token_num` 0 and the VLM `2c389cc2…` changed, plus the GraphRAG/RAPTOR
+  defaults that the create path fills in. Like the first probe, the create path stored `children_delimiter "\n"` from
+  the stale `parent_child` it was sent, and the PUT of TCM's OFF triple replaced it. The Zhou copy `75fef792…` (4,563,432 B, renamed by
+  SQL to `1d68adfb…`'s WebDAV path) was admitted at 12:58:43 (code 0) and COMPLETED at 15:27:30 (7,754 chunks).
+
 **Artifact enrichment acceptance A1 run 2026-11-02, all checks passed but one** (`audits/vision_critical_path_20261018/artifact_enrichment/
 acceptance/acceptance.md`, script and evidence beside it; throwaway datasets and token deleted). Docling, chunk size 0,
 explicit OCR language, 24-page TCM PDF excerpt + one TCM EPUB: rows, stamps, 34 groups with 108 members exactly as

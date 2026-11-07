@@ -45,7 +45,8 @@
   - Claim met: given the same per-document input, the build reproduces the structural edges exactly. The count deltas
     come from the lab's older vision input (pre-change captions), not from the build.
 - **No late write after `verify 0`:** recorded gap (r1 F4). A success run never reaches the wipe; nothing new here.
-- **Retrieval smoke: HTTP 200 PASS; VG neighbour expansion NOT OBSERVED (gap).**
+- **Retrieval smoke: HTTP 200 PASS. VG neighbour expansion was not observable from `/retrieval`; a chat turn showed
+  it on 11-07 (closed below).**
   - `POST /api/v1/retrieval` on TCM: "What are the functions of Huang Qin?" gave 200, code 0, 30 chunks in 7.3 s.
     "photo of dried Huang Qin root slices" gave 200, code 0, 30 chunks (25 image, 5 caption) in 3.6 s.
   - TCM's lab profile has `visual_graph_neighbor_k: 2`.
@@ -57,6 +58,22 @@
     gap: expansion is not observable from `/retrieval` on this build. A chat turn (admitted counters) would show it.
   - The rebuilt graph does hold nodes for the hits. 28 of the first query's 30 hits are `txt:` nodes, with 126 edges
     touching them (production: 16 nodes).
+  - **Closed 2026-11-07 12:54 UTC (P5 run 2 step 0), on binary `13059044`, without a paid call.** A throwaway dialog
+    `b5step0tcmstub…01` was a row copy of the TCM dialog `7e44d1a3…`, changed only in `id`, `name`, `llm_id` and
+    `tenant_llm_id` (the lab chat stub). Its `llm_setting` had `vision_grounding_enabled` false and the stub as
+    `vision_grounding_id`, because the TCM dialog grounds with the OpenRouter qwen3-vl model. The question was
+    `stomach_meridian_chart` from `../baseline/questions.jsonl`, sent with `stream: false`. The response was HTTP 200
+    after 138 s. Retrieval completed (reference total 177). The answer step ended with the stub's `no active run`
+    error, which is expected because no stub run was armed. The api's `fork answer turn` line had outcome `final`, 0
+    refusals and admitted `vision_query` 2 and **`vision_neighbours` 2**. Those two are the by-id neighbour fetches
+    of `_visual_graph_expand` (`vendor/rag/nlp/search.py:779`), which run only when `visually_similar` relations
+    produce an expansion. The api log had 0 `byte drift|traceback|panic`. The dialog and its conversation were then
+    deleted (0 rows remaining).
+    - Caveat: the gateway also counts the answer path's group hydration under `vision_neighbours`
+      (`internal/forkquery/gateway.go:229-231`). Before P5, TCM has no element groups, so this count is VG. After P5
+      the same counter mixes the two.
+    - Not shown: how many fetched neighbours survived the dedup and navigation filters and were appended. The answer
+      worker's `visual_graph: appended` info line does not reach the api log.
 - **Log scan: PASS.** `docker logs --since 2026-11-06T17:25:00Z` of the ingestor (kept since its 17:01 start) and the
   api: 0 `byte drift|traceback|panic`; `ingestor_capture.txt` 0. One `error` line each, both on dataset `33695765…`
   at 17:37 on 11-06: the ingestor's "range 0-12: canonical: canonical transport: invalid request" (the Go

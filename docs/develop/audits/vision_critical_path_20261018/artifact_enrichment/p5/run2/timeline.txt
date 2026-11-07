@@ -1,0 +1,27 @@
+2026-11-07T15:29:50Z stop ingestor
+ragflow-go-app-ingestor-1
+active=0 enrich_rows=0
+config md5 0103b9d10a79ce397feed1069d9e1d8b
+2026-11-07T15:29:51Z mysql dump rc=0 tail: -- Dump completed on 2026-11-07 15:29:51
+ragflow_doc_meta_18ae692a25c011f0b40b0242ac140007 snapshot ragflow_doc_meta_18ae692a25c011f0b40b0242ac140007-279112450581438-2026-11-07-15-29-51.snapshot
+  server 1140224 cdd67624f7ef12cd73b4e5a7447d53191fa9a82bc89cadac67bf396db81ae494 local 1140224 cdd67624f7ef12cd73b4e5a7447d53191fa9a82bc89cadac67bf396db81ae494
+ragflow_18ae692a25c011f0b40b0242ac140007 snapshot ragflow_18ae692a25c011f0b40b0242ac140007-279112450581438-2026-11-07-15-29-51.snapshot
+  server 4729466368 9cd58eb3765e1bc5f6608849f8af8593fed231b47c74655860bbdd2053e6c5bd local 4729466368 9cd58eb3765e1bc5f6608849f8af8593fed231b47c74655860bbdd2053e6c5bd
+ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision snapshot ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision-279112450581438-2026-11-07-15-30-19.snapshot
+  server 10532975104 ca5066900bc789225de5484e5f99125e3bf97742d6288f0008bcac30daa8b5b0 local 10532975104 ca5066900bc789225de5484e5f99125e3bf97742d6288f0008bcac30daa8b5b0
+src 75290 files 7640587656 B; dst 75290 files 7640587656 B
+2026-11-07T15:32:19Z backups done; ingestor left stopped
+2026-11-07T15:32:40Z dataset update
+2026-11-07T15:33:04Z b1 1 docs s {"code":0,"data":true,"message":"success"}
+2026-11-07T15:33:15Z b2 2 docs 3313ms {"code":0,"data":true,"message":"success"}
+2026-11-07T15:33:54Z r0 10 docs 38268ms {"code":0,"data":true,"message":"success"}
+2026-11-07T15:34:25Z r1 10 docs 31459ms {"code":0,"data":true,"message":"success"}
+2026-11-07T15:34:25Z r2 10 docs 96ms {"code":102,"message":"document 69f1d25c7e0911f1acc2755379fdd7ca: fork profile: the source object's 270257515 bytes are outside 1-134217728"}
+2026-11-07T15:34:50Z r2b 9 docs 13849ms {"code":0,"data":true,"message":"success"}
+2026-11-07T15:34:50Z r3 10 docs 101ms {"code":102,"message":"document 99569ec47e0911f1acc2755379fdd7ca: fork profile: the source object's 198069993 bytes are outside 1-134217728"}
+2026-11-07T15:34:50Z r4 10 docs 104ms {"code":102,"message":"document c804462fa9da19bbc863ab4f3c847288: fork profile: the source object's 227171922 bytes are outside 1-134217728"}
+2026-11-07T15:34:51Z r5 2 docs 70ms {"code":102,"message":"document f9478b05a1cf759d821e6dc2856ab2d4: fork profile: the source object's 270257515 bytes are outside 1-134217728"}
+2026-11-07T15:37:32Z r3b 9 docs 144283ms {"code":0,"data":true,"message":"success"}
+2026-11-07T15:38:04Z r4b 9 docs 31548ms {"code":0,"data":true,"message":"success"}
+2026-11-07T15:38:07Z r5b 1 docs 3051ms {"code":0,"data":true,"message":"success"}
+2026-11-07T15:38:18Z start ingestor

@@ -118,6 +118,21 @@ facts" and "Recorded gaps" still apply.
   TCM, which detaches today's graph; one VG build runs at the end with the sweep turned on. Then the late-write fix,
   then WP1's DocEngine caller enumeration.
 
+## Status 2026-11-07 ~15:45 UTC: P5 run 2 re-parse running (record `artifact_enrichment/p5/run2/run.md`)
+- Operator: "All approved". That covers P5 through step 5 (calls and tokens) and the deletion of the `vgflag01`
+  tokens, which is done.
+- Step 0 is closed without a paid call: a stub copy of the dialog with grounding off showed `vision_neighbours` 2.
+- A0 is done: `vg1` baseline 338,166, `baseline/pre_r2`, the WebDAV probe COMPLETED and deleted, backups
+  `*_20261107_pre_p5r2`.
+- 51 of 55 TCM documents were admitted and are parsing since 15:38 (stub, cap 0, sweep off). A background watcher in
+  this session logs to the scratchpad. It does not survive the session, so check
+  `select status,count(*) from ingestion_task where dataset_id='415b04a6…' and create_date>='2026-11-07 15:30' group by status`.
+- **Open: 4 TCM PDFs over the 128 MiB `maxSource`** (`forkrun/sidecar.go:33`, `canonical.py:21`) were refused at
+  admission and keep their 512-token index. Fix the limit on both sides of the seam (enumerate the bounds, review,
+  then implement), then re-parse the four, before the post-P5 VG build if possible.
+- Next, after the parse: A3 per the base plan step 4, then smoke and the comparison against `pre_r2`, then sweep on
+  and one build, then the second comparison. Per-document FAILED parses get OCR-language fixes.
+
 ## Added after the switch point (2026-11-07)
 - **Prod session:** RC-120/RC-121 are fixed in the fork (ragflow_p1 `1904b91e6`, invariant 232), not deployed; the
   deploy is operator-gated. Register commit `3b2764f18`.
