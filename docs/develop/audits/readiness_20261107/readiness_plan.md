@@ -197,9 +197,12 @@ the operator caps (Fable 1/7 per day, weekly limits) roughly halve that or worse
 
 Add the serial wall clock on top: P5 about 35 h, a VG build about 16 h, and the operator browser pass.
 
-**The real unknown is now the re-ingest, not code.** The fresh deployment has to re-parse 11,229 documents (9,418
-PDF). At the measured Docling rate (about 10-13 s/page CPU, 2 workers) plus about 9 s/page vision on GPU, this can
-take weeks of background CPU. It overlaps WP14 but can set the end date. One read-only page-count query on production
-sizes it; that is the next step, before trusting any date above.
+**Re-ingest, measured** (one read-only production SELECT, 2026-11-07, parse tasks by document suffix):
+- Of 9,451 PDFs (306 GB), only 116 have ever been parsed: 32,463 pages. The rest are uploaded or synced and never
+  parsed. All documents together hold 142,344 chunks.
+- What production actually has indexed is therefore about 32k PDF pages, the EPUBs and the images.
+- At about 10-13 s/page Docling CPU (2 workers), with about 9 s/page vision on GPU overlapping, re-ingest is about
+  3-5 days of background wall clock. It runs in parallel with WP14, so it does not set the end date.
+- Unparsed files need storage or connector re-sync only.
 
 The §4 figures (2027-02-24 / 04-21 / 08-09) are withdrawn.
