@@ -14,6 +14,30 @@ func identifier(s string, l Limits) bool {
 		!strings.ContainsAny(s, "\x00\r\n")
 }
 
+// maxSourceNameBytes is the sidecar's source-name bound in UTF-8 bytes.
+const maxSourceNameBytes = 255
+
+// sourceName is the sidecar's check_source_name (vision_sidecar/canonical.py):
+// 1-255 UTF-8 bytes, no `\`, NUL or control character; `/` separates folder
+// segments, none of which is empty, `.` or `..`. The shared cases are
+// vision_sidecar/testdata/source_name_cases.json.
+func sourceName(s string) bool {
+	if s == "" || len(s) > maxSourceNameBytes || strings.Contains(s, `\`) {
+		return false
+	}
+	for _, c := range s {
+		if c < 32 {
+			return false
+		}
+	}
+	for _, part := range strings.Split(s, "/") {
+		if part == "" || part == "." || part == ".." {
+			return false
+		}
+	}
+	return true
+}
+
 func digest(s string) bool {
 	if len(s) != 64 || strings.ToLower(s) != s {
 		return false
@@ -110,8 +134,7 @@ func ValidateRequest(data []byte, expected Expected, limits Limits) (*Request, e
 		r.RequestID != expected.RequestID || r.Scope != expected.Scope || r.Source.SHA256 != expected.SourceSHA256 {
 		return nil, ErrRequest
 	}
-	if !identifier(r.Source.Name, limits) || r.Source.Name == "." || r.Source.Name == ".." ||
-		strings.ContainsAny(r.Source.Name, "/\\") {
+	if !sourceName(r.Source.Name) {
 		return nil, ErrRequest
 	}
 	sourceBytes, err := binary(r.Source.BytesB64, r.Source.SHA256, limits.MaxSourceBytes)
