@@ -96,8 +96,18 @@ facts" and "Recorded gaps" still apply.
 - TCM VG build `success` at 10:55:55. §4 accepted with two recorded gaps: no late-write proof (r1 F4), and neighbour
   expansion not observable from `/retrieval`. Evidence: `artifact_enrichment/p5/vg_flag_on/unit7_build_end.md`.
   - `vg1` 338,166 is explained by the lab's 10-11 vision input (caption units that production has since dropped).
-  - Throwaway deleted, 0 `vg1`. Monitor stopped. The `vgflag01` tokens are still present (TCM tenant +
-    ingest-check), kept for smokes; delete them once they are no longer needed.
+  - Throwaway deleted, 0 `vg1`. Monitor stopped. The `vgflag01` tokens (TCM tenant + ingest-check) are still present.
+    Their deletion is pending the operator's OK (only the dataset delete was approved).
+  - **P5 step 0, before `baseline/pre_r2`:** close the neighbour gap while today's graph exists (P5's re-parse
+    detaches it for about 16 h). One TCM chat turn (dialog `7e44d1a33d9411f1b9f73b0066ccd637`, figure-oriented
+    question, `stream: false`), then `docker logs --since <t0> ragflow-go-app-api-1 | grep admitted`.
+    `vision_neighbours > 0` closes the gap. If the key is absent while VisualGraph is on and vision candidates were
+    present, the smoke clause FAILS. The dialog answers with OpenRouter qwen3-vl (`fork_sidecar.chat_model: stub`
+    covers only TOC extraction, `fork_sidecar_config.go:22`), so this is one paid public call and needs the
+    operator's OK.
+  - **Post-P5 `vg1` comparison:** start from per-document `_vision` counts, lab against production (the cross-tab in
+    `unit7_build_end.md`). Whether a fresh lab parse reproduces production's caption removal is unknown, because the
+    mechanism (code or data repair) was not traced.
 - Five branches merged (`ace809416`) and deployed. Binary `13059044`; the sweep is off (config md5 `0103b9d1…`).
   Smoke 3/3, log scan 0.
 - RC-119 lab data repair done (TCM, 1 row).

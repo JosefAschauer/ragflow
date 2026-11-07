@@ -33,8 +33,11 @@
     (1,242 `txt` nodes).
   - The same pattern holds on the other large-delta documents (lab caption points / production caption points):
     `f177f224` 125/42, `16c0ee6c` 248/156, `d1364529` 181/134, `a55fc4cc` 71/0, `98f51b90` 53/33, `db153a21` 111/88.
-    Production ran `artifact_enrichment` on all of them on 10-09..10-11, and the lab ran none. Which production step
-    removed the caption units after the export was not traced. The comparison does not depend on it.
+    Production's `artifact_enrichment` runs on these documents (10-09..10-11) predate the export (production TCM idle
+    since 04:00 UTC on 10-11; lab import 08:50). So the lab holds the post-enrichment state, and enrichment is not
+    the difference. The caption units disappeared from production after the export: `c804462f`'s row was updated
+    on 10-16 with no task row after 10-10. Which production step removed them (code or data repair) was not traced.
+    The comparison does not depend on it.
   - The 15 documents with equal vision counts: entities equal on 12 and ±1 on 3. Relations differ by −0.5 % to +2 %.
     On `1ea7cf83` and `81f98549`, `adjacent` edges are identical (11,104 and 248). Every difference is a kNN similarity
     edge (`visually_similar`, `textually_similar`, `cross_modal_similar`), cross-document edges included. Those depend
