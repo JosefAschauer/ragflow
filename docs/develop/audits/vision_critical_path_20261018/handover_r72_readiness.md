@@ -130,6 +130,13 @@ facts" and "Recorded gaps" still apply.
 - **Open: 4 TCM PDFs over the 128 MiB `maxSource`** (`forkrun/sidecar.go:33`, `canonical.py:21`) were refused at
   admission and keep their 512-token index. Fix the limit on both sides of the seam (enumerate the bounds, review,
   then implement), then re-parse the four, before the post-P5 VG build if possible.
+  - Cause (read-only, 18:55 UTC): production runs with `MAX_CONTENT_LENGTH=1000000000` in `ragflow_test`
+    (`settings.py:556` reads it); the lab copied the code default (128 MiB). Fix: one setting at production's value
+    on both sides, with the derived caps (`maxRequest`, `maxIndexRequest`, `MAX_INPUT`, `INDEX_MAX_INPUT`, the Docling
+    FSIZE bound, the Go/Python equality pin) and one peak-memory measurement on the 270 MB PDF (ingestor 12 GiB,
+    2 workers). Not unbounded.
+  - Operator, 2026-11-07: do it **after** the 51-document parse (the sidecar is live-mounted and the Go side needs an
+    ingestor recreate). Progress at 18:50: 2 COMPLETED, 0 FAILED, 49 active.
 - Next, after the parse: A3 per the base plan step 4, then smoke and the comparison against `pre_r2`, then sweep on
   and one build, then the second comparison. Per-document FAILED parses get OCR-language fixes.
 
