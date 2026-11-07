@@ -2558,12 +2558,20 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - (c) SUSPECTED: the reset decision uses the planning snapshot (`forksettings/document.go:547`,
     `parser_config.go:390`). A no-reset PATCH B can write its OCR override after A's reset was admitted and the parse
     read A's value.
-  - Prod: the same request shapes exist in `document_api.py` (no lease concept; RC-122's unlocked reads apply), not
-    confirmed.
+  - Prod (prod session, code reading at `dc0f8ec53`): all three present.
+    - (a) The PATCH's metadata write holds `document_metadata_lock` (`document_api.py:362`), but
+      `delete_document_metadata` (`doc_metadata_service.py:696`) takes no lock, so the lock only serializes writers.
+    - (b) `update_document_name_only` (`document_api_service.py:54-90`) writes the row, the File row and doc-store
+      `docnm_kwd`/`title_tks` with no lock and no run check.
+    - (c) The config-only PATCH's triggers come from its unlocked read (`:318, :338-343`), and it writes at `:377`
+      without a lock.
+  - Broader, intent unverified: even run one after the other, every reset or `delete: true` re-parse deletes the user's
+    `meta_fields` by design (doc-meta delete in the reset and in `_delete_document_indexes_for_reparse`). Check
+    upstream intent before treating that as a defect.
   - **Solution direction:** every document PATCH that writes meta_fields, name or parser config takes the document's
     run lease (lab), or a row lock that the reset and the parse start also take (prod). Pin: concurrent meta-only and
     resetting PATCHes keep both effects.
-  - **Production status:** open (lab finding; prod not yet checked).
+  - **Production status:** open; confirmed by the prod session by code reading. Not covered by the RC-120 OK.
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
