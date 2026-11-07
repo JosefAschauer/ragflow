@@ -488,7 +488,22 @@ the app was stopped).
 - Log scan since the recreate: 0 byte drift, traceback or panic lines, and 0 error lines in api, ingestor and admin.
 - RC-119 lab data repair done right after the deploy (register RC-119): 1 row (TCM) set to the OFF triple; the
   re-run inventory returns 0, and 0 of 55 TCM document snapshots carry `cd "\n"`.
-- Next (R72 order): the unrun MySQL integration pins (P5 and the gap-deadlock pin), then P5 run 2.
+- MySQL integration pins run on the merge tip (2026-11-07). They ran against a throwaway MySQL at the lab image digest
+  (8.4.5, REPEATABLE-READ, the same as the lab) on an internal network, using the R57 recipe and the integration tier
+  for `./internal/admin/...` and `./internal/service/document/...` with `-run MySQL`. The lab MySQL was not used, and
+  the server and network are removed.
+  - All five pass: P5 `TestRunCreationRacingUserDeleteDoesNotDeadlockOnMySQL`,
+    `TestConcurrentUserDeletesRetryAGapDeadlockOnMySQL`, `TestLockDeletedTasksLocksOnMySQL`,
+    `TestForkApplyRacingUploadAndPatchDoesNotDeadlockOnMySQL` and `TestUploadRacingDatasetDeleteDoesNotDeadlockOnMySQL`.
+    `-count=5` gives 25/25.
+  - Mutants, overlaid read-only, each killed with a real InnoDB 1213:
+    - `lockDeletedTasks` moved before the document delete (the old task-first order): P5 fails ("ensure run
+      identity … Error 1213").
+    - `isLockConflict` returning false (no retry): the gap-deadlock pin fails 3/3 ("mark visual graph due: Error
+      1213").
+  - `internal/deepdoc/native` fails offline under `--test-integration` (testdata fetch). This is known and unrelated
+    (R57).
+- Next (R72 order): P5 run 2 (`p5/p5_run2_plan.md`; the sweep is off and the source-name fix is deployed).
 
 **Artifact enrichment acceptance A1 run 2026-11-02, all checks passed but one** (`audits/vision_critical_path_20261018/artifact_enrichment/
 acceptance/acceptance.md`, script and evidence beside it; throwaway datasets and token deleted). Docling, chunk size 0,
