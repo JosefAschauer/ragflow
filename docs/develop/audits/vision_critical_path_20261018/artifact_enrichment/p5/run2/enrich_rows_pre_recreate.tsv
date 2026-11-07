@@ -1,0 +1,7 @@
+doc	progress	retry_count	msg
+4dcff8ae	1	0	Artifact enrichment: 0 chunks (0 unplaced — no reading-order ordinals), 0 groups (0 VLM-formed), 0 vision + 0 ordinary GROUP points; 0 stale GROUP points GC'd (
+0285b39d	1	0	Artifact enrichment: 1404 chunks (0 unplaced — no reading-order ordinals), 167 groups (0 VLM-formed), 8 vision + 159 ordinary GROUP points; 0 stale GROUP points
+1c50b25c	-1	0	lane: capped (calls 0, reused 0, errors 0, candidates 10, cap 0)
+f177f224	-1	2	setup: enrich: the document has 2997 inventoried objects, over the sidecar request's bound of 2048
+1d68adfb	-1	2	setup: enrich: the document has 8047 inventoried objects, over the sidecar request's bound of 2048
+116af3f5	1	0	Artifact enrichment: 0 chunks (0 unplaced — no reading-order ordinals), 0 groups (0 VLM-formed), 0 vision + 0 ordinary GROUP points; 0 stale GROUP points GC'd (

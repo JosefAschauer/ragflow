@@ -58,6 +58,26 @@ also covers step 5's calls and tokens and the deletion of the `vgflag01` tokens)
   property. It needs its own enumeration, review and fix (the limit sits on both sides of the seam), followed by a
   re-parse of the four.
 
+## Stop, ingestor recreate and re-admission (2026-11-07 22:05-22:15 UTC)
+
+- Two documents failed with `runtime_failure:RuntimeError:threading` while the ingestor was at its cgroup
+  `pids.max` 512: `16c0ee6c` (range 120-132, 19:52, `pids.events` 100) and `0870d1fe` (range 588-600, 22:05,
+  `pids.events` 123). Operator rule (2026-11-07): after a second such failure, stop the parse, deploy the fix, and
+  re-admit the rest including the failed ones.
+- Stop API on the 43 active documents (`stop_response.json`): 42 at once. One task moved SCHEDULED → RUNNING between
+  the read and the write ("status conflict"); a second call stopped it (`stop_response_2.json`). 0 active at 22:06:52:
+  6 COMPLETED, 2 FAILED, 43 STOPPED.
+- With the workers free, the 6 completed documents' enrichment rows ran at cap 0 (`enrich_rows_pre_recreate.tsv`):
+  `4dcff8ae` and `116af3f5` done with 0 groups, `0285b39d` done with 167 groups (0 VLM-formed), `1c50b25c` `lane:
+  capped` (A3's work). **`f177f224` (2,997) and `1d68adfb` (8,047) are refused: "inventoried objects, over the sidecar
+  request's bound of 2048"** (`MaxObjects` in `forkrun/sidecar.go` `SidecarLimits`, `MAX_OBJECTS` in `canonical.py`).
+  That is a third lab bound to enumerate with `maxSource` and the pids limit.
+- 22:14:22: ingestor recreated with `pids_limit: 4096` (`4a3e80608`, reviewed sol SHIP): `pids.max` 4096,
+  `pids.events` 0, 2 workers started, log scan 0.
+- Re-admission (`readmit/`, `run: 1, delete: true`): the 2 FAILED (22:14:52) and the 43 STOPPED (22:15:02-03), all
+  code 0. 45 new tasks: 2 RUNNING, 43 SCHEDULED. The calls took 0-1 s, because these documents' old index had been
+  purged at their first admission. The 6 COMPLETED documents stay; the 4 over `maxSource` stay out.
+
 ## Next
 
 - The re-parse runs (about 30-35 h at 2 workers). The watcher stops on the first FAILED document, which then gets a

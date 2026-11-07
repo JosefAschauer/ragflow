@@ -25,3 +25,14 @@ src 75290 files 7640587656 B; dst 75290 files 7640587656 B
 2026-11-07T15:38:04Z r4b 9 docs 31548ms {"code":0,"data":true,"message":"success"}
 2026-11-07T15:38:07Z r5b 1 docs 3051ms {"code":0,"data":true,"message":"success"}
 2026-11-07T15:38:18Z start ingestor
+2026-11-07T22:06:32Z second threading failure 0870d1fe range 588-600 (pids_max_events 123); operator rule: stop, recreate ingestor with pids 4096, re-admit
+2026-11-07T22:06:32Z stop API on 43 active docs
+2026-11-07T22:06:57Z all stopped: 0 active
+2026-11-07T22:14:21Z recreate ingestor (pids_limit 4096, 4a3e80608)
+2026-11-07T22:14:52Z readmit m00 (2 docs, 0 s): {"code":0,"data":true,"message":"success"}
+2026-11-07T22:15:02Z readmit s00 (8 docs, 0 s): {"code":0,"data":true,"message":"success"}
+2026-11-07T22:15:02Z readmit s01 (8 docs, 0 s): {"code":0,"data":true,"message":"success"}
+2026-11-07T22:15:03Z readmit s02 (8 docs, 1 s): {"code":0,"data":true,"message":"success"}
+2026-11-07T22:15:03Z readmit s03 (8 docs, 0 s): {"code":0,"data":true,"message":"success"}
+2026-11-07T22:15:03Z readmit s04 (8 docs, 0 s): {"code":0,"data":true,"message":"success"}
+2026-11-07T22:15:03Z readmit s05 (3 docs, 0 s): {"code":0,"data":true,"message":"success"}

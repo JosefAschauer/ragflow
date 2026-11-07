@@ -1,0 +1,1 @@
+{"code":0,"data":{"errors":["failed to stop ingestion task 2e37945032a74a8383aca97c9558e686: task 2e37945032a74a8383aca97c9558e686 status conflict: expected CREATED/SCHEDULED -\u003e STOPPED, actual current RUNNING"],"success_count":42},"message":"success"}

@@ -157,8 +157,12 @@ facts" and "Recorded gaps" still apply.
     enumerate the bounds with the `maxSource` fix), then re-parse `16c0ee6c` and any other doc that fails the same way.
   - Second gap: `failure_code` (`canonical.py:408`) keeps only class and module; the stdout failure document's text
     (`visioncanonical/caller.go:106-178`) does not reach the task log, so the exact message was not observable.
-  - The watcher now logs failures without stopping, plus `pids_max_events` (`p5_watch2.sh` in this session's
-    scratchpad).
+  - **Superseded 22:15 UTC:** a second doc (`0870d1fe`) failed the same way, so by the operator's rule the parse was
+    stopped, the ingestor recreated with `pids_limit: 4096` (`4a3e80608`), and 45 documents re-admitted (both failed
+    ones included). Details: `artifact_enrichment/p5/run2/run.md`. The run window for status queries now starts at
+    `create_date >= '2026-11-07 22:14'`; the 6 earlier COMPLETED keep their 15:30 tasks.
+  - New bound: enrichment refuses `f177f224` (2,997 objects) and `1d68adfb` (8,047) over `MaxObjects` 2048. Enumerate
+    it together with `maxSource` before A3.
 - Next, after the parse: A3 per the base plan step 4, then smoke and the comparison against `pre_r2`, then sweep on
   and one build, then the second comparison. Per-document FAILED parses get OCR-language fixes.
 
