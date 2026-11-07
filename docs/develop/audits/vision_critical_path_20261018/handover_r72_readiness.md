@@ -91,3 +91,10 @@ facts" and "Recorded gaps" still apply.
    before any design.
 3. In parallel, start the WPs with no dependency on WP1. Small first wins: the rf-chat route alias and session
    `user_id` (A4), the cross-language chat lift (6 production dialogs use it), and the vendored-test bundle (WP8).
+
+## Added after the switch point (2026-11-07)
+- **Prod session:** RC-120/RC-121 are fixed in the fork (ragflow_p1 `1904b91e6`, invariant 232), not deployed; the
+  deploy is operator-gated. Register commit `3b2764f18`.
+- **Open:** the RC-120 §5.4 repair selector over-matches. 3,598 candidates, none with task rows, from bulk resets on
+  2026-10-08/09/16. Tighten it before any repair, for example by requiring vision points or a prior parse log row. Any
+  repair needs an operator-approved list.
