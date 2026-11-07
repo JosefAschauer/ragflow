@@ -335,7 +335,7 @@ func TestForkResetWithoutItsCheckChangesNothing(t *testing.T) {
 func TestForkResetFollowsTheL18LockOrder(t *testing.T) {
 	f := forkPatchFixture(t, `{"chunk_token_num":7}`)
 	locks := locktest.Record(t, dao.DB)
-	if err := f.svc.resetForkDocument(t.Context(), "doc-1", "kb-1", nil, nil); err != nil {
+	if err := f.svc.resetForkDocument(t.Context(), "doc-1", "kb-1"); err != nil {
 		t.Fatal(err)
 	}
 	locks.AssertSequence(t, "document", "knowledgebase")

@@ -183,3 +183,84 @@ func TestForkPatchRenameFollowsTheReset(t *testing.T) {
 		t.Fatalf("row = %s; want the override stored", got)
 	}
 }
+
+// TestForkPatchMethodSwitchFailingAfterTheResetIsReplanned pins the reset's
+// parser written last (commitReset): a method switch with a parser_config
+// whose config write fails after a completed reset leaves the document reset
+// with its old parser, so the same PATCH retried plans the reset again (the
+// run lease, the admission, the purge) and ends with the new parser and
+// config.
+func TestForkPatchMethodSwitchFailingAfterTheResetIsReplanned(t *testing.T) {
+	const body = `{"chunk_method":"book","parser_config":{"chunk_token_num":9}}`
+	f := forkPatchFixture(t, `{"chunk_token_num":7}`)
+	injected := errors.New("injected fork_document_config write failure")
+	failed := false
+	f.hook("update", func(tx *gorm.DB) {
+		if !failed && tx.Statement.Table == "fork_document_config" {
+			failed = true
+			_ = tx.AddError(injected)
+		}
+	})
+
+	_, err := f.forkPatch(body)
+	if r := forkRouteError(t, err); r.Code != common.CodeDataError || !strings.Contains(r.Message, injected.Error()) {
+		t.Fatalf("answer = %+v; want 102 carrying the write failure", r)
+	}
+	if doc := f.docRow(); doc.ParserID != "general" || doc.ChunkNum != 0 || doc.Progress != 0 || len(f.taskRows()) != 0 {
+		t.Fatalf("document %+v, tasks %v; want it reset with its old parser", doc, f.taskRows())
+	}
+	if got := f.forkRow(); got != `{"chunk_token_num":7}` {
+		t.Fatalf("row = %s; want it unchanged", got)
+	}
+
+	if _, err := f.forkPatch(body); err != nil {
+		t.Fatalf("retry = %v; want the reset, the write and the switch", err)
+	}
+	if got := f.log.String(); got != "lease doc-1, admit doc-1, purge doc-1, release doc-1, lease doc-1, admit doc-1, purge doc-1, release doc-1" {
+		t.Fatalf("order = %s; want the retry to plan the reset under the lease again", got)
+	}
+	if doc := f.docRow(); doc.ParserID != "book" || doc.PipelineID == nil || *doc.PipelineID != "" {
+		t.Fatalf("document parser %s pipeline %v; want book and no pipeline", doc.ParserID, doc.PipelineID)
+	}
+	if got := f.forkRow(); got != `{"chunk_token_num":9}` {
+		t.Fatalf("row = %s; want the requested config", got)
+	}
+}
+
+// startingMetaEngine is the metadata fake that runs onWrite as a metadata
+// record is written.
+type startingMetaEngine struct {
+	*metadataDocEngine
+	onWrite func()
+}
+
+func (m *startingMetaEngine) UpdateMetadata(ctx context.Context, docID, datasetID string, metaFields map[string]interface{}, tenantID string) error {
+	m.onWrite()
+	return m.metadataDocEngine.UpdateMetadata(ctx, docID, datasetID, metaFields, tenantID)
+}
+
+func (m *startingMetaEngine) InsertMetadata(ctx context.Context, metadata []map[string]interface{}, tenantID string) ([]string, error) {
+	m.onWrite()
+	return m.metadataDocEngine.InsertMetadata(ctx, metadata, tenantID)
+}
+
+// TestForkPatchRefusesTheParserWriteOnAStartedRun pins commitReset's check: a
+// run that starts after the reset (here a RUNNING task appearing while the
+// PATCH writes meta_fields: a lost lease, or a writer bypassing it) fails the
+// PATCH before the new parser is written, so a retry plans the reset again.
+func TestForkPatchRefusesTheParserWriteOnAStartedRun(t *testing.T) {
+	f := forkPatchFixture(t, `{"chunk_token_num":7}`)
+	engine := &startingMetaEngine{metadataDocEngine: newMetadataDocEngine(nil, map[string]string{"doc-1": "kb-1"})}
+	engine.onWrite = func() {
+		insertTestIngestionTaskWithStatus(t, "it-started", "tenant-1", "doc-1", "kb-1", common.RUNNING)
+	}
+	f.svc.docEngine = engine
+	f.svc.metadataSvc = service.NewMetadataServiceForTest(dao.NewKnowledgebaseDAO(), engine)
+	_, err := f.forkPatch(`{"chunk_method":"book","meta_fields":{"a":"b"}}`)
+	if r := forkRouteError(t, err); r.Code != common.CodeDataError || !strings.Contains(r.Message, "a parse started during the reset") {
+		t.Fatalf("answer = %+v; want the started run refused", r)
+	}
+	if doc := f.docRow(); doc.ParserID != "general" {
+		t.Fatalf("parser = %s; want the old one kept", doc.ParserID)
+	}
+}
