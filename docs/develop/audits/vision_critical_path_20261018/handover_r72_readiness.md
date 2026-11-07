@@ -147,6 +147,18 @@ facts" and "Recorded gaps" still apply.
   Unmeasured: how many sidecar calls one range makes, and the per-stage split. Next, after the parse: a one-page
   measurement design (per-call startup vs work, calls per range), review, then the fix (likely long-lived canonical
   workers, as the API's fork pools already are). No config change during the parse (it needs an ingestor restart).
+- **FAILED 19:52 UTC: `16c0ee6c` (Wang, Micro-Acupuncture, 24.8 MB), range 120-132,
+  `runtime_failure:RuntimeError:threading`.** Probable cause (the exception message is not carried; see below): the
+  ingestor container's cgroup `pids.max` 512 (`docker/compose.go-app.yml:23`) was hit: `pids.events` read `max 100`.
+  CPython raises `RuntimeError` from module `threading` when a thread cannot start. The vendored `thread_pool_exec`
+  (`vendor/common/misc_utils.py:256`) builds a one-thread executor per call (206 call sites), so two concurrent
+  sidecars can burst past 512 threads. Production `ragflow_test` has no pids limit. Ranges 0-120 stay indexed.
+  - Decision (BP): no ingestor recreate mid-parse. After the parse: raise the ingestor `pids_limit` (lab compose;
+    enumerate the bounds with the `maxSource` fix), then re-parse `16c0ee6c` and any other doc that fails the same way.
+  - Second gap: `failure_code` (`canonical.py:408`) keeps only class and module; the stdout failure document's text
+    (`visioncanonical/caller.go:106-178`) does not reach the task log, so the exact message was not observable.
+  - The watcher now logs failures without stopping, plus `pids_max_events` (`p5_watch2.sh` in this session's
+    scratchpad).
 - Next, after the parse: A3 per the base plan step 4, then smoke and the comparison against `pre_r2`, then sweep on
   and one build, then the second comparison. Per-document FAILED parses get OCR-language fixes.
 
