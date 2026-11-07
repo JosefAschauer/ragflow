@@ -239,10 +239,19 @@ func TestConcurrentUserDeletesRetryAGapDeadlockOnMySQL(t *testing.T) {
 		}
 	}
 
+	// The gap deadlock needs gap locks, which REPEATABLE READ takes and READ
+	// COMMITTED does not.
+	var isolation string
+	if err := db.Raw("SELECT @@transaction_isolation").Scan(&isolation).Error; err != nil || isolation != "REPEATABLE-READ" {
+		t.Fatalf("transaction_isolation = %q, %v; this pin needs REPEATABLE-READ", isolation, err)
+	}
+
 	// The barrier: each delete's first range-ledger read waits until both
-	// have read (bounded).
+	// have read (bounded; a timeout fails the pin, since the reads must
+	// overlap).
 	var mu sync.Mutex
 	arrived, both := 0, make(chan struct{})
+	barrierTimedOut := false
 	paused := map[string]bool{}
 	transactions := 0
 	const name = "it:gap-barrier"
@@ -265,6 +274,9 @@ func TestConcurrentUserDeletesRetryAGapDeadlockOnMySQL(t *testing.T) {
 		select {
 		case <-both:
 		case <-time.After(30 * time.Second):
+			mu.Lock()
+			barrierTimedOut = true
+			mu.Unlock()
 		}
 	}); err != nil {
 		t.Fatal(err)
@@ -297,6 +309,9 @@ func TestConcurrentUserDeletesRetryAGapDeadlockOnMySQL(t *testing.T) {
 	case <-both:
 	default:
 		t.Fatal("the two deletes never both reached their range-ledger read")
+	}
+	if barrierTimedOut {
+		t.Fatal("a delete passed the barrier on its timeout: the two range-ledger reads did not overlap")
 	}
 	for i, err := range errs {
 		if err != nil {

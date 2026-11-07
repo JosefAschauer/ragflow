@@ -651,8 +651,9 @@ func unpurged(candidates []entity.IngestionTask, ledger map[string]struct{}) []b
 
 // refuseBlockedTasks is the pre-check of the delete (a plain read, before any
 // external change): it refuses while a task the delete removes is RUNNING or
-// STOPPING, or is not COMPLETED on a document outside the delete that still
-// has range-ledger rows (the purge sweep's trigger is that task row; a retry
+// STOPPING, or is not COMPLETED on a document outside the delete, in a dataset
+// that survives the delete, that still has range-ledger rows (the purge
+// sweep's trigger is that task row; a retry
 // moves it back to CREATED and SCHEDULED while the earlier output stays).
 func (data *userDeletionData) refuseBlockedTasks(ctx context.Context, db *gorm.DB, userID, user string) error {
 	var tasks []entity.IngestionTask
@@ -1052,7 +1053,8 @@ func (data *userDeletionData) deleteDatabaseRows(ctx context.Context, tx *gorm.D
 		return err
 	}
 	// The task rows come last. A task not COMPLETED on a document outside
-	// the delete refuses it while that document still has range-ledger rows:
+	// the delete, in a dataset that survives the delete, refuses it while
+	// that document still has range-ledger rows:
 	// the earlier run's output stays in the index until the purge sweep,
 	// whose trigger is the task row. The read locks the rows (FOR SHARE), so
 	// it sees a purge or a range that landed since the transaction's
