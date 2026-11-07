@@ -420,8 +420,12 @@ func (e *forkPatchEffects) Reset(r forksettings.Reset) (*forksettings.Refusal, e
 // or STOPPING task: a lost lease, or a writer that bypasses it) and writes
 // the new parser and pipeline the resets asked for. Every other write of the
 // PATCH comes before it, so a failure anywhere before leaves the parser and
-// pipeline the planner reads old and the same PATCH re-plans the reset. A
-// PATCH without a reset writes nothing here.
+// pipeline the planner reads old and the same PATCH re-plans the reset. The
+// exception is a reset triggered by the config alone (OCR override, template
+// group): its trigger is the config row, written before this step, so a
+// failure here is not re-planned; the config and the reset are already in
+// place, and only this run check is lost. A PATCH without a reset writes
+// nothing here.
 func (e *forkPatchEffects) commitReset() error {
 	if !e.reset {
 		return nil

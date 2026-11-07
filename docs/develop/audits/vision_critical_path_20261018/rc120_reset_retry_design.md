@@ -296,3 +296,14 @@ Binding on the implementation (operator overnight mandate: best practice, no fur
 - **G5 (prod):** the raw `Document.update` sets `update_time` and `update_date` in `fields`.
 - **G6:** RC-122 also covers `_run_sync` writing the stale snapshot's config back (`enable_vision_rag` / `apply_kb`,
   `document_api.py:1663-1669,1675-1682`), which loses the PATCH's settings. Recorded in the register.
+
+## Diff reviews (2026-11-07): sol r1 SHIP WITH FIXES (folded), astra SHIP WITH FIXES (finding 1 fixed, `9e84f99a1`), sol r2 (cap) SHIP WITH RECORDED GAPS
+
+Recorded gaps (best-practice decision under the overnight mandate; no regression):
+- **r2 F1:** a config-only reset (C) whose `commitReset` fails is not re-planned on retry, because its trigger is the
+  config row and that row is already written. The config and the reset are in place; only the run check is lost (before
+  `9e84f99a1` there was none). The comment in `commitReset` is corrected; no code change.
+- **r2 F2 (lab-only, pre-existing, wider window):** a task queued between the reset and `commitReset` logs the old
+  method in its run-log input (`ingestion_task_service.go:1074-1082`). It runs with the new row, because the lease comes
+  before RUNNING.
+- **r2 F3:** a concurrent no-reset PATCH sees the old parser longer. This is RC-123.
