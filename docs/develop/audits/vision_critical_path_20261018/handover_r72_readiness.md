@@ -137,6 +137,16 @@ facts" and "Recorded gaps" still apply.
     2 workers). Not unbounded.
   - Operator, 2026-11-07: do it **after** the 51-document parse (the sidecar is live-mounted and the Go side needs an
     ingestor recreate). Progress at 18:50: 2 COMPLETED, 0 FAILED, 49 active.
+- **Open: lab PDF parse about 8x slower than production** (operator: production took about 30 min per PDF). Read-only
+  evidence, 19:30 UTC: the Yang PDF `f177f224` (42 ranges of 6 pages) took 25 min in production on 10-09 (ranges finish
+  about 36 s apart; `process_duration` counts from the document start) and 3.6 h in the lab (about 5 min per range).
+  Both run OCR on the CPU (ONNX providers Azure+CPU on both sides), so the GPU is not the difference. Each lab sidecar
+  call is a fresh Python process that spends its first 35-40 s single-threaded at 100 % while RSS grows to about 2 GB
+  (imports and model loads), then runs multi-threaded for 30-60 s; production's executor is long-lived and loads once.
+  Also different: lab `OMP_NUM_THREADS=2` (`canonical_bootstrap.py:300`) and `ingestor.concurrent_workers: 2`.
+  Unmeasured: how many sidecar calls one range makes, and the per-stage split. Next, after the parse: a one-page
+  measurement design (per-call startup vs work, calls per range), review, then the fix (likely long-lived canonical
+  workers, as the API's fork pools already are). No config change during the parse (it needs an ingestor restart).
 - Next, after the parse: A3 per the base plan step 4, then smoke and the comparison against `pre_r2`, then sweep on
   and one build, then the second comparison. Per-document FAILED parses get OCR-language fixes.
 
