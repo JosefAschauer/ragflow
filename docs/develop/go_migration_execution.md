@@ -445,6 +445,25 @@ merged as `ccd4d316c`; design `p5/vg_followup_design.md` v7.1, unit plan `p5/vg_
   acceptance (CollectionLock hold ≤ 1 h, a timed-out Qdrant write does not land after `verify 0`, 0 image encodes,
   counts by family against 317,399), the flag-on test (throwaway dataset, then one TCM document), P5 from A0.
 
+**VG flag-on test done 2026-11-07: TCM built with the sweep on, §4 accepted with two recorded gaps** (plan
+`p5/vg_flag_on_plan.md`; evidence `p5/vg_flag_on/`: `unit4_throwaway.md`, `units5_7_tcm.md`, `unit7_build_end.md`,
+`monitor.tsv`).
+- Throwaway (11-06): `success`, 274 `vg1`, 0 image encodes, retrieval 200.
+- TCM: armed 17:25:44 on 11-06, `success` at 10:55:55 on 11-07 (17 h 30 min), `retry_count` 0.
+  - Tenant index lock held ≤ 57 min 18 s (one value, 107 contiguous samples, no tenant parse in the window).
+  - 0 image encodes and 340,166 text encodes in `jina-hf-runtime` over the whole build, all from the lab egress.
+  - `vg1` 338,166 (relation 267,534, entity 70,632) against the imported 314,126 and production's current 317,399.
+    Explained by input: the lab still holds the 10-11 export's vision points (49,996; production has 49,354). On
+    `c804462f` pages 705-727, 322 caption units that production has since dropped make 17,534 of the +20,070
+    relations through same/next-page figure adjacency. On documents with equal input, `adjacent` edges match exactly,
+    and only kNN similarity edges differ (they depend on the whole dataset's point set).
+  - Retrieval smoke 200 with 30 chunks; log scan 0.
+- **Recorded gaps:** (1) no timed-out write after `verify 0` (r1 F4, unchanged); (2) neighbour expansion
+  (`visual_graph_neighbor_k` 2) is not observable from `/retrieval`, because the response does not mark appended
+  neighbours and the `vision_neighbours` counter is logged only on the chat path. A chat turn would show it.
+- Unit 8: throwaway dataset deleted 11:52 UTC through the API; 0 `vg1`, 0 points and no vision collection, both
+  right away and after 61 s. Monitor stopped 11:53. The `vgflag01` tokens are kept for the post-deploy smoke.
+
 **Artifact enrichment acceptance A1 run 2026-11-02, all checks passed but one** (`audits/vision_critical_path_20261018/artifact_enrichment/
 acceptance/acceptance.md`, script and evidence beside it; throwaway datasets and token deleted). Docling, chunk size 0,
 explicit OCR language, 24-page TCM PDF excerpt + one TCM EPUB: rows, stamps, 34 groups with 108 members exactly as
