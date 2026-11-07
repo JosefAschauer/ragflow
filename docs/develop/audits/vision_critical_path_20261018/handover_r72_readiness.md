@@ -1,0 +1,93 @@
+# Handover R72: readiness plan done; five fix branches merge-ready; TCM VG build in its write window (2026-11-07)
+
+Supersedes R71 (`handover_r71_vg_flag_on_running.md`), which stays the detailed record of 2026-11-06/07. R67's "Hard
+facts" and "Recorded gaps" still apply.
+
+## Operator decisions in force (2026-11-06/07)
+- **Autonomy:** "proceed without asking" and "go the BP way" where the operator would be asked. Record each decision
+  with its reason in the ledger or handover.
+- **Fable budget:** 1/7 of the weekly budget per day.
+- **No production data migration.** Ledger Phase 7 is dropped (`3c4807cf0`). The cutover is a fresh deployment.
+- **Scope:** every upstream Go capability working on fork-profile datasets "at least like upstream", plus every fork
+  feature. Mindmap, wiki, use_kg, reasoning, TTS, canvases, search apps and API chat sessions are wanted. Unused in
+  production never drops scope; the census only orders the work.
+  Memory: `project_go_lab_scope_upstream_plus_new.md`.
+- **No paid public-LLM graph build runs for now.** GraphRAG/RAPTOR code is verified with scripted or local-model
+  responses.
+- **Prod session:** "Ragflow Prod fixes". It has the RC-119..RC-123 designs and confirmations, and it implements RC-120
+  in ragflow_p1. Prod data repairs need the operator.
+
+## First thing to do: check the TCM VG build (the R71 background watcher does not carry over)
+- **Build row:**
+  `select retry_count, progress, chunk_ids from task where doc_id='415b04a62bad11f1b4cf95d41b044d0b' and task_type='visual_graph'`
+  (lab MySQL: `docker exec ragflow-go-stack-mysql-go-1 sh -c 'MYSQL_PWD=$(cat /run/secrets/mysql-password) mysql -ugolab ragflow_go'`).
+- **Status at 10:17 UTC 2026-11-07:** in the write window. The tenant lock `forkindex_ragflow_18ae…` was held and 65,600
+  `vg1` rows were written. The old 314,126 rows had been deleted.
+- **Monitor:** `artifact_enrichment/p5/vg_flag_on/monitor.tsv`, pid in
+  `/tmp/claude-1000/-home-jo-rf-ragflow-go/a65a56b5-e316-4d81-b4ca-23edb48eaddb/scratchpad/vgflag/monitor.pid`. It has a
+  20 h bound (about 13:00 UTC 11-07) and is the §4 hold-time evidence. If it died, record the gap.
+- **When `ended` is set**, follow R71 "When the build ends" (§4 acceptance, unit 8 cleanup), then this order:
+  1. **Merge** into `spike/go-qdrant-rc1`, ingestor stopped first (the sidecar is live-mounted), in this order:
+     - `fix/u12-go-source-name` (`e17efc05d`)
+     - `fix/rc119-parent-child` (`677cd6579`)
+     - `test/fence-refusal-callers` (`114a83f68`)
+     - `fix/rc120-reset-retry` (`add97a5b4`; it already contains the fence branch)
+     - `fix/lock-order-r2-4` (`8b46b1dd4`)
+
+     Each merges cleanly against the spike on its own (merge-tree rc 0). Check the combined merge too. The register
+     and ledger may conflict (another session edits them): `git diff` them first.
+  2. **Build** into a scratch bin with the build-rc3 caches, check LLD 20 and the help of every mode, install, then
+     recreate api, ingestor and admin with `--timeout 180`. Smoke one retrieval per test dataset and run the log scan.
+  3. **RC-119 lab data repair** on `fork_dataset_profile`, per `rc119_parent_child_design.md` §4 in the rc119 worktree.
+     Run the inventory SELECT first and back up first.
+  4. **Run the unrun MySQL integration pins** (P5 and the gap-deadlock pin, in `fix/lock-order-r2-4`) once the lab
+     MySQL is free. Run `SELECT @@transaction_isolation` first.
+  5. **P5 run 2:** `artifact_enrichment/p5/p5_run2_plan.md`. Turn the sweep off during P5 (BP default); the A0
+     admission probe has run already; the Go source-name fix must be deployed first.
+  6. **Late-write fix:** implement `p5/vg_late_write_design.md` (reviewed to the cap, binding gaps R2-1..R2-8; R2-1 is
+     a recorded residual). Measure the WAL-size gate on TCM after the build.
+
+## Reviewed branches (all reviewed to completion; worktrees under /home/jo/rf/)
+| Branch | Worktree | What | Reviews |
+|---|---|---|---|
+| fix/u12-go-source-name | ragflow_go-u12go | Go `ValidateRequest` admits `/` source names (shared golden) | astra SHIP |
+| fix/rc119-parent-child | ragflow_go-rc119 | echo guard + full off-object for parent_child | design v3 + diff sol |
+| test/fence-refusal-callers | ragflow_go-fencetests | 5 caller-level fence-refusal pins | sol SHIP WITH FIXES (folded) |
+| fix/rc120-reset-retry | ragflow_go-rc120 | PATCH resets before writes; parser and pipeline committed last (`commitReset`) | sol r1/r2 + astra; gaps in the design's end section |
+| fix/lock-order-r2-4 | ragflow_go-lockorder | L18 order extended, W4 refusal (R2-4), sorted locks, 1213/1205 retry | sol r1/r2 + astra; P5 and gap pins unrun (MySQL) |
+
+## Readiness plan (the goal: the lab replaces production)
+- **Plan:** `docs/develop/audits/readiness_20261107/readiness_plan.md`, v2 plus §4b plus the review-cap section.
+  Evidence beside it: status_A1..A5, prod_usage_census, velocity.
+- **Scope:** about 177 plan-days of relative weight (204 with growth) across WP0-WP17.
+- **Calendar: use §4b, not §4.** The operator rejected the §4 dates, and git showed the conversion was 2-5x too slow
+  (D15 upstream merge about 10 h; slices 0.1-49 h of implementation; the VG slice about 1.5 days end to end).
+  Calibrated: optimistic about 2026-12-12, expected about 2027-01-09, pessimistic about 2027-02-20.
+  Throughput is budget-bound: Fable at 1/7 per day, plus the weekly limits.
+- **Re-ingest, measured read-only:** only 116 of 9,451 production PDFs were ever parsed (32,463 pages; 142k chunks
+  total). That is about 3-5 days of background wall clock, so it does not drive the date.
+- **Critical path:** WP0 → WP1 (Qdrant engine layer: every DocEngine caller enumerated first, memory and skill indexes,
+  both structure guards) → WP2 (compile pipelines incl. community reports) → WP14 (acceptance, re-run after the last
+  merge) → WP15 (Phase 8). A co-critical chain: WP3 → WP9 → WP10.
+- **Binding review gaps:** R2-1 (SQL needs a bridge into fork chat; WP16 at about 8-10 plan-days), R2-2 (WP14 after the
+  last merge), R2-5 (both custom-pipeline refusal sites plus the L19 amendment).
+- **Decisions (BP defaults in the plan §6):**
+  - WP1: a sidecar derive for text_lexical.
+  - TCM KG: rebuild with a local model after cutover; no public LLM.
+  - rf-chat-go first, f3b next.
+  - Eval tooling before the cutover.
+  - An https allow-list.
+  - SQL: build WP16 rather than take a scope exception.
+
+## Review state at handover
+- All five fix branches: reviewed to completion (table above).
+- Late-write and lock-order designs: at the cap.
+- RC-120 design: at the cap.
+- Readiness plan: r1 REWORK folded into v2; r2 OK WITH RECORDED GAPS.
+
+## Next session, in order
+1. Check the TCM build row (above). When it has ended: run the post-build order above.
+2. Start WP1 with its first deliverable: the CodeGraph `impact` enumeration of every DocEngine caller, reviewed
+   before any design.
+3. In parallel, start the WPs with no dependency on WP1. Small first wins: the rf-chat route alias and session
+   `user_id` (A4), the cross-language chat lift (6 production dialogs use it), and the vendored-test bundle (WP8).
