@@ -206,3 +206,16 @@ Add the serial wall clock on top: P5 about 35 h, a VG build about 16 h, and the 
 - Unparsed files need storage or connector re-sync only.
 
 The §4 figures (2027-02-24 / 04-21 / 08-09) are withdrawn.
+
+## Review cap reached (r2, sol, 2026-11-07): OK WITH RECORDED GAPS (`review_readiness_plan_r2.md`)
+Binding on the next step (BP decision under the overnight mandate; no v3 round):
+- **R2-1 (WP16):** SQL retrieval needs a bridge into the Python fork chat path. `dialog_service.async_chat`'s
+  `use_sql` returns None on Qdrant. The bridge also covers the MySQL-dialect text2sql and repair prompts, MySQL
+  `addKBFilter`/`buildChunkFetchSQL`, and who keeps the side table current on delete and reparse. Re-size WP16 to
+  about 8-10 plan-days when it is designed.
+- **R2-2 (WP14/D13):** the freeze needs WP14's A1-A12 run passed AFTER the last merge (connector, register or
+  upstream). WP14 re-runs after any late merge.
+- **R2-5 (WP6):** the custom-pipeline lift covers both refusal sites (`fork_routes.go:210` and
+  `forkrun/admit.go:146,256`, `runner.go:239`), and amends rebase invariant L19 plus its verifier in the same commit.
+- **R2-3/R2-4:** superseded by §4b (merges at 0.5 day; the chain lengths through WP14/WP15 are 48/55 plan-days, which
+  at the §4b rates is about 1.5-3 calendar weeks).
