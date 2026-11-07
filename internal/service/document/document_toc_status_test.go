@@ -72,7 +72,7 @@ func TestDocumentStatusToggleLeavesTheTOCRowAlone(t *testing.T) {
 	svc.docEngine = engine
 	toggle := func(status string) {
 		t.Helper()
-		if result, code, err := svc.BatchUpdateDocumentStatus(t.Context(), "tenant-1", "kb-1", status, []string{"doc-1"}); err != nil || code != common.CodeSuccess {
+		if result, code, err := svc.BatchUpdateDocumentStatus(documentTestContextFor(t.Context(), "tenant-1"), "kb-1", status, []string{"doc-1"}); err != nil || code != common.CodeSuccess {
 			t.Fatalf("toggle to %s: code %v err %v result %v", status, code, err, result)
 		}
 	}

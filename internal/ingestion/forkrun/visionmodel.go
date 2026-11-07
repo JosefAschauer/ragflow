@@ -78,7 +78,7 @@ func (v VisionModelResolver) resolveModel(ctx context.Context, tenantID, ref str
 	n := len(parts)
 	modelName, instanceName, providerName := strings.Join(parts[:n-2], "@"), parts[n-2], parts[n-1]
 
-	provider, err := dao.NewTenantModelProviderDAO().GetByTenantIDAndProviderName(ctx, v.DB, tenantID, providerName)
+	provider, err := dao.TenantProviderByName(ctx, v.DB, tenantID, providerName)
 	if err != nil {
 		return none, nil, fmt.Errorf("vision model %q: provider %q: %w", ref, providerName, err)
 	}

@@ -15,14 +15,14 @@ func TestServerErrorResponse(t *testing.T) {
 		e    ForkError
 		want RouteError
 	}{
-		"code 401":          {ForkError{Repr: "<Unauthorized>", Code: json.RawMessage(`401`)}, RouteError{http.StatusUnauthorized, common.CodeUnauthorized, "Unauthorized"}},
-		"code 401.0":        {ForkError{Repr: "X()", Code: json.RawMessage(`401.0`)}, RouteError{http.StatusUnauthorized, common.CodeUnauthorized, "Unauthorized"}},
-		"code \"401\"":      {ForkError{Repr: "X()", Code: json.RawMessage(`"40"`)}, RouteError{http.StatusOK, common.CodeExceptionError, "X()"}},
-		"repr names 401":    {ForkError{Repr: "BadRequest('got 401')", Code: json.RawMessage(`400`)}, RouteError{http.StatusOK, common.CodeExceptionError, "BadRequest('got 401')"}},
-		"repr UNAUTHORIZED": {ForkError{Repr: "E('UNAUTHORIZED')", Code: json.RawMessage(`null`)}, RouteError{http.StatusOK, common.CodeExceptionError, "E('UNAUTHORIZED')"}},
-		"index not found":   {ForkError{Repr: "E('index_not_found_exception')", Code: json.RawMessage(`null`)}, RouteError{http.StatusOK, common.CodeExceptionError, "No chunk found, please upload file and parse it."}},
-		"str not_found":     {ForkError{Repr: "E()", Str: "x not_found", Code: json.RawMessage(`null`)}, RouteError{http.StatusOK, common.CodeDataError, "No chunk found! Check the chunk status please!"}},
-		"repr":              {ForkError{Repr: "UnicodeDecodeError('utf-8')", Code: json.RawMessage(`null`)}, RouteError{http.StatusOK, common.CodeExceptionError, "UnicodeDecodeError('utf-8')"}},
+		"code 401":          {ForkError{Repr: "<Unauthorized>", Code: json.RawMessage(`401`)}, RouteError{http.StatusUnauthorized, common.CodeUnauthorized, "Unauthorized", true}},
+		"code 401.0":        {ForkError{Repr: "X()", Code: json.RawMessage(`401.0`)}, RouteError{http.StatusUnauthorized, common.CodeUnauthorized, "Unauthorized", true}},
+		"code \"401\"":      {ForkError{Repr: "X()", Code: json.RawMessage(`"40"`)}, RouteError{http.StatusOK, common.CodeExceptionError, "X()", true}},
+		"repr names 401":    {ForkError{Repr: "BadRequest('got 401')", Code: json.RawMessage(`400`)}, RouteError{http.StatusOK, common.CodeExceptionError, "BadRequest('got 401')", true}},
+		"repr UNAUTHORIZED": {ForkError{Repr: "E('UNAUTHORIZED')", Code: json.RawMessage(`null`)}, RouteError{http.StatusOK, common.CodeExceptionError, "E('UNAUTHORIZED')", true}},
+		"index not found":   {ForkError{Repr: "E('index_not_found_exception')", Code: json.RawMessage(`null`)}, RouteError{http.StatusOK, common.CodeExceptionError, "No chunk found, please upload file and parse it.", true}},
+		"str not_found":     {ForkError{Repr: "E()", Str: "x not_found", Code: json.RawMessage(`null`)}, RouteError{http.StatusOK, common.CodeDataError, "No chunk found! Check the chunk status please!", false}},
+		"repr":              {ForkError{Repr: "UnicodeDecodeError('utf-8')", Code: json.RawMessage(`null`)}, RouteError{http.StatusOK, common.CodeExceptionError, "UnicodeDecodeError('utf-8')", true}},
 	} {
 		if got := ServerErrorResponse(&c.e); *got != c.want {
 			t.Errorf("%s: %+v, want %+v", name, *got, c.want)

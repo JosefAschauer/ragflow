@@ -8,6 +8,7 @@ import (
 	"ragflow/internal/dao"
 	"ragflow/internal/engine/types"
 	"ragflow/internal/entity"
+	"ragflow/internal/permission"
 	"ragflow/internal/service"
 
 	"github.com/glebarez/sqlite"
@@ -51,17 +52,20 @@ func TestRetrievalTestRefusesForkProfileDatasets(t *testing.T) {
 	}
 	svc := &ChunkService{docEngine: &refusingEngine{t: t}, kbDAO: dao.NewKnowledgebaseDAO(),
 		forkGuard: dao.NewForkGuard(dao.ErrForkRetrieval)}
-	_, err = svc.RetrievalTest(t.Context(), &service.RetrievalTestRequest{Datasets: []string{"kb-fork"}, Question: "q"}, "user-1")
+	owner := permission.WithIdentity(t.Context(), "user-1", "user-1")
+	_, err = svc.RetrievalTest(owner, &service.RetrievalTestRequest{Datasets: []string{"kb-fork"}, Question: "q"})
 	if !errors.Is(err, dao.ErrForkRetrieval) {
 		t.Fatalf("error %v, want ErrForkRetrieval", err)
 	}
 	// Ownership precedes the guard.
-	_, err = svc.RetrievalTest(t.Context(), &service.RetrievalTestRequest{Datasets: []string{"kb-fork"}, Question: "q"}, "user-2")
-	if err == nil || errors.Is(err, dao.ErrForkRetrieval) {
-		t.Fatalf("error %v, want the ownership denial before the guard", err)
+	stranger := permission.WithIdentity(t.Context(), "user-2", "user-2")
+	_, err = svc.RetrievalTest(stranger, &service.RetrievalTestRequest{Datasets: []string{"kb-fork"}, Question: "q"})
+	if err == nil || errors.Is(err, dao.ErrForkRetrieval) || errors.Is(err, permission.ErrUnauthenticated) ||
+		err.Error() != "Resource not found" {
+		t.Fatalf("error %v, want the hidden ownership denial before the guard", err)
 	}
 	// The empty question answers before any guard, as in the fork.
-	if _, err := svc.RetrievalTest(t.Context(), &service.RetrievalTestRequest{Datasets: []string{"kb-fork"}}, "user-1"); errors.Is(err, dao.ErrForkRetrieval) {
-		t.Fatalf("an empty question reached the guard")
+	if _, err := svc.RetrievalTest(owner, &service.RetrievalTestRequest{Datasets: []string{"kb-fork"}}); err == nil || err.Error() != "question is required" {
+		t.Fatalf("empty question = %v; want the question refusal before any guard", err)
 	}
 }

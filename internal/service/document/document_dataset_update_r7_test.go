@@ -195,6 +195,6 @@ func updateDatasetDocumentBodyCode(t *testing.T, body string) (common.ErrorCode,
 	for key := range raw {
 		present[key] = true
 	}
-	_, code, err := testDocumentService(t).UpdateDatasetDocument(t.Context(), "tenant-1", "kb-1", "doc-1", &req, present)
+	_, code, err := testDocumentService(t).UpdateDatasetDocument(documentTestContextFor(t.Context(), "tenant-1"), "kb-1", "doc-1", &req, present)
 	return code, err
 }

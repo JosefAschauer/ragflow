@@ -141,10 +141,12 @@ export function ParseDropdownButton({
 export function ParsingStatusCell({
   record,
   showLog,
+  datasetEditButtonDisabled = false,
   showChangeParserModal,
 }: {
   record: IDocumentInfo;
   showLog: (record: IDocumentInfo) => void;
+  datasetEditButtonDisabled?: boolean;
 } & UseChangeDocumentParserShowType) {
   const { t } = useTranslation();
   const { progress, chunk_count, id } = record;
@@ -166,6 +168,9 @@ export function ParsingStatusCell({
   const { missing: parserMissing } = useDocumentPipelineVersion(record);
 
   const handleOperationIconClick = (option?: DocumentIngestOption) => {
+    if (datasetEditButtonDisabled) {
+      return;
+    }
     handleRunDocumentByIds(record, isRunning, option);
   };
 

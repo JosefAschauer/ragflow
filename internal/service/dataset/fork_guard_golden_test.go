@@ -107,7 +107,7 @@ func TestForkGuardSettingsGolden(t *testing.T) {
 			setModel(t, db, c.Input.KB.EmbdID, tenantEmbdID)
 			w.answer = &route.CheckAnswer{OK: true, Verdict: verdictOf(t, c.Input.Check)}
 			useForkValidator(t, &fakeValidator{answers: []*validate.Answer{updateAnswer(string(c.Input.Req), `{}`)}})
-			_, err := svc.UpdateForkDataset(t.Context(), "kb-f", "tenant-1", nil, []byte(`{}`))
+			_, err := svc.UpdateForkDataset(withDatasetTestContext(t.Context(), "tenant-1", "tenant-1"), "kb-f", "tenant-1", nil, []byte(`{}`))
 
 			checks := 0
 			for _, call := range c.Output.Calls {

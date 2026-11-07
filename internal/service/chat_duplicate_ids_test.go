@@ -7,6 +7,7 @@ import (
 
 	"ragflow/internal/common"
 	"ragflow/internal/entity"
+	"ragflow/internal/permission"
 )
 
 // The fork answers errors + duplicate_messages (chat_api.py bulk_delete_chats,
@@ -19,7 +20,7 @@ func TestBulkDeleteChatsDuplicateMessagesFollowTheForksOrder(t *testing.T) {
 	for _, id := range []string{"chat-1", "chat-2", "chat-3"} {
 		createChatDeleteServiceTestChat(t, db, id, "user-1")
 	}
-	result, err := NewChatService().BulkDeleteChats(t.Context(), "user-1", &BulkDeleteChatsRequest{
+	result, err := NewChatService().BulkDeleteChats(serviceTestContext(t, "user-1", "user-1"), &BulkDeleteChatsRequest{
 		IDs: []string{"chat-3", "", "chat-1", "missing", " a", "chat-1", "chat-2", "chat-3", "", "chat-2", " a"},
 	})
 	if err != nil {
@@ -55,7 +56,7 @@ func TestDeleteSessionsDuplicateMessagesFollowTheForksOrder(t *testing.T) {
 		pipeline:          &fakePipeline{},
 	}
 	ids := []interface{}{"s3", "s1", "missing", "s1", "s2", "s3", "s2"}
-	result, message, code, err := svc.DeleteSessions(t.Context(), "user-1", "chat-1", map[string]interface{}{"ids": ids})
+	result, message, code, err := svc.DeleteSessions(permission.WithIdentity(t.Context(), "user-1", "user-1"), "chat-1", map[string]interface{}{"ids": ids})
 	if err != nil || code != common.CodeSuccess {
 		t.Fatalf("DeleteSessions: code=%v err=%v", code, err)
 	}
@@ -110,7 +111,7 @@ func TestDeleteSessionsKeepsEveryIDAsTheForkDoes(t *testing.T) {
 				store.sessions[id] = &entity.ChatSession{ID: id, DialogID: "chat-1"}
 			}
 			svc := &ChatSessionService{chatSessionDAO: store, permissionChecker: store, pipeline: &fakePipeline{}}
-			_, message, code, err := svc.DeleteSessions(t.Context(), "user-1", "chat-1", tc.req)
+			_, message, code, err := svc.DeleteSessions(permission.WithIdentity(t.Context(), "user-1", "user-1"), "chat-1", tc.req)
 			if err != nil {
 				message = err.Error()
 			}
@@ -179,7 +180,7 @@ func runNonStrSessionIDCases(t *testing.T, cases []nonStrSessionIDCase) {
 				store.sessions[id] = &entity.ChatSession{ID: id, DialogID: "chat-1"}
 			}
 			svc := &ChatSessionService{chatSessionDAO: store, permissionChecker: store, pipeline: &fakePipeline{}}
-			_, message, code, err := svc.DeleteSessions(t.Context(), "user-1", "chat-1", map[string]interface{}{"ids": tc.ids})
+			_, message, code, err := svc.DeleteSessions(permission.WithIdentity(t.Context(), "user-1", "user-1"), "chat-1", map[string]interface{}{"ids": tc.ids})
 			if err != nil {
 				message = err.Error()
 			}

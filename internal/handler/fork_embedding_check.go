@@ -95,7 +95,7 @@ func (h *DatasetsHandler) checkForkEmbedding(c *gin.Context, datasetID, userID s
 	}
 	embdID, checkNum, present, refusal := forkCheckRequest(contentType, body)
 	if refusal != "" {
-		common.ResponseWithCodeData(c, common.CodeDataError, nil, refusal)
+		common.RespondError(c, common.CodeDataError, refusal)
 		return
 	}
 	ctx := c.Request.Context()
@@ -109,5 +109,12 @@ func (h *DatasetsHandler) checkForkEmbedding(c *gin.Context, datasetID, userID s
 	if answer.Data != nil {
 		data = answer.Data
 	}
-	common.ResponseWithCodeData(c, answer.Code, data, answer.Message)
+	switch {
+	case answer.Code == common.CodeSuccess:
+		common.SuccessNoMessage(c, data)
+	case answer.NotEffective:
+		common.ForkJSONResult(c, http.StatusOK, answer.Code, answer.Message, data)
+	default:
+		common.RespondError(c, answer.Code, answer.Message)
+	}
 }

@@ -14,12 +14,12 @@ import (
 	permissionresponse "ragflow/internal/permission/response"
 )
 
-func (s *DocumentService) ListIngestionTasks(ctx context.Context, userID string, datasetID *string, page, pageSize int) ([]*entity.IngestionTask, error) {
-	return s.ingestionTaskSvc.ListByUser(ctx, userID, datasetID, page, pageSize)
+func (s *DocumentService) ListIngestionTasks(ctx context.Context, datasetID *string, page, pageSize int) ([]*entity.IngestionTask, error) {
+	return s.ingestionTaskSvc.List(ctx, datasetID, page, pageSize)
 }
 
-func (s *DocumentService) IngestDocuments(ctx context.Context, datasetID, userID string, docIDs []string) ([]*service.ParseDocumentResponse, error) {
-	responses, err := s.ingestionTaskSvc.CreateForDocuments(ctx, datasetID, userID, docIDs)
+func (s *DocumentService) IngestDocuments(ctx context.Context, datasetID string, docIDs []string) ([]*service.ParseDocumentResponse, error) {
+	responses, err := s.ingestionTaskSvc.CreateForDocuments(ctx, datasetID, docIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -27,15 +27,17 @@ func (s *DocumentService) IngestDocuments(ctx context.Context, datasetID, userID
 	return responses, nil
 }
 
-func (s *DocumentService) StopIngestionTasks(ctx context.Context, tasks []string, userID string) ([]*entity.IngestionTask, error) {
+func (s *DocumentService) StopIngestionTasks(ctx context.Context, tasks []string) ([]*entity.IngestionTask, error) {
+	userID := permission.UserIDFromContext(ctx)
 	return s.ingestionTaskSvc.RequestStopMany(ctx, tasks, &userID)
 }
 
-func (s *DocumentService) RemoveIngestionTasks(ctx context.Context, tasks []string, userID string) ([]map[string]string, error) {
+func (s *DocumentService) RemoveIngestionTasks(ctx context.Context, tasks []string) ([]map[string]string, error) {
+	userID := permission.UserIDFromContext(ctx)
 	return s.ingestionTaskSvc.RemoveMany(ctx, tasks, &userID)
 }
 
-func (s *DocumentService) Ingest(ctx context.Context, userID string, req *IngestDocumentRequest) (common.ErrorCode, error) {
+func (s *DocumentService) Ingest(ctx context.Context, req *IngestDocumentRequest) (common.ErrorCode, error) {
 	// _run_sync's first check (document_api.py:1570-1571).
 	visionToggle, err := ingestVisionToggle(req.EnableVisionRAG)
 	if err != nil {
@@ -72,7 +74,7 @@ func (s *DocumentService) Ingest(ctx context.Context, userID string, req *Ingest
 		if err != nil {
 			return common.CodeDataError, fmt.Errorf("dataset not found")
 		}
-		if err := service.CheckDatasetAccess(ctx, permission.Subject{UserID: userID}, kb.ID, permission.OperationRun); err != nil {
+		if err := permission.NewDatabaseChecker(dao.DB).CheckResource(ctx, permission.ResourceRef{Kind: permission.ResourceKindDataset, ID: kb.ID}, permission.OperationRun); err != nil {
 			code, permissionErr := permissionresponse.Normalize(err)
 			return code, permissionErr
 		}
@@ -173,7 +175,7 @@ func (s *DocumentService) Ingest(ctx context.Context, userID string, req *Ingest
 				}
 				continue
 			}
-			if err = s.StartParseDocuments(ctx, doc, kb, userID, opts); err != nil {
+			if err = s.StartParseDocuments(ctx, doc, kb, opts); err != nil {
 				common.Error(fmt.Sprintf("go side, doc %s, start parse", doc.ID), err)
 				return common.CodeExceptionError, err
 			}

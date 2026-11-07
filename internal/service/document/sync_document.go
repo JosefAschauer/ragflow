@@ -27,6 +27,7 @@ import (
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
 	"ragflow/internal/entity"
+	"ragflow/internal/permission"
 	"ragflow/internal/service"
 	"ragflow/internal/storage"
 	"ragflow/internal/utility"
@@ -36,10 +37,33 @@ import (
 
 var syncFilenameUnsafeRE = regexp.MustCompile(`[\\/:*?"<>|]+`)
 
+func syncDocumentParseContext(ctx context.Context, taskContext service.SyncTaskContext) (context.Context, error) {
+	userID := strings.TrimSpace(taskContext.Connector.UserID)
+	if userID == "" {
+		return nil, fmt.Errorf("connector %s has no owner user_id", taskContext.Connector.ID)
+	}
+	tenantID := strings.TrimSpace(taskContext.Connector.TenantID)
+	if tenantID == "" {
+		return nil, fmt.Errorf("connector %s has no tenant_id", taskContext.Connector.ID)
+	}
+	return permission.WithIdentity(ctx, userID, tenantID), nil
+}
+
 // Upsert stores one normalized source document.
 func (s *DocumentService) Upsert(ctx context.Context, input service.DocumentUpsertInput) (service.DocumentUpsertResult, error) {
 	if input.DocumentID == "" {
 		return service.DocumentUpsertResult{}, fmt.Errorf("document id is empty")
+	}
+	// An auto-parse runs as the connector's owner. A connector without one is
+	// refused before anything is staged or written (rebase invariant L32: a
+	// refused sync changes nothing); every later step of this attempt runs
+	// with that identity.
+	if input.AutoParse {
+		parseCtx, err := syncDocumentParseContext(ctx, input.TaskContext)
+		if err != nil {
+			return service.DocumentUpsertResult{}, err
+		}
+		ctx = parseCtx
 	}
 
 	// get base info
@@ -122,6 +146,7 @@ func (s *DocumentService) insertSyncDocument(ctx context.Context, input service.
 	doc := s.newDatasetDocument(kb, tenantID, filename, "", filetype, selection, parserConfig, input.SourceType, int64(len(input.SourceDocument.Blob)), input.SourceDocument.Blob)
 	if ownerID := strings.TrimSpace(kb.CreatedBy); ownerID != "" {
 		doc.CreatedBy = ownerID
+		doc.UserID = ownerID
 	}
 	doc.ID = input.DocumentID
 	// The insert stores the column default, never the blob's hash; the
@@ -159,7 +184,7 @@ func (s *DocumentService) insertSyncDocument(ctx context.Context, input service.
 	// A new document has no prior output: it is queued without delete, and
 	// committed after the enqueue under the same parse lock.
 	if input.AutoParse {
-		if err = s.StartParseDocuments(ctx, doc, kb, input.TaskContext.Connector.TenantID, StartParseOptions{AfterEnqueue: commit}); err != nil {
+		if err = s.StartParseDocuments(ctx, doc, kb, StartParseOptions{AfterEnqueue: commit}); err != nil {
 			return service.DocumentUpsertResult{}, err
 		}
 	}
@@ -245,7 +270,7 @@ func (s *DocumentService) updateSyncDocument(ctx context.Context, storageImpl st
 	}
 	var err error
 	if input.AutoParse {
-		err = s.StartParseDocuments(ctx, &next, kb, input.TaskContext.Connector.TenantID, StartParseOptions{
+		err = s.StartParseDocuments(ctx, &next, kb, StartParseOptions{
 			RerunWithDelete: true,
 			BeforePurge: func(ctx context.Context) error {
 				return s.documentDAO.UpdateByID(ctx, dao.DB, next.ID, map[string]any{"content_hash": nil})
@@ -411,7 +436,8 @@ func (s *DocumentService) ensureSyncDocumentPostWrite(ctx context.Context, input
 	if task != nil {
 		return nil
 	}
-	return s.StartParseDocuments(ctx, doc, &input.TaskContext.Knowledgebase, input.TaskContext.Connector.TenantID, StartParseOptions{})
+	// Upsert put the connector owner's identity into ctx (auto-parse only).
+	return s.StartParseDocuments(ctx, doc, &input.TaskContext.Knowledgebase, StartParseOptions{})
 }
 
 // updateSyncDocumentFile updates the file-manager row linked to a synced document.

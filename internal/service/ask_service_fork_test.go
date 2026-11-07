@@ -6,11 +6,12 @@ import (
 	"testing"
 
 	"ragflow/internal/dao"
+	"ragflow/internal/permission"
 )
 
 type refusingRetriever struct{ err error }
 
-func (r refusingRetriever) RetrievalTest(context.Context, *RetrievalTestRequest, string) (*RetrievalTestResponse, error) {
+func (r refusingRetriever) RetrievalTest(context.Context, *RetrievalTestRequest) (*RetrievalTestResponse, error) {
 	return nil, r.err
 }
 
@@ -26,7 +27,7 @@ func TestAskServiceNamesTheForkRefusal(t *testing.T) {
 	} {
 		svc := NewAskService(refusingRetriever{err: tc.err}, nil, 0, 0)
 		var deltas []AskDelta
-		for delta := range svc.Stream(t.Context(), nil, "user-1", "q", []string{"kb-fork"}) {
+		for delta := range svc.Stream(permission.WithIdentity(t.Context(), "user-1", "user-1"), nil, "q", []string{"kb-fork"}) {
 			deltas = append(deltas, delta)
 		}
 		if len(deltas) != 1 || deltas[0].Kind != AskDeltaError || deltas[0].Value != tc.want {

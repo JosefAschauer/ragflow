@@ -9,6 +9,7 @@ import (
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
 	"ragflow/internal/entity"
+	"ragflow/internal/ingestion/forkrun"
 )
 
 // TestIngestEnableVisionRAG pins the ingest request's enable_vision_rag
@@ -22,7 +23,7 @@ import (
 func TestIngestEnableVisionRAG(t *testing.T) {
 	for _, raw := range []string{`"yes"`, `null`, `1`, `{}`} {
 		f := forkPatchFixture(t, `{"chunk_token_num":7}`)
-		code, err := f.svc.Ingest(t.Context(), "tenant-1", &IngestDocumentRequest{DocIDs: []string{"doc-1"}, Run: "1", Delete: true,
+		code, err := f.svc.Ingest(documentTestContextFor(t.Context(), "tenant-1"), &IngestDocumentRequest{DocIDs: []string{"doc-1"}, Run: "1", Delete: true,
 			EnableVisionRAG: json.RawMessage(raw)})
 		if code != common.CodeArgumentError || err == nil || err.Error() != `"enable_vision_rag" must be a boolean.` {
 			t.Fatalf("%s: Ingest = %v, %v", raw, code, err)
@@ -35,7 +36,7 @@ func TestIngestEnableVisionRAG(t *testing.T) {
 	f := forkPatchFixture(t, `{"chunk_token_num":7,"enable_vision_rag":true}`)
 	atPurge := ""
 	f.purger.onPurge = func(string) { atPurge = f.forkRow() }
-	code, err := f.svc.Ingest(t.Context(), "tenant-1", &IngestDocumentRequest{DocIDs: []string{"doc-1"}, Run: "1", Delete: true,
+	code, err := f.svc.Ingest(documentTestContextFor(t.Context(), "tenant-1"), &IngestDocumentRequest{DocIDs: []string{"doc-1"}, Run: "1", Delete: true,
 		EnableVisionRAG: json.RawMessage(`false`)})
 	if code != common.CodeSuccess || err != nil {
 		t.Fatalf("parse start: Ingest = %v, %v", code, err)
@@ -60,9 +61,10 @@ func TestIngestEnableVisionRAG(t *testing.T) {
 	// enqueue all wait for it.
 	f = forkPatchFixture(t, `{"chunk_token_num":7}`)
 	f.admitter.refuse["doc-1"] = []string{"vision:sparse_mode"}
-	if code, err := f.svc.Ingest(t.Context(), "tenant-1", &IngestDocumentRequest{DocIDs: []string{"doc-1"}, Run: "1", Delete: true,
-		EnableVisionRAG: json.RawMessage(`true`)}); code == common.CodeSuccess || err == nil {
-		t.Fatalf("refused admission: Ingest = %v, %v", code, err)
+	if code, err := f.svc.Ingest(documentTestContextFor(t.Context(), "tenant-1"), &IngestDocumentRequest{DocIDs: []string{"doc-1"}, Run: "1", Delete: true,
+		EnableVisionRAG: json.RawMessage(`true`)}); code != common.CodeDataError || !errors.Is(err, forkrun.ErrNotAdmitted) ||
+		err.Error() != "document doc-1: fork profile: stage not admitted: vision:sparse_mode" {
+		t.Fatalf("refused admission: Ingest = %v, %v; want doc-1's refusal", code, err)
 	}
 	if got := f.forkRow(); got != `{"chunk_token_num":7}` || strings.Contains(f.log.String(), "purge") || len(f.publisher.messages) != 0 {
 		t.Fatalf("refused admission: row %s, log %q", got, f.log.String())
@@ -71,7 +73,7 @@ func TestIngestEnableVisionRAG(t *testing.T) {
 	// run=1 without delete skips a completed document (upstream Go) but
 	// stores its toggle, as the fork's loop does for every document.
 	f = forkPatchFixture(t, `{"chunk_token_num":7}`)
-	if code, err := f.svc.Ingest(t.Context(), "tenant-1", &IngestDocumentRequest{DocIDs: []string{"doc-1"}, Run: "1",
+	if code, err := f.svc.Ingest(documentTestContextFor(t.Context(), "tenant-1"), &IngestDocumentRequest{DocIDs: []string{"doc-1"}, Run: "1",
 		EnableVisionRAG: json.RawMessage(`false`)}); code != common.CodeSuccess || err != nil {
 		t.Fatalf("completed, no delete: Ingest = %v, %v", code, err)
 	}
@@ -80,7 +82,7 @@ func TestIngestEnableVisionRAG(t *testing.T) {
 	}
 
 	f = forkPatchFixture(t, `{"chunk_token_num":7}`)
-	if code, err := f.svc.Ingest(t.Context(), "tenant-1", &IngestDocumentRequest{DocIDs: []string{"doc-1"}, Run: "0",
+	if code, err := f.svc.Ingest(documentTestContextFor(t.Context(), "tenant-1"), &IngestDocumentRequest{DocIDs: []string{"doc-1"}, Run: "0",
 		EnableVisionRAG: json.RawMessage(`true`)}); code != common.CodeSuccess || err != nil {
 		t.Fatalf("run 0: Ingest = %v, %v", code, err)
 	}
@@ -89,7 +91,7 @@ func TestIngestEnableVisionRAG(t *testing.T) {
 	}
 
 	f = forkPatchFixture(t, "")
-	code, err = f.svc.Ingest(t.Context(), "tenant-1", &IngestDocumentRequest{DocIDs: []string{"doc-1"}, Run: "1", Delete: true,
+	code, err = f.svc.Ingest(documentTestContextFor(t.Context(), "tenant-1"), &IngestDocumentRequest{DocIDs: []string{"doc-1"}, Run: "1", Delete: true,
 		EnableVisionRAG: json.RawMessage(`true`)})
 	if code != common.CodeDataError || !errors.Is(err, dao.ErrNoDocumentConfig) || !strings.HasPrefix(err.Error(), "enable_vision_rag: ") {
 		t.Fatalf("no fork row: Ingest = %v, %v", code, err)
@@ -116,9 +118,9 @@ func TestIngestEnableVisionRAGInRequestOrder(t *testing.T) {
 	if err := f.db.Model(&entity.IngestionTask{}).Where("document_id = ?", "doc-1").Update("status", common.FAILED).Error; err != nil {
 		t.Fatal(err)
 	}
-	code, err := f.svc.Ingest(t.Context(), "tenant-1", &IngestDocumentRequest{DocIDs: []string{"doc-1", "doc-2"}, Run: "1",
+	code, err := f.svc.Ingest(documentTestContextFor(t.Context(), "tenant-1"), &IngestDocumentRequest{DocIDs: []string{"doc-1", "doc-2"}, Run: "1",
 		EnableVisionRAG: json.RawMessage(`true`)})
-	if code == common.CodeSuccess || err == nil {
+	if code != common.CodeExceptionError || err == nil || err.Error() != "document location is empty" {
 		t.Fatalf("Ingest = %v, %v; want doc-1's start failure", code, err)
 	}
 	var texts []string

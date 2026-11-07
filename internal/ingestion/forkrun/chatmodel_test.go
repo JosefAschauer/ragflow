@@ -109,6 +109,11 @@ func seedChat(t *testing.T, c chatCase) *ChatModelResolver {
 	db := modelDB(t)
 	caseInsensitiveProviders(t, db)
 	for i := range c.Rows.Providers {
+		// The migrated shape: a provider belongs to its tenant's owner
+		// (user_id backfilled from tenant_id; dao.TenantProviderByName).
+		if c.Rows.Providers[i].UserID == "" {
+			c.Rows.Providers[i].UserID = c.Rows.Providers[i].TenantID
+		}
 		must(t, db.Create(&c.Rows.Providers[i]).Error)
 	}
 	for i := range c.Rows.Instances {

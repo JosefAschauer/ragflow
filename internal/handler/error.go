@@ -38,7 +38,7 @@ func jsonInternalError(c *gin.Context, err error) {
 		zap.String("method", c.Request.Method),
 		zap.String("path", c.Request.URL.Path),
 	)
-	common.ResponseWithCodeData(c, common.CodeServerError, nil, common.CodeServerError.Message())
+	common.RespondError(c, common.CodeServerError, common.CodeServerError.Message())
 }
 
 // datasetRetrievalPath is the fork's /api/v1/datasets/<dataset_id>/retrieval,
@@ -90,7 +90,6 @@ func HandleNoRoute(c *gin.Context) {
 	c.JSON(http.StatusNotFound, gin.H{
 		"code":    404,
 		"message": "Not Found: " + c.Request.URL.Path,
-		"data":    nil,
 		"error":   "Not Found",
 	})
 }

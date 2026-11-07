@@ -70,7 +70,7 @@ func forkApply(t *testing.T, svc *DocumentService) (*ApplyDatasetParserConfigRes
 	if svc == nil {
 		svc = testDocumentService(t)
 	}
-	return svc.ApplyDatasetParserConfig(documentTestContext(t.Context()), "user-1", "kb-1")
+	return svc.ApplyDatasetParserConfig(documentTestContext(t.Context()), "kb-1")
 }
 
 // forkDocState is a document's parser_id, parse state and fork row (JSON in
@@ -382,7 +382,7 @@ func TestForkApplyRollsBackAcrossPages(t *testing.T) {
         WHEN OLD.doc_id = 'doc-200' BEGIN SELECT RAISE(ABORT, 'write failure'); END`).Error; err != nil {
 		t.Fatal(err)
 	}
-	if result, _, err := forkApply(t, nil); err == nil || result != nil {
+	if result, _, err := forkApply(t, nil); err == nil || !strings.Contains(err.Error(), "write failure") || result != nil {
 		t.Fatalf("apply = %+v, %v; want the write failure", result, err)
 	}
 	var changed int64
@@ -466,9 +466,9 @@ func TestForkApplyChecksPermissionFirst(t *testing.T) {
 		forkApplyDoc{"doc-1", "a.pdf", "pdf", "general", 0, 0, `{}`})
 	locks := locktest.Record(t, db)
 	result, code, err := testDocumentService(t).ApplyDatasetParserConfig(
-		documentTestActorContext(t.Context(), "outsider", "tenant-other"), "outsider", "kb-1")
-	if err == nil || code == common.CodeSuccess || result != nil {
-		t.Fatalf("outsider apply = %+v, %d, %v", result, code, err)
+		documentTestActorContext(t.Context(), "outsider", "tenant-other"), "kb-1")
+	if code != common.CodeNotFound || err == nil || err.Error() != "Resource not found" || result != nil {
+		t.Fatalf("outsider apply = %+v, %d, %v; want CodeNotFound, Resource not found", result, code, err)
 	}
 	locks.AssertSequence(t)
 	if parserID, row, _, _ := forkDocState(t, db, "doc-1"); parserID != "general" || row != "{}" {
@@ -503,7 +503,7 @@ func TestForkApplyRechecksTheGrantBeforeWriting(t *testing.T) {
 				}
 			}
 			result, code, err := svc.ApplyDatasetParserConfig(
-				documentTestActorContext(t.Context(), "member-1", "tenant-1"), "member-1", "kb-1")
+				documentTestActorContext(t.Context(), "member-1", "tenant-1"), "kb-1")
 			parserID, row, _, _ := forkDocState(t, db, "doc-1")
 			if !revoke {
 				if err != nil || code != common.CodeSuccess || parserID != "book" {

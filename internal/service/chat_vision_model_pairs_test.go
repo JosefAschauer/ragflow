@@ -9,6 +9,7 @@ import (
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
 	"ragflow/internal/entity"
+	"ragflow/internal/permission"
 )
 
 // The llm_setting vision model pair pins (D24 slice B, B7): the fork's
@@ -61,7 +62,7 @@ func putSetting(t *testing.T, setting map[string]interface{}) (*ChatService, err
 	db := setupChatRESTUpdateServiceTestDB(t)
 	createChatRESTUpdateServiceTestChat(t, db, "chat-1", "user-1")
 	svc := NewChatService()
-	_, err := svc.UpdateChat(t.Context(), "user-1", "chat-1", map[string]interface{}{"llm_setting": setting})
+	_, err := svc.UpdateChat(permission.WithIdentity(t.Context(), "user-1", "user-1"), "chat-1", map[string]interface{}{"llm_setting": setting})
 	return svc, err
 }
 
@@ -136,13 +137,13 @@ func TestVisionPairUnknownNameRefused(t *testing.T) {
 			var err error
 			switch route {
 			case "put":
-				_, err = svc.UpdateChat(t.Context(), "user-1", "chat-1", body)
+				_, err = svc.UpdateChat(permission.WithIdentity(t.Context(), "user-1", "user-1"), "chat-1", body)
 			case "patch":
-				_, err = svc.PatchChat(t.Context(), "user-1", "chat-1", body)
+				_, err = svc.PatchChat(permission.WithIdentity(t.Context(), "user-1", "user-1"), "chat-1", body)
 			case "create":
 				body["name"] = "vision chat"
 				var code common.ErrorCode
-				_, code, err = svc.Create(t.Context(), "user-1", body)
+				_, code, err = svc.Create(permission.WithIdentity(t.Context(), "user-1", "user-1"), body)
 				if code != common.CodeDataError {
 					t.Fatalf("create code = %v", code)
 				}
@@ -225,7 +226,7 @@ func TestVisionPairPATCHFalsyTenantIDClears(t *testing.T) {
 			db := setupChatRESTUpdateServiceTestDB(t)
 			createChatRESTUpdateServiceTestChat(t, db, "chat-1", "user-1")
 			svc := NewChatService()
-			_, err := svc.PatchChat(t.Context(), "user-1", "chat-1", map[string]interface{}{
+			_, err := svc.PatchChat(permission.WithIdentity(t.Context(), "user-1", "user-1"), "chat-1", map[string]interface{}{
 				"llm_setting": map[string]interface{}{"tenant_vision_grounding_id": id}})
 			if err != nil {
 				t.Fatalf("PatchChat failed: %v", err)
@@ -253,7 +254,7 @@ func TestVisionPairIntegerTenantID(t *testing.T) {
 	t.Run("create json.Number", func(t *testing.T) {
 		setupChatRESTUpdateServiceTestDB(t)
 		svc := NewChatService()
-		resp, _, err := svc.Create(t.Context(), "user-1", map[string]interface{}{
+		resp, _, err := svc.Create(permission.WithIdentity(t.Context(), "user-1", "user-1"), map[string]interface{}{
 			"name":        "vision chat",
 			"llm_setting": map[string]interface{}{"tenant_vision_grounding_id": json.Number("42")},
 		})
@@ -272,7 +273,7 @@ func TestVisionPairPATCHWithoutPairKeepsStoredPair(t *testing.T) {
 	createChatWithLLMSetting(t, db, "chat-1", entity.JSONMap{
 		"temperature": float64(0.1), "vision_grounding_id": tcmGroundingName, "tenant_vision_grounding_id": "vision-a"})
 	svc := NewChatService()
-	if _, err := svc.PatchChat(t.Context(), "user-1", "chat-1", map[string]interface{}{
+	if _, err := svc.PatchChat(permission.WithIdentity(t.Context(), "user-1", "user-1"), "chat-1", map[string]interface{}{
 		"llm_setting": map[string]interface{}{"temperature": float64(0.5)}}); err != nil {
 		t.Fatalf("PatchChat failed: %v", err)
 	}
@@ -293,9 +294,9 @@ func TestVisionPairNoLLMSettingNoLookup(t *testing.T) {
 			body := map[string]interface{}{"name": "renamed"}
 			var err error
 			if route == "put" {
-				_, err = svc.UpdateChat(t.Context(), "user-1", "chat-1", body)
+				_, err = svc.UpdateChat(permission.WithIdentity(t.Context(), "user-1", "user-1"), "chat-1", body)
 			} else {
-				_, err = svc.PatchChat(t.Context(), "user-1", "chat-1", body)
+				_, err = svc.PatchChat(permission.WithIdentity(t.Context(), "user-1", "user-1"), "chat-1", body)
 			}
 			if err != nil {
 				t.Fatalf("%s failed: %v", route, err)
@@ -312,7 +313,7 @@ func TestVisionPairPATCHMergesBeforeNormalizing(t *testing.T) {
 	createChatWithLLMSetting(t, db, "chat-1", entity.JSONMap{
 		"vision_grounding_id": tcmGroundingName, "tenant_vision_grounding_id": "vision-a"})
 	svc := NewChatService()
-	if _, err := svc.PatchChat(t.Context(), "user-1", "chat-1", map[string]interface{}{
+	if _, err := svc.PatchChat(permission.WithIdentity(t.Context(), "user-1", "user-1"), "chat-1", map[string]interface{}{
 		"llm_setting": map[string]interface{}{"tenant_vision_grounding_id": "42"}}); err != nil {
 		t.Fatalf("PatchChat failed: %v", err)
 	}
@@ -325,7 +326,7 @@ func TestVisionPairPATCHMergesBeforeNormalizing(t *testing.T) {
 // _normalize_vision_model_pairs.
 func TestVisionPairCreateRejectsNonObjectLLMSetting(t *testing.T) {
 	setupChatRESTUpdateServiceTestDB(t)
-	_, code, err := NewChatService().Create(t.Context(), "user-1", map[string]interface{}{
+	_, code, err := NewChatService().Create(permission.WithIdentity(t.Context(), "user-1", "user-1"), map[string]interface{}{
 		"name": "vision chat", "llm_setting": "invalid"})
 	assertRefused(t, err, "`llm_setting` should be an object")
 	if code != common.CodeDataError {

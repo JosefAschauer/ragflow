@@ -341,7 +341,7 @@ func (f *reparseFixture) assertUntouched(before string) {
 }
 
 func (f *reparseFixture) ingest(docIDs ...string) (common.ErrorCode, error) {
-	return f.svc.Ingest(f.t.Context(), "tenant-1", &IngestDocumentRequest{DocIDs: docIDs, Run: "1", Delete: true})
+	return f.svc.Ingest(documentTestContextFor(f.t.Context(), "tenant-1"), &IngestDocumentRequest{DocIDs: docIDs, Run: "1", Delete: true})
 }
 
 func (f *reparseFixture) startParse(ctx context.Context, docID string, opts StartParseOptions) error {
@@ -354,7 +354,7 @@ func (f *reparseFixture) startParse(ctx context.Context, docID string, opts Star
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	return f.svc.StartParseDocuments(ctx, doc, kb, "tenant-1", opts)
+	return f.svc.StartParseDocuments(documentTestContextFor(ctx, "tenant-1"), doc, kb, opts)
 }
 
 // TestForkReparseRefusalLeavesTheDocumentUntouched pins L32 at E1: a refused
@@ -564,8 +564,8 @@ func TestForkReparseAdmissionFailureFailsClosed(t *testing.T) {
 	f.admitter.err = errors.New("worker: crashed")
 	before := f.snapshot()
 	code, err := f.ingest("doc-1")
-	if code != common.CodeExceptionError || err == nil || errors.Is(err, forkrun.ErrNotAdmitted) {
-		t.Fatalf("Ingest = %v, %v; want CodeExceptionError", code, err)
+	if code != common.CodeExceptionError || err == nil || errors.Is(err, forkrun.ErrNotAdmitted) || !strings.Contains(err.Error(), "worker: crashed") {
+		t.Fatalf("Ingest = %v, %v; want CodeExceptionError carrying the admission error", code, err)
 	}
 	f.assertUntouched(before)
 }
@@ -676,7 +676,7 @@ func TestDeleteOnlyIngestNeverAdmits(t *testing.T) {
 	f.forkDataset("kb-1")
 	f.document("doc-1", "kb-1")
 	f.admitter.refuse["doc-1"] = []string{"raptor"}
-	code, err := f.svc.Ingest(t.Context(), "tenant-1", &IngestDocumentRequest{DocIDs: []string{"doc-1"}, Run: "0", Delete: true})
+	code, err := f.svc.Ingest(documentTestContextFor(t.Context(), "tenant-1"), &IngestDocumentRequest{DocIDs: []string{"doc-1"}, Run: "0", Delete: true})
 	if code != common.CodeSuccess || err != nil {
 		t.Fatalf("Ingest = %v, %v", code, err)
 	}
@@ -867,7 +867,7 @@ func (f *reparseFixture) patch(req *UpdateDatasetDocumentRequest, present ...str
 	for _, field := range present {
 		fields[field] = true
 	}
-	_, code, err := f.svc.UpdateDatasetDocument(f.t.Context(), "tenant-1", "kb-1", "doc-1", req, fields)
+	_, code, err := f.svc.UpdateDatasetDocument(documentTestContextFor(f.t.Context(), "tenant-1"), "kb-1", "doc-1", req, fields)
 	return code, err
 }
 

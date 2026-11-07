@@ -97,7 +97,7 @@ func TestDocumentStatusToggleMirrorsToVisionPoints(t *testing.T) {
 	svc.docEngine = engine
 	for _, step := range []struct{ status, want string }{{"0", "0"}, {"1", "1"}} {
 		before := len(rec.writes)
-		result, code, err := svc.BatchUpdateDocumentStatus(t.Context(), "tenant-1", "kb-1", step.status, []string{"doc-1"})
+		result, code, err := svc.BatchUpdateDocumentStatus(documentTestContextFor(t.Context(), "tenant-1"), "kb-1", step.status, []string{"doc-1"})
 		if err != nil || code != common.CodeSuccess {
 			t.Fatalf("toggle to %s: code %v err %v result %v", step.status, code, err, result)
 		}
@@ -131,12 +131,18 @@ func TestDocumentStatusToggleSkipsVisionForPlainDatasets(t *testing.T) {
 	rec := &visionRecorder{}
 	svc := testDocumentService(t)
 	svc.docEngine = newVisionStatusEngine(t, rec)
-	if _, code, err := svc.BatchUpdateDocumentStatus(t.Context(), "tenant-1", "kb-1", "0", []string{"doc-1"}); err != nil || code != common.CodeSuccess {
+	if _, code, err := svc.BatchUpdateDocumentStatus(documentTestContextFor(t.Context(), "tenant-1"), "kb-1", "0", []string{"doc-1"}); err != nil || code != common.CodeSuccess {
 		t.Fatalf("code %v err %v", code, err)
 	}
 	if len(rec.writes) != 0 {
 		t.Fatalf("a plain dataset wrote vision payloads: %v", rec.writes)
 	}
+}
+
+// docStatusError is the per-document error a batch status toggle reported.
+func docStatusError(result map[string]interface{}, docID string) string {
+	entry, _ := result[docID].(map[string]string)
+	return entry["error"]
 }
 
 func documentStatus(t *testing.T) string {
@@ -166,7 +172,7 @@ func TestDocumentStatusToggleReportsVisionFailure(t *testing.T) {
 	engine := newVisionStatusEngine(t, rec)
 	svc := testDocumentService(t)
 	svc.docEngine = engine
-	result, code, err := svc.BatchUpdateDocumentStatus(t.Context(), "tenant-1", "kb-1", "0", []string{"doc-1"})
+	result, code, err := svc.BatchUpdateDocumentStatus(documentTestContextFor(t.Context(), "tenant-1"), "kb-1", "0", []string{"doc-1"})
 	if err == nil || code != common.CodeServerError {
 		t.Fatalf("code %v err %v, want a partial failure", code, err)
 	}
@@ -194,13 +200,14 @@ func TestDocumentStatusToggleRetryAfterVisionRecovery(t *testing.T) {
 	engine := newVisionStatusEngine(t, rec)
 	svc := testDocumentService(t)
 	svc.docEngine = engine
-	if _, _, err := svc.BatchUpdateDocumentStatus(t.Context(), "tenant-1", "kb-1", "0", []string{"doc-1"}); err == nil {
-		t.Fatal("the failing toggle reported success")
+	if result, code, err := svc.BatchUpdateDocumentStatus(documentTestContextFor(t.Context(), "tenant-1"), "kb-1", "0", []string{"doc-1"}); err == nil ||
+		code != common.CodeServerError || !strings.HasPrefix(docStatusError(result, "doc-1"), "Vision availability update failed") {
+		t.Fatalf("failing toggle = %v, %v, %v; want the vision failure", result, code, err)
 	}
 	rec.mu.Lock()
 	rec.fail = false
 	rec.mu.Unlock()
-	result, code, err := svc.BatchUpdateDocumentStatus(t.Context(), "tenant-1", "kb-1", "0", []string{"doc-1"})
+	result, code, err := svc.BatchUpdateDocumentStatus(documentTestContextFor(t.Context(), "tenant-1"), "kb-1", "0", []string{"doc-1"})
 	if err != nil || code != common.CodeSuccess {
 		t.Fatalf("retry: code %v err %v result %v", code, err, result)
 	}
@@ -229,7 +236,7 @@ func TestDocumentStatusToggleSkipsVisionForEmptyDocuments(t *testing.T) {
 	rec := &visionRecorder{fail: true}
 	svc := testDocumentService(t)
 	svc.docEngine = newVisionStatusEngine(t, rec)
-	if _, code, err := svc.BatchUpdateDocumentStatus(t.Context(), "tenant-1", "kb-1", "0", []string{"doc-1"}); err != nil || code != common.CodeSuccess {
+	if _, code, err := svc.BatchUpdateDocumentStatus(documentTestContextFor(t.Context(), "tenant-1"), "kb-1", "0", []string{"doc-1"}); err != nil || code != common.CodeSuccess {
 		t.Fatalf("code %v err %v: a document without chunks must not need the vision store", code, err)
 	}
 }
@@ -312,7 +319,7 @@ func TestDocumentStatusTogglePartialVisionFailureRestoresTheWrittenCollection(t 
 	rec := &visionRecorder{fail: true, failPath: "ragflow_tenant-1_vision"}
 	svc := testDocumentService(t)
 	svc.docEngine = newVisionStatusEngine(t, rec)
-	result, code, err := svc.BatchUpdateDocumentStatus(t.Context(), "tenant-1", "kb-1", "0", []string{"doc-1"})
+	result, code, err := svc.BatchUpdateDocumentStatus(documentTestContextFor(t.Context(), "tenant-1"), "kb-1", "0", []string{"doc-1"})
 	if err == nil || code != common.CodeServerError {
 		t.Fatalf("code %v err %v", code, err)
 	}
@@ -343,7 +350,7 @@ func TestDocumentStatusToggleRevertSurvivesACancelledRequest(t *testing.T) {
 			svc.docEngine = engine
 			var err error
 			if path == "batch" {
-				_, _, err = svc.BatchUpdateDocumentStatus(ctx, "tenant-1", "kb-1", "0", []string{"doc-1"})
+				_, _, err = svc.BatchUpdateDocumentStatus(documentTestContextFor(ctx, "tenant-1"), "kb-1", "0", []string{"doc-1"})
 			} else {
 				var doc entity.Document
 				var kb entity.Knowledgebase
@@ -385,7 +392,7 @@ func TestDocumentStatusToggleRevertReportsAFailedStatusRestore(t *testing.T) {
 	}}
 	svc := testDocumentService(t)
 	svc.docEngine = newVisionStatusEngine(t, rec)
-	result, _, err := svc.BatchUpdateDocumentStatus(t.Context(), "tenant-1", "kb-1", "0", []string{"doc-1"})
+	result, _, err := svc.BatchUpdateDocumentStatus(documentTestContextFor(t.Context(), "tenant-1"), "kb-1", "0", []string{"doc-1"})
 	if err == nil {
 		t.Fatal("the toggle reported success")
 	}
@@ -408,8 +415,9 @@ func TestDocumentStatusToggleRevertKeepsAConcurrentToggle(t *testing.T) {
 	engine := newVisionStatusEngine(t, rec)
 	svc := testDocumentService(t)
 	svc.docEngine = engine
-	if _, _, err := svc.BatchUpdateDocumentStatus(t.Context(), "tenant-1", "kb-1", "0", []string{"doc-1"}); err == nil {
-		t.Fatal("the toggle reported success")
+	if result, code, err := svc.BatchUpdateDocumentStatus(documentTestContextFor(t.Context(), "tenant-1"), "kb-1", "0", []string{"doc-1"}); err == nil ||
+		code != common.CodeServerError || !strings.HasPrefix(docStatusError(result, "doc-1"), "Vision availability update failed") {
+		t.Fatalf("toggle = %v, %v, %v; want the vision failure", result, code, err)
 	}
 	if got := documentStatus(t); got != "2" {
 		t.Fatalf("status %s, want the concurrent toggle's 2 left alone", got)
@@ -442,7 +450,7 @@ func TestDocumentStatusToggleRestoresOnTextFailure(t *testing.T) {
 		engine := &failingTextEngine{visionStatusEngine: newVisionStatusEngine(t, &visionRecorder{}), failCalls: map[int]bool{1: true}}
 		svc := testDocumentService(t)
 		svc.docEngine = engine
-		result, _, err := svc.BatchUpdateDocumentStatus(t.Context(), "tenant-1", "kb-1", "0", []string{"doc-1"})
+		result, _, err := svc.BatchUpdateDocumentStatus(documentTestContextFor(t.Context(), "tenant-1"), "kb-1", "0", []string{"doc-1"})
 		entry, _ := result["doc-1"].(map[string]string)
 		if err == nil || !strings.HasPrefix(entry["error"], "Document store update failed") {
 			t.Fatalf("err %v result %v", err, result)
@@ -459,7 +467,7 @@ func TestDocumentStatusToggleRestoresOnTextFailure(t *testing.T) {
 		engine := &failingTextEngine{visionStatusEngine: newVisionStatusEngine(t, &visionRecorder{}), failCalls: map[int]bool{1: true, 2: true}}
 		svc := testDocumentService(t)
 		svc.docEngine = engine
-		result, _, _ := svc.BatchUpdateDocumentStatus(t.Context(), "tenant-1", "kb-1", "0", []string{"doc-1"})
+		result, _, _ := svc.BatchUpdateDocumentStatus(documentTestContextFor(t.Context(), "tenant-1"), "kb-1", "0", []string{"doc-1"})
 		entry, _ := result["doc-1"].(map[string]string)
 		if !strings.Contains(entry["error"], "text availability restore failed") {
 			t.Fatalf("result %v, want the failed restore reported", result)
@@ -468,7 +476,7 @@ func TestDocumentStatusToggleRestoresOnTextFailure(t *testing.T) {
 	t.Run("batch nil engine", func(t *testing.T) {
 		seedVisionStatusDoc(t, true)
 		svc := testDocumentService(t)
-		result, _, err := svc.BatchUpdateDocumentStatus(t.Context(), "tenant-1", "kb-1", "0", []string{"doc-1"})
+		result, _, err := svc.BatchUpdateDocumentStatus(documentTestContextFor(t.Context(), "tenant-1"), "kb-1", "0", []string{"doc-1"})
 		entry, _ := result["doc-1"].(map[string]string)
 		if err == nil || !strings.Contains(entry["error"], "document engine not initialized") {
 			t.Fatalf("err %v result %v", err, result)

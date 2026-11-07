@@ -32,7 +32,7 @@ func TestForkDatasetUpdateMarksTheVisualGraphAfterTheConfigRows(t *testing.T) {
 	useForkValidator(t, &fakeValidator{answers: []*validate.Answer{
 		updateAnswer(`{"parser_config":{"vision_page_dpi":200,"visual_graph_align_k":4}}`, `{}`)}})
 	locks := locktest.Record(t, db)
-	if _, err := svc.UpdateForkDataset(t.Context(), "kb-f", "tenant-1", nil, []byte(`{}`)); err != nil {
+	if _, err := svc.UpdateForkDataset(withDatasetTestContext(t.Context(), "tenant-1", "tenant-1"), "kb-f", "tenant-1", nil, []byte(`{}`)); err != nil {
 		t.Fatal(err)
 	}
 	pending := []string{"knowledgebase", "fork_dataset_profile", "task"}

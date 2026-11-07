@@ -358,7 +358,7 @@ func TestIngestWithApplyKBWritesTheForkRow(t *testing.T) {
 		if err := f.db.Exec("UPDATE document SET parser_config = ? WHERE id = ?", upstream, "doc-1").Error; err != nil {
 			t.Fatal(err)
 		}
-		code, err := f.svc.Ingest(t.Context(), "tenant-1", &IngestDocumentRequest{DocIDs: []string{"doc-1"}, Run: "1", Delete: true, ApplyKB: applyKB})
+		code, err := f.svc.Ingest(documentTestContextFor(t.Context(), "tenant-1"), &IngestDocumentRequest{DocIDs: []string{"doc-1"}, Run: "1", Delete: true, ApplyKB: applyKB})
 		if code != common.CodeSuccess || err != nil {
 			t.Fatalf("apply_kb=%v: Ingest = %v, %v", applyKB, code, err)
 		}
@@ -384,7 +384,7 @@ func TestIngestWithApplyKBWritesTheForkRow(t *testing.T) {
 // prior output, counters and task stay, nothing is enqueued.
 func TestIngestWithApplyKBRefusesBeforeTheClear(t *testing.T) {
 	f := forkPatchFixture(t, "")
-	code, err := f.svc.Ingest(t.Context(), "tenant-1", &IngestDocumentRequest{DocIDs: []string{"doc-1"}, Run: "1", Delete: true, ApplyKB: true})
+	code, err := f.svc.Ingest(documentTestContextFor(t.Context(), "tenant-1"), &IngestDocumentRequest{DocIDs: []string{"doc-1"}, Run: "1", Delete: true, ApplyKB: true})
 	if code == common.CodeSuccess || err == nil || !strings.Contains(err.Error(), dao.ErrNoDocumentConfig.Error()) {
 		t.Fatalf("Ingest = %v, %v; want the missing-row refusal", code, err)
 	}

@@ -33,17 +33,17 @@ type ApplyDatasetParserConfigResponse struct {
 // ApplyDatasetParserConfig resets document parser settings without changing
 // parsed content or scheduling ingestion. Dataset grants cover its documents.
 // A fork-profile dataset takes applyForkDatasetParserConfig.
-func (s *DocumentService) ApplyDatasetParserConfig(ctx context.Context, userID, datasetID string) (*ApplyDatasetParserConfigResponse, common.ErrorCode, error) {
+func (s *DocumentService) ApplyDatasetParserConfig(ctx context.Context, datasetID string) (*ApplyDatasetParserConfigResponse, common.ErrorCode, error) {
 	datasetID = strings.TrimSpace(datasetID)
 	if datasetID == "" {
 		return nil, common.CodeArgumentError, fmt.Errorf("dataset_id is required")
 	}
-	fork, code, err := applyParserConfigRoute(ctx, userID, datasetID)
+	fork, code, err := applyParserConfigRoute(ctx, datasetID)
 	if err != nil {
 		return nil, code, err
 	}
 	if fork {
-		return s.applyForkDatasetParserConfig(ctx, userID, datasetID)
+		return s.applyForkDatasetParserConfig(ctx, datasetID)
 	}
 	result := &ApplyDatasetParserConfigResponse{DatasetID: datasetID}
 	code = common.CodeServerError
@@ -59,15 +59,14 @@ func (s *DocumentService) ApplyDatasetParserConfig(ctx context.Context, userID, 
 			return err
 		}
 		checker := permission.NewDatabaseChecker(tx)
-		subject := permission.Subject{UserID: userID, TenantID: kb.TenantID}
 		ref := permission.ResourceRef{Kind: permission.ResourceKindDataset, ID: datasetID}
-		if err := checker.CheckResource(ctx, subject, ref, permission.OperationUpdate); err != nil {
+		if err := checker.CheckResource(ctx, ref, permission.OperationUpdate); err != nil {
 			var normalized error
 			code, normalized = permissionresponse.NormalizeHidden(err)
 			return normalized
 		}
 		if kb.PipelineID != nil && strings.TrimSpace(*kb.PipelineID) != "" {
-			if err := checker.CheckDependency(ctx, subject, ref,
+			if err := checker.CheckDependency(ctx, ref,
 				permission.ResourceRef{Kind: permission.ResourceKindCanvas, ID: *kb.PipelineID},
 				permission.OperationUpdate, permission.OperationUse); err != nil {
 				var normalized error
@@ -185,7 +184,7 @@ func (s *DocumentService) ApplyDatasetParserConfig(ctx context.Context, userID, 
 // grant and reports whether the dataset has a fork profile (its documents'
 // config is the fork row, rebase invariant L31). A profile is never added or
 // removed on a live dataset, so the routing cannot go stale.
-func applyParserConfigRoute(ctx context.Context, userID, datasetID string) (bool, common.ErrorCode, error) {
+func applyParserConfigRoute(ctx context.Context, datasetID string) (bool, common.ErrorCode, error) {
 	var kb entity.Knowledgebase
 	if err := dao.DB.WithContext(ctx).Where("id = ? AND status = ?", datasetID, string(entity.StatusValid)).Take(&kb).Error; err != nil {
 		if dao.IsNotFoundErr(err) {
@@ -195,9 +194,8 @@ func applyParserConfigRoute(ctx context.Context, userID, datasetID string) (bool
 		return false, common.CodeServerError, err
 	}
 	checker := permission.NewDatabaseChecker(dao.DB.WithContext(ctx))
-	subject := permission.Subject{UserID: userID, TenantID: kb.TenantID}
 	ref := permission.ResourceRef{Kind: permission.ResourceKindDataset, ID: datasetID}
-	if err := checker.CheckResource(ctx, subject, ref, permission.OperationUpdate); err != nil {
+	if err := checker.CheckResource(ctx, ref, permission.OperationUpdate); err != nil {
 		code, normalized := permissionresponse.NormalizeHidden(err)
 		return false, code, normalized
 	}

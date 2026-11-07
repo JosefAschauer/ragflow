@@ -10,6 +10,7 @@ import (
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
 	"ragflow/internal/entity"
+	"ragflow/internal/permission"
 	"ragflow/internal/service"
 
 	"github.com/gin-gonic/gin"
@@ -25,14 +26,22 @@ func askForkDB(t *testing.T) *gorm.DB {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AutoMigrate(&entity.Tenant{}, &entity.Search{}, &entity.Knowledgebase{}, &entity.UserTenant{}); err != nil {
+	if err := db.AutoMigrate(&entity.Tenant{}, &entity.Search{}, &entity.Knowledgebase{}, &entity.UserTenant{},
+		&entity.TenantModelProvider{}, &entity.TenantModelInstance{}, &entity.TenantModel{}); err != nil {
 		t.Fatal(err)
 	}
 	valid := "1"
+	chatModelID := "tm-chat"
+	// The owner's default chat model resolves (upstream's ModelFactory reads
+	// it before the retrieval), so the stream reaches the retriever.
 	for _, row := range []any{
 		&entity.Tenant{ID: "user-1", Status: &valid},
 		&entity.UserTenant{ID: "user-1-owner", UserID: "user-1", TenantID: "user-1", Role: "owner", InvitedBy: "user-1", Status: &valid,
-			LLMID: "chat@factory"},
+			LLMID: "chat@factory", TenantLLMID: &chatModelID},
+		&entity.TenantModelProvider{ID: "prov-chat", UserID: "user-1", TenantID: "user-1", ProviderName: "OpenAI"},
+		&entity.TenantModelInstance{ID: "inst-chat", ProviderID: "prov-chat", InstanceName: "default", Status: "active", Extra: "{}"},
+		&entity.TenantModel{ID: chatModelID, ProviderID: "prov-chat", InstanceID: "inst-chat", ModelName: "gpt-4o",
+			ModelType: int(entity.ModelTypeChat), Status: "active", Extra: "{}"},
 		&entity.Search{ID: "search-1", TenantID: "user-1", Name: "s", CreatedBy: "user-1", Status: &valid,
 			SearchConfig: entity.JSONMap{"kb_ids": []interface{}{"kb-fork"}, "chat_id": "chat@factory"}},
 		&entity.Knowledgebase{ID: "kb-fork", TenantID: "user-1", Name: "fork", EmbdID: "embed@x", Permission: string(entity.TenantPermissionMe),
@@ -63,6 +72,7 @@ func TestSearchBotAskNamesTheForkRefusal(t *testing.T) {
 	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/searchbots/ask", strings.NewReader(`{"question": "q", "kb_ids": ["kb-fork"]}`))
 	c.Request.Header.Set("Content-Type", "application/json")
 	c.Set("user", &entity.User{ID: "user-1"})
+	c.Request = c.Request.WithContext(permission.WithIdentity(c.Request.Context(), "user-1", "user-1"))
 	h.Ask(c)
 	if !strings.Contains(buf.String(), dao.ErrForkRetrieval.Error()) {
 		t.Errorf("stream %q lacks the named refusal", buf.String())
@@ -88,6 +98,7 @@ func TestSearchCompletionNamesTheForkRefusal(t *testing.T) {
 	c.Request.Header.Set("Content-Type", "application/json")
 	c.Params = gin.Params{{Key: "search_id", Value: "search-1"}}
 	c.Set("user", &entity.User{ID: "user-1"})
+	c.Request = c.Request.WithContext(permission.WithIdentity(c.Request.Context(), "user-1", "user-1"))
 	h.Completion(c)
 	if w.Code != http.StatusOK || !strings.Contains(buf.String(), dao.ErrForkRetrieval.Error()) {
 		t.Errorf("status %d body %q stream %q; want the named refusal", w.Code, w.Body.String(), buf.String())
@@ -105,6 +116,7 @@ func forkAnswer(t *testing.T, serve func(c *gin.Context), path, body string) (in
 	c.Request = httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
 	c.Request.Header.Set("Content-Type", "application/json")
 	c.Set("user", &entity.User{ID: "user-1"})
+	c.Request = c.Request.WithContext(permission.WithIdentity(c.Request.Context(), "user-1", "user-1"))
 	serve(c)
 	var resp map[string]interface{}
 	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {

@@ -221,7 +221,7 @@ func TestForkPatchResetSupersedesATaskQueuedAfterTheCheck(t *testing.T) {
 			return
 		}
 		queued = true
-		responses, err := f.svc.IngestDocuments(t.Context(), "kb-1", "tenant-1", []string{"doc-1"})
+		responses, err := f.svc.IngestDocuments(documentTestContextFor(t.Context(), "tenant-1"), "kb-1", []string{"doc-1"})
 		if err != nil || len(responses) != 1 || !strings.HasPrefix(responses[0].Result, "task_id:") {
 			t.Fatalf("queueing during the reset = %+v, %v", responses, err)
 		}
@@ -360,7 +360,7 @@ func TestForkPatchResetSupersedesATaskRequeuedInsideTheTaskStep(t *testing.T) {
 			return nil
 		}
 		requeued = true
-		responses, err := f.svc.IngestDocuments(ctx, "kb-1", "tenant-1", []string{"doc-1"})
+		responses, err := f.svc.IngestDocuments(documentTestContextFor(ctx, "tenant-1"), "kb-1", []string{"doc-1"})
 		if err != nil || len(responses) != 1 || !strings.HasPrefix(responses[0].Result, "task_id:") {
 			t.Fatalf("re-queue inside the task step = %+v, %v", responses, err)
 		}

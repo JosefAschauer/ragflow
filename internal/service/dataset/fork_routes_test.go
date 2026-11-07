@@ -106,13 +106,14 @@ func forkCreateService(t *testing.T) (*DatasetService, *gorm.DB) {
 // as Go's general), and the answer carries the fork keys.
 func TestCreateForkDatasetStoresTheValidatedDump(t *testing.T) {
 	svc, db := forkCreateService(t)
+	seedCreateDatasetDefaultChatModel(t, db, "tenant-1")
 	v := &fakeValidator{answers: []*validate.Answer{createAnswer(t,
 		`{"name":"ds-fork","parser_id":"naive","description":"d","parser_config":{"chunk_token_num":512,"delimiter":"\n","overlapped_percent":2.0}}`, `{}`)}}
 	useForkValidator(t, v)
 	contentType := "application/json"
 	body := []byte(`{"name": "ds-fork", "chunk_method": "naive"}`)
 
-	result, err := svc.CreateForkDataset(t.Context(), "tenant-1", &contentType, body)
+	result, err := svc.CreateForkDataset(withDatasetTestContext(t.Context(), "tenant-1", "tenant-1"), "tenant-1", &contentType, body)
 	if err != nil {
 		t.Fatalf("CreateForkDataset = %v", err)
 	}
@@ -183,7 +184,7 @@ func TestCreateForkDatasetRefusesBeforeWriting(t *testing.T) {
 			svc, db := forkCreateService(t)
 			v := &fakeValidator{answers: []*validate.Answer{c.answer}, errs: []error{c.err}}
 			useForkValidator(t, v)
-			_, err := svc.CreateForkDataset(t.Context(), "tenant-1", nil, []byte(`{}`))
+			_, err := svc.CreateForkDataset(withDatasetTestContext(t.Context(), "tenant-1", "tenant-1"), "tenant-1", nil, []byte(`{}`))
 			r := routeError(t, err)
 			if r.Status != c.status || r.Code != c.code || !strings.Contains(r.Message, c.message) {
 				t.Fatalf("answer = %+v; want %d/%d containing %q", r, c.status, c.code, c.message)
@@ -214,7 +215,7 @@ func TestCreateForkDatasetResolvesTheVisionReference(t *testing.T) {
 		createAnswer(t, `{"name":"v","parser_config":{"enable_vision_rag":true,"vision_retrieval_id":" colqwen@inst@Prov "}}`, `{}`),
 		createAnswer(t, `{"name":"w","parser_config":{"enable_vision_rag":true,"vision_retrieval_id":"bad@inst@Prov"}}`, `{}`),
 	}})
-	result, err := svc.CreateForkDataset(t.Context(), "tenant-1", nil, []byte(`{}`))
+	result, err := svc.CreateForkDataset(withDatasetTestContext(t.Context(), "tenant-1", "tenant-1"), "tenant-1", nil, []byte(`{}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -222,7 +223,7 @@ func TestCreateForkDatasetResolvesTheVisionReference(t *testing.T) {
 	if stored["vision_retrieval_id"] != "colqwen@inst@Prov" || stored["tenant_vision_retrieval_id"] != "tm-1" {
 		t.Fatalf("vision ref stored = %v / %v", stored["vision_retrieval_id"], stored["tenant_vision_retrieval_id"])
 	}
-	_, err = svc.CreateForkDataset(t.Context(), "tenant-1", nil, []byte(`{}`))
+	_, err = svc.CreateForkDataset(withDatasetTestContext(t.Context(), "tenant-1", "tenant-1"), "tenant-1", nil, []byte(`{}`))
 	if r := routeError(t, err); r.Message != "Vision retrieval model 'bad@inst@Prov' is not available: no such instance" {
 		t.Fatalf("answer = %+v", r)
 	}
@@ -284,7 +285,7 @@ func TestUpdateForkDatasetMergesUnderTheDatasetLock(t *testing.T) {
 	t.Cleanup(func() { _ = db.Callback().Query().Remove("test:fork-update-locks") })
 
 	body := []byte(`{"chunk_method":"naive","description":"new","parser_config":{"chunk_token_num":256,"keep":{"y":2.0}}}`)
-	result, err := svc.UpdateForkDataset(t.Context(), "kb-f", "tenant-1", nil, body)
+	result, err := svc.UpdateForkDataset(withDatasetTestContext(t.Context(), "tenant-1", "tenant-1"), "kb-f", "tenant-1", nil, body)
 	if err != nil {
 		t.Fatalf("UpdateForkDataset = %v", err)
 	}
@@ -326,7 +327,7 @@ func TestUpdateForkDatasetEchoKeepsTCMOff(t *testing.T) {
 	svc, _ := forkUpdateFixture(t, stored, 0)
 	echo := `{"parser_config":{"chunk_token_num":256,"parent_child":{"use_parent_child":true,"children_delimiter":"\n"},"enable_children":false,"children_delimiter":""}}`
 	useForkValidator(t, &fakeValidator{answers: []*validate.Answer{updateAnswer(echo, `{}`)}})
-	if _, err := svc.UpdateForkDataset(t.Context(), "kb-f", "tenant-1", nil, []byte(echo)); err != nil {
+	if _, err := svc.UpdateForkDataset(withDatasetTestContext(t.Context(), "tenant-1", "tenant-1"), "kb-f", "tenant-1", nil, []byte(echo)); err != nil {
 		t.Fatalf("UpdateForkDataset = %v", err)
 	}
 	var got map[string]any
@@ -363,7 +364,7 @@ func TestUpdateForkDatasetChunkMethodSwitch(t *testing.T) {
 		updateAnswer(`{"parser_id":"book"}`, `{}`),
 		updateAnswer(`{"parser_id":"audio"}`, `{}`),
 	}})
-	if _, err := svc.UpdateForkDataset(t.Context(), "kb-f", "tenant-1", nil, []byte(`{}`)); err != nil {
+	if _, err := svc.UpdateForkDataset(withDatasetTestContext(t.Context(), "tenant-1", "tenant-1"), "kb-f", "tenant-1", nil, []byte(`{}`)); err != nil {
 		t.Fatalf("book switch = %v", err)
 	}
 	stored, _ := forksettings.DecodeConfig([]byte(forkProfileText(t, "kb-f")))
@@ -375,7 +376,7 @@ func TestUpdateForkDatasetChunkMethodSwitch(t *testing.T) {
 	if kb := kbRow(t, db, "kb-f"); kb.ParserID != "book" {
 		t.Fatalf("parser_id = %q, want book", kb.ParserID)
 	}
-	if _, err := svc.UpdateForkDataset(t.Context(), "kb-f", "tenant-1", nil, []byte(`{}`)); err != nil {
+	if _, err := svc.UpdateForkDataset(withDatasetTestContext(t.Context(), "tenant-1", "tenant-1"), "kb-f", "tenant-1", nil, []byte(`{}`)); err != nil {
 		t.Fatalf("audio switch = %v", err)
 	}
 	stored, _ = forksettings.DecodeConfig([]byte(forkProfileText(t, "kb-f")))
@@ -437,7 +438,7 @@ func TestUpdateForkDatasetRefusesBeforeWriting(t *testing.T) {
 			}
 			beforeKB, _ := json.Marshal(kbRow(t, db, "kb-f"))
 			beforeProfile := forkProfileText(t, "kb-f")
-			_, err := svc.UpdateForkDataset(t.Context(), "kb-f", tenant, nil, []byte(body))
+			_, err := svc.UpdateForkDataset(withDatasetTestContext(t.Context(), tenant, tenant), "kb-f", tenant, nil, []byte(body))
 			r := routeError(t, err)
 			if r.Code != c.code || !strings.Contains(r.Message, c.message) {
 				t.Fatalf("answer = %+v; want %d containing %q", r, c.code, c.message)
@@ -463,14 +464,14 @@ func TestUpdateForkDatasetTopLevelExt(t *testing.T) {
 		updateAnswer(`{}`, `{"similarity_threshold":0.5,"vector_similarity_weight":0}`),
 		updateAnswer(`{"language":"English"}`, `{"language":"German"}`),
 	}})
-	if _, err := svc.UpdateForkDataset(t.Context(), "kb-f", "tenant-1", nil, []byte(`{}`)); err != nil {
+	if _, err := svc.UpdateForkDataset(withDatasetTestContext(t.Context(), "tenant-1", "tenant-1"), "kb-f", "tenant-1", nil, []byte(`{}`)); err != nil {
 		t.Fatal(err)
 	}
 	if kb := kbRow(t, db, "kb-f"); kb.SimilarityThreshold != 0.5 || kb.VectorSimilarityWeight != 0 {
 		t.Fatalf("knowledgebase = %+v; want the ext columns", kb)
 	}
 	before, _ := json.Marshal(kbRow(t, db, "kb-f"))
-	_, err := svc.UpdateForkDataset(t.Context(), "kb-f", "tenant-1", nil, []byte(`{}`))
+	_, err := svc.UpdateForkDataset(withDatasetTestContext(t.Context(), "tenant-1", "tenant-1"), "kb-f", "tenant-1", nil, []byte(`{}`))
 	if r := routeError(t, err); r.Code != common.CodeDataError ||
 		r.Message != "'ext' may only set similarity_threshold, vector_similarity_weight; refused: language" {
 		t.Fatalf("answer = %+v", r)
@@ -487,7 +488,7 @@ func TestCreateForkDatasetStoresTheExtColumns(t *testing.T) {
 	svc, db := forkCreateService(t)
 	useForkValidator(t, &fakeValidator{answers: []*validate.Answer{
 		createAnswer(t, `{"name":"x"}`, `{"similarity_threshold":0,"vector_similarity_weight":0.7}`)}})
-	result, err := svc.CreateForkDataset(t.Context(), "tenant-1", nil, []byte(`{}`))
+	result, err := svc.CreateForkDataset(withDatasetTestContext(t.Context(), "tenant-1", "tenant-1"), "tenant-1", nil, []byte(`{}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -522,7 +523,7 @@ func TestUpdateForkDatasetNullClearsTheColumn(t *testing.T) {
 			return kb.Description == nil && kb.Avatar == nil && kb.Language == nil
 		},
 	} {
-		if _, err := svc.UpdateForkDataset(t.Context(), "kb-f", "tenant-1", nil, []byte(`{}`)); err != nil {
+		if _, err := svc.UpdateForkDataset(withDatasetTestContext(t.Context(), "tenant-1", "tenant-1"), "kb-f", "tenant-1", nil, []byte(`{}`)); err != nil {
 			t.Fatalf("update %d = %v", i, err)
 		}
 		if kb := kbRow(t, db, "kb-f"); !want(kb) {
@@ -550,11 +551,11 @@ func TestForkMetadataConfigRoutesAreRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	beforeKB, _ := json.Marshal(kbRow(t, db, "kb-f"))
-	_, code, err := svc.UpdateMetadataConfig(t.Context(), "kb-f", "tenant-1", &service.MetadataConfigRequest{})
+	_, code, err := svc.UpdateMetadataConfig(withDatasetTestContext(t.Context(), "tenant-1", "tenant-1"), "kb-f", &service.MetadataConfigRequest{})
 	if code != common.CodeDataError || !errors.Is(err, errForkMetadataConfig) {
 		t.Fatalf("dataset metadata config = %d, %v", code, err)
 	}
-	_, code, err = svc.UpdateDocumentMetadataConfig(t.Context(), "tenant-1", "kb-f", "doc-f", map[string]any{"metadata": map[string]any{}})
+	_, code, err = svc.UpdateDocumentMetadataConfig(withDatasetTestContext(t.Context(), "tenant-1", "tenant-1"), "kb-f", "doc-f", map[string]any{"metadata": map[string]any{}})
 	if code != common.CodeDataError || !errors.Is(err, errForkMetadataConfig) {
 		t.Fatalf("document metadata config = %d, %v", code, err)
 	}
@@ -566,7 +567,7 @@ func TestForkMetadataConfigRoutesAreRefused(t *testing.T) {
 	}
 
 	insertDatasetUpdateKB(t, "kb-p", "tenant-1", "Plain")
-	if _, _, err := svc.UpdateMetadataConfig(t.Context(), "kb-p", "tenant-1", &service.MetadataConfigRequest{}); errors.Is(err, errForkMetadataConfig) {
+	if _, _, err := svc.UpdateMetadataConfig(withDatasetTestContext(t.Context(), "tenant-1", "tenant-1"), "kb-p", &service.MetadataConfigRequest{}); errors.Is(err, errForkMetadataConfig) {
 		t.Fatalf("a plain dataset was refused: %v", err)
 	}
 }
@@ -591,7 +592,7 @@ func TestUpdateForkDatasetEchoedForkIDIsNoChange(t *testing.T) {
 	stored := fullForkConfig(t, map[string]any{"chunk_token_num": json.Number("999"), "layout_recognize": "Docling"})
 	svc, db := forkUpdateFixture(t, stored, 0)
 	useForkValidator(t, &fakeValidator{answers: []*validate.Answer{updateAnswer(`{"parser_id":"naive"}`, `{}`)}})
-	if _, err := svc.UpdateForkDataset(t.Context(), "kb-f", "tenant-1", nil, []byte(`{"chunk_method":"naive"}`)); err != nil {
+	if _, err := svc.UpdateForkDataset(withDatasetTestContext(t.Context(), "tenant-1", "tenant-1"), "kb-f", "tenant-1", nil, []byte(`{"chunk_method":"naive"}`)); err != nil {
 		t.Fatalf("PUT = %v", err)
 	}
 	if got := forkProfileText(t, "kb-f"); got != stored {
@@ -634,7 +635,7 @@ func TestUpdateForkDatasetReverifiesTheVisionReference(t *testing.T) {
 			// change takes the vision write-time rules (no collection exists).
 			fakes := installVisionFakes(t)
 			useForkValidator(t, &fakeValidator{answers: []*validate.Answer{updateAnswer(`{"parser_config":{"chunk_token_num":256}}`, `{}`)}})
-			_, err := svc.UpdateForkDataset(t.Context(), "kb-f", "tenant-1", nil, []byte(`{}`))
+			_, err := svc.UpdateForkDataset(withDatasetTestContext(t.Context(), "tenant-1", "tenant-1"), "kb-f", "tenant-1", nil, []byte(`{}`))
 			after, _ := forksettings.DecodeConfig([]byte(forkProfileText(t, "kb-f")))
 			if c.message == "" {
 				// Every pass verifies the reference: the first one and its re-run

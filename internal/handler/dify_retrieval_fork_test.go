@@ -8,10 +8,10 @@ import (
 	"strings"
 	"testing"
 
+	"ragflow/internal/common"
 	"ragflow/internal/dao"
 	modelModule "ragflow/internal/entity/models"
 	"ragflow/internal/permission"
-	"ragflow/internal/service"
 
 	"gorm.io/gorm"
 )
@@ -27,9 +27,17 @@ func TestDifyRetrievalRefusesForkProfileDatasets(t *testing.T) {
 		return dao.ErrForkRetrieval
 	}
 	h.modelFactory = refusingModelFactory{t: t}
+	// The real checker reads the request's identity: so does this one.
+	h.permissionChecker = &mockKBService{checkAccessFn: func(ctx context.Context, _ string, _ permission.Operation) error {
+		if permission.UserIDFromContext(ctx) != "user1" {
+			return permission.ErrUnauthenticated
+		}
+		return nil
+	}}
 	w := httptest.NewRecorder()
 	req, _ := http.NewRequest("POST", "/api/v1/dify/retrieval", strings.NewReader(`{"knowledge_id": "kb1", "query": "q"}`))
 	req.Header.Set("Content-Type", "application/json")
+	req = req.WithContext(permission.WithIdentity(req.Context(), "user1", "user1"))
 	r.ServeHTTP(w, req)
 	if w.Code != http.StatusInternalServerError {
 		t.Fatalf("status %d body %s", w.Code, w.Body.String())
@@ -38,35 +46,40 @@ func TestDifyRetrievalRefusesForkProfileDatasets(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
 		t.Fatal(err)
 	}
-	if resp["message"] != dao.ErrForkRetrieval.Error() {
-		t.Errorf("message %v, want the named refusal", resp["message"])
+	if resp["message"] != dao.ErrForkRetrieval.Error() || resp["code"] != float64(common.CodeServerError) {
+		t.Errorf("code %v message %v, want the named refusal", resp["code"], resp["message"])
 	}
 	if len(guarded) != 1 || guarded[0] != "kb1" {
 		t.Errorf("guard saw %v", guarded)
 	}
 
 	// Access precedes the guard.
-	h.kbSvc = &mockKBService{checkAccessFn: func(context.Context, permission.Subject, string, permission.Operation) error {
+	h.permissionChecker = &mockKBService{checkAccessFn: func(context.Context, string, permission.Operation) error {
 		return permission.ErrPermissionDenied
 	}}
 	w = httptest.NewRecorder()
 	req, _ = http.NewRequest("POST", "/api/v1/dify/retrieval", strings.NewReader(`{"knowledge_id": "kb1", "query": "q"}`))
 	req.Header.Set("Content-Type", "application/json")
+	req = req.WithContext(permission.WithIdentity(req.Context(), "user1", "user1"))
 	r.ServeHTTP(w, req)
-	if w.Code != http.StatusForbidden || len(guarded) != 1 {
-		t.Errorf("inaccessible dataset: status %d, guard calls %d", w.Code, len(guarded))
+	resp = nil
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatal(err)
+	}
+	if w.Code != http.StatusForbidden || resp["code"] != float64(common.CodeForbidden) || resp["message"] == dao.ErrForkRetrieval.Error() || len(guarded) != 1 {
+		t.Errorf("inaccessible dataset: status %d body %s, guard calls %d", w.Code, w.Body.String(), len(guarded))
 	}
 }
 
 // refusingModelFactory fails the test on any model resolution.
 type refusingModelFactory struct{ t *testing.T }
 
-func (f refusingModelFactory) NewEmbeddingModel(context.Context, service.ModelAccess, string) (*modelModule.EmbeddingModel, error) {
+func (f refusingModelFactory) NewEmbeddingModel(context.Context, string) (*modelModule.EmbeddingModel, error) {
 	f.t.Fatal("a refused retrieval resolved the embedding model")
 	return nil, nil
 }
 
-func (f refusingModelFactory) NewDefaultChatModel(context.Context, service.ModelAccess) (*modelModule.ChatModel, error) {
+func (f refusingModelFactory) NewDefaultChatModel(context.Context) (*modelModule.ChatModel, error) {
 	f.t.Fatal("a refused retrieval resolved the chat model")
 	return nil, nil
 }

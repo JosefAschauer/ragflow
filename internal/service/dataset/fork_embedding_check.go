@@ -125,10 +125,15 @@ func storeRaised(err error) forkCheckOutcome {
 func checkRefused(message string) forkCheckOutcome { return forkCheckOutcome{refusal: message} }
 
 // ForkCheckAnswer is the check route's answer (dataset_api.py:1462-1470).
+// The route answers in three envelopes: success through get_result (data, no
+// message), not_effective through get_json_result (code, message and data
+// always present; NotEffective), everything else through
+// get_error_data_result (code and message, no data).
 type ForkCheckAnswer struct {
-	Code    common.ErrorCode
-	Message string
-	Data    json.RawMessage
+	Code         common.ErrorCode
+	Message      string
+	Data         json.RawMessage
+	NotEffective bool
 }
 
 // CheckForkEmbedding is POST /datasets/<id>/embedding/check on the fork
@@ -147,7 +152,7 @@ func (d *DatasetService) CheckForkEmbedding(ctx context.Context, datasetID, user
 	case "true":
 		return ForkCheckAnswer{Code: common.CodeSuccess, Data: v.Data}
 	case "not_effective":
-		return ForkCheckAnswer{Code: common.ErrorCode(v.Code), Message: v.Message, Data: v.Data}
+		return ForkCheckAnswer{Code: common.ErrorCode(v.Code), Message: v.Message, Data: v.Data, NotEffective: true}
 	default:
 		return ForkCheckAnswer{Code: common.CodeDataError, Message: v.Message}
 	}

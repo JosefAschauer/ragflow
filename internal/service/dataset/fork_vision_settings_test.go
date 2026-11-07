@@ -284,7 +284,7 @@ func TestUpdateForkDatasetVisionStoreSteps(t *testing.T) {
 				c.setup(t, db)
 			}
 			useForkValidator(t, &fakeValidator{answers: []*validate.Answer{updateAnswer(`{"parser_config":`+c.body+`}`, `{}`)}})
-			if _, err := svc.UpdateForkDataset(t.Context(), "kb-f", "tenant-1", nil, []byte(`{}`)); err != nil {
+			if _, err := svc.UpdateForkDataset(withDatasetTestContext(t.Context(), "tenant-1", "tenant-1"), "kb-f", "tenant-1", nil, []byte(`{}`)); err != nil {
 				t.Fatalf("PUT = %v", err)
 			}
 			if !reflect.DeepEqual(fakes.journal, c.journal) {
@@ -461,7 +461,7 @@ func TestUpdateForkDatasetVisionRefusesBeforeAnySideEffect(t *testing.T) {
 			beforeKB, _ := json.Marshal(kbRow(t, db, "kb-f"))
 			beforeProfile := forkProfileText(t, "kb-f")
 			beforeState := visionState(t)
-			_, err := svc.UpdateForkDataset(t.Context(), "kb-f", "tenant-1", nil, []byte(`{}`))
+			_, err := svc.UpdateForkDataset(withDatasetTestContext(t.Context(), "tenant-1", "tenant-1"), "kb-f", "tenant-1", nil, []byte(`{}`))
 			if r := routeError(t, err); r.Code != common.CodeDataError || !strings.Contains(r.Message, c.message) {
 				t.Fatalf("answer = %+v; want one containing %q", r, c.message)
 			}
@@ -484,7 +484,7 @@ func TestUpdateForkDatasetVisionRefusesWithoutAVisionStore(t *testing.T) {
 	forkVisionStoreOf = func(engine.DocEngine) forkVisionStore { return nil }
 	useForkValidator(t, &fakeValidator{answers: []*validate.Answer{updateAnswer(`{"parser_config":{"vision_quantization":"int8"}}`, `{}`)}})
 	before := forkProfileText(t, "kb-f")
-	_, err := svc.UpdateForkDataset(t.Context(), "kb-f", "tenant-1", nil, []byte(`{}`))
+	_, err := svc.UpdateForkDataset(withDatasetTestContext(t.Context(), "tenant-1", "tenant-1"), "kb-f", "tenant-1", nil, []byte(`{}`))
 	if r := routeError(t, err); !strings.Contains(r.Message, "fork_vision_store") {
 		t.Fatalf("answer = %+v", r)
 	}
@@ -506,7 +506,7 @@ func TestUpdateForkDatasetVisionReplansUnderTheLock(t *testing.T) {
 		}
 	}
 	useForkValidator(t, &fakeValidator{answers: []*validate.Answer{updateAnswer(`{"parser_config":{"vision_sparse_mode":"off"}}`, `{}`)}})
-	_, err := svc.UpdateForkDataset(t.Context(), "kb-f", "tenant-1", nil, []byte(`{}`))
+	_, err := svc.UpdateForkDataset(withDatasetTestContext(t.Context(), "tenant-1", "tenant-1"), "kb-f", "tenant-1", nil, []byte(`{}`))
 	if r := routeError(t, err); !strings.Contains(r.Message, "fork_vision_settings_concurrent") ||
 		!strings.Contains(r.Message, "the vision store steps already ran: sparse vectors cleared in "+perDatasetVision) {
 		t.Fatalf("answer = %+v", r)
@@ -525,7 +525,7 @@ func TestUpdateForkDatasetVisionReplansUnderTheLock(t *testing.T) {
 func TestUpdateForkDatasetWithoutVisionChangeTakesNoLock(t *testing.T) {
 	svc, _, fakes := visionFixture(t, visionStored(t, nil), 5, visionRecord(nil), perDatasetVision)
 	useForkValidator(t, &fakeValidator{answers: []*validate.Answer{updateAnswer(`{"description":"d","parser_config":{"chunk_token_num":64}}`, `{}`)}})
-	if _, err := svc.UpdateForkDataset(t.Context(), "kb-f", "tenant-1", nil, []byte(`{}`)); err != nil {
+	if _, err := svc.UpdateForkDataset(withDatasetTestContext(t.Context(), "tenant-1", "tenant-1"), "kb-f", "tenant-1", nil, []byte(`{}`)); err != nil {
 		t.Fatal(err)
 	}
 	if len(fakes.journal) != 0 || storedKey(t, "chunk_token_num") != json.Number("64") {
@@ -574,7 +574,7 @@ func TestUpdateForkDatasetVisionPropagatesToUnparsedDocuments(t *testing.T) {
 		}
 	}
 	useForkValidator(t, &fakeValidator{answers: []*validate.Answer{updateAnswer(`{"parser_config":{"vision_page_dpi":200}}`, `{}`)}})
-	if _, err := svc.UpdateForkDataset(t.Context(), "kb-f", "tenant-1", nil, []byte(`{}`)); err != nil {
+	if _, err := svc.UpdateForkDataset(withDatasetTestContext(t.Context(), "tenant-1", "tenant-1"), "kb-f", "tenant-1", nil, []byte(`{}`)); err != nil {
 		t.Fatal(err)
 	}
 	for _, d := range docs {
@@ -611,7 +611,7 @@ func TestUpdateForkDatasetVisionPropagationFailureRefuses(t *testing.T) {
 	}
 	useForkValidator(t, &fakeValidator{answers: []*validate.Answer{updateAnswer(`{"parser_config":{"vision_page_dpi":200}}`, `{}`)}})
 	before := forkProfileText(t, "kb-f")
-	_, err := svc.UpdateForkDataset(t.Context(), "kb-f", "tenant-1", nil, []byte(`{}`))
+	_, err := svc.UpdateForkDataset(withDatasetTestContext(t.Context(), "tenant-1", "tenant-1"), "kb-f", "tenant-1", nil, []byte(`{}`))
 	if r := routeError(t, err); !strings.Contains(r.Message, "could not be propagated") {
 		t.Fatalf("answer = %+v", r)
 	}

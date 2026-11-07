@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"ragflow/internal/entity"
+	"ragflow/internal/permission"
 )
 
 // The chat PUT llm_setting merge pins (inv-214, RC-37, r36): fork chat_api.py
@@ -14,7 +15,7 @@ func putOver(t *testing.T, stored entity.JSONMap, submitted map[string]interface
 	db := setupChatRESTUpdateServiceTestDB(t)
 	createChatWithLLMSetting(t, db, "chat-1", stored)
 	svc := NewChatService()
-	if _, err := svc.UpdateChat(t.Context(), "user-1", "chat-1", map[string]interface{}{"llm_setting": submitted}); err != nil {
+	if _, err := svc.UpdateChat(permission.WithIdentity(t.Context(), "user-1", "user-1"), "chat-1", map[string]interface{}{"llm_setting": submitted}); err != nil {
 		return nil, err
 	}
 	return storedLLMSetting(t, svc, "chat-1"), nil
@@ -110,14 +111,14 @@ func TestChatPatchKeepsItsMerge(t *testing.T) {
 	db := setupChatRESTUpdateServiceTestDB(t)
 	createChatWithLLMSetting(t, db, "chat-1", entity.JSONMap{"temperature": float64(0.1), "rerank_window": float64(40)})
 	svc := NewChatService()
-	if _, err := svc.PatchChat(t.Context(), "user-1", "chat-1", map[string]interface{}{
+	if _, err := svc.PatchChat(permission.WithIdentity(t.Context(), "user-1", "user-1"), "chat-1", map[string]interface{}{
 		"llm_setting": map[string]interface{}{"rerank_window": float64(20)}}); err != nil {
 		t.Fatalf("PatchChat failed: %v", err)
 	}
 	setting := storedLLMSetting(t, svc, "chat-1")
 	assertSettingValue(t, setting, "temperature", float64(0.1))
 	assertSettingValue(t, setting, "rerank_window", float64(20))
-	if _, err := svc.PatchChat(t.Context(), "user-1", "chat-1", map[string]interface{}{
+	if _, err := svc.PatchChat(permission.WithIdentity(t.Context(), "user-1", "user-1"), "chat-1", map[string]interface{}{
 		"llm_setting": map[string]interface{}{"temperature": nil}}); err == nil {
 		t.Fatal("PATCH accepted a null temperature (PATCH validates every submitted value, as before)")
 	}

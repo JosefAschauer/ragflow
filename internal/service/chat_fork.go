@@ -187,7 +187,7 @@ func (s *ChatSessionService) forkTurn(ctx context.Context, in forkTurnInput) (ma
 
 	session := in.session
 	if session == nil {
-		session, err = s.createSessionForCompletion(ctx, in.chatID, in.dialog, in.userID)
+		session, err = s.createSessionForCompletion(ctx, in.chatID, in.dialog)
 		if err != nil {
 			return nil, err
 		}

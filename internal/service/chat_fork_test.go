@@ -19,6 +19,7 @@ import (
 	"ragflow/internal/forkquery"
 	"ragflow/internal/forkquery/route"
 	"ragflow/internal/forkquery/worker"
+	"ragflow/internal/permission"
 
 	"github.com/gin-gonic/gin"
 	"github.com/glebarez/sqlite"
@@ -53,7 +54,8 @@ func TestAsyncChatRefusesForkProfileChats(t *testing.T) {
 	calls := 0
 	s := &ChatPipelineService{forkGuard: refusingChatGuard(&calls)}
 	messages := []map[string]interface{}{{"role": "user", "content": "hi"}}
-	_, err := s.AsyncChat(t.Context(), "user-1", forkDialog(), messages, true, nil)
+	ctx := permission.WithIdentity(t.Context(), "user-1", "user-1")
+	_, err := s.AsyncChat(ctx, forkDialog(), messages, true, nil)
 	if !errors.Is(err, dao.ErrForkChat) || calls != 1 {
 		t.Fatalf("error %v (guard calls %d), want ErrForkChat", err, calls)
 	}
@@ -62,7 +64,7 @@ func TestAsyncChatRefusesForkProfileChats(t *testing.T) {
 		t.Fatalf("refusal is not a code-102 CodedError: %#v", err)
 	}
 	// A pipeline without a guard refuses to serve a KB chat: never a silent skip.
-	if _, err := (&ChatPipelineService{}).AsyncChat(t.Context(), "user-1", forkDialog(), messages, false, nil); err == nil || errors.Is(err, dao.ErrForkChat) {
+	if _, err := (&ChatPipelineService{}).AsyncChat(ctx, forkDialog(), messages, false, nil); err == nil || err.Error() != "chat: fork guard is not configured" {
 		t.Fatalf("a pipeline without a guard: %v", err)
 	}
 }
@@ -80,7 +82,7 @@ func TestAgenticChatIsRefusedBeforeTheAgent(t *testing.T) {
 			forkChatDB(t)
 			calls := 0
 			s := &ChatPipelineService{forkGuard: refusingChatGuard(&calls)}
-			_, err := s.AsyncChat(t.Context(), "user-1", forkDialog(), []map[string]interface{}{{"role": "user", "content": "why"}}, true, kwargs)
+			_, err := s.AsyncChat(permission.WithIdentity(t.Context(), "user-1", "user-1"), forkDialog(), []map[string]interface{}{{"role": "user", "content": "why"}}, true, kwargs)
 			if !errors.Is(err, dao.ErrForkChat) || calls != 1 {
 				t.Fatalf("error %v after %d guard calls, want ErrForkChat from one", err, calls)
 			}
@@ -333,7 +335,7 @@ func (f *forkFixture) run(t *testing.T, body string, served, stream bool) (chan 
 	if ctx == nil {
 		ctx = t.Context()
 	}
-	_, err := f.svc.ChatCompletions(ctx, "user-1", req.ChatID, req.SessionID, req.Messages, req.Question, req.Files,
+	_, err := f.svc.ChatCompletions(permission.WithIdentity(ctx, "user-1", "user-1"), req.ChatID, req.SessionID, req.Messages, req.Question, req.Files,
 		req.LLMID, nil, raw, req.Legacy, stream, sendTo, forkBody)
 	return streamChan, err
 }
@@ -979,7 +981,7 @@ func TestChatbotCompletionRefusesForkChatByName(t *testing.T) {
 	calls := 0
 	svc := &BotService{chatDAO: dao.NewChatSessionDAO(), api4ConversationDAO: dao.NewAPI4ConversationDAO(),
 		pipeline: &ChatPipelineService{forkGuard: refusingChatGuard(&calls)}}
-	frames, code, err := svc.ChatbotCompletion(t.Context(), "tenant-1", "dialog-fork", ChatbotCompletionRequest{Question: "hi"})
+	frames, code, err := svc.ChatbotCompletion(permission.WithIdentity(t.Context(), "tenant-1", "tenant-1"), "dialog-fork", ChatbotCompletionRequest{Question: "hi"})
 	if frames != nil || code != common.CodeDataError || !errors.Is(err, dao.ErrForkChat) {
 		t.Fatalf("frames %v code %d err %v, want code 102 and ErrForkChat before any frame", frames, code, err)
 	}
@@ -995,7 +997,10 @@ func TestChatbotCompletionRefusesForkChatByName(t *testing.T) {
 }
 
 // B-P14: a channel message to a dialog over fork datasets is refused by name
-// before the channel session exists, and the user still gets a reply.
+// before the channel session exists, and the user still gets a reply, on the
+// plain and on the streaming path (onDelta set). The channel's owner tenant-1
+// owns the dialog, so upstream's binding check passes and the refusal is the
+// guard's.
 func TestChannelMessageRefusesForkChatBeforeTheSession(t *testing.T) {
 	db := setupChatChannelServiceTestDB(t)
 	if err := db.Create(forkDialog()).Error; err != nil {
@@ -1004,26 +1009,36 @@ func TestChannelMessageRefusesForkChatBeforeTheSession(t *testing.T) {
 	chatID := "dialog-fork"
 	createServiceTestChannel(t, db, &entity.ChatChannel{ID: "channel-1", TenantID: "tenant-1", Name: "bot", Channel: "dingtalk",
 		Config: entity.JSONMap{}, ChatID: &chatID, Status: 1})
-	calls := 0
-	store := newFakeSessionStore()
-	svc := &ChatChannelService{chatChannelDAO: dao.NewChatChannel(), chatDAO: dao.NewChatDAO(),
-		chatSessionSvc: &ChatSessionService{chatSessionDAO: store, permissionChecker: store, pipeline: &fakePipeline{err: errors.New("must not run")}},
-		forkGuard:      refusingChatGuard(&calls)}
 	message := ChatChannelIncomingMessage{Channel: "dingtalk", AccountID: "channel-1", ChatID: "external-1", Text: "hi"}
-	// The platform handlers only log an error, so the refusal is answered as
-	// the completion's error branch answers: the apology text, no error
-	// (review r1 #4).
-	reply, err := svc.HandleIncomingMessage(t.Context(), message)
-	if err != nil || reply != "Sorry, I couldn't process your message right now." || calls != 1 {
-		t.Fatalf("reply %q error %v (guard calls %d), want the apology after one refusal", reply, err, calls)
-	}
-	if len(store.createCalled) != 0 || len(store.updateCalled) != 0 {
-		t.Errorf("channel session written before the refusal: %d creates, %d updates", len(store.createCalled), len(store.updateCalled))
-	}
-	// Without a guard the service refuses to serve, never skips.
-	svc.forkGuard = nil
-	if _, err := svc.HandleIncomingMessage(t.Context(), message); err == nil {
-		t.Error("a channel service without a guard served the message")
+	for _, stream := range []bool{false, true} {
+		calls := 0
+		store := newFakeSessionStore()
+		svc := &ChatChannelService{chatChannelDAO: dao.NewChatChannel(), chatDAO: dao.NewChatDAO(),
+			chatSessionSvc: &ChatSessionService{chatSessionDAO: store, permissionChecker: store, pipeline: &fakePipeline{err: errors.New("must not run")}},
+			forkGuard:      refusingChatGuard(&calls)}
+		var deltas []string
+		var onDelta func(string)
+		if stream {
+			onDelta = func(text string) { deltas = append(deltas, text) }
+		}
+		// The platform handlers only log an error, so the refusal is answered as
+		// the completion's error branch answers: the apology text, no error
+		// (review r1 #4).
+		reply, err := svc.HandleIncomingMessage(t.Context(), message, onDelta)
+		if err != nil || reply != "Sorry, I couldn't process your message right now." || calls != 1 {
+			t.Fatalf("stream=%v: reply %q error %v (guard calls %d), want the apology after one refusal", stream, reply, err, calls)
+		}
+		if len(deltas) != 0 {
+			t.Errorf("stream=%v: %d deltas sent before the refusal: %q", stream, len(deltas), deltas)
+		}
+		if len(store.createCalled) != 0 || len(store.updateCalled) != 0 {
+			t.Errorf("stream=%v: channel session written before the refusal: %d creates, %d updates", stream, len(store.createCalled), len(store.updateCalled))
+		}
+		// Without a guard the service refuses to serve, never skips.
+		svc.forkGuard = nil
+		if _, err := svc.HandleIncomingMessage(t.Context(), message, onDelta); err == nil || err.Error() != "chat channel: fork guard is not configured" {
+			t.Errorf("stream=%v: a channel service without a guard: %v", stream, err)
+		}
 	}
 }
 
@@ -1035,14 +1050,15 @@ func TestOpenAIChatCompletionsRefusesForkChatByName(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	for _, stream := range []bool{true, false} {
 		calls := 0
-		svc := &OpenAIChatService{chatSvc: NewChatService(), tenantLLMSvc: NewTenantLLMService(),
+		svc := &OpenAIChatService{chatSvc: NewChatService(),
 			pipeline: &ChatPipelineService{forkGuard: refusingChatGuard(&calls)}}
 		w := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(w)
 		body := `{"model":"model","messages":[{"role":"user","content":"hi"}],"stream":` + map[bool]string{true: "true", false: "false"}[stream] + `}`
 		c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/openai/dialog-fork/chat/completions", strings.NewReader(body))
 		c.Request.Header.Set("Content-Type", "application/json")
-		svc.OpenAIChatCompletions(c, "tenant-1", "dialog-fork", []byte(body))
+		c.Request = c.Request.WithContext(permission.WithIdentity(c.Request.Context(), "tenant-1", "tenant-1"))
+		svc.OpenAIChatCompletions(c, "dialog-fork", []byte(body))
 		var resp map[string]interface{}
 		if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
 			t.Fatalf("stream=%v: body %q: %v", stream, w.Body.String(), err)

@@ -114,8 +114,8 @@ func TestForkApplyRacingUploadAndPatchDoesNotDeadlockOnMySQL(t *testing.T) {
 	go func() {
 		defer wg.Done()
 		ctx := context.WithValue(context.Background(), pauseAfterKBLock{}, true)
-		ctx = permission.WithSubject(ctx, permission.Subject{UserID: "tenant-1", TenantID: "tenant-1"})
-		result, applyCode, applyErr = testDocumentService(t).ApplyDatasetParserConfig(ctx, "tenant-1", kbID)
+		ctx = permission.WithIdentity(ctx, "tenant-1", "tenant-1")
+		result, applyCode, applyErr = testDocumentService(t).ApplyDatasetParserConfig(ctx, kbID)
 	}()
 	select {
 	case <-held:

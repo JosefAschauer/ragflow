@@ -500,7 +500,10 @@ func seed(t *testing.T, g *goldenFileT, c *goldenCase) *gorm.DB {
 			Role: text(r["role"]), InvitedBy: text(r["tenant_id"]), Status: strOrNil(r["status"])})
 	}
 	for id, r := range w.tables["tenant_model_provider"] {
-		create(&entity.TenantModelProvider{ID: id, ProviderName: text(r["provider_name"]), TenantID: text(r["tenant_id"])})
+		// The migrated shape: providers belong to a user since #21740, and the
+		// permission migration backfills user_id from tenant_id.
+		create(&entity.TenantModelProvider{ID: id, ProviderName: text(r["provider_name"]), TenantID: text(r["tenant_id"]),
+			UserID: text(r["tenant_id"])})
 	}
 	for id, r := range w.tables["tenant_model_instance"] {
 		create(&entity.TenantModelInstance{ID: id, InstanceName: text(r["instance_name"]), ProviderID: text(r["provider_id"]),

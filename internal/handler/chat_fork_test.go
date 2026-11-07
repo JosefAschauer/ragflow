@@ -14,6 +14,7 @@ import (
 	"ragflow/internal/entity"
 	"ragflow/internal/forkanswer"
 	"ragflow/internal/forkquery"
+	"ragflow/internal/permission"
 	"ragflow/internal/service"
 
 	"github.com/gin-gonic/gin"
@@ -80,6 +81,7 @@ func postChatCompletions(t *testing.T, h *ChatSessionHandler, body string) *http
 	ctx.Request = httptest.NewRequest(http.MethodPost, "/api/v1/chat/completions", strings.NewReader(body))
 	ctx.Request.Header.Set("Content-Type", "application/json")
 	ctx.Set("user", &entity.User{ID: "user-1"})
+	ctx.Request = ctx.Request.WithContext(permission.WithIdentity(ctx.Request.Context(), "user-1", "user-1"))
 	h.ChatCompletions(ctx)
 	return recorder
 }

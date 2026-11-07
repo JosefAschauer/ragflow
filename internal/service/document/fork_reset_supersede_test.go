@@ -50,7 +50,7 @@ func (f *reparseFixture) queueRun() *entity.IngestionTask {
 	if err := f.db.Model(&entity.IngestionTask{}).Where("id = ?", "it-doc-1").Update("status", common.FAILED).Error; err != nil {
 		f.t.Fatal(err)
 	}
-	responses, err := f.svc.IngestDocuments(f.t.Context(), "kb-1", "tenant-1", []string{"doc-1"})
+	responses, err := f.svc.IngestDocuments(documentTestContextFor(f.t.Context(), "tenant-1"), "kb-1", []string{"doc-1"})
 	if err != nil || len(responses) != 1 || !strings.HasPrefix(responses[0].Result, "task_id:") {
 		f.t.Fatalf("queue = %+v, %v", responses, err)
 	}

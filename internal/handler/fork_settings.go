@@ -32,20 +32,25 @@ func readForkSettingsBody(c *gin.Context) (contentType *string, body []byte, ok 
 		return nil, nil, false
 	}
 	if len(body) > validate.MaxBody {
-		common.ResponseWithCodeData(c, common.CodeDataError, nil, errForkSettingsBody)
+		common.RespondError(c, common.CodeDataError, errForkSettingsBody)
 		return nil, nil, false
 	}
 	return contentType, body, true
 }
 
 // writeForkRouteError answers a fork settings route's refusal: a
-// *validate.RouteError with its status, code and message; any other error
-// as a server error.
+// *validate.RouteError with its status, code and message, in the fork's
+// get_json_result envelope (data null) when it marks one and otherwise
+// without a data key; any other error as a server error.
 func writeForkRouteError(c *gin.Context, err error) {
 	var routeErr *validate.RouteError
 	if errors.As(err, &routeErr) {
-		common.ResponseWithHttpCodeData(c, routeErr.Status, routeErr.Code, nil, routeErr.Message)
+		if routeErr.JSONResult {
+			common.ForkJSONResult(c, routeErr.Status, routeErr.Code, routeErr.Message, nil)
+			return
+		}
+		common.Respond(c, routeErr.Status, routeErr.Code, nil, routeErr.Message)
 		return
 	}
-	common.ResponseWithHttpCodeData(c, http.StatusOK, common.CodeServerError, nil, err.Error())
+	common.Respond(c, http.StatusOK, common.CodeServerError, nil, err.Error())
 }

@@ -18,6 +18,7 @@ package service
 
 import (
 	"context"
+	"ragflow/internal/permission"
 
 	"ragflow/internal/entity"
 	modelModule "ragflow/internal/entity/models"
@@ -34,9 +35,11 @@ type ForkIndexModel struct {
 }
 
 // ResolveForkIndexModel resolves modelRef for the tenant's background work, as
-// the ingestor does for every other model.
+// the ingestor does for every other model. The tenant travels in ctx
+// (permission.WithTenantID); a tenant ctx already carries is the same one, the
+// ingestor's task tenant.
 func (f *ModelFactory) ResolveForkIndexModel(ctx context.Context, tenantID string, modelType entity.ModelType, modelRef string) (ForkIndexModel, error) {
-	target, err := f.resolveConfig(ctx, ModelAccess{TenantID: tenantID}, modelType, modelRef)
+	target, err := f.resolveConfig(permission.WithTenantID(ctx, tenantID), modelType, modelRef)
 	if err != nil {
 		return ForkIndexModel{}, err
 	}

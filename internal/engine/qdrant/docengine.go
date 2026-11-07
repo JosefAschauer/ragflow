@@ -94,7 +94,7 @@ func (e *DocEngine) DeleteDocument(context.Context, string, string) error {
 func (e *DocEngine) BulkIndex(context.Context, string, []interface{}) (interface{}, error) {
 	return nil, unsupported("BulkIndex")
 }
-func (e *DocEngine) RunSQL(context.Context, string, string, []string, string) ([]map[string]interface{}, error) {
+func (e *DocEngine) RunSQL(context.Context, string, string) ([]map[string]interface{}, error) {
 	return nil, unsupported("RunSQL")
 }
 func (e *DocEngine) KNNScores(context.Context, []map[string]interface{}, []float64, int) (map[string]interface{}, error) {

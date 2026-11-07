@@ -6,17 +6,13 @@ import (
 	"strings"
 	"testing"
 
+	"gorm.io/gorm"
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
 	"ragflow/internal/entity"
 	"ragflow/internal/forksettings/validate"
-	"ragflow/internal/permission"
 	"ragflow/internal/service"
 )
-
-func testDatasetSubject(id string) permission.Subject {
-	return permission.Subject{UserID: id, TenantID: id}
-}
 
 func insertCreateDatasetTenant(t *testing.T, tenantID string) {
 	t.Helper()
@@ -31,13 +27,6 @@ func insertCreateDatasetTenant(t *testing.T, tenantID string) {
 		}
 	}
 	ensureDatasetTestMembership(t, tenantID, tenantID, "owner")
-	if err := dao.DB.Model(&entity.UserTenant{}).
-		Where("user_id = ? AND tenant_id = ?", tenantID, tenantID).
-		Updates(map[string]interface{}{
-			"llm_id": "llm-default", "embd_id": "embd-default", "tenant_embd_id": "embd-1", "asr_id": "asr-default",
-		}).Error; err != nil {
-		t.Fatalf("configure owner model defaults: %v", err)
-	}
 }
 
 func testDatasetCreateService(t *testing.T) *DatasetService {
@@ -56,7 +45,7 @@ func TestCreateDataset_NoComponentParams(t *testing.T) {
 	db := setupServiceTestDB(t)
 	pushServiceDB(t, db)
 	insertCreateDatasetTenant(t, "tenant-1")
-	ctx := t.Context()
+	ctx := withDatasetTestContext(t.Context(), "tenant-1", "tenant-1")
 
 	chunkMethod := "naive"
 	parseType := 1
@@ -64,7 +53,7 @@ func TestCreateDataset_NoComponentParams(t *testing.T) {
 		Name:      "ds-no-cp",
 		ParserID:  &chunkMethod,
 		ParseType: &parseType,
-	}, testDatasetSubject("tenant-1"))
+	})
 	if err != nil {
 		t.Fatalf("CreateDataset failed: %v", err)
 	}
@@ -87,12 +76,12 @@ func TestCreateDataset_DefaultsParentChildConfig(t *testing.T) {
 	pushServiceDB(t, db)
 	insertCreateDatasetTenant(t, "tenant-1")
 
-	result, code, err := testDatasetCreateService(t).CreateDataset(t.Context(), &service.CreateDatasetRequest{
+	result, code, err := testDatasetCreateService(t).CreateDataset(withDatasetTestContext(t.Context(), "tenant-1", "tenant-1"), &service.CreateDatasetRequest{
 		Name:         "ds-default-parent-child",
 		ParserID:     sptr("general"),
 		ParseType:    iptr(1),
 		ParserConfig: map[string]interface{}{},
-	}, testDatasetSubject("tenant-1"))
+	})
 	if err != nil || code != common.CodeSuccess {
 		t.Fatalf("CreateDataset err=%v code=%d", err, code)
 	}
@@ -133,10 +122,10 @@ func TestCreateDataset_RequiresParseTypeWhenParserIDIsProvided(t *testing.T) {
 	insertCreateDatasetTenant(t, "tenant-1")
 
 	parserID := "qa"
-	_, code, err := testDatasetCreateService(t).CreateDataset(t.Context(), &service.CreateDatasetRequest{
+	_, code, err := testDatasetCreateService(t).CreateDataset(withDatasetTestContext(t.Context(), "tenant-1", "tenant-1"), &service.CreateDatasetRequest{
 		Name:     "ds-parser-only",
 		ParserID: &parserID,
-	}, testDatasetSubject("tenant-1"))
+	})
 	if err == nil || code != common.CodeDataError || err.Error() != "parse_type is required" {
 		t.Fatalf("CreateDataset = (code=%d, err=%v), want data error for missing parse_type", code, err)
 	}
@@ -145,7 +134,8 @@ func TestCreateDataset_ComponentParamsPopulated(t *testing.T) {
 	db := setupServiceTestDB(t)
 	pushServiceDB(t, db)
 	insertCreateDatasetTenant(t, "tenant-1")
-	ctx := t.Context()
+	seedCreateDatasetDefaultChatModel(t, db, "tenant-1")
+	ctx := withDatasetTestContext(t.Context(), "tenant-1", "tenant-1")
 
 	chunkMethod := "general"
 	parseType := 1
@@ -154,7 +144,7 @@ func TestCreateDataset_ComponentParamsPopulated(t *testing.T) {
 		ParserID:     &chunkMethod,
 		ParserConfig: map[string]interface{}{},
 		ParseType:    &parseType,
-	}, testDatasetSubject("tenant-1"))
+	})
 	if err != nil {
 		t.Fatalf("CreateDataset failed: %v", err)
 	}
@@ -174,6 +164,24 @@ func TestCreateDataset_ComponentParamsPopulated(t *testing.T) {
 	}
 }
 
+func seedCreateDatasetDefaultChatModel(t *testing.T, db *gorm.DB, tenantID string) {
+	t.Helper()
+	if err := db.Model(&entity.UserTenant{}).
+		Where("user_id = ? AND tenant_id = ?", tenantID, tenantID).
+		Update("llm_id", "llm-default").Error; err != nil {
+		t.Fatalf("configure default chat model: %v", err)
+	}
+	for _, row := range []any{
+		&entity.TenantModelProvider{ID: "provider-default-chat", UserID: tenantID, TenantID: tenantID, ProviderName: "OpenAI"},
+		&entity.TenantModelInstance{ID: "instance-default-chat", ProviderID: "provider-default-chat", InstanceName: "default", Status: "active", Extra: "{}"},
+		&entity.TenantModel{ID: "llm-default", ProviderID: "provider-default-chat", InstanceID: "instance-default-chat", ModelName: "gpt-4o", ModelType: int(entity.ModelTypeChat), Status: "active", Extra: "{}"},
+	} {
+		if err := db.Create(row).Error; err != nil {
+			t.Fatalf("seed default chat model %T: %v", row, err)
+		}
+	}
+}
+
 // TestCreateDataset_ParentChildConfigReachesGeneralChunker verifies the public
 // parent-child setting controls the component that actually performs the
 // secondary split. Dropping this mapping silently leaves parent-child disabled.
@@ -184,7 +192,7 @@ func TestCreateDataset_ParentChildConfigReachesGeneralChunker(t *testing.T) {
 
 	parserID := "general"
 	parseType := 1
-	result, code, err := testDatasetCreateService(t).CreateDataset(t.Context(), &service.CreateDatasetRequest{
+	result, code, err := testDatasetCreateService(t).CreateDataset(withDatasetTestContext(t.Context(), "tenant-1", "tenant-1"), &service.CreateDatasetRequest{
 		Name:      "ds-parent-child",
 		ParserID:  &parserID,
 		ParseType: &parseType,
@@ -196,7 +204,7 @@ func TestCreateDataset_ParentChildConfigReachesGeneralChunker(t *testing.T) {
 				},
 			},
 		},
-	}, testDatasetSubject("tenant-1"))
+	})
 	if err != nil || code != common.CodeSuccess {
 		t.Fatalf("CreateDataset err=%v code=%d", err, code)
 	}
@@ -220,7 +228,7 @@ func TestCreateDataset_PreservesChunkerComponentOverrides(t *testing.T) {
 
 	parserID := "general"
 	parseType := 1
-	result, code, err := testDatasetCreateService(t).CreateDataset(t.Context(), &service.CreateDatasetRequest{
+	result, code, err := testDatasetCreateService(t).CreateDataset(withDatasetTestContext(t.Context(), "tenant-1", "tenant-1"), &service.CreateDatasetRequest{
 		Name:      "ds-chunker-override",
 		ParserID:  &parserID,
 		ParseType: &parseType,
@@ -229,7 +237,7 @@ func TestCreateDataset_PreservesChunkerComponentOverrides(t *testing.T) {
 				"chunk_token_size": float64(256),
 			},
 		},
-	}, testDatasetSubject("tenant-1"))
+	})
 	if err != nil || code != common.CodeSuccess {
 		t.Fatalf("CreateDataset err=%v code=%d", err, code)
 	}
@@ -251,7 +259,7 @@ func TestCreateDataset_ParseTypeBuiltinHasNoPipelineID(t *testing.T) {
 	db := setupServiceTestDB(t)
 	pushServiceDB(t, db)
 	insertCreateDatasetTenant(t, "tenant-1")
-	ctx := t.Context()
+	ctx := withDatasetTestContext(t.Context(), "tenant-1", "tenant-1")
 
 	parseTypeBuiltin := 1
 	chunkMethod := "naive"
@@ -259,7 +267,7 @@ func TestCreateDataset_ParseTypeBuiltinHasNoPipelineID(t *testing.T) {
 		Name:      "ds-parse-builtin",
 		ParserID:  &chunkMethod,
 		ParseType: &parseTypeBuiltin,
-	}, testDatasetSubject("tenant-1"))
+	})
 	if err != nil {
 		t.Fatalf("CreateDataset failed: %v", err)
 	}
@@ -279,7 +287,7 @@ func TestCreateDataset_ParseTypePipelineIgnoresParserID(t *testing.T) {
 	db := setupServiceTestDB(t)
 	pushServiceDB(t, db)
 	insertCreateDatasetTenant(t, "tenant-1")
-	ctx := t.Context()
+	ctx := withDatasetTestContext(t.Context(), "tenant-1", "tenant-1")
 
 	pipelineID := "0123456789abcdef0123456789abcdef"
 	parseTypePipeline := 2
@@ -287,7 +295,7 @@ func TestCreateDataset_ParseTypePipelineIgnoresParserID(t *testing.T) {
 		Name:       "ds-parse-pipeline",
 		PipelineID: &pipelineID,
 		ParseType:  &parseTypePipeline,
-	}, testDatasetSubject("tenant-1"))
+	})
 	if err != nil {
 		t.Fatalf("CreateDataset failed: %v", err)
 	}
@@ -304,9 +312,9 @@ func TestCreateDataset_ValidatesName(t *testing.T) {
 	db := setupServiceTestDB(t)
 	pushServiceDB(t, db)
 	insertCreateDatasetTenant(t, "tenant-1")
-	ctx := t.Context()
+	ctx := withDatasetTestContext(t.Context(), "tenant-1", "tenant-1")
 
-	_, code, err := testDatasetCreateService(t).CreateDataset(ctx, &service.CreateDatasetRequest{Name: "   "}, testDatasetSubject("tenant-1"))
+	_, code, err := testDatasetCreateService(t).CreateDataset(ctx, &service.CreateDatasetRequest{Name: "   "})
 	if err == nil {
 		t.Fatal("expected name validation error")
 	}
@@ -334,13 +342,13 @@ func TestCreateDataset_DedupesDuplicateName(t *testing.T) {
 		t.Fatalf("failed to create existing kb: %v", err)
 	}
 
-	ctx := t.Context()
+	ctx := withDatasetTestContext(t.Context(), "tenant-1", "tenant-1")
 	// Mirror Python's duplicate_name: the create appends (1) instead of failing.
 	result, code, err := testDatasetCreateService(t).CreateDataset(ctx, &service.CreateDatasetRequest{
 		Name:      "Existing",
 		ParserID:  sptr("general"),
 		ParseType: iptr(1),
-	}, testDatasetSubject("tenant-1"))
+	})
 	if err != nil {
 		t.Fatalf("expected success, got %v", err)
 	}
@@ -360,11 +368,11 @@ func TestCreateDataset_UsesActorAsCreatorAndTenantAsOwner(t *testing.T) {
 
 	parserID := "general"
 	parseType := 1
-	result, code, err := testDatasetCreateService(t).CreateDataset(t.Context(), &service.CreateDatasetRequest{
+	result, code, err := testDatasetCreateService(t).CreateDataset(withDatasetTestContext(t.Context(), "member-1", "tenant-1"), &service.CreateDatasetRequest{
 		Name:      "created-by-member",
 		ParserID:  &parserID,
 		ParseType: &parseType,
-	}, permission.Subject{UserID: "member-1", TenantID: "tenant-1"})
+	})
 	if err != nil || code != common.CodeSuccess {
 		t.Fatalf("CreateDataset err=%v code=%d", err, code)
 	}
@@ -386,9 +394,9 @@ func TestCreateDatasetRejectsUserWithoutTenantMembership(t *testing.T) {
 	pushServiceDB(t, db)
 	insertCreateDatasetTenant(t, "tenant-1")
 
-	_, code, err := testDatasetCreateService(t).CreateDataset(t.Context(), &service.CreateDatasetRequest{
+	_, code, err := testDatasetCreateService(t).CreateDataset(withDatasetTestContext(t.Context(), "outsider", "tenant-1"), &service.CreateDatasetRequest{
 		Name: "unauthorized-dataset",
-	}, permission.Subject{UserID: "outsider", TenantID: "tenant-1"})
+	})
 	if err == nil || code != common.CodeForbidden || err.Error() != "Permission denied" {
 		t.Fatalf("CreateDataset = (code=%d, err=%v), want forbidden for missing tenant membership", code, err)
 	}
@@ -409,7 +417,7 @@ func TestCreateDataset_RejectsInvalidEmbeddingModel(t *testing.T) {
 		{"whitespace_provider", "BAAI/bge-small-en-v1.5@ ", "both model_name and provider must be non-empty strings"},
 	}
 
-	ctx := t.Context()
+	ctx := withDatasetTestContext(t.Context(), "tenant-1", "tenant-1")
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			db := setupServiceTestDB(t)
@@ -421,7 +429,7 @@ func TestCreateDataset_RejectsInvalidEmbeddingModel(t *testing.T) {
 				ParserID:       sptr("general"),
 				ParseType:      iptr(1),
 				EmbeddingModel: &tc.embeddingModel,
-			}, testDatasetSubject("tenant-1"))
+			})
 			if err == nil {
 				t.Fatal("expected embedding model validation error")
 			}
@@ -435,11 +443,52 @@ func TestCreateDataset_RejectsInvalidEmbeddingModel(t *testing.T) {
 	}
 }
 
+func TestCreateDataset_ExplicitEmbeddingDoesNotResolveInvalidDefault(t *testing.T) {
+	db := setupServiceTestDB(t)
+	pushServiceDB(t, db)
+	insertCreateDatasetTenant(t, "tenant-1")
+	if err := db.Model(&entity.UserTenant{}).
+		Where("user_id = ? AND tenant_id = ?", "tenant-1", "tenant-1").
+		Updates(map[string]interface{}{"embd_id": "invalid-default", "tenant_embd_id": "missing-default"}).Error; err != nil {
+		t.Fatalf("configure invalid default embedding: %v", err)
+	}
+	if err := db.Create(&entity.TenantModelProvider{
+		ID: "provider-explicit", UserID: "tenant-1", TenantID: "tenant-1", ProviderName: "OpenAI",
+	}).Error; err != nil {
+		t.Fatalf("create model provider: %v", err)
+	}
+	if err := db.Create(&entity.TenantModelInstance{
+		ID: "instance-explicit", ProviderID: "provider-explicit", InstanceName: "default", Status: "active", Extra: "{}",
+	}).Error; err != nil {
+		t.Fatalf("create model instance: %v", err)
+	}
+	if err := db.Create(&entity.TenantModel{
+		ID: "model-explicit", ProviderID: "provider-explicit", InstanceID: "instance-explicit",
+		ModelName: "embedding-test", ModelType: int(entity.ModelTypeEmbedding), Status: "active", Extra: "{}",
+	}).Error; err != nil {
+		t.Fatalf("create embedding model: %v", err)
+	}
+
+	embeddingModel := "embedding-test@default@OpenAI"
+	result, code, err := testDatasetCreateService(t).CreateDataset(withDatasetTestContext(t.Context(), "tenant-1", "tenant-1"), &service.CreateDatasetRequest{
+		Name: "explicit-embedding", ParserID: sptr("general"), ParseType: iptr(1), EmbeddingModel: &embeddingModel,
+	})
+	if err != nil {
+		t.Fatalf("CreateDataset with explicit embedding = %v, want success", err)
+	}
+	if code != common.CodeSuccess {
+		t.Fatalf("CreateDataset code = %d, want success", code)
+	}
+	if result["embedding_model"] != embeddingModel {
+		t.Fatalf("embedding_model = %#v, want %q", result["embedding_model"], embeddingModel)
+	}
+}
+
 func TestCreateDataset_SetsExplicitLanguage(t *testing.T) {
 	db := setupServiceTestDB(t)
 	pushServiceDB(t, db)
 	insertCreateDatasetTenant(t, "tenant-1")
-	ctx := t.Context()
+	ctx := withDatasetTestContext(t.Context(), "tenant-1", "tenant-1")
 
 	language := "  Chinese  "
 	result, code, err := testDatasetCreateService(t).CreateDataset(ctx, &service.CreateDatasetRequest{
@@ -447,7 +496,7 @@ func TestCreateDataset_SetsExplicitLanguage(t *testing.T) {
 		Language:  &language,
 		ParserID:  sptr("general"),
 		ParseType: iptr(1),
-	}, testDatasetSubject("tenant-1"))
+	})
 	if err != nil {
 		t.Fatalf("CreateDataset failed: %v", err)
 	}
@@ -463,7 +512,7 @@ func TestCreateDataset_OmittedLanguageKeepsDefault(t *testing.T) {
 	db := setupServiceTestDB(t)
 	pushServiceDB(t, db)
 	insertCreateDatasetTenant(t, "tenant-1")
-	ctx := t.Context()
+	ctx := withDatasetTestContext(t.Context(), "tenant-1", "tenant-1")
 
 	// An omitted language must stay unset on the insert so the column default
 	// applies, mirroring the Python service dropping a None language.
@@ -471,7 +520,7 @@ func TestCreateDataset_OmittedLanguageKeepsDefault(t *testing.T) {
 		Name:      "ds-no-language",
 		ParserID:  sptr("general"),
 		ParseType: iptr(1),
-	}, testDatasetSubject("tenant-1"))
+	})
 	if err != nil {
 		t.Fatalf("CreateDataset failed: %v", err)
 	}
@@ -498,12 +547,12 @@ func TestCreateDataset_RejectsBlankLanguage(t *testing.T) {
 			pushServiceDB(t, db)
 			insertCreateDatasetTenant(t, "tenant-1")
 
-			_, code, err := testDatasetCreateService(t).CreateDataset(t.Context(), &service.CreateDatasetRequest{
+			_, code, err := testDatasetCreateService(t).CreateDataset(withDatasetTestContext(t.Context(), "tenant-1", "tenant-1"), &service.CreateDatasetRequest{
 				Name:      "ds-blank-language",
 				Language:  &language,
 				ParserID:  sptr("general"),
 				ParseType: iptr(1),
-			}, testDatasetSubject("tenant-1"))
+			})
 			if err == nil {
 				t.Fatal("expected language validation error")
 			}
@@ -526,14 +575,14 @@ func TestCreateDataset_LanguageLimitCountsCharacters(t *testing.T) {
 	db := setupServiceTestDB(t)
 	pushServiceDB(t, db)
 	insertCreateDatasetTenant(t, "tenant-1")
-	ctx := t.Context()
+	ctx := withDatasetTestContext(t.Context(), "tenant-1", "tenant-1")
 
 	result, code, err := testDatasetCreateService(t).CreateDataset(ctx, &service.CreateDatasetRequest{
 		Name:      "ds-language-at-limit",
 		Language:  &atLimit,
 		ParserID:  sptr("general"),
 		ParseType: iptr(1),
-	}, testDatasetSubject("tenant-1"))
+	})
 	if err != nil {
 		t.Fatalf("CreateDataset failed for a %d-character language: %v", datasetLanguageLimit, err)
 	}
@@ -549,7 +598,7 @@ func TestCreateDataset_LanguageLimitCountsCharacters(t *testing.T) {
 		Language:  &overLimit,
 		ParserID:  sptr("general"),
 		ParseType: iptr(1),
-	}, testDatasetSubject("tenant-1"))
+	})
 	if err == nil {
 		t.Fatal("expected language length validation error")
 	}
@@ -576,9 +625,9 @@ func TestCreateDataset_QdrantEngineWritesForkProfile(t *testing.T) {
 	parseType := 1
 	create := func(name string, svc *DatasetService) string {
 		t.Helper()
-		result, code, err := svc.CreateDataset(t.Context(), &service.CreateDatasetRequest{
+		result, code, err := svc.CreateDataset(withDatasetTestContext(t.Context(), "tenant-1", "tenant-1"), &service.CreateDatasetRequest{
 			Name: name, ParserID: &chunkMethod, ParseType: &parseType,
-		}, testDatasetSubject("tenant-1"))
+		})
 		if err != nil || code != common.CodeSuccess {
 			t.Fatalf("CreateDataset(%s) = %d, %v", name, code, err)
 		}
@@ -589,11 +638,13 @@ func TestCreateDataset_QdrantEngineWritesForkProfile(t *testing.T) {
 	forkSvc.docEngine = qdrantTypedDocEngine{}
 	// On the qdrant engine the fork's route creates (Gate F F-e); the upstream
 	// create refuses.
-	if _, code, err := forkSvc.CreateDataset(t.Context(), &service.CreateDatasetRequest{Name: "x"}, testDatasetSubject("tenant-1")); err == nil || code != common.CodeServerError {
+	// The refusal runs after upstream's identity check, so the request carries
+	// an identity and the refusal must be the fork's own (not an unauthorized).
+	if _, code, err := forkSvc.CreateDataset(withDatasetTestContext(t.Context(), "tenant-1", "tenant-1"), &service.CreateDatasetRequest{Name: "x"}); err == nil || code != common.CodeServerError || !strings.Contains(err.Error(), "fork's settings route") {
 		t.Fatalf("upstream create on qdrant = %d, %v; want the refusal", code, err)
 	}
 	useForkValidator(t, &fakeValidator{answers: []*validate.Answer{createAnswer(t, `{"name":"ds-fork"}`, `{}`)}})
-	result, err := forkSvc.CreateForkDataset(t.Context(), "tenant-1", nil, []byte(`{"name":"ds-fork"}`))
+	result, err := forkSvc.CreateForkDataset(withDatasetTestContext(t.Context(), "tenant-1", "tenant-1"), "tenant-1", nil, []byte(`{"name":"ds-fork"}`))
 	if err != nil {
 		t.Fatalf("CreateForkDataset = %v", err)
 	}
