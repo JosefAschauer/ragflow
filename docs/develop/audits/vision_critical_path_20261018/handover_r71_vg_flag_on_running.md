@@ -71,6 +71,7 @@ the BP way". Both were relayed to the prod session. Where a decision would wait 
 best-practice option and record it with its reason in this file and in the ledger. Destructive lab steps keep a
 backup first.
 No new sessions overnight (operator): continue in this session through context compaction. This file is the state of record.
+Operator relay 2026-11-07 (via the prod session): the weekly limit has reset; Fable usage is back to 1/7 of the weekly budget per day until told otherwise.
 - **Designs reviewed to the cap, with binding gaps:**
   - Lock-order + R2-4 (`p5/lock_order_r2_4_design.md`): the operator chose "bind and implement". The implementer is
     working in `/home/jo/rf/ragflow_go-lockorder` (`fix/lock-order-r2-4`).
