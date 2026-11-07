@@ -464,6 +464,30 @@ merged as `ccd4d316c`; design `p5/vg_followup_design.md` v7.1, unit plan `p5/vg_
 - Unit 8: throwaway dataset deleted 11:52 UTC through the API; 0 `vg1`, 0 points and no vision collection, both
   right away and after 61 s. Monitor stopped 11:53. The `vgflag01` tokens are kept for the post-deploy smoke.
 
+**Five reviewed fix branches merged and deployed 2026-11-07 ~11:59 UTC; visual-graph sweep off** (merge tip
+`ace809416`; the merges were made in the worktree `ragflow_go-deploy72` and fast-forwarded into the main checkout while
+the app was stopped).
+- Merged in order: `fix/u12-go-source-name` (`e17efc05d`), `fix/rc119-parent-child` (`677cd6579`),
+  `test/fence-refusal-callers` (`114a83f68`), `fix/rc120-reset-retry` (`add97a5b4`), `fix/lock-order-r2-4`
+  (`8b46b1dd4`). No conflicts. Git auto-merged `fork_settings_golden.json`, its generator and `golden_test.go`
+  (rc119 + rc120); the golden test regenerates the file and compares it, and it passes.
+- Verified on the merge tip:
+  - Go unit tier `GO_LAB_BUILD=…/build-rc3 bash docker/go-lab-test.sh ./...`: 156 packages ok, 0 FAIL.
+  - Sidecar `test_fork_settings_golden.py`, `test_canonical.py`, `test_vendor.py`: 93 passed, 6 skipped.
+    `vendor_tool.py verify`: verified. No bytecode under `vendor/`.
+  - Binary built into the scratch bin `build-r72bin` with the build-rc3 caches: LLD 20.1.8, sha256 `13059044`. Help
+    in the builder image prints usage for api, admin, ingestor and syncer; the CLI exits 0. The host's libstdc++ is
+    too old to run it outside a container.
+- No schema change, so no `--migrate`.
+- Backups under `ragflow-go-lab/backups/`: `ragflow_server.20261107_pre_r72` (`600c84d0`),
+  `service_conf.go-lab.yaml.20261107_pre_r72` (sweep on), `ragflow_go_20261107_pre_r72.sql.gz` (dump complete).
+- Config: `visual_graph_sweep` removed (the pre-flag file, md5 `0103b9d1…`), as the BP default for P5 run 2. The
+  ingestor's logged config has no sweep key.
+- api, ingestor and admin recreated with `--timeout 180`; all three run `13059044` with md5 `0103b9d1` inside.
+- Smoke: music, Psychology and TCM each returned HTTP 200, code 0, 30 chunks (2.2, 1.0 and 4.2 s).
+- Log scan since the recreate: 0 byte drift, traceback or panic lines, and 0 error lines in api, ingestor and admin.
+- Next (R72 order): RC-119 lab data repair, then the unrun MySQL integration pins, then P5 run 2.
+
 **Artifact enrichment acceptance A1 run 2026-11-02, all checks passed but one** (`audits/vision_critical_path_20261018/artifact_enrichment/
 acceptance/acceptance.md`, script and evidence beside it; throwaway datasets and token deleted). Docling, chunk size 0,
 explicit OCR language, 24-page TCM PDF excerpt + one TCM EPUB: rows, stamps, 34 groups with 108 members exactly as
