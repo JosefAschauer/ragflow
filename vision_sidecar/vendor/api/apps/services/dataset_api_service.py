@@ -729,15 +729,24 @@ async def update_dataset(tenant_id: str, dataset_id: str, req: dict):
         # parent-child chunking off. The settings page sends enable_children=false with
         # children_delimiter "\n" and no parent_child when it switches child chunking off,
         # and naive.chunk reads children_delimiter alone, so the server must clear it.
+        # RC-119: a request whose chunking keys all equal the stored ones (a GET body sent back) leaves
+        # them untouched; the off branch stores a full parent_child object, because the merge is
+        # recursive and an empty object over a stored one would keep its use_parent_child.
         if "parent_child" in req["parser_config"] or "enable_children" in req["parser_config"]:
-            pc = req["parser_config"].get("parent_child") or {}
-            if pc.get("use_parent_child"):
-                req["parser_config"]["children_delimiter"] = pc.get("children_delimiter", "\n")
-                req["parser_config"]["enable_children"] = pc.get("use_parent_child", True)
-            else:
-                req["parser_config"]["children_delimiter"] = ""
-                req["parser_config"]["enable_children"] = False
-                req["parser_config"]["parent_child"] = {}
+            cfg, stored = req["parser_config"], (kb.parser_config or {})
+            echo = all(cfg[k] == stored.get(k) for k in ("parent_child", "enable_children", "children_delimiter") if k in cfg)
+            if not echo:
+                pc = cfg.get("parent_child") or {}
+                if pc.get("use_parent_child"):
+                    cfg["children_delimiter"] = pc.get("children_delimiter", "\n")
+                    cfg["enable_children"] = pc.get("use_parent_child", True)
+                else:
+                    stored_pc = stored.get("parent_child")
+                    stored_pc = stored_pc if isinstance(stored_pc, dict) else {}
+                    delim = pc.get("children_delimiter") or stored_pc.get("children_delimiter") or "\n"
+                    cfg["children_delimiter"] = ""
+                    cfg["enable_children"] = False
+                    cfg["parent_child"] = {"use_parent_child": False, "children_delimiter": delim}
 
         req["parser_config"] = _merge_parser_config(
             kb.parser_config, req["parser_config"]

@@ -503,16 +503,16 @@
    "update_dataset chunk-method block": {
     "file": "api/apps/services/dataset_api_service.py",
     "lines": [
-     769,
-     782
+     778,
+     791
     ],
     "sha256": "3ee21c98e653f9530c32ace32c7540077533682e8d66c9675b1b092d653ec915"
    },
    "update_dataset embedding guard + pagerank refusal": {
     "file": "api/apps/services/dataset_api_service.py",
     "lines": [
-     801,
-     826
+     810,
+     835
     ],
     "sha256": "40e5ccf3e507eb6d866756bde59d85f4956236ce41d6c73bfb12e817df99e5ef"
    },
@@ -528,15 +528,15 @@
     "file": "api/apps/services/dataset_api_service.py",
     "lines": [
      725,
-     744
+     753
     ],
-    "sha256": "0952fea5a43733e4e0c7626c7eed6820bfc4c3aafd61a7aaecee04707c42a28c"
+    "sha256": "9d444f3717695089cca3d835df895f833ac464d109c14f5dbcfba6eb5aeee98f"
    },
    "update_dataset vision guard block": {
     "file": "api/apps/services/dataset_api_service.py",
     "lines": [
-     747,
-     764
+     756,
+     773
     ],
     "sha256": "c18b1f05b1c112a481d5513d0a5a32a0fae5083100a0143fbab08def7e4b4884"
    },
@@ -646,7 +646,7 @@
   },
   "sources": {
    "api/apps/restful_apis/document_api.py": "3f7b987ad78aa7404fd51765e909b24938ed853c66272a140e975ddab31bd9aa",
-   "api/apps/services/dataset_api_service.py": "1ed9258bdd7a118eaf991a2d8eb05c355e046f64406e1b5bc300ad17cb9f8ff2",
+   "api/apps/services/dataset_api_service.py": "829d7620d7daf8a70d57eb18ea7234b550c9f326cd32bdf1e008826f15a8ac05",
    "api/apps/services/document_api_service.py": "bfcc7a6b5966b57744331d3dd87efacfad125424d23a8ffa51e19c61d70994f4",
    "api/constants.py": "29e619aca479ccee64a5f921acd236991377afeb9808041a368c6f0be1ce5ad6",
    "api/db/__init__.py": "10e7c59da39f7ac902221e371d9f043b68649966226b4c3ec0013dd7a178b9e6",
@@ -74573,7 +74573,7 @@
        "layout_recognize": "DeepDOC",
        "parent_child": {
         "children_delimiter": "\n\n",
-        "use_parent_child": true
+        "use_parent_child": false
        },
        "raptor": {
         "clustering_ratio": 0.5,
@@ -74842,7 +74842,7 @@
        "layout_recognize": "DeepDOC",
        "parent_child": {
         "children_delimiter": "\n\n",
-        "use_parent_child": true
+        "use_parent_child": false
        },
        "raptor": {
         "clustering_ratio": 0.5,
@@ -74945,10 +74945,10 @@
       "parser_config": {
        "auto_keywords": 0,
        "auto_questions": 0,
-       "children_delimiter": "",
+       "children_delimiter": "\n\n",
        "chunk_token_num": 512,
        "delimiter": "\n",
-       "enable_children": false,
+       "enable_children": true,
        "enable_vision_rag": false,
        "graphrag": {
         "batch_chunk_token_size": 4096,
@@ -75156,6 +75156,1811 @@
        "table_context_size": 0,
        "tenant_vision_retrieval_id": null,
        "toc_extraction": true,
+       "topn_tags": 3,
+       "vision_answer_expansion": false,
+       "vision_batch_size": 8,
+       "vision_candidate_k": 128,
+       "vision_page_dpi": 144,
+       "vision_retrieval_id": null,
+       "vision_rrf_k": 60,
+       "vision_rrf_weights": "0.25,0.10,0.65",
+       "vision_sparse_mode": "sentence_transformers",
+       "vision_sparse_model_id": "naver/splade-v3-distilbert",
+       "vision_sparse_topk": 24,
+       "vision_topk": 20
+      }
+     }
+    },
+    {
+     "input": {
+      "kb": {
+       "parser_config": {
+        "auto_keywords": 0,
+        "auto_questions": 0,
+        "children_delimiter": "\n",
+        "chunk_token_num": 512,
+        "delimiter": "\n",
+        "enable_children": true,
+        "enable_vision_rag": false,
+        "graphrag": {
+         "batch_chunk_token_size": 4096,
+         "build_subgraph_min_timeout_seconds": 600,
+         "build_subgraph_timeout_per_chunk_seconds": 300,
+         "community_timeout_seconds": 1800,
+         "entity_types": [
+          "organization",
+          "person",
+          "geo",
+          "event",
+          "category"
+         ],
+         "lock_acquire_timeout_seconds": 600,
+         "merge_timeout_seconds": 180,
+         "method": "light",
+         "resolution_timeout_seconds": 1800,
+         "retry_attempts": 2,
+         "retry_backoff_max_seconds": 60.0,
+         "retry_backoff_seconds": 2.0,
+         "use_graphrag": true
+        },
+        "html4excel": false,
+        "image_context_size": 0,
+        "layout_recognize": "DeepDOC",
+        "parent_child": {
+         "children_delimiter": "\n",
+         "use_parent_child": true
+        },
+        "raptor": {
+         "clustering_ratio": 0.5,
+         "clustering_threshold": 0.1,
+         "max_cluster": 64,
+         "max_token": 256,
+         "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+         "random_seed": 0,
+         "use_raptor": true
+        },
+        "table_context_size": 0,
+        "tenant_vision_retrieval_id": null,
+        "topn_tags": 3,
+        "vision_answer_expansion": false,
+        "vision_batch_size": 8,
+        "vision_candidate_k": 128,
+        "vision_page_dpi": 144,
+        "vision_retrieval_id": null,
+        "vision_rrf_k": 60,
+        "vision_rrf_weights": "0.25,0.10,0.65",
+        "vision_sparse_mode": "sentence_transformers",
+        "vision_sparse_model_id": "naver/splade-v3-distilbert",
+        "vision_sparse_topk": 24,
+        "vision_topk": 20
+       }
+      },
+      "req": {
+       "parser_config": {
+        "auto_keywords": 0,
+        "auto_questions": 0,
+        "children_delimiter": "\n",
+        "chunk_token_num": 256,
+        "delimiter": "\n",
+        "enable_children": true,
+        "enable_vision_rag": false,
+        "graphrag": {
+         "batch_chunk_token_size": 4096,
+         "build_subgraph_min_timeout_seconds": 600,
+         "build_subgraph_timeout_per_chunk_seconds": 300,
+         "community_timeout_seconds": 1800,
+         "entity_types": [
+          "organization",
+          "person",
+          "geo",
+          "event",
+          "category"
+         ],
+         "lock_acquire_timeout_seconds": 600,
+         "merge_timeout_seconds": 180,
+         "method": "light",
+         "resolution_timeout_seconds": 1800,
+         "retry_attempts": 2,
+         "retry_backoff_max_seconds": 60.0,
+         "retry_backoff_seconds": 2.0,
+         "use_graphrag": true
+        },
+        "html4excel": false,
+        "image_context_size": 0,
+        "layout_recognize": "DeepDOC",
+        "parent_child": {
+         "children_delimiter": "\n",
+         "use_parent_child": true
+        },
+        "raptor": {
+         "clustering_ratio": 0.5,
+         "clustering_threshold": 0.1,
+         "max_cluster": 64,
+         "max_token": 256,
+         "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+         "random_seed": 0,
+         "use_raptor": true
+        },
+        "table_context_size": 0,
+        "tenant_vision_retrieval_id": null,
+        "topn_tags": 3,
+        "vision_answer_expansion": false,
+        "vision_batch_size": 8,
+        "vision_candidate_k": 128,
+        "vision_page_dpi": 144,
+        "vision_retrieval_id": null,
+        "vision_rrf_k": 60,
+        "vision_rrf_weights": "0.25,0.10,0.65",
+        "vision_sparse_mode": "sentence_transformers",
+        "vision_sparse_model_id": "naver/splade-v3-distilbert",
+        "vision_sparse_topk": 24,
+        "vision_topk": 20
+       }
+      }
+     },
+     "name": "RC-119 echo over stored ON",
+     "output": {
+      "parser_config": {
+       "auto_keywords": 0,
+       "auto_questions": 0,
+       "children_delimiter": "\n",
+       "chunk_token_num": 256,
+       "delimiter": "\n",
+       "enable_children": true,
+       "enable_vision_rag": false,
+       "graphrag": {
+        "batch_chunk_token_size": 4096,
+        "build_subgraph_min_timeout_seconds": 600,
+        "build_subgraph_timeout_per_chunk_seconds": 300,
+        "community_timeout_seconds": 1800,
+        "entity_types": [
+         "organization",
+         "person",
+         "geo",
+         "event",
+         "category"
+        ],
+        "lock_acquire_timeout_seconds": 600,
+        "merge_timeout_seconds": 180,
+        "method": "light",
+        "resolution_timeout_seconds": 1800,
+        "retry_attempts": 2,
+        "retry_backoff_max_seconds": 60.0,
+        "retry_backoff_seconds": 2.0,
+        "use_graphrag": true
+       },
+       "html4excel": false,
+       "image_context_size": 0,
+       "layout_recognize": "DeepDOC",
+       "parent_child": {
+        "children_delimiter": "\n",
+        "use_parent_child": true
+       },
+       "raptor": {
+        "clustering_ratio": 0.5,
+        "clustering_threshold": 0.1,
+        "max_cluster": 64,
+        "max_token": 256,
+        "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+        "random_seed": 0,
+        "use_raptor": true
+       },
+       "table_context_size": 0,
+       "tenant_vision_retrieval_id": null,
+       "topn_tags": 3,
+       "vision_answer_expansion": false,
+       "vision_batch_size": 8,
+       "vision_candidate_k": 128,
+       "vision_page_dpi": 144,
+       "vision_retrieval_id": null,
+       "vision_rrf_k": 60,
+       "vision_rrf_weights": "0.25,0.10,0.65",
+       "vision_sparse_mode": "sentence_transformers",
+       "vision_sparse_model_id": "naver/splade-v3-distilbert",
+       "vision_sparse_topk": 24,
+       "vision_topk": 20
+      }
+     }
+    },
+    {
+     "input": {
+      "kb": {
+       "parser_config": {
+        "auto_keywords": 0,
+        "auto_questions": 0,
+        "children_delimiter": "",
+        "chunk_token_num": 512,
+        "delimiter": "\n",
+        "enable_children": false,
+        "enable_vision_rag": false,
+        "graphrag": {
+         "batch_chunk_token_size": 4096,
+         "build_subgraph_min_timeout_seconds": 600,
+         "build_subgraph_timeout_per_chunk_seconds": 300,
+         "community_timeout_seconds": 1800,
+         "entity_types": [
+          "organization",
+          "person",
+          "geo",
+          "event",
+          "category"
+         ],
+         "lock_acquire_timeout_seconds": 600,
+         "merge_timeout_seconds": 180,
+         "method": "light",
+         "resolution_timeout_seconds": 1800,
+         "retry_attempts": 2,
+         "retry_backoff_max_seconds": 60.0,
+         "retry_backoff_seconds": 2.0,
+         "use_graphrag": true
+        },
+        "html4excel": false,
+        "image_context_size": 0,
+        "layout_recognize": "DeepDOC",
+        "parent_child": {
+         "children_delimiter": "\n",
+         "use_parent_child": false
+        },
+        "raptor": {
+         "clustering_ratio": 0.5,
+         "clustering_threshold": 0.1,
+         "max_cluster": 64,
+         "max_token": 256,
+         "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+         "random_seed": 0,
+         "use_raptor": true
+        },
+        "table_context_size": 0,
+        "tenant_vision_retrieval_id": null,
+        "topn_tags": 3,
+        "vision_answer_expansion": false,
+        "vision_batch_size": 8,
+        "vision_candidate_k": 128,
+        "vision_page_dpi": 144,
+        "vision_retrieval_id": null,
+        "vision_rrf_k": 60,
+        "vision_rrf_weights": "0.25,0.10,0.65",
+        "vision_sparse_mode": "sentence_transformers",
+        "vision_sparse_model_id": "naver/splade-v3-distilbert",
+        "vision_sparse_topk": 24,
+        "vision_topk": 20
+       }
+      },
+      "req": {
+       "parser_config": {
+        "auto_keywords": 0,
+        "auto_questions": 0,
+        "children_delimiter": "",
+        "chunk_token_num": 256,
+        "delimiter": "\n",
+        "enable_children": false,
+        "enable_vision_rag": false,
+        "graphrag": {
+         "batch_chunk_token_size": 4096,
+         "build_subgraph_min_timeout_seconds": 600,
+         "build_subgraph_timeout_per_chunk_seconds": 300,
+         "community_timeout_seconds": 1800,
+         "entity_types": [
+          "organization",
+          "person",
+          "geo",
+          "event",
+          "category"
+         ],
+         "lock_acquire_timeout_seconds": 600,
+         "merge_timeout_seconds": 180,
+         "method": "light",
+         "resolution_timeout_seconds": 1800,
+         "retry_attempts": 2,
+         "retry_backoff_max_seconds": 60.0,
+         "retry_backoff_seconds": 2.0,
+         "use_graphrag": true
+        },
+        "html4excel": false,
+        "image_context_size": 0,
+        "layout_recognize": "DeepDOC",
+        "parent_child": {
+         "children_delimiter": "\n",
+         "use_parent_child": false
+        },
+        "raptor": {
+         "clustering_ratio": 0.5,
+         "clustering_threshold": 0.1,
+         "max_cluster": 64,
+         "max_token": 256,
+         "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+         "random_seed": 0,
+         "use_raptor": true
+        },
+        "table_context_size": 0,
+        "tenant_vision_retrieval_id": null,
+        "topn_tags": 3,
+        "vision_answer_expansion": false,
+        "vision_batch_size": 8,
+        "vision_candidate_k": 128,
+        "vision_page_dpi": 144,
+        "vision_retrieval_id": null,
+        "vision_rrf_k": 60,
+        "vision_rrf_weights": "0.25,0.10,0.65",
+        "vision_sparse_mode": "sentence_transformers",
+        "vision_sparse_model_id": "naver/splade-v3-distilbert",
+        "vision_sparse_topk": 24,
+        "vision_topk": 20
+       }
+      }
+     },
+     "name": "RC-119 echo over stored OFF",
+     "output": {
+      "parser_config": {
+       "auto_keywords": 0,
+       "auto_questions": 0,
+       "children_delimiter": "",
+       "chunk_token_num": 256,
+       "delimiter": "\n",
+       "enable_children": false,
+       "enable_vision_rag": false,
+       "graphrag": {
+        "batch_chunk_token_size": 4096,
+        "build_subgraph_min_timeout_seconds": 600,
+        "build_subgraph_timeout_per_chunk_seconds": 300,
+        "community_timeout_seconds": 1800,
+        "entity_types": [
+         "organization",
+         "person",
+         "geo",
+         "event",
+         "category"
+        ],
+        "lock_acquire_timeout_seconds": 600,
+        "merge_timeout_seconds": 180,
+        "method": "light",
+        "resolution_timeout_seconds": 1800,
+        "retry_attempts": 2,
+        "retry_backoff_max_seconds": 60.0,
+        "retry_backoff_seconds": 2.0,
+        "use_graphrag": true
+       },
+       "html4excel": false,
+       "image_context_size": 0,
+       "layout_recognize": "DeepDOC",
+       "parent_child": {
+        "children_delimiter": "\n",
+        "use_parent_child": false
+       },
+       "raptor": {
+        "clustering_ratio": 0.5,
+        "clustering_threshold": 0.1,
+        "max_cluster": 64,
+        "max_token": 256,
+        "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+        "random_seed": 0,
+        "use_raptor": true
+       },
+       "table_context_size": 0,
+       "tenant_vision_retrieval_id": null,
+       "topn_tags": 3,
+       "vision_answer_expansion": false,
+       "vision_batch_size": 8,
+       "vision_candidate_k": 128,
+       "vision_page_dpi": 144,
+       "vision_retrieval_id": null,
+       "vision_rrf_k": 60,
+       "vision_rrf_weights": "0.25,0.10,0.65",
+       "vision_sparse_mode": "sentence_transformers",
+       "vision_sparse_model_id": "naver/splade-v3-distilbert",
+       "vision_sparse_topk": 24,
+       "vision_topk": 20
+      }
+     }
+    },
+    {
+     "input": {
+      "kb": {
+       "parser_config": {
+        "auto_keywords": 0,
+        "auto_questions": 0,
+        "children_delimiter": "",
+        "chunk_token_num": 512,
+        "delimiter": "\n",
+        "enable_vision_rag": false,
+        "graphrag": {
+         "batch_chunk_token_size": 4096,
+         "build_subgraph_min_timeout_seconds": 600,
+         "build_subgraph_timeout_per_chunk_seconds": 300,
+         "community_timeout_seconds": 1800,
+         "entity_types": [
+          "organization",
+          "person",
+          "geo",
+          "event",
+          "category"
+         ],
+         "lock_acquire_timeout_seconds": 600,
+         "merge_timeout_seconds": 180,
+         "method": "light",
+         "resolution_timeout_seconds": 1800,
+         "retry_attempts": 2,
+         "retry_backoff_max_seconds": 60.0,
+         "retry_backoff_seconds": 2.0,
+         "use_graphrag": true
+        },
+        "html4excel": false,
+        "image_context_size": 0,
+        "layout_recognize": "DeepDOC",
+        "parent_child": {
+         "children_delimiter": "\n",
+         "use_parent_child": false
+        },
+        "raptor": {
+         "clustering_ratio": 0.5,
+         "clustering_threshold": 0.1,
+         "max_cluster": 64,
+         "max_token": 256,
+         "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+         "random_seed": 0,
+         "use_raptor": true
+        },
+        "table_context_size": 0,
+        "tenant_vision_retrieval_id": null,
+        "topn_tags": 3,
+        "vision_answer_expansion": false,
+        "vision_batch_size": 8,
+        "vision_candidate_k": 128,
+        "vision_page_dpi": 144,
+        "vision_retrieval_id": null,
+        "vision_rrf_k": 60,
+        "vision_rrf_weights": "0.25,0.10,0.65",
+        "vision_sparse_mode": "sentence_transformers",
+        "vision_sparse_model_id": "naver/splade-v3-distilbert",
+        "vision_sparse_topk": 24,
+        "vision_topk": 20
+       }
+      },
+      "req": {
+       "parser_config": {
+        "auto_keywords": 0,
+        "auto_questions": 0,
+        "children_delimiter": "",
+        "chunk_token_num": 256,
+        "delimiter": "\n",
+        "enable_vision_rag": false,
+        "graphrag": {
+         "batch_chunk_token_size": 4096,
+         "build_subgraph_min_timeout_seconds": 600,
+         "build_subgraph_timeout_per_chunk_seconds": 300,
+         "community_timeout_seconds": 1800,
+         "entity_types": [
+          "organization",
+          "person",
+          "geo",
+          "event",
+          "category"
+         ],
+         "lock_acquire_timeout_seconds": 600,
+         "merge_timeout_seconds": 180,
+         "method": "light",
+         "resolution_timeout_seconds": 1800,
+         "retry_attempts": 2,
+         "retry_backoff_max_seconds": 60.0,
+         "retry_backoff_seconds": 2.0,
+         "use_graphrag": true
+        },
+        "html4excel": false,
+        "image_context_size": 0,
+        "layout_recognize": "DeepDOC",
+        "parent_child": {
+         "children_delimiter": "\n",
+         "use_parent_child": false
+        },
+        "raptor": {
+         "clustering_ratio": 0.5,
+         "clustering_threshold": 0.1,
+         "max_cluster": 64,
+         "max_token": 256,
+         "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+         "random_seed": 0,
+         "use_raptor": true
+        },
+        "table_context_size": 0,
+        "tenant_vision_retrieval_id": null,
+        "topn_tags": 3,
+        "vision_answer_expansion": false,
+        "vision_batch_size": 8,
+        "vision_candidate_k": 128,
+        "vision_page_dpi": 144,
+        "vision_retrieval_id": null,
+        "vision_rrf_k": 60,
+        "vision_rrf_weights": "0.25,0.10,0.65",
+        "vision_sparse_mode": "sentence_transformers",
+        "vision_sparse_model_id": "naver/splade-v3-distilbert",
+        "vision_sparse_topk": 24,
+        "vision_topk": 20
+       }
+      }
+     },
+     "name": "RC-119 echo over stored OFF0",
+     "output": {
+      "parser_config": {
+       "auto_keywords": 0,
+       "auto_questions": 0,
+       "children_delimiter": "",
+       "chunk_token_num": 256,
+       "delimiter": "\n",
+       "enable_vision_rag": false,
+       "graphrag": {
+        "batch_chunk_token_size": 4096,
+        "build_subgraph_min_timeout_seconds": 600,
+        "build_subgraph_timeout_per_chunk_seconds": 300,
+        "community_timeout_seconds": 1800,
+        "entity_types": [
+         "organization",
+         "person",
+         "geo",
+         "event",
+         "category"
+        ],
+        "lock_acquire_timeout_seconds": 600,
+        "merge_timeout_seconds": 180,
+        "method": "light",
+        "resolution_timeout_seconds": 1800,
+        "retry_attempts": 2,
+        "retry_backoff_max_seconds": 60.0,
+        "retry_backoff_seconds": 2.0,
+        "use_graphrag": true
+       },
+       "html4excel": false,
+       "image_context_size": 0,
+       "layout_recognize": "DeepDOC",
+       "parent_child": {
+        "children_delimiter": "\n",
+        "use_parent_child": false
+       },
+       "raptor": {
+        "clustering_ratio": 0.5,
+        "clustering_threshold": 0.1,
+        "max_cluster": 64,
+        "max_token": 256,
+        "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+        "random_seed": 0,
+        "use_raptor": true
+       },
+       "table_context_size": 0,
+       "tenant_vision_retrieval_id": null,
+       "topn_tags": 3,
+       "vision_answer_expansion": false,
+       "vision_batch_size": 8,
+       "vision_candidate_k": 128,
+       "vision_page_dpi": 144,
+       "vision_retrieval_id": null,
+       "vision_rrf_k": 60,
+       "vision_rrf_weights": "0.25,0.10,0.65",
+       "vision_sparse_mode": "sentence_transformers",
+       "vision_sparse_model_id": "naver/splade-v3-distilbert",
+       "vision_sparse_topk": 24,
+       "vision_topk": 20
+      }
+     }
+    },
+    {
+     "input": {
+      "kb": {
+       "parser_config": {
+        "auto_keywords": 0,
+        "auto_questions": 0,
+        "children_delimiter": "",
+        "chunk_token_num": 512,
+        "delimiter": "\n",
+        "enable_children": false,
+        "enable_vision_rag": false,
+        "graphrag": {
+         "batch_chunk_token_size": 4096,
+         "build_subgraph_min_timeout_seconds": 600,
+         "build_subgraph_timeout_per_chunk_seconds": 300,
+         "community_timeout_seconds": 1800,
+         "entity_types": [
+          "organization",
+          "person",
+          "geo",
+          "event",
+          "category"
+         ],
+         "lock_acquire_timeout_seconds": 600,
+         "merge_timeout_seconds": 180,
+         "method": "light",
+         "resolution_timeout_seconds": 1800,
+         "retry_attempts": 2,
+         "retry_backoff_max_seconds": 60.0,
+         "retry_backoff_seconds": 2.0,
+         "use_graphrag": true
+        },
+        "html4excel": false,
+        "image_context_size": 0,
+        "layout_recognize": "DeepDOC",
+        "parent_child": {
+         "children_delimiter": "\n",
+         "use_parent_child": true
+        },
+        "raptor": {
+         "clustering_ratio": 0.5,
+         "clustering_threshold": 0.1,
+         "max_cluster": 64,
+         "max_token": 256,
+         "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+         "random_seed": 0,
+         "use_raptor": true
+        },
+        "table_context_size": 0,
+        "tenant_vision_retrieval_id": null,
+        "topn_tags": 3,
+        "vision_answer_expansion": false,
+        "vision_batch_size": 8,
+        "vision_candidate_k": 128,
+        "vision_page_dpi": 144,
+        "vision_retrieval_id": null,
+        "vision_rrf_k": 60,
+        "vision_rrf_weights": "0.25,0.10,0.65",
+        "vision_sparse_mode": "sentence_transformers",
+        "vision_sparse_model_id": "naver/splade-v3-distilbert",
+        "vision_sparse_topk": 24,
+        "vision_topk": 20
+       }
+      },
+      "req": {
+       "parser_config": {
+        "auto_keywords": 0,
+        "auto_questions": 0,
+        "children_delimiter": "",
+        "chunk_token_num": 256,
+        "delimiter": "\n",
+        "enable_children": false,
+        "enable_vision_rag": false,
+        "graphrag": {
+         "batch_chunk_token_size": 4096,
+         "build_subgraph_min_timeout_seconds": 600,
+         "build_subgraph_timeout_per_chunk_seconds": 300,
+         "community_timeout_seconds": 1800,
+         "entity_types": [
+          "organization",
+          "person",
+          "geo",
+          "event",
+          "category"
+         ],
+         "lock_acquire_timeout_seconds": 600,
+         "merge_timeout_seconds": 180,
+         "method": "light",
+         "resolution_timeout_seconds": 1800,
+         "retry_attempts": 2,
+         "retry_backoff_max_seconds": 60.0,
+         "retry_backoff_seconds": 2.0,
+         "use_graphrag": true
+        },
+        "html4excel": false,
+        "image_context_size": 0,
+        "layout_recognize": "DeepDOC",
+        "parent_child": {
+         "children_delimiter": "\n",
+         "use_parent_child": true
+        },
+        "raptor": {
+         "clustering_ratio": 0.5,
+         "clustering_threshold": 0.1,
+         "max_cluster": 64,
+         "max_token": 256,
+         "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+         "random_seed": 0,
+         "use_raptor": true
+        },
+        "table_context_size": 0,
+        "tenant_vision_retrieval_id": null,
+        "topn_tags": 3,
+        "vision_answer_expansion": false,
+        "vision_batch_size": 8,
+        "vision_candidate_k": 128,
+        "vision_page_dpi": 144,
+        "vision_retrieval_id": null,
+        "vision_rrf_k": 60,
+        "vision_rrf_weights": "0.25,0.10,0.65",
+        "vision_sparse_mode": "sentence_transformers",
+        "vision_sparse_model_id": "naver/splade-v3-distilbert",
+        "vision_sparse_topk": 24,
+        "vision_topk": 20
+       }
+      }
+     },
+     "name": "RC-119 echo over stored TCM",
+     "output": {
+      "parser_config": {
+       "auto_keywords": 0,
+       "auto_questions": 0,
+       "children_delimiter": "",
+       "chunk_token_num": 256,
+       "delimiter": "\n",
+       "enable_children": false,
+       "enable_vision_rag": false,
+       "graphrag": {
+        "batch_chunk_token_size": 4096,
+        "build_subgraph_min_timeout_seconds": 600,
+        "build_subgraph_timeout_per_chunk_seconds": 300,
+        "community_timeout_seconds": 1800,
+        "entity_types": [
+         "organization",
+         "person",
+         "geo",
+         "event",
+         "category"
+        ],
+        "lock_acquire_timeout_seconds": 600,
+        "merge_timeout_seconds": 180,
+        "method": "light",
+        "resolution_timeout_seconds": 1800,
+        "retry_attempts": 2,
+        "retry_backoff_max_seconds": 60.0,
+        "retry_backoff_seconds": 2.0,
+        "use_graphrag": true
+       },
+       "html4excel": false,
+       "image_context_size": 0,
+       "layout_recognize": "DeepDOC",
+       "parent_child": {
+        "children_delimiter": "\n",
+        "use_parent_child": true
+       },
+       "raptor": {
+        "clustering_ratio": 0.5,
+        "clustering_threshold": 0.1,
+        "max_cluster": 64,
+        "max_token": 256,
+        "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+        "random_seed": 0,
+        "use_raptor": true
+       },
+       "table_context_size": 0,
+       "tenant_vision_retrieval_id": null,
+       "topn_tags": 3,
+       "vision_answer_expansion": false,
+       "vision_batch_size": 8,
+       "vision_candidate_k": 128,
+       "vision_page_dpi": 144,
+       "vision_retrieval_id": null,
+       "vision_rrf_k": 60,
+       "vision_rrf_weights": "0.25,0.10,0.65",
+       "vision_sparse_mode": "sentence_transformers",
+       "vision_sparse_model_id": "naver/splade-v3-distilbert",
+       "vision_sparse_topk": 24,
+       "vision_topk": 20
+      }
+     }
+    },
+    {
+     "input": {
+      "kb": {
+       "parser_config": {
+        "auto_keywords": 0,
+        "auto_questions": 0,
+        "children_delimiter": "\n",
+        "chunk_token_num": 512,
+        "delimiter": "\n",
+        "enable_children": true,
+        "enable_vision_rag": false,
+        "graphrag": {
+         "batch_chunk_token_size": 4096,
+         "build_subgraph_min_timeout_seconds": 600,
+         "build_subgraph_timeout_per_chunk_seconds": 300,
+         "community_timeout_seconds": 1800,
+         "entity_types": [
+          "organization",
+          "person",
+          "geo",
+          "event",
+          "category"
+         ],
+         "lock_acquire_timeout_seconds": 600,
+         "merge_timeout_seconds": 180,
+         "method": "light",
+         "resolution_timeout_seconds": 1800,
+         "retry_attempts": 2,
+         "retry_backoff_max_seconds": 60.0,
+         "retry_backoff_seconds": 2.0,
+         "use_graphrag": true
+        },
+        "html4excel": false,
+        "image_context_size": 0,
+        "layout_recognize": "DeepDOC",
+        "raptor": {
+         "clustering_ratio": 0.5,
+         "clustering_threshold": 0.1,
+         "max_cluster": 64,
+         "max_token": 256,
+         "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+         "random_seed": 0,
+         "use_raptor": true
+        },
+        "table_context_size": 0,
+        "tenant_vision_retrieval_id": null,
+        "topn_tags": 3,
+        "vision_answer_expansion": false,
+        "vision_batch_size": 8,
+        "vision_candidate_k": 128,
+        "vision_page_dpi": 144,
+        "vision_retrieval_id": null,
+        "vision_rrf_k": 60,
+        "vision_rrf_weights": "0.25,0.10,0.65",
+        "vision_sparse_mode": "sentence_transformers",
+        "vision_sparse_model_id": "naver/splade-v3-distilbert",
+        "vision_sparse_topk": 24,
+        "vision_topk": 20
+       }
+      },
+      "req": {
+       "parser_config": {
+        "auto_keywords": 0,
+        "auto_questions": 0,
+        "children_delimiter": "\n",
+        "chunk_token_num": 256,
+        "delimiter": "\n",
+        "enable_children": true,
+        "enable_vision_rag": false,
+        "graphrag": {
+         "batch_chunk_token_size": 4096,
+         "build_subgraph_min_timeout_seconds": 600,
+         "build_subgraph_timeout_per_chunk_seconds": 300,
+         "community_timeout_seconds": 1800,
+         "entity_types": [
+          "organization",
+          "person",
+          "geo",
+          "event",
+          "category"
+         ],
+         "lock_acquire_timeout_seconds": 600,
+         "merge_timeout_seconds": 180,
+         "method": "light",
+         "resolution_timeout_seconds": 1800,
+         "retry_attempts": 2,
+         "retry_backoff_max_seconds": 60.0,
+         "retry_backoff_seconds": 2.0,
+         "use_graphrag": true
+        },
+        "html4excel": false,
+        "image_context_size": 0,
+        "layout_recognize": "DeepDOC",
+        "raptor": {
+         "clustering_ratio": 0.5,
+         "clustering_threshold": 0.1,
+         "max_cluster": 64,
+         "max_token": 256,
+         "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+         "random_seed": 0,
+         "use_raptor": true
+        },
+        "table_context_size": 0,
+        "tenant_vision_retrieval_id": null,
+        "topn_tags": 3,
+        "vision_answer_expansion": false,
+        "vision_batch_size": 8,
+        "vision_candidate_k": 128,
+        "vision_page_dpi": 144,
+        "vision_retrieval_id": null,
+        "vision_rrf_k": 60,
+        "vision_rrf_weights": "0.25,0.10,0.65",
+        "vision_sparse_mode": "sentence_transformers",
+        "vision_sparse_model_id": "naver/splade-v3-distilbert",
+        "vision_sparse_topk": 24,
+        "vision_topk": 20
+       }
+      }
+     },
+     "name": "RC-119 echo over stored ASTRO",
+     "output": {
+      "parser_config": {
+       "auto_keywords": 0,
+       "auto_questions": 0,
+       "children_delimiter": "\n",
+       "chunk_token_num": 256,
+       "delimiter": "\n",
+       "enable_children": true,
+       "enable_vision_rag": false,
+       "graphrag": {
+        "batch_chunk_token_size": 4096,
+        "build_subgraph_min_timeout_seconds": 600,
+        "build_subgraph_timeout_per_chunk_seconds": 300,
+        "community_timeout_seconds": 1800,
+        "entity_types": [
+         "organization",
+         "person",
+         "geo",
+         "event",
+         "category"
+        ],
+        "lock_acquire_timeout_seconds": 600,
+        "merge_timeout_seconds": 180,
+        "method": "light",
+        "resolution_timeout_seconds": 1800,
+        "retry_attempts": 2,
+        "retry_backoff_max_seconds": 60.0,
+        "retry_backoff_seconds": 2.0,
+        "use_graphrag": true
+       },
+       "html4excel": false,
+       "image_context_size": 0,
+       "layout_recognize": "DeepDOC",
+       "raptor": {
+        "clustering_ratio": 0.5,
+        "clustering_threshold": 0.1,
+        "max_cluster": 64,
+        "max_token": 256,
+        "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+        "random_seed": 0,
+        "use_raptor": true
+       },
+       "table_context_size": 0,
+       "tenant_vision_retrieval_id": null,
+       "topn_tags": 3,
+       "vision_answer_expansion": false,
+       "vision_batch_size": 8,
+       "vision_candidate_k": 128,
+       "vision_page_dpi": 144,
+       "vision_retrieval_id": null,
+       "vision_rrf_k": 60,
+       "vision_rrf_weights": "0.25,0.10,0.65",
+       "vision_sparse_mode": "sentence_transformers",
+       "vision_sparse_model_id": "naver/splade-v3-distilbert",
+       "vision_sparse_topk": 24,
+       "vision_topk": 20
+      }
+     }
+    },
+    {
+     "input": {
+      "kb": {
+       "parser_config": {
+        "auto_keywords": 0,
+        "auto_questions": 0,
+        "children_delimiter": "",
+        "chunk_token_num": 512,
+        "delimiter": "\n",
+        "enable_children": true,
+        "enable_vision_rag": false,
+        "graphrag": {
+         "batch_chunk_token_size": 4096,
+         "build_subgraph_min_timeout_seconds": 600,
+         "build_subgraph_timeout_per_chunk_seconds": 300,
+         "community_timeout_seconds": 1800,
+         "entity_types": [
+          "organization",
+          "person",
+          "geo",
+          "event",
+          "category"
+         ],
+         "lock_acquire_timeout_seconds": 600,
+         "merge_timeout_seconds": 180,
+         "method": "light",
+         "resolution_timeout_seconds": 1800,
+         "retry_attempts": 2,
+         "retry_backoff_max_seconds": 60.0,
+         "retry_backoff_seconds": 2.0,
+         "use_graphrag": true
+        },
+        "html4excel": false,
+        "image_context_size": 0,
+        "layout_recognize": "DeepDOC",
+        "parent_child": {
+         "children_delimiter": "\n",
+         "use_parent_child": false
+        },
+        "raptor": {
+         "clustering_ratio": 0.5,
+         "clustering_threshold": 0.1,
+         "max_cluster": 64,
+         "max_token": 256,
+         "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+         "random_seed": 0,
+         "use_raptor": true
+        },
+        "table_context_size": 0,
+        "tenant_vision_retrieval_id": null,
+        "topn_tags": 3,
+        "vision_answer_expansion": false,
+        "vision_batch_size": 8,
+        "vision_candidate_k": 128,
+        "vision_page_dpi": 144,
+        "vision_retrieval_id": null,
+        "vision_rrf_k": 60,
+        "vision_rrf_weights": "0.25,0.10,0.65",
+        "vision_sparse_mode": "sentence_transformers",
+        "vision_sparse_model_id": "naver/splade-v3-distilbert",
+        "vision_sparse_topk": 24,
+        "vision_topk": 20
+       }
+      },
+      "req": {
+       "parser_config": {
+        "auto_keywords": 0,
+        "auto_questions": 0,
+        "children_delimiter": "",
+        "chunk_token_num": 256,
+        "delimiter": "\n",
+        "enable_children": true,
+        "enable_vision_rag": false,
+        "graphrag": {
+         "batch_chunk_token_size": 4096,
+         "build_subgraph_min_timeout_seconds": 600,
+         "build_subgraph_timeout_per_chunk_seconds": 300,
+         "community_timeout_seconds": 1800,
+         "entity_types": [
+          "organization",
+          "person",
+          "geo",
+          "event",
+          "category"
+         ],
+         "lock_acquire_timeout_seconds": 600,
+         "merge_timeout_seconds": 180,
+         "method": "light",
+         "resolution_timeout_seconds": 1800,
+         "retry_attempts": 2,
+         "retry_backoff_max_seconds": 60.0,
+         "retry_backoff_seconds": 2.0,
+         "use_graphrag": true
+        },
+        "html4excel": false,
+        "image_context_size": 0,
+        "layout_recognize": "DeepDOC",
+        "parent_child": {
+         "children_delimiter": "\n",
+         "use_parent_child": false
+        },
+        "raptor": {
+         "clustering_ratio": 0.5,
+         "clustering_threshold": 0.1,
+         "max_cluster": 64,
+         "max_token": 256,
+         "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+         "random_seed": 0,
+         "use_raptor": true
+        },
+        "table_context_size": 0,
+        "tenant_vision_retrieval_id": null,
+        "topn_tags": 3,
+        "vision_answer_expansion": false,
+        "vision_batch_size": 8,
+        "vision_candidate_k": 128,
+        "vision_page_dpi": 144,
+        "vision_retrieval_id": null,
+        "vision_rrf_k": 60,
+        "vision_rrf_weights": "0.25,0.10,0.65",
+        "vision_sparse_mode": "sentence_transformers",
+        "vision_sparse_model_id": "naver/splade-v3-distilbert",
+        "vision_sparse_topk": 24,
+        "vision_topk": 20
+       }
+      }
+     },
+     "name": "RC-119 echo over stored OFF5",
+     "output": {
+      "parser_config": {
+       "auto_keywords": 0,
+       "auto_questions": 0,
+       "children_delimiter": "",
+       "chunk_token_num": 256,
+       "delimiter": "\n",
+       "enable_children": true,
+       "enable_vision_rag": false,
+       "graphrag": {
+        "batch_chunk_token_size": 4096,
+        "build_subgraph_min_timeout_seconds": 600,
+        "build_subgraph_timeout_per_chunk_seconds": 300,
+        "community_timeout_seconds": 1800,
+        "entity_types": [
+         "organization",
+         "person",
+         "geo",
+         "event",
+         "category"
+        ],
+        "lock_acquire_timeout_seconds": 600,
+        "merge_timeout_seconds": 180,
+        "method": "light",
+        "resolution_timeout_seconds": 1800,
+        "retry_attempts": 2,
+        "retry_backoff_max_seconds": 60.0,
+        "retry_backoff_seconds": 2.0,
+        "use_graphrag": true
+       },
+       "html4excel": false,
+       "image_context_size": 0,
+       "layout_recognize": "DeepDOC",
+       "parent_child": {
+        "children_delimiter": "\n",
+        "use_parent_child": false
+       },
+       "raptor": {
+        "clustering_ratio": 0.5,
+        "clustering_threshold": 0.1,
+        "max_cluster": 64,
+        "max_token": 256,
+        "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+        "random_seed": 0,
+        "use_raptor": true
+       },
+       "table_context_size": 0,
+       "tenant_vision_retrieval_id": null,
+       "topn_tags": 3,
+       "vision_answer_expansion": false,
+       "vision_batch_size": 8,
+       "vision_candidate_k": 128,
+       "vision_page_dpi": 144,
+       "vision_retrieval_id": null,
+       "vision_rrf_k": 60,
+       "vision_rrf_weights": "0.25,0.10,0.65",
+       "vision_sparse_mode": "sentence_transformers",
+       "vision_sparse_model_id": "naver/splade-v3-distilbert",
+       "vision_sparse_topk": 24,
+       "vision_topk": 20
+      }
+     }
+    },
+    {
+     "input": {
+      "kb": {
+       "parser_config": {
+        "auto_keywords": 0,
+        "auto_questions": 0,
+        "children_delimiter": "",
+        "chunk_token_num": 512,
+        "delimiter": "\n",
+        "enable_children": false,
+        "enable_vision_rag": false,
+        "graphrag": {
+         "batch_chunk_token_size": 4096,
+         "build_subgraph_min_timeout_seconds": 600,
+         "build_subgraph_timeout_per_chunk_seconds": 300,
+         "community_timeout_seconds": 1800,
+         "entity_types": [
+          "organization",
+          "person",
+          "geo",
+          "event",
+          "category"
+         ],
+         "lock_acquire_timeout_seconds": 600,
+         "merge_timeout_seconds": 180,
+         "method": "light",
+         "resolution_timeout_seconds": 1800,
+         "retry_attempts": 2,
+         "retry_backoff_max_seconds": 60.0,
+         "retry_backoff_seconds": 2.0,
+         "use_graphrag": true
+        },
+        "html4excel": false,
+        "image_context_size": 0,
+        "layout_recognize": "DeepDOC",
+        "parent_child": {
+         "children_delimiter": "\n",
+         "use_parent_child": true
+        },
+        "raptor": {
+         "clustering_ratio": 0.5,
+         "clustering_threshold": 0.1,
+         "max_cluster": 64,
+         "max_token": 256,
+         "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+         "random_seed": 0,
+         "use_raptor": true
+        },
+        "table_context_size": 0,
+        "tenant_vision_retrieval_id": null,
+        "topn_tags": 3,
+        "vision_answer_expansion": false,
+        "vision_batch_size": 8,
+        "vision_candidate_k": 128,
+        "vision_page_dpi": 144,
+        "vision_retrieval_id": null,
+        "vision_rrf_k": 60,
+        "vision_rrf_weights": "0.25,0.10,0.65",
+        "vision_sparse_mode": "sentence_transformers",
+        "vision_sparse_model_id": "naver/splade-v3-distilbert",
+        "vision_sparse_topk": 24,
+        "vision_topk": 20
+       }
+      },
+      "req": {
+       "parser_config": {
+        "parent_child": {
+         "children_delimiter": "\n",
+         "use_parent_child": true
+        }
+       }
+      }
+     },
+     "name": "RC-119 parent_child equal to the stored one over TCM (reads as an echo)",
+     "output": {
+      "parser_config": {
+       "auto_keywords": 0,
+       "auto_questions": 0,
+       "children_delimiter": "",
+       "chunk_token_num": 512,
+       "delimiter": "\n",
+       "enable_children": false,
+       "enable_vision_rag": false,
+       "graphrag": {
+        "batch_chunk_token_size": 4096,
+        "build_subgraph_min_timeout_seconds": 600,
+        "build_subgraph_timeout_per_chunk_seconds": 300,
+        "community_timeout_seconds": 1800,
+        "entity_types": [
+         "organization",
+         "person",
+         "geo",
+         "event",
+         "category"
+        ],
+        "lock_acquire_timeout_seconds": 600,
+        "merge_timeout_seconds": 180,
+        "method": "light",
+        "resolution_timeout_seconds": 1800,
+        "retry_attempts": 2,
+        "retry_backoff_max_seconds": 60.0,
+        "retry_backoff_seconds": 2.0,
+        "use_graphrag": true
+       },
+       "html4excel": false,
+       "image_context_size": 0,
+       "layout_recognize": "DeepDOC",
+       "parent_child": {
+        "children_delimiter": "\n",
+        "use_parent_child": true
+       },
+       "raptor": {
+        "clustering_ratio": 0.5,
+        "clustering_threshold": 0.1,
+        "max_cluster": 64,
+        "max_token": 256,
+        "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+        "random_seed": 0,
+        "use_raptor": true
+       },
+       "table_context_size": 0,
+       "tenant_vision_retrieval_id": null,
+       "topn_tags": 3,
+       "vision_answer_expansion": false,
+       "vision_batch_size": 8,
+       "vision_candidate_k": 128,
+       "vision_page_dpi": 144,
+       "vision_retrieval_id": null,
+       "vision_rrf_k": 60,
+       "vision_rrf_weights": "0.25,0.10,0.65",
+       "vision_sparse_mode": "sentence_transformers",
+       "vision_sparse_model_id": "naver/splade-v3-distilbert",
+       "vision_sparse_topk": 24,
+       "vision_topk": 20
+      }
+     }
+    },
+    {
+     "input": {
+      "kb": {
+       "parser_config": {
+        "auto_keywords": 0,
+        "auto_questions": 0,
+        "children_delimiter": "\n",
+        "chunk_token_num": 512,
+        "delimiter": "\n",
+        "enable_children": true,
+        "enable_vision_rag": false,
+        "graphrag": {
+         "batch_chunk_token_size": 4096,
+         "build_subgraph_min_timeout_seconds": 600,
+         "build_subgraph_timeout_per_chunk_seconds": 300,
+         "community_timeout_seconds": 1800,
+         "entity_types": [
+          "organization",
+          "person",
+          "geo",
+          "event",
+          "category"
+         ],
+         "lock_acquire_timeout_seconds": 600,
+         "merge_timeout_seconds": 180,
+         "method": "light",
+         "resolution_timeout_seconds": 1800,
+         "retry_attempts": 2,
+         "retry_backoff_max_seconds": 60.0,
+         "retry_backoff_seconds": 2.0,
+         "use_graphrag": true
+        },
+        "html4excel": false,
+        "image_context_size": 0,
+        "layout_recognize": "DeepDOC",
+        "raptor": {
+         "clustering_ratio": 0.5,
+         "clustering_threshold": 0.1,
+         "max_cluster": 64,
+         "max_token": 256,
+         "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+         "random_seed": 0,
+         "use_raptor": true
+        },
+        "table_context_size": 0,
+        "tenant_vision_retrieval_id": null,
+        "topn_tags": 3,
+        "vision_answer_expansion": false,
+        "vision_batch_size": 8,
+        "vision_candidate_k": 128,
+        "vision_page_dpi": 144,
+        "vision_retrieval_id": null,
+        "vision_rrf_k": 60,
+        "vision_rrf_weights": "0.25,0.10,0.65",
+        "vision_sparse_mode": "sentence_transformers",
+        "vision_sparse_model_id": "naver/splade-v3-distilbert",
+        "vision_sparse_topk": 24,
+        "vision_topk": 20
+       }
+      },
+      "req": {
+       "parser_config": {
+        "children_delimiter": "\n",
+        "enable_children": false
+       }
+      }
+     },
+     "name": "RC-119 settings page off over ASTRO: off object with the fallback delimiter",
+     "output": {
+      "parser_config": {
+       "auto_keywords": 0,
+       "auto_questions": 0,
+       "children_delimiter": "",
+       "chunk_token_num": 512,
+       "delimiter": "\n",
+       "enable_children": false,
+       "enable_vision_rag": false,
+       "graphrag": {
+        "batch_chunk_token_size": 4096,
+        "build_subgraph_min_timeout_seconds": 600,
+        "build_subgraph_timeout_per_chunk_seconds": 300,
+        "community_timeout_seconds": 1800,
+        "entity_types": [
+         "organization",
+         "person",
+         "geo",
+         "event",
+         "category"
+        ],
+        "lock_acquire_timeout_seconds": 600,
+        "merge_timeout_seconds": 180,
+        "method": "light",
+        "resolution_timeout_seconds": 1800,
+        "retry_attempts": 2,
+        "retry_backoff_max_seconds": 60.0,
+        "retry_backoff_seconds": 2.0,
+        "use_graphrag": true
+       },
+       "html4excel": false,
+       "image_context_size": 0,
+       "layout_recognize": "DeepDOC",
+       "parent_child": {
+        "children_delimiter": "\n",
+        "use_parent_child": false
+       },
+       "raptor": {
+        "clustering_ratio": 0.5,
+        "clustering_threshold": 0.1,
+        "max_cluster": 64,
+        "max_token": 256,
+        "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+        "random_seed": 0,
+        "use_raptor": true
+       },
+       "table_context_size": 0,
+       "tenant_vision_retrieval_id": null,
+       "topn_tags": 3,
+       "vision_answer_expansion": false,
+       "vision_batch_size": 8,
+       "vision_candidate_k": 128,
+       "vision_page_dpi": 144,
+       "vision_retrieval_id": null,
+       "vision_rrf_k": 60,
+       "vision_rrf_weights": "0.25,0.10,0.65",
+       "vision_sparse_mode": "sentence_transformers",
+       "vision_sparse_model_id": "naver/splade-v3-distilbert",
+       "vision_sparse_topk": 24,
+       "vision_topk": 20
+      }
+     }
+    },
+    {
+     "input": {
+      "kb": {
+       "parser_config": {
+        "auto_keywords": 0,
+        "auto_questions": 0,
+        "children_delimiter": "\n\n",
+        "chunk_token_num": 512,
+        "delimiter": "\n",
+        "enable_children": true,
+        "enable_vision_rag": false,
+        "graphrag": {
+         "batch_chunk_token_size": 4096,
+         "build_subgraph_min_timeout_seconds": 600,
+         "build_subgraph_timeout_per_chunk_seconds": 300,
+         "community_timeout_seconds": 1800,
+         "entity_types": [
+          "organization",
+          "person",
+          "geo",
+          "event",
+          "category"
+         ],
+         "lock_acquire_timeout_seconds": 600,
+         "merge_timeout_seconds": 180,
+         "method": "light",
+         "resolution_timeout_seconds": 1800,
+         "retry_attempts": 2,
+         "retry_backoff_max_seconds": 60.0,
+         "retry_backoff_seconds": 2.0,
+         "use_graphrag": true
+        },
+        "html4excel": false,
+        "image_context_size": 0,
+        "layout_recognize": "DeepDOC",
+        "parent_child": {
+         "children_delimiter": "\n\n",
+         "use_parent_child": true
+        },
+        "raptor": {
+         "clustering_ratio": 0.5,
+         "clustering_threshold": 0.1,
+         "max_cluster": 64,
+         "max_token": 256,
+         "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+         "random_seed": 0,
+         "use_raptor": true
+        },
+        "table_context_size": 0,
+        "tenant_vision_retrieval_id": null,
+        "topn_tags": 3,
+        "vision_answer_expansion": false,
+        "vision_batch_size": 8,
+        "vision_candidate_k": 128,
+        "vision_page_dpi": 144,
+        "vision_retrieval_id": null,
+        "vision_rrf_k": 60,
+        "vision_rrf_weights": "0.25,0.10,0.65",
+        "vision_sparse_mode": "sentence_transformers",
+        "vision_sparse_model_id": "naver/splade-v3-distilbert",
+        "vision_sparse_topk": 24,
+        "vision_topk": 20
+       }
+      },
+      "req": {
+       "parser_config": {
+        "parent_child": {
+         "children_delimiter": "|",
+         "use_parent_child": false
+        }
+       }
+      }
+     },
+     "name": "RC-119 parent_child off with its own delimiter",
+     "output": {
+      "parser_config": {
+       "auto_keywords": 0,
+       "auto_questions": 0,
+       "children_delimiter": "",
+       "chunk_token_num": 512,
+       "delimiter": "\n",
+       "enable_children": false,
+       "enable_vision_rag": false,
+       "graphrag": {
+        "batch_chunk_token_size": 4096,
+        "build_subgraph_min_timeout_seconds": 600,
+        "build_subgraph_timeout_per_chunk_seconds": 300,
+        "community_timeout_seconds": 1800,
+        "entity_types": [
+         "organization",
+         "person",
+         "geo",
+         "event",
+         "category"
+        ],
+        "lock_acquire_timeout_seconds": 600,
+        "merge_timeout_seconds": 180,
+        "method": "light",
+        "resolution_timeout_seconds": 1800,
+        "retry_attempts": 2,
+        "retry_backoff_max_seconds": 60.0,
+        "retry_backoff_seconds": 2.0,
+        "use_graphrag": true
+       },
+       "html4excel": false,
+       "image_context_size": 0,
+       "layout_recognize": "DeepDOC",
+       "parent_child": {
+        "children_delimiter": "|",
+        "use_parent_child": false
+       },
+       "raptor": {
+        "clustering_ratio": 0.5,
+        "clustering_threshold": 0.1,
+        "max_cluster": 64,
+        "max_token": 256,
+        "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+        "random_seed": 0,
+        "use_raptor": true
+       },
+       "table_context_size": 0,
+       "tenant_vision_retrieval_id": null,
+       "topn_tags": 3,
+       "vision_answer_expansion": false,
+       "vision_batch_size": 8,
+       "vision_candidate_k": 128,
+       "vision_page_dpi": 144,
+       "vision_retrieval_id": null,
+       "vision_rrf_k": 60,
+       "vision_rrf_weights": "0.25,0.10,0.65",
+       "vision_sparse_mode": "sentence_transformers",
+       "vision_sparse_model_id": "naver/splade-v3-distilbert",
+       "vision_sparse_topk": 24,
+       "vision_topk": 20
+      }
+     }
+    },
+    {
+     "input": {
+      "kb": {
+       "parser_config": {
+        "auto_keywords": 0,
+        "auto_questions": 0,
+        "children_delimiter": "\n\n",
+        "chunk_token_num": 512,
+        "delimiter": "\n",
+        "enable_children": true,
+        "enable_vision_rag": false,
+        "graphrag": {
+         "batch_chunk_token_size": 4096,
+         "build_subgraph_min_timeout_seconds": 600,
+         "build_subgraph_timeout_per_chunk_seconds": 300,
+         "community_timeout_seconds": 1800,
+         "entity_types": [
+          "organization",
+          "person",
+          "geo",
+          "event",
+          "category"
+         ],
+         "lock_acquire_timeout_seconds": 600,
+         "merge_timeout_seconds": 180,
+         "method": "light",
+         "resolution_timeout_seconds": 1800,
+         "retry_attempts": 2,
+         "retry_backoff_max_seconds": 60.0,
+         "retry_backoff_seconds": 2.0,
+         "use_graphrag": true
+        },
+        "html4excel": false,
+        "image_context_size": 0,
+        "layout_recognize": "DeepDOC",
+        "parent_child": "\n\n",
+        "raptor": {
+         "clustering_ratio": 0.5,
+         "clustering_threshold": 0.1,
+         "max_cluster": 64,
+         "max_token": 256,
+         "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+         "random_seed": 0,
+         "use_raptor": true
+        },
+        "table_context_size": 0,
+        "tenant_vision_retrieval_id": null,
+        "topn_tags": 3,
+        "vision_answer_expansion": false,
+        "vision_batch_size": 8,
+        "vision_candidate_k": 128,
+        "vision_page_dpi": 144,
+        "vision_retrieval_id": null,
+        "vision_rrf_k": 60,
+        "vision_rrf_weights": "0.25,0.10,0.65",
+        "vision_sparse_mode": "sentence_transformers",
+        "vision_sparse_model_id": "naver/splade-v3-distilbert",
+        "vision_sparse_topk": 24,
+        "vision_topk": 20
+       }
+      },
+      "req": {
+       "parser_config": {
+        "parent_child": {
+         "use_parent_child": false
+        }
+       }
+      }
+     },
+     "name": "RC-119 parent_child off over a stored non-object parent_child",
+     "output": {
+      "parser_config": {
+       "auto_keywords": 0,
+       "auto_questions": 0,
+       "children_delimiter": "",
+       "chunk_token_num": 512,
+       "delimiter": "\n",
+       "enable_children": false,
+       "enable_vision_rag": false,
+       "graphrag": {
+        "batch_chunk_token_size": 4096,
+        "build_subgraph_min_timeout_seconds": 600,
+        "build_subgraph_timeout_per_chunk_seconds": 300,
+        "community_timeout_seconds": 1800,
+        "entity_types": [
+         "organization",
+         "person",
+         "geo",
+         "event",
+         "category"
+        ],
+        "lock_acquire_timeout_seconds": 600,
+        "merge_timeout_seconds": 180,
+        "method": "light",
+        "resolution_timeout_seconds": 1800,
+        "retry_attempts": 2,
+        "retry_backoff_max_seconds": 60.0,
+        "retry_backoff_seconds": 2.0,
+        "use_graphrag": true
+       },
+       "html4excel": false,
+       "image_context_size": 0,
+       "layout_recognize": "DeepDOC",
+       "parent_child": {
+        "children_delimiter": "\n",
+        "use_parent_child": false
+       },
+       "raptor": {
+        "clustering_ratio": 0.5,
+        "clustering_threshold": 0.1,
+        "max_cluster": 64,
+        "max_token": 256,
+        "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+        "random_seed": 0,
+        "use_raptor": true
+       },
+       "table_context_size": 0,
+       "tenant_vision_retrieval_id": null,
+       "topn_tags": 3,
+       "vision_answer_expansion": false,
+       "vision_batch_size": 8,
+       "vision_candidate_k": 128,
+       "vision_page_dpi": 144,
+       "vision_retrieval_id": null,
+       "vision_rrf_k": 60,
+       "vision_rrf_weights": "0.25,0.10,0.65",
+       "vision_sparse_mode": "sentence_transformers",
+       "vision_sparse_model_id": "naver/splade-v3-distilbert",
+       "vision_sparse_topk": 24,
+       "vision_topk": 20
+      }
+     }
+    },
+    {
+     "input": {
+      "kb": {
+       "parser_config": {
+        "auto_keywords": 0,
+        "auto_questions": 0,
+        "children_delimiter": "\n",
+        "chunk_token_num": 512,
+        "delimiter": "\n",
+        "enable_children": true,
+        "enable_vision_rag": false,
+        "graphrag": {
+         "batch_chunk_token_size": 4096,
+         "build_subgraph_min_timeout_seconds": 600,
+         "build_subgraph_timeout_per_chunk_seconds": 300,
+         "community_timeout_seconds": 1800,
+         "entity_types": [
+          "organization",
+          "person",
+          "geo",
+          "event",
+          "category"
+         ],
+         "lock_acquire_timeout_seconds": 600,
+         "merge_timeout_seconds": 180,
+         "method": "light",
+         "resolution_timeout_seconds": 1800,
+         "retry_attempts": 2,
+         "retry_backoff_max_seconds": 60.0,
+         "retry_backoff_seconds": 2.0,
+         "use_graphrag": true
+        },
+        "html4excel": false,
+        "image_context_size": 0,
+        "layout_recognize": "DeepDOC",
+        "parent_child": {
+         "children_delimiter": "",
+         "use_parent_child": true
+        },
+        "raptor": {
+         "clustering_ratio": 0.5,
+         "clustering_threshold": 0.1,
+         "max_cluster": 64,
+         "max_token": 256,
+         "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+         "random_seed": 0,
+         "use_raptor": true
+        },
+        "table_context_size": 0,
+        "tenant_vision_retrieval_id": null,
+        "topn_tags": 3,
+        "vision_answer_expansion": false,
+        "vision_batch_size": 8,
+        "vision_candidate_k": 128,
+        "vision_page_dpi": 144,
+        "vision_retrieval_id": null,
+        "vision_rrf_k": 60,
+        "vision_rrf_weights": "0.25,0.10,0.65",
+        "vision_sparse_mode": "sentence_transformers",
+        "vision_sparse_model_id": "naver/splade-v3-distilbert",
+        "vision_sparse_topk": 24,
+        "vision_topk": 20
+       }
+      },
+      "req": {
+       "parser_config": {
+        "parent_child": {
+         "use_parent_child": false
+        }
+       }
+      }
+     },
+     "name": "RC-119 parent_child off over a stored empty delimiter",
+     "output": {
+      "parser_config": {
+       "auto_keywords": 0,
+       "auto_questions": 0,
+       "children_delimiter": "",
+       "chunk_token_num": 512,
+       "delimiter": "\n",
+       "enable_children": false,
+       "enable_vision_rag": false,
+       "graphrag": {
+        "batch_chunk_token_size": 4096,
+        "build_subgraph_min_timeout_seconds": 600,
+        "build_subgraph_timeout_per_chunk_seconds": 300,
+        "community_timeout_seconds": 1800,
+        "entity_types": [
+         "organization",
+         "person",
+         "geo",
+         "event",
+         "category"
+        ],
+        "lock_acquire_timeout_seconds": 600,
+        "merge_timeout_seconds": 180,
+        "method": "light",
+        "resolution_timeout_seconds": 1800,
+        "retry_attempts": 2,
+        "retry_backoff_max_seconds": 60.0,
+        "retry_backoff_seconds": 2.0,
+        "use_graphrag": true
+       },
+       "html4excel": false,
+       "image_context_size": 0,
+       "layout_recognize": "DeepDOC",
+       "parent_child": {
+        "children_delimiter": "\n",
+        "use_parent_child": false
+       },
+       "raptor": {
+        "clustering_ratio": 0.5,
+        "clustering_threshold": 0.1,
+        "max_cluster": 64,
+        "max_token": 256,
+        "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+        "random_seed": 0,
+        "use_raptor": true
+       },
+       "table_context_size": 0,
+       "tenant_vision_retrieval_id": null,
        "topn_tags": 3,
        "vision_answer_expansion": false,
        "vision_batch_size": 8,
@@ -76491,7 +78296,10 @@
         "scan_policy": "auto"
        },
        "overlapped_percent": 0,
-       "parent_child": {},
+       "parent_child": {
+        "children_delimiter": "\n",
+        "use_parent_child": false
+       },
        "raptor": {
         "clustering_method": "gmm",
         "clustering_threshold": 0.1,
@@ -76725,7 +78533,10 @@
         "scan_policy": "auto"
        },
        "overlapped_percent": 0,
-       "parent_child": {},
+       "parent_child": {
+        "children_delimiter": "\n",
+        "use_parent_child": false
+       },
        "raptor": {
         "clustering_method": "gmm",
         "clustering_threshold": 0.1,
@@ -76947,7 +78758,10 @@
          1
         ]
        ],
-       "parent_child": {},
+       "parent_child": {
+        "children_delimiter": "\n",
+        "use_parent_child": false
+       },
        "raptor": {
         "clustering_method": "gmm",
         "clustering_threshold": 0.1,
@@ -77180,7 +78994,10 @@
         "scan_policy": "auto"
        },
        "overlapped_percent": 0,
-       "parent_child": {},
+       "parent_child": {
+        "children_delimiter": "\n",
+        "use_parent_child": false
+       },
        "raptor": {
         "clustering_method": "gmm",
         "clustering_threshold": 0.1,
@@ -77414,7 +79231,10 @@
         "scan_policy": "auto"
        },
        "overlapped_percent": 0,
-       "parent_child": {},
+       "parent_child": {
+        "children_delimiter": "\n",
+        "use_parent_child": false
+       },
        "raptor": {
         "clustering_method": "gmm",
         "clustering_threshold": 0.1,
@@ -77669,7 +79489,10 @@
         "scan_policy": "auto"
        },
        "overlapped_percent": 0,
-       "parent_child": {},
+       "parent_child": {
+        "children_delimiter": "\n",
+        "use_parent_child": false
+       },
        "raptor": {
         "clustering_method": "gmm",
         "clustering_threshold": 0.1,
@@ -77923,7 +79746,10 @@
         "scan_policy": "auto"
        },
        "overlapped_percent": 0,
-       "parent_child": {},
+       "parent_child": {
+        "children_delimiter": "\n",
+        "use_parent_child": false
+       },
        "raptor": {
         "clustering_method": "gmm",
         "clustering_threshold": 0.1,
@@ -78189,7 +80015,10 @@
         "scan_policy": "auto"
        },
        "overlapped_percent": 0,
-       "parent_child": {},
+       "parent_child": {
+        "children_delimiter": "\n",
+        "use_parent_child": false
+       },
        "raptor": {
         "clustering_method": "gmm",
         "clustering_threshold": 0.1,
@@ -78427,7 +80256,10 @@
         "scan_policy": "auto"
        },
        "overlapped_percent": 0,
-       "parent_child": {},
+       "parent_child": {
+        "children_delimiter": "\n",
+        "use_parent_child": false
+       },
        "raptor": {
         "clustering_method": "gmm",
         "clustering_threshold": 0.1,
@@ -78692,7 +80524,10 @@
         "scan_policy": "auto"
        },
        "overlapped_percent": 0,
-       "parent_child": {},
+       "parent_child": {
+        "children_delimiter": "\n",
+        "use_parent_child": false
+       },
        "raptor": {
         "clustering_method": "gmm",
         "clustering_threshold": 0.1,
@@ -78947,7 +80782,10 @@
         "scan_policy": "auto"
        },
        "overlapped_percent": 0,
-       "parent_child": {},
+       "parent_child": {
+        "children_delimiter": "\n",
+        "use_parent_child": false
+       },
        "raptor": {
         "clustering_method": "gmm",
         "clustering_threshold": 0.1,
@@ -79246,7 +81084,10 @@
         "scan_policy": "auto"
        },
        "overlapped_percent": 0,
-       "parent_child": {},
+       "parent_child": {
+        "children_delimiter": "\n",
+        "use_parent_child": false
+       },
        "raptor": {
         "clustering_method": "gmm",
         "clustering_threshold": 0.1,
@@ -79877,7 +81718,10 @@
         "scan_policy": "auto"
        },
        "overlapped_percent": 0,
-       "parent_child": {},
+       "parent_child": {
+        "children_delimiter": "\n",
+        "use_parent_child": false
+       },
        "raptor": {
         "clustering_method": "gmm",
         "clustering_threshold": 0.1,

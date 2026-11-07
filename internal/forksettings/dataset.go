@@ -241,12 +241,18 @@ func VisualGraphKeysChanged(stored, next map[string]any) []string {
 	return changed
 }
 
+// childChunkingKeys are the parser_config keys update_dataset flattens.
+var childChunkingKeys = [...]string{"parent_child", "enable_children", "children_delimiter"}
+
 // DatasetParserConfigBlock ports update_dataset's `if req.get("parser_config")`
 // block on req, in place: when the request is about child chunking (its
-// parser_config carries parent_child or enable_children, F-SET-5) the
-// parent_child flattening (children_delimiter, enable_children; parent_child
-// off is stored as {}), then mergeParserConfig(stored, incoming). A
-// parser_config or a truthy parent_child that is not an object is
+// parser_config carries parent_child or enable_children, F-SET-5) and is not
+// an echo of the stored chunking keys (RC-119: every one of them it carries
+// equals the stored value), the parent_child flattening (children_delimiter,
+// enable_children; parent_child off is stored as {use_parent_child: false,
+// children_delimiter: D}, D the request's, else the stored object's
+// non-empty delimiter, else "\n"), then mergeParserConfig(stored, incoming).
+// A parser_config or a truthy parent_child that is not an object is
 // ErrNotObject.
 func DatasetParserConfigBlock(req, stored map[string]any) error {
 	if !truthy(req["parser_config"]) {
@@ -258,7 +264,7 @@ func DatasetParserConfigBlock(req, stored map[string]any) error {
 	}
 	_, hasParentChild := incoming["parent_child"]
 	_, hasEnableChildren := incoming["enable_children"]
-	if hasParentChild || hasEnableChildren {
+	if (hasParentChild || hasEnableChildren) && !childChunkingEcho(incoming, stored) {
 		pc := map[string]any{}
 		if v := incoming["parent_child"]; truthy(v) {
 			if pc, ok = v.(map[string]any); !ok {
@@ -269,13 +275,32 @@ func DatasetParserConfigBlock(req, stored map[string]any) error {
 			incoming["children_delimiter"] = deepCopy(get(pc, "children_delimiter", "\n"))
 			incoming["enable_children"] = deepCopy(get(pc, "use_parent_child", true))
 		} else {
+			storedPC, _ := stored["parent_child"].(map[string]any)
+			delim := pc["children_delimiter"]
+			if !truthy(delim) {
+				delim = storedPC["children_delimiter"]
+			}
+			if !truthy(delim) {
+				delim = "\n"
+			}
 			incoming["children_delimiter"] = ""
 			incoming["enable_children"] = false
-			incoming["parent_child"] = map[string]any{}
+			incoming["parent_child"] = map[string]any{"use_parent_child": false, "children_delimiter": deepCopy(delim)}
 		}
 	}
 	req["parser_config"] = mergeParserConfig(stored, incoming)
 	return nil
+}
+
+// childChunkingEcho reports whether every child-chunking key incoming
+// carries equals the stored value (Python ==; an absent stored key is None).
+func childChunkingEcho(incoming, stored map[string]any) bool {
+	for _, k := range childChunkingKeys {
+		if v, ok := incoming[k]; ok && !pyEqual(v, stored[k]) {
+			return false
+		}
+	}
+	return true
 }
 
 // PlanVisionGuard ports update_dataset's vision guard block (`if

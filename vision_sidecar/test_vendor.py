@@ -37,7 +37,10 @@ class VendorTests(unittest.TestCase):
     # The r34 re-vendor to fork e2261192e superseded every earlier record (revendor_r34_enumeration.md §3);
     # RC-49 (P2, every EPUB image its own image chunk) is the first since; the r36 re-vendor to fork 22bb64331
     # re-recorded all nine (the fork digests of task_executor.py and task_handler.py moved, revendor_r36.md).
+    # RC-119 (update_dataset's echo guard and parent_child off object, rc119_parent_child_design.md) follows.
     LAB_CHANGES = {
+        "api/apps/services/dataset_api_service.py": (
+            "1ed9258bdd7a118eaf991a2d8eb05c355e046f64406e1b5bc300ad17cb9f8ff2", ["RC-119"]),
         "deepdoc/parser/epub_parser.py": ("aec46be06e0b3b754ec2c9a3f22b2a9229ef3b357fedb0a1aeaa03f548bd7fc5", ["RC-49"]),
         "rag/app/naive.py": ("b49f20f7d887259738b499890fbaedebb13fe5bc2454b79c2ac23462d4940e20", ["RC-49"]),
         "rag/svr/task_executor.py": ("d20c0c2a785877cd5826b68e74c671ad600f1e4273abf7a2142fa33209bdaa86", ["RC-49"]),
