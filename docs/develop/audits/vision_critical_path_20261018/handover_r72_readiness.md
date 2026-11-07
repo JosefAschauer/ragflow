@@ -92,6 +92,22 @@ facts" and "Recorded gaps" still apply.
 3. In parallel, start the WPs with no dependency on WP1. Small first wins: the rf-chat route alias and session
    `user_id` (A4), the cross-language chat lift (6 production dialogs use it), and the vendored-test bundle (WP8).
 
+## Status 2026-11-07 ~12:30 UTC: post-build steps 1-4 done (ledger entries of that date have the evidence)
+- TCM VG build `success` at 10:55:55. §4 accepted with two recorded gaps: no late-write proof (r1 F4), and neighbour
+  expansion not observable from `/retrieval`. Evidence: `artifact_enrichment/p5/vg_flag_on/unit7_build_end.md`.
+  - `vg1` 338,166 is explained by the lab's 10-11 vision input (caption units that production has since dropped).
+  - Throwaway deleted, 0 `vg1`. Monitor stopped. The `vgflag01` tokens are still present (TCM tenant +
+    ingest-check), kept for smokes; delete them once they are no longer needed.
+- Five branches merged (`ace809416`) and deployed. Binary `13059044`; the sweep is off (config md5 `0103b9d1…`).
+  Smoke 3/3, log scan 0.
+- RC-119 lab data repair done (TCM, 1 row).
+- MySQL integration pins: 5/5 pass (25/25 with `-count=5`). P5 and the gap-deadlock pin are mutation-killed with real
+  1213s.
+- Worktree `/home/jo/rf/ragflow_go-deploy72` (branch `deploy/r72-merge`, equal to the merge tip) can be removed.
+- **Next:** P5 run 2 (`p5/p5_run2_plan.md`). It needs the operator's go at step 5 (calls and tokens). It re-parses
+  TCM, which detaches today's graph; one VG build runs at the end with the sweep turned on. Then the late-write fix,
+  then WP1's DocEngine caller enumeration.
+
 ## Added after the switch point (2026-11-07)
 - **Prod session:** RC-120/RC-121 are fixed in the fork (ragflow_p1 `1904b91e6`, invariant 232), not deployed; the
   deploy is operator-gated. Register commit `3b2764f18`.
