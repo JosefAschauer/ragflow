@@ -2513,8 +2513,19 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     the reset intent together so that a retry re-plans the reset (for example, a pending-reset marker written in the
     config transaction and cleared by the reset). Pin: a config-triggered reset refused once, then retried, ends reset
     with the new config.
-  - **Production status:** open; confirmed by the prod session by code reading (2026-11-06). A fix needs the operator's
-    OK.
+  - **Production status:** fixed in the fork, NOT deployed: ragflow_p1 `1904b91e6`, invariant 232 (fork note
+    `docs/develop/rc120_reset_retry_fork.md`).
+    - The reset's first write holds only progress/progress_msg/run=UNSTART. parser_id, pipeline_id and parser_config
+      are written last by `_write_reset_fields`, after the metadata cleanup, in one `DB.atomic()` with a FOR UPDATE
+      lock that refuses unless run == UNSTART.
+    - `update_document` resets before the metadata, rename and config writes. `merge_parser_config` is split out.
+      `update_chunk_method` hands its defaults back via `deferred_defaults` when there is no reset.
+    - 15 pins, 16/16 mutations killed, sol SHIP WITH FIXES (folded). The row lock is verified on fakes only. The
+      deploy needs a restart (operator-gated; invariants 216-232 not deployed).
+    - Repair §5.4 step 1 (read-only): 3,598 candidates, none with task rows, clustered on 2026-10-08/09/16 (bulk
+      resets in October). The selector over-matches, so step 2 is not run and no repair happens without an
+      operator-approved list.
+    - Lab: `fix/rc120-reset-retry` (reviewed, merge after the TCM build).
 - **RC-121 (lab RC-120 design, 2026-11-06; fork; pre-existing; code reading on both sides):** a document PATCH that
   carries `meta_fields` and also triggers a reset loses the new metadata.
   - The fork's PATCH writes the metadata first (`document_api.py:361-367`, `DocMetadataService.update_document_metadata`,
@@ -2525,8 +2536,8 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - **Solution direction:** the RC-120 rule (write everything the planner reads, and the metadata, after every
     fallible reset step) also fixes this. Design: `rc120_reset_retry_design.md`, branch `fix/rc120-reset-retry`. Pin: a
     reset PATCH with `meta_fields` keeps them.
-  - **Production status:** open; confirmed by the prod session by code reading at `dc0f8ec53` (`doc_metadata_service.py:569`
-    writes and `:696` deletes the same doc-meta row). Fixed by the RC-120 change.
+  - **Production status:** fixed in the fork with RC-120 (ragflow_p1 `1904b91e6`, invariant 232), NOT deployed. Lab:
+    `fix/rc120-reset-retry`.
 - **RC-122 (lab RC-120 design v2, 2026-11-06; fork; pre-existing; code reading):** the parse start dispatches from an
   unlocked document snapshot.
   - `_run_sync` reads the document at `api/apps/restful_apis/document_api.py:1622`, stamps RUNNING at `:1669` and
