@@ -33,6 +33,11 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
 
 ## Entries
 
+> Deploy note 2026-11-07 10:38 UTC (prod session; ragflow_p1 audit `08cafafaf`, "Deploy of invariants 216-232",
+> operator OK): fork invariants 216-232 are live in production. They cover RC-51, RC-48, RC-50, RC-62, RC-59, RC-60
+> (part 1), RC-64, RC-65, RC-67, RC-53, RC-54, RC-11, RC-12 b/c/d, RC-55, RC-120 and RC-121. `structure_published` was
+> migrated (nullable TEXT). Where an entry's own status line predates this note, this note wins.
+
 ### PB-1 (F-Q-19): one processor-refused image fails the whole multimodal rerank
 - **Where:** `rag/llm/rerank_model.py` `JinaRerank._score_multimodal_vllm` (production lines 342-395), with the
   fallback in `rag/nlp/search.py` `_rerank_candidates_post_fusion` (2096-2115). Vendored at the same paths under
@@ -2513,7 +2518,9 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     the reset intent together so that a retry re-plans the reset (for example, a pending-reset marker written in the
     config transaction and cleared by the reset). Pin: a config-triggered reset refused once, then retried, ends reset
     with the new config.
-  - **Production status:** fixed in the fork, NOT deployed: ragflow_p1 `1904b91e6`, invariant 232 (fork note
+  - **Production status:** DEPLOYED 2026-11-07 10:38 UTC (ragflow_p1 `1904b91e6`, invariant 232; audit `08cafafaf`).
+    §5.4 repair closed with no prod write: step 2 (read-only Qdrant facets plus the doc-meta scroll) found 0 strong and
+    0 weak among the 3,598 candidates. History (fork note
     `docs/develop/rc120_reset_retry_fork.md`).
     - The reset's first write holds only progress/progress_msg/run=UNSTART. parser_id, pipeline_id and parser_config
       are written last by `_write_reset_fields`, after the metadata cleanup, in one `DB.atomic()` with a FOR UPDATE
@@ -2536,7 +2543,7 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - **Solution direction:** the RC-120 rule (write everything the planner reads, and the metadata, after every
     fallible reset step) also fixes this. Design: `rc120_reset_retry_design.md`, branch `fix/rc120-reset-retry`. Pin: a
     reset PATCH with `meta_fields` keeps them.
-  - **Production status:** fixed in the fork with RC-120 (ragflow_p1 `1904b91e6`, invariant 232), NOT deployed. Lab:
+  - **Production status:** DEPLOYED 2026-11-07 with RC-120 (ragflow_p1 `1904b91e6`, invariant 232). Lab:
     `fix/rc120-reset-retry`.
 - **RC-122 (lab RC-120 design v2, 2026-11-06; fork; pre-existing; code reading):** the parse start dispatches from an
   unlocked document snapshot.

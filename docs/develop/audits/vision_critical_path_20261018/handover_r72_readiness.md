@@ -95,6 +95,8 @@ facts" and "Recorded gaps" still apply.
 ## Added after the switch point (2026-11-07)
 - **Prod session:** RC-120/RC-121 are fixed in the fork (ragflow_p1 `1904b91e6`, invariant 232), not deployed; the
   deploy is operator-gated. Register commit `3b2764f18`.
-- **Open:** the RC-120 §5.4 repair selector over-matches. 3,598 candidates, none with task rows, from bulk resets on
+- **Closed (2026-11-07):** prod invariants 216-232 are DEPLOYED (10:38 UTC, audit `08cafafaf`). The RC-120 §5.4 step 2
+  found 0 victims, so no repair happened. The text below is history:
+  the RC-120 §5.4 repair selector over-matches. 3,598 candidates, none with task rows, from bulk resets on
   2026-10-08/09/16. Tighten it before any repair, for example by requiring vision points or a prior parse log row. Any
   repair needs an operator-approved list.
