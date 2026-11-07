@@ -2473,7 +2473,14 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     untouched. (2) The off branch writes `{use_parent_child: false, children_delimiter: D}` instead of `{}`
     (D = request, then stored non-empty, then "\n"). Create and backfill are unchanged (recorded gap). Lab commits
     `78da919bc` (vendored block), `d09f7b2f4` (golden), `52afb6ff0` + `677cd6579` (Go port, pins; mutation-checked).
-    Not merged: waits for the TCM VG build (the sidecar is live-mounted).
+    Merged and deployed in the lab on 2026-11-07 (merge tip `ace809416`).
+  - **Lab data repair done 2026-11-07:** the §4 SQL on `fork_dataset_profile`.
+    - Inventory: 1 row, TCM (`{true,"\n"}`, `cd ""`, `ec` false). UPDATEs changed 0 (ON) + 1 (OFF), and 0 rows
+      remain afterwards.
+    - TCM now has `parent_child {false,"\n"}`, `cd ""`, `ec` false. A `jq -S` diff shows only `use_parent_child`
+      changed.
+    - TCM document snapshots: 0 of 55 with `cd "\n"`.
+    - Backup: `ragflow_go_20261107_pre_r72.sql.gz`.
   - **Prod fix steps:** the design's §5 (the same two changes in `dataset_api_service.py:732-740`, inside the
     unchanged trigger), then the §4 data repair (guarded inventory SELECT, two UPDATEs, count check) on `knowledgebase`
     with the operator's OK, then one settings save + parse smoke on a repaired KB.

@@ -486,7 +486,9 @@ the app was stopped).
 - api, ingestor and admin recreated with `--timeout 180`; all three run `13059044` with md5 `0103b9d1` inside.
 - Smoke: music, Psychology and TCM each returned HTTP 200, code 0, 30 chunks (2.2, 1.0 and 4.2 s).
 - Log scan since the recreate: 0 byte drift, traceback or panic lines, and 0 error lines in api, ingestor and admin.
-- Next (R72 order): RC-119 lab data repair, then the unrun MySQL integration pins, then P5 run 2.
+- RC-119 lab data repair done right after the deploy (register RC-119): 1 row (TCM) set to the OFF triple; the
+  re-run inventory returns 0, and 0 of 55 TCM document snapshots carry `cd "\n"`.
+- Next (R72 order): the unrun MySQL integration pins (P5 and the gap-deadlock pin), then P5 run 2.
 
 **Artifact enrichment acceptance A1 run 2026-11-02, all checks passed but one** (`audits/vision_critical_path_20261018/artifact_enrichment/
 acceptance/acceptance.md`, script and evidence beside it; throwaway datasets and token deleted). Docling, chunk size 0,
