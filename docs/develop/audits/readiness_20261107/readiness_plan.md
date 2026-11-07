@@ -163,3 +163,43 @@ Column split effect on fork retrieval (risk 3); how VG rows reach Qdrant (gatewa
 reads the egress-rewritten `base_url` for compile calls; `RetrievalChunk` shape from `WorkerResult.Ranks`; lab closure of
 RC-112/113/116/117; `use_kg`/`tag_kb_ids` in the vendored `dialog_service`; production page counts; whether any lab worker
 loads local vision weights (A1 56/70/76); whether production dialogs set `vision_rerank_id` (A3 L244).
+
+## §4b Calibration against measured delivery (operator challenge, 2026-11-07); supersedes the §4 calendar dates
+
+The operator rejected the §4 dates: upstream merges took hours, and the dates contradicted earlier predictions by
+months. Git confirms it (`git log --first-parent --merges spike/go-qdrant-rc1`; first side-branch commit → merge):
+- **Upstream merge D15 (rc3):** 09:50 → 19:48 on 2026-11-03, about 10 h including the merge plan and the astra
+  review. D14 (rc2) carried no lab-authored commits. WP17's 4 agent-days per merge is about 10x too high: use 0.5 day.
+- **Implementation wall clock per merged slice since 2026-10-20:**
+  - most slices: 0.1-3 h (3b slices, D24 a/b, EPUB, F-SET-4, RC-24/25/26, W2b/W2c);
+  - VG follow-up: 5 h (U1-U15, 37 commits);
+  - r34 re-vendor: 7 h;
+  - W2d chat seam: 18 h;
+  - P2: 45 h;
+  - enrichment S1-S6: 49 h.
+- **Whole VG follow-up slice, enumeration through design rounds, reviews, implementation and merge:** about 1.5
+  calendar days (2026-11-05 → 2026-11-06 13:26). Sized by this plan's table it would be XL (7).
+- **This session (2026-11-06/07):** about 12 plan-days of work in about 1.2 calendar days, with parallel worktrees:
+  RC-119, RC-120, lock-order + R2-4, the Go source-name fix, the fence pins, two designs, and the readiness audit.
+
+**Corrected conversion.** Size classes stay valid as relative weight. Calendar time per class, measured end to end
+with reviews: S ≤ 2 h, M 2-8 h, L 0.5-1.5 days, XL 1.5-3 days, upstream merge about 0.5 day. Sustained throughput
+is bounded by the usage budget, not by agent speed. Measured: about 50 plan-days/week while the budget is unlimited;
+the operator caps (Fable 1/7 per day, weekly limits) roughly halve that or worse.
+
+**Corrected estimate.** 177 plan-days (204 with growth), with merges at 0.5 day each:
+
+| Scenario | Plan-days per week | Engineering done | Completion (with Phase 8 and the re-ingest) |
+|---|---|---|---|
+| Optimistic | 40 | about 5 weeks | about 2026-12-12 |
+| Expected | 25 | about 8 weeks | about 2027-01-09, with the year-end slow-down |
+| Pessimistic | 15 | about 14 weeks | about 2027-02-20 |
+
+Add the serial wall clock on top: P5 about 35 h, a VG build about 16 h, and the operator browser pass.
+
+**The real unknown is now the re-ingest, not code.** The fresh deployment has to re-parse 11,229 documents (9,418
+PDF). At the measured Docling rate (about 10-13 s/page CPU, 2 workers) plus about 9 s/page vision on GPU, this can
+take weeks of background CPU. It overlaps WP14 but can set the end date. One read-only page-count query on production
+sizes it; that is the next step, before trusting any date above.
+
+The §4 figures (2027-02-24 / 04-21 / 08-09) are withdrawn.
