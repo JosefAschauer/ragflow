@@ -105,6 +105,10 @@ services:
       - {type: bind, source: /home/jo/rf/config_go/symbol_maps, target: /config/symbol_maps, read_only: true, bind: {create_host_path: false}}
   ingestor:
     <<: *app
+    # At 512, two concurrent sidecar parses hit pids.max (pids.events "max 100" during a failed range): the fork's
+    # thread_pool_exec starts one thread per call (vision_sidecar/vendor/common/misc_utils.py) on top of the native
+    # pools, and a failed thread start fails the range (RuntimeError from threading).
+    pids_limit: 4096
     command: ["--ingestor", "-f", "/ragflow-go/lab-conf/service_conf.yaml"]
     networks: [lab, model-egress, chat-stub]
   admin:

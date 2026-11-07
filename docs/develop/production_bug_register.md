@@ -2597,6 +2597,21 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     run lease (lab), or a row lock that the reset and the parse start also take (prod). Pin: concurrent meta-only and
     resetting PATCHes keep both effects.
   - **Production status:** open; confirmed by the prod session by code reading. Not covered by the RC-120 OK.
+- **RC-124 (lab P5 run 2 pids review, 2026-11-07; fork; pre-existing; code reading on both sides):** the OCR and layout
+  ONNX sessions ignore their `SessionOptions`. `deepdoc/vision/ocr.py:123,130` (production and the vendored lab copy,
+  identical) call `ort.InferenceSession(model_file_path, options=options, …)`, but the parameter is `sess_options`
+  (onnxruntime `onnxruntime_inference_collection.py:428`). `options` lands in `**kwargs`, which reads only
+  `enable_fallback` (`:463`), so it is silently dropped.
+  - Effect: `intra_op_num_threads`/`inter_op_num_threads` (`OCR_INTRA_OP_NUM_THREADS`/`OCR_INTER_OP_NUM_THREADS`,
+    default 2), `enable_cpu_mem_arena = False` and `ORT_SEQUENTIAL` (`ocr.py:95-100`) never apply. Every session runs
+    ONNX Runtime's default per-core thread pools and memory arena: CPU oversubscription across workers, more threads
+    per process and more resident memory than intended.
+  - Lab context: the ingestor hit its cgroup `pids.max` 512 during P5 run 2 (TCM doc `16c0ee6c` failed with
+    `RuntimeError` from `threading`), see `handover_r72_readiness.md`. This defect adds to that thread count; the lab
+    mitigation is the ingestor `pids_limit` raise (`docker/compose.go-app.yml`).
+  - **Fix:** `sess_options=options` at both calls. Pin: the built session's `get_session_options()` reports the
+    configured thread counts. Measure parse time before and after (the defaults may be faster on an idle host).
+  - **Production status:** open. Lab: open; the vendored file is live-mounted, so it waits for an idle ingestor.
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
