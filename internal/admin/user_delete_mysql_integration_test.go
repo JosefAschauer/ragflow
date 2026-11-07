@@ -47,12 +47,16 @@ var lockOrderRanked = map[string]bool{"document": true, "ingestion_task": true, 
 // locks the whole database). It runs on the MySQL server of
 // FORKQUERY_TEST_MYSQL_DSN (a server DSN ending in "/", never the lab's
 // database) in its own database.
-func TestRunCreationRacingUserDeleteDoesNotDeadlockOnMySQL(t *testing.T) {
+// userDeleteMySQL opens the MySQL server of FORKQUERY_TEST_MYSQL_DSN (a
+// server DSN ending in "/", never the lab's database), creates schema with
+// the user delete's tables, and points dao.DB at it for the test. It skips
+// without the DSN.
+func userDeleteMySQL(t *testing.T, schema string) (*gorm.DB, *gorm.DB) {
+	t.Helper()
 	dsn := os.Getenv("FORKQUERY_TEST_MYSQL_DSN")
 	if dsn == "" {
 		t.Skip("FORKQUERY_TEST_MYSQL_DSN is not set")
 	}
-	const schema = "user_delete_lock_it"
 	config := &gorm.Config{TranslateError: true, Logger: logger.Default.LogMode(logger.Silent)}
 	server, err := gorm.Open(mysql.Open(dsn), config)
 	if err != nil {
@@ -72,6 +76,12 @@ func TestRunCreationRacingUserDeleteDoesNotDeadlockOnMySQL(t *testing.T) {
 	previousDB := dao.DB
 	dao.DB = db
 	t.Cleanup(func() { dao.DB = previousDB })
+	return server, db
+}
+
+func TestRunCreationRacingUserDeleteDoesNotDeadlockOnMySQL(t *testing.T) {
+	const schema = "user_delete_lock_it"
+	server, db := userDeleteMySQL(t, schema)
 
 	const kbID, docID, taskID = "0123456789abcdef0123456789abcdef", "d0000000000000000000000000000001", "t0000000000000000000000000000001"
 	if err := db.Create(&entity.User{ID: "u0000000000000000000000000000001", Email: "race@example.com", Nickname: "race",
@@ -183,5 +193,121 @@ func TestRunCreationRacingUserDeleteDoesNotDeadlockOnMySQL(t *testing.T) {
 	}
 	if !errors.Is(runErr, gorm.ErrRecordNotFound) {
 		t.Fatalf("run = %v; want the run to find its document gone", runErr)
+	}
+}
+
+type userDeleteOf struct{}
+
+// TestConcurrentUserDeletesRetryAGapDeadlockOnMySQL pins the retry of the
+// user delete's row transaction against astra #1: two admin user deletes,
+// each with a FAILED member task whose document has no range-ledger row (the
+// FOR SHARE read takes a gap lock on task.doc_id) and a COMPLETED member task
+// in a surviving fork dataset (the due-marker insert needs an
+// insert-intention lock in that gap). The task table is empty, so every
+// doc_id falls in one gap. Both deletes pause after their range-ledger read
+// until the other has read too; then each marker insert waits on the other's
+// gap lock and InnoDB kills one with 1213. The retry runs the loser's
+// transaction again: both deletes succeed and more than two transactions ran.
+func TestConcurrentUserDeletesRetryAGapDeadlockOnMySQL(t *testing.T) {
+	_, db := userDeleteMySQL(t, "user_delete_gap_it")
+	users := []string{"u0000000000000000000000000000001", "u0000000000000000000000000000002"}
+	for i, userID := range users {
+		n := string(rune('1' + i))
+		kbID := "k000000000000000000000000000000" + n
+		if err := db.Create(&entity.User{ID: userID, Email: "gap" + n + "@example.com", Nickname: "gap",
+			IsActive: "0", IsAuthenticated: "1", IsAnonymous: "0"}).Error; err != nil {
+			t.Fatal(err)
+		}
+		if err := db.Create(&entity.Knowledgebase{ID: kbID, TenantID: "team", Name: "team" + n, ParserID: "general",
+			CreatedBy: "owner", Permission: "team", EmbdID: "e"}).Error; err != nil {
+			t.Fatal(err)
+		}
+		if err := db.Create(&entity.ForkDatasetProfile{KbID: kbID, Profile: entity.ForkProfileV1}).Error; err != nil {
+			t.Fatal(err)
+		}
+		for j, status := range []string{common.FAILED, common.COMPLETED} {
+			m := string(rune('1' + j))
+			docID := "d00000000000000000000000000000" + n + m
+			if err := db.Create(&entity.Document{ID: docID, KbID: kbID, ParserID: "general", ParserConfig: entity.JSONMap{},
+				Type: "pdf", CreatedBy: "owner", Suffix: "pdf"}).Error; err != nil {
+				t.Fatal(err)
+			}
+			if err := db.Create(&entity.IngestionTask{ID: "t00000000000000000000000000000" + n + m, UserID: userID, DocumentID: docID,
+				DatasetID: kbID, Status: status, Schema: entity.JSONMap{}}).Error; err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+
+	// The barrier: each delete's first range-ledger read waits until both
+	// have read (bounded).
+	var mu sync.Mutex
+	arrived, both := 0, make(chan struct{})
+	paused := map[string]bool{}
+	transactions := 0
+	const name = "it:gap-barrier"
+	if err := db.Callback().Query().After("gorm:query").Register(name, func(tx *gorm.DB) {
+		userID, _ := tx.Statement.Context.Value(userDeleteOf{}).(string)
+		if _, locking := tx.Statement.Clauses["FOR"]; userID == "" || !locking || tx.Statement.Table != "task" {
+			return
+		}
+		mu.Lock()
+		if paused[userID] {
+			mu.Unlock()
+			return
+		}
+		paused[userID] = true
+		arrived++
+		if arrived == 2 {
+			close(both)
+		}
+		mu.Unlock()
+		select {
+		case <-both:
+		case <-time.After(30 * time.Second):
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Callback().Query().After("gorm:query").Register("it:count-transactions", func(tx *gorm.DB) {
+		if _, locking := tx.Statement.Clauses["FOR"]; locking && tx.Statement.Table == "ingestion_task" &&
+			tx.Statement.Context.Value(userDeleteOf{}) != nil {
+			mu.Lock()
+			transactions++
+			mu.Unlock()
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	errs := make([]error, len(users))
+	var wg sync.WaitGroup
+	for i := range users {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			service := NewService()
+			service.deleteEngine, service.deleteStorage = &deletionEngine{}, &deletionStorage{}
+			ctx := context.WithValue(context.Background(), userDeleteOf{}, users[i])
+			_, errs[i] = service.DeleteUser(ctx, "gap"+string(rune('1'+i))+"@example.com")
+		}()
+	}
+	wg.Wait()
+	select {
+	case <-both:
+	default:
+		t.Fatal("the two deletes never both reached their range-ledger read")
+	}
+	for i, err := range errs {
+		if err != nil {
+			t.Fatalf("delete of %s = %v; want both deletes to succeed (the deadlock victim retried)", users[i], err)
+		}
+	}
+	if transactions <= len(users) {
+		t.Fatalf("row transactions = %d; want a retry (the gap deadlock did not happen)", transactions)
+	}
+	var markers int64
+	if err := db.Model(&entity.Task{}).Where("task_type = ?", dao.VisualGraphDueTaskType).Count(&markers).Error; err != nil || markers != 2 {
+		t.Fatalf("due markers = %d, %v; want both surviving datasets marked", markers, err)
 	}
 }

@@ -850,8 +850,11 @@ Amended by Gate F (plan v2 F3, slice F-d, 2026-10-10):
   unreachable on the qdrant engine, where every dataset has a profile); the fix shape is the fork
   apply's. Admin user delete refuses, before any external delete and again under the row lock,
   while a task it would remove is RUNNING or STOPPING, or is not COMPLETED on a document outside
-  the delete that still has range-ledger rows (`task_type` empty); the refusal names
-  `POST /datasets/:dataset_id/documents/stop` first. The RUNNING/STOPPING refusal covers the
+  the delete, in a dataset that survives the delete, that still has range-ledger rows (`task_type`
+  empty); the refusal names `POST /datasets/:dataset_id/documents/stop` first. The row transaction
+  alone is retried on MySQL 1213/1205, three attempts (two concurrent user deletes can deadlock on
+  `task.doc_id` gap locks: the range-ledger read `FOR SHARE` against the due-marker insert; review
+  astra #1); the pre-check and the external deletes run once. The RUNNING/STOPPING refusal covers the
   user's own documents too, which on non-fork engines no run lease keeps a parse out of (r2 R2-6).
   Open, operational (r2 R2-2): a STOPPING or RUNNING row whose broker message is lost has no
   reaper and blocks the delete until it settles, as it blocks `Remove`. Pinned by `locktest.Record` (statements grouped
@@ -2673,11 +2676,13 @@ exist whether or not the build sweep is on (L40): purges always bump and detach,
   this are read with every to-be-deleted `ingestion_task` row locked `FOR UPDATE` (`lockDeletedTasks`, after the
   document rows, L18), right before the rows' delete: a parse that completes meanwhile waits for the commit, so no
   COMPLETED task goes unmarked (review r1 A-F1). A RUNNING or STOPPING task refuses the delete there, and a task not
-  COMPLETED on a document outside the delete refuses it in the task phase while the document still has range-ledger
-  rows (read `FOR SHARE`): the deleted row would be the purge sweep's only trigger (lock-order design B.3, r2 R2-1,
-  R2-3). Pins: `TestDeleteUserRemovesTheDeletedDatasetsVisualGraph`, `TestDeleteUserMarksSurvivingDatasetsDue`,
+  COMPLETED on a document outside the delete, in a dataset that survives the delete, refuses it in the task phase
+  while the document still has range-ledger rows (read `FOR SHARE`): the deleted row would be the purge sweep's only
+  trigger (lock-order design B.3, r2 R2-1, R2-3; a deleted dataset's chunks and vision go with it). The row
+  transaction is retried on a MySQL deadlock or lock wait timeout (`retryLockConflicts`, three attempts). Pins: `TestDeleteUserRemovesTheDeletedDatasetsVisualGraph`, `TestDeleteUserMarksSurvivingDatasetsDue`,
   `TestLockDeletedTasksLocksOnMySQL`, `TestDeleteUserRowsFollowTheLockOrder`,
-  `TestRefusedDeleteKeepsTheParseAsVisualGraphEvidence`.
+  `TestRefusedDeleteKeepsTheParseAsVisualGraphEvidence`, `TestDeleteUserRetriesTheTransactionOnALockConflict`, and
+  on MySQL (integration tier) `TestConcurrentUserDeletesRetryAGapDeadlockOnMySQL`.
 - **Other marker writers.** `IngestionTaskDAO.Delete` writes the marker in its transaction when it removes a
   COMPLETED task of a fork-profile dataset, and refuses a task whose status changed between its read and its delete
   ("status changed"). The fork dataset update (`service/dataset/fork_routes.go`) marks the dataset due in its

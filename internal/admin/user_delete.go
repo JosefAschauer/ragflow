@@ -18,7 +18,9 @@ package admin
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"math/rand/v2"
 	"slices"
 	"sort"
 	"strings"
@@ -33,6 +35,7 @@ import (
 	servicepkg "ragflow/internal/service"
 	"ragflow/internal/storage"
 
+	mysqldriver "github.com/go-sql-driver/mysql"
 	"go.uber.org/zap"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -94,12 +97,17 @@ func (s *Service) deleteUserData(ctx context.Context, user *entity.User) (*Delet
 		return nil, err
 	}
 
-	result := &DeleteUserResult{
-		Username:       user.Email,
-		DeletedDetails: []string{fmt.Sprintf("Drop user: %s", user.Email)},
-	}
-	if err := dao.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		return data.deleteDatabaseRows(ctx, tx, user.ID, result)
+	// The row transaction alone is retried on a lock conflict: the pre-check
+	// and the external deletes above are done and idempotent.
+	var result *DeleteUserResult
+	if err := retryLockConflicts(ctx, lockConflictAttempts, func() error {
+		result = &DeleteUserResult{
+			Username:       user.Email,
+			DeletedDetails: []string{fmt.Sprintf("Drop user: %s", user.Email)},
+		}
+		return dao.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+			return data.deleteDatabaseRows(ctx, tx, user.ID, result)
+		})
 	}); err != nil {
 		return nil, fmt.Errorf("failed to delete user data: %w", err)
 	}
@@ -130,6 +138,41 @@ func (s *Service) deleteUserData(ctx context.Context, user *entity.User) (*Delet
 	result.DeletedDetails = append(result.DeletedDetails, "Delete done!")
 	common.Info("Delete user success with all related data")
 	return result, nil
+}
+
+// lockConflictAttempts bounds the attempts of the user delete's row
+// transaction.
+const lockConflictAttempts = 3
+
+// isLockConflict reports MySQL's deadlock (1213, ER_LOCK_DEADLOCK) and lock
+// wait timeout (1205, ER_LOCK_WAIT_TIMEOUT). Both roll the transaction back
+// (1205 too, as the delete returns its error from the transaction callback),
+// so the whole transaction can run again. Two concurrent user deletes can
+// deadlock on gap locks of task.doc_id: each one's range-ledger read FOR
+// SHARE over documents without ledger rows holds a gap lock that the other's
+// due-marker insert waits on.
+func isLockConflict(err error) bool {
+	var mysqlErr *mysqldriver.MySQLError
+	return errors.As(err, &mysqlErr) && (mysqlErr.Number == 1213 || mysqlErr.Number == 1205)
+}
+
+// retryLockConflicts runs attempt up to attempts times while it fails with a
+// lock conflict, with a short jittered pause between attempts; any other
+// error, the last attempt's error and a cancelled context end it.
+func retryLockConflicts(ctx context.Context, attempts int, attempt func() error) error {
+	var err error
+	for i := 1; ; i++ {
+		if err = attempt(); err == nil || !isLockConflict(err) || i == attempts {
+			return err
+		}
+		common.Warn("user delete transaction hit a lock conflict; retrying", zap.Int("attempt", i), zap.Error(err))
+		pause := time.Duration(i)*50*time.Millisecond + rand.N(50*time.Millisecond)
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(pause):
+		}
+	}
 }
 
 func loadUserDeletionData(ctx context.Context, userID string) (*userDeletionData, error) {
