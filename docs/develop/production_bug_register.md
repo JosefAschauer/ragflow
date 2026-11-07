@@ -2612,6 +2612,19 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - **Fix:** `sess_options=options` at both calls. Pin: the built session's `get_session_options()` reports the
     configured thread counts. Measure parse time before and after (the defaults may be faster on an idle host).
   - **Production status:** open. Lab: open; the vendored file is live-mounted, so it waits for an idle ingestor.
+- **RC-125 (ragflow_p1 slice S-B B2a review, Codex sol F1, 2026-11-07; fork; pre-existing; code reading + a stubbed
+  repro in `ragflow_test`):** the grounder spec builder can stop enumerating pages while budget is left.
+  `_build_prompt_image_specs` (`api/db/services/vision_pipeline.py`, the fairness loop over `page_idx`) breaks at
+  `if not progressed …` after a page round in which no new spec was added. A round whose only emissions are
+  duplicates of an already-sent page (two chunks on one page) is therefore taken as the end, and a later page of a
+  multi-page chunk (a continuation page) is never sent, even though `max_images` has room.
+  - Effect: a multi-page table or figure loses its continuation page from the grounder's images on the bounded build
+    (today's single-call routes R2/R2X and the batched enumeration at `est_region_images`).
+  - Fix: in the fork, invariant 231 slice S-B B2a (ragflow_p1, this date) fixes it on the unbounded/unit path (pin
+    `test_merge_only_round_does_not_end_the_enumeration`); the bounded path keeps today's stop. After B2b no grounder
+    route builds on the bounded path. If one still does, the fix is to stop only when no chunk has pages left.
+  - **Production status:** open (B2a/B2b not deployed). Lab: its Go path ports the invariant 231 builder; check it
+    there.
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
