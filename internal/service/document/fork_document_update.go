@@ -69,8 +69,11 @@ func forkRunStatus(task *entity.IngestionTask) entity.TaskStatus {
 // UpdateDocumentReq's message (102), the stored fork row (a document without
 // one is refused: rows are never created here), PlanDocumentPatch, the
 // pipeline refusal (F20), the reset precondition and admission (lab
-// F-SET-10, L32), then meta_fields, the rename, the config path (write,
-// enrichment trigger, reset) and enabled. A refusal is a *validate.RouteError.
+// F-SET-10, L32) and the rename's refusal, then the plan's Execute: the
+// resets, meta_fields and the rename (BeforeWrites), the config write and
+// the enrichment trigger (register RC-120), then the reset's new parser and
+// pipeline (commitReset), then enabled. A refusal is a
+// *validate.RouteError.
 func (s *DocumentService) UpdateForkDocument(ctx context.Context, tenantID, datasetID, documentID string, contentType *string, body []byte) (*UpdateDatasetDocumentResponse, error) {
 	validator, err := validate.Validators()
 	if err != nil {
@@ -159,17 +162,15 @@ func (s *DocumentService) UpdateForkDocument(ctx context.Context, tenantID, data
 	}
 
 	// The rename's refusal (indexed chunks the lab cannot rename, a failed
-	// probe) comes before meta_fields, the name and the config (F-SET-10).
-	// The rename below applies this one check's answer: a second check after
-	// the meta_fields write could refuse with the metadata already replaced.
-	var rename *string
-	renameSQLOnly := false
+	// probe) comes before any write (F-SET-10). BeforeWrites applies this one
+	// check's answer: a second check after the meta_fields write could refuse
+	// with the metadata already replaced.
 	if name, ok := reqBody["name"].(string); ok && name != ptrString(doc.Name) {
 		sqlOnly, err := s.checkRename(ctx, doc, kb.TenantID)
 		if err != nil {
 			return nil, forkDocumentRefusal(err.Error())
 		}
-		rename, renameSQLOnly = &name, sqlOnly
+		effects.rename, effects.renameSQLOnly = &name, sqlOnly
 	}
 	if _, ok := reqBody["meta_fields"]; ok {
 		var meta map[string]any
@@ -178,30 +179,29 @@ func (s *DocumentService) UpdateForkDocument(ctx context.Context, tenantID, data
 				return nil, validate.Failure(err)
 			}
 		}
-		if err := s.replaceDocumentMetadata(ctx, doc.ID, meta); err != nil {
-			return nil, forkDocumentRefusal(err.Error())
-		}
-	}
-	if rename != nil {
-		if err := s.applyDocumentRename(ctx, doc, kb, *rename, renameSQLOnly); err != nil {
-			return nil, forkDocumentRefusal(err.Error())
-		}
+		effects.writeMeta, effects.meta = true, meta
 	}
 	if refusal, err := plan.Execute(effects); err != nil {
 		return nil, forkDocumentRefusal(err.Error())
 	} else if refusal != nil {
 		return nil, &validate.RouteError{Status: http.StatusOK, Code: refusal.Code, Message: refusal.Message}
 	}
+	if err := effects.commitReset(); err != nil {
+		return nil, forkDocumentRefusal(err.Error())
+	}
 	if _, ok := reqBody["enabled"]; ok && answer.Model.Enabled != nil {
 		enabled, err := answer.Model.Enabled.Int64()
 		if err != nil {
 			return nil, validate.Failure(err)
 		}
-		current, err := s.documentDAO.GetByID(ctx, dao.DB, doc.ID)
+		// Under the reset's lease, as the plan's writes (RC-120 G4): a lost
+		// lease ends this write too.
+		leased := effects.guard.Context(ctx)
+		current, err := s.documentDAO.GetByID(leased, dao.DB, doc.ID)
 		if err != nil {
 			return nil, validate.Failure(err)
 		}
-		if err := s.updateDocumentStatusOnly(ctx, current, kb, int(enabled)); err != nil {
+		if err := s.updateDocumentStatusOnly(leased, current, kb, int(enabled)); err != nil {
 			return nil, &validate.RouteError{Status: http.StatusOK, Code: common.CodeServerError, Message: err.Error()}
 		}
 	}
@@ -265,6 +265,18 @@ type forkPatchEffects struct {
 	// WriteParserConfig has made.
 	writes  []forksettings.ConfigWrite
 	written int
+	// meta (when writeMeta) and rename are the PATCH's meta_fields and new
+	// name, decoded and checked before Execute; BeforeWrites writes them.
+	writeMeta     bool
+	meta          map[string]any
+	rename        *string
+	renameSQLOnly bool
+	// reset records that a Reset ran; parserID and pipelineID are the new
+	// parser (Go's id) and pipeline its resets asked for, which commitReset
+	// writes after every other write of the PATCH.
+	reset      bool
+	parserID   *string
+	pipelineID *string
 }
 
 func (e *forkPatchEffects) release() {
@@ -325,10 +337,10 @@ func (e *forkPatchEffects) CheckReset(r forksettings.Reset, config map[string]an
 // stands with the PATCH's remaining writes folded over it, when it differs
 // from the one CheckReset admitted: a concurrent config-only PATCH of the
 // document (no reset, so no lease) may have written between the plan's read
-// and this PATCH's write, which merges over it. Both sides are compared in
-// the run's value model (forkrun.RunConfig). A refusal is answered as an
-// error before the purge: the config is written, nothing is purged
-// (f_g_report deviation 2's class).
+// and this check, and this PATCH's write merges over it after the reset. Both
+// sides are compared in the run's value model (forkrun.RunConfig). A refusal
+// is answered as an error before the purge: nothing of this PATCH is written
+// and nothing is purged.
 func (e *forkPatchEffects) recheckWritten(ctx context.Context) error {
 	if e.wouldBe == nil {
 		return nil
@@ -369,9 +381,12 @@ var errResetUnchecked = errors.New("document reset without its precheck (run lea
 // and resets the document for a re-parse (resetForkDocument). It answers no
 // refusal: everything that refuses is CheckReset's, before the PATCH wrote
 // anything (lab F-SET-10). Before the purge it re-admits the row's config
-// when a concurrent writer changed it (recheckWritten). A failure here comes
-// after the PATCH's writes and is answered as an error; every step is
-// idempotent, so a re-parse with delete, or the next reset, completes it.
+// when a concurrent writer changed it (recheckWritten). The PATCH's writes
+// come after every reset (register RC-120): a failure here is answered as an
+// error with the config, the name and meta_fields not written, so the same
+// PATCH re-plans the same reset; every step is idempotent. The new parser and
+// pipeline are recorded, not written: the planner reads them, so commitReset
+// writes them last.
 func (e *forkPatchEffects) Reset(r forksettings.Reset) (*forksettings.Refusal, error) {
 	if e.guard == nil || !e.checked {
 		return nil, errResetUnchecked
@@ -384,12 +399,65 @@ func (e *forkPatchEffects) Reset(r forksettings.Reset) (*forksettings.Refusal, e
 	if err := e.guard.Purge(); err != nil {
 		return nil, err
 	}
-	var parserID *string
+	if err := e.s.resetForkDocument(leaseCtx, e.doc.ID, e.doc.KbID); err != nil {
+		return nil, err
+	}
+	e.reset = true
 	if r.ParserID != nil {
 		id := entity.GoParserID(*r.ParserID)
-		parserID = &id
+		e.parserID = &id
 	}
-	return nil, e.s.resetForkDocument(leaseCtx, e.doc.ID, e.doc.KbID, parserID, r.PipelineID)
+	if r.PipelineID != nil {
+		id := *r.PipelineID
+		e.pipelineID = &id
+	}
+	return nil, nil
+}
+
+// commitReset is the PATCH's last write when it reset the document (register
+// RC-120, the fork design's final transaction): under the run lease, one
+// transaction locks the document row, fails when its run started (a RUNNING
+// or STOPPING task: a lost lease, or a writer that bypasses it) and writes
+// the new parser and pipeline the resets asked for. Every other write of the
+// PATCH comes before it, so a failure anywhere before leaves the parser and
+// pipeline the planner reads old and the same PATCH re-plans the reset. The
+// exception is a reset triggered by the config alone (OCR override, template
+// group): its trigger is the config row, written before this step, so a
+// failure here is not re-planned; the config and the reset are already in
+// place, and only this run check is lost. A PATCH without a reset writes
+// nothing here.
+func (e *forkPatchEffects) commitReset() error {
+	if !e.reset {
+		return nil
+	}
+	updates := map[string]any{}
+	if e.parserID != nil {
+		updates["parser_id"] = *e.parserID
+	}
+	if e.pipelineID != nil {
+		updates["pipeline_id"] = *e.pipelineID
+	}
+	return dao.DB.WithContext(e.guard.Context(e.ctx)).Transaction(func(tx *gorm.DB) error {
+		var row entity.Document
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ? AND kb_id = ?", e.doc.ID, e.doc.KbID).
+			First(&row).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return errors.New("document not found")
+			}
+			return err
+		}
+		task, err := e.s.ingestionTaskDAO.GetByDocumentID(tx.Statement.Context, tx, e.doc.ID)
+		if err != nil {
+			return err
+		}
+		if task != nil && common.IsRunningOrStopping(task.Status) {
+			return fmt.Errorf("document %s: a parse started during the reset (%s); stop it and retry", e.doc.ID, task.Status)
+		}
+		if len(updates) == 0 {
+			return nil
+		}
+		return tx.Model(&entity.Document{}).Where("id = ?", e.doc.ID).Updates(updates).Error
+	})
 }
 
 // resetForkDocument is the rest of reset_document_for_reparse
@@ -409,25 +477,20 @@ func (e *forkPatchEffects) Reset(r forksettings.Reset) (*forksettings.Refusal, e
 //     reset (fail closed; the purge is the one step before it). The caller
 //     runs this on the guard's lease context, so a lost lease stops it;
 //   - one transaction on the document row (locked first, then the
-//     knowledgebase row: L18): progress 0, progress_msg "", the new parser
-//     and pipeline when given, and the counters released unconditionally
-//     (release_reparse_counters: the locked row's committed token, chunk and
-//     duration counts, whatever token_num is).
+//     knowledgebase row: L18): progress 0, progress_msg "", and the counters
+//     released unconditionally (release_reparse_counters: the locked row's
+//     committed token, chunk and duration counts, whatever token_num is).
 //
 // The text, vision, object, metadata and ledger cleanup the fork does in this
-// function is Guard.Purge (L23), which runs before.
-func (s *DocumentService) resetForkDocument(ctx context.Context, docID, kbID string, parserID, pipelineID *string) error {
+// function is Guard.Purge (L23), which runs before. The new parser and
+// pipeline are not written here: the PATCH writes them last (commitReset,
+// register RC-120).
+func (s *DocumentService) resetForkDocument(ctx context.Context, docID, kbID string) error {
 	if err := s.resetDocumentTasks(ctx, docID, taskTerminalMessageSuperseded); err != nil {
 		return err
 	}
 
 	updates := map[string]any{"progress": 0, "progress_msg": ""}
-	if parserID != nil {
-		updates["parser_id"] = *parserID
-	}
-	if pipelineID != nil {
-		updates["pipeline_id"] = *pipelineID
-	}
 	return dao.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var row entity.Document
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ? AND kb_id = ?", docID, kbID).
@@ -449,14 +512,18 @@ func (s *DocumentService) resetForkDocument(ctx context.Context, docID, kbID str
 // changes an enrichment-override key also marks the document's enrichment due
 // in the same transaction (design S6 §2 W-a), whatever its run state: the
 // ingestor's marker pass plans it once no parse is in flight.
+//
+// It runs on the run lease's context when a reset holds one (a lost lease
+// stops it), else on the request's.
 func (e *forkPatchEffects) WriteParserConfig(w forksettings.ConfigWrite) error {
-	_, err := dao.NewForkProfileDAO().UpdateDocumentConfig(e.ctx, dao.DB, e.doc.ID,
+	ctx := e.guard.Context(e.ctx)
+	_, err := dao.NewForkProfileDAO().UpdateDocumentConfig(ctx, dao.DB, e.doc.ID,
 		func(tx *gorm.DB, stored map[string]any) (map[string]any, bool, error) {
 			next, write, err := forksettings.ApplyConfigWrite(stored, w)
 			if err != nil || !write || !forksettings.EnrichmentKeysChanged(stored, next) {
 				return next, write, err
 			}
-			if err := forkrun.MarkEnrichmentDue(e.ctx, tx, []string{e.doc.ID}); err != nil {
+			if err := forkrun.MarkEnrichmentDue(ctx, tx, []string{e.doc.ID}); err != nil {
 				return nil, false, err
 			}
 			return next, write, nil
@@ -465,6 +532,23 @@ func (e *forkPatchEffects) WriteParserConfig(w forksettings.ConfigWrite) error {
 		e.written++
 	}
 	return err
+}
+
+// BeforeWrites writes the PATCH's meta_fields (a whole-record replacement)
+// and its rename (with checkRename's answer), after every reset: the purge
+// deletes the document's metadata record (register RC-121). It runs on the
+// run lease's context when a reset holds one, else on the request's.
+func (e *forkPatchEffects) BeforeWrites() error {
+	ctx := e.guard.Context(e.ctx)
+	if e.writeMeta {
+		if err := e.s.replaceDocumentMetadata(ctx, e.doc.ID, e.meta); err != nil {
+			return err
+		}
+	}
+	if e.rename != nil {
+		return e.s.applyDocumentRename(ctx, e.doc, e.kb, *e.rename, e.renameSQLOnly)
+	}
+	return nil
 }
 
 // TriggerEnrichmentBackfill does nothing: the enrichment-due marker is written

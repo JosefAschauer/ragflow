@@ -125,7 +125,12 @@
     }
    ]
   },
-  "deviations": {},
+  "deviations": {
+   "RC-120": {
+    "fork": "the document PATCH writes the merged parser_config before the reparse block resets the document, so a reset that fails after the write leaves the new config and a retry plans no reset",
+    "lab": "register RC-120: every reset runs before the config write (the write follows the last reset_document_for_reparse call); a failed reset leaves the old config and the retry re-plans it"
+   }
+  },
   "document_fixture_defaults": {
    "chunk_num": 0,
    "docs_from_name": [],
@@ -32319,6 +32324,7 @@
   "document PATCH config path": {
    "cases": [
     {
+     "deviation": "RC-120",
      "input": {
       "doc": {
        "parser_id": "naive"
@@ -32438,6 +32444,110 @@
        "vision_topk": 20
       }
      },
+     "lab_output": {
+      "calls": [
+       {
+        "call": "reparse_blocked"
+       },
+       {
+        "call": "reset_document_for_reparse"
+       },
+       {
+        "call": "DocumentService.update_parser_config"
+       }
+      ],
+      "ocr_override_changed": true,
+      "return": null,
+      "stored_after": {
+       "auto_keywords": 0,
+       "auto_questions": 0,
+       "built_in_metadata": [],
+       "children_delimiter": "",
+       "chunk_token_num": 512,
+       "delimiter": "\n",
+       "enable_children": false,
+       "enable_metadata": false,
+       "enable_vision_rag": false,
+       "entity_types": [],
+       "graphrag": {
+        "batch_chunk_token_size": 4096,
+        "build_subgraph_min_timeout_seconds": 600,
+        "build_subgraph_timeout_per_chunk_seconds": 300,
+        "community_timeout_seconds": 1800,
+        "entity_types": [
+         "organization",
+         "person",
+         "geo",
+         "event",
+         "category"
+        ],
+        "lock_acquire_timeout_seconds": 600,
+        "merge_timeout_seconds": 180,
+        "method": "light",
+        "resolution_timeout_seconds": 1800,
+        "retry_attempts": 2,
+        "retry_backoff_max_seconds": 60.0,
+        "retry_backoff_seconds": 2.0,
+        "use_graphrag": true
+       },
+       "html4excel": false,
+       "image_context_size": 0,
+       "image_table_context_window": 0,
+       "layout_recognize": "DeepDOC",
+       "llm_id": "chat-model@inst@Provider",
+       "metadata": [],
+       "mineru_formula_enable": true,
+       "mineru_lang": "English",
+       "mineru_parse_method": "auto",
+       "mineru_table_enable": true,
+       "ocr_override": {
+        "languages": [
+         "deu"
+        ],
+        "mode": "explicit",
+        "scan_policy": "force"
+       },
+       "pages": [
+        [
+         1,
+         20
+        ]
+       ],
+       "parent_child": {
+        "children_delimiter": "\n",
+        "use_parent_child": false
+       },
+       "raptor": {
+        "clustering_method": "gmm",
+        "clustering_ratio": 0.5,
+        "clustering_threshold": 0.1,
+        "ext": {},
+        "max_cluster": 64,
+        "max_token": 256,
+        "prompt": "<raptor prompt text>",
+        "random_seed": 0,
+        "scope": "file",
+        "tree_builder": "raptor",
+        "use_raptor": true
+       },
+       "table_context_size": 0,
+       "task_page_size": 12,
+       "tenant_vision_retrieval_id": null,
+       "topn_tags": 3,
+       "vision_answer_expansion": false,
+       "vision_batch_size": 8,
+       "vision_candidate_k": 128,
+       "vision_page_dpi": 144,
+       "vision_retrieval_id": null,
+       "vision_rrf_k": 60,
+       "vision_rrf_weights": "0.25,0.10,0.65",
+       "vision_sparse_mode": "sentence_transformers",
+       "vision_sparse_model_id": "naver/splade-v3-distilbert",
+       "vision_sparse_topk": 24,
+       "vision_topk": 20
+      },
+      "template_group_changed": false
+     },
      "name": "UI: chunk dialog submit, explicit OCR override + pages",
      "note": "the recorded body's OCR language ['deu'] is not an OcrLanguage: the typed parser_config.ext check refuses it (F-SET-2)",
      "output": {
@@ -32547,6 +32657,7 @@
      "validated": false
     },
     {
+     "deviation": "RC-120",
      "input": {
       "doc": {
        "parser_id": "naive"
@@ -32662,6 +32773,105 @@
        "vision_sparse_topk": 24,
        "vision_topk": 20
       }
+     },
+     "lab_output": {
+      "calls": [
+       {
+        "call": "reparse_blocked"
+       },
+       {
+        "call": "reset_document_for_reparse",
+        "parser_id": "book",
+        "pipeline_id": ""
+       },
+       {
+        "call": "DocumentService.update_parser_config"
+       }
+      ],
+      "ocr_override_changed": false,
+      "return": null,
+      "stored_after": {
+       "auto_keywords": 0,
+       "auto_questions": 0,
+       "built_in_metadata": [],
+       "children_delimiter": "\n\n",
+       "chunk_token_num": 512,
+       "delimiter": "\n",
+       "enable_children": true,
+       "enable_metadata": false,
+       "enable_vision_rag": false,
+       "entity_types": [],
+       "graphrag": {
+        "batch_chunk_token_size": 4096,
+        "build_subgraph_min_timeout_seconds": 600,
+        "build_subgraph_timeout_per_chunk_seconds": 300,
+        "community_timeout_seconds": 1800,
+        "entity_types": [
+         "organization",
+         "person",
+         "geo",
+         "event",
+         "category"
+        ],
+        "lock_acquire_timeout_seconds": 600,
+        "merge_timeout_seconds": 180,
+        "method": "light",
+        "resolution_timeout_seconds": 1800,
+        "retry_attempts": 2,
+        "retry_backoff_max_seconds": 60.0,
+        "retry_backoff_seconds": 2.0,
+        "use_graphrag": true
+       },
+       "html4excel": false,
+       "image_context_size": 0,
+       "image_table_context_window": 0,
+       "layout_recognize": "DeepDOC",
+       "llm_id": "chat-model@inst@Provider",
+       "metadata": [],
+       "mineru_formula_enable": true,
+       "mineru_lang": "English",
+       "mineru_parse_method": "auto",
+       "mineru_table_enable": true,
+       "ocr_override": {
+        "languages": [],
+        "mode": "inherit",
+        "scan_policy": "auto"
+       },
+       "pages": [],
+       "parent_child": {
+        "children_delimiter": "\n\n",
+        "use_parent_child": true
+       },
+       "raptor": {
+        "clustering_method": "gmm",
+        "clustering_ratio": 0.5,
+        "clustering_threshold": 0.1,
+        "ext": {},
+        "max_cluster": 64,
+        "max_token": 256,
+        "prompt": "<raptor prompt text>",
+        "random_seed": 0,
+        "scope": "file",
+        "tree_builder": "raptor",
+        "use_raptor": true
+       },
+       "table_context_size": 0,
+       "task_page_size": 12,
+       "tenant_vision_retrieval_id": null,
+       "topn_tags": 3,
+       "vision_answer_expansion": false,
+       "vision_batch_size": 8,
+       "vision_candidate_k": 128,
+       "vision_page_dpi": 144,
+       "vision_retrieval_id": null,
+       "vision_rrf_k": 60,
+       "vision_rrf_weights": "0.25,0.10,0.65",
+       "vision_sparse_mode": "sentence_transformers",
+       "vision_sparse_model_id": "naver/splade-v3-distilbert",
+       "vision_sparse_topk": 24,
+       "vision_topk": 20
+      },
+      "template_group_changed": false
      },
      "name": "UI: chunk dialog submit, method switch to book, parent-child on",
      "output": {
@@ -33464,6 +33674,7 @@
      }
     },
     {
+     "deviation": "RC-120",
      "input": {
       "doc": {
        "parser_id": "naive"
@@ -33540,6 +33751,89 @@
        "vision_sparse_topk": 24,
        "vision_topk": 20
       }
+     },
+     "lab_output": {
+      "calls": [
+       {
+        "call": "reparse_blocked"
+       },
+       {
+        "call": "reset_document_for_reparse"
+       },
+       {
+        "call": "DocumentService.update_parser_config"
+       }
+      ],
+      "ocr_override_changed": true,
+      "return": null,
+      "stored_after": {
+       "auto_keywords": 0,
+       "auto_questions": 0,
+       "children_delimiter": "",
+       "chunk_token_num": 512,
+       "delimiter": "\n",
+       "enable_vision_rag": false,
+       "graphrag": {
+        "batch_chunk_token_size": 4096,
+        "build_subgraph_min_timeout_seconds": 600,
+        "build_subgraph_timeout_per_chunk_seconds": 300,
+        "community_timeout_seconds": 1800,
+        "entity_types": [
+         "organization",
+         "person",
+         "geo",
+         "event",
+         "category"
+        ],
+        "lock_acquire_timeout_seconds": 600,
+        "merge_timeout_seconds": 180,
+        "method": "light",
+        "resolution_timeout_seconds": 1800,
+        "retry_attempts": 2,
+        "retry_backoff_max_seconds": 60.0,
+        "retry_backoff_seconds": 2.0,
+        "use_graphrag": true
+       },
+       "html4excel": false,
+       "image_context_size": 0,
+       "layout_recognize": "DeepDOC",
+       "llm_id": "chat-model@inst@Provider",
+       "ocr_override": {
+        "languages": [
+         "de"
+        ],
+        "mode": "explicit",
+        "scan_policy": "auto"
+       },
+       "parent_child": {
+        "children_delimiter": "\n",
+        "use_parent_child": false
+       },
+       "raptor": {
+        "clustering_ratio": 0.5,
+        "clustering_threshold": 0.1,
+        "max_cluster": 64,
+        "max_token": 256,
+        "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+        "random_seed": 0,
+        "use_raptor": true
+       },
+       "table_context_size": 0,
+       "tenant_vision_retrieval_id": null,
+       "topn_tags": 3,
+       "vision_answer_expansion": false,
+       "vision_batch_size": 8,
+       "vision_candidate_k": 128,
+       "vision_page_dpi": 144,
+       "vision_retrieval_id": null,
+       "vision_rrf_k": 60,
+       "vision_rrf_weights": "0.25,0.10,0.65",
+       "vision_sparse_mode": "sentence_transformers",
+       "vision_sparse_model_id": "naver/splade-v3-distilbert",
+       "vision_sparse_topk": 24,
+       "vision_topk": 20
+      },
+      "template_group_changed": false
      },
      "name": "ocr_override absent -> explicit",
      "output": {
@@ -33783,6 +34077,7 @@
      }
     },
     {
+     "deviation": "RC-120",
      "input": {
       "doc": {
        "parser_id": "naive"
@@ -33859,6 +34154,87 @@
        "vision_sparse_topk": 24,
        "vision_topk": 20
       }
+     },
+     "lab_output": {
+      "calls": [
+       {
+        "call": "reparse_blocked"
+       },
+       {
+        "call": "reset_document_for_reparse"
+       },
+       {
+        "call": "DocumentService.update_parser_config"
+       }
+      ],
+      "ocr_override_changed": true,
+      "return": null,
+      "stored_after": {
+       "auto_keywords": 0,
+       "auto_questions": 0,
+       "children_delimiter": "",
+       "chunk_token_num": 512,
+       "delimiter": "\n",
+       "enable_vision_rag": false,
+       "graphrag": {
+        "batch_chunk_token_size": 4096,
+        "build_subgraph_min_timeout_seconds": 600,
+        "build_subgraph_timeout_per_chunk_seconds": 300,
+        "community_timeout_seconds": 1800,
+        "entity_types": [
+         "organization",
+         "person",
+         "geo",
+         "event",
+         "category"
+        ],
+        "lock_acquire_timeout_seconds": 600,
+        "merge_timeout_seconds": 180,
+        "method": "light",
+        "resolution_timeout_seconds": 1800,
+        "retry_attempts": 2,
+        "retry_backoff_max_seconds": 60.0,
+        "retry_backoff_seconds": 2.0,
+        "use_graphrag": true
+       },
+       "html4excel": false,
+       "image_context_size": 0,
+       "layout_recognize": "DeepDOC",
+       "llm_id": "chat-model@inst@Provider",
+       "ocr_override": {
+        "languages": [],
+        "mode": "auto",
+        "scan_policy": "auto"
+       },
+       "parent_child": {
+        "children_delimiter": "\n",
+        "use_parent_child": false
+       },
+       "raptor": {
+        "clustering_ratio": 0.5,
+        "clustering_threshold": 0.1,
+        "max_cluster": 64,
+        "max_token": 256,
+        "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+        "random_seed": 0,
+        "use_raptor": true
+       },
+       "table_context_size": 0,
+       "tenant_vision_retrieval_id": null,
+       "topn_tags": 3,
+       "vision_answer_expansion": false,
+       "vision_batch_size": 8,
+       "vision_candidate_k": 128,
+       "vision_page_dpi": 144,
+       "vision_retrieval_id": null,
+       "vision_rrf_k": 60,
+       "vision_rrf_weights": "0.25,0.10,0.65",
+       "vision_sparse_mode": "sentence_transformers",
+       "vision_sparse_model_id": "naver/splade-v3-distilbert",
+       "vision_sparse_topk": 24,
+       "vision_topk": 20
+      },
+      "template_group_changed": false
      },
      "name": "ocr_override absent -> auto via ext",
      "output": {
@@ -34105,6 +34481,7 @@
      }
     },
     {
+     "deviation": "RC-120",
      "input": {
       "doc": {
        "parser_id": "naive"
@@ -34186,6 +34563,87 @@
        "vision_sparse_topk": 24,
        "vision_topk": 20
       }
+     },
+     "lab_output": {
+      "calls": [
+       {
+        "call": "reparse_blocked"
+       },
+       {
+        "call": "reset_document_for_reparse"
+       },
+       {
+        "call": "DocumentService.update_parser_config"
+       }
+      ],
+      "ocr_override_changed": true,
+      "return": null,
+      "stored_after": {
+       "auto_keywords": 0,
+       "auto_questions": 0,
+       "children_delimiter": "",
+       "chunk_token_num": 512,
+       "delimiter": "\n",
+       "enable_vision_rag": false,
+       "graphrag": {
+        "batch_chunk_token_size": 4096,
+        "build_subgraph_min_timeout_seconds": 600,
+        "build_subgraph_timeout_per_chunk_seconds": 300,
+        "community_timeout_seconds": 1800,
+        "entity_types": [
+         "organization",
+         "person",
+         "geo",
+         "event",
+         "category"
+        ],
+        "lock_acquire_timeout_seconds": 600,
+        "merge_timeout_seconds": 180,
+        "method": "light",
+        "resolution_timeout_seconds": 1800,
+        "retry_attempts": 2,
+        "retry_backoff_max_seconds": 60.0,
+        "retry_backoff_seconds": 2.0,
+        "use_graphrag": true
+       },
+       "html4excel": false,
+       "image_context_size": 0,
+       "layout_recognize": "DeepDOC",
+       "llm_id": "chat-model@inst@Provider",
+       "ocr_override": {
+        "languages": [],
+        "mode": "inherit",
+        "scan_policy": "auto"
+       },
+       "parent_child": {
+        "children_delimiter": "\n",
+        "use_parent_child": false
+       },
+       "raptor": {
+        "clustering_ratio": 0.5,
+        "clustering_threshold": 0.1,
+        "max_cluster": 64,
+        "max_token": 256,
+        "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+        "random_seed": 0,
+        "use_raptor": true
+       },
+       "table_context_size": 0,
+       "tenant_vision_retrieval_id": null,
+       "topn_tags": 3,
+       "vision_answer_expansion": false,
+       "vision_batch_size": 8,
+       "vision_candidate_k": 128,
+       "vision_page_dpi": 144,
+       "vision_retrieval_id": null,
+       "vision_rrf_k": 60,
+       "vision_rrf_weights": "0.25,0.10,0.65",
+       "vision_sparse_mode": "sentence_transformers",
+       "vision_sparse_model_id": "naver/splade-v3-distilbert",
+       "vision_sparse_topk": 24,
+       "vision_topk": 20
+      },
+      "template_group_changed": false
      },
      "name": "ocr_override explicit -> inherit",
      "output": {
@@ -34271,6 +34729,7 @@
      }
     },
     {
+     "deviation": "RC-120",
      "input": {
       "doc": {
        "parser_id": "naive"
@@ -34348,6 +34807,83 @@
        "vision_sparse_topk": 24,
        "vision_topk": 20
       }
+     },
+     "lab_output": {
+      "calls": [
+       {
+        "call": "reparse_blocked"
+       },
+       {
+        "call": "reset_document_for_reparse"
+       },
+       {
+        "call": "DocumentService.update_parser_config"
+       }
+      ],
+      "ocr_override_changed": true,
+      "return": null,
+      "stored_after": {
+       "auto_keywords": 0,
+       "auto_questions": 0,
+       "children_delimiter": "",
+       "chunk_token_num": 512,
+       "delimiter": "\n",
+       "enable_vision_rag": false,
+       "graphrag": {
+        "batch_chunk_token_size": 4096,
+        "build_subgraph_min_timeout_seconds": 600,
+        "build_subgraph_timeout_per_chunk_seconds": 300,
+        "community_timeout_seconds": 1800,
+        "entity_types": [
+         "organization",
+         "person",
+         "geo",
+         "event",
+         "category"
+        ],
+        "lock_acquire_timeout_seconds": 600,
+        "merge_timeout_seconds": 180,
+        "method": "light",
+        "resolution_timeout_seconds": 1800,
+        "retry_attempts": 2,
+        "retry_backoff_max_seconds": 60.0,
+        "retry_backoff_seconds": 2.0,
+        "use_graphrag": true
+       },
+       "html4excel": false,
+       "image_context_size": 0,
+       "layout_recognize": "DeepDOC",
+       "llm_id": "chat-model@inst@Provider",
+       "ocr_override": null,
+       "parent_child": {
+        "children_delimiter": "\n",
+        "use_parent_child": false
+       },
+       "raptor": {
+        "clustering_ratio": 0.5,
+        "clustering_threshold": 0.1,
+        "max_cluster": 64,
+        "max_token": 256,
+        "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+        "random_seed": 0,
+        "use_raptor": true
+       },
+       "table_context_size": 0,
+       "tenant_vision_retrieval_id": null,
+       "topn_tags": 3,
+       "vision_answer_expansion": false,
+       "vision_batch_size": 8,
+       "vision_candidate_k": 128,
+       "vision_page_dpi": 144,
+       "vision_retrieval_id": null,
+       "vision_rrf_k": 60,
+       "vision_rrf_weights": "0.25,0.10,0.65",
+       "vision_sparse_mode": "sentence_transformers",
+       "vision_sparse_model_id": "naver/splade-v3-distilbert",
+       "vision_sparse_topk": 24,
+       "vision_topk": 20
+      },
+      "template_group_changed": false
      },
      "name": "ocr_override explicit -> null",
      "output": {
@@ -34429,6 +34965,7 @@
      }
     },
     {
+     "deviation": "RC-120",
      "input": {
       "doc": {
        "parser_id": "naive"
@@ -34504,6 +35041,87 @@
        "vision_sparse_topk": 24,
        "vision_topk": 20
       }
+     },
+     "lab_output": {
+      "calls": [
+       {
+        "call": "reparse_blocked"
+       },
+       {
+        "call": "reset_document_for_reparse"
+       },
+       {
+        "call": "DocumentService.update_parser_config"
+       }
+      ],
+      "ocr_override_changed": true,
+      "return": null,
+      "stored_after": {
+       "auto_keywords": 0,
+       "auto_questions": 0,
+       "children_delimiter": "",
+       "chunk_token_num": 512,
+       "delimiter": "\n",
+       "enable_vision_rag": false,
+       "graphrag": {
+        "batch_chunk_token_size": 4096,
+        "build_subgraph_min_timeout_seconds": 600,
+        "build_subgraph_timeout_per_chunk_seconds": 300,
+        "community_timeout_seconds": 1800,
+        "entity_types": [
+         "organization",
+         "person",
+         "geo",
+         "event",
+         "category"
+        ],
+        "lock_acquire_timeout_seconds": 600,
+        "merge_timeout_seconds": 180,
+        "method": "light",
+        "resolution_timeout_seconds": 1800,
+        "retry_attempts": 2,
+        "retry_backoff_max_seconds": 60.0,
+        "retry_backoff_seconds": 2.0,
+        "use_graphrag": true
+       },
+       "html4excel": false,
+       "image_context_size": 0,
+       "layout_recognize": "DeepDOC",
+       "llm_id": "chat-model@inst@Provider",
+       "ocr_override": {
+        "languages": [],
+        "mode": "auto",
+        "scan_policy": "force"
+       },
+       "parent_child": {
+        "children_delimiter": "\n",
+        "use_parent_child": false
+       },
+       "raptor": {
+        "clustering_ratio": 0.5,
+        "clustering_threshold": 0.1,
+        "max_cluster": 64,
+        "max_token": 256,
+        "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+        "random_seed": 0,
+        "use_raptor": true
+       },
+       "table_context_size": 0,
+       "tenant_vision_retrieval_id": null,
+       "topn_tags": 3,
+       "vision_answer_expansion": false,
+       "vision_batch_size": 8,
+       "vision_candidate_k": 128,
+       "vision_page_dpi": 144,
+       "vision_retrieval_id": null,
+       "vision_rrf_k": 60,
+       "vision_rrf_weights": "0.25,0.10,0.65",
+       "vision_sparse_mode": "sentence_transformers",
+       "vision_sparse_model_id": "naver/splade-v3-distilbert",
+       "vision_sparse_topk": 24,
+       "vision_topk": 20
+      },
+      "template_group_changed": false
      },
      "name": "ocr_override change with same chunk_method",
      "output": {
@@ -34589,6 +35207,7 @@
      }
     },
     {
+     "deviation": "RC-120",
      "input": {
       "doc": {
        "parser_id": "naive"
@@ -34664,6 +35283,89 @@
        "vision_sparse_topk": 24,
        "vision_topk": 20
       }
+     },
+     "lab_output": {
+      "calls": [
+       {
+        "call": "reparse_blocked"
+       },
+       {
+        "call": "reset_document_for_reparse",
+        "parser_id": "book",
+        "pipeline_id": ""
+       },
+       {
+        "call": "DocumentService.update_parser_config"
+       }
+      ],
+      "ocr_override_changed": true,
+      "return": null,
+      "stored_after": {
+       "auto_keywords": 0,
+       "auto_questions": 0,
+       "children_delimiter": "",
+       "chunk_token_num": 512,
+       "delimiter": "\n",
+       "enable_vision_rag": false,
+       "graphrag": {
+        "batch_chunk_token_size": 4096,
+        "build_subgraph_min_timeout_seconds": 600,
+        "build_subgraph_timeout_per_chunk_seconds": 300,
+        "community_timeout_seconds": 1800,
+        "entity_types": [
+         "organization",
+         "person",
+         "geo",
+         "event",
+         "category"
+        ],
+        "lock_acquire_timeout_seconds": 600,
+        "merge_timeout_seconds": 180,
+        "method": "light",
+        "resolution_timeout_seconds": 1800,
+        "retry_attempts": 2,
+        "retry_backoff_max_seconds": 60.0,
+        "retry_backoff_seconds": 2.0,
+        "use_graphrag": true
+       },
+       "html4excel": false,
+       "image_context_size": 0,
+       "layout_recognize": "DeepDOC",
+       "llm_id": "chat-model@inst@Provider",
+       "ocr_override": {
+        "languages": [],
+        "mode": "auto",
+        "scan_policy": "force"
+       },
+       "parent_child": {
+        "children_delimiter": "\n",
+        "use_parent_child": false
+       },
+       "raptor": {
+        "clustering_ratio": 0.5,
+        "clustering_threshold": 0.1,
+        "max_cluster": 64,
+        "max_token": 256,
+        "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+        "random_seed": 0,
+        "use_raptor": true
+       },
+       "table_context_size": 0,
+       "tenant_vision_retrieval_id": null,
+       "topn_tags": 3,
+       "vision_answer_expansion": false,
+       "vision_batch_size": 8,
+       "vision_candidate_k": 128,
+       "vision_page_dpi": 144,
+       "vision_retrieval_id": null,
+       "vision_rrf_k": 60,
+       "vision_rrf_weights": "0.25,0.10,0.65",
+       "vision_sparse_mode": "sentence_transformers",
+       "vision_sparse_model_id": "naver/splade-v3-distilbert",
+       "vision_sparse_topk": 24,
+       "vision_topk": 20
+      },
+      "template_group_changed": false
      },
      "name": "ocr_override change with method change",
      "output": {
@@ -34905,6 +35607,7 @@
      }
     },
     {
+     "deviation": "RC-120",
      "input": {
       "doc": {
        "parser_id": "naive"
@@ -34978,6 +35681,86 @@
        "vision_sparse_topk": 24,
        "vision_topk": 20
       }
+     },
+     "lab_output": {
+      "calls": [
+       {
+        "call": "reparse_blocked"
+       },
+       {
+        "call": "reset_document_for_reparse"
+       },
+       {
+        "call": "DocumentService.update_parser_config"
+       }
+      ],
+      "ocr_override_changed": false,
+      "return": null,
+      "stored_after": {
+       "auto_keywords": 0,
+       "auto_questions": 0,
+       "children_delimiter": "",
+       "chunk_token_num": 512,
+       "compilation_template_group_id": [
+        "g1",
+        "g2"
+       ],
+       "delimiter": "\n",
+       "enable_vision_rag": false,
+       "graphrag": {
+        "batch_chunk_token_size": 4096,
+        "build_subgraph_min_timeout_seconds": 600,
+        "build_subgraph_timeout_per_chunk_seconds": 300,
+        "community_timeout_seconds": 1800,
+        "entity_types": [
+         "organization",
+         "person",
+         "geo",
+         "event",
+         "category"
+        ],
+        "lock_acquire_timeout_seconds": 600,
+        "merge_timeout_seconds": 180,
+        "method": "light",
+        "resolution_timeout_seconds": 1800,
+        "retry_attempts": 2,
+        "retry_backoff_max_seconds": 60.0,
+        "retry_backoff_seconds": 2.0,
+        "use_graphrag": true
+       },
+       "html4excel": false,
+       "image_context_size": 0,
+       "layout_recognize": "DeepDOC",
+       "llm_id": "chat-model@inst@Provider",
+       "parent_child": {
+        "children_delimiter": "\n",
+        "use_parent_child": false
+       },
+       "raptor": {
+        "clustering_ratio": 0.5,
+        "clustering_threshold": 0.1,
+        "max_cluster": 64,
+        "max_token": 256,
+        "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+        "random_seed": 0,
+        "use_raptor": true
+       },
+       "table_context_size": 0,
+       "tenant_vision_retrieval_id": null,
+       "topn_tags": 3,
+       "vision_answer_expansion": false,
+       "vision_batch_size": 8,
+       "vision_candidate_k": 128,
+       "vision_page_dpi": 144,
+       "vision_retrieval_id": null,
+       "vision_rrf_k": 60,
+       "vision_rrf_weights": "0.25,0.10,0.65",
+       "vision_sparse_mode": "sentence_transformers",
+       "vision_sparse_model_id": "naver/splade-v3-distilbert",
+       "vision_sparse_topk": 24,
+       "vision_topk": 20
+      },
+      "template_group_changed": true
      },
      "name": "template group list",
      "output": {
@@ -35062,6 +35845,7 @@
      }
     },
     {
+     "deviation": "RC-120",
      "input": {
       "doc": {
        "parser_id": "naive"
@@ -35132,6 +35916,85 @@
        "vision_sparse_topk": 24,
        "vision_topk": 20
       }
+     },
+     "lab_output": {
+      "calls": [
+       {
+        "call": "reparse_blocked"
+       },
+       {
+        "call": "reset_document_for_reparse"
+       },
+       {
+        "call": "DocumentService.update_parser_config"
+       }
+      ],
+      "ocr_override_changed": false,
+      "return": null,
+      "stored_after": {
+       "auto_keywords": 0,
+       "auto_questions": 0,
+       "children_delimiter": "",
+       "chunk_token_num": 512,
+       "compilation_template_group_id": [
+        "g1"
+       ],
+       "delimiter": "\n",
+       "enable_vision_rag": false,
+       "graphrag": {
+        "batch_chunk_token_size": 4096,
+        "build_subgraph_min_timeout_seconds": 600,
+        "build_subgraph_timeout_per_chunk_seconds": 300,
+        "community_timeout_seconds": 1800,
+        "entity_types": [
+         "organization",
+         "person",
+         "geo",
+         "event",
+         "category"
+        ],
+        "lock_acquire_timeout_seconds": 600,
+        "merge_timeout_seconds": 180,
+        "method": "light",
+        "resolution_timeout_seconds": 1800,
+        "retry_attempts": 2,
+        "retry_backoff_max_seconds": 60.0,
+        "retry_backoff_seconds": 2.0,
+        "use_graphrag": true
+       },
+       "html4excel": false,
+       "image_context_size": 0,
+       "layout_recognize": "DeepDOC",
+       "llm_id": "chat-model@inst@Provider",
+       "parent_child": {
+        "children_delimiter": "\n",
+        "use_parent_child": false
+       },
+       "raptor": {
+        "clustering_ratio": 0.5,
+        "clustering_threshold": 0.1,
+        "max_cluster": 64,
+        "max_token": 256,
+        "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+        "random_seed": 0,
+        "use_raptor": true
+       },
+       "table_context_size": 0,
+       "tenant_vision_retrieval_id": null,
+       "topn_tags": 3,
+       "vision_answer_expansion": false,
+       "vision_batch_size": 8,
+       "vision_candidate_k": 128,
+       "vision_page_dpi": 144,
+       "vision_retrieval_id": null,
+       "vision_rrf_k": 60,
+       "vision_rrf_weights": "0.25,0.10,0.65",
+       "vision_sparse_mode": "sentence_transformers",
+       "vision_sparse_model_id": "naver/splade-v3-distilbert",
+       "vision_sparse_topk": 24,
+       "vision_topk": 20
+      },
+      "template_group_changed": true
      },
      "name": "template group string",
      "output": {
@@ -35374,6 +36237,7 @@
      }
     },
     {
+     "deviation": "RC-120",
      "input": {
       "doc": {
        "parser_id": "naive"
@@ -35451,6 +36315,86 @@
        "vision_sparse_topk": 24,
        "vision_topk": 20
       }
+     },
+     "lab_output": {
+      "calls": [
+       {
+        "call": "reparse_blocked"
+       },
+       {
+        "call": "reset_document_for_reparse"
+       },
+       {
+        "call": "DocumentService.update_parser_config"
+       }
+      ],
+      "ocr_override_changed": false,
+      "return": null,
+      "stored_after": {
+       "auto_keywords": 0,
+       "auto_questions": 0,
+       "children_delimiter": "",
+       "chunk_token_num": 512,
+       "compilation_template_group_id": [
+        "g2",
+        "g1"
+       ],
+       "delimiter": "\n",
+       "enable_vision_rag": false,
+       "graphrag": {
+        "batch_chunk_token_size": 4096,
+        "build_subgraph_min_timeout_seconds": 600,
+        "build_subgraph_timeout_per_chunk_seconds": 300,
+        "community_timeout_seconds": 1800,
+        "entity_types": [
+         "organization",
+         "person",
+         "geo",
+         "event",
+         "category"
+        ],
+        "lock_acquire_timeout_seconds": 600,
+        "merge_timeout_seconds": 180,
+        "method": "light",
+        "resolution_timeout_seconds": 1800,
+        "retry_attempts": 2,
+        "retry_backoff_max_seconds": 60.0,
+        "retry_backoff_seconds": 2.0,
+        "use_graphrag": true
+       },
+       "html4excel": false,
+       "image_context_size": 0,
+       "layout_recognize": "DeepDOC",
+       "llm_id": "chat-model@inst@Provider",
+       "parent_child": {
+        "children_delimiter": "\n",
+        "use_parent_child": false
+       },
+       "raptor": {
+        "clustering_ratio": 0.5,
+        "clustering_threshold": 0.1,
+        "max_cluster": 64,
+        "max_token": 256,
+        "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+        "random_seed": 0,
+        "use_raptor": true
+       },
+       "table_context_size": 0,
+       "tenant_vision_retrieval_id": null,
+       "topn_tags": 3,
+       "vision_answer_expansion": false,
+       "vision_batch_size": 8,
+       "vision_candidate_k": 128,
+       "vision_page_dpi": 144,
+       "vision_retrieval_id": null,
+       "vision_rrf_k": 60,
+       "vision_rrf_weights": "0.25,0.10,0.65",
+       "vision_sparse_mode": "sentence_transformers",
+       "vision_sparse_model_id": "naver/splade-v3-distilbert",
+       "vision_sparse_topk": 24,
+       "vision_topk": 20
+      },
+      "template_group_changed": true
      },
      "name": "template group reordered",
      "output": {
@@ -35535,6 +36479,7 @@
      }
     },
     {
+     "deviation": "RC-120",
      "input": {
       "doc": {
        "parser_id": "naive"
@@ -35607,6 +36552,85 @@
        "vision_sparse_topk": 24,
        "vision_topk": 20
       }
+     },
+     "lab_output": {
+      "calls": [
+       {
+        "call": "reparse_blocked"
+       },
+       {
+        "call": "reset_document_for_reparse"
+       },
+       {
+        "call": "DocumentService.update_parser_config"
+       }
+      ],
+      "ocr_override_changed": false,
+      "return": null,
+      "stored_after": {
+       "auto_keywords": 0,
+       "auto_questions": 0,
+       "children_delimiter": "",
+       "chunk_token_num": 512,
+       "compilation_template_group_id": [
+        "g3"
+       ],
+       "delimiter": "\n",
+       "enable_vision_rag": false,
+       "graphrag": {
+        "batch_chunk_token_size": 4096,
+        "build_subgraph_min_timeout_seconds": 600,
+        "build_subgraph_timeout_per_chunk_seconds": 300,
+        "community_timeout_seconds": 1800,
+        "entity_types": [
+         "organization",
+         "person",
+         "geo",
+         "event",
+         "category"
+        ],
+        "lock_acquire_timeout_seconds": 600,
+        "merge_timeout_seconds": 180,
+        "method": "light",
+        "resolution_timeout_seconds": 1800,
+        "retry_attempts": 2,
+        "retry_backoff_max_seconds": 60.0,
+        "retry_backoff_seconds": 2.0,
+        "use_graphrag": true
+       },
+       "html4excel": false,
+       "image_context_size": 0,
+       "layout_recognize": "DeepDOC",
+       "llm_id": "chat-model@inst@Provider",
+       "parent_child": {
+        "children_delimiter": "\n",
+        "use_parent_child": false
+       },
+       "raptor": {
+        "clustering_ratio": 0.5,
+        "clustering_threshold": 0.1,
+        "max_cluster": 64,
+        "max_token": 256,
+        "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+        "random_seed": 0,
+        "use_raptor": true
+       },
+       "table_context_size": 0,
+       "tenant_vision_retrieval_id": null,
+       "topn_tags": 3,
+       "vision_answer_expansion": false,
+       "vision_batch_size": 8,
+       "vision_candidate_k": 128,
+       "vision_page_dpi": 144,
+       "vision_retrieval_id": null,
+       "vision_rrf_k": 60,
+       "vision_rrf_weights": "0.25,0.10,0.65",
+       "vision_sparse_mode": "sentence_transformers",
+       "vision_sparse_model_id": "naver/splade-v3-distilbert",
+       "vision_sparse_topk": 24,
+       "vision_topk": 20
+      },
+      "template_group_changed": true
      },
      "name": "template group via ext",
      "output": {
@@ -36766,6 +37790,7 @@
      }
     },
     {
+     "deviation": "RC-120",
      "input": {
       "doc": {
        "parser_id": "naive"
@@ -36840,6 +37865,86 @@
        "vision_sparse_topk": 24,
        "vision_topk": 20
       }
+     },
+     "lab_output": {
+      "calls": [
+       {
+        "call": "reparse_blocked"
+       },
+       {
+        "call": "reset_document_for_reparse",
+        "pipeline_id": "p1"
+       },
+       {
+        "call": "DocumentService.update_parser_config"
+       }
+      ],
+      "ocr_override_changed": false,
+      "return": null,
+      "stored_after": {
+       "artifact_enrichment_enabled": false,
+       "artifact_enrichment_vlm_model": "vlm-model@inst@Provider",
+       "artifact_heading_prefix_enabled": true,
+       "auto_keywords": 0,
+       "auto_questions": 0,
+       "children_delimiter": "",
+       "chunk_token_num": 512,
+       "delimiter": "\n",
+       "enable_vision_rag": false,
+       "graphrag": {
+        "batch_chunk_token_size": 4096,
+        "build_subgraph_min_timeout_seconds": 600,
+        "build_subgraph_timeout_per_chunk_seconds": 300,
+        "community_timeout_seconds": 1800,
+        "entity_types": [
+         "organization",
+         "person",
+         "geo",
+         "event",
+         "category"
+        ],
+        "lock_acquire_timeout_seconds": 600,
+        "merge_timeout_seconds": 180,
+        "method": "light",
+        "resolution_timeout_seconds": 1800,
+        "retry_attempts": 2,
+        "retry_backoff_max_seconds": 60.0,
+        "retry_backoff_seconds": 2.0,
+        "use_graphrag": true
+       },
+       "html4excel": false,
+       "image_context_size": 0,
+       "layout_recognize": "DeepDOC",
+       "llm_id": "chat-model@inst@Provider",
+       "parent_child": {
+        "children_delimiter": "\n",
+        "use_parent_child": false
+       },
+       "raptor": {
+        "clustering_ratio": 0.5,
+        "clustering_threshold": 0.1,
+        "max_cluster": 64,
+        "max_token": 256,
+        "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+        "random_seed": 0,
+        "use_raptor": true
+       },
+       "table_context_size": 0,
+       "tenant_vision_retrieval_id": null,
+       "topn_tags": 3,
+       "vision_answer_expansion": false,
+       "vision_batch_size": 8,
+       "vision_candidate_k": 128,
+       "vision_page_dpi": 144,
+       "vision_retrieval_id": null,
+       "vision_rrf_k": 60,
+       "vision_rrf_weights": "0.25,0.10,0.65",
+       "vision_sparse_mode": "sentence_transformers",
+       "vision_sparse_model_id": "naver/splade-v3-distilbert",
+       "vision_sparse_topk": 24,
+       "vision_topk": 20
+      },
+      "template_group_changed": false
      },
      "name": "pipeline_id with a config change: no backfill trigger",
      "output": {
@@ -36924,6 +38029,7 @@
      }
     },
     {
+     "deviation": "RC-120",
      "input": {
       "doc": {
        "parser_id": "naive",
@@ -36999,6 +38105,86 @@
        "vision_sparse_topk": 24,
        "vision_topk": 20
       }
+     },
+     "lab_output": {
+      "calls": [
+       {
+        "call": "reparse_blocked"
+       },
+       {
+        "call": "reset_document_for_reparse",
+        "pipeline_id": ""
+       },
+       {
+        "call": "DocumentService.update_parser_config"
+       }
+      ],
+      "ocr_override_changed": false,
+      "return": null,
+      "stored_after": {
+       "artifact_enrichment_enabled": false,
+       "artifact_enrichment_vlm_model": "vlm-model@inst@Provider",
+       "artifact_heading_prefix_enabled": true,
+       "auto_keywords": 0,
+       "auto_questions": 0,
+       "children_delimiter": "",
+       "chunk_token_num": 512,
+       "delimiter": "\n",
+       "enable_vision_rag": false,
+       "graphrag": {
+        "batch_chunk_token_size": 4096,
+        "build_subgraph_min_timeout_seconds": 600,
+        "build_subgraph_timeout_per_chunk_seconds": 300,
+        "community_timeout_seconds": 1800,
+        "entity_types": [
+         "organization",
+         "person",
+         "geo",
+         "event",
+         "category"
+        ],
+        "lock_acquire_timeout_seconds": 600,
+        "merge_timeout_seconds": 180,
+        "method": "light",
+        "resolution_timeout_seconds": 1800,
+        "retry_attempts": 2,
+        "retry_backoff_max_seconds": 60.0,
+        "retry_backoff_seconds": 2.0,
+        "use_graphrag": true
+       },
+       "html4excel": false,
+       "image_context_size": 0,
+       "layout_recognize": "DeepDOC",
+       "llm_id": "chat-model@inst@Provider",
+       "parent_child": {
+        "children_delimiter": "\n",
+        "use_parent_child": false
+       },
+       "raptor": {
+        "clustering_ratio": 0.5,
+        "clustering_threshold": 0.1,
+        "max_cluster": 64,
+        "max_token": 256,
+        "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+        "random_seed": 0,
+        "use_raptor": true
+       },
+       "table_context_size": 0,
+       "tenant_vision_retrieval_id": null,
+       "topn_tags": 3,
+       "vision_answer_expansion": false,
+       "vision_batch_size": 8,
+       "vision_candidate_k": 128,
+       "vision_page_dpi": 144,
+       "vision_retrieval_id": null,
+       "vision_rrf_k": 60,
+       "vision_rrf_weights": "0.25,0.10,0.65",
+       "vision_sparse_mode": "sentence_transformers",
+       "vision_sparse_model_id": "naver/splade-v3-distilbert",
+       "vision_sparse_topk": 24,
+       "vision_topk": 20
+      },
+      "template_group_changed": false
      },
      "name": "same chunk_method on a pipeline document with a config change: no backfill trigger",
      "output": {
@@ -44354,6 +45540,7 @@
      }
     },
     {
+     "deviation": "RC-120",
      "input": {
       "doc": {
        "parser_id": "naive"
@@ -44528,6 +45715,117 @@
        "vision_topk": 1,
        "vision_use_toolkit": true
       }
+     },
+     "lab_output": {
+      "calls": [
+       {
+        "call": "reparse_blocked"
+       },
+       {
+        "call": "reset_document_for_reparse"
+       },
+       {
+        "call": "DocumentService.update_parser_config"
+       }
+      ],
+      "ocr_override_changed": true,
+      "return": null,
+      "stored_after": {
+       "auto_keywords": 0,
+       "auto_questions": 0,
+       "built_in_metadata": [],
+       "children_delimiter": "",
+       "chunk_token_num": 512,
+       "delimiter": "\n",
+       "enable_children": false,
+       "enable_metadata": false,
+       "enable_vision_rag": false,
+       "entity_types": [],
+       "graphrag": {
+        "batch_chunk_token_size": 1,
+        "build_subgraph_min_timeout_seconds": 1,
+        "build_subgraph_timeout_per_chunk_seconds": 1,
+        "community_timeout_seconds": 1,
+        "entity_types": [
+         "s"
+        ],
+        "lock_acquire_timeout_seconds": 1,
+        "merge_timeout_seconds": 1,
+        "method": "s",
+        "resolution_timeout_seconds": 1,
+        "retry_attempts": 1,
+        "retry_backoff_max_seconds": 0.5,
+        "retry_backoff_seconds": 0.5,
+        "use_graphrag": true
+       },
+       "html4excel": false,
+       "image_context_size": 0,
+       "image_table_context_window": 0,
+       "layout_recognize": "DeepDOC",
+       "llm_id": "s",
+       "metadata": [],
+       "mineru_formula_enable": true,
+       "mineru_lang": "English",
+       "mineru_parse_method": "auto",
+       "mineru_table_enable": true,
+       "ocr_override": {
+        "languages": [],
+        "mode": "inherit",
+        "scan_policy": "auto"
+       },
+       "overlapped_percent": 1,
+       "pages": [],
+       "parent_child": {
+        "children_delimiter": "s",
+        "use_parent_child": false
+       },
+       "raptor": {
+        "clustering_method": "gmm",
+        "ext": {
+         "clustering_method": "s",
+         "scope": "s",
+         "tree_builder": "s"
+        },
+        "max_cluster": 64,
+        "max_token": 256,
+        "prompt": "<raptor prompt text>",
+        "random_seed": 0,
+        "scope": "file",
+        "threshold": 0.5,
+        "tree_builder": "raptor",
+        "use_raptor": true
+       },
+       "table_context_size": 0,
+       "task_page_size": 12,
+       "tenant_llm_id": 1,
+       "tenant_vision_retrieval_id": 1,
+       "toc_extraction": true,
+       "topn_tags": 1,
+       "vision_answer_expansion": true,
+       "vision_autocrop": true,
+       "vision_autocrop_threshold": 0.5,
+       "vision_batch_size": 8,
+       "vision_candidate_k": 1,
+       "vision_global_prefetch_k": 1,
+       "vision_iou_threshold": 0.5,
+       "vision_page_dpi": 144,
+       "vision_patch_percentile": 1,
+       "vision_pool_max_rows": 1,
+       "vision_pool_strategy": "s",
+       "vision_quantization": "s",
+       "vision_retrieval_id": "s",
+       "vision_rrf_k": 1,
+       "vision_rrf_weights": "s",
+       "vision_score_threshold": 0.5,
+       "vision_search_stages": 1,
+       "vision_sparse_mode": "off",
+       "vision_sparse_model_id": "s",
+       "vision_sparse_topk": 1,
+       "vision_token_pool": "s",
+       "vision_topk": 1,
+       "vision_use_toolkit": true
+      },
+      "template_group_changed": false
      },
      "name": "production document shape 27 (naive, 6 documents) <- UI dialog",
      "output": {
@@ -46870,6 +48168,7 @@
      }
     },
     {
+     "deviation": "RC-120",
      "input": {
       "doc": {
        "parser_id": "naive"
@@ -47055,6 +48354,137 @@
        "visual_graph_clusters": true,
        "visual_graph_enabled": true
       }
+     },
+     "lab_output": {
+      "calls": [
+       {
+        "call": "reparse_blocked"
+       },
+       {
+        "call": "reset_document_for_reparse"
+       },
+       {
+        "call": "DocumentService.update_parser_config"
+       }
+      ],
+      "ocr_override_changed": true,
+      "return": null,
+      "stored_after": {
+       "artifact_enrichment_enabled": true,
+       "artifact_enrichment_vlm_model": "s",
+       "artifact_heading_prefix_enabled": true,
+       "auto_keywords": 0,
+       "auto_questions": 0,
+       "built_in_metadata": [],
+       "children_delimiter": "",
+       "chunk_token_num": 512,
+       "delimiter": "\n",
+       "enable_children": false,
+       "enable_metadata": false,
+       "enable_vision_rag": false,
+       "entity_types": [],
+       "graphrag": {
+        "batch_chunk_token_size": 1,
+        "build_subgraph_idle_timeout_seconds": 1,
+        "build_subgraph_min_timeout_seconds": 1,
+        "build_subgraph_timeout_per_chunk_seconds": 1,
+        "community_timeout_seconds": 1,
+        "entity_extract_context_window_tokens": 1,
+        "entity_extract_dense_source_token_budget": 1,
+        "entity_extract_description_consolidation_mode": "s",
+        "entity_extract_max_completion_tokens": 1,
+        "entity_extract_max_concurrent_requests": 1,
+        "entity_extract_max_gleanings": 1,
+        "entity_extract_max_parallel_documents": 1,
+        "entity_extract_max_prompt_tokens": 1,
+        "entity_extract_max_requests_per_minute": 1,
+        "entity_extract_pre_admission_split_mode": "s",
+        "entity_extract_prompt_profile": "s",
+        "entity_extract_request_timeout_seconds": 1,
+        "entity_extract_stream": true,
+        "entity_extract_system_prompt_prefix": "s",
+        "entity_types": [
+         "s"
+        ],
+        "lock_acquire_timeout_seconds": 1,
+        "merge_timeout_seconds": 1,
+        "method": "s",
+        "resolution_timeout_seconds": 1,
+        "retry_attempts": 1,
+        "retry_backoff_max_seconds": 0.5,
+        "retry_backoff_seconds": 0.5,
+        "use_graphrag": true
+       },
+       "html4excel": false,
+       "image_context_size": 0,
+       "image_table_context_window": 0,
+       "layout_recognize": "DeepDOC",
+       "llm_id": "s",
+       "metadata": [],
+       "mineru_formula_enable": true,
+       "mineru_lang": "English",
+       "mineru_parse_method": "auto",
+       "mineru_table_enable": true,
+       "ocr": {
+        "languages": [],
+        "mode": "auto",
+        "scan_policy": "auto"
+       },
+       "ocr_override": {
+        "languages": [],
+        "mode": "inherit",
+        "scan_policy": "auto"
+       },
+       "overlapped_percent": 1,
+       "pages": [],
+       "parent_child": {
+        "children_delimiter": "s",
+        "use_parent_child": false
+       },
+       "raptor": {
+        "clustering_method": "gmm",
+        "ext": {},
+        "max_cluster": 64,
+        "max_token": 256,
+        "prompt": "<raptor prompt text>",
+        "random_seed": 0,
+        "scope": "file",
+        "tree_builder": "raptor",
+        "use_raptor": true
+       },
+       "symbol_domain": "s",
+       "table_context_size": 0,
+       "task_page_size": 12,
+       "tenant_llm_id": 1,
+       "tenant_vision_retrieval_id": null,
+       "topn_tags": 1,
+       "vision_answer_expansion": true,
+       "vision_autocrop": true,
+       "vision_autocrop_threshold": 0.5,
+       "vision_batch_size": 8,
+       "vision_candidate_k": 1,
+       "vision_global_prefetch_k": 1,
+       "vision_iou_threshold": 0.5,
+       "vision_page_dpi": 144,
+       "vision_patch_percentile": 1,
+       "vision_pool_max_rows": 1,
+       "vision_pool_strategy": "s",
+       "vision_quantization": "s",
+       "vision_retrieval_id": "s",
+       "vision_rrf_k": 1,
+       "vision_rrf_weights": "s",
+       "vision_score_threshold": 0.5,
+       "vision_search_stages": 1,
+       "vision_sparse_mode": "off",
+       "vision_sparse_model_id": "s",
+       "vision_sparse_topk": 1,
+       "vision_token_pool": "s",
+       "vision_topk": 1,
+       "vision_use_toolkit": true,
+       "visual_graph_clusters": true,
+       "visual_graph_enabled": true
+      },
+      "template_group_changed": false
      },
      "name": "production document shape 40 (naive, 2 documents) <- UI dialog",
      "output": {
@@ -48052,6 +49482,7 @@
      }
     },
     {
+     "deviation": "RC-120",
      "input": {
       "doc": {
        "parser_id": "naive"
@@ -48248,6 +49679,137 @@
        "visual_graph_clusters": true,
        "visual_graph_enabled": true
       }
+     },
+     "lab_output": {
+      "calls": [
+       {
+        "call": "reparse_blocked"
+       },
+       {
+        "call": "reset_document_for_reparse"
+       },
+       {
+        "call": "DocumentService.update_parser_config"
+       }
+      ],
+      "ocr_override_changed": true,
+      "return": null,
+      "stored_after": {
+       "artifact_enrichment_enabled": true,
+       "artifact_enrichment_vlm_model": "s",
+       "artifact_heading_prefix_enabled": true,
+       "auto_keywords": 0,
+       "auto_questions": 0,
+       "built_in_metadata": [],
+       "children_delimiter": "",
+       "chunk_token_num": 512,
+       "delimiter": "\n",
+       "enable_children": false,
+       "enable_metadata": false,
+       "enable_vision_rag": false,
+       "entity_types": [],
+       "graphrag": {
+        "batch_chunk_token_size": 1,
+        "build_subgraph_idle_timeout_seconds": 1,
+        "build_subgraph_min_timeout_seconds": 1,
+        "build_subgraph_timeout_per_chunk_seconds": 1,
+        "community_timeout_seconds": 1,
+        "entity_extract_context_window_tokens": 1,
+        "entity_extract_dense_source_token_budget": 1,
+        "entity_extract_description_consolidation_mode": "s",
+        "entity_extract_max_completion_tokens": 1,
+        "entity_extract_max_concurrent_requests": 1,
+        "entity_extract_max_gleanings": 1,
+        "entity_extract_max_parallel_documents": 1,
+        "entity_extract_max_prompt_tokens": 1,
+        "entity_extract_max_requests_per_minute": 1,
+        "entity_extract_pre_admission_split_mode": "s",
+        "entity_extract_prompt_profile": "s",
+        "entity_extract_request_timeout_seconds": 1,
+        "entity_extract_stream": true,
+        "entity_extract_system_prompt_prefix": "s",
+        "entity_types": [
+         "s"
+        ],
+        "lock_acquire_timeout_seconds": 1,
+        "merge_timeout_seconds": 1,
+        "method": "s",
+        "resolution_timeout_seconds": 1,
+        "retry_attempts": 1,
+        "retry_backoff_max_seconds": 0.5,
+        "retry_backoff_seconds": 0.5,
+        "use_graphrag": true
+       },
+       "html4excel": false,
+       "image_context_size": 0,
+       "image_table_context_window": 0,
+       "layout_recognize": "DeepDOC",
+       "llm_id": "s",
+       "metadata": [],
+       "mineru_formula_enable": true,
+       "mineru_lang": "English",
+       "mineru_parse_method": "auto",
+       "mineru_table_enable": true,
+       "ocr": {
+        "languages": [],
+        "mode": "auto",
+        "scan_policy": "auto"
+       },
+       "ocr_override": {
+        "languages": [],
+        "mode": "inherit",
+        "scan_policy": "auto"
+       },
+       "overlapped_percent": 1,
+       "pages": [],
+       "parent_child": {
+        "children_delimiter": "s",
+        "use_parent_child": false
+       },
+       "raptor": {
+        "clustering_method": "gmm",
+        "ext": {},
+        "max_cluster": 64,
+        "max_token": 256,
+        "prompt": "<raptor prompt text>",
+        "random_seed": 0,
+        "scope": "file",
+        "tree_builder": "raptor",
+        "use_raptor": true
+       },
+       "symbol_domain": "s",
+       "table_context_size": 0,
+       "task_page_size": 12,
+       "tenant_llm_id": 1,
+       "tenant_vision_retrieval_id": null,
+       "topn_tags": 1,
+       "vision_answer_expansion": true,
+       "vision_autocrop": true,
+       "vision_autocrop_threshold": 0.5,
+       "vision_batch_size": 8,
+       "vision_candidate_k": 1,
+       "vision_global_prefetch_k": 1,
+       "vision_iou_threshold": 0.5,
+       "vision_page_dpi": 144,
+       "vision_patch_percentile": 1,
+       "vision_pool_max_rows": 1,
+       "vision_pool_strategy": "s",
+       "vision_quantization": "s",
+       "vision_retrieval_id": "s",
+       "vision_rrf_k": 1,
+       "vision_rrf_weights": "s",
+       "vision_score_threshold": 0.5,
+       "vision_search_stages": 1,
+       "vision_sparse_mode": "off",
+       "vision_sparse_model_id": "s",
+       "vision_sparse_topk": 1,
+       "vision_token_pool": "s",
+       "vision_topk": 1,
+       "vision_use_toolkit": true,
+       "visual_graph_clusters": true,
+       "visual_graph_enabled": true
+      },
+      "template_group_changed": false
      },
      "name": "production document shape 46 (naive, 1 documents) <- UI dialog",
      "output": {
@@ -49097,6 +50659,7 @@
      }
     },
     {
+     "deviation": "RC-120",
      "input": {
       "doc": {
        "parser_id": "naive"
@@ -49286,6 +50849,136 @@
        "visual_graph_enabled": true
       }
      },
+     "lab_output": {
+      "calls": [
+       {
+        "call": "reparse_blocked"
+       },
+       {
+        "call": "reset_document_for_reparse"
+       },
+       {
+        "call": "DocumentService.update_parser_config"
+       }
+      ],
+      "ocr_override_changed": true,
+      "return": null,
+      "stored_after": {
+       "artifact_enrichment_vlm_model": "s",
+       "artifact_heading_prefix_enabled": true,
+       "auto_keywords": 0,
+       "auto_questions": 0,
+       "built_in_metadata": [],
+       "children_delimiter": "",
+       "chunk_token_num": 512,
+       "delimiter": "\n",
+       "enable_children": false,
+       "enable_metadata": false,
+       "enable_vision_rag": false,
+       "entity_types": [],
+       "graphrag": {
+        "batch_chunk_token_size": 1,
+        "build_subgraph_idle_timeout_seconds": 1,
+        "build_subgraph_min_timeout_seconds": 1,
+        "build_subgraph_timeout_per_chunk_seconds": 1,
+        "community_timeout_seconds": 1,
+        "entity_extract_context_window_tokens": 1,
+        "entity_extract_dense_source_token_budget": 1,
+        "entity_extract_description_consolidation_mode": "s",
+        "entity_extract_max_completion_tokens": 1,
+        "entity_extract_max_concurrent_requests": 1,
+        "entity_extract_max_gleanings": 1,
+        "entity_extract_max_parallel_documents": 1,
+        "entity_extract_max_prompt_tokens": 1,
+        "entity_extract_max_requests_per_minute": 1,
+        "entity_extract_pre_admission_split_mode": "s",
+        "entity_extract_prompt_profile": "s",
+        "entity_extract_request_timeout_seconds": 1,
+        "entity_extract_stream": true,
+        "entity_extract_system_prompt_prefix": "s",
+        "entity_types": [
+         "s"
+        ],
+        "lock_acquire_timeout_seconds": 1,
+        "merge_timeout_seconds": 1,
+        "method": "s",
+        "resolution_timeout_seconds": 1,
+        "retry_attempts": 1,
+        "retry_backoff_max_seconds": 0.5,
+        "retry_backoff_seconds": 0.5,
+        "use_graphrag": true
+       },
+       "html4excel": false,
+       "image_context_size": 0,
+       "image_table_context_window": 0,
+       "layout_recognize": "DeepDOC",
+       "llm_id": "s",
+       "metadata": [],
+       "mineru_formula_enable": true,
+       "mineru_lang": "English",
+       "mineru_parse_method": "auto",
+       "mineru_table_enable": true,
+       "ocr": {
+        "languages": [],
+        "mode": "auto",
+        "scan_policy": "auto"
+       },
+       "ocr_override": {
+        "languages": [],
+        "mode": "inherit",
+        "scan_policy": "auto"
+       },
+       "overlapped_percent": 1,
+       "pages": [],
+       "parent_child": {
+        "children_delimiter": "s",
+        "use_parent_child": false
+       },
+       "raptor": {
+        "clustering_method": "gmm",
+        "ext": {},
+        "max_cluster": 64,
+        "max_token": 256,
+        "prompt": "<raptor prompt text>",
+        "random_seed": 0,
+        "scope": "file",
+        "tree_builder": "raptor",
+        "use_raptor": true
+       },
+       "symbol_domain": "s",
+       "table_context_size": 0,
+       "task_page_size": 12,
+       "tenant_llm_id": 1,
+       "tenant_vision_retrieval_id": null,
+       "topn_tags": 1,
+       "vision_answer_expansion": true,
+       "vision_autocrop": true,
+       "vision_autocrop_threshold": 0.5,
+       "vision_batch_size": 8,
+       "vision_candidate_k": 1,
+       "vision_global_prefetch_k": 1,
+       "vision_iou_threshold": 0.5,
+       "vision_page_dpi": 144,
+       "vision_patch_percentile": 1,
+       "vision_pool_max_rows": 1,
+       "vision_pool_strategy": "s",
+       "vision_quantization": "s",
+       "vision_retrieval_id": "s",
+       "vision_rrf_k": 1,
+       "vision_rrf_weights": "s",
+       "vision_score_threshold": 0.5,
+       "vision_search_stages": 1,
+       "vision_sparse_mode": "off",
+       "vision_sparse_model_id": "s",
+       "vision_sparse_topk": 1,
+       "vision_token_pool": "s",
+       "vision_topk": 1,
+       "vision_use_toolkit": true,
+       "visual_graph_clusters": true,
+       "visual_graph_enabled": true
+      },
+      "template_group_changed": false
+     },
      "name": "production document shape 50 (naive, 1 documents) <- UI dialog",
      "output": {
       "calls": [
@@ -49419,6 +51112,7 @@
      }
     },
     {
+     "deviation": "RC-120",
      "input": {
       "doc": {
        "parser_id": "naive"
@@ -49614,6 +51308,136 @@
        "visual_graph_clusters": true,
        "visual_graph_enabled": true
       }
+     },
+     "lab_output": {
+      "calls": [
+       {
+        "call": "reparse_blocked"
+       },
+       {
+        "call": "reset_document_for_reparse"
+       },
+       {
+        "call": "DocumentService.update_parser_config"
+       }
+      ],
+      "ocr_override_changed": true,
+      "return": null,
+      "stored_after": {
+       "artifact_enrichment_vlm_model": "s",
+       "artifact_heading_prefix_enabled": true,
+       "auto_keywords": 0,
+       "auto_questions": 0,
+       "built_in_metadata": [],
+       "children_delimiter": "",
+       "chunk_token_num": 512,
+       "delimiter": "\n",
+       "enable_children": false,
+       "enable_metadata": false,
+       "enable_vision_rag": false,
+       "entity_types": [],
+       "graphrag": {
+        "batch_chunk_token_size": 1,
+        "build_subgraph_idle_timeout_seconds": 1,
+        "build_subgraph_min_timeout_seconds": 1,
+        "build_subgraph_timeout_per_chunk_seconds": 1,
+        "community_timeout_seconds": 1,
+        "entity_extract_context_window_tokens": 1,
+        "entity_extract_dense_source_token_budget": 1,
+        "entity_extract_description_consolidation_mode": "s",
+        "entity_extract_max_completion_tokens": 1,
+        "entity_extract_max_concurrent_requests": 1,
+        "entity_extract_max_gleanings": 1,
+        "entity_extract_max_parallel_documents": 1,
+        "entity_extract_max_prompt_tokens": 1,
+        "entity_extract_max_requests_per_minute": 1,
+        "entity_extract_pre_admission_split_mode": "s",
+        "entity_extract_prompt_profile": "s",
+        "entity_extract_request_timeout_seconds": 1,
+        "entity_extract_stream": true,
+        "entity_extract_system_prompt_prefix": "s",
+        "entity_types": [
+         "s"
+        ],
+        "lock_acquire_timeout_seconds": 1,
+        "merge_timeout_seconds": 1,
+        "method": "s",
+        "resolution_timeout_seconds": 1,
+        "retry_attempts": 1,
+        "retry_backoff_max_seconds": 0.5,
+        "retry_backoff_seconds": 0.5,
+        "use_graphrag": true
+       },
+       "html4excel": false,
+       "image_context_size": 0,
+       "image_table_context_window": 0,
+       "layout_recognize": "DeepDOC",
+       "llm_id": "s",
+       "metadata": [],
+       "mineru_formula_enable": true,
+       "mineru_lang": "English",
+       "mineru_parse_method": "auto",
+       "mineru_table_enable": true,
+       "ocr": {
+        "languages": [],
+        "mode": "auto",
+        "scan_policy": "auto"
+       },
+       "ocr_override": {
+        "languages": [],
+        "mode": "inherit",
+        "scan_policy": "auto"
+       },
+       "overlapped_percent": 1,
+       "pages": [],
+       "parent_child": {
+        "children_delimiter": "s",
+        "use_parent_child": false
+       },
+       "raptor": {
+        "clustering_method": "gmm",
+        "ext": {},
+        "max_cluster": 64,
+        "max_token": 256,
+        "prompt": "<raptor prompt text>",
+        "random_seed": 0,
+        "scope": "file",
+        "tree_builder": "raptor",
+        "use_raptor": true
+       },
+       "symbol_domain": "s",
+       "table_context_size": 0,
+       "task_page_size": 12,
+       "tenant_llm_id": 1,
+       "tenant_vision_retrieval_id": null,
+       "topn_tags": 1,
+       "vision_answer_expansion": true,
+       "vision_autocrop": true,
+       "vision_autocrop_threshold": 0.5,
+       "vision_batch_size": 8,
+       "vision_candidate_k": 1,
+       "vision_global_prefetch_k": 1,
+       "vision_iou_threshold": 0.5,
+       "vision_page_dpi": 144,
+       "vision_patch_percentile": 1,
+       "vision_pool_max_rows": 1,
+       "vision_pool_strategy": "s",
+       "vision_quantization": "s",
+       "vision_retrieval_id": "s",
+       "vision_rrf_k": 1,
+       "vision_rrf_weights": "s",
+       "vision_score_threshold": 0.5,
+       "vision_search_stages": 1,
+       "vision_sparse_mode": "off",
+       "vision_sparse_model_id": "s",
+       "vision_sparse_topk": 1,
+       "vision_token_pool": "s",
+       "vision_topk": 1,
+       "vision_use_toolkit": true,
+       "visual_graph_clusters": true,
+       "visual_graph_enabled": true
+      },
+      "template_group_changed": false
      },
      "name": "production document shape 51 (naive, 1 documents) <- UI dialog",
      "output": {
@@ -50244,6 +52068,7 @@
      }
     },
     {
+     "deviation": "RC-120",
      "input": {
       "doc": {
        "parser_id": "naive"
@@ -50421,6 +52246,118 @@
        "vision_topk": 1,
        "vision_use_toolkit": true
       }
+     },
+     "lab_output": {
+      "calls": [
+       {
+        "call": "reparse_blocked"
+       },
+       {
+        "call": "reset_document_for_reparse"
+       },
+       {
+        "call": "DocumentService.update_parser_config"
+       }
+      ],
+      "ocr_override_changed": true,
+      "return": null,
+      "stored_after": {
+       "auto_keywords": 0,
+       "auto_questions": 0,
+       "built_in_metadata": [],
+       "children_delimiter": "",
+       "chunk_token_num": 512,
+       "delimiter": "\n",
+       "enable_children": false,
+       "enable_metadata": false,
+       "enable_vision_rag": false,
+       "entity_types": [],
+       "graphrag": {
+        "batch_chunk_token_size": 1,
+        "build_subgraph_min_timeout_seconds": 1,
+        "build_subgraph_timeout_per_chunk_seconds": 1,
+        "community_timeout_seconds": 1,
+        "entity_types": [
+         "s"
+        ],
+        "lock_acquire_timeout_seconds": 1,
+        "merge_timeout_seconds": 1,
+        "method": "s",
+        "resolution_timeout_seconds": 1,
+        "retry_attempts": 1,
+        "retry_backoff_max_seconds": 0.5,
+        "retry_backoff_seconds": 0.5,
+        "use_graphrag": true
+       },
+       "html4excel": false,
+       "image_context_size": 0,
+       "image_table_context_window": 0,
+       "layout_recognize": "DeepDOC",
+       "llm_id": "s",
+       "metadata": [],
+       "mineru_formula_enable": true,
+       "mineru_lang": "English",
+       "mineru_parse_method": "auto",
+       "mineru_table_enable": true,
+       "ocr_override": {
+        "languages": [],
+        "mode": "inherit",
+        "scan_policy": "auto"
+       },
+       "overlapped_percent": 1,
+       "pages": [],
+       "parent_child": {
+        "children_delimiter": "s",
+        "use_parent_child": false
+       },
+       "raptor": {
+        "clustering_method": "gmm",
+        "clustering_threshold": 0.5,
+        "ext": {
+         "clustering_method": "s",
+         "scope": "s",
+         "tree_builder": "s"
+        },
+        "max_cluster": 64,
+        "max_token": 256,
+        "prompt": "<raptor prompt text>",
+        "random_seed": 0,
+        "scope": "file",
+        "threshold": 0.5,
+        "tree_builder": "raptor",
+        "use_raptor": true
+       },
+       "table_context_size": 0,
+       "task_page_size": 12,
+       "tenant_llm_id": 1,
+       "tenant_vision_retrieval_id": null,
+       "toc_extraction": true,
+       "topn_tags": 1,
+       "vision_answer_expansion": true,
+       "vision_autocrop": true,
+       "vision_autocrop_threshold": 0.5,
+       "vision_batch_size": 8,
+       "vision_candidate_k": 1,
+       "vision_global_prefetch_k": 1,
+       "vision_iou_threshold": 0.5,
+       "vision_page_dpi": 144,
+       "vision_patch_percentile": 1,
+       "vision_pool_max_rows": 1,
+       "vision_pool_strategy": "s",
+       "vision_quantization": "s",
+       "vision_retrieval_id": "s",
+       "vision_rrf_k": 1,
+       "vision_rrf_weights": "s",
+       "vision_score_threshold": 0.5,
+       "vision_search_stages": 1,
+       "vision_sparse_mode": "off",
+       "vision_sparse_model_id": "s",
+       "vision_sparse_topk": 1,
+       "vision_token_pool": "s",
+       "vision_topk": 1,
+       "vision_use_toolkit": true
+      },
+      "template_group_changed": false
      },
      "name": "production document shape 54 (naive, 1 documents) <- UI dialog",
      "output": {
@@ -51712,6 +53649,7 @@
      }
     },
     {
+     "deviation": "RC-120",
      "input": {
       "doc": {
        "parser_id": "naive"
@@ -51824,6 +53762,86 @@
        "vision_sparse_topk": 1,
        "vision_topk": 1
       }
+     },
+     "lab_output": {
+      "calls": [
+       {
+        "call": "reparse_blocked"
+       },
+       {
+        "call": "reset_document_for_reparse"
+       },
+       {
+        "call": "DocumentService.update_parser_config"
+       }
+      ],
+      "ocr_override_changed": true,
+      "return": null,
+      "stored_after": {
+       "auto_keywords": 0,
+       "auto_questions": 0,
+       "built_in_metadata": [],
+       "children_delimiter": "",
+       "chunk_token_num": 512,
+       "delimiter": "\n",
+       "enable_children": false,
+       "enable_metadata": false,
+       "enable_vision_rag": false,
+       "entity_types": [],
+       "graphrag": {
+        "entity_types": [
+         "s"
+        ],
+        "method": "s",
+        "use_graphrag": true
+       },
+       "html4excel": false,
+       "image_context_size": 0,
+       "image_table_context_window": 0,
+       "layout_recognize": "DeepDOC",
+       "llm_id": "s",
+       "metadata": [],
+       "mineru_formula_enable": true,
+       "mineru_lang": "English",
+       "mineru_parse_method": "auto",
+       "mineru_table_enable": true,
+       "ocr_override": {
+        "languages": [],
+        "mode": "inherit",
+        "scan_policy": "auto"
+       },
+       "overlapped_percent": 1,
+       "pages": [],
+       "raptor": {
+        "clustering_method": "gmm",
+        "ext": {},
+        "max_cluster": 64,
+        "max_token": 256,
+        "prompt": "<raptor prompt text>",
+        "random_seed": 0,
+        "scope": "file",
+        "tree_builder": "raptor",
+        "use_raptor": true
+       },
+       "table_context_size": 0,
+       "task_page_size": 12,
+       "tenant_llm_id": 1,
+       "tenant_vision_retrieval_id": 1,
+       "toc_extraction": true,
+       "topn_tags": 1,
+       "vision_answer_expansion": true,
+       "vision_batch_size": 8,
+       "vision_candidate_k": 1,
+       "vision_page_dpi": 144,
+       "vision_retrieval_id": "s",
+       "vision_rrf_k": 1,
+       "vision_rrf_weights": "s",
+       "vision_sparse_mode": "off",
+       "vision_sparse_model_id": "s",
+       "vision_sparse_topk": 1,
+       "vision_topk": 1
+      },
+      "template_group_changed": false
      },
      "name": "production document shape 60 (naive, 1 documents) <- UI dialog",
      "output": {

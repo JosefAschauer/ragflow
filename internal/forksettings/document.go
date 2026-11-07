@@ -302,7 +302,8 @@ type Reset struct {
 	PipelineID *string
 }
 
-// Step is one side effect of the PATCH path, in the fork's order.
+// Step is one side effect of the PATCH path, in the plan's order (resets
+// first, PlanDocumentPatch).
 type Step struct {
 	Kind  StepKind
 	Write ConfigWrite
@@ -318,7 +319,9 @@ type Step struct {
 // fork's PATCH (document_api.py update_document) checks reparse_blocked
 // after validation and before it writes meta_fields, the name and the
 // config, so the route plans (PlanDocumentPatch), answers Refusal, runs
-// Precheck, and only then writes meta_fields and the name and runs Execute.
+// Precheck and its own refusals, and then runs Execute, which makes every
+// write: the resets, then BeforeWrites (meta_fields and the name), then the
+// config writes (register RC-120).
 type DocumentPlan struct {
 	Refusal              *Refusal
 	OCROverrideChanged   bool
@@ -344,13 +347,16 @@ type DocumentEffects interface {
 	// TriggerEnrichmentBackfill runs EnrichmentBackfill(old, new, re-read)
 	// and queues its decision; the fork's trigger never fails the PATCH.
 	TriggerEnrichmentBackfill(old, new map[string]any)
+	// BeforeWrites makes the caller's writes that a reset would undo
+	// (meta_fields, the name): Execute calls it once, after every reset and
+	// before the first other step.
+	BeforeWrites() error
 }
 
 // Precheck answers the plan's refusal before any side effect: the
 // validation refusal, else the first reset's refusal (the fork's
 // reparse_blocked when a reparse is needed, F-SET-10). nil: the PATCH may
-// write. The route runs it before its own meta_fields and rename writes
-// (DocumentPlan).
+// write. The route runs it before its own refusals (DocumentPlan).
 func (p *DocumentPlan) Precheck(effects DocumentEffects) (*Refusal, error) {
 	if p.Refusal != nil {
 		return p.Refusal, nil
@@ -363,13 +369,28 @@ func (p *DocumentPlan) Precheck(effects DocumentEffects) (*Refusal, error) {
 	return nil, nil
 }
 
-// Execute runs the plan: Precheck, then the steps in the fork's order; a
-// reset that refuses stops the path with its refusal.
+// Execute runs the plan: Precheck, then the steps in the plan's order
+// (resets first), with BeforeWrites once after the last reset and before the
+// first other step (after the last step when every step is a reset); a reset
+// that refuses stops the path with its refusal.
 func (p *DocumentPlan) Execute(effects DocumentEffects) (*Refusal, error) {
 	if r, err := p.Precheck(effects); r != nil || err != nil {
 		return r, err
 	}
+	wrote := false
+	beforeWrites := func() error {
+		if wrote {
+			return nil
+		}
+		wrote = true
+		return effects.BeforeWrites()
+	}
 	for _, s := range p.Steps {
+		if s.Kind != StepReset {
+			if err := beforeWrites(); err != nil {
+				return nil, err
+			}
+		}
 		switch s.Kind {
 		case StepWriteConfig:
 			if err := effects.WriteParserConfig(s.Write); err != nil {
@@ -383,16 +404,20 @@ func (p *DocumentPlan) Execute(effects DocumentEffects) (*Refusal, error) {
 			}
 		}
 	}
+	if err := beforeWrites(); err != nil {
+		return nil, err
+	}
 	return nil, nil
 }
 
 // PlanDocumentPatch ports the document PATCH route's config path
-// (update_document, document_api.py) in its order: the legacy RAPTOR
-// normaliser on the body, validate_document_update_fields, the parser_config
-// block (merge with the validated ext, enrichment reset, ocr_override and
-// template-group change detection, write, enrichment trigger) and the reparse
-// block (pipeline_id, chunk method through update_chunk_method, or a
-// config-triggered reset). body is the request body as the validator answered
+// (update_document, document_api.py): the legacy RAPTOR normaliser on the
+// body, validate_document_update_fields, the parser_config block (merge with
+// the validated ext, enrichment reset, ocr_override and template-group change
+// detection, write, enrichment trigger) and the reparse block (pipeline_id,
+// chunk method through update_chunk_method, or a config-triggered reset).
+// The steps run every reset before the config writes (orderResetsFirst,
+// register RC-120; the fork writes the config first). body is the request body as the validator answered
 // it (UpdateDocumentReq accepted it); it is changed in place as the fork
 // changes `req`. stored is the row's parser_config. A failed docsNamed lookup is returned as the error. A plan without a
 // refusal carries Config, the row's parser_config after all its writes.
@@ -403,6 +428,7 @@ func PlanDocumentPatch(body map[string]any, doc DocumentRow, stored map[string]a
 		return plan, err
 	}
 	plan.dropEnrichmentTriggerOnReset()
+	plan.orderResetsFirst()
 	if plan.Config, err = plan.configAfterWrites(stored); err != nil {
 		return nil, err
 	}
@@ -433,6 +459,27 @@ func (p *DocumentPlan) dropEnrichmentTriggerOnReset() {
 		}
 	}
 	p.Steps = kept
+}
+
+// orderResetsFirst moves every reset ahead of the other steps, each group in
+// its own order (register RC-120): a reset can fail after its destructive
+// steps, and a retry plans its reset from the stored config and parser, so the
+// config a retry's planner reads is written only after every reset step
+// succeeded. A failed reset leaves the old config, and the same PATCH re-plans
+// the same reset.
+func (p *DocumentPlan) orderResetsFirst() {
+	ordered := make([]Step, 0, len(p.Steps))
+	for _, s := range p.Steps {
+		if s.Kind == StepReset {
+			ordered = append(ordered, s)
+		}
+	}
+	for _, s := range p.Steps {
+		if s.Kind != StepReset {
+			ordered = append(ordered, s)
+		}
+	}
+	p.Steps = ordered
 }
 
 // configAfterWrites folds the plan's config writes, in their order, over a

@@ -39,8 +39,8 @@ callee's signature in a harness frame, `checked`) stop generation, also when the
 
 Lab rules (F-a review findings 3, 4, 7): every case also runs under all lab rules of DEVIATIONS. A case whose result
 they change carries `lab_output` and is marked with every rule that changes it alone or whose removal changes the
-all-rules result; a case they do not change carries no mark. None is active since the r34 re-vendor (fork
-e2261192e): the fork's own code now does what each former rule did, or what the Go port follows (DEVIATIONS).
+all-rules result; a case they do not change carries no mark. The r34 re-vendor (fork e2261192e) retired every
+earlier rule; RC-120 (the document PATCH resets before it writes the config) is the one active rule (DEVIATIONS).
 
 Run: python -B harness/gen_fork_settings_golden.py > testdata/fork_settings_golden.json (host or lab runtime).
 """
@@ -78,12 +78,20 @@ PRODUCTION_ENV = {
 FORK_PARSER_IDS = ["naive", "qa", "tag", "resume", "manual", "table", "paper", "book", "laws", "presentation", "one",
                    "knowledge_graph", "email", "picture"]
 
-# The lab rules (none). Retired at the r34 re-vendor to fork e2261192e (inv-180..183), each superseded by the target:
+# The lab rules. Retired at the r34 re-vendor to fork e2261192e (inv-180..183), each superseded by the target:
 # F-SET-1 (update_chunk_method merges deep_merge(defaults, flatten(stored)): stored keys win, nested defaults added,
 # `ext` folded and removed), F-SET-10 (reparse_blocked before the first write), F-SET-11 (`audio` gets the base
 # defaults; an unknown method is ValueError), F-SET-12 (update_parser_config's remove_keys deletes the reset keys
 # from the row), F-SET-13 (only an explicitly cleared `raptor` deletes the stored one). The Go ports follow the fork.
-DEVIATIONS = {}
+# RC-120 is active until the fork's fix is re-vendored (rc120_reset_retry_design.md §4, §5.5).
+DEVIATIONS = {
+    "RC-120": {
+        "fork": "the document PATCH writes the merged parser_config before the reparse block resets the document, so a "
+                "reset that fails after the write leaves the new config and a retry plans no reset",
+        "lab": "register RC-120: every reset runs before the config write (the write follows the last "
+               "reset_document_for_reparse call); a failed reset leaves the old config and the retry re-plans it",
+    },
+}
 RULES = tuple(sorted(DEVIATIONS))
 LAB = set()  # the lab rules active in the current run
 
@@ -900,9 +908,17 @@ def call_document_patch(stored, doc, req, reset_refuses=False):
                                                                                                      row)
             returned = NS["update_document_reparse_precondition"](body, validated, row, group_changed, ocr_changed)
             if isinstance(returned, bool):
+                write_start = len(calls)
                 NS["update_document_parser_config_write"](validated, body, row, remove_keys, old, returned)
+                write_end = len(calls)
                 returned = NS["update_document_reparse_block"](body, validated, row, "<tenant>", group_changed,
                                                                ocr_changed)
+                if "RC-120" in LAB:  # lab: the config write follows the last reset (the resets' stubs leave the row)
+                    resets = [i for i in range(write_end, len(calls))
+                              if calls[i]["call"] == "reset_document_for_reparse"]
+                    if resets and write_end > write_start:
+                        last = resets[-1] + 1
+                        calls[write_start:last] = calls[write_end:last] + calls[write_start:write_end]
     return {"return": returned, "ocr_override_changed": ocr_changed, "template_group_changed": group_changed,
             "calls": calls, "stored_after": row.stored}
 

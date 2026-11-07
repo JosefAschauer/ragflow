@@ -403,6 +403,10 @@ func (r *docRecorder) WriteParserConfig(w ConfigWrite) error {
 	return nil
 }
 
+// BeforeWrites records nothing: the generator's route runs meta_fields and the
+// rename outside the recorded config path.
+func (r *docRecorder) BeforeWrites() error { return nil }
+
 func (r *docRecorder) TriggerEnrichmentBackfill(old, new map[string]any) {
 	r.calls = append(r.calls, map[string]any{"call": "DocumentService.trigger_enrichment_backfill_on_config_change"})
 	q := EnrichmentBackfill(old, new, func() (DocumentState, bool) {
