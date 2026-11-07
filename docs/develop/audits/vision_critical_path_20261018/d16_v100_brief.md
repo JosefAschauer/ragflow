@@ -50,3 +50,18 @@ state-machine hunks.
    pins, the sidecar suites, the wiring suite, help for every mode with LLD 20 checked, and the
    `rebase-invariant-verifier` subagent.
 5. The deploy after P5's parse, with backups first, the migrate, smoke and the log scan.
+
+## Working rules (operator reminder, 2026-11-07)
+
+- **Reviews:** every plan and every Claude-authored diff goes through the `codex-code-reviewer` agent. Use
+  `TIER: regular` (gpt-6.1-sol) for the plan, the docs and most hunks. Use `TIER: complex` (gpt-6-astra) only for one
+  narrow diff pass on guard, wire-contract, migration or state-machine hunks, never for prose. Two rounds at most.
+  Reviewers write their findings to a named scratchpad file. Open each brief with a hard-facts block and require an
+  "Impact checked" section. Verify every finding against the code before acting on it.
+- **CodeGraph first:** use the `codegraph` CLI (`explore/node/callers/callees/impact`) on the worktree index for
+  every symbol you change, as the first step of the plan, of each hunk and of each review. Re-sync the index after the
+  merge commit.
+- **Serena:** use `find_referencing_symbols` for callbacks and method values that CodeGraph misses.
+- **MemPalace:** `mempalace search …` for the D14/D15 decisions and invariants before re-deriving them. Verify
+  anything correctness-sensitive against Git or the source.
+- After the merge, run the `rebase-invariant-verifier` subagent.
