@@ -2547,6 +2547,23 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - **Production status:** open; confirmed by the prod session by code reading at `dc0f8ec53` (read `:1621`, write
     `:1669`, dispatch `:1680-1681`, `apply_kb` write-back `:1679`; the PATCH-side `run=UNSTART` at
     `document_api_service.py:172`). Not covered by the RC-120 OK; the fix waits for its own design.
+- **RC-123 (lab RC-120 astra pass, 2026-11-07; fork and lab; pre-existing):** a document PATCH without a reset takes no
+  run lease, so it races a concurrent resetting PATCH or a running parse.
+  - (a) VERIFIED in the lab: PATCH B carries only meta_fields, so it has no reset and no lease
+    (`internal/service/document/fork_document_update.go:148-156`). If B's metadata write lands before PATCH A's reset
+    purge, A's purge (`internal/ingestion/forkrun/purge.go:484`, `DeleteMetadata`) deletes it after B has already
+    returned success. This is the RC-121 class across two requests.
+  - (b) SUSPECTED: a rename without a reset holds no lease (`document_dataset_update.go:891/916`), so a running parse
+    can read the old name. The Python fork is the same.
+  - (c) SUSPECTED: the reset decision uses the planning snapshot (`forksettings/document.go:547`,
+    `parser_config.go:390`). A no-reset PATCH B can write its OCR override after A's reset was admitted and the parse
+    read A's value.
+  - Prod: the same request shapes exist in `document_api.py` (no lease concept; RC-122's unlocked reads apply), not
+    confirmed.
+  - **Solution direction:** every document PATCH that writes meta_fields, name or parser config takes the document's
+    run lease (lab), or a row lock that the reset and the parse start also take (prod). Pin: concurrent meta-only and
+    resetting PATCHes keep both effects.
+  - **Production status:** open (lab finding; prod not yet checked).
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
