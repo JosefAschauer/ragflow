@@ -78,10 +78,26 @@ also covers step 5's calls and tokens and the deletion of the `vgflag01` tokens)
   code 0. 45 new tasks: 2 RUNNING, 43 SCHEDULED. The calls took 0-1 s, because these documents' old index had been
   purged at their first admission. The 6 COMPLETED documents stay; the 4 over `maxSource` stay out.
 
+## Stop for the D16 deploy (2026-11-08 08:41 UTC)
+
+- From 22:14 to 08:38: 4 documents completed (`0870d1fe` 01:05, `16c0ee6c` 01:13, `20fd2866` 06:16, `5f6a4a59`
+  06:24), 0 FAILED, `pids.events` 0 throughout. Both thread-start failures re-parsed clean under `pids_limit: 4096`.
+  The pace (about 4 documents in 10 h) projects about 100 h for the remaining 41 documents.
+- Operator decision (2026-11-08): deploy D16 (upstream v1.0.0, `handover_r73_d16_deploy.md`) now and resume the parse
+  after it, rather than wait for the parse to drain.
+- `d16_stop/`: `pre_stop_status.tsv` (4 COMPLETED, 2 RUNNING, 39 SCHEDULED), `active_ids.txt` (41), and
+  `stop_response.json` (`success_count` 41, 08:41:07). At 08:41:12: 4 COMPLETED, 41 STOPPED. The last sidecar exited at
+  08:42:15. The two RUNNING documents (`1ea7cf83`, `967f553e`) restart from range 0 on re-admission.
+- Enrichment of the completed documents is refused by `MaxObjects` 2048 for `0870d1fe` (19,162 objects),
+  `16c0ee6c` (14,925) and `20fd2866` (8,410), in addition to `f177f224` and `1d68adfb`. Most TCM documents will exceed
+  this bound, so it gates A3, not just two documents.
+
 ## Next
 
-- The re-parse runs (about 30-35 h at 2 workers). The watcher stops on the first FAILED document, which then gets a
-  per-document fix (OCR language, after P1).
+- After the D16 deploy: re-admit the 41 documents in `d16_stop/active_ids.txt` (`run: 1, delete: true`) and restart the
+  watcher with its window set to the re-admission time. The watcher stops on the first FAILED document, which then
+  gets a per-document fix (OCR language, after P1).
+- Before A3: enumerate, review and fix the `maxSource` 128 MiB and `MaxObjects` 2048 bounds, then re-run enrichment.
 - Then A3: the dry run, the capped-row listing, the P4 cloud setup with the raised cap (the operator's go is
   given), the revert checklist, smoke, and the first gold-set comparison against `pre_r2`.
 - Then the sweep on, the one TCM build, and the second comparison (P5's result).
