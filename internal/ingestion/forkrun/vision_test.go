@@ -613,8 +613,8 @@ func leaseSidecar(t *testing.T, reg *memLocks, qdrantURL string, command string,
 		Command: visioncanonical.Command{Executable: command, Args: []string{"-test.run=^TestForkIndexHelperProcess$"}, Env: []string{indexHelperEnv}},
 		Limits:  Limits{Index: testIndexLimits()}, QdrantURL: qdrantURL, HTTPClient: http.DefaultClient,
 		State: noState{}, Tasks: noTasks{}, RemoveObj: func(context.Context, string, string) error { return nil },
-		CollectionLock: func(collection string) Lock { return reg.lock("forkindex_"+collection, time.Second) },
-		VisionLock:     func() Lock { return reg.lock(VisionRuntimeLease, visionWait) },
+		CollectionLock: func(key string, _ time.Duration) Lock { return reg.lock(key, time.Second) },
+		VisionLock:     func(key string, _ time.Duration) Lock { return reg.lock(key, visionWait) },
 		LockTTL:        150 * time.Millisecond, LockRenewEvery: 50 * time.Millisecond, StopTimeout: 5 * time.Second,
 	}
 }
@@ -667,7 +667,7 @@ func TestLostVisionLeaseStopsTheRange(t *testing.T) {
 	vision := &flakyLock{}
 	vision.renew.Store(true)
 	sidecar := leaseSidecar(t, reg, server.URL, executable, time.Second)
-	sidecar.VisionLock = func() Lock { return &loggedLock{flakyLock: vision, reg: reg, name: VisionRuntimeLease} }
+	sidecar.VisionLock = func(key string, _ time.Duration) Lock { return &loggedLock{flakyLock: vision, reg: reg, name: key} }
 	go func() {
 		select {
 		case <-q.upserted:

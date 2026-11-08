@@ -447,13 +447,20 @@ func newVGEnvPurged(t *testing.T, purged bool) *vgEnv {
 		Command: visioncanonical.Command{Executable: executable, Args: []string{"-test.run=^TestForkVGHelperProcess$"}},
 		Limits:  Limits{VisualGraph: testIndexLimits()}, QdrantURL: upstream.URL, HTTPClient: upstream.Client(),
 		State: noState{}, Tasks: noTasks{}, RemoveObj: func(context.Context, string, string) error { return nil },
-		CollectionLock: func(collection string) Lock {
-			if collection != "ragflow_t1" {
-				t.Errorf("collection lock of %q", collection)
+		// Slot 0 is the contended lock; the intent and the other slots are
+		// free.
+		CollectionLock: func(key string, _ time.Duration) Lock {
+			if key == "forkindex_ragflow_t1" {
+				return e.lock
 			}
-			return e.lock
+			if !strings.HasPrefix(key, "forkindex_ragflow_t1#") {
+				t.Errorf("collection lock key %q", key)
+			}
+			free := &flakyLock{}
+			free.renew.Store(true)
+			return free
 		},
-		VisionLock: func() Lock {
+		VisionLock: func(string, time.Duration) Lock {
 			t.Error("a visual-graph build took the vision runtime lease")
 			return e.lock
 		},

@@ -170,7 +170,7 @@ func TestIndexCompensatesAMessageBearingFailure(t *testing.T) {
 					Env: []string{"FORKRUN_INDEX_HELPER=" + mode}},
 				Limits: Limits{Index: testIndexLimits()}, QdrantURL: upstream.URL, HTTPClient: upstream.Client(),
 				State: noState{}, Tasks: noTasks{}, RemoveObj: func(context.Context, string, string) error { return nil },
-				CollectionLock: func(string) Lock { return lock },
+				CollectionLock: func(string, time.Duration) Lock { return lock },
 				LockTTL:        time.Minute, LockRenewEvery: 20 * time.Second, StopTimeout: 5 * time.Second,
 			}
 			row, _ := json.Marshal(map[string]any{"id": "89ec5e71634ee480"})

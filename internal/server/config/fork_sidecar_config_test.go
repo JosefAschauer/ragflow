@@ -398,3 +398,31 @@ func TestForkSidecarEnrichmentVLMCallCap(t *testing.T) {
 		}
 	}
 }
+
+// fork_sidecar.index_slots and vision_slots default to 1 (one index call per
+// tenant collection, one vision range lab-wide) and fail start-up below 1 or
+// on a non-integer value.
+func TestForkSidecarSlots(t *testing.T) {
+	for _, block := range []map[string]any{nil, {"python": "/p", "dir": "/d"}} {
+		raw := map[string]any{}
+		if block != nil {
+			raw["fork_sidecar"] = block
+		}
+		if got := parseForkSidecar(t, raw); got.IndexSlots != 1 || got.VisionSlots != 1 {
+			t.Fatalf("default slots = %d, %d; want 1, 1", got.IndexSlots, got.VisionSlots)
+		}
+	}
+	got := parseForkSidecar(t, map[string]any{"fork_sidecar": map[string]any{"python": "/p", "dir": "/d", "index_slots": 3, "vision_slots": 2}})
+	if got.IndexSlots != 3 || got.VisionSlots != 2 {
+		t.Fatalf("slots = %d, %d; want 3, 2", got.IndexSlots, got.VisionSlots)
+	}
+	for _, key := range []string{"index_slots", "vision_slots"} {
+		for _, bad := range []any{0, -1, "3", 2.5} {
+			v := viper.New()
+			v.Set("fork_sidecar", map[string]any{"python": "/p", "dir": "/d", key: bad})
+			if err := (&Config{}).parseForkSidecarConfig(v); err == nil {
+				t.Fatalf("%s %v accepted", key, bad)
+			}
+		}
+	}
+}

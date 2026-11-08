@@ -83,7 +83,7 @@ func TestIntegrationForkVisionStoreStepsOnQdrant(t *testing.T) {
 	})
 	forkVisionStoreOf = func(engine.DocEngine) forkVisionStore { return client }
 	fakes := &visionFakes{}
-	forkSettingsLock = func(string) forkrun.Lock { return fakeSettingsLock{f: fakes} }
+	forkSettingsLock = func(string) forkrun.SlotLock { return fakeSettingsSlots(fakes) }
 	forkVisionModelID = func(context.Context, string, string) (string, error) { return "tm-1", nil }
 
 	updateErr := func(chunks int64, config string, record map[string]string, body string) error {

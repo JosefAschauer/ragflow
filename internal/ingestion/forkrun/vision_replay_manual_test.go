@@ -388,11 +388,11 @@ func TestManualReplayTheOracleRange(t *testing.T) {
 		Limits:  forkrun.ProcessLimits(), QdrantURL: cfg.GetQdrantConfig().Endpoint(), HTTPClient: &http.Client{Timeout: 120 * time.Second},
 		State: forkindex.SQLStateStore{DB: dao.DB, DAO: dao.NewSystemSettingsDAO()}, Tasks: forkindex.SQLTaskCheckpoint{DB: dao.DB, DAO: dao.NewTaskDAO()},
 		RemoveObj: func(ctx context.Context, bucket, key string) error { return objects.Remove(ctx, bucket, key) },
-		CollectionLock: func(collection string) forkrun.Lock {
-			return kvrocks.Get().NewLock("forkindex_"+collection, "", 5*time.Minute, forkrun.IndexBudget)
+		CollectionLock: func(key string, wait time.Duration) forkrun.Lock {
+			return kvrocks.Get().NewLock(key, "", 5*time.Minute, wait)
 		},
-		VisionLock: func() forkrun.Lock {
-			return kvrocks.Get().NewLock(forkrun.VisionRuntimeLease, "", 5*time.Minute, forkrun.VisionWait)
+		VisionLock: func(key string, wait time.Duration) forkrun.Lock {
+			return kvrocks.Get().NewLock(key, "", 5*time.Minute, wait)
 		},
 		LockTTL: 5 * time.Minute, LockRenewEvery: time.Minute, StopTimeout: 150 * time.Second,
 	}

@@ -60,6 +60,10 @@ func newForkRunner() (*forkrun.Runner, error) {
 	if sidecar.ChatModel != config.ForkChatModelStub && sidecar.ChatModel != config.ForkChatModelCloud {
 		return nil, fmt.Errorf("fork profile: fork_sidecar.chat_model %q is neither stub nor cloud", sidecar.ChatModel)
 	}
+	if sidecar.IndexSlots > forkrun.MaxSlots || sidecar.VisionSlots > forkrun.MaxSlots {
+		return nil, fmt.Errorf("fork profile: fork_sidecar.index_slots %d and vision_slots %d must not exceed %d",
+			sidecar.IndexSlots, sidecar.VisionSlots, forkrun.MaxSlots)
+	}
 	manifest, err := os.ReadFile(filepath.Join(sidecar.Dir, "manifest.json"))
 	if err != nil {
 		return nil, fmt.Errorf("fork profile: read sidecar manifest: %w", err)
@@ -95,14 +99,15 @@ func newForkRunner() (*forkrun.Runner, error) {
 		RemoveObj: func(ctx context.Context, bucket, key string) error {
 			return objects.Remove(ctx, bucket, key)
 		},
-		CollectionLock: func(collection string) forkrun.Lock {
-			// Contention waits up to a whole index call instead of failing the
-			// document (the lock covers the call; D5 narrows it to schema steps).
-			return kvrocks.Get().NewLock(forkrun.IndexLockKey(collection), "", 5*time.Minute, forkrun.IndexBudget)
+		// One key of the tenant lock or the vision lease each; the slotted lock
+		// bounds the wait (rebase invariant L26).
+		CollectionLock: func(key string, wait time.Duration) forkrun.Lock {
+			return kvrocks.Get().NewLock(key, "", 5*time.Minute, wait)
 		},
-		VisionLock: func() forkrun.Lock {
-			return kvrocks.Get().NewLock(forkrun.VisionRuntimeLease, "", 5*time.Minute, forkrun.VisionWait)
+		VisionLock: func(key string, wait time.Duration) forkrun.Lock {
+			return kvrocks.Get().NewLock(key, "", 5*time.Minute, wait)
 		},
+		IndexSlots: sidecar.IndexSlots, VisionSlots: sidecar.VisionSlots,
 		LockTTL: 5 * time.Minute, LockRenewEvery: time.Minute, StopTimeout: 150 * time.Second,
 	}
 	return &forkrun.Runner{

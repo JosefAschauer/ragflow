@@ -29,18 +29,24 @@ type fakeQdrant struct {
 	requests []recordedRequest
 	// status, when set, answers every request with it.
 	status int
+	// info, when set, answers GET /collections/<name> (the collection info).
+	info string
 }
 
 func (f *fakeQdrant) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(r.Body)
 	f.mu.Lock()
 	f.requests = append(f.requests, recordedRequest{r.Method, r.URL.Path, r.URL.RawQuery, string(body)})
-	status := f.status
+	status, info := f.status, f.info
 	f.mu.Unlock()
 	w.Header().Set("Content-Type", "application/json")
 	if status != 0 {
 		w.WriteHeader(status)
 		_, _ = w.Write([]byte(`{"status":{"error":"rejected"}}`))
+		return
+	}
+	if info != "" && r.Method == http.MethodGet && strings.Count(r.URL.Path, "/") == 2 {
+		_, _ = w.Write([]byte(info))
 		return
 	}
 	_, _ = w.Write([]byte(`{"result":{"status":"ok"},"status":"ok"}`))

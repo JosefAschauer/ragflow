@@ -128,7 +128,7 @@ func runIndexUntilCancelled(t *testing.T, ctx context.Context, lock *flakyLock, 
 		State:      noState{},
 		Tasks:      noTasks{},
 		RemoveObj:  func(context.Context, string, string) error { return nil },
-		CollectionLock: func(string) Lock {
+		CollectionLock: func(string, time.Duration) Lock {
 			return lock
 		},
 		LockTTL:        150 * time.Millisecond,
@@ -223,7 +223,7 @@ func TestIndexNamesTheGatewayRefusal(t *testing.T) {
 			Env: []string{"FORKRUN_INDEX_HELPER=refuse"}},
 		Limits: Limits{Index: testIndexLimits()}, QdrantURL: upstream.URL, HTTPClient: upstream.Client(),
 		State: noState{}, Tasks: noTasks{}, RemoveObj: func(context.Context, string, string) error { return nil },
-		CollectionLock: func(string) Lock { return lock },
+		CollectionLock: func(string, time.Duration) Lock { return lock },
 		LockTTL:        time.Minute, LockRenewEvery: 20 * time.Second, StopTimeout: 5 * time.Second,
 	}
 	row, _ := json.Marshal(map[string]any{"id": "89ec5e71634ee480"})
@@ -253,8 +253,8 @@ func earlyCheckSidecar(t *testing.T, qdrantURL string, reg *memLocks) *ProcessSi
 	t.Helper()
 	return &ProcessSidecar{QdrantURL: qdrantURL, HTTPClient: http.DefaultClient, Command: visioncanonical.Command{Executable: "/nonexistent/sidecar"},
 		Limits: Limits{Index: testIndexLimits()}, State: noState{}, Tasks: noTasks{}, RemoveObj: func(context.Context, string, string) error { return nil },
-		VisionLock:     func() Lock { return reg.lock(VisionRuntimeLease, time.Second) },
-		CollectionLock: func(collection string) Lock { return reg.lock("forkindex_"+collection, time.Second) },
+		VisionLock:     func(key string, _ time.Duration) Lock { return reg.lock(key, time.Second) },
+		CollectionLock: func(key string, _ time.Duration) Lock { return reg.lock(key, time.Second) },
 		LockTTL:        time.Minute, LockRenewEvery: 20 * time.Second, StopTimeout: time.Second}
 }
 
@@ -551,7 +551,7 @@ func TestIndexReturnsTheGatewayCacheRefusals(t *testing.T) {
 			Env: []string{"FORKRUN_INDEX_CACHE_HELPER=1"}},
 		Limits: Limits{Index: testIndexLimits()}, QdrantURL: upstream.URL, HTTPClient: upstream.Client(), State: noState{}, Tasks: noTasks{},
 		RemoveObj:      func(context.Context, string, string) error { return nil },
-		CollectionLock: func(string) Lock { return &flakyLock{} },
+		CollectionLock: func(string, time.Duration) Lock { return &flakyLock{} },
 		LockTTL:        time.Second, LockRenewEvery: 100 * time.Millisecond, StopTimeout: 5 * time.Second,
 	}
 	cache := newMemLLMCache()
@@ -670,7 +670,7 @@ func TestIndexChecksTheResultsTOCAgainstTheAdmittedPoint(t *testing.T) {
 					Env: []string{"FORKRUN_INDEX_TOC_HELPER=" + modes[name]}},
 				Limits: Limits{Index: testIndexLimits()}, QdrantURL: upstream.URL, HTTPClient: upstream.Client(), State: noState{}, Tasks: noTasks{},
 				RemoveObj:      func(context.Context, string, string) error { return nil },
-				CollectionLock: func(string) Lock { return &flakyLock{} },
+				CollectionLock: func(string, time.Duration) Lock { return &flakyLock{} },
 				LockTTL:        time.Second, LockRenewEvery: 100 * time.Millisecond, StopTimeout: 5 * time.Second,
 			}
 			cache := newMemLLMCache()

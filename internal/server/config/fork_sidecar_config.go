@@ -31,6 +31,13 @@ type ForkSidecarConfig struct {
 	// a document with a lane model and an unsettled candidate ends "lane:
 	// capped" until the operator raises it). It is read at start-up.
 	EnrichmentVLMCallCap int `mapstructure:"enrichment_vlm_call_cap"`
+	// IndexSlots is how many index calls of one tenant collection run at once
+	// (fork_sidecar.index_slots, default 1); VisionSlots is how many ranges
+	// with vision run at once lab-wide (fork_sidecar.vision_slots, default 1).
+	// The ingestor bounds both by the slotted lock's slot count (rebase
+	// invariant L26).
+	IndexSlots  int `mapstructure:"index_slots"`
+	VisionSlots int `mapstructure:"vision_slots"`
 	// Query serves the fork's POST /api/v1/retrieval (Gate Q1) when Workers > 0.
 	Query ForkQueryConfig
 	// Admit runs the fork's admission verdict (fork-admit.v1) for a
@@ -248,7 +255,8 @@ const (
 func (f ForkSidecarConfig) Enabled() bool { return f.Python != "" && f.Dir != "" }
 
 func (c *Config) parseForkSidecarConfig(v *viper.Viper) error {
-	c.forkSidecar = ForkSidecarConfig{ChatModel: ForkChatModelStub, QdrantTextSparse: defaultForkQdrantTextSparse}
+	c.forkSidecar = ForkSidecarConfig{ChatModel: ForkChatModelStub, QdrantTextSparse: defaultForkQdrantTextSparse, IndexSlots: 1,
+		VisionSlots: 1}
 	if !v.IsSet("fork_sidecar") {
 		return nil
 	}
@@ -270,6 +278,18 @@ func (c *Config) parseForkSidecarConfig(v *viper.Viper) error {
 			return fmt.Errorf("fork_sidecar.enrichment_vlm_call_cap: %w", err)
 		}
 		c.forkSidecar.EnrichmentVLMCallCap = capValue
+	}
+	for _, slots := range []struct {
+		key    string
+		target *int
+	}{{"index_slots", &c.forkSidecar.IndexSlots}, {"vision_slots", &c.forkSidecar.VisionSlots}} {
+		if sub.IsSet(slots.key) {
+			n, err := configInt(sub.Get(slots.key), 1)
+			if err != nil {
+				return fmt.Errorf("fork_sidecar.%s: %w", slots.key, err)
+			}
+			*slots.target = n
+		}
 	}
 	c.forkSidecar.SymbolMapDirs = sub.GetStringSlice("symbol_map_dirs")
 	for _, dir := range c.forkSidecar.SymbolMapDirs {
