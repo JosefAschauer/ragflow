@@ -92,11 +92,18 @@ also covers step 5's calls and tokens and the deletion of the `vgflag01` tokens)
   `16c0ee6c` (14,925) and `20fd2866` (8,410), in addition to `f177f224` and `1d68adfb`. Most TCM documents will exceed
   this bound, so it gates A3, not just two documents.
 
+## Re-admission after the D16 deploy (2026-11-08 08:56-08:57 UTC)
+
+- D16 is deployed (binary `bcd086eb`, marker `v1.0.0.1`, ledger checkpoint "D16"; smoke and the 10-min log scan are
+  clean). The ingestor runs with `pids.max` 4096.
+- `d16_stop/readmit/` (`run: 1, delete: true`): one document first (08:56:58, code 0, new task RUNNING), then 40 in
+  batches `b00..b04`, all code 0. 41 new tasks: 2 RUNNING, 39 SCHEDULED. For status queries, the run window now starts
+  at `create_date >= '2026-11-08 08:56'`.
+
 ## Next
 
-- After the D16 deploy: re-admit the 41 documents in `d16_stop/active_ids.txt` (`run: 1, delete: true`) and restart the
-  watcher with its window set to the re-admission time. The watcher stops on the first FAILED document, which then
-  gets a per-document fix (OCR language, after P1).
+- The re-parse runs on v1.0.0. The watcher stops on the first FAILED document, which then gets a per-document fix (OCR
+  language, after P1).
 - Before A3: enumerate, review and fix the `maxSource` 128 MiB and `MaxObjects` 2048 bounds, then re-run enrichment.
 - Then A3: the dry run, the capped-row listing, the P4 cloud setup with the raised cap (the operator's go is
   given), the revert checklist, smoke, and the first gold-set comparison against `pre_r2`.
