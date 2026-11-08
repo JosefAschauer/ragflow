@@ -2639,6 +2639,18 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     does), in the fork route and in the lab's `UpdateForkDataset`. Pin: rename, upload, delete leaves no
     `.knowledgebase` folder of the dataset.
   - **Production status:** open. Lab: open (D16 follow-up, not part of the merge).
+- **RC-127 (ragflow_p1 slice S-B B2b-1 design review, Codex sol F2, 2026-11-08; fork; pre-existing; code reading):** the
+  Stage-2 merge splits evidence at an `[Evidence N, …]` literal anywhere in a block body. `_merge_grounded_parts`
+  (`api/db/services/vision_pipeline.py`, through `_collect_indexed_blocks` since B2b-1) slices each grounded part at
+  every match of `_INDEXED_EVIDENCE_HEADER_RE` (`\[Evidence\s+(\d+),\s*([^\]]+)\]`, not line-anchored). A stored chunk
+  text that contains such a literal (for example a document that quotes this format) reaches the merge through the
+  retrieved-text fallback (`_fallback_evidence_blocks`, `dialog_service.py` `_ground_one_batch`); its tail is then
+  filed under the quoted index, which is another chunk or none, and the answer cites it there.
+  - Effect: rare (needs the literal in stored text); misattributed or orphaned evidence text, no crash.
+  - Fix direction: split only at headers the pipeline wrote (line-start anchoring where every writer puts headers on
+    their own line, or carry the blocks keyed instead of re-parsing a string). The fork's new fallback per position
+    run (`fallback_run_blocks`, B2b-1) is keyed and never re-parsed; the old path is unchanged.
+  - **Production status:** open. Lab: check its Go merge for the same unanchored split.
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
