@@ -236,10 +236,6 @@ func (p *ProcessSidecar) Enrich(ctx context.Context, request visioncanonical.Enr
 	if (attempt.VLM != nil) != (request.VLMModelConfig != nil) {
 		return nil, errors.New("enrich: the request and the attempt disagree on the VLM model")
 	}
-	if len(request.ObjectKeys) > p.Limits.Enrich.MaxObjects {
-		return nil, fmt.Errorf("enrich: the document has %d inventoried objects, over the sidecar request's bound of %d",
-			len(request.ObjectKeys), p.Limits.Enrich.MaxObjects)
-	}
 	client, err := qdrant.NewClient(p.QdrantURL, p.HTTPClient)
 	if err != nil {
 		return nil, err

@@ -154,7 +154,7 @@ func CallEnrich(ctx context.Context, command Command, request EnrichRequest, lim
 func validEnrichRequest(r EnrichRequest, l Limits) bool {
 	if r.Schema != EnrichSchema || r.Profile != Profile || !identifier(r.RequestID, l) || !validScope(r.Scope, l) ||
 		r.Collection != "ragflow_"+r.Scope.TenantID || r.ParseGeneration != r.Scope.Generation || len(r.Task) == 0 ||
-		r.ObjectKeys == nil || len(r.ObjectKeys) > l.MaxObjects || r.VLMCallCap < 0 ||
+		r.ObjectKeys == nil || r.VLMCallCap < 0 ||
 		r.EmbeddingBatchSize < 1 || r.EmbeddingBatchSize > 1024 || r.DocBulkSize < 1 || r.DocBulkSize > 1024 {
 		return false
 	}

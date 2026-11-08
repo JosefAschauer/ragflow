@@ -10,7 +10,7 @@ from types import SimpleNamespace
 from urllib.parse import quote, urlsplit
 
 import canonical_index as ci
-from canonical import (MAX_INPUT, MAX_OBJECT_BYTES, MAX_OBJECTS, MAX_OUTPUT, BoundaryError, SideEffectDenied,
+from canonical import (MAX_INPUT, MAX_OBJECT_BYTES, MAX_OUTPUT, BoundaryError, SideEffectDenied,
                        _constant, _pairs, fields, finite_tree, identifier)
 
 SCHEMA = "fork-enrich.v1"
@@ -86,7 +86,7 @@ def _read_vlm_config(request):
 def _read_object_keys(request):
     scope = request["scope"]
     keys = request["object_keys"]
-    if not isinstance(keys, list) or len(keys) > MAX_OBJECTS:
+    if not isinstance(keys, list):
         raise BoundaryError("object_keys")
     seen = set()
     for pair in keys:

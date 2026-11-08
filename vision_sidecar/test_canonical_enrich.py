@@ -128,6 +128,14 @@ class RequestTests(unittest.TestCase):
             parsed = ce.read_enrich_request(encode(req))
             self.assertEqual(parsed["scope"]["doc_id"], "doc")
 
+    def test_object_keys_have_no_count_bound(self):
+        # The allow-list is the document's whole inventory (TCM documents hold up to about 19k objects); the request's
+        # byte bound (input_limit) is its only size bound, as in parse and index mode's per-range count bound it is not.
+        req = enrich_request()
+        req["object_keys"] = req["object_keys"] + [["kb", "extra-%d" % i] for i in range(c.MAX_OBJECTS + 1)]
+        parsed = ce.read_enrich_request(encode(req))
+        self.assertEqual(len(parsed["object_keys"]), len(req["object_keys"]))
+
     def test_rejections_by_name(self):
         def mutations():
             return {

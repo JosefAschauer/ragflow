@@ -337,8 +337,8 @@ Go gateway's `Enrichment` attempt, which admits exactly the fork's enrichment wr
   `generation` equal to the scope's when present), `collection` (`ragflow_<tenant_id>`), `model_config` (the embedding
   slot, index mode's shape), `gateway_url`, `settings` (Gate SV-c, the same validator), `embedding_batch_size`,
   `doc_bulk_size`.
-- `object_keys`: the document's `fork_object_inventory` pairs `[kb_id, key]` (identifiers, unique, at most
-  `MAX_OBJECTS`): the member crops the lane and the display panel read, and the set `EnrichStorage` admits. It stays
+- `object_keys`: the document's `fork_object_inventory` pairs `[kb_id, key]` (identifiers, unique; no count bound,
+  the request's byte bound `MAX_INPUT` bounds the list, since a document's inventory is the sum of its ranges'): the member crops the lane and the display panel read, and the set `EnrichStorage` admits. It stays
   because `install_adapters` is called unchanged and index `Storage.__init__` reads it.
 - `vision_model_config`: `null`, or index mode's credential-free vision config. Present exactly when the handler's
   branch runs the vision writer (`is_vision_enabled_for_doc` on the raw document and dataset configs,
