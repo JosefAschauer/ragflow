@@ -52,6 +52,8 @@ class VendorTests(unittest.TestCase):
         "rag/utils/base64_image.py": ("edd88b0fe0bd5333c5c80e1a06db395499274b5e012f5eac445b121fd52ba3be", ["RC-49"]),
         "test/unit_test/deepdoc/test_epub_images.py": (
             "9b3bf5de31bb3a9b5d7248fa32432627fa6d66f965e0ef71aa1a751d942f7319", ["RC-49"]),
+        "test/unit_test/deepdoc/vision/test_ocr_provider_selection.py": (
+            "f0fa799ecdbe94e650c28d51a71660900f0e6f30682d8b53d2ae0cebc8bc4f44", ["RC-124"]),
         "test/unit_test/rag/svr/test_task_executor.py": (
             "506af612ced2841ec9188e7fd5b73b4302cb1a6aeadf8adeb532e4a7bb4d3709", ["RC-49"]),
         "test/unit_test/rag/utils/test_base64_image.py": (

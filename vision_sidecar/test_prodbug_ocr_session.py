@@ -2,15 +2,18 @@
 
 `deepdoc/vision/ocr.py load_model` builds the options (thread counts from OCR_INTRA_OP_NUM_THREADS /
 OCR_INTER_OP_NUM_THREADS, no CPU memory arena, sequential execution) and passes them as `sess_options`; the fork passed
-them as `options`, which onnxruntime drops into **kwargs. Both branches are pinned: the CPU branch on the real session
-(the lab's onnxruntime has no CUDA provider), the CUDA branch on the recorded constructor call. Lab runtime only (the
-vendored fork and the lab's OCR models)."""
+them as `options`, which onnxruntime drops into **kwargs. With the arena really off, the CPU branch's run options carry
+no "cpu" arena-shrink entry, which would fail every run. Both branches are pinned: the CPU branch on real sessions that
+run inference with the returned run options (the lab's onnxruntime has no CUDA provider), the CUDA branch on the
+recorded constructor call. Lab runtime only (the vendored fork and the lab's OCR and layout models)."""
 import os
 from pathlib import Path
 import sys
 import types
 import unittest
 from unittest import mock
+
+import numpy as np
 
 HERE = Path(__file__).resolve().parent
 LAB_RUNTIME = Path(sys.prefix).resolve() == Path("/lab-python") and Path("/lab-assets").is_dir()
@@ -43,11 +46,17 @@ class OcrSessionOptionsTests(unittest.TestCase):
         self.assertFalse(options.enable_cpu_mem_arena)
         self.assertEqual(options.execution_mode, ocr().ort.ExecutionMode.ORT_SEQUENTIAL)
 
-    def test_the_cpu_session_runs_with_the_configured_options(self):
-        with mock.patch.dict(os.environ, THREADS):
-            session, _ = ocr().load_model(MODELS, "det")
-        self.assertEqual(session.get_providers(), ["CPUExecutionProvider"])
-        self.assert_configured(session.get_session_options())
+    def test_the_cpu_sessions_run_with_the_configured_options(self):
+        for name in ("det", "layout"):
+            with self.subTest(model=name):
+                with mock.patch.dict(os.environ, THREADS):
+                    session, run_options = ocr().load_model(MODELS, name)
+                self.assertEqual(session.get_providers(), ["CPUExecutionProvider"])
+                self.assert_configured(session.get_session_options())
+                feed = session.get_inputs()[0]
+                shape = [1, 3] + [d if isinstance(d, int) else 32 for d in feed.shape[2:]]
+                outputs = session.run(None, {feed.name: np.zeros(shape, np.float32)}, run_options)
+                self.assertTrue(outputs)
 
     def test_the_cuda_session_is_built_with_the_configured_options(self):
         module = ocr()
