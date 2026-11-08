@@ -2625,6 +2625,20 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     route builds on the bounded path. If one still does, the fix is to stop only when no chunk has pages left.
   - **Production status:** open (B2a/B2b not deployed). Lab: its Go path ports the invariant 231 builder; check it
     there.
+- **RC-126 (lab D16 v1.0.0 merge, silent-blend hunt S1, 2026-11-07; fork; pre-existing; code reading on both sides):**
+  a dataset rename leaves the dataset's file-manager folder `.knowledgebase/<old name>` behind. The fork's
+  `update_dataset` (`api/apps/services/dataset_api_service.py:684ff`) writes the new name through
+  `KnowledgebaseService.update_by_id` and never touches the folder. The next upload looks the folder up by the current
+  name (`document_api.py:682-683,741-744`, `FileService.new_a_file_from_kb`) and creates a second folder; the dataset
+  delete removes only the folder named like the dataset now (`dataset_api_service.py:563`), so the old one and its
+  file links stay orphaned in the file manager.
+  - Lab: upstream v1.0.0 renames the folder in its own dataset update (`internal/service/dataset/update.go`), but on the
+    qdrant engine every dataset update goes to `UpdateForkDataset` (`internal/handler/dataset.go`), which has no rename,
+    so the lab has the fork's behaviour.
+  - **Fix:** rename the dataset's `.knowledgebase` folder in the same transaction as the name write (as upstream Go
+    does), in the fork route and in the lab's `UpdateForkDataset`. Pin: rename, upload, delete leaves no
+    `.knowledgebase` folder of the dataset.
+  - **Production status:** open. Lab: open (D16 follow-up, not part of the merge).
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
