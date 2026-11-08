@@ -11,6 +11,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"log"
@@ -19,7 +20,6 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -28,6 +28,7 @@ import (
 	"ragflow/internal/engine/kvrocks"
 	"ragflow/internal/entity"
 	"ragflow/internal/ingestion/forkindex"
+	"ragflow/internal/ingestion/forkrun"
 
 	"gorm.io/driver/mysql"
 	"gorm.io/gorm"
@@ -94,12 +95,12 @@ func main() {
 	}
 	// One attempt per collection at a time (plan G1): the fork's create and
 	// readiness steps act on the shared tenant collection.
-	lock, err := lockCollection(cfg)
+	held, release, err := lockCollection(cfg)
 	if err != nil {
 		log.Fatal(err)
 	}
 	if err := requireFreshDocument(cfg, db); err != nil {
-		lock.release()
+		release()
 		log.Fatal(err)
 	}
 	if cfg.JournalDir != "" {
@@ -126,7 +127,7 @@ func main() {
 	select {
 	case sig := <-signals:
 		compensate = sig == syscall.SIGUSR2
-	case <-lock.lost:
+	case <-held.Done():
 		log.Print("collection lock lost; stopping and compensating the attempt")
 		compensate = true
 	}
@@ -137,7 +138,7 @@ func main() {
 	_ = server.Shutdown(stopCtx)
 	cancelStop()
 	if stopErr != nil {
-		lock.release()
+		release()
 		log.Print("cannot stop the attempt safely: ", stopErr)
 		os.Exit(4)
 	}
@@ -145,7 +146,7 @@ func main() {
 		compensateCtx, cancelCompensate := context.WithTimeout(context.Background(), 120*time.Second)
 		err := gateway.Compensate(compensateCtx)
 		cancelCompensate()
-		lock.release()
+		release()
 		if err != nil {
 			log.Print("compensation failed: ", err)
 			os.Exit(4)
@@ -153,7 +154,7 @@ func main() {
 		log.Printf("compensated")
 		os.Exit(3)
 	}
-	lock.release()
+	release()
 	log.Printf("upserted %d points", len(gateway.Upserted()))
 }
 
@@ -162,66 +163,34 @@ const (
 	collectionLockRenew = time.Minute
 )
 
-type collectionLock struct {
-	lock *kvrocks.DistributedLock
-	stop chan struct{}
-	done chan struct{}
-	lost chan struct{} // closed when the lease may have expired
-	once sync.Once
-}
-
-// lockCollection takes the per-collection attempt lock and renews it while
-// the gateway runs. A failed renewal is retried until the lease could have
-// expired; only then is the lock reported lost.
-func lockCollection(cfg config) (*collectionLock, error) {
+// lockCollection takes the tenant collection's index lock exclusive (rebase
+// invariant L26: every slot, whatever slot count the ingestor runs with) and
+// renews it while the gateway runs. A failed renewal is retried until the
+// lease could have expired; only then is the returned context cancelled.
+func lockCollection(cfg config) (context.Context, func(), error) {
 	password, err := os.ReadFile(cfg.Kvrocks.PasswordFile)
 	if err != nil {
-		return nil, fmt.Errorf("read Kvrocks password file: %w", err)
+		return nil, nil, fmt.Errorf("read Kvrocks password file: %w", err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	client, err := kvrocks.NewClient(ctx, cfg.Kvrocks.Addr, strings.TrimSpace(string(password)), 0)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	lock := client.NewLock("forkindex_"+cfg.Attempt.Collection, "", collectionLockTTL, 30*time.Second)
-	acquired, err := lock.AcquireWithin(ctx)
+	lock := forkrun.SlotLock{Key: forkrun.IndexLockKey(cfg.Attempt.Collection),
+		Locks: func(key string, wait time.Duration) forkrun.Lock {
+			return client.NewLock(key, "", collectionLockTTL, wait)
+		},
+		Wait: 30 * time.Second, TTL: collectionLockTTL, RenewEvery: collectionLockRenew}
+	held, release, err := lock.Exclusive(context.Background())
+	if errors.Is(err, forkrun.ErrLeaseUnavailable) {
+		return nil, nil, fmt.Errorf("collection %s is held by another attempt", cfg.Attempt.Collection)
+	}
 	if err != nil {
-		return nil, fmt.Errorf("collection lock: %w", err)
+		return nil, nil, fmt.Errorf("collection lock: %w", err)
 	}
-	if !acquired {
-		return nil, fmt.Errorf("collection %s is held by another attempt", cfg.Attempt.Collection)
-	}
-	held := &collectionLock{lock: lock, stop: make(chan struct{}), done: make(chan struct{}), lost: make(chan struct{})}
-	go func() {
-		defer close(held.done)
-		ticker := time.NewTicker(collectionLockRenew)
-		defer ticker.Stop()
-		renewed := time.Now()
-		for {
-			select {
-			case <-held.stop:
-				return
-			case <-ticker.C:
-				if lock.Renew(context.Background()) {
-					renewed = time.Now()
-				} else if time.Since(renewed) >= collectionLockTTL-collectionLockRenew {
-					close(held.lost)
-					return
-				}
-			}
-		}
-	}()
-	return held, nil
-}
-
-// release stops renewal, waits for it, then releases the lock.
-func (l *collectionLock) release() {
-	l.once.Do(func() {
-		close(l.stop)
-		<-l.done
-		l.lock.Release(context.Background())
-	})
+	return held, release, nil
 }
 
 // requireFreshDocument admits only a fresh document: no points in the

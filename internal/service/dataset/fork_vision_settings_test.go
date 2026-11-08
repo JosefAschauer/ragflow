@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
@@ -35,10 +36,12 @@ type visionFakes struct {
 	journal  []string
 	existing map[string]bool
 	// points are the collections that hold points of the dataset.
-	points  map[string]bool
-	fail    map[string]error
-	busy    bool
-	tenants []string
+	points map[string]bool
+	fail   map[string]error
+	busy   bool
+	// busySlot is a key of the slotted tenant lock that another holder has.
+	busySlot string
+	tenants  []string
 	// beforeExists runs inside the first CollectionExists call (a concurrent
 	// writer between the two passes); onAcquire runs when the lock is taken.
 	beforeExists func()
@@ -147,12 +150,30 @@ func installVisionFakes(t *testing.T, existing ...string) *visionFakes {
 	previousStore, previousLock := forkVisionStoreOf, forkSettingsLock
 	t.Cleanup(func() { forkVisionStoreOf, forkSettingsLock = previousStore, previousLock })
 	forkVisionStoreOf = func(engine.DocEngine) forkVisionStore { return fakes }
-	forkSettingsLock = func(tenantID string) forkrun.Lock {
+	forkSettingsLock = func(tenantID string) forkrun.SlotLock {
 		fakes.tenants = append(fakes.tenants, tenantID)
-		return fakeSettingsLock{f: fakes}
+		return fakeSettingsSlots(fakes)
 	}
 	return fakes
 }
+
+// fakeSettingsSlots is the route's slotted tenant lock whose slot 0 is the
+// journalling fakeSettingsLock; the intent and the other slots are free and
+// silent.
+func fakeSettingsSlots(fakes *visionFakes) forkrun.SlotLock {
+	return forkrun.SlotLock{Key: "forkindex_t", Locks: func(key string, _ time.Duration) forkrun.Lock {
+		if key == "forkindex_t" {
+			return fakeSettingsLock{f: fakes}
+		}
+		return freeLock{busy: key == fakes.busySlot}
+	}, TTL: time.Minute, RenewEvery: time.Minute}
+}
+
+type freeLock struct{ busy bool }
+
+func (l freeLock) AcquireWithin(context.Context) (bool, error) { return !l.busy, nil }
+func (freeLock) Renew(context.Context) bool                    { return true }
+func (freeLock) Release(context.Context) bool                  { return true }
 
 // visionStored is a full stored config of a vision dataset (production's
 // sparse defaults, the reference already rewritten by F13, every
@@ -396,6 +417,11 @@ func TestUpdateForkDatasetVisionRefusesBeforeAnySideEffect(t *testing.T) {
 		"lock busy": {body: `{"parser_config":{"vision_quantization":"int8"}}`, existing: []string{perDatasetVision},
 			setup:   func(_ *testing.T, _ *gorm.DB, f *visionFakes) { f.busy = true },
 			message: "fork_vision_settings_busy", journal: []string{"lock gen=0"}},
+		// Rebase invariant L26: the route holds every slot, so a shared index
+		// call on a slot above 0 refuses it too, and slot 0 is released again.
+		"a shared index call holds slot 2": {body: `{"parser_config":{"vision_quantization":"int8"}}`, existing: []string{perDatasetVision},
+			setup:   func(_ *testing.T, _ *gorm.DB, f *visionFakes) { f.busySlot = "forkindex_t#2" },
+			message: "fork_vision_settings_busy", journal: []string{"lock gen=0", "unlock gen=0"}},
 		"unrecorded collection": {body: `{"parser_config":{"vision_quantization":"int8"}}`, chunks: 5, record: map[string]string{},
 			existing: []string{perDatasetVision}, message: "fork_vision_settings_unrecorded",
 			journal: []string{"lock gen=0", "exists " + perDatasetVision + " gen=0", "unlock gen=0"}},
@@ -617,5 +643,15 @@ func TestUpdateForkDatasetVisionPropagationFailureRefuses(t *testing.T) {
 	}
 	if forkProfileText(t, "kb-f") != before || visionState(t).Generation != 0 {
 		t.Fatal("a failed propagation stored the update")
+	}
+}
+
+// The route's lock is the tenant's slotted index lock with the short wait
+// (rebase invariant L26); the route holds it exclusive.
+func TestForkSettingsLockIsTheTenantSlotLock(t *testing.T) {
+	lock := forkSettingsLock("t1")
+	if lock.Key != "forkindex_ragflow_t1" || lock.Wait != forkrun.SettingsLockWait || lock.TTL != forkSettingsLockTTL ||
+		lock.RenewEvery != forkSettingsLockRenew || lock.Locks == nil {
+		t.Fatalf("settings lock = %+v", lock)
 	}
 }

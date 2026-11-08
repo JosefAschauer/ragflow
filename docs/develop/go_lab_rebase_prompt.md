@@ -704,9 +704,9 @@ mutation, compensation included, is reported to `OnForward`.
 
 `Compensate` deletes the journalled points and restores the task checkpoint, including SQL NULL.
 Migration state stays as the fork left it. Coordinator (`tools/golabforkindex`):
-- It holds a per-collection Kvrocks lock (`forkindex_<collection>`, renewed) for the whole
-  attempt. Renewal failures are tolerated until the lease could have expired. A real loss stops
-  the attempt and compensates.
+- It holds the per-collection Kvrocks lock (`forkindex_<collection>`, renewed) exclusive for the
+  whole attempt (L26). Renewal failures are tolerated until the lease could have expired. A real
+  loss stops the attempt and compensates.
 - On stop, the gateway refuses new mutations and waits for admitted ones (`Gateway.Stop`) before
   compensating. If they do not finish, the coordinator exits 4 and does not claim compensation.
 - It admits fresh documents only: no points, and an empty task checkpoint. The document's
@@ -1108,7 +1108,8 @@ configured `fork_sidecar` interpreter, directory and environment, through
 `visioncanonical`'s bounded runner: limits, a timeout, process-group kill and no partial output.
 
 - Index mode serves a `forkindex.Gateway` on a loopback port for the call, under the per-collection
-  Kvrocks lease. Contention waits up to a whole index call; D5 narrows the lease to schema steps.
+  Kvrocks lease, held shared or exclusive for the whole call (L26). Contention waits up to a whole
+  index call.
 - A lease lost mid-call is reported as `errLeaseLost`, which does not wrap `context.Canceled`, so
   upstream never records it as a user stop (`TestLostLeaseIsNotAUserStop`).
 - On failure the gateway is stopped, draining in-flight mutations, then compensated. If the stop
@@ -1454,13 +1455,36 @@ effect it has is replaced by a named adapter; no adapter reimplements an algorit
   settings changed during the run; re-run"); an attempt without a reader fails closed.
 - Runtime lease. A range with vision holds the lab-wide Kvrocks lease `fork_vision_runtime`
   (`VisionRuntimeLease`) for its whole index call; the lab shares production's Jina runtime with
-  at most one vision range in flight. Order inside `ProcessSidecar.Index`, one cancel context:
-  run lease (L24, taken by the caller), `fork_vision_runtime`, tenant lock
+  at most one vision range in flight (operator, 2026-10-07). Order inside `ProcessSidecar.Index`,
+  one cancel context: run lease (L24, taken by the caller), `fork_vision_runtime`, tenant lock
   `forkindex_<collection>`; released in reverse. The wait is bounded by `VisionWait` = `IndexBudget`
   (one holder keeps the lease for at most its index call); a timeout returns
   `ErrVisionRuntimeBusy` before any lock of the tenant, any gateway or any write. A lost vision
   lease cancels the call as a lost lease (no compensation, L24). A range with vision and no
   configured lease, or a request and attempt that disagree on vision, fails before any lock.
+- Slotted locks (operator, 2026-11-08, P5 throughput; `p5_index_concurrency_design.md` v2). The
+  order above is unchanged; each hold is shared or exclusive. Both locks are `forkrun.SlotLock`s:
+  slot 0 is the key itself, slot i > 0 is `key#i` (i < `MaxSlots` = 8), the writer intent is
+  `key#intent`. Shared holds one of the first n slots (`fork_sidecar.vision_slots` for the vision
+  lease, `fork_sidecar.index_slots` for the tenant lock, both default 1); with more than one slot it
+  takes no slot while the intent is held. Exclusive takes the intent, then all `MaxSlots` slots in
+  ascending order, then releases the intent, whatever slot count its own process runs with. Every
+  key is renewed from the moment it is taken, and one context is cancelled as a lost lease when
+  any key lapses, during the acquisition too; a partial acquire releases what it took. With one
+  slot, the keys and lock events are the ones above. With more, `ProcessSidecar.holdTenant` holds a
+  ready collection shared (`collectionReady`: the text collection exists, its migration state is
+  one row with phase `complete`, and for a vision range the vision collection exists with recorded
+  settings; any read error is not ready), reads the predicate again under the hold and otherwise
+  holds it exclusive. Under shared the gateway (`Gateway.Shared`) answers the fork's payload-index
+  PUT locally when the live `payload_schema` already has the field with the identical schema and
+  refuses every other schema step (create, sparse patch, vectors, `/state` writes) with
+  `forkindex.ErrSharedSchemaMutation` (lab refusal `fork_index_shared_schema`) before the body
+  check and the settings record; a call whose fork swallowed that refusal still fails
+  (`Gateway.SharedRefusal`) and is compensated. Enrichment, the visual-graph build, the dataset
+  settings route and `tools/golabforkindex` hold the tenant lock exclusive. Deploy: api, ingestor
+  and admin restart together on one binary, and the lab tool is rebuilt with it. Pins
+  (mutation-checked): `slot_lock_test.go`, `index_slots_test.go` (forkrun), `shared_test.go`
+  (forkindex), `TestForkSidecarSlots`, the settings route case "a shared index call holds slot 2".
 - Named refusals (D-1). The sidecar's `failure_code` reduces every failure to class and module
   by design (no fork exception text crosses the boundary), so Go names the reason itself. The
   gateway keeps its first admission refusal (403, 405, 413, 404; never 409, 500 or 502) as
@@ -1495,7 +1519,9 @@ effect it has is replaced by a named adapter; no adapter reimplements an algorit
   - `internal/entity/fork_profile.go` (`VisionSettings`), `internal/dao/fork_profile.go`
     (`GetVisionSettings`, `SetVisionSettings`); migration is the ordinary AutoMigrate of
     `ForkDatasetProfile`;
-  - `internal/ingestion/service/fork_document.go` (`VisionLock`).
+  - `internal/ingestion/service/fork_document.go` (`VisionLock`, `CollectionLock`, the slot counts);
+  - `internal/ingestion/forkrun/slot_lock.go` (`SlotLock`, `MaxSlots`), `forkindex/gateway.go`
+    (`Shared`, `answerEnsure`, `ErrSharedSchemaMutation`).
 - Pins (each mutation-checked): the slice-2 gateway pins (`slice2_notes.md`: create bodies, upsert
   checks, put/get, journal and compensation, `TestVisionSettingsGateCreateAndUpsert`);
   `TestVisionLeaseOrderIsRunVisionTenant`, `TestVisionRuntimeExcludesTwoTenants`,

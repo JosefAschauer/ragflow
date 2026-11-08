@@ -413,7 +413,7 @@ func enrichProcess(t *testing.T, mode string, q http.Handler) *ProcessSidecar {
 	return &ProcessSidecar{Command: visioncanonical.Command{Executable: executable, Args: []string{"-test.run=^TestForkEnrichHelperProcess$"},
 		Env: []string{enrichHelperEnv + "=" + mode}}, Limits: Limits{Enrich: limits}, QdrantURL: upstream.URL, HTTPClient: upstream.Client(),
 		State: noState{}, Tasks: noTasks{}, RemoveObj: func(context.Context, string, string) error { return nil },
-		CollectionLock: func(string) Lock { return lock }, LockTTL: time.Minute, LockRenewEvery: 20 * time.Second, StopTimeout: 5 * time.Second}
+		CollectionLock: func(string, time.Duration) Lock { return lock }, LockTTL: time.Minute, LockRenewEvery: 20 * time.Second, StopTimeout: 5 * time.Second}
 }
 
 func enrichRequestAttempt(written *[]string) (visioncanonical.EnrichRequest, EnrichAttempt) {

@@ -66,12 +66,16 @@ const (
 )
 
 // forkSettingsLock returns the tenant's index lock (forkrun.IndexLockKey of
-// the tenant collection, the key every index call of the tenant holds) with
-// the route's short wait. Without a Kvrocks client the lock answers
-// kvrocks.ErrLockUnavailable. Tests replace it.
-var forkSettingsLock = func(tenantID string) forkrun.Lock {
-	return kvrocks.Get().NewLock(forkrun.IndexLockKey(forkrun.TenantCollection(tenantID)), "", forkSettingsLockTTL,
-		forkrun.SettingsLockWait)
+// the tenant collection, the slotted lock every index call of the tenant
+// holds a slot of) with the route's short wait; the route holds it exclusive.
+// Without a Kvrocks client its locks answer kvrocks.ErrLockUnavailable. Tests
+// replace it.
+var forkSettingsLock = func(tenantID string) forkrun.SlotLock {
+	return forkrun.SlotLock{Key: forkrun.IndexLockKey(forkrun.TenantCollection(tenantID)),
+		Locks: func(key string, wait time.Duration) forkrun.Lock {
+			return kvrocks.Get().NewLock(key, "", forkSettingsLockTTL, wait)
+		},
+		Wait: forkrun.SettingsLockWait, TTL: forkSettingsLockTTL, RenewEvery: forkSettingsLockRenew}
 }
 
 // The lab's named refusals of the vision write-time rules.
@@ -248,7 +252,7 @@ func (d *DatasetService) updateForkDatasetVision(ctx context.Context, datasetID,
 	if r := refuseActiveForkRuns(ctx, pending.kbID); r != nil {
 		return nil, r
 	}
-	held, release, err := forkrun.HoldLease(ctx, forkSettingsLock(pending.tenantID), forkSettingsLockTTL, forkSettingsLockRenew)
+	held, release, err := forkSettingsLock(pending.tenantID).Exclusive(ctx)
 	if errors.Is(err, forkrun.ErrLeaseUnavailable) {
 		return nil, forkRefusal(common.CodeDataError, refusalVisionBusy)
 	}

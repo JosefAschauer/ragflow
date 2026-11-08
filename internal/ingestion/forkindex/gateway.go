@@ -185,6 +185,12 @@ type Gateway struct {
 	// that moment, and inserts are validated against the value it got. Without
 	// it the attempt's DocEnabled is served.
 	Status func(ctx context.Context) (string, error)
+	// Shared marks an index call that holds the tenant lock shared (rebase
+	// invariant L26): other index calls of the collection run beside it, so
+	// it changes no schema. A payload-index PUT is answered without forwarding
+	// when the live collection already has that index; every other schema
+	// mutation is refused with ErrSharedSchemaMutation.
+	Shared bool
 	// docEnabled is the availability the fork stamped rows with: the last
 	// status served to the sidecar.
 	docEnabled atomic.Bool
@@ -230,6 +236,8 @@ type Gateway struct {
 	putJournal   map[[2]string]struct{}  // objects an /objects/put may have stored (journalled before the put)
 	putStored    map[[2]string]struct{}  // objects whose put succeeded
 	firstRefusal *Refusal
+	// sharedRefusal is the first ErrSharedSchemaMutation refusal.
+	sharedRefusal *Refusal
 	// firstBackend is the text of the first backend failure of a check (502):
 	// not a refusal, kept so the failure is not lost behind the sidecar's code.
 	firstBackend  string
@@ -445,6 +453,38 @@ func (g *Gateway) Refusal() error {
 	return g.firstRefusal
 }
 
+// ErrSharedSchemaMutation refuses a schema step of an index call that holds
+// the tenant lock shared. The range fails and is re-run; a collection that
+// still needs the step is then held exclusive.
+var ErrSharedSchemaMutation = errors.New("schema step under a shared index lock; re-run the range (lab refusal fork_index_shared_schema)")
+
+// SharedRefusal returns the attempt's first ErrSharedSchemaMutation refusal,
+// or nil, whichever refusal came first.
+func (g *Gateway) SharedRefusal() error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.sharedRefusal == nil {
+		return nil
+	}
+	return g.sharedRefusal
+}
+
+// refuseShared refuses a schema step under a shared hold with
+// ErrSharedSchemaMutation.
+func (g *Gateway) refuseShared(w http.ResponseWriter, step string) {
+	err := fmt.Errorf("%w: %s", ErrSharedSchemaMutation, step)
+	refusal := &Refusal{Status: http.StatusForbidden, Reason: capReason(err.Error()), Err: err}
+	g.mu.Lock()
+	if g.firstRefusal == nil {
+		g.firstRefusal = refusal
+	}
+	if g.sharedRefusal == nil {
+		g.sharedRefusal = refusal
+	}
+	g.mu.Unlock()
+	http.Error(w, "forkindex: "+err.Error(), http.StatusForbidden)
+}
+
 // maxRefusalReason bounds a recorded reason in bytes.
 const maxRefusalReason = 256
 
@@ -558,6 +598,10 @@ type route struct {
 	// refused or failed settings check leaves no evidence of the body behind;
 	// a create keeps the body check first, so a refused create records nothing.
 	settingsBeforeBody bool
+	// schema marks a collection schema mutation, which a Shared attempt never
+	// forwards; ensure marks the payload-index PUT it answers when the live
+	// index matches.
+	schema, ensure bool
 }
 
 // routes is the admitted Qdrant REST surface of the fork's create_idx and
@@ -569,12 +613,13 @@ var routes = []route{
 	{method: http.MethodGet, pattern: regexp.MustCompile(`^/collections/([^/]+)/exists$`)},
 	{method: http.MethodGet, pattern: regexp.MustCompile(`^/collections/([^/]+)$`)},
 	{method: http.MethodPut, pattern: regexp.MustCompile(`^/collections/([^/]+)$`), mutation: true, check: checkCreate,
-		visionCheck: (*Gateway).checkVisionCreate, visionSettings: true},
+		visionCheck: (*Gateway).checkVisionCreate, visionSettings: true, schema: true},
 	{method: http.MethodPatch, pattern: regexp.MustCompile(`^/collections/([^/]+)$`), mutation: true, check: checkSparsePatch,
-		visionCheck: checkVisionSparsePatch},
+		visionCheck: checkVisionSparsePatch, schema: true},
 	{method: http.MethodPut, pattern: regexp.MustCompile(`^/collections/([^/]+)/index$`), mutation: true, check: checkPayloadIndex,
-		visionCheck: checkVisionPayloadIndex},
-	{method: http.MethodPut, pattern: regexp.MustCompile(`^/collections/([^/]+)/vectors/([^/]+)$`), mutation: true, check: checkVectorName},
+		visionCheck: checkVisionPayloadIndex, schema: true, ensure: true},
+	{method: http.MethodPut, pattern: regexp.MustCompile(`^/collections/([^/]+)/vectors/([^/]+)$`), mutation: true, check: checkVectorName,
+		schema: true},
 	{method: http.MethodPut, pattern: regexp.MustCompile(`^/collections/([^/]+)/points$`), mutation: true, check: (*Gateway).checkUpsert,
 		visionCheck: (*Gateway).checkVisionUpsert, visionSettings: true, settingsBeforeBody: true,
 		vgCheck: (*Gateway).checkVisualGraphUpsert, pointWrite: true},
@@ -728,6 +773,54 @@ func checkPayloadIndex(_ *Gateway, _ context.Context, body any, _ []string) erro
 	return nil
 }
 
+// answerEnsure answers the fork's payload-index PUT of a Shared attempt
+// without forwarding it (as forkquery's answerIndex): success only when the
+// live collection at collectionPath already has that field with the identical
+// schema; any other answer is the shared-schema refusal.
+func (g *Gateway) answerEnsure(w http.ResponseWriter, ctx context.Context, collectionPath string, body any) {
+	index, _ := body.(map[string]any)
+	field, _ := index["field_name"].(string)
+	status, _, response, err := g.forward(ctx, http.MethodGet, collectionPath, "", "", nil)
+	if err != nil || status != http.StatusOK {
+		g.recordBackend(fmt.Sprintf("payload index %s: collection read failed (status %d)", field, status))
+		g.refuse(w, http.StatusBadGateway, "qdrant unavailable")
+		return
+	}
+	info, err := StrictJSON(response)
+	if err != nil {
+		g.recordBackend("payload index " + field + ": collection info is not strict JSON")
+		g.refuse(w, http.StatusBadGateway, "qdrant unavailable")
+		return
+	}
+	infoMap, _ := info.(map[string]any)
+	result, _ := infoMap["result"].(map[string]any)
+	payloadSchema, _ := result["payload_schema"].(map[string]any)
+	if !sameIndex(payloadSchema[field], index["field_schema"]) {
+		g.refuseShared(w, "payload index "+field+" differs from the live collection's")
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write([]byte(`{"result":{"operation_id":0,"status":"completed"},"status":"ok","time":0}`))
+}
+
+// sameIndex reports whether Qdrant's live payload_schema entry is the index
+// the fork asks for: a bare type name has no params, a typed schema is the
+// params Qdrant reports.
+func sameIndex(live, schema any) bool {
+	entry, _ := live.(map[string]any)
+	if entry == nil {
+		return false
+	}
+	switch s := schema.(type) {
+	case string:
+		_, params := entry["params"]
+		return entry["data_type"] == s && !params
+	case map[string]any:
+		return entry["data_type"] == s["type"] && reflect.DeepEqual(entry["params"], s)
+	}
+	return false
+}
+
 func checkVectorName(_ *Gateway, _ context.Context, body any, m []string) error {
 	if m[2] != textLexicalVector || !reflect.DeepEqual(body, forkSparseNameConfig) {
 		return errors.New("only the fork's text_lexical vector may be created")
@@ -796,6 +889,12 @@ func (g *Gateway) serveQdrant(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if g.Shared && matched.schema && !matched.ensure {
+		// Before the body and the settings record: a shared hold changes no
+		// schema and records nothing.
+		g.refuseShared(w, r.Method+" "+path)
+		return
+	}
 	body, err := io.ReadAll(io.LimitReader(r.Body, maxRequestBytes+1))
 	if err != nil || len(body) > maxRequestBytes {
 		g.refuse(w, http.StatusRequestEntityTooLarge, "request body too large")
@@ -846,6 +945,10 @@ func (g *Gateway) serveQdrant(w http.ResponseWriter, r *http.Request) {
 				g.refuseErr(w, http.StatusForbidden, err)
 				return
 			}
+		}
+		if g.Shared && matched.ensure {
+			g.answerEnsure(w, r.Context(), strings.TrimSuffix(path, "/index"), parsed)
+			return
 		}
 		if !matched.settingsBeforeBody && !settings() {
 			return

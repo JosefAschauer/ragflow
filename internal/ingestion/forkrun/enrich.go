@@ -275,7 +275,7 @@ func (p *ProcessSidecar) Enrich(ctx context.Context, request visioncanonical.Enr
 		vision = &VisionAttempt{Collection: attempt.VisionCollection, Settings: recorded, Recorded: attempt.Recorded, Record: attempt.Record}
 	}
 
-	held, release, err := hold(ctx, p.CollectionLock(attempt.Collection), p.LockTTL, p.LockRenewEvery)
+	held, release, err := p.tenantLock(attempt.Collection).Exclusive(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("collection lock: %w", err)
 	}

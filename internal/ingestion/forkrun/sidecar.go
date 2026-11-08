@@ -70,9 +70,11 @@ func ProcessLimits() Limits {
 
 // VisionRuntimeLease is the lab-wide lease on the shared Jina runtime (operator
 // decision 2026-10-07: at most one vision range in flight, because the lab
-// shares production's jina-hf-runtime). A range with vision holds it for its
-// whole index call; the order is run lease (L24), then this lease, then the
-// tenant lock forkindex_<collection> (rebase invariant L26).
+// shares production's jina-hf-runtime; operator decision 2026-11-08: up to
+// fork_sidecar.vision_slots ranges, each holding one slot of it). A range with
+// vision holds it for its whole index call; the order is run lease (L24), then
+// this lease, then the tenant lock forkindex_<collection> (rebase invariant
+// L26).
 const VisionRuntimeLease = "fork_vision_runtime"
 
 // VisionWait bounds the wait for the vision runtime lease. One holder keeps it
@@ -105,10 +107,11 @@ func (e *VisionSettingsMismatch) Error() string {
 // the fork's index_name), which every index call of the tenant writes.
 func TenantCollection(tenantID string) string { return "ragflow_" + tenantID }
 
-// IndexLockKey is the Kvrocks key of the lock an index call holds for its
+// IndexLockKey is the base key of the slotted lock an index call holds for its
 // collection, forkindex_<collection> (rebase invariant L26); every index call
-// of a tenant holds forkindex_ragflow_<tenant_id>. The dataset settings route
-// try-acquires the same key before a vision-setting change (Gate F F-f).
+// of a tenant holds a slot of forkindex_ragflow_<tenant_id>, slot 0 with one
+// slot. Enrichment, the visual-graph build and the dataset settings route
+// (before a vision-setting change, Gate F F-f) hold it exclusive.
 func IndexLockKey(collection string) string { return "forkindex_" + collection }
 
 // SettingsLockWait bounds the settings route's try-acquire of the tenant's
@@ -135,14 +138,20 @@ type ProcessSidecar struct {
 	State      forkindex.StateStore
 	Tasks      forkindex.TaskCheckpoint
 	RemoveObj  forkindex.ObjectRemover
-	// CollectionLock returns the lock that serializes the fork's collection
-	// create and readiness steps for one tenant collection.
-	CollectionLock func(collection string) Lock
-	// VisionLock returns the lab-wide vision runtime lease (VisionRuntimeLease),
-	// waiting up to VisionWait. A range with vision cannot run without it.
-	VisionLock     func() Lock
-	LockTTL        time.Duration
-	LockRenewEvery time.Duration
+	// CollectionLock returns the lock on one key of a tenant collection's
+	// slotted lock (IndexLockKey), waiting up to wait. An index call holds it
+	// for the whole call: shared on a ready collection, exclusive otherwise.
+	CollectionLock func(key string, wait time.Duration) Lock
+	// VisionLock returns the lock on one key of the lab-wide vision runtime
+	// lease (VisionRuntimeLease), waiting up to wait. A range with vision
+	// cannot run without it.
+	VisionLock func(key string, wait time.Duration) Lock
+	// IndexSlots and VisionSlots are fork_sidecar.index_slots and
+	// vision_slots: how many index calls of one tenant collection, and how
+	// many vision ranges, run at once. Zero is one.
+	IndexSlots, VisionSlots int
+	LockTTL                 time.Duration
+	LockRenewEvery          time.Duration
 	// StopTimeout bounds the wait for in-flight gateway mutations.
 	StopTimeout time.Duration
 }
@@ -172,7 +181,8 @@ func (p *ProcessSidecar) Index(ctx context.Context, request visioncanonical.Inde
 		if p.VisionLock == nil {
 			return nil, errors.New("index: no vision runtime lease is configured")
 		}
-		leased, releaseVision, err := hold(ctx, p.VisionLock(), p.LockTTL, p.LockRenewEvery)
+		visionLease := SlotLock{Key: VisionRuntimeLease, Locks: p.VisionLock, Wait: VisionWait, TTL: p.LockTTL, RenewEvery: p.LockRenewEvery}
+		leased, releaseVision, err := visionLease.Shared(ctx, max(p.VisionSlots, 1))
 		if errors.Is(err, ErrLeaseUnavailable) {
 			return nil, ErrVisionRuntimeBusy
 		}
@@ -202,7 +212,7 @@ func (p *ProcessSidecar) Index(ctx context.Context, request visioncanonical.Inde
 			return nil, err
 		}
 	}
-	held, release, err := hold(runCtx, p.CollectionLock(attempt.Collection), p.LockTTL, p.LockRenewEvery)
+	held, release, shared, err := p.holdTenant(runCtx, attempt)
 	if err != nil {
 		return nil, fmt.Errorf("collection lock: %w", err)
 	}
@@ -217,6 +227,7 @@ func (p *ProcessSidecar) Index(ctx context.Context, request visioncanonical.Inde
 	if err != nil {
 		return nil, err
 	}
+	gateway.Shared = shared
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		return nil, err
@@ -242,6 +253,11 @@ func (p *ProcessSidecar) Index(ctx context.Context, request visioncanonical.Inde
 	callErr = leaseError(held, callErr)
 	if callErr == nil && stopErr == nil {
 		callErr = checkTOCResult(gateway.AdmittedTOCID(), result)
+	}
+	if refused := gateway.SharedRefusal(); callErr == nil && refused != nil {
+		// The fork downgrades a refused ensure step to a warning and goes on;
+		// a range that needed a schema step under a shared hold fails anyway.
+		callErr = refused
 	}
 	cacheRefusals := gateway.CacheRefusals()
 	if len(cacheRefusals) > 0 {
@@ -288,6 +304,72 @@ func (p *ProcessSidecar) Index(ctx context.Context, request visioncanonical.Inde
 		return nil, errors.Join(callErr, fmt.Errorf("compensate: %w", compErr))
 	}
 	return nil, callErr
+}
+
+// tenantLock is a tenant collection's slotted lock. Contention waits up to a
+// whole index call instead of failing the caller.
+func (p *ProcessSidecar) tenantLock(collection string) SlotLock {
+	return SlotLock{Key: IndexLockKey(collection), Locks: p.CollectionLock, Wait: IndexBudget, TTL: p.LockTTL,
+		RenewEvery: p.LockRenewEvery}
+}
+
+// holdTenant takes the tenant collection's lock for an index call (rebase
+// invariant L26). With one slot it is the single lock on IndexLockKey, as
+// before slots. With more, a ready collection is held shared, and the
+// predicate is read again under the hold; a collection that is not ready, or
+// no longer is, is held exclusive. shared reports a shared hold, under which
+// the gateway admits no schema mutation.
+func (p *ProcessSidecar) holdTenant(ctx context.Context, attempt IndexAttempt) (held context.Context, release func(), shared bool, err error) {
+	tenant := p.tenantLock(attempt.Collection)
+	if p.IndexSlots <= 1 {
+		held, release, err = tenant.Shared(ctx, 1)
+		return held, release, false, err
+	}
+	if p.collectionReady(ctx, attempt) {
+		held, release, err = tenant.Shared(ctx, p.IndexSlots)
+		if err != nil {
+			return nil, nil, false, err
+		}
+		if p.collectionReady(held, attempt) {
+			return held, release, true, nil
+		}
+		release()
+	}
+	held, release, err = tenant.Exclusive(ctx)
+	return held, release, false, err
+}
+
+// collectionReady reports whether an index call needs no schema step: the
+// text collection exists and its lexical migration state is complete; for a
+// range with vision, the vision collection exists and its create-time settings
+// are recorded. A read error or a missing part is false.
+func (p *ProcessSidecar) collectionReady(ctx context.Context, attempt IndexAttempt) bool {
+	if p.HTTPClient == nil || p.State == nil {
+		return false
+	}
+	if exists, err := p.collectionExists(ctx, attempt.Collection); err != nil || !exists {
+		return false
+	}
+	rows, err := p.State.Get(ctx, forkindex.StatePrefix+attempt.Collection)
+	if err != nil || len(rows) != 1 {
+		return false
+	}
+	var state map[string]any
+	if json.Unmarshal([]byte(rows[0].Value), &state) != nil || state["phase"] != "complete" {
+		return false
+	}
+	if vision := attempt.Vision; vision != nil {
+		if vision.Recorded == nil {
+			return false
+		}
+		if exists, err := p.collectionExists(ctx, vision.Collection); err != nil || !exists {
+			return false
+		}
+		if recorded, err := vision.Recorded(ctx); err != nil || len(recorded) == 0 {
+			return false
+		}
+	}
+	return true
 }
 
 // checkSettingsGeneration compares the run's settings generation with the

@@ -64,6 +64,10 @@ func (g *Gateway) serveState(w http.ResponseWriter, r *http.Request) {
 		g.refuse(w, http.StatusForbidden, "a visual-graph attempt writes no migration state")
 		return
 	}
+	if g.Shared {
+		g.refuseShared(w, r.Method+" migration state")
+		return
+	}
 	if !g.beginMutation() {
 		g.refuse(w, http.StatusConflict, "attempt cancelled or stopping")
 		return

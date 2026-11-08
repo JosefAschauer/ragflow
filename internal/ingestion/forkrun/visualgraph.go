@@ -168,11 +168,10 @@ func (p *ProcessSidecar) VisualGraph(ctx context.Context, in VisualGraphInput) (
 		return run, errors.New("visual graph: no database, settings fence or collection lock is configured")
 	}
 	collection := TenantCollection(in.TenantID)
-	lease := &vgLease{build: ctx, lock: func() Lock { return p.CollectionLock(collection) }, ttl: p.LockTTL,
-		renewEvery: p.LockRenewEvery, fence: func(held context.Context) error {
-			return checkSettingsGeneration(held, IndexAttempt{SettingsGeneration: in.SettingsGeneration,
-				CurrentGeneration: in.CurrentGeneration})
-		}}
+	lease := &vgLease{build: ctx, lock: p.tenantLock(collection), fence: func(held context.Context) error {
+		return checkSettingsGeneration(held, IndexAttempt{SettingsGeneration: in.SettingsGeneration,
+			CurrentGeneration: in.CurrentGeneration})
+	}}
 	defer lease.releaseHold()
 	fence := &vgFence{db: in.DB, kb: in.KBID, token: in.Token, owner: "vg-" + in.BuildID, alive: lease.alive}
 	attempt := forkindex.Attempt{Collection: collection, KBID: in.KBID, TaskID: in.BuildID,
@@ -305,13 +304,13 @@ func visualGraphFailure(run VisualGraphRun, callErr, stopErr error) error {
 }
 
 // vgLease answers the fork's build lease from the tenant collection lock.
-// The wait is bound to the acquire() request (and the build lease); the hold
-// to the build lease's context (R3-3), renewed until release.
+// The lock is held exclusive. The wait is bound to the acquire() request (and
+// the build lease); the hold to the build lease's context (R3-3), renewed
+// until release.
 type vgLease struct {
-	build           context.Context
-	lock            func() Lock
-	ttl, renewEvery time.Duration
-	fence           func(held context.Context) error
+	build context.Context
+	lock  SlotLock
+	fence func(held context.Context) error
 
 	mu        sync.Mutex
 	acquiring bool
@@ -351,7 +350,7 @@ func (l *vgLease) acquire(ctx context.Context) (forkindex.VisualGraphLeaseRefusa
 	defer cancel()
 	stop := context.AfterFunc(l.build, cancel)
 	defer stop()
-	held, release, err := holdSplit(waitCtx, l.build, l.lock(), l.ttl, l.renewEvery)
+	held, release, err := l.lock.exclusiveSplit(waitCtx, l.build)
 	if err != nil {
 		timedOut := errors.Is(waitCtx.Err(), context.DeadlineExceeded) && ctx.Err() == nil && l.build.Err() == nil
 		if errors.Is(err, ErrLeaseUnavailable) || timedOut {
