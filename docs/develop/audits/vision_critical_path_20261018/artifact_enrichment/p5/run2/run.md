@@ -154,6 +154,23 @@ also covers step 5's calls and tokens and the deletion of the `vgflag01` tokens)
 - 10:54 UTC: I edited `canonical_bootstrap.py` while ranges were RUNNING (rule slip). Without the GPU device, the
   environment stayed identical, and ranges kept indexing.
 
+## Work during the parse (2026-11-08, branch `lab/p5-bounds`, worktree `/home/jo/rf/ragflow_go-p5bounds`)
+
+- RC-124 fixed: `21018c7df` + `9c37b000e` (sol r1 BLOCK: the `cpu` arena-shrink entry fails every CPU run once the
+  options apply; r2 SHIP). Reviews `p5_review_rc124_r1.md`, `_r2.md`.
+- U1 (`p5_bounds_design.md`): enrich mode has no object-count bound, `e1e2071fe`, sol SHIP (`p5_review_u1_diff.md`).
+  forkrun and visioncanonical ok; `test_canonical_enrich` 75 OK; the three mutants killed.
+- U2 (source bound) BLOCKED in design review (`p5_review_bounds_design.md` F1-F5); operator decision after the parse:
+  an admission gate for large sources, or a concurrent measurement.
+- After the parse drains (no RUNNING task), in order:
+  1. Merge `lab/p5-bounds` into the main checkout (`git diff` the register first; another session edits it).
+  2. Build the binary from the merged tree; run each changed mode's help; install by `cp` to `.new` then `mv`;
+     recreate api, ingestor and admin together.
+  3. Lab-runtime sidecar suite (36 modules); smoke one retrieval per test dataset; log scan.
+  4. RC-124 parse-time measurement: one document parsed before (old tree) and after.
+  5. Restart production's reranker (`docker start jina-reranker-m0`).
+  6. Re-run enrichment of the completed TCM documents (U1), then A3.
+
 ## Next
 
 - The re-parse runs on v1.0.0. The watcher stops on the first FAILED document, which then gets a per-document fix (OCR
