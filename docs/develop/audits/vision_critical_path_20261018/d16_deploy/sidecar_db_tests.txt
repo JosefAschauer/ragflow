@@ -1,0 +1,15 @@
+# before the LAB_GAPS fix
+labtenant.log:test_the_fork_default_model_readers_answer_the_owner_row (test_canonical_answer.LabTenantDefaultsTests.test_the_fork_default_model_readers_answer_the_owner_row) ... ok
+labtenant.log:Ran 1 test in 28.661s
+labtenant.log:OK
+labdb.log:test_a12a_conversation_query_on_the_narrowed_orm (test_canonical_answer.LabDatabaseTests.test_a12a_conversation_query_on_the_narrowed_orm) ... ok
+labdb.log:test_a20_real_main_reaches_ready_and_ends_cleanly_at_eof (test_canonical_answer.LabDatabaseTests.test_a20_real_main_reaches_ready_and_ends_cleanly_at_eof) ... FAIL
+labdb.log:AssertionError: {'api[41 chars]], 'conversation': ['message', 'reference'], '[828 chars]ht']} != {'api[41 chars]], 'chat_channel': ['agent_id'], 'conversation[858 chars]ht']}
+labdb.log:Ran 2 tests in 59.610s
+labdb.log:FAILED (failures=1)
+# after the fix
+test_a12a_conversation_query_on_the_narrowed_orm (test_canonical_answer.LabDatabaseTests.test_a12a_conversation_query_on_the_narrowed_orm) ... ok
+test_a20_real_main_reaches_ready_and_ends_cleanly_at_eof (test_canonical_answer.LabDatabaseTests.test_a20_real_main_reaches_ready_and_ends_cleanly_at_eof) ... ok
+test_the_fork_default_model_readers_answer_the_owner_row (test_canonical_answer.LabTenantDefaultsTests.test_the_fork_default_model_readers_answer_the_owner_row) ... ok
+Ran 3 tests in 91.285s
+OK

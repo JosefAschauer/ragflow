@@ -571,8 +571,18 @@ handover `handover_r73_d16_deploy.md`, evidence `d16_deploy/`). Operator approva
 - Sidecar checks (`d16_deploy/sidecar_checks.txt`): host pytest `test_canonical.py`, `test_vendor.py` and
   `test_fork_settings_golden.py` 93 passed, 6 skipped. pyright on the lab config: 0 errors. `vendor_tool.py verify`:
   verified. No bytecode under `vendor/`.
-- Not run (UNVERIFIED): the lab-image unittest suite including `LabTenantDefaultsTests`, and the wiring suite (both
-  halves). The live answer-worker turn above ran on the migrated DB.
+- Sidecar on the migrated live DB: the answer tests that run as the SELECT-only `golab_answer` user, in the lab
+  image on the api's network namespace. Before the fix, `LabTenantDefaultsTests` and A12a passed, and A20 failed:
+  `ready["masked"]` no longer masks `chat_channel.agent_id`, because v1.0.0's migrate adds that column (absent in
+  the pre-D16 dump, present now). This is the same stale-`LAB_GAPS` pattern D15's A20 found. The entry was removed
+  from `test_canonical_answer.py` (test constant only; the runtime derives the mask from the live schema). After the
+  fix, 3/3 pass (`d16_deploy/sidecar_db_tests.txt`).
+- Full lab-image suite (35 modules, `--network none`): see `d16_deploy/sidecar_lab_suite.txt`.
+- The wiring suite named in plan §8 does not exist in this tree (no `test/unit_test/wiring`, no `web/src/wiring`);
+  it belongs to the fork. Nothing to run.
+- The ingestor's start warning "embedding tokenizers unavailable" (xlmr-spm, bert-wordpiece, qwen-bpe, llama-bpe) has
+  been in the code since rc3 (`fa1494d70`). Only SiliconFlow models in `conf/models/` declare those tokenizers, and
+  every lab dataset embeds with jina-embeddings-v4, so no lab dataset is affected.
 - Rollback: DB restore, old binary and old `conf/` together; an rc3 binary does not know marker `v1.0.0.1`.
 - Re-admission of the 41 STOPPED P5 documents belongs to the P5 session.
 

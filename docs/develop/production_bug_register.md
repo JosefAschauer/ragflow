@@ -2666,3 +2666,11 @@ Checked and not registered (2026-11-01):
   `b/x.pdf`), can overwrite or delete each other's input. Run one after the other, they do not collide: the file is
   deleted after each parse (`DOCLING_DELETE_OUTPUT`, default 1). Fix direction: a per-parse temporary directory. Not
   fixed in the lab or the fork.
+- D16 OBS-1 (2026-11-08, `d16_invariant_verification.md` §6): the lab's `common.SuccessNoMessage` writes `data:null` for
+  nil data, where the fork's `get_result` omits the key. Lab wire detail, unchanged since rc3, and no known success
+  caller passes nil data. Not a fork defect.
+- D16 N2 (2026-11-08, `d16_invariant_verification.md` §8): v1.0.0 made the lab file-manager upload rule 255
+  characters (was 255 bytes), so a name up to 1020 bytes can be linked into a fork dataset and the sidecar then
+  refuses it with `source_name`. The fork's file-manager upload has no byte check either (`file_api_service.py:78`);
+  its byte check runs on document upload and URL download only. A lab-boundary refusal assigned to upstream's rule by
+  operator decision O-a, not a fork defect.
