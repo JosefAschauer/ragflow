@@ -577,7 +577,13 @@ handover `handover_r73_d16_deploy.md`, evidence `d16_deploy/`). Operator approva
   the pre-D16 dump, present now). This is the same stale-`LAB_GAPS` pattern D15's A20 found. The entry was removed
   from `test_canonical_answer.py` (test constant only; the runtime derives the mask from the live schema). After the
   fix, 3/3 pass (`d16_deploy/sidecar_db_tests.txt`).
-- Full lab-image suite (35 modules, `--network none`): see `d16_deploy/sidecar_lab_suite.txt`.
+- Full lab-image suite (35 modules, `--network none`, `d16_deploy/sidecar_lab_suite.txt`): 32 pass. The other three:
+  - `test_q1e_window`: no docker inside the container, expected (README).
+  - `test_canonical_vg`: the README command lacked the mount of `internal/ingestion/forkindex/testdata`. Mount added
+    to the README; with it the module passes.
+  - `test_fork_embedding_check`: the golden's `source_sha256` had been stale since the rc119 fix `78da919bc`, which
+    changed the vendored `dataset_api_service.py`. All cases are equal and the function-digest drift test passes.
+    The hash was regenerated with the module's generator; the module passes 6/6. This predates D16.
 - The wiring suite named in plan §8 does not exist in this tree (no `test/unit_test/wiring`, no `web/src/wiring`);
   it belongs to the fork. Nothing to run.
 - The ingestor's start warning "embedding tokenizers unavailable" (xlmr-spm, bert-wordpiece, qwen-bpe, llama-bpe) has

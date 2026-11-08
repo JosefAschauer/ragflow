@@ -1,0 +1,42 @@
+# Lab-image suite, 35 modules, --network none, README command (2026-11-08 08:58-~09:55 UTC)
+test_answer_stub | Ran 10 tests in 0.509s | OK
+test_auth_goldens | Ran 2 tests in 0.197s | OK
+test_canonical_admit | Ran 13 tests in 104.881s | OK
+test_canonical_answer | Ran 111 tests in 688.410s | OK (skipped=3)
+test_canonical_enrich | Ran 74 tests in 230.059s | OK
+test_canonical_index_chat | Ran 56 tests in 171.969s | OK
+test_canonical_index_language | Ran 13 tests in 177.129s | OK
+test_canonical_index | Ran 29 tests in 7.568s | OK
+test_canonical_index_toc | Ran 35 tests in 164.680s | OK
+test_canonical_index_vision | Ran 72 tests in 853.545s | OK
+test_canonical | Ran 50 tests in 284.847s | OK (skipped=1)
+test_canonical_plan | Ran 46 tests in 64.011s | OK
+test_canonical_query | Ran 68 tests in 396.307s | OK
+test_canonical_validate | Ran 31 tests in 25.500s | OK
+test_canonical_vg | Ran 30 tests in 73.788s | FAILED (errors=2)
+test_chat_stub | Ran 13 tests in 0.524s | OK
+test_fork_embedding_check | Ran 6 tests in 0.619s | FAILED (failures=2)
+test_fork_settings_golden | Ran 27 tests in 9.513s | OK
+test_form_goldens | Ran 2 tests in 0.771s | OK
+test_prodbug_evidence_text | Ran 7 tests in 0.001s | OK (skipped=1)
+test_prodbug_index_writers | Ran 79 tests in 38.696s | OK
+test_prodbug_qdrant_fork | Ran 2 tests in 0.022s | OK
+test_prodbug_qdrant_write | Ran 18 tests in 23.381s | OK
+test_prodbug_rerank_refusal | Ran 10 tests in 22.414s | OK
+test_prodbug_synonym_order | Ran 6 tests in 243.069s | OK
+test_q1e3 | Ran 106 tests in 0.117s | OK (skipped=1)
+test_q1e3_prodbug | Ran 67 tests in 10.240s | OK
+test_q1e_driver | Ran 27 tests in 55.154s | OK
+test_q1e_prod | Ran 102 tests in 26.769s | (last line is a JSON probe dump; Ran line above)
+test_q1e_servers | Ran 48 tests in 52.963s | OK (skipped=2)
+test_q1e_window | Ran 48 tests in 0.315s | FAILED (failures=19)
+test_retrieval_goldens | Ran 13 tests in 53.100s | OK (skipped=1)
+test_vendored_inv171 | Ran 1 test in 33.153s | OK
+test_vendor | Ran 22 tests in 10.177s | OK
+test_w2a_step0 | Ran 98 tests in 1.621s | OK (skipped=8)
+
+# Follow-up
+test_q1e_window: 19 failures = no docker inside the container (README: expected).
+test_canonical_vg: re-run with the forkindex testdata mount: OK
+test_fork_embedding_check: golden source_sha256 stale since 78da919bc (rc119); cases equal; regenerated hash, re-run: Ran 6 tests in 0.617s OK
+test_q1e_prod status: OK

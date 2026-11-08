@@ -1044,5 +1044,5 @@
  "dataset_id": "kb-golden",
  "embd_id": "jina-embeddings-v4@jina-runtime@HuggingFace",
  "source": "api/apps/services/dataset_api_service.py",
- "source_sha256": "1ed9258bdd7a118eaf991a2d8eb05c355e046f64406e1b5bc300ad17cb9f8ff2"
+ "source_sha256": "829d7620d7daf8a70d57eb18ea7234b550c9f326cd32bdf1e008826f15a8ac05"
 }
