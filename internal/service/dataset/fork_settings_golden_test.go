@@ -60,7 +60,7 @@ func TestForkSettingsUpdateGoldensReachTheValidator(t *testing.T) {
 			useForkValidator(t, v)
 			contentType := "application/json"
 			body := readForkSettingsGolden(t, name)
-			if _, err := svc.UpdateForkDataset(t.Context(), "kb-f", "tenant-1", &contentType, body); err != nil {
+			if _, err := svc.UpdateForkDataset(withDatasetTestContext(t.Context(), "tenant-1", "tenant-1"), "kb-f", "tenant-1", &contentType, body); err != nil {
 				t.Fatalf("UpdateForkDataset = %v", err)
 			}
 			if len(v.calls) != 1 || v.calls[0].Kind != validate.DatasetUpdate || string(v.calls[0].Body) != string(body) ||
@@ -79,7 +79,7 @@ func TestForkSettingsCreateGoldenReachesTheValidator(t *testing.T) {
 	useForkValidator(t, v)
 	contentType := "application/json"
 	body := readForkSettingsGolden(t, "fork_settings_create.json")
-	result, err := svc.CreateForkDataset(t.Context(), "tenant-1", &contentType, body)
+	result, err := svc.CreateForkDataset(withDatasetTestContext(t.Context(), "tenant-1", "tenant-1"), "tenant-1", &contentType, body)
 	if err != nil {
 		t.Fatalf("CreateForkDataset = %v", err)
 	}

@@ -71,12 +71,12 @@ func TestUploadsWriteTheForkSnapshot(t *testing.T) {
 	origStorage := factory.GetStorage()
 	factory.SetStorage(mockStorage)
 	t.Cleanup(func() { factory.SetStorage(origStorage) })
-	ctx := t.Context()
+	ctx := documentTestContext(t.Context())
 	svc := testDocumentService(t)
 
 	fork := insertForkKB(t, "kb-fork", forkProfileText)
 	fh := makeTestFileHeader(t, "file", "a.pdf", []byte("%PDF-1.4"))
-	got, errs := svc.UploadLocalDocuments(ctx, fork, "user-1", []*multipart.FileHeader{fh}, "", map[string]interface{}{"table_column_mode": "assist"})
+	got, errs := svc.UploadLocalDocuments(ctx, fork, []*multipart.FileHeader{fh}, "", map[string]interface{}{"table_column_mode": "assist"})
 	if len(errs) != 0 || len(got) != 1 {
 		t.Fatalf("upload = %v, %v", got, errs)
 	}
@@ -96,7 +96,7 @@ func TestUploadsWriteTheForkSnapshot(t *testing.T) {
 		t.Fatalf("upstream document.parser_config = %v, want the upstream config", stored.ParserConfig)
 	}
 
-	empty, code, err := svc.UploadEmptyDocument(ctx, fork, "user-1", "draft.md")
+	empty, code, err := svc.UploadEmptyDocument(ctx, fork, "draft.md")
 	if err != nil || code != common.CodeSuccess {
 		t.Fatalf("empty upload = %d, %v", code, err)
 	}
@@ -109,7 +109,7 @@ func TestUploadsWriteTheForkSnapshot(t *testing.T) {
 	assertKBDocNum(t, fork.ID, 2)
 
 	plain := insertForkKB(t, "kb-plain", "")
-	other, code, err := svc.UploadEmptyDocument(ctx, plain, "user-1", "draft.md")
+	other, code, err := svc.UploadEmptyDocument(ctx, plain, "draft.md")
 	if err != nil || code != common.CodeSuccess {
 		t.Fatalf("plain upload = %d, %v", code, err)
 	}
@@ -222,7 +222,7 @@ func TestLinkAndSyncInsertsWriteTheForkSnapshot(t *testing.T) {
 		}
 		svc := NewFile2DocumentService()
 		svc.documentSvc = testDocumentService(t)
-		if err := svc.convertFiles(t.Context(), []string{"file-1"}, []string{kb.ID}, "u", "add"); err != nil {
+		if err := svc.convertFiles(documentTestContextFor(t.Context(), "u"), []string{"file-1"}, []string{kb.ID}, "add"); err != nil {
 			t.Fatal(err)
 		}
 		var docIDs []string

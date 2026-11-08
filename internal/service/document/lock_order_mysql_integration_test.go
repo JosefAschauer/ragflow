@@ -130,7 +130,7 @@ func TestUploadRacingDatasetDeleteDoesNotDeadlockOnMySQL(t *testing.T) {
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		_, _, deleteErr = dataset.NewDatasetService().DeleteDatasets(context.Background(), []string{kbID}, false, permission.Subject{UserID: "tenant-1", TenantID: "tenant-1"})
+		_, _, deleteErr = dataset.NewDatasetService().DeleteDatasets(permission.WithIdentity(context.Background(), "tenant-1", "tenant-1"), []string{kbID}, false)
 	}()
 	// Wait until the delete waits on this test's knowledgebase row (bounded;
 	// a lock wait of any other database on the server does not count).

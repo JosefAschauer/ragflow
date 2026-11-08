@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"net/http"
 	"os"
 	"path/filepath"
 	"sort"
@@ -67,5 +68,10 @@ func (h *DatasetsHandler) ListSymbolMaps(c *gin.Context) {
 	if cfg := server.GetConfig(); cfg != nil {
 		configured = cfg.GetForkSidecarConfig().SymbolMapDirs
 	}
-	common.SuccessWithData(c, symbolMapNames(symbolMapDirs(configured)), "success")
+	// get_json_result(data=sorted(names)): data is present even when empty.
+	names := symbolMapNames(symbolMapDirs(configured))
+	if names == nil {
+		names = []string{}
+	}
+	common.ForkJSONResult(c, http.StatusOK, common.CodeSuccess, "success", names)
 }

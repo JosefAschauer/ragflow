@@ -2808,3 +2808,50 @@ Purge side: L39.
   L24's pins (`TestForkRunLeaseHeldForTheRunAndReleased`, `TestForkRunLeaseDispositions`).
 - Not pinned here: the §4 acceptance claims (CollectionLock hold ≤ 1 h; a timed-out Qdrant write does not land after
   `verify 0`; 0 image encodes; counts by family against production) need a deploy and a flag-on run.
+
+## L41 — Upstream v1.0.0 merge decisions (D16, 2026-11-08)
+
+Merge `eb7b95f5f` (lab tip `4a3e80608` + v1.0.0 `db1cd5929`, base rc3 `03c124615`) and its follow-ups. Plan
+`audits/vision_critical_path_20261018/d16_v100_plan.md` (r1 + §10 operator decisions); per-hunk log
+`d16_v100_merge_log.md`; invariant check `d16_invariant_verification.md` (§5 lists the line anchors of L18, L25, L28-L32,
+L37, L38 this section supersedes); silent-blend hunt `d16_silent_blend_hunt.md`; migrate dry run
+`d16_migrate_dry_run.md`; diff review `review_d16_diff_astra_r1.md`.
+
+- Identity comes from the request context (upstream #21892/#21904/#21923/#22005): service methods take no
+  user/tenant arguments, `permission.Subject` and `service.ModelAccess` are gone, and a ctx without an identity is
+  refused (`ErrUnauthenticated`/`CodeUnauthorized`) before any fork guard. Lab refusal pins carry the identity in ctx
+  and assert their own error; each guard family is mutation-checked twice (identity removed / guard removed). Model
+  lookups for a tenant use `permission.WithTenantID(ctx, tenantID)`, which keeps a tenant ctx already carries.
+  `StartParseDocuments(ctx, doc, kb, opts)`; chunk `Parse` keeps `Admission` (L32). In `ChatCompletions` upstream's
+  identity check sits after the lab `fail`, before normalize, every write and `forkRoute` (L37).
+- Response envelopes: upstream's `common.Respond*` is the one path (`data` only for non-nil struct/map/slice). The fork
+  wire answers through `common.SuccessNoMessage` (`get_result`) and `common.ForkJSONResult` (`get_json_result`: code,
+  message, data always). `validate.RouteError.JSONResult` marks `server_error_response`'s `get_json_result` branches
+  (401 with HTTP 401, index_not_found, generic repr); every other settings refusal has no data key. check_embedding
+  answers in its three fork envelopes (`ForkCheckAnswer.NotEffective`); `symbol_maps` is `get_json_result`. Pins
+  `TestForkCheckRouteAnswersInTheForksEnvelopes`, `TestForkRouteErrorEnvelopes`.
+- Model providers are per user (#21740). The fork's "one provider per tenant" is the tenant owner's provider:
+  `dao.TenantProviderByName` (the owner via `GetOwnerByTenantID`, which answers `user_id = tenant_id` when no owner row
+  exists), used by the retrieval route store, forkrun `ChatModelResolver` and the vision resolver. Pin
+  `TestTenantProviderByNameReadsTheOwnersProvider`; fixtures seed the migrated shape.
+- Resource `user_id` (#21914): lab writers set it as upstream does (`CreateForkDataset`, `InsertDocument`'s default, the
+  lab-data importer). Pins `TestCreateForkDatasetWritesTheUserID`, `TestImportedResourcesCarryTheirOwner`.
+- Name limits (#22020, operator O-a): on the fork-profile engine the upload routes (`uploadNameRefusal`) and the
+  document rename (`validateDocumentName`) keep the fork's 255-byte rule and message (the sidecar refuses longer source
+  names); other engines take upstream's 255 characters. Pins `TestUploadNameRefusalFollowsTheEngine`,
+  `TestRenameNameLimitFollowsTheEngine`. Gap: the file-manager upload takes 255 characters (no byte check in the fork
+  there either).
+- Connector sync (operator O-b): an auto-parse sync runs as the connector's owner (`syncDocumentParseContext`),
+  derived once at the top of `Upsert`; a connector without an owner is refused before anything is staged (L32 "changes
+  nothing"), also for an unchanged document.
+- Chat PUT/PATCH (operator O-d): the vision model pairs resolve in upstream's `modelTenantID`, as llm/rerank do
+  (deviation from the fork's `current_user.id` for a member editing another tenant's chat). Agent-bound channels
+  (#22031, operator O-e) return before the dialog guard; their retrieval is refused by the L30 adapter guard.
+- Migrate (`--migrate`, marker `v1.0.0.1`): one model list `autoMigrateModels` (the lab's fork tables + upstream's,
+  pin `TestAutoMigrateModelsHoldsTheForkTablesAndUpstreams`); `migrateResourceUserIDs` after
+  `migrateConversationReferences`, `migrateNameColumnWidths` in `RunMigrations`, all inside the L18 lock;
+  `SeedSystemSettings` in the unlocked tail of both modes (the deploy migrates before any server starts, so the seed
+  race of processes starting together cannot occur). Nothing dropped or renamed; fork tables byte-identical in the dry
+  run. L33: `createOwnerTenant` truncates the tenant name to 128 characters.
+- Build: office_oxide 0.1.16 (build root `build-v100`; archive sha256 in the merge log), gorm postgres driver (vastbase
+  metadata DB, unused by the lab). `pipeline_e2e_test.go` still does not compile upstream.

@@ -15,6 +15,7 @@ import (
 	"ragflow/internal/common"
 	"ragflow/internal/entity"
 	"ragflow/internal/ingestion/forkrun"
+	"ragflow/internal/permission"
 	"ragflow/internal/service"
 	"ragflow/internal/storage"
 	syncerconnector "ragflow/internal/syncer/connector"
@@ -236,7 +237,7 @@ func (f *syncFixture) input(kbID, docID, blob, fingerprint string, autoParse boo
 		f.t.Fatal(err)
 	}
 	return service.DocumentUpsertInput{
-		TaskContext: service.SyncTaskContext{Connector: entity.Connector{TenantID: "tenant-1"}, Knowledgebase: *kb},
+		TaskContext: service.SyncTaskContext{Connector: entity.Connector{ID: "connector-1", UserID: "tenant-1", TenantID: "tenant-1"}, Knowledgebase: *kb},
 		SourceType:  "github", DocumentID: docID, AutoParse: autoParse,
 		SourceDocument: syncerconnector.SourceDocument{SourceID: "source-1", SemanticIdentifier: "source", Extension: ".pdf",
 			Blob: []byte(blob), Fingerprint: fingerprint},
@@ -1293,5 +1294,67 @@ func TestSyncInsertEndStates(t *testing.T) {
 			}
 			f.assertCommitted("kb-1", "doc-1", syncBlob0, contentHashHex([]byte(syncBlob0)))
 		})
+	}
+}
+
+// TestSyncDocumentAutoParseRejectsMissingConnectorOwner: an auto-parse runs as
+// the connector's owner; a connector without one is refused before anything
+// is staged or written (rebase invariant L32: a refused sync changes nothing).
+func TestSyncDocumentAutoParseRejectsMissingConnectorOwner(t *testing.T) {
+	f := newSyncFixture(t)
+	insertTestKB(t, "kb-1", "tenant-1", 0, 0, 0)
+	for _, docID := range []string{"doc-new", "doc-1"} {
+		if docID == "doc-1" {
+			f.syncedDocument("doc-1", "kb-1", stagedKey("doc-1", "t0"), syncBlob0, contentHashHex([]byte(syncBlob0)))
+		}
+		before := f.syncSnapshot()
+		in := f.input("kb-1", docID, syncBlob1, "", true)
+		in.TaskContext.Connector.UserID = ""
+		if _, err := f.upsert(in); err == nil || !strings.Contains(err.Error(), "connector connector-1 has no owner user_id") {
+			t.Fatalf("%s: Upsert = %v; want the missing connector owner", docID, err)
+		}
+		f.assertSyncUntouched(before)
+		if keys := f.stagedKeys("kb-1", docID); docID == "doc-new" && len(keys) != 0 {
+			t.Fatalf("%s: staged objects %v; want none", docID, keys)
+		}
+	}
+}
+
+// TestSyncDocumentReenqueuesParseWithConnectorOwner: the skip path's re-enqueue
+// of an unparsed synced document runs as the connector's owner.
+func TestSyncDocumentReenqueuesParseWithConnectorOwner(t *testing.T) {
+	f := newSyncFixture(t)
+	insertTestKB(t, "kb-1", "tenant-1", 0, 0, 0)
+	if _, err := f.upsert(f.input("kb-1", "doc-new", syncBlob0, "", false)); err != nil {
+		t.Fatalf("sync without auto_parse: %v", err)
+	}
+	if task := f.task("doc-new"); task != nil {
+		t.Fatalf("task %+v before the auto_parse sync; want none", task)
+	}
+	in := f.input("kb-1", "doc-new", syncBlob0, "", true)
+	in.TaskContext.Connector.UserID = "connector-owner"
+	result, err := f.upsert(in)
+	if err != nil || result.Action != service.DocumentActionSkipped {
+		t.Fatalf("parse retry = %+v, %v; want skipped", result, err)
+	}
+	task := f.task("doc-new")
+	if task == nil || task.UserID != "connector-owner" {
+		t.Fatalf("enqueued task %+v; want one owned by connector-owner", task)
+	}
+}
+
+func TestSyncDocumentParseContextUsesConnectorIdentity(t *testing.T) {
+	ctx := permission.WithIdentity(t.Context(), "request-user", "request-tenant")
+	parseCtx, err := syncDocumentParseContext(ctx, service.SyncTaskContext{
+		Connector: entity.Connector{ID: "connector-1", UserID: "connector-owner", TenantID: "connector-tenant"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := permission.UserIDFromContext(parseCtx); got != "connector-owner" {
+		t.Fatalf("parse context user id = %q, want connector-owner", got)
+	}
+	if got := permission.TenantIDFromContext(parseCtx); got != "connector-tenant" {
+		t.Fatalf("parse context tenant id = %q, want connector-tenant", got)
 	}
 }

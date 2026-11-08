@@ -32,17 +32,17 @@ func TestSearchDatasetsRefusesForkProfileDatasets(t *testing.T) {
 	ensureDatasetTestMembership(t, "user-1", "user-1", "owner")
 	svc := NewDatasetService()
 	req := &service.SearchDatasetsRequest{Question: "q", DatasetIDs: []string{"kb-plain", "kb-fork"}}
-	_, err := svc.SearchDatasets(t.Context(), req, "user-1")
+	_, err := svc.SearchDatasets(withDatasetTestContext(t.Context(), "user-1", "user-1"), req)
 	if !errors.Is(err, dao.ErrForkRetrieval) {
 		t.Fatalf("error %v, want ErrForkRetrieval", err)
 	}
 	// Access precedes the guard: a dataset the user cannot read answers upstream's denial.
-	_, err = svc.SearchDatasets(t.Context(), &service.SearchDatasetsRequest{Question: "q", DatasetIDs: []string{"kb-fork"}}, "user-2")
-	if err == nil || errors.Is(err, dao.ErrForkRetrieval) {
-		t.Fatalf("error %v, want the access denial before the guard", err)
+	_, err = svc.SearchDatasets(withDatasetTestContext(t.Context(), "user-2", "user-2"), &service.SearchDatasetsRequest{Question: "q", DatasetIDs: []string{"kb-fork"}})
+	if err == nil || err.Error() != "Permission denied" {
+		t.Fatalf("error %v, want upstream's access denial before the guard", err)
 	}
 	// Without a profile the request passes the guard.
-	_, err = svc.SearchDatasets(t.Context(), &service.SearchDatasetsRequest{Question: "q", DatasetIDs: []string{"kb-plain"}}, "user-1")
+	_, err = svc.SearchDatasets(withDatasetTestContext(t.Context(), "user-1", "user-1"), &service.SearchDatasetsRequest{Question: "q", DatasetIDs: []string{"kb-plain"}})
 	if errors.Is(err, dao.ErrForkRetrieval) {
 		t.Fatalf("a dataset without a profile was refused: %v", err)
 	}

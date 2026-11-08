@@ -52,7 +52,7 @@ func TestIntegrationForkDatasetRoutesWithTheRealValidator(t *testing.T) {
 	svc, db := forkCreateService(t)
 	contentType := "application/json"
 
-	_, err := svc.CreateForkDataset(t.Context(), "tenant-1", &contentType, []byte(`{"name":"x","parser_config":{"chunk_token_num":512.0}}`))
+	_, err := svc.CreateForkDataset(withDatasetTestContext(t.Context(), "tenant-1", "tenant-1"), "tenant-1", &contentType, []byte(`{"name":"x","parser_config":{"chunk_token_num":512.0}}`))
 	if r := routeError(t, err); r.Code != 101 || r.Message !=
 		"Field: <parser_config.chunk_token_num> - Message: <Input should be a valid integer> - Value: <512.0>" {
 		t.Fatalf("strict float = %+v", r)
@@ -61,7 +61,7 @@ func TestIntegrationForkDatasetRoutesWithTheRealValidator(t *testing.T) {
 		t.Fatal("a refused create wrote")
 	}
 
-	result, err := svc.CreateForkDataset(t.Context(), "tenant-1", &contentType, []byte(
+	result, err := svc.CreateForkDataset(withDatasetTestContext(t.Context(), "tenant-1", "tenant-1"), "tenant-1", &contentType, []byte(
 		`{"name":"int-ds","chunk_method":"naive","parser_config":{"chunk_token_num":512,"raptor":{"use_raptor":true},"ext":{"toc_extraction":true}},"ext":{"description":"from ext"}}`))
 	if err != nil {
 		t.Fatalf("create = %v", err)
@@ -77,7 +77,7 @@ func TestIntegrationForkDatasetRoutesWithTheRealValidator(t *testing.T) {
 		t.Fatalf("knowledgebase = %+v", kb)
 	}
 
-	if _, err := svc.UpdateForkDataset(t.Context(), kbID, "tenant-1", &contentType, []byte(
+	if _, err := svc.UpdateForkDataset(withDatasetTestContext(t.Context(), "tenant-1", "tenant-1"), kbID, "tenant-1", &contentType, []byte(
 		`{"chunk_method":"naive","parser_config":{"chunk_token_num":256,"ext":{"image_context_size":3}}}`)); err != nil {
 		t.Fatalf("update = %v", err)
 	}
@@ -121,7 +121,7 @@ func forkSettingsGoldenWorld(t *testing.T, db *gorm.DB, svc *DatasetService) {
 		t.Fatal(err)
 	}
 	for _, row := range []any{
-		&entity.TenantModelProvider{ID: "prov-hf", TenantID: "tenant-1", ProviderName: "HuggingFace"},
+		&entity.TenantModelProvider{ID: "prov-hf", TenantID: "tenant-1", UserID: "tenant-1", ProviderName: "HuggingFace"},
 		&entity.TenantModelInstance{ID: "inst-rt", ProviderID: "prov-hf", InstanceName: "jina-runtime", Status: "active",
 			Extra: `{"base_url": "http://model-egress:18080"}`},
 		&entity.TenantModel{ID: "tm-jina", ProviderID: "prov-hf", InstanceID: "inst-rt", ModelName: "jinaai/jina-embeddings-v4",
@@ -180,7 +180,7 @@ func TestIntegrationForkSettingsGoldensWithTheRealValidator(t *testing.T) {
 			svc.docEngine = qdrantTypedDocEngine{}
 			forkSettingsGoldenWorld(t, db, svc)
 			installVisionFakes(t)
-			if _, err := svc.UpdateForkDataset(t.Context(), id, "tenant-1", &contentType, readForkSettingsGolden(t, c.golden)); err != nil {
+			if _, err := svc.UpdateForkDataset(withDatasetTestContext(t.Context(), "tenant-1", "tenant-1"), id, "tenant-1", &contentType, readForkSettingsGolden(t, c.golden)); err != nil {
 				t.Fatalf("update = %v", err)
 			}
 			text := forkProfileText(t, id)
@@ -198,7 +198,7 @@ func TestIntegrationForkSettingsGoldensWithTheRealValidator(t *testing.T) {
 	t.Run("fork_settings_create.json", func(t *testing.T) {
 		svc, db := forkCreateService(t)
 		forkSettingsGoldenWorld(t, db, svc)
-		result, err := svc.CreateForkDataset(t.Context(), "tenant-1", &contentType, readForkSettingsGolden(t, "fork_settings_create.json"))
+		result, err := svc.CreateForkDataset(withDatasetTestContext(t.Context(), "tenant-1", "tenant-1"), "tenant-1", &contentType, readForkSettingsGolden(t, "fork_settings_create.json"))
 		if err != nil {
 			t.Fatalf("create = %v", err)
 		}

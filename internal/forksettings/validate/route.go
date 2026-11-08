@@ -42,11 +42,15 @@ func (b Bounded) Validate(ctx context.Context, req Request) (*Answer, error) {
 }
 
 // RouteError is how a settings route answers when the validator ends it: the
-// HTTP status, the response code and the message.
+// HTTP status, the response code and the message. JSONResult marks the fork's
+// get_json_result envelope (code, message and a data key that is null); every
+// other answer is get_result / get_error_data_result's (code and message, no
+// data key).
 type RouteError struct {
-	Status  int
-	Code    common.ErrorCode
-	Message string
+	Status     int
+	Code       common.ErrorCode
+	Message    string
+	JSONResult bool
 }
 
 func (e *RouteError) Error() string { return e.Message }
@@ -104,15 +108,15 @@ func DocumentModelError(a *Answer) *RouteError {
 // code 100 with the repr.
 func ServerErrorResponse(e *ForkError) *RouteError {
 	if codeIs401(e.Code) {
-		return &RouteError{Status: http.StatusUnauthorized, Code: common.CodeUnauthorized, Message: "Unauthorized"}
+		return &RouteError{Status: http.StatusUnauthorized, Code: common.CodeUnauthorized, Message: "Unauthorized", JSONResult: true}
 	}
 	if strings.Contains(e.Repr, "index_not_found_exception") {
-		return &RouteError{Status: http.StatusOK, Code: common.CodeExceptionError, Message: "No chunk found, please upload file and parse it."}
+		return &RouteError{Status: http.StatusOK, Code: common.CodeExceptionError, Message: "No chunk found, please upload file and parse it.", JSONResult: true}
 	}
 	if strings.Contains(e.Str, "not_found") {
 		return &RouteError{Status: http.StatusOK, Code: common.CodeDataError, Message: "No chunk found! Check the chunk status please!"}
 	}
-	return &RouteError{Status: http.StatusOK, Code: common.CodeExceptionError, Message: e.Repr}
+	return &RouteError{Status: http.StatusOK, Code: common.CodeExceptionError, Message: e.Repr, JSONResult: true}
 }
 
 // codeIs401 is `getattr(e, "code", None) == 401` on the error frame's code (a

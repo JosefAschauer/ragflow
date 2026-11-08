@@ -205,7 +205,7 @@ func (c ChatModelResolver) fromProviderInstance(ctx context.Context, tenantID, r
 	if n >= 3 {
 		modelName, instanceName = strings.Join(parts[:n-2], "@"), parts[n-2]
 	}
-	provider, err := dao.NewTenantModelProviderDAO().GetByTenantIDAndProviderName(ctx, c.DB, tenantID, providerName)
+	provider, err := dao.TenantProviderByName(ctx, c.DB, tenantID, providerName)
 	if err != nil {
 		return none, notFound(ref, "provider "+providerName, err)
 	}

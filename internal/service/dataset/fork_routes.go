@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math/big"
 	"net/http"
+	"ragflow/internal/permission"
 	"strings"
 	"unicode/utf8"
 
@@ -253,7 +254,7 @@ func (d *DatasetService) CreateForkDataset(ctx context.Context, tenantID string,
 		embdID, tenantEmbdID = requestedEmbd, id
 	}
 	if embdID != "" && tenantEmbdID == "" {
-		target, err := service.NewModelFactory().ResolveInfo(ctx, service.ModelAccess{UserID: tenantID, TenantID: tenantID}, entity.ModelTypeEmbedding, embdID)
+		target, err := service.NewModelFactory().ResolveInfo(permission.WithTenantID(ctx, tenantID), entity.ModelTypeEmbedding, embdID)
 		if err != nil {
 			return nil, forkRefusal(common.CodeDataError, err.Error())
 		}
@@ -281,6 +282,7 @@ func (d *DatasetService) CreateForkDataset(ctx context.Context, tenantID string,
 		Name:         name,
 		TenantID:     tenantID,
 		CreatedBy:    tenantID,
+		UserID:       tenantID,
 		ParserID:     parserID,
 		ParserConfig: upstreamConfig,
 		Permission:   forkString(req["permission"]),
@@ -479,7 +481,7 @@ func (d *DatasetService) updateForkDatasetPass(ctx context.Context, datasetID, t
 		return r
 	}
 	err := dao.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		kb, code, err := d.lockAccessibleDatasetForUpdate(ctx, tx, datasetID, tenantID)
+		kb, code, err := d.lockAccessibleDatasetForUpdate(ctx, tx, datasetID)
 		if err != nil {
 			if code == common.CodeServerError {
 				return refuse(forkRefusal(common.CodeDataError, "Database operation failed"))

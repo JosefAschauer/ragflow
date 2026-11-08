@@ -38,7 +38,7 @@ func TestUpdateForkDatasetMarksTheVisualGraphDue(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			svc, db := forkUpdateFixture(t, c.stored, 0)
 			useForkValidator(t, &fakeValidator{answers: []*validate.Answer{updateAnswer(`{"parser_config":`+c.parserConfig+`}`, `{}`)}})
-			if _, err := svc.UpdateForkDataset(t.Context(), "kb-f", "tenant-1", nil, []byte(`{"parser_config":`+c.parserConfig+`}`)); err != nil {
+			if _, err := svc.UpdateForkDataset(withDatasetTestContext(t.Context(), "tenant-1", "tenant-1"), "kb-f", "tenant-1", nil, []byte(`{"parser_config":`+c.parserConfig+`}`)); err != nil {
 				t.Fatalf("UpdateForkDataset = %v", err)
 			}
 			if got := vgMarkers(t, db, "kb-f"); got != c.want {
@@ -53,7 +53,7 @@ func TestUpdateForkDatasetMarksTheVisualGraphDue(t *testing.T) {
 		if err := db.Migrator().DropTable(&entity.Task{}); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := svc.UpdateForkDataset(t.Context(), "kb-f", "tenant-1", nil, []byte(`{"parser_config":{"visual_graph_align_k":4}}`)); err == nil {
+		if _, err := svc.UpdateForkDataset(withDatasetTestContext(t.Context(), "tenant-1", "tenant-1"), "kb-f", "tenant-1", nil, []byte(`{"parser_config":{"visual_graph_align_k":4}}`)); err == nil {
 			t.Fatal("the update succeeded although its marker write failed")
 		}
 		if after := forkProfileText(t, "kb-f"); after != before {

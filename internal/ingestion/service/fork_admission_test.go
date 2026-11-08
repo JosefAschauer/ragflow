@@ -14,6 +14,7 @@ import (
 	"ragflow/internal/entity"
 	"ragflow/internal/ingestion/forkrun"
 	"ragflow/internal/ingestion/testutil"
+	"ragflow/internal/permission"
 	servicepkg "ragflow/internal/service"
 	chunkpkg "ragflow/internal/service/chunk"
 	documentpkg "ragflow/internal/service/document"
@@ -312,7 +313,7 @@ func TestForkBatchReparseKeepsAQueuedDeliveryWaiting(t *testing.T) {
 	forkrun.Admitters = func() (*forkrun.Admissions, error) { return adm, nil }
 	t.Cleanup(func() { forkrun.Purgers, forkrun.Admitters = previousPurgers, previousAdmitters })
 
-	_, code, err := chunkpkg.NewChunkService().Parse(t.Context(), tenantID, kbID, &servicepkg.ParseFileRequest{DocumentIDs: []string{docA, "doc-b"}})
+	_, code, err := chunkpkg.NewChunkService().Parse(permission.WithIdentity(t.Context(), tenantID, tenantID), kbID, &servicepkg.ParseFileRequest{DocumentIDs: []string{docA, "doc-b"}})
 	if code != common.CodeSuccess || err != nil {
 		t.Fatalf("Parse = %v, %v", code, err)
 	}

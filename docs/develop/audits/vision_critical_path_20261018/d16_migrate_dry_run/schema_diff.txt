@@ -1,0 +1,120 @@
+121a122,123
+>   `user_id` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',
+>   `agent_id` varchar(32) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+130c132,134
+<   KEY `idx_chat_channel_channel` (`channel`)
+---
+>   KEY `idx_chat_channel_channel` (`channel`),
+>   KEY `idx_chat_channel_user_id` (`user_id`),
+>   KEY `idx_chat_channel_agent_id` (`agent_id`)
+145a150
+>   `user_id` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',
+156c161,162
+<   KEY `idx_compilation_template_group_id` (`group_id`)
+---
+>   KEY `idx_compilation_template_group_id` (`group_id`),
+>   KEY `idx_compilation_template_user_id` (`user_id`)
+168a175
+>   `user_id` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',
+177c184,185
+<   KEY `idx_compilation_template_group_update_date` (`update_date`)
+---
+>   KEY `idx_compilation_template_group_update_date` (`update_date`),
+>   KEY `idx_compilation_template_group_user_id` (`user_id`)
+194a203
+>   `user_id` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',
+204c213,214
+<   KEY `idx_connector_update_date` (`update_date`)
+---
+>   KEY `idx_connector_update_date` (`update_date`),
+>   KEY `idx_connector_user_id` (`user_id`)
+290a301
+>   `user_id` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',
+303c314,315
+<   KEY `idx_dialog_tenant_decision_id` (`tenant_decision_id`)
+---
+>   KEY `idx_dialog_tenant_decision_id` (`tenant_decision_id`),
+>   KEY `idx_dialog_user_id` (`user_id`)
+332a345
+>   `user_id` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',
+354c367,368
+<   KEY `idx_document_pipeline_version_id` (`pipeline_version_id`)
+---
+>   KEY `idx_document_pipeline_version_id` (`pipeline_version_id`),
+>   KEY `idx_document_user_id` (`user_id`)
+377a392
+>   `user_id` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',
+383c398,399
+<   KEY `idx_evaluation_datasets_status` (`status`)
+---
+>   KEY `idx_evaluation_datasets_status` (`status`),
+>   KEY `idx_evaluation_datasets_user_id` (`user_id`)
+429a446
+>   `user_id` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',
+442c459,460
+<   KEY `idx_file_type` (`type`)
+---
+>   KEY `idx_file_type` (`type`),
+>   KEY `idx_file_user_id` (`user_id`)
+732a751
+>   `user_id` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',
+764c783,784
+<   KEY `idx_knowledgebase_pipeline_version_id` (`pipeline_version_id`)
+---
+>   KEY `idx_knowledgebase_pipeline_version_id` (`pipeline_version_id`),
+>   KEY `idx_knowledgebase_user_id` (`user_id`)
+823a844
+>   `user_id` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',
+829c850,851
+<   KEY `idx_mcp_server_update_date` (`update_date`)
+---
+>   KEY `idx_mcp_server_update_date` (`update_date`),
+>   KEY `idx_mcp_server_user_id` (`user_id`)
+852a875
+>   `user_id` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',
+863c886,887
+<   KEY `idx_memory_update_date` (`update_date`)
+---
+>   KEY `idx_memory_update_date` (`update_date`),
+>   KEY `idx_memory_user_id` (`user_id`)
+897c921
+<   `pipeline_title` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+---
+>   `pipeline_title` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+915a940
+>   `pipeline_version_id` varchar(32) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+944a970
+>   `user_id` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',
+953c979,980
+<   KEY `idx_search_create_time` (`create_time`)
+---
+>   KEY `idx_search_create_time` (`create_time`),
+>   KEY `idx_search_user_id` (`user_id`)
+979a1007,1029
+> CREATE TABLE `skill_spaces` (
+>   `id` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL,
+>   `user_id` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',
+>   `tenant_id` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL,
+>   `name` varchar(128) COLLATE utf8mb4_unicode_ci NOT NULL,
+>   `folder_id` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL,
+>   `description` text COLLATE utf8mb4_unicode_ci,
+>   `embd_id` varchar(128) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+>   `rerank_id` varchar(128) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+>   `top_k` bigint DEFAULT '10',
+>   `status` varchar(1) COLLATE utf8mb4_unicode_ci DEFAULT '1',
+>   `create_time` bigint DEFAULT NULL,
+>   `create_date` datetime(3) DEFAULT NULL,
+>   `update_time` bigint DEFAULT NULL,
+>   `update_date` datetime(3) DEFAULT NULL,
+>   PRIMARY KEY (`id`),
+>   KEY `idx_skill_spaces_user_id` (`user_id`),
+>   KEY `idx_skill_spaces_tenant_id` (`tenant_id`),
+>   KEY `idx_skill_spaces_create_time` (`create_time`),
+>   KEY `idx_skill_spaces_create_date` (`create_date`),
+>   KEY `idx_skill_spaces_update_time` (`update_time`),
+>   KEY `idx_skill_spaces_update_date` (`update_date`)
+> ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+1059c1109
+<   `name` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+---
+>   `name` varchar(128) COLLATE utf8mb4_unicode_ci DEFAULT NULL,

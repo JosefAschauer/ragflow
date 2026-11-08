@@ -25,7 +25,7 @@ func forkModelWorld(t *testing.T, db *gorm.DB, svc *DatasetService) {
 		t.Fatal(err)
 	}
 	for _, row := range []any{
-		&entity.TenantModelProvider{ID: "prov-hf", TenantID: "tenant-1", ProviderName: "HuggingFace"},
+		&entity.TenantModelProvider{ID: "prov-hf", TenantID: "tenant-1", UserID: "tenant-1", ProviderName: "HuggingFace"},
 		&entity.TenantModelInstance{ID: "inst-rt", ProviderID: "prov-hf", InstanceName: "jina-runtime", Status: "active",
 			Extra: `{"base_url": "http://model-egress:18080"}`},
 		&entity.TenantModel{ID: "tm-1", ProviderID: "prov-hf", InstanceID: "inst-rt", ModelName: "jina-embeddings-v4",
@@ -50,7 +50,7 @@ func TestUpdateForkDatasetRefusesABuiltinEmbedding(t *testing.T) {
 		t.Fatal(err)
 	}
 	useForkValidator(t, &fakeValidator{answers: []*validate.Answer{updateAnswer(`{"embd_id":"bge-m3@Builtin"}`, `{}`)}})
-	_, err := svc.UpdateForkDataset(t.Context(), "kb-f", "tenant-1", nil, []byte(`{"embedding_model":"bge-m3@Builtin"}`))
+	_, err := svc.UpdateForkDataset(withDatasetTestContext(t.Context(), "tenant-1", "tenant-1"), "kb-f", "tenant-1", nil, []byte(`{"embedding_model":"bge-m3@Builtin"}`))
 	if r := routeError(t, err); r.Code != common.CodeDataError || r.Message != builtinRefusal {
 		t.Fatalf("answer %d %q, want 102 %q", r.Code, r.Message, builtinRefusal)
 	}
@@ -65,7 +65,7 @@ func TestUpdateForkDatasetRefusesABuiltinEmbedding(t *testing.T) {
 func TestUpdateForkDatasetResolvesTheInstanceFallback(t *testing.T) {
 	svc, db, _, _ := checkWorld(t, 5)
 	useForkValidator(t, &fakeValidator{answers: []*validate.Answer{updateAnswer(`{"embd_id":"jina-embeddings-v4@HuggingFace"}`, `{}`)}})
-	if _, err := svc.UpdateForkDataset(t.Context(), "kb-f", "tenant-1", nil, []byte(`{"embedding_model":"jina-embeddings-v4@HuggingFace"}`)); err != nil {
+	if _, err := svc.UpdateForkDataset(withDatasetTestContext(t.Context(), "tenant-1", "tenant-1"), "kb-f", "tenant-1", nil, []byte(`{"embedding_model":"jina-embeddings-v4@HuggingFace"}`)); err != nil {
 		t.Fatalf("UpdateForkDataset = %v", err)
 	}
 	if kb := kbRow(t, db, "kb-f"); kb.EmbdID != "jina-embeddings-v4@HuggingFace" || kb.TenantEmbdID == nil || *kb.TenantEmbdID != "tm-1" {
@@ -81,7 +81,7 @@ func TestCreateForkDatasetEmbeddingRefs(t *testing.T) {
 	before := countRows(t, db, &entity.Knowledgebase{})
 	useForkValidator(t, &fakeValidator{answers: []*validate.Answer{createAnswer(t, `{"name":"ds-b","embd_id":"bge-m3@Builtin"}`, `{}`)}})
 	contentType := "application/json"
-	_, err := svc.CreateForkDataset(t.Context(), "tenant-1", &contentType, []byte(`{"name":"ds-b","embedding_model":"bge-m3@Builtin"}`))
+	_, err := svc.CreateForkDataset(withDatasetTestContext(t.Context(), "tenant-1", "tenant-1"), "tenant-1", &contentType, []byte(`{"name":"ds-b","embedding_model":"bge-m3@Builtin"}`))
 	if r := routeError(t, err); r.Code != common.CodeDataError || r.Message != builtinRefusal {
 		t.Fatalf("answer %d %q, want 102 %q", r.Code, r.Message, builtinRefusal)
 	}
@@ -89,7 +89,7 @@ func TestCreateForkDatasetEmbeddingRefs(t *testing.T) {
 		t.Fatal("a refused create wrote a dataset")
 	}
 	useForkValidator(t, &fakeValidator{answers: []*validate.Answer{createAnswer(t, `{"name":"ds-f","embd_id":"jina-embeddings-v4@HuggingFace"}`, `{}`)}})
-	result, err := svc.CreateForkDataset(t.Context(), "tenant-1", &contentType, []byte(`{"name":"ds-f","embedding_model":"jina-embeddings-v4@HuggingFace"}`))
+	result, err := svc.CreateForkDataset(withDatasetTestContext(t.Context(), "tenant-1", "tenant-1"), "tenant-1", &contentType, []byte(`{"name":"ds-f","embedding_model":"jina-embeddings-v4@HuggingFace"}`))
 	if err != nil {
 		t.Fatalf("CreateForkDataset = %v", err)
 	}
@@ -102,7 +102,7 @@ func TestCreateForkDatasetEmbeddingRefs(t *testing.T) {
 func TestUpdateForkDatasetEmbeddingWithoutForkModels(t *testing.T) {
 	svc, _ := forkUpdateFixture(t, `{}`, 5)
 	useForkValidator(t, &fakeValidator{answers: []*validate.Answer{updateAnswer(`{"embd_id":"bge-m3@Builtin"}`, `{}`)}})
-	_, err := svc.UpdateForkDataset(t.Context(), "kb-f", "tenant-1", nil, []byte(`{"embedding_model":"bge-m3@Builtin"}`))
+	_, err := svc.UpdateForkDataset(withDatasetTestContext(t.Context(), "tenant-1", "tenant-1"), "kb-f", "tenant-1", nil, []byte(`{"embedding_model":"bge-m3@Builtin"}`))
 	if r := routeError(t, err); r.Code != common.CodeDataError || r.Message != refusalForkModels {
 		t.Fatalf("answer %d %q", r.Code, r.Message)
 	}

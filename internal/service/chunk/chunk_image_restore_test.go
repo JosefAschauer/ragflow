@@ -13,6 +13,7 @@ import (
 	"ragflow/internal/dao"
 	"ragflow/internal/entity"
 	"ragflow/internal/entity/models"
+	"ragflow/internal/permission"
 	"ragflow/internal/service"
 	"ragflow/internal/storage"
 )
@@ -113,7 +114,7 @@ func runAddChunkWithImage(t *testing.T, ctx context.Context, c addChunkImageCase
 		docEngine:              c.engine,
 		kbDAO:                  dao.NewKnowledgebaseDAO(),
 		documentDAO:            dao.NewDocumentDAO(),
-		checkDatasetAccessFunc: func(string, string) error { return nil },
+		checkDatasetAccessFunc: func(string) error { return nil },
 		getKnowledgebaseByIDFunc: func(id string) (*entity.Knowledgebase, error) {
 			return &entity.Knowledgebase{ID: id, TenantID: "user-1", EmbdID: "embed-1"}, nil
 		},
@@ -132,7 +133,7 @@ func runAddChunkWithImage(t *testing.T, ctx context.Context, c addChunkImageCase
 	if withImage {
 		req.ImageBase64 = strPtr(restoreImageBase64(t))
 	}
-	_, err := svc.AddChunk(ctx, req, "user-1")
+	_, err := svc.AddChunk(permission.WithIdentity(ctx, "user-1", "user-1"), req)
 	return err
 }
 
@@ -208,7 +209,7 @@ func TestAddChunkKeepsTheImageOnceInserted(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			fs := installImageStorage(t)
 			err := runAddChunkWithImage(t, t.Context(), addChunkImageCase{stats: tc.stats}, true)
-			if (tc.stats == nil) != (err == nil) {
+			if (tc.stats == nil) != (err == nil) || (err != nil && !strings.Contains(err.Error(), "stats down")) {
 				t.Fatalf("AddChunk() error = %v", err)
 			}
 			if _, ok := fs.object(t, "kb-1", addChunkKey()); !ok {
@@ -225,8 +226,8 @@ func TestAddChunkWithoutImageLeavesStorageAlone(t *testing.T) {
 	existing := mustEncodePNG(t, image.Rect(0, 0, 2, 2))
 	fs.seed(t, "kb-1", addChunkKey(), existing)
 	err := runAddChunkWithImage(t, t.Context(), addChunkImageCase{engine: &addChunkTestEngine{insertErr: errors.New("insert refused")}}, false)
-	if err == nil {
-		t.Fatal("AddChunk() succeeded over a refused insert")
+	if err == nil || !strings.Contains(err.Error(), "insert refused") {
+		t.Fatalf("AddChunk() = %v; want the insert refusal", err)
 	}
 	if got, ok := fs.object(t, "kb-1", addChunkKey()); !ok || !bytes.Equal(got, existing) {
 		t.Fatalf("storage changed without an image in the request (present %v)", ok)
@@ -255,8 +256,8 @@ func TestAddChunkRestoresAfterTheRequestContextEnds(t *testing.T) {
 		engine:  &addChunkTestEngine{insertErr: errors.New("insert refused")},
 		onEmbed: cancel,
 	}, true)
-	if err == nil {
-		t.Fatal("AddChunk() succeeded over a refused insert")
+	if err == nil || !strings.Contains(err.Error(), "insert refused") {
+		t.Fatalf("AddChunk() = %v; want the insert refusal", err)
 	}
 	if _, ok := fs.object(t, "kb-1", addChunkKey()); ok {
 		t.Fatal("the restore ran on the cancelled request context and left the image")
@@ -322,13 +323,13 @@ func runUpdateChunkWithImageCtx(t *testing.T, ctx context.Context, mode string, 
 		onUpdate:  onUpdate,
 	}
 	svc := &ChunkService{docEngine: engine, kbDAO: dao.NewKnowledgebaseDAO()}
-	return svc.UpdateChunk(ctx, &service.UpdateChunkRequest{
+	return svc.UpdateChunk(permission.WithIdentity(ctx, "user-1", "user-1"), &service.UpdateChunkRequest{
 		DatasetID:       "kb-1",
 		DocumentID:      "doc-a",
 		ChunkID:         "chunk-1",
 		ImageBase64:     strPtr(restoreImageBase64(t)),
 		ImageUpdateMode: &mode,
-	}, "user-1")
+	})
 }
 
 // Invariant 198 for update-chunk: a refused update leaves the chunk's image as
@@ -401,8 +402,8 @@ func TestUpdateChunkRestoresAfterTheRequestContextEnds(t *testing.T) {
 	fs.seed(t, "kb-1", "chunk-1", existing)
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	if err := runUpdateChunkWithImageCtx(t, ctx, imageUpdateModeReplace, errors.New("update refused"), cancel); err == nil {
-		t.Fatal("UpdateChunk() succeeded over a refused update")
+	if err := runUpdateChunkWithImageCtx(t, ctx, imageUpdateModeReplace, errors.New("update refused"), cancel); err == nil || !strings.Contains(err.Error(), "update refused") {
+		t.Fatalf("UpdateChunk() = %v; want the update refusal", err)
 	}
 	if got, ok := fs.object(t, "kb-1", "chunk-1"); !ok || !bytes.Equal(got, existing) {
 		t.Fatal("the restore ran on the cancelled request context and left the new image")

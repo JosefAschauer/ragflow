@@ -212,6 +212,7 @@ func mapKnowledgebase(row Row, counts KBCounts, parserConfig entity.JSONMap) (*e
 		ID: c.str("id"), Avatar: c.ptr("avatar"), TenantID: c.str("tenant_id"), Name: c.str("name"),
 		Language: c.ptr("language"), Description: c.ptr("description"), EmbdID: c.str("embd_id"),
 		TenantEmbdID: c.ptr("tenant_embd_id"), Permission: c.str("permission"), CreatedBy: c.str("created_by"),
+		UserID: resourceOwner(c.str("created_by"), c.str("tenant_id")),
 		DocNum: counts.DocNum, TokenNum: counts.TokenNum, ChunkNum: counts.ChunkNum,
 		SimilarityThreshold: c.float("similarity_threshold"), VectorSimilarityWeight: c.float("vector_similarity_weight"),
 		ParserID: canonicalParserID(c.str("parser_id")), Pagerank: c.int64("pagerank"), ParserConfig: parserConfig,
@@ -241,7 +242,7 @@ func mapDocument(row Row, chunkNum int64) (*entity.Document, error) {
 	doc := &entity.Document{
 		ID: c.str("id"), Thumbnail: c.ptr("thumbnail"), KbID: c.str("kb_id"), ParserID: canonicalParserID(c.str("parser_id")),
 		ParserConfig: c.jsonMap("parser_config"), SourceType: c.str("source_type"), Type: c.str("type"),
-		CreatedBy: c.str("created_by"), Name: c.ptr("name"), Location: c.ptr("location"), Size: c.int64("size"),
+		CreatedBy: c.str("created_by"), UserID: c.str("created_by"), Name: c.ptr("name"), Location: c.ptr("location"), Size: c.int64("size"),
 		TokenNum: c.int64("token_num"), ChunkNum: chunkNum, Progress: c.float("progress"), ProgressMsg: c.ptr("progress_msg"),
 		ProcessBeginAt: c.timePtr("process_begin_at"), ProcessDuration: c.float("process_duration"),
 		ContentHash: c.ptr("content_hash"), Suffix: c.str("suffix"), Status: &status, BaseModel: c.base(),
@@ -265,7 +266,8 @@ func mapDocument(row Row, chunkNum int64) (*entity.Document, error) {
 func mapFile(row Row) (*entity.File, error) {
 	c := newColReader("file", row)
 	f := &entity.File{ID: c.str("id"), ParentID: c.str("parent_id"), TenantID: c.str("tenant_id"), CreatedBy: c.str("created_by"),
-		Name: c.str("name"), Location: c.ptr("location"), Size: c.int64("size"), Type: c.str("type"), SourceType: c.str("source_type"),
+		UserID: resourceOwner(c.str("created_by"), c.str("tenant_id")),
+		Name:   c.str("name"), Location: c.ptr("location"), Size: c.int64("size"), Type: c.str("type"), SourceType: c.str("source_type"),
 		BaseModel: c.base()}
 	if err := c.done(); err != nil {
 		return nil, err
@@ -533,4 +535,13 @@ func finishedParse(doc *entity.Document, kb *entity.Knowledgebase, taskID, logID
 		event(2, "", 0, "Task completed."),
 	}
 	return FinishedParse{Task: task, Log: logRow, Events: events}
+}
+
+// resourceOwner is a resource row's user_id as upstream's backfill
+// (migrateResourceUserIDs, #21914) derives it: the creator, else the tenant.
+func resourceOwner(createdBy, tenantID string) string {
+	if createdBy != "" {
+		return createdBy
+	}
+	return tenantID
 }

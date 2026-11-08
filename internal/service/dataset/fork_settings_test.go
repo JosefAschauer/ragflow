@@ -40,7 +40,7 @@ func TestGetDatasetAddsTheForkConfig(t *testing.T) {
 	}
 	svc := testDatasetUpdateService(t)
 
-	result, code, err := svc.GetDataset(t.Context(), forkID, "tenant-1")
+	result, code, err := svc.GetDataset(withDatasetTestContext(t.Context(), "tenant-1", "tenant-1"), forkID)
 	if err != nil || code != common.CodeSuccess {
 		t.Fatalf("GetDataset = %d, %v", code, err)
 	}
@@ -54,7 +54,7 @@ func TestGetDatasetAddsTheForkConfig(t *testing.T) {
 		t.Fatalf("parser_config = %#v, want the upstream column", result["parser_config"])
 	}
 
-	result, _, err = svc.GetDataset(t.Context(), plainID, "tenant-1")
+	result, _, err = svc.GetDataset(withDatasetTestContext(t.Context(), "tenant-1", "tenant-1"), plainID)
 	if err != nil {
 		t.Fatal(err)
 	}

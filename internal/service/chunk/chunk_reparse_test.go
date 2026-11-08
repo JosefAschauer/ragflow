@@ -10,6 +10,7 @@ import (
 	"ragflow/internal/dao"
 	"ragflow/internal/entity"
 	"ragflow/internal/ingestion/forkrun"
+	"ragflow/internal/permission"
 	"ragflow/internal/service"
 	"ragflow/internal/service/document"
 	"ragflow/internal/storage"
@@ -151,8 +152,8 @@ func newForkParseFixture(t *testing.T) *parseFixture {
 		forkrun.RunLocks, forkrun.Purgers, forkrun.Admitters = previousLocks, previousPurgers, previousAdmitters
 	})
 	f.svc = &ChunkService{kbDAO: dao.NewKnowledgebaseDAO(), documentDAO: dao.NewDocumentDAO(),
-		checkDatasetAccessFunc: func(string, string) error { return nil },
-		startParseDocumentsFunc: func(_ context.Context, doc *entity.Document, _ *entity.Knowledgebase, _ string, opts document.StartParseOptions) error {
+		checkDatasetAccessFunc: func(string) error { return nil },
+		startParseDocumentsFunc: func(_ context.Context, doc *entity.Document, _ *entity.Knowledgebase, opts document.StartParseOptions) error {
 			f.started = append(f.started, startedParse{doc: doc.ID, opts: opts})
 			return nil
 		}}
@@ -160,7 +161,8 @@ func newForkParseFixture(t *testing.T) *parseFixture {
 }
 
 func (f *parseFixture) parse(t *testing.T) (common.ErrorCode, error) {
-	_, code, err := f.svc.Parse(t.Context(), "user-1", "kb-1", &service.ParseFileRequest{DocumentIDs: []string{"doc-1", "doc-2"}})
+	ctx := permission.WithIdentity(t.Context(), "user-1", "user-1")
+	_, code, err := f.svc.Parse(ctx, "kb-1", &service.ParseFileRequest{DocumentIDs: []string{"doc-1", "doc-2"}})
 	return code, err
 }
 
@@ -188,8 +190,8 @@ func TestForkReparseAdmissionFailureFailsClosed(t *testing.T) {
 	f := newForkParseFixture(t)
 	f.admitter.err = errors.New("worker: crashed")
 	code, err := f.parse(t)
-	if code != common.CodeServerError || err == nil || errors.Is(err, forkrun.ErrNotAdmitted) {
-		t.Fatalf("Parse = %v, %v; want CodeServerError", code, err)
+	if code != common.CodeServerError || err == nil || errors.Is(err, forkrun.ErrNotAdmitted) || !strings.Contains(err.Error(), "worker: crashed") {
+		t.Fatalf("Parse = %v, %v; want CodeServerError carrying the admission error", code, err)
 	}
 	if len(f.started) != 0 || len(f.held) != 0 {
 		t.Fatalf("started %v, leases %v; want none", f.started, f.held)
@@ -204,9 +206,9 @@ func TestForkReparseThroughParsePassesTheToken(t *testing.T) {
 	held := func() int { return len(f.held) }
 	var heldDuring []int
 	start := f.svc.startParseDocumentsFunc
-	f.svc.startParseDocumentsFunc = func(ctx context.Context, doc *entity.Document, kb *entity.Knowledgebase, userID string, opts document.StartParseOptions) error {
+	f.svc.startParseDocumentsFunc = func(ctx context.Context, doc *entity.Document, kb *entity.Knowledgebase, opts document.StartParseOptions) error {
 		heldDuring = append(heldDuring, held())
-		return start(ctx, doc, kb, userID, opts)
+		return start(ctx, doc, kb, opts)
 	}
 	if code, err := f.parse(t); code != common.CodeSuccess || err != nil {
 		t.Fatalf("Parse = %v, %v", code, err)
@@ -232,8 +234,8 @@ func TestParseRefusalKeepsAQueuedTask(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.admitter.refuse["doc-1"] = []string{"raptor"}
-	if code, _ := f.parse(t); code != common.CodeDataError {
-		t.Fatalf("Parse code = %v", code)
+	if code, err := f.parse(t); code != common.CodeDataError || !errors.Is(err, forkrun.ErrNotAdmitted) {
+		t.Fatalf("Parse = %v, %v; want doc-1's refusal", code, err)
 	}
 	var task entity.IngestionTask
 	if err := dao.DB.Where("id = ?", "it-doc-2").First(&task).Error; err != nil || task.Status != common.CREATED {

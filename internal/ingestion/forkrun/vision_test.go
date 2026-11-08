@@ -299,7 +299,7 @@ func modelDB(t *testing.T) *gorm.DB {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AutoMigrate(&entity.TenantModelProvider{}, &entity.TenantModelInstance{}, &entity.TenantModel{}); err != nil {
+	if err := db.AutoMigrate(&entity.TenantModelProvider{}, &entity.TenantModelInstance{}, &entity.TenantModel{}, &entity.UserTenant{}); err != nil {
 		t.Fatal(err)
 	}
 	return db
@@ -328,8 +328,8 @@ func seedVisionModel(t *testing.T, db *gorm.DB, rows modelRows) {
 		rows.modelType = int(entity.ModelTypeVisionRetrieval)
 	}
 	for _, row := range []any{
-		&entity.TenantModelProvider{ID: "prov1", ProviderName: "HuggingFace", TenantID: "t1"},
-		&entity.TenantModelProvider{ID: "prov2", ProviderName: "HuggingFace", TenantID: "t2"},
+		&entity.TenantModelProvider{ID: "prov1", ProviderName: "HuggingFace", TenantID: "t1", UserID: "t1"},
+		&entity.TenantModelProvider{ID: "prov2", ProviderName: "HuggingFace", TenantID: "t2", UserID: "t2"},
 		&entity.TenantModelInstance{ID: "inst1", InstanceName: "default", ProviderID: "prov1", APIKey: rows.apiKey, Status: rows.instanceStatus, Extra: rows.instanceExtra},
 		&entity.TenantModel{ID: "m1", ModelName: "jina-embeddings-v4", ProviderID: "prov1", InstanceID: "inst1", ModelType: rows.modelType, Status: rows.status, Extra: rows.modelExtra},
 	} {

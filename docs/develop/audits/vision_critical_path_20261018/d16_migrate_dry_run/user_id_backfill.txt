@@ -1,0 +1,29 @@
+# per resource table (migrateResourceUserIDs owner/fallback columns): rows, rows with no owner source, rows with user_id empty, rows where user_id <> the expected owner expression
+## pre (v1.0.0-rc3.dev7)
+chat_channel	rows=0	no_owner_source=0	user_id_empty=no_column	user_id_ne_expected=no_column
+compilation_template_group	rows=0	no_owner_source=0	user_id_empty=no_column	user_id_ne_expected=no_column
+compilation_template	rows=0	no_owner_source=0	user_id_empty=no_column	user_id_ne_expected=no_column
+connector	rows=0	no_owner_source=0	user_id_empty=no_column	user_id_ne_expected=no_column
+dialog	rows=4	no_owner_source=0	user_id_empty=no_column	user_id_ne_expected=no_column
+file	rows=147	no_owner_source=0	user_id_empty=no_column	user_id_ne_expected=no_column
+knowledgebase	rows=27	no_owner_source=0	user_id_empty=no_column	user_id_ne_expected=no_column
+memory	rows=0	no_owner_source=0	user_id_empty=no_column	user_id_ne_expected=no_column
+search	rows=0	no_owner_source=0	user_id_empty=no_column	user_id_ne_expected=no_column
+mcp_server	rows=0	no_owner_source=0	user_id_empty=no_column	user_id_ne_expected=no_column
+skill_spaces	absent
+document	rows=116	no_owner_source=0	user_id_empty=no_column	user_id_ne_expected=no_column
+evaluation_datasets	rows=0	no_owner_source=0	user_id_empty=no_column	user_id_ne_expected=no_column
+## post run 1 (v1.0.0.1)
+chat_channel	rows=0	no_owner_source=0	user_id_empty=0	user_id_ne_expected=0
+compilation_template_group	rows=0	no_owner_source=0	user_id_empty=0	user_id_ne_expected=0
+compilation_template	rows=0	no_owner_source=0	user_id_empty=0	user_id_ne_expected=0
+connector	rows=0	no_owner_source=0	user_id_empty=0	user_id_ne_expected=0
+dialog	rows=4	no_owner_source=0	user_id_empty=0	user_id_ne_expected=0
+file	rows=147	no_owner_source=0	user_id_empty=0	user_id_ne_expected=0
+knowledgebase	rows=27	no_owner_source=0	user_id_empty=0	user_id_ne_expected=0
+memory	rows=0	no_owner_source=0	user_id_empty=0	user_id_ne_expected=0
+search	rows=0	no_owner_source=0	user_id_empty=0	user_id_ne_expected=0
+mcp_server	rows=0	no_owner_source=0	user_id_empty=0	user_id_ne_expected=0
+skill_spaces	rows=0	no_owner_source=0	user_id_empty=0	user_id_ne_expected=0
+document	rows=116	no_owner_source=0	user_id_empty=0	user_id_ne_expected=0
+evaluation_datasets	rows=0	no_owner_source=0	user_id_empty=0	user_id_ne_expected=0

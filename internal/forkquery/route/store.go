@@ -186,8 +186,10 @@ func (s DBStore) ProvidersByIDs(ctx context.Context, ids []string) ([]*entity.Te
 	return rows, err
 }
 
+// ProviderByTenantAndName is the tenant's provider by name (its owner's,
+// dao.TenantProviderByName); nil when there is none.
 func (s DBStore) ProviderByTenantAndName(ctx context.Context, tenantID, name string) (*entity.TenantModelProvider, error) {
-	return absent(dao.NewTenantModelProviderDAO().GetByTenantIDAndProviderName(ctx, s.DB, tenantID, name))
+	return absent(dao.TenantProviderByName(ctx, s.DB, tenantID, name))
 }
 
 func (s DBStore) Instance(ctx context.Context, id string) (*entity.TenantModelInstance, error) {

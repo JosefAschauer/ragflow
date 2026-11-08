@@ -86,12 +86,12 @@ func TestForkCheckRouteHandsOverAndAnswers(t *testing.T) {
 	if routes.checks[1].present {
 		t.Fatal("absent check_num handed over as present")
 	}
-	routes.checkAnswer = dataset.ForkCheckAnswer{Code: common.CodeNotEffective, Message: "below 0.9", Data: data}
+	routes.checkAnswer = dataset.ForkCheckAnswer{Code: common.CodeNotEffective, Message: "below 0.9", Data: data, NotEffective: true}
 	if e := forkCheck(t, routes, `{"embd_id":"m"}`, &jsonType); e.Code != common.CodeNotEffective || e.Message != "below 0.9" || string(e.Data) != string(data) {
 		t.Fatalf("not_effective: %+v", e)
 	}
 	routes.checkAnswer = dataset.ForkCheckAnswer{Code: common.CodeDataError, Message: "No embedded chunks are available to compare."}
-	if e := forkCheck(t, routes, `{"embd_id":"m"}`, &jsonType); e.Code != common.CodeDataError || e.Message != routes.checkAnswer.Message || string(e.Data) != "null" {
+	if e := forkCheck(t, routes, `{"embd_id":"m"}`, &jsonType); e.Code != common.CodeDataError || e.Message != routes.checkAnswer.Message || e.Data != nil {
 		t.Fatalf("false: %+v", e)
 	}
 }

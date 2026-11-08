@@ -55,7 +55,7 @@ func datasetMarkers(t *testing.T, db *gorm.DB) map[string]entity.Task {
 func updateDataset(t *testing.T, svc *DatasetService, parserConfig string) {
 	t.Helper()
 	useForkValidator(t, &fakeValidator{answers: []*validate.Answer{updateAnswer(`{"parser_config":`+parserConfig+`}`, `{}`)}})
-	if _, err := svc.UpdateForkDataset(t.Context(), "kb-f", "tenant-1", nil, []byte(`{}`)); err != nil {
+	if _, err := svc.UpdateForkDataset(withDatasetTestContext(t.Context(), "tenant-1", "tenant-1"), "kb-f", "tenant-1", nil, []byte(`{}`)); err != nil {
 		t.Fatal(err)
 	}
 }

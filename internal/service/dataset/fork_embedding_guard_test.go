@@ -22,7 +22,7 @@ const guardText = "Cannot change the embedding model of a dataset with %d chunk(
 func putEmbedding(t *testing.T, svc *DatasetService, fields string) error {
 	t.Helper()
 	useForkValidator(t, &fakeValidator{answers: []*validate.Answer{updateAnswer(fields, `{}`)}})
-	_, err := svc.UpdateForkDataset(t.Context(), "kb-f", "tenant-1", nil, []byte(`{}`))
+	_, err := svc.UpdateForkDataset(withDatasetTestContext(t.Context(), "tenant-1", "tenant-1"), "kb-f", "tenant-1", nil, []byte(`{}`))
 	return err
 }
 

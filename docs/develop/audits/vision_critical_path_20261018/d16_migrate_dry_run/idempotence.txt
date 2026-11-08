@@ -1,0 +1,22 @@
+# post1 (after run 1) vs post2 (after run 2) vs post3 (after the integration pins): every snapshot file
+counts.tsv post1-post2=same post2-post3=same
+marker.tsv post1-post2=same post2-post3=same
+missing.txt post1-post2=same post2-post3=same
+owner_source.tsv post1-post2=same post2-post3=same
+rows_connector.tsv post1-post2=same post2-post3=same
+rows_document.tsv post1-post2=same post2-post3=same
+rows_fork_dataset_profile.tsv post1-post2=same post2-post3=same
+rows_fork_document_config.tsv post1-post2=same post2-post3=same
+rows_fork_enrichment_decision.tsv post1-post2=same post2-post3=same
+rows_fork_object_inventory.tsv post1-post2=same post2-post3=same
+rows_ingestion_task.tsv post1-post2=same post2-post3=same
+rows_knowledgebase.tsv post1-post2=same post2-post3=same
+rows_pipeline_operation_log.tsv post1-post2=same post2-post3=same
+rows_tenant_model_instance.tsv post1-post2=same post2-post3=same
+rows_tenant_model_provider.tsv post1-post2=same post2-post3=same
+rows_tenant_model.tsv post1-post2=same post2-post3=same
+rows_tenant.tsv post1-post2=same post2-post3=same
+rows_user_tenant.tsv post1-post2=same post2-post3=same
+schema.sql post1-post2=same post2-post3=same
+system_settings_full.tsv post1-post2=same post2-post3=same
+system_settings.tsv post1-post2=same post2-post3=same

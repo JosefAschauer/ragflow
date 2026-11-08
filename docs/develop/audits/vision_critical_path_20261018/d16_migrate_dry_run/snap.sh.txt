@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# snap.sh <tag>: schema, exact row counts, ordered dumps of selected tables, system_settings names and
+# per-table owner-source / user_id counts of the throwaway copy (container d16-dryrun-mysql). D15 snap.sh plus
+# connector, pipeline_operation_log, system_settings seed check and the user_id backfill counts.
+set -euo pipefail
+cd "$(dirname "$0")"; T=$1; PW=$(cat pw); mkdir -p "$T"
+q(){ docker exec -e MYSQL_PWD="$PW" d16-dryrun-mysql mysql -uroot ragflow_go "$@"; }
+tables=$(q -N -e "select table_name from information_schema.tables where table_schema='ragflow_go' order by 1")
+: > "$T/counts.tsv"; : > "$T/schema.sql"
+for t in $tables; do
+  echo -e "$t\t$(q -N -e "select count(*) from \`$t\`")" >> "$T/counts.tsv"
+  q -N -e "show create table \`$t\`" | cut -f2 | sed 's/\\n/\n/g; s/ AUTO_INCREMENT=[0-9]*//' >> "$T/schema.sql"
+done
+: > "$T/missing.txt"
+for t in fork_dataset_profile fork_document_config fork_object_inventory fork_enrichment_decision tenant_model tenant_model_provider tenant_model_instance user_tenant tenant knowledgebase document connector ingestion_task pipeline_operation_log; do
+  q -N -e "select * from \`$t\` order by 1" > "$T/rows_$t.tsv" 2>/dev/null || echo "no $t" >> "$T/missing.txt"
+done
+q -N -e "select name,value from system_settings order by name" > "$T/system_settings.tsv"
+q -N -e "select * from system_settings order by name" > "$T/system_settings_full.tsv"
+q -N -e "select name,value,update_time from system_settings where name='mysql_migration.database.version'" > "$T/marker.tsv"
+# user_id backfill: per resource table, rows whose owner source (migrateResourceUserIDs) is empty, and rows with user_id=''.
+: > "$T/owner_source.tsv"
+while read -r t owner fb; do
+  has=$(q -N -e "select count(*) from information_schema.tables where table_schema='ragflow_go' and table_name='$t'")
+  [ "$has" = 1 ] || { echo -e "$t\tabsent" >> "$T/owner_source.tsv"; continue; }
+  cond="(\`$owner\` is null or \`$owner\`='')"; [ "$fb" = - ] || cond="$cond and (\`$fb\` is null or \`$fb\`='')"
+  nosrc=$(q -N -e "select count(*) from \`$t\` where $cond")
+  hasu=$(q -N -e "select count(*) from information_schema.columns where table_schema='ragflow_go' and table_name='$t' and column_name='user_id'")
+  if [ "$hasu" = 1 ]; then
+    empty=$(q -N -e "select count(*) from \`$t\` where user_id is null or user_id=''")
+    mism=$(q -N -e "select count(*) from \`$t\` where user_id <> coalesce(nullif(\`$owner\`,''), $( [ "$fb" = - ] && echo "''" || echo "nullif(\`$fb\`,''), ''" ))")
+  else empty=no_column; mism=no_column; fi
+  echo -e "$t\trows=$(q -N -e "select count(*) from \`$t\`")\tno_owner_source=$nosrc\tuser_id_empty=$empty\tuser_id_ne_expected=$mism" >> "$T/owner_source.tsv"
+done <<'EOF'
+chat_channel tenant_id -
+compilation_template_group tenant_id -
+compilation_template tenant_id -
+connector tenant_id -
+dialog tenant_id -
+file created_by tenant_id
+knowledgebase created_by tenant_id
+memory tenant_id -
+search created_by tenant_id
+mcp_server tenant_id -
+skill_spaces tenant_id -
+document created_by -
+evaluation_datasets created_by tenant_id
+EOF

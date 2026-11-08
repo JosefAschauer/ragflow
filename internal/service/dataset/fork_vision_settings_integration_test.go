@@ -98,7 +98,7 @@ func TestIntegrationForkVisionStoreStepsOnQdrant(t *testing.T) {
 			t.Fatal(err)
 		}
 		useForkValidator(t, &fakeValidator{answers: []*validate.Answer{updateAnswer(`{"parser_config":`+body+`}`, `{}`)}})
-		_, err := svc.UpdateForkDataset(ctx, kbID, tenantID, nil, []byte(`{}`))
+		_, err := svc.UpdateForkDataset(withDatasetTestContext(ctx, tenantID, tenantID), kbID, tenantID, nil, []byte(`{}`))
 		return err
 	}
 	update := func(chunks int64, config string, record map[string]string, body string) {
