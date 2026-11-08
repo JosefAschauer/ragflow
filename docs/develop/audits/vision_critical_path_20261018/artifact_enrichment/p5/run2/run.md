@@ -139,7 +139,18 @@ also covers step 5's calls and tokens and the deletion of the `vgflag01` tokens)
   workers would fill it.
 - Phase 2 (more than one index call per collection): design v2 `p5_index_concurrency_design.md` (sol BLOCK on v1,
   F1-F7 folded in), implemented in `/home/jo/rf/ragflow_go-p5conc` `4529811e2` (824 PASS, every rule mutation-killed).
-  The TCM migration-state row exists with phase `complete`, so ranges qualify for a shared hold. Astra pass running.
+  The TCM migration-state row exists with phase `complete`, so ranges qualify for a shared hold. Astra: SHIP
+  (`review_slotlock_astra.md`). One Low gap, binding on the next change to `collectionReady`: the shared-schema
+  refusal says a re-run escalates to exclusive, but `collectionReady` never compares the text index schema. A drifted
+  text index would fail every shared call by name. It does not fire on today's lab collections.
+- Phase 2 deployed 12:08-12:10 UTC (`conc_deploy/`): merge `90ed8cd62`; binary `76de98e8` in api, ingestor and admin
+  (old binary `ragflow_server.bak-20261108-bcd086eb`); `concurrent_workers: 5`, `index_slots: 3`,
+  `vision_slots: 3` (config backup `service_conf.go-lab.yaml.bak-20261108-pre-slots`). Smoke: TCM retrieval code 0,
+  30 chunks; log scan 0. 39 documents re-admitted at 12:09:59, all code 0.
+- First reading, 12:12:47-12:29:54: 18 index calls, 2,945 indexed chunks in 17.1 min, about 172 per minute. That is
+  3.2x the 53 per minute before. 3 documents completed in the first 20 min. Jina reached 171-214 requests per minute;
+  GPU 11.0 GiB used, 69% busy. Ingestor 6.1 CPUs, 10.3 of 20 GiB. 0 errors, 0 shared-schema refusals, 0 out-of-memory
+  errors.
 - 10:54 UTC: I edited `canonical_bootstrap.py` while ranges were RUNNING (rule slip). Without the GPU device, the
   environment stayed identical, and ranges kept indexing.
 
