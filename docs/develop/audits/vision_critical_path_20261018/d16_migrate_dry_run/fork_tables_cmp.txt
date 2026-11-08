@@ -1,0 +1,16 @@
+# pre vs post1 ordered dumps (select * order by 1); sha256 prefix of the pre dump
+IDENTICAL connector rows=0 sha256=e3b0c44298fc1c14
+OLD-COLUMNS-IDENTICAL document rows=116 (post selects every column except the new one)
+IDENTICAL fork_dataset_profile rows=27 sha256=aaa0acc6dfa810e2
+IDENTICAL fork_document_config rows=116 sha256=345c1470a1564382
+IDENTICAL fork_enrichment_decision rows=0 sha256=e3b0c44298fc1c14
+IDENTICAL fork_object_inventory rows=62583 sha256=891d7a9f2e3d885c
+IDENTICAL ingestion_task rows=152 sha256=ccae21debb8018fe
+OLD-COLUMNS-IDENTICAL knowledgebase rows=27 (post selects every column except the new one)
+OLD-COLUMNS-IDENTICAL pipeline_operation_log rows=281 (post selects every column except the new one)
+IDENTICAL tenant_model_instance rows=6 sha256=f6cca2e205fbf914
+IDENTICAL tenant_model_provider rows=5 sha256=d104194aaeaee06b
+IDENTICAL tenant_model rows=6 sha256=16ae84baae22fde2
+IDENTICAL tenant rows=3 sha256=5c2b354c1bef86cd
+IDENTICAL user_tenant rows=3 sha256=421e9df6a1223428
+document.user_id = created_by: 116/116; knowledgebase.user_id = created_by: 27/27; file.user_id = created_by: 147/147; dialog.user_id = tenant_id: 4/4; pipeline_operation_log.pipeline_version_id NULL on all 281 rows

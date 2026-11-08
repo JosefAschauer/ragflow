@@ -1,0 +1,20 @@
+2026-11-08 00:00:29.265+00:00	info	migrate_server	Starting migrate server: migrate, mode: release	{"pid": 1}
+2026-11-08 00:00:29.266+00:00	info	migrate_server	Running database migrations	{"pid": 1}
+2026-11-08 00:00:29.278+00:00	info	migrate_server	Modifying column type	{"pid": 1, "table": "dialog", "column": "top_k", "from": "bigint", "to": "int"}
+2026-11-08 00:00:29.393+00:00	info	migrate_server	Widened name column	{"pid": 1, "table": "pipeline_operation_log", "column": "pipeline_title", "width": 255}
+2026-11-08 00:00:29.399+00:00	info	migrate_server	Widened name column	{"pid": 1, "table": "tenant", "column": "name", "width": 128}
+2026-11-08 00:00:29.414+00:00	info	migrate_server	Tenant model tables already migrated, skipping base step	{"pid": 1, "current_version": "v1.0.0-rc3.dev7", "step_version": "v0.26.0"}
+2026-11-08 00:00:29.414+00:00	info	migrate_server	Tenant model data already migrated, skipping	{"pid": 1, "current_version": "v1.0.0-rc3.dev7", "target_version": "v0.27.2"}
+2026-11-08 00:00:29.416+00:00	info	migrate_server	All manual migrations completed successfully	{"pid": 1}
+2026-11-08 00:00:29.431+00:00	info	migrate_server	Migrating database schema...	{"pid": 1}
+2026-11-08 00:00:30.279+00:00	info	migrate_server	Conversation history already split, skipping	{"pid": 1, "current_version": "v1.0.0-rc3.dev7", "target_version": "v1.0.0-rc1"}
+2026-11-08 00:00:30.280+00:00	info	migrate_server	Tenant model max_tokens already migrated, skipping	{"pid": 1, "current_version": "v1.0.0-rc3.dev7", "target_version": "v1.0.0-rc2.dev2"}
+2026-11-08 00:00:30.287+00:00	info	migrate_server	Knowledge compilation queue migration completed	{"pid": 1, "version": "v1.0.0-rc3.dev7", "target_version": "v1.0.0-rc3.dev5"}
+2026-11-08 00:00:30.290+00:00	info	migrate_server	DSL version bindings already backfilled, skipping	{"pid": 1, "current_version": "v1.0.0-rc3.dev7", "target_version": "v1.0.0-rc3.dev6"}
+2026-11-08 00:00:30.357+00:00	info	migrate_server	Database schema migrated successfully	{"pid": 1}
+2026-11-08 00:00:30.362+00:00	info	migrate_server	Seeded system settings	{"pid": 1, "count": 15}
+2026-11-08 00:00:30.367+00:00	warn	migrate_server	No template directories found, skipping canvas template seeding	{"pid": 1}
+2026-11-08 00:00:30.367+00:00	info	migrate_server	Database connected and migrated successfully	{"pid": 1}
+2026-11-08 00:00:30.377+00:00	info	migrate_server	Model providers loaded successfully	{"pid": 1}
+2026-11-08 00:00:30.377+00:00	info	migrate_server	Database migrations completed	{"pid": 1}
+exit code: rc=0

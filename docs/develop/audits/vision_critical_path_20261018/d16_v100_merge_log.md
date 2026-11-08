@@ -106,3 +106,12 @@ office_oxide/go v0.1.16, gorm postgres v1.5.7, infinity/go 20261105024148-2fffa3
   unchanged document of a connector without an owner (upstream refuses only when a parse is queued): the operator's
   "changes nothing" decision; after the deploy's `--migrate` every connector has a `user_id`; OBS-3 the migrate lock
   is held on its own session while the steps run on the pool (pre-existing, L18).
+- Migrate dry run (`d16_migrate_dry_run.md`): lab DB copy (one `--single-transaction` dump), `--migrate` with the
+  build-v100 binary: exit 0, marker `v1.0.0-rc3.dev7` -> `v1.0.0.1`, only additions/widenings, `user_id` backfilled on
+  every row, fork tables byte-identical, 15 `system_settings` seeds; second run identical; five MySQL pins pass (migrate
+  lock, add-column race, upload/apply lock order). The lab has no connector rows (connector backfill untested on data).
+- Invariant verification (`d16_invariant_verification.md`): no pin or guard site lost (150 -> 151), every new v1.0.0
+  entry reaches a fork guard or touches no fork data. One regression R1 fixed: the document rename
+  (`validateDocumentName`, PUT /documents/:id) took upstream's 255 characters; on the fork-profile engine it keeps the
+  fork's 255 bytes (pin `TestRenameNameLimitFollowsTheEngine`, mutation: the fork branch off fails it). L41 written from
+  its §5.

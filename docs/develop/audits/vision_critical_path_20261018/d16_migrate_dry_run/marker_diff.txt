@@ -1,0 +1,4 @@
+1c1
+< mysql_migration.database.version	v1.0.0-rc3.dev7	1793735354894
+---
+> mysql_migration.database.version	v1.0.0.1	1794096030355

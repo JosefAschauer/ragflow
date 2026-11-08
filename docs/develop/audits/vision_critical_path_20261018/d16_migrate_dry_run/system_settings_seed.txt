@@ -1,0 +1,37 @@
+# conf/system_settings.json (worktree, eb7b95f5f): 15 names
+## names missing before run 1
+default_role
+enable_whitelist
+mail.default_sender
+mail.password
+mail.port
+mail.server
+mail.timeout
+mail.username
+mail.use_ssl
+mail.use_tls
+sandbox.aliyun_codeinterpreter
+sandbox.e2b
+sandbox.provider_type
+sandbox.self_managed
+sandbox.ucloud_agent_sandbox
+## names missing after run 1: 0
+## pre rows changed by run 1 (only the marker expected)
+< mysql_migration.database.version	v1.0.0-rc3.dev7
+## seeded values equal conf for all 15 names (checked by script); seeded rows (name, source, data_type):
+default_role	variable	string
+enable_whitelist	variable	bool
+fork_settings.backfill	migration	string
+mail.default_sender	variable	string
+mail.password	variable	string
+mail.port	variable	integer
+mail.server	variable	string
+mail.timeout	variable	integer
+mail.use_ssl	variable	bool
+mail.use_tls	variable	bool
+mail.username	variable	string
+sandbox.aliyun_codeinterpreter	variable	json
+sandbox.e2b	variable	json
+sandbox.provider_type	variable	string
+sandbox.self_managed	variable	json
+sandbox.ucloud_agent_sandbox	variable	json

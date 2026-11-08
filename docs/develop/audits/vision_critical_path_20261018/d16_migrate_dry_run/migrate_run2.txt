@@ -1,0 +1,17 @@
+2026-11-08 00:01:29.111+00:00	info	migrate_server	Starting migrate server: migrate, mode: release	{"pid": 1}
+2026-11-08 00:01:29.113+00:00	info	migrate_server	Running database migrations	{"pid": 1}
+2026-11-08 00:01:29.123+00:00	info	migrate_server	Modifying column type	{"pid": 1, "table": "dialog", "column": "top_k", "from": "bigint", "to": "int"}
+2026-11-08 00:01:29.211+00:00	info	migrate_server	Tenant model tables already migrated, skipping base step	{"pid": 1, "current_version": "v1.0.0.1", "step_version": "v0.26.0"}
+2026-11-08 00:01:29.211+00:00	info	migrate_server	Tenant model data already migrated, skipping	{"pid": 1, "current_version": "v1.0.0.1", "target_version": "v0.27.2"}
+2026-11-08 00:01:29.212+00:00	info	migrate_server	All manual migrations completed successfully	{"pid": 1}
+2026-11-08 00:01:29.220+00:00	info	migrate_server	Migrating database schema...	{"pid": 1}
+2026-11-08 00:01:29.684+00:00	info	migrate_server	Conversation history already split, skipping	{"pid": 1, "current_version": "v1.0.0.1", "target_version": "v1.0.0-rc1"}
+2026-11-08 00:01:29.686+00:00	info	migrate_server	Tenant model max_tokens already migrated, skipping	{"pid": 1, "current_version": "v1.0.0.1", "target_version": "v1.0.0-rc2.dev2"}
+2026-11-08 00:01:29.693+00:00	info	migrate_server	Knowledge compilation queue migration completed	{"pid": 1, "version": "v1.0.0.1", "target_version": "v1.0.0-rc3.dev5"}
+2026-11-08 00:01:29.696+00:00	info	migrate_server	DSL version bindings already backfilled, skipping	{"pid": 1, "current_version": "v1.0.0.1", "target_version": "v1.0.0-rc3.dev6"}
+2026-11-08 00:01:29.699+00:00	info	migrate_server	Database schema migrated successfully	{"pid": 1}
+2026-11-08 00:01:29.706+00:00	warn	migrate_server	No template directories found, skipping canvas template seeding	{"pid": 1}
+2026-11-08 00:01:29.706+00:00	info	migrate_server	Database connected and migrated successfully	{"pid": 1}
+2026-11-08 00:01:29.715+00:00	info	migrate_server	Model providers loaded successfully	{"pid": 1}
+2026-11-08 00:01:29.715+00:00	info	migrate_server	Database migrations completed	{"pid": 1}
+exit code: rc=0
