@@ -235,6 +235,11 @@ ADMIT_MODE = "admit"
 # the mounted operator symbol maps, and connects to the lab database (allow_database) besides its endpoints.
 ANSWER_MODE = "answer"
 LONG_LIVED_MODES = (QUERY_MODE, VALIDATE_MODE, ADMIT_MODE, ANSWER_MODE)
+# The parse and index modes see the GPU when the container has one (the ingestor's CDI device), as production's
+# DEVICE=cuda executor does: Docling's layout model and the vision sparse encoder then run on CUDA. Every other mode
+# and a container without the device keep CUDA hidden.
+GPU_MODES = ("canonical", "index")
+GPU_DEVICE = Path("/dev/nvidiactl")
 
 
 INPUT_DEADLINE = 60
@@ -289,12 +294,14 @@ def isolate(mode="canonical"):
             raise SideEffectDenied("deadline")
         signal.signal(signal.SIGALRM, deadline)
         signal.alarm(wall)
+    gpu = mode in GPU_MODES and GPU_DEVICE.exists()
     os.environ.clear()
     os.environ.update(PATH="/lab-python/bin:/usr/bin:/bin", HOME="/tmp", TMPDIR="/tmp",
                       PYTHONDONTWRITEBYTECODE="1", HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1",
                       HF_HOME="/lab-hf", HF_HUB_DISABLE_TELEMETRY="1",
                       # The fork's Docling working-copy directory (default: cwd, read-only here).
-                      DOCLING_OUTPUT_DIR="/tmp/docling", TESSERACT_CMD=TESSERACT, CUDA_VISIBLE_DEVICES="", DEVICE="cpu",
+                      DOCLING_OUTPUT_DIR="/tmp/docling", TESSERACT_CMD=TESSERACT,
+                      CUDA_VISIBLE_DEVICES="0" if gpu else "", DEVICE="cuda" if gpu else "cpu",
                       NLTK_DATA="/lab-assets/nltk_data:/lab-assets/ragflow_deps/nltk_data",
                       LITELLM_LOCAL_MODEL_COST_MAP="True", DB_TYPE="mysql",
                       OMP_NUM_THREADS="2", OPENBLAS_NUM_THREADS="2", MKL_NUM_THREADS="2",

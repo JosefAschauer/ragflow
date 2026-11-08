@@ -109,6 +109,14 @@ services:
     # thread_pool_exec starts one thread per call (vision_sidecar/vendor/common/misc_utils.py) on top of the native
     # pools, and a failed thread start fails the range (RuntimeError from threading).
     pids_limit: 4096
+    # Room for more concurrent workers (ingestor.concurrent_workers) than the 12g default: a CPU sidecar parse
+    # reached about 3.3 GiB RSS, and a CUDA one maps the CUDA libraries on top (sized from measured peaks).
+    # Vision index calls stay serialized by the vision runtime lease and the tenant collection lock
+    # (internal/ingestion/forkrun/sidecar.go).
+    mem_limit: 20g
+    memswap_limit: 20g
+    # The host GPU (CDI) for the sidecar's parse and index modes (vision_sidecar/canonical_bootstrap.py GPU_MODES).
+    devices: ["nvidia.com/gpu=all"]
     command: ["--ingestor", "-f", "/ragflow-go/lab-conf/service_conf.yaml"]
     networks: [lab, model-egress, chat-stub]
   admin:

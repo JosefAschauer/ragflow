@@ -100,6 +100,41 @@ also covers step 5's calls and tokens and the deletion of the `vgflag01` tokens)
   batches `b00..b04`, all code 0. 41 new tasks: 2 RUNNING, 39 SCHEDULED. For status queries, the run window now starts
   at `create_date >= '2026-11-08 08:56'`.
 
+## Throughput: production reranker stopped, sidecar GPU (2026-11-08 10:48 UTC on)
+
+- Operator (2026-11-08): "100h is not acceptable"; "Stop the reranker container and run it on gpu along with fixes
+  you propose".
+- **10:48:54 UTC: production's `jina-reranker-m0` stopped** (`docker stop`; compose project `rf`,
+  `/home/jo/rf/docker-compose.yml`, `restart: unless-stopped`, so it stays down). It had 0 requests in the 30 min
+  before. While it is down, production chat rerank and the lab's `answer-rerank` forwarder fail, and so does any rerank
+  smoke. GPU memory used went from 15.8 to 8.7 GiB of 24.6. **Restore: `docker start jina-reranker-m0` when the parse
+  drains.**
+- Where the time goes (task log, 2 workers): parse about 1 min per range, index about 2.5-3.4 min per range. Index
+  calls finish back to back, about one every 2.5 min across the lab. Two locks serialize them: the vision runtime lease
+  (`fork_vision_runtime`, one range lab-wide, operator decision 2026-10-07) and the tenant lock
+  `forkindex_<collection>` over the whole index call (`internal/ingestion/forkrun/sidecar.go:205`). All TCM documents
+  share one collection. Production instead runs up to 5 range tasks at once (`MAX_CONCURRENT_TASKS` default 5). Its
+  TCM `1ea7cf83` took 2 h 50 min for 167 ranges (read-only `task` query).
+- Per vision unit, the index makes one remote `/pooling` call (jina-hf-runtime: a single uvicorn worker,
+  `HF_RUNTIME_MAX_BATCH_SIZE=1`, about 0.36 s on the GPU) and then a local sparse encode (`naver/splade-v3-distilbert`).
+  The sparse encode takes 247 ms on CPU and 7 ms on the GPU (throwaway lab container); under `isolate("index")` it takes
+  5 ms. Both production's and the lab's TCM profiles use `vision_batch_size` 1.
+
+- Phase 1, sidecar GPU: `canonical_bootstrap.isolate` shows the GPU to the canonical and index modes only, and only
+  when `/dev/nvidiactl` exists. The ingestor gets the CDI device `nvidia.com/gpu=all`, with memory 20g. Pinned by
+  `test_canonical.ResourceLimitTests.test_isolate_shows_the_gpu_only_to_parse_and_index_modes_with_the_device` (lab
+  runtime: Ran 51, OK). Two mutants each fail it. Sol review: SHIP WITH FIXES (`review_gpu.md`). Gaps, binding on the
+  next steps:
+  - F1/F4: GPU memory and host RSS of a CUDA parse are not measured. Workers stay at 2 until live peaks are read; the
+    worker count for phase 2 is sized from them. When the reranker returns (about 7 GiB), the headroom shrinks.
+  - F2: the Gate V oracle (`harness/oracle_common.py:34-39`, `oracle_compare.py:13-15`) still records on CPU with exact
+    sparse equality. Before the next Gate V smoke, give it the same device or use `--sparse bounded`.
+  - F3: with `DEVICE=cuda`, the fork's `ocr.py` `load_model` tries `pip install torch`. It fails (the lab venv has no
+    pip), OCR stays on CPU, and an `executed` inventory entry remains.
+- Phase 2 design (more than one index call per collection): `p5_index_concurrency_design.md`, in sol review.
+- 10:54 UTC: I edited `canonical_bootstrap.py` while ranges were RUNNING (rule slip). Without the GPU device, the
+  environment stayed identical, and ranges kept indexing.
+
 ## Next
 
 - The re-parse runs on v1.0.0. The watcher stops on the first FAILED document, which then gets a per-document fix (OCR

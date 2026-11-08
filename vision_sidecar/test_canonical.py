@@ -1073,6 +1073,28 @@ assert pickle.dumps(numpy.random.get_state()) == before[1], "isolate() must not 
                                  capture_output=True, timeout=300)
         self.assertEqual(process.returncode, 0, process.stderr.decode()[-2000:])
 
+    @unittest.skipUnless(LAB_RUNTIME, "needs the vendored fork in the lab runtime")
+    def test_isolate_shows_the_gpu_only_to_parse_and_index_modes_with_the_device(self):
+        script = """
+import os, sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+import canonical_bootstrap as bootstrap
+bootstrap.GPU_DEVICE = Path(sys.argv[3])
+bootstrap.isolate(sys.argv[2])
+print(repr(os.environ["CUDA_VISIBLE_DEVICES"]), os.environ["DEVICE"])
+"""
+        cases = [("canonical", "/dev/null", "'0' cuda"), ("index", "/dev/null", "'0' cuda"),
+                 ("canonical", "/nonexistent", "'' cpu"), ("index", "/nonexistent", "'' cpu"),
+                 ("plan", "/dev/null", "'' cpu"), ("enrich", "/dev/null", "'' cpu"),
+                 ("query", "/dev/null", "'' cpu"), ("answer", "/dev/null", "'' cpu")]
+        for mode, device, expected in cases:
+            with self.subTest(mode=mode, device=device):
+                process = subprocess.run([sys.executable, "-B", "-c", script, str(Path(c.__file__).parent), mode, device],
+                                         capture_output=True, timeout=300)
+                self.assertEqual(process.returncode, 0, process.stderr.decode()[-2000:])
+                self.assertEqual(process.stdout.decode().strip(), expected)
+
 
 if __name__ == "__main__":
     unittest.main()
