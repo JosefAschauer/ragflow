@@ -131,7 +131,15 @@ also covers step 5's calls and tokens and the deletion of the `vgflag01` tokens)
     sparse equality. Before the next Gate V smoke, give it the same device or use `--sparse bounded`.
   - F3: with `DEVICE=cuda`, the fork's `ocr.py` `load_model` tries `pip install torch`. It fails (the lab venv has no
     pip), OCR stays on CPU, and an `executed` inventory entry remains.
-- Phase 2 design (more than one index call per collection): `p5_index_concurrency_design.md`, in sol review.
+- Phase 1 deployed 11:25 UTC (stop and re-admission in `gpu_deploy/`, 39 documents, all code 0). Sidecars use
+  0.6-1.65 GiB of GPU memory and peak at about 3.5 GiB RSS. Throughput 11:27-12:04: 1,966 indexed chunks in
+  36.7 min, about 53.6 per minute. The CPU window 10:10-10:40 indexed about 52.8 per minute, so the totals are
+  unchanged. Inside an index burst the Jina rate rose from about 60 to about 97 requests per minute, but at 2 workers
+  every other minute has no index call (both workers parsing). The vision lease is idle about half the time, so more
+  workers would fill it.
+- Phase 2 (more than one index call per collection): design v2 `p5_index_concurrency_design.md` (sol BLOCK on v1,
+  F1-F7 folded in), implemented in `/home/jo/rf/ragflow_go-p5conc` `4529811e2` (824 PASS, every rule mutation-killed).
+  The TCM migration-state row exists with phase `complete`, so ranges qualify for a shared hold. Astra pass running.
 - 10:54 UTC: I edited `canonical_bootstrap.py` while ranges were RUNNING (rule slip). Without the GPU device, the
   environment stayed identical, and ranges kept indexing.
 
