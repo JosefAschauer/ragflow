@@ -381,8 +381,9 @@ class RouteCopyTests(unittest.TestCase):
 
 # ---------------------------------------------------------------- narrowing and loader (W0 P2, P7, P8, P9)
 # The lab's column gaps against the fork models (information_schema of ragflow_go, read 2026-10-19; re-read
-# 2026-11-03 on a migrated copy: Go's entity.Document has carried artifact_enrichment_version since 2026-10-31).
-LAB_GAPS = {"api_4_conversation": {"message", "reference"}, "chat_channel": {"agent_id"},
+# 2026-11-03 on a migrated copy: Go's entity.Document has carried artifact_enrichment_version since 2026-10-31;
+# re-read 2026-11-08 after the v1.0.0 migrate, which adds chat_channel.agent_id).
+LAB_GAPS = {"api_4_conversation": {"message", "reference"},
             "conversation": {"message", "reference"}, "document": {"run"},
             "knowledgebase": {"structure_task_finish_at", "structure_task_id", "visual_graph_task_id"},
             "task": {"chunk_credit"},
