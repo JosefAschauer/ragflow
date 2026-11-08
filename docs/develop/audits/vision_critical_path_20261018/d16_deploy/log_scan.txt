@@ -1,0 +1,5 @@
+since 2026-11-08T08:46:10Z until 2026-11-08T08:56:16Z
+api drift/traceback/panic=0 error=0
+ingestor drift/traceback/panic=0 error=2
+admin drift/traceback/panic=0 error=0
+ingestor errors = the two deliberate throwaway failures (08:49:26 .txt admission refusal, 08:50:26 missing embedding model)

@@ -531,6 +531,51 @@ removed together with its branch, which equalled `ace809416`).
   the stale `parent_child` it was sent, and the PUT of TCM's OFF triple replaced it. The Zhou copy `75fef792…` (4,563,432 B, renamed by
   SQL to `1d68adfb…`'s WebDAV path) was admitted at 12:58:43 (code 0) and COMPLETED at 15:27:30 (7,754 chunks).
 
+**D16: upstream v1.0.0 merged and deployed 2026-11-08 08:46 UTC** (branch `lab/d16-v100` merged into the main
+checkout as `58e753c85` on top of P5's `1ecb6a180`; plan `audits/vision_critical_path_20261018/d16_v100_plan.md`,
+handover `handover_r73_d16_deploy.md`, evidence `d16_deploy/`). Operator approval relayed by the P5 session (08:43 UTC).
+- Preflight: P5 parse stopped by its session. Ingestion tasks COMPLETED 95 / FAILED 12 / STOPPED 45, none active.
+  api, ingestor and admin stopped (`--timeout 180`), which also stopped the api's four canonical workers. The lab has
+  no syncer container.
+- Backups under `ragflow-go-lab/backups/`: `ragflow_server.20261108_pre_d16` (`13059044`),
+  `service_conf.go-lab.yaml.20261108_pre_d16`, `conf.20261108_pre_d16.tgz` (main checkout `conf/`),
+  `ragflow_go_20261108_pre_d16.sql.gz` (dump complete).
+- Merge: no conflicts. The merged tree differs from the binary's source `12650bad8` only under `docs/`. D16 changes
+  nothing under `vision_sidecar/`, in the app compose or in the image. Its `service_conf` change is Vastbase-only, so
+  the live config is unchanged and the image was not rebuilt.
+- Binary `build-v100` (`bcd086eb…`, LLD 20) installed into `build/bin`. One `--migrate` with the app stopped: rc 0
+  (`d16_deploy/migrate_live.txt`, config dump removed). Results:
+  - marker `v1.0.0.1`;
+  - all 15 names of `conf/system_settings.json` present (seeded 15);
+  - `connector` rows with an empty `user_id`: 0.
+  - The only warning, "no template directories", also appears in the dry run.
+- api, ingestor and admin recreated. All three run `bcd086eb`; the ingestor keeps pids 4096.
+- Smoke (`d16_deploy/smoke.txt`):
+  - Retrieval: TCM, Psychology and music each HTTP 200, code 0, 30 chunks (7.3/3.7/1.4 s). TCM with rerank 14.6 s,
+    top 0.84.
+  - Fork chat turn on the stub dialog `4fd968f6…` (no paid call): non-stream HTTP 200 in 22.8 s, code 0. Turn log
+    `outcome final`, `retire false`, `refusals []`. Answer is the dialog's `empty_response`, as in D15; the
+    persisted assistant message (position 3) carries a 6-chunk reference.
+  - A throwaway fork-profile dataset in TCM's tenant (deleted afterwards; 0 dataset/document rows left) covered
+    the remaining checks:
+    - Name limit: an upload named with 134 characters / 264 bytes is refused with code 101 "File name must be 255
+      bytes or less" (the fork's byte rule, O-a). 244 bytes is accepted.
+    - Stop: `cancel_all` stopped a just-started parse (task STOPPED, progress -1, `success_count` 1). A
+      per-document stop of the same document gave the same end state.
+    - Token count: a 1-page PDF parsed to COMPLETED with `token_num` 151 and 1 chunk.
+    - Two deliberate failures on the way, neither D16-related: a .txt is refused by the fork admission (only PDF
+      and EPUB are admitted, `canonical_plan.py:383-388`), and the dataset was created without an embedding model.
+      The two terminal task rows stay after the dataset delete, like the 45 earlier ones of deleted datasets.
+  - Logs (`d16_deploy/log_scan.txt`): 0 byte drift, traceback or panic lines in api, ingestor and admin. 0 error
+    lines in api and admin; the ingestor's 2 are the deliberate failures above.
+- Sidecar checks (`d16_deploy/sidecar_checks.txt`): host pytest `test_canonical.py`, `test_vendor.py` and
+  `test_fork_settings_golden.py` 93 passed, 6 skipped. pyright on the lab config: 0 errors. `vendor_tool.py verify`:
+  verified. No bytecode under `vendor/`.
+- Not run (UNVERIFIED): the lab-image unittest suite including `LabTenantDefaultsTests`, and the wiring suite (both
+  halves). The live answer-worker turn above ran on the migrated DB.
+- Rollback: DB restore, old binary and old `conf/` together; an rc3 binary does not know marker `v1.0.0.1`.
+- Re-admission of the 41 STOPPED P5 documents belongs to the P5 session.
+
 **Artifact enrichment acceptance A1 run 2026-11-02, all checks passed but one** (`audits/vision_critical_path_20261018/artifact_enrichment/
 acceptance/acceptance.md`, script and evidence beside it; throwaway datasets and token deleted). Docling, chunk size 0,
 explicit OCR language, 24-page TCM PDF excerpt + one TCM EPUB: rows, stamps, 34 groups with 108 members exactly as
