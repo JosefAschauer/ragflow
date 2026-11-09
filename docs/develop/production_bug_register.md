@@ -2707,8 +2707,10 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     `__images__` and never reaches `__ocr`. So RC-128 does not explain the lab TCM parse time; that cause is open.
     RC-128 itself stands: production parses 7,406 PDFs with DeepDOC (plus 44 with no `layout_recognize`, which take
     the parser default), lab music 7. The production reparse is those PDFs, not every PDF.
-  - **Production status:** open. Lab: fixed and deployed (`d8bec8312`, sidecar live-mounted); lab reparse: the 7 music
-    DeepDOC PDFs.
+  - **Production status:** open. Lab: fixed and deployed (`d8bec8312`, word-space fix `0b75f3e2e`, pins 31); the 7
+    music DeepDOC PDFs reparsed 2026-11-09 (7/7 COMPLETED, 640 → 681 chunks, German umlauts and word spaces restored;
+    `rc128/reparse/record.md`). Production step 2 must recreate the app processes after the port (a vendored change
+    rewrites `manifest.json`), and reparse with a real vision model, or figure descriptions are lost.
 - **RC-129 (lab RC-128 code review F3, 2026-11-09; upstream code in the fork; pre-existing):** `_text_merge` joins
   same-line boxes of one column and layout by plain concatenation (`bxs[i]["text"] += b_["text"]`,
   `deepdoc/parser/pdf_parser.py`), so a line the detector splits into two boxes loses the word space at the split

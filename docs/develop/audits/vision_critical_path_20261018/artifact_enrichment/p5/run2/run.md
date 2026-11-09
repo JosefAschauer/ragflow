@@ -214,6 +214,8 @@ also covers step 5's calls and tokens and the deletion of the `vgflag01` tokens)
   `DoclingParser` never reaches the DeepDOC OCR path. RC-128 therefore does not explain the TCM parse time, and TCM
   and Psychology need no RC-128 reparse; A3 and the enrichment re-run no longer wait for it. The lab's DeepDOC PDFs
   are the 7 in music. What makes Docling ranges slow is open (measure on the real Docling path first).
+- **RC-128 music reparse (2026-11-09, `../../rc128/reparse/record.md`):** 7/7 COMPLETED after the word-space fix
+  `0b75f3e2e`; 640 → 681 chunks; smoke 4/4; sidecar suite 35/36 (`test_q1e_window` needs the docker CLI).
 
 ## Next
 
