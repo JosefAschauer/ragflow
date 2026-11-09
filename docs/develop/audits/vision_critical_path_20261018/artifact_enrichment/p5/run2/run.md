@@ -229,6 +229,12 @@ also covers step 5's calls and tokens and the deletion of the `vgflag01` tokens)
 - The re-parse runs on v1.0.0. The watcher stops on the first FAILED document, which then gets a per-document fix (OCR
   language, after P1).
 - Before A3: enumerate, review and fix the `maxSource` 128 MiB and `MaxObjects` 2048 bounds, then re-run enrichment.
+- Enrichment re-run gap (2026-11-09, operator: handle inside A3): 26 TCM enrichment rows ended `retries exhausted`
+  on the old 2,048-object bound that U1 removed (`0870d1fe 16c0ee6c 1d68adfb 1ea7cf83 20fd2866 406660ae 40a0dbb2
+  40c7f184 5dac3976 65cc3947 69087513 77c108b5 80b4955b 81f98549 967f553e 98f51b90 9a20eeb8 9af98282 a55fc4cc
+  cc353c52 d1364529 db153a21 f177f224 f437e7c3 f6cb7139 fb0d696d`). Nothing re-runs them except a re-parse or an
+  enrichment-key change (`forksettings.EnrichmentKeysChanged`: enabled, VLM model, heading prefix); A3's call cap is a
+  server setting and marks nothing. A3 gets its own reviewed re-run step for them.
 - Then A3: the dry run, the capped-row listing, the P4 cloud setup with the raised cap (the operator's go is
   given), the revert checklist, smoke, and the first gold-set comparison against `pre_r2`.
 - Then the sweep on, the one TCM build, and the second comparison (P5's result).
