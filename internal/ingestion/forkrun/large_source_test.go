@@ -199,7 +199,7 @@ func TestRunnerStopOrLostLeaseDuringTheGateWait(t *testing.T) {
 			ctx, cancel := context.WithCancelCause(context.Background())
 			time.AfterFunc(50*time.Millisecond, func() { cancel(cause) })
 			_, err := runner.Run(ctx, testInput(), nil)
-			if errors.Is(err, ErrLargeSourceBusy) || sidecar.planned != 0 || len(reg.snapshot()) != 1 {
+			if err == nil || errors.Is(err, ErrLargeSourceBusy) || sidecar.planned != 0 || len(reg.snapshot()) != 1 {
 				t.Fatalf("err = %v, plans %d, events %v; want the wait ended before any read", err, sidecar.planned, reg.snapshot())
 			}
 			if cause == errLeaseLost {

@@ -125,3 +125,17 @@ G1 and G2 in one diff (G2 without G1 would admit four large sources at once), re
 lock order and failure mapping only. `docker/go-lab-test.sh` for `forkrun`, `service` and `internal/service/document`;
 the lab-runtime modules `test_canonical`, `test_canonical_index_vision`, `test_canonical_query`; `vendor_tool.py
 verify`. Deploy with the post-parse checklist; then M.
+
+## Implementation and review (2026-11-09)
+
+`a1f53ff1c` (G1, G2) and the review fixes. Sol: SHIP with fixes (`p5_review_u2_diff_sol.md`: two stale rebase-prompt
+passages and the L26 wording fixed, the lost-run-lease pin requires an error). Astra, one pass on G1's lock lifecycle
+and failure mapping: SHIP (`p5_review_u2_diff_astra.md`). Recorded gaps, none a regression in the gate's mapping:
+- A Kvrocks error (not contention) on `Queue`'s single gate try is a counted marker attempt, as any other transient
+  store error there.
+- While a large `Run` waits (up to 48 h) it holds its run lease: delete, re-parse or purge of that document is
+  refused as busy meanwhile; a user stop still ends it.
+- `holdSplit` tolerates a failed renewal for `ttl - renewEvery` (4 min), so two gate holders can briefly overlap
+  after a Kvrocks fault (pre-existing, every `hold` lease).
+- A re-run of an indexed large document that fails `ErrLargeSourceBusy` leaves FAILED plus the prior ledger, so the
+  purge sweep removes the prior index, as for every failure before the plan (pre-existing).

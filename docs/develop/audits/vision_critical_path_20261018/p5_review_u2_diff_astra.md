@@ -1,0 +1,40 @@
+Reviewer: codex gpt-6-astra (profile: default)
+(Codex output: /tmp/claude-1000/-home-jo-rf-ragflow-go/91d1fd47-ea9d-42fe-a4bb-14948476ab3b/scratchpad/codex_astra_u2.out. The first run wrote to /tmp/ragflow-go-codex-review.out, and a concurrent gpt-6.1-sol review of the same commit from another session overwrote that file. I re-ran Codex with a session-unique output; only the re-run counts.)
+
+## Impact checked
+- Runner.Run (forkrun/runner.go:240), via the codegraph CLI. Only production caller: runForkDocument, internal/ingestion/service/fork_document.go:241, under the run lease from leaseForkRun (ingestion_service.go:584 -> fork_document.go:291). Every other caller is a test.
+- EnrichmentBackfill.Queue (codegraph). One caller: ResolveMarker (enrichment_marker.go:158), under HoldRunLease (:139).
+- ResolveMarker (codegraph). Callers: sweepForkEnrichmentMarkers (service/fork_enrichment.go:274) and runMarkerPass.
+- holdLargeSource (codegraph). Callers: Run (runner.go:258) and Queue (enrichment.go:786). Nothing else takes the gate.
+- leaseError (codegraph). Callers: Run, Queue, Enrich (enrich.go:281,314) and Index (sidecar.go:202,225,255).
+- SlotLock.Shared (codegraph). Callers: holdLargeSource, holdTenant (sidecar.go:327,331) and Index (sidecar.go:187, the vision lease).
+- holdSplit (codegraph). Production caller: hold (lease.go:68) only, i.e. HoldRunLease/HoldLease and Shared with slots==1.
+- SourceBytes (literal grep). Readers: runner.go:274 (Runner.run) and enrichment.go:803 (queueSource) only. Enrich sends Source{Name} with no bytes (enrich.go:153). The enrich sidecar's storage reads only member crops (vision_sidecar/canonical_enrich.py:531).
+- Codex ran the same CodeGraph callers/impact for all seven symbols, plus Serena references.
+
+## Findings
+The question was whether the gate's lock lifecycle and failure mapping are correct. Codex and I both found no defect. The NOTEs below are context only. None is a regression in G1's mapping.
+
+| # | UNIT | VERDICT | REASON | EVIDENCE | SCOPE |
+|---|---|---|---|---|---|
+| 1 | Queue gate try | NOTE | A Kvrocks error on the single gate SetNX (not contention) comes back as "large-source gate: %w". That is a counted attempt, so a marker can be exhausted after MaxEnrichmentRetries passes of Kvrocks errors. The run lease needs the same Kvrocks a moment earlier, so this takes a transient fault that starts between the two calls. Run maps the same case to FAILED, as any infrastructure error. | large_source.go:63-65; enrichment_marker.go:175 | None now. If wanted, map a gate infrastructure error to MarkerLeft. |
+| 2 | Run wait (F4 cost) | NOTE | A large Run waiting on the gate holds its document's run lease for up to 48 h. During that time HoldGuard (delete, reparse, purge of that document) refuses with "document is busy", because RunLocks blocks only 1 s. The stop path is unaffected: pollCancel -> AcquireWithin returns ctx.Err() -> STOPPED. | lease.go:38; purge.go:398-403 | Operator procedure (one large document at a time). No code change. |
+| 3 | holdSplit renewal | NOTE (pre-existing) | Renew returns false both on a Kvrocks error and when another owner holds the key (for example after a Kvrocks stall past the TTL). The hold cancels only after ttl-renewEvery (4 min), so two gate holders can briefly overlap. This applies to every hold() lease and is not new here. | vg_lease.go:180-185 | Bug register if it matters. Not G1. |
+| 4 | Failure (a) side effect | NOTE (pre-existing class) | ErrLargeSourceBusy on a rerun of an already-indexed document leaves its prior ledger rows. The FAILED task then makes the document a purge-sweep candidate, so the sweep (not the run) removes the prior index. This matches every FAILED before the plan today; the design accepts the task-start writes. | service/fork_document.go:334-345 | None for G1. |
+
+## Verified clean (each point read against the code)
+1. Lock order and deadlock. The gate is taken only in Run (under the run lease) and Queue (under the run lease, from ResolveMarker). Both callers hold no vision lease or tenant lock. Index takes the vision lease and then holdTenant inside gated (sidecar.go:187, 327/331). No holder of the vision lease, the tenant lock, VG or the settings route reaches holdLargeSource (its callers are only Run and Queue). HoldGuard's run-lease wait is 1 s, so nothing waits for long on a run lease while holding a later lock. No cycle.
+2a. Wait timeout. Kvrocks AcquireWithin returns (false, nil) after blockingTimeout = LargeSourceWait (redis.go:1069-1071). holdSplit turns that into ErrLeaseUnavailable, and holdLargeSource into ErrLargeSourceBusy (large_source.go:60-62). Run returns before run(), so there is no SourceBytes call, plan, purge, ledger or sidecar call. runTask goes to markFailed (ingestion_service.go:962).
+2b. User stop. perTaskCancel makes AcquireWithin return ctx.Err() (redis.go:1075-1077), wrapped with %w. LeaseLost is false and errors.Is(Canceled) is true, so runTask records STOPPED (ingestion_service.go:944-955). Shutdown is caught by the e.ctx check first, which gives redelivery.
+2c. Run lease lost. During the wait, ctx's cause is errLeaseLost, so LeaseLost(ctx, nil-or-err) is true and runTask's first check gives redelivery. During the run, gated is a child of the run-lease ctx, so context.Cause(gated) inherits errLeaseLost and leaseError(gated, err) is errLeaseLost too.
+2d. Gate lost mid-run. holdSplit calls cancel(errLeaseLost) on gated (vg_lease.go:184). Plan, Canonical and Index return Canceled or errLeaseLost (Index's own held contexts are children of gated). Run's leaseError(gated, err) wraps errLeaseLost, which does not wrap Canceled. runTask's LeaseLost(ctx, err) check at :941 comes before the Canceled branch, so the result is redelivery, never STOPPED.
+2e. Queue. Busy and nil-lock both give ErrLargeSourceBusy (enrichment.go:787-790; the nil case is wrapped with %w). The ResolveMarker case at :171 returns MarkerLeft, nil before the exhaustion case and before the retry_count update. A gate lost during the plan gives leaseError -> errLeaseLost, which matches the case at :166 (LeaseLost(held, queueErr) is true via errors.Is) -> MarkerLeft, uncounted.
+Release lifecycle. Both callers `defer release()` immediately after a nil error, so early returns and panic unwinding release the gate. The small-document path's release is a no-op. holdSplit.release closes stop, joins the renew goroutine (<-done), then calls Release(WithoutCancel). Release is a token-checked delete, so a lapsed key now owned by another holder is not deleted. There is no Renew/Release race. Release runs once per acquisition (deferred once; a second call would panic on close(stop), but none exists). The gate is released before the run lease (LIFO defers). Sidecar calls reap their process group before returning (caller.go:83-84, process_linux.go Cancel/cleanup), so the source is not held by a child after the gate is released.
+3. Source reads outside the gate. None on Runner.run or queueSource. The only remaining ungated read is the accepted doc.Size-keyed edge (a row that understates its object gets one ungated read, then fails the size check at runner.go:279 or enrichment.go:807).
+
+## Tests touched
+- None reviewed (outside the narrow question). Codex could not run `build.sh --test`: "office_oxide native library not found" in its sandbox. Both reviews are static.
+- Tree state: after the Codex run, `git status` in /home/jo/rf/ragflow_go-p5bounds shows uncommitted changes to docs/develop/go_lab_rebase_prompt.md and internal/ingestion/forkrun/large_source_test.go. Both files have the same mtime, 08:33:05.860 UTC. Codex ran in the read-only sandbox, so this is very likely a concurrent session (the implementer or the parallel sol round), but I did not prove it. I did not touch either file. Both are outside this review's scope.
+
+## Verdict
+SHIP. Codex gpt-6-astra and I both answer the narrow question the same way: no lock-order inversion, no deadlock, and all five failure mappings plus the release lifecycle match design G1. NOTEs 1-4 are for the operator's awareness only.
