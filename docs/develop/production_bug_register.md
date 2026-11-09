@@ -2674,12 +2674,44 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Second defect on the same path: a non-English scanned PDF that carries an OCR text layer keeps that layer (its
     characters are merged like typeset text); the operator's experience is that such layers are mostly bad OCR.
   - **Fix (operator decision 2026-11-09):** per page, born-digital text uses the PDF's own text layer, built from the
-    layer itself so no character is lost; a page carrying an OCR layer (invisible render mode, or a near-fontless
-    layer over a full-page image: the signals of `deepdoc/parser/text_provenance.py`, today used only by
-    `scripts/backfill_text_provenance.py`) is re-OCRed; a page without characters is OCRed as today. Then reparse every
-    PDF parsed under the old rule (production: the documents whose `text_provenance` metadata is `native` or `mixed`
-    and whose sampled language is English, plus every `ocr` document of any language).
-  - **Production status:** open. Lab: open (design next).
+    layer itself so no character is lost; a page carrying an OCR layer is re-OCRed; a page without characters is
+    OCRed as today. Then reparse every PDF parsed under the old rule.
+  - **Lab fix (2026-11-09, `audits/vision_critical_path_20261018/rc128/`: design v3, sol design rounds 1-2, sol code
+    review SHIP WITH FIXES, all fixed):**
+    - `text_provenance.page_text_source` decides per page from the content stream, not the document language:
+      rotated raster, no chars, or a hidden layer → OCR. Hidden = string bytes shown in render mode 3/7, under
+      fill alpha 0, or before opaque images that together cover ≥ 0.8 of the CropBox (text painted under a scan). The
+      old font-count signal is not used: ABBYY FineReader books in the lab draw VISIBLE OCR text over a background
+      whose text was erased (checked by extracting the image), so re-OCR would read the OCR text back; those keep
+      their layer. A hidden layer the CJK+Latin recogniser cannot spell (Cyrillic, Greek) is kept, as the fork does
+      today for boxes (operator decision pending; default unchanged).
+    - `pdf_parser.__ocr`: each char goes to the smallest detection box holding its centre; chars outside every
+      detection become their own boxes (no `lefted_chars`, nothing dropped); words spaced in reading order; boxes
+      without chars (raster or vector text) and garbled boxes are recognised. Chars shifted into the CropBox frame
+      (pdfplumber renders the CropBox, reports chars in the MediaBox frame).
+    - Measured (`rc128/measurement.md`, 6 middle pages each): seven born-digital books (EN, DE) read 100 % of their
+      layer characters with 100 % precision and recognise nothing, 4-9× faster (fb0d696d pages 503-509: 35.4 s →
+      8.2 s); the old code read 96.4-99.7 %. CID-garbled layers still go to OCR.
+    - Pins `vision_sidecar/test_pdf_text_layer.py` (30), mutants killed (`rc128/mutation.md`).
+  - **Production fix steps:**
+    1. Port the two lab changes to `deepdoc/parser/pdf_parser.py` and `deepdoc/parser/text_provenance.py` (the
+       manifest's `lab_change.fork_sha256` is the fork base they apply to) with `test_pdf_text_layer`'s cells as
+       fork tests.
+    2. Reparse every PDF parsed with DeepDOC. Production has 9,418 PDF documents and none carries a stored
+       `text_provenance` verdict (`meta_fields`, read 2026-11-09), so the old rule's victims cannot be selected
+       from metadata: English born-digital PDFs were OCRed, and non-English pages lost the chars that fell outside
+       detections.
+  - **Production status:** open. Lab: fixed on `lab/rc128-text-layer`; deploy and lab reparse next.
+- **RC-129 (lab RC-128 code review F3, 2026-11-09; upstream code in the fork; pre-existing):** `_text_merge` joins
+  same-line boxes of one column and layout by plain concatenation (`bxs[i]["text"] += b_["text"]`,
+  `deepdoc/parser/pdf_parser.py`), so a line the detector splits into two boxes loses the word space at the split
+  ("hello" + "world" → "helloworld"). Affects the OCR path (recognised box text carries no trailing space) and,
+  since RC-128, text-layer boxes. Fix direction: join with a space unless both sides are CJK. Not fixed in the lab or
+  the fork.
+- **RC-130 (lab RC-128 design review R1-14, 2026-11-09; upstream code in the fork; pre-existing):** the zero-box
+  retry at the end of `RAGFlowPdfParser.__images__` (`if len(self.boxes) == 0 and zoomin < 9`) never fires, because
+  every page contributes a (possibly empty) box list; for bytes input it would also reopen a temp file that
+  `__images__` already deleted. Dead code; fix direction: per-page recovery or deletion. Not fixed.
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create

@@ -39,7 +39,7 @@ page, its chars after `_has_color` and the garble clearing, the pypdf page of th
 1. raster rotated → `ocr`; nothing overrides this (chars do not match the image) (N5);
 2. no chars → `ocr`;
 3. hidden share > 0.5 → `ocr`, unless rule 4. The walker follows the content stream (q/Q state stack, `Tr`, `gs`,
-   `cm`, `Do`, one Form level) and counts the string bytes shown by `Tj`/`TJ`/`'`/`"` (a glyph proxy, R1-1, V2-1).
+   `cm`, `Do`, Forms followed recursively with the graphics state they are drawn in) and counts the string bytes shown by `Tj`/`TJ`/`'`/`"` (a glyph proxy, R1-1, V2-1).
    Shown bytes are hidden when drawn in render mode 3 or 7, under an ExtGState fill alpha `ca` of 0, or before
    later opaque images whose summed page coverage is ≥ 0.8 (text painted under a scan; strips summed, N3b). An
    image counts as opaque when it has no `/SMask`, no `/Mask`, is not an `/ImageMask` stencil, and the current gs
@@ -51,7 +51,7 @@ page, its chars after `_has_color` and the garble clearing, the pypdf page of th
    Cyrillic or Greek. OPERATOR DECISION pending (R1-9); default = today's behaviour;
 5. otherwise → `text`. Font count is no longer used (R1-2).
 Inline images (`BI`/`ID`/`EI`) count like image XObjects (`/IM` stencils excluded).
-Failure state: any error, swallowed operand or Form deeper than one level → "unmeasured" →
+Failure state: any error, swallowed operand, a cyclic Form or Forms nested deeper than 8 → "unmeasured" →
 `ocr` (R1-10, V2-5); time, never text, is lost. `classify_pdf` keeps its document verdict on the same measurement.
 
 **U2 — text page boxes (`RAGFlowPdfParser.__ocr`, text branch).** The detector still segments the page, as on
@@ -131,6 +131,19 @@ PDF (reportlab). Then seconds per range end to end and a manual read of one chun
 - G4 (R1-9): the keep rule for layers the recogniser cannot spell is an operator decision; today's behaviour kept.
 - V2-4 (stroke alpha `CA` / gs soft mask on text), R1-16 (short punctuation lines in subset fonts blanked), R1-19
   (enumeration lists two dead `_concat_downward` reads): Low, recorded.
+
+- G5 (code review F2): vertical CJK set upright by pdfminer is grouped as horizontal lines (columns may interleave);
+  rotated Latin (non-upright) reads as one line in its direction (pinned).
+- G6 (code review F7): the per-page content walk runs under the process-wide pdfplumber lock; measured cost is part
+  of the new seconds in `measurement.md` (born-digital ranges 3.5-13 s in total); move it out of the lock if it shows.
+
+## Code review (sol, 2026-11-09, `code_review.md`)
+
+SHIP WITH FIXES. Fixed: F1 (pypdf `BooleanObject(False)` is truthy, so `/ImageMask false` scans were ignored), F2
+(rotated text grouped and read along its own axis and direction), F4 (a pypdf error on one page sends that page to
+OCR, not the whole range; `total_page` set first), F5 (design follows the code: Forms walked to depth 8), F6 (pins:
+asymmetric CropBox, columns kept apart, `/ImageMask false`, rotated label, nested Forms). F3 (box text joined without a
+space by `_text_merge`) is pre-existing on the OCR path: register.
 
 ## Register (pre-existing, recorded, not fixed here)
 

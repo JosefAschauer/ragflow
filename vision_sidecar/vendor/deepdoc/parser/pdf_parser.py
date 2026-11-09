@@ -754,29 +754,53 @@ class RAGFlowPdfParser:
             logging.info(f"Added {added} OCR results from rotated table {table_index}")
 
     @staticmethod
-    def _char_lines(chars):
-        """Chars grouped into lines in reading order. A char joins the open line when its vertical centre lies in
-        the band of the char that opened the line, or that char's centre lies in its band, so a superscript or a
-        tall glyph cannot chain neighbouring lines together. Non-upright chars form lines of their own."""
-        def centre(c):
-            return (c["top"] + c["bottom"]) / 2
+    def _upward(c):
+        """A non-upright char's text runs up the page (its text matrix points up in PDF space)."""
+        m = c.get("matrix")
+        return bool(m) and m[1] > 0
 
+    @classmethod
+    def _advance_gap(cls, prev, c):
+        """Distance from ``prev`` to ``c`` along their reading direction."""
+        if prev.get("upright", True):
+            return c["x0"] - prev["x1"]
+        return prev["top"] - c["bottom"] if cls._upward(prev) else c["top"] - prev["bottom"]
+
+    @classmethod
+    def _char_lines(cls, chars):
+        """Chars grouped into lines in reading order. A char joins the open line when its centre across the line
+        lies in the band of the char that opened it, or that char's centre lies in its band, so a superscript or a
+        tall glyph cannot chain neighbouring lines together. Upright lines are horizontal bands read left to right;
+        rotated (non-upright) lines are vertical bands read in the direction their text runs."""
         lines = []
         for upright in (True, False):
-            group = sorted((c for c in chars if bool(c.get("upright", True)) == upright), key=lambda c: (centre(c), c["x0"]))
+            lo, hi = ("top", "bottom") if upright else ("x0", "x1")
+            along = "x0" if upright else "top"
+
+            def across(c):
+                return (c[lo] + c[hi]) / 2
+
+            group = sorted((c for c in chars if bool(c.get("upright", True)) == upright), key=lambda c: (across(c), c[along]))
             seed = None
             for c in group:
-                if seed is not None and (seed["top"] <= centre(c) <= seed["bottom"] or c["top"] <= centre(seed) <= c["bottom"]):
+                if seed is not None and (seed[lo] <= across(c) <= seed[hi] or c[lo] <= across(seed) <= c[hi]):
                     lines[-1].append(c)
                     continue
                 seed = c
                 lines.append([c])
-        return [sorted(line, key=lambda c: c["x0"]) if line[0].get("upright", True) else sorted(line, key=lambda c: c["top"]) for line in lines]
+        ordered = []
+        for line in lines:
+            if line[0].get("upright", True):
+                ordered.append(sorted(line, key=lambda c: c["x0"]))
+            else:
+                ordered.append(sorted(line, key=lambda c: c["top"], reverse=cls._upward(line[0])))
+        return ordered
 
     @classmethod
     def _chars_text(cls, chars, gap_ratio=0.25):
         """The text of a run of chars, read line by line along each line, with word spaces recovered from geometry
-        (a gap over a quarter of the line's mean glyph width, never between CJK glyphs) and explicit space glyphs kept once."""
+        (a gap over a quarter of the line's mean glyph advance, never between CJK glyphs) and explicit space glyphs
+        kept once."""
         out = []
         for line in cls._char_lines(chars):
             upright = line[0].get("upright", True)
@@ -791,8 +815,7 @@ class RAGFlowPdfParser:
                         text += " "
                     continue
                 if prev is not None and text and not text.endswith(" ") and mean_w > 0:
-                    gap = (c["x0"] - prev["x1"]) if upright else (c["top"] - prev["bottom"])
-                    if gap > mean_w * gap_ratio and not cls._CJK_PATTERN.search(prev["text"]) and not cls._CJK_PATTERN.search(t):
+                    if cls._advance_gap(prev, c) > mean_w * gap_ratio and not cls._CJK_PATTERN.search(prev["text"]) and not cls._CJK_PATTERN.search(t):
                         text += " "
                 text += t
                 prev = c
@@ -833,10 +856,10 @@ class RAGFlowPdfParser:
             for c in line[1:]:
                 p = run[-1]
                 if c.get("upright", True):
-                    gap, size = c["x0"] - p["x1"], max(c["bottom"] - c["top"], p["bottom"] - p["top"])
+                    size = max(c["bottom"] - c["top"], p["bottom"] - p["top"])
                 else:
-                    gap, size = c["top"] - p["bottom"], max(c["x1"] - c["x0"], p["x1"] - p["x0"])
-                if gap > size:
+                    size = max(c["x1"] - c["x0"], p["x1"] - p["x0"])
+                if RAGFlowPdfParser._advance_gap(p, c) > size:
                     extra.append(run)
                     run = [c]
                 else:
@@ -1700,7 +1723,8 @@ class RAGFlowPdfParser:
             self.page_chars[pi] = framed
             try:
                 pypdf_page = reader.pages[page_from + pi] if reader is not None else None
-            except IndexError:
+            except Exception:
+                logging.exception("RC-128: pypdf could not read page %d; it is OCRed", page_from + pi + 1)
                 pypdf_page = None
             source = page_text_source(pypdf_page, reader, framed, rotated[pi] if pi < len(rotated) else True, self._ocr_can_represent)
             logging.info("Page %d text source: %s", page_from + pi + 1, source)
@@ -1774,8 +1798,8 @@ class RAGFlowPdfParser:
                             )
                             self.page_chars[pi] = []
 
-                    self.page_sources = self._page_sources(fnm, self.pdf.pages[page_from:page_to], page_from, rotated)
                     self.total_page = len(self.pdf.pages)
+                    self.page_sources = self._page_sources(fnm, self.pdf.pages[page_from:page_to], page_from, rotated)
 
         except Exception as e:
             logging.exception(f"RAGFlowPdfParser __images__, exception: {e}")

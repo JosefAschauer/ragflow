@@ -31,7 +31,7 @@ from PIL import Image, ImageDraw, ImageFont
 from reportlab.pdfgen import canvas
 from reportlab.lib.utils import ImageReader
 from pypdf import PdfReader, PdfWriter
-from pypdf.generic import RectangleObject, NameObject, DecodedStreamObject
+from pypdf.generic import RectangleObject, NameObject, DecodedStreamObject, BooleanObject
 import pdfplumber
 from deepdoc.parser.text_provenance import page_text_source
 from deepdoc.parser.pdf_parser import RAGFlowPdfParser
@@ -159,6 +159,33 @@ def inline_logo(c, i):
     c.drawInlineImage(Image.new("L", (10, 10), 0), 500, 740, 40, 40)
 out["inline_logo"] = source(pdf(inline_logo))
 
+def imagemask_false(blob):
+    r = PdfReader(BytesIO(blob))
+    w = PdfWriter()
+    for page in r.pages:
+        for xo in page["/Resources"]["/XObject"].values():
+            xo.get_object()[NameObject("/ImageMask")] = BooleanObject(False)
+        w.add_page(page)
+    b = BytesIO()
+    w.write(b)
+    return b.getvalue()
+out["imagemask_false_scan"] = source(imagemask_false(pdf(text_then_scan)))
+
+
+def nested(depth):
+    def draw(c, i):
+        c.beginForm("F0")
+        text_lines(c, [LONG] * 10)
+        c.endForm()
+        for k in range(1, depth):
+            c.beginForm("F%d" % k)
+            c.doForm("F%d" % (k - 1))
+            c.endForm()
+        c.doForm("F%d" % (depth - 1))
+    return pdf(draw)
+out["nested_2"] = source(nested(3))
+out["nested_10"] = source(nested(10))
+
 out["rotated"] = source(pdf(lambda c, i: text_lines(c, [LONG] * 10)), rotated=True)
 out["bad_tr"] = source(raw_page(b"BT /F1 12 Tf 72 700 Td /Foo Tr (abc) Tj ET"), chars=fake)
 out["unknown_xobject"] = source(raw_page(b"q 600 0 0 800 0 0 cm /Im9 Do Q"), chars=fake)
@@ -222,7 +249,7 @@ def cropped():
     r = PdfReader(BytesIO(c_pdf))
     w = PdfWriter()
     p = r.pages[0]
-    p.cropbox = RectangleObject([50, 40, 560, 760])
+    p.cropbox = RectangleObject([50, 100, 560, 760])
     w.add_page(p)
     b = BytesIO()
     w.write(b)
@@ -257,6 +284,16 @@ def two_pages(c, i):
         mode7(c, i)
     else:
         text_lines(c, [LONG] * 10)
+def rotated_label(c, i):
+    text_lines(c, [LONG] * 6)
+    c.saveState()
+    c.translate(500, 200)
+    c.rotate(90)
+    c.setFont("Helvetica", 14)
+    c.drawString(0, 0, "VERTICAL LABEL TEXT")
+    c.restoreState()
+out["rotated_label"] = parse(pdf(rotated_label))
+
 out["page_from"] = parse(pdf(two_pages, pages=2), page_from=1, path=True)
 out["landscape"] = parse(pdf(lambda c, i: text_lines(c, ["landscape page words here"] * 4, y=500), pagesize=(800, 600)))
 out["order"] = parse(pdf(lambda c, i: text_lines(c, ["pageword%d alpha beta" % i] * 3), pages=3))
@@ -333,6 +370,13 @@ class TextLayerTests(unittest.TestCase):
     def test_small_inline_logo_hides_nothing(self):
         self.assertEqual(self.r["inline_logo"]["source"], "text")
 
+    def test_imagemask_false_scan_is_opaque(self):
+        self.assertEqual(self.r["imagemask_false_scan"]["source"], "ocr")
+
+    def test_nested_forms_are_walked_and_too_deep_is_unmeasured(self):
+        self.assertEqual((self.r["nested_2"]["source"], self.r["nested_2"]["reason"]), ("text", "visible_text_layer"))
+        self.assertEqual((self.r["nested_10"]["source"], self.r["nested_10"]["reason"]), ("ocr", "unmeasured"))
+
     def test_rotated_raster_is_ocr(self):
         self.assertEqual(self.r["rotated"]["source"], "ocr")
 
@@ -357,6 +401,7 @@ class TextLayerTests(unittest.TestCase):
             for w in ("left", "column", "text", "right", "body", str(k)):
                 self.assertIn(w, got)
         self.assertTrue(any("Chapter Heading Words" in b["text"] for b in self.r["columns"]["boxes"][0]))
+        self.assertFalse(any("left" in b["text"] and "right" in b["text"] for b in self.r["columns"]["boxes"][0]))
         self.assertEveryCharOnce("columns")
 
     def test_reading_order_beats_stream_order(self):
@@ -371,10 +416,12 @@ class TextLayerTests(unittest.TestCase):
 
     def test_cropbox_frame(self):
         r = self.r["cropbox"]
-        self.assertEqual(r["image_size"][0], [510 * 3, 720 * 3])
+        self.assertEqual(r["image_size"][0], [510 * 3, 660 * 3])
         self.assertNotIn("SLUGLINE", words(r["boxes"][0]))
         first = min(r["boxes"][0], key=lambda b: b["top"])
         self.assertAlmostEqual(first["x0"], 100 - 50, delta=1.5)
+        # baseline 650 on an 800 pt page: pdfplumber top ~138-150, minus the CropBox top (800 - 760 = 40)
+        self.assertTrue(94 <= first["top"] <= 112, first["top"])
         self.assertEveryCharOnce("cropbox")
 
     def test_every_char_lands_in_exactly_one_box(self):
@@ -389,6 +436,10 @@ class TextLayerTests(unittest.TestCase):
         got = words(self.r["raster_text"]["boxes"][0])
         self.assertEqual(sum(1 for w in got if "RASTER" in w.upper()), 1)
         self.assertEqual(got.count("quick"), 4)
+
+    def test_rotated_text_reads_as_one_line_in_its_direction(self):
+        texts = [b["text"] for b in self.r["rotated_label"]["boxes"][0]]
+        self.assertTrue(any("VERTICAL LABEL TEXT" in t for t in texts), texts)
 
     def test_english_and_german_pages_take_the_same_branch(self):
         self.assertEqual(self.r["languages"]["sources"], ["text", "text"])

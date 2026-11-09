@@ -217,6 +217,11 @@ def _resolved(obj):
     return obj.get_object() if hasattr(obj, "get_object") else obj
 
 
+def _flag(value) -> bool:
+    """A PDF boolean as Python: pypdf's ``BooleanObject(False)`` is truthy, so compare instead of ``bool()``."""
+    return _resolved(value) == True  # noqa: E712
+
+
 def _shown_bytes(operands, operator) -> int:
     """String bytes a text-showing operator paints (a glyph proxy)."""
     if operator == b"TJ":
@@ -292,7 +297,7 @@ class _PageWalk:
                 self.events.append(("text", _shown_bytes(operands, operator), hidden))
             elif operator == b"INLINE IMAGE":
                 settings = operands.get("settings", {}) if isinstance(operands, dict) else {}
-                stencil = bool(settings.get("/IM", settings.get("/ImageMask", False)))
+                stencil = _flag(settings.get("/IM", settings.get("/ImageMask", False)))
                 if not stencil and self._gs_opaque(state):
                     self.events.append(("image", self._coverage(state["ctm"])))
             elif operator == b"Do":
@@ -303,7 +308,8 @@ class _PageWalk:
                     raise _Unmeasured(f"unknown XObject {operands[0]!r}")
                 subtype = xobject.get("/Subtype")
                 if subtype == "/Image":
-                    opaque = not (xobject.get("/SMask") or xobject.get("/Mask") or xobject.get("/ImageMask"))
+                    opaque = not (xobject.get("/SMask") is not None or xobject.get("/Mask") is not None
+                                  or _flag(xobject.get("/ImageMask", False)))
                     if opaque and self._gs_opaque(state):
                         self.events.append(("image", self._coverage(state["ctm"])))
                 elif subtype == "/Form":
