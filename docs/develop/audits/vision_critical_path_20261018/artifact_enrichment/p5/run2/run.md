@@ -181,6 +181,23 @@ also covers step 5's calls and tokens and the deletion of the `vgflag01` tokens)
   7. U2's measurement M with the 270 MB PDF; range parallelism (enumeration → design → review → code); then the
      other three large PDFs, one at a time.
 
+## Parse drained, P5 bounds deployed (2026-11-09)
+
+- Parse drained 12:3x UTC: 39 of 39 COMPLETED, 0 failed, 0 RUNNING anywhere; the TCM dataset has 55 parsed documents,
+  260,162 chunks.
+- OCR diagnosis (`fb0d696d` pages 600-606, lab image, one process, scratchpad `prof/`): 43 s, OCR 37 s; every detected
+  box recognised although the pages carry a text layer (RC-128, `pdf_parser.py:1722`). With RC-124's options applied
+  (default 2 threads) the same range took 65 s: RC-124 was reverted on the branch (`4f950971a`, `fd421a026`) and the
+  thread count goes into its measurement (register RC-124).
+- Merge `e7f122f31` (U1, U2). Binary `7d78f807…` built from the merged tree (`build-p5conc`, `build.sh --go`); help
+  for ingestor, api, admin (usage, exit 1); previous binary `76de98e8…` kept as
+  `backups/ragflow_server.pre-p5bounds-20261109`; installed by `cp .new` + `mv`; api, ingestor, admin recreated; all
+  three run `7d78f807…`, 0 restarts.
+- Production's `jina-reranker-m0` started again (`docker start`).
+- Smoke 4/4: TCM 10.2 s, Psychology 3.8 s, music 1.4 s, 30 chunks each; TCM reranked 33.9 s, top 0.996, no fallback.
+  Log scan (15 min, all three): `byte drift|traceback|panic` 0, `error` 0.
+- Range-parallelism enumeration: `p5_enum_range_parallelism.md` (for review).
+
 ## Next
 
 - The re-parse runs on v1.0.0. The watcher stops on the first FAILED document, which then gets a per-document fix (OCR

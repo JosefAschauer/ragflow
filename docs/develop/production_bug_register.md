@@ -2609,9 +2609,14 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Lab context: the ingestor hit its cgroup `pids.max` 512 during P5 run 2 (TCM doc `16c0ee6c` failed with
     `RuntimeError` from `threading`), see `handover_r72_readiness.md`. This defect adds to that thread count; the lab
     mitigation is the ingestor `pids_limit` raise (`docker/compose.go-app.yml`).
-  - **Fix:** `sess_options=options` at both calls. Pin: the built session's `get_session_options()` reports the
-    configured thread counts. Measure parse time before and after (the defaults may be faster on an idle host).
-  - **Production status:** open. Lab: open; the vendored file is live-mounted, so it waits for an idle ingestor.
+  - **Fix:** `sess_options=options` at both calls, and drop the CPU branch's `"cpu"` arena-shrink run entry (with the
+    arena really off it fails every run). Pin: real CPU sessions run inference with the configured options. Measure
+    parse time before and after (the defaults may be faster on an idle host).
+  - **Measured (lab, 2026-11-09):** the fix alone is slower. One 6-page native-text range (`fb0d696d` pages 600-606,
+    one process, idle host): 43 s with the bug (onnxruntime's default thread pools), 65 s with the options applied at
+    the default 2 threads. The thread count must be chosen with the fix, measured with the workers running at once.
+  - **Production status:** open. Lab: fix written (`lab/p5-bounds` `21018c7df`, `9c37b000e`; sol r2 SHIP) and reverted
+    before the merge (`4f950971a`, `fd421a026`) until the thread count is measured.
 - **RC-125 (ragflow_p1 slice S-B B2a review, Codex sol F1, 2026-11-07; fork; pre-existing; code reading + a stubbed
   repro in `ragflow_test`):** the grounder spec builder can stop enumerating pages while budget is left.
   `_build_prompt_image_specs` (`api/db/services/vision_pipeline.py`, the fairness loop over `page_idx`) breaks at
@@ -2651,6 +2656,22 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     their own line, or carry the blocks keyed instead of re-parsing a string). The fork's new fallback per position
     run (`fallback_run_blocks`, B2b-1) is keyed and never re-parsed; the old path is unchanged.
   - **Production status:** open. Lab: check its Go merge for the same unanchored split.
+- **RC-128 (lab P5 run 2 parse tail, 2026-11-09; upstream code in the fork; pre-existing; measured in the lab image,
+  same line in production):** DeepDOC drops the text layer of a mostly-English PDF and OCRs every text box.
+  `deepdoc/parser/pdf_parser.py:1722` (production and the vendored lab copy, identical; upstream since 2025-03)
+  passes `chars = self.page_chars[i] if not self.is_english else []` to `__ocr`, so for a document whose sampled pages
+  are mostly English no page character is merged into a detected box and every box goes to text recognition.
+  - Evidence: `fb0d696d` ("International Complete Collection", 1,006 born-digital pages, 2,000-3,000 pdfplumber
+    characters per page): pages 600-603 had 76, 77 and 85 boxes detected and 76, 77 and 85 recognised; no garble
+    fallback fired. Pages 600-606 parsed in 43 s, 37 s of it OCR. Lab parse of the book about 6.6 h (ranges in order);
+    production 4,190 s over its executors (2026-10-10).
+  - Effect: English born-digital PDFs pay full OCR cost per page, and their chunk text is OCR output (recognition
+    errors) instead of the PDF's own characters.
+  - Fix direction (pending an operator decision): pass the page characters for English pages as for other languages;
+    the existing garble checks (`pdf_parser.py:820-865`) keep sending broken text layers to OCR, and pages without
+    characters are OCRed as today. Before: compare text-layer and OCR text on sampled pages of several TCM books (word
+    spacing, ligatures, hyphenation), since chunk text changes against production.
+  - **Production status:** open. Lab: open.
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
