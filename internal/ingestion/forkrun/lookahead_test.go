@@ -766,8 +766,10 @@ func TestACanonicalErrorIsTheOriginBeforeItsSlotIsReleased(t *testing.T) {
 	errCanonical, errIndex := errors.New("canonical process exited 1"), errors.New("index process exited 1")
 	reg := newMemLocks()
 	sidecar := newPipe(t, 2, 2)
+	pool := make(chan context.Context, 1)
 	sidecar.canonical = func(ctx context.Context, i int) error {
 		if i == 1 {
+			pool <- ctx // the look-ahead runs under the pool context
 			if err := sidecar.await(context.Background(), "index 0"); err != nil {
 				return err
 			}
@@ -775,17 +777,27 @@ func TestACanonicalErrorIsTheOriginBeforeItsSlotIsReleased(t *testing.T) {
 		}
 		return nil
 	}
+	// The index fails once the look-ahead's release began.
 	sidecar.index = func(ctx context.Context, i int) error {
-		if err := sidecar.await(context.Background(), "canonical 1 done"); err != nil {
+		if err := sidecar.await(context.Background(), "slot release entered"); err != nil {
 			return err
 		}
-		time.Sleep(30 * time.Millisecond)
 		return errIndex
 	}
+	// The release waits for an origin: the canonical error when it was
+	// recorded first, else the index error.
 	locks := func(key string, wait time.Duration) Lock {
 		return slowReleaseLock{Lock: reg.lock(key, wait), wait: func() {
-			_ = sidecar.await(context.Background(), "index 0 done")
-			time.Sleep(50 * time.Millisecond)
+			sidecar.mu.Lock()
+			sidecar.trace = append(sidecar.trace, "slot release entered")
+			sidecar.mu.Unlock()
+			select {
+			case <-(<-pool).Done():
+			case <-time.After(pipeWait):
+				sidecar.mu.Lock()
+				sidecar.timedOut = append(sidecar.timedOut, "no origin while the slot was released")
+				sidecar.mu.Unlock()
+			}
 		}}
 	}
 	_, err := pipeRunner(sidecar, pipeStore(), locks, 2, 1).Run(context.Background(), testInput(), nil)
@@ -821,12 +833,17 @@ func TestASlowSlotTryNeverDelaysTheOrigin(t *testing.T) {
 	logs := observeWarnings(t)
 	sidecar := newPipe(t, 2, 2)
 	sidecar.canonical = func(ctx context.Context, i int) error {
-		time.Sleep(20 * time.Millisecond) // the slot try is under way
+		if err := sidecar.await(context.Background(), "slot try entered"); err != nil {
+			return err
+		}
 		return errCanonical
 	}
 	locks := func(key string, wait time.Duration) Lock {
 		return blockingLock{Lock: newMemLocks().lock(key, wait), block: func() bool { return true },
 			until: func(ctx context.Context) error {
+				sidecar.mu.Lock()
+				sidecar.trace = append(sidecar.trace, "slot try entered")
+				sidecar.mu.Unlock()
 				select {
 				case <-ctx.Done():
 					return ctx.Err()
@@ -853,30 +870,43 @@ func TestASlowSlotTryNeverDelaysTheOrigin(t *testing.T) {
 func TestASlotTakenAfterTheHeadStartedTheRangeIsReleased(t *testing.T) {
 	reg := newMemLocks()
 	sidecar := newPipe(t, 3, 3)
+	mark := func(event string) {
+		sidecar.mu.Lock()
+		sidecar.trace = append(sidecar.trace, event)
+		sidecar.mu.Unlock()
+	}
 	sidecar.canonical = func(ctx context.Context, i int) error {
 		switch i {
 		case 1:
-			time.Sleep(20 * time.Millisecond)
+			// Range 1 ends once the run took range 0, so the fill of range 0's
+			// take is over and range 1's own fill is the one that tries 2.
+			return sidecar.await(context.Background(), "step canonical 0-6")
 		case 2:
-			// The head of range 2 runs on until the delayed try has taken its
-			// slot, so the run is still live when the try ends.
-			if err := sidecar.await(context.Background(), "slot try resumed"); err != nil {
-				return err
+			// The head of range 2 runs on until the delayed try decided (its
+			// slot taken and released, or a second start), so the run is live.
+			deadline := time.After(pipeWait)
+			for {
+				if events, _ := lookaheadEvents(reg); len(events) >= 4 {
+					return nil
+				}
+				select {
+				case <-deadline:
+					mark("timed out")
+					return errors.New("the delayed try never decided")
+				case <-time.After(time.Millisecond):
+				}
 			}
-			time.Sleep(20 * time.Millisecond)
 		}
 		return nil
 	}
 	sidecar.index = func(ctx context.Context, i int) error {
 		if i == 0 {
 			// Range 1's own fill tries range 2 while the index is at 0.
-			if err := sidecar.await(ctx, "canonical 1 done"); err != nil {
-				return err
-			}
-			time.Sleep(20 * time.Millisecond)
+			return sidecar.await(ctx, "slot try entered")
 		}
 		return nil
 	}
+	progress := hookProgress{step: func(name string) { mark("step " + name) }}
 	has := func(event string) bool {
 		for _, e := range sidecar.snapshot() {
 			if e == event {
@@ -889,17 +919,14 @@ func TestASlotTakenAfterTheHeadStartedTheRangeIsReleased(t *testing.T) {
 		// The try after range 1 finished lasts until the head started range 2.
 		return blockingLock{Lock: reg.lock(key, wait), block: func() bool { return has("canonical 1 done") && !has("canonical 2") },
 			until: func(ctx context.Context) error {
-				err := sidecar.await(context.Background(), "canonical 2")
-				sidecar.mu.Lock()
-				sidecar.trace = append(sidecar.trace, "slot try resumed")
-				sidecar.mu.Unlock()
-				return err
+				mark("slot try entered")
+				return sidecar.await(context.Background(), "canonical 2")
 			}}
 	}
-	if _, err := pipeRunner(sidecar, pipeStore(), locks, 3, 1).Run(context.Background(), testInput(), nil); err != nil {
+	if _, err := pipeRunner(sidecar, pipeStore(), locks, 3, 1).Run(context.Background(), testInput(), progress); err != nil {
 		t.Fatal(err)
 	}
-	if len(sidecar.beyond) > 0 || len(sidecar.timedOut) > 0 {
+	if len(sidecar.beyond) > 0 || len(sidecar.timedOut) > 0 || strings.Contains(strings.Join(sidecar.snapshot(), ","), "timed out") {
 		t.Fatalf("beyond or twice: %v; timed out: %v", sidecar.beyond, sidecar.timedOut)
 	}
 	if held := lookaheadHeld(reg); len(held) > 0 {
@@ -936,5 +963,103 @@ func TestALostRunLeaseIsNotLoggedAsASlotLapse(t *testing.T) {
 	}
 	if n := logs.FilterMessage("fork canonical look-ahead slot lapsed during the call").Len(); n > 0 || len(sidecar.timedOut) > 0 {
 		t.Fatalf("slot lapse logged %d times for a lost run lease; timed out %v", n, sidecar.timedOut)
+	}
+}
+
+// hookLock is a lock whose acquisitions and releases first run their hooks.
+type hookLock struct {
+	Lock
+	acquire, release func()
+}
+
+func (l hookLock) AcquireWithin(ctx context.Context) (bool, error) {
+	l.acquire()
+	return l.Lock.AcquireWithin(ctx)
+}
+
+func (l hookLock) Release(ctx context.Context) bool {
+	l.release()
+	return l.Lock.Release(ctx)
+}
+
+// A fill whose slot came free after the head started that range stays the one
+// trying across the slot's release: a fill meanwhile (take's) tries nothing,
+// and after the release the next wanted range starts while the head runs.
+func TestOneFillTriesAtATimeAcrossAnUnwantedSlotsRelease(t *testing.T) {
+	for _, takeFills := range []bool{true, false} {
+		t.Run(fmt.Sprintf("a fill during the release: %v", takeFills), func(t *testing.T) {
+			reg := newMemLocks()
+			tryEntered, resumeTry := make(chan struct{}), make(chan struct{})
+			releaseEntered, resumeRelease := make(chan struct{}), make(chan struct{})
+			headRuns, started2 := make(chan struct{}), make(chan struct{})
+			var mu sync.Mutex
+			attempts, releases := 0, 0
+			locks := func(key string, wait time.Duration) Lock {
+				return hookLock{Lock: reg.lock(key, wait),
+					acquire: func() {
+						mu.Lock()
+						attempts++
+						first := attempts == 1
+						mu.Unlock()
+						if first { // the delayed try of range 1
+							close(tryEntered)
+							<-resumeTry
+						}
+					},
+					release: func() {
+						mu.Lock()
+						releases++
+						first := releases == 1
+						mu.Unlock()
+						if first { // the unwanted slot of range 1
+							close(releaseEntered)
+							<-resumeRelease
+						}
+					}}
+			}
+			canon := func(ctx context.Context, i int) (*visioncanonical.Result, map[string]any, error) {
+				switch i {
+				case 1:
+					<-headRuns
+				case 2:
+					close(started2)
+				}
+				return &visioncanonical.Result{}, nil, nil
+			}
+			pool, cancel := context.WithCancel(context.Background())
+			ranges := sixPageRanges(4).Ranges
+			a := &lookahead{pool: pool, cancel: cancel, canon: canon, ranges: ranges, parallel: 3,
+				slots: SlotLock{Key: CanonicalLookaheadLease, Locks: locks, TTL: time.Minute, RenewEvery: time.Minute},
+				count: 1, docID: "doc", started: make([]bool, len(ranges)), calls: make([]*canonicalCall, len(ranges))}
+			a.started[0] = true // range 0 is the index's, done
+			defer func() {
+				cancel()
+				a.wg.Wait()
+			}()
+			go a.fill() // a call's fill: tries range 1
+			<-tryEntered
+			a.mu.Lock() // take(1): range 1 starts as the head
+			a.next = 1
+			a.start(1, nil, nil)
+			a.mu.Unlock()
+			close(resumeTry) // the try takes the slot: range 1 is no longer wanted
+			<-releaseEntered
+			if takeFills {
+				a.fill() // take's fill during the release
+				mu.Lock()
+				n := attempts
+				mu.Unlock()
+				if n != 1 {
+					t.Fatalf("a second fill tried a slot (%d tries) while the first was releasing", n)
+				}
+			}
+			close(resumeRelease)
+			select {
+			case <-started2:
+			case <-time.After(pipeWait):
+				t.Fatal("range 2 never started after the unwanted slot was released")
+			}
+			close(headRuns)
+		})
 	}
 }

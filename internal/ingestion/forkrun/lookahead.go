@@ -51,8 +51,8 @@ type lookahead struct {
 	started []bool
 	calls   []*canonicalCall
 	origin  error
-	// trying is set while one slot try runs outside a.mu; retry asks it to try
-	// again because a call finished meanwhile.
+	// trying is set while one fill tries slots (outside a.mu between its
+	// tries); retry asks it to try again because a call finished meanwhile.
 	trying, retry bool
 	// What the run-end log reports: look-ahead calls started, tries without a
 	// free slot, tries that failed.
@@ -130,10 +130,10 @@ func (a *lookahead) admit() error {
 }
 
 // fill starts the window's ranges that have not started while a slot is free
-// at once; any try error means no look-ahead now. It runs without a.mu: the
-// range is reserved (trying) under a.mu, the slot is tried outside it, and
-// the range starts only if it is still wanted; a call that finishes during
-// the try makes the try go on (retry).
+// at once; any try error means no look-ahead now. It runs without a.mu: one
+// fill at a time is trying (trying, under a.mu, until it returns), the slot is
+// tried outside a.mu, and the range starts only if it is still wanted; a call
+// that finishes during the try makes the try go on (retry).
 func (a *lookahead) fill() {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -141,16 +141,17 @@ func (a *lookahead) fill() {
 		a.retry = true
 		return
 	}
+	a.trying = true
+	defer func() { a.trying = false }()
 	for {
 		j := a.wanted()
 		if j < 0 {
 			return
 		}
-		a.trying, a.retry = true, false
+		a.retry = false
 		a.mu.Unlock()
 		held, release, err := a.slots.Shared(a.pool, a.count)
 		a.mu.Lock()
-		a.trying = false
 		live := a.origin == nil && a.pool.Err() == nil
 		switch {
 		case err == nil && live && !a.started[j]:
@@ -158,10 +159,13 @@ func (a *lookahead) fill() {
 			a.start(j, held, release)
 			continue
 		case err == nil:
-			// Taken by the head meanwhile, or the run failed: not wanted.
+			// Taken by the head meanwhile, or the run failed: not wanted. The
+			// fill stays the trying one across the release and goes on with
+			// the next wanted range.
 			a.mu.Unlock()
 			release()
 			a.mu.Lock()
+			continue
 		case !live:
 		case errors.Is(err, ErrLeaseUnavailable):
 			a.noSlot++
@@ -201,7 +205,8 @@ func (a *lookahead) start(j int, held context.Context, release func()) *canonica
 		call.result, call.metadata, call.err = a.canon(a.pool, j)
 		// A lapse of the slot itself, not a run that ended (whose lost lease
 		// reaches held as the same cause).
-		lapsed := release != nil && a.pool.Err() == nil && LeaseLost(held, nil)
+		// held is read first: a run's cancellation reaches the pool before held.
+		lapsed := release != nil && LeaseLost(held, nil) && a.pool.Err() == nil
 		if call.err != nil {
 			a.fail(rangeError(a.ranges[j], call.err))
 		}
