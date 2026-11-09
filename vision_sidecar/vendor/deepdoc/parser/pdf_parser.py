@@ -796,16 +796,23 @@ class RAGFlowPdfParser:
                 ordered.append(sorted(line, key=lambda c: c["top"], reverse=cls._upward(line[0])))
         return ordered
 
+    @staticmethod
+    def _mean_advance(chars, upright=True):
+        widths = [c["width"] if upright else c["height"] for c in chars
+                  if c["text"].strip() and bool(c.get("upright", True)) == upright]
+        return sum(widths) / len(widths) if widths else 0
+
     @classmethod
-    def _chars_text(cls, chars, gap_ratio=0.25):
+    def _chars_text(cls, chars, gap_ratio=0.25, page_chars=None):
         """The text of a run of chars, read line by line along each line, with word spaces recovered from geometry
-        (a gap over a quarter of the line's mean glyph advance, never between CJK glyphs) and explicit space glyphs
-        kept once."""
+        (a gap over a quarter of the page's mean glyph advance, never between CJK glyphs) and explicit space glyphs
+        kept once. The reference is the page's (``page_chars``), not the line's: a short caption in a small,
+        letter-spaced font would otherwise turn its tracking into word spaces."""
+        reference = chars if page_chars is None else page_chars
         out = []
         for line in cls._char_lines(chars):
             upright = line[0].get("upright", True)
-            widths = [c["width"] if upright else c["height"] for c in line if c["text"].strip()]
-            mean_w = sum(widths) / len(widths) if widths else 0
+            mean_w = cls._mean_advance(reference, upright) or cls._mean_advance(line, upright)
             text = ""
             prev = None
             for c in line:
@@ -903,7 +910,7 @@ class RAGFlowPdfParser:
                 del b["chars"]
                 continue
             box_chars = b["chars"]
-            b["text"] = self._chars_text(box_chars)
+            b["text"] = self._chars_text(box_chars, page_chars=chars)
             letters = [ch for c in box_chars for ch in c["text"] if not ch.isspace()]
             total_count = len(letters)
             garbled_count = sum(1 for ch in letters if self._is_garbled_char(ch))

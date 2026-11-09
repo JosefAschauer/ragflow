@@ -33,3 +33,10 @@ Driver `mutate.py` (this folder): each mutant applied to a scratch copy of `visi
 ('M27 forms not walked', 'KILLED', ['test_nested_forms_are_walked_and_too_deep_is_unmeasured'])
 ('M28 crop y origin from bottom', 'KILLED', ['test_cropbox_frame'])
 ```
+
+Addendum (reparse finding, 2026-11-09): the word-space reference moved from the line to the page (a short
+letter-spaced caption split words: "Ш опен"). New pin `test_tracked_caption_keeps_its_words_whole` (31 pins OK):
+
+```
+('M29 line-level space reference', 'KILLED', ['test_tracked_caption_keeps_its_words_whole'])
+```

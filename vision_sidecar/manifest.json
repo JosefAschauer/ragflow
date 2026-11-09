@@ -2269,7 +2269,7 @@
       "sha256": "3b75abecf9d1cdc5e0532c43a1cc934de305960b05e5a2601cc0de85cd9ae13a"
     },
     "deepdoc/parser/pdf_parser.py": {
-      "bytes": 97022,
+      "bytes": 97501,
       "dirty": false,
       "lab_change": {
         "fork_sha256": "fab6e8c462ad94bfad127a56769e284832d22c8b2d0a38e101b07f014058a523",
@@ -2279,7 +2279,7 @@
           "RC-128"
         ]
       },
-      "sha256": "d3cfaa9e57333040c283f680d79be498ae312a5560583a846afac4d5cd8f2af4"
+      "sha256": "d5a7888c7af4d355a016bac81a9e15a658a1ffbde4623b27d8b740b89cd12bd8"
     },
     "deepdoc/parser/ppt_parser.py": {
       "bytes": 3652,

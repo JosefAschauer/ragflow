@@ -33,6 +33,7 @@ M = [
  ("M26 form depth unlimited", TP, "if depth >= _MAX_FORM_DEPTH or key in self.forms:", "if key in self.forms:", ["test_nested_forms_are_walked_and_too_deep_is_unmeasured"]),
  ("M27 forms not walked", TP, "                    self.walk(xobject,", "                    0 and self.walk(xobject,", ["test_nested_forms_are_walked_and_too_deep_is_unmeasured"]),
  ("M28 crop y origin from bottom", PP, "            cx0, ctop, cx1, cbottom = page.cropbox", "            cx0, ctop, cx1, cbottom = page.cropbox\n            ctop = page.height - cbottom", ["test_cropbox_frame"]),
+ ("M29 line-level space reference", PP, "            b[\"text\"] = self._chars_text(box_chars, page_chars=chars)", "            b[\"text\"] = self._chars_text(box_chars)", ["test_tracked_caption_keeps_its_words_whole"]),
 ]
 only = sys.argv[2:] 
 res = []

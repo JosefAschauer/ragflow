@@ -241,6 +241,16 @@ def tiny(c, i):
     c.drawString(500, 100, "tinymark")
 out["tiny"] = parse(pdf(tiny))
 
+def tracked_caption(c, i):
+    # body text, then a small caption whose letters carry character spacing (tracking) but no word break
+    text_lines(c, [LONG] * 8)
+    t = c.beginText(72, 400)
+    t.setFont("Helvetica", 8)
+    t.setCharSpace(1.4)
+    t.textLine("Nocturne Opus nine")
+    c.drawText(t)
+out["tracked_caption"] = parse(pdf(tracked_caption))
+
 out["short_line"] = parse(pdf(lambda c, i: text_lines(c, [LONG] * 6 + ["a b", "Go"])))
 
 
@@ -406,6 +416,10 @@ class TextLayerTests(unittest.TestCase):
 
     def test_reading_order_beats_stream_order(self):
         self.assertTrue(any("first half here second half of the line" in b["text"] for b in self.r["reverse_stream"]["boxes"][0]))
+
+    def test_tracked_caption_keeps_its_words_whole(self):
+        texts = [b["text"] for b in self.r["tracked_caption"]["boxes"][0]]
+        self.assertTrue(any("Nocturne Opus nine" in t for t in texts), texts)
 
     def test_char_outside_every_detection_is_kept(self):
         self.assertIn("tinymark", words(self.r["tiny"]["boxes"][0]))
