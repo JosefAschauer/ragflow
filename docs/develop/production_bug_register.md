@@ -2721,6 +2721,14 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   retry at the end of `RAGFlowPdfParser.__images__` (`if len(self.boxes) == 0 and zoomin < 9`) never fires, because
   every page contributes a (possibly empty) box list; for bytes input it would also reopen a temp file that
   `__images__` already deleted. Dead code; fix direction: per-page recovery or deletion. Not fixed.
+- **RC-131 (fork S-D design review, invariant 231 §4.6a, 2026-11-09; fork code; pre-existing):** chunk feedback gives
+  a chunk with no retrieval signal the largest possible weight. `_allocate_deltas_relevance`
+  (`api/db/services/chunk_feedback_service.py:115-129`) weights each chunk by `_retrieval_signal` (the best of its
+  score keys, 0 if none) and maps a non-positive signal to `1.0`, while scored chunks weigh their score (a similarity, normally below 1).
+  Scenario: a turn whose prompt chunks include one with missing or zeroed scores (a ledger reconstruction, or a prior
+  copy whose scores were reset) gives that chunk the largest share of the thumbs-up/down delta. Fix direction: weight
+  an unscored chunk by the mean (or minimum) of the scored ones, or equally only when none is scored. Fork S-D keeps
+  prior scores (mark only, O-s) so it does not widen this. Production status: open; not fixed in the lab or the fork.
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
