@@ -197,6 +197,15 @@ also covers step 5's calls and tokens and the deletion of the `vgflag01` tokens)
 - Smoke 4/4: TCM 10.2 s, Psychology 3.8 s, music 1.4 s, 30 chunks each; TCM reranked 33.9 s, top 0.996, no fallback.
   Log scan (15 min, all three): `byte drift|traceback|panic` 0, `error` 0.
 - Range-parallelism enumeration: `p5_enum_range_parallelism.md` (for review).
+- Lab-image sidecar suite (35 modules, 3 containers at a time): 33 OK; `test_q1e_window` 19 failures (no docker in
+  the container, expected as at D16); `test_q1e_servers` 1 failure (window drain `inflight` 1 vs 0) that passed alone
+  twice (OK, skipped=2): a timing flake under parallel load, not a regression.
+- RC-128 comparison (6 born-digital TCM books, 6 middle pages each; scratchpad `prof/cmp_*.json`, `score.py`): the
+  one-line flip (pass the page characters for English) halves the time but loses 20-27 % of the words on three books
+  (DeepDOC fits the text layer into OCR-detected boxes and drops characters outside them, `lefted_chars`), while it
+  removes OCR's lost-space errors on the others (Sun 12 % → 0 %). Operator (2026-11-09): born-digital pages use their
+  own text layer, pages carrying an OCR layer are re-OCRed, and every PDF parsed under the English rule is reparsed.
+  A3 and the enrichment re-run wait for that reparse.
 
 ## Next
 

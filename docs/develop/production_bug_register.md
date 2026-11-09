@@ -2667,11 +2667,19 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     production 4,190 s over its executors (2026-10-10).
   - Effect: English born-digital PDFs pay full OCR cost per page, and their chunk text is OCR output (recognition
     errors) instead of the PDF's own characters.
-  - Fix direction (pending an operator decision): pass the page characters for English pages as for other languages;
-    the existing garble checks (`pdf_parser.py:820-865`) keep sending broken text layers to OCR, and pages without
-    characters are OCRed as today. Before: compare text-layer and OCR text on sampled pages of several TCM books (word
-    spacing, ligatures, hyphenation), since chunk text changes against production.
-  - **Production status:** open. Lab: open.
+  - Comparison (lab, 6 born-digital TCM books, 6 middle pages each): OCR loses word spaces (Sun: 12 % of words not in
+    the text layer, "medicationmust"); simply passing the characters halves the time but loses 20-27 % of the words on
+    three books, because `__ocr` fits the characters into OCR-detected boxes and drops those outside
+    (`lefted_chars`). The one-line flip is therefore not the fix.
+  - Second defect on the same path: a non-English scanned PDF that carries an OCR text layer keeps that layer (its
+    characters are merged like typeset text); the operator's experience is that such layers are mostly bad OCR.
+  - **Fix (operator decision 2026-11-09):** per page, born-digital text uses the PDF's own text layer, built from the
+    layer itself so no character is lost; a page carrying an OCR layer (invisible render mode, or a near-fontless
+    layer over a full-page image: the signals of `deepdoc/parser/text_provenance.py`, today used only by
+    `scripts/backfill_text_provenance.py`) is re-OCRed; a page without characters is OCRed as today. Then reparse every
+    PDF parsed under the old rule (production: the documents whose `text_provenance` metadata is `native` or `mixed`
+    and whose sampled language is English, plus every `ocr` document of any language).
+  - **Production status:** open. Lab: open (design next).
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
