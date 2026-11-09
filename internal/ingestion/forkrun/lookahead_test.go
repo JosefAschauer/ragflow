@@ -854,7 +854,15 @@ func TestASlotTakenAfterTheHeadStartedTheRangeIsReleased(t *testing.T) {
 	reg := newMemLocks()
 	sidecar := newPipe(t, 3, 3)
 	sidecar.canonical = func(ctx context.Context, i int) error {
-		if i == 1 {
+		switch i {
+		case 1:
+			time.Sleep(20 * time.Millisecond)
+		case 2:
+			// The head of range 2 runs on until the delayed try has taken its
+			// slot, so the run is still live when the try ends.
+			if err := sidecar.await(context.Background(), "slot try resumed"); err != nil {
+				return err
+			}
 			time.Sleep(20 * time.Millisecond)
 		}
 		return nil
@@ -880,7 +888,13 @@ func TestASlotTakenAfterTheHeadStartedTheRangeIsReleased(t *testing.T) {
 	locks := func(key string, wait time.Duration) Lock {
 		// The try after range 1 finished lasts until the head started range 2.
 		return blockingLock{Lock: reg.lock(key, wait), block: func() bool { return has("canonical 1 done") && !has("canonical 2") },
-			until: func(ctx context.Context) error { return sidecar.await(context.Background(), "canonical 2") }}
+			until: func(ctx context.Context) error {
+				err := sidecar.await(context.Background(), "canonical 2")
+				sidecar.mu.Lock()
+				sidecar.trace = append(sidecar.trace, "slot try resumed")
+				sidecar.mu.Unlock()
+				return err
+			}}
 	}
 	if _, err := pipeRunner(sidecar, pipeStore(), locks, 3, 1).Run(context.Background(), testInput(), nil); err != nil {
 		t.Fatal(err)

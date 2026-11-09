@@ -65,3 +65,32 @@ Unchanged and green: `large_source_test.go:112-147`, `TestRunnerIndexesEachRange
 | P5 | per-call directory not created | R15 (lab image) |
 
 All 24 mutants killed.
+
+## Review round 1 (astra A1-A4, sol S1-S2; 2026-11-09)
+
+New rows:
+
+| Row | Input shape | Code path | Pin |
+|---|---|---|---|
+| R16 | canonical(n) succeeds, n+1 fails while take(n) waits / between take(n) and index(n) | admission (A1) | `TestNoIndexStartsAfterAnOriginRecordedBeforeItsAdmission` |
+| R17 | look-ahead error, its slot release slow, index error meanwhile | origin before release (A2) | `TestACanonicalErrorIsTheOriginBeforeItsSlotIsReleased` |
+| R18 | slot try blocks, head fails | try outside a.mu; cancelled try is no try error (A3) | `TestASlowSlotTryNeverDelaysTheOrigin` |
+| R19 | a delayed try takes a slot after the head started the range | started re-check, release (A3) | `TestASlotTakenAfterTheHeadStartedTheRangeIsReleased` |
+| R20 | run lease lost while a look-ahead holds a slot | lapse log only with a live pool (A4) | `TestALostRunLeaseIsNotLoggedAsASlotLapse` |
+| R21 | `canonical_lookahead_slots` 8 and 9 | start-up bound (S2) | `TestForkRunnerRefusesMoreLookaheadSlotsThanTheLockHas` (service) |
+
+| Mutant | Change | Killed by |
+|---|---|---|
+| N1 | admission check before the index removed | R16 ("between take and the index") |
+| N2 | take returns a successful call despite an origin (post-wait re-check removed) | survives alone: the admission check covers it; N1+N2 together killed by R16 (both subtests) |
+| N3 | error recorded after the slot release | R17 |
+| N4 | slot try under a.mu | R18 (2 s instead of < 1 s) |
+| N5 | no unstarted re-check after the try | R19 (first run survived: the delayed try ended after the run; R19 now holds the head until the try resumed) |
+| N6 | a try cancelled by the origin counted and logged as a try error | R18 |
+| N7 | lapse logged for a lost run lease | R20 |
+| N8 | C above MaxSlots accepted at start-up | R21 |
+
+Re-run on the restructured `fill`/`take`/`start`: M1, M2, M5-M10, M14, M15 killed again. M16 (origin check at the
+top of `take` removed) now survives and is equivalent: once an origin is recorded, every window range up to the
+failing one has started (the window fills lowest first), so `take` waits on a started call and its post-wait
+re-check returns the origin; the result is the same.
