@@ -426,3 +426,34 @@ func TestForkSidecarSlots(t *testing.T) {
 		}
 	}
 }
+
+// fork_sidecar.canonical_parallel (K) defaults to 1 and
+// canonical_lookahead_slots (C) to 0, the sequential run; K fails start-up
+// below 1, C below 0, both on a non-integer value.
+func TestForkSidecarCanonicalLookahead(t *testing.T) {
+	for _, block := range []map[string]any{nil, {"python": "/p", "dir": "/d"}} {
+		raw := map[string]any{}
+		if block != nil {
+			raw["fork_sidecar"] = block
+		}
+		if got := parseForkSidecar(t, raw); got.CanonicalParallel != 1 || got.CanonicalLookaheadSlots != 0 {
+			t.Fatalf("default K, C = %d, %d; want 1, 0", got.CanonicalParallel, got.CanonicalLookaheadSlots)
+		}
+	}
+	for _, want := range [][2]int{{3, 2}, {1, 0}} {
+		got := parseForkSidecar(t, map[string]any{"fork_sidecar": map[string]any{"python": "/p", "dir": "/d",
+			"canonical_parallel": want[0], "canonical_lookahead_slots": want[1]}})
+		if got.CanonicalParallel != want[0] || got.CanonicalLookaheadSlots != want[1] {
+			t.Fatalf("K, C = %d, %d; want %v", got.CanonicalParallel, got.CanonicalLookaheadSlots, want)
+		}
+	}
+	for key, bads := range map[string][]any{"canonical_parallel": {0, -1, "3", 2.5}, "canonical_lookahead_slots": {-1, "3", 2.5}} {
+		for _, bad := range bads {
+			v := viper.New()
+			v.Set("fork_sidecar", map[string]any{"python": "/p", "dir": "/d", key: bad})
+			if err := (&Config{}).parseForkSidecarConfig(v); err == nil {
+				t.Fatalf("%s %v accepted", key, bad)
+			}
+		}
+	}
+}

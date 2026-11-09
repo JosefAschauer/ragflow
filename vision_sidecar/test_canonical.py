@@ -1096,5 +1096,53 @@ print(repr(os.environ["CUDA_VISIBLE_DEVICES"]), os.environ["DEVICE"])
                 self.assertEqual(process.stdout.decode().strip(), expected)
 
 
+class CanonicalWorkdirTests(unittest.TestCase):
+    # P5 range parallelism U1: Go passes each canonical call its own Docling directory.
+    WORKDIR = "/tmp/docling/0123456789abcdef0123456789abcdef"
+
+    def test_canonical_mode_takes_the_per_call_directory_of_exactly_the_go_shape(self):
+        env = {bootstrap.CANONICAL_WORKDIR_ENV: self.WORKDIR}
+        self.assertEqual(bootstrap.canonical_workdir(env, "canonical"), self.WORKDIR)
+        self.assertEqual(bootstrap.canonical_workdir({}, "canonical"), "/tmp/docling")
+        for bad in ("", "/tmp/docling", "/tmp/docling/", "/tmp/docling/0123456789ABCDEF0123456789ABCDEF",
+                    "/tmp/docling/0123456789abcdef", self.WORKDIR + "0", self.WORKDIR + "/x", "/tmp/docling/../etc",
+                    "/tmp/docling/../" + "0" * 29, "/tmp/other/" + "0" * 32, "tmp/docling/" + "0" * 32):
+            with self.subTest(bad=bad), self.assertRaisesRegex(c.BoundaryError, "^canonical_workdir$"):
+                bootstrap.canonical_workdir({bootstrap.CANONICAL_WORKDIR_ENV: bad}, "canonical")
+
+    def test_other_modes_keep_the_shared_directory(self):
+        for mode in ("index", "plan", "enrich", "visual_graph", "query", "validate", "admit", "answer"):
+            with self.subTest(mode=mode):
+                self.assertEqual(bootstrap.canonical_workdir({bootstrap.CANONICAL_WORKDIR_ENV: "bad"}, mode), "/tmp/docling")
+
+    @unittest.skipUnless(LAB_RUNTIME, "needs the vendored fork in the lab runtime")
+    def test_isolate_puts_the_docling_copy_and_the_inert_config_in_the_per_call_directory(self):
+        script = """
+import os, sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+import canonical_bootstrap as bootstrap
+bootstrap.isolate(sys.argv[2])
+docling = os.environ["DOCLING_OUTPUT_DIR"]
+assert docling == "/tmp/docling" or Path(docling).is_dir(), docling
+print(docling, Path(os.environ["RAGFLOW_CONFIG"]).parent.parent, bootstrap.CANONICAL_WORKDIR_ENV in os.environ)
+"""
+        cases = [("canonical", self.WORKDIR, f"{self.WORKDIR} {self.WORKDIR} False"),
+                 ("canonical", None, "/tmp/docling /tmp False"),
+                 ("plan", self.WORKDIR, "/tmp/docling /tmp False")]
+        base = {k: v for k, v in os.environ.items() if k != bootstrap.CANONICAL_WORKDIR_ENV}
+        for mode, workdir, expected in cases:
+            with self.subTest(mode=mode, workdir=workdir):
+                env = {**base, bootstrap.CANONICAL_WORKDIR_ENV: workdir} if workdir else base
+                process = subprocess.run([sys.executable, "-B", "-c", script, str(Path(c.__file__).parent), mode],
+                                         capture_output=True, timeout=300, env=env)
+                self.assertEqual(process.returncode, 0, process.stderr.decode()[-2000:])
+                self.assertEqual(process.stdout.decode().strip(), expected)
+        process = subprocess.run([sys.executable, "-B", "-c", script, str(Path(c.__file__).parent), "canonical"],
+                                 capture_output=True, timeout=300, env={**base, bootstrap.CANONICAL_WORKDIR_ENV: "/tmp/x"})
+        self.assertNotEqual(process.returncode, 0)
+        self.assertIn(b"canonical_workdir", process.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()

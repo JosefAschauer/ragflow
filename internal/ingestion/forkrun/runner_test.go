@@ -8,6 +8,7 @@ import (
 	"os"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -46,6 +47,8 @@ func recordedDocling(t *testing.T) *visioncanonical.Result {
 }
 
 type fakeSidecar struct {
+	// mu makes the fake safe for a run whose canonical calls run ahead.
+	mu        sync.Mutex
 	plan      *visioncanonical.PlanResult
 	canonical *visioncanonical.Result
 	planned   int
@@ -67,12 +70,14 @@ type fakeSidecar struct {
 }
 
 func (f *fakeSidecar) Plan(_ context.Context, request visioncanonical.PlanRequest) (*visioncanonical.PlanResult, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.planned++
 	f.planCalls = append(f.planCalls, request)
 	return f.plan, nil
 }
 
-func (f *fakeSidecar) Canonical(_ context.Context, request []byte, expected visioncanonical.Expected) (*visioncanonical.Result, error) {
+func (f *fakeSidecar) Canonical(_ context.Context, request []byte, expected visioncanonical.Expected, _ string) (*visioncanonical.Result, error) {
 	var r struct {
 		Task map[string]any `json:"task"`
 	}
@@ -86,6 +91,8 @@ func (f *fakeSidecar) Canonical(_ context.Context, request []byte, expected visi
 	if expected.Scope.Generation != "log-1" || !expected.FreshDocument {
 		return nil, fmt.Errorf("unexpected expectation %+v", expected)
 	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.canonCall = append(f.canonCall, r.Task)
 	if f.canonicalErr != nil {
 		return nil, f.canonicalErr
@@ -94,6 +101,8 @@ func (f *fakeSidecar) Canonical(_ context.Context, request []byte, expected visi
 }
 
 func (f *fakeSidecar) Index(_ context.Context, request visioncanonical.IndexRequest, attempt IndexAttempt) (*visioncanonical.IndexResult, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	if f.indexErr != nil {
 		return nil, f.indexErr
 	}
@@ -129,6 +138,8 @@ func (f *fakeSidecar) Index(_ context.Context, request visioncanonical.IndexRequ
 }
 
 type fakeStore struct {
+	// mu makes the fake safe for a run whose canonical calls run ahead.
+	mu        sync.Mutex
 	statuses  []string // per DocumentStatus call; "1" when exhausted
 	profile   *entity.ForkDatasetProfile
 	prior     []*entity.Task
@@ -170,15 +181,21 @@ func (s *fakeStore) TenantDefaults(context.Context, string) (*entity.UserTenant,
 func (s *fakeStore) Ledger(context.Context, string) ([]*entity.Task, error) { return s.prior, nil }
 func (s *fakeStore) PurgeOpen(context.Context, string) (bool, error)        { return s.purgeOpen, nil }
 func (s *fakeStore) CreateLedger(_ context.Context, rows []*entity.Task) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.ledger = append(s.ledger, rows...)
 	s.order = append(s.order, "ledger")
 	return nil
 }
 func (s *fakeStore) CompleteRange(_ context.Context, id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.completed = append(s.completed, id)
 	return nil
 }
 func (s *fakeStore) RecordObject(_ context.Context, _, _, _, bucket, key string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if s.recordErr != nil {
 		return s.recordErr
 	}
@@ -186,22 +203,30 @@ func (s *fakeStore) RecordObject(_ context.Context, _, _, _, bucket, key string)
 	return nil
 }
 func (s *fakeStore) PutObject(_ context.Context, bucket, key string, _ []byte) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.events = append(s.events, "put "+bucket+"/"+key)
 	return nil
 }
 func (s *fakeStore) GetObject(_ context.Context, bucket, key string) ([]byte, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if data, ok := s.objects[bucket+"/"+key]; ok {
 		return data, nil
 	}
 	return nil, fmt.Errorf("no object %s/%s", bucket, key)
 }
 func (s *fakeStore) VisionSettings(_ context.Context, kbID string) (map[string]string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if kbID != "trial-kb" {
 		return nil, fmt.Errorf("unexpected dataset %s", kbID)
 	}
 	return s.settings, nil
 }
 func (s *fakeStore) RecordVisionSettings(_ context.Context, kbID string, snapshot map[string]string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if kbID != "trial-kb" {
 		return fmt.Errorf("unexpected dataset %s", kbID)
 	}
@@ -210,6 +235,8 @@ func (s *fakeStore) RecordVisionSettings(_ context.Context, kbID string, snapsho
 	return nil
 }
 func (s *fakeStore) SettingsGeneration(_ context.Context, kbID string) (int64, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if kbID != "trial-kb" {
 		return 0, fmt.Errorf("unexpected dataset %s", kbID)
 	}
@@ -225,6 +252,8 @@ func (s *fakeStore) SettingsGeneration(_ context.Context, kbID string) (int64, e
 	return s.profile.SettingsGeneration, nil
 }
 func (s *fakeStore) DocumentStatus(context.Context, string) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if len(s.statuses) == 0 {
 		return "1", nil
 	}
@@ -236,6 +265,8 @@ func (s *fakeStore) ObjectInventory(context.Context, string) ([][2]string, error
 	return s.inventory, nil
 }
 func (s *fakeStore) ObjectExists(_ context.Context, bucket, key string) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	_, ok := s.objects[bucket+"/"+key]
 	return ok, nil
 }

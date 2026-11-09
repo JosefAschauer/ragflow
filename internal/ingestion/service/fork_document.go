@@ -60,9 +60,9 @@ func newForkRunner() (*forkrun.Runner, error) {
 	if sidecar.ChatModel != config.ForkChatModelStub && sidecar.ChatModel != config.ForkChatModelCloud {
 		return nil, fmt.Errorf("fork profile: fork_sidecar.chat_model %q is neither stub nor cloud", sidecar.ChatModel)
 	}
-	if sidecar.IndexSlots > forkrun.MaxSlots || sidecar.VisionSlots > forkrun.MaxSlots {
-		return nil, fmt.Errorf("fork profile: fork_sidecar.index_slots %d and vision_slots %d must not exceed %d",
-			sidecar.IndexSlots, sidecar.VisionSlots, forkrun.MaxSlots)
+	if sidecar.IndexSlots > forkrun.MaxSlots || sidecar.VisionSlots > forkrun.MaxSlots || sidecar.CanonicalLookaheadSlots > forkrun.MaxSlots {
+		return nil, fmt.Errorf("fork profile: fork_sidecar.index_slots %d, vision_slots %d and canonical_lookahead_slots %d must not exceed %d",
+			sidecar.IndexSlots, sidecar.VisionSlots, sidecar.CanonicalLookaheadSlots, forkrun.MaxSlots)
 	}
 	manifest, err := os.ReadFile(filepath.Join(sidecar.Dir, "manifest.json"))
 	if err != nil {
@@ -131,6 +131,11 @@ func newForkRunner() (*forkrun.Runner, error) {
 			return kvrocks.Get().NewLock(key, "", 5*time.Minute, wait)
 		},
 		LockTTL: 5 * time.Minute, LockRenewEvery: time.Minute,
+		// One key of the look-ahead slotted lock, tried once (rebase invariant L26).
+		CanonicalParallel: sidecar.CanonicalParallel, LookaheadSlots: sidecar.CanonicalLookaheadSlots,
+		LookaheadLock: func(key string, wait time.Duration) forkrun.Lock {
+			return kvrocks.Get().NewLock(key, "", 5*time.Minute, wait)
+		},
 	}, nil
 }
 

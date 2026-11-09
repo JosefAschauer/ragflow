@@ -38,6 +38,15 @@ type ForkSidecarConfig struct {
 	// invariant L26).
 	IndexSlots  int `mapstructure:"index_slots"`
 	VisionSlots int `mapstructure:"vision_slots"`
+	// CanonicalParallel is how many of a document's ranges have their
+	// canonical call running or done ahead of its index
+	// (fork_sidecar.canonical_parallel, K, default 1);
+	// CanonicalLookaheadSlots is how many look-ahead canonical calls run at once
+	// lab-wide (fork_sidecar.canonical_lookahead_slots, C, default 0).
+	// K = 1 or C = 0 runs every document's ranges one after another. The
+	// ingestor bounds C by the slotted lock's slot count (rebase invariant L26).
+	CanonicalParallel       int `mapstructure:"canonical_parallel"`
+	CanonicalLookaheadSlots int `mapstructure:"canonical_lookahead_slots"`
 	// Query serves the fork's POST /api/v1/retrieval (Gate Q1) when Workers > 0.
 	Query ForkQueryConfig
 	// Admit runs the fork's admission verdict (fork-admit.v1) for a
@@ -256,7 +265,7 @@ func (f ForkSidecarConfig) Enabled() bool { return f.Python != "" && f.Dir != ""
 
 func (c *Config) parseForkSidecarConfig(v *viper.Viper) error {
 	c.forkSidecar = ForkSidecarConfig{ChatModel: ForkChatModelStub, QdrantTextSparse: defaultForkQdrantTextSparse, IndexSlots: 1,
-		VisionSlots: 1}
+		VisionSlots: 1, CanonicalParallel: 1}
 	if !v.IsSet("fork_sidecar") {
 		return nil
 	}
@@ -282,9 +291,12 @@ func (c *Config) parseForkSidecarConfig(v *viper.Viper) error {
 	for _, slots := range []struct {
 		key    string
 		target *int
-	}{{"index_slots", &c.forkSidecar.IndexSlots}, {"vision_slots", &c.forkSidecar.VisionSlots}} {
+		low    int
+	}{{"index_slots", &c.forkSidecar.IndexSlots, 1}, {"vision_slots", &c.forkSidecar.VisionSlots, 1},
+		{"canonical_parallel", &c.forkSidecar.CanonicalParallel, 1},
+		{"canonical_lookahead_slots", &c.forkSidecar.CanonicalLookaheadSlots, 0}} {
 		if sub.IsSet(slots.key) {
-			n, err := configInt(sub.Get(slots.key), 1)
+			n, err := configInt(sub.Get(slots.key), slots.low)
 			if err != nil {
 				return fmt.Errorf("fork_sidecar.%s: %w", slots.key, err)
 			}

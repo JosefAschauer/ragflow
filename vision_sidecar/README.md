@@ -102,7 +102,9 @@ Admission is `naive`/`general` PDF with `layout_recognize` `DeepDOC` or
 read-only from the lab Hugging Face cache mounted at `/lab-hf` (offline),
 provisioned at the same revisions production caches (`main` →
 `8f39ad3c…`, `v2.3.0` → `fc0f2d45…`, all files hash-identical). Its working
-copy goes to `DOCLING_OUTPUT_DIR=/tmp/docling`; OCR uses the image-owned
+copy goes to `DOCLING_OUTPUT_DIR`: in canonical mode the per-call directory
+Go passes in `FORK_CANONICAL_WORKDIR` (`/tmp/docling/<range task id>`, which
+Go removes after the child is reaped), else `/tmp/docling`; OCR uses the image-owned
 `/usr/bin/tesseract`. External programs run and are recorded in the result's
 `executed` inventory; the container is the isolation boundary. Original document/KB parser settings remain intact, including
 vision settings. Auto keyword/question/metadata generation, tagging, other

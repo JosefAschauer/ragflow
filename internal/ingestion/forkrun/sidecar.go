@@ -162,8 +162,19 @@ func (p *ProcessSidecar) Plan(ctx context.Context, request visioncanonical.PlanR
 	return visioncanonical.CallPlan(ctx, p.Command, request, p.Limits.Plan)
 }
 
-func (p *ProcessSidecar) Canonical(ctx context.Context, request []byte, expected visioncanonical.Expected) (*visioncanonical.Result, error) {
-	return visioncanonical.Call(ctx, p.Command, request, expected, p.Limits.Canonical)
+// CanonicalWorkdirEnv carries a canonical call's Docling working directory to
+// its child (canonical_bootstrap.CANONICAL_WORKDIR_ENV).
+const CanonicalWorkdirEnv = "FORK_CANONICAL_WORKDIR"
+
+// Canonical runs one range's canonical mode. A non-empty workdir reaches the
+// child in CanonicalWorkdirEnv on a per-call copy of the command, so
+// concurrent calls never share one environment.
+func (p *ProcessSidecar) Canonical(ctx context.Context, request []byte, expected visioncanonical.Expected, workdir string) (*visioncanonical.Result, error) {
+	command := p.Command
+	if workdir != "" {
+		command.Env = append(append(make([]string, 0, len(p.Command.Env)+1), p.Command.Env...), CanonicalWorkdirEnv+"="+workdir)
+	}
+	return visioncanonical.Call(ctx, command, request, expected, p.Limits.Canonical)
 }
 
 // Index runs one range's index mode. The gateway admits exactly the range's

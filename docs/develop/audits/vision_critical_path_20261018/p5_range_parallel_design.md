@@ -63,7 +63,7 @@ with it; other modes keep it (gap G5).
 **U3 — look-ahead slots.** A lab-wide Kvrocks `SlotLock` `fork_canonical_lookahead` with `C` slots, taken only by
 look-ahead calls, with a non-blocking try (no wait, so no busy error, D5). Any try error (Kvrocks down, intent
 contention) means no look-ahead now and is logged; it never fails the run (R2-3). Total canonical children are at most
-5 (heads, one per worker) + `C`. Settings `fork_canonical_parallel` (`K`) and `fork_canonical_lookahead_slots` (`C`),
+5 (heads, one per worker) + `C`. Settings `canonical_parallel` (`K`) and `canonical_lookahead_slots` (`C`),
 defaults from M; `C` = 0 or `K` = 1 is today's behaviour.
 - **Lease lapse (D3):** the slot is a capacity budget, not a safety lock: the canonical child runs under the pool
   context, not the slot's held context; a lapsed slot lease is logged and the child finishes. No slot event ever
@@ -71,7 +71,7 @@ defaults from M; `C` = 0 or `K` = 1 is today's behaviour.
 - **Release (D4):** every slot is released explicitly after its child is reaped (success, error, cancellation),
   never left to its 5-minute TTL.
 - **Lock order (D10, rebase invariant L26):** run lease → large-source gate → (look-ahead slot | vision lease →
-  tenant lock). A look-ahead slot is held only around one canonical child and never while acquiring another lock;
+  tenant lock). A look-ahead slot is held only around one canonical call (the child and its object writes) and never while acquiring another lock;
   index locks are taken by the index loop, never under a slot. No cycle.
 
 **U4 — tests.** Concurrency-safe fakes (`fakeSidecar`, `fakeStore`, `gateSidecar`, `recordingSidecar`: mutex);

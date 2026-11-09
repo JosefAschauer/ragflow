@@ -16,6 +16,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -41,10 +42,12 @@ var ErrNothingToParse = errors.New("Nothing to parse: the document has no readab
 var ErrNotAdmitted = errors.New("fork profile: stage not admitted")
 
 // Sidecar runs the three sidecar modes. The production implementation is
-// ProcessSidecar; tests substitute recorded results.
+// ProcessSidecar; tests substitute recorded results. Canonical's workdir is
+// the call's own Docling working directory (canonicalWorkdir), which the
+// runner removes when the call returns.
 type Sidecar interface {
 	Plan(ctx context.Context, request visioncanonical.PlanRequest) (*visioncanonical.PlanResult, error)
-	Canonical(ctx context.Context, request []byte, expected visioncanonical.Expected) (*visioncanonical.Result, error)
+	Canonical(ctx context.Context, request []byte, expected visioncanonical.Expected, workdir string) (*visioncanonical.Result, error)
 	Index(ctx context.Context, request visioncanonical.IndexRequest, attempt IndexAttempt) (*visioncanonical.IndexResult, error)
 }
 
@@ -202,6 +205,15 @@ type Runner struct {
 	// it. A document above largeSource is not read without it.
 	LargeSourceLock         func(key string, wait time.Duration) Lock
 	LockTTL, LockRenewEvery time.Duration
+	// CanonicalParallel (fork_sidecar.canonical_parallel, K) is how many
+	// of a document's ranges have their canonical call running or done ahead
+	// of the index: the range the index needs next and up to K-1 after it.
+	// Each look-ahead call holds a slot of the lab-wide lock
+	// CanonicalLookaheadLease (LookaheadLock, LookaheadSlots slots:
+	// fork_sidecar.canonical_lookahead_slots, C). K <= 1, C == 0 or no
+	// lock is the sequential run (lookahead.go).
+	CanonicalParallel, LookaheadSlots int
+	LookaheadLock                     func(key string, wait time.Duration) Lock
 }
 
 // ChatKeyPath is the chat model key's secret mount, in the ingestor's own
@@ -357,21 +369,46 @@ func (r *Runner) run(ctx context.Context, in Input, profile *entity.ForkDatasetP
 	}
 
 	out := &Output{Enrichment: plan.Enrichment, SettingsGeneration: profile.SettingsGeneration}
+	canonical := func(ctx context.Context, i int) (*visioncanonical.Result, map[string]any, error) {
+		task := forkTask(in, scope, src, ledger[i].ID, plan.Ranges[i], parserConfig, kbParserConfig, len(source))
+		return r.canonicalRange(ctx, scope, src, task, ledger[i].ID)
+	}
+	// Canonical calls may run ahead (lookahead.go); the index stays in range
+	// order under ctx, and so do the Steps, the ledger, the counts and the fold.
+	ahead := r.lookahead(ctx, doc, plan.Ranges, canonical)
+	defer ahead.stop()
+	fail := func(err error) error {
+		if ahead == nil {
+			return err
+		}
+		return ahead.fail(err)
+	}
 	for i, rng := range plan.Ranges {
 		task := forkTask(in, scope, src, ledger[i].ID, rng, parserConfig, kbParserConfig, len(source))
-		chunks, metadata, err := r.canonicalRange(ctx, scope, src, task, ledger[i].ID)
-		if err != nil {
-			return nil, rangeError(rng, err)
+		var chunks *visioncanonical.Result
+		var metadata map[string]any
+		if ahead == nil {
+			if chunks, metadata, err = canonical(ctx, i); err != nil {
+				return nil, rangeError(rng, err)
+			}
+		} else if chunks, metadata, err = ahead.take(i); err != nil {
+			return nil, err
 		}
 		if progress != nil {
 			progress.Step(ctx, fmt.Sprintf("canonical %d-%d", rng.FromPage, rng.ToPage), fmt.Sprintf("Page(%d~%d): %d chunks", rng.FromPage+1, rng.ToPage, len(chunks.Chunks)))
 		}
+		if ahead != nil {
+			// An origin recorded since take admits no further index.
+			if err := ahead.admit(); err != nil {
+				return nil, err
+			}
+		}
 		indexed, err := r.indexRange(ctx, in, scope, src, task, ledger[i].ID, rng, chunks, modelConfig, vision, chat, profile.SettingsGeneration)
 		if err != nil {
-			return nil, rangeError(rng, err)
+			return nil, fail(rangeError(rng, err))
 		}
 		if err := r.Store.CompleteRange(ctx, ledger[i].ID); err != nil {
-			return nil, fmt.Errorf("fork profile: complete range: %w", err)
+			return nil, fail(fmt.Errorf("fork profile: complete range: %w", err))
 		}
 		// Logged whether or not progress is reported.
 		skips := regionSkipReport(in, ledger[i].ID, indexed)
@@ -406,8 +443,15 @@ func (r *Runner) canonicalRange(ctx context.Context, scope visioncanonical.Scope
 	if err != nil {
 		return nil, nil, err
 	}
+	workdir := canonicalWorkdir(taskID)
 	result, err := r.Sidecar.Canonical(ctx, request, visioncanonical.Expected{RequestID: requestID, Scope: scope,
-		SourceSHA256: src.SHA256, Provenance: r.Provenance, FreshDocument: true})
+		SourceSHA256: src.SHA256, Provenance: r.Provenance, FreshDocument: true}, workdir)
+	// The child is reaped and its process group killed (visioncanonical.Call)
+	// on every outcome, so nothing writes the directory any more; a killed
+	// child never cleans up after itself.
+	if removeErr := os.RemoveAll(workdir); removeErr != nil {
+		common.Warn("fork canonical working directory not removed", zap.String("task_id", taskID), zap.Error(removeErr))
+	}
 	if err != nil {
 		return nil, nil, fmt.Errorf("canonical: %w", err)
 	}
@@ -436,6 +480,16 @@ func (r *Runner) canonicalRange(ctx context.Context, scope visioncanonical.Scope
 	}
 	return result, metadata, nil
 }
+
+// canonicalWorkRoot holds every canonical call's Docling working directory: the
+// /tmp tmpfs the ingestor shares with its sidecar children. Tests move it.
+var canonicalWorkRoot = "/tmp/docling"
+
+// canonicalWorkdir is the Docling working directory of range taskID's
+// canonical call (FORK_CANONICAL_WORKDIR): one per call, so two calls never
+// share the fork's working copy of one source name. The sidecar accepts only
+// /tmp/docling/ and the 32-hex range task id (canonical_bootstrap.canonical_workdir).
+func canonicalWorkdir(taskID string) string { return filepath.Join(canonicalWorkRoot, taskID) }
 
 // visionRun is the document's vision step: the fork's effective settings and
 // the resolved vision model, the same for every range.

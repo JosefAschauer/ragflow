@@ -148,7 +148,7 @@ func (s *replaySidecar) Plan(ctx context.Context, request visioncanonical.PlanRe
 	return plan, nil
 }
 
-func (s *replaySidecar) Canonical(_ context.Context, request []byte, expected visioncanonical.Expected) (*visioncanonical.Result, error) {
+func (s *replaySidecar) Canonical(_ context.Context, request []byte, expected visioncanonical.Expected, _ string) (*visioncanonical.Result, error) {
 	var envelope struct {
 		Task json.RawMessage `json:"task"`
 	}

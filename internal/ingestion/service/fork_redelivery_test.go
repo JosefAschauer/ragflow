@@ -49,7 +49,7 @@ func (s *redeliverySidecar) Plan(ctx context.Context, _ visioncanonical.PlanRequ
 	return &visioncanonical.PlanResult{QueueSuffix: "common", Refused: []string{}, Ranges: ranges, TOC: s.credit, Enrichment: s.enrichment}, nil
 }
 
-func (s *redeliverySidecar) Canonical(context.Context, []byte, visioncanonical.Expected) (*visioncanonical.Result, error) {
+func (s *redeliverySidecar) Canonical(context.Context, []byte, visioncanonical.Expected, string) (*visioncanonical.Result, error) {
 	return s.canonical, nil
 }
 
