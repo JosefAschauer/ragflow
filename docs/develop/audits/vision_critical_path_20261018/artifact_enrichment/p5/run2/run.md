@@ -224,6 +224,16 @@ also covers step 5's calls and tokens and the deletion of the `vgflag01` tokens)
   parallelism (the next throughput unit, `p5_enum_range_parallelism.md`), not a Docling regression. Not measured:
   the per-range split inside production (its tasks carry the document's admission time as `begin_at`).
 
+- **Range look-ahead deployed (2026-11-09, merge `1433c17c7`; design `../../p5_range_parallel_design.md` v3):** sol
+  design r1-r2; code review sol r1 + astra concurrency pass + sol r2, all findings fixed; mutants killed
+  (`p5_range_parallel_mutation.md`). Binary `f3c5c140…` built from the merged tree (`build-rangepar`, `build.sh --go`);
+  help for api, ingestor, admin (usage, exit 1); previous binary kept as `backups/ragflow_server.pre-rangepar-20261109-*`;
+  installed by `cp .new` + `mv`; api, ingestor, admin recreated, 0 restarts, all on `f3c5c140…`. Smoke 4/4 (TCM
+  reranked 20.7 s, top 0.996), log scan 0. Defaults `fork_sidecar.canonical_parallel` 1 and
+  `canonical_lookahead_slots` 0: runs stay sequential until measurement M sets them. Two forkrun `-race` failures
+  (`TestIndexReturnsTheGatewayCacheRefusals`, `TestIndexChecksTheResultsTOCAgainstTheAdmittedPoint`, "lease lost")
+  fail identically before the change (lab test defect, open).
+
 ## Next
 
 - The re-parse runs on v1.0.0. The watcher stops on the first FAILED document, which then gets a per-document fix (OCR
