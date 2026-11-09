@@ -41,7 +41,6 @@ class VendorTests(unittest.TestCase):
     LAB_CHANGES = {
         "api/apps/services/dataset_api_service.py": (
             "1ed9258bdd7a118eaf991a2d8eb05c355e046f64406e1b5bc300ad17cb9f8ff2", ["RC-119"]),
-        "deepdoc/vision/ocr.py": ("b23e57527167084e5f66981530a73d8062efdad6c8353a6456ddfc76c56097e5", ["RC-124"]),
         "deepdoc/parser/epub_parser.py": ("aec46be06e0b3b754ec2c9a3f22b2a9229ef3b357fedb0a1aeaa03f548bd7fc5", ["RC-49"]),
         "rag/app/naive.py": ("b49f20f7d887259738b499890fbaedebb13fe5bc2454b79c2ac23462d4940e20", ["RC-49"]),
         "rag/svr/task_executor.py": ("d20c0c2a785877cd5826b68e74c671ad600f1e4273abf7a2142fa33209bdaa86", ["RC-49"]),

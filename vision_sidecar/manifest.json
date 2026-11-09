@@ -2414,17 +2414,9 @@
       "sha256": "168946f488c8d793d188d851d496411f36f29e62299310297b6ede7f6f49f19c"
     },
     "deepdoc/vision/ocr.py": {
-      "bytes": 29961,
+      "bytes": 29951,
       "dirty": false,
-      "lab_change": {
-        "fork_sha256": "b23e57527167084e5f66981530a73d8062efdad6c8353a6456ddfc76c56097e5",
-        "plan": "docs/develop/production_bug_register.md",
-        "reason": "RC-124: load_model passes its SessionOptions as sess_options (the fork passed options=, which onnxruntime drops), so the OCR and layout sessions run with the configured thread counts, no CPU memory arena and sequential execution",
-        "register": [
-          "RC-124"
-        ]
-      },
-      "sha256": "e1aff18212f348c4820f03d636dad2887a7692e7fe79907928c70059afa4d15d"
+      "sha256": "b23e57527167084e5f66981530a73d8062efdad6c8353a6456ddfc76c56097e5"
     },
     "deepdoc/vision/operators.py": {
       "bytes": 23656,

@@ -2611,11 +2611,7 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     mitigation is the ingestor `pids_limit` raise (`docker/compose.go-app.yml`).
   - **Fix:** `sess_options=options` at both calls. Pin: the built session's `get_session_options()` reports the
     configured thread counts. Measure parse time before and after (the defaults may be faster on an idle host).
-  - **Production status:** open. Lab: fixed on `lab/p5-bounds` (2026-11-08), recorded as a lab change of the
-    vendored `deepdoc/vision/ocr.py` in `manifest.json`. Pin `vision_sidecar/test_prodbug_ocr_session.py`: the CPU
-    session reports the configured options; the CUDA branch's recorded constructor call carries them. Both fail on
-    the fork's `options=`. Before the fix, a live probe of the lab runtime read intra/inter 0/0 and the arena on.
-    The merge into the live-mounted checkout waits for an idle ingestor; the parse-time measurement follows it.
+  - **Production status:** open. Lab: open; the vendored file is live-mounted, so it waits for an idle ingestor.
 - **RC-125 (ragflow_p1 slice S-B B2a review, Codex sol F1, 2026-11-07; fork; pre-existing; code reading + a stubbed
   repro in `ragflow_test`):** the grounder spec builder can stop enumerating pages while budget is left.
   `_build_prompt_image_specs` (`api/db/services/vision_pipeline.py`, the fairness loop over `page_idx`) breaks at
