@@ -248,6 +248,25 @@ GPU_DEVICE = Path("/dev/nvidiactl")
 
 INPUT_DEADLINE = 60
 
+# The fork's Docling working-copy directory (DOCLING_OUTPUT_DIR; its default, the cwd, is read-only here). A
+# canonical call gets its own: Go passes /tmp/docling/<range task id> in CANONICAL_WORKDIR_ENV, because the request
+# is read after isolate(), and removes it once the child is reaped (a killed child cleans up nothing). Two calls then
+# never share the working copy of one source name. Every other mode, and a call without it, uses DOCLING_DIR.
+DOCLING_DIR = "/tmp/docling"
+CANONICAL_WORKDIR_ENV = "FORK_CANONICAL_WORKDIR"
+_CANONICAL_WORKDIR = re.compile(r"/tmp/docling/[0-9a-f]{32}")
+
+
+def canonical_workdir(environ, mode):
+    """The call's Docling directory: Go's per-call directory in canonical mode (exactly /tmp/docling/ and the
+    32-hex range task id, else BoundaryError("canonical_workdir")), DOCLING_DIR otherwise."""
+    value = environ.get(CANONICAL_WORKDIR_ENV)
+    if mode != "canonical" or value is None:
+        return DOCLING_DIR
+    if not _CANONICAL_WORKDIR.fullmatch(value):
+        raise BoundaryError("canonical_workdir")
+    return value
+
 
 def arm_input_deadline():
     """Bound reading the request before isolate() sets the mode's budget."""
@@ -299,12 +318,12 @@ def isolate(mode="canonical"):
         signal.signal(signal.SIGALRM, deadline)
         signal.alarm(wall)
     gpu = mode in GPU_MODES and GPU_DEVICE.exists()
+    docling_dir = canonical_workdir(os.environ, mode)
     os.environ.clear()
     os.environ.update(PATH="/lab-python/bin:/usr/bin:/bin", HOME="/tmp", TMPDIR="/tmp",
                       PYTHONDONTWRITEBYTECODE="1", HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1",
                       HF_HOME="/lab-hf", HF_HUB_DISABLE_TELEMETRY="1",
-                      # The fork's Docling working-copy directory (default: cwd, read-only here).
-                      DOCLING_OUTPUT_DIR="/tmp/docling", TESSERACT_CMD=TESSERACT,
+                      DOCLING_OUTPUT_DIR=docling_dir, TESSERACT_CMD=TESSERACT,
                       CUDA_VISIBLE_DEVICES="0" if gpu else "", DEVICE="cuda" if gpu else "cpu",
                       NLTK_DATA="/lab-assets/nltk_data:/lab-assets/ragflow_deps/nltk_data",
                       LITELLM_LOCAL_MODEL_COST_MAP="True", DB_TYPE="mysql",
@@ -318,7 +337,13 @@ def isolate(mode="canonical"):
     # This compute process has no network capability. urllib3 otherwise binds
     # an IPv6 socket during import to test a compile-time capability flag.
     socket.has_ipv6 = False
-    write_inert_config()
+    if docling_dir != DOCLING_DIR:
+        # Go's per-call directory holds the inert config too, so its removal takes both. A directory left by an
+        # ingestor restart during a call is reused.
+        Path(docling_dir).mkdir(parents=True, exist_ok=True)
+        write_inert_config(docling_dir)
+    else:
+        write_inert_config()
     if mode == QUERY_MODE:
         _MODE_READS = QUERY_READS
     elif mode == ANSWER_MODE:
@@ -339,9 +364,9 @@ def isolate(mode="canonical"):
     mp_util.spawnv_passfds = recorded_spawn
 
 
-def write_inert_config():
+def write_inert_config(parent="/tmp"):
     """Inert local configuration permits ORM class definition, never connection."""
-    config_dir = Path(tempfile.mkdtemp(prefix="canonical-", dir="/tmp"))
+    config_dir = Path(tempfile.mkdtemp(prefix="canonical-", dir=parent))
     config = config_dir / "service_conf.yaml"
     config.write_text("mysql:\n  name: canonical_isolated\n  host: 127.0.0.1\n  port: 1\n  user: denied\n  password: ''\nredis: {}\n", encoding="utf-8")
     os.environ["RAGFLOW_CONFIG"] = str(config)

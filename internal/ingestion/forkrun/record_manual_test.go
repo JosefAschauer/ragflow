@@ -60,8 +60,8 @@ func (s *recordingSidecar) Plan(ctx context.Context, request visioncanonical.Pla
 	return s.inner.Plan(ctx, request)
 }
 
-func (s *recordingSidecar) Canonical(ctx context.Context, request []byte, expected visioncanonical.Expected) (*visioncanonical.Result, error) {
-	return s.inner.Canonical(ctx, request, expected)
+func (s *recordingSidecar) Canonical(ctx context.Context, request []byte, expected visioncanonical.Expected, workdir string) (*visioncanonical.Result, error) {
+	return s.inner.Canonical(ctx, request, expected, workdir)
 }
 
 func (s *recordingSidecar) Index(_ context.Context, request visioncanonical.IndexRequest, attempt IndexAttempt) (*visioncanonical.IndexResult, error) {

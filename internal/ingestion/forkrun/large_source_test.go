@@ -50,7 +50,7 @@ func (s gateSidecar) Plan(ctx context.Context, request visioncanonical.PlanReque
 	return s.fakeSidecar.Plan(ctx, request)
 }
 
-func (s gateSidecar) Canonical(ctx context.Context, request []byte, expected visioncanonical.Expected) (*visioncanonical.Result, error) {
+func (s gateSidecar) Canonical(ctx context.Context, request []byte, expected visioncanonical.Expected, workdir string) (*visioncanonical.Result, error) {
 	s.reg.log("canonical")
 	if s.blockCanonical {
 		select {
@@ -60,7 +60,7 @@ func (s gateSidecar) Canonical(ctx context.Context, request []byte, expected vis
 			return nil, errors.New("the canonical call never saw the lost gate")
 		}
 	}
-	return s.fakeSidecar.Canonical(ctx, request, expected)
+	return s.fakeSidecar.Canonical(ctx, request, expected, workdir)
 }
 
 func (s gateSidecar) Index(ctx context.Context, request visioncanonical.IndexRequest, attempt IndexAttempt) (*visioncanonical.IndexResult, error) {

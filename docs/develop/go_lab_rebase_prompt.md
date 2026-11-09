@@ -374,8 +374,14 @@ All 14 files are hash-identical to production's (see `go_applier_20261003/doclin
 If the fork's Docling version or its cached revisions change, re-provision and re-hash. Never
 switch to a different revision silently.
 
-`DOCLING_OUTPUT_DIR=/tmp/docling` replaces the fork default, which is the current directory and is
-read-only here.
+`DOCLING_OUTPUT_DIR` replaces the fork default, which is the current directory and is read-only
+here. A canonical call uses its own directory, `/tmp/docling/<range task id>`: Go passes it in
+`FORK_CANONICAL_WORKDIR` (`forkrun.canonicalWorkdir`), `isolate("canonical")` accepts exactly that
+shape (`canonical_bootstrap.canonical_workdir`), creates it and puts the inert config inside it,
+and `Runner.canonicalRange` removes it once the child is reaped, on every outcome. Every other mode
+uses `/tmp/docling`. Pins: `CanonicalWorkdirTests` (`test_canonical.py`; the `isolate()` case
+needs the lab runtime), `TestCanonicalWorkdirIsRemovedAfterTheChildOnEveryOutcome`,
+`TestProcessSidecarCanonicalPassesTheWorkdirOnACopyOfTheCommand`.
 
 - Anchors: `vision_sidecar/canonical.py` (`LOCAL_LAYOUT_PARSERS`) and
   `canonical_bootstrap.py` (`isolate` environment, `/lab-hf`).
@@ -1515,6 +1521,24 @@ effect it has is replaced by a named adapter; no adapter reimplements an algorit
   never a user stop. Without a configured gate, `Run` fails a large document before the read and
   `Queue` returns `ErrLargeSourceBusy` (marker left).
   Pins (mutation-checked): `large_source_test.go` (forkrun).
+- Look-ahead canonical slots (operator, 2026-11-09, P5; `p5_range_parallel_design.md` v3). A
+  document's canonical calls may run ahead of its index, which stays strictly in range order under
+  the run context (Steps, `CompleteRange`, counts and the metadata fold unchanged). The window is
+  tied to the index position n: canonical(n) runs without a slot when the index needs it; ranges
+  n+1 … n+K-1 start only with a slot of the lab-wide `forkrun.SlotLock`
+  `fork_canonical_lookahead` (`CanonicalLookaheadLease`, `fork_sidecar.fork_canonical_lookahead_slots`
+  C slots, `fork_sidecar.fork_canonical_parallel` K; defaults K 1, C 0 = the sequential run),
+  tried once without waiting; any try error is no look-ahead now, logged, never a failure. Every
+  canonical runs under a pool context; the first error that is not a pool-caused cancellation is
+  the origin, cancels the pool, and is returned (`rangeError`); a running index finishes and no
+  further index starts; every child is reaped and every slot released before `Run` returns. The
+  slot is a budget: the child never runs under the slot's held context, a lapsed slot is logged.
+  The order is run lease, large-source gate, then a look-ahead slot or `fork_vision_runtime` and
+  the tenant lock: a slot is held only around one canonical child, never while another lock is
+  acquired, and index locks are never taken under a slot. A plan whose ranges share a page or a
+  start page, a source under the large-source gate, no lock, K 1 or C 0 run today's loop with no
+  look-ahead at all. Pins (mutation-checked): `lookahead_test.go` (forkrun),
+  `TestForkSidecarCanonicalLookahead` (config).
 - Named refusals (D-1). The sidecar's `failure_code` reduces every failure to class and module
   by design (no fork exception text crosses the boundary), so Go names the reason itself. The
   gateway keeps its first admission refusal (403, 405, 413, 404; never 409, 500 or 502) as

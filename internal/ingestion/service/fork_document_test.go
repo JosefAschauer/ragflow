@@ -83,7 +83,7 @@ func (s *refusingSidecar) Plan(context.Context, visioncanonical.PlanRequest) (*v
 	s.planned++
 	return &visioncanonical.PlanResult{Ranges: []visioncanonical.PlanRange{}, Refused: []string{"vision"}, QueueSuffix: "common"}, nil
 }
-func (s *refusingSidecar) Canonical(context.Context, []byte, visioncanonical.Expected) (*visioncanonical.Result, error) {
+func (s *refusingSidecar) Canonical(context.Context, []byte, visioncanonical.Expected, string) (*visioncanonical.Result, error) {
 	return nil, errors.New("not reached")
 }
 func (s *refusingSidecar) Index(context.Context, visioncanonical.IndexRequest, forkrun.IndexAttempt) (*visioncanonical.IndexResult, error) {
