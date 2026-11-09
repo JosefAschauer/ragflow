@@ -42,6 +42,10 @@ class VendorTests(unittest.TestCase):
         "api/apps/services/dataset_api_service.py": (
             "1ed9258bdd7a118eaf991a2d8eb05c355e046f64406e1b5bc300ad17cb9f8ff2", ["RC-119"]),
         "deepdoc/parser/epub_parser.py": ("aec46be06e0b3b754ec2c9a3f22b2a9229ef3b357fedb0a1aeaa03f548bd7fc5", ["RC-49"]),
+        "deepdoc/parser/pdf_parser.py": (
+            "fab6e8c462ad94bfad127a56769e284832d22c8b2d0a38e101b07f014058a523", ["RC-128"]),
+        "deepdoc/parser/text_provenance.py": (
+            "8d5aed0da0384deba36deb5383be9e8454b071673173fa56bb0744f32b07553a", ["RC-128"]),
         "rag/app/naive.py": ("b49f20f7d887259738b499890fbaedebb13fe5bc2454b79c2ac23462d4940e20", ["RC-49"]),
         "rag/svr/task_executor.py": ("d20c0c2a785877cd5826b68e74c671ad600f1e4273abf7a2142fa33209bdaa86", ["RC-49"]),
         "rag/svr/task_executor_refactor/chunk_builder.py": (
@@ -49,6 +53,8 @@ class VendorTests(unittest.TestCase):
         "rag/svr/task_executor_refactor/task_handler.py": (
             "40e2e8f6b43a91589d6528a0266ff080a21554774bb515a311c4997cbc792790", ["RC-49"]),
         "rag/utils/base64_image.py": ("edd88b0fe0bd5333c5c80e1a06db395499274b5e012f5eac445b121fd52ba3be", ["RC-49"]),
+        "test/unit_test/deepdoc/parser/test_pdf_garbled_detection.py": (
+            "f524e0daa76d7043069a41734decad5666e3adacc38db3b3193e39cad5ea0ae3", ["RC-128"]),
         "test/unit_test/deepdoc/test_epub_images.py": (
             "9b3bf5de31bb3a9b5d7248fa32432627fa6d66f965e0ef71aa1a751d942f7319", ["RC-49"]),
         "test/unit_test/rag/svr/test_task_executor.py": (

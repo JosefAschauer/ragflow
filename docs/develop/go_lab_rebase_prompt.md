@@ -164,6 +164,23 @@ runtime.
   - On a rebase or re-vendor: keep one image chunk per EPUB image and one ordinal per chunk (retrieval collapses text
     candidates by `doc::page`); take the fork's bytes only once the fork carries the same fix (the prod-fix session
     ports it).
+- **RC-128 (2026-11-09: each PDF page reads its own text layer unless that layer is hidden over or under a scan;
+  operator decision; design `audits/vision_critical_path_20261018/rc128/design.md` v3 with sol rounds 1-2 and the code
+  review).** Lab changes recorded with `vendor_tool.record_lab_changes` (register `RC-128`):
+  - `deepdoc/parser/text_provenance.py`: `page_text_source` decides per page. Rotated raster, no chars, or a hidden
+    layer (string bytes shown in render mode 3/7, under fill alpha 0, or before opaque images summing to ≥ 0.8 of the
+    CropBox) → `ocr`; a hidden layer the OCR alphabet cannot spell stays `text`; an unreadable stream → `ocr`.
+    `classify_pdf` is unchanged.
+  - `deepdoc/parser/pdf_parser.py`: no `is_english` branch for chars. `_page_sources` (inside the pdfplumber block)
+    shifts chars into the CropBox frame and drops those outside it. `__ocr` assigns each char to the smallest
+    detection holding its centre, keeps chars outside every detection as their own line boxes, builds box text in
+    reading order with geometric word spaces (`_chars_text`, `_char_lines`), recognises boxes without chars and
+    garbled boxes; `self.boxes[i]` per page. `lefted_chars` and `_insert_word_spaces` are gone.
+  - Pins: `vision_sidecar/test_pdf_text_layer.py` (30, lab runtime; mutation log in `rc128/mutation.md`),
+    `test_vendor.LAB_CHANGES`.
+  - On a rebase or re-vendor: keep the per-page source and the no-drop char assignment; never reintroduce the
+    `is_english` char switch or the height-ratio/`lefted_chars` merge. Take the fork's bytes only once the fork
+    carries the same fix.
 
 ## L2 — Fork canonical rows are never normalized by Go
 
