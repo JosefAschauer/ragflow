@@ -1,73 +1,98 @@
-# Design v1: a fork document's canonical ranges run in parallel, index stays in range order (P5, 2026-11-09)
+# Design v2: a fork document's canonical ranges run ahead of its in-order index (P5, 2026-11-09)
 
-Input: enumeration `p5_enum_range_parallelism.md` with its r1 corrections (sol, all findings verified).
+Input: enumeration `p5_enum_range_parallelism.md` with its r1 corrections. Review round 1 (sol, Codex BLOCK, verified
+SHIP WITH FIXES, `p5_review_range_design_r1.md`): v2 answers findings 1-10 (marked D-n). Round 2 is the last.
 
 ## Hard facts
 
-- `fb0d696d` (1,006 pages, 168 ranges): lab about 100 s canonical (Docling, CPU, one core) + 40 s index per range,
-  run one after another (`runner.go:360-394`): 6.6 h. Production: about 70 min, at most 125 s per range on average.
-- Index is already serialized: tenant index lock `index_slots` 1, vision runtime lease `vision_slots` 1, and the Jina
-  runtime runs one forward pass at a time (enumeration Q9). Running index calls in parallel gains nothing today and
-  brings the High findings (shared ids, compensation deleting another range's points, `chunk_ids` writes).
-- Canonical range k needs nothing from range k-1 (Q2). Its only shared state is the Docling working copy
-  `/tmp/docling/<source name>` (written and unlinked per call) and the 1 GiB `/tmp` tmpfs.
-- Ingestor container: 8 CPUs, 20 GiB, 5 workers (one document each); a CPU sidecar parse peaks about 3.3 GiB RSS
-  (`compose.go-app.yml:112-115`). Five workers already fit five canonical children.
-- Chunk ids, object keys and vision page-unit ids are distinct for ranges that share no page; overlapping ranges
-  (production emits e.g. [0,12] and [0,6]) repeat them (r1 finding 4).
+- `fb0d696d` (3.9 MB, 1,006 pages, 168 ranges): lab about 100 s canonical (Docling) + 40 s index per range, one after
+  another (`runner.go:360-394`): 6.6 h. Observed during that run: one core busy, GPU 0 %, although canonical is a
+  GPU mode (`canonical_bootstrap.py:245`, device mapped). Production: about 70 min, at most 125 s per range on average.
+- Index is already serialized: `index_slots` 1, `vision_slots` 1, and the Jina runtime runs one forward pass at a time.
+  Parallel index gains nothing today and brings the shared-id and compensation hazards (enumeration r1, 2-4).
+- Canonical range k needs nothing from range k-1. A later canonical cannot change what an earlier index reads for
+  ranges that share no page (review r1 "verified clean": the index reads objects by its attempt's key set, checkpoints
+  are task-scoped, settings and LLM cache belong to the index stage, the canonical child has no network or ORM).
+- Shared canonical state: the Docling working copy `/tmp/docling/<source name>` and the 1 GiB `/tmp` tmpfs.
+- Ingestor: 8 CPUs, 20 GiB, 5 workers (one document each); CPU sidecar parse peak about 3.3 GiB RSS.
 
 ## Claim
 
-With canonical calls of one document run ahead of its index calls, a lone large Docling document runs at the index
-rate (about 40 s per range: `fb0d696d` about 1.9 h instead of 6.6 h), with no change to what is written.
+With look-ahead canonical calls, a lone large Docling document runs at about the index rate (`fb0d696d` about 1.9 h
+instead of 6.6 h). What is written, and in which order, stays as today; documents without free look-ahead slots run
+exactly as today and never wait for one.
 
 ## Units
 
-**U1 — private Docling directory (sidecar, `canonical_bootstrap.py`).** Each child sets `DOCLING_OUTPUT_DIR` to a
-fresh `tempfile.mkdtemp(prefix="docling-", dir="/tmp")` instead of the shared `/tmp/docling`, and removes it on exit.
-Also fixes the pre-existing collision of two same-named documents in different workers. Failure: mkdtemp fails →
-the child fails → the range fails as today. Pins: two concurrent children with the same source name both succeed;
-the directory is gone after the child exits (success and error).
+**U1 — per-call Docling directory (sidecar `canonical_bootstrap.py`; Go `forkrun`).** In canonical mode only (D9),
+the child sets `DOCLING_OUTPUT_DIR` to `/tmp/docling/<request_id>` (request ids are unique per ledger row,
+`"canonical-" + ledger id`), still as the `os.environ.update` keyword (pin `test_q1e_prod.py:883-893`). Other modes
+keep `/tmp/docling`. Cleanup is owned by Go, not the child (D6: SIGKILL, SIGXCPU and the OOM killer skip Python
+cleanup): after the child is reaped, on every outcome, the runner removes `/tmp/docling/<request_id>` (same tmpfs).
+Fixes the same-name collision between workers (pre-existing). Failure: removal error → logged, not a range failure.
+The pre-existing `/tmp/canonical-*` leak of `write_inert_config` (`canonical_bootstrap.py:344`, 64 live, small) is
+lab-only sidecar code, not a production bug: in canonical mode it moves under the same per-call directory and goes
+with it; other modes keep it (gap G5).
 
-**U2 — canonical pipeline (`Runner.run`).** Canonical calls run in a bounded pool, ahead of the index loop; the
-index loop is unchanged and consumes results strictly in range order, so `CompleteRange`, the progress "index"
-steps, counts and the ordered metadata fold keep today's order and values.
-- At most `K` canonical calls of the run in flight (U3); each holds one slot of the lab-wide canonical slot lock
-  (U3) while its child runs.
-- A run whose plan has two ranges sharing a page, or whose source is held by the large-source gate, uses `K = 1`
-  (today's behaviour: shared ids, and the gate's memory bound is per call).
-- Canonical's own writes (`RecordObject`, then `PutObject`) happen in its goroutine; the run's object keys are
-  distinct (non-overlapping ranges), inventory is unique on (doc, bucket, key).
-- Failure state: the first error in range order ends the run. An error of range j cancels the pool's context (its
-  children's process groups are killed, `process_linux.go:10-29`), the pool is waited for, no index call starts
-  after it, and the run returns `rangeError` of the lowest failed range. Objects already stored are found by the
-  existing purge (by doc_id). A lost lease cancels the run context: same path.
-- Memory held: at most `K` decoded canonical results waiting for the index loop (the loop is the consumer, the pool
-  stops refilling while `K` results wait).
+**U2 — look-ahead pipeline (`Runner.run`).**
+- The **head** is the lowest range whose canonical has not finished. Its canonical runs as today, takes no slot and
+  never waits (D5). Up to `K - 1` **look-ahead** canonicals of later ranges run besides it, each only if it gets a
+  canonical slot at once (non-blocking try, U3); without a free slot no look-ahead starts, and the next try is when a
+  range's canonical or index finishes.
+- The index loop is today's loop: strictly in range order, it takes range i's finished canonical result, emits the
+  "canonical a-b" Step, then indexes, `CompleteRange`, the "index a-b" Step, counts and the ordered metadata fold
+  (D7: Steps, lifecycle rows and the progress mirror keep today's order; the canonical Step is emitted when the
+  index loop reaches the range, later than today).
+- **Sequential runs (D1):** a plan with two ranges sharing a page, or a source held by the large-source gate, runs
+  today's loop unchanged (no look-ahead goroutine at all), so `large_source_test.go:117-147` stays as it is.
+- **Contexts and failure (D2):** look-ahead canonicals run under a pool context derived from the run context; index
+  calls run under the run context, never the pool's. The run records the **origin error**: the first error that is
+  not a cancellation the pool itself caused (a canonical error, an index error, a store error). On the origin error
+  the pool context is cancelled (look-ahead children killed, `process_linux.go:10-29`), errors that follow from that
+  cancellation are discarded, an index call already running is not cancelled and finishes (its own success or
+  failure), no further index starts, every child is reaped and every slot released, and the run returns
+  `rangeError(origin range, origin error)`. A lost run lease cancels the run context: today's `leaseError` path.
+  Objects stored by look-ahead canonicals are found by the existing purge (inventory first, purge by doc_id).
+- Memory held: at most `K - 1` finished results waiting (the pool does not start a look-ahead beyond head + K - 1).
 
-**U3 — bounds.** Two settings in the ingestor config: `fork_canonical_parallel` (per run, `K`, default from M) and a
-lab-wide canonical slot lock `fork_canonical_slots` (Kvrocks `SlotLock`, `C` slots, default 5 = today's maximum of
-five concurrent canonical children). Every canonical call takes one slot, so total canonical children stay ≤ `C`
-whatever `K` is; a run with other documents active simply gets fewer slots. Failure: the slot wait ends with the
-canonical budget (81 min) → that range fails as a canonical timeout. Gap: slot acquisition is unfair polling
-(enumeration Q6); a run waits behind others' calls, never forever while slots free up.
+**U3 — look-ahead slots.** A lab-wide Kvrocks `SlotLock` `fork_canonical_lookahead` with `C` slots, taken only by
+look-ahead calls, with a non-blocking try (no wait, so no busy error, D5). Total canonical children are at most
+5 (heads, one per worker) + `C`. Settings `fork_canonical_parallel` (`K`) and `fork_canonical_lookahead_slots` (`C`),
+defaults from M; `C` = 0 or `K` = 1 is today's behaviour.
+- **Lease lapse (D3):** the slot is a capacity budget, not a safety lock: the canonical child runs under the pool
+  context, not the slot's held context; a lapsed slot lease is logged and the child finishes. No slot event ever
+  reaches the caller as `context.Canceled`.
+- **Release (D4):** every slot is released explicitly after its child is reaped (success, error, cancellation),
+  never left to its 5-minute TTL.
+- **Lock order (D10, rebase invariant L26):** run lease → large-source gate → (look-ahead slot | vision lease →
+  tenant lock). A look-ahead slot is held only around one canonical child and never while acquiring another lock;
+  index locks are taken by the index loop, never under a slot. No cycle.
 
-**U4 — tests.** Concurrency-safe fakes (`fakeSidecar`, `fakeStore`: mutex). Order pins rewritten to the new contract:
-index calls in range order; canonical in flight ≤ `K` and ≤ `C`; overlap and gated sources run sequential (the
-`large_source_test.go` interleaving pins stay as they are); an error stops further index calls and returns the
-lowest failed range; cancellation waits for in-flight canonicals; metadata fold, counts and `CompleteRange` order
+**U4 — tests.** Concurrency-safe fakes (`fakeSidecar`, `fakeStore`, `gateSidecar`, `recordingSidecar`: mutex);
+`go test -race` on forkrun. Pins: index in range order; look-ahead in flight ≤ `K - 1` and ≤ `C`; no free slot →
+today's interleaving; overlap and gated sources → today's interleaving (existing pins unchanged); an index error
+with look-ahead in flight returns the index error, kills look-ahead, reaps, releases slots, no further index; a
+look-ahead canonical error after a lower range's index started returns that canonical error once the index
+finishes; a canonical cancelled by the pool is never the returned error; a slot lease lapse does not fail the
+range; per-call directory removed after success, error and kill; counts, metadata fold and `CompleteRange` order
 unchanged (`TestRunnerIndexesEachRangeAndFoldsMetadata`, `TestFoldEqualsApplyingEachRangeInTurn`,
-`TestRunCarriesTheSettingsGeneration`). `go test -race` on forkrun.
+`TestRunCarriesTheSettingsGeneration`).
 
-## Measurement M (before choosing defaults)
+## Measurement M (chooses K and C; D8)
 
-States: `K` = 1, 2, 3, 4 with `C` = 5, one document alone (`fb0d696d`, first 24 ranges) and one with four other
-documents running. Numbers: wall time per range, ingestor cgroup peak memory (`memory.peak`), CPU, `/tmp` peak use,
-index idle time between ranges. Claim each proves: the index rate is reached (idle ≈ 0) at the chosen `K`; peak
-memory stays below 20 GiB with headroom at `C`. Control: `K` = 1 on the same ranges (today's numbers).
+- First: does canonical use the GPU for Docling ranges (`nvidia-smi` per-process memory and utilisation during one
+  range)? If yes, GPU memory per child joins the bound.
+- States: control = today's binary (sequential); new binary with (`K`, `C`) in (2,1), (3,2), (4,3); one document
+  alone (`fb0d696d`, first 24 ranges); then the same with four other documents running (their heads take no slot).
+- Numbers: wall time per range, index idle time between ranges, ingestor cgroup `memory.peak`, GPU memory, CPU, `/tmp`
+  peak, look-ahead tries without a slot. Claims: the chosen (`K`, `C`) reaches idle ≈ 0 alone; with five documents
+  the peak memory stays below 20 GiB with headroom; the other documents' per-range time does not grow.
 
 ## Not changed (gaps, binding)
 
-- G1: index calls stay serialized; parallel index needs the shared-identity and compensation design (r1 findings 2-4).
-- G2: progress steps keyed by bounds under-count equal-bound ranges (pre-existing, register if not there).
-- G3: production runs index per range in parallel tasks; the lab keeps order for the reasons above.
+- G1: index calls stay serialized; parallel index needs the shared-identity and compensation design.
+- G2: progress steps keyed by bounds under-count equal-bound ranges (pre-existing; overlapping plans run sequential).
+- G3: production runs each range as its own task, index included; the lab keeps the index order for the reasons above.
+- G4: look-ahead requests carry their own base64 source copy (about 1.33 × source in Go per call); bounded by
+  `K - 1` per run and `C` lab-wide, gated (large) sources never look ahead.
+- G5: `write_inert_config` directories of non-canonical modes still leak in `/tmp` (lab-only, small).
