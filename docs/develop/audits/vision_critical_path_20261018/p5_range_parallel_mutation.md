@@ -55,9 +55,9 @@ Unchanged and green: `large_source_test.go:112-147`, `TestRunnerIndexesEachRange
 | M14 | head not under the pool context | R8 |
 | M15 | slot never released | R1, R6 |
 | M16 | `take` ignores a recorded origin | R7 |
-| M17 | `fork_canonical_lookahead_slots` 0 rejected | R13 |
-| M18 | `fork_canonical_parallel` defaults to 0 | R13 |
-| M19 | `fork_canonical_parallel` 0 accepted | R13 |
+| M17 | `canonical_lookahead_slots` 0 rejected | R13 |
+| M18 | `canonical_parallel` defaults to 0 | R13 |
+| M19 | `canonical_parallel` 0 accepted | R13 |
 | P1 | workdir honoured in every mode | R14 (`test_other_modes_keep_the_shared_directory`) |
 | P2 | workdir shape `[0-9a-f]+` | R14 (`test_canonical_mode_takes_the_per_call_directory_of_exactly_the_go_shape`) |
 | P3 | `DOCLING_OUTPUT_DIR` left at `/tmp/docling` | R15 (lab image) |

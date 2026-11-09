@@ -61,7 +61,7 @@ func newForkRunner() (*forkrun.Runner, error) {
 		return nil, fmt.Errorf("fork profile: fork_sidecar.chat_model %q is neither stub nor cloud", sidecar.ChatModel)
 	}
 	if sidecar.IndexSlots > forkrun.MaxSlots || sidecar.VisionSlots > forkrun.MaxSlots || sidecar.CanonicalLookaheadSlots > forkrun.MaxSlots {
-		return nil, fmt.Errorf("fork profile: fork_sidecar.index_slots %d, vision_slots %d and fork_canonical_lookahead_slots %d must not exceed %d",
+		return nil, fmt.Errorf("fork profile: fork_sidecar.index_slots %d, vision_slots %d and canonical_lookahead_slots %d must not exceed %d",
 			sidecar.IndexSlots, sidecar.VisionSlots, sidecar.CanonicalLookaheadSlots, forkrun.MaxSlots)
 	}
 	manifest, err := os.ReadFile(filepath.Join(sidecar.Dir, "manifest.json"))

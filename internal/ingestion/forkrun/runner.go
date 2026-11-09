@@ -205,12 +205,12 @@ type Runner struct {
 	// it. A document above largeSource is not read without it.
 	LargeSourceLock         func(key string, wait time.Duration) Lock
 	LockTTL, LockRenewEvery time.Duration
-	// CanonicalParallel (fork_sidecar.fork_canonical_parallel, K) is how many
+	// CanonicalParallel (fork_sidecar.canonical_parallel, K) is how many
 	// of a document's ranges have their canonical call running or done ahead
 	// of the index: the range the index needs next and up to K-1 after it.
 	// Each look-ahead call holds a slot of the lab-wide lock
 	// CanonicalLookaheadLease (LookaheadLock, LookaheadSlots slots:
-	// fork_sidecar.fork_canonical_lookahead_slots, C). K <= 1, C == 0 or no
+	// fork_sidecar.canonical_lookahead_slots, C). K <= 1, C == 0 or no
 	// lock is the sequential run (lookahead.go).
 	CanonicalParallel, LookaheadSlots int
 	LookaheadLock                     func(key string, wait time.Duration) Lock

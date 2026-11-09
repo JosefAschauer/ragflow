@@ -1526,8 +1526,8 @@ effect it has is replaced by a named adapter; no adapter reimplements an algorit
   the run context (Steps, `CompleteRange`, counts and the metadata fold unchanged). The window is
   tied to the index position n: canonical(n) runs without a slot when the index needs it; ranges
   n+1 … n+K-1 start only with a slot of the lab-wide `forkrun.SlotLock`
-  `fork_canonical_lookahead` (`CanonicalLookaheadLease`, `fork_sidecar.fork_canonical_lookahead_slots`
-  C slots, `fork_sidecar.fork_canonical_parallel` K; defaults K 1, C 0 = the sequential run),
+  `fork_canonical_lookahead` (`CanonicalLookaheadLease`, `fork_sidecar.canonical_lookahead_slots`
+  C slots, `fork_sidecar.canonical_parallel` K; defaults K 1, C 0 = the sequential run),
   tried once without waiting; any try error is no look-ahead now, logged, never a failure. Every
   canonical runs under a pool context; the first error that is not a pool-caused cancellation is
   the origin, cancels the pool, and is returned (`rangeError`); a running index finishes and no
