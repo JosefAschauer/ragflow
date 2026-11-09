@@ -117,5 +117,74 @@ pages 600-606. Same line in production (upstream, 2025-03). Pending an operator 
 
 Correction (2026-11-09): that profile forced DeepDOC; `fb0d696d` and every TCM PDF parse with Docling, which never
 reaches `__ocr`. RC-128 is fixed for DeepDOC PDFs (register). Docling range time (read-only production `task` rows,
-`run2/run.md`): production ≤ 125 s per range end to end over at most 5 executors, the lab about 140 s; the gap is
+`run2/run.md`): production at most 125 s per range on average (4,188 × 5 / 168; per-range split not measured), the lab about 140 s; the gap is
 range parallelism, which this enumeration serves.
+
+## Corrections after sol review r1 (2026-11-09, `p5_review_enum_range_par_r1.md`; NEEDS FIXES, all findings verified)
+
+These supersede the sections above where they differ.
+
+- **Canonical shared filesystem (§1, §5, Q2; High).** Every canonical child writes the source to
+  `DOCLING_OUTPUT_DIR=/tmp/docling/<source file name>` and deletes it in `finally` (`canonical_bootstrap.py:224,
+  292-307`; `docling_parser.py:1363-1374, 1528-1536`; `naive.py:416`). `/tmp` is one 1 GiB tmpfs shared by every
+  child of the ingestor. Two ranges of one document running at once write and unlink the same path; large sources
+  can fill the tmpfs. Two same-named documents in different workers share the path today (pre-existing).
+- **Ledger rows (§3; High).** The index gateway reads and replaces each row's `chunk_ids` (checkpoint path and TOC
+  append), keyed by the row's own task id; compensation restores the prior value, SQL NULL included
+  (`forkindex/state.go:128-184, 277-284`; `forkindex/sql.go:47-75`; wired `fork_document.go:98`). "No write on
+  failure" is wrong.
+- **Index failure path (§1-§3, Q4; High).** On failure an Index call stops the gateway and drains in-flight writes,
+  then compensates: deletes the point ids it journalled (text and vision collections), removes objects it put,
+  restores the checkpoint. Compensation is skipped when the drain fails or a lease is lost; the document purge then
+  owns cleanup. The sidecar's rollback route can delete the attempt's canonical objects (`sidecar.go:245-308`;
+  `forkindex/state.go:188-210, 252-331`).
+- **Shared identities across ranges (§1, Q1; Medium).** Chunk ids hash content, doc, positions and
+  `"<from_page>:<index>"`: independent of earlier ranges, but equal for repeated ranges with the same start page
+  (production emits overlapping ranges such as [0,12] and [0,6], `runner_test.go:439`). Vision page-unit ids depend
+  on doc and page only; the TOC point id on TOC content and doc_id; object keys repeat when a chunk id repeats
+  (`chunk_service.py:244, 283-285`; `chunk_identity.py:22-37`; `task_executor.py:1495-1498, 2343`;
+  `forkindex/toc.go:63`; `store.go:73-77`). Sequentially last-writer-wins is deterministic; concurrently it is not,
+  and one range's compensation can delete another range's points or objects.
+- **Object inventory (§1; Medium).** Also written by the vision `PutObject` closure during index
+  (`runner.go:672-690`), read by `GetObject`; the vision settings record is read by `collectionReady` and
+  `earlySettingsCheck` (`sidecar.go:198-210`). Inventory is unique on (doc_id, bucket, object_key);
+  `task_id` is not in the key and no reader keys on it (Q7: purge by doc_id `purge.go:75-80, 146`; forkquery by
+  kb/bucket/key `forkquery/gateway.go:719-722`; user delete `admin/user_delete.go:1043-1046`).
+- **Locks inside the run, outside the range path (§2; Medium).** Prior-run purge: publication fence and detach mutex
+  (`purge.go:166, 224`). `docState.apply`: document metadata lock `doc_metadata_<doc_id>` (fail-open, 60 s lease,
+  30 s wait; `doc_state.go:90-96`, `metadata_lock.go:18-24`). Count write: the document row `FOR UPDATE`
+  (`document_crud.go:158`). The large-source gate is released before `docState.apply`.
+- **Progress (§4, Q3; Low, pre-existing).** Steps are keyed by name; ranges with equal bounds under-count (two equal
+  ranges stay at 50 %), not "done early" (`progress_tracker.go:57-62, 97-111`). Every step also writes a lifecycle
+  row and a flusher mirrors progress into the document row (`progress_sink.go:127, 168-171`).
+- **Tests that pin order (§7; Medium).** Add `TestRunnerReadsASmallSourceWithoutTheGate` and
+  `TestRunnerHoldsTheGateAroundALargeSource` (`large_source_test.go:112-147`, exact canonical/index interleaving, no
+  second canonical after a failure), the record/put pairing in `TestRunnerIndexesEachRangeAndFoldsMetadata`
+  (`runner_test.go:366-370`), `TestRunCarriesTheSettingsGeneration` (`settings_fence_test.go:74-92`), the manual
+  `recordingStore.PutObject` (`record_manual_test.go:110-120`). The shared fakes `fakeSidecar`/`fakeStore` mutate
+  slices and maps without a mutex (`runner_test.go:71-125, 173-209`): a concurrent test races. Not range-order pins:
+  `TestLostForkLeaseLeavesTheTaskForRedelivery`; `runner_test.go:505-577` pins purge-before-ledger.
+- **Production (§6; Low).** A document is settled when no row is in progress [0,1); a failed row (-1) counts as
+  settled; the purge decision is `document_service.py:1723-1785`.
+- **Resources (§5; Low).** Canonical children may use the GPU and load parser models, share the ingestor cgroup and
+  the tmpfs; the large-source gate bounds documents, not the ranges inside the gated document.
+
+### Open questions answered
+
+1. Chunk ids: range-independent, not unique per range task (above).
+2. Range k needs nothing from k-1: the metadata base read returns `{}` (`canonical.py:288-304`), the task map is per
+   range (`runner.go:755-766`); only the shared Docling file couples them.
+3. Step names collide only for equal bounds; ledger ids differ by ordinal (`runner.go:779-781`).
+4. Today no siblings exist: first error returns (`runner.go:360-375`); Index drains and compensates (above);
+   cancellation kills the child's process group (`process_linux.go:10-29`); the FAILED run is purged by the sweep
+   (`fork_document.go:335-349`). Sibling policy is a design decision.
+5. One base64 string per run (`runner.go:284`), but each canonical and vision index request marshals its own copy
+   (`runner.go:403-405, 646-653`): ~683 MiB per call at the 512 MiB bound, plus the child's decoded copy. Peak RSS
+   not measured.
+6. Vision-lease starvation possible: slot acquisition polls, not fair (`slot_lock.go:52-115`); after `VisionWait`
+   the range fails with `ErrVisionRuntimeBusy` before any index write, canonical objects possibly already stored.
+7. Inventory `task_id`: no reader keys on it (above).
+8. Production executors: not answerable from code; `MAX_CONCURRENT_TASKS` 5 is per executor process; read-only
+   `docker top ragflow_test` showed one common, one graphrag and one visual-graph executor.
+9. `vision_slots` > 1: the Jina runtime serializes forward passes (one uvicorn worker, sync encoders,
+   `ragflow_p1 docker/jina_runtime/server.py:273-279`), so more slots queue; throughput and memory unmeasured.
