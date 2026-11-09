@@ -39,19 +39,22 @@ Order (operator, 2026-11-09): first implement the vision fork fully in the lab a
   labelled; compare (a) pooled vector only, (b) the live cascade, (c) MaxSim over all pages without stage 1, at live
   depth and live scoring. Baseline to beat: tcm-007 anchor recall 0.5.
 
-## Candidates (operator list 2026-11-09; slot mapping by Fable as advisor, papers not verified here)
+## Candidates (operator list 2026-11-09; checked on the web the same day, author-reported numbers)
 
-None changes the target; each would fill an existing slot, chosen at measurement time.
+None changes the target; each would fill an existing slot, chosen at measurement time on the corpus gold set. No
+multilingual (ru/de/zh) score was found for any model: our gold set must decide.
 
-| Candidate | Slot | Fit |
-|---|---|---|
-| NVIDIA Nemotron ColEmbed, ColQwen3/3.5 | page and query encoder | Already loadable (`vision_retrieval_model.py:391, 529-533`). Cost is a full re-encode: every collection is 128-d jina-v4, so a switch drops and rebuilds them (vision-settings change path) and re-encodes about 200k TCM page points on one GPU. One decision, on evidence. |
-| Attention-Guided Clustering, Light/HPC-ColPali pruning, GLIE | stored-vector compression | The "detail loss at storage" question. Today: `vision_token_pool` mean_2/mean_4, int8/binary quantization, stage-1 pooling row_mean/gaussian/conv1d/tile_mean; no attention-guided clustering. Compression trades away the corner detail the target needs: comparison candidates, not defaults. |
-| Argus (query-conditioned, region-aware MoE) | rerank slot (`_rerank_vision_candidates`, today jina-reranker-m0) if it only re-scores candidates | Open: if its stored page vectors depend on the query, it cannot be pre-indexed in Qdrant and does not fit. |
-| Vista (late-interaction engine) | engine | Out of scope: Go `forkquery`/`forkindex` build on Qdrant's native MaxSim. |
-| E2E-VisRAG | training retrieval + generation jointly | Out of scope (no training infrastructure). |
-| ViDoRe V2/V3 | shortlist models (V3: multilingual, multi-hop) | Complements the corpus gold set (RU/DE/EN/CJK TCM, psychology, music); the gold set decides. |
-| colpali repo, Sentence Transformers MultiVectorEncoder, byaldi | runtime library | `colpali_engine` is already used (`:595`); MultiVectorEncoder would be a refactor with no retrieval gain by itself; byaldi not needed. |
+| Candidate | Slot | Checked facts | Fit |
+|---|---|---|---|
+| ColQwen3-family, 320-d: TomoroAI `tomoro-colqwen3-embed-4b`/`-8b`, `athrael-soju/colqwen3.5-4.5B-v3` (Apache-2.0) | page and query encoder | ViDoRe V3 NDCG@10 60.2 / 61.6 / 61.5 against jina-embeddings-v4 57.5 (snapshot 2026-04-20, [model card](https://huggingface.co/athrael-soju/colqwen3.5-4.5B-v3)). Not in the vidore HF org; third-party. | **Best upgrade candidate.** +3-4 points; 320-d is 2.5× our 128-d storage; switching re-encodes about 200k TCM pages (drop and rebuild through the vision-settings path). Loader support for colqwen3/3.5 exists (`vision_retrieval_model.py:529-533`); the exact checkpoints are untested. |
+| NVIDIA Nemotron ColEmbed V2 (8B/4B/3B) | encoder | V3 63.4 (8B, rank 1), 61.5 (4B); 4096/2560/3072-d per token ([blog](https://huggingface.co/blog/nvidia/nemotron-colembed-v2), [arXiv 2602.03992](https://arxiv.org/abs/2602.03992)); license unconfirmed. | Top score, but 20-32× our per-token storage: low priority. Loader matches `nemotron-colembed` (`:391`). |
+| webAI-ColVec1-4b/9b | encoder | V3 62.2 / 63.0, 640/2560-d; license unconfirmed. | Shortlist if licensed. |
+| Argus-Retriever 2B/4B/9B ([arXiv 2606.04300](https://arxiv.org/html/2606.04300v1)) | rerank only | The router conditions the document representation on the query (D(q)); only encoder features are cacheable; 1024-d; V1 92.7 (9B). | **Does not fit the index**: cannot be pre-indexed in Qdrant. At most a heavy reranker over candidates. |
+| GLIE ([arXiv 2609.11808](https://arxiv.org/abs/2609.11808)) | first stage / compression | Stores 4 vectors per page; a tiny fitted decoder regenerates the set to rescore the top; ~250× fewer vectors at ~80 % of nDCG@5 (ViDoRe V1); frozen encoder, fitted on ~1,000 cached pages in minutes. | **Worth testing without a re-encode**: fits on cached jina-v4 vectors; candidate for stage 1, not for the final MaxSim. |
+| PULSAR ([arXiv 2608.28572](https://arxiv.org/abs/2608.28572), EMNLP 2026 Industry; the "Vista" of the list was not found) | engine pattern | Pooled summaries first, exact MaxSim rescoring; 15× lower median latency, <0.01 NDCG@10 loss on V3. | Same shape as our cascade: confirms it; its pooling is a comparison candidate for stage 1. |
+| Light-ColPali ([2506.04997](https://arxiv.org/abs/2506.04997)), HPC-ColPali ([2506.21601](https://arxiv.org/abs/2506.21601)), AGC ([2602.21202](https://arxiv.org/abs/2602.21202)) | stored-vector compression | Light: patch merging, 98 % at 12 % memory; HPC: k-means 1-byte codes + pruning, up to 32× smaller, <2 % loss; AGC: learned centroid merging (training need unconfirmed). | Compression trades away the corner detail: comparison candidates against today's `vision_token_pool` mean_2/mean_4 and int8/binary. |
+| EVisRAG / VisRAG 2.0 ([arXiv 2510.09733](https://arxiv.org/abs/2510.09733); "E2E-VisRAG" not found) | answer model | RL-trained VLM answering over several page images. | Generator, not retriever; needs training: out of scope. |
+| `colpali-engine` | runtime library | README: "now deprecated", Sentence Transformers v6 `MultiVectorEncoder` recommended ([repo](https://github.com/illuin-tech/colpali)). | We import `colpali_engine` (`:595`): a migration item for the encoder runtime, no retrieval gain by itself. |
 
-Added open questions: model choice (shortlist from ViDoRe V3, decide on the gold set, priced by the re-encode);
-Argus stored-vectors versus scoring-only.
+Added open questions: encoder choice (320-d ColQwen3 family vs jina-v4, on the gold set, priced by the re-encode);
+GLIE as stage 1 on cached vectors.
