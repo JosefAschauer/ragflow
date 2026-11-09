@@ -220,6 +220,10 @@ def audit(event, args):
 # tenant CollectionLock inside its lease acquire (design V4, V8): 24 h; Go's VisualGraphBudget is 24 h + 1 min.
 BUDGETS = {"canonical": 60 * 80, "index": 60 * 60 * 3, "plan": 150, "enrich": 60 * 60 * 3,
            "visual_graph": 24 * 60 * 60}
+# RLIMIT_FSIZE of every child: 512 MiB, one Docling source copy at MAX_SOURCE
+# (the /tmp tmpfs is 1 GiB, shared). A Docling run that writes a larger file
+# ends with SIGXFSZ.
+MAX_FILE = 512 * 1024 * 1024
 # Query mode is a long-lived worker serving one request at a time: no
 # process-lifetime alarm and no cumulative CPU limit. Its parent bounds the
 # start-up (until the ready frame) and every request with its own deadline, and
@@ -285,10 +289,10 @@ def isolate(mode="canonical"):
         wall = BUDGETS[mode]
         cpu = wall * (os.cpu_count() or 1)
         resource.setrlimit(resource.RLIMIT_CPU, (cpu, cpu))
-    # Docling writes the source (up to MAX_SOURCE) and page renders to /tmp;
-    # files may be several sources large, never beyond the /tmp tmpfs.
-    fsize = 4 * MAX_SOURCE
-    resource.setrlimit(resource.RLIMIT_FSIZE, (fsize, fsize))
+    # Docling writes the source (up to MAX_SOURCE) and page renders to /tmp, a
+    # tmpfs shared by every child; one file is bounded by MAX_FILE, and a write
+    # beyond it ends the process with SIGXFSZ.
+    resource.setrlimit(resource.RLIMIT_FSIZE, (MAX_FILE, MAX_FILE))
     if mode not in LONG_LIVED_MODES:
         def deadline(*args):
             raise SideEffectDenied("deadline")

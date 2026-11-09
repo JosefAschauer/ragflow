@@ -179,8 +179,11 @@ class RequestTests(unittest.TestCase):
 class InputCapTests(unittest.TestCase):
     def test_cap_is_paired_with_go(self):
         # base64(MAX_SOURCE) + MAX_OUTPUT (64 MiB) + 8 MiB envelope; the Go constant must equal it.
-        self.assertEqual(ci.INDEX_MAX_INPUT, 178956972 + 67108864 + 8388608)
-        self.assertEqual(ci.INDEX_MAX_INPUT, 254454444)
+        self.assertEqual(ci.INDEX_MAX_INPUT, 715827884 + 67108864 + 8388608)
+        self.assertEqual(ci.INDEX_MAX_INPUT, 791325356)
+        # The source bound, as Go's maxSource.
+        self.assertEqual(c.MAX_SOURCE, 536870912)
+        self.assertEqual(c.MAX_INPUT, 724216492)
         self.assertGreater(ci.INDEX_MAX_INPUT, c.MAX_INPUT)
 
     def test_boundary_admitted_at_cap_refused_one_byte_more(self):

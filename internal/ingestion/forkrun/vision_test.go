@@ -274,9 +274,9 @@ func TestVisionAttemptRoutes(t *testing.T) {
 // (base64 of the largest source + the canonical result cap + the envelope)
 // against canonical_index.py INDEX_MAX_INPUT, and that only index mode has it.
 func TestIndexRequestCapPairsWithThePythonCap(t *testing.T) {
-	const pythonIndexMaxInput = 254454444 // canonical_index.py INDEX_MAX_INPUT
-	const pythonMaxInput = 187345580      // canonical.py MAX_INPUT
-	if want := (128<<20+2)/3*4 + 64<<20 + 8<<20; want != pythonIndexMaxInput || maxIndexRequest != pythonIndexMaxInput {
+	const pythonIndexMaxInput = 791325356 // canonical_index.py INDEX_MAX_INPUT
+	const pythonMaxInput = 724216492      // canonical.py MAX_INPUT
+	if want := (512<<20+2)/3*4 + 64<<20 + 8<<20; want != pythonIndexMaxInput || maxIndexRequest != pythonIndexMaxInput {
 		t.Fatalf("index cap = %d, formula = %d; want %d", maxIndexRequest, want, pythonIndexMaxInput)
 	}
 	limits := ProcessLimits()

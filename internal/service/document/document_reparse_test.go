@@ -627,13 +627,13 @@ func TestForkReparseRefusesAMissingOrResizedSource(t *testing.T) {
 			if err := f.db.Model(&entity.Document{}).Where("id = ?", "doc-1").Update("size", 0).Error; err != nil {
 				f.t.Fatal(err)
 			}
-		}, "fork profile: the source object's 0 bytes are outside 1-134217728"},
+		}, "fork profile: the source object's 0 bytes are outside 1-536870912"},
 		"over the sidecar's bound": {func(f *reparseFixture) {
-			f.store.sizes["kb-1/doc-1.pdf"] = 128<<20 + 1
-			if err := f.db.Model(&entity.Document{}).Where("id = ?", "doc-1").Update("size", 128<<20+1).Error; err != nil {
+			f.store.sizes["kb-1/doc-1.pdf"] = 512<<20 + 1
+			if err := f.db.Model(&entity.Document{}).Where("id = ?", "doc-1").Update("size", 512<<20+1).Error; err != nil {
 				f.t.Fatal(err)
 			}
-		}, "fork profile: the source object's 134217729 bytes are outside 1-134217728"},
+		}, "fork profile: the source object's 536870913 bytes are outside 1-536870912"},
 		"no size from the backend": {func(f *reparseFixture) { f.adm.Objects = f.store.fakeUploadStorage },
 			"fork profile: storage backend cannot report object size"},
 	}

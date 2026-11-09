@@ -1485,6 +1485,17 @@ effect it has is replaced by a named adapter; no adapter reimplements an algorit
   and admin restart together on one binary, and the lab tool is rebuilt with it. Pins
   (mutation-checked): `slot_lock_test.go`, `index_slots_test.go` (forkrun), `shared_test.go`
   (forkindex), `TestForkSidecarSlots`, the settings route case "a shared index call holds slot 2".
+- Large-source gate (operator, 2026-11-09, P5 U2; `p5_u2_gate_design.md` v3). The source bound is
+  512 MiB (`maxSource` = canonical.py `MAX_SOURCE`). A fork path that reads a source above
+  `largeSource` (128 MiB) holds the lab-wide single lock `fork_large_source` (`LargeSourceLease`)
+  from before the read until it drops the source: `Runner.Run` waits up to `LargeSourceWait`
+  (48 h) and holds it until it returns; `EnrichmentBackfill.Queue` tries it once and holds it
+  through the plan. The order is run lease, this gate, `fork_vision_runtime`, tenant lock. A
+  timeout or a held gate is `ErrLargeSourceBusy` before any read or fork-output write; a backfill
+  leaves its marker uncounted for it (`ResolveMarker`, before the exhaustion case). Both paths
+  return every error through `leaseError` on the gate's context, so a lost gate is a lost lease,
+  never a user stop. A large document without a configured gate is refused before the read.
+  Pins (mutation-checked): `large_source_test.go` (forkrun).
 - Named refusals (D-1). The sidecar's `failure_code` reduces every failure to class and module
   by design (no fork exception text crosses the boundary), so Go names the reason itself. The
   gateway keeps its first admission refusal (403, 405, 413, 404; never 409, 500 or 502) as
