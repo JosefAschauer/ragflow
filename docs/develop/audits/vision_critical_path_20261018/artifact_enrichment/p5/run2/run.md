@@ -206,6 +206,14 @@ also covers step 5's calls and tokens and the deletion of the `vgflag01` tokens)
   removes OCR's lost-space errors on the others (Sun 12 % → 0 %). Operator (2026-11-09): born-digital pages use their
   own text layer, pages carrying an OCR layer are re-OCRed, and every PDF parsed under the English rule is reparsed.
   A3 and the enrichment re-run wait for that reparse.
+- **RC-128 fixed and deployed (2026-11-09, `d8bec8312`; `../../rc128/`):** design v3 (sol rounds 1-2), code review
+  SHIP WITH FIXES (fixed), pins 30, mutants 26/26, measured 100 % layer recall and 4-9× faster on seven born-digital
+  books under DeepDOC.
+- **Correction:** the comparison above and the `fb0d696d` OCR profile forced `layout_recognize: DeepDOC`. Every TCM and
+  Psychology PDF is configured for Docling (lab `fork_document_config`, production `document.parser_config`), and
+  `DoclingParser` never reaches the DeepDOC OCR path. RC-128 therefore does not explain the TCM parse time, and TCM
+  and Psychology need no RC-128 reparse; A3 and the enrichment re-run no longer wait for it. The lab's DeepDOC PDFs
+  are the 7 in music. What makes Docling ranges slow is open (measure on the real Docling path first).
 
 ## Next
 

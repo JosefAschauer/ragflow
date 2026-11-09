@@ -114,3 +114,7 @@ Per-range parse time is dominated by OCR on English pages that have a text layer
 characters when the document is mostly English (`chars = self.page_chars[i] if not self.is_english else []`), so
 every detected box (76-85 per page on `fb0d696d` pages 600-603) goes to text recognition; OCR was 37 of 43 s for
 pages 600-606. Same line in production (upstream, 2025-03). Pending an operator decision.
+
+Correction (2026-11-09): that profile forced DeepDOC; `fb0d696d` and every TCM PDF parse with Docling, which never
+reaches `__ocr`. RC-128 is fixed for DeepDOC PDFs (register); the Docling range time is unexplained and is measured on
+the real path before range parallelism is designed.

@@ -2697,11 +2697,18 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     1. Port the two lab changes to `deepdoc/parser/pdf_parser.py` and `deepdoc/parser/text_provenance.py` (the
        manifest's `lab_change.fork_sha256` is the fork base they apply to) with `test_pdf_text_layer`'s cells as
        fork tests.
-    2. Reparse every PDF parsed with DeepDOC. Production has 9,418 PDF documents and none carries a stored
-       `text_provenance` verdict (`meta_fields`, read 2026-11-09), so the old rule's victims cannot be selected
-       from metadata: English born-digital PDFs were OCRed, and non-English pages lost the chars that fell outside
-       detections.
-  - **Production status:** open. Lab: fixed on `lab/rc128-text-layer`; deploy and lab reparse next.
+    2. Reparse every PDF parsed with DeepDOC (7,406 with `layout_recognize: DeepDOC`, plus the 44 without one if the
+       default resolves to DeepDOC; read 2026-11-09). No document carries a stored `text_provenance` verdict
+       (`meta_fields`), so the old rule's victims cannot be narrowed further from metadata: English born-digital PDFs
+       were OCRed, and non-English pages lost the chars that fell outside detections.
+  - **Correction (2026-11-09, after the fix):** the `fb0d696d` evidence above was measured with a script that forced
+    `layout_recognize: DeepDOC`. That book, like every TCM and Psychology PDF in production and in the lab, is
+    configured for Docling (`document.parser_config` / lab `fork_document_config`), and `DoclingParser` overrides
+    `__images__` and never reaches `__ocr`. So RC-128 does not explain the lab TCM parse time; that cause is open.
+    RC-128 itself stands: production parses 7,406 PDFs with DeepDOC (plus 44 with no `layout_recognize`, which take
+    the parser default), lab music 7. The production reparse is those PDFs, not every PDF.
+  - **Production status:** open. Lab: fixed and deployed (`d8bec8312`, sidecar live-mounted); lab reparse: the 7 music
+    DeepDOC PDFs.
 - **RC-129 (lab RC-128 code review F3, 2026-11-09; upstream code in the fork; pre-existing):** `_text_merge` joins
   same-line boxes of one column and layout by plain concatenation (`bxs[i]["text"] += b_["text"]`,
   `deepdoc/parser/pdf_parser.py`), so a line the detector splits into two boxes loses the word space at the split
