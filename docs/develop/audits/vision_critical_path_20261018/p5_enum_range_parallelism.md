@@ -116,5 +116,6 @@ every detected box (76-85 per page on `fb0d696d` pages 600-603) goes to text rec
 pages 600-606. Same line in production (upstream, 2025-03). Pending an operator decision.
 
 Correction (2026-11-09): that profile forced DeepDOC; `fb0d696d` and every TCM PDF parse with Docling, which never
-reaches `__ocr`. RC-128 is fixed for DeepDOC PDFs (register); the Docling range time is unexplained and is measured on
-the real path before range parallelism is designed.
+reaches `__ocr`. RC-128 is fixed for DeepDOC PDFs (register). Docling range time (read-only production `task` rows,
+`run2/run.md`): production ≤ 125 s per range end to end over at most 5 executors, the lab about 140 s; the gap is
+range parallelism, which this enumeration serves.

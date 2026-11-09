@@ -216,6 +216,13 @@ also covers step 5's calls and tokens and the deletion of the `vgflag01` tokens)
   are the 7 in music. What makes Docling ranges slow is open (measure on the real Docling path first).
 - **RC-128 music reparse (2026-11-09, `../../rc128/reparse/record.md`):** 7/7 COMPLETED after the word-space fix
   `0b75f3e2e`; 640 → 681 chunks; smoke 4/4; sidecar suite 35/36 (`test_q1e_window` needs the docker CLI).
+- **Docling range time vs production (2026-11-09, read-only `task` query, production `rf-mysql-1`):** production
+  finished `fb0d696d`'s 168 ranges 4,188 s after admission with at most 5 executors, so at most 4,188 × 5 / 168 ≈
+  125 s per range end to end (parse, embed, index); completions 22-35 s apart. The lab took about 140 s per range
+  (100 s canonical + 40 s index). Per range the lab is within about 12 % of production's upper bound; the 6.6 h
+  against 70 min is the lab running a document's ranges one after another. The TCM slowness is therefore range
+  parallelism (the next throughput unit, `p5_enum_range_parallelism.md`), not a Docling regression. Not measured:
+  the per-range split inside production (its tasks carry the document's admission time as `begin_at`).
 
 ## Next
 
