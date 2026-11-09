@@ -94,3 +94,31 @@ Re-run on the restructured `fill`/`take`/`start`: M1, M2, M5-M10, M14, M15 kille
 top of `take` removed) now survives and is equivalent: once an origin is recorded, every window range up to the
 failing one has started (the window fills lowest first), so `take` waits on a started call and its post-wait
 re-check returns the origin; the result is the same.
+
+## Review round 2 (sol, final; 2026-11-09)
+
+Fixes: `fill` stays the trying one until it returns and continues after releasing an unwanted slot (finding 1);
+the lapse check reads `held` before the pool (finding 2, log only, no deterministic pin: the window is the
+cancellation's propagation from the pool to `held`; R20 still pins the lost run lease). R17, R18 and R19 now wait
+on events instead of sleeps (findings 3-5): R17's slot release waits for an origin (the pool's cancellation) and
+the index fails once that release began; R18's head fails once the slot try entered; R19's range 1 ends after the
+run's Step of range 0, the index waits for the slot try to enter, and the head of range 2 waits for the lock
+registry's decision (two slots taken and released, or a second start).
+
+| Row | Input shape | Code path | Pin |
+|---|---|---|---|
+| R22 | a fill's slot comes free after the head took its range; another fill during the release / none | one fill trying across the release; continue to the next wanted range | `TestOneFillTriesAtATimeAcrossAnUnwantedSlotsRelease` (drives `fill` with channels) |
+
+Each mutant ran 10 times (`-count=10`); every run failed:
+
+| Mutant | Change | Killed by |
+|---|---|---|
+| N3 | error recorded after the slot release | R17, 10/10 |
+| N4 | slot try under a.mu | R18, 10/10 |
+| N5 | no unstarted re-check after the try | R19, 10/10 (a second start of range 2) |
+| N6 | a try cancelled by the origin counted and logged | R18, 10/10 |
+| I1 | no `continue` after an unwanted slot's release (falls to the retry check) | R22 "no other fill", 10/10 |
+| I2 | round-1 fill: `trying` dropped around the release, then `retry` re-read | R22 "a fill during the release" (a second try during the release), 10/10 |
+
+The first I1/I2 run hung: on a failure the pin's deferred wait met a head that ignored its context. The pin
+now opens every gate and cancels before waiting, and the I1/I2 results above are from the rerun.

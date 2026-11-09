@@ -1020,7 +1020,10 @@ func TestOneFillTriesAtATimeAcrossAnUnwantedSlotsRelease(t *testing.T) {
 			canon := func(ctx context.Context, i int) (*visioncanonical.Result, map[string]any, error) {
 				switch i {
 				case 1:
-					<-headRuns
+					select {
+					case <-headRuns:
+					case <-ctx.Done():
+					}
 				case 2:
 					close(started2)
 				}
@@ -1032,7 +1035,18 @@ func TestOneFillTriesAtATimeAcrossAnUnwantedSlotsRelease(t *testing.T) {
 				slots: SlotLock{Key: CanonicalLookaheadLease, Locks: locks, TTL: time.Minute, RenewEvery: time.Minute},
 				count: 1, docID: "doc", started: make([]bool, len(ranges)), calls: make([]*canonicalCall, len(ranges))}
 			a.started[0] = true // range 0 is the index's, done
+			// A failed check leaves no goroutine waiting on a gate.
+			open := func(gate chan struct{}) {
+				select {
+				case <-gate:
+				default:
+					close(gate)
+				}
+			}
 			defer func() {
+				open(resumeTry)
+				open(resumeRelease)
+				open(headRuns)
 				cancel()
 				a.wg.Wait()
 			}()
@@ -1042,7 +1056,7 @@ func TestOneFillTriesAtATimeAcrossAnUnwantedSlotsRelease(t *testing.T) {
 			a.next = 1
 			a.start(1, nil, nil)
 			a.mu.Unlock()
-			close(resumeTry) // the try takes the slot: range 1 is no longer wanted
+			open(resumeTry) // the try takes the slot: range 1 is no longer wanted
 			<-releaseEntered
 			if takeFills {
 				a.fill() // take's fill during the release
@@ -1053,13 +1067,13 @@ func TestOneFillTriesAtATimeAcrossAnUnwantedSlotsRelease(t *testing.T) {
 					t.Fatalf("a second fill tried a slot (%d tries) while the first was releasing", n)
 				}
 			}
-			close(resumeRelease)
+			open(resumeRelease)
 			select {
 			case <-started2:
 			case <-time.After(pipeWait):
 				t.Fatal("range 2 never started after the unwanted slot was released")
 			}
-			close(headRuns)
+			open(headRuns)
 		})
 	}
 }
