@@ -197,6 +197,11 @@ type Runner struct {
 	Enricher   EnrichSidecar
 	Enrichment EnrichmentRows
 	VLMCallCap int
+	// LargeSourceLock returns the lock on the lab-wide large-source gate
+	// (LargeSourceLease), waiting up to wait; LockTTL and LockRenewEvery renew
+	// it. A document above largeSource is not read without it.
+	LargeSourceLock         func(key string, wait time.Duration) Lock
+	LockTTL, LockRenewEvery time.Duration
 }
 
 // ChatKeyPath is the chat model key's secret mount, in the ingestor's own
@@ -230,7 +235,8 @@ type Output struct {
 
 // Run parses, embeds and indexes the document with the fork's code. A prior
 // run's output is purged only once this run's plan admitted the document and
-// its models resolved (rebase invariant L32).
+// its models resolved (rebase invariant L32). A document above largeSource is
+// read and run under the large-source gate, waiting up to LargeSourceWait.
 func (r *Runner) Run(ctx context.Context, in Input, progress Progress) (*Output, error) {
 	if in.Task == nil || in.Task.PipelineLogID == nil || *in.Task.PipelineLogID == "" {
 		return nil, errors.New("fork profile: task has no run identity")
@@ -249,6 +255,20 @@ func (r *Runner) Run(ctx context.Context, in Input, progress Progress) (*Output,
 	if in.Defaults, err = r.Store.TenantDefaults(ctx, in.Tenant.ID); err != nil {
 		return nil, fmt.Errorf("fork profile: tenant default models: %w", err)
 	}
+	gated, release, err := holdLargeSource(ctx, doc, r.LargeSourceLock, LargeSourceWait, r.LockTTL, r.LockRenewEvery)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+	// The gate's context is a child of ctx: a lost gate ends a call with a
+	// bare context.Canceled, which must not read as a user stop.
+	out, err := r.run(gated, in, profile, progress)
+	return out, leaseError(gated, err)
+}
+
+// run is Run after the gate: it reads the source and runs the document.
+func (r *Runner) run(ctx context.Context, in Input, profile *entity.ForkDatasetProfile, progress Progress) (*Output, error) {
+	doc, kb := in.Doc, in.KB
 	scope := visioncanonical.Scope{TenantID: in.Tenant.ID, KBID: kb.ID, DocID: doc.ID, Generation: *in.Task.PipelineLogID}
 
 	source, err := r.Store.SourceBytes(ctx, doc)

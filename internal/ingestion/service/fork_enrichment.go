@@ -265,7 +265,8 @@ func (e *Ingestor) sweepForkEnrichmentMarkers(db *gorm.DB) {
 		return
 	}
 	e.enrichmentMarkerCursor = next
-	backfill := &forkrun.EnrichmentBackfill{Planner: runner.Sidecar, Store: runner.Store, Rows: rows, Publisher: e.enrichmentPublisher, Owner: e.id}
+	backfill := &forkrun.EnrichmentBackfill{Planner: runner.Sidecar, Store: runner.Store, Rows: rows, Publisher: e.enrichmentPublisher, Owner: e.id,
+		LargeSourceLock: runner.LargeSourceLock, LockTTL: runner.LockTTL, LockRenewEvery: runner.LockRenewEvery}
 	for _, m := range markers {
 		if e.ctx.Err() != nil {
 			return

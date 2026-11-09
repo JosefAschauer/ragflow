@@ -154,6 +154,33 @@ also covers step 5's calls and tokens and the deletion of the `vgflag01` tokens)
 - 10:54 UTC: I edited `canonical_bootstrap.py` while ranges were RUNNING (rule slip). Without the GPU device, the
   environment stayed identical, and ranges kept indexing.
 
+## Work during the parse (2026-11-08, branch `lab/p5-bounds`, worktree `/home/jo/rf/ragflow_go-p5bounds`)
+
+- RC-124 fixed: `21018c7df` + `9c37b000e` (sol r1 BLOCK: the `cpu` arena-shrink entry fails every CPU run once the
+  options apply; r2 SHIP). Reviews `p5_review_rc124_r1.md`, `_r2.md`.
+- U1 (`p5_bounds_design.md`): enrich mode has no object-count bound, `e1e2071fe`, sol SHIP (`p5_review_u1_diff.md`).
+  forkrun and visioncanonical ok; `test_canonical_enrich` 75 OK; the three mutants killed.
+- U2 (source bound): operator chose the admission gate (2026-11-09). Design `p5_u2_gate_design.md` v3 (sol r1 BLOCK,
+  r2 SHIP with fixes); code `a1f53ff1c` + `c4338c4e4` (sol SHIP with fixes, astra SHIP on the lock lifecycle).
+  Large-source gate above 128 MiB, bound 512 MiB. M (memory measurement) runs after the deploy.
+- The parse's tail (2026-11-09): `fb0d696d` ("International Complete Collection", 3.9 MB) has 1,006 pages, 168
+  ranges of 6 pages, run one after another in one worker: about 100 s canonical + 40 s index per range, about 6.6 h
+  in all, one core busy, GPU 0 %, host load 1.2 on 16 cores. Production parsed it in 4,190 s (2026-10-10), each
+  range its own task over 5 executors. The lab runs a document's ranges in order (`runner.go:326, 340`); phase 2 made
+  documents run in parallel, not ranges. Operator (2026-11-09): range parallelism within a document is the next
+  throughput unit (enumeration, design, review), after the deploy and before the re-admission of the four large
+  PDFs.
+- After the parse drains (no RUNNING task), in order:
+  1. Merge `lab/p5-bounds` into the main checkout (`git diff` the register first; another session edits it).
+  2. Build the binary from the merged tree; run each changed mode's help; install by `cp` to `.new` then `mv`;
+     recreate api, ingestor and admin together.
+  3. Lab-runtime sidecar suite (36 modules); smoke one retrieval per test dataset; log scan.
+  4. RC-124 parse-time measurement: one document parsed before (old tree) and after.
+  5. Restart production's reranker (`docker start jina-reranker-m0`).
+  6. Re-run enrichment of the completed TCM documents (U1), then A3.
+  7. U2's measurement M with the 270 MB PDF; range parallelism (enumeration → design → review → code); then the
+     other three large PDFs, one at a time.
+
 ## Next
 
 - The re-parse runs on v1.0.0. The watcher stops on the first FAILED document, which then gets a per-document fix (OCR

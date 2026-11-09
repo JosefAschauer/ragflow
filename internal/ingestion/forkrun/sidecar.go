@@ -25,18 +25,19 @@ type Limits struct {
 	Plan, Canonical, Index, Enrich, VisualGraph visioncanonical.Limits
 }
 
-// Sidecar bounds. Sources follow the fork's DOC_MAXIMUM_SIZE
-// (MAX_CONTENT_LENGTH, 128 MiB); budgets follow canonical_bootstrap.BUDGETS
+// Sidecar bounds. Sources follow canonical.py MAX_SOURCE (512 MiB, the
+// fork's DOC_MAXIMUM_SIZE in the sidecar; a source above largeSource is read
+// under the large-source gate); budgets follow canonical_bootstrap.BUDGETS
 // (the fork's own build_chunks and task timeouts) with margin for process
 // start and teardown, so the sidecar's own deadline always fires first.
 const (
-	maxSource  = 128 << 20
+	maxSource  = 512 << 20
 	maxRequest = (maxSource+2)/3*4 + 8<<20 // base64 source plus the envelope, as canonical.py MAX_INPUT
 	// maxResult is the canonical result cap, which an index request's chunks can carry.
 	maxResult = 64 << 20
 	// maxIndexRequest is index mode's own cap: the base64 source (vision ranges
 	// carry it), the chunks the canonical result can hold, and the envelope.
-	// Paired with canonical_index.py INDEX_MAX_INPUT (254,454,444).
+	// Paired with canonical_index.py INDEX_MAX_INPUT (791,325,356).
 	maxIndexRequest = (maxSource+2)/3*4 + maxResult + 8<<20
 	PlanBudget      = 150*time.Second + 20*time.Second
 	CanonicalBudget = 80*time.Minute + time.Minute
@@ -73,8 +74,9 @@ func ProcessLimits() Limits {
 // shares production's jina-hf-runtime; operator decision 2026-11-08: up to
 // fork_sidecar.vision_slots ranges, each holding one slot of it). A range with
 // vision holds it for its whole index call; the order is run lease (L24), then
-// this lease, then the tenant lock forkindex_<collection> (rebase invariant
-// L26).
+// the large-source gate (LargeSourceLease, a document above largeSource
+// only), then this lease, then the tenant lock forkindex_<collection> (rebase
+// invariant L26).
 const VisionRuntimeLease = "fork_vision_runtime"
 
 // VisionWait bounds the wait for the vision runtime lease. One holder keeps it

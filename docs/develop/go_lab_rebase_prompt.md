@@ -1114,8 +1114,9 @@ configured `fork_sidecar` interpreter, directory and environment, through
   upstream never records it as a user stop (`TestLostLeaseIsNotAUserStop`).
 - On failure the gateway is stopped, draining in-flight mutations, then compensated. If the stop
   fails, compensation is skipped and the document purge owns the cleanup.
-- Source limits follow the fork's `DOC_MAXIMUM_SIZE` (128 MiB) on both sides, and the sidecar's
-  file-size limit allows writing several sources' worth to `/tmp`.
+- Source limits are 512 MiB on both sides (`maxSource` = `MAX_SOURCE`, the sidecar's `DOC_MAXIMUM_SIZE`;
+  P5 U2), and the sidecar's file-size limit `MAX_FILE` (512 MiB) allows one source's worth per file in the
+  1 GiB `/tmp` tmpfs.
 - Budgets are the fork's own: canonical 80 min (`build_chunks`), index 3 h (task), plan 150 s.
   CPU time is never tighter than the wall clock on every core.
 - A failed sidecar reports its boundary code from stderr only (`canonical.py` `failure_code`), never
@@ -1344,7 +1345,7 @@ effect it has is replaced by a named adapter; no adapter reimplements an algorit
 - Inputs. `IndexRequest.Source` (base64 PDF), `ObjectKeys` (the range's canonical objects,
   the only objects `/objects/get` serves) and `VisionModelConfig` are set together or all null
   (`validVisionFields`; Python `vision_fields`). The index request cap is its own
-  (`maxIndexRequest` = base64(128 MiB) + 64 MiB + 8 MiB = 254,454,444), paired with Python
+  (`maxIndexRequest` = base64(512 MiB) + 64 MiB + 8 MiB = 791,325,356), paired with Python
   `INDEX_MAX_INPUT`.
 - The vision model config is credential-free: `{ref, llm_factory, llm_name, model_type
   "vision_retrieval", api_base, max_tokens, profile, runtime_model_name}`, resolved by
@@ -1485,6 +1486,18 @@ effect it has is replaced by a named adapter; no adapter reimplements an algorit
   and admin restart together on one binary, and the lab tool is rebuilt with it. Pins
   (mutation-checked): `slot_lock_test.go`, `index_slots_test.go` (forkrun), `shared_test.go`
   (forkindex), `TestForkSidecarSlots`, the settings route case "a shared index call holds slot 2".
+- Large-source gate (operator, 2026-11-09, P5 U2; `p5_u2_gate_design.md` v3). The source bound is
+  512 MiB (`maxSource` = canonical.py `MAX_SOURCE`). A fork path that reads a source above
+  `largeSource` (128 MiB) holds the lab-wide single lock `fork_large_source` (`LargeSourceLease`)
+  from before the read until it drops the source: `Runner.Run` waits up to `LargeSourceWait`
+  (48 h) and holds it until it returns; `EnrichmentBackfill.Queue` tries it once and holds it
+  until it returns (plan, row and publish). The order is run lease, this gate, `fork_vision_runtime`, tenant lock. A
+  timeout or a held gate is `ErrLargeSourceBusy` before any read or fork-output write; a backfill
+  leaves its marker uncounted for it (`ResolveMarker`, before the exhaustion case). Both paths
+  return every error through `leaseError` on the gate's context, so a lost gate is a lost lease,
+  never a user stop. Without a configured gate, `Run` fails a large document before the read and
+  `Queue` returns `ErrLargeSourceBusy` (marker left).
+  Pins (mutation-checked): `large_source_test.go` (forkrun).
 - Named refusals (D-1). The sidecar's `failure_code` reduces every failure to class and module
   by design (no fork exception text crosses the boundary), so Go names the reason itself. The
   gateway keeps its first admission refusal (403, 405, 413, 404; never 409, 500 or 502) as

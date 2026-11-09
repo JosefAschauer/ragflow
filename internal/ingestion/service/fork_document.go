@@ -125,6 +125,12 @@ func newForkRunner() (*forkrun.Runner, error) {
 		EmbeddingBatchSize: 16,
 		DocBulkSize:        4,
 		QdrantTextSparse:   forkworker.QdrantSettings(sidecar.QdrantTextSparse),
+		// The large-source gate, a single lock on one key, as the vision lease
+		// (rebase invariant L26).
+		LargeSourceLock: func(key string, wait time.Duration) forkrun.Lock {
+			return kvrocks.Get().NewLock(key, "", 5*time.Minute, wait)
+		},
+		LockTTL: 5 * time.Minute, LockRenewEvery: time.Minute,
 	}, nil
 }
 

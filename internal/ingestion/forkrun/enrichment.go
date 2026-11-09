@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/cespare/xxhash/v2"
+	"go.uber.org/zap"
 	"gorm.io/gorm"
 
 	"ragflow/internal/common"
@@ -717,6 +718,11 @@ type EnrichmentBackfill struct {
 	Publisher TaskPublisher
 	// Owner prefixes the run lease's owner.
 	Owner string
+	// LargeSourceLock is the runner's lock on the large-source gate, with its
+	// LockTTL and LockRenewEvery: Queue tries it once for a document above
+	// largeSource.
+	LargeSourceLock         func(key string, wait time.Duration) Lock
+	LockTTL, LockRenewEvery time.Duration
 }
 
 // BackfillOutcome is what Queue found (design S6 §3, the outcome table).
@@ -742,7 +748,9 @@ const (
 // Queue plans the document and queues its enrichment. The caller holds the
 // document's run lease (held). It returns the outcome, the row id when one was
 // queued, and an error: the attempt's failure (ErrNotAdmitted for a refused
-// plan), or with BackfillQueued the publish failure.
+// plan, ErrLargeSourceBusy for a document above largeSource whose gate is
+// held elsewhere or not configured), or with BackfillQueued the publish
+// failure.
 func (b *EnrichmentBackfill) Queue(held context.Context, docID string) (BackfillOutcome, string, error) {
 	var docs []entity.Document
 	if err := b.Rows.DB.WithContext(held).Select("id").Where("id = ?", docID).Limit(1).Find(&docs).Error; err != nil {
@@ -773,6 +781,25 @@ func (b *EnrichmentBackfill) Queue(held context.Context, docID string) (Backfill
 	if profile == nil || profile.Profile != entity.ForkProfileV1 {
 		return "", "", errors.New("fork profile: dataset has no fork profile")
 	}
+	// The gate is tried once: a marker waits for the next pass instead of
+	// holding the pass, and is never counted for it (ResolveMarker).
+	gated, release, err := holdLargeSource(held, in.Doc, b.LargeSourceLock, 0, b.LockTTL, b.LockRenewEvery)
+	if errors.Is(err, errNoLargeSourceGate) {
+		common.Warn("fork enrichment backfill: no large-source gate is configured; the marker waits", zap.String("doc_id", docID))
+		return "", "", fmt.Errorf("%w (%v)", ErrLargeSourceBusy, err)
+	}
+	if err != nil {
+		return "", "", err
+	}
+	defer release()
+	// A lost gate ends a call with a bare context.Canceled: report it as lost.
+	outcome, id, err := b.queueSource(gated, docID, in, parse, profile)
+	return outcome, id, leaseError(gated, err)
+}
+
+// queueSource is Queue after the gate: it reads the source, plans and queues.
+func (b *EnrichmentBackfill) queueSource(held context.Context, docID string, in Input, parse *entity.IngestionTask,
+	profile *entity.ForkDatasetProfile) (BackfillOutcome, string, error) {
 	source, err := b.Store.SourceBytes(held, in.Doc)
 	if err != nil {
 		return "", "", fmt.Errorf("fork profile: read source: %w", err)

@@ -31,7 +31,7 @@ CHAT_KEY_FILE = "/run/secrets/chat-model-api-key"
 CHAT_KEY_PLACEHOLDER = "lab-chat-stub-no-key"
 # Index mode carries the source PDF (base64) for ranges with vision, plus the
 # canonical result the chunks field can hold (MAX_OUTPUT) and the JSON envelope.
-# Paired with the Go request cap; pinned at 254,454,444.
+# Paired with the Go request cap; pinned at 791,325,356.
 INDEX_MAX_INPUT = (MAX_SOURCE + 2) // 3 * 4 + MAX_OUTPUT + 8 * 1024 * 1024
 VISION_FIELDS = ("source", "object_keys", "vision_model_config")
 REQUEST_FIELDS = ("schema", "request_id", "scope", "profile", "task", "chunks", "collection",

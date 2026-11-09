@@ -1430,7 +1430,8 @@ else:
     assert signal.getitimer(signal.ITIMER_REAL)[0] > 60
     assert resource.getrlimit(resource.RLIMIT_CPU) != cpu
 assert resource.getrlimit(resource.RLIMIT_CORE) == (0, 0)
-assert resource.getrlimit(resource.RLIMIT_FSIZE) == (4 * c.MAX_SOURCE, 4 * c.MAX_SOURCE)
+assert b.MAX_FILE == 512 * 1024 * 1024
+assert resource.getrlimit(resource.RLIMIT_FSIZE) == (b.MAX_FILE, b.MAX_FILE)
 assert os.environ["OMP_NUM_THREADS"] == "2" and "PYTHONHASHSEED" not in os.environ, dict(os.environ)
 assert open("/proc/self/oom_score_adj").read().strip() == "1000"
 try:

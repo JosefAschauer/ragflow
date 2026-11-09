@@ -108,6 +108,15 @@ func TestEnrichRequestValidation(t *testing.T) {
 	if !validEnrichRequest(enrichRequest(), enrichLimits()) {
 		t.Fatal("the base request is refused")
 	}
+	// The object keys are the document's whole inventory: MaxObjects bounds a range's parse and index objects, not
+	// this list (the request byte bound does).
+	inventory := enrichRequest()
+	for i := 0; i <= enrichLimits().MaxObjects; i++ {
+		inventory.ObjectKeys = append(inventory.ObjectKeys, [2]string{"kb1", fmt.Sprintf("crop-%d", i)})
+	}
+	if !validEnrichRequest(inventory, enrichLimits()) {
+		t.Fatalf("an inventory of %d keys is refused", len(inventory.ObjectKeys))
+	}
 	withLane := enrichRequest()
 	withLane.VLMModelConfig, withLane.VLMCallCap = vlm, 3
 	if !validEnrichRequest(withLane, enrichLimits()) {

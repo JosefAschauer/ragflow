@@ -107,8 +107,9 @@ func (r EnrichmentRows) DueMarkers(ctx context.Context, after string) ([]Enrichm
 
 // What ResolveMarker did with a marker.
 const (
-	// MarkerLeft: the lease is held elsewhere, the parse is not terminal, or
-	// the ingestor is stopping; untouched, not an attempt.
+	// MarkerLeft: the lease or the large-source gate is held elsewhere, the
+	// parse is not terminal, or the ingestor is stopping; untouched, not an
+	// attempt.
 	MarkerLeft = "left"
 	// MarkerCleared: nothing to queue (nothing parsed, enrichment off, the
 	// document current); deleted.
@@ -167,6 +168,10 @@ func (b *EnrichmentBackfill) ResolveMarker(ctx context.Context, m EnrichmentMark
 		return MarkerLeft, queueErr
 	case errors.Is(queueErr, ErrNotAdmitted):
 		return b.dropMarker(held, m, MarkerRefused, queueErr)
+	case errors.Is(queueErr, ErrLargeSourceBusy):
+		// A large run holds the gate (for hours): the marker waits for it and
+		// is never exhausted by it.
+		return MarkerLeft, nil
 	case attempts+1 >= MaxEnrichmentRetries:
 		return b.dropMarker(held, m, MarkerExhausted, queueErr)
 	}

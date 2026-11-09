@@ -15,10 +15,12 @@ import threading
 
 SCHEMA = "fork-canonical.v2"
 PROFILE = "fork-python-v1"
-# The fork's own document limit: DOC_MAXIMUM_SIZE = MAX_CONTENT_LENGTH, 128 MiB
-# by default (common/settings.py:556). The request carries the source base64
-# encoded plus the JSON envelope.
-MAX_SOURCE = 128 * 1024 * 1024
+# The sidecar's document limit, 512 MiB, set as the fork's DOC_MAXIMUM_SIZE
+# (MAX_CONTENT_LENGTH, 128 MiB by default, common/settings.py:556): the stored
+# TCM sources reach 270 MB; Go reads a source above 128 MiB under its
+# large-source gate. Paired with Go's maxSource. The request carries the source
+# base64 encoded plus the JSON envelope.
+MAX_SOURCE = 512 * 1024 * 1024
 MAX_INPUT = (MAX_SOURCE + 2) // 3 * 4 + 8 * 1024 * 1024
 MAX_OUTPUT = 64 * 1024 * 1024
 MAX_OBJECT_BYTES = 32 * 1024 * 1024

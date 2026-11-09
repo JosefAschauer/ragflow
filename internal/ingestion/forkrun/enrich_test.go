@@ -511,25 +511,20 @@ func TestProcessSidecarEnrichFencesTheSettings(t *testing.T) {
 	}
 }
 
-// TestProcessSidecarEnrichNamesTheObjectBound pins that a document with more
-// inventoried objects than the request admits fails before any call with the
-// count and the bound named (the row's setup message), not the bare
-// request error.
-func TestProcessSidecarEnrichNamesTheObjectBound(t *testing.T) {
+// TestProcessSidecarEnrichAdmitsTheWholeInventory pins that a document with
+// more inventoried objects than a range's parse or index request admits still
+// enriches: the allow-list is the document's inventory, bounded by the request
+// bytes only (TCM documents hold up to about 19k objects).
+func TestProcessSidecarEnrichAdmitsTheWholeInventory(t *testing.T) {
+	q := &enrichQdrant{pages: map[string][][]map[string]any{"ragflow_t1": {{textPoint("aaaaaaaaaaaaaaa1", nil)}}}}
 	var written []string
 	request, attempt := enrichRequestAttempt(&written)
-	limits := testIndexLimits()
-	for i := 0; i <= limits.MaxObjects; i++ {
+	for i := 0; i <= testIndexLimits().MaxObjects; i++ {
 		request.ObjectKeys = append(request.ObjectKeys, [2]string{"kb1", fmt.Sprintf("crop-%d", i)})
 	}
 	attempt.ObjectKeys = request.ObjectKeys
-	p := &ProcessSidecar{Limits: Limits{Enrich: limits}, QdrantURL: "http://127.0.0.1:1"}
-	call, err := p.Enrich(context.Background(), request, attempt)
-	want := fmt.Sprintf("enrich: the document has %d inventoried objects, over the sidecar request's bound of %d", limits.MaxObjects+1, limits.MaxObjects)
-	if call != nil || err == nil || err.Error() != want {
-		t.Fatalf("call %v, err %v; want %q", call, err, want)
-	}
-	if got := ClassifyEnrichment(false, nil, err, 0); got.Message != "setup: "+want || got.Cause != EnrichmentRetryable {
-		t.Fatalf("row %+v", got)
+	call, err := enrichProcess(t, "stamp", q).Enrich(context.Background(), request, attempt)
+	if err != nil || call.Err != nil || call.Refusal != nil || call.Result == nil || call.Result.Outcome != visioncanonical.EnrichDone {
+		t.Fatalf("call %+v, err %v", call, err)
 	}
 }
