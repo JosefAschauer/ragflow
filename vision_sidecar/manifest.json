@@ -2269,9 +2269,17 @@
       "sha256": "3b75abecf9d1cdc5e0532c43a1cc934de305960b05e5a2601cc0de85cd9ae13a"
     },
     "deepdoc/parser/pdf_parser.py": {
-      "bytes": 90712,
+      "bytes": 96129,
       "dirty": false,
-      "sha256": "fab6e8c462ad94bfad127a56769e284832d22c8b2d0a38e101b07f014058a523"
+      "lab_change": {
+        "fork_sha256": "fab6e8c462ad94bfad127a56769e284832d22c8b2d0a38e101b07f014058a523",
+        "plan": "docs/develop/audits/vision_critical_path_20261018/rc128/design.md",
+        "reason": "RC-128: each PDF page reads its own text layer unless it is hidden over or under a scan; no char dropped",
+        "register": [
+          "RC-128"
+        ]
+      },
+      "sha256": "f5dcd35487bc3692596dd4fe67961ec2b1c024a04b1817705f2a6c0be6fc6b95"
     },
     "deepdoc/parser/ppt_parser.py": {
       "bytes": 3652,
@@ -2334,9 +2342,17 @@
       "sha256": "89b4322e06849aabcbfecfd5992a75ce84f4d80edcef0893b3a4c5588eb91eb3"
     },
     "deepdoc/parser/text_provenance.py": {
-      "bytes": 8549,
+      "bytes": 16915,
       "dirty": false,
-      "sha256": "8d5aed0da0384deba36deb5383be9e8454b071673173fa56bb0744f32b07553a"
+      "lab_change": {
+        "fork_sha256": "8d5aed0da0384deba36deb5383be9e8454b071673173fa56bb0744f32b07553a",
+        "plan": "docs/develop/audits/vision_critical_path_20261018/rc128/design.md",
+        "reason": "RC-128: each PDF page reads its own text layer unless it is hidden over or under a scan; no char dropped",
+        "register": [
+          "RC-128"
+        ]
+      },
+      "sha256": "cc5d17a85b0bfed91ef4898f57c9f25a92485208395cd1e7679ed9029d2e25db"
     },
     "deepdoc/parser/txt_parser.py": {
       "bytes": 2627,
@@ -5524,9 +5540,17 @@
       "sha256": "cb46a9544efce4ce51b93fdbce9b1eea3ba59e3cc8e9a279f6072e7d9cca67e7"
     },
     "test/unit_test/deepdoc/parser/test_pdf_garbled_detection.py": {
-      "bytes": 20587,
+      "bytes": 20592,
       "dirty": false,
-      "sha256": "f524e0daa76d7043069a41734decad5666e3adacc38db3b3193e39cad5ea0ae3"
+      "lab_change": {
+        "fork_sha256": "f524e0daa76d7043069a41734decad5666e3adacc38db3b3193e39cad5ea0ae3",
+        "plan": "docs/develop/audits/vision_critical_path_20261018/rc128/design.md",
+        "reason": "RC-128: each PDF page reads its own text layer unless it is hidden over or under a scan; no char dropped",
+        "register": [
+          "RC-128"
+        ]
+      },
+      "sha256": "61ffa22deae90ddf896e38a4dc23a8d9fd0eed26b522241d283ce8245a15dc6a"
     },
     "test/unit_test/deepdoc/parser/test_pdf_parser_determinism.py": {
       "bytes": 1716,

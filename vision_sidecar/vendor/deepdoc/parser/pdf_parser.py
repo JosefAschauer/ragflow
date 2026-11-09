@@ -231,33 +231,6 @@ class RAGFlowPdfParser:
     # spaces, so a geometric gap between their glyphs must not become one.
     _CJK_PATTERN = re.compile(r"[ᄀ-ᇿ぀-ヿ㄰-㆏㐀-䶿一-鿿가-힯豈-﫿]|[\U00020000-\U0002fa1f]")
 
-    @classmethod
-    def _insert_word_spaces(cls, chars, gap_ratio=0.25):
-        """Recover missing spaces from character geometry.
-
-        Many PDFs encode no space glyphs and separate words by positioning alone.
-        Append a space to a char when the gap to the next exceeds ``gap_ratio`` of
-        the mean char width; intra-word kerns fall well below that. CJK is skipped:
-        it does not write inter-word spaces, so a gap between CJK glyphs is ordinary
-        tracking, not a boundary. ``chars`` is a list of pdfplumber-style dicts and
-        is mutated in place.
-        """
-        widths = [c["width"] for c in chars if c["text"] and c["text"].strip()]
-        mean_w = sum(widths) / len(widths) if widths else 0
-        if mean_w <= 0:
-            return
-        for cur, nxt in zip(chars, chars[1:]):
-            if (
-                cur["text"]
-                and nxt["text"]
-                and cur["text"].strip()
-                and nxt["text"].strip()
-                and not cls._CJK_PATTERN.search(cur["text"])
-                and not cls._CJK_PATTERN.search(nxt["text"])
-                and nxt["x0"] - cur["x1"] > mean_w * gap_ratio
-            ):
-                cur["text"] += " "
-
     @staticmethod
     def _is_garbled_char(ch):
         """Check if a single character is garbled (unmappable from PDF font encoding).
@@ -780,14 +753,110 @@ class RAGFlowPdfParser:
 
             logging.info(f"Added {added} OCR results from rotated table {table_index}")
 
+    @staticmethod
+    def _char_lines(chars):
+        """Chars grouped into lines in reading order. A char joins the open line when its vertical centre lies in
+        the band of the char that opened the line, or that char's centre lies in its band, so a superscript or a
+        tall glyph cannot chain neighbouring lines together. Non-upright chars form lines of their own."""
+        def centre(c):
+            return (c["top"] + c["bottom"]) / 2
+
+        lines = []
+        for upright in (True, False):
+            group = sorted((c for c in chars if bool(c.get("upright", True)) == upright), key=lambda c: (centre(c), c["x0"]))
+            seed = None
+            for c in group:
+                if seed is not None and (seed["top"] <= centre(c) <= seed["bottom"] or c["top"] <= centre(seed) <= c["bottom"]):
+                    lines[-1].append(c)
+                    continue
+                seed = c
+                lines.append([c])
+        return [sorted(line, key=lambda c: c["x0"]) if line[0].get("upright", True) else sorted(line, key=lambda c: c["top"]) for line in lines]
+
+    @classmethod
+    def _chars_text(cls, chars, gap_ratio=0.25):
+        """The text of a run of chars, read line by line along each line, with word spaces recovered from geometry
+        (a gap over a quarter of the line's mean glyph width, never between CJK glyphs) and explicit space glyphs kept once."""
+        out = []
+        for line in cls._char_lines(chars):
+            upright = line[0].get("upright", True)
+            widths = [c["width"] if upright else c["height"] for c in line if c["text"].strip()]
+            mean_w = sum(widths) / len(widths) if widths else 0
+            text = ""
+            prev = None
+            for c in line:
+                t = c["text"]
+                if not t.strip():
+                    if text and not text.endswith(" "):
+                        text += " "
+                    continue
+                if prev is not None and text and not text.endswith(" ") and mean_w > 0:
+                    gap = (c["x0"] - prev["x1"]) if upright else (c["top"] - prev["bottom"])
+                    if gap > mean_w * gap_ratio and not cls._CJK_PATTERN.search(prev["text"]) and not cls._CJK_PATTERN.search(t):
+                        text += " "
+                text += t
+                prev = c
+            text = text.strip()
+            if not text:
+                continue
+            if out and not (cls._CJK_PATTERN.search(out[-1][-1]) and cls._CJK_PATTERN.search(text[0])):
+                out.append(" ")
+            out.append(text)
+        return "".join(out)
+
+    @staticmethod
+    def _assign_chars(chars, bxs, pagenum):
+        """Put each char into the smallest detection box holding its centre (``bxs[i]["chars"]``) and return boxes
+        for the chars no detection holds, one per line run, so that no char of the text layer is lost."""
+        if not chars:
+            return []
+        if bxs:
+            x0 = np.array([b["x0"] for b in bxs])
+            x1 = np.array([b["x1"] for b in bxs])
+            top = np.array([b["top"] for b in bxs])
+            bottom = np.array([b["bottom"] for b in bxs])
+            area = (x1 - x0) * (bottom - top)
+        left = []
+        for c in chars:
+            if bxs:
+                cx = (c["x0"] + c["x1"]) / 2
+                cy = (c["top"] + c["bottom"]) / 2
+                inside = (x0 <= cx) & (cx <= x1) & (top <= cy) & (cy <= bottom)
+                if inside.any():
+                    bxs[int(np.argmin(np.where(inside, area, np.inf)))]["chars"].append(c)
+                    continue
+            left.append(c)
+        extra = []
+        for line in RAGFlowPdfParser._char_lines(left):
+            # a line of leftovers splits where a gap exceeds the line's char height (separate columns)
+            run = [line[0]]
+            for c in line[1:]:
+                p = run[-1]
+                if c.get("upright", True):
+                    gap, size = c["x0"] - p["x1"], max(c["bottom"] - c["top"], p["bottom"] - p["top"])
+                else:
+                    gap, size = c["top"] - p["bottom"], max(c["x1"] - c["x0"], p["x1"] - p["x0"])
+                if gap > size:
+                    extra.append(run)
+                    run = [c]
+                else:
+                    run.append(c)
+            extra.append(run)
+        return [
+            {"x0": min(c["x0"] for c in run), "x1": max(c["x1"] for c in run), "top": min(c["top"] for c in run),
+             "bottom": max(c["bottom"] for c in run), "text": "", "txt": "", "chars": run, "page_number": pagenum}
+            for run in extra
+            if any(c["text"].strip() for c in run)
+        ]
+
     def __ocr(self, pagenum, img, chars, ZM=3, device_id: int | None = None):
         # start = timer()
-        bxs = self.ocr.detect(np.array(img), device_id)
+        bxs = self.ocr.detect(np.array(img), device_id) or []
         # logging.info(f"__ocr detecting boxes of an image cost ({timer() - start}s)")
 
         # start = timer()
-        if not bxs:
-            self.boxes.append([])
+        if not bxs and not chars:
+            self.boxes[pagenum - 1] = []
             return
         bxs = [(line[0], line[1][0]) for line in bxs]
         bxs = Recognizer.sort_Y_firstly(
@@ -799,38 +868,22 @@ class RAGFlowPdfParser:
             self.mean_height[pagenum - 1] / 3,
         )
 
-        # merge chars in the same rect
-        for c in chars:
-            ii = Recognizer.find_overlapped(c, bxs)
-            if ii is None:
-                self.lefted_chars.append(c)
-                continue
-            ch = c["bottom"] - c["top"]
-            bh = bxs[ii]["bottom"] - bxs[ii]["top"]
-            if abs(ch - bh) / max(ch, bh) >= 0.7 and c["text"] != " ":
-                self.lefted_chars.append(c)
-                continue
-            bxs[ii]["chars"].append(c)
+        # A text-layer page (RC-128): the detector segments the page, each char goes to the smallest detection
+        # holding its centre, and chars no detection holds become boxes of their own. No char is dropped; a
+        # detection without chars is raster text and is recognised below.
+        extra = self._assign_chars(chars, bxs, pagenum)
+        if extra:
+            bxs = Recognizer.sort_Y_firstly(bxs + extra, self.mean_height[pagenum - 1] / 3)
 
         for b in bxs:
             if not b["chars"]:
                 del b["chars"]
                 continue
             box_chars = b["chars"]
-            m_ht = np.mean([c["height"] for c in box_chars])
-            garbled_count = 0
-            total_count = 0
-            for c in Recognizer.sort_Y_firstly(box_chars, m_ht):
-                if c["text"] == " " and b["text"]:
-                    if re.match(r"[0-9a-zA-Zа-яА-Я,.?;:!%%]", b["text"][-1]):
-                        b["text"] += " "
-                else:
-                    b["text"] += c["text"]
-                    for ch in c["text"]:
-                        if not ch.isspace():
-                            total_count += 1
-                            if self._is_garbled_char(ch):
-                                garbled_count += 1
+            b["text"] = self._chars_text(box_chars)
+            letters = [ch for c in box_chars for ch in c["text"] if not ch.isspace()]
+            total_count = len(letters)
+            garbled_count = sum(1 for ch in letters if self._is_garbled_char(ch))
             del b["chars"]
 
             # Strategy 1: PUA / unmapped CID characters. These are genuine garbage,
@@ -884,7 +937,7 @@ class RAGFlowPdfParser:
         bxs = [b for b in bxs if b["text"]]
         if self.mean_height[pagenum - 1] == 0:
             self.mean_height[pagenum - 1] = np.median([b["bottom"] - b["top"] for b in bxs])
-        self.boxes.append(bxs)
+        self.boxes[pagenum - 1] = bxs
 
     def _layouts_rec(self, ZM, drop=True):
         assert len(self.page_images) == len(self.boxes)
@@ -1617,8 +1670,44 @@ class RAGFlowPdfParser:
         except Exception:
             logging.exception("total_page_number")
 
+    def _page_sources(self, fnm, pages, page_from, rotated):
+        """Per page, where its text comes from (RC-128, ``text_provenance.page_text_source``).
+
+        Also moves each page's chars into the frame of its rendered image: pdfplumber reports chars against the
+        MediaBox but renders the CropBox, so chars are shifted by the CropBox origin and those outside it (slug
+        lines, crop marks) are dropped. Runs while ``fnm`` (the normalized file) is still on disk.
+        """
+        from deepdoc.parser.text_provenance import page_text_source
+
+        try:
+            reader = pdf2_read(fnm if isinstance(fnm, str) else BytesIO(fnm))
+        except Exception:
+            logging.exception("RC-128: pypdf could not open the document; its pages are OCRed")
+            reader = None
+        sources = []
+        for pi, page in enumerate(pages):
+            cx0, ctop, cx1, cbottom = page.cropbox
+            framed = []
+            for c in self.page_chars[pi]:
+                if c["x1"] <= cx0 or c["x0"] >= cx1 or c["bottom"] <= ctop or c["top"] >= cbottom:
+                    continue
+                c = dict(c)
+                c["x0"] -= cx0
+                c["x1"] -= cx0
+                c["top"] -= ctop
+                c["bottom"] -= ctop
+                framed.append(c)
+            self.page_chars[pi] = framed
+            try:
+                pypdf_page = reader.pages[page_from + pi] if reader is not None else None
+            except IndexError:
+                pypdf_page = None
+            source = page_text_source(pypdf_page, reader, framed, rotated[pi] if pi < len(rotated) else True, self._ocr_can_represent)
+            logging.info("Page %d text source: %s", page_from + pi + 1, source)
+            sources.append(source)
+        return sources
+
     def __images__(self, fnm, zoomin=3, page_from=0, page_to=MAXIMUM_PAGE_NUMBER, callback=None):
-        self.lefted_chars = []
         self.mean_height = []
         self.mean_width = []
         self.boxes = []
@@ -1628,6 +1717,7 @@ class RAGFlowPdfParser:
         self.page_from = page_from
         self.page_images = []
         self.page_chars = []
+        self.page_sources = []
         self.total_page = 0
         self._landscape_rotated_path = None
         self._landscape_cleanup_paths = []
@@ -1644,9 +1734,12 @@ class RAGFlowPdfParser:
                     from deepdoc.parser.landscape import upright_sideways_raster
                     _log = logging.getLogger("pdf_parser")
                     self.page_images = []
+                    rotated = []
                     for p in self.pdf.pages[page_from:page_to]:
                         im = p.to_image(resolution=72 * zoomin, antialias=True).annotated
-                        self.page_images.append(upright_sideways_raster(im, _log))
+                        upright = upright_sideways_raster(im, _log)
+                        rotated.append(upright is not im)
+                        self.page_images.append(upright)
 
                     try:
                         self.page_chars = [[c for c in page.dedupe_chars().chars if self._has_color(c)] for page in self.pdf.pages[page_from:page_to]]
@@ -1681,6 +1774,7 @@ class RAGFlowPdfParser:
                             )
                             self.page_chars[pi] = []
 
+                    self.page_sources = self._page_sources(fnm, self.pdf.pages[page_from:page_to], page_from, rotated)
                     self.total_page = len(self.pdf.pages)
 
         except Exception as e:
@@ -1706,8 +1800,6 @@ class RAGFlowPdfParser:
             self.is_english = False
 
         async def __img_ocr(i, id, img, chars, limiter):
-            self._insert_word_spaces(chars)
-
             if limiter:
                 async with limiter:
                     await thread_pool_exec(self.__ocr, i + 1, img, chars, zoomin, id)
@@ -1719,7 +1811,10 @@ class RAGFlowPdfParser:
 
         async def __img_ocr_launcher():
             def __ocr_preprocess():
-                chars = self.page_chars[i] if not self.is_english else []
+                # RC-128: a page reads its own text layer unless that layer is hidden over or under a scan (or
+                # absent, or the raster was rotated away from it); the document's language plays no part.
+                source = self.page_sources[i]["source"] if i < len(self.page_sources) else "ocr"
+                chars = self.page_chars[i] if source == "text" else []
                 self.mean_height.append(np.median(sorted([c["height"] for c in chars])) if chars else 0)
                 self.mean_width.append(np.median(sorted([c["width"] for c in chars])) if chars else 8)
                 self.page_cum_height.append(img.size[1] / zoomin)
@@ -1761,11 +1856,12 @@ class RAGFlowPdfParser:
 
         start = timer()
 
+        self.boxes = [[] for _ in self.page_images]
         asyncio.run(__img_ocr_launcher())
 
         logging.info(f"__images__ {len(self.page_images)} pages cost {timer() - start}s")
 
-        if not self.is_english and not any([c for c in self.page_chars]) and self.boxes:
+        if not any(s["source"] == "text" for s in self.page_sources) and self.boxes:
             bxes = [b for bxs in self.boxes for b in bxs]
             self.is_english = re.search(r"[ \na-zA-Z0-9,/¸;:'\[\]\(\)!@#$%^&*\"?<>._-]{30,}", "".join([b["text"] for b in _stride_sample(bxes, 30)]))
 
