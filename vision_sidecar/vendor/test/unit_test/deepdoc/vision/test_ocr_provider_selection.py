@@ -54,7 +54,7 @@ def _patch_inference_session(monkeypatch):
     calls = []
 
     class FakeSession:
-        def __init__(self, model_file_path, *, sess_options, providers, provider_options=None):
+        def __init__(self, model_file_path, *, options, providers, provider_options=None):
             calls.append(
                 {
                     "model_file_path": model_file_path,

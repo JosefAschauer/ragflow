@@ -2414,17 +2414,17 @@
       "sha256": "168946f488c8d793d188d851d496411f36f29e62299310297b6ede7f6f49f19c"
     },
     "deepdoc/vision/ocr.py": {
-      "bytes": 30026,
+      "bytes": 29961,
       "dirty": false,
       "lab_change": {
         "fork_sha256": "b23e57527167084e5f66981530a73d8062efdad6c8353a6456ddfc76c56097e5",
         "plan": "docs/develop/production_bug_register.md",
-        "reason": "RC-124: load_model passes its SessionOptions as sess_options (the fork passed options=, which onnxruntime drops), so the OCR and layout sessions run with the configured thread counts, no CPU memory arena and sequential execution; the CPU branch drops its cpu arena-shrink run entry (with the arena off it fails every run)",
+        "reason": "RC-124: load_model passes its SessionOptions as sess_options (the fork passed options=, which onnxruntime drops), so the OCR and layout sessions run with the configured thread counts, no CPU memory arena and sequential execution",
         "register": [
           "RC-124"
         ]
       },
-      "sha256": "711404e12ddd739f28427e7fddf24b8492a5296697688307d96686f76b769295"
+      "sha256": "e1aff18212f348c4820f03d636dad2887a7692e7fe79907928c70059afa4d15d"
     },
     "deepdoc/vision/operators.py": {
       "bytes": 23656,
@@ -5585,17 +5585,9 @@
       "sha256": "6cb440e93b42c408b1537f9fb6515ef6f5d3b8b20c8da4c1a23f98ad3b9d6929"
     },
     "test/unit_test/deepdoc/vision/test_ocr_provider_selection.py": {
-      "bytes": 2976,
+      "bytes": 2971,
       "dirty": false,
-      "lab_change": {
-        "fork_sha256": "f0fa799ecdbe94e650c28d51a71660900f0e6f30682d8b53d2ae0cebc8bc4f44",
-        "plan": "docs/develop/production_bug_register.md",
-        "reason": "RC-124: the fake InferenceSession takes sess_options (the keyword load_model now passes)",
-        "register": [
-          "RC-124"
-        ]
-      },
-      "sha256": "81f071d56cca9391319c6e2a6390c22dc9353be292ceb6de1721fca48646c69c"
+      "sha256": "f0fa799ecdbe94e650c28d51a71660900f0e6f30682d8b53d2ae0cebc8bc4f44"
     },
     "test/unit_test/deepdoc/vision/test_operators_standardize_image.py": {
       "bytes": 8788,

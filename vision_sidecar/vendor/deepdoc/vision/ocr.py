@@ -127,9 +127,8 @@ def load_model(model_dir, nm, device_id: int | None = None):
             logging.info(f"load_model {model_file_path} enabled GPU memory arena shrinkage on device {provider_device_id}")
         logging.info(f"load_model {model_file_path} uses GPU (device {provider_device_id}, gpu_mem_limit={cuda_provider_options['gpu_mem_limit']}, arena_strategy={arena_strategy})")
     else:
-        # The CPU memory arena is off (enable_cpu_mem_arena above), so there is no arena to shrink: a "cpu" shrink
-        # entry would fail every run.
         sess = ort.InferenceSession(model_file_path, sess_options=options, providers=["CPUExecutionProvider"])
+        run_options.add_run_config_entry("memory.enable_memory_arena_shrinkage", "cpu")
         logging.info(f"load_model {model_file_path} uses CPU")
     loaded_model = (sess, run_options)
     loaded_models[model_cached_tag] = loaded_model

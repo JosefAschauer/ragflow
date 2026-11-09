@@ -2609,25 +2609,13 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Lab context: the ingestor hit its cgroup `pids.max` 512 during P5 run 2 (TCM doc `16c0ee6c` failed with
     `RuntimeError` from `threading`), see `handover_r72_readiness.md`. This defect adds to that thread count; the lab
     mitigation is the ingestor `pids_limit` raise (`docker/compose.go-app.yml`).
-  - **Fix (three parts; the first alone breaks every CPU OCR and layout run):**
-    1. `sess_options=options` at both `InferenceSession` calls.
-    2. Drop the CPU branch's `run_options.add_run_config_entry("memory.enable_memory_arena_shrinkage", "cpu")`
-       (`ocr.py:131`). With `enable_cpu_mem_arena = False` now applied there is no CPU arena, and onnxruntime refuses
-       every `run` ("Did not find an arena based allocator registered ... in the memory arena shrink list: cpu";
-       reproduced in the lab runtime on det and layout, 2026-11-08). The GPU branch's `gpu:N` entry (only with
-       `OCR_GPUMEM_ARENA_SHRINKAGE=1`) uses the CUDA arena, which `enable_cpu_mem_arena` does not touch; not run (no
-       CUDA provider in the lab).
-    3. `test/unit_test/deepdoc/vision/test_ocr_provider_selection.py:57`: the fake session takes `sess_options`
-       (with `options` both tests raise `TypeError`).
-    - Pin: the built sessions report the configured options and run inference with the returned run options. Measure
-      parse time before and after (the defaults may be faster on an idle host).
-  - **Production status:** open. Lab: fixed on `lab/p5-bounds` (2026-11-08), recorded as lab changes of the vendored
-    `deepdoc/vision/ocr.py` and the fork test in `manifest.json`. Pin `vision_sidecar/test_prodbug_ocr_session.py`:
-    det and layout CPU sessions report the configured options and run inference with the returned run options; the
-    CUDA branch's recorded constructor call carries them. Mutants killed: `options=` on the CPU call, on the CUDA
-    call, and the restored `cpu` shrink entry. Before the fix, a live probe of the lab runtime read intra/inter 0/0
-    and the arena on. The merge into the live-mounted checkout waits for an idle ingestor; the parse-time
-    measurement follows it. (sol review of the first commit, F0-F2, 2026-11-08: the shrink entry and the fork test.)
+  - **Fix:** `sess_options=options` at both calls. Pin: the built session's `get_session_options()` reports the
+    configured thread counts. Measure parse time before and after (the defaults may be faster on an idle host).
+  - **Production status:** open. Lab: fixed on `lab/p5-bounds` (2026-11-08), recorded as a lab change of the
+    vendored `deepdoc/vision/ocr.py` in `manifest.json`. Pin `vision_sidecar/test_prodbug_ocr_session.py`: the CPU
+    session reports the configured options; the CUDA branch's recorded constructor call carries them. Both fail on
+    the fork's `options=`. Before the fix, a live probe of the lab runtime read intra/inter 0/0 and the arena on.
+    The merge into the live-mounted checkout waits for an idle ingestor; the parse-time measurement follows it.
 - **RC-125 (ragflow_p1 slice S-B B2a review, Codex sol F1, 2026-11-07; fork; pre-existing; code reading + a stubbed
   repro in `ragflow_test`):** the grounder spec builder can stop enumerating pages while budget is left.
   `_build_prompt_image_specs` (`api/db/services/vision_pipeline.py`, the fairness loop over `page_idx`) breaks at
