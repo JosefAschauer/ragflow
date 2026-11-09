@@ -218,7 +218,12 @@ func lookaheadHeld(reg *memLocks) []string {
 
 func observeWarnings(t *testing.T) *observer.ObservedLogs {
 	t.Helper()
-	core, logs := observer.New(zap.WarnLevel)
+	return observeLogs(t, zap.NewAtomicLevelAt(zap.WarnLevel))
+}
+
+func observeLogs(t *testing.T, level zap.AtomicLevel) *observer.ObservedLogs {
+	t.Helper()
+	core, logs := observer.New(level)
 	previous := common.Logger
 	common.Logger = zap.New(core)
 	t.Cleanup(func() { common.Logger = previous })
@@ -308,6 +313,12 @@ func TestLookaheadWithoutAFreeSlotRunsTodaysInterleaving(t *testing.T) {
 	}
 }
 
+// sequentialRun reports whether the run left no trace of a look-ahead: no
+// summary and no warning.
+func sequentialRun(logs *observer.ObservedLogs) bool {
+	return logs.FilterMessage("fork canonical look-ahead").Len() == 0 && logs.FilterLevelExact(zap.WarnLevel).Len() == 0
+}
+
 // R3: no lock, K = 1 or C = 0 is today's loop and never touches the lock.
 func TestLookaheadOffRunsTodaysInterleaving(t *testing.T) {
 	for name, tc := range map[string]struct {
@@ -315,6 +326,7 @@ func TestLookaheadOffRunsTodaysInterleaving(t *testing.T) {
 		k, c int
 	}{"no lock": {false, 3, 2}, "K=1": {true, 1, 2}, "C=0": {true, 3, 0}} {
 		t.Run(name, func(t *testing.T) {
+			logs := observeLogs(t, zap.NewAtomicLevelAt(zap.InfoLevel))
 			reg := newMemLocks()
 			var locks func(string, time.Duration) Lock
 			if tc.lock {
@@ -324,8 +336,8 @@ func TestLookaheadOffRunsTodaysInterleaving(t *testing.T) {
 			if _, err := pipeRunner(sidecar, pipeStore(), locks, tc.k, tc.c).Run(context.Background(), testInput(), nil); err != nil {
 				t.Fatal(err)
 			}
-			if got := sidecar.snapshot(); !reflect.DeepEqual(got, sequentialTrace(3)) || len(reg.snapshot()) > 0 {
-				t.Fatalf("trace = %v, lock events %v; want today's %v and none", got, reg.snapshot(), sequentialTrace(3))
+			if got := sidecar.snapshot(); !reflect.DeepEqual(got, sequentialTrace(3)) || len(reg.snapshot()) > 0 || !sequentialRun(logs) {
+				t.Fatalf("trace = %v, lock events %v, logs %v; want today's %v and none", got, reg.snapshot(), logs.All(), sequentialTrace(3))
 			}
 		})
 	}
@@ -343,14 +355,15 @@ func TestOverlappingRangesRunTodaysInterleaving(t *testing.T) {
 		"later pair shares": {r(0, 6), r(6, 12), r(10, 16)},
 	} {
 		t.Run(name, func(t *testing.T) {
+			logs := observeLogs(t, zap.NewAtomicLevelAt(zap.InfoLevel))
 			reg := newMemLocks()
 			sidecar := newPipe(t, 0, 0)
 			sidecar.plan = &visioncanonical.PlanResult{QueueSuffix: "common", Refused: []string{}, Ranges: ranges}
 			if _, err := pipeRunner(sidecar, pipeStore(), reg.lock, 3, 2).Run(context.Background(), testInput(), nil); err != nil {
 				t.Fatal(err)
 			}
-			if got := sidecar.snapshot(); !reflect.DeepEqual(got, sequentialTrace(3)) || len(reg.snapshot()) > 0 {
-				t.Fatalf("trace = %v, lock events %v; want today's %v and none", got, reg.snapshot(), sequentialTrace(3))
+			if got := sidecar.snapshot(); !reflect.DeepEqual(got, sequentialTrace(3)) || len(reg.snapshot()) > 0 || !sequentialRun(logs) {
+				t.Fatalf("trace = %v, lock events %v, logs %v; want today's %v and none", got, reg.snapshot(), logs.All(), sequentialTrace(3))
 			}
 		})
 	}
@@ -362,6 +375,7 @@ func TestOverlappingRangesRunTodaysInterleaving(t *testing.T) {
 // R5: a source under the large-source gate runs today's loop.
 func TestGatedSourceRunsTodaysInterleaving(t *testing.T) {
 	lowerLargeSource(t)
+	logs := observeLogs(t, zap.NewAtomicLevelAt(zap.InfoLevel))
 	reg := newMemLocks()
 	sidecar := newPipe(t, 3, 0)
 	runner := pipeRunner(sidecar, pipeStore(), reg.lock, 3, 2)
@@ -372,8 +386,8 @@ func TestGatedSourceRunsTodaysInterleaving(t *testing.T) {
 	if got := sidecar.snapshot(); !reflect.DeepEqual(got, sequentialTrace(3)) {
 		t.Fatalf("trace = %v; want today's %v", got, sequentialTrace(3))
 	}
-	if events, _ := lookaheadEvents(reg); len(events) > 0 {
-		t.Fatalf("look-ahead lock events %v under the gate", events)
+	if events, _ := lookaheadEvents(reg); len(events) > 0 || logs.FilterMessage("fork canonical look-ahead").Len() > 0 {
+		t.Fatalf("look-ahead lock events %v, logs %v under the gate", events, logs.All())
 	}
 }
 
@@ -420,12 +434,12 @@ func TestIndexErrorKillsTheLookaheadAndIsReturned(t *testing.T) {
 
 // R7: a look-ahead canonical error while a lower range's index runs is
 // returned once that index finished; the index is not cancelled and no
-// further index starts.
+// further index starts, not even of a range whose canonical call succeeded.
 func TestLookaheadErrorWaitsForTheRunningIndex(t *testing.T) {
 	errCanonical := errors.New("canonical process exited 1")
-	sidecar := newPipe(t, 3, 2)
+	sidecar := newPipe(t, 3, 3)
 	sidecar.canonical = func(ctx context.Context, i int) error {
-		if i != 1 {
+		if i != 2 {
 			return nil
 		}
 		if err := sidecar.await(ctx, "index 0"); err != nil {
@@ -433,25 +447,26 @@ func TestLookaheadErrorWaitsForTheRunningIndex(t *testing.T) {
 		}
 		return errCanonical
 	}
-	indexCancelled := false
+	// The index records any cancellation of its context and runs on past the
+	// origin error regardless.
+	var indexCancelled atomic.Bool
 	sidecar.index = func(ctx context.Context, i int) error {
-		if err := sidecar.await(ctx, "canonical 1 done"); err != nil {
+		stop := context.AfterFunc(ctx, func() { indexCancelled.Store(true) })
+		defer stop()
+		if err := sidecar.await(context.Background(), "canonical 2 done"); err != nil {
 			return err
 		}
-		select {
-		case <-ctx.Done():
-			indexCancelled = true
-		case <-time.After(200 * time.Millisecond):
-		}
+		time.Sleep(200 * time.Millisecond)
 		return nil
 	}
-	_, err := pipeRunner(sidecar, pipeStore(), newMemLocks().lock, 2, 1).Run(context.Background(), testInput(), nil)
-	if !errors.Is(err, errCanonical) || !strings.Contains(err.Error(), "range 6-12") {
-		t.Fatalf("err = %v; want the canonical error of range 6-12", err)
+	_, err := pipeRunner(sidecar, pipeStore(), newMemLocks().lock, 3, 2).Run(context.Background(), testInput(), nil)
+	if !errors.Is(err, errCanonical) || !strings.Contains(err.Error(), "range 12-18") {
+		t.Fatalf("err = %v; want the canonical error of range 12-18", err)
 	}
 	trace := sidecar.snapshot()
-	if indexCancelled || trace[len(trace)-1] != "index 0 done" || strings.Count(strings.Join(trace, ","), "index ") != 2 {
-		t.Fatalf("index cancelled %v, trace %v; want index 0 to finish uncancelled and no other index", indexCancelled, trace)
+	if indexCancelled.Load() || trace[len(trace)-1] != "index 0 done" ||
+		strings.Count(strings.Join(trace, ","), "index ") != 2 || !strings.Contains(strings.Join(trace, ","), "canonical 1 done") {
+		t.Fatalf("index cancelled %v, trace %v; want index 0 to finish uncancelled and no other index", indexCancelled.Load(), trace)
 	}
 }
 
