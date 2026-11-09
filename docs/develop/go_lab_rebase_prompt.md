@@ -1530,12 +1530,16 @@ effect it has is replaced by a named adapter; no adapter reimplements an algorit
   C slots, `fork_sidecar.canonical_parallel` K; defaults K 1, C 0 = the sequential run),
   tried once without waiting; any try error is no look-ahead now, logged, never a failure. Every
   canonical runs under a pool context; the first error that is not a pool-caused cancellation is
-  the origin, cancels the pool, and is returned (`rangeError`); a running index finishes and no
-  further index starts; every child is reaped and every slot released before `Run` returns. The
-  slot is a budget: the child never runs under the slot's held context, a lapsed slot is logged.
-  The order is run lease, large-source gate, then a look-ahead slot or `fork_vision_runtime` and
-  the tenant lock: a slot is held only around one canonical child, never while another lock is
-  acquired, and index locks are never taken under a slot. A plan whose ranges share a page or a
+  the origin, cancels the pool, and is returned (`rangeError`); a call records its error before
+  it releases its slot. A running index finishes; every index is admitted under the look-ahead's
+  lock right before it starts (`lookahead.admit`), so none starts after the origin; every child is
+  reaped and every slot released before `Run` returns. Slot tries run outside that lock, one at a
+  time per run, and a range is started only if it is still unstarted and the run still live. The
+  slot is a budget: the call never runs under the slot's held context; a lapse of the slot itself
+  (pool still live) is logged. The order is run lease, large-source gate, then a look-ahead slot
+  or `fork_vision_runtime` and the tenant lock: a slot is held only around one canonical call (the
+  child and its object writes), never while another lock is acquired, and index locks are never
+  taken under a slot. A plan whose ranges share a page or a
   start page, a source under the large-source gate, no lock, K 1 or C 0 run today's loop with no
   look-ahead at all. Pins (mutation-checked): `lookahead_test.go` (forkrun),
   `TestForkSidecarCanonicalLookahead` (config).

@@ -71,7 +71,7 @@ defaults from M; `C` = 0 or `K` = 1 is today's behaviour.
 - **Release (D4):** every slot is released explicitly after its child is reaped (success, error, cancellation),
   never left to its 5-minute TTL.
 - **Lock order (D10, rebase invariant L26):** run lease → large-source gate → (look-ahead slot | vision lease →
-  tenant lock). A look-ahead slot is held only around one canonical child and never while acquiring another lock;
+  tenant lock). A look-ahead slot is held only around one canonical call (the child and its object writes) and never while acquiring another lock;
   index locks are taken by the index loop, never under a slot. No cycle.
 
 **U4 — tests.** Concurrency-safe fakes (`fakeSidecar`, `fakeStore`, `gateSidecar`, `recordingSidecar`: mutex);

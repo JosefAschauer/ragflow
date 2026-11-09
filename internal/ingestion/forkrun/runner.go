@@ -397,6 +397,12 @@ func (r *Runner) run(ctx context.Context, in Input, profile *entity.ForkDatasetP
 		if progress != nil {
 			progress.Step(ctx, fmt.Sprintf("canonical %d-%d", rng.FromPage, rng.ToPage), fmt.Sprintf("Page(%d~%d): %d chunks", rng.FromPage+1, rng.ToPage, len(chunks.Chunks)))
 		}
+		if ahead != nil {
+			// An origin recorded since take admits no further index.
+			if err := ahead.admit(); err != nil {
+				return nil, err
+			}
+		}
 		indexed, err := r.indexRange(ctx, in, scope, src, task, ledger[i].ID, rng, chunks, modelConfig, vision, chat, profile.SettingsGeneration)
 		if err != nil {
 			return nil, fail(rangeError(rng, err))

@@ -53,6 +53,7 @@ type pipeSidecar struct {
 	indexDone             int
 	beyond                []string
 	timedOut              []string
+	startedCanonical      map[int]bool
 }
 
 // ordinal is the plan ordinal of the range whose ledger id is id.
@@ -70,6 +71,13 @@ func (s *pipeSidecar) begin(kind string, i int) {
 	defer s.mu.Unlock()
 	s.trace = append(s.trace, fmt.Sprintf("%s %d", kind, i))
 	if kind == "canonical" {
+		if s.startedCanonical == nil {
+			s.startedCanonical = map[int]bool{}
+		}
+		if s.startedCanonical[i] {
+			s.beyond = append(s.beyond, fmt.Sprintf("canonical %d started twice", i))
+		}
+		s.startedCanonical[i] = true
 		s.inFlight++
 		s.maxInFlight = max(s.maxInFlight, s.inFlight)
 		if s.parallel > 0 && i >= s.indexDone+s.parallel {
@@ -675,5 +683,244 @@ func TestProcessSidecarCanonicalPassesTheWorkdirOnACopyOfTheCommand(t *testing.T
 	_, _ = p.Canonical(context.Background(), []byte("{}"), visioncanonical.Expected{}, "/tmp/docling/0123456789abcdef0123456789abcdef")
 	if full := p.Command.Env[:cap(p.Command.Env)]; len(p.Command.Env) != 1 || full[1] != "" {
 		t.Fatalf("the shared command's environment was written: %q", full)
+	}
+}
+
+// hookProgress runs step on every Step.
+type hookProgress struct{ step func(name string) }
+
+func (hookProgress) Total(context.Context, int)               {}
+func (p hookProgress) Step(_ context.Context, name, _ string) { p.step(name) }
+
+// A1: an origin recorded after range n's own call succeeded admits no index of
+// n: neither one recorded while take waited nor one recorded between take and
+// the index.
+func TestNoIndexStartsAfterAnOriginRecordedBeforeItsAdmission(t *testing.T) {
+	errCanonical := errors.New("canonical process exited 1")
+	for _, when := range []string{"while take waited", "between take and the index"} {
+		t.Run(when, func(t *testing.T) {
+			sidecar := newPipe(t, 3, 2)
+			// No objects: a call that returns after the pool was cancelled
+			// still succeeds (canonicalRange checks the context per object).
+			result := *recordedDocling(t)
+			result.Objects = nil
+			sidecar.fakeSidecar.canonical = &result
+			var progress Progress
+			if when == "while take waited" {
+				sidecar.canonical = func(ctx context.Context, i int) error {
+					if i == 1 {
+						return errCanonical
+					}
+					// canonical(0) succeeds after range 1 failed.
+					if err := sidecar.await(context.Background(), "canonical 1 done"); err != nil {
+						return err
+					}
+					time.Sleep(50 * time.Millisecond)
+					return nil
+				}
+			} else {
+				sidecar.canonical = func(ctx context.Context, i int) error {
+					if i == 1 {
+						if err := sidecar.await(context.Background(), "step canonical 0-6"); err != nil {
+							return err
+						}
+						return errCanonical
+					}
+					return nil
+				}
+				progress = hookProgress{step: func(name string) {
+					sidecar.mu.Lock()
+					sidecar.trace = append(sidecar.trace, "step "+name)
+					sidecar.mu.Unlock()
+					if name == "canonical 0-6" {
+						_ = sidecar.await(context.Background(), "canonical 1 done")
+						time.Sleep(50 * time.Millisecond)
+					}
+				}}
+			}
+			_, err := pipeRunner(sidecar, pipeStore(), newMemLocks().lock, 2, 1).Run(context.Background(), testInput(), progress)
+			if !errors.Is(err, errCanonical) || !strings.Contains(err.Error(), "range 6-12") {
+				t.Fatalf("err = %v; want the canonical error of range 6-12", err)
+			}
+			if trace := sidecar.snapshot(); strings.Contains(strings.Join(trace, ","), "index") || len(sidecar.timedOut) > 0 {
+				t.Fatalf("trace %v, timed out %v; want no index", trace, sidecar.timedOut)
+			}
+		})
+	}
+}
+
+// slowReleaseLock delays its release until wait returns.
+type slowReleaseLock struct {
+	Lock
+	wait func()
+}
+
+func (l slowReleaseLock) Release(ctx context.Context) bool {
+	l.wait()
+	return l.Lock.Release(ctx)
+}
+
+// A2: a look-ahead call's error is recorded before its slot is released: an
+// index error while the release is slow does not become the origin.
+func TestACanonicalErrorIsTheOriginBeforeItsSlotIsReleased(t *testing.T) {
+	errCanonical, errIndex := errors.New("canonical process exited 1"), errors.New("index process exited 1")
+	reg := newMemLocks()
+	sidecar := newPipe(t, 2, 2)
+	sidecar.canonical = func(ctx context.Context, i int) error {
+		if i == 1 {
+			if err := sidecar.await(context.Background(), "index 0"); err != nil {
+				return err
+			}
+			return errCanonical
+		}
+		return nil
+	}
+	sidecar.index = func(ctx context.Context, i int) error {
+		if err := sidecar.await(context.Background(), "canonical 1 done"); err != nil {
+			return err
+		}
+		time.Sleep(30 * time.Millisecond)
+		return errIndex
+	}
+	locks := func(key string, wait time.Duration) Lock {
+		return slowReleaseLock{Lock: reg.lock(key, wait), wait: func() {
+			_ = sidecar.await(context.Background(), "index 0 done")
+			time.Sleep(50 * time.Millisecond)
+		}}
+	}
+	_, err := pipeRunner(sidecar, pipeStore(), locks, 2, 1).Run(context.Background(), testInput(), nil)
+	if !errors.Is(err, errCanonical) || errors.Is(err, errIndex) {
+		t.Fatalf("err = %v; want the canonical error recorded before the slot's release", err)
+	}
+	if held := lookaheadHeld(reg); len(held) > 0 || len(sidecar.timedOut) > 0 {
+		t.Fatalf("slots still held %v, timed out %v", held, sidecar.timedOut)
+	}
+}
+
+// blockingLock's acquisition blocks while block says so, until its context
+// ends or the wait passes.
+type blockingLock struct {
+	Lock
+	block func() bool
+	until func(ctx context.Context) error
+}
+
+func (l blockingLock) AcquireWithin(ctx context.Context) (bool, error) {
+	if l.block() {
+		if err := l.until(ctx); err != nil {
+			return false, err
+		}
+	}
+	return l.Lock.AcquireWithin(ctx)
+}
+
+// A3: a slot try runs outside the look-ahead's lock: a slow try never delays
+// the origin, and its cancellation after the origin is no try error.
+func TestASlowSlotTryNeverDelaysTheOrigin(t *testing.T) {
+	errCanonical := errors.New("canonical process exited 1")
+	logs := observeWarnings(t)
+	sidecar := newPipe(t, 2, 2)
+	sidecar.canonical = func(ctx context.Context, i int) error {
+		time.Sleep(20 * time.Millisecond) // the slot try is under way
+		return errCanonical
+	}
+	locks := func(key string, wait time.Duration) Lock {
+		return blockingLock{Lock: newMemLocks().lock(key, wait), block: func() bool { return true },
+			until: func(ctx context.Context) error {
+				select {
+				case <-ctx.Done():
+					return ctx.Err()
+				case <-time.After(2 * time.Second):
+					return nil
+				}
+			}}
+	}
+	start := time.Now()
+	_, err := pipeRunner(sidecar, pipeStore(), locks, 2, 1).Run(context.Background(), testInput(), nil)
+	if !errors.Is(err, errCanonical) || !strings.Contains(err.Error(), "range 0-6") {
+		t.Fatalf("err = %v; want the canonical error of range 0-6", err)
+	}
+	if elapsed := time.Since(start); elapsed > time.Second {
+		t.Fatalf("the origin waited %v for the slot try", elapsed)
+	}
+	if logs.FilterMessage("fork canonical look-ahead slot try failed").Len() > 0 {
+		t.Fatalf("a try cancelled by the origin was logged as failed: %v", logs.All())
+	}
+}
+
+// A3: a slot that comes free after the head started its range is released,
+// never a second start of the range.
+func TestASlotTakenAfterTheHeadStartedTheRangeIsReleased(t *testing.T) {
+	reg := newMemLocks()
+	sidecar := newPipe(t, 3, 3)
+	sidecar.canonical = func(ctx context.Context, i int) error {
+		if i == 1 {
+			time.Sleep(20 * time.Millisecond)
+		}
+		return nil
+	}
+	sidecar.index = func(ctx context.Context, i int) error {
+		if i == 0 {
+			// Range 1's own fill tries range 2 while the index is at 0.
+			if err := sidecar.await(ctx, "canonical 1 done"); err != nil {
+				return err
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		return nil
+	}
+	has := func(event string) bool {
+		for _, e := range sidecar.snapshot() {
+			if e == event {
+				return true
+			}
+		}
+		return false
+	}
+	locks := func(key string, wait time.Duration) Lock {
+		// The try after range 1 finished lasts until the head started range 2.
+		return blockingLock{Lock: reg.lock(key, wait), block: func() bool { return has("canonical 1 done") && !has("canonical 2") },
+			until: func(ctx context.Context) error { return sidecar.await(context.Background(), "canonical 2") }}
+	}
+	if _, err := pipeRunner(sidecar, pipeStore(), locks, 3, 1).Run(context.Background(), testInput(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if len(sidecar.beyond) > 0 || len(sidecar.timedOut) > 0 {
+		t.Fatalf("beyond or twice: %v; timed out: %v", sidecar.beyond, sidecar.timedOut)
+	}
+	if held := lookaheadHeld(reg); len(held) > 0 {
+		t.Fatalf("slots still held: %v", held)
+	}
+	if events, _ := lookaheadEvents(reg); len(events) != 4 { // range 1's slot and the unwanted one, each taken and released
+		t.Fatalf("look-ahead lock events %v; want two slots taken and released", events)
+	}
+}
+
+// A4: a run whose lease is lost while a look-ahead holds a slot does not log a
+// slot lapse.
+func TestALostRunLeaseIsNotLoggedAsASlotLapse(t *testing.T) {
+	logs := observeWarnings(t)
+	ctx, cancel := context.WithCancelCause(context.Background())
+	defer cancel(nil)
+	sidecar := newPipe(t, 2, 2)
+	sidecar.canonical = func(ctx context.Context, i int) error {
+		if i == 1 {
+			return sidecar.blockUntilCancelled(ctx, i)
+		}
+		return nil
+	}
+	sidecar.index = func(ctx context.Context, i int) error {
+		if err := sidecar.await(ctx, "canonical 1"); err != nil {
+			return err
+		}
+		cancel(errLeaseLost)
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	if _, err := pipeRunner(sidecar, pipeStore(), newMemLocks().lock, 2, 1).Run(ctx, testInput(), nil); err == nil {
+		t.Fatal("a lost run lease ended the run without an error")
+	}
+	if n := logs.FilterMessage("fork canonical look-ahead slot lapsed during the call").Len(); n > 0 || len(sidecar.timedOut) > 0 {
+		t.Fatalf("slot lapse logged %d times for a lost run lease; timed out %v", n, sidecar.timedOut)
 	}
 }

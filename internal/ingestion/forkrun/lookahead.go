@@ -15,9 +15,9 @@ import (
 // CanonicalLookaheadLease is the lab-wide slotted lock of look-ahead canonical
 // calls (P5 range parallelism, p5_range_parallel_design.md v3): a capacity
 // budget, not a safety lock. A look-ahead call takes one of
-// Runner.LookaheadSlots slots without waiting and holds it around its
-// canonical child only; the child runs under the run's pool context, so a
-// lapsed slot is logged and never ends the call. The order is run lease
+// Runner.LookaheadSlots slots without waiting and holds it around one
+// canonical call only (the child and its object writes); the call runs under
+// the run's pool context, so a lapsed slot is logged and never ends the call. The order is run lease
 // (L24), the large-source gate, then this slot or the vision runtime lease
 // and the tenant lock, never both (rebase invariant L26).
 const CanonicalLookaheadLease = "fork_canonical_lookahead"
@@ -33,7 +33,8 @@ type canonicalFunc func(ctx context.Context, i int) (*visioncanonical.Result, ma
 // finishes. Every call runs under the pool context. The first error that is
 // not a cancellation the pool itself caused is the origin: it cancels the
 // pool (killing the look-ahead children), every later error is dropped, no
-// further index starts and the run returns the origin.
+// further index starts (admit) and the run returns the origin. Slot tries run
+// outside a.mu, one at a time, so a slow Kvrocks never delays the origin.
 type lookahead struct {
 	pool     context.Context
 	cancel   context.CancelFunc
@@ -50,6 +51,9 @@ type lookahead struct {
 	started []bool
 	calls   []*canonicalCall
 	origin  error
+	// trying is set while one slot try runs outside a.mu; retry asks it to try
+	// again because a call finished meanwhile.
+	trying, retry bool
 	// What the run-end log reports: look-ahead calls started, tries without a
 	// free slot, tries that failed.
 	ahead, noSlot, tryErrors int
@@ -90,7 +94,8 @@ func overlapping(ranges []visioncanonical.PlanRange) bool {
 }
 
 // take returns range i's canonical result for the index, starting its call
-// when no look-ahead did. After an origin error it returns the origin.
+// when no look-ahead did. After an origin error, recorded before or while it
+// waited, it returns the origin.
 func (a *lookahead) take(i int) (*visioncanonical.Result, map[string]any, error) {
 	a.mu.Lock()
 	if a.origin != nil {
@@ -103,45 +108,90 @@ func (a *lookahead) take(i int) (*visioncanonical.Result, map[string]any, error)
 		call = a.start(i, nil, nil)
 	}
 	a.calls[i] = nil
-	a.fill()
 	a.mu.Unlock()
+	a.fill()
 	<-call.done
-	if call.err != nil {
-		// The call recorded its error, or the origin cancelled it.
-		a.mu.Lock()
-		defer a.mu.Unlock()
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.origin != nil {
+		// The call recorded its error, the origin cancelled it, or another
+		// range failed while it ran.
 		return nil, nil, a.origin
 	}
 	return call.result, call.metadata, nil
 }
 
+// admit is the check right before an index starts: the origin, once recorded,
+// admits no further index.
+func (a *lookahead) admit() error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.origin
+}
+
 // fill starts the window's ranges that have not started while a slot is free
-// at once; any try error means no look-ahead now. a.mu is held.
+// at once; any try error means no look-ahead now. It runs without a.mu: the
+// range is reserved (trying) under a.mu, the slot is tried outside it, and
+// the range starts only if it is still wanted; a call that finishes during
+// the try makes the try go on (retry).
 func (a *lookahead) fill() {
-	if a.origin != nil || a.pool.Err() != nil {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.trying {
+		a.retry = true
 		return
 	}
-	for j := a.next + 1; j < min(a.next+a.parallel, len(a.ranges)); j++ {
-		if a.started[j] {
-			continue
-		}
-		held, release, err := a.slots.Shared(a.pool, a.count)
-		if errors.Is(err, ErrLeaseUnavailable) {
-			a.noSlot++
+	for {
+		j := a.wanted()
+		if j < 0 {
 			return
 		}
-		if err != nil {
+		a.trying, a.retry = true, false
+		a.mu.Unlock()
+		held, release, err := a.slots.Shared(a.pool, a.count)
+		a.mu.Lock()
+		a.trying = false
+		live := a.origin == nil && a.pool.Err() == nil
+		switch {
+		case err == nil && live && !a.started[j]:
+			a.ahead++
+			a.start(j, held, release)
+			continue
+		case err == nil:
+			// Taken by the head meanwhile, or the run failed: not wanted.
+			a.mu.Unlock()
+			release()
+			a.mu.Lock()
+		case !live:
+		case errors.Is(err, ErrLeaseUnavailable):
+			a.noSlot++
+		default:
 			a.tryErrors++
 			common.Warn("fork canonical look-ahead slot try failed", zap.String("doc_id", a.docID), zap.Error(err))
+		}
+		if !a.retry {
 			return
 		}
-		a.ahead++
-		a.start(j, held, release)
 	}
 }
 
+// wanted is the lowest range of the window that has not started, or -1 when
+// none is or the run failed. a.mu is held.
+func (a *lookahead) wanted() int {
+	if a.origin != nil || a.pool.Err() != nil {
+		return -1
+	}
+	for j := a.next + 1; j < min(a.next+a.parallel, len(a.ranges)); j++ {
+		if !a.started[j] {
+			return j
+		}
+	}
+	return -1
+}
+
 // start runs range j's canonical call; a look-ahead call holds its slot
-// (held, release) until the child is reaped. a.mu is held.
+// (held, release) around the call: the child and its object writes. Its error
+// is recorded before the slot is released. a.mu is held.
 func (a *lookahead) start(j int, held context.Context, release func()) *canonicalCall {
 	call := &canonicalCall{done: make(chan struct{})}
 	a.started[j], a.calls[j] = true, call
@@ -149,20 +199,21 @@ func (a *lookahead) start(j int, held context.Context, release func()) *canonica
 	go func() {
 		defer a.wg.Done()
 		call.result, call.metadata, call.err = a.canon(a.pool, j)
+		// A lapse of the slot itself, not a run that ended (whose lost lease
+		// reaches held as the same cause).
+		lapsed := release != nil && a.pool.Err() == nil && LeaseLost(held, nil)
+		if call.err != nil {
+			a.fail(rangeError(a.ranges[j], call.err))
+		}
 		if release != nil {
-			if LeaseLost(held, nil) {
+			if lapsed {
 				common.Warn("fork canonical look-ahead slot lapsed during the call", zap.String("doc_id", a.docID),
 					zap.Int64("from_page", a.ranges[j].FromPage), zap.Int64("to_page", a.ranges[j].ToPage))
 			}
 			release()
 		}
-		if call.err != nil {
-			a.fail(rangeError(a.ranges[j], call.err))
-		}
 		close(call.done)
-		a.mu.Lock()
 		a.fill()
-		a.mu.Unlock()
 	}()
 	return call
 }
