@@ -1,0 +1,2 @@
+79:  canonical_parallel: 3
+80:  canonical_lookahead_slots: 2

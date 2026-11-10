@@ -1,0 +1,25 @@
+/tmp:
+total 4
+drwxrwxrwt 16 root root    320 Nov  9 23:56 .
+drwxr-xr-x  1 root root   4096 Nov  9 23:54 ..
+drwxr-xr-x  6 root ubuntu  120 Nov  9 23:56 .cache
+drwxr-xr-x  3 root ubuntu   60 Nov  9 23:55 .config
+drwxr-xr-x  8 root ubuntu  160 Nov  9 23:55 .crawl4ai
+drwx------  3 root ubuntu   60 Nov  9 23:55 .nv
+drwx------  2 root ubuntu   60 Nov  9 23:54 canonical-8py37u2z
+drwx------  2 root ubuntu   60 Nov  9 23:54 canonical-97g5wwwy
+drwx------  2 root ubuntu   60 Nov  9 23:54 canonical-b4s6a3xq
+drwx------  2 root ubuntu   60 Nov  9 23:54 canonical-f9bg3r_i
+drwx------  2 root ubuntu   60 Nov  9 23:56 canonical-ke1hv2oj
+drwx------  2 root ubuntu   60 Nov  9 23:54 canonical-nrtrh50r
+drwx------  2 root ubuntu   60 Nov  9 23:56 canonical-ral5174u
+drwx------  2 root ubuntu   60 Nov  9 23:56 canonical-vd_ybb5z
+drwxr-xr-x  2 root ubuntu   40 Nov  9 23:56 docling
+drwxr-xr-x  2 root ubuntu   40 Nov  9 23:55 torchinductor_root
+
+/tmp/docling:
+total 0
+drwxr-xr-x  2 root ubuntu  40 Nov  9 23:56 .
+drwxrwxrwt 16 root root   320 Nov  9 23:56 ..
+Filesystem     1K-blocks  Used Available Use% Mounted on
+tmpfs            1048576  1956   1046620   1% /tmp

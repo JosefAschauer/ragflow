@@ -1,0 +1,3 @@
+text points: {"result":{"count":0},"status":"ok","time":0.000511681}
+vision collection http: 404
+minio objects under 4e48641e875947e192ed059248965f8e/: 0

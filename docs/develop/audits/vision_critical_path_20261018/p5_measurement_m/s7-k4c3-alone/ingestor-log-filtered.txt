@@ -1,0 +1,1 @@
+2026-11-10 02:07:06.319+00:00	info	ingestor_server	fork canonical look-ahead	{"pid": 1, "doc_id": "5f6d7bf829dc4f698c8d19bc14cb003e", "ranges": 24, "parallel": 4, "slots": 3, "lookahead_calls": 23, "tries_without_slot": 0, "try_errors": 0, "failed": false}

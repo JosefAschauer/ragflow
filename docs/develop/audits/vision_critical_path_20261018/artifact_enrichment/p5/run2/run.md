@@ -248,3 +248,8 @@ also covers step 5's calls and tokens and the deletion of the `vgflag01` tokens)
 - Then A3: the dry run, the capped-row listing, the P4 cloud setup with the raised cap (the operator's go is
   given), the revert checklist, smoke, and the first gold-set comparison against `pre_r2`.
 - Then the sweep on, the one TCM build, and the second comparison (P5's result).
+- 2026-11-10 measurement M (`p5_range_parallel_measurement.md`, raw `p5_measurement_m/`): look-ahead takes the index
+  idle time from 41 s to 0 per range (24 ranges 2,210 s → 1,314 s at K=2, C=1; K=3/4 add memory, no speed). Docling
+  canonical children use up to 1.6 GiB GPU memory each, which the design did not count: with five documents (3,2)
+  failed two documents on CUDA OOM and (2,1) left under 140 MiB free. Deployed stays K=1, C=0; K=2, C=1 waits for a
+  GPU-memory bound on look-ahead slots.

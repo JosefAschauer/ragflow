@@ -1,0 +1,10 @@
+2026-11-09T23:54:19Z config K=3 C=2: 79:  canonical_parallel: 3 80:  canonical_lookahead_slots: 2 
+2026-11-09T23:54:20Z recreate rc=0
+2026-11-09T23:54:32Z logged: "canonical_lookahead_slots":2 "canonical_parallel":3 "index_slots":3 "vision_slots":3 
+2026-11-09T23:54:39Z admitted: {"code":0,"message":"success"}
+2026-11-09T23:54:39Z status SCHEDULED,SCHEDULED,SCHEDULED,SCHEDULED,RUNNING
+2026-11-09T23:54:54Z status RUNNING,RUNNING,RUNNING,RUNNING,RUNNING
+2026-11-09T23:56:24Z status RUNNING,FAILED,FAILED,RUNNING,RUNNING
+2026-11-09T23:56:39Z status STOPPED,FAILED,FAILED,STOPPED,STOPPED
+2026-11-09T23:56:40Z operator-side stop: GPU OOM (2 FAILED), stopping remaining tasks
+2026-11-09T23:56:46Z done STOPPED,FAILED,FAILED,STOPPED,STOPPED

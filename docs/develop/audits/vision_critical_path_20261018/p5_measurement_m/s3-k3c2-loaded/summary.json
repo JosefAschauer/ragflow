@@ -1,0 +1,79 @@
+{
+ "state": "s3-k3c2-loaded",
+ "docs": {
+  "32cac6a5fd7c4603ad46a3aa59bf9ad4": {
+   "status": "STOPPED",
+   "ranges": 1,
+   "complete": 0,
+   "task_wall_s": 116.7,
+   "admit_to_first_canonical_s": 92.5,
+   "first_to_last_index_s": null,
+   "per_range_s": null,
+   "index_s": null,
+   "idle_s": null,
+   "per_range_list": [],
+   "idle_list": [],
+   "index_list": []
+  },
+  "b08a63200e474414844eb80d12296db0": {
+   "status": "STOPPED",
+   "ranges": 1,
+   "complete": 0,
+   "task_wall_s": 116.7,
+   "admit_to_first_canonical_s": 92.6,
+   "first_to_last_index_s": null,
+   "per_range_s": null,
+   "index_s": null,
+   "idle_s": null,
+   "per_range_list": [],
+   "idle_list": [],
+   "index_list": []
+  },
+  "ce8a6425c97e429582bed588e30d5062": {
+   "status": "STOPPED",
+   "ranges": 1,
+   "complete": 0,
+   "task_wall_s": 116.7,
+   "admit_to_first_canonical_s": 92.8,
+   "first_to_last_index_s": null,
+   "per_range_s": null,
+   "index_s": null,
+   "idle_s": null,
+   "per_range_list": [],
+   "idle_list": [],
+   "index_list": []
+  }
+ },
+ "samples": {
+  "n": 24,
+  "from": "2026-11-09T23:54:38Z",
+  "to": "2026-11-09T23:56:42Z",
+  "mem_max_gib": 14.99,
+  "shmem_max_mib": 305.7,
+  "tmp_max_mib": 44.3,
+  "docling_dirs_max": 7,
+  "canonical_children_max": 7,
+  "index_children_max": 0,
+  "oom_kill_delta": 0,
+  "cpu_cores_avg": 5.61,
+  "cpu_cores_max_5s": 8.84,
+  "gpu_used_max_mib": 24002,
+  "gpu_used_min_mib": 15773,
+  "gpu_util_max": 79,
+  "gpu_util_mean": 3.4,
+  "ingestor_gpu_max_mib": 8200,
+  "ingestor_gpu_pids": [
+   "960149:1646,960156:1646,960150:994,960158:478,960153:1646,960176:834,960152:956,",
+   "960149:422,960156:834,",
+   "960149:834,960156:984,960153:994,960152:880,",
+   "960176:1030,"
+  ]
+ },
+ "lookahead_lines": [
+  "2026-11-09 23:56:14.203+00:00\tinfo\tingestor_server\tfork canonical look-ahead\t{\"pid\": 1, \"doc_id\": \"4fa39c255d9e43d9b40ad237f9bb096e\", \"ranges\": 16, \"parallel\": 3, \"slots\": 2, \"lookahead_calls\": 0, \"tries_without_slot\": 1, \"try_errors\": 0, \"failed\": true}",
+  "2026-11-09 23:56:20.823+00:00\tinfo\tingestor_server\tfork canonical look-ahead\t{\"pid\": 1, \"doc_id\": \"5f6d7bf829dc4f698c8d19bc14cb003e\", \"ranges\": 24, \"parallel\": 3, \"slots\": 2, \"lookahead_calls\": 0, \"tries_without_slot\": 1, \"try_errors\": 0, \"failed\": true}",
+  "2026-11-09 23:56:35.804+00:00\tinfo\tingestor_server\tfork canonical look-ahead\t{\"pid\": 1, \"doc_id\": \"ce8a6425c97e429582bed588e30d5062\", \"ranges\": 16, \"parallel\": 3, \"slots\": 2, \"lookahead_calls\": 0, \"tries_without_slot\": 2, \"try_errors\": 0, \"failed\": true}",
+  "2026-11-09 23:56:35.828+00:00\tinfo\tingestor_server\tfork canonical look-ahead\t{\"pid\": 1, \"doc_id\": \"32cac6a5fd7c4603ad46a3aa59bf9ad4\", \"ranges\": 16, \"parallel\": 3, \"slots\": 2, \"lookahead_calls\": 2, \"tries_without_slot\": 0, \"try_errors\": 0, \"failed\": true}",
+  "2026-11-09 23:56:35.855+00:00\tinfo\tingestor_server\tfork canonical look-ahead\t{\"pid\": 1, \"doc_id\": \"b08a63200e474414844eb80d12296db0\", \"ranges\": 16, \"parallel\": 3, \"slots\": 2, \"lookahead_calls\": 0, \"tries_without_slot\": 2, \"try_errors\": 0, \"failed\": true}"
+ ]
+}

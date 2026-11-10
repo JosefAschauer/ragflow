@@ -1,0 +1,1 @@
+"canonical_lookahead_slots":1 "canonical_parallel":2 "index_slots":3 "vision_slots":3 

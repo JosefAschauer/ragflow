@@ -1,0 +1,8 @@
+2026-11-09T22:53:58Z config K=1 C=0: 
+2026-11-09T22:53:59Z recreate rc=0
+2026-11-09T22:54:11Z logged: "index_slots":3 "vision_slots":3 
+2026-11-09T22:54:17Z admitted: {"code":0,"message":"success"}
+2026-11-09T22:54:17Z status SCHEDULED
+2026-11-09T22:54:32Z status RUNNING
+2026-11-09T23:31:07Z status COMPLETED
+2026-11-09T23:31:15Z done COMPLETED
