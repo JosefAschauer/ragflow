@@ -55,6 +55,21 @@ type forkGateway struct {
 	queryEndpoints []worker.Endpoint
 	queryTimeout   time.Duration
 	shell          *route.Shell
+	// probe is the coverage and evaluation jobs' probe pool (WP9), nil
+	// without fork_sidecar.probe.
+	probe *forkProbe
+}
+
+// forkProbe is the probe pool (fork-probe.v1) beside the query pool: its own
+// workers on the same gateway and registry, the probe shell the jobs retrieve
+// through (RetrieveLegs), the client of its pure frames and the symbol_maps
+// cache keyed by the pool's worker generation (wp9_design.md §3.3, §3.3a).
+type forkProbe struct {
+	pool    *worker.Pool
+	shell   *route.Shell
+	client  *route.Probe
+	maps    *route.SymbolMapsCache
+	timeout time.Duration
 }
 
 // forkRetrievalOwner is an upstream retrieval entry that serves fork datasets
@@ -107,6 +122,7 @@ func startForkRetrieval(cfg *config.Config) (handler gin.HandlerFunc, gw *forkGa
 	sidecar := cfg.GetForkSidecarConfig()
 	query := sidecar.Query
 	if !query.Enabled() {
+		// fork_sidecar.probe needs the query workers: the config parse refuses it without them.
 		return nil, nil, func() {}, nil
 	}
 	if !sidecar.Enabled() {
@@ -185,6 +201,27 @@ func startForkRetrieval(cfg *config.Config) (handler gin.HandlerFunc, gw *forkGa
 	pool.Start()
 	shell := &route.Shell{Store: route.DBStore{DB: dao.DB}, Worker: route.PoolWorker{Pool: pool}, Delegations: registry,
 		Catalog: catalog, Endpoints: endpoints, Timeout: query.Timeout}
+	// The probe pool (WP9): started after the query pool, stopped before it. A
+	// probe worker that never becomes ready does not fail the start; each use
+	// gates on it (wp9_design.md §3.3a).
+	var probe *forkProbe
+	if sidecar.Probe.Enabled() {
+		probeConfig := forkProbePoolConfig(sidecar, port)
+		probePool, err := worker.NewPool(probeConfig)
+		if err != nil {
+			pool.Stop()
+			stopGateway()
+			return nil, nil, nil, fmt.Errorf("fork probe: %w", err)
+		}
+		probePool.Start()
+		client := &route.Probe{Pool: probePool}
+		probe = &forkProbe{pool: probePool, client: client, timeout: sidecar.Probe.Timeout,
+			shell: &route.Shell{Store: route.DBStore{DB: dao.DB}, Worker: route.PoolWorker{Pool: probePool},
+				Delegations: registry, Catalog: catalog, Endpoints: forkEndpoints(sidecar.Probe.Endpoints),
+				Timeout: sidecar.Probe.Timeout, Probe: true},
+			maps: &route.SymbolMapsCache{Probe: client, Generation: probePool.Generation}}
+		common.Info("fork probe workers started", zap.Int("workers", sidecar.Probe.Workers))
+	}
 	routeHandler := &route.Handler{Shell: shell, Auth: route.DBStore{DB: dao.DB},
 		Secret:           func(ctx context.Context) (string, error) { return server.GetSecretKey(ctx, kvrocks.Get()) },
 		MaxContentLength: query.MaxContentLength}
@@ -193,9 +230,47 @@ func startForkRetrieval(cfg *config.Config) (handler gin.HandlerFunc, gw *forkGa
 	// Order (plan v3 B5): the API server has stopped accepting requests; the
 	// workers end (in-flight retrievals are cut), then the gateway.
 	stop = func() {
+		if probe != nil {
+			probe.pool.Stop()
+		}
 		pool.Stop()
 		stopGateway()
 	}
 	return gin.WrapH(routeHandler), &forkGateway{registry: registry, port: port, queryPool: pool, queryEndpoints: endpoints,
-		queryTimeout: query.Timeout, shell: shell}, stop, nil
+		queryTimeout: query.Timeout, shell: shell, probe: probe}, stop, nil
+}
+
+// forkEndpoints are configured endpoints as the workers' allow list entries.
+func forkEndpoints(configured []config.ForkEndpoint) []worker.Endpoint {
+	out := make([]worker.Endpoint, 0, len(configured))
+	for _, e := range configured {
+		out = append(out, worker.Endpoint{Host: e.Host, Port: e.Port})
+	}
+	return out
+}
+
+// forkProbePoolConfig is the probe pool (fork-probe.v1): canonical_probe.py
+// on the query pool's executable, gateway and text sparse settings, with the
+// probe block's bounds and endpoints, the probe answer checker and the query
+// pool's lifetimes.
+func forkProbePoolConfig(sidecar config.ForkSidecarConfig, gatewayPort int) worker.Config {
+	probe := sidecar.Probe
+	return worker.Config{
+		Executable: sidecar.Python,
+		Args:       []string{"-B", filepath.Join(sidecar.Dir, "canonical_probe.py")},
+		Env:        sidecar.Env,
+		Dir:        sidecar.Dir,
+		Start: worker.ProbeStart{Start: worker.Start{GatewayURL: "http://127.0.0.1:" + strconv.Itoa(gatewayPort),
+			Allow:  append([]worker.Endpoint{{Host: "127.0.0.1", Port: gatewayPort}}, forkEndpoints(probe.Endpoints)...),
+			Qdrant: worker.QdrantSettings(sidecar.QdrantTextSparse)}},
+		Workers:           probe.Workers,
+		Queue:             probe.Queue,
+		StartupBudget:     probe.StartupBudget,
+		MaxRSSBytes:       probe.MaxRSSBytes,
+		RSSInterval:       forkWorkerRSSInterval,
+		StopGrace:         forkWorkerStopGrace,
+		CheckAnswer:       route.CheckProbeResult,
+		RestartBackoff:    forkWorkerRestartBackoff,
+		MaxRestartBackoff: forkWorkerMaxRestartBackoff,
+	}
 }

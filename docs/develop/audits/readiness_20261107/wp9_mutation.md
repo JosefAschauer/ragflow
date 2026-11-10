@@ -205,3 +205,38 @@ Pins run per mutant: `TestFrameLegs|TestRetrieveLegs|TestLegsScope|TestProbe|Tes
 | M4-22 | classes | pure-frame exception answered as a worker failure | KILLED: `TestProbeAnswers` |
 
 U4 totals: 21 mutants, 21 killed.
+
+## U5 probe pool wiring (`internal/server/api`, `internal/forkquery/worker`, `internal/forkquery/route`)
+
+Input shapes × paths:
+
+| Shape | Path | Pin |
+|---|---|---|
+| pool before start / first ready worker / reused worker / crashed and replaced worker | generation 0 / 1 / unchanged / +1 | `TestGenerationCountsReadyWorkers` |
+| cache: three gets in one generation; generation bumped; get again | 1 probe call; refetch; cached | `TestSymbolMapsCacheFollowsTheGeneration` (J18b) |
+| cache miss: busy twice then an answer | waits 1 s, 2 s, then the answer | `TestSymbolMapsCacheRetriesBusy` (J18 busy half, R-j) |
+| cache miss: busy until the context ends | the busy failure (not the context error), after the waits | `TestSymbolMapsCacheRetriesBusy` |
+| cache miss: pool not started | answered at once, no wait | `TestSymbolMapsCacheRetriesBusy` |
+| `fork_sidecar.probe` composed | `canonical_probe.py`, `ProbeStart` (fork-probe.v1, `canonical-probe`), gateway + probe endpoints, query's text sparse settings, probe bounds, `CheckProbeResult`, query lifetimes; `NewPool` accepts it | `TestForkProbePoolConfig` |
+
+| Mutant | Pin cell | Edit | Result |
+|---|---|---|---|
+| M5-1 | generation | never incremented | KILLED: `TestGenerationCountsReadyWorkers` |
+| M5-2 | generation | incremented per call as well | KILLED: `TestGenerationCountsReadyWorkers` |
+| M5-3 | J18b | cache never used (fetch per use) | KILLED: `TestSymbolMapsCacheFollowsTheGeneration` |
+| M5-4 | J18b | cache never refreshed on a new generation | KILLED: `TestSymbolMapsCacheFollowsTheGeneration` |
+| M5-5 | busy | busy not retried | first attempt did not compile; rewritten; KILLED: `TestSymbolMapsCacheRetriesBusy` |
+| M5-6 | not started | a not-started pool retried like busy | KILLED: `TestSymbolMapsCacheRetriesBusy` |
+| M5-7 | backoff | backoff not doubled | KILLED: `TestSymbolMapsCacheRetriesBusy` |
+| M5-8 | deadline | the context error answered instead of the busy failure | KILLED: `TestSymbolMapsCacheRetriesBusy` |
+| M5-9 | config | the query pool's checker | KILLED: `TestForkProbePoolConfig` |
+| M5-10 | config | the query start type (fork-query.v1) | first attempt did not compile; rewritten (anonymous struct over `Start`); KILLED: `TestForkProbePoolConfig` |
+| M5-11 | config | `canonical_query.py` | KILLED: `TestForkProbePoolConfig` |
+| M5-12 | config | the query block's endpoints | KILLED: `TestForkProbePoolConfig` |
+
+Not pinned in the unit tier: the composition inside `startForkRetrieval` (the probe pool started after the query
+pool on the same gateway, registry and catalog; the probe `route.Shell` with `Probe: true`, the probe endpoints and
+timeout; the stop order probe pool → query pool → gateway). `startForkRetrieval` needs the database, object storage
+and the sidecar manifest; its effect is acceptance cell A-cov (probe-pool calls only) after deploy.
+
+U5 totals: 12 mutants, 12 killed (two after a non-compiling first attempt).

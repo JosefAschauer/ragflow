@@ -582,3 +582,31 @@ func TestContractSelectsTheWorkerKind(t *testing.T) {
 		}
 	}
 }
+
+// U5 (wp9_design.md §3.3a): the worker generation counts the workers that
+// reached ready; a replaced worker raises it, a reused one does not.
+func TestGenerationCountsReadyWorkers(t *testing.T) {
+	pool, err := NewPool(testConfig(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pool.Generation() != 0 {
+		t.Fatalf("generation %d before start", pool.Generation())
+	}
+	pool.Start()
+	t.Cleanup(pool.Stop)
+	first := mustCall(t, pool, "echo")
+	gen := pool.Generation()
+	if gen != 1 {
+		t.Fatalf("generation %d after the first ready worker", gen)
+	}
+	if again := mustCall(t, pool, "echo"); again.Ranks.PID != first.Ranks.PID || pool.Generation() != gen {
+		t.Fatalf("a reused worker changed the generation: %d", pool.Generation())
+	}
+	if _, err := call(t, pool, "crash", 10*time.Second); !errors.Is(err, ErrCrashed) {
+		t.Fatalf("crash: %v", err)
+	}
+	if next := mustCall(t, pool, "echo"); next.Ranks.PID == first.Ranks.PID || pool.Generation() != gen+1 {
+		t.Fatalf("replaced worker: pid %d, generation %d", next.Ranks.PID, pool.Generation())
+	}
+}

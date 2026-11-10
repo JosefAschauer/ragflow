@@ -171,7 +171,15 @@ type Pool struct {
 	// everReady is set once any slot has reached ready; until then a request
 	// waits at most StartupBudget for a worker.
 	everReady atomic.Bool
+	// generation counts the workers that reached ready (Generation).
+	generation atomic.Uint64
 }
+
+// Generation is how many workers have reached ready since the pool was
+// created: it changes exactly when a (re)started worker becomes ready, so a
+// caller can cache what a worker answers for its whole life (the probe pool's
+// symbol_maps, wp9_design.md §3.3a). 0 before any worker is ready.
+func (p *Pool) Generation() uint64 { return p.generation.Load() }
 
 // lease is one worker lent to one request; back returns it to its slot.
 type lease struct {
@@ -230,6 +238,7 @@ func (p *Pool) slot(index int) {
 			continue
 		}
 		backoff = p.cfg.RestartBackoff
+		p.generation.Add(1)
 		p.everReady.Store(true)
 		fields := []zap.Field{zap.String("worker", p.name), zap.Int("slot", index), zap.Float64("import_seconds", w.ready.ImportSeconds),
 			zap.Int64("rss_bytes", w.ready.RSSBytes)}
