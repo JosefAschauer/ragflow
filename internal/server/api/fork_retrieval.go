@@ -17,6 +17,7 @@ import (
 	"ragflow/internal/dao"
 	"ragflow/internal/engine/kvrocks"
 	"ragflow/internal/forkquery"
+	forkretrieval "ragflow/internal/forkquery/retrieval"
 	"ragflow/internal/forkquery/route"
 	"ragflow/internal/forkquery/worker"
 	"ragflow/internal/ingestion/forkrun"
@@ -42,15 +43,37 @@ const (
 )
 
 // forkGateway is what the answer workers share with the fork retrieval: its
-// delegation registry and the loopback port of its read gateway; and what the
+// delegation registry and the loopback port of its read gateway; what the
 // fork settings routes' embedding check shares (F-SET-4 v2): the query worker
-// pool, the endpoints its workers may reach and the request budget.
+// pool, the endpoints its workers may reach and the request budget; and the
+// route shell the upstream retrieval entries retrieve fork datasets through
+// (L42).
 type forkGateway struct {
 	registry       *forkquery.Registry
 	port           int
 	queryPool      *worker.Pool
 	queryEndpoints []worker.Endpoint
 	queryTimeout   time.Duration
+	shell          *route.Shell
+}
+
+// forkRetrievalOwner is an upstream retrieval entry that serves fork datasets
+// through the fork retrieval it is given.
+type forkRetrievalOwner interface {
+	SetForkRetrieval(r forkretrieval.Retriever)
+}
+
+// wireForkRetrieval gives the four upstream retrieval owners the fork
+// retrieval over the route shell (L42). Without the query workers (gw nil)
+// none is given, and the owners refuse fork datasets with ErrForkRetrieval.
+func wireForkRetrieval(gw *forkGateway, agent, retrievalTest, datasetSearch, dify forkRetrievalOwner) {
+	if gw == nil || gw.shell == nil {
+		return
+	}
+	adapter := forkretrieval.New(gw.shell)
+	for _, owner := range []forkRetrievalOwner{agent, retrievalTest, datasetSearch, dify} {
+		owner.SetForkRetrieval(adapter)
+	}
 }
 
 // forkModelKeyPath is the query workers' embedding and vision key
@@ -174,5 +197,5 @@ func startForkRetrieval(cfg *config.Config) (handler gin.HandlerFunc, gw *forkGa
 		stopGateway()
 	}
 	return gin.WrapH(routeHandler), &forkGateway{registry: registry, port: port, queryPool: pool, queryEndpoints: endpoints,
-		queryTimeout: query.Timeout}, stop, nil
+		queryTimeout: query.Timeout, shell: shell}, stop, nil
 }

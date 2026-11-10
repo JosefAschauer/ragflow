@@ -331,6 +331,9 @@ func startServer(ctx context.Context, serverName string, arguments *bootstrap.Se
 		documentDAO,
 		docEngine,
 	)
+	// The upstream retrieval entries serve fork datasets through the fork
+	// route's shell (L42) when fork_sidecar.query is enabled.
+	wireForkRetrieval(forkGateway, retrievalAdapter, chunkService, datasetsService, difyRetrievalHandler)
 	componentsSvc := service.NewComponentsService()
 	componentsHandler := handler.NewComponentsHandler(componentsSvc)
 	pipelineHandler := handler.NewPipelineHandler()
