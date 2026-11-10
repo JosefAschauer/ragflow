@@ -1,5 +1,7 @@
 # WP3 enumeration: upstream retrieval entries over fork-profile datasets
 
+v2: review r1 (sol) folded, R-1..R-9 (`review_wp3_enumeration_r1.md`).
+
 Date 2026-11-10. Branch `spike/go-qdrant-rc1`. Scope: `readiness_plan.md:49` (WP3), rows A5 R13/R13b
 (`status_A5.md:73-74`), A4 2d-1 (`status_A4.md:75`), A2 164(b) (`status_A2.md:98`), plus mindmap on chat and search,
 Ask, search completions, dify, dataset navigation. Enumeration only: no design, no code. Read-only; no container, DB or
@@ -12,16 +14,23 @@ network was touched.
    wired at `internal/handler/mcp_server.go:51`) → `DatasetService.SearchDatasets` → guard `internal/service/dataset/search.go:143`.
    With no `dataset_ids` the tool expands to **every accessible dataset** (`mcp_retrieval.go:61-77`), so one fork dataset in
    the account refuses the whole call. No test pins the MCP refusal.
-2. **The doc engine is a second refusal layer that the guard lift does not remove.** The lab engine is Qdrant
-   (`docker/compose.go-lab.yml:1` "Isolated Qdrant-only lab"; `internal/engine/global.go:72-82`), and on it every dataset
-   created through the API is fork-profile (`ForkSettingsMode` = engine type `qdrant`, `internal/service/dataset/fork_routes.go:37-39`;
-   create path `internal/handler/dataset.go:254-259` → `fork_routes.go:316`). `qdrant.DocEngine.Search` refuses every shape but
-   a single-key `doc_id` filter on one dataset (`internal/engine/qdrant/docengine.go:355-367`, pinned by
-   `TestSearchRefusalsNameTheForkRoute`, `internal/engine/qdrant/docengine_fork_test.go:14`). Post-retrieval steps inside the
-   entries call that Search: `nlp.RetrievalByChildren` (`internal/service/nlp/retrieval.go:1139-1148`, filter `{id, doc_id}`,
-   2 keys → refused, swallowed as a warning and the child chunk kept), and `hydrateChunkVectors` → `FetchChunkVectors`
-   (`internal/service/chunk/chunk.go:464,569`, `internal/service/chunk/vector.go:78`). An adapter that replaces only the
-   ranked call still meets these.
+2. **The post-retrieval steps either do nothing on a seam answer or hit the Qdrant engine refusal. Which one happens
+   depends on the key names (Q2).** The lab engine is Qdrant (`docker/compose.go-lab.yml:1` "Isolated Qdrant-only lab";
+   `internal/engine/global.go:72-82`). On it every dataset created through the API is fork-profile (`ForkSettingsMode` =
+   engine type `qdrant`, `internal/service/dataset/fork_routes.go:37-39`; create path `internal/handler/dataset.go:254-259` →
+   `fork_routes.go:316`). `qdrant.DocEngine.Search` refuses every shape except a single-key `doc_id` filter on one dataset
+   (`internal/engine/qdrant/docengine.go:355-367`, pinned by `TestSearchRefusalsNameTheForkRoute`,
+   `internal/engine/qdrant/docengine_fork_test.go:14`). What the entries' post-retrieval steps actually do with a seam answer:
+   - `nlp.RetrievalByChildren` (E4, E9-E12; the agent enhancer delegates to it, `retrievalbridge/enhancer.go:108-117`, E1-E3)
+     groups a chunk under its parent only when it carries `mom_id` and a non-empty engine-name `doc_id`. Otherwise it keeps
+     the chunk and reads nothing (`internal/service/nlp/retrieval.go:1113-1127`).
+     - Seam keys passed through (`document_id`, `dataset_id`): no engine read, no warning. Parent chunks are silently
+       never promoted.
+     - Keys renamed back to engine names: the parent lookup `Search{Filter:{id, doc_id}}` (`:1139-1148`, two keys) is
+       refused by Qdrant. The refusal is logged as a warning and the child chunk is kept.
+   - `hydrateChunkVectors` (E4-E8) never reaches the engine on a seam answer. The seam strips `vector` from every chunk
+     (`route.go:680-682`), so the dimension stays 0 and the function returns before `FetchChunkVectors`
+     (`internal/service/chunk/chunk.go:558-569`). Vectors stay absent (surprise 6). There is no read and no refusal.
 3. **Chunk key names differ between the seam and three consumers.** `Shell.Serve` answers API names via `keyMapping`
    (`internal/forkquery/route/route.go:286-294`: `id`, `content`, `document_id`, `document_keyword`, `dataset_id`,
    `important_keywords`, `questions`). Three consumers read engine names only: `translateChunk`
@@ -29,7 +38,10 @@ network was touched.
    `kb_id`, `chunk_order_int`, `page_num_int`), `mindMapSections` (`internal/handler/mindmap.go:180`, `content_with_weight`
    only: a seam answer passed through unchanged yields an empty mind map without an error), dify
    (`internal/handler/dify_retrieval_handler.go:349,389,408-410`: `doc_id`, `similarity`, `docnm_kwd`, `content_with_weight`).
-   `NewSourcedChunks` (Ask, search completions) has fallbacks for both (`internal/service/chunk_types.go:195-218`).
+   `NewSourcedChunks` (Ask, search completions) has fallbacks for six of the keys but reads the document name only from
+   `docnm_kwd` or `document_name` (`internal/service/chunk_types.go:205`). The seam sends `document_keyword` (`route.go:292`),
+   so a seam answer passed through unchanged gives every Ask and search-completion reference an empty document name. No
+   error is raised, and the empty name reaches the prompt and the references (`internal/service/kb_prompt.go:42,104`).
 4. **Five of the seven entries consume `map[string]interface{}` chunks, not `runtime.RetrievalChunk`.** Only the agent
    path (`NLPRetrievalAdapter.Search` and its callers) consumes `runtime.RetrievalChunk`
    (`internal/agent/runtime/retrieval.go:33-63`). `RetrievalTest` (Ask, search completions, both mindmaps, searchbot
@@ -68,8 +80,8 @@ All CLI (`codegraph`), Serena LSP, then grep/read for literals.
 
 | Command | Result (summary) |
 |---|---|
-| `grep ErrForkRetrieval\|NewForkGuard\|ForkGuard` (non-test) | 7 `ErrForkRetrieval` guard constructions + nlp backstop; 3 `ErrForkChat` (`chat_pipeline.go:76`, `chat_channel.go:53`, used by `bot_completion.go:325`); 1 `ErrForkDocumentPatch` (`document_dataset_update.go:252`) |
-| Serena `find_referencing_symbols NewForkGuard` (`dao/fork_profile.go`) | Same 10 constructor sites; no method-value or callback use missed by grep |
+| `grep ErrForkRetrieval\|NewForkGuard\|ForkGuard` (non-test) | 6 `NewForkGuard(ErrForkRetrieval)` constructions: 5 entry guards (`retrieval_nlp.go:161`, `dataset_navigation.go:100`, `chunk.go:132`, `dataset/service.go:56`, `dify_retrieval_handler.go:170`) and the nlp backstop (`nlp/retrieval.go:51`). One error check, not a construction: `ask_service.go:199`. 2 `ErrForkChat` constructions (`chat_pipeline.go:76`, `chat_channel.go:53`); `bot_completion.go:325` calls the pipeline's guard and does not construct one. 1 `ErrForkDocumentPatch` (`document_dataset_update.go:252`) |
+| Serena `find_referencing_symbols NewForkGuard` (`dao/fork_profile.go`) | 9 non-test constructor sites (6 + 2 + 1), plus one test site (`chunk/retrieval_fork_test.go:53`). No method-value or callback use was missed by grep |
 | `codegraph impact NewForkGuard` | 173 symbols; entry roots `NewDatasetNavigationByTreeWithDefaults`, `NewDifyRetrievalHandler`, `NewChunkService`/`RetrievalTest`, `NewRetrievalService`, `startServer` (`server/api/server.go:98`), chat pipeline |
 | `codegraph callers guardFork` | only `nlp.RetrievalService.Search` (`nlp/retrieval.go:736`) |
 | `codegraph callers RetrievalService::Search --file nlp/retrieval.go` | only `RetrievalService.Retrieval` (`:222`) plus tests |
@@ -84,11 +96,12 @@ All CLI (`codegraph`), Serena LSP, then grep/read for literals.
 | `codegraph callers Shell::Serve`, `codegraph impact Shell::Serve` | 35 symbols; only non-test caller `Handler.ServeHTTP` (`route/handler.go:64`) |
 | `codegraph callers CreateForkDataset`; read `ForkSettingsMode` | dataset create goes to the fork route whenever the engine is `qdrant` |
 | grep `GetGrepService()\|GetBm25Service()\|GetKgService()` + importers of `agentic_rag` | grep/BM25/KG tools reached only from `service/chat_pipeline.go`, `agentic_pipeline.go`, `chat.go` (behind `ErrForkChat`, `chat_pipeline.go:282-294`) |
-| grep tests `ErrForkRetrieval` | 11 test files (section 5) |
+| grep tests `ErrForkRetrieval` | 10 test files, plus the Qdrant pin `docengine_fork_test.go`, which names the route text and not the error (section 5) |
 | grep `web/src` for `datasets/search`, `searchbots/*`, `chat/mindmap`, `searches/*/completions` | `web/src/utils/api.ts:269,323-324,453-456`; callers `services/knowledge-service.ts:170-218`, `pages/next-search/hooks.ts:85,160,210`, `hooks/use-knowledge-request.ts:155,1201,1245` |
 
-Guard list completeness: the seven sites in the brief are complete for `ErrForkRetrieval`, plus the nlp backstop
-`nlp/retrieval.go:51,736`. A sweep of `ErrFork*`, `NewForkGuard`, `AnyForkProfile`, `forkProfileOf` and
+Guard list completeness: the seven sites in the brief are complete for `ErrForkRetrieval`. They are six constructions
+(five entry guards plus the nlp backstop `nlp/retrieval.go:51`, checked at `:736`) and one error check
+(`ask_service.go:199`). A sweep of `ErrFork*`, `NewForkGuard`, `AnyForkProfile`, `forkProfileOf` and
 `GuardForkDocuments` found no search-app-specific fork refusal: search apps are refused only through `RetrievalTest`
 (and, on the seam side, `RefuseSearchID`). Brief correction: `TestRetrievalRoutesAnswerTheForkRefusal` is at
 `internal/handler/searchbot_fork_test.go:133` (`:121` is inside the `forkAnswer` helper). `forkRefusals` (`service/chat_fork.go:325-346`) and `internal/forkanswer/laberror.go:66-93` are
@@ -143,14 +156,14 @@ doc_name`.
 | `dataset_ids` list of strings, each `AccessibleE(kb, user)` (`:316-338`) | CONVERT: names resolved Go-side to ids first (`retrieval_nlp.go:459`) | MATCH | MATCH | CONVERT (one id → list) |
 | every dataset fork-profile (`RefuseProfile`, `datasets.go:14-26`) | MISSING for mixed (none in the lab, surprise 7) | same | same; MCP default all-datasets is mixed whenever a non-fork dataset exists | single dataset: n/a |
 | one embedding model (`embeddingAgreement`, `:352`) | MATCH (`validateEmbeddingModels`) | MATCH (`chunk.go:216-224`) | MATCH | n/a |
-| `question` string, strip; empty → empty success (`:355-372`) | MATCH | MATCH | MATCH | MATCH |
-| `page` (default 1), `page_size` ≤ 100 (`:133-173`) | CONVERT: page=1, `page_size=TopN` (agent nav 40: OK) | MATCH (Ask/mindmap 12; searchbot `size` ≤ 100 by `common.ValidatePagination`, `searchbot.go:196`, `common/pagination.go:14,48-53`) | MATCH for web; API may pass >100 → fork's ValueError | **MISSING**: `top_k` up to 1024 is the page size (`dify:251-258`) |
-| `document_ids`/`doc_ids`, each owned by the datasets (`:373-395`) | CONVERT: `DocScope` + meta-filter result | CONVERT | CONVERT, but SearchDatasets appends dataset ids into `DocIDs` for compilation scope (`search.go:326-329`) → seam answers "The datasets don't own the document" | CONVERT, but `NoMatchDocIDSentinel` (`:282`) → same error instead of an empty answer |
+| `question` string, strip; empty or whitespace-only → empty success (`:355-372`) | MATCH for non-empty; an empty `Query` already returns nil, nil before the call (`retrieval_nlp.go:182-184`) | MATCH for non-empty. Empty input differs: `RetrievalTest` rejects an empty question without stripping, so whitespace passes (`chunk.go:175-177`), while the seam answers an empty success | MATCH for non-empty. Empty input differs: `SearchDatasets` rejects an empty question without stripping (`search.go:29-31`) | MATCH for non-empty. Empty input differs: an empty `query` gets HTTP 400 (`dify:213-215`) |
+| `page` (default 1), `page_size` ≤ 100 (`:133-173`) | CONVERT: page=1, `page_size=TopN` (agent nav 40: OK) | MATCH (Ask/mindmap 12; searchbot `size` ≤ 100 by `common.ValidatePagination`, `searchbot.go:196`, `common/pagination.go:14,48-53`) | MATCH. The handlers check pagination (≤ 100) before the service (`handler/dataset.go:1264-1266` → `:1372-1376` `validateSearchParams` → `ValidatePagination`; MCP `mcp_retrieval.go:56`), so an over-100 page never reaches a seam | **MISSING**: `top_k` up to 1024 is the page size (`dify:251-258`) |
+| `document_ids`/`doc_ids`, each owned by the datasets (`:373-395`) | CONVERT: `DocScope` + meta-filter result. When named manual conditions match nothing, `ApplyMetaDataFilter` returns `[NoMatchDocIDSentinel]` (`service/metadata_filter.go:758-761`) and the enhancer forwards it (`retrievalbridge/enhancer.go:74`). The seam then answers "The datasets don't own the document" instead of an empty answer | CONVERT, with the same sentinel error (`chunk.go:315-317`) | CONVERT, with the same sentinel error (`search.go:256-258`). In addition, SearchDatasets appends dataset ids into `DocIDs` for compilation scope (`search.go:326-329`), which gives the same error | CONVERT, but `NoMatchDocIDSentinel` (`:282`) gives the same error instead of an empty answer |
 | `meta_data_filter` manual/auto/semi_auto, `metadata_condition` (`:401-426`) refused | CONVERT: applied Go-side before the call (`retrieval_nlp.go:262-272`); pass resulting doc ids only. Depends on Q5 | CONVERT (`chunk.go:302-320`) | CONVERT (`search.go:244-259`) | CONVERT (`:272-284`) |
 | `similarity_threshold` (default 0.2, `:427`) | MATCH (agent value; nav 0.2, hybrid 0.2) | MATCH (0.0 searchbot default `chunk.go:479`, Ask 0.1, mindmap 0.2) | MATCH (0.2) | MATCH (`score_threshold`) — see R-S rows |
 | `vector_similarity_weight` (default 0.3, `:431`) | CONVERT `1-KeywordsSimilarityWeight`; **MISSING** the VectorOnly leg (`retrieval_nlp.go:378`) and the no-embedding leg (`:408-410`) as distinct modes | MATCH | MATCH (handler resolves `keywords_similarity_weight`) | not passed (seam default 0.3; upstream nlp default) |
 | `top_k`/`knn_top_k` > 0 (`:435-445`), `knn_num_candidates` ≥ top_k (`:446-456`) | CONVERT (`TopK` or `4*TopN`) | MATCH | MATCH (Go clamps 1..2048; seam does not clamp) | CONVERT (`top_k`) |
-| `rerank_candidates_count` ≥ `page*page_size` (`:457-474`) | CONVERT (agent value or omitted) | MATCH (64; 100 with a search app) | MATCH | CONVERT: `max(pageSize,64)`; fails `page_size>100` first |
+| `rerank_candidates_count` ≥ `page*page_size` (`:457-474`) | CONVERT (agent value or omitted) | MATCH. Defaults: searchbot retrieval 64, or the search app's value / 100 (`chunk.go:235-256`); Ask and search completions `DefaultAskRerankCandidatesCount` = 100 with or without a search app (`ask_service.go:36,167-170`); mindmap config-or-100 (`mindmap.go:150`) | MATCH | CONVERT: `max(pageSize,64)`; fails `page_size>100` first |
 | `include_knowledge_compilation` bool (`:475-478`) | CONVERT for `ExcludeCompiled`; **MISSING** `OnlyOriginalText` (`available_int=1` + no compile, `retrieval_nlp.go:417-421`) as a distinct filter | n/a (not filtered) | CONVERT for `include_knowledge_compilation`; **MISSING** `knowledge_compilation_scope` (`scope_kwd`, `search.go:382-396`) | n/a |
 | `highlight` (`:479-492`) | MATCH (false) | MATCH | MATCH | n/a |
 | `rerank_id` string resolved against `kb.TenantID` (`:514-525`) | CONVERT: pass the ref, not `*models.RerankModel` | CONVERT; `tenant_rerank_id` has no seam key | CONVERT | n/a |
@@ -171,19 +184,19 @@ doc_name`.
 
 | Seam output | `runtime.RetrievalChunk` (E1-E3) | map consumers (E4-E12) |
 |---|---|---|
-| `id` | CONVERT to `ID` (`translateChunk` reads `chunk_id`) | MATCH for E9-E11 (API names) and `NewSourcedChunks`; CONVERT for dify (`doc_id`, `docnm_kwd`, `content_with_weight`) and mindmap (`content_with_weight`) |
+| `id` | CONVERT to `ID` (`translateChunk` reads `chunk_id`) | MATCH for E9-E11 (API names) and for `NewSourcedChunks` on `id`; CONVERT for dify (`doc_id`, `docnm_kwd`, `content_with_weight`) and mindmap (`content_with_weight`) |
 | `content` | CONVERT to `Content`; but see `cited_content_with_weight` | as above |
 | `cited_content_with_weight` (R-V0) | **MISSING** slot; inv-165 citation text differs from `content` on page-scope vision hits | passes through for E4/E9 JSON; `NewSourcedChunks` ignores it (picks `content`) → Ask cites OCR text |
-| `document_id`, `document_keyword`, `dataset_id` | CONVERT to `DocumentID`, `DocumentName`, `DatasetID` | MATCH for E9-E11; CONVERT for dify (`doc_id`, `docnm_kwd`) |
+| `document_id`, `document_keyword`, `dataset_id` | CONVERT to `DocumentID`, `DocumentName`, `DatasetID` | MATCH for E9-E11. CONVERT for dify (`doc_id`, `docnm_kwd`) and for Ask and search completions (E5, E6): `NewSourcedChunks` reads `document_id` and `dataset_id`, but not `document_keyword`, only `docnm_kwd|document_name` (`chunk_types.go:205`). Without the conversion the document name is empty (`kb_prompt.go:42,104`) |
 | `image_id` | MATCH `ImageID` (page image id on vision hits) | MATCH |
 | `positions` (list of `[page,x0,x1,y0,y1]`) | MATCH (`Positions any`) | MATCH JSON; Ask's `getStr` reads it as string → "" (pre-existing for upstream lists too) |
 | `page_num` (list) | CONVERT/MISSING: `PageNum int` from `page_num_int` | passes through |
 | `chunk_order_int` | **MISSING** (absent from every golden chunk) → `ChunkIndex` 0; deep-read sorting in `agentic_rag/helper.go:198-201` (chat only) | n/a |
-| `mom_id` | MATCH `MomID` | MATCH; upstream then runs `RetrievalByChildren` on the Qdrant engine (surprise 2) |
+| `mom_id` | MATCH `MomID` | MATCH. `RetrievalByChildren` then promotes nothing with seam keys (no engine-name `doc_id`), or calls the Qdrant engine and is refused if the keys are renamed back (surprise 2, Q2) |
 | `url` | MISSING (not in the fork chunk) | MISSING |
 | `doc_type_kwd` | MATCH `DocType` | MATCH |
 | `similarity`, `term_similarity`, `vector_similarity` (R-S) | MATCH types, but vision similarity is rank-derived (golden `vc1`: 0.01639… = 1/61 on all three); `docs/develop/vision_rag_goal.md:43` "no threshold may rely on it" | same; dify returns it as `score` to Dify, which thresholds it client-side |
-| `vector` | stripped by the seam (`route.go:680-682`); none of E1-E3 reads it | **MISSING** for Ask citations (E5/E6, `ask_service.go:282-287`); `hydrateChunkVectors` (E4) would try to fetch vectors from the Qdrant engine |
+| `vector` | stripped by the seam (`route.go:680-682`); none of E1-E3 reads it | **MISSING** for Ask citations (E5/E6, `ask_service.go:282-287`); `hydrateChunkVectors` (E4-E8) returns before any engine read because no chunk carries a vector, so the dimension stays 0 (`chunk.go:558-569`) |
 | `highlight` | no slot (agent passes highlight=false) | MATCH |
 | vision lane: `vision_hit`, `vision_scope`, `vision_crop_v`, `vision_region_chunk_id_kwd`, `modality`, `source_branch` (R-V1) | **MISSING** slots | passes through E4/E9 JSON; dropped by `ChunksFormat` (Ask), dify, mindmap |
 | display/expansion/grounding: `display_image_id`, `display_positions`, `expansion_image_id`, `expansion_positions`, `expansion_scope`, `expansion_source_chunk_ids`, `grounded_bbox`, `grounded_image_id`, `group_display_*` (R-V2) | **MISSING** slots; agent references (`retrieval.go:532-567`) carry none | passes through E4/E9; dropped by Ask/dify/mindmap |
@@ -199,16 +212,16 @@ doc_name`.
 
 | Path | What it does on a fork dataset | In/out of WP3 | Reach evidence |
 |---|---|---|---|
-| `nlp.RetrievalByChildren` (`nlp/retrieval.go:1092-1160`) | parent lookup `Search{Filter:{id,doc_id}}` → Qdrant refuses (2-key filter) → warn, children kept | **In** (runs inside E4, E9-E12 after the ranked call) | callers `chunk.go:460`, `search.go:342`, `dify:322`; engine rule `docengine.go:365-367` |
-| `RetrieveByChildren` via the agent enhancer (`retrieval_nlp.go:310-312`) | same engine read | **In** (E1-E3) | `retrievalbridge.NewEnhancer` (`server/api/server.go:148`) |
-| `hydrateChunkVectors` → `FetchChunkVectors` (`chunk.go:464,530-569`, `chunk/vector.go:78`) | engine Search for vectors of zero/missing vectors; seam strips `vector`, so every chunk is "missing" | **In** (E4-E8) | `chunk.go:464` |
+| `nlp.RetrievalByChildren` (`nlp/retrieval.go:1092-1160`) | Depends on the key names (Q2). With seam keys (no engine-name `doc_id`) every chunk is kept and nothing is read (`retrieval.go:1113-1127`): parents are silently never promoted. With engine keys, the parent lookup `Search{Filter:{id,doc_id}}` is refused by Qdrant (2-key filter), logged as a warning, and the children are kept | **In** (runs inside E4, E9-E12 after the ranked call) | callers `chunk.go:460`, `search.go:342`, `dify:322`; engine rule `docengine.go:365-367` |
+| `RetrieveByChildren` via the agent enhancer (`retrieval_nlp.go:310-312`) | delegates to `nlp.RetrievalByChildren` (`retrievalbridge/enhancer.go:108-117`), so the same dependency on key names applies | **In** (E1-E3) | `retrievalbridge.NewEnhancer` (`server/api/server.go:148`) |
+| `hydrateChunkVectors` → `FetchChunkVectors` (`chunk.go:464,530-569`, `chunk/vector.go:78`) | No engine read on a seam answer: the seam strips `vector` from every chunk, so `dim` stays 0 and the function returns before `FetchChunkVectors` (`chunk.go:558-569`). Vectors stay absent and Ask loses its citations (surprise 6) | **In** (E4-E8), as a no-op to account for, not as a refusal | `chunk.go:464` |
 | `MetadataService.GetFlattedMetaByKBs` / `ApplyMetaDataFilter` / `SearchMetadataByKBs` / `LabelQuestion` | Go metadata store and tag labels over fork datasets; the seam says the document metadata store "is not served by the lab" (`answers.go:207,221`) | **In** as an open question (Q5): decides whether the Go-side pre-steps are valid for fork datasets | `chunk.go:305-320,373-374`, `search.go:244-259,286-287`, `dify:272,290,372`, `retrieval_nlp.go:262-272,288` |
 | Mindmap LLM step (`mindmap.go:71-95`) | Go `ModelFactory.NewChatModel` with `search_config.chat_id` or tenant default; prompt from chunk text | **In** for the input shape (`content_with_weight`); model egress is WP4/R14 (Q6) | `mindmap.go:80-87` |
 | Ask/search-completion LLM step and `InsertCitations` (`ask_service.go:239-293`) | Go chat model stream; citations need vectors + Go embedder | **In** for the chunk input; LLM egress WP4 (Q6) | `ask_service.go:239,282-287` |
 | Keyword/cross-language/meta-filter LLM calls (`chunk.go:276-361`, `search.go:221-283`, `retrieval_nlp.go:256-285`) | Go chat model before retrieval | Out of WP3 transport (WP4 egress); in WP3 as "pre-step stays Go-side" | same lines |
 | Dify KG `graph.NewPipeline(...).Retrieval` (`dify:330-338`) | doc-engine KG reads on Qdrant | Out (KG/use_kg is WP2/WP4); stays refused or MISSING | `dify:325` |
 | Dify document and metadata re-read (`dify:361,372`) | `DocumentDAO.GetByIDs`, `SearchMetadataByKBs` | In (reads MySQL rows that exist for fork documents; metadata per Q5) | `dify:358-384` |
-| Chunk list/get (`GET .../documents/:doc/chunks`, `ChunkService.List`) | filter-only `doc_id` Search — the one shape Qdrant serves | Out: not behind `ErrForkRetrieval`, already served | `docengine.go:346-417` |
+| Chunk list and keyword chunk search (`GET .../documents/:doc/chunks`, `router.go:410` → `ChunkHandler.ListChunks` → `ChunkService.List`) | Refused by the engine on fork datasets. `List` never sends the filter-only `doc_id` shape: without keywords it sets an `OrderBy` (`chunk.go:865-870`), with keywords `MatchExprs` (`:876-878`), and the `Filter` always has two keys, `doc_id` and `must_not` (`:921-924`). `qdrant.DocEngine.Search` refuses all three (`docengine.go:355-357,365-367`). There is no fork route or `ForkSettingsMode` branch for it | Out of WP3: a listing read with no `ErrForkRetrieval` guard and not a retrieval entry. It belongs with the Go chunk list/get work (WP7, `readiness_plan.md` WP7 row "GROUP/compile point exclusion in Go chunk list/get") | `chunk.go:860-924`; `docengine.go:355-367` |
 | Agent grep/BM25/list/outline/graph tools (`agentic_rag`) | direct doc-engine reads, unguarded, Qdrant refuses ranked shapes | Out: chat-only reach behind `ErrForkChat` (WP4) | section 1 |
 | Agent `wiki_query` | unguarded wiki reads | Out (WP1/WP2) | `registry.go:47` |
 | Canvas state `SetRetrievalReferences` (`retrieval.go:273-275`) → agent citation grounding | writes references from `RetrievalChunk` | **In**: only the fields in `referenceChunksFromRetrieval` survive (R-V rows MISSING) | `retrieval.go:532-567` |
@@ -216,7 +229,8 @@ doc_name`.
 
 ## 5. Existing tests pinning the refusal, and production usage
 
-Pins that flip when the entries are served (`ErrForkRetrieval` tests, 11 files):
+Pins that flip when the entries are served: the 10 test files that reference `ErrForkRetrieval`, plus the Qdrant
+pin `docengine_fork_test.go`, which matches the route text:
 
 | Test (file:line) | Entry | Flips when |
 |---|---|---|
@@ -246,16 +260,16 @@ audits (unknown, not zero).
 | # | Question | Evidence |
 |---|---|---|
 | Q1 | One result type for two consumer families: `runtime.RetrievalChunk` (agent) vs `map` chunks (RetrievalTest, SearchDatasets, dify). Which layer does the adapter replace: nlp `Retrieval` (map in/out, `nlp/retrieval.go:124`), the agent `RetrievalService` (`runtime/retrieval.go:119-121`), or each entry? | Surprise 4; section 1 caller lists |
-| Q2 | Key names: does the adapter answer engine names (`chunk_id`, `content_with_weight`, `doc_id`, `docnm_kwd`, `kb_id`) or API names (`route.go:286-294`)? SearchDatasets renames again (`search.go:357-380`); dify and mindmap read engine names only. | Surprise 3 |
+| Q2 | Key names: does the adapter answer engine names (`chunk_id`, `content_with_weight`, `doc_id`, `docnm_kwd`, `kb_id`) or API names (`route.go:286-294`)? SearchDatasets renames again (`search.go:357-380`); dify and mindmap read engine names only. Ask and search completions read the document name only as `docnm_kwd|document_name` (`chunk_types.go:205`). The answer also decides whether `RetrievalByChildren` silently skips or is refused (Q9). | Surprise 3 |
 | Q3 | How does the adapter reach the Shell (built and hidden in `startForkRetrieval`, `fork_retrieval.go:163-176`), and what do entries answer when `fork_sidecar.query` is off (`fork_retrieval.go:86-87`)? Raw body in, envelope out (`route.go:54-64`, `answers.go:13-16`): serialise a body, or call below `serve` (Delegations + `Worker.Retrieve`, `route.go:618-628`)? | Surprises 8, 9 |
 | Q4 | Authorization: seam = `AccessibleE` owner-tenant or team member on `UserID` (`dao/kb.go:380-400`); entries = `CheckResource(OperationUse)`, agent `CheckCanvasDependencies` and canvas `sys.user_id` reconciliation (`retrieval_nlp.go:204-241`), beta-token searchbots/agentbots (`router.go:207-224`) and MCP self-host identity (`mcp_server.go:66-84`). Which user id does each pass, and are the predicates equal for shared canvases and team datasets? | Section 3a identity row |
 | Q5 | Are Go-side pre-steps valid on fork datasets: metadata filter and enrichment (`MetadataService`), tag labels (`LabelQuestion`)? The seam refuses manual metadata and enrichment because "the document metadata store is not served by the lab" (`answers.go:207,221`). | Section 4 metadata row |
 | Q6 | Model egress of the Go-side LLM steps (mindmap, Ask, keyword, cross-language, auto meta filter) and of https embedding/rerank in the worker (R14, `route.go:750-752`; `status_A5.md:75`). WP3 depends on WP4/R14 for cloud models? | Section 3a endpoint row |
 | Q7 | Thresholds on rank-derived vision scores: every entry passes a `similarity_threshold` (0.0 to 0.2; dify `score_threshold`); the seam applies it inside the fork; golden vision similarity is 1/61. Does the fork's vision lane exempt itself from the threshold, and must the adapter or Dify (which receives `score`) avoid thresholding it? | `vision_rag_goal.md:43`; golden `vc1`; section 3b R-S |
 | Q8 | Vision and citation fields (R-V0..R-V3) have no slot in `runtime.RetrievalChunk` or in Ask's `ChunksFormat`. Which consumers must carry them (agent references for rf-chat/web citations, Ask references), and must `content` be replaced by `cited_content_with_weight` (inv-165)? | Surprise 5; `kb_prompt.go:31-55`; `retrieval.go:532-567` |
-| Q9 | Post-retrieval engine reads (`RetrievalByChildren`, `hydrateChunkVectors`, `RetrieveByChildren`) on the Qdrant engine: skip for seam answers (the fork returns `mom_id`; does it already promote children?), or serve through WP1? | Surprise 2; section 4 |
+| Q9 | Parent promotion (`RetrievalByChildren`, `RetrieveByChildren`) on seam answers. With seam keys it silently promotes nothing; with engine keys (Q2) it is refused by Qdrant. Should it be skipped because the fork already handles `mom_id` (does the fork promote children?), or served through WP1? `hydrateChunkVectors` is not part of this question: it never reaches the engine on a seam answer (`chunk.go:558-569`). | Surprise 2; section 4; Q2 |
 | Q10 | Ask citations need chunk vectors the seam strips (`route.go:680-682`): accept no markers (and skip the wasted sentence embedding), or carry vectors? | Surprise 6; `citation.go:68-80,249-269` |
-| Q11 | Documents-scope mismatches: SearchDatasets appends dataset ids to `DocIDs` (`search.go:326-329`); dify uses `NoMatchDocIDSentinel` (`dify:282`); the seam rejects unowned ids (`route.go:381-395`). | Section 3a document_ids row |
+| Q11 | Documents-scope mismatches: SearchDatasets appends dataset ids to `DocIDs` (`search.go:326-329`). Every metadata-filtering entry forwards `NoMatchDocIDSentinel` when named conditions match nothing: the agent enhancer, RetrievalTest, SearchDatasets and dify (`metadata_filter.go:758-761`; `enhancer.go:74`; `chunk.go:315-317`; `search.go:256-258`; `dify:282`). The seam rejects unowned ids (`route.go:381-395`), so each of these becomes an error instead of an empty answer. | Section 3a document_ids row |
 | Q12 | Page/window limits: seam `page_size` ≤ 100 and `rerank_candidates_count ≥ page*page_size`; dify passes up to 1024 per page. Cap, page through, or refuse? | `route.go:135,169,466-473`; `dify:251-258` |
 | Q13 | Modes without a seam key: agent VectorOnly and no-embedding (`retrieval_nlp.go:378,408-410`), `OnlyOriginalText`, `knowledge_compilation_scope`, rank features, `tenant_rerank_id`, `labels` in the response, `use_kg`. Refuse by name or map? | Section 3 MISSING rows |
 | Q14 | Mixed fork/non-fork calls: the seam refuses them (`RefuseProfile`), upstream refuses them; MCP defaults to all datasets (`mcp_retrieval.go:61-77`). Keep a named refusal, split the call, or filter? On the Qdrant engine non-fork datasets cannot be searched at all. | Surprise 7 |
