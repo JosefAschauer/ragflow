@@ -1,5 +1,8 @@
 # WP3 design v1: fork-retrieval adapter for the upstream retrieval entries
 
+v2: sol r1 folded (`review_wp3_design_r1.md`: R-1..R-8, C-2..C-7). The coordinator decided two points: the search_id
+resolution is hoisted (R-1, R-2), and `bm25_search` is refused by name (C-2).
+
 Date 2026-11-10. Branch `spike/go-qdrant-rc1`. Input: `wp3_enumeration.md` v2 (0ec54907a), with E1-E13, MCP and Q1-Q17.
 Design only: no code, and no container, DB or network was touched. The review tier is complex (wire contract and guard
 change). Route: codex astra, run once and narrowly on the U1 diff. Sol reviews this design.
@@ -79,11 +82,27 @@ listed entries never call it for a fork set.
 | Agent (E1-E3) | dataset resolution (ids or names), single-tenant check, identity reconciliation, `CheckCanvasDependencies`, `CheckResource` | harmless; kept |
 | RetrievalTest (E4-E8) | empty-question check, `CheckResource`, kb load | kept |
 | SearchDatasets (E9-E11) | `metadata_condition` → manual filter (pure conversion), `CheckResource`, kb load | kept. The conversion result is forwarded and refused by the seam |
-| Dify (E12) | `CheckResource`, kb load | kept |
+| Dify (E12) | `CheckResource`, kb load | kept. **R-6:** the `top_k` 1..1024 range check and the option parsing (`dify:241-256`) move above the branch, so `top_k` ≤ 0 still answers 400 |
 
-Everything that comes after the guard is skipped on the fork branch (F6): `validateEmbeddingModels` (the seam does
-`embeddingAgreement`), model construction, metadata filter, cross-language, keyword, `LabelQuestion`, nlp `Retrieval`,
-`RetrievalByChildren`, `hydrateChunkVectors`, and dify KG and metadata enrichment.
+**search_id hoist (R-1, R-2; coordinator decision).** In RetrievalTest and SearchDatasets, classification stays at the
+guard position, after the access checks. A mixed set, or a fork set with the workers off, is therefore refused before
+any further read. On `ForkAll` the entry then:
+1. skips the Go embedding-agreement check (`chunk.go:215-224`, `search.go:147`), because the seam runs its own
+   `embeddingAgreement`;
+2. runs the existing search_id block, which is only a DB read and builds no model (`chunk.go:240-272`,
+   `search.go:154-216`);
+3. branches to the adapter with the resolved values: rerank id, rerank candidates, `meta_data_filter`, and in
+   SearchDatasets also `use_kg` and `keyword`.
+
+The resolved filter and flags fall under U3's pass-through rule, so a search app with a metadata filter, keyword or
+use_kg gets the seam's named refusal. A configured `tenant_rerank_id` gets the adapter refusal. The adapter **never**
+forwards `search_id` itself.
+
+Everything after the branch point is skipped on the fork branch (F6):
+- the auto/semi_auto chat-model construction (`chunk.go:275+`) and all other model construction;
+- the metadata filter, cross-language rewrite, keyword extraction and `LabelQuestion`;
+- nlp `Retrieval`, `RetrievalByChildren` and `hydrateChunkVectors`;
+- dify's KG retrieval and metadata enrichment.
 
 ## 3. Claim: per entry after WP3
 
@@ -93,15 +112,16 @@ profile and `fork_sidecar.query` is enabled.
 | Entry | Fork set after WP3 | Stays refused, and why |
 |---|---|---|
 | E1 canvas `Retrieval`, agent `retrieval`/`search_my_dataset` | **Served**: retrieval core of the fork, references carry `CitedContent` | `use_kg` (already `ErrGraphRAGNotSupported`); `cross_languages`, `meta_data_filter` → seam refusals `cross_languages`, `meta_data_filter_*` (Gate Q3/Q1); several tenants (entry rule, Q15) |
-| E2 `hybrid/vector/bm25_search` | **Served**; the mode maps to `vector_similarity_weight` (Q13) | as E1 |
-| E3 `dataset_navigation_by_tree` | **Refused** `ErrForkNavigation` (Q16, recommended) | nav rows are written by the WP1 builder |
-| E4 searchbot retrieval | **Served**: chunks with engine names, `labels` empty | `search_id` config fields that resolve to `meta_data_filter`/`tenant_rerank_id`/`keyword`/`cross_languages`/`use_kg` → named refusals |
+| E2 `hybrid_search`, `vector_search` | **Served**; the mode maps to `vector_similarity_weight` (Q13) | as E1 |
+| E2 `bm25_search` (no-embedding mode, k > 0.99) | **Refused** `lexical_only` (adapter refusal, C-2) | the fork runs it with no embedding model (`harness/tools/search.py:260-268`, `Dealer.search` lexical branch on `emb_mdl is None`). The worker always builds `embd_mdl` (`canonical_query.py:673`). Gap G9 |
+| E3 `dataset_navigation_by_tree` | **Refused** `ErrForkNavigation` when **any** resolved id has a profile (Q16 recommended; C-3) | nav rows are written by the WP1 builder |
+| E4 searchbot retrieval | **Served**: chunks with engine names, `labels` empty; search_id resolved Go-side before the branch (§2 hoist) | resolved `meta_data_filter`/`tenant_rerank_id`/`keyword`/`use_kg`, and request `cross_languages` → named refusals |
 | E5 searchbot Ask, E6 search completions | **Served**: prompt from the fork chunks, references with `CitedContent`, the fork's message on error | as E4. No `[ID:n]` markers, the same as today on every engine (F14) |
 | E7, E8 mindmaps | **Served** (`content_with_weight` present) | as E4 |
-| E9 `/datasets/search`, `/datasets/:id/search` (web retrieval test) | **Served**: API names, Python floats | `knowledge_compilation_scope` non-empty → refused `knowledge_compilation_scope` (Q13); `metadata_condition` → seam `metadata_condition` |
+| E9 `/datasets/search`, `/datasets/:id/search` (web retrieval test) | **Served**: API names, Python floats; search_id resolved Go-side before the branch (R-2) | `knowledge_compilation_scope` non-empty → refused `knowledge_compilation_scope` (Q13); `metadata_condition` → seam `metadata_condition` |
 | E10 MCP `retrieval` | **Served** when every dataset in scope is a fork dataset | mixed scope → `ErrForkMixedRetrieval` (Q14) |
 | E11 `/retrieval`, fork route off | **Refused** `ErrForkRetrieval`: the route is off only when the query workers are off, and then the adapter has no Shell | config |
-| E12 Dify | **Served** for `top_k` ≤ 100 | `top_k` > 100 or absent (default 1024) → refused `page_size` (F11, Q12); `use_kg` → seam `use_kg`; `metadata_condition` → seam refusal |
+| E12 Dify | **Served** for 1 ≤ `top_k` ≤ 100 (`top_k` ≤ 0 → 400 before the branch, R-6) | `top_k` > 100 or absent (default 1024) → refused `page_size` (F11, Q12); `use_kg` → seam `use_kg`; `metadata_condition` → seam refusal |
 | E13 nlp backstop | unchanged refusal | invariant |
 | Mixed set, any entry | **Refused** `ErrForkMixedRetrieval` | Q14 |
 | Workers off, any entry | **Refused** `ErrForkRetrieval` (text corrected, U2) | config |
@@ -176,7 +196,10 @@ a worker frame change. Carried as gap G3.
 
 | Mode | Adapter behaviour |
 |---|---|
-| Agent `KeywordsSimilarityWeight` k | `vector_similarity_weight = 1-k`, covering VectorOnly (k < 0.01) and no-embedding (k > 0.99) as the fork's weights |
+| Agent `KeywordsSimilarityWeight` k | `vector_similarity_weight = 1-k` for k ≤ 0.99, which covers VectorOnly (k < 0.01) |
+| Agent `KeywordsSimilarityWeight` nil (R-8) | not sent, so the seam default 0.3 applies |
+| Agent `KeywordsSimilarityWeight` k > 0.99 (no-embedding mode, `bm25_search`) | **refused `lexical_only`** (C-2, coordinator). Weight 0 would still embed and run the dense path, which is not the fork's lexical-only mode. Gap G9 |
+| SearchDatasets `knn_num_candidates` (C-4) | forwarded as `knn_num_candidates` (U3 field `KNNNumCandidates *int`) |
 | `ExcludeCompiled`, `OnlyOriginalText` | `include_knowledge_compilation=false` |
 | SearchDatasets `include_knowledge_compilation` | forwarded |
 | `knowledge_compilation_scope` non-empty | refused `knowledge_compilation_scope` |
@@ -213,13 +236,18 @@ Options:
 **Recommend (a).** Under (b) the tool's primary routing is silently absent and every call spends an extra Go
 embedding.
 
+Under (a), the navigation tool does not use the three-way classifier (C-3). Its guard input mixes the raw entries
+(names) with the resolved ids (`dataset_navigation.go:334-348`), so a name that is not an id would classify as Mixed.
+The tool therefore keeps a plain "any profile → `ErrForkNavigation`" check over that set. This covers a genuinely mixed
+navigation set too. The pin keeps the name cases (`retrieval_fork_test.go:159-163`).
+
 **Q17 Error mapping: DECIDED.** Each entry keeps its envelope and carries the fork or lab message verbatim:
 
 | Entry | Mapping |
 |---|---|
 | Agent | tool error (terminal event as today) |
 | RetrievalTest, searchbot retrieval | the existing `RespondError(CodeDataError, msg)` (`searchbot.go:213`) |
-| Ask, completions | SSE error frame with the message: `errors.As(*forkretrieval.Error)` joins the `ErrForkRetrieval` branch (`ask_service.go:199`) |
+| Ask, completions | SSE error frame with the message: `errors.As(*forkretrieval.Error)` **and `errors.Is(ErrForkMixedRetrieval)`** (R-3) join the `ErrForkRetrieval` branch (`ask_service.go:199`) |
 | Mindmap | its existing error answer |
 | SearchDatasets, MCP | the existing service-error mapping |
 | Dify | refusal (`Refusal`, or fork code 102) → 400 `CodeDataError`; failure → 500 `CodeServerError` |
@@ -232,9 +260,9 @@ Every unit uses CodeGraph impact first and the `bash build.sh --test ./<pkg>/...
 
 | Unit | Job | Input | Output | Failure state |
 |---|---|---|---|---|
-| **U1** route typed entry | Split `serve` at `decodeBody` into a typed core. `Response` gains `Code int` and `Message string`, set by `answer()`. `Shell.Retrieve` returns `Answer{Chunks []map[string]any (engine names, Go-native values via a new `pyvalue.Native`), DocAggs, Total, RerankFallback}` or `*route.Error{Refusal, Code, Message}` built from the same `errorAnswer`/`Response`. Export `APIKeys` | F1-F3 | `route` package diff; `Serve` bytes unchanged | `TestGoldens`/`TestGoldenClassification`/`TestAuthGoldens` not byte-identical → stop, no other unit starts |
-| **U2** classifier and errors | `ForkProfileDAO.Classify(ctx, db, ids) (ForkNone \| ForkAll \| ForkMixed, error)`. New `ErrForkMixedRetrieval` ("a retrieval cannot mix fork-profile and other datasets (lab refusal fork_profile_mixed)") and `ErrForkNavigation`. `ErrForkRetrieval` text becomes "fork datasets are retrieved by the query workers (fork_sidecar.query) (lab refusal fork_retrieval)". `NewForkGuard` is unchanged. Classification is a set comparison over **distinct** ids: it selects the profiled ids and compares them with the distinct request ids. `RetrievalTest` passes ids undeduplicated (`chunk.go:177-207`), and the seam tolerates repeats (`route.go:596-600`). The entries have already rejected any id without a kb row | `dao/fork_profile.go:408-456` | dao diff | DB error → returned as error, never as a scope |
-| **U3** adapter | `internal/forkquery/retrieval` (package `forkretrieval`): `Request` (UserID, DatasetIDs, Question, Page, PageSize, DocumentIDs, TopK, Similarity, VectorWeight, RerankCandidates, RerankID, IncludeCompilation *bool, Highlight, plus forwarded-for-refusal fields CrossLanguages, Keyword, MetaDataFilter, MetadataCondition, UseKG) → payload `*pyvalue.Dict` → `Shell.Retrieve` → `Result{Chunks, DocAggs, Total}` / `*Error`. Adapter refusals per Q13. Deadline per Q3. Forward-for-refusal rule: forward only values the seam would refuse:
+| **U1** route typed entry | Split `serve` at `decodeBody` into a typed core. `Response` gains `Code int` and `Message string`, set by `answer()`. `Shell.Retrieve` returns `Answer{Chunks []map[string]any (engine names, Go-native values via a new `pyvalue.Native`), DocAggs, Total, RerankFallback}` or `*route.Error{Refusal, Code, Message}` built from the same `errorAnswer`/`Response`. Export `APIKeys`. **R-7:** `Retrieve` shares `Serve`'s prelude: an empty `userID` is refused as a lab failure, never passed to `Accessible(id, "")`, and a zero deadline is filled with `Deadline(now)` | F1-F3 | `route` package diff; `Serve` bytes unchanged | the gate fails → stop, no other unit starts. Gate: `TestGoldens`/`TestGoldenClassification`/`TestAuthGoldens` not byte-identical, or `TestKeyMappingAndVector` red. **C-7:** that test stays independent of `APIKeys`; `inverseKeys` may read the exported table, the key-map test may not |
+| **U2** classifier and errors | `ForkProfileDAO.Classify(ctx, db, ids) (ForkNone \| ForkAll \| ForkMixed, error)`. New `ErrForkMixedRetrieval` ("a retrieval cannot mix fork-profile and other datasets (lab refusal fork_profile_mixed)") and `ErrForkNavigation` (the navigation tool keeps an any-profile check, not `Classify`; C-3). `ErrForkRetrieval` text becomes "fork datasets are retrieved by the query workers (fork_sidecar.query) (lab refusal fork_retrieval)". `NewForkGuard` is unchanged. Classification is a set comparison over **distinct** ids: it selects the profiled ids and compares them with the distinct request ids. `RetrievalTest` passes ids undeduplicated (`chunk.go:177-207`), and the seam tolerates repeats (`route.go:596-600`). The entries have already rejected any id without a kb row | `dao/fork_profile.go:408-456` | dao diff | DB error → returned as error, never as a scope |
+| **U3** adapter | `internal/forkquery/retrieval` (package `forkretrieval`): `Request` (UserID, DatasetIDs, Question, Page, PageSize, DocumentIDs, TopK, KNNNumCandidates *int (C-4), Similarity, VectorWeight, RerankCandidates, RerankID, IncludeCompilation *bool, Highlight, LexicalOnly bool (→ refusal `lexical_only`, C-2); there is no SearchID field (R-2); plus forwarded-for-refusal fields CrossLanguages, Keyword, MetaDataFilter, MetadataCondition, UseKG) → payload `*pyvalue.Dict` → `Shell.Retrieve` → `Result{Chunks, DocAggs, Total}` / `*Error`. Adapter refusals per Q13. Deadline per Q3. Forward-for-refusal rule: forward only values the seam would refuse:
 - `metadata_condition` only when its `conditions` list is non-empty (the empty list means no filter today:
   `TestDifyRetrieval_EmptyMetadataConditionDoesNotUseSentinel`);
 - `meta_data_filter` only when its `method` is not `disabled`;
@@ -242,17 +270,26 @@ Every unit uses CodeGraph impact first and the `bash build.sh --test ./<pkg>/...
 - `keyword` and `use_kg` only when true.
 
 U1 normalizes the seam's empty success for a whitespace-only question (`doc_aggs` is a **dict**, `route.go:371`) to
-empty lists | U1 `Answer` | package plus unit tests with a fake `Worker`/`Store` as in `route_test.go` | any `route.Error` → `*Error` (no partial result); nil Shell → constructor returns nil |
-| **U4** wiring | `forkGateway.shell`; setters `SetForkRetrieval(*forkretrieval.Adapter)` on `NLPRetrievalAdapter`, `ChunkService`, `DatasetService`, `DifyRetrievalHandler`; called in `server.go` after `startForkRetrieval` | U3 | server diff | missing setter → the entry answers `ErrForkRetrieval` (never upstream retrieval on a fork set); pinned per entry |
-| **U5** agent (E1, E2; E3 per Q16) | Replace the guard with Classify → branch. Request mapping per §4 Q13. `translateChunk` + `CitedContent`; `referenceChunksFromRetrieval` content rule | U2, U3 | `agent/tool` diff | adapter error → tool error; no fallback to nlp |
-| **U6** RetrievalTest family (E4-E8) | Branch at `chunk.go:211`. Map `RetrievalTestRequest` (search_id-resolved values; `tenant_rerank_id` → refusal) → Request. Return `RetrievalTestResponse{Chunks, DocAggs, Labels: &{}, Total}`. Ask: error text branch + `SourcedChunk.CitedContent` + `ChunksFormat` | U2, U3 | `service/chunk`, `service` diff | adapter error → returned; Ask SSE error frame |
-| **U7** SearchDatasets family (E9-E11, MCP) | Branch at `search.go:143`. Map the request. Rename through `route.APIKeys`, `ConvertFloatsToPyFormat`, `Labels: &{}` | U1 (`APIKeys`), U2, U3 | `service/dataset` diff | as U6 |
-| **U8** dify (E12) | Branch at `dify:237`. Request: one dataset, `page_size=top_k`, `knn_top_k=top_k`, `similarity_threshold=score_threshold` or **0.0** (fork dify default, F15), no rerank, `metadata_condition`/`use_kg` forwarded. Docs read as today; metadata enrichment skipped | U2, U3 | handler diff | per Q17 |
+empty lists.
+
+**Value domain (R-5).** The payload uses `decodeBody`'s value domain only: `*big.Int`, `float64`, `string`, `bool`,
+`[]any` and `*pyvalue.Dict`. A Go `int` would be `convType`, and `validatePageSize` would then silently answer the
+default 30 (`route/pyvalue.go:109-137`, `route.go:156-173`) | U1 `Answer` | package plus unit tests with a fake `Worker`/`Store` as in `route_test.go` | any `route.Error` → `*Error` (no partial result); nil Shell → constructor returns nil |
+| **U4** wiring | `forkGateway.shell`; `server.go` calls the four `SetForkRetrieval` setters (each defined by its owner unit, U5-U8; R-4) after `startForkRetrieval`. The dify handler is built after it (`server.go:320-330`), so it may also take the adapter in its constructor | U3, U5-U8 (setters) | server diff | missing setter → the entry answers `ErrForkRetrieval` (never upstream retrieval on a fork set); pinned per entry |
+| **U5** agent (E1, E2; E3 per Q16) | Defines `NLPRetrievalAdapter.SetForkRetrieval`. Replace the guard with Classify → branch. Request mapping per §4 Q13: k nil → no weight sent; k > 0.99 → `lexical_only` refusal. Navigation: any-profile → `ErrForkNavigation` over entries plus resolved ids (C-3). `translateChunk` + `CitedContent`; `referenceChunksFromRetrieval` content rule | U2, U3 | `agent/tool` diff | adapter error → tool error; no fallback to nlp |
+| **U6** RetrievalTest family (E4-E8) | Defines `ChunkService.SetForkRetrieval`. Classify at `chunk.go:211`; on `ForkAll` skip `:215-224`, run the search_id block (`:240-272`), then branch before `:275` (§2 hoist). Map `RetrievalTestRequest` with the resolved values (`tenant_rerank_id` → refusal) → Request. Return `RetrievalTestResponse{Chunks, DocAggs, Labels: &{}, Total}`. Ask: the error branch also names `ErrForkMixedRetrieval` (R-3), plus `SourcedChunk.CitedContent` and `ChunksFormat` | U2, U3 | `service/chunk`, `service` diff | adapter error → returned; Ask SSE error frame |
+| **U7** SearchDatasets family (E9-E11, MCP) | Defines `DatasetService.SetForkRetrieval`. Classify at `search.go:143`; on `ForkAll` skip `:147`, run the search_id block (`:154-216`), then branch (§2 hoist). Map the request with the resolved values and `knn_num_candidates` (C-4). Rename through `route.APIKeys`, `ConvertFloatsToPyFormat`, `Labels: &{}` | U1 (`APIKeys`), U2, U3 | `service/dataset` diff | as U6 |
+| **U8** dify (E12) | Defines the dify setter (or constructor argument). The option parsing and the `top_k` 1..1024 check (`dify:241-256`) move above the branch (R-6); branch at `dify:237`. Request: one dataset, `page_size=top_k`, `knn_top_k=top_k`, `similarity_threshold=score_threshold` or **0.0** (fork dify default, F15), no rerank, `metadata_condition`/`use_kg` forwarded. Docs read as today; metadata enrichment skipped | U2, U3 | handler diff | per Q17 |
 | **U9** pins and rebase | Flip the 10 refusal pin files (section 6). Write rebase invariant **L42** (section 8) and mark L30's "every upstream retrieval entry refuses" bullet superseded by L42 | U5-U8 | tests + `go_lab_rebase_prompt.md` | a pin that passes on a mutant → that unit goes back alone |
 | **U10** acceptance (integration tier) | The two cells in section 7 | U4-U8 deployed to the lab | recorded run | lab busy → wait; cell red → UNIT/VERDICT record against the owning unit |
 
-Dependencies: U1 → U3 → U4. U2 and U3 → U5, U6, U7, U8 (parallel, disjoint files). U1 → U7 (`APIKeys`).
-U5-U8 → U9 → U10. U1 and U2 run in parallel.
+Dependencies:
+- U1 and U2 run in parallel.
+- U1 → U3.
+- U2 and U3 → U5, U6, U7, U8. These four run in parallel; each owns its setter and its own package files.
+- U1 → U7 (`APIKeys`).
+- U3 and U5-U8 → U4 (R-4). U4 changes only the server package.
+- U4-U8 → U9 → U10.
 
 ## 6. Pin table (one pin per cell) and mutants
 
@@ -261,12 +298,16 @@ U5-U8 → U9 → U10. U1 and U2 run in parallel.
 The fork-set cells use a fake `Worker`. The engine is a recording fake that must see zero `Search` calls on the fork
 branch.
 
+**P2 fixture (C-6):** the worker answer carries one chunk with a non-empty `mom_id` and `doc_id`. Without it,
+`RetrievalByChildren` returns before any engine call (`nlp/retrieval.go:1114-1132`), so mutant (i) would survive. The
+agent cell also uses an enhancer spy that must see zero `RetrieveByChildren` calls.
+
 | Scope \ family | Agent (U5) | RetrievalTest (U6) | SearchDatasets (U7) | Dify (U8) |
 |---|---|---|---|---|
 | none | P1a upstream path, adapter not called | P1b | P1c | P1d |
 | all + adapter | P2a chunks via `translateChunk`, 0 engine calls | P2b engine names, `Labels` empty, 0 engine calls | P2c API names: decoded `chunks` and `doc_aggs` structurally equal to Serve's for the same worker answer (not bytes: E9 uses `ConvertFloatsToPyFormat` and gin, Serve uses `jsonify`) | P2d records from `doc_id`/`similarity`/`content_with_weight` |
 | all, adapter nil | P3a `ErrForkRetrieval` | P3b | P3c | P3d |
-| mixed | P4a `ErrForkMixedRetrieval`, adapter not called | P4b | P4c | P4d |
+| mixed | P4a `ErrForkMixedRetrieval`, adapter not called | P4b | P4c | n/a: dify classifies one `knowledge_id` (C-6, R-8; P4d dropped) |
 
 Mutants each row must kill:
 - P1: the branch taken on `ForkNone`.
@@ -276,22 +317,26 @@ Mutants each row must kill:
 - P4: mixed served, or mixed sent to the seam.
 - P4e (extra cell): duplicate ids `[a, a]` with `a` fork-profile classify as `ForkAll`. Mutant: a count compared with
   `len(ids)`.
+- P4n (navigation, C-3, R-8): the cases (a) an all-fork id, (b) a name `"FORK"` resolving to a fork id, and (c) a
+  mixed set all answer `ErrForkNavigation` before the nav search. Mutant: navigation uses `Classify`, which answers
+  Mixed for case (b).
 
 ### Typed entry, adapter and consumers
 
 | Pin | Input shape | Path | Mutants |
 |---|---|---|---|
-| P5 `TestGoldens` etc. byte-identical | all goldens | `Serve` after U1 | any change to render order, keys or floats |
+| P5 `TestGoldens` etc. byte-identical, plus `TestKeyMappingAndVector` (C-7) | all goldens | `Serve` after U1 | any change to render order or floats. A key-map mutant changes both sides of the goldens (`golden_test.go:637-673`), so only `TestKeyMappingAndVector` catches it |
 | P6 typed = Serve | every success golden: `Retrieve` chunks with `APIKeys` applied equal Serve's chunks; `pyvalue.Native` keeps int vs float; a whitespace-only question gives empty `Chunks` and `DocAggs` lists | U1 | rename skipped or applied twice; `*big.Int` → string |
-| P7 error equivalence | every error golden: `route.Error{Code, Message}` equals the rendered envelope's code and message | U1 | a `labError` mapped to the wrong code; `tryExc` lost |
-| P8 request mapping, agent | k ∈ {0, 0.005, 0.3, 0.995, 1}; `TopK` 0/set; `ExcludeCompiled`; `OnlyOriginalText`; `DocScope`; `RerankID` | U5 | `1-k` dropped; `include_knowledge_compilation` dropped; `TopK` default ≠ 4·TopN |
-| P9 request mapping, RetrievalTest | `search_id` with rerank/candidates/meta filter; `tenant_rerank_id`; `cross_languages`; `keyword`; `use_kg` | U6 | `search_id` sent; refusal swallowed; `tenant_rerank_id` passed as `rerank_id` |
-| P10 request mapping, SearchDatasets | `knowledge_compilation_scope` ""/"all"/"document"; `metadata_condition` with an empty and a non-empty `conditions` list; `meta_data_filter` `disabled` vs `manual`; doc ids + compilation (no dataset-id append) | U7 | dataset ids appended; scope ignored |
-| P11 request mapping, dify | `score_threshold` absent/0.5; `top_k` 8/100/101/absent; `metadata_condition` with empty `conditions` (served, not refused) | U8 | default 0.2 instead of 0.0; >100 capped silently; an empty condition forwarded |
-| P12 identity | ctx user; canvas `sys.user_id`; beta-token user | U5, U6 | entry passes the tenant id or an empty user |
+| P7 error equivalence | every error golden **reachable after decoding** (C-5): `route.Error{Code, Message}` equals the rendered envelope's code and message. Transport, method and auth errors stay under P5 | U1 | a `labError` mapped to the wrong code; `tryExc` lost |
+| P7b real Retrieve (R-5) | a mapped U3 Request (agent, RetrievalTest and dify shapes) through the real `Shell.Retrieve` with a fake Worker: the frame's `size`, `knn_top_k`, `similarity_threshold` and `knn_num_candidates` equal the request; dify `top_k=101` → page-size refusal | U3 | a Go `int` in the payload (serves 30 rows; 101 served) |
+| P8 request mapping, agent | k ∈ {nil, 0, 0.005, 0.3, 0.995 (→ `lexical_only` refusal), 1 (→ refusal)}; `TopK` 0/set; `ExcludeCompiled`; `OnlyOriginalText`; `DocScope`; `RerankID` | U5 | nil mapped to 1.0 (R-8); bm25 mode served through the dense path (C-2); `1-k` dropped; `include_knowledge_compilation` dropped; `TopK` default ≠ 4·TopN |
+| P9 request mapping, RetrievalTest | `search_id` whose config has rerank and candidates and **no** meta filter → served with the resolved values; `search_id` whose config has a manual meta filter → seam refusal `meta_data_filter_manual`; `tenant_rerank_id`; `cross_languages`; `keyword`; `use_kg` | U6 | `search_id` sent; config ignored (64 candidates, no rerank); refusal swallowed; `tenant_rerank_id` passed as `rerank_id` |
+| P10 request mapping, SearchDatasets | `search_id` without a meta filter (resolved rerank/candidates sent, `search_id` not sent) and with one (named refusal) (R-2); `knn_num_candidates` 4096 with `knn_top_k` 1024 (C-4); `knowledge_compilation_scope` ""/"all"/"document"; `metadata_condition` with an empty and a non-empty `conditions` list; `meta_data_filter` `disabled` vs `manual`; doc ids + compilation (no dataset-id append) | U7 | `search_id` dropped or forwarded; `knn_num_candidates` dropped; dataset ids appended; scope ignored |
+| P11 request mapping, dify | `score_threshold` absent/0.5; `top_k` −1/0 (→ 400 before the branch, R-6)/8/100/101/absent; `metadata_condition` with empty `conditions` (served, not refused) | U8 | `top_k` ≤ 0 served with 30 rows; default 0.2 instead of 0.0; >100 capped silently; an empty condition forwarded |
+| P12 identity | ctx user; canvas `sys.user_id`; beta-token user; `Retrieve` with an empty user → lab failure, `Store.Accessible` not called (R-7) | U1, U5, U6 | entry passes the tenant id or an empty user; empty user reaches `Accessible` |
 | P13 deadline | ctx deadline before and after `now+Timeout` | U3 | ctx deadline ignored |
 | P14 `CitedContent` | chunk with/without `cited_content_with_weight` | `ChunksFormat`, `referenceChunksFromRetrieval`, prompt (`KbPrompt` uses `Content`) | prompt reads cited text; reference reads page text |
-| P15 Ask error | adapter refusal and failure | `ask_service.go:199` | generic "retrieval failed" |
+| P15 Ask error | adapter refusal, failure, and a mixed set (`ErrForkMixedRetrieval`, R-3) | `ask_service.go:199` | generic "retrieval failed" |
 | P16 dify error status | refusal vs failure | U8 | refusal answered 500 |
 | P17 wiring | `startServer` with query on → 4 setters non-nil; off → nil | U4 | one setter missing |
 | P18 backstop | nlp `Retrieval` with a fork set still refuses | E13 | backstop removed |
@@ -301,7 +346,8 @@ Pins that flip (U9): the agent pins `TestNLPRetrievalAdapterRefusesForkProfileDa
 `TestCanvasRunCarriesTheForkRefusal`, `TestRuntimeAdapterCarriesTheForkRefusal`; and
 `TestRetrievalTestRefusesForkProfileDatasets`, `TestSearchDatasetsRefusesForkProfileDatasets`,
 `TestDifyRetrievalRefusesForkProfileDatasets`. Each becomes its P3 cell (adapter nil) and gains its P2 cell.
-`TestDatasetNavigationIsRefusedBeforeTheNavSearch` keeps its role with `ErrForkNavigation`.
+`TestDatasetNavigationIsRefusedBeforeTheNavSearch` keeps its role and its name cases, asserting `ErrForkNavigation`
+(P4n).
 `TestAskServiceNamesTheForkRefusal` and the handler fakes in `searchbot_fork_test.go` stay valid, because
 `ErrForkRetrieval` still exists for workers-off. `TestSearchRefusalsNameTheForkRoute` and
 `TestRetrievalSearchBackstopRefusesForkProfileDatasets` are unchanged. MCP gains P2c and P4c through `mcpRetrieval`,
@@ -336,7 +382,9 @@ parsed PDF that contains a known sentence.
 - The four owners (`NLPRetrievalAdapter`, `ChunkService.RetrievalTest`, `DatasetService.SearchDatasets`, the dify
   handler) classify their datasets with `ForkProfileDAO.Classify` at the former guard position: after the access
   checks, before model construction and pre-steps.
-- They branch to `forkretrieval.Adapter`. Mixed sets are refused `fork_profile_mixed`, and a nil adapter is refused
+- They branch to `forkretrieval.Adapter`. RetrievalTest and SearchDatasets branch after their search_id block (a DB
+  read only); the adapter never forwards `search_id`. Navigation keeps an any-profile check that answers
+  `ErrForkNavigation`. Mixed sets are refused `fork_profile_mixed`, and a nil adapter is refused
   `fork_retrieval`.
 - The fork branch runs no Go pre-step, no `RetrievalByChildren` and no vector hydration.
 - Chunks keep engine names until E9 renames them through `route.APIKeys`.
@@ -364,3 +412,9 @@ L30's guard bullet is marked superseded by L42.
 - **G7:** Capacity: the agent, Ask and mindmap traffic now share the query pool with `/retrieval`. `worker_busy` is
   named but unmeasured. Size the pool in WP14.
 - **G8:** `tenant.status` deviation (L29) applies to the entries' first check.
+- **G9 (C-2, coordinator):** the agent's lexical-only mode (`bm25_search`, k > 0.99) is refused `lexical_only`. Full
+  fork parity treats this refusal as temporary. Serving the mode needs a no-embedding mode in the sidecar seam: a frame
+  flag that makes the worker call `retrieval(..., emb_mdl=None, vector_similarity_weight=0)`, as
+  `harness/tools/search.py:260-268` does.
+- **G10 (R-1, R-2):** search_id resolution follows the Go entry, not the fork's merge (G2). The adapter never forwards
+  `search_id`.
