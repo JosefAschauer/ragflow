@@ -214,6 +214,10 @@ type Runner struct {
 	// lock is the sequential run (lookahead.go).
 	CanonicalParallel, LookaheadSlots int
 	LookaheadLock                     func(key string, wait time.Duration) Lock
+	// Children is the process's child budget (fork_sidecar.
+	// canonical_lookahead_children, B, budget.go): every run enters it, and a
+	// look-ahead call needs room in it. Nil is the sequential run.
+	Children *ChildBudget
 }
 
 // ChatKeyPath is the chat model key's secret mount, in the ingestor's own
@@ -375,6 +379,10 @@ func (r *Runner) run(ctx context.Context, in Input, profile *entity.ForkDatasetP
 	}
 	// Canonical calls may run ahead (lookahead.go); the index stays in range
 	// order under ctx, and so do the Steps, the ledger, the counts and the fold.
+	// The run counts in the child budget until every look-ahead child is
+	// reaped: its leave is deferred before ahead.stop, so it runs after it.
+	leave := r.Children.enter()
+	defer leave()
 	ahead := r.lookahead(ctx, doc, plan.Ranges, canonical)
 	defer ahead.stop()
 	fail := func(err error) error {

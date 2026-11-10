@@ -174,12 +174,13 @@ func newPipe(t *testing.T, ranges int, parallel int) *pipeSidecar {
 	return &pipeSidecar{fakeSidecar: &fakeSidecar{plan: sixPageRanges(ranges), canonical: recordedDocling(t)}, parallel: parallel}
 }
 
-// pipeRunner is testRunner over sidecar with K and C and the look-ahead lock
-// from locks (none when nil).
+// pipeRunner is testRunner over sidecar with K and C, the look-ahead lock
+// from locks (none when nil) and the default child budget (5).
 func pipeRunner(sidecar *pipeSidecar, store *fakeStore, locks func(string, time.Duration) Lock, k, c int) *Runner {
 	runner := testRunner(sidecar.fakeSidecar, store, &fakePurger{})
 	runner.Sidecar = sidecar
 	runner.CanonicalParallel, runner.LookaheadSlots, runner.LookaheadLock = k, c, locks
+	runner.Children = NewChildBudget(5)
 	runner.LockTTL, runner.LockRenewEvery = time.Minute, 10*time.Millisecond
 	return runner
 }
@@ -327,12 +328,13 @@ func sequentialRun(logs *observer.ObservedLogs) bool {
 	return logs.FilterMessage("fork canonical look-ahead").Len() == 0 && logs.FilterLevelExact(zap.WarnLevel).Len() == 0
 }
 
-// R3: no lock, K = 1 or C = 0 is today's loop and never touches the lock.
+// R3: no lock, no child budget, K = 1 or C = 0 is today's loop and never
+// touches the lock or asks the budget.
 func TestLookaheadOffRunsTodaysInterleaving(t *testing.T) {
 	for name, tc := range map[string]struct {
-		lock bool
-		k, c int
-	}{"no lock": {false, 3, 2}, "K=1": {true, 1, 2}, "C=0": {true, 3, 0}} {
+		lock, noBudget bool
+		k, c           int
+	}{"no lock": {false, false, 3, 2}, "no budget": {true, true, 3, 2}, "K=1": {true, false, 1, 2}, "C=0": {true, false, 3, 0}} {
 		t.Run(name, func(t *testing.T) {
 			logs := observeLogs(t, zap.NewAtomicLevelAt(zap.InfoLevel))
 			reg := newMemLocks()
@@ -341,7 +343,12 @@ func TestLookaheadOffRunsTodaysInterleaving(t *testing.T) {
 				locks = reg.lock
 			}
 			sidecar := newPipe(t, 3, 0)
-			if _, err := pipeRunner(sidecar, pipeStore(), locks, tc.k, tc.c).Run(context.Background(), testInput(), nil); err != nil {
+			runner := pipeRunner(sidecar, pipeStore(), locks, tc.k, tc.c)
+			if tc.noBudget {
+				runner.Children = nil
+			}
+			// No look-ahead (no summary) is no fill, so no ask of the budget.
+			if _, err := runner.Run(context.Background(), testInput(), nil); err != nil {
 				t.Fatal(err)
 			}
 			if got := sidecar.snapshot(); !reflect.DeepEqual(got, sequentialTrace(3)) || len(reg.snapshot()) > 0 || !sequentialRun(logs) {
@@ -1033,7 +1040,7 @@ func TestOneFillTriesAtATimeAcrossAnUnwantedSlotsRelease(t *testing.T) {
 			ranges := sixPageRanges(4).Ranges
 			a := &lookahead{pool: pool, cancel: cancel, canon: canon, ranges: ranges, parallel: 3,
 				slots: SlotLock{Key: CanonicalLookaheadLease, Locks: locks, TTL: time.Minute, RenewEvery: time.Minute},
-				count: 1, docID: "doc", started: make([]bool, len(ranges)), calls: make([]*canonicalCall, len(ranges))}
+				count: 1, budget: NewChildBudget(5), docID: "doc", started: make([]bool, len(ranges)), calls: make([]*canonicalCall, len(ranges))}
 			a.started[0] = true // range 0 is the index's, done
 			// A failed check leaves no goroutine waiting on a gate.
 			open := func(gate chan struct{}) {
@@ -1054,7 +1061,7 @@ func TestOneFillTriesAtATimeAcrossAnUnwantedSlotsRelease(t *testing.T) {
 			<-tryEntered
 			a.mu.Lock() // take(1): range 1 starts as the head
 			a.next = 1
-			a.start(1, nil, nil)
+			a.start(1, a.pool, nil, nil, nil, nil)
 			a.mu.Unlock()
 			open(resumeTry) // the try takes the slot: range 1 is no longer wanted
 			<-releaseEntered
