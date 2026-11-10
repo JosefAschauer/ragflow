@@ -62,7 +62,7 @@ Design mutants (v3 U4 list):
 | M2b | `>=` for `>` in `enter` | B2 (an entry that fits cancelled a call) |
 | M3 | no preempt on `enter` | B2, T1 |
 | M4 | preempt the oldest | B2 |
-| M5 | `continue` after a deny | F1 (the fill never returned: bounded wait, 5 s) |
+| M5 | `continue` instead of `return` after a deny | F1 (the fill never returned: bounded wait, 5 s) |
 | M6 | no leave on slot failure: no free slot / try error (M6b) | F2 (each subtest) |
 | M7 | no leave on the unwanted branch | F3, F4 "an origin was recorded" |
 | M8 | run's leave before `ahead.stop()` (defer order swapped) | R2 (the killed look-ahead saw 0 runs) |
@@ -93,6 +93,9 @@ range's index was not admitted, so the run returned the origin anyway (as N2 in 
 T5 now runs with a progress reporter, which reads the range's result before the admission; X8 then dereferences the
 missing result and fails. X10 removed a `left` flag from the call's removal; the removal finds the call by identity,
 so the flag was redundant and is deleted from the code (X10b and X10c pin both leaves instead).
+The deny branch then returned only through the retry test, whose `retry` flag cannot be set while the fill holds
+`a.mu` from clearing it to the ask; it now returns directly (same behaviour), and M1 and M5 were rerun against it:
+both killed by the same pins.
 
 All 26 mutants killed (13 rows for the design's 11, M2 and M6 split in two each; 13 further). The new pins ran 10 times under `-race` (`-count=10`) with no failure
 and no data race; the full forkrun package under `-race` shows only the two pre-existing failures

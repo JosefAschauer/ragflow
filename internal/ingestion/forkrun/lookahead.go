@@ -179,13 +179,11 @@ func (a *lookahead) fill() {
 		ctx, cancel := context.WithCancelCause(a.pool)
 		grant, ok := a.budget.tryAhead(cancel)
 		if !ok {
-			// No room: one ask per trigger and per retry, never a loop.
+			// No room: no look-ahead now. a.mu was held since retry was
+			// cleared, so no retry is pending: one ask per trigger.
 			cancel(nil)
 			a.noBudget++
-			if !a.retry {
-				return
-			}
-			continue
+			return
 		}
 		drop := func() {
 			grant.leave()
