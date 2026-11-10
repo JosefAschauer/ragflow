@@ -414,13 +414,64 @@ func (ForkProfileDAO) AnyForkProfile(ctx context.Context, db *gorm.DB, kbIDs []s
 	return n > 0, err
 }
 
+// ForkScope classifies a retrieval's datasets by the fork profile.
+type ForkScope int
+
+const (
+	// ForkNone: no dataset carries the fork profile.
+	ForkNone ForkScope = iota
+	// ForkAll: every dataset carries it.
+	ForkAll
+	// ForkMixed: some do, some do not.
+	ForkMixed
+)
+
+// Classify reports whether none, all or some of the datasets carry a fork
+// profile, comparing the distinct ids (a request may repeat one). No ids is
+// ForkNone.
+func (ForkProfileDAO) Classify(ctx context.Context, db *gorm.DB, kbIDs []string) (ForkScope, error) {
+	distinct := map[string]bool{}
+	for _, id := range kbIDs {
+		distinct[id] = true
+	}
+	if len(distinct) == 0 {
+		return ForkNone, nil
+	}
+	var profiled []string
+	if err := db.WithContext(ctx).Model(&entity.ForkDatasetProfile{}).Where("kb_id IN ?", kbIDs).
+		Distinct().Pluck("kb_id", &profiled).Error; err != nil {
+		return ForkNone, fmt.Errorf("fork profile classification: %w", err)
+	}
+	// A row the database matched under its collation but spelled otherwise
+	// counts as profiled and not as the request's id: never ForkNone.
+	matched := 0
+	for _, id := range profiled {
+		if distinct[id] {
+			matched++
+		}
+	}
+	switch {
+	case len(profiled) == 0:
+		return ForkNone, nil
+	case matched == len(distinct):
+		return ForkAll, nil
+	}
+	return ForkMixed, nil
+}
+
 // The lab's named refusals of upstream paths over fork-profile datasets
-// (Gate Q1, plan q1d3 v4 C3 and C12). Neither text contains "not_found", "401"
-// or "unauthorized", which upstream's error mappings react to.
+// (Gate Q1, plan q1d3 v4 C3 and C12). No text contains "not_found", "401" or
+// "unauthorized", which upstream's error mappings react to.
 var (
-	// ErrForkRetrieval refuses an upstream retrieval entry: the fork's own
-	// route serves these datasets.
-	ErrForkRetrieval = errors.New("fork datasets are retrieved through POST /api/v1/retrieval (Gate Q1)")
+	// ErrForkRetrieval refuses an upstream retrieval entry over fork datasets
+	// when the query workers are off: they serve these datasets.
+	ErrForkRetrieval = errors.New("fork datasets are retrieved by the query workers (fork_sidecar.query) (lab refusal fork_retrieval)")
+	// ErrForkMixedRetrieval refuses a retrieval over fork-profile and other
+	// datasets at once.
+	ErrForkMixedRetrieval = errors.New("a retrieval cannot mix fork-profile and other datasets (lab refusal fork_profile_mixed)")
+	// ErrForkNavigation refuses dataset navigation over fork-profile datasets:
+	// the navigation tree of a fork dataset is not built yet.
+	ErrForkNavigation = errors.New("dataset navigation is not served over fork-profile datasets yet (lab refusal fork_navigation)")
 	// ErrForkChat refuses a chat over fork-profile datasets on every chat entry
 	// but the served one (POST /api/v1/chat/completions with answer workers,
 	// W2d); a coded error so every chat route answers it in its envelope.
