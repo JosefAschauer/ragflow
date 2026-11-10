@@ -112,3 +112,6 @@ Then the operator decides on enabling K=2, C=1. Restore the config and delete th
 - G-c: `concurrent_workers` > B lets runs alone exceed B (pre-existing; the Claim says max(B, runs)).
 - G-d: if Docling moves to the CPU, B is set again from a CPU measurement.
 - Separate lab defect from M (own fix): under CUDA OOM a task message says only `docling_partial`; the cause is lost.
+- G-e (code review astra, L2, suspected): a preemption landing inside the MySQL `RecordObject` insert could surface as a
+  driver error that does not wrap `context.Canceled`; the range would then fail the document instead of rerunning.
+  Unconfirmed; M2's preemption count and task outcomes are the check.

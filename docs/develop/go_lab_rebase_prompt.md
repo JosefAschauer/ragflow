@@ -1543,6 +1543,15 @@ effect it has is replaced by a named adapter; no adapter reimplements an algorit
   start page, a source under the large-source gate, no lock, K 1 or C 0 run today's loop with no
   look-ahead at all. Pins (mutation-checked): `lookahead_test.go` (forkrun),
   `TestForkSidecarCanonicalLookahead` (config).
+  Child budget (2026-11-10, `p5_lookahead_gpu_bound_design.md` v3): every fork run enters the
+  ingestor's `forkrun.ChildBudget` (`fork_sidecar.canonical_lookahead_children` B, default 5; nil =
+  no look-ahead) and leaves it only after `ahead.stop()` reaped every child; a look-ahead call
+  starts only while runs + calls in flight + 1 ≤ B (asked before its slot, every grant left exactly
+  once), a run entering over B cancels the newest uncancelled look-ahead (`errPreempted`, rerun as
+  the head; a cancelled call counts until it returned), and `take` adopts the call it waits on,
+  which no entry can cancel. The budget's mutex is a lock-order leaf (`a.mu` → budget, never the
+  reverse; only counters, the list and non-blocking cancels under it). Pins (mutation-checked):
+  `budget_test.go` (forkrun).
 - Named refusals (D-1). The sidecar's `failure_code` reduces every failure to class and module
   by design (no fork exception text crosses the boundary), so Go names the reason itself. The
   gateway keeps its first admission refusal (403, 405, 413, 404; never 409, 500 or 502) as

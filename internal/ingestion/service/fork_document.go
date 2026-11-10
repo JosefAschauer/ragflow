@@ -136,6 +136,8 @@ func newForkRunner() (*forkrun.Runner, error) {
 		LookaheadLock: func(key string, wait time.Duration) forkrun.Lock {
 			return kvrocks.Get().NewLock(key, "", 5*time.Minute, wait)
 		},
+		// The process's child budget, over every fork run of this ingestor.
+		Children: forkrun.NewChildBudget(sidecar.CanonicalLookaheadChildren),
 	}, nil
 }
 

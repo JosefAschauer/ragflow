@@ -47,6 +47,12 @@ type ForkSidecarConfig struct {
 	// ingestor bounds C by the slotted lock's slot count (rebase invariant L26).
 	CanonicalParallel       int `mapstructure:"canonical_parallel"`
 	CanonicalLookaheadSlots int `mapstructure:"canonical_lookahead_slots"`
+	// CanonicalLookaheadChildren is the ingestor's child budget
+	// (fork_sidecar.canonical_lookahead_children, B, default 5, at least 1):
+	// fork runs plus look-ahead canonical calls in flight. A look-ahead call
+	// starts only within it; a run entering over it preempts the newest
+	// look-ahead call (rebase invariant L26).
+	CanonicalLookaheadChildren int `mapstructure:"canonical_lookahead_children"`
 	// Query serves the fork's POST /api/v1/retrieval (Gate Q1) when Workers > 0.
 	Query ForkQueryConfig
 	// Admit runs the fork's admission verdict (fork-admit.v1) for a
@@ -265,7 +271,7 @@ func (f ForkSidecarConfig) Enabled() bool { return f.Python != "" && f.Dir != ""
 
 func (c *Config) parseForkSidecarConfig(v *viper.Viper) error {
 	c.forkSidecar = ForkSidecarConfig{ChatModel: ForkChatModelStub, QdrantTextSparse: defaultForkQdrantTextSparse, IndexSlots: 1,
-		VisionSlots: 1, CanonicalParallel: 1}
+		VisionSlots: 1, CanonicalParallel: 1, CanonicalLookaheadChildren: 5}
 	if !v.IsSet("fork_sidecar") {
 		return nil
 	}
@@ -294,7 +300,8 @@ func (c *Config) parseForkSidecarConfig(v *viper.Viper) error {
 		low    int
 	}{{"index_slots", &c.forkSidecar.IndexSlots, 1}, {"vision_slots", &c.forkSidecar.VisionSlots, 1},
 		{"canonical_parallel", &c.forkSidecar.CanonicalParallel, 1},
-		{"canonical_lookahead_slots", &c.forkSidecar.CanonicalLookaheadSlots, 0}} {
+		{"canonical_lookahead_slots", &c.forkSidecar.CanonicalLookaheadSlots, 0},
+		{"canonical_lookahead_children", &c.forkSidecar.CanonicalLookaheadChildren, 1}} {
 		if sub.IsSet(slots.key) {
 			n, err := configInt(sub.Get(slots.key), slots.low)
 			if err != nil {
