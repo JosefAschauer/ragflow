@@ -63,8 +63,9 @@ func forkWorld(t *testing.T) (*gorm.DB, *NLPRetrievalAdapter) {
 	return db, adapter
 }
 
-// The adapter refuses a fork-profile dataset by name after the datasets are
-// resolved and before any model is resolved (plan q1d3 v4 C1).
+// Without the query workers (no fork retrieval installed) the adapter
+// refuses a fork-profile dataset by name after the datasets are resolved and
+// before any model is resolved (plan q1d3 v4 C1; WP3 P3a).
 func TestNLPRetrievalAdapterRefusesForkProfileDatasets(t *testing.T) {
 	db, adapter := forkWorld(t)
 	ctx := forkCanvasContext(t)
@@ -76,10 +77,6 @@ func TestNLPRetrievalAdapterRefusesForkProfileDatasets(t *testing.T) {
 	if _, err := adapter.Search(ctx, nil, RetrievalRequest{Query: "q", DatasetIDs: []string{"kb-fork"}, TenantID: "tenant-1"}); !errors.Is(err, dao.ErrForkRetrieval) {
 		t.Fatalf("nil db: error %v, want ErrForkRetrieval", err)
 	}
-	adapter.SetForkGuard(nil)
-	if _, err := adapter.Search(ctx, db, RetrievalRequest{Query: "q", DatasetIDs: []string{"kb-fork"}}); err == nil || errors.Is(err, dao.ErrForkRetrieval) {
-		t.Fatalf("an adapter without a guard: %v, want a configuration error", err)
-	}
 }
 
 func forkCanvasContext(t *testing.T) context.Context {
@@ -90,9 +87,9 @@ func forkCanvasContext(t *testing.T) context.Context {
 	return runtime.WithState(t.Context(), state)
 }
 
-// Every agent tool that retrieves does so through the adapter: the three
-// agentic search tools and the canvas Retrieval tool carry the named refusal,
-// no model is reached.
+// Every agent tool that retrieves does so through the adapter: without the
+// query workers the three agentic search tools and the canvas Retrieval tool
+// carry the named refusal, no model is reached.
 func TestAgentToolsCarryTheForkRefusal(t *testing.T) {
 	_, adapter := forkWorld(t)
 	previous := GetRetrievalService()
@@ -141,12 +138,15 @@ func (unreachableNavService) SummariesByDocIDs(context.Context, string, string, 
 }
 
 // dataset_navigation_by_tree refuses a fork-profile dataset, by id or by name,
-// padded or not (the content recall trims its entries), before its nav search
-// (which embeds the topic) and before the content recall: no nav read, no
-// model resolution, and the named refusal is the tool's error, never
-// upstream's "not found" or the cluster walk.
+// padded or not (the content recall trims its entries), and a set mixing it
+// with a plain dataset, before its nav search (which embeds the topic) and
+// before the content recall: no nav read, no model resolution, and the named
+// refusal ErrForkNavigation is the tool's error, never upstream's "not found"
+// or the cluster walk; a served fork retrieval changes nothing (WP3 P4n).
 func TestDatasetNavigationIsRefusedBeforeTheNavSearch(t *testing.T) {
-	_, adapter := forkWorld(t)
+	db, adapter := forkWorld(t)
+	addPlainDataset(t, db, "kb-plain")
+	adapter.SetForkRetrieval(&recordingForkRetrieval{err: errors.New("the content recall reached the fork retrieval")})
 	previous := GetRetrievalService()
 	SetRetrievalService(adapter)
 	t.Cleanup(func() { SetRetrievalService(previous) })
@@ -162,9 +162,11 @@ func TestDatasetNavigationIsRefusedBeforeTheNavSearch(t *testing.T) {
 			`{"topic":"hello","dataset_ids":[" kb-fork"]}`,
 			`{"topic":"hello","dataset_ids":["kb-fork "]}`,
 			`{"topic":"hello","dataset_ids":[" FORK"]}`,
+			`{"topic":"hello","dataset_ids":["kb-plain","kb-fork"]}`,
+			`{"topic":"hello","dataset_ids":["kb-plain","FORK"]}`,
 		} {
 			out, err := NewDatasetNavigationByTree().InvokableRun(forkCanvasContext(t), args)
-			if !errors.Is(err, dao.ErrForkRetrieval) || out != "" {
+			if !errors.Is(err, dao.ErrForkNavigation) || out != "" {
 				t.Errorf("%T %s: navigation answered %q, %v; want the named refusal", ns, args, out, err)
 			}
 		}

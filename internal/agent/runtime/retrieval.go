@@ -32,8 +32,12 @@ import (
 // Chunk type (with document_id, docnm_kwd, position, etc.) lives in
 // internal/entity and is wired in by the retrieval adapters.
 type RetrievalChunk struct {
-	ID           string
-	Content      string
+	ID      string
+	Content string
+	// CitedContent is the fork's citation text (cited_content_with_weight),
+	// which differs from Content on a vision hit; empty elsewhere. References
+	// show it, the prompt reads Content.
+	CitedContent string
 	DocumentID   string
 	DocumentName string
 	DatasetID    string

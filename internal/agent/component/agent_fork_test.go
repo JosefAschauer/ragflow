@@ -17,8 +17,8 @@ import (
 	"ragflow/internal/dao"
 )
 
-// refusingSearch is the retrieval service over a fork-profile dataset: every
-// search answers the adapter's named refusal.
+// refusingSearch is the retrieval service over a fork-profile dataset without
+// the query workers: every search answers the adapter's named refusal.
 type refusingSearch struct{ calls int }
 
 func (r *refusingSearch) Search(context.Context, *gorm.DB, agenttool.RetrievalRequest) ([]agenttool.RetrievalChunk, error) {
@@ -51,7 +51,7 @@ func (m *hybridSearchModel) Stream(context.Context, []*schema.Message, ...model.
 }
 
 // An Agent whose hybrid_search tool is refused over a fork-profile dataset
-// (plan q1d3 v4 C6): the tools node fails on the tool's named error, which is
+// (plan q1d3 v4 C6; the query workers off): the tools node fails on the tool's named error, which is
 // a node error, not one of the ReAct graph errors the component turns into
 // its _ERROR output, so Agent.Invoke fails with the name and the canvas run
 // ends there (its terminal error event carries the text, as for the

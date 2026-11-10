@@ -529,6 +529,8 @@ func retrievalTenantID(ctx context.Context) string {
 	return userID
 }
 
+// referenceChunksFromRetrieval builds the reference chunks; a reference shows
+// the fork's citation text where the chunk carries one.
 func referenceChunksFromRetrieval(chunks []RetrievalChunk) []map[string]any {
 	out := make([]map[string]any, 0, len(chunks))
 	for idx, c := range chunks {
@@ -536,11 +538,15 @@ func referenceChunksFromRetrieval(chunks []RetrievalChunk) []map[string]any {
 		if id == "" {
 			id = fmt.Sprint(idx)
 		}
+		content := c.CitedContent
+		if content == "" {
+			content = c.Content
+		}
 		chunk := map[string]any{
 			"id":                  id,
 			"chunk_id":            c.ID,
-			"content":             c.Content,
-			"content_with_weight": c.Content,
+			"content":             content,
+			"content_with_weight": content,
 			"document_id":         c.DocumentID,
 			"doc_id":              c.DocumentID,
 			"document_name":       c.DocumentName,

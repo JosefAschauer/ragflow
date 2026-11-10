@@ -80,8 +80,10 @@ const datasetNavigationDefaultMaxDocs = 8
 // (max MaxDocs). LLM-guided multi-level selection is deferred.
 type DatasetNavigationByTree struct {
 	defaults datasetNavigationArgs
-	// forkGuard refuses fork-profile datasets by name before the nav search,
-	// which embeds the topic with the tenant's model (Gate Q1).
+	// forkGuard refuses a dataset set with any fork-profile dataset by name
+	// before the nav search, which embeds the topic with the tenant's model:
+	// fork datasets have no navigation tree yet. It checks the entries and
+	// their resolved ids, so a name never classifies.
 	forkGuard dao.ForkGuard
 }
 
@@ -97,7 +99,7 @@ func NewDatasetNavigationByTreeWithDefaults(defaults datasetNavigationArgs) *Dat
 	if defaults.MaxDocs <= 0 {
 		defaults.MaxDocs = datasetNavigationDefaultMaxDocs
 	}
-	return &DatasetNavigationByTree{defaults: defaults, forkGuard: dao.NewForkGuard(dao.ErrForkRetrieval)}
+	return &DatasetNavigationByTree{defaults: defaults, forkGuard: dao.NewForkGuard(dao.ErrForkNavigation)}
 }
 
 // Info returns the tool's metadata for the chat model.

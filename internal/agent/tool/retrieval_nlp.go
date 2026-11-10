@@ -40,6 +40,9 @@
 //   tool.RetrievalRequest.UseKG      → ErrGraphRAGNotSupported (out of
 //                                       scope for the Go Agent tool)
 //
+// A dataset set that is all fork-profile is retrieved by the fork route
+// instead (searchFork, rebase invariant L42); a mixed set is refused.
+//
 // Chunk shape translation: nlp's Chunks are []map[string]any with
 // keys chunk_id, doc_id, docnm_kwd, content_with_weight,
 // content_ltks, similarity, term_similarity, vector_similarity. The
@@ -75,6 +78,7 @@ import (
 	"ragflow/internal/engine"
 	"ragflow/internal/entity"
 	modelModule "ragflow/internal/entity/models"
+	forkretrieval "ragflow/internal/forkquery/retrieval"
 	"ragflow/internal/permission"
 	permissionresponse "ragflow/internal/permission/response"
 	"ragflow/internal/service/nlp"
@@ -95,10 +99,11 @@ type NLPRetrievalAdapter struct {
 	kbDAO             knowledgebaseLookup
 	modelConstructors RetrievalModelConstructors
 	enhancer          retrievalEnhancer
-	// forkGuard refuses fork-profile datasets by name before any model is
-	// resolved or called (Gate Q1); it covers every agent tool and the
-	// agentic runtime, which all search through this adapter.
-	forkGuard dao.ForkGuard
+	// forkRetrieval serves an all-fork-profile dataset set through the fork
+	// route (L42) before any model is resolved; nil when the query workers
+	// are off. It covers every agent tool and the agentic runtime, which all
+	// search through this adapter.
+	forkRetrieval forkretrieval.Retriever
 }
 
 // RetrievalModelConstructors constructs typed models for retrieval without
@@ -158,14 +163,14 @@ func NewNLPRetrievalAdapterFromDeps(
 		kbDAO:             dao.NewKnowledgebaseDAO(),
 		modelConstructors: constructors,
 		enhancer:          enhancer,
-		forkGuard:         dao.NewForkGuard(dao.ErrForkRetrieval),
 	}
 }
 
-// SetForkGuard replaces the fork-profile guard (tests).
-func (a *NLPRetrievalAdapter) SetForkGuard(guard dao.ForkGuard) {
+// SetForkRetrieval installs the fork retrieval of all-fork-profile dataset
+// sets (the query workers' adapter).
+func (a *NLPRetrievalAdapter) SetForkRetrieval(r forkretrieval.Retriever) {
 	if a != nil {
-		a.forkGuard = guard
+		a.forkRetrieval = r
 	}
 }
 
@@ -239,11 +244,14 @@ func (a *NLPRetrievalAdapter) Search(ctx context.Context, db *gorm.DB, req Retri
 			return nil, permissionErr
 		}
 	}
-	if a.forkGuard == nil {
-		return nil, fmt.Errorf("retrieval: fork guard is not configured")
-	}
-	if err := a.forkGuard(ctx, db, datasets.kbIDs); err != nil {
-		return nil, err
+	scope, err := dao.NewForkProfileDAO().Classify(ctx, db, datasets.kbIDs)
+	switch {
+	case err != nil:
+		return nil, fmt.Errorf("retrieval: %w", err)
+	case scope == dao.ForkMixed:
+		return nil, dao.ErrForkMixedRetrieval
+	case scope == dao.ForkAll:
+		return a.searchFork(ctx, req, userID, datasets.kbIDs, topN)
 	}
 	if err := validateEmbeddingModels(ctx, db, datasets.kbs); err != nil {
 		return nil, err
@@ -312,6 +320,61 @@ func (a *NLPRetrievalAdapter) Search(ctx context.Context, db *gorm.DB, req Retri
 	}
 	out := make([]RetrievalChunk, 0, len(rawChunks))
 	for _, raw := range rawChunks {
+		out = append(out, translateChunk(raw))
+	}
+	return out, nil
+}
+
+// searchFork serves an all-fork-profile dataset set through the fork route:
+// no Go model, metadata filter, cross-language rewrite, label or parent
+// promotion runs (the route refuses the filter and the rewrite by name, the
+// worker promotes children). userID is the identity the datasets were
+// authorized under.
+func (a *NLPRetrievalAdapter) searchFork(ctx context.Context, req RetrievalRequest, userID string, kbIDs []string,
+	topN int) ([]RetrievalChunk, error) {
+	if a.forkRetrieval == nil {
+		return nil, dao.ErrForkRetrieval
+	}
+	topK := req.TopK
+	if topK <= 0 {
+		topK = topN * 4
+	}
+	forkReq := forkretrieval.Request{
+		UserID:         userID,
+		DatasetIDs:     append([]string(nil), kbIDs...),
+		Question:       retrievalUserPrefixPattern.ReplaceAllString(req.Query, ""),
+		Page:           1,
+		PageSize:       topN,
+		DocumentIDs:    compactStrings(req.DocScope),
+		TopK:           topK,
+		Similarity:     req.SimilarityThreshold,
+		RerankID:       req.RerankID,
+		Highlight:      boolPtr(false),
+		CrossLanguages: req.CrossLanguages,
+		MetaDataFilter: req.MetaDataFilter,
+	}
+	if req.RerankCandidatesCount != 0 {
+		forkReq.RerankCandidates = &req.RerankCandidatesCount
+	}
+	if k := req.KeywordsSimilarityWeight; k != nil {
+		// Past 0.99 the Go path runs without an embedding (keyword only), a
+		// mode the route has no key for.
+		if *k > 0.99 {
+			forkReq.LexicalOnly = true
+		} else {
+			weight := 1 - *k
+			forkReq.VectorWeight = &weight
+		}
+	}
+	if req.ExcludeCompiled || req.OnlyOriginalText {
+		forkReq.IncludeCompilation = boolPtr(false)
+	}
+	res, err := a.forkRetrieval.Retrieve(ctx, forkReq)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]RetrievalChunk, 0, len(res.Chunks))
+	for _, raw := range res.Chunks {
 		out = append(out, translateChunk(raw))
 	}
 	return out, nil
@@ -611,6 +674,7 @@ func translateChunk(raw map[string]any) RetrievalChunk {
 	return RetrievalChunk{
 		ID:               StringFromMap(raw, "chunk_id"),
 		Content:          contentFromMap(raw),
+		CitedContent:     StringFromMap(raw, "cited_content_with_weight"),
 		DocumentID:       StringFromMap(raw, "doc_id"),
 		DocumentName:     StringFromMap(raw, "docnm_kwd"),
 		DatasetID:        StringFromMap(raw, "kb_id"),

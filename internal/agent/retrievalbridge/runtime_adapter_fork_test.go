@@ -10,14 +10,16 @@ import (
 	"ragflow/internal/dao"
 	"ragflow/internal/entity"
 	modelModule "ragflow/internal/entity/models"
+	forkretrieval "ragflow/internal/forkquery/retrieval"
 
 	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
 )
 
 // The runtime adapter (the agentic runtime's retriever) searches through the
-// production adapter, whose guard refuses a fork-profile dataset by name
-// before any model is resolved (plan q1d3 v4 C1).
+// production adapter: without the query workers it refuses a fork-profile
+// dataset by name before any model is resolved (plan q1d3 v4 C1); with them
+// the fork retrieval serves it (WP3 P2).
 func TestRuntimeAdapterCarriesTheForkRefusal(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	if err != nil {
@@ -55,4 +57,19 @@ func TestRuntimeAdapterCarriesTheForkRefusal(t *testing.T) {
 	if !errors.Is(err, dao.ErrForkRetrieval) {
 		t.Fatalf("error %v, want ErrForkRetrieval", err)
 	}
+	served := &servingForkRetrieval{}
+	adapter.SetForkRetrieval(served)
+	chunks, err := NewRuntimeAdapter(adapter).Search(agentrunt.WithState(t.Context(), state), nil, agentrunt.RetrievalRequest{Query: "q", DatasetIDs: []string{"kb-fork"}, TenantID: "tenant-1"})
+	if err != nil || len(chunks) != 1 || chunks[0].ID != "c1" || chunks[0].CitedContent != "cited" || served.calls != 1 {
+		t.Fatalf("served: chunks %+v, error %v, fork calls %d", chunks, err, served.calls)
+	}
+}
+
+// servingForkRetrieval answers one engine-named chunk.
+type servingForkRetrieval struct{ calls int }
+
+func (s *servingForkRetrieval) Retrieve(context.Context, forkretrieval.Request) (*forkretrieval.Result, error) {
+	s.calls++
+	return &forkretrieval.Result{Chunks: []map[string]any{{"chunk_id": "c1", "content_with_weight": "page",
+		"cited_content_with_weight": "cited", "doc_id": "d1", "kb_id": "kb-fork"}}, Total: 1}, nil
 }
