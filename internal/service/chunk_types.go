@@ -177,6 +177,7 @@ type RemoveChunksRequest struct {
 type SourcedChunk struct {
 	ID               string                 // chunk_id or id
 	Content          string                 // content_with_weight or content
+	CitedContent     string                 // cited_content_with_weight (the fork's citation text)
 	DocID            string                 // doc_id or document_id
 	DocName          string                 // docnm_kwd or document_name
 	DatasetID        string                 // kb_id or dataset_id
@@ -201,6 +202,7 @@ func NewSourcedChunks(raw []map[string]interface{}) []SourcedChunk {
 		out = append(out, SourcedChunk{
 			ID:               getStr(ck, "chunk_id", "id"),
 			Content:          getStr(ck, "content_with_weight", "content"),
+			CitedContent:     getStr(ck, "cited_content_with_weight"),
 			DocID:            getStr(ck, "doc_id", "document_id"),
 			DocName:          getStr(ck, "docnm_kwd", "document_name"),
 			DatasetID:        getStr(ck, "kb_id", "dataset_id"),

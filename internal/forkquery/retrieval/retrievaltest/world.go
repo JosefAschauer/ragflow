@@ -84,6 +84,11 @@ func Seed(t testing.TB, db *gorm.DB, ranks string, datasets ...Dataset) (*route.
 		create(&entity.UserTenant{ID: "retrievaltest-owner", UserID: Tenant, TenantID: Tenant, Role: "owner",
 			InvitedBy: Tenant, Status: &valid})
 	}
+	var tenants int64
+	db.Model(&entity.Tenant{}).Where("id = ?", Tenant).Count(&tenants)
+	if tenants == 0 {
+		create(&entity.Tenant{ID: Tenant, ParserIDs: "naive:General", Status: &valid})
+	}
 	create(&entity.TenantModelProvider{ID: "prov-1", ProviderName: "Stub", TenantID: Tenant, UserID: Tenant})
 	create(&entity.TenantModelInstance{ID: "inst-1", InstanceName: "default", ProviderID: "prov-1", Status: "active",
 		Extra: `{"base_url":"http://` + endpoint + `"}`})

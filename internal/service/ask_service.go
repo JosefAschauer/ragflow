@@ -24,6 +24,7 @@ import (
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
 	modelModule "ragflow/internal/entity/models"
+	forkretrieval "ragflow/internal/forkquery/retrieval"
 	"ragflow/internal/rag/prompts"
 
 	"go.uber.org/zap"
@@ -196,7 +197,9 @@ func (s *AskService) run(ctx context.Context, llm StreamingLLM, question string,
 	if err != nil {
 		common.Warn("AskService retrieval failed", zap.Error(err))
 		text := "retrieval failed"
-		if errors.Is(err, dao.ErrForkRetrieval) {
+		// A fork retrieval's refusal or failure carries its message verbatim.
+		var forkErr *forkretrieval.Error
+		if errors.Is(err, dao.ErrForkRetrieval) || errors.Is(err, dao.ErrForkMixedRetrieval) || errors.As(err, &forkErr) {
 			text = err.Error()
 		}
 		s.sendOrCancel(out, AskDelta{Kind: AskDeltaError, Value: text}, ctx)

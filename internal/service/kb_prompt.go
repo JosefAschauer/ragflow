@@ -34,9 +34,15 @@ func ChunksFormat(chunks []SourcedChunk) []map[string]interface{} {
 	}
 	out := make([]map[string]interface{}, len(chunks))
 	for i, ck := range chunks {
+		// A reference shows the fork's citation text where the chunk carries
+		// one; the prompt (KbPrompt) reads Content.
+		content := ck.CitedContent
+		if content == "" {
+			content = ck.Content
+		}
 		out[i] = map[string]interface{}{
 			"id":                ck.ID,
-			"content":           ck.Content,
+			"content":           content,
 			"document_id":       ck.DocID,
 			"document_name":     ck.DocName,
 			"dataset_id":        ck.DatasetID,

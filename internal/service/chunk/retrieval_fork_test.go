@@ -26,9 +26,10 @@ func (e *refusingEngine) Search(context.Context, *types.SearchRequest) (*types.S
 	return nil, nil
 }
 
-// RetrievalTest refuses a fork-profile dataset by name after the ownership
-// check and before any model or engine call (plan q1d3 v4 C4, C12); the
-// mindmap and search-bot routes answer this error with their own codes.
+// Without the query workers RetrievalTest refuses a fork-profile dataset by
+// name after the ownership check and before any model or engine call (plan
+// q1d3 v4 C4, C12; WP3 P3b); the mindmap and search-bot routes answer this
+// error with their own codes.
 func TestRetrievalTestRefusesForkProfileDatasets(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	if err != nil {
@@ -50,8 +51,7 @@ func TestRetrievalTestRefusesForkProfileDatasets(t *testing.T) {
 	if err := db.Create(&entity.ForkDatasetProfile{KbID: "kb-fork", Profile: "fork", ParserConfig: entity.JSONMap{}}).Error; err != nil {
 		t.Fatal(err)
 	}
-	svc := &ChunkService{docEngine: &refusingEngine{t: t}, kbDAO: dao.NewKnowledgebaseDAO(),
-		forkGuard: dao.NewForkGuard(dao.ErrForkRetrieval)}
+	svc := &ChunkService{docEngine: &refusingEngine{t: t}, kbDAO: dao.NewKnowledgebaseDAO()}
 	owner := permission.WithIdentity(t.Context(), "user-1", "user-1")
 	_, err = svc.RetrievalTest(owner, &service.RetrievalTestRequest{Datasets: []string{"kb-fork"}, Question: "q"})
 	if !errors.Is(err, dao.ErrForkRetrieval) {

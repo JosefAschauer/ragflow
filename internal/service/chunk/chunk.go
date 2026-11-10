@@ -48,6 +48,7 @@ import (
 	"ragflow/internal/dao/transaction"
 	"ragflow/internal/engine"
 	"ragflow/internal/engine/types"
+	forkretrieval "ragflow/internal/forkquery/retrieval"
 	"ragflow/internal/ingestion/forkrun"
 	"ragflow/internal/ingestion/knowledge_compile"
 	"ragflow/internal/service/document"
@@ -88,9 +89,9 @@ type ChunkService struct {
 	ingestionTaskDAO *dao.IngestionTaskDAO
 	searchService    *service.SearchService
 
-	// forkGuard refuses fork-profile datasets by name before any model call
-	// (Gate Q1): they are retrieved through the fork's own route.
-	forkGuard dao.ForkGuard
+	// forkRetrieval serves an all-fork-profile RetrievalTest through the fork
+	// route (L42) before any model call; nil when the query workers are off.
+	forkRetrieval forkretrieval.Retriever
 
 	checkDatasetAccessFunc   func(string) error
 	getKnowledgebaseByIDFunc func(string) (*entity.Knowledgebase, error)
@@ -129,8 +130,13 @@ func NewChunkService() *ChunkService {
 		taskDAO:          dao.NewTaskDAO(),
 		ingestionTaskDAO: dao.NewIngestionTaskDAO(),
 		searchService:    service.NewSearchService(),
-		forkGuard:        dao.NewForkGuard(dao.ErrForkRetrieval),
 	}
+}
+
+// SetForkRetrieval installs the fork retrieval of all-fork-profile dataset
+// sets (the query workers' adapter).
+func (s *ChunkService) SetForkRetrieval(r forkretrieval.Retriever) {
+	s.forkRetrieval = r
 }
 
 // RetrievalTest performs retrieval test for a given question against specified knowledge bases.
@@ -205,15 +211,19 @@ func (s *ChunkService) RetrievalTest(ctx context.Context, req *service.Retrieval
 		tenantIDs = append(tenantIDs, kb.TenantID)
 		kbRecords = append(kbRecords, kb)
 	}
-	if s.forkGuard == nil {
-		return nil, fmt.Errorf("fork guard is not configured")
-	}
-	if err := s.forkGuard(ctx, dao.DB, []string(req.Datasets)); err != nil {
+	scope, err := dao.NewForkProfileDAO().Classify(ctx, dao.DB, []string(req.Datasets))
+	if err != nil {
 		return nil, err
 	}
+	if scope == dao.ForkMixed {
+		return nil, dao.ErrForkMixedRetrieval
+	}
+	// A fork set is served by the fork route after the search_id block below
+	// (a read only): the route checks the embedding models itself.
+	fork := scope == dao.ForkAll
 
 	// Check if all kbs resolve to the same base embedding model
-	if len(kbRecords) > 1 {
+	if !fork && len(kbRecords) > 1 {
 		embdNames := transaction.NewEmbeddingBaseNameResolver(dao.NewKnowledgebaseDAO().EmbeddingBaseName)
 		firstEmbeddingKey := knowledgebaseEmbeddingKey(ctx, dao.DB, kbRecords[0], tenantIDs[0], embdNames)
 		for i := 1; i < len(kbRecords); i++ {
@@ -271,6 +281,10 @@ func (s *ChunkService) RetrievalTest(ctx context.Context, req *service.Retrieval
 		} else {
 			common.Warn("No search_config found in search detail", zap.String("searchID", *req.SearchID))
 		}
+	}
+
+	if fork {
+		return s.retrievalTestFork(ctx, req, searchConfig, filter, tenantRerankID, rerankID, rerankCandidatesCount)
 	}
 
 	// If meta_data_filter method is auto/semi_auto, get chat model
@@ -471,6 +485,49 @@ func (s *ChunkService) RetrievalTest(ctx context.Context, req *service.Retrieval
 		Labels:  &labels,
 		Total:   retrievalResult.Total,
 	}, nil
+}
+
+// retrievalTestFork serves an all-fork-profile RetrievalTest through the fork
+// route with the values the search_id block and the request resolved; the
+// route refuses the metadata filter, cross_languages, keyword and use_kg by
+// name, and runs no Go model, label or parent promotion. The chunks keep the
+// engine's key names; labels are empty.
+func (s *ChunkService) retrievalTestFork(ctx context.Context, req *service.RetrievalTestRequest,
+	searchConfig, filter map[string]interface{}, tenantRerankID, rerankID *string,
+	rerankCandidatesCount int) (*service.RetrievalTestResponse, error) {
+	if s.forkRetrieval == nil {
+		return nil, dao.ErrForkRetrieval
+	}
+	similarityThreshold, vectorSimilarityWeight, topK := resolveSearchbotRetrievalParams(req, searchConfig)
+	forkReq := forkretrieval.Request{
+		UserID:           permission.UserIDFromContext(ctx),
+		DatasetIDs:       []string(req.Datasets),
+		Question:         req.Question,
+		Page:             common.CoalesceInt(req.Page, common.DefaultPage),
+		PageSize:         common.CoalesceInt(req.Size, common.DefaultPageSize),
+		DocumentIDs:      req.DocIDs,
+		TopK:             topK,
+		Similarity:       &similarityThreshold,
+		VectorWeight:     &vectorSimilarityWeight,
+		RerankCandidates: &rerankCandidatesCount,
+		Highlight:        req.Highlight,
+		CrossLanguages:   req.CrossLanguages,
+		Keyword:          req.Keyword != nil && *req.Keyword,
+		UseKG:            req.UseKG != nil && *req.UseKG,
+		MetaDataFilter:   filter,
+	}
+	if tenantRerankID != nil {
+		forkReq.TenantRerankID = strings.TrimSpace(*tenantRerankID)
+	}
+	if rerankID != nil {
+		forkReq.RerankID = *rerankID
+	}
+	res, err := s.forkRetrieval.Retrieve(ctx, forkReq)
+	if err != nil {
+		return nil, err
+	}
+	labels := map[string]float64{}
+	return &service.RetrievalTestResponse{Chunks: res.Chunks, DocAggs: res.DocAggs, Labels: &labels, Total: res.Total}, nil
 }
 
 // Endpoint defaults for the searchbot retrieval_test path, used when neither
