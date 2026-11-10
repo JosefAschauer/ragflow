@@ -1,4 +1,15 @@
-# WP9 U11 design v1: abstain export and A/B producer
+# WP9 U11 design v2: abstain export and A/B producer
+
+v2: review r1 (sol) folded (`review_wp9_u11_r1.md`, SHIP WITH FIXES, 4 Medium, 4 Low). Each finding was checked
+against source before folding; none was rejected. Coordinator decisions of 2026-11-10 applied:
+- #1 merge oracle: §3.3, U11b, AE-8b;
+- #2 NaN wire: §3.5, AG-8;
+- #3 attempt fields: §3.5, AG-2;
+- #4 acceptance: §6 step 3, G-a;
+- #5 `pyvalue.Equal`: §3.3, U11b, AE-3b;
+- #6 DONE predicate: D30;
+- #7 A/B refusal: AB-16;
+- #8 `VisionCollection`: §3.5, AG-2.
 
 Date 2026-11-10. Branch `spike/go-qdrant-rc1`. Inputs:
 - `wp9_u10_abstain_enumeration.md` v2, sol r1 folded (`review_wp9_u10_r1.md`), with its 18 "Decisions for U11";
@@ -106,7 +117,7 @@ as an X-row in §3.6.
 | # | Decision | Reason |
 |---|---|---|
 | 1 | **Export: one sidecar call per scanned DONE document, then one Go merge under the D15 lock.** The lock spans all N calls. **A/B: one sidecar call per run** over a dataset-scoped `Abstain` attempt (X3) | The export follows the operator. The per-document calls *are* the fork's loop (export :56-81), and every enrich adapter is scoped to one document (U10 surprise 1), so parity costs nothing; the export needs no gateway change (K4, K5).<br>The A/B is rejected per document for three reasons:<br>(i) a deleted document's record needs an invented generation (K6);<br>(ii) per-document calls would split `adjudicate_decisions_for_eval`, the `len(raw) == len(records)` check, the all-`lane_off` check and `run_abstain_ab` across processes;<br>(iii) Decision 10 needs a gateway change in either shape (K7: `serveObjectExists` admits enrichment attempts only). |
-| 2 | **DONE list: `DocumentDAO.ListByKBIDWithOptions` with `RunStatuses ["COMPLETED"]`**, ordered by `create_time` descending, all pages. The per-document re-check (export :56-69) applies the **same** status expression to that one document (helper `DocumentIngestionStatus`, U11f) | It is the port of `get_list`, with the same joins, order and `run` fallback (K11). The enrich lane's `current()` adds `progress == 1` and a generation check that the fork's export does not make |
+| 2 | **DONE list: `DocumentDAO.ListByKBIDWithOptions` with `RunStatuses ["COMPLETED"]`**, ordered by `create_time` descending, all pages. The per-document re-check (export :56-69) applies the **same** status expression to that one document (helper `DocumentIngestionStatus`, U11f) | It is the port of `get_list`, with the same joins, order and `run` fallback (K11). The enrich lane's `current()` adds `progress == 1` and a generation check that the fork's export does not make. Where the status comes from differs from the fork's: D30 |
 | 3 | **`parse_generation` = the newest ingestion task's `pipeline_log_id`, as is (a string).** A DONE document without one is skipped with a warning and is **not scanned** (D20) | The gold docstring names "the stable revision signal enrichment already fences on" (gold:12-13). In the lab that signal is `pipeline_log_id` (K13; U10 surprise 6). It is stable across exports of one parse and changes on a reparse. Form: D19 |
 | 4 | **Export result = the built records**: per document, `{schema, request_id, op, scope, records}`. Each record comes from vendored `build_candidate_record` plus the S11 field (§3.3). **`exported_at` is stamped in the sidecar**, per record at build time, as in the fork. Request gates: Decision 18 | The record carries the preview and the crops (gold:182-194). `dry_run` returns counts only |
 | 5 | **Prior records: read in Go** with U6's `read_records` port (a list or a dict with `records`; keyless entries dropped; a corrupt file is refused with the fork's message). They never cross to the sidecar | This follows from Decision 1's Go merge. One implementation of the read semantics exists (U6), and R8 uses it too. The order changes slightly: D26 |
@@ -160,12 +171,19 @@ as an X-row in §3.6.
 - The merge keeps a prior record only when its `canonical` is falsy or its `canonical.doc_id ∉ scanned`. That
   covers records of unscanned documents (surprise 5(b), intended retention) and records without a canonical.
   Every fresh record is then appended with the vendored carry-over rule (gold:214-219).
-- Equivalently, this is vendored `merge_exported_candidates(prior', fresh)` with `prior'` = prior minus the records
-  of `scanned \ refreshed_docs`. The goldens are generated that way.
+- `prior_by_key` is built from **all** prior records, as in the fork (gold:207), including those the retention
+  filter drops. This is **not** the same as vendored `merge(prior', fresh)` over a filtered prior. They differ when
+  two prior records share a `candidate_key` and the later one belongs to a dropped document (r1 #1).
+- **The golden oracle** (generator in U11b) is therefore the vendored body with exactly one line changed:
+  - `prior_by_key` over the full prior (gold:207, unchanged);
+  - the retention line (gold:210-213) uses `scanned` in place of `refreshed_docs`;
+  - carry-over (gold:214-219) is unchanged.
+
+  The parity cells, where `scanned == refreshed_docs`, are generated from the unmodified vendored function.
+- Canonical equality is Python `==` through `pyvalue.Equal` (WP9 U2; r1 #5): dict equality ignores key order,
+  `1 == 1.0 == True`, and `NaN != NaN`. Byte or `JSONDumps` comparison is not allowed.
 - Evaluation order follows the fork. A truthy non-dict `canonical` raises (`AttributeError` in the fork); the Go
   port fails the export, with no write. A non-hashable `doc_id` raises (`TypeError`); the port also fails.
-- `prior_by_key` is built from **all** prior records, as in the fork. A dropped record's label cannot match a fresh
-  record anyway, because its generation or member set differs.
 - The command logs `dropped <n> stale records of <m> scanned documents`.
 
 **S11: reading-order member ids.**
@@ -248,9 +266,17 @@ isolation as enrich mode's read set, because the same vendored modules and promp
 
 Go side (`internal/visioncanonical/abstain.go`):
 - the types `AbstainExportRequest`, `AbstainABRequest`, `AbstainExportResult`, `AbstainABResult`;
-- `CallAbstain`, with request checks mirroring the sidecar reader. The A/B's `records` field travels as a
-  `json.RawMessage` produced by `pyvalue.JSONDumps` over the values U6 read, never `json.Marshal` of native maps
-  (which turns `1.0` into `1`; the W14 lesson);
+- `CallAbstain`, with request checks mirroring the sidecar reader. **Frame encoding (r1 #2; fork parity):**
+  - the request is a hand-built envelope: the fixed fields are encoded field by field, and the `records` bytes are
+    spliced in verbatim from `pyvalue.JSONDumps` of the values U6 read;
+  - `json.Marshal` never runs over the frame, because Go's encoder validates `RawMessage` and rejects the `NaN` and
+    `Infinity` literals that Python writes and reads;
+  - native maps are never marshalled either (they turn `1.0` into `1`; the W14 lesson);
+  - so a hand-edited labelled record with NaN or ±Infinity crosses as Python would carry it. The sidecar reader
+    parses `records` with `parse_constant` admitting them (the enrich reader's `finite_tree` is **not** applied to
+    `records`; it still applies to every other field);
+  - the A/B's own results come back finite, and `validateAbstainResult` keeps `finite_tree` semantics on the
+    result;
 - `validateAbstainResult`, using exact keys and a strict decoder. Records, `decisions` and `ab_result` are decoded
   into the pyvalue domain (`JSONLoads`), so floats and key order survive to the write;
 - limits as `SidecarLimits(AbstainBudget)` with `AbstainBudget = 3h + 1m`.
@@ -260,7 +286,8 @@ the Python reader tests and by the Go marshal/validate tests.
 
 **Gateway** (`internal/ingestion/forkindex`), the whole diff:
 1. `Attempt.Abstain bool`. `New`'s scope rule becomes `(DocID == "") != (VisualGraph != nil || Abstain)`, and
-   `Abstain` excludes `Enrichment`, `VisualGraph`, `Chunks`, `Objects` and `Chat`.
+   `Abstain` excludes `Enrichment`, `VisualGraph`, `Chunks`, `Objects`, `Chat`, `VisionCollection` and
+   `VisionSettings` (r1 #8), so `initVision` never runs on it.
 2. `ServeHTTP` choke, beside the dry-run one: an `Abstain` attempt admits only `GET /objects/get` and
    `GET /objects/exists`. Anything else → 403 refusal, before any route.
 3. `serveObjectExists` admits `Enrichment != nil || Abstain`.
@@ -273,6 +300,15 @@ neither runs the settings fence: the fork's scripts read without locks, and both
   `Generation`, no text ids and no object keys;
 - `ProcessSidecar.AbstainAB(ctx, req, attempt)`: an `Abstain` attempt with the dataset scope and the admitted keys.
   Its `ObjectExists`/`GetObject` are the store's.
+
+`New`'s required fields (r1 #3; `gateway.go:274-276`) are the same for both attempts:
+- `Collection = "ragflow_" + kb.TenantID`, the ordinary text collection the export reads (the A/B reads none);
+- `TaskID = request_id`. The export's is `abstain-export-<kb>-<doc>-<unix ns>`; the A/B's is
+  `abstain-ab-<kb>-<unix ns>`;
+- `KBID = kb.ID`.
+
+The `TaskID` names no ingestion task. It is not persisted, no checkpoint route is admitted on either attempt (the
+dry-run choke and the abstain choke refuse `/task/chunk_ids`), and no lease is taken.
 
 ### 3.6 Changes to the reviewed WP9 design (X-rows)
 
@@ -300,6 +336,7 @@ neither runs the settings fence: the fork's scripts read without locks, and both
 | D27 | An uncaught fork exception path (assert, corrupt file, unsafe id) exits 1 with a named stderr code, not a traceback | Decision 14 |
 | D28 | A legacy model id or a joined tenant's provider gives `lane_off` (producer (c)), where the fork would run the model | Decision 12; U10 M1 |
 | D29 | The unused doc-meta search inside `get_list` (U10 E5) is not made | U10 surprise 8 |
+| D30 | DONE (the list filter and the per-document re-check) is the lab's status expression: the newest ingestion task's status is `COMPLETED`, or, only for a document without a task, `document.run = '3'` (`internal/dao/document.go:163-177`). The fork reads `document.run` alone (export :50-53, :66-68). Lab parses and imports write `ingestion_task` (K13) and do not maintain `run`, so where the two disagree the lab scans a different set (r1 #6) | Decision 2 |
 
 Kept at fork parity, and stated so that no reader reads them as deviations:
 - no lock on Qdrant or object reads (no tenant lock, no run lease);
@@ -321,7 +358,7 @@ verify`, and the lab-image unittest suite. Check that no ingestion task is RUNNI
 | Unit | Job | Input | Output | Failure state |
 |---|---|---|---|---|
 | **U11a** indent encoder | `pyvalue.JSONDumpsIndent(value, ensureASCII bool)` = `json.dumps(value, indent=2, ensure_ascii=…)`. The goldens come from CPython: `vision_sidecar/harness/wp9_abstain_goldens.py` → `internal/pyvalue/testdata/indent_goldens.json`, and a Python test re-derives them | K16, K17 | pyvalue diff + table test | a cell differs from CPython → U11e and U11f do not start |
-| **U11b** Go merge | `abstain.MergeExport(prior, fresh []*pyvalue.Dict, scanned set) ([]*pyvalue.Dict, error)`: the vendored merge with the S5(a) fix (§3.3) and the fork's raise cases. The goldens are generated from vendored `merge_exported_candidates` (fixed cells over `prior'`) | gold:197-220, §3.3 | `internal/forkeval/abstain` package + goldens | a cell differs → the function goes back alone; U11f waits |
+| **U11b** Go merge | `abstain.MergeExport(prior, fresh []*pyvalue.Dict, scanned set) ([]*pyvalue.Dict, error)`: the vendored merge with the S5(a) fix (§3.3) and the fork's raise cases. Canonical comparison through `pyvalue.Equal` (U2). The goldens are generated by the oracle of §3.3: the vendored body with only the retention line using `scanned`; the parity cells use the unmodified function | gold:197-220, §3.3; **U2** (`pyvalue.Equal`) | `internal/forkeval/abstain` package + goldens | a cell differs → the function goes back alone; U11f waits |
 | **U11c** sidecar mode | `canonical_abstain.py` (reader, both ops, `AbstainStorage` with its **own** GET calls: it cannot reuse `ci.Gateway.get_object`, which raises `SideEffectDenied` on any non-200 (`canonical_index.py:302-306`); the status maps to `None` or `False`, and 403 to `SideEffectDenied`; `abstain_vlm_lookup`, the deny stubs, `endpoints()`); the `canonical.py` dispatch; `ABSTAIN_MODE`/budget; `ABSTAIN.md` (provenance, runbook rule); `abstain_frames.json`; tests over a fake gateway and the chat stub harness | §3.3, §3.5, K14, K15, K20 | sidecar diff + tests | a test is red, or `vendor_tool.py verify` reports drift → stop; U11d does not consume the frame file |
 | **U11d** Go wire + gateway | the `forkindex` `Abstain` attempt (§3.5, 3 points); `visioncanonical` abstain types, `CallAbstain`, `validateAbstainResult`; `forkrun.ProcessSidecar.AbstainExport`/`AbstainAB`; `SQLStore.DatasetObjectInventory` | U11c's `abstain_frames.json` | Go diff + tests | **gate**: every existing `forkindex`, `forkrun` (incl. `TestEnrichHoldsTheTenantLockExclusive`) and `visioncanonical` test green and unchanged; a frame mismatch → U11c or U11d goes back alone |
 | **U11e** store writes | `TryLock(<id>.lock)` (`O_CREAT\|O_RDWR 0644`, `flock LOCK_EX\|LOCK_NB`; `EWOULDBLOCK` → busy). `WriteRecords` (S6: `mkstemp` prefix `<id>.` suffix `.tmp` in the dir, `{"dataset_id","records"}` through `JSONDumpsIndent(…, false)`, fsync, replace, temp unlinked on any failure). `WriteABResult` (prefix `<id>.abtest.`, same discipline). `pyIsoformatUTC(t)` (K22) | U1 paths, U6 S2/S3, U11a | `internal/forkeval/abstain` store file + fs-seam tests | a missing U1/U6 primitive → U11e does not start (coordinator adds it to U6); a pin fails → this unit alone |
@@ -333,11 +370,12 @@ verify`, and the lab-image unittest suite. Check that no ingestion task is RUNNI
 ```
 U11a ──────────────┐
 U1, U6 ─► U11e ◄───┘──┐
-U11b ─────────────────┼──► U11f ──► U11g ──► (U12, U13)
+U2 ──► U11b ──────────┼──► U11f ──► U11g ──► (U12, U13)
 U11c ──► U11d ────────┘
 ```
 
-- U11a, U11b and U11c start in parallel, since none reads another's output. U11e reads U1, U6 and U11a. U11d reads
+- U11a and U11c start in parallel, since neither reads another's output. U11b starts once WP9 U2's
+  `pyvalue.Equal` exists (phase A); its golden generator can be written before that. U11e reads U1, U6 and U11a. U11d reads
   U11c's frame file. U11f reads U11b, U11d and U11e.
 - U11d and U11c are the wire pair. Astra's single pass takes both diffs together (§9).
 
@@ -354,7 +392,9 @@ U11c ──► U11d ────────┘
 | AE-5 | **S5(a) fixed**: a scanned document with zero fresh records → its prior records dropped | `refreshed_docs` from fresh only (the fork's line) |
 | AE-6 | S5(a): an unscanned document's prior records → kept verbatim (5(b)) | every prior record of the dataset dropped |
 | AE-7 | prior `canonical` a truthy non-dict (`"x"`, `[1]`) → error, no merge result; prior `doc_id` a list → error | silently kept or dropped |
+| AE-3b | prior canonical with the same values but its keys reordered (and `member_ids` equal) → label carried (r1 #5) | byte or `JSONDumps` comparison |
 | AE-8 | duplicate prior `candidate_key` → `prior_by_key` last wins, and both prior records are handled by the doc rule | first wins |
+| AE-8b | duplicate prior `candidate_key` where the later record belongs to a **scanned zero-fresh** document and the earlier one matches a fresh record: the lookup sees the later record (full-prior `prior_by_key`), so the fresh record stays unlabelled, matching the §3.3 oracle (r1 #1) | `prior_by_key` built over the filtered prior |
 
 ### Export (U11c, U11f)
 
@@ -411,19 +451,21 @@ U11c ──► U11d ────────┘
 | AB-13 | `candidate_key` `1` (int) in a labelled record → `abstain_record`, zero calls | stringified |
 | AB-14 | sidecar result with `decisions` holding a key not sent → result invalid, no write | unchecked |
 | AB-15 | `--language "Deutsch"` → the bundle is constructed with `lang="Deutsch"` (sidecar unit test on the constructor argument) | language dropped |
+| AB-16 | fake sidecar asks the A/B gateway for an out-of-set key → 403 refusal → exit 1, S5 bytes unchanged (or still absent), lock released (r1 #7) | `Refusal()` ignored by `AbstainAB` or the runner |
 
 ### Gateway and wire (U11d; the astra pass)
 
 | Pin | Input shape | Mutant |
 |---|---|---|
 | AG-1 | `Abstain` attempt: `/qdrant/*`, `/state/*`, `/enrichment/*`, `/objects/put`, `/objects/delete`, `/task/chunk_ids` → 403 refusal before any route | choke missing or after routing |
-| AG-2 | `Abstain` with a `DocID`, or with `Enrichment`/`VisualGraph`/`Chat` set → `New` error; `Abstain` with `DocID ""` → accepted | scope rule unchanged |
+| AG-2 | `Abstain` with a `DocID`, or with `Enrichment`/`VisualGraph`/`Chat`/`VisionCollection` set → `New` error; `Abstain` with `DocID ""`, `Collection "ragflow_<tenant>"`, `TaskID` = the request id → accepted; the export's dry-run attempt with the same `Collection`/`TaskID` rule → accepted; in both, `/task/chunk_ids` → 403 and no lease or task row is touched (r1 #3, #8) | scope rule unchanged; vision admitted; TaskID left empty |
 | AG-3 | `Abstain` + `/objects/exists` for an in-set key → answered; out-of-set → 403 recorded as a refusal | exists still enrichment-only |
 | AG-4 | existing `forkindex` harnesses (index, vision, enrich, vg) byte-identical | any regression |
 | AG-5 | `AbstainExport` and `AbstainAB` take neither the tenant lock nor a run lease (lock spy) | `Exclusive` taken (blocks ingestion) |
 | AG-6 | `CallAbstain` request checks mirror the sidecar's: each frame in `abstain_frames.json` accepted on both sides; each mutated frame (extra key, `vlm_unresolvable` with a slot, a slot `ref` ≠ the stripped model, an `object_keys` bucket ≠ KB, repeated key) refused on both sides | one side accepts |
 | AG-7 | result with an extra key, a missing `all_lane_off`, or a non-bool `all_lane_off` → `ErrResult` | lenient decoder |
 | AG-8 | A/B request bytes for a record carrying `1.0`, a big int and non-ASCII text: the `records` bytes equal `pyvalue.JSONDumps` of the values U6 read | `json.Marshal` of native maps |
+| AG-8b | a labelled record carrying `NaN`, `Infinity` and `-Infinity` in an unread key: the real `CallAbstain` builds the frame (no `ErrLimit`), the Python reader accepts it, and the record round-trips with those values (r1 #2) | `json.Marshal` over the envelope; `finite_tree` applied to `records` |
 
 ### Pins of the reviewed design, mapped
 
@@ -435,8 +477,10 @@ On a throwaway fork dataset whose parse yields abstain candidates (G-b):
 1. Export → exit 0, S4 record count = sidecar candidates, every record with `crop_member_ids` and `p2-4a-2`.
 2. Label one `merge` and one `split`. A second export → same keys, labels carried.
 3. A/B with `--model` the tenant's image2text model, in stub mode, and the stub keyed on the crop-order ids
-   → S5 written. **At least one decision is not `no_crop`**, which proves the member crops are inventoried (G-a).
-   R8 shows both files.
+   → S5 written. **At least one decision is in {`merge`, `split`, `abstain`}, and the stub's transcript has the
+   request line for that candidate with its crop-order `member_ids` and one image per member** (r1 #4: `lane_off`
+   reads no crop, and `error` can come from an unreadable crop without any call, so neither proves coverage).
+   Record each labelled candidate's inventory coverage (crops admitted / crops). R8 shows both files.
 4. An export started while another holds the lock → `abstain_busy`.
 5. The stub's log shows every model request. The egress forwarder logs no other host.
 6. Log scan: `byte drift|traceback|panic`.
@@ -444,8 +488,9 @@ On a throwaway fork dataset whose parse yields abstain candidates (G-b):
 ## 7. Gaps (binding on the next step)
 
 - **G-a** Whether every member crop is in `fork_object_inventory` is unverified (U10 "Not verified"). The enrich lane
-  reads crops through the same inventory, but no run was observed. Acceptance step 3 decides. If it fails, every
-  decision is `no_crop` (D21), and the inventory, not U11, owns the fix.
+  reads crops through the same inventory, but no run was observed. Acceptance step 3 decides, with a model verdict
+  plus its stub transcript line and the per-candidate coverage record. If it fails, every decision is `no_crop`
+  (D21), and the inventory, not U11, owns the fix.
 - **G-b** No lab dataset is known to yield abstain candidates. U13 picks or prepares one, or records the cell as not
   runnable.
 - **G-c** S5(a) drops human labels of re-scanned documents. They are recoverable only from the store's backups
