@@ -32,7 +32,6 @@ type budgetCall struct {
 	budget    *ChildBudget
 	cancel    context.CancelCauseFunc
 	cancelled bool
-	left      bool
 }
 
 // NewChildBudget returns the process's child budget of limit children.
@@ -115,12 +114,8 @@ func (c *budgetCall) leave() {
 	c.budget.remove(c)
 }
 
-// remove takes call out of the list once. b.mu is held.
+// remove takes call out of the list if it is in it. b.mu is held.
 func (b *ChildBudget) remove(call *budgetCall) {
-	if call.left {
-		return
-	}
-	call.left = true
 	for i, c := range b.calls {
 		if c == call {
 			b.calls = append(b.calls[:i], b.calls[i+1:]...)

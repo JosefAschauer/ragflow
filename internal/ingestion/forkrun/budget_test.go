@@ -3,6 +3,7 @@ package forkrun
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"reflect"
 	"strings"
@@ -673,7 +674,8 @@ func TestAPoolCancelIsNeverReadAsAPreemption(t *testing.T) {
 	}
 }
 
-// T5: a rerun that fails is the origin, never a preemption.
+// T5: a rerun that fails is the origin, never a preemption: take returns it,
+// so no Step reports the range.
 func TestAFailedRerunIsTheOrigin(t *testing.T) {
 	errCanonical := errors.New("canonical process exited 1")
 	sidecar, runner, _, other := preemptRun(t)
@@ -687,10 +689,14 @@ func TestAFailedRerunIsTheOrigin(t *testing.T) {
 		}
 		return errCanonical
 	}
-	_, err := runner.Run(context.Background(), testInput(), nil)
+	progress := &recordedProgress{}
+	_, err := runner.Run(context.Background(), testInput(), progress)
 	(*other)()
 	if !errors.Is(err, errCanonical) || !strings.Contains(err.Error(), "range 6-12") || attempts.Load() != 2 {
 		t.Fatalf("err = %v after %d calls of range 1; want the rerun's error of range 6-12 after 2", err, attempts.Load())
+	}
+	if steps := fmt.Sprint(progress.steps); strings.Contains(steps, "canonical 6-12") {
+		t.Fatalf("steps %s report the failed range", steps)
 	}
 }
 
