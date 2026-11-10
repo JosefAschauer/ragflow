@@ -64,6 +64,33 @@ func (d *Dict) Keys() []string { return d.keys }
 // Len is len(d).
 func (d *Dict) Len() int { return len(d.keys) }
 
+// Native is a JSONLoads value as Go's encoding/json decodes it, except that an
+// int stays an integer: *Dict becomes map[string]any, []any is converted item
+// by item, an int becomes int64 (a *big.Int past its range stays one); nil,
+// bool, string and float64 are kept.
+func Native(v any) any {
+	switch x := v.(type) {
+	case *Dict:
+		out := make(map[string]any, len(x.keys))
+		for _, key := range x.keys {
+			out[key] = Native(x.vals[key])
+		}
+		return out
+	case []any:
+		out := make([]any, len(x))
+		for i, item := range x {
+			out[i] = Native(item)
+		}
+		return out
+	case *big.Int:
+		if x.IsInt64() {
+			return x.Int64()
+		}
+		return new(big.Int).Set(x)
+	}
+	return v
+}
+
 // Surrogates is what JSONLoads does with a lone surrogate: a \uXXXX escape
 // of one half of a surrogate pair without the other half, which json.loads
 // decodes into the str as it is.

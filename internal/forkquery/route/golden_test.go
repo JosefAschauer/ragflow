@@ -637,7 +637,7 @@ func unrepr(t *testing.T, repr string) (string, string) {
 
 var inverseKeys = func() map[string]string {
 	out := map[string]string{}
-	for k, v := range keyMapping {
+	for k, v := range APIKeys {
 		out[v] = k
 	}
 	return out

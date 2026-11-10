@@ -105,11 +105,55 @@ func (s *Shell) Serve(ctx context.Context, req Request) Response {
 	}
 	ctx, cancel := context.WithDeadline(ctx, req.Deadline)
 	defer cancel()
-	resp, err := s.serve(ctx, req)
+	payload, err := decodeBody(req.ContentType, req.Body)
 	if err != nil {
 		return errorAnswer(err)
 	}
-	return resp
+	resp, ranked, err := s.serve(ctx, req.UserID, req.Deadline, payload)
+	if err != nil {
+		return errorAnswer(err)
+	}
+	if ranked == nil {
+		return resp
+	}
+	return ranked.render()
+}
+
+// Answer is a Retrieve success: the worker's chunks with the engine's key
+// names (chunk_id, content_with_weight, doc_id, docnm_kwd, kb_id, ...) and
+// Go values (pyvalue.Native), its document aggregation and total.
+type Answer struct {
+	Chunks         []map[string]any
+	DocAggs        []map[string]any
+	Total          int64
+	RerankFallback bool
+}
+
+// Retrieve answers one decoded request body (decodeBody's value domain) with
+// the same pipeline Serve runs: chunks, or an *Error carrying the envelope
+// Serve would answer. A request without a user is a lab failure, never an
+// access check on an empty user; a zero deadline is now + Timeout.
+func (s *Shell) Retrieve(ctx context.Context, userID string, deadline time.Time, payload *pyvalue.Dict) (Answer, error) {
+	if userID == "" {
+		return Answer{}, errorOf(failed(FailIdentity))
+	}
+	if deadline.IsZero() {
+		deadline = s.Deadline(s.now()())
+	}
+	ctx, cancel := context.WithDeadline(ctx, deadline)
+	defer cancel()
+	resp, ranked, err := s.serve(ctx, userID, deadline, payload)
+	if err != nil {
+		return Answer{}, errorOf(err)
+	}
+	if ranked == nil {
+		if resp.Code == codeSuccess {
+			// The question strips to nothing: an empty success.
+			return Answer{Chunks: []map[string]any{}, DocAggs: []map[string]any{}}, nil
+		}
+		return Answer{}, &Error{Code: resp.Code, Message: resp.Message}
+	}
+	return ranked.answer()
 }
 
 // Deadline is the deadline the shell gives a request that begins at now.
@@ -282,8 +326,8 @@ func frameEncodable(value any, depth int) bool {
 	return true
 }
 
-// keyMapping is the route's response key mapping.
-var keyMapping = map[string]string{
+// APIKeys is the route's response key mapping: engine key name to API name.
+var APIKeys = map[string]string{
 	"chunk_id":            "id",
 	"content_with_weight": "content",
 	"doc_id":              "document_id",
@@ -293,11 +337,9 @@ var keyMapping = map[string]string{
 	"kb_id":               "dataset_id",
 }
 
-func (s *Shell) serve(ctx context.Context, req Request) (Response, error) {
-	payload, err := decodeBody(req.ContentType, req.Body)
-	if err != nil {
-		return Response{}, err
-	}
+// serve is the route below its body decoding: an answer of its own (a
+// validation message, the empty success), or the worker's ranks.
+func (s *Shell) serve(ctx context.Context, userID string, deadline time.Time, payload *pyvalue.Dict) (Response, *ranked, error) {
 	if !payload.Has("document_ids") && payload.Has("doc_ids") {
 		value, _ := payload.Get("doc_ids")
 		payload.Set("document_ids", value)
@@ -311,34 +353,34 @@ func (s *Shell) serve(ctx context.Context, req Request) (Response, error) {
 		requestFields[key] = true
 	}
 	if value, _ := payload.Get("search_id"); pyvalue.Truthy(value) {
-		return Response{}, refused(RefuseSearchID)
+		return Response{}, nil, refused(RefuseSearchID)
 	}
 	datasetIDs, _ := payload.Get("dataset_ids")
 	if !pyvalue.Truthy(datasetIDs) {
-		return errorData("`dataset_ids` is required."), nil
+		return errorData("`dataset_ids` is required."), nil, nil
 	}
 	list, ok := datasetIDs.([]any)
 	if !ok {
-		return errorData("`dataset_ids` should be a list"), nil
+		return errorData("`dataset_ids` should be a list"), nil, nil
 	}
 	kbIDs := make([]string, 0, len(list))
 	for _, item := range list {
 		id, ok := item.(string)
 		if !ok {
-			return Response{}, refused(RefuseDatasetIDType)
+			return Response{}, nil, refused(RefuseDatasetIDType)
 		}
-		accessible, err := s.Store.Accessible(ctx, id, req.UserID)
+		accessible, err := s.Store.Accessible(ctx, id, userID)
 		if err != nil {
-			return Response{}, err
+			return Response{}, nil, err
 		}
 		if !accessible {
-			return errorData("You don't own the dataset " + id + "."), nil
+			return errorData("You don't own the dataset " + id + "."), nil, nil
 		}
 		kbIDs = append(kbIDs, id)
 	}
 	rows, err := s.Store.KnowledgebasesByIDs(ctx, kbIDs)
 	if err != nil {
-		return Response{}, err
+		return Response{}, nil, err
 	}
 	// get_by_ids answers one row per id in primary-key order (plan v2.2); the
 	// embedding message and the vision settings follow that order, so the shell
@@ -346,29 +388,29 @@ func (s *Shell) serve(ctx context.Context, req Request) (Response, error) {
 	sort.Slice(rows, func(i, j int) bool { return rows[i].ID < rows[j].ID })
 	configs, err := ParserConfigs(rows)
 	if err != nil {
-		return Response{}, err
+		return Response{}, nil, err
 	}
 	r := &resolver{ctx: ctx, store: s.Store, catalog: s.Catalog}
 	if msg := r.embeddingAgreement(rows); msg != "" {
-		return getResult(codeDataError, msg, nil), nil
+		return getResult(codeDataError, msg, nil), nil, nil
 	}
 	if !payload.Has("question") {
-		return errorData("`question` is required."), nil
+		return errorData("`question` is required."), nil, nil
 	}
 	page, err := validatePage(getOr(payload, "page", big.NewInt(defaultPage)))
 	if err != nil {
-		return Response{}, err
+		return Response{}, nil, err
 	}
 	size, err := validatePageSize(getOr(payload, "page_size", big.NewInt(defaultPageSize)))
 	if err != nil {
-		return Response{}, err
+		return Response{}, nil, err
 	}
 	question, _ := payload.Get("question")
 	if text, isText := question.(string); isText {
 		question = pyvalue.Strip(text)
 	}
 	if !pyvalue.Truthy(question) {
-		return getResult(codeSuccess, "", map[string]any{"total": 0, "chunks": []any{}, "doc_aggs": pyvalue.NewDict()}), nil
+		return getResult(codeSuccess, "", map[string]any{"total": 0, "chunks": []any{}, "doc_aggs": pyvalue.NewDict()}), nil, nil
 	}
 	documentIDs := getOr(payload, "document_ids", []any{})
 	useKG := getOr(payload, "use_kg", false)
@@ -376,12 +418,12 @@ func (s *Shell) serve(ctx context.Context, req Request) (Response, error) {
 	langs := getOr(payload, "cross_languages", []any{})
 	docList, ok := documentIDs.([]any)
 	if !ok {
-		return errorData("`document_ids` should be a list"), nil
+		return errorData("`document_ids` should be a list"), nil, nil
 	}
 	if len(docList) > 0 {
 		owned, err := s.Store.DocumentIDsOfDatasets(ctx, kbIDs)
 		if err != nil {
-			return Response{}, err
+			return Response{}, nil, err
 		}
 		ownedSet := map[string]bool{}
 		for _, id := range owned {
@@ -389,7 +431,7 @@ func (s *Shell) serve(ctx context.Context, req Request) (Response, error) {
 		}
 		for _, doc := range docList {
 			if id, isText := doc.(string); !isText || !ownedSet[id] {
-				return errorData("The datasets don't own the document " + pyvalue.Str(doc)), nil
+				return errorData("The datasets don't own the document " + pyvalue.Str(doc)), nil, nil
 			}
 		}
 	}
@@ -407,30 +449,30 @@ func (s *Shell) serve(ctx context.Context, req Request) (Response, error) {
 	case pyvalue.Truthy(metaFilter):
 		filter, isObj := metaFilter.(*pyvalue.Dict)
 		if !isObj {
-			return Response{}, newPyExc("builtins.AttributeError", "'"+pyTypeName(metaFilter)+"' object has no attribute 'get'")
+			return Response{}, nil, newPyExc("builtins.AttributeError", "'"+pyTypeName(metaFilter)+"' object has no attribute 'get'")
 		}
 		method, _ := filter.Get("method")
 		switch method {
 		case "auto", "semi_auto":
-			return Response{}, refused(RefuseMetaFilterAuto)
+			return Response{}, nil, refused(RefuseMetaFilterAuto)
 		case "disabled":
 			// apply_meta_data_filter keeps the caller's scope: None when unrestricted.
 		case "manual":
-			return Response{}, refused(RefuseMetaFilterManual)
+			return Response{}, nil, refused(RefuseMetaFilterManual)
 		default:
 			// F-Q-11: the fork falls through to an empty scope (or the caller's ids).
-			return Response{}, refused(RefuseMetaFilterMethod)
+			return Response{}, nil, refused(RefuseMetaFilterMethod)
 		}
 	case pyvalue.Truthy(metadataCondition):
-		return Response{}, refused(RefuseMetadataCondition)
+		return Response{}, nil, refused(RefuseMetadataCondition)
 	}
 	similarity, resp, err := floatParam(getOr(payload, "similarity_threshold", 0.2), "`similarity_threshold` should be a number")
 	if err != nil || resp.Body != nil {
-		return resp, err
+		return resp, nil, err
 	}
 	vectorWeight, resp, err := floatParam(getOr(payload, "vector_similarity_weight", 0.3), "`vector_similarity_weight` should be a number")
 	if err != nil || resp.Body != nil {
-		return resp, err
+		return resp, nil, err
 	}
 	knnParam := "top_k"
 	if payload.Has("knn_top_k") {
@@ -438,10 +480,10 @@ func (s *Shell) serve(ctx context.Context, req Request) (Response, error) {
 	}
 	knnTopK, resp, err := intParam(getOr(payload, knnParam, big.NewInt(1024)), "`"+knnParam+"` should be an integer")
 	if err != nil || resp.Body != nil {
-		return resp, err
+		return resp, nil, err
 	}
 	if knnTopK.Sign() <= 0 {
-		return errorData("`" + knnParam + "` must be greater than 0"), nil
+		return errorData("`" + knnParam + "` must be greater than 0"), nil, nil
 	}
 	candidatesDefault := big.NewInt(2048)
 	if knnTopK.Cmp(candidatesDefault) > 0 {
@@ -449,32 +491,32 @@ func (s *Shell) serve(ctx context.Context, req Request) (Response, error) {
 	}
 	knnCandidates, resp, err := intParam(getOr(payload, "knn_num_candidates", candidatesDefault), "`knn_num_candidates` should be an integer")
 	if err != nil || resp.Body != nil {
-		return resp, err
+		return resp, nil, err
 	}
 	if knnCandidates.Cmp(knnTopK) < 0 {
-		return errorData("`knn_num_candidates` must be greater than or equal to `knn_top_k`"), nil
+		return errorData("`knn_num_candidates` must be greater than or equal to `knn_top_k`"), nil, nil
 	}
 	var rerankCandidates *big.Int
 	if value, _ := payload.Get("rerank_candidates_count"); value != nil {
 		rerankCandidates, resp, err = intParam(value, "`rerank_candidates_count` should be an integer")
 		if err != nil || resp.Body != nil {
-			return resp, err
+			return resp, nil, err
 		}
 		if rerankCandidates.Sign() <= 0 {
-			return errorData("`rerank_candidates_count` must be greater than 0"), nil
+			return errorData("`rerank_candidates_count` must be greater than 0"), nil, nil
 		}
 		window := new(big.Int).Mul(page, size)
 		if rerankCandidates.Cmp(window) < 0 {
 			text, err := pyIntStr(window)
 			if err != nil {
-				return Response{}, err
+				return Response{}, nil, err
 			}
-			return errorData("`rerank_candidates_count` must be at least `page` multiplied by `page_size` (" + text + ")"), nil
+			return errorData("`rerank_candidates_count` must be at least `page` multiplied by `page_size` (" + text + ")"), nil, nil
 		}
 	}
 	includeCompilation, isBool := getOr(payload, "include_knowledge_compilation", true).(bool)
 	if !isBool {
-		return errorData("`include_knowledge_compilation` should be a boolean"), nil
+		return errorData("`include_knowledge_compilation` should be a boolean"), nil, nil
 	}
 	highlight := false
 	switch v := getOr(payload, "highlight", nil).(type) {
@@ -484,11 +526,11 @@ func (s *Shell) serve(ctx context.Context, req Request) (Response, error) {
 	case string:
 		lower := pyvalue.Lower(v)
 		if lower != "true" && lower != "false" {
-			return errorData("`highlight` should be a boolean"), nil
+			return errorData("`highlight` should be a boolean"), nil, nil
 		}
 		highlight = lower == "true"
 	default:
-		return errorData("`highlight` should be a boolean"), nil
+		return errorData("`highlight` should be a boolean"), nil, nil
 	}
 	enrich, noFields := metadataEnrichment(payload)
 
@@ -502,37 +544,37 @@ func (s *Shell) serve(ctx context.Context, req Request) (Response, error) {
 	tenantIDs = distinctInOrder(tenantIDs)
 	kb, err := s.Store.KnowledgebaseByID(ctx, kbIDs[0])
 	if err != nil {
-		return Response{}, inTry(err)
+		return Response{}, nil, inTry(err)
 	}
 	if kb == nil {
-		return errorData("Dataset not found!"), nil
+		return errorData("Dataset not found!"), nil, nil
 	}
 	embedding, err := r.kbEmbedding(kb)
 	if err != nil {
-		return Response{}, inTry(err)
+		return Response{}, nil, inTry(err)
 	}
 	var rerank *RerankConfig
 	if value, _ := payload.Get("rerank_id"); pyvalue.Truthy(value) {
 		ref, isText := value.(string)
 		if !isText {
-			return Response{}, refused(RefuseModelRef)
+			return Response{}, nil, refused(RefuseModelRef)
 		}
 		model, err := r.resolveModelConfig(kb.TenantID, typeRerank, ref)
 		if err != nil {
-			return Response{}, inTry(err)
+			return Response{}, nil, inTry(err)
 		}
 		rerank = &RerankConfig{ModelConfig: model.cfg, NeedsKey: model.keyed}
 	}
 	if pyvalue.Truthy(langs) {
-		return Response{}, refused(RefuseCrossLanguages)
+		return Response{}, nil, refused(RefuseCrossLanguages)
 	}
 	if pyvalue.Truthy(getOr(payload, "keyword", false)) {
-		return Response{}, refused(RefuseKeyword)
+		return Response{}, nil, refused(RefuseKeyword)
 	}
 	// retrieval(..., rank_feature=label_question(question, kbs)): tag datasets.
 	for i := range rows {
 		if value, _ := configs[rows[i].ID].Get("tag_kb_ids"); pyvalue.Truthy(value) {
-			return Response{}, refused(RefuseTagKBs)
+			return Response{}, nil, refused(RefuseTagKBs)
 		}
 	}
 	// Inside Dealer.retrieval: search() reads the question before anything else.
@@ -540,17 +582,17 @@ func (s *Shell) serve(ctx context.Context, req Request) (Response, error) {
 	if !isText {
 		switch question.(type) {
 		case *big.Int, float64, bool:
-			return Response{}, tryExc{newPyExc("builtins.TypeError",
+			return Response{}, nil, tryExc{newPyExc("builtins.TypeError",
 				"expected string or bytes-like object, got '"+pyTypeName(question)+"'")}
 		}
-		return Response{}, refused(RefuseQuestionType)
+		return Response{}, nil, refused(RefuseQuestionType)
 	}
 	if math.IsNaN(similarity) || math.IsInf(similarity, 0) || math.IsNaN(vectorWeight) || math.IsInf(vectorWeight, 0) {
-		return Response{}, refused(RefuseNonFinite)
+		return Response{}, nil, refused(RefuseNonFinite)
 	}
 	plan, err := r.decideVision(rows, configs)
 	if err != nil {
-		return Response{}, inTry(err)
+		return Response{}, nil, inTry(err)
 	}
 	params := FrameParams{
 		Question:                    questionText,
@@ -570,16 +612,16 @@ func (s *Shell) serve(ctx context.Context, req Request) (Response, error) {
 	}
 	models := FrameModels{Embedding: embedding.cfg, Vision: plan.vision, Sparse: plan.sparse, Rerank: rerank}
 	if !s.reachable(models) {
-		return Response{}, refused(RefuseModelEndpoint)
+		return Response{}, nil, refused(RefuseModelEndpoint)
 	}
-	return s.retrieve(ctx, req.UserID, req.Deadline, kbIDs, rows, configs, tenantIDs, docIDs, plan.on, models,
+	return s.retrieve(ctx, userID, deadline, kbIDs, rows, configs, tenantIDs, docIDs, plan.on, models,
 		params, pyvalue.Truthy(tocEnhance), pyvalue.Truthy(useKG), enrich && !noFields)
 }
 
 // retrieve delegates the reads, runs the worker and releases its answer.
 func (s *Shell) retrieve(ctx context.Context, userID string, deadline time.Time, kbIDs []string, rows []Knowledgebase,
 	configs map[string]*pyvalue.Dict, tenantIDs, docIDs []string, vision bool, models FrameModels, params FrameParams,
-	tocEnhance, useKG, enrich bool) (Response, error) {
+	tocEnhance, useKG, enrich bool) (Response, *ranked, error) {
 	byID := map[string]*Knowledgebase{}
 	for i := range rows {
 		byID[rows[i].ID] = &rows[i]
@@ -604,21 +646,21 @@ func (s *Shell) retrieve(ctx context.Context, userID string, deadline time.Time,
 			// request's spelling; or the row was deleted since get_by_ids.
 			kb, err := s.Store.KnowledgebaseByID(ctx, id)
 			if err == nil && kb != nil {
-				return Response{}, refused(RefuseDatasetIDSpelling)
+				return Response{}, nil, refused(RefuseDatasetIDSpelling)
 			}
-			return Response{}, failed(FailStore)
+			return Response{}, nil, failed(FailStore)
 		}
 		datasets = append(datasets, forkquery.Dataset{ID: id, TenantID: row.TenantID})
 		kb, err := frameKB(row, configs[id])
 		if err != nil {
-			return Response{}, err
+			return Response{}, nil, err
 		}
 		kbs = append(kbs, kb)
 	}
 	token, err := s.Delegations.Register(forkquery.Delegation{UserID: userID, TenantIDs: tenantIDs,
 		Datasets: datasets, Vision: vision, VisualGraph: visualGraph, Documents: docIDs, Deadline: deadline})
 	if err != nil {
-		return Response{}, failed(FailDelegation)
+		return Response{}, nil, failed(FailDelegation)
 	}
 	defer s.Delegations.Release(token)
 	frame := &RetrieveFrame{Type: "retrieve", RequestID: s.requestID(), Token: token, TenantIDs: tenantIDs,
@@ -632,69 +674,83 @@ func (s *Shell) retrieve(ctx context.Context, userID string, deadline time.Time,
 	// A gateway refusal takes precedence over every answer of the worker: it may
 	// have been swallowed into a code 0 answer or surfaced as an exception.
 	if (err == nil && result != nil && result.Refused) || len(s.Delegations.Refused(token)) > 0 {
-		return Response{}, failed(FailGateway)
+		return Response{}, nil, failed(FailGateway)
 	}
 	if err != nil {
 		common.Warn("fork query worker call failed", zap.String("request_id", frame.RequestID), zap.Error(err))
 	}
 	switch {
 	case errors.Is(err, worker.ErrBusy):
-		return Response{}, failed(FailBusy)
+		return Response{}, nil, failed(FailBusy)
 	case errors.Is(err, worker.ErrNotStarted):
-		return Response{}, failed(FailStart)
+		return Response{}, nil, failed(FailStart)
 	case errors.Is(err, worker.ErrDeadline):
-		return Response{}, failed(FailDeadline)
+		return Response{}, nil, failed(FailDeadline)
 	case errors.Is(err, worker.ErrMemory):
-		return Response{}, failed(FailMemory)
+		return Response{}, nil, failed(FailMemory)
 	case errors.Is(err, ErrMalformedResult):
-		return Response{}, failed(FailResult)
+		return Response{}, nil, failed(FailResult)
 	case err != nil || result == nil:
-		return Response{}, failed(FailWorker)
+		return Response{}, nil, failed(FailWorker)
 	}
 	if result.Type != "result" || result.RequestID != frame.RequestID {
-		return Response{}, failed(FailResult)
+		return Response{}, nil, failed(FailResult)
 	}
 	if result.Boundary != "" {
-		return Response{}, failed(FailBoundary)
+		return Response{}, nil, failed(FailBoundary)
 	}
 	if !result.OK {
 		if result.Error == nil {
-			return Response{}, failed(FailResult)
+			return Response{}, nil, failed(FailResult)
 		}
 		exc, err := result.Error.exception()
 		if err != nil {
-			return Response{}, failed(FailResult)
+			return Response{}, nil, failed(FailResult)
 		}
-		return routeException(exc), nil
+		return routeException(exc), nil, nil
 	}
 	ranks, chunks, err := parseRanks(result.Ranks)
 	if err != nil {
-		return Response{}, err
+		return Response{}, nil, err
 	}
 	if tocEnhance {
-		return Response{}, refused(RefuseTocEnhance)
+		return Response{}, nil, refused(RefuseTocEnhance)
 	}
 	if useKG {
-		return Response{}, refused(RefuseUseKG)
+		return Response{}, nil, refused(RefuseUseKG)
 	}
 	for _, chunk := range chunks {
 		chunk.Pop("vector")
 	}
 	if enrich && enrichmentReads(chunks) {
-		return Response{}, refused(RefuseMetadataEnrich)
+		return Response{}, nil, refused(RefuseMetadataEnrich)
 	}
 	if err := s.checkScope(ctx, ranks, chunks, datasets, docIDs); err != nil {
-		return Response{}, err
+		return Response{}, nil, err
 	}
 	if err := s.Delegations.Recheck(ctx, token); err != nil {
-		return Response{}, recheckFailure(err)
+		return Response{}, nil, recheckFailure(err)
 	}
-	mapped := make([]any, len(chunks))
-	for i, chunk := range chunks {
+	return Response{}, &ranked{ranks: ranks, chunks: chunks, rerankFallback: len(result.RerankFallback) > 0}, nil
+}
+
+// ranked is the worker's checked answer: its ranks and their chunks with the
+// engine's key names, vector popped.
+type ranked struct {
+	ranks          *pyvalue.Dict
+	chunks         []*pyvalue.Dict
+	rerankFallback bool
+}
+
+// render is the route's success answer: the chunks renamed by APIKeys in the
+// worker's key order, the later key winning (a dict comprehension).
+func (r *ranked) render() Response {
+	mapped := make([]any, len(r.chunks))
+	for i, chunk := range r.chunks {
 		out := pyvalue.NewDict()
 		for _, key := range chunk.Keys() {
 			name := key
-			if renamed, ok := keyMapping[key]; ok {
+			if renamed, ok := APIKeys[key]; ok {
 				name = renamed
 			}
 			value, _ := chunk.Get(key)
@@ -702,12 +758,40 @@ func (s *Shell) retrieve(ctx context.Context, userID string, deadline time.Time,
 		}
 		mapped[i] = out
 	}
-	ranks.Set("chunks", mapped)
-	if len(result.RerankFallback) > 0 {
+	r.ranks.Set("chunks", mapped)
+	if r.rerankFallback {
 		// The answer kept the fused order: marked next to code and data, never stored.
-		return answer(http.StatusOK, map[string]any{"code": codeSuccess, "data": ranks, "rerank_fallback": true}), nil
+		return answer(http.StatusOK, map[string]any{"code": codeSuccess, "data": r.ranks, "rerank_fallback": true})
 	}
-	return getResult(codeSuccess, "", ranks), nil
+	return getResult(codeSuccess, "", r.ranks)
+}
+
+// answer is the Retrieve success: the chunks keep the engine's key names.
+func (r *ranked) answer() (Answer, error) {
+	out := Answer{Chunks: make([]map[string]any, len(r.chunks)), DocAggs: []map[string]any{},
+		RerankFallback: r.rerankFallback}
+	for i, chunk := range r.chunks {
+		out.Chunks[i] = pyvalue.Native(chunk).(map[string]any)
+	}
+	if aggs, isList := getOr(r.ranks, "doc_aggs", nil).([]any); isList {
+		for _, item := range aggs {
+			// checkScope admitted only objects.
+			out.DocAggs = append(out.DocAggs, pyvalue.Native(item).(map[string]any))
+		}
+	}
+	switch total := getOr(r.ranks, "total", nil).(type) {
+	case *big.Int:
+		if !total.IsInt64() {
+			return Answer{}, errorOf(failed(FailResult))
+		}
+		out.Total = total.Int64()
+	case float64:
+		out.Total = int64(total)
+	case nil:
+	default:
+		return Answer{}, errorOf(failed(FailResult))
+	}
+	return out, nil
 }
 
 // warnRerankFallback logs the fork's rerank fallback WARNINGs of one worker

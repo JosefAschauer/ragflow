@@ -9,14 +9,36 @@ import (
 	"ragflow/internal/pyvalue"
 )
 
-// Response is the HTTP answer of the route.
+// Response is the HTTP answer of the route; Code and Message are its
+// envelope's code and message, which Retrieve answers as an Error.
 type Response struct {
-	Status int
-	Body   []byte
+	Status  int
+	Body    []byte
+	Code    int
+	Message string
 }
 
 func answer(status int, body map[string]any) Response {
-	return Response{Status: status, Body: jsonify(body)}
+	code, _ := body["code"].(int)
+	message, _ := body["message"].(string)
+	return Response{Status: status, Body: jsonify(body), Code: code, Message: message}
+}
+
+// Error is an answer of Retrieve other than chunks: the envelope's code and
+// message, and whether it is a lab refusal.
+type Error struct {
+	Refusal bool
+	Code    int
+	Message string
+}
+
+func (e *Error) Error() string { return e.Message }
+
+// errorOf is the Error of a pipeline error, as Serve renders it.
+func errorOf(err error) *Error {
+	lab, isLab := err.(*labError)
+	resp := errorAnswer(err)
+	return &Error{Refusal: isLab && lab.refusal, Code: resp.Code, Message: resp.Message}
 }
 
 // The fork's RetCode values the route answers with.
@@ -240,6 +262,7 @@ const (
 	FailGateway    = "gateway_refusal"
 	FailRecheck    = "release_recheck"
 	FailScope      = "response_scope"
+	FailIdentity   = "identity"
 )
 
 var failureReasons = map[string]string{
@@ -255,4 +278,5 @@ var failureReasons = map[string]string{
 	FailGateway:    "the read gateway refused a request of the query worker",
 	FailRecheck:    "dataset or document access changed during the request",
 	FailScope:      "the answer holds data outside the request's datasets or documents",
+	FailIdentity:   "the request names no user",
 }
