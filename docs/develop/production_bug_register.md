@@ -2789,3 +2789,9 @@ Checked and not registered (2026-11-01):
   `int(citation_index)`; the TypeError escapes the route's `except ValueError` (`api/apps/restful_apis/chat_api.py:1536`)
   and the global handler logs a traceback and answers 100. The session-message route validates the same field with
   `except (TypeError, ValueError)` (`:1484-1489`). Fix direction: validate as that route does, answer 102. Not fixed.
+- Fork defect candidate, rf-chat (2026-11-10, WP9 enumeration v2 surprise 8, verified in `/home/jo/rf/rf-chat` HEAD
+  f80c0b2): rf-chat reads RAGFlow refusals by HTTP status only, but the fork refuses with HTTP 200 and `code` 102
+  (`api/utils/api_utils.py:57-60,123-135`). `_rf_json` returns `resp.status_code` (`rf_chat/web/app.py:308-330`), so a
+  refused citation feedback is still cached as accepted (`:1298-1301`), and a refused `gold_cases` read is parsed as an
+  empty history instead of `history_status: "incomplete"` (`:1369-1373`). Fix direction: treat a non-zero `code` in the
+  JSON body as a failure in `_rf_json` callers. Not fixed.
