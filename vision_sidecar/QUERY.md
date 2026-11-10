@@ -3,7 +3,9 @@
 The fork's retrieval core (`Dealer.retrieval`, `retrieval_by_children`) in a long-lived worker
 (Gate Q1, `docs/develop/audits/go_query_seam_20261008/gate_q1_plan_v2*.md`). Go owns the route shell of
 `POST /api/v1/retrieval` (request decoding, validation, authorization, model resolution, the key mapping and the
-envelope) and the read gateway; the worker computes and writes nothing.
+envelope) and the read gateway; the worker computes and writes nothing. The probe worker (`PROBE.md`,
+`fork-probe.v1`) is this worker for the fork's coverage and evaluation jobs: `retrieve` frames with `legs` and four
+pure frames; query mode refuses both.
 
 ## Process
 

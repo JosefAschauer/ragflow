@@ -238,7 +238,12 @@ ADMIT_MODE = "admit"
 # Answer mode (w0_design_v3.md §2.1, canonical_answer.py) is long-lived the same way: it reads ANSWER_READS and
 # the mounted operator symbol maps, and connects to the lab database (allow_database) besides its endpoints.
 ANSWER_MODE = "answer"
-LONG_LIVED_MODES = (QUERY_MODE, VALIDATE_MODE, ADMIT_MODE, ANSWER_MODE)
+# Probe mode (vision_sidecar/PROBE.md, canonical_probe.py) is query mode for the fork's coverage and evaluation jobs:
+# query mode's reads plus the mounted operator symbol maps (as answer mode admits them), the same endpoints.
+PROBE_MODE = "probe"
+LONG_LIVED_MODES = (QUERY_MODE, VALIDATE_MODE, ADMIT_MODE, ANSWER_MODE, PROBE_MODE)
+# The modes that read the mounted operator symbol maps.
+SYMBOL_MAP_MODES = (ANSWER_MODE, PROBE_MODE)
 # The parse and index modes see the GPU when the container has one (the ingestor's CDI device), as production's
 # DEVICE=cuda executor does: Docling's layout model and the vision sparse encoder then run on CUDA. Every other mode
 # and a container without the device keep CUDA hidden.
@@ -291,7 +296,7 @@ def isolate(mode="canonical"):
         mounts[fields[4]] = fields[5].split(",")
     if any("ro" not in mounts.get(path, []) for path in ("/sidecar", "/lab-python", "/lab-assets", "/lab-hf")):
         raise BoundaryError("readonly_mounts_required")
-    symbol_env, symbol_reads = _symbol_map_reads(mountinfo, SYMBOL_MAPS) if mode == ANSWER_MODE else ({}, frozenset())
+    symbol_env, symbol_reads = _symbol_map_reads(mountinfo, SYMBOL_MAPS) if mode in SYMBOL_MAP_MODES else ({}, frozenset())
     # Resource limits apply from here on (imports and computation); input was
     # read under arm_input_deadline. Parent enforces container memory/PIDs and
     # cancellation; no success survives a deadline. There is no address-space
@@ -329,8 +334,8 @@ def isolate(mode="canonical"):
                       LITELLM_LOCAL_MODEL_COST_MAP="True", DB_TYPE="mysql",
                       OMP_NUM_THREADS="2", OPENBLAS_NUM_THREADS="2", MKL_NUM_THREADS="2",
                       TOKENIZERS_PARALLELISM="false")
-    # Answer mode only, with the maps mounted: set by subscript, so the fixed keywords above stay the isolation
-    # environment (harness/q1e_driver.py ISOLATION_ENV).
+    # Answer and probe mode only, with the maps mounted: set by subscript, so the fixed keywords above stay the
+    # isolation environment (harness/q1e_driver.py ISOLATION_ENV).
     for name, value in symbol_env.items():
         os.environ[name] = value
     sys.dont_write_bytecode = True
@@ -348,6 +353,8 @@ def isolate(mode="canonical"):
         _MODE_READS = QUERY_READS
     elif mode == ANSWER_MODE:
         _MODE_READS = ANSWER_READS | symbol_reads
+    elif mode == PROBE_MODE:
+        _MODE_READS = QUERY_READS | symbol_reads
     else:
         _MODE_READS = frozenset()
     _MODE = mode

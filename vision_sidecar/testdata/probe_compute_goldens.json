@@ -1,0 +1,1485 @@
+{
+ "ground": [
+  {
+   "answer": {
+    "branch": "text",
+    "rank": 1,
+    "term": "yin"
+   },
+   "chunks": [
+    {
+     "content_with_weight": "the yin-yang symbol"
+    }
+   ],
+   "name": "ASCII word boundary at a hyphen",
+   "terms": [
+    "yin"
+   ]
+  },
+  {
+   "answer": {
+    "branch": "",
+    "rank": 0,
+    "term": ""
+   },
+   "chunks": [
+    {
+     "content_with_weight": "a yinyang symbol"
+    }
+   ],
+   "name": "ASCII inside a word does not ground",
+   "terms": [
+    "yin"
+   ]
+  },
+  {
+   "answer": {
+    "branch": "",
+    "rank": 0,
+    "term": ""
+   },
+   "chunks": [
+    {
+     "content_with_weight": "éyin and more"
+    }
+   ],
+   "name": "Unicode \\w before an ASCII term",
+   "terms": [
+    "yin"
+   ]
+  },
+  {
+   "answer": {
+    "branch": "text",
+    "rank": 1,
+    "term": "STRASSE"
+   },
+   "chunks": [
+    {
+     "content_with_weight": "Straße"
+    }
+   ],
+   "name": "casefold of an ASCII term",
+   "terms": [
+    "STRASSE"
+   ]
+  },
+  {
+   "answer": {
+    "branch": "",
+    "rank": 0,
+    "term": ""
+   },
+   "chunks": [
+    {
+     "content_with_weight": "STRASSE"
+    }
+   ],
+   "name": "single non-ASCII character is exact (sharp s)",
+   "terms": [
+    "ß"
+   ]
+  },
+  {
+   "answer": {
+    "branch": "",
+    "rank": 0,
+    "term": ""
+   },
+   "chunks": [
+    {
+     "content_with_weight": "ω is small"
+    }
+   ],
+   "name": "single non-ASCII character is exact (omega)",
+   "terms": [
+    "Ω"
+   ]
+  },
+  {
+   "answer": {
+    "branch": "text",
+    "rank": 1,
+    "term": "Ω"
+   },
+   "chunks": [
+    {
+     "content_with_weight": "Ω is large"
+    }
+   ],
+   "name": "single non-ASCII character found",
+   "terms": [
+    "Ω"
+   ]
+  },
+  {
+   "answer": {
+    "branch": "text",
+    "rank": 1,
+    "term": "督脉"
+   },
+   "chunks": [
+    {
+     "content_with_weight": "x督脉y"
+    }
+   ],
+   "name": "multi-character non-ASCII by casefold substring",
+   "terms": [
+    "督脉"
+   ]
+  },
+  {
+   "answer": {
+    "branch": "text",
+    "rank": 1,
+    "term": "yin"
+   },
+   "chunks": [
+    {
+     "content": "yin here",
+     "content_ltks": "nothing",
+     "content_with_weight": ""
+    }
+   ],
+   "name": "content key precedence: empty first key skipped",
+   "terms": [
+    "yin"
+   ]
+  },
+  {
+   "answer": {
+    "branch": "",
+    "rank": 0,
+    "term": ""
+   },
+   "chunks": [
+    {
+     "content": "yin here",
+     "content_with_weight": "nothing"
+    }
+   ],
+   "name": "content key precedence: first non-empty key wins",
+   "terms": [
+    "yin"
+   ]
+  },
+  {
+   "answer": {
+    "branch": "vision+text",
+    "rank": 2,
+    "term": "yin"
+   },
+   "chunks": [
+    {
+     "content_with_weight": "none"
+    },
+    {
+     "content_with_weight": "yin",
+     "source_branch": "vision+text"
+    }
+   ],
+   "name": "second chunk, branch from source_branch",
+   "terms": [
+    "yang",
+    "yin"
+   ]
+  },
+  {
+   "answer": {
+    "branch": "vision",
+    "rank": 1,
+    "term": "yin"
+   },
+   "chunks": [
+    {
+     "content_with_weight": "yin",
+     "modality": "vision"
+    }
+   ],
+   "name": "branch from modality",
+   "terms": [
+    "yin"
+   ]
+  },
+  {
+   "answer": {
+    "branch": "text",
+    "rank": 1,
+    "term": "yin"
+   },
+   "chunks": [
+    {
+     "content_with_weight": "yin",
+     "modality": "text",
+     "source_branch": "  "
+    }
+   ],
+   "name": "branch default text",
+   "terms": [
+    "yin"
+   ]
+  },
+  {
+   "answer": {
+    "branch": "",
+    "rank": 0,
+    "term": ""
+   },
+   "chunks": [],
+   "name": "no chunks",
+   "terms": [
+    "yin"
+   ]
+  },
+  {
+   "answer": {
+    "branch": "text",
+    "rank": 1,
+    "term": "yin"
+   },
+   "chunks": [
+    {
+     "content": "yin",
+     "content_with_weight": 7
+    }
+   ],
+   "name": "non-string content skipped",
+   "terms": [
+    "yin"
+   ]
+  }
+ ],
+ "overflow": [
+  {
+   "error": "cannot convert float infinity to integer",
+   "page": "inf"
+  },
+  {
+   "error": "cannot convert float infinity to integer",
+   "page": "-inf"
+  }
+ ],
+ "plan": [
+  {
+   "answer": {
+    "probes": [
+     {
+      "concept": "governing_vessel",
+      "queries": [
+       "Governing Vessel",
+       "du mai",
+       "督脉"
+      ],
+      "terms": [
+       "Governing Vessel",
+       "du mai",
+       "督脉"
+      ]
+     },
+     {
+      "concept": "yin_yang",
+      "queries": [
+       "Yin Yang Symbol",
+       "Yin Yang",
+       "taiji",
+       "☯"
+      ],
+      "terms": [
+       "Yin Yang Symbol",
+       "Yin Yang",
+       "taiji",
+       "☯"
+      ]
+     }
+    ],
+    "vocabulary_gaps": {}
+   },
+   "file": "/sidecar/testdata/probe_maps/bundled/alpha.json",
+   "symbol_map": "alpha"
+  },
+  {
+   "answer": {
+    "probes": [
+     {
+      "concept": "kidney",
+      "queries": [
+       "renal organ",
+       "Kidney"
+      ],
+      "terms": [
+       "renal organ",
+       "Kidney"
+      ]
+     },
+     {
+      "concept": "operator_only",
+      "queries": [
+       "Operator Only",
+       "operator form",
+       "Ω"
+      ],
+      "terms": [
+       "Operator Only",
+       "operator form",
+       "Ω"
+      ]
+     },
+     {
+      "concept": "spirit",
+      "queries": [
+       "mind spirit",
+       "Spirit"
+      ],
+      "terms": [
+       "mind spirit",
+       "Spirit"
+      ]
+     }
+    ],
+    "vocabulary_gaps": {
+     "shen": [
+      "kidney",
+      "spirit"
+     ]
+    }
+   },
+   "file": "/sidecar/testdata/probe_maps/operator/shared.json",
+   "symbol_map": "shared"
+  },
+  {
+   "answer": {
+    "exception": "JSONDecodeError"
+   },
+   "file": "/sidecar/testdata/probe_maps/operator/broken.json",
+   "symbol_map": "broken"
+  },
+  {
+   "answer": {
+    "unknown": true
+   },
+   "file": null,
+   "symbol_map": "missing"
+  }
+ ],
+ "score": [
+  {
+   "answer": {
+    "doc_recall": 1.0,
+    "false_positives": [],
+    "gold": [
+     "neurobiology of acupuncture.pdf#81"
+    ],
+    "gold_granularity": {
+     "doc": 0,
+     "page": 1,
+     "region": 0
+    },
+    "gold_region_unjudgeable": 0,
+    "mrr": 1.0,
+    "page_recall": 1.0,
+    "precision": 1.0,
+    "question": "q",
+    "recall": 1.0,
+    "retrieved_without_pages": 0,
+    "top_docs": [
+     "neurobiology of acupuncture.pdf"
+    ]
+   },
+   "case": {
+    "gold_citations": [
+     {
+      "doc": "Neurobiology of Acupuncture.pdf",
+      "page": 81,
+      "region": null
+     }
+    ],
+    "negatives": [],
+    "question": "q"
+   },
+   "chunks": [
+    {
+     "doc_id": "id-Neur",
+     "docnm_kwd": "Neurobiology of Acupuncture.pdf",
+     "page_num": [
+      81,
+      82
+     ]
+    }
+   ],
+   "name": "span: page 81 of a chunk on 81-82"
+  },
+  {
+   "answer": {
+    "doc_recall": 1.0,
+    "false_positives": [],
+    "gold": [
+     "neurobiology of acupuncture.pdf#82"
+    ],
+    "gold_granularity": {
+     "doc": 0,
+     "page": 1,
+     "region": 0
+    },
+    "gold_region_unjudgeable": 0,
+    "mrr": 1.0,
+    "page_recall": 1.0,
+    "precision": 1.0,
+    "question": "q",
+    "recall": 1.0,
+    "retrieved_without_pages": 0,
+    "top_docs": [
+     "neurobiology of acupuncture.pdf"
+    ]
+   },
+   "case": {
+    "gold_citations": [
+     {
+      "doc": "Neurobiology of Acupuncture.pdf",
+      "page": 82,
+      "region": null
+     }
+    ],
+    "negatives": [],
+    "question": "q"
+   },
+   "chunks": [
+    {
+     "doc_id": "id-Neur",
+     "docnm_kwd": "Neurobiology of Acupuncture.pdf",
+     "page_num": [
+      81,
+      82
+     ]
+    }
+   ],
+   "name": "span: page 82 of a chunk on 81-82"
+  },
+  {
+   "answer": {
+    "doc_recall": 1.0,
+    "false_positives": [],
+    "gold": [
+     "neurobiology of acupuncture.pdf#90"
+    ],
+    "gold_granularity": {
+     "doc": 0,
+     "page": 1,
+     "region": 0
+    },
+    "gold_region_unjudgeable": 0,
+    "mrr": 0.0,
+    "page_recall": 0.0,
+    "precision": 0.0,
+    "question": "q",
+    "recall": 0.0,
+    "retrieved_without_pages": 0,
+    "top_docs": [
+     "neurobiology of acupuncture.pdf"
+    ]
+   },
+   "case": {
+    "gold_citations": [
+     {
+      "doc": "Neurobiology of Acupuncture.pdf",
+      "page": 90,
+      "region": null
+     }
+    ],
+    "negatives": [],
+    "question": "q"
+   },
+   "chunks": [
+    {
+     "doc_id": "id-Neur",
+     "docnm_kwd": "Neurobiology of Acupuncture.pdf",
+     "page_num": [
+      11
+     ]
+    }
+   ],
+   "name": "right book, wrong page"
+  },
+  {
+   "answer": {
+    "doc_recall": 1.0,
+    "false_positives": [],
+    "gold": [
+     "neurobiology of acupuncture.pdf#88",
+     "neurobiology of acupuncture.pdf#90",
+     "neurobiology of acupuncture.pdf#91"
+    ],
+    "gold_granularity": {
+     "doc": 0,
+     "page": 3,
+     "region": 0
+    },
+    "gold_region_unjudgeable": 0,
+    "mrr": 1.0,
+    "page_recall": 0.3333333333333333,
+    "precision": 1.0,
+    "question": "q",
+    "recall": 0.3333333333333333,
+    "retrieved_without_pages": 0,
+    "top_docs": [
+     "neurobiology of acupuncture.pdf"
+    ]
+   },
+   "case": {
+    "gold_citations": [
+     {
+      "doc": "Neurobiology of Acupuncture.pdf",
+      "page": 88,
+      "region": null
+     },
+     {
+      "doc": "Neurobiology of Acupuncture.pdf",
+      "page": 90,
+      "region": null
+     },
+     {
+      "doc": "Neurobiology of Acupuncture.pdf",
+      "page": 91,
+      "region": null
+     }
+    ],
+    "negatives": [],
+    "question": "q"
+   },
+   "chunks": [
+    {
+     "doc_id": "id-Neur",
+     "docnm_kwd": "Neurobiology of Acupuncture.pdf",
+     "page_num": [
+      90
+     ]
+    }
+   ],
+   "name": "several citations into one book"
+  },
+  {
+   "answer": {
+    "doc_recall": 1.0,
+    "false_positives": [],
+    "gold": [
+     "neurobiology of acupuncture.pdf"
+    ],
+    "gold_granularity": {
+     "doc": 1,
+     "page": 0,
+     "region": 0
+    },
+    "gold_region_unjudgeable": 0,
+    "mrr": 1.0,
+    "page_recall": 1.0,
+    "precision": 1.0,
+    "question": "q",
+    "recall": 1.0,
+    "retrieved_without_pages": 0,
+    "top_docs": [
+     "neurobiology of acupuncture.pdf"
+    ]
+   },
+   "case": {
+    "gold_citations": [
+     {
+      "doc": "Neurobiology of Acupuncture.pdf",
+      "page": null,
+      "region": null
+     }
+    ],
+    "negatives": [],
+    "question": "q"
+   },
+   "chunks": [
+    {
+     "doc_id": "id-Neur",
+     "docnm_kwd": "Neurobiology of Acupuncture.pdf",
+     "page_num": [
+      11
+     ]
+    }
+   ],
+   "name": "gold without a page"
+  },
+  {
+   "answer": {
+    "doc_recall": 1.0,
+    "false_positives": [],
+    "gold": [
+     "neurobiology of acupuncture.pdf#90"
+    ],
+    "gold_granularity": {
+     "doc": 0,
+     "page": 1,
+     "region": 0
+    },
+    "gold_region_unjudgeable": 0,
+    "mrr": 0.0,
+    "page_recall": 0.0,
+    "precision": 0.0,
+    "question": "q",
+    "recall": 0.0,
+    "retrieved_without_pages": 1,
+    "top_docs": [
+     "neurobiology of acupuncture.pdf"
+    ]
+   },
+   "case": {
+    "gold_citations": [
+     {
+      "doc": "Neurobiology of Acupuncture.pdf",
+      "page": 90,
+      "region": null
+     }
+    ],
+    "negatives": [],
+    "question": "q"
+   },
+   "chunks": [
+    {
+     "doc_id": "id-Neur",
+     "docnm_kwd": "Neurobiology of Acupuncture.pdf"
+    }
+   ],
+   "name": "chunk without pages is reported"
+  },
+  {
+   "answer": {
+    "doc_recall": 1.0,
+    "false_positives": [],
+    "gold": [
+     "neurobiology of acupuncture.pdf#90"
+    ],
+    "gold_granularity": {
+     "doc": 0,
+     "page": 1,
+     "region": 0
+    },
+    "gold_region_unjudgeable": 0,
+    "mrr": 0.3333333333333333,
+    "page_recall": 1.0,
+    "precision": 0.3333333333333333,
+    "question": "q",
+    "recall": 1.0,
+    "retrieved_without_pages": 0,
+    "top_docs": [
+     "other.pdf",
+     "neurobiology of acupuncture.pdf",
+     "neurobiology of acupuncture.pdf"
+    ]
+   },
+   "case": {
+    "gold_citations": [
+     {
+      "doc": "Neurobiology of Acupuncture.pdf",
+      "page": 90,
+      "region": null
+     }
+    ],
+    "negatives": [],
+    "question": "q"
+   },
+   "chunks": [
+    {
+     "doc_id": "id-othe",
+     "docnm_kwd": "other.pdf",
+     "page_num": [
+      1
+     ]
+    },
+    {
+     "doc_id": "id-Neur",
+     "docnm_kwd": "Neurobiology of Acupuncture.pdf",
+     "page_num": [
+      11
+     ]
+    },
+    {
+     "doc_id": "id-Neur",
+     "docnm_kwd": "Neurobiology of Acupuncture.pdf",
+     "page_num": [
+      90
+     ]
+    }
+   ],
+   "name": "mrr at the first page-level hit"
+  },
+  {
+   "answer": {
+    "doc_recall": 1.0,
+    "false_positives": [],
+    "gold": [
+     "neurobiology of acupuncture.pdf@img-7"
+    ],
+    "gold_granularity": {
+     "doc": 0,
+     "page": 0,
+     "region": 1
+    },
+    "gold_region_unjudgeable": 0,
+    "mrr": 1.0,
+    "page_recall": 1.0,
+    "precision": 1.0,
+    "question": "q",
+    "recall": 1.0,
+    "retrieved_without_pages": 0,
+    "top_docs": [
+     "neurobiology of acupuncture.pdf"
+    ]
+   },
+   "case": {
+    "gold_citations": [
+     {
+      "doc": "Neurobiology of Acupuncture.pdf",
+      "page": 90,
+      "region": "img-7"
+     }
+    ],
+    "negatives": [],
+    "question": "q"
+   },
+   "chunks": [
+    {
+     "doc_id": "id-Neur",
+     "docnm_kwd": "Neurobiology of Acupuncture.pdf",
+     "image_id": "IMG-7",
+     "page_num": [
+      90
+     ]
+    }
+   ],
+   "name": "crop scored on the crop"
+  },
+  {
+   "answer": {
+    "doc_recall": 1.0,
+    "false_positives": [],
+    "gold": [
+     "neurobiology of acupuncture.pdf@img-7"
+    ],
+    "gold_granularity": {
+     "doc": 0,
+     "page": 0,
+     "region": 1
+    },
+    "gold_region_unjudgeable": 1,
+    "mrr": 0.0,
+    "page_recall": 1.0,
+    "precision": 0.0,
+    "question": "q",
+    "recall": 0.0,
+    "retrieved_without_pages": 0,
+    "top_docs": [
+     "neurobiology of acupuncture.pdf"
+    ]
+   },
+   "case": {
+    "gold_citations": [
+     {
+      "doc": "Neurobiology of Acupuncture.pdf",
+      "page": 90,
+      "region": "img-7"
+     }
+    ],
+    "negatives": [],
+    "question": "q"
+   },
+   "chunks": [
+    {
+     "doc_id": "id-Neur",
+     "docnm_kwd": "Neurobiology of Acupuncture.pdf",
+     "image_id": "",
+     "page_num": [
+      90
+     ]
+    }
+   ],
+   "name": "crop: text on the same page"
+  },
+  {
+   "answer": {
+    "doc_recall": 1.0,
+    "false_positives": [],
+    "gold": [
+     "neurobiology of acupuncture.pdf#90"
+    ],
+    "gold_granularity": {
+     "doc": 0,
+     "page": 1,
+     "region": 0
+    },
+    "gold_region_unjudgeable": 0,
+    "mrr": 1.0,
+    "page_recall": 1.0,
+    "precision": 1.0,
+    "question": "q",
+    "recall": 1.0,
+    "retrieved_without_pages": 0,
+    "top_docs": [
+     "neurobiology of acupuncture.pdf"
+    ]
+   },
+   "case": {
+    "gold_citations": [
+     {
+      "doc": "Neurobiology of Acupuncture.pdf",
+      "page": 90,
+      "region": null
+     }
+    ],
+    "negatives": [],
+    "question": "q"
+   },
+   "chunks": [
+    {
+     "doc_id": "id-Neur",
+     "docnm_kwd": "Neurobiology of Acupuncture.pdf",
+     "image_id": "img-7",
+     "page_num": [
+      90
+     ]
+    }
+   ],
+   "name": "text citation not held to a region"
+  },
+  {
+   "answer": {
+    "doc_recall": 1.0,
+    "false_positives": [],
+    "gold": [
+     "neurobiology of acupuncture.pdf@img-7"
+    ],
+    "gold_granularity": {
+     "doc": 0,
+     "page": 0,
+     "region": 1
+    },
+    "gold_region_unjudgeable": 0,
+    "mrr": 1.0,
+    "page_recall": 1.0,
+    "precision": 1.0,
+    "question": "q",
+    "recall": 1.0,
+    "retrieved_without_pages": 1,
+    "top_docs": [
+     "neurobiology of acupuncture.pdf"
+    ]
+   },
+   "case": {
+    "gold_citations": [
+     {
+      "doc": "Neurobiology of Acupuncture.pdf",
+      "page": 90,
+      "region": "img-7"
+     }
+    ],
+    "negatives": [],
+    "question": "q"
+   },
+   "chunks": [
+    {
+     "doc_id": "id-Neur",
+     "docnm_kwd": "Neurobiology of Acupuncture.pdf",
+     "image_id": "img-7",
+     "page_num": []
+    }
+   ],
+   "name": "ladder: crop without pages"
+  },
+  {
+   "answer": {
+    "doc_recall": 0.6666666666666666,
+    "false_positives": [],
+    "gold": [
+     "neurobiology of acupuncture.pdf#1",
+     "neurobiology of acupuncture.pdf#2",
+     "other.pdf#5"
+    ],
+    "gold_granularity": {
+     "doc": 0,
+     "page": 3,
+     "region": 0
+    },
+    "gold_region_unjudgeable": 0,
+    "mrr": 1.0,
+    "page_recall": 0.6666666666666666,
+    "precision": 1.0,
+    "question": "q",
+    "recall": 0.6666666666666666,
+    "retrieved_without_pages": 0,
+    "top_docs": [
+     "neurobiology of acupuncture.pdf"
+    ]
+   },
+   "case": {
+    "gold_citations": [
+     {
+      "doc": "Neurobiology of Acupuncture.pdf",
+      "page": 1,
+      "region": null
+     },
+     {
+      "doc": "Neurobiology of Acupuncture.pdf",
+      "page": 2,
+      "region": null
+     },
+     {
+      "doc": "other.pdf",
+      "page": 5,
+      "region": null
+     }
+    ],
+    "negatives": [],
+    "question": "q"
+   },
+   "chunks": [
+    {
+     "doc_id": "id-Neur",
+     "docnm_kwd": "Neurobiology of Acupuncture.pdf",
+     "page_num": [
+      1,
+      2
+     ]
+    }
+   ],
+   "name": "tiers divide by the same count"
+  },
+  {
+   "answer": {
+    "doc_recall": 1.0,
+    "false_positives": [],
+    "gold": [
+     "chopin.pdf#90"
+    ],
+    "gold_granularity": {
+     "doc": 0,
+     "page": 1,
+     "region": 0
+    },
+    "gold_region_unjudgeable": 0,
+    "mrr": 1.0,
+    "page_recall": 1.0,
+    "precision": 1.0,
+    "question": "q",
+    "recall": 1.0,
+    "retrieved_without_pages": 0,
+    "top_docs": [
+     "chopin.pdf"
+    ]
+   },
+   "case": {
+    "gold_citations": [
+     {
+      "doc": "Chopin.pdf",
+      "page": 90,
+      "region": null
+     },
+     {
+      "doc": "chopin.pdf",
+      "page": 90,
+      "region": null
+     }
+    ],
+    "negatives": [],
+    "question": "q"
+   },
+   "chunks": [
+    {
+     "doc_id": "id-chop",
+     "docnm_kwd": "chopin.pdf",
+     "page_num": [
+      90
+     ]
+    }
+   ],
+   "name": "normalised-equal gold counted once"
+  },
+  {
+   "answer": {
+    "doc_recall": 1.0,
+    "false_positives": [],
+    "gold": [
+     "neurobiology of acupuncture.pdf#151"
+    ],
+    "gold_granularity": {
+     "doc": 0,
+     "page": 1,
+     "region": 0
+    },
+    "gold_region_unjudgeable": 0,
+    "mrr": 1.0,
+    "page_recall": 1.0,
+    "precision": 1.0,
+    "question": "q",
+    "recall": 1.0,
+    "retrieved_without_pages": 0,
+    "top_docs": [
+     "neurobiology of acupuncture.pdf"
+    ]
+   },
+   "case": {
+    "gold_citations": [
+     {
+      "doc": "Neurobiology of Acupuncture.pdf",
+      "page": 151,
+      "region": null
+     }
+    ],
+    "negatives": [],
+    "question": "q"
+   },
+   "chunks": [
+    {
+     "doc_id": "id-Neur",
+     "docnm_kwd": "Neurobiology of Acupuncture.pdf",
+     "page_num_int": [
+      151,
+      152,
+      152
+     ]
+    }
+   ],
+   "name": "pages from page_num_int"
+  },
+  {
+   "answer": {
+    "doc_recall": 1.0,
+    "false_positives": [],
+    "gold": [
+     "neurobiology of acupuncture.pdf#90"
+    ],
+    "gold_granularity": {
+     "doc": 0,
+     "page": 1,
+     "region": 0
+    },
+    "gold_region_unjudgeable": 0,
+    "mrr": 1.0,
+    "page_recall": 1.0,
+    "precision": 1.0,
+    "question": "q",
+    "recall": 1.0,
+    "retrieved_without_pages": 0,
+    "top_docs": [
+     "neurobiology of acupuncture.pdf"
+    ]
+   },
+   "case": {
+    "gold_citations": [
+     {
+      "doc": "Neurobiology of Acupuncture.pdf",
+      "page": 90,
+      "region": null
+     }
+    ],
+    "negatives": [],
+    "question": "q"
+   },
+   "chunks": [
+    {
+     "doc_id": "id-Neur",
+     "docnm_kwd": "Neurobiology of Acupuncture.pdf",
+     "positions": [
+      [
+       90,
+       34,
+       359,
+       189,
+       274
+      ]
+     ]
+    }
+   ],
+   "name": "pages from positions"
+  },
+  {
+   "answer": {
+    "doc_recall": 1.0,
+    "false_positives": [],
+    "gold": [
+     "neurobiology of acupuncture.pdf#12"
+    ],
+    "gold_granularity": {
+     "doc": 0,
+     "page": 1,
+     "region": 0
+    },
+    "gold_region_unjudgeable": 0,
+    "mrr": 1.0,
+    "page_recall": 1.0,
+    "precision": 0.5,
+    "question": "q",
+    "recall": 1.0,
+    "retrieved_without_pages": 0,
+    "top_docs": [
+     "neurobiology of acupuncture.pdf",
+     "neurobiology of acupuncture.pdf"
+    ]
+   },
+   "case": {
+    "gold_citations": [
+     {
+      "doc": "Neurobiology of Acupuncture.pdf",
+      "page": 12,
+      "region": null
+     }
+    ],
+    "negatives": [],
+    "question": "q"
+   },
+   "chunks": [
+    {
+     "doc_id": "id-Neur",
+     "docnm_kwd": "Neurobiology of Acupuncture.pdf",
+     "page_num": 12
+    },
+    {
+     "doc_id": "id-Neur",
+     "docnm_kwd": "Neurobiology of Acupuncture.pdf",
+     "page_num": "12"
+    }
+   ],
+   "name": "scalar page and string page"
+  },
+  {
+   "answer": {
+    "doc_recall": 1.0,
+    "false_positives": [],
+    "gold": [
+     "neurobiology of acupuncture.pdf@img-7"
+    ],
+    "gold_granularity": {
+     "doc": 0,
+     "page": 0,
+     "region": 1
+    },
+    "gold_region_unjudgeable": 0,
+    "mrr": 1.0,
+    "page_recall": 1.0,
+    "precision": 1.0,
+    "question": "q",
+    "recall": 1.0,
+    "retrieved_without_pages": 0,
+    "top_docs": [
+     "neurobiology of acupuncture.pdf"
+    ]
+   },
+   "case": {
+    "gold_citations": [
+     {
+      "doc": "Neurobiology of Acupuncture.pdf",
+      "page": 90,
+      "region": "img-7"
+     }
+    ],
+    "negatives": [],
+    "question": "q"
+   },
+   "chunks": [
+    {
+     "doc_id": "id-Neur",
+     "docnm_kwd": "Neurobiology of Acupuncture.pdf",
+     "img_id": "img-7",
+     "page_num": [
+      90
+     ]
+    }
+   ],
+   "name": "crop from img_id"
+  },
+  {
+   "answer": {
+    "doc_recall": 1.0,
+    "false_positives": [
+     "neurobiology of acupuncture.pdf"
+    ],
+    "gold": [
+     "neurobiology of acupuncture.pdf#1"
+    ],
+    "gold_granularity": {
+     "doc": 0,
+     "page": 1,
+     "region": 0
+    },
+    "gold_region_unjudgeable": 0,
+    "mrr": 0.0,
+    "page_recall": 0.0,
+    "precision": 0.0,
+    "question": "q",
+    "recall": 0.0,
+    "retrieved_without_pages": 1,
+    "top_docs": [
+     "neurobiology of acupuncture.pdf",
+     "neurobiology of acupuncture.pdf"
+    ]
+   },
+   "case": {
+    "gold_citations": [
+     {
+      "doc": "Neurobiology of Acupuncture.pdf",
+      "page": 1,
+      "region": null
+     }
+    ],
+    "negatives": [
+     {
+      "doc": "Neurobiology of Acupuncture.pdf",
+      "page": 5,
+      "region": null
+     }
+    ],
+    "question": "q"
+   },
+   "chunks": [
+    {
+     "doc_id": "id-Neur",
+     "docnm_kwd": "Neurobiology of Acupuncture.pdf",
+     "page_num": []
+    },
+    {
+     "doc_id": "id-Neur",
+     "docnm_kwd": "Neurobiology of Acupuncture.pdf",
+     "page_num": [
+      5
+     ]
+    }
+   ],
+   "name": "negative false positive only where judged"
+  },
+  {
+   "answer": {
+    "doc_recall": 1.0,
+    "false_positives": [],
+    "gold": [
+     "neurobiology of acupuncture_ in - zeng.pdf"
+    ],
+    "gold_granularity": {
+     "doc": 1,
+     "page": 0,
+     "region": 0
+    },
+    "gold_region_unjudgeable": 0,
+    "mrr": 1.0,
+    "page_recall": 1.0,
+    "precision": 1.0,
+    "question": "q",
+    "recall": 1.0,
+    "retrieved_without_pages": 0,
+    "top_docs": [
+     "neurobiology of acupuncture.pdf"
+    ]
+   },
+   "case": {
+    "gold_citations": [
+     {
+      "doc": "neurobiology of acupuncture_ in - zeng.pdf",
+      "page": null,
+      "region": null
+     }
+    ],
+    "negatives": [],
+    "question": "q"
+   },
+   "chunks": [
+    {
+     "document_id": "D1",
+     "document_name": "Neurobiology of Acupuncture.pdf",
+     "page": 3
+    }
+   ],
+   "name": "document identity by title prefix and id"
+  },
+  {
+   "answer": {
+    "doc_recall": null,
+    "false_positives": [],
+    "gold": [],
+    "gold_granularity": {
+     "doc": 0,
+     "page": 0,
+     "region": 0
+    },
+    "gold_region_unjudgeable": 0,
+    "mrr": null,
+    "page_recall": null,
+    "precision": null,
+    "question": "q",
+    "recall": null,
+    "retrieved_without_pages": 0,
+    "top_docs": [
+     "neurobiology of acupuncture.pdf"
+    ]
+   },
+   "case": {
+    "gold_citations": [],
+    "negatives": [],
+    "question": "q"
+   },
+   "chunks": [
+    {
+     "doc_id": "id-Neur",
+     "docnm_kwd": "Neurobiology of Acupuncture.pdf",
+     "page_num": [
+      1
+     ]
+    }
+   ],
+   "name": "no positives"
+  },
+  {
+   "answer": {
+    "doc_recall": 0.0,
+    "false_positives": [],
+    "gold": [
+     "neurobiology of acupuncture.pdf#1"
+    ],
+    "gold_granularity": {
+     "doc": 0,
+     "page": 1,
+     "region": 0
+    },
+    "gold_region_unjudgeable": 0,
+    "mrr": 0.0,
+    "page_recall": 0.0,
+    "precision": null,
+    "question": "q",
+    "recall": 0.0,
+    "retrieved_without_pages": 0,
+    "top_docs": []
+   },
+   "case": {
+    "gold_citations": [
+     {
+      "doc": "Neurobiology of Acupuncture.pdf",
+      "page": 1,
+      "region": null
+     }
+    ],
+    "negatives": [],
+    "question": "q"
+   },
+   "chunks": [],
+   "name": "no chunks"
+  },
+  {
+   "answer": {
+    "doc_recall": 1.0,
+    "false_positives": [],
+    "gold": [
+     "neurobiology of acupuncture.pdf"
+    ],
+    "gold_granularity": {
+     "doc": 1,
+     "page": 0,
+     "region": 0
+    },
+    "gold_region_unjudgeable": 0,
+    "mrr": 1.0,
+    "page_recall": 1.0,
+    "precision": 1.0,
+    "question": "q",
+    "recall": 1.0,
+    "retrieved_without_pages": 0,
+    "top_docs": [
+     "neurobiology of acupuncture.pdf"
+    ]
+   },
+   "case": {
+    "gold_citations": [
+     {
+      "doc": "Neurobiology of Acupuncture.pdf",
+      "page": null,
+      "region": null
+     }
+    ],
+    "negatives": [],
+    "question": "q"
+   },
+   "chunks": [
+    {
+     "doc_id": "id-Neur",
+     "docnm_kwd": "Neurobiology of Acupuncture.pdf",
+     "page_num": [
+      11
+     ]
+    }
+   ],
+   "name": "W15c NaN page sent as null"
+  },
+  {
+   "answer": {
+    "doc_recall": 1.0,
+    "false_positives": [],
+    "gold": [
+     "inf@nan"
+    ],
+    "gold_granularity": {
+     "doc": 0,
+     "page": 0,
+     "region": 1
+    },
+    "gold_region_unjudgeable": 0,
+    "mrr": 1.0,
+    "page_recall": 1.0,
+    "precision": 1.0,
+    "question": "q",
+    "recall": 1.0,
+    "retrieved_without_pages": 0,
+    "top_docs": [
+     "inf"
+    ]
+   },
+   "case": {
+    "gold_citations": [
+     {
+      "doc": "inf",
+      "page": 3,
+      "region": "nan"
+     }
+    ],
+    "negatives": [],
+    "question": "q"
+   },
+   "chunks": [
+    {
+     "doc_id": "id-inf",
+     "docnm_kwd": "inf",
+     "image_id": "NaN",
+     "page_num": [
+      3
+     ]
+    }
+   ],
+   "name": "W15d Infinity doc and NaN region sent as text"
+  }
+ ],
+ "symbol_maps": {
+  "available": [
+   "alpha",
+   "broken",
+   "shared"
+  ],
+  "known_domains": [
+   "alpha",
+   "shared"
+  ],
+  "maps": [
+   {
+    "name": "/sidecar/testdata/probe_maps/bundled/alpha.json",
+    "sha256": "8638197f61520ac190cbfafa2a80965310fe64edfb87d61f723acc58f4fe4938"
+   },
+   {
+    "name": "/sidecar/testdata/probe_maps/bundled/shared.json",
+    "sha256": "e8d25ad2bbc04ec35faf11a88a7094e55eb35ca61c77a5471f5f528997abd4af"
+   },
+   {
+    "name": "/sidecar/testdata/probe_maps/operator/broken.json",
+    "sha256": "e2918aa12195910f5089637eaeb5cf9476e67e16471d2936498507f661fe621c"
+   },
+   {
+    "name": "/sidecar/testdata/probe_maps/operator/shared.json",
+    "sha256": "ec8be40c763ce34417dcbaeb437cef52940dc96cbebc2a2d1495ffbbc6aa0324"
+   }
+  ]
+ }
+}

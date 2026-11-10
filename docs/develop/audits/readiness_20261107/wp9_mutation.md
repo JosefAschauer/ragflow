@@ -89,3 +89,65 @@ str vs list.
 | M2-11 | nested NaN in lists | list items compared as top-level | KILLED |
 
 U2 totals: 10 mutants, 10 killed.
+
+## U3 probe worker (`vision_sidecar`)
+
+Python mutants: one edit to a scratch copy of the worktree's `vision_sidecar/`; host cells run
+`/home/jo/.venv/bin/python -B -m pytest -q vs/test_canonical_probe.py` on the copy, lab cells run the named test
+class in an ephemeral `ragflow-go-lab-app:local` container (`--network none`, read-only, the copy at `/sidecar`, the
+lab `/lab-python`, `/lab-assets`, `/lab-hf` and the operator maps at `/config/symbol_maps:ro`; the running lab
+containers are not touched). Import check (recorded for §3.2's decision): under `load_query_modules`,
+`rag.utils.corpus_coverage`, `rag.utils.symbol_lexicon`, `api.db.services.vision_pipeline` and `rag.app.tag` import;
+`api.apps.restful_apis.evaluation_api` and `coverage_api` fail (`KeyError: 'hosts'`, app construction), so the
+scorer and the map-name resolution are the digest-pinned copy `fork_eval_copy.py`.
+
+Input shapes × paths (one pin per cell):
+
+| Shape | Path | Pin |
+|---|---|---|
+| `legs` null/false, null/true, sorted list/false, one/true | `read_probe_request` admits, rest = query frame | `LegsTests.test_valid_legs` |
+| `retrieve` without `legs` | `boundary legs` (W3) | `LegsTests.test_w3_*`, `ProbeWorkerTests.test_e_*` |
+| `symbol_domains` `[]`, unsorted, duplicate, non-str item, `None` item, a string, a dict, `0`, `false` | `boundary legs` (W6) | `LegsTests.test_w6_*`, `ProbeWorkerTests.test_e_*` |
+| `retrieval_by_children` `0`, `1`, `"false"`, `"true"`, `null`, `0.0`; `legs` extra key, missing key, list, null, string | `boundary legs` (W6b) | `LegsTests.test_w6b_*` |
+| bad legs and a bad question / an extra top-level key | legs first, then query mode's codes | `LegsTests.test_legs_are_read_before_the_query_frame` |
+| query `read_request` with `legs` | `envelope_fields` (W2) | `QueryModeUnchangedTests.test_w2_*` |
+| query `Worker.handle` with each pure frame type | `frame_type` (W9) | `QueryModeUnchangedTests.test_w9_*` |
+| probe `handle` with `embedding_check` | `frame_type` | `QueryModeUnchangedTests.test_probe_mode_serves_no_embedding_check` |
+| pure frames with wrong shapes | `ground_chunks`, `ground_terms`, `score_case`, `score_chunks`, `symbol_map`, `envelope_fields`; unknown map → `{"unknown": true}` | `PureFrameShapeTests` |
+| coverage / evaluation(None) / evaluation({tcm}) × text, vision, parent/child world | chunks and store reads equal the fork's `_retrieve` (W4, W5) | `ProbeWorkerTests.test_b_*` |
+| `ground` 15 cells (ASCII boundary at `-`, inside a word, Unicode `\w` before an ASCII term, casefold `Straße`/`STRASSE`, `ß` and `Ω`/`ω` exact, multi-char non-ASCII, content key precedence both ways, rank 2, branch from `source_branch`/`modality`/default, no chunks, non-str content) | `ground_rank` (W10) | `ComputeGoldenTests.test_w10_ground` |
+| `score` 23 cells (the vendored page-scoring tests as chunk lists, title-prefix identity, no positives, no chunks, W15c NaN page → null, W15d `inf`/`nan` doc/region) | `_score_retrieval(_chunk_docs)` (W11, W15c, W15d) | `ComputeGoldenTests.test_w11_w15_score` |
+| ±Infinity page | `OverflowError` text the job records (W15b, consumed by U4) | `ComputeGoldenTests.test_w15b_*` |
+| fixture maps: `alpha` (bundled), `shared` in both dirs, `broken` (unparsable), `missing` | later dir's file, gaps, exception, unknown (W12); `broken` in `available`, not in `known_domains` (W13) | `ComputeGoldenTests.test_w12_w13_*` |
+| `_symbol_map_dirs` with env unset / one dir / two dirs | equals the vendored function | `ComputeGoldenTests.test_symbol_map_dirs_*` |
+| the copy | digest of each vendored function and statement equality | `CopyDriftTests` |
+| `isolate("probe")` with the maps mounted | env, reads = maps + rerank key, maps readable, password denied | `IsolationTests` |
+| generators | print the committed goldens | `*.test_*generator*` |
+
+| Mutant | Pin cell | Edit | Result |
+|---|---|---|---|
+| P1 | W2 | query `read_request` drops `legs` before its key check | KILLED: `test_w2_query_mode_refuses_a_frame_with_legs` |
+| P2 | W3 | missing `legs` defaulted to `{null, false}` | KILLED: `test_w3_retrieve_without_legs` |
+| P7 | W6 | empty domain list admitted | KILLED: `test_legs_are_read_before_the_query_frame` (and the `[]` subtest) |
+| P8 | W6 | order not checked (only duplicates) | KILLED: `test_w6_*` subtest `['tcm', 'music']` |
+| P9 | W6 | item type not checked | KILLED: `test_w6_*` subtests `['tcm', 1]`, `[None]` |
+| P10 | W6b | `bool(...)` truthiness instead of a JSON bool | KILLED: `test_w6b_*` subtests `0`, `1`, `'false'`, `'true'`, `None`, `0.0` |
+| P11 | W6b | extra `legs` key ignored | KILLED: `test_w6b_*` subtest with `extra` |
+| P12 | W9 | query mode admits `ground` | KILLED: `test_w9_*` subtest `ground` |
+| P19 | unknown map | unknown map answered as an empty plan | KILLED: `PureFrameShapeTests.test_refusals` |
+| P3 | W4 | `retrieval_by_children` always applied | KILLED: `test_b_*` on the three parent/child cases |
+| P4 | W4 | expansion and alias leg applied on `null` (as `{tcm}`) | KILLED: `test_b_*` on the six `null` cases |
+| P5 | W5 | question not expanded (domains still passed) | KILLED: `test_b_*` on the three `{tcm}` cases |
+| P6 | W5 alias leg | `symbol_domains` not passed to Dealer (question still expanded) | first run SURVIVED against the retrieve golden: `symbol_domains` is read only by `_augment_symbol_aliases` (search.py:1694, :1772), whose match-text terms reach the Qdrant engine only through `_point_to_hit`'s highlight (qdrant_conn.py:1011; the jobs send `highlight false`) and the text-only/no-embedding branches the route never takes; a sweep of all 7,667 concept forms of the mounted maps found the alias terms inside the expanded question for all but 6 (`qingpi` forms), and a golden case on one of those still did not differ (the dense branch ignores the terms). Not observable through the fake gateway, so pinned at the argument: `RetrieveLegsPlumbingTests` (stub retriever records the call). Rerun KILLED: `test_w5_domains_expand_and_reach_the_alias_leg` |
+| P20 | W4/W5 plumbing | `Worker.retrieve` drops `symbol_domains=` | KILLED: `RetrieveLegsPlumbingTests` (both) |
+| P21 | W4 | `Worker.retrieve` ignores `by_children` | KILLED: `RetrieveLegsPlumbingTests` (both) |
+| P13 | W10 | `ground` casefolds the terms before `ground_rank` | KILLED: `test_w10_ground` (casefold and omega cells) |
+| P14 | W11 | scoring on the document only (pages and regions dropped) | KILLED: `test_w11_w15_score` (span and page cells) |
+| P15 | W12 | `_available_symbol_maps` keeps the first dir's file | KILLED: `test_w12_w13_*` (`shared`) |
+| P16 | W13 | `known_domains` from the file stems | KILLED: `test_w12_w13_*` |
+| P18 | isolation | probe mode reads without the maps | KILLED: `IsolationTests.test_probe_mode_with_the_maps_mounted` |
+
+Ready frame of the probe worker in the lab image (stub models, test world): import 24.1 s, RSS 1,494 MiB.
+
+U3 totals: 21 mutants run, 21 killed (P6 after its pin moved to the call boundary, recorded above).
+

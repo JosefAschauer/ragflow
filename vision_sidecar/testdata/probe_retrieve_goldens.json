@@ -1,0 +1,2074 @@
+{
+ "cases": [
+  {
+   "chunks": [
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "chunk_id": "c1",
+     "content_ltks": "cold herb decoction is boiled twice.",
+     "content_with_weight": "Cold herb decoction is boiled twice.",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_id": "d0c00001d0c00001d0c00001d0c00001",
+     "doc_type_kwd": "",
+     "docnm_kwd": "doc-c00001.pdf",
+     "image_id": "",
+     "important_kwd": [],
+     "kb_id": "c0ffee01c0ffee01c0ffee01c0ffee01",
+     "modality": "text",
+     "mom_id": "",
+     "positions": [
+      [
+       1,
+       10,
+       200,
+       10,
+       60
+      ]
+     ],
+     "similarity": 0.9,
+     "source_branch": "text",
+     "source_chunk_ids_kwd": [],
+     "term_similarity": 0.9,
+     "vector_similarity": 0.9,
+     "vision_scope": ""
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "chunk_id": "c2",
+     "content_ltks": "the decoction of cold herbs clears heat.",
+     "content_with_weight": "The decoction of cold herbs clears heat.",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_id": "d0c00001d0c00001d0c00001d0c00001",
+     "doc_type_kwd": "",
+     "docnm_kwd": "doc-c00001.pdf",
+     "image_id": "",
+     "important_kwd": [],
+     "kb_id": "c0ffee01c0ffee01c0ffee01c0ffee01",
+     "modality": "text",
+     "mom_id": "",
+     "positions": [
+      [
+       2,
+       10,
+       200,
+       10,
+       60
+      ]
+     ],
+     "similarity": 0.85,
+     "source_branch": "text",
+     "source_chunk_ids_kwd": [],
+     "term_similarity": 0.85,
+     "vector_similarity": 0.85,
+     "vision_scope": ""
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "chunk_id": "c3",
+     "content_ltks": "warm herbs are used for cold patterns.",
+     "content_with_weight": "Warm herbs are used for cold patterns.",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_id": "d0c00002d0c00002d0c00002d0c00002",
+     "doc_type_kwd": "",
+     "docnm_kwd": "doc-c00002.pdf",
+     "image_id": "",
+     "important_kwd": [],
+     "kb_id": "c0ffee01c0ffee01c0ffee01c0ffee01",
+     "modality": "text",
+     "mom_id": "",
+     "positions": [
+      [
+       3,
+       10,
+       200,
+       10,
+       60
+      ]
+     ],
+     "similarity": 0.8,
+     "source_branch": "text",
+     "source_chunk_ids_kwd": [],
+     "term_similarity": 0.8,
+     "vector_similarity": 0.8,
+     "vision_scope": ""
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "chunk_id": "ccomp",
+     "content_ltks": "compiled knowledge about cold herb decoction.",
+     "content_with_weight": "Compiled knowledge about cold herb decoction.",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_id": "d0c00002d0c00002d0c00002d0c00002",
+     "doc_type_kwd": "",
+     "docnm_kwd": "doc-c00002.pdf",
+     "image_id": "",
+     "important_kwd": [],
+     "kb_id": "c0ffee01c0ffee01c0ffee01c0ffee01",
+     "modality": "text",
+     "mom_id": "",
+     "positions": [
+      [
+       6,
+       10,
+       200,
+       10,
+       60
+      ]
+     ],
+     "similarity": 0.7,
+     "source_branch": "text",
+     "source_chunk_ids_kwd": [],
+     "term_similarity": 0.7,
+     "vector_similarity": 0.7,
+     "vision_scope": ""
+    }
+   ],
+   "legs": {
+    "retrieval_by_children": false,
+    "symbol_domains": null
+   },
+   "name": "W4 coverage, text",
+   "request_id": "cov-text",
+   "store_reads": [
+    {
+     "body_sha256": "c887e5d8d9c885a416299a6a7a4432922096ae1a8486054cf755bf6e277e1280",
+     "collection": "ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+     "kind": "query"
+    }
+   ]
+  },
+  {
+   "chunks": [
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "chunk_id": "c1",
+     "content_ltks": "cold herb decoction is boiled twice.",
+     "content_with_weight": "Cold herb decoction is boiled twice.",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_id": "d0c00001d0c00001d0c00001d0c00001",
+     "doc_type_kwd": "",
+     "docnm_kwd": "doc-c00001.pdf",
+     "image_id": "",
+     "important_kwd": [],
+     "kb_id": "c0ffee01c0ffee01c0ffee01c0ffee01",
+     "modality": "text",
+     "mom_id": "",
+     "positions": [
+      [
+       1,
+       10,
+       200,
+       10,
+       60
+      ]
+     ],
+     "similarity": 0.9,
+     "source_branch": "text",
+     "source_chunk_ids_kwd": [],
+     "term_similarity": 0.9,
+     "vector_similarity": 0.9,
+     "vision_scope": ""
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "chunk_id": "c2",
+     "content_ltks": "the decoction of cold herbs clears heat.",
+     "content_with_weight": "The decoction of cold herbs clears heat.",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_id": "d0c00001d0c00001d0c00001d0c00001",
+     "doc_type_kwd": "",
+     "docnm_kwd": "doc-c00001.pdf",
+     "image_id": "",
+     "important_kwd": [],
+     "kb_id": "c0ffee01c0ffee01c0ffee01c0ffee01",
+     "modality": "text",
+     "mom_id": "",
+     "positions": [
+      [
+       2,
+       10,
+       200,
+       10,
+       60
+      ]
+     ],
+     "similarity": 0.85,
+     "source_branch": "text",
+     "source_chunk_ids_kwd": [],
+     "term_similarity": 0.85,
+     "vector_similarity": 0.85,
+     "vision_scope": ""
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "chunk_id": "c3",
+     "content_ltks": "warm herbs are used for cold patterns.",
+     "content_with_weight": "Warm herbs are used for cold patterns.",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_id": "d0c00002d0c00002d0c00002d0c00002",
+     "doc_type_kwd": "",
+     "docnm_kwd": "doc-c00002.pdf",
+     "image_id": "",
+     "important_kwd": [],
+     "kb_id": "c0ffee01c0ffee01c0ffee01c0ffee01",
+     "modality": "text",
+     "mom_id": "",
+     "positions": [
+      [
+       3,
+       10,
+       200,
+       10,
+       60
+      ]
+     ],
+     "similarity": 0.8,
+     "source_branch": "text",
+     "source_chunk_ids_kwd": [],
+     "term_similarity": 0.8,
+     "vector_similarity": 0.8,
+     "vision_scope": ""
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "chunk_id": "ccomp",
+     "content_ltks": "compiled knowledge about cold herb decoction.",
+     "content_with_weight": "Compiled knowledge about cold herb decoction.",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_id": "d0c00002d0c00002d0c00002d0c00002",
+     "doc_type_kwd": "",
+     "docnm_kwd": "doc-c00002.pdf",
+     "image_id": "",
+     "important_kwd": [],
+     "kb_id": "c0ffee01c0ffee01c0ffee01c0ffee01",
+     "modality": "text",
+     "mom_id": "",
+     "positions": [
+      [
+       6,
+       10,
+       200,
+       10,
+       60
+      ]
+     ],
+     "similarity": 0.7,
+     "source_branch": "text",
+     "source_chunk_ids_kwd": [],
+     "term_similarity": 0.7,
+     "vector_similarity": 0.7,
+     "vision_scope": ""
+    }
+   ],
+   "legs": {
+    "retrieval_by_children": false,
+    "symbol_domains": null
+   },
+   "name": "evaluation without domains, text",
+   "request_id": "eval-none-text",
+   "store_reads": [
+    {
+     "body_sha256": "c887e5d8d9c885a416299a6a7a4432922096ae1a8486054cf755bf6e277e1280",
+     "collection": "ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+     "kind": "query"
+    }
+   ]
+  },
+  {
+   "chunks": [
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "chunk_id": "c1",
+     "content_ltks": "cold herb decoction is boiled twice.",
+     "content_with_weight": "Cold herb decoction is boiled twice.",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_id": "d0c00001d0c00001d0c00001d0c00001",
+     "doc_type_kwd": "",
+     "docnm_kwd": "doc-c00001.pdf",
+     "image_id": "",
+     "important_kwd": [],
+     "kb_id": "c0ffee01c0ffee01c0ffee01c0ffee01",
+     "modality": "text",
+     "mom_id": "",
+     "positions": [
+      [
+       1,
+       10,
+       200,
+       10,
+       60
+      ]
+     ],
+     "similarity": 0.9,
+     "source_branch": "text",
+     "source_chunk_ids_kwd": [],
+     "term_similarity": 0.9,
+     "vector_similarity": 0.9,
+     "vision_scope": ""
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "chunk_id": "c2",
+     "content_ltks": "the decoction of cold herbs clears heat.",
+     "content_with_weight": "The decoction of cold herbs clears heat.",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_id": "d0c00001d0c00001d0c00001d0c00001",
+     "doc_type_kwd": "",
+     "docnm_kwd": "doc-c00001.pdf",
+     "image_id": "",
+     "important_kwd": [],
+     "kb_id": "c0ffee01c0ffee01c0ffee01c0ffee01",
+     "modality": "text",
+     "mom_id": "",
+     "positions": [
+      [
+       2,
+       10,
+       200,
+       10,
+       60
+      ]
+     ],
+     "similarity": 0.85,
+     "source_branch": "text",
+     "source_chunk_ids_kwd": [],
+     "term_similarity": 0.85,
+     "vector_similarity": 0.85,
+     "vision_scope": ""
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "chunk_id": "c3",
+     "content_ltks": "warm herbs are used for cold patterns.",
+     "content_with_weight": "Warm herbs are used for cold patterns.",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_id": "d0c00002d0c00002d0c00002d0c00002",
+     "doc_type_kwd": "",
+     "docnm_kwd": "doc-c00002.pdf",
+     "image_id": "",
+     "important_kwd": [],
+     "kb_id": "c0ffee01c0ffee01c0ffee01c0ffee01",
+     "modality": "text",
+     "mom_id": "",
+     "positions": [
+      [
+       3,
+       10,
+       200,
+       10,
+       60
+      ]
+     ],
+     "similarity": 0.8,
+     "source_branch": "text",
+     "source_chunk_ids_kwd": [],
+     "term_similarity": 0.8,
+     "vector_similarity": 0.8,
+     "vision_scope": ""
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "chunk_id": "ccomp",
+     "content_ltks": "compiled knowledge about cold herb decoction.",
+     "content_with_weight": "Compiled knowledge about cold herb decoction.",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_id": "d0c00002d0c00002d0c00002d0c00002",
+     "doc_type_kwd": "",
+     "docnm_kwd": "doc-c00002.pdf",
+     "image_id": "",
+     "important_kwd": [],
+     "kb_id": "c0ffee01c0ffee01c0ffee01c0ffee01",
+     "modality": "text",
+     "mom_id": "",
+     "positions": [
+      [
+       6,
+       10,
+       200,
+       10,
+       60
+      ]
+     ],
+     "similarity": 0.7,
+     "source_branch": "text",
+     "source_chunk_ids_kwd": [],
+     "term_similarity": 0.7,
+     "vector_similarity": 0.7,
+     "vision_scope": ""
+    }
+   ],
+   "legs": {
+    "retrieval_by_children": false,
+    "symbol_domains": [
+     "tcm"
+    ]
+   },
+   "name": "W5 evaluation with domains {tcm}, text",
+   "request_id": "eval-tcm-text",
+   "store_reads": [
+    {
+     "body_sha256": "39646cee53e45309cd05419d393771a14b686536273c1e25ee3e1b56979a9d96",
+     "collection": "ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+     "kind": "query"
+    }
+   ]
+  },
+  {
+   "chunks": [
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "chunk_id": "vc1",
+     "cited_content_with_weight": "Page one text on cold herb decoction.",
+     "content_ltks": "page ocr text cold herb",
+     "content_with_weight": "page 1 ocr text cold herb",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_id": "d0c0000ad0c0000ad0c0000ad0c0000a",
+     "doc_type_kwd": "",
+     "docnm_kwd": "doc-c0000a.pdf",
+     "expansion_image_id": "c0ffee0ac0ffee0ac0ffee0ac0ffee0a-region-1-pk.png",
+     "expansion_positions": [
+      [
+       1,
+       0,
+       1000,
+       0,
+       1400
+      ]
+     ],
+     "expansion_scope": "region",
+     "expansion_source_chunk_ids": [
+      "vc2"
+     ],
+     "grounded_bbox": [],
+     "grounded_image_id": "",
+     "image_id": "c0ffee0ac0ffee0ac0ffee0ac0ffee0a-page-1-pk.png",
+     "important_kwd": [],
+     "kb_id": "c0ffee0ac0ffee0ac0ffee0ac0ffee0a",
+     "modality": "text",
+     "mom_id": "",
+     "page_num": [
+      1
+     ],
+     "positions": [
+      [
+       1,
+       0,
+       1000,
+       0,
+       1400
+      ]
+     ],
+     "similarity": 0.01639344262295082,
+     "source_branch": "vision+text",
+     "source_chunk_ids_kwd": [
+      "vc1"
+     ],
+     "source_pdf_sha256": null,
+     "source_region_provenance": null,
+     "term_similarity": 0.01639344262295082,
+     "vector_similarity": 0.01639344262295082,
+     "vision_crop_v": null,
+     "vision_hit": true,
+     "vision_scope": "page"
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "chunk_id": "vc3",
+     "cited_content_with_weight": "Second page text about warm herbs.",
+     "content_ltks": "page ocr text cold herb",
+     "content_with_weight": "page 2 ocr text cold herb",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_id": "d0c0000ad0c0000ad0c0000ad0c0000a",
+     "doc_type_kwd": "",
+     "docnm_kwd": "doc-c0000a.pdf",
+     "grounded_bbox": [],
+     "grounded_image_id": "",
+     "image_id": "c0ffee0ac0ffee0ac0ffee0ac0ffee0a-page-2-pk.png",
+     "important_kwd": [],
+     "kb_id": "c0ffee0ac0ffee0ac0ffee0ac0ffee0a",
+     "modality": "text",
+     "mom_id": "",
+     "page_num": [
+      2
+     ],
+     "positions": [
+      [
+       2,
+       0,
+       1000,
+       0,
+       1400
+      ]
+     ],
+     "similarity": 0.01575100806451613,
+     "source_branch": "vision+text",
+     "source_chunk_ids_kwd": [
+      "vc3"
+     ],
+     "source_pdf_sha256": null,
+     "source_region_provenance": null,
+     "term_similarity": 0.01575100806451613,
+     "vector_similarity": 0.01575100806451613,
+     "vision_crop_v": null,
+     "vision_hit": true,
+     "vision_scope": "page"
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "vg1",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "chunk_id": "vc2",
+     "content_ltks": "page ocr text cold herb",
+     "content_with_weight": "page 1 ocr text cold herb",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_id": "d0c0000ad0c0000ad0c0000ad0c0000a",
+     "doc_type_kwd": "",
+     "docnm_kwd": "doc-c0000a.pdf",
+     "grounded_bbox": [],
+     "grounded_image_id": "",
+     "group_display_highlight": {
+      "height": 0.5,
+      "left": 0.0,
+      "top": 0.0,
+      "width": 1.0
+     },
+     "group_display_image_id": "c0ffee0ac0ffee0ac0ffee0ac0ffee0a-group-vg1.png",
+     "group_display_kind": "figure_group",
+     "image_id": "c0ffee0ac0ffee0ac0ffee0ac0ffee0a-region-1-pk.png",
+     "important_kwd": [],
+     "kb_id": "c0ffee0ac0ffee0ac0ffee0ac0ffee0a",
+     "modality": "vision",
+     "mom_id": "",
+     "page_num": [
+      1
+     ],
+     "positions": [
+      [
+       1,
+       0,
+       1000,
+       0,
+       1400
+      ]
+     ],
+     "similarity": 0.012096774193548388,
+     "source_branch": "vision",
+     "source_chunk_ids_kwd": [
+      "vc2"
+     ],
+     "source_pdf_sha256": null,
+     "source_region_provenance": null,
+     "term_similarity": 0.012096774193548388,
+     "vector_similarity": 0.012096774193548388,
+     "vision_crop_v": null,
+     "vision_region_chunk_id_kwd": "vc2",
+     "vision_scope": "region"
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "vg1",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "chunk_id": "vc2",
+     "content_ltks": "page ocr text cold herb",
+     "content_with_weight": "page 1 ocr text cold herb",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_id": "d0c0000ad0c0000ad0c0000ad0c0000a",
+     "doc_type_kwd": "",
+     "docnm_kwd": "doc-c0000a.pdf",
+     "grounded_bbox": [],
+     "grounded_image_id": "",
+     "group_display_highlight": {
+      "height": 0.5,
+      "left": 0.0,
+      "top": 0.0,
+      "width": 1.0
+     },
+     "group_display_image_id": "c0ffee0ac0ffee0ac0ffee0ac0ffee0a-group-vg1.png",
+     "group_display_kind": "figure_group",
+     "image_id": "c0ffee0ac0ffee0ac0ffee0ac0ffee0a-region-1-lg.png",
+     "important_kwd": [],
+     "kb_id": "c0ffee0ac0ffee0ac0ffee0ac0ffee0a",
+     "modality": "vision",
+     "mom_id": "",
+     "page_num": [
+      1
+     ],
+     "positions": [
+      [
+       1,
+       0,
+       1000,
+       0,
+       1400
+      ]
+     ],
+     "similarity": 0.011904761904761904,
+     "source_branch": "vision",
+     "source_chunk_ids_kwd": [
+      "vc2"
+     ],
+     "source_pdf_sha256": null,
+     "source_region_provenance": null,
+     "term_similarity": 0.011904761904761904,
+     "vector_similarity": 0.011904761904761904,
+     "vision_crop_v": null,
+     "vision_region_chunk_id_kwd": "vc2",
+     "vision_scope": "region"
+    }
+   ],
+   "legs": {
+    "retrieval_by_children": false,
+    "symbol_domains": null
+   },
+   "name": "W4 coverage, vision",
+   "request_id": "cov-vision",
+   "store_reads": [
+    {
+     "body_sha256": "cfcc435650cffd3ff143ca64eb210126e10b3748dc4330ac44288b03e6e05d46",
+     "collection": "ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+     "kind": "query"
+    },
+    {
+     "body_sha256": "ec5b212c6915f727c551e152ed6446ffee09225cd43eaaa0956281f017870d14",
+     "collection": "ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision",
+     "kind": "query"
+    },
+    {
+     "body_sha256": "ec5b212c6915f727c551e152ed6446ffee09225cd43eaaa0956281f017870d14",
+     "collection": "ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_vision",
+     "kind": "query"
+    },
+    {
+     "body_sha256": "d0519e147637cac2f67438b574e9239efb0ffb450bb9e763180f360e34231c4c",
+     "collection": "ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision",
+     "kind": "query"
+    },
+    {
+     "body_sha256": "d0519e147637cac2f67438b574e9239efb0ffb450bb9e763180f360e34231c4c",
+     "collection": "ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_vision",
+     "kind": "query"
+    },
+    {
+     "body_sha256": "8368ec0316a6af0922b53b15578fb90b0e595ce863c4351e0fb5436b4577a951",
+     "collection": "ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+     "kind": "scroll"
+    },
+    {
+     "body_sha256": "daebd8cd36b0a7cf3484438f7c8876ae1efa6a9104cc3a51adee20816ff94ae8",
+     "collection": "ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+     "kind": "scroll"
+    },
+    {
+     "body_sha256": "daebd8cd36b0a7cf3484438f7c8876ae1efa6a9104cc3a51adee20816ff94ae8",
+     "collection": "ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision",
+     "kind": "scroll"
+    }
+   ]
+  },
+  {
+   "chunks": [
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "chunk_id": "vc1",
+     "cited_content_with_weight": "Page one text on cold herb decoction.",
+     "content_ltks": "page ocr text cold herb",
+     "content_with_weight": "page 1 ocr text cold herb",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_id": "d0c0000ad0c0000ad0c0000ad0c0000a",
+     "doc_type_kwd": "",
+     "docnm_kwd": "doc-c0000a.pdf",
+     "expansion_image_id": "c0ffee0ac0ffee0ac0ffee0ac0ffee0a-region-1-pk.png",
+     "expansion_positions": [
+      [
+       1,
+       0,
+       1000,
+       0,
+       1400
+      ]
+     ],
+     "expansion_scope": "region",
+     "expansion_source_chunk_ids": [
+      "vc2"
+     ],
+     "grounded_bbox": [],
+     "grounded_image_id": "",
+     "image_id": "c0ffee0ac0ffee0ac0ffee0ac0ffee0a-page-1-pk.png",
+     "important_kwd": [],
+     "kb_id": "c0ffee0ac0ffee0ac0ffee0ac0ffee0a",
+     "modality": "text",
+     "mom_id": "",
+     "page_num": [
+      1
+     ],
+     "positions": [
+      [
+       1,
+       0,
+       1000,
+       0,
+       1400
+      ]
+     ],
+     "similarity": 0.01639344262295082,
+     "source_branch": "vision+text",
+     "source_chunk_ids_kwd": [
+      "vc1"
+     ],
+     "source_pdf_sha256": null,
+     "source_region_provenance": null,
+     "term_similarity": 0.01639344262295082,
+     "vector_similarity": 0.01639344262295082,
+     "vision_crop_v": null,
+     "vision_hit": true,
+     "vision_scope": "page"
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "chunk_id": "vc3",
+     "cited_content_with_weight": "Second page text about warm herbs.",
+     "content_ltks": "page ocr text cold herb",
+     "content_with_weight": "page 2 ocr text cold herb",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_id": "d0c0000ad0c0000ad0c0000ad0c0000a",
+     "doc_type_kwd": "",
+     "docnm_kwd": "doc-c0000a.pdf",
+     "grounded_bbox": [],
+     "grounded_image_id": "",
+     "image_id": "c0ffee0ac0ffee0ac0ffee0ac0ffee0a-page-2-pk.png",
+     "important_kwd": [],
+     "kb_id": "c0ffee0ac0ffee0ac0ffee0ac0ffee0a",
+     "modality": "text",
+     "mom_id": "",
+     "page_num": [
+      2
+     ],
+     "positions": [
+      [
+       2,
+       0,
+       1000,
+       0,
+       1400
+      ]
+     ],
+     "similarity": 0.01575100806451613,
+     "source_branch": "vision+text",
+     "source_chunk_ids_kwd": [
+      "vc3"
+     ],
+     "source_pdf_sha256": null,
+     "source_region_provenance": null,
+     "term_similarity": 0.01575100806451613,
+     "vector_similarity": 0.01575100806451613,
+     "vision_crop_v": null,
+     "vision_hit": true,
+     "vision_scope": "page"
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "vg1",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "chunk_id": "vc2",
+     "content_ltks": "page ocr text cold herb",
+     "content_with_weight": "page 1 ocr text cold herb",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_id": "d0c0000ad0c0000ad0c0000ad0c0000a",
+     "doc_type_kwd": "",
+     "docnm_kwd": "doc-c0000a.pdf",
+     "grounded_bbox": [],
+     "grounded_image_id": "",
+     "group_display_highlight": {
+      "height": 0.5,
+      "left": 0.0,
+      "top": 0.0,
+      "width": 1.0
+     },
+     "group_display_image_id": "c0ffee0ac0ffee0ac0ffee0ac0ffee0a-group-vg1.png",
+     "group_display_kind": "figure_group",
+     "image_id": "c0ffee0ac0ffee0ac0ffee0ac0ffee0a-region-1-pk.png",
+     "important_kwd": [],
+     "kb_id": "c0ffee0ac0ffee0ac0ffee0ac0ffee0a",
+     "modality": "vision",
+     "mom_id": "",
+     "page_num": [
+      1
+     ],
+     "positions": [
+      [
+       1,
+       0,
+       1000,
+       0,
+       1400
+      ]
+     ],
+     "similarity": 0.012096774193548388,
+     "source_branch": "vision",
+     "source_chunk_ids_kwd": [
+      "vc2"
+     ],
+     "source_pdf_sha256": null,
+     "source_region_provenance": null,
+     "term_similarity": 0.012096774193548388,
+     "vector_similarity": 0.012096774193548388,
+     "vision_crop_v": null,
+     "vision_region_chunk_id_kwd": "vc2",
+     "vision_scope": "region"
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "vg1",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "chunk_id": "vc2",
+     "content_ltks": "page ocr text cold herb",
+     "content_with_weight": "page 1 ocr text cold herb",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_id": "d0c0000ad0c0000ad0c0000ad0c0000a",
+     "doc_type_kwd": "",
+     "docnm_kwd": "doc-c0000a.pdf",
+     "grounded_bbox": [],
+     "grounded_image_id": "",
+     "group_display_highlight": {
+      "height": 0.5,
+      "left": 0.0,
+      "top": 0.0,
+      "width": 1.0
+     },
+     "group_display_image_id": "c0ffee0ac0ffee0ac0ffee0ac0ffee0a-group-vg1.png",
+     "group_display_kind": "figure_group",
+     "image_id": "c0ffee0ac0ffee0ac0ffee0ac0ffee0a-region-1-lg.png",
+     "important_kwd": [],
+     "kb_id": "c0ffee0ac0ffee0ac0ffee0ac0ffee0a",
+     "modality": "vision",
+     "mom_id": "",
+     "page_num": [
+      1
+     ],
+     "positions": [
+      [
+       1,
+       0,
+       1000,
+       0,
+       1400
+      ]
+     ],
+     "similarity": 0.011904761904761904,
+     "source_branch": "vision",
+     "source_chunk_ids_kwd": [
+      "vc2"
+     ],
+     "source_pdf_sha256": null,
+     "source_region_provenance": null,
+     "term_similarity": 0.011904761904761904,
+     "vector_similarity": 0.011904761904761904,
+     "vision_crop_v": null,
+     "vision_region_chunk_id_kwd": "vc2",
+     "vision_scope": "region"
+    }
+   ],
+   "legs": {
+    "retrieval_by_children": false,
+    "symbol_domains": null
+   },
+   "name": "evaluation without domains, vision",
+   "request_id": "eval-none-vision",
+   "store_reads": [
+    {
+     "body_sha256": "cfcc435650cffd3ff143ca64eb210126e10b3748dc4330ac44288b03e6e05d46",
+     "collection": "ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+     "kind": "query"
+    },
+    {
+     "body_sha256": "ec5b212c6915f727c551e152ed6446ffee09225cd43eaaa0956281f017870d14",
+     "collection": "ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision",
+     "kind": "query"
+    },
+    {
+     "body_sha256": "ec5b212c6915f727c551e152ed6446ffee09225cd43eaaa0956281f017870d14",
+     "collection": "ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_vision",
+     "kind": "query"
+    },
+    {
+     "body_sha256": "d0519e147637cac2f67438b574e9239efb0ffb450bb9e763180f360e34231c4c",
+     "collection": "ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision",
+     "kind": "query"
+    },
+    {
+     "body_sha256": "d0519e147637cac2f67438b574e9239efb0ffb450bb9e763180f360e34231c4c",
+     "collection": "ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_vision",
+     "kind": "query"
+    },
+    {
+     "body_sha256": "8368ec0316a6af0922b53b15578fb90b0e595ce863c4351e0fb5436b4577a951",
+     "collection": "ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+     "kind": "scroll"
+    },
+    {
+     "body_sha256": "daebd8cd36b0a7cf3484438f7c8876ae1efa6a9104cc3a51adee20816ff94ae8",
+     "collection": "ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+     "kind": "scroll"
+    },
+    {
+     "body_sha256": "daebd8cd36b0a7cf3484438f7c8876ae1efa6a9104cc3a51adee20816ff94ae8",
+     "collection": "ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision",
+     "kind": "scroll"
+    }
+   ]
+  },
+  {
+   "chunks": [
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "chunk_id": "vc1",
+     "cited_content_with_weight": "Page one text on cold herb decoction.",
+     "content_ltks": "page ocr text cold herb",
+     "content_with_weight": "page 1 ocr text cold herb",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_id": "d0c0000ad0c0000ad0c0000ad0c0000a",
+     "doc_type_kwd": "",
+     "docnm_kwd": "doc-c0000a.pdf",
+     "expansion_image_id": "c0ffee0ac0ffee0ac0ffee0ac0ffee0a-region-1-pk.png",
+     "expansion_positions": [
+      [
+       1,
+       0,
+       1000,
+       0,
+       1400
+      ]
+     ],
+     "expansion_scope": "region",
+     "expansion_source_chunk_ids": [
+      "vc2"
+     ],
+     "grounded_bbox": [],
+     "grounded_image_id": "",
+     "image_id": "c0ffee0ac0ffee0ac0ffee0ac0ffee0a-page-1-pk.png",
+     "important_kwd": [],
+     "kb_id": "c0ffee0ac0ffee0ac0ffee0ac0ffee0a",
+     "modality": "text",
+     "mom_id": "",
+     "page_num": [
+      1
+     ],
+     "positions": [
+      [
+       1,
+       0,
+       1000,
+       0,
+       1400
+      ]
+     ],
+     "similarity": 0.01639344262295082,
+     "source_branch": "vision+text",
+     "source_chunk_ids_kwd": [
+      "vc1"
+     ],
+     "source_pdf_sha256": null,
+     "source_region_provenance": null,
+     "term_similarity": 0.01639344262295082,
+     "vector_similarity": 0.01639344262295082,
+     "vision_crop_v": null,
+     "vision_hit": true,
+     "vision_scope": "page"
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "chunk_id": "vc3",
+     "cited_content_with_weight": "Second page text about warm herbs.",
+     "content_ltks": "page ocr text cold herb",
+     "content_with_weight": "page 2 ocr text cold herb",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_id": "d0c0000ad0c0000ad0c0000ad0c0000a",
+     "doc_type_kwd": "",
+     "docnm_kwd": "doc-c0000a.pdf",
+     "grounded_bbox": [],
+     "grounded_image_id": "",
+     "image_id": "c0ffee0ac0ffee0ac0ffee0ac0ffee0a-page-2-pk.png",
+     "important_kwd": [],
+     "kb_id": "c0ffee0ac0ffee0ac0ffee0ac0ffee0a",
+     "modality": "text",
+     "mom_id": "",
+     "page_num": [
+      2
+     ],
+     "positions": [
+      [
+       2,
+       0,
+       1000,
+       0,
+       1400
+      ]
+     ],
+     "similarity": 0.01575100806451613,
+     "source_branch": "vision+text",
+     "source_chunk_ids_kwd": [
+      "vc3"
+     ],
+     "source_pdf_sha256": null,
+     "source_region_provenance": null,
+     "term_similarity": 0.01575100806451613,
+     "vector_similarity": 0.01575100806451613,
+     "vision_crop_v": null,
+     "vision_hit": true,
+     "vision_scope": "page"
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "vg1",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "chunk_id": "vc2",
+     "content_ltks": "page ocr text cold herb",
+     "content_with_weight": "page 1 ocr text cold herb",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_id": "d0c0000ad0c0000ad0c0000ad0c0000a",
+     "doc_type_kwd": "",
+     "docnm_kwd": "doc-c0000a.pdf",
+     "grounded_bbox": [],
+     "grounded_image_id": "",
+     "group_display_highlight": {
+      "height": 0.5,
+      "left": 0.0,
+      "top": 0.0,
+      "width": 1.0
+     },
+     "group_display_image_id": "c0ffee0ac0ffee0ac0ffee0ac0ffee0a-group-vg1.png",
+     "group_display_kind": "figure_group",
+     "image_id": "c0ffee0ac0ffee0ac0ffee0ac0ffee0a-region-1-pk.png",
+     "important_kwd": [],
+     "kb_id": "c0ffee0ac0ffee0ac0ffee0ac0ffee0a",
+     "modality": "vision",
+     "mom_id": "",
+     "page_num": [
+      1
+     ],
+     "positions": [
+      [
+       1,
+       0,
+       1000,
+       0,
+       1400
+      ]
+     ],
+     "similarity": 0.012096774193548388,
+     "source_branch": "vision",
+     "source_chunk_ids_kwd": [
+      "vc2"
+     ],
+     "source_pdf_sha256": null,
+     "source_region_provenance": null,
+     "term_similarity": 0.012096774193548388,
+     "vector_similarity": 0.012096774193548388,
+     "vision_crop_v": null,
+     "vision_region_chunk_id_kwd": "vc2",
+     "vision_scope": "region"
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "vg1",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "chunk_id": "vc2",
+     "content_ltks": "page ocr text cold herb",
+     "content_with_weight": "page 1 ocr text cold herb",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_id": "d0c0000ad0c0000ad0c0000ad0c0000a",
+     "doc_type_kwd": "",
+     "docnm_kwd": "doc-c0000a.pdf",
+     "grounded_bbox": [],
+     "grounded_image_id": "",
+     "group_display_highlight": {
+      "height": 0.5,
+      "left": 0.0,
+      "top": 0.0,
+      "width": 1.0
+     },
+     "group_display_image_id": "c0ffee0ac0ffee0ac0ffee0ac0ffee0a-group-vg1.png",
+     "group_display_kind": "figure_group",
+     "image_id": "c0ffee0ac0ffee0ac0ffee0ac0ffee0a-region-1-lg.png",
+     "important_kwd": [],
+     "kb_id": "c0ffee0ac0ffee0ac0ffee0ac0ffee0a",
+     "modality": "vision",
+     "mom_id": "",
+     "page_num": [
+      1
+     ],
+     "positions": [
+      [
+       1,
+       0,
+       1000,
+       0,
+       1400
+      ]
+     ],
+     "similarity": 0.011904761904761904,
+     "source_branch": "vision",
+     "source_chunk_ids_kwd": [
+      "vc2"
+     ],
+     "source_pdf_sha256": null,
+     "source_region_provenance": null,
+     "term_similarity": 0.011904761904761904,
+     "vector_similarity": 0.011904761904761904,
+     "vision_crop_v": null,
+     "vision_region_chunk_id_kwd": "vc2",
+     "vision_scope": "region"
+    }
+   ],
+   "legs": {
+    "retrieval_by_children": false,
+    "symbol_domains": [
+     "tcm"
+    ]
+   },
+   "name": "W5 evaluation with domains {tcm}, vision",
+   "request_id": "eval-tcm-vision",
+   "store_reads": [
+    {
+     "body_sha256": "ece2b712f013ae0e9d0c5501f3e879d5eea9b9b82ee48791ad03704b31ea7ef7",
+     "collection": "ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+     "kind": "query"
+    },
+    {
+     "body_sha256": "6bb4be8823f5470eceff6d20f3edca2da2c9143a553ab1f4647dbfd3a890402c",
+     "collection": "ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision",
+     "kind": "query"
+    },
+    {
+     "body_sha256": "6bb4be8823f5470eceff6d20f3edca2da2c9143a553ab1f4647dbfd3a890402c",
+     "collection": "ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_vision",
+     "kind": "query"
+    },
+    {
+     "body_sha256": "d0519e147637cac2f67438b574e9239efb0ffb450bb9e763180f360e34231c4c",
+     "collection": "ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision",
+     "kind": "query"
+    },
+    {
+     "body_sha256": "d0519e147637cac2f67438b574e9239efb0ffb450bb9e763180f360e34231c4c",
+     "collection": "ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_vision",
+     "kind": "query"
+    },
+    {
+     "body_sha256": "8368ec0316a6af0922b53b15578fb90b0e595ce863c4351e0fb5436b4577a951",
+     "collection": "ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+     "kind": "scroll"
+    },
+    {
+     "body_sha256": "daebd8cd36b0a7cf3484438f7c8876ae1efa6a9104cc3a51adee20816ff94ae8",
+     "collection": "ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+     "kind": "scroll"
+    },
+    {
+     "body_sha256": "daebd8cd36b0a7cf3484438f7c8876ae1efa6a9104cc3a51adee20816ff94ae8",
+     "collection": "ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision",
+     "kind": "scroll"
+    }
+   ]
+  },
+  {
+   "chunks": [
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "chunk_id": "c1",
+     "content_ltks": "cold herb decoction is boiled twice.",
+     "content_with_weight": "Cold herb decoction is boiled twice.",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_id": "d0c00001d0c00001d0c00001d0c00001",
+     "doc_type_kwd": "",
+     "docnm_kwd": "doc-c00001.pdf",
+     "image_id": "",
+     "important_kwd": [],
+     "kb_id": "c0ffee01c0ffee01c0ffee01c0ffee01",
+     "modality": "text",
+     "mom_id": "",
+     "positions": [
+      [
+       1,
+       10,
+       200,
+       10,
+       60
+      ]
+     ],
+     "similarity": 0.9,
+     "source_branch": "text",
+     "source_chunk_ids_kwd": [],
+     "term_similarity": 0.9,
+     "vector_similarity": 0.9,
+     "vision_scope": ""
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "chunk_id": "c2",
+     "content_ltks": "the decoction of cold herbs clears heat.",
+     "content_with_weight": "The decoction of cold herbs clears heat.",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_id": "d0c00001d0c00001d0c00001d0c00001",
+     "doc_type_kwd": "",
+     "docnm_kwd": "doc-c00001.pdf",
+     "image_id": "",
+     "important_kwd": [],
+     "kb_id": "c0ffee01c0ffee01c0ffee01c0ffee01",
+     "modality": "text",
+     "mom_id": "",
+     "positions": [
+      [
+       2,
+       10,
+       200,
+       10,
+       60
+      ]
+     ],
+     "similarity": 0.85,
+     "source_branch": "text",
+     "source_chunk_ids_kwd": [],
+     "term_similarity": 0.85,
+     "vector_similarity": 0.85,
+     "vision_scope": ""
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "chunk_id": "c3",
+     "content_ltks": "warm herbs are used for cold patterns.",
+     "content_with_weight": "Warm herbs are used for cold patterns.",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_id": "d0c00002d0c00002d0c00002d0c00002",
+     "doc_type_kwd": "",
+     "docnm_kwd": "doc-c00002.pdf",
+     "image_id": "",
+     "important_kwd": [],
+     "kb_id": "c0ffee01c0ffee01c0ffee01c0ffee01",
+     "modality": "text",
+     "mom_id": "",
+     "positions": [
+      [
+       3,
+       10,
+       200,
+       10,
+       60
+      ]
+     ],
+     "similarity": 0.8,
+     "source_branch": "text",
+     "source_chunk_ids_kwd": [],
+     "term_similarity": 0.8,
+     "vector_similarity": 0.8,
+     "vision_scope": ""
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "chunk_id": "ccomp",
+     "content_ltks": "compiled knowledge about cold herb decoction.",
+     "content_with_weight": "Compiled knowledge about cold herb decoction.",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_id": "d0c00002d0c00002d0c00002d0c00002",
+     "doc_type_kwd": "",
+     "docnm_kwd": "doc-c00002.pdf",
+     "image_id": "",
+     "important_kwd": [],
+     "kb_id": "c0ffee01c0ffee01c0ffee01c0ffee01",
+     "modality": "text",
+     "mom_id": "",
+     "positions": [
+      [
+       6,
+       10,
+       200,
+       10,
+       60
+      ]
+     ],
+     "similarity": 0.7,
+     "source_branch": "text",
+     "source_chunk_ids_kwd": [],
+     "term_similarity": 0.7,
+     "vector_similarity": 0.7,
+     "vision_scope": ""
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "chunk_id": "ch1",
+     "content_ltks": "child one cold herb",
+     "content_with_weight": "child one cold herb",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_id": "d0c00001d0c00001d0c00001d0c00001",
+     "doc_type_kwd": "",
+     "docnm_kwd": "doc-c00001.pdf",
+     "image_id": "",
+     "important_kwd": [],
+     "kb_id": "c0ffee01c0ffee01c0ffee01c0ffee01",
+     "modality": "text",
+     "mom_id": "p1",
+     "positions": [
+      [
+       7,
+       10,
+       200,
+       10,
+       60
+      ]
+     ],
+     "similarity": 0.65,
+     "source_branch": "text",
+     "source_chunk_ids_kwd": [],
+     "term_similarity": 0.65,
+     "vector_similarity": 0.65,
+     "vision_scope": ""
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "chunk_id": "ch2",
+     "content_ltks": "child two cold herb decoction",
+     "content_with_weight": "child two cold herb decoction",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_id": "d0c00001d0c00001d0c00001d0c00001",
+     "doc_type_kwd": "",
+     "docnm_kwd": "doc-c00001.pdf",
+     "image_id": "",
+     "important_kwd": [],
+     "kb_id": "c0ffee01c0ffee01c0ffee01c0ffee01",
+     "modality": "text",
+     "mom_id": "p1",
+     "positions": [
+      [
+       8,
+       10,
+       200,
+       10,
+       60
+      ]
+     ],
+     "similarity": 0.6,
+     "source_branch": "text",
+     "source_chunk_ids_kwd": [],
+     "term_similarity": 0.6,
+     "vector_similarity": 0.6,
+     "vision_scope": ""
+    }
+   ],
+   "legs": {
+    "retrieval_by_children": false,
+    "symbol_domains": null
+   },
+   "name": "W4 coverage, text, children",
+   "request_id": "cov-text-children",
+   "store_reads": [
+    {
+     "body_sha256": "c887e5d8d9c885a416299a6a7a4432922096ae1a8486054cf755bf6e277e1280",
+     "collection": "ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+     "kind": "query"
+    }
+   ]
+  },
+  {
+   "chunks": [
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "chunk_id": "c1",
+     "content_ltks": "cold herb decoction is boiled twice.",
+     "content_with_weight": "Cold herb decoction is boiled twice.",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_id": "d0c00001d0c00001d0c00001d0c00001",
+     "doc_type_kwd": "",
+     "docnm_kwd": "doc-c00001.pdf",
+     "image_id": "",
+     "important_kwd": [],
+     "kb_id": "c0ffee01c0ffee01c0ffee01c0ffee01",
+     "modality": "text",
+     "mom_id": "",
+     "positions": [
+      [
+       1,
+       10,
+       200,
+       10,
+       60
+      ]
+     ],
+     "similarity": 0.9,
+     "source_branch": "text",
+     "source_chunk_ids_kwd": [],
+     "term_similarity": 0.9,
+     "vector_similarity": 0.9,
+     "vision_scope": ""
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "chunk_id": "c2",
+     "content_ltks": "the decoction of cold herbs clears heat.",
+     "content_with_weight": "The decoction of cold herbs clears heat.",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_id": "d0c00001d0c00001d0c00001d0c00001",
+     "doc_type_kwd": "",
+     "docnm_kwd": "doc-c00001.pdf",
+     "image_id": "",
+     "important_kwd": [],
+     "kb_id": "c0ffee01c0ffee01c0ffee01c0ffee01",
+     "modality": "text",
+     "mom_id": "",
+     "positions": [
+      [
+       2,
+       10,
+       200,
+       10,
+       60
+      ]
+     ],
+     "similarity": 0.85,
+     "source_branch": "text",
+     "source_chunk_ids_kwd": [],
+     "term_similarity": 0.85,
+     "vector_similarity": 0.85,
+     "vision_scope": ""
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "chunk_id": "c3",
+     "content_ltks": "warm herbs are used for cold patterns.",
+     "content_with_weight": "Warm herbs are used for cold patterns.",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_id": "d0c00002d0c00002d0c00002d0c00002",
+     "doc_type_kwd": "",
+     "docnm_kwd": "doc-c00002.pdf",
+     "image_id": "",
+     "important_kwd": [],
+     "kb_id": "c0ffee01c0ffee01c0ffee01c0ffee01",
+     "modality": "text",
+     "mom_id": "",
+     "positions": [
+      [
+       3,
+       10,
+       200,
+       10,
+       60
+      ]
+     ],
+     "similarity": 0.8,
+     "source_branch": "text",
+     "source_chunk_ids_kwd": [],
+     "term_similarity": 0.8,
+     "vector_similarity": 0.8,
+     "vision_scope": ""
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "chunk_id": "ccomp",
+     "content_ltks": "compiled knowledge about cold herb decoction.",
+     "content_with_weight": "Compiled knowledge about cold herb decoction.",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_id": "d0c00002d0c00002d0c00002d0c00002",
+     "doc_type_kwd": "",
+     "docnm_kwd": "doc-c00002.pdf",
+     "image_id": "",
+     "important_kwd": [],
+     "kb_id": "c0ffee01c0ffee01c0ffee01c0ffee01",
+     "modality": "text",
+     "mom_id": "",
+     "positions": [
+      [
+       6,
+       10,
+       200,
+       10,
+       60
+      ]
+     ],
+     "similarity": 0.7,
+     "source_branch": "text",
+     "source_chunk_ids_kwd": [],
+     "term_similarity": 0.7,
+     "vector_similarity": 0.7,
+     "vision_scope": ""
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "chunk_id": "ch1",
+     "content_ltks": "child one cold herb",
+     "content_with_weight": "child one cold herb",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_id": "d0c00001d0c00001d0c00001d0c00001",
+     "doc_type_kwd": "",
+     "docnm_kwd": "doc-c00001.pdf",
+     "image_id": "",
+     "important_kwd": [],
+     "kb_id": "c0ffee01c0ffee01c0ffee01c0ffee01",
+     "modality": "text",
+     "mom_id": "p1",
+     "positions": [
+      [
+       7,
+       10,
+       200,
+       10,
+       60
+      ]
+     ],
+     "similarity": 0.65,
+     "source_branch": "text",
+     "source_chunk_ids_kwd": [],
+     "term_similarity": 0.65,
+     "vector_similarity": 0.65,
+     "vision_scope": ""
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "chunk_id": "ch2",
+     "content_ltks": "child two cold herb decoction",
+     "content_with_weight": "child two cold herb decoction",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_id": "d0c00001d0c00001d0c00001d0c00001",
+     "doc_type_kwd": "",
+     "docnm_kwd": "doc-c00001.pdf",
+     "image_id": "",
+     "important_kwd": [],
+     "kb_id": "c0ffee01c0ffee01c0ffee01c0ffee01",
+     "modality": "text",
+     "mom_id": "p1",
+     "positions": [
+      [
+       8,
+       10,
+       200,
+       10,
+       60
+      ]
+     ],
+     "similarity": 0.6,
+     "source_branch": "text",
+     "source_chunk_ids_kwd": [],
+     "term_similarity": 0.6,
+     "vector_similarity": 0.6,
+     "vision_scope": ""
+    }
+   ],
+   "legs": {
+    "retrieval_by_children": false,
+    "symbol_domains": null
+   },
+   "name": "evaluation without domains, text, children",
+   "request_id": "eval-none-text-children",
+   "store_reads": [
+    {
+     "body_sha256": "c887e5d8d9c885a416299a6a7a4432922096ae1a8486054cf755bf6e277e1280",
+     "collection": "ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+     "kind": "query"
+    }
+   ]
+  },
+  {
+   "chunks": [
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "chunk_id": "c1",
+     "content_ltks": "cold herb decoction is boiled twice.",
+     "content_with_weight": "Cold herb decoction is boiled twice.",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_id": "d0c00001d0c00001d0c00001d0c00001",
+     "doc_type_kwd": "",
+     "docnm_kwd": "doc-c00001.pdf",
+     "image_id": "",
+     "important_kwd": [],
+     "kb_id": "c0ffee01c0ffee01c0ffee01c0ffee01",
+     "modality": "text",
+     "mom_id": "",
+     "positions": [
+      [
+       1,
+       10,
+       200,
+       10,
+       60
+      ]
+     ],
+     "similarity": 0.9,
+     "source_branch": "text",
+     "source_chunk_ids_kwd": [],
+     "term_similarity": 0.9,
+     "vector_similarity": 0.9,
+     "vision_scope": ""
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "chunk_id": "c2",
+     "content_ltks": "the decoction of cold herbs clears heat.",
+     "content_with_weight": "The decoction of cold herbs clears heat.",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_id": "d0c00001d0c00001d0c00001d0c00001",
+     "doc_type_kwd": "",
+     "docnm_kwd": "doc-c00001.pdf",
+     "image_id": "",
+     "important_kwd": [],
+     "kb_id": "c0ffee01c0ffee01c0ffee01c0ffee01",
+     "modality": "text",
+     "mom_id": "",
+     "positions": [
+      [
+       2,
+       10,
+       200,
+       10,
+       60
+      ]
+     ],
+     "similarity": 0.85,
+     "source_branch": "text",
+     "source_chunk_ids_kwd": [],
+     "term_similarity": 0.85,
+     "vector_similarity": 0.85,
+     "vision_scope": ""
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "chunk_id": "c3",
+     "content_ltks": "warm herbs are used for cold patterns.",
+     "content_with_weight": "Warm herbs are used for cold patterns.",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_id": "d0c00002d0c00002d0c00002d0c00002",
+     "doc_type_kwd": "",
+     "docnm_kwd": "doc-c00002.pdf",
+     "image_id": "",
+     "important_kwd": [],
+     "kb_id": "c0ffee01c0ffee01c0ffee01c0ffee01",
+     "modality": "text",
+     "mom_id": "",
+     "positions": [
+      [
+       3,
+       10,
+       200,
+       10,
+       60
+      ]
+     ],
+     "similarity": 0.8,
+     "source_branch": "text",
+     "source_chunk_ids_kwd": [],
+     "term_similarity": 0.8,
+     "vector_similarity": 0.8,
+     "vision_scope": ""
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "chunk_id": "ccomp",
+     "content_ltks": "compiled knowledge about cold herb decoction.",
+     "content_with_weight": "Compiled knowledge about cold herb decoction.",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_id": "d0c00002d0c00002d0c00002d0c00002",
+     "doc_type_kwd": "",
+     "docnm_kwd": "doc-c00002.pdf",
+     "image_id": "",
+     "important_kwd": [],
+     "kb_id": "c0ffee01c0ffee01c0ffee01c0ffee01",
+     "modality": "text",
+     "mom_id": "",
+     "positions": [
+      [
+       6,
+       10,
+       200,
+       10,
+       60
+      ]
+     ],
+     "similarity": 0.7,
+     "source_branch": "text",
+     "source_chunk_ids_kwd": [],
+     "term_similarity": 0.7,
+     "vector_similarity": 0.7,
+     "vision_scope": ""
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "chunk_id": "ch1",
+     "content_ltks": "child one cold herb",
+     "content_with_weight": "child one cold herb",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_id": "d0c00001d0c00001d0c00001d0c00001",
+     "doc_type_kwd": "",
+     "docnm_kwd": "doc-c00001.pdf",
+     "image_id": "",
+     "important_kwd": [],
+     "kb_id": "c0ffee01c0ffee01c0ffee01c0ffee01",
+     "modality": "text",
+     "mom_id": "p1",
+     "positions": [
+      [
+       7,
+       10,
+       200,
+       10,
+       60
+      ]
+     ],
+     "similarity": 0.65,
+     "source_branch": "text",
+     "source_chunk_ids_kwd": [],
+     "term_similarity": 0.65,
+     "vector_similarity": 0.65,
+     "vision_scope": ""
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "chunk_id": "ch2",
+     "content_ltks": "child two cold herb decoction",
+     "content_with_weight": "child two cold herb decoction",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_id": "d0c00001d0c00001d0c00001d0c00001",
+     "doc_type_kwd": "",
+     "docnm_kwd": "doc-c00001.pdf",
+     "image_id": "",
+     "important_kwd": [],
+     "kb_id": "c0ffee01c0ffee01c0ffee01c0ffee01",
+     "modality": "text",
+     "mom_id": "p1",
+     "positions": [
+      [
+       8,
+       10,
+       200,
+       10,
+       60
+      ]
+     ],
+     "similarity": 0.6,
+     "source_branch": "text",
+     "source_chunk_ids_kwd": [],
+     "term_similarity": 0.6,
+     "vector_similarity": 0.6,
+     "vision_scope": ""
+    }
+   ],
+   "legs": {
+    "retrieval_by_children": false,
+    "symbol_domains": [
+     "tcm"
+    ]
+   },
+   "name": "W5 evaluation with domains {tcm}, text, children",
+   "request_id": "eval-tcm-text-children",
+   "store_reads": [
+    {
+     "body_sha256": "39646cee53e45309cd05419d393771a14b686536273c1e25ee3e1b56979a9d96",
+     "collection": "ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+     "kind": "query"
+    }
+   ]
+  }
+ ],
+ "symbol_maps": {
+  "available": [
+   "astrology",
+   "chemistry",
+   "homeopathy",
+   "math",
+   "music",
+   "tarot",
+   "tcm"
+  ],
+  "known_domains": [
+   "astrology",
+   "chemistry",
+   "homeopathy",
+   "math",
+   "music",
+   "tarot",
+   "tcm"
+  ],
+  "maps": [
+   {
+    "name": "/lab-assets/rag/res/symbol_maps/astrology.json",
+    "sha256": "5bfdcc708e4b3f49ac5369f0fe328d956d70a2c246f5bba93d6fdb982abae66e"
+   },
+   {
+    "name": "/lab-assets/rag/res/symbol_maps/chemistry.json",
+    "sha256": "ae3d50419302e333e06ef6603df1f8cebf0f0dd9772636984d40ad95ab079a9a"
+   },
+   {
+    "name": "/lab-assets/rag/res/symbol_maps/homeopathy.json",
+    "sha256": "57199d8ada94f6ee42dbad9320ad5e22603d66cd31f943ee33409bfc938c752a"
+   },
+   {
+    "name": "/lab-assets/rag/res/symbol_maps/math.json",
+    "sha256": "41154ad56a370b1b03292e82f87b724078b8663352396c592c0ee387349c2680"
+   },
+   {
+    "name": "/config/symbol_maps/astrology.json",
+    "sha256": "5bfdcc708e4b3f49ac5369f0fe328d956d70a2c246f5bba93d6fdb982abae66e"
+   },
+   {
+    "name": "/config/symbol_maps/chemistry.json",
+    "sha256": "ae3d50419302e333e06ef6603df1f8cebf0f0dd9772636984d40ad95ab079a9a"
+   },
+   {
+    "name": "/config/symbol_maps/homeopathy.json",
+    "sha256": "d514c528c3c572fcd3e7d1e2e3ed28bc595fbb8da0dd9802403866ece8ece3f1"
+   },
+   {
+    "name": "/config/symbol_maps/math.json",
+    "sha256": "6822eaf0e8f6394ee2d684f00b8ca3c7de8cb090eb5719c3b380e53c1e52c86e"
+   },
+   {
+    "name": "/config/symbol_maps/music.json",
+    "sha256": "13e4ec799956546a837e26cfc8bb37bc06f3e23d09e13afbbd875da66ef990cf"
+   },
+   {
+    "name": "/config/symbol_maps/tarot.json",
+    "sha256": "36d63a23e45f2543341e61ba84c2780c22b7eb70ed4f204b2f5dff52870e6af9"
+   },
+   {
+    "name": "/config/symbol_maps/tcm.json",
+    "sha256": "8d6ec5a63a7f337adddba576c2e355bca04d27401da9f33b5f6c925886dfe4e6"
+   }
+  ]
+ }
+}

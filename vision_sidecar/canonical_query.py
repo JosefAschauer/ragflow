@@ -662,8 +662,10 @@ class Worker:
         if self.modules["redis_conn"].REDIS_CONN.is_alive():
             raise BoundaryError("redis_reachable")
 
-    async def retrieve(self, request):
-        """chunk_api.py:531-597 for the admitted scope, with Go's resolved models and ordered tenants."""
+    async def retrieve(self, request, symbol_domains=None, by_children=True):
+        """chunk_api.py:531-597 for the admitted scope, with Go's resolved models and ordered tenants. Probe mode
+        (canonical_probe.py) passes the fork evaluation's symbol legs: `symbol_domains` (Dealer's alias leg) and
+        `by_children=False` (the jobs' `_retrieve` applies no retrieval_by_children); query mode keeps both defaults."""
         settings = self.modules["settings"]
         bundle = self.modules["llm_service"].LLMBundle
         binding = current()
@@ -696,8 +698,10 @@ class Worker:
             trace_id="",
             must_not=None if params["include_knowledge_compilation"] else {"exists": "compile_kwd"},
             rerank_candidates_count=params["rerank_candidates_count"],
+            symbol_domains=symbol_domains,
         )
-        ranks["chunks"] = settings.retriever.retrieval_by_children(ranks["chunks"], list(request["tenant_ids"]))
+        if by_children:
+            ranks["chunks"] = settings.retriever.retrieval_by_children(ranks["chunks"], list(request["tenant_ids"]))
         for chunk in ranks["chunks"]:
             chunk.pop("vector", None)
         return ranks

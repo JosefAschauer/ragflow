@@ -1,0 +1,4 @@
+{"schema_version": 2, "concepts": {
+  "yin_yang": {"forms": ["taiji", "Yin Yang Symbol", "☯"], "primary_symbol": "☯"},
+  "governing_vessel": {"forms": ["du mai", "督脉"]}
+}}

@@ -1,0 +1,5 @@
+{"schema_version": 2, "concepts": {
+  "kidney": {"forms": ["shen", "renal organ"]},
+  "spirit": {"forms": ["shen", "mind spirit"]},
+  "operator_only": {"forms": ["operator form", "Ω"]}
+}}
