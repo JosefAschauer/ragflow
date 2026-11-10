@@ -374,3 +374,17 @@ labels and cannot be regenerated; the ops copy stays possible.
 - `_resolve_kb_embedding_model_config` (fork `chunk_api.py`) was not read.
 - Fork web page components (`pages/dataset/evaluation/index.tsx`, `pages/dataset/corpus-gaps/index.tsx`) were sized, not
   read; field lists above come from the hooks' TypeScript interfaces.
+
+## Operator decisions (2026-11-10, binding on the design)
+
+- Q1 symbol legs: lab evaluation measures the **fork's chat leg** (query expansion with symbols, `symbol_domains`, no
+  `retrieval_by_children`); the route gains the symbol fields (wire + goldens).
+- Q2 results: **persist runs** (coverage and evaluation results survive restarts), JSON beside the gold store.
+- Q3 capacity: coverage and evaluation run through **their own small query pool** (1 worker), never the interactive
+  pool; a busy or failed probe is retried and counted, never reported as a gap (RC-a not inherited).
+- Q4 store: the **fork's files under `logs/`** (per dataset), so the existing tooling reads them unchanged; upstream's
+  `evaluation_*` tables stay unused.
+- Q5 abstain: WP9 ports the read route, the export **and the A/B producer**, exercised only on scripted responses or a
+  local model (no paid run).
+- Q6 permissions: the **lab permission checker** on every route, user and tenant recorded in every journal entry, jobs
+  keyed by user id, gold writes need dataset write permission.
