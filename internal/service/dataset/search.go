@@ -149,9 +149,14 @@ func (d *DatasetService) SearchDatasets(ctx context.Context, req *service.Search
 	if scope == dao.ForkMixed {
 		return nil, dao.ErrForkMixedRetrieval
 	}
-	// A fork set is served by the fork route after the search_id block below
-	// (a read only): the route checks the embedding models itself.
+	// A fork set is refused here without the query workers, before any
+	// further read; with them it is served by the fork route once the
+	// search_id block below (a read only) has resolved the search app's
+	// values. The route checks the embedding models itself.
 	fork := scope == dao.ForkAll
+	if fork && d.forkRetrieval == nil {
+		return nil, dao.ErrForkRetrieval
+	}
 
 	// Check if all kbs have the same embedding model
 	if !fork {
@@ -231,9 +236,6 @@ func (d *DatasetService) SearchDatasets(ctx context.Context, req *service.Search
 	knnNumCandidates = max(knnNumCandidates, knnTopK)
 
 	if fork {
-		if d.forkRetrieval == nil {
-			return nil, dao.ErrForkRetrieval
-		}
 		// The resolved values go to the fork route, never search_id; it
 		// refuses the metadata filter, cross_languages, keyword and use_kg by
 		// name. No Go model, label or parent promotion runs; only the

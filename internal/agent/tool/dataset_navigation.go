@@ -19,7 +19,6 @@ package tool
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -261,11 +260,6 @@ func (d *DatasetNavigationByTree) InvokableRun(ctx context.Context, argumentsInJ
 			// Agentic, so no dense-only rescue.
 			AllowDenseFallback: new(false),
 		})
-		if errors.Is(err, dao.ErrForkRetrieval) {
-			// The lab's named refusal (Gate Q1) is the tool's answer, never a
-			// silent "not found" or the coarse cluster walk below.
-			return "", fmt.Errorf("dataset_navigation_by_tree: %w", err)
-		}
 		if err != nil {
 			common.Warn("dataset navigation: content-recall retrieval failed", zap.Error(err))
 		} else {

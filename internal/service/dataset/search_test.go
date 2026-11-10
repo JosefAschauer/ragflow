@@ -246,3 +246,17 @@ func (e *compilationSearchEngine) Search(_ context.Context, req *types.SearchReq
 	}
 	return &types.SearchResult{Chunks: chunks, Total: int64(len(chunks))}, nil
 }
+
+// A chunk carrying both an engine key and its API-named twin keeps the engine
+// key's value whatever their order. The fork route's own rendering lets the
+// later key win (a dict comprehension in the worker's key order), so for
+// chunk_id before id the two differ: P2c holds only for chunks without twins
+// (WP3 review r1 F3, recorded gap).
+func TestFormatDatasetSearchChunksTwinKeys(t *testing.T) {
+	chunks := []map[string]interface{}{{"chunk_id": "engine-id", "id": "api-id", "doc_id": "d1", "document_id": "d2"}}
+	formatDatasetSearchChunks(chunks, nil)
+	want := map[string]interface{}{"id": "engine-id", "document_id": "d1"}
+	if len(chunks[0]) != len(want) || chunks[0]["id"] != want["id"] || chunks[0]["document_id"] != want["document_id"] {
+		t.Fatalf("twin keys rendered %#v, want %#v", chunks[0], want)
+	}
+}

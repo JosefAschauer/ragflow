@@ -428,3 +428,23 @@ L30's guard bullet is marked superseded by L42.
   `harness/tools/search.py:260-268` does.
 - **G10 (R-1, R-2):** search_id resolution follows the Go entry, not the fork's merge (G2). The adapter never forwards
   `search_id`.
+
+**Gaps recorded after the code review (`review_wp3_code_r1.md`, 2026-11-10):**
+- **F3 (twin keys, U7):** `Answer` chunks are Go maps, so the worker's key order is gone, and `formatDatasetSearchChunks`
+  lets the engine key win over an API-named twin (`chunk_id` and `id` in one chunk). `Serve` lets the later key win
+  (a dict comprehension in the worker's order). E9/MCP and `POST /api/v1/retrieval` therefore differ on such a chunk;
+  P2c holds for chunks without twins. Pinned as is by `TestFormatDatasetSearchChunksTwinKeys`. Whether the worker
+  ever answers twins is unknown.
+- **F4 (wiring, U4):** P17 (`TestWireForkRetrieval`) pins the helper with fake owners, not `startServer`; deleting the
+  `wireForkRetrieval` call in `server.go`, or the shell assignment in `startForkRetrieval` (M4-2), passes every unit pin.
+  U10's acceptance cells cover the server call.
+- **F7 (rerank window, under G2):** the fork branches of RetrievalTest and SearchDatasets send Go's
+  `rerank_candidates_count` default (64; 100 with a search app), where the fork's own route leaves it None and takes the
+  page-aligned RERANK_LIMIT (`chunk_api.py:563-572`, `search.py:2699-2712`). Upstream Go applies the same 64, so this is
+  an entry-parity difference (rerank budget, pagination past 64), not a WP3 regression.
+- **F8 (M6-14):** no pin covers skipping the Go embedding-agreement check on the fork branch (`chunk.go`,
+  `search.go`); it differs only where Go's and the route's model agreement disagree.
+- **F1 (E2 inversion):** `agentic_search.go:74-79` passes the mode weight as the keyword weight, so on fork sets
+  `vector_search` is refused `lexical_only` and `bm25_search` is served dense-only (the Go path inverts them the same
+  way, `retrieval_nlp.go:464-473`). Pre-existing upstream defect for the register; the pin
+  `TestAgenticSearchToolsOverAForkSet` records it and flips with the fix.

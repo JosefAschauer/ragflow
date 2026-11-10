@@ -148,15 +148,16 @@ func TestRetrievalTestForkSetIsServed(t *testing.T) {
 	}
 }
 
-// P1b: a plain dataset takes the upstream path; the fork route is not called.
+// P1b: a plain dataset takes the upstream path: the Go embedding-model lookup
+// runs (and fails: the world's provider has no Go driver), which the fork
+// branch never reaches; the fork route is not called.
 // P3b: without the query workers an all-fork set answers ErrForkRetrieval.
 // P4b: a mixed set answers ErrForkMixedRetrieval before any read.
 func TestRetrievalTestForkScopes(t *testing.T) {
 	w := newForkChunkWorld(t)
 	_, err := w.svc.RetrievalTest(ownerContext(t), &service.RetrievalTestRequest{Datasets: []string{"kb-plain"}, Question: "q"})
-	var forkErr *forkretrieval.Error
-	if w.worker.Calls() != 0 || errors.As(err, &forkErr) || errors.Is(err, dao.ErrForkRetrieval) {
-		t.Errorf("plain set: %v, worker calls %d", err, w.worker.Calls())
+	if w.worker.Calls() != 0 || err == nil || !strings.HasPrefix(err.Error(), "failed to get embedding model by tenant_embd_id:") {
+		t.Errorf("plain set: %v, worker calls %d; want the upstream embedding-model lookup", err, w.worker.Calls())
 	}
 	_, err = w.svc.RetrievalTest(ownerContext(t), &service.RetrievalTestRequest{Datasets: []string{"kb-1", "kb-plain"}, Question: "q"})
 	if !errors.Is(err, dao.ErrForkMixedRetrieval) || w.worker.Calls() != 0 {
@@ -167,6 +168,14 @@ func TestRetrievalTestForkScopes(t *testing.T) {
 	_, err = w.svc.RetrievalTest(ownerContext(t), &service.RetrievalTestRequest{Datasets: []string{"kb-1"}, Question: "q"})
 	if !errors.Is(err, dao.ErrForkRetrieval) || w.engine.searches != searches {
 		t.Errorf("no workers: %v, engine searches %d", err, w.engine.searches-searches)
+	}
+	// The workers-off refusal comes before the search_id block's read: an
+	// unknown search app does not answer first.
+	missing := "no-such-search-app"
+	_, err = w.svc.RetrievalTest(ownerContext(t), &service.RetrievalTestRequest{Datasets: []string{"kb-1"}, Question: "q",
+		SearchID: &missing})
+	if !errors.Is(err, dao.ErrForkRetrieval) {
+		t.Errorf("no workers, unknown search_id: %v, want ErrForkRetrieval", err)
 	}
 }
 

@@ -218,9 +218,14 @@ func (s *ChunkService) RetrievalTest(ctx context.Context, req *service.Retrieval
 	if scope == dao.ForkMixed {
 		return nil, dao.ErrForkMixedRetrieval
 	}
-	// A fork set is served by the fork route after the search_id block below
-	// (a read only): the route checks the embedding models itself.
+	// A fork set is refused here without the query workers, before any
+	// further read; with them it is served by the fork route once the
+	// search_id block below (a read only) has resolved the search app's
+	// values. The route checks the embedding models itself.
 	fork := scope == dao.ForkAll
+	if fork && s.forkRetrieval == nil {
+		return nil, dao.ErrForkRetrieval
+	}
 
 	// Check if all kbs resolve to the same base embedding model
 	if !fork && len(kbRecords) > 1 {
@@ -495,9 +500,6 @@ func (s *ChunkService) RetrievalTest(ctx context.Context, req *service.Retrieval
 func (s *ChunkService) retrievalTestFork(ctx context.Context, req *service.RetrievalTestRequest,
 	searchConfig, filter map[string]interface{}, tenantRerankID, rerankID *string,
 	rerankCandidatesCount int) (*service.RetrievalTestResponse, error) {
-	if s.forkRetrieval == nil {
-		return nil, dao.ErrForkRetrieval
-	}
 	similarityThreshold, vectorSimilarityWeight, topK := resolveSearchbotRetrievalParams(req, searchConfig)
 	forkReq := forkretrieval.Request{
 		UserID:           permission.UserIDFromContext(ctx),

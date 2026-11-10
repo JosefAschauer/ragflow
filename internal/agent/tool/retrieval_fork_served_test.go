@@ -287,6 +287,13 @@ func TestAgentReferencesShowTheCitedText(t *testing.T) {
 	}
 }
 
+// This pin records upstream's inverted agentic modes: agentic_search.go:74-79
+// passes the mode weight as the keyword weight, which retrieval_nlp.go maps
+// to the vector weight 1-k (and k > 0.99 to no embedding, :464-473), so the
+// Go path inverts vector_search and bm25_search too. When agentic_search.go is
+// fixed, this pin flips: vector_search served with weight 1.0, bm25_search
+// refused lexical_only.
+//
 // The agentic search tools over a fork set: hybrid_search is served with the
 // vector weight 0.7. The tools pass their mode weight as the keyword weight
 // (agentic_search.go: vector_search 1.0, bm25_search 0.0), so vector_search

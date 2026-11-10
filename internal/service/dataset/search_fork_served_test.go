@@ -95,9 +95,12 @@ func jsonValue(t *testing.T, v any) any {
 	return out
 }
 
-// P2c: an all-fork search is served with API names: its chunks and doc_aggs
-// decode equal to those the fork route's own POST /api/v1/retrieval answers
-// for the same worker answer; no engine search runs, labels are empty.
+// P2c: an all-fork search is served with API names: for chunks without an
+// API-named twin (a chunk carrying both an engine key and its API name, e.g.
+// chunk_id and id, renders differently: TestFormatDatasetSearchChunksTwinKeys)
+// its chunks and doc_aggs decode equal to those the fork route's own POST
+// /api/v1/retrieval answers for the same worker answer; no engine search runs,
+// labels are empty.
 func TestSearchDatasetsForkSetIsServed(t *testing.T) {
 	w := newForkSearchWorld(t)
 	resp, err := w.svc.SearchDatasets(ownerSearchContext(t), &service.SearchDatasetsRequest{Question: "q", DatasetIDs: []string{"kb-1"}})
@@ -130,19 +133,30 @@ func TestSearchDatasetsForkSetIsServed(t *testing.T) {
 	}
 }
 
-// P1c: a plain dataset takes the upstream path. P3c/P4c: see
-// TestSearchDatasetsRefusesForkProfileDatasets; here with the workers on, a
-// mixed set is still refused before the route.
+// P1c: a plain dataset takes the upstream path: the Go embedding-model lookup
+// runs (and fails: the world's provider has no Go driver), which the fork
+// branch never reaches. P4c: with the workers on, a mixed set is still
+// refused before the route. P3c: without them an all-fork set is refused
+// before the search_id block reads anything (also
+// TestSearchDatasetsRefusesForkProfileDatasets).
 func TestSearchDatasetsForkScopes(t *testing.T) {
 	w := newForkSearchWorld(t)
 	_, err := w.svc.SearchDatasets(ownerSearchContext(t), &service.SearchDatasetsRequest{Question: "q", DatasetIDs: []string{"kb-plain"}})
-	var forkErr *forkretrieval.Error
-	if w.worker.Calls() != 0 || errors.As(err, &forkErr) || errors.Is(err, dao.ErrForkRetrieval) {
-		t.Errorf("plain set: %v, worker calls %d", err, w.worker.Calls())
+	if w.worker.Calls() != 0 || err == nil || !strings.HasPrefix(err.Error(), "failed to get embedding model by embd_id:") {
+		t.Errorf("plain set: %v, worker calls %d; want the upstream embedding-model lookup", err, w.worker.Calls())
 	}
 	_, err = w.svc.SearchDatasets(ownerSearchContext(t), &service.SearchDatasetsRequest{Question: "q", DatasetIDs: []string{"kb-1", "kb-plain"}})
 	if !errors.Is(err, dao.ErrForkMixedRetrieval) || w.worker.Calls() != 0 {
 		t.Errorf("mixed set: %v, worker calls %d", err, w.worker.Calls())
+	}
+	// P3c: without the workers the refusal comes before the search_id block's
+	// read: an unknown search app does not answer first.
+	w.svc.SetForkRetrieval(nil)
+	missing := "no-such-search-app"
+	_, err = w.svc.SearchDatasets(ownerSearchContext(t), &service.SearchDatasetsRequest{Question: "q", DatasetIDs: []string{"kb-1"},
+		SearchID: &missing})
+	if !errors.Is(err, dao.ErrForkRetrieval) {
+		t.Errorf("no workers, unknown search_id: %v, want ErrForkRetrieval", err)
 	}
 }
 

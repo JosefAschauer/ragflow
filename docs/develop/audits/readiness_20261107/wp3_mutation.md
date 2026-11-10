@@ -7,7 +7,8 @@ tree inside the offline builder (`BUILDER_EXTRA="--mount type=bind,src=<mutant>,
 docker/go-lab-test.sh -run <pins> <pkg>`). The worktree is never edited. A mutant is KILLED when a named pin fails,
 SURVIVED when the run passes. Build root `GO_LAB_BUILD=/home/jo/rf/ragflow-go-lab/build-budget`.
 
-Totals: 84 mutants run, 82 killed, 1 equivalent (M3-5), 1 survived without a pin cell (M6-14). Two first attempts did
+Totals: 84 mutants run, 82 killed, 1 equivalent (M3-5), 1 survived without a pin cell (M6-14); review round 1 adds
+5 mutants, all killed (section "Review r1"), so 89 run, 87 killed. Two first attempts did
 not compile (M1-6 and M3-7) and were rewritten, then killed. M2-4 and M4-2 were not run (reasons below).
 
 ## U1 route typed entry (`internal/forkquery/route`)
@@ -154,3 +155,19 @@ pin it killed.
 | Mutant | Pin cell | Edit | Result |
 |---|---|---|---|
 | M9-1 | P18 | nlp backstop guard checks no dataset (`guardFork(ctx, nil)`) | KILLED: `TestRetrievalSearchBackstopRefusesForkProfileDatasets` |
+
+## Review r1 fixes (`review_wp3_code_r1.md`)
+
+Multi-site mutants were applied with a Python edit of the scratch copy (same overlay method).
+
+| Mutant | Finding | Edit | Result |
+|---|---|---|---|
+| MR-1 | F2 (U6) | workers-off check moved back below the search_id block (into `retrievalTestFork`) | KILLED: `TestRetrievalTestForkScopes` (no workers, unknown search_id: "failed to get search app ... resource not found") |
+| MR-2 | F2 (U7) | workers-off check moved back into the branch after the search_id block | KILLED: `TestSearchDatasetsForkScopes` (no workers, unknown search_id: "resource not found") |
+| MR-3 | F5 (P1b) | the plain set routed into the fork branch (`fork := scope != dao.ForkMixed`) | KILLED: `TestRetrievalTestForkScopes` (got `lab refused fork_profile`, want the Go embedding-model lookup) |
+| MR-4 | F5 (P1c) | the same in `SearchDatasets` | KILLED: `TestSearchDatasetsForkScopes` |
+| MR-5 | F3 | `formatDatasetSearchChunks` lets the API twin win | KILLED: `TestFormatDatasetSearchChunksTwinKeys` |
+
+MR-3/MR-4 were already caught by the old P1b/P1c through their `*forkretrieval.Error` check; the cells now assert the
+upstream-only observable (the Go embedding-model lookup) rather than "any non-fork error". F6 deleted an unreachable
+branch (`dataset_navigation.go`); no mutant applies. F1 is a comment on the pin.
