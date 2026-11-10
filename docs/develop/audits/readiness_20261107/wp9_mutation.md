@@ -54,3 +54,38 @@ Not pinned in the unit tier: the call of `forkeval.CheckStore` in `startServer` 
 root fails the API start, observable in the start log).
 
 U1 totals: 14 mutants, 14 killed (one after a pin fix).
+
+## U2 `pyvalue.Equal` (`internal/pyvalue`)
+
+Oracle: `testdata/cpython_equal.jsonl`, 54 cells `[a, b, json.loads(a) == json.loads(b)]` printed by CPython from a
+scratch script (not committed: no Python outside `vision_sidecar/`). Run under the host's 3.10.12 and under the lab
+runtime's 3.13.11 (production's version; an ephemeral `ragflow-go-lab-app:local` container, `--network none`, the
+lab `/lab-python`); both outputs byte-identical. The Go test checks every cell both ways.
+
+Finding (design §4 U2 says "NaN ≠ NaN"; CPython is the oracle): `NaN == NaN` is False at the top level, but
+`[NaN] == [NaN]` and `{"p": NaN} == {"p": NaN}` are True. Every NaN `json.loads` returns is the module constant
+`json.decoder.NaN`, and list/dict comparison uses `PyObject_RichCompareBool`, which takes identity as equality.
+`Equal` follows CPython (cells `[NaN]`, `{"p": NaN}`, `{"a": [NaN]}`, `[NaN, 1]` vs `[NaN, 2]`). For U6: `x in list`
+also takes identity first, so a top-level NaN *is* found in a list holding NaN (`json.loads('NaN') in
+[json.loads('NaN')]` is True); `Equal` is `==`, not `in`.
+
+Input shapes × paths: bool/int/float cross-kind (exact, big ints past 2**53, `1e20` vs `10**20`, `1e308` vs its exact
+int, subnormal vs 0, `-0.0`); NaN top-level / nested / vs number; ±Infinity vs each other, vs an out-of-range literal,
+vs an int; str (code points, `ß` vs `ss`, lone surrogates); None vs None/False/0; lists (kind-crossing items, order,
+length); dicts (key order, missing key, `None` value vs absent key, duplicate key in the literal); list vs dict;
+str vs list.
+
+| Mutant | Cell | Edit | Result |
+|---|---|---|---|
+| M2-1 | nested NaN | identity rule for items removed | KILLED: `TestEqualIsPythonEq` |
+| M2-2 | top-level NaN | identity rule applied at the top level | KILLED |
+| M2-3 | big int vs float | compare through `float64(int)` (rounded) | KILLED |
+| M2-4 | bool as int | bool not a number | KILLED |
+| M2-5 | dict key order | values compared by position | KILLED |
+| M2-6 | dict key set | length check removed | KILLED |
+| M2-7 | list length | `len(x) > len(y)` instead of `!=` | KILLED |
+| M2-9 | ±Infinity vs int | infinity check removed (panics on `Int`) | KILLED |
+| M2-10 | None vs False | `None == falsy` | KILLED |
+| M2-11 | nested NaN in lists | list items compared as top-level | KILLED |
+
+U2 totals: 10 mutants, 10 killed.
