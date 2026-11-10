@@ -2774,3 +2774,7 @@ Checked and not registered (2026-11-01):
   its complement as the keyword weight (this also moves `hybrid_search` from keyword weight 0.3 to 0.7, the vector
   weight 0.3 its comment names); pins `TestAgenticSearchModeWeights`, `TestAgenticSearchToolsOverAForkSet`; rebase
   invariant L42.
+- Agentic `hybrid_search` ignores a missing embedding model (lab-only upstream candidate, 2026-11-10, review of
+  09912fafe). Upstream's Python source (`4e78f1f440:rag/advanced_rag/harness/tools/search.py` ~203-213) sets
+  `vector_weight = 0.3 if embd_mdl else 0`; the Go tool always sends keyword weight 0.7
+  (`internal/agent/tool/agentic_search.go`). Not reached on fork datasets (the route resolves the embedder). Not fixed.
