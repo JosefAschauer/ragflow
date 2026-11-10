@@ -1,0 +1,37 @@
+# WP9 lab configuration (wp9_design.md §3.3, §3.4; operator decisions 2026-11-10).
+# Not live: the coordinator applies it at deploy to /home/jo/rf/config_go/service_conf.go-lab.yaml, under the
+# existing `fork_sidecar:` section (line 69 on 2026-11-10), after the `answer:` block (line 122). Nothing here is
+# read by the lab until then.
+#
+# Host step before the first `docker compose ... up` with the WP9 compose diff (the bind has create_host_path: false,
+# so a missing directory fails the recreate):
+#   mkdir -p /home/jo/rf/ragflow-go-lab/eval-store
+#   chown 0:1000 /home/jo/rf/ragflow-go-lab/eval-store
+#   chmod 0750 /home/jo/rf/ragflow-go-lab/eval-store
+#   (add it to the lab backups)
+# The api checks the root at start (forkeval.CheckStore): it must exist, be writable for 0:1000, and not be a tmpfs.
+#
+# Order: `eval_store` may be applied with U1 alone. `probe` needs the U3-U5 code deployed (the probe pool is wired in
+# U5); with an earlier binary the block parses and is unused. `abstain` is read by U11's commands only.
+
+  # The fork's evaluation stores (WP9): one root on the rw bind of docker/compose.go-app.yml (api and ingestor). The
+  # fork's layout under it: eval_citation_feedback.jsonl, gold_sets/, artifact_gold/, plus eval_runs/.
+  eval_store:
+    dir: /ragflow-go/eval-store
+  # Probe workers (fork-probe.v1, canonical_probe.py): the coverage and evaluation jobs' retrievals and pure frames,
+  # children of the API beside the query pool. One worker, 2048 MiB RSS bound (operator 2026-11-10); no reranker.
+  probe:
+    workers: 1
+    queue: 2
+    startup_budget: 120s
+    timeout: 120s
+    max_rss_mib: 2048
+    endpoints: ["model-egress:18080"]
+    # The fork's job constants with the fork's defaults (coverage_api.py, evaluation_api.py env defaults).
+    coverage_top_k: 10
+    coverage_max_queries: 0
+    coverage_covered_rank: 3
+    eval_top_k: 10
+  # Abstain producers (U11): the only model endpoint they may call is the chat stub (no paid run reachable).
+  abstain:
+    endpoints: ["chat-stub:18090"]

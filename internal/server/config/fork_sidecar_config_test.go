@@ -459,3 +459,138 @@ func TestForkSidecarCanonicalLookahead(t *testing.T) {
 		}
 	}
 }
+
+func parseForkEvalBlocks(section map[string]any) (ForkSidecarConfig, error) {
+	v := viper.New()
+	v.Set("fork_sidecar", section)
+	c := &Config{}
+	err := c.parseForkSidecarConfig(v)
+	return c.GetForkSidecarConfig(), err
+}
+
+// fork_sidecar.eval_store (wp9_design.md §3.4, pins C2/C3): an absolute root;
+// the fork's three overrides relative to it, confined inside it; defaults in
+// the fork's layout; runs under eval_runs.
+func TestParseForkEvalStoreConfig(t *testing.T) {
+	got, err := parseForkEvalBlocks(map[string]any{})
+	if err != nil || got.EvalStore != (ForkEvalStoreConfig{}) || got.EvalStore.Enabled() {
+		t.Fatalf("absent block: %+v %v", got.EvalStore, err)
+	}
+	got, err = parseForkEvalBlocks(map[string]any{"eval_store": map[string]any{"dir": "/ragflow-go/eval-store/"}})
+	want := ForkEvalStoreConfig{Dir: "/ragflow-go/eval-store", FeedbackPath: "/ragflow-go/eval-store/eval_citation_feedback.jsonl",
+		GoldSetDir: "/ragflow-go/eval-store/gold_sets", ArtifactGoldDir: "/ragflow-go/eval-store/artifact_gold",
+		RunsDir: "/ragflow-go/eval-store/eval_runs"}
+	if err != nil || got.EvalStore != want || !got.EvalStore.Enabled() {
+		t.Fatalf("defaults (C3): %+v %v", got.EvalStore, err)
+	}
+	got, err = parseForkEvalBlocks(map[string]any{"eval_store": map[string]any{"dir": "/s", "feedback_path": "sub/fb.jsonl",
+		"gold_set_dir": "./g/", "artifact_gold_dir": "a/../b"}})
+	want = ForkEvalStoreConfig{Dir: "/s", FeedbackPath: "/s/sub/fb.jsonl", GoldSetDir: "/s/g", ArtifactGoldDir: "/s/b", RunsDir: "/s/eval_runs"}
+	if err != nil || got.EvalStore != want {
+		t.Fatalf("overrides inside the root (C3): %+v %v", got.EvalStore, err)
+	}
+	for _, key := range []string{"feedback_path", "gold_set_dir", "artifact_gold_dir"} {
+		for _, value := range []any{"/ragflow-go/logs/x", "../x", "a/../../x", "..", ".", "", 3} {
+			_, err := parseForkEvalBlocks(map[string]any{"eval_store": map[string]any{"dir": "/s", key: value}})
+			if err == nil || !strings.Contains(err.Error(), "fork_sidecar.eval_store: "+key) {
+				t.Errorf("%s = %v (C2): err = %v", key, value, err)
+			}
+		}
+	}
+	for name, block := range map[string]any{
+		"not a mapping": "x",
+		"no dir":        map[string]any{"feedback_path": "f"},
+		"relative dir":  map[string]any{"dir": "eval-store"},
+		"dir not text":  map[string]any{"dir": 1},
+		"unknown key":   map[string]any{"dir": "/s", "runs_dir": "r"},
+	} {
+		if _, err := parseForkEvalBlocks(map[string]any{"eval_store": block}); err == nil ||
+			!strings.Contains(err.Error(), "fork_sidecar.eval_store") {
+			t.Errorf("%s: err = %v", name, err)
+		}
+	}
+}
+
+// fork_sidecar.probe (wp9_design.md §3.3): query's pool keys without
+// max_content_length plus the fork's job constants; needs the sidecar, the
+// query workers and the evaluation stores.
+func TestParseForkProbeConfig(t *testing.T) {
+	base := func(probe any) map[string]any {
+		return map[string]any{"python": "/p", "dir": "/d", "query": map[string]any{"workers": 1, "endpoints": []any{"m:1"}},
+			"eval_store": map[string]any{"dir": "/s"}, "probe": probe}
+	}
+	got, err := parseForkEvalBlocks(base(nil))
+	if err != nil || got.Probe.Enabled() || got.Probe.Workers != 0 || got.Probe.Endpoints != nil {
+		t.Fatalf("absent block: %+v %v", got.Probe, err)
+	}
+	got, err = parseForkEvalBlocks(base(map[string]any{"workers": 1, "endpoints": []any{"model-egress:18080"}}))
+	p := got.Probe
+	if err != nil || !p.Enabled() || p.Workers != 1 || p.Queue != 2 || p.StartupBudget != 120*time.Second ||
+		p.Timeout != 120*time.Second || p.MaxRSSBytes != 2048<<20 || len(p.Endpoints) != 1 ||
+		p.Endpoints[0] != (ForkEndpoint{Host: "model-egress", Port: 18080}) || p.CoverageTopK != 10 ||
+		p.CoverageMaxQueries != 0 || p.CoverageCoveredRank != 3 || p.EvalTopK != 10 {
+		t.Fatalf("defaults: %+v %v", p, err)
+	}
+	got, err = parseForkEvalBlocks(base(map[string]any{"workers": 2, "queue": 0, "startup_budget": "30s", "timeout": "1m",
+		"max_rss_mib": 1024, "endpoints": []any{"a:1"}, "coverage_top_k": 5, "coverage_max_queries": 2,
+		"coverage_covered_rank": 1, "eval_top_k": 7}))
+	p = got.Probe
+	if err != nil || p.Workers != 2 || p.Queue != 0 || p.StartupBudget != 30*time.Second || p.Timeout != time.Minute ||
+		p.MaxRSSBytes != 1024<<20 || p.CoverageTopK != 5 || p.CoverageMaxQueries != 2 || p.CoverageCoveredRank != 1 ||
+		p.EvalTopK != 7 {
+		t.Fatalf("explicit: %+v %v", p, err)
+	}
+	for name, block := range map[string]any{
+		"not a mapping":          "x",
+		"unknown key":            map[string]any{"workers": 1, "endpoints": []any{"a:1"}, "max_content_length": 1},
+		"no endpoints":           map[string]any{"workers": 1},
+		"timeout zero":           map[string]any{"timeout": "0s"},
+		"coverage_top_k zero":    map[string]any{"coverage_top_k": 0},
+		"max_queries negative":   map[string]any{"coverage_max_queries": -1},
+		"covered_rank zero":      map[string]any{"coverage_covered_rank": 0},
+		"eval_top_k not integer": map[string]any{"eval_top_k": "10"},
+		"endpoint not host:port": map[string]any{"workers": 1, "endpoints": []any{"A:1"}},
+	} {
+		if _, err := parseForkEvalBlocks(base(block)); err == nil || !strings.Contains(err.Error(), "fork_sidecar.probe") {
+			t.Errorf("%s: err = %v", name, err)
+		}
+	}
+	enabled := map[string]any{"workers": 1, "endpoints": []any{"a:1"}}
+	for name, drops := range map[string][]string{"without python/dir": {"python", "query"}, "without query": {"query"},
+		"without eval_store": {"eval_store"}} {
+		section := base(enabled)
+		for _, drop := range drops {
+			delete(section, drop)
+		}
+		if _, err := parseForkEvalBlocks(section); err == nil || !strings.Contains(err.Error(), "fork_sidecar.probe: workers 1 needs") {
+			t.Errorf("%s: err = %v", name, err)
+		}
+	}
+	section := base(map[string]any{"workers": 0})
+	delete(section, "query")
+	if _, err := parseForkEvalBlocks(section); err != nil {
+		t.Errorf("a disabled probe block needs nothing: %v", err)
+	}
+}
+
+// fork_sidecar.abstain: endpoints only; an absent block admits none.
+func TestParseForkAbstainConfig(t *testing.T) {
+	got, err := parseForkEvalBlocks(map[string]any{})
+	if err != nil || got.Abstain.Endpoints != nil {
+		t.Fatalf("absent block: %+v %v", got.Abstain, err)
+	}
+	got, err = parseForkEvalBlocks(map[string]any{"abstain": map[string]any{"endpoints": []any{"chat-stub:18090"}}})
+	if err != nil || len(got.Abstain.Endpoints) != 1 || got.Abstain.Endpoints[0] != (ForkEndpoint{Host: "chat-stub", Port: 18090}) {
+		t.Fatalf("endpoints: %+v %v", got.Abstain, err)
+	}
+	for name, block := range map[string]any{
+		"not a mapping": "x",
+		"unknown key":   map[string]any{"endpoints": []any{"a:1"}, "vlm_endpoints": []any{"b:2"}},
+		"bad endpoint":  map[string]any{"endpoints": []any{"a"}},
+	} {
+		if _, err := parseForkEvalBlocks(map[string]any{"abstain": block}); err == nil ||
+			!strings.Contains(err.Error(), "fork_sidecar.abstain") {
+			t.Errorf("%s: err = %v", name, err)
+		}
+	}
+}
