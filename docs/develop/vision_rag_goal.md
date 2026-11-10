@@ -23,6 +23,13 @@ RAGFlow answers from pages the way the operator's "third librarian" does:
   prefetch, default 512 → pooled/dense stage 1 → late MaxSim), `rag/nlp/search.py` the optional jina-reranker-m0
   rerank; the text lane (OCR/text-layer chunks, sparse) is fused alongside.
 - Answer: VLM grounding (production TCM: qwen3-vl-235b); `patch_grounding.py` can localise the matched patches.
+- visual-rag-toolkit (checked 2026-11-10): `visual_rag` 0.2.0 imports in the lab api and ingestor and in production;
+  TCM, Psychology and music carry production's settings (`vision_use_toolkit` true, `vision_pool_strategy` auto,
+  `vision_autocrop` true, `vision_search_stages` 2). It builds the dense stage-1 vector
+  (`vision_retrieval_model.py:837`) and autocrops at ingest (`task_executor.py:1541`); an import failure falls back to
+  row-mean pooling with only a warning. **Open check (operator, 2026-11-10, when convenient):** prove the toolkit branch
+  ran in a lab parse: a vision child's stderr shows "visual-rag-toolkit … available", or one stored page's
+  `vision_dense` equals the toolkit pooling of its `vision_late`, not the row mean.
 
 ## Open questions this goal must answer (not before the vision fork is complete)
 
