@@ -87,7 +87,7 @@ Everything that comes after the guard is skipped on the fork branch (F6): `valid
 
 ## 3. Claim: per entry after WP3
 
-The rows below assume the recommended answers to the OPERATOR items. "Fork set" means every dataset carries the
+The rows below follow the operator's answers (2026-11-10), which match the recommendations. "Fork set" means every dataset carries the
 profile and `fork_sidecar.query` is enabled.
 
 | Entry | Fork set after WP3 | Stays refused, and why |
@@ -126,7 +126,7 @@ a JSON body and parsing the envelope back was rejected as a shim. `forkGateway` 
 `SetForkEmbeddingCheck` (F5). Workers off means `forkGateway == nil`, so the adapter is nil and the entries answer
 `ErrForkRetrieval`. The deadline is the earlier of the context deadline and `shell.Deadline(now)`.
 
-**Q4 Identity: OPERATOR (narrow).** The adapter passes the identity under which the entry authorized:
+**Q4 Identity: DECIDED (operator 2026-11-10: refuse, option a).** The adapter passes the identity under which the entry authorized:
 `permission.UserIDFromContext`, and for agents the reconciled `sys.user_id` (`retrieval_nlp.go:204-219`). Beta-token
 routes carry a resolved user (F16). The seam's `AccessibleE` then runs as a second check. The predicates agree except
 for `tenant.status` (L29). The open case is a shared canvas run by a user who passes `CheckCanvasDependencies` but not
@@ -190,7 +190,7 @@ a worker frame change. Carried as gap G3.
 Adapter refusals are `*forkretrieval.Error{Refusal: true, Code: "<name>"}` with the message `lab refused <name>:
 <reason>`, the same form as the seam's.
 
-**Q14 Mixed sets: OPERATOR.**
+**Q14 Mixed sets: DECIDED (operator 2026-11-10: named refusal, option A).**
 Options:
 - (A) Named refusal `ErrForkMixedRetrieval` on every entry.
 - (B) Split the call and merge the results. This needs a Go fusion of rank-derived and hybrid scores, which means new
@@ -204,7 +204,7 @@ sets arise only in deployments that also hold legacy datasets.
 **Q15 Multi-tenant: DECIDED.** The agent keeps its single-tenant entry rule (`retrieval_nlp.go:199`), unchanged. The
 other entries pass several tenants, and the seam orders them (F-Q-10).
 
-**Q16 Dataset navigation: OPERATOR.**
+**Q16 Dataset navigation: DECIDED (operator 2026-11-10: keep refused with `ErrForkNavigation` until WP1, option a).**
 Options:
 - (a) Keep E3 refused with its own `ErrForkNavigation` until WP1 writes the nav rows.
 - (b) Lift its guard. Nav search on fork datasets errors and `continue`s (`dataset_navigation.go:223-226`) after a Go
