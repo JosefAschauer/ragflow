@@ -1,4 +1,8 @@
-# WP9 design v1: evaluation, corpus coverage, gold set, citation feedback
+# WP9 design v2: evaluation, corpus coverage, gold set, citation feedback
+
+v2: review r1 (sol) folded (`review_wp9_design_r1.md`, F1-F12, each re-checked against source before folding; none
+rejected). Coordinator decisions taken as operator defaults: store host path `/home/jo/rf/ragflow-go-lab/eval-store`
+(0:1000, 0750, in the lab backups); R9/R10 need dataset Read, the gold-case PUT needs Update.
 
 Date 2026-11-10. Branch `spike/go-qdrant-rc1` (HEAD `682f3f8af`). Input: `wp9_enumeration.md` v2 (sol r1 folded,
 `review_wp9_enumeration_r1.md`) and its binding operator decisions Q1-Q6 (2026-11-10). Plan row: `readiness_plan.md:55`.
@@ -35,13 +39,18 @@ diff (U3/U4) and on the job runner's concurrency (U8).
 | H22 | The enrich mode (`canonical_enrich.py`, `fork-enrich.v1`) already wraps `load_ordered_chunks_for_enrichment` and `discover_abstain_candidates`, and runs the VLM lane under a call cap with `vlm_dry_run`; the lab chat stub (`chat-stub:18090`) is the scripted model | `vision_sidecar/canonical_enrich.py:16-25,493-527,618-663,704-709`; `service_conf.go-lab.yaml` `chat_stub_url` |
 | H22b | A query worker is about 1.5 GiB RSS at `ready` (lab `max_rss_mib` 3072); the `api` container is capped at 12 GiB and already holds the query, answer, admit and validate workers; HEAD `682f3f8af` records a host memory measurement over budget (P5 U2) | `vision_sidecar/QUERY.md` "Process"; `compose.go-app.yml:20-21`; `service_conf.go-lab.yaml:92-98` |
 | H22c | `worker.Pool` takes the protocol from its start type (`Protocol()`; `QueryProtocol = "fork-query.v1"`) | `internal/forkquery/worker/pool.go:66-92` |
+| H22d | `Pool.Start()` returns nothing: it launches the slots in the background, and a failed spawn is logged and retried with backoff. Only `NewPool` config errors fail API start-up; requests before a worker is ready wait within their own deadline | `pool.go:185-216`; `fork_retrieval.go:163-185` |
+| H22e | Per-pool RSS kill caps in the `api` today: query 3072 + admit 2240 + validate 128 + answer 3456 (default) = 8896 MiB, against `mem_limit: 12g` (12288 MiB); `/tmp` (1 GiB) and `logs` (256 MiB) tmpfs pages are charged to the same cgroup | `service_conf.go-lab.yaml:92-125`; `compose.go-app.yml:17-21` |
+| H22f | The fork never fails detection on a doc-meta read: `get_flatted_meta_by_kbs` catches every exception and returns `{}`, and `_detect_symbol_domains` also catches and falls through to `None`. `known_domains` are the stems of map files that **parsed** (a load failure is logged and skipped) | `vendor/api/db/services/doc_metadata_service.py:1004-1006`; `vision_pipeline.py:155-166`; `symbol_lexicon.py:378-380,1092-1102` |
+| H22g | Every probe-frame decode runs `finite_tree` (non-finite numbers → `boundary`), while R5 bodies decoded with `pyvalue.JSONLoads` accept `NaN`/`Infinity` | `canonical_query.py:88-93`; `pyvalue/json.go:131` |
 | H23 | Tests: Go via `bash docker/go-lab-test.sh <pkgs>` with `GO_LAB_BUILD` (offline builder, `--network none`); sidecar per `vision_sidecar/README.md` (host pytest on named files only, pyright lab config, `vendor_tool.py verify`, the lab-image unittest suite) | `docker/go-lab-test.sh:1-30`; `.claude/CLAUDE.md` |
 
 ## 2. Impact checked
 
 CodeGraph CLI from `/home/jo/rf/ragflow_go`. Serena was not needed: no symbol the design changes is reached through a
-callback or method value (the one setter family, `SetForkRetrieval`, is not extended; the job runner holds its adapter
-directly).
+callback or method value (the one setter family, `SetForkRetrieval`, is not extended; the job runner holds the probe
+Shell directly). The r1 reviewer additionally ran Serena on the `CheckResult` callback assignment
+(`fork_retrieval.go:177`): the probe pool's own checker is a new assignment there, `CheckResult` is untouched.
 
 | Command | Result | Consequence |
 |---|---|---|
@@ -63,14 +72,14 @@ directly).
 
 | Store (lab path under the store root, U1) | Writers after WP9 | Lock / durability | Readers |
 |---|---|---|---|
-| S1 `eval_citation_feedback.jsonl` | W1 R9 handler, W2 R10 handler (both Go, U6). Fork `restore_citation_feedback.py` is not vendored and has no lab caller | the fork's `flock` on the file itself, `O_APPEND`, fsync file then directory (H20); process mutex for ids (§5.3) | U6 gold union (R4, eval job); fork tooling via `EVAL_CITATION_FEEDBACK_PATH` |
+| S1 `eval_citation_feedback.jsonl` | W1 R9 handler, W2 R10 handler (both Go, U6). Fork `restore_citation_feedback.py` is not vendored and has no lab caller | the fork's `flock` on the file itself, `O_APPEND`, fsync file then directory (H20); process mutex for ids (D6) | U6 gold union (R4, eval job); fork tooling via `EVAL_CITATION_FEEDBACK_PATH` |
 | S2 `gold_sets/<safe id>.json` | R5 only (Go, U6) | **new**: `flock` on `gold_sets/<safe id>.lock` + temp file + fsync + rename + fsync dir (fork had none, H20) | U6 union |
-| S4 `artifact_gold/<id>.json` | abstain export command (Go, U11) | the fork's `<id>.lock` + `flock`, temp + fsync + replace | R8, A/B command |
+| S4 `artifact_gold/<id>.json` | abstain export command (Go, U11); **a human label editor** editing the file by hand (the fork's documented labelling path, enumeration §3 S4; `set_label` has no caller) | export: the fork's `<id>.lock` + `flock` held from reading the prior records, through the worker's merge, to the replace (as `persist_export` does); temp + fsync + replace. The human editor takes no lock (fork alike): labels are edited only while no export runs for that dataset, which the command enforces by refusing to start while `<id>.lock` is held and by re-reading under its own lock (operator runbook line in U11) | R8, A/B command |
 | S5 `artifact_gold/<id>.abtest.json` | A/B command (Go, U11) | as S4 | R8 |
-| S6/S7 `eval_runs/<safe id>/<user id>.json` (new, Q2) | job runner only (Go, U8): on start (`running`), on finish, and the start-up sweep | `flock` on the run file's `.lock` + temp + fsync + rename | R3, R7 |
+| S6/S7 `eval_runs/<safe id>/<user id>.json` (new, Q2) | job runner only (Go, U8): on start (`running`), on progress checkpoints, on finish, and the start-up sweep. Jobs for different maps or modes of one user and dataset share the file | `flock` on the run file's `.lock` around **read-modify-write of one entry** (sibling entries are re-read under the lock, never overwritten from memory) + temp + fsync + rename | R3, R7 |
 
-No Python process writes any of these. Every writer is a Go handler or command the units below list; a guard that
-fails a write fails only that request or job.
+No Python process writes any of these. Every program writer is a Go handler or command the units below list; the one
+human writer is S4's label editor. A guard that fails a write fails only that request or job.
 
 ## 3. Decisions
 
@@ -81,7 +90,7 @@ fails a write fails only that request or job.
 | Retrieval with the symbol legs (expansion, Dealer alias leg, no `retrieval_by_children`) | probe worker (`retrieve` + `legs`) | Q1; `SymbolLexicon` is Python only |
 | `ground_rank`, `_chunk_docs`/`_score_retrieval` (+ helpers) | probe worker, pure frames `ground`, `score` | Unicode `\w`, `casefold` (H14): a Go port cannot be exact |
 | `load_symbol_map_probes`, `load_symbol_map_vocabulary_gaps`, name→path (`_available_symbol_maps`) | probe worker, pure frame `coverage_plan` | lexicon parse |
-| `_detect_symbol_domains`, `select_symbol_map` | **Go** (U7), golden-pinned against the vendored functions | the worker has no SQL and no doc-meta read in query isolation (H12); selection's 102 messages are on the wire |
+| `_detect_symbol_domains`, `select_symbol_map` | **Go** (U7), golden-pinned against the vendored functions; `known_domains` and the available map names come **from the probe worker** (`symbol_maps` frame), never from Go's file listing | the worker has no SQL and no doc-meta read in query isolation (H12); selection's 102 messages are on the wire; an unparsable map file is a file but not a domain (H22f) |
 | Gold union, managed read/write filter, entry builders, abstain reads (`gold_summary`, `read_ab_result`) | **Go** (U6), golden-pinned | R4/R5/R8/R9/R10 are synchronous; rf-chat history (R4) must not wait behind a coverage job on a one-worker pool |
 | Bucketing, failure counting, summary means, persistence, permissions | Go (U8, U9) | RC-a needs failure counts only Go has |
 | Abstain export and A/B decisions | sidecar enrich family (U11), writes in Go | H22; Go is the single applier |
@@ -100,18 +109,27 @@ construction.
   `_symbol_map_reads(mountinfo, SYMBOL_MAPS)` (H11). Query and answer isolation unchanged.
 - **`retrieve` in probe mode**: the query frame plus one required top-level key
   `"legs": {"symbol_domains": null | [non-empty sorted distinct str], "retrieval_by_children": bool}`.
-  `read_probe_request` pops and validates `legs`, then calls the unchanged `read_request` on the rest. Empty list,
-  non-str, unsorted or duplicate → `boundary` `legs`. The worker passes `set(symbol_domains)` (the fork passes a
+  `read_probe_request` pops and validates `legs` (exact keys), then calls the unchanged `read_request` on the rest.
+  `symbol_domains` empty, non-str, unsorted or duplicate, or `retrieval_by_children` not a JSON bool (`0`, `"false"`,
+  `null`) → `boundary` `legs`. The worker passes `set(symbol_domains)` (the fork passes a
   set), expands the question with `_expand_query_with_symbols` iff the list is non-null, and skips
   `retrieval_by_children` when false; `vector` is still popped. `rank_feature` stays `None` (tag datasets are refused
   by the route before the worker, H6/WP3 F10).
 - **Query mode** is unchanged in code: a frame carrying `legs` is refused by the existing exact-key check (H6). Pinned.
 - **Pure frames (probe mode only)**; query mode answers them `fatal frame_type` as today:
-  - `symbol_maps` → `{"maps": [{"name", "sha256"}]}` (the admitted map files, loader order).
+  - `symbol_maps` → `{"maps": [{"name", "sha256"}], "available": [names], "known_domains": [sorted]}`: the admitted
+    map files in loader order, the fork's `_available_symbol_maps()` names (files, later dir wins), and
+    `get_symbol_lexicon().known_domains` (maps that parsed). Go's detection and R2's name check use these two lists.
   - `coverage_plan {symbol_map}` → `{"probes": [{"concept","queries","terms"}], "vocabulary_gaps": {surface: [owners]}}`,
     or `{"unknown": true}`.
   - `ground {chunks, terms}` → `{"rank", "term", "branch"}` (`ground_rank`).
-  - `score {case, chunks}` → the row of `_score_retrieval(case, _chunk_docs(chunks))`.
+  - `score {case, chunks}` → the row of `_score_retrieval(case, _chunk_docs(chunks))`. Go sends only the fields the
+    scorer reads: `case = {question, gold_citations, negatives}` and, per chunk, the keys `_chunk_docs` reads
+    (`docnm_kwd`/`document_name`, `doc_id`/`document_id`, `page_num`/`page_num_int`/`page`, `positions`/`position_int`,
+    `image_id`/`img_id`; U3 fixes the list from the source). A stored case can carry `NaN`/`Infinity` (R5 decodes
+    with `JSONLoads`, H22g); in an unread field it is simply not sent, so the case scores as in the fork. If a
+    **read** field holds a non-finite number, Go does not send the frame and records the row the fork produces for
+    that input (U3 generates it from the vendored scorer: a value or `{question, error: …}`); golden cell W15.
   Results use the query result envelope (`type`, `request_id`, `ok`, `rerank_fallback: []`, plus one of `plan`,
   `ground`, `score`, `maps`), `error` and `boundary` as in QUERY.md. The scoring and map-resolution functions are
   imported from the vendored modules if `evaluation_api`/`coverage_api` import under `load_query_modules`; otherwise
@@ -141,25 +159,52 @@ construction.
 
 `fork_sidecar.probe` block (`workers`, `queue`, `startup_budget`, `timeout`, `max_rss_mib`, `endpoints`), parsed
 like `validate`; requires `query` enabled (the gateway). Lab values: `workers 1`, `queue 2`, `startup_budget 120s`,
-`timeout 120s` per call, `max_rss_mib 3072`, `endpoints ["model-egress:18080"]` (no reranker). Started in
+`timeout 120s` per call, `max_rss_mib 2048`, `endpoints ["model-egress:18080"]` (no reranker). Started in
 `startForkRetrieval` after the query pool: same executable, `canonical_probe.py`, same gateway URL, registry, store,
 catalog; its own start type announcing `fork-probe.v1` (H22c); its own Shell (`Probe: true`, `Endpoints` = probe
-endpoints, `Timeout` = probe timeout). Stopped before the gateway. Memory: one more resident worker of about 1.5 GiB
-in the `api` (H22b), gap G9. The interactive pool is never used by a job, and the probe pool is never used by a route. With `probe` absent, R2
+endpoints, `Timeout` = probe timeout). Stopped before the gateway. The interactive pool is never used by a job, and
+the probe pool is never used by a route except R2's synchronous `symbol_maps` call (§3.3a). With `probe` absent, R2
 and R6 answer 102 "lab refused fork_probe: coverage and evaluation need fork_sidecar.probe" (pinned, R-h); R3/R7 still
 read persisted runs.
+
+**Memory budget (F11).** The caps are RSS kill thresholds, not reservations. With the probe at 2048 MiB the caps sum
+to 8896 + 2048 = 10944 MiB (H22e), leaving 1344 MiB of the 12288 MiB `mem_limit` for the Go API process and charged
+tmpfs pages (up to 1280 MiB if both tmpfs were full). The probe cap is set at 2048, not the query's 3072, because a
+probe worker serves no reranker and only 10-chunk pages; U3 records its `ready` RSS and U13 its peak. **U13 measures**
+the api cgroup's peak (`memory.peak`) during A-cov with one interactive `/retrieval` and one stub chat turn in flight.
+Failure state: a peak above 11264 MiB (`mem_limit` − 1 GiB) or any OOM kill → U13 red against U5; the operator then
+chooses between raising the api `mem_limit` and lowering pool caps (operator question 1). Gap G9 is owned by U13.
+
+### 3.3a Probe readiness (F3)
+
+The pool starts asynchronously (H22d), so a probe worker that never becomes ready does not fail API start-up. The
+design does not add an API start gate (the store routes must stay up); it gates **each use**:
+- Every job begins with a `symbol_maps` call bounded by the probe `startup_budget`. A `worker_start`, `worker_deadline`
+  or `worker_busy` answer there ends the run `error` "probe workers not ready: <code>" before any retrieval, with
+  `done 0`. No probe retrieval is attempted, so no concept is bucketed.
+- R2 needs `known_domains` and the available names synchronously (§3.3, F12): it calls `symbol_maps` bounded by the
+  request deadline (30 s); on failure it answers 102 "lab refused fork_probe: probe workers not ready" and starts no
+  job. R6 starts its job and lets the job's own gate decide.
+- A worker that dies mid-job is a transient `worker`/`worker_start` failure under §3.6's retry rule.
+Pins R-i (R2) and J18 (job gate), separate from the config error of R-h.
 
 ### 3.4 Q2/Q4: store root and persisted runs
 
 - Config `fork_sidecar.eval_store.dir`, independent of `probe` (R4/R5/R8/R9/R10 need only the store). Without it,
-  R2-R10 answer 102 "lab refused fork_eval_store: …" and `probe` cannot be enabled. With the fork's three env names as
-  optional overrides (`feedback_path`, `gold_set_dir`, `artifact_gold_dir`); defaults
-  `<dir>/eval_citation_feedback.jsonl`, `<dir>/gold_sets`, `<dir>/artifact_gold`, plus `<dir>/eval_runs`. The fork's
-  tooling reads the layout unchanged with `EVAL_CITATION_FEEDBACK_PATH`, `GOLD_SET_DIR`, `ARTIFACT_GOLD_DIR`.
-- Start-up check (U1): the directory exists, is writable, and is **not tmpfs** (`statfs` magic) → otherwise the API
-  fails to start with a named error. This refuses H1's layout by name instead of losing data silently.
-- Compose: one rw bind of a host directory to `/ragflow-go/eval-store` on `api` and `ingestor` (the abstain command
-  writes S4/S5 from the ingestor, U11). Host path: operator question 1.
+  R2-R10 answer 102 "lab refused fork_eval_store: …" and `probe` cannot be enabled. The fork's three env names map
+  to optional overrides (`feedback_path`, `gold_set_dir`, `artifact_gold_dir`), **confined under the root** (F2): each
+  is a relative path, cleaned, that must stay inside `dir` (no absolute path, no `..` escape, no symlink leaving the
+  root); anything else is a config error at start. Defaults `<dir>/eval_citation_feedback.jsonl`, `<dir>/gold_sets`,
+  `<dir>/artifact_gold`, plus `<dir>/eval_runs` (not overridable). Confinement keeps one filesystem for all stores and
+  one view for `api` and `ingestor`. The fork's tooling reads the layout unchanged with `EVAL_CITATION_FEEDBACK_PATH`,
+  `GOLD_SET_DIR`, `ARTIFACT_GOLD_DIR` pointed at the same places.
+- Start-up check (U1): the root exists, is writable, and is **not tmpfs** (`statfs` magic); every effective path
+  (the journal's directory and the three directories) resolves inside the root and is checked the same way. Otherwise
+  the API (and the abstain command) fails to start with a named error. This refuses H1's layout by name instead of
+  losing data silently. Pins C1-C3.
+- Compose: one rw bind of `/home/jo/rf/ragflow-go-lab/eval-store` (owned 0:1000, mode 0750, in the lab backups;
+  coordinator default 2026-11-10) to `/ragflow-go/eval-store` on `api` and `ingestor` (the abstain command writes
+  S4/S5 from the ingestor, U11).
 - Coverage constants as config with the fork's defaults: `coverage_top_k 10`, `coverage_max_queries 0`,
   `coverage_covered_rank 3`, `eval_top_k 10`. Dropped: `COVERAGE_CONCURRENCY`, `EVAL_CONCURRENCY` (pool capacity
   replaces them) and both TTLs (runs persist).
@@ -176,8 +221,12 @@ read persisted runs.
 | R3 GET coverage, R7 GET evaluation | dataset `Read`, then the caller's own key | as above | none (own key only) |
 | R4 GET gold_cases, R8 GET abstain_eval | dataset `Read` | as above | `accessible` |
 | R5 PUT gold_cases | dataset **`Update`** (Q6 "gold writes") | as above | `accessible` |
-| R9 POST citation_feedback | chat `Read`, session belongs to chat, session `Update` (the sibling thumb route) | 109 "No authorization." / 102 "Session not found!" | owner-only `_ensure_owned_chat` |
-| R10 POST eval/citation_feedback | dataset `Read` (assumption, operator question 2) | 102 "You don't own the dataset {id}" (fork text, no period) | `accessible` |
+| R9 POST citation_feedback | chat `Read`, session belongs to chat, session `Update` (the sibling thumb route), **then, when `citation_index` is set, dataset `Read` on the cited chunk's dataset** (`kb_id`/`dataset_id` of the resolved chunk, F1), checked after the entry is built and before the append | 109 "No authorization." / 102 "Session not found!" / 102 "You don't own the dataset {id}" | owner-only `_ensure_owned_chat`, no dataset check |
+| R10 POST eval/citation_feedback | dataset `Read` (coordinator default 2026-11-10) | 102 "You don't own the dataset {id}" (fork text, no period) | `accessible` |
+
+R9 without `citation_index` (verdict `missing`) writes `citation: {}` and joins no dataset's gold set (enumeration §3),
+so no dataset check applies. A cited chunk with an empty dataset id joins no gold set either and is appended as the
+fork does.
 
 - Denials keep the fork's code and text (HTTP 200): Q6 changes the predicate, not the wire WP10 and rf-chat read.
   The lab's `NormalizeHidden` envelope (H17) was the alternative; it would change the codes WP10 reads and still not
@@ -190,21 +239,30 @@ read persisted runs.
 
 ### 3.6 RC-a and RC-b (not inherited)
 
-- **RC-a.** A probe query is retried only for lab transport failures: `worker_busy`, `worker_start`,
-  `worker_memory`, `worker` (3 attempts, backoff 1 s, 2 s) and `worker_deadline` (2 attempts, so one probe costs at
-  most two probe timeouts; G1). A fork error answer (code 100/102) is not retried; it counts as a failed query. A
-  route **refusal** (for example `tag_kb_ids`, `model_endpoint`) and a `gateway` failure (a delegation or scope
-  refusal, identical for every probe) end the job `error` with the message. Buckets per
-  concept: `covered` if some successful query grounded at rank ≤ covered rank (definitive, failures elsewhere do not
-  matter); `weak` if every query ran successfully and the best rank is > covered rank; `absent` if every query ran
-  successfully with no grounding; **`unprobed`** otherwise (some query failed and no covered hit). Rows gain
-  `failed_queries`; the result gains `summary.unprobed`, `buckets.unprobed` (sorted by concept) and
-  `failed_queries` (total). Every concept `unprobed` → job `error` "every probe failed: <first failure>".
+- **RC-a.** Each probe retrieval's outcome falls into one of three classes (F5):
+  - **Transient, retried** (3 attempts, backoff 1 s, 2 s): the lab transport failures `worker_busy`, `worker_start`,
+    `worker_memory`, `worker`; `worker_deadline` (2 attempts, so one probe costs at most two probe timeouts; G1); and
+    **a retrieval exception inside the worker** (the result frame's `error`, rendered by the route as code 100: an
+    embedding call, a Qdrant read through the gateway, a vision call). After the last attempt the query counts as
+    failed.
+  - **Deterministic, ends the job** `error` with the message, never retried: every answer the route produces before
+    the worker (validation 102, `Dataset not found!`), every route **refusal** (`tag_kb_ids`, `model_endpoint`, …),
+    a `boundary` answer, and a `gateway` failure (a delegation or scope refusal, identical for every probe).
+  - Success.
+  Buckets per concept: `covered` if some successful query grounded at rank ≤ covered rank (definitive, failures
+  elsewhere do not matter); `weak` if every query ran successfully and the best rank is > covered rank; `absent` if
+  every query ran successfully with no grounding; **`unprobed`** otherwise (some query failed and no covered hit; its
+  best successful rank, if any, stays in the row). Rows gain `failed_queries`; the result gains `summary.unprobed`,
+  `buckets.unprobed` (sorted by concept) and `failed_queries` (total). Terminal predicate (F6): the job ends `error`
+  "every probe failed: <first failure>" **only when no probe query of the whole run succeeded**; otherwise it ends
+  `done` with the partial buckets, so R3 shows the ranks and failure counts.
 - **RC-b.** R10 coerces `citation_index` exactly as R9 does (Python `int()` semantics through `pyvalue.ParseInt` for
   strings, truncation for floats, bool as int) and answers 102 "citation_index must be an integer" for a list,
   object, unparsable string, NaN or ±Infinity. R9 gets the same for ±Infinity (H21's `OverflowError`).
-- Evaluation keeps the fork's per-case `{question, error}` rows (an error was never scored as a miss there); retries
-  apply to its retrievals too.
+- Evaluation keeps the fork's per-case `{question, error}` rows (an error was never scored as a miss there); the same
+  three classes apply to its retrievals (transient retried, deterministic ends the job).
+- Evaluation `cases` order (F10): the fork's `sorted(rows, key=recall, None → 1)` ascending (worst first), with ties
+  in case order instead of the fork's completion order (D9). Pin J17.
 
 ### 3.7 R9 lookup
 
@@ -222,7 +280,11 @@ R8 is ported (U6). The export and the A/B producer are ported as **operator comm
 `docker exec` in the ingestor (it has the enrich gateway and sidecar runtime, H22). A new one-shot sidecar mode
 `fork-abstain.v1` reuses the enrich adapters: `export` returns the candidates with previews for the dataset's DONE
 documents and the merged record list computed by the vendored `persist_export` over the records Go sends (its file
-I/O replaced at the crossing); `ab` runs `adjudicate_decisions_for_eval` and the metric and returns decisions and
+I/O replaced at the crossing). Go takes the dataset's `<id>.lock` **before** reading the prior records and holds it
+through the worker's merge and the replace (F7), as the fork's `persist_export` holds it around its read-modify-write,
+so no concurrent export or A/B command can interleave. A human editing the JSON by hand takes no lock (fork alike, S4
+row in §2): the runbook says to edit labels only while no export runs for that dataset; an edit saved during an
+export's window can be lost, as in the fork. `ab` runs `adjudicate_decisions_for_eval` and the metric and returns decisions and
 `ab_result`. Go writes S4/S5 under the fork's lock. The VLM endpoint must be in `fork_sidecar.abstain.endpoints`
 (lab: the chat stub only), else the command refuses `abstain_model_endpoint` before any call: no paid run is
 reachable from lab config. The two scripts are vendored byte-equal (manifest). **U10 enumerates the crossings of both
@@ -241,8 +303,11 @@ reviewed. Trigger surface (command, not route) is a reversible assumption: the f
 | D6 | Journal ids unique per process (`fb-<ms>`, bumped to last+1 under the append mutex); entries carry `provenance.user_id`/`tenant_id` | Q6; restore-script id conflicts |
 | D7 | Managed gold write locked and fsynced; JSON written without `indent=2` | durability (enumeration surprise 6) |
 | D8 | Probe concurrency = probe pool capacity (fork: 8/4 per job, unbounded across jobs) | Q3 |
-| D9 | Eval rows sorted stably in case order (fork: completion order); means summed in case order | determinism |
+| D9 | Eval `cases` sorted by `recall` ascending (missing → 1) as the fork, ties in case order (fork: completion order); means summed in case order | determinism (F10) |
 | D10 | Tag datasets: coverage and evaluation end `error` with the route's `tag_kb_ids` refusal (fork serves them) | WP3 scope, gap G2 |
+| D11 | The stores live under `/ragflow-go/eval-store` (bind mount), not under the container's `logs/`, because `logs/` is a tmpfs (H1); the fork's relative layout and env names are kept | Q4 with H1; coordinator default store path |
+| D12 | R9 also requires dataset `Read` on the cited chunk's dataset (fork: none) | Q6, F1 |
+| D13 | Transient retrieval exceptions are retried (fork: logged and skipped); deterministic answers end the job | Q3, F5 |
 
 ## 4. Units
 
@@ -252,17 +317,17 @@ mutation-tested per §5.
 
 | Unit | Job | Input | Output | Failure state |
 |---|---|---|---|---|
-| **U1** store root + config + compose | `fork_sidecar.eval_store` and `fork_sidecar.probe`/`abstain` parse (strict, like `parseForkValidate`); store-root check (exists, writable, not tmpfs); compose rw bind on api and ingestor; lab config values | H1-H3 | config + compose diff, config tests | tmpfs or missing dir → API start fails with `eval_store` named error; a config test fails → stop U5/U8 |
+| **U1** store root + config + compose | `fork_sidecar.eval_store` and `fork_sidecar.probe`/`abstain` parse (strict, like `parseForkValidate`); store-root check (exists, writable, not tmpfs); compose rw bind on api and ingestor; lab config values | H1-H3 | config + compose diff, config tests | tmpfs, missing or unwritable root, or an override outside the root → API start fails with `eval_store` named error; a config test fails → stop U5/U8 |
 | **U2** `pyvalue.Equal` | Python `==` over `JSONLoads` values (`1 == 1.0 == True`, dicts by key set, lists elementwise, big ints, NaN ≠ NaN) | H19 | pyvalue diff + table test | a cell disagrees with CPython → U6 does not start |
 | **U3** probe worker (Python) | `canonical_probe.py`, `isolate("probe")`, `read_probe_request`, `Worker.retrieve` keyword args, the four pure frames, `PROBE.md` (QUERY.md gains a pointer), manifest entries for any copy; goldens (a) and the shared frame file | §3.2, H6-H14 | sidecar diff, goldens, tests | a golden differs from the vendored function → stop (no Go unit consumes the contract); query-mode suites must stay green unchanged |
 | **U4** route legs + probe client (Go) | `FrameLegs`, `Shell.Probe`, `RetrieveLegs` (`LegsAnswer` with `*pyvalue.Dict` chunks), `legs_scope`/`legs_required`, `route.Probe` frames (JSONDumps encoding) + checker, probe start type | U3 frame file | `route`, `retrieval` diff | **gate**: `TestGoldens`/`TestGoldenClassification`/`TestAuthGoldens` byte-identical and all `assertFrame` users green; else stop |
-| **U5** probe pool wiring | second `worker.Pool` + Shell in `startForkRetrieval`; `forkGateway.probe`; stop order | U1, U4 | server diff | probe enabled without query → start error; pool start failure → API start fails (as the query pool) |
+| **U5** probe pool wiring | second `worker.Pool` + Shell in `startForkRetrieval`; `forkGateway.probe`; stop order | U1, U4 | server diff | probe enabled without query, or a `NewPool` config error → API start fails; a worker that never becomes ready does **not** fail start-up (H22d): it is handled per use by §3.3a (R-i, J18) |
 | **U6** stores (Go, `internal/forkeval/store`) | S1 append, R9/R10 builders (+RC-b), S2 read/write, gold union, abstain reads, run store + start-up sweep; Python-generated goldens (`vision_sidecar/harness/wp9_store_goldens.py` → `testdata/wp9_store_goldens.json`, a Python test re-derives it from the vendored functions) | U1, U2 | package + goldens | a golden cell differs → that function goes back alone |
-| **U7** symbol scope (Go) | `DetectSymbolDomains(kb)` (parser_config, then the doc-meta `domain` read through Go's Qdrant client on the tenant's `ragflow_doc_meta_<tenant>`, the S27 shape), `SelectSymbolMap` with the fork's messages (Python list repr via `pyvalue.Repr`), name→path with later-dir override | H10, H13 | package + golden from the vendored functions over the fake gateway's doc-meta fixture | doc-meta read error → detection error (job `error`), never `None` |
-| **U8** job runner (`internal/forkeval/jobs`) | registry keyed `(user, dataset, map\|mode)`, one running per key; server-lifetime context (never the request's); scheduler capped at probe capacity; `symbol_maps` check at job start against Go's names; coverage loop with RC-a; eval loop (domains once per run); persistence via U6 | U4, U5, U6, U7 | package | a job's own failure → that run `error`, other jobs continue; scheduler or store failure → the run `error` with the cause |
+| **U7** symbol scope (Go) | `DetectSymbolDomains(kb, knownDomains)` (parser_config, then the doc-meta `domain` read through Go's Qdrant client on the tenant's `ragflow_doc_meta_<tenant>`, the S27 shape), `SelectSymbolMap(domains, available)` with the fork's messages (Python list repr via `pyvalue.Repr`); `knownDomains` and `available` are the `symbol_maps` frame's lists (F12) | H10, H13, H22f, U3's `symbol_maps` contract | package + golden from the vendored functions over the fake gateway's doc-meta fixture | a KB row read error → error (R2 answers code 100 with the message; a job ends `error`). A doc-meta read error → logged, the fallback yields `None`, as the fork (F4); R2 then answers the fork's 102 "No symbol map resolves for this dataset. …", and evaluation runs without symbol legs |
+| **U8** job runner (`internal/forkeval/jobs`) | registry keyed `(user, dataset, map\|mode)`, one running per key; server-lifetime context (never the request's); scheduler capped at probe capacity; readiness gate (`symbol_maps` at job start, §3.3a); coverage loop with the RC-a classes and terminal predicate; eval loop (domains once per run, recall-ordered cases); persistence via U6 | U4, U5, U6, U7 | package | a job's own failure → that run `error`, other jobs continue; scheduler or store failure → the run `error` with the cause |
 | **U9** routes | handlers + router for R2-R10 (R1 exists); bodies decoded with `pyvalue.JSONLoads` (Python `json.loads` value domain, as the route's `decodeBody`); §3.5 checks; R9 as a `ChatSessionService` method | U6, U7, U8 | handler/router/service diff | per-route pins; a handler never answers code 0 on a refused write |
 | **U10** abstain enumeration | crossings of `export_abstain_candidates.py` and `run_abstain_ab.py` (fork) against the enrich adapters: reads, model resolution, writes, label carry-over, `lane_off` | fork scripts, H22 | enumeration doc, reviewed by sol | a crossing without an adapter → named in the doc as a decision for U11 |
-| **U11** abstain producers | vendor the two scripts; `fork-abstain.v1` one-shot mode; `--fork-abstain export\|ab`; endpoint guard; S4/S5 writes | U10 reviewed, U1, U6 | sidecar + cmd + forkeval diff | endpoint not allowed → refused before any call; worker failure → no write |
+| **U11** abstain producers | vendor the two scripts; `fork-abstain.v1` one-shot mode; `--fork-abstain export\|ab`; endpoint guard; S4/S5 writes | U10 reviewed, U1, U6 | sidecar + cmd + forkeval diff | endpoint not allowed → refused before any call; worker failure → no write, lock released; `<id>.lock` held by another export → refused |
 | **U12** pins, docs, invariant | §5 mutation pass; L43 in `go_lab_rebase_prompt.md`; ledger entry; register sweep (G3) | U3-U9, U11 | docs + mutation record | a pin surviving its mutant → the owning unit goes back alone |
 | **U13** acceptance (integration, lab) | §6 cells after deploy | U12, lab idle | recorded run | lab busy → wait; a red cell → UNIT/VERDICT record against its unit |
 
@@ -278,14 +343,17 @@ mutation-tested per §5.
 | W4 | `legs {null, false}` vs fork `coverage_api._retrieve` (golden) | `retrieval_by_children` still applied; expansion applied on null |
 | W5 | `legs {["d"], false}` vs fork `evaluation_api._retrieve` with `{"d"}` (golden) | expansion skipped; `symbol_domains` not passed (alias leg off) |
 | W6 | `legs.symbol_domains` = `[]`, unsorted, duplicate, non-str | accepted |
+| W6b | `legs.retrieval_by_children` = `0`, `"false"`, `null`; `legs` with an extra key | truthiness used instead of a JSON bool check; extra key ignored |
 | W7 | job payload through the real `Shell.RetrieveLegs` with a fake Worker → frame: page 1, size 10, threshold 0.0, weight 0.3, knn_top_k 10, candidates 2048, rerank null, rcc null, highlight false, compilation true, doc_ids null | threshold left at the 0.2 default; `top_k` left at 1024 |
 | W8 | `RetrieveLegs` on the interactive Shell; `Retrieve` on the probe Shell | either accepted |
+| W8b | `Serve` on the probe Shell (a valid `POST /retrieval` request) → `legs_required`, no worker call | probe Shell serves an HTTP request without legs |
 | W9 | pure frames on a query worker | answered instead of `fatal frame_type` |
 | W10 | `ground`: ASCII word boundary (`"yin"` in `"yin-yang"`, not in `"yinyang"`), casefold (`"ß"`/`"SS"`), single non-ASCII exact (`"Ω"` vs `"ω"`), multi-char non-ASCII, content key precedence, branch fallback | Go-side or ASCII-only `\w` |
 | W11 | `score`: the vendored page-scoring test cases (page span, wrong page, region, unpaged, negatives) | scoring on doc only |
 | W12 | `coverage_plan`: same-stem overlay vs later-dir override, `max_queries` 0/2, vocabulary gaps, unknown map | override applied to the lexicon (or overlay to the file resolution) |
-| W13 | `symbol_maps` names ≠ Go's names | job runs anyway |
+| W13 | `symbol_maps` with one admitted file that does not parse: the name is in `available`, not in `known_domains` (vendored lexicon) | `known_domains` built from file stems |
 | W14 | a chunk with `1.0`, a big int and non-ASCII text sent to `ground`/`score`: the frame bytes equal `JSONDumps` of the worker's values | `encoding/json` of `Native` maps (float kind lost) |
+| W15 | `score`: a stored case with `Infinity` in an unread field (scored as the fork) and in a read field (`gold_citations[0].page`: the fork's row from the golden, no frame sent); a chunk carrying keys the scorer does not read is sent without them | whole case sent (worker `boundary`); non-finite read field scored as finite |
 
 ### Stores (U6)
 
@@ -301,17 +369,26 @@ mutation-tested per §5.
 | S8 | R5 write: `source` stripped, keyless case dropped, id `"../x"` → `x`, `""` → `unknown`; lock + rename | path not sanitised; write without lock |
 | S9 | R8: no files → zeros/null; invalid label counted; corrupt S4 or S5 → code 100 with the fork's message | corrupt read as empty |
 | S10 | runs: write/read per user; `running` at start-up → `error` "interrupted…"; two users isolated | sweep skipped; key by auth tenant |
+| S11 | one user, one dataset: a coverage job (map A), a coverage job (map B) and an evaluation run concurrently, each checkpointing and finishing: the file ends with all three entries, each its own final state | entry written from an in-memory copy of the whole file (sibling lost); lock not held across read-modify-write |
+
+### Store root (U1)
+
+| Pin | Input shape | Mutant |
+|---|---|---|
+| C1 | root on tmpfs; root missing; root read-only → start fails, named | check removed |
+| C2 | each override (`feedback_path`, `gold_set_dir`, `artifact_gold_dir`) absolute (`/ragflow-go/logs/x`), `../x`, and a symlink pointing at tmpfs → start fails, named | only the root checked |
+| C3 | overrides inside the root (`sub/fb.jsonl`) → served at that path; defaults when absent | override ignored |
 
 ### Symbol scope (U7)
 
 | Pin | Input shape | Mutant |
 |---|---|---|
-| D1 | `symbol_domain` `"TCM "`, `["tcm","music"]`, unknown, non-str, list with non-str | lower/strip dropped; unknown kept |
+| D1 | `symbol_domain` `"TCM "`, `["tcm","music"]`, unknown, non-str, list with non-str; a domain whose map file is present but unparsable (absent from `known_domains`) → not resolved | lower/strip dropped; unknown kept; file stems used as known domains |
 | D2 | no KB domain; doc meta `domain` str and list values | meta fallback skipped |
 | D3 | nothing resolves → `None` | `[]` or all maps |
 | D4 | selection one/none/several: exact fork messages incl. Python list repr | message text differs |
-| D5 | name in both dirs → later dir's file; unknown name → 102 "Unknown symbol_map '…'. Available: [...]" | earlier dir wins |
-| D6 | doc-meta read fails | treated as `None` |
+| D5 | R2 name check against the `symbol_maps` frame's `available` list: unknown name → 102 "Unknown symbol_map '…'. Available: [...]"; `coverage_plan` for a name in both dirs → later dir's file (W12) | Go's file listing used |
+| D6 | doc-meta read fails → `None` (fork parity, H22f; golden from the vendored function with a failing read); R2 then answers the fork's "No symbol map resolves…" 102 | read failure turned into an error; KB-row read error swallowed |
 
 ### Jobs (U8)
 
@@ -322,12 +399,14 @@ mutation-tested per §5.
 | J3 | all succeed, no hit → `absent` | |
 | J4 | one query fails after retries, others no hit → `unprobed`, `failed_queries 1` (RC-a) | failure bucketed `absent` |
 | J5 | one query fails, another hits at 2 → `covered` | covered demoted |
-| J5b | one fails, another hits at 7 → `unprobed` | `weak` |
+| J5b | one fails, another hits at 7 → `unprobed` with `best_rank 7` kept in the row | `weak` |
+| J5c | **every** concept has the J5b shape → job `done` with all `unprobed` (some query succeeded, F6) | job `error` "every probe failed" |
 | J6 | `worker_busy` twice then success → normal bucket | busy counted as failure without retry |
 | J6b | `worker_deadline` twice → failed query (no third attempt); `gateway` once → job `error` | deadline retried 3×; gateway retried |
-| J7 | fork error 100 → not retried, counted | retried |
+| J7 | worker `error` frame (retrieval exception, code 100) twice then success → normal bucket; three times → failed query | exception not retried (F5) |
+| J7b | route validation answer (102) or `boundary` → job `error` at once, no retry | retried or counted as a gap |
 | J8 | refusal `tag_kb_ids` → job `error` with the message | probes continue |
-| J9 | every concept fails → job `error` | `done` with all `unprobed` |
+| J9 | no probe query of the run succeeds → job `error` "every probe failed: …" | `done` with all `unprobed` |
 | J10 | second POST for a running key → progress, no second job | second job started |
 | J11 | request context cancelled after POST → job continues | job bound to the request ctx |
 | J12 | eval: retrieval failure → `{question, error}`, counted in `n`, not in means | error scored 0 |
@@ -335,12 +414,15 @@ mutation-tested per §5.
 | J14 | eval: domains detected once per run (detector call count 1) | per case |
 | J15 | means with a `round(…, 3)` tie (0.0625 → 0.062) | half-up rounding |
 | J16 | scheduler: two jobs never exceed probe capacity in flight | uncapped |
+| J17 | eval rows with recall 1.0, 0.0, error (None), 0.5, 0.0 in case order → `[0.0 (first), 0.0 (second), 0.5, 1.0, error]` | case order kept without the recall sort; error rows sorted as 0 |
+| J18 | probe `symbol_maps` at job start answers `worker_start` (never ready) → run `error` "probe workers not ready: worker_start", `done 0`, no retrieval sent | job waits forever or buckets concepts |
 
 ### Routes (U9)
 
 | Pin | Input shape | Mutant |
 |---|---|---|
 | R-a | each route × {allowed, denied} per §3.5 (R5 with a Read-only user denied; R3/R7 non-reader denied; R9 chat denied → 109) | check removed or wrong operation |
+| R-a9 | R9: chat `Read` and session `Update` pass, the cited chunk's dataset is private to another tenant → 102 "You don't own the dataset {id}", nothing appended; same with verdict `missing` and no index → appended (no dataset) | cited-dataset check missing (F1); check applied to `citation {}` |
 | R-b | two users, same dataset, same map → two jobs | key by tenant `""` |
 | R-c | R2 body: none, invalid JSON (silent → `{}`), `""`, unknown, known | invalid JSON answers 400 |
 | R-d | R3 without map → the caller's most recently started run (memory or persisted) | another user's run |
@@ -348,6 +430,17 @@ mutation-tested per §5.
 | R-f | R9: session of another chat → 102 "Session not found!"; reference by message id with and without prologue = fork arithmetic | index arithmetic |
 | R-g | R10: `dataset_id` missing → 102 "`dataset_id` is required." | |
 | R-h | `probe` absent → R2/R6 named refusal, R3/R7 serve persisted runs; `eval_store` absent → every WP9 route refuses | job started without a pool; routes write to a default path |
+| R-i | R2 while the probe pool has no ready worker (`symbol_maps` → `worker_start`) → 102 "lab refused fork_probe: probe workers not ready", no job created; R6 in the same state → job created and ends per J18 | R2 hangs past the request deadline or creates a job |
+
+### Abstain producers (U11)
+
+| Pin | Input shape | Mutant |
+|---|---|---|
+| A1 | `--fork-abstain ab` with a model whose endpoint is not in `fork_sidecar.abstain.endpoints` → refused `abstain_model_endpoint`, **zero** model calls (recording stub), no S5 write | guard after the first call; guard skipped |
+| A2 | export: lock held from the prior-records read to the replace (a second export started inside the window is refused; fs seam records the order read → merge → replace → unlock) | lock taken only around the write (F7) |
+| A3 | export with prior records whose labels match by full descriptor → labels carried over (vendored `persist_export` golden) | carry-over dropped |
+| A4 | A/B on scripted stub decisions → S5 payload equals the vendored `save_ab_result` shape; all `lane_off` → logged "not a real result" | metric fed raw `lane_off` as abstain without the log |
+| A5 | worker failure mid-export → no S4 write, lock released | partial write; lock leaked |
 
 ## 6. Acceptance cells (integration tier, lab, after deploy; no paid call)
 
@@ -361,6 +454,9 @@ chat stub for any LLM.
   scored, `mean_doc_recall` 1.0 on the present document.
 - **A-restart:** recreate the API after A-eval; `GET evaluation` returns the persisted `done` run; the journal and
   gold file survive (store on the bind mount).
+- **A-mem (F11):** during A-cov, one interactive `/retrieval` and one stub chat turn in flight; record the api
+  cgroup's `memory.peak` and each worker's peak RSS. Pass when the peak is ≤ 11264 MiB and no OOM kill or RSS-cap kill
+  is logged; otherwise U13 red against U5 (§3.3 budget).
 - **A-r9:** one stub-bound chat turn over the dataset, then R9 `correct` on citation 0: the journal line names the
   turn's document and the caller.
 - **A-abstain:** export on the dataset (record count = candidates), one label edited, A/B with the stub as IMAGE2TEXT:
@@ -388,7 +484,11 @@ Docs: `PROBE.md` (new), pointer in `QUERY.md`, `CANONICAL.md` mode list, `vision
 3. R3/R7 refuse a non-reader with 102 (fork: no check).
 4. R10 malformed `citation_index` answers 102 (fork: 100).
 5. Coverage/evaluation of a tag dataset answers `status: "error"` with the route's refusal text.
-Everything else keeps the fork's fields, codes and messages.
+6. R9 can answer 102 "You don't own the dataset {id}" when the cited chunk's dataset is not readable (fork: never).
+7. R2 can answer 102 "lab refused fork_probe: probe workers not ready"; R2/R6 answer 102 "lab refused fork_probe: …"
+   without a probe pool; a run can end `error` "probe workers not ready: …".
+8. A coverage run with partial failures ends `done` with `unprobed` rows that keep their best successful rank.
+Everything else keeps the fork's fields, codes and messages, including the evaluation's worst-first case order.
 
 ## 9. Gaps (binding on the next step)
 
@@ -398,27 +498,28 @@ Everything else keeps the fork's fields, codes and messages.
 - **G3** Register sweep (same session as U12): RC-a and RC-b go to `production_bug_register.md` with prod fix steps;
   also rf-chat caches refused R10 verdicts and shows empty history on a refused R4 because it reads only the HTTP
   status (enumeration surprise 8; fork and lab alike).
-- **G4** A map file added after the probe workers start is not admitted (as answer mode); the `symbol_maps` check
-  turns it into a job error until the pool restarts. The fork itself caches the lexicon per process (H10).
+- **G4** A map file added after the probe workers start is not admitted (as answer mode): R1 (Go's listing) shows it,
+  while R2 answers it as unknown from the worker's `available` list until the pool restarts. The fork itself caches
+  the lexicon per process (H10).
 - **G5** Stored reference keys (`display_image_id` vs `image_id`, A2 97) are unverified on a lab row; A-r9 checks one.
 - **G6** `_resolve_kb_embedding_model_config` (fork evaluation's model resolution) is assumed equal to the route's
   `kbEmbedding` (WP3); U3's goldens use the route's resolution, and U13 compares one probe against `/retrieval`.
 - **G7** The fork's own `test/benchmark` answer evaluation (LLM judge) stays out of WP9 (enumeration surprise 9).
-- **G9** Memory: the probe pool adds about 1.5 GiB resident to the `api` (H22b); not sized against the 12 GiB limit
-  or the host measurement of `682f3f8af`. The `busy` retry path is pinned with fakes only (J6); no acceptance cell can
-  force it while the scheduler caps in-flight calls at pool capacity.
+- **G9** Memory: the probe pool adds about 1.5 GiB resident to the `api` (H22b). Budget in §3.3 (caps 10944 of
+  12288 MiB); owned by U13's A-mem cell. The host-level measurement of `682f3f8af` (P5 U2) is a separate budget this
+  design does not re-measure. The `busy` retry path is pinned with fakes only (J6); no acceptance cell can force it
+  while the scheduler caps in-flight calls at pool capacity.
 - **G8** The 94 production feedback events are not migrated (recorded decision); copying the file into the store
   root is an ops step.
 
 ## 10. Open questions (operator decisions only)
 
-1. **Store host path.** The bind source for `fork_sidecar.eval_store.dir` (proposed
-   `/home/jo/rf/ragflow-go-lab/eval-store`, owned `0:1000`, mode 0750, backed up with the lab data).
-2. **R10 and R9 permission level.** Q6 says "gold writes need dataset write permission". This design reads R5 as the
-   gold write and the feedback routes as capture: R10 needs dataset `Read`, R9 chat `Read` + session `Update`. Captured
-   verdicts do enter the dataset's gold set (enumeration §3). Require dataset `Update` on R10 (and on the cited
-   dataset for R9) instead? Recommendation: `Read`, because rf-chat's end users flag through one service key and
-   every entry now records the user.
+v1's two questions are closed by coordinator defaults (2026-11-10): the store host path
+`/home/jo/rf/ragflow-go-lab/eval-store` (0:1000, 0750, in the lab backups), and dataset `Read` for R9/R10 with
+`Update` for the gold-case PUT.
+
+1. **Only if A-mem fails:** raise the api `mem_limit`, or lower pool caps (which pool, by how much). Not needed before
+   U13 measures.
 
 ## 11. Review route
 
@@ -435,13 +536,15 @@ Everything else keeps the fork's fields, codes and messages.
 U1 ─────────────┬──────────────► U5 ──┐
 U2 ──► U6 ──────┼──────────────────── ├──► U8 ──► U9 ──┐
 U3 ──► U4 ──────┴──► U5               │               ├──► U12 ──► U13
-U7 ───────────────────────────────────┘               │
+U3 ──► U7 ────────────────────────────┘               │
 U10 ──(reviewed)──► U11 ◄── U1, U6 ───────────────────┘
 ```
 
-- In parallel from the start: U1, U2, U3, U7, U10.
+- In parallel from the start: U1, U2, U3, U10. U7 starts from U3's `symbol_maps` contract (it reads
+  `known_domains`/`available` from it; its tests use a fake answer).
 - U4 reads U3's frame file; U5 reads U1's config and U4's Shell; U6 reads U1 (paths) and U2 (`Equal`).
 - U8 reads U4/U5 (probe Shell and client), U6 (stores), U7 (domains, selection).
+- U9's R2 reads U4's `symbol_maps` client (§3.3a).
 - U9 reads U6 (R4/R5/R8/R9/R10), U7 (R2 selection), U8 (R2/R3/R6/R7).
 - U11 reads U10 (reviewed), U1 (store root, abstain block), U6 (S4/S5 locking helpers).
 - U12 reads U3-U9 and U11; U13 runs after deploy.
