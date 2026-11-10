@@ -199,9 +199,11 @@ func (a *lookahead) fill() {
 			a.start(j, ctx, cancel, grant, held, release)
 			continue
 		case err == nil && live && !a.started[j]:
-			// A run's entry preempted the grant before the call started: no
-			// child, no look-ahead now.
-			a.preempted++
+			// A run's entry preempted the grant before the call started, or
+			// the pool ended after live was read: no child, no look-ahead now.
+			if errors.Is(context.Cause(ctx), errPreempted) {
+				a.preempted++
+			}
 			a.mu.Unlock()
 			release()
 			a.mu.Lock()
