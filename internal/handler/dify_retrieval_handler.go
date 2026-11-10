@@ -31,6 +31,7 @@ import (
 	"ragflow/internal/engine"
 	"ragflow/internal/entity"
 	modelModule "ragflow/internal/entity/models"
+	forkretrieval "ragflow/internal/forkquery/retrieval"
 	"ragflow/internal/service"
 	"ragflow/internal/service/graph"
 	"ragflow/internal/service/nlp"
@@ -143,9 +144,23 @@ type DifyRetrievalHandler struct {
 	retrievalSvc      RetrievalServiceIface
 	docDAO            DocumentDAOIface
 	docEngine         engine.DocEngine
-	// forkGuard refuses fork-profile datasets by name before the embedding
-	// model is resolved (Gate Q1).
-	forkGuard dao.ForkGuard
+	// forkScope classifies the dataset by the fork profile before the
+	// embedding model is resolved (dao.ForkProfileDAO.Classify).
+	forkScope func(ctx context.Context, kbIDs []string) (dao.ForkScope, error)
+	// forkRetrieval serves a fork-profile dataset through the fork route
+	// (L42); nil when the query workers are off.
+	forkRetrieval forkretrieval.Retriever
+}
+
+// classifyForkScope is the handler's default forkScope.
+func classifyForkScope(ctx context.Context, kbIDs []string) (dao.ForkScope, error) {
+	return dao.NewForkProfileDAO().Classify(ctx, dao.DB, kbIDs)
+}
+
+// SetForkRetrieval installs the fork retrieval of fork-profile datasets (the
+// query workers' adapter).
+func (h *DifyRetrievalHandler) SetForkRetrieval(r forkretrieval.Retriever) {
+	h.forkRetrieval = r
 }
 
 // NewDifyRetrievalHandler creates a new DifyRetrievalHandler.
@@ -167,7 +182,7 @@ func NewDifyRetrievalHandler(
 		retrievalSvc:      retrievalSvc,
 		docDAO:            docDAO,
 		docEngine:         docEngine,
-		forkGuard:         dao.NewForkGuard(dao.ErrForkRetrieval),
+		forkScope:         classifyForkScope,
 	}
 }
 
@@ -230,15 +245,6 @@ func (h *DifyRetrievalHandler) Retrieval(c *gin.Context) {
 		respondHTTPPermissionError(c, err, false)
 		return
 	}
-	if h.forkGuard == nil {
-		common.Respond(c, http.StatusInternalServerError, common.CodeServerError, nil, "fork guard is not configured")
-		return
-	}
-	if err := h.forkGuard(ctx, dao.DB, []string{req.KnowledgeID}); err != nil {
-		common.Respond(c, http.StatusInternalServerError, common.CodeServerError, nil, err.Error())
-		return
-	}
-
 	// Parse retrieval options (nil means service uses defaults)
 	var topK *int
 	if req.RetrievalSetting != nil && req.RetrievalSetting.TopK != nil {
@@ -255,6 +261,20 @@ func (h *DifyRetrievalHandler) Retrieval(c *gin.Context) {
 			return
 		}
 		pageSize = *topK
+	}
+
+	scope, err := h.forkScope(ctx, []string{req.KnowledgeID})
+	if err != nil {
+		common.Respond(c, http.StatusInternalServerError, common.CodeServerError, nil, err.Error())
+		return
+	}
+	switch scope {
+	case dao.ForkMixed:
+		common.Respond(c, http.StatusInternalServerError, common.CodeServerError, nil, dao.ErrForkMixedRetrieval.Error())
+		return
+	case dao.ForkAll:
+		h.retrievalFork(c, ctx, req, pageSize, scoreThreshold)
+		return
 	}
 
 	// Get embedding model
@@ -343,29 +363,10 @@ func (h *DifyRetrievalHandler) Retrieval(c *gin.Context) {
 		}
 	}
 
-	// Collect doc IDs and fetch documents
-	docIDSet := make(map[string]struct{})
-	for _, ch := range chunks {
-		if docID, ok := ch["doc_id"].(string); ok && docID != "" {
-			docIDSet[docID] = struct{}{}
-		}
-	}
-	allDocIDs := make([]string, 0, len(docIDSet))
-	for id := range docIDSet {
-		allDocIDs = append(allDocIDs, id)
-	}
-
-	docMap := make(map[string]*entity.Document)
-	if len(allDocIDs) > 0 {
-		var docs []*entity.Document
-		docs, err = h.docDAO.GetByIDs(ctx, dao.DB, allDocIDs)
-		if err != nil {
-			common.Respond(c, http.StatusInternalServerError, common.CodeServerError, nil, fmt.Sprintf("failed to load documents: %v", err))
-			return
-		}
-		for _, d := range docs {
-			docMap[d.ID] = d
-		}
+	docMap, err := h.difyDocuments(ctx, chunks)
+	if err != nil {
+		common.Respond(c, http.StatusInternalServerError, common.CodeServerError, nil, fmt.Sprintf("failed to load documents: %v", err))
+		return
 	}
 
 	metaMap := make(map[string]map[string]interface{})
@@ -383,7 +384,93 @@ func (h *DifyRetrievalHandler) Retrieval(c *gin.Context) {
 		}
 	}
 
-	// Build response
+	records := difyRecords(chunks, docMap, metaMap)
+	c.JSON(http.StatusOK, gin.H{"records": records})
+}
+
+// retrievalFork answers a dify retrieval over a fork-profile dataset through
+// the fork route: top_k is the page and the kNN window (past the worker's
+// bound of 100, the 1024 default included, a page_size refusal), the score
+// threshold defaults to the fork dify's 0.0, no rerank; metadata_condition
+// and use_kg are forwarded for the route's refusals. A refusal answers 400, a
+// failure 500. The documents are read as upstream reads them; no metadata
+// enrichment and no KG retrieval run.
+func (h *DifyRetrievalHandler) retrievalFork(c *gin.Context, ctx context.Context, req difyRetrievalRequest, pageSize int,
+	scoreThreshold *float64) {
+	if h.forkRetrieval == nil {
+		common.Respond(c, http.StatusInternalServerError, common.CodeServerError, nil, dao.ErrForkRetrieval.Error())
+		return
+	}
+	threshold := 0.0
+	if scoreThreshold != nil {
+		threshold = *scoreThreshold
+	}
+	forkReq := forkretrieval.Request{
+		UserID:     permission.UserIDFromContext(ctx),
+		DatasetIDs: []string{req.KnowledgeID},
+		Question:   req.Query,
+		Page:       1,
+		PageSize:   pageSize,
+		TopK:       pageSize,
+		Similarity: &threshold,
+		UseKG:      req.UseKG,
+	}
+	if req.MetadataCondition != nil {
+		conditions := make([]any, 0, len(req.MetadataCondition.Conditions))
+		for _, dc := range req.MetadataCondition.Conditions {
+			conditions = append(conditions, map[string]any{"name": dc.Name, "comparison_operator": dc.ComparisonOperator,
+				"value": dc.Value})
+		}
+		forkReq.MetadataCondition = map[string]any{"conditions": conditions, "logic": req.MetadataCondition.Logic}
+	}
+	res, err := h.forkRetrieval.Retrieve(ctx, forkReq)
+	if err != nil {
+		var forkErr *forkretrieval.Error
+		if errors.As(err, &forkErr) && (forkErr.Refusal || forkErr.ForkCode == int(common.CodeDataError)) {
+			common.Respond(c, http.StatusBadRequest, common.CodeDataError, nil, err.Error())
+			return
+		}
+		common.Respond(c, http.StatusInternalServerError, common.CodeServerError, nil, err.Error())
+		return
+	}
+	docMap, err := h.difyDocuments(ctx, res.Chunks)
+	if err != nil {
+		common.Respond(c, http.StatusInternalServerError, common.CodeServerError, nil, fmt.Sprintf("failed to load documents: %v", err))
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"records": difyRecords(res.Chunks, docMap, nil)})
+}
+
+// difyDocuments reads the documents the chunks name.
+func (h *DifyRetrievalHandler) difyDocuments(ctx context.Context, chunks []map[string]interface{}) (map[string]*entity.Document, error) {
+	docIDSet := make(map[string]struct{})
+	for _, ch := range chunks {
+		if docID, ok := ch["doc_id"].(string); ok && docID != "" {
+			docIDSet[docID] = struct{}{}
+		}
+	}
+	allDocIDs := make([]string, 0, len(docIDSet))
+	for id := range docIDSet {
+		allDocIDs = append(allDocIDs, id)
+	}
+
+	docMap := make(map[string]*entity.Document)
+	if len(allDocIDs) > 0 {
+		docs, err := h.docDAO.GetByIDs(ctx, dao.DB, allDocIDs)
+		if err != nil {
+			return nil, err
+		}
+		for _, d := range docs {
+			docMap[d.ID] = d
+		}
+	}
+	return docMap, nil
+}
+
+// difyRecords builds the response records of the chunks whose document
+// exists, with the document's metadata fields when metaMap has them.
+func difyRecords(chunks []map[string]interface{}, docMap map[string]*entity.Document,
+	metaMap map[string]map[string]interface{}) []difyRecord {
 	records := make([]difyRecord, 0, len(chunks))
 	for _, ch := range chunks {
 		docID, _ := ch["doc_id"].(string)
@@ -416,8 +503,7 @@ func (h *DifyRetrievalHandler) Retrieval(c *gin.Context) {
 			Metadata: meta,
 		})
 	}
-
-	c.JSON(http.StatusOK, gin.H{"records": records})
+	return records
 }
 
 // HealthCheck Health check returns a simple health check response.

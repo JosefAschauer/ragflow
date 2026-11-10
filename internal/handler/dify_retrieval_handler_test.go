@@ -28,6 +28,7 @@ import (
 	"gorm.io/gorm"
 
 	"ragflow/internal/common"
+	"ragflow/internal/dao"
 	"ragflow/internal/engine"
 	"ragflow/internal/engine/types"
 	"ragflow/internal/entity"
@@ -164,7 +165,7 @@ func setupDifyTest(userID string) (*DifyRetrievalHandler, *gin.Engine) {
 		retrievalSvc:      &mockRetrievalService{},
 		docDAO:            &mockDocDAO{},
 		docEngine:         &mockDocEngine{},
-		forkGuard:         noForkProfiles,
+		forkScope:         noForkProfiles,
 	}
 
 	gin.SetMode(gin.TestMode)
@@ -186,7 +187,7 @@ func setupDifyTestNoAuth() (*DifyRetrievalHandler, *gin.Engine) {
 		retrievalSvc: &mockRetrievalService{},
 		docDAO:       &mockDocDAO{},
 		docEngine:    &mockDocEngine{},
-		forkGuard:    noForkProfiles,
+		forkScope:    noForkProfiles,
 	}
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
@@ -194,8 +195,8 @@ func setupDifyTestNoAuth() (*DifyRetrievalHandler, *gin.Engine) {
 	return h, r
 }
 
-// noForkProfiles is the fork guard of a world without fork-profile datasets.
-func noForkProfiles(context.Context, *gorm.DB, []string) error { return nil }
+// noForkProfiles is the fork classifier of a world without fork-profile datasets.
+func noForkProfiles(context.Context, []string) (dao.ForkScope, error) { return dao.ForkNone, nil }
 
 // --- Tests ---
 
