@@ -1890,7 +1890,11 @@ run does not catch a missing entry; `bash build.sh --go` does).
   (`vision_patch_snap`, default off) sends the S21 hydration body. On the ingest side `checkVisionPoint` keeps no
   payload-key allowlist: a page point's `vision_frame` and a structural crop's `vision_crop_v` are admitted
   (`TestVisionUpsertChecks`); a key allowlist added there must list both.
-- Every upstream retrieval entry refuses fork-profile datasets by name before any model call, after
+- **Superseded by L42 for the retrieval entries (WP3, 2026-11-10)**: they now serve all-fork dataset sets through
+  `route.Shell.Retrieve`, refuse mixed sets and, without the query workers, refuse with the new
+  `dao.ErrForkRetrieval` text; the navigation tool answers `dao.ErrForkNavigation`. The chat refusals in this bullet
+  and the nlp backstop stand. Former text: every upstream retrieval entry refuses fork-profile datasets by name
+  before any model call, after
   its own access check: `dao.ErrForkRetrieval` ("fork datasets are retrieved through POST
   /api/v1/retrieval (Gate Q1)") from one predicate `ForkProfileDAO.AnyForkProfile` held as a
   `dao.ForkGuard` field by `DatasetService` (search entries), `ChunkService.RetrievalTest`
@@ -2948,3 +2952,60 @@ L37, L38 this section supersedes); silent-blend hunt `d16_silent_blend_hunt.md`;
   run. L33: `createOwnerTenant` truncates the tenant name to 128 characters.
 - Build: office_oxide 0.1.16 (build root `build-v100`; archive sha256 in the merge log), gorm postgres driver (vastbase
   metadata DB, unused by the lab). `pipeline_e2e_test.go` still does not compile upstream.
+
+## L42 — Upstream retrieval entries serve all-fork dataset sets through `route.Shell.Retrieve` (WP3, 2026-11-10)
+
+Design `audits/readiness_20261107/wp3_design.md` v2.1 (enumeration `wp3_enumeration.md` v2, reviews
+`review_wp3_design_r1.md`, `_r2.md`); mutation record `audits/readiness_20261107/wp3_mutation.md`. Supersedes L30's
+retrieval-entry guard bullet.
+
+- `route.Shell.Retrieve(ctx, userID, deadline, payload)` and `Shell.Serve` share one core (`serve` below
+  `decodeBody`); `Serve`'s bytes are the goldens'. `Retrieve` answers `route.Answer` (chunks with the engine's key
+  names and Go values, `pyvalue.Native`; `doc_aggs`; `total`) or `*route.Error` (the envelope's code and message, a
+  lab refusal marked). An empty user is the lab failure `identity`; a zero deadline is `Deadline(now)`. The response
+  key mapping is the one exported table `route.APIKeys`.
+- The four owners (`NLPRetrievalAdapter.Search`, `ChunkService.RetrievalTest`, `DatasetService.SearchDatasets`, the dify
+  handler) classify their datasets with `ForkProfileDAO.Classify` (distinct ids: `ForkNone`, `ForkAll`, `ForkMixed`)
+  at the former guard position: after the access checks, before model construction and every Go pre-step.
+  `ForkMixed` is refused `dao.ErrForkMixedRetrieval` (`fork_profile_mixed`); `ForkAll` branches to
+  `forkretrieval.Adapter` (`internal/forkquery/retrieval`), and a nil adapter (query workers off) answers
+  `dao.ErrForkRetrieval` (`fork_retrieval`). RetrievalTest and SearchDatasets branch after their search_id block (a
+  DB read only) and SearchDatasets after its `knn_num_candidates` raise; the adapter never forwards `search_id`.
+  Dify checks `top_k` before it classifies.
+- The adapter builds the route's body in `decodeBody`'s value domain (an int as `*big.Int`: a Go int is the route's
+  silent page default). It forwards only values the route refuses by name (non-empty `metadata_condition`
+  conditions, a `meta_data_filter` that is not `disabled`, `cross_languages`, `keyword`, `use_kg`) and refuses by
+  name what has no route key: `lexical_only` (agent keyword weight > 0.99), `tenant_rerank_id`,
+  `knowledge_compilation_scope`, `page_size` past 100 (dify's `top_k`). Its deadline is the earlier of the context's
+  and the shell's.
+- The fork branch runs no Go model, metadata filter, cross-language rewrite, keyword extraction, `LabelQuestion`,
+  `RetrievalByChildren` or vector hydration. Chunks keep the engine's names; `SearchDatasets` renames them through
+  `route.APIKeys`. `cited_content_with_weight` becomes `CitedContent` (agent `RetrievalChunk`, Ask `SourcedChunk`);
+  references show it, prompts read `Content`. Labels are empty.
+- Identity: the identity the entry authorized under (ctx user; the agent's reconciled `sys.user_id`); the route's
+  `AccessibleE` runs as a second check (a shared canvas run by a user without dataset access is refused).
+- Error mapping: the agent's tool error; RetrievalTest/SearchDatasets return the adapter's error; Ask carries
+  `ErrForkRetrieval`, `ErrForkMixedRetrieval` and every `*forkretrieval.Error` verbatim; dify answers a refusal or
+  fork code 102 with 400 `CodeDataError`, a failure with 500.
+- `dataset_navigation_by_tree` keeps an any-profile check over its entries and their resolved ids and answers
+  `dao.ErrForkNavigation` until fork datasets have a navigation tree. The nlp backstop (`nlp.RetrievalService.Search`,
+  `ErrForkRetrieval`) stays: no fork dataset reaches Go ranked retrieval.
+- Wiring: `forkGateway.shell`; `wireForkRetrieval` gives the four owners one adapter after the dify handler is built.
+- Rule for upstream changes: a new retrieval entry must classify and branch, never call nlp `Retrieval` on a fork
+  set; keep the classification before every model construction and pre-step.
+- Pins: `internal/forkquery/route` (`TestGoldens`, `TestKeyMappingAndVector` (independent of `APIKeys`),
+  `TestRetrieve*`), `internal/dao` (`TestForkProfileClassify`, `TestForkRetrievalRefusalTexts`),
+  `internal/forkquery/retrieval` (`TestRetrieveThroughTheShell`, `TestAdapterRefusals`, `TestForwardForRefusal`,
+  `TestRouteAnswersAsErrors`, `TestNilAdapter`, `TestDeadlineIsTheEarlier`), `internal/agent/tool`
+  (`TestAgent*Fork*`, `TestAgenticSearchToolsOverAForkSet`, `TestNLPRetrievalAdapterRefusesForkProfileDatasets`,
+  `TestDatasetNavigationIsRefusedBeforeTheNavSearch`), `internal/agent/retrievalbridge`
+  (`TestRuntimeAdapterCarriesTheForkRefusal`), `internal/agent/canvas` (`TestCanvasRunServesAForkDataset`,
+  `TestCanvasRunCarriesTheForkRefusal`), `internal/service/chunk` (`TestRetrievalTestFork*`,
+  `TestRetrievalTestRefusesForkProfileDatasets`), `internal/service` (`TestAskServiceNamesTheForkRefusal`,
+  `TestAskOverForkChunks`), `internal/service/dataset` (`TestSearchDatasetsFork*`,
+  `TestSearchDatasetsRefusesForkProfileDatasets`), `internal/handler` (`TestDifyRetrieval*Fork*`,
+  `TestDifyRetrievalRefusesForkProfileDatasets`, `TestMCPRetrievalOverForkDatasets`), `internal/server/api`
+  (`TestWireForkRetrieval`), `internal/service/nlp` (`TestRetrievalSearchBackstopRefusesForkProfileDatasets`).
+- Gaps binding on the next step: design §8 G1-G10 and the agentic search tools' inverted mode weights (WP3
+  report: `vector_search` passes keyword weight 1.0 and is refused `lexical_only`, `bm25_search` passes 0.0 and is
+  served dense-only).
