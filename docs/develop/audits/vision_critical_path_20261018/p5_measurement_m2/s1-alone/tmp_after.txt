@@ -1,0 +1,42 @@
+/tmp:
+total 4
+drwxrwxrwt 33 root root    660 Nov 10 08:37 .
+drwxr-xr-x  1 root root   4096 Nov 10 08:15 ..
+drwxr-xr-x  6 root ubuntu  120 Nov 10 08:17 .cache
+drwxr-xr-x  3 root ubuntu   60 Nov 10 08:17 .config
+drwxr-xr-x  8 root ubuntu  160 Nov 10 08:16 .crawl4ai
+drwx------  3 root ubuntu   60 Nov 10 08:17 .nv
+drwx------  2 root ubuntu   60 Nov 10 08:27 canonical-1eonbfa1
+drwx------  2 root ubuntu   60 Nov 10 08:29 canonical-66sizh37
+drwx------  2 root ubuntu   60 Nov 10 08:23 canonical-8plpmxhg
+drwx------  2 root ubuntu   60 Nov 10 08:33 canonical-b6262l6d
+drwx------  2 root ubuntu   60 Nov 10 08:25 canonical-bgmh8jwj
+drwx------  2 root ubuntu   60 Nov 10 08:22 canonical-c371evgg
+drwx------  2 root ubuntu   60 Nov 10 08:20 canonical-c88jsinh
+drwx------  2 root ubuntu   60 Nov 10 08:26 canonical-d_aht3rk
+drwx------  2 root ubuntu   60 Nov 10 08:21 canonical-dpw900vz
+drwx------  2 root ubuntu   60 Nov 10 08:18 canonical-dx6jwoeu
+drwx------  2 root ubuntu   60 Nov 10 08:17 canonical-f9ymsls8
+drwx------  2 root ubuntu   60 Nov 10 08:35 canonical-fedh4utg
+drwx------  2 root ubuntu   60 Nov 10 08:24 canonical-im5pm9wn
+drwx------  2 root ubuntu   60 Nov 10 08:16 canonical-in_ra2cl
+drwx------  2 root ubuntu   60 Nov 10 08:19 canonical-ov67wqy_
+drwx------  2 root ubuntu   60 Nov 10 08:26 canonical-ptjwodmu
+drwx------  2 root ubuntu   60 Nov 10 08:28 canonical-pwnwr1pw
+drwx------  2 root ubuntu   60 Nov 10 08:33 canonical-qm4eh09m
+drwx------  2 root ubuntu   60 Nov 10 08:34 canonical-s76wml6q
+drwx------  2 root ubuntu   60 Nov 10 08:37 canonical-sjukt3xr
+drwx------  2 root ubuntu   60 Nov 10 08:31 canonical-t5r6n6yz
+drwx------  2 root ubuntu   60 Nov 10 08:20 canonical-t80_nm9m
+drwx------  2 root ubuntu   60 Nov 10 08:32 canonical-ufx943kj
+drwx------  2 root ubuntu   60 Nov 10 08:36 canonical-wm6gftft
+drwx------  2 root ubuntu   60 Nov 10 08:30 canonical-x2l1emvu
+drwxr-xr-x  2 root ubuntu   40 Nov 10 08:37 docling
+drwxr-xr-x  2 root ubuntu   40 Nov 10 08:16 torchinductor_root
+
+/tmp/docling:
+total 0
+drwxr-xr-x  2 root ubuntu  40 Nov 10 08:37 .
+drwxrwxrwt 33 root root   660 Nov 10 08:37 ..
+Filesystem     1K-blocks  Used Available Use% Mounted on
+tmpfs            1048576  2032   1046544   1% /tmp

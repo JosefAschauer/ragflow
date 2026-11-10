@@ -1,0 +1,13 @@
+2026-11-10T09:56:48Z
+rows document where kb_id='54adc629f6d44bc08699e869a81ea944': 0
+rows document where id in ('4dacd93fc32440bd830879bcb93d2026','7f152d0f8e5743609a4eaa838f902ae1','d0be7f0a5089465990b39f01e74c6cc5','9f10a1a6e5a444b7964beaa0cd60648f','5bd26af9e89a45eeb6f5dd83b012da4e'): 0
+rows knowledgebase where id='54adc629f6d44bc08699e869a81ea944': 0
+rows fork_dataset_profile where kb_id='54adc629f6d44bc08699e869a81ea944': 0
+rows fork_document_config where kb_id='54adc629f6d44bc08699e869a81ea944': 0
+rows fork_object_inventory where kb_id='54adc629f6d44bc08699e869a81ea944': 0
+rows task where doc_id in ('4dacd93fc32440bd830879bcb93d2026','7f152d0f8e5743609a4eaa838f902ae1','d0be7f0a5089465990b39f01e74c6cc5','9f10a1a6e5a444b7964beaa0cd60648f','5bd26af9e89a45eeb6f5dd83b012da4e'): 0
+rows ingestion_task where document_id in ('4dacd93fc32440bd830879bcb93d2026','7f152d0f8e5743609a4eaa838f902ae1','d0be7f0a5089465990b39f01e74c6cc5','9f10a1a6e5a444b7964beaa0cd60648f','5bd26af9e89a45eeb6f5dd83b012da4e'): 0
+text points: {"result":{"count":0},"status":"ok","time":0.000136432}
+vision collection http: 404
+minio xl.meta objects under 54adc629f6d44bc08699e869a81ea944/: 0
+minio prefix dir: ls: cannot access '/data/ragflow-go/54adc629f6d44bc08699e869a81ea944': No such file or directory

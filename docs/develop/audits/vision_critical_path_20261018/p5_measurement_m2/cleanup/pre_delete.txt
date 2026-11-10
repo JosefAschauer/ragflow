@@ -1,0 +1,1 @@
+pre-delete: text points 584, vision collection points 871, minio xl.meta objects under 54adc629f6d44bc08699e869a81ea944/ 1068

@@ -1,0 +1,35 @@
+{
+ "n_1s": 1327,
+ "from": "2026-11-10T08:16:03Z",
+ "to": "2026-11-10T08:38:12Z",
+ "gpu_used_max_1s": 18423,
+ "gpu_used_max_ts": "2026-11-10T08:17:22Z",
+ "gpu_used_min_1s": 15773,
+ "samples_over_23089": [],
+ "children_gpu_max": 2,
+ "children_all_max_1s": 4,
+ "samples_children_gt5": 0,
+ "exceptions": [],
+ "mem_cur_max_gib_1s": 5.8,
+ "lookahead_runend": [
+  {
+   "doc_id": "4dacd93fc32440bd830879bcb93d2026",
+   "ranges": "24",
+   "lookahead_calls": "23",
+   "tries_without_slot": "0",
+   "try_errors": "0",
+   "tries_without_budget": "0",
+   "preempted": "0",
+   "failed": "false"
+  }
+ ],
+ "lookahead_sum": {
+  "lookahead_calls": 23,
+  "tries_without_slot": 0,
+  "try_errors": 0,
+  "tries_without_budget": 0,
+  "preempted": 0
+ },
+ "cuda_oom_lines": [],
+ "cuda_oom_count": 0
+}

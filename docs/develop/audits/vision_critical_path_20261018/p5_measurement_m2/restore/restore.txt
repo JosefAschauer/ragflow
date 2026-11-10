@@ -1,0 +1,13 @@
+precheck active: 0
+cmp: identical
+502ce27e0f00581a85bd4747ecd9fb226e6fa4fc561a8ef559510d52bd7243ed  /home/jo/rf/config_go/service_conf.go-lab.yaml
+502ce27e0f00581a85bd4747ecd9fb226e6fa4fc561a8ef559510d52bd7243ed  service_conf.orig.yaml
+mode 640 inode 44048605 size 4663
+canonical_ lines in file: 0
+2026-11-10T09:56:03Z
+ Container ragflow-go-app-ingestor-1 Starting 
+ Container ragflow-go-app-ingestor-1 Started 
+started 2026-11-10T09:56:04.506977756Z
+"index_slots":3 "vision_slots":3 
+in-container file canonical_ lines: 0
+502ce27e0f00581a85bd4747ecd9fb226e6fa4fc561a8ef559510d52bd7243ed  /ragflow-go/lab-conf/service_conf.yaml

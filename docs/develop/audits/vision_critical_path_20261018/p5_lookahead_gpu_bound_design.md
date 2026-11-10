@@ -115,3 +115,6 @@ Then the operator decides on enabling K=2, C=1. Restore the config and delete th
 - G-e (code review astra, L2, suspected): a preemption landing inside the MySQL `RecordObject` insert could surface as a
   driver error that does not wrap `context.Canceled`; the range would then fail the document instead of rerunning.
   Unconfirmed; M2's preemption count and task outcomes are the check.
+- G-f (M2): plan calls run before `Children.enter()` (runner.go:306 vs :384), so a run's plan child sits outside the
+  budget; it holds no GPU memory (M2 s2: 31 s at 6 processes, GPU at baseline). The children gate counts canonical and
+  index processes only from now on.

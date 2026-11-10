@@ -1,0 +1,10 @@
+2026-11-10T08:15:50Z precheck: 0 active ingestion tasks
+2026-11-10T08:15:50Z config: 79:  canonical_parallel: 2 80:  canonical_lookahead_slots: 1 81:  canonical_lookahead_children: 5  mode 640
+2026-11-10T08:15:51Z recreate rc=0
+2026-11-10T08:16:03Z logged: "canonical_lookahead_children":5 "canonical_lookahead_slots":1 "canonical_parallel":2 "index_slots":3 "vision_slots":3 
+2026-11-10T08:16:03Z samplers + watchdog (GPU > 23500 MiB, 1 s) armed
+2026-11-10T08:16:09Z admitted main ["4dacd93fc32440bd830879bcb93d2026"]: {"code":0,"message":"success"}
+2026-11-10T08:16:09Z status SCHEDULED
+2026-11-10T08:16:24Z status RUNNING
+2026-11-10T08:38:12Z status COMPLETED
+2026-11-10T08:38:19Z done COMPLETED

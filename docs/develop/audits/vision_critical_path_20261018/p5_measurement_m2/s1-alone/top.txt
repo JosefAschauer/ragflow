@@ -1,0 +1,750 @@
+# 2026-11-10T08:16:08Z
+# 2026-11-10T08:16:13Z
+2433662             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:16:19Z
+2433662             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:16:24Z
+2433662             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:16:29Z
+2433662             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:16:35Z
+2435874             /lab-python/bin/python -B /sidecar/canonical.py
+2435875             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:16:40Z
+2435874             /lab-python/bin/python -B /sidecar/canonical.py
+2435875             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:16:45Z
+2435874             /lab-python/bin/python -B /sidecar/canonical.py
+2435875             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:16:51Z
+2435874             /lab-python/bin/python -B /sidecar/canonical.py
+2435875             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:16:56Z
+2435874             /lab-python/bin/python -B /sidecar/canonical.py
+2435875             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:17:01Z
+2435874             /lab-python/bin/python -B /sidecar/canonical.py
+2435875             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:17:06Z
+2435874             /lab-python/bin/python -B /sidecar/canonical.py
+2435875             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:17:12Z
+2435874             /lab-python/bin/python -B /sidecar/canonical.py
+2435875             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:17:17Z
+2435874             /lab-python/bin/python -B /sidecar/canonical.py
+2435875             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:17:23Z
+2435874             /lab-python/bin/python -B /sidecar/canonical.py
+2435875             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:17:28Z
+2435875             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:17:33Z
+2441384             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:17:39Z
+2441384             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:17:44Z
+2441384             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:17:49Z
+2441384             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:17:54Z
+2441384             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:18:00Z
+2441384             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:18:05Z
+2441384             /lab-python/bin/python -B /sidecar/canonical.py
+2444562             /lab-python/bin/python -B -c from multiprocessing.resource_tracker import main;main(51)
+2444563             /lab-python/bin/python -B -c from multiprocessing.spawn import spawn_main; spawn_main(tracker_fd=52, pipe_handle=56) --multiprocessing-fork
+# 2026-11-10T08:18:10Z
+2441384             /lab-python/bin/python -B /sidecar/canonical.py
+2444562             /lab-python/bin/python -B -c from multiprocessing.resource_tracker import main;main(51)
+# 2026-11-10T08:18:16Z
+2441384             /lab-python/bin/python -B /sidecar/canonical.py
+2444562             /lab-python/bin/python -B -c from multiprocessing.resource_tracker import main;main(51)
+# 2026-11-10T08:18:21Z
+2446047             /lab-python/bin/python -B /sidecar/canonical.py
+2446050             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:18:26Z
+2446047             /lab-python/bin/python -B /sidecar/canonical.py
+2446050             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:18:31Z
+2446047             /lab-python/bin/python -B /sidecar/canonical.py
+2446050             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:18:37Z
+2446047             /lab-python/bin/python -B /sidecar/canonical.py
+2446050             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:18:42Z
+2446047             /lab-python/bin/python -B /sidecar/canonical.py
+2446050             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:18:47Z
+2446047             /lab-python/bin/python -B /sidecar/canonical.py
+2446050             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:18:53Z
+2446047             /lab-python/bin/python -B /sidecar/canonical.py
+2446050             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:18:58Z
+2446047             /lab-python/bin/python -B /sidecar/canonical.py
+2446050             /lab-python/bin/python -B /sidecar/canonical.py
+2449610             /lab-python/bin/python -B -c from multiprocessing.resource_tracker import main;main(51)
+2449611             /lab-python/bin/python -B -c from multiprocessing.spawn import spawn_main; spawn_main(tracker_fd=52, pipe_handle=56) --multiprocessing-fork
+# 2026-11-10T08:19:04Z
+2446047             /lab-python/bin/python -B /sidecar/canonical.py
+2449610             /lab-python/bin/python -B -c from multiprocessing.resource_tracker import main;main(51)
+# 2026-11-10T08:19:09Z
+2446047             /lab-python/bin/python -B /sidecar/canonical.py
+2449610             /lab-python/bin/python -B -c from multiprocessing.resource_tracker import main;main(51)
+# 2026-11-10T08:19:14Z
+2451067             /lab-python/bin/python -B /sidecar/canonical.py
+2451068             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:19:19Z
+2451067             /lab-python/bin/python -B /sidecar/canonical.py
+2451068             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:19:25Z
+2451067             /lab-python/bin/python -B /sidecar/canonical.py
+2451068             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:19:30Z
+2451067             /lab-python/bin/python -B /sidecar/canonical.py
+2451068             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:19:35Z
+2451067             /lab-python/bin/python -B /sidecar/canonical.py
+2451068             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:19:41Z
+2451067             /lab-python/bin/python -B /sidecar/canonical.py
+2451068             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:19:46Z
+2451067             /lab-python/bin/python -B /sidecar/canonical.py
+2451068             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:19:51Z
+2451067             /lab-python/bin/python -B /sidecar/canonical.py
+2451068             /lab-python/bin/python -B /sidecar/canonical.py
+2454605             /lab-python/bin/python -B -c from multiprocessing.resource_tracker import main;main(51)
+# 2026-11-10T08:19:57Z
+2451067             /lab-python/bin/python -B /sidecar/canonical.py
+2454605             /lab-python/bin/python -B -c from multiprocessing.resource_tracker import main;main(51)
+# 2026-11-10T08:20:02Z
+2451067             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:20:07Z
+2456055             /lab-python/bin/python -B /sidecar/canonical.py
+2456056             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:20:13Z
+2456055             /lab-python/bin/python -B /sidecar/canonical.py
+2456056             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:20:18Z
+2456055             /lab-python/bin/python -B /sidecar/canonical.py
+2456056             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:20:23Z
+2456055             /lab-python/bin/python -B /sidecar/canonical.py
+2456056             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:20:29Z
+2456055             /lab-python/bin/python -B /sidecar/canonical.py
+2456056             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:20:34Z
+2456055             /lab-python/bin/python -B /sidecar/canonical.py
+2456056             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:20:39Z
+2456055             /lab-python/bin/python -B /sidecar/canonical.py
+2456056             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:20:45Z
+2456055             /lab-python/bin/python -B /sidecar/canonical.py
+2456056             /lab-python/bin/python -B /sidecar/canonical.py
+2459765             /lab-python/bin/python -B -c from multiprocessing.resource_tracker import main;main(51)
+# 2026-11-10T08:20:50Z
+2456055             /lab-python/bin/python -B /sidecar/canonical.py
+2459765             /lab-python/bin/python -B -c from multiprocessing.resource_tracker import main;main(51)
+# 2026-11-10T08:20:55Z
+2460966             /lab-python/bin/python -B /sidecar/canonical.py
+2460967             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:21:01Z
+2460966             /lab-python/bin/python -B /sidecar/canonical.py
+2460967             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:21:06Z
+2460966             /lab-python/bin/python -B /sidecar/canonical.py
+2460967             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:21:11Z
+2460966             /lab-python/bin/python -B /sidecar/canonical.py
+2460967             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:21:16Z
+2460966             /lab-python/bin/python -B /sidecar/canonical.py
+2460967             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:21:22Z
+2460966             /lab-python/bin/python -B /sidecar/canonical.py
+2460967             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:21:27Z
+2460966             /lab-python/bin/python -B /sidecar/canonical.py
+2460967             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:21:32Z
+2460966             /lab-python/bin/python -B /sidecar/canonical.py
+2460967             /lab-python/bin/python -B /sidecar/canonical.py
+2464521             /lab-python/bin/python -B -c from multiprocessing.resource_tracker import main;main(51)
+2464522             /lab-python/bin/python -B -c from multiprocessing.spawn import spawn_main; spawn_main(tracker_fd=52, pipe_handle=56) --multiprocessing-fork
+# 2026-11-10T08:21:38Z
+2460966             /lab-python/bin/python -B /sidecar/canonical.py
+2464521             /lab-python/bin/python -B -c from multiprocessing.resource_tracker import main;main(51)
+# 2026-11-10T08:21:43Z
+2460966             /lab-python/bin/python -B /sidecar/canonical.py
+2464521             /lab-python/bin/python -B -c from multiprocessing.resource_tracker import main;main(51)
+# 2026-11-10T08:21:48Z
+2466025             /lab-python/bin/python -B /sidecar/canonical.py
+2466026             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:21:54Z
+2466025             /lab-python/bin/python -B /sidecar/canonical.py
+2466026             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:21:59Z
+2466025             /lab-python/bin/python -B /sidecar/canonical.py
+2466026             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:22:04Z
+2466025             /lab-python/bin/python -B /sidecar/canonical.py
+2466026             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:22:10Z
+2466025             /lab-python/bin/python -B /sidecar/canonical.py
+2466026             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:22:15Z
+2466025             /lab-python/bin/python -B /sidecar/canonical.py
+2466026             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:22:20Z
+2466025             /lab-python/bin/python -B /sidecar/canonical.py
+2466026             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:22:26Z
+2466025             /lab-python/bin/python -B /sidecar/canonical.py
+2466026             /lab-python/bin/python -B /sidecar/canonical.py
+2469555             /lab-python/bin/python -B -c from multiprocessing.resource_tracker import main;main(51)
+# 2026-11-10T08:22:31Z
+2466025             /lab-python/bin/python -B /sidecar/canonical.py
+2469555             /lab-python/bin/python -B -c from multiprocessing.resource_tracker import main;main(51)
+# 2026-11-10T08:22:36Z
+2466025             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:22:42Z
+2471013             /lab-python/bin/python -B /sidecar/canonical.py
+2471014             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:22:47Z
+2471013             /lab-python/bin/python -B /sidecar/canonical.py
+2471014             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:22:52Z
+2471013             /lab-python/bin/python -B /sidecar/canonical.py
+2471014             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:22:58Z
+2471013             /lab-python/bin/python -B /sidecar/canonical.py
+2471014             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:23:03Z
+2471013             /lab-python/bin/python -B /sidecar/canonical.py
+2471014             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:23:08Z
+2471013             /lab-python/bin/python -B /sidecar/canonical.py
+2471014             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:23:14Z
+2471013             /lab-python/bin/python -B /sidecar/canonical.py
+2471014             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:23:19Z
+2471013             /lab-python/bin/python -B /sidecar/canonical.py
+2471014             /lab-python/bin/python -B /sidecar/canonical.py
+2474577             /lab-python/bin/python -B -c from multiprocessing.resource_tracker import main;main(51)
+# 2026-11-10T08:23:24Z
+2471013             /lab-python/bin/python -B /sidecar/canonical.py
+2474577             /lab-python/bin/python -B -c from multiprocessing.resource_tracker import main;main(51)
+# 2026-11-10T08:23:30Z
+2475950             /lab-python/bin/python -B /sidecar/canonical.py
+2475953             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:23:35Z
+2475950             /lab-python/bin/python -B /sidecar/canonical.py
+2475953             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:23:40Z
+2475950             /lab-python/bin/python -B /sidecar/canonical.py
+2475953             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:23:46Z
+2475950             /lab-python/bin/python -B /sidecar/canonical.py
+2475953             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:23:51Z
+2475950             /lab-python/bin/python -B /sidecar/canonical.py
+2475953             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:23:56Z
+2475950             /lab-python/bin/python -B /sidecar/canonical.py
+2475953             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:24:01Z
+2475950             /lab-python/bin/python -B /sidecar/canonical.py
+2475953             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:24:07Z
+2475950             /lab-python/bin/python -B /sidecar/canonical.py
+2475953             /lab-python/bin/python -B /sidecar/canonical.py
+2479842             /lab-python/bin/python -B -c from multiprocessing.resource_tracker import main;main(51)
+2479843             /lab-python/bin/python -B -c from multiprocessing.spawn import spawn_main; spawn_main(tracker_fd=52, pipe_handle=56) --multiprocessing-fork
+# 2026-11-10T08:24:12Z
+2475950             /lab-python/bin/python -B /sidecar/canonical.py
+2479842             /lab-python/bin/python -B -c from multiprocessing.resource_tracker import main;main(51)
+# 2026-11-10T08:24:17Z
+2475950             /lab-python/bin/python -B /sidecar/canonical.py
+2479842             /lab-python/bin/python -B -c from multiprocessing.resource_tracker import main;main(51)
+# 2026-11-10T08:24:23Z
+2481249             /lab-python/bin/python -B /sidecar/canonical.py
+2481256             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:24:28Z
+2481249             /lab-python/bin/python -B /sidecar/canonical.py
+2481256             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:24:33Z
+2481249             /lab-python/bin/python -B /sidecar/canonical.py
+2481256             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:24:39Z
+2481249             /lab-python/bin/python -B /sidecar/canonical.py
+2481256             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:24:44Z
+2481249             /lab-python/bin/python -B /sidecar/canonical.py
+2481256             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:24:49Z
+2481249             /lab-python/bin/python -B /sidecar/canonical.py
+2481256             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:24:55Z
+2481249             /lab-python/bin/python -B /sidecar/canonical.py
+2481256             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:25:00Z
+2481249             /lab-python/bin/python -B /sidecar/canonical.py
+2481256             /lab-python/bin/python -B /sidecar/canonical.py
+2484861             /lab-python/bin/python -B -c from multiprocessing.resource_tracker import main;main(51)
+# 2026-11-10T08:25:05Z
+2481249             /lab-python/bin/python -B /sidecar/canonical.py
+2484861             /lab-python/bin/python -B -c from multiprocessing.resource_tracker import main;main(51)
+# 2026-11-10T08:25:11Z
+2481249             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:25:16Z
+2486400             /lab-python/bin/python -B /sidecar/canonical.py
+2486401             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:25:21Z
+2486400             /lab-python/bin/python -B /sidecar/canonical.py
+2486401             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:25:27Z
+2486400             /lab-python/bin/python -B /sidecar/canonical.py
+2486401             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:25:32Z
+2486400             /lab-python/bin/python -B /sidecar/canonical.py
+2486401             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:25:37Z
+2486400             /lab-python/bin/python -B /sidecar/canonical.py
+2486401             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:25:42Z
+2486400             /lab-python/bin/python -B /sidecar/canonical.py
+2486401             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:25:48Z
+2486400             /lab-python/bin/python -B /sidecar/canonical.py
+2486401             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:25:53Z
+2486400             /lab-python/bin/python -B /sidecar/canonical.py
+2486401             /lab-python/bin/python -B /sidecar/canonical.py
+2489972             /lab-python/bin/python -B -c from multiprocessing.resource_tracker import main;main(51)
+# 2026-11-10T08:25:59Z
+2486400             /lab-python/bin/python -B /sidecar/canonical.py
+2489972             /lab-python/bin/python -B -c from multiprocessing.resource_tracker import main;main(51)
+# 2026-11-10T08:26:04Z
+2486400             /lab-python/bin/python -B /sidecar/canonical.py
+2489972             /lab-python/bin/python -B -c from multiprocessing.resource_tracker import main;main(51)
+# 2026-11-10T08:26:09Z
+2491577             /lab-python/bin/python -B /sidecar/canonical.py
+2491580             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:26:14Z
+2491577             /lab-python/bin/python -B /sidecar/canonical.py
+2491580             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:26:20Z
+2491577             /lab-python/bin/python -B /sidecar/canonical.py
+2491580             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:26:25Z
+2491577             /lab-python/bin/python -B /sidecar/canonical.py
+2491580             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:26:30Z
+2491577             /lab-python/bin/python -B /sidecar/canonical.py
+2491580             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:26:36Z
+2491577             /lab-python/bin/python -B /sidecar/canonical.py
+2491580             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:26:41Z
+2491577             /lab-python/bin/python -B /sidecar/canonical.py
+2491580             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:26:46Z
+2491577             /lab-python/bin/python -B /sidecar/canonical.py
+2491580             /lab-python/bin/python -B /sidecar/canonical.py
+2495229             /lab-python/bin/python -B -c from multiprocessing.resource_tracker import main;main(51)
+# 2026-11-10T08:26:52Z
+2491577             /lab-python/bin/python -B /sidecar/canonical.py
+2495229             /lab-python/bin/python -B -c from multiprocessing.resource_tracker import main;main(51)
+# 2026-11-10T08:26:57Z
+# 2026-11-10T08:27:02Z
+2496577             /lab-python/bin/python -B /sidecar/canonical.py
+2496579             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:27:08Z
+2496577             /lab-python/bin/python -B /sidecar/canonical.py
+2496579             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:27:13Z
+2496577             /lab-python/bin/python -B /sidecar/canonical.py
+2496579             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:27:18Z
+2496577             /lab-python/bin/python -B /sidecar/canonical.py
+2496579             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:27:24Z
+2496577             /lab-python/bin/python -B /sidecar/canonical.py
+2496579             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:27:29Z
+2496577             /lab-python/bin/python -B /sidecar/canonical.py
+2496579             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:27:34Z
+2496577             /lab-python/bin/python -B /sidecar/canonical.py
+2496579             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:27:40Z
+2496577             /lab-python/bin/python -B /sidecar/canonical.py
+2496579             /lab-python/bin/python -B /sidecar/canonical.py
+2500185             /lab-python/bin/python -B -c from multiprocessing.resource_tracker import main;main(51)
+# 2026-11-10T08:27:45Z
+2496577             /lab-python/bin/python -B /sidecar/canonical.py
+2500185             /lab-python/bin/python -B -c from multiprocessing.resource_tracker import main;main(51)
+# 2026-11-10T08:27:50Z
+2501609             /lab-python/bin/python -B /sidecar/canonical.py
+2501612             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:27:55Z
+2501609             /lab-python/bin/python -B /sidecar/canonical.py
+2501612             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:28:01Z
+2501609             /lab-python/bin/python -B /sidecar/canonical.py
+2501612             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:28:06Z
+2501609             /lab-python/bin/python -B /sidecar/canonical.py
+2501612             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:28:11Z
+2501609             /lab-python/bin/python -B /sidecar/canonical.py
+2501612             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:28:17Z
+2501609             /lab-python/bin/python -B /sidecar/canonical.py
+2501612             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:28:22Z
+2501609             /lab-python/bin/python -B /sidecar/canonical.py
+2501612             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:28:27Z
+2501609             /lab-python/bin/python -B /sidecar/canonical.py
+2501612             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:28:32Z
+2501609             /lab-python/bin/python -B /sidecar/canonical.py
+2501612             /lab-python/bin/python -B /sidecar/canonical.py
+2505298             /lab-python/bin/python -B -c from multiprocessing.resource_tracker import main;main(51)
+# 2026-11-10T08:28:38Z
+2501609             /lab-python/bin/python -B /sidecar/canonical.py
+2505298             /lab-python/bin/python -B -c from multiprocessing.resource_tracker import main;main(51)
+# 2026-11-10T08:28:43Z
+2506749             /lab-python/bin/python -B /sidecar/canonical.py
+2506750             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:28:48Z
+2506749             /lab-python/bin/python -B /sidecar/canonical.py
+2506750             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:28:54Z
+2506749             /lab-python/bin/python -B /sidecar/canonical.py
+2506750             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:28:59Z
+2506749             /lab-python/bin/python -B /sidecar/canonical.py
+2506750             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:29:04Z
+2506749             /lab-python/bin/python -B /sidecar/canonical.py
+2506750             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:29:10Z
+2506749             /lab-python/bin/python -B /sidecar/canonical.py
+2506750             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:29:15Z
+2506749             /lab-python/bin/python -B /sidecar/canonical.py
+2506750             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:29:20Z
+2506749             /lab-python/bin/python -B /sidecar/canonical.py
+2506750             /lab-python/bin/python -B /sidecar/canonical.py
+2510310             /lab-python/bin/python -B -c from multiprocessing.resource_tracker import main;main(51)
+2510311             /lab-python/bin/python -B -c from multiprocessing.spawn import spawn_main; spawn_main(tracker_fd=52, pipe_handle=56) --multiprocessing-fork
+# 2026-11-10T08:29:26Z
+2506749             /lab-python/bin/python -B /sidecar/canonical.py
+2510310             /lab-python/bin/python -B -c from multiprocessing.resource_tracker import main;main(51)
+# 2026-11-10T08:29:31Z
+2506749             /lab-python/bin/python -B /sidecar/canonical.py
+2510310             /lab-python/bin/python -B -c from multiprocessing.resource_tracker import main;main(51)
+# 2026-11-10T08:29:36Z
+2511662             /lab-python/bin/python -B /sidecar/canonical.py
+2511671             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:29:42Z
+2511662             /lab-python/bin/python -B /sidecar/canonical.py
+2511671             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:29:47Z
+2511662             /lab-python/bin/python -B /sidecar/canonical.py
+2511671             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:29:52Z
+2511662             /lab-python/bin/python -B /sidecar/canonical.py
+2511671             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:29:58Z
+2511662             /lab-python/bin/python -B /sidecar/canonical.py
+2511671             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:30:03Z
+2511662             /lab-python/bin/python -B /sidecar/canonical.py
+2511671             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:30:08Z
+2511662             /lab-python/bin/python -B /sidecar/canonical.py
+2511671             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:30:14Z
+2511662             /lab-python/bin/python -B /sidecar/canonical.py
+2511671             /lab-python/bin/python -B /sidecar/canonical.py
+2515278             /lab-python/bin/python -B -c from multiprocessing.resource_tracker import main;main(51)
+# 2026-11-10T08:30:19Z
+2511662             /lab-python/bin/python -B /sidecar/canonical.py
+2515278             /lab-python/bin/python -B -c from multiprocessing.resource_tracker import main;main(51)
+# 2026-11-10T08:30:24Z
+2516500             /lab-python/bin/python -B /sidecar/canonical.py
+2516503             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:30:30Z
+2516500             /lab-python/bin/python -B /sidecar/canonical.py
+2516503             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:30:35Z
+2516500             /lab-python/bin/python -B /sidecar/canonical.py
+2516503             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:30:40Z
+2516500             /lab-python/bin/python -B /sidecar/canonical.py
+2516503             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:30:45Z
+2516500             /lab-python/bin/python -B /sidecar/canonical.py
+2516503             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:30:51Z
+2516500             /lab-python/bin/python -B /sidecar/canonical.py
+2516503             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:30:56Z
+2516500             /lab-python/bin/python -B /sidecar/canonical.py
+2516503             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:31:01Z
+2516500             /lab-python/bin/python -B /sidecar/canonical.py
+2516503             /lab-python/bin/python -B /sidecar/canonical.py
+2520111             /lab-python/bin/python -B -c from multiprocessing.resource_tracker import main;main(51)
+2520112             /lab-python/bin/python -B -c from multiprocessing.spawn import spawn_main; spawn_main(tracker_fd=52, pipe_handle=56) --multiprocessing-fork
+# 2026-11-10T08:31:07Z
+2516500             /lab-python/bin/python -B /sidecar/canonical.py
+2516503             /lab-python/bin/python -B /sidecar/canonical.py
+2520111             /lab-python/bin/python -B -c from multiprocessing.resource_tracker import main;main(51)
+# 2026-11-10T08:31:12Z
+2516500             /lab-python/bin/python -B /sidecar/canonical.py
+2520111             /lab-python/bin/python -B -c from multiprocessing.resource_tracker import main;main(51)
+# 2026-11-10T08:31:17Z
+2521612             /lab-python/bin/python -B /sidecar/canonical.py
+2521613             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:31:23Z
+2521612             /lab-python/bin/python -B /sidecar/canonical.py
+2521613             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:31:28Z
+2521612             /lab-python/bin/python -B /sidecar/canonical.py
+2521613             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:31:33Z
+2521612             /lab-python/bin/python -B /sidecar/canonical.py
+2521613             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:31:39Z
+2521612             /lab-python/bin/python -B /sidecar/canonical.py
+2521613             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:31:44Z
+2521612             /lab-python/bin/python -B /sidecar/canonical.py
+2521613             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:31:49Z
+2521612             /lab-python/bin/python -B /sidecar/canonical.py
+2521613             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:31:54Z
+2521612             /lab-python/bin/python -B /sidecar/canonical.py
+2521613             /lab-python/bin/python -B /sidecar/canonical.py
+2525208             /lab-python/bin/python -B -c from multiprocessing.resource_tracker import main;main(51)
+# 2026-11-10T08:32:00Z
+2521612             /lab-python/bin/python -B /sidecar/canonical.py
+2525208             /lab-python/bin/python -B -c from multiprocessing.resource_tracker import main;main(51)
+# 2026-11-10T08:32:05Z
+2521612             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:32:10Z
+2526677             /lab-python/bin/python -B /sidecar/canonical.py
+2526687             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:32:16Z
+2526677             /lab-python/bin/python -B /sidecar/canonical.py
+2526687             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:32:21Z
+2526677             /lab-python/bin/python -B /sidecar/canonical.py
+2526687             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:32:26Z
+2526677             /lab-python/bin/python -B /sidecar/canonical.py
+2526687             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:32:32Z
+2526677             /lab-python/bin/python -B /sidecar/canonical.py
+2526687             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:32:37Z
+2526677             /lab-python/bin/python -B /sidecar/canonical.py
+2526687             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:32:42Z
+2526677             /lab-python/bin/python -B /sidecar/canonical.py
+2526687             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:32:47Z
+2526677             /lab-python/bin/python -B /sidecar/canonical.py
+2526687             /lab-python/bin/python -B /sidecar/canonical.py
+2530329             /lab-python/bin/python -B -c from multiprocessing.resource_tracker import main;main(51)
+# 2026-11-10T08:32:53Z
+2526677             /lab-python/bin/python -B /sidecar/canonical.py
+2530329             /lab-python/bin/python -B -c from multiprocessing.resource_tracker import main;main(51)
+# 2026-11-10T08:32:58Z
+2526677             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:33:03Z
+2531831             /lab-python/bin/python -B /sidecar/canonical.py
+2531832             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:33:09Z
+2531831             /lab-python/bin/python -B /sidecar/canonical.py
+2531832             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:33:14Z
+2531831             /lab-python/bin/python -B /sidecar/canonical.py
+2531832             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:33:19Z
+2531831             /lab-python/bin/python -B /sidecar/canonical.py
+2531832             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:33:25Z
+2531831             /lab-python/bin/python -B /sidecar/canonical.py
+2531832             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:33:30Z
+2531831             /lab-python/bin/python -B /sidecar/canonical.py
+2531832             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:33:35Z
+2531831             /lab-python/bin/python -B /sidecar/canonical.py
+2531832             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:33:40Z
+2531831             /lab-python/bin/python -B /sidecar/canonical.py
+2531832             /lab-python/bin/python -B /sidecar/canonical.py
+2535368             /lab-python/bin/python -B -c from multiprocessing.resource_tracker import main;main(51)
+# 2026-11-10T08:33:46Z
+2531831             /lab-python/bin/python -B /sidecar/canonical.py
+2535368             /lab-python/bin/python -B -c from multiprocessing.resource_tracker import main;main(51)
+# 2026-11-10T08:33:51Z
+2536736             /lab-python/bin/python -B /sidecar/canonical.py
+2536745             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:33:56Z
+2536736             /lab-python/bin/python -B /sidecar/canonical.py
+2536745             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:34:02Z
+2536736             /lab-python/bin/python -B /sidecar/canonical.py
+2536745             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:34:07Z
+2536736             /lab-python/bin/python -B /sidecar/canonical.py
+2536745             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:34:12Z
+2536736             /lab-python/bin/python -B /sidecar/canonical.py
+2536745             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:34:18Z
+2536736             /lab-python/bin/python -B /sidecar/canonical.py
+2536745             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:34:23Z
+2536736             /lab-python/bin/python -B /sidecar/canonical.py
+2536745             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:34:28Z
+2536736             /lab-python/bin/python -B /sidecar/canonical.py
+2536745             /lab-python/bin/python -B /sidecar/canonical.py
+2540285             /lab-python/bin/python -B -c from multiprocessing.resource_tracker import main;main(51)
+2540286             /lab-python/bin/python -B -c from multiprocessing.spawn import spawn_main; spawn_main(tracker_fd=52, pipe_handle=56) --multiprocessing-fork
+# 2026-11-10T08:34:34Z
+2536736             /lab-python/bin/python -B /sidecar/canonical.py
+2536745             /lab-python/bin/python -B /sidecar/canonical.py
+2540285             /lab-python/bin/python -B -c from multiprocessing.resource_tracker import main;main(51)
+# 2026-11-10T08:34:39Z
+2536736             /lab-python/bin/python -B /sidecar/canonical.py
+2540285             /lab-python/bin/python -B -c from multiprocessing.resource_tracker import main;main(51)
+# 2026-11-10T08:34:44Z
+2541799             /lab-python/bin/python -B /sidecar/canonical.py
+2541800             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:34:50Z
+2541799             /lab-python/bin/python -B /sidecar/canonical.py
+2541800             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:34:55Z
+2541799             /lab-python/bin/python -B /sidecar/canonical.py
+2541800             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:35:00Z
+2541799             /lab-python/bin/python -B /sidecar/canonical.py
+2541800             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:35:06Z
+2541799             /lab-python/bin/python -B /sidecar/canonical.py
+2541800             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:35:11Z
+2541799             /lab-python/bin/python -B /sidecar/canonical.py
+2541800             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:35:16Z
+2541799             /lab-python/bin/python -B /sidecar/canonical.py
+2541800             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:35:22Z
+2541799             /lab-python/bin/python -B /sidecar/canonical.py
+2541800             /lab-python/bin/python -B /sidecar/canonical.py
+2545303             /lab-python/bin/python -B -c from multiprocessing.resource_tracker import main;main(51)
+# 2026-11-10T08:35:27Z
+2541799             /lab-python/bin/python -B /sidecar/canonical.py
+2545303             /lab-python/bin/python -B -c from multiprocessing.resource_tracker import main;main(51)
+# 2026-11-10T08:35:32Z
+2541799             /lab-python/bin/python -B /sidecar/canonical.py
+2545303             /lab-python/bin/python -B -c from multiprocessing.resource_tracker import main;main(51)
+# 2026-11-10T08:35:37Z
+2546809             /lab-python/bin/python -B /sidecar/canonical.py
+2546810             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:35:43Z
+2546809             /lab-python/bin/python -B /sidecar/canonical.py
+2546810             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:35:48Z
+2546809             /lab-python/bin/python -B /sidecar/canonical.py
+2546810             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:35:53Z
+2546809             /lab-python/bin/python -B /sidecar/canonical.py
+2546810             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:35:59Z
+2546809             /lab-python/bin/python -B /sidecar/canonical.py
+2546810             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:36:04Z
+2546809             /lab-python/bin/python -B /sidecar/canonical.py
+2546810             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:36:09Z
+2546809             /lab-python/bin/python -B /sidecar/canonical.py
+2546810             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:36:15Z
+2546809             /lab-python/bin/python -B /sidecar/canonical.py
+2546810             /lab-python/bin/python -B /sidecar/canonical.py
+2550355             /lab-python/bin/python -B -c from multiprocessing.resource_tracker import main;main(51)
+# 2026-11-10T08:36:20Z
+2546809             /lab-python/bin/python -B /sidecar/canonical.py
+2550355             /lab-python/bin/python -B -c from multiprocessing.resource_tracker import main;main(51)
+# 2026-11-10T08:36:25Z
+2551728             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:36:31Z
+2551728             /lab-python/bin/python -B /sidecar/canonical.py
+2551763             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:36:36Z
+2551728             /lab-python/bin/python -B /sidecar/canonical.py
+2551763             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:36:41Z
+2551728             /lab-python/bin/python -B /sidecar/canonical.py
+2551763             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:36:46Z
+2551728             /lab-python/bin/python -B /sidecar/canonical.py
+2551763             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:36:52Z
+2551728             /lab-python/bin/python -B /sidecar/canonical.py
+2551763             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:36:57Z
+2551728             /lab-python/bin/python -B /sidecar/canonical.py
+2551763             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:37:02Z
+2551728             /lab-python/bin/python -B /sidecar/canonical.py
+2551763             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:37:08Z
+2551728             /lab-python/bin/python -B /sidecar/canonical.py
+2551763             /lab-python/bin/python -B /sidecar/canonical.py
+2555369             /lab-python/bin/python -B -c from multiprocessing.resource_tracker import main;main(51)
+# 2026-11-10T08:37:13Z
+2551728             /lab-python/bin/python -B /sidecar/canonical.py
+2555369             /lab-python/bin/python -B -c from multiprocessing.resource_tracker import main;main(51)
+# 2026-11-10T08:37:18Z
+2556768             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:37:24Z
+2556768             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:37:29Z
+2556768             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:37:34Z
+2556768             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:37:40Z
+2556768             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:37:45Z
+2556768             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:37:50Z
+2556768             /lab-python/bin/python -B /sidecar/canonical.py
+# 2026-11-10T08:37:55Z
+2556768             /lab-python/bin/python -B /sidecar/canonical.py
+2560130             /lab-python/bin/python -B -c from multiprocessing.resource_tracker import main;main(51)
+# 2026-11-10T08:38:01Z
+2556768             /lab-python/bin/python -B /sidecar/canonical.py
+2560130             /lab-python/bin/python -B -c from multiprocessing.resource_tracker import main;main(51)
+# 2026-11-10T08:38:06Z
+# 2026-11-10T08:38:11Z
+# 2026-11-10T08:38:17Z
