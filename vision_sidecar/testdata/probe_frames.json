@@ -1,0 +1,125 @@
+{
+ "_comment": "Go's RetrieveLegs frames for the coverage and evaluation jobs' payload over the route goldens' T1 world (internal/forkquery/route/probe_test.go TestRetrieveLegsJobFrame; token normalised). canonical_probe.read_probe_request admits each (test_canonical_probe.SharedFrameTests). wp9_design.md §3.2 (b).",
+ "frames": [
+  {
+   "type": "retrieve",
+   "request_id": "probe-frame-1",
+   "token": "token-a-0123456789abcdef",
+   "tenant_ids": [
+    "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+   ],
+   "kbs": [
+    {
+     "id": "c0ffee01c0ffee01c0ffee01c0ffee01",
+     "tenant_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+     "status": "1",
+     "embd_id": "jina-embeddings-v4@default@HuggingFace",
+     "tenant_embd_id": "e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0",
+     "permission": "me",
+     "parser_config": {
+      "chunk_token_num": 512,
+      "delimiter": "\\n",
+      "layout_recognize": "DeepDOC",
+      "topn_tags": 3
+     },
+     "name": "kb-c0ffee01",
+     "language": "English",
+     "pagerank": 0
+    }
+   ],
+   "documents": null,
+   "models": {
+    "embedding": {
+     "llm_factory": "HuggingFace",
+     "llm_name": "jina-embeddings-v4",
+     "model_type": "embedding",
+     "api_base": "http://model-stub.invalid",
+     "max_tokens": 8192,
+     "profile": null,
+     "runtime_model_name": "jina-embeddings-v4"
+    },
+    "vision": null,
+    "sparse": null,
+    "rerank": null
+   },
+   "params": {
+    "question": "cold herb decoction",
+    "page": 1,
+    "size": 10,
+    "similarity_threshold": 0.0,
+    "vector_similarity_weight": 0.3,
+    "doc_ids": null,
+    "knn_top_k": 10,
+    "knn_num_candidates": 2048,
+    "highlight": false,
+    "rerank_candidates_count": null,
+    "include_knowledge_compilation": true
+   },
+   "legs": {
+    "symbol_domains": null,
+    "retrieval_by_children": false
+   }
+  },
+  {
+   "type": "retrieve",
+   "request_id": "probe-frame-1",
+   "token": "token-a-0123456789abcdef",
+   "tenant_ids": [
+    "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+   ],
+   "kbs": [
+    {
+     "id": "c0ffee01c0ffee01c0ffee01c0ffee01",
+     "tenant_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+     "status": "1",
+     "embd_id": "jina-embeddings-v4@default@HuggingFace",
+     "tenant_embd_id": "e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0",
+     "permission": "me",
+     "parser_config": {
+      "chunk_token_num": 512,
+      "delimiter": "\\n",
+      "layout_recognize": "DeepDOC",
+      "topn_tags": 3
+     },
+     "name": "kb-c0ffee01",
+     "language": "English",
+     "pagerank": 0
+    }
+   ],
+   "documents": null,
+   "models": {
+    "embedding": {
+     "llm_factory": "HuggingFace",
+     "llm_name": "jina-embeddings-v4",
+     "model_type": "embedding",
+     "api_base": "http://model-stub.invalid",
+     "max_tokens": 8192,
+     "profile": null,
+     "runtime_model_name": "jina-embeddings-v4"
+    },
+    "vision": null,
+    "sparse": null,
+    "rerank": null
+   },
+   "params": {
+    "question": "cold herb decoction",
+    "page": 1,
+    "size": 10,
+    "similarity_threshold": 0.0,
+    "vector_similarity_weight": 0.3,
+    "doc_ids": null,
+    "knn_top_k": 10,
+    "knn_num_candidates": 2048,
+    "highlight": false,
+    "rerank_candidates_count": null,
+    "include_knowledge_compilation": true
+   },
+   "legs": {
+    "symbol_domains": [
+     "tcm"
+    ],
+    "retrieval_by_children": false
+   }
+  }
+ ]
+}

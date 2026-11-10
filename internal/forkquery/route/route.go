@@ -45,6 +45,9 @@ type Shell struct {
 	Endpoints []worker.Endpoint
 	// Timeout bounds the delegation and the worker call (DefaultTimeout when 0).
 	Timeout time.Duration
+	// Probe marks the probe shell (WP9): it serves RetrieveLegs only; the
+	// interactive shell never sends legs.
+	Probe bool
 	// Now and NewRequestID default to the clock and a random id.
 	Now          func() time.Time
 	NewRequestID func() string
@@ -109,7 +112,7 @@ func (s *Shell) Serve(ctx context.Context, req Request) Response {
 	if err != nil {
 		return errorAnswer(err)
 	}
-	resp, ranked, err := s.serve(ctx, req.UserID, req.Deadline, payload)
+	resp, ranked, err := s.serve(ctx, req.UserID, req.Deadline, payload, nil)
 	if err != nil {
 		return errorAnswer(err)
 	}
@@ -142,7 +145,7 @@ func (s *Shell) Retrieve(ctx context.Context, userID string, deadline time.Time,
 	}
 	ctx, cancel := context.WithDeadline(ctx, deadline)
 	defer cancel()
-	resp, ranked, err := s.serve(ctx, userID, deadline, payload)
+	resp, ranked, err := s.serve(ctx, userID, deadline, payload, nil)
 	if err != nil {
 		return Answer{}, errorOf(err)
 	}
@@ -154,6 +157,56 @@ func (s *Shell) Retrieve(ctx context.Context, userID string, deadline time.Time,
 		return Answer{}, &Error{Code: resp.Code, Message: resp.Message}
 	}
 	return ranked.answer()
+}
+
+// LegsAnswer is a RetrieveLegs success: the worker's chunks in the Python
+// value domain (engine key names, vector popped; ints *big.Int, floats
+// float64) and its total.
+type LegsAnswer struct {
+	Chunks []*pyvalue.Dict
+	Total  int64
+}
+
+// RetrieveLegs is Retrieve on the probe shell for the fork's coverage and
+// evaluation jobs (wp9_design.md §3.2): the same pipeline, the retrieve frame
+// carrying legs. On the interactive shell it fails legs_scope before any
+// read. Errors are *Error, with Lab, Boundary and Exception set for the jobs'
+// failure classes.
+func (s *Shell) RetrieveLegs(ctx context.Context, userID string, deadline time.Time, payload *pyvalue.Dict, legs FrameLegs) (LegsAnswer, error) {
+	if userID == "" {
+		return LegsAnswer{}, errorOf(failed(FailIdentity))
+	}
+	if legs.SymbolDomains != nil {
+		domains := legs.SymbolDomains
+		if len(domains) == 0 || !sort.StringsAreSorted(domains) {
+			return LegsAnswer{}, errorOf(failed(FailLegs))
+		}
+		for i := 1; i < len(domains); i++ {
+			if domains[i] == domains[i-1] {
+				return LegsAnswer{}, errorOf(failed(FailLegs))
+			}
+		}
+	}
+	if deadline.IsZero() {
+		deadline = s.Deadline(s.now()())
+	}
+	ctx, cancel := context.WithDeadline(ctx, deadline)
+	defer cancel()
+	resp, ranked, err := s.serve(ctx, userID, deadline, payload, &legs)
+	if err != nil {
+		return LegsAnswer{}, errorOf(err)
+	}
+	if ranked == nil {
+		if resp.Code == codeSuccess {
+			return LegsAnswer{Chunks: []*pyvalue.Dict{}}, nil
+		}
+		return LegsAnswer{}, &Error{Code: resp.Code, Message: resp.Message, Exception: resp.workerException}
+	}
+	total, err := ranked.total()
+	if err != nil {
+		return LegsAnswer{}, errorOf(err)
+	}
+	return LegsAnswer{Chunks: ranked.chunks, Total: total}, nil
 }
 
 // Deadline is the deadline the shell gives a request that begins at now.
@@ -339,7 +392,15 @@ var APIKeys = map[string]string{
 
 // serve is the route below its body decoding: an answer of its own (a
 // validation message, the empty success), or the worker's ranks.
-func (s *Shell) serve(ctx context.Context, userID string, deadline time.Time, payload *pyvalue.Dict) (Response, *ranked, error) {
+func (s *Shell) serve(ctx context.Context, userID string, deadline time.Time, payload *pyvalue.Dict, legs *FrameLegs) (Response, *ranked, error) {
+	// Legs travel only on the probe shell, and the probe shell only with legs
+	// (L43): checked before any read.
+	if s.Probe && legs == nil {
+		return Response{}, nil, failed(FailLegsRequired)
+	}
+	if !s.Probe && legs != nil {
+		return Response{}, nil, failed(FailLegsScope)
+	}
 	if !payload.Has("document_ids") && payload.Has("doc_ids") {
 		value, _ := payload.Get("doc_ids")
 		payload.Set("document_ids", value)
@@ -615,13 +676,13 @@ func (s *Shell) serve(ctx context.Context, userID string, deadline time.Time, pa
 		return Response{}, nil, refused(RefuseModelEndpoint)
 	}
 	return s.retrieve(ctx, userID, deadline, kbIDs, rows, configs, tenantIDs, docIDs, plan.on, models,
-		params, pyvalue.Truthy(tocEnhance), pyvalue.Truthy(useKG), enrich && !noFields)
+		params, pyvalue.Truthy(tocEnhance), pyvalue.Truthy(useKG), enrich && !noFields, legs)
 }
 
 // retrieve delegates the reads, runs the worker and releases its answer.
 func (s *Shell) retrieve(ctx context.Context, userID string, deadline time.Time, kbIDs []string, rows []Knowledgebase,
 	configs map[string]*pyvalue.Dict, tenantIDs, docIDs []string, vision bool, models FrameModels, params FrameParams,
-	tocEnhance, useKG, enrich bool) (Response, *ranked, error) {
+	tocEnhance, useKG, enrich bool, legs *FrameLegs) (Response, *ranked, error) {
 	byID := map[string]*Knowledgebase{}
 	for i := range rows {
 		byID[rows[i].ID] = &rows[i]
@@ -664,7 +725,7 @@ func (s *Shell) retrieve(ctx context.Context, userID string, deadline time.Time,
 	}
 	defer s.Delegations.Release(token)
 	frame := &RetrieveFrame{Type: "retrieve", RequestID: s.requestID(), Token: token, TenantIDs: tenantIDs,
-		KBs: kbs, Documents: docIDs, Models: models, Params: params}
+		KBs: kbs, Documents: docIDs, Models: models, Params: params, Legs: legs}
 	callCtx, cancel := context.WithDeadline(ctx, deadline)
 	defer cancel()
 	result, err := s.Worker.Retrieve(callCtx, frame)
@@ -679,25 +740,14 @@ func (s *Shell) retrieve(ctx context.Context, userID string, deadline time.Time,
 	if err != nil {
 		common.Warn("fork query worker call failed", zap.String("request_id", frame.RequestID), zap.Error(err))
 	}
-	switch {
-	case errors.Is(err, worker.ErrBusy):
-		return Response{}, nil, failed(FailBusy)
-	case errors.Is(err, worker.ErrNotStarted):
-		return Response{}, nil, failed(FailStart)
-	case errors.Is(err, worker.ErrDeadline):
-		return Response{}, nil, failed(FailDeadline)
-	case errors.Is(err, worker.ErrMemory):
-		return Response{}, nil, failed(FailMemory)
-	case errors.Is(err, ErrMalformedResult):
-		return Response{}, nil, failed(FailResult)
-	case err != nil || result == nil:
-		return Response{}, nil, failed(FailWorker)
+	if err != nil || result == nil {
+		return Response{}, nil, workerFailure(err)
 	}
 	if result.Type != "result" || result.RequestID != frame.RequestID {
 		return Response{}, nil, failed(FailResult)
 	}
 	if result.Boundary != "" {
-		return Response{}, nil, failed(FailBoundary)
+		return Response{}, nil, &labError{code: FailBoundary, boundary: result.Boundary}
 	}
 	if !result.OK {
 		if result.Error == nil {
@@ -707,7 +757,9 @@ func (s *Shell) retrieve(ctx context.Context, userID string, deadline time.Time,
 		if err != nil {
 			return Response{}, nil, failed(FailResult)
 		}
-		return routeException(exc), nil, nil
+		resp := routeException(exc)
+		resp.workerException = true
+		return resp, nil, nil
 	}
 	ranks, chunks, err := parseRanks(result.Ranks)
 	if err != nil {
@@ -732,6 +784,24 @@ func (s *Shell) retrieve(ctx context.Context, userID string, deadline time.Time,
 		return Response{}, nil, recheckFailure(err)
 	}
 	return Response{}, &ranked{ranks: ranks, chunks: chunks, rerankFallback: len(result.RerankFallback) > 0}, nil
+}
+
+// workerFailure names a worker call that produced no result frame (err nil
+// and no result is a worker failure too).
+func workerFailure(err error) *labError {
+	switch {
+	case errors.Is(err, worker.ErrBusy):
+		return failed(FailBusy)
+	case errors.Is(err, worker.ErrNotStarted):
+		return failed(FailStart)
+	case errors.Is(err, worker.ErrDeadline):
+		return failed(FailDeadline)
+	case errors.Is(err, worker.ErrMemory):
+		return failed(FailMemory)
+	case errors.Is(err, ErrMalformedResult):
+		return failed(FailResult)
+	}
+	return failed(FailWorker)
 }
 
 // ranked is the worker's checked answer: its ranks and their chunks with the
@@ -779,19 +849,28 @@ func (r *ranked) answer() (Answer, error) {
 			out.DocAggs = append(out.DocAggs, pyvalue.Native(item).(map[string]any))
 		}
 	}
+	total, err := r.total()
+	if err != nil {
+		return Answer{}, errorOf(err)
+	}
+	out.Total = total
+	return out, nil
+}
+
+// total is the ranks' total as an int64 (0 when absent).
+func (r *ranked) total() (int64, error) {
 	switch total := getOr(r.ranks, "total", nil).(type) {
 	case *big.Int:
 		if !total.IsInt64() {
-			return Answer{}, errorOf(failed(FailResult))
+			return 0, failed(FailResult)
 		}
-		out.Total = total.Int64()
+		return total.Int64(), nil
 	case float64:
-		out.Total = int64(total)
+		return int64(total), nil
 	case nil:
-	default:
-		return Answer{}, errorOf(failed(FailResult))
+		return 0, nil
 	}
-	return out, nil
+	return 0, failed(FailResult)
 }
 
 // warnRerankFallback logs the fork's rerank fallback WARNINGs of one worker

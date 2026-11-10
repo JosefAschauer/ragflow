@@ -110,7 +110,7 @@ Input shapes × paths (one pin per cell):
 | `symbol_domains` `[]`, unsorted, duplicate, non-str item, `None` item, a string, a dict, `0`, `false` | `boundary legs` (W6) | `LegsTests.test_w6_*`, `ProbeWorkerTests.test_e_*` |
 | `retrieval_by_children` `0`, `1`, `"false"`, `"true"`, `null`, `0.0`; `legs` extra key, missing key, list, null, string | `boundary legs` (W6b) | `LegsTests.test_w6b_*` |
 | bad legs and a bad question / an extra top-level key | legs first, then query mode's codes | `LegsTests.test_legs_are_read_before_the_query_frame` |
-| query `read_request` with `legs` | `envelope_fields` (W2) | `QueryModeUnchangedTests.test_w2_*` |
+| query `read_request` with `legs` | `envelope_fields` (W2) | `QueryModeUnchangedTests.test_w2_*`, `SharedFrameTests` |
 | query `Worker.handle` with each pure frame type | `frame_type` (W9) | `QueryModeUnchangedTests.test_w9_*` |
 | probe `handle` with `embedding_check` | `frame_type` | `QueryModeUnchangedTests.test_probe_mode_serves_no_embedding_check` |
 | pure frames with wrong shapes | `ground_chunks`, `ground_terms`, `score_case`, `score_chunks`, `symbol_map`, `envelope_fields`; unknown map → `{"unknown": true}` | `PureFrameShapeTests` |
@@ -151,3 +151,57 @@ Ready frame of the probe worker in the lab image (stub models, test world): impo
 
 U3 totals: 21 mutants run, 21 killed (P6 after its pin moved to the call boundary, recorded above).
 
+## U4 route legs and probe client (`internal/forkquery/route`, `internal/forkquery/worker`)
+
+Gate (W1): `TestGoldens`, `TestGoldenClassification`, `TestAuthGoldens` and every `assertFrame` user green on the
+U4 tree (`go-lab-test.sh -count=1 ./internal/forkquery/...`: all packages ok); no golden file changed
+(`git status`). `Serve` and `Retrieve` pass no legs; `Legs` is `omitempty`.
+
+Input shapes × paths:
+
+| Shape | Path | Pin |
+|---|---|---|
+| frame without legs / with `{null, false}` | no `legs` key / `null` domains | `TestFrameLegsOmitted` (W1) |
+| job payload (`top_k 10`, threshold `0.0`, weight `0.3`, page 1, size 10) × legs null and `["tcm"]` | frame params exact, no reranker, legs carried; equals `vision_sidecar/testdata/probe_frames.json` (the Python reader admits it, `SharedFrameTests`) | `TestRetrieveLegsJobFrame` (W7) |
+| `RetrieveLegs` on the interactive shell; `Retrieve` and `Serve` on the probe shell | `legs_scope` / `legs_required`, no worker call, no delegation | `TestLegsScope` (W8, W8b) |
+| domains `[]`, unsorted, duplicate; no user | `legs` / `identity`, no worker call | `TestRetrieveLegsRefusesBadDomains` |
+| success with `1.0`, a big int, `vector` | `*pyvalue.Dict` chunks keep kinds, vector popped, total | `TestRetrieveLegsAnswerAndErrorClasses` |
+| worker boundary `output_nonfinite`; worker exception; busy; deadline | `Error.Lab`/`Boundary`/`Exception` set for the jobs' classes | `TestRetrieveLegsAnswerAndErrorClasses` |
+| ground/score chunk with `1.0`, a big int, non-ASCII | frame bytes = `JSONDumps` | `TestProbeFramesAreJSONDumps` (W14) |
+| case/citation/chunk with unread keys holding NaN/Infinity | projected, finite | `TestScoreProjectsTheCase` (W15a) |
+| ±Infinity page in positives or negatives | error row `{question (str, stripped), error}`, no frame | (W15b) |
+| empty-doc citation with an Infinity page, `null` and `{}` citations | skipped, no overflow | |
+| NaN page | sent `null`, equals the U3 golden's case | (W15c) |
+| Infinity doc, NaN region; nested `[NaN]` page, `[-Infinity]` region | `"inf"`, `"nan"`, `null`, `"[-inf]"`; equals the U3 golden's case | (W15d) |
+| NaN question, a citation string, a citation list item | `probe_value`, no frame | |
+| maps / plan / unknown plan answers; unknown key; boundary; exception; busy; not started; another request's id | decoded / `FailResult` / `FailBoundary`+code / `Exception` / `FailBusy` / `FailStart` / `FailResult` | `TestProbeAnswers` |
+| retrieve answer, each pure answer, a boundary; two payloads, unknown nested key, trailing data, fatal | admitted / refused; the query checker refuses a probe answer | `TestCheckProbeResult` |
+| probe start | query start frame, `fork-probe.v1`, `canonical-probe` | `TestProbeStart` |
+
+Pins run per mutant: `TestFrameLegs|TestRetrieveLegs|TestLegsScope|TestProbe|TestScoreProjects|TestCheckProbeResult|TestGoldens$|TestGoldenClassification|TestAuthGoldens`.
+
+| Mutant | Pin cell | Edit | Result |
+|---|---|---|---|
+| M4-1 | W1 | `omitempty` dropped from `Legs` | KILLED: `TestFrameLegsOmitted` |
+| M4-2 | W7 | the route ignores `top_k` (1024 default) | KILLED: `TestGoldens`, `TestRetrieveLegsJobFrame` |
+| M4-3 | W8 | `legs_scope` check removed | KILLED: `TestLegsScope` |
+| M4-4 | W8, W8b | `legs_required` check removed | KILLED: `TestLegsScope` |
+| M4-6 | W7 | legs not put in the frame | KILLED: `TestRetrieveLegsJobFrame` |
+| M4-7 | legs | domain list validation removed | KILLED: `TestRetrieveLegsRefusesBadDomains` |
+| M4-8 | answer | total dropped | KILLED: `TestRetrieveLegsAnswerAndErrorClasses` |
+| M4-9 | classes | boundary code not carried | KILLED: `TestRetrieveLegsAnswerAndErrorClasses` |
+| M4-10 | classes | worker exception not marked | KILLED: `TestRetrieveLegsAnswerAndErrorClasses` |
+| M4-11 | W14 | `encoding/json` of `Native` instead of `JSONDumps` | KILLED: `TestProbeFramesAreJSONDumps`, `TestScoreProjectsTheCase`, `TestProbeAnswers` |
+| M4-12 | W15a | chunks sent whole | KILLED: `TestProbeFramesAreJSONDumps`, `TestScoreProjectsTheCase` |
+| M4-13 | W15a | citations sent whole | KILLED: `TestScoreProjectsTheCase` |
+| M4-14 | W15b | ±Infinity page sent | KILLED: `TestScoreProjectsTheCase` |
+| M4-15 | W15c | NaN page sent as is | KILLED: `TestScoreProjectsTheCase` |
+| M4-16 | W15d | non-finite doc dropped | KILLED: `TestScoreProjectsTheCase` |
+| M4-17 | empty doc | whitespace doc not skipped | KILLED: `TestScoreProjectsTheCase` |
+| M4-18 | checker | probe checker admits anything | KILLED: `TestCheckProbeResult` |
+| M4-19 | checker | unknown fields admitted | KILLED: `TestCheckProbeResult` |
+| M4-20 | start | probe start announces `fork-query.v1` | KILLED: `TestProbeStart` |
+| M4-21 | answers | request id not checked | KILLED: `TestProbeAnswers` |
+| M4-22 | classes | pure-frame exception answered as a worker failure | KILLED: `TestProbeAnswers` |
+
+U4 totals: 21 mutants, 21 killed.

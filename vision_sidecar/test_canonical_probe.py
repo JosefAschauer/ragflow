@@ -152,6 +152,23 @@ class RetrieveLegsPlumbingTests(unittest.TestCase):
         self.assertEqual((params["symbol_domains"].default, params["by_children"].default), (None, True))
 
 
+class SharedFrameTests(unittest.TestCase):
+    """testdata/probe_frames.json is Go's RetrieveLegs frames for the jobs' payload (route TestRetrieveLegsJobFrame);
+    the probe worker's reader admits each, query mode refuses each (wp9_design.md §3.2 (b))."""
+
+    def test_the_probe_reader_admits_gos_frames(self):
+        frames = json.loads((HERE / "testdata" / "probe_frames.json").read_text(encoding="utf-8"))["frames"]
+        self.assertEqual([f["legs"] for f in frames], [NONE_LEGS, {"symbol_domains": ["tcm"], "retrieval_by_children": False}])
+        for value in frames:
+            with self.subTest(legs=value["legs"]):
+                request, legs = cp.read_probe_request(value, {("model-stub.invalid", 80)})
+                self.assertEqual(legs, value["legs"])
+                self.assertEqual(request["params"], dict(ph.JOB_PARAMS, question=fg.QUESTION, doc_ids=None))
+                self.assertIs(type(request["params"]["similarity_threshold"]), float)
+                with self.assertRaisesRegex(c.BoundaryError, "^envelope_fields$"):
+                    cq.read_request(value, {("model-stub.invalid", 80)})
+
+
 class PureFrameShapeTests(unittest.TestCase):
     """The pure frames' own refusals, before any fork function runs."""
 

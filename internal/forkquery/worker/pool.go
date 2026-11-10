@@ -93,6 +93,17 @@ func (Start) Protocol() string { return QueryProtocol }
 
 func (Start) Name() string { return "canonical-query" }
 
+// ProbeProtocol is the probe worker's wire version (vision_sidecar/PROBE.md).
+const ProbeProtocol = "fork-probe.v1"
+
+// ProbeStart is the probe worker's start frame: the query worker's frame,
+// another protocol and stderr name.
+type ProbeStart struct{ Start }
+
+func (ProbeStart) Protocol() string { return ProbeProtocol }
+
+func (ProbeStart) Name() string { return "canonical-probe" }
+
 // Config is trusted configuration. Env is the child's whole environment.
 type Config struct {
 	Executable string
