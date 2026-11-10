@@ -2778,3 +2778,14 @@ Checked and not registered (2026-11-01):
   09912fafe). Upstream's Python source (`4e78f1f440:rag/advanced_rag/harness/tools/search.py` ~203-213) sets
   `vector_weight = 0.3 if embd_mdl else 0`; the Go tool always sends keyword weight 0.7
   (`internal/agent/tool/agentic_search.go`). Not reached on fork datasets (the route resolves the embedder). Not fixed.
+- Fork defect candidate (2026-11-10, WP9 enumeration v2 §9 RC-a, verified in ragflow_p1): corpus coverage reports
+  failed probes as corpus gaps. `api/apps/restful_apis/coverage_api.py:124-131` logs and skips every probe exception; a
+  concept whose queries all failed keeps `best_rank` 0, is bucketed `absent` (`:172-176`) and the job ends `done`
+  (`:195`); GET coverage returns no failure count. An embedding or doc-engine outage reads as missing content in the
+  Corpus-gaps tab. Fix direction: count failed queries per concept, give a concept with no successful query its own
+  bucket (or fail the job), return the failure count. Not fixed in the fork; the lab port (WP9) must not inherit it.
+- Fork defect candidate (2026-11-10, WP9 enumeration v2 §9 RC-b, verified in ragflow_p1): direct citation feedback
+  answers code 100 for a list/object `citation_index`. `api/db/services/eval_feedback_service.py:186` calls
+  `int(citation_index)`; the TypeError escapes the route's `except ValueError` (`api/apps/restful_apis/chat_api.py:1536`)
+  and the global handler logs a traceback and answers 100. The session-message route validates the same field with
+  `except (TypeError, ValueError)` (`:1484-1489`). Fix direction: validate as that route does, answer 102. Not fixed.
