@@ -253,3 +253,7 @@ also covers step 5's calls and tokens and the deletion of the `vgflag01` tokens)
   canonical children use up to 1.6 GiB GPU memory each, which the design did not count: with five documents (3,2)
   failed two documents on CUDA OOM and (2,1) left under 140 MiB free. Deployed stays K=1, C=0; K=2, C=1 waits for a
   GPU-memory bound on look-ahead slots.
+- 2026-11-10 child budget deployed (merge `ec50787d8`, design `p5_lookahead_gpu_bound_design.md` v3): binary
+  `40983357…` in api, ingestor, admin (0 restarts; backup `backups/ragflow_server.pre-budget-20261110-f3c5c140`);
+  smoke 4/4 (TCM reranked 20.7 s, top 0.996), `byte drift|traceback|panic` 0. Config unchanged: K=1, C=0 (sequential),
+  B default 5. Next: M2 at K=2, C=1.
