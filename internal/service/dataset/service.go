@@ -5,6 +5,7 @@ import (
 
 	"ragflow/internal/dao"
 	"ragflow/internal/engine"
+	forkretrieval "ragflow/internal/forkquery/retrieval"
 	"ragflow/internal/service"
 	"ragflow/internal/utility"
 )
@@ -23,9 +24,10 @@ type DatasetService struct {
 	docEngine        engine.DocEngine
 	embeddingCache   *utility.EmbeddingLRU
 	checkpointLoader syncCheckpointLoader
-	// forkGuard refuses fork-profile datasets by name on the search entries
-	// (Gate Q1): they are retrieved through the fork's own route.
-	forkGuard dao.ForkGuard
+	// forkRetrieval serves an all-fork-profile dataset search through the
+	// fork route (L42) before any model call; nil when the query workers are
+	// off.
+	forkRetrieval forkretrieval.Retriever
 	// forkModels is the fork's model resolver for the fork settings routes
 	// (SetForkModels; nil without the sidecar).
 	forkModels *forkModels
@@ -53,7 +55,6 @@ func NewDatasetService() *DatasetService {
 		taskDAO:        dao.NewTaskDAO(),
 		syncTaskDAO:    dao.NewSyncTaskDAO(nil),
 		searchService:  service.NewSearchService(),
-		forkGuard:      dao.NewForkGuard(dao.ErrForkRetrieval),
 		docEngine:      engine.Get(),
 		embeddingCache: utility.NewEmbeddingLRU(1000),
 	}
@@ -61,4 +62,10 @@ func NewDatasetService() *DatasetService {
 		datasetService.checkpointLoader = loader
 	}
 	return datasetService
+}
+
+// SetForkRetrieval installs the fork retrieval of all-fork-profile dataset
+// sets (the query workers' adapter).
+func (d *DatasetService) SetForkRetrieval(r forkretrieval.Retriever) {
+	d.forkRetrieval = r
 }

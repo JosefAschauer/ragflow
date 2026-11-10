@@ -13,6 +13,8 @@ import (
 	"ragflow/internal/common"
 	"ragflow/internal/entity"
 	modelModule "ragflow/internal/entity/models"
+	forkretrieval "ragflow/internal/forkquery/retrieval"
+	"ragflow/internal/forkquery/route"
 	permissionresponse "ragflow/internal/permission/response"
 	"ragflow/internal/service"
 	"ragflow/internal/service/nlp"
@@ -95,6 +97,9 @@ func (d *DatasetService) SearchDatasets(ctx context.Context, req *service.Search
 	question := req.Question
 	datasetIDs := req.DatasetIDs
 	metadataFilter := req.MetadataFilter
+	// metaDataFilter is the meta_data_filter without the metadata_condition
+	// conversion below: the fork route takes both as they were sent.
+	metaDataFilter := req.MetadataFilter
 	if req.MetadataCondition != nil {
 		manual := make([]interface{}, 0)
 		if conditions, ok := req.MetadataCondition["conditions"].([]interface{}); ok {
@@ -137,16 +142,22 @@ func (d *DatasetService) SearchDatasets(ctx context.Context, req *service.Search
 		kbRecords = append(kbRecords, kb)
 	}
 
-	if d.forkGuard == nil {
-		return nil, fmt.Errorf("fork guard is not configured")
-	}
-	if err := d.forkGuard(ctx, dao.DB, datasetIDs); err != nil {
+	scope, err := dao.NewForkProfileDAO().Classify(ctx, dao.DB, datasetIDs)
+	if err != nil {
 		return nil, err
 	}
+	if scope == dao.ForkMixed {
+		return nil, dao.ErrForkMixedRetrieval
+	}
+	// A fork set is served by the fork route after the search_id block below
+	// (a read only): the route checks the embedding models itself.
+	fork := scope == dao.ForkAll
 
 	// Check if all kbs have the same embedding model
-	if err := service.ValidateDatasetEmbeddingModels(ctx, dao.DB, kbRecords); err != nil {
-		return nil, err
+	if !fork {
+		if err := service.ValidateDatasetEmbeddingModels(ctx, dao.DB, kbRecords); err != nil {
+			return nil, err
+		}
 	}
 
 	// Override request fields with values from saved search config
@@ -175,6 +186,7 @@ func (d *DatasetService) SearchDatasets(ctx context.Context, req *service.Search
 			rerankCandidatesCount = 100
 			if scMetadataFilter, ok := searchConfig["meta_data_filter"].(map[string]interface{}); ok {
 				metadataFilter = scMetadataFilter
+				metaDataFilter = scMetadataFilter
 			}
 			if scST, ok := searchConfig["similarity_threshold"].(float64); ok {
 				similarityThreshold = scST
@@ -218,9 +230,51 @@ func (d *DatasetService) SearchDatasets(ctx context.Context, req *service.Search
 	}
 	knnNumCandidates = max(knnNumCandidates, knnTopK)
 
+	if fork {
+		if d.forkRetrieval == nil {
+			return nil, dao.ErrForkRetrieval
+		}
+		// The resolved values go to the fork route, never search_id; it
+		// refuses the metadata filter, cross_languages, keyword and use_kg by
+		// name. No Go model, label or parent promotion runs; only the
+		// caller's documents are sent (no dataset ids for compilation scope).
+		res, err := d.forkRetrieval.Retrieve(ctx, forkretrieval.Request{
+			UserID:             userID,
+			DatasetIDs:         datasetIDs,
+			Question:           question,
+			Page:               page,
+			PageSize:           pageSize,
+			DocumentIDs:        documentIDs,
+			TopK:               knnTopK,
+			KNNNumCandidates:   &knnNumCandidates,
+			Similarity:         &similarityThreshold,
+			VectorWeight:       &vectorSimilarityWeight,
+			RerankCandidates:   &rerankCandidatesCount,
+			RerankID:           rerankID,
+			IncludeCompilation: req.IncludeCompiledChunks,
+			Highlight:          req.Highlight,
+			CompilationScope:   req.KnowledgeCompilationScope,
+			CrossLanguages:     crossLanguages,
+			Keyword:            keyword,
+			UseKG:              useKG,
+			MetaDataFilter:     metaDataFilter,
+			MetadataCondition:  req.MetadataCondition,
+		})
+		if err != nil {
+			return nil, err
+		}
+		formatDatasetSearchChunks(res.Chunks, req.IncludeCompiledChunks)
+		labels := map[string]float64{}
+		return &service.SearchDatasetsResponse{
+			Chunks:  common.ConvertFloatsToPyFormat(res.Chunks).([]map[string]interface{}),
+			DocAggs: res.DocAggs,
+			Labels:  &labels,
+			Total:   res.Total,
+		}, nil
+	}
+
 	// If meta_data_filter method is auto/semi_auto, get chat model
 	var chatModelForFilter *modelModule.ChatModel
-	var err error
 	if metadataFilter != nil {
 		method, _ := metadataFilter["method"].(string)
 		if method == "auto" || method == "semi_auto" {
@@ -356,21 +410,12 @@ func (d *DatasetService) SearchDatasets(ctx context.Context, req *service.Search
 
 // formatDatasetSearchChunks applies API field names and compilation visibility after parent promotion.
 func formatDatasetSearchChunks(filteredChunks []map[string]interface{}, includeCompiledChunks *bool) {
-	keyMapping := map[string]string{
-		"chunk_id":            "id",
-		"content_with_weight": "content",
-		"doc_id":              "document_id",
-		"important_kwd":       "important_keywords",
-		"question_kwd":        "questions",
-		"docnm_kwd":           "document_keyword",
-		"kb_id":               "dataset_id",
-	}
 	for i := range filteredChunks {
 		if includeCompiledChunks != nil && !*includeCompiledChunks {
 			delete(filteredChunks[i], "compile_kwd")
 		}
 		delete(filteredChunks[i], "vector")
-		for oldKey, newKey := range keyMapping {
+		for oldKey, newKey := range route.APIKeys {
 			if value, ok := filteredChunks[i][oldKey]; ok {
 				filteredChunks[i][newKey] = value
 				delete(filteredChunks[i], oldKey)
