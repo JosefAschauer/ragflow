@@ -1,5 +1,16 @@
 # WP9 U10: abstain crossing enumeration
 
+v2: review r1 (sol) folded. The record is `review_wp9_u10_r1.md` (SHIP WITH FIXES, 6 findings). Each finding was
+verified against source before it was folded:
+- #1 Go DONE listing: E4, surprise 7, Decision 2 and Not verified;
+- #2 `lane_off` producers: surprise 3, A13, F4 and Decision 12;
+- #3 KB-service and document-field adapters: E3, E6 and Decision 16;
+- #4 Go missing-index preflight: E10 and Decision 17;
+- #5 `check_inputs` gates on reuse: Decisions 1, 4 and 18;
+- #6 Decisions 1 and 5 reworded as consequences of §3.8.
+
+Surprise 5 is split into (a), a defect, and (b), intended behaviour.
+
 Unit U10 of `wp9_design.md` v2.1 (row :364). This is an enumeration only: no design and no code. It lists every
 crossing that the fork's two operator scripts make. For each one it gives the fork `file:line` and either the lab
 counterpart `file:line` or **no adapter**. U11 (row :365) is briefed only after this document has been reviewed.
@@ -49,15 +60,26 @@ Scope facts (verified in this session):
    `None`, `img_id_exists` → `True`, and the decision is `error`, as in the fork. This matters to the A/B: gold records survive reparses (surprise 5), so their crops can be
    gone. The same gap also affects the existing enrich lane. That is a **pre-existing lab deviation**, recorded here
    and not fixed.
-3. **`lane_off` comes only from one lab path.** The fork's `_resolve_adjudication_bundle` catches `Exception`
-   (AE:1042-1044) and returns `None`. Every candidate then gets `lane_off` (AE:1256-1258).
-   - In the lab, `vlm_lookup` produces `lane_off` only when `vlm_unresolvable` is true. It raises a `LookupError`
-     there (CE:413-424), which the fork's handler catches.
-   - When the slot is absent (`vlm_model_config` null), the lookup raises `SideEffectDenied` (CE:425-428).
-   - A ref that is not the slot's ref also raises `SideEffectDenied` (CE:436-437).
+3. **`lane_off` reachability is different in the lab, and in both directions.** In the fork,
+   `_resolve_adjudication_bundle` returns `None` for an empty model id (AE:1031-1033). It also catches any
+   `Exception` raised while it resolves the model, builds `LLMBundle` or loads the prompt (AE:1034-1044). Either way
+   every candidate gets `lane_off` (AE:1256-1258). In the lab:
+   - **These producers still reach `lane_off`:**
+     - (a) `--model` that strips to empty. This returns before any lookup (AE:1031-1033).
+     - (b) An `Exception` in model construction after a successful lookup. Example: an `llm_factory` that is not in
+       `CvModel` makes `model_instance` return `None` (`vision_sidecar/vendor/api/db/services/tenant_llm_service.py:310-312`),
+       and `assert self.mdl` raises (:717). The handler catches it, and the result is `lane_off`.
+     - (c) `vlm_unresolvable`. Here `vlm_lookup` raises `LookupError` (CE:416-423), but only when `model_id` equals
+       the dataset picker.
+   - **These paths end the process instead:**
+     - Under `vlm_unresolvable`, any other id raises `SideEffectDenied` (CE:421-422).
+     - With the slot absent (`vlm_model_config` null), the lookup raises `SideEffectDenied` (CE:425-428).
+     - A ref other than the slot's raises `SideEffectDenied` (CE:436-437).
 
-   Both `SideEffectDenied` paths end the process and produce no `lane_off`. Design pin A4 ("all `lane_off` →
-   logged") can therefore be reached only if Go sends `vlm_unresolvable` on purpose.
+   No process ends with `lane_off`. Design pin A4 ("all `lane_off` → logged") is reachable through (a), (b) and
+   (c). Which of them U11 admits is Decision 12. The Go resolver `Image2TextConfig`/`byID`
+   (`internal/ingestion/forkrun/chatmodel.go:97-170`) does no `CvModel` membership check in the lines read. So (b)
+   can occur for a model that Go accepted. Lines after :170 were not read for this point.
 4. **The fork's A/B has no call cap and no decision store.** `adjudicate_decisions_for_eval` passes no `take_call`
    and constructs no `_DecisionStore` (AE:1260-1264). Every labelled record costs exactly one model call. A failed
    call does not stop the run, and no settled answer is reused. If `fork-abstain.v1` reuses `EnrichRun.install`
@@ -67,25 +89,33 @@ Scope facts (verified in this session):
      `abstain` (ev:37-41), so the coverage drops without any sign;
    - `_DecisionStore` is replaced by the gateway store (CE:662), which the eval path never uses.
 5. **The fork's re-export keeps stale records.** `merge_exported_candidates` builds `refreshed_docs` from the
-   **fresh** records only (gold:208). As a result, prior records stay verbatim for any document that:
-   - had candidates before and yields **zero** now, for example after a reparse or after its config was switched
-     to ungrouped (AE:93-116, 155-156);
-   - is no longer DONE;
-   - was deleted.
-
-   Their stale crops and labels then reach `labelled_records` and the A/B. This is a fork defect and a candidate
-   for the bug register. It is not fixed here.
+   **fresh** records only (gold:208) and keeps every prior record of any other document verbatim (gold:210-213).
+   - **(a) Defect.** Take a document that the export did re-scan but that now yields **zero** candidates, for
+     example after a reparse or after its config was switched to ungrouped (AE:93-116, 155-156). It keeps its stale
+     prior records. That contradicts the export docstring, which says a re-run "drops candidates whose parse
+     generation is stale" (export :14-15). This is a fork defect and a bug-register candidate. It is not fixed here.
+   - **(b) Intended retention.** Records of a document that is no longer DONE, or was deleted, are kept as the
+     merge docstring intends (gold:200-206), because they are not in the run. They are not a defect, but their stale
+     crops still reach `labelled_records` and the A/B (surprise 2).
 6. **The parse generation means something different in the lab.** The fork stores
    `str(doc.process_begin_at)`, a datetime (export :72), in the canonical descriptor and in the hashed
    `candidate_key` (gold:59-79). The lab's enrich gateway answers `process_begin_at` with the attempt's
    generation (`internal/ingestion/forkindex/enrichment.go:483-508`). That generation is
    `ingestion_task.pipeline_log_id` (`internal/ingestion/forkrun/enrichment.go:348-353`). Label carry-over requires
    the full descriptor to be equal (gold:216), so the export must use one stable value.
-7. **The lab `document` entity has no `run` column.** A grep for `column:run` in `internal/entity/document.go`
-   finds nothing. The fork's DONE filter (`run == "3"`, export :51 and :67) has no Go field to read. The enrich lane
-   defines "current" as `ingestion_task.status == COMPLETED && document.progress == 1 && generation equal`
-   (`internal/ingestion/forkrun/enrichment.go:358-385`, `forkindex/enrichment.go:480-482`). It then synthesises
-   `run` `"3"` or `"1"` from that (`forkindex/enrichment.go:502-507`).
+7. **The lab `document` entity has no `run` field, but the Go list DAO reads the column.** A grep for
+   `column:run` in `internal/entity/document.go` finds nothing. Two Go predicates exist:
+   - **The document list, the Go port of `get_list`:** `DocumentDAO.ListByKBIDWithOptions`
+     (`internal/dao/document.go:188-235`) with `DocumentListOptions.RunStatuses` (:124, filter :316-317). It joins
+     `file2document`/`file` (inner) and `user_canvas` (left), as the fork's list does. Its status expression reads
+     the latest `ingestion_task`'s status and, only for a document without a task, `document.run` (`'3'` →
+     `COMPLETED`, :164-179). It reads the column only when `HasColumn(&entity.Document{}, "run")` is true.
+   - **The enrich lane's "current":** `ingestion_task.status == COMPLETED && document.progress == 1 && generation
+     equal` (`internal/ingestion/forkrun/enrichment.go:358-385`, `forkindex/enrichment.go:480-482`). The lane then
+     synthesises `run` `"3"` or `"1"` (`forkindex/enrichment.go:502-507`).
+
+   The two differ. The DAO has no `progress == 1` check and no generation check. When a task row exists, the task
+   status wins over `document.run`.
 8. **The export's document list runs a document-store search whose result it never uses.**
    `DocumentService.get_list` (`api/db/services/document_service.py:383-417`) joins `file2document`, `file` and
    `user_canvas`. It also calls `DocMetadataService.get_metadata_for_documents`
@@ -115,14 +145,14 @@ Scope facts (verified in this session):
 |---|---|---|---|
 | E1 | Process init: `settings.init_settings()` (service_conf, MySQL, doc store, `STORAGE_IMPL`, Redis) | export :109 | Replaced wholesale by the mode bootstrap: `install_adapters` (`vision_sidecar/canonical_index.py:532-580`), `set_engine_settings` (:513-522), `qdrant_connection` over the gateway (:583-598), as `enrich` does (CE:717-737) |
 | E2 | CLI `--kb-id` (required), `--doc-id` (optional) | export :104-105 | §3.8 names `--fork-abstain export --dataset <id>` only; **no adapter for `--doc-id`** (U11) |
-| E3 | DB read `knowledgebase` by id (`KnowledgebaseService.get_by_id`): `tenant_id`, `parser_config`; missing → log + exit 1 | export :41-45 | Go `entity.Knowledgebase` row, as `Runner.Enrich` receives it (`internal/ingestion/forkrun/enrich.go:75-81`); the dataset's parser config comes from the fork profile (`planConfigs`, enrich.go:103), not the KB column |
-| E4 | DB read: DONE documents of the KB (`DocumentService.get_list(..., run="3")`, joins `file2document`, `file`, `user_canvas`; ordered by `create_time` desc) | export :50-53; `document_service.py:383-417` | **No adapter** (U11): no Go document listing with the fork's DONE predicate; lab DONE is `LiveDocument`/`current` (`internal/ingestion/forkrun/enrichment.go:358-385`) and needs the `ingestion_task` row too (surprise 7) |
+| E3 | DB read `knowledgebase` by id (`KnowledgebaseService.get_by_id`): `tenant_id`, `parser_config`; missing → log + exit 1 | export :41-45 | Go side: the `entity.Knowledgebase` row, as `Runner.Enrich` receives it (`internal/ingestion/forkrun/enrich.go:75-81`); the dataset's parser config comes from the fork profile (`planConfigs`, enrich.go:103), not the KB column. **Sidecar side: no adapter.** Neither `install_adapters` (`vision_sidecar/canonical_index.py:532-580`) nor `EnrichRun.install` (CE:650-665) replaces `KnowledgebaseService.get_by_id`, which the vendored script calls at :41 (U11) |
+| E4 | DB read: DONE documents of the KB (`DocumentService.get_list(..., run="3")`, joins `file2document`, `file`, `user_canvas`; ordered by `create_time` desc) | export :50-53; `document_service.py:383-417` | Existing Go counterpart: `DocumentDAO.ListByKBIDWithOptions` with `RunStatuses` (`internal/dao/document.go:124, 164-179, 188-235, 316-317`). It has the same `file2document`/`file` inner join and `user_canvas` left join, and orders by create time. DONE is `COMPLETED` from the latest task, or `document.run = '3'` when there is no task. A competing predicate is the enrich lane's `current()` (`internal/ingestion/forkrun/enrichment.go:358-385`); the choice is Decision 2 (surprise 7). **No sidecar adapter** for `DocumentService.get_list` (the vendored script calls it at :50) |
 | E5 | Doc-store read inside E4: `DocMetadataService.get_metadata_for_documents` (doc-meta search, result unused) | `document_service.py:414`; `doc_metadata_service.py:1247-1277` | None needed (result unused); dropping it is a named, harmless deviation (surprise 8) |
-| E6 | DB read per document (`DocumentService.get_by_id`): `kb_id`, `run`, `parser_config`, `name`, `process_begin_at`; skips not-found, foreign-KB, not-DONE with a warning | export :56-69 | Partial: `DocumentAdapter.get_by_id` (CE:348-359) serves the attempt's one document with `run`/`process_begin_at` synthesised by Go (`forkindex/enrichment.go:487-508`); for a dataset loop **no adapter** (surprise 1) |
+| E6 | DB read per document (`DocumentService.get_by_id`): `kb_id`, `run`, `parser_config`, `name`, `process_begin_at`; skips not-found, foreign-KB, not-DONE with a warning | export :56-69 | Partial. `DocumentAdapter.get_by_id` (CE:348-359) serves the attempt's one document with `run`/`process_begin_at` synthesised by Go (`forkindex/enrichment.go:487-508`). Its namespace carries only `id, kb_id, run, process_begin_at, artifact_enrichment_version` (CE:357-359). **No `parser_config` and no `name`**, so export :71 (`doc.parser_config`, `doc.name`) would raise `AttributeError`. For a dataset loop **there is no adapter** (surprise 1). The missing fields are Decision 16 |
 | E7 | Effective parser config: `grouping_effective_parser_config(doc.parser_config, kb.parser_config, doc.name)` | export :71; `rag/utils/element_grouping.py:50-58` | Same vendored function in `dry_run` (CE:703-706) over the request's `task.parser_config` / `kb_parser_config`, which Go fills from `planConfigs(profile, docConfig)` (enrich.go:103, :153-154) |
 | E8 | Parse generation `getattr(doc, "process_begin_at", None)` (a datetime → `str()` in the descriptor) | export :72; gold:68 | Lab generation is `pipeline_log_id` (`internal/ingestion/forkrun/enrichment.go:348-353`), served as `process_begin_at` (`forkindex/enrichment.go:507`); **no adapter decides which value the export descriptor carries** (U11, surprise 6) |
 | E9 | Qdrant read: `index_exist("ragflow_<tenant>", kb_id)`, then paged `search` over `ENRICHMENT_SELECT_FIELDS` with `doc_id`, `available_int=1`, `must_not exists [compile_kwd, artifact_group_kind]`, order `page_num_int, chunk_order_int, chunk_sub_ord_int`, batch 500; `get_fields` | AE:58-88, 134-201 | `ci.qdrant_connection(gateway_url)` (CE:733) on a gateway attempt; `dryRunReads` admits collection get/exists, points, scroll, count (`internal/ingestion/forkindex/enrichment.go:107-120`); the read set is the document's point ids (`forkrun/enrich.go:243-247`, `forkindex/enrichment.go:153-161`). Per document only |
-| E10 | Whole-document ungrouped gates (config, missing index) → `[]` | AE:93-116, 155-159 | Same vendored code |
+| E10 | Whole-document ungrouped gates (config, missing index) → `[]` | AE:93-116, 155-159 | The config gate runs the same vendored code. **The missing-index gate is pre-empted in Go.** `ProcessSidecar.Enrich` first calls `documentPointIDs` (`internal/ingestion/forkrun/enrich.go:246`). That calls `ScrollPoints` (:339-343; `internal/engine/qdrant/storage.go:117-118`), and a non-2xx answer is a `StatusError` (`internal/engine/qdrant/connector.go:120-121`). So with no text collection, Go fails before the sidecar starts, where the fork returns `[]` and the document has no candidates. This is a deviation (Decision 17) |
 | E11 | Pure discovery: `abstain_candidates_for_labelling` = `discover_artifact_groups` + `discover_abstain_candidates` + `_join_member_ocr` (preview, markup stripped) | AE:976-987, 642-789, 1369-1381 | `dry_run` runs the two discoveries (CE:707-709) but returns counts only (CE:710-714); **no adapter returns candidates + previews** (U11) |
 | E12 | `crop_img_ids` = each member chunk's `img_id` (composite `bucket-key`, `""` when absent); no object read in the export | AE:695 | Comes from the Qdrant payload (E9); no MinIO crossing in the export |
 | E13 | Record build: `build_candidate_record` (canonical descriptor, xxh64 `candidate_key` over sorted-keys JSON, `generator_version "p2-4a-1"`, `grouper_version = ARTIFACT_ENRICHMENT_ANALYSIS_VERSION`, `exported_at` = UTC isoformat now, label/labeler/labeled_at null) | export :76-80; gold:48, 59-79, 172-194 | Vendored pure functions; **no adapter calls them** (U11). `exported_at` is taken in whichever process runs the builder |
@@ -146,7 +176,7 @@ Scope facts (verified in this session):
 | A10 | No cap, no stop-after-error, no decision store in the eval path | AE:1246-1265 | Enrich installs both (CE:662-663); **decision for U11** whether the abstain mode installs `bounded_adjudicator` and must **not** install `decision_store_class` (surprise 4) |
 | A11 | Order/length check `assert len(raw) == len(records)` (uncaught `AssertionError` → traceback, exit ≠ 0) | ab :55 | Vendored script line; no adapter needed |
 | A12 | Decisions map `candidate_key → decision` (duplicate keys in a hand-edited file collapse, last wins, while the assert counts records) | ab :56 | Vendored |
-| A13 | `lane_off` check: decisions non-empty and all `lane_off` → `logging.error(... "not a real result")`, run continues and persists | ab :58-62 | Reachable in the lab only through `vlm_unresolvable` (surprise 3); **decision for U11** |
+| A13 | `lane_off` check: decisions non-empty and all `lane_off` → `logging.error(... "not a real result")`, run continues and persists | ab :58-62 | Reachable in the lab through an empty `--model`, a construction exception, or `vlm_unresolvable` with `--model` equal to the picker (surprise 3). Other refusals end the process. **Decision for U11** (12) |
 | A14 | Metric `run_abstain_ab(labels, decisions)`: 2×3 confusion, `_normalize` maps `no_crop`/`error`/`lane_off` to abstain, P1-only baseline all abstain, deltas | ab :64; ev:37-105 | Vendored pure functions; design: sidecar returns `ab_result` (§3.8) |
 | A15 | S5 write: `save_ab_result` builds `{dataset_id, model_id, computed_at (UTC isoformat), decisions, ab_result}` and writes it under the S4 lock: `mkstemp` in the gold dir, `json.dump(ensure_ascii=False, indent=2)`, flush, fsync, `os.replace` to `<id>.abtest.json` | ab :65; ev:114-140 | Design: Go writes S5 under the lock (U11, pin A4 requires the vendored payload shape); **no adapter today** |
 | A16 | Output: stdout JSON `{model, n, deltas, p1_vlm: {false_merge_rate, false_split_rate, correct_merge_rate, coverage}}` (indent 2); exit 0 | ab :66-70 | **No adapter** (U11) |
@@ -161,7 +191,7 @@ Scope facts (verified in this session):
 | S4 | Lock: `makedirs(dir)`, `open(<id>.lock, O_CREAT\|O_RDWR, 0o644)`, `flock(LOCK_EX)` (blocking), unlock + close | gold:110-125 | D14: lab refuses `abstain_busy` instead of waiting; U6 locking helper (no adapter yet) |
 | S5 | Read: missing file → `[]`; JSON error → `RuntimeError` (refuses, "would destroy labels"); accepts a dict with `records` **or** a bare list; drops entries that are not dicts or lack `candidate_key` | gold:132-145 | U6 (no adapter yet); R8 reads the same file |
 | S6 | Write: `mkstemp(prefix "<id>.", suffix ".tmp")` in the dir, `json.dump({"dataset_id", "records"}, ensure_ascii=False, indent=2)`, flush, fsync(file), `os.replace`; temp unlinked on any `BaseException`; no directory fsync | gold:148-163 | U6 (no adapter yet) |
-| S7 | Label carry-over: per-document staleness scope (`refreshed_docs` from fresh records), label/labeler/labeled_at carried only when prior label non-null **and** full `canonical` equal; prior records of other documents kept verbatim | gold:197-220 | Vendored `merge_exported_candidates`; §3.8 runs it in the sidecar over the records Go sends; defect in surprise 5 |
+| S7 | Label carry-over: per-document staleness scope (`refreshed_docs` from fresh records), label/labeler/labeled_at carried only when prior label non-null **and** full `canonical` equal; prior records of other documents kept verbatim | gold:197-220 | Vendored `merge_exported_candidates`; §3.8 runs it in the sidecar over the records Go sends; defect in surprise 5(a), intended retention in 5(b) |
 | S8 | Human labelling: hand edit of `label` (no lock); `set_label` exists with no caller | export :91-96; gold:232-252 | Runbook rule (design S4 row :79) |
 | S9 | `gold_summary` counts (`invalid` logged per record) | gold:261-276 | U6 Go port |
 | S10 | S5 path `<dir>/<id>.abtest.json`; read raises on corrupt | ev:114-115, 143-151 | U6 `read_ab_result` port |
@@ -186,7 +216,7 @@ Scope facts (verified in this session):
 | F1 | `ARTIFACT_GOLD_DIR` | gold:83-85 | U1 config replaces it (design :221) |
 | F2 | `ARTIFACT_ENRICHMENT_VLM_CALL_CAP` | constants.py:273; read only by the production lane (AE:1176), **not** by the eval path | `fork_sidecar.enrichment_vlm_call_cap` (`internal/server/config/fork_sidecar_config.go:30-33, 290-293`) via `bounded_adjudicator`; applies to the abstain mode only if U11 installs it |
 | F3 | `ARTIFACT_ENRICHMENT_ANALYSIS_VERSION` as `grouper_version` | export :78; constants.py:234 | Vendored constant, equal |
-| F4 | `lane_off` producers: unresolvable bundle (AE:1256-1258), including `--model` that strips to empty (AE:1031-1033) | | `vlm_unresolvable` only (surprise 3) |
+| F4 | `lane_off` producers: unresolvable bundle (AE:1256-1258), including `--model` that strips to empty (AE:1031-1033) and any exception in lookup, construction or prompt load (AE:1034-1044) | | Empty `--model`; a construction exception after the lookup (for example a factory missing from `CvModel`, vendor `tenant_llm_service.py:310-312, 717`); `vlm_unresolvable` with `model_id` equal to the picker (CE:416-423). `SideEffectDenied` paths end the process (surprise 3) |
 | F5 | `settings` used on the path: `docStoreConn` (E9), `STORAGE_IMPL` (A8) | AE:158-182, 1260 | `settings.docStoreConn = qdrant_connection(...)`, `settings.STORAGE_IMPL = EnrichStorage` (CE:733, 664) |
 | F6 | Sidecar network allow-list | n/a | `endpoints()` (CE:783-797); design adds `fork_sidecar.abstain.endpoints` guard before any call (§3.8; pin A1) |
 
@@ -201,23 +231,34 @@ decision vocabulary in `forkindex/enrichment.go` and `chunker/group.go`.
 
 ## Decisions for U11 (the crossings with no adapter)
 
-1. **Scope** (E4, E6, E9, A8; surprise 1). There are two options:
-   - one sidecar call per DONE document (per-document gateway attempts, as `dry_run`), with Go collecting the
-     records and one merge over the union;
+1. **Scope** (E4, E6, E9, A8; surprise 1). §3.8 settles two points already:
+   - Go holds `<id>.lock` from the prior-record read, through the worker call or calls, to the replace (D15,
+     design :312-316);
+   - Go writes S4/S5 (:320).
+
+   What surprise 1 leaves open is the shape of the calls:
+   - one sidecar call per DONE document (per-document gateway attempts, as `dry_run`), with one merge over the
+     union of their records;
    - a new multi-document gateway scope.
 
-   The choice also decides where `persist_export`'s merge runs, and whether the D15 lock spans N calls.
-2. **DONE document list** (E4; surprise 7). Which Go predicate stands for `run == "3"`: the enrich lane's
-   `current()` (task COMPLETED, progress 1, generation), or something else. Also whether the
-   `file2document`/`file` inner join of E4 is kept.
+   With N calls, the lock must span all N (D15), and the single `persist_export` merge runs after the last call.
+   Reusing `dry_run` also inherits the gates of `check_inputs` (Decision 18).
+2. **DONE document list** (E4; surprise 7). Two existing Go predicates can stand for `run == "3"`:
+   - `DocumentDAO.ListByKBIDWithOptions` + `RunStatuses: ["COMPLETED"]`, the Go port of `get_list`. It has the
+     same joins. It uses the latest task's status, or `document.run` when there is no task;
+   - the enrich lane's `current()`, which adds `progress == 1` and the generation check.
+
+   U11 picks one and names how it differs from the fork's `document.run = '3'`.
 3. **Parse generation in the descriptor** (E8; surprise 6): `pipeline_log_id`, as the enrich lane uses, or
    `document.process_begin_at`, plus the exact string form. It must stay stable across exports so that labels carry
    over.
 4. **Candidates + previews + records result** (E11, E13): a new result shape for `fork-abstain.v1 export`.
-   `dry_run` returns counts only. The decision also covers where `exported_at` is stamped.
-5. **Prior-record hand-off** (E14, S5-S7): whether Go sends raw file bytes, so that the vendored `read_records`
-   semantics apply (list or dict, drop entries without a key, refuse a corrupt file), or parsed records. It also
-   covers who writes the merged list back.
+   `dry_run` returns counts only. The decision also covers where `exported_at` is stamped, and which request
+   validation the export request carries (Decision 18).
+5. **Prior-record hand-off** (E14, S5-S7). §3.8 settles that the sidecar computes the merged list with the
+   vendored `persist_export` and that Go writes it (:312, :320). What stays open is the form of the hand-off: Go
+   sends raw file bytes, so that the vendored `read_records` semantics apply (list or dict, drop entries without a
+   key, refuse a corrupt file), or it sends parsed records.
 6. **`--doc-id`** (E2): keep it (with the ownership and DONE re-check at export :61-69) or drop it as a named
    deviation.
 7. **`--language`** (A2): keep it or fix it to `English`.
@@ -230,22 +271,51 @@ decision vocabulary in `forkindex/enrichment.go` and `chunker/group.go`.
     process death. Otherwise the deviation must be named.
 11. **Cap and decision store** (A10, M7; surprise 4): install `bounded_adjudicator` (a deviation: the fork is
     unbounded) or not. The abstain mode must not install the gateway decision store either way.
-12. **`lane_off` reachability** (A13, F4; surprise 3): whether Go sends `vlm_unresolvable` for a model it cannot
-    resolve, which persists an all-`lane_off` S5 as the fork does, or refuses before any call.
+12. **`lane_off` reachability** (A13, F4; surprise 3). The fork has three producers:
+    - (a) an empty `--model`;
+    - (b) a construction exception;
+    - (c) an unresolvable model.
+
+    In the lab, (a) and (b) persist an all-`lane_off` S5 by themselves. For (c), Go either sends
+    `vlm_unresolvable`, which reproduces the fork only when `--model` equals the picker and otherwise ends the
+    process, or it refuses before any call. U11 states which producers are admitted. It also states whether the
+    endpoint guard (pin A1) runs before (a) and (b).
 13. **S5 payload builder** (A15): Go or the sidecar builds `save_ab_result`'s payload, including where
     `computed_at` is stamped. The payload must match the vendored shape (pin A4).
 14. **Outputs and exit codes** (E16, A16): the command's stdout text and JSON, and its exit codes (missing KB,
     no labelled records).
 15. **Store primitives** (S1-S6, S10): these belong to U1/U6. U11 consumes them, so they are listed so that none is
     assumed to exist.
+16. **KB-service and document-field adapters** (E3, E6). The vendored export calls
+    `KnowledgebaseService.get_by_id` (:41), and nothing in the sidecar replaces it. It reads `doc.parser_config` and
+    `doc.name` (:71), which `DocumentAdapter` does not carry (CE:357-359). U11 either adds adapters that serve them
+    from Go's rows or replaces the script's reads at the crossing.
+17. **Missing text collection** (E10). Go's `documentPointIDs` preflight fails on a missing collection before the
+    sidecar starts, where the fork yields `[]` (no candidates for that document). U11 either maps the Go failure to
+    "no candidates" or names the deviation.
+18. **Export request gates** (E11; Decisions 1 and 4). A request shaped like the enrich request passes through
+    `check_inputs` (CE:729), which runs before the `dry_run` dispatch (CE:749-750). That brings in these refusals:
+    - `task_scope` and generation (CE:121-124);
+    - `vision_inputs` (CE:167-168);
+    - `vision_model_ref`, `vision_legacy_model` and `vision_sparse_refused` (CE:169-181);
+    - `vlm_inputs` (CE:182-185).
+
+    The fork export has none of these gates. U11 decides which apply to `fork-abstain.v1`, for the export and,
+    with A7, for the A/B.
 
 ## Not verified
 
 - No fork or lab run was observed. Every statement comes from reading source.
 - Whether every member crop's object (`img_id` of a tier0 chunk) is recorded in `fork_object_inventory` for its
   document. If not, the A/B would reach surprise 2 on every candidate even with a per-document key set.
-- Whether the lab database's `document.run` column (from the shared Peewee schema) exists or is populated. Only
-  the Go entity was checked.
+- That the Qdrant answer for a missing collection on `/points/scroll` is a non-2xx status (Decision 17). The
+  reviewer confirmed it; this session did not observe it.
+- ~~Whether the lab database's `document.run` column exists or is populated.~~ Answered in the code (review r1 #1).
+  The Go list DAO checks the column with `HasColumn` at runtime and falls back to the ingestion task status when it
+  is absent (`internal/dao/document.go:164-179`), so the predicate is defined either way. The lab database's actual
+  state was not queried.
+- A `CvModel` membership check later in `byID` (`internal/ingestion/forkrun/chatmodel.go` after :170). Its absence
+  is assumed in surprise 3 (b).
 - How Peewee renders `cls.model.run.in_("3")`, a string instead of a list (`document_service.py:403`). It is
   harmless only while the DONE value is one character.
 - What `str(process_begin_at)` looks like in the fork (microseconds, timezone) as stored by Peewee.

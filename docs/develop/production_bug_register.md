@@ -2795,3 +2795,20 @@ Checked and not registered (2026-11-01):
   refused citation feedback is still cached as accepted (`:1298-1301`), and a refused `gold_cases` read is parsed as an
   empty history instead of `history_status: "incomplete"` (`:1369-1373`). Fix direction: treat a non-zero `code` in the
   JSON body as a failure in `_rf_json` callers. Not fixed.
+- Fork defect candidate (2026-11-10, WP9 U10 enumeration v2 S5(a), sol-confirmed, spot-checked in ragflow_p1): the
+  abstain export keeps stale records for a re-scanned document that now yields zero candidates.
+  `merge_exported_candidates` (`api/db/services/artifact_gold_service.py:197-220`) takes the re-exported documents from
+  the fresh records only (`refreshed_docs`, :208) and keeps every prior record of any other document (:210-213), against
+  the export's contract "drops candidates whose parse generation is stale" (`scripts/export_abstain_candidates.py:14-15`).
+  A reparse that removes the candidates leaves records with a stale generation, stale `crop_img_ids` and human labels,
+  which `labelled_records` (:255-258) feeds to `run_abstain_ab.py`. Fix direction: pass the scanned `doc_ids` (export
+  :47-53) into the merge and drop prior records of every scanned document without a fresh record; keep unscanned (not
+  DONE / deleted) documents as now. Not fixed.
+- Fork defect candidate (2026-11-10, WP9 U10 enumeration v2 S11, sol-confirmed, spot-checked): the abstain A/B sends
+  sorted member ids next to reading-order crops. `build_candidate_record` stores `canonical.member_ids` sorted
+  (`artifact_gold_service.py:70`) but `crop_img_ids` in reading order (:187, from `artifact_enrichment.py:684-695`);
+  `scripts/run_abstain_ab.py:45` pairs them, and the prompt (`rag/prompts/artifact_group_adjudication.md`) says the ids
+  match the crops. Whenever lexical and reading order differ the model is told crop i is the wrong member, so the A/B's
+  merge/split measurement runs on misaligned input. The production lane is unaffected (discovery order, :684). Fix
+  direction: persist the reading-order member ids in the record (generator_version bump) and build A/B candidates from
+  them. Not fixed.
