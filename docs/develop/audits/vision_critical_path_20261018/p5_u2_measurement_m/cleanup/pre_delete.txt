@@ -1,0 +1,2 @@
+pre-delete 2026-11-10T17:11:12Z: qdrant 172.20.0.2; text points {"result":{"count":0},"status":"ok","time":0.004108575}; vision collection points {"result":{"count":0},"status":"ok","time":0.000056392}; minio xl.meta under 1f39e14f9a8c4616b0e82ba725979372/ 0
+0

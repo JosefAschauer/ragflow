@@ -1,0 +1,24 @@
+2026-11-10T16:26:27Z precheck: 0 active ingestion tasks; config sha256 88bf101e840d15dd70bda336cf10fa5ee7084f8184e2d8c9e0cf99778d0aa431
+2026-11-10T16:26:27Z ingestor started 2026-11-10T13:14:34.660193304Z; pids.events max 0 ; oom_kill 0; procs 1; GPU 15773 MiB
+2026-11-10T16:26:27Z startup dump: "canonical_lookahead_children":5 "canonical_lookahead_slots":1 "canonical_parallel":2 "index_slots":3 "vision_slots":3 
+2026-11-10T16:26:27Z samplers started (200 ms memory, 1 s GPU, 1 s /tmp), max 86400 s
+2026-11-10T16:26:27Z mark control_admit
+2026-11-10T16:26:27Z keeper: admitted b1485831 (was STOPPED, active 0 < 4): {"code":0,"message":"success"}
+2026-11-10T16:26:27Z keeper: admitted eee7a637 (was STOPPED, active 1 < 4): {"code":0,"message":"success"}
+2026-11-10T16:26:27Z keeper: admitted 75915636 (was NONE, active 2 < 4): {"code":0,"message":"success"}
+2026-11-10T16:26:28Z keeper: admitted f287b081 (was NONE, active 3 < 4): {"code":0,"message":"success"}
+2026-11-10T16:26:37Z mark control_start
+2026-11-10T16:51:37Z mark control_end
+2026-11-10T16:51:37Z control non-reclaimable peak 14869704704 B
+2026-11-10T16:51:44Z keeper: admitted 3c968e60 (was NONE, active 4 < 5): {"code":0,"message":"success"}
+2026-11-10T16:51:55Z keeper: admitted 75915636 (was COMPLETED, active 4 < 5): {"code":0,"message":"success"}
+2026-11-10T16:52:08Z mark large_admitted
+2026-11-10T16:52:08Z large admission: {"code":0,"message":"success"}
+2026-11-10T16:52:08Z large status SCHEDULED
+2026-11-10T16:52:23Z manual: stopped load 3c968e60 so the large document takes the fifth worker (keeper had filled it while the large admission ran): {"code":0,"message":"success","data":{"success_count":1}}
+2026-11-10T16:52:26Z keeper: admitted 3c968e60 (was STOPPED, active 4 < 5): {"code":0,"message":"success"}
+2026-11-10T16:53:08Z large status RUNNING
+2026-11-10T16:57:20Z DECISION: measured non-reclaimable peak (memory.current - file) 16.30 GiB at epoch_ms 1794329684583 (16:54:44Z, large document's first canonical range, four load heads beside it) > 16 GiB: the design's failure state. The other three large PDFs are NOT re-admitted. f9478b05 is left to finish (its old index is already purged). The load is kept until index 0-8 and canonical 8-16 of the large document are logged (bound 30 min), then stopped.
+2026-11-10T16:57:53Z WATCHDOG stage 1: GPU 19702 MiB, nonreclaim 18689716224 B; stopping the load documents
+{"code":0,"message":"success","data":{"success_count":5}}
+2026-11-10T16:58:16Z load stopped early (after the large document's plan, canonical 0-8, index 0-8, canonical 8-16): {"code":0,"message":"success","data":{"success_count":5}}
