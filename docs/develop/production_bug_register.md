@@ -2764,3 +2764,10 @@ Checked and not registered (2026-11-01):
   refuses it with `source_name`. The fork's file-manager upload has no byte check either (`file_api_service.py:78`);
   its byte check runs on document upload and URL download only. A lab-boundary refusal assigned to upstream's rule by
   operator decision O-a, not a fork defect.
+- Upstream agentic search modes inverted (lab-only, 2026-11-10; found by WP3 U5, confirmed by review r1). Go's
+  `NewAgenticSearchTool` (`internal/agent/tool/agentic_search.go:74-79`) passes `vector_search` keyword weight 1.0 and
+  `bm25_search` 0.0, but `RetrievalRequest.KeywordsSimilarityWeight` is the keyword weight (`retrieval_nlp.go:295,
+  464-473`: 1.0 = keyword-only). So `vector_search` runs keyword-only and `bm25_search` vector-only on plain datasets;
+  on fork datasets `vector_search` is refused `lexical_only` and `bm25_search` served dense-only (pinned by
+  `TestAgenticSearchToolsOverAForkSet`, which must flip with the fix). Production has no such tools (grep of ragflow_p1
+  `agent rag api`), so not a fork defect. Fix direction: swap the two weights (and the comment at :60-61). Not fixed.
