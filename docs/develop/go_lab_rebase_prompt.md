@@ -3006,6 +3006,9 @@ retrieval-entry guard bullet.
   `TestSearchDatasetsRefusesForkProfileDatasets`), `internal/handler` (`TestDifyRetrieval*Fork*`,
   `TestDifyRetrievalRefusesForkProfileDatasets`, `TestMCPRetrievalOverForkDatasets`), `internal/server/api`
   (`TestWireForkRetrieval`), `internal/service/nlp` (`TestRetrievalSearchBackstopRefusesForkProfileDatasets`).
-- Gaps binding on the next step: design §8 G1-G10 and the agentic search tools' inverted mode weights (WP3
-  report: `vector_search` passes keyword weight 1.0 and is refused `lexical_only`, `bm25_search` passes 0.0 and is
-  served dense-only).
+- Agentic search modes (fixed 2026-11-10, upstream defect): `NewAgenticSearchTool` keeps each mode's vector weight
+  (hybrid 0.3, vector 1.0, bm25 0.0) and sends its complement as `KeywordsSimilarityWeight`, so `vector_search` is
+  vector-only and `bm25_search` keyword-only (refused `lexical_only` on fork sets). Upstream passed the vector weight
+  as the keyword weight; keep the complement on rebase. Pins: `TestAgenticSearchModeWeights`,
+  `TestAgenticSearchToolsOverAForkSet`.
+- Gaps binding on the next step: design §8 G1-G10.

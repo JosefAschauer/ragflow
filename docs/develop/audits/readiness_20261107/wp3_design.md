@@ -447,4 +447,6 @@ L30's guard bullet is marked superseded by L42.
 - **F1 (E2 inversion):** `agentic_search.go:74-79` passes the mode weight as the keyword weight, so on fork sets
   `vector_search` is refused `lexical_only` and `bm25_search` is served dense-only (the Go path inverts them the same
   way, `retrieval_nlp.go:464-473`). Pre-existing upstream defect for the register; the pin
-  `TestAgenticSearchToolsOverAForkSet` records it and flips with the fix.
+  `TestAgenticSearchToolsOverAForkSet` records it and flips with the fix. **Fixed 2026-11-10** (operator): the tool sends the
+  complement of the mode's vector weight; the pin is flipped (E2 as designed: `bm25_search` refused, `vector_search`
+  served with weight 1.0).

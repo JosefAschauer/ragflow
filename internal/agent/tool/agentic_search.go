@@ -54,7 +54,8 @@ type agenticSearchResult struct {
 }
 
 // AgenticSearchTool is the hybrid/vector/bm25 retrieval tool. The search mode
-// selects the vector-similarity weight used by the underlying retrieval service:
+// selects the vector-similarity weight; the retrieval request carries its
+// complement as the keyword weight (RetrievalRequest.KeywordsSimilarityWeight):
 //
 //	hybrid: 0.3 (hybrid of keyword + vector)
 //	vector: 1.0 (vector-only)
@@ -63,21 +64,21 @@ type agenticSearchResult struct {
 // It backs onto GetRetrievalService() (the same singleton the agent Retrieval
 // tool uses), so DocScope and KB scoping carry through automatically.
 type AgenticSearchTool struct {
-	mode     string // hybrid_search | vector_search | bm25_search
-	weight   float64
-	defaults hybridSearchArgs
+	mode         string // hybrid_search | vector_search | bm25_search
+	vectorWeight float64
+	defaults     hybridSearchArgs
 }
 
 // NewAgenticSearchTool returns the retrieval tool for the given mode.
 func NewAgenticSearchTool(mode string) *AgenticSearchTool {
-	weight := 0.3
+	vectorWeight := 0.3
 	switch mode {
 	case toolVectorSearch:
-		weight = 1.0
+		vectorWeight = 1.0
 	case toolBM25Search:
-		weight = 0.0
+		vectorWeight = 0.0
 	}
-	return &AgenticSearchTool{mode: mode, weight: weight, defaults: hybridSearchArgs{TopN: 12}}
+	return &AgenticSearchTool{mode: mode, vectorWeight: vectorWeight, defaults: hybridSearchArgs{TopN: 12}}
 }
 
 func (a *AgenticSearchTool) Info(_ context.Context) (*schema.ToolInfo, error) {
@@ -119,7 +120,7 @@ func (a *AgenticSearchTool) InvokableRun(ctx context.Context, argumentsInJSON st
 		return jsonChunksEmpty(), nil
 	}
 
-	weight := a.weight
+	keywordsWeight := 1 - a.vectorWeight
 	similarityThreshold := 0.2
 	req := RetrievalRequest{
 		Query:                    strings.TrimSpace(args.Query + " " + args.Keywords),
@@ -128,7 +129,7 @@ func (a *AgenticSearchTool) InvokableRun(ctx context.Context, argumentsInJSON st
 		TopK:                     args.TopN * 4,
 		SimilarityThreshold:      &similarityThreshold,
 		AllowDenseFallback:       new(false),
-		KeywordsSimilarityWeight: &weight,
+		KeywordsSimilarityWeight: &keywordsWeight,
 		DocScope:                 args.DocScope,
 		TenantID:                 tenantID,
 		ExcludeCompiled:          true,

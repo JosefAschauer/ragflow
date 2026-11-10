@@ -143,6 +143,28 @@ func TestAgenticSearchDisablesDenseFallback(t *testing.T) {
 	}
 }
 
+// TestAgenticSearchModeWeights pins each mode's keyword weight: the request
+// carries the keyword weight, the complement of the mode's vector weight, so
+// vector_search is vector-only and bm25_search keyword-only.
+func TestAgenticSearchModeWeights(t *testing.T) {
+	prev := GetRetrievalService()
+	svc := &capturingRetrievalService{}
+	SetRetrievalService(svc)
+	t.Cleanup(func() { SetRetrievalService(prev) })
+	state := runtime.NewCanvasState("run-1", "task-1")
+	state.Sys["tenant_id"] = "tenant-1"
+	ctx := runtime.WithState(t.Context(), state)
+	hybrid := 0.3
+	for mode, want := range map[string]float64{toolHybridSearch: 1 - hybrid, toolVectorSearch: 0, toolBM25Search: 1} {
+		if _, err := NewAgenticSearchTool(mode).InvokableRun(ctx, `{"query":"hello","kb_ids":["kb-1"]}`); err != nil {
+			t.Fatalf("%s: %v", mode, err)
+		}
+		if k := svc.req.KeywordsSimilarityWeight; k == nil || *k != want {
+			t.Errorf("%s: keyword weight %v, want %v", mode, k, want)
+		}
+	}
+}
+
 // TestRetrievalToolDisablesDenseFallback pins the agentic/human split for the
 // retrieval tool itself. An agent reads these chunks as evidence, so there is
 // no dense-only rescue: it would hand the model rows the query's own words

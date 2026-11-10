@@ -2770,4 +2770,7 @@ Checked and not registered (2026-11-01):
   464-473`: 1.0 = keyword-only). So `vector_search` runs keyword-only and `bm25_search` vector-only on plain datasets;
   on fork datasets `vector_search` is refused `lexical_only` and `bm25_search` served dense-only (pinned by
   `TestAgenticSearchToolsOverAForkSet`, which must flip with the fix). Production has no such tools (grep of ragflow_p1
-  `agent rag api`), so not a fork defect. Fix direction: swap the two weights (and the comment at :60-61). Not fixed.
+  `agent rag api`), so not a fork defect. Fixed in the lab 2026-11-10: the tool keeps the mode's vector weight and sends
+  its complement as the keyword weight (this also moves `hybrid_search` from keyword weight 0.3 to 0.7, the vector
+  weight 0.3 its comment names); pins `TestAgenticSearchModeWeights`, `TestAgenticSearchToolsOverAForkSet`; rebase
+  invariant L42.
