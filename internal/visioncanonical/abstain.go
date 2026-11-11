@@ -57,8 +57,9 @@ type AbstainRequest interface {
 
 // AbstainExportRequest is the export op's request (design §3.5, exact
 // fields): the configs the fork's export reads for the document
-// (planConfigs of the fork profile, Decision 16), the document's name and
-// its parse generation (the newest task's pipeline_log_id, Decision 3).
+// (forkrun.PlanConfigs of the fork profile and the document's config,
+// Decision 16), the document's name and its parse generation (the newest
+// task's pipeline_log_id, Decision 3).
 // ParserConfig and KBParserConfig are JSON objects.
 type AbstainExportRequest struct {
 	RequestID       string

@@ -457,7 +457,7 @@ func main() {
 
 	arguments, err := parseArgs()
 	if err != nil {
-		fmt.Printf("Failed to parse arguments: %v\n", err)
+		reportArgsError(os.Stdout, os.Stderr, os.Args, err)
 		os.Exit(1)
 	}
 

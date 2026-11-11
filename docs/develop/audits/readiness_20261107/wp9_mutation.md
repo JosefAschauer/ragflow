@@ -997,3 +997,37 @@ No code, so no mutant. Check of the unit's failure state ("an entry without its 
 names AE-5 and AX-5b, its S11 entry AX-6 and AB-5, each with "Lab fix: WP9 U11" and the production fix steps left as
 they were (`grep -n "Lab fix: WP9 U11" docs/develop/production_bug_register.md` → 2 lines). U10 M6 and its "Not
 verified" line now name the crop-order stub keys. Written in this branch only; the main agent merges the register.
+
+## U11f/g r1 (fix commit "fix(WP9): U11f/g review r1")
+
+Review `review_u11fg_sol_0111d.md` (sol, SHIP WITH FIXES): six findings, all verified and fixed. Mutants as above
+(`u11fg_r1_mut.sh` over `mutate_b.sh`, scratchpad; the helper runs its edit script with `python3 -B`).
+
+Input shapes × code paths:
+
+| Shape | Path | Pin |
+|---|---|---|
+| 1001 linked COMPLETED documents sharing one `create_time` | `SQLReads.DoneDocuments`: one list read (Offset 0, Limit 1,000,000, the fork's page), each id once | `TestSQLReadsDoneDocumentsOneRead` (#1) |
+| `ab_result` without `p1_vlm`; without `deltas` | `ab`: stdout built before `WriteABResult` → `ab_result`, prior S5 bytes kept, nothing printed, lock released | `TestABMalformedResultKeepsS5` (#2) |
+| a DONE document without a document config; one with a config that differs from the profile | `exportDocument` → `PlanConfigs`: `parser_config` the document's, `kb_parser_config` the profile's | `TestExportRequest` (#3, AX-24 Go half) |
+| `--doc-id ""` | `export`: empty is absent (the fork's `if args.doc_id:`) → every DONE document | `TestExportDocIDChecks` (#4) |
+| `--fork-abstain=export` missing `--dataset`; `-fork-abstain=ab` missing `--model`; an unknown flag after and before `--fork-abstain`; `--api --port x`; `--fork-abstain` after `--`; `--dataset kb1` / `--dataset fork-abstain` without the command | `reportArgsError`: one stderr line `fork-abstain: args: <detail>` when the command line names the command, else the server's stdout line; exit 1 either way (`main`) | `TestReportArgsError` (#5) |
+
+#6 is a comment (`PlanConfigs`), no mutant.
+
+| Mutant | Edit | Result |
+|---|---|---|
+| G1-1 | one read with Limit 1000 | KILLED: `TestSQLReadsDoneDocumentsOneRead` |
+| G1-2 | the former offset loop (pages of 1000) | KILLED: same (two list reads) |
+| G2-1 | the former order (write S5, release, then build stdout) | KILLED: `TestABMalformedResultKeepsS5` |
+| G3-1 | `PlanConfigs(profile, nil)` (document config dropped) | KILLED: `TestExportRequest` |
+| G3-2 | `parser_config` from the profile's config | KILLED: same (first form did not compile; rerun) |
+| G3-3 | `kb_parser_config` from the document's config | KILLED: same (first form did not compile; rerun) |
+| G4-1 | `--doc-id ""` sent as a document id | KILLED: `TestExportDocIDChecks` |
+| G5-1 | the command's line never chosen | KILLED: `TestReportArgsError` |
+| G5-2 | only the exact token `--fork-abstain` recognised | KILLED: same (first form did not compile; rerun) |
+| G5-3 | no stop at `--` | KILLED: same |
+| G5-4 | a flag value `fork-abstain` recognised | KILLED: same |
+| G5-5 | every parse error on the command's line | KILLED: same |
+
+U11f/g r1 totals: 12 mutants, 12 killed (G3-2, G3-3, G5-2 after a non-compiling first form).

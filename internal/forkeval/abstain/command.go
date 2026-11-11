@@ -146,8 +146,8 @@ func (c *Commands) readRecords(dataset string) ([]*pyvalue.Dict, *failure) {
 	return records, nil
 }
 
-// Export is export_abstain_candidates.py (§3.4 Export): docID nil exports
-// every DONE document of the dataset.
+// Export is export_abstain_candidates.py (§3.4 Export): docID nil or empty
+// exports every DONE document of the dataset.
 func (c *Commands) Export(ctx context.Context, dataset string, docID *string) int {
 	return c.exit(c.export(ctx, dataset, docID))
 }
@@ -178,8 +178,9 @@ func (c *Commands) export(ctx context.Context, dataset string, docID *string) *f
 	if f != nil {
 		return f
 	}
+	// An empty --doc-id is absent (the fork's `if args.doc_id:`).
 	var docIDs []string
-	if docID != nil {
+	if docID != nil && *docID != "" {
 		docIDs = []string{*docID}
 	} else if docIDs, err = c.Reads.DoneDocuments(ctx, dataset); err != nil {
 		return failErr("db", err)
@@ -367,15 +368,17 @@ func (c *Commands) ab(ctx context.Context, dataset, model, language string) *fai
 		common.Error(fmt.Sprintf("model %s did not resolve to a valid IMAGE2TEXT bundle — the lane did NOT run "+
 			"(all candidates lane_off); the A/B below is not a real result.", pyvalue.Repr(model)), nil)
 	}
+	// The stdout is built before the write: a malformed ab_result fails with
+	// S5 unchanged.
+	out, err := abStdout(model, result.ABResult)
+	if err != nil {
+		return failErr("ab_result", err)
+	}
 	if err := c.Store.WriteABResult(dataset, ABPayload(dataset, model, c.Now(), result.Decisions, result.ABResult)); err != nil {
 		return failErr("store", err)
 	}
 	release()
 	released = true
-	out, err := abStdout(model, result.ABResult)
-	if err != nil {
-		return failErr("ab_result", err)
-	}
 	fmt.Fprintln(c.Stdout, out)
 	return nil
 }

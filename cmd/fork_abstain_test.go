@@ -100,3 +100,35 @@ func TestPrintHelpForkAbstain(t *testing.T) {
 		t.Errorf("export usage names --model:\n%s", out.String())
 	}
 }
+
+// A parse error of a command line naming --fork-abstain (any flag form, also
+// when parsing fails before the flag) is one stderr line
+// "fork-abstain: args: <detail>"; any other command line keeps the server's
+// "Failed to parse arguments" line on stdout, as does --fork-abstain after a
+// "--" terminator.
+func TestReportArgsError(t *testing.T) {
+	for _, c := range []struct {
+		argv           []string
+		stdout, stderr string
+	}{
+		{[]string{"--fork-abstain=export"}, "", "fork-abstain: args: --fork-abstain=export requires --dataset\n"},
+		{[]string{"-fork-abstain=ab", "--dataset", "kb1"}, "", "fork-abstain: args: --fork-abstain=ab requires --model\n"},
+		{[]string{"--fork-abstain", "export", "--dataset", "kb1", "--bogus"}, "", "fork-abstain: args: flag provided but not defined: -bogus\n"},
+		{[]string{"--bogus", "--fork-abstain=export", "--dataset", "kb1"}, "", "fork-abstain: args: flag provided but not defined: -bogus\n"},
+		{[]string{"--api", "--port", "x"}, "Failed to parse arguments: invalid value \"x\" for flag -port: parse error\n", ""},
+		{[]string{"--api", "--", "--fork-abstain=export"}, "Failed to parse arguments: unexpected argument: --fork-abstain=export\n", ""},
+		{[]string{"--api", "--dataset", "kb1"}, "Failed to parse arguments: --dataset requires --fork-abstain\n", ""},
+		{[]string{"--api", "--dataset", "fork-abstain"}, "Failed to parse arguments: --dataset requires --fork-abstain\n", ""},
+	} {
+		argv := append([]string{"ragflow_server"}, c.argv...)
+		_, err := parseArgsFrom(argv)
+		if err == nil {
+			t.Fatalf("%v: parsed", c.argv)
+		}
+		var stdout, stderr bytes.Buffer
+		reportArgsError(&stdout, &stderr, argv, err)
+		if stdout.String() != c.stdout || stderr.String() != c.stderr {
+			t.Errorf("%v: stdout %q stderr %q", c.argv, stdout.String(), stderr.String())
+		}
+	}
+}

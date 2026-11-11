@@ -46,25 +46,22 @@ func (r SQLReads) Profile(ctx context.Context, kbID string) (*entity.ForkDataset
 	return dao.NewForkProfileDAO().Get(ctx, r.DB, kbID)
 }
 
-// donePage is the document list's page size for the DONE scan (the fork asks
-// for one page of 1,000,000).
-const donePage = 1000
+// doneLimit is the DONE scan's one page, as the fork's (export :50-53): a
+// single read, so documents sharing a create_time are neither repeated nor
+// skipped across pages.
+const doneLimit = 1_000_000
 
 func (r SQLReads) DoneDocuments(ctx context.Context, kbID string) ([]string, error) {
-	var ids []string
-	for offset := 0; ; offset += donePage {
-		rows, _, err := dao.NewDocumentDAO().ListByKBIDWithOptions(ctx, r.DB, dao.DocumentListOptions{KbID: kbID,
-			RunStatuses: []string{common.COMPLETED}, OrderBy: "create_time", Desc: true, Offset: offset, Limit: donePage})
-		if err != nil {
-			return nil, err
-		}
-		for _, row := range rows {
-			ids = append(ids, row.ID)
-		}
-		if len(rows) < donePage {
-			return ids, nil
-		}
+	rows, _, err := dao.NewDocumentDAO().ListByKBIDWithOptions(ctx, r.DB, dao.DocumentListOptions{KbID: kbID,
+		RunStatuses: []string{common.COMPLETED}, OrderBy: "create_time", Desc: true, Offset: 0, Limit: doneLimit})
+	if err != nil {
+		return nil, err
 	}
+	ids := make([]string, 0, len(rows))
+	for _, row := range rows {
+		ids = append(ids, row.ID)
+	}
+	return ids, nil
 }
 
 func (r SQLReads) Document(ctx context.Context, docID string) (*entity.Document, error) {

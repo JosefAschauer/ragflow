@@ -55,10 +55,12 @@ func load(t *testing.T, text string) any {
 	return v
 }
 
-// docFixture is one document of the fake database.
+// docFixture is one document of the fake database; config is its fork
+// document config (nil: none).
 type docFixture struct {
 	kb, status string
 	log        *string
+	config     *entity.ForkDocumentConfig
 }
 
 // fakeReads is the database: one dataset kb1 of tenant t1.
@@ -99,8 +101,8 @@ func (r *fakeReads) IngestionStatus(_ context.Context, docID string) (string, *s
 	return d.status, d.log, nil
 }
 
-func (r *fakeReads) DocumentConfig(context.Context, string) (*entity.ForkDocumentConfig, error) {
-	return nil, nil
+func (r *fakeReads) DocumentConfig(_ context.Context, docID string) (*entity.ForkDocumentConfig, error) {
+	return r.docs[docID].config, nil
 }
 
 func (r *fakeReads) DatasetObjectInventory(context.Context, string) ([][2]string, error) {
@@ -475,6 +477,14 @@ func TestExportDocIDChecks(t *testing.T) {
 	if len(h.sidecar.exports) != 1 || h.sidecar.exports[0].Scope.DocID != "doc-gone" || fmt.Sprint(h.keys(t)) != "[]" {
 		t.Fatalf("valid doc id: %d calls, %v", len(h.sidecar.exports), h.keys(t))
 	}
+	// An empty --doc-id is absent (the fork's `if args.doc_id:`): every DONE
+	// document is scanned.
+	if code := h.c.Export(context.Background(), "kb1", doc("")); code != 0 {
+		t.Fatal(h.stderr.String())
+	}
+	if len(h.sidecar.exports) != 2 || h.sidecar.exports[1].Scope.DocID != "doc1" {
+		t.Fatalf("empty doc id: %d calls", len(h.sidecar.exports))
+	}
 }
 
 // AX-19: a dataset without a fork profile (no row, or another profile) →
@@ -504,10 +514,15 @@ func TestExportRefusals(t *testing.T) {
 
 // The export request: the document's generation, configs from the fork
 // profile (no document config: the profile's for both), name, scope and the
-// request id's form.
+// request id's form. AX-24 (Go half): a document config overrides
+// parser_config only; kb_parser_config stays the profile's.
 func TestExportRequest(t *testing.T) {
 	h := newHarness(t)
 	h.reads.profile.ParserConfig = entity.JSONMap{"chunk_token_num": 512}
+	log1 := "log-1"
+	h.reads.docs["doc2"] = docFixture{kb: "kb1", status: common.COMPLETED, log: &log1,
+		config: &entity.ForkDocumentConfig{DocID: "doc2", KbID: "kb1", ParserConfig: entity.JSONMap{"chunk_token_num": 256}}}
+	h.reads.done = []string{"doc1", "doc2"}
 	if code := h.c.Export(context.Background(), "kb1", nil); code != 0 {
 		t.Fatal(h.stderr.String())
 	}
@@ -516,6 +531,13 @@ func TestExportRequest(t *testing.T) {
 		string(r.KBParserConfig) != `{"chunk_token_num":512}` || r.Scope != (visioncanonical.AbstainExportScope{TenantID: "t1", KBID: "kb1", DocID: "doc1"}) ||
 		!strings.HasPrefix(r.RequestID, "abstain-export-kb1-doc1-") {
 		t.Fatalf("request %+v", r)
+	}
+	r = h.sidecar.exports[1]
+	if r.Scope.DocID != "doc2" || string(r.ParserConfig) != `{"chunk_token_num":256}` {
+		t.Fatalf("document config: parser_config %s", r.ParserConfig)
+	}
+	if string(r.KBParserConfig) != `{"chunk_token_num":512}` {
+		t.Fatalf("document config: kb_parser_config %s", r.KBParserConfig)
 	}
 }
 
@@ -717,5 +739,32 @@ func TestABCallOutcomes(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(h.dir, "kb1.abtest.json")); !errors.Is(err, os.ErrNotExist) || !h.unlocked(t) {
 		t.Fatal("S5 written or lock kept")
+	}
+}
+
+// An ab_result the stdout cannot be built from (no p1_vlm, no deltas) fails
+// with ab_result before the write: the prior S5 bytes are unchanged, nothing
+// is printed and the lock is released.
+func TestABMalformedResultKeepsS5(t *testing.T) {
+	for _, abResult := range []string{`{"deltas": {}}`, `{"p1_vlm": {"n": 1, "false_merge_rate": 0, "false_split_rate": 0, ` +
+		`"correct_merge_rate": 0, "coverage": 0}}`} {
+		h := newHarness(t)
+		h.sidecar.abResult = abResult
+		h.writeS4(t, labelledS4(labelled(`"k1"`, `"merge"`)))
+		prior := []byte(`{"prior": "S5"}`)
+		if err := os.WriteFile(filepath.Join(h.dir, "kb1.abtest.json"), prior, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if code := h.c.AB(context.Background(), "kb1", "", "English"); code != 1 ||
+			!strings.HasPrefix(h.stderr.String(), "fork-abstain: ab_result: ") || h.stdout.String() != "" {
+			t.Fatalf("%s: exit %d %q %q", abResult, code, h.stderr.String(), h.stdout.String())
+		}
+		data, err := os.ReadFile(filepath.Join(h.dir, "kb1.abtest.json"))
+		if err != nil || !bytes.Equal(data, prior) || !h.unlocked(t) {
+			t.Fatalf("%s: S5 %s (%v) or lock kept", abResult, data, err)
+		}
+		if got := strings.Join(h.events, ","); got != "kb,lock,read,call ab,unlock" {
+			t.Fatalf("%s: events %s", abResult, got)
+		}
 	}
 }

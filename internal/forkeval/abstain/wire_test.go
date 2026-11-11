@@ -107,6 +107,59 @@ func TestSQLReads(t *testing.T) {
 	}
 }
 
+// The DONE scan is one list read, as the fork's single page of 1,000,000:
+// 1001 linked COMPLETED documents sharing one create_time come back once
+// each, from exactly one list statement.
+func TestSQLReadsDoneDocumentsOneRead(t *testing.T) {
+	db := sqlReadsFixture(t)
+	if err := db.Create(&entity.File{ID: "f1", ParentID: "p", TenantID: "t1", CreatedBy: "u", Name: "x.pdf", Type: "pdf"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	const n = 1001
+	created := int64(1000)
+	file, logID := "f1", "log-1"
+	docs := make([]*entity.Document, n)
+	links := make([]*entity.File2Document, n)
+	tasks := make([]*entity.IngestionTask, n)
+	for i := range docs {
+		id := fmt.Sprintf("doc-%04d", i)
+		docs[i] = &entity.Document{ID: id, KbID: "kb1", ParserConfig: entity.JSONMap{}}
+		docs[i].CreateTime = &created
+		docID := id
+		links[i] = &entity.File2Document{ID: "l-" + id, FileID: &file, DocumentID: &docID}
+		tasks[i] = &entity.IngestionTask{ID: "t-" + id, DocumentID: id, Status: common.COMPLETED, PipelineLogID: &logID}
+	}
+	for _, rows := range []any{docs, links, tasks} {
+		if err := db.CreateInBatches(rows, 200).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The list's Scan runs the Row callbacks, the count the Query callbacks.
+	lists := 0
+	countList := func(tx *gorm.DB) {
+		if strings.Contains(tx.Statement.SQL.String(), "LIMIT") {
+			lists++
+		}
+	}
+	if err := db.Callback().Row().After("gorm:row").Register("count_list_rows", countList); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Callback().Query().After("gorm:query").Register("count_list_queries", countList); err != nil {
+		t.Fatal(err)
+	}
+	done, err := SQLReads{DB: db}.DoneDocuments(context.Background(), "kb1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	for _, id := range done {
+		seen[id] = true
+	}
+	if len(done) != n || len(seen) != n || lists != 1 {
+		t.Fatalf("%d ids, %d distinct, %d list reads", len(done), len(seen), lists)
+	}
+}
+
 const commandHelperEnv = "FORKEVAL_ABSTAIN_HELPER"
 
 // TestAbstainCommandHelperProcess is the fake abstain-mode sidecar of the
