@@ -1514,7 +1514,7 @@ effect it has is replaced by a named adapter; no adapter reimplements an algorit
   `largeSource` (128 MiB) holds the lab-wide single lock `fork_large_source` (`LargeSourceLease`)
   from before the read until it drops the source: `Runner.Run` waits up to `LargeSourceWait`
   (48 h) and holds it until it returns; `EnrichmentBackfill.Queue` tries it once and holds it
-  until it returns (plan, row and publish). The order is run lease, this gate, `fork_vision_runtime`, tenant lock. A
+  until it returns (plan, row and publish). The order is run lease, this gate, the child exclusion, `fork_vision_runtime`, tenant lock. A
   timeout or a held gate is `ErrLargeSourceBusy` before any read or fork-output write; a backfill
   leaves its marker uncounted for it (`ResolveMarker`, before the exhaustion case). Both paths
   return every error through `leaseError` on the gate's context, so a lost gate is a lost lease,
@@ -1536,10 +1536,11 @@ effect it has is replaced by a named adapter; no adapter reimplements an algorit
   reaped and every slot released before `Run` returns. Slot tries run outside that lock, one at a
   time per run, and a range is started only if it is still unstarted and the run still live. The
   slot is a budget: the call never runs under the slot's held context; a lapse of the slot itself
-  (pool still live) is logged. The order is run lease, large-source gate, then a look-ahead slot
-  or `fork_vision_runtime` and the tenant lock: a slot is held only around one canonical call (the
-  child and its object writes), never while another lock is acquired, and index locks are never
-  taken under a slot. A plan whose ranges share a page or a
+  (pool still live) is logged. The order is run lease, large-source gate, then [for a look-ahead
+  call: the budget grant, then a look-ahead slot], then the child exclusion, then
+  `fork_vision_runtime` and the tenant lock: a slot is held only around one canonical call (the
+  child and its object writes), never while a Kvrocks lock is acquired (the process-local child
+  exclusion is taken under it), and index locks are never taken under a slot. A plan whose ranges share a page or a
   start page, a source under the large-source gate, no lock, K 1 or C 0 run today's loop with no
   look-ahead at all. Pins (mutation-checked): `lookahead_test.go` (forkrun),
   `TestForkSidecarCanonicalLookahead` (config).
@@ -1552,6 +1553,28 @@ effect it has is replaced by a named adapter; no adapter reimplements an algorit
   which no entry can cancel. The budget's mutex is a lock-order leaf (`a.mu` → budget, never the
   reverse; only counters, the list and non-blocking cancels under it). Pins (mutation-checked):
   `budget_test.go` (forkrun).
+- Child exclusion (operator, 2026-11-11, P5 U2, "exclusive now, adaptive later";
+  `p5_u2_exclusive_large_design.md` v2). A large document's parse run is exclusive: no other
+  sidecar child of the ingestor overlaps its source read or any of its children. The ingestor's one
+  `ProcessSidecar` carries one process-local `forkrun.ChildExclusion` (`exclusion.go`, required: a
+  nil lock fails every call and every large run with `errNoChildExclusion`, never a no-op). Every
+  spawn entry (`Plan`, `Canonical`, `Index`, `Enrich`, `VisualGraph`) holds it shared from before
+  any Kvrocks lease until its child returned (shared outlives the vision lease and the tenant
+  lock); `Runner.Run` holds it exclusive around a document above `largeSource`, taken after the
+  large-source gate and before the source read, released before the gate; its own plan, canonical
+  and index children pass under the owner the run's context carries. A pending exclusive blocks
+  new shared takes (the children in flight drain, the large run starts next); a cancelled pending
+  exclusive clears that at once. The lock's waits end with the caller's context: a lost lease is
+  `errLeaseLost` alone (never a user stop), a stop is `context.Canceled`, a preempted look-ahead is
+  `context.Canceled` with `errPreempted` in the chain (rerun as the head). `VisualGraph` classifies
+  a wait error as `lease_lost` or `shutdown`, never `failed`. Accepted exception: a large
+  document's backfill `Queue` plans under shared only, holding the gate. The lock order is run
+  lease → large-source gate → [budget grant, look-ahead slot] → child exclusion (exclusive for a
+  large `Run`, shared for every spawn) → `fork_vision_runtime` → tenant lock; the enrichment row
+  lease and the `forkvg_<kb>` build lease are the callers' contexts, taken before shared. Not
+  reached: `--fork-abstain` (a separate process, excluded by procedure) and the API's pools
+  (another container). No new number: `largeSource` 128 MiB stays. Pins (mutation-checked):
+  `exclusion_test.go`, `exclusion_entries_test.go` (forkrun).
 - Named refusals (D-1). The sidecar's `failure_code` reduces every failure to class and module
   by design (no fork exception text crosses the boundary), so Go names the reason itself. The
   gateway keeps its first admission refusal (403, 405, 413, 404; never 409, 500 or 502) as
