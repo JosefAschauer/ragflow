@@ -31,13 +31,27 @@ Recording (record mode, for harvesting only, never for an acceptance run)
   The answer is computed from the request by `answer_for` (the same function the fixture renderer uses) and
   stored with the full body in <transcripts>/<run>.harvest.json.
 
+Scripted replies (script mode)
+  The first reply whose `contains` occurs in the request's message text (every message's string content and the
+  text parts of list contents, joined with newlines, in message order) answers it; otherwise `default`; with
+  neither, the request is a miss. Adjudication requests are still answered by `adjudications` first. A script
+  request's kind is `kind_of(body)` (so "batch" for every non-levels request); a failure rule may name the reply
+  that answered it: {"kind": "batch", "reply": 1, "action": "http500"} ({"reply": "default"} for the default).
+
+Streaming (every mode)
+  A 200 reply to a request with `"stream": true` is an event stream: a role chunk, the text in about 8 pieces cut at
+  whitespace, a `finish_reason: "stop"` chunk, a usage chunk when `stream_options.include_usage` is true, then
+  `data: [DONE]`; a blank line ends every event. Errors (500) stay JSON.
+
 Transcripts
   <transcripts>/<run>.jsonl holds one line per request (seq, time, hash, hit, kind, first_chunk, action,
-  status, model, bytes). `end` writes <run>.summary.json (counts and a digest of the sorted hash multiset).
+  status, model, bytes, stream; reply in script mode). <run>.bodies.jsonl holds each request's parsed body
+  {"seq", "body"}. `end` writes <run>.summary.json (counts and a digest of the sorted hash multiset).
 
 Control (same port, no published port; reachable from the networks the stub joins)
-  PUT /_run/<run>   body {"mode": "strict"|"record", "fail": [rules], "fixtures": [names],
-                          "adjudications": [answers]}                                       -> begins a run
+  PUT /_run/<run>   body {"mode": "strict"|"record"|"script", "fail": [rules], "fixtures": [names],
+                          "adjudications": [answers], "replies": [{"contains", "text"}],
+                          "default": text|null}                                             -> begins a run
   DELETE /_run/<run>                                                                         -> ends it, summary
   GET /_run                                                                                  -> state
 Command line: `chat_stub.py serve` runs the server; `chat_stub.py ctl <begin|end|state> ...` talks to it.
@@ -61,6 +75,10 @@ TRANSCRIPTS = Path(os.environ.get("CHAT_STUB_TRANSCRIPTS", "/transcripts"))
 ERROR_TEXT = "**ERROR**: chat stub injected failure"
 ADJUDICATION_DECISIONS = ("merge", "split", "abstain")
 MAX_BODY = 64 * 1024 * 1024
+STREAM_PIECES = 8
+# Go reads a stream with bufio.Scanner capped at 1 MiB per line (ParseSSEStream, base_model.go): a longer
+# `data:` line fails the stream. A quarter of the cap for the escaped content leaves room for the envelope.
+STREAM_PIECE_BYTES = 256 * 1024
 
 
 def canonical_body(body):
@@ -70,15 +88,94 @@ def canonical_body(body):
 
 def request_hash(body):
     """sha256 over the canonical body (finding 25): model, messages and every sampling field are in it."""
-    return hashlib.sha256(canonical_body(body).encode("utf-8", "surrogatepass")).hexdigest()
+    return canonical_hash(canonical_body(body))
+
+
+def canonical_hash(canonical):
+    return hashlib.sha256(canonical.encode("utf-8", "surrogatepass")).hexdigest()
 
 
 def user_text(body):
     """The text of the last user message: the string, or the text parts of a multimodal content list."""
-    content = next((m.get("content", "") for m in reversed(body.get("messages", [])) if m.get("role") == "user"), "")
+    return content_text(next((m.get("content") for m in reversed(messages_of(body)) if m.get("role") == "user"), ""))
+
+
+def messages_of(body):
+    """The request's message objects; a non-dict entry is skipped."""
+    messages = body.get("messages")
+    return [m for m in messages if isinstance(m, dict)] if isinstance(messages, list) else []
+
+
+def content_text(content):
+    """A message content's text: the string, or the text parts of a multimodal content list joined with newlines."""
     if isinstance(content, list):
         return "\n".join(str(part.get("text", "")) for part in content if isinstance(part, dict) and part.get("type") == "text")
     return content if isinstance(content, str) else ""
+
+
+def message_text(body):
+    """Every message's string content and the text parts of list contents, joined with newlines, in message order."""
+    texts = []
+    for message in messages_of(body):
+        content = message.get("content")
+        if isinstance(content, str):
+            texts.append(content)
+        elif isinstance(content, list):
+            texts.extend(part["text"] for part in content
+                         if isinstance(part, dict) and part.get("type") == "text" and isinstance(part.get("text"), str))
+    return "\n".join(texts)
+
+
+def valid_replies(replies, default):
+    """The run spec's scripted replies: a list of {"contains": non-empty text, "text": text}; default text or null."""
+    return isinstance(replies, list) and all(
+        isinstance(r, dict) and isinstance(r.get("contains"), str) and r["contains"] and isinstance(r.get("text"), str)
+        for r in replies) and (default is None or isinstance(default, str))
+
+
+def escaped_size(char):
+    """An upper bound of the bytes json.dumps (ensure_ascii) spends on one character."""
+    if " " <= char <= "~":
+        return 2 if char in '"\\' else 1
+    return 12 if ord(char) > 0xFFFF else 6
+
+
+def cut_by_size(piece):
+    """The piece cut so that no part's escaped content exceeds STREAM_PIECE_BYTES; the parts concatenate to it."""
+    if len(piece) * 12 <= STREAM_PIECE_BYTES:
+        return [piece]
+    parts, start, size = [], 0, 0
+    for at, char in enumerate(piece):
+        cost = escaped_size(char)
+        if size + cost > STREAM_PIECE_BYTES:
+            parts.append(piece[start:at])
+            start, size = at, 0
+        size += cost
+    return parts + [piece[start:]]
+
+
+def stream_pieces(text):
+    """The text in about STREAM_PIECES pieces cut at whitespace boundaries, and further by escaped size; the
+    pieces concatenate to the text."""
+    tokens = re.findall(r"\s+|\S+", text)
+    size = -(-len(tokens) // STREAM_PIECES)
+    return [part for at in range(0, len(tokens), size) for part in cut_by_size("".join(tokens[at:at + size]))] if tokens else []
+
+
+# Raw characters a body line may carry inside JSON strings that are not valid UTF-8 (lone surrogates) or that
+# str.splitlines() breaks on (U+0085, U+2028, U+2029); json.dumps always escapes the other line breaks.
+LINE_UNSAFE = re.compile("[\ud800-\udfff\x85\u2028\u2029]")
+
+
+def line_safe(canonical):
+    """The canonical body with LINE_UNSAFE characters as \\uXXXX escapes: the same JSON value, one UTF-8 line."""
+    return LINE_UNSAFE.sub(lambda m: "\\u%04x" % ord(m.group()), canonical)
+
+
+def valid_fail(rules):
+    """The run spec's failure rules: a list of objects whose `reply`, if any, is null, a non-bool int or "default"."""
+    return isinstance(rules, list) and all(
+        isinstance(r, dict) and (r.get("reply") is None or r["reply"] == "default" or type(r["reply"]) is int) for r in rules)
 
 
 def adjudication_members(body):
@@ -106,7 +203,7 @@ def kind_of(body):
     "batch" (the TOC-from-text prompt)."""
     if adjudication_members(body) is not None:
         return "adjudication"
-    system = next((m.get("content", "") for m in body.get("messages", []) if m.get("role") == "system"), "")
+    system = content_text(next((m.get("content") for m in messages_of(body) if m.get("role") == "system"), ""))
     return "levels" if system.startswith("You are given a JSON array of TOC") else "batch"
 
 
@@ -186,9 +283,10 @@ def load_shape():
 
 
 class Run:
-    def __init__(self, label, mode, fail, names, adjudications=()):
+    def __init__(self, label, mode, fail, names, adjudications=(), replies=(), default=None):
         self.label, self.mode, self.fail, self.names = label, mode, fail, names
         self.adjudications = list(adjudications)
+        self.replies, self.default = list(replies), default
         self.fixtures = load_fixtures(names) if mode == "strict" else {}
         self.seq = 0
         self.records = []
@@ -196,12 +294,28 @@ class Run:
         self.started = time.time()
         TRANSCRIPTS.mkdir(parents=True, exist_ok=True)
         self.log = open(TRANSCRIPTS / (label + ".jsonl"), "w", encoding="utf-8")
+        self.bodies_name = label + ".bodies.jsonl"
+        self.bodies = open(TRANSCRIPTS / self.bodies_name, "w", encoding="utf-8")
 
-    def action_for(self, kind, first_chunk, members=None):
+    def action_for(self, kind, first_chunk, members=None, reply=None):
         for rule in self.fail:
-            if rule.get("kind") == kind and rule.get("first_chunk") in (None, first_chunk) and rule.get("member_ids") in (None, members):
+            if (rule.get("kind") == kind and rule.get("first_chunk") in (None, first_chunk) and rule.get("member_ids") in (None, members)
+                    and (rule.get("reply") is None or (type(rule["reply"]) is type(reply) and rule["reply"] == reply))):
                 return rule["action"]
         return None
+
+    def script_entry(self, body):
+        """(reply, entry) of a script request: the first reply whose `contains` is in the message text (its index),
+        else the default ("default"), else (None, None) (a miss)."""
+        text = message_text(body)
+        index = next((i for i, r in enumerate(self.replies) if r["contains"] in text), None)
+        if index is not None:
+            answer, reply = self.replies[index]["text"], index
+        elif self.default is not None:
+            answer, reply = self.default, "default"
+        else:
+            return None, None
+        return reply, {"kind": kind_of(body), "first_chunk": None, "answer": answer}
 
     def adjudication_entry(self, members):
         """The fixture-shaped entry answering an adjudication request: the answer naming these member ids, else
@@ -215,12 +329,14 @@ class Run:
                 "answer": json.dumps({"decision": answer["decision"], "member_ids": members})}
 
     def decide(self, body, shape):
-        """(record, status, text): the stub's reaction to one request."""
-        key = request_hash(body)
+        """(record, status, text, canonical body): the stub's reaction to one request."""
+        canonical = canonical_body(body)
+        key = canonical_hash(canonical)
         with LOCK:
             self.seq += 1
             seq = self.seq
         members = adjudication_members(body)
+        reply = None
         if members is not None:
             # Matched before the hash lookup: the body carries the crops, the locator names the candidate.
             entry = self.adjudication_entry(members)
@@ -232,6 +348,9 @@ class Run:
             with LOCK:
                 self.harvest[key] = {"kind": kind, "first_chunk": first, "answer": text, "body": body}
             entry, hit = {"kind": kind, "first_chunk": first, "answer": text}, True
+        elif self.mode == "script":
+            reply, entry = self.script_entry(body)
+            hit = entry is not None
         else:
             entry = self.fixtures.get(key)
             hit = entry is not None
@@ -239,29 +358,34 @@ class Run:
                   "kind": entry["kind"] if hit else kind_of(body), "first_chunk": entry.get("first_chunk") if hit else None, "action": None}
         if members is not None:
             record["member_ids"] = members
+        if self.mode == "script":
+            record["reply"] = reply
         if not hit:
             record["status"] = 500
-            return record, 500, None
-        action = self.action_for(record["kind"], record["first_chunk"], members)
+            return record, 500, None, canonical
+        action = self.action_for(record["kind"], record["first_chunk"], members, reply)
         record["action"] = action
         if action == "http500":
             record["status"] = 500
-            return record, 500, None
+            return record, 500, None, canonical
         record["status"] = 200
-        return record, 200, ERROR_TEXT if action == "error_text" else entry["answer"]
+        return record, 200, ERROR_TEXT if action == "error_text" else entry["answer"], canonical
 
-    def write(self, record):
+    def write(self, record, canonical):
+        """The transcript line and the body line, built around the canonical body string (no second serialisation)."""
         with LOCK:
             self.records.append(record)
             self.log.write(json.dumps(record, sort_keys=True) + "\n")
             self.log.flush()
+            self.bodies.write('{"seq": %d, "body": %s}\n' % (record["seq"], line_safe(canonical)))
+            self.bodies.flush()
 
     def summary(self):
         hashes = sorted(r["hash"] for r in self.records)
         counts = {}
         for r in self.records:
             counts[r["status"]] = counts.get(r["status"], 0) + 1
-        return {"run": self.label, "mode": self.mode, "fail": self.fail, "fixtures": self.names, "requests": len(self.records),
+        return {"run": self.label, "mode": self.mode, "fail": self.fail, "fixtures": self.names, "bodies": self.bodies_name, "requests": len(self.records),
                 "hits": sum(1 for r in self.records if r["hit"]), "misses": sum(1 for r in self.records if not r["hit"]),
                 "statuses": {str(k): v for k, v in sorted(counts.items())},
                 "kinds": {k: sum(1 for r in self.records if r["kind"] == k) for k in sorted({r["kind"] for r in self.records})},
@@ -286,6 +410,23 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
+
+    def stream(self, record, body, text):
+        """The 200 reply as an event stream: role, content pieces, finish_reason, usage if asked, [DONE]."""
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Connection", "close")
+        self.end_headers()
+        self.close_connection = True
+        envelope = {"id": "stub-" + record["hash"][:12], "object": "chat.completion.chunk", "created": 0, "model": body.get("model", "")}
+        deltas = [({"role": "assistant"}, None)] + [({"content": piece}, None) for piece in stream_pieces(text)] + [({}, "stop")]
+        chunks: list[dict] = [dict(envelope, choices=[{"index": 0, "delta": delta, "finish_reason": finish}]) for delta, finish in deltas]
+        options = body.get("stream_options")
+        if isinstance(options, dict) and options.get("include_usage") is True:
+            chunks.append(dict(envelope, choices=[], usage={"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}))
+        for chunk in chunks:
+            self.wfile.write(b"data: " + json.dumps(chunk).encode() + b"\n\n")
+        self.wfile.write(b"data: [DONE]\n\n")
 
     def read_body(self):
         length = int(self.headers.get("Content-Length", 0))
@@ -312,11 +453,15 @@ class Handler(BaseHTTPRequestHandler):
                 unscoped.write(json.dumps({"t": time.time(), "hash": request_hash(body)}) + "\n")
             self.reply(500, {"error": "no active run: request refused"})
             return
-        record, status, text = run.decide(body, STATE["shape"])
+        record, status, text, canonical = run.decide(body, STATE["shape"])
         record["bytes"] = len(raw)
-        run.write(record)
+        record["stream"] = status == 200 and body.get("stream") is True
+        run.write(record, canonical)
         if status != 200:
             self.reply(status, {"error": {"message": "chat stub: " + ("fixture miss" if not record["hit"] else "injected failure"), "type": "stub"}})
+            return
+        if record["stream"]:
+            self.stream(record, body, text)
             return
         self.reply(200, {"id": "stub-" + record["hash"][:12], "object": "chat.completion", "created": 0, "model": body.get("model", ""),
                          "choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": text}}],
@@ -332,14 +477,21 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(409, {"error": "run %s is active" % STATE["run"].label})
             return
         mode = spec.get("mode", "strict")
-        if mode not in ("strict", "record"):
+        if mode not in ("strict", "record", "script"):
             self.reply(400, {"error": "mode"})
             return
         adjudications = spec.get("adjudications", [])
         if not valid_adjudications(adjudications):
             self.reply(400, {"error": "adjudications"})
             return
-        STATE["run"] = Run(label, mode, spec.get("fail", []), spec.get("fixtures") or None, adjudications)
+        replies, default = spec.get("replies", []), spec.get("default")
+        if not valid_replies(replies, default):
+            self.reply(400, {"error": "replies"})
+            return
+        if not valid_fail(spec.get("fail", [])):
+            self.reply(400, {"error": "fail"})
+            return
+        STATE["run"] = Run(label, mode, spec.get("fail", []), spec.get("fixtures") or None, adjudications, replies, default)
         self.reply(200, {"run": label, "mode": mode, "fixtures": len(STATE["run"].fixtures)})
 
     def do_DELETE(self):
@@ -349,6 +501,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         STATE["run"] = None
         run.log.close()
+        run.bodies.close()
         summary = run.summary()
         (TRANSCRIPTS / (run.label + ".summary.json")).write_text(json.dumps(summary, indent=1, sort_keys=True))
         if run.harvest:
