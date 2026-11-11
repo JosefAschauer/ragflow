@@ -1,0 +1,21 @@
+{
+ "name": "wp3acc-search-varnholm",
+ "search_config": {
+  "kb_ids": [
+   "415b04a62bad11f1b4cf95d41b044d0b"
+  ],
+  "chat_id": "lab-chat-stub@chat-stub@OpenAI-API-Compatible",
+  "similarity_threshold": 0.2,
+  "vector_similarity_weight": 0.3,
+  "top_k": 1024,
+  "rerank_id": "",
+  "use_kg": false,
+  "keyword": false,
+  "summary": true,
+  "related_search": false,
+  "query_mindmap": false,
+  "cross_languages": [],
+  "doc_ids": [],
+  "meta_data_filter": {}
+ }
+}

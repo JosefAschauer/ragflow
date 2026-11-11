@@ -1,0 +1,1 @@
+2026-11-11 03:44:13.988+00:00	info	api_server_9380	HTTP request	{"pid": 1, "status": 200, "method": "POST", "path": "/api/v1/agentbots/df6e58ba30b447a7b864d8ef9241a098/completions", "latency": 2.559100235, "client_ip": "127.0.0.1", "size": 13728, "has_query": false, "query_len": 0}

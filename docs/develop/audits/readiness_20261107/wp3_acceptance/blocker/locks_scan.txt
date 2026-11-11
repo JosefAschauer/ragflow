@@ -1,0 +1,29 @@
+2026-11-11T03:39:34Z
+== scan *forkindex*
+forkindex_ragflow_18ae692a25c011f0b40b0242ac140007
+forkindex_ragflow_18ae692a25c011f0b40b0242ac140007#1
+forkindex_ragflow_18ae692a25c011f0b40b0242ac140007#2
+forkindex_ragflow_18ae692a25c011f0b40b0242ac140007#3
+forkindex_ragflow_18ae692a25c011f0b40b0242ac140007#4
+forkindex_ragflow_18ae692a25c011f0b40b0242ac140007#5
+forkindex_ragflow_18ae692a25c011f0b40b0242ac140007#6
+forkindex_ragflow_18ae692a25c011f0b40b0242ac140007#7
+forkindex_ragflow_18ae692a25c011f0b40b0242ac140007#intent
+== scan *vision*lease*
+== scan *fork_large_source*
+== scan *fork_run*
+2026-11-11T03:39:40Z
+forkindex_ragflow_18ae692a25c011f0b40b0242ac140007 type=string val=d4dd4e40-ca05-4a9c-9b6b-88e8ea891b74 ttl=273778
+forkindex_ragflow_18ae692a25c011f0b40b0242ac140007#1 type=string val=df900d80-a457-4dd4-8527-7ab621e58acd ttl=273184
+forkindex_ragflow_18ae692a25c011f0b40b0242ac140007#2 type=string val=11d77381-4efc-4447-ae93-0c38b3c32651 ttl=273015
+forkindex_ragflow_18ae692a25c011f0b40b0242ac140007#3 type=string val=905c0818-93f3-4a73-84d0-63d85b46376d ttl=272918
+forkindex_ragflow_18ae692a25c011f0b40b0242ac140007#4 type=string val=86961024-d0f6-403e-9ccd-e2b2076b883b ttl=272823
+forkindex_ragflow_18ae692a25c011f0b40b0242ac140007#5 type=string val=544e136b-504e-463c-b81e-3385d291310a ttl=272730
+forkindex_ragflow_18ae692a25c011f0b40b0242ac140007#6 type=string val=5812ad88-4b76-4b7a-a94c-5736881917c2 ttl=272635
+forkindex_ragflow_18ae692a25c011f0b40b0242ac140007#7 type=string val=4f8c9e50-397c-4755-b2a6-d4a1bef22c4c ttl=272542
+forkindex_ragflow_18ae692a25c011f0b40b0242ac140007#intent type=string val=a528ce82-180d-4b0d-8e81-8e4d314b41ef ttl=276749
+after stop+cleanup 2026-11-11T03:46:16Z
+forkindex_ragflow_18ae692a25c011f0b40b0242ac140007 val=d4dd4e40-ca05-4a9c-9b6b-88e8ea891b74 ttl=298185
+forkindex_ragflow_18ae692a25c011f0b40b0242ac140007#1 val=df900d80-a457-4dd4-8527-7ab621e58acd ttl=298113
+forkindex_ragflow_18ae692a25c011f0b40b0242ac140007#7 val=4f8c9e50-397c-4755-b2a6-d4a1bef22c4c ttl=298048
+forkindex_ragflow_18ae692a25c011f0b40b0242ac140007#intent val= ttl=-2

@@ -1,0 +1,5 @@
+2026-11-11T03:40:41Z
+ingestor tcp to model-egress 172.23.0.3:18080 by state (01 ESTABLISHED, 06 TIME_WAIT)
+      1 01
+    248 06
+api:

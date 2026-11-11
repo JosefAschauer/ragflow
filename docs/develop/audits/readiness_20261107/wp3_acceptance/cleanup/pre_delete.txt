@@ -1,0 +1,2 @@
+pre-delete 2026-11-11T03:45:47Z: qdrant 172.20.0.2; text points {"result":{"count":0},"status":"ok","time":0.000251447}; vision collection http 404; minio xl.meta under 3c2ed4fd7a7d4f5d8b4a62e3785d5cf4/ 0
+active ingestion_task for doc: 0

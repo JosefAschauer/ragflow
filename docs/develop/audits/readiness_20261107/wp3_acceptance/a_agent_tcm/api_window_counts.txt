@@ -1,0 +1,12 @@
+window 2026-11-11T03:44:11.384897603Z .. 2026-11-11T03:44:16.991849859Z
+lines 1
+grep -ci 'fork query': 0
+grep -ci 'fork query worker call failed': 0
+grep -ci 'fork_retrieval': 0
+grep -ci 'fork_profile_mixed': 0
+grep -ci 'qdrant contract operation unsupported': 0
+grep -ci 'refus': 0
+grep -ci 'ERROR': 0
+grep -ci 'panic': 0
+grep -ci 'traceback': 0
+grep -ci 'byte drift': 0

@@ -1,0 +1,14 @@
+{
+ "code": 0,
+ "message": "success",
+ "data": {
+  "user_id": "18ae692a25c011f0b40b0242ac140007",
+  "tenant_id": "18ae692a25c011f0b40b0242ac140007",
+  "token": "<redacted, 51 chars>",
+  "beta": "<redacted, 32 chars>",
+  "create_time": 1794367435745,
+  "create_date": "2026-11-11T03:23:55Z",
+  "update_time": 1794367435745,
+  "update_date": "2026-11-11T03:23:55Z"
+ }
+}

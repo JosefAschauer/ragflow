@@ -1,0 +1,1 @@
+{"run": "wp3-a-search-034450", "mode": "strict", "fail": [], "fixtures": null, "requests": 1, "hits": 0, "misses": 1, "statuses": {"500": 1}, "kinds": {"batch": 1}, "distinct_hashes": 1, "multiset_sha256": "6cd30914194fc489915a9435915330f55c1a75f2c662c0c6d918f856d4cb425f", "seconds": 4.5}

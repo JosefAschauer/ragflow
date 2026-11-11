@@ -1,0 +1,30 @@
+{
+ "events": [
+  "workflow_started",
+  "node_started",
+  "node_finished",
+  "node_started",
+  "node_finished",
+  "node_started",
+  "message",
+  "node_finished",
+  "message_end",
+  "workflow_finished"
+ ],
+ "answer_chars": 311,
+ "reference_chunks": 4,
+ "reference_doc_aggs": [
+  {
+   "count": 4,
+   "doc_id": "a55fc4cc17aa1d8516403da5c488de54",
+   "doc_name": "Traditional Chinese Medicine. C - Yuan, Chun-Su_.pdf"
+  }
+ ],
+ "reference_document_names": [
+  "Traditional Chinese Medicine. C - Yuan, Chun-Su_.pdf"
+ ],
+ "reference_chunk_ids_in_retrieval": 4,
+ "reference_chunk_contents_in_answer": 4,
+ "error_marker_in_sse": 0,
+ "error_events": 0
+}

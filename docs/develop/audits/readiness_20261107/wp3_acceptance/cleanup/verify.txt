@@ -1,0 +1,21 @@
+2026-11-11T03:45:53Z
+rows document where kb_id='3c2ed4fd7a7d4f5d8b4a62e3785d5cf4': 0
+rows document where id='12458dd8014b4ff3a90407f9f0264549': 0
+rows knowledgebase where id='3c2ed4fd7a7d4f5d8b4a62e3785d5cf4': 0
+rows fork_dataset_profile where kb_id='3c2ed4fd7a7d4f5d8b4a62e3785d5cf4': 0
+rows fork_document_config where kb_id='3c2ed4fd7a7d4f5d8b4a62e3785d5cf4': 0
+rows fork_document_config where doc_id='12458dd8014b4ff3a90407f9f0264549': 0
+rows fork_object_inventory where kb_id='3c2ed4fd7a7d4f5d8b4a62e3785d5cf4': 0
+rows task where doc_id='12458dd8014b4ff3a90407f9f0264549': 0
+rows ingestion_task where document_id='12458dd8014b4ff3a90407f9f0264549': 0
+rows file2document where document_id='12458dd8014b4ff3a90407f9f0264549': 0
+rows user_canvas where id='df6e58ba30b447a7b864d8ef9241a098': 0
+rows user_canvas_version where user_canvas_id='df6e58ba30b447a7b864d8ef9241a098': 0
+rows api_4_conversation where dialog_id='df6e58ba30b447a7b864d8ef9241a098': 1
+rows search where id='8cf119eed0dd4bbca6f9f31ef13887c9': 0
+rows api_token where beta like 'fe5901%': 0
+rows api_token where tenant_id='18ae692a25c011f0b40b0242ac140007': 2
+text points: {"result":{"count":0},"status":"ok","time":0.000086214}
+vision collection http: 404
+minio xl.meta objects under 3c2ed4fd7a7d4f5d8b4a62e3785d5cf4/: 0
+minio prefix dir: ls: cannot access '/data/ragflow-go/3c2ed4fd7a7d4f5d8b4a62e3785d5cf4': No such file or directory
