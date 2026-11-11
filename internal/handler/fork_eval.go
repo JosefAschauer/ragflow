@@ -3,7 +3,6 @@ package handler
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"math/big"
 	"net/http"
@@ -83,26 +82,9 @@ type ForkEvalHandler struct {
 
 // ---------------------------------------------------------------- envelopes
 
+// evalAnswer writes an envelope as the fork's jsonify does (route.Jsonify).
 func evalAnswer(c *gin.Context, body *pyvalue.Dict) {
-	c.Data(http.StatusOK, "application/json", escapeSurrogates(pyvalue.JSONDumps(body)))
-}
-
-// escapeSurrogates writes each lone surrogate JSONDumps kept in its 3-byte
-// form (a value decoded with SurrogatePass) as the \uXXXX escape the fork's
-// ensure_ascii jsonify writes, so the body stays UTF-8. Such bytes occur only
-// inside JSON strings.
-func escapeSurrogates(text string) []byte {
-	out := make([]byte, 0, len(text))
-	for i := 0; i < len(text); i++ {
-		if i+2 < len(text) && text[i] == 0xed && text[i+1] >= 0xa0 && text[i+1] <= 0xbf && text[i+2]&0xc0 == 0x80 {
-			r := 0xd000 | rune(text[i+1]&0x3f)<<6 | rune(text[i+2]&0x3f)
-			out = append(out, fmt.Sprintf(`\u%04x`, r)...)
-			i += 2
-			continue
-		}
-		out = append(out, text[i])
-	}
-	return out
+	c.Data(http.StatusOK, "application/json", route.Jsonify(body))
 }
 
 func evalSuccess(c *gin.Context, data any) {

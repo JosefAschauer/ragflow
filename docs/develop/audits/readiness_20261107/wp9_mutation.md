@@ -574,3 +574,29 @@ leftover entry is unobservable; equivalent). S3's 401 branch is unreachable here
 `code == 401`) and is not ported.
 
 Phase B r1 totals: 23 mutants, 23 killed.
+
+## One envelope encoder (fix commit "fix(WP9): one envelope encoder")
+
+The WP9 envelopes are written by phase A's encoder (`route.Jsonify`, the fork's jsonify: sorted keys, compact
+separators, ensure_ascii, trailing newline); r1's `escapeSurrogates` is removed. `encodePyString` read a lone surrogate
+held in its 3-byte form (a value decoded with `SurrogatePass`) as three U+FFFD; it now escapes it as `\udXXX`, as
+Python does. The phase A route goldens are unchanged (`./internal/forkquery/...` green).
+
+Oracle: the vendored `api_utils.get_json_result(data=…)`, `get_data_error_result(message=…)` and
+`get_json_result(code=100, message=…)` under a Quart app context in the lab image (CPython 3.13.11, inert config via
+`canonical_bootstrap.write_inert_config`), printing the response bytes; the data holds unsorted keys with an
+upper-case and a non-ASCII key, a lone surrogate, an astral character, `<&>/`, `1.0`, `-0.0`, NaN, a 2^70 int.
+
+| Shape | Path | Pin |
+|---|---|---|
+| success with that data; 102 error with a lone surrogate in the message; 100 exception with `data: null` | `evalAnswer` = `route.Jsonify` | `TestEnvelopesAreTheForksJsonify` (byte for byte) |
+
+| Mutant | Edit | Result |
+|---|---|---|
+| E-1 | `evalAnswer` back to `pyvalue.JSONDumps` | KILLED: `TestEnvelopesAreTheForksJsonify` |
+| E-2 | encoder's surrogate branch off | KILLED |
+| E-3 | dict keys in insertion order | KILLED |
+| E-4 | no trailing newline | KILLED |
+
+The handler tests' raw-body assertions were rewritten to the compact sorted form (S7's pin now reads
+`"message":"Unknown symbol_map '\ud800'. …"`). Totals: 4 mutants, 4 killed.

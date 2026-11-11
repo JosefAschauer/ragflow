@@ -350,7 +350,7 @@ func TestGetCoverageRuns(t *testing.T) {
 		t.Errorf("user_id leaked: %s", raw)
 	}
 	_, _, _, raw = env.call(t, "GET", "/datasets/kb-1/coverage?symbol_map=tcm", "user-1", "")
-	if !strings.Contains(raw, `"total": 1.0`) || !strings.Contains(raw, `"done": 0`) {
+	if !strings.Contains(raw, `"total":1.0`) || !strings.Contains(raw, `"done":0`) {
 		t.Errorf("named done run (result total kept a float, done defaulted): %s", raw)
 	}
 	if _, _, data, _ := env.call(t, "GET", "/datasets/kb-1/coverage?symbol_map=astro", "user-2", ""); data["status"] != "running" {
@@ -395,7 +395,7 @@ func TestGoldCasesRoundTrip(t *testing.T) {
 	env := newEvalEnv(t)
 	code, _, _, raw := env.call(t, "PUT", "/datasets/kb-1/gold_cases", "user-1",
 		`{"cases": [{"question": "Q", "gold_citations": [{"doc": "A", "page": 1.0}], "source": "x"}, {"id": "k"}]}`)
-	if code != 0 || !strings.Contains(raw, `"page": 1.0`) || !strings.Contains(raw, `"source": "managed"`) {
+	if code != 0 || !strings.Contains(raw, `"page":1.0`) || !strings.Contains(raw, `"source":"managed"`) {
 		t.Fatalf("PUT: %s", raw)
 	}
 	if code, msg, _, _ := env.call(t, "PUT", "/datasets/kb-1/gold_cases", "user-1", `{"cases": {}}`); code != 102 ||
@@ -403,7 +403,7 @@ func TestGoldCasesRoundTrip(t *testing.T) {
 		t.Errorf("cases not a list: %v %q", code, msg)
 	}
 	_, _, data, raw := env.call(t, "GET", "/datasets/kb-1/gold_cases", "user-1", "")
-	if data["managed"] == nil || data["gold_set"] == nil || !strings.Contains(raw, `"page": 1.0`) {
+	if data["managed"] == nil || data["gold_set"] == nil || !strings.Contains(raw, `"page":1.0`) {
 		t.Errorf("GET: %s", raw)
 	}
 }
@@ -413,7 +413,7 @@ func TestGoldCasesRoundTrip(t *testing.T) {
 func TestAbstainEval(t *testing.T) {
 	env := newEvalEnv(t)
 	if _, _, data, raw := env.call(t, "GET", "/datasets/kb-1/abstain_eval", "user-1", ""); data["ab_result"] != nil ||
-		!strings.Contains(raw, `"total": 0`) {
+		!strings.Contains(raw, `"total":0`) {
 		t.Errorf("empty: %s", raw)
 	}
 	dir := filepath.Join(env.root, "artifact_gold")
@@ -421,7 +421,7 @@ func TestAbstainEval(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(dir, "kb-1.json"), []byte(`{"records": [{"candidate_key": "a", "label": "merge"}, `+
 		`{"candidate_key": "b"}, {"candidate_key": "c", "label": "split"}]}`), 0o644)
 	if _, _, _, raw := env.call(t, "GET", "/datasets/kb-1/abstain_eval", "user-1", ""); !strings.Contains(raw,
-		`"summary": {"total": 3, "merge": 1, "split": 1, "unsure": 0, "unlabelled": 1, "invalid": 0}`) {
+		`"summary":{"invalid":0,"merge":1,"split":1,"total":3,"unlabelled":1,"unsure":0}`) {
 		t.Errorf("records: %s", raw)
 	}
 	_ = os.WriteFile(filepath.Join(dir, "kb-1.json"), []byte("{bad"), 0o644)
@@ -467,7 +467,7 @@ func TestCitationFeedbackRoute(t *testing.T) {
 	}
 	env.h.Feedback = fakeFeedback{code: 109, message: "No authorization."}
 	_, msg, _, raw := env.call(t, "POST", "/chats/c/sessions/s/messages/m/citation_feedback", "user-1", `{}`)
-	if msg != "No authorization." || !strings.Contains(raw, `"data": false`) || !strings.Contains(raw, `"code": 109`) {
+	if msg != "No authorization." || !strings.Contains(raw, `"data":false`) || !strings.Contains(raw, `"code":109`) {
 		t.Errorf("109: %s", raw)
 	}
 	// S2: a denied chat answers 109 before the body is read, malformed or not;
@@ -517,7 +517,7 @@ func TestEvalExceptionAnswers(t *testing.T) {
 		if !strings.Contains(raw, want) {
 			t.Errorf("%s: %s", id, raw)
 		}
-		hasData := strings.Contains(raw, `"data": null`)
+		hasData := strings.Contains(raw, `"data":null`)
 		if (code == 102) == hasData || (code != 100 && code != 102) {
 			t.Errorf("%s: code %v with data null %v: %s", id, code, hasData, raw)
 		}
@@ -529,7 +529,7 @@ func TestEvalExceptionAnswers(t *testing.T) {
 func TestStartCoverageLoneSurrogateMap(t *testing.T) {
 	env := newEvalEnv(t)
 	code, _, _, raw := env.call(t, "POST", "/datasets/kb-1/coverage", "user-1", `{"symbol_map": "\ud800"}`)
-	if code != 102 || !strings.Contains(raw, `"message": "Unknown symbol_map '\ud800'. Available: ['music', 'tcm']"`) ||
+	if code != 102 || !strings.Contains(raw, `"message":"Unknown symbol_map '\ud800'. Available: ['music', 'tcm']"`) ||
 		len(env.jobs.coverage) != 0 {
 		t.Errorf("%v %s %v", code, raw, env.jobs.coverage)
 	}
@@ -623,5 +623,38 @@ func TestStartCoverageProbeCache(t *testing.T) {
 	if len(sleeps) != 2 || sleeps[0] != time.Second || sleeps[1] != 2*time.Second || deadline < 29*time.Second ||
 		deadline > 30*time.Second || len(env.jobs.coverage) != 1 {
 		t.Errorf("busy retries %v within %v, jobs %v", sleeps, deadline, env.jobs.coverage)
+	}
+}
+
+// One encoder: a WP9 envelope is the fork's jsonify bytes (sorted keys, compact
+// separators, ensure_ascii, lone surrogates escaped, trailing newline). The
+// expected bytes were printed by the vendored api_utils.get_json_result /
+// get_data_error_result under a Quart app context in the lab image (CPython
+// 3.13.11, wp9_mutation.md "one envelope encoder").
+func TestEnvelopesAreTheForksJsonify(t *testing.T) {
+	data, err := pyvalue.JSONLoads(`{"summary": {"total": 3, "merge": 1, "\u00c4": 0.0}, "ab_result": null, `+
+		`"name": "\u00e9\ud800\ud83d\ude00<&>/", "x": 1.0, "big": 1180591620717411303424, `+
+		`"list": [true, null, 0.5, -0.0, NaN], "B": "z"}`, 16, pyvalue.SurrogatePass)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		write func(*gin.Context)
+		want  string
+	}{
+		{func(c *gin.Context) { evalSuccess(c, data) },
+			`{"code":0,"data":{"B":"z","ab_result":null,"big":1180591620717411303424,"list":[true,null,0.5,-0.0,NaN],` +
+				`"name":"\u00e9\ud800\ud83d\ude00<&>/","summary":{"merge":1,"total":3,"\u00c4":0.0},"x":1.0},"message":"success"}` + "\n"},
+		{func(c *gin.Context) { evalError(c, 102, "You don't own the dataset kb\xed\xa0\x80.") },
+			`{"code":102,"message":"You don't own the dataset kb\ud800."}` + "\n"},
+		{func(c *gin.Context) { evalJSONResult(c, 100, "RuntimeError('x')") },
+			`{"code":100,"data":null,"message":"RuntimeError('x')"}` + "\n"},
+	} {
+		w := httptest.NewRecorder()
+		ctx, _ := gin.CreateTestContext(w)
+		c.write(ctx)
+		if got := w.Body.String(); got != c.want {
+			t.Errorf("envelope\n got %q\nwant %q", got, c.want)
+		}
 	}
 }
