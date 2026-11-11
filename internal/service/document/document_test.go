@@ -86,6 +86,7 @@ func (r *recordingTaskPublisher) PublishTaskMessage(subject string, msg common.T
 }
 
 type fakeUploadStorage struct {
+	mu       sync.Mutex
 	objects  map[string][]byte
 	afterPut func()
 	getCalls int
@@ -99,13 +100,17 @@ func (f *fakeUploadStorage) Type() string                  { return "fake_upload
 func (f *fakeUploadStorage) Health(_ context.Context) bool { return true }
 func (f *fakeUploadStorage) key(bucket, fnm string) string { return bucket + "/" + fnm }
 func (f *fakeUploadStorage) Put(ctx context.Context, bucket, fnm string, binary []byte, tenantID ...string) error {
+	f.mu.Lock()
 	f.objects[f.key(bucket, fnm)] = append([]byte(nil), binary...)
+	f.mu.Unlock()
 	if f.afterPut != nil {
 		f.afterPut()
 	}
 	return nil
 }
 func (f *fakeUploadStorage) Get(ctx context.Context, bucket, fnm string, tenantID ...string) ([]byte, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.getCalls++
 	v, ok := f.objects[f.key(bucket, fnm)]
 	if !ok {
@@ -125,10 +130,14 @@ func (e *imageOwnershipEngine) Search(_ context.Context, req *types.SearchReques
 	return e.result, nil
 }
 func (f *fakeUploadStorage) Remove(ctx context.Context, bucket, fnm string, tenantID ...string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	delete(f.objects, f.key(bucket, fnm))
 	return nil
 }
 func (f *fakeUploadStorage) ObjExist(ctx context.Context, bucket, fnm string, tenantID ...string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	_, ok := f.objects[f.key(bucket, fnm)]
 	return ok
 }
@@ -148,6 +157,8 @@ func (f *fakeUploadStorage) BucketExistsWithError(ctx context.Context, bucket st
 	return true, nil
 }
 func (f *fakeUploadStorage) Copy(ctx context.Context, srcBucket, srcPath, destBucket, destPath string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	v, ok := f.objects[f.key(srcBucket, srcPath)]
 	if !ok {
 		return false
@@ -159,7 +170,9 @@ func (f *fakeUploadStorage) Move(ctx context.Context, srcBucket, srcPath, destBu
 	if !f.Copy(ctx, srcBucket, srcPath, destBucket, destPath) {
 		return false
 	}
+	f.mu.Lock()
 	delete(f.objects, f.key(srcBucket, srcPath))
+	f.mu.Unlock()
 	return true
 }
 func (f *fakeUploadStorage) Close() error { return nil }
