@@ -78,6 +78,18 @@ type RetrieveFrame struct {
 	Documents []string    `json:"documents"`
 	Models    FrameModels `json:"models"`
 	Params    FrameParams `json:"params"`
+	// Legs are the fork evaluation's symbol legs: only on the probe shell
+	// (PROBE.md), never on the interactive route.
+	Legs *FrameLegs `json:"legs,omitempty"`
+}
+
+// FrameLegs is a probe retrieve frame's legs (PROBE.md "retrieve"):
+// SymbolDomains nil (null) runs no symbol leg; a list expands the question and
+// passes the domains to the alias leg. RetrievalByChildren false skips
+// retrieval_by_children, as the fork's job retrievals do.
+type FrameLegs struct {
+	SymbolDomains       []string `json:"symbol_domains"`
+	RetrievalByChildren bool     `json:"retrieval_by_children"`
 }
 
 // FrameKB is one delegated dataset row: exactly the columns the core reads.

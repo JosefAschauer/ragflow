@@ -106,7 +106,7 @@ func (r *Runner) VisualGraphInput(ctx context.Context, kb *entity.Knowledgebase)
 	if profile == nil || profile.Profile != entity.ForkProfileV1 {
 		return VisualGraphInput{}, errors.New("fork profile: dataset has no fork profile")
 	}
-	_, kbParserConfig := planConfigs(profile, nil)
+	_, kbParserConfig := PlanConfigs(profile, nil)
 	needs := modelNeeds{}
 	if visioncanonical.VisualGraphNeedsVision(kbParserConfig) {
 		needs.vision = true

@@ -205,7 +205,7 @@ Scope facts (verified in this session):
 | M3 | Model construction side effects: `TenantLLMService.model_instance` under `DB.connection_context`; `TenantLangfuseService.filter_by_tenant` (DB) and, with keys, a live Langfuse `auth_check` (network) | `api/db/services/tenant_llm_service.py:708-735` | `install_model_construction` strips both (`canonical_index.py:525-529`), called by `install_adapters` (:575) |
 | M4 | What one call sends: system = `rag/prompts/artifact_group_adjudication.md` (vendored); one user message whose content is the locator `json.dumps({"member_ids", "reason"})`; `gen_conf {}`; `images=` one JPEG data URI per crop in record order (`_image_to_data_uri`: RGB convert, long-edge thumbnail, JPEG, PNG fallback) | AE:1079-1082; `vision_sidecar/vendor/api/db/services/vision_pipeline.py:5379-5404` | Same vendored code inside the sidecar |
 | M5 | Reply handling: `**ERROR**` prefix → `error`; JSON object or embedded object parsed; no decision → `error`; non-merge → `split`/`abstain`; merge needs a ≥ 2 subset of `member_ids`, else `abstain`; any exception → `error` | AE:1083-1093, 990-1023 | Vendored |
-| M6 | Scripted stand-in | n/a | The chat stub answers adjudication requests by `member_ids` before any hash lookup (`{"member_ids": [...], "decision": ...}` keyed, `{"decision": "split"}` unkeyed) and has `error_text`/`http500` failure rules per candidate (`vision_sidecar/harness/chat_stub.py:18-28`; `docker/compose.chat-stub.yml`). It can therefore stand in for `merge`, `split`, `abstain` (unkeyed `{"decision": "abstain"}`, by the parse rule AE:1012-1013), and `error`. `no_crop` and `lane_off` are decided before any call and need no response. The keys are the **sorted** member ids the A/B sends (A6) |
+| M6 | Scripted stand-in | n/a | The chat stub answers adjudication requests by `member_ids` before any hash lookup (`{"member_ids": [...], "decision": ...}` keyed, `{"decision": "split"}` unkeyed) and has `error_text`/`http500` failure rules per candidate (`vision_sidecar/harness/chat_stub.py:18-28`; `docker/compose.chat-stub.yml`). It can therefore stand in for `merge`, `split`, `abstain` (unkeyed `{"decision": "abstain"}`, by the parse rule AE:1012-1013), and `error`. `no_crop` and `lane_off` are decided before any call and need no response. The keys are the **crop-order** member ids the A/B sends since the S11 lab fix (`crop_member_ids`, WP9 U11 design §3.3; was: the sorted ids of A6) |
 | M7 | Call count: exactly `len(labelled_records)` calls, minus records ending before the call (< 2 members, crop count mismatch, unreadable crop) | AE:1262-1264, 1057-1060 | Under `bounded_adjudicator` the lab cap would bound it (A10) |
 | M8 | Usage accounting | None on this path (surprise 9) | None (slot has no `id`) |
 
@@ -322,6 +322,7 @@ decision vocabulary in `forkindex/enrichment.go` and `chunker/group.go`.
 - Whether `--language` has any effect on the adjudication call beyond the `LLMBundle(lang=)` constructor argument.
 - Parity of `vision_pipeline._image_to_data_uri` between the fork and the vendored copy. Only the vendored copy was
   read.
-- That the chat stub accepts a request whose `member_ids` are sorted rather than in reading order (M6). The stub
-  keys on the ids it receives, but no fixture was run.
+- That the chat stub answers a request keyed on the crop-order `member_ids` (M6, after the S11 lab fix). The stub
+  keys on the ids it receives; the lab-image test `test_s11_sends_the_crop_order_ids` (U11c, AB-5) runs a stub keyed on
+  the crop order, so U13 keys its fixture the same way.
 - The `fork_sidecar.enrichment_vlm_call_cap` value in the lab's `service_conf.go-lab.yaml`. It was not read.

@@ -103,6 +103,9 @@ services:
       # Operator symbol maps (D13): a read-only copy of production's /config/symbol_maps/*.json, named by
       # fork_sidecar.env RAGFLOW_SYMBOL_MAP_PATHS. The ingestor has no mount yet (ledger item).
       - {type: bind, source: /home/jo/rf/config_go/symbol_maps, target: /config/symbol_maps, read_only: true, bind: {create_host_path: false}}
+      # The fork's evaluation stores (WP9, wp9_design.md §3.4): one rw bind on the api and the ingestor, never under
+      # the logs/ tmpfs (lost on every recreate). Host directory owned 0:1000, mode 0750, in the lab backups.
+      - {type: bind, source: /home/jo/rf/ragflow-go-lab/eval-store, target: /ragflow-go/eval-store, read_only: false, bind: {create_host_path: false}}
   ingestor:
     <<: *app
     # At 512, two concurrent sidecar parses hit pids.max (pids.events "max 100" during a failed range): the fork's
@@ -119,6 +122,26 @@ services:
     devices: ["nvidia.com/gpu=all"]
     command: ["--ingestor", "-f", "/ragflow-go/lab-conf/service_conf.yaml"]
     networks: [lab, model-egress, chat-stub]
+    # The x-app volumes plus the evaluation store (the abstain command writes its records from here; a service's
+    # volumes replace the anchor's list, so the list is repeated).
+    volumes:
+      - {type: bind, source: /home/jo/rf/ragflow-go-lab/build/bin/ragflow_server, target: /ragflow-go/bin/ragflow_server, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: /home/jo/rf/config_go/service_conf.go-lab.yaml, target: /ragflow-go/lab-conf/service_conf.yaml, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: /home/jo/rf/ragflow_go/conf, target: /ragflow-go/conf, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: /home/jo/rf/ragflow_go/internal/rag/res/ner.json, target: /ragflow-go/internal/rag/res/ner.json, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: /home/jo/rf/ragflow_go/internal/rag/res/synonym.json, target: /ragflow-go/internal/rag/res/synonym.json, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: /home/jo/rf/ragflow_go/vision_sidecar, target: /sidecar, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: /home/jo/rf/ragflow_go/.runtime/vision/python, target: /lab-python, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: /home/jo/rf/ragflow_go/.runtime/vision/site-packages, target: /lab-python/lib/python3.13/site-packages, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: /home/jo/rf/ragflow_go/.runtime/vision/assets, target: /lab-assets, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: /home/jo/rf/ragflow_go/.runtime/vision/rag-res, target: /lab-assets/rag/res, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: /home/jo/rf/ragflow_go/.runtime/vision/nltk-data, target: /lab-assets/ragflow_deps/nltk_data, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: /home/jo/rf/ragflow_go/vision_sidecar/vendor/conf, target: /lab-assets/conf, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: /home/jo/rf/ragflow_go/vision_sidecar/vendor/rag/prompts, target: /lab-assets/rag/prompts, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: /home/jo/rf/ragflow_go/.runtime/vision/hf-cache, target: /lab-hf, read_only: true, bind: {create_host_path: false}}
+      # The fork's evaluation stores (WP9, wp9_design.md §3.4): one rw bind on the api and the ingestor, never under
+      # the logs/ tmpfs (lost on every recreate). Host directory owned 0:1000, mode 0750, in the lab backups.
+      - {type: bind, source: /home/jo/rf/ragflow-go-lab/eval-store, target: /ragflow-go/eval-store, read_only: false, bind: {create_host_path: false}}
   admin:
     <<: *app
     # Shares the API's network namespace: the API reaches the admin server on

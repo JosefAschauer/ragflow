@@ -93,6 +93,17 @@ func (Start) Protocol() string { return QueryProtocol }
 
 func (Start) Name() string { return "canonical-query" }
 
+// ProbeProtocol is the probe worker's wire version (vision_sidecar/PROBE.md).
+const ProbeProtocol = "fork-probe.v1"
+
+// ProbeStart is the probe worker's start frame: the query worker's frame,
+// another protocol and stderr name.
+type ProbeStart struct{ Start }
+
+func (ProbeStart) Protocol() string { return ProbeProtocol }
+
+func (ProbeStart) Name() string { return "canonical-probe" }
+
 // Config is trusted configuration. Env is the child's whole environment.
 type Config struct {
 	Executable string
@@ -160,7 +171,15 @@ type Pool struct {
 	// everReady is set once any slot has reached ready; until then a request
 	// waits at most StartupBudget for a worker.
 	everReady atomic.Bool
+	// generation counts the workers that reached ready (Generation).
+	generation atomic.Uint64
 }
+
+// Generation is how many workers have reached ready since the pool was
+// created: it changes exactly when a (re)started worker becomes ready, so a
+// caller can cache what a worker answers for its whole life (the probe pool's
+// symbol_maps, wp9_design.md §3.3a). 0 before any worker is ready.
+func (p *Pool) Generation() uint64 { return p.generation.Load() }
 
 // lease is one worker lent to one request; back returns it to its slot.
 type lease struct {
@@ -219,6 +238,7 @@ func (p *Pool) slot(index int) {
 			continue
 		}
 		backoff = p.cfg.RestartBackoff
+		w.generation = p.generation.Add(1)
 		p.everReady.Store(true)
 		fields := []zap.Field{zap.String("worker", p.name), zap.Int("slot", index), zap.Float64("import_seconds", w.ready.ImportSeconds),
 			zap.Int64("rss_bytes", w.ready.RSSBytes)}
@@ -272,7 +292,17 @@ func (p *Pool) track(w *process, on bool) {
 // the lab's (busy, deadline, not started, crash, protocol, memory), never a
 // fork answer.
 func (p *Pool) Call(ctx context.Context, request []byte) ([]byte, error) {
-	return p.run(ctx, request, func(w *process, requestID string) ([]byte, error) {
+	answer, _, err := p.CallGeneration(ctx, request)
+	return answer, err
+}
+
+// CallGeneration is Call that also answers the Generation the answering
+// worker reached ready as (0 when no worker answered): what a worker answers
+// for its whole life can be cached under it (wp9_design.md §3.3a).
+func (p *Pool) CallGeneration(ctx context.Context, request []byte) ([]byte, uint64, error) {
+	var generation uint64
+	answer, err := p.run(ctx, request, func(w *process, requestID string) ([]byte, error) {
+		generation = w.generation
 		answer, err := w.call(ctx, request, p.cfg.MaxRSSBytes, p.cfg.RSSInterval)
 		if err == nil {
 			// QUERY.md: the answer is this request's result frame; anything else (a
@@ -291,6 +321,10 @@ func (p *Pool) Call(ctx context.Context, request []byte) ([]byte, error) {
 		}
 		return answer, err
 	})
+	if err != nil {
+		return nil, 0, err
+	}
+	return answer, generation, nil
 }
 
 // Stream sends one request frame and relays the worker's frames until its

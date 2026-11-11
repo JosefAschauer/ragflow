@@ -582,3 +582,88 @@ func TestContractSelectsTheWorkerKind(t *testing.T) {
 		}
 	}
 }
+
+// U5 (wp9_design.md §3.3a): the worker generation counts the workers that
+// reached ready; a replaced worker raises it, a reused one does not.
+func TestGenerationCountsReadyWorkers(t *testing.T) {
+	pool, err := NewPool(testConfig(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pool.Generation() != 0 {
+		t.Fatalf("generation %d before start", pool.Generation())
+	}
+	pool.Start()
+	t.Cleanup(pool.Stop)
+	first := mustCall(t, pool, "echo")
+	gen := pool.Generation()
+	if gen != 1 {
+		t.Fatalf("generation %d after the first ready worker", gen)
+	}
+	if again := mustCall(t, pool, "echo"); again.Ranks.PID != first.Ranks.PID || pool.Generation() != gen {
+		t.Fatalf("a reused worker changed the generation: %d", pool.Generation())
+	}
+	if _, err := call(t, pool, "crash", 10*time.Second); !errors.Is(err, ErrCrashed) {
+		t.Fatalf("crash: %v", err)
+	}
+	if next := mustCall(t, pool, "echo"); next.Ranks.PID == first.Ranks.PID || pool.Generation() != gen+1 {
+		t.Fatalf("replaced worker: pid %d, generation %d", next.Ranks.PID, pool.Generation())
+	}
+	// CallGeneration names the generation of the worker that answered.
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	answer, answered, err := pool.CallGeneration(ctx, []byte(`{"type":"retrieve","request_id":"gen-1","params":{"question":"echo"}}`))
+	if err != nil || len(answer) == 0 || answered != gen+1 {
+		t.Fatalf("CallGeneration: generation %d, %v", answered, err)
+	}
+	if _, answered, err := pool.CallGeneration(ctx, []byte(`{"type":"retrieve","request_id":"gen-2","params":{"question":"crash"}}`)); err == nil || answered != 0 {
+		t.Fatalf("a failed call: generation %d, %v", answered, err)
+	}
+}
+
+// CallGeneration names the answering worker, not the pool's latest: in a
+// two-worker pool the two workers answer with their own generations.
+func TestCallGenerationNamesTheAnsweringWorker(t *testing.T) {
+	cfg := testConfig(t)
+	cfg.Workers = 2
+	pool := startPool(t, cfg)
+	// Both workers ready first: the pool's generation is then 2 whichever answers.
+	for i := 0; i < 500 && pool.Generation() < 2; i++ {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if pool.Generation() != 2 {
+		t.Fatalf("generation %d: the two workers did not start", pool.Generation())
+	}
+	byPID := map[int]uint64{}
+	for i := 0; i < 200 && len(byPID) < 2; i++ {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		id := fmt.Sprintf("cg-%d", requestSeq.Add(1))
+		answer, generation, err := pool.CallGeneration(ctx, []byte(`{"type":"retrieve","request_id":"`+id+`","params":{"question":"echo"}}`))
+		cancel()
+		if err != nil {
+			t.Fatal(err)
+		}
+		var a struct {
+			Ranks struct {
+				PID int `json:"pid"`
+			} `json:"ranks"`
+		}
+		if err := json.Unmarshal(answer, &a); err != nil {
+			t.Fatal(err)
+		}
+		if previous, seen := byPID[a.Ranks.PID]; seen && previous != generation {
+			t.Fatalf("worker %d answered as generation %d and %d", a.Ranks.PID, previous, generation)
+		}
+		byPID[a.Ranks.PID] = generation
+	}
+	if len(byPID) != 2 {
+		t.Fatalf("only %d workers answered", len(byPID))
+	}
+	gens := map[uint64]bool{}
+	for _, g := range byPID {
+		gens[g] = true
+	}
+	if !gens[1] || !gens[2] {
+		t.Fatalf("generations %v, want 1 and 2", byPID)
+	}
+}

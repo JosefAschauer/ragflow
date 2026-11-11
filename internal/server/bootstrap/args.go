@@ -21,7 +21,7 @@ package bootstrap
 // runners and the API server wiring can be moved into their own packages and
 // still receive the parsed arguments.
 type ServerArgs struct {
-	Mode          *string // admin | api | ingestor | syncer | deepdoc | migrate
+	Mode          *string // admin | api | ingestor | syncer | deepdoc | migrate | fork-abstain
 	HelpFlag      bool
 	VersionFlag   bool
 	LogLevel      *string
@@ -45,6 +45,15 @@ type ServerArgs struct {
 	// DeepdocInferenceCPUCores, when set, overrides the DeepDoc inference CPU-core
 	// budget from env/config. nil means "unspecified" (0 means "all cores").
 	DeepdocInferenceCPUCores *int
+
+	// ForkAbstain is --fork-abstain (export | ab), the standalone abstain
+	// commands (Mode "fork-abstain"); Dataset, DocID (export), Model and
+	// Language (ab) are their flags, nil when absent.
+	ForkAbstain *string
+	Dataset     *string
+	DocID       *string
+	Model       *string
+	Language    *string
 }
 
 // SelectedLogLevel resolves the effective log level: an explicit --log-level

@@ -592,6 +592,50 @@ handover `handover_r73_d16_deploy.md`, evidence `d16_deploy/`). Operator approva
 - Rollback: DB restore, old binary and old `conf/` together; an rc3 binary does not know marker `v1.0.0.1`.
 - Re-admission of the 41 STOPPED P5 documents belongs to the P5 session.
 
+**WP9 (fork evaluation, coverage, feedback, abstain export and A/B) implemented and reviewed 2026-11-11 on branch
+`lab/wp9-eval`; not merged into the main checkout, not deployed** (the lab runs WP3's binary `a9f3300f`). Design
+`audits/readiness_20261107/wp9_design.md` v2.1 (`5005288ff`, `48d991f05`, `e82d6fa00`; sol r1 and r2 SHIP WITH FIXES,
+folded), enumeration `wp9_enumeration.md` v2 (`6fc2ec763`), abstain enumeration `wp9_u10_abstain_enumeration.md` v2
+(`70ba18d51`) and abstain design `wp9_u11_design.md` v2 (`6eb2b1c5f`; sol r1 SHIP WITH FIXES, folded). Rebase
+invariant L43; contracts `vision_sidecar/PROBE.md`, `vision_sidecar/ABSTAIN.md`.
+- Commits per unit:
+  - U1 eval store root, probe and abstain config, compose bind `9eddf83e7`; U2 `pyvalue.Equal` `0851fbdc3`;
+  - U3 probe worker `fork-probe.v1` `a4cdf9854`; U4 probe legs and frame client `198dc0e86`; U5 probe pool
+    `c67095e5c`;
+  - phase A review r1 `dec6c7177` (sol `review_wp9a_code_r1.md`, astra `review_wp9a_wire_astra.md`: SHIP WITH FIXES);
+  - U6 stores and feedback builders `8f609cc63`; U7 symbol scope `7f6a728e0`; U8 job runner `b8d04b5bf`; U9 routes
+    R2-R10 `87f26315f`;
+  - phase B review r1 `961dc9ac1` (astra and sol: SHIP WITH FIXES); one envelope encoder `168bc3b7a`;
+  - U10 abstain enumeration `93c52f106`, `70ba18d51`; U11 design `01f6653d1`, `6eb2b1c5f` (merged in `3fbc21af4`);
+  - U11a `JSONDumpsIndent` `eb33ea48e`; U11b export merge `02e29f9f2`; U11e store writes and lock `97b43e84d`;
+    U11a/b/e review r1 `66cbbb5b8` (sol: SHIP WITH FIXES);
+  - U11c sidecar `fork-abstain.v1` `1bd56996f`, lab mutants `8fee56a17`; U11d wire and `Abstain` gateway attempt
+    `035a20bd1`; U11c/d review r1 `1aa9e623c` (astra: SHIP WITH FIXES; sol: SHIP);
+  - U11f `--fork-abstain=export|ab` `3130eda12`; U11g register `8b9207efa`; U11f/g review r1 `99b4754d4` (sol: SHIP
+    WITH FIXES; six findings fixed);
+  - U12 L43, docs, register sweep: this entry's commit.
+- Every review finding was verified against the code before it was folded.
+- Mutation record `wp9_mutation.md`: 363 mutants over 21 sections; 361 killed, D-18 survived as equivalent on lab
+  data, D-20 equivalent (does not compile); D-14 not run (equivalent by construction).
+- Tests: the unit tier at `8b9207efa` passed (166 packages ok, 0 FAIL). After r1: `go-lab-test.sh -count=1` over
+  `cmd`, `server/bootstrap`, `dao`, `forkrun`, `forkindex`, `visioncanonical`, `forkeval/...`, `common` all ok, and
+  `-run '^$' ./...` compiles 166 packages.
+- Help check: the worktree binary built at `8b9207efa` (`ragflow-go-lab/build-budget/bin`) prints the usage for
+  `--fork-abstain=export --help` and `=ab --help` and exits 1, as the binary's other help paths. Not rebuilt after r1,
+  which changes only the parse-error line.
+- Open before U13 (acceptance, after deploy):
+  - Deploy: merge into the main checkout and build; create the eval store root and add the `fork_sidecar`
+    `eval_store`, `probe` and `abstain` blocks to the live config (values in `wp9_lab_config.yaml`); recreate api
+    and ingestor for the compose bind (`docker/compose.go-app.yml`). WP9 changes no schema and no
+    `vision_sidecar/manifest.json`. The merge changes live-mounted `vision_sidecar/` files: no ingestion task may be
+    RUNNING at the merge.
+  - Harness prerequisite (carried from WP3, `wp3_acceptance.md` A-search): WP3's A-search cell and U13's A/B cell
+    both need a chat stub that streams and records request bodies. `vision_sidecar/harness/chat_stub.py` answers only
+    its fixture bodies (strict mode) and never streams (one `chat.completion` JSON for `stream: true`); its
+    transcripts keep no body. One harness change serves both cells.
+  - Gaps binding on U13: design §9 G1-G9, abstain design §7 G-a..G-h.
+- Register (G3): RC-a and RC-b carry "Lab fix: WP9" with commits and pins; S5(a) and S11 carry theirs since U11g.
+
 **Artifact enrichment acceptance A1 run 2026-11-02, all checks passed but one** (`audits/vision_critical_path_20261018/artifact_enrichment/
 acceptance/acceptance.md`, script and evidence beside it; throwaway datasets and token deleted). Docling, chunk size 0,
 explicit OCR language, 24-page TCM PDF excerpt + one TCM EPUB: rows, stamps, 34 groups with 108 members exactly as

@@ -712,7 +712,7 @@ func TestForkSeesTheLegacyParserIDOfABuiltinAlias(t *testing.T) {
 
 // TestPlanAndRangeTasksCarryTheSameConfigs pins P2b P9: the plan request and
 // every range's parse and index task embed the same document and dataset
-// parser configs (planConfigs is read once), so the plan's vision decision and
+// parser configs (PlanConfigs is read once), so the plan's vision decision and
 // the chunker's derived epub_vision_indexes key come from one input. The two
 // maps differ, so a swap or a second read is caught.
 func TestPlanAndRangeTasksCarryTheSameConfigs(t *testing.T) {

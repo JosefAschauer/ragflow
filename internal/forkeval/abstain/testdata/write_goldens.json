@@ -1,0 +1,45 @@
+{
+ "records": [
+  {
+   "dataset_id": "ds-1",
+   "records": "[{\"candidate_key\": \"k1\", \"canonical\": {\"doc_id\": \"d\", \"member_ids\": [\"a\", \"b\"]}, \"reason\": \"r\", \"crop_img_ids\": [\"ds-1-x\"], \"crop_member_ids\": [\"b\", \"a\"], \"ocr_preview\": \"M\\u00fcller \\u2014 \\u4e2d\\ud83d\\ude00 \\\"q\\\"\", \"label\": null, \"score\": NaN, \"page_num\": 1.0, \"big\": 100000000000000000000}, {\"candidate_key\": \"\"}, {\"no_key\": 1}, \"x\", {\"candidate_key\": \"k2\", \"label\": \"merge\", \"nested\": {}}]",
+   "file": "{\n  \"dataset_id\": \"ds-1\",\n  \"records\": [\n    {\n      \"candidate_key\": \"k1\",\n      \"canonical\": {\n        \"doc_id\": \"d\",\n        \"member_ids\": [\n          \"a\",\n          \"b\"\n        ]\n      },\n      \"reason\": \"r\",\n      \"crop_img_ids\": [\n        \"ds-1-x\"\n      ],\n      \"crop_member_ids\": [\n        \"b\",\n        \"a\"\n      ],\n      \"ocr_preview\": \"M\u00fcller \u2014 \u4e2d\ud83d\ude00 \\\"q\\\"\",\n      \"label\": null,\n      \"score\": NaN,\n      \"page_num\": 1.0,\n      \"big\": 100000000000000000000\n    },\n    {\n      \"candidate_key\": \"k2\",\n      \"label\": \"merge\",\n      \"nested\": {}\n    }\n  ]\n}",
+   "mode": "0o600"
+  },
+  {
+   "dataset_id": " ds-2 ",
+   "records": "[]",
+   "file": "{\n  \"dataset_id\": \" ds-2 \",\n  \"records\": []\n}",
+   "mode": "0o600"
+  }
+ ],
+ "ab": [
+  {
+   "dataset_id": "ds-1",
+   "model_id": " m ",
+   "decisions": "{\"k1\": \"merge\", \"k2\": \"lane_off\"}",
+   "ab_result": "{\"n\": 2, \"rate\": null, \"f1\": 0.5, \"x\": Infinity}",
+   "unix_micro": 1794313805000000,
+   "file": "{\n  \"dataset_id\": \"ds-1\",\n  \"model_id\": \" m \",\n  \"computed_at\": \"2026-11-10T12:30:05+00:00\",\n  \"decisions\": {\n    \"k1\": \"merge\",\n    \"k2\": \"lane_off\"\n  },\n  \"ab_result\": {\n    \"n\": 2,\n    \"rate\": null,\n    \"f1\": 0.5,\n    \"x\": Infinity\n  }\n}",
+   "mode": "0o600"
+  },
+  {
+   "dataset_id": "ds-1",
+   "model_id": "m",
+   "decisions": "{\"k3\": \"no_crop\", \"k1\": \"merge\", \"k2\": \"split\", \"k5\": \"abstain\", \"k4\": \"error\"}",
+   "ab_result": "{\"n\": 5, \"rate\": 0.2}",
+   "unix_micro": 1794313805000007,
+   "file": "{\n  \"dataset_id\": \"ds-1\",\n  \"model_id\": \"m\",\n  \"computed_at\": \"2026-11-10T12:30:05.000007+00:00\",\n  \"decisions\": {\n    \"k3\": \"no_crop\",\n    \"k1\": \"merge\",\n    \"k2\": \"split\",\n    \"k5\": \"abstain\",\n    \"k4\": \"error\"\n  },\n  \"ab_result\": {\n    \"n\": 5,\n    \"rate\": 0.2\n  }\n}",
+   "mode": "0o600"
+  },
+  {
+   "dataset_id": "ds-1",
+   "model_id": "\u6a21\u578b",
+   "decisions": "{}",
+   "ab_result": "{}",
+   "unix_micro": 1794313805123456,
+   "file": "{\n  \"dataset_id\": \"ds-1\",\n  \"model_id\": \"\u6a21\u578b\",\n  \"computed_at\": \"2026-11-10T12:30:05.123456+00:00\",\n  \"decisions\": {},\n  \"ab_result\": {}\n}",
+   "mode": "0o600"
+  }
+ ]
+}

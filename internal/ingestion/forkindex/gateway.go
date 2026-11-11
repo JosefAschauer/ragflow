@@ -141,6 +141,12 @@ type Attempt struct {
 	// (visualgraph.go): no document, canonical chunks, objects or vision writes;
 	// TaskID is the build row. The graph rows' upsert and delete run instead.
 	VisualGraph *VisualGraphAttempt `json:"visual_graph,omitempty"`
+
+	// Abstain makes this the dataset-scoped attempt of the abstain A/B
+	// (wp9_u11_design.md §3.5): no document, chunks, objects, chat model,
+	// enrichment, visual graph or vision; it admits GET /objects/get and GET
+	// /objects/exists of ObjectKeys and nothing else.
+	Abstain bool `json:"abstain,omitempty"`
 }
 
 // Gateway serves one attempt. It is safe for concurrent requests.
@@ -270,10 +276,14 @@ func New(attempt Attempt, qdrantURL string, client *http.Client, state StateStor
 	if err != nil || base.Scheme == "" || base.Host == "" {
 		return nil, errors.New("forkindex: invalid Qdrant URL")
 	}
-	// A visual-graph attempt is scoped to a dataset, never to a document.
+	// A visual-graph or abstain attempt is scoped to a dataset, never to a document.
 	if !ordinaryCollection(attempt.Collection) || attempt.KBID == "" || attempt.TaskID == "" ||
-		(attempt.DocID == "") != (attempt.VisualGraph != nil) {
+		(attempt.DocID == "") != (attempt.VisualGraph != nil || attempt.Abstain) {
 		return nil, errors.New("forkindex: invalid attempt scope")
+	}
+	if attempt.Abstain && (attempt.Enrichment != nil || attempt.VisualGraph != nil || len(attempt.Chunks) != 0 ||
+		len(attempt.Objects) != 0 || attempt.Chat != nil || attempt.VisionCollection != "" || attempt.VisionSettings != nil) {
+		return nil, errors.New("forkindex: an abstain attempt carries no enrichment, visual graph, chunks, objects, chat model or vision")
 	}
 	if len(StatePrefix)+len(attempt.Collection) > 128 {
 		return nil, errors.New("forkindex: collection name too long for migration state")
@@ -297,6 +307,11 @@ func New(attempt Attempt, qdrantURL string, client *http.Client, state StateStor
 		g.objects[object] = struct{}{}
 	}
 	for _, object := range attempt.ObjectKeys {
+		// An abstain attempt reads crops of its own dataset only (the request's
+		// bucket rule, held here too).
+		if attempt.Abstain && object[0] != attempt.KBID {
+			return nil, fmt.Errorf("forkindex: abstain object %s/%s is outside the dataset's bucket", object[0], object[1])
+		}
 		g.objectKeys[object] = struct{}{}
 	}
 	if attempt.Chat != nil {
@@ -394,6 +409,12 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// before any route or check runs: the one choke for every writer below.
 	if e := g.attempt.Enrichment; e != nil && e.DryRun && !dryRunRead(r.Method, r.URL.Path) {
 		g.refuse(w, http.StatusForbidden, "dry run admits reads only: "+r.Method+" "+r.URL.Path)
+		return
+	}
+	// An abstain attempt admits its two object reads and nothing else, before
+	// any route.
+	if g.attempt.Abstain && !(r.Method == http.MethodGet && (r.URL.Path == "/objects/get" || r.URL.Path == "/objects/exists")) {
+		g.refuse(w, http.StatusForbidden, "abstain attempt admits object reads only: "+r.Method+" "+r.URL.Path)
 		return
 	}
 	if g.attempt.VisualGraph != nil && !visualGraphPath(r.URL.Path) {

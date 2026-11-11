@@ -178,6 +178,32 @@ func buildDocumentListIngestionStatusExpression(db *gorm.DB) string {
 	END`
 }
 
+// DocumentIngestionStatus is one document's ingestion status as
+// ListByKBIDWithOptions computes it (the newest ingestion task's status, or
+// the legacy run column for a document without a task) and that task's
+// pipeline_log_id (nil without a task or a log id). The document row alone
+// decides existence, as a lookup by id does (no file join);
+// gorm.ErrRecordNotFound when there is no such row.
+func (dao *DocumentDAO) DocumentIngestionStatus(ctx context.Context, db *gorm.DB, docID string) (string, *string, error) {
+	var row struct {
+		IngestionStatus string  `gorm:"column:ingestion_status"`
+		PipelineLogID   *string `gorm:"column:pipeline_log_id"`
+	}
+	result := db.WithContext(ctx).Table("document").
+		Select(buildDocumentListIngestionStatusExpression(db)+" as ingestion_status, ingestion_task.pipeline_log_id as pipeline_log_id").
+		Joins(latestIngestionTaskJoin).
+		Where("document.id = ?", docID).
+		Limit(1).
+		Scan(&row)
+	if result.Error != nil {
+		return "", nil, result.Error
+	}
+	if result.RowsAffected == 0 {
+		return "", nil, gorm.ErrRecordNotFound
+	}
+	return row.IngestionStatus, row.PipelineLogID, nil
+}
+
 // documentCircuit projects opts onto the query circuit so every document query
 // agrees on what "this request can match nothing" means.
 func (opts DocumentListOptions) documentCircuit() transaction.DocumentQueryCircuit {

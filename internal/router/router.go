@@ -65,7 +65,15 @@ type Router struct {
 	// outside AuthMiddleware (the fork's route shell authenticates itself,
 	// Gate Q1); nil keeps upstream's SearchDatasets on POST.
 	forkRetrieval gin.HandlerFunc
+
+	// forkEval, when set, serves the fork's evaluation, coverage, gold-set and
+	// citation-feedback routes (WP9 R2-R10).
+	forkEval *handler.ForkEvalHandler
 }
+
+// SetForkEval installs the fork's evaluation routes (WP9). The handler
+// refuses by name what the configuration does not serve.
+func (r *Router) SetForkEval(h *handler.ForkEvalHandler) { r.forkEval = h }
 
 // SetForkRetrieval installs the fork's retrieval handler (API mode with
 // fork_sidecar.query.workers > 0).
@@ -328,6 +336,9 @@ func (r *Router) Setup(engine *gin.Engine) {
 				chats.PATCH("/:chat_id/sessions/:session_id", r.chatSessionHandler.UpdateSession)
 				chats.DELETE("/:chat_id/sessions/:session_id/messages/:msg_id", r.chatSessionHandler.DeleteSessionMessage)
 				chats.PUT("/:chat_id/sessions/:session_id/messages/:msg_id/feedback", r.chatSessionHandler.UpdateMessageFeedback)
+				if r.forkEval != nil {
+					chats.POST("/:chat_id/sessions/:session_id/messages/:msg_id/citation_feedback", r.forkEval.CitationFeedback)
+				}
 			}
 
 			chat := v1.Group("/chat", ToggleChat())
@@ -344,6 +355,9 @@ func (r *Router) Setup(engine *gin.Engine) {
 			}
 
 			v1.GET("/symbol_maps", r.datasetsHandler.ListSymbolMaps)
+			if r.forkEval != nil {
+				v1.POST("/eval/citation_feedback", r.forkEval.DirectCitationFeedback)
+			}
 
 			// Dataset routes
 			datasets := v1.Group("/datasets", ToggleDataset())
@@ -353,6 +367,15 @@ func (r *Router) Setup(engine *gin.Engine) {
 				datasets.GET("/:dataset_id", r.datasetsHandler.GetDataset)
 				datasets.PUT("/:dataset_id", r.datasetsHandler.UpdateDataset)
 				datasets.GET("/:dataset_id/graph", r.datasetsHandler.GetKnowledgeGraph)
+				if r.forkEval != nil {
+					datasets.POST("/:dataset_id/coverage", r.forkEval.StartCoverage)
+					datasets.GET("/:dataset_id/coverage", r.forkEval.GetCoverage)
+					datasets.GET("/:dataset_id/gold_cases", r.forkEval.ListGoldCases)
+					datasets.PUT("/:dataset_id/gold_cases", r.forkEval.PutGoldCases)
+					datasets.POST("/:dataset_id/evaluation", r.forkEval.StartEvaluation)
+					datasets.GET("/:dataset_id/evaluation", r.forkEval.GetEvaluation)
+					datasets.GET("/:dataset_id/abstain_eval", r.forkEval.GetAbstainEval)
+				}
 				datasets.POST("/:dataset_id/embedding/check", r.datasetsHandler.CheckEmbedding)
 				datasets.POST("/:dataset_id/documents/batch-update-status", r.documentHandler.BatchUpdateDocumentStatus)
 				datasets.POST("/:dataset_id/documents/apply-parser-config", r.documentHandler.ApplyDatasetParserConfig)

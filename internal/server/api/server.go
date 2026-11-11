@@ -57,6 +57,7 @@ import (
 	"ragflow/internal/dao"
 	"ragflow/internal/engine"
 	"ragflow/internal/engine/kvrocks"
+	"ragflow/internal/forkeval"
 	"ragflow/internal/ingestion/task"
 	_ "ragflow/internal/ingestion/wire"
 	"ragflow/internal/server"
@@ -202,6 +203,12 @@ func startServer(ctx context.Context, serverName string, arguments *bootstrap.Se
 
 	// The fork's model resolution for the fork-profile settings routes (F-SET-4a).
 	if err := wireForkModels(globalConfig, datasetsService); err != nil {
+		return err
+	}
+
+	// The fork's evaluation stores (WP9): a configured root that is missing,
+	// unwritable, a tmpfs, or has a path leaving it fails the start by name.
+	if err := forkeval.CheckStore(globalConfig.GetForkSidecarConfig().EvalStore); err != nil {
 		return err
 	}
 
@@ -398,6 +405,11 @@ func startServer(ctx context.Context, serverName string, arguments *bootstrap.Se
 		compilationTemplateGroupHandler,
 		datasetArtifactHandler)
 	r.SetForkRetrieval(forkRetrieval)
+	// The fork's evaluation, coverage, gold-set and feedback routes (WP9). The
+	// jobs stop before the probe pool (deferred after the retrieval's stop).
+	forkEval, stopForkEval := startForkEval(globalConfig.GetForkSidecarConfig(), forkGateway, chatSessionService)
+	defer stopForkEval()
+	r.SetForkEval(forkEval)
 
 	// Create Gin engine
 	ginEngine := gin.New()

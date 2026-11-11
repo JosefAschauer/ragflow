@@ -2254,7 +2254,9 @@ Plans `audits/go_query_seam_20261008/plan_before_purge_plan_v2.md`, `_v2_1.md`,
 - Anchors: `forkrun/admit.go` (`Admitters`, `AdmitDocuments`, `refuseCustomPipeline`, `PoolAdmitter`),
   `forkrun/runner.go` `Run`, `forkrun/purge.go` (`Guard.Holds`, `GuardDocumentsByID`), `visioncanonical/admit.go`,
   `canonical_admit.py`, `canonical_plan.py` shared checks (`check_doc`, `check_chunking`), `canonical.py`
-  `check_source_name` (admits `/` folder segments since L40), `canonical_bootstrap.py` `LONG_LIVED_MODES`, `document_reparse.go` `PrepareForkReparse`,
+  `check_source_name` (admits `/` folder segments since L40), `canonical_bootstrap.py` `LONG_LIVED_MODES`
+  (`QUERY_MODE`, `VALIDATE_MODE`, `ADMIT_MODE`, `ANSWER_MODE`, and `PROBE_MODE` since L43; the one-shot modes,
+  `fork-abstain.v1` among them, are not in it), `document_reparse.go` `PrepareForkReparse`,
   `document_parse.go` `clearParseResults`/`StartParseDocuments`, `document_dataset_update.go`
   `UpdateDatasetDocument`, `document_ingest.go` `Ingest`, `chunk.go` `Parse`, `sync_document.go` (`Upsert`,
   `updateSyncDocument`, `insertSyncDocument`, `commitSyncDocument`, `ensureSyncDocumentPostWrite`,
@@ -3012,3 +3014,62 @@ retrieval-entry guard bullet.
   as the keyword weight; keep the complement on rebase. Pins: `TestAgenticSearchModeWeights`,
   `TestAgenticSearchToolsOverAForkSet`.
 - Gaps binding on the next step: design §8 G1-G10.
+
+## L43 — Fork evaluation, coverage and feedback run on the probe pool and the eval store; the abstain export and A/B are `--fork-abstain` commands (WP9, 2026-11-11)
+
+Design `audits/readiness_20261107/wp9_design.md` v2.1 (enumeration `wp9_enumeration.md` v2), abstain design
+`wp9_u11_design.md` v2 (enumeration `wp9_u10_abstain_enumeration.md` v2); mutation record
+`audits/readiness_20261107/wp9_mutation.md`. Contracts `vision_sidecar/PROBE.md` (`fork-probe.v1`) and
+`vision_sidecar/ABSTAIN.md` (`fork-abstain.v1`).
+
+- Jobs retrieve only through the probe pool (`canonical_probe.py`, `fork-probe.v1`, `fork_sidecar.probe`) via
+  `route.Shell.RetrieveLegs`; the interactive query pool and `Shell.Serve` never carry `legs`, and query mode's code
+  paths are unchanged. The legs are the fork evaluation's: query expansion and `symbol_domains` iff domains resolved,
+  no `retrieval_by_children`. Probe mode is long-lived: `canonical_bootstrap.py` `PROBE_MODE` is in
+  `LONG_LIVED_MODES` and `SYMBOL_MAP_MODES`.
+- The fork's stores (citation feedback journal, gold sets, artifact gold S4/S5, persisted runs) live under
+  `fork_sidecar.eval_store.dir` (a bind mount, never tmpfs; `forkeval.CheckStore` refuses a tmpfs, missing or
+  unwritable root and an override outside it) in the fork's relative layout. Go is their only writer.
+- RC-a: a failed probe never reads as `absent` or `weak`. A concept with a failed query and no covered hit is
+  `unprobed` (its best successful rank kept); rows carry `failed_queries`, the result `summary.unprobed`,
+  `buckets.unprobed` and `failed_queries`. A run ends `error` "every probe failed: …" only when no probe query of the
+  whole run succeeded. RC-b: R10 coerces `citation_index` as R9 does and answers 102 "citation_index must be an
+  integer" for a list, object, unparsable string, NaN or ±Infinity.
+- Abstain: `ragflow_server --fork-abstain=export --dataset <id> [--doc-id <id>]` and
+  `--fork-abstain=ab --dataset <id> --model <ref> [--language <l>]` are standalone commands (no mode flag; database and
+  object storage only, no engine, Kvrocks or MQ). Go runs the fork scripts' orchestration: KB and document reads,
+  the per-document checks, the non-blocking `<id>.lock` held from the prior read to the write, the merge
+  (`abstain.MergeExport`), the S4/S5 writes and the outputs. Every refusal or failure is one stderr line
+  `fork-abstain: <code>: <detail>` with exit 1; a command-line error is `fork-abstain: args: <detail>`. An empty
+  `--doc-id` is absent. The DONE list is one read (the fork's page of 1,000,000).
+- `fork-abstain.v1` is a one-shot mode of `canonical.py` (not in `LONG_LIVED_MODES`; budget `BUDGETS["abstain"]`,
+  enrich mode's isolation). It calls the vendored library functions at the scripts' call shapes; the two scripts are
+  not vendored. The export makes one call per DONE document over the dry-run enrichment attempt (reads only). The
+  A/B makes one call per run over the `Abstain` gateway attempt: read-only (GET `/objects/get` and `/objects/exists`
+  only), dataset-scoped (no document), and admitting only the request's `ObjectKeys`, each in the dataset's own
+  bucket and inventory. Its model must reach an endpoint of `fork_sidecar.abstain.endpoints` before anything is
+  spawned.
+- Lab fixes of fork defects S5(a) and S11 (register): the merge drops the prior records of every scanned document,
+  zero fresh records included; the export stores `crop_member_ids` (crop discovery order, beside `crop_img_ids`) with
+  `generator_version` `p2-4a-2`, and the A/B builds its candidates from them and refuses a labelled record without
+  them. `crop_member_ids` is the lab's name: when the fork fixes S11 under another field name, rename the lab's
+  field to the fork's on rebase and re-derive the abstain goldens (`harness/wp9_abstain_goldens.py`).
+- Rule for upstream changes: an upstream evaluation feature (EE `evaluation_*` tables) stays unused for fork
+  datasets. A new upstream use of the query pool must not add `legs`.
+- Pins: `internal/forkquery/route` (`TestFrameLegsOmitted`, `TestRetrieveLegs*`, `TestLegsScope`, `TestProbe*`,
+  `TestCheckProbeResult`, `TestSymbolMapsCache*`), `internal/forkquery/worker` (`TestGenerationCountsReadyWorkers`,
+  `TestCallGenerationNamesTheAnsweringWorker`), `internal/server/api` (`TestForkProbePoolConfig`, `TestStartForkEval`),
+  `internal/server/config` (`TestParseForkEvalStoreConfig`, `TestParseForkProbeConfig`, `TestParseForkAbstainConfig`),
+  `internal/forkeval` (`TestCheckStore*`), `internal/forkeval/store` (`TestDirectFeedbackIsTheForks`,
+  `TestCitationFeedbackIsTheForks`, `TestGoldSetIsTheForks`, `TestAbstainReadsAreTheForks`, `TestConcurrentAppends`,
+  `TestRunsPerUserAndSweep`), `internal/forkeval/symbols` (`TestDetectIsTheForks`, `TestSelectIsTheForks`),
+  `internal/forkeval/jobs` (`TestCoverageFailedQueries`, `TestCoverageAllUnprobedIsDone`,
+  `TestCoverageEveryProbeFailed`, `TestCoverageOutputBoundaryIsPerQuery`, `TestCoverageRetries`,
+  `TestCoverageFatalAnswers`), `internal/handler` (`TestDirectCitationFeedback`, `TestEvalRoutePermissions`,
+  `TestEvalRoutesRefuseWithoutConfig`), `internal/forkeval/abstain` (`TestExport*`, `TestAB*`, `TestMergeExportIsTheOracle`,
+  `TestSQLReads*`), `internal/ingestion/forkindex` (`TestAbstainAttemptAdmitsObjectReadsOnly`,
+  `TestNewValidatesTheAbstainAttempt`), `internal/ingestion/forkrun` (`TestAbstainAB*`,
+  `TestAbstainExportReadsWithoutTheLock`), `internal/visioncanonical` (`TestAbstain*`), `cmd`
+  (`TestParseArgsForkAbstain`, `TestReportArgsError`); sidecar `test_canonical_probe`, `test_canonical_abstain`,
+  `test_wp9_abstain_goldens`, `test_wp9_store_goldens`.
+- Gaps binding on the next step: design §9 G1-G9, abstain design §7 G-a..G-h; U13 acceptance is pending.

@@ -71,6 +71,89 @@ type ForkSidecarConfig struct {
 	// fork's order (_symbol_map_dirs): the bundled maps the sidecar loads, then
 	// the operator's /config/symbol_maps; RAGFLOW_SYMBOL_MAP_PATHS follows them.
 	SymbolMapDirs []string `mapstructure:"symbol_map_dirs"`
+	// EvalStore is the root of the fork's evaluation stores (feedback journal,
+	// gold sets, abstain records, persisted runs), when Dir is set.
+	EvalStore ForkEvalStoreConfig
+	// Probe runs the coverage and evaluation jobs' retrievals and pure frames
+	// (fork-probe.v1) when Workers > 0; it needs Query and EvalStore.
+	Probe ForkProbeConfig
+	// Abstain is the abstain producers' model endpoint allow list.
+	Abstain ForkAbstainConfig
+}
+
+// ForkEvalStoreConfig is fork_sidecar.eval_store: one directory that holds
+// every fork evaluation store in the fork's layout. Dir is absolute; the three
+// overrides (the fork's EVAL_CITATION_FEEDBACK_PATH, GOLD_SET_DIR and
+// ARTIFACT_GOLD_DIR) are relative to it and stay inside it. The fields below
+// are the effective absolute paths. The filesystem check (exists, writable,
+// not tmpfs, no path leaving the root) runs at start-up, not here.
+type ForkEvalStoreConfig struct {
+	Dir             string
+	FeedbackPath    string
+	GoldSetDir      string
+	ArtifactGoldDir string
+	// RunsDir holds the persisted coverage and evaluation runs (not overridable).
+	RunsDir string
+}
+
+// Enabled reports whether the evaluation stores are configured.
+func (e ForkEvalStoreConfig) Enabled() bool { return e.Dir != "" }
+
+// The fork's store names under the root (eval_feedback_service.py,
+// gold_set_service.py, artifact_gold_service.py defaults relative to logs/).
+const (
+	forkEvalFeedbackName     = "eval_citation_feedback.jsonl"
+	forkEvalGoldSetName      = "gold_sets"
+	forkEvalArtifactGoldName = "artifact_gold"
+	forkEvalRunsName         = "eval_runs"
+)
+
+// ForkProbeConfig is fork_sidecar.probe: the probe workers (canonical_probe.py)
+// that the coverage and evaluation jobs retrieve through, and the jobs' fork
+// constants. An absent block starts none. In a present block, absent keys take
+// the defaults below; a present key with an invalid value fails start-up.
+type ForkProbeConfig struct {
+	// Workers is the number of probe workers: 0 starts none, at most 1.
+	Workers int
+	// Queue is how many calls may wait beyond the busy workers.
+	Queue         int
+	StartupBudget time.Duration
+	// Timeout is one call's budget: queue wait plus computation.
+	Timeout     time.Duration
+	MaxRSSBytes int64
+	// Endpoints are the model endpoints the probe workers may reach besides
+	// the gateway.
+	Endpoints []ForkEndpoint
+	// The fork's job constants (coverage_api.py COVERAGE_TOP_K,
+	// COVERAGE_MAX_QUERIES, COVERAGE_COVERED_RANK; evaluation_api.py
+	// EVAL_TOP_K), with the fork's defaults.
+	CoverageTopK        int
+	CoverageMaxQueries  int
+	CoverageCoveredRank int
+	EvalTopK            int
+}
+
+// Enabled reports whether the probe workers run.
+func (p ForkProbeConfig) Enabled() bool { return p.Workers > 0 }
+
+// Defaults of fork_sidecar.probe (wp9_design.md §3.3, §3.4): queue 2, the
+// query pool's start-up budget, a 120 s call (one 10-chunk retrieval without a
+// reranker), a 2048 MiB RSS bound, and the fork's job constants.
+const (
+	defaultForkProbeQueue               = 2
+	defaultForkProbeStartupBudget       = 120 * time.Second
+	defaultForkProbeTimeout             = 120 * time.Second
+	defaultForkProbeMaxRSSMiB           = 2048
+	defaultForkProbeCoverageTopK        = 10
+	defaultForkProbeCoverageMaxQueries  = 0
+	defaultForkProbeCoverageCoveredRank = 3
+	defaultForkProbeEvalTopK            = 10
+)
+
+// ForkAbstainConfig is fork_sidecar.abstain: the model endpoints the abstain
+// producers may call. An absent block admits none.
+type ForkAbstainConfig struct {
+	Endpoints []ForkEndpoint
 }
 
 // ForkQdrantTextSparse is fork_sidecar.qdrant_text_sparse: the keys of the
@@ -351,6 +434,30 @@ func (c *Config) parseForkSidecarConfig(v *viper.Viper) error {
 		return fmt.Errorf("fork_sidecar.answer: workers %d needs fork_sidecar.query workers (the query route's registry and read gateway)", answer.Workers)
 	}
 	c.forkSidecar.Answer = answer
+	store, err := parseForkEvalStore(sub.Get("eval_store"))
+	if err != nil {
+		return fmt.Errorf("fork_sidecar.eval_store: %w", err)
+	}
+	c.forkSidecar.EvalStore = store
+	probe, err := parseForkProbe(sub.Get("probe"))
+	if err != nil {
+		return fmt.Errorf("fork_sidecar.probe: %w", err)
+	}
+	if probe.Enabled() && !c.forkSidecar.Enabled() {
+		return fmt.Errorf("fork_sidecar.probe: workers %d needs fork_sidecar.python and fork_sidecar.dir", probe.Workers)
+	}
+	if probe.Enabled() && !query.Enabled() {
+		return fmt.Errorf("fork_sidecar.probe: workers %d needs fork_sidecar.query workers (the query route's registry and read gateway)", probe.Workers)
+	}
+	if probe.Enabled() && !store.Enabled() {
+		return fmt.Errorf("fork_sidecar.probe: workers %d needs fork_sidecar.eval_store", probe.Workers)
+	}
+	c.forkSidecar.Probe = probe
+	abstain, err := parseForkAbstain(sub.Get("abstain"))
+	if err != nil {
+		return fmt.Errorf("fork_sidecar.abstain: %w", err)
+	}
+	c.forkSidecar.Abstain = abstain
 	sparse, err := parseForkQdrantTextSparse(sub.Get("qdrant_text_sparse"))
 	if err != nil {
 		return fmt.Errorf("fork_sidecar.qdrant_text_sparse: %w", err)
@@ -528,6 +635,156 @@ func parseForkQuery(raw any) (ForkQueryConfig, error) {
 		return q, fmt.Errorf("endpoints: at least one model endpoint is needed when workers > 0")
 	}
 	return q, nil
+}
+
+// parseForkEvalStore reads fork_sidecar.eval_store strictly: dir is an
+// absolute path; each override is a relative path that, cleaned, stays strictly
+// inside dir. An absent block is the zero value (no stores).
+func parseForkEvalStore(raw any) (ForkEvalStoreConfig, error) {
+	if raw == nil {
+		return ForkEvalStoreConfig{}, nil
+	}
+	block, ok := raw.(map[string]any)
+	if !ok {
+		return ForkEvalStoreConfig{}, fmt.Errorf("must be a mapping")
+	}
+	overrides := map[string]string{"feedback_path": forkEvalFeedbackName, "gold_set_dir": forkEvalGoldSetName,
+		"artifact_gold_dir": forkEvalArtifactGoldName}
+	keys := make([]string, 0, len(block))
+	for key := range block {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	dir := ""
+	for _, key := range keys {
+		text, err := configString(block[key])
+		if err != nil {
+			return ForkEvalStoreConfig{}, fmt.Errorf("%s: %w", key, err)
+		}
+		switch key {
+		case "dir":
+			if !filepath.IsAbs(text) {
+				return ForkEvalStoreConfig{}, fmt.Errorf("dir: %q is not an absolute path", text)
+			}
+			dir = filepath.Clean(text)
+		case "feedback_path", "gold_set_dir", "artifact_gold_dir":
+			rel, err := forkEvalStoreRelative(text)
+			if err != nil {
+				return ForkEvalStoreConfig{}, fmt.Errorf("%s: %w", key, err)
+			}
+			overrides[key] = rel
+		default:
+			return ForkEvalStoreConfig{}, fmt.Errorf("%s: unknown key", key)
+		}
+	}
+	if dir == "" {
+		return ForkEvalStoreConfig{}, fmt.Errorf("dir: the store root is required")
+	}
+	return ForkEvalStoreConfig{Dir: dir, FeedbackPath: filepath.Join(dir, overrides["feedback_path"]),
+		GoldSetDir: filepath.Join(dir, overrides["gold_set_dir"]), ArtifactGoldDir: filepath.Join(dir, overrides["artifact_gold_dir"]),
+		RunsDir: filepath.Join(dir, forkEvalRunsName)}, nil
+}
+
+// forkEvalStoreRelative cleans an override and refuses one that is absolute,
+// the root itself, or escapes it with "..".
+func forkEvalStoreRelative(text string) (string, error) {
+	if text == "" || filepath.IsAbs(text) {
+		return "", fmt.Errorf("%q is not a relative path inside the store root", text)
+	}
+	rel := filepath.Clean(text)
+	if rel == "." || rel == ".." || strings.HasPrefix(rel, "../") {
+		return "", fmt.Errorf("%q is not a relative path inside the store root", text)
+	}
+	return rel, nil
+}
+
+// parseForkProbe reads fork_sidecar.probe strictly: the pool keys of
+// fork_sidecar.query without max_content_length, plus the jobs' constants. An
+// absent block is the zero value (no workers).
+func parseForkProbe(raw any) (ForkProbeConfig, error) {
+	if raw == nil {
+		return ForkProbeConfig{}, nil
+	}
+	p := ForkProbeConfig{Queue: defaultForkProbeQueue, StartupBudget: defaultForkProbeStartupBudget,
+		Timeout: defaultForkProbeTimeout, MaxRSSBytes: defaultForkProbeMaxRSSMiB << 20,
+		CoverageTopK: defaultForkProbeCoverageTopK, CoverageMaxQueries: defaultForkProbeCoverageMaxQueries,
+		CoverageCoveredRank: defaultForkProbeCoverageCoveredRank, EvalTopK: defaultForkProbeEvalTopK}
+	block, ok := raw.(map[string]any)
+	if !ok {
+		return p, fmt.Errorf("must be a mapping")
+	}
+	keys := make([]string, 0, len(block))
+	for key := range block {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	for _, key := range keys {
+		value := block[key]
+		var err error
+		switch key {
+		case "workers":
+			// One worker at most: the symbol_maps cache names the worker that
+			// answers by the pool's generation, which identifies it only in a
+			// one-worker pool (review r1, wp9_design.md §3.3a).
+			if p.Workers, err = configInt(value, 0); err == nil && p.Workers > 1 {
+				err = fmt.Errorf("%d out of range 0-1 (the symbol_maps cache assumes one probe worker)", p.Workers)
+			}
+		case "queue":
+			p.Queue, err = configInt(value, 0)
+		case "startup_budget":
+			p.StartupBudget, err = configDuration(value)
+		case "timeout":
+			p.Timeout, err = configDuration(value)
+		case "max_rss_mib":
+			var mib int
+			if mib, err = configInt(value, 1); err == nil {
+				p.MaxRSSBytes = int64(mib) << 20
+			}
+		case "endpoints":
+			p.Endpoints, err = configEndpoints(value)
+		case "coverage_top_k":
+			p.CoverageTopK, err = configInt(value, 1)
+		case "coverage_max_queries":
+			p.CoverageMaxQueries, err = configInt(value, 0)
+		case "coverage_covered_rank":
+			p.CoverageCoveredRank, err = configInt(value, 1)
+		case "eval_top_k":
+			p.EvalTopK, err = configInt(value, 1)
+		default:
+			err = fmt.Errorf("unknown key")
+		}
+		if err != nil {
+			return p, fmt.Errorf("%s: %w", key, err)
+		}
+	}
+	if p.Enabled() && len(p.Endpoints) == 0 {
+		return p, fmt.Errorf("endpoints: at least one model endpoint is needed when workers > 0")
+	}
+	return p, nil
+}
+
+// parseForkAbstain reads fork_sidecar.abstain strictly: endpoints only. An
+// absent block admits no endpoint.
+func parseForkAbstain(raw any) (ForkAbstainConfig, error) {
+	if raw == nil {
+		return ForkAbstainConfig{}, nil
+	}
+	block, ok := raw.(map[string]any)
+	if !ok {
+		return ForkAbstainConfig{}, fmt.Errorf("must be a mapping")
+	}
+	var a ForkAbstainConfig
+	for key, value := range block {
+		if key != "endpoints" {
+			return ForkAbstainConfig{}, fmt.Errorf("%s: unknown key", key)
+		}
+		endpoints, err := configEndpoints(value)
+		if err != nil {
+			return ForkAbstainConfig{}, fmt.Errorf("endpoints: %w", err)
+		}
+		a.Endpoints = endpoints
+	}
+	return a, nil
 }
 
 // parseForkAnswer reads fork_sidecar.answer strictly, as parseForkQuery reads

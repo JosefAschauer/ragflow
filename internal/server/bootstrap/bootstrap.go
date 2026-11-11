@@ -48,7 +48,7 @@ func TempServerName(serverType common.ServerType, nameFlag *string) string {
 //   - api/admin embed the resolved HTTP port: "<mode>_server_<port>".
 //   - ingestor/syncer/deepdoc fall back to the "<mode>_server" placeholder
 //     (the port is not part of their name).
-//   - migrate uses the fixed literal "migrate".
+//   - migrate uses the fixed literal "migrate", fork-abstain "fork_abstain".
 //
 // An unrecognized mode is a hard error, independent of whether a name was
 // supplied.
@@ -69,6 +69,11 @@ func ResolveServerName(mode string, nameFlag *string, port int) (string, error) 
 			return *nameFlag, nil
 		}
 		return "migrate", nil
+	case "fork-abstain":
+		if nameFlag != nil {
+			return *nameFlag, nil
+		}
+		return "fork_abstain", nil
 	default:
 		return "", fmt.Errorf("unsupported server mode %q", mode)
 	}
@@ -88,6 +93,8 @@ func GetServerType(args *ServerArgs) common.ServerType {
 		return common.ServerTypeDeepDocCPU
 	case "migrate":
 		return common.ServerTypeMigrate
+	case "fork-abstain":
+		return common.ServerTypeForkAbstain
 	default:
 		return common.ServerTypeUnknown
 	}

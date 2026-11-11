@@ -16,6 +16,11 @@ type Response struct {
 	Body    []byte
 	Code    int
 	Message string
+	// workerException marks the route's mapping of an exception the worker
+	// raised inside the retrieval (RetrieveLegs reports it as Error.Exception),
+	// workerExceptionStr its str(e).
+	workerException    bool
+	workerExceptionStr string
 }
 
 func answer(status int, body map[string]any) Response {
@@ -25,11 +30,19 @@ func answer(status int, body map[string]any) Response {
 }
 
 // Error is an answer of Retrieve other than chunks: the envelope's code and
-// message, and whether it is a lab refusal.
+// message, and whether it is a lab refusal. Lab is the lab's refusal or
+// failure code ("" for a fork answer), Boundary the worker's boundary code of
+// a FailBoundary, and Exception marks the route's mapping of an exception the
+// worker raised inside the retrieval (RetrieveLegs and Probe only), Str its
+// str(e) (the fork's evaluation rows carry it).
 type Error struct {
-	Refusal bool
-	Code    int
-	Message string
+	Refusal   bool
+	Code      int
+	Message   string
+	Lab       string
+	Boundary  string
+	Exception bool
+	Str       string
 }
 
 func (e *Error) Error() string { return e.Message }
@@ -38,7 +51,11 @@ func (e *Error) Error() string { return e.Message }
 func errorOf(err error) *Error {
 	lab, isLab := err.(*labError)
 	resp := errorAnswer(err)
-	return &Error{Refusal: isLab && lab.refusal, Code: resp.Code, Message: resp.Message}
+	out := &Error{Refusal: isLab && lab.refusal, Code: resp.Code, Message: resp.Message}
+	if isLab {
+		out.Lab, out.Boundary = lab.code, lab.boundary
+	}
+	return out
 }
 
 // The fork's RetCode values the route answers with.
@@ -163,6 +180,9 @@ type labError struct {
 	// maxJSONDepth), as opposed to a config the worker cannot serve; the
 	// answer is the same, EmbeddingAvailability tells them apart.
 	decode bool
+	// boundary is the worker's boundary code of a FailBoundary (not in the
+	// message, which stays the fixed text).
+	boundary string
 }
 
 func (e *labError) Error() string { return e.message() }
@@ -263,20 +283,36 @@ const (
 	FailRecheck    = "release_recheck"
 	FailScope      = "response_scope"
 	FailIdentity   = "identity"
+	// FailLegsScope: symbol legs on the interactive shell; FailLegsRequired:
+	// a request without legs on the probe shell (WP9 L43: only the jobs carry
+	// legs, only through the probe pool); FailLegs: legs the probe worker
+	// refuses (symbol domains not null and not a sorted list of distinct
+	// names).
+	FailLegsScope    = "legs_scope"
+	FailLegsRequired = "legs_required"
+	FailLegs         = "legs"
+	// FailProbeValue: a probe frame value the worker cannot receive (a
+	// non-finite number Go cannot convert as the fork would, a gold case
+	// shape the fork answers with another exception, a frame over the bound).
+	FailProbeValue = "probe_value"
 )
 
 var failureReasons = map[string]string{
-	FailStore:      "a database read failed",
-	FailDelegation: "the read delegation could not be registered",
-	FailWorker:     "the query worker did not answer",
-	FailStart:      "the query worker has not started",
-	FailBusy:       "every query worker is busy and the queue is full",
-	FailDeadline:   "the request's time budget ran out",
-	FailMemory:     "the query worker exceeded its memory bound",
-	FailBoundary:   "the query worker refused the request at its boundary",
-	FailResult:     "the query worker's answer is malformed",
-	FailGateway:    "the read gateway refused a request of the query worker",
-	FailRecheck:    "dataset or document access changed during the request",
-	FailScope:      "the answer holds data outside the request's datasets or documents",
-	FailIdentity:   "the request names no user",
+	FailStore:        "a database read failed",
+	FailDelegation:   "the read delegation could not be registered",
+	FailWorker:       "the query worker did not answer",
+	FailStart:        "the query worker has not started",
+	FailBusy:         "every query worker is busy and the queue is full",
+	FailDeadline:     "the request's time budget ran out",
+	FailMemory:       "the query worker exceeded its memory bound",
+	FailBoundary:     "the query worker refused the request at its boundary",
+	FailResult:       "the query worker's answer is malformed",
+	FailGateway:      "the read gateway refused a request of the query worker",
+	FailRecheck:      "dataset or document access changed during the request",
+	FailScope:        "the answer holds data outside the request's datasets or documents",
+	FailIdentity:     "the request names no user",
+	FailLegsScope:    "symbol legs are served by the probe workers only",
+	FailLegsRequired: "the probe workers serve only requests with symbol legs",
+	FailLegs:         "symbol domains must be null or a non-empty sorted list of distinct names",
+	FailProbeValue:   "a value of the probe frame cannot be sent to the probe worker",
 }

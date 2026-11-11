@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf16"
+	"unicode/utf8"
 
 	"ragflow/internal/pyvalue"
 )
@@ -94,7 +95,14 @@ func encodePy(b *strings.Builder, value any) {
 // encodePyString is json's py_encode_basestring_ascii.
 func encodePyString(b *strings.Builder, s string) {
 	b.WriteByte('"')
-	for _, r := range s {
+	for i := 0; i < len(s); {
+		r, n := utf8.DecodeRuneInString(s[i:])
+		// A lone surrogate a value decoded with SurrogatePass keeps in its
+		// 3-byte form is escaped as Python escapes it.
+		if len(s)-i >= 3 && s[i] == 0xed && s[i+1] >= 0xa0 && s[i+1] <= 0xbf && s[i+2]&0xc0 == 0x80 {
+			r, n = 0xd000|rune(s[i+1]&0x3f)<<6|rune(s[i+2]&0x3f), 3
+		}
+		i += n
 		switch {
 		case r == '"':
 			b.WriteString(`\"`)
