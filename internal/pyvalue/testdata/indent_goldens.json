@@ -1,0 +1,109 @@
+{
+ "cells": [
+  {
+   "input": "[]",
+   "ascii": "[]",
+   "unicode": "[]"
+  },
+  {
+   "input": "{}",
+   "ascii": "{}",
+   "unicode": "{}"
+  },
+  {
+   "input": "[[]]",
+   "ascii": "[\n  []\n]",
+   "unicode": "[\n  []\n]"
+  },
+  {
+   "input": "{\"a\": {}}",
+   "ascii": "{\n  \"a\": {}\n}",
+   "unicode": "{\n  \"a\": {}\n}"
+  },
+  {
+   "input": "[{\"b\": [1, 2]}, {}]",
+   "ascii": "[\n  {\n    \"b\": [\n      1,\n      2\n    ]\n  },\n  {}\n]",
+   "unicode": "[\n  {\n    \"b\": [\n      1,\n      2\n    ]\n  },\n  {}\n]"
+  },
+  {
+   "input": "{\"z\": 1, \"a\": 2, \"m\": {\"y\": [true, false, null], \"b\": 0.5}}",
+   "ascii": "{\n  \"z\": 1,\n  \"a\": 2,\n  \"m\": {\n    \"y\": [\n      true,\n      false,\n      null\n    ],\n    \"b\": 0.5\n  }\n}",
+   "unicode": "{\n  \"z\": 1,\n  \"a\": 2,\n  \"m\": {\n    \"y\": [\n      true,\n      false,\n      null\n    ],\n    \"b\": 0.5\n  }\n}"
+  },
+  {
+   "input": "1.0",
+   "ascii": "1.0",
+   "unicode": "1.0"
+  },
+  {
+   "input": "-0.0",
+   "ascii": "-0.0",
+   "unicode": "-0.0"
+  },
+  {
+   "input": "1000000000000000000000000000000",
+   "ascii": "1000000000000000000000000000000",
+   "unicode": "1000000000000000000000000000000"
+  },
+  {
+   "input": "NaN",
+   "ascii": "NaN",
+   "unicode": "NaN"
+  },
+  {
+   "input": "Infinity",
+   "ascii": "Infinity",
+   "unicode": "Infinity"
+  },
+  {
+   "input": "-Infinity",
+   "ascii": "-Infinity",
+   "unicode": "-Infinity"
+  },
+  {
+   "input": "[1.0, 2, 1e+16, 1.5e-07]",
+   "ascii": "[\n  1.0,\n  2,\n  1e+16,\n  1.5e-07\n]",
+   "unicode": "[\n  1.0,\n  2,\n  1e+16,\n  1.5e-07\n]"
+  },
+  {
+   "input": "\"plain\"",
+   "ascii": "\"plain\"",
+   "unicode": "\"plain\""
+  },
+  {
+   "input": "\"caf\\u00e9 \\u4e2d\\u6587\"",
+   "ascii": "\"caf\\u00e9 \\u4e2d\\u6587\"",
+   "unicode": "\"caf\u00e9 \u4e2d\u6587\""
+  },
+  {
+   "input": "\"\\ud83d\\ude00 astral\"",
+   "ascii": "\"\\ud83d\\ude00 astral\"",
+   "unicode": "\"\ud83d\ude00 astral\""
+  },
+  {
+   "input": "\"\\ud800 lone\"",
+   "ascii": "\"\\ud800 lone\"",
+   "unicode": "\"\ud800 lone\""
+  },
+  {
+   "input": "\"ctl \\u0001\\u001f\\u007f tab\\t nl\\n \\\"q\\\" \\\\ /\"",
+   "ascii": "\"ctl \\u0001\\u001f\\u007f tab\\t nl\\n \\\"q\\\" \\\\ /\"",
+   "unicode": "\"ctl \\u0001\\u001f\u007f tab\\t nl\\n \\\"q\\\" \\\\ /\""
+  },
+  {
+   "input": "\"\\u2028\\u2029<&>\"",
+   "ascii": "\"\\u2028\\u2029<&>\"",
+   "unicode": "\"\u2028\u2029<&>\""
+  },
+  {
+   "input": "{\"\\u00e9\": \"\\u00e9\", \"\": \"\"}",
+   "ascii": "{\n  \"\\u00e9\": \"\\u00e9\",\n  \"\": \"\"\n}",
+   "unicode": "{\n  \"\u00e9\": \"\u00e9\",\n  \"\": \"\"\n}"
+  },
+  {
+   "input": "[{\"preview\": \"M\\u00fcller \\u2014 Abb. 3\", \"crops\": [\"kb-1\", \"kb-2\"], \"score\": NaN}]",
+   "ascii": "[\n  {\n    \"preview\": \"M\\u00fcller \\u2014 Abb. 3\",\n    \"crops\": [\n      \"kb-1\",\n      \"kb-2\"\n    ],\n    \"score\": NaN\n  }\n]",
+   "unicode": "[\n  {\n    \"preview\": \"M\u00fcller \u2014 Abb. 3\",\n    \"crops\": [\n      \"kb-1\",\n      \"kb-2\"\n    ],\n    \"score\": NaN\n  }\n]"
+  }
+ ]
+}

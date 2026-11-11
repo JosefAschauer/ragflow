@@ -600,3 +600,25 @@ upper-case and a non-ASCII key, a lone surrogate, an astral character, `<&>/`, `
 
 The handler tests' raw-body assertions were rewritten to the compact sorted form (S7's pin now reads
 `"message":"Unknown symbol_map '\ud800'. …"`). Totals: 4 mutants, 4 killed.
+
+## U11a indent encoder (`internal/pyvalue`)
+
+Oracle: `internal/pyvalue/testdata/indent_goldens.json`, printed by `vision_sidecar/harness/wp9_abstain_goldens.py
+indent` (CPython `json.dumps(value, indent=2, ensure_ascii=…)`); `test_wp9_abstain_goldens.py` re-derives it (host
+CPython 3.10 and the lab image's 3.13.11: OK, with the pyvalue testdata mounted as the README now lists).
+
+| Shape | Path | Pin |
+|---|---|---|
+| `[]`, `{}`, `[[]]`, `{"a": {}}`, nested list/dict, unsorted keys, `1.0`, `-0.0`, 10^30, NaN/±Infinity, floats `1e16`/`1.5e-07`, non-ASCII, a non-BMP char, a lone surrogate, controls incl. U+007F, ` `, `<&>`, empty key, a record-like dict with NaN — each with `ensure_ascii` true and false | `JSONDumpsIndent` | `TestJSONDumpsIndentIsPythons` (AE-1) |
+
+| Mutant | Edit | Result |
+|---|---|---|
+| U11a-1 | `ensure_ascii` ignored | KILLED: `TestJSONDumpsIndentIsPythons` |
+| U11a-2 | empty list written `[\n]` | KILLED |
+| U11a-3 | keys sorted (`encoding/json` order) | KILLED (first form's import edit did not match; rerun) |
+| U11a-4 | key separator `:` | KILLED |
+| U11a-5 | non-BMP char as one `\u` escape | KILLED |
+| U11a-6 | U+007F not escaped | KILLED |
+| U11a-7 | one-space indent | KILLED |
+
+U11a totals: 7 mutants, 7 killed.

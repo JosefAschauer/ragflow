@@ -179,22 +179,25 @@ for m in $(cd vision_sidecar && ls test_*.py | sed 's/\.py$//'); do
     -v /home/jo/rf/config_go/symbol_maps:/config/symbol_maps:ro \
     -v "$PWD/internal/forkquery/labdata:/internal/forkquery/labdata:ro" \
     -v "$PWD/internal/ingestion/forkindex/testdata:/internal/ingestion/forkindex/testdata:ro" \
+    -v "$PWD/internal/pyvalue/testdata:/internal/pyvalue/testdata:ro" \
     --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp -w /sidecar -e PYTHONDONTWRITEBYTECODE=1 \
     --entrypoint /lab-python/bin/python ragflow-go-lab-app:local -B -m unittest -v "$m" > "/tmp/$m.log" 2>&1
 done
 ```
 
-The modules (37): test_answer_stub test_auth_goldens test_canonical test_canonical_admit test_canonical_answer
+The modules (38): test_answer_stub test_auth_goldens test_canonical test_canonical_admit test_canonical_answer
 test_canonical_enrich test_canonical_index test_canonical_index_chat test_canonical_index_language test_canonical_index_toc
 test_canonical_index_vision test_canonical_plan test_canonical_probe test_canonical_query test_canonical_validate
 test_canonical_vg test_chat_stub
 test_fork_embedding_check test_fork_settings_golden test_form_goldens test_prodbug_evidence_text test_prodbug_index_writers
 test_prodbug_qdrant_fork test_prodbug_qdrant_write test_prodbug_rerank_refusal test_prodbug_synonym_order test_q1e3
 test_q1e3_prodbug test_q1e_driver test_q1e_prod test_q1e_servers test_q1e_window test_retrieval_goldens test_vendor
-test_vendored_inv171 test_w2a_step0 test_wp9_store_goldens. `test_q1e_window` needs docker inside the container (its window cells fail
+test_vendored_inv171 test_w2a_step0 test_wp9_abstain_goldens test_wp9_store_goldens. `test_q1e_window` needs docker inside the container (its window cells fail
 without it). `test_q1e3_prodbug`'s n8a cell reads the Go golden `internal/forkquery/labdata/textvectors_test.go`
 beside `/sidecar`, hence the labdata mount. `test_canonical_vg` reads the Go golden
 `internal/ingestion/forkindex/testdata/vg_point_fields.json` the same way, hence the forkindex testdata mount.
+`test_wp9_abstain_goldens` rederives the Go goldens under `internal/pyvalue/testdata` (and skips a section whose
+testdata is not mounted), hence the pyvalue testdata mount.
 
 The operator symbol maps are mounted as the api mounts them (D13): `test_canonical_answer` runs a real
 `isolate("answer")` and `isolate("query")` with them and requires the mount; `test_canonical_probe` runs a real
