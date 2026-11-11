@@ -2784,11 +2784,41 @@ Checked and not registered (2026-11-01):
   (`:195`); GET coverage returns no failure count. An embedding or doc-engine outage reads as missing content in the
   Corpus-gaps tab. Fix direction: count failed queries per concept, give a concept with no successful query its own
   bucket (or fail the job), return the failure count. Not fixed in the fork; the lab port (WP9) must not inherit it.
+  Production fix steps (ragflow_p1 `6f41f2088`):
+  1. `coverage_api.py` `_probe_concept` (:115-144): count the queries whose `_retrieve` raised (the `except` at
+     :127-129) and return them as `failed_queries` in the row.
+  2. `_run_coverage_job` (:172-182): bucket a concept with `failed_queries > 0` and no hit at rank ≤
+     `COVERAGE_COVERED_RANK` as `unprobed` (its best successful rank kept in the row), never `absent` or `weak`; add
+     `summary.unprobed`, `buckets.unprobed` (sorted by concept) and a top-level `failed_queries` to `job["result"]`.
+  3. When no probe query of the whole run succeeded, end the job `error` "every probe failed: <first failure>"
+     instead of `done` (:195).
+  4. Corpus-gaps tab (`web/src/pages/dataset/corpus-gaps/index.tsx` :24-30, :159-174): show the `unprobed` bucket and
+     the failure count.
+  5. Pin: a retrieval stub that raises for one query of a concept (→ `unprobed`, `failed_queries` 1), for one query
+     beside a rank-7 hit (→ `unprobed`, `best_rank` 7) and for every query (→ job `error`); mutate each branch.
+  Lab fix: WP9 U8 (`b8d04b5bf`, phase B r1 `961dc9ac1`): `internal/forkeval/jobs` buckets as above and also retries
+  transient worker failures before a query counts as failed. Pins `TestCoverageFailedQueries` (J4, J5, J5b),
+  `TestCoverageAllUnprobedIsDone` (J5c), `TestCoverageEveryProbeFailed` (J9), `TestCoverageOutputBoundaryIsPerQuery`
+  (J7c); mutants U8-7..U8-9 killed (`audits/readiness_20261107/wp9_mutation.md`). Wire change: `wp9_design.md` §8
+  items 1 and 8; rebase invariant L43.
 - Fork defect candidate (2026-11-10, WP9 enumeration v2 §9 RC-b, verified in ragflow_p1): direct citation feedback
   answers code 100 for a list/object `citation_index`. `api/db/services/eval_feedback_service.py:186` calls
   `int(citation_index)`; the TypeError escapes the route's `except ValueError` (`api/apps/restful_apis/chat_api.py:1536`)
   and the global handler logs a traceback and answers 100. The session-message route validates the same field with
   `except (TypeError, ValueError)` (`:1484-1489`). Fix direction: validate as that route does, answer 102. Not fixed.
+  Production fix steps (ragflow_p1 `6f41f2088`):
+  1. `chat_api.py` `direct_citation_feedback` (:1511): before `build_direct_feedback_entry` (:1530), coerce
+     `citation_index` when it is not `None` with `int()` under `except (TypeError, ValueError, OverflowError)` and
+     answer `get_data_error_result(message="citation_index must be an integer")`; pass the int to the builder.
+  2. `citation_feedback` (:1484-1489): add `OverflowError` to the same `except`, so a JSON `Infinity` answers 102
+     instead of 100.
+  3. Pin: R10 with `citation_index` `[1]`, `{}`, `"x"`, `NaN`, `Infinity` → 102 with that message and nothing
+     appended; `"2"`, `2.0`, `true` → stored as the int; R9 with `Infinity` → 102.
+  Lab fix: WP9 U6 (`8f609cc63`) and U9 (`87f26315f`): the builder and the R10 route coerce as R9 does and answer 102
+  "citation_index must be an integer" for a list, object, unparsable string, NaN or ±Infinity; R9 answers the same for
+  ±Infinity. Pins `TestDirectFeedbackIsTheForks` (S5, mutant U6-17 killed), `TestCitationFeedbackIsTheForks` (R9
+  ±Infinity, D4), `TestDirectCitationFeedback` (R-g)
+  (`audits/readiness_20261107/wp9_mutation.md`). Wire change: `wp9_design.md` §8 item 4; rebase invariant L43.
 - Fork defect candidate, rf-chat (2026-11-10, WP9 enumeration v2 surprise 8, verified in `/home/jo/rf/rf-chat` HEAD
   f80c0b2): rf-chat reads RAGFlow refusals by HTTP status only, but the fork refuses with HTTP 200 and `code` 102
   (`api/utils/api_utils.py:57-60,123-135`). `_rf_json` returns `resp.status_code` (`rf_chat/web/app.py:308-330`), so a

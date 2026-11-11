@@ -1031,3 +1031,10 @@ Input shapes × code paths:
 | G5-5 | every parse error on the command's line | KILLED: same |
 
 U11f/g r1 totals: 12 mutants, 12 killed (G3-2, G3-3, G5-2 after a non-compiling first form).
+
+## U12 mutation pass (docs only)
+
+Every section above records its mutants: 363 over 21 sections, 361 killed. D-18 survived as equivalent on lab data
+(an inventory row's bucket is its KB), D-20 is equivalent and does not compile, D-14 was not run (equivalent by
+construction). No pin survived a non-equivalent mutant, so no unit goes back. U12 changes no code, so it adds no
+mutant.

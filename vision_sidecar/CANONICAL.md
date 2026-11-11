@@ -4,6 +4,20 @@ Status: implementation gate approved October 2, 2026; not an exposed product API
 
 INTENT: the lab compares two different canonical parsers; the approved task requires the copied fork to compute canonical chunks; the RFC now assigns computation to Python and all durable writes and authorization to Go.
 
+## Modes
+
+One-shot modes of `canonical.py`, selected by the request's `schema`, one request per subprocess:
+- canonical `fork-canonical.v2` (this document, below);
+- index `fork-index.v1`, plan `fork-plan.v1`, enrich `fork-enrich.v1`, visual graph `fork-vg.v1` (sections below);
+- abstain `fork-abstain.v1` (`ABSTAIN.md`): the abstain export and A/B of `ragflow_server --fork-abstain`.
+
+Long-lived workers, each with its own entrypoint and frame protocol (`canonical_bootstrap.LONG_LIVED_MODES`):
+- query `fork-query.v1` (`QUERY.md`, `canonical_query.py`);
+- validate `fork-validate.v1` (`VALIDATE.md`, `canonical_validate.py`);
+- admit `fork-admit.v1` (`ADMIT.md`, `canonical_admit.py`);
+- answer `fork-answer.v1` (`ANSWER.md`, `canonical_answer.py`);
+- probe `fork-probe.v1` (`PROBE.md`, `canonical_probe.py`): query mode for the fork's coverage and evaluation jobs.
+
 ## Frozen initial transport
 
 One JSON request and one JSON result over stdin/stdout per subprocess. JSON field names below are the transport envelope, never replacements for canonical chunk field names. No server route, credentials, Docker socket or production source mount is implied. The parent supplies executable/arguments as trusted configuration, never from request data. Logs must not pollute stdout or leak input/credentials. Failures return nonzero without a success envelope; a canonical or index failure may write one `fork-failure.v1` document (the fork's last negative-progress text, at most 2000 characters, cut at the source with `…`). Input/output/resource limits are explicit fail-closed limits, never truncation; the one exemption is that document's marked source cut of a diagnostic text.
