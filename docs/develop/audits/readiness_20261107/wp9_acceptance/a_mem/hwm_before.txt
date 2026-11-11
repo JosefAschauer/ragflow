@@ -1,0 +1,12 @@
+1 /ragflow-go/bin/ragflow_server --api -f /ragflow-go/lab-conf VmHWM: 356700 kB VmRSS: 279744 kB 
+1143 sh -c for p in /proc/[0-9]*; do c=$(tr "" " " < $p/cmdline 
+" " ")";; esac; done; echo "memory.events: $(tr "
+" " " < /sys/fs/cgroup/memory.events)"; echo "memory.max: $( VmHWM: 1108 kB VmRSS: 1108 kB 
+22 /lab-python/bin/python -B /sidecar/canonical_probe.py VmHWM: 1526684 kB VmRSS: 1500832 kB 
+23 /lab-python/bin/python -B /sidecar/canonical_query.py VmHWM: 2000224 kB VmRSS: 1278496 kB 
+24 /lab-python/bin/python -B /sidecar/canonical_admit.py VmHWM: 1505940 kB VmRSS: 1093012 kB 
+25 /lab-python/bin/python -B /sidecar/canonical_validate.py VmHWM: 71000 kB VmRSS: 53500 kB 
+26 /lab-python/bin/python -B /sidecar/canonical_answer.py VmHWM: 1560616 kB VmRSS: 1146448 kB 
+memory.events: low 0 high 0 max 0 oom 0 oom_kill 0 
+memory.max: 12884901888
+ls: cannot access '/sys/fs/cgroup/memory.peak': No such file or directory

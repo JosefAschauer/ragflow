@@ -1,0 +1,8 @@
+ready 5
+TCM HTTP200 8.707060s code 0 chunks 30 top [0.0107, 0.0105, 0.0103]
+Psychology HTTP200 4.218684s code 0 chunks 30 top [0.0107, 0.0105, 0.0103]
+music HTTP200 2.140043s code 0 chunks 30 top [0.0107, 0.0105, 0.0103]
+TCM-rerank HTTP200 29.758888s code 0 chunks 30 top [0.9958, 0.9933, 0.9838]
+ragflow-go-app-api-1 0
+ragflow-go-app-admin-1 0
+ragflow-go-app-ingestor-1 0

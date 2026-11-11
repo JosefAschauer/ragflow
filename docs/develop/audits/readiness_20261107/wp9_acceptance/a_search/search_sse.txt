@@ -1,0 +1,8 @@
+data: {"code":0,"message":"success","data":{"answer":"WP9-STUB-ANSWER-A-SEARCH: the keeper counted fifty-three ","reference":{},"final":false}}
+
+data: {"code":0,"message":"success","data":{"answer":"grey herons.","reference":{},"final":false}}
+
+data: {"code":0,"message":"success","data":{"answer":"WP9-STUB-ANSWER-A-SEARCH: the keeper counted fifty-three grey herons.","reference":{"chunks":[{"content":"\nBrennholt Harbour Ledger\nThe lighthouse keeper of Brennholt counted exactly fifty-three grey herons on the second morning of November.\nThe harbour pharmacist keeps a brown bottle of hydrogen peroxide beside the bandages for cleaning small cuts.\nThe harbour wall was rebuilt in granite after the storm, and the fishing boats now moor on the eastern quay.\nSupplies arrive by ferry twice a week, and the keeper notes the wind at dawn and at dusk in a ledger.","dataset_id":"3b571ebd12e94e438adba2e95097b9a0","doc_type":"","document_id":"a7f84dde5432467697dfc26c088ae995","document_metadata":null,"document_name":"brennholt_ledger.pdf","id":"f6604c9813a16d8f","image_id":"3b571ebd12e94e438adba2e95097b9a0-f6604c9813a16d8f","positions":"","row_id":"f6604c9813a16d8f","similarity":1,"term_similarity":1,"url":"","vector_similarity":1}],"doc_aggs":[{"count":1,"doc_id":"a7f84dde5432467697dfc26c088ae995","doc_name":"brennholt_ledger.pdf"}]},"final":true}}
+
+data: {"code": 0, "message": "success", "data": true}
+

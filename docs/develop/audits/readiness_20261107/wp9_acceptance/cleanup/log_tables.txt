@@ -1,0 +1,5 @@
+2026-11-11T12:51:35Z residue after the API deletes (api log 12:46:36.790: ingestion log run deletion before 5 after 5, reason document_event_cap)
+before: ingestion_task_log task_id=9d8fe62dbc394a3fac40090d4648584f: 5; pipeline_operation_log id=2144a03fa7bb4df6ba595a04e17a719f: 1; by document_id: 1; by kb_id: 1
+WP3 throwaway (doc 12458dd8…, kb 3c2ed4fd…), read only: pipeline_operation_log by doc 1, by kb 1; ingestion_task_log via those ops 4
+delete exit 0
+after: ingestion_task_log task_id=9d8fe62dbc394a3fac40090d4648584f: 0; pipeline_operation_log by id/doc/kb: 0; file by dataset folder name: 0

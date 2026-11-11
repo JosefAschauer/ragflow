@@ -1,0 +1,12 @@
+window 2026-11-11T12:40:10.525219889Z .. 2026-11-11T12:40:36.698149395Z
+lines 13
+grep -ci 'fork answer turn': 1
+grep -ci 'fork worker ended': 0
+grep -ci 'rss': 0
+grep -ci 'oom': 0
+grep -ci 'kill': 0
+grep -ci 'refus': 1
+grep -ci 'panic': 0
+grep -ci 'traceback': 0
+grep -ci 'byte drift': 0
+samples 49 max memory.current 5317464064 bytes = 5071.1 MiB at 12:40:31.876 ; limit 11264 MiB

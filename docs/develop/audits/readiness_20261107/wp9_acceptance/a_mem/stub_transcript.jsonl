@@ -1,0 +1,2 @@
+{"action": null, "bytes": 11448, "first_chunk": null, "hash": "b60b923ffe52464a3a9845c16a26646c2836d34717970c539979aacbc332befa", "hit": true, "kind": "batch", "model": "lab-chat-stub", "reply": 0, "seq": 1, "status": 200, "stream": true, "t": 2.22}
+{"action": null, "bytes": 3979, "first_chunk": null, "hash": "536868271e13bb3afcd755659c8ae79c2625a22958790400b9f0a070b22747d9", "hit": true, "kind": "batch", "model": "lab-chat-stub", "reply": 0, "seq": 2, "status": 200, "stream": false, "t": 2.254}

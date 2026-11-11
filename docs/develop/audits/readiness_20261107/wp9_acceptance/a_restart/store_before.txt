@@ -1,0 +1,14 @@
+639fd5d2bfb3630544e3535b9807844d8c55043f70963ca4d8639f6efe826720  ./eval_citation_feedback.jsonl
+408be9b23995fcda7b63f3319e3deff678a069a1f17ec141eda66a62a560cf49  ./eval_runs/3b571ebd12e94e438adba2e95097b9a0/18ae692a25c011f0b40b0242ac140007.json
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  ./eval_runs/3b571ebd12e94e438adba2e95097b9a0/18ae692a25c011f0b40b0242ac140007.json.lock
+5fda97af5c99d9b444894d4543182d24c7c8ebfc8b4137f8353e35ff56242a26  ./gold_sets/3b571ebd12e94e438adba2e95097b9a0.json
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  ./gold_sets/3b571ebd12e94e438adba2e95097b9a0.lock
+drwxr-x--- 4096 .
+-rw-r--r-- 637 ./eval_citation_feedback.jsonl
+drwxr-xr-x 4096 ./eval_runs
+drwxr-xr-x 4096 ./eval_runs/3b571ebd12e94e438adba2e95097b9a0
+-rw------- 5914 ./eval_runs/3b571ebd12e94e438adba2e95097b9a0/18ae692a25c011f0b40b0242ac140007.json
+-rw-r--r-- 0 ./eval_runs/3b571ebd12e94e438adba2e95097b9a0/18ae692a25c011f0b40b0242ac140007.json.lock
+drwxr-xr-x 4096 ./gold_sets
+-rw------- 288 ./gold_sets/3b571ebd12e94e438adba2e95097b9a0.json
+-rw-r--r-- 0 ./gold_sets/3b571ebd12e94e438adba2e95097b9a0.lock

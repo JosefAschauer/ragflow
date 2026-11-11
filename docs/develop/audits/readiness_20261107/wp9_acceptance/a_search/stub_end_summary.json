@@ -1,0 +1,1 @@
+{"run": "wp9-a-search-124311", "mode": "script", "fail": [], "fixtures": null, "bodies": "wp9-a-search-124311.bodies.jsonl", "requests": 1, "hits": 1, "misses": 0, "statuses": {"200": 1}, "kinds": {"batch": 1}, "distinct_hashes": 1, "multiset_sha256": "8b2d8991113c7efb107cccf0c8c1fb4a375a30ebf7a4f7113f3284e4aa5bbf35", "seconds": 3.9}

@@ -1,0 +1,9 @@
+api since 09:13:34Z (api: since its 12:41:40Z recreate): 0
+admin since 09:13:34Z (api: since its 12:41:40Z recreate): 0
+ingestor since 09:13:34Z (api: since its 12:41:40Z recreate): 0
+a_cov window: 0
+a_mem window: 0
+a_eval window: 0
+a_r9 window: 0
+a_search window: 0
+a_abstain window: 0

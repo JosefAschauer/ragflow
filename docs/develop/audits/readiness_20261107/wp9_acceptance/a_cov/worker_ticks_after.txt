@@ -1,0 +1,6 @@
+1100 ##") utime=$1 stime=$2";; esac; done utime=0 stime=0
+22 canonical_probe.py utime=2979 stime=160
+23 canonical_query.py utime=2814 stime=168
+24 canonical_admit.py utime=2499 stime=131
+25 canonical_validate.py utime=472 stime=17
+26 canonical_answer.py utime=2621 stime=157

@@ -1,0 +1,7 @@
+fork worker ready lines: 5 at 12:42:11
+2026-11-11 12:41:41.720+00:00	info	api_server	fork probe workers started	{"pid": 1, "workers": 1}
+2026-11-11 12:41:46.937+00:00	info	api_server_9380	fork worker ready	{"pid": 1, "worker": "canonical-validate", "slot": 0, "import_seconds": 4.887, "rss_bytes": 65536000}
+2026-11-11 12:42:08.910+00:00	info	api_server_9380	fork worker ready	{"pid": 1, "worker": "canonical-admit", "slot": 0, "import_seconds": 26.884, "rss_bytes": 1537863680}
+2026-11-11 12:42:08.982+00:00	info	api_server_9380	fork worker ready	{"pid": 1, "worker": "canonical-query", "slot": 0, "import_seconds": 26.955, "rss_bytes": 1560547328}
+2026-11-11 12:42:09.076+00:00	info	api_server_9380	fork worker ready	{"pid": 1, "worker": "canonical-probe", "slot": 0, "import_seconds": 27.049, "rss_bytes": 1568403456}
+2026-11-11 12:42:10.826+00:00	info	api_server_9380	fork worker ready	{"pid": 1, "worker": "canonical-answer", "slot": 0, "import_seconds": 28.795, "rss_bytes": 1598566400, "masked": "{\"api_4_conversation\":[\"message\",\"reference\"],\"conversation\":[\"message\",\"reference\"],\"document\":[\"pars

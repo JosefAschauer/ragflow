@@ -1,0 +1,1 @@
+{"run": "wp9-a-abstain-124344", "mode": "script", "fail": [], "fixtures": null, "bodies": "wp9-a-abstain-124344.bodies.jsonl", "requests": 0, "hits": 0, "misses": 0, "statuses": {}, "kinds": {}, "distinct_hashes": 0, "multiset_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "seconds": 82.8}

@@ -1,0 +1,2 @@
+2026-11-11T12:46:56Z dialog row after DELETE /chats: 8fecb3520413465dbc49eb373ddea38f status=0
+delete exit 0; rows after: 0

@@ -182,3 +182,30 @@ number of fork worker calls in the A-agent window.
   lock.
 - **Open lab finding:** deleting an agent left its agentbot session (`api_4_conversation` plus messages). Not yet
   compared with the fork; check before any register entry.
+
+## Addendum 2026-11-11: A-search PASS (run 12:43 UTC, with WP9 U13)
+
+The open A-search cell was run on a throwaway with the new script-mode chat stub. The full record is in
+`wp9_acceptance.md` (U13 cells). Evidence: `wp9_acceptance/a_search/`.
+
+- Setup:
+  - Throwaway fork dataset `3b571ebd…` from `setup/ds_create.json`; one parsed chunk, known sentence "…counted exactly
+    fifty-three grey herons…".
+  - Search app `b0b787c6…` with WP3's `search_update.json` body (`chat_id` the stub model).
+  - Script run `wp9-a-search-124311`: one reply keyed on "fifty-three grey herons", and a distinct default text.
+  - The question ("How many grey herons did the lighthouse keeper of Brennholt count?") does not contain the key, so
+    a hit on it proves the chunk text is in the prompt.
+- Result: `POST /searches/<id>/completions` streamed HTTP 200 in 1.9 s (`search_sse.txt`).
+  - The final frame's `answer` is the stub's text, "WP9-STUB-ANSWER-A-SEARCH: the keeper counted fifty-three grey
+    herons.". The two partial frames before it concatenate to the same text.
+  - The final frame's `reference` holds the throwaway chunk (`document_name brennholt_ledger.pdf`; `content` is the
+    chunk text) and `doc_aggs` `[{doc_name: brennholt_ledger.pdf, count 1}]`.
+- The stub recorded 1 request: `reply 0`, `stream true`, status 200, 0 misses (`stub_end_summary.json`,
+  `stub_transcript.jsonl`). The request body (`stub_bodies.jsonl`) is a system message of 1,386 characters, which
+  contains the known sentence and the rest of the chunk, followed by the user question.
+- The api window has 0 `fork query worker call failed`, refusals, `AskService`/`ChatStreamlyWithSender` errors,
+  `panic` or `traceback` (`api_window_counts.txt`).
+- Cleanup: the search app, dataset and document were deleted, with 0 rows, 0 points and 0 objects verified
+  (`wp9_acceptance/cleanup/verify.txt`).
+- With this run, A-search meets all four of its conditions on a throwaway, as §7 wrote it. The main agent decides
+  whether to close it.

@@ -1,0 +1,27 @@
+2026-11-11T12:46:41Z
+rows document where kb_id='3b571ebd12e94e438adba2e95097b9a0': 0
+rows document where id='a7f84dde5432467697dfc26c088ae995': 0
+rows knowledgebase where id='3b571ebd12e94e438adba2e95097b9a0': 0
+rows fork_dataset_profile where kb_id='3b571ebd12e94e438adba2e95097b9a0': 0
+rows fork_document_config where kb_id='3b571ebd12e94e438adba2e95097b9a0': 0
+rows fork_document_config where doc_id='a7f84dde5432467697dfc26c088ae995': 0
+rows fork_object_inventory where kb_id='3b571ebd12e94e438adba2e95097b9a0': 0
+rows task where doc_id='a7f84dde5432467697dfc26c088ae995': 0
+rows ingestion_task where document_id='a7f84dde5432467697dfc26c088ae995': 0
+rows file2document where document_id='a7f84dde5432467697dfc26c088ae995': 0
+rows file where name='brennholt_ledger.pdf': 0
+rows dialog where id='8fecb3520413465dbc49eb373ddea38f': 1
+rows conversation where dialog_id='8fecb3520413465dbc49eb373ddea38f': 0
+rows api_4_conversation where dialog_id='8fecb3520413465dbc49eb373ddea38f': 0
+rows search where id='b0b787c61c72442fa52b8b4eee85cbe9': 0
+rows api_token where tenant_id='18ae692a25c011f0b40b0242ac140007': 2
+rows conversation_message where conversation_id='dcc94a34f130413f9616c49526cfd3bd': 0
+rows conversation_message where conversation_id='f42eb5e0954b40a9836af041ed8e30e6': 0
+text points: {"result":{"count":0},"status":"ok","time":0.000129138}
+vision collection http: 404
+minio xl.meta objects under 3b571ebd12e94e438adba2e95097b9a0/: 0
+minio prefix dir: ls: cannot access '/data/ragflow-go/3b571ebd12e94e438adba2e95097b9a0': No such file or directory
+eval-store after: . 
+kvrocks keys naming kb/doc/chat/search/sessions: 0
+forkindex keys: 0
+stub: {"active": null, "unscoped": 0, "requests": 0}

@@ -1,0 +1,11 @@
+2026-11-11 12:45:07.408+00:00	info	fork_abstain_server	Starting fork_abstain server: fork_abstain, mode: release	{"pid": 336}
+2026-11-11 12:45:07.408+00:00	info	fork_abstain_server	=== All Configurations ===	{"pid": 336}
+[13 config lines removed from this evidence copy: the configuration dump, which names service users]
+2026-11-11 12:45:07.409+00:00	info	fork_abstain_server	=== End Configurations ===	{"pid": 336}
+2026-11-11 12:45:07.482+00:00	warn	fork_abstain_server	No template directories found, skipping canvas template seeding	{"pid": 336}
+2026-11-11 12:45:07.482+00:00	info	fork_abstain_server	Database connected and migrated successfully	{"pid": 336}
+2026-11-11 12:45:07.491+00:00	info	fork_abstain_server	Model providers loaded successfully	{"pid": 336}
+2026-11-11 12:45:07.493+00:00	warn	fork_abstain_server	Cannot compare code version with database version, skipping the downgrade check	{"pid": 336, "code_version": "unknown", "database_version": "v1.0.0.1"}
+2026-11-11 12:45:07.493+00:00	info	fork_abstain_server	Storage initialized: minio	{"pid": 336}
+No labelled abstain candidates for 3b571ebd12e94e438adba2e95097b9a0 — run ragflow_server --fork-abstain=export and label them first.
+exit 1

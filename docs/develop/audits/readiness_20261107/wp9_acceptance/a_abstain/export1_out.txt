@@ -1,0 +1,13 @@
+2026-11-11 12:43:44.809+00:00	info	fork_abstain_server	Starting fork_abstain server: fork_abstain, mode: release	{"pid": 256}
+2026-11-11 12:43:44.811+00:00	info	fork_abstain_server	=== All Configurations ===	{"pid": 256}
+[13 config lines removed from this evidence copy: the configuration dump, which names service users]
+2026-11-11 12:43:44.811+00:00	info	fork_abstain_server	=== End Configurations ===	{"pid": 256}
+2026-11-11 12:43:44.883+00:00	warn	fork_abstain_server	No template directories found, skipping canvas template seeding	{"pid": 256}
+2026-11-11 12:43:44.883+00:00	info	fork_abstain_server	Database connected and migrated successfully	{"pid": 256}
+2026-11-11 12:43:44.892+00:00	info	fork_abstain_server	Model providers loaded successfully	{"pid": 256}
+2026-11-11 12:43:44.894+00:00	warn	fork_abstain_server	Cannot compare code version with database version, skipping the downgrade check	{"pid": 256, "code_version": "unknown", "database_version": "v1.0.0.1"}
+2026-11-11 12:43:44.894+00:00	info	fork_abstain_server	Storage initialized: minio	{"pid": 256}
+2026-11-11 12:44:27.595+00:00	info	fork_abstain_server	fork index: canonical text points without text similarity vectors	{"pid": 256, "task_id": "abstain-export-3b571ebd12e94e438adba2e95097b9a0-a7f84dde5432467697dfc26c088ae995-1794401024901014044", "doc_id": "a7f84dde5432467697dfc26c088ae995", "vectorless": 0, "text_points": 0}
+2026-11-11 12:44:27.596+00:00	info	fork_abstain_server	exported 0 candidates from 1 document(s) to /ragflow-go/eval-store/artifact_gold/3b571ebd12e94e438adba2e95097b9a0.json — {'total': 0, 'merge': 0, 'split': 0, 'unsure': 0, 'unlabelled': 0, 'invalid': 0}	{"pid": 256}
+Abstain candidates exported: 0 total (0 unlabelled, 0 merge, 0 split, 0 unsure). Label the 'label' field in /ragflow-go/eval-store/artifact_gold/3b571ebd12e94e438adba2e95097b9a0.json.
+exit 0 at 12:44:27.601

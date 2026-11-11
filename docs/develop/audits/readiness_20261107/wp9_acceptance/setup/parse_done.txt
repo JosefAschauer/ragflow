@@ -1,0 +1,2 @@
+points: {"result":{"count":1},"status":"ok","time":0.00050688}
+COMPLETED	1794400606777	1794400717581

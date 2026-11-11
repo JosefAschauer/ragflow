@@ -1,0 +1,4 @@
+preflight 2026-11-11T12:41:31Z
+active ingestion_task: 0
+active task rows (non-empty type, not visual_graph_due, 0<=progress<1): 0
+stub: {"active": null, "unscoped": 0, "requests": 0}

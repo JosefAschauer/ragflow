@@ -1,0 +1,16 @@
+pre-delete 2026-11-11T12:46:36Z: qdrant 172.20.0.2; text points {"result":{"count":1},"status":"ok","time":0.000180543}; vision collection http 404; minio xl.meta under 3b571ebd12e94e438adba2e95097b9a0/ 0
+chat sessions: dcc94a34f130413f9616c49526cfd3bd f42eb5e0954b40a9836af041ed8e30e6 
+active ingestion_task for doc: 0
+eval-store before removal:
+.
+./artifact_gold
+./artifact_gold/3b571ebd12e94e438adba2e95097b9a0.json
+./artifact_gold/3b571ebd12e94e438adba2e95097b9a0.lock
+./eval_citation_feedback.jsonl
+./eval_runs
+./eval_runs/3b571ebd12e94e438adba2e95097b9a0
+./eval_runs/3b571ebd12e94e438adba2e95097b9a0/18ae692a25c011f0b40b0242ac140007.json
+./eval_runs/3b571ebd12e94e438adba2e95097b9a0/18ae692a25c011f0b40b0242ac140007.json.lock
+./gold_sets
+./gold_sets/3b571ebd12e94e438adba2e95097b9a0.json
+./gold_sets/3b571ebd12e94e438adba2e95097b9a0.lock

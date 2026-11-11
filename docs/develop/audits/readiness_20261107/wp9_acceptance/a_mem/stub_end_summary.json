@@ -1,0 +1,1 @@
+{"run": "wp9-a-mem-124010", "mode": "script", "fail": [], "fixtures": null, "bodies": "wp9-a-mem-124010.bodies.jsonl", "requests": 2, "hits": 2, "misses": 0, "statuses": {"200": 2}, "kinds": {"batch": 2}, "distinct_hashes": 2, "multiset_sha256": "7e5c29a307cf920f0bbaaec0488ab240d4384aef95fcb85140553aaa34effa36", "seconds": 26.2}

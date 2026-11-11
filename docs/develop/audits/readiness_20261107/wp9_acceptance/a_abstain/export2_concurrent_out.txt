@@ -1,0 +1,11 @@
+2026-11-11 12:43:47.810+00:00	info	fork_abstain_server	Starting fork_abstain server: fork_abstain, mode: release	{"pid": 277}
+2026-11-11 12:43:47.810+00:00	info	fork_abstain_server	=== All Configurations ===	{"pid": 277}
+[13 config lines removed from this evidence copy: the configuration dump, which names service users]
+2026-11-11 12:43:47.810+00:00	info	fork_abstain_server	=== End Configurations ===	{"pid": 277}
+2026-11-11 12:43:47.894+00:00	warn	fork_abstain_server	No template directories found, skipping canvas template seeding	{"pid": 277}
+2026-11-11 12:43:47.894+00:00	info	fork_abstain_server	Database connected and migrated successfully	{"pid": 277}
+2026-11-11 12:43:47.904+00:00	info	fork_abstain_server	Model providers loaded successfully	{"pid": 277}
+2026-11-11 12:43:47.906+00:00	warn	fork_abstain_server	Cannot compare code version with database version, skipping the downgrade check	{"pid": 277, "code_version": "unknown", "database_version": "v1.0.0.1"}
+2026-11-11 12:43:47.906+00:00	info	fork_abstain_server	Storage initialized: minio	{"pid": 277}
+fork-abstain: abstain_busy: another export or A/B holds the lock of dataset 3b571ebd12e94e438adba2e95097b9a0
+exit 1 at 12:43:47.915

@@ -1,0 +1,5 @@
+ Container ragflow-go-app-api-1 Recreate 
+ Container ragflow-go-app-api-1 Recreated 
+ Container ragflow-go-app-api-1 Starting 
+ Container ragflow-go-app-api-1 Started 
+compose exit 0
