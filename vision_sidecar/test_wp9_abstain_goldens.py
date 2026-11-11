@@ -11,7 +11,8 @@ GENERATOR = HERE / "harness" / "wp9_abstain_goldens.py"
 REPO = HERE.parent
 GOLDENS = {"indent": REPO / "internal" / "pyvalue" / "testdata" / "indent_goldens.json",
            "merge": REPO / "internal" / "forkeval" / "abstain" / "testdata" / "merge_goldens.json",
-           "writes": REPO / "internal" / "forkeval" / "abstain" / "testdata" / "write_goldens.json"}
+           "writes": REPO / "internal" / "forkeval" / "abstain" / "testdata" / "write_goldens.json",
+           "commands": REPO / "internal" / "forkeval" / "abstain" / "testdata" / "command_goldens.json"}
 LAB_RUNTIME = Path(sys.prefix).resolve() == Path("/lab-python") and Path("/lab-assets").is_dir()
 
 
@@ -44,6 +45,12 @@ class MergeGoldenTests(unittest.TestCase):
         cells = json.loads(GOLDENS["merge"].read_text(encoding="utf-8"))["cells"]
         self.assertTrue(any(c["parity"] for c in cells) and any(not c["parity"] for c in cells))
 
+
+
+@unittest.skipUnless(GOLDENS["commands"].is_file(), "the Go testdata is outside this checkout")
+class CommandGoldenTests(unittest.TestCase):
+    def test_the_generator_prints_the_committed_golden(self):
+        self.assertEqual(generate("commands"), GOLDENS["commands"].read_text(encoding="utf-8"))
 
 
 @unittest.skipUnless(LAB_RUNTIME and GOLDENS["writes"].is_file(), "the vendored writers import only in the lab runtime")

@@ -302,7 +302,7 @@ func (r *Runner) run(ctx context.Context, in Input, profile *entity.ForkDatasetP
 	if err != nil {
 		return nil, fmt.Errorf("fork profile: document config: %w", err)
 	}
-	parserConfig, kbParserConfig := planConfigs(profile, docConfig)
+	parserConfig, kbParserConfig := PlanConfigs(profile, docConfig)
 
 	plan, err := r.Sidecar.Plan(ctx, planRequest(in, scope, src, parserConfig, kbParserConfig))
 	if err != nil {
@@ -598,7 +598,13 @@ func admitModels(ctx context.Context, models Models, chatMode, chatStubURL, tena
 // endpoint with a placeholder and lose the TOC silently. The key is never read
 // into an error text.
 func (r *Runner) requireChatKey() error {
-	path := r.ChatKeyFile
+	return RequireChatKey(r.ChatKeyFile)
+}
+
+// RequireChatKey is the cloud-mode key check over the secret at path (""
+// means ChatKeyPath): readable and not blank. The key is never read into an
+// error text.
+func RequireChatKey(path string) error {
 	if path == "" {
 		path = ChatKeyPath
 	}
@@ -769,10 +775,10 @@ func forkParserID(in Input) string {
 	return entity.LegacyParserID(in.Doc.ParserID)
 }
 
-// planConfigs is the configuration a fork run plans with: the document's
+// PlanConfigs is the configuration a fork run plans with: the document's
 // fork_document_config when it has one, else the profile's, and the profile's
 // as the dataset's (never the upstream document row's parser_config).
-func planConfigs(profile *entity.ForkDatasetProfile, docConfig *entity.ForkDocumentConfig) (parserConfig, kbParserConfig map[string]any) {
+func PlanConfigs(profile *entity.ForkDatasetProfile, docConfig *entity.ForkDocumentConfig) (parserConfig, kbParserConfig map[string]any) {
 	parserConfig = map[string]any(profile.ParserConfig)
 	if docConfig != nil {
 		parserConfig = map[string]any(docConfig.ParserConfig)

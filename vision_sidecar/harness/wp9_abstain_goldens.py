@@ -3,6 +3,7 @@
   python -B harness/wp9_abstain_goldens.py indent  -> ../internal/pyvalue/testdata/indent_goldens.json (U11a)
   python -B harness/wp9_abstain_goldens.py merge   -> ../internal/forkeval/abstain/testdata/merge_goldens.json (U11b)
   python -B harness/wp9_abstain_goldens.py writes  -> ../internal/forkeval/abstain/testdata/write_goldens.json (U11e)
+  python -B harness/wp9_abstain_goldens.py commands -> ../internal/forkeval/abstain/testdata/command_goldens.json (U11f)
 
 `indent`: json.dumps(value, indent=2, ensure_ascii=...) for both ensure_ascii values over inputs carried as
 json.dumps text (NaN/Infinity allowed, lone surrogates escaped), read on the Go side with pyvalue.JSONLoads.
@@ -13,6 +14,11 @@ retention line testing `scanned` in place of `refreshed_docs` (the S5(a) fix, wp
 is recorded as [type, str(exc)].
 `writes` (lab runtime): the bytes the vendored _write_records_unlocked (S4) and save_ab_result (S5, its clock
 frozen) leave on disk in a temporary ARTIFACT_GOLD_DIR, and the file modes.
+`commands` (pure CPython json): what the two scripts leave for the command pins' fixtures (U11f): the S4 file after an
+export that keeps a hand-edited prior record (NaN, 1.0) and adds one fresh record with non-ASCII text (AX-22), the
+export's stdout f-string (AX-21), the S5 file of save_ab_result's payload in its key order with a model id kept as
+typed and a microsecond clock (AB-7), and the A/B's stdout json.dumps(indent=2) with ensure_ascii (AB-10). The
+writers are json.dump(indent=2, ensure_ascii=False), which `writes` pins against the vendored functions.
 test_wp9_abstain_goldens.py reruns this generator and diffs.
 """
 import json
@@ -214,7 +220,48 @@ def writes():
     return out
 
 
-SECTIONS = {"indent": indent, "merge": merge, "writes": writes}
+def command_record(doc, generation, crop):
+    """A fresh export record as the command fixtures' fake sidecar builds it (S11 shape, p2-4a-2)."""
+    member_ids = sorted(crop)
+    return {"candidate_key": f"{doc}:{generation}:{','.join(member_ids)}",
+            "canonical": {"dataset_id": "kb1", "doc_id": doc, "parse_generation": generation, "grouper_version": "7",
+                          "member_ids": member_ids},
+            "reason": "formula_split", "page_num": 1, "crop_img_ids": ["kb1-crop-" + m for m in crop],
+            "crop_member_ids": crop, "ocr_preview": "Müller — 中", "label": None, "labeler": None, "labeled_at": None,
+            "generator_version": "p2-4a-2", "exported_at": "2026-11-10T12:30:05+00:00"}
+
+
+COMMAND_PRIOR = ('{"dataset_id": "kb1", "records": [{"candidate_key": "gone-1", "canonical": {"doc_id": "doc-gone"}, '
+                 '"score": NaN, "label": "merge", "weight": 1.0}]}')
+COMMAND_AB_RESULT = {"p1_only": {"n": 2, "coverage": 0.0},
+                     "p1_vlm": {"n": 2, "false_merge_rate": None, "false_split_rate": 0.0, "correct_merge_rate": 1.0,
+                                "coverage": 0.5},
+                     "deltas": {"coverage": 0.5}}
+
+
+def commands():
+    prior = json.loads(COMMAND_PRIOR)
+    s4 = json.dumps({"dataset_id": "kb1", "records": prior["records"] + [command_record("doc1", "log-1", ["b", "a"])]},
+                    indent=2, ensure_ascii=False)
+    summary = {"total": 3, "unlabelled": 1, "merge": 1, "split": 0, "unsure": 1}
+    path = "<path>"
+    export_stdout = (f"Abstain candidates exported: {summary['total']} total "
+                     f"({summary['unlabelled']} unlabelled, {summary['merge']} merge, "
+                     f"{summary['split']} split, {summary['unsure']} unsure). "
+                     f"Label the 'label' field in {path}.\n")
+    model = " Mod\u00e8l "
+    payload = {"dataset_id": "kb1", "model_id": str(model or ""), "computed_at": "2026-11-10T12:30:05.000123+00:00",
+               "decisions": {"k1": "merge", "k2": "no_crop"}, "ab_result": COMMAND_AB_RESULT}
+    ab = COMMAND_AB_RESULT
+    ab_stdout = json.dumps({"model": model, "n": ab["p1_vlm"]["n"], "deltas": ab["deltas"],
+                            "p1_vlm": {k: ab["p1_vlm"][k] for k in
+                                       ("false_merge_rate", "false_split_rate", "correct_merge_rate", "coverage")}},
+                           indent=2) + "\n"
+    return {"prior": COMMAND_PRIOR, "s4": s4, "export_stdout": export_stdout, "ab_result": json.dumps(ab),
+            "model": model, "s5": json.dumps(payload, indent=2, ensure_ascii=False), "ab_stdout": ab_stdout}
+
+
+SECTIONS = {"indent": indent, "merge": merge, "writes": writes, "commands": commands}
 
 if __name__ == "__main__":
     sys.stdout.write(json.dumps(SECTIONS[sys.argv[1]](), indent=1) + "\n")

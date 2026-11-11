@@ -39,6 +39,7 @@ const (
 	ServerTypeDeepDocCPU    ServerType = "deepdoc_cpu"    // DeepDoc CPU server
 	ServerTypeDeepDocAscend ServerType = "deepdoc_ascend" // DeepDoc Ascend server
 	ServerTypeMigrate       ServerType = "migrate"        // Migrate server
+	ServerTypeForkAbstain   ServerType = "fork_abstain"   // Fork abstain export or A/B command
 	ServerTypeUnknown       ServerType = "unknown"        // Unknown server
 )
 

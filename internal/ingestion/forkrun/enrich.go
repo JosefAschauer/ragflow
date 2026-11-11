@@ -100,7 +100,7 @@ func (r *Runner) Enrich(ctx context.Context, in EnrichInput) (*EnrichCall, error
 	if err != nil {
 		return nil, fmt.Errorf("fork profile: document config: %w", err)
 	}
-	parserConfig, kbParserConfig := planConfigs(profile, docConfig)
+	parserConfig, kbParserConfig := PlanConfigs(profile, docConfig)
 	needs := modelNeeds{}
 	if v.VisionForDoc {
 		needs.vision = true

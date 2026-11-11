@@ -124,6 +124,11 @@ func parseArgsFrom(argv []string) (*bootstrap.ServerArgs, error) {
 		helpFlag           bool
 		versionFlag        bool
 		modes              []string
+		forkAbstain        string
+		dataset            string
+		docID              string
+		model              string
+		language           string
 	)
 
 	fs.StringVar(&logLevel, "log-level", "", "")
@@ -143,6 +148,11 @@ func parseArgsFrom(argv []string) (*bootstrap.ServerArgs, error) {
 	fs.BoolVar(&helpFlag, "h", false, "")
 	fs.BoolVar(&versionFlag, "version", false, "")
 	fs.BoolVar(&versionFlag, "v", false, "")
+	fs.StringVar(&forkAbstain, "fork-abstain", "", "")
+	fs.StringVar(&dataset, "dataset", "", "")
+	fs.StringVar(&docID, "doc-id", "", "")
+	fs.StringVar(&model, "model", "", "")
+	fs.StringVar(&language, "language", "", "")
 	for _, mode := range []string{"admin", "api", "ingestor", "syncer", "deepdoc", "migrate"} {
 		fs.Var(modeFlag{name: mode, seen: &modes}, mode, "")
 	}
@@ -189,6 +199,16 @@ func parseArgsFrom(argv []string) (*bootstrap.ServerArgs, error) {
 			args.HelpFlag = helpFlag
 		case "version", "v":
 			args.VersionFlag = versionFlag
+		case "fork-abstain":
+			args.ForkAbstain = &forkAbstain
+		case "dataset":
+			args.Dataset = &dataset
+		case "doc-id":
+			args.DocID = &docID
+		case "model":
+			args.Model = &model
+		case "language":
+			args.Language = &language
 		}
 	})
 
@@ -209,6 +229,9 @@ func parseArgsFrom(argv []string) (*bootstrap.ServerArgs, error) {
 	if len(modes) > 0 {
 		mode := modes[len(modes)-1]
 		args.Mode = &mode
+	}
+	if err := forkAbstainArgs(args, len(modes) > 0, helpFlag); err != nil {
+		return nil, err
 	}
 
 	if args.LogLevel != nil {
@@ -233,6 +256,46 @@ func parseArgsFrom(argv []string) (*bootstrap.ServerArgs, error) {
 	}
 
 	return args, nil
+}
+
+// forkAbstainArgs checks the standalone abstain commands' flags
+// (wp9_u11_design.md §0): --fork-abstain=export --dataset <id> [--doc-id <id>]
+// and --fork-abstain=ab --dataset <id> --model <ref> [--language <l>]
+// (default English; --model "" is a model). The command is its own mode and
+// combines with no mode flag; the command flags need it. With --help the
+// required flags may be absent, so the usage prints.
+func forkAbstainArgs(args *bootstrap.ServerArgs, modeSet, help bool) error {
+	if args.ForkAbstain == nil {
+		for name, set := range map[string]bool{"dataset": args.Dataset != nil, "doc-id": args.DocID != nil,
+			"model": args.Model != nil, "language": args.Language != nil} {
+			if set {
+				return fmt.Errorf("--%s requires --fork-abstain", name)
+			}
+		}
+		return nil
+	}
+	op := *args.ForkAbstain
+	switch {
+	case op != "export" && op != "ab":
+		return fmt.Errorf("invalid --fork-abstain %q: must be export or ab", op)
+	case modeSet:
+		return fmt.Errorf("--fork-abstain=%s is a standalone command and combines with no mode flag", op)
+	case op == "export" && (args.Model != nil || args.Language != nil):
+		return errors.New("--model and --language belong to --fork-abstain=ab")
+	case op == "ab" && args.DocID != nil:
+		return errors.New("--doc-id belongs to --fork-abstain=export")
+	case !help && args.Dataset == nil:
+		return fmt.Errorf("--fork-abstain=%s requires --dataset", op)
+	case !help && op == "ab" && args.Model == nil:
+		return errors.New("--fork-abstain=ab requires --model")
+	}
+	if op == "ab" && args.Language == nil {
+		english := "English"
+		args.Language = &english
+	}
+	mode := "fork-abstain"
+	args.Mode = &mode
+	return nil
 }
 
 func parseArgs() (*bootstrap.ServerArgs, error) {
@@ -271,93 +334,120 @@ func validateLogLevel(level string) error {
 }
 
 func printHelp(args *bootstrap.ServerArgs) {
+	printHelpTo(os.Stderr, args)
+}
+
+func printHelpTo(w io.Writer, args *bootstrap.ServerArgs) {
 	switch {
 	case args.Mode == nil || *args.Mode == "migrate":
-		fmt.Fprintf(os.Stderr, "Usage: %s --api|--admin|--ingestor|--syncer|--deepdoc [OPTIONS]\n", os.Args[0])
-		fmt.Fprintf(os.Stderr, "       %s --migrate [OPTIONS]\n\n", os.Args[0])
-		fmt.Fprintf(os.Stderr, "RAGFlow Server - Open-source RAG engine based on deep document understanding\n\n")
-		fmt.Fprintf(os.Stderr, "Mode selection (default: --api):\n")
-		fmt.Fprintf(os.Stderr, "  --api          \tRun as API server\n")
-		fmt.Fprintf(os.Stderr, "  --admin        \tRun as admin server\n")
-		fmt.Fprintf(os.Stderr, "  --ingestor     \tRun as ingestion worker\n")
-		fmt.Fprintf(os.Stderr, "  --syncer       \tRun as file sync service\n")
-		fmt.Fprintf(os.Stderr, "  --deepdoc      \tRun as DeepDoc server\n\n")
-		fmt.Fprintf(os.Stderr, "Standalone action (mutually exclusive with a mode):\n")
-		fmt.Fprintf(os.Stderr, "  --migrate      \tRun database migrations and exit\n\n")
-		fmt.Fprintf(os.Stderr, "Common options:\n")
-		fmt.Fprintf(os.Stderr, "  -f, --config string\tPath to configuration file\n")
-		fmt.Fprintf(os.Stderr, "  -p, --port int \tServer port (overrides config file)\n")
-		fmt.Fprintf(os.Stderr, "  --admin-host string\tAdmin server host:port (ingestor, syncer, deepdoc)\n")
-		fmt.Fprintf(os.Stderr, "  --name string  \tServer name (ingestor, syncer, deepdoc)\n")
-		fmt.Fprintf(os.Stderr, "  --ingestor-concurrent-workers int\tIngestor NATS worker count K, range [1, 256] (default: 1)\n")
-		fmt.Fprintf(os.Stderr, "  --ingestor-page-concurrency int\tProcess-wide page concurrency N, range [1, 16] (default: 2)\n")
-		fmt.Fprintf(os.Stderr, "  --init-superuser\tInitialize superuser account (admin)\n")
-		fmt.Fprintf(os.Stderr, "  -v, --version  \tPrint version information and exit\n")
-		fmt.Fprintf(os.Stderr, "  --log-level string\tLog level: debug, info, warn, error (default: warn)\n")
-		fmt.Fprintf(os.Stderr, "  --profile      \tEnable pprof server\n")
-		fmt.Fprintf(os.Stderr, "  -h, --help     \tShow this help message and exit\n\n")
-		fmt.Fprintln(os.Stderr, "MCP settings: service_conf.yaml mcp section or RAGFLOW_MCP_* environment variables.")
-		fmt.Fprintf(os.Stderr, "Run '%s --api --help' for API server options.\n", os.Args[0])
-		fmt.Fprintf(os.Stderr, "Run '%s --admin --help' for admin server options.\n", os.Args[0])
-		fmt.Fprintf(os.Stderr, "Run '%s --ingestor --help' for ingester options.\n", os.Args[0])
-		fmt.Fprintf(os.Stderr, "Run '%s --syncer --help' for syncer options.\n", os.Args[0])
-		fmt.Fprintf(os.Stderr, "Run '%s --deepdoc --help' for DeepDoc server options.\n", os.Args[0])
+		fmt.Fprintf(w, "Usage: %s --api|--admin|--ingestor|--syncer|--deepdoc [OPTIONS]\n", os.Args[0])
+		fmt.Fprintf(w, "       %s --migrate [OPTIONS]\n\n", os.Args[0])
+		fmt.Fprintf(w, "RAGFlow Server - Open-source RAG engine based on deep document understanding\n\n")
+		fmt.Fprintf(w, "Mode selection (default: --api):\n")
+		fmt.Fprintf(w, "  --api          \tRun as API server\n")
+		fmt.Fprintf(w, "  --admin        \tRun as admin server\n")
+		fmt.Fprintf(w, "  --ingestor     \tRun as ingestion worker\n")
+		fmt.Fprintf(w, "  --syncer       \tRun as file sync service\n")
+		fmt.Fprintf(w, "  --deepdoc      \tRun as DeepDoc server\n\n")
+		fmt.Fprintf(w, "Standalone action (mutually exclusive with a mode):\n")
+		fmt.Fprintf(w, "  --migrate      \tRun database migrations and exit\n")
+		fmt.Fprintf(w, "  --fork-abstain export|ab\tExport abstain candidates or run the abstain A/B of a fork dataset, then exit\n\n")
+		fmt.Fprintf(w, "Common options:\n")
+		fmt.Fprintf(w, "  -f, --config string\tPath to configuration file\n")
+		fmt.Fprintf(w, "  -p, --port int \tServer port (overrides config file)\n")
+		fmt.Fprintf(w, "  --admin-host string\tAdmin server host:port (ingestor, syncer, deepdoc)\n")
+		fmt.Fprintf(w, "  --name string  \tServer name (ingestor, syncer, deepdoc)\n")
+		fmt.Fprintf(w, "  --ingestor-concurrent-workers int\tIngestor NATS worker count K, range [1, 256] (default: 1)\n")
+		fmt.Fprintf(w, "  --ingestor-page-concurrency int\tProcess-wide page concurrency N, range [1, 16] (default: 2)\n")
+		fmt.Fprintf(w, "  --init-superuser\tInitialize superuser account (admin)\n")
+		fmt.Fprintf(w, "  -v, --version  \tPrint version information and exit\n")
+		fmt.Fprintf(w, "  --log-level string\tLog level: debug, info, warn, error (default: warn)\n")
+		fmt.Fprintf(w, "  --profile      \tEnable pprof server\n")
+		fmt.Fprintf(w, "  -h, --help     \tShow this help message and exit\n\n")
+		fmt.Fprintln(w, "MCP settings: service_conf.yaml mcp section or RAGFLOW_MCP_* environment variables.")
+		fmt.Fprintf(w, "Run '%s --api --help' for API server options.\n", os.Args[0])
+		fmt.Fprintf(w, "Run '%s --admin --help' for admin server options.\n", os.Args[0])
+		fmt.Fprintf(w, "Run '%s --ingestor --help' for ingester options.\n", os.Args[0])
+		fmt.Fprintf(w, "Run '%s --syncer --help' for syncer options.\n", os.Args[0])
+		fmt.Fprintf(w, "Run '%s --deepdoc --help' for DeepDoc server options.\n", os.Args[0])
+		fmt.Fprintf(w, "Run '%s --fork-abstain=export --help' or '--fork-abstain=ab --help' for the abstain commands.\n", os.Args[0])
+	case *args.Mode == "fork-abstain" && *args.ForkAbstain == "export":
+		fmt.Fprintf(w, "Usage: %s --fork-abstain=export --dataset <id> [--doc-id <id>] [OPTIONS]\n\n", os.Args[0])
+		fmt.Fprintf(w, "Export the abstain-grouping candidates of a fork dataset's DONE documents into its abstain-gold file\n")
+		fmt.Fprintf(w, "(fork_sidecar.eval_store) for human labelling, keeping the labels of unchanged candidates.\n\n")
+		fmt.Fprintf(w, "Options:\n")
+		fmt.Fprintf(w, "  --dataset string\tDataset (knowledge base) id (required)\n")
+		fmt.Fprintf(w, "  --doc-id string\tExport this document only (default: every DONE document)\n")
+		fmt.Fprintf(w, "  -f --config string\tPath to config file\n")
+		fmt.Fprintf(w, "  --log-level string\tLog level: debug, info, warn, error (default: warn)\n")
+		fmt.Fprintf(w, "  -h, --help     \t\tShow this help message and exit\n")
+	case *args.Mode == "fork-abstain":
+		fmt.Fprintf(w, "Usage: %s --fork-abstain=ab --dataset <id> --model <ref> [--language <l>] [OPTIONS]\n\n", os.Args[0])
+		fmt.Fprintf(w, "Run the abstain-adjudication A/B of a fork dataset: the IMAGE2TEXT model adjudicates every labelled\n")
+		fmt.Fprintf(w, "candidate from its stored crops; the result is written beside the abstain-gold file.\n\n")
+		fmt.Fprintf(w, "Options:\n")
+		fmt.Fprintf(w, "  --dataset string\tDataset (knowledge base) id (required)\n")
+		fmt.Fprintf(w, "  --model string \tIMAGE2TEXT model id to adjudicate with (required; empty: the lane does not run)\n")
+		fmt.Fprintf(w, "  --language string\tAnswer language (default: English)\n")
+		fmt.Fprintf(w, "  -f --config string\tPath to config file\n")
+		fmt.Fprintf(w, "  --log-level string\tLog level: debug, info, warn, error (default: warn)\n")
+		fmt.Fprintf(w, "  -h, --help     \t\tShow this help message and exit\n")
 	case *args.Mode == "api":
-		fmt.Fprintf(os.Stderr, "Usage: %s --api [OPTIONS]\n\n", os.Args[0])
-		fmt.Fprintf(os.Stderr, "RAGFlow API Server\n\n")
-		fmt.Fprintf(os.Stderr, "Options:\n")
-		fmt.Fprintf(os.Stderr, "  --port int     	\tServer port (overrides config file)\n")
-		fmt.Fprintf(os.Stderr, "  -f --config string\tPath to configuration file\n")
-		fmt.Fprintf(os.Stderr, "  -v, --version 	 \tPrint version information and exit\n")
-		fmt.Fprintf(os.Stderr, "  --log-level string\tLog level: debug, info, warn, error (default: warn)\n")
-		fmt.Fprintf(os.Stderr, "  --profile          \t\tEnable pprof server\n")
-		fmt.Fprintf(os.Stderr, "  -h, --help       	  \tShow this help message and exit\n")
-		fmt.Fprintln(os.Stderr, "\nMCP settings: service_conf.yaml mcp section or RAGFLOW_MCP_* environment variables.")
+		fmt.Fprintf(w, "Usage: %s --api [OPTIONS]\n\n", os.Args[0])
+		fmt.Fprintf(w, "RAGFlow API Server\n\n")
+		fmt.Fprintf(w, "Options:\n")
+		fmt.Fprintf(w, "  --port int     	\tServer port (overrides config file)\n")
+		fmt.Fprintf(w, "  -f --config string\tPath to configuration file\n")
+		fmt.Fprintf(w, "  -v, --version 	 \tPrint version information and exit\n")
+		fmt.Fprintf(w, "  --log-level string\tLog level: debug, info, warn, error (default: warn)\n")
+		fmt.Fprintf(w, "  --profile          \t\tEnable pprof server\n")
+		fmt.Fprintf(w, "  -h, --help       	  \tShow this help message and exit\n")
+		fmt.Fprintln(w, "\nMCP settings: service_conf.yaml mcp section or RAGFLOW_MCP_* environment variables.")
 	case *args.Mode == "admin":
-		fmt.Fprintf(os.Stderr, "Usage: %s --admin [OPTIONS]\n\n", os.Args[0])
-		fmt.Fprintf(os.Stderr, "RAGFlow Admin Server\n\n")
-		fmt.Fprintf(os.Stderr, "Options:\n")
-		fmt.Fprintf(os.Stderr, "  -f --config string\t\tPath to configuration file\n")
-		fmt.Fprintf(os.Stderr, "  --port int    \t\t\tServer port (overrides config file)\n")
-		fmt.Fprintf(os.Stderr, "  --init-superuser\t\t\tInitialize superuser account\n")
-		fmt.Fprintf(os.Stderr, "  -v, --version  \t\t\tPrint version information and exit\n")
-		fmt.Fprintf(os.Stderr, "  --log-level string\t\tLog level: debug, info, warn, error (default: warn)\n")
-		fmt.Fprintf(os.Stderr, "  --profile      \t\t\tEnable pprof server\n")
-		fmt.Fprintf(os.Stderr, "  -h, --help     \t\t\tShow this help message and exit\n")
+		fmt.Fprintf(w, "Usage: %s --admin [OPTIONS]\n\n", os.Args[0])
+		fmt.Fprintf(w, "RAGFlow Admin Server\n\n")
+		fmt.Fprintf(w, "Options:\n")
+		fmt.Fprintf(w, "  -f --config string\t\tPath to configuration file\n")
+		fmt.Fprintf(w, "  --port int    \t\t\tServer port (overrides config file)\n")
+		fmt.Fprintf(w, "  --init-superuser\t\t\tInitialize superuser account\n")
+		fmt.Fprintf(w, "  -v, --version  \t\t\tPrint version information and exit\n")
+		fmt.Fprintf(w, "  --log-level string\t\tLog level: debug, info, warn, error (default: warn)\n")
+		fmt.Fprintf(w, "  --profile      \t\t\tEnable pprof server\n")
+		fmt.Fprintf(w, "  -h, --help     \t\t\tShow this help message and exit\n")
 	case *args.Mode == "ingestor":
-		fmt.Fprintf(os.Stderr, "Usage: %s --ingestor [OPTIONS]\n\n", os.Args[0])
-		fmt.Fprintf(os.Stderr, "RAGFlow Ingestion Worker - Document ingestion processing\n\n")
-		fmt.Fprintf(os.Stderr, "Options:\n")
-		fmt.Fprintf(os.Stderr, "  -f --config string\tPath to config file\n")
-		fmt.Fprintf(os.Stderr, "  --name string\t\t\tIngestion server name (default: \"default_ingestion\")\n")
-		fmt.Fprintf(os.Stderr, "  --ingestor-concurrent-workers int\tIngestor NATS worker count K, range [1, 256] (default: 1)\n")
-		fmt.Fprintf(os.Stderr, "  --ingestor-page-concurrency int\tProcess-wide page concurrency N, range [1, 16] (default: 2)\n")
-		fmt.Fprintf(os.Stderr, "  --admin-host string\tAdmin server host:port (overrides config file)\n")
-		fmt.Fprintf(os.Stderr, "  -v, --version  \t\tPrint version information and exit\n")
-		fmt.Fprintf(os.Stderr, "  --log-level string\tLog level: debug, info, warn, error (default: warn)\n")
-		fmt.Fprintf(os.Stderr, "  --profile      \t\tEnable pprof server\n")
-		fmt.Fprintf(os.Stderr, "  -h, --help     \t\tShow this help message and exit\n")
+		fmt.Fprintf(w, "Usage: %s --ingestor [OPTIONS]\n\n", os.Args[0])
+		fmt.Fprintf(w, "RAGFlow Ingestion Worker - Document ingestion processing\n\n")
+		fmt.Fprintf(w, "Options:\n")
+		fmt.Fprintf(w, "  -f --config string\tPath to config file\n")
+		fmt.Fprintf(w, "  --name string\t\t\tIngestion server name (default: \"default_ingestion\")\n")
+		fmt.Fprintf(w, "  --ingestor-concurrent-workers int\tIngestor NATS worker count K, range [1, 256] (default: 1)\n")
+		fmt.Fprintf(w, "  --ingestor-page-concurrency int\tProcess-wide page concurrency N, range [1, 16] (default: 2)\n")
+		fmt.Fprintf(w, "  --admin-host string\tAdmin server host:port (overrides config file)\n")
+		fmt.Fprintf(w, "  -v, --version  \t\tPrint version information and exit\n")
+		fmt.Fprintf(w, "  --log-level string\tLog level: debug, info, warn, error (default: warn)\n")
+		fmt.Fprintf(w, "  --profile      \t\tEnable pprof server\n")
+		fmt.Fprintf(w, "  -h, --help     \t\tShow this help message and exit\n")
 	case *args.Mode == "syncer":
-		fmt.Fprintf(os.Stderr, "Usage: %s --syncer [OPTIONS]\n\n", os.Args[0])
-		fmt.Fprintf(os.Stderr, "RAGFlow Sync Service - Sync files from source to RAGFlow\n\n")
-		fmt.Fprintf(os.Stderr, "Options:\n")
-		fmt.Fprintf(os.Stderr, "  -f --config string\tPath to config file\n")
-		fmt.Fprintf(os.Stderr, "  --name string\t\t\tSync service server name (default: \"default_syncer\")\n")
-		fmt.Fprintf(os.Stderr, "  --admin-host string\tAdmin server host:port (overrides config file)\n")
-		fmt.Fprintf(os.Stderr, "  -v, --version  \t\tPrint version information and exit\n")
-		fmt.Fprintf(os.Stderr, "  --log-level string\tLog level: debug, info, warn, error (default: warn)\n")
-		fmt.Fprintf(os.Stderr, "  --profile      \t\tEnable pprof server\n")
-		fmt.Fprintf(os.Stderr, "  -h, --help     \t\tShow this help message and exit\n")
+		fmt.Fprintf(w, "Usage: %s --syncer [OPTIONS]\n\n", os.Args[0])
+		fmt.Fprintf(w, "RAGFlow Sync Service - Sync files from source to RAGFlow\n\n")
+		fmt.Fprintf(w, "Options:\n")
+		fmt.Fprintf(w, "  -f --config string\tPath to config file\n")
+		fmt.Fprintf(w, "  --name string\t\t\tSync service server name (default: \"default_syncer\")\n")
+		fmt.Fprintf(w, "  --admin-host string\tAdmin server host:port (overrides config file)\n")
+		fmt.Fprintf(w, "  -v, --version  \t\tPrint version information and exit\n")
+		fmt.Fprintf(w, "  --log-level string\tLog level: debug, info, warn, error (default: warn)\n")
+		fmt.Fprintf(w, "  --profile      \t\tEnable pprof server\n")
+		fmt.Fprintf(w, "  -h, --help     \t\tShow this help message and exit\n")
 	case *args.Mode == "deepdoc":
-		fmt.Fprintf(os.Stderr, "Usage: %s --deepdoc [OPTIONS]\n\n", os.Args[0])
-		fmt.Fprintf(os.Stderr, "RAGFlow DeepDoc Inference Service - DeepDoc model inference service\n\n")
-		fmt.Fprintf(os.Stderr, "Options:\n")
-		fmt.Fprintf(os.Stderr, "  -f --config string\tPath to config file\n")
-		fmt.Fprintf(os.Stderr, "  --name string\t\t\tDeepDoc server name (default: \"deepdoc_server\")\n")
-		fmt.Fprintf(os.Stderr, "  --admin-host string\tAdmin server host:port (overrides config file)\n")
-		fmt.Fprintf(os.Stderr, "  -v, --version  \t\tPrint version information and exit\n")
-		fmt.Fprintf(os.Stderr, "  --profile      \t\tEnable pprof server\n")
-		fmt.Fprintf(os.Stderr, "  -h, --help     \t\tShow this help message and exit\n")
+		fmt.Fprintf(w, "Usage: %s --deepdoc [OPTIONS]\n\n", os.Args[0])
+		fmt.Fprintf(w, "RAGFlow DeepDoc Inference Service - DeepDoc model inference service\n\n")
+		fmt.Fprintf(w, "Options:\n")
+		fmt.Fprintf(w, "  -f --config string\tPath to config file\n")
+		fmt.Fprintf(w, "  --name string\t\t\tDeepDoc server name (default: \"deepdoc_server\")\n")
+		fmt.Fprintf(w, "  --admin-host string\tAdmin server host:port (overrides config file)\n")
+		fmt.Fprintf(w, "  -v, --version  \t\tPrint version information and exit\n")
+		fmt.Fprintf(w, "  --profile      \t\tEnable pprof server\n")
+		fmt.Fprintf(w, "  -h, --help     \t\tShow this help message and exit\n")
 	}
 }
 
@@ -447,7 +537,8 @@ func main() {
 			os.Exit(1)
 		}
 		globalConfig.SetAdminHTTPPort(port)
-	case common.ServerTypeIngestion, common.ServerTypeFileSyncer, common.ServerTypeDeepDocGPU, common.ServerTypeDeepDocAscend, common.ServerTypeDeepDocCPU, common.ServerTypeMigrate:
+	case common.ServerTypeIngestion, common.ServerTypeFileSyncer, common.ServerTypeDeepDocGPU, common.ServerTypeDeepDocAscend, common.ServerTypeDeepDocCPU, common.ServerTypeMigrate,
+		common.ServerTypeForkAbstain:
 		// No port embedding; the final name is derived below.
 	default:
 		common.Error(fmt.Sprintf("invalid server mode: %v", serverType), nil)
@@ -522,6 +613,14 @@ func main() {
 	err = checkDatabaseVersion(ctx)
 	if err != nil {
 		common.Fatal("Database has a newer version", zap.Error(err))
+	}
+
+	// The abstain commands need the database and object storage only: no doc
+	// engine, Kvrocks or message queue.
+	if serverType == common.ServerTypeForkAbstain {
+		code := runForkAbstain(ctx, arguments)
+		common.SyncAudit()
+		os.Exit(code)
 	}
 
 	// Initialize doc engine

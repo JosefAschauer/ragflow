@@ -895,3 +895,98 @@ Python admits (Go's own configs are `json.Marshal` output and never carry one).
 | R1-10 | request/attempt dataset check removed | KILLED: same |
 
 U11c/d r1 totals: 10 mutants, 10 killed.
+
+## U11f commands (`cmd`, `internal/forkeval/abstain`, `internal/dao`, `internal/server/bootstrap`)
+
+Goldens: `internal/forkeval/abstain/testdata/command_goldens.json` (`harness/wp9_abstain_goldens.py commands`, pure
+CPython; `test_wp9_abstain_goldens` reruns it). The runner pins run the real `store.Store` on a temp dir behind a
+recording wrapper, a fake database and a fake sidecar; AX-23 and AB-16 run the real `forkrun.ProcessSidecar` over a
+helper process (`TestAbstainCommandHelperProcess`), so a gateway refusal reaches the command as in production.
+
+Input shapes × code paths (one pin per cell; cells pinned by U11b-U11e are cited, not repeated):
+
+| Shape | Path | Pin |
+|---|---|---|
+| export: hand-edited prior (NaN, `1.0`) of an unscanned document + one fresh record (non-ASCII), two DONE documents | order KB → lock → read → calls → write → unlock → read-back; S4 bytes | `TestExportOrderBytesAndStdout` (AX-1, AX-22) |
+| export: prior merge + unsure of unscanned documents, one fresh | stdout from the file read back | same (AX-21, counts 3,1,1,0,1) |
+| lock held by another descriptor | `lock` → `abstain_busy` | `TestExportLockHeld` (AX-2), `TestABLockHeld` (AB-9) |
+| two exports of one parse, label between; reparse (new `pipeline_log_id`) | merge carry; generation sent | `TestExportCarriesLabelsWithinAParse` (AX-3, AX-8) |
+| dataset absent | `readKB` before the lock | `TestExportMissingDataset` (AX-4) |
+| second document's call fails | abort, no write, lock released | `TestExportAbortsOnACallFailure` (AX-5) |
+| rescanned document with zero candidates; generation `""` and nil | `scanned`, D20 skip | `TestExportDropsTheRecordsOfARescannedDocument` (AX-5b, AX-9) |
+| `--doc-id` absent / other dataset / not DONE / valid | per-document re-checks | `TestExportDocIDChecks` (AX-10) |
+| no fork profile; corrupt prior | `abstain_profile` before the lock; `abstain_corrupt` | `TestExportRefusals` (AX-19, AX-20) |
+| profile configs, name, scope, request id | export request | `TestExportRequest` (AX-24 Go half; the sidecar half is U11c) |
+| export sidecar writes through the dry run (real process) | `callFailure` refusal | `TestExportFailsOnAGatewayRefusal` (AX-23) |
+| model `" Modèl "`, microsecond clock, stub URL host in upper case | S5 bytes, stdout, guard derivation | `TestABPayloadAndStdout` (AB-7, AB-10, AB-1b) |
+| unlisted stub URL; cloud base unlisted; cloud base listed (key checked) | endpoint guard before the spawn | `TestABEndpointGuard` (AB-1) |
+| `--model ""` / `"  "`; refused model; store read error | Decision 12 producers | `TestABModelResolution` (AB-6a, AB-6c, AB-6d) |
+| labels merge/split/unsure/null/"Merge"/1, duplicate str key; none; int key | labelled filter, hint, shape guard | `TestABLabelledRecords` (AB-8, AB-12, AB-13) |
+| crop ids: in set, other bucket, not inventoried, no hyphen, `""`, non-str, repeated, key with hyphens; inventory row of another bucket | `objectKeys` | `TestABObjectKeys` (Decision 10, D21) |
+| backend note; invalid result | `callFailure` | `TestABCallOutcomes` (AB-4f, AB-14 runner half) |
+| A/B sidecar reads an out-of-set crop (real process) | `callFailure` refusal | `TestABFailsOnAGatewayRefusal` (AB-16) |
+| task COMPLETED / RUNNING, no task + run 3 / run 1, no file link; KB with status 0; absent rows | `SQLReads` (list, status, KB, document) | `TestSQLReads` (AX-7, K12) |
+| task status wins over run; run fallback; nil log id; absent row; bound SQL | `DocumentIngestionStatus` | `TestDocumentIngestionStatus` (dao) |
+| flag forms, defaults, required flags, help without them, combinations | `parseArgsFrom`/`forkAbstainArgs`, server type and name | `TestParseArgsForkAbstain` |
+| `=export --help`, `=ab --help`, `--help` | `printHelpTo` | `TestPrintHelpForkAbstain` |
+
+Cited, not repeated: AX-6, AX-17, AX-18, AX-24 (sidecar half), AB-2..AB-5b, AB-6b, AB-11, AB-15 (U11c); AG-*,
+AB-14 (U11d); AE-* (U11b); AB-7b (`PyIsoformatUTC`, U11e).
+
+DryRun-equivalent probe of the new SQL (`TestDocumentIngestionStatus` logs the statement the helper ran):
+`SELECT CASE … END as ingestion_status, ingestion_task.pipeline_log_id as pipeline_log_id FROM document LEFT JOIN
+ingestion_task ON … AND NOT EXISTS (… newer_ingestion_task …) WHERE document.id = ? LIMIT 1 [doc-done]`.
+
+Runs: `go-lab-test.sh -count=1` over `cmd`, `server/bootstrap`, `dao`, `forkrun`, `forkindex`, `visioncanonical`,
+`forkeval/...`, `common`, `server/api` → all ok; `-run '^$' ./...` compiles every package (166 ok). Host
+`python3 -B -m unittest test_wp9_abstain_goldens` 6 OK (3 lab skipped). Mutants: `u11f_mut.sh`, `u11f_mut2.sh`
+(scratchpad).
+
+| Mutant | Edit | Result |
+|---|---|---|
+| F-1 | lock taken only around the merge and write (prior read before it) | KILLED: `TestExportOrderBytesAndStdout`, `TestExportLockHeld` |
+| F-2 | a held lock proceeds | KILLED: `TestExportLockHeld`, `TestABLockHeld` |
+| F-3 | merge bypassed (fresh only) | KILLED: four export tests |
+| F-4 | lock taken before the KB read | KILLED: `TestExportMissingDataset` and others |
+| F-5 | a failed call breaks the loop and writes | KILLED: `TestExportAbortsOnACallFailure`, AX-23 |
+| F-5b | lock never released | KILLED: same |
+| F-6 | `scanned` not passed | KILLED: `TestExportDropsTheRecordsOfARescannedDocument` and others |
+| F-7 | `""` generation exported | KILLED: same |
+| F-8 | dataset check dropped | KILLED: `TestExportDocIDChecks` |
+| F-9 | DONE check dropped | KILLED: same |
+| F-10 | profile kind not checked | SURVIVED at first (only the absent row was pinned); the "upstream" profile cell added → KILLED: `TestExportRefusals` |
+| F-11 | corrupt read as `[]` | KILLED: `TestExportRefusals` |
+| F-12 | summary from the fresh records in memory | KILLED: `TestExportOrderBytesAndStdout` (first run did not compile; rerun) |
+| F-14 | gateway refusal ignored | KILLED: `TestExportFailsOnAGatewayRefusal`, `TestABFailsOnAGatewayRefusal` |
+| F-15 | endpoint guard skipped | KILLED: `TestABEndpointGuard` |
+| F-16 | guard compares the raw URL host | KILLED: `TestABPayloadAndStdout`, `TestABEndpointGuard` |
+| F-17 | empty model resolved | KILLED: `TestABModelResolution` |
+| F-18 | refused model fails the command | KILLED: same |
+| F-19 | store read error read as `lane_off` | KILLED: same |
+| F-20 | stripped `model_id` written | KILLED: `TestABPayloadAndStdout` |
+| F-21 | stdout without `ensure_ascii` | KILLED: same |
+| F-22 | `unsure` labelled (store filter) | KILLED: `TestABLabelledRecords` |
+| F-23 | no hint on zero labelled records | KILLED: same |
+| F-24 | A/B unlocked (the fork's read) | KILLED: `TestABLockHeld`, `TestABPayloadAndStdout` (first run did not compile; rerun) |
+| F-26 | record-shape guard dropped | KILLED: `TestABLabelledRecords` |
+| F-28 | bucket check dropped | KILLED: `TestABObjectKeys` |
+| F-29 | inventory check dropped | KILLED: same |
+| F-30 | repeated key admitted | KILLED: same |
+| F-32 | DONE list admits RUNNING | KILLED: `TestSQLReads` (first form did not compile; rerun) |
+| F-32b | list oldest first | KILLED: `TestSQLReads` |
+| F-33 | KB read with a status filter | KILLED: `TestSQLReads` |
+| F-34 | file join in the status helper | KILLED: `TestSQLReads` (first run: package list mis-quoted; rerun) |
+| F-35 | status expression without the run fallback | KILLED: `TestDocumentIngestionStatus` |
+| F-36 | fixed generation sent | KILLED: five export tests |
+| F-37 | empty configs sent | KILLED: `TestExportRequest` |
+| C-1 | required flags checked under `--help` | KILLED: `TestParseArgsForkAbstain`, `TestPrintHelpForkAbstain` |
+| C-2 | combination with a mode flag admitted | KILLED: `TestParseArgsForkAbstain` |
+| C-3 | no `English` default | KILLED: same |
+| C-4 | `--doc-id` with ab admitted | KILLED: same |
+| C-5 | export usage case removed | KILLED: `TestPrintHelpForkAbstain` |
+| C-6 | server type case removed | KILLED: `TestParseArgsForkAbstain` |
+| C-7 | ab without `--model` admitted | KILLED: same |
+
+U11f totals: 42 mutants, 42 killed (F-10 after one added cell). Not pinned by a unit test: `main`'s dispatch
+(`runForkAbstain` after `dao.InitDB`/`checkDatabaseVersion`, before the engine) and `NewCommands`' wiring: the main
+agent's post-build `--fork-abstain=export --help` / `=ab --help` runs and U13 cover them.

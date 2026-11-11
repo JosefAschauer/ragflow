@@ -218,7 +218,7 @@ func RunConfig(parserConfig map[string]any) (map[string]any, error) {
 }
 
 // admitDocuments is the admission with configOf choosing each document's
-// parser_config from its stored one (planConfigs).
+// parser_config from its stored one (PlanConfigs).
 func admitDocuments(ctx context.Context, kb *entity.Knowledgebase, tenant *entity.Tenant, docs []*entity.Document,
 	configOf func(stored map[string]any) (map[string]any, error)) (*Admission, error) {
 	if kb == nil || tenant == nil {
@@ -261,7 +261,7 @@ func admitDocuments(ctx context.Context, kb *entity.Knowledgebase, tenant *entit
 		if err != nil {
 			return nil, fmt.Errorf("fork profile: document config of %s: %w", doc.ID, err)
 		}
-		parserConfig, kbParserConfig := planConfigs(profile, docConfig)
+		parserConfig, kbParserConfig := PlanConfigs(profile, docConfig)
 		if parserConfig, err = configOf(parserConfig); err != nil {
 			return nil, err
 		}
@@ -310,7 +310,7 @@ func admitDocuments(ctx context.Context, kb *entity.Knowledgebase, tenant *entit
 }
 
 // admitDocument is one document's admit-frame entry: the records plan mode
-// receives for the same document (planRecords over the judged planConfigs),
+// receives for the same document (planRecords over the judged PlanConfigs),
 // without the source.
 func admitDocument(in Input, parserConfig, kbParserConfig map[string]any) visioncanonical.AdmitDocument {
 	doc, kbConfig, chunking := planRecords(in, parserConfig, kbParserConfig)
