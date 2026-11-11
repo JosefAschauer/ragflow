@@ -10,12 +10,14 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"ragflow/internal/forkeval/jobs"
 	"ragflow/internal/forkeval/store"
 	"ragflow/internal/forkquery/route"
+	"ragflow/internal/forkquery/worker"
 	"ragflow/internal/permission"
 	"ragflow/internal/pyvalue"
 	"ragflow/internal/server/config"
@@ -75,6 +77,21 @@ type fakeJobs struct {
 	mu       sync.Mutex
 	coverage []jobStart
 	eval     []jobStart
+	// unstored is put into the runs of (dataset, user) as Overlay does.
+	unstored map[string]*pyvalue.Dict // "kind/key" → state
+}
+
+func (f *fakeJobs) Overlay(datasetID, userID string, runs *pyvalue.Dict) {
+	for path, state := range f.unstored {
+		kind, key, _ := strings.Cut(path, "/")
+		v, _ := runs.Get(kind)
+		group, isDict := v.(*pyvalue.Dict)
+		if !isDict {
+			group = pyvalue.NewDict()
+			runs.Set(kind, group)
+		}
+		group.Set(key, state)
+	}
 }
 
 func (f *fakeJobs) StartCoverage(u, d, m string) (jobs.Progress, error) {
@@ -97,7 +114,16 @@ type fakeFeedback struct {
 	message string
 }
 
-func (f fakeFeedback) CitationFeedback(context.Context, string, string, string, string, *pyvalue.Dict, time.Time) (*pyvalue.Dict, int, string, error) {
+// CitationFeedback answers a denial (109) before decoding the body, as the
+// service does; otherwise it decodes the body first.
+func (f fakeFeedback) CitationFeedback(_ context.Context, _, _, _, _ string, body func() (*pyvalue.Dict, error),
+	_ time.Time) (*pyvalue.Dict, int, string, error) {
+	if f.code == 109 {
+		return nil, f.code, f.message, nil
+	}
+	if _, err := body(); err != nil {
+		return nil, 0, "", err
+	}
 	return f.entry, f.code, f.message, nil
 }
 
@@ -443,5 +469,159 @@ func TestCitationFeedbackRoute(t *testing.T) {
 	_, msg, _, raw := env.call(t, "POST", "/chats/c/sessions/s/messages/m/citation_feedback", "user-1", `{}`)
 	if msg != "No authorization." || !strings.Contains(raw, `"data": false`) || !strings.Contains(raw, `"code": 109`) {
 		t.Errorf("109: %s", raw)
+	}
+	// S2: a denied chat answers 109 before the body is read, malformed or not;
+	// an allowed one answers the body's error once and appends nothing.
+	if code, msg, _, raw := env.call(t, "POST", "/chats/c/sessions/s/messages/m/citation_feedback", "user-1", `{bad`); code != 109 ||
+		msg != "No authorization." {
+		t.Errorf("denied chat, malformed body: %s", raw)
+	}
+	env.h.Feedback = fakeFeedback{entry: entry}
+	code, _, _, bodyErr := env.call(t, "POST", "/chats/c/sessions/s/messages/m/citation_feedback", "user-1", `{bad`)
+	if code == 0 || code == 109 || strings.Count(bodyErr, `"code"`) != 1 {
+		t.Errorf("allowed chat, malformed body: %s", bodyErr)
+	}
+	if lines := journalLines(t, env); lines != 1 {
+		t.Errorf("%d journal lines, want the first entry only", lines)
+	}
+}
+
+func journalLines(t *testing.T, env *evalEnv) int {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(env.root, "fb.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.Count(string(raw), "\n")
+}
+
+// ---------------------------------------------------------------- review r1 (phase B)
+
+// S3: an exception answer is server_error_response's: get_json_result with
+// data null, repr holding index_not_found_exception → 100 "No chunk found,
+// please upload…", str holding not_found → 102 get_error_data_result (no data).
+func TestEvalExceptionAnswers(t *testing.T) {
+	for id, want := range map[string]string{
+		"kb-1":                         `RuntimeError('artifact gold file is corrupt`,
+		"kb_index_not_found_exception": `"No chunk found, please upload file and parse it."`,
+		"kb_not_found":                 `"No chunk found! Check the chunk status please!"`,
+	} {
+		env := newEvalEnv(t)
+		for _, op := range []permission.Operation{permission.OperationRead} {
+			env.perms.allowed[permCall{permission.ResourceKindDataset, id, op}] = true
+		}
+		dir := filepath.Join(env.root, "artifact_gold")
+		_ = os.MkdirAll(dir, 0o755)
+		_ = os.WriteFile(filepath.Join(dir, id+".json"), []byte("{bad"), 0o644)
+		code, _, _, raw := env.call(t, "GET", "/datasets/"+id+"/abstain_eval", "user-1", "")
+		if !strings.Contains(raw, want) {
+			t.Errorf("%s: %s", id, raw)
+		}
+		hasData := strings.Contains(raw, `"data": null`)
+		if (code == 102) == hasData || (code != 100 && code != 102) {
+			t.Errorf("%s: code %v with data null %v: %s", id, code, hasData, raw)
+		}
+	}
+}
+
+// S7: R2's silent body keeps a lone surrogate (json.loads accepts it), so an
+// unknown map answers the fork's 102 with the escaped name; no job starts.
+func TestStartCoverageLoneSurrogateMap(t *testing.T) {
+	env := newEvalEnv(t)
+	code, _, _, raw := env.call(t, "POST", "/datasets/kb-1/coverage", "user-1", `{"symbol_map": "\ud800"}`)
+	if code != 102 || !strings.Contains(raw, `"message": "Unknown symbol_map '\ud800'. Available: ['music', 'tcm']"`) ||
+		len(env.jobs.coverage) != 0 {
+		t.Errorf("%v %s %v", code, raw, env.jobs.coverage)
+	}
+}
+
+// S1: R3 and R7 answer a run's error state the store refused (Overlay), not
+// its persisted "running".
+func TestRunsServeUnstoredStates(t *testing.T) {
+	env := newEvalEnv(t)
+	for _, k := range []string{store.RunCoverage + "/tcm", store.RunEvaluation + "/retrieval"} {
+		kind, key, _ := strings.Cut(k, "/")
+		if err := env.h.Store.UpdateRun(evalDS, "user-1", kind, key, func(*pyvalue.Dict) *pyvalue.Dict {
+			r := pyvalue.NewDict()
+			r.Set("status", "running")
+			return r
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	failed := pyvalue.NewDict()
+	failed.Set("status", "error")
+	failed.Set("error", "eval run store failed: disk full")
+	env.jobs.unstored = map[string]*pyvalue.Dict{store.RunCoverage + "/tcm": failed, store.RunEvaluation + "/retrieval": failed}
+	for _, path := range []string{"/datasets/kb-1/coverage", "/datasets/kb-1/evaluation"} {
+		if _, _, data, raw := env.call(t, "GET", path, "user-1", ""); data["status"] != "error" ||
+			data["error"] != "eval run store failed: disk full" {
+			t.Errorf("GET %s: %s", path, raw)
+		}
+	}
+}
+
+// probeCaller answers symbol_maps frames for one worker generation: the first
+// call answers, every later one is busy (a job holds the only worker) unless
+// busyFirst makes the first calls busy and later ones answer.
+type probeCaller struct {
+	calls     atomic.Int64
+	busyFirst int64
+}
+
+func (p *probeCaller) Call(ctx context.Context, request []byte) ([]byte, error) {
+	answer, _, err := p.CallGeneration(ctx, request)
+	return answer, err
+}
+
+func (p *probeCaller) CallGeneration(_ context.Context, request []byte) ([]byte, uint64, error) {
+	n := p.calls.Add(1)
+	if (p.busyFirst == 0 && n > 1) || n <= p.busyFirst {
+		return nil, 0, worker.ErrBusy
+	}
+	var frame struct {
+		RequestID string `json:"request_id"`
+	}
+	_ = json.Unmarshal(request, &frame)
+	return []byte(`{"type":"result","request_id":"` + frame.RequestID + `","ok":true,"rerank_fallback":[],` +
+		`"maps":{"maps":[],"available":["music","tcm"],"known_domains":["music","tcm"]}}`), 1, nil
+}
+
+// R-j through the handler: with a valid cache a start for a new key while a
+// job holds the only probe worker answers running and makes no probe call;
+// with an empty cache a busy pool is retried (1 s, 2 s) inside the 30 s R2
+// deadline and the job starts.
+func TestStartCoverageProbeCache(t *testing.T) {
+	env := newEvalEnv(t)
+	caller := &probeCaller{}
+	env.h.Maps = &route.SymbolMapsCache{Probe: &route.Probe{Pool: caller}, Generation: func() uint64 { return 1 }}
+	for _, user := range []string{"user-1", "user-2"} {
+		if code, _, data, raw := env.call(t, "POST", "/datasets/kb-1/coverage", user, `{"symbol_map": "tcm"}`); code != 0 ||
+			data["status"] != "running" {
+			t.Fatalf("%s: %s", user, raw)
+		}
+	}
+	if n := caller.calls.Load(); n != 1 || len(env.jobs.coverage) != 2 {
+		t.Fatalf("%d probe calls, %d jobs; want 1 and 2", n, len(env.jobs.coverage))
+	}
+
+	env = newEvalEnv(t)
+	caller = &probeCaller{busyFirst: 2}
+	var sleeps []time.Duration
+	var deadline time.Duration
+	env.h.Maps = &route.SymbolMapsCache{Probe: &route.Probe{Pool: caller}, Generation: func() uint64 { return 1 },
+		Sleep: func(ctx context.Context, d time.Duration) error {
+			sleeps = append(sleeps, d)
+			if until, ok := ctx.Deadline(); ok {
+				deadline = time.Until(until)
+			}
+			return nil
+		}}
+	if code, _, _, raw := env.call(t, "POST", "/datasets/kb-1/coverage", "user-1", `{"symbol_map": "tcm"}`); code != 0 {
+		t.Fatalf("%s", raw)
+	}
+	if len(sleeps) != 2 || sleeps[0] != time.Second || sleeps[1] != 2*time.Second || deadline < 29*time.Second ||
+		deadline > 30*time.Second || len(env.jobs.coverage) != 1 {
+		t.Errorf("busy retries %v within %v, jobs %v", sleeps, deadline, env.jobs.coverage)
 	}
 }

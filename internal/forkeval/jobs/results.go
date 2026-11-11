@@ -1,6 +1,7 @@
 package jobs
 
 import (
+	"math"
 	"math/big"
 	"sort"
 	"strconv"
@@ -162,17 +163,16 @@ func evalResult(rows []*pyvalue.Dict, skipped int) *pyvalue.Dict {
 	summary.Set("n", big.NewInt(int64(len(rows))))
 	for _, f := range []struct{ name, key string }{{"mean_recall", "recall"}, {"mean_page_recall", "page_recall"},
 		{"mean_doc_recall", "doc_recall"}, {"mean_mrr", "mrr"}} {
-		sum, n := 0.0, 0
+		var values []any
 		for _, r := range rows {
-			if v, ok := number(r, f.key); ok {
-				sum += v
-				n++
+			if v, ok := numeric(r, f.key); ok {
+				values = append(values, v)
 			}
 		}
-		if n == 0 {
+		if len(values) == 0 {
 			summary.Set(f.name, nil)
 		} else {
-			summary.Set(f.name, Round3(sum/float64(n)))
+			summary.Set(f.name, Round3(pyMean(values)))
 		}
 	}
 	withFP := int64(0)
@@ -195,6 +195,75 @@ func evalResult(rows []*pyvalue.Dict, skipped int) *pyvalue.Dict {
 		out.Set("note", skippedNote(skipped))
 	}
 	return out
+}
+
+// numeric is r.get(key) when isinstance(r.get(key), (int, float)): a
+// *big.Int, a bool or a float64.
+func numeric(r *pyvalue.Dict, key string) (any, bool) {
+	v, _ := r.Get(key)
+	switch v.(type) {
+	case float64, *big.Int, bool:
+		return v, true
+	}
+	return nil, false
+}
+
+// pyMean is sum(values) / len(values) as CPython 3.13 computes it over ints,
+// bools and floats: the leading ints summed exactly (an all-int sum divides
+// exactly, correctly rounded), the first float added to that int, the rest
+// added with Neumaier compensation (bltinmodule.c cs_add), the compensation
+// added at the end when it is non-zero and finite, then a true division by
+// the count. An int past the float range is infinity here (CPython raises
+// OverflowError).
+func pyMean(values []any) float64 {
+	exact := new(big.Int)
+	i := 0
+	for ; i < len(values); i++ {
+		if n, isInt := pyInt(values[i]); isInt {
+			exact.Add(exact, n)
+			continue
+		}
+		break
+	}
+	count := big.NewInt(int64(len(values)))
+	if i == len(values) {
+		mean, _ := new(big.Rat).SetFrac(exact, count).Float64()
+		return mean
+	}
+	start, _ := new(big.Float).SetInt(exact).Float64()
+	hi, lo := start+values[i].(float64), 0.0
+	for _, v := range values[i+1:] {
+		x, isFloat := v.(float64)
+		if !isFloat {
+			n, _ := pyInt(v)
+			x, _ = new(big.Float).SetInt(n).Float64()
+		}
+		t := hi + x
+		if math.Abs(hi) >= math.Abs(x) {
+			lo += (hi - t) + x
+		} else {
+			lo += (x - t) + hi
+		}
+		hi = t
+	}
+	if lo != 0 && !math.IsInf(lo, 0) && !math.IsNaN(lo) {
+		hi += lo
+	}
+	return hi / float64(len(values))
+}
+
+// pyInt is an int or bool value as an integer.
+func pyInt(v any) (*big.Int, bool) {
+	switch x := v.(type) {
+	case *big.Int:
+		return x, true
+	case bool:
+		if x {
+			return big.NewInt(1), true
+		}
+		return new(big.Int), true
+	}
+	return nil, false
 }
 
 // number is isinstance(r.get(key), (int, float)) and its value.

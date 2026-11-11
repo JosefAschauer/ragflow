@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"testing"
 	"time"
 
@@ -43,13 +44,14 @@ func feedbackService(t *testing.T, messages string) (*ChatSessionService, *datas
 	return &ChatSessionService{chatSessionDAO: store, permissionChecker: gate}, gate
 }
 
-func feedbackBody(t *testing.T, text string) *pyvalue.Dict {
+// feedbackBody is a decoder answering text's object.
+func feedbackBody(t *testing.T, text string) func() (*pyvalue.Dict, error) {
 	t.Helper()
 	v, err := pyvalue.JSONLoads(text, 16, pyvalue.SurrogatePass)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return v.(*pyvalue.Dict)
+	return func() (*pyvalue.Dict, error) { return v.(*pyvalue.Dict), nil }
 }
 
 const (
@@ -134,5 +136,23 @@ func TestCitationFeedbackCitedDataset(t *testing.T) {
 		feedbackBody(t, `{"verdict": "wrong", "citation_index": "x"}`), time.UnixMilli(1)); code != 102 ||
 		msg != "citation_index must be an integer" {
 		t.Errorf("bad index: %d %q", code, msg)
+	}
+}
+
+// S2: the body is decoded after the chat check and before the session is
+// read, the fork's order: a denied chat never decodes (109); a decode error
+// precedes "Session not found!".
+func TestCitationFeedbackDecodeOrder(t *testing.T) {
+	svc, _ := feedbackService(t, withPrologue)
+	decodeErr := errors.New("malformed body")
+	decoded := 0
+	failing := func() (*pyvalue.Dict, error) { decoded++; return nil, decodeErr }
+	if _, code, msg, err := svc.CitationFeedback(ctxUser(t, "user-1"), "user-1", "chat-unknown", "session-1", "a1",
+		failing, time.UnixMilli(1)); code != 109 || msg != "No authorization." || err != nil || decoded != 0 {
+		t.Errorf("denied chat: %d %q %v, decoded %d", code, msg, err, decoded)
+	}
+	if _, code, _, err := svc.CitationFeedback(ctxUser(t, "user-1"), "user-1", "chat-1", "session-other", "a1",
+		failing, time.UnixMilli(1)); !errors.Is(err, decodeErr) || code != 0 || decoded != 1 {
+		t.Errorf("decode before the session: %d %v", code, err)
 	}
 }

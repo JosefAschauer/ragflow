@@ -40,6 +40,10 @@ type memStore struct {
 	runs map[string]*pyvalue.Dict
 	gold []any
 	err  error
+	// hook sees every state about to be written (m.mu held); a non-nil
+	// answer refuses the write.
+	hook   func(next *pyvalue.Dict) error
+	writes int
 }
 
 func (m *memStore) UpdateRun(datasetID, userID, kind, key string, update func(*pyvalue.Dict) *pyvalue.Dict) error {
@@ -49,10 +53,23 @@ func (m *memStore) UpdateRun(datasetID, userID, kind, key string, update func(*p
 		m.runs = map[string]*pyvalue.Dict{}
 	}
 	k := datasetID + "/" + userID + "/" + kind + "/" + key
-	if next := update(m.runs[k]); next != nil {
+	next := update(m.runs[k])
+	if m.hook != nil {
+		if err := m.hook(next); err != nil {
+			return err
+		}
+	}
+	if next != nil {
 		m.runs[k] = next
+		m.writes++
 	}
 	return nil
+}
+
+func (m *memStore) writeCount() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.writes
 }
 
 func (m *memStore) GoldSet(string) ([]any, error) { return m.gold, m.err }
@@ -235,7 +252,12 @@ func probe(concept string, queries ...string) route.CoverageProbe {
 func lab(code string) error {
 	return &route.Error{Code: 100, Lab: code, Message: "lab failure " + code}
 }
-func exc(msg string) error    { return &route.Error{Code: 100, Message: msg, Exception: true} }
+
+// exc is a worker exception as the route answers it: the message is the
+// route's rendering (server_error_response's repr), Str its str(e).
+func exc(msg string) error {
+	return &route.Error{Code: 100, Message: "RuntimeError('" + msg + "')", Exception: true, Str: msg}
+}
 func boundary(b string) error { return &route.Error{Code: 100, Lab: route.FailBoundary, Boundary: b} }
 
 func field(t *testing.T, d *pyvalue.Dict, path ...string) any {
@@ -422,12 +444,6 @@ func TestEvaluationEqualsTheForksRunner(t *testing.T) {
 			t.Fatalf("cell %d: %s", i, pyvalue.JSONDumps(run))
 		}
 		want := loads(t, cell.ResultJSON).(*pyvalue.Dict)
-		cases, _ := want.Get("cases")
-		for _, c := range cases.([]any) {
-			if q, _ := c.(*pyvalue.Dict).Get("question"); !finiteValue(q) {
-				c.(*pyvalue.Dict).Set("question", pyvalue.Strip(py.StrOr(q)))
-			}
-		}
 		if got, w := pyvalue.JSONDumps(field(t, run, "result")), pyvalue.JSONDumps(want); got != w {
 			t.Errorf("cell %d\n got %s\nwant %s", i, got, w)
 		}
@@ -806,7 +822,8 @@ func TestEvaluationRows(t *testing.T) {
 	}
 }
 
-// A non-finite stored question is retrieved and scored as its text.
+// A non-finite question (only a fixture can hold one: GoldSet stringifies a
+// truthy question) is retrieved as its text and scored as stored.
 func TestEvaluationNonFiniteQuestion(t *testing.T) {
 	w := &world{scoreFn: func(gold *pyvalue.Dict, _ []*pyvalue.Dict) (*pyvalue.Dict, error) { return recallRow(gold, 1.0), nil }}
 	h := newHarness(t, w, Config{})
@@ -815,7 +832,156 @@ func TestEvaluationNonFiniteQuestion(t *testing.T) {
 	if s := field(t, run, "status"); s != "done" {
 		t.Fatalf("%s", pyvalue.JSONDumps(run))
 	}
-	if strings.Join(w.retrieved, ",") != "-inf,nan" || strings.Join(w.scored, ",") != "-inf,nan" {
+	if strings.Join(w.retrieved, ",") != "-inf,nan" || strings.Join(w.scored, ",") != "float:-inf,float:nan" {
 		t.Errorf("retrieved %v scored %v", w.retrieved, w.scored)
+	}
+}
+
+// ---------------------------------------------------------------- review r1 (phase B)
+
+// A1: Stop takes the registry lock around its cancel, so a start in flight
+// (blocked in its first store write) finishes registering before Stop waits;
+// after Stop returns no store write happens.
+func TestStopWaitsForAStartInFlight(t *testing.T) {
+	w := &world{scoreFn: func(gold *pyvalue.Dict, _ []*pyvalue.Dict) (*pyvalue.Dict, error) { return recallRow(gold, 1.0), nil }}
+	h := newHarness(t, w, Config{})
+	h.store.gold = []any{evalCase("q1")}
+	entered, release := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	h.store.hook = func(next *pyvalue.Dict) error {
+		once.Do(func() { close(entered); <-release })
+		return nil
+	}
+	go func() { _, _ = h.r.StartEvaluation(testUser, testDS, "retrieval") }()
+	<-entered
+	stopped := make(chan struct{})
+	go func() { h.r.Stop(); close(stopped) }()
+	select {
+	case <-stopped:
+		t.Fatal("Stop returned while a start was registering its job")
+	case <-time.After(100 * time.Millisecond):
+	}
+	close(release)
+	<-stopped
+	writes := h.store.writeCount()
+	time.Sleep(50 * time.Millisecond)
+	if n := h.store.writeCount(); n != writes {
+		t.Fatalf("%d store writes after Stop returned", n-writes)
+	}
+}
+
+// A2: the terminal write and the registry delete are one step: a start
+// during the terminal write waits and starts a new job, never answering
+// Existing for the finished run.
+func TestFinishedRunIsNeverExisting(t *testing.T) {
+	w := &world{plan: plan(probe("a", "a1"))}
+	h := newHarness(t, w, Config{})
+	answer := make(chan Progress, 1)
+	var once sync.Once
+	h.store.hook = func(next *pyvalue.Dict) error {
+		if status, _ := next.Get("status"); status == "running" {
+			return nil
+		}
+		once.Do(func() {
+			go func() {
+				p, _ := h.r.StartCoverage(testUser, testDS, "tcm")
+				answer <- p
+			}()
+			select {
+			case p := <-answer:
+				answer <- p // answered during the terminal write
+			case <-time.After(100 * time.Millisecond):
+			}
+		})
+		return nil
+	}
+	if _, err := h.r.StartCoverage(testUser, testDS, "tcm"); err != nil {
+		t.Fatal(err)
+	}
+	if p := <-answer; p.Existing {
+		t.Fatalf("a start during the terminal write answered the finished run's progress %+v", p)
+	}
+	h.r.wg.Wait()
+}
+
+// S1: a terminal state the store refuses is written once more as an error
+// carrying the failure; when that is refused too the error state is served
+// from memory (Overlay) until the key starts again.
+func TestTerminalStoreFailure(t *testing.T) {
+	refuse := func(times int) func(*pyvalue.Dict) error {
+		n := 0
+		return func(next *pyvalue.Dict) error {
+			if status, _ := next.Get("status"); status == "running" || n >= times {
+				return nil
+			}
+			n++
+			return errorsNew("disk full")
+		}
+	}
+	h := newHarness(t, &world{plan: plan(probe("a", "a1"))}, Config{})
+	h.store.hook = refuse(1)
+	run := h.runCoverage(t)
+	if s, e := field(t, run, "status"), field(t, run, "error"); s != "error" || e != "eval run store failed: disk full" {
+		t.Errorf("retried as an error: %s", pyvalue.JSONDumps(run))
+	}
+
+	h = newHarness(t, &world{plan: plan(probe("a", "a1"))}, Config{})
+	h.store.hook = refuse(2)
+	run = h.runCoverage(t)
+	if s := field(t, run, "status"); s != "running" {
+		t.Fatalf("persisted %s", pyvalue.JSONDumps(run))
+	}
+	runs := pyvalue.NewDict()
+	group := pyvalue.NewDict()
+	group.Set("tcm", run)
+	runs.Set(store.RunCoverage, group)
+	h.r.Overlay(testDS, "user-2", runs)
+	if s := field(t, runs, store.RunCoverage, "tcm", "status"); s != "running" {
+		t.Errorf("another user's runs overlaid: %v", s)
+	}
+	h.r.Overlay(testDS, testUser, runs)
+	got := field(t, runs, store.RunCoverage, "tcm").(*pyvalue.Dict)
+	if s, e := field(t, got, "status"), field(t, got, "error"); s != "error" || e != "eval run store failed: disk full" ||
+		field(t, got, "symbol_map") != "tcm" || asInt(field(t, got, "total")) != 1 {
+		t.Errorf("overlay %s", pyvalue.JSONDumps(got))
+	}
+	h.store.hook = nil
+	h.runCoverage(t)
+	fresh := pyvalue.NewDict()
+	h.r.Overlay(testDS, testUser, fresh)
+	if len(fresh.Keys()) != 0 {
+		t.Errorf("a new run of the key keeps the old error state: %s", pyvalue.JSONDumps(fresh))
+	}
+}
+
+// S5: the means are CPython 3.13's sum(values) / len(values) (Neumaier
+// compensation after the leading ints), printed by CPython 3.13.11 in the lab
+// image: [0.7, 0.6, 0.9, 0.25] sums to 2.45 where a left fold gives
+// 2.4499999999999997, so round(mean, 3) is 0.613, not 0.612.
+func TestMeanIsPythonsSum(t *testing.T) {
+	i := func(n int64) any { return big.NewInt(n) }
+	huge, _ := new(big.Int).SetString("1152921504606846976", 10)
+	for _, c := range []struct {
+		values []any
+		mean   float64
+		round  float64
+	}{
+		{[]any{0.7, 0.6, 0.9, 0.25}, 0.6125, 0.613},
+		{[]any{0.9, 0.45, 0.8, 0.1}, 0.5625, 0.562},
+		{[]any{0.1, 0.1, 0.55, 0.1}, 0.21250000000000002, 0.213},
+		{[]any{i(1), 0.7, 0.6, 0.9, 0.25}, 0.6900000000000001, 0.69},
+		{[]any{true, 0.7, 0.6, 0.9, 0.25}, 0.6900000000000001, 0.69},
+		{[]any{0.7, i(1), 0.6, 0.9, 0.25}, 0.6900000000000001, 0.69},
+		{[]any{i(1), i(2), i(3)}, 2.0, 2.0},
+		{[]any{0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1}, 0.1, 0.1},
+		{[]any{1e16, 1.0, -1e16}, 0.3333333333333333, 0.333},
+		{[]any{math.Copysign(0, -1), math.Copysign(0, -1)}, 0.0, 0.0},
+		{[]any{i(1), true, 0.5}, 0.8333333333333334, 0.833},
+		{[]any{huge, 0.5, i(1)}, 3.843071682022823e+17, 3.843071682022823e+17},
+	} {
+		got := pyMean(c.values)
+		if got != c.mean || math.Signbit(got) != math.Signbit(c.mean) || Round3(got) != c.round {
+			t.Errorf("mean %v = %v (round %v), CPython %v (%v)", c.values, got, Round3(got), c.mean, c.round)
+		}
 	}
 }

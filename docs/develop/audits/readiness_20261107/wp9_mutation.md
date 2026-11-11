@@ -455,9 +455,11 @@ J18b (generation refetch) and the busy half of J18/R-j are the U5 cache pins (`T
 | U8-29 | D2 | coverage per-concept checkpoint dropped | KILLED: `TestRunsCheckpointProgress` (first run SURVIVED; pin added) |
 | U8-30 | D2 | eval per-case checkpoint dropped | KILLED: `TestRunsCheckpointProgress` |
 
-Recorded deltas against the fork: a non-finite question's row carries the text (`"nan"`) where the fork's carries the
-float; an unknown map at job time ends the run with "Unknown symbol_map '<name>'."; a failed eval row's `error` is
-the route's message (`lab boundary output_encoding`, the exception text), not `str(exc)` of a Python exception.
+Recorded deltas against the fork (corrected in phase B r1): an unknown map at job time ends the run with "Unknown
+symbol_map '<name>'."; a failed eval row's `error` is `str(exc)` for a worker exception (r1 S4) and the lab's text
+for a lab failure (`lab boundary output_encoding`). The earlier "non-finite question row carries the text" delta
+never occurs on the runtime path: `GoldSet` stringifies a truthy question as `get_gold_set` does, so the fork's row
+carries the text too; the branch that rewrote the scored case is removed (r1 S6).
 
 U8 totals: 30 mutants, 30 killed (U8-12, U8-15, U8-16, U8-27, U8-29 after a rewrite or a new pin).
 
@@ -511,9 +513,64 @@ the router test runs `Router.Setup` with the handler set and unset; the wiring t
 | U9-23 | R-a | session Update check removed | KILLED: `TestCitationFeedbackChatDenied` |
 | U9-24 | registration | R9 route not registered | KILLED: `TestRouterServesForkEvalBehindAuth` |
 
-Recorded deltas against the fork: R9 decodes the body before the authorization checks (a malformed body by an
-unauthorised caller answers the body error, not 109); R2's body decode follows `get_json(silent=True)`, a truthy
-non-object body answers AttributeError (code 100) as the fork does. The R-j busy-retry deadline (30 s,
-`forkEvalMapsDeadline`) is a constant, not pinned here; the retry itself is U5's `TestSymbolMapsCacheRetriesBusy`.
+Recorded deltas against the fork: none left after phase B r1 (R9 now decodes the body after the chat check, S2;
+the R-j deadline is pinned through the handler, S9). R2's body decode follows `get_json(silent=True)`; a truthy
+non-object body answers AttributeError (code 100) as the fork does.
 
 U9 totals: 24 mutants, 24 killed (U9-4, U9-9, U9-10, U9-13, U9-15, U9-16, U9-22 after a rewrite or a new pin).
+
+## Phase B r1 (fix commit "fix(WP9): phase B review r1")
+
+Reviews: astra (runner.go) findings 1-3, sol findings 1-9 (scratchpad `review_wp9b_astra_0111a.md`,
+`review_wp9b_sol_0111a.md`).
+
+| Finding | Shape | Path | Pin |
+|---|---|---|---|
+| A1 | a start blocked in its first store write while Stop runs | Stop cancels under `Runner.mu`; it returns only after the start registered and its job ended; no store write after it returns | `TestStopWaitsForAStartInFlight` |
+| A2 | a start for the key during the run's terminal write | terminal write + registry delete one step under `Runner.mu`; the start waits and starts a new job (never `Existing` for a finished run) | `TestFinishedRunIsNeverExisting` |
+| A3 | slot release | deferred inside `attempt` (one attempt per closure) | `TestSchedulerCapsProbeCalls` (release before the call is R1-8) |
+| S1 | terminal write refused once; refused twice; another user's runs; the key started again | retried as `error` "eval run store failed: <cause>"; else that error state kept in memory and overlaid on R3/R7 (`Runner.Overlay`) for that user only, cleared by the key's next start | `TestTerminalStoreFailure`, `TestRunsServeUnstoredStates` |
+| S2 | R9: denied chat + any body; allowed chat + malformed body; decode error vs a session of another chat | 109 without decoding; the body's error answered once, nothing appended; decode before the session read | `TestCitationFeedbackDecodeOrder` (service), `TestCitationFeedbackRoute` (handler) |
+| S3 | R8 corrupt file for `kb-1`, `kb_index_not_found_exception`, `kb_not_found` | 100 repr with `data: null`; 100 "No chunk found, please upload file and parse it." with `data: null`; 102 "No chunk found! Check the chunk status please!" without data | `TestEvalExceptionAnswers` |
+| S4 | worker exception from RetrieveLegs and from a probe frame; eval rows of the golden's raising retrieval | `route.Error.Str` = the exception's `str`; the row's `error` is `str(exc)` | `TestRetrieveLegsAnswerAndErrorClasses`, `TestProbeAnswers`, `TestEvaluationEqualsTheForksRunner`, `TestEvaluationRows` |
+| S5 | recalls 0.7/0.6/0.9/0.25 (golden cell from the vendored runner: mean 0.613, a left fold 0.612); 12 CPython 3.13.11 cells (int prefix, bool, int after a float, all ints, 1e16 cancellation, `-0.0`, an int past 2^53) | `pyMean` = CPython 3.13 `sum()` (exact int prefix, Neumaier `cs_add`, final compensation) / `len` | `TestEvaluationEqualsTheForksRunner` (TIE_CASES cell), `TestMeanIsPythonsSum` |
+| S6 | — | the dead `finiteValue` branch removed; a fixture's NaN question is retrieved as text and scored as stored | `TestEvaluationNonFiniteQuestion`, golden NaN cell (no longer rewritten) |
+| S7 | R2 body `{"symbol_map": "\ud800"}` | parsed with surrogate-pass; 102 "Unknown symbol_map '\ud800'. Available: ['music', 'tcm']" with the surrogate escaped in the body; no job | `TestStartCoverageLoneSurrogateMap` |
+| S9 | R-j through the handler: two users' R2 with a valid cache while the only worker is busy; empty cache, busy twice then an answer | one probe call, two jobs; waits 1 s, 2 s inside a deadline of 30 s, job started | `TestStartCoverageProbeCache` |
+
+S8 (§3.9 row, recorded here; the design is the coordinator's): **coverage row order**. The lab appends a concept's row in
+plan order; the fork's `_run_coverage_job` appends in `asyncio.as_completed` order (`COVERAGE_CONCURRENCY` > 1), so
+rows that tie inside one bucket (`weak`, `covered`, `absent`, `unprobed`) may be listed in a different order. Bucket
+membership, counts and summaries are unaffected; with concurrency 1 (the golden) the orders are equal.
+
+| Mutant | Finding | Edit | Result |
+|---|---|---|---|
+| R1-1 | A1 | Stop cancels without the registry lock | KILLED: `TestStopWaitsForAStartInFlight` |
+| R1-2 | A2 | terminal write before (outside) the locked delete | KILLED: `TestFinishedRunIsNeverExisting` |
+| R1-3 | S1 | no error-state retry | KILLED: `TestTerminalStoreFailure` |
+| R1-4 | S1 | error state not kept in memory | KILLED |
+| R1-5 | S1 | memory state not cleared by a new start | KILLED |
+| R1-6 | S1 | overlay ignores the user | KILLED |
+| R1-7 | S1 | R3/R7 skip the overlay | KILLED: `TestRunsServeUnstoredStates` |
+| R1-8 | A3 | slot released before the call | KILLED: `TestSchedulerCapsProbeCalls` |
+| R1-9 | S4 | row error = route message | KILLED: `TestEvaluationEqualsTheForksRunner`, `TestEvaluationRows` |
+| R1-10 | S4 | RetrieveLegs drops `Str` | KILLED: `TestRetrieveLegsAnswerAndErrorClasses` |
+| R1-11 | S4 | probe frame drops `Str` | KILLED: `TestProbeAnswers` |
+| R1-12 | S5 | final compensation dropped | KILLED: `TestMeanIsPythonsSum`, `TestEvaluationEqualsTheForksRunner` |
+| R1-13 | S5 | Neumaier branch fixed to one side | KILLED: `TestMeanIsPythonsSum` |
+| R1-14 | S7 | silent body refuses surrogates | KILLED: `TestStartCoverageLoneSurrogateMap` |
+| R1-15 | S7 | envelope writes the raw 3-byte surrogate | KILLED |
+| R1-16 | S3 | exception answer without `data` | KILLED: `TestEvalExceptionAnswers` |
+| R1-17 | S3 | `index_not_found_exception` mapping dropped | KILLED |
+| R1-18 | S3 | `not_found` mapping dropped | KILLED |
+| R1-19 | S2 | decode after the session read | KILLED: `TestCitationFeedbackDecodeOrder` |
+| R1-20 | S2 | decode before the chat check | KILLED: `TestCitationFeedbackDecodeOrder` |
+| R1-21 | S2 | handler does not stop after the body's answer | KILLED: `TestCitationFeedbackRoute` |
+| R1-22 | S9 | R2 maps deadline 60 s | KILLED: `TestStartCoverageProbeCache` |
+| R1-23 | S9 | cache bypassed (U5 code; proves the handler path) | KILLED: `TestStartCoverageProbeCache` |
+
+Not mutated: the stopping path's registry delete (a stopped runner refuses every start with `ErrStopped`, so a
+leftover entry is unobservable; equivalent). S3's 401 branch is unreachable here (no store or service error carries
+`code == 401`) and is not ported.
+
+Phase B r1 totals: 23 mutants, 23 killed.

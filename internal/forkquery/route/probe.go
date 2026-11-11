@@ -184,7 +184,7 @@ func (p *Probe) callGeneration(ctx context.Context, frame *pyvalue.Dict) (*probe
 	case result.Refused:
 		return nil, 0, errorOf(failed(FailGateway))
 	case result.Error != nil:
-		return nil, 0, &Error{Code: codeException, Message: result.Error.Str, Exception: true}
+		return nil, 0, &Error{Code: codeException, Message: result.Error.Str, Exception: true, Str: result.Error.Str}
 	}
 	return result, generation, nil
 }

@@ -22,16 +22,22 @@ func citationFeedbackDenied(err error) bool {
 // session belongs to the chat, session Update (the sibling thumb route's
 // checks), the fork's entry built over the stored messages with the answer's
 // own reference (D5), then, when a citation is cited, dataset Read on the
-// cited chunk's dataset (D12). It answers the entry to append (its id is
-// assigned by the journal), or the fork's code (109, 102) and message; err is
-// a failed read (code 100).
+// cited chunk's dataset (D12). The request body is decoded (body) after the
+// chat check and before the session is read, the fork's order; a decode error
+// is returned as is. It answers the entry to append (its id is assigned by the
+// journal), or the fork's code (109, 102) and message; err is a failed read
+// (code 100) or the decode's error.
 func (s *ChatSessionService) CitationFeedback(ctx context.Context, userID, chatID, sessionID, messageID string,
-	body *pyvalue.Dict, now time.Time) (*pyvalue.Dict, int, string, error) {
+	body func() (*pyvalue.Dict, error), now time.Time) (*pyvalue.Dict, int, string, error) {
 	if err := s.permissionChecker.CheckResource(ctx, permission.ResourceRef{Kind: permission.ResourceKindChat, ID: chatID},
 		permission.OperationRead); err != nil {
 		if citationFeedbackDenied(err) {
 			return nil, 109, "No authorization.", nil
 		}
+		return nil, 0, "", err
+	}
+	req, err := body()
+	if err != nil {
 		return nil, 0, "", err
 	}
 	options := sessionHistoryOptions()
@@ -58,7 +64,7 @@ func (s *ChatSessionService) CitationFeedback(ctx context.Context, userID, chatI
 	if err != nil {
 		return nil, 0, "", err
 	}
-	entry, err := store.CitationFeedback(body, chatID, sessionID, messageID, messages,
+	entry, err := store.CitationFeedback(req, chatID, sessionID, messageID, messages,
 		store.Provenance{UserID: userID, TenantID: dialog.TenantID}, now)
 	var fe *store.FeedbackError
 	if errors.As(err, &fe) {

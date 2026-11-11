@@ -200,7 +200,10 @@ func TestRetrieveLegsAnswerAndErrorClasses(t *testing.T) {
 		{"worker exception", func(f *RetrieveFrame) (*WorkerResult, error) {
 			return &WorkerResult{Type: "result", RequestID: f.RequestID, Error: &ErrorFrame{Type: "builtins.RuntimeError",
 				Repr: "RuntimeError('embedding down')", Str: "embedding down", Code: json.RawMessage("null")}}, nil
-		}, func(e *Error) bool { return e.Exception && e.Code == codeException && e.Lab == "" }},
+		}, func(e *Error) bool {
+			return e.Exception && e.Code == codeException && e.Lab == "" && e.Str == "embedding down" &&
+				e.Message == "RuntimeError('embedding down')"
+		}},
 		{"busy", func(*RetrieveFrame) (*WorkerResult, error) { return nil, worker.ErrBusy },
 			func(e *Error) bool { return e.Lab == FailBusy && !e.Exception }},
 		{"deadline", func(*RetrieveFrame) (*WorkerResult, error) { return nil, worker.ErrDeadline },
@@ -499,7 +502,9 @@ func TestProbeAnswers(t *testing.T) {
 		{"exception", func(r map[string]any) ([]byte, error) {
 			return []byte(`{"type":"result","request_id":"` + r["request_id"].(string) + `","ok":false,"error":{"type":"json.decoder.JSONDecodeError",` +
 				`"repr":"JSONDecodeError('x')","str":"Expecting value","code":null},"rerank_fallback":[]}`), nil
-		}, func(e *Error) bool { return e.Exception && e.Message == "Expecting value" && e.Code == codeException }},
+		}, func(e *Error) bool {
+			return e.Exception && e.Message == "Expecting value" && e.Str == "Expecting value" && e.Code == codeException
+		}},
 		{"busy", func(map[string]any) ([]byte, error) { return nil, worker.ErrBusy },
 			func(e *Error) bool { return e.Lab == FailBusy }},
 		{"not started", func(map[string]any) ([]byte, error) { return nil, worker.ErrNotStarted },

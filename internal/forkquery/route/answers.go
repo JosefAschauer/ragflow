@@ -17,8 +17,10 @@ type Response struct {
 	Code    int
 	Message string
 	// workerException marks the route's mapping of an exception the worker
-	// raised inside the retrieval (RetrieveLegs reports it as Error.Exception).
-	workerException bool
+	// raised inside the retrieval (RetrieveLegs reports it as Error.Exception),
+	// workerExceptionStr its str(e).
+	workerException    bool
+	workerExceptionStr string
 }
 
 func answer(status int, body map[string]any) Response {
@@ -31,7 +33,8 @@ func answer(status int, body map[string]any) Response {
 // message, and whether it is a lab refusal. Lab is the lab's refusal or
 // failure code ("" for a fork answer), Boundary the worker's boundary code of
 // a FailBoundary, and Exception marks the route's mapping of an exception the
-// worker raised inside the retrieval (RetrieveLegs and Probe only).
+// worker raised inside the retrieval (RetrieveLegs and Probe only), Str its
+// str(e) (the fork's evaluation rows carry it).
 type Error struct {
 	Refusal   bool
 	Code      int
@@ -39,6 +42,7 @@ type Error struct {
 	Lab       string
 	Boundary  string
 	Exception bool
+	Str       string
 }
 
 func (e *Error) Error() string { return e.Message }

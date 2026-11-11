@@ -200,7 +200,8 @@ func (s *Shell) RetrieveLegs(ctx context.Context, userID string, deadline time.T
 		if resp.Code == codeSuccess {
 			return LegsAnswer{Chunks: []*pyvalue.Dict{}}, nil
 		}
-		return LegsAnswer{}, &Error{Code: resp.Code, Message: resp.Message, Exception: resp.workerException}
+		return LegsAnswer{}, &Error{Code: resp.Code, Message: resp.Message, Exception: resp.workerException,
+			Str: resp.workerExceptionStr}
 	}
 	total, err := ranked.total()
 	if err != nil {
@@ -758,7 +759,7 @@ func (s *Shell) retrieve(ctx context.Context, userID string, deadline time.Time,
 			return Response{}, nil, failed(FailResult)
 		}
 		resp := routeException(exc)
-		resp.workerException = true
+		resp.workerException, resp.workerExceptionStr = true, exc.Str
 		return resp, nil, nil
 	}
 	ranks, chunks, err := parseRanks(result.Ranks)

@@ -10,6 +10,14 @@
 //	                                       transport failures, every probe failed, a store failure)
 //	running at API start ──► error "interrupted by a server restart" (store.SweepInterrupted)
 //
+// A terminal state the store refuses is written once more as an error
+// carrying the store failure; when that write fails too the error state is
+// kept in memory (Runner.Overlay) and served by R3/R7 until the next start of
+// the key or a restart (whose sweep then marks the persisted "running").
+// The terminal write and the registry delete are one step under Runner.mu,
+// the lock start holds from its registry check to its wg.Add; Stop cancels
+// under the same lock, so no start registers a job after Stop.
+//
 // Registry: one running job per (user, dataset, kind, map|mode); a second
 // start for a running key answers its progress and starts nothing. Jobs run on
 // the runner's own context (server lifetime), never a request's. Every probe
@@ -21,7 +29,6 @@ package jobs
 import (
 	"context"
 	"errors"
-	"math"
 	"math/big"
 	"sync"
 	"time"
@@ -94,15 +101,20 @@ const (
 
 // Messages of the lab's run errors (§8 wire 7).
 const (
-	notReadyPrefix    = "probe workers not ready: "
-	unavailablePrefix = "probe workers unavailable: "
-	everyFailedPrefix = "every probe failed: "
+	notReadyPrefix     = "probe workers not ready: "
+	unavailablePrefix  = "probe workers unavailable: "
+	everyFailedPrefix  = "every probe failed: "
+	storeFailurePrefix = "eval run store failed: "
 )
 
 type jobKey struct{ user, dataset, kind, key string }
 
 // job is one running job's in-memory progress (the second start's answer).
 type job struct {
+	// initial is the run's first stored state (start's write), the base of an
+	// error state kept in memory.
+	initial *pyvalue.Dict
+
 	mu          sync.Mutex
 	done, total int
 	// transport counts consecutive transport failures (any success resets).
@@ -134,6 +146,9 @@ type Runner struct {
 
 	mu      sync.Mutex
 	running map[jobKey]*job
+	// unstored holds the error states of runs whose terminal state the store
+	// refused twice (served by Overlay).
+	unstored map[jobKey]*pyvalue.Dict
 }
 
 // New is a runner on its own (server-lifetime) context.
@@ -150,13 +165,15 @@ func New(cfg Config, deps Deps) *Runner {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	return &Runner{cfg: cfg, deps: deps, ctx: ctx, cancel: cancel, sem: make(chan struct{}, workers),
-		running: map[jobKey]*job{}}
+		running: map[jobKey]*job{}, unstored: map[jobKey]*pyvalue.Dict{}}
 }
 
 // Stop ends every job and waits. A stopped job writes nothing more: its run
 // stays "running" until the next start-up sweep.
 func (r *Runner) Stop() {
+	r.mu.Lock()
 	r.cancel()
+	r.mu.Unlock()
 	r.wg.Wait()
 }
 
@@ -205,7 +222,8 @@ func (r *Runner) start(k jobKey) (Progress, error) {
 	if err := r.deps.Store.UpdateRun(k.dataset, k.user, k.kind, k.key, func(*pyvalue.Dict) *pyvalue.Dict { return initial }); err != nil {
 		return Progress{}, err
 	}
-	j := &job{}
+	delete(r.unstored, k)
+	j := &job{initial: initial}
 	r.running[k] = j
 	r.wg.Add(1)
 	go r.run(k, j)
@@ -215,11 +233,6 @@ func (r *Runner) start(k jobKey) (Progress, error) {
 // run is one job from start to its terminal state.
 func (r *Runner) run(k jobKey, j *job) {
 	defer r.wg.Done()
-	defer func() {
-		r.mu.Lock()
-		delete(r.running, k)
-		r.mu.Unlock()
-	}()
 	var result *pyvalue.Dict
 	var failure string
 	if k.kind == store.RunCoverage {
@@ -227,11 +240,24 @@ func (r *Runner) run(k jobKey, j *job) {
 	} else {
 		result, failure = r.evaluation(k, j)
 	}
+	// The terminal write and the registry delete are one step: a start never
+	// answers Existing for a finished run.
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	delete(r.running, k)
 	if r.ctx.Err() != nil {
 		return // stopping: the start-up sweep marks the run interrupted
 	}
+	r.finish(k, j, result, failure)
+}
+
+// finish stores the run's terminal state (r.mu held). A refused write is
+// retried once as an error carrying the store failure (§4 U8: a store
+// failure ends the run as error with its cause); a second refusal keeps that
+// error state in memory for R3/R7 (Overlay).
+func (r *Runner) finish(k jobKey, j *job, result *pyvalue.Dict, failure string) {
 	done, total := j.progress()
-	err := r.deps.Store.UpdateRun(k.dataset, k.user, k.kind, k.key, func(cur *pyvalue.Dict) *pyvalue.Dict {
+	terminal := func(cur *pyvalue.Dict, failure string) *pyvalue.Dict {
 		next := copyRun(cur)
 		next.Set("done", big.NewInt(int64(done)))
 		next.Set("total", big.NewInt(int64(total)))
@@ -244,9 +270,42 @@ func (r *Runner) run(k jobKey, j *job) {
 		}
 		next.Set("finished_at", store.PyTime(r.deps.Now()))
 		return next
+	}
+	err := r.deps.Store.UpdateRun(k.dataset, k.user, k.kind, k.key, func(cur *pyvalue.Dict) *pyvalue.Dict {
+		return terminal(cur, failure)
 	})
-	if err != nil {
-		common.Error("eval job: the run's terminal state was not stored", err)
+	if err == nil {
+		return
+	}
+	common.Error("eval job: the run's terminal state was not stored", err)
+	cause := storeFailurePrefix + err.Error()
+	err = r.deps.Store.UpdateRun(k.dataset, k.user, k.kind, k.key, func(cur *pyvalue.Dict) *pyvalue.Dict {
+		return terminal(cur, cause)
+	})
+	if err == nil {
+		return
+	}
+	common.Error("eval job: the run's error state was not stored; R3/R7 serve it from memory", err)
+	r.unstored[k] = terminal(j.initial, cause)
+}
+
+// Overlay puts the error states the store refused (finish) for datasetID and
+// userID into runs, the user's run file as ReadRuns answers it ({kind: {key:
+// run}}), so R3/R7 answer them instead of the persisted "running".
+func (r *Runner) Overlay(datasetID, userID string, runs *pyvalue.Dict) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for k, state := range r.unstored {
+		if k.dataset != datasetID || k.user != userID {
+			continue
+		}
+		v, _ := runs.Get(k.kind)
+		group, isDict := v.(*pyvalue.Dict)
+		if !isDict {
+			group = pyvalue.NewDict()
+			runs.Set(k.kind, group)
+		}
+		group.Set(k.key, copyRun(state))
 	}
 }
 
@@ -260,7 +319,7 @@ func (r *Runner) checkpoint(k jobKey, j *job) string {
 		return next
 	})
 	if err != nil {
-		return "eval run store failed: " + err.Error()
+		return storeFailurePrefix + err.Error()
 	}
 	return ""
 }
@@ -315,7 +374,8 @@ func classify(err error) classified {
 	}
 	switch {
 	case e.Exception:
-		return classified{class: classException, code: "exception", message: e.Message}
+		// str(exc), as the fork's evaluation row carries it.
+		return classified{class: classException, code: "exception", message: e.Str}
 	case e.Lab == route.FailBusy || e.Lab == route.FailStart || e.Lab == route.FailMemory || e.Lab == route.FailWorker:
 		return classified{class: classTransient, code: e.Lab, message: e.Message}
 	case e.Lab == route.FailDeadline:
@@ -350,14 +410,8 @@ type outcome struct {
 // success resets the count, the 5th aborts the run.
 func (r *Runner) call(j *job, f func(ctx context.Context) error) outcome {
 	for attempt := 1; ; attempt++ {
-		select {
-		case r.sem <- struct{}{}:
-		case <-r.ctx.Done():
-			return outcome{cancelled: true}
-		}
-		err := f(r.ctx)
-		<-r.sem
-		if r.ctx.Err() != nil {
+		err, ran := r.attempt(f)
+		if !ran || r.ctx.Err() != nil {
 			return outcome{cancelled: true}
 		}
 		if err == nil {
@@ -394,6 +448,18 @@ func (r *Runner) call(j *job, f func(ctx context.Context) error) outcome {
 		}
 		return outcome{failed: &c}
 	}
+}
+
+// attempt runs f once under a scheduler slot; ran is false when the runner
+// stopped before a slot was free.
+func (r *Runner) attempt(f func(ctx context.Context) error) (err error, ran bool) {
+	select {
+	case r.sem <- struct{}{}:
+	case <-r.ctx.Done():
+		return nil, false
+	}
+	defer func() { <-r.sem }()
+	return f(r.ctx), true
 }
 
 // probeCtx bounds a pure frame by the probe call timeout.
@@ -586,7 +652,8 @@ func (r *Runner) evaluation(k jobKey, j *job) (*pyvalue.Dict, string) {
 	rows := make([]*pyvalue.Dict, 0, len(cases))
 	for i, c := range cases {
 		q, _ := c.Get("question")
-		// str(case.get("question") or "").strip(): a non-finite question is scored as its text.
+		// str(case.get("question") or "").strip() is retrieved; the case is
+		// scored as stored (GoldSet already holds a truthy question as str).
 		question := pyvalue.Strip(py.StrOr(q))
 		var answer route.LegsAnswer
 		o := r.call(j, func(ctx context.Context) error {
@@ -596,15 +663,10 @@ func (r *Runner) evaluation(k jobKey, j *job) (*pyvalue.Dict, string) {
 		})
 		var row *pyvalue.Dict
 		if o.ok {
-			scored := c
-			if !finiteValue(q) {
-				scored = copyRun(c)
-				scored.Set("question", question)
-			}
 			o = r.call(j, func(ctx context.Context) error {
 				ctx, cancel := r.probeCtx(ctx)
 				defer cancel()
-				res, err := r.deps.Probe.Score(ctx, scored, answer.Chunks)
+				res, err := r.deps.Probe.Score(ctx, c, answer.Chunks)
 				row = res
 				return err
 			})
@@ -622,28 +684,6 @@ func (r *Runner) evaluation(k jobKey, j *job) (*pyvalue.Dict, string) {
 		}
 	}
 	return evalResult(rows, skipped), ""
-}
-
-// finiteValue reports whether a JSONLoads value holds no NaN or infinity.
-func finiteValue(v any) bool {
-	switch x := v.(type) {
-	case float64:
-		return !math.IsNaN(x) && !math.IsInf(x, 0)
-	case []any:
-		for _, item := range x {
-			if !finiteValue(item) {
-				return false
-			}
-		}
-	case *pyvalue.Dict:
-		for _, key := range x.Keys() {
-			item, _ := x.Get(key)
-			if !finiteValue(item) {
-				return false
-			}
-		}
-	}
-	return true
 }
 
 func sleepCtx(ctx context.Context, d time.Duration) error {

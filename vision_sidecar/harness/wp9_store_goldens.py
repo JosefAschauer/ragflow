@@ -292,12 +292,23 @@ EVAL_RETRIEVALS = {
     "nan": [{"docnm_kwd": "A.pdf"}],
     "R eighth": [{"docnm_kwd": "A.pdf"}],
     "R none": [{"docnm_kwd": "Z.pdf"}],
+    "T seven": [{"docnm_kwd": "T%d.pdf" % i} for i in range(7)],
+    "T three": [{"docnm_kwd": "T%d.pdf" % i} for i in range(3)],
+    "T nine": [{"docnm_kwd": "T%d.pdf" % i} for i in range(9)],
+    "T one": [{"docnm_kwd": "T0.pdf"}],
 }
 
 # J15: the mean recall 0.0625 (1/8 and 0) rounds half to even to 0.062.
 ROUND_CASES = [
     {"question": "R eighth", "gold_citations": [{"doc": "A.pdf"}] + [{"doc": "N%d.pdf" % i} for i in range(7)]},
     {"question": "R none", "gold_citations": [{"doc": "A.pdf"}]},
+]
+
+# S5: recalls 0.7, 0.6, 0.9, 0.25 in case order: sum() (Neumaier) is 2.45 and
+# the mean rounds to 0.613; a left fold gives 2.4499999999999997 and 0.612.
+TIE_CASES = [
+    {"question": q, "gold_citations": [{"doc": "T%d.pdf" % i} for i in range(n)]}
+    for q, n in (("T seven", 10), ("T three", 5), ("T nine", 10), ("T one", 4))
 ]
 
 
@@ -480,7 +491,8 @@ def main():
     out["symbols"] = symbols()
     out["runners"] = {"coverage": [coverage_runner(0), coverage_runner(2)],
                       "evaluation": [eval_runner(EVAL_CASES), eval_runner([EVAL_CASES[6], EVAL_CASES[7]]),
-                                     eval_runner([EVAL_CASES[7]]), eval_runner(ROUND_CASES)]}
+                                     eval_runner([EVAL_CASES[7]]), eval_runner(ROUND_CASES),
+                                     eval_runner(TIE_CASES)]}
     return out
 
 

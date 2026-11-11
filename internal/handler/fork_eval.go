@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"math/big"
 	"net/http"
@@ -45,18 +46,25 @@ type ForkEvalMaps interface {
 	Get(ctx context.Context) (*route.SymbolMaps, error)
 }
 
-// ForkEvalJobs starts the coverage and evaluation jobs (jobs.Runner).
+// ForkEvalJobs starts the coverage and evaluation jobs (jobs.Runner); Overlay
+// puts the terminal states the run store refused into a user's runs.
 type ForkEvalJobs interface {
 	StartCoverage(userID, datasetID, symbolMap string) (jobs.Progress, error)
 	StartEvaluation(userID, datasetID, mode string) (jobs.Progress, error)
+	Overlay(datasetID, userID string, runs *pyvalue.Dict)
 }
 
 // ForkCitationFeedback is R9's checks and entry (ChatSessionService.CitationFeedback):
-// the entry to append, or the fork's code and message.
+// the entry to append, or the fork's code and message. body decodes the
+// request after the chat check, as the fork's route does; its error is
+// returned as is.
 type ForkCitationFeedback interface {
-	CitationFeedback(ctx context.Context, userID, chatID, sessionID, messageID string, body *pyvalue.Dict,
-		now time.Time) (*pyvalue.Dict, int, string, error)
+	CitationFeedback(ctx context.Context, userID, chatID, sessionID, messageID string,
+		body func() (*pyvalue.Dict, error), now time.Time) (*pyvalue.Dict, int, string, error)
 }
+
+// errBodyAnswered: requestJSON wrote the body's error answer.
+var errBodyAnswered = errors.New("fork eval: the request body was answered")
 
 // ForkEvalHandler serves the fork's evaluation, coverage, gold-set and
 // feedback routes R2-R10 (WP9 U9). Store nil: fork_sidecar.eval_store is
@@ -76,7 +84,25 @@ type ForkEvalHandler struct {
 // ---------------------------------------------------------------- envelopes
 
 func evalAnswer(c *gin.Context, body *pyvalue.Dict) {
-	c.Data(http.StatusOK, "application/json", []byte(pyvalue.JSONDumps(body)))
+	c.Data(http.StatusOK, "application/json", escapeSurrogates(pyvalue.JSONDumps(body)))
+}
+
+// escapeSurrogates writes each lone surrogate JSONDumps kept in its 3-byte
+// form (a value decoded with SurrogatePass) as the \uXXXX escape the fork's
+// ensure_ascii jsonify writes, so the body stays UTF-8. Such bytes occur only
+// inside JSON strings.
+func escapeSurrogates(text string) []byte {
+	out := make([]byte, 0, len(text))
+	for i := 0; i < len(text); i++ {
+		if i+2 < len(text) && text[i] == 0xed && text[i+1] >= 0xa0 && text[i+1] <= 0xbf && text[i+2]&0xc0 == 0x80 {
+			r := 0xd000 | rune(text[i+1]&0x3f)<<6 | rune(text[i+2]&0x3f)
+			out = append(out, fmt.Sprintf(`\u%04x`, r)...)
+			i += 2
+			continue
+		}
+		out = append(out, text[i])
+	}
+	return out
 }
 
 func evalSuccess(c *gin.Context, data any) {
@@ -87,6 +113,8 @@ func evalSuccess(c *gin.Context, data any) {
 	evalAnswer(c, body)
 }
 
+// evalError is get_data_error_result / get_error_data_result: code and
+// message, no data.
 func evalError(c *gin.Context, code int, message string) {
 	body := pyvalue.NewDict()
 	body.Set("code", int64Value(int64(code)))
@@ -94,15 +122,36 @@ func evalError(c *gin.Context, code int, message string) {
 	evalAnswer(c, body)
 }
 
-// evalException is server_error_response(e): code 100, repr(e) (a lab text
-// for an error that is not a Python exception).
+// evalJSONResult is get_json_result(code, message) with data None.
+func evalJSONResult(c *gin.Context, code int, message string) {
+	body := pyvalue.NewDict()
+	body.Set("code", int64Value(int64(code)))
+	body.Set("message", message)
+	body.Set("data", nil)
+	evalAnswer(c, body)
+}
+
+// evalException is server_error_response(e) for a Python exception: repr(e)
+// holding "index_not_found_exception" → 100 "No chunk found, please upload
+// file and parse it."; str(e) holding "not_found" →
+// get_error_data_result("No chunk found! Check the chunk status please!");
+// else 100 repr(e), data None. Its 401 branch needs an exception with code
+// 401, which no store or service error here carries. An error that is not a
+// Python exception is the lab's failure (code 100, data None), never mapped.
 func evalException(c *gin.Context, err error) {
 	var e *py.Exc
-	if errors.As(err, &e) {
-		evalError(c, 100, e.Repr())
+	if !errors.As(err, &e) {
+		evalJSONResult(c, 100, "lab failure eval_store: "+err.Error())
 		return
 	}
-	evalError(c, 100, "lab failure eval_store: "+err.Error())
+	switch {
+	case strings.Contains(e.Repr(), "index_not_found_exception"):
+		evalJSONResult(c, 100, "No chunk found, please upload file and parse it.")
+	case strings.Contains(e.Msg, "not_found"):
+		evalError(c, 102, "No chunk found! Check the chunk status please!")
+	default:
+		evalJSONResult(c, 100, e.Repr())
+	}
 }
 
 // datasetAllowed is the dataset check of §3.5: false (and the fork's denial
@@ -138,7 +187,7 @@ func evalUser(c *gin.Context) string { return permission.UserIDFromContext(c.Req
 func requestJSON(c *gin.Context) (*pyvalue.Dict, bool) {
 	raw, err := io.ReadAll(c.Request.Body)
 	if err != nil {
-		evalError(c, 100, "lab failure request_body: "+err.Error())
+		evalJSONResult(c, 100, "lab failure request_body: "+err.Error())
 		return nil, false
 	}
 	body, resp := route.DecodeBody(c.ContentType(), raw)
@@ -158,7 +207,7 @@ func silentJSON(c *gin.Context) (*pyvalue.Dict, bool) {
 	if mt != "application/json" && !(strings.HasPrefix(mt, "application/") && strings.HasSuffix(mt, "+json")) {
 		return pyvalue.NewDict(), true
 	}
-	v, err := pyvalue.JSONLoads(string(raw), 512, pyvalue.SurrogateRefuse)
+	v, err := pyvalue.JSONLoads(string(raw), 512, pyvalue.SurrogatePass)
 	if err != nil || !pyvalue.Truthy(v) {
 		return pyvalue.NewDict(), true
 	}
@@ -252,7 +301,7 @@ func (h *ForkEvalHandler) GetCoverage(c *gin.Context) {
 	if !h.storeReady(c) || !h.datasetAllowed(c, id, permission.OperationRead, ownDenial(id)) {
 		return
 	}
-	runs, err := h.Store.ReadRuns(id, evalUser(c))
+	runs, err := h.readRuns(id, evalUser(c))
 	if err != nil {
 		evalException(c, err)
 		return
@@ -298,6 +347,16 @@ func (h *ForkEvalHandler) GetCoverage(c *gin.Context) {
 	}
 	finishRunAnswer(out, job)
 	evalSuccess(c, out)
+}
+
+// readRuns is the user's persisted runs with the terminal states the store
+// refused (jobs.Runner.Overlay) in place of their persisted "running".
+func (h *ForkEvalHandler) readRuns(datasetID, userID string) (*pyvalue.Dict, error) {
+	runs, err := h.Store.ReadRuns(datasetID, userID)
+	if err == nil && h.Jobs != nil {
+		h.Jobs.Overlay(datasetID, userID, runs)
+	}
+	return runs, err
 }
 
 func startedAt(j *pyvalue.Dict) float64 {
@@ -434,7 +493,7 @@ func (h *ForkEvalHandler) GetEvaluation(c *gin.Context) {
 		return
 	}
 	mode := pyvalue.Strip(py.StrOr(py.Or(c.Query("mode"), "retrieval")))
-	runs, err := h.Store.ReadRuns(id, evalUser(c))
+	runs, err := h.readRuns(id, evalUser(c))
 	if err != nil {
 		evalException(c, err)
 		return
@@ -489,13 +548,18 @@ func (h *ForkEvalHandler) CitationFeedback(c *gin.Context) {
 	if !h.storeReady(c) {
 		return
 	}
-	body, ok := requestJSON(c)
-	if !ok {
-		return
+	decode := func() (*pyvalue.Dict, error) {
+		body, ok := requestJSON(c)
+		if !ok {
+			return nil, errBodyAnswered
+		}
+		return body, nil
 	}
 	entry, code, message, err := h.Feedback.CitationFeedback(c.Request.Context(), evalUser(c), c.Param("chat_id"),
-		c.Param("session_id"), c.Param("msg_id"), body, h.now())
+		c.Param("session_id"), c.Param("msg_id"), decode, h.now())
 	switch {
+	case errors.Is(err, errBodyAnswered):
+		return
 	case err != nil:
 		evalException(c, err)
 		return
