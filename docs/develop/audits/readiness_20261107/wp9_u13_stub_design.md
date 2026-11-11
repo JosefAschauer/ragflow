@@ -133,3 +133,16 @@ Mutants (each must turn a pin red):
   - `chat_stub.py ctl state`;
   - one Go-side probe: the throwaway A-search Ask stream answered by a `script` run, with the body file showing the
     system prompt with the chunk text.
+
+## Implementation and review (2026-11-11)
+
+- `760fef10a` (S1-S12b, 11 mutants red), `18ec56c7e` (`kind_of`/`user_text` no longer raise on a list-content
+  system prompt or a non-dict message entry; pinned), `4bac47e2d` (sol code review r1 F1-F4: stream pieces cut by
+  escaped size, 256 KiB, below Go's 1 MiB scanner line; body lines escape lone surrogates and U+0085/U+2028/U+2029;
+  fail-rule `reply` validated at begin and compared by type). Lab image: 34 tests OK. Review:
+  `review_u13_stub_code_r1.md` (SHIP WITH FIXES, all Low).
+- Known stub defects, pre-existing, not fixed here (lab harness only, so not production-register entries):
+  - `do_DELETE` closes the transcript and body files outside `LOCK`; a request in flight at the end of a run can
+    leave a transcript line without its body line (review F5). Readers key on `seq`.
+  - A JSON body that is not an object (`[]`, `"s"`) raises in `decide` after `seq` is taken: the connection drops
+    and no line is written. Record mode's `batch_chunks`/`levels_titles` still assume TOC prompt shapes (review F6).
