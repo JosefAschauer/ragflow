@@ -661,3 +661,41 @@ All cells: `TestMergeExportIsTheOracle`.
 | U11b-11 | `prior_by_key` over the filtered prior | KILLED |
 
 U11b totals: 11 mutants, 11 killed.
+
+## U11e store writes (`internal/forkeval/store`, `internal/forkeval/abstain`)
+
+U6's `lockFile` is blocking (`flock(LOCK_EX)`) and no non-blocking take existed (§8 item 3), so U11e adds
+`Store.TryLockArtifact` beside it. The write side lives in the store package beside `replaceFile` (the design names
+the abstain package; the store keeps its temp-and-replace primitive unexported): `WriteArtifactRecords` (S6),
+`WriteABResult` (S5 file); the S5 payload and `PyIsoformatUTC` are in `internal/forkeval/abstain`.
+
+Oracle: `internal/forkeval/abstain/testdata/write_goldens.json` (`harness/wp9_abstain_goldens.py writes`, lab image):
+the bytes and modes the vendored `_write_records_unlocked` and `save_ab_result` (clock frozen) leave on disk;
+re-derived by `test_wp9_abstain_goldens` in the lab image (OK).
+
+| Shape | Pin |
+|---|---|
+| S4: non-ASCII preview with an astral char and quotes, NaN, `1.0`, 10^20, keyless/empty-key/non-dict records dropped, a padded id (path stripped, `dataset_id` as given), mode 0600 | `TestWritesAreTheForks` (AX-22) |
+| S5: `model_id " m "` kept, a non-ASCII model id unescaped, `null`/`0.5`/`Infinity` in `ab_result`, empty dicts, µs 0 and 123456 | `TestWritesAreTheForks` (AB-7, AB-7b) |
+| isoformat at µs 0 / ≠ 0 / 1 µs, a non-UTC location | `TestPyIsoformatUTC` (AB-7b) |
+| lock held → second take `ErrBusy` at once; free after release; lock file 0644 | `TestTryLockArtifact` |
+| replace fails → no temp file left, target untouched | `TestWriteFailureRemovesTheTemp` |
+
+| Mutant | Edit | Result |
+|---|---|---|
+| U11e-1 | blocking `flock` | KILLED: `TestTryLockArtifact` (2 s guard) |
+| U11e-2 | `EWOULDBLOCK` not mapped to busy | KILLED |
+| U11e-3 | S4 without indent (`JSONDumps`) | KILLED: `TestWritesAreTheForks` |
+| U11e-4 | records with an empty key kept | KILLED |
+| U11e-5 | `dataset_id` stripped | KILLED |
+| U11e-6 | S5 with `ensure_ascii` | KILLED |
+| U11e-7 | fraction always printed | KILLED: `TestPyIsoformatUTC`, `TestWritesAreTheForks` |
+| U11e-8 | `Z` suffix | KILLED |
+| U11e-9 | local time kept | KILLED |
+| U11e-10 | temp not removed on failure | KILLED: `TestWriteFailureRemovesTheTemp` (first form did not compile) |
+| U11e-11 | `model_id` stripped | KILLED |
+
+Deviation from the fork's writer: none in the bytes or modes; the lab also fsyncs the directory after the replace
+(U6's `replaceFile`).
+
+U11e totals: 11 mutants, 11 killed.

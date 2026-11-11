@@ -10,7 +10,8 @@ HERE = Path(__file__).resolve().parent
 GENERATOR = HERE / "harness" / "wp9_abstain_goldens.py"
 REPO = HERE.parent
 GOLDENS = {"indent": REPO / "internal" / "pyvalue" / "testdata" / "indent_goldens.json",
-           "merge": REPO / "internal" / "forkeval" / "abstain" / "testdata" / "merge_goldens.json"}
+           "merge": REPO / "internal" / "forkeval" / "abstain" / "testdata" / "merge_goldens.json",
+           "writes": REPO / "internal" / "forkeval" / "abstain" / "testdata" / "write_goldens.json"}
 LAB_RUNTIME = Path(sys.prefix).resolve() == Path("/lab-python") and Path("/lab-assets").is_dir()
 
 
@@ -42,6 +43,13 @@ class MergeGoldenTests(unittest.TestCase):
     def test_fix_and_parity_cells_both_present(self):
         cells = json.loads(GOLDENS["merge"].read_text(encoding="utf-8"))["cells"]
         self.assertTrue(any(c["parity"] for c in cells) and any(not c["parity"] for c in cells))
+
+
+
+@unittest.skipUnless(LAB_RUNTIME and GOLDENS["writes"].is_file(), "the vendored writers import only in the lab runtime")
+class WriteGoldenTests(unittest.TestCase):
+    def test_the_generator_prints_the_committed_golden(self):
+        self.assertEqual(json.loads(generate("writes")), json.loads(GOLDENS["writes"].read_text(encoding="utf-8")))
 
 
 if __name__ == "__main__":

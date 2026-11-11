@@ -2,6 +2,7 @@
 
   python -B harness/wp9_abstain_goldens.py indent  -> ../internal/pyvalue/testdata/indent_goldens.json (U11a)
   python -B harness/wp9_abstain_goldens.py merge   -> ../internal/forkeval/abstain/testdata/merge_goldens.json (U11b)
+  python -B harness/wp9_abstain_goldens.py writes  -> ../internal/forkeval/abstain/testdata/write_goldens.json (U11e)
 
 `indent`: json.dumps(value, indent=2, ensure_ascii=...) for both ensure_ascii values over inputs carried as
 json.dumps text (NaN/Infinity allowed, lone surrogates escaped), read on the Go side with pyvalue.JSONLoads.
@@ -10,9 +11,12 @@ and the set of scanned documents. A cell whose scanned set equals the fresh reco
 merge_exported_candidates unchanged (parity); every other cell runs the vendored body with exactly one change, the
 retention line testing `scanned` in place of `refreshed_docs` (the S5(a) fix, wp9_u11_design.md §3.3). An exception
 is recorded as [type, str(exc)].
+`writes` (lab runtime): the bytes the vendored _write_records_unlocked (S4) and save_ab_result (S5, its clock
+frozen) leave on disk in a temporary ARTIFACT_GOLD_DIR, and the file modes.
 test_wp9_abstain_goldens.py reruns this generator and diffs.
 """
 import json
+import os
 from pathlib import Path
 import sys
 
@@ -142,7 +146,57 @@ def merge():
     return {"cells": cells}
 
 
-SECTIONS = {"indent": indent, "merge": merge}
+WRITE_RECORDS = [
+    ("ds-1", [{"candidate_key": "k1", "canonical": {"doc_id": "d", "member_ids": ["a", "b"]}, "reason": "r",
+               "crop_img_ids": ["ds-1-x"], "crop_member_ids": ["b", "a"],
+               "ocr_preview": "M\u00fcller \u2014 \u4e2d\U0001F600 \"q\"", "label": None, "score": float("nan"),
+               "page_num": 1.0, "big": 10**20},
+              {"candidate_key": ""}, {"no_key": 1}, "x", {"candidate_key": "k2", "label": "merge", "nested": {}}]),
+    (" ds-2 ", []),
+]
+AB_PAYLOADS = [
+    ("ds-1", " m ", {"k1": "merge", "k2": "lane_off"}, {"n": 2, "rate": None, "f1": 0.5, "x": float("inf")}, 0),
+    ("ds-1", "\u6a21\u578b", {}, {}, 123456),
+]
+
+
+def writes():
+    import datetime as real_datetime
+    import tempfile
+    from canonical_bootstrap import write_inert_config
+    from lab_imports import activate
+    write_inert_config()
+    activate(resource_base="/lab-assets")
+    root = tempfile.mkdtemp(prefix="wp9-abstain-")
+    os.environ["ARTIFACT_GOLD_DIR"] = root
+    from api.db.services import abstain_eval_service as ev
+    from api.db.services import artifact_gold_service as gold
+    out = {"records": [], "ab": []}
+    for dataset_id, records in WRITE_RECORDS:
+        gold._write_records_unlocked(dataset_id, json.loads(json.dumps(records)))
+        path = gold._gold_path(dataset_id)
+        out["records"].append({"dataset_id": dataset_id, "records": json.dumps(records),
+                               "file": Path(path).read_text(encoding="utf-8"),
+                               "mode": oct(os.stat(path).st_mode & 0o777)})
+    for dataset_id, model_id, decisions, ab_result, micro in AB_PAYLOADS:
+        fixed = real_datetime.datetime(2026, 11, 10, 12, 30, 5, micro, tzinfo=real_datetime.timezone.utc)
+
+        class Frozen(real_datetime.datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return fixed
+
+        ev.datetime = Frozen
+        ev.save_ab_result(dataset_id, model_id, decisions, ab_result)
+        path = ev._abtest_path(dataset_id)
+        out["ab"].append({"dataset_id": dataset_id, "model_id": model_id, "decisions": json.dumps(decisions),
+                          "ab_result": json.dumps(ab_result), "unix_micro": int(fixed.timestamp()) * 10**6 + micro,
+                          "file": Path(path).read_text(encoding="utf-8"),
+                          "mode": oct(os.stat(path).st_mode & 0o777)})
+    return out
+
+
+SECTIONS = {"indent": indent, "merge": merge, "writes": writes}
 
 if __name__ == "__main__":
     sys.stdout.write(json.dumps(SECTIONS[sys.argv[1]](), indent=1) + "\n")
