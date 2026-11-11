@@ -22,3 +22,9 @@
 2026-11-10T16:57:53Z WATCHDOG stage 1: GPU 19702 MiB, nonreclaim 18689716224 B; stopping the load documents
 {"code":0,"message":"success","data":{"success_count":5}}
 2026-11-10T16:58:16Z load stopped early (after the large document's plan, canonical 0-8, index 0-8, canonical 8-16): {"code":0,"message":"success","data":{"success_count":5}}
+2026-11-11T02:27:38Z large status COMPLETED
+2026-11-11T02:27:38Z mark large_terminal
+2026-11-11T02:27:38Z load stop: {"code":404,"message":"Resource not found"}
+2026-11-11T02:27:38Z mark load_stopped
+2026-11-11T02:28:02Z pids.events max 0 ; oom_kill 0
+2026-11-11T02:28:02Z done: large COMPLETED

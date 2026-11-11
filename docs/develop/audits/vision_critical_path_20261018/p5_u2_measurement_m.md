@@ -12,7 +12,7 @@ Raw evidence: `p5_u2_measurement_m/` (`scripts/`, `control-heavy/`, `m-mixed/`, 
 | M on `f9478b05` (measured) | **FAIL** | non-reclaimable 17.41 GiB, `memory.current` 19.30 GiB; above 16 GiB for 18 s of 330 s | 16 GiB |
 | M on `f9478b05` (extrapolated to 512 MiB) | **FAIL** | 21.17 GiB (extrapolated) | 16 GiB |
 | M `/tmp` | PASS | 306 MiB measured, 457 MiB extrapolated | 768 MiB |
-| `f9478b05` re-parse | RUNNING (64/128 at 21:40Z) | alone: 8.51 GiB, `/tmp` 262 MiB, GPU 17,434 MiB | |
+| `f9478b05` re-parse | **COMPLETED** 02:27:38Z (9.59 h, 25,395 chunks) | alone: non-reclaimable 8.51 GiB, `/tmp` 262 MiB, GPU 17,434 MiB; `oom_kill 0` | |
 | Re-parse of `69f1d25c`, `c804462f`, `99569ec4` | **NOT DONE** | stopped by the design's failure state | |
 | Throwaway cleanup | PASS | all tables 0, 0 points, vision 404, 0 objects | |
 
@@ -136,20 +136,27 @@ RUNNING (`keeper.tsv`). DL5 completed just after the window and was re-admitted 
 
 ## The f9478b05 run
 
-**Still RUNNING when this record was written (2026-11-10 21:40Z): 64 of 128 index ranges done.** Admitted
-16:52:08Z, gate 16:52:24Z; pace without load about 4.5-5 min per range (canonical about 1.2 min, index about 2.5-3.5
-min, sequential), so completion is expected around 01:30-02:00Z on 2026-11-11. Its 2,603 old 512-token chunks were
-purged at admission.
+**COMPLETED** on 2026-11-11 at 02:27:38Z (`tasks.tsv`). Admitted 16:52:08Z, gate 16:52:24Z; task wall time 34,507 s
+(9.59 h). Its 2,603 old 512-token chunks were purged at admission; the new index holds **25,395 chunks** (617,129
+tokens, `documents.tsv`), progress 1. All 128 ranges ran both steps: 128 canonical and 128 index children
+(`analysis_final.json`, `ledger.tsv`, `steps.tsv`).
 
-- Without load (from 16:58:31Z, `load_tasks_zero`): non-reclaimable max 8.51 GiB, `/tmp` max 262.2 MiB, GPU max
-  17,434 MiB. `memory.events` `oom 0, oom_kill 0`; 0 "CUDA out of memory" lines in the ingestor log since 16:26Z.
-- Still to record when it ends: final status, chunk count, wall time, the whole-run peaks. The driver
-  (`scratch u2m/run_m.sh`, process `run_m.sh` with `timeout 61200`, internal deadline 14 h from 16:52Z) polls every
-  60 s; on a terminal status it dumps `ledger.tsv`, `steps.tsv`, `tasks.tsv`, `documents.tsv`, `document_msgs.tsv`,
-  `ingestor-full.txt` into `scratchpad/u2m/out/m-mixed/` and stops the samplers and the watchdog (stage 2 still armed:
-  it stops the document only on GPU above 23,500 MiB for 15 s or non-reclaimable above 19.5 GiB). Then
-  `analyze_u2m.py out/m-mixed f9478b05a1cf759d821e6dc2856ab2d4` gives the per-kind peaks of the whole run. If FAILED:
-  do not re-queue; capture the task message and the log around it.
+- Whole run (gate line to terminal, 34,492 s): the window peak stays the loaded one above (17.41 GiB at 16:57:53Z,
+  `memory.current` 19.30 GiB); nothing later came near it.
+- Without load (after `load_tasks_zero` 16:58:16Z to the end): non-reclaimable max **8.51 GiB** (`memory.current`
+  10.50 GiB, at most 2 children), `/tmp` max **262.2 MiB** (1 Docling entry), GPU max **17,434 MiB** (17:04:37Z).
+- Child peaks (VmHWM): canonical max 5,485 MiB (median 5,263, range 24-32), index max 3,327 MiB (median 3,281), plan
+  619 MiB; the 18 ordinary load children max 4,107 MiB.
+- `memory.events` `oom 0, oom_kill 0` at the end; 0 "CUDA out of memory" lines in the ingestor log for the run;
+  watchdog stage 2 never fired.
+- Pace without load: about 4.5 min per range (canonical and index sequential, look-ahead K=1 as deployed).
+- Driver note: its final "load stop" answered 404 because the load documents had already been stopped at 16:57:53Z by
+  watchdog stage 1; harmless.
+- Dumps: `p5_u2_measurement_m/m-mixed/` (`analysis_final.json`, `documents.tsv`, `tasks.tsv`, `ledger.tsv`,
+  `steps.tsv`, `children200.tsv`, `document_msgs.tsv`, `ingestor-filtered.txt`, `phases.tsv`, `timeline.txt`). The
+  200 ms and 1 s sample series (`mem200.tsv` 22 MB, `samples1s.tsv`, `tmp1s.tsv`) stay in the session scratchpad and
+  are not committed; every number above is derived from them by `scripts/analyze_u2m.py` or an `awk` max over the
+  named window.
 
 ## Re-parse of the other three
 
