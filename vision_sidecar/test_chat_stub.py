@@ -1,4 +1,5 @@
-"""Gate T chat stub (harness/chat_stub.py): hashing, strict misses, failure rules, run scoping. Standard library only."""
+"""Gate T chat stub (harness/chat_stub.py): hashing, strict misses, failure rules, run scoping, script mode, streaming,
+body recording. Standard library only, except the stream pins, which decode with the lab runtime's openai SDK."""
 import json
 import os
 import sys
@@ -26,6 +27,7 @@ def body(system, user, model="m"):
 
 BATCH = body(SYSTEM, 'INPUT\n{"3": "Chapter One Intro"}\n{"4": "plain text"}')
 LEVELS_BODY = body(LEVELS, "['Chapter One Intro']")
+STREAM_BATCH = dict(BATCH, stream=True)
 
 
 def adjudication(members, crop="AAAA", multimodal=True):
@@ -44,7 +46,8 @@ class StubTests(unittest.TestCase):
         Path(TMP, "toc_prod_o1_shape.json").write_text(json.dumps(shape))
         sh = chat_stub.Shape(shape["entries"])
         entries = {chat_stub.request_hash(BATCH): {"kind": "batch", "first_chunk": 3, "answer": chat_stub.answer_for(BATCH, sh)},
-                   chat_stub.request_hash(LEVELS_BODY): {"kind": "levels", "first_chunk": None, "answer": chat_stub.answer_for(LEVELS_BODY, sh)}}
+                   chat_stub.request_hash(LEVELS_BODY): {"kind": "levels", "first_chunk": None, "answer": chat_stub.answer_for(LEVELS_BODY, sh)},
+                   chat_stub.request_hash(STREAM_BATCH): {"kind": "batch", "first_chunk": 3, "answer": chat_stub.answer_for(BATCH, sh)}}
         Path(TMP, "t.fixtures.json").write_text(json.dumps({"entries": entries}))
         chat_stub.STATE["shape"] = chat_stub.load_shape()
         cls.server = ThreadingHTTPServer(("127.0.0.1", 0), chat_stub.Handler)
@@ -82,12 +85,27 @@ class StubTests(unittest.TestCase):
         for changed in (dict(BATCH, model="other"), dict(BATCH, temperature=0.1), dict(BATCH, top_p=1.0), dict(BATCH, tools=[])):
             self.assertNotEqual(chat_stub.request_hash(BATCH), chat_stub.request_hash(changed))
 
+    def raw(self, b):
+        """(status, headers, bytes) of one chat request, the body unparsed."""
+        request = urllib.request.Request(self.base + "/v1/chat/completions", data=json.dumps(b).encode(), method="POST")
+        try:
+            with urllib.request.urlopen(request, timeout=10) as r:
+                return r.status, r.headers, r.read()
+        except urllib.error.HTTPError as error:
+            return error.code, error.headers, error.read()
+
     def test_hit_serves_the_scripted_answer(self):
+        # S10: without `stream` the reply is the JSON reply, byte for byte.
         run = self.run_of("hit", {"fixtures": ["t"]})
-        status, reply = self.chat(BATCH)
+        status, headers, data = self.raw(BATCH)
         summary = self.end(run)
         self.assertEqual(status, 200)
-        self.assertEqual(json.loads(reply["choices"][0]["message"]["content"]), [{"title": "Chapter One Intro", "chunk_id": "3"}, {"title": "-1", "chunk_id": "4"}])
+        answer = chat_stub.answer_for(BATCH, chat_stub.STATE["shape"])
+        self.assertEqual(json.loads(answer), [{"title": "Chapter One Intro", "chunk_id": "3"}, {"title": "-1", "chunk_id": "4"}])
+        expected = json.dumps({"id": "stub-" + chat_stub.request_hash(BATCH)[:12], "object": "chat.completion", "created": 0, "model": "m",
+                               "choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": answer}}],
+                               "usage": {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}}).encode()
+        self.assertEqual((data, headers["Content-Type"], headers["Content-Length"]), (expected, "application/json", str(len(expected))))
         self.assertEqual((summary["hits"], summary["misses"]), (1, 0))
 
     def test_a_request_without_a_fixture_is_a_recorded_miss_and_fails(self):
@@ -191,6 +209,198 @@ class StubTests(unittest.TestCase):
         run = self.run_of("one")
         self.assertEqual(self.call("PUT", "/_run/two", {})[0], 409)
         self.end(run)
+
+    def lines(self, label, suffix=".jsonl"):
+        return [json.loads(line) for line in Path(TMP, "t", label + suffix).read_text().splitlines()]
+
+    def content(self, reply):
+        return reply["choices"][0]["message"]["content"]
+
+    def script(self, label, replies, default=None, **spec):
+        return self.run_of(label, dict(spec, mode="script", replies=replies, default=default))
+
+    def test_script_answers_by_the_first_matching_reply(self):
+        # S1, S2
+        run = self.script("s1", [{"contains": "alpha", "text": "first"}, {"contains": "beta", "text": "second"}])
+        one = self.chat(body("sys", "ask about alpha"))
+        both = self.chat(body("sys", "beta and alpha"))
+        self.end(run)
+        self.assertEqual([(one[0], self.content(one[1])), (both[0], self.content(both[1]))], [(200, "first"), (200, "first")])
+        self.assertEqual([(l["reply"], l["hit"], l["kind"]) for l in self.lines("s1")], [(0, True, "batch"), (0, True, "batch")])
+
+    def test_script_falls_back_to_the_default_else_misses(self):
+        # S3, S4
+        run = self.script("s3", [{"contains": "alpha", "text": "first"}], default="fallback")
+        status, reply = self.chat(body("sys", "nothing"))
+        self.end(run)
+        self.assertEqual((status, self.content(reply), self.lines("s3")[0]["reply"]), (200, "fallback", "default"))
+        run = self.script("s4", [{"contains": "alpha", "text": "first"}])
+        status, _ = self.chat(body("sys", "nothing"))
+        summary = self.end(run)
+        self.assertEqual((status, summary["hits"], summary["misses"]), (500, 0, 1))
+        self.assertEqual([(l["hit"], l["reply"], l["status"]) for l in self.lines("s4")], [(False, None, 500)])
+
+    def test_script_matches_list_content_text_parts(self):
+        # S5
+        run = self.script("s5", [{"contains": "the chart", "text": "described"}])
+        multimodal = [{"type": "text", "text": "describe the chart"}, {"type": "image_url", "image_url": {"url": "data:image/png;base64,AAAA"}}]
+        status, reply = self.chat(body("sys", multimodal))
+        self.end(run)
+        self.assertEqual((status, self.content(reply)), (200, "described"))
+
+    def test_script_matches_the_system_prompt_and_earlier_turns(self):
+        # S5b: the probe's chunk text is in the system prompt, not in the last user message.
+        run = self.script("s5b", [{"contains": "CHUNK-TEXT", "text": "grounded"}, {"contains": "earlier turn", "text": "history"}])
+        system = self.chat(body("Answer from: CHUNK-TEXT", "the question"))
+        history = {"model": "m", "messages": [{"role": "user", "content": "an earlier turn"}, {"role": "assistant", "content": "ok"},
+                                              {"role": "user", "content": "the follow-up"}]}
+        earlier = self.chat(history)
+        self.end(run)
+        self.assertEqual([(system[0], self.content(system[1])), (earlier[0], self.content(earlier[1]))], [(200, "grounded"), (200, "history")])
+
+    def test_a_malformed_script_is_refused_at_begin(self):
+        # S6
+        for spec in ({"replies": {"contains": "a", "text": "b"}}, {"replies": [{"contains": "", "text": "b"}]},
+                     {"replies": [{"contains": "a", "text": 1}]}, {"replies": [], "default": 1}):
+            with self.subTest(spec=spec):
+                status, reply = self.call("PUT", "/_run/bad", dict(spec, mode="script"))
+                self.assertEqual((status, reply), (400, {"error": "replies"}))
+        self.assertEqual(self.call("GET", "/_run")[1]["active"], None)
+
+    def test_script_mode_answers_adjudications_from_adjudications(self):
+        # S6b: an adjudication request is answered by `adjudications` before any reply sees it.
+        run = self.script("s6b", [{"contains": "member_ids", "text": "not this"}], default="nor this",
+                          adjudications=[{"decision": "split"}])
+        status, reply = self.chat(adjudication(["a", "b"]))
+        self.end(run)
+        self.assertEqual((status, self.answer(reply)), (200, {"decision": "split", "member_ids": ["a", "b"]}))
+        self.assertEqual([(l["kind"], l["reply"]) for l in self.lines("s6b")], [("adjudication", None)])
+
+    def events(self, data):
+        """The data of every event, decoded by the openai SDK's SSEDecoder (the fork answer worker's client)."""
+        try:
+            from openai._streaming import SSEDecoder
+        except ImportError:
+            self.skipTest("needs the openai SDK of the lab runtime")
+        return [event.data for event in SSEDecoder().iter_bytes(iter([data]))]
+
+    def streamed(self, b):
+        """(chunks, last event) of a streamed 200 reply."""
+        status, headers, data = self.raw(b)
+        self.assertEqual((status, headers["Content-Type"], headers["Content-Length"], headers["Connection"]), (200, "text/event-stream", None, "close"))
+        events = self.events(data)
+        return [json.loads(event) for event in events[:-1]], events[-1]
+
+    def text_of(self, chunks):
+        return "".join(c["choices"][0]["delta"].get("content", "") for c in chunks if c["choices"])
+
+    def test_stream_with_usage(self):
+        # S7: Go's request shape (stream_options.include_usage).
+        text = "one two three four five six seven eight nine ten eleven"
+        run = self.script("s7", [{"contains": "q", "text": text}])
+        b = dict(body("sys", "q"), stream=True, stream_options={"include_usage": True})
+        chunks, last = self.streamed(b)
+        self.end(run)
+        self.assertEqual(last, "[DONE]")
+        self.assertEqual(self.text_of(chunks), text)
+        self.assertGreater(sum(1 for c in chunks if c["choices"] and "content" in c["choices"][0]["delta"]), 1)
+        self.assertEqual([c["choices"][0]["finish_reason"] for c in chunks if c["choices"] and c["choices"][0]["finish_reason"]], ["stop"])
+        self.assertEqual([c["usage"] for c in chunks if not c["choices"]], [{"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}])
+        self.assertEqual(chunks[-1]["choices"], [])
+        self.assertEqual(chunks[0]["choices"][0]["delta"], {"role": "assistant"})
+        self.assertEqual({k: chunks[1][k] for k in ("id", "object", "created", "model")},
+                         {"id": "stub-" + chat_stub.request_hash(b)[:12], "object": "chat.completion.chunk", "created": 0, "model": "m"})
+        self.assertEqual(chunks[1]["choices"][0]["index"], 0)
+        self.assertEqual([(l["stream"], l["status"]) for l in self.lines("s7")], [(True, 200)])
+
+    def test_stream_without_stream_options_sends_no_usage(self):
+        # S7b: the fork answer worker's request shape.
+        run = self.script("s7b", [{"contains": "q", "text": "an answer"}])
+        chunks, last = self.streamed(dict(body("sys", "q"), stream=True))
+        self.end(run)
+        self.assertEqual((last, self.text_of(chunks)), ("[DONE]", "an answer"))
+        self.assertTrue(all(c["choices"] for c in chunks))
+        self.assertEqual(chunks[-1]["choices"][0]["finish_reason"], "stop")
+
+    def test_stream_keeps_every_character(self):
+        # S7c
+        texts = {"spaces": "  lead  and\n\nnew lines\t tab  trail \n", "word": "unbroken", "empty": ""}
+        run = self.script("s7c", [{"contains": "spaces", "text": texts["spaces"]}, {"contains": "word", "text": texts["word"]}], default="")
+        for name, text in texts.items():
+            with self.subTest(text=name):
+                chunks, last = self.streamed(dict(body("sys", name), stream=True))
+                self.assertEqual((last, self.text_of(chunks)), ("[DONE]", text))
+                self.assertEqual(chunks[-1]["choices"][0]["finish_reason"], "stop")
+                pieces = [c["choices"][0]["delta"]["content"] for c in chunks if "content" in c["choices"][0]["delta"]]
+                if name != "spaces":
+                    self.assertEqual(len(pieces), {"word": 1, "empty": 0}[name])
+        self.end(run)
+
+    def test_stream_false_is_the_json_reply(self):
+        # S7d
+        run = self.script("s7d", [{"contains": "q", "text": "plain"}])
+        status, headers, data = self.raw(dict(body("sys", "q"), stream=False))
+        self.end(run)
+        self.assertEqual((status, headers["Content-Type"], self.content(json.loads(data))), (200, "application/json", "plain"))
+        self.assertEqual(self.lines("s7d")[0]["stream"], False)
+
+    def test_stream_serves_a_strict_fixture_hit(self):
+        # S8
+        run = self.run_of("s8", {"fixtures": ["t"]})
+        chunks, last = self.streamed(STREAM_BATCH)
+        summary = self.end(run)
+        self.assertEqual((last, self.text_of(chunks)), ("[DONE]", chat_stub.answer_for(BATCH, chat_stub.STATE["shape"])))
+        self.assertEqual((summary["hits"], summary["misses"]), (1, 0))
+
+    def json_error(self, b):
+        status, headers, data = self.raw(b)
+        self.assertEqual((status, headers["Content-Type"]), (500, "application/json"))
+        self.assertIn("error", json.loads(data))
+
+    def test_stream_errors_stay_json(self):
+        # S9 (a miss), S9b (an http500 rule)
+        run = self.script("s9", [{"contains": "q", "text": "never"}])
+        self.json_error(dict(body("sys", "nothing"), stream=True))
+        self.end(run)
+        run = self.script("s9b", [{"contains": "q", "text": "never"}], fail=[{"kind": "batch", "action": "http500"}])
+        self.json_error(dict(body("sys", "q"), stream=True))
+        self.end(run)
+        self.assertEqual([(l["stream"], l["action"]) for l in self.lines("s9") + self.lines("s9b")], [(False, None), (False, "http500")])
+
+    def test_stream_streams_an_error_text_rule(self):
+        # S9c
+        run = self.script("s9c", [{"contains": "q", "text": "never"}], fail=[{"kind": "batch", "action": "error_text"}])
+        chunks, last = self.streamed(dict(body("sys", "q"), stream=True))
+        self.end(run)
+        self.assertEqual((last, self.text_of(chunks)), ("[DONE]", chat_stub.ERROR_TEXT))
+
+    def test_every_run_records_the_full_bodies(self):
+        # S11: hit and miss alike, in order.
+        run = self.run_of("s11", {"fixtures": ["t"]})
+        miss = body(SYSTEM, 'INPUT\n{"9": "näher"}')
+        self.chat(BATCH)
+        self.chat(miss)
+        summary = self.end(run)
+        self.assertEqual(summary["bodies"], "s11.bodies.jsonl")
+        self.assertEqual(self.lines("s11", ".bodies.jsonl"), [{"seq": 1, "body": BATCH}, {"seq": 2, "body": miss}])
+
+    def test_a_batch_rule_fails_every_script_request(self):
+        # S12
+        run = self.script("s12", [{"contains": "alpha", "text": "first"}], default="fallback", fail=[{"kind": "batch", "action": "http500"}])
+        statuses = [self.chat(body("sys", user))[0] for user in ("alpha", "other")]
+        self.end(run)
+        self.assertEqual(statuses, [500, 500])
+        self.assertEqual([(l["action"], l["status"], l["hit"]) for l in self.lines("s12")], [("http500", 500, True)] * 2)
+
+    def test_a_reply_rule_fails_only_that_reply(self):
+        # S12b
+        run = self.script("s12b", [{"contains": "alpha", "text": "first"}, {"contains": "beta", "text": "second"}],
+                          fail=[{"kind": "batch", "reply": 1, "action": "http500"}])
+        ok = self.chat(body("sys", "alpha"))
+        failed = self.chat(body("sys", "beta"))
+        self.end(run)
+        self.assertEqual((ok[0], self.content(ok[1]), failed[0]), (200, "first", 500))
+        self.assertEqual([(l["reply"], l["action"]) for l in self.lines("s12b")], [(0, None), (1, "http500")])
 
 
 if __name__ == "__main__":
