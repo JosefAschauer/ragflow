@@ -260,3 +260,29 @@ upload waits at the gate.
   `lookahead_test.go`) and the recorded `Sidecar` fakes of `runner_test.go`, `large_source_test.go`,
   `vision_test.go`, `budget_test.go`, `toc_test.go`, `admit_test.go` gain `Exclusion()`; the rebase prompt's L26
   text. No config, schema or wire change.
+
+## Implementation and deploy (2026-11-11, main agent)
+
+- Code: `lab/u2-exclusive` merged as `ca66971b3`. Commits:
+  - `0aa9005f1` E1;
+  - `f9c4a1596` E2;
+  - `57a32a8a0` E3;
+  - `8c04ccd14` E4 r1 fixes (astra: VisualGraph leaked a shared holder when the lease was lost after the take);
+  - `db7d733ec` sol r2 Low.
+  Reviews: `review_u2_exclusive_code_r1_{sol,astra}.md`, then `review_u2_exclusive_code_r2.md` (SHIP).
+- Tests and mutants: 25 pins and 13 mutants, all killed. Full unit run: 166 ok.
+- Design reconciliation: `ChildExclusion.wait` returns the bare `errLeaseLost` for a lost lease, and otherwise
+  `ctx.Err()` wrapping the cause, so the look-ahead preempted classification (`lookahead.go:270-271`) holds. Sol r2
+  verified every caller.
+- Pre-existing, not this change: `TestIndexReturnsTheGatewayCacheRefusals` and
+  `TestIndexChecksTheResultsTOCAgainstTheAdmittedPoint` fail only under `-race`, also on the base `ef377c8cc`
+  (`flakyLock` never renews under a 1 s `LockTTL`).
+- Deploy 18:10:07Z:
+  - preflight: 0 active `ingestion_task`, 0 typed `task` rows, 0 sidecar children, no `--fork-abstain`;
+  - build: build root `build-budget`, lld, binary `31c31c89d7c7e1bf`; help exits 1 with usage in every mode,
+    including both `--fork-abstain` commands;
+  - install: old binary `f3858e4e…` backed up as `backups/ragflow_server.pre-u2excl-*`; api, admin and ingestor
+    recreated, 0 restarts;
+  - smoke 4/4 (HTTP 200, 30 chunks); log scan 0.
+  No config change, no `--migrate` (no entity change).
+- Operator go (2026-11-11): the whole re-parse queue (E5 and E6), one at a time, gated per document.
