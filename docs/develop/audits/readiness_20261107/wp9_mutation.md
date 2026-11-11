@@ -356,3 +356,36 @@ nested past 512 levels are a failed read (CPython raises only past about 1,000);
 (D7); a line or file holding a lone surrogate is refused (the fork raises UnicodeEncodeError mid-write).
 
 U6 totals: 26 mutants, 26 killed (two after a rewrite).
+
+## U7 symbol scope (`internal/forkeval/symbols`)
+
+Oracle: the `symbols` section of `vision_sidecar/testdata/wp9_store_goldens.json`, from the vendored
+`vision_pipeline._detect_symbol_domains` (its `KnowledgebaseService.get_by_id`, `DocMetadataService.get_flatted_meta_by_kbs`
+and `get_symbol_lexicon` replaced by the fixture) and `corpus_coverage.select_symbol_map`.
+
+| Shape | Path | Pin |
+|---|---|---|
+| `symbol_domain` `" TCM "`; `["tcm","music","astro"]`; unknown (falls to meta `"Music "`); `5`; `[5, "tcm"]`; a domain whose map does not parse (not in `known_domains`) | `Detect` KB leg (D1) | `TestDetectIsTheForks` |
+| no KB domain, meta keys `"TCM"`, `"x"`, `""`; meta without `domain`; nothing (D2, D3 → None) | meta leg | `TestDetectIsTheForks` |
+| KB read fails → meta resolves; KB missing and meta fails → None; KB configured → meta never read (D6) | failure parity | `TestDetectIsTheForks` |
+| two KBs; no KB ids | union; None | `TestDetectIsTheForks` |
+| select one / none / not available / several / no maps / names needing repr escapes (D4) | `Select` messages | `TestSelectIsTheForks` |
+
+| Mutant | Pin cell | Edit | Result |
+|---|---|---|---|
+| U7-1 | D1 | `strip()` dropped | KILLED: `TestDetectIsTheForks` |
+| U7-2 | D1 | `lower()` dropped | KILLED |
+| U7-3 | D1 | unknown domains kept | KILLED |
+| U7-4 | D2 | meta fallback skipped | KILLED |
+| U7-5 | D6 | KB read failure ends detection | KILLED |
+| U7-6 | D6 | meta read failure answers every known domain | KILLED |
+| U7-7 | D3 | none answered as an empty list | KILLED |
+| U7-8 | D4 | available maps unsorted in the message | KILLED: `TestSelectIsTheForks` |
+| U7-9 | D4 | Go `%q` instead of Python's list repr | KILLED: `TestSelectIsTheForks` |
+
+Not pinned here: the production readers (KB parser_config over the fork profile, doc meta over
+`MetadataService.GetFlattedMetaByKBs`) are wired in U9. Recorded delta of that meta reader against the fork: Go writes a
+float value as `1`, CPython `str(1.0)` as `1.0`, and Go skips a bool where CPython writes `True`; neither can equal a
+map name stem in practice.
+
+U7 totals: 9 mutants, 9 killed.

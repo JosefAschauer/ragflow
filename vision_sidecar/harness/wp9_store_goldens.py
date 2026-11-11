@@ -1,4 +1,4 @@
-"""WP9 U6 store goldens: what the fork's own store services answer.
+"""WP9 U6 store goldens and U7 symbol-scope goldens: what the fork's own store services and symbol functions answer.
 
   python -B harness/wp9_store_goldens.py   -> testdata/wp9_store_goldens.json
 
@@ -179,6 +179,62 @@ ABSTAIN_CASES = [
 ]
 
 
+# U7 symbol scope (wp9_design.md §5 D1-D6): (name, kb ids, {kb id: parser_config | "missing" | "fails"},
+# doc meta {"domain": {value: [doc ids]}} | "fails", known domains). A failed KB read is the fork's get_by_id
+# (False, None); a failed doc-meta read is get_flatted_meta_by_kbs' {} (both swallow the exception).
+DETECT_CASES = [
+    ("kb str padded and upper", ["k1"], {"k1": {"symbol_domain": " TCM "}}, {"domain": {"music": ["d"]}}, ["tcm", "music"]),
+    ("kb list", ["k1"], {"k1": {"symbol_domain": ["tcm", "music", "astro"]}}, {}, ["tcm", "music"]),
+    ("kb unknown domain falls through to meta", ["k1"], {"k1": {"symbol_domain": "astro"}}, {"domain": {"Music ": ["d"]}},
+     ["tcm", "music"]),
+    ("kb non-str and list with non-str", ["k1", "k2"], {"k1": {"symbol_domain": 5}, "k2": {"symbol_domain": [5, "tcm"]}},
+     {}, ["tcm"]),
+    ("a map file present but unparsable is not known", ["k1"], {"k1": {"symbol_domain": "broken"}},
+     {"domain": {"broken": ["d"]}}, ["tcm"]),
+    ("no kb domain, meta str keys", ["k1"], {"k1": {}}, {"domain": {"TCM": ["d1"], "x": ["d2"], "": ["d3"]}}, ["tcm"]),
+    ("nothing resolves", ["k1"], {"k1": {"symbol_domain": ""}}, {"domain": {}}, ["tcm"]),
+    ("no meta domain key", ["k1"], {"k1": None}, {"author": {"a": ["d"]}}, ["tcm"]),
+    ("kb read fails, meta resolves", ["k1"], {"k1": "fails"}, {"domain": {"tcm": ["d"]}}, ["tcm"]),
+    ("kb missing, meta fails", ["k1"], {"k1": "missing"}, "fails", ["tcm"]),
+    ("kb configured, meta never read", ["k1"], {"k1": {"symbol_domain": "tcm"}}, "fails", ["tcm"]),
+    ("two kbs, the first configured", ["k1", "k2"], {"k1": {"symbol_domain": "music"}, "k2": {"symbol_domain": "tcm"}},
+     {}, ["tcm", "music"]),
+    ("no kb ids", [], {}, {"domain": {"tcm": ["d"]}}, ["tcm"]),
+]
+
+SELECT_CASES = [
+    ("one", ["tcm"], ["music", "tcm"]),
+    ("none resolved", None, ["tcm", "music", "astrology"]),
+    ("resolved but not available", ["chem"], ["tcm"]),
+    ("several", ["tcm", "music"], ["tcm", "music", "astrology"]),
+    ("no maps at all", None, []),
+    ("names needing repr escapes", None, ["it's", "a\\b", "\u00e9"]),
+]
+
+
+def symbols():
+    from api.db.services import vision_pipeline as vp
+    from rag.utils.corpus_coverage import select_symbol_map
+    out = {"detect": [], "select": []}
+    for name, kb_ids, kbs, meta, known in DETECT_CASES:
+        def get_by_id(kb_id, kbs=kbs):
+            row = kbs.get(kb_id, "missing")
+            if row in ("missing", "fails"):
+                return False, None
+            return True, SimpleNamespace(parser_config=row)
+        vp.KnowledgebaseService = SimpleNamespace(get_by_id=get_by_id)
+        vp.DocMetadataService = SimpleNamespace(
+            get_flatted_meta_by_kbs=lambda kb_ids, meta=meta: {} if meta == "fails" else meta)
+        vp.get_symbol_lexicon = lambda known=known: SimpleNamespace(known_domains=set(known))
+        result = vp._detect_symbol_domains(kb_ids)
+        out["detect"].append({"name": name, "kb_ids": kb_ids, "kbs_json": dumps(kbs), "meta_json": dumps(meta),
+                              "known": known, "domains": sorted(result) if result is not None else None})
+    for name, domains, available in SELECT_CASES:
+        picked, reason = select_symbol_map(set(domains) if domains is not None else None, {a: a for a in available})
+        out["select"].append({"name": name, "domains": domains, "available": available, "map": picked, "reason": reason})
+    return out
+
+
 def main():
     from canonical_bootstrap import write_inert_config
     from lab_imports import activate
@@ -285,6 +341,7 @@ def main():
             except Exception as e:
                 cell[key.replace("_json", "_exc")] = exc(e, root)
         out["abstain"].append(cell)
+    out["symbols"] = symbols()
     return out
 
 

@@ -561,5 +561,255 @@
     "unsafe dataset id for a gold filename: '  '"
    ]
   }
- ]
+ ],
+ "symbols": {
+  "detect": [
+   {
+    "name": "kb str padded and upper",
+    "kb_ids": [
+     "k1"
+    ],
+    "kbs_json": "{\"k1\": {\"symbol_domain\": \" TCM \"}}",
+    "meta_json": "{\"domain\": {\"music\": [\"d\"]}}",
+    "known": [
+     "tcm",
+     "music"
+    ],
+    "domains": [
+     "tcm"
+    ]
+   },
+   {
+    "name": "kb list",
+    "kb_ids": [
+     "k1"
+    ],
+    "kbs_json": "{\"k1\": {\"symbol_domain\": [\"tcm\", \"music\", \"astro\"]}}",
+    "meta_json": "{}",
+    "known": [
+     "tcm",
+     "music"
+    ],
+    "domains": [
+     "music",
+     "tcm"
+    ]
+   },
+   {
+    "name": "kb unknown domain falls through to meta",
+    "kb_ids": [
+     "k1"
+    ],
+    "kbs_json": "{\"k1\": {\"symbol_domain\": \"astro\"}}",
+    "meta_json": "{\"domain\": {\"Music \": [\"d\"]}}",
+    "known": [
+     "tcm",
+     "music"
+    ],
+    "domains": [
+     "music"
+    ]
+   },
+   {
+    "name": "kb non-str and list with non-str",
+    "kb_ids": [
+     "k1",
+     "k2"
+    ],
+    "kbs_json": "{\"k1\": {\"symbol_domain\": 5}, \"k2\": {\"symbol_domain\": [5, \"tcm\"]}}",
+    "meta_json": "{}",
+    "known": [
+     "tcm"
+    ],
+    "domains": [
+     "tcm"
+    ]
+   },
+   {
+    "name": "a map file present but unparsable is not known",
+    "kb_ids": [
+     "k1"
+    ],
+    "kbs_json": "{\"k1\": {\"symbol_domain\": \"broken\"}}",
+    "meta_json": "{\"domain\": {\"broken\": [\"d\"]}}",
+    "known": [
+     "tcm"
+    ],
+    "domains": null
+   },
+   {
+    "name": "no kb domain, meta str keys",
+    "kb_ids": [
+     "k1"
+    ],
+    "kbs_json": "{\"k1\": {}}",
+    "meta_json": "{\"domain\": {\"TCM\": [\"d1\"], \"x\": [\"d2\"], \"\": [\"d3\"]}}",
+    "known": [
+     "tcm"
+    ],
+    "domains": [
+     "tcm"
+    ]
+   },
+   {
+    "name": "nothing resolves",
+    "kb_ids": [
+     "k1"
+    ],
+    "kbs_json": "{\"k1\": {\"symbol_domain\": \"\"}}",
+    "meta_json": "{\"domain\": {}}",
+    "known": [
+     "tcm"
+    ],
+    "domains": null
+   },
+   {
+    "name": "no meta domain key",
+    "kb_ids": [
+     "k1"
+    ],
+    "kbs_json": "{\"k1\": null}",
+    "meta_json": "{\"author\": {\"a\": [\"d\"]}}",
+    "known": [
+     "tcm"
+    ],
+    "domains": null
+   },
+   {
+    "name": "kb read fails, meta resolves",
+    "kb_ids": [
+     "k1"
+    ],
+    "kbs_json": "{\"k1\": \"fails\"}",
+    "meta_json": "{\"domain\": {\"tcm\": [\"d\"]}}",
+    "known": [
+     "tcm"
+    ],
+    "domains": [
+     "tcm"
+    ]
+   },
+   {
+    "name": "kb missing, meta fails",
+    "kb_ids": [
+     "k1"
+    ],
+    "kbs_json": "{\"k1\": \"missing\"}",
+    "meta_json": "\"fails\"",
+    "known": [
+     "tcm"
+    ],
+    "domains": null
+   },
+   {
+    "name": "kb configured, meta never read",
+    "kb_ids": [
+     "k1"
+    ],
+    "kbs_json": "{\"k1\": {\"symbol_domain\": \"tcm\"}}",
+    "meta_json": "\"fails\"",
+    "known": [
+     "tcm"
+    ],
+    "domains": [
+     "tcm"
+    ]
+   },
+   {
+    "name": "two kbs, the first configured",
+    "kb_ids": [
+     "k1",
+     "k2"
+    ],
+    "kbs_json": "{\"k1\": {\"symbol_domain\": \"music\"}, \"k2\": {\"symbol_domain\": \"tcm\"}}",
+    "meta_json": "{}",
+    "known": [
+     "tcm",
+     "music"
+    ],
+    "domains": [
+     "music",
+     "tcm"
+    ]
+   },
+   {
+    "name": "no kb ids",
+    "kb_ids": [],
+    "kbs_json": "{}",
+    "meta_json": "{\"domain\": {\"tcm\": [\"d\"]}}",
+    "known": [
+     "tcm"
+    ],
+    "domains": null
+   }
+  ],
+  "select": [
+   {
+    "name": "one",
+    "domains": [
+     "tcm"
+    ],
+    "available": [
+     "music",
+     "tcm"
+    ],
+    "map": "tcm",
+    "reason": ""
+   },
+   {
+    "name": "none resolved",
+    "domains": null,
+    "available": [
+     "tcm",
+     "music",
+     "astrology"
+    ],
+    "map": null,
+    "reason": "No symbol map resolves for this dataset. Set the dataset's parser_config.symbol_domain, name the dataset after a map, or apply a 'domain' meta field. Available maps: ['astrology', 'music', 'tcm']"
+   },
+   {
+    "name": "resolved but not available",
+    "domains": [
+     "chem"
+    ],
+    "available": [
+     "tcm"
+    ],
+    "map": null,
+    "reason": "No symbol map resolves for this dataset. Set the dataset's parser_config.symbol_domain, name the dataset after a map, or apply a 'domain' meta field. Available maps: ['tcm']"
+   },
+   {
+    "name": "several",
+    "domains": [
+     "tcm",
+     "music"
+    ],
+    "available": [
+     "tcm",
+     "music",
+     "astrology"
+    ],
+    "map": null,
+    "reason": "Dataset resolves multiple symbol domains ['music', 'tcm']; pass an explicit symbol_map."
+   },
+   {
+    "name": "no maps at all",
+    "domains": null,
+    "available": [],
+    "map": null,
+    "reason": "No symbol map resolves for this dataset. Set the dataset's parser_config.symbol_domain, name the dataset after a map, or apply a 'domain' meta field. Available maps: []"
+   },
+   {
+    "name": "names needing repr escapes",
+    "domains": null,
+    "available": [
+     "it's",
+     "a\\b",
+     "é"
+    ],
+    "map": null,
+    "reason": "No symbol map resolves for this dataset. Set the dataset's parser_config.symbol_domain, name the dataset after a map, or apply a 'domain' meta field. Available maps: ['a\\\\b', \"it's\", 'é']"
+   }
+  ]
+ }
 }
