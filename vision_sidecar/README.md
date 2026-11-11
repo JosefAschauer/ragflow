@@ -180,6 +180,7 @@ for m in $(cd vision_sidecar && ls test_*.py | sed 's/\.py$//'); do
     -v "$PWD/internal/forkquery/labdata:/internal/forkquery/labdata:ro" \
     -v "$PWD/internal/ingestion/forkindex/testdata:/internal/ingestion/forkindex/testdata:ro" \
     -v "$PWD/internal/pyvalue/testdata:/internal/pyvalue/testdata:ro" \
+    -v "$PWD/internal/forkeval/abstain/testdata:/internal/forkeval/abstain/testdata:ro" \
     --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp -w /sidecar -e PYTHONDONTWRITEBYTECODE=1 \
     --entrypoint /lab-python/bin/python ragflow-go-lab-app:local -B -m unittest -v "$m" > "/tmp/$m.log" 2>&1
 done
@@ -196,8 +197,8 @@ test_vendored_inv171 test_w2a_step0 test_wp9_abstain_goldens test_wp9_store_gold
 without it). `test_q1e3_prodbug`'s n8a cell reads the Go golden `internal/forkquery/labdata/textvectors_test.go`
 beside `/sidecar`, hence the labdata mount. `test_canonical_vg` reads the Go golden
 `internal/ingestion/forkindex/testdata/vg_point_fields.json` the same way, hence the forkindex testdata mount.
-`test_wp9_abstain_goldens` rederives the Go goldens under `internal/pyvalue/testdata` (and skips a section whose
-testdata is not mounted), hence the pyvalue testdata mount.
+`test_wp9_abstain_goldens` rederives the Go goldens under `internal/pyvalue/testdata` and
+`internal/forkeval/abstain/testdata` (and skips a section whose testdata is not mounted), hence those two mounts.
 
 The operator symbol maps are mounted as the api mounts them (D13): `test_canonical_answer` runs a real
 `isolate("answer")` and `isolate("query")` with them and requires the mount; `test_canonical_probe` runs a real

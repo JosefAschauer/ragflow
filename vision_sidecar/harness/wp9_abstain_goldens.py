@@ -1,9 +1,15 @@
 """WP9 U11 goldens: what CPython and the fork's own functions answer, for the Go ports.
 
   python -B harness/wp9_abstain_goldens.py indent  -> ../internal/pyvalue/testdata/indent_goldens.json (U11a)
+  python -B harness/wp9_abstain_goldens.py merge   -> ../internal/forkeval/abstain/testdata/merge_goldens.json (U11b)
 
 `indent`: json.dumps(value, indent=2, ensure_ascii=...) for both ensure_ascii values over inputs carried as
 json.dumps text (NaN/Infinity allowed, lone surrogates escaped), read on the Go side with pyvalue.JSONLoads.
+`merge` (lab runtime: it imports the vendored artifact_gold_service): each cell is a prior and a fresh record list
+and the set of scanned documents. A cell whose scanned set equals the fresh records' documents runs the vendored
+merge_exported_candidates unchanged (parity); every other cell runs the vendored body with exactly one change, the
+retention line testing `scanned` in place of `refreshed_docs` (the S5(a) fix, wp9_u11_design.md §3.3). An exception
+is recorded as [type, str(exc)].
 test_wp9_abstain_goldens.py reruns this generator and diffs.
 """
 import json
@@ -33,7 +39,110 @@ def indent():
     return {"cells": cells}
 
 
-SECTIONS = {"indent": indent}
+def _canon(doc, members, generation="g1", **extra):
+    canonical = {"dataset_id": "ds", "doc_id": doc, "parse_generation": generation, "grouper_version": "v1",
+                 "member_ids": list(members)}
+    canonical.update(extra)
+    return canonical
+
+
+def _rec(key, canonical, label=None, **extra):
+    record = {"candidate_key": key}
+    if canonical is not _MISSING:
+        record["canonical"] = canonical
+    record.update({"reason": "r", "label": label, "labeler": "ann" if label else None,
+                   "labeled_at": "2026-11-01T00:00:00+00:00" if label else None})
+    record.update(extra)
+    return record
+
+
+_MISSING = object()
+
+MERGE_CELLS = [
+    # AE-2: label carried onto the fresh record, fresh's key order.
+    ("carry", [_rec("k1", _canon("d1", ["a", "b"]), "merge", note="hand")],
+     [{"candidate_key": "k1", "canonical": _canon("d1", ["a", "b"]), "label": None, "labeler": None,
+       "labeled_at": None, "crop_img_ids": ["ds-x"], "generator_version": "p2-4a-2"}], ["d1"]),
+    # AE-3: same key, the canonical differs in one field: no carry.
+    ("key only", [_rec("k1", _canon("d1", ["a", "b"]), "merge")], [_rec("k1", _canon("d1", ["a", "b"], "g2"))], ["d1"]),
+    # AE-4: no canonical / empty canonical / null canonical: kept.
+    ("no canonical", [_rec("k0", _MISSING, "split"), _rec("k2", {}, "merge"), _rec("k3", None)],
+     [_rec("k1", _canon("d1", ["a"]))], ["d1"]),
+    # AE-5 (fix): a scanned document with zero fresh records loses its prior records.
+    ("scanned zero fresh", [_rec("k1", _canon("d1", ["a"])), _rec("k2", _canon("d2", ["b"]), "merge")],
+     [_rec("k1", _canon("d1", ["a"]))], ["d1", "d2"]),
+    # AE-6: an unscanned document's records are kept verbatim.
+    ("unscanned kept", [_rec("k5", _canon("d3", ["c"]), "split", extra=[1.0])], [_rec("k1", _canon("d1", ["a"]))],
+     ["d1"]),
+    # AE-7: a truthy non-dict canonical, a list canonical, an unhashable doc_id.
+    ("canonical str", [_rec("k1", "x")], [], ["d1"]),
+    ("canonical list", [_rec("k1", [1])], [], ["d1"]),
+    ("doc_id list", [_rec("k1", {"doc_id": ["d1"]})], [], ["d1"]),
+    # AE-3b: the same canonical with its keys reordered: carried (Python ==).
+    ("reordered canonical", [_rec("k1", dict(reversed(list(_canon("d1", ["a", "b"]).items()))), "merge")],
+     [_rec("k1", _canon("d1", ["a", "b"]))], ["d1"]),
+    # 1 == 1.0 inside the canonical: carried.
+    ("int float canonical", [_rec("k1", _canon("d1", ["a"], 1), "merge")], [_rec("k1", _canon("d1", ["a"], 1.0))],
+     ["d1"]),
+    # AE-8: duplicate prior key, the later wins; both kept by the doc rule.
+    ("duplicate prior key", [_rec("k1", _canon("d3", ["a"]), "merge"), _rec("k1", _canon("d1", ["a"]), "split")],
+     [_rec("k1", _canon("d1", ["a"]))], ["d1"]),
+    # AE-8b: the later duplicate belongs to a scanned zero-fresh document; the lookup still sees it.
+    ("duplicate key dropped doc", [_rec("k1", _canon("d1", ["a"]), "merge"), _rec("k1", _canon("d4", ["z"]), "split")],
+     [_rec("k1", _canon("d1", ["a"]))], ["d1", "d4"]),
+    # A prior label None is not carried; a labeler missing is carried as None.
+    ("label none", [_rec("k1", _canon("d1", ["a"]))], [_rec("k1", _canon("d1", ["a"]))], ["d1"]),
+    ("labeler missing", [{"candidate_key": "k1", "canonical": _canon("d1", ["a"]), "label": "merge"}],
+     [_rec("k1", _canon("d1", ["a"]))], ["d1"]),
+    # A canonical without doc_id is kept; an int prior key never matches a str fresh key; an unhashable key raises.
+    ("no doc_id", [_rec("k1", {"member_ids": ["a"]}, "merge")], [_rec("k9", _canon("d1", ["a"]))], ["d1"]),
+    ("int key", [_rec(1, _canon("d3", ["a"]), "merge")], [_rec("1", _canon("d3", ["a"]))], ["d3"]),
+    ("list key", [_rec(["k"], _canon("d3", ["a"]))], [], ["d1"]),
+    # Parity cells (scanned == the fresh records' documents): the unmodified function.
+    ("parity two docs", [_rec("k1", _canon("d1", ["a"]), "merge"), _rec("k7", _canon("d2", ["q"]), "split")],
+     [_rec("k1", _canon("d1", ["a"])), _rec("k8", _canon("d1", ["b"]))], ["d1"]),
+    ("parity empty", [], [], []),
+]
+
+
+def _fixed_merge():
+    import inspect
+    from api.db.services import artifact_gold_service as ag
+    source = inspect.getsource(ag.merge_exported_candidates)
+    old = 'if not r.get("canonical") or r["canonical"].get("doc_id") not in refreshed_docs'
+    assert source.count(old) == 1, "the vendored retention line moved"
+    source = source.replace(old, old.replace("refreshed_docs", "scanned"))
+    old_sig = "fresh_records: list[dict[str, Any]]\n) -> list"
+    assert source.count(old_sig) == 1, "the vendored signature moved"
+    source = source.replace(old_sig, "fresh_records: list[dict[str, Any]], scanned: set\n) -> list")
+    namespace = dict(vars(ag))
+    exec(compile(source, ag.__file__, "exec"), namespace)
+    return ag.merge_exported_candidates, namespace["merge_exported_candidates"]
+
+
+def merge():
+    from canonical_bootstrap import write_inert_config
+    from lab_imports import activate
+    write_inert_config()
+    activate(resource_base="/lab-assets")
+    vendored, fixed = _fixed_merge()
+    cells = []
+    for name, prior, fresh, scanned in MERGE_CELLS:
+        refreshed = sorted({r["canonical"]["doc_id"] for r in fresh if r.get("canonical")})
+        parity = refreshed == sorted(scanned)
+        prior_text, fresh_text = json.dumps(prior), json.dumps(fresh)
+        prior, fresh = json.loads(prior_text), json.loads(fresh_text)
+        try:
+            out = vendored(prior, fresh) if parity else fixed(prior, fresh, set(scanned))
+            result, error = json.dumps(out), None
+        except Exception as exc:
+            result, error = None, [type(exc).__name__, str(exc)]
+        cells.append({"name": name, "prior": prior_text, "fresh": fresh_text, "scanned": scanned, "parity": parity,
+                      "result": result, "error": error})
+    return {"cells": cells}
+
+
+SECTIONS = {"indent": indent, "merge": merge}
 
 if __name__ == "__main__":
     sys.stdout.write(json.dumps(SECTIONS[sys.argv[1]](), indent=1) + "\n")

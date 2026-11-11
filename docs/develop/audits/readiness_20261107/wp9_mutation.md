@@ -622,3 +622,42 @@ CPython 3.10 and the lab image's 3.13.11: OK, with the pyvalue testdata mounted 
 | U11a-7 | one-space indent | KILLED |
 
 U11a totals: 7 mutants, 7 killed.
+
+## U11b Go merge (`internal/forkeval/abstain`)
+
+Oracle: `internal/forkeval/abstain/testdata/merge_goldens.json`, printed in the lab image by
+`harness/wp9_abstain_goldens.py merge`: parity cells (scanned = the fresh records' documents) run the vendored
+`merge_exported_candidates` unchanged; S5(a) cells run its source with exactly the retention line changed to test
+`scanned` (asserted to occur once); a raise is recorded as `[type, str]`. `test_wp9_abstain_goldens` re-derives it
+in the lab image (OK).
+
+| Shape | Pin cell |
+|---|---|
+| labelled prior + equal fresh → label/labeler/labeled_at carried in fresh's key order | AE-2 (`carry`) |
+| same key, canonical differs → no carry | AE-3 (`key only`) |
+| prior without / with `{}` / with `null` canonical → kept | AE-4 |
+| scanned document without fresh records → its prior dropped | AE-5 (`scanned zero fresh`, fix) |
+| unscanned document → kept verbatim (`1.0` kept) | AE-6 |
+| canonical `"x"`, `[1]` → AttributeError; doc_id a list, key a list → TypeError | AE-7 |
+| canonical keys reordered; `1` vs `1.0` inside → carried | AE-3b |
+| duplicate prior key → the later wins, both by the doc rule | AE-8 |
+| duplicate key whose later record is in a scanned zero-fresh doc → fresh unlabelled | AE-8b (fix) |
+| prior label null; labeler missing; canonical without doc_id; int prior key vs str fresh key; empty | parity |
+
+All cells: `TestMergeExportIsTheOracle`.
+
+| Mutant | Edit | Result |
+|---|---|---|
+| U11b-1 | carry-over dropped | KILLED |
+| U11b-2 | old record kept instead of fresh | KILLED |
+| U11b-3 | key-only match (canonical not compared) | KILLED (first form did not compile) |
+| U11b-4 | falsy-canonical prior dropped | KILLED |
+| U11b-5 | `scanned` replaced by the fresh records' documents (the fork's line) | KILLED |
+| U11b-6 | every prior with a canonical dropped | KILLED |
+| U11b-7 | canonical compared by `JSONDumps` bytes | KILLED |
+| U11b-8 | first duplicate key wins | KILLED |
+| U11b-9 | non-dict canonical silently kept | KILLED |
+| U11b-10 | unhashable doc_id accepted | KILLED |
+| U11b-11 | `prior_by_key` over the filtered prior | KILLED |
+
+U11b totals: 11 mutants, 11 killed.

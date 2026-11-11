@@ -9,7 +9,9 @@ import unittest
 HERE = Path(__file__).resolve().parent
 GENERATOR = HERE / "harness" / "wp9_abstain_goldens.py"
 REPO = HERE.parent
-GOLDENS = {"indent": REPO / "internal" / "pyvalue" / "testdata" / "indent_goldens.json"}
+GOLDENS = {"indent": REPO / "internal" / "pyvalue" / "testdata" / "indent_goldens.json",
+           "merge": REPO / "internal" / "forkeval" / "abstain" / "testdata" / "merge_goldens.json"}
+LAB_RUNTIME = Path(sys.prefix).resolve() == Path("/lab-python") and Path("/lab-assets").is_dir()
 
 
 def generate(section):
@@ -30,6 +32,16 @@ class IndentGoldenTests(unittest.TestCase):
         self.assertGreaterEqual(len(cells), 20)
         for cell in cells:
             self.assertEqual(set(cell), {"input", "ascii", "unicode"})
+
+
+@unittest.skipUnless(LAB_RUNTIME and GOLDENS["merge"].is_file(), "the vendored merge imports only in the lab runtime")
+class MergeGoldenTests(unittest.TestCase):
+    def test_the_generator_prints_the_committed_golden(self):
+        self.assertEqual(json.loads(generate("merge")), json.loads(GOLDENS["merge"].read_text(encoding="utf-8")))
+
+    def test_fix_and_parity_cells_both_present(self):
+        cells = json.loads(GOLDENS["merge"].read_text(encoding="utf-8"))["cells"]
+        self.assertTrue(any(c["parity"] for c in cells) and any(not c["parity"] for c in cells))
 
 
 if __name__ == "__main__":

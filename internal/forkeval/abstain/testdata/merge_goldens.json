@@ -1,0 +1,225 @@
+{
+ "cells": [
+  {
+   "name": "carry",
+   "prior": "[{\"candidate_key\": \"k1\", \"canonical\": {\"dataset_id\": \"ds\", \"doc_id\": \"d1\", \"parse_generation\": \"g1\", \"grouper_version\": \"v1\", \"member_ids\": [\"a\", \"b\"]}, \"reason\": \"r\", \"label\": \"merge\", \"labeler\": \"ann\", \"labeled_at\": \"2026-11-01T00:00:00+00:00\", \"note\": \"hand\"}]",
+   "fresh": "[{\"candidate_key\": \"k1\", \"canonical\": {\"dataset_id\": \"ds\", \"doc_id\": \"d1\", \"parse_generation\": \"g1\", \"grouper_version\": \"v1\", \"member_ids\": [\"a\", \"b\"]}, \"label\": null, \"labeler\": null, \"labeled_at\": null, \"crop_img_ids\": [\"ds-x\"], \"generator_version\": \"p2-4a-2\"}]",
+   "scanned": [
+    "d1"
+   ],
+   "parity": true,
+   "result": "[{\"candidate_key\": \"k1\", \"canonical\": {\"dataset_id\": \"ds\", \"doc_id\": \"d1\", \"parse_generation\": \"g1\", \"grouper_version\": \"v1\", \"member_ids\": [\"a\", \"b\"]}, \"label\": \"merge\", \"labeler\": \"ann\", \"labeled_at\": \"2026-11-01T00:00:00+00:00\", \"crop_img_ids\": [\"ds-x\"], \"generator_version\": \"p2-4a-2\"}]",
+   "error": null
+  },
+  {
+   "name": "key only",
+   "prior": "[{\"candidate_key\": \"k1\", \"canonical\": {\"dataset_id\": \"ds\", \"doc_id\": \"d1\", \"parse_generation\": \"g1\", \"grouper_version\": \"v1\", \"member_ids\": [\"a\", \"b\"]}, \"reason\": \"r\", \"label\": \"merge\", \"labeler\": \"ann\", \"labeled_at\": \"2026-11-01T00:00:00+00:00\"}]",
+   "fresh": "[{\"candidate_key\": \"k1\", \"canonical\": {\"dataset_id\": \"ds\", \"doc_id\": \"d1\", \"parse_generation\": \"g2\", \"grouper_version\": \"v1\", \"member_ids\": [\"a\", \"b\"]}, \"reason\": \"r\", \"label\": null, \"labeler\": null, \"labeled_at\": null}]",
+   "scanned": [
+    "d1"
+   ],
+   "parity": true,
+   "result": "[{\"candidate_key\": \"k1\", \"canonical\": {\"dataset_id\": \"ds\", \"doc_id\": \"d1\", \"parse_generation\": \"g2\", \"grouper_version\": \"v1\", \"member_ids\": [\"a\", \"b\"]}, \"reason\": \"r\", \"label\": null, \"labeler\": null, \"labeled_at\": null}]",
+   "error": null
+  },
+  {
+   "name": "no canonical",
+   "prior": "[{\"candidate_key\": \"k0\", \"reason\": \"r\", \"label\": \"split\", \"labeler\": \"ann\", \"labeled_at\": \"2026-11-01T00:00:00+00:00\"}, {\"candidate_key\": \"k2\", \"canonical\": {}, \"reason\": \"r\", \"label\": \"merge\", \"labeler\": \"ann\", \"labeled_at\": \"2026-11-01T00:00:00+00:00\"}, {\"candidate_key\": \"k3\", \"canonical\": null, \"reason\": \"r\", \"label\": null, \"labeler\": null, \"labeled_at\": null}]",
+   "fresh": "[{\"candidate_key\": \"k1\", \"canonical\": {\"dataset_id\": \"ds\", \"doc_id\": \"d1\", \"parse_generation\": \"g1\", \"grouper_version\": \"v1\", \"member_ids\": [\"a\"]}, \"reason\": \"r\", \"label\": null, \"labeler\": null, \"labeled_at\": null}]",
+   "scanned": [
+    "d1"
+   ],
+   "parity": true,
+   "result": "[{\"candidate_key\": \"k0\", \"reason\": \"r\", \"label\": \"split\", \"labeler\": \"ann\", \"labeled_at\": \"2026-11-01T00:00:00+00:00\"}, {\"candidate_key\": \"k2\", \"canonical\": {}, \"reason\": \"r\", \"label\": \"merge\", \"labeler\": \"ann\", \"labeled_at\": \"2026-11-01T00:00:00+00:00\"}, {\"candidate_key\": \"k3\", \"canonical\": null, \"reason\": \"r\", \"label\": null, \"labeler\": null, \"labeled_at\": null}, {\"candidate_key\": \"k1\", \"canonical\": {\"dataset_id\": \"ds\", \"doc_id\": \"d1\", \"parse_generation\": \"g1\", \"grouper_version\": \"v1\", \"member_ids\": [\"a\"]}, \"reason\": \"r\", \"label\": null, \"labeler\": null, \"labeled_at\": null}]",
+   "error": null
+  },
+  {
+   "name": "scanned zero fresh",
+   "prior": "[{\"candidate_key\": \"k1\", \"canonical\": {\"dataset_id\": \"ds\", \"doc_id\": \"d1\", \"parse_generation\": \"g1\", \"grouper_version\": \"v1\", \"member_ids\": [\"a\"]}, \"reason\": \"r\", \"label\": null, \"labeler\": null, \"labeled_at\": null}, {\"candidate_key\": \"k2\", \"canonical\": {\"dataset_id\": \"ds\", \"doc_id\": \"d2\", \"parse_generation\": \"g1\", \"grouper_version\": \"v1\", \"member_ids\": [\"b\"]}, \"reason\": \"r\", \"label\": \"merge\", \"labeler\": \"ann\", \"labeled_at\": \"2026-11-01T00:00:00+00:00\"}]",
+   "fresh": "[{\"candidate_key\": \"k1\", \"canonical\": {\"dataset_id\": \"ds\", \"doc_id\": \"d1\", \"parse_generation\": \"g1\", \"grouper_version\": \"v1\", \"member_ids\": [\"a\"]}, \"reason\": \"r\", \"label\": null, \"labeler\": null, \"labeled_at\": null}]",
+   "scanned": [
+    "d1",
+    "d2"
+   ],
+   "parity": false,
+   "result": "[{\"candidate_key\": \"k1\", \"canonical\": {\"dataset_id\": \"ds\", \"doc_id\": \"d1\", \"parse_generation\": \"g1\", \"grouper_version\": \"v1\", \"member_ids\": [\"a\"]}, \"reason\": \"r\", \"label\": null, \"labeler\": null, \"labeled_at\": null}]",
+   "error": null
+  },
+  {
+   "name": "unscanned kept",
+   "prior": "[{\"candidate_key\": \"k5\", \"canonical\": {\"dataset_id\": \"ds\", \"doc_id\": \"d3\", \"parse_generation\": \"g1\", \"grouper_version\": \"v1\", \"member_ids\": [\"c\"]}, \"reason\": \"r\", \"label\": \"split\", \"labeler\": \"ann\", \"labeled_at\": \"2026-11-01T00:00:00+00:00\", \"extra\": [1.0]}]",
+   "fresh": "[{\"candidate_key\": \"k1\", \"canonical\": {\"dataset_id\": \"ds\", \"doc_id\": \"d1\", \"parse_generation\": \"g1\", \"grouper_version\": \"v1\", \"member_ids\": [\"a\"]}, \"reason\": \"r\", \"label\": null, \"labeler\": null, \"labeled_at\": null}]",
+   "scanned": [
+    "d1"
+   ],
+   "parity": true,
+   "result": "[{\"candidate_key\": \"k5\", \"canonical\": {\"dataset_id\": \"ds\", \"doc_id\": \"d3\", \"parse_generation\": \"g1\", \"grouper_version\": \"v1\", \"member_ids\": [\"c\"]}, \"reason\": \"r\", \"label\": \"split\", \"labeler\": \"ann\", \"labeled_at\": \"2026-11-01T00:00:00+00:00\", \"extra\": [1.0]}, {\"candidate_key\": \"k1\", \"canonical\": {\"dataset_id\": \"ds\", \"doc_id\": \"d1\", \"parse_generation\": \"g1\", \"grouper_version\": \"v1\", \"member_ids\": [\"a\"]}, \"reason\": \"r\", \"label\": null, \"labeler\": null, \"labeled_at\": null}]",
+   "error": null
+  },
+  {
+   "name": "canonical str",
+   "prior": "[{\"candidate_key\": \"k1\", \"canonical\": \"x\", \"reason\": \"r\", \"label\": null, \"labeler\": null, \"labeled_at\": null}]",
+   "fresh": "[]",
+   "scanned": [
+    "d1"
+   ],
+   "parity": false,
+   "result": null,
+   "error": [
+    "AttributeError",
+    "'str' object has no attribute 'get'"
+   ]
+  },
+  {
+   "name": "canonical list",
+   "prior": "[{\"candidate_key\": \"k1\", \"canonical\": [1], \"reason\": \"r\", \"label\": null, \"labeler\": null, \"labeled_at\": null}]",
+   "fresh": "[]",
+   "scanned": [
+    "d1"
+   ],
+   "parity": false,
+   "result": null,
+   "error": [
+    "AttributeError",
+    "'list' object has no attribute 'get'"
+   ]
+  },
+  {
+   "name": "doc_id list",
+   "prior": "[{\"candidate_key\": \"k1\", \"canonical\": {\"doc_id\": [\"d1\"]}, \"reason\": \"r\", \"label\": null, \"labeler\": null, \"labeled_at\": null}]",
+   "fresh": "[]",
+   "scanned": [
+    "d1"
+   ],
+   "parity": false,
+   "result": null,
+   "error": [
+    "TypeError",
+    "unhashable type: 'list'"
+   ]
+  },
+  {
+   "name": "reordered canonical",
+   "prior": "[{\"candidate_key\": \"k1\", \"canonical\": {\"member_ids\": [\"a\", \"b\"], \"grouper_version\": \"v1\", \"parse_generation\": \"g1\", \"doc_id\": \"d1\", \"dataset_id\": \"ds\"}, \"reason\": \"r\", \"label\": \"merge\", \"labeler\": \"ann\", \"labeled_at\": \"2026-11-01T00:00:00+00:00\"}]",
+   "fresh": "[{\"candidate_key\": \"k1\", \"canonical\": {\"dataset_id\": \"ds\", \"doc_id\": \"d1\", \"parse_generation\": \"g1\", \"grouper_version\": \"v1\", \"member_ids\": [\"a\", \"b\"]}, \"reason\": \"r\", \"label\": null, \"labeler\": null, \"labeled_at\": null}]",
+   "scanned": [
+    "d1"
+   ],
+   "parity": true,
+   "result": "[{\"candidate_key\": \"k1\", \"canonical\": {\"dataset_id\": \"ds\", \"doc_id\": \"d1\", \"parse_generation\": \"g1\", \"grouper_version\": \"v1\", \"member_ids\": [\"a\", \"b\"]}, \"reason\": \"r\", \"label\": \"merge\", \"labeler\": \"ann\", \"labeled_at\": \"2026-11-01T00:00:00+00:00\"}]",
+   "error": null
+  },
+  {
+   "name": "int float canonical",
+   "prior": "[{\"candidate_key\": \"k1\", \"canonical\": {\"dataset_id\": \"ds\", \"doc_id\": \"d1\", \"parse_generation\": 1, \"grouper_version\": \"v1\", \"member_ids\": [\"a\"]}, \"reason\": \"r\", \"label\": \"merge\", \"labeler\": \"ann\", \"labeled_at\": \"2026-11-01T00:00:00+00:00\"}]",
+   "fresh": "[{\"candidate_key\": \"k1\", \"canonical\": {\"dataset_id\": \"ds\", \"doc_id\": \"d1\", \"parse_generation\": 1.0, \"grouper_version\": \"v1\", \"member_ids\": [\"a\"]}, \"reason\": \"r\", \"label\": null, \"labeler\": null, \"labeled_at\": null}]",
+   "scanned": [
+    "d1"
+   ],
+   "parity": true,
+   "result": "[{\"candidate_key\": \"k1\", \"canonical\": {\"dataset_id\": \"ds\", \"doc_id\": \"d1\", \"parse_generation\": 1.0, \"grouper_version\": \"v1\", \"member_ids\": [\"a\"]}, \"reason\": \"r\", \"label\": \"merge\", \"labeler\": \"ann\", \"labeled_at\": \"2026-11-01T00:00:00+00:00\"}]",
+   "error": null
+  },
+  {
+   "name": "duplicate prior key",
+   "prior": "[{\"candidate_key\": \"k1\", \"canonical\": {\"dataset_id\": \"ds\", \"doc_id\": \"d3\", \"parse_generation\": \"g1\", \"grouper_version\": \"v1\", \"member_ids\": [\"a\"]}, \"reason\": \"r\", \"label\": \"merge\", \"labeler\": \"ann\", \"labeled_at\": \"2026-11-01T00:00:00+00:00\"}, {\"candidate_key\": \"k1\", \"canonical\": {\"dataset_id\": \"ds\", \"doc_id\": \"d1\", \"parse_generation\": \"g1\", \"grouper_version\": \"v1\", \"member_ids\": [\"a\"]}, \"reason\": \"r\", \"label\": \"split\", \"labeler\": \"ann\", \"labeled_at\": \"2026-11-01T00:00:00+00:00\"}]",
+   "fresh": "[{\"candidate_key\": \"k1\", \"canonical\": {\"dataset_id\": \"ds\", \"doc_id\": \"d1\", \"parse_generation\": \"g1\", \"grouper_version\": \"v1\", \"member_ids\": [\"a\"]}, \"reason\": \"r\", \"label\": null, \"labeler\": null, \"labeled_at\": null}]",
+   "scanned": [
+    "d1"
+   ],
+   "parity": true,
+   "result": "[{\"candidate_key\": \"k1\", \"canonical\": {\"dataset_id\": \"ds\", \"doc_id\": \"d3\", \"parse_generation\": \"g1\", \"grouper_version\": \"v1\", \"member_ids\": [\"a\"]}, \"reason\": \"r\", \"label\": \"merge\", \"labeler\": \"ann\", \"labeled_at\": \"2026-11-01T00:00:00+00:00\"}, {\"candidate_key\": \"k1\", \"canonical\": {\"dataset_id\": \"ds\", \"doc_id\": \"d1\", \"parse_generation\": \"g1\", \"grouper_version\": \"v1\", \"member_ids\": [\"a\"]}, \"reason\": \"r\", \"label\": \"split\", \"labeler\": \"ann\", \"labeled_at\": \"2026-11-01T00:00:00+00:00\"}]",
+   "error": null
+  },
+  {
+   "name": "duplicate key dropped doc",
+   "prior": "[{\"candidate_key\": \"k1\", \"canonical\": {\"dataset_id\": \"ds\", \"doc_id\": \"d1\", \"parse_generation\": \"g1\", \"grouper_version\": \"v1\", \"member_ids\": [\"a\"]}, \"reason\": \"r\", \"label\": \"merge\", \"labeler\": \"ann\", \"labeled_at\": \"2026-11-01T00:00:00+00:00\"}, {\"candidate_key\": \"k1\", \"canonical\": {\"dataset_id\": \"ds\", \"doc_id\": \"d4\", \"parse_generation\": \"g1\", \"grouper_version\": \"v1\", \"member_ids\": [\"z\"]}, \"reason\": \"r\", \"label\": \"split\", \"labeler\": \"ann\", \"labeled_at\": \"2026-11-01T00:00:00+00:00\"}]",
+   "fresh": "[{\"candidate_key\": \"k1\", \"canonical\": {\"dataset_id\": \"ds\", \"doc_id\": \"d1\", \"parse_generation\": \"g1\", \"grouper_version\": \"v1\", \"member_ids\": [\"a\"]}, \"reason\": \"r\", \"label\": null, \"labeler\": null, \"labeled_at\": null}]",
+   "scanned": [
+    "d1",
+    "d4"
+   ],
+   "parity": false,
+   "result": "[{\"candidate_key\": \"k1\", \"canonical\": {\"dataset_id\": \"ds\", \"doc_id\": \"d1\", \"parse_generation\": \"g1\", \"grouper_version\": \"v1\", \"member_ids\": [\"a\"]}, \"reason\": \"r\", \"label\": null, \"labeler\": null, \"labeled_at\": null}]",
+   "error": null
+  },
+  {
+   "name": "label none",
+   "prior": "[{\"candidate_key\": \"k1\", \"canonical\": {\"dataset_id\": \"ds\", \"doc_id\": \"d1\", \"parse_generation\": \"g1\", \"grouper_version\": \"v1\", \"member_ids\": [\"a\"]}, \"reason\": \"r\", \"label\": null, \"labeler\": null, \"labeled_at\": null}]",
+   "fresh": "[{\"candidate_key\": \"k1\", \"canonical\": {\"dataset_id\": \"ds\", \"doc_id\": \"d1\", \"parse_generation\": \"g1\", \"grouper_version\": \"v1\", \"member_ids\": [\"a\"]}, \"reason\": \"r\", \"label\": null, \"labeler\": null, \"labeled_at\": null}]",
+   "scanned": [
+    "d1"
+   ],
+   "parity": true,
+   "result": "[{\"candidate_key\": \"k1\", \"canonical\": {\"dataset_id\": \"ds\", \"doc_id\": \"d1\", \"parse_generation\": \"g1\", \"grouper_version\": \"v1\", \"member_ids\": [\"a\"]}, \"reason\": \"r\", \"label\": null, \"labeler\": null, \"labeled_at\": null}]",
+   "error": null
+  },
+  {
+   "name": "labeler missing",
+   "prior": "[{\"candidate_key\": \"k1\", \"canonical\": {\"dataset_id\": \"ds\", \"doc_id\": \"d1\", \"parse_generation\": \"g1\", \"grouper_version\": \"v1\", \"member_ids\": [\"a\"]}, \"label\": \"merge\"}]",
+   "fresh": "[{\"candidate_key\": \"k1\", \"canonical\": {\"dataset_id\": \"ds\", \"doc_id\": \"d1\", \"parse_generation\": \"g1\", \"grouper_version\": \"v1\", \"member_ids\": [\"a\"]}, \"reason\": \"r\", \"label\": null, \"labeler\": null, \"labeled_at\": null}]",
+   "scanned": [
+    "d1"
+   ],
+   "parity": true,
+   "result": "[{\"candidate_key\": \"k1\", \"canonical\": {\"dataset_id\": \"ds\", \"doc_id\": \"d1\", \"parse_generation\": \"g1\", \"grouper_version\": \"v1\", \"member_ids\": [\"a\"]}, \"reason\": \"r\", \"label\": \"merge\", \"labeler\": null, \"labeled_at\": null}]",
+   "error": null
+  },
+  {
+   "name": "no doc_id",
+   "prior": "[{\"candidate_key\": \"k1\", \"canonical\": {\"member_ids\": [\"a\"]}, \"reason\": \"r\", \"label\": \"merge\", \"labeler\": \"ann\", \"labeled_at\": \"2026-11-01T00:00:00+00:00\"}]",
+   "fresh": "[{\"candidate_key\": \"k9\", \"canonical\": {\"dataset_id\": \"ds\", \"doc_id\": \"d1\", \"parse_generation\": \"g1\", \"grouper_version\": \"v1\", \"member_ids\": [\"a\"]}, \"reason\": \"r\", \"label\": null, \"labeler\": null, \"labeled_at\": null}]",
+   "scanned": [
+    "d1"
+   ],
+   "parity": true,
+   "result": "[{\"candidate_key\": \"k1\", \"canonical\": {\"member_ids\": [\"a\"]}, \"reason\": \"r\", \"label\": \"merge\", \"labeler\": \"ann\", \"labeled_at\": \"2026-11-01T00:00:00+00:00\"}, {\"candidate_key\": \"k9\", \"canonical\": {\"dataset_id\": \"ds\", \"doc_id\": \"d1\", \"parse_generation\": \"g1\", \"grouper_version\": \"v1\", \"member_ids\": [\"a\"]}, \"reason\": \"r\", \"label\": null, \"labeler\": null, \"labeled_at\": null}]",
+   "error": null
+  },
+  {
+   "name": "int key",
+   "prior": "[{\"candidate_key\": 1, \"canonical\": {\"dataset_id\": \"ds\", \"doc_id\": \"d3\", \"parse_generation\": \"g1\", \"grouper_version\": \"v1\", \"member_ids\": [\"a\"]}, \"reason\": \"r\", \"label\": \"merge\", \"labeler\": \"ann\", \"labeled_at\": \"2026-11-01T00:00:00+00:00\"}]",
+   "fresh": "[{\"candidate_key\": \"1\", \"canonical\": {\"dataset_id\": \"ds\", \"doc_id\": \"d3\", \"parse_generation\": \"g1\", \"grouper_version\": \"v1\", \"member_ids\": [\"a\"]}, \"reason\": \"r\", \"label\": null, \"labeler\": null, \"labeled_at\": null}]",
+   "scanned": [
+    "d3"
+   ],
+   "parity": true,
+   "result": "[{\"candidate_key\": \"1\", \"canonical\": {\"dataset_id\": \"ds\", \"doc_id\": \"d3\", \"parse_generation\": \"g1\", \"grouper_version\": \"v1\", \"member_ids\": [\"a\"]}, \"reason\": \"r\", \"label\": null, \"labeler\": null, \"labeled_at\": null}]",
+   "error": null
+  },
+  {
+   "name": "list key",
+   "prior": "[{\"candidate_key\": [\"k\"], \"canonical\": {\"dataset_id\": \"ds\", \"doc_id\": \"d3\", \"parse_generation\": \"g1\", \"grouper_version\": \"v1\", \"member_ids\": [\"a\"]}, \"reason\": \"r\", \"label\": null, \"labeler\": null, \"labeled_at\": null}]",
+   "fresh": "[]",
+   "scanned": [
+    "d1"
+   ],
+   "parity": false,
+   "result": null,
+   "error": [
+    "TypeError",
+    "unhashable type: 'list'"
+   ]
+  },
+  {
+   "name": "parity two docs",
+   "prior": "[{\"candidate_key\": \"k1\", \"canonical\": {\"dataset_id\": \"ds\", \"doc_id\": \"d1\", \"parse_generation\": \"g1\", \"grouper_version\": \"v1\", \"member_ids\": [\"a\"]}, \"reason\": \"r\", \"label\": \"merge\", \"labeler\": \"ann\", \"labeled_at\": \"2026-11-01T00:00:00+00:00\"}, {\"candidate_key\": \"k7\", \"canonical\": {\"dataset_id\": \"ds\", \"doc_id\": \"d2\", \"parse_generation\": \"g1\", \"grouper_version\": \"v1\", \"member_ids\": [\"q\"]}, \"reason\": \"r\", \"label\": \"split\", \"labeler\": \"ann\", \"labeled_at\": \"2026-11-01T00:00:00+00:00\"}]",
+   "fresh": "[{\"candidate_key\": \"k1\", \"canonical\": {\"dataset_id\": \"ds\", \"doc_id\": \"d1\", \"parse_generation\": \"g1\", \"grouper_version\": \"v1\", \"member_ids\": [\"a\"]}, \"reason\": \"r\", \"label\": null, \"labeler\": null, \"labeled_at\": null}, {\"candidate_key\": \"k8\", \"canonical\": {\"dataset_id\": \"ds\", \"doc_id\": \"d1\", \"parse_generation\": \"g1\", \"grouper_version\": \"v1\", \"member_ids\": [\"b\"]}, \"reason\": \"r\", \"label\": null, \"labeler\": null, \"labeled_at\": null}]",
+   "scanned": [
+    "d1"
+   ],
+   "parity": true,
+   "result": "[{\"candidate_key\": \"k7\", \"canonical\": {\"dataset_id\": \"ds\", \"doc_id\": \"d2\", \"parse_generation\": \"g1\", \"grouper_version\": \"v1\", \"member_ids\": [\"q\"]}, \"reason\": \"r\", \"label\": \"split\", \"labeler\": \"ann\", \"labeled_at\": \"2026-11-01T00:00:00+00:00\"}, {\"candidate_key\": \"k1\", \"canonical\": {\"dataset_id\": \"ds\", \"doc_id\": \"d1\", \"parse_generation\": \"g1\", \"grouper_version\": \"v1\", \"member_ids\": [\"a\"]}, \"reason\": \"r\", \"label\": \"merge\", \"labeler\": \"ann\", \"labeled_at\": \"2026-11-01T00:00:00+00:00\"}, {\"candidate_key\": \"k8\", \"canonical\": {\"dataset_id\": \"ds\", \"doc_id\": \"d1\", \"parse_generation\": \"g1\", \"grouper_version\": \"v1\", \"member_ids\": [\"b\"]}, \"reason\": \"r\", \"label\": null, \"labeler\": null, \"labeled_at\": null}]",
+   "error": null
+  },
+  {
+   "name": "parity empty",
+   "prior": "[]",
+   "fresh": "[]",
+   "scanned": [],
+   "parity": true,
+   "result": "[]",
+   "error": null
+  }
+ ]
+}
