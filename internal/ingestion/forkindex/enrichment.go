@@ -421,10 +421,10 @@ func (g *Gateway) retrievePayloads(ctx context.Context, collection string, ids [
 }
 
 // serveObjectExists answers the fork's STORAGE_IMPL.obj_exist for an object in
-// ObjectKeys of an enrichment attempt.
+// ObjectKeys of an enrichment or abstain attempt.
 func (g *Gateway) serveObjectExists(w http.ResponseWriter, r *http.Request) {
-	if g.attempt.Enrichment == nil {
-		g.refuse(w, http.StatusForbidden, "object exists is admitted on an enrichment attempt only")
+	if g.attempt.Enrichment == nil && !g.attempt.Abstain {
+		g.refuse(w, http.StatusForbidden, "object exists is admitted on an enrichment or abstain attempt only")
 		return
 	}
 	if r.Method != http.MethodGet {

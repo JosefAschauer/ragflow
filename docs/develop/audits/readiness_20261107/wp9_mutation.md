@@ -801,3 +801,51 @@ Input shapes × code paths (one pin per cell):
 | L-2 | `grouping_effective_parser_config` not applied | KILLED: `LabExportTests` |
 | L-3 | A/B candidates from `canonical.member_ids` (the fork's line) | KILLED: `test_s11_sends_the_crop_order_ids` |
 | L-4..L-10 | (cap wrapper installed; out-of-set get raises; language dropped; lookup denies instead of LookupError; count check removed; `all_lane_off` always false; `install_export` skipped) | running at commit time; recorded in the follow-up docs commit |
+
+## U11d Go wire and gateway (`internal/ingestion/forkindex`, `internal/visioncanonical`, `internal/ingestion/forkrun`)
+
+Gate (AG-4): `go-lab-test.sh -count=1 -v ./internal/ingestion/forkindex/... ./internal/ingestion/forkrun/...
+./internal/visioncanonical/...` → all ok; the 442 `--- PASS` names of the baseline log (`u11_baseline.log`) are a
+subset of the 455 now (13 new, none lost, `TestEnrichHoldsTheTenantLockExclusive` among them); no existing test
+file changed (`git status`: only `gateway.go`, `enrichment.go`, `sidecar.go` modified, the rest new files).
+
+| Shape | Path | Pin |
+|---|---|---|
+| Abstain attempt: Qdrant exists/scroll, state, decisions get/put, objects put/delete, checkpoint get/put, POST `/objects/get`, document status | `ServeHTTP` choke, before any route | `TestAbstainAttemptAdmitsObjectReadsOnly` (AG-1) |
+| exists in set (true/false), get in set (bytes / failed → 500), out-of-set key or bucket → recorded 403, exists backend failure → 502 + note | `serveObjectExists`/`serveObjectGet` on an Abstain attempt | `TestAbstainAttemptObjectReads` (AG-3) |
+| Abstain + DocID / enrichment / visual graph / chunks / objects / chat / vision collection / vision settings / no TaskID / vision collection name; the valid attempt; the export's dry-run attempt (checkpoint get/put → 403, no task row) | `New` | `TestNewValidatesTheAbstainAttempt` (AG-2) |
+| export dry-run attempt without text ids: exists and scroll forwarded | `serveQdrant` (§8) | `TestAbstainExportAttemptForwardsTheLoadersReads` |
+| every accepted frame valid with the sidecar's endpoint pair; every refused frame refused (decoder or check), the settings triple exempt | `valid`, `AbstainModelEndpoint`, `AbstainRecordKey` | `TestAbstainFramesAgreeWithTheSidecarReader` (AG-6, AB-1b) |
+| A/B frames: the records bytes equal the sidecar frame's (NaN/±Infinity, `1.0`, big int, non-ASCII); key order | `frame` | `TestAbstainABFrameSplicesTheRecords` (AG-8, AG-8b) |
+| result frames → pyvalue values in order; extra key, missing / non-bool `all_lane_off`, a decision not sent, more decisions than records, another request id, NaN → `ErrResult` | `checkResult`, `validateAbstainResult` | `TestAbstainResultValidation` (AG-7, AB-14) |
+| invalid request, relative executable | `CallAbstain` before the process | `TestCallAbstainRefusesBeforeTheProcess` |
+| export call: reads through the gateway, checkpoint write refused and recorded, no lock | `ProcessSidecar.AbstainExport` | `TestAbstainExportReadsWithoutTheLock` (AG-5) |
+| A/B call: admitted crop read with the store's reads, no lock; an out-of-set read → the call's refusal | `ProcessSidecar.AbstainAB` | `TestAbstainABReadsTheAdmittedKeys`, `TestAbstainABRecordsAnOutOfSetRead` (AG-5, AB-16 process half) |
+| inventory of two documents sharing a key, another dataset | `SQLStore.DatasetObjectInventory` | `TestDatasetObjectInventory` |
+
+| Mutant | Edit | Result |
+|---|---|---|
+| D-1 | abstain choke removed | KILLED: `TestAbstainAttemptAdmitsObjectReadsOnly` |
+| D-2 | choke ignores the method | KILLED |
+| D-3 | scope rule without `Abstain` | KILLED: three tests |
+| D-4 | exclusion check removed | KILLED: `TestNewValidatesTheAbstainAttempt` |
+| D-5 | `VisionSettings` not excluded | KILLED |
+| D-6 | exists enrichment-only | KILLED: `TestAbstainAttemptObjectReads` |
+| D-7 | records through `json.Marshal` | KILLED: `TestAbstainABFrameSplicesTheRecords` |
+| D-8 | ref vs the unstripped model | KILLED: `TestAbstainFramesAgreeWithTheSidecarReader` |
+| D-9 | unresolvable admits a slot | KILLED |
+| D-10 | bucket check removed | KILLED |
+| D-11 | permutation check removed | KILLED |
+| D-12 | https default port 80 | KILLED |
+| D-13 | decisions key subset unchecked | KILLED: `TestAbstainResultValidation` |
+| D-14 | (length check removed) | not run: equivalent. A dict's keys ⊆ the sent `candidate_key` set already bound its size by the records'; the check stays as the design states it |
+| D-15 | `all_lane_off` decoded loosely | KILLED |
+| D-16 | extra result keys admitted | KILLED |
+| D-17 | A/B takes the tenant lock | KILLED: both A/B process tests |
+| D-18 | inventory filtered by bucket | SURVIVED (equivalent on lab data: an inventory row's bucket is its KB) |
+| D-18b | inventory filtered by `doc_id` | KILLED: `TestDatasetObjectInventory` |
+| D-19 | request id not compared | KILLED |
+| D-20 | `candidate_key` type check dropped | not compiled; equivalent: a failed str assertion yields `""`, which is refused |
+| D-21 | inventory not deduplicated | SURVIVED at first (no shared key in the fixture); a second document with the same key added → KILLED |
+
+U11d totals: 21 mutants run, 19 killed, 1 survived as equivalent (D-18), D-14 and D-20 equivalent by construction.
