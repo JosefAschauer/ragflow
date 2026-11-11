@@ -130,10 +130,15 @@ var ErrSettingsChanged = errors.New("dataset vision settings changed during the 
 
 // ProcessSidecar runs the sidecar as a local child process per call (operator
 // decision 2026-10-04: Python is bundled in the app image). Index calls serve
-// a forkindex gateway on a loopback port for the call's duration.
+// a forkindex gateway on a loopback port for the call's duration. Every call
+// holds Exclusion shared around its child, before any Kvrocks lease
+// (exclusion.go, rebase invariant L26).
 type ProcessSidecar struct {
 	Command visioncanonical.Command
 	Limits  Limits
+	// Exclusion is the process's child exclusion, required: without it every
+	// call fails before its child.
+	Exclusion *ChildExclusion
 	// Gateway collaborators.
 	QdrantURL  string
 	HTTPClient *http.Client
@@ -158,7 +163,16 @@ type ProcessSidecar struct {
 	StopTimeout time.Duration
 }
 
+// ChildExclusion is the process's child exclusion, which Runner.Run holds
+// exclusive around a large document.
+func (p *ProcessSidecar) ChildExclusion() *ChildExclusion { return p.Exclusion }
+
 func (p *ProcessSidecar) Plan(ctx context.Context, request visioncanonical.PlanRequest) (*visioncanonical.PlanResult, error) {
+	release, err := p.Exclusion.Shared(ctx, "plan", request.Scope.DocID)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	return visioncanonical.CallPlan(ctx, p.Command, request, p.Limits.Plan)
 }
 
@@ -170,6 +184,11 @@ const CanonicalWorkdirEnv = "FORK_CANONICAL_WORKDIR"
 // child in CanonicalWorkdirEnv on a per-call copy of the command, so
 // concurrent calls never share one environment.
 func (p *ProcessSidecar) Canonical(ctx context.Context, request []byte, expected visioncanonical.Expected, workdir string) (*visioncanonical.Result, error) {
+	release, err := p.Exclusion.Shared(ctx, "canonical", expected.Scope.DocID)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	command := p.Command
 	if workdir != "" {
 		command.Env = append(append(make([]string, 0, len(p.Command.Env)+1), p.Command.Env...), CanonicalWorkdirEnv+"="+workdir)
@@ -180,7 +199,8 @@ func (p *ProcessSidecar) Canonical(ctx context.Context, request []byte, expected
 // Index runs one range's index mode. The gateway admits exactly the range's
 // rows and objects; on any failure it is stopped (in-flight mutations drained)
 // and compensated before the error returns. A range with vision takes the
-// vision runtime lease before the tenant lock, under one cancel context.
+// vision runtime lease before the tenant lock, under one cancel context; the
+// child exclusion is held shared before either, and outlives both.
 func (p *ProcessSidecar) Index(ctx context.Context, request visioncanonical.IndexRequest, attempt IndexAttempt) (*visioncanonical.IndexResult, error) {
 	vision := attempt.Vision
 	if (vision != nil) != (request.VisionModelConfig != nil) {
@@ -189,6 +209,11 @@ func (p *ProcessSidecar) Index(ctx context.Context, request visioncanonical.Inde
 	if (attempt.Chat != nil) != (request.ChatModelConfig != nil) {
 		return nil, errors.New("index: the request and the attempt disagree on the chat model")
 	}
+	releaseShared, err := p.Exclusion.Shared(ctx, "index", attempt.DocID)
+	if err != nil {
+		return nil, err
+	}
+	defer releaseShared()
 	runCtx := ctx
 	if vision != nil {
 		if p.VisionLock == nil {

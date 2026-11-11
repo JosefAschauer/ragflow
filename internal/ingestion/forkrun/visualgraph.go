@@ -157,7 +157,9 @@ type visualGraphWiper interface {
 // (V10). After a mutation, a superseded, contended or failed build wipes the
 // dataset's vg1 rows and verifies none is left; a lost lease or a shutdown
 // wipes nothing. The error is nil exactly for success; the outcome is always
-// set.
+// set. The child exclusion is held shared from before the build lease until
+// the call returned; a wait ended by the build lease is lease_lost, by a stop
+// shutdown, as after the call.
 func (p *ProcessSidecar) VisualGraph(ctx context.Context, in VisualGraphInput) (VisualGraphRun, error) {
 	run := VisualGraphRun{Outcome: VisualGraphFailed}
 	wiper, ok := in.Engine.(visualGraphWiper)
@@ -167,6 +169,21 @@ func (p *ProcessSidecar) VisualGraph(ctx context.Context, in VisualGraphInput) (
 	if in.DB == nil || in.CurrentGeneration == nil || p.CollectionLock == nil {
 		return run, errors.New("visual graph: no database, settings fence or collection lock is configured")
 	}
+	// Only a wait error is classified here: a lease lost after the take is
+	// the call's outcome, with the holder released.
+	releaseShared, err := p.Exclusion.Shared(ctx, "visual_graph", in.KBID)
+	switch {
+	case err == nil:
+	case errors.Is(err, errNoChildExclusion):
+		return run, err
+	case LeaseLost(ctx, err):
+		run.Outcome = VisualGraphLeaseLost
+		return run, errors.Join(errLeaseLost, err)
+	default:
+		run.Outcome = VisualGraphShutdown
+		return run, fmt.Errorf("visual graph build stopped: %w", err)
+	}
+	defer releaseShared()
 	collection := TenantCollection(in.TenantID)
 	lease := &vgLease{build: ctx, lock: p.tenantLock(collection), fence: func(held context.Context) error {
 		return checkSettingsGeneration(held, IndexAttempt{SettingsGeneration: in.SettingsGeneration,

@@ -231,11 +231,18 @@ func (enrichmentCheckpoint) SetChunkIDs(context.Context, string, *string) error 
 // and vision point ids, then the tenant lock, the settings fence and the
 // gateway for the call. The gateway is stopped after the call and never
 // compensated: the fork's run converges by re-running (design §3). Errors are
-// failures before the call; the call's own outcome is in EnrichCall.
+// failures before the call; the call's own outcome is in EnrichCall. The
+// child exclusion is held shared from before the point reads until the call
+// returned, so it outlives the tenant lock.
 func (p *ProcessSidecar) Enrich(ctx context.Context, request visioncanonical.EnrichRequest, attempt EnrichAttempt) (*EnrichCall, error) {
 	if (attempt.VLM != nil) != (request.VLMModelConfig != nil) {
 		return nil, errors.New("enrich: the request and the attempt disagree on the VLM model")
 	}
+	releaseShared, err := p.Exclusion.Shared(ctx, "enrich", attempt.DocID)
+	if err != nil {
+		return nil, err
+	}
+	defer releaseShared()
 	client, err := qdrant.NewClient(p.QdrantURL, p.HTTPClient)
 	if err != nil {
 		return nil, err

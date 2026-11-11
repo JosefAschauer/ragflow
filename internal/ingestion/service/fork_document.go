@@ -92,6 +92,7 @@ func newForkRunner() (*forkrun.Runner, error) {
 		Command: visioncanonical.Command{Executable: sidecar.Python, Args: []string{"-B", filepath.Join(sidecar.Dir, "canonical.py")},
 			Env: sidecar.Env, Dir: sidecar.Dir},
 		Limits:     forkrun.ProcessLimits(),
+		Exclusion:  forkrun.NewChildExclusion(),
 		QdrantURL:  qdrant.Endpoint(),
 		HTTPClient: &http.Client{Timeout: 120 * time.Second},
 		State:      forkindex.SQLStateStore{DB: dao.DB, DAO: dao.NewSystemSettingsDAO()},

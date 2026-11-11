@@ -648,6 +648,7 @@ func TestCanonicalWorkdirIsRemovedAfterTheChildOnEveryOutcome(t *testing.T) {
 			runner := testRunner(sidecar, pipeStore(), &fakePurger{})
 			provenance, _ := json.Marshal(runner.Provenance)
 			runner.Sidecar = processCanonical{fakeSidecar: sidecar, process: &ProcessSidecar{
+				Exclusion: NewChildExclusion(),
 				Command: visioncanonical.Command{Executable: executable, Args: []string{"-test.run=^TestForkCanonicalWorkdirHelperProcess$"},
 					Env: []string{"FORK_CANONICAL_HELPER=" + mode, "FORK_CANONICAL_HELPER_SEEN=" + seen, "FORK_CANONICAL_HELPER_PROVENANCE=" + string(provenance)}},
 				Limits: Limits{Canonical: testLimits()}}}
@@ -686,7 +687,7 @@ func TestCanonicalWorkdirIsRemovedAfterTheChildOnEveryOutcome(t *testing.T) {
 func TestProcessSidecarCanonicalPassesTheWorkdirOnACopyOfTheCommand(t *testing.T) {
 	env := make([]string, 1, 4)
 	env[0] = "BASE=1"
-	p := &ProcessSidecar{Command: visioncanonical.Command{Executable: "/nonexistent", Env: env}, Limits: Limits{Canonical: testLimits()}}
+	p := &ProcessSidecar{Exclusion: NewChildExclusion(), Command: visioncanonical.Command{Executable: "/nonexistent", Env: env}, Limits: Limits{Canonical: testLimits()}}
 	_, _ = p.Canonical(context.Background(), []byte("{}"), visioncanonical.Expected{}, "/tmp/docling/0123456789abcdef0123456789abcdef")
 	if full := p.Command.Env[:cap(p.Command.Env)]; len(p.Command.Env) != 1 || full[1] != "" {
 		t.Fatalf("the shared command's environment was written: %q", full)

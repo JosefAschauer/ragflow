@@ -252,7 +252,10 @@ type Output struct {
 // Run parses, embeds and indexes the document with the fork's code. A prior
 // run's output is purged only once this run's plan admitted the document and
 // its models resolved (rebase invariant L32). A document above largeSource is
-// read and run under the large-source gate, waiting up to LargeSourceWait.
+// read and run under the large-source gate, waiting up to LargeSourceWait,
+// and under the process's child exclusion, taken after the gate and released
+// before it: no other sidecar child of this process overlaps its source read
+// or its own children (operator decision 2026-11-11).
 func (r *Runner) Run(ctx context.Context, in Input, progress Progress) (*Output, error) {
 	if in.Task == nil || in.Task.PipelineLogID == nil || *in.Task.PipelineLogID == "" {
 		return nil, errors.New("fork profile: task has no run identity")
@@ -276,6 +279,18 @@ func (r *Runner) Run(ctx context.Context, in Input, progress Progress) (*Output,
 		return nil, err
 	}
 	defer release()
+	if doc.Size > largeSource {
+		owner, ok := r.Sidecar.(interface{ ChildExclusion() *ChildExclusion })
+		if !ok {
+			return nil, errNoChildExclusion
+		}
+		held, releaseExclusive, err := owner.ChildExclusion().Exclusive(gated, doc.ID)
+		if err != nil {
+			return nil, leaseError(gated, err)
+		}
+		defer releaseExclusive()
+		gated = held
+	}
 	// The gate's context is a child of ctx: a lost gate ends a call with a
 	// bare context.Canceled, which must not read as a user stop.
 	out, err := r.run(gated, in, profile, progress)

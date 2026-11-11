@@ -444,8 +444,9 @@ func newVGEnvPurged(t *testing.T, purged bool) *vgEnv {
 		t.Fatal(err)
 	}
 	e.sidecar = &ProcessSidecar{
-		Command: visioncanonical.Command{Executable: executable, Args: []string{"-test.run=^TestForkVGHelperProcess$"}},
-		Limits:  Limits{VisualGraph: testIndexLimits()}, QdrantURL: upstream.URL, HTTPClient: upstream.Client(),
+		Exclusion: NewChildExclusion(),
+		Command:   visioncanonical.Command{Executable: executable, Args: []string{"-test.run=^TestForkVGHelperProcess$"}},
+		Limits:    Limits{VisualGraph: testIndexLimits()}, QdrantURL: upstream.URL, HTTPClient: upstream.Client(),
 		State: noState{}, Tasks: noTasks{}, RemoveObj: func(context.Context, string, string) error { return nil },
 		// Slot 0 is the contended lock; the intent and the other slots are
 		// free.
