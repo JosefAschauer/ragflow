@@ -23,6 +23,17 @@ type KBReader interface {
 	ParserConfig(ctx context.Context, kbID string) (config *pyvalue.Dict, found bool, err error)
 }
 
+// DomainFunc is Detect bound to its readers: the domains of kbIDs given the
+// probe worker's known domains (nil is None).
+type DomainFunc func(ctx context.Context, kbIDs []string, known []string) []string
+
+// ReprSorted is repr(sorted(names)) of a list of str.
+func ReprSorted(names []string) string {
+	sorted := append([]string(nil), names...)
+	sort.Strings(sorted)
+	return reprList(sorted)
+}
+
 // DocMetaReader answers the keys of the flattened "domain" meta field of the
 // datasets' documents (DocMetadataService.get_flatted_meta_by_kbs(kb_ids)
 // ["domain"]): str() of every non-None value of every document.

@@ -405,6 +405,11 @@ func startServer(ctx context.Context, serverName string, arguments *bootstrap.Se
 		compilationTemplateGroupHandler,
 		datasetArtifactHandler)
 	r.SetForkRetrieval(forkRetrieval)
+	// The fork's evaluation, coverage, gold-set and feedback routes (WP9). The
+	// jobs stop before the probe pool (deferred after the retrieval's stop).
+	forkEval, stopForkEval := startForkEval(globalConfig.GetForkSidecarConfig(), forkGateway, chatSessionService)
+	defer stopForkEval()
+	r.SetForkEval(forkEval)
 
 	// Create Gin engine
 	ginEngine := gin.New()

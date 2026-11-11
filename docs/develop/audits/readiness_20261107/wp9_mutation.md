@@ -461,3 +461,59 @@ the route's message (`lab boundary output_encoding`, the exception text), not `s
 
 U8 totals: 30 mutants, 30 killed (U8-12, U8-15, U8-16, U8-27, U8-29 after a rewrite or a new pin).
 
+## U9 routes (`internal/handler`, `internal/service`, `internal/router`, `internal/server/api`)
+
+Fakes: the handler tests run the real `store.Store` on a temp root with fake permission, dataset, job and
+symbol-map readers; the service test runs `ChatSessionService.CitationFeedback` on the package's fake session store;
+the router test runs `Router.Setup` with the handler set and unset; the wiring test runs `startForkEval`.
+
+| Shape | Path | Pin |
+|---|---|---|
+| each of R2-R8, R10 × {allowed, outsider}; R5 with Read only; a failing permission read | §3.5 operation per route; denial text (R10 without the period); 100 on a checker failure | `TestEvalRoutePermissions` (R-a) |
+| store absent: every route; probe absent: POST/GET R2, R6/R7 | named refusals; GET serves persisted runs | `TestEvalRoutesRefuseWithoutConfig` (R-h) |
+| R2 body none, invalid JSON, `""`, `{}`, blank map, unknown map, a list; second user; no domain; maps `worker_start`; R6 then; missing dataset | silent `{}`; selection by domains; the fork's messages; AttributeError 100; two starts (R-b); 102 not ready and no job (R-i); R6 starts; "Dataset not found." | `TestStartCoverage` (R-c, R-b, R-i) |
+| R3 runs of two users, three maps, a started_at tie, named map, unknown map | latest own run (first of equal keys), done result merged, error carried, `user_id` hidden | `TestGetCoverageRuns` (R-d) |
+| R6 mode `"x"`, `"  "`, `" retrieval "`; R7 mode default, padded, `x` | 102; job keyed `retrieval`; R7 reads the mode's run | `TestEvaluationMode` (R-e) |
+| R5 cases then R4 | round trip in the Python value domain | `TestGoldCasesRoundTrip` |
+| R8 no file; three records; corrupt file | zero summary; the fork's counts; RuntimeError 100 | `TestAbstainEval` |
+| R10 without `dataset_id`; full entry; bad index | 102 "`dataset_id` is required."; tenant provenance; RC-b message | `TestDirectCitationFeedback` (R-g) |
+| R9 service 109; entry appended | `data false`; `entry_id` | `TestCitationFeedbackRoute` |
+| R9 with and without prologue; session of another chat | reference by message id; "Session not found!" | `TestCitationFeedbackReference` (R-f) |
+| R9 unknown chat; another member's session | 109 at the chat check; 109 at the session Update check | `TestCitationFeedbackChatDenied` (R-a) |
+| R9 cited chunk's dataset private; `missing` without index; readable dataset; bad index | 102 nothing appended; no dataset check; Read checked; 102 | `TestCitationFeedbackCitedDataset` (R-a9) |
+| handler set / unset | every route registered behind auth (401) / no route (404) | `TestRouterServesForkEvalBehindAuth` |
+| no eval_store (with a probe pool); eval_store + a persisted running run; + probe pool | no store, no jobs; sweep marks it interrupted, no jobs; runner built | `TestStartForkEval` |
+
+| Mutant | Pin cell | Edit | Result |
+|---|---|---|---|
+| U9-1 | R-a | R2 checks Read instead of Use | KILLED: `TestEvalRoutePermissions` |
+| U9-2 | R-a | R5 checks Read instead of Update | KILLED |
+| U9-3 | R-a | dataset denial without the period | KILLED |
+| U9-4 | R-a | R10 denial with the period | KILLED: `TestEvalRoutePermissions` (first run used a narrower `-run` and SURVIVED) |
+| U9-5 | R-h | store check removed | KILLED: `TestEvalRoutesRefuseWithoutConfig` |
+| U9-6 | R-h | R6 probe check removed | KILLED |
+| U9-7 | R-i | not-ready answered as the probe-absent refusal | KILLED: `TestStartCoverage` |
+| U9-8 | R-c | invalid JSON body answers an error | KILLED: `TestStartCoverage` |
+| U9-9 | R-d | the last of equal `started_at` wins | KILLED: `TestGetCoverageRuns` (first form did not match; then SURVIVED; tie pin added) |
+| U9-10 | R5 | the write drops the cases | KILLED: `TestGoldCasesRoundTrip` (first form did not compile) |
+| U9-11 | R-e | any mode accepted | KILLED: `TestEvaluationMode` |
+| U9-12 | R-g | `dataset_id` check removed | KILLED: `TestDirectCitationFeedback` |
+| U9-13 | S6 | R10 provenance tenant empty | KILLED: `TestDirectCitationFeedback` (first form did not compile) |
+| U9-14 | R9 | 109 carries `data null` | KILLED: `TestCitationFeedbackRoute` |
+| U9-15 | R7 | mode ignored | KILLED: `TestEvaluationMode` (first run SURVIVED; R7 pin added) |
+| U9-16 | R8 | summary over no records | KILLED: `TestAbstainEval` (first form did not compile; then SURVIVED; records pin added) |
+| U9-17 | R-f | session of another chat accepted | KILLED: `TestCitationFeedbackReference` |
+| U9-18 | R-a9 | cited-dataset denial ignored | KILLED: `TestCitationFeedbackCitedDataset` |
+| U9-19 | R-a | chat denial answered 102 | KILLED: `TestCitationFeedbackChatDenied` (pin extended to an unknown chat first) |
+| U9-20 | D2 | start-up sweep dropped | KILLED: `TestStartForkEval` |
+| U9-21 | R-h | runner never built | KILLED: `TestStartForkEval` |
+| U9-22 | R-h | eval_store check dropped | KILLED: `TestStartForkEval` (first run SURVIVED; no-store-with-probe cell added) |
+| U9-23 | R-a | session Update check removed | KILLED: `TestCitationFeedbackChatDenied` |
+| U9-24 | registration | R9 route not registered | KILLED: `TestRouterServesForkEvalBehindAuth` |
+
+Recorded deltas against the fork: R9 decodes the body before the authorization checks (a malformed body by an
+unauthorised caller answers the body error, not 109); R2's body decode follows `get_json(silent=True)`, a truthy
+non-object body answers AttributeError (code 100) as the fork does. The R-j busy-retry deadline (30 s,
+`forkEvalMapsDeadline`) is a constant, not pinned here; the retry itself is U5's `TestSymbolMapsCacheRetriesBusy`.
+
+U9 totals: 24 mutants, 24 killed (U9-4, U9-9, U9-10, U9-13, U9-15, U9-16, U9-22 after a rewrite or a new pin).

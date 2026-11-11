@@ -2,12 +2,15 @@ package api
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
+	forkevalstore "ragflow/internal/forkeval/store"
 	forkretrieval "ragflow/internal/forkquery/retrieval"
 	"ragflow/internal/forkquery/route"
 	"ragflow/internal/forkquery/worker"
+	"ragflow/internal/pyvalue"
 	"ragflow/internal/server/config"
 )
 
@@ -76,4 +79,45 @@ func TestForkProbePoolConfig(t *testing.T) {
 		t.Fatalf("NewPool refuses the composed config: %v", err)
 	}
 	pool.Stop()
+}
+
+// U9 wiring: without fork_sidecar.eval_store the routes refuse (no store);
+// with it the start-up sweep marks a persisted running run interrupted (D2);
+// without the probe pool R2/R6 refuse (no jobs); with it the runner is built.
+func TestStartForkEval(t *testing.T) {
+	gw := &forkGateway{probe: &forkProbe{shell: &route.Shell{Probe: true}, client: &route.Probe{},
+		maps: &route.SymbolMapsCache{}}}
+	h, stop := startForkEval(config.ForkSidecarConfig{Probe: config.ForkProbeConfig{Workers: 1}}, gw, nil)
+	if h.Store.Enabled() || h.Jobs != nil {
+		t.Fatalf("without eval_store: store %v jobs %v", h.Store.Enabled(), h.Jobs)
+	}
+	stop()
+	root := t.TempDir()
+	cfg := config.ForkEvalStoreConfig{Dir: root, FeedbackPath: root + "/fb.jsonl", GoldSetDir: root + "/gold_sets",
+		ArtifactGoldDir: root + "/artifact_gold", RunsDir: root + "/eval_runs"}
+	seed := forkevalstore.New(cfg, nil, nil)
+	if err := seed.UpdateRun("kb", "u", forkevalstore.RunCoverage, "tcm", func(*pyvalue.Dict) *pyvalue.Dict {
+		r := pyvalue.NewDict()
+		r.Set("status", "running")
+		return r
+	}); err != nil {
+		t.Fatal(err)
+	}
+	h, stop = startForkEval(config.ForkSidecarConfig{EvalStore: cfg}, nil, nil)
+	defer stop()
+	if !h.Store.Enabled() || h.Jobs != nil || h.Detect == nil {
+		t.Fatalf("with eval_store, without probe: store %v jobs %v", h.Store.Enabled(), h.Jobs)
+	}
+	runs, err := h.Store.ReadRuns("kb", "u")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := pyvalue.JSONDumps(runs); !strings.Contains(got, `"status": "error", "error": "interrupted by a server restart"`) {
+		t.Fatalf("sweep: %s", got)
+	}
+	h2, stop2 := startForkEval(config.ForkSidecarConfig{EvalStore: cfg, Probe: config.ForkProbeConfig{Workers: 1}}, gw, nil)
+	defer stop2()
+	if h2.Jobs == nil || h2.Maps == nil {
+		t.Fatal("with the probe pool the runner is not built")
+	}
 }
