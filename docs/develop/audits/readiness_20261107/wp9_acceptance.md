@@ -243,6 +243,30 @@ would have been recorded as a miss.
   - the session GET without `reference`;
   - the "migrated" log line.
 
+## Findings compared with the fork (2026-11-11, read-only source comparison)
+
+Production bug register: no entry. None of the four is a defect of the production fork.
+- **Kept log rows after a delete: SAME / GO-ONLY.**
+  - The fork's document and dataset deletes also keep `pipeline_operation_log` rows: `document_service.py:764-803`
+    and `:1215-1243`; `dataset_api_service.py:496-563`. The only trim is the per-KB cap,
+    `pipeline_operation_log_service.py:326`.
+  - `ingestion_task_log` is Go-only. Go's only cascade is the admin user delete, `internal/admin/user_delete.go:954-1002`.
+  - Consequence: throwaway cleanup sweeps count both tables. WP3's leftover 1 + 4 rows are expected.
+- **Agent delete leaves run state: SAME, plus a Go-only key.**
+  - The fork's `delete_by_id` does not cascade: `common_service.py:337-345`.
+  - Go's `agent:run:` hash expires after 24 h on its own: `run_tracker.go:39,107`; `server.go:624`.
+  - This is the same class as WP3's "sessions survive an agent delete": parity, not a defect.
+- **Session GET without `reference`: an upstream contract change, not a lab regression.**
+  - The fork returns a top-level `reference` list beside `messages`: `chat_api.py:1266-1287,398-402`.
+  - Go stores the reference per message and returns it only with `?include_reference=true`:
+    `chat_session.go:1042-1053`; handler `:52-65`. This came with upstream's `ffef28abe` ("move reference into
+    message table").
+  - The lab frontend passes the flag (`web/src/hooks/use-chat-request.ts:373`). An outside client that reads
+    `reference` from the plain GET gets nothing.
+  - Carried to the rf-chat-go wiring work as a client parity check. Not fixed here: upstream owns the contract.
+- **"Database connected and migrated successfully": GO-ONLY wording.** `internal/dao/database.go:427` prints the line
+  even when `InitDB(ctx, false)`. This is cosmetic; it is fixed upstream-style when the file is next touched.
+
 ## Open
 
 - A-abstain steps 2-3: they need a fork dataset whose parse yields abstain candidates and an IMAGE2TEXT model row on
