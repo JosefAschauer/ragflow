@@ -186,8 +186,8 @@ for m in $(cd vision_sidecar && ls test_*.py | sed 's/\.py$//'); do
 done
 ```
 
-The modules (38): test_answer_stub test_auth_goldens test_canonical test_canonical_admit test_canonical_answer
-test_canonical_enrich test_canonical_index test_canonical_index_chat test_canonical_index_language test_canonical_index_toc
+The modules (39): test_answer_stub test_auth_goldens test_canonical test_canonical_abstain test_canonical_admit
+test_canonical_answer test_canonical_enrich test_canonical_index test_canonical_index_chat test_canonical_index_language test_canonical_index_toc
 test_canonical_index_vision test_canonical_plan test_canonical_probe test_canonical_query test_canonical_validate
 test_canonical_vg test_chat_stub
 test_fork_embedding_check test_fork_settings_golden test_form_goldens test_prodbug_evidence_text test_prodbug_index_writers
@@ -199,6 +199,8 @@ beside `/sidecar`, hence the labdata mount. `test_canonical_vg` reads the Go gol
 `internal/ingestion/forkindex/testdata/vg_point_fields.json` the same way, hence the forkindex testdata mount.
 `test_wp9_abstain_goldens` rederives the Go goldens under `internal/pyvalue/testdata` and
 `internal/forkeval/abstain/testdata` (and skips a section whose testdata is not mounted), hence those two mounts.
+`test_canonical_abstain` (abstain mode, `ABSTAIN.md`) reads the shared frame file `testdata/abstain_frames.json`
+under `/sidecar` (no extra mount) and also runs its host tier on the host (`python3 -B -m unittest test_canonical_abstain`).
 
 The operator symbol maps are mounted as the api mounts them (D13): `test_canonical_answer` runs a real
 `isolate("answer")` and `isolate("query")` with them and requires the mount; `test_canonical_probe` runs a real

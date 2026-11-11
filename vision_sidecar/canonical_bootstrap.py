@@ -218,8 +218,10 @@ def audit(event, args):
 # fork's own lock lease is 1800 s, renewable): the index budget.
 # Visual-graph mode builds one dataset's graph (the fork's TCM build ran 59,471 s), including the wait for the
 # tenant CollectionLock inside its lease acquire (design V4, V8): 24 h; Go's VisualGraphBudget is 24 h + 1 min.
+# Abstain mode (canonical_abstain.py, ABSTAIN.md) runs the fork's abstain export for one document or its A/B over a
+# dataset's labelled records, without a call cap (Decision 11): enrich mode's budget; Go's AbstainBudget is 3 h + 1 min.
 BUDGETS = {"canonical": 60 * 80, "index": 60 * 60 * 3, "plan": 150, "enrich": 60 * 60 * 3,
-           "visual_graph": 24 * 60 * 60}
+           "visual_graph": 24 * 60 * 60, "abstain": 60 * 60 * 3}
 # RLIMIT_FSIZE of every child: 512 MiB, one Docling source copy at MAX_SOURCE
 # (the /tmp tmpfs is 1 GiB, shared). A Docling run that writes a larger file
 # ends with SIGXFSZ.

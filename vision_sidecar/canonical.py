@@ -473,6 +473,16 @@ def run_enrich_mode(blob):
     return serialize_enrich_result(request, outcome, executed())
 
 
+def run_abstain_mode(blob):
+    from canonical_abstain import abstain, endpoints, read_abstain_request, serialize_abstain_result
+    from canonical_bootstrap import allow_endpoint, isolate
+    isolate("abstain")
+    request = read_abstain_request(blob)
+    for host, port in endpoints(request):
+        allow_endpoint(host, port)
+    return serialize_abstain_result(request, asyncio.run(abstain(request)))
+
+
 def run_vg_mode(blob):
     from canonical_bootstrap import allow_endpoint, isolate
     from canonical_vg import build, endpoints, read_vg_request, serialize_vg_result
@@ -508,6 +518,8 @@ def main():
             result = run_enrich_mode(blob)
         elif schema == "fork-vg.v1":
             result = run_vg_mode(blob)
+        elif schema == "fork-abstain.v1":
+            result = run_abstain_mode(blob)
         else:
             isolate()
             request, binary = read_request(io.BytesIO(blob))

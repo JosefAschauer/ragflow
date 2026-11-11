@@ -738,3 +738,66 @@ order (`prior before fresh`: the prior KeyError wins). Goldens regenerated in th
 Suites: `go-lab-test.sh -count=1 ./internal/forkeval/... ./internal/handler/ ./internal/server/api/`: all ok.
 
 U11a/b/e r1 totals: 8 mutants, 8 killed (R1-4 after the pin was strengthened).
+
+## U11c sidecar abstain mode (`vision_sidecar/canonical_abstain.py`)
+
+Frames: `vision_sidecar/testdata/abstain_frames.json` (`harness/wp9_abstain_frames.py`; 6 accepted, 34 refused, 4
+results, 6 invalid results), read by `test_canonical_abstain` and by the Go tests of U11d. Runs: host CPython 3.10
+`python3 -B -m unittest test_canonical_abstain` 30 tests OK (11 lab cells skipped); lab image (`labrun_rw.sh`, no
+network) 30 tests OK in 445 s. Host mutants run `pymut.sh … host` (pytest over a scratch copy); lab mutants
+`pymut.sh … lab` with the class named.
+
+Input shapes × code paths (one pin per cell):
+
+| Shape | Path | Pin |
+|---|---|---|
+| export frame: vision on, no picker, enrichment off | reader (no `check_inputs`) | `FrameTests.test_accepted_frames_and_their_endpoints` (AX-18) |
+| A/B frame with a stub slot / a cloud slot (key mounted) / model strips to empty / `vlm_unresolvable` | reader, `endpoints()` | same (AB-1b: the pair Go's guard must derive) |
+| cloud slot without the key | `chat_model_key` at read time | `test_cloud_slot_needs_its_key` |
+| record with NaN/±Infinity, `1.0`, a big int, non-ASCII | reader (no `finite_tree` on `records`) | `test_records_carry_nonfinite_values_and_python_floats` (AG-8b) |
+| 34 single mutations: extra/missing key, op, schema, scope fields and ids, gateway URL, settings, configs, name, generation, NaN outside records, unresolvable+slot / not bool / empty model, ref ≠ stripped model, slot with an empty model, model without slot, credential, type, endpoint scheme, model/language types, bucket ≠ KB, repeated key, no records, int key, `crop_member_ids` absent/str/other/repeated | reader codes | `test_refused_frames_by_code` (AG-6, AB-5b, AB-13) |
+| outcome → result bytes (export, empty export, A/B, all lane_off) | serializer | `test_result_frames_are_the_serializers` |
+| extra / missing outcome key, non-bool flag, non-str decision, NaN, non-dict record | serializer refusals | `test_serializer_refusals` |
+| `get`: in set 200 / 500 / unanswered 404 / out of set / other bucket / 403 | `AbstainStorage.get` over a loopback gateway | `StorageTests.test_get_status_matrix` (AB-4a) |
+| `obj_exist`: true / false / 502 / out of set / 403 / malformed body | `AbstainStorage.obj_exist` | `test_exists_status_matrix` (AB-4f) |
+| gateway unreachable | transport error → None / False | `test_transport_failure_is_none_and_false` |
+| put / delete | denied | `test_no_write` |
+| lookup: the slot's triple / other tenant / type / unstripped id; unresolvable triple / other id; no slot | `abstain_vlm_lookup` | `LookupTests` |
+| decision store constructed | deny class | `test_decision_store_is_never_built` (AB-3) |
+| vendored record → S11 record; vendored version or `crop_img_ids` moved | `export_record` | `RecordTests` (AX-6 shape) |
+| schema dispatch; isolation mode and 3 h budget | `canonical.main`, `run_abstain_mode` | `DispatchTests` |
+| lab, PDF under dataset grouping (doc size 512) with the first candidate's ids swapped | vendored loader + `abstain_candidates_for_labelling` + `build_candidate_record`, S11 rebuild | `LabExportTests.test_records_are_the_forks_with_the_s11_fix` (AX-6, AX-24): five records equal the fork's chain over the same rows except `crop_member_ids` (walk order) and `p2-4a-2`; canonical ids sorted |
+| lab, engine settings and the script's DB reads | `install_export` | `test_engine_settings_and_denied_reads` |
+| lab, the same configs on a `.docx` | ungrouped by config: no read | `test_ungrouped_config_reads_nothing` (AX-24) |
+| lab, text collection absent | `index_exist` false → `[]` | `test_missing_collection_is_zero_candidates` (AX-17) |
+| lab, crop order `["m-b","m-a"]`, canonical sorted, stub keyed on the crop order | candidates from `crop_member_ids` | `LabABTests.test_s11_sends_the_crop_order_ids` (AB-5) |
+| lab, five records, no cap, no store | unpatched `_adjudicate_candidate` | `test_every_record_is_called_without_a_cap_or_a_store` (AB-2, AB-3, AB-11) |
+| lab, crops: out of set, missing (500, exists false), not an image (exists true), `""`, no hyphen, 500 + exists 502, 3 crops for 2 members | vendored crop paths over `AbstainStorage` | `test_crop_paths` (AB-4a..AB-4g) |
+| lab, model `"  "` / no such factory / `vlm_unresolvable` | three lane_off producers | `test_lane_off_producers` (AB-6a/6b/6c) |
+| lab, duplicate str `candidate_key` | two calls, the later decision | `test_duplicate_keys_call_twice_and_keep_the_later_decision` (AB-12) |
+| lab, `language "Deutsch"` | `LLMBundle(lang=)` | `test_language_reaches_the_bundle` (AB-15) |
+| lab, a lane one decision short | `decision_count` | `test_a_short_lane_is_a_boundary_failure` |
+
+| Mutant | Edit | Result |
+|---|---|---|
+| C-1 | `finite_tree` over `records` too | KILLED: accepted frames, non-finite record |
+| C-2 | permutation check removed | KILLED: refused frames (other, repeated) |
+| C-3 | `candidate_key` str check removed | KILLED: refused frames (int key) |
+| C-4 | slot ref compared with the unstripped model | KILLED |
+| C-5 | `vlm_unresolvable` admits a slot | KILLED |
+| C-6 | bucket check removed | KILLED |
+| C-7 | `get` asks for an out-of-set key | KILLED: `test_get_status_matrix` |
+| C-8 | 403 read as None/False | KILLED: both status matrices |
+| C-9 | exists non-200 raises | KILLED: exists matrix, transport |
+| C-10 | `endpoints()` without the slot pair | KILLED: accepted frames |
+| C-11 | lookup strips the asked id | KILLED: `LookupTests` |
+| C-12 | `crop_member_ids` appended at the end | KILLED: `RecordTests` |
+| C-13 | version not bumped | KILLED: `RecordTests` |
+| C-14 | dispatch branch removed | KILLED: `DispatchTests` |
+| C-15 | budget entry removed | KILLED: `DispatchTests` |
+| C-16 | non-bool `all_lane_off` serialized | KILLED: serializer refusals |
+| C-17 | a model without slot or `vlm_unresolvable` admitted | KILLED: refused frames |
+| L-1 | `crop_member_ids` sorted | KILLED: `LabExportTests` |
+| L-2 | `grouping_effective_parser_config` not applied | KILLED: `LabExportTests` |
+| L-3 | A/B candidates from `canonical.member_ids` (the fork's line) | KILLED: `test_s11_sends_the_crop_order_ids` |
+| L-4..L-10 | (cap wrapper installed; out-of-set get raises; language dropped; lookup denies instead of LookupError; count check removed; `all_lane_off` always false; `install_export` skipped) | running at commit time; recorded in the follow-up docs commit |
