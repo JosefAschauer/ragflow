@@ -384,7 +384,7 @@ func TestManualReplayTheOracleRange(t *testing.T) {
 	}
 	// The same construction as ingestion/service.newForkRunner.
 	process := &forkrun.ProcessSidecar{
-		Exclusion: NewChildExclusion(),
+		Exclusion: forkrun.NewChildExclusion(),
 		Command:   visioncanonical.Command{Executable: sidecar.Python, Args: []string{"-B", filepath.Join(sidecar.Dir, "canonical.py")}, Env: sidecar.Env, Dir: sidecar.Dir},
 		Limits:    forkrun.ProcessLimits(), QdrantURL: cfg.GetQdrantConfig().Endpoint(), HTTPClient: &http.Client{Timeout: 120 * time.Second},
 		State: forkindex.SQLStateStore{DB: dao.DB, DAO: dao.NewSystemSettingsDAO()}, Tasks: forkindex.SQLTaskCheckpoint{DB: dao.DB, DAO: dao.NewTaskDAO()},

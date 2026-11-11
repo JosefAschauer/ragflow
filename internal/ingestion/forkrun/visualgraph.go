@@ -169,14 +169,17 @@ func (p *ProcessSidecar) VisualGraph(ctx context.Context, in VisualGraphInput) (
 	if in.DB == nil || in.CurrentGeneration == nil || p.CollectionLock == nil {
 		return run, errors.New("visual graph: no database, settings fence or collection lock is configured")
 	}
+	// Only a wait error is classified here: a lease lost after the take is
+	// the call's outcome, with the holder released.
 	releaseShared, err := p.Exclusion.Shared(ctx, "visual_graph", in.KBID)
 	switch {
+	case err == nil:
 	case errors.Is(err, errNoChildExclusion):
 		return run, err
 	case LeaseLost(ctx, err):
 		run.Outcome = VisualGraphLeaseLost
 		return run, errors.Join(errLeaseLost, err)
-	case err != nil:
+	default:
 		run.Outcome = VisualGraphShutdown
 		return run, fmt.Errorf("visual graph build stopped: %w", err)
 	}

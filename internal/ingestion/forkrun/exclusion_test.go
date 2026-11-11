@@ -87,6 +87,25 @@ func logLines(logs *observer.ObservedLogs, msg string) []observer.LoggedEntry {
 	return logs.FilterMessage(msg).All()
 }
 
+// The lock's two Info lines: a shared take waiting behind the large run, and
+// an exclusive take waiting for the children in flight.
+const (
+	waitLine  = "fork profile: child waits for the exclusive large run"
+	drainLine = "fork profile: large run waits for children to return"
+)
+
+// awaitLogs waits until logs holds n lines with msg: a waiter's arrival at
+// the lock is confirmed before its blocking is asserted.
+func awaitLogs(t *testing.T, logs *observer.ObservedLogs, msg string, n int) {
+	t.Helper()
+	for deadline := time.Now().Add(exclusionWait); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
+		if logs.FilterMessage(msg).Len() >= n {
+			return
+		}
+	}
+	t.Fatalf("%d %q lines never logged: the waiter never arrived", n, msg)
+}
+
 // E1 shared/shared: two shared holders overlap.
 func TestChildExclusionSharedHoldersOverlap(t *testing.T) {
 	e := NewChildExclusion()
@@ -117,6 +136,7 @@ func TestChildExclusionExclusiveWaitsForEveryHolder(t *testing.T) {
 		t.Fatalf("shared takes: %v, %v", errA, errB)
 	}
 	x := takeExclusive(e, context.Background(), "large")
+	awaitLogs(t, logs, drainLine, 1)
 	if !stillWaiting(x.done) {
 		t.Fatal("exclusive taken beside two shared holders")
 	}
@@ -148,16 +168,19 @@ func TestChildExclusionExclusiveWaitsForEveryHolder(t *testing.T) {
 // E1 writer preference: a shared take after a pending exclusive waits, even
 // with other holders in flight, and proceeds once the exclusive released.
 func TestChildExclusionPendingExclusiveBlocksNewSharedTakes(t *testing.T) {
+	logs := observeLogs(t, zap.NewAtomicLevelAt(zap.InfoLevel))
 	e := NewChildExclusion()
 	a := takeShared(e, context.Background(), "plan", "doc-a")
 	if !returned(a.done) {
 		t.Fatal("shared take never returned")
 	}
 	x := takeExclusive(e, context.Background(), "large")
+	awaitLogs(t, logs, drainLine, 1)
 	if !stillWaiting(x.done) {
 		t.Fatal("exclusive taken beside a shared holder")
 	}
 	c := takeShared(e, context.Background(), "canonical", "doc-c")
+	awaitLogs(t, logs, waitLine, 1)
 	if !stillWaiting(c.done) {
 		t.Fatal("a shared take passed a pending exclusive")
 	}
@@ -178,6 +201,7 @@ func TestChildExclusionPendingExclusiveBlocksNewSharedTakes(t *testing.T) {
 // E1 pending exclusive cancelled: after its context is cancelled, a new
 // shared take proceeds at once beside the holder that blocked it.
 func TestChildExclusionCancelledPendingExclusiveClearsThePreference(t *testing.T) {
+	logs := observeLogs(t, zap.NewAtomicLevelAt(zap.InfoLevel))
 	e := NewChildExclusion()
 	a := takeShared(e, context.Background(), "plan", "doc-a")
 	if !returned(a.done) {
@@ -185,6 +209,7 @@ func TestChildExclusionCancelledPendingExclusiveClearsThePreference(t *testing.T
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	x := takeExclusive(e, ctx, "large")
+	awaitLogs(t, logs, drainLine, 1)
 	if !stillWaiting(x.done) {
 		t.Fatal("exclusive taken beside a shared holder")
 	}
@@ -204,6 +229,7 @@ func TestChildExclusionCancelledPendingExclusiveClearsThePreference(t *testing.T
 // E1 holder token: a shared take under the exclusive owner's context passes;
 // one under another context, or under a released owner's, waits.
 func TestChildExclusionOwnerTokenPasses(t *testing.T) {
+	logs := observeLogs(t, zap.NewAtomicLevelAt(zap.InfoLevel))
 	e := NewChildExclusion()
 	stale, staleRelease, err := e.Exclusive(context.Background(), "earlier")
 	if err != nil {
@@ -221,6 +247,7 @@ func TestChildExclusionOwnerTokenPasses(t *testing.T) {
 	own.release()
 	other := takeShared(e, context.Background(), "plan", "doc-o")
 	staleTake := takeShared(e, stale, "plan", "earlier")
+	awaitLogs(t, logs, waitLine, 2)
 	if !stillWaiting(other.done) || !stillWaiting(staleTake.done) {
 		t.Fatal("a shared take without the owner's token passed the exclusive")
 	}
@@ -236,6 +263,7 @@ func TestChildExclusionOwnerTokenPasses(t *testing.T) {
 func TestChildExclusionWaitReturnsTheContextError(t *testing.T) {
 	for name, cause := range map[string]error{"stop": nil, "preempted": errPreempted} {
 		t.Run(name, func(t *testing.T) {
+			logs := observeLogs(t, zap.NewAtomicLevelAt(zap.InfoLevel))
 			e := NewChildExclusion()
 			_, release, err := e.Exclusive(context.Background(), "large")
 			if err != nil {
@@ -244,6 +272,7 @@ func TestChildExclusionWaitReturnsTheContextError(t *testing.T) {
 			defer release()
 			ctx, cancel := context.WithCancelCause(context.Background())
 			s := takeShared(e, ctx, "plan", "doc-s")
+			awaitLogs(t, logs, waitLine, 1)
 			if !stillWaiting(s.done) {
 				t.Fatal("a shared take passed the exclusive")
 			}
@@ -266,6 +295,7 @@ func TestChildExclusionWaitReturnsTheContextError(t *testing.T) {
 // and for an exclusive wait.
 func TestChildExclusionWaitReturnsALostLease(t *testing.T) {
 	t.Run("shared", func(t *testing.T) {
+		logs := observeLogs(t, zap.NewAtomicLevelAt(zap.InfoLevel))
 		e := NewChildExclusion()
 		_, release, err := e.Exclusive(context.Background(), "large")
 		if err != nil {
@@ -274,6 +304,7 @@ func TestChildExclusionWaitReturnsALostLease(t *testing.T) {
 		defer release()
 		ctx, cancel := context.WithCancelCause(context.Background())
 		s := takeShared(e, ctx, "plan", "doc-s")
+		awaitLogs(t, logs, waitLine, 1)
 		if !stillWaiting(s.done) {
 			t.Fatal("a shared take passed the exclusive")
 		}
@@ -283,6 +314,7 @@ func TestChildExclusionWaitReturnsALostLease(t *testing.T) {
 		}
 	})
 	t.Run("exclusive", func(t *testing.T) {
+		logs := observeLogs(t, zap.NewAtomicLevelAt(zap.InfoLevel))
 		e := NewChildExclusion()
 		release, err := e.Shared(context.Background(), "plan", "doc-a")
 		if err != nil {
@@ -291,6 +323,7 @@ func TestChildExclusionWaitReturnsALostLease(t *testing.T) {
 		defer release()
 		ctx, cancel := context.WithCancelCause(context.Background())
 		x := takeExclusive(e, ctx, "large")
+		awaitLogs(t, logs, drainLine, 1)
 		if !stillWaiting(x.done) {
 			t.Fatal("exclusive taken beside a shared holder")
 		}

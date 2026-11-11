@@ -445,6 +445,7 @@ func TestEntriesTakeSharedBeforeTheirLeases(t *testing.T) {
 		}, "acquire " + IntentKey(IndexLockKey("ragflow_t1")), enrichUpstream(t).URL, false},
 	} {
 		t.Run(name, func(t *testing.T) {
+			logs := observeLogs(t, zap.NewAtomicLevelAt(zap.InfoLevel))
 			lock := NewChildExclusion()
 			reg := newMemLocks()
 			sidecar := entrySidecar(lock, reg, visioncanonical.Command{Executable: "/nonexistent/sidecar"}, c.qdrant)
@@ -454,6 +455,7 @@ func TestEntriesTakeSharedBeforeTheirLeases(t *testing.T) {
 			}
 			done := make(chan error, 1)
 			go func() { done <- c.call(context.Background(), sidecar) }()
+			awaitLogs(t, logs, waitLine, 1)
 			if !stillWaiting(doneOf(done)) {
 				t.Fatal("the entry returned under the exclusive")
 			}
@@ -491,6 +493,7 @@ func doneOf(errs chan error) <-chan struct{} {
 // the large run waits exclusive completes; the large run then proceeds.
 func TestAnIndexHoldingTheVisionLeaseCompletesBeforeTheLargeRun(t *testing.T) {
 	lowerLargeSource(t)
+	logs := observeLogs(t, zap.NewAtomicLevelAt(zap.InfoLevel))
 	executable, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
@@ -512,6 +515,7 @@ func TestAnIndexHoldingTheVisionLeaseCompletesBeforeTheLargeRun(t *testing.T) {
 	}
 	runner, _ := exclusionRunner(t, lock, reg, &fakeSidecar{plan: twoRanges(), canonical: recordedDocling(t)})
 	runDone := runAsync(runner, context.Background())
+	awaitLogs(t, logs, drainLine, 1)
 	if !stillWaiting(doneOf(runDone)) || hasEvent(reg.snapshot(), "source exclusive: true") {
 		t.Fatalf("the large run read its source beside an index child: %v", reg.snapshot())
 	}
@@ -587,8 +591,9 @@ func TestTheLargeRunsOwnChildrenPassUnderItsExclusive(t *testing.T) {
 }
 
 // E2 ordinary arrives under exclusive: an ordinary entry waits, the wait is
-// logged with both ids and its length, and the entry starts after Run
-// returned.
+// logged with both ids and its length, and its child starts only after the
+// large run's last child ran (the exclusive is released right before Run
+// returns).
 func TestAnOrdinaryChildWaitsForTheLargeRun(t *testing.T) {
 	lowerLargeSource(t)
 	logs := observeLogs(t, zap.NewAtomicLevelAt(zap.InfoLevel))
@@ -602,34 +607,47 @@ func TestAnOrdinaryChildWaitsForTheLargeRun(t *testing.T) {
 	case <-time.After(exclusionWait):
 		t.Fatal("the large run never reached its plan")
 	}
-	ordinary := entrySidecar(lock, reg, visioncanonical.Command{Executable: "/nonexistent/sidecar"}, "http://qdrant.invalid")
+	command, seen := blockingChild(t)
+	ordinary := entrySidecar(lock, reg, command, "http://qdrant.invalid")
 	request := planInputs()
 	request.Scope.DocID = "ordinary"
+	ordinaryCtx, stopOrdinary := context.WithCancel(context.Background())
+	defer stopOrdinary()
 	ordinaryDone := make(chan error, 1)
 	go func() {
-		_, err := ordinary.Plan(context.Background(), request)
-		reg.log("ordinary plan returned")
+		_, err := ordinary.Plan(ordinaryCtx, request)
 		ordinaryDone <- err
 	}()
+	awaitLogs(t, logs, waitLine, 1)
 	if !stillWaiting(doneOf(ordinaryDone)) {
 		t.Fatal("the ordinary plan ran beside the large run")
 	}
+	if _, err := os.Stat(seen); err == nil {
+		t.Fatal("the ordinary child started under the large run")
+	}
 	close(sidecar.planHold)
+	if !started(seen) {
+		t.Fatal("the ordinary child never started")
+	}
+	reg.log("ordinary child started")
 	if err := awaitRun(t, runDone); err != nil {
 		t.Fatal(err)
 	}
-	reg.log("large run returned")
+	stopOrdinary()
 	select {
-	case err := <-ordinaryDone:
-		if err == nil || errors.Is(err, context.Canceled) {
-			t.Fatalf("ordinary plan: %v; want the child's start failure", err)
-		}
+	case <-ordinaryDone:
 	case <-time.After(exclusionWait):
 		t.Fatal("the ordinary plan never returned")
 	}
 	events := reg.snapshot()
-	if large, ordinary := indexOf(events, "large run returned"), indexOf(events, "ordinary plan returned"); ordinary < large {
-		t.Fatalf("events = %v; want the ordinary plan after the large run returned", events)
+	lastIndex := -1
+	for i, e := range events {
+		if e == "index exclusive: true" {
+			lastIndex = i
+		}
+	}
+	if lastIndex < 0 || indexOf(events, "ordinary child started") < lastIndex {
+		t.Fatalf("events = %v; want the ordinary child after the large run's last index", events)
 	}
 	waits := logLines(logs, "fork profile: child waits for the exclusive large run")
 	if len(waits) != 1 {
@@ -660,7 +678,6 @@ func TestTheLargeRunWaitsForAnInFlightChild(t *testing.T) {
 	request.Scope.DocID = "ordinary"
 	go func() {
 		_, err := ordinary.Plan(ordinaryCtx, request)
-		reg.log("ordinary plan returned")
 		ordinaryDone <- err
 	}()
 	if !started(seen) {
@@ -668,17 +685,19 @@ func TestTheLargeRunWaitsForAnInFlightChild(t *testing.T) {
 	}
 	runner, _ := exclusionRunner(t, lock, reg, &fakeSidecar{plan: twoRanges(), canonical: recordedDocling(t)})
 	runDone := runAsync(runner, context.Background())
+	awaitLogs(t, logs, drainLine, 1)
 	if !stillWaiting(doneOf(runDone)) || hasEvent(reg.snapshot(), "source exclusive: true") {
 		t.Fatalf("the large run read its source beside a child: %v", reg.snapshot())
 	}
+	reg.log("ordinary child stopped")
 	stopOrdinary()
 	if err := awaitRun(t, runDone); err != nil {
 		t.Fatal(err)
 	}
 	<-ordinaryDone
 	events := reg.snapshot()
-	if returned, read := indexOf(events, "ordinary plan returned"), indexOf(events, "source exclusive: true"); returned < 0 || read < returned {
-		t.Fatalf("events = %v; want the child returned before the large run's read", events)
+	if stopped, read := indexOf(events, "ordinary child stopped"), indexOf(events, "source exclusive: true"); read < stopped {
+		t.Fatalf("events = %v; want the large run's read only after the child was stopped", events)
 	}
 	drain := logLines(logs, "fork profile: large run waits for children to return")
 	if len(drain) != 1 {
@@ -695,6 +714,7 @@ func TestTheLargeRunWaitsForAnInFlightChild(t *testing.T) {
 func TestAnOrdinaryRunBlockedAtSharedEndsWithItsContext(t *testing.T) {
 	for name, cause := range map[string]error{"stop": context.Canceled, "lost run lease": errLeaseLost} {
 		t.Run(name, func(t *testing.T) {
+			logs := observeLogs(t, zap.NewAtomicLevelAt(zap.InfoLevel))
 			lock := NewChildExclusion()
 			reg := newMemLocks()
 			runner, sidecar := exclusionRunner(t, lock, reg, &fakeSidecar{plan: twoRanges(), canonical: recordedDocling(t)})
@@ -707,6 +727,7 @@ func TestAnOrdinaryRunBlockedAtSharedEndsWithItsContext(t *testing.T) {
 			defer releaseExclusive()
 			ctx, cancel := context.WithCancelCause(context.Background())
 			done := runAsync(runner, ctx)
+			awaitLogs(t, logs, waitLine, 1)
 			if !stillWaiting(doneOf(done)) {
 				t.Fatal("the ordinary run passed the exclusive")
 			}
@@ -732,6 +753,7 @@ func TestALargeRunBlockedAtExclusiveEndsWithItsContext(t *testing.T) {
 	lowerLargeSource(t)
 	for _, name := range []string{"stop", "lost gate lease"} {
 		t.Run(name, func(t *testing.T) {
+			logs := observeLogs(t, zap.NewAtomicLevelAt(zap.InfoLevel))
 			lock := NewChildExclusion()
 			reg := newMemLocks()
 			releaseShared, err := lock.Shared(context.Background(), "plan", "ordinary")
@@ -751,6 +773,7 @@ func TestALargeRunBlockedAtExclusiveEndsWithItsContext(t *testing.T) {
 			parent, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			done := runAsync(runner, parent)
+			awaitLogs(t, logs, drainLine, 1)
 			if !stillWaiting(doneOf(done)) || hasEvent(reg.snapshot(), "source exclusive: true") {
 				t.Fatal("the large run passed a shared holder")
 			}
@@ -816,6 +839,7 @@ func TestBackfillPlansALargeSourceUnderSharedOnly(t *testing.T) {
 // E2 backfill, small document: its plan is blocked behind a large run; an
 // ingestor stop ends the wait and ResolveMarker leaves the marker uncounted.
 func TestBackfillOfASmallSourceBlockedBehindALargeRunLeavesTheMarkerOnStop(t *testing.T) {
+	logs := observeLogs(t, zap.NewAtomicLevelAt(zap.InfoLevel))
 	reg := newMemLocks()
 	backfill, planner := gateBackfill(t, reg)
 	lock := NewChildExclusion()
@@ -836,6 +860,7 @@ func TestBackfillOfASmallSourceBlockedBehindALargeRunLeavesTheMarkerOnStop(t *te
 		got, err := backfill.ResolveMarker(ctx, dueMarker(t, db, "doc-1"))
 		done <- outcome{got, err}
 	}()
+	awaitLogs(t, logs, waitLine, 1)
 	select {
 	case o := <-done:
 		t.Fatalf("ResolveMarker returned %q, %v under the large run", o.got, o.err)
@@ -861,6 +886,7 @@ func TestBackfillOfASmallSourceBlockedBehindALargeRunLeavesTheMarkerOnStop(t *te
 func TestVisualGraphBlockedAtSharedIsShutdownOrLeaseLost(t *testing.T) {
 	for name, cause := range map[string]error{"stop": nil, "lost lease": errLeaseLost} {
 		t.Run(name, func(t *testing.T) {
+			logs := observeLogs(t, zap.NewAtomicLevelAt(zap.InfoLevel))
 			e := newVGEnv(t)
 			lock := NewChildExclusion()
 			e.sidecar.Exclusion = lock
@@ -880,6 +906,7 @@ func TestVisualGraphBlockedAtSharedIsShutdownOrLeaseLost(t *testing.T) {
 				run, err := e.run(ctx, acquireStep(), resultStep("ok", "", false))
 				done <- outcome{run, err}
 			}()
+			awaitLogs(t, logs, waitLine, 1)
 			select {
 			case o := <-done:
 				t.Fatalf("the build ran under the exclusive: %v", o.run.Outcome)
@@ -918,8 +945,22 @@ func TestALookaheadBlockedAtSharedReturnsPreempted(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer releaseExclusive()
-	sidecar, runner, reg, other := preemptRun(t)
+	sidecar, runner, reg, _ := preemptRun(t)
 	real := entrySidecar(lock, newMemLocks(), visioncanonical.Command{Executable: "/nonexistent/sidecar"}, "http://qdrant.invalid")
+	// preemptRun's index hook, with the look-ahead's arrival at shared
+	// confirmed before the entry preempts it.
+	leave := func() {}
+	sidecar.index = func(ctx context.Context, i int) error {
+		if i != 0 {
+			return nil
+		}
+		if err := sidecar.await(ctx, "canonical 1"); err != nil {
+			return err
+		}
+		awaitLogs(t, logs, waitLine, 1)
+		leave = runner.Children.enter()
+		return sidecar.await(ctx, "canonical 1 done")
+	}
 	var attempts atomic.Int32
 	sidecar.canonical = func(ctx context.Context, i int) error {
 		if i == 1 && attempts.Add(1) == 1 {
@@ -946,7 +987,7 @@ func TestALookaheadBlockedAtSharedReturnsPreempted(t *testing.T) {
 	if runs, calls := budgetState(runner.Children); runs != 1 || calls != 0 {
 		t.Fatalf("budget runs %d, calls %d with the other run in; want 1, 0", runs, calls)
 	}
-	(*other)()
+	leave()
 	if got := lookaheadSummary(t, logs)["preempted"]; got != int64(1) {
 		t.Fatalf("preempted logged %v; want 1", got)
 	}
@@ -959,6 +1000,7 @@ func TestALookaheadBlockedAtSharedReturnsPreempted(t *testing.T) {
 // pool-derived context, so the stop ends it, ahead.stop() returns and the
 // slot is released.
 func TestARunStoppedWhileItsLookaheadIsBlockedReturns(t *testing.T) {
+	logs := observeLogs(t, zap.NewAtomicLevelAt(zap.InfoLevel))
 	lock := NewChildExclusion()
 	_, releaseExclusive, err := lock.Exclusive(context.Background(), "large")
 	if err != nil {
@@ -982,6 +1024,7 @@ func TestARunStoppedWhileItsLookaheadIsBlockedReturns(t *testing.T) {
 		if err := sidecar.await(ctx, "canonical 1"); err != nil {
 			return err
 		}
+		awaitLogs(t, logs, waitLine, 1)
 		cancel()
 		return ctx.Err()
 	}
@@ -1004,6 +1047,7 @@ func TestARunStoppedWhileItsLookaheadIsBlockedReturns(t *testing.T) {
 // which sees one owner at a time.
 func TestTwoLargeRunsSerializeAtTheGate(t *testing.T) {
 	lowerLargeSource(t)
+	logs := observeLogs(t, zap.NewAtomicLevelAt(zap.InfoLevel))
 	lock := NewChildExclusion()
 	reg := newMemLocks()
 	first, firstSidecar := exclusionRunner(t, lock, reg, &fakeSidecar{plan: twoRanges(), canonical: recordedDocling(t)})
@@ -1016,6 +1060,8 @@ func TestTwoLargeRunsSerializeAtTheGate(t *testing.T) {
 		t.Fatal("the first run never reached its plan")
 	}
 	secondDone := runAsync(second, context.Background())
+	// holdLargeSource logs the line for both runs; the second's is its arrival.
+	awaitLogs(t, logs, "fork profile: large source waits for the large-source gate", 2)
 	if !stillWaiting(doneOf(secondDone)) {
 		t.Fatal("the second large run ran beside the first")
 	}
@@ -1043,5 +1089,24 @@ func TestTwoLargeRunsSerializeAtTheGate(t *testing.T) {
 	}
 	if len(acquires) != 2 || len(releases) != 2 || acquires[1] < releases[0] {
 		t.Fatalf("events = %v; want the second gate after the first's release", events)
+	}
+}
+
+// E4 astra r1: a build lease already lost when the uncontended shared take
+// succeeds still releases the holder (the outcome is lease_lost, from the
+// call), so no later large run waits on a leaked holder.
+func TestVisualGraphReleasesSharedWhenTheLeaseIsAlreadyLost(t *testing.T) {
+	e := newVGEnv(t)
+	lock := NewChildExclusion()
+	e.sidecar.Exclusion = lock
+	ctx, cancel := context.WithCancelCause(context.Background())
+	cancel(errLeaseLost)
+	run, err := e.run(ctx, acquireStep(), resultStep("ok", "", false))
+	wantOutcome(t, run, VisualGraphLeaseLost)
+	if !LeaseLost(ctx, err) || run.Mutated || run.Wiped {
+		t.Fatalf("err %v, run %+v", err, run)
+	}
+	if shared, _, _ := lock.state(); shared != 0 {
+		t.Fatalf("holders %d after the call; want 0 (leaked holder)", shared)
 	}
 }
