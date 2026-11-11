@@ -2,6 +2,7 @@ package store
 
 import (
 	"bufio"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -248,4 +249,43 @@ func sameRuns(got, want string) bool {
 	}
 	_ = want
 	return false
+}
+
+// failingSyncDir fails the directory fsync and nothing else, counting calls.
+type failingSyncDir struct {
+	OSFS
+	calls int
+}
+
+func (f *failingSyncDir) SyncDir(string) error {
+	f.calls++
+	return errors.New("dir fsync failed")
+}
+
+// review r1 #3: once the rename succeeded the file is committed; a failed
+// directory fsync is logged, not returned, for every replace writer.
+func TestReplaceCommitsDespiteADirFsyncFailure(t *testing.T) {
+	s, _ := testStore(t, time.UnixMilli(1))
+	fs := &failingSyncDir{}
+	s.fs = fs
+	r := pyvalue.NewDict()
+	r.Set("candidate_key", "k")
+	if err := s.WriteArtifactRecords("ds-1", []*pyvalue.Dict{r}); err != nil {
+		t.Fatalf("S4: %v", err)
+	}
+	if err := s.WriteABResult("ds-1", r); err != nil {
+		t.Fatalf("S5: %v", err)
+	}
+	if err := s.WriteManaged("ds-1", []any{}); err != nil {
+		t.Fatalf("managed: %v", err)
+	}
+	for _, p := range []string{filepath.Join(s.cfg.ArtifactGoldDir, "ds-1.json"),
+		filepath.Join(s.cfg.ArtifactGoldDir, "ds-1.abtest.json"), filepath.Join(s.cfg.GoldSetDir, "ds-1.json")} {
+		if _, err := os.Stat(p); err != nil {
+			t.Errorf("%s not committed: %v", p, err)
+		}
+	}
+	if fs.calls != 3 {
+		t.Errorf("directory fsync attempted %d times, want 3 (one per replace)", fs.calls)
+	}
 }

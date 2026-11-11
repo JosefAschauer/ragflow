@@ -7,6 +7,9 @@ import (
 	"syscall"
 	"unicode/utf8"
 
+	"go.uber.org/zap"
+
+	"ragflow/internal/common"
 	"ragflow/internal/forkeval/py"
 	"ragflow/internal/pyvalue"
 )
@@ -145,7 +148,7 @@ func (s *Store) WriteManaged(datasetID string, cases []any) error {
 	payload.Set("cases", clean)
 	text := pyvalue.JSONDumps(payload)
 	if !utf8.ValidString(text) {
-		return &py.Exc{Type: "UnicodeEncodeError", Msg: "'utf-8' codec can't encode a surrogate: surrogates not allowed"}
+		return errSurrogate()
 	}
 	dir := s.cfg.GoldSetDir
 	safe := ManagedSafeID(datasetID)
@@ -163,7 +166,7 @@ func (s *Store) replaceLocked(dir, lockPath, prefix, target string, data []byte)
 		return err
 	}
 	defer unlock()
-	return replaceFile(dir, prefix, target, data)
+	return replaceFile(s.fs, dir, prefix, target, data)
 }
 
 // lockFile takes an exclusive flock on path (created when absent).
@@ -182,7 +185,11 @@ func lockFile(path string) (func(), error) {
 	}, nil
 }
 
-func replaceFile(dir, prefix, target string, data []byte) error {
+// replaceFile writes data to a unique temp file in dir, fsyncs it and renames
+// it onto target; the temp file is removed on any failure before the rename.
+// Once the rename succeeded the file is committed: a failed directory fsync
+// is logged, not returned (the fork's writers make none).
+func replaceFile(fs FS, dir, prefix, target string, data []byte) error {
 	tmp, err := os.CreateTemp(dir, prefix+".*.tmp")
 	if err != nil {
 		return err
@@ -209,7 +216,15 @@ func replaceFile(dir, prefix, target string, data []byte) error {
 		return err
 	}
 	ok = true
-	return OSFS{}.SyncDir(dir)
+	if err := fs.SyncDir(dir); err != nil {
+		common.Warn("eval store: directory fsync after replace failed", zap.String("dir", dir), zap.Error(err))
+	}
+	return nil
+}
+
+// errSurrogate is what CPython's utf-8 file write raises for a lone surrogate.
+func errSurrogate() error {
+	return &py.Exc{Type: "UnicodeEncodeError", Msg: "'utf-8' codec can't encode a surrogate: surrogates not allowed"}
 }
 
 func copyDict(d *pyvalue.Dict) *pyvalue.Dict {

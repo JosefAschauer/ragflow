@@ -106,6 +106,16 @@ MERGE_CELLS = [
     ("parity two docs", [_rec("k1", _canon("d1", ["a"]), "merge"), _rec("k7", _canon("d2", ["q"]), "split")],
      [_rec("k1", _canon("d1", ["a"])), _rec("k8", _canon("d1", ["b"]))], ["d1"]),
     ("parity empty", [], [], []),
+    # review r1 #2: the fork's refreshed_docs line raises on the fresh side, after prior_by_key and before retention.
+    ("fresh canonical str", [], [_rec("k1", "x")], ["d1"]),
+    ("fresh canonical list", [], [_rec("k1", [1])], ["d1"]),
+    ("fresh canonical int", [], [_rec("k1", 5)], ["d1"]),
+    ("fresh canonical no doc_id", [], [_rec("k1", {"member_ids": ["a"]})], ["d1"]),
+    ("fresh doc_id list", [], [_rec("k1", {"doc_id": ["d1"]})], ["d1"]),
+    ("fresh before retention", [_rec("k2", "x")], [_rec("k1", {"member_ids": ["a"]})], ["d1"]),
+    ("prior before fresh", [{"canonical": _canon("d1", ["a"])}], [_rec("k1", "x")], ["d1"]),
+    ("prior key missing", [{"canonical": _canon("d1", ["a"])}], [], ["d1"]),
+    ("fresh key missing", [], [{"canonical": _canon("d1", ["a"])}], ["d1"]),
 ]
 
 
@@ -132,10 +142,15 @@ def merge():
     vendored, fixed = _fixed_merge()
     cells = []
     for name, prior, fresh, scanned in MERGE_CELLS:
-        refreshed = sorted({r["canonical"]["doc_id"] for r in fresh if r.get("canonical")})
-        parity = refreshed == sorted(scanned)
         prior_text, fresh_text = json.dumps(prior), json.dumps(fresh)
         prior, fresh = json.loads(prior_text), json.loads(fresh_text)
+        try:
+            refreshed = sorted({r["canonical"]["doc_id"] for r in fresh if r.get("canonical")})
+            parity = refreshed == sorted(scanned)
+        except Exception:
+            # The fork's own line (gold:208) raises for this fresh list; the function below raises it in its own
+            # order (prior_by_key first), identically in both bodies.
+            parity = False
         try:
             out = vendored(prior, fresh) if parity else fixed(prior, fresh, set(scanned))
             result, error = json.dumps(out), None
@@ -156,6 +171,9 @@ WRITE_RECORDS = [
 ]
 AB_PAYLOADS = [
     ("ds-1", " m ", {"k1": "merge", "k2": "lane_off"}, {"n": 2, "rate": None, "f1": 0.5, "x": float("inf")}, 0),
+    # AB-7 (review r1 #4): every decision the eval lane answers, in record order.
+    ("ds-1", "m", {"k3": "no_crop", "k1": "merge", "k2": "split", "k5": "abstain", "k4": "error"},
+     {"n": 5, "rate": 0.2}, 7),
     ("ds-1", "\u6a21\u578b", {}, {}, 123456),
 ]
 

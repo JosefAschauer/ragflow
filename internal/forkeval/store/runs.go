@@ -99,7 +99,7 @@ func (s *Store) UpdateRun(datasetID, userID, kind, key string, update func(curre
 	}
 	group.Set(key, next)
 	runs.Set(kind, group)
-	return replaceFile(dir, filepath.Base(path), path, []byte(pyvalue.JSONDumps(runs)))
+	return replaceFile(s.fs, dir, filepath.Base(path), path, []byte(pyvalue.JSONDumps(runs)))
 }
 
 // SweepInterrupted marks every persisted run still "running" as "error"
@@ -116,7 +116,7 @@ func (s *Store) SweepInterrupted() (int, error) {
 	}
 	marked := 0
 	for _, path := range files {
-		n, err := sweepFile(path, PyTime(s.now()))
+		n, err := sweepFile(s.fs, path, PyTime(s.now()))
 		if err != nil {
 			common.Warn("eval run sweep: file skipped", zap.String("path", path), zap.Error(err))
 			continue
@@ -126,7 +126,7 @@ func (s *Store) SweepInterrupted() (int, error) {
 	return marked, nil
 }
 
-func sweepFile(path string, now float64) (int, error) {
+func sweepFile(fs FS, path string, now float64) (int, error) {
 	unlock, err := lockFile(path + ".lock")
 	if err != nil {
 		return 0, err
@@ -160,5 +160,5 @@ func sweepFile(path string, now float64) (int, error) {
 	if marked == 0 {
 		return 0, nil
 	}
-	return marked, replaceFile(filepath.Dir(path), filepath.Base(path), path, []byte(pyvalue.JSONDumps(runs)))
+	return marked, replaceFile(fs, filepath.Dir(path), filepath.Base(path), path, []byte(pyvalue.JSONDumps(runs)))
 }

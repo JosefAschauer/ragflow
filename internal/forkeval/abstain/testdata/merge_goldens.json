@@ -220,6 +220,132 @@
    "parity": true,
    "result": "[]",
    "error": null
+  },
+  {
+   "name": "fresh canonical str",
+   "prior": "[]",
+   "fresh": "[{\"candidate_key\": \"k1\", \"canonical\": \"x\", \"reason\": \"r\", \"label\": null, \"labeler\": null, \"labeled_at\": null}]",
+   "scanned": [
+    "d1"
+   ],
+   "parity": false,
+   "result": null,
+   "error": [
+    "TypeError",
+    "string indices must be integers, not 'str'"
+   ]
+  },
+  {
+   "name": "fresh canonical list",
+   "prior": "[]",
+   "fresh": "[{\"candidate_key\": \"k1\", \"canonical\": [1], \"reason\": \"r\", \"label\": null, \"labeler\": null, \"labeled_at\": null}]",
+   "scanned": [
+    "d1"
+   ],
+   "parity": false,
+   "result": null,
+   "error": [
+    "TypeError",
+    "list indices must be integers or slices, not str"
+   ]
+  },
+  {
+   "name": "fresh canonical int",
+   "prior": "[]",
+   "fresh": "[{\"candidate_key\": \"k1\", \"canonical\": 5, \"reason\": \"r\", \"label\": null, \"labeler\": null, \"labeled_at\": null}]",
+   "scanned": [
+    "d1"
+   ],
+   "parity": false,
+   "result": null,
+   "error": [
+    "TypeError",
+    "'int' object is not subscriptable"
+   ]
+  },
+  {
+   "name": "fresh canonical no doc_id",
+   "prior": "[]",
+   "fresh": "[{\"candidate_key\": \"k1\", \"canonical\": {\"member_ids\": [\"a\"]}, \"reason\": \"r\", \"label\": null, \"labeler\": null, \"labeled_at\": null}]",
+   "scanned": [
+    "d1"
+   ],
+   "parity": false,
+   "result": null,
+   "error": [
+    "KeyError",
+    "'doc_id'"
+   ]
+  },
+  {
+   "name": "fresh doc_id list",
+   "prior": "[]",
+   "fresh": "[{\"candidate_key\": \"k1\", \"canonical\": {\"doc_id\": [\"d1\"]}, \"reason\": \"r\", \"label\": null, \"labeler\": null, \"labeled_at\": null}]",
+   "scanned": [
+    "d1"
+   ],
+   "parity": false,
+   "result": null,
+   "error": [
+    "TypeError",
+    "unhashable type: 'list'"
+   ]
+  },
+  {
+   "name": "fresh before retention",
+   "prior": "[{\"candidate_key\": \"k2\", \"canonical\": \"x\", \"reason\": \"r\", \"label\": null, \"labeler\": null, \"labeled_at\": null}]",
+   "fresh": "[{\"candidate_key\": \"k1\", \"canonical\": {\"member_ids\": [\"a\"]}, \"reason\": \"r\", \"label\": null, \"labeler\": null, \"labeled_at\": null}]",
+   "scanned": [
+    "d1"
+   ],
+   "parity": false,
+   "result": null,
+   "error": [
+    "KeyError",
+    "'doc_id'"
+   ]
+  },
+  {
+   "name": "prior before fresh",
+   "prior": "[{\"canonical\": {\"dataset_id\": \"ds\", \"doc_id\": \"d1\", \"parse_generation\": \"g1\", \"grouper_version\": \"v1\", \"member_ids\": [\"a\"]}}]",
+   "fresh": "[{\"candidate_key\": \"k1\", \"canonical\": \"x\", \"reason\": \"r\", \"label\": null, \"labeler\": null, \"labeled_at\": null}]",
+   "scanned": [
+    "d1"
+   ],
+   "parity": false,
+   "result": null,
+   "error": [
+    "KeyError",
+    "'candidate_key'"
+   ]
+  },
+  {
+   "name": "prior key missing",
+   "prior": "[{\"canonical\": {\"dataset_id\": \"ds\", \"doc_id\": \"d1\", \"parse_generation\": \"g1\", \"grouper_version\": \"v1\", \"member_ids\": [\"a\"]}}]",
+   "fresh": "[]",
+   "scanned": [
+    "d1"
+   ],
+   "parity": false,
+   "result": null,
+   "error": [
+    "KeyError",
+    "'candidate_key'"
+   ]
+  },
+  {
+   "name": "fresh key missing",
+   "prior": "[]",
+   "fresh": "[{\"canonical\": {\"dataset_id\": \"ds\", \"doc_id\": \"d1\", \"parse_generation\": \"g1\", \"grouper_version\": \"v1\", \"member_ids\": [\"a\"]}}]",
+   "scanned": [
+    "d1"
+   ],
+   "parity": true,
+   "result": null,
+   "error": [
+    "KeyError",
+    "'candidate_key'"
+   ]
   }
  ]
 }

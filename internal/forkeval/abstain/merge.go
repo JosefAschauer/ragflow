@@ -17,9 +17,12 @@ import (
 // record is appended, carrying a prior human label when the prior record of
 // the same candidate_key (the last one, over the whole prior) has a label and
 // an equal canonical (Python ==, pyvalue.Equal). The fork's raise cases are
-// errors (*py.Exc): a record without candidate_key (KeyError), an unhashable
-// key or doc_id (TypeError), a truthy canonical that is not a dict
-// (AttributeError).
+// errors (*py.Exc), in the fork's order: a prior record without candidate_key
+// (KeyError) or with an unhashable one (TypeError); a fresh record's truthy
+// canonical without doc_id (KeyError), not subscriptable by a str (TypeError)
+// or with an unhashable doc_id (TypeError); a prior truthy canonical that is
+// not a dict (AttributeError) or an unhashable prior doc_id; a fresh record
+// without candidate_key.
 func MergeExport(prior, fresh []*pyvalue.Dict, scanned map[string]bool) ([]*pyvalue.Dict, error) {
 	type entry struct {
 		key    any
@@ -42,6 +45,22 @@ func MergeExport(prior, fresh []*pyvalue.Dict, scanned map[string]bool) ([]*pyva
 		}
 		if !found {
 			byKey = append(byKey, entry{key, r})
+		}
+	}
+	// refreshed_docs = {r["canonical"]["doc_id"] for r in fresh_records if
+	// r.get("canonical")}: evaluated for its raises only (gold:208); retention
+	// tests scanned (S5(a)).
+	for _, f := range fresh {
+		canonical, _ := f.Get("canonical")
+		if !pyvalue.Truthy(canonical) {
+			continue
+		}
+		docID, err := getItem(canonical, "doc_id")
+		if err != nil {
+			return nil, err
+		}
+		if err := hashable(docID); err != nil {
+			return nil, err
 		}
 	}
 	out := []*pyvalue.Dict{}
@@ -102,6 +121,24 @@ func candidateKey(r *pyvalue.Dict) (any, error) {
 		return nil, &py.Exc{Type: "KeyError", Msg: "'candidate_key'"}
 	}
 	return key, hashable(key)
+}
+
+// getItem is value[key] for a str key: a dict's value (KeyError when absent);
+// a str or list raises TypeError on a str index, any other value is not
+// subscriptable.
+func getItem(value any, key string) (any, error) {
+	switch x := value.(type) {
+	case *pyvalue.Dict:
+		if v, ok := x.Get(key); ok {
+			return v, nil
+		}
+		return nil, &py.Exc{Type: "KeyError", Msg: pyvalue.StrRepr(key)}
+	case string:
+		return nil, &py.Exc{Type: "TypeError", Msg: "string indices must be integers, not 'str'"}
+	case []any:
+		return nil, &py.Exc{Type: "TypeError", Msg: "list indices must be integers or slices, not str"}
+	}
+	return nil, &py.Exc{Type: "TypeError", Msg: "'" + py.TypeName(value) + "' object is not subscriptable"}
 }
 
 // hashable refuses the JSON values Python cannot hash.

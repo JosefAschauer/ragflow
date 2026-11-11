@@ -699,3 +699,42 @@ Deviation from the fork's writer: none in the bytes or modes; the lab also fsync
 (U6's `replaceFile`).
 
 U11e totals: 11 mutants, 11 killed.
+
+## U11a/b/e r1 (review `review_u11abe_sol_0111b.md`)
+
+Fixes: #1 `WriteArtifactRecords`/`WriteABResult` refuse a lone surrogate with `UnicodeEncodeError` before any temp
+file (as `WriteManaged`); #2 `MergeExport` evaluates the fork's `refreshed_docs` line (gold:208) for its raises,
+after `prior_by_key` and before retention (retention still tests `scanned`); #3 `replaceFile` takes the store's
+`FS` and logs a failed directory fsync after a successful rename instead of returning it (reaches U6's managed and
+run writers, intended); #4 the AB-7 golden gains a payload with all five decisions (`no_crop`, `merge`, `split`,
+`abstain`, `error`), µs 7 (here, not in U11f).
+
+The harness computes `refreshed` in its own try: when the fork's line raises for a fresh list, the cell runs the
+fixed body (identical to the vendored one up to retention) so the recorded raise is the function's own, in its
+order (`prior before fresh`: the prior KeyError wins). Goldens regenerated in the lab image (CPython 3.13);
+`test_wp9_abstain_goldens` re-derives all three sections there: OK (5 tests).
+
+| Shape | Pin |
+|---|---|
+| fresh canonical `"x"` / `[1]` / `5` → TypeError (str/list index, not subscriptable); without `doc_id` → KeyError; `doc_id` a list → TypeError | `TestMergeExportIsTheOracle` (cells `fresh canonical *`, `fresh doc_id list`) |
+| prior canonical `"x"` (AttributeError at retention) + fresh canonical without `doc_id` → the fresh KeyError first | `fresh before retention` |
+| prior without `candidate_key` + bad fresh canonical → the prior KeyError first; prior / fresh without `candidate_key` → KeyError | `prior before fresh`, `prior key missing`, `fresh key missing` |
+| lone surrogate in an S4 record and in an S5 payload → `UnicodeEncodeError`, target bytes unchanged, no `*.tmp` | `TestLoneSurrogateIsRefused` |
+| replace onto a non-empty directory, both writers → error, no `*.tmp`, target untouched | `TestWriteFailureRemovesTheTemp` (extended to `WriteABResult`) |
+| directory fsync fails after the rename (S4, S5, managed) → nil, files committed, one fsync attempt each through the seam | `TestReplaceCommitsDespiteADirFsyncFailure` |
+| S5 payload with all five decisions in record order | `TestWritesAreTheForks` (AB-7) |
+
+| Mutant | Edit | Result |
+|---|---|---|
+| R1-1 | surrogate guard removed from `replaceText` | KILLED: `TestLoneSurrogateIsRefused` (first form did not compile) |
+| R1-2 | `WriteABResult` bypasses the guard | KILLED: `TestLoneSurrogateIsRefused` |
+| R1-3 | dir-fsync error returned | KILLED: `TestReplaceCommitsDespiteADirFsyncFailure` (first form did not compile) |
+| R1-4 | dir fsync through `OSFS{}`, not the store's `FS` | SURVIVED at first; the pin now counts the seam's calls → KILLED |
+| R1-5 | fresh-side `refreshed_docs` evaluation removed | KILLED: `TestMergeExportIsTheOracle` |
+| R1-6 | fresh `doc_id` hashability not checked | KILLED |
+| R1-7 | str canonical answers AttributeError (the `.get` form) | KILLED |
+| R1-8 | S5 `decisions` keys sorted | KILLED: `TestWritesAreTheForks` (only the new five-decision cell is unsorted) |
+
+Suites: `go-lab-test.sh -count=1 ./internal/forkeval/... ./internal/handler/ ./internal/server/api/`: all ok.
+
+U11a/b/e r1 totals: 8 mutants, 8 killed (R1-4 after the pin was strengthened).

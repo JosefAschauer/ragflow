@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"syscall"
+	"unicode/utf8"
 
 	"ragflow/internal/pyvalue"
 )
@@ -76,7 +77,7 @@ func (s *Store) WriteArtifactRecords(datasetID string, records []*pyvalue.Dict) 
 	if err != nil {
 		return err
 	}
-	return replaceFile(dir, ds, target, []byte(pyvalue.JSONDumpsIndent(payload, false)))
+	return s.replaceText(dir, ds, target, pyvalue.JSONDumpsIndent(payload, false))
 }
 
 // WriteABResult is the file half of abstain_eval_service.save_ab_result (S5):
@@ -95,6 +96,15 @@ func (s *Store) WriteABResult(datasetID string, payload *pyvalue.Dict) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	return replaceFile(dir, ds+".abtest", filepath.Join(dir, ds+".abtest.json"),
-		[]byte(pyvalue.JSONDumpsIndent(payload, false)))
+	return s.replaceText(dir, ds+".abtest", filepath.Join(dir, ds+".abtest.json"), pyvalue.JSONDumpsIndent(payload, false))
+}
+
+// replaceText is replaceFile for json.dump text written through a utf-8
+// file: a lone surrogate raises UnicodeEncodeError and the target stays as it
+// was, as CPython's encoder does mid-write (the fork then unlinks its temp).
+func (s *Store) replaceText(dir, prefix, target, text string) error {
+	if !utf8.ValidString(text) {
+		return errSurrogate()
+	}
+	return replaceFile(s.fs, dir, prefix, target, []byte(text))
 }

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"ragflow/internal/forkeval/py"
 	"ragflow/internal/forkeval/store"
 	"ragflow/internal/pyvalue"
 	"ragflow/internal/server/config"
@@ -140,20 +141,61 @@ func TestTryLockArtifact(t *testing.T) {
 	}
 }
 
-// A failed replace leaves no temp file and the target as it was.
+// A failed replace leaves no temp file and the target as it was, for both
+// writers.
 func TestWriteFailureRemovesTheTemp(t *testing.T) {
 	st, dir := testStore(t)
-	target := filepath.Join(dir, "ds-1.json")
-	if err := os.MkdirAll(filepath.Join(target, "keep"), 0o755); err != nil {
+	for name, write := range map[string]func() error{
+		"ds-1.json":        func() error { return st.WriteArtifactRecords("ds-1", nil) },
+		"ds-1.abtest.json": func() error { return st.WriteABResult("ds-1", pyvalue.NewDict()) },
+	} {
+		target := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Join(target, "keep"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := write(); err == nil {
+			t.Fatalf("%s: replace onto a non-empty directory succeeded", name)
+		}
+		if left, _ := filepath.Glob(filepath.Join(dir, "*.tmp")); len(left) != 0 {
+			t.Errorf("%s: temp files left: %v", name, left)
+		}
+		if _, err := os.Stat(filepath.Join(target, "keep")); err != nil {
+			t.Errorf("%s: target changed: %v", name, err)
+		}
+	}
+}
+
+// review r1 #1: a lone surrogate in a record or an A/B payload raises
+// UnicodeEncodeError (CPython's utf-8 write under ensure_ascii=False); the
+// target keeps its bytes and no temp file is left, for both writers.
+func TestLoneSurrogateIsRefused(t *testing.T) {
+	st, dir := testStore(t)
+	good := pyvalue.NewDict()
+	good.Set("candidate_key", "k")
+	if err := st.WriteArtifactRecords("ds-1", []*pyvalue.Dict{good}); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.WriteArtifactRecords("ds-1", nil); err == nil {
-		t.Fatal("replace onto a non-empty directory succeeded")
+	if err := st.WriteABResult("ds-1", good); err != nil {
+		t.Fatal(err)
 	}
-	if left, _ := filepath.Glob(filepath.Join(dir, "*.tmp")); len(left) != 0 {
-		t.Errorf("temp files left: %v", left)
-	}
-	if _, err := os.Stat(filepath.Join(target, "keep")); err != nil {
-		t.Errorf("target changed: %v", err)
+	bad := pyvalue.NewDict()
+	bad.Set("candidate_key", "k")
+	bad.Set("ocr_preview", "\xed\xa0\x80")
+	for name, write := range map[string]func() error{
+		"ds-1.json":        func() error { return st.WriteArtifactRecords("ds-1", []*pyvalue.Dict{bad}) },
+		"ds-1.abtest.json": func() error { return st.WriteABResult("ds-1", bad) },
+	} {
+		before, _ := os.ReadFile(filepath.Join(dir, name))
+		err := write()
+		var exc *py.Exc
+		if !errors.As(err, &exc) || exc.Type != "UnicodeEncodeError" {
+			t.Fatalf("%s: %v, want UnicodeEncodeError", name, err)
+		}
+		if after, _ := os.ReadFile(filepath.Join(dir, name)); string(after) != string(before) {
+			t.Errorf("%s: the refused write changed the file", name)
+		}
+		if left, _ := filepath.Glob(filepath.Join(dir, "*.tmp")); len(left) != 0 {
+			t.Errorf("%s: temp files left: %v", name, left)
+		}
 	}
 }
