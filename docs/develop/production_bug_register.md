@@ -2803,7 +2803,10 @@ Checked and not registered (2026-11-01):
   A reparse that removes the candidates leaves records with a stale generation, stale `crop_img_ids` and human labels,
   which `labelled_records` (:255-258) feeds to `run_abstain_ab.py`. Fix direction: pass the scanned `doc_ids` (export
   :47-53) into the merge and drop prior records of every scanned document without a fresh record; keep unscanned (not
-  DONE / deleted) documents as now. Not fixed.
+  DONE / deleted) documents as now. Not fixed in the fork.
+  Lab fix: WP9 U11 (2026-11-11): the Go merge `abstain.MergeExport` keeps a prior record only when its document was
+  not scanned (U11b, 02e29f9f2), and `--fork-abstain=export` passes every document whose discovery ran, zero
+  candidates included (U11f, 3130eda12). Pins AE-5 (merge), AX-5b (export end to end). The production fix steps above are unchanged.
 - Fork defect candidate (2026-11-10, WP9 U10 enumeration v2 S11, sol-confirmed, spot-checked): the abstain A/B sends
   sorted member ids next to reading-order crops. `build_candidate_record` stores `canonical.member_ids` sorted
   (`artifact_gold_service.py:70`) but `crop_img_ids` in reading order (:187, from `artifact_enrichment.py:684-695`);
@@ -2811,4 +2814,9 @@ Checked and not registered (2026-11-01):
   match the crops. Whenever lexical and reading order differ the model is told crop i is the wrong member, so the A/B's
   merge/split measurement runs on misaligned input. The production lane is unaffected (discovery order, :684). Fix
   direction: persist the reading-order member ids in the record (generator_version bump) and build A/B candidates from
-  them. Not fixed.
+  them. Not fixed in the fork.
+  Lab fix: WP9 U11 (2026-11-11): the sidecar's abstain export stores `crop_member_ids` (discovery order, right after
+  `crop_img_ids`) with `generator_version` `p2-4a-2`, and the A/B builds its candidates from them; a labelled record
+  without a valid `crop_member_ids` is refused (U11c, 1bd56996f; U11f, 3130eda12). Pins AX-6 (export record), AB-5 (A/B sends the
+  crop-order ids). The field name may diverge from a later fork fix (rebase reconciles it, U12 L43). The production
+  fix steps above are unchanged.

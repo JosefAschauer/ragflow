@@ -990,3 +990,10 @@ Runs: `go-lab-test.sh -count=1` over `cmd`, `server/bootstrap`, `dao`, `forkrun`
 U11f totals: 42 mutants, 42 killed (F-10 after one added cell). Not pinned by a unit test: `main`'s dispatch
 (`runForkAbstain` after `dao.InitDB`/`checkDatabaseVersion`, before the engine) and `NewCommands`' wiring: the main
 agent's post-build `--fork-abstain=export --help` / `=ab --help` runs and U13 cover them.
+
+## U11g register and notes (docs only)
+
+No code, so no mutant. Check of the unit's failure state ("an entry without its pin ids"): the register's S5(a) entry
+names AE-5 and AX-5b, its S11 entry AX-6 and AB-5, each with "Lab fix: WP9 U11" and the production fix steps left as
+they were (`grep -n "Lab fix: WP9 U11" docs/develop/production_bug_register.md` → 2 lines). U10 M6 and its "Not
+verified" line now name the crop-order stub keys. Written in this branch only; the main agent merges the register.
