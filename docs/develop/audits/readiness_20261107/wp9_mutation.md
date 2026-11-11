@@ -800,7 +800,15 @@ Input shapes × code paths (one pin per cell):
 | L-1 | `crop_member_ids` sorted | KILLED: `LabExportTests` |
 | L-2 | `grouping_effective_parser_config` not applied | KILLED: `LabExportTests` |
 | L-3 | A/B candidates from `canonical.member_ids` (the fork's line) | KILLED: `test_s11_sends_the_crop_order_ids` |
-| L-4..L-10 | (cap wrapper installed; out-of-set get raises; language dropped; lookup denies instead of LookupError; count check removed; `all_lane_off` always false; `install_export` skipped) | running at commit time; recorded in the follow-up docs commit |
+| L-4 | `bounded_adjudicator` (cap 1) installed | KILLED: five-record and duplicate-key cells |
+| L-5 | out-of-set `get` raises (enrich mode's storage) | KILLED: `test_crop_paths` |
+| L-6 | language dropped | KILLED: `test_language_reaches_the_bundle` |
+| L-7 | refused model denies instead of LookupError | KILLED: `test_lane_off_producers` (unresolvable) |
+| L-8 | count check removed | KILLED: `test_a_short_lane_is_a_boundary_failure` |
+| L-9 | `all_lane_off` always false | KILLED: `test_lane_off_producers` (all three) |
+| L-10 | `install_export` skipped | KILLED: `test_engine_settings_and_denied_reads` |
+
+U11c totals: 27 mutants, 27 killed.
 
 ## U11d Go wire and gateway (`internal/ingestion/forkindex`, `internal/visioncanonical`, `internal/ingestion/forkrun`)
 
