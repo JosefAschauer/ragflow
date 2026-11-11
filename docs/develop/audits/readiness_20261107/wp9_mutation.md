@@ -389,3 +389,75 @@ float value as `1`, CPython `str(1.0)` as `1.0`, and Go skips a bool where CPyth
 map name stem in practice.
 
 U7 totals: 9 mutants, 9 killed.
+
+## U8 job runner (`internal/forkeval/jobs`)
+
+Oracle: the `runners` section of `vision_sidecar/testdata/wp9_store_goldens.json`, from the vendored
+`coverage_api._run_coverage_job` (`max_queries` 0 and 2, W12) and `eval_runner._run_retrieval_eval` with the
+retrieval, grounding and scoring legs replaced by the fixture's answers (`test_wp9_store_goldens.py` reruns the
+generator in the lab image and diffs: OK). The class pins script the probe legs (`world` in `runner_test.go`); the
+store is an in-memory `UpdateRun`.
+
+| Shape | Path | Pin |
+|---|---|---|
+| every query answered, `max_queries` 0 and 2 | coverage loop = the fork's result, less the D3 fields | `TestCoverageEqualsTheForksRunner` (J1-J3, W12) |
+| cases with notes (no positives; turns only), a NaN question, means at a `round(…, 3)` tie | eval loop = the fork's result; question sent = `str(q or "").strip()` | `TestEvaluationEqualsTheForksRunner` (J13, J15) |
+| 0.0625, 0.0005, 2.675, negatives | `Round3` = CPython `round(x, 3)` | `TestRound3IsPythons` (J15) |
+| hit at rank 2 on the first of two queries; rank 7; none with two queries | covered (second query not run) / weak / absent (row reports the first query) | `TestCoverageBuckets` (J1-J3) |
+| one failure + no hit; one failure + hit 2; one failure + hit 7 | unprobed `failed_queries 1`; covered; unprobed `best_rank 7` | `TestCoverageFailedQueries` (J4, J5, J5b) |
+| every concept J5b-shaped | run `done`, all unprobed | `TestCoverageAllUnprobedIsDone` (J5c) |
+| busy ×2 then ok; deadline; exception ×2 then ok; exception ×3 | 3 attempts covered; 2 attempts failed; 3 covered; 3 failed; waits 1 s, 2 s | `TestCoverageRetries` (J6, J6b, J7) |
+| gateway, validation 102, `kb_scope`, unlisted boundary, tag refusal, malformed result, probe value, a non-lab error | run `error` at once, one attempt, later probes not run | `TestCoverageFatalAnswers` (J6b, J7b, J8) |
+| coverage `output_nonfinite` | that query failed, run `done` | `TestCoverageOutputBoundaryIsPerQuery` (J7c) |
+| every query fails | run `error` "every probe failed: exception" | `TestCoverageEveryProbeFailed` (J9) |
+| 5 deadlines in a row; 4 + success + 4 | `error` "probe workers unavailable: worker_deadline"; `done` | `TestCoverageTransportAbort` (J19) |
+| gate answers `worker_start` | `error` "probe workers not ready: worker_start", `done 0`, no retrieval | `TestJobGate` (J18) |
+| second start of a running key while its call holds the only worker; another user's start | progress at once (`Existing`), no second job; a second job (R-b); no request context exists (J11 structural) | `TestSecondStartAnswersProgress` (J10, J11, R-b) |
+| three jobs, one worker, each call holding its slot 5 ms | at most 1 probe call in flight | `TestSchedulerCapsProbeCalls` (J16) |
+| Stop while a call runs; start after Stop | run stays `running` (sweep marks it); `ErrStopped` | `TestStopLeavesTheRunRunning` (D2) |
+| coverage blocked on concept 2 of 2; eval blocked on case 2 of 2 | persisted `done 1, total 2, running` | `TestRunsCheckpointProgress` (D2, R3/R7) |
+| eval: exception row, `output_encoding` row, recalls 1/0/0.5/0 | `{question, error}` rows counted in `n` not in means; recall-ordered rows, errors last; detector called once | `TestEvaluationRows` (J12, J7c, J14, J17) |
+| eval: a NaN question | retrieved and scored as `"nan"` | `TestEvaluationNonFiniteQuestion` |
+
+J18b (generation refetch) and the busy half of J18/R-j are the U5 cache pins (`TestSymbolMapsCacheFollowsTheGeneration`,
+`TestSymbolMapsCacheRetriesBusy`, mutants M5-3/M5-4). `go-lab-test.sh -race` over the package: clean.
+
+| Mutant | Pin cell | Edit | Result |
+|---|---|---|---|
+| U8-1 | J6 | `worker_busy` not transient | KILLED: `TestCoverageRetries`, `TestCoverageAllUnprobedIsDone` |
+| U8-2 | J6b | deadline tried 3× | KILLED: `TestCoverageRetries`, `TestCoverageTransportAbort` |
+| U8-3 | J7 | exception fatal (not retried) | KILLED: `TestCoverageRetries`, `TestEvaluationEqualsTheForksRunner` |
+| U8-4 | J7c | output boundary ends the run | KILLED: `TestCoverageOutputBoundaryIsPerQuery`, `TestEvaluationRows` |
+| U8-5 | J6b | gateway retried as a deadline | KILLED: `TestCoverageFatalAnswers` |
+| U8-6 | J7b | every boundary per-query (fail open) | KILLED: `TestCoverageFatalAnswers` |
+| U8-7 | J4 | failed concept never unprobed | KILLED: `TestCoverageFailedQueries` |
+| U8-8 | J5 | unprobed before covered | KILLED: `TestCoverageFailedQueries` |
+| U8-9 | J5b | weak before unprobed | KILLED: `TestCoverageFailedQueries` |
+| U8-10 | J9 | no "every probe failed" | KILLED: `TestCoverageEveryProbeFailed` |
+| U8-11 | J5c | any failure with a gap ends the run | KILLED: `TestCoverageFailedQueries` |
+| U8-12 | J19 | abort threshold +100 (first form `if false` did not compile) | KILLED: `TestCoverageTransportAbort` |
+| U8-13 | J19 | counter not reset by a success | KILLED: `TestCoverageTransportAbort` |
+| U8-14 | J1 | concept continues after a covered hit | KILLED: `TestCoverageBuckets` |
+| U8-15 | J10 | running key not consulted | KILLED: `TestSecondStartAnswersProgress` (first run: a 240 s test timeout; the test now releases the blocked call in a cleanup and fails at once) |
+| U8-16 | J16 | scheduler capacity workers+100 | KILLED: `TestSchedulerCapsProbeCalls` (first run SURVIVED: calls never overlapped; the pin now holds each slot 5 ms) |
+| U8-17 | J12 | error row scored `recall 0.0` | KILLED: `TestEvaluationRows`, `TestEvaluationEqualsTheForksRunner` |
+| U8-18 | J17 | error rows sorted as 0 | KILLED |
+| U8-19 | J17 | recall sort dropped | KILLED |
+| U8-20 | J14 | domains detected per case | KILLED: `TestEvaluationRows` |
+| U8-21 | J15 | half-up rounding | KILLED: `TestRound3IsPythons` |
+| U8-22 | J18 | gate skipped | KILLED: `TestJobGate` |
+| U8-23 | Stop | stopping run writes a terminal state | KILLED: `TestStopLeavesTheRunRunning` |
+| U8-24 | NaN question | non-finite question scored as the float | KILLED: `TestEvaluationNonFiniteQuestion` |
+| U8-25 | W12 | `max_queries` ignored | KILLED: `TestCoverageEqualsTheForksRunner` |
+| U8-26 | J6 | constant 1 s backoff | KILLED: `TestCoverageRetries` |
+| U8-27 | J3 | absent row reports the last query | KILLED: `TestCoverageBuckets` (first run SURVIVED; pin added) |
+| U8-28 | R-b | job keyed without the user | KILLED: `TestCoverageEqualsTheForksRunner` |
+| U8-29 | D2 | coverage per-concept checkpoint dropped | KILLED: `TestRunsCheckpointProgress` (first run SURVIVED; pin added) |
+| U8-30 | D2 | eval per-case checkpoint dropped | KILLED: `TestRunsCheckpointProgress` |
+
+Recorded deltas against the fork: a non-finite question's row carries the text (`"nan"`) where the fork's carries the
+float; an unknown map at job time ends the run with "Unknown symbol_map '<name>'."; a failed eval row's `error` is
+the route's message (`lab boundary output_encoding`, the exception text), not `str(exc)` of a Python exception.
+
+U8 totals: 30 mutants, 30 killed (U8-12, U8-15, U8-16, U8-27, U8-29 after a rewrite or a new pin).
+

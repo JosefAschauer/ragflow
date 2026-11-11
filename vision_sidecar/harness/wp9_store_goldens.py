@@ -235,6 +235,142 @@ def symbols():
     return out
 
 
+# U8 job runners (wp9_design.md §5 J-pins): the vendored _run_coverage_job / _run_retrieval_eval (cut from the route
+# modules) with `_retrieve` stubbed per query or question (chunks, or an exception with its str) and everything else
+# the fork's own (ground_rank, probe_queries, _score_retrieval, _chunk_docs, bucketing, means, round, sort, notes).
+COVERAGE_MAP = {"schema_version": 2, "concepts": {
+    "alpha_one": {"forms": []},
+    "beta": {"forms": []},
+    "gamma": {"forms": []},
+    "delta_three_words": {"forms": ["delta two", "dx"]},
+    "epsilon": {"forms": []},
+    "zeta": {"forms": ["\u03b6"], "primary_symbol": "\u03b6"},
+}}
+
+
+def chunk(text, branch=None):
+    c = {"chunk_id": text[:8], "content_with_weight": text}
+    if branch:
+        c["source_branch"] = branch
+    return c
+
+
+def ranked(term, rank, branch=None, n=10):
+    return [chunk(term if i == rank - 1 else "filler %d" % i, branch if i == rank - 1 else None) for i in range(n)]
+
+
+COVERAGE_RETRIEVALS = {
+    "Alpha One": ranked("alpha one", 2),            # covered at 2
+    "Beta": ranked("beta", 7, "vision"),            # weak at 7, vision branch
+    "Gamma": ranked("nothing", 99),                 # absent
+    "Delta Three Words": ranked("nothing", 99),
+    "delta two": ranked("delta two", 5),
+    "dx": ranked("dx", 1, "vision+text"),           # covered only when every form runs (max_queries 0, not 2)
+    "Epsilon": ranked("epsilon", 9),
+    "Zeta": ranked("zeta", 4),
+    "\u03b6": ranked("\u03b6", 3),
+}
+
+EVAL_CASES = [
+    {"id": "c1", "question": "Q one", "gold_citations": [{"doc": "A.pdf", "page": 1}]},
+    {"id": "c2", "question": "Q two", "gold_citations": [{"doc": "B.pdf"}], "negatives": [{"doc": "A.pdf"}]},
+    {"id": "c3", "question": "Q three", "gold_citations": [{"doc": "C.pdf"}]},
+    {"id": "c4", "question": "Q four", "gold_citations": [{"doc": "A.pdf", "page": 1}, {"doc": "D.pdf"}]},
+    {"id": "c5", "question": "Q five", "gold_citations": [{"doc": "A.pdf", "page": 2}]},
+    {"id": "c6", "question": float("nan"), "gold_citations": [{"doc": "A.pdf"}]},
+    {"id": "c7", "turns": ["t1"], "gold_citations": [{"doc": "A.pdf"}]},
+    {"id": "c8", "question": "Q eight", "negatives": [{"doc": "A.pdf"}]},
+    {"id": "c9", "question": "  ", "gold_citations": [{"doc": "A.pdf"}]},
+]
+
+EVAL_RETRIEVALS = {
+    "Q one": [{"docnm_kwd": "A.pdf", "page_num": [1]}],
+    "Q two": [{"docnm_kwd": "X.pdf"}, {"docnm_kwd": "B.pdf"}, {"docnm_kwd": "A.pdf"}],
+    "Q three": "raise:embedding service unavailable",
+    "Q four": [{"docnm_kwd": "D.pdf"}, {"docnm_kwd": "A.pdf", "page_num": [9]}],
+    "Q five": [{"docnm_kwd": "Z.pdf"}],
+    "nan": [{"docnm_kwd": "A.pdf"}],
+    "R eighth": [{"docnm_kwd": "A.pdf"}],
+    "R none": [{"docnm_kwd": "Z.pdf"}],
+}
+
+# J15: the mean recall 0.0625 (1/8 and 0) rounds half to even to 0.062.
+ROUND_CASES = [
+    {"question": "R eighth", "gold_citations": [{"doc": "A.pdf"}] + [{"doc": "N%d.pdf" % i} for i in range(7)]},
+    {"question": "R none", "gold_citations": [{"doc": "A.pdf"}]},
+]
+
+
+def coverage_runner(max_queries):
+    import asyncio
+    import logging
+    import time
+    from harness import probe_harness as ph
+    from rag.utils import corpus_coverage as cc
+    calls = []
+
+    def ground(chunks, terms):
+        result = cc.ground_rank(chunks, terms)
+        calls.append({"chunks_json": dumps(chunks), "terms": list(terms), "result": list(result)})
+        return result
+
+    async def _retrieve(question, *args):
+        return [dict(c) for c in COVERAGE_RETRIEVALS[question]]
+
+    path = Path(tempfile.mkdtemp(prefix="wp9-cov-")) / "fixture.json"
+    path.write_text(json.dumps(COVERAGE_MAP), encoding="utf-8")
+    job = {"status": "running", "done": 0, "total": 0, "symbol_map": "fixture"}
+    ns = {"_COVERAGE_JOBS": {"k": job}, "_load_probes": cc.load_symbol_map_probes,
+          "_load_vocab_gaps": cc.load_symbol_map_vocabulary_gaps, "_resolve_kb_embedding_model_config": lambda kb: None,
+          "LLMBundle": lambda tenant, cfg: None, "COVERAGE_CONCURRENCY": 1, "COVERAGE_MAX_QUERIES": max_queries,
+          "COVERAGE_COVERED_RANK": 3, "probe_queries": cc.probe_queries, "_ground_rank": ground,
+          "_retrieve": _retrieve, "asyncio": asyncio, "logging": logging, "time": time, "Path": Path}
+    ph.cut(ph.COVERAGE_API, ["_probe_concept", "_run_coverage_job"], ns)
+    asyncio.run(ns["_run_coverage_job"]("k", SimpleNamespace(id="kb", tenant_id="t"), "t", path))
+    assert job["status"] == "done", job
+    plan = {"probes": cc.load_symbol_map_probes(path),
+            "vocabulary_gaps": {k: list(v) for k, v in sorted(cc.load_symbol_map_vocabulary_gaps(path).items())}}
+    return {"max_queries": max_queries, "plan_json": dumps(plan), "retrievals_json": dumps(COVERAGE_RETRIEVALS),
+            "ground_calls": calls, "result_json": dumps(job["result"])}
+
+
+def eval_runner(cases):
+    import asyncio
+    import logging
+    import time
+    from harness import probe_harness as ph
+    namespace = {"os": os, "Path": Path}
+    from common.file_utils import get_project_base_directory
+    namespace["get_project_base_directory"] = get_project_base_directory
+    ph.cut(ph.EVALUATION_API, ["_gold_citations", "_normalized_title", "_doc_identity_match", "_chunk_docs",
+                               "_score_retrieval"], namespace)
+    questions = []
+    rows = {}
+
+    async def _retrieve(question, *args):
+        questions.append(question)
+        out = EVAL_RETRIEVALS[question]
+        if isinstance(out, str):
+            raise RuntimeError(out[len("raise:"):])
+        return [dict(c) for c in out]
+
+    def score(case, docs):
+        row = namespace["_score_retrieval"](case, docs)
+        rows[str(case.get("question") or "").strip()] = row
+        return row
+
+    job = {"status": "running"}
+    ns = dict(namespace, _EVAL_JOBS={"k": job}, get_gold_set=lambda kb_id: cases, LLMBundle=lambda tenant, cfg: None,
+              _resolve_kb_embedding_model_config=lambda kb: None, detect_symbol_domains=lambda kb_ids: None,
+              EVAL_CONCURRENCY=1, asyncio=asyncio, logging=logging, time=time, _retrieve=_retrieve,
+              _score_retrieval=score)
+    ph.cut(ph.EVALUATION_API, ["_run_retrieval_eval"], ns)
+    asyncio.run(ns["_run_retrieval_eval"]("k", SimpleNamespace(id="kb", tenant_id="t")))
+    assert job["status"] == "done", job
+    return {"cases_json": dumps(cases), "retrievals_json": dumps(EVAL_RETRIEVALS), "questions": questions,
+            "rows_json": dumps(rows), "result_json": dumps(job["result"])}
+
+
 def main():
     from canonical_bootstrap import write_inert_config
     from lab_imports import activate
@@ -342,6 +478,9 @@ def main():
                 cell[key.replace("_json", "_exc")] = exc(e, root)
         out["abstain"].append(cell)
     out["symbols"] = symbols()
+    out["runners"] = {"coverage": [coverage_runner(0), coverage_runner(2)],
+                      "evaluation": [eval_runner(EVAL_CASES), eval_runner([EVAL_CASES[6], EVAL_CASES[7]]),
+                                     eval_runner([EVAL_CASES[7]]), eval_runner(ROUND_CASES)]}
     return out
 
 

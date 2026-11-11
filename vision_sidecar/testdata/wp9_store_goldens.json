@@ -811,5 +811,266 @@
     "reason": "No symbol map resolves for this dataset. Set the dataset's parser_config.symbol_domain, name the dataset after a map, or apply a 'domain' meta field. Available maps: ['a\\\\b', \"it's\", 'é']"
    }
   ]
+ },
+ "runners": {
+  "coverage": [
+   {
+    "max_queries": 0,
+    "plan_json": "{\"probes\": [{\"concept\": \"alpha_one\", \"queries\": [\"Alpha One\"], \"terms\": [\"Alpha One\"]}, {\"concept\": \"beta\", \"queries\": [\"Beta\"], \"terms\": [\"Beta\"]}, {\"concept\": \"delta_three_words\", \"queries\": [\"Delta Three Words\", \"delta two\", \"dx\"], \"terms\": [\"Delta Three Words\", \"delta two\", \"dx\"]}, {\"concept\": \"epsilon\", \"queries\": [\"Epsilon\"], \"terms\": [\"Epsilon\"]}, {\"concept\": \"gamma\", \"queries\": [\"Gamma\"], \"terms\": [\"Gamma\"]}, {\"concept\": \"zeta\", \"queries\": [\"Zeta\", \"\\u03b6\"], \"terms\": [\"Zeta\", \"\\u03b6\"]}], \"vocabulary_gaps\": {}}",
+    "retrievals_json": "{\"Alpha One\": [{\"chunk_id\": \"filler 0\", \"content_with_weight\": \"filler 0\"}, {\"chunk_id\": \"alpha on\", \"content_with_weight\": \"alpha one\"}, {\"chunk_id\": \"filler 2\", \"content_with_weight\": \"filler 2\"}, {\"chunk_id\": \"filler 3\", \"content_with_weight\": \"filler 3\"}, {\"chunk_id\": \"filler 4\", \"content_with_weight\": \"filler 4\"}, {\"chunk_id\": \"filler 5\", \"content_with_weight\": \"filler 5\"}, {\"chunk_id\": \"filler 6\", \"content_with_weight\": \"filler 6\"}, {\"chunk_id\": \"filler 7\", \"content_with_weight\": \"filler 7\"}, {\"chunk_id\": \"filler 8\", \"content_with_weight\": \"filler 8\"}, {\"chunk_id\": \"filler 9\", \"content_with_weight\": \"filler 9\"}], \"Beta\": [{\"chunk_id\": \"filler 0\", \"content_with_weight\": \"filler 0\"}, {\"chunk_id\": \"filler 1\", \"content_with_weight\": \"filler 1\"}, {\"chunk_id\": \"filler 2\", \"content_with_weight\": \"filler 2\"}, {\"chunk_id\": \"filler 3\", \"content_with_weight\": \"filler 3\"}, {\"chunk_id\": \"filler 4\", \"content_with_weight\": \"filler 4\"}, {\"chunk_id\": \"filler 5\", \"content_with_weight\": \"filler 5\"}, {\"chunk_id\": \"beta\", \"content_with_weight\": \"beta\", \"source_branch\": \"vision\"}, {\"chunk_id\": \"filler 7\", \"content_with_weight\": \"filler 7\"}, {\"chunk_id\": \"filler 8\", \"content_with_weight\": \"filler 8\"}, {\"chunk_id\": \"filler 9\", \"content_with_weight\": \"filler 9\"}], \"Gamma\": [{\"chunk_id\": \"filler 0\", \"content_with_weight\": \"filler 0\"}, {\"chunk_id\": \"filler 1\", \"content_with_weight\": \"filler 1\"}, {\"chunk_id\": \"filler 2\", \"content_with_weight\": \"filler 2\"}, {\"chunk_id\": \"filler 3\", \"content_with_weight\": \"filler 3\"}, {\"chunk_id\": \"filler 4\", \"content_with_weight\": \"filler 4\"}, {\"chunk_id\": \"filler 5\", \"content_with_weight\": \"filler 5\"}, {\"chunk_id\": \"filler 6\", \"content_with_weight\": \"filler 6\"}, {\"chunk_id\": \"filler 7\", \"content_with_weight\": \"filler 7\"}, {\"chunk_id\": \"filler 8\", \"content_with_weight\": \"filler 8\"}, {\"chunk_id\": \"filler 9\", \"content_with_weight\": \"filler 9\"}], \"Delta Three Words\": [{\"chunk_id\": \"filler 0\", \"content_with_weight\": \"filler 0\"}, {\"chunk_id\": \"filler 1\", \"content_with_weight\": \"filler 1\"}, {\"chunk_id\": \"filler 2\", \"content_with_weight\": \"filler 2\"}, {\"chunk_id\": \"filler 3\", \"content_with_weight\": \"filler 3\"}, {\"chunk_id\": \"filler 4\", \"content_with_weight\": \"filler 4\"}, {\"chunk_id\": \"filler 5\", \"content_with_weight\": \"filler 5\"}, {\"chunk_id\": \"filler 6\", \"content_with_weight\": \"filler 6\"}, {\"chunk_id\": \"filler 7\", \"content_with_weight\": \"filler 7\"}, {\"chunk_id\": \"filler 8\", \"content_with_weight\": \"filler 8\"}, {\"chunk_id\": \"filler 9\", \"content_with_weight\": \"filler 9\"}], \"delta two\": [{\"chunk_id\": \"filler 0\", \"content_with_weight\": \"filler 0\"}, {\"chunk_id\": \"filler 1\", \"content_with_weight\": \"filler 1\"}, {\"chunk_id\": \"filler 2\", \"content_with_weight\": \"filler 2\"}, {\"chunk_id\": \"filler 3\", \"content_with_weight\": \"filler 3\"}, {\"chunk_id\": \"delta tw\", \"content_with_weight\": \"delta two\"}, {\"chunk_id\": \"filler 5\", \"content_with_weight\": \"filler 5\"}, {\"chunk_id\": \"filler 6\", \"content_with_weight\": \"filler 6\"}, {\"chunk_id\": \"filler 7\", \"content_with_weight\": \"filler 7\"}, {\"chunk_id\": \"filler 8\", \"content_with_weight\": \"filler 8\"}, {\"chunk_id\": \"filler 9\", \"content_with_weight\": \"filler 9\"}], \"dx\": [{\"chunk_id\": \"dx\", \"content_with_weight\": \"dx\", \"source_branch\": \"vision+text\"}, {\"chunk_id\": \"filler 1\", \"content_with_weight\": \"filler 1\"}, {\"chunk_id\": \"filler 2\", \"content_with_weight\": \"filler 2\"}, {\"chunk_id\": \"filler 3\", \"content_with_weight\": \"filler 3\"}, {\"chunk_id\": \"filler 4\", \"content_with_weight\": \"filler 4\"}, {\"chunk_id\": \"filler 5\", \"content_with_weight\": \"filler 5\"}, {\"chunk_id\": \"filler 6\", \"content_with_weight\": \"filler 6\"}, {\"chunk_id\": \"filler 7\", \"content_with_weight\": \"filler 7\"}, {\"chunk_id\": \"filler 8\", \"content_with_weight\": \"filler 8\"}, {\"chunk_id\": \"filler 9\", \"content_with_weight\": \"filler 9\"}], \"Epsilon\": [{\"chunk_id\": \"filler 0\", \"content_with_weight\": \"filler 0\"}, {\"chunk_id\": \"filler 1\", \"content_with_weight\": \"filler 1\"}, {\"chunk_id\": \"filler 2\", \"content_with_weight\": \"filler 2\"}, {\"chunk_id\": \"filler 3\", \"content_with_weight\": \"filler 3\"}, {\"chunk_id\": \"filler 4\", \"content_with_weight\": \"filler 4\"}, {\"chunk_id\": \"filler 5\", \"content_with_weight\": \"filler 5\"}, {\"chunk_id\": \"filler 6\", \"content_with_weight\": \"filler 6\"}, {\"chunk_id\": \"filler 7\", \"content_with_weight\": \"filler 7\"}, {\"chunk_id\": \"epsilon\", \"content_with_weight\": \"epsilon\"}, {\"chunk_id\": \"filler 9\", \"content_with_weight\": \"filler 9\"}], \"Zeta\": [{\"chunk_id\": \"filler 0\", \"content_with_weight\": \"filler 0\"}, {\"chunk_id\": \"filler 1\", \"content_with_weight\": \"filler 1\"}, {\"chunk_id\": \"filler 2\", \"content_with_weight\": \"filler 2\"}, {\"chunk_id\": \"zeta\", \"content_with_weight\": \"zeta\"}, {\"chunk_id\": \"filler 4\", \"content_with_weight\": \"filler 4\"}, {\"chunk_id\": \"filler 5\", \"content_with_weight\": \"filler 5\"}, {\"chunk_id\": \"filler 6\", \"content_with_weight\": \"filler 6\"}, {\"chunk_id\": \"filler 7\", \"content_with_weight\": \"filler 7\"}, {\"chunk_id\": \"filler 8\", \"content_with_weight\": \"filler 8\"}, {\"chunk_id\": \"filler 9\", \"content_with_weight\": \"filler 9\"}], \"\\u03b6\": [{\"chunk_id\": \"filler 0\", \"content_with_weight\": \"filler 0\"}, {\"chunk_id\": \"filler 1\", \"content_with_weight\": \"filler 1\"}, {\"chunk_id\": \"\\u03b6\", \"content_with_weight\": \"\\u03b6\"}, {\"chunk_id\": \"filler 3\", \"content_with_weight\": \"filler 3\"}, {\"chunk_id\": \"filler 4\", \"content_with_weight\": \"filler 4\"}, {\"chunk_id\": \"filler 5\", \"content_with_weight\": \"filler 5\"}, {\"chunk_id\": \"filler 6\", \"content_with_weight\": \"filler 6\"}, {\"chunk_id\": \"filler 7\", \"content_with_weight\": \"filler 7\"}, {\"chunk_id\": \"filler 8\", \"content_with_weight\": \"filler 8\"}, {\"chunk_id\": \"filler 9\", \"content_with_weight\": \"filler 9\"}]}",
+    "ground_calls": [
+     {
+      "chunks_json": "[{\"chunk_id\": \"filler 0\", \"content_with_weight\": \"filler 0\"}, {\"chunk_id\": \"alpha on\", \"content_with_weight\": \"alpha one\"}, {\"chunk_id\": \"filler 2\", \"content_with_weight\": \"filler 2\"}, {\"chunk_id\": \"filler 3\", \"content_with_weight\": \"filler 3\"}, {\"chunk_id\": \"filler 4\", \"content_with_weight\": \"filler 4\"}, {\"chunk_id\": \"filler 5\", \"content_with_weight\": \"filler 5\"}, {\"chunk_id\": \"filler 6\", \"content_with_weight\": \"filler 6\"}, {\"chunk_id\": \"filler 7\", \"content_with_weight\": \"filler 7\"}, {\"chunk_id\": \"filler 8\", \"content_with_weight\": \"filler 8\"}, {\"chunk_id\": \"filler 9\", \"content_with_weight\": \"filler 9\"}]",
+      "terms": [
+       "Alpha One"
+      ],
+      "result": [
+       2,
+       "Alpha One",
+       "text"
+      ]
+     },
+     {
+      "chunks_json": "[{\"chunk_id\": \"filler 0\", \"content_with_weight\": \"filler 0\"}, {\"chunk_id\": \"filler 1\", \"content_with_weight\": \"filler 1\"}, {\"chunk_id\": \"filler 2\", \"content_with_weight\": \"filler 2\"}, {\"chunk_id\": \"filler 3\", \"content_with_weight\": \"filler 3\"}, {\"chunk_id\": \"filler 4\", \"content_with_weight\": \"filler 4\"}, {\"chunk_id\": \"filler 5\", \"content_with_weight\": \"filler 5\"}, {\"chunk_id\": \"beta\", \"content_with_weight\": \"beta\", \"source_branch\": \"vision\"}, {\"chunk_id\": \"filler 7\", \"content_with_weight\": \"filler 7\"}, {\"chunk_id\": \"filler 8\", \"content_with_weight\": \"filler 8\"}, {\"chunk_id\": \"filler 9\", \"content_with_weight\": \"filler 9\"}]",
+      "terms": [
+       "Beta"
+      ],
+      "result": [
+       7,
+       "Beta",
+       "vision"
+      ]
+     },
+     {
+      "chunks_json": "[{\"chunk_id\": \"filler 0\", \"content_with_weight\": \"filler 0\"}, {\"chunk_id\": \"filler 1\", \"content_with_weight\": \"filler 1\"}, {\"chunk_id\": \"filler 2\", \"content_with_weight\": \"filler 2\"}, {\"chunk_id\": \"filler 3\", \"content_with_weight\": \"filler 3\"}, {\"chunk_id\": \"filler 4\", \"content_with_weight\": \"filler 4\"}, {\"chunk_id\": \"filler 5\", \"content_with_weight\": \"filler 5\"}, {\"chunk_id\": \"filler 6\", \"content_with_weight\": \"filler 6\"}, {\"chunk_id\": \"filler 7\", \"content_with_weight\": \"filler 7\"}, {\"chunk_id\": \"filler 8\", \"content_with_weight\": \"filler 8\"}, {\"chunk_id\": \"filler 9\", \"content_with_weight\": \"filler 9\"}]",
+      "terms": [
+       "Delta Three Words",
+       "delta two",
+       "dx"
+      ],
+      "result": [
+       0,
+       "",
+       ""
+      ]
+     },
+     {
+      "chunks_json": "[{\"chunk_id\": \"filler 0\", \"content_with_weight\": \"filler 0\"}, {\"chunk_id\": \"filler 1\", \"content_with_weight\": \"filler 1\"}, {\"chunk_id\": \"filler 2\", \"content_with_weight\": \"filler 2\"}, {\"chunk_id\": \"filler 3\", \"content_with_weight\": \"filler 3\"}, {\"chunk_id\": \"delta tw\", \"content_with_weight\": \"delta two\"}, {\"chunk_id\": \"filler 5\", \"content_with_weight\": \"filler 5\"}, {\"chunk_id\": \"filler 6\", \"content_with_weight\": \"filler 6\"}, {\"chunk_id\": \"filler 7\", \"content_with_weight\": \"filler 7\"}, {\"chunk_id\": \"filler 8\", \"content_with_weight\": \"filler 8\"}, {\"chunk_id\": \"filler 9\", \"content_with_weight\": \"filler 9\"}]",
+      "terms": [
+       "Delta Three Words",
+       "delta two",
+       "dx"
+      ],
+      "result": [
+       5,
+       "delta two",
+       "text"
+      ]
+     },
+     {
+      "chunks_json": "[{\"chunk_id\": \"dx\", \"content_with_weight\": \"dx\", \"source_branch\": \"vision+text\"}, {\"chunk_id\": \"filler 1\", \"content_with_weight\": \"filler 1\"}, {\"chunk_id\": \"filler 2\", \"content_with_weight\": \"filler 2\"}, {\"chunk_id\": \"filler 3\", \"content_with_weight\": \"filler 3\"}, {\"chunk_id\": \"filler 4\", \"content_with_weight\": \"filler 4\"}, {\"chunk_id\": \"filler 5\", \"content_with_weight\": \"filler 5\"}, {\"chunk_id\": \"filler 6\", \"content_with_weight\": \"filler 6\"}, {\"chunk_id\": \"filler 7\", \"content_with_weight\": \"filler 7\"}, {\"chunk_id\": \"filler 8\", \"content_with_weight\": \"filler 8\"}, {\"chunk_id\": \"filler 9\", \"content_with_weight\": \"filler 9\"}]",
+      "terms": [
+       "Delta Three Words",
+       "delta two",
+       "dx"
+      ],
+      "result": [
+       1,
+       "dx",
+       "vision+text"
+      ]
+     },
+     {
+      "chunks_json": "[{\"chunk_id\": \"filler 0\", \"content_with_weight\": \"filler 0\"}, {\"chunk_id\": \"filler 1\", \"content_with_weight\": \"filler 1\"}, {\"chunk_id\": \"filler 2\", \"content_with_weight\": \"filler 2\"}, {\"chunk_id\": \"filler 3\", \"content_with_weight\": \"filler 3\"}, {\"chunk_id\": \"filler 4\", \"content_with_weight\": \"filler 4\"}, {\"chunk_id\": \"filler 5\", \"content_with_weight\": \"filler 5\"}, {\"chunk_id\": \"filler 6\", \"content_with_weight\": \"filler 6\"}, {\"chunk_id\": \"filler 7\", \"content_with_weight\": \"filler 7\"}, {\"chunk_id\": \"epsilon\", \"content_with_weight\": \"epsilon\"}, {\"chunk_id\": \"filler 9\", \"content_with_weight\": \"filler 9\"}]",
+      "terms": [
+       "Epsilon"
+      ],
+      "result": [
+       9,
+       "Epsilon",
+       "text"
+      ]
+     },
+     {
+      "chunks_json": "[{\"chunk_id\": \"filler 0\", \"content_with_weight\": \"filler 0\"}, {\"chunk_id\": \"filler 1\", \"content_with_weight\": \"filler 1\"}, {\"chunk_id\": \"filler 2\", \"content_with_weight\": \"filler 2\"}, {\"chunk_id\": \"filler 3\", \"content_with_weight\": \"filler 3\"}, {\"chunk_id\": \"filler 4\", \"content_with_weight\": \"filler 4\"}, {\"chunk_id\": \"filler 5\", \"content_with_weight\": \"filler 5\"}, {\"chunk_id\": \"filler 6\", \"content_with_weight\": \"filler 6\"}, {\"chunk_id\": \"filler 7\", \"content_with_weight\": \"filler 7\"}, {\"chunk_id\": \"filler 8\", \"content_with_weight\": \"filler 8\"}, {\"chunk_id\": \"filler 9\", \"content_with_weight\": \"filler 9\"}]",
+      "terms": [
+       "Gamma"
+      ],
+      "result": [
+       0,
+       "",
+       ""
+      ]
+     },
+     {
+      "chunks_json": "[{\"chunk_id\": \"filler 0\", \"content_with_weight\": \"filler 0\"}, {\"chunk_id\": \"filler 1\", \"content_with_weight\": \"filler 1\"}, {\"chunk_id\": \"filler 2\", \"content_with_weight\": \"filler 2\"}, {\"chunk_id\": \"zeta\", \"content_with_weight\": \"zeta\"}, {\"chunk_id\": \"filler 4\", \"content_with_weight\": \"filler 4\"}, {\"chunk_id\": \"filler 5\", \"content_with_weight\": \"filler 5\"}, {\"chunk_id\": \"filler 6\", \"content_with_weight\": \"filler 6\"}, {\"chunk_id\": \"filler 7\", \"content_with_weight\": \"filler 7\"}, {\"chunk_id\": \"filler 8\", \"content_with_weight\": \"filler 8\"}, {\"chunk_id\": \"filler 9\", \"content_with_weight\": \"filler 9\"}]",
+      "terms": [
+       "Zeta",
+       "ζ"
+      ],
+      "result": [
+       4,
+       "Zeta",
+       "text"
+      ]
+     },
+     {
+      "chunks_json": "[{\"chunk_id\": \"filler 0\", \"content_with_weight\": \"filler 0\"}, {\"chunk_id\": \"filler 1\", \"content_with_weight\": \"filler 1\"}, {\"chunk_id\": \"\\u03b6\", \"content_with_weight\": \"\\u03b6\"}, {\"chunk_id\": \"filler 3\", \"content_with_weight\": \"filler 3\"}, {\"chunk_id\": \"filler 4\", \"content_with_weight\": \"filler 4\"}, {\"chunk_id\": \"filler 5\", \"content_with_weight\": \"filler 5\"}, {\"chunk_id\": \"filler 6\", \"content_with_weight\": \"filler 6\"}, {\"chunk_id\": \"filler 7\", \"content_with_weight\": \"filler 7\"}, {\"chunk_id\": \"filler 8\", \"content_with_weight\": \"filler 8\"}, {\"chunk_id\": \"filler 9\", \"content_with_weight\": \"filler 9\"}]",
+      "terms": [
+       "Zeta",
+       "ζ"
+      ],
+      "result": [
+       3,
+       "ζ",
+       "text"
+      ]
+     }
+    ],
+    "result_json": "{\"summary\": {\"absent\": 1, \"weak\": 2, \"covered\": 3}, \"branch_summary\": {\"text\": 3, \"vision\": 1, \"vision+text\": 1}, \"buckets\": {\"absent\": [{\"concept\": \"gamma\", \"query\": \"Gamma\", \"best_rank\": 0, \"matched\": \"\", \"branch\": \"\", \"branches\": []}], \"weak\": [{\"concept\": \"epsilon\", \"query\": \"Epsilon\", \"best_rank\": 9, \"matched\": \"Epsilon\", \"branch\": \"text\", \"branches\": [\"text\"]}, {\"concept\": \"beta\", \"query\": \"Beta\", \"best_rank\": 7, \"matched\": \"Beta\", \"branch\": \"vision\", \"branches\": [\"vision\"]}], \"covered\": [{\"concept\": \"delta_three_words\", \"query\": \"dx\", \"best_rank\": 1, \"matched\": \"dx\", \"branch\": \"vision+text\", \"branches\": [\"text\", \"vision+text\"]}, {\"concept\": \"alpha_one\", \"query\": \"Alpha One\", \"best_rank\": 2, \"matched\": \"Alpha One\", \"branch\": \"text\", \"branches\": [\"text\"]}, {\"concept\": \"zeta\", \"query\": \"\\u03b6\", \"best_rank\": 3, \"matched\": \"\\u03b6\", \"branch\": \"text\", \"branches\": [\"text\"]}]}, \"total\": 6, \"vocabulary_gaps\": {}}"
+   },
+   {
+    "max_queries": 2,
+    "plan_json": "{\"probes\": [{\"concept\": \"alpha_one\", \"queries\": [\"Alpha One\"], \"terms\": [\"Alpha One\"]}, {\"concept\": \"beta\", \"queries\": [\"Beta\"], \"terms\": [\"Beta\"]}, {\"concept\": \"delta_three_words\", \"queries\": [\"Delta Three Words\", \"delta two\", \"dx\"], \"terms\": [\"Delta Three Words\", \"delta two\", \"dx\"]}, {\"concept\": \"epsilon\", \"queries\": [\"Epsilon\"], \"terms\": [\"Epsilon\"]}, {\"concept\": \"gamma\", \"queries\": [\"Gamma\"], \"terms\": [\"Gamma\"]}, {\"concept\": \"zeta\", \"queries\": [\"Zeta\", \"\\u03b6\"], \"terms\": [\"Zeta\", \"\\u03b6\"]}], \"vocabulary_gaps\": {}}",
+    "retrievals_json": "{\"Alpha One\": [{\"chunk_id\": \"filler 0\", \"content_with_weight\": \"filler 0\"}, {\"chunk_id\": \"alpha on\", \"content_with_weight\": \"alpha one\"}, {\"chunk_id\": \"filler 2\", \"content_with_weight\": \"filler 2\"}, {\"chunk_id\": \"filler 3\", \"content_with_weight\": \"filler 3\"}, {\"chunk_id\": \"filler 4\", \"content_with_weight\": \"filler 4\"}, {\"chunk_id\": \"filler 5\", \"content_with_weight\": \"filler 5\"}, {\"chunk_id\": \"filler 6\", \"content_with_weight\": \"filler 6\"}, {\"chunk_id\": \"filler 7\", \"content_with_weight\": \"filler 7\"}, {\"chunk_id\": \"filler 8\", \"content_with_weight\": \"filler 8\"}, {\"chunk_id\": \"filler 9\", \"content_with_weight\": \"filler 9\"}], \"Beta\": [{\"chunk_id\": \"filler 0\", \"content_with_weight\": \"filler 0\"}, {\"chunk_id\": \"filler 1\", \"content_with_weight\": \"filler 1\"}, {\"chunk_id\": \"filler 2\", \"content_with_weight\": \"filler 2\"}, {\"chunk_id\": \"filler 3\", \"content_with_weight\": \"filler 3\"}, {\"chunk_id\": \"filler 4\", \"content_with_weight\": \"filler 4\"}, {\"chunk_id\": \"filler 5\", \"content_with_weight\": \"filler 5\"}, {\"chunk_id\": \"beta\", \"content_with_weight\": \"beta\", \"source_branch\": \"vision\"}, {\"chunk_id\": \"filler 7\", \"content_with_weight\": \"filler 7\"}, {\"chunk_id\": \"filler 8\", \"content_with_weight\": \"filler 8\"}, {\"chunk_id\": \"filler 9\", \"content_with_weight\": \"filler 9\"}], \"Gamma\": [{\"chunk_id\": \"filler 0\", \"content_with_weight\": \"filler 0\"}, {\"chunk_id\": \"filler 1\", \"content_with_weight\": \"filler 1\"}, {\"chunk_id\": \"filler 2\", \"content_with_weight\": \"filler 2\"}, {\"chunk_id\": \"filler 3\", \"content_with_weight\": \"filler 3\"}, {\"chunk_id\": \"filler 4\", \"content_with_weight\": \"filler 4\"}, {\"chunk_id\": \"filler 5\", \"content_with_weight\": \"filler 5\"}, {\"chunk_id\": \"filler 6\", \"content_with_weight\": \"filler 6\"}, {\"chunk_id\": \"filler 7\", \"content_with_weight\": \"filler 7\"}, {\"chunk_id\": \"filler 8\", \"content_with_weight\": \"filler 8\"}, {\"chunk_id\": \"filler 9\", \"content_with_weight\": \"filler 9\"}], \"Delta Three Words\": [{\"chunk_id\": \"filler 0\", \"content_with_weight\": \"filler 0\"}, {\"chunk_id\": \"filler 1\", \"content_with_weight\": \"filler 1\"}, {\"chunk_id\": \"filler 2\", \"content_with_weight\": \"filler 2\"}, {\"chunk_id\": \"filler 3\", \"content_with_weight\": \"filler 3\"}, {\"chunk_id\": \"filler 4\", \"content_with_weight\": \"filler 4\"}, {\"chunk_id\": \"filler 5\", \"content_with_weight\": \"filler 5\"}, {\"chunk_id\": \"filler 6\", \"content_with_weight\": \"filler 6\"}, {\"chunk_id\": \"filler 7\", \"content_with_weight\": \"filler 7\"}, {\"chunk_id\": \"filler 8\", \"content_with_weight\": \"filler 8\"}, {\"chunk_id\": \"filler 9\", \"content_with_weight\": \"filler 9\"}], \"delta two\": [{\"chunk_id\": \"filler 0\", \"content_with_weight\": \"filler 0\"}, {\"chunk_id\": \"filler 1\", \"content_with_weight\": \"filler 1\"}, {\"chunk_id\": \"filler 2\", \"content_with_weight\": \"filler 2\"}, {\"chunk_id\": \"filler 3\", \"content_with_weight\": \"filler 3\"}, {\"chunk_id\": \"delta tw\", \"content_with_weight\": \"delta two\"}, {\"chunk_id\": \"filler 5\", \"content_with_weight\": \"filler 5\"}, {\"chunk_id\": \"filler 6\", \"content_with_weight\": \"filler 6\"}, {\"chunk_id\": \"filler 7\", \"content_with_weight\": \"filler 7\"}, {\"chunk_id\": \"filler 8\", \"content_with_weight\": \"filler 8\"}, {\"chunk_id\": \"filler 9\", \"content_with_weight\": \"filler 9\"}], \"dx\": [{\"chunk_id\": \"dx\", \"content_with_weight\": \"dx\", \"source_branch\": \"vision+text\"}, {\"chunk_id\": \"filler 1\", \"content_with_weight\": \"filler 1\"}, {\"chunk_id\": \"filler 2\", \"content_with_weight\": \"filler 2\"}, {\"chunk_id\": \"filler 3\", \"content_with_weight\": \"filler 3\"}, {\"chunk_id\": \"filler 4\", \"content_with_weight\": \"filler 4\"}, {\"chunk_id\": \"filler 5\", \"content_with_weight\": \"filler 5\"}, {\"chunk_id\": \"filler 6\", \"content_with_weight\": \"filler 6\"}, {\"chunk_id\": \"filler 7\", \"content_with_weight\": \"filler 7\"}, {\"chunk_id\": \"filler 8\", \"content_with_weight\": \"filler 8\"}, {\"chunk_id\": \"filler 9\", \"content_with_weight\": \"filler 9\"}], \"Epsilon\": [{\"chunk_id\": \"filler 0\", \"content_with_weight\": \"filler 0\"}, {\"chunk_id\": \"filler 1\", \"content_with_weight\": \"filler 1\"}, {\"chunk_id\": \"filler 2\", \"content_with_weight\": \"filler 2\"}, {\"chunk_id\": \"filler 3\", \"content_with_weight\": \"filler 3\"}, {\"chunk_id\": \"filler 4\", \"content_with_weight\": \"filler 4\"}, {\"chunk_id\": \"filler 5\", \"content_with_weight\": \"filler 5\"}, {\"chunk_id\": \"filler 6\", \"content_with_weight\": \"filler 6\"}, {\"chunk_id\": \"filler 7\", \"content_with_weight\": \"filler 7\"}, {\"chunk_id\": \"epsilon\", \"content_with_weight\": \"epsilon\"}, {\"chunk_id\": \"filler 9\", \"content_with_weight\": \"filler 9\"}], \"Zeta\": [{\"chunk_id\": \"filler 0\", \"content_with_weight\": \"filler 0\"}, {\"chunk_id\": \"filler 1\", \"content_with_weight\": \"filler 1\"}, {\"chunk_id\": \"filler 2\", \"content_with_weight\": \"filler 2\"}, {\"chunk_id\": \"zeta\", \"content_with_weight\": \"zeta\"}, {\"chunk_id\": \"filler 4\", \"content_with_weight\": \"filler 4\"}, {\"chunk_id\": \"filler 5\", \"content_with_weight\": \"filler 5\"}, {\"chunk_id\": \"filler 6\", \"content_with_weight\": \"filler 6\"}, {\"chunk_id\": \"filler 7\", \"content_with_weight\": \"filler 7\"}, {\"chunk_id\": \"filler 8\", \"content_with_weight\": \"filler 8\"}, {\"chunk_id\": \"filler 9\", \"content_with_weight\": \"filler 9\"}], \"\\u03b6\": [{\"chunk_id\": \"filler 0\", \"content_with_weight\": \"filler 0\"}, {\"chunk_id\": \"filler 1\", \"content_with_weight\": \"filler 1\"}, {\"chunk_id\": \"\\u03b6\", \"content_with_weight\": \"\\u03b6\"}, {\"chunk_id\": \"filler 3\", \"content_with_weight\": \"filler 3\"}, {\"chunk_id\": \"filler 4\", \"content_with_weight\": \"filler 4\"}, {\"chunk_id\": \"filler 5\", \"content_with_weight\": \"filler 5\"}, {\"chunk_id\": \"filler 6\", \"content_with_weight\": \"filler 6\"}, {\"chunk_id\": \"filler 7\", \"content_with_weight\": \"filler 7\"}, {\"chunk_id\": \"filler 8\", \"content_with_weight\": \"filler 8\"}, {\"chunk_id\": \"filler 9\", \"content_with_weight\": \"filler 9\"}]}",
+    "ground_calls": [
+     {
+      "chunks_json": "[{\"chunk_id\": \"filler 0\", \"content_with_weight\": \"filler 0\"}, {\"chunk_id\": \"alpha on\", \"content_with_weight\": \"alpha one\"}, {\"chunk_id\": \"filler 2\", \"content_with_weight\": \"filler 2\"}, {\"chunk_id\": \"filler 3\", \"content_with_weight\": \"filler 3\"}, {\"chunk_id\": \"filler 4\", \"content_with_weight\": \"filler 4\"}, {\"chunk_id\": \"filler 5\", \"content_with_weight\": \"filler 5\"}, {\"chunk_id\": \"filler 6\", \"content_with_weight\": \"filler 6\"}, {\"chunk_id\": \"filler 7\", \"content_with_weight\": \"filler 7\"}, {\"chunk_id\": \"filler 8\", \"content_with_weight\": \"filler 8\"}, {\"chunk_id\": \"filler 9\", \"content_with_weight\": \"filler 9\"}]",
+      "terms": [
+       "Alpha One"
+      ],
+      "result": [
+       2,
+       "Alpha One",
+       "text"
+      ]
+     },
+     {
+      "chunks_json": "[{\"chunk_id\": \"filler 0\", \"content_with_weight\": \"filler 0\"}, {\"chunk_id\": \"filler 1\", \"content_with_weight\": \"filler 1\"}, {\"chunk_id\": \"filler 2\", \"content_with_weight\": \"filler 2\"}, {\"chunk_id\": \"filler 3\", \"content_with_weight\": \"filler 3\"}, {\"chunk_id\": \"filler 4\", \"content_with_weight\": \"filler 4\"}, {\"chunk_id\": \"filler 5\", \"content_with_weight\": \"filler 5\"}, {\"chunk_id\": \"beta\", \"content_with_weight\": \"beta\", \"source_branch\": \"vision\"}, {\"chunk_id\": \"filler 7\", \"content_with_weight\": \"filler 7\"}, {\"chunk_id\": \"filler 8\", \"content_with_weight\": \"filler 8\"}, {\"chunk_id\": \"filler 9\", \"content_with_weight\": \"filler 9\"}]",
+      "terms": [
+       "Beta"
+      ],
+      "result": [
+       7,
+       "Beta",
+       "vision"
+      ]
+     },
+     {
+      "chunks_json": "[{\"chunk_id\": \"filler 0\", \"content_with_weight\": \"filler 0\"}, {\"chunk_id\": \"filler 1\", \"content_with_weight\": \"filler 1\"}, {\"chunk_id\": \"filler 2\", \"content_with_weight\": \"filler 2\"}, {\"chunk_id\": \"filler 3\", \"content_with_weight\": \"filler 3\"}, {\"chunk_id\": \"filler 4\", \"content_with_weight\": \"filler 4\"}, {\"chunk_id\": \"filler 5\", \"content_with_weight\": \"filler 5\"}, {\"chunk_id\": \"filler 6\", \"content_with_weight\": \"filler 6\"}, {\"chunk_id\": \"filler 7\", \"content_with_weight\": \"filler 7\"}, {\"chunk_id\": \"filler 8\", \"content_with_weight\": \"filler 8\"}, {\"chunk_id\": \"filler 9\", \"content_with_weight\": \"filler 9\"}]",
+      "terms": [
+       "Delta Three Words",
+       "delta two",
+       "dx"
+      ],
+      "result": [
+       0,
+       "",
+       ""
+      ]
+     },
+     {
+      "chunks_json": "[{\"chunk_id\": \"filler 0\", \"content_with_weight\": \"filler 0\"}, {\"chunk_id\": \"filler 1\", \"content_with_weight\": \"filler 1\"}, {\"chunk_id\": \"filler 2\", \"content_with_weight\": \"filler 2\"}, {\"chunk_id\": \"filler 3\", \"content_with_weight\": \"filler 3\"}, {\"chunk_id\": \"delta tw\", \"content_with_weight\": \"delta two\"}, {\"chunk_id\": \"filler 5\", \"content_with_weight\": \"filler 5\"}, {\"chunk_id\": \"filler 6\", \"content_with_weight\": \"filler 6\"}, {\"chunk_id\": \"filler 7\", \"content_with_weight\": \"filler 7\"}, {\"chunk_id\": \"filler 8\", \"content_with_weight\": \"filler 8\"}, {\"chunk_id\": \"filler 9\", \"content_with_weight\": \"filler 9\"}]",
+      "terms": [
+       "Delta Three Words",
+       "delta two",
+       "dx"
+      ],
+      "result": [
+       5,
+       "delta two",
+       "text"
+      ]
+     },
+     {
+      "chunks_json": "[{\"chunk_id\": \"filler 0\", \"content_with_weight\": \"filler 0\"}, {\"chunk_id\": \"filler 1\", \"content_with_weight\": \"filler 1\"}, {\"chunk_id\": \"filler 2\", \"content_with_weight\": \"filler 2\"}, {\"chunk_id\": \"filler 3\", \"content_with_weight\": \"filler 3\"}, {\"chunk_id\": \"filler 4\", \"content_with_weight\": \"filler 4\"}, {\"chunk_id\": \"filler 5\", \"content_with_weight\": \"filler 5\"}, {\"chunk_id\": \"filler 6\", \"content_with_weight\": \"filler 6\"}, {\"chunk_id\": \"filler 7\", \"content_with_weight\": \"filler 7\"}, {\"chunk_id\": \"epsilon\", \"content_with_weight\": \"epsilon\"}, {\"chunk_id\": \"filler 9\", \"content_with_weight\": \"filler 9\"}]",
+      "terms": [
+       "Epsilon"
+      ],
+      "result": [
+       9,
+       "Epsilon",
+       "text"
+      ]
+     },
+     {
+      "chunks_json": "[{\"chunk_id\": \"filler 0\", \"content_with_weight\": \"filler 0\"}, {\"chunk_id\": \"filler 1\", \"content_with_weight\": \"filler 1\"}, {\"chunk_id\": \"filler 2\", \"content_with_weight\": \"filler 2\"}, {\"chunk_id\": \"filler 3\", \"content_with_weight\": \"filler 3\"}, {\"chunk_id\": \"filler 4\", \"content_with_weight\": \"filler 4\"}, {\"chunk_id\": \"filler 5\", \"content_with_weight\": \"filler 5\"}, {\"chunk_id\": \"filler 6\", \"content_with_weight\": \"filler 6\"}, {\"chunk_id\": \"filler 7\", \"content_with_weight\": \"filler 7\"}, {\"chunk_id\": \"filler 8\", \"content_with_weight\": \"filler 8\"}, {\"chunk_id\": \"filler 9\", \"content_with_weight\": \"filler 9\"}]",
+      "terms": [
+       "Gamma"
+      ],
+      "result": [
+       0,
+       "",
+       ""
+      ]
+     },
+     {
+      "chunks_json": "[{\"chunk_id\": \"filler 0\", \"content_with_weight\": \"filler 0\"}, {\"chunk_id\": \"filler 1\", \"content_with_weight\": \"filler 1\"}, {\"chunk_id\": \"filler 2\", \"content_with_weight\": \"filler 2\"}, {\"chunk_id\": \"zeta\", \"content_with_weight\": \"zeta\"}, {\"chunk_id\": \"filler 4\", \"content_with_weight\": \"filler 4\"}, {\"chunk_id\": \"filler 5\", \"content_with_weight\": \"filler 5\"}, {\"chunk_id\": \"filler 6\", \"content_with_weight\": \"filler 6\"}, {\"chunk_id\": \"filler 7\", \"content_with_weight\": \"filler 7\"}, {\"chunk_id\": \"filler 8\", \"content_with_weight\": \"filler 8\"}, {\"chunk_id\": \"filler 9\", \"content_with_weight\": \"filler 9\"}]",
+      "terms": [
+       "Zeta",
+       "ζ"
+      ],
+      "result": [
+       4,
+       "Zeta",
+       "text"
+      ]
+     },
+     {
+      "chunks_json": "[{\"chunk_id\": \"filler 0\", \"content_with_weight\": \"filler 0\"}, {\"chunk_id\": \"filler 1\", \"content_with_weight\": \"filler 1\"}, {\"chunk_id\": \"\\u03b6\", \"content_with_weight\": \"\\u03b6\"}, {\"chunk_id\": \"filler 3\", \"content_with_weight\": \"filler 3\"}, {\"chunk_id\": \"filler 4\", \"content_with_weight\": \"filler 4\"}, {\"chunk_id\": \"filler 5\", \"content_with_weight\": \"filler 5\"}, {\"chunk_id\": \"filler 6\", \"content_with_weight\": \"filler 6\"}, {\"chunk_id\": \"filler 7\", \"content_with_weight\": \"filler 7\"}, {\"chunk_id\": \"filler 8\", \"content_with_weight\": \"filler 8\"}, {\"chunk_id\": \"filler 9\", \"content_with_weight\": \"filler 9\"}]",
+      "terms": [
+       "Zeta",
+       "ζ"
+      ],
+      "result": [
+       3,
+       "ζ",
+       "text"
+      ]
+     }
+    ],
+    "result_json": "{\"summary\": {\"absent\": 1, \"weak\": 3, \"covered\": 2}, \"branch_summary\": {\"text\": 4, \"vision\": 1}, \"buckets\": {\"absent\": [{\"concept\": \"gamma\", \"query\": \"Gamma\", \"best_rank\": 0, \"matched\": \"\", \"branch\": \"\", \"branches\": []}], \"weak\": [{\"concept\": \"epsilon\", \"query\": \"Epsilon\", \"best_rank\": 9, \"matched\": \"Epsilon\", \"branch\": \"text\", \"branches\": [\"text\"]}, {\"concept\": \"beta\", \"query\": \"Beta\", \"best_rank\": 7, \"matched\": \"Beta\", \"branch\": \"vision\", \"branches\": [\"vision\"]}, {\"concept\": \"delta_three_words\", \"query\": \"delta two\", \"best_rank\": 5, \"matched\": \"delta two\", \"branch\": \"text\", \"branches\": [\"text\"]}], \"covered\": [{\"concept\": \"alpha_one\", \"query\": \"Alpha One\", \"best_rank\": 2, \"matched\": \"Alpha One\", \"branch\": \"text\", \"branches\": [\"text\"]}, {\"concept\": \"zeta\", \"query\": \"\\u03b6\", \"best_rank\": 3, \"matched\": \"\\u03b6\", \"branch\": \"text\", \"branches\": [\"text\"]}]}, \"total\": 6, \"vocabulary_gaps\": {}}"
+   }
+  ],
+  "evaluation": [
+   {
+    "cases_json": "[{\"id\": \"c1\", \"question\": \"Q one\", \"gold_citations\": [{\"doc\": \"A.pdf\", \"page\": 1}]}, {\"id\": \"c2\", \"question\": \"Q two\", \"gold_citations\": [{\"doc\": \"B.pdf\"}], \"negatives\": [{\"doc\": \"A.pdf\"}]}, {\"id\": \"c3\", \"question\": \"Q three\", \"gold_citations\": [{\"doc\": \"C.pdf\"}]}, {\"id\": \"c4\", \"question\": \"Q four\", \"gold_citations\": [{\"doc\": \"A.pdf\", \"page\": 1}, {\"doc\": \"D.pdf\"}]}, {\"id\": \"c5\", \"question\": \"Q five\", \"gold_citations\": [{\"doc\": \"A.pdf\", \"page\": 2}]}, {\"id\": \"c6\", \"question\": NaN, \"gold_citations\": [{\"doc\": \"A.pdf\"}]}, {\"id\": \"c7\", \"turns\": [\"t1\"], \"gold_citations\": [{\"doc\": \"A.pdf\"}]}, {\"id\": \"c8\", \"question\": \"Q eight\", \"negatives\": [{\"doc\": \"A.pdf\"}]}, {\"id\": \"c9\", \"question\": \"  \", \"gold_citations\": [{\"doc\": \"A.pdf\"}]}]",
+    "retrievals_json": "{\"Q one\": [{\"docnm_kwd\": \"A.pdf\", \"page_num\": [1]}], \"Q two\": [{\"docnm_kwd\": \"X.pdf\"}, {\"docnm_kwd\": \"B.pdf\"}, {\"docnm_kwd\": \"A.pdf\"}], \"Q three\": \"raise:embedding service unavailable\", \"Q four\": [{\"docnm_kwd\": \"D.pdf\"}, {\"docnm_kwd\": \"A.pdf\", \"page_num\": [9]}], \"Q five\": [{\"docnm_kwd\": \"Z.pdf\"}], \"nan\": [{\"docnm_kwd\": \"A.pdf\"}], \"R eighth\": [{\"docnm_kwd\": \"A.pdf\"}], \"R none\": [{\"docnm_kwd\": \"Z.pdf\"}]}",
+    "questions": [
+     "Q one",
+     "Q two",
+     "Q three",
+     "Q four",
+     "Q five",
+     "nan"
+    ],
+    "rows_json": "{\"Q one\": {\"question\": \"Q one\", \"gold\": [\"a.pdf#1\"], \"recall\": 1.0, \"page_recall\": 1.0, \"doc_recall\": 1.0, \"precision\": 1.0, \"mrr\": 1.0, \"gold_granularity\": {\"region\": 0, \"page\": 1, \"doc\": 0}, \"retrieved_without_pages\": 0, \"gold_region_unjudgeable\": 0, \"false_positives\": [], \"top_docs\": [\"a.pdf\"]}, \"Q two\": {\"question\": \"Q two\", \"gold\": [\"b.pdf\"], \"recall\": 1.0, \"page_recall\": 1.0, \"doc_recall\": 1.0, \"precision\": 0.3333333333333333, \"mrr\": 0.5, \"gold_granularity\": {\"region\": 0, \"page\": 0, \"doc\": 1}, \"retrieved_without_pages\": 0, \"gold_region_unjudgeable\": 0, \"false_positives\": [\"a.pdf\"], \"top_docs\": [\"x.pdf\", \"b.pdf\", \"a.pdf\"]}, \"Q four\": {\"question\": \"Q four\", \"gold\": [\"a.pdf#1\", \"d.pdf\"], \"recall\": 0.5, \"page_recall\": 0.5, \"doc_recall\": 1.0, \"precision\": 0.5, \"mrr\": 1.0, \"gold_granularity\": {\"region\": 0, \"page\": 1, \"doc\": 1}, \"retrieved_without_pages\": 0, \"gold_region_unjudgeable\": 0, \"false_positives\": [], \"top_docs\": [\"d.pdf\", \"a.pdf\"]}, \"Q five\": {\"question\": \"Q five\", \"gold\": [\"a.pdf#2\"], \"recall\": 0.0, \"page_recall\": 0.0, \"doc_recall\": 0.0, \"precision\": 0.0, \"mrr\": 0.0, \"gold_granularity\": {\"region\": 0, \"page\": 1, \"doc\": 0}, \"retrieved_without_pages\": 0, \"gold_region_unjudgeable\": 0, \"false_positives\": [], \"top_docs\": [\"z.pdf\"]}, \"nan\": {\"question\": NaN, \"gold\": [\"a.pdf\"], \"recall\": 1.0, \"page_recall\": 1.0, \"doc_recall\": 1.0, \"precision\": 1.0, \"mrr\": 1.0, \"gold_granularity\": {\"region\": 0, \"page\": 0, \"doc\": 1}, \"retrieved_without_pages\": 0, \"gold_region_unjudgeable\": 0, \"false_positives\": [], \"top_docs\": [\"a.pdf\"]}}",
+    "result_json": "{\"summary\": {\"n\": 6, \"mean_recall\": 0.7, \"mean_page_recall\": 0.7, \"mean_doc_recall\": 0.8, \"mean_mrr\": 0.7, \"cases_with_false_positive\": 1}, \"cases\": [{\"question\": \"Q five\", \"gold\": [\"a.pdf#2\"], \"recall\": 0.0, \"page_recall\": 0.0, \"doc_recall\": 0.0, \"precision\": 0.0, \"mrr\": 0.0, \"gold_granularity\": {\"region\": 0, \"page\": 1, \"doc\": 0}, \"retrieved_without_pages\": 0, \"gold_region_unjudgeable\": 0, \"false_positives\": [], \"top_docs\": [\"z.pdf\"]}, {\"question\": \"Q four\", \"gold\": [\"a.pdf#1\", \"d.pdf\"], \"recall\": 0.5, \"page_recall\": 0.5, \"doc_recall\": 1.0, \"precision\": 0.5, \"mrr\": 1.0, \"gold_granularity\": {\"region\": 0, \"page\": 1, \"doc\": 1}, \"retrieved_without_pages\": 0, \"gold_region_unjudgeable\": 0, \"false_positives\": [], \"top_docs\": [\"d.pdf\", \"a.pdf\"]}, {\"question\": \"Q one\", \"gold\": [\"a.pdf#1\"], \"recall\": 1.0, \"page_recall\": 1.0, \"doc_recall\": 1.0, \"precision\": 1.0, \"mrr\": 1.0, \"gold_granularity\": {\"region\": 0, \"page\": 1, \"doc\": 0}, \"retrieved_without_pages\": 0, \"gold_region_unjudgeable\": 0, \"false_positives\": [], \"top_docs\": [\"a.pdf\"]}, {\"question\": \"Q two\", \"gold\": [\"b.pdf\"], \"recall\": 1.0, \"page_recall\": 1.0, \"doc_recall\": 1.0, \"precision\": 0.3333333333333333, \"mrr\": 0.5, \"gold_granularity\": {\"region\": 0, \"page\": 0, \"doc\": 1}, \"retrieved_without_pages\": 0, \"gold_region_unjudgeable\": 0, \"false_positives\": [\"a.pdf\"], \"top_docs\": [\"x.pdf\", \"b.pdf\", \"a.pdf\"]}, {\"question\": \"Q three\", \"error\": \"embedding service unavailable\"}, {\"question\": NaN, \"gold\": [\"a.pdf\"], \"recall\": 1.0, \"page_recall\": 1.0, \"doc_recall\": 1.0, \"precision\": 1.0, \"mrr\": 1.0, \"gold_granularity\": {\"region\": 0, \"page\": 0, \"doc\": 1}, \"retrieved_without_pages\": 0, \"gold_region_unjudgeable\": 0, \"false_positives\": [], \"top_docs\": [\"a.pdf\"]}], \"note\": \"Skipped 2 multi-turn gold case(s) without an explicit question; retrieval mode cannot evaluate them without conversation context.\"}"
+   },
+   {
+    "cases_json": "[{\"id\": \"c7\", \"turns\": [\"t1\"], \"gold_citations\": [{\"doc\": \"A.pdf\"}]}, {\"id\": \"c8\", \"question\": \"Q eight\", \"negatives\": [{\"doc\": \"A.pdf\"}]}]",
+    "retrievals_json": "{\"Q one\": [{\"docnm_kwd\": \"A.pdf\", \"page_num\": [1]}], \"Q two\": [{\"docnm_kwd\": \"X.pdf\"}, {\"docnm_kwd\": \"B.pdf\"}, {\"docnm_kwd\": \"A.pdf\"}], \"Q three\": \"raise:embedding service unavailable\", \"Q four\": [{\"docnm_kwd\": \"D.pdf\"}, {\"docnm_kwd\": \"A.pdf\", \"page_num\": [9]}], \"Q five\": [{\"docnm_kwd\": \"Z.pdf\"}], \"nan\": [{\"docnm_kwd\": \"A.pdf\"}], \"R eighth\": [{\"docnm_kwd\": \"A.pdf\"}], \"R none\": [{\"docnm_kwd\": \"Z.pdf\"}]}",
+    "questions": [],
+    "rows_json": "{}",
+    "result_json": "{\"summary\": {\"n\": 0}, \"cases\": [], \"note\": \"Skipped 1 multi-turn gold case(s) without an explicit question; retrieval mode cannot evaluate them without conversation context.\"}"
+   },
+   {
+    "cases_json": "[{\"id\": \"c8\", \"question\": \"Q eight\", \"negatives\": [{\"doc\": \"A.pdf\"}]}]",
+    "retrievals_json": "{\"Q one\": [{\"docnm_kwd\": \"A.pdf\", \"page_num\": [1]}], \"Q two\": [{\"docnm_kwd\": \"X.pdf\"}, {\"docnm_kwd\": \"B.pdf\"}, {\"docnm_kwd\": \"A.pdf\"}], \"Q three\": \"raise:embedding service unavailable\", \"Q four\": [{\"docnm_kwd\": \"D.pdf\"}, {\"docnm_kwd\": \"A.pdf\", \"page_num\": [9]}], \"Q five\": [{\"docnm_kwd\": \"Z.pdf\"}], \"nan\": [{\"docnm_kwd\": \"A.pdf\"}], \"R eighth\": [{\"docnm_kwd\": \"A.pdf\"}], \"R none\": [{\"docnm_kwd\": \"Z.pdf\"}]}",
+    "questions": [],
+    "rows_json": "{}",
+    "result_json": "{\"summary\": {\"n\": 0}, \"cases\": [], \"note\": \"No gold cases with positive citations yet.\"}"
+   },
+   {
+    "cases_json": "[{\"question\": \"R eighth\", \"gold_citations\": [{\"doc\": \"A.pdf\"}, {\"doc\": \"N0.pdf\"}, {\"doc\": \"N1.pdf\"}, {\"doc\": \"N2.pdf\"}, {\"doc\": \"N3.pdf\"}, {\"doc\": \"N4.pdf\"}, {\"doc\": \"N5.pdf\"}, {\"doc\": \"N6.pdf\"}]}, {\"question\": \"R none\", \"gold_citations\": [{\"doc\": \"A.pdf\"}]}]",
+    "retrievals_json": "{\"Q one\": [{\"docnm_kwd\": \"A.pdf\", \"page_num\": [1]}], \"Q two\": [{\"docnm_kwd\": \"X.pdf\"}, {\"docnm_kwd\": \"B.pdf\"}, {\"docnm_kwd\": \"A.pdf\"}], \"Q three\": \"raise:embedding service unavailable\", \"Q four\": [{\"docnm_kwd\": \"D.pdf\"}, {\"docnm_kwd\": \"A.pdf\", \"page_num\": [9]}], \"Q five\": [{\"docnm_kwd\": \"Z.pdf\"}], \"nan\": [{\"docnm_kwd\": \"A.pdf\"}], \"R eighth\": [{\"docnm_kwd\": \"A.pdf\"}], \"R none\": [{\"docnm_kwd\": \"Z.pdf\"}]}",
+    "questions": [
+     "R eighth",
+     "R none"
+    ],
+    "rows_json": "{\"R eighth\": {\"question\": \"R eighth\", \"gold\": [\"a.pdf\", \"n0.pdf\", \"n1.pdf\", \"n2.pdf\", \"n3.pdf\", \"n4.pdf\", \"n5.pdf\", \"n6.pdf\"], \"recall\": 0.125, \"page_recall\": 0.125, \"doc_recall\": 0.125, \"precision\": 1.0, \"mrr\": 1.0, \"gold_granularity\": {\"region\": 0, \"page\": 0, \"doc\": 8}, \"retrieved_without_pages\": 0, \"gold_region_unjudgeable\": 0, \"false_positives\": [], \"top_docs\": [\"a.pdf\"]}, \"R none\": {\"question\": \"R none\", \"gold\": [\"a.pdf\"], \"recall\": 0.0, \"page_recall\": 0.0, \"doc_recall\": 0.0, \"precision\": 0.0, \"mrr\": 0.0, \"gold_granularity\": {\"region\": 0, \"page\": 0, \"doc\": 1}, \"retrieved_without_pages\": 0, \"gold_region_unjudgeable\": 0, \"false_positives\": [], \"top_docs\": [\"z.pdf\"]}}",
+    "result_json": "{\"summary\": {\"n\": 2, \"mean_recall\": 0.062, \"mean_page_recall\": 0.062, \"mean_doc_recall\": 0.062, \"mean_mrr\": 0.5, \"cases_with_false_positive\": 0}, \"cases\": [{\"question\": \"R none\", \"gold\": [\"a.pdf\"], \"recall\": 0.0, \"page_recall\": 0.0, \"doc_recall\": 0.0, \"precision\": 0.0, \"mrr\": 0.0, \"gold_granularity\": {\"region\": 0, \"page\": 0, \"doc\": 1}, \"retrieved_without_pages\": 0, \"gold_region_unjudgeable\": 0, \"false_positives\": [], \"top_docs\": [\"z.pdf\"]}, {\"question\": \"R eighth\", \"gold\": [\"a.pdf\", \"n0.pdf\", \"n1.pdf\", \"n2.pdf\", \"n3.pdf\", \"n4.pdf\", \"n5.pdf\", \"n6.pdf\"], \"recall\": 0.125, \"page_recall\": 0.125, \"doc_recall\": 0.125, \"precision\": 1.0, \"mrr\": 1.0, \"gold_granularity\": {\"region\": 0, \"page\": 0, \"doc\": 8}, \"retrieved_without_pages\": 0, \"gold_region_unjudgeable\": 0, \"false_positives\": [], \"top_docs\": [\"a.pdf\"]}]}"
+   }
+  ]
  }
 }
