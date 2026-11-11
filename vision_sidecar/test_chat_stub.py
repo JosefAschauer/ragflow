@@ -412,6 +412,49 @@ class StubTests(unittest.TestCase):
         self.assertEqual((ok[0], self.content(ok[1]), failed[0]), (200, "first", 500))
         self.assertEqual([(l["reply"], l["action"]) for l in self.lines("s12b")], [(0, None), (1, "http500")])
 
+    def test_a_long_unbroken_text_streams_in_lines_under_go_scanner_cap(self):
+        # r1 F1: one whitespace-free token, escaped to 6 (CJK) or 12 (non-BMP) bytes per character, is cut by size so
+        # no `data:` line reaches Go's 1 MiB bufio.Scanner cap; the pieces still concatenate to the text.
+        text = "\u6c49" * 150000 + "\U0001f600" * 50000
+        run = self.script("r1f1", [{"contains": "q", "text": text}])
+        status, _, data = self.raw(dict(body("sys", "q"), stream=True))
+        self.end(run)
+        self.assertEqual(status, 200)
+        lines = [line for line in data.split(b"\n") if line.startswith(b"data:")]
+        self.assertLess(max(len(line) for line in lines), 1024 * 1024)
+        events = self.events(data)
+        chunks = [json.loads(event) for event in events[:-1]]
+        self.assertEqual((events[-1], self.text_of(chunks)), ("[DONE]", text))
+
+    def test_a_body_line_is_one_strict_utf8_line(self):
+        # r1 F2, F3: a lone surrogate and U+2028/U+0085/U+2029 are escaped in the body line only (not in the hash input).
+        run = self.script("r1f2", [], default="x")
+        odd = body("sys", "a\ud800b\u2028c\x85d\u2029e")
+        self.chat(odd)
+        self.chat(BATCH)
+        self.end(run)
+        text = Path(TMP, "t", "r1f2.bodies.jsonl").read_text(encoding="utf-8")
+        self.assertEqual([json.loads(line) for line in text.splitlines()], [{"seq": 1, "body": odd}, {"seq": 2, "body": BATCH}])
+        self.assertEqual(self.lines("r1f2")[0]["hash"], chat_stub.request_hash(odd))
+
+    def test_a_bool_reply_rule_is_refused_at_begin(self):
+        # r1 F4: JSON false/true would equal replies 0/1.
+        for value in (False, True, "other", 1.0):
+            with self.subTest(reply=value):
+                status, reply = self.call("PUT", "/_run/r1f4", {"mode": "script", "replies": [{"contains": "a", "text": "b"}],
+                                                                "fail": [{"kind": "batch", "reply": value, "action": "http500"}]})
+                if status == 200:
+                    self.end("r1f4")
+                self.assertEqual((status, reply), (400, {"error": "fail"}))
+
+    def test_a_rule_reply_matches_by_type(self):
+        # r1 F4: the comparison itself does not let a bool rule match an index.
+        run = chat_stub.Run("r1f4unit", "script", [{"kind": "batch", "reply": False, "action": "http500"},
+                                                   {"kind": "batch", "reply": 1, "action": "error_text"}], None)
+        run.log.close()
+        run.bodies.close()
+        self.assertEqual([run.action_for("batch", None, None, reply) for reply in (0, 1)], [None, "error_text"])
+
 
 if __name__ == "__main__":
     unittest.main()

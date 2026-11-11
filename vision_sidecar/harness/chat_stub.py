@@ -76,6 +76,9 @@ ERROR_TEXT = "**ERROR**: chat stub injected failure"
 ADJUDICATION_DECISIONS = ("merge", "split", "abstain")
 MAX_BODY = 64 * 1024 * 1024
 STREAM_PIECES = 8
+# Go reads a stream with bufio.Scanner capped at 1 MiB per line (ParseSSEStream, base_model.go): a longer
+# `data:` line fails the stream. A quarter of the cap for the escaped content leaves room for the envelope.
+STREAM_PIECE_BYTES = 256 * 1024
 
 
 def canonical_body(body):
@@ -130,11 +133,49 @@ def valid_replies(replies, default):
         for r in replies) and (default is None or isinstance(default, str))
 
 
+def escaped_size(char):
+    """An upper bound of the bytes json.dumps (ensure_ascii) spends on one character."""
+    if " " <= char <= "~":
+        return 2 if char in '"\\' else 1
+    return 12 if ord(char) > 0xFFFF else 6
+
+
+def cut_by_size(piece):
+    """The piece cut so that no part's escaped content exceeds STREAM_PIECE_BYTES; the parts concatenate to it."""
+    if len(piece) * 12 <= STREAM_PIECE_BYTES:
+        return [piece]
+    parts, start, size = [], 0, 0
+    for at, char in enumerate(piece):
+        cost = escaped_size(char)
+        if size + cost > STREAM_PIECE_BYTES:
+            parts.append(piece[start:at])
+            start, size = at, 0
+        size += cost
+    return parts + [piece[start:]]
+
+
 def stream_pieces(text):
-    """The text in about STREAM_PIECES pieces cut at whitespace boundaries; the pieces concatenate to the text."""
+    """The text in about STREAM_PIECES pieces cut at whitespace boundaries, and further by escaped size; the
+    pieces concatenate to the text."""
     tokens = re.findall(r"\s+|\S+", text)
     size = -(-len(tokens) // STREAM_PIECES)
-    return ["".join(tokens[at:at + size]) for at in range(0, len(tokens), size)] if tokens else []
+    return [part for at in range(0, len(tokens), size) for part in cut_by_size("".join(tokens[at:at + size]))] if tokens else []
+
+
+# Raw characters a body line may carry inside JSON strings that are not valid UTF-8 (lone surrogates) or that
+# str.splitlines() breaks on (U+0085, U+2028, U+2029); json.dumps always escapes the other line breaks.
+LINE_UNSAFE = re.compile("[\ud800-\udfff\x85\u2028\u2029]")
+
+
+def line_safe(canonical):
+    """The canonical body with LINE_UNSAFE characters as \\uXXXX escapes: the same JSON value, one UTF-8 line."""
+    return LINE_UNSAFE.sub(lambda m: "\\u%04x" % ord(m.group()), canonical)
+
+
+def valid_fail(rules):
+    """The run spec's failure rules: a list of objects whose `reply`, if any, is null, a non-bool int or "default"."""
+    return isinstance(rules, list) and all(
+        isinstance(r, dict) and (r.get("reply") is None or r["reply"] == "default" or type(r["reply"]) is int) for r in rules)
 
 
 def adjudication_members(body):
@@ -254,12 +295,12 @@ class Run:
         TRANSCRIPTS.mkdir(parents=True, exist_ok=True)
         self.log = open(TRANSCRIPTS / (label + ".jsonl"), "w", encoding="utf-8")
         self.bodies_name = label + ".bodies.jsonl"
-        self.bodies = open(TRANSCRIPTS / self.bodies_name, "w", encoding="utf-8", errors="surrogatepass")
+        self.bodies = open(TRANSCRIPTS / self.bodies_name, "w", encoding="utf-8")
 
     def action_for(self, kind, first_chunk, members=None, reply=None):
         for rule in self.fail:
             if (rule.get("kind") == kind and rule.get("first_chunk") in (None, first_chunk) and rule.get("member_ids") in (None, members)
-                    and rule.get("reply") in (None, reply)):
+                    and (rule.get("reply") is None or (type(rule["reply"]) is type(reply) and rule["reply"] == reply))):
                 return rule["action"]
         return None
 
@@ -336,7 +377,7 @@ class Run:
             self.records.append(record)
             self.log.write(json.dumps(record, sort_keys=True) + "\n")
             self.log.flush()
-            self.bodies.write('{"seq": %d, "body": %s}\n' % (record["seq"], canonical))
+            self.bodies.write('{"seq": %d, "body": %s}\n' % (record["seq"], line_safe(canonical)))
             self.bodies.flush()
 
     def summary(self):
@@ -446,6 +487,9 @@ class Handler(BaseHTTPRequestHandler):
         replies, default = spec.get("replies", []), spec.get("default")
         if not valid_replies(replies, default):
             self.reply(400, {"error": "replies"})
+            return
+        if not valid_fail(spec.get("fail", [])):
+            self.reply(400, {"error": "fail"})
             return
         STATE["run"] = Run(label, mode, spec.get("fail", []), spec.get("fixtures") or None, adjudications, replies, default)
         self.reply(200, {"run": label, "mode": mode, "fixtures": len(STATE["run"].fixtures)})
