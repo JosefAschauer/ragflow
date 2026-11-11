@@ -52,7 +52,9 @@ Query mode's `retrieve` frame (`QUERY.md`) plus one required top-level key:
 Answer key `maps`: `{"maps": [{"name": <path>, "sha256": <hex or null>}], "available": [names],
 "known_domains": [names]}`: the lexicon loader's files in its order (`_iter_symbol_map_paths`, `sha256` of the
 bytes, `null` when unreadable), the fork's map names (`_available_symbol_maps()`, later directory wins; sorted),
-and `get_symbol_lexicon().known_domains` (the stems of the maps that parsed; sorted). Read at start.
+and `get_symbol_lexicon().known_domains` (the stems of the maps that parsed; sorted). Read at start. Go caches the
+answer under the generation of the worker that gave it (`worker.Pool.CallGeneration`); the probe pool has at most one
+worker (`fork_sidecar.probe.workers` ≤ 1, refused above at config parse), so the pool's generation names it.
 
 ### coverage_plan `{type, request_id, symbol_map}`
 
@@ -74,7 +76,15 @@ Answer key `score`: the row `_score_retrieval(case, _chunk_docs(chunks))`. `case
 `{question, gold_citations, negatives}`, each citation exactly `{doc, page, region}` (Go projects stored citations
 and normalises non-finite values as the fork's `_gold_citations` converts them: a NaN `page` as `null`, a non-finite
 `doc`/`region` as its `str()` text; a ±Infinity `page` is answered by Go as the fork's error row without a frame) →
-otherwise `boundary` `score_case`; `chunks` not a list of objects → `score_chunks`.
+otherwise `boundary` `score_case`; `chunks` not a list of objects → `score_chunks`. A stored case the fork's
+`_gold_citations` cannot read travels unprojected so the scorer raises the fork's own exception (`error`, which Go
+turns into the evaluation runner's row `{question: str(question or "").strip(), error: str(exc)}`): a truthy
+`gold_citations`/`negatives` value that is not a list, or a truthy list item that is not an object (Go sends a finite
+value of the same type in place of a non-finite one, and nothing after the first such part). A falsy non-list value
+or a falsy item is never sent.
+
+Go refuses before sending (`probe_value`) a frame that is not UTF-8 (a lone surrogate from a stored value: the
+worker's frame decoder would end the worker) and a case whose question holds a non-finite number.
 
 ## Results (worker → parent)
 

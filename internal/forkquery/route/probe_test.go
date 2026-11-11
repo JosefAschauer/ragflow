@@ -382,11 +382,12 @@ func TestScoreProjectsTheCase(t *testing.T) {
 	if got := sentCase(t, caller)["gold_citations"].([]any)[0]; !reflect.DeepEqual(got, map[string]any{"doc": "d", "page": nil, "region": "[-inf]"}) {
 		t.Errorf("nested non-finite: %#v", got)
 	}
-	// Shapes the fork answers with another exception are refused before any call.
+	// A question holding a non-finite number, and any lone surrogate (not UTF-8: the worker's frame decoder would
+	// end the worker), are refused before any call.
 	for _, text := range []string{
 		`{"question":NaN,"gold_citations":[],"negatives":[]}`,
-		`{"question":"q","gold_citations":"abc","negatives":[]}`,
-		`{"question":"q","gold_citations":[["b.pdf"]],"negatives":[]}`,
+		`{"question":"q\ud800","gold_citations":[],"negatives":[]}`,
+		`{"question":"q","gold_citations":[{"doc":"b\udc00.pdf","page":1}],"negatives":[]}`,
 	} {
 		before := len(caller.frames)
 		_, err := score(text)
@@ -394,6 +395,73 @@ func TestScoreProjectsTheCase(t *testing.T) {
 		if !errors.As(err, &routeErr) || routeErr.Lab != FailProbeValue || len(caller.frames) != before {
 			t.Errorf("%s: %v", text, err)
 		}
+	}
+}
+
+// Review r1 #1: a stored case the fork's _gold_citations cannot read is
+// answered with the evaluation runner's row {question, error: str(exc)}: Go
+// sends the malformed part unprojected (finite stand-in, nothing after it) and
+// the worker's scorer raises; an Infinity page met first is Go's own row. The
+// cells and rows are the vendored runner's (probe_compute_goldens.json
+// "runner"); the Python side pins that the sent case raises that error.
+func TestScoreMalformedCasesAreTheRunnersRows(t *testing.T) {
+	raw, err := os.ReadFile(probeComputeFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var golden struct {
+		Runner []struct {
+			Name    string            `json:"name"`
+			RawJSON string            `json:"raw_json"`
+			Sent    map[string]any    `json:"sent"`
+			Row     map[string]string `json:"row"`
+		} `json:"runner"`
+	}
+	if err := json.Unmarshal(raw, &golden); err != nil {
+		t.Fatal(err)
+	}
+	if len(golden.Runner) < 12 {
+		t.Fatalf("%d runner cells", len(golden.Runner))
+	}
+	for _, cell := range golden.Runner {
+		t.Run(cell.Name, func(t *testing.T) {
+			caller := &fakeCaller{answer: func(r map[string]any) ([]byte, error) {
+				text, _ := json.Marshal(cell.Row["error"])
+				return []byte(`{"type":"result","request_id":"` + r["request_id"].(string) + `","ok":false,"rerank_fallback":[],` +
+					`"error":{"type":"builtins.AttributeError","repr":"x","str":` + string(text) + `,"code":null}}`), nil
+			}}
+			p := &Probe{Pool: caller}
+			row, err := p.Score(context.Background(), loads(t, cell.RawJSON).(*pyvalue.Dict), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if cell.Sent == nil {
+				if len(caller.frames) != 0 {
+					t.Fatalf("a frame was sent for %s", cell.Name)
+				}
+			} else if got := sentCase(t, caller); !reflect.DeepEqual(got, cell.Sent) {
+				t.Errorf("sent case %#v, want %#v", got, cell.Sent)
+			}
+			if want := `{"question": ` + pyvalue.JSONDumps(cell.Row["question"]) + `, "error": ` +
+				pyvalue.JSONDumps(cell.Row["error"]) + `}`; pyvalue.JSONDumps(row) != want {
+				t.Errorf("row %s, want %s", pyvalue.JSONDumps(row), want)
+			}
+		})
+	}
+}
+
+// Review r1 (astra #4): a coverage_plan name holding a lone surrogate is
+// refused before any call.
+func TestCoveragePlanRefusesALoneSurrogate(t *testing.T) {
+	caller := &fakeCaller{answer: okAnswer("plan", `{"unknown":true}`)}
+	p := &Probe{Pool: caller}
+	_, err := p.CoveragePlan(context.Background(), "tcm\xed\xa0\x80")
+	var routeErr *Error
+	if !errors.As(err, &routeErr) || routeErr.Lab != FailProbeValue || len(caller.frames) != 0 {
+		t.Fatalf("lone surrogate: %v, %d frames", err, len(caller.frames))
+	}
+	if _, err := p.CoveragePlan(context.Background(), "tcm"); err != nil || len(caller.frames) != 1 {
+		t.Fatalf("a valid name: %v", err)
 	}
 }
 

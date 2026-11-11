@@ -22,12 +22,13 @@ func defaultStore(root string) config.ForkEvalStoreConfig {
 }
 
 // shmDir is a fresh directory on a tmpfs: /dev/shm is one in the offline
-// builder (and in any Docker container), asserted, never assumed.
+// builder (and in any Docker container). Where it is not, the tmpfs cells
+// skip by name (they run in the offline builder, docker/go-lab-test.sh).
 func shmDir(t *testing.T) string {
 	t.Helper()
 	kind, err := statfsType("/dev/shm")
 	if err != nil || kind != tmpfsMagic {
-		t.Fatalf("/dev/shm is not a tmpfs here (type %#x, %v): the tmpfs pins cannot bite", kind, err)
+		t.Skipf("precondition: /dev/shm is not a tmpfs here (type %#x, %v); the tmpfs cells need one", kind, err)
 	}
 	dir, err := os.MkdirTemp("/dev/shm", "eval-store-test-")
 	if err != nil {
@@ -58,16 +59,20 @@ func TestCheckStoreRoot(t *testing.T) {
 		t.Fatalf("the check left %d entries in the root (the writability probe must be removed, nothing created)", len(entries))
 	}
 	wantNamed(t, "missing root", CheckStore(defaultStore(filepath.Join(ok, "missing"))), "root ")
-	wantNamed(t, "tmpfs root", CheckStore(defaultStore(shmDir(t))), "is a tmpfs")
-	readOnly := t.TempDir()
-	if err := os.Chmod(readOnly, 0o555); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chmod(readOnly, 0o755) })
-	if os.Geteuid() == 0 {
-		t.Fatal("the read-only cell needs a non-root user (the builder runs as 1000)")
-	}
-	wantNamed(t, "read-only root", CheckStore(defaultStore(readOnly)), "not writable")
+	t.Run("tmpfs root", func(t *testing.T) {
+		wantNamed(t, "tmpfs root", CheckStore(defaultStore(shmDir(t))), "is a tmpfs")
+	})
+	t.Run("read-only root", func(t *testing.T) {
+		if os.Geteuid() == 0 {
+			t.Skip("precondition: root writes into a read-only directory; the read-only cell runs as non-root (the offline builder runs as 1000)")
+		}
+		readOnly := t.TempDir()
+		if err := os.Chmod(readOnly, 0o555); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(readOnly, 0o755) })
+		wantNamed(t, "read-only root", CheckStore(defaultStore(readOnly)), "not writable")
+	})
 	file := filepath.Join(ok, "plain")
 	if err := os.WriteFile(file, nil, 0o644); err != nil {
 		t.Fatal(err)
@@ -80,34 +85,53 @@ func TestCheckStoreRoot(t *testing.T) {
 // tmpfs, or to another disk directory) fails the start, named after its key;
 // absolute and ".." overrides are refused by the config parse (config tests).
 func TestCheckStoreOverridesStayInsideTheRoot(t *testing.T) {
-	shm := shmDir(t)
 	outside := t.TempDir()
-	for _, target := range []string{shm, outside} {
-		for _, key := range []string{"feedback_path", "gold_set_dir", "artifact_gold_dir"} {
-			root := t.TempDir()
-			if err := os.Symlink(target, filepath.Join(root, "link")); err != nil {
-				t.Fatal(err)
+	for _, kind := range []string{"tmpfs", "disk"} {
+		t.Run(kind, func(t *testing.T) {
+			target := outside
+			if kind == "tmpfs" {
+				target = shmDir(t)
 			}
-			c := defaultStore(root)
-			switch key {
-			case "feedback_path":
-				c.FeedbackPath = filepath.Join(root, "link", "fb.jsonl")
-			case "gold_set_dir":
-				c.GoldSetDir = filepath.Join(root, "link")
-			case "artifact_gold_dir":
-				c.ArtifactGoldDir = filepath.Join(root, "link", "deeper", "not-yet")
-			}
-			wantNamed(t, key+" -> "+target, CheckStore(c), key+" ")
+			overridesLeaving(t, target)
+		})
+	}
+	// A default directory that is itself a symlink to a tmpfs.
+	t.Run("runs to tmpfs", func(t *testing.T) {
+		shm := shmDir(t)
+		root := t.TempDir()
+		if err := os.Symlink(shm, filepath.Join(root, "eval_runs")); err != nil {
+			t.Fatal(err)
 		}
+		wantNamed(t, "runs symlink to tmpfs", CheckStore(defaultStore(root)), "runs ")
+	})
+	checkJournalAndFiles(t, outside)
+}
+
+// overridesLeaving: each override reached through a symlink to target, outside the root.
+func overridesLeaving(t *testing.T, target string) {
+	t.Helper()
+	for _, key := range []string{"feedback_path", "gold_set_dir", "artifact_gold_dir"} {
+		root := t.TempDir()
+		if err := os.Symlink(target, filepath.Join(root, "link")); err != nil {
+			t.Fatal(err)
+		}
+		c := defaultStore(root)
+		switch key {
+		case "feedback_path":
+			c.FeedbackPath = filepath.Join(root, "link", "fb.jsonl")
+		case "gold_set_dir":
+			c.GoldSetDir = filepath.Join(root, "link")
+		case "artifact_gold_dir":
+			c.ArtifactGoldDir = filepath.Join(root, "link", "deeper", "not-yet")
+		}
+		wantNamed(t, key+" -> "+target, CheckStore(c), key+" ")
 	}
-	// A default directory that is itself a symlink leaving the root.
+}
+
+// checkJournalAndFiles: the journal file a symlink leaving the root; an effective directory that is a file.
+func checkJournalAndFiles(t *testing.T, outside string) {
+	t.Helper()
 	root := t.TempDir()
-	if err := os.Symlink(shm, filepath.Join(root, "eval_runs")); err != nil {
-		t.Fatal(err)
-	}
-	wantNamed(t, "runs symlink to tmpfs", CheckStore(defaultStore(root)), "runs ")
-	// The journal file itself a symlink leaving the root.
-	root = t.TempDir()
 	target := filepath.Join(outside, "fb.jsonl")
 	if err := os.WriteFile(target, nil, 0o644); err != nil {
 		t.Fatal(err)
@@ -142,9 +166,14 @@ func TestCheckStoreOverridesInsideTheRoot(t *testing.T) {
 		t.Fatalf("overrides inside the root: %v", err)
 	}
 	// The effective directory itself is checked when it exists: a read-only one fails.
-	if err := os.Chmod(filepath.Join(root, "sub"), 0o555); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chmod(filepath.Join(root, "sub"), 0o755) })
-	wantNamed(t, "read-only override dir", CheckStore(c), "feedback_path ")
+	t.Run("read-only override dir", func(t *testing.T) {
+		if os.Geteuid() == 0 {
+			t.Skip("precondition: root writes into a read-only directory; the read-only cell runs as non-root (the offline builder runs as 1000)")
+		}
+		if err := os.Chmod(filepath.Join(root, "sub"), 0o555); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(filepath.Join(root, "sub"), 0o755) })
+		wantNamed(t, "read-only override dir", CheckStore(c), "feedback_path ")
+	})
 }

@@ -221,6 +221,62 @@ SCORE_CASES = [
 OVERFLOW_PAGES = (float("inf"), float("-inf"))
 
 
+# Malformed stored cases (review r1 #1): the fork's evaluation runner records {"question", "error": str(exc)} for a case
+# its _gold_citations cannot read. (name, raw stored case, the case Go sends: malformed parts unprojected, a
+# non-finite malformed value replaced by a finite one of the same type, parts after the first malformed one dropped.)
+_NAN, _INF = float("nan"), float("inf")
+RUNNER_CASES = [
+    ("citations a string", {"question": "q1", "gold_citations": "abc", "negatives": []},
+     {"question": "q1", "gold_citations": "abc", "negatives": []}),
+    ("a string citation after a valid one", {"question": "q2", "gold_citations": [{"doc": "b.pdf", "page": 1}, "x"],
+                                             "negatives": []},
+     {"question": "q2", "gold_citations": [{"doc": "b.pdf", "page": 1, "region": None}, "x"], "negatives": []}),
+    ("a list citation", {"question": "q3", "gold_citations": [["b.pdf"]]},
+     {"question": "q3", "gold_citations": [["b.pdf"]], "negatives": []}),
+    ("citations an int", {"question": "q4", "gold_citations": 5}, {"question": "q4", "gold_citations": 5, "negatives": []}),
+    ("citations true", {"question": "q5", "gold_citations": True},
+     {"question": "q5", "gold_citations": True, "negatives": []}),
+    ("citations Infinity", {"question": "q6", "gold_citations": _INF},
+     {"question": "q6", "gold_citations": 1.0, "negatives": []}),
+    ("a NaN citation", {"question": "q7", "gold_citations": [_NAN]},
+     {"question": "q7", "gold_citations": [1.0], "negatives": []}),
+    ("a list citation holding NaN", {"question": "q8", "gold_citations": [[_NAN]]},
+     {"question": "q8", "gold_citations": [[0]], "negatives": []}),
+    ("negatives an object holding NaN", {"question": "q9", "gold_citations": [{"doc": "b.pdf"}], "negatives": {"a": _NAN}},
+     {"question": "q9", "gold_citations": [{"doc": "b.pdf", "page": None, "region": None}], "negatives": {"a": None}}),
+    ("a malformed citation before an Infinity page",
+     {"question": "q10", "gold_citations": ["x", {"doc": "b.pdf", "page": _INF}], "negatives": [{"doc": "c.pdf"}]},
+     {"question": "q10", "gold_citations": ["x"], "negatives": []}),
+    ("an Infinity page before a malformed citation",
+     {"question": "q11", "gold_citations": [{"doc": "b.pdf", "page": _INF}, "x"]}, None),
+    ("a number question", {"question": 5, "gold_citations": "abc"}, {"question": 5, "gold_citations": "abc", "negatives": []}),
+]
+
+
+def runner_rows(namespace, cases):
+    """The vendored evaluation runner (_run_retrieval_eval, cut from evaluation_api.py) over `cases`, with stubs for
+    its reads (no chunk is retrieved): its result rows, by question text."""
+    import asyncio
+    import logging
+    import time
+    from typing import Any
+    job: dict[str, Any] = {"status": "running"}
+    ns: dict[str, Any] = dict(namespace, _EVAL_JOBS={"k": job}, get_gold_set=lambda kb_id: cases,
+              LLMBundle=lambda tenant, cfg: None, _resolve_kb_embedding_model_config=lambda kb: None,
+              detect_symbol_domains=lambda kb_ids: None, EVAL_CONCURRENCY=1, asyncio=asyncio, logging=logging,
+              time=time)
+
+    async def _retrieve(*args, **kwargs):
+        return []
+    ns["_retrieve"] = _retrieve
+    cut(EVALUATION_API, ["_run_retrieval_eval"], ns)
+    from types import SimpleNamespace
+    run: Any = ns["_run_retrieval_eval"]
+    asyncio.run(run("k", SimpleNamespace(id="kb", tenant_id="t")))
+    assert job["status"] == "done", job
+    return {row["question"]: row for row in job["result"]["cases"]}
+
+
 def map_dirs():
     """The fixture layout of W12/W13: a bundled dir and an operator dir (later wins in the fork's name resolution,
     overlays in the lexicon), with a same-stem map in both and an unparsable operator map."""
@@ -271,7 +327,7 @@ def compute_reference():
     cut(EVALUATION_API, ["_gold_citations", "_normalized_title", "_doc_identity_match", "_chunk_docs",
                          "_score_retrieval"], namespace)
     cut(COVERAGE_API, ["_symbol_map_dirs", "_available_symbol_maps"], namespace)
-    out = {"ground": [], "score": [], "overflow": [], "plan": [], "symbol_maps": None}
+    out = {"ground": [], "score": [], "overflow": [], "plan": [], "symbol_maps": None, "runner": []}
     for name, chunks, terms in GROUND_CASES:
         rank, term, branch = corpus_coverage.ground_rank(chunks, terms)
         out["ground"].append({"name": name, "chunks": chunks, "terms": terms,
@@ -287,6 +343,10 @@ def compute_reference():
         except OverflowError as exc:
             error = str(exc)
         out["overflow"].append({"page": repr(page), "error": error})
+    rows = runner_rows(namespace, [raw for _, raw, _ in RUNNER_CASES])
+    for name, raw, sent in RUNNER_CASES:
+        row = rows[str(raw["question"]).strip()]
+        out["runner"].append({"name": name, "raw_json": json.dumps(raw, sort_keys=True), "sent": sent, "row": row})
     with MapPatch(symbol_lexicon, namespace):
         available = namespace["_available_symbol_maps"]()
         for name in PLAN_NAMES:

@@ -187,6 +187,10 @@ class PureFrameShapeTests(unittest.TestCase):
                                                              "negatives": None}, chunks=[]), "score_case"),
             (lambda f: cp.score(f, never), dict(base, case={"question": "q", "gold_citations": [], "negatives": []},
                                                 chunks=[1]), "score_chunks"),
+            (lambda f: cp.score(f, never), dict(base, case={"question": "q", "gold_citations": [0, "x"],
+                                                             "negatives": []}, chunks=[]), "score_case"),
+            (lambda f: cp.score(f, never), dict(base, case={"question": "q", "gold_citations": 0,
+                                                             "negatives": []}, chunks=[]), "score_case"),
             (lambda f: cp.coverage_plan(f, {}, never), dict(base, symbol_map=1), "symbol_map"),
             (lambda f: cp.coverage_plan(f, {}, never), dict(base), "envelope_fields"),
         ]
@@ -223,6 +227,37 @@ class CopyDriftTests(unittest.TestCase):
             segment = ast.get_source_segment(source, node)
             assert segment is not None
             self.assertEqual(hashlib.sha256(segment.encode()).hexdigest(), digest, name)
+
+    # The jobs' fork constants (the Go probe block's defaults 10/0/3/10 equal them) and the evaluation runner's
+    # per-case body (the error row {question: str(question or "").strip(), error: str(exc)} Go's Score reproduces).
+    CONSTANTS = {
+        (ph.COVERAGE_API, "COVERAGE_TOP_K"): "15fc1a8f267209cdf6143a768b3571a6b437a172824bbec7dd449b5f019738ac",
+        (ph.COVERAGE_API, "COVERAGE_MAX_QUERIES"): "eee724caaf426d964779927eb7c07b381eedec1272a9070fd164d693906c2af5",
+        (ph.COVERAGE_API, "COVERAGE_COVERED_RANK"): "d0bbf4daf883b06ad8464a9425aa57f79625ddb2daf2a76c6585369038a6a77b",
+        (ph.EVALUATION_API, "EVAL_TOP_K"): "55cdcdd74f52dff0a7e11a9577e91b021368f2dc45cde2aa899d015b4d68d376",
+    }
+    RUNNER_ONE = "5d5aed25b682e10c84e52bdc3aa91a541032870e460ebda565e390e037c393e6"
+
+    def test_the_vendored_constants_are_the_reviewed_ones(self):
+        for (rel, name), digest in self.CONSTANTS.items():
+            source = (VENDOR / rel).read_text(encoding="utf-8")
+            nodes = [n for n in ast.parse(source).body if isinstance(n, ast.Assign) and len(n.targets) == 1
+                     and getattr(n.targets[0], "id", None) == name]
+            self.assertEqual(len(nodes), 1, name)
+            segment = ast.get_source_segment(source, nodes[0])
+            assert segment is not None
+            self.assertEqual(hashlib.sha256(segment.encode()).hexdigest(), digest, name)
+
+    def test_the_vendored_runner_case_body_is_the_reviewed_one(self):
+        source = (VENDOR / ph.EVALUATION_API).read_text(encoding="utf-8")
+        runner = [n for n in ast.parse(source).body
+                  if isinstance(n, ast.AsyncFunctionDef) and n.name == "_run_retrieval_eval"]
+        self.assertEqual(len(runner), 1)
+        ones = [n for n in ast.walk(runner[0]) if isinstance(n, ast.AsyncFunctionDef) and n.name == "one"]
+        self.assertEqual(len(ones), 1)
+        segment = ast.get_source_segment(source, ones[0])
+        assert segment is not None
+        self.assertEqual(hashlib.sha256(segment.encode()).hexdigest(), self.RUNNER_ONE)
 
     def test_the_copy_is_the_vendored_statements(self):
         copy = ast.parse((HERE / "fork_eval_copy.py").read_text(encoding="utf-8"))
@@ -275,6 +310,18 @@ class ComputeGoldenTests(unittest.TestCase):
                 answer = cp.score({"type": "score", "request_id": "r", "case": cell["case"], "chunks": cell["chunks"]},
                                   self.probe["copy"])
                 self.assertEqual(json.loads(json.dumps(answer)), cell["answer"])
+
+    def test_malformed_cases_raise_the_runners_error(self):
+        # Review r1 #1: the case Go sends for a malformed stored case makes the worker's scorer raise exactly the
+        # exception the fork's runner recorded for the raw case (the cell's row, from the vendored runner).
+        cells = [cell for cell in self.golden["runner"] if cell["sent"] is not None]
+        self.assertGreaterEqual(len(cells), 11)
+        for cell in cells:
+            with self.subTest(cell=cell["name"]):
+                with self.assertRaises(Exception) as caught:
+                    cp.score({"type": "score", "request_id": "r", "case": cell["sent"], "chunks": []}, self.probe["copy"])
+                self.assertNotIsInstance(caught.exception, c.BoundaryError)
+                self.assertEqual(str(caught.exception), cell["row"]["error"])
 
     def test_w15b_infinite_page_raises_in_the_scorer(self):
         # Go records this row without a frame; the text is the fork's str(exc).

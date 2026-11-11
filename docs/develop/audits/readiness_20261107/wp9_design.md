@@ -163,6 +163,10 @@ construction.
 
 ### 3.3 Q3: the probe pool
 
+Phase A review r1 (2026-11-11, recorded in `wp9_mutation.md` "Review r1"): `probe.workers` is at most 1, refused above
+at config parse; the §3.3a cache tags an answer with the generation of the worker that gave it, which names that
+worker only in a one-worker pool. Raising it needs the cache keyed per worker first.
+
 `fork_sidecar.probe` block (`workers`, `queue`, `startup_budget`, `timeout`, `max_rss_mib`, `endpoints`), parsed
 like `validate`; requires `query` enabled (the gateway). Lab values: `workers 1`, `queue 2`, `startup_budget 120s`,
 `timeout 120s` per call, `max_rss_mib 2048`, `endpoints ["model-egress:18080"]` (no reranker). Started in

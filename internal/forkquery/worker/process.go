@@ -67,6 +67,9 @@ type process struct {
 	// reaped, so its pid and process group id cannot have been reused.
 	mu     sync.Mutex
 	reaped bool
+	// generation is the pool's generation this worker reached ready as (set
+	// by its slot before the worker is lent).
+	generation uint64
 }
 
 // spawn starts the worker, sends the start frame and waits for ready within

@@ -113,7 +113,7 @@ const (
 // constants. An absent block starts none. In a present block, absent keys take
 // the defaults below; a present key with an invalid value fails start-up.
 type ForkProbeConfig struct {
-	// Workers is the number of probe workers; 0 starts none.
+	// Workers is the number of probe workers: 0 starts none, at most 1.
 	Workers int
 	// Queue is how many calls may wait beyond the busy workers.
 	Queue         int
@@ -723,7 +723,12 @@ func parseForkProbe(raw any) (ForkProbeConfig, error) {
 		var err error
 		switch key {
 		case "workers":
-			p.Workers, err = configInt(value, 0)
+			// One worker at most: the symbol_maps cache names the worker that
+			// answers by the pool's generation, which identifies it only in a
+			// one-worker pool (review r1, wp9_design.md §3.3a).
+			if p.Workers, err = configInt(value, 0); err == nil && p.Workers > 1 {
+				err = fmt.Errorf("%d out of range 0-1 (the symbol_maps cache assumes one probe worker)", p.Workers)
+			}
 		case "queue":
 			p.Queue, err = configInt(value, 0)
 		case "startup_budget":

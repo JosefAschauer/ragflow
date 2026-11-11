@@ -531,11 +531,11 @@ func TestParseForkProbeConfig(t *testing.T) {
 		p.CoverageMaxQueries != 0 || p.CoverageCoveredRank != 3 || p.EvalTopK != 10 {
 		t.Fatalf("defaults: %+v %v", p, err)
 	}
-	got, err = parseForkEvalBlocks(base(map[string]any{"workers": 2, "queue": 0, "startup_budget": "30s", "timeout": "1m",
+	got, err = parseForkEvalBlocks(base(map[string]any{"workers": 1, "queue": 0, "startup_budget": "30s", "timeout": "1m",
 		"max_rss_mib": 1024, "endpoints": []any{"a:1"}, "coverage_top_k": 5, "coverage_max_queries": 2,
 		"coverage_covered_rank": 1, "eval_top_k": 7}))
 	p = got.Probe
-	if err != nil || p.Workers != 2 || p.Queue != 0 || p.StartupBudget != 30*time.Second || p.Timeout != time.Minute ||
+	if err != nil || p.Workers != 1 || p.Queue != 0 || p.StartupBudget != 30*time.Second || p.Timeout != time.Minute ||
 		p.MaxRSSBytes != 1024<<20 || p.CoverageTopK != 5 || p.CoverageMaxQueries != 2 || p.CoverageCoveredRank != 1 ||
 		p.EvalTopK != 7 {
 		t.Fatalf("explicit: %+v %v", p, err)
@@ -550,6 +550,7 @@ func TestParseForkProbeConfig(t *testing.T) {
 		"covered_rank zero":      map[string]any{"coverage_covered_rank": 0},
 		"eval_top_k not integer": map[string]any{"eval_top_k": "10"},
 		"endpoint not host:port": map[string]any{"workers": 1, "endpoints": []any{"A:1"}},
+		"two workers":            map[string]any{"workers": 2, "endpoints": []any{"a:1"}},
 	} {
 		if _, err := parseForkEvalBlocks(base(block)); err == nil || !strings.Contains(err.Error(), "fork_sidecar.probe") {
 			t.Errorf("%s: err = %v", name, err)

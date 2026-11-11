@@ -104,15 +104,21 @@ def ground(frame, corpus_coverage):
 
 def score(frame, copy):
     """`score {case, chunks}`: the evaluation row `_score_retrieval(case, _chunk_docs(chunks))`. The case carries
-    the fields the scorer reads, each citation projected to {doc, page, region}."""
+    the fields the scorer reads, each citation projected to {doc, page, region}. A stored case the fork's
+    `_gold_citations` cannot read travels unprojected so the scorer raises the fork's exception (answered as `error`):
+    a truthy citation list that is not a list, or a truthy citation that is not an object."""
     fields(frame, ("type", "request_id", "case", "chunks"))
     case, chunks = frame["case"], frame["chunks"]
     if not isinstance(case, dict) or set(case) != set(CASE_FIELDS):
         raise BoundaryError("score_case")
     for key in ("gold_citations", "negatives"):
         citations = case[key]
-        if not isinstance(citations, list) or not all(
-                isinstance(g, dict) and set(g) == set(CITATION_FIELDS) for g in citations):
+        if not isinstance(citations, list):
+            if not citations:
+                raise BoundaryError("score_case")
+            continue
+        if not all((isinstance(g, dict) and set(g) == set(CITATION_FIELDS)) or (not isinstance(g, dict) and g)
+                   for g in citations):
             raise BoundaryError("score_case")
     if not isinstance(chunks, list) or not all(isinstance(chunk, dict) for chunk in chunks):
         raise BoundaryError("score_chunks")

@@ -238,7 +238,7 @@ func (p *Pool) slot(index int) {
 			continue
 		}
 		backoff = p.cfg.RestartBackoff
-		p.generation.Add(1)
+		w.generation = p.generation.Add(1)
 		p.everReady.Store(true)
 		fields := []zap.Field{zap.String("worker", p.name), zap.Int("slot", index), zap.Float64("import_seconds", w.ready.ImportSeconds),
 			zap.Int64("rss_bytes", w.ready.RSSBytes)}
@@ -292,7 +292,17 @@ func (p *Pool) track(w *process, on bool) {
 // the lab's (busy, deadline, not started, crash, protocol, memory), never a
 // fork answer.
 func (p *Pool) Call(ctx context.Context, request []byte) ([]byte, error) {
-	return p.run(ctx, request, func(w *process, requestID string) ([]byte, error) {
+	answer, _, err := p.CallGeneration(ctx, request)
+	return answer, err
+}
+
+// CallGeneration is Call that also answers the Generation the answering
+// worker reached ready as (0 when no worker answered): what a worker answers
+// for its whole life can be cached under it (wp9_design.md §3.3a).
+func (p *Pool) CallGeneration(ctx context.Context, request []byte) ([]byte, uint64, error) {
+	var generation uint64
+	answer, err := p.run(ctx, request, func(w *process, requestID string) ([]byte, error) {
+		generation = w.generation
 		answer, err := w.call(ctx, request, p.cfg.MaxRSSBytes, p.cfg.RSSInterval)
 		if err == nil {
 			// QUERY.md: the answer is this request's result frame; anything else (a
@@ -311,6 +321,10 @@ func (p *Pool) Call(ctx context.Context, request []byte) ([]byte, error) {
 		}
 		return answer, err
 	})
+	if err != nil {
+		return nil, 0, err
+	}
+	return answer, generation, nil
 }
 
 // Stream sends one request frame and relays the worker's frames until its

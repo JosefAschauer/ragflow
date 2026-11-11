@@ -6,8 +6,11 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 	"math"
+	"math/big"
+	"unicode/utf8"
 
 	"ragflow/internal/forkquery/worker"
 	"ragflow/internal/pyvalue"
@@ -128,8 +131,23 @@ func (p *Probe) requestID() string {
 	return "p-" + hex.EncodeToString(raw)
 }
 
+// GenerationCaller is a Caller that also reports the generation of the
+// worker that answered (*worker.Pool).
+type GenerationCaller interface {
+	CallGeneration(ctx context.Context, request []byte) ([]byte, uint64, error)
+}
+
+var _ GenerationCaller = (*worker.Pool)(nil)
+
 // call sends one pure frame (frame without request_id) and checks its answer.
 func (p *Probe) call(ctx context.Context, frame *pyvalue.Dict) (*probeResult, error) {
+	result, _, err := p.callGeneration(ctx, frame)
+	return result, err
+}
+
+// callGeneration is call with the answering worker's generation (0 when the
+// pool does not report one).
+func (p *Probe) callGeneration(ctx context.Context, frame *pyvalue.Dict) (*probeResult, uint64, error) {
 	id := p.requestID()
 	full := pyvalue.NewDict()
 	for _, key := range frame.Keys() {
@@ -140,26 +158,35 @@ func (p *Probe) call(ctx context.Context, frame *pyvalue.Dict) (*probeResult, er
 		}
 	}
 	body := []byte(pyvalue.JSONDumps(full))
-	if len(body) > worker.MaxRequestFrame {
-		return nil, errorOf(failed(FailProbeValue))
+	// A lone surrogate (JSONLoads' SurrogatePass form) is not UTF-8: the
+	// worker's frame decoder would fail and end the worker (review r1).
+	if len(body) > worker.MaxRequestFrame || !utf8.Valid(body) {
+		return nil, 0, errorOf(failed(FailProbeValue))
 	}
-	answer, err := p.Pool.Call(ctx, body)
+	var answer []byte
+	var generation uint64
+	var err error
+	if pool, reports := p.Pool.(GenerationCaller); reports {
+		answer, generation, err = pool.CallGeneration(ctx, body)
+	} else {
+		answer, err = p.Pool.Call(ctx, body)
+	}
 	if err != nil {
-		return nil, errorOf(workerFailure(err))
+		return nil, 0, errorOf(workerFailure(err))
 	}
 	result, err := decodeProbe(answer)
 	if err != nil || result.RequestID != id {
-		return nil, errorOf(failed(FailResult))
+		return nil, 0, errorOf(failed(FailResult))
 	}
 	switch {
 	case result.Boundary != "":
-		return nil, errorOf(&labError{code: FailBoundary, boundary: result.Boundary})
+		return nil, 0, errorOf(&labError{code: FailBoundary, boundary: result.Boundary})
 	case result.Refused:
-		return nil, errorOf(failed(FailGateway))
+		return nil, 0, errorOf(failed(FailGateway))
 	case result.Error != nil:
-		return nil, &Error{Code: codeException, Message: result.Error.Str, Exception: true}
+		return nil, 0, &Error{Code: codeException, Message: result.Error.Str, Exception: true}
 	}
-	return result, nil
+	return result, generation, nil
 }
 
 func pureFrame(kind string) *pyvalue.Dict {
@@ -170,14 +197,20 @@ func pureFrame(kind string) *pyvalue.Dict {
 
 // SymbolMaps asks the worker's map files, map names and known domains.
 func (p *Probe) SymbolMaps(ctx context.Context) (*SymbolMaps, error) {
-	result, err := p.call(ctx, pureFrame("symbol_maps"))
+	maps, _, err := p.symbolMaps(ctx)
+	return maps, err
+}
+
+// symbolMaps is SymbolMaps with the answering worker's generation.
+func (p *Probe) symbolMaps(ctx context.Context) (*SymbolMaps, uint64, error) {
+	result, generation, err := p.callGeneration(ctx, pureFrame("symbol_maps"))
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	if result.Maps == nil {
-		return nil, errorOf(failed(FailResult))
+		return nil, 0, errorOf(failed(FailResult))
 	}
-	return result.Maps, nil
+	return result.Maps, generation, nil
 }
 
 // CoveragePlan asks a map's probes and vocabulary gaps.
@@ -227,17 +260,21 @@ var scoreChunkKeys = []string{"docnm_kwd", "document_name", "doc_id", "document_
 
 // Score asks the evaluation row of one gold case over the worker's chunks:
 // _score_retrieval(case, _chunk_docs(chunks)). The case (a stored gold case,
-// JSONLoads' value domain) is sent as {question, gold_citations, negatives},
-// each citation projected to {doc, page, region} with the conversions the
-// fork's _gold_citations applies, so the frame stays finite: a citation whose
-// doc is empty is dropped (the fork skips it before reading its page); a NaN
-// page (or one holding a non-finite number) is sent as null (int() fails, the
-// fork reads None); a doc or region holding a non-finite number is sent as its
+// JSONLoads' value domain) is sent as {question, gold_citations, negatives}
+// in the order the fork's _gold_citations reads it (positives, then
+// negatives), each citation projected to {doc, page, region} with the
+// conversions it applies, so the frame stays finite: a citation whose doc is
+// empty is dropped (the fork skips it before reading its page); a NaN page
+// (or one holding a non-finite number) is sent as null (int() fails, the fork
+// reads None); a doc or region holding a non-finite number is sent as its
 // str(). A ±Infinity page is the fork's OverflowError: Score answers the
-// evaluation's error row {question, error} without a frame. Shapes the fork
-// would answer with another exception (a truthy citation that is not an
-// object, a truthy citation list that is not a list, a question holding a
-// non-finite number) are refused as FailProbeValue before any call.
+// evaluation runner's error row {question, error} without a frame. A part the
+// fork cannot read (a truthy citation list that is not a list, a truthy
+// citation that is not an object) is sent unprojected, a non-finite one
+// replaced by a finite value of the same type, and nothing after it: the
+// worker's scorer raises the fork's exception, which Score answers as the
+// runner's row {question, error: str(exc)} (evaluation_api.py one()). A
+// question holding a non-finite number is refused as FailProbeValue.
 func (p *Probe) Score(ctx context.Context, gold *pyvalue.Dict, chunks []*pyvalue.Dict) (*pyvalue.Dict, error) {
 	question, _ := gold.Get("question")
 	if !finite(question) {
@@ -245,24 +282,29 @@ func (p *Probe) Score(ctx context.Context, gold *pyvalue.Dict, chunks []*pyvalue
 	}
 	projected := pyvalue.NewDict()
 	projected.Set("question", question)
+	malformed := false
 	for _, key := range []string{"gold_citations", "negatives"} {
-		raw, _ := gold.Get(key)
-		var items []any
-		if pyvalue.Truthy(raw) {
-			list, isList := raw.([]any)
-			if !isList {
-				return nil, errorOf(failed(FailProbeValue))
-			}
-			items = list
-		}
 		out := []any{}
+		raw, _ := gold.Get(key)
+		if malformed || !pyvalue.Truthy(raw) {
+			projected.Set(key, out)
+			continue
+		}
+		items, isList := raw.([]any)
+		if !isList {
+			projected.Set(key, finiteStandIn(raw))
+			malformed = true
+			continue
+		}
 		for _, item := range items {
 			if !pyvalue.Truthy(item) {
 				continue // (g or {}): no doc, skipped
 			}
 			cite, isDict := item.(*pyvalue.Dict)
 			if !isDict {
-				return nil, errorOf(failed(FailProbeValue))
+				out = append(out, finiteStandIn(item))
+				malformed = true
+				break
 			}
 			doc, _ := cite.Get("doc")
 			if !pyvalue.Truthy(doc) || pyvalue.Strip(pyvalue.Str(doc)) == "" {
@@ -270,14 +312,7 @@ func (p *Probe) Score(ctx context.Context, gold *pyvalue.Dict, chunks []*pyvalue
 			}
 			page, _ := cite.Get("page")
 			if f, isFloat := page.(float64); isFloat && math.IsInf(f, 0) {
-				row := pyvalue.NewDict()
-				text := ""
-				if pyvalue.Truthy(question) {
-					text = pyvalue.Strip(pyvalue.Str(question))
-				}
-				row.Set("question", text)
-				row.Set("error", overflowMessage)
-				return row, nil
+				return runnerRow(question, overflowMessage), nil
 			}
 			if !finite(page) {
 				page = nil
@@ -312,6 +347,10 @@ func (p *Probe) Score(ctx context.Context, gold *pyvalue.Dict, chunks []*pyvalue
 	frame.Set("chunks", list)
 	result, err := p.call(ctx, frame)
 	if err != nil {
+		var routeErr *Error
+		if errors.As(err, &routeErr) && routeErr.Exception {
+			return runnerRow(question, routeErr.Message), nil
+		}
 		return nil, err
 	}
 	if len(result.Score) == 0 {
@@ -326,6 +365,42 @@ func (p *Probe) Score(ctx context.Context, gold *pyvalue.Dict, chunks []*pyvalue
 		return nil, errorOf(failed(FailResult))
 	}
 	return dict, nil
+}
+
+// runnerRow is the evaluation runner's error row of a case:
+// {"question": str(question or "").strip(), "error": message}.
+func runnerRow(question any, message string) *pyvalue.Dict {
+	text := ""
+	if pyvalue.Truthy(question) {
+		text = pyvalue.Strip(pyvalue.Str(question))
+	}
+	row := pyvalue.NewDict()
+	row.Set("question", text)
+	row.Set("error", message)
+	return row
+}
+
+// finiteStandIn is a malformed citation value as the frame can carry it: the
+// value itself when finite, else a finite value of the same Python type
+// (1.0 for a float; [0] for a list; an object's values nulled, its keys kept),
+// which raises the same exception in _gold_citations.
+func finiteStandIn(value any) any {
+	if finite(value) {
+		return value
+	}
+	switch x := value.(type) {
+	case float64:
+		return 1.0
+	case []any:
+		return []any{big.NewInt(0)}
+	case *pyvalue.Dict:
+		out := pyvalue.NewDict()
+		for _, key := range x.Keys() {
+			out.Set(key, nil)
+		}
+		return out
+	}
+	return value
 }
 
 // finite reports whether a JSONLoads value holds no NaN or infinity.

@@ -240,3 +240,54 @@ timeout; the stop order probe pool → query pool → gateway). `startForkRetrie
 and the sidecar manifest; its effect is acceptance cell A-cov (probe-pool calls only) after deploy.
 
 U5 totals: 12 mutants, 12 killed (two after a non-compiling first attempt).
+
+## Review r1 (fix commit "fix(WP9): phase A review r1")
+
+Reviews: sol `review_wp9a_code_r1.md` (#1-#6) and astra `review_wp9a_wire_astra.md` (#1-#4), both SHIP WITH FIXES.
+
+Decisions:
+- Score parity (sol #1): a stored case the fork's `_gold_citations` cannot read (a truthy citation value that is not
+  a list, a truthy item that is not an object) is sent unprojected; a non-finite one is replaced by a finite value of
+  the same Python type; nothing after the first malformed part is sent. The worker's `score` admits exactly these, its
+  scorer raises the fork's exception, and Go answers the evaluation runner's row `{question: str(q or "").strip(),
+  error: str(exc)}`. Oracle: the vendored runner `_run_retrieval_eval` (cut from evaluation_api.py, stubbed reads) over
+  12 raw cases, `probe_compute_goldens.json` "runner"; three links pinned: runner(raw) → row (golden), Go(raw) → sent
+  (Go test), worker(sent) → str(exc) = row error (lab test). Residual: a question holding a non-finite number stays
+  `probe_value`.
+- Cache generation (astra #1, sol #2): `worker.Pool.CallGeneration` answers the generation of the worker that
+  answered (set on the process by its slot before it is lent); the cache tags the answer with it, and an older
+  worker's late answer never replaces a newer one's.
+- Busy retry (astra #2, sol #3): the cache is checked again at the top of every retry.
+- `probe.workers` ≤ 1 at config parse (astra #3, sol #4); recorded in wp9_design.md §3.3 and PROBE.md.
+- Lone surrogates (astra #4): `Probe.call` refuses a frame that is not UTF-8 with `probe_value` (Score, CoveragePlan,
+  Ground alike); one request fails, the worker never sees the frame.
+- Store-root preconditions (sol #5): the tmpfs and read-only cells are subtests that skip by name when /dev/shm is
+  not a tmpfs or the user is root; in the offline builder (uid 1000, Docker tmpfs) all of them run (`-v`: every
+  subtest PASS, none SKIP).
+- Drift pins (sol #6): digests of the vendored `COVERAGE_TOP_K`, `COVERAGE_MAX_QUERIES`, `COVERAGE_COVERED_RANK`,
+  `EVAL_TOP_K` assignment lines and of the runner's per-case `one()`.
+
+| Mutant | Pin cell | Edit | Result |
+|---|---|---|---|
+| R1-1 | #1 | a malformed item refused (`probe_value`) again | KILLED: `TestScoreMalformedCasesAreTheRunnersRows` |
+| R1-2 | #1 | no finite stand-in | KILLED: `TestScoreMalformedCasesAreTheRunnersRows` |
+| R1-3 | #1 | items after the malformed one still processed | KILLED: `TestScoreMalformedCasesAreTheRunnersRows` |
+| R1-4 | #1 | negatives sent after malformed positives | first attempt did not compile; rewritten; KILLED: `TestScoreMalformedCasesAreTheRunnersRows` |
+| R1-5 | #1 | the worker's exception not turned into the runner's row | KILLED: `TestScoreMalformedCasesAreTheRunnersRows` |
+| R1-6 | #1 | row question not stripped | KILLED: `TestScoreProjectsTheCase` (W15b row) |
+| R1-7 | #2 | cache tagged with the generation read before the call | KILLED: `TestSymbolMapsCacheTagsTheAnsweringWorker` (cold start) |
+| R1-8 | #2 | cache tagged with the generation read after the call | KILLED: `TestSymbolMapsCacheTagsTheAnsweringWorker` (old worker answered) |
+| R1-9 | #3 | cache checked only before the retry loop | KILLED: `TestSymbolMapsCacheRetryServesACacheFilledMeanwhile` |
+| R1-10 | #2 | an older worker's late answer replaces the newer | first run SURVIVED (no cell); pin `TestSymbolMapsCacheKeepsTheNewerAnswer` added; KILLED |
+| R1-11 | #4 | `probe.workers` > 1 admitted | KILLED: `TestParseForkProbeConfig` |
+| R1-12 | #5 | UTF-8 check removed | KILLED: `TestScoreProjectsTheCase`, `TestCoveragePlanRefusesALoneSurrogate` |
+| R1-13 | #2 | `CallGeneration` reports the pool's latest generation | first run SURVIVED (`TestGenerationCountsReadyWorkers` only); pin `TestCallGenerationNamesTheAnsweringWorker` added (two workers, both ready first); KILLED |
+| R1-14 | #6 (store) | tmpfs check removed (cells still bite after the restructure) | KILLED: `TestCheckStoreRoot` |
+| R1-15 | #6 (store) | writability probe ignored | KILLED: `TestCheckStoreRoot` |
+| P22 | #1 | worker `score` keeps refusing malformed citations | KILLED: `test_malformed_cases_raise_the_runners_error` (lab) |
+| P23 | #1 | a falsy non-list citation value admitted | KILLED: `PureFrameShapeTests.test_refusals` |
+| P24 | #1 | a falsy non-object item admitted | KILLED: `PureFrameShapeTests.test_refusals` |
+| P25 | #7 | vendored `COVERAGE_TOP_K` default changed (scratch copy) | KILLED: `test_the_vendored_constants_are_the_reviewed_ones` |
+| P26 | #7 | vendored runner `one()` records `repr(exc)` (scratch copy) | KILLED: `test_the_vendored_runner_case_body_is_the_reviewed_one` |
+
+Review r1 totals: 20 mutants, 20 killed (R1-10 and R1-13 after a pin was added, R1-4 after a rewrite).
