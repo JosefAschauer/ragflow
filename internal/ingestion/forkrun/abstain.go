@@ -28,11 +28,10 @@ type AbstainExportAttempt struct {
 }
 
 // AbstainABAttempt scopes one A/B call: the tenant's text collection, the
-// dataset, the request id, the admitted crop keys and the store's object
-// reads.
+// dataset, the request id and the store's object reads. The admitted crop
+// keys are the request's ObjectKeys, one slice for the sidecar and the gateway.
 type AbstainABAttempt struct {
 	Collection, KBID, TaskID string
-	ObjectKeys               [][2]string
 	GetObject                func(ctx context.Context, bucket, key string) ([]byte, error)
 	ObjectExists             func(ctx context.Context, bucket, key string) (bool, error)
 }
@@ -63,11 +62,14 @@ func (p *ProcessSidecar) AbstainExport(ctx context.Context, request visioncanoni
 }
 
 // AbstainAB runs the A/B op over the dataset-scoped Abstain attempt, which
-// admits GET /objects/get and /objects/exists of the admitted keys only. No
-// lock, lease or fence (as AbstainExport).
+// admits GET /objects/get and /objects/exists of the request's object keys
+// only. No lock, lease or fence (as AbstainExport).
 func (p *ProcessSidecar) AbstainAB(ctx context.Context, request visioncanonical.AbstainABRequest, attempt AbstainABAttempt) (*AbstainCall, error) {
+	if request.Scope.KBID != attempt.KBID {
+		return nil, errors.New("abstain: the request and the attempt name different datasets")
+	}
 	gateway, err := forkindex.New(forkindex.Attempt{Collection: attempt.Collection, KBID: attempt.KBID, TaskID: attempt.TaskID,
-		ObjectKeys: attempt.ObjectKeys, Abstain: true}, p.QdrantURL, p.HTTPClient, p.State, enrichmentCheckpoint{},
+		ObjectKeys: request.ObjectKeys, Abstain: true}, p.QdrantURL, p.HTTPClient, p.State, enrichmentCheckpoint{},
 		p.RemoveObj, nil)
 	if err != nil {
 		return nil, err

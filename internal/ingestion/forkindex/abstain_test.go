@@ -128,7 +128,8 @@ func TestAbstainAttemptObjectReads(t *testing.T) {
 }
 
 // AG-2: New's scope rule: an Abstain attempt is dataset-scoped (no DocID) and
-// carries no enrichment, visual graph, chunks, objects, chat model or vision;
+// carries no enrichment, visual graph, chunks, objects, chat model, vision or
+// object key outside its dataset's bucket;
 // with the request id as TaskID and the tenant's text collection it is
 // accepted, and so is the export's dry-run attempt under the same rule.
 func TestNewValidatesTheAbstainAttempt(t *testing.T) {
@@ -143,6 +144,7 @@ func TestNewValidatesTheAbstainAttempt(t *testing.T) {
 		"vision settings":   func(a *Attempt) { a.VisionSettings = map[string]string{} },
 		"task id":           func(a *Attempt) { a.TaskID = "" },
 		"collection":        func(a *Attempt) { a.Collection = "ragflow_tenant1_kb1_vision" },
+		"foreign bucket":    func(a *Attempt) { a.ObjectKeys = append(a.ObjectKeys, [2]string{"kb2", "crop-1"}) },
 	} {
 		attempt := abstainAttempt()
 		edit(&attempt)

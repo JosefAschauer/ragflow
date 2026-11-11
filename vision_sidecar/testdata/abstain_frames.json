@@ -71,6 +71,90 @@
      8080
     ]
    ]
+  },
+  {
+   "name": "ab host upper case",
+   "request": "{\"schema\": \"fork-abstain.v1\", \"request_id\": \"abstain-ab-kb-1762790400000000000\", \"op\": \"ab\", \"scope\": {\"tenant_id\": \"tenant\", \"kb_id\": \"kb\"}, \"gateway_url\": \"http://forkindex:18090\", \"model_id\": \" 62812a38b00c11f1b27127838a5dd4f4 \", \"language\": \"English\", \"vlm_model_config\": {\"ref\": \"62812a38b00c11f1b27127838a5dd4f4\", \"llm_factory\": \"OpenAI-API-Compatible\", \"llm_name\": \"vlm-model\", \"model_type\": \"image2text\", \"api_base\": \"http://CHAT-STUB:8080/v1\", \"max_tokens\": 4096, \"mode\": \"stub\", \"runtime_model_name\": \"vlm-model\"}, \"vlm_unresolvable\": false, \"object_keys\": [[\"kb\", \"crop-2\"], [\"kb\", \"crop-3\"]], \"records\": [{\"candidate_key\": \"k1\", \"canonical\": {\"dataset_id\": \"kb\", \"doc_id\": \"doc\", \"parse_generation\": \"log-1\", \"grouper_version\": \"7\", \"member_ids\": [\"a\", \"b\"]}, \"reason\": \"formula_split\", \"page_num\": 1, \"crop_img_ids\": [\"kb-crop-2\", \"kb-crop-3\"], \"crop_member_ids\": [\"b\", \"a\"], \"ocr_preview\": \"Müller — 中\", \"label\": \"merge\", \"labeler\": \"ann\", \"labeled_at\": \"2026-11-01T00:00:00+00:00\", \"generator_version\": \"p2-4a-2\", \"exported_at\": \"2026-11-01T00:00:00.123456+00:00\", \"score\": 1.0, \"big\": 100000000000000000000}, {\"candidate_key\": \"k2\", \"canonical\": {\"dataset_id\": \"kb\", \"doc_id\": \"doc\", \"parse_generation\": \"log-1\", \"grouper_version\": \"7\", \"member_ids\": [\"c\", \"d\"]}, \"reason\": \"formula_split\", \"page_num\": 1, \"crop_img_ids\": [\"kb-crop-4\", \"kb-crop-5\"], \"crop_member_ids\": [\"c\", \"d\"], \"ocr_preview\": \"Müller — 中\", \"label\": \"split\", \"labeler\": \"ann\", \"labeled_at\": \"2026-11-01T00:00:00+00:00\", \"generator_version\": \"p2-4a-2\", \"exported_at\": \"2026-11-01T00:00:00.123456+00:00\"}]}",
+   "endpoints": [
+    [
+     "forkindex",
+     18090
+    ],
+    [
+     "chat-stub",
+     8080
+    ]
+   ]
+  },
+  {
+   "name": "ab port zero-padded",
+   "request": "{\"schema\": \"fork-abstain.v1\", \"request_id\": \"abstain-ab-kb-1762790400000000000\", \"op\": \"ab\", \"scope\": {\"tenant_id\": \"tenant\", \"kb_id\": \"kb\"}, \"gateway_url\": \"http://forkindex:18090\", \"model_id\": \" 62812a38b00c11f1b27127838a5dd4f4 \", \"language\": \"English\", \"vlm_model_config\": {\"ref\": \"62812a38b00c11f1b27127838a5dd4f4\", \"llm_factory\": \"OpenAI-API-Compatible\", \"llm_name\": \"vlm-model\", \"model_type\": \"image2text\", \"api_base\": \"http://chat-stub:08080/v1\", \"max_tokens\": 4096, \"mode\": \"stub\", \"runtime_model_name\": \"vlm-model\"}, \"vlm_unresolvable\": false, \"object_keys\": [[\"kb\", \"crop-2\"], [\"kb\", \"crop-3\"]], \"records\": [{\"candidate_key\": \"k1\", \"canonical\": {\"dataset_id\": \"kb\", \"doc_id\": \"doc\", \"parse_generation\": \"log-1\", \"grouper_version\": \"7\", \"member_ids\": [\"a\", \"b\"]}, \"reason\": \"formula_split\", \"page_num\": 1, \"crop_img_ids\": [\"kb-crop-2\", \"kb-crop-3\"], \"crop_member_ids\": [\"b\", \"a\"], \"ocr_preview\": \"Müller — 中\", \"label\": \"merge\", \"labeler\": \"ann\", \"labeled_at\": \"2026-11-01T00:00:00+00:00\", \"generator_version\": \"p2-4a-2\", \"exported_at\": \"2026-11-01T00:00:00.123456+00:00\", \"score\": 1.0, \"big\": 100000000000000000000}, {\"candidate_key\": \"k2\", \"canonical\": {\"dataset_id\": \"kb\", \"doc_id\": \"doc\", \"parse_generation\": \"log-1\", \"grouper_version\": \"7\", \"member_ids\": [\"c\", \"d\"]}, \"reason\": \"formula_split\", \"page_num\": 1, \"crop_img_ids\": [\"kb-crop-4\", \"kb-crop-5\"], \"crop_member_ids\": [\"c\", \"d\"], \"ocr_preview\": \"Müller — 中\", \"label\": \"split\", \"labeler\": \"ann\", \"labeled_at\": \"2026-11-01T00:00:00+00:00\", \"generator_version\": \"p2-4a-2\", \"exported_at\": \"2026-11-01T00:00:00.123456+00:00\"}]}",
+   "endpoints": [
+    [
+     "forkindex",
+     18090
+    ],
+    [
+     "chat-stub",
+     8080
+    ]
+   ]
+  },
+  {
+   "name": "ab port zero",
+   "request": "{\"schema\": \"fork-abstain.v1\", \"request_id\": \"abstain-ab-kb-1762790400000000000\", \"op\": \"ab\", \"scope\": {\"tenant_id\": \"tenant\", \"kb_id\": \"kb\"}, \"gateway_url\": \"http://forkindex:18090\", \"model_id\": \" 62812a38b00c11f1b27127838a5dd4f4 \", \"language\": \"English\", \"vlm_model_config\": {\"ref\": \"62812a38b00c11f1b27127838a5dd4f4\", \"llm_factory\": \"OpenAI-API-Compatible\", \"llm_name\": \"vlm-model\", \"model_type\": \"image2text\", \"api_base\": \"https://chat-stub:0/v1\", \"max_tokens\": 4096, \"mode\": \"stub\", \"runtime_model_name\": \"vlm-model\"}, \"vlm_unresolvable\": false, \"object_keys\": [[\"kb\", \"crop-2\"], [\"kb\", \"crop-3\"]], \"records\": [{\"candidate_key\": \"k1\", \"canonical\": {\"dataset_id\": \"kb\", \"doc_id\": \"doc\", \"parse_generation\": \"log-1\", \"grouper_version\": \"7\", \"member_ids\": [\"a\", \"b\"]}, \"reason\": \"formula_split\", \"page_num\": 1, \"crop_img_ids\": [\"kb-crop-2\", \"kb-crop-3\"], \"crop_member_ids\": [\"b\", \"a\"], \"ocr_preview\": \"Müller — 中\", \"label\": \"merge\", \"labeler\": \"ann\", \"labeled_at\": \"2026-11-01T00:00:00+00:00\", \"generator_version\": \"p2-4a-2\", \"exported_at\": \"2026-11-01T00:00:00.123456+00:00\", \"score\": 1.0, \"big\": 100000000000000000000}, {\"candidate_key\": \"k2\", \"canonical\": {\"dataset_id\": \"kb\", \"doc_id\": \"doc\", \"parse_generation\": \"log-1\", \"grouper_version\": \"7\", \"member_ids\": [\"c\", \"d\"]}, \"reason\": \"formula_split\", \"page_num\": 1, \"crop_img_ids\": [\"kb-crop-4\", \"kb-crop-5\"], \"crop_member_ids\": [\"c\", \"d\"], \"ocr_preview\": \"Müller — 中\", \"label\": \"split\", \"labeler\": \"ann\", \"labeled_at\": \"2026-11-01T00:00:00+00:00\", \"generator_version\": \"p2-4a-2\", \"exported_at\": \"2026-11-01T00:00:00.123456+00:00\"}]}",
+   "endpoints": [
+    [
+     "forkindex",
+     18090
+    ],
+    [
+     "chat-stub",
+     443
+    ]
+   ]
+  },
+  {
+   "name": "ab https host upper case",
+   "request": "{\"schema\": \"fork-abstain.v1\", \"request_id\": \"abstain-ab-kb-1762790400000000000\", \"op\": \"ab\", \"scope\": {\"tenant_id\": \"tenant\", \"kb_id\": \"kb\"}, \"gateway_url\": \"http://forkindex:18090\", \"model_id\": \" 62812a38b00c11f1b27127838a5dd4f4 \", \"language\": \"English\", \"vlm_model_config\": {\"ref\": \"62812a38b00c11f1b27127838a5dd4f4\", \"llm_factory\": \"OpenAI-API-Compatible\", \"llm_name\": \"vlm-model\", \"model_type\": \"image2text\", \"api_base\": \"https://API.Example.com/v1\", \"max_tokens\": 4096, \"mode\": \"stub\", \"runtime_model_name\": \"vlm-model\"}, \"vlm_unresolvable\": false, \"object_keys\": [[\"kb\", \"crop-2\"], [\"kb\", \"crop-3\"]], \"records\": [{\"candidate_key\": \"k1\", \"canonical\": {\"dataset_id\": \"kb\", \"doc_id\": \"doc\", \"parse_generation\": \"log-1\", \"grouper_version\": \"7\", \"member_ids\": [\"a\", \"b\"]}, \"reason\": \"formula_split\", \"page_num\": 1, \"crop_img_ids\": [\"kb-crop-2\", \"kb-crop-3\"], \"crop_member_ids\": [\"b\", \"a\"], \"ocr_preview\": \"Müller — 中\", \"label\": \"merge\", \"labeler\": \"ann\", \"labeled_at\": \"2026-11-01T00:00:00+00:00\", \"generator_version\": \"p2-4a-2\", \"exported_at\": \"2026-11-01T00:00:00.123456+00:00\", \"score\": 1.0, \"big\": 100000000000000000000}, {\"candidate_key\": \"k2\", \"canonical\": {\"dataset_id\": \"kb\", \"doc_id\": \"doc\", \"parse_generation\": \"log-1\", \"grouper_version\": \"7\", \"member_ids\": [\"c\", \"d\"]}, \"reason\": \"formula_split\", \"page_num\": 1, \"crop_img_ids\": [\"kb-crop-4\", \"kb-crop-5\"], \"crop_member_ids\": [\"c\", \"d\"], \"ocr_preview\": \"Müller — 中\", \"label\": \"split\", \"labeler\": \"ann\", \"labeled_at\": \"2026-11-01T00:00:00+00:00\", \"generator_version\": \"p2-4a-2\", \"exported_at\": \"2026-11-01T00:00:00.123456+00:00\"}]}",
+   "endpoints": [
+    [
+     "forkindex",
+     18090
+    ],
+    [
+     "api.example.com",
+     443
+    ]
+   ]
+  },
+  {
+   "name": "ab long api_base",
+   "request": "{\"schema\": \"fork-abstain.v1\", \"request_id\": \"abstain-ab-kb-1762790400000000000\", \"op\": \"ab\", \"scope\": {\"tenant_id\": \"tenant\", \"kb_id\": \"kb\"}, \"gateway_url\": \"http://forkindex:18090\", \"model_id\": \" 62812a38b00c11f1b27127838a5dd4f4 \", \"language\": \"English\", \"vlm_model_config\": {\"ref\": \"62812a38b00c11f1b27127838a5dd4f4\", \"llm_factory\": \"OpenAI-API-Compatible\", \"llm_name\": \"vlm-model\", \"model_type\": \"image2text\", \"api_base\": \"http://chat-stub:8080/vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv\", \"max_tokens\": 4096, \"mode\": \"stub\", \"runtime_model_name\": \"vlm-model\"}, \"vlm_unresolvable\": false, \"object_keys\": [[\"kb\", \"crop-2\"], [\"kb\", \"crop-3\"]], \"records\": [{\"candidate_key\": \"k1\", \"canonical\": {\"dataset_id\": \"kb\", \"doc_id\": \"doc\", \"parse_generation\": \"log-1\", \"grouper_version\": \"7\", \"member_ids\": [\"a\", \"b\"]}, \"reason\": \"formula_split\", \"page_num\": 1, \"crop_img_ids\": [\"kb-crop-2\", \"kb-crop-3\"], \"crop_member_ids\": [\"b\", \"a\"], \"ocr_preview\": \"Müller — 中\", \"label\": \"merge\", \"labeler\": \"ann\", \"labeled_at\": \"2026-11-01T00:00:00+00:00\", \"generator_version\": \"p2-4a-2\", \"exported_at\": \"2026-11-01T00:00:00.123456+00:00\", \"score\": 1.0, \"big\": 100000000000000000000}, {\"candidate_key\": \"k2\", \"canonical\": {\"dataset_id\": \"kb\", \"doc_id\": \"doc\", \"parse_generation\": \"log-1\", \"grouper_version\": \"7\", \"member_ids\": [\"c\", \"d\"]}, \"reason\": \"formula_split\", \"page_num\": 1, \"crop_img_ids\": [\"kb-crop-4\", \"kb-crop-5\"], \"crop_member_ids\": [\"c\", \"d\"], \"ocr_preview\": \"Müller — 中\", \"label\": \"split\", \"labeler\": \"ann\", \"labeled_at\": \"2026-11-01T00:00:00+00:00\", \"generator_version\": \"p2-4a-2\", \"exported_at\": \"2026-11-01T00:00:00.123456+00:00\"}]}",
+   "endpoints": [
+    [
+     "forkindex",
+     18090
+    ],
+    [
+     "chat-stub",
+     8080
+    ]
+   ]
+  },
+  {
+   "name": "ab api_base trailing space",
+   "request": "{\"schema\": \"fork-abstain.v1\", \"request_id\": \"abstain-ab-kb-1762790400000000000\", \"op\": \"ab\", \"scope\": {\"tenant_id\": \"tenant\", \"kb_id\": \"kb\"}, \"gateway_url\": \"http://forkindex:18090\", \"model_id\": \" 62812a38b00c11f1b27127838a5dd4f4 \", \"language\": \"English\", \"vlm_model_config\": {\"ref\": \"62812a38b00c11f1b27127838a5dd4f4\", \"llm_factory\": \"OpenAI-API-Compatible\", \"llm_name\": \"vlm-model\", \"model_type\": \"image2text\", \"api_base\": \"http://chat-stub:8080/v1 \", \"max_tokens\": 4096, \"mode\": \"stub\", \"runtime_model_name\": \"vlm-model\"}, \"vlm_unresolvable\": false, \"object_keys\": [[\"kb\", \"crop-2\"], [\"kb\", \"crop-3\"]], \"records\": [{\"candidate_key\": \"k1\", \"canonical\": {\"dataset_id\": \"kb\", \"doc_id\": \"doc\", \"parse_generation\": \"log-1\", \"grouper_version\": \"7\", \"member_ids\": [\"a\", \"b\"]}, \"reason\": \"formula_split\", \"page_num\": 1, \"crop_img_ids\": [\"kb-crop-2\", \"kb-crop-3\"], \"crop_member_ids\": [\"b\", \"a\"], \"ocr_preview\": \"Müller — 中\", \"label\": \"merge\", \"labeler\": \"ann\", \"labeled_at\": \"2026-11-01T00:00:00+00:00\", \"generator_version\": \"p2-4a-2\", \"exported_at\": \"2026-11-01T00:00:00.123456+00:00\", \"score\": 1.0, \"big\": 100000000000000000000}, {\"candidate_key\": \"k2\", \"canonical\": {\"dataset_id\": \"kb\", \"doc_id\": \"doc\", \"parse_generation\": \"log-1\", \"grouper_version\": \"7\", \"member_ids\": [\"c\", \"d\"]}, \"reason\": \"formula_split\", \"page_num\": 1, \"crop_img_ids\": [\"kb-crop-4\", \"kb-crop-5\"], \"crop_member_ids\": [\"c\", \"d\"], \"ocr_preview\": \"Müller — 中\", \"label\": \"split\", \"labeler\": \"ann\", \"labeled_at\": \"2026-11-01T00:00:00+00:00\", \"generator_version\": \"p2-4a-2\", \"exported_at\": \"2026-11-01T00:00:00.123456+00:00\"}]}",
+   "endpoints": [
+    [
+     "forkindex",
+     18090
+    ],
+    [
+     "chat-stub",
+     8080
+    ]
+   ]
   }
  ],
  "refused": [
@@ -147,6 +231,16 @@
   {
    "name": "nonfinite outside records",
    "request": "{\"schema\": \"fork-abstain.v1\", \"request_id\": \"abstain-export-kb-doc-1762790400000000000\", \"op\": \"export\", \"scope\": {\"tenant_id\": \"tenant\", \"kb_id\": \"kb\", \"doc_id\": \"doc\"}, \"gateway_url\": \"http://forkindex:18090\", \"settings\": {\"qdrant\": {\"sparse_model\": \"token\", \"sparse_vocab_size\": 4294967296, \"text_index_tokenizer\": \"multilingual\"}}, \"parser_config\": {\"chunk_token_num\": 512}, \"kb_parser_config\": {\"chunk_token_num\": NaN}, \"name\": \"fixture.pdf\", \"parse_generation\": \"log-1\"}",
+   "code": "json_number"
+  },
+  {
+   "name": "parser_config repeated key",
+   "request": "{\"schema\": \"fork-abstain.v1\", \"request_id\": \"abstain-export-kb-doc-1762790400000000000\", \"op\": \"export\", \"scope\": {\"tenant_id\": \"tenant\", \"kb_id\": \"kb\", \"doc_id\": \"doc\"}, \"gateway_url\": \"http://forkindex:18090\", \"settings\": {\"qdrant\": {\"sparse_model\": \"token\", \"sparse_vocab_size\": 4294967296, \"text_index_tokenizer\": \"multilingual\"}}, \"parser_config\": {\"chunk_token_num\": 512, \"chunk_token_num\": 512}, \"kb_parser_config\": {\"chunk_token_num\": 0, \"enable_vision_rag\": true}, \"name\": \"fixture.pdf\", \"parse_generation\": \"log-1\"}",
+   "code": "duplicate_json_key"
+  },
+  {
+   "name": "kb_parser_config overflow",
+   "request": "{\"schema\": \"fork-abstain.v1\", \"request_id\": \"abstain-export-kb-doc-1762790400000000000\", \"op\": \"export\", \"scope\": {\"tenant_id\": \"tenant\", \"kb_id\": \"kb\", \"doc_id\": \"doc\"}, \"gateway_url\": \"http://forkindex:18090\", \"settings\": {\"qdrant\": {\"sparse_model\": \"token\", \"sparse_vocab_size\": 4294967296, \"text_index_tokenizer\": \"multilingual\"}}, \"parser_config\": {\"chunk_token_num\": 512}, \"kb_parser_config\": {\"chunk_token_num\": 1e400, \"enable_vision_rag\": true}, \"name\": \"fixture.pdf\", \"parse_generation\": \"log-1\"}",
    "code": "json_number"
   },
   {
@@ -289,6 +383,12 @@
    "request": "{\"schema\": \"fork-abstain.v1\", \"request_id\": \"abstain-ab-kb-1762790400000000000\", \"op\": \"ab\", \"scope\": {\"tenant_id\": \"tenant\", \"kb_id\": \"kb\"}, \"gateway_url\": \"http://forkindex:18090\", \"model_id\": \" 62812a38b00c11f1b27127838a5dd4f4 \", \"language\": \"English\", \"vlm_model_config\": {\"ref\": \"62812a38b00c11f1b27127838a5dd4f4\", \"llm_factory\": \"OpenAI-API-Compatible\", \"llm_name\": \"vlm-model\", \"model_type\": \"image2text\", \"api_base\": \"http://chat-stub:8080/v1\", \"max_tokens\": 4096, \"mode\": \"stub\", \"runtime_model_name\": \"vlm-model\"}, \"vlm_unresolvable\": false, \"object_keys\": [[\"kb\", \"crop-2\"], [\"kb\", \"crop-3\"]], \"records\": [{\"candidate_key\": \"k1\", \"canonical\": {\"dataset_id\": \"kb\", \"doc_id\": \"doc\", \"parse_generation\": \"log-1\", \"grouper_version\": \"7\", \"member_ids\": [\"a\", \"b\"]}, \"reason\": \"formula_split\", \"page_num\": 1, \"crop_img_ids\": [\"kb-crop-2\", \"kb-crop-3\"], \"crop_member_ids\": [\"b\", \"a\"], \"ocr_preview\": \"Müller — 中\", \"label\": \"merge\", \"labeler\": \"ann\", \"labeled_at\": \"2026-11-01T00:00:00+00:00\", \"generator_version\": \"p2-4a-2\", \"exported_at\": \"2026-11-01T00:00:00.123456+00:00\", \"score\": 1.0, \"big\": 100000000000000000000}, {\"candidate_key\": \"k2\", \"canonical\": {\"dataset_id\": \"kb\", \"doc_id\": \"doc\", \"parse_generation\": \"log-1\", \"grouper_version\": \"7\", \"member_ids\": [\"c\", \"d\"]}, \"reason\": \"formula_split\", \"page_num\": 1, \"crop_img_ids\": [\"kb-crop-4\", \"kb-crop-5\"], \"crop_member_ids\": [\"c\", \"d\"], \"ocr_preview\": \"Müller — 中\", \"label\": \"split\", \"labeler\": \"ann\", \"labeled_at\": \"2026-11-01T00:00:00+00:00\", \"generator_version\": \"p2-4a-2\", \"exported_at\": \"2026-11-01T00:00:00.123456+00:00\"}]}",
    "result": "{\"schema\": \"fork-abstain.v1\", \"request_id\": \"abstain-ab-kb-1762790400000000000\", \"op\": \"ab\", \"scope\": {\"tenant_id\": \"tenant\", \"kb_id\": \"kb\"}, \"decisions\": {\"k1\": \"merge\", \"k2\": \"no_crop\"}, \"ab_result\": {\"p1_only\": {\"n\": 2}, \"p1_vlm\": {\"n\": 2, \"false_merge_rate\": null, \"coverage\": 0.5}, \"deltas\": {\"coverage\": 0.5}}, \"all_lane_off\": 0}",
    "reason": "non-bool all_lane_off"
+  },
+  {
+   "name": "ab all_lane_off null",
+   "request": "{\"schema\": \"fork-abstain.v1\", \"request_id\": \"abstain-ab-kb-1762790400000000000\", \"op\": \"ab\", \"scope\": {\"tenant_id\": \"tenant\", \"kb_id\": \"kb\"}, \"gateway_url\": \"http://forkindex:18090\", \"model_id\": \" 62812a38b00c11f1b27127838a5dd4f4 \", \"language\": \"English\", \"vlm_model_config\": {\"ref\": \"62812a38b00c11f1b27127838a5dd4f4\", \"llm_factory\": \"OpenAI-API-Compatible\", \"llm_name\": \"vlm-model\", \"model_type\": \"image2text\", \"api_base\": \"http://chat-stub:8080/v1\", \"max_tokens\": 4096, \"mode\": \"stub\", \"runtime_model_name\": \"vlm-model\"}, \"vlm_unresolvable\": false, \"object_keys\": [[\"kb\", \"crop-2\"], [\"kb\", \"crop-3\"]], \"records\": [{\"candidate_key\": \"k1\", \"canonical\": {\"dataset_id\": \"kb\", \"doc_id\": \"doc\", \"parse_generation\": \"log-1\", \"grouper_version\": \"7\", \"member_ids\": [\"a\", \"b\"]}, \"reason\": \"formula_split\", \"page_num\": 1, \"crop_img_ids\": [\"kb-crop-2\", \"kb-crop-3\"], \"crop_member_ids\": [\"b\", \"a\"], \"ocr_preview\": \"Müller — 中\", \"label\": \"merge\", \"labeler\": \"ann\", \"labeled_at\": \"2026-11-01T00:00:00+00:00\", \"generator_version\": \"p2-4a-2\", \"exported_at\": \"2026-11-01T00:00:00.123456+00:00\", \"score\": 1.0, \"big\": 100000000000000000000}, {\"candidate_key\": \"k2\", \"canonical\": {\"dataset_id\": \"kb\", \"doc_id\": \"doc\", \"parse_generation\": \"log-1\", \"grouper_version\": \"7\", \"member_ids\": [\"c\", \"d\"]}, \"reason\": \"formula_split\", \"page_num\": 1, \"crop_img_ids\": [\"kb-crop-4\", \"kb-crop-5\"], \"crop_member_ids\": [\"c\", \"d\"], \"ocr_preview\": \"Müller — 中\", \"label\": \"split\", \"labeler\": \"ann\", \"labeled_at\": \"2026-11-01T00:00:00+00:00\", \"generator_version\": \"p2-4a-2\", \"exported_at\": \"2026-11-01T00:00:00.123456+00:00\"}]}",
+   "result": "{\"schema\": \"fork-abstain.v1\", \"request_id\": \"abstain-ab-kb-1762790400000000000\", \"op\": \"ab\", \"scope\": {\"tenant_id\": \"tenant\", \"kb_id\": \"kb\"}, \"decisions\": {\"k1\": \"merge\", \"k2\": \"no_crop\"}, \"ab_result\": {\"p1_only\": {\"n\": 2}, \"p1_vlm\": {\"n\": 2, \"false_merge_rate\": null, \"coverage\": 0.5}, \"deltas\": {\"coverage\": 0.5}}, \"all_lane_off\": null}",
+   "reason": "null all_lane_off"
   },
   {
    "name": "ab decision not sent",

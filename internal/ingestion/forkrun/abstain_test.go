@@ -140,7 +140,7 @@ func abRequest() visioncanonical.AbstainABRequest {
 }
 
 func abAttempt() AbstainABAttempt {
-	return AbstainABAttempt{Collection: "ragflow_t1", KBID: "kb1", TaskID: "abstain-ab-kb1-1", ObjectKeys: [][2]string{{"kb1", "crop-1"}},
+	return AbstainABAttempt{Collection: "ragflow_t1", KBID: "kb1", TaskID: "abstain-ab-kb1-1",
 		GetObject:    func(context.Context, string, string) ([]byte, error) { return []byte("png"), nil },
 		ObjectExists: func(context.Context, string, string) (bool, error) { return true, nil }}
 }
@@ -154,6 +154,24 @@ func TestAbstainABReadsTheAdmittedKeys(t *testing.T) {
 	}
 	if got := pyvalue.JSONDumps(call.Result.Decisions); got != `{"k1": "merge"}` {
 		t.Fatalf("decisions %s", got)
+	}
+}
+
+// The gateway admits the request's object keys, the one slice the sidecar is
+// sent (review r1 binding): without crop-1 in the request the helper's read of
+// it is refused; a request naming another dataset than the attempt is refused
+// before any process.
+func TestAbstainABAdmitsTheRequestsKeys(t *testing.T) {
+	request := abRequest()
+	request.ObjectKeys = [][2]string{{"kb1", "crop-2"}}
+	call, err := abstainProcess(t, "ab", http.NotFoundHandler()).AbstainAB(context.Background(), request, abAttempt())
+	if err != nil || call.Refusal == nil || call.Err == nil {
+		t.Fatalf("crop-1 outside the request's keys was read: %+v, %v", call, err)
+	}
+	other := abRequest()
+	other.Scope.KBID = "kb2"
+	if _, err := abstainProcess(t, "ab", http.NotFoundHandler()).AbstainAB(context.Background(), other, abAttempt()); err == nil {
+		t.Fatal("a request for another dataset was run")
 	}
 }
 

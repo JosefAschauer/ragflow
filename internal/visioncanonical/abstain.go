@@ -9,6 +9,8 @@ import (
 	"regexp"
 	"sort"
 	"strconv"
+	"strings"
+	"unicode/utf8"
 
 	"ragflow/internal/forkquery/worker"
 	"ragflow/internal/pyvalue"
@@ -131,24 +133,32 @@ func CallAbstain(ctx context.Context, command Command, request AbstainRequest, l
 
 // AbstainModelEndpoint is the slot's host:port as the sidecar's
 // _model_endpoint(config, ("http", "https")) derives it: an http or https
-// api_base with a plain host name; the URL's port, else 443 for https and 80
-// for http. The A/B's endpoint guard compares it with
-// fork_sidecar.abstain.endpoints (pin A1, AB-1b).
+// api_base with a plain host name, lowercased as urlsplit's hostname is; the
+// URL's port as an int (`08080` is 8080), else, when absent or 0
+// (`port or default`), 443 for https and 80 for http. The A/B's endpoint guard
+// compares it with fork_sidecar.abstain.endpoints (pin A1, AB-1b).
 func AbstainModelEndpoint(m ChatModelConfig) (string, bool) {
 	u, err := url.Parse(m.APIBase)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || !abstainHost.MatchString(u.Hostname()) {
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
 		return "", false
 	}
-	port := u.Port()
-	if port == "" {
-		port = "80"
-		if u.Scheme == "https" {
-			port = "443"
+	host := strings.ToLower(u.Hostname())
+	if !abstainHost.MatchString(host) {
+		return "", false
+	}
+	port := 0
+	if text := u.Port(); text != "" {
+		if port, err = strconv.Atoi(text); err != nil || port < 0 || port > 65535 {
+			return "", false
 		}
-	} else if n, err := strconv.Atoi(port); err != nil || n < 0 || n > 65535 {
-		return "", false
 	}
-	return u.Hostname() + ":" + port, true
+	if port == 0 {
+		port = 80
+		if u.Scheme == "https" {
+			port = 443
+		}
+	}
+	return host + ":" + strconv.Itoa(port), true
 }
 
 type frameField struct {
@@ -194,11 +204,13 @@ func (r AbstainExportRequest) frame() ([]byte, error) {
 }
 
 // valid admits what read_abstain_request admits of an export request: the
-// identifiers, an http gateway URL, both configs JSON objects.
-func (r AbstainExportRequest) valid(Limits) bool {
+// identifiers, an http gateway URL, both configs JSON objects without a
+// duplicate key or a non-finite number at any depth (the reader's _pairs and
+// finite_tree).
+func (r AbstainExportRequest) valid(l Limits) bool {
 	return abstainIdentifier.MatchString(r.RequestID) && abstainIdentifier.MatchString(r.Scope.TenantID) &&
 		abstainIdentifier.MatchString(r.Scope.KBID) && abstainIdentifier.MatchString(r.Scope.DocID) &&
-		gatewayURL(r.GatewayURL) && jsonObject(r.ParserConfig) && jsonObject(r.KBParserConfig) &&
+		gatewayURL(r.GatewayURL) && jsonObject(r.ParserConfig, l) && jsonObject(r.KBParserConfig, l) &&
 		abstainIdentifier.MatchString(r.ParseGeneration)
 }
 
@@ -243,12 +255,7 @@ func (r AbstainABRequest) valid(l Limits) bool {
 			return false
 		}
 	default:
-		slot := *m
-		slot.ModelType = ChatModelType
-		if m.ModelType != VLMModelType || m.Ref != model || !validChatField(&slot, l) {
-			return false
-		}
-		if _, ok := AbstainModelEndpoint(*m); !ok {
+		if m.Ref != model || !validAbstainSlot(m) {
 			return false
 		}
 	}
@@ -268,6 +275,26 @@ func (r AbstainABRequest) valid(l Limits) bool {
 		}
 	}
 	return true
+}
+
+// validAbstainSlot is _read_vlm_slot's shape check of a slot: image2text, a
+// known chat mode, ref a non-empty str of at most 512 characters, factory,
+// model name and api_base non-empty strs of any content (no identifier cap or
+// whitespace rule: the sidecar applies neither), profile and runtime name at
+// most 512 characters, max_tokens not negative, and an endpoint that derives.
+func validAbstainSlot(m *ChatModelConfig) bool {
+	if m.ModelType != VLMModelType || (m.Mode != ChatModeStub && m.Mode != ChatModeCloud) ||
+		m.Ref == "" || utf8.RuneCountInString(m.Ref) > maxChatOptionalRunes ||
+		m.LLMFactory == "" || m.LLMName == "" || m.APIBase == "" || m.MaxTokens < 0 {
+		return false
+	}
+	for _, optional := range []*string{m.Profile, m.RuntimeModelName} {
+		if optional != nil && utf8.RuneCountInString(*optional) > maxChatOptionalRunes {
+			return false
+		}
+	}
+	_, ok := AbstainModelEndpoint(*m)
+	return ok
 }
 
 // AbstainRecordKey is a labelled record's candidate_key when the record passes
@@ -312,9 +339,9 @@ func gatewayURL(s string) bool {
 	return err == nil && u.Scheme == "http" && u.Hostname() != "" && (u.Path == "" || u.Path == "/")
 }
 
-func jsonObject(raw json.RawMessage) bool {
+func jsonObject(raw json.RawMessage, l Limits) bool {
 	var m map[string]json.RawMessage
-	return json.Unmarshal(raw, &m) == nil && m != nil
+	return inspectJSON(raw, l) == nil && json.Unmarshal(raw, &m) == nil && m != nil
 }
 
 // abstainEnvelope is the identity part of a result.
@@ -398,8 +425,13 @@ func (r AbstainABRequest) checkResult(data []byte, l Limits) (*AbstainResult, er
 		"all_lane_off"); err != nil {
 		return nil, err
 	}
+	// Exactly true or false: encoding/json reads null into a bool as false.
 	var flag bool
-	if json.Unmarshal(rawField(data, "all_lane_off"), &flag) != nil {
+	switch string(bytes.TrimSpace(rawField(data, "all_lane_off"))) {
+	case "true":
+		flag = true
+	case "false":
+	default:
 		return nil, ErrResult
 	}
 	value, err := loadField(data, "decisions", l)

@@ -91,9 +91,12 @@ func decodeAbstainFrame(text string) (AbstainRequest, error) {
 		return nil, errFrame
 	}
 	if op == AbstainOpExport {
-		r := &AbstainExportRequest{RequestID: requestID, GatewayURL: gateway}
-		for name, into := range map[string]any{"scope": &r.Scope, "settings": &r.Settings, "parser_config": &r.ParserConfig,
-			"kb_parser_config": &r.KBParserConfig, "name": &r.Name, "parse_generation": &r.ParseGeneration} {
+		// The configs stay the frame's own bytes (a repeated key or an overflowing
+		// number reaches the request check, as Go's own raw configs would).
+		r := &AbstainExportRequest{RequestID: requestID, GatewayURL: gateway,
+			ParserConfig: rawField([]byte(text), "parser_config"), KBParserConfig: rawField([]byte(text), "kb_parser_config")}
+		for name, into := range map[string]any{"scope": &r.Scope, "settings": &r.Settings, "name": &r.Name,
+			"parse_generation": &r.ParseGeneration} {
 			if decode(name, into) != nil {
 				return nil, errFrame
 			}
@@ -123,9 +126,13 @@ func decodeAbstainFrame(text string) (AbstainRequest, error) {
 }
 
 // AG-6 (Go half), AB-1b: every frame the sidecar's reader admits is a valid Go
-// request whose slot endpoint is the sidecar's endpoints() pair; every frame it
-// refuses is refused by Go's decoder or request check. The one exception is
-// the settings triple, which Go builds from fork_sidecar and does not re-check.
+// request whose slot endpoint is the sidecar's endpoints() pair (host case,
+// zero-padded and zero ports included); every frame it refuses is refused by
+// Go's decoder or request check, the repeated-key and overflowing configs by
+// the request check itself. The one exception is the settings triple: Go's
+// check does not re-validate it and CallAbstain forwards the caller's
+// settings, so this is not parity; a wrong triple fails closed in the
+// sidecar's read_settings (qdrant_settings).
 func TestAbstainFramesAgreeWithTheSidecarReader(t *testing.T) {
 	frames := loadAbstainFrames(t)
 	l := testLimits()
@@ -150,8 +157,12 @@ func TestAbstainFramesAgreeWithTheSidecarReader(t *testing.T) {
 		if f.Code == "qdrant_settings" {
 			continue
 		}
-		if r, err := decodeAbstainFrame(f.Request); err == nil && r.valid(l) {
+		r, err := decodeAbstainFrame(f.Request)
+		if err == nil && r.valid(l) {
 			t.Errorf("%s: admitted, the sidecar refuses it with %s", f.Name, f.Code)
+		}
+		if (f.Code == "duplicate_json_key" || f.Name == "kb_parser_config overflow") && err != nil {
+			t.Errorf("%s: refused by the test decoder, not by the request check", f.Name)
 		}
 	}
 }

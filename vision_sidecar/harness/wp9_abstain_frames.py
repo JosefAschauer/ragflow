@@ -100,6 +100,20 @@ ACCEPTED = [
     # AG-8b: a hand-edited record with NaN/±Infinity in an unread key crosses as Python carries it.
     ("ab nonfinite record", mutate(ab_request(), records_with(note=[float("nan"), float("inf"), float("-inf")])),
      [["forkindex", 18090], ["chat-stub", 8080]]),
+    # AB-1b (review r1 F2): urlsplit lowercases the host, reads the port as an int, and `port or default` maps 0.
+    ("ab host upper case", ab_request(vlm_model_config=slot(api_base="http://CHAT-STUB:8080/v1")),
+     [["forkindex", 18090], ["chat-stub", 8080]]),
+    ("ab port zero-padded", ab_request(vlm_model_config=slot(api_base="http://chat-stub:08080/v1")),
+     [["forkindex", 18090], ["chat-stub", 8080]]),
+    ("ab port zero", ab_request(vlm_model_config=slot(api_base="https://chat-stub:0/v1")),
+     [["forkindex", 18090], ["chat-stub", 443]]),
+    ("ab https host upper case", ab_request(vlm_model_config=slot(api_base="https://API.Example.com/v1")),
+     [["forkindex", 18090], ["api.example.com", 443]]),
+    # Review r1 F3: an api_base past 255 bytes, and one with a trailing space; the reader caps neither.
+    ("ab long api_base", ab_request(vlm_model_config=slot(api_base="http://chat-stub:8080/" + "v" * 300)),
+     [["forkindex", 18090], ["chat-stub", 8080]]),
+    ("ab api_base trailing space", ab_request(vlm_model_config=slot(api_base="http://chat-stub:8080/v1 ")),
+     [["forkindex", 18090], ["chat-stub", 8080]]),
 ]
 
 REFUSED = [
@@ -118,6 +132,11 @@ REFUSED = [
     ("name", export_request(name=5), "name"),
     ("parse_generation", export_request(parse_generation=""), "identifier"),
     ("nonfinite outside records", export_request(kb_parser_config={"chunk_token_num": float("nan")}), "json_number"),
+    # Review r1 F4: the raw texts json.dumps never writes: a repeated key, a number that overflows to inf.
+    ("parser_config repeated key", text(export_request()).replace('"chunk_token_num": 512', '"chunk_token_num": 512, "chunk_token_num": 512'),
+     "duplicate_json_key"),
+    ("kb_parser_config overflow", text(export_request()).replace('"chunk_token_num": 0', '"chunk_token_num": 1e400'),
+     "json_number"),
     ("unresolvable with a slot", ab_request(vlm_unresolvable=True), "vlm_unresolvable"),
     ("unresolvable not bool", ab_request(vlm_model_config=None, vlm_unresolvable="yes"), "vlm_unresolvable"),
     ("unresolvable empty model", ab_request(model_id=" ", vlm_model_config=None, vlm_unresolvable=True), "vlm_unresolvable"),
@@ -177,6 +196,7 @@ INVALID_RESULTS = [
     ("ab extra key", ab_result_text(executed=[]), "extra key"),
     ("ab missing all_lane_off", ab_result_text(all_lane_off=DROP), "missing all_lane_off"),
     ("ab all_lane_off not bool", ab_result_text(all_lane_off=0), "non-bool all_lane_off"),
+    ("ab all_lane_off null", ab_result_text(all_lane_off=None), "null all_lane_off"),
     # AB-14: a decision for a key that was not sent.
     ("ab decision not sent", ab_result_text(decisions={"k1": "merge", "k9": "split"}), "decision key not sent"),
     ("ab more decisions than records", ab_result_text(decisions={"k1": "merge", "k2": "split", "k3": "merge"}),
@@ -189,7 +209,7 @@ def frames():
     from canonical_abstain import serialize_abstain_result
     return {
         "accepted": [{"name": n, "request": text(r), "endpoints": e} for n, r, e in ACCEPTED],
-        "refused": [{"name": n, "request": text(r), "code": c} for n, r, c in REFUSED],
+        "refused": [{"name": n, "request": r if isinstance(r, str) else text(r), "code": c} for n, r, c in REFUSED],
         "results": [{"name": n, "request": text(r), "outcome": text(o),
                      "result": serialize_abstain_result(r, o).decode("utf-8")} for n, r, o in RESULTS],
         "invalid_results": [{"name": n, "request": text(ab_request()), "result": t, "reason": why}

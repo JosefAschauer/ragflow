@@ -857,3 +857,41 @@ file changed (`git status`: only `gateway.go`, `enrichment.go`, `sidecar.go` mod
 | D-21 | inventory not deduplicated | SURVIVED at first (no shared key in the fixture); a second document with the same key added → KILLED |
 
 U11d totals: 21 mutants run, 19 killed, 1 survived as equivalent (D-18), D-14 and D-20 equivalent by construction.
+
+## U11c/d r1 (fix commit "fix(WP9): U11c/d review r1")
+
+Reviews `review_u11wire_astra_0111c.md` (astra, SHIP WITH FIXES) and `review_u11cd_sol_0111c.md` (sol, SHIP); F2
+found by both. Gate (AG-4) re-run: `go-lab-test.sh -count=1 -v` over `forkindex`, `forkrun`, `visioncanonical` → all
+ok; the 1274 `--- PASS` names of `u11_baseline.log` are a subset of the 1288 now (none lost). Sidecar: frames
+regenerated (`python3 -B harness/wp9_abstain_frames.py --write`); host `python3 -B -m unittest
+test_canonical_abstain` 30 OK (11 lab skipped); lab image (`labrun_rw.sh`, no network) 30 OK in 464 s; `vendor_tool.py verify`
+verified (no vendored file changed).
+
+| Finding | Shape | Path | Pin |
+|---|---|---|---|
+| F1 | result `"all_lane_off": null` | `checkResult` (exact `true`/`false`) | `TestAbstainResultValidation` over the new invalid frame (AG-7) |
+| F2 | `http://CHAT-STUB:8080/v1`, `http://chat-stub:08080/v1`, `https://chat-stub:0/v1`, `https://API.Example.com/v1` | `AbstainModelEndpoint` = `_model_endpoint` (lowercased host, int port, `port or default`) | `TestAbstainFramesAgreeWithTheSidecarReader` + `test_accepted_frames_and_their_endpoints` (AB-1b) |
+| F3 | `api_base` of 322 bytes; `api_base` with a trailing space | `validAbstainSlot` (no identifier cap, no whitespace rule) | same two tests |
+| F4 | `parser_config` with a repeated key; `kb_parser_config` with `1e400` | `jsonObject` → `inspectJSON` | `TestAbstainFramesAgreeWithTheSidecarReader` (raw configs reach the check) + `test_refused_frames_by_code` (`duplicate_json_key`, `json_number`) |
+| binding | `Abstain` attempt with a key of another bucket | `forkindex.New` | `TestNewValidatesTheAbstainAttempt` ("foreign bucket") |
+| binding | the A/B gateway admits the request's keys; a request naming another dataset | `ProcessSidecar.AbstainAB` (one slice: `request.ObjectKeys`) | `TestAbstainABAdmitsTheRequestsKeys` |
+| doc | settings triple exemption | test comment: fails closed in `read_settings`, not parity (`CallAbstain` forwards the caller's settings) | — |
+
+Remaining divergence (fail-closed, recorded): Go's `url.Parse` refuses an `api_base` with leading whitespace or a
+control character that Python's `urlsplit` strips; `jsonObject` refuses a lone-surrogate escape in a config, which
+Python admits (Go's own configs are `json.Marshal` output and never carry one).
+
+| Mutant | Edit | Result |
+|---|---|---|
+| R1-1 | `all_lane_off` through `json.Unmarshal` into a bool | KILLED: `TestAbstainResultValidation` |
+| R1-2 | host not lowercased | KILLED: `TestAbstainFramesAgreeWithTheSidecarReader` (first run did not compile: unused import; rerun with `TrimSpace`) |
+| R1-3 | port 0 kept | KILLED: same |
+| R1-4 | port text as typed | KILLED: same |
+| R1-5 | 255-byte cap on `api_base` | KILLED: same |
+| R1-6 | whitespace rule on `api_base` | KILLED: same |
+| R1-7 | `jsonObject` without `inspectJSON` | KILLED: same |
+| R1-8 | gateway bucket check removed | KILLED: `TestNewValidatesTheAbstainAttempt` |
+| R1-9 | gateway keys not the request's | KILLED: `TestAbstainABAdmitsTheRequestsKeys` |
+| R1-10 | request/attempt dataset check removed | KILLED: same |
+
+U11c/d r1 totals: 10 mutants, 10 killed.

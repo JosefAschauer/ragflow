@@ -307,6 +307,11 @@ func New(attempt Attempt, qdrantURL string, client *http.Client, state StateStor
 		g.objects[object] = struct{}{}
 	}
 	for _, object := range attempt.ObjectKeys {
+		// An abstain attempt reads crops of its own dataset only (the request's
+		// bucket rule, held here too).
+		if attempt.Abstain && object[0] != attempt.KBID {
+			return nil, fmt.Errorf("forkindex: abstain object %s/%s is outside the dataset's bucket", object[0], object[1])
+		}
 		g.objectKeys[object] = struct{}{}
 	}
 	if attempt.Chat != nil {
