@@ -248,6 +248,16 @@ class StubTests(unittest.TestCase):
         self.end(run)
         self.assertEqual((status, self.content(reply)), (200, "described"))
 
+    def test_script_reads_list_content_system_prompts_and_skips_non_dict_messages(self):
+        # A list-content system prompt or a non-dict message entry once raised in kind_of/user_text and dropped the
+        # connection without a transcript line.
+        run = self.script("s5c", [{"contains": "SYS-PART", "text": "seen"}])
+        listed = {"model": "m", "messages": [{"role": "system", "content": [{"type": "text", "text": "SYS-PART"}]}, "stray",
+                                             {"role": "user", "content": "q"}]}
+        status, reply = self.chat(listed)
+        summary = self.end(run)
+        self.assertEqual((status, self.content(reply), summary["requests"]), (200, "seen", 1))
+
     def test_script_matches_the_system_prompt_and_earlier_turns(self):
         # S5b: the probe's chunk text is in the system prompt, not in the last user message.
         run = self.script("s5b", [{"contains": "CHUNK-TEXT", "text": "grounded"}, {"contains": "earlier turn", "text": "history"}])

@@ -94,7 +94,17 @@ def canonical_hash(canonical):
 
 def user_text(body):
     """The text of the last user message: the string, or the text parts of a multimodal content list."""
-    content = next((m.get("content", "") for m in reversed(body.get("messages", [])) if m.get("role") == "user"), "")
+    return content_text(next((m.get("content") for m in reversed(messages_of(body)) if m.get("role") == "user"), ""))
+
+
+def messages_of(body):
+    """The request's message objects; a non-dict entry is skipped."""
+    messages = body.get("messages")
+    return [m for m in messages if isinstance(m, dict)] if isinstance(messages, list) else []
+
+
+def content_text(content):
+    """A message content's text: the string, or the text parts of a multimodal content list joined with newlines."""
     if isinstance(content, list):
         return "\n".join(str(part.get("text", "")) for part in content if isinstance(part, dict) and part.get("type") == "text")
     return content if isinstance(content, str) else ""
@@ -103,8 +113,8 @@ def user_text(body):
 def message_text(body):
     """Every message's string content and the text parts of list contents, joined with newlines, in message order."""
     texts = []
-    for message in body.get("messages", []):
-        content = message.get("content") if isinstance(message, dict) else None
+    for message in messages_of(body):
+        content = message.get("content")
         if isinstance(content, str):
             texts.append(content)
         elif isinstance(content, list):
@@ -152,7 +162,7 @@ def kind_of(body):
     "batch" (the TOC-from-text prompt)."""
     if adjudication_members(body) is not None:
         return "adjudication"
-    system = next((m.get("content", "") for m in body.get("messages", []) if m.get("role") == "system"), "")
+    system = content_text(next((m.get("content") for m in messages_of(body) if m.get("role") == "system"), ""))
     return "levels" if system.startswith("You are given a JSON array of TOC") else "batch"
 
 
