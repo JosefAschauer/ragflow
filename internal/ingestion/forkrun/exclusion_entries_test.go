@@ -1024,11 +1024,14 @@ func TestARunStoppedWhileItsLookaheadIsBlockedReturns(t *testing.T) {
 		if err := sidecar.await(ctx, "canonical 1"); err != nil {
 			return err
 		}
-		awaitLogs(t, logs, waitLine, 1)
-		cancel()
+		<-ctx.Done()
 		return ctx.Err()
 	}
-	err = awaitRun(t, runAsync(runner, ctx))
+	done := runAsync(runner, ctx)
+	// Confirmed on the test goroutine: t.Fatalf in awaitLogs must not run on Run's goroutine.
+	awaitLogs(t, logs, waitLine, 1)
+	cancel()
+	err = awaitRun(t, done)
 	if !errors.Is(err, context.Canceled) || len(sidecar.timedOut) > 0 {
 		t.Fatalf("err = %v, timed out %v; want the stop", err, sidecar.timedOut)
 	}
