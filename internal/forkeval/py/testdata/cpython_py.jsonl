@@ -1,0 +1,56 @@
+{"op": "iter", "input": "\"abc\"", "extra": null, "value": ["a", "b", "c"]}
+{"op": "iter", "input": "{\"a\": 1, \"b\": 2}", "extra": null, "value": ["a", "b"]}
+{"op": "iter", "input": "[1, \"x\"]", "extra": null, "value": [1, "x"]}
+{"op": "iter", "input": "5", "extra": null, "exc": ["TypeError", "'int' object is not iterable"]}
+{"op": "iter", "input": "1.5", "extra": null, "exc": ["TypeError", "'float' object is not iterable"]}
+{"op": "iter", "input": "true", "extra": null, "exc": ["TypeError", "'bool' object is not iterable"]}
+{"op": "iter", "input": "null", "extra": null, "exc": ["TypeError", "'NoneType' object is not iterable"]}
+{"op": "iter", "input": "\"\\u00e9\\ud800x\"", "extra": null, "value": ["\u00e9", "\ud800", "x"]}
+{"op": "get", "input": "\"s\"", "extra": null, "exc": ["AttributeError", "'str' object has no attribute 'get'"]}
+{"op": "get", "input": "[1]", "extra": null, "exc": ["AttributeError", "'list' object has no attribute 'get'"]}
+{"op": "get", "input": "5", "extra": null, "exc": ["AttributeError", "'int' object has no attribute 'get'"]}
+{"op": "get", "input": "1.5", "extra": null, "exc": ["AttributeError", "'float' object has no attribute 'get'"]}
+{"op": "get", "input": "true", "extra": null, "exc": ["AttributeError", "'bool' object has no attribute 'get'"]}
+{"op": "get", "input": "null", "extra": null, "exc": ["AttributeError", "'NoneType' object has no attribute 'get'"]}
+{"op": "get", "input": "{\"k\": 3}", "extra": null, "value": 3}
+{"op": "get", "input": "{}", "extra": null, "value": null}
+{"op": "int", "input": "true", "extra": null, "value": 1}
+{"op": "int", "input": "false", "extra": null, "value": 0}
+{"op": "int", "input": "3", "extra": null, "value": 3}
+{"op": "int", "input": "3.7", "extra": null, "value": 3}
+{"op": "int", "input": "-3.7", "extra": null, "value": -3}
+{"op": "int", "input": "\"3\"", "extra": null, "value": 3}
+{"op": "int", "input": "\" 3 \"", "extra": null, "value": 3}
+{"op": "int", "input": "\"3.0\"", "extra": null, "exc": ["ValueError", "invalid literal for int() with base 10: '3.0'"]}
+{"op": "int", "input": "\"x\"", "extra": null, "exc": ["ValueError", "invalid literal for int() with base 10: 'x'"]}
+{"op": "int", "input": "Infinity", "extra": null, "exc": ["OverflowError", "cannot convert float infinity to integer"]}
+{"op": "int", "input": "-Infinity", "extra": null, "exc": ["OverflowError", "cannot convert float infinity to integer"]}
+{"op": "int", "input": "NaN", "extra": null, "exc": ["ValueError", "cannot convert float NaN to integer"]}
+{"op": "int", "input": "[1]", "extra": null, "exc": ["TypeError", "int() argument must be a string, a bytes-like object or a real number, not 'list'"]}
+{"op": "int", "input": "{}", "extra": null, "exc": ["TypeError", "int() argument must be a string, a bytes-like object or a real number, not 'dict'"]}
+{"op": "int", "input": "null", "extra": null, "exc": ["TypeError", "int() argument must be a string, a bytes-like object or a real number, not 'NoneType'"]}
+{"op": "int", "input": "123456789012345678901234567890", "extra": null, "value": 123456789012345678901234567890}
+{"op": "int", "input": "1e300", "extra": null, "value": 1000000000000000052504760255204420248704468581108159154915854115511802457988908195786371375080447864043704443832883878176942523235360430575644792184786706982848387200926575803737830233794788090059368953234970799945081119038967640880074652742780142494579258788820056842838115669472196386865459400540160}
+{"op": "contains", "input": "[{\"page\": 1.0}]", "extra": "{\"page\": 1}", "value": true}
+{"op": "contains", "input": "[NaN]", "extra": "NaN", "value": true}
+{"op": "contains", "input": "[[NaN]]", "extra": "[NaN]", "value": true}
+{"op": "contains", "input": "[1, 2]", "extra": "3", "value": false}
+{"op": "contains", "input": "[true]", "extra": "1", "value": true}
+{"op": "contains", "input": "[\"a\"]", "extra": "\"a\"", "value": true}
+{"op": "contains", "input": "[{\"a\": NaN}]", "extra": "{\"a\": NaN}", "value": true}
+{"op": "slice", "input": "\"h\\u00e9llo\"", "extra": "2", "value": "h\u00e9"}
+{"op": "slice", "input": "\"ab\\ud800cd\"", "extra": "3", "value": "ab\ud800"}
+{"op": "slice", "input": "\"\\ud83d\\ude00x\"", "extra": "1", "value": "\ud83d\ude00"}
+{"op": "slice", "input": "\"abc\"", "extra": "10", "value": "abc"}
+{"op": "stror", "input": "0", "extra": null, "value": ""}
+{"op": "stror", "input": "0.0", "extra": null, "value": ""}
+{"op": "stror", "input": "\"\"", "extra": null, "value": ""}
+{"op": "stror", "input": "[]", "extra": null, "value": ""}
+{"op": "stror", "input": "1.0", "extra": null, "value": "1.0"}
+{"op": "stror", "input": "true", "extra": null, "value": "True"}
+{"op": "stror", "input": "{\"a\": 1}", "extra": null, "value": "{'a': 1}"}
+{"op": "stror", "input": "\"x\"", "extra": null, "value": "x"}
+{"op": "stror", "input": "NaN", "extra": null, "value": "nan"}
+{"op": "stror", "input": "12345678901234567890", "extra": null, "value": "12345678901234567890"}
+{"op": "excrepr", "input": "\"it's\"", "extra": null, "value": "AttributeError(\"'str' object has no attribute 'get'\")"}
+{"op": "excrepr", "input": "[1]", "extra": null, "value": "AttributeError(\"'list' object has no attribute 'get'\")"}

@@ -1,0 +1,565 @@
+{
+ "frozen": 1731240000.5,
+ "r9": [
+  {
+   "name": "wrong, verdict padded and upper",
+   "conv_json": "{\"id\": \"s1\", \"dialog_id\": \"chat1\", \"message\": [{\"id\": \"m0\", \"role\": \"assistant\", \"content\": \"Hi\"}, {\"id\": \"u1\", \"role\": \"user\", \"content\": \"What is it?\"}, {\"id\": \"a1\", \"role\": \"assistant\", \"content\": \"see [ID:0] and [2]\\nline two [ID:2]\\n[1] other\"}], \"reference\": [{\"chunks\": [{\"doc_id\": \"d1\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"docnm_kwd\": \"Book.pdf\", \"page_num\": [12], \"image_id\": \"img-1\", \"positions\": [[12, 1, 2, 3, 4]]}, {\"document_id\": \"d2\", \"dataset_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"document_name\": \"Other.pdf\", \"page_num_int\": \"7\", \"img_id\": \"img-2\", \"position_int\": [[9, 1, 2, 3, 4]]}, {\"doc_id\": \"d3\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"docnm_kwd\": \"\", \"page\": true, \"positions\": [[\"x\", 1]]}, {\"doc_id\": \"\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"positions\": [[5.9, 0]]}, {\"doc_id\": \"d5\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"page_num\": [], \"page_num_int\": [3.7]}]}]}",
+   "message_id": "a1",
+   "body_json": "{\"verdict\": \" Wrong \", \"citation_index\": 0}",
+   "entry_json": "{\"id\": \"fb-1731240000500\", \"question\": \"What is it?\", \"provenance\": {\"source\": \"citation_feedback\", \"verdict\": \"wrong\", \"note\": \"\", \"dialog_id\": \"chat1\", \"session_id\": \"s1\", \"message_id\": \"a1\", \"answer_excerpt\": \"see [ID:0] and [2]\", \"citation\": {\"index\": 0, \"doc_id\": \"d1\", \"dataset_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"doc_name\": \"Book.pdf\", \"page\": 12, \"image_id\": \"img-1\", \"positions\": [[12, 1, 2, 3, 4]]}, \"created_at\": \"2024-11-10T12:00:00Z\"}}"
+  },
+  {
+   "name": "missing without an index",
+   "conv_json": "{\"id\": \"s1\", \"dialog_id\": \"chat1\", \"message\": [{\"id\": \"m0\", \"role\": \"assistant\", \"content\": \"Hi\"}, {\"id\": \"u1\", \"role\": \"user\", \"content\": \"What is it?\"}, {\"id\": \"a1\", \"role\": \"assistant\", \"content\": \"see [ID:0] and [2]\\nline two [ID:2]\\n[1] other\"}], \"reference\": [{\"chunks\": [{\"doc_id\": \"d1\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"docnm_kwd\": \"Book.pdf\", \"page_num\": [12], \"image_id\": \"img-1\", \"positions\": [[12, 1, 2, 3, 4]]}, {\"document_id\": \"d2\", \"dataset_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"document_name\": \"Other.pdf\", \"page_num_int\": \"7\", \"img_id\": \"img-2\", \"position_int\": [[9, 1, 2, 3, 4]]}, {\"doc_id\": \"d3\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"docnm_kwd\": \"\", \"page\": true, \"positions\": [[\"x\", 1]]}, {\"doc_id\": \"\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"positions\": [[5.9, 0]]}, {\"doc_id\": \"d5\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"page_num\": [], \"page_num_int\": [3.7]}]}]}",
+   "message_id": "a1",
+   "body_json": "{\"verdict\": \"missing\"}",
+   "entry_json": "{\"id\": \"fb-1731240000500\", \"question\": \"What is it?\", \"provenance\": {\"source\": \"citation_feedback\", \"verdict\": \"missing\", \"note\": \"\", \"dialog_id\": \"chat1\", \"session_id\": \"s1\", \"message_id\": \"a1\", \"answer_excerpt\": \"see [ID:0] and [2]\\nline two [ID:2]\\n[1] other\", \"citation\": {}, \"created_at\": \"2024-11-10T12:00:00Z\"}}"
+  },
+  {
+   "name": "wrong without an index",
+   "conv_json": "{\"id\": \"s1\", \"dialog_id\": \"chat1\", \"message\": [{\"id\": \"m0\", \"role\": \"assistant\", \"content\": \"Hi\"}, {\"id\": \"u1\", \"role\": \"user\", \"content\": \"What is it?\"}, {\"id\": \"a1\", \"role\": \"assistant\", \"content\": \"see [ID:0] and [2]\\nline two [ID:2]\\n[1] other\"}], \"reference\": [{\"chunks\": [{\"doc_id\": \"d1\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"docnm_kwd\": \"Book.pdf\", \"page_num\": [12], \"image_id\": \"img-1\", \"positions\": [[12, 1, 2, 3, 4]]}, {\"document_id\": \"d2\", \"dataset_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"document_name\": \"Other.pdf\", \"page_num_int\": \"7\", \"img_id\": \"img-2\", \"position_int\": [[9, 1, 2, 3, 4]]}, {\"doc_id\": \"d3\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"docnm_kwd\": \"\", \"page\": true, \"positions\": [[\"x\", 1]]}, {\"doc_id\": \"\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"positions\": [[5.9, 0]]}, {\"doc_id\": \"d5\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"page_num\": [], \"page_num_int\": [3.7]}]}]}",
+   "message_id": "a1",
+   "body_json": "{\"verdict\": \"wrong\"}",
+   "error": "citation_index is required unless verdict is 'missing'"
+  },
+  {
+   "name": "index out of range",
+   "conv_json": "{\"id\": \"s1\", \"dialog_id\": \"chat1\", \"message\": [{\"id\": \"m0\", \"role\": \"assistant\", \"content\": \"Hi\"}, {\"id\": \"u1\", \"role\": \"user\", \"content\": \"What is it?\"}, {\"id\": \"a1\", \"role\": \"assistant\", \"content\": \"see [ID:0] and [2]\\nline two [ID:2]\\n[1] other\"}], \"reference\": [{\"chunks\": [{\"doc_id\": \"d1\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"docnm_kwd\": \"Book.pdf\", \"page_num\": [12], \"image_id\": \"img-1\", \"positions\": [[12, 1, 2, 3, 4]]}, {\"document_id\": \"d2\", \"dataset_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"document_name\": \"Other.pdf\", \"page_num_int\": \"7\", \"img_id\": \"img-2\", \"position_int\": [[9, 1, 2, 3, 4]]}, {\"doc_id\": \"d3\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"docnm_kwd\": \"\", \"page\": true, \"positions\": [[\"x\", 1]]}, {\"doc_id\": \"\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"positions\": [[5.9, 0]]}, {\"doc_id\": \"d5\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"page_num\": [], \"page_num_int\": [3.7]}]}]}",
+   "message_id": "a1",
+   "body_json": "{\"verdict\": \"correct\", \"citation_index\": 9}",
+   "error": "citation_index 9 out of range (5 chunks)"
+  },
+  {
+   "name": "index negative",
+   "conv_json": "{\"id\": \"s1\", \"dialog_id\": \"chat1\", \"message\": [{\"id\": \"m0\", \"role\": \"assistant\", \"content\": \"Hi\"}, {\"id\": \"u1\", \"role\": \"user\", \"content\": \"What is it?\"}, {\"id\": \"a1\", \"role\": \"assistant\", \"content\": \"see [ID:0] and [2]\\nline two [ID:2]\\n[1] other\"}], \"reference\": [{\"chunks\": [{\"doc_id\": \"d1\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"docnm_kwd\": \"Book.pdf\", \"page_num\": [12], \"image_id\": \"img-1\", \"positions\": [[12, 1, 2, 3, 4]]}, {\"document_id\": \"d2\", \"dataset_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"document_name\": \"Other.pdf\", \"page_num_int\": \"7\", \"img_id\": \"img-2\", \"position_int\": [[9, 1, 2, 3, 4]]}, {\"doc_id\": \"d3\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"docnm_kwd\": \"\", \"page\": true, \"positions\": [[\"x\", 1]]}, {\"doc_id\": \"\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"positions\": [[5.9, 0]]}, {\"doc_id\": \"d5\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"page_num\": [], \"page_num_int\": [3.7]}]}]}",
+   "message_id": "a1",
+   "body_json": "{\"verdict\": \"correct\", \"citation_index\": -1}",
+   "error": "citation_index -1 out of range (5 chunks)"
+  },
+  {
+   "name": "index true",
+   "conv_json": "{\"id\": \"s1\", \"dialog_id\": \"chat1\", \"message\": [{\"id\": \"m0\", \"role\": \"assistant\", \"content\": \"Hi\"}, {\"id\": \"u1\", \"role\": \"user\", \"content\": \"What is it?\"}, {\"id\": \"a1\", \"role\": \"assistant\", \"content\": \"see [ID:0] and [2]\\nline two [ID:2]\\n[1] other\"}], \"reference\": [{\"chunks\": [{\"doc_id\": \"d1\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"docnm_kwd\": \"Book.pdf\", \"page_num\": [12], \"image_id\": \"img-1\", \"positions\": [[12, 1, 2, 3, 4]]}, {\"document_id\": \"d2\", \"dataset_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"document_name\": \"Other.pdf\", \"page_num_int\": \"7\", \"img_id\": \"img-2\", \"position_int\": [[9, 1, 2, 3, 4]]}, {\"doc_id\": \"d3\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"docnm_kwd\": \"\", \"page\": true, \"positions\": [[\"x\", 1]]}, {\"doc_id\": \"\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"positions\": [[5.9, 0]]}, {\"doc_id\": \"d5\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"page_num\": [], \"page_num_int\": [3.7]}]}]}",
+   "message_id": "a1",
+   "body_json": "{\"verdict\": \"correct\", \"citation_index\": true}",
+   "entry_json": "{\"id\": \"fb-1731240000500\", \"question\": \"What is it?\", \"provenance\": {\"source\": \"citation_feedback\", \"verdict\": \"correct\", \"note\": \"\", \"dialog_id\": \"chat1\", \"session_id\": \"s1\", \"message_id\": \"a1\", \"answer_excerpt\": \"[1] other\", \"citation\": {\"index\": 1, \"doc_id\": \"d2\", \"dataset_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"doc_name\": \"Other.pdf\", \"page\": 7, \"image_id\": \"img-2\", \"positions\": [[9, 1, 2, 3, 4]]}, \"created_at\": \"2024-11-10T12:00:00Z\"}, \"gold_citations\": [{\"doc\": \"Other.pdf\", \"page\": 7, \"region\": \"img-2\"}]}"
+  },
+  {
+   "name": "index 3.7",
+   "conv_json": "{\"id\": \"s1\", \"dialog_id\": \"chat1\", \"message\": [{\"id\": \"m0\", \"role\": \"assistant\", \"content\": \"Hi\"}, {\"id\": \"u1\", \"role\": \"user\", \"content\": \"What is it?\"}, {\"id\": \"a1\", \"role\": \"assistant\", \"content\": \"see [ID:0] and [2]\\nline two [ID:2]\\n[1] other\"}], \"reference\": [{\"chunks\": [{\"doc_id\": \"d1\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"docnm_kwd\": \"Book.pdf\", \"page_num\": [12], \"image_id\": \"img-1\", \"positions\": [[12, 1, 2, 3, 4]]}, {\"document_id\": \"d2\", \"dataset_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"document_name\": \"Other.pdf\", \"page_num_int\": \"7\", \"img_id\": \"img-2\", \"position_int\": [[9, 1, 2, 3, 4]]}, {\"doc_id\": \"d3\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"docnm_kwd\": \"\", \"page\": true, \"positions\": [[\"x\", 1]]}, {\"doc_id\": \"\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"positions\": [[5.9, 0]]}, {\"doc_id\": \"d5\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"page_num\": [], \"page_num_int\": [3.7]}]}]}",
+   "message_id": "a1",
+   "body_json": "{\"verdict\": \"correct\", \"citation_index\": 3.7}",
+   "entry_json": "{\"id\": \"fb-1731240000500\", \"question\": \"What is it?\", \"provenance\": {\"source\": \"citation_feedback\", \"verdict\": \"correct\", \"note\": \"\", \"dialog_id\": \"chat1\", \"session_id\": \"s1\", \"message_id\": \"a1\", \"answer_excerpt\": \"see [ID:0] and [2]\\nline two [ID:2]\\n[1] other\", \"citation\": {\"index\": 3, \"doc_id\": \"\", \"dataset_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"doc_name\": \"\", \"page\": 5, \"image_id\": \"\", \"positions\": [[5.9, 0]]}, \"created_at\": \"2024-11-10T12:00:00Z\"}}"
+  },
+  {
+   "name": "index ' 1 '",
+   "conv_json": "{\"id\": \"s1\", \"dialog_id\": \"chat1\", \"message\": [{\"id\": \"m0\", \"role\": \"assistant\", \"content\": \"Hi\"}, {\"id\": \"u1\", \"role\": \"user\", \"content\": \"What is it?\"}, {\"id\": \"a1\", \"role\": \"assistant\", \"content\": \"see [ID:0] and [2]\\nline two [ID:2]\\n[1] other\"}], \"reference\": [{\"chunks\": [{\"doc_id\": \"d1\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"docnm_kwd\": \"Book.pdf\", \"page_num\": [12], \"image_id\": \"img-1\", \"positions\": [[12, 1, 2, 3, 4]]}, {\"document_id\": \"d2\", \"dataset_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"document_name\": \"Other.pdf\", \"page_num_int\": \"7\", \"img_id\": \"img-2\", \"position_int\": [[9, 1, 2, 3, 4]]}, {\"doc_id\": \"d3\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"docnm_kwd\": \"\", \"page\": true, \"positions\": [[\"x\", 1]]}, {\"doc_id\": \"\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"positions\": [[5.9, 0]]}, {\"doc_id\": \"d5\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"page_num\": [], \"page_num_int\": [3.7]}]}]}",
+   "message_id": "a1",
+   "body_json": "{\"verdict\": \"correct\", \"citation_index\": \" 1 \"}",
+   "entry_json": "{\"id\": \"fb-1731240000500\", \"question\": \"What is it?\", \"provenance\": {\"source\": \"citation_feedback\", \"verdict\": \"correct\", \"note\": \"\", \"dialog_id\": \"chat1\", \"session_id\": \"s1\", \"message_id\": \"a1\", \"answer_excerpt\": \"[1] other\", \"citation\": {\"index\": 1, \"doc_id\": \"d2\", \"dataset_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"doc_name\": \"Other.pdf\", \"page\": 7, \"image_id\": \"img-2\", \"positions\": [[9, 1, 2, 3, 4]]}, \"created_at\": \"2024-11-10T12:00:00Z\"}, \"gold_citations\": [{\"doc\": \"Other.pdf\", \"page\": 7, \"region\": \"img-2\"}]}"
+  },
+  {
+   "name": "index '3.0'",
+   "conv_json": "{\"id\": \"s1\", \"dialog_id\": \"chat1\", \"message\": [{\"id\": \"m0\", \"role\": \"assistant\", \"content\": \"Hi\"}, {\"id\": \"u1\", \"role\": \"user\", \"content\": \"What is it?\"}, {\"id\": \"a1\", \"role\": \"assistant\", \"content\": \"see [ID:0] and [2]\\nline two [ID:2]\\n[1] other\"}], \"reference\": [{\"chunks\": [{\"doc_id\": \"d1\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"docnm_kwd\": \"Book.pdf\", \"page_num\": [12], \"image_id\": \"img-1\", \"positions\": [[12, 1, 2, 3, 4]]}, {\"document_id\": \"d2\", \"dataset_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"document_name\": \"Other.pdf\", \"page_num_int\": \"7\", \"img_id\": \"img-2\", \"position_int\": [[9, 1, 2, 3, 4]]}, {\"doc_id\": \"d3\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"docnm_kwd\": \"\", \"page\": true, \"positions\": [[\"x\", 1]]}, {\"doc_id\": \"\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"positions\": [[5.9, 0]]}, {\"doc_id\": \"d5\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"page_num\": [], \"page_num_int\": [3.7]}]}]}",
+   "message_id": "a1",
+   "body_json": "{\"verdict\": \"correct\", \"citation_index\": \"3.0\"}",
+   "error": "citation_index must be an integer"
+  },
+  {
+   "name": "index [1]",
+   "conv_json": "{\"id\": \"s1\", \"dialog_id\": \"chat1\", \"message\": [{\"id\": \"m0\", \"role\": \"assistant\", \"content\": \"Hi\"}, {\"id\": \"u1\", \"role\": \"user\", \"content\": \"What is it?\"}, {\"id\": \"a1\", \"role\": \"assistant\", \"content\": \"see [ID:0] and [2]\\nline two [ID:2]\\n[1] other\"}], \"reference\": [{\"chunks\": [{\"doc_id\": \"d1\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"docnm_kwd\": \"Book.pdf\", \"page_num\": [12], \"image_id\": \"img-1\", \"positions\": [[12, 1, 2, 3, 4]]}, {\"document_id\": \"d2\", \"dataset_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"document_name\": \"Other.pdf\", \"page_num_int\": \"7\", \"img_id\": \"img-2\", \"position_int\": [[9, 1, 2, 3, 4]]}, {\"doc_id\": \"d3\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"docnm_kwd\": \"\", \"page\": true, \"positions\": [[\"x\", 1]]}, {\"doc_id\": \"\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"positions\": [[5.9, 0]]}, {\"doc_id\": \"d5\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"page_num\": [], \"page_num_int\": [3.7]}]}]}",
+   "message_id": "a1",
+   "body_json": "{\"verdict\": \"correct\", \"citation_index\": [1]}",
+   "error": "citation_index must be an integer"
+  },
+  {
+   "name": "index NaN",
+   "conv_json": "{\"id\": \"s1\", \"dialog_id\": \"chat1\", \"message\": [{\"id\": \"m0\", \"role\": \"assistant\", \"content\": \"Hi\"}, {\"id\": \"u1\", \"role\": \"user\", \"content\": \"What is it?\"}, {\"id\": \"a1\", \"role\": \"assistant\", \"content\": \"see [ID:0] and [2]\\nline two [ID:2]\\n[1] other\"}], \"reference\": [{\"chunks\": [{\"doc_id\": \"d1\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"docnm_kwd\": \"Book.pdf\", \"page_num\": [12], \"image_id\": \"img-1\", \"positions\": [[12, 1, 2, 3, 4]]}, {\"document_id\": \"d2\", \"dataset_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"document_name\": \"Other.pdf\", \"page_num_int\": \"7\", \"img_id\": \"img-2\", \"position_int\": [[9, 1, 2, 3, 4]]}, {\"doc_id\": \"d3\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"docnm_kwd\": \"\", \"page\": true, \"positions\": [[\"x\", 1]]}, {\"doc_id\": \"\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"positions\": [[5.9, 0]]}, {\"doc_id\": \"d5\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"page_num\": [], \"page_num_int\": [3.7]}]}]}",
+   "message_id": "a1",
+   "body_json": "{\"verdict\": \"correct\", \"citation_index\": NaN}",
+   "error": "citation_index must be an integer"
+  },
+  {
+   "name": "index Infinity",
+   "conv_json": "{\"id\": \"s1\", \"dialog_id\": \"chat1\", \"message\": [{\"id\": \"m0\", \"role\": \"assistant\", \"content\": \"Hi\"}, {\"id\": \"u1\", \"role\": \"user\", \"content\": \"What is it?\"}, {\"id\": \"a1\", \"role\": \"assistant\", \"content\": \"see [ID:0] and [2]\\nline two [ID:2]\\n[1] other\"}], \"reference\": [{\"chunks\": [{\"doc_id\": \"d1\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"docnm_kwd\": \"Book.pdf\", \"page_num\": [12], \"image_id\": \"img-1\", \"positions\": [[12, 1, 2, 3, 4]]}, {\"document_id\": \"d2\", \"dataset_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"document_name\": \"Other.pdf\", \"page_num_int\": \"7\", \"img_id\": \"img-2\", \"position_int\": [[9, 1, 2, 3, 4]]}, {\"doc_id\": \"d3\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"docnm_kwd\": \"\", \"page\": true, \"positions\": [[\"x\", 1]]}, {\"doc_id\": \"\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"positions\": [[5.9, 0]]}, {\"doc_id\": \"d5\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"page_num\": [], \"page_num_int\": [3.7]}]}]}",
+   "message_id": "a1",
+   "body_json": "{\"verdict\": \"correct\", \"citation_index\": Infinity}",
+   "exc": [
+    "OverflowError",
+    "cannot convert float infinity to integer"
+   ]
+  },
+  {
+   "name": "bad verdict",
+   "conv_json": "{\"id\": \"s1\", \"dialog_id\": \"chat1\", \"message\": [{\"id\": \"m0\", \"role\": \"assistant\", \"content\": \"Hi\"}, {\"id\": \"u1\", \"role\": \"user\", \"content\": \"What is it?\"}, {\"id\": \"a1\", \"role\": \"assistant\", \"content\": \"see [ID:0] and [2]\\nline two [ID:2]\\n[1] other\"}], \"reference\": [{\"chunks\": [{\"doc_id\": \"d1\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"docnm_kwd\": \"Book.pdf\", \"page_num\": [12], \"image_id\": \"img-1\", \"positions\": [[12, 1, 2, 3, 4]]}, {\"document_id\": \"d2\", \"dataset_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"document_name\": \"Other.pdf\", \"page_num_int\": \"7\", \"img_id\": \"img-2\", \"position_int\": [[9, 1, 2, 3, 4]]}, {\"doc_id\": \"d3\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"docnm_kwd\": \"\", \"page\": true, \"positions\": [[\"x\", 1]]}, {\"doc_id\": \"\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"positions\": [[5.9, 0]]}, {\"doc_id\": \"d5\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"page_num\": [], \"page_num_int\": [3.7]}]}]}",
+   "message_id": "a1",
+   "body_json": "{\"verdict\": \"great\", \"citation_index\": 0}",
+   "error": "verdict must be one of ('wrong', 'missing', 'correct')"
+  },
+  {
+   "name": "unknown message",
+   "conv_json": "{\"id\": \"s1\", \"dialog_id\": \"chat1\", \"message\": [{\"id\": \"m0\", \"role\": \"assistant\", \"content\": \"Hi\"}, {\"id\": \"u1\", \"role\": \"user\", \"content\": \"What is it?\"}, {\"id\": \"a1\", \"role\": \"assistant\", \"content\": \"see [ID:0] and [2]\\nline two [ID:2]\\n[1] other\"}], \"reference\": [{\"chunks\": [{\"doc_id\": \"d1\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"docnm_kwd\": \"Book.pdf\", \"page_num\": [12], \"image_id\": \"img-1\", \"positions\": [[12, 1, 2, 3, 4]]}, {\"document_id\": \"d2\", \"dataset_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"document_name\": \"Other.pdf\", \"page_num_int\": \"7\", \"img_id\": \"img-2\", \"position_int\": [[9, 1, 2, 3, 4]]}, {\"doc_id\": \"d3\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"docnm_kwd\": \"\", \"page\": true, \"positions\": [[\"x\", 1]]}, {\"doc_id\": \"\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"positions\": [[5.9, 0]]}, {\"doc_id\": \"d5\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"page_num\": [], \"page_num_int\": [3.7]}]}]}",
+   "message_id": "zz",
+   "body_json": "{\"verdict\": \"correct\", \"citation_index\": 0}",
+   "error": "assistant message not found"
+  },
+  {
+   "name": "the user message's id",
+   "conv_json": "{\"id\": \"s1\", \"dialog_id\": \"chat1\", \"message\": [{\"id\": \"m0\", \"role\": \"assistant\", \"content\": \"Hi\"}, {\"id\": \"u1\", \"role\": \"user\", \"content\": \"What is it?\"}, {\"id\": \"a1\", \"role\": \"assistant\", \"content\": \"see [ID:0] and [2]\\nline two [ID:2]\\n[1] other\"}], \"reference\": [{\"chunks\": [{\"doc_id\": \"d1\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"docnm_kwd\": \"Book.pdf\", \"page_num\": [12], \"image_id\": \"img-1\", \"positions\": [[12, 1, 2, 3, 4]]}, {\"document_id\": \"d2\", \"dataset_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"document_name\": \"Other.pdf\", \"page_num_int\": \"7\", \"img_id\": \"img-2\", \"position_int\": [[9, 1, 2, 3, 4]]}, {\"doc_id\": \"d3\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"docnm_kwd\": \"\", \"page\": true, \"positions\": [[\"x\", 1]]}, {\"doc_id\": \"\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"positions\": [[5.9, 0]]}, {\"doc_id\": \"d5\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"page_num\": [], \"page_num_int\": [3.7]}]}]}",
+   "message_id": "u1",
+   "body_json": "{\"verdict\": \"correct\", \"citation_index\": 0}",
+   "error": "assistant message not found"
+  },
+  {
+   "name": "correct with doc, page list, region",
+   "conv_json": "{\"id\": \"s1\", \"dialog_id\": \"chat1\", \"message\": [{\"id\": \"m0\", \"role\": \"assistant\", \"content\": \"Hi\"}, {\"id\": \"u1\", \"role\": \"user\", \"content\": \"What is it?\"}, {\"id\": \"a1\", \"role\": \"assistant\", \"content\": \"see [ID:0] and [2]\\nline two [ID:2]\\n[1] other\"}], \"reference\": [{\"chunks\": [{\"doc_id\": \"d1\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"docnm_kwd\": \"Book.pdf\", \"page_num\": [12], \"image_id\": \"img-1\", \"positions\": [[12, 1, 2, 3, 4]]}, {\"document_id\": \"d2\", \"dataset_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"document_name\": \"Other.pdf\", \"page_num_int\": \"7\", \"img_id\": \"img-2\", \"position_int\": [[9, 1, 2, 3, 4]]}, {\"doc_id\": \"d3\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"docnm_kwd\": \"\", \"page\": true, \"positions\": [[\"x\", 1]]}, {\"doc_id\": \"\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"positions\": [[5.9, 0]]}, {\"doc_id\": \"d5\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"page_num\": [], \"page_num_int\": [3.7]}]}]}",
+   "message_id": "a1",
+   "body_json": "{\"verdict\": \"correct\", \"citation_index\": 0}",
+   "entry_json": "{\"id\": \"fb-1731240000500\", \"question\": \"What is it?\", \"provenance\": {\"source\": \"citation_feedback\", \"verdict\": \"correct\", \"note\": \"\", \"dialog_id\": \"chat1\", \"session_id\": \"s1\", \"message_id\": \"a1\", \"answer_excerpt\": \"see [ID:0] and [2]\", \"citation\": {\"index\": 0, \"doc_id\": \"d1\", \"dataset_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"doc_name\": \"Book.pdf\", \"page\": 12, \"image_id\": \"img-1\", \"positions\": [[12, 1, 2, 3, 4]]}, \"created_at\": \"2024-11-10T12:00:00Z\"}, \"gold_citations\": [{\"doc\": \"Book.pdf\", \"page\": 12, \"region\": \"img-1\"}]}"
+  },
+  {
+   "name": "correct, fallback keys, page string",
+   "conv_json": "{\"id\": \"s1\", \"dialog_id\": \"chat1\", \"message\": [{\"id\": \"m0\", \"role\": \"assistant\", \"content\": \"Hi\"}, {\"id\": \"u1\", \"role\": \"user\", \"content\": \"What is it?\"}, {\"id\": \"a1\", \"role\": \"assistant\", \"content\": \"see [ID:0] and [2]\\nline two [ID:2]\\n[1] other\"}], \"reference\": [{\"chunks\": [{\"doc_id\": \"d1\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"docnm_kwd\": \"Book.pdf\", \"page_num\": [12], \"image_id\": \"img-1\", \"positions\": [[12, 1, 2, 3, 4]]}, {\"document_id\": \"d2\", \"dataset_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"document_name\": \"Other.pdf\", \"page_num_int\": \"7\", \"img_id\": \"img-2\", \"position_int\": [[9, 1, 2, 3, 4]]}, {\"doc_id\": \"d3\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"docnm_kwd\": \"\", \"page\": true, \"positions\": [[\"x\", 1]]}, {\"doc_id\": \"\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"positions\": [[5.9, 0]]}, {\"doc_id\": \"d5\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"page_num\": [], \"page_num_int\": [3.7]}]}]}",
+   "message_id": "a1",
+   "body_json": "{\"verdict\": \"correct\", \"citation_index\": 1}",
+   "entry_json": "{\"id\": \"fb-1731240000500\", \"question\": \"What is it?\", \"provenance\": {\"source\": \"citation_feedback\", \"verdict\": \"correct\", \"note\": \"\", \"dialog_id\": \"chat1\", \"session_id\": \"s1\", \"message_id\": \"a1\", \"answer_excerpt\": \"[1] other\", \"citation\": {\"index\": 1, \"doc_id\": \"d2\", \"dataset_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"doc_name\": \"Other.pdf\", \"page\": 7, \"image_id\": \"img-2\", \"positions\": [[9, 1, 2, 3, 4]]}, \"created_at\": \"2024-11-10T12:00:00Z\"}, \"gold_citations\": [{\"doc\": \"Other.pdf\", \"page\": 7, \"region\": \"img-2\"}]}"
+  },
+  {
+   "name": "correct, page bool skipped, positions not numeric",
+   "conv_json": "{\"id\": \"s1\", \"dialog_id\": \"chat1\", \"message\": [{\"id\": \"m0\", \"role\": \"assistant\", \"content\": \"Hi\"}, {\"id\": \"u1\", \"role\": \"user\", \"content\": \"What is it?\"}, {\"id\": \"a1\", \"role\": \"assistant\", \"content\": \"see [ID:0] and [2]\\nline two [ID:2]\\n[1] other\"}], \"reference\": [{\"chunks\": [{\"doc_id\": \"d1\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"docnm_kwd\": \"Book.pdf\", \"page_num\": [12], \"image_id\": \"img-1\", \"positions\": [[12, 1, 2, 3, 4]]}, {\"document_id\": \"d2\", \"dataset_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"document_name\": \"Other.pdf\", \"page_num_int\": \"7\", \"img_id\": \"img-2\", \"position_int\": [[9, 1, 2, 3, 4]]}, {\"doc_id\": \"d3\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"docnm_kwd\": \"\", \"page\": true, \"positions\": [[\"x\", 1]]}, {\"doc_id\": \"\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"positions\": [[5.9, 0]]}, {\"doc_id\": \"d5\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"page_num\": [], \"page_num_int\": [3.7]}]}]}",
+   "message_id": "a1",
+   "body_json": "{\"verdict\": \"correct\", \"citation_index\": 2}",
+   "entry_json": "{\"id\": \"fb-1731240000500\", \"question\": \"What is it?\", \"provenance\": {\"source\": \"citation_feedback\", \"verdict\": \"correct\", \"note\": \"\", \"dialog_id\": \"chat1\", \"session_id\": \"s1\", \"message_id\": \"a1\", \"answer_excerpt\": \"see [ID:0] and [2]\\nline two [ID:2]\", \"citation\": {\"index\": 2, \"doc_id\": \"d3\", \"dataset_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"doc_name\": \"\", \"page\": null, \"image_id\": \"\", \"positions\": [[\"x\", 1]]}, \"created_at\": \"2024-11-10T12:00:00Z\"}, \"gold_citations\": [{\"doc\": \"d3\"}]}"
+  },
+  {
+   "name": "correct without doc name or id",
+   "conv_json": "{\"id\": \"s1\", \"dialog_id\": \"chat1\", \"message\": [{\"id\": \"m0\", \"role\": \"assistant\", \"content\": \"Hi\"}, {\"id\": \"u1\", \"role\": \"user\", \"content\": \"What is it?\"}, {\"id\": \"a1\", \"role\": \"assistant\", \"content\": \"see [ID:0] and [2]\\nline two [ID:2]\\n[1] other\"}], \"reference\": [{\"chunks\": [{\"doc_id\": \"d1\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"docnm_kwd\": \"Book.pdf\", \"page_num\": [12], \"image_id\": \"img-1\", \"positions\": [[12, 1, 2, 3, 4]]}, {\"document_id\": \"d2\", \"dataset_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"document_name\": \"Other.pdf\", \"page_num_int\": \"7\", \"img_id\": \"img-2\", \"position_int\": [[9, 1, 2, 3, 4]]}, {\"doc_id\": \"d3\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"docnm_kwd\": \"\", \"page\": true, \"positions\": [[\"x\", 1]]}, {\"doc_id\": \"\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"positions\": [[5.9, 0]]}, {\"doc_id\": \"d5\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"page_num\": [], \"page_num_int\": [3.7]}]}]}",
+   "message_id": "a1",
+   "body_json": "{\"verdict\": \"correct\", \"citation_index\": 3}",
+   "entry_json": "{\"id\": \"fb-1731240000500\", \"question\": \"What is it?\", \"provenance\": {\"source\": \"citation_feedback\", \"verdict\": \"correct\", \"note\": \"\", \"dialog_id\": \"chat1\", \"session_id\": \"s1\", \"message_id\": \"a1\", \"answer_excerpt\": \"see [ID:0] and [2]\\nline two [ID:2]\\n[1] other\", \"citation\": {\"index\": 3, \"doc_id\": \"\", \"dataset_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"doc_name\": \"\", \"page\": 5, \"image_id\": \"\", \"positions\": [[5.9, 0]]}, \"created_at\": \"2024-11-10T12:00:00Z\"}}"
+  },
+  {
+   "name": "page from an empty list then a float",
+   "conv_json": "{\"id\": \"s1\", \"dialog_id\": \"chat1\", \"message\": [{\"id\": \"m0\", \"role\": \"assistant\", \"content\": \"Hi\"}, {\"id\": \"u1\", \"role\": \"user\", \"content\": \"What is it?\"}, {\"id\": \"a1\", \"role\": \"assistant\", \"content\": \"see [ID:0] and [2]\\nline two [ID:2]\\n[1] other\"}], \"reference\": [{\"chunks\": [{\"doc_id\": \"d1\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"docnm_kwd\": \"Book.pdf\", \"page_num\": [12], \"image_id\": \"img-1\", \"positions\": [[12, 1, 2, 3, 4]]}, {\"document_id\": \"d2\", \"dataset_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"document_name\": \"Other.pdf\", \"page_num_int\": \"7\", \"img_id\": \"img-2\", \"position_int\": [[9, 1, 2, 3, 4]]}, {\"doc_id\": \"d3\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"docnm_kwd\": \"\", \"page\": true, \"positions\": [[\"x\", 1]]}, {\"doc_id\": \"\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"positions\": [[5.9, 0]]}, {\"doc_id\": \"d5\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"page_num\": [], \"page_num_int\": [3.7]}]}]}",
+   "message_id": "a1",
+   "body_json": "{\"verdict\": \"wrong\", \"citation_index\": 4}",
+   "entry_json": "{\"id\": \"fb-1731240000500\", \"question\": \"What is it?\", \"provenance\": {\"source\": \"citation_feedback\", \"verdict\": \"wrong\", \"note\": \"\", \"dialog_id\": \"chat1\", \"session_id\": \"s1\", \"message_id\": \"a1\", \"answer_excerpt\": \"see [ID:0] and [2]\\nline two [ID:2]\\n[1] other\", \"citation\": {\"index\": 4, \"doc_id\": \"d5\", \"dataset_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"doc_name\": \"\", \"page\": 3, \"image_id\": \"\", \"positions\": []}, \"created_at\": \"2024-11-10T12:00:00Z\"}}"
+  },
+  {
+   "name": "figure label only",
+   "conv_json": "{\"id\": \"s1\", \"dialog_id\": \"chat1\", \"message\": [{\"id\": \"m0\", \"role\": \"assistant\", \"content\": \"Hi\"}, {\"id\": \"u1\", \"role\": \"user\", \"content\": \"What is it?\"}, {\"id\": \"a1\", \"role\": \"assistant\", \"content\": \"see [ID:0] and [2]\\nline two [ID:2]\\n[1] other\"}], \"reference\": [{\"chunks\": [{\"doc_id\": \"d1\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"docnm_kwd\": \"Book.pdf\", \"page_num\": [12], \"image_id\": \"img-1\", \"positions\": [[12, 1, 2, 3, 4]]}, {\"document_id\": \"d2\", \"dataset_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"document_name\": \"Other.pdf\", \"page_num_int\": \"7\", \"img_id\": \"img-2\", \"position_int\": [[9, 1, 2, 3, 4]]}, {\"doc_id\": \"d3\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"docnm_kwd\": \"\", \"page\": true, \"positions\": [[\"x\", 1]]}, {\"doc_id\": \"\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"positions\": [[5.9, 0]]}, {\"doc_id\": \"d5\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"page_num\": [], \"page_num_int\": [3.7]}]}]}",
+   "message_id": "a1",
+   "body_json": "{\"verdict\": \"missing\", \"figure_label\": \"Fig. 1\"}",
+   "entry_json": "{\"id\": \"fb-1731240000500\", \"question\": \"What is it?\", \"provenance\": {\"source\": \"citation_feedback\", \"verdict\": \"missing\", \"note\": \"\", \"dialog_id\": \"chat1\", \"session_id\": \"s1\", \"message_id\": \"a1\", \"answer_excerpt\": \"see [ID:0] and [2]\\nline two [ID:2]\\n[1] other\", \"citation\": {}, \"created_at\": \"2024-11-10T12:00:00Z\"}}"
+  },
+  {
+   "name": "figure label and subject, truncated",
+   "conv_json": "{\"id\": \"s1\", \"dialog_id\": \"chat1\", \"message\": [{\"id\": \"m0\", \"role\": \"assistant\", \"content\": \"Hi\"}, {\"id\": \"u1\", \"role\": \"user\", \"content\": \"What is it?\"}, {\"id\": \"a1\", \"role\": \"assistant\", \"content\": \"see [ID:0] and [2]\\nline two [ID:2]\\n[1] other\"}], \"reference\": [{\"chunks\": [{\"doc_id\": \"d1\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"docnm_kwd\": \"Book.pdf\", \"page_num\": [12], \"image_id\": \"img-1\", \"positions\": [[12, 1, 2, 3, 4]]}, {\"document_id\": \"d2\", \"dataset_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"document_name\": \"Other.pdf\", \"page_num_int\": \"7\", \"img_id\": \"img-2\", \"position_int\": [[9, 1, 2, 3, 4]]}, {\"doc_id\": \"d3\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"docnm_kwd\": \"\", \"page\": true, \"positions\": [[\"x\", 1]]}, {\"doc_id\": \"\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"positions\": [[5.9, 0]]}, {\"doc_id\": \"d5\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"page_num\": [], \"page_num_int\": [3.7]}]}]}",
+   "message_id": "a1",
+   "body_json": "{\"verdict\": \"missing\", \"figure_label\": \" LLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL\", \"figure_subject\": \"SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS \"}",
+   "entry_json": "{\"id\": \"fb-1731240000500\", \"question\": \"What is it?\", \"provenance\": {\"source\": \"citation_feedback\", \"verdict\": \"missing\", \"note\": \"\", \"dialog_id\": \"chat1\", \"session_id\": \"s1\", \"message_id\": \"a1\", \"answer_excerpt\": \"see [ID:0] and [2]\\nline two [ID:2]\\n[1] other\", \"citation\": {}, \"created_at\": \"2024-11-10T12:00:00Z\"}, \"figure_targets\": [{\"label\": \"LLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL\", \"subject\": \"SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS\"}]}"
+  },
+  {
+   "name": "note truncated, non-string note",
+   "conv_json": "{\"id\": \"s1\", \"dialog_id\": \"chat1\", \"message\": [{\"id\": \"m0\", \"role\": \"assistant\", \"content\": \"Hi\"}, {\"id\": \"u1\", \"role\": \"user\", \"content\": \"What is it?\"}, {\"id\": \"a1\", \"role\": \"assistant\", \"content\": \"see [ID:0] and [2]\\nline two [ID:2]\\n[1] other\"}], \"reference\": [{\"chunks\": [{\"doc_id\": \"d1\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"docnm_kwd\": \"Book.pdf\", \"page_num\": [12], \"image_id\": \"img-1\", \"positions\": [[12, 1, 2, 3, 4]]}, {\"document_id\": \"d2\", \"dataset_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"document_name\": \"Other.pdf\", \"page_num_int\": \"7\", \"img_id\": \"img-2\", \"position_int\": [[9, 1, 2, 3, 4]]}, {\"doc_id\": \"d3\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"docnm_kwd\": \"\", \"page\": true, \"positions\": [[\"x\", 1]]}, {\"doc_id\": \"\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"positions\": [[5.9, 0]]}, {\"doc_id\": \"d5\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"page_num\": [], \"page_num_int\": [3.7]}]}]}",
+   "message_id": "a1",
+   "body_json": "{\"verdict\": \"missing\", \"note\": \"nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn\"}",
+   "entry_json": "{\"id\": \"fb-1731240000500\", \"question\": \"What is it?\", \"provenance\": {\"source\": \"citation_feedback\", \"verdict\": \"missing\", \"note\": \"nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn\", \"dialog_id\": \"chat1\", \"session_id\": \"s1\", \"message_id\": \"a1\", \"answer_excerpt\": \"see [ID:0] and [2]\\nline two [ID:2]\\n[1] other\", \"citation\": {}, \"created_at\": \"2024-11-10T12:00:00Z\"}}"
+  },
+  {
+   "name": "note a number",
+   "conv_json": "{\"id\": \"s1\", \"dialog_id\": \"chat1\", \"message\": [{\"id\": \"m0\", \"role\": \"assistant\", \"content\": \"Hi\"}, {\"id\": \"u1\", \"role\": \"user\", \"content\": \"What is it?\"}, {\"id\": \"a1\", \"role\": \"assistant\", \"content\": \"see [ID:0] and [2]\\nline two [ID:2]\\n[1] other\"}], \"reference\": [{\"chunks\": [{\"doc_id\": \"d1\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"docnm_kwd\": \"Book.pdf\", \"page_num\": [12], \"image_id\": \"img-1\", \"positions\": [[12, 1, 2, 3, 4]]}, {\"document_id\": \"d2\", \"dataset_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"document_name\": \"Other.pdf\", \"page_num_int\": \"7\", \"img_id\": \"img-2\", \"position_int\": [[9, 1, 2, 3, 4]]}, {\"doc_id\": \"d3\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"docnm_kwd\": \"\", \"page\": true, \"positions\": [[\"x\", 1]]}, {\"doc_id\": \"\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"positions\": [[5.9, 0]]}, {\"doc_id\": \"d5\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"page_num\": [], \"page_num_int\": [3.7]}]}]}",
+   "message_id": "a1",
+   "body_json": "{\"verdict\": \"missing\", \"note\": 5}",
+   "entry_json": "{\"id\": \"fb-1731240000500\", \"question\": \"What is it?\", \"provenance\": {\"source\": \"citation_feedback\", \"verdict\": \"missing\", \"note\": \"5\", \"dialog_id\": \"chat1\", \"session_id\": \"s1\", \"message_id\": \"a1\", \"answer_excerpt\": \"see [ID:0] and [2]\\nline two [ID:2]\\n[1] other\", \"citation\": {}, \"created_at\": \"2024-11-10T12:00:00Z\"}}"
+  },
+  {
+   "name": "excerpt [2] lines",
+   "conv_json": "{\"id\": \"s1\", \"dialog_id\": \"chat1\", \"message\": [{\"id\": \"m0\", \"role\": \"assistant\", \"content\": \"Hi\"}, {\"id\": \"u1\", \"role\": \"user\", \"content\": \"What is it?\"}, {\"id\": \"a1\", \"role\": \"assistant\", \"content\": \"see [ID:0] and [2]\\nline two [ID:2]\\n[1] other\"}], \"reference\": [{\"chunks\": [{\"doc_id\": \"d1\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"docnm_kwd\": \"Book.pdf\", \"page_num\": [12], \"image_id\": \"img-1\", \"positions\": [[12, 1, 2, 3, 4]]}, {\"document_id\": \"d2\", \"dataset_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"document_name\": \"Other.pdf\", \"page_num_int\": \"7\", \"img_id\": \"img-2\", \"position_int\": [[9, 1, 2, 3, 4]]}, {\"doc_id\": \"d3\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"docnm_kwd\": \"\", \"page\": true, \"positions\": [[\"x\", 1]]}, {\"doc_id\": \"\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"positions\": [[5.9, 0]]}, {\"doc_id\": \"d5\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"page_num\": [], \"page_num_int\": [3.7]}]}]}",
+   "message_id": "a1",
+   "body_json": "{\"verdict\": \"wrong\", \"citation_index\": 2}",
+   "entry_json": "{\"id\": \"fb-1731240000500\", \"question\": \"What is it?\", \"provenance\": {\"source\": \"citation_feedback\", \"verdict\": \"wrong\", \"note\": \"\", \"dialog_id\": \"chat1\", \"session_id\": \"s1\", \"message_id\": \"a1\", \"answer_excerpt\": \"see [ID:0] and [2]\\nline two [ID:2]\", \"citation\": {\"index\": 2, \"doc_id\": \"d3\", \"dataset_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"doc_name\": \"\", \"page\": null, \"image_id\": \"\", \"positions\": [[\"x\", 1]]}, \"created_at\": \"2024-11-10T12:00:00Z\"}}"
+  },
+  {
+   "name": "excerpt truncated at 800",
+   "conv_json": "{\"id\": \"s1\", \"dialog_id\": \"chat1\", \"message\": [{\"id\": \"m0\", \"role\": \"assistant\", \"content\": \"Hi\"}, {\"id\": \"u1\", \"role\": \"user\", \"content\": \"What is it?\"}, {\"id\": \"a1\", \"role\": \"assistant\", \"content\": \"x [ID:0] \\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\"}], \"reference\": [{\"chunks\": [{\"doc_id\": \"d1\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"docnm_kwd\": \"Book.pdf\", \"page_num\": [12], \"image_id\": \"img-1\", \"positions\": [[12, 1, 2, 3, 4]]}, {\"document_id\": \"d2\", \"dataset_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"document_name\": \"Other.pdf\", \"page_num_int\": \"7\", \"img_id\": \"img-2\", \"position_int\": [[9, 1, 2, 3, 4]]}, {\"doc_id\": \"d3\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"docnm_kwd\": \"\", \"page\": true, \"positions\": [[\"x\", 1]]}, {\"doc_id\": \"\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"positions\": [[5.9, 0]]}, {\"doc_id\": \"d5\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"page_num\": [], \"page_num_int\": [3.7]}]}]}",
+   "message_id": "a1",
+   "body_json": "{\"verdict\": \"wrong\", \"citation_index\": 0}",
+   "entry_json": "{\"id\": \"fb-1731240000500\", \"question\": \"What is it?\", \"provenance\": {\"source\": \"citation_feedback\", \"verdict\": \"wrong\", \"note\": \"\", \"dialog_id\": \"chat1\", \"session_id\": \"s1\", \"message_id\": \"a1\", \"answer_excerpt\": \"x [ID:0] \\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\", \"citation\": {\"index\": 0, \"doc_id\": \"d1\", \"dataset_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"doc_name\": \"Book.pdf\", \"page\": 12, \"image_id\": \"img-1\", \"positions\": [[12, 1, 2, 3, 4]]}, \"created_at\": \"2024-11-10T12:00:00Z\"}}"
+  },
+  {
+   "name": "excerpt fallback head, splitlines separators",
+   "conv_json": "{\"id\": \"s1\", \"dialog_id\": \"chat1\", \"message\": [{\"id\": \"m0\", \"role\": \"assistant\", \"content\": \"Hi\"}, {\"id\": \"u1\", \"role\": \"user\", \"content\": \"What is it?\"}, {\"id\": \"a1\", \"role\": \"assistant\", \"content\": \"a\\u000bb [9]\\u2028c\\r\\nd\"}], \"reference\": [{\"chunks\": [{\"doc_id\": \"d1\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"docnm_kwd\": \"Book.pdf\", \"page_num\": [12], \"image_id\": \"img-1\", \"positions\": [[12, 1, 2, 3, 4]]}, {\"document_id\": \"d2\", \"dataset_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"document_name\": \"Other.pdf\", \"page_num_int\": \"7\", \"img_id\": \"img-2\", \"position_int\": [[9, 1, 2, 3, 4]]}, {\"doc_id\": \"d3\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"docnm_kwd\": \"\", \"page\": true, \"positions\": [[\"x\", 1]]}, {\"doc_id\": \"\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"positions\": [[5.9, 0]]}, {\"doc_id\": \"d5\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"page_num\": [], \"page_num_int\": [3.7]}]}]}",
+   "message_id": "a1",
+   "body_json": "{\"verdict\": \"wrong\", \"citation_index\": 1}",
+   "entry_json": "{\"id\": \"fb-1731240000500\", \"question\": \"What is it?\", \"provenance\": {\"source\": \"citation_feedback\", \"verdict\": \"wrong\", \"note\": \"\", \"dialog_id\": \"chat1\", \"session_id\": \"s1\", \"message_id\": \"a1\", \"answer_excerpt\": \"a\\u000bb [9]\\u2028c\\r\\nd\", \"citation\": {\"index\": 1, \"doc_id\": \"d2\", \"dataset_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"doc_name\": \"Other.pdf\", \"page\": 7, \"image_id\": \"img-2\", \"positions\": [[9, 1, 2, 3, 4]]}, \"created_at\": \"2024-11-10T12:00:00Z\"}}"
+  },
+  {
+   "name": "no prologue",
+   "conv_json": "{\"id\": \"s1\", \"dialog_id\": \"chat1\", \"message\": [{\"id\": \"u1\", \"role\": \"user\", \"content\": \"What is it?\"}, {\"id\": \"a1\", \"role\": \"assistant\", \"content\": \"see [ID:0] and [2]\\nline two [ID:2]\\n[1] other\"}], \"reference\": [{\"chunks\": [{\"doc_id\": \"d1\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"docnm_kwd\": \"Book.pdf\", \"page_num\": [12], \"image_id\": \"img-1\", \"positions\": [[12, 1, 2, 3, 4]]}, {\"document_id\": \"d2\", \"dataset_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"document_name\": \"Other.pdf\", \"page_num_int\": \"7\", \"img_id\": \"img-2\", \"position_int\": [[9, 1, 2, 3, 4]]}, {\"doc_id\": \"d3\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"docnm_kwd\": \"\", \"page\": true, \"positions\": [[\"x\", 1]]}, {\"doc_id\": \"\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"positions\": [[5.9, 0]]}, {\"doc_id\": \"d5\", \"kb_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"page_num\": [], \"page_num_int\": [3.7]}]}]}",
+   "message_id": "a1",
+   "body_json": "{\"verdict\": \"correct\", \"citation_index\": 0}",
+   "entry_json": "{\"id\": \"fb-1731240000500\", \"question\": \"What is it?\", \"provenance\": {\"source\": \"citation_feedback\", \"verdict\": \"correct\", \"note\": \"\", \"dialog_id\": \"chat1\", \"session_id\": \"s1\", \"message_id\": \"a1\", \"answer_excerpt\": \"see [ID:0] and [2]\", \"citation\": {\"index\": 0, \"doc_id\": \"d1\", \"dataset_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"doc_name\": \"Book.pdf\", \"page\": 12, \"image_id\": \"img-1\", \"positions\": [[12, 1, 2, 3, 4]]}, \"created_at\": \"2024-11-10T12:00:00Z\"}, \"gold_citations\": [{\"doc\": \"Book.pdf\", \"page\": 12, \"region\": \"img-1\"}]}"
+  }
+ ],
+ "r10": [
+  {
+   "name": "correct with doc name, page, region",
+   "body_json": "{\"question\": \" Q? \", \"verdict\": \"CORRECT\", \"doc_id\": \"d1\", \"doc_name\": \"Book.pdf\", \"page\": 12, \"image_id\": \"img\", \"citation_index\": \"2\"}",
+   "entry_json": "{\"id\": \"fb-1731240000500\", \"question\": \"Q?\", \"provenance\": {\"source\": \"direct_feedback\", \"verdict\": \"correct\", \"note\": \"\", \"answer_excerpt\": \"\", \"citation\": {\"index\": 2, \"doc_id\": \"d1\", \"dataset_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"doc_name\": \"Book.pdf\", \"page\": 12, \"image_id\": \"img\", \"positions\": []}, \"created_at\": \"2024-11-10T12:00:00Z\"}, \"gold_citations\": [{\"doc\": \"Book.pdf\", \"page\": 12, \"region\": \"img\"}]}"
+  },
+  {
+   "name": "correct with doc id only",
+   "body_json": "{\"question\": \"Q\", \"verdict\": \"correct\", \"doc_id\": \"d1\"}",
+   "entry_json": "{\"id\": \"fb-1731240000500\", \"question\": \"Q\", \"provenance\": {\"source\": \"direct_feedback\", \"verdict\": \"correct\", \"note\": \"\", \"answer_excerpt\": \"\", \"citation\": {\"index\": null, \"doc_id\": \"d1\", \"dataset_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"doc_name\": \"\", \"page\": null, \"image_id\": \"\", \"positions\": []}, \"created_at\": \"2024-11-10T12:00:00Z\"}, \"gold_citations\": [{\"doc\": \"d1\"}]}"
+  },
+  {
+   "name": "correct without doc",
+   "body_json": "{\"question\": \"Q\", \"verdict\": \"correct\", \"page\": 3}",
+   "entry_json": "{\"id\": \"fb-1731240000500\", \"question\": \"Q\", \"provenance\": {\"source\": \"direct_feedback\", \"verdict\": \"correct\", \"note\": \"\", \"answer_excerpt\": \"\", \"citation\": {\"index\": null, \"doc_id\": \"\", \"dataset_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"doc_name\": \"\", \"page\": 3, \"image_id\": \"\", \"positions\": []}, \"created_at\": \"2024-11-10T12:00:00Z\"}}"
+  },
+  {
+   "name": "page an object, stored verbatim",
+   "body_json": "{\"question\": \"Q\", \"verdict\": \"wrong\", \"doc_name\": \"B\", \"page\": {\"x\": 1}}",
+   "entry_json": "{\"id\": \"fb-1731240000500\", \"question\": \"Q\", \"provenance\": {\"source\": \"direct_feedback\", \"verdict\": \"wrong\", \"note\": \"\", \"answer_excerpt\": \"\", \"citation\": {\"index\": null, \"doc_id\": \"\", \"dataset_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"doc_name\": \"B\", \"page\": {\"x\": 1}, \"image_id\": \"\", \"positions\": []}, \"created_at\": \"2024-11-10T12:00:00Z\"}}"
+  },
+  {
+   "name": "page a float",
+   "body_json": "{\"question\": \"Q\", \"verdict\": \"correct\", \"doc_name\": \"B\", \"page\": 1.0}",
+   "entry_json": "{\"id\": \"fb-1731240000500\", \"question\": \"Q\", \"provenance\": {\"source\": \"direct_feedback\", \"verdict\": \"correct\", \"note\": \"\", \"answer_excerpt\": \"\", \"citation\": {\"index\": null, \"doc_id\": \"\", \"dataset_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"doc_name\": \"B\", \"page\": 1.0, \"image_id\": \"\", \"positions\": []}, \"created_at\": \"2024-11-10T12:00:00Z\"}, \"gold_citations\": [{\"doc\": \"B\", \"page\": 1.0}]}"
+  },
+  {
+   "name": "question blank",
+   "body_json": "{\"question\": \"  \", \"verdict\": \"wrong\"}",
+   "error": "question is required"
+  },
+  {
+   "name": "verdict invalid",
+   "body_json": "{\"question\": \"Q\", \"verdict\": \"nope\"}",
+   "error": "verdict must be one of ('wrong', 'missing', 'correct')"
+  },
+  {
+   "name": "index a list",
+   "body_json": "{\"question\": \"Q\", \"verdict\": \"wrong\", \"citation_index\": [1]}",
+   "exc": [
+    "TypeError",
+    "int() argument must be a string, a bytes-like object or a real number, not 'list'"
+   ]
+  },
+  {
+   "name": "index an object",
+   "body_json": "{\"question\": \"Q\", \"verdict\": \"wrong\", \"citation_index\": {}}",
+   "exc": [
+    "TypeError",
+    "int() argument must be a string, a bytes-like object or a real number, not 'dict'"
+   ]
+  },
+  {
+   "name": "index unparsable",
+   "body_json": "{\"question\": \"Q\", \"verdict\": \"wrong\", \"citation_index\": \"x\"}",
+   "error": "invalid literal for int() with base 10: 'x'"
+  },
+  {
+   "name": "index Infinity",
+   "body_json": "{\"question\": \"Q\", \"verdict\": \"wrong\", \"citation_index\": Infinity}",
+   "exc": [
+    "OverflowError",
+    "cannot convert float infinity to integer"
+   ]
+  },
+  {
+   "name": "index true",
+   "body_json": "{\"question\": \"Q\", \"verdict\": \"wrong\", \"citation_index\": true}",
+   "entry_json": "{\"id\": \"fb-1731240000500\", \"question\": \"Q\", \"provenance\": {\"source\": \"direct_feedback\", \"verdict\": \"wrong\", \"note\": \"\", \"answer_excerpt\": \"\", \"citation\": {\"index\": 1, \"doc_id\": \"\", \"dataset_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"doc_name\": \"\", \"page\": null, \"image_id\": \"\", \"positions\": []}, \"created_at\": \"2024-11-10T12:00:00Z\"}}"
+  },
+  {
+   "name": "excerpt and note truncated, figure",
+   "body_json": "{\"question\": \"Q\", \"verdict\": \"missing\", \"answer_excerpt\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"note\": \"nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn\", \"figure_label\": \"F\", \"figure_subject\": \"S\"}",
+   "entry_json": "{\"id\": \"fb-1731240000500\", \"question\": \"Q\", \"provenance\": {\"source\": \"direct_feedback\", \"verdict\": \"missing\", \"note\": \"nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn\", \"answer_excerpt\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"citation\": {\"index\": null, \"doc_id\": \"\", \"dataset_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"doc_name\": \"\", \"page\": null, \"image_id\": \"\", \"positions\": []}, \"created_at\": \"2024-11-10T12:00:00Z\"}, \"figure_targets\": [{\"label\": \"F\", \"subject\": \"S\"}]}"
+  },
+  {
+   "name": "numbers as text fields",
+   "body_json": "{\"question\": 7, \"verdict\": \"wrong\", \"doc_name\": 1.5, \"image_id\": 0, \"note\": true}",
+   "entry_json": "{\"id\": \"fb-1731240000500\", \"question\": \"7\", \"provenance\": {\"source\": \"direct_feedback\", \"verdict\": \"wrong\", \"note\": \"True\", \"answer_excerpt\": \"\", \"citation\": {\"index\": null, \"doc_id\": \"\", \"dataset_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"doc_name\": \"1.5\", \"page\": null, \"image_id\": \"\", \"positions\": []}, \"created_at\": \"2024-11-10T12:00:00Z\"}}"
+  }
+ ],
+ "journal_line": [
+  {
+   "name": "non-ASCII, float page, big int",
+   "entry_json": "{\"id\": \"fb-1\", \"question\": \"\\u03a9 \\u7763\\u8109 \\u00e9\", \"provenance\": {\"citation\": {\"page\": 1.0, \"index\": 12345678901234567890123, \"positions\": [[1.5, -0.0]]}, \"note\": \"<&>\"}}",
+   "line": "{\"id\": \"fb-1\", \"question\": \"Ω 督脉 é\", \"provenance\": {\"citation\": {\"page\": 1.0, \"index\": 12345678901234567890123, \"positions\": [[1.5, -0.0]]}, \"note\": \"<&>\"}}\n"
+  },
+  {
+   "name": "escapes",
+   "entry_json": "{\"id\": \"fb-2\", \"question\": \"tab\\there \\\"q\\\" \\\\ \\u2028 \\u007f\"}",
+   "line": "{\"id\": \"fb-2\", \"question\": \"tab\\there \\\"q\\\" \\\\   \"}\n"
+  }
+ ],
+ "gold": [
+  {
+   "name": "managed only",
+   "journal_text": null,
+   "managed_text": "{\"cases\": [{\"id\": \"m1\", \"question\": \" Q1 \", \"gold_citations\": [{\"doc\": \"a\"}], \"extra\": 1}]}",
+   "managed_json": "[{\"id\": \"m1\", \"question\": \" Q1 \", \"gold_citations\": [{\"doc\": \"a\"}], \"extra\": 1, \"source\": \"managed\"}]",
+   "captured_json": "[]",
+   "gold_set_json": "[{\"id\": \"m1\", \"question\": \"Q1\", \"gold_citations\": [{\"doc\": \"a\"}], \"extra\": 1, \"negatives\": [], \"figure_targets\": [], \"answer_contains\": [], \"gold_facts\": [], \"evidence_anchors\": [], \"expect_retrieval_query_contains\": [], \"expect_retrieval_query_excludes\": [], \"source\": \"managed\"}]"
+  },
+  {
+   "name": "captured only",
+   "journal_text": "{\"id\": \"fb-1\", \"question\": \"Q1\", \"provenance\": {\"source\": \"direct_feedback\", \"verdict\": \"correct\", \"citation\": {\"index\": null, \"doc_id\": \"\", \"dataset_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"doc_name\": \"A.pdf\", \"page\": 3, \"image_id\": \"r1\", \"positions\": []}}}\n{\"id\": \"fb-1\", \"question\": \"Q1\", \"provenance\": {\"source\": \"direct_feedback\", \"verdict\": \"wrong\", \"citation\": {\"index\": null, \"doc_id\": \"\", \"dataset_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"doc_name\": \"B.pdf\", \"page\": null, \"image_id\": \"\", \"positions\": []}}}\n{\"id\": \"fb-1\", \"question\": \"Q2\", \"provenance\": {\"source\": \"direct_feedback\", \"verdict\": \"missing\", \"citation\": {\"index\": null, \"doc_id\": \"dX\", \"dataset_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"doc_name\": \"\", \"page\": null, \"image_id\": \"\", \"positions\": []}}}\n{\"id\": \"fb-1\", \"question\": \"Q1\", \"provenance\": {\"source\": \"direct_feedback\", \"verdict\": \"correct\", \"citation\": {\"index\": null, \"doc_id\": \"\", \"dataset_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"doc_name\": \"A.pdf\", \"page\": 3, \"image_id\": \"r1\", \"positions\": []}}}\n",
+   "managed_text": null,
+   "managed_json": "[]",
+   "captured_json": "[{\"id\": \"fb-1\", \"question\": \"Q1\", \"gold_citations\": [{\"doc\": \"A.pdf\", \"page\": 3, \"region\": \"r1\"}], \"negatives\": [{\"doc\": \"B.pdf\"}], \"figure_targets\": [], \"source\": \"captured\"}, {\"id\": \"fb-1\", \"question\": \"Q2\", \"gold_citations\": [], \"negatives\": [{\"doc\": \"dX\"}], \"figure_targets\": [], \"source\": \"captured\"}]",
+   "gold_set_json": "[{\"id\": \"fb-1\", \"question\": \"Q1\", \"gold_citations\": [{\"doc\": \"A.pdf\", \"page\": 3, \"region\": \"r1\"}], \"negatives\": [{\"doc\": \"B.pdf\"}], \"figure_targets\": [], \"answer_contains\": [], \"gold_facts\": [], \"evidence_anchors\": [], \"expect_retrieval_query_contains\": [], \"expect_retrieval_query_excludes\": [], \"source\": \"captured\"}, {\"id\": \"fb-1\", \"question\": \"Q2\", \"gold_citations\": [], \"negatives\": [{\"doc\": \"dX\"}], \"figure_targets\": [], \"answer_contains\": [], \"gold_facts\": [], \"evidence_anchors\": [], \"expect_retrieval_query_contains\": [], \"expect_retrieval_query_excludes\": [], \"source\": \"captured\"}]"
+  },
+  {
+   "name": "both: managed wins scalars, lists unioned, 1 and 1.0 one citation",
+   "journal_text": "{\"id\": \"fb-1\", \"question\": \"Q1\", \"provenance\": {\"source\": \"direct_feedback\", \"verdict\": \"correct\", \"citation\": {\"index\": null, \"doc_id\": \"\", \"dataset_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"doc_name\": \"A.pdf\", \"page\": 1, \"image_id\": \"\", \"positions\": []}}}\n",
+   "managed_text": "[{\"question\": \"Q1\", \"gold_citations\": [{\"doc\": \"A.pdf\", \"page\": 1.0}, {\"doc\": \"C\"}], \"id\": \"m9\", \"note\": \"x\"}]",
+   "managed_json": "[{\"question\": \"Q1\", \"gold_citations\": [{\"doc\": \"A.pdf\", \"page\": 1.0}, {\"doc\": \"C\"}], \"id\": \"m9\", \"note\": \"x\", \"source\": \"managed\"}]",
+   "captured_json": "[{\"id\": \"fb-1\", \"question\": \"Q1\", \"gold_citations\": [{\"doc\": \"A.pdf\", \"page\": 1}], \"negatives\": [], \"figure_targets\": [], \"source\": \"captured\"}]",
+   "gold_set_json": "[{\"id\": \"m9\", \"question\": \"Q1\", \"gold_citations\": [{\"doc\": \"A.pdf\", \"page\": 1}, {\"doc\": \"C\"}], \"negatives\": [], \"figure_targets\": [], \"answer_contains\": [], \"gold_facts\": [], \"evidence_anchors\": [], \"expect_retrieval_query_contains\": [], \"expect_retrieval_query_excludes\": [], \"note\": \"x\", \"source\": \"both\"}]"
+  },
+  {
+   "name": "turns key",
+   "journal_text": null,
+   "managed_text": "{\"cases\": [{\"turns\": [\" hi \", \"\", 3]}, {\"turns\": \"ab\"}, {\"question\": \"\", \"turns\": []}]}",
+   "managed_json": "[{\"turns\": [\" hi \", \"\", 3], \"source\": \"managed\"}, {\"turns\": \"ab\", \"source\": \"managed\"}]",
+   "captured_json": "[]",
+   "gold_set_json": "[{\"turns\": [\" hi \", \"\", 3], \"id\": \"g-0\", \"gold_citations\": [], \"negatives\": [], \"figure_targets\": [], \"answer_contains\": [], \"gold_facts\": [], \"evidence_anchors\": [], \"expect_retrieval_query_contains\": [], \"expect_retrieval_query_excludes\": [], \"source\": \"managed\"}, {\"turns\": \"ab\", \"id\": \"g-1\", \"gold_citations\": [], \"negatives\": [], \"figure_targets\": [], \"answer_contains\": [], \"gold_facts\": [], \"evidence_anchors\": [], \"expect_retrieval_query_contains\": [], \"expect_retrieval_query_excludes\": [], \"source\": \"managed\"}]"
+  },
+  {
+   "name": "corrupt managed reads empty",
+   "journal_text": "{\"id\": \"fb-1\", \"question\": \"Q1\", \"provenance\": {\"source\": \"direct_feedback\", \"verdict\": \"correct\", \"citation\": {\"index\": null, \"doc_id\": \"\", \"dataset_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"doc_name\": \"A\", \"page\": null, \"image_id\": \"\", \"positions\": []}}}\n",
+   "managed_text": "{not json",
+   "managed_json": "[]",
+   "captured_json": "[{\"id\": \"fb-1\", \"question\": \"Q1\", \"gold_citations\": [{\"doc\": \"A\"}], \"negatives\": [], \"figure_targets\": [], \"source\": \"captured\"}]",
+   "gold_set_json": "[{\"id\": \"fb-1\", \"question\": \"Q1\", \"gold_citations\": [{\"doc\": \"A\"}], \"negatives\": [], \"figure_targets\": [], \"answer_contains\": [], \"gold_facts\": [], \"evidence_anchors\": [], \"expect_retrieval_query_contains\": [], \"expect_retrieval_query_excludes\": [], \"source\": \"captured\"}]"
+  },
+  {
+   "name": "partial journal line, other dataset, blank lines, CRLF",
+   "journal_text": "{\"id\": \"fb-1\", \"question\": \"Q1\", \"provenance\": {\"source\": \"direct_feedback\", \"verdict\": \"correct\", \"citation\": {\"index\": null, \"doc_id\": \"\", \"dataset_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"doc_name\": \"A\", \"page\": null, \"image_id\": \"\", \"positions\": []}}}\r\n{\"id\": \"x\", \"quest\r\n{\"id\": \"fb-1\", \"question\": \"Q1\", \"provenance\": {\"source\": \"direct_feedback\", \"verdict\": \"wrong\", \"citation\": {\"index\": null, \"doc_id\": \"\", \"dataset_id\": \"c0ffee02c0ffee02c0ffee02c0ffee02\", \"doc_name\": \"Z\", \"page\": null, \"image_id\": \"\", \"positions\": []}}}\r\n   \r\n{\"id\": \"fb-1\", \"question\": \"Q3\", \"provenance\": {\"source\": \"direct_feedback\", \"verdict\": \"correct\", \"citation\": {\"index\": null, \"doc_id\": \"\", \"dataset_id\": \" c0ffee01c0ffee01c0ffee01c0ffee01 \", \"doc_name\": \"D\", \"page\": null, \"image_id\": \"\", \"positions\": []}}}\r\n",
+   "managed_text": null,
+   "managed_json": "[]",
+   "captured_json": "[{\"id\": \"fb-1\", \"question\": \"Q1\", \"gold_citations\": [{\"doc\": \"A\"}], \"negatives\": [], \"figure_targets\": [], \"source\": \"captured\"}, {\"id\": \"fb-1\", \"question\": \"Q3\", \"gold_citations\": [{\"doc\": \"D\"}], \"negatives\": [], \"figure_targets\": [], \"source\": \"captured\"}]",
+   "gold_set_json": "[{\"id\": \"fb-1\", \"question\": \"Q1\", \"gold_citations\": [{\"doc\": \"A\"}], \"negatives\": [], \"figure_targets\": [], \"answer_contains\": [], \"gold_facts\": [], \"evidence_anchors\": [], \"expect_retrieval_query_contains\": [], \"expect_retrieval_query_excludes\": [], \"source\": \"captured\"}, {\"id\": \"fb-1\", \"question\": \"Q3\", \"gold_citations\": [{\"doc\": \"D\"}], \"negatives\": [], \"figure_targets\": [], \"answer_contains\": [], \"gold_facts\": [], \"evidence_anchors\": [], \"expect_retrieval_query_contains\": [], \"expect_retrieval_query_excludes\": [], \"source\": \"captured\"}]"
+  },
+  {
+   "name": "missing with citation {} joins nothing",
+   "journal_text": "{\"id\": \"e\", \"question\": \"Q1\", \"provenance\": {\"verdict\": \"missing\", \"citation\": {}}}\n",
+   "managed_text": null,
+   "managed_json": "[]",
+   "captured_json": "[]",
+   "gold_set_json": "[]"
+  },
+  {
+   "name": "correct without doc keeps an empty doc",
+   "journal_text": "{\"id\": \"fb-1\", \"question\": \"Q1\", \"provenance\": {\"source\": \"direct_feedback\", \"verdict\": \"correct\", \"citation\": {\"index\": null, \"doc_id\": \"\", \"dataset_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"doc_name\": \"\", \"page\": null, \"image_id\": \"\", \"positions\": []}}}\n",
+   "managed_text": null,
+   "managed_json": "[]",
+   "captured_json": "[{\"id\": \"fb-1\", \"question\": \"Q1\", \"gold_citations\": [{\"doc\": \"\"}], \"negatives\": [], \"figure_targets\": [], \"source\": \"captured\"}]",
+   "gold_set_json": "[{\"id\": \"fb-1\", \"question\": \"Q1\", \"gold_citations\": [{\"doc\": \"\"}], \"negatives\": [], \"figure_targets\": [], \"answer_contains\": [], \"gold_facts\": [], \"evidence_anchors\": [], \"expect_retrieval_query_contains\": [], \"expect_retrieval_query_excludes\": [], \"source\": \"captured\"}]"
+  },
+  {
+   "name": "entry gold_citations used, region from image_id",
+   "journal_text": "{\"id\": \"g\", \"question\": \"Q1\", \"gold_citations\": [{\"doc\": \"G\", \"page\": 2}], \"provenance\": {\"verdict\": \"correct\", \"citation\": {\"dataset_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"doc_name\": \"X\", \"image_id\": \"im\"}}}\n",
+   "managed_text": null,
+   "managed_json": "[]",
+   "captured_json": "[{\"id\": \"g\", \"question\": \"Q1\", \"gold_citations\": [{\"doc\": \"G\", \"page\": 2, \"region\": \"im\"}], \"negatives\": [], \"figure_targets\": [], \"source\": \"captured\"}]",
+   "gold_set_json": "[{\"id\": \"g\", \"question\": \"Q1\", \"gold_citations\": [{\"doc\": \"G\", \"page\": 2, \"region\": \"im\"}], \"negatives\": [], \"figure_targets\": [], \"answer_contains\": [], \"gold_facts\": [], \"evidence_anchors\": [], \"expect_retrieval_query_contains\": [], \"expect_retrieval_query_excludes\": [], \"source\": \"captured\"}]"
+  },
+  {
+   "name": "NaN items deduplicated by identity",
+   "journal_text": "{\"id\": \"n\", \"question\": \"Q1\", \"figure_targets\": [NaN], \"provenance\": {\"verdict\": \"missing\", \"citation\": {\"dataset_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\"}}}\n{\"id\": \"n2\", \"question\": \"Q1\", \"figure_targets\": [NaN], \"provenance\": {\"verdict\": \"missing\", \"citation\": {\"dataset_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\"}}}\n",
+   "managed_text": "[{\"question\": \"Q1\", \"figure_targets\": [NaN], \"answer_contains\": \"ab\"}]",
+   "managed_json": "[{\"question\": \"Q1\", \"figure_targets\": [NaN], \"answer_contains\": \"ab\", \"source\": \"managed\"}]",
+   "captured_json": "[{\"id\": \"n\", \"question\": \"Q1\", \"gold_citations\": [], \"negatives\": [], \"figure_targets\": [NaN], \"source\": \"captured\"}]",
+   "gold_set_json": "[{\"id\": \"n\", \"question\": \"Q1\", \"gold_citations\": [], \"negatives\": [], \"figure_targets\": [NaN], \"answer_contains\": [\"a\", \"b\"], \"gold_facts\": [], \"evidence_anchors\": [], \"expect_retrieval_query_contains\": [], \"expect_retrieval_query_excludes\": [], \"source\": \"both\"}]"
+  },
+  {
+   "name": "managed list form, non-objects and keyless dropped, source replaced",
+   "journal_text": null,
+   "managed_text": "[{\"question\": \"Q\", \"source\": \"x\"}, \"str\", 3, {\"id\": \"k\"}, {\"question\": \"Q\", \"id\": \"second\", \"gold_facts\": [\"f\"]}]",
+   "managed_json": "[{\"question\": \"Q\", \"source\": \"managed\"}, {\"question\": \"Q\", \"id\": \"second\", \"gold_facts\": [\"f\"], \"source\": \"managed\"}]",
+   "captured_json": "[]",
+   "gold_set_json": "[{\"question\": \"Q\", \"id\": \"second\", \"gold_citations\": [], \"negatives\": [], \"figure_targets\": [], \"answer_contains\": [], \"gold_facts\": [\"f\"], \"evidence_anchors\": [], \"expect_retrieval_query_contains\": [], \"expect_retrieval_query_excludes\": [], \"source\": \"managed\"}]"
+  },
+  {
+   "name": "question not a string",
+   "journal_text": null,
+   "managed_text": "[{\"question\": 5}, {\"question\": true, \"id\": \"b\"}]",
+   "managed_json": "[{\"question\": 5, \"source\": \"managed\"}, {\"question\": true, \"id\": \"b\", \"source\": \"managed\"}]",
+   "captured_json": "[]",
+   "gold_set_json": "[{\"question\": \"5\", \"id\": \"g-0\", \"gold_citations\": [], \"negatives\": [], \"figure_targets\": [], \"answer_contains\": [], \"gold_facts\": [], \"evidence_anchors\": [], \"expect_retrieval_query_contains\": [], \"expect_retrieval_query_excludes\": [], \"source\": \"managed\"}, {\"question\": \"True\", \"id\": \"b\", \"gold_citations\": [], \"negatives\": [], \"figure_targets\": [], \"answer_contains\": [], \"gold_facts\": [], \"evidence_anchors\": [], \"expect_retrieval_query_contains\": [], \"expect_retrieval_query_excludes\": [], \"source\": \"managed\"}]"
+  },
+  {
+   "name": "journal entry not an object raises",
+   "journal_text": "[1, 2]\n",
+   "managed_text": null,
+   "managed_json": "[]",
+   "exc": [
+    "AttributeError",
+    "'list' object has no attribute 'get'"
+   ]
+  },
+  {
+   "name": "provenance a string raises",
+   "journal_text": "{\"id\": \"p\", \"question\": \"Q\", \"provenance\": \"x\"}\n",
+   "managed_text": null,
+   "managed_json": "[]",
+   "exc": [
+    "AttributeError",
+    "'str' object has no attribute 'get'"
+   ]
+  },
+  {
+   "name": "verdict mixed case",
+   "journal_text": "{\"id\": \"v\", \"question\": \"Q\", \"provenance\": {\"verdict\": \"WrOng\", \"citation\": {\"dataset_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"doc_id\": \"d\"}}}\n",
+   "managed_text": null,
+   "managed_json": "[]",
+   "captured_json": "[{\"id\": \"v\", \"question\": \"Q\", \"gold_citations\": [], \"negatives\": [{\"doc\": \"d\"}], \"figure_targets\": [], \"source\": \"captured\"}]",
+   "gold_set_json": "[{\"id\": \"v\", \"question\": \"Q\", \"gold_citations\": [], \"negatives\": [{\"doc\": \"d\"}], \"figure_targets\": [], \"answer_contains\": [], \"gold_facts\": [], \"evidence_anchors\": [], \"expect_retrieval_query_contains\": [], \"expect_retrieval_query_excludes\": [], \"source\": \"captured\"}]"
+  }
+ ],
+ "write_managed": [
+  {
+   "name": "source stripped, keyless and non-objects dropped",
+   "cases_json": "[{\"question\": \"Q\", \"source\": \"managed\", \"x\": 1.0}, {\"id\": \"k\"}, \"s\", {\"turns\": [\"t\"], \"source\": \"both\"}]",
+   "written_json": "{\"dataset_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"cases\": [{\"question\": \"Q\", \"x\": 1.0}, {\"turns\": [\"t\"]}]}",
+   "read_json": "[{\"question\": \"Q\", \"x\": 1.0, \"source\": \"managed\"}, {\"turns\": [\"t\"], \"source\": \"managed\"}]"
+  },
+  {
+   "name": "empty",
+   "cases_json": "[]",
+   "written_json": "{\"dataset_id\": \"c0ffee01c0ffee01c0ffee01c0ffee01\", \"cases\": []}",
+   "read_json": "[]"
+  }
+ ],
+ "abstain": [
+  {
+   "name": "no files",
+   "dataset_id": "c0ffee01c0ffee01c0ffee01c0ffee01",
+   "records_text": null,
+   "ab_text": null,
+   "records_json": "[]",
+   "summary_json": "{\"total\": 0, \"merge\": 0, \"split\": 0, \"unsure\": 0, \"unlabelled\": 0, \"invalid\": 0}",
+   "labelled_json": "[]",
+   "ab_json": "null"
+  },
+  {
+   "name": "dict form, labels counted",
+   "dataset_id": "c0ffee01c0ffee01c0ffee01c0ffee01",
+   "records_text": "{\"records\": [{\"candidate_key\": \"a\", \"label\": \"merge\", \"score\": 1.0}, {\"candidate_key\": \"b\", \"label\": \"split\"}, {\"candidate_key\": \"c\", \"label\": \"unsure\"}, {\"candidate_key\": \"d\", \"label\": null}, {\"candidate_key\": \"e\", \"label\": \"Merge\"}, {\"candidate_key\": \"f\"}, {\"label\": \"merge\"}, {\"candidate_key\": \"\", \"label\": \"merge\"}, \"x\"]}",
+   "ab_text": "{\"model_id\": \"m\", \"decisions\": {\"a\": \"merge\"}, \"ab_result\": {\"n\": 1.0}}",
+   "records_json": "[{\"candidate_key\": \"a\", \"label\": \"merge\", \"score\": 1.0}, {\"candidate_key\": \"b\", \"label\": \"split\"}, {\"candidate_key\": \"c\", \"label\": \"unsure\"}, {\"candidate_key\": \"d\", \"label\": null}, {\"candidate_key\": \"e\", \"label\": \"Merge\"}, {\"candidate_key\": \"f\"}]",
+   "summary_json": "{\"total\": 6, \"merge\": 1, \"split\": 1, \"unsure\": 1, \"unlabelled\": 2, \"invalid\": 1}",
+   "labelled_json": "[{\"candidate_key\": \"a\", \"label\": \"merge\", \"score\": 1.0}, {\"candidate_key\": \"b\", \"label\": \"split\"}]",
+   "ab_json": "{\"model_id\": \"m\", \"decisions\": {\"a\": \"merge\"}, \"ab_result\": {\"n\": 1.0}}"
+  },
+  {
+   "name": "list form",
+   "dataset_id": "c0ffee01c0ffee01c0ffee01c0ffee01",
+   "records_text": "[{\"candidate_key\": \"a\", \"label\": \"split\"}]",
+   "ab_text": "[1, 2]",
+   "records_json": "[{\"candidate_key\": \"a\", \"label\": \"split\"}]",
+   "summary_json": "{\"total\": 1, \"merge\": 0, \"split\": 1, \"unsure\": 0, \"unlabelled\": 0, \"invalid\": 0}",
+   "labelled_json": "[{\"candidate_key\": \"a\", \"label\": \"split\"}]",
+   "ab_json": "[1, 2]"
+  },
+  {
+   "name": "corrupt records",
+   "dataset_id": "c0ffee01c0ffee01c0ffee01c0ffee01",
+   "records_text": "{bad",
+   "ab_text": null,
+   "records_exc": [
+    "RuntimeError",
+    "artifact gold file is corrupt, refusing to proceed (would destroy labels): <dir>/artifact_gold/c0ffee01c0ffee01c0ffee01c0ffee01.json: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)"
+   ],
+   "summary_exc": [
+    "RuntimeError",
+    "artifact gold file is corrupt, refusing to proceed (would destroy labels): <dir>/artifact_gold/c0ffee01c0ffee01c0ffee01c0ffee01.json: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)"
+   ],
+   "labelled_exc": [
+    "RuntimeError",
+    "artifact gold file is corrupt, refusing to proceed (would destroy labels): <dir>/artifact_gold/c0ffee01c0ffee01c0ffee01c0ffee01.json: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)"
+   ],
+   "ab_json": "null"
+  },
+  {
+   "name": "corrupt A/B",
+   "dataset_id": "c0ffee01c0ffee01c0ffee01c0ffee01",
+   "records_text": "[]",
+   "ab_text": "{bad",
+   "records_json": "[]",
+   "summary_json": "{\"total\": 0, \"merge\": 0, \"split\": 0, \"unsure\": 0, \"unlabelled\": 0, \"invalid\": 0}",
+   "labelled_json": "[]",
+   "ab_exc": [
+    "RuntimeError",
+    "abstain A/B result file is corrupt: <dir>/artifact_gold/c0ffee01c0ffee01c0ffee01c0ffee01.abtest.json: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)"
+   ]
+  },
+  {
+   "name": "records null",
+   "dataset_id": "c0ffee01c0ffee01c0ffee01c0ffee01",
+   "records_text": "{\"records\": null}",
+   "ab_text": null,
+   "records_json": "[]",
+   "summary_json": "{\"total\": 0, \"merge\": 0, \"split\": 0, \"unsure\": 0, \"unlabelled\": 0, \"invalid\": 0}",
+   "labelled_json": "[]",
+   "ab_json": "null"
+  },
+  {
+   "name": "id stripped",
+   "dataset_id": " c0ffee01c0ffee01c0ffee01c0ffee01 ",
+   "records_text": "[{\"candidate_key\": \"a\", \"label\": \"merge\"}]",
+   "ab_text": null,
+   "records_json": "[{\"candidate_key\": \"a\", \"label\": \"merge\"}]",
+   "summary_json": "{\"total\": 1, \"merge\": 1, \"split\": 0, \"unsure\": 0, \"unlabelled\": 0, \"invalid\": 0}",
+   "labelled_json": "[{\"candidate_key\": \"a\", \"label\": \"merge\"}]",
+   "ab_json": "null"
+  },
+  {
+   "name": "unsafe id",
+   "dataset_id": "../x",
+   "records_text": null,
+   "ab_text": null,
+   "records_exc": [
+    "ValueError",
+    "unsafe dataset id for a gold filename: '../x'"
+   ],
+   "summary_exc": [
+    "ValueError",
+    "unsafe dataset id for a gold filename: '../x'"
+   ],
+   "labelled_exc": [
+    "ValueError",
+    "unsafe dataset id for a gold filename: '../x'"
+   ],
+   "ab_exc": [
+    "ValueError",
+    "unsafe dataset id for a gold filename: '../x'"
+   ]
+  },
+  {
+   "name": "empty id",
+   "dataset_id": "  ",
+   "records_text": null,
+   "ab_text": null,
+   "records_exc": [
+    "ValueError",
+    "unsafe dataset id for a gold filename: '  '"
+   ],
+   "summary_exc": [
+    "ValueError",
+    "unsafe dataset id for a gold filename: '  '"
+   ],
+   "labelled_exc": [
+    "ValueError",
+    "unsafe dataset id for a gold filename: '  '"
+   ],
+   "ab_exc": [
+    "ValueError",
+    "unsafe dataset id for a gold filename: '  '"
+   ]
+  }
+ ]
+}

@@ -291,3 +291,68 @@ Decisions:
 | P26 | #7 | vendored runner `one()` records `repr(exc)` (scratch copy) | KILLED: `test_the_vendored_runner_case_body_is_the_reviewed_one` |
 
 Review r1 totals: 20 mutants, 20 killed (R1-10 and R1-13 after a pin was added, R1-4 after a rewrite).
+
+## U6 stores (`internal/forkeval/py`, `internal/forkeval/store`)
+
+Oracles:
+- `internal/forkeval/py/testdata/cpython_py.jsonl`: 56 cells of Python semantics (iteration, `.get` on a non-dict,
+  `int()`, membership with the json NaN identity, slicing by code point, `str(x or "")`, exception repr), printed by
+  CPython 3.13.11 in an ephemeral lab-image container from a scratch script.
+- `vision_sidecar/testdata/wp9_store_goldens.json`: `harness/wp9_store_goldens.py` runs the vendored
+  `eval_feedback_service`, `gold_set_service`, `artifact_gold_service`, `abstain_eval_service` over fixture files with
+  the clock frozen; `test_wp9_store_goldens.py` reruns it in the lab runtime and diffs (OK).
+
+Input shapes × paths:
+
+| Shape | Path | Pin |
+|---|---|---|
+| R9: verdict `" Wrong "`; `missing` without index (`citation {}`); index missing for `wrong`; out of range (9, -1); index `true`, `3.7`, `" 1 "`, `"3.0"`, `[1]`, NaN, Infinity; bad verdict; unknown message; the user message's id; correct with doc/page list/region; fallback keys (`document_id`, `dataset_id`, `document_name`, `page_num_int` `"7"`, `img_id`, `position_int`); page `true` skipped and non-numeric positions; correct without doc; page from `[]` then `[3.7]`; figure label only / both truncated 120/300; note truncated 2000 / a number; excerpt `[ID:2]` and `[2]` lines; excerpt truncated at 800 code points (é); splitlines separators; with and without a prologue message | `CitationFeedback` = route int() check + `build_citation_feedback_entry` (S4) | `TestCitationFeedbackIsTheForks` |
+| R10: correct with name/page/region/index `"2"`; doc id only; without doc; page an object (verbatim); page `1.0`; blank question; invalid verdict; index `[1]`, `{}`, `"x"`, Infinity, `true`; truncations and figure; numbers in text fields | `DirectFeedback` = route str() + `build_direct_feedback_entry`; every unreadable index → 102 `citation_index must be an integer` (RC-b, D4) | `TestDirectFeedbackIsTheForks` (S5) |
+| both builders | `provenance.user_id` = caller, `provenance.tenant_id` = the resource's tenant, last two keys | `withoutProvenance` in both tests (S6) |
+| entry with non-ASCII, float page, big int, `-0.0`, `<&>`, tab, quotes, ` `, DEL | journal line = `json.dumps(entry, ensure_ascii=False)` | `TestJournalLineIsJSONDumps` (S1) |
+| a lone surrogate | refused, journal untouched | `TestJournalLineIsJSONDumps` |
+| 32 concurrent appends, frozen clock | distinct ids (bump rule), 32 whole lines | `TestConcurrentAppends` (S2) |
+| one append | open → flock → write → fsync file → fsync dir; clock backwards → fresh id | `TestAppendIsDurable` (S3, D6) |
+| union: managed only; captured only (dedup of a repeated verdict); both (managed wins scalars, lists unioned, `{"page": 1}` vs `{"page": 1.0}` one); turns key (`[" hi ", "", 3]`, `"ab"` as chars); corrupt managed → `[]`; partial line, other dataset, blank, CRLF, padded dataset id; `missing` with `citation {}`; `correct` without doc; entry `gold_citations` + region from `image_id`; NaN items deduplicated by identity; union field a string (chars); managed list form, non-objects/keyless dropped, `source` replaced; question not a string; a journal line that is a list → AttributeError; provenance a string → AttributeError; verdict mixed case | `ReadManaged`, `Captured`, `GoldSet` | `TestGoldSetIsTheForks` (S7) |
+| R5 write: `source` stripped, keyless and non-objects dropped; empty | `WriteManaged` (compact JSON, D7) | `TestWriteManagedIsTheForks` (S8) |
+| ids `"../x"` → `x`, `""` → `unknown`, `..`, non-ASCII; lock file present, no temp left; lone surrogate refused, file unchanged | `ManagedPath`, `WriteManaged` | `TestManagedPathAndWrite` (S8) |
+| abstain: no files; dict form with merge/split/unsure/None/`"Merge"`/no label/keyless/empty key/non-object; list form; corrupt records; corrupt A/B; `records: null`; padded id; `"../x"`; blank id | `ReadRecords` (JSONLoads values), `GoldSummary`, `LabelledRecords`, `ReadABResult` | `TestAbstainReadsAreTheForks` (S9) |
+| runs: two users, one dataset; sweep at start-up | per-user files; `running` → `error` "interrupted by a server restart" | `TestRunsPerUserAndSweep` (S10) |
+| three runs of one user updated concurrently 20 times each | every entry in its final state | `TestConcurrentRunUpdatesKeepSiblings` (S11) |
+
+| Mutant | Pin cell | Edit | Result |
+|---|---|---|---|
+| U6-1 / U6-1b | S7 NaN | `Contains` without the NaN identity | KILLED: `TestGoldSetIsTheForks`; `TestPythonSemantics` |
+| U6-2 | S7 | captured gold citations not deduplicated | KILLED: `TestGoldSetIsTheForks` |
+| U6-3 | S7 | managed loses on scalars | KILLED: `TestGoldSetIsTheForks` |
+| U6-4 | S1 | `encoding/json` of `Native` for the journal line | first attempt did not compile; rewritten; KILLED: `TestJournalLineIsJSONDumps` |
+| U6-5 | S3 | directory fsync removed | KILLED: `TestAppendIsDurable` |
+| U6-6 | S3 | file fsync removed | KILLED: `TestAppendIsDurable` |
+| U6-7 | S2/D6 | id bump removed | KILLED: `TestConcurrentAppends`, `TestAppendIsDurable` |
+| U6-9 | S8 | managed path not sanitised | KILLED: `TestManagedPathAndWrite` |
+| U6-10 | S8 | managed write without the lock | KILLED: `TestManagedPathAndWrite` |
+| U6-11 | S8 | `source` kept on write | KILLED: `TestWriteManagedIsTheForks` |
+| U6-12 | S9 | corrupt S4 read as empty | KILLED: `TestAbstainReadsAreTheForks` |
+| U6-13 | S4 | verdict not lower-cased | KILLED: `TestCitationFeedbackIsTheForks` |
+| U6-14 | S4 | page `true` not skipped | KILLED: `TestCitationFeedbackIsTheForks` |
+| U6-15 | S4 | marker without the bare `[n]` form | KILLED: `TestCitationFeedbackIsTheForks` |
+| U6-16 | S4 | truncation by bytes | KILLED: `TestCitationFeedbackIsTheForks` |
+| U6-17 | S5/RC-b | R10's index TypeError answered as an exception (100) | KILLED: `TestDirectFeedbackIsTheForks` |
+| U6-18 | S5 | R10 page normalised by `int()` | KILLED: `TestDirectFeedbackIsTheForks` |
+| U6-19 | S6 | the resource tenant recorded as the auth tenant `""` | KILLED: `TestDirectFeedbackIsTheForks` |
+| U6-20 | S10 | sweep skipped | KILLED: `TestRunsPerUserAndSweep` |
+| U6-21 | S10 | runs keyed by one shared file | KILLED: `TestRunsPerUserAndSweep` |
+| U6-22 | S11 | run file read before the lock | KILLED: `TestConcurrentRunUpdatesKeepSiblings` |
+| U6-23 | S7 | a str iterates as one item | KILLED: `TestGoldSetIsTheForks` |
+| U6-24 | S9 | an invalid label counted as unlabelled | KILLED: `TestAbstainReadsAreTheForks` |
+| U6-25 | S7 | corrupt managed file raises | first form EQUIVALENT (answered a nil slice, which dumps as `[]`); rewritten to raise; KILLED: `TestGoldSetIsTheForks` |
+| P27 | golden | vendored `_UNION_FIELDS` without `negatives` (scratch copy) | KILLED: `test_the_generator_prints_the_committed_golden`, by the vendor manifest check before the generator ran (a vendored change cannot reach the oracle unrecorded) |
+
+Deviations (named): the fork's `json.JSONDecodeError` text in the corrupt-file messages is the fixed `invalid JSON`
+(prefix and path are the fork's; U11 D26 inherits it); `str.isalnum` approximated by Go's letter/number tables
+(exact for ASCII); `dict(g)` of a journal gold citation that is not an object, a stored reference whose `chunks` is not a
+list and `positions` of another type are lab TypeErrors (code 100) instead of the fork's exact exception; stored files
+nested past 512 levels are a failed read (CPython raises only past about 1,000); the managed file is written compact
+(D7); a line or file holding a lone surrogate is refused (the fork raises UnicodeEncodeError mid-write).
+
+U6 totals: 26 mutants, 26 killed (two after a rewrite).
