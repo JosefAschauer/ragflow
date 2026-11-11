@@ -120,6 +120,7 @@ func runIndexUntilCancelled(t *testing.T, ctx context.Context, lock *flakyLock, 
 	upstream := httptest.NewServer(q)
 	t.Cleanup(upstream.Close)
 	sidecar := &ProcessSidecar{
+		Exclusion: NewChildExclusion(),
 		Command: visioncanonical.Command{Executable: executable, Args: []string{"-test.run=^TestForkIndexHelperProcess$"},
 			Env: []string{indexHelperEnv}},
 		Limits:     Limits{Index: testIndexLimits()},
@@ -219,6 +220,7 @@ func TestIndexNamesTheGatewayRefusal(t *testing.T) {
 	lock := &flakyLock{}
 	lock.renew.Store(true)
 	sidecar := &ProcessSidecar{
+		Exclusion: NewChildExclusion(),
 		Command: visioncanonical.Command{Executable: executable, Args: []string{"-test.run=^TestForkIndexRefuseHelperProcess$"},
 			Env: []string{"FORKRUN_INDEX_HELPER=refuse"}},
 		Limits: Limits{Index: testIndexLimits()}, QdrantURL: upstream.URL, HTTPClient: upstream.Client(),
@@ -251,7 +253,7 @@ func TestIndexNamesTheGatewayRefusal(t *testing.T) {
 // the locks events show.
 func earlyCheckSidecar(t *testing.T, qdrantURL string, reg *memLocks) *ProcessSidecar {
 	t.Helper()
-	return &ProcessSidecar{QdrantURL: qdrantURL, HTTPClient: http.DefaultClient, Command: visioncanonical.Command{Executable: "/nonexistent/sidecar"},
+	return &ProcessSidecar{Exclusion: NewChildExclusion(), QdrantURL: qdrantURL, HTTPClient: http.DefaultClient, Command: visioncanonical.Command{Executable: "/nonexistent/sidecar"},
 		Limits: Limits{Index: testIndexLimits()}, State: noState{}, Tasks: noTasks{}, RemoveObj: func(context.Context, string, string) error { return nil },
 		VisionLock:     func(key string, _ time.Duration) Lock { return reg.lock(key, time.Second) },
 		CollectionLock: func(key string, _ time.Duration) Lock { return reg.lock(key, time.Second) },
@@ -547,6 +549,7 @@ func TestIndexReturnsTheGatewayCacheRefusals(t *testing.T) {
 	upstream := httptest.NewServer(&recordingQdrant{upserted: make(chan struct{})})
 	t.Cleanup(upstream.Close)
 	sidecar := &ProcessSidecar{
+		Exclusion: NewChildExclusion(),
 		Command: visioncanonical.Command{Executable: executable, Args: []string{"-test.run=^TestForkIndexCacheHelperProcess$"},
 			Env: []string{"FORKRUN_INDEX_CACHE_HELPER=1"}},
 		Limits: Limits{Index: testIndexLimits()}, QdrantURL: upstream.URL, HTTPClient: upstream.Client(), State: noState{}, Tasks: noTasks{},
@@ -666,6 +669,7 @@ func TestIndexChecksTheResultsTOCAgainstTheAdmittedPoint(t *testing.T) {
 			upstream := httptest.NewServer(q)
 			t.Cleanup(upstream.Close)
 			sidecar := &ProcessSidecar{
+				Exclusion: NewChildExclusion(),
 				Command: visioncanonical.Command{Executable: executable, Args: []string{"-test.run=^TestForkIndexTOCHelperProcess$"},
 					Env: []string{"FORKRUN_INDEX_TOC_HELPER=" + modes[name]}},
 				Limits: Limits{Index: testIndexLimits()}, QdrantURL: upstream.URL, HTTPClient: upstream.Client(), State: noState{}, Tasks: noTasks{},

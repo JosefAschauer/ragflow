@@ -206,7 +206,7 @@ func TestManualRecordTheIndexedRun(t *testing.T) {
 	}
 	sum := sha256.Sum256(manifest)
 	for run := 1; run <= 2; run++ {
-		sidecar := &recordingSidecar{inner: &ProcessSidecar{Command: visioncanonical.Command{Executable: python,
+		sidecar := &recordingSidecar{inner: &ProcessSidecar{Exclusion: NewChildExclusion(), Command: visioncanonical.Command{Executable: python,
 			Args: []string{"-B", filepath.Join(dir, "canonical.py")}, Dir: dir, Env: strings.Fields(os.Getenv("FORKRUN_SIDECAR_ENV"))},
 			Limits: ProcessLimits()}}
 		runner := &Runner{Sidecar: sidecar, Store: &recordingStore{in: in, sidecar: sidecar, source: source}, Purger: noPurge{},
