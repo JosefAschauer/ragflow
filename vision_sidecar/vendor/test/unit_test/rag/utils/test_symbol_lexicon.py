@@ -896,3 +896,54 @@ def test_detect_symbol_domains_never_infers_from_dataset_name(monkeypatch):
         staticmethod(lambda kb_id: (True, SimpleNamespace(name="whatever", parser_config={"symbol_domain": "astrology"}))),
     )
     assert vision_pipeline._detect_symbol_domains(["kb1"]) == {"astrology"}
+
+
+# --- invariant 234 (D2, D4; docs/develop/rfc_answer_scope_and_postprocessing.md §4, §6) ---------------------------
+
+
+def _annotation_lexicon() -> SymbolLexicon:
+    lex = SymbolLexicon()
+    lex.add_domain("tcmx", {
+        "symbol_to_name": {"督": "governing_vessel"},
+        "name_to_symbol": {"governing_vessel": "督"},
+        "aliases": {
+            "fu ling": "poria", "poria": "poria",
+            "zusanli": "st36", "st 36": "st36",
+            "neiguan": "pc6", "pc 6": "pc6",
+            "ye jiao teng": "polygoni_caulis", "caulis polygoni multiflori": "polygoni_caulis",
+            "bai tou weng": "pulsatilla", "radix pulsatillae": "pulsatilla",
+            "governing vessel": "governing_vessel", "du mai": "governing_vessel",
+        },
+    })
+    return lex
+
+
+@pytest.mark.parametrize("answer, forms, expected", [
+    # an adjacent parenthetical that already shows the form is not repeated
+    ("- **Fu Ling (Poria)** calms.", {"poria": ("Fu Ling", "Poria")}, "- **Fu Ling (Poria)** calms."),
+    ("- **Zusanli (ST 36)** tonifies.", {"st36": ("Zusanli", "ST 36")}, "- **Zusanli (ST 36)** tonifies."),
+    # a hit inside a parenthetical joins it instead of nesting a second pair
+    ("Pericardium 6 (Neiguan) is used.", {"pc6": ("Neiguan", "PC 6")}, "Pericardium 6 (Neiguan, PC 6) is used."),
+    # an OCR-spaced spelling of the answer's own surface is not an alias
+    ("- **Ye Jiao Teng** calms.", {"polygoni_caulis": ("Ye Jiao T eng",)}, "- **Ye Jiao Teng** calms."),
+    # a dose parenthetical shows none of the forms: the annotation stays, separately
+    ("Bai Tou Weng (15 g) is chief.", {"pulsatilla": ("Radix Pulsatillae",)},
+     "Bai Tou Weng (Radix Pulsatillae) (15 g) is chief."),
+    # a plain hit is annotated as before
+    ("Add Fu Ling here.", {"poria": ("Poria",)}, "Add Fu Ling (Poria) here."),
+    # the attested glyph goes through the same drop; the rest joins the parenthetical once
+    ("The governing vessel (Du Mai) runs.", {"governing_vessel": ("Du Mai", "督")},
+     "The governing vessel (Du Mai, 督) runs."),
+    # an emphasis closer between the name and its parenthetical (rule U's bold item names; sol diff F1)
+    ("- **Fu Ling** (Poria) calms.", {"poria": ("Poria",)}, "- **Fu Ling** (Poria) calms."),
+    ("- **Bai Tou Weng** (Radix Pulsatillae) — 15 g [ID:18]", {"pulsatilla": ("Radix Pulsatillae",)},
+     "- **Bai Tou Weng** (Radix Pulsatillae) — 15 g [ID:18]"),
+    ("Pericardium 6 (**Neiguan**) is used.", {"pc6": ("PC 6",)}, "Pericardium 6 (**Neiguan**, PC 6) is used."),
+    # a glyph the parenthetical already shows is dropped like any alias; the rest joins it
+    ("The governing vessel (督) runs.", {"governing_vessel": ("Du Mai", "督")}, "The governing vessel (督, Du Mai) runs."),
+    # a shown form is dropped before the alias cap, so it never takes a slot (sol diff F7)
+    ("Add Fu Ling (Poria) here.", {"poria": ("Poria", "Hoelen", "Tuckahoe")}, "Add Fu Ling (Poria, Hoelen, Tuckahoe) here."),
+])
+def test_annotate_never_repeats_or_nests_a_shown_form(answer, forms, expected):
+    out = _annotation_lexicon().annotate(answer, domains={"tcmx"}, evidence_forms_by_concept=forms)
+    assert out == expected

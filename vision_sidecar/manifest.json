@@ -4070,9 +4070,17 @@
       "sha256": "f031610d3828755e8a71e1c8cfdbf4304ef6d5beeb50ab1215f1e4288c3d0179"
     },
     "rag/utils/symbol_lexicon.py": {
-      "bytes": 55745,
+      "bytes": 57982,
       "dirty": false,
-      "sha256": "013b24730a012a23bf94432ac289271dbfb6e39e9468c25bb0bfc952562f6f29"
+      "lab_change": {
+        "fork_sha256": "013b24730a012a23bf94432ac289271dbfb6e39e9468c25bb0bfc952562f6f29",
+        "plan": "docs/develop/production_bug_register.md",
+        "reason": "RC-135 (inv-234, fork 20f1a44f6): SymbolLexicon.annotate joins an adjacent/enclosing parenthetical and compares aliases by ambiguity key; bytes equal the fork blob at 20f1a44f6",
+        "register": [
+          "RC-135"
+        ]
+      },
+      "sha256": "9d82d00fd61703025c30c5067db3c8af7bb4cb0a4c4655ed56b477fbc721eb0f"
     },
     "rag/utils/symbol_recognizer.py": {
       "bytes": 15206,
@@ -7007,9 +7015,17 @@
       "sha256": "8ad37a706ae06c6faecc3af594e8496f1d9af97403b2cbcb4e1a6a960080c16f"
     },
     "test/unit_test/rag/utils/test_symbol_lexicon.py": {
-      "bytes": 37757,
+      "bytes": 40944,
       "dirty": false,
-      "sha256": "ea5dad028bb9ea939d02b81ed005d441b86d911e4156184d6500eeb92ad36595"
+      "lab_change": {
+        "fork_sha256": "ea5dad028bb9ea939d02b81ed005d441b86d911e4156184d6500eeb92ad36595",
+        "plan": "docs/develop/production_bug_register.md",
+        "reason": "RC-135 (inv-234, fork 20f1a44f6): SymbolLexicon.annotate joins an adjacent/enclosing parenthetical and compares aliases by ambiguity key; bytes equal the fork blob at 20f1a44f6",
+        "register": [
+          "RC-135"
+        ]
+      },
+      "sha256": "133c4a61e11d624721766ca8e35d0253b3f12187abc84750eff80cf64ef66544"
     },
     "test/unit_test/rag/utils/test_tavily_conn.py": {
       "bytes": 2825,

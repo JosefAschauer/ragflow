@@ -38,6 +38,7 @@ class VendorTests(unittest.TestCase):
     # RC-49 (P2, every EPUB image its own image chunk) is the first since; the r36 re-vendor to fork 22bb64331
     # re-recorded all nine (the fork digests of task_executor.py and task_handler.py moved, revendor_r36.md).
     # RC-119 (update_dataset's echo guard and parent_child off object, rc119_parent_child_design.md) follows.
+    # RC-135 (inv-234) carries the fork's 20f1a44f6 bytes of symbol_lexicon.py and its test over the 22bb64331 base.
     LAB_CHANGES = {
         "api/apps/services/dataset_api_service.py": (
             "1ed9258bdd7a118eaf991a2d8eb05c355e046f64406e1b5bc300ad17cb9f8ff2", ["RC-119"]),
@@ -53,6 +54,8 @@ class VendorTests(unittest.TestCase):
         "rag/svr/task_executor_refactor/task_handler.py": (
             "40e2e8f6b43a91589d6528a0266ff080a21554774bb515a311c4997cbc792790", ["RC-49"]),
         "rag/utils/base64_image.py": ("edd88b0fe0bd5333c5c80e1a06db395499274b5e012f5eac445b121fd52ba3be", ["RC-49"]),
+        "rag/utils/symbol_lexicon.py": (
+            "013b24730a012a23bf94432ac289271dbfb6e39e9468c25bb0bfc952562f6f29", ["RC-135"]),
         "test/unit_test/deepdoc/parser/test_pdf_garbled_detection.py": (
             "f524e0daa76d7043069a41734decad5666e3adacc38db3b3193e39cad5ea0ae3", ["RC-128"]),
         "test/unit_test/deepdoc/test_epub_images.py": (
@@ -61,6 +64,8 @@ class VendorTests(unittest.TestCase):
             "506af612ced2841ec9188e7fd5b73b4302cb1a6aeadf8adeb532e4a7bb4d3709", ["RC-49"]),
         "test/unit_test/rag/utils/test_base64_image.py": (
             "daef87c1edecb68a7f6cec7fec5045d21ad27c80de09f73dac59b8c1cc304890", ["RC-49"]),
+        "test/unit_test/rag/utils/test_symbol_lexicon.py": (
+            "ea5dad028bb9ea939d02b81ed005d441b86d911e4156184d6500eeb92ad36595", ["RC-135"]),
     }
 
     def test_lab_changes_are_exactly_the_recorded_ones(self):

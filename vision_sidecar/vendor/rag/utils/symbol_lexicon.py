@@ -983,11 +983,25 @@ class SymbolLexicon:
             if evidence_forms_by_concept is not None and concept not in evidence_forms_by_concept:
                 continue
             first[concept] = (a, b)
+        def _parenthetical_at(a: int, b: int) -> tuple[int, str, bool] | None:
+            """The parenthetical directly after the hit, or the one directly enclosing it: (position of its
+            closing paren, its text, enclosing?)."""
+            # An emphasis closer may sit between the hit and the paren: `**Fu Ling** (Poria)`, `(**Neiguan**)`.
+            after = re.match(r"(?:[ \t]*(?:\*{1,2}|_{1,2}))?[ \t]*\(([^()]*)\)", text[b:])
+            if after:
+                return b + after.end() - 1, after.group(1), False
+            closing = re.match(r"(?:[ \t]*(?:\*{1,2}|_{1,2}))?[ \t]*\)", text[b:])
+            opening = text.rfind("(", 0, a)
+            if closing and opening >= 0 and ")" not in text[opening:a] and "\n" not in text[opening:a]:
+                close_at = b + closing.end() - 1
+                return close_at, text[opening + 1:close_at], True
+            return None
+
         inserts: list[tuple[int, str]] = []
         for concept, (a, b) in first.items():
             info = concept_info.get(concept, {})
             surface = text[a:b]
-            surface_l = surface.casefold()
+            surface_key = _ambiguity_key(surface)
             glyph = info.get("glyph")
             if evidence_forms_by_concept is None:
                 candidates = sorted(info.get("aliases", []), key=len, reverse=True)
@@ -999,21 +1013,44 @@ class SymbolLexicon:
                     None,
                 )
 
+            # A form the adjacent or enclosing parenthetical already shows is not repeated (dropped before the alias
+            # cap, so it never takes a slot), and the rest joins that parenthetical instead of stacking or nesting a
+            # second one; a dose or cross-reference parenthetical that shows none of them keeps a separate
+            # annotation (invariant 234, D2).
+            parenthetical = _parenthetical_at(a, b)
+            shown_keys: set[str] = set()
+            if parenthetical:
+                shown_keys = {
+                    _ambiguity_key(part.strip()) for part in re.split(r"[,;]", parenthetical[1]) if part.strip()
+                }
+            matched_shown = False
+
+            # Aliases compare by `_ambiguity_key`, which folds word spacing: an OCR-spaced spelling of the answer's
+            # own surface ("Ye Jiao T eng") is the same written term, not an alias (invariant 234, D4).
             extras: list[str] = []
             seen_extras: set[str] = set()
             for alias in candidates:
                 if not isinstance(alias, str) or not alias or alias == attested_glyph:
                     continue
-                alias_key = _surface_key(alias)
-                alias_folded = alias.casefold()
-                if alias_folded != surface_l and alias_folded not in surface_l:
+                alias_key = _ambiguity_key(alias)
+                if alias_key in shown_keys:
+                    matched_shown = True
+                    continue
+                if alias_key != surface_key and alias_key not in surface_key:
                     if alias_key in seen_extras:
                         continue
                     seen_extras.add(alias_key)
                     extras.append(alias)
             extras = extras[:max_aliases]
             if attested_glyph and attested_glyph != surface:
-                extras.append(attested_glyph)
+                if _ambiguity_key(attested_glyph) in shown_keys:
+                    matched_shown = True
+                else:
+                    extras.append(attested_glyph)
+            if parenthetical and (parenthetical[2] or matched_shown):
+                if extras:
+                    inserts.append((parenthetical[0], ", " + ", ".join(extras)))
+                continue
             if extras:
                 inserts.append((b, " (" + ", ".join(extras) + ")"))
         for pos, frag in sorted(inserts, key=lambda t: t[0], reverse=True):
