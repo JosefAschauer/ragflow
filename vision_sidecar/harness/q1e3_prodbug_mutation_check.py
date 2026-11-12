@@ -241,7 +241,7 @@ HOST = [
   '        if blob.returncode == 0 and hashlib.sha256(blob.stdout).hexdigest() == sha256:',
   '        if blob.returncode == 0:', T + "OracleTests.test_a_missing_fork_blob_refuses"),
  ("O3 the oracle keeps the lab manifest entries", P,
-  '        oracle["files"][name] = {"bytes": len(blob), "dirty": entry.get("dirty", False),\n'
+  '        oracle["files"][name] = {"bytes": len(blob), "commit": entry["commit"],\n'
   '                                 "sha256": hashlib.sha256(blob).hexdigest()}',
   '        pass', T + "OracleTests.test_the_oracle_is_the_current_tree_with_the_fork_blobs"),
  ("O4 ignored files reach the oracle", P,

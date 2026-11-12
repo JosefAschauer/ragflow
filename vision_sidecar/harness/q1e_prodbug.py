@@ -579,7 +579,7 @@ def materialise_oracle(repo, out_root, sidecar_rel="vision_sidecar"):
     oracle = json.loads(json.dumps(manifest))
     for name, entry in changed.items():
         blob = blobs[vendor_prefix + name]
-        oracle["files"][name] = {"bytes": len(blob), "dirty": entry.get("dirty", False),
+        oracle["files"][name] = {"bytes": len(blob), "commit": entry["commit"],
                                  "sha256": hashlib.sha256(blob).hexdigest()}
     # Every copied file's bytes key the tree (fix round 1, R1): a later edit of any tracked sidecar file, harness
     # or bootstrap included, yields another directory, and a reused directory is checked file by file.

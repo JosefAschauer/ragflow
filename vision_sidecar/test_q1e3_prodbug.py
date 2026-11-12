@@ -749,7 +749,10 @@ class OracleTests(unittest.TestCase):
                 stream.write(blob)
         with open(os.path.join(side, "harness", "h.py"), "w") as stream:
             stream.write("OLD = 1\n")
-        manifest = {"files": {n: {"sha256": vendor_tool.sha(b), "bytes": len(b), "dirty": False}
+        # format 2 at mixed commits: rag/b.py sits at a later fork commit than the base (design pin 19)
+        commits = {"rag/__init__.py": "1" * 40, "rag/a.py": "1" * 40, "rag/b.py": "2" * 40}
+        manifest = {"format": 2, "source_head": "1" * 40,
+                    "files": {n: {"sha256": vendor_tool.sha(b), "bytes": len(b), "commit": commits[n]}
                               for n, b in files.items()},
                     "dependencies": vendor_tool.dependencies(vendor_tool.Path(vendor), sorted(files))}
         with open(os.path.join(side, "manifest.json"), "w") as stream:
@@ -791,6 +794,10 @@ class OracleTests(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(tree, "vendor", "rag", "__pycache__")))
         manifest = json.load(open(os.path.join(tree, "manifest.json")))
         self.assertFalse(any(e.get("lab_change") for e in manifest["files"].values()))
+        # design pin 19: the restored entry keeps its commit (mixed commits survive), no entry carries dirty
+        self.assertEqual({n: e["commit"] for n, e in manifest["files"].items()},
+                         {"rag/__init__.py": "1" * 40, "rag/a.py": "1" * 40, "rag/b.py": "2" * 40})
+        self.assertFalse(any("dirty" in e for e in manifest["files"].values()))
         self.assertTrue(vendor_tool.verify(vendor_tool.Path(os.path.join(tree, "vendor")), manifest)["verified"])
 
     def test_a_later_edit_of_any_copied_file_is_never_served_stale(self):
