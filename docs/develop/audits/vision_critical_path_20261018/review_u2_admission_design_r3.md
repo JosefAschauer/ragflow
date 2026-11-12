@@ -79,3 +79,67 @@ SHIP WITH FIXES (codex: DO NOT SHIP). The mechanism changes r2 demanded (F1-F5) 
 - F2 enrich/VG mapping: design gap (new).
 - F3-F5 predictions and bounds: design gaps (new); F5's magnitudes are inferred, to be measured by M-B.
 - Runtime memory safety (sampled group peaks, historical estimates) is not established by a prose review; M-B is the evidence.
+
+## Round 2 (v3.1, f21c609e3)
+
+Reviewer: codex gpt-6.1-sol (profile: default); every codex finding re-verified in-model; additions marked [in-model].
+Raw codex output: /tmp/claude-1000/-home-jo-rf-ragflow-go/91d1fd47-ea9d-42fe-a4bb-14948476ab3b/scratchpad/codex_r2.out (exit 0, codex session 01a1cece-3e52-7312-b741-2631a5087b5f). Tree unchanged after codex.
+Scope: `git diff 27e70f6b7 f21c609e3 -- p5_u2_fewer_workers_design.md` only (453-line patch). Last round.
+
+### Impact checked
+- CodeGraph initialized. codex: `codegraph impact/callers/callees` for `ProcessSidecar.Index`, `ChildExclusion.Shared`, `SlotLock.Shared`, lookahead `take`/`start`/`fill`, `NatsMessageHandle.Nack`, `holdSplit`, `DistributedLock.Renew`; Serena for interface/callback references. `ChildAdmission` exists only as design text (the existing `Admitter.Admit` is document admission, unrelated).
+- Paths read: five entries -> Shared -> vision lease (sidecar.go:212 -> :222-223) -> holdTenant (:253, :360-378); Enrich Shared (enrich.go:241) before the tenant lock; VG wait switch (visualgraph.go:174-185); `ClassifyEnrichment` (enrich.go:409-440) and the sweep's cause-based re-queue (enrichment.go:583, :594, :631: only `retryable` and capped lanes re-queue); `runForkEnrichment` leaseEnded (fork_enrichment.go:167-169); settlement Nak nats.go:483, MaxDeliver :281; worker dispatcher ingestion_service.go:353-361 (a task is pulled only when a worker is free); lookahead.go:113-145 (take), :176-236 (fill), :241-251 (wanted), :259 (started set in start).
+- In-model: lab `canonical_parallel` 2 (design :399), so `wanted` = next+1 only; lab `vision_slots` 3 (design :399; code default 1, fork_sidecar_config.go:357).
+
+### Findings
+
+R2-1 High. UNIT F1 progress rule (3.3) with F6/F8 (3.2 R4, 3.3 res). VERDICT FAIL.
+REASON: the indefinite wait is an absorbing state with no in-process exit in two cases: (i) every waiter holds the payload whose release the others need (nothing in flight, no waiter fits, GC cannot free live payloads, lease renewal never lapses, and with all `concurrent_workers` occupied no new task is pulled); (ii) a single waiter that passed R4 but can never fit alone, because R4 checks `est + parent + floor` while the warm reservation is `est + parentBytes + tmpBytes` (tmpBytes missing from R4), and `floor` excludes the process's live heap objects (the Go baseline outside this call) [in-model, SUSPECTED for the baseline's composition]. The Warn per tick makes it visible but nothing resolves it except an operator stop; a waiting large run also keeps the lab-wide large-source gate (runner.go:277) for that time [in-model].
+EVIDENCE: design :163-171, :222-232, :244-259; ingestion_service.go:353-361; runner.go:277 (gate), :305, :315 (source and b64 held for the run); vg_lease.go:161-175 (the renew ticker runs until stop or the hold ends; renewal success keeps it alive). Arithmetic for (ii): L 20, est+parent+floor 19.75, tmpBytes 0.5 -> R4 passes, the take never fits. Reachability in the lab is low for (i) (the large-source gate limits big payloads to one run); (ii) needs a near-L estimate. VERIFIED (logic and code).
+SCOPE: 3.2 R4: use the same terms as the reservation (add tmpBytes; floor = U's irreducible in-process part, not only non-object runtime classes). 3.3 progress rule: a structural progress transition that frees a waiter's payload without the Nak loop (the youngest waiter releases its payload and re-reads it when woken), and a named terminal outcome only when releasing payloads provably cannot help (the shortfall exceeds every waiter's payload, i.e. U minus all waiters' payloads still leaves no room for the head); no tick-count cap. Pin both. Regression: introduced by v3.1 (replacing the Nak); the delivery-exhaustion property it avoids is pre-existing.
+
+R2-2 Medium. UNIT F5 staircase + R4 (3.2). VERDICT FAIL.
+REASON: R4 applies the reservation estimate `max(upper(n), lower(n))` as proof of "cannot fit alone": a request that already completed can be permanently refused because a smaller request of the same kind peaked high.
+EVIDENCE: design :154-171; :24-25 (only observed inability refuses). Counterexample: (n1, 17.5 GiB, parent 1, floor 1) completed at 19.5 of 20; (n2 > n1, 4 GiB, parent 2, floor 1.5) completed at 7.5; next n2 request: est 17.5 + 2 + 1.5 = 21 > 20 -> ErrChildTooLarge. The design names "observation within parent+floor of L" as a near-OOM refusal, but here the refused size itself completed. VERIFIED (formula).
+SCOPE: 3.2 R4: refuse only on evidence at this n (a refusal observation or the observation(s) at >= n failing alone); when only the estimate fails R4, run the child cold (alone) instead of refusing. Durability: on the enrich path the false refusal is an `EnrichmentRefused` row the sweep never re-queues (enrichment.go:583, :594, :631), and a run is FAILED, so it outlives the process-local record and a restart. Not a v3.1 regression: present in v3 with p_max, kept by the staircases.
+
+R2-3 High. UNIT F7 refusal observation (3.2 OOM bullet, 3.7 row). VERDICT FAIL.
+REASON: a cold child is alone among admitted children, not alone in the cgroup (queued runs' payloads, the Go baseline, foreign processes), so an OOM kill under contention becomes a permanent refusal, and the refusal is extended to every n >= n_killed, a monotonicity inference the design itself rejects. [in-model] The refusal is also durable beyond the process-local record: an enrich refusal maps to `EnrichmentRefused`, which the sweep never re-queues (enrichment.go:583, :594, :631), and a run is FAILED, so a restart that empties the record does not undo it.
+EVIDENCE: design :182-189 (refusal observation), :168 (other payloads are not floor), :201-203 (exclusive = no in-flight reservation), :74-79 (foreign processes); enrich mapping design :228-230. Scenario: an 8 GiB cold child killed while 13 GiB is retained by waiting runs and a probe -> every later child of that kind at that size or larger FAILED until restart, enrich rows refused for good. VERIFIED (logic + code for the sweep).
+SCOPE: 3.2 OOM bullet: a kill while alone becomes a refusal only when the kill's U minus the child's group was at most the floor (the child was the cgroup), else the size goes cold again; apply it to n_killed only, not to every larger n; 3.5: state that a refusal persisted as FAILED / EnrichmentRefused outlives the record. Regression: introduced by v3.1.
+
+R2-4 Low (codex Medium; downgraded in-model). UNIT F5 record + F7 rollback (3.2). VERDICT PARTIAL.
+REASON: the dominance-pruned staircases cannot perform the stated rollback "n_max drops to the largest completed observation below the killed n": with (1,10), (2,8), (3,5) the pruned record keeps (1,10) and (3,5) only, so n=2 is not stored. A conservative implementable reset exists (n_max = the largest retained step below n_killed, making the lost sizes cold), hence Low: the text is unimplementable as written, not unsafe.
+EVIDENCE: design :154-161, :185-186. VERIFIED (rules applied).
+SCOPE: 3.2: state the rollback in terms of retained steps (or keep n_max's predecessor). Regression: introduced by v3.1.
+
+R2-5 Medium. UNIT F3 scheduling explanation, pin, R-A criterion (4, 7, 8). VERDICT FAIL.
+REASON: the cited code never retries look-ahead canonical 1: `start` sets `started[1]` (lookahead.go:259), `fill`/`wanted` skip started ranges (:241-251), and a miss classified beside `preempted` reruns as the head in `take(1)` (:132-145). So the "race at canonical 0's end" branch (canonical 1 admitted warm, index 0 waits) and its pin do not exist, and `noHeadroom` 2 cannot arise from it. [in-model] In the remaining order, `take(1)` calls `fill` (:126) before the head rerun, so canonical 2 is started as look-ahead before canonical 1 reruns: canonical 2 runs beside (or, if both do not fit, before) canonical 1, not beside index 1; the first canonical/index overlap is canonical 3 beside index 2. Wall is unaffected in substance (c2 serial: 26,990.7 s from steps.tsv, still under 27,800); but the pin "canonical 2 is admitted beside index 1" is wrong, and a c1 || c2 admission (two canonical trees of the large document) is a cell R-A's "composite <= 14 GiB" claim does not account for [SUSPECTED whether it fits under L].
+EVIDENCE: design :361-373, :390-391, :449; lookahead.go:113-145, :241-251, :259. VERIFIED (source trace); memory fit SUSPECTED.
+SCOPE: 4 text, the 7 pin ("Run of a large document"), 8 R-A criteria (noHeadroom exactly 1; name the c1 || c2 cell and its memory claim or its serialisation). Regression: introduced by v3.1's revised explanation (v3's original claim was already wrong, r3 F3).
+
+### F1-F8 closure against v3.1
+| F | Status | Scenario |
+|---|---|---|
+| F1 | PARTIAL | No Nak, no delivery exhaustion; replaced by an absorbing wait (R2-1). |
+| F2 | CLOSED | `ErrChildTooLarge` -> `EnrichmentRefused` (not re-queued, verified) / `VisualGraphFailed`; stop and lost lease keep the deployed paths (leaseEnded fork_enrichment.go:167). |
+| F3 | PARTIAL | Canonical 1 serial and the floor correct; the race branch, pin and first-overlap claim wrong (R2-5). |
+| F4 | CLOSED | Cost stated (VisionWait 3 h + tenant wait 3 h + call). Cycle argument for the alternative correct (a cold index holding the only slot while pending exclusive, a warm index admitted and waiting for that slot). Keeping exclusive at Admit adds no new cycle: a slot holder already holds an in-flight reservation and needs no further Admit; a pending cold drains it. Note: the lab runs `vision_slots` 3 (design :399), the argument at 1 is the worst case. |
+| F5 | PARTIAL | Ordinary sizes no longer inherit the large peak (pin arithmetic at :433 checked: est(37)=est(97)=4.1, est(150)=6.5, after (50,6.0) est(50..97)=6.0, est(37)=4.1). Below the smallest observation `upper` is empty and est = the smallest peak at or above n: a warm estimate by downward extrapolation, less conservative than v3, counted by the underrun measurement [in-model note, not a separate finding]. False permanent refusal remains (R2-2); rollback representation (R2-4). |
+| F6 | PARTIAL | Own payload enters R4; tmpBytes and the live baseline do not (R2-1 ii). |
+| F7 | PARTIAL | A killed warm child is no longer a warm estimate; the refusal inference is wrong (R2-3). |
+| F8 | CLOSED for L | tmpBytes in res until landed; R4 mismatch in R2-1. |
+
+### Numbers
+Recomputed from steps.tsv (codex and in-model, `u2v31_floor.py`): Σ index 26,714.9 s, c0 120.4, i0 110.5, c1 81.3, floor 26,916.6 s (0.775), 0 ranges with c_{n+1} > i_n for n >= 1; serial 34,736.0 from the steps (34,736.2 in result.json:112). 0.80 x 34,736.2 = 27,789 -> 27,800 is rounding up, consistent. −7,819 s correct. CORRECT.
+
+### Verdict
+Binding: V3/V4 do not start until R2-1 and R2-3 are fixed in the design text; R2-2, R2-4 and R2-5 may be recorded as gaps by the operator. Label: SHIP WITH FIXES (codex: DO NOT SHIP). No finding requires a new mechanism; all are text-level corrections to R4, the OOM bullet, the progress rule's exit and section 4/7/8. In-model reason for differing from codex: the blockers are local rule corrections with stated fixes, not a redesign; the astra pass on V3+V4 covers the code.
+
+### Remaining risk (round cap reached; operator decides)
+- R2-1 absorbing no-progress wait: regression of v3.1 (trade for the pre-existing Nak/MaxDeliver/no-reaper defect, which stays a lab defect row).
+- R2-2 false permanent refusal from the estimate: pre-existing in v3 (p_max), kept by v3.1.
+- R2-3 contention-dependent, monotone and durable refusal: regression of v3.1.
+- R2-4 rollback text: regression of v3.1, low.
+- R2-5 schedule/pin/R-A cells: regression of v3.1's text; wall prediction unaffected.
+- Not established by prose: memory safety of sampled group peaks and estimates; M-B is the evidence.
