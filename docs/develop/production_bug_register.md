@@ -2758,8 +2758,13 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     `preserve_artifact_labels` therefore writes it into every clause that cites the record: `… wrist area [ID:18]
     [ID:60].` became `… wrist area Appendix 4 [ID:60].` (paid smoke B arm, 2026-11-11), and a `Table 3` record
     labels every bullet that cites it.
-  - **Production status:** open; the fork fix is in progress (invariant 234). Lab: the lab session is asked to fix
-    the same five in the lab (operator, 2026-11-12).
+  - **Production status:**
+    - RC-134, RC-135, RC-136: fixed in the fork, `20f1a44f6` (invariant 234; sol diff review: 7 findings, all
+      applied). 21/21 mutants killed; verify gate EXIT=0. **Not deployed:** production runs `e2fe0b7e3` until an
+      operator restart.
+    - RC-132, RC-133: open. The prompt scope rules failed their A/B (no effect on Q1 or Q2, one runaway answer on the
+      control) and were reverted (fork RFC §7). The next approach is the operator's decision.
+    - Lab: the lab session re-vendors `20f1a44f6` (operator, 2026-11-12).
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
