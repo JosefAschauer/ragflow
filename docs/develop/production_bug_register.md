@@ -2760,11 +2760,30 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     labels every bullet that cites it.
   - **Production status:**
     - RC-134, RC-135, RC-136: fixed in the fork, `20f1a44f6` (invariant 234; sol diff review: 7 findings, all
-      applied). 21/21 mutants killed; verify gate EXIT=0. **Not deployed:** production runs `e2fe0b7e3` until an
-      operator restart.
+      applied). 21/21 mutants killed; verify gate EXIT=0. **Deployed 2026-11-12 10:01 UTC** (operator OK; the
+      `ragflow_test` restart; fork audit "Deploy of fork 20f1a44f6"; 0 errors in the logs since the restart).
     - RC-132, RC-133: open. The prompt scope rules failed their A/B (no effect on Q1 or Q2, one runaway answer on the
       control) and were reverted (fork RFC §7). The next approach is the operator's decision.
     - Lab: the lab session re-vendors `20f1a44f6` (operator, 2026-11-12).
+- **RC-137..RC-139 (fork unit S design reviews, sol r1/r2, 2026-11-12; fork code; pre-existing; not fixed):**
+  - **RC-137 (answer-shape drift):** the invariant 158 classifier (`classify_answer_shape`, temperature 0) labelled the
+    same question "What can I do against Insomnia with accupuncture?" `enumerate` live (11-12 07:49) and `focused` in
+    the paid B recording (11-12), on different packages. That switches catalog against ranked evidence selection. Fix
+    direction: measure the label's stability per question before relying on it. Open.
+  - **RC-138 (restrictions lost on follow-up rewrite):** the follow-up planner rewrites a short follow-up into one
+    retrieval question (`follow_up_retrieval_questions`, `follow_up.py:1903`, used at `dialog_service.py:1487`). A
+    restriction stated only in an earlier turn is not guaranteed to survive into the rewrite, so the answer prompt's
+    "User question" can lose it. Open; unit S (fork RFC §9) explicitly does not cover it.
+  - **RC-139 (budget and delivery render different questions):** the answer-budget render (`dialog_service.py:2888`,
+    `question_text`) and the delivery render (`:3387`, `pre_translation_question or question_text`) see different
+    strings when `cross_languages` or `keyword` is on, because `:1507` appends keywords after `:1497`. The evidence
+    budget is computed for a prompt that is not the one sent. Open.
+- **RC-140 (Mistral OCR import of an undefined function; lab vendor design review, sol r1, 2026-11-12; fork code;
+  pre-existing; not fixed):** `rag/app/naive.py:541-543` and `rag/flow/parser/parser.py:584-586` import and call
+  `ensure_mistral_ocr_from_env` from `api/db/joint_services/tenant_model_service.py`, which defines no such function
+  at `22bb643`, `20f1a44f6` or HEAD `461a80e72` (its siblings `ensure_mineru_from_env`, `ensure_paddleocr_from_env` and
+  others exist). Choosing the Mistral OCR layout path therefore raises `ImportError` at parse time. Fix direction: add
+  the function beside its siblings, or remove the branch. Open.
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
