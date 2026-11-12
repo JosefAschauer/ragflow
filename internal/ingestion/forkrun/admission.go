@@ -177,6 +177,7 @@ const (
 	admissionUnreadableLine = "fork admission: signal unreadable"
 	admissionColdFitLine    = "fork admission: the estimate at this size does not fit alone; the child runs cold"
 	admissionRefusedLine    = "fork admission: child refused"
+	admissionRecordLine     = "fork admission: record"
 )
 
 // NewChildAdmission builds the admission over signal with the sampler's
@@ -741,6 +742,6 @@ func (a *ChildAdmission) Dump() {
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	common.Info("fork admission: record", append(a.record.dump(), zap.Int("ticks", a.ticks), zap.Int("releases", a.releases),
+	common.Info(admissionRecordLine, append(a.record.dump(), zap.Int("ticks", a.ticks), zap.Int("releases", a.releases),
 		zap.Int("no_progress_ticks", a.noProgress), zap.Int("no_headroom", a.noHeadroom))...)
 }

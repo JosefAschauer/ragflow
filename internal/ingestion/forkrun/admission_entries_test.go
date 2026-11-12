@@ -1190,3 +1190,79 @@ func TestRunReturningWakesTheAdmission(t *testing.T) {
 	holder.grant.Release()
 	w.grant.Release()
 }
+
+// record dump (section 8): every Run logs the admission's record line once,
+// before its plan, with the counters the measurement reads.
+func TestRunLogsTheRecordDump(t *testing.T) {
+	logs := observeLogs(t, zap.NewAtomicLevelAt(zap.InfoLevel))
+	fake := &fakeSidecar{plan: twoRanges(), canonical: recordedDocling(t)}
+	if _, err := testRunner(fake, gateStoreFixture(), &fakePurger{}).Run(context.Background(), testInput(), nil); err != nil {
+		t.Fatal(err)
+	}
+	lines := logLines(logs, admissionRecordLine)
+	if len(lines) != 1 {
+		t.Fatalf("record lines %d; want one per run", len(lines))
+	}
+	fields := lines[0].ContextMap()
+	for _, key := range []string{"ticks", "releases", "no_progress_ticks", "no_headroom"} {
+		if _, ok := fields[key]; !ok {
+			t.Fatalf("record line %v; want %s", fields, key)
+		}
+	}
+}
+
+// release step through the real entries: a run's plan queued as the
+// youngest waiter behind a head that cannot fit releases its payload (the
+// run's holder and the plan request's source) and reads the source back
+// (Store.SourceBytes a second time) at its admission, before its child
+// spawns; the head runs cold meanwhile.
+func TestAQueuedPlanReleasesItsPayloadAndRestoresBeforeTheSpawn(t *testing.T) {
+	logs := observeLogs(t, zap.NewAtomicLevelAt(zap.InfoLevel))
+	ta := newTestAdmission(t, 10*gib, 1*gib)
+	store := gateStoreFixture()
+	source, _ := store.SourceBytes(context.Background(), testInput().Doc)
+	n := newSourceHolder(testInput().Doc, nil, source).bytes
+	ta.warm("canonical", 100, 4*gib)
+	ta.warm("plan", n, 4*gib)
+	holder := admitAsync(ta.ChildAdmission, context.Background(), warmTake("canonical", "holder", 100))
+	if !returned(holder.done) || holder.err != nil {
+		t.Fatal(holder.err)
+	}
+	ta.signal.set(func(r *MemReading) { r.Used = 9 * gib })
+	head := admitAsync(ta.ChildAdmission, context.Background(), warmTake("canonical", "head", 100))
+	awaitLogs(t, logs, admissionWaitLine, 1)
+	reg := newMemLocks()
+	command, seen := blockingChild(t)
+	fake := &fakeSidecar{plan: twoRanges(), canonical: recordedDocling(t), admission: ta.ChildAdmission}
+	runner := testRunner(fake, store, &fakePurger{})
+	runner.Store = gateBackfillStore{Store: store, reg: reg}
+	runner.Sidecar = planThrough{fakeSidecar: fake, process: entrySidecar(ta.ChildAdmission, reg, command, "http://qdrant.invalid")}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := runAsync(runner, ctx)
+	awaitLogs(t, logs, admissionWaitLine, 2)
+	holder.grant.Release()
+	// The progress rule: the youngest (the plan) releases; the head still does
+	// not fit and runs cold; the plan stays queued, released.
+	awaitLogs(t, logs, admissionReleasedLine, 1)
+	if !returned(head.done) || head.err != nil || !head.grant.res.cold {
+		t.Fatalf("head: %v; want admitted cold after the release step", head.err)
+	}
+	if fields := logLines(logs, admissionReleasedLine)[0].ContextMap(); fields["kind"] != "plan" || fields["bytes"] != n {
+		t.Fatalf("released line %v; want the plan's payload of %d bytes", fields, n)
+	}
+	if _, err := os.Stat(seen); err == nil || indexOf(reg.snapshot(), "source") != 0 || len(reg.snapshot()) != 1 {
+		t.Fatalf("child started %v, store events %v; want no child and one read while queued", err == nil, reg.snapshot())
+	}
+	head.grant.Release()
+	if !started(seen) {
+		t.Fatal("the plan child never started")
+	}
+	if events := reg.snapshot(); !reflect.DeepEqual(events, []string{"source", "source"}) {
+		t.Fatalf("store events %v; want the source read back before the spawn", events)
+	}
+	cancel()
+	if err := awaitRun(t, done); err == nil {
+		t.Fatal("the stopped run succeeded")
+	}
+}

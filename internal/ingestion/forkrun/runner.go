@@ -269,6 +269,8 @@ func (r *Runner) Run(ctx context.Context, in Input, progress Progress) (*Output,
 	if admission == nil {
 		return nil, errNoChildExclusion
 	}
+	// The record's state before every run: the measurement reads it.
+	admission.Dump()
 	profile, err := r.Store.Profile(ctx, kb.ID)
 	if err != nil {
 		return nil, fmt.Errorf("fork profile: %w", err)
