@@ -1,6 +1,12 @@
-# Design: several index steps of one large document in flight (P5 U2, operator Q7, 2026-11-12, v2)
+# Design: several index steps of one large document in flight (P5 U2, operator Q7, 2026-11-12, v2.1)
 
 Operator Q7 of the adaptive admission design (`p5_u2_fewer_workers_design.md` v3.2, "design it now", 2026-11-12).
+v2.1 folds round 2 of the sol review (appended to `review_u2_index_parallel_design_r1.md`, `9246f0cd8`, SHIP WITH
+FIXES; the operator chose "fold, no third round", so the fixes are **binding on the C0 setup and the code review**,
+list at the end): F1 (a taken call is non-preemptable), F2 (TOC forwards serialised per id, ownership read at
+delete time), F4 (the `/pooling` loop bracketed by the sidecar's batch progress lines), N1 (the pin's second
+holder), N2 (the grant wait wakes on the run's own completions), N3 (V4's removal of `lookahead.go:83`'s
+large-source test is a precondition of I1), the K = 2 pacing, Q9's ticket named with TTL and renewal.
 v2 folds the sol r1 review of v1 (`review_u2_index_parallel_design_r1.md`, `e935dfb96`, SHIP WITH FIXES as a plan;
 F1-F12, disposition at the end): the head canonical counted in the budget (F1), the TOC shared-id write order
 (F2), the registry dropped (F3), C0 redesigned with its runtime bound and abort (F4, F5), the grant fixtures (F6),
@@ -48,7 +54,7 @@ V4 lands, plus C0 (one day, no code) first.
 | Text embedding in the index child: batches of `EMBEDDING_BATCH_SIZE` 16 (`vendor/rag/svr/task_executor.py:2412-2414`, `common/settings.py:558`) through `OpenAI_APIEmbed` to `/embed` (`embedding_model.py:1385`); the text sparse vector is encoded **in the child** (`task_executor.py:2444`, `mdl.encode_sparse` in a thread) | the files |
 | Vision units are rendered by a single-use grandchild (`task_executor.py:1025-1060`) and encoded in batches of `vision_batch_size` (default 8, `:564-571`) by `_encode_vision_units` (`:1531-1545`); the client posts **one `/pooling` request per image** inside a batch (`huggingface_retrieval_runtime.py:250-262`, `encode_visual_pages`: a loop over `images`, one `_request_json` each) | the files, the request counts |
 | Lab live config (verified by the main agent, r1 F12): `index_slots 3`, `vision_slots 3`, `canonical_parallel 2`, `canonical_lookahead_slots 1`, `canonical_lookahead_children 5` | `/home/jo/rf/config_go/service_conf.go-lab.yaml:76-82` (re-read by the designer) |
-| The TOC row of a range deep-copies the range's last text row (dense vector, positions, every field) and overrides five fields; its id is xxh64(content + doc_id) (`task_executor_refactor/task_handler.py:1388-1394`; Go `toc.go:63-68` `TOCChunkID`, xxh64) | the files |
+| The TOC row of a range deep-copies the range's last row carrying a dense vector (`toc_source_row`) and overrides five fields; its id is xxh64(content + doc_id) (`task_executor_refactor/task_handler.py:1389-1394`; Go `toc.go:63-68` `TOCChunkID`, xxh64) | the files |
 | The runner indexes in range order: `runner.go:395-398` (comment), the loop `:409-454`; `lookahead.next` is the index position (`lookahead.go:116`), the window `next+1 … next+parallel-1` (`:242`); `started[j]` set in `start` (`:259`); `take` `:110-147`, `fill` `:164-234` | the files (the brief's "take/fill :113-145" is an offset only) |
 | `ProcessSidecar.Index`: shared exclusion `sidecar.go:212`, vision lease `:222-231` (`Shared(ctx, max(VisionSlots,1))`), tenant lock `:253` → `holdTenant :360-378`, gateway `:264-279`, `CallIndex :281`, stop + compensation `:282-344` | the file |
 | `ChildBudget`: a run counts one from `enter` (`budget.go:44-73`, `runner.go:399`), a look-ahead call one more (`tryAhead :86-97`); an entry over B cancels the newest uncancelled look-ahead (`:51-64`) and breaks when none is left | the file |
@@ -89,7 +95,7 @@ large-source, runner, vision, exclusion-entries and budget tests). Serena `find_
 | O13 | the vision lease and tenant lock | `sidecar.go:222-231, 253, 360-378` | one slot each per index call for the call's life; today a run holds at most one of each | each in-flight index child holds one of each; with 1 slot the siblings serialise at the lease (no gain, no cycle: a holder never waits on its run) |
 | O14 | the gateway per attempt | `sidecar.go:264-279`; `forkindex` `New` | one loopback gateway per index call, keyed by the attempt (task id); admits only the attempt's rows, objects and unit ids | unchanged; several gateways of one document live at once (one listener each) |
 | O15 | compensation | `sidecar.go:329-344`; `state.go:252-286, 308-331` | deletes **this attempt's journalled ids** in the text and vision collections, removes its put objects, restores its checkpoint; skipped on a lost lease (the purge owns it). `indexRange` calls `Index` once (`runner.go:744`): no per-range retry exists, so **every compensation is followed by the run's failure and the doc_id purge** | unchanged per attempt; siblings' id sets are disjoint (O16), so concurrent compensations never touch each other's points; no registry (r1 F3) |
-| O16 | identities across ranges | chunk id = xxh64(text + doc_id + positions + ordinal) (`chunk_identity.py:33-38`; the ordinal is `from_page:index`, task-local); vision page-unit id doc + page; TOC id xxh64(content + doc_id) (`toc.go:63-68`; `task_handler.py:1388-1394`); object keys follow chunk ids (enumeration r1) | for non-overlapping PDF ranges the sets are disjoint except a TOC row whose **content** equals a sibling's: equal id, **different payload** (the row deep-copies its own range's last text row: dense vector, positions), so today range order decides which survives and under concurrency completion order would (r1 F2). Reachability: the TOC JSON carries the range's own chunk ids (r1: "collision needs identical TOC JSON incl. `ids`"), which non-overlapping ranges cannot share, so it needs two ranges whose TOC has no `ids` and identical text. Text-born formats without positions run as one sentinel range: never parallel | section 3.5: a write-order rule for the one shared id, no registry |
+| O16 | identities across ranges | chunk id = xxh64(text + doc_id + positions + ordinal) (`chunk_identity.py:33-38`; the ordinal is `from_page:index`, task-local); vision page-unit id doc + page; TOC id xxh64(content + doc_id) (`toc.go:63-68`; `task_handler.py:1389-1394`); object keys follow chunk ids (enumeration r1) | for non-overlapping PDF ranges the sets are disjoint except a TOC row whose **content** equals a sibling's: equal id, **different payload** (the row deep-copies its own range's last text row: dense vector, positions), so today range order decides which survives and under concurrency completion order would (r1 F2). Reachability: the TOC JSON carries the range's own chunk ids (r1: "collision needs identical TOC JSON incl. `ids`"), which non-overlapping ranges cannot share, so it needs two ranges whose TOC has no `ids` and identical text. Text-born formats without positions run as one sentinel range: never parallel | section 3.5: a write-order rule for the one shared id, no registry |
 | O17 | the pre-run purge and the sweep | `runner.go:349-363`; `fork_document.go:302-360` | purge by doc_id of every prior row; the sweep purges FAILED/STOPPED runs with ledger rows | unchanged: the backstop for everything compensation cannot do (lost lease, drain failure) |
 | O18 | resume | enumeration §3 | none: any prior row → purge → range 0 | unchanged |
 | O19 | `Output` and `docState.apply` | `fork_document.go:255-258`, `forkPipelineResult :265-276` | absolute counts and the folded delta after `Run` returns | unchanged |
@@ -188,19 +194,37 @@ client is in its loop. Nothing in this design is built until C0's number exists.
   118-119, 134-136`, and an index child of this run is in flight, that canonical is one more GPU child beyond the
   run's count, so the dispatcher first acquires a **blocking, non-preemptable grant** for it (released when the
   canonical returns), exactly as for an index child; with nothing in flight (f = d) the run's own count covers it as
-  today. The grant is the dispatcher's wait, never `take`'s: `take` keeps its nil-grant start); emit the canonical
-  Step; `ahead.admit()` (origin gate); **acquire an index grant** (section 3.2); start `indexRange(d)` in a goroutine
-  under the **index pool** context (a child of the run context, cancelled on the origin); d++. Acquiring a grant
-  blocks only on the budget (a sibling's completion wakes it); the leases and the admission are taken inside the
-  child's `Index` as today, after the grant, so the lock order stays run lease → gate → budget grant → admission →
-  vision lease → tenant lock (L26 as amended by v3.2 section 3.6, where the budget grant is already the look-ahead's
-  place before the child admission). **"Range order" is the dispatch order only** (r1 F8): each child enters
+  today. **The taken call is non-preemptable (round 2 F1):** `take(d)` decides under `a.mu` whether it starts the
+  head itself (`lookahead.go:119`) or reruns a preempted look-ahead (`:136`), so the dispatcher cannot know
+  beforehand; therefore `take` changes in one place: **`adopt` converts a kept grant into a non-preemptable one**
+  (with an index child of the run in flight the grant is kept, section 3.2, and from `adopt` on no entry over B can
+  cancel it), and a call that `take` must start or rerun itself is started **only with a grant the dispatcher hands
+  to `take`** (`take(d, grant)`; the dispatcher acquires it before calling `take` whenever an index child of the run
+  is in flight, and `take` releases it unused when the look-ahead already ran the range). So no GPU child of the
+  run is ever uncounted and no taken call is ever preempted: round 2 F1's counterexample (an entry cancelling a
+  taken look-ahead while index d−1 runs, the rerun uncounted) cannot occur); emit the canonical Step;
+  `ahead.admit()` (origin gate); **acquire an index grant** (section 3.2); start `indexRange(d)` in a goroutine
+  under the **index pool** context (a child of the run context, cancelled on the origin); d++. **The grant wait's
+  condition (round 2 N2)** is "a grant is available **or** the run has nothing in flight (f = d)", re-evaluated on
+  every budget change **and on every completion of this run's own children**: when the frontier's index completes
+  and nothing of the run is in flight, the next call starts on the run's own count without any budget counter
+  having moved; a budget-only wake would leave B runs, each waiting for a grant with its frontier complete, stalled
+  until an unrelated run ended. The leases and the admission are taken inside the child's `Index` as today, after
+  the grant, so the lock order stays run lease → gate → budget grant → admission → vision lease → tenant lock (L26
+  as amended by v3.2 section 3.6, where the budget grant is already the look-ahead's place before the child
+  admission). **"Range order" is the dispatch order only** (r1 F8): each child enters
   `Index` from its own goroutine, so at the admission's FIFO and the leases' polls range d+1 may be queued or
   admitted ahead of range d; nothing depends on it (a running child never waits on its run) and no pin asserts it.
-- **`ahead == nil`** (no look-ahead lock, no child budget, K ≤ 1 which is the code default, C = 0, or an overlapping
-  plan; `lookahead.go:82-85`, r1 F10): **today's sequential loop runs unchanged** (`runner.go:413-416` inline
-  canonical, one index at a time, no pool, no dispatcher). The dispatcher exists only where the look-ahead does;
-  a plan that may collide on identities therefore never has two index children.
+- **`ahead == nil`** (no look-ahead lock, no child budget, K ≤ 1 which is the code default, C = 0, an overlapping
+  plan, **or today a source above `largeSource` 128 MiB**: `lookahead.go:83`, `large_source.go:30`; r1 F10, round 2
+  N3): **today's sequential loop runs unchanged** (`runner.go:413-416` inline canonical, one index at a time, no
+  pool, no dispatcher). The dispatcher exists only where the look-ahead does. **Precondition of I1:** v3.2 V4
+  removes the `doc.Size > largeSource` test from `lookahead.go:83` (v3.2 sections 2 and 3.5); it is implemented on
+  branch `lab/u2-admission` at `1f748e0f5` ("U2 V4 wire the child admission into every entry, Run, the look-ahead
+  and the error mappings"; its diff drops the test), **not yet merged**. Without it the dispatcher is inert on this
+  design's own target class (r1's 270 MB document) and C1 would measure the sequential loop. A pin with a source
+  above `largeSource` and a look-ahead (section 7) guards it. An overlapping plan still never has two index
+  children.
 - **Completion** (the child's goroutine, any order): on success `CompleteRange(i)`, the index Step, counts summed,
   `metadata[i]` stored, `done[i] = true`, the grant released; then **advance the frontier**: while `done[f]`, fold
   `metadata[f]` into `out.Metadata` (same `foldMetadata`, same order) and f++. On error: record the **origin** (first
@@ -227,7 +251,11 @@ index step those grants belong to (55-412 s in r1, bounded by `IndexBudget`), an
 number of runs that enter meanwhile. GPU memory is what B stands for and the admission does not see the GPU (v3.2
 section 2), so this excess is a named state in section 6 and the measurement reports **its duration and the GPU
 memory maximum while it lasts** (section 8). No new number: B is reused; the per-run index concurrency is
-`B − runs − look-aheads in flight − head canonicals in flight`, whatever it comes to.
+`B − runs − look-aheads in flight − head canonicals in flight`, whatever it comes to. **Pacing (round 2):** with
+the lab's K = 2 the dispatch is paced by the canonical step (~80 s per range, one head plus one look-ahead) against
+a ~262 s index step, so a run alone reaches about **three** index children in flight by pacing whatever B allows
+(and, in branch A, about where the runtime saturates, section 2); C1's `index_in_flight_max` expectation is 3, not
+B − 1.
 
 `adopt` (`:102-108`): a look-ahead call the dispatcher takes becomes the run's own count only while the run holds
 no index child; otherwise it keeps its grant until its call returns (the grant is released in `start`'s goroutine
@@ -278,7 +306,11 @@ Letting in-flight siblings finish instead (v3 D2's choice for the one index that
   observed: today a run holds one slot). The structural answer is not a per-run slot cap but **arrival order at
   the lease**: a FIFO ticket on the vision lease (waiters take a ticket key, slots are handed to the lowest
   ticket), so a sibling dispatched after an ordinary document's index waits behind it; that is its own unit on the
-  slotted lock (not in I1-I7) and operator question Q9. Until then the measurement's C2 pass line reads the
+  slotted lock (not in I1-I7) and operator question Q9. Named for that unit (round 2 F9): a ticket needs a **TTL
+  and renewal while its holder waits** (a dead waiter's ticket would otherwise head-of-line block the queue), must
+  coexist with the slotted lock's writer-intent key (`IntentKey`, `slot_lock.go`), and is scoped to
+  `VisionRuntimeLease` only (`SlotLock` also serves the tenant lock, the look-ahead slots and the large-source
+  gate); arrival order bounds the wait, it does not shorten it. Until then the measurement's C2 pass line reads the
   ordinary documents' lease waits and requires zero `ErrVisionRuntimeBusy`.
 - No new cycle: an index child waits only on the budget (released by siblings' returns, which wait on nothing of
   this run), the admission (v3.2's argument), the leases (holders release without waiting on this run) and the
@@ -297,16 +329,21 @@ failure and the doc_id purge, so a spared point has no consumer, and two sibling
 had no defined "later". Compensation stays per attempt, concurrent compensations touch disjoint ids.
 
 The one identity two ranges can share is the **TOC row**: equal content gives an equal id (`toc.go:63-68`) with a
-**different payload** per range (the row deep-copies its own range's last text row, `task_handler.py:1388-1394`),
+**different payload** per range (the row deep-copies its own range's last text row, `task_handler.py:1389-1394`),
 and today range order decides which payload survives (the highest range's). Policy (Q5, decided here): **the
-sequential outcome is kept — the highest range's TOC row survives — without waiting.** The TOC route is the one
-admitted write of a range the gateway recognises by id (`checkTOCResult`, the admitted TOC id); the dispatcher
-keeps, per run under its mutex, `tocWriter[id] = the highest ordinal whose gateway admitted that id`. A gateway
-about to forward a TOC upsert whose id a **higher** ordinal already admitted answers the sidecar locally (200, not
-forwarded, journalled as "superseded", not deleted by its own compensation); a higher ordinal forwards and takes
-the entry. Compensation of a superseded attempt never deletes the id (it did not write it); compensation of the
-writer deletes it as today, and the run fails and purges anyway. Reachability is near zero (O16: the TOC JSON
-carries the range's chunk ids), so the rule is small and its pin is the proof, not a measurement. Alternative
+sequential outcome is kept — the highest range's TOC row survives — without an in-run wait on other ranges.** The
+TOC route is the one admitted write of a range the gateway recognises by id (`checkTOCPoint`/`commitTOC`,
+`toc.go:92-`; the forward happens later in `serveQdrant`, round 2 F2). The run keeps `tocWriter`, a mutex-guarded
+map `id → the highest ordinal that has forwarded that id`. **Ordering is enforced at the forward, not at the
+admission:** a gateway forwarding a TOC upsert of id T takes the run's `tocWriter` mutex **for the whole forward,
+through the upstream response** (one TOC row per range: negligible), compares its ordinal with `tocWriter[T]`: lower
+→ answered locally (200, not forwarded, journalled as superseded); higher or absent → forwarded, and on the
+upstream's 2xx `tocWriter[T]` becomes this ordinal. Two overlapping forwards of T therefore never race at Qdrant;
+the last to apply is the highest ordinal, whatever the completion order. **Ownership is read at delete time:**
+`Compensate` consults `tocWriter` when it deletes journalled ids and skips an id whose recorded writer is another
+ordinal (covering both the superseded attempt and a writer later overtaken by a higher ordinal); the run fails and
+purges anyway. Reachability is near zero (O16: the TOC JSON carries the range's chunk ids), so the rule is small
+and its pin is the proof, not a measurement. Alternative
 recorded for the operator: a turnstile that makes range i's TOC write wait for every lower range's completion
 (restores order by waiting; bounded by the lower ranges' index steps; rejected as the default because it reintroduces
 an in-run wait for a case that is near-unreachable).
@@ -363,8 +400,12 @@ TOC write order; the recorded sidecar for counts and the fold.
 |---|---|
 | 3 ranges, index released 2, 0, 1 | `CompleteRange` order = completion order; counts = sum; `out.Metadata` = the sequential fold (differing deltas, L21); every index **dispatched** in range order (the fake records the dispatch event, the order of `Index` entry is not asserted, r1 F8) (mutant: fold at completion → the differing-delta pin fails; mutant: dispatch out of range order → the dispatch-order pin fails) |
 | `ahead == nil` (K = 1, or an overlapping plan) | today's exact interleaving: canonical 0, index 0, canonical 1, index 1; one index in flight although B and the slots allow two (replaces the overlapping-plan cell; r1 F10) |
-| head canonical counted (r1 F1) | B = 2, one run: range 0's index in flight (the run's count); range 1's canonical was never started ahead (the fake budget refused `tryAhead`); the dispatcher's `take(1)` first waits for a grant, so range 1's canonical does not start until range 0's index returns (mutant: start the head canonical with no grant → the fake counts two GPU children while B = 2 admits one beyond the run) |
+| head canonical counted (r1 F1, round 2 N1) | B = 2, one run: range 0's index in flight (the run's count) **and** range 1's look-ahead canonical on the last grant (the named second holder); range 2's canonical was never started ahead; the dispatcher's `take(2)` waits for a grant, so range 2's canonical starts only when range 1's canonical or range 0's index returns (mutant: start the head canonical with no grant → three GPU children on B = 2) |
+| head canonical with a free grant | B = 2, one run, only range 0's index in flight: `take(1)` with a dispatcher grant starts range 1's canonical **at once** (runs 1 + grants 1 = 2); the next child waits |
+| taken call non-preemptable (round 2 F1) | B = 2, run A: index d−1 in flight (run count), look-ahead d on a grant, `take(d)` adopts it (kept, now non-preemptable); run B enters over B → the budget breaks without a victim, look-ahead d is **not** cancelled, no rerun (mutants: `adopt` keeps the grant preemptable → run B's entry cancels d, `take` reruns it, the fake counts three children on B = 2; `take` reruns a preempted call with a nil grant → the same count) |
+| grant wait wakes on the run's own completion (round 2 N2) | B = runs (two runs, B = 2, each with its frontier index in flight on the run count, no grants); run A's dispatcher waits for canonical 1's grant; run A's index 0 completes → f = d → canonical 1 starts on the run count at once (mutant: budget-only wake → the pin times out) |
 | head canonical with nothing in flight | f = d: the head canonical starts at once under the run's count, as today |
+| source above `largeSource` with a look-ahead (round 2 N3) | a document of `largeSource + 1` bytes with K = 2, C = 1 and the budget: the look-ahead is **not** nil and two index children are in flight (fails until V4 removes `lookahead.go:83`'s test; the pin is the precondition's proof) |
 | frontier advance | after 2 and 0 complete, f = 1; after 1, f = 3 and the fold holds all three in order |
 | canonical window on d | with two index children in flight (d = 2, f = 0) the look-ahead starts canonical 3 (window from d), not canonical 1 (mutant: window from f → the pin sees no canonical 3 while 0 is in flight) |
 | grants (r1 F6: fixtures at B = 2) | B = 2, one run: the frontier's call counts one, the second index child holds a grant, a third dispatch waits until one returns (mutant: drop the index grant → three in flight; mutant: make the grant preemptable → an entering run cancels an index child, the pin sees a compensation) |
@@ -375,8 +416,9 @@ TOC write order; the recorded sidecar for counts and the fold.
 | canonical error with index siblings in flight | the look-ahead's origin cancels the index pool too; same shape |
 | lost lease with two index children | both return `errLeaseLost`; `Compensate` never called (existing semantics, extended to two) |
 | stop | both cancelled; compensation where the fake drain succeeds; `context.Canceled` reaches `Run` as a stop |
-| TOC write order (r1 F2) | ranges 0 and 1 in flight, both report TOC id T with **differing payloads** (fake rows: different `q_vec` and positions); range 1's gateway admits T first and forwards; range 0's upsert of T is answered locally and not forwarded; the stored row is range 1's (the sequential outcome); range 0's compensation (if range 0 then fails) deletes nothing under T; the run-end line counts `toc_superseded` 1 (mutants: forward both → the fake backend holds range 0's payload when it completes last; delete T in range 0's compensation → the pin's stored row is gone) |
-| TOC write order, reverse arrival | range 0 forwards first, range 1 arrives later: range 1 forwards (replaces) and takes the entry; range 0's later compensation does not delete T |
+| TOC write order (r1 F2) | ranges 0 and 1 in flight, both report TOC id T with **differing payloads** (fake rows: different `q_vec` and positions); range 1 forwards T first; range 0's upsert of T is answered locally and not forwarded; the stored row is range 1's (the sequential outcome); range 0's compensation (if range 0 then fails) deletes nothing under T; the run-end line counts `toc_superseded` 1 (mutants: forward both → the fake backend holds range 0's payload when it completes last; delete T in range 0's compensation → the pin's stored row is gone) |
+| TOC overlapping forwards (round 2 F2) | range 0 and range 1 forward T **concurrently** (the fake upstream holds both requests, then answers range 1 first and range 0 last): the `tocWriter` mutex serialises them through the response, range 0's forward is answered locally once range 1's response has set the entry, the stored row is range 1's (mutant: compare at admission and forward outside the mutex → the fake upstream applies range 0 last) |
+| TOC ownership at delete time | range 0 forwards T first (entry 0), range 1 overtakes (entry 1), range 0 then fails: its compensation reads `tocWriter[T] = 1` and spares T; range 1 then fails: deletes T (mutant: decide at admission → range 0 deletes range 1's row) |
 | vision lease, 1 slot | two index children of one run: one holds, one waits, then holds (at the run level; today's `TestVisionSlotsAdmitConcurrentRanges` stays at the `Index` level with 2 slots) |
 | admission interplay (v3.2 fake signal) | range 0's index runs alone (cold); with a signal that fits two index trees, ranges 1 and 2 index together (beside range 3's look-ahead canonical when it fits too); with a signal that fits one, range 2's child queues at the admission holding its grant and starts when range 1's returns |
 | `DocEnabled` per range | the fake `Status` keyed by task id returns "1" for range 0 and "0" for range 1 whatever the completion order (replaces `TestRunnerReadsAvailabilityPerRange`) |
@@ -406,20 +448,26 @@ the analysis even when the run goes on. Host CPU (`/proc/stat`, 1 s) is sampled 
 and the runtime share the host's cores, so a CPU-saturated window is reported as such and not read as the
 runtime's service time.
 
-**Per-child loop phases (r1 F4).** The runtime's log cannot tell two lab children apart (one forwarder address,
-ephemeral ports), and the overlap of two index **steps** is not the overlap of their `/pooling` loops (each step
-has ~50 s of start, ~13 s of text embedding and 25-35 s of render outside the loop, section 2). The loop phase is
-therefore read **per child from the lab side**: every vision unit's image is put through the attempt's gateway
-after its encode (`runner.go:761-766` `PutObject` → `RecordObject`, keyed by the range's task id), so the first
-and last put of an attempt bracket its loop, and the put timestamps are the child's own unit completions (the
-inventory row's creation time if it carries one, else the gateway's put log line; verified at C0 setup, not
-assumed). Windows are "all clients in-loop" only when every running child is between its first and last put.
+**Per-child loop phases (r1 F4, round 2 F4).** The runtime's log cannot tell two lab children apart (one forwarder
+address, ephemeral ports), and the overlap of two index **steps** is not the overlap of their `/pooling` loops
+(each step has ~50 s of start, ~13 s of text embedding and 25-35 s of render outside the loop, section 2). The
+vision puts do **not** bracket the loop either (round 2 F4): region units, the bulk, carry an `img_id` and are
+never put (`task_executor.py:1667-1674`), so v2's put bracket covered only the page head of the loop. The loop is
+bracketed instead by the sidecar's **per-batch progress lines**, `Vision multivector encoding: batch i/n (k/m
+units)...` (`task_executor.py:1581-1584`, emitted before every batch's encode when n > 1), which carry the batch
+index, the unit count m and the child's task: the first and last such line of an attempt bracket its loop, and
+their spacing is the child's per-batch rate. **Verified at C0 setup, not assumed:** that the lab's index mode
+surfaces these progress lines with timestamps where the harness can read them (the ingestor's task log or the
+sidecar's stderr capture); if it does not, C0 is blocked until it does (nothing else of the child's loop is
+observable from the lab side: the puts are after the page head, the upserts are after the loop), and that is a
+C0-setup finding, not a reason to use a weaker bracket. Windows are "all clients in-loop" only when every running
+child is between its first and last batch line.
 
 | Run | State / control | Does | Claim each number proves | Fails when |
 |---|---|---|---|---|
 | **C0 runtime service time (before any code; r1 F4)** | **control: a same-session solo pass of the same documents** (each parsed alone, its per-child loop gap g₁ from its own put timestamps and the runtime's gap in its loop window; the live run's 0.57-0.61 s is a cross-check only, different document, different session) | the same two throwaway vision documents parsed at once (two workers; `vision_slots` 3 unchanged; no code change); the runtime's **merged** gap is read only in windows where **both** children are in-loop (per-child puts, above); per-child loop gaps g₂ from the puts; host CPU and GPU utilisation sampled | **the branch**: merged gap ≈ g₁/2 and g₂ ≈ g₁ → branch A, f_rt ≤ 0.5; merged gap ≈ g₁ and g₂ ≈ 2·g₁ → branch B, f_rt ≈ 1; in between f_rt = merged/g₁. **Resolving f_rt below 0.5** (which C1's p_eff = min(children, 1/f_rt) needs): a third document at once (three workers; still within `vision_slots` 3): the merged gap with three in-loop clients is g₁/3 only while the runtime has room, else it is f_rt·g₁; the knee between two and three clients is f_rt | no both-in-loop window of ≥ 60 s (schedule again); host CPU saturated in the window (report, re-run); a foreign client in the window (abort, discard); GPU memory above the watchdog line. **Scheduling:** under the deployed exclusive binary every child waits while a large run is in flight (`99569ec4` now, then `c804462f`, `a6b6a296`), so C0 runs only between large runs or after the queue |
-| C0' request shape | the code (`huggingface_retrieval_runtime.py:250-262`: one request per image) | count `/pooling` requests per index step against the step's put count (pages + region units) | the code's one-request-per-image reproduced on the wire (the lever in branch B is then the client's loop) | — |
-| C1 index pool, alone | controls: r1 serial 34,736 s; v3.2's R-A prediction 26,991 s (overlap only) | `69f1d25c` (or `a6b6a296`, Q6 of v3.2) under v3.2 + this design, alone | wall ≤ the branch's floor + 10 %, where the floor is c₀ + i₀ (cold, serial) + Σ_{n≥1} index_n / p_eff with p_eff = min(the in-flight index children observed from range 1 on, 1/f_rt) and f_rt from C0 (branch A: p_eff is the children; branch B: p_eff ≈ 1 and only the in-child ~35 % of each step is hidden); the report gives the observed `index_in_flight_max`, the runtime's merged request rate, and the wall against both floors; counts equal to r1's (29,712 / 697,807); `oom_kill 0`; `actual/est ≤ 1` for every warm index admission; no `ErrVisionRuntimeBusy`; steady-state composite peak reported as the number of index trees in flight × their tree size (the admission's decision, not a target) | `oom_kill > 0`, a refusal, counts differ, a sibling starved |
+| C0' request shape | the code (`huggingface_retrieval_runtime.py:250-262`: one request per image) | count `/pooling` requests per index step against the unit count m of the step's batch lines (`k/m units`) | the code's one-request-per-image reproduced on the wire (the lever in branch B is then the client's loop) | — |
+| C1 index pool, alone | controls: r1 serial 34,736 s; v3.2's R-A prediction 26,991 s (overlap only) | `69f1d25c` (or `a6b6a296`, Q6 of v3.2) under v3.2 + this design, alone | wall ≤ the branch's floor + 10 %, where the floor is c₀ + i₀ (cold, serial) + Σ_{n≥1} index_n / p_eff with p_eff = min(the in-flight index children observed from range 1 on, 1/f_rt) and f_rt from C0 (branch A: p_eff is the children; branch B: p_eff ≈ 1 and only the in-child ~35 % of each step is hidden); the report gives the observed `index_in_flight_max` (expected about 3 by K = 2's canonical pacing, section 3.2, not B − 1), the runtime's merged request rate, and the wall against both floors; counts equal to r1's (29,712 / 697,807); `oom_kill 0`; `actual/est ≤ 1` for every warm index admission; no `ErrVisionRuntimeBusy`; steady-state composite peak reported as the number of index trees in flight × their tree size (the admission's decision, not a target) | `oom_kill > 0`, a refusal, counts differ, a sibling starved |
 | C2 index pool beside load | control: v3.2's R-C | R-B's load at depth 4 with the large run | the same, with the runtime's merged request rate as the shared-resource number: ordinary documents' per-range time against M's control; **the ordinary documents' vision-lease waits (max, total) and zero `ErrVisionRuntimeBusy`** (r1 F9: the large run's children may hold every slot); the over-B excess: `over_budget_seconds`, `over_budget_max`, and the GPU memory maximum while it lasts (r1 F7) | as C1; an `ErrVisionRuntimeBusy` of an ordinary document is a fail of this cell and the evidence for Q9 |
 | C3 cleanup | — | `cleanup.sh`: 0 everywhere | — | leftovers |
 
@@ -432,12 +480,12 @@ the runner change deferred: the honest outcome, not a failure of the measurement
 | Unit | Job | Input | Output | Failure state | Size |
 |---|---|---|---|---|---|
 | I0 | this enumeration (section 1) and C0 (section 8), reviewed before any code | the code, the runtime log | sections 1, 2, 8 | a writer missed → added before I1; C0 in branch B → stop after I0 | this document; C0 one day of lab time, no code |
-| I1 | the dispatcher: d/f, the index pool, completion, the frontier fold, the origin with sibling cancel, the head canonical's grant (F1), `ahead == nil` untouched (F10) | `Runner.run`, `lookahead` (`next := d`) | the loop replaced; run-end line | the pins of section 7; a sibling that cannot be cancelled within `StopTimeout` → the drain-failure path (purge) | 3-4 days |
+| I1 | the dispatcher: d/f, the index pool, completion, the frontier fold, the origin with sibling cancel, the head canonical's grant handed to `take` and the non-preemptable adopt (F1), the grant wait's wake on the run's own completions (N2), `ahead == nil` untouched (F10) | `Runner.run`, `lookahead` (`next := d`, `take(d, grant)`); **precondition: v3.2 V4 merged (`1f748e0f5` on `lab/u2-admission`: `lookahead.go:83` without the large-source test; N3)** | the loop replaced; run-end line | the pins of section 7; a sibling that cannot be cancelled within `StopTimeout` → the drain-failure path (purge) | 3-4 days |
 | I2 | index grants in `ChildBudget` (`tryIndex` blocking variant for the dispatcher, non-preemptable), promotion release, `adopt` restated | `budget.go` | grants | the over-B excess named, counted and timed (F7) | 1 day |
 | I3 | **dropped** (r1 F3). In its place, small: the TOC write-order rule of 3.5 (`tocWriter` on the run, the local answer in the gateway's TOC route, the compensation exclusion) | `ProcessSidecar.Index`, `forkindex` TOC route and `Compensate` | the pins of 3.5 | a `tocWriter` lookup error → forward as today (the sequential last-writer-wins is then the completion order; logged) | half a day |
 | I4 | pins and mutants (section 7), the broken pins replaced | I1-I3 | green, every mutant killed | — | 2 days |
 | I5 | L26 text, the rebase prompt, the invariant verification entry | I1-I3 | docs | — | half a day |
-| I6 | review: sol on everything; **one astra pass on I1 + I2 only** with one question: "can the dispatcher, the sibling cancel with per-attempt compensation, the non-preemptable grants (index children and the head canonical), the grant promotion on frontier advance and the TOC local answer deadlock, leave the run's count idle, forward or delete a superseded TOC write, or dispatch after the origin under any completion, arrival or cancel order?" | I1-I5 | SHIP | two rounds max; round two records the remaining risk | 1-2 days |
+| I6 | review: sol on everything; **one astra pass on I1 + I2 only** with one question: "can the dispatcher, the sibling cancel with per-attempt compensation, the non-preemptable grants (index children, the head canonical handed to `take`, the adopted look-ahead), the grant wait's wake condition (grant available or f = d, re-checked on the run's own completions), the grant promotion on frontier advance and the TOC forward serialised through the upstream response deadlock, stall B runs with their frontiers complete, leave the run's count idle, forward or delete a superseded TOC write, or dispatch after the origin under any completion, arrival or cancel order?" | I1-I5 | SHIP | two rounds max; round two records the remaining risk | 1-2 days |
 | I7 | C1-C3 | deploy | verdict | per run (section 8) | C1 ~3-8 h of wall + analysis; C2 ~8 h |
 
 About two weeks of calendar after v3.2's V4 is merged (I1 edits the same `Runner.run` and `lookahead` that V4
@@ -529,3 +577,36 @@ decides whether I1 is worth building.
 | F12 lab values | FIXED | 0: verified live config `:76-82`; the brief table; Q8 |
 | Q4 citations | FIXED | Impact checked: the list of corrected lines |
 | pre-existing TOC double count in `out.ChunkCount` | RECORDED | 1.2: `runner.go:445-449`, a lab bug row, not this design's |
+
+## Review findings (round 2, sol on v2 `290f471d6`), disposition in v2.1
+
+| F | Verdict in v2.1 | Where |
+|---|---|---|
+| F1 preempted rerun uncounted; `take` decides under `a.mu` | FIXED | 3.1: `adopt` makes a kept grant non-preemptable; a call `take` starts or reruns itself takes only a grant the dispatcher handed to `take(d, grant)`; pin "taken call non-preemptable" with two mutants; I1; I6 question |
+| F2 ordering at admission, race at forward; ownership at compensation | FIXED | 3.5: forwards of one TOC id serialised under the run's `tocWriter` mutex through the upstream response; the entry set on the upstream's 2xx; `Compensate` reads `tocWriter` at delete time; pins "overlapping forwards" and "ownership at delete time" |
+| F4 put bracket does not span the loop | FIXED | 8: the loop bracketed by the per-batch progress lines (`task_executor.py:1581-1584`), verified at C0 setup to reach the lab with timestamps, else C0 blocked; C0' against the batch lines' unit count |
+| N1 pin fixture admits the grant | FIXED | 7: the second holder named (a look-ahead on the last grant); a "free grant → starts at once" cell |
+| N2 grant wait never woken by the run's own completion | FIXED | 3.1: wait = grant available or f = d, re-evaluated on the run's own completions; pin with B = runs and a mutant; I1; I6 question |
+| N3 `lookahead.go:83` large-source test | FIXED | 3.1 and I1: V4's removal (`1f748e0f5`, `lab/u2-admission`, unmerged) is a precondition; pin with a source above `largeSource` |
+| K = 2 pacing | FIXED | 3.2 and C1: about three index children by pacing; `index_in_flight_max` expected 3 |
+| F9 ticket | NAMED | 3.4: TTL + renewal while waiting, coexistence with the intent key, scoped to `VisionRuntimeLease`; Q9 |
+| `task_handler.py` cite | FIXED | 0: `:1389-1394` |
+
+## Binding on the C0 setup and the code review (operator 2026-11-12: round cap reached, "fold, no third round")
+
+C0 setup (before I1 is decided):
+1. The `/pooling` loop is bracketed per child by the batch progress lines (`task_executor.py:1581-1584`) with
+   timestamps readable by the harness; verified before the first C0 document; if absent, C0 is blocked (F4).
+2. C0 is normal lab ingestion (clients ≤ `vision_slots` 3), same-session solo control of the same documents, merged
+   gap only while all clients are in-loop, host CPU sampled, abort and discard on a foreign runtime client (F4, F5).
+3. C0' compares the `/pooling` count with the batch lines' unit count.
+
+Code review of I1-I3 (sol; one astra pass on I1 + I2 with the question of I6), each with its pin:
+4. No GPU child of a run is uncounted and no taken call is preemptable: `adopt` converts the kept grant; `take`
+   starts or reruns only with the dispatcher's grant (F1, N1's fixtures).
+5. The grant wait is "grant available or f = d", re-evaluated on the run's own completions (N2).
+6. I1 is built on V4's tree: `lookahead.go:83` carries no `doc.Size > largeSource` test; the large-source pin (N3).
+7. TOC forwards of one id are serialised under `tocWriter` through the upstream response; ownership is read at
+   delete time in `Compensate` (F2).
+8. The over-B excess and the ordinary documents' lease waits are reported by the measurement (F7, F9); the budget
+   formula and C1 expectation carry the K = 2 pacing.
