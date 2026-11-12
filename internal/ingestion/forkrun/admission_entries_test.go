@@ -2,6 +2,7 @@ package forkrun
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -128,8 +129,8 @@ func coldHold(t *testing.T, a *ChildAdmission) func() {
 	return grant.Release
 }
 
-// admittingPipe is the pipe sidecar whose calls take the admission as the
-// real entries do (the same kinds, sizes and modes) and enter the given peak
+// admittingPipe is the pipe sidecar whose calls take the admission through
+// the entries' own take builders (the same kinds, sizes and modes) and enter the given peak
 // as each child's completed observation, so a run's schedule under the
 // admission is pinned without a real child.
 type admittingPipe struct {
@@ -159,7 +160,7 @@ func (s *admittingPipe) admit(ctx context.Context, take childTake) (*ChildGrant,
 
 func (s *admittingPipe) complete(grant *ChildGrant, killed bool) error {
 	if killed {
-		s.a.reaped(grant.res, childObservation{Peak: s.peak, Used: s.peak, Tree: s.peak, OOMKilled: true})
+		s.a.reaped(grant.res, childObservation{Peak: s.peak, Used: s.peak, Tree: s.peak, OOMKilled: true, CgroupOOM: true})
 	} else {
 		s.a.reaped(grant.res, childObservation{Exited: true, ExitCode: 0, Peak: s.peak, Rusage: s.peak})
 	}
@@ -167,8 +168,7 @@ func (s *admittingPipe) complete(grant *ChildGrant, killed bool) error {
 }
 
 func (s *admittingPipe) Plan(ctx context.Context, request visioncanonical.PlanRequest) (*visioncanonical.PlanResult, error) {
-	n := int64(len(request.Source.BytesB64))
-	grant, err := s.admit(ctx, childTake{Kind: "plan", DocID: request.Scope.DocID, N: n, ParentBytes: n})
+	grant, err := s.admit(ctx, planTake(request))
 	if err != nil {
 		return nil, err
 	}
@@ -185,8 +185,7 @@ func (s *admittingPipe) Canonical(ctx context.Context, request []byte, expected 
 	if call.n <= 0 {
 		return nil, errNoCanonicalSize
 	}
-	grant, err := s.admit(ctx, childTake{Kind: "canonical", DocID: expected.Scope.DocID, N: call.n,
-		ParentBytes: canonicalParentBytes(int64(len(request))), TmpBytes: canonicalTmpBytes(call.n), Workdir: workdir})
+	grant, err := s.admit(ctx, canonicalTake(expected.Scope.DocID, call.n, int64(len(request)), workdir))
 	if err != nil {
 		return nil, err
 	}
@@ -203,11 +202,7 @@ func (s *admittingPipe) Canonical(ctx context.Context, request []byte, expected 
 }
 
 func (s *admittingPipe) Index(ctx context.Context, request visioncanonical.IndexRequest, attempt IndexAttempt) (*visioncanonical.IndexResult, error) {
-	var b64 int64
-	if request.Source != nil {
-		b64 = int64(len(request.Source.BytesB64))
-	}
-	grant, err := s.admit(ctx, childTake{Kind: "index", DocID: attempt.DocID, N: b64 + maxResult, ParentBytes: b64 + int64(len(request.Task))})
+	grant, err := s.admit(ctx, indexTake(attempt.DocID, request))
 	if err != nil {
 		return nil, err
 	}
@@ -413,7 +408,8 @@ func TestCanonicalHoldsTheAdmissionAroundTheChild(t *testing.T) {
 	sidecar := entrySidecar(a, newMemLocks(), command, "http://qdrant.invalid")
 	fake := &fakeSidecar{plan: twoRanges(), canonical: recordedDocling(t), admission: a}
 	runner := testRunner(fake, gateStoreFixture(), &fakePurger{})
-	runner.Sidecar = processCanonical{fakeSidecar: fake, process: sidecar}
+	sizes := &requestSizes{}
+	runner.Sidecar = sizingCanonical{processCanonical: processCanonical{fakeSidecar: fake, process: sidecar}, sizes: sizes}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	done := runAsync(runner, ctx)
@@ -431,19 +427,54 @@ func TestCanonicalHoldsTheAdmissionAroundTheChild(t *testing.T) {
 		t.Fatalf("in flight %d after the run; want 0", inflight)
 	}
 	source, _ := gateStoreFixture().SourceBytes(ctx, testInput().Doc)
-	n := newSourceHolder(testInput().Doc, nil, source).bytes
+	n := int64(len(base64.StdEncoding.EncodeToString(source)))
 	var canonical []map[string]any
 	for _, line := range logLines(logs, admissionAdmitLine) {
 		if fields := line.ContextMap(); fields["kind"] == "canonical" {
 			canonical = append(canonical, fields)
 		}
 	}
-	if len(canonical) != 1 || canonical[0]["n"] != n || canonical[0]["tmp"] != canonicalTmpBytes(n) || canonical[0]["mode"] != "wait" {
-		t.Fatalf("canonical admit lines %v; want one at n %d with the Docling copy, a wait take", canonical, n)
+	// The literal multiples: parent 3.75 x the request the wrapper saw, tmp
+	// 0.75 x the base64 source (the integer quarters).
+	request := sizes.last()
+	if len(canonical) != 1 || canonical[0]["n"] != n || canonical[0]["tmp"] != n*3/4 || canonical[0]["mode"] != "wait" || request == 0 {
+		t.Fatalf("canonical admit lines %v (request %d); want one at n %d with the Docling copy, a wait take", canonical, request, n)
 	}
-	if parent := canonical[0]["parent"].(int64); parent < canonicalParentBytes(n) || parent > canonicalParentBytes(n+4096) {
-		t.Fatalf("canonical parent %d; want 3.75 x the request (%d plus the task)", parent, canonicalParentBytes(n))
+	if parent := canonical[0]["parent"].(int64); parent != request*15/4 {
+		t.Fatalf("canonical parent %d; want 3.75 x the request of %d bytes = %d", parent, request, request*15/4)
 	}
+}
+
+// requestSizes records the request lengths a wrapper saw.
+type requestSizes struct {
+	mu    sync.Mutex
+	sizes []int64
+}
+
+func (r *requestSizes) add(n int) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.sizes = append(r.sizes, int64(n))
+}
+
+func (r *requestSizes) last() int64 {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if len(r.sizes) == 0 {
+		return 0
+	}
+	return r.sizes[len(r.sizes)-1]
+}
+
+// sizingCanonical is processCanonical recording the request length.
+type sizingCanonical struct {
+	processCanonical
+	sizes *requestSizes
+}
+
+func (s sizingCanonical) Canonical(ctx context.Context, request []byte, expected visioncanonical.Expected, workdir string) (*visioncanonical.Result, error) {
+	s.sizes.add(len(request))
+	return s.processCanonical.Canonical(ctx, request, expected, workdir)
 }
 
 // each entry holds the admission while its child runs: VisualGraph.
@@ -593,7 +624,7 @@ func TestALargeRunsChildrenAreAdmittedPerChild(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			a.live, a.ownTasks, a.gc = func() int64 { return 512 << 20 }, func() int64 { return 1 }, func() {}
+			a.live, a.foreign, a.gc = func() int64 { return 512 << 20 }, func() int64 { return 0 }, func() {}
 			reg := newMemLocks()
 			sidecar, runner := admittingRunner(t, a, 4, reg)
 			pipe := sidecar.pipeSidecar
@@ -1265,4 +1296,157 @@ func TestAQueuedPlanReleasesItsPayloadAndRestoresBeforeTheSpawn(t *testing.T) {
 	if err := awaitRun(t, done); err == nil {
 		t.Fatal("the stopped run succeeded")
 	}
+}
+
+// sol F4 (pre-purge n): the pre-purge index check presents the n the Index
+// entry presents for the document: for a text document the chunk cap alone,
+// so evidence at exactly that n (a completed observation that no longer
+// fits) refuses before the purge; a text index's kill is never such
+// evidence (TestAdmissionKillIsARefusalOnlyWhenTheChildWasTheCgroup).
+func TestPrePurgeR4ChecksTheTextIndexAtTheEntrysSize(t *testing.T) {
+	ta := newTestAdmission(t, 10*gib, 1*gib)
+	ta.record.observe("index", maxResult, 8*gib, 0)
+	ta.live.Store(3 * gib) // 8 + 3 > 10: the completed observation no longer fits
+	reg := newMemLocks()
+	sidecar, runner := admittingRunner(t, ta.ChildAdmission, 2, reg)
+	store := pipeStore()
+	store.prior = []*entity.Task{{ID: "prior"}}
+	purger := &fakePurger{}
+	runner.Store, runner.Purger = store, purger
+	_, err := runner.Run(context.Background(), testInput(), nil)
+	if !errors.Is(err, ErrChildTooLarge) || purger.calls != 0 || len(sidecar.takes) != 1 {
+		t.Fatalf("err %v, purges %d, takes %d; want refused at the text index's n before the purge", err, purger.calls, len(sidecar.takes))
+	}
+}
+
+// astra F5b: a look-ahead call built while the run's source is released
+// misses (no headroom) instead of reading the source back before its
+// tryOnce; the head reads it back.
+func TestALookaheadMissesInsteadOfReadingAReleasedSourceBack(t *testing.T) {
+	reg := newMemLocks()
+	store := gateBackfillStore{Store: pipeStore(), reg: reg}
+	in := testInput()
+	source, _ := pipeStore().SourceBytes(context.Background(), in.Doc)
+	holder := newSourceHolder(in.Doc, store, source)
+	holder.release()
+	fake := &fakeSidecar{plan: twoRanges(), canonical: recordedDocling(t)}
+	runner := testRunner(fake, pipeStore(), &fakePurger{})
+	scope := visioncanonical.Scope{TenantID: in.Tenant.ID, KBID: in.KB.ID, DocID: in.Doc.ID, Generation: "log-1"}
+	_, _, err := runner.canonicalRange(withTryOnce(context.Background()), in, scope, holder, "0123456789abcdef0123456789abcdef", twoRanges().Ranges[0], map[string]any{}, map[string]any{})
+	if !errors.Is(err, errNoHeadroom) || len(reg.snapshot()) != 0 {
+		t.Fatalf("look-ahead: %v, store events %v; want a miss with no read back", err, reg.snapshot())
+	}
+	_, _, err = runner.canonicalRange(context.Background(), in, scope, holder, "0123456789abcdef0123456789abcdef", twoRanges().Ranges[0], map[string]any{}, map[string]any{})
+	if err != nil || !reflect.DeepEqual(reg.snapshot(), []string{"source"}) {
+		t.Fatalf("head: %v, store events %v; want the source read back once", err, reg.snapshot())
+	}
+}
+
+// release step through the real Canonical entry: a run's head canonical
+// queued as the youngest waiter releases its payload (the holder and the
+// request bytes) and rebuilds the request at its admission, before its
+// child spawns.
+func TestAQueuedCanonicalReleasesItsPayloadAndRestoresBeforeTheSpawn(t *testing.T) {
+	logs := observeLogs(t, zap.NewAtomicLevelAt(zap.InfoLevel))
+	ta := newTestAdmission(t, 10*gib, 1*gib)
+	ta.warm("canonical", 100, 4*gib)
+	ta.warm("index", 100, 1*gib)
+	holder := admitAsync(ta.ChildAdmission, context.Background(), warmTake("canonical", "holder", 100))
+	if !returned(holder.done) || holder.err != nil {
+		t.Fatal(holder.err)
+	}
+	ta.signal.set(func(r *MemReading) { r.Used = 9 * gib })
+	head := admitAsync(ta.ChildAdmission, context.Background(), warmTake("canonical", "head", 100))
+	awaitLogs(t, logs, admissionWaitLine, 1)
+	reg := newMemLocks()
+	command, seen := blockingChild(t)
+	store := gateStoreFixture()
+	fake := &fakeSidecar{plan: twoRanges(), canonical: recordedDocling(t), admission: ta.ChildAdmission}
+	runner := testRunner(fake, store, &fakePurger{})
+	runner.Store = gateBackfillStore{Store: store, reg: reg}
+	runner.Sidecar = processCanonical{fakeSidecar: fake, process: entrySidecar(ta.ChildAdmission, reg, command, "http://qdrant.invalid")}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := runAsync(runner, ctx)
+	awaitLogs(t, logs, admissionWaitLine, 2)
+	holder.grant.Release()
+	awaitLogs(t, logs, admissionReleasedLine, 1)
+	if !returned(head.done) || head.err != nil || !head.grant.res.cold {
+		t.Fatalf("head: %v; want admitted cold after the release step", head.err)
+	}
+	if fields := logLines(logs, admissionReleasedLine)[0].ContextMap(); fields["kind"] != "canonical" {
+		t.Fatalf("released line %v; want the canonical take's payload", fields)
+	}
+	if _, err := os.Stat(seen); err == nil || !reflect.DeepEqual(reg.snapshot(), []string{"source"}) {
+		t.Fatalf("child started %v, store events %v; want no child and one read while queued", err == nil, reg.snapshot())
+	}
+	head.grant.Release()
+	if !started(seen) {
+		t.Fatal("the canonical child never started")
+	}
+	if events := reg.snapshot(); !reflect.DeepEqual(events, []string{"source", "source"}) {
+		t.Fatalf("store events %v; want the source read back before the spawn", events)
+	}
+	cancel()
+	if err := awaitRun(t, done); err == nil {
+		t.Fatal("the stopped run succeeded")
+	}
+}
+
+// release step through the real Index entry: a vision index queued as the
+// youngest waiter releases its payload (the holder and the request's
+// source) and refills it at its admission, before its child spawns (the
+// boundary refuses a vision request without its source, so the child
+// reaching the gateway proves the refill).
+func TestAQueuedIndexReleasesItsPayloadAndRestoresBeforeTheSpawn(t *testing.T) {
+	logs := observeLogs(t, zap.NewAtomicLevelAt(zap.InfoLevel))
+	executable, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ta := newTestAdmission(t, 10*gib, 1*gib)
+	reg := newMemLocks()
+	store := gateBackfillStore{Store: gateStoreFixture(), reg: reg}
+	source, _ := gateStoreFixture().SourceBytes(context.Background(), testInput().Doc)
+	holder := newSourceHolder(testInput().Doc, store, source)
+	request, attempt := visionIndexInputs("t1")
+	src, _ := holder.src(context.Background())
+	request.Source = &src
+	n, _ := indexSize(holder.bytes, 0, 0)
+	ta.warm("index", n, 1*gib)
+	ta.warm("canonical", 100, 4*gib)
+	holding := admitAsync(ta.ChildAdmission, context.Background(), warmTake("canonical", "holder", 100))
+	if !returned(holding.done) || holding.err != nil {
+		t.Fatal(holding.err)
+	}
+	ta.signal.set(func(r *MemReading) { r.Used = 9 * gib })
+	head := admitAsync(ta.ChildAdmission, context.Background(), warmTake("canonical", "head", 100))
+	awaitLogs(t, logs, admissionWaitLine, 1)
+	server, q := idleQdrant(t)
+	index := leaseSidecar(t, reg, server.URL, executable, time.Second)
+	index.Admission = ta.ChildAdmission
+	indexCtx, stopIndex := context.WithCancel(withAdmissionCall(context.Background(), admissionCall{holder: holder}))
+	defer stopIndex()
+	indexDone := make(chan error, 1)
+	go func() { _, err := index.Index(indexCtx, request, attempt); indexDone <- err }()
+	awaitLogs(t, logs, admissionWaitLine, 2)
+	holding.grant.Release()
+	awaitLogs(t, logs, admissionReleasedLine, 1)
+	if !returned(head.done) || head.err != nil || !head.grant.res.cold {
+		t.Fatalf("head: %v; want admitted cold after the release step", head.err)
+	}
+	if len(reg.snapshot()) != 0 || request.Source.BytesB64 != "" {
+		t.Fatalf("store events %v, request source %d bytes while queued; want the payload released", reg.snapshot(), len(request.Source.BytesB64))
+	}
+	head.grant.Release()
+	select {
+	case <-q.upserted:
+	case <-time.After(20 * time.Second):
+		t.Fatal("the index child never reached the gateway")
+	}
+	if events := reg.snapshot(); indexOf(events, "source") != 0 {
+		t.Fatalf("store events %v; want the source read back before the spawn", events)
+	}
+	stopIndex()
+	<-indexDone
 }

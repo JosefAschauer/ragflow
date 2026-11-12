@@ -97,7 +97,7 @@ func TestCgroupSignalFailsClosedNamingThePath(t *testing.T) {
 		"events without kills": {"1024\n", labStat, "1\n", tmp, "memory.events: no oom_kill line"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			events := "oom_kill 0\n"
+			events := "oom 0\noom_kill 0\n"
 			switch name {
 			case "events missing":
 				events = ""

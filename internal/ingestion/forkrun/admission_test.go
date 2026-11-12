@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"reflect"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -12,6 +13,8 @@ import (
 
 	"go.uber.org/zap"
 	"go.uber.org/zap/zaptest/observer"
+
+	"ragflow/internal/visioncanonical"
 )
 
 // Pins of the child admission alone (p5_u2_fewer_workers_design.md v3.2,
@@ -40,7 +43,7 @@ func permissiveAdmission() *ChildAdmission {
 		panic(err)
 	}
 	a.live = func() int64 { return 1 << 20 }
-	a.ownTasks = func() int64 { return 1 }
+	a.foreign = func() int64 { return 0 }
 	a.gc = func() {}
 	return a
 }
@@ -89,8 +92,10 @@ type testAdmission struct {
 	signal *fakeSignal
 	live   atomic.Int64
 	gcs    atomic.Int32
-	// gcDrop is subtracted from U by the next GC step.
-	gcDrop atomic.Int64
+	// gcDrop is subtracted from U by the next GC step; foreignCount is what
+	// the foreign-process count returns.
+	gcDrop       atomic.Int64
+	foreignCount atomic.Int64
 }
 
 func newTestAdmission(t *testing.T, limit, used int64) *testAdmission {
@@ -102,7 +107,7 @@ func newTestAdmission(t *testing.T, limit, used int64) *testAdmission {
 	}
 	ta := &testAdmission{ChildAdmission: a, signal: signal}
 	a.live = ta.live.Load
-	a.ownTasks = func() int64 { return 1 }
+	a.foreign = ta.foreignCount.Load
 	a.gc = func() {
 		ta.gcs.Add(1)
 		if drop := ta.gcDrop.Swap(0); drop != 0 {
@@ -147,7 +152,9 @@ func admitAsync(a *ChildAdmission, ctx context.Context, take childTake) *admitTa
 	return t
 }
 
-func warmTake(kind, doc string, n int64) childTake { return childTake{Kind: kind, DocID: doc, N: n} }
+func warmTake(kind, doc string, n int64) childTake {
+	return childTake{Kind: kind, DocID: doc, N: n, Durable: true}
+}
 
 // payloadOf is a Payload whose Release drops its bytes from the signal's U
 // and whose Restore adds them back, both recorded in order.
@@ -624,13 +631,14 @@ func TestAdmissionRunEndWakesAQueuedTake(t *testing.T) {
 // within one tick with nothing in flight.
 func TestAdmissionClockAdmitsAfterAForeignDrop(t *testing.T) {
 	ta := newTestAdmission(t, 10*gib, 8*gib)
-	ta.signal.set(func(r *MemReading) { r.Tasks = 2 }) // a foreign process is resident
+	ta.foreignCount.Store(1) // a foreign process is resident
 	ta.warm("canonical", 100, 3*gib)
 	w := admitAsync(ta.ChildAdmission, context.Background(), warmTake("canonical", "w", 100))
 	if !stillWaiting(w.done) {
 		t.Fatal("8 + 3 > 10 fit")
 	}
-	ta.signal.set(func(r *MemReading) { r.Used = 2 * gib; r.Tasks = 1 })
+	ta.foreignCount.Store(0)
+	ta.signal.set(func(r *MemReading) { r.Used = 2 * gib })
 	if !returned(w.done) || w.err != nil {
 		t.Fatalf("w: %v; want admitted by the clock", w.err)
 	}
@@ -833,17 +841,18 @@ func TestAdmissionNoProgressWaitsOnlyWhileAForeignTaskIsResident(t *testing.T) {
 	t.Run("foreign: waits, drop admits", func(t *testing.T) {
 		logs := observeLogs(t, zap.NewAtomicLevelAt(zap.WarnLevel))
 		ta := newTestAdmission(t, 10*gib, 9*gib)
-		ta.signal.set(func(r *MemReading) { r.Tasks = 3 })
+		ta.foreignCount.Store(2)
 		ta.warm("canonical", 100, 4*gib)
 		head := admitAsync(ta.ChildAdmission, context.Background(), warmTake("canonical", "head", 100))
 		awaitLogs(t, logs, admissionNoProgressLine, 2)
 		if !stillWaiting(head.done) {
 			t.Fatal("the head ran with a foreign process resident")
 		}
-		if fields := logLines(logs, admissionNoProgressLine)[0].ContextMap(); fields["foreign_tasks"] != int64(2) || fields["doc_id"] != "head" {
+		if fields := logLines(logs, admissionNoProgressLine)[0].ContextMap(); fields["foreign_processes"] != int64(2) || fields["doc_id"] != "head" {
 			t.Fatalf("no-progress line fields %v", fields)
 		}
-		ta.signal.set(func(r *MemReading) { r.Used = 2 * gib; r.Tasks = 1 })
+		ta.foreignCount.Store(0)
+		ta.signal.set(func(r *MemReading) { r.Used = 2 * gib })
 		if !returned(head.done) || head.err != nil {
 			t.Fatalf("head: %v; want admitted after the foreign drop", head.err)
 		}
@@ -860,7 +869,7 @@ func TestAdmissionNoProgressWaitsOnlyWhileAForeignTaskIsResident(t *testing.T) {
 	t.Run("foreign: stop ends the wait", func(t *testing.T) {
 		logs := observeLogs(t, zap.NewAtomicLevelAt(zap.WarnLevel))
 		ta := newTestAdmission(t, 10*gib, 9*gib)
-		ta.signal.set(func(r *MemReading) { r.Tasks = 2 })
+		ta.foreignCount.Store(1)
 		ta.warm("canonical", 100, 4*gib)
 		ctx, cancel := context.WithCancel(context.Background())
 		head := admitAsync(ta.ChildAdmission, ctx, warmTake("canonical", "head", 100))
@@ -992,8 +1001,8 @@ func TestAdmissionR4UsesTheReservationsTerms(t *testing.T) {
 // or with a foreign task, or a warm child killed, is cold again and never
 // refused.
 func TestAdmissionKillIsARefusalOnlyWhenTheChildWasTheCgroup(t *testing.T) {
-	killed := func(ta *testAdmission, g *ChildGrant, foreign bool) {
-		ta.reaped(g.res, childObservation{Pid: 1, Peak: 9 * gib, Rusage: 9 * gib, Used: 9 * gib, Tree: 8 * gib, OOMKilled: true, Foreign: foreign})
+	killed := func(ta *testAdmission, g *ChildGrant, foreign, cgroup bool) {
+		ta.reaped(g.res, childObservation{Pid: 1, Peak: 9 * gib, Rusage: 9 * gib, Used: 9 * gib, Tree: 8 * gib, OOMKilled: true, CgroupOOM: cgroup, Foreign: foreign})
 	}
 	t.Run("alone: refusal at n only", func(t *testing.T) {
 		ta := newTestAdmission(t, 10*gib, 1*gib)
@@ -1001,7 +1010,7 @@ func TestAdmissionKillIsARefusalOnlyWhenTheChildWasTheCgroup(t *testing.T) {
 		if !returned(cold.done) || cold.err != nil {
 			t.Fatal(cold.err)
 		}
-		killed(ta, cold.grant, false)
+		killed(ta, cold.grant, false, true)
 		if err := cold.grant.Refusal(); !errors.Is(err, ErrChildTooLarge) {
 			t.Fatalf("refusal %v; want ErrChildTooLarge", err)
 		}
@@ -1019,14 +1028,20 @@ func TestAdmissionKillIsARefusalOnlyWhenTheChildWasTheCgroup(t *testing.T) {
 		other.grant.Release()
 	})
 	for name, c := range map[string]struct {
-		warm, foreign, queued bool
-	}{"warm child": {warm: true}, "foreign task resident": {foreign: true}, "queued payload": {queued: true}} {
+		warm, foreign, queued, global, text bool
+	}{"warm child": {warm: true}, "foreign process resident": {foreign: true}, "queued payload": {queued: true},
+		"global OOM (oom_kill without the cgroup's oom)": {global: true}, "text index (n identifies no document)": {text: true}} {
 		t.Run(name+": cold again, no refusal", func(t *testing.T) {
 			ta := newTestAdmission(t, 10*gib, 1*gib)
 			if c.warm {
 				ta.warm("index", 300, 2*gib)
 			}
-			child := admitAsync(ta.ChildAdmission, context.Background(), warmTake("index", "d", 300))
+			take := warmTake("index", "d", 300)
+			if c.text {
+				take = indexTake("d", visioncanonical.IndexRequest{Task: []byte("{}")})
+				take.N = 300
+			}
+			child := admitAsync(ta.ChildAdmission, context.Background(), take)
 			if !returned(child.done) || child.err != nil {
 				t.Fatal(child.err)
 			}
@@ -1040,7 +1055,7 @@ func TestAdmissionKillIsARefusalOnlyWhenTheChildWasTheCgroup(t *testing.T) {
 					t.Fatal("a warm take ran beside the cold child")
 				}
 			}
-			killed(ta, child.grant, c.foreign)
+			killed(ta, child.grant, c.foreign, !c.global)
 			if err := child.grant.Refusal(); err != nil {
 				t.Fatalf("refusal %v; want none", err)
 			}
@@ -1104,7 +1119,7 @@ func TestAdmissionWaitsOnHostPressure(t *testing.T) {
 	if !stillWaiting(w.done) {
 		t.Fatal("a 3 GiB take ran with 2 GiB of host memory available")
 	}
-	if fields := logLines(logs, admissionNoProgressLine)[0].ContextMap(); fields["host_pressure"] != true || fields["host_avail"] != int64(2*gib) || fields["foreign_tasks"] != int64(0) {
+	if fields := logLines(logs, admissionNoProgressLine)[0].ContextMap(); fields["host_pressure"] != true || fields["host_avail"] != int64(2*gib) || fields["foreign_processes"] != int64(0) {
 		t.Fatalf("no-progress line fields %v; want host pressure with host_avail 2 GiB", fields)
 	}
 	ta.signal.set(func(r *MemReading) { r.HostAvail = 5 * gib })
@@ -1156,7 +1171,7 @@ func TestAdmissionKeepsTheWaiterQueuedWhenMemAvailableIsUnreadable(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	a.live, a.ownTasks, a.gc = func() int64 { return 0 }, func() int64 { return 1 }, func() {}
+	a.live, a.foreign, a.gc = func() int64 { return 0 }, func() int64 { return 0 }, func() {}
 	t.Cleanup(func() {
 		a.mu.Lock()
 		defer a.mu.Unlock()
@@ -1204,4 +1219,280 @@ func TestAdmissionR4IgnoresTheHost(t *testing.T) {
 	if lines := logLines(logs, admissionColdFitLine); len(lines) != 0 {
 		t.Fatalf("the host entered R4: %v", lines[0].ContextMap())
 	}
+}
+
+// Round-1 review pins (review_u2_admission_code_r1_{astra,sol}.md), each
+// forcing its interleaving with a hook.
+
+// astra F1 / sol F1: a take whose context ends while another goroutine's
+// decide admits it (the waiter is blocked before it takes mu back) leaves
+// the reservation it was given, so nothing stays in flight without a child.
+func TestAdmissionACancelledTakeAdmittedBeforeRelockLeavesInFlight(t *testing.T) {
+	ta := newTestAdmission(t, 10*gib, 1*gib)
+	ta.warm("canonical", 100, 1*gib)
+	holder := admitAsync(ta.ChildAdmission, context.Background(), warmTake("canonical", "holder", 100))
+	if !returned(holder.done) || holder.err != nil {
+		t.Fatal(holder.err)
+	}
+	inHook, release := make(chan struct{}), make(chan struct{})
+	ta.hookBeforeRelock = func() {
+		close(inHook)
+		<-release
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cold := admitAsync(ta.ChildAdmission, ctx, warmTake("index", "cold", 1))
+	if !stillWaiting(cold.done) {
+		t.Fatal("the cold take ran beside the holder")
+	}
+	cancel()
+	<-inHook
+	// With the waiter parked before mu, the holder's release admits the
+	// pending cold take.
+	holder.grant.Release()
+	if inflight, _, pending := ta.state(); inflight != 1 || pending != 0 {
+		t.Fatalf("in flight %d, pending %d while the waiter is parked; want its reservation admitted", inflight, pending)
+	}
+	close(release)
+	if !returned(cold.done) || !errors.Is(cold.err, context.Canceled) {
+		t.Fatalf("cold: %v; want the context error", cold.err)
+	}
+	if inflight, waiting, pending := ta.state(); inflight != 0 || waiting != 0 || pending != 0 {
+		t.Fatalf("in flight %d, waiting %d, pending %d after the cancelled take returned; want nothing (a leaked reservation)", inflight, waiting, pending)
+	}
+	ta.hookBeforeRelock = nil
+	next := admitAsync(ta.ChildAdmission, context.Background(), warmTake("canonical", "next", 100))
+	if !returned(next.done) || next.err != nil {
+		t.Fatalf("next: %v; want admitted (nothing wedged)", next.err)
+	}
+	next.grant.Release()
+}
+
+// astra F2 / sol F5: a payload's Release runs under the admission's lock, so
+// no decide can admit and restore the waiter while its Release is still
+// running: the restore always follows the release's return.
+func TestAdmissionReleasesAPayloadUnderTheLock(t *testing.T) {
+	logs := observeLogs(t, zap.NewAtomicLevelAt(zap.InfoLevel))
+	ta := newTestAdmission(t, 10*gib, 1*gib)
+	ta.warm("canonical", 100, 4*gib)
+	ta.warm("canonical", 50, 2*gib)
+	holder := admitAsync(ta.ChildAdmission, context.Background(), warmTake("canonical", "holder", 100))
+	if !returned(holder.done) || holder.err != nil {
+		t.Fatal(holder.err)
+	}
+	ta.signal.set(func(r *MemReading) { r.Used = 9 * gib })
+	var (
+		mu     sync.Mutex
+		events []string
+	)
+	record := func(e string) {
+		mu.Lock()
+		defer mu.Unlock()
+		events = append(events, e)
+	}
+	inRelease, goOn := make(chan struct{}), make(chan struct{})
+	head := admitAsync(ta.ChildAdmission, context.Background(), warmTake("canonical", "head", 100))
+	awaitLogs(t, logs, admissionWaitLine, 1)
+	youngest := admitAsync(ta.ChildAdmission, context.Background(), childTake{Kind: "canonical", DocID: "youngest", N: 50, Durable: true,
+		Payload: &Payload{Bytes: 3 * gib,
+			Release: func() { record("release"); close(inRelease); <-goOn; record("release done") },
+			Restore: func(context.Context) error { record("restore"); return nil }}})
+	awaitLogs(t, logs, admissionWaitLine, 2)
+	holder.grant.Release()
+	<-inRelease
+	// Memory is free now and a run ends: its decide would admit both takes,
+	// but the lock is held by the release.
+	ta.signal.set(func(r *MemReading) { r.Used = 1 * gib })
+	go ta.RunEnded()
+	time.Sleep(2 * settle)
+	mu.Lock()
+	got := append([]string{}, events...)
+	mu.Unlock()
+	if !reflect.DeepEqual(got, []string{"release"}) {
+		t.Fatalf("events %v during the release; want nothing admitted or restored meanwhile", got)
+	}
+	close(goOn)
+	if !returned(head.done) || head.err != nil || !returned(youngest.done) || youngest.err != nil {
+		t.Fatalf("head %v, youngest %v; want both admitted after the release", head.err, youngest.err)
+	}
+	mu.Lock()
+	got = append([]string{}, events...)
+	mu.Unlock()
+	if !reflect.DeepEqual(got, []string{"release", "release done", "restore"}) {
+		t.Fatalf("events %v; want the restore after the release returned", got)
+	}
+	head.grant.Release()
+	youngest.grant.Release()
+}
+
+// astra F3: a fit credits an in-flight tree sampled before the signal was
+// read, never one sampled after it (bytes the reading does not contain).
+func TestAdmissionCreditsNoTreeNewerThanTheReading(t *testing.T) {
+	ta := newTestAdmission(t, 1000, 400)
+	ta.warm("canonical", 100, 600)
+	ta.warm("canonical", 50, 400)
+	a := admitAsync(ta.ChildAdmission, context.Background(), warmTake("canonical", "a", 100))
+	if !returned(a.done) || a.err != nil {
+		t.Fatal(a.err)
+	}
+	b := admitAsync(ta.ChildAdmission, context.Background(), warmTake("canonical", "b", 50))
+	if !stillWaiting(b.done) {
+		t.Fatal("600 + 400 > 600 of headroom fit")
+	}
+	// a's tree lands (400) in the same instant the signal is read, with U
+	// still reading 400: the credit must not use that tree. The clock is
+	// stopped so only the run's end decides.
+	ta.mu.Lock()
+	stopped := ta.clockStop
+	ta.clockStop = nil
+	ta.mu.Unlock()
+	close(stopped)
+	sup := a.grant.res.supervisor
+	ta.signal.mu.Lock()
+	ta.signal.onRead = func() {
+		sup.mu.Lock()
+		sup.tree = 400
+		sup.mu.Unlock()
+	}
+	ta.signal.mu.Unlock()
+	ta.RunEnded()
+	if !stillWaiting(b.done) {
+		t.Fatal("b was admitted on a tree newer than the reading (600 - 400 + 400 <= 600 against a stale U)")
+	}
+	ta.signal.mu.Lock()
+	ta.signal.onRead = nil
+	ta.signal.mu.Unlock()
+	a.grant.Release()
+	if !returned(b.done) || b.err != nil {
+		t.Fatal(b.err)
+	}
+	b.grant.Release()
+}
+
+// astra F5a: a later waiter the idle progress rule admits is woken at once,
+// not on the next clock tick.
+func TestAdmissionIdleAdmissionWakesAtOnce(t *testing.T) {
+	logs := observeLogs(t, zap.NewAtomicLevelAt(zap.InfoLevel))
+	signal := &fakeSignal{reading: MemReading{Limit: 10 * gib, Used: 1 * gib, TmpAvail: 1 << 40, Tasks: 1, HostAvail: 1 << 50}}
+	a, err := NewChildAdmission(signal, 10*time.Millisecond, time.Hour) // no tick within the pin
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.live, a.foreign, a.gc = func() int64 { return 0 }, func() int64 { return 0 }, func() {}
+	t.Cleanup(func() {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		if a.clockStop != nil {
+			close(a.clockStop)
+			a.clockStop = nil
+		}
+	})
+	a.record.observe("canonical", 100, 5*gib, 0)
+	a.record.observe("canonical", 10, 1*gib, 0)
+	holder := admitAsync(a, context.Background(), warmTake("canonical", "holder", 100))
+	if !returned(holder.done) || holder.err != nil {
+		t.Fatal(holder.err)
+	}
+	signal.set(func(r *MemReading) { r.Used = 8 * gib })
+	head := admitAsync(a, context.Background(), warmTake("canonical", "head", 100))
+	awaitLogs(t, logs, admissionWaitLine, 1)
+	later := admitAsync(a, context.Background(), warmTake("canonical", "later", 10))
+	awaitLogs(t, logs, admissionWaitLine, 2)
+	holder.grant.Release()
+	if !returned(later.done) || later.err != nil {
+		t.Fatalf("later: %v; want admitted and woken by the progress rule itself", later.err)
+	}
+	later.grant.Release()
+	signal.set(func(r *MemReading) { r.Used = 1 * gib })
+	a.RunEnded()
+	if !returned(head.done) || head.err != nil {
+		t.Fatal(head.err)
+	}
+	head.grant.Release()
+}
+
+// sol F6: a removed reservation leaves no reference in the queue's backing
+// array (its payload closures would keep a run's source alive).
+func TestAdmissionRemovalClearsTheSlot(t *testing.T) {
+	x, y, z := &reservation{}, &reservation{}, &reservation{}
+	list := []*reservation{x, y, z}
+	out := without(list, y)
+	if len(out) != 2 || out[0] != x || out[1] != z || list[2] != nil {
+		t.Fatalf("without: %v, backing %v; want [x z] with the vacated slot cleared", out, list)
+	}
+	list = []*reservation{x, y}
+	head, rest := popFront(list)
+	if head != x || len(rest) != 1 || rest[0] != y || list[1] != nil {
+		t.Fatalf("popFront: %v, %v, backing %v; want x, [y], the vacated slot cleared", head, rest, list)
+	}
+}
+
+// sol F7: with the signal unreadable a refusal observation at n still
+// refuses (evidence needs no reading) and a cold take stays pending with the
+// Warn until a reading admits it.
+func TestAdmissionUnreadableSignalStillRefusesAndHoldsColdTakes(t *testing.T) {
+	logs := observeLogs(t, zap.NewAtomicLevelAt(zap.WarnLevel))
+	ta := newTestAdmission(t, 10*gib, 1*gib)
+	ta.record.killed("index", 300, true, costRefusal{peak: 9 * gib})
+	ta.signal.mu.Lock()
+	ta.signal.err = errors.New("fork admission: open /sys/fs/cgroup/memory.stat: permission denied")
+	ta.signal.mu.Unlock()
+	if _, err := ta.Admit(context.Background(), warmTake("index", "refused", 300)); !errors.Is(err, ErrChildTooLarge) {
+		t.Fatalf("err = %v; want the refusal observation applied without a reading", err)
+	}
+	cold := admitAsync(ta.ChildAdmission, context.Background(), warmTake("index", "cold", 299))
+	awaitLogs(t, logs, admissionUnreadableLine, 2)
+	if !stillWaiting(cold.done) {
+		t.Fatal("a cold take was admitted without a reading")
+	}
+	ta.signal.mu.Lock()
+	ta.signal.err = nil
+	ta.signal.mu.Unlock()
+	if !returned(cold.done) || cold.err != nil {
+		t.Fatalf("cold: %v; want admitted once the signal reads", cold.err)
+	}
+	cold.grant.Release()
+}
+
+// sol F9: the durable "completed peak no longer fits" refusal is decided
+// only after the GC step; heap lag that the step returns is no refusal.
+func TestAdmissionRunsTheGCStepBeforeADurablePeakRefusal(t *testing.T) {
+	ta := newTestAdmission(t, 10*gib, 1*gib)
+	ta.warm("canonical", 100, 8*gib)
+	ta.live.Store(3 * gib) // 8 + 3 > 10 before the GC step
+	gc := ta.gc
+	ta.gc = func() { ta.live.Store(1 * gib); gc() }
+	if err := ta.Check("canonical", "d", 100, 0, 0); err != nil {
+		t.Fatalf("check: %v; want the refusal withdrawn after the GC step (8 + 1 <= 10)", err)
+	}
+	if ta.gcs.Load() != 1 {
+		t.Fatalf("gc steps %d; want one before the durable refusal", ta.gcs.Load())
+	}
+	ta.gc = func() { gc() }
+	ta.live.Store(3 * gib)
+	if err := ta.Check("canonical", "d", 100, 0, 0); !errors.Is(err, ErrChildTooLarge) {
+		t.Fatalf("check: %v; want the refusal when the GC step changes nothing", err)
+	}
+}
+
+// astra F4: the holder's restore and read happen under one hold, so a
+// release landing in between cannot hand a caller an empty source.
+func TestSourceHolderReadsUnderOneHold(t *testing.T) {
+	reg := newMemLocks()
+	store := gateBackfillStore{Store: gateStoreFixture(), reg: reg}
+	source, _ := store.SourceBytes(context.Background(), testInput().Doc)
+	h := newSourceHolder(testInput().Doc, store, source)
+	h.release()
+	released := make(chan struct{})
+	h.hookAfterRestore = func() {
+		go func() {
+			h.release()
+			close(released)
+		}()
+		time.Sleep(settle)
+	}
+	src, err := h.src(context.Background())
+	if err != nil || src.BytesB64 == "" {
+		t.Fatalf("src %q, %v; want the restored source, the release waiting for the hold", src.BytesB64, err)
+	}
+	<-released
 }

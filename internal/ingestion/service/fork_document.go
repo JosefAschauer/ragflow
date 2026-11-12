@@ -68,8 +68,9 @@ func newForkRunner() (*forkrun.Runner, error) {
 		return nil, errors.New("fork profile: fork_sidecar.child_sample_interval is required (the child admission's sampling cadence)")
 	}
 	// The child admission over the ingestor's own cgroup (rebase invariant
-	// L26); its wake clock is the runner's periodic clock.
-	admission, err := forkrun.NewCgroupAdmission("/sys/fs/cgroup", "/tmp", "/proc/meminfo", sidecar.ChildSampleInterval, time.Minute)
+	// L26); its wake clock is the runner's lock renewal period.
+	const lockTTL, lockRenewEvery = 5 * time.Minute, time.Minute
+	admission, err := forkrun.NewCgroupAdmission("/sys/fs/cgroup", "/tmp", "/proc/meminfo", sidecar.ChildSampleInterval, lockRenewEvery)
 	if err != nil {
 		return nil, fmt.Errorf("fork profile: %w", err)
 	}
@@ -118,7 +119,7 @@ func newForkRunner() (*forkrun.Runner, error) {
 			return kvrocks.Get().NewLock(key, "", 5*time.Minute, wait)
 		},
 		IndexSlots: sidecar.IndexSlots, VisionSlots: sidecar.VisionSlots,
-		LockTTL: 5 * time.Minute, LockRenewEvery: time.Minute, StopTimeout: 150 * time.Second,
+		LockTTL: lockTTL, LockRenewEvery: lockRenewEvery, StopTimeout: 150 * time.Second,
 	}
 	return &forkrun.Runner{
 		Sidecar:            process,
@@ -140,7 +141,7 @@ func newForkRunner() (*forkrun.Runner, error) {
 		LargeSourceLock: func(key string, wait time.Duration) forkrun.Lock {
 			return kvrocks.Get().NewLock(key, "", 5*time.Minute, wait)
 		},
-		LockTTL: 5 * time.Minute, LockRenewEvery: time.Minute,
+		LockTTL: lockTTL, LockRenewEvery: lockRenewEvery,
 		// One key of the look-ahead slotted lock, tried once (rebase invariant L26).
 		CanonicalParallel: sidecar.CanonicalParallel, LookaheadSlots: sidecar.CanonicalLookaheadSlots,
 		LookaheadLock: func(key string, wait time.Duration) forkrun.Lock {

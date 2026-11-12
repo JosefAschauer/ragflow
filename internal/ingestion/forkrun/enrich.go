@@ -240,8 +240,7 @@ func (p *ProcessSidecar) Enrich(ctx context.Context, request visioncanonical.Enr
 	if (attempt.VLM != nil) != (request.VLMModelConfig != nil) {
 		return nil, errors.New("enrich: the request and the attempt disagree on the VLM model")
 	}
-	size := marshalledLen(request)
-	grant, command, err := p.admit(ctx, childTake{Kind: "enrich", DocID: attempt.DocID, N: size, ParentBytes: size})
+	grant, command, err := p.admit(ctx, requestTake("enrich", attempt.DocID, request))
 	if err != nil {
 		return nil, err
 	}

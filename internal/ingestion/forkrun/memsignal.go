@@ -26,12 +26,13 @@ type MemSignal interface {
 // nonReclaimableKeys present on this kernel; shmem carries the sidecar's
 // tmpfs copies), TmpAvail the bytes free on /tmp, Tasks the cgroup's
 // pids.current (every thread of every process in the cgroup), OOMKills the
-// oom_kill count of memory.events (a child's kill is a rise across its life),
-// HostAvail the host's MemAvailable of /proc/meminfo (the container reads
+// oom_kill count of memory.events (a child's kill is a rise across its life)
+// and OOMs its oom count (the cgroup's own exhaustion, which a global OOM does
+// not raise; a kill is a refusal only with it, sol r1 F2), HostAvail the host's MemAvailable of /proc/meminfo (the container reads
 // the host's value; operator decision 2026-11-12 after a global OOM killed a
 // child while the cgroup sat at a third of its limit).
 type MemReading struct {
-	Limit, Used, TmpAvail, Tasks, OOMKills, HostAvail int64
+	Limit, Used, TmpAvail, Tasks, OOMKills, OOMs, HostAvail int64
 }
 
 // Headroom is what the admission has for new reservations: the cgroup's
@@ -89,6 +90,9 @@ func (s *cgroupSignal) read() (MemReading, []string, error) {
 		return reading, nil, err
 	}
 	if reading.OOMKills, err = readCgroupEvent(filepath.Join(s.root, "memory.events"), "oom_kill"); err != nil {
+		return reading, nil, err
+	}
+	if reading.OOMs, err = readCgroupEvent(filepath.Join(s.root, "memory.events"), "oom"); err != nil {
 		return reading, nil, err
 	}
 	var fs syscall.Statfs_t

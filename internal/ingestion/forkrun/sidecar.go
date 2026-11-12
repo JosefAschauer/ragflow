@@ -166,8 +166,7 @@ type ProcessSidecar struct {
 // Plan runs plan mode. Its size n is the base64 source length, its parent
 // bytes the same (the marshal inside CallPlan).
 func (p *ProcessSidecar) Plan(ctx context.Context, request visioncanonical.PlanRequest) (*visioncanonical.PlanResult, error) {
-	n := int64(len(request.Source.BytesB64))
-	take := childTake{Kind: "plan", DocID: request.Scope.DocID, N: n, ParentBytes: n}
+	take := planTake(request)
 	if holder := admissionCallOf(ctx).holder; holder != nil {
 		take.Payload = holder.payload(func() { request.Source.BytesB64 = "" }, func(b64 string) { request.Source.BytesB64 = b64 })
 	}
@@ -198,8 +197,7 @@ func (p *ProcessSidecar) Canonical(ctx context.Context, request []byte, expected
 	if call.n <= 0 {
 		return nil, errNoCanonicalSize
 	}
-	take := childTake{Kind: "canonical", DocID: expected.Scope.DocID, N: call.n, ParentBytes: canonicalParentBytes(int64(len(request))),
-		TmpBytes: canonicalTmpBytes(call.n), Workdir: workdir}
+	take := canonicalTake(expected.Scope.DocID, call.n, int64(len(request)), workdir)
 	if call.holder != nil && call.rebuild != nil {
 		var rebuildErr error
 		take.Payload = call.holder.payload(func() { request = nil }, func(b64 string) {
@@ -244,15 +242,7 @@ func (p *ProcessSidecar) Index(ctx context.Context, request visioncanonical.Inde
 	if (attempt.Chat != nil) != (request.ChatModelConfig != nil) {
 		return nil, errors.New("index: the request and the attempt disagree on the chat model")
 	}
-	var b64 int64
-	if request.Source != nil {
-		b64 = int64(len(request.Source.BytesB64))
-	}
-	parent := b64 + int64(len(request.Task))
-	for _, chunk := range request.Chunks {
-		parent += int64(len(chunk))
-	}
-	take := childTake{Kind: "index", DocID: attempt.DocID, N: b64 + maxResult, ParentBytes: parent}
+	take := indexTake(attempt.DocID, request)
 	if holder := admissionCallOf(ctx).holder; holder != nil && request.Source != nil {
 		take.Payload = holder.payload(func() { request.Source.BytesB64 = "" }, func(b64 string) { request.Source.BytesB64 = b64 })
 	}

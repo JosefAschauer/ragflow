@@ -51,17 +51,23 @@ import (
 type ChildAdmission struct {
 	signal MemSignal
 	record *costRecord
-	// live is this process's live bytes (runtime/metrics), ownTasks its
-	// thread count, gc the GC step (runtime.GC then FreeOSMemory); tests
-	// substitute them.
-	live     func() int64
-	ownTasks func() int64
-	gc       func()
+	// live is this process's live bytes (runtime/metrics), foreign the count
+	// of live (non-zombie) processes in the container other than this one
+	// (sol r1 F3: zombies and pids.current are not evidence), gc the GC step
+	// (runtime.GC then FreeOSMemory); tests substitute them.
+	live    func() int64
+	foreign func() int64
+	gc      func()
+	// hookBeforeRelock runs in wait after the caller's context ended and
+	// before mu is taken back; hookReleasing runs after a payload's Release
+	// under mu. Test hooks for the interleaving pins; nil in production.
+	hookBeforeRelock, hookReleasing func()
 	// clock is the wake clock's period (the runner's LockRenewEvery), sample
 	// the group sampler's cadence (fork_sidecar.child_sample_interval), proc
 	// the /proc root the sampler reads.
 	clock, sample time.Duration
 	proc          string
+	selfPid       int
 
 	mu sync.Mutex
 	// changed is closed and replaced on every state change; waiters block on
@@ -89,6 +95,12 @@ type childTake struct {
 	Workdir     string
 	TryOnce     bool
 	Payload     *Payload
+	// Durable is whether n identifies the document (the request carries
+	// its source or is the call itself): only then can a kill become a
+	// refusal observation at n. A text index presents the chunk cap every
+	// text document shares, so its kill is cold again, never a refusal
+	// (sol r1 F4).
+	Durable bool
 }
 
 // Payload is what a queued wait take can give up: Bytes of it are resident;
@@ -188,8 +200,9 @@ func NewChildAdmission(signal MemSignal, sample, clock time.Duration) (*ChildAdm
 	if signal == nil || sample <= 0 || clock <= 0 {
 		return nil, errors.New("fork admission: a signal, a sampling interval and a wake clock are required")
 	}
-	return &ChildAdmission{signal: signal, record: newCostRecord(), live: liveBytes, ownTasks: ownTaskCount, gc: gcStep,
-		clock: clock, sample: sample, proc: "/proc", changed: make(chan struct{})}, nil
+	return &ChildAdmission{signal: signal, record: newCostRecord(), live: liveBytes, gc: gcStep,
+		foreign: func() int64 { return foreignProcesses("/proc", os.Getpid(), 0) },
+		clock:   clock, sample: sample, proc: "/proc", selfPid: os.Getpid(), changed: make(chan struct{})}, nil
 }
 
 // NewCgroupAdmission is the admission over the cgroup at root (the
@@ -219,15 +232,6 @@ func liveBytes() int64 {
 	return max(0, values[0]-values[1]-values[2])
 }
 
-// ownTaskCount is this process's thread count.
-func ownTaskCount() int64 {
-	entries, err := os.ReadDir("/proc/self/task")
-	if err != nil {
-		return 0
-	}
-	return int64(len(entries))
-}
-
 // gcStep returns what the runtime can return before a re-read of U.
 func gcStep() {
 	runtime.GC()
@@ -248,10 +252,19 @@ func (a *ChildAdmission) Check(kind, docID string, n, parent, tmp int64) error {
 }
 
 // classify decides cold or warm for a take and R4's evidence reading. mu is
-// held. A signal that cannot be read refuses nothing and estimates warm.
+// held. A refusal observation at n refuses with or without a reading; a
+// completed observation that no longer fits refuses only after the GC step
+// still finds it not fitting (r2 F2: no refusal from heap lag). A signal
+// that cannot be read estimates by the record alone and the take stays
+// queued until a reading (decide admits nothing without one).
 func (a *ChildAdmission) classify(kind, docID string, n, parent, tmp int64, self *reservation) (res *reservation, err error) {
 	est, warm := a.record.estimate(kind, n)
 	res = &reservation{est: est, cold: !warm}
+	if peak, refused := a.record.refused(kind, n); refused {
+		err := &ChildTooLarge{Kind: kind, N: n, Peak: peak, Parent: parent, Tmp: tmp, Floor: a.floor(self)}
+		common.Warn(admissionRefusedLine, zap.String("kind", kind), zap.String("doc_id", docID), zap.Error(err))
+		return nil, err
+	}
 	reading, readErr := a.signal.Read()
 	if readErr != nil {
 		common.Warn(admissionUnreadableLine, zap.String("kind", kind), zap.String("doc_id", docID), zap.Error(readErr))
@@ -259,9 +272,17 @@ func (a *ChildAdmission) classify(kind, docID string, n, parent, tmp int64, self
 	}
 	floor := a.floor(self)
 	if peak, refused := a.record.evidence(kind, n, parent, tmp, floor, reading.Limit); refused {
-		err := &ChildTooLarge{Kind: kind, N: n, Peak: peak, Parent: parent, Tmp: tmp, Floor: floor, Limit: reading.Limit}
-		common.Warn(admissionRefusedLine, zap.String("kind", kind), zap.String("doc_id", docID), zap.Error(err))
-		return nil, err
+		// Durable: the GC step first, then the floor and the limit again.
+		a.gcLocked()
+		if reread, err := a.signal.Read(); err == nil {
+			reading = reread
+		}
+		floor = a.floor(self)
+		if peak, refused = a.record.evidence(kind, n, parent, tmp, floor, reading.Limit); refused {
+			err := &ChildTooLarge{Kind: kind, N: n, Peak: peak, Parent: parent, Tmp: tmp, Floor: floor, Limit: reading.Limit}
+			common.Warn(admissionRefusedLine, zap.String("kind", kind), zap.String("doc_id", docID), zap.Error(err))
+			return nil, err
+		}
 	}
 	if warm && est+parent+tmp+floor > reading.Limit {
 		common.Info(admissionColdFitLine, zap.String("kind", kind), zap.String("doc_id", docID), zap.Int64("n", n), zap.Int64("est", est),
@@ -344,7 +365,14 @@ func (a *ChildAdmission) Admit(ctx context.Context, take childTake) (*ChildGrant
 			continue
 		}
 		if err := a.wait(ctx); err != nil {
-			a.drop(res)
+			// Another goroutine's decide may have admitted the take while this
+			// one waited for mu: an admitted reservation leaves in flight, a
+			// queued one leaves its queue (astra r1 F1).
+			if res.admitted {
+				a.remove(res)
+			} else {
+				a.drop(res)
+			}
 			a.decide()
 			return nil, err
 		}
@@ -376,12 +404,12 @@ func (a *ChildAdmission) tryOnce(res *reservation) (*ChildGrant, error) {
 		a.noHeadroom++
 		return nil, errNoHeadroom
 	}
-	reading, err := a.signal.Read()
-	if err != nil || !a.fits(reading, res) {
+	snap, err := a.read()
+	if err != nil || !a.fits(snap, res) {
 		a.noHeadroom++
 		return nil, errNoHeadroom
 	}
-	a.admit(res, reading)
+	a.admit(res, snap.reading)
 	return a.grant(res), nil
 }
 
@@ -407,27 +435,33 @@ func (a *ChildAdmission) decide() {
 	if a.coldInFlight() {
 		return
 	}
-	if len(a.pending) > 0 {
-		if len(a.inflight) == 0 {
-			res := a.pending[0]
-			a.pending = a.pending[1:]
-			a.admit(res, MemReading{})
-		}
-		return
-	}
-	if len(a.waiters) == 0 {
+	if len(a.waiters) == 0 && len(a.pending) == 0 {
 		a.stopClock()
 		return
 	}
-	reading, err := a.signal.Read()
+	// Nothing is admitted without a reading, a pending cold take included
+	// (design 3.1: an unreadable signal stays queued; sol r1 F7).
+	snap, err := a.read()
 	if err != nil {
-		common.Warn(admissionUnreadableLine, zap.String("kind", a.waiters[0].take.Kind), zap.String("doc_id", a.waiters[0].take.DocID), zap.Error(err))
+		head := a.pending
+		if len(a.waiters) > 0 {
+			head = a.waiters
+		}
+		common.Warn(admissionUnreadableLine, zap.String("kind", head[0].take.Kind), zap.String("doc_id", head[0].take.DocID), zap.Error(err))
 		return
 	}
-	for len(a.waiters) > 0 && a.fits(reading, a.waiters[0]) {
-		res := a.waiters[0]
-		a.waiters = a.waiters[1:]
-		a.admit(res, reading)
+	if len(a.pending) > 0 {
+		if len(a.inflight) == 0 {
+			var res *reservation
+			res, a.pending = popFront(a.pending)
+			a.admit(res, snap.reading)
+		}
+		return
+	}
+	for len(a.waiters) > 0 && a.fits(snap, a.waiters[0]) {
+		var res *reservation
+		res, a.waiters = popFront(a.waiters)
+		a.admit(res, snap.reading)
 	}
 	if len(a.waiters) > 0 && len(a.inflight) == 0 {
 		a.waiters[0].progress = true
@@ -442,6 +476,8 @@ func (a *ChildAdmission) decide() {
 // release step, then the foreign / no-foreign branch. mu is held; the GC
 // step and the releases run without it.
 func (a *ChildAdmission) progressRule(head *reservation) {
+	// Whatever this admits is woken now, not on the next tick (astra r1 F5a).
+	defer a.broadcast()
 	a.gcLocked()
 	if a.admitIdle(head) {
 		return
@@ -455,9 +491,13 @@ func (a *ChildAdmission) progressRule(head *reservation) {
 		a.releases++
 		common.Info(admissionReleasedLine, zap.String("doc_id", youngest.take.DocID), zap.String("kind", youngest.take.Kind),
 			zap.Int64("bytes", youngest.take.Payload.Bytes), zap.String("head_doc_id", head.take.DocID))
-		a.mu.Unlock()
+		// Under mu: the release takes the holder's lock only and does no I/O,
+		// so no decide can admit and restore the waiter in between (astra r1
+		// F2, sol r1 F5).
 		youngest.take.Payload.Release()
-		a.mu.Lock()
+		if a.hookReleasing != nil {
+			a.hookReleasing()
+		}
 		a.gcLocked()
 		if a.admitIdle(head) {
 			return
@@ -466,21 +506,23 @@ func (a *ChildAdmission) progressRule(head *reservation) {
 	if len(a.inflight) > 0 || len(a.waiters) == 0 || a.waiters[0] != head {
 		return
 	}
-	reading, err := a.signal.Read()
+	snap, err := a.read()
 	if err != nil {
 		common.Warn(admissionUnreadableLine, zap.String("kind", head.take.Kind), zap.String("doc_id", head.take.DocID), zap.Error(err))
 		return
 	}
-	// Foreign: another task resident in the cgroup, or host pressure from
-	// other processes (the head would fit the cgroup's headroom and does not
-	// fit the host's). Either ends on its own; the head waits on the clock.
-	foreign, hostPressure := reading.Tasks-a.ownTasks(), a.fitsCgroup(reading, head) && !a.fits(reading, head)
+	// Foreign: another live process resident in the container, or host
+	// pressure from other processes (the head would fit the cgroup's headroom
+	// and does not fit the host's). Either ends on its own; the head waits on
+	// the clock.
+	reading := snap.reading
+	foreign, hostPressure := a.foreign(), a.fitsCgroup(snap, head) && !a.fits(snap, head)
 	if foreign > 0 || hostPressure {
 		a.noProgress++
 		common.Warn(admissionNoProgressLine, zap.String("kind", head.take.Kind), zap.String("doc_id", head.take.DocID),
 			zap.Int64("n", head.take.N), zap.Int64("res", head.reserved()), zap.Int64("used", reading.Used), zap.Int64("limit", reading.Limit),
 			zap.Int64("host_avail", reading.HostAvail), zap.Bool("host_pressure", hostPressure),
-			zap.Int64("foreign_tasks", foreign), zap.Int64("foreign_bytes", max(0, reading.Used-a.live())), zap.Int("released", a.releasedCount()))
+			zap.Int64("foreign_processes", foreign), zap.Int64("foreign_bytes", max(0, reading.Used-a.live())), zap.Int("released", a.releasedCount()))
 		return
 	}
 	// Nothing foreign, nothing to release: the only uncertainty is the
@@ -488,7 +530,7 @@ func (a *ChildAdmission) progressRule(head *reservation) {
 	common.Info(admissionColdLine, zap.String("kind", head.take.Kind), zap.String("doc_id", head.take.DocID), zap.Int64("n", head.take.N),
 		zap.Int("in_flight", 0), zap.Int("queued", len(a.waiters)-1), zap.String("reason", "no progress"))
 	head.cold, head.est = true, 0
-	a.waiters = a.waiters[1:]
+	_, a.waiters = popFront(a.waiters)
 	a.admit(head, reading)
 }
 
@@ -498,14 +540,14 @@ func (a *ChildAdmission) admitIdle(head *reservation) bool {
 	if len(a.inflight) > 0 || len(a.pending) > 0 || len(a.waiters) == 0 || a.waiters[0] != head {
 		return true // the state changed under the GC step; decide takes over
 	}
-	reading, err := a.signal.Read()
+	snap, err := a.read()
 	if err != nil {
 		return false
 	}
-	for i, res := range a.waiters {
-		if a.fits(reading, res) {
-			a.waiters = append(a.waiters[:i], a.waiters[i+1:]...)
-			a.admit(res, reading)
+	for _, res := range a.waiters {
+		if a.fits(snap, res) {
+			a.waiters = without(a.waiters, res)
+			a.admit(res, snap.reading)
 			return true
 		}
 	}
@@ -540,31 +582,51 @@ func (a *ChildAdmission) gcLocked() {
 	a.mu.Lock()
 }
 
-// fits is the warm fit condition for res against reading with the
+// memSnapshot is one consistent observation for a fit decision: the
+// in-flight trees sampled before the signal was read, so a credit never
+// uses a tree newer than the U it is credited against (astra r1 F3).
+type memSnapshot struct {
+	reading MemReading
+	live    map[*reservation][2]int64
+}
+
+// read takes the in-flight children's live samples, then reads the signal.
+// mu is held.
+func (a *ChildAdmission) read() (memSnapshot, error) {
+	snap := memSnapshot{live: make(map[*reservation][2]int64, len(a.inflight))}
+	for _, r := range a.inflight {
+		if r.supervisor != nil {
+			tree, landed := r.supervisor.live()
+			snap.live[r] = [2]int64{tree, landed}
+		}
+	}
+	reading, err := a.signal.Read()
+	snap.reading = reading
+	return snap, err
+}
+
+// fits is the warm fit condition for res against the snapshot with the
 // reservations in flight: Σ_i max(0, res_i - tree_i - landed_i) + res <=
 // the headroom, min(L - U, the host's MemAvailable), and tmp_avail - Σ_i
 // max(0, tmp_i - landed_i) >= tmp. mu is held.
-func (a *ChildAdmission) fits(reading MemReading, res *reservation) bool {
-	return a.fitsWithin(reading, res, reading.Headroom())
+func (a *ChildAdmission) fits(snap memSnapshot, res *reservation) bool {
+	return a.fitsWithin(snap, res, snap.reading.Headroom())
 }
 
 // fitsCgroup is fits against the cgroup's headroom alone: what a take
 // would have with no host pressure.
-func (a *ChildAdmission) fitsCgroup(reading MemReading, res *reservation) bool {
-	return a.fitsWithin(reading, res, reading.Limit-reading.Used)
+func (a *ChildAdmission) fitsCgroup(snap memSnapshot, res *reservation) bool {
+	return a.fitsWithin(snap, res, snap.reading.Limit-snap.reading.Used)
 }
 
-func (a *ChildAdmission) fitsWithin(reading MemReading, res *reservation, headroom int64) bool {
+func (a *ChildAdmission) fitsWithin(snap memSnapshot, res *reservation, headroom int64) bool {
 	var remaining, tmpHeld int64
 	for _, r := range a.inflight {
-		var tree, landed int64
-		if r.supervisor != nil {
-			tree, landed = r.supervisor.live()
-		}
-		remaining += max(0, r.reserved()-tree-landed)
-		tmpHeld += max(0, r.take.TmpBytes-landed)
+		live := snap.live[r]
+		remaining += max(0, r.reserved()-live[0]-live[1])
+		tmpHeld += max(0, r.take.TmpBytes-live[1])
 	}
-	return remaining+res.reserved() <= headroom && reading.TmpAvail-tmpHeld >= res.take.TmpBytes
+	return remaining+res.reserved() <= headroom && snap.reading.TmpAvail-tmpHeld >= res.take.TmpBytes
 }
 
 // reserved is the take's reservation: est + parentBytes + tmpBytes, plus
@@ -580,7 +642,7 @@ func (r *reservation) reserved() int64 {
 // admit moves res into flight with its supervisor. mu is held.
 func (a *ChildAdmission) admit(res *reservation, reading MemReading) {
 	res.admitted = true
-	res.supervisor = &childSupervisor{proc: a.proc, interval: a.sample, signal: a.signal, workdir: res.take.Workdir,
+	res.supervisor = &childSupervisor{proc: a.proc, interval: a.sample, signal: a.signal, workdir: res.take.Workdir, self: a.selfPid,
 		reaped: func(obs childObservation) { a.reaped(res, obs) }}
 	a.inflight = append(a.inflight, res)
 	mode := "wait"
@@ -613,8 +675,12 @@ func (a *ChildAdmission) reaped(res *reservation, obs childObservation) {
 			fields = append(fields, zap.Float64("actual_over_est", float64(obs.Peak)/float64(res.est)))
 		}
 	case obs.OOMKilled:
+		// A refusal needs the cgroup's own exhaustion (memory.events oom, which
+		// a global OOM does not raise: sol r1 F2, V6), a size that identifies the
+		// document, and the child alone: cold, nothing else known resident, no
+		// foreign process at the last live sample.
 		floor := a.floor(res)
-		alone := res.cold && a.known(res) == 0 && !obs.Foreign
+		alone := res.cold && res.take.Durable && obs.CgroupOOM && a.known(res) == 0 && !obs.Foreign
 		a.record.killed(res.take.Kind, res.take.N, alone, costRefusal{peak: obs.Peak, used: obs.Used, tree: obs.Tree, floor: floor})
 		if alone {
 			var limit int64
@@ -624,8 +690,8 @@ func (a *ChildAdmission) reaped(res *reservation, obs childObservation) {
 			res.refusal = &ChildTooLarge{Kind: res.take.Kind, N: res.take.N, Peak: obs.Peak, Parent: res.take.ParentBytes,
 				Tmp: res.take.TmpBytes, Floor: floor, Limit: limit}
 		}
-		fields = append(fields, zap.Bool("refusal", alone), zap.Int64("used", obs.Used), zap.Int64("tree", obs.Tree), zap.Int64("floor", floor),
-			zap.Bool("foreign", obs.Foreign))
+		fields = append(fields, zap.Bool("refusal", alone), zap.Bool("cgroup_oom", obs.CgroupOOM), zap.Int64("used", obs.Used),
+			zap.Int64("tree", obs.Tree), zap.Int64("floor", floor), zap.Bool("foreign", obs.Foreign))
 	}
 	common.Info(admissionReapLine, fields...)
 }
@@ -681,13 +747,23 @@ func (a *ChildAdmission) remove(res *reservation) {
 	a.drop(res)
 }
 
+// without removes res from list, clearing the vacated slot so the backing
+// array keeps no reservation (and its payload closures) alive (sol r1 F6).
 func without(list []*reservation, res *reservation) []*reservation {
 	for i, r := range list {
 		if r == res {
-			return append(list[:i], list[i+1:]...)
+			copy(list[i:], list[i+1:])
+			list[len(list)-1] = nil
+			return list[:len(list)-1]
 		}
 	}
 	return list
+}
+
+// popFront takes the head of list, clearing its slot.
+func popFront(list []*reservation) (*reservation, []*reservation) {
+	head := list[0]
+	return head, without(list, head)
 }
 
 // wait blocks, with mu released, until the state changes or ctx ends; mu is
@@ -702,6 +778,9 @@ func (a *ChildAdmission) wait(ctx context.Context) error {
 	case <-changed:
 		return nil
 	case <-ctx.Done():
+		if a.hookBeforeRelock != nil {
+			a.hookBeforeRelock()
+		}
 		cause := context.Cause(ctx)
 		switch err := ctx.Err(); {
 		case errors.Is(cause, errLeaseLost):

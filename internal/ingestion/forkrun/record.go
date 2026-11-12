@@ -205,6 +205,19 @@ func (r *costRecord) evidence(kind string, n, parent, tmp, floor, limit int64) (
 	return 0, false
 }
 
+// refused is the refusal observation at exactly n, if any: evidence that
+// needs no reading.
+func (r *costRecord) refused(kind string, n int64) (peak int64, refused bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if k := r.kinds[kind]; k != nil {
+		if refusal, ok := k.refusals[n]; ok {
+			return refusal.peak, true
+		}
+	}
+	return 0, false
+}
+
 // dump is the record's state for the admission's record line (section 8).
 func (r *costRecord) dump() []zap.Field {
 	r.mu.Lock()

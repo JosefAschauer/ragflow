@@ -32,6 +32,8 @@ type childSupervisor struct {
 	signal   MemSignal
 	workdir  string
 	reaped   func(childObservation)
+	// self is this process's pid (the foreign count leaves it out).
+	self int
 
 	mu sync.Mutex
 	// pid is the child (0 before Started); tree and landed are the latest
@@ -39,16 +41,19 @@ type childSupervisor struct {
 	// sample saw, used the signal's U at the last sample, oomKills its
 	// oom_kill count at Started and at the last sample, samples the count,
 	// unreadable whether a sample could not read /proc.
-	pid              int
-	tree, landed     int64
-	hwm              int64
-	members, samples int
-	used             int64
-	oomAtStart, oom  int64
-	unreadable       bool
-	// foreign is whether the last sample saw more tasks in the cgroup than
-	// this process's threads and the group's threads together: another
-	// process is resident.
+	pid               int
+	tree, landed      int64
+	hwm               int64
+	members, samples  int
+	used              int64
+	oomAtStart, oom   int64
+	oomsAtStart, ooms int64
+	// baseline is whether Started read the counters: without it no kill is
+	// attributed to this child (sol r1 F12).
+	baseline   bool
+	unreadable bool
+	// foreign is whether the last live sample saw a live (non-zombie)
+	// process in the container outside this process and the child's group.
 	foreign    bool
 	stop, done chan struct{}
 	last       *childObservation
@@ -59,17 +64,19 @@ type childSupervisor struct {
 // cgroup's oom_kill count rose over its life, and the signal's U and the
 // tree at the last sample before the reap (the R2-3 condition's terms).
 type childObservation struct {
-	Pid                 int
-	Peak, Rusage, HWM   int64
-	Members, Samples    int
-	Exited              bool
-	ExitCode            int
-	OOMKilled           bool
-	Used, Tree          int64
-	Foreign             bool
-	Unreadable          bool
-	Landed              int64
-	StartedAt, ReapedAt time.Time
+	Pid               int
+	Peak, Rusage, HWM int64
+	Members, Samples  int
+	Exited            bool
+	ExitCode          int
+	// OOMKilled is a rise of the cgroup's oom_kill count (any OOM killer),
+	// CgroupOOM a rise of its oom count (the cgroup's own limit).
+	OOMKilled, CgroupOOM bool
+	Used, Tree           int64
+	Foreign              bool
+	Unreadable           bool
+	Landed               int64
+	StartedAt, ReapedAt  time.Time
 }
 
 // Started begins the sampler.
@@ -78,8 +85,13 @@ func (s *childSupervisor) Started(pid int) {
 	s.mu.Lock()
 	s.pid = pid
 	s.stop, s.done = stop, done
+	s.baseline = false
 	if reading, err := s.signal.Read(); err == nil {
-		s.oomAtStart, s.oom, s.used = reading.OOMKills, reading.OOMKills, reading.Used
+		s.oomAtStart, s.oom, s.oomsAtStart, s.ooms, s.used = reading.OOMKills, reading.OOMKills, reading.OOMs, reading.OOMs, reading.Used
+		s.baseline = true
+	} else {
+		common.Warn("fork admission: no counter baseline at the child's start; no kill will be attributed to it",
+			zap.Int("pid", pid), zap.Error(err))
 	}
 	s.mu.Unlock()
 	s.sample()
@@ -98,8 +110,9 @@ func (s *childSupervisor) Started(pid int) {
 	}()
 }
 
-// Reaped stops the sampler, takes the last sample (the child is a zombie,
-// its descendants may still be alive) and reports the observation.
+// Reaped stops the sampler and reports the observation: the last live
+// sample's tree, U and foreign finding (never a post-exit sample, sol r1
+// F8) with the counters read now.
 func (s *childSupervisor) Reaped(state *os.ProcessState) {
 	s.mu.Lock()
 	stop, done := s.stop, s.done
@@ -109,10 +122,18 @@ func (s *childSupervisor) Reaped(state *os.ProcessState) {
 		close(stop)
 		<-done
 	}
-	s.sample()
+	var final MemReading
+	finalErr := error(nil)
+	if s.signal != nil {
+		final, finalErr = s.signal.Read()
+	}
 	s.mu.Lock()
+	if finalErr == nil && s.signal != nil {
+		s.oom, s.ooms = final.OOMKills, final.OOMs
+	}
 	obs := childObservation{Pid: s.pid, HWM: s.hwm, Members: s.members, Samples: s.samples, Used: s.used, Tree: s.tree,
-		Foreign: s.foreign, Unreadable: s.unreadable, Landed: s.landed, OOMKilled: s.oom > s.oomAtStart, ReapedAt: time.Now()}
+		Foreign: s.foreign, Unreadable: s.unreadable, Landed: s.landed, OOMKilled: s.baseline && s.oom > s.oomAtStart,
+		CgroupOOM: s.baseline && s.ooms > s.oomsAtStart, ReapedAt: time.Now()}
 	s.mu.Unlock()
 	if state != nil {
 		obs.Exited, obs.ExitCode = state.Exited(), state.ExitCode()
@@ -151,8 +172,8 @@ func (s *childSupervisor) sample() {
 	if pid == 0 {
 		return
 	}
-	tree, hwm, members, threads, err := processGroup(proc, pid)
-	own := taskCount(filepath.Join(proc, "self", "task"))
+	tree, hwm, members, err := processGroup(proc, pid)
+	foreign := foreignProcesses(proc, s.self, pid)
 	var landed int64
 	if workdir != "" {
 		landed = dirBytes(workdir)
@@ -177,31 +198,60 @@ func (s *childSupervisor) sample() {
 	}
 	s.landed = landed
 	if readErr == nil && s.signal != nil {
-		s.used, s.oom = reading.Used, reading.OOMKills
-		// Unknown counts (no /proc/self, no pids.current) read as no foreign
-		// task: a refusal needs the positive finding.
-		s.foreign = err == nil && own > 0 && reading.Tasks > 0 && reading.Tasks > own+threads
+		s.used, s.oom, s.ooms = reading.Used, reading.OOMKills, reading.OOMs
+	}
+	if err == nil {
+		s.foreign = foreign > 0
 	}
 }
 
-// taskCount is the number of entries of a /proc/<p>/task directory (0 when
-// unreadable).
-func taskCount(dir string) int64 {
-	entries, err := os.ReadDir(dir)
+// foreignProcesses counts the live (non-zombie, non-dead) processes of proc
+// other than self and the process group of group (0: no group). Zombies
+// hold no memory and are never foreign (sol r1 F3); an unreadable proc
+// counts none.
+func foreignProcesses(proc string, self, group int) int64 {
+	entries, err := os.ReadDir(proc)
 	if err != nil {
 		return 0
 	}
-	return int64(len(entries))
+	var n int64
+	for _, e := range entries {
+		p := e.Name()
+		if !e.IsDir() || p == "" || p[0] < '0' || p[0] > '9' {
+			continue
+		}
+		pid, err := strconv.Atoi(p)
+		if err != nil || pid == self {
+			continue
+		}
+		stat, err := os.ReadFile(filepath.Join(proc, p, "stat"))
+		if err != nil {
+			continue
+		}
+		end := bytes.LastIndexByte(stat, ')')
+		if end < 0 {
+			continue
+		}
+		fields := strings.Fields(string(stat[end+1:]))
+		if len(fields) < 3 || fields[0] == "Z" || fields[0] == "X" {
+			continue
+		}
+		if group != 0 && fields[2] == strconv.Itoa(group) {
+			continue
+		}
+		n++
+	}
+	return n
 }
 
-// processGroup sums VmRSS, VmHWM and the threads over the processes of proc
-// whose process group is pid and counts them; a member without the lines (a
+// processGroup sums VmRSS and VmHWM over the processes of proc whose
+// process group is pid and counts them; a member without the lines (a
 // zombie) counts and contributes nothing. The error is proc itself being
 // unreadable.
-func processGroup(proc string, pid int) (rss, hwm int64, members int, threads int64, err error) {
+func processGroup(proc string, pid int) (rss, hwm int64, members int, err error) {
 	entries, err := os.ReadDir(proc)
 	if err != nil {
-		return 0, 0, 0, 0, err
+		return 0, 0, 0, err
 	}
 	group := strconv.Itoa(pid)
 	for _, e := range entries {
@@ -229,9 +279,8 @@ func processGroup(proc string, pid int) (rss, hwm int64, members int, threads in
 		}
 		rss += statusKiB(status, "VmRSS:")
 		hwm += statusKiB(status, "VmHWM:")
-		threads += statusKiB(status, "Threads:") >> 10
 	}
-	return rss, hwm, members, threads, nil
+	return rss, hwm, members, nil
 }
 
 // statusKiB is one "Vm...:\t<n> kB" line of /proc/<p>/status in bytes (0

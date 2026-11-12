@@ -500,7 +500,14 @@ func (r *Runner) checkAdmission(ctx context.Context, admission *ChildAdmission, 
 	if err := admission.Check("canonical", scope.DocID, n, canonicalParentBytes(n+largestTask), canonicalTmpBytes(n)); err != nil {
 		return err
 	}
-	return admission.Check("index", scope.DocID, n+maxResult, n+maxResult, 0)
+	// The index take's n as the entry presents it: the source only for a
+	// vision range; the chunk bytes are bounded by the cap here.
+	var b64 int64
+	if plan.Vision {
+		b64 = n
+	}
+	indexN, indexParent := indexSize(b64, maxResult, largestTask)
+	return admission.Check("index", scope.DocID, indexN, indexParent, 0)
 }
 
 func (r *Runner) canonicalRange(ctx context.Context, in Input, scope visioncanonical.Scope, holder *sourceHolder, taskID string,
@@ -514,9 +521,20 @@ func (r *Runner) canonicalRange(ctx context.Context, in Input, scope visioncanon
 		return json.Marshal(visioncanonical.Request{Schema: visioncanonical.Schema, RequestID: requestID, Scope: scope,
 			Profile: visioncanonical.Profile, Source: src, Task: taskJSON})
 	}
-	src, err := holder.src(ctx)
-	if err != nil {
-		return nil, nil, err
+	var src visioncanonical.Source
+	if tryOnceOf(ctx) {
+		// A look-ahead never reads a released source back: the release step
+		// stays effective and the look-ahead misses (astra r1 F5b).
+		resident, ok := holder.resident()
+		if !ok {
+			return nil, nil, fmt.Errorf("canonical: %w", errNoHeadroom)
+		}
+		src = resident
+	} else {
+		var err error
+		if src, err = holder.src(ctx); err != nil {
+			return nil, nil, err
+		}
 	}
 	request, err := build(src)
 	if err != nil {

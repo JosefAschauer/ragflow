@@ -172,8 +172,7 @@ func (p *ProcessSidecar) VisualGraph(ctx context.Context, in VisualGraphInput) (
 	}
 	// Only a wait error is classified here: a lease lost after the take is
 	// the call's outcome, with the reservation released.
-	size := marshalledLen(visualGraphRequest(in, TenantCollection(in.TenantID)))
-	grant, command, err := p.admit(ctx, childTake{Kind: "visual_graph", DocID: in.KBID, N: size, ParentBytes: size})
+	grant, command, err := p.admit(ctx, requestTake("visual_graph", in.KBID, visualGraphRequest(in, TenantCollection(in.TenantID))))
 	switch {
 	case err == nil:
 	case errors.Is(err, errNoChildExclusion), errors.Is(err, ErrChildTooLarge):

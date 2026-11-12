@@ -65,6 +65,9 @@ type sourceHolder struct {
 	// bytes is what the holder costs resident: the base64 encoding.
 	bytes int64
 	b64   string
+	// hookAfterRestore runs under mu between the restore and the read (an
+	// interleaving pin's hook; nil in production).
+	hookAfterRestore func()
 }
 
 // newSourceHolder encodes source once; the caller drops its own reference.
@@ -75,14 +78,31 @@ func newSourceHolder(doc *entity.Document, store Store, source []byte) *sourceHo
 		bytes: int64(len(b64)), b64: b64}
 }
 
-// src is the source as every request carries it, read back when released.
+// src is the source as every request carries it, read back under the same
+// hold when it was released, so a release cannot land between the restore
+// and the read (astra r1 F4).
 func (h *sourceHolder) src(ctx context.Context) (visioncanonical.Source, error) {
-	if err := h.restore(ctx); err != nil {
-		return visioncanonical.Source{}, err
-	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	if err := h.restoreLocked(ctx); err != nil {
+		return visioncanonical.Source{}, err
+	}
+	if h.hookAfterRestore != nil {
+		h.hookAfterRestore()
+	}
 	return visioncanonical.Source{Name: h.name, SHA256: h.sha, BytesB64: h.b64}, nil
+}
+
+// resident is the source only while it is resident: a look-ahead call
+// built while the run's take is released must not read it back before its
+// tryOnce (astra r1 F5b), so it misses instead.
+func (h *sourceHolder) resident() (visioncanonical.Source, bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.b64 == "" {
+		return visioncanonical.Source{}, false
+	}
+	return visioncanonical.Source{Name: h.name, SHA256: h.sha, BytesB64: h.b64}, true
 }
 
 func (h *sourceHolder) release() {
@@ -96,6 +116,11 @@ func (h *sourceHolder) release() {
 func (h *sourceHolder) restore(ctx context.Context) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	return h.restoreLocked(ctx)
+}
+
+// restoreLocked is restore with mu held.
+func (h *sourceHolder) restoreLocked(ctx context.Context) error {
 	if h.b64 != "" {
 		return nil
 	}
@@ -166,3 +191,42 @@ func marshalledLen(request any) int64 {
 func canonicalParentBytes(request int64) int64 { return request * 15 / 4 }
 
 func canonicalTmpBytes(b64 int64) int64 { return b64 * 3 / 4 }
+
+// The takes the entries present, one builder per kind, shared with the
+// runner's pre-purge check and the test sidecars (sol r1 F10): plan n = the
+// base64 source; canonical n = the document's base64 source (on the
+// context); index n = the base64 source a vision range carries plus
+// maxResult, a text index the cap alone (not durable: it identifies no
+// document, sol r1 F4); enrich and visual graph the request.
+func planTake(request visioncanonical.PlanRequest) childTake {
+	n := int64(len(request.Source.BytesB64))
+	return childTake{Kind: "plan", DocID: request.Scope.DocID, N: n, ParentBytes: n, Durable: true}
+}
+
+func canonicalTake(docID string, n, request int64, workdir string) childTake {
+	return childTake{Kind: "canonical", DocID: docID, N: n, ParentBytes: canonicalParentBytes(request), TmpBytes: canonicalTmpBytes(n),
+		Workdir: workdir, Durable: true}
+}
+
+// indexSize is the index take's n and parent bytes for a source of b64
+// bytes (0: a text index) with chunk and task bytes.
+func indexSize(b64, chunks, task int64) (n, parent int64) {
+	return b64 + maxResult, b64 + chunks + task
+}
+
+func indexTake(docID string, request visioncanonical.IndexRequest) childTake {
+	var b64, chunks int64
+	if request.Source != nil {
+		b64 = int64(len(request.Source.BytesB64))
+	}
+	for _, chunk := range request.Chunks {
+		chunks += int64(len(chunk))
+	}
+	n, parent := indexSize(b64, chunks, int64(len(request.Task)))
+	return childTake{Kind: "index", DocID: docID, N: n, ParentBytes: parent, Durable: b64 > 0}
+}
+
+func requestTake(kind, id string, request any) childTake {
+	size := marshalledLen(request)
+	return childTake{Kind: kind, DocID: id, N: size, ParentBytes: size, Durable: true}
+}
