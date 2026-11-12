@@ -16,8 +16,14 @@ import (
 // pids.current contents ("" leaves the file out) and returns it.
 func fakeCgroup(t *testing.T, limit, stat, pids string) string {
 	t.Helper()
+	return fakeCgroupEvents(t, limit, stat, pids, "low 0\nhigh 0\nmax 3\noom 0\noom_kill 2\n")
+}
+
+// fakeCgroupEvents is fakeCgroup with the memory.events contents.
+func fakeCgroupEvents(t *testing.T, limit, stat, pids, events string) string {
+	t.Helper()
 	root := t.TempDir()
-	for name, body := range map[string]string{"memory.max": limit, "memory.stat": stat, "pids.current": pids} {
+	for name, body := range map[string]string{"memory.max": limit, "memory.stat": stat, "pids.current": pids, "memory.events": events} {
 		if body == "" {
 			continue
 		}
@@ -45,8 +51,8 @@ func TestCgroupSignalSumsThePresentKeys(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Limit != 21474836480 || got.Used != 1000+2000+10+20+30+40+50 || got.Tasks != 17 || got.TmpAvail <= 0 {
-		t.Fatalf("reading %+v; want L 21474836480, U 3150, tasks 17, tmp available", got)
+	if got.Limit != 21474836480 || got.Used != 1000+2000+10+20+30+40+50 || got.Tasks != 17 || got.TmpAvail <= 0 || got.OOMKills != 2 {
+		t.Fatalf("reading %+v; want L 21474836480, U 3150, tasks 17, tmp available, 2 oom kills", got)
 	}
 }
 
@@ -69,9 +75,18 @@ func TestCgroupSignalFailsClosedNamingThePath(t *testing.T) {
 		"no key present":       {"1024\n", "file 1\nslab_reclaimable 2\n", "1\n", tmp, "memory.stat: none of"},
 		"pids not a count":     {"1024\n", labStat, "x\n", tmp, "pids.current: not a count"},
 		"tmp missing":          {"1024\n", labStat, "1\n", filepath.Join(tmp, "nowhere"), "statfs " + filepath.Join(tmp, "nowhere")},
+		"events missing":       {"1024\n", labStat, "1\n", tmp, "memory.events"},
+		"events without kills": {"1024\n", labStat, "1\n", tmp, "memory.events: no oom_kill line"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			root := fakeCgroup(t, c.limit, c.stat, c.pids)
+			events := "oom_kill 0\n"
+			switch name {
+			case "events missing":
+				events = ""
+			case "events without kills":
+				events = "oom 0\n"
+			}
+			root := fakeCgroupEvents(t, c.limit, c.stat, c.pids, events)
 			signal, err := newCgroupSignal(root, c.tmp)
 			if err == nil || signal != nil || !strings.Contains(err.Error(), c.want) {
 				t.Fatalf("err = %v; want one naming %q", err, c.want)

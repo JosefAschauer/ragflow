@@ -25,9 +25,10 @@ type memSignal interface {
 // cgroup's non-reclaimable use (the sum of the memory.stat keys of
 // nonReclaimableKeys present on this kernel; shmem carries the sidecar's
 // tmpfs copies), TmpAvail the bytes free on /tmp, Tasks the cgroup's
-// pids.current (every thread of every process in the cgroup).
+// pids.current (every thread of every process in the cgroup), OOMKills the
+// oom_kill count of memory.events (a child's kill is a rise across its life).
 type memReading struct {
-	Limit, Used, TmpAvail, Tasks int64
+	Limit, Used, TmpAvail, Tasks, OOMKills int64
 }
 
 // nonReclaimableKeys are the memory.stat keys the admission sums as U; a
@@ -44,8 +45,8 @@ type cgroupSignal struct {
 // newCgroupSignal checks the signal once: memory.max must hold a limit (a
 // cgroup without one, "max", refuses to start rather than defaulting to the
 // host's total on a host that runs production too), memory.stat must carry
-// at least one of the keys, pids.current and the tmp filesystem must be
-// readable. Every error names the path.
+// at least one of the keys, pids.current, memory.events and the tmp
+// filesystem must be readable. Every error names the path.
 func newCgroupSignal(root, tmp string) (*cgroupSignal, error) {
 	s := &cgroupSignal{root: root, tmp: tmp}
 	reading, keys, err := s.read()
@@ -75,6 +76,9 @@ func (s *cgroupSignal) read() (memReading, []string, error) {
 	}
 	reading.Used = used
 	if reading.Tasks, err = readCgroupCount(filepath.Join(s.root, "pids.current")); err != nil {
+		return reading, nil, err
+	}
+	if reading.OOMKills, err = readCgroupEvent(filepath.Join(s.root, "memory.events"), "oom_kill"); err != nil {
 		return reading, nil, err
 	}
 	var fs syscall.Statfs_t
@@ -114,6 +118,26 @@ func readCgroupCount(path string) (int64, error) {
 		return 0, fmt.Errorf("fork admission: %s: not a count: %q", path, strings.TrimSpace(string(data)))
 	}
 	return n, nil
+}
+
+// readCgroupEvent is the count of one key of memory.events.
+func readCgroupEvent(path, key string) (int64, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return 0, fmt.Errorf("fork admission: %w", err)
+	}
+	for _, line := range bytes.Split(data, []byte("\n")) {
+		k, value, ok := strings.Cut(strings.TrimSpace(string(line)), " ")
+		if !ok || k != key {
+			continue
+		}
+		n, err := strconv.ParseInt(value, 10, 64)
+		if err != nil || n < 0 {
+			return 0, fmt.Errorf("fork admission: %s: %s is not a count: %q", path, key, value)
+		}
+		return n, nil
+	}
+	return 0, fmt.Errorf("fork admission: %s: no %s line", path, key)
 }
 
 // readCgroupStat sums the non-reclaimable keys memory.stat carries and
