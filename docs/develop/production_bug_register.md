@@ -2778,6 +2778,12 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     `question_text`) and the delivery render (`:3387`, `pre_translation_question or question_text`) see different
     strings when `cross_languages` or `keyword` is on, because `:1507` appends keywords after `:1497`. The evidence
     budget is computed for a prompt that is not the one sent. Open.
+- **RC-140 (Mistral OCR import of an undefined function; lab vendor design review, sol r1, 2026-11-12; fork code;
+  pre-existing; not fixed):** `rag/app/naive.py:541-543` and `rag/flow/parser/parser.py:584-586` import and call
+  `ensure_mistral_ocr_from_env` from `api/db/joint_services/tenant_model_service.py`, which defines no such function
+  at `22bb643`, `20f1a44f6` or HEAD `461a80e72` (its siblings `ensure_mineru_from_env`, `ensure_paddleocr_from_env` and
+  others exist). Choosing the Mistral OCR layout path therefore raises `ImportError` at parse time. Fix direction: add
+  the function beside its siblings, or remove the branch. Open.
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
