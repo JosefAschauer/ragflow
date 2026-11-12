@@ -2765,6 +2765,19 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     - RC-132, RC-133: open. The prompt scope rules failed their A/B (no effect on Q1 or Q2, one runaway answer on the
       control) and were reverted (fork RFC §7). The next approach is the operator's decision.
     - Lab: the lab session re-vendors `20f1a44f6` (operator, 2026-11-12).
+- **RC-137..RC-139 (fork unit S design reviews, sol r1/r2, 2026-11-12; fork code; pre-existing; not fixed):**
+  - **RC-137 (answer-shape drift):** the invariant 158 classifier (`classify_answer_shape`, temperature 0) labelled the
+    same question "What can I do against Insomnia with accupuncture?" `enumerate` live (11-12 07:49) and `focused` in
+    the paid B recording (11-12), on different packages. That switches catalog against ranked evidence selection. Fix
+    direction: measure the label's stability per question before relying on it. Open.
+  - **RC-138 (restrictions lost on follow-up rewrite):** the follow-up planner rewrites a short follow-up into one
+    retrieval question (`follow_up_retrieval_questions`, `follow_up.py:1903`, used at `dialog_service.py:1487`). A
+    restriction stated only in an earlier turn is not guaranteed to survive into the rewrite, so the answer prompt's
+    "User question" can lose it. Open; unit S (fork RFC §9) explicitly does not cover it.
+  - **RC-139 (budget and delivery render different questions):** the answer-budget render (`dialog_service.py:2888`,
+    `question_text`) and the delivery render (`:3387`, `pre_translation_question or question_text`) see different
+    strings when `cross_languages` or `keyword` is on, because `:1507` appends keywords after `:1497`. The evidence
+    budget is computed for a prompt that is not the one sent. Open.
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
