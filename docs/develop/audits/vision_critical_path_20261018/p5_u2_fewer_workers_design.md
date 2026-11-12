@@ -1,4 +1,9 @@
-# Design: U2, adaptive memory-derived admission of sidecar children (P5, 2026-11-12, v3)
+# Design: U2, adaptive memory-derived admission of sidecar children (P5, 2026-11-12, v3.1)
+
+v3.1 folds the sol r3 review of v3 (`review_u2_admission_design_r3.md`, SHIP WITH FIXES, F1-F8; disposition at the
+end): no Nak on the no-progress state (F1), the enrich and VG mappings (F2), the corrected first overlap and floor
+(F3), the real cold-child cost (F4), a size-aware estimate (F5), the process floor in R4 (F6), the OOM-underrun
+effect (F7), the tmpfs copy in the reservation (F8). Design only; no code, no lab change, no commit by the designer.
 
 v1 proposed a fixed K=2 beside a large document (sol r1, `review_u2_k2_design_r1.md`); the operator ruled out
 hardwired caps. v2 derived an admission from the ingestor's cgroup (sol r2, `review_u2_admission_design_r2.md`,
@@ -12,15 +17,16 @@ config change. Lines cited are those of the tree at `ca87930e2`.
 ## Proposal in one paragraph
 
 Every sidecar child of the ingestor is admitted against the cgroup it runs in: the limit `memory.max` minus the
-live non-reclaimable use, against the cost of the child, where the cost is the largest **process-tree** peak this
-process has observed for the same call kind at a request no smaller than this one. A kind whose cost at this size
+live non-reclaimable use, against the cost of the child, where the cost is a **process-tree** peak this process has
+observed for the same call kind: the smallest peak seen for a request no smaller than this one, never below the
+largest peak seen for a request no larger (R3, section 3.2). A kind whose cost at this size
 has not been observed is **cold** and runs **exclusive**, alone, exactly as the deployed `ChildExclusion` runs a
 large document today; a kind whose cost is known runs **shared with a reservation**, and waits, FIFO, when the
 reservation does not fit now. Nothing is refused on a prediction: the only permanent refusal is an observed cost
 that cannot fit the cgroup alone. The run-level exclusive in `Runner.Run` and the `doc.Size > largeSource` test
 that turns look-ahead off for large documents go; the large-source gate stays as the lab-wide serialisation of
 large runs. The first admission the general rule allows is the overlap of range n+1's canonical with range n's
-index inside one large run (section 4): 34,736 s → about 26,800 s for `69f1d25c`, bounded by the runner's
+index inside one large run (section 4): 34,736 s → about 26,900 s for `69f1d25c`, bounded by the runner's
 range-ordered index, which the admission does not change. **Size: days of implementation and about two weeks of
 calendar with the measurement**; one astra pass on the admission code, none on this prose.
 
@@ -36,7 +42,7 @@ calendar with the measurement**; one astra pass on the admission code, none on t
 | r1 `69f1d25c` (102 ranges): canonical steps 8,021 s (avg 78.6, max 120.4 incl. the plan and source read), index 26,715 s (avg 261.9, min 55, max 411.8); in every range the index step outlasts the next canonical (0 of 101 exceptions); cgroup composite max **9.121 GiB during a canonical step** (range 1188-1200) and **6.379 GiB during an index step** (range 684-696) with `n_other_py` max 2 (render worker + resource tracker, never sampled as children); `n_child` max 1 everywhere | `p5_u2_exclusive_runs/r1_69f1d25c/{steps.tsv,mem200.tsv,result.json}`, scratch script `u2v3_steps.py` (read-only over the folder) |
 | M's sampler records RSS/HWM only for processes whose cmdline contains `/sidecar/canonical.py`; other python processes are counted in `n_other_py` | `p5_u2_exclusive_runs/scripts/sampler200.py:42-49` |
 | Production: `MAX_CONCURRENT_TASKS = int(os.environ.get("MAX_CONCURRENT_TASKS", "5"))` | `ragflow_p1/rag/svr/task_executor_limiter.py:20` (read-only) |
-| Settlement of a run that returns without a terminal status: the message is **Nacked** and redelivered (DB truth decides ack/nack) | `ingestion_service.go:1066-1073`, `runTask` `:943-957` |
+| Settlement of a run that returns without a terminal status: the message is **Nacked** (a plain `Nak`: instant redelivery, no backoff) and redelivered at most `MaxDeliver` 16 times; no reaper reschedules a non-terminal task afterwards (`ScheduleCreatedTasks` moves CREATED only) | `ingestion_service.go:1066-1073`, `runTask` `:943-957`, `nats.go:483` (`Nak`), `:281` (`MaxDeliver 16`), `ingestion_task_service.go:991-998` (r3 F1, verified by the main agent) |
 | Per-call parent copies: canonical `Call` clones the request (`caller.go:42`), `ValidateRequest` unmarshals it (`validate.go:133`), decodes the source and re-encodes it to compare (`:98-99`); `CallPlan`, `CallIndex`, `CallEnrich`, `CallVisualGraph` marshal the struct once (`plan.go:128`, `index.go:198`); a vision index request carries the whole source (`index.go:102`, `runner.go:733`) | the files |
 
 The brief's numbers (34,736 s, 8.838 GiB non-reclaimable, 9.121 composite, 263.5 MiB `/tmp`, per-kind HWMs, GPU
@@ -128,35 +134,62 @@ error never admits and never refuses.
   document or dataset). Structural, derived from the source and a pre-existing cap, never from a per-range count:
   a per-range `n` (chunk bytes, task JSON) would make every range whose request exceeds the earlier ones cold and
   serialise most of a document. The render grandchild holds the whole PDF (section 0), so bytes, not pages, size
-  the index child (r2 F4 and F5 fold; v2's "index by pages" is withdrawn). `p_max` absorbs the per-range variance
-  of chunks and pages; the underrun count (section 8) measures how well.
-- **Record** per key (kind, section 3.2 last bullet): two observations only, `(n_max, p_at_nmax)` and `(p_max,
-  n_at_pmax)`, plus a count and an underrun count. Constant size; no list.
+  the index child (r2 F4 and F5 fold; v2's "index by pages" is withdrawn). The upper staircase absorbs the
+  per-range variance of chunks and pages (every completed range raises it when it peaks higher); the underrun count
+  (section 8) measures how well.
+- **Record** per kind (r3 F5): the completed observations `(n, tree peak)` kept as two monotone staircases, each
+  pruned by dominance so it holds only its steps: the **upper** staircase keeps an observation only if its peak
+  exceeds every observation at a smaller `n` (so `upper(n)` = the largest peak seen at a request no larger than
+  `n`), the **lower** staircase keeps an observation only if its peak is below every observation at a larger `n`
+  (so `lower(n)` = the smallest peak seen at a request no smaller than `n`). Each step is a strictly larger `n` and
+  a strictly larger (upper) or smaller (lower) peak; in practice tens of steps per kind, never one per range. Plus
+  `n_max` (the largest completed observation), a count, an underrun count and the refusal observations of the OOM
+  bullet below.
 - **Estimate rule R3.** `est(kind, n)`:
   - no observation, or `n > n_max` → **cold**: no estimate; the child runs alone (section 3.3). Never an
     extrapolation, through the origin or affine (r2 F4): the first child of a kind at a new largest size is observed,
     not predicted. Cold happens once per kind per new largest `n` per record lifetime, so for parse runs only when a
     document larger than every earlier one arrives: its range 0 is cold for plan, canonical and index; every later
     range of that document, and every smaller document, is warm.
-  - `n ≤ n_max` → `est = p_max`: the largest tree peak the kind has ever needed. No monotonicity assumption (a
-    smaller document may need more than a larger one: M's ordinary peaks, 2.7-4.1 GiB, hardly track bytes).
-- **Fits alone (R4)**: `est + parent(n) ≤ L`, else `ErrChildTooLarge{kind, n, est, parent, L}`: the one permanent
-  refusal, decided at the entry before queuing and, for a run, before the purge (section 3.5). A cold kind passes.
-  An observed child's tree peak and the parent bytes of its own call were resident together under L, so for the
-  same kind and `n ≤ n_max` R4 fails only when L was lowered since (a legitimate permanent refusal) or when
-  `p_max` was observed within `parent(n)` of L (a near-OOM of that kind, surfaced as such: section 3.5 on F12).
-- **Record key and lifetime (r2 F14).** Recommended: **process-local**, keyed by kind, empty at every ingestor start.
-  Cost: one cold child per kind at the largest size after each restart (minutes of serialisation per restart, the
-  deployed behaviour for a whole run). A persisted record would need an image fingerprint (the venv, the `/lab-hf`
-  weights) that the manifest digest does not cover and the process cannot read from its own image; it is a later
-  unit if restarts prove costly (operator question Q2). No seed constant; the `max_rss_mib` code defaults
+  - `n ≤ n_max` → `est = max(upper(n), lower(n))`: at least every peak seen at this size or below, and at least the
+    cheapest request seen at this size or above. **Coupling, stated (r3 F5):** one large document's peak reaches
+    only requests larger than every document observed below it (`lower(n)` for an ordinary `n` is bounded by the
+    ordinary observations at or above `n`; `upper(n)` never includes a larger document), so after `69f1d25c` is
+    observed an ordinary canonical at or below the largest ordinary size seen keeps its ordinary estimate; a
+    document between the largest ordinary one and the large one is reserved at the large one's peak until a
+    document of its own size completes. No monotonicity assumption beyond that bound (M's ordinary peaks, 2.7-4.1
+    GiB, hardly track bytes): the upper staircase carries the small-document peaks upward, the lower staircase
+    never below them.
+- **Fits alone (R4)** (r3 F6): `est + parent(n) + floor ≤ L`, else `ErrChildTooLarge{kind, n, est, parent, floor,
+  L}`: the one permanent refusal, decided at the entry before queuing and, for a run, before the purge (section
+  3.5). `floor` is this process's irreducible use at the check, read from `runtime/metrics`: the runtime's classes
+  other than live heap objects and released or free spans (stacks, metadata, GC structures), plus the payload the
+  caller already holds for this call (a run's source and its b64, `2.33 × source`, `runner.go:305, 315`; an entry's
+  request R). Other runs' payloads are contention, not floor. A cold kind passes. An observed child's tree peak and
+  the parent bytes of its own call were resident together under L, so for the same kind and `n ≤ n_max` R4 fails
+  only when L was lowered since (a legitimate permanent refusal), when a refusal observation exists (the OOM bullet),
+  or when the observation was made within `parent(n) + floor` of L (a near-OOM of that kind, surfaced as such:
+  section 3.5 on F12).
+- **Record key and lifetime (r2 F14, r3 F4).** Recommended: **process-local**, keyed by kind, empty at every
+  ingestor start. The real cost per restart (the cold child of each kind runs alone, section 3.3): the parse kinds
+  about 5 minutes for the largest document seen (r1: plan + canonical 0 120 s, index 0 111 s); the **first
+  enrichment** after a restart alone for its whole call (r1's row 58 min, `f9478b05`'s 1.5 h); the **first VG
+  build** alone for its whole call (up to its 24 h budget; the sweep is off in the lab today). Not minutes for
+  every kind: hours for enrich and VG. A persisted record (V8) would reduce this to once per sidecar version but
+  needs an image fingerprint (the venv, the `/lab-hf` weights) that the manifest digest does not cover and the
+  process cannot read from its own image (operator question Q2). No seed constant; the `max_rss_mib` code defaults
   (`fork_sidecar_config.go`) are not reused.
-- **OOM backstop.** `memory.oom.group 0`: the kernel kills the largest process of the cgroup, which may be the Go
-  process (1.6 GB plus the waiting runs' payloads) rather than the child. A child killed that way fails its call
-  (`ErrProcess`); the record stores its tree peak as `p_max` with the underrun flagged; an ingestor killed that way
-  restarts with an empty record (every run redelivered, as today after a restart). Cold children carry this risk
-  exactly as the deployed exclusive run does; warm children carry it only on an underrun (actual > est), which the
-  measurement counts.
+- **OOM backstop and the underrun's effect (r3 F7).** `memory.oom.group 0`: the kernel kills the largest process of
+  the cgroup, which may be the Go process (1.6 GB plus the waiting runs' payloads) rather than the child. A child
+  killed that way fails its call (`ErrProcess`) and its observation is a lower bound, so it is **not** entered as a
+  warm estimate: the kind's `n_max` drops to the largest completed observation below the killed `n` (every step at
+  or above it leaves both staircases), so that size is **cold again** and the next child there runs alone. A child
+  killed while running alone has shown the kind cannot fit the cgroup at that size: its kill peak is kept as a
+  **refusal observation** `(n_killed, peak)`, and R4 fails for every `n ≥ n_killed` with `ErrChildTooLarge`
+  (observed, not predicted) until the record is reset or L grows. A warm child that completed above its estimate
+  (an underrun without a kill) updates the staircases and is counted; the measurement reports the ratio. An
+  ingestor killed by the OOM killer restarts with an empty record (every run redelivered, as today after a restart).
+  Cold children carry the OOM risk exactly as the deployed exclusive run does; warm children only on an underrun.
 
 ### 3.3 Admission (A3): one queue, two take modes, a wake clock, a progress rule
 
@@ -175,16 +208,26 @@ index child waiting up to `VisionWait` for the lease holds its reservation, r2 F
   its kind warm; letting warm takes pass it would keep its whole kind cold. Starvation bound of the warm head: the
   cold children that arrive while it waits, each bounded by its call budget; in R-C that is the large run's three
   range-0 children (about 6 minutes in r1) passing four queued ordinary runs once. A cold head has no fit test: in
-  the idle state it runs (progress rule below). A cold `tryOnce` call never waits: it misses (`noHeadroom`) and the range
-  reruns as the head. Consequence stated plainly (operator question Q5): a cold child holds exclusive for its whole
-  life: a canonical ≤ 81 min, an index ≤ 3 h, an enrich of a 25k-chunk document hours, a VG build up to 24 h (sweep
-  off in the lab today). For parse runs this is strictly less than the deployed whole-run exclusive (9.6 h for
-  `69f1d25c`); for enrich and VG it is new.
-- **Warm take (shared with a reservation).** Reservation `res = est + parentBytes`; the fit condition, read under
-  the queue's mutex with a fresh signal: `U + Σ_i max(0, res_i − tree_i) + res ≤ L` and `tmp_avail − Σ_i tmp_i ≥
-  tmpBytes`, where `tree_i` is in-flight child i's live group Σ `VmRSS` (0 before it spawns) and `tmp_i` its
-  reserved `/tmp` bytes (r2 F7: a canonical child reserves its Docling copy, `0.75 × b64 length`, from `Admit`
-  until `release`). `parentBytes` (r2 F6) is structural per path, a multiple of **this call's request length** R
+  the idle state it runs (progress rule below). A cold `tryOnce` call never waits: it misses (`errNoHeadroom`) and
+  the range reruns as the head. **The cold child's real cost (r3 F4), stated:** exclusive is held from `Admit`,
+  which precedes the vision-lease wait and the tenant-lock wait in `Index` (`sidecar.go:212` before `:222-223` and
+  `:253`) and the tenant exclusive wait in `Enrich`, to `release` after the call. By the budgets a cold index can
+  hold it for `VisionWait` 3 h + the tenant wait 3 h + the call 3 h, a cold canonical 81 min, a cold enrich 3 h +
+  3 h, a cold VG its 24 h budget; in practice (one ingestor in the lab, slots free) the call alone: r1's index 0
+  111 s, its enrichment 58 min. Taking exclusive **after** those leases is wrong by the lock order: with
+  `vision_slots` 1 (the default) a warm index admitted and waiting for the slot that a pending cold index holds
+  would wait for ever while the cold index waits for the warm one's reservation to drain (a cycle); so exclusive
+  stays at `Admit`. For parse runs this is strictly less than the deployed whole-run exclusive (9.6 h for
+  `69f1d25c`); for enrich and VG it is new and it is hours (operator question Q5).
+- **Warm take (shared with a reservation).** Reservation `res = est + parentBytes + tmpBytes`; the fit condition,
+  read under the queue's mutex with a fresh signal: `U + Σ_i max(0, res_i − tree_i − landed_i) + res ≤ L` and
+  `tmp_avail − Σ_i (tmp_i − landed_i) ≥ tmpBytes`, where `tree_i` is in-flight child i's live group Σ `VmRSS` (0
+  before it spawns), `tmp_i` its reserved `/tmp` bytes (r2 F7: a canonical child reserves its Docling copy, `0.75 ×
+  b64 length`, from `Admit` until `release`) and `landed_i` the bytes of that copy already written, sampled with the
+  group as the size of the call's Docling workdir (`FORK_CANONICAL_WORKDIR`, `/tmp/docling/<task id>`, which the
+  entry knows). The copy is tmpfs: charged to the cgroup as `shmem`, in U once it lands and in no member's `VmRSS`,
+  so it is reserved against L until it lands and against `/tmp` until the child is reaped (r3 F8). `parentBytes`
+  (r2 F6) is structural per path, a multiple of **this call's request length** R
   (not of the document-level `n`): canonical `3.75 × R` (clone 1, unmarshalled b64 string 1, decoded source 0.75,
   re-encode 1; the request itself is already in U at the entry); plan, index, enrich, VG `1 × R` (the marshal inside
   the boundary call; for an index call the entry computes R from the b64 length and the chunks' bytes before the
@@ -195,7 +238,7 @@ index child waiting up to `VisionWait` for the lease holds its reservation, r2 F
   garbage; when a `wait` take is queued, and only then, `Run` calls `runtime.GC()` then `debug.FreeOSMemory()`
   before the wake so the re-read sees the drop, r2 F2; an empty queue pays nothing per run end), and the **wake
   clock**: while any `wait` take is queued, the queue re-reads the signal every
-  `LockRenewEvery` (the runner's existing periodic clock, one minute in the lab, `fork_document.go:111`; no new
+  `LockRenewEvery` (the runner's existing periodic clock, one minute in the lab, `fork_document.go:112`; no new
   constant). The clock is what makes memory freed by another process in the cgroup (abstain, probes, r2 F8) and
   heap returned by the Go runtime reachable without an event.
 - **Progress rule (r2 F1, replaces v2's termination rule).** On any wake with **nothing in flight** (no reservation,
@@ -203,13 +246,17 @@ index child waiting up to `VisionWait` for the lease holds its reservation, r2 F
   `FreeOSMemory()` once, re-read; if the warm head fits, admit it; else admit the
   **first later `wait` take that fits** (skip-ahead; it is allowed only in this idle state, so a head is never
   starved while something is in flight; its run ends, drops its payload, and wakes the head); else nothing in this
-  process can shrink U (U is the Go heap of the queued runs and other processes): the head ends its wait with
-  `ErrNoHeadroom{kind, n, res, U, L, queued}`, a **transient** error: the run returns without a terminal status
-  and its message is **Nacked and redelivered** (the lost-lease path, `runTask :943-946`; settlement by DB truth
-  `:1066-1073`), which drops that run's payload and lets the others proceed; a marker pass leaves the marker
-  (`MarkerLeft`, not counted). It is never `ErrChildTooLarge`. Reachability in the lab: it needs U of pure Go heap
-  and foreign processes above about `L − res` ≈ 12 GiB; a correctness backstop, counted by the measurement
-  (expected 0).
+  process can shrink U (U is the Go heap of the queued runs and other processes): the head **keeps waiting on the
+  clock** (r3 F1), with a Warn line per tick, `fork admission: no progress` with `kind`, `n`, `res`, `U`, `L` and
+  the queued runs with their payloads, until a tick sees U drop (a foreign process ends, a later waiter that fits
+  is admitted and its run ends) or the wait is ended from outside: a user stop (STOPPED), a lost run lease
+  (redelivery), the ingestor's shutdown. No error is returned for this state and nothing is Nacked: a Nak here would
+  redeliver instantly (`nats.go:483`), the run would re-read its source and reach the same state, and after
+  `MaxDeliver` 16 the task would stay RUNNING for ever with no reaper (section 0; the pre-existing lab defect row of
+  section 5). The waiting run holds its run lease and its NATS worker with the heartbeat, as any blocked run does
+  today; the operator's stop is the named way out. Never `ErrChildTooLarge`. Reachability in the lab: it needs U of
+  pure Go heap and foreign processes above about `L − res` ≈ 12 GiB; a correctness backstop, counted by the
+  measurement as "no-progress ticks" (expected 0).
 - **Stop, lost lease.** As deployed: a wait ends with the caller's context; a lost lease is `errLeaseLost` alone,
   any other end keeps the context error with its cause (a preempted look-ahead reads as cancelled and preempted).
 - **Lock order** (section 3.6): the admission is taken where shared is taken today, before every Kvrocks lease; a
@@ -243,19 +290,27 @@ the reservation. The reservation belongs to the child, not to the budget grant: 
   task)` and the index path's `1 × (b64 + maxResult)`; cold passes; a failure is `ErrChildTooLarge` before any fork
   output is touched (no purge, no ledger, no child). "Fits now" is never checked here: contention means waiting at
   the child, never refusing (r2 F3). Mid-run (r2 F12): every later canonical and index child presents the same
-  `n`, so R4 can fail mid-run only after an observation **during this run** placed `p_max` within `parent(n)` of L
-  (a near-OOM of that kind). That case is logged as "fork admission: a <kind> child of this run
+  `n`, so R4 can fail mid-run only after an observation **during this run** placed the kind's estimate at this `n`
+  within `parent(n) + floor` of L (a near-OOM of that kind), or a refusal observation was recorded (r3 F7). That case is logged as "fork admission: a <kind> child of this run
   peaked within <parent> of the limit" and fails the run as `ErrChildTooLarge` after the purge, leaving the
   partial range set a lost lease leaves today; pinned as the only mid-run permanent refusal.
 - `lookahead.go:83`: `doc.Size > largeSource` removed; `start` marks the look-ahead context `tryOnce`; a miss
-  (`ErrNoHeadroom` from `Admit` in `tryOnce` mode) is classified beside `preempted` (`:270-271`): no origin, counted
-  as `noHeadroom` in the run-end line, the range reruns as the head. `fill`'s grant and slot are released on the
-  miss as on a preemption.
-- Error mapping: `ErrChildTooLarge` → `runTask` FAILED with the text (as any error, `:970-975`); `ResolveMarker`
-  counts it toward `MaxEnrichmentRetries` (permanent for this record and L; a marker left forever would be a silent
-  loop; exhaustion names the reason). `ErrNoHeadroom` → `runTask` returns without a terminal status (added beside
-  `LeaseLost`, `:943-946`) → Nack → redelivery; `ResolveMarker` → `MarkerLeft`, not counted (beside
-  `ErrLargeSourceBusy`, `enrichment_marker.go:171-174`).
+  (the unexported `errNoHeadroom` from `Admit` in `tryOnce` mode, the only place it is returned) is classified
+  beside `preempted` (`:270-271`): no origin, counted as `noHeadroom` in the run-end line, the range reruns as the
+  head. `fill`'s grant and slot are released on the miss as on a preemption.
+- Error mapping (r3 F1, F2): the admission returns exactly two errors to callers, `ErrChildTooLarge` (permanent)
+  and the caller's context error (stop, lost lease); a wait is a wait, never an error.
+  - run: `ErrChildTooLarge` → `runTask` FAILED with the text (as any error, `:970-975`); `ResolveMarker` counts it
+    toward `MaxEnrichmentRetries` (permanent for this record and L; a marker left forever would be a silent loop;
+    exhaustion names the reason). A wait ended by stop or lost lease: as deployed.
+  - enrich (`ClassifyEnrichment`, `enrich.go:409-440`): `ErrChildTooLarge` as `setupErr` → a new case before the
+    `setup:` fallback, `failed("admission: …", EnrichmentRefused)`: the terminal class of a gateway refusal
+    (`:427`), which the sweep never re-queues, so no retry budget is burnt on a permanent refusal. A wait ended by
+    stop or lost lease → `leaseLost` true in `runForkEnrichment` (`fork_enrichment.go:167-169`) → `nil` terminal,
+    the row is left, `retry_count` unchanged (the deployed path). No other admission error reaches the classifier.
+  - VG (`visualgraph.go:174-185`): a new case `errors.Is(err, ErrChildTooLarge)` → `run.Outcome =
+    VisualGraphFailed` with the error, so the sweep writes `failed` with the reason (`fork_visual_graph.go:425-447`)
+    instead of `shutdown`; stop and lost lease keep `VisualGraphShutdown` / `VisualGraphLeaseLost`.
 - `newForkRunner`: builds `memsignal` (fails closed), `ChildAdmission`, the supervisor; passes `Supervise` on the
   `Command`.
 
@@ -283,12 +338,14 @@ head never waits on its own look-ahead's admission. Starvation of the head by lo
 | observed cost cannot fit alone (R4) | refused before the purge (run) or at the entry (any kind) | `ErrChildTooLarge` → FAILED with the text; marker: counted toward `MaxEnrichmentRetries` |
 | cost unknown at this size | cold: runs alone after the in-flight reservations drain | Info `fork admission: cold <kind> child runs alone` with `doc_id`, `n`, the drain count; the observation line at reap |
 | cost known, does not fit now | waits FIFO; woken by releases, run ends and the clock | Info at wait start and end (`kind`, `n`, `res`, `H`, position, seconds) |
-| nothing in flight and nothing fits, after the GC step | head → `ErrNoHeadroom` (transient) | run: no terminal status, Nack, redelivery; marker: `MarkerLeft`, not counted; Warn line with `U`, `L`, the queued runs and their payloads |
+| nothing in flight and nothing fits, after the GC step | the head keeps waiting on the clock; no error, no Nak (r3 F1) | Warn `fork admission: no progress` per tick with `U`, `L`, the queued runs and their payloads; the task stays RUNNING with its heartbeat; ends by a drop in U, a user stop, a lost lease or shutdown |
+| observed cost cannot fit alone, enrich / VG (r3 F2) | enrich: `EnrichmentRefused` terminal, not re-queued; VG: `VisualGraphFailed` with the reason | the enrichment row's terminal message `admission: …`; the VG sweep's `failed` row |
+| wait ended by stop or lost lease, enrich / VG | enrich: `nil` terminal, row left, `retry_count` unchanged; VG: `Shutdown` / `LeaseLost` | as deployed |
 | look-ahead short of headroom or behind a queued waiter | no child now, counted | run-end line `noHeadroom` |
 | signal unreadable at start, or no cgroup limit | fork runner does not start | `newForkRunner` error, ingestor log and admin status |
 | signal unreadable at an admission or wake | stays queued, re-read on the next tick | Warn line naming the path |
 | stop / lost lease during a wait | context error / `errLeaseLost` | STOPPED / redelivery, as deployed |
-| OOM kill despite admission | the call fails; the record stores the peak, underrun flagged | FAILED, `memory.events`, the record line |
+| OOM kill despite admission | the call fails; the size is cold again (killed warm) or a refusal observation (killed alone), r3 F7 | FAILED, `memory.events`, the record line naming which |
 | mid-run R4 failure (near-OOM observation) | run fails after the purge | `ErrChildTooLarge`, the named line; partial range set as after a lost lease |
 
 ## 4. Variant: overlap within one large run (a consequence of the rule, not a case)
@@ -300,10 +357,16 @@ With the run-level exclusive and `lookahead.go:83` gone, a large document gets t
 (`n` is document-level, section 3.2, so it is equal for every range), so the look-ahead canonical of range n+1 is
 admitted beside the index of range n when `U + res_index_remaining + res_canonical ≤ L`.
 
-**Expected gain (from r1, section 0).** Serial wall = Σ canonical + Σ index = 8,021 + 26,715 = 34,736 s. One-ahead
-wall = c₀ + Σ_n max(index_n, canonical_{n+1}) = **26,835 s** (0.773 of serial, −7,901 s, 2.2 h), equal to the
-index-bound floor Σ index + c₀ because every index step outlasts the next canonical (0 of 101 exceptions). Range 0
-runs cold, so the first overlap is canonical 1 beside index 0: the floor is reached within one range.
+**Expected gain (from r1, section 0; r3 F3).** Serial wall = Σ canonical + Σ index = 8,021 + 26,715 = 34,736 s.
+The cold start costs two serial canonicals, not one: `take(0)` starts the head canonical 0 and `fill` tries the
+look-ahead canonical 1 at once (`lookahead.go:117-125`, `wanted` = `next+1`), both cold; canonical 1 is a cold
+`tryOnce` and misses. When canonical 0 ends, `fill` (from `start`, `:287`) tries canonical 1 again, now warm, in a
+race with index 0's cold `Admit`: either canonical 1 is admitted first and index 0 waits for it, or index 0 is
+pending first and canonical 1 misses and reruns as the head after index 0. In both orders canonical 1 is serial.
+From `take(1)` on, canonical n+1 runs beside index n. Cold-start one-ahead wall = c₀ + i₀ + c₁ + Σ_{n≥1}
+max(index_n, canonical_{n+1}) = **26,917 s** (0.775 of serial, −7,819 s, 2.2 h; `u2v31_floor.py` over `steps.tsv`:
+c₀ 120.4, i₀ 110.5, c₁ 81.3), equal to Σ index + c₀ + c₁ because every index step outlasts the next canonical (0
+exceptions for n ≥ 1). The first overlap is **canonical 2 beside index 1**.
 
 **Expected memory.** The composite peaked at 9.12 GiB during canonical steps and 6.38 GiB during index steps
 (whole cgroup, render grandchild included, one child at a time). The overlap adds one index tree to a canonical
@@ -323,8 +386,9 @@ every ordinary run blocks for the large run's whole life, 9.6 h), which is the q
 document's.
 
 **How a measurement proves it** (section 8, run R-A): the same document re-parsed under v3, alone; claims: wall ≤
-Σ index + c₀ + the cold range (prediction about 27,000 s for `69f1d25c`, 0.78 of r1), ranges whose look-ahead
-canonical waited or missed (`noHeadroom`) = 0 after range 0, composite peak ≤ 14 GiB, `oom_kill 0`, every warm
+0.80 × r1 = 27,800 s (prediction 26,917 s for `69f1d25c`; the margin is the overlap's own CPU and GPU contention,
+which the serial step times do not contain), `noHeadroom` = exactly 1 (canonical 1's cold miss) or 2 (the race
+lost once more at canonical 0's end), and 0 after range 1, composite peak ≤ 14 GiB, `oom_kill 0`, every warm
 admission's actual tree peak ≤ its `est`, chunk and token counts equal to r1's (29,712 / 697,807: same bytes, same
 sidecar; a difference is a finding).
 
@@ -337,6 +401,7 @@ sidecar; a difference is a finding).
 | wake clock | — | `LockRenewEvery` (existing, 1 min) | reused, not new |
 | `largeSource` 128 MiB (`large_source.go:30`) | internal constant | unchanged | the gate's threshold; pre-existing; v2's A8 (a setting, fail closed when absent) is dropped from v3 to keep scope (r2 F10 b resolved by not touching it) |
 | 16 GiB gate, 768 MiB `/tmp`, watchdog 17/19.5 GiB | harness numbers | harness numbers, unchanged | the harness's safety, not product bounds |
+| **pre-existing lab defect (lab Go code, not a production-register entry; r3 F1)**: the lost-lease path's settlement Nacks with a plain `Nak` (`nats.go:483`: instant redelivery, no backoff), the consumer's `MaxDeliver` is 16 (`:281`), and no reaper reschedules a task whose deliveries are exhausted while its row is non-terminal (`ScheduleCreatedTasks` moves CREATED only, `ingestion_task_service.go:991-998`): a run that loses its lease 16 times in a row stays RUNNING for ever | constants and settlement | unchanged; v3.1 adds no trigger to it (nothing in the admission Naks) | one lab defect row, with this evidence; a fix (a `NakWithDelay`, a non-terminal reaper) is its own unit |
 | **pre-existing, same class, for the bug register (r2 F15), not fixed here**: `LargeSourceWait` 48 h (`large_source.go:26`), `VisionWait` = `IndexBudget` (`sidecar.go:87`), `WaitDelay` 200 ms (`caller.go:76`), `MaxSlots` 8 (`slot_lock.go:16`), `maxSource` 512 MiB (`sidecar.go:34`), `PlanBudget`/`CanonicalBudget`/`IndexBudget`/`VisualGraphBudget`/`EnrichBudget`, `MaxVisionRangePages` (`visiongateway.go:30`), `LockTTL` 5 min / `LockRenewEvery` 1 min / `StopTimeout` 150 s (`fork_document.go:111, 133`) | constants | unchanged | one register row: "fork sidecar path: hardwired waits, budgets and caps", with this list |
 
 ## 6. Units (one job, input, output, failure state)
@@ -347,7 +412,7 @@ sidecar; a difference is a finding).
 | V1 | `memsignal`: L, U (present keys), `/tmp`, startup check | `/sys/fs/cgroup`, `statfs` | `Read() (L, U, tmpAvail, error)` | unreadable, `max`, parse error → error; no default |
 | V2 | boundary hooks (`Supervise`, `Start`/`Wait` split) and the group supervisor + record (R3, R4) | pid, rusage, `/proc` | `est`, observation lines | hooks nil → behaviour unchanged for the API callers (pin); sampler loses `/proc` access → the observation is the rusage floor, flagged |
 | V3 | `ChildAdmission`: cold/warm takes, FIFO, `tryOnce`, wake clock, GC step, progress rule, reservations (parent, tmp), `context.Cause` waits | V1, V2 | `Admit/release` | the pins of section 7; mutants listed there |
-| V4 | wiring: five entries, `Run`'s exclusive removed, run-end wake, pre-purge R4, `lookahead.go:83` and `tryOnce` classification, error mapping (`ErrChildTooLarge`, `ErrNoHeadroom`) in `runTask` and `ResolveMarker`, `newForkRunner` | V3 | every row of section 1 covered | a `runProcess` caller in the ingestor without `Admit` fails a holder-count pin |
+| V4 | wiring: five entries, `Run`'s exclusive removed, run-end wake, pre-purge R4, `lookahead.go:83` and `tryOnce` classification, `ErrChildTooLarge` mapping in `runTask`, `ResolveMarker`, `ClassifyEnrichment` and the VG outcome switch, `newForkRunner` | V3 | every row of section 1 covered | a `runProcess` caller in the ingestor without `Admit` fails a holder-count pin |
 | V5 | L26 text (section 3.6), rebase prompt (`go_lab_rebase_prompt.md:1538-1541`), invariant verification entry, the register row of section 5 | V4 | docs | — |
 | V6 | sol review of the diff; **one astra pass on V3 + V4 only**: the progress rule, cold/warm interplay with writer preference, `tryOnce` classification, cancel paths, lock order | V1-V5 | SHIP | re-review capped at two rounds; round two records remaining risk |
 | V7 | measurement M-B (section 8) | deploy | verdict | per run below |
@@ -364,8 +429,10 @@ recorded sidecar; `caller_test.go` pins the hooks.
 | Cell | Pin |
 |---|---|
 | signal: each file missing, `max`, parse error, a key absent (`vmalloc`) | V1 errors name the path; the present-key set is summed; `max` → startup error |
-| record: no observation / `n ≤ n_max` / `n > n_max` | cold / `p_max` / cold; a smaller `n` after a larger observation is warm (the F4 order) |
-| R4: `p_max + parent > L` | `ErrChildTooLarge` at the entry and pre-purge; cold passes |
+| record: no observation / `n ≤ n_max` / `n > n_max` | cold / `max(upper(n), lower(n))` / cold; a smaller `n` after a larger observation is warm (the F4 order) |
+| staircases (r3 F5) | observations (37 MB, 4.1), (97 MB, 4.1), (270 MB, 6.5): est(37) = est(97) = 4.1, est(150) = 6.5, est(300) cold; a later (50 MB, 6.0) raises est(50..97) to 6.0 and leaves est(37) at 4.1; dominance pruning keeps only the steps (mutant: `est = p_max` → est(37) = 6.5) |
+| R4: `est + parent + floor > L` (r3 F6) | `ErrChildTooLarge` at the entry and pre-purge; cold passes; a run's floor carries its source + b64 (mutant: drop the floor → the pre-purge pin admits a child the fake runtime metrics show cannot fit) |
+| OOM underrun (r3 F7) | a warm child killed → that size cold again, the next child there runs alone; a child killed alone → refusal observation, R4 fails for `n ≥ n_killed`; a completed underrun updates the staircases (mutant: enter the kill peak as warm) |
 | cold take | runs with no reservation in flight; a warm take arriving meanwhile waits (writer preference); two cold takes serialise |
 | cold behind queued warm takes | the cold take runs first once in flight drains; the warm head keeps its position among the warm takes; the warm head is admitted after the cold child's release when it fits (mutant: let the warm head pass the pending cold take) |
 | per-range `n` | every range of one document presents the same `n` for plan, canonical and index (a request with more chunks or a longer task is still warm; mutant: size by request bytes → range 1 is cold) |
@@ -373,19 +440,20 @@ recorded sidecar; `caller_test.go` pins the hooks.
 | reservation of an admitted-not-spawned child | counts as in flight: a cold take waits for it; the progress rule does not fire |
 | `tree_i` | an in-flight child's live group RSS reduces its reservation to the remaining growth; a member outside the group is not summed |
 | parent bytes per path | canonical 3.75 × R, others 1 × R (a stub signal records the request) |
-| `/tmp` reservation | two canonical takes before either copy lands reserve both sources; a third waits when `tmp_avail` is short |
-| `tryOnce` fit, no waiter / fit, waiter queued / no fit | admitted / `ErrNoHeadroom` / `ErrNoHeadroom`; never waits; `fill` releases grant and slot; counted `noHeadroom`; the range reruns as the head |
-| progress rule: idle, head fits after GC / later waiter fits / nothing fits | head admitted / the later one admitted, the head stays first / head gets `ErrNoHeadroom`; never while something is in flight |
+| `/tmp` reservation (r2 F7, r3 F8) | two canonical takes before either copy lands reserve both sources against L and `/tmp`; a third waits when `tmp_avail` is short; a stub child writing into its workdir reduces its L reservation by what landed and its `/tmp` reservation not at all until reap (mutant: drop `tmpBytes` from `res`) |
+| `tryOnce` fit, no waiter / fit, waiter queued / no fit | admitted / `errNoHeadroom` / `errNoHeadroom`; never waits; `fill` releases grant and slot; counted `noHeadroom`; the range reruns as the head |
+| progress rule: idle, head fits after GC / later waiter fits / nothing fits (r3 F1) | head admitted / the later one admitted, the head stays first / the head stays queued, one Warn per tick, no error, no Nak; a stop ends it with the context error; a foreign drop in U on a later tick admits it; never while something is in flight (mutant: return an error from the idle state → the "stays queued" pin fails) |
 | run end wake | `Run` returning wakes a queued take (mutant: drop the wake → the pin hangs) |
 | wake clock | a foreign drop in U (fake signal) admits the head within one tick with nothing in flight and no event |
 | hooks | `Started` is called with the live pid before `Reaped`; a nil `Supervise` runs as today; `Reaped` carries rusage; a child killed by the timeout still reaches `Reaped` |
-| `Run` of a large document | no exclusive taken; its range 0 children are cold in turn; range 1's look-ahead canonical is admitted beside index 0 only when it fits (fake signal) |
+| `Run` of a large document (r3 F3) | no exclusive taken; its range 0 children are cold in turn; the look-ahead canonical 1 tried at `take(0)` misses (cold `tryOnce`); after canonical 0 either canonical 1 is admitted warm and index 0 waits for it, or index 0 is pending and canonical 1 reruns as the head (both orders pinned with a scripted fake signal); canonical 2 is admitted beside index 1 when it fits |
 | `lookahead` for a large document | not nil any more; `overlapping`, K, C, locks still disable it |
 | pre-purge R4 | fails before the purge with no ledger and no child; passes cold; the mid-run near-OOM case fails after the purge with the named line |
 | backfill plan, large document | gate held → `ErrLargeSourceBusy` (existing); gate free → the plan is admitted like any child (cold alone, warm reserved); no exception path |
-| `ErrNoHeadroom` mapping | `runTask` returns without a terminal status (the message is Nacked by settlement, existing test harness); `ResolveMarker` → `MarkerLeft`, `retry_count` unchanged |
-| `ErrChildTooLarge` mapping | FAILED with the text; `ResolveMarker` counts it |
-| VG wait error | `VisualGraphShutdown` / `VisualGraphLeaseLost`, never `Failed` (carried over) |
+| `ErrChildTooLarge` mapping, run and marker | FAILED with the text; `ResolveMarker` counts it |
+| `ErrChildTooLarge` mapping, enrich (r3 F2) | `ClassifyEnrichment` → `EnrichmentRefused` terminal with `admission:` in the message; the sweep does not re-queue it; `retry_count` unchanged (mutant: fall through to `setup:` retryable → re-queued) |
+| enrich wait ended by stop / lost lease | `nil` terminal, row left, `retry_count` unchanged |
+| VG wait error (r3 F2) | stop / lost lease → `VisualGraphShutdown` / `VisualGraphLeaseLost`; `ErrChildTooLarge` → `VisualGraphFailed` with the reason, the sweep writes `failed` (mutant: leave the default case → `shutdown`) |
 | stop / lost lease in every wait state (queued warm, pending cold) | context error / `errLeaseLost` alone |
 | API caller | `visioncanonical.Call` with a nil `Supervise` and no admission: unchanged (the API pools are outside the cgroup) |
 
@@ -394,13 +462,19 @@ cold); refuse on "fits now" pre-purge (the pre-purge pin); drop the run-end wake
 progress rule (the fake signal reports the drop only after `FreeOSMemory`); let the progress rule fire with a
 reservation in flight; let a `tryOnce` take pass a queued waiter; let a `tryOnce` take wait; drop the `/tmp`
 reservation; sum members outside the group; make `Reaped` skip rusage; keep the exclusive in `Run` (the overlap pin
-sees no second child); keep `lookahead.go:83`; count `ErrNoHeadroom` in `ResolveMarker`; return `ctx.Err()` instead
-of `context.Cause` (the lapsed-lease pin); wait with a plain `sync.RWMutex` (the stop pin hangs).
+sees no second child); keep `lookahead.go:83`; Nak or return an error from the idle no-progress state; map
+`ErrChildTooLarge` to `EnrichmentRetryable` or to `VisualGraphShutdown`; enter an OOM kill peak as a warm estimate;
+estimate with `p_max` instead of the staircases; drop the floor from R4; return `ctx.Err()` instead of
+`context.Cause` (the lapsed-lease pin); wait with a plain `sync.RWMutex` (the stop pin hangs).
 
 ## 8. Measurement M-B (after deploy; the same discipline as M)
 
 Record state is part of every run's preflight: the record is process-local, so B0 reads the admission's startup
-line (empty record) and the recreate time; no smoke document runs before a cold measurement (r2 F16 a). Every child
+line (empty record) and the recreate time, and before every run the admission's record dump line (per kind:
+`n_max`, both staircases, refusal observations) is captured, since R-B's warm pass and R-C run on a record the
+earlier runs filled (r3 F5: R-C's ordinary kinds are warm from R-B's documents, its large document cold; the
+coupling of section 3.2 is read off the dump, not assumed); no smoke document runs before a cold measurement (r2
+F16 a). Every child
 logs one admission line (`kind`, `n`, mode, `est`, `res`, `pid`, position, wait seconds) and one reap line (tree
 peak, rusage, members seen, `actual/est`), so the harness no longer assigns kinds from the task log and the sampler's
 `cmdline` selection is a cross-check only (r2 F16 c). Fresh `OUTDIR` per run; the watchdog of the exclusive design
@@ -408,12 +482,12 @@ peak, rusage, members seen, `actual/est`), so the harness no longer assigns kind
 
 | Run | State / control | Does | Claim each number proves | Fails when |
 |---|---|---|---|---|
-| R-A overlap, alone | control: r1 `69f1d25c` serial under the exclusive binary (34,736 s, 9.12 GiB composite, 29,712 chunks); record empty | re-parse the same document alone under v3 (`run 1, delete true`) | wall (claim ≤ 27,000 s = Σ index + c₀ + the cold range, versus 34,736); ranges with a look-ahead wait or `noHeadroom` after range 0 = 0 (the admission allowed every overlap); composite peak ≤ 14 GiB (the overlap's cost, versus 9.12 alone); `oom_kill 0`; `actual/est ≤ 1` for every warm admission (the cost model is safe); counts equal to r1 (same output) | `oom_kill > 0`, a permanent refusal, a watchdog stage, counts differ |
-| R-B admission under heavy load | control: M's heavy control (DL1-DL4, 97/71/62/37 MB, K=5, no admission: 18.20 GiB non-reclaimable, `memory.current` 19.58 of 20 GiB) | the same four documents, keeper depth 4, 1,500 s, first cold then warm (two passes; the cold pass is reported, the warm pass is the measurement) | composite peak < L with waits (the rule holds where K=5 alone did not); waits (total, max, kind, depth) = the cost of safety; docs/h versus M's mixed control (throughput beside the rule); `ErrNoHeadroom` count (expected 0) | `oom_kill > 0`, a permanent refusal |
+| R-A overlap, alone | control: r1 `69f1d25c` serial under the exclusive binary (34,736 s, 9.12 GiB composite, 29,712 chunks); record empty | re-parse the same document alone under v3 (`run 1, delete true`) | wall ≤ 27,800 s (0.80 × r1; prediction 26,917 = Σ index + c₀ + c₁, r3 F3); `noHeadroom` 1 or 2 and 0 after range 1, no look-ahead wait after range 1 (the admission allowed every overlap from canonical 2 on); composite peak ≤ 14 GiB (the overlap's cost, versus 9.12 alone); `oom_kill 0`; `actual/est ≤ 1` for every warm admission (the cost model is safe); counts equal to r1 (same output) | `oom_kill > 0`, a permanent refusal, a watchdog stage, counts differ |
+| R-B admission under heavy load | control: M's heavy control (DL1-DL4, 97/71/62/37 MB, K=5, no admission: 18.20 GiB non-reclaimable, `memory.current` 19.58 of 20 GiB) | the same four documents, keeper depth 4, 1,500 s, first cold then warm (two passes; the cold pass is reported, the warm pass is the measurement) | composite peak < L with waits (the rule holds where K=5 alone did not); waits (total, max, kind, depth) = the cost of safety; docs/h versus M's mixed control (throughput beside the rule); no-progress ticks (expected 0) | `oom_kill > 0`, a permanent refusal |
 | R-C large beside load | control: M on `f9478b05` (17.41 GiB at 330 s, watchdog stage 1, load stopped) | R-B's load at depth 4, then `99569ec4` or `c804462f` admitted (gate line within 60 s, target 5) and run to COMPLETED with the load kept four deep for one hour, then alone | composite peak < 16 GiB for the whole window (M failed at 17.41); ordinary documents completed during the large run (today 0 in 9.6 h); the large run's wall beside load versus R-A; waits per kind; `/tmp` max; GPU max | as R-B; stage 2 stops the large document, which then needs a re-run |
 | R-D cleanup | — | `cleanup.sh`: 0 everywhere | — | leftovers → delete by id, re-count |
 
-Pass: `oom_kill 0` in every run, no `ErrChildTooLarge`, `ErrNoHeadroom` 0, `actual/est ≤ 1` for every warm
+Pass: `oom_kill 0` in every run, no `ErrChildTooLarge`, no-progress ticks 0, `actual/est ≤ 1` for every warm
 admission (a cold admission has no estimate and produces the first observation), R-A's wall and counts, R-C's
 composite under 16 GiB. The remaining queue (`c804462f`, `a6b6a296`) then runs under v3 with the same preflight.
 R-A re-parses a document already parsed under the exclusive binary; the operator decides whether that duplicate
@@ -435,12 +509,18 @@ admit two cold children at once under any cancel order?" Sol reviews everything 
 ## 10. Operator questions
 
 - Q1 `child_sample_interval`: a required setting with the lab at 200 ms, or a code default? (v3: required.)
-- Q2 process-local record (cold once per kind per restart) versus persisted with an image fingerprint (V8 later)?
-  (v3: process-local first.)
+- Q2 process-local record versus persisted with an image fingerprint (V8 later)? The real per-restart cost of
+  process-local (r3 F4): about 5 min of cold parse children for the largest document, plus the first enrichment
+  after the restart alone for its whole call (about 1-1.5 h), plus the first VG build alone (its whole call, when
+  the sweep is on). (v3.1: process-local first, with that cost stated.)
 - Q3 refuse to start without a cgroup memory limit (`memory.max == "max"`) rather than fall back to the host total?
   (v3: refuse.)
-- Q4 the idle no-progress outcome is transient (Nack, redelivery), never a failure? (v3: transient.)
-- Q5 cold = exclusive for the child's whole life also for enrich and VG (hours for the first of each per restart)?
+- Q4 the idle no-progress state keeps the run waiting on the clock (RUNNING, heartbeat, Warn per tick, ended by
+  stop or a drop in U), with no Nak and no error (r3 F1)? The alternative, a Nak, ends in exhausted deliveries with
+  the task RUNNING for ever (the lab defect row). (v3.1: wait.)
+- Q5 cold = exclusive from `Admit` to release, which for an index spans its lease waits and for enrich and VG the
+  whole call: hours for the first enrich or VG after every restart (r3 F4). Accept, or exclude enrich and VG from
+  the cold rule at the price of no bound on their first run (not recommended: unbounded is what M measured)?
 - Q6 R-A's control: re-parse `69f1d25c` a second time, or use `a6b6a296` with r1 as a same-class control?
 - Q7 the throughput ceiling after v3 is the runner's range-ordered index (Σ index, 3.3 × production for this book):
   scope the index-parallelism design now, or after M-B?
@@ -450,10 +530,10 @@ admit two cold children at once under any cancel order?" Sol reviews everything 
 
 | F | Verdict in v3 | Where |
 |---|---|---|
-| F1 deadlock when every source holder waits | FIXED | 3.3 progress rule: in-flight includes admitted-not-spawned reservations; idle → GC step → head, else skip-ahead, else transient `ErrNoHeadroom` (Nack, redelivery) |
-| F2 Go heap lag → false refusal | FIXED | 3.3: `runtime.GC` + `FreeOSMemory` at run end before the wake and before any idle decision; the wake clock; no refusal from lag (only the transient outcome, after the GC step) |
+| F1 deadlock when every source holder waits | FIXED | 3.3 progress rule: in-flight includes admitted-not-spawned reservations; idle → GC step → head, else skip-ahead, else the head keeps waiting on the clock with a Warn per tick (r3 F1: no Nak, no error) |
+| F2 Go heap lag → false refusal | FIXED | 3.3: `runtime.GC` + `FreeOSMemory` at run end before the wake and before any idle decision; the wake clock; no refusal from lag |
 | F3 pre-purge refuses under contention | FIXED | 3.5: R4 "fits alone" only; cold passes; contention waits at the child |
-| F4 origin extrapolation lock-out | FIXED | 3.2 R3: no extrapolation; `n > n_max` → cold, run alone, observe; `n ≤ n_max` → `p_max` |
+| F4 origin extrapolation lock-out | FIXED | 3.2 R3: no extrapolation; `n > n_max` → cold, run alone, observe; `n ≤ n_max` → `max(upper(n), lower(n))` (r3 F5) |
 | F5 descendants (render grandchild) | FIXED | 3.2: process-group sum via `/proc` (`pgid == pid`), rusage as the floor; per-child cgroups impossible (ro mount, no delegation, section 0); index sized by bytes |
 | F6 unreserved parent allocations | FOLDED | 3.3 `parentBytes`: canonical 3.75 × R, others 1 × R (R = the call's request length), counted as a floor; the vision index request's source is in `n` and R |
 | F7 `/tmp` promised twice | FOLDED | 3.3: Docling bytes reserved from `Admit` to `release` |
@@ -466,6 +546,19 @@ admit two cold children at once under any cancel order?" Sol reviews everything 
 | F14 record key misses the image | FOLDED | 3.2: process-local record (recommended), persistence with a fingerprint as V8 (Q2) |
 | F15 constants on the path | PRE-EXISTING | 5: one register row listing them; not fixed here |
 | F16 M-A | FOLDED | 8: record state in preflight, cold pass before the measured pass, admission and reap lines per child (no tautological criterion), M's controls named per claim, the cold stall named in R-A/R-C |
+
+## Review findings (r3, on v3), disposition in v3.1
+
+| F | Verdict in v3.1 | Where |
+|---|---|---|
+| F1 no-progress Nak → exhausted deliveries, task RUNNING for ever | FIXED | 3.3 progress rule: the head keeps waiting on the clock (Warn per tick; ended by a drop in U, stop, lost lease, shutdown); no error, no Nak; 3.7 row; Q4; the pre-existing instant-Nak / `MaxDeliver` 16 / no-reaper property recorded as a lab defect row in section 5 (lab Go code, not the production register) |
+| F2 enrich and VG mappings | FIXED | 3.5 error mapping: `ClassifyEnrichment` gets `ErrChildTooLarge` → `EnrichmentRefused` (terminal, never re-queued); stop / lost lease → `nil` terminal, no retry burn; VG switch gets `ErrChildTooLarge` → `VisualGraphFailed`, stop / lost lease unchanged; 3.7 rows; pins in 7 |
+| F3 first overlap, floor, pin, R-A criterion | FIXED | 4: canonical 1 is serial in both orders of the `fill` / index-0 race; first overlap canonical 2 beside index 1; floor recomputed from `steps.tsv` as 26,917 s (c₀ 120.4 + i₀ 110.5 + c₁ 81.3 + Σ max), 0.775; pin in 7; R-A: wall ≤ 27,800 s, `noHeadroom` 1 or 2 and 0 after range 1 |
+| F4 cold cost understated | FIXED | 3.3 cold take: exclusive from `Admit`, before the vision-lease and tenant waits (`sidecar.go:212` before `:222-223`, `:253`): up to 9 h for an index by the budgets, the call alone in practice; "after the leases" rejected (a cycle with `vision_slots` 1); 3.2 restart cost restated (5 min parse, 1-1.5 h enrich, a whole VG build); Q2, Q5 reframed |
+| F5 `est = p_max` couples every ordinary child to the large peak | FIXED | 3.2 record as two dominance-pruned staircases; `est = max(upper(n), lower(n))`; the coupling stated (reaches only requests larger than every document observed below the large one); the proposal paragraph aligned; 8: the record dump captured before every run |
+| F6 R4 omits the process floor | FIXED | 3.2 R4: `est + parent + floor ≤ L`, floor = the runtime's non-object classes from `runtime/metrics` + the payload this call already holds (a run's source + b64, an entry's request) |
+| F7 OOM underrun flag without effect | FIXED | 3.2 OOM bullet: a killed warm child makes its size cold again; a child killed alone becomes a refusal observation, R4 fails for `n ≥ n_killed`; a completed underrun updates the staircases; 3.7 row; pin |
+| F8 tmpfs copy unreserved against L | FIXED | 3.3 warm take: `res` includes `tmpBytes` until the copy lands (the workdir's size sampled with the group), against `/tmp` until reap; pin |
 
 ## Impact checked
 
@@ -515,5 +608,8 @@ admit two cold children at once under any cancel order?" Sol reviews everything 
 
 - r1 (sol, v1 "K=2"): SHIP WITH FIXES; the operator ruled out fixed caps.
 - r2 (sol, v2): DO NOT SHIP, F1-F16; disposition above.
-- v3 (this file, 2026-11-12, designer agent): not yet reviewed. Binding: no implementation before a sol review of
-  this design and the operator's answers to Q1-Q8; the astra pass is for the V3 + V4 diff only.
+- r3 (sol, v3 at `27e70f6b7`): SHIP WITH FIXES, F1-F8 (`review_u2_admission_design_r3.md`, `04dc3f0e2`);
+  disposition above.
+- v3.1 (this file, 2026-11-12, designer agent): r3 F1-F8 folded; the amended 3.2/3.3/3.5/3.7 are the sections r3
+  asked to be checked once more. Binding: no implementation before that check and the operator's answers to Q1-Q8;
+  the astra pass is for the V3 + V4 diff only.
