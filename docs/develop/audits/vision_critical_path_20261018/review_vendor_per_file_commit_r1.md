@@ -188,3 +188,150 @@ commits are caught only by running the named tests in the lab image. That is a p
 (new), not a regression of the current tool, which never mixes commits. Pre-existing fork defect found:
 `ensure_mistral_ocr_from_env` is imported by `rag/app/naive.py:640` and `rag/flow/parser/parser.py:584` but
 defined nowhere in the fork (22bb643, 20f1a44f6, HEAD) — goes to `production_bug_register.md`.
+
+## Round 2 (v1.1, 55516bfe2)
+
+Reviewer: codex gpt-6.1-sol (profile: default), merged with reviewer-side checks; every finding re-verified
+against code (Step 4). Scope: `git diff b26c49715 55516bfe2 -- vendor_per_file_commit_design.md` only.
+Raw Codex output: `/tmp/ragflow-go-codex-review.out` (final report from line 4825). Codex left the tree
+unchanged (`git status --short`: untracked dirs only). Round 2 of max 2 (last).
+
+### Impact checked
+
+- CodeGraph CLI (`impact`/`callers`/`callees --file`, Codex): `verify` ← `lab_imports.activate`, `main`,
+  `plan_update`, `update`, `record_lab_changes`, vendor/oracle tests; `plan_update` ← `update` only;
+  `update` ← `main`, `UpdateTests`; `audit` ← `main`, `UpdateTests.setUp`; `record_lab_changes` ← fixtures +
+  `rc128/mutate.py` (literal sweep); `materialise_oracle` ← `prod_harness_phase`. Proposed `closure`,
+  `provenance`, `migrate_format2.py` do not exist yet. `LoadFactoryCatalog`: the current index now lists 9
+  callers **including** `newForkRunner` and `startForkAdmission` (the design's "CodeGraph misses two" sentence
+  is stale against today's index; the rule "CodeGraph plus the literal grep" stays correct, no finding).
+- Cited lines re-read (reviewer): `vendor_tool.py:120` (level resolution), `:123` (`import_module`);
+  `agent/component/__init__.py:43` (`globals()[name] = obj`), `:48` (non-literal `__all__`);
+  `common/settings.py:30-34`, `:433-436`; `rag/app/resume.py:203`; W7 `q1e3_prodbug_mutation_check.py:439-447`;
+  W8 `test_fork_settings_golden.py:326-335`; W9 `:243-246` vs `q1e_prodbug.py:581-582`; P10
+  `gen_embedding_check_golden.py:115-119`; P11 `fork_retrieval.go:229`; `fork_document.go:80`,
+  `fork_admission.go:45`; register `:2781` (RC-140). Fork (read-only `git show`): `dialog_service@22bb643:2004-2010`
+  and `:3561-3563` call with `max_images=`; `vision_pipeline@20f1a44f6:5775-5783` `_prompt_image_ids` has no
+  `max_images`; `:2575` names it `max_units`. All match. Codex adds a third `_selected_prompt_image_ids(...,
+  max_images=)` site at `dialog_service@22bb643:3760` (covered by the whole-tree rule; not a defect).
+- Lab-image probes (read-only `docker exec` on `ragflow-go-app-ingestor-1`, `-B`, no cache): see R2-1.
+
+### Findings
+
+#### R2-1 — High
+UNIT: F2 fix / §4.2 step 2 (+ pin 22)
+VERDICT: FAIL (regression introduced by the v1.1 fix)
+REASON: the prescribed runner (`python3 -B -m unittest` "per README 'Lab-runtime test suite'") cannot run the
+vendored fork tests that `tests_required` lists, so the only backstop for behaviour/fixture/data drift is
+unexecutable as written.
+EVIDENCE: 537 files under `vision_sidecar/vendor/test` are pytest-style (`import pytest`, top-level `def
+test_*`), 1 uses `unittest.TestCase`; the README loop (`vision_sidecar/README.md:176-178`) runs the sidecar's own
+`vision_sidecar/test_*.py`, not `vendor/test/...`. Probe: `/lab-python/bin/python3 -B -m unittest
+test/unit_test/rag/utils/test_symbol_lexicon.py` → `Ran 0 tests … NO TESTS RAN`, exit 5. pytest 9.0.2 exists in
+`/lab-python`, but `pytest -p no:cacheprovider -q` on the same file from the `/sidecar` mount fails at collection:
+`test/unit_test/conftest.py:47 os.makedirs(_LOCAL_NLTK_DATA)` → `OSError: [Errno 30] Read-only file system:
+'/sidecar/vendor/ragflow_deps'` (the mount is `read_only: true`, `docker/compose.go-app.yml:33,89,133`).
+Scenario: the RC-135/RC-134 update records step 2 as "run" with 0 tests (or a collection error), and the
+mixed-commit tree ships with its only behavioural check never executed.
+SCOPE: §4.2 step 2: name the runner (pytest, named files) and the writable location it runs from (a scratch
+copy of the vendor tree, e.g. a `copy`-reconstructed root, never the read-only mount and never the directory),
+require "collected N > 0, all passed" in the record; pin 22 (or the acceptance) asserts the listed files collect.
+Who checks: nothing mechanical — `update` only prints the list; the record is checked by the RC acceptance
+author and the reviewer of the ledger checkpoint. State that explicitly in §4.2.
+
+#### R2-2 — Medium
+UNIT: F2 fix / §4 R6 (+ pin 11c)
+VERDICT: FAIL
+REASON: R6's three checks (positional count, keyword names, required parameters supplied) are not Python's
+binding rules and the rule does not say which callable a ClassDef/decorated def stands for.
+EVIDENCE: design §4 R6 (`vendor_per_file_commit_design.md:352` ff.). Codex executed counterexamples:
+`def f(x)`, `f(1, x=2)` → R6 accepts, Python `TypeError` (duplicate binding); `def f(x, /)`, `f(x=1)` → accepts,
+`TypeError` (positional-only); keyword-only parameters likewise cannot be passed positionally. ClassDef "via its
+`__init__`": `self` must be dropped; classes without an own `__init__` are unspecified — 49 vendored files use
+`@dataclass` (e.g. `citation_attribution.py:92,101,109`, in the RC-134/136 set), 18 `NamedTuple`/`BaseModel`
+classes, plus exception classes and inherited constructors: "no params" refuses every construction, "skip"
+passes silently. `@overload` stacks exist (`common/data_source/google_util/util_threadpool_concurrency.py:82-128`):
+the stub must not stand for the implementation. A decorator that changes the call signature (wrapper with
+injected/defaulted args) gives a false refusal; `functools.partial` at module level is an `Assign` and is
+skipped (consistent with "rebound → not checked"). Function-local shadowing (`def g(f): f(...)`) — "never
+rebound" must mean in that scope, as R4 says "at top level" only.
+Scenario: an updated importer adds `f(1, x=2)` → closure ok → `TypeError` at runtime; or a new call to a
+dataclass imported from an updated module is refused (or silently passed) depending on the implementer's guess.
+SCOPE: R6 text + pin 11c cells: posonly/kwonly/duplicate binding; drop the receiver; class without own
+`__init__` (dataclass/NamedTuple/inherited) and decorated defs → recorded as unchecked (like `dynamic`), not
+refused; overload → bind the final non-`@overload` def. §4.2's "not covered" list adds instance-method calls
+(`obj.method(...)`) — R6 covers module-level names only.
+
+#### R2-3 — Medium
+UNIT: F1 fix / §4.1 (+ pin 21)
+VERDICT: FAIL
+REASON: `introduced = after − before` over a set of `(rule, importer, importee, name, detail)` tuples loses
+occurrence identity, so a new occurrence of an existing residue violation is hidden.
+EVIDENCE: design §4.1 (`:381`); residue site `vendor/rag/app/naive.py:640` (function-local import of the
+undefined `ensure_mistral_ocr_from_env`, RC-140).
+Scenario: an update to `naive.py` adds the same import at module scope (or a second `f(max_images=…)` call in an
+importer already in the residue) → identical tuple → `introduced == []`, `CLOSURE_RESIDUE` unchanged, and the
+module now fails at import. The opposite choice (line numbers in `detail`) turns every line shift in an updated
+residue file into "resolved + introduced" and refuses pure residue.
+SCOPE: §4.1 + pin 21: compare per-`(rule, importer, importee, name, detail)` **counts** (multiset; refuse when a
+count rises), no line numbers or commit ids in the key; one pin cell adding a second occurrence of a residue
+violation → refused; one cell moving a residue file whose violation is unchanged → not refused.
+
+#### R2-4 — Medium
+UNIT: F3 fix / §6 landing order
+VERDICT: FAIL
+REASON: commit 1 activates format-2-only `verify` while today's `update` (until commit 2) and `audit` (until
+commit 3) still build format-1 entries.
+EVIDENCE: `vendor_tool.py:252` builds `{"sha256", "bytes", "dirty": False}` (no `commit`); `update` writes blobs
+and the manifest (`:268-271`) before `verify` (`:272`); `audit` returns `{"format": 1, … "dirty": …}` (`:143-145`).
+Scenario: after commit 1 is deployed, an `update` run in the mounted checkout writes a manifest that the new
+`verify` rejects after the write; every sidecar worker then refuses to start until the manifest is restored.
+SCOPE: §6: commit 1 makes `update`/`audit` refuse up front on a format-2 manifest (or lands U3's entry shape
+with U1); no other change.
+
+#### R2-5 — Low
+UNIT: F8 fix / §5 step 2, main-branch alternative
+VERDICT: FAIL (doc)
+REASON: the alternative "empty conversion list, then `update --commit 20f1a44f6 --path …symbol_lexicon.py
+--path …test_symbol_lexicon.py`" is refused by §3.1 step 3: both entries keep `lab_change.fork_sha256 =
+blob(22bb643)` and the fork blob at `20f1a44f6` differs, so `update` demands `--retire-lab-change`.
+EVIDENCE: design §3.1 step 3 second bullet (`:253-256`) vs §5 step 2 alternative.
+SCOPE: add `--retire-lab-change` for both paths to the §5 alternative command.
+
+### Stated, not findings
+
+- `tests_required` / "not deployed until recorded": not mechanically enforceable; the design says the tool cannot
+  run the lab image. Acceptable once R2-1 makes the run executable and §4.2 names who checks.
+- `--convert` preconditions (F8): the four per-entry checks plus "refuse, nothing written" close the r1
+  scenario; unstated but implied refusals (path not in the manifest, duplicate `--convert`) belong in pin 17b.
+- Landing commit 1 + recreate: consistent with §1.3 and the RUNNING-task rule; directory bind mounts, so no
+  inode issue. Commits 2–4 change no manifest byte.
+- `dynamic_exporters` makes every name imported from `agent/component` a permanent pass — acceptable, recorded.
+
+### Round-1 closure
+
+| Finding | Status |
+|---|---|
+| F1 | Closed (existing residue no longer blocks updates); new defect R2-3 |
+| F2 | Not fully closed: R6 catches the cited `max_images` drift; R2-1 (test run unexecutable) and R2-2 |
+| F3 | Closed for the oracle writer and `provenance`; new landing defect R2-4 |
+| F4 | Closed |
+| F5 | Closed |
+| F6 | Closed |
+| F7 | Closed |
+| F8 | Closed; R2-5 is a doc slip in the alternative path |
+| F9 | Closed |
+| F10 | Closed |
+| F11 | Closed; R2-2/R2-3 need additional cells |
+
+### Verdict
+
+SHIP WITH FIXES (design). R2-1 is binding before §4.2/U4 is implemented; R2-2, R2-3, R2-4 are bounded text +
+pin-cell fixes; R2-5 is one command line. Codex verdict: SHIP WITH FIXES.
+
+Remaining risk: R2-1, R2-2, R2-3 are regressions introduced by the v1.1 fixes (new design text); R2-4 is an
+inherited ordering hole the v1.1 landing order did not close. Pre-existing: the RC-140 residue
+(`ensure_mistral_ocr_from_env`) and the other nine residue violations (fork code). Behaviour, fixtures,
+JSON data and instance-method signatures at mixed commits rest on the §4.2 test run alone. Round cap reached:
+the operator decides between folding these fixes without a third review and recording them as binding on the
+code review of U4/U6.
