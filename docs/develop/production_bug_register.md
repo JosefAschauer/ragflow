@@ -239,6 +239,17 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
 
 ## Register candidates (found while fixing the above; not fixed)
 
+- **Fork sidecar path: hardwired waits, budgets and caps (candidate, 2026-11-12; r2 F15 of
+  `p5_u2_fewer_workers_design.md`, lab Go code, same class as the production fork's own constants).** The
+  lab's fork path carries its bounds as code constants, none a setting: `LargeSourceWait` 48 h
+  (`forkrun/large_source.go`), `VisionWait` = `IndexBudget` (`sidecar.go`), `WaitDelay` 200 ms
+  (`visioncanonical/caller.go`), `MaxSlots` 8 (`slot_lock.go`), `maxSource` 512 MiB (`sidecar.go`),
+  `PlanBudget` / `CanonicalBudget` / `IndexBudget` / `VisualGraphBudget` / `EnrichBudget`,
+  `MaxVisionRangePages` (`forkindex/visiongateway.go`), `LockTTL` 5 min / `LockRenewEvery` 1 min /
+  `StopTimeout` 150 s (`service/fork_document.go`), `largeSource` 128 MiB. Not changed by the U2
+  admission (it adds one required setting, `child_sample_interval`, and reuses `LockRenewEvery` as its
+  wake clock). One row; a settings design of its own.
+
 - **TCM forms no section groups (candidate, 2026-10-20).** In W2a step 0 run 1 the TCM dialog's outlined
   documents (30 of 63) produced no `Evidence trace [groups]` line on either turn: every candidate's segment stayed
   unresolved, so invariant 162's grouping does nothing on TCM while costing the walk above. Cause unknown (outline
