@@ -157,9 +157,10 @@ type visualGraphWiper interface {
 // (V10). After a mutation, a superseded, contended or failed build wipes the
 // dataset's vg1 rows and verifies none is left; a lost lease or a shutdown
 // wipes nothing. The error is nil exactly for success; the outcome is always
-// set. The child exclusion is held shared from before the build lease until
-// the call returned; a wait ended by the build lease is lease_lost, by a stop
-// shutdown, as after the call.
+// set. The child admission is taken from before the build lease until the
+// call returned (its size and parent bytes are the request, one call per
+// dataset); a wait ended by the build lease is lease_lost, by a stop
+// shutdown, as after the call; the admission's permanent refusal is failed.
 func (p *ProcessSidecar) VisualGraph(ctx context.Context, in VisualGraphInput) (VisualGraphRun, error) {
 	run := VisualGraphRun{Outcome: VisualGraphFailed}
 	wiper, ok := in.Engine.(visualGraphWiper)
@@ -170,11 +171,12 @@ func (p *ProcessSidecar) VisualGraph(ctx context.Context, in VisualGraphInput) (
 		return run, errors.New("visual graph: no database, settings fence or collection lock is configured")
 	}
 	// Only a wait error is classified here: a lease lost after the take is
-	// the call's outcome, with the holder released.
-	releaseShared, err := p.Exclusion.Shared(ctx, "visual_graph", in.KBID)
+	// the call's outcome, with the reservation released.
+	size := marshalledLen(visualGraphRequest(in, TenantCollection(in.TenantID)))
+	grant, command, err := p.admit(ctx, childTake{Kind: "visual_graph", DocID: in.KBID, N: size, ParentBytes: size})
 	switch {
 	case err == nil:
-	case errors.Is(err, errNoChildExclusion):
+	case errors.Is(err, errNoChildExclusion), errors.Is(err, ErrChildTooLarge):
 		return run, err
 	case LeaseLost(ctx, err):
 		run.Outcome = VisualGraphLeaseLost
@@ -183,7 +185,7 @@ func (p *ProcessSidecar) VisualGraph(ctx context.Context, in VisualGraphInput) (
 		run.Outcome = VisualGraphShutdown
 		return run, fmt.Errorf("visual graph build stopped: %w", err)
 	}
-	defer releaseShared()
+	defer grant.Release()
 	collection := TenantCollection(in.TenantID)
 	lease := &vgLease{build: ctx, lock: p.tenantLock(collection), fence: func(held context.Context) error {
 		return checkSettingsGeneration(held, IndexAttempt{SettingsGeneration: in.SettingsGeneration,
@@ -202,11 +204,7 @@ func (p *ProcessSidecar) VisualGraph(ctx context.Context, in VisualGraphInput) (
 	if err != nil {
 		return run, err
 	}
-	request := visioncanonical.VisualGraphRequest{Schema: visioncanonical.VisualGraphSchema, RequestID: "vg-" + in.BuildID,
-		Scope: visioncanonical.VisualGraphScope{TenantID: in.TenantID, KBID: in.KBID}, Profile: visioncanonical.Profile,
-		Task: visioncanonical.VisualGraphTask{ID: in.BuildID, TenantID: in.TenantID, KBID: in.KBID,
-			TaskType: visioncanonical.VisualGraphTaskType, Language: in.Language, KBParserConfig: in.KBParserConfig},
-		Collection: collection, ModelConfig: in.ModelConfig, VisionModelConfig: in.VisionModelConfig, Settings: in.Settings}
+	request := visualGraphRequest(in, collection)
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		return run, err
@@ -219,7 +217,7 @@ func (p *ProcessSidecar) VisualGraph(ctx context.Context, in VisualGraphInput) (
 	}()
 	request.GatewayURL = "http://" + listener.Addr().String()
 
-	result, callErr := visioncanonical.CallVisualGraph(ctx, p.Command, request, p.Limits.VisualGraph)
+	result, callErr := visioncanonical.CallVisualGraph(ctx, command, request, p.Limits.VisualGraph)
 	stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), p.StopTimeout)
 	defer cancel()
 	stopErr := gateway.Stop(stopCtx)
@@ -227,6 +225,9 @@ func (p *ProcessSidecar) VisualGraph(ctx context.Context, in VisualGraphInput) (
 		_ = server.Close()
 	}
 	<-served
+	if refusal := grant.Refusal(); refusal != nil {
+		callErr = refusal
+	}
 	run.Result, run.Refusal, run.Backend = result, gateway.Refusal(), gateway.BackendFailure()
 	run.Mutated, run.LeaseRefusal = gateway.Mutated(), lease.refusal()
 	if run.Refusal != nil {
@@ -283,6 +284,15 @@ func (p *ProcessSidecar) VisualGraph(ctx context.Context, in VisualGraphInput) (
 		run.Wiped = true
 	}
 	return run, runErr
+}
+
+// visualGraphRequest is the build's request.
+func visualGraphRequest(in VisualGraphInput, collection string) visioncanonical.VisualGraphRequest {
+	return visioncanonical.VisualGraphRequest{Schema: visioncanonical.VisualGraphSchema, RequestID: "vg-" + in.BuildID,
+		Scope: visioncanonical.VisualGraphScope{TenantID: in.TenantID, KBID: in.KBID}, Profile: visioncanonical.Profile,
+		Task: visioncanonical.VisualGraphTask{ID: in.BuildID, TenantID: in.TenantID, KBID: in.KBID,
+			TaskType: visioncanonical.VisualGraphTaskType, Language: in.Language, KBParserConfig: in.KBParserConfig},
+		Collection: collection, ModelConfig: in.ModelConfig, VisionModelConfig: in.VisionModelConfig, Settings: in.Settings}
 }
 
 // visualGraphServer serves one build's gateway. It sets no whole-request

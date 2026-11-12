@@ -37,6 +37,34 @@ type redeliverySidecar struct {
 	onPlan     func(ctx context.Context)
 }
 
+// roomySignal is a child-admission signal with room for anything: the test
+// sidecars' own calls take nothing, Run's R4 check and its run-end wake use
+// it.
+type roomySignal struct{}
+
+func (roomySignal) Read() (forkrun.MemReading, error) {
+	return forkrun.MemReading{Limit: 1 << 50, Used: 1 << 20, TmpAvail: 1 << 40, Tasks: 1}, nil
+}
+
+var (
+	testAdmissionOnce sync.Once
+	testAdmissionVal  *forkrun.ChildAdmission
+)
+
+// testAdmission is the one child admission the test sidecars share.
+func testAdmission() *forkrun.ChildAdmission {
+	testAdmissionOnce.Do(func() {
+		a, err := forkrun.NewChildAdmission(roomySignal{}, 10*time.Millisecond, time.Second)
+		if err != nil {
+			panic(err)
+		}
+		testAdmissionVal = a
+	})
+	return testAdmissionVal
+}
+
+func (s *redeliverySidecar) ChildAdmission() *forkrun.ChildAdmission { return testAdmission() }
+
 func (s *redeliverySidecar) Plan(ctx context.Context, _ visioncanonical.PlanRequest) (*visioncanonical.PlanResult, error) {
 	s.planned++
 	if s.onPlan != nil {

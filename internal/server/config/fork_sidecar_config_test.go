@@ -595,3 +595,22 @@ func TestParseForkAbstainConfig(t *testing.T) {
 		}
 	}
 }
+
+// fork_sidecar.child_sample_interval (the child admission's sampling
+// cadence) has no default: absent it stays zero (the ingestor refuses to
+// start the fork runner); present it must be a positive duration string.
+func TestForkSidecarChildSampleInterval(t *testing.T) {
+	if got := parseForkSidecar(t, map[string]any{"fork_sidecar": map[string]any{"python": "/p", "dir": "/d"}}); got.ChildSampleInterval != 0 {
+		t.Fatalf("child_sample_interval defaulted to %v", got.ChildSampleInterval)
+	}
+	if got := parseForkSidecar(t, map[string]any{"fork_sidecar": map[string]any{"python": "/p", "dir": "/d", "child_sample_interval": "200ms"}}); got.ChildSampleInterval != 200*time.Millisecond {
+		t.Fatalf("child_sample_interval = %v; want 200ms", got.ChildSampleInterval)
+	}
+	for _, bad := range []any{"0s", "-1s", 200, "fast", ""} {
+		v := viper.New()
+		v.Set("fork_sidecar", map[string]any{"python": "/p", "dir": "/d", "child_sample_interval": bad})
+		if err := (&Config{}).parseForkSidecarConfig(v); err == nil || !strings.Contains(err.Error(), "child_sample_interval") {
+			t.Fatalf("child_sample_interval %v: err = %v; want refused by name", bad, err)
+		}
+	}
+}

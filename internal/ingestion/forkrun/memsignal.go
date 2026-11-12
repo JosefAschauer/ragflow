@@ -15,19 +15,19 @@ import (
 	"ragflow/internal/common"
 )
 
-// memSignal is what the child admission reads before every decision: the
+// MemSignal is what the child admission reads before every decision: the
 // cgroup the ingestor runs in (p5_u2_fewer_workers_design.md v3.2, A1).
-type memSignal interface {
-	Read() (memReading, error)
+type MemSignal interface {
+	Read() (MemReading, error)
 }
 
-// memReading is one read of the signal: Limit is memory.max, Used the
+// MemReading is one read of the signal: Limit is memory.max, Used the
 // cgroup's non-reclaimable use (the sum of the memory.stat keys of
 // nonReclaimableKeys present on this kernel; shmem carries the sidecar's
 // tmpfs copies), TmpAvail the bytes free on /tmp, Tasks the cgroup's
 // pids.current (every thread of every process in the cgroup), OOMKills the
 // oom_kill count of memory.events (a child's kill is a rise across its life).
-type memReading struct {
+type MemReading struct {
 	Limit, Used, TmpAvail, Tasks, OOMKills int64
 }
 
@@ -58,14 +58,14 @@ func newCgroupSignal(root, tmp string) (*cgroupSignal, error) {
 	return s, nil
 }
 
-func (s *cgroupSignal) Read() (memReading, error) {
+func (s *cgroupSignal) Read() (MemReading, error) {
 	reading, _, err := s.read()
 	return reading, err
 }
 
 // read reads the four files and returns the keys memory.stat had.
-func (s *cgroupSignal) read() (memReading, []string, error) {
-	var reading memReading
+func (s *cgroupSignal) read() (MemReading, []string, error) {
+	var reading MemReading
 	var err error
 	if reading.Limit, err = readCgroupLimit(filepath.Join(s.root, "memory.max")); err != nil {
 		return reading, nil, err

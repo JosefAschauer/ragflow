@@ -16,22 +16,22 @@ import (
 // Pins of the group supervisor (p5_u2_fewer_workers_design.md v3.2, 3.2
 // and 3.4; the "tree_i", "/tmp reservation" and V2 failure-state cells).
 
-// fakeSignal is a memSignal under the test's control.
+// fakeSignal is a MemSignal under the test's control.
 type fakeSignal struct {
 	mu      sync.Mutex
-	reading memReading
+	reading MemReading
 	err     error
 	reads   int
 }
 
-func (f *fakeSignal) Read() (memReading, error) {
+func (f *fakeSignal) Read() (MemReading, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.reads++
 	return f.reading, f.err
 }
 
-func (f *fakeSignal) set(fn func(r *memReading)) {
+func (f *fakeSignal) set(fn func(r *MemReading)) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	fn(&f.reading)
@@ -82,7 +82,7 @@ func fakeProc(t *testing.T, procs [][4]int) string {
 // not summed; the peak is the larger of rusage and the sampled HWM.
 func TestSupervisorSumsTheProcessGroupOnly(t *testing.T) {
 	proc := fakeProc(t, [][4]int{{100, 100, 10, 12}, {101, 100, 5, 7}, {102, 999, 1000, 1000}, {103, 100, -1, 0}})
-	signal := &fakeSignal{reading: memReading{Limit: 100 << 20, Used: 30 << 20, OOMKills: 4}}
+	signal := &fakeSignal{reading: MemReading{Limit: 100 << 20, Used: 30 << 20, OOMKills: 4}}
 	var got childObservation
 	s := &childSupervisor{proc: proc, interval: time.Hour, signal: signal, reaped: func(o childObservation) { got = o }}
 	s.Started(100)
@@ -105,16 +105,16 @@ func TestSupervisorSumsTheProcessGroupOnly(t *testing.T) {
 // (3 + 2 here): 5 tasks is nobody else, 6 is a foreign process.
 func TestSupervisorReadsAnOOMKillFromTheEventsDelta(t *testing.T) {
 	proc := fakeProc(t, [][4]int{{100, 100, 10, 12}})
-	signal := &fakeSignal{reading: memReading{Limit: 100 << 20, Used: 30 << 20, OOMKills: 4, Tasks: 5}}
+	signal := &fakeSignal{reading: MemReading{Limit: 100 << 20, Used: 30 << 20, OOMKills: 4, Tasks: 5}}
 	var got childObservation
 	s := &childSupervisor{proc: proc, interval: time.Hour, signal: signal, reaped: func(o childObservation) { got = o }}
 	s.Started(100)
-	signal.set(func(r *memReading) { r.OOMKills = 5; r.Used = 90 << 20 })
+	signal.set(func(r *MemReading) { r.OOMKills = 5; r.Used = 90 << 20 })
 	s.Reaped(nil)
 	if !got.OOMKilled || got.Used != 90<<20 || got.Foreign {
 		t.Fatalf("observation %+v; want killed with the last sample's U, no foreign task", got)
 	}
-	signal.set(func(r *memReading) { r.Tasks = 6 })
+	signal.set(func(r *MemReading) { r.Tasks = 6 })
 	s.sample()
 	s.Reaped(nil)
 	if !s.observation().Foreign {
@@ -125,7 +125,7 @@ func TestSupervisorReadsAnOOMKillFromTheEventsDelta(t *testing.T) {
 // V2 failure state: a sampler without /proc access reports the observation
 // as the rusage floor, flagged unreadable, and the live tree as 0.
 func TestSupervisorWithoutProcReportsTheRusageFloor(t *testing.T) {
-	signal := &fakeSignal{reading: memReading{Limit: 100 << 20}}
+	signal := &fakeSignal{reading: MemReading{Limit: 100 << 20}}
 	var got childObservation
 	s := &childSupervisor{proc: filepath.Join(t.TempDir(), "noproc"), interval: time.Hour, signal: signal,
 		reaped: func(o childObservation) { got = o }}
@@ -171,7 +171,7 @@ func TestSupervisorSamplesTheWorkdirBytes(t *testing.T) {
 // is stopped.
 func TestSupervisorObservesARealChild(t *testing.T) {
 	command, seen := blockingChild(t)
-	signal := &fakeSignal{reading: memReading{Limit: 1 << 40, OOMKills: 1}}
+	signal := &fakeSignal{reading: MemReading{Limit: 1 << 40, OOMKills: 1}}
 	var (
 		mu  sync.Mutex
 		got *childObservation

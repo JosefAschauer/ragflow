@@ -232,17 +232,20 @@ func (enrichmentCheckpoint) SetChunkIDs(context.Context, string, *string) error 
 // gateway for the call. The gateway is stopped after the call and never
 // compensated: the fork's run converges by re-running (design §3). Errors are
 // failures before the call; the call's own outcome is in EnrichCall. The
-// child exclusion is held shared from before the point reads until the call
-// returned, so it outlives the tenant lock.
+// child admission is taken from before the point reads until the call
+// returned, so it outlives the tenant lock; its size and parent bytes are
+// the request (one call per document). A child killed while it was the
+// cgroup is the permanent refusal, returned as the error.
 func (p *ProcessSidecar) Enrich(ctx context.Context, request visioncanonical.EnrichRequest, attempt EnrichAttempt) (*EnrichCall, error) {
 	if (attempt.VLM != nil) != (request.VLMModelConfig != nil) {
 		return nil, errors.New("enrich: the request and the attempt disagree on the VLM model")
 	}
-	releaseShared, err := p.Exclusion.Shared(ctx, "enrich", attempt.DocID)
+	size := marshalledLen(request)
+	grant, command, err := p.admit(ctx, childTake{Kind: "enrich", DocID: attempt.DocID, N: size, ParentBytes: size})
 	if err != nil {
 		return nil, err
 	}
-	defer releaseShared()
+	defer grant.Release()
 	client, err := qdrant.NewClient(p.QdrantURL, p.HTTPClient)
 	if err != nil {
 		return nil, err
@@ -310,7 +313,7 @@ func (p *ProcessSidecar) Enrich(ctx context.Context, request visioncanonical.Enr
 	}()
 	request.GatewayURL = "http://" + listener.Addr().String()
 
-	result, callErr := visioncanonical.CallEnrich(held, p.Command, request, p.Limits.Enrich)
+	result, callErr := visioncanonical.CallEnrich(held, command, request, p.Limits.Enrich)
 	stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), p.StopTimeout)
 	defer cancel()
 	stopErr := gateway.Stop(stopCtx)
@@ -318,6 +321,9 @@ func (p *ProcessSidecar) Enrich(ctx context.Context, request visioncanonical.Enr
 		_ = server.Close()
 	}
 	<-served
+	if refusal := grant.Refusal(); refusal != nil {
+		return nil, refusal
+	}
 	call := &EnrichCall{Result: result, Err: leaseError(held, callErr), Refusal: gateway.Refusal(), Backend: gateway.BackendFailure(),
 		Stamp: gateway.Stamp()}
 	if stopErr != nil {
@@ -400,7 +406,8 @@ const documentStaleCode = "document_stale"
 // the order of design §3.1 step 5: (i) a run whose lease ended writes nothing
 // (nil: the message is left for redelivery and the 0.01 row resumed), whatever
 // the sidecar said; (ii) a gateway refusal is the refused row whatever the exit
-// code; (iii) a failure before or of the call is retryable, read from the
+// code, and so is the admission's ErrChildTooLarge; (iii) any other failure
+// before or of the call is retryable, read from the
 // gateway's backend failure, whatever the exit code, and the process result (a
 // document_stale exit abandons); (iv) done requires
 // the stamp the gateway wrote, and any other disagreement is a stamp mismatch;
@@ -412,6 +419,11 @@ func ClassifyEnrichment(leaseLost bool, call *EnrichCall, setupErr error, durati
 	}
 	failed := func(msg, cause string) *EnrichmentTerminal {
 		return &EnrichmentTerminal{Progress: -1, Message: msg, Cause: cause, Duration: duration}
+	}
+	if errors.Is(setupErr, ErrChildTooLarge) {
+		// The admission's one permanent refusal: terminal, never re-queued, no
+		// retry budget burnt (r3 F2).
+		return failed("admission: "+setupErr.Error(), EnrichmentRefused)
 	}
 	if setupErr != nil {
 		return failed("setup: "+setupErr.Error(), EnrichmentRetryable)

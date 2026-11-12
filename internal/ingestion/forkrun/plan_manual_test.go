@@ -36,7 +36,7 @@ func TestManualPlanThroughTheRealSidecar(t *testing.T) {
 	in.Doc.Name = &src.Name
 	in.Doc.Size = int64(len(pdf))
 	scope := visioncanonical.Scope{TenantID: in.Tenant.ID, KBID: in.KB.ID, DocID: in.Doc.ID, Generation: *in.Task.PipelineLogID}
-	sidecar := &ProcessSidecar{Exclusion: NewChildExclusion(), Command: visioncanonical.Command{Executable: python, Args: []string{"-B", dir + "/canonical.py"}, Dir: dir},
+	sidecar := &ProcessSidecar{Admission: permissiveAdmission(), Command: visioncanonical.Command{Executable: python, Args: []string{"-B", dir + "/canonical.py"}, Dir: dir},
 		Limits: Limits{Plan: visioncanonical.Limits{MaxRequestBytes: 1 << 26, MaxResultBytes: 1 << 20, MaxSourceBytes: 1 << 26,
 			MaxObjectBytes: 1, MaxTotalObjectBytes: 1, MaxChunks: 1, MaxObjects: 1, MaxIdentifierBytes: 255, MaxJSONDepth: 64,
 			MaxNumberBytes: 4300, MaxStderrBytes: 1 << 16, Timeout: 170 * time.Second}}}

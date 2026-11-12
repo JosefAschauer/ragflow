@@ -53,6 +53,12 @@ type ForkSidecarConfig struct {
 	// starts only within it; a run entering over it preempts the newest
 	// look-ahead call (rebase invariant L26).
 	CanonicalLookaheadChildren int `mapstructure:"canonical_lookahead_children"`
+	// ChildSampleInterval is the child admission's sampling cadence
+	// (fork_sidecar.child_sample_interval, a duration): how often an in-flight
+	// sidecar child's process group is sampled for its live and peak bytes.
+	// Required by the ingestor (no code default); a present key must be a
+	// positive duration.
+	ChildSampleInterval time.Duration `mapstructure:"child_sample_interval"`
 	// Query serves the fork's POST /api/v1/retrieval (Gate Q1) when Workers > 0.
 	Query ForkQueryConfig
 	// Admit runs the fork's admission verdict (fork-admit.v1) for a
@@ -392,6 +398,13 @@ func (c *Config) parseForkSidecarConfig(v *viper.Viper) error {
 			}
 			*slots.target = n
 		}
+	}
+	if sub.IsSet("child_sample_interval") {
+		interval, err := configDuration(sub.Get("child_sample_interval"))
+		if err != nil || interval <= 0 {
+			return fmt.Errorf("fork_sidecar.child_sample_interval: must be a positive duration, got %v", sub.Get("child_sample_interval"))
+		}
+		c.forkSidecar.ChildSampleInterval = interval
 	}
 	c.forkSidecar.SymbolMapDirs = sub.GetStringSlice("symbol_map_dirs")
 	for _, dir := range c.forkSidecar.SymbolMapDirs {

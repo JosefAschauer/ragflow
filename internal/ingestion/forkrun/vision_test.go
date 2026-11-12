@@ -610,7 +610,7 @@ func visionIndexInputs(tenant string) (visioncanonical.IndexRequest, IndexAttemp
 func leaseSidecar(t *testing.T, reg *memLocks, qdrantURL string, command string, visionWait time.Duration) *ProcessSidecar {
 	t.Helper()
 	return &ProcessSidecar{
-		Exclusion: NewChildExclusion(),
+		Admission: permissiveAdmission(),
 		Command:   visioncanonical.Command{Executable: command, Args: []string{"-test.run=^TestForkIndexHelperProcess$"}, Env: []string{indexHelperEnv}},
 		Limits:    Limits{Index: testIndexLimits()}, QdrantURL: qdrantURL, HTTPClient: http.DefaultClient,
 		State: noState{}, Tasks: noTasks{}, RemoveObj: func(context.Context, string, string) error { return nil },

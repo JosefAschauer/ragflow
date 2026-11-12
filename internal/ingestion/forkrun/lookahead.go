@@ -60,8 +60,9 @@ type lookahead struct {
 	trying, retry bool
 	// What the run-end log reports: look-ahead calls started, tries without a
 	// free slot, tries that failed, tries without room in the child budget,
-	// look-ahead calls preempted.
-	ahead, noSlot, tryErrors, noBudget, preempted int
+	// look-ahead calls preempted, look-ahead calls the admission had no
+	// headroom for.
+	ahead, noSlot, tryErrors, noBudget, preempted, noHeadroom int
 }
 
 type canonicalCall struct {
@@ -70,17 +71,20 @@ type canonicalCall struct {
 	metadata map[string]any
 	err      error
 	// grant is a look-ahead call's place in the child budget (nil for the
-	// head); preempted is set before done when a run's entry cancelled it.
-	grant     *budgetCall
-	preempted bool
+	// head); preempted is set before done when a run's entry cancelled it,
+	// noHeadroom when the admission's tryOnce take missed: either reruns as
+	// the head.
+	grant                 *budgetCall
+	preempted, noHeadroom bool
 }
 
 // lookahead returns the document's look-ahead, or nil for the sequential run:
-// no lock, no child budget, K <= 1 or C == 0, a source under the large-source gate, or a plan
-// whose ranges share a page or a start page (their chunk ids, objects and
-// compensation can collide).
+// no lock, no child budget, K <= 1 or C == 0, or a plan whose ranges share a
+// page or a start page (their chunk ids, objects and compensation can
+// collide). A large document gets the look-ahead too: the child admission
+// decides, per child, whether a look-ahead child fits.
 func (r *Runner) lookahead(ctx context.Context, doc *entity.Document, ranges []visioncanonical.PlanRange, canon canonicalFunc) *lookahead {
-	if r.LookaheadLock == nil || r.Children == nil || r.CanonicalParallel <= 1 || r.LookaheadSlots <= 0 || doc.Size > largeSource || overlapping(ranges) {
+	if r.LookaheadLock == nil || r.Children == nil || r.CanonicalParallel <= 1 || r.LookaheadSlots <= 0 || overlapping(ranges) {
 		return nil
 	}
 	pool, cancel := context.WithCancel(ctx)
@@ -104,9 +108,10 @@ func overlapping(ranges []visioncanonical.PlanRange) bool {
 
 // take returns range i's canonical result for the index, starting its call
 // when no look-ahead did. A look-ahead call it waits on is adopted: the run's
-// own count covers it and no entry preempts it any more; one preempted before
-// reruns as the head (no slot, no budget). After an origin error, recorded
-// before or while it waited, it returns the origin.
+// own count covers it and no entry preempts it any more; one preempted
+// before, or one the admission had no headroom for, reruns as the head (no
+// slot, no budget, a wait take). After an origin error, recorded before or
+// while it waited, it returns the origin.
 func (a *lookahead) take(i int) (*visioncanonical.Result, map[string]any, error) {
 	a.mu.Lock()
 	if a.origin != nil {
@@ -131,8 +136,12 @@ func (a *lookahead) take(i int) (*visioncanonical.Result, map[string]any, error)
 		// range failed while it ran.
 		return nil, nil, a.origin
 	}
-	if call.preempted {
-		a.preempted++
+	if call.preempted || call.noHeadroom {
+		if call.preempted {
+			a.preempted++
+		} else {
+			a.noHeadroom++
+		}
 		call = a.start(i, a.pool, nil, nil, nil, nil)
 		a.calls[i] = nil
 		a.mu.Unlock()
@@ -176,7 +185,9 @@ func (a *lookahead) fill() {
 			return
 		}
 		a.retry = false
-		ctx, cancel := context.WithCancelCause(a.pool)
+		// A look-ahead child is a tryOnce take of the admission: it never
+		// waits for headroom.
+		ctx, cancel := context.WithCancelCause(withTryOnce(a.pool))
 		grant, ok := a.budget.tryAhead(cancel)
 		if !ok {
 			// No room: no look-ahead now. a.mu was held since retry was
@@ -269,7 +280,9 @@ func (a *lookahead) start(j int, ctx context.Context, cancel context.CancelCause
 		// call that finished before the cancel keeps its result.
 		call.preempted = grant != nil && call.err != nil && errors.Is(call.err, context.Canceled) &&
 			errors.Is(context.Cause(ctx), errPreempted) && a.pool.Err() == nil
-		if call.err != nil && !call.preempted {
+		// The admission's miss is no error: the range reruns as the head.
+		call.noHeadroom = grant != nil && errors.Is(call.err, errNoHeadroom)
+		if call.err != nil && !call.preempted && !call.noHeadroom {
 			a.fail(rangeError(a.ranges[j], call.err))
 		}
 		if release != nil {
@@ -313,5 +326,6 @@ func (a *lookahead) stop() {
 	common.Info("fork canonical look-ahead", zap.String("doc_id", a.docID), zap.Int("ranges", len(a.ranges)),
 		zap.Int("parallel", a.parallel), zap.Int("slots", a.count), zap.Int("lookahead_calls", a.ahead),
 		zap.Int("tries_without_slot", a.noSlot), zap.Int("try_errors", a.tryErrors),
-		zap.Int("tries_without_budget", a.noBudget), zap.Int("preempted", a.preempted), zap.Bool("failed", a.origin != nil))
+		zap.Int("tries_without_budget", a.noBudget), zap.Int("preempted", a.preempted), zap.Int("no_headroom", a.noHeadroom),
+		zap.Bool("failed", a.origin != nil))
 }

@@ -166,7 +166,7 @@ func TestIndexCompensatesAMessageBearingFailure(t *testing.T) {
 			lock := &flakyLock{}
 			lock.renew.Store(true)
 			sidecar := &ProcessSidecar{
-				Exclusion: NewChildExclusion(),
+				Admission: permissiveAdmission(),
 				Command: visioncanonical.Command{Executable: executable, Args: []string{"-test.run=^TestForkIndexMessageHelperProcess$"},
 					Env: []string{"FORKRUN_INDEX_HELPER=" + mode}},
 				Limits: Limits{Index: testIndexLimits()}, QdrantURL: upstream.URL, HTTPClient: upstream.Client(),

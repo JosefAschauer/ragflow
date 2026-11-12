@@ -444,7 +444,7 @@ func newVGEnvPurged(t *testing.T, purged bool) *vgEnv {
 		t.Fatal(err)
 	}
 	e.sidecar = &ProcessSidecar{
-		Exclusion: NewChildExclusion(),
+		Admission: permissiveAdmission(),
 		Command:   visioncanonical.Command{Executable: executable, Args: []string{"-test.run=^TestForkVGHelperProcess$"}},
 		Limits:    Limits{VisualGraph: testIndexLimits()}, QdrantURL: upstream.URL, HTTPClient: upstream.Client(),
 		State: noState{}, Tasks: noTasks{}, RemoveObj: func(context.Context, string, string) error { return nil },

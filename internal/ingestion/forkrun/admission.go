@@ -47,7 +47,7 @@ import (
 // exact n (R4). A wait ends with the caller's context: a lost lease is
 // errLeaseLost alone, any other end keeps the context error with its cause.
 type ChildAdmission struct {
-	signal memSignal
+	signal MemSignal
 	record *costRecord
 	// live is this process's live bytes (runtime/metrics), ownTasks its
 	// thread count, gc the GC step (runtime.GC then FreeOSMemory); tests
@@ -181,12 +181,23 @@ const (
 
 // NewChildAdmission builds the admission over signal with the sampler's
 // cadence and the wake clock's period (both positive).
-func NewChildAdmission(signal memSignal, sample, clock time.Duration) (*ChildAdmission, error) {
+func NewChildAdmission(signal MemSignal, sample, clock time.Duration) (*ChildAdmission, error) {
 	if signal == nil || sample <= 0 || clock <= 0 {
 		return nil, errors.New("fork admission: a signal, a sampling interval and a wake clock are required")
 	}
 	return &ChildAdmission{signal: signal, record: newCostRecord(), live: liveBytes, ownTasks: ownTaskCount, gc: gcStep,
 		clock: clock, sample: sample, proc: "/proc", changed: make(chan struct{})}, nil
+}
+
+// NewCgroupAdmission is the admission over the cgroup at root (the
+// container's own, /sys/fs/cgroup) and the tmpfs at tmp, failing closed when
+// the signal cannot be read or carries no limit.
+func NewCgroupAdmission(root, tmp string, sample, clock time.Duration) (*ChildAdmission, error) {
+	signal, err := newCgroupSignal(root, tmp)
+	if err != nil {
+		return nil, err
+	}
+	return NewChildAdmission(signal, sample, clock)
 }
 
 // liveBytes is the Go runtime's live bytes: everything it holds from the OS
@@ -396,7 +407,7 @@ func (a *ChildAdmission) decide() {
 		if len(a.inflight) == 0 {
 			res := a.pending[0]
 			a.pending = a.pending[1:]
-			a.admit(res, memReading{})
+			a.admit(res, MemReading{})
 		}
 		return
 	}
@@ -523,7 +534,7 @@ func (a *ChildAdmission) gcLocked() {
 // fits is the warm fit condition for res against reading with the
 // reservations in flight: U + Σ_i max(0, res_i - tree_i - landed_i) + res <=
 // L and tmp_avail - Σ_i max(0, tmp_i - landed_i) >= tmp. mu is held.
-func (a *ChildAdmission) fits(reading memReading, res *reservation) bool {
+func (a *ChildAdmission) fits(reading MemReading, res *reservation) bool {
 	var remaining, tmpHeld int64
 	for _, r := range a.inflight {
 		var tree, landed int64
@@ -547,7 +558,7 @@ func (r *reservation) reserved() int64 {
 }
 
 // admit moves res into flight with its supervisor. mu is held.
-func (a *ChildAdmission) admit(res *reservation, reading memReading) {
+func (a *ChildAdmission) admit(res *reservation, reading MemReading) {
 	res.admitted = true
 	res.supervisor = &childSupervisor{proc: a.proc, interval: a.sample, signal: a.signal, workdir: res.take.Workdir,
 		reaped: func(obs childObservation) { a.reaped(res, obs) }}
@@ -557,7 +568,8 @@ func (a *ChildAdmission) admit(res *reservation, reading memReading) {
 		mode = "try_once"
 	}
 	common.Info(admissionAdmitLine, zap.String("kind", res.take.Kind), zap.String("doc_id", res.take.DocID), zap.Int64("n", res.take.N),
-		zap.String("mode", mode), zap.Bool("cold", res.cold), zap.Int64("est", res.est), zap.Int64("res", res.reserved()),
+		zap.String("mode", mode), zap.Bool("cold", res.cold), zap.Int64("est", res.est), zap.Int64("parent", res.take.ParentBytes),
+		zap.Int64("tmp", res.take.TmpBytes), zap.Int64("res", res.reserved()),
 		zap.Int64("used", reading.Used), zap.Int64("limit", reading.Limit), zap.Int("in_flight", len(a.inflight)),
 		zap.Float64("wait_seconds", time.Since(res.arrived).Seconds()))
 }

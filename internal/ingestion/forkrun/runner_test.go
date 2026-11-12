@@ -67,12 +67,12 @@ type fakeSidecar struct {
 	tocRanges map[int]bool
 	// regionSkips is what a vision range with chunks reports (zero counts when nil).
 	regionSkips *visioncanonical.RegionSkips
-	// exclusion is what Run holds exclusive around a large document; the
-	// fake's own calls take nothing (ProcessSidecar's do).
-	exclusion *ChildExclusion
+	// admission is what Run checks before the purge and wakes when it
+	// returns; the fake's own calls take nothing (ProcessSidecar's do).
+	admission *ChildAdmission
 }
 
-func (f *fakeSidecar) ChildExclusion() *ChildExclusion { return f.exclusion }
+func (f *fakeSidecar) ChildAdmission() *ChildAdmission { return f.admission }
 
 func (f *fakeSidecar) Plan(_ context.Context, request visioncanonical.PlanRequest) (*visioncanonical.PlanResult, error) {
 	f.mu.Lock()
@@ -367,8 +367,8 @@ var productionTextSparse = worker.QdrantSettings{SparseModel: "token", SparseVoc
 // (vision_sidecar/manifest.json source_head and sha256); its fake sidecar
 // returns the recorded result without checking it.
 func testRunner(sidecar *fakeSidecar, store *fakeStore, purger *fakePurger) *Runner {
-	if sidecar.exclusion == nil {
-		sidecar.exclusion = NewChildExclusion()
+	if sidecar.admission == nil {
+		sidecar.admission = permissiveAdmission()
 	}
 	return &Runner{Sidecar: sidecar, Store: store, Purger: purger, Models: &fakeModels{}, EmbeddingBatchSize: 16, DocBulkSize: 4,
 		QdrantTextSparse: productionTextSparse,

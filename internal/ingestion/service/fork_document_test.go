@@ -79,6 +79,7 @@ func TestForkRunOutlineReachesDocumentMetadata(t *testing.T) {
 // Go lifecycle does not admit, which only the fork runner turns into an error.
 type refusingSidecar struct{ planned int }
 
+func (s *refusingSidecar) ChildAdmission() *forkrun.ChildAdmission { return testAdmission() }
 func (s *refusingSidecar) Plan(context.Context, visioncanonical.PlanRequest) (*visioncanonical.PlanResult, error) {
 	s.planned++
 	return &visioncanonical.PlanResult{Ranges: []visioncanonical.PlanRange{}, Refused: []string{"vision"}, QueueSuffix: "common"}, nil

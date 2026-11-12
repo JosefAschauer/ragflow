@@ -29,7 +29,7 @@ import (
 type childSupervisor struct {
 	proc     string
 	interval time.Duration
-	signal   memSignal
+	signal   MemSignal
 	workdir  string
 	reaped   func(childObservation)
 
@@ -74,21 +74,22 @@ type childObservation struct {
 
 // Started begins the sampler.
 func (s *childSupervisor) Started(pid int) {
+	stop, done := make(chan struct{}), make(chan struct{})
 	s.mu.Lock()
 	s.pid = pid
-	s.stop, s.done = make(chan struct{}), make(chan struct{})
+	s.stop, s.done = stop, done
 	if reading, err := s.signal.Read(); err == nil {
 		s.oomAtStart, s.oom, s.used = reading.OOMKills, reading.OOMKills, reading.Used
 	}
 	s.mu.Unlock()
 	s.sample()
 	go func() {
-		defer close(s.done)
+		defer close(done)
 		ticker := time.NewTicker(s.interval)
 		defer ticker.Stop()
 		for {
 			select {
-			case <-s.stop:
+			case <-stop:
 				return
 			case <-ticker.C:
 				s.sample()
@@ -102,6 +103,7 @@ func (s *childSupervisor) Started(pid int) {
 func (s *childSupervisor) Reaped(state *os.ProcessState) {
 	s.mu.Lock()
 	stop, done := s.stop, s.done
+	s.stop, s.done = nil, nil
 	s.mu.Unlock()
 	if stop != nil {
 		close(stop)
@@ -155,7 +157,7 @@ func (s *childSupervisor) sample() {
 	if workdir != "" {
 		landed = dirBytes(workdir)
 	}
-	var reading memReading
+	var reading MemReading
 	readErr := error(nil)
 	if s.signal != nil {
 		reading, readErr = s.signal.Read()

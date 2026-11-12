@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"go.uber.org/zap"
+	"go.uber.org/zap/zaptest/observer"
 )
 
 // Pins of the child admission alone (p5_u2_fewer_workers_design.md v3.2,
@@ -18,7 +19,65 @@ import (
 // caller's context), plus the cold/warm, tryOnce, reservation, progress
 // rule, release step, no-progress, run-end, clock, R4 and kill cells.
 
+// exclusionWait bounds every wait of these pins; a wait that runs out fails
+// the test instead of hanging on a queue that ignores its context.
+const exclusionWait = 5 * time.Second
+
+// settle is how long a take that must not proceed is watched.
+const settle = 100 * time.Millisecond
+
 const gib = 1 << 30
+
+// permissiveAdmission is an admission whose fake signal has room for
+// anything, for runners and entries whose pins are elsewhere: a cold kind
+// still runs alone, nothing ever waits for headroom.
+func permissiveAdmission() *ChildAdmission {
+	a, err := NewChildAdmission(&fakeSignal{reading: MemReading{Limit: 1 << 50, Used: 1 << 20, TmpAvail: 1 << 40, Tasks: 1}},
+		10*time.Millisecond, 20*time.Millisecond)
+	if err != nil {
+		panic(err)
+	}
+	a.live = func() int64 { return 1 << 20 }
+	a.ownTasks = func() int64 { return 1 }
+	a.gc = func() {}
+	return a
+}
+
+// returned reports whether done closed within exclusionWait.
+func returned(done <-chan struct{}) bool {
+	select {
+	case <-done:
+		return true
+	case <-time.After(exclusionWait):
+		return false
+	}
+}
+
+// stillWaiting reports whether done is still open after settle.
+func stillWaiting(done <-chan struct{}) bool {
+	select {
+	case <-done:
+		return false
+	case <-time.After(settle):
+		return true
+	}
+}
+
+func logLines(logs *observer.ObservedLogs, msg string) []observer.LoggedEntry {
+	return logs.FilterMessage(msg).All()
+}
+
+// awaitLogs waits until logs holds n lines with msg: a waiter's arrival at
+// the queue is confirmed before its blocking is asserted.
+func awaitLogs(t *testing.T, logs *observer.ObservedLogs, msg string, n int) {
+	t.Helper()
+	for deadline := time.Now().Add(exclusionWait); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
+		if logs.FilterMessage(msg).Len() >= n {
+			return
+		}
+	}
+	t.Fatalf("%d %q lines never logged: the waiter never arrived", n, msg)
+}
 
 // testAdmission is an admission over a fake signal with a fake runtime: live
 // bytes, one own task, and a GC step that applies what the test queued for
@@ -34,7 +93,7 @@ type testAdmission struct {
 
 func newTestAdmission(t *testing.T, limit, used int64) *testAdmission {
 	t.Helper()
-	signal := &fakeSignal{reading: memReading{Limit: limit, Used: used, TmpAvail: 1 << 40, Tasks: 1}}
+	signal := &fakeSignal{reading: MemReading{Limit: limit, Used: used, TmpAvail: 1 << 40, Tasks: 1}}
 	a, err := NewChildAdmission(signal, 10*time.Millisecond, 20*time.Millisecond)
 	if err != nil {
 		t.Fatal(err)
@@ -45,7 +104,7 @@ func newTestAdmission(t *testing.T, limit, used int64) *testAdmission {
 	a.gc = func() {
 		ta.gcs.Add(1)
 		if drop := ta.gcDrop.Swap(0); drop != 0 {
-			signal.set(func(r *memReading) { r.Used -= drop })
+			signal.set(func(r *MemReading) { r.Used -= drop })
 		}
 	}
 	t.Cleanup(func() {
@@ -96,13 +155,13 @@ func payloadOf(ta *testAdmission, events *[]string, mu *sync.Mutex, name string,
 			mu.Lock()
 			defer mu.Unlock()
 			*events = append(*events, "release "+name)
-			ta.signal.set(func(r *memReading) { r.Used -= bytes })
+			ta.signal.set(func(r *MemReading) { r.Used -= bytes })
 		},
 		Restore: func(context.Context) error {
 			mu.Lock()
 			defer mu.Unlock()
 			*events = append(*events, "restore "+name)
-			ta.signal.set(func(r *memReading) { r.Used += bytes })
+			ta.signal.set(func(r *MemReading) { r.Used += bytes })
 			return nil
 		}}
 }
@@ -393,7 +452,7 @@ func TestAdmissionTryOnceNeverWaits(t *testing.T) {
 	if beside := try("beside-cold", 100); !errors.Is(beside.err, errNoHeadroom) {
 		t.Fatalf("tryOnce beside a cold child: %v; want errNoHeadroom", beside.err)
 	}
-	ta.signal.set(func(r *memReading) { r.Used = 1 * gib })
+	ta.signal.set(func(r *MemReading) { r.Used = 1 * gib })
 	queuedCold.grant.Release()
 	if !returned(queuedWarm.done) || queuedWarm.err != nil {
 		t.Fatal(queuedWarm.err)
@@ -458,7 +517,7 @@ func TestAdmissionLiveTreeReducesTheReservation(t *testing.T) {
 	sup.mu.Lock()
 	sup.tree = 4 * gib
 	sup.mu.Unlock()
-	ta.signal.set(func(r *memReading) { r.Used = 3 * gib })
+	ta.signal.set(func(r *MemReading) { r.Used = 3 * gib })
 	ta.RunEnded()
 	if !returned(b.done) || b.err != nil {
 		t.Fatalf("b: %v; want admitted (3 + 1 + 5 <= 10)", b.err)
@@ -494,7 +553,7 @@ func TestAdmissionReservesTheTmpfsCopy(t *testing.T) {
 	})
 	t.Run("against /tmp, landed bytes", func(t *testing.T) {
 		ta := newTestAdmission(t, 20*gib, 1*gib)
-		ta.signal.set(func(r *memReading) { r.TmpAvail = 5 * gib })
+		ta.signal.set(func(r *MemReading) { r.TmpAvail = 5 * gib })
 		ta.warm("canonical", 100, 2*gib)
 		a := admitAsync(ta.ChildAdmission, context.Background(), take("a"))
 		b := admitAsync(ta.ChildAdmission, context.Background(), take("b"))
@@ -512,12 +571,12 @@ func TestAdmissionReservesTheTmpfsCopy(t *testing.T) {
 		sup.mu.Lock()
 		sup.landed = 2 * gib
 		sup.mu.Unlock()
-		ta.signal.set(func(r *memReading) { r.Used = 3 * gib; r.TmpAvail = 3 * gib })
+		ta.signal.set(func(r *MemReading) { r.Used = 3 * gib; r.TmpAvail = 3 * gib })
 		ta.RunEnded()
 		if !stillWaiting(c.done) {
 			t.Fatal("the landed copy freed its /tmp reservation before the reap")
 		}
-		ta.signal.set(func(r *memReading) { r.Used = 1 * gib; r.TmpAvail = 5 * gib })
+		ta.signal.set(func(r *MemReading) { r.Used = 1 * gib; r.TmpAvail = 5 * gib })
 		a.grant.Release()
 		if !returned(c.done) || c.err != nil {
 			t.Fatalf("c after a's reap: %v; want admitted", c.err)
@@ -563,13 +622,13 @@ func TestAdmissionRunEndWakesAQueuedTake(t *testing.T) {
 // within one tick with nothing in flight.
 func TestAdmissionClockAdmitsAfterAForeignDrop(t *testing.T) {
 	ta := newTestAdmission(t, 10*gib, 8*gib)
-	ta.signal.set(func(r *memReading) { r.Tasks = 2 }) // a foreign process is resident
+	ta.signal.set(func(r *MemReading) { r.Tasks = 2 }) // a foreign process is resident
 	ta.warm("canonical", 100, 3*gib)
 	w := admitAsync(ta.ChildAdmission, context.Background(), warmTake("canonical", "w", 100))
 	if !stillWaiting(w.done) {
 		t.Fatal("8 + 3 > 10 fit")
 	}
-	ta.signal.set(func(r *memReading) { r.Used = 2 * gib; r.Tasks = 1 })
+	ta.signal.set(func(r *MemReading) { r.Used = 2 * gib; r.Tasks = 1 })
 	if !returned(w.done) || w.err != nil {
 		t.Fatalf("w: %v; want admitted by the clock", w.err)
 	}
@@ -605,7 +664,7 @@ func TestAdmissionProgressRuleAdmitsALaterWaiterThatFits(t *testing.T) {
 	if !returned(holder.done) || holder.err != nil {
 		t.Fatal(holder.err)
 	}
-	ta.signal.set(func(r *memReading) { r.Used = 8 * gib })
+	ta.signal.set(func(r *MemReading) { r.Used = 8 * gib })
 	head := admitAsync(ta.ChildAdmission, context.Background(), warmTake("canonical", "head", 100))
 	awaitLogs(t, logs, admissionWaitLine, 1)
 	later := admitAsync(ta.ChildAdmission, context.Background(), warmTake("canonical", "later", 10))
@@ -624,7 +683,7 @@ func TestAdmissionProgressRuleAdmitsALaterWaiterThatFits(t *testing.T) {
 		t.Fatalf("in flight %d, waiting %d; want the later one in flight, the head queued", inflight, waiting)
 	}
 	later.grant.Release()
-	ta.signal.set(func(r *memReading) { r.Used = 4 * gib })
+	ta.signal.set(func(r *MemReading) { r.Used = 4 * gib })
 	ta.RunEnded()
 	if !returned(head.done) || head.err != nil {
 		t.Fatalf("head: %v; want admitted once it fits", head.err)
@@ -651,7 +710,7 @@ func TestAdmissionReleaseStepYoungestFirstRestoreAtAdmission(t *testing.T) {
 	}
 	// The three runs' payloads (1 + 2 + 3 GiB) and the process (3 GiB) are
 	// resident: U 9.
-	ta.signal.set(func(r *memReading) { r.Used = 9 * gib })
+	ta.signal.set(func(r *MemReading) { r.Used = 9 * gib })
 	head := admitAsync(ta.ChildAdmission, context.Background(), childTake{Kind: "canonical", DocID: "head", N: 100,
 		Payload: payloadOf(ta, &events, &mu, "head", 1*gib)})
 	awaitLogs(t, logs, admissionWaitLine, 1)
@@ -691,7 +750,7 @@ func TestAdmissionReleaseStepYoungestFirstRestoreAtAdmission(t *testing.T) {
 	// = 7: 5 + 4 + 7 > 10, so it waits, keeping its position, until the oldest
 	// ends; then Restore runs at its admission, before Admit returns.
 	head.grant.Release()
-	ta.signal.set(func(r *memReading) { r.Used = 5 * gib })
+	ta.signal.set(func(r *MemReading) { r.Used = 5 * gib })
 	ta.RunEnded()
 	if !returned(oldest.done) || oldest.err != nil {
 		t.Fatalf("oldest: %v; want admitted", oldest.err)
@@ -700,7 +759,7 @@ func TestAdmissionReleaseStepYoungestFirstRestoreAtAdmission(t *testing.T) {
 		t.Fatal("the released waiter was admitted before its restored reservation fit")
 	}
 	oldest.grant.Release()
-	ta.signal.set(func(r *memReading) { r.Used = 3 * gib })
+	ta.signal.set(func(r *MemReading) { r.Used = 3 * gib })
 	ta.RunEnded()
 	if !returned(youngest.done) || youngest.err != nil {
 		t.Fatalf("youngest: %v; want admitted with its payload restored", youngest.err)
@@ -738,7 +797,7 @@ func TestAdmissionReleaseStepNeverReleasesTheHead(t *testing.T) {
 	if !returned(holder.done) || holder.err != nil {
 		t.Fatal(holder.err)
 	}
-	ta.signal.set(func(r *memReading) { r.Used = 9 * gib })
+	ta.signal.set(func(r *MemReading) { r.Used = 9 * gib })
 	head := admitAsync(ta.ChildAdmission, context.Background(), childTake{Kind: "canonical", DocID: "head", N: 100,
 		Payload: payloadOf(ta, &events, &mu, "head", 5*gib)})
 	awaitLogs(t, logs, admissionWaitLine, 1)
@@ -772,7 +831,7 @@ func TestAdmissionNoProgressWaitsOnlyWhileAForeignTaskIsResident(t *testing.T) {
 	t.Run("foreign: waits, drop admits", func(t *testing.T) {
 		logs := observeLogs(t, zap.NewAtomicLevelAt(zap.WarnLevel))
 		ta := newTestAdmission(t, 10*gib, 9*gib)
-		ta.signal.set(func(r *memReading) { r.Tasks = 3 })
+		ta.signal.set(func(r *MemReading) { r.Tasks = 3 })
 		ta.warm("canonical", 100, 4*gib)
 		head := admitAsync(ta.ChildAdmission, context.Background(), warmTake("canonical", "head", 100))
 		awaitLogs(t, logs, admissionNoProgressLine, 2)
@@ -782,7 +841,7 @@ func TestAdmissionNoProgressWaitsOnlyWhileAForeignTaskIsResident(t *testing.T) {
 		if fields := logLines(logs, admissionNoProgressLine)[0].ContextMap(); fields["foreign_tasks"] != int64(2) || fields["doc_id"] != "head" {
 			t.Fatalf("no-progress line fields %v", fields)
 		}
-		ta.signal.set(func(r *memReading) { r.Used = 2 * gib; r.Tasks = 1 })
+		ta.signal.set(func(r *MemReading) { r.Used = 2 * gib; r.Tasks = 1 })
 		if !returned(head.done) || head.err != nil {
 			t.Fatalf("head: %v; want admitted after the foreign drop", head.err)
 		}
@@ -799,7 +858,7 @@ func TestAdmissionNoProgressWaitsOnlyWhileAForeignTaskIsResident(t *testing.T) {
 	t.Run("foreign: stop ends the wait", func(t *testing.T) {
 		logs := observeLogs(t, zap.NewAtomicLevelAt(zap.WarnLevel))
 		ta := newTestAdmission(t, 10*gib, 9*gib)
-		ta.signal.set(func(r *memReading) { r.Tasks = 2 })
+		ta.signal.set(func(r *MemReading) { r.Tasks = 2 })
 		ta.warm("canonical", 100, 4*gib)
 		ctx, cancel := context.WithCancel(context.Background())
 		head := admitAsync(ta.ChildAdmission, ctx, warmTake("canonical", "head", 100))
@@ -904,7 +963,7 @@ func TestAdmissionR4UsesTheReservationsTerms(t *testing.T) {
 		}
 		// A queued run holds a 3 GiB payload: live and U are 5 GiB now.
 		ta.live.Store(baseline + 3*gib)
-		ta.signal.set(func(r *memReading) { r.Used = baseline + 3*gib })
+		ta.signal.set(func(r *MemReading) { r.Used = baseline + 3*gib })
 		queued := admitAsync(ta.ChildAdmission, context.Background(), childTake{Kind: "canonical", DocID: "queued", N: 10,
 			Payload: &Payload{Bytes: 3 * gib, Release: func() {}, Restore: func(context.Context) error { return nil }}})
 		awaitLogs(t, logs, admissionWaitLine, 1)
