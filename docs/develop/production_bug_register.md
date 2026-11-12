@@ -2729,6 +2729,37 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   copy whose scores were reset) gives that chunk the largest share of the thumbs-up/down delta. Fix direction: weight
   an unscored chunk by the mean (or minimum) of the scored ones, or equally only when none is scored. Fork S-D keeps
   prior scores (mark only, O-s) so it does not widen this. Production status: open; not fixed in the lab or the fork.
+- **RC-132..RC-136 (fork answer review, 2026-11-12; operator test turns on TCM Test dialog `844279ca`; fork code;
+  pre-existing):** answers got broader and showed formatting and annotation defects. Design and fix plan: fork
+  `docs/develop/rfc_answer_scope_and_postprocessing.md` (invariant 234). Every defect was reproduced offline, with no
+  model call.
+  - **RC-132 (answer scope):** the answer contracts (`rag/prompts/vision_grounded_answer.md`,
+    `rag/prompts/answer_contract_suffix.md`) ask for comprehensive synthesis and never bound it to the asked aspect.
+    Since invariant 162's section groups and the continuation pull-in, the package is about twice the size (the same
+    question: 54-60 prompt chunks on 09-25, 100 of 103 on 11-12). So "composition of formula X" also returns
+    functions, indications, contraindications and a second dose list (790-890 chars before, 1,226-1,556 now). Fix
+    direction: an asked-aspect rule; other aspects at most one sentence of context.
+  - **RC-133 (stated constraint ignored):** "What can I do against insomnia with acupuncture?" (shape `enumerate`,
+    catalog mode) listed about 13 herbs first and the acupuncture-related items last, and never said the evidence on
+    the constraint was thin. Fix direction: a constraint in the question binds which items count; if few qualify, say
+    so first.
+  - **RC-134 (list glue, D1):** `_normalize_markdown_structure` (`api/db/services/vision_pipeline.py:413`). Its
+    inline-bullet and inline-heading splitters require `[A-Z]` right after `- ` or `### ` (`:317-318`, `:344`), so
+    `- **Bold**`, digits, lowercase and non-ASCII starts stay glued. Step 6 (`:509-514`) then places the blank line
+    after the glued first bullet. A paragraph that follows the last bullet's citation markers is never split off
+    (`[ID:21] This formula …`). Also reaches `async_ask` (`dialog_service.py:5108`).
+  - **RC-135 (duplicated or nested annotation, D2 and D4):** `SymbolLexicon.annotate`
+    (`rag/utils/symbol_lexicon.py:940`, inserts at `:1018-1020`), reached through `_format_domain_symbols`
+    (`vision_pipeline.py:178`). It never checks the text next to a hit, giving `Fu Ling (Poria) (Poria)`,
+    `Zusanli (ST 36) (ST 36)` and `Pericardium 6 (Neiguan (PC 6))`. Its alias dedupe compares by casefold only
+    (`:1007-1013`), so an OCR-spaced evidence spelling becomes an "alias": `Ye Jiao Teng (Ye Jiao T eng)`.
+  - **RC-136 (label injected for a citation, D3):** `_select_artifact_label_for_clause`
+    (`api/db/services/citation_attribution.py:238`) returns a one-label record's label unconditionally (`:241-242`).
+    `preserve_artifact_labels` therefore writes it into every clause that cites the record: `… wrist area [ID:18]
+    [ID:60].` became `… wrist area Appendix 4 [ID:60].` (paid smoke B arm, 2026-11-11), and a `Table 3` record
+    labels every bullet that cites it.
+  - **Production status:** open; the fork fix is in progress (invariant 234). Lab: the lab session is asked to fix
+    the same five in the lab (operator, 2026-11-12).
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
