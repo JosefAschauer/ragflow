@@ -3,6 +3,8 @@ package forkrun
 import (
 	"context"
 	"errors"
+	"os"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -32,7 +34,7 @@ const gib = 1 << 30
 // anything, for runners and entries whose pins are elsewhere: a cold kind
 // still runs alone, nothing ever waits for headroom.
 func permissiveAdmission() *ChildAdmission {
-	a, err := NewChildAdmission(&fakeSignal{reading: MemReading{Limit: 1 << 50, Used: 1 << 20, TmpAvail: 1 << 40, Tasks: 1}},
+	a, err := NewChildAdmission(&fakeSignal{reading: MemReading{Limit: 1 << 50, Used: 1 << 20, TmpAvail: 1 << 40, Tasks: 1, HostAvail: 1 << 50}},
 		10*time.Millisecond, 20*time.Millisecond)
 	if err != nil {
 		panic(err)
@@ -93,7 +95,7 @@ type testAdmission struct {
 
 func newTestAdmission(t *testing.T, limit, used int64) *testAdmission {
 	t.Helper()
-	signal := &fakeSignal{reading: MemReading{Limit: limit, Used: used, TmpAvail: 1 << 40, Tasks: 1}}
+	signal := &fakeSignal{reading: MemReading{Limit: limit, Used: used, TmpAvail: 1 << 40, Tasks: 1, HostAvail: 1 << 50}}
 	a, err := NewChildAdmission(signal, 10*time.Millisecond, 20*time.Millisecond)
 	if err != nil {
 		t.Fatal(err)
@@ -1082,4 +1084,124 @@ func TestAdmissionRefusesOnACompletedObservationThatNoLongerFits(t *testing.T) {
 		t.Fatalf("take at 90: %v; want admitted cold", other.err)
 	}
 	other.grant.Release()
+}
+
+// V6 host signal cells (operator 2026-11-12: a global OOM killed a child
+// while the cgroup sat at a third of its limit). The headroom is min(L - U,
+// the host's MemAvailable).
+
+// host tighter than the cgroup: a take that fits the cgroup's headroom and
+// not the host's waits (nothing in flight: host pressure is foreign, the head
+// waits on the clock with a Warn carrying host_avail, never runs cold) and is
+// admitted once the host frees; the admit line carries host_avail.
+func TestAdmissionWaitsOnHostPressure(t *testing.T) {
+	logs := observeLogs(t, zap.NewAtomicLevelAt(zap.InfoLevel))
+	ta := newTestAdmission(t, 10*gib, 1*gib)
+	ta.signal.set(func(r *MemReading) { r.HostAvail = 2 * gib })
+	ta.warm("canonical", 100, 3*gib)
+	w := admitAsync(ta.ChildAdmission, context.Background(), warmTake("canonical", "w", 100))
+	awaitLogs(t, logs, admissionNoProgressLine, 2)
+	if !stillWaiting(w.done) {
+		t.Fatal("a 3 GiB take ran with 2 GiB of host memory available")
+	}
+	if fields := logLines(logs, admissionNoProgressLine)[0].ContextMap(); fields["host_pressure"] != true || fields["host_avail"] != int64(2*gib) || fields["foreign_tasks"] != int64(0) {
+		t.Fatalf("no-progress line fields %v; want host pressure with host_avail 2 GiB", fields)
+	}
+	ta.signal.set(func(r *MemReading) { r.HostAvail = 5 * gib })
+	if !returned(w.done) || w.err != nil || w.grant.res.cold {
+		t.Fatalf("w: %v (cold %v); want admitted warm once the host freed", w.err, w.grant != nil && w.grant.res.cold)
+	}
+	if fields := logLines(logs, admissionAdmitLine)[0].ContextMap(); fields["host_avail"] != int64(5*gib) {
+		t.Fatalf("admit line fields %v; want host_avail 5 GiB", fields)
+	}
+	w.grant.Release()
+}
+
+// cgroup tighter than the host: with host memory to spare the rule is the
+// cgroup's alone, as before: a take that fits L - U is admitted at once, one
+// that does not is queued behind the reservation in flight.
+func TestAdmissionIsUnchangedWhenTheCgroupIsTighter(t *testing.T) {
+	ta := newTestAdmission(t, 10*gib, 2*gib)
+	ta.signal.set(func(r *MemReading) { r.HostAvail = 1 << 50 })
+	ta.warm("canonical", 100, 3*gib)
+	a := admitAsync(ta.ChildAdmission, context.Background(), warmTake("canonical", "a", 100))
+	b := admitAsync(ta.ChildAdmission, context.Background(), warmTake("canonical", "b", 100))
+	if !returned(a.done) || !returned(b.done) || a.err != nil || b.err != nil {
+		t.Fatalf("%v, %v; want both admitted (2 + 3 + 3 <= 10)", a.err, b.err)
+	}
+	c := admitAsync(ta.ChildAdmission, context.Background(), warmTake("canonical", "c", 100))
+	if !stillWaiting(c.done) {
+		t.Fatal("a third 3 GiB take fit beside 2 + 3 + 3 with host memory to spare")
+	}
+	a.grant.Release()
+	if !returned(c.done) || c.err != nil {
+		t.Fatal(c.err)
+	}
+	b.grant.Release()
+	c.grant.Release()
+}
+
+// MemAvailable unreadable at a wake: the waiter stays queued with a Warn
+// naming meminfo, like an unreadable cgroup file, and is admitted on the
+// next tick that reads (the real signal over a fake cgroup root).
+func TestAdmissionKeepsTheWaiterQueuedWhenMemAvailableIsUnreadable(t *testing.T) {
+	logs := observeLogs(t, zap.NewAtomicLevelAt(zap.WarnLevel))
+	root := fakeCgroup(t, "10737418240\n", "anon 1073741824\nshmem 0\n", "1\n")
+	meminfo := fakeMeminfo(t, labMeminfo)
+	signal, err := newCgroupSignal(root, t.TempDir(), meminfo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := NewChildAdmission(signal, 10*time.Millisecond, 20*time.Millisecond)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.live, a.ownTasks, a.gc = func() int64 { return 0 }, func() int64 { return 1 }, func() {}
+	t.Cleanup(func() {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		if a.clockStop != nil {
+			close(a.clockStop)
+			a.clockStop = nil
+		}
+	})
+	a.record.observe("canonical", 100, 3*gib, 0)
+	if err := os.Remove(meminfo); err != nil {
+		t.Fatal(err)
+	}
+	w := admitAsync(a, context.Background(), warmTake("canonical", "w", 100))
+	awaitLogs(t, logs, admissionUnreadableLine, 2)
+	if !stillWaiting(w.done) {
+		t.Fatal("an unreadable MemAvailable admitted")
+	}
+	if !strings.Contains(logLines(logs, admissionUnreadableLine)[0].ContextMap()["error"].(string), "meminfo") {
+		t.Fatalf("unreadable line %v; want meminfo named", logLines(logs, admissionUnreadableLine)[0].ContextMap())
+	}
+	if err := os.WriteFile(meminfo, []byte(labMeminfo), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if !returned(w.done) || w.err != nil {
+		t.Fatalf("w: %v; want admitted once meminfo reads", w.err)
+	}
+	w.grant.Release()
+}
+
+// R4 ignores the host: a refusal rests on evidence at this n against the
+// cgroup's L alone; with no host memory available the pre-purge check still
+// passes warm (no cold-fit line) and a completed observation that fits L is
+// no refusal.
+func TestAdmissionR4IgnoresTheHost(t *testing.T) {
+	logs := observeLogs(t, zap.NewAtomicLevelAt(zap.InfoLevel))
+	ta := newTestAdmission(t, 10*gib, 1*gib)
+	ta.signal.set(func(r *MemReading) { r.HostAvail = 1 })
+	ta.warm("canonical", 100, 4*gib)
+	if err := ta.Check("canonical", "d", 100, 1*gib, 0); err != nil {
+		t.Fatalf("check: %v; want the completed observation that fits L to pass", err)
+	}
+	if err := ta.Check("canonical", "d", 90, 1*gib, 0); err != nil {
+		t.Fatalf("check on the estimate: %v", err)
+	}
+	if lines := logLines(logs, admissionColdFitLine); len(lines) != 0 {
+		t.Fatalf("the host entered R4: %v", lines[0].ContextMap())
+	}
 }

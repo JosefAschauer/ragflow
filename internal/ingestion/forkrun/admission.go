@@ -31,7 +31,9 @@ import (
 // reservations in flight drain, and it runs with no other child in flight. A
 // kind whose cost is known takes it shared with a reservation res = est +
 // parentBytes + tmpBytes and waits, FIFO, while the reservation does not
-// fit: U + Σ remaining reservations + res <= L and the /tmp bytes. A tryOnce
+// fit: Σ remaining reservations + res <= min(L - U, the host's MemAvailable)
+// and the /tmp bytes (R4, the one refusal, rests on the cgroup's L alone:
+// host pressure is transient, never evidence). A tryOnce
 // take (a look-ahead) never waits: it misses (errNoHeadroom) when it is cold,
 // a wait take is queued, or it does not fit now.
 //
@@ -191,10 +193,11 @@ func NewChildAdmission(signal MemSignal, sample, clock time.Duration) (*ChildAdm
 }
 
 // NewCgroupAdmission is the admission over the cgroup at root (the
-// container's own, /sys/fs/cgroup) and the tmpfs at tmp, failing closed when
-// the signal cannot be read or carries no limit.
-func NewCgroupAdmission(root, tmp string, sample, clock time.Duration) (*ChildAdmission, error) {
-	signal, err := newCgroupSignal(root, tmp)
+// container's own, /sys/fs/cgroup), the tmpfs at tmp and the host's
+// meminfo, failing closed when the signal cannot be read or carries no
+// limit.
+func NewCgroupAdmission(root, tmp, meminfo string, sample, clock time.Duration) (*ChildAdmission, error) {
+	signal, err := newCgroupSignal(root, tmp, meminfo)
 	if err != nil {
 		return nil, err
 	}
@@ -468,10 +471,15 @@ func (a *ChildAdmission) progressRule(head *reservation) {
 		common.Warn(admissionUnreadableLine, zap.String("kind", head.take.Kind), zap.String("doc_id", head.take.DocID), zap.Error(err))
 		return
 	}
-	if foreign := reading.Tasks - a.ownTasks(); foreign > 0 {
+	// Foreign: another task resident in the cgroup, or host pressure from
+	// other processes (the head would fit the cgroup's headroom and does not
+	// fit the host's). Either ends on its own; the head waits on the clock.
+	foreign, hostPressure := reading.Tasks-a.ownTasks(), a.fitsCgroup(reading, head) && !a.fits(reading, head)
+	if foreign > 0 || hostPressure {
 		a.noProgress++
 		common.Warn(admissionNoProgressLine, zap.String("kind", head.take.Kind), zap.String("doc_id", head.take.DocID),
 			zap.Int64("n", head.take.N), zap.Int64("res", head.reserved()), zap.Int64("used", reading.Used), zap.Int64("limit", reading.Limit),
+			zap.Int64("host_avail", reading.HostAvail), zap.Bool("host_pressure", hostPressure),
 			zap.Int64("foreign_tasks", foreign), zap.Int64("foreign_bytes", max(0, reading.Used-a.live())), zap.Int("released", a.releasedCount()))
 		return
 	}
@@ -533,9 +541,20 @@ func (a *ChildAdmission) gcLocked() {
 }
 
 // fits is the warm fit condition for res against reading with the
-// reservations in flight: U + Σ_i max(0, res_i - tree_i - landed_i) + res <=
-// L and tmp_avail - Σ_i max(0, tmp_i - landed_i) >= tmp. mu is held.
+// reservations in flight: Σ_i max(0, res_i - tree_i - landed_i) + res <=
+// the headroom, min(L - U, the host's MemAvailable), and tmp_avail - Σ_i
+// max(0, tmp_i - landed_i) >= tmp. mu is held.
 func (a *ChildAdmission) fits(reading MemReading, res *reservation) bool {
+	return a.fitsWithin(reading, res, reading.Headroom())
+}
+
+// fitsCgroup is fits against the cgroup's headroom alone: what a take
+// would have with no host pressure.
+func (a *ChildAdmission) fitsCgroup(reading MemReading, res *reservation) bool {
+	return a.fitsWithin(reading, res, reading.Limit-reading.Used)
+}
+
+func (a *ChildAdmission) fitsWithin(reading MemReading, res *reservation, headroom int64) bool {
 	var remaining, tmpHeld int64
 	for _, r := range a.inflight {
 		var tree, landed int64
@@ -545,7 +564,7 @@ func (a *ChildAdmission) fits(reading MemReading, res *reservation) bool {
 		remaining += max(0, r.reserved()-tree-landed)
 		tmpHeld += max(0, r.take.TmpBytes-landed)
 	}
-	return reading.Used+remaining+res.reserved() <= reading.Limit && reading.TmpAvail-tmpHeld >= res.take.TmpBytes
+	return remaining+res.reserved() <= headroom && reading.TmpAvail-tmpHeld >= res.take.TmpBytes
 }
 
 // reserved is the take's reservation: est + parentBytes + tmpBytes, plus
@@ -571,8 +590,8 @@ func (a *ChildAdmission) admit(res *reservation, reading MemReading) {
 	common.Info(admissionAdmitLine, zap.String("kind", res.take.Kind), zap.String("doc_id", res.take.DocID), zap.Int64("n", res.take.N),
 		zap.String("mode", mode), zap.Bool("cold", res.cold), zap.Int64("est", res.est), zap.Int64("parent", res.take.ParentBytes),
 		zap.Int64("tmp", res.take.TmpBytes), zap.Int64("res", res.reserved()),
-		zap.Int64("used", reading.Used), zap.Int64("limit", reading.Limit), zap.Int("in_flight", len(a.inflight)),
-		zap.Float64("wait_seconds", time.Since(res.arrived).Seconds()))
+		zap.Int64("used", reading.Used), zap.Int64("limit", reading.Limit), zap.Int64("host_avail", reading.HostAvail),
+		zap.Int("in_flight", len(a.inflight)), zap.Float64("wait_seconds", time.Since(res.arrived).Seconds()))
 }
 
 // reaped records the child's observation: a completed child enters the
@@ -742,6 +761,8 @@ func (a *ChildAdmission) Dump() {
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	reading, err := a.signal.Read()
 	common.Info(admissionRecordLine, append(a.record.dump(), zap.Int("ticks", a.ticks), zap.Int("releases", a.releases),
-		zap.Int("no_progress_ticks", a.noProgress), zap.Int("no_headroom", a.noHeadroom))...)
+		zap.Int("no_progress_ticks", a.noProgress), zap.Int("no_headroom", a.noHeadroom), zap.Int64("used", reading.Used),
+		zap.Int64("limit", reading.Limit), zap.Int64("host_avail", reading.HostAvail), zap.NamedError("signal_error", err))...)
 }

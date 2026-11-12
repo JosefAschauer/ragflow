@@ -1574,9 +1574,12 @@ effect it has is replaced by a named adapter; no adapter reimplements an algorit
   that fails R4) is exclusive from `Admit` to release: pending, it blocks new takes, the
   reservations in flight drain, it runs before queued warm takes; a cancelled pending take clears
   that at once. A warm take reserves est + parentBytes (canonical 3.75 × its request, the others
-  1 ×) + tmpBytes (the Docling copy, 0.75 × the base64 source) and waits FIFO while U + Σ
-  remaining reservations (an in-flight tree's live RSS and landed bytes reduce its own) + res > L
-  or /tmp is short; a look-ahead call is a tryOnce take (never waits: cold, a wait take queued or
+  1 ×) + tmpBytes (the Docling copy, 0.75 × the base64 source) and waits FIFO while Σ
+  remaining reservations (an in-flight tree's live RSS and landed bytes reduce its own) + res >
+  min(L − U, the host's `MemAvailable` of `/proc/meminfo`, which the container reads as the host's;
+  operator 2026-11-12 after a global OOM killed a child at a third of the cgroup limit) or /tmp is
+  short (host pressure in the idle state is foreign: the head waits on the clock, never runs cold;
+  R4 stays against L alone); a look-ahead call is a tryOnce take (never waits: cold, a wait take queued or
   no fit is `errNoHeadroom`, counted `no_headroom`, rerun as the head). Wakes: a release, a cancel,
   `Run` returning (the GC step first when a take is queued), the wake clock (`LockRenewEvery`).
   Idle (nothing in flight, the head does not fit): the GC step, the head, else the first later

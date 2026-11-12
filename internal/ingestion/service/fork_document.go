@@ -69,7 +69,7 @@ func newForkRunner() (*forkrun.Runner, error) {
 	}
 	// The child admission over the ingestor's own cgroup (rebase invariant
 	// L26); its wake clock is the runner's periodic clock.
-	admission, err := forkrun.NewCgroupAdmission("/sys/fs/cgroup", "/tmp", sidecar.ChildSampleInterval, time.Minute)
+	admission, err := forkrun.NewCgroupAdmission("/sys/fs/cgroup", "/tmp", "/proc/meminfo", sidecar.ChildSampleInterval, time.Minute)
 	if err != nil {
 		return nil, fmt.Errorf("fork profile: %w", err)
 	}

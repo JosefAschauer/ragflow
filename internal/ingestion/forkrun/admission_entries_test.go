@@ -588,7 +588,7 @@ func TestALargeRunsChildrenAreAdmittedPerChild(t *testing.T) {
 	for name, limit := range map[string]int64{"fits both": 100 * gib, "fits one": 2 * gib} {
 		t.Run(name, func(t *testing.T) {
 			logs := observeLogs(t, zap.NewAtomicLevelAt(zap.InfoLevel))
-			signal := &fakeSignal{reading: MemReading{Limit: limit, Used: 512 << 20, TmpAvail: 1 << 40, Tasks: 1}}
+			signal := &fakeSignal{reading: MemReading{Limit: limit, Used: 512 << 20, TmpAvail: 1 << 40, Tasks: 1, HostAvail: 1 << 50}}
 			a, err := NewChildAdmission(signal, 10*time.Millisecond, 20*time.Millisecond)
 			if err != nil {
 				t.Fatal(err)

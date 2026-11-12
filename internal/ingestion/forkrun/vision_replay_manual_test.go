@@ -383,7 +383,7 @@ func TestManualReplayTheOracleRange(t *testing.T) {
 		t.Fatal("object storage and the document engine are required")
 	}
 	// The same construction as ingestion/service.newForkRunner.
-	admission, err := forkrun.NewCgroupAdmission("/sys/fs/cgroup", "/tmp", 200*time.Millisecond, time.Minute)
+	admission, err := forkrun.NewCgroupAdmission("/sys/fs/cgroup", "/tmp", "/proc/meminfo", 200*time.Millisecond, time.Minute)
 	if err != nil {
 		t.Fatal(err)
 	}

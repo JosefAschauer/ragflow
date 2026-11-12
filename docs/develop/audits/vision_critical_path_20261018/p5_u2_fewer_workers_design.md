@@ -32,6 +32,23 @@ index inside one large run (section 4): 34,736 s → about 27,000 s for `69f1d25
 range-ordered index, which the admission does not change. **Size: days of implementation and about two weeks of
 calendar with the measurement**; one astra pass on the admission code, none on this prose.
 
+## Host signal (operator 2026-11-12, binding; V6)
+
+On 2026-11-12 10:06:48 a **global** OOM (`journalctl -k`: `constraint=CONSTRAINT_NONE`, `global_oom`; the host has
+62 GiB and its 8 GiB swap was full) killed `99569ec4`'s canonical child while the ingestor's cgroup sat at 7.05 GiB
+of its 20 GiB `memory.max`: the cgroup signal alone cannot see host pressure from other processes (another agent's
+unbounded log read that day). Rule: the admission's headroom is **min(L − U, the host's `MemAvailable`)**, read from
+`/proc/meminfo` inside the container (verified read-only in the lab ingestor container: `MemTotal` 65,511,652 kB and
+`MemAvailable` within 4 MB of the host's own reading, i.e. the container reads the host's values); a measured
+signal, no picked number, no cap. It applies wherever L − U is used: the fit condition (`Σ remaining reservations +
+res ≤ headroom`) and the progress rule's foreign branch (a head that fits the cgroup's headroom but not the host's
+is under host pressure from other processes: foreign, so it waits on the clock with a Warn, never runs cold). **R4
+stays against the cgroup's L alone**: a refusal must rest on evidence at this `n`, not on transient host pressure.
+`MemAvailable` unreadable is an unreadable signal (the waiter stays queued, a Warn names `meminfo`); missing at
+start-up refuses to start. The admit, no-progress Warn and record lines carry `host_avail`. Pins (one per cell, each
+with a mutant): host tighter than the cgroup waits and is admitted when the host frees; cgroup tighter is unchanged;
+`MemAvailable` unreadable stays queued; R4 ignores the host (`admission_test.go`, `memsignal_test.go`).
+
 ## 0. Hard facts verified this session (read-only probes under `timeout`, 2026-11-12)
 
 | Fact | Evidence |

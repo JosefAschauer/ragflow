@@ -43,7 +43,7 @@ type redeliverySidecar struct {
 type roomySignal struct{}
 
 func (roomySignal) Read() (forkrun.MemReading, error) {
-	return forkrun.MemReading{Limit: 1 << 50, Used: 1 << 20, TmpAvail: 1 << 40, Tasks: 1}, nil
+	return forkrun.MemReading{Limit: 1 << 50, Used: 1 << 20, TmpAvail: 1 << 40, Tasks: 1, HostAvail: 1 << 50}, nil
 }
 
 var (

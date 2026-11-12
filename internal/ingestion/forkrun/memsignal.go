@@ -26,10 +26,17 @@ type MemSignal interface {
 // nonReclaimableKeys present on this kernel; shmem carries the sidecar's
 // tmpfs copies), TmpAvail the bytes free on /tmp, Tasks the cgroup's
 // pids.current (every thread of every process in the cgroup), OOMKills the
-// oom_kill count of memory.events (a child's kill is a rise across its life).
+// oom_kill count of memory.events (a child's kill is a rise across its life),
+// HostAvail the host's MemAvailable of /proc/meminfo (the container reads
+// the host's value; operator decision 2026-11-12 after a global OOM killed a
+// child while the cgroup sat at a third of its limit).
 type MemReading struct {
-	Limit, Used, TmpAvail, Tasks, OOMKills int64
+	Limit, Used, TmpAvail, Tasks, OOMKills, HostAvail int64
 }
+
+// Headroom is what the admission has for new reservations: the cgroup's
+// L - U or the host's MemAvailable, whichever is smaller.
+func (r MemReading) Headroom() int64 { return min(r.Limit-r.Used, r.HostAvail) }
 
 // nonReclaimableKeys are the memory.stat keys the admission sums as U; a
 // kernel without one of them (5.15 has percpu and no vmalloc) contributes
@@ -37,24 +44,27 @@ type MemReading struct {
 var nonReclaimableKeys = []string{"anon", "shmem", "kernel_stack", "pagetables", "percpu", "sock", "slab_unreclaimable", "vmalloc"}
 
 // cgroupSignal reads the cgroup v2 files under root (/sys/fs/cgroup, the
-// container's own cgroup; a read-only mount suffices) and statfs of tmp.
+// container's own cgroup; a read-only mount suffices), statfs of tmp and
+// MemAvailable of meminfo (/proc/meminfo).
 type cgroupSignal struct {
-	root, tmp string
+	root, tmp, meminfo string
 }
 
 // newCgroupSignal checks the signal once: memory.max must hold a limit (a
 // cgroup without one, "max", refuses to start rather than defaulting to the
 // host's total on a host that runs production too), memory.stat must carry
-// at least one of the keys, pids.current, memory.events and the tmp
-// filesystem must be readable. Every error names the path.
-func newCgroupSignal(root, tmp string) (*cgroupSignal, error) {
-	s := &cgroupSignal{root: root, tmp: tmp}
+// at least one of the keys, pids.current, memory.events, the tmp
+// filesystem and meminfo's MemAvailable must be readable. Every error names
+// the path.
+func newCgroupSignal(root, tmp, meminfo string) (*cgroupSignal, error) {
+	s := &cgroupSignal{root: root, tmp: tmp, meminfo: meminfo}
 	reading, keys, err := s.read()
 	if err != nil {
 		return nil, err
 	}
 	common.Info("fork admission: cgroup memory signal", zap.String("root", root), zap.Int64("limit", reading.Limit),
-		zap.Int64("used", reading.Used), zap.Strings("keys", keys), zap.String("tmp", tmp), zap.Int64("tmp_avail", reading.TmpAvail))
+		zap.Int64("used", reading.Used), zap.Strings("keys", keys), zap.String("tmp", tmp), zap.Int64("tmp_avail", reading.TmpAvail),
+		zap.String("meminfo", meminfo), zap.Int64("host_avail", reading.HostAvail))
 	return s, nil
 }
 
@@ -86,7 +96,30 @@ func (s *cgroupSignal) read() (MemReading, []string, error) {
 		return reading, nil, fmt.Errorf("fork admission: statfs %s: %w", s.tmp, err)
 	}
 	reading.TmpAvail = int64(fs.Bavail) * fs.Bsize
+	if reading.HostAvail, err = readMemAvailable(s.meminfo); err != nil {
+		return reading, nil, err
+	}
 	return reading, keys, nil
+}
+
+// readMemAvailable is MemAvailable of a /proc/meminfo in bytes.
+func readMemAvailable(path string) (int64, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return 0, fmt.Errorf("fork admission: %w", err)
+	}
+	for _, line := range bytes.Split(data, []byte("\n")) {
+		fields := strings.Fields(string(line))
+		if len(fields) < 2 || fields[0] != "MemAvailable:" {
+			continue
+		}
+		n, err := strconv.ParseInt(fields[1], 10, 64)
+		if err != nil || n < 0 {
+			return 0, fmt.Errorf("fork admission: %s: MemAvailable is not a count: %q", path, fields[1])
+		}
+		return n << 10, nil
+	}
+	return 0, fmt.Errorf("fork admission: %s: no MemAvailable line", path)
 }
 
 // errNoCgroupLimit is memory.max holding "max": no limit to admit against.
