@@ -46,7 +46,12 @@ type childSupervisor struct {
 	used             int64
 	oomAtStart, oom  int64
 	unreadable       bool
-	stop, done       chan struct{}
+	// foreign is whether the last sample saw more tasks in the cgroup than
+	// this process's threads and the group's threads together: another
+	// process is resident.
+	foreign    bool
+	stop, done chan struct{}
+	last       *childObservation
 }
 
 // childObservation is what Reaped reports: the tree peak with its two
@@ -61,6 +66,7 @@ type childObservation struct {
 	ExitCode            int
 	OOMKilled           bool
 	Used, Tree          int64
+	Foreign             bool
 	Unreadable          bool
 	Landed              int64
 	StartedAt, ReapedAt time.Time
@@ -104,7 +110,7 @@ func (s *childSupervisor) Reaped(state *os.ProcessState) {
 	s.sample()
 	s.mu.Lock()
 	obs := childObservation{Pid: s.pid, HWM: s.hwm, Members: s.members, Samples: s.samples, Used: s.used, Tree: s.tree,
-		Unreadable: s.unreadable, Landed: s.landed, OOMKilled: s.oom > s.oomAtStart, ReapedAt: time.Now()}
+		Foreign: s.foreign, Unreadable: s.unreadable, Landed: s.landed, OOMKilled: s.oom > s.oomAtStart, ReapedAt: time.Now()}
 	s.mu.Unlock()
 	if state != nil {
 		obs.Exited, obs.ExitCode = state.Exited(), state.ExitCode()
@@ -113,9 +119,19 @@ func (s *childSupervisor) Reaped(state *os.ProcessState) {
 		}
 	}
 	obs.Peak = max(obs.Rusage, obs.HWM)
+	s.mu.Lock()
+	s.last = &obs
+	s.mu.Unlock()
 	if s.reaped != nil {
 		s.reaped(obs)
 	}
+}
+
+// observation is what Reaped reported (nil before the reap).
+func (s *childSupervisor) observation() *childObservation {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.last
 }
 
 // live is the latest sample: the tree's Σ VmRSS and the workdir bytes landed.
@@ -133,7 +149,8 @@ func (s *childSupervisor) sample() {
 	if pid == 0 {
 		return
 	}
-	tree, hwm, members, err := processGroup(proc, pid)
+	tree, hwm, members, threads, err := processGroup(proc, pid)
+	own := taskCount(filepath.Join(proc, "self", "task"))
 	var landed int64
 	if workdir != "" {
 		landed = dirBytes(workdir)
@@ -159,17 +176,30 @@ func (s *childSupervisor) sample() {
 	s.landed = landed
 	if readErr == nil && s.signal != nil {
 		s.used, s.oom = reading.Used, reading.OOMKills
+		// Unknown counts (no /proc/self, no pids.current) read as no foreign
+		// task: a refusal needs the positive finding.
+		s.foreign = err == nil && own > 0 && reading.Tasks > 0 && reading.Tasks > own+threads
 	}
 }
 
-// processGroup sums VmRSS and VmHWM over the processes of proc whose
-// process group is pid and counts them; a member without the lines (a
+// taskCount is the number of entries of a /proc/<p>/task directory (0 when
+// unreadable).
+func taskCount(dir string) int64 {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return 0
+	}
+	return int64(len(entries))
+}
+
+// processGroup sums VmRSS, VmHWM and the threads over the processes of proc
+// whose process group is pid and counts them; a member without the lines (a
 // zombie) counts and contributes nothing. The error is proc itself being
 // unreadable.
-func processGroup(proc string, pid int) (rss, hwm int64, members int, err error) {
+func processGroup(proc string, pid int) (rss, hwm int64, members int, threads int64, err error) {
 	entries, err := os.ReadDir(proc)
 	if err != nil {
-		return 0, 0, 0, err
+		return 0, 0, 0, 0, err
 	}
 	group := strconv.Itoa(pid)
 	for _, e := range entries {
@@ -197,8 +227,9 @@ func processGroup(proc string, pid int) (rss, hwm int64, members int, err error)
 		}
 		rss += statusKiB(status, "VmRSS:")
 		hwm += statusKiB(status, "VmHWM:")
+		threads += statusKiB(status, "Threads:") >> 10
 	}
-	return rss, hwm, members, nil
+	return rss, hwm, members, threads, nil
 }
 
 // statusKiB is one "Vm...:\t<n> kB" line of /proc/<p>/status in bytes (0

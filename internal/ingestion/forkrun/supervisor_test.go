@@ -50,7 +50,7 @@ func fakeProc(t *testing.T, procs [][4]int) string {
 		stat := strconv.Itoa(p[0]) + " (python3 (spawn)) S 1 " + strconv.Itoa(p[1]) + " 1 0 -1 4194560 0 0 0 0 0 0 0 0 20 0 1 0 1 0 0\n"
 		status := "Name:\tpython3\nState:\tS (sleeping)\n"
 		if p[2] >= 0 {
-			status += "VmPeak:\t 999999 kB\nVmHWM:\t" + strconv.Itoa(p[3]) + " kB\nVmRSS:\t" + strconv.Itoa(p[2]) + " kB\nRssAnon:\t 1 kB\n"
+			status += "VmPeak:\t 999999 kB\nVmHWM:\t" + strconv.Itoa(p[3]) + " kB\nVmRSS:\t" + strconv.Itoa(p[2]) + " kB\nRssAnon:\t 1 kB\nThreads:\t2\n"
 		} else {
 			status += "Threads:\t1\n"
 		}
@@ -66,6 +66,12 @@ func fakeProc(t *testing.T, procs [][4]int) string {
 	}
 	if err := os.Mkdir(filepath.Join(root, "sys"), 0o700); err != nil {
 		t.Fatal(err)
+	}
+	// This process has three threads.
+	for _, task := range []string{"1", "2", "3"} {
+		if err := os.MkdirAll(filepath.Join(root, "self", "task", task), 0o700); err != nil {
+			t.Fatal(err)
+		}
 	}
 	return root
 }
@@ -94,17 +100,25 @@ func TestSupervisorSumsTheProcessGroupOnly(t *testing.T) {
 }
 
 // OOM cell: a rise of the cgroup's oom_kill count over the child's life
-// marks the observation killed; a count that stayed does not.
+// marks the observation killed; a count that stayed does not. A foreign
+// task is pids.current above this process's threads plus the group's
+// (3 + 2 here): 5 tasks is nobody else, 6 is a foreign process.
 func TestSupervisorReadsAnOOMKillFromTheEventsDelta(t *testing.T) {
 	proc := fakeProc(t, [][4]int{{100, 100, 10, 12}})
-	signal := &fakeSignal{reading: memReading{Limit: 100 << 20, Used: 30 << 20, OOMKills: 4}}
+	signal := &fakeSignal{reading: memReading{Limit: 100 << 20, Used: 30 << 20, OOMKills: 4, Tasks: 5}}
 	var got childObservation
 	s := &childSupervisor{proc: proc, interval: time.Hour, signal: signal, reaped: func(o childObservation) { got = o }}
 	s.Started(100)
 	signal.set(func(r *memReading) { r.OOMKills = 5; r.Used = 90 << 20 })
 	s.Reaped(nil)
-	if !got.OOMKilled || got.Used != 90<<20 {
-		t.Fatalf("observation %+v; want killed with the last sample's U", got)
+	if !got.OOMKilled || got.Used != 90<<20 || got.Foreign {
+		t.Fatalf("observation %+v; want killed with the last sample's U, no foreign task", got)
+	}
+	signal.set(func(r *memReading) { r.Tasks = 6 })
+	s.sample()
+	s.Reaped(nil)
+	if !s.observation().Foreign {
+		t.Fatal("a sixth task was not read as foreign")
 	}
 }
 

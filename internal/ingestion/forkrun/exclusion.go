@@ -45,10 +45,6 @@ type exclusiveOwner struct{ docID string }
 
 type exclusiveOwnerKey struct{}
 
-// errNoChildExclusion is a spawn entry, or a large document's run, on a
-// sidecar without the exclusion.
-var errNoChildExclusion = errors.New("fork profile: no child exclusion is configured")
-
 func NewChildExclusion() *ChildExclusion {
 	return &ChildExclusion{changed: make(chan struct{})}
 }
