@@ -1,4 +1,4 @@
-# Vendor manifest: a fork commit per file — design v1.1
+# Vendor manifest: a fork commit per file — design v1.2
 
 Date 2026-11-12. Designer: Claude (Fable 5.1). Status: DESIGN, not implemented; no code, container or
 config was changed. Operator ruling 2026-11-12: "proceed with the cleaner design".
@@ -6,8 +6,13 @@ v1.1 folds sol review r1 (`review_vendor_per_file_commit_r1.md`, SHIP WITH FIXES
 what an update introduces, the residue is recorded (§4.1); F2 R6 call-shape check and the required
 recorded lab-image test run (§4, §4.2); F3 landing order (§6); F4 `__all__` is not a binding; F5 dotted
 attribute chains; F6 the closure record lives outside the manifest; F7 per-entry ancestry; F8 migration
-takes an explicit conversion list; F9 mutant O3; F10 three §1 rows; F11 pin cells. The binding list for
-the code review is the union of §4.1, §4.2, §5 and §7.
+takes an explicit conversion list; F9 mutant O3; F10 three §1 rows; F11 pin cells.
+v1.2 folds round 2 (last round; operator: fold, no third review, binding on the U4/U6 code review):
+R2-1 the §4.2 run is pytest on named files from a writable scratch copy inside the lab image, record
+"collected N > 0, all passed", named checkers; R2-2 R6 follows Python's binding rules and records what it
+cannot check; R2-3 the residue comparison is a multiset; R2-4 commit 1 lands the format-2 entry shape in
+every writer; R2-5 the main-branch alternative names `--retire-lab-change`; pin 17b gains two refusals.
+§11 is the binding list for the code review.
 
 Goal: `vision_sidecar/vendor_tool.py` records the fork commit **per vendored file**, so a fork fix can be
 re-vendored for a few files at a newer fork commit without moving the whole tree and without recording
@@ -72,7 +77,7 @@ over `vision_sidecar/` as a directory; `/home/jo/rf/ragflow_p1` is read-only (`g
   the fork at 22bb643, 20f1a44f6 or HEAD — register **RC-140** (`production_bug_register.md:2781`,
   commit `03567df45`); `rag/graphrag/general/smoke.py` (3) and `rag/graphrag/light/smoke.py` (1)
   importing `update_graph`/`with_resolution`/`with_community`; `test/.../test_wiki_incremental.py` (2)
-  `CONCEPT_MIN_CLAIMS`/`CONCEPT_MIN_SOURCES`. The exact list is fixed by U4's first run and pinned (§7 pin 21).
+  `CONCEPT_MIN_CLAIMS`/`CONCEPT_MIN_SOURCES`. The exact list is fixed by U4's first run and pinned (§7 pin 21a).
 - Signature drift under an unchanged name (review r1 F2, verified): `dialog_service.py@22bb643:2004-2010`
   calls `_prompt_image_ids(..., max_images=...)` while `vision_pipeline.py@20f1a44f6:5775` has no
   `max_images`; `dialog_service.py@22bb643:3561-3563` calls `_selected_prompt_image_ids(...,
@@ -91,10 +96,10 @@ over `vision_sidecar/` as a directory; `/home/jo/rf/ragflow_p1` is read-only (`g
 
 Method: `grep -rn` over `*.py *.go *.md *.yml` (RTK-filtered output re-run with `rtk proxy grep`),
 CodeGraph `explore` (the MCP tool, not the CLI; same index) for `LoadFactoryCatalog`, `Provenance`,
-`ProcessSidecar`. Correction (review r1): the CodeGraph index lists 9 callers of `LoadFactoryCatalog`
-and **misses two** — `newForkRunner` (`fork_document.go:80`) and `startForkAdmission`
-(`fork_admission.go:45`); both were found by the `rtk proxy grep` sweep of `manifest.json` over
-`internal/`, which is why G1 and G3 are in the table. Serena `find_referencing_symbols` was not run: no
+`ProcessSidecar`. The CodeGraph index lists the 9 callers of `LoadFactoryCatalog` including
+`newForkRunner` (`fork_document.go:80`) and `startForkAdmission` (`fork_admission.go:45`); G1 and G3
+were also found by the `rtk proxy grep` sweep of `manifest.json` over `internal/` (an earlier index
+state listed only 7, review r1). Serena `find_referencing_symbols` was not run: no
 Go reader passes the manifest through a callback or method value (every reader is a direct
 `os.ReadFile` + `json.Unmarshal` at process start). Rule for the implementer and every reviewer of
 this change: CodeGraph callers **plus** the literal grep for `manifest.json`; neither alone is complete.
@@ -349,17 +354,32 @@ Rule (computed on the scratch tree in `plan_update` step 5, over the whole tree,
   `import a.b.c`, every attribute chain `a.b.c.<attr>` is resolved by its **longest vendored module
   prefix** and the next attribute is checked against that module's bindings
   (`common/settings.py:30-34` + `:433-457`: `rag.utils.es_conn.ESConnection`). Refusal text as R2.
-- **R6 call shape** (F2): for every name `f` imported by `g` from a vendored module `m` where `m`'s
-  top-level `f` is a FunctionDef/AsyncFunctionDef (or a ClassDef, via its `__init__`), every call
-  `f(...)` in `g` whose callee `Name` is bound by that import and never rebound is checked against
-  `m@cm`'s parameter list: positional-argument count ≤ positional parameters unless `*args`; every
-  keyword argument names a parameter unless `**kwargs`; every parameter without default is supplied
-  positionally or by keyword unless the call uses `*`/`**` unpacking (then only names are checked).
-  Both directions: an updated importer against unchanged importees, and unchanged importers against
-  an updated importee. Refusal: `Closure: <g>@<cg> calls <f>(<args>) from <m>@<cm>: <reason>
-  (parameter max_units, no max_images)`. The worked example below names the two `dialog_service`
-  sites. Calls through attribute chains (R4 bases) are checked the same way; calls of names bound by
-  `getattr`/`globals()` or rebound at top level are not (recorded as dynamic, §4.1).
+- **R6 call shape** (F2, R2-2): for every name `f` imported by `g` from a vendored module `m`, every
+  call `f(...)` in `g` whose callee `Name` is bound by that import and not rebound **in the scope of
+  the call** (module scope for module-level calls; a function parameter or local assignment of the
+  same name shadows it and the call is not checked) is bound against the callable `f` stands for in
+  `m@cm`, using **Python's binding rules** (`inspect.Signature.bind` semantics, implemented over the
+  AST): positional arguments fill positional-only then positional-or-keyword parameters in order, else
+  `*args`, else refuse (too many positional); a keyword argument must name a positional-or-keyword or
+  keyword-only parameter (never a positional-only one) and must not re-bind a parameter already
+  filled positionally (duplicate binding), else `**kwargs`, else refuse; keyword-only parameters
+  cannot be filled positionally; every parameter without a default must be bound unless the call
+  uses `*`/`**` unpacking, in which case only keyword names and positional-only violations are checked.
+  What `f` stands for: a FunctionDef/AsyncFunctionDef; for an `@overload` stack the **final
+  non-`@overload`** def; for a ClassDef with its own `__init__` that method with the receiver (`self`)
+  dropped. **Recorded as `unchecked`, never refused** (listed in the closure output like
+  `dynamic_exporters`): a ClassDef without an own `__init__` (dataclasses — 49 vendored files,
+  `citation_attribution.py:92,101,109` among them —, `NamedTuple`, `BaseModel`, exception classes,
+  inherited constructors), a def or class carrying any decorator other than `@overload`/`@staticmethod`
+  /`@classmethod` (a wrapper may change the call signature), a `functools.partial` or any other
+  module-level `Assign` (already "rebound → not checked"), and a name whose module is a dynamic
+  exporter. Not covered at all (stated in §4.2): instance-method calls `obj.method(...)` — R6 binds
+  module-level names only. Both directions: an updated importer against unchanged importees, and
+  unchanged importers against an updated importee. Refusal: `Closure: <g>@<cg> calls <f>(<args>) from
+  <m>@<cm>: <reason>` (e.g. `keyword max_images is not a parameter (max_units)`, `x bound twice`,
+  `x is positional-only`). The worked example below names the `dialog_service` sites (a third
+  `_selected_prompt_image_ids(..., max_images=)` site at `dialog_service@22bb643:3760` is covered by the
+  whole-tree pass). Calls through attribute chains (R4 bases) are bound the same way.
 - **R5 resource**: every call `load_prompt(<string literal>)` in a vendored `.py` requires
   `rag/prompts/<literal>.md` to be vendored — exactly the loader's resolution
   (`rag/prompts/template.py:8`: `PROMPT_DIR/<name>.md`, no other extension, no environment
@@ -378,16 +398,22 @@ Rule (computed on the scratch tree in `plan_update` step 5, over the whole tree,
 The base tree already violates R2 in 10 places (§0) and R4/R6 in an unknown number; a check that
 refuses the whole tree refuses every update, the RC-135 pair included. Therefore:
 
-- `closure(tree)` is a pure function of a vendor tree returning the sorted set of R1–R6 violations
-  (each a tuple `(rule, importer, importee, name, detail)`) plus `dynamic_exporters` (modules that
-  assign `globals()[...]` or define a module-level `__getattr__`; names imported from them are never
-  violations) and `dynamic_prompt_loads`.
+- `closure(tree)` is a pure function of a vendor tree returning the **multiset** of R1–R6 violations:
+  a map from the key `(rule, importer, importee, name, detail)` to its occurrence count, where `detail`
+  carries the reason text only — **no line numbers and no commit ids** in the key (R2-3: line numbers
+  would turn every line shift of an updated residue file into "resolved + introduced"; a set would hide
+  a second occurrence of a known violation, e.g. `naive.py` gaining the RC-140 import at module scope
+  next to the function-local one at `:640`) — plus `dynamic_exporters` (modules that assign
+  `globals()[...]` or define a module-level `__getattr__`; names imported from them are never
+  violations), `dynamic_prompt_loads` and `unchecked` (R6).
 - `plan_update` computes `before = closure(current vendor)` and `after = closure(scratch)`; it
-  refuses on `introduced = after − before` only, with the per-rule messages. `before` is reported as
-  `residue`; a violation that disappears is reported as `resolved`.
+  refuses on every key whose count in `after` exceeds its count in `before` (`introduced`, reported
+  with the excess count), with the per-rule messages. `before` is reported as `residue`; a key whose
+  count fell is reported as `resolved`. A residue file moved to a new commit with its violation
+  unchanged (same key, same count) passes.
 - The residue is **not** stored in the manifest (F6) — the manifest stays a byte inventory plus the
   unchanged `dependencies` block. It is pinned as a constant in `test_vendor.py` (`CLOSURE_RESIDUE`,
-  like `LAB_CHANGES`): `closure(real vendor) == CLOSURE_RESIDUE` (§7 pin 21), so any change of the
+  like `LAB_CHANGES`): `closure(real vendor) == CLOSURE_RESIDUE` (§7 pin 21a), so any change of the
   residue is a reviewed edit of the pin, and RC-140 stays visible until the fork defines
   `ensure_mistral_ocr_from_env` (or removes the import) and the fix is re-vendored.
 - The residue list of U4's first run is written into this design's §0 and into the register entries
@@ -395,22 +421,41 @@ refuses the whole tree refuses every update, the RC-135 pair included. Therefore
 
 ### 4.2 The required, recorded lab-image test run (F2, remaining risk)
 
-The closure proves **existence** of every statically named module, name and prompt and the **shape**
-of every statically visible call at the mixed commits — not behaviour, not fixtures resolved by name
-from `conftest.py`, not JSON data-file schema, not `getattr`/`globals()` access. Those are caught
-only by running the vendored tests. So an update is complete only when all three are recorded in the
-update's audit entry (the RC's design/acceptance doc and the ledger checkpoint):
+The closure proves **existence** of every statically named module, name and prompt and the **binding**
+of every statically visible module-level call at the mixed commits — not behaviour, not fixtures
+resolved by name from `conftest.py`, not JSON data-file schema, not `getattr`/`globals()` access, not
+instance-method calls (`obj.method(...)`), not the R6 `unchecked` classes and decorated defs. Those
+are caught only by running the vendored tests. So an update is complete only when all three are
+recorded in the update's audit entry (the RC's design/acceptance doc and the ledger checkpoint):
 
-1. the `update` output (`updated`, `closure.introduced == []`, `residue`, `tests_required`);
-2. the lab-image run of **every** file in `tests_required` (named files, never the directory;
-   `python3 -B -m unittest` in the lab image per `README.md` "Lab-runtime test suite"), with its
-   output retained under the audit directory;
+1. the `update` output (`updated`, `closure.introduced == []`, `residue`, `unchecked`,
+   `tests_required`);
+2. the lab-image run of **every** file in `tests_required` with **pytest** (R2-1: 537 of the 538
+   vendored test files are pytest-style; `python3 -B -m unittest` collects nothing — probe: `Ran 0
+   tests`, exit 5), **named files, never the directory**, from a **writable scratch copy of the vendor
+   tree** inside the lab image (the `/sidecar` mount is read-only, `compose.go-app.yml:33,89,133`, and
+   `test/unit_test/conftest.py:47` `os.makedirs` under the tree fails there with `Errno 30`). Proven
+   recipe (RC-135, 2026-11-12, `test_symbol_lexicon.py`: 68 passed):
+   `/tmp/claude-1000/-home-jo-rf-ragflow-go/91d1fd47-ea9d-42fe-a4bb-14948476ab3b/scratchpad/forktest_inv234.sh`
+   — `docker run --rm --network none` on `ragflow-go-lab-app:local`, the worktree's `vision_sidecar`
+   mounted read-only at `/sidecar`, `/lab-python`, site-packages, `/lab-assets`, NLTK data and
+   `rag/res` read-only, `--tmpfs /tmp:exec`, `cp -r /sidecar/vendor /tmp/v`, an inert
+   `RAGFLOW_CONFIG` (mysql host `127.0.0.1:1`, user `denied`), `RAG_PROJECT_BASE=/lab-assets`, then
+   `cd /tmp/v && python -B -m pytest -p no:cacheprovider --color=no -q <named files>`. U8 moves that
+   script into `vision_sidecar/harness/` (`forktest.sh`, parameterised by sidecar path) so the recipe
+   is tracked. The record must state **`collected N > 0` and `N passed, 0 failed, 0 errors`** per
+   file, with pytest's output retained under the audit directory; a collection error or `0 collected`
+   is a failed step, not a run.
 3. one retrieval per test dataset after the recreate, logs scanned for `byte drift|traceback|panic`.
 
 `update` takes the test files at `C` in the same run (they are allowlisted) and lists them in
 `tests_required` together with the tests of every importer R3/R4/R6 touched. The tool cannot run the
-lab image; it makes the list exact and the omission visible. A per-file update whose record lacks step
-2 is "not deployed" in the ledger's sense.
+lab image; it makes the list exact and the omission visible. **Who checks the record** (nothing is
+mechanical here): the author of the RC's acceptance entry asserts steps 1–3 with the retained outputs,
+and the reviewer of the ledger checkpoint that names the update (`go_migration_execution.md`) verifies
+that the `tests_required` list in the `update` output and the files in the pytest output are the same
+set and that every one collected. A per-file update whose record lacks step 2 is "not deployed" in the
+ledger's sense.
 
 Worked example (RC-134/136, `--path api/db/services/vision_pipeline.py --path
 api/db/services/citation_attribution.py --commit 20f1a44f6`): R1 refuses on `evidence_units`
@@ -456,9 +501,14 @@ Script `docs/develop/audits/vision_critical_path_20261018/vendor_per_file_commit
    only) and re-proven mechanically by `provenance --source` (U5, lands with the migration) and by the
    first `update` run once U4 lands (the closure pass covers the whole tree). `test_vendor.LAB_CHANGES`
    returns to the 13 entries. If the operator prefers the main branch, the alternative is the same
-   migration on `spike/go-qdrant-rc1` with an empty conversion list, followed by `update --commit
-   20f1a44f6 --path rag/utils/symbol_lexicon.py --path test/unit_test/rag/utils/test_symbol_lexicon.py`
-   once U3/U4 land (§9 Q1).
+   migration on `spike/go-qdrant-rc1` with an empty conversion list, followed — once U3/U4 land, and
+   only if that branch first takes the stopgap's two lab-change records — by `update --commit
+   20f1a44f6 --path rag/utils/symbol_lexicon.py --path test/unit_test/rag/utils/test_symbol_lexicon.py
+   --retire-lab-change rag/utils/symbol_lexicon.py --retire-lab-change
+   test/unit_test/rag/utils/test_symbol_lexicon.py` (R2-5: the fork blob at `20f1a44f6` differs from
+   `fork_sha256`, so §3.1 step 3 demands the retire flag for both). Without the stopgap records on that
+   branch, the same `update` without the retire flags vendors the two files as plain new-commit entries
+   (§9 Q1).
 3. `format = 2`; `source_head` unchanged; `dependencies` unchanged (same bytes). Acceptance of the
    migration commit: `verify`, `provenance --source /home/jo/rf/ragflow_p1` (U5 lands in the same
    commit, F3) and the named test files of §8 all pass on the result.
@@ -483,14 +533,20 @@ output; U2 and U7 can start in parallel with U1; U3–U6 depend on U1.
 | U7 harness + goldens | W4 keeps `commit`, drops `dirty`; mutant O3 (W9) re-quoted to the new text; P5 drops the `dirty` read; W6/P3 fixtures gain `commit` | §1 rows W4, W6, W9, P3, P5 | oracle tree with mixed commits verifies; the mutation driver applies O3 | `materialise_oracle` of a format-2 manifest fails `verify` → the q1e harness refuses to run (already its behaviour) |
 | U8 docs + pins | README §"Source and reproducibility", rebase prompt `:51-70`, register RC-135 (stopgap superseded) and RC-140 (residue), ledger checkpoint, `test_vendor` pins of §7 | U1–U7 | docs state format 2, `provenance`, closure, the §4.2 record, recreate rule | — |
 
-Order of landing (F3): **commit 1 = U1 + U2 + U5 + U7 + the §7 pins of those units** — the manifest
-is migrated, `verify` accepts only format 2, the oracle writer, O3 and every fixture already emit
-`commit`, and `provenance` is available for the migration's acceptance; the tree never carries a
+Order of landing (F3, R2-4): **commit 1 = U1 + U2 + U5 + U7 + the format-2 entry shape in every
+writer + the §7 pins of those units** — the manifest is migrated, `verify` accepts only format 2,
+the oracle writer, O3 and every fixture emit `commit`, `provenance` is available for the migration's
+acceptance, and the two tool writers that still exist in commit 1 already write format 2: `plan_update`
+builds `{commit: head, bytes, sha256}` (`vendor_tool.py:252` today) and `audit` returns `format: 2`
+with `commit = <commit>` per entry and no `dirty` (`:143-145` today); their whole-tree semantics are
+unchanged until commit 2. So no state exists in which a writer produces a manifest `verify` rejects
+after the write (R2-4's scenario: an `update` run in the mounted checkout between the commits would
+otherwise stop every sidecar worker until the manifest is restored). The tree never carries a
 manifest the tool refuses and the q1e oracle harness never breaks between commits. **Commit 2 = U3 +
-U4** (update and closure, with `CLOSURE_RESIDUE` fixed by U4's first run over the real vendor).
-**Commit 3 = U6.** **Commit 4 = U8 docs.** Deploy = recreate api/ingestor/admin once after commit 1
-lands in the mounted checkout (no RUNNING ingestion task first); commits 2–4 change no manifest byte
-and need no recreate.
+U4** (per-path update, retire flag, ancestry, closure, with `CLOSURE_RESIDUE` fixed by U4's first run
+over the real vendor). **Commit 3 = U6.** **Commit 4 = U8 docs + `harness/forktest.sh`.** Deploy =
+recreate api/ingestor/admin once after commit 1 lands in the mounted checkout (no RUNNING ingestion
+task first); commits 2–4 change no manifest byte and need no recreate.
 
 ## 7. Pins (one per cell; the mutant that must make it fail)
 
@@ -514,18 +570,21 @@ Each pin is mutation-tested before it counts (break the code, see the pin fail, 
 | 11a | closure R4 attribute | `rag/b.py@two`: `from rag import a; a.NEW()` → refuse; rebound `a = …` before use → pass | skip attribute reads |
 | 11b | closure R4 dotted chain (F5) | `rag/b.py@two`: `import rag.sub.c` then `rag.sub.c.NEW()` with `rag/sub/c.py` at one lacking `NEW` → refuse naming `rag/sub/c.py@one`; `rag.sub.c.OLD()` → pass | resolve only the first segment |
 | 11c | closure R6 call shape (F2) | `rag/a.py@one` calls `f(x, max_images=3)`; `rag/b.py@two` defines `def f(chunks, max_units=3)` → refuse naming `rag/a.py@one`, `rag/b.py@two`, `max_images`; `def f(chunks, **kw)` → pass; `f(*args)` with a new required parameter → pass (unpacking checks names only); updated importer calling an unchanged importee with one positional too many → refuse; `f` rebound at top level → not checked | skip keyword names / skip positional count / skip the reverse direction |
+| 11d | R6 binding rules (R2-2) | `def f(x)` + `f(1, x=2)` → refuse (`x bound twice`); `def f(x, /)` + `f(x=1)` → refuse (positional-only); `def f(*, k)` + `f(1)` → refuse (keyword-only filled positionally); `def f(a, *, k=1)` + `f(1, k=2)` → pass; `def f(x)` + `def g(f): f(1, 2)` (parameter shadows the import) → not checked | accept keyword for positional-only / allow duplicate binding / ignore scope shadowing |
+| 11e | R6 callable resolution (R2-2) | `class C:` with `def __init__(self, a)` + `C(1)` → pass, `C(1, 2)` → refuse (receiver dropped); `@dataclass class D: a: int` + `D(1)` and `D(1, 2, 3)` → both **unchecked**, listed in the output, never refused; same for a `NamedTuple`, a `BaseModel`, a class with no `__init__` inheriting one, an `Exception` subclass; `@overload def f(x: int)…; @overload def f(x: str)…; def f(x, y=0)` + `f(1, 2)` → pass against the final def; `@some_wrapper def f(x)` + `f(1, 2)` → unchecked; `g = functools.partial(f, 1)` + `g(2)` → not checked | bind against the overload stub / refuse a dataclass construction / check a decorated def |
 | 12 | closure R5 prompt | `rag/b.py@two` calls `load_prompt("x")` with `rag/prompts/x.md` only at two → refuse; naming the prompt → pass; `load_prompt(var)` → listed in the output's `closure.dynamic_prompt_loads`, **not** in `manifest.dependencies.dynamic_import_files` (F6: the stored `dependencies` block equals the recomputed one after the update), no refusal | skip the literal scan / write it into `dependencies` |
 | 13 | verify offline | `verify` of a format-2 manifest with an unreachable `commit` (no git) passes; a wrong `sha256` still refuses | make `verify` call git → pin (no `git` on PATH in the subprocess) fails |
 | 14 | provenance | `provenance --source`: passes on the fixture; an entry whose `sha256` is not its `commit`'s blob refuses naming the file and both digests; a lab change checks `fork_sha256`, not `sha256`; an entry whose `commit` is a sibling of `source_head` → refuse (invariant B) | compare `sha256` for lab changes / drop the ancestry check |
 | 15 | copy mixed | after pin 3, `copy` into a fresh root reconstructs `rag/a.py` from one and `rag/b.py` from two, `verify` passes; with a lab change: refuse without `--oracle`, oracle tree without `lab_change` with it | ignore `entry.commit` and use `source_head` |
 | 16 | audit report | `audit --commit two --manifest m` reports `rag/b.py: ahead`, `test_new.py: new`, a removed file `removed`, a lab-changed file `lab_changed (unported)` | mislabel one class |
 | 17a | migration, default | `migrate_format2.py` on a format-1 fixture → every `commit == source_head`, no `dirty`, `lab_change` kept; a fixture digest not matching the base blob → refuse, nothing written | skip the precondition |
-| 17b | migration, conversion (F8) | `--convert rag/b.py=two` on a lab-changed entry whose `sha256` is the blob at two and `fork_sha256` the blob at one → plain entry `{commit: two}`; refusals, each with nothing written: the entry has no `lab_change`; `sha256` is not the blob at two; `fork_sha256` is not the base blob; two does not descend from the base | skip any one of the four preconditions |
+| 17b | migration, conversion (F8) | `--convert rag/b.py=two` on a lab-changed entry whose `sha256` is the blob at two and `fork_sha256` the blob at one → plain entry `{commit: two}`; refusals, each with nothing written: the entry has no `lab_change`; `sha256` is not the blob at two; `fork_sha256` is not the base blob; two does not descend from the base; `--convert rag/nope.py=two` (path not in the manifest); `--convert rag/b.py=two --convert rag/b.py=one` (duplicated path) | skip any one of the six preconditions |
 | 18 | LAB_CHANGES | real manifest: `lab_change` set == the 13 (RC-49/119/128); RC-135 entries are plain with `commit == 20f1a44f6…` | — (data pin; fails if the stopgap records survive) |
 | 19 | oracle mixed | `test_q1e3_prodbug.make_repo` format 2 with mixed commits: `materialise_oracle` keeps `commit`, no `dirty`, `verify` passes, no `lab_change` | drop `commit` in W4 |
 | 20 | retired by update, not by record | `record_lab_changes` leaves `commit` untouched and still keeps the first `fork_sha256` on a second record | overwrite `commit` in W3 |
-| 21 | real-tree residue (F1) | `closure(real vendor)` == `CLOSURE_RESIDUE` (the §0 list as fixed by U4's first run, RC-140's two sites included); `dynamic_exporters` contains `agent/component/__init__.py`; an update that introduces no violation while the residue exists → not refused; an update that introduces one → refused naming only the introduced one | refuse on `after` instead of `after − before` / drop the `globals()` exporter rule |
-| 22 | tests_required | after pin 3, the output's `tests_required` lists `test/unit_test/rag/test_b.py` (importer of `rag.b`) and the updated test file; after pin 11c's importer refusal is resolved by moving `rag/a.py`, its test is listed too | drop the importer tests |
+| 21a | real-tree residue (F1) | `closure(real vendor)` == `CLOSURE_RESIDUE` (the §0 list as fixed by U4's first run, RC-140's two sites included, as key→count); `dynamic_exporters` contains `agent/component/__init__.py`; an update that introduces no violation while the residue exists → not refused; an update that introduces one → refused naming only the introduced one | refuse on `after` instead of the count comparison / drop the `globals()` exporter rule |
+| 21b | residue multiset (R2-3) | miniature residue: `rag/a.py@one` has a function-local `from rag.gone import G` (key count 1); `rag/a.py@two` adds the same import at module scope → count 2 → refused naming the key and the excess; `rag/a.py@two` keeps exactly one such import but at another line, plus unrelated edits → count 1 → not refused, reported in `residue` | put line numbers in the key / compare as a set |
+| 22 | tests_required | after pin 3, the output's `tests_required` lists `test/unit_test/rag/test_b.py` (importer of `rag.b`) and the updated test file; after pin 11c's importer refusal is resolved by moving `rag/a.py`, its test is listed too; the listed files are pytest-collectable (`pytest --collect-only -q` on the fixture collects > 0 for each) | drop the importer tests / list a non-test module |
 | 23 | mutation driver O3 | `q1e3_prodbug_mutation_check.py` applies O3 to the new oracle-writer text and the named test fails under it | — (driver check; fails if the quote is stale) |
 
 ## 8. Verification commands and size
@@ -579,3 +638,23 @@ binding list).
   vision_sidecar/README.md` / SCOPE: U8.
 - Everything else in the brief's hard-facts block (tool line numbers, manifest keys, 13 lab changes,
   oracle restore by `fork_sha256`, rebase-prompt span) was re-verified and holds.
+
+## 11. Binding on the code review of U4/U6 (round cap reached; operator: fold, no third round)
+
+The reviewer of the U3/U4 diff (`TIER: complex`) and of the U6 diff (`TIER: regular`) verifies each
+item against the code, with the pin named:
+
+1. R6 binds calls by Python's rules (positional-only, keyword-only, duplicate binding, receiver
+   dropped, final non-overload def) and records dataclass/NamedTuple/BaseModel/inherited/exception
+   constructors and decorated defs as `unchecked`, never refused — pins 11c–11e (R2-2).
+2. The closure residue is compared as a multiset of `(rule, importer, importee, name, detail)` counts
+   with no line numbers or commit ids in the key — pins 21a/21b (R2-3).
+3. `update` prints `tests_required` with every importer R3/R4/R6 touched, and each listed file collects
+   under pytest — pin 22; `harness/forktest.sh` is the tracked runner (R2-1).
+4. Commit 1 contains the format-2 entry shape in `plan_update` and `audit` (`commit` per entry, no
+   `dirty`, `format: 2`) — pin 1 plus `UpdateTests.setUp`'s `audit` fixture (R2-4).
+5. `--convert` refuses a path not in the manifest and a duplicated path — pin 17b.
+6. `--retire-lab-change` is demanded exactly when the fork blob at `C` differs from `fork_sha256` —
+   pins 6a/6b (R2-5's scenario).
+7. The §4.2 record of the first real per-file update (RC-135 on the chosen branch, or RC-134/136)
+   names pytest, the scratch copy, `collected N > 0`, all passed, and both checkers.
