@@ -2,8 +2,9 @@
 
 ## 2026-11-12 — P5 U2 adaptive child admission implemented (worktree `ragflow_go-u2adm`, branch `lab/u2-admission`; not deployed)
 
-The design `audits/vision_critical_path_20261018/p5_u2_fewer_workers_design.md` v3.2 is implemented in units V1-V5
-(commits on the branch; L26 text in the rebase prompt). Deploy prerequisite: the lab config needs
+The design `audits/vision_critical_path_20261018/p5_u2_fewer_workers_design.md` v3.2 is implemented in units V1-V6
+(V6 the host signal, operator 2026-11-12; commits on the branch; L26 text in the rebase prompt); code review round 1
+(sol F1-F13, astra F1-F5) is folded in the fix round's commits. Deploy prerequisite: the lab config needs
 `fork_sidecar.child_sample_interval` (the design's 200 ms) or the fork runner refuses to start; the ingestor's
 cgroup must carry `memory.max` (it does, 20 GiB). Measurement M-B (V7) is after the deploy.
 

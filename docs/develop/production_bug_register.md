@@ -247,8 +247,8 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   `PlanBudget` / `CanonicalBudget` / `IndexBudget` / `VisualGraphBudget` / `EnrichBudget`,
   `MaxVisionRangePages` (`forkindex/visiongateway.go`), `LockTTL` 5 min / `LockRenewEvery` 1 min /
   `StopTimeout` 150 s (`service/fork_document.go`), `largeSource` 128 MiB. Not changed by the U2
-  admission (it adds one required setting, `child_sample_interval`, and reuses `LockRenewEvery` as its
-  wake clock). One row; a settings design of its own.
+  admission (it adds one required setting, `child_sample_interval`; its wake clock is the runner's lock
+  renewal period, one constant in `newForkRunner`). One row; a settings design of its own.
 
 - **TCM forms no section groups (candidate, 2026-10-20).** In W2a step 0 run 1 the TCM dialog's outlined
   documents (30 of 63) produced no `Evidence trace [groups]` line on either turn: every candidate's segment stayed

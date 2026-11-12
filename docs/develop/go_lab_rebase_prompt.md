@@ -1602,9 +1602,14 @@ effect it has is replaced by a named adapter; no adapter reimplements an algorit
   holds none of the leases below) → `fork_vision_runtime` → tenant lock; the enrichment row lease
   and the `forkvg_<kb>` build lease are the callers' contexts, taken before the admission. Not
   reached: `--fork-abstain` (another process in the cgroup, seen through U) and the API's pools
-  (another container). Pins (mutation-checked): `memsignal_test.go`, `record_test.go`,
-  `supervisor_test.go`, `admission_test.go`, `admission_entries_test.go` (forkrun),
-  `supervise_test.go` (visioncanonical), `TestForkSidecarChildSampleInterval` (config).
+  (another container). A zombie is never foreign (the foreign count is the live processes of
+  `/proc` outside this process and the child's group); a kill is a refusal observation only when
+  the cgroup's own `memory.events` oom count rose (a global OOM raises oom_kill alone) and the take's
+  n identifies the document (a text index presents the chunk cap: never a refusal). Pins (each
+  mutation-checked in the implementer's record; the design's section 7 cells plus the review
+  round's interleaving pins): `memsignal_test.go`, `record_test.go`, `supervisor_test.go`,
+  `admission_test.go`, `admission_entries_test.go` (forkrun), `supervise_test.go`
+  (visioncanonical), `TestForkSidecarChildSampleInterval` (config).
 - Named refusals (D-1). The sidecar's `failure_code` reduces every failure to class and module
   by design (no fork exception text crosses the boundary), so Go names the reason itself. The
   gateway keeps its first admission refusal (403, 405, 413, 404; never 409, 500 or 502) as
