@@ -34,3 +34,38 @@ None (harness and docs only). Records are evidence, not tests.
 
 ## Verdict
 SHIP WITH FIXES. F1-F3 are small script/doc fixes; F4 needs at least the README/§4.2 per-file restriction before the mode is used on files beyond the four RC-135 ones. Remaining risk after fixes: a vendored test writing to the live lab Qdrant (F4) unless a throwaway Qdrant is used; all items are new in this diff (regressions of none, default mode unaffected).
+
+## Round 2 (f50abc002)
+
+Reviewer: codex gpt-6.1-sol (profile: default), findings verified and extended in-model (Codex had no docker socket; the live probes below are in-model, read-only).
+Scope: `git -C /home/jo/rf/ragflow_go-forktest diff 2f899b0c0..f50abc002` (forktest.sh, README, design §4.2, 4 run records). Script not run.
+
+### Impact checked
+- CodeGraph does not index the shell script; resource ownership traced by reading forktest.sh:52-148.
+- Fork config path (Codex via CodeGraph, confirmed by reading): forktest.sh:125,131 `RAGFLOW_CONFIG=/tmp/sc.yaml` -> common/config_utils.py:28-35 (`_config_override_path`), :88 `CONFIGS = read_config()` (local.service_conf.yaml would be /tmp/local.service_conf.yaml, absent on the container tmpfs) -> common/settings.py:440-454 `QDRANT = get_base_config("qdrant", {...})` (the yaml block wins, default only when the key is absent) -> rag/utils/qdrant_conn.py:99-114 `url = http://forktest-qdrant:6333`. No QDRANT env override exists; the only other `QdrantClient(` is scripts/migrate_qdrant_text_lexical.py (not a test). The vendored tree contains no lab host name (qdrant-go, mysql-go, minio-go, kvrocks-go, nats-go).
+- Live read-only probes: qdrant-go runs image sha256:92c40506 = `qdrant/qdrant@sha256:057ee3a8...` (the digest the script pins; present locally, so `--pull never` works); qdrant-go's DNS names on the lab network are only `qdrant-go` and its id, so the fork default host `qdrant` does not resolve there. Lab-network DNS names: kvrocks-go, minio-go, api/ragflow-api, nats-go, mysql-go, ingestor, qdrant-go (none is a fork default host). No `forktest` container or network is left now.
+- `bash -n` OK, shellcheck clean, `"${FT_DB//_/\\_}"` expands to `forktest\_<ts>\_<pid>` (tested); worktree `git status` unchanged after Codex.
+
+### Round-1 findings
+| # | Closes? | Evidence |
+|---|---|---|
+| F1 | CLOSED | forktest.sh:99-100 escapes `_` in the GRANT only; CREATE/DROP keep the literal name. Records show `forktest\\_...` because `mysql --batch` escapes the backslash in output; the stored grant is `forktest\_...`. |
+| F2 | CLOSED (pre-existing-name case) | forktest.sh:95-98 flag after a successful CREATE; cleanup :78-83 drops only flagged objects. Residual signal window: R2-1. |
+| F3 | CLOSED | forktest.sh:84-87 collects failures, prints NOT removed, turns rc 0 into 3; non-zero rc kept (130/143/run status). |
+| F4 | CLOSED for the configured path; direct reach retained and documented | Config names forktest-qdrant (:125) on a per-run `--internal` network (:101-104), tmpfs, no ports. qdrant-go, kvrocks, MinIO, NATS, api, ingestor stay reachable by name on the lab network (script :34-36, README say so). Design :476 overstates it: R2-3. |
+| F5 | MITIGATED | `--init` (:112): tini forwards INT/TERM to sh, sh exits, tini exits, the container stops and `--rm` removes it before docker run returns; then the EXIT trap runs. A SIGKILLed docker CLI still leaves the container running: R2-2. |
+
+### Findings
+| UNIT | VERDICT | REASON | EVIDENCE | SCOPE |
+|---|---|---|---|---|
+| R2-1 Low, acquisition signal window | gap (record) | Bash runs the INT/TERM trap after the current foreground command; a signal during a successful CREATE DATABASE / CREATE USER / `network create` / `docker create` exits before the `created_*=1` line, so cleanup skips that resource and reports success. Sub-second window, Ctrl-C/timeout only; never deletes anything not ours. | forktest.sh:93-105 (create then flag pairs), :72-83 | forktest.sh only. Fix if wanted: block INT/TERM (`trap '' INT TERM`) around each create+flag pair and re-arm, or report `created_*` per step. VERIFIED (control flow) |
+| R2-2 Low, unowned test container | gap (record) | The test container has no name and cleanup does not remove it. If the docker CLI dies (SIGKILL) while the container runs, cleanup removes Qdrant, fails `network rm` (endpoint still attached; reported, exit non-zero) and drops the database and user under the running tests. Normal completion and INT/TERM are fine (docker run with `--rm` returns after removal). | forktest.sh:112, :69-90 | forktest.sh only: `--name ${FT_DB}_run` + `docker rm -f` first in cleanup. Pre-existing pattern (r1 F5), newly consequential. VERIFIED (lifecycle), not exercised |
+| R2-3 Low, doc overstatement | fix wording | Design §4.2 says "so no test reaches the live `qdrant-go`" and "`--init`, so INT/TERM reach pytest"; the script/README correctly say nothing in the config points at qdrant-go but it stays reachable by name, and tini signals sh, not pytest (pytest dies with the container). | vendor_per_file_commit_design.md:476-477; forktest.sh:34-36 | design doc only. VERIFIED |
+
+Production: no configured destination is a production host; the test container joins only two internal networks (per-run and the lab network, whose members are lab-only and whose host-gateway ports were CLOSED in r1). Not re-probed this round.
+
+### Tests touched
+None (harness and docs). Records re-run after the fix; each ends "removed what the run created (database 1, user 1, network 1, qdrant 1)". The exit-3 path (docker wrapper refusing `network rm`) is the implementer's claim, not re-run here; the code path at :84-87 is consistent with it.
+
+### Verdict
+SHIP (last round). F1-F3 closed, F4 closed for every configured path, F5 mitigated. No Critical/High/Medium remaining. Remaining risk, all Low and recorded as binding on the next change to forktest.sh: R2-1 (leak on a signal in the acquisition window), R2-2 (orphaned runner if the docker CLI is SIGKILLed; regression-adjacent: pre-existing pattern, newly consequential with per-run network/Qdrant), and the documented F4 residual that a test naming a lab container (qdrant-go, kvrocks, MinIO, NATS, api, ingestor) directly would reach it. R2-3 is a two-line doc fix.
