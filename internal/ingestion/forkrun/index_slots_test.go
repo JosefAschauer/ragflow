@@ -271,7 +271,7 @@ func TestSharedIndexAnswersTheEnsureFromTheLiveIndex(t *testing.T) {
 			lock := &flakyLock{}
 			lock.renew.Store(true)
 			sidecar := &ProcessSidecar{
-				Exclusion: NewChildExclusion(),
+				Admission: permissiveAdmission(),
 				Command: visioncanonical.Command{Executable: executable, Args: []string{"-test.run=^TestForkIndexEnsureHelperProcess$"},
 					Env: []string{"FORKRUN_INDEX_ENSURE_HELPER=1"}},
 				Limits: Limits{Index: testIndexLimits()}, QdrantURL: server.URL, HTTPClient: server.Client(),

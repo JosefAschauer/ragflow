@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
@@ -24,6 +25,19 @@ type Command struct {
 	Args       []string
 	Env        []string
 	Dir        string
+	// Supervise observes the child from its start to its reap (nil observes
+	// nothing): the ingestor's child admission samples the child's process
+	// group through it. It is per call: a caller that runs calls at once
+	// sets it on a per-call copy of the command.
+	Supervise Supervisor
+}
+
+// Supervisor is told the child's pid right after it started and its state
+// right after it was reaped, before its process group is killed off. A
+// child that failed to start reaches neither.
+type Supervisor interface {
+	Started(pid int)
+	Reaped(state *os.ProcessState)
 }
 
 // Call sends exactly one validated JSON request to one processor, then returns
@@ -81,7 +95,17 @@ func runProcess(ctx context.Context, command Command, request []byte, maxResult,
 	stdout := &boundedOutput{max: maxResult, capture: true, cancel: cancel, exceeded: &exceeded}
 	stderr := &boundedOutput{max: maxStderr, capture: true, cancel: cancel, exceeded: &exceeded}
 	cmd.Stdout, cmd.Stderr = stdout, stderr
-	err := cmd.Run() // Run always waits/reaps after a successful Start.
+	err := cmd.Start()
+	if err == nil {
+		// Wait always reaps after a successful Start.
+		if command.Supervise != nil {
+			command.Supervise.Started(cmd.Process.Pid)
+		}
+		err = cmd.Wait()
+		if command.Supervise != nil {
+			command.Supervise.Reaped(cmd.ProcessState)
+		}
+	}
 	cleanupProcess(cmd)
 	if exceeded.Load() {
 		return nil, ErrLimit

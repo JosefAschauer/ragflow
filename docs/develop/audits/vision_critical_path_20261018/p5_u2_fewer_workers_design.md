@@ -32,6 +32,23 @@ index inside one large run (section 4): 34,736 s → about 27,000 s for `69f1d25
 range-ordered index, which the admission does not change. **Size: days of implementation and about two weeks of
 calendar with the measurement**; one astra pass on the admission code, none on this prose.
 
+## Host signal (operator 2026-11-12, binding; V6)
+
+On 2026-11-12 10:06:48 a **global** OOM (`journalctl -k`: `constraint=CONSTRAINT_NONE`, `global_oom`; the host has
+62 GiB and its 8 GiB swap was full) killed `99569ec4`'s canonical child while the ingestor's cgroup sat at 7.05 GiB
+of its 20 GiB `memory.max`: the cgroup signal alone cannot see host pressure from other processes (another agent's
+unbounded log read that day). Rule: the admission's headroom is **min(L − U, the host's `MemAvailable`)**, read from
+`/proc/meminfo` inside the container (verified read-only in the lab ingestor container: `MemTotal` 65,511,652 kB and
+`MemAvailable` within 4 MB of the host's own reading, i.e. the container reads the host's values); a measured
+signal, no picked number, no cap. It applies wherever L − U is used: the fit condition (`Σ remaining reservations +
+res ≤ headroom`) and the progress rule's foreign branch (a head that fits the cgroup's headroom but not the host's
+is under host pressure from other processes: foreign, so it waits on the clock with a Warn, never runs cold). **R4
+stays against the cgroup's L alone**: a refusal must rest on evidence at this `n`, not on transient host pressure.
+`MemAvailable` unreadable is an unreadable signal (the waiter stays queued, a Warn names `meminfo`); missing at
+start-up refuses to start. The admit, no-progress Warn and record lines carry `host_avail`. Pins (one per cell, each
+with a mutant): host tighter than the cgroup waits and is admitted when the host frees; cgroup tighter is unchanged;
+`MemAvailable` unreadable stays queued; R4 ignores the host (`admission_test.go`, `memsignal_test.go`).
+
 ## 0. Hard facts verified this session (read-only probes under `timeout`, 2026-11-12)
 
 | Fact | Evidence |
@@ -198,7 +215,11 @@ error never admits and never refuses.
   when the child was the cgroup (R2-3):** the supervisor samples U beside the group (section 3.4); a kill while the
   child ran alone becomes a **refusal observation at `n_killed` only** when, at the last sample before the kill,
   `U − tree ≤ floor` (nothing but this process's irreducible use and the child was resident: no queued payloads,
-  no foreign process). Otherwise the kill happened under contention and the size is merely cold again (the next
+  no foreign process). The code-review fix round (sol r2 R2-1) reads the term on the user part, structurally and
+  without a margin: memory.stat `anon + shmem` − the tree's Σ `RssAnon + RssShmem` − the child's workdir bytes
+  (its own tmpfs files) ≤ floor. U carries no page cache (`file` is not among its keys), the kernel classes are
+  in no tree, and the tree's mapped files (`RssFile`, in VmRSS) are not in U; the last sample is the last one
+  that saw a live group member (R2-3), and without one there is no refusal. Otherwise the kill happened under contention and the size is merely cold again (the next
   child there runs alone, after the progress step of section 3.3 has released the queued payloads). No refusal is
   inferred for any other `n`: cost is not monotone in `n` (R3). A warm child that completed above its estimate (an
   underrun without a kill) updates the staircases and is counted; the measurement reports the ratio. An ingestor
@@ -449,7 +470,12 @@ sidecar; a difference is a finding).
 | `largeSource` 128 MiB (`large_source.go:30`) | internal constant | unchanged | the gate's threshold; pre-existing; v2's A8 (a setting, fail closed when absent) is dropped from v3 to keep scope (r2 F10 b resolved by not touching it) |
 | 16 GiB gate, 768 MiB `/tmp`, watchdog 17/19.5 GiB | harness numbers | harness numbers, unchanged | the harness's safety, not product bounds |
 | **pre-existing lab defect (lab Go code, not a production-register entry; r3 F1)**: the lost-lease path's settlement Nacks with a plain `Nak` (`nats.go:483`: instant redelivery, no backoff), the consumer's `MaxDeliver` is 16 (`:281`), and no reaper reschedules a task whose deliveries are exhausted while its row is non-terminal (`ScheduleCreatedTasks` moves CREATED only, `ingestion_task_service.go:991-998`): a run that loses its lease 16 times in a row stays RUNNING for ever | constants and settlement | unchanged; v3.1 adds no trigger to it (nothing in the admission Naks) | one lab defect row, with this evidence; a fix (a `NakWithDelay`, a non-terminal reaper) is its own unit |
+| **pre-existing lab defect (sol code review r1 F13, lab runtime, not U2)**: the Go server is PID 1 in the api, ingestor and admin containers and never reaps reparented orphans, so every killed child's grandchildren (tesseract, the render worker) stay zombies (probe 2026-11-12: `1066255 (tesseract) Z`, PPid 1); with `pids.max` 4096 fork eventually fails over a long uptime | compose | unchanged here; fix direction: compose `init: true` (tini as PID 1) for api, ingestor and admin, a deploy step for the operator; the admission's foreign count ignores zombies so it does not depend on this | one lab defect row |
 | **pre-existing, same class, for the bug register (r2 F15), not fixed here**: `LargeSourceWait` 48 h (`large_source.go:26`), `VisionWait` = `IndexBudget` (`sidecar.go:87`), `WaitDelay` 200 ms (`caller.go:76`), `MaxSlots` 8 (`slot_lock.go:16`), `maxSource` 512 MiB (`sidecar.go:34`), `PlanBudget`/`CanonicalBudget`/`IndexBudget`/`VisualGraphBudget`/`EnrichBudget`, `MaxVisionRangePages` (`visiongateway.go:30`), `LockTTL` 5 min / `LockRenewEvery` 1 min / `StopTimeout` 150 s (`fork_document.go:111, 133`) | constants | unchanged | one register row: "fork sidecar path: hardwired waits, budgets and caps", with this list |
+| **pre-existing, residual after the code review (sol r2, remaining risk)**: a non-look-ahead `canonicalRange` reads a released holder back (`sourceHolder.src`) before its `Admit`, which undoes the release step for the parallel ranges of the same run; the look-ahead path misses instead (astra r1 F5b) | `runner.go` canonicalRange | unchanged; recorded | the release step stays effective for the queued take itself; the read-back is a run's own range, bounded by `canonical_parallel` |
+| **pre-existing, residual (sol r2, design 3.1)**: a permanently unreadable signal stops every child: `decide` admits nothing without a reading and the clock retries each period with a Warn | admission | unchanged; intended (fail closed) | an unreadable cgroup is an operator fix; the Warn names the path |
+| **residual (sol r2 deviation d)**: the R2-5 take(1) race in the fits-one regime: both outcomes stay serialised; it changes the miss/overlap expectation, not memory safety | admission | unchanged; recorded gap | binding on the measurement step |
+| **residual of the r2 fix round**: the refusal's byte term compares the cgroup's user part beside the tree with the Go runtime's live bytes; the process's heap free-but-unreleased and its C++ allocations are in anon but not in the floor, so the term may rarely hold in the lab (fewer refusals); a workdir file the child maps is subtracted twice (in `RssShmem` and in the workdir bytes: the one direction toward more refusals); both unmeasured until a lab kill. Two concurrent read-backs of a released holder both read the store (latency only; the first publishes) | admission, holder | recorded | the reap line logs `user`, `tree_user`, `landed`, `resident` and `floor` for the measurement |
 
 ## 6. Units (one job, input, output, failure state)
 

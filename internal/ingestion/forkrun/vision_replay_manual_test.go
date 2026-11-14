@@ -383,8 +383,12 @@ func TestManualReplayTheOracleRange(t *testing.T) {
 		t.Fatal("object storage and the document engine are required")
 	}
 	// The same construction as ingestion/service.newForkRunner.
+	admission, err := forkrun.NewCgroupAdmission("/sys/fs/cgroup", "/tmp", "/proc/meminfo", 200*time.Millisecond, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
 	process := &forkrun.ProcessSidecar{
-		Exclusion: forkrun.NewChildExclusion(),
+		Admission: admission,
 		Command:   visioncanonical.Command{Executable: sidecar.Python, Args: []string{"-B", filepath.Join(sidecar.Dir, "canonical.py")}, Env: sidecar.Env, Dir: sidecar.Dir},
 		Limits:    forkrun.ProcessLimits(), QdrantURL: cfg.GetQdrantConfig().Endpoint(), HTTPClient: &http.Client{Timeout: 120 * time.Second},
 		State: forkindex.SQLStateStore{DB: dao.DB, DAO: dao.NewSystemSettingsDAO()}, Tasks: forkindex.SQLTaskCheckpoint{DB: dao.DB, DAO: dao.NewTaskDAO()},

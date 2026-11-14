@@ -131,14 +131,14 @@ var ErrSettingsChanged = errors.New("dataset vision settings changed during the 
 // ProcessSidecar runs the sidecar as a local child process per call (operator
 // decision 2026-10-04: Python is bundled in the app image). Index calls serve
 // a forkindex gateway on a loopback port for the call's duration. Every call
-// holds Exclusion shared around its child, before any Kvrocks lease
-// (exclusion.go, rebase invariant L26).
+// takes Admission around its child, before any Kvrocks lease (admission.go,
+// rebase invariant L26).
 type ProcessSidecar struct {
 	Command visioncanonical.Command
 	Limits  Limits
-	// Exclusion is the process's child exclusion, required: without it every
+	// Admission is the process's child admission, required: without it every
 	// call fails before its child.
-	Exclusion *ChildExclusion
+	Admission *ChildAdmission
 	// Gateway collaborators.
 	QdrantURL  string
 	HTTPClient *http.Client
@@ -163,17 +163,23 @@ type ProcessSidecar struct {
 	StopTimeout time.Duration
 }
 
-// ChildExclusion is the process's child exclusion, which Runner.Run holds
-// exclusive around a large document.
-func (p *ProcessSidecar) ChildExclusion() *ChildExclusion { return p.Exclusion }
-
+// Plan runs plan mode. Its size n is the base64 source length, its parent
+// bytes the same (the marshal inside CallPlan).
 func (p *ProcessSidecar) Plan(ctx context.Context, request visioncanonical.PlanRequest) (*visioncanonical.PlanResult, error) {
-	release, err := p.Exclusion.Shared(ctx, "plan", request.Scope.DocID)
+	take := planTake(request)
+	if holder := admissionCallOf(ctx).holder; holder != nil {
+		take.Payload = holder.payload(func() { request.Source.BytesB64 = "" }, func(b64 string) { request.Source.BytesB64 = b64 })
+	}
+	grant, command, err := p.admit(ctx, take)
 	if err != nil {
 		return nil, err
 	}
-	defer release()
-	return visioncanonical.CallPlan(ctx, p.Command, request, p.Limits.Plan)
+	defer grant.Release()
+	result, err := visioncanonical.CallPlan(ctx, command, request, p.Limits.Plan)
+	if refusal := grant.Refusal(); refusal != nil {
+		return nil, refusal
+	}
+	return result, err
 }
 
 // CanonicalWorkdirEnv carries a canonical call's Docling working directory to
@@ -182,25 +188,52 @@ const CanonicalWorkdirEnv = "FORK_CANONICAL_WORKDIR"
 
 // Canonical runs one range's canonical mode. A non-empty workdir reaches the
 // child in CanonicalWorkdirEnv on a per-call copy of the command, so
-// concurrent calls never share one environment.
+// concurrent calls never share one environment. Its size n is the
+// document's base64 source length, carried on the context by the runner
+// (the request is marshalled bytes); its parent bytes 3.75 x the request,
+// its tmpfs bytes the Docling copy; a look-ahead call is tryOnce.
 func (p *ProcessSidecar) Canonical(ctx context.Context, request []byte, expected visioncanonical.Expected, workdir string) (*visioncanonical.Result, error) {
-	release, err := p.Exclusion.Shared(ctx, "canonical", expected.Scope.DocID)
+	call := admissionCallOf(ctx)
+	if call.n <= 0 {
+		return nil, errNoCanonicalSize
+	}
+	take := canonicalTake(expected.Scope.DocID, call.n, int64(len(request)), workdir)
+	if call.holder != nil && call.rebuild != nil {
+		var rebuildErr error
+		take.Payload = call.holder.payload(func() { request = nil }, func(b64 string) {
+			request, rebuildErr = call.rebuild(visioncanonical.Source{Name: call.holder.name, SHA256: call.holder.sha, BytesB64: b64})
+		})
+		restore := take.Payload.Restore
+		take.Payload.Restore = func(ctx context.Context) error {
+			if err := restore(ctx); err != nil {
+				return err
+			}
+			return rebuildErr
+		}
+	}
+	grant, command, err := p.admit(ctx, take)
 	if err != nil {
 		return nil, err
 	}
-	defer release()
-	command := p.Command
+	defer grant.Release()
 	if workdir != "" {
 		command.Env = append(append(make([]string, 0, len(p.Command.Env)+1), p.Command.Env...), CanonicalWorkdirEnv+"="+workdir)
 	}
-	return visioncanonical.Call(ctx, command, request, expected, p.Limits.Canonical)
+	result, err := visioncanonical.Call(ctx, command, request, expected, p.Limits.Canonical)
+	if refusal := grant.Refusal(); refusal != nil {
+		return nil, refusal
+	}
+	return result, err
 }
 
 // Index runs one range's index mode. The gateway admits exactly the range's
 // rows and objects; on any failure it is stopped (in-flight mutations drained)
 // and compensated before the error returns. A range with vision takes the
 // vision runtime lease before the tenant lock, under one cancel context; the
-// child exclusion is held shared before either, and outlives both.
+// child admission is taken before either, and outlives both. Its size n is
+// the base64 source length (a vision range carries it) plus the chunk cap
+// every index request is bounded by; its parent bytes the request (the
+// source, the chunks and the task) the boundary marshals.
 func (p *ProcessSidecar) Index(ctx context.Context, request visioncanonical.IndexRequest, attempt IndexAttempt) (*visioncanonical.IndexResult, error) {
 	vision := attempt.Vision
 	if (vision != nil) != (request.VisionModelConfig != nil) {
@@ -209,11 +242,15 @@ func (p *ProcessSidecar) Index(ctx context.Context, request visioncanonical.Inde
 	if (attempt.Chat != nil) != (request.ChatModelConfig != nil) {
 		return nil, errors.New("index: the request and the attempt disagree on the chat model")
 	}
-	releaseShared, err := p.Exclusion.Shared(ctx, "index", attempt.DocID)
+	take := indexTake(attempt.DocID, request)
+	if holder := admissionCallOf(ctx).holder; holder != nil && request.Source != nil {
+		take.Payload = holder.payload(func() { request.Source.BytesB64 = "" }, func(b64 string) { request.Source.BytesB64 = b64 })
+	}
+	grant, command, err := p.admit(ctx, take)
 	if err != nil {
 		return nil, err
 	}
-	defer releaseShared()
+	defer grant.Release()
 	runCtx := ctx
 	if vision != nil {
 		if p.VisionLock == nil {
@@ -278,7 +315,7 @@ func (p *ProcessSidecar) Index(ctx context.Context, request visioncanonical.Inde
 	}()
 	request.GatewayURL = "http://" + listener.Addr().String()
 
-	result, callErr := visioncanonical.CallIndex(held, p.Command, request, p.Limits.Index)
+	result, callErr := visioncanonical.CallIndex(held, command, request, p.Limits.Index)
 	stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), p.StopTimeout)
 	defer cancel()
 	stopErr := gateway.Stop(stopCtx)
@@ -287,8 +324,12 @@ func (p *ProcessSidecar) Index(ctx context.Context, request visioncanonical.Inde
 	}
 	<-served
 	// A lost lease cancels the call; report it as such, never as a user stop
-	// (upstream maps context.Canceled to STOPPED).
+	// (upstream maps context.Canceled to STOPPED). A child killed while it was
+	// the cgroup is the permanent refusal.
 	callErr = leaseError(held, callErr)
+	if refusal := grant.Refusal(); refusal != nil {
+		callErr = refusal
+	}
 	if callErr == nil && stopErr == nil {
 		callErr = checkTOCResult(gateway.AdmittedTOCID(), result)
 	}

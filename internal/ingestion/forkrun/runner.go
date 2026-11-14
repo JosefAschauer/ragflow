@@ -252,10 +252,11 @@ type Output struct {
 // Run parses, embeds and indexes the document with the fork's code. A prior
 // run's output is purged only once this run's plan admitted the document and
 // its models resolved (rebase invariant L32). A document above largeSource is
-// read and run under the large-source gate, waiting up to LargeSourceWait,
-// and under the process's child exclusion, taken after the gate and released
-// before it: no other sidecar child of this process overlaps its source read
-// or its own children (operator decision 2026-11-11).
+// read and run under the large-source gate, waiting up to LargeSourceWait
+// (one large Go payload at a time, operator decision 2026-11-09). Every
+// child of the run is admitted by the process's child admission at its
+// entry (admission.go); the run checks R4 before the purge and wakes the
+// admission when it returns, its source and copies being garbage then.
 func (r *Runner) Run(ctx context.Context, in Input, progress Progress) (*Output, error) {
 	if in.Task == nil || in.Task.PipelineLogID == nil || *in.Task.PipelineLogID == "" {
 		return nil, errors.New("fork profile: task has no run identity")
@@ -264,6 +265,12 @@ func (r *Runner) Run(ctx context.Context, in Input, progress Progress) (*Output,
 	if err := refuseCustomPipeline(doc); err != nil {
 		return nil, err
 	}
+	admission := r.admission()
+	if admission == nil {
+		return nil, errNoChildExclusion
+	}
+	// The record's state before every run: the measurement reads it.
+	admission.Dump()
 	profile, err := r.Store.Profile(ctx, kb.ID)
 	if err != nil {
 		return nil, fmt.Errorf("fork profile: %w", err)
@@ -279,26 +286,25 @@ func (r *Runner) Run(ctx context.Context, in Input, progress Progress) (*Output,
 		return nil, err
 	}
 	defer release()
-	if doc.Size > largeSource {
-		owner, ok := r.Sidecar.(interface{ ChildExclusion() *ChildExclusion })
-		if !ok {
-			return nil, errNoChildExclusion
-		}
-		held, releaseExclusive, err := owner.ChildExclusion().Exclusive(gated, doc.ID)
-		if err != nil {
-			return nil, leaseError(gated, err)
-		}
-		defer releaseExclusive()
-		gated = held
-	}
 	// The gate's context is a child of ctx: a lost gate ends a call with a
 	// bare context.Canceled, which must not read as a user stop.
-	out, err := r.run(gated, in, profile, progress)
+	out, err := r.run(gated, in, profile, progress, admission)
+	admission.RunEnded()
 	return out, leaseError(gated, err)
 }
 
+// admission is the process's child admission the sidecar carries (nil on a
+// sidecar without one).
+func (r *Runner) admission() *ChildAdmission {
+	owner, ok := r.Sidecar.(interface{ ChildAdmission() *ChildAdmission })
+	if !ok {
+		return nil
+	}
+	return owner.ChildAdmission()
+}
+
 // run is Run after the gate: it reads the source and runs the document.
-func (r *Runner) run(ctx context.Context, in Input, profile *entity.ForkDatasetProfile, progress Progress) (*Output, error) {
+func (r *Runner) run(ctx context.Context, in Input, profile *entity.ForkDatasetProfile, progress Progress, admission *ChildAdmission) (*Output, error) {
 	doc, kb := in.Doc, in.KB
 	scope := visioncanonical.Scope{TenantID: in.Tenant.ID, KBID: kb.ID, DocID: doc.ID, Generation: *in.Task.PipelineLogID}
 
@@ -311,14 +317,21 @@ func (r *Runner) run(ctx context.Context, in Input, profile *entity.ForkDatasetP
 	if doc.Size != int64(len(source)) {
 		return nil, fmt.Errorf("fork profile: document size %d differs from the stored source (%d bytes)", doc.Size, len(source))
 	}
-	sum := sha256.Sum256(source)
-	src := visioncanonical.Source{Name: docName(doc), SHA256: hex.EncodeToString(sum[:]), BytesB64: base64.StdEncoding.EncodeToString(source)}
+	// The holder is the one owner of the encoded source from here on: the
+	// requests read it through it, the admission's release step may drop it
+	// while a take of this run waits (restored before the child spawns).
+	holder := newSourceHolder(doc, r.Store, source)
+	ctx = withAdmissionCall(ctx, admissionCall{holder: holder})
 	docConfig, err := r.Store.DocumentConfig(ctx, doc.ID)
 	if err != nil {
 		return nil, fmt.Errorf("fork profile: document config: %w", err)
 	}
 	parserConfig, kbParserConfig := PlanConfigs(profile, docConfig)
 
+	src, err := holder.src(ctx)
+	if err != nil {
+		return nil, err
+	}
 	plan, err := r.Sidecar.Plan(ctx, planRequest(in, scope, src, parserConfig, kbParserConfig))
 	if err != nil {
 		return nil, fmt.Errorf("fork profile: plan: %w", err)
@@ -326,13 +339,17 @@ func (r *Runner) run(ctx context.Context, in Input, profile *entity.ForkDatasetP
 	if len(plan.Refused) > 0 {
 		return nil, fmt.Errorf("%w: %s", ErrNotAdmitted, strings.Join(plan.Refused, ", "))
 	}
-	// The run-only checks (this process's environment and the plan's ranges) and
-	// the model checks the request shares (admitModels) come before anything is
-	// purged or written. A plan with no range resolves no model, as the fork
-	// fails such a document before any model is used.
+	// The run-only checks (this process's environment and the plan's ranges),
+	// the admission's R4 for the run's child kinds at the document's size and
+	// the model checks the request shares (admitModels) come before anything
+	// is purged or written. A plan with no range resolves no model, as the
+	// fork fails such a document before any model is used.
 	var models admittedModels
 	if len(plan.Ranges) > 0 {
 		if err := r.runOnlyChecks(plan, doc.Type); err != nil {
+			return nil, err
+		}
+		if err := r.checkAdmission(ctx, admission, in, scope, holder, plan, parserConfig, kbParserConfig); err != nil {
 			return nil, err
 		}
 		if models, err = admitModels(ctx, r.Models, r.ChatMode, r.ChatStubURL, scope.TenantID, kb, in.Defaults.LLMID,
@@ -389,8 +406,7 @@ func (r *Runner) run(ctx context.Context, in Input, profile *entity.ForkDatasetP
 
 	out := &Output{Enrichment: plan.Enrichment, SettingsGeneration: profile.SettingsGeneration}
 	canonical := func(ctx context.Context, i int) (*visioncanonical.Result, map[string]any, error) {
-		task := forkTask(in, scope, src, ledger[i].ID, plan.Ranges[i], parserConfig, kbParserConfig, len(source))
-		return r.canonicalRange(ctx, scope, src, task, ledger[i].ID)
+		return r.canonicalRange(ctx, in, scope, holder, ledger[i].ID, plan.Ranges[i], parserConfig, kbParserConfig)
 	}
 	// Canonical calls may run ahead (lookahead.go); the index stays in range
 	// order under ctx, and so do the Steps, the ledger, the counts and the fold.
@@ -407,7 +423,6 @@ func (r *Runner) run(ctx context.Context, in Input, profile *entity.ForkDatasetP
 		return ahead.fail(err)
 	}
 	for i, rng := range plan.Ranges {
-		task := forkTask(in, scope, src, ledger[i].ID, rng, parserConfig, kbParserConfig, len(source))
 		var chunks *visioncanonical.Result
 		var metadata map[string]any
 		if ahead == nil {
@@ -426,6 +441,11 @@ func (r *Runner) run(ctx context.Context, in Input, profile *entity.ForkDatasetP
 				return nil, err
 			}
 		}
+		src, err := holder.src(ctx)
+		if err != nil {
+			return nil, fail(err)
+		}
+		task := forkTask(in, scope, src, ledger[i].ID, rng, parserConfig, kbParserConfig, holder.size)
 		indexed, err := r.indexRange(ctx, in, scope, src, task, ledger[i].ID, rng, chunks, modelConfig, vision, chat, profile.SettingsGeneration)
 		if err != nil {
 			return nil, fail(rangeError(rng, err))
@@ -455,20 +475,76 @@ func (r *Runner) run(ctx context.Context, in Input, profile *entity.ForkDatasetP
 	return out, nil
 }
 
-func (r *Runner) canonicalRange(ctx context.Context, scope visioncanonical.Scope, src visioncanonical.Source, task map[string]any, taskID string) (*visioncanonical.Result, map[string]any, error) {
-	taskJSON, err := json.Marshal(task)
+// checkAdmission is R4 before the purge (design 3.5): for the run's child
+// kinds at the document's size, the one every range's child presents
+// (canonical: the base64 source; index: that plus the chunk cap), with the
+// parent bytes of each path (canonical 3.75 x the source plus the largest
+// task; index 1 x) and the canonical tmpfs copy. Evidence refuses before any
+// fork output is touched; an estimate that fails is logged and the children
+// run cold; "fits now" is never checked here.
+func (r *Runner) checkAdmission(ctx context.Context, admission *ChildAdmission, in Input, scope visioncanonical.Scope, holder *sourceHolder,
+	plan *visioncanonical.PlanResult, parserConfig, kbParserConfig map[string]any) error {
+	src, err := holder.src(ctx)
 	if err != nil {
-		return nil, nil, err
+		return err
 	}
+	var largestTask int64
+	for i, rng := range plan.Ranges {
+		taskJSON, err := json.Marshal(forkTask(in, scope, src, ledgerID(in.Task.ID, scope.Generation, i, rng), rng, parserConfig, kbParserConfig, holder.size))
+		if err != nil {
+			return err
+		}
+		largestTask = max(largestTask, int64(len(taskJSON)))
+	}
+	n := holder.bytes
+	if err := admission.Check("canonical", scope.DocID, n, canonicalParentBytes(n+largestTask), canonicalTmpBytes(n), true); err != nil {
+		return err
+	}
+	// The index take's n and durability as the entry presents them: the
+	// source only for a vision range; the chunk bytes are bounded by the cap
+	// here.
+	var b64 int64
+	if plan.Vision {
+		b64 = n
+	}
+	indexN, indexParent := indexSize(b64, maxResult, largestTask)
+	return admission.Check("index", scope.DocID, indexN, indexParent, 0, b64 > 0)
+}
+
+func (r *Runner) canonicalRange(ctx context.Context, in Input, scope visioncanonical.Scope, holder *sourceHolder, taskID string,
+	rng visioncanonical.PlanRange, parserConfig, kbParserConfig map[string]any) (*visioncanonical.Result, map[string]any, error) {
 	requestID := "canonical-" + taskID
-	request, err := json.Marshal(visioncanonical.Request{Schema: visioncanonical.Schema, RequestID: requestID, Scope: scope,
-		Profile: visioncanonical.Profile, Source: src, Task: taskJSON})
+	build := func(src visioncanonical.Source) ([]byte, error) {
+		taskJSON, err := json.Marshal(forkTask(in, scope, src, taskID, rng, parserConfig, kbParserConfig, holder.size))
+		if err != nil {
+			return nil, err
+		}
+		return json.Marshal(visioncanonical.Request{Schema: visioncanonical.Schema, RequestID: requestID, Scope: scope,
+			Profile: visioncanonical.Profile, Source: src, Task: taskJSON})
+	}
+	var src visioncanonical.Source
+	if tryOnceOf(ctx) {
+		// A look-ahead never reads a released source back: the release step
+		// stays effective and the look-ahead misses (astra r1 F5b).
+		resident, ok := holder.resident()
+		if !ok {
+			return nil, nil, fmt.Errorf("canonical: %w", errNoHeadroom)
+		}
+		src = resident
+	} else {
+		var err error
+		if src, err = holder.src(ctx); err != nil {
+			return nil, nil, err
+		}
+	}
+	request, err := build(src)
 	if err != nil {
 		return nil, nil, err
 	}
+	ctx = withAdmissionCall(ctx, admissionCall{n: holder.bytes, holder: holder, rebuild: build})
 	workdir := canonicalWorkdir(taskID)
 	result, err := r.Sidecar.Canonical(ctx, request, visioncanonical.Expected{RequestID: requestID, Scope: scope,
-		SourceSHA256: src.SHA256, Provenance: r.Provenance, FreshDocument: true}, workdir)
+		SourceSHA256: holder.sha, Provenance: r.Provenance, FreshDocument: true}, workdir)
 	// The child is reaped and its process group killed (visioncanonical.Call)
 	// on every outcome, so nothing writes the directory any more; a killed
 	// child never cleans up after itself.
