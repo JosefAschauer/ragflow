@@ -2906,8 +2906,13 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     upstream has the same fallthrough.
   - Lab: same fallthrough. `FileService.GetStorageAddress` (`internal/service/file/file_content.go:50-74`) is a port of
     the Python function (LOCAL → `parent_id`, otherwise the document's `kb_id`). Route `POST /files/link-to-datasets`
-    (`internal/router/router.go:471`, `handler/file.go:583`). Not fixed; whether the lab's link path writes the same
-    document shape was not traced.
+    (`internal/router/router.go:471`, `handler/file.go:593` `LinkToDatasets`). Not fixed. Traced 2026-11-14
+    (`audits/rc146_147_linked_files_20261114/enumeration.md`): the lab writes the same shape (`convertFiles`,
+    `internal/service/document/file2document.go:262-279`: target kb_id, the file's location, no blob copy), and the
+    same rule is copied in `GetDocumentStorageAddress` (`document_crud.go:24-56`; parse check, preview, download, fork
+    source bytes) and `ResolveDocumentStorage` (`ingestion/component/document_storage.go:74-110`; parse input, vision
+    crops). Upstream Go has all three unchanged. Lab RC-147 sites: dataset delete and also `RebuildConnector`
+    (`internal/dao/connector.go:333-337`, File rows deleted with no link check).
 - **RC-147 (deleting a linked document destroys the file other datasets still use; reported by the ragflow_p1
   session, 2026-11-14, same family as RC-146; fork code from upstream; pre-existing; not triggered; not fixed):**
   `FileService.delete_docs` (`api/db/services/file_service.py:782-788`, behind `DELETE
