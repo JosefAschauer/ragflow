@@ -724,3 +724,18 @@ The code review of V3 + V4 (sol, then one astra pass) checks these against the d
 - v3.2 (this file, 2026-11-12, designer agent): R2-1..R2-5 folded; no further prose round (operator). Binding: the
   list above is checked by the code review of V3 + V4; implementation waits for the operator's answers to Q1-Q8;
   the astra pass is for the V3 + V4 diff only.
+
+## Deploy (2026-11-14 11:43:21Z, main agent; operator go "both in one recreate")
+
+- Code: `lab/u2-admission` merged as `b33286e33`; `lab/inv234-revendor` (vendor_tool per-file commits, manifest
+  format 2, RC-135 at `20f1a44f6`) merged as `4b761f28d`, `vendor_tool.py verify` true (1331 files).
+- Preflight: 0 active `ingestion_task`, 0 typed `task` rows, no sidecar child in the ingestor (PID 1 + one zombie).
+- Binary `faa0727b1b326305` (offline `build.sh --go`, root `build-budget`, `-fuse-ld=lld`; `--api|--admin|--ingestor|--syncer --help`
+  exit 1 with usage); old `31c31c89…` backed up as `backups/ragflow_server.pre-u2adm-20261114T114248`.
+- Live config: `fork_sidecar.child_sample_interval: 200ms` added (backup `service_conf.go-lab.yaml.pre-u2adm-20261114T114248`).
+- Compose: `init: true` on the shared `x-app` anchor (api, ingestor, admin): PID 1 is now `docker-init`, zombies 0
+  (sol r1 F13).
+- Recreate api/ingestor/admin: running, 0 restarts. Ingestor start line `fork admission: cgroup memory signal`
+  (limit 21474836480, keys anon/kernel_stack/pagetables/percpu/sock/shmem/slab_unreclaimable, tmp 1 GiB, meminfo).
+- Smoke (`revendor_r34_step3a/datastep/smoke.sh 2026-11-14T11:43:20Z`): ready 5; TCM, Psychology, music, TCM-rerank
+  HTTP 200, 30 chunks each; log scan (`byte drift|traceback|panic`) 0 in api, admin, ingestor.

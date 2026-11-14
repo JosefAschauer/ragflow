@@ -10,6 +10,8 @@ x-app: &app
   image: ragflow-go-lab-app:local
   pull_policy: never
   restart: "no"
+  # PID 1 is the Go server, which never reaps reparented orphans; tini does (P5 U2 sol r1 F13).
+  init: true
   read_only: true
   user: "0:1000"
   cap_drop: [ALL]
