@@ -2936,6 +2936,13 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     other document of its dataset naming its key. S3 `Copy` creates a missing destination bucket. Pins P1-P16 (all
     mutation-checked). Open: existing linked rows need the one-time repair (unit U4, dry run for the operator first);
     labdata import (U5). Production fix direction: the same change in `_convert_files`.
+  - Production check for the lab export (ragflow_p1 session, read-only, 2026-11-14,
+    `ragflow_test:/tmp/eu_smoke/acu_exportcheck.py`): every File2Document link on a multi-linked file, 28 links over 14
+    files, has its `(doc.kb_id, doc.location)` object: TCM Test 14/14 (present only because of the RC-146 workaround
+    copies), TCM 14/14; no other dataset holds a multi-linked file. TCM Test docs: 437a0a1e, 437b60da, 718e170a,
+    7192e6ea, 7194a4b2, 7196517c, 719824ac, 7199d4be, 719b8c78, 719d2e5c, 719ed496, 71a0821e, 71a2171e, 71a3b7b8.
+    Two of them (719d2e5c Ching, 71a3b7b8 Clinical Practice) are cancelled and will be removed by hand (doc, link, copied
+    object), leaving 12.
 - **RC-147 (deleting a linked document destroys the file other datasets still use; reported by the ragflow_p1
   session, 2026-11-14, same family as RC-146; fork code from upstream; pre-existing; not triggered; not fixed):**
   `FileService.delete_docs` (`api/db/services/file_service.py:782-788`, behind `DELETE
