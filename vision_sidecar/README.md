@@ -302,10 +302,9 @@ in the lab image (`python3 -B -m unittest` collects nothing in the fork's tests)
 LAB_RUNTIME=/home/jo/rf/ragflow_go/.runtime/vision vision_sidecar/harness/forktest.sh vision_sidecar <tests_required...>
 ```
 
-The record states `collected N > 0` and the pass/fail counts per file, with the
-output retained under the update's audit directory. A file that cannot run without
-a lab service (MySQL, a doc store, the Jina runtime) is classified with a control run
-at the previous commits, never dropped silently.
+The record states `collected N > 0` and `N passed, 0 failed, 0 errors` per file,
+with the output retained under the update's audit directory. A collection error or
+`0 collected` is a failed step, not a run.
 
 Any change of `manifest.json` changes `manifest_sha256`: recreate api, ingestor and
 admin after it lands in the mounted checkout (no ingestion task RUNNING first),
