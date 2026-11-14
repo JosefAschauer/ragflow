@@ -208,6 +208,29 @@ def audit(source, commit="HEAD"):
             "runtime_resources": ["DeepDOC models", "tokenizer dictionaries/BPE", "NLTK data", "native renderers", "installed third-party dependencies"]}
 
 
+def audit_report(source, commit, root, manifest):
+    """The fork tree at `commit` against the manifest, per allowlisted file (design §3.4): `ahead` (the fork blob
+    differs from the entry's fork digest), `same`, `new` (allowlisted at the commit, not vendored), `removed`
+    (vendored, absent at the commit) and `lab_changed` (`unported` while the fork blob still equals fork_sha256,
+    `fork moved` once it differs: the --retire-lab-change candidates). This is what picks a --path set."""
+    verify(root, manifest)
+    head = resolve_commit(source, commit)
+    tree, modes = commit_tree(source, head)
+    report = {"commit": head, "source_head": manifest["source_head"], "ahead": [], "same": 0, "new": sorted(set(tree) - set(manifest["files"])),
+              "removed": sorted(set(manifest["files"]) - set(tree)), "lab_changed": {}}
+    for name, entry in sorted(manifest["files"].items()):
+        if name not in tree:
+            continue
+        if entry.get("lab_change"):
+            fork = sha(committed_blob(source, head, name, tree, modes))
+            report["lab_changed"][name] = "unported" if fork == entry["lab_change"]["fork_sha256"] else "fork moved"
+        elif git_blob_id(regular(root, name).read_bytes()) == tree[name]:
+            report["same"] += 1
+        else:
+            report["ahead"].append(name)
+    return report
+
+
 def verify(root, manifest):
     """Offline: file set, bytes and digests, dependency closure. Needs no git (every sidecar start runs it)."""
     check_format(manifest)
@@ -1025,7 +1048,7 @@ def record_lab_changes(root, manifest, changes):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("audit", "copy", "verify", "update", "provenance"))
+    parser.add_argument("action", choices=("audit", "verify", "update", "provenance"))
     parser.add_argument("--source", type=Path)
     parser.add_argument("--commit")
     parser.add_argument("--path", action="append", default=[])
@@ -1037,10 +1060,15 @@ def main():
     if args.action == "audit":
         if args.source is None:
             parser.error("audit requires --source")
-        manifest = audit(args.source, args.commit or "HEAD")
-        with args.manifest.open("x") as stream:
-            stream.write(render_manifest(manifest))
-        print(json.dumps({"files": len(manifest["files"]), "dependencies": manifest["dependencies"]}))
+        if args.manifest.exists():
+            # the normal case: a status report of the fork at --commit against the vendored manifest
+            print(json.dumps(audit_report(args.source, args.commit or "HEAD", BASE / "vendor", load_manifest(args.manifest))))
+        else:
+            # bootstrap: a fresh format-2 manifest of the commit, never overwriting
+            manifest = audit(args.source, args.commit or "HEAD")
+            with args.manifest.open("x") as stream:
+                stream.write(render_manifest(manifest))
+            print(json.dumps({"files": len(manifest["files"]), "dependencies": manifest["dependencies"]}))
     elif args.action == "update":
         if args.source is None or not args.commit or not (args.path or args.all) or (args.path and args.all):
             parser.error("update requires --source, --commit and either --path (repeatable) or --all")
@@ -1053,23 +1081,7 @@ def main():
             parser.error("provenance requires --source")
         print(json.dumps(provenance(args.source, load_manifest(args.manifest), args.path)))
     else:
-        manifest = load_manifest(args.manifest)
-        root = BASE / "vendor"
-        if args.action == "copy":
-            if args.source is None or root.exists():
-                parser.error("copy requires --source and a nonexistent vendor root")
-            # Verify the reviewed plan against the complete selected source before writing.
-            if audit(args.source, manifest["source_head"]) != manifest:
-                raise ValueError("Source differs from reviewed plan")
-            for name, entry in manifest["files"].items():
-                blob = git(args.source, "show", entry["commit"] + ":" + name)
-                if sha(blob) != entry["sha256"]:
-                    raise ValueError("Source changed during copy: " + name)
-                target = root / name
-                target.parent.mkdir(parents=True, exist_ok=True)
-                with target.open("xb") as stream:
-                    stream.write(blob)
-        print(json.dumps(verify(root, manifest)))
+        print(json.dumps(verify(BASE / "vendor", load_manifest(args.manifest))))
 
 
 if __name__ == "__main__":

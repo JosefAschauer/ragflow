@@ -54,7 +54,8 @@ class VendorTests(unittest.TestCase):
             vendor.verify(lab_imports.VENDOR, broken)
 
     def test_format_1_is_refused_by_every_action(self):
-        # design pin 2: no format-1 path survives in verify, update (load_manifest) or provenance
+        # design pin 2: no format-1 path survives in verify, update (load_manifest), provenance or the audit report
+        # (copy is deleted, design Q2)
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "vendor"
             root.mkdir()
@@ -65,7 +66,7 @@ class VendorTests(unittest.TestCase):
             path = Path(tmp) / "manifest.json"
             path.write_text(vendor.render_manifest(legacy))
             for call in (lambda: vendor.verify(root, legacy), lambda: vendor.load_manifest(path),
-                         lambda: vendor.provenance(root, legacy)):
+                         lambda: vendor.provenance(root, legacy), lambda: vendor.audit_report(root, "HEAD", root, legacy)):
                 with self.assertRaisesRegex(ValueError, "Manifest format 1 is not supported"):
                     call()
             self.assertTrue(vendor.verify(root, manifest)["verified"])
@@ -515,6 +516,30 @@ class UpdateTests(RepoTests):
         self.assertEqual(["rag/b.py"], result["unchanged"])
         self.assertEqual([], result["updated"])
         self.assertEqual(before, self.snapshot())
+
+    def test_audit_reports_the_fork_against_the_manifest(self):
+        # design pin 16: ahead / same / new / removed / lab_changed (unported or fork moved) at --commit
+        self.lab_change("test/unit_test/rag/test_b.py", "import rag.b  # lab\n")
+        self.lab_change("rag/__init__.py", "# lab\n")
+        two = self.second({"rag/b.py": "X = 2\n", "test/unit_test/rag/test_new.py": "import rag.b\n", "rag/__init__.py": "# fork\n"},
+                          delete=["rag/a.py"])
+        report = vendor.audit_report(self.src, "HEAD", self.root, self.load())
+        self.assertEqual({"commit": two, "source_head": self.first, "ahead": ["rag/b.py"], "same": 0,
+                          "new": ["test/unit_test/rag/test_new.py"], "removed": ["rag/a.py"],
+                          "lab_changed": {"rag/__init__.py": "fork moved", "test/unit_test/rag/test_b.py": "unported"}}, report)
+        self.assertEqual({"ahead": [], "same": 2, "new": [], "removed": []},
+                         {k: vendor.audit_report(self.src, self.first, self.root, self.load())[k] for k in ("ahead", "same", "new", "removed")})
+        # without a manifest the CLI bootstraps a fresh format-2 manifest of the commit (§3.4)
+        fresh = Path(self.tmp.name) / "fresh.json"
+        cli = subprocess.run([sys.executable, "-B", str(vendor.BASE / "vendor_tool.py"), "audit", "--source", str(self.src),
+                              "--commit", self.first, "--manifest", str(fresh)], capture_output=True, text=True)
+        self.assertEqual(0, cli.returncode, cli.stderr)
+        self.assertEqual(vendor.render_manifest(vendor.audit(self.src, self.first)), fresh.read_text())
+        # copy is gone (design Q2): the vendor tree is tracked, reconstruction is a checkout plus provenance
+        cli = subprocess.run([sys.executable, "-B", str(vendor.BASE / "vendor_tool.py"), "copy", "--source", str(self.src)],
+                             capture_output=True, text=True)
+        self.assertEqual(2, cli.returncode)
+        self.assertIn("invalid choice: 'copy'", cli.stderr)
 
     def test_written_files_keep_the_vendor_modes(self):
         # The sidecar reads the tree as another uid: a 0600 temp file must not survive the rename.
