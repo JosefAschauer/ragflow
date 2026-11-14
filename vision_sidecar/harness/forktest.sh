@@ -69,6 +69,8 @@ if [ "$lab" = 1 ]; then
   cleanup() {
     local rc=$? failed=""
     set +e
+    # A killed docker client leaves the test container running against the run's resources; stop it first.
+    docker rm -f "${FT_DB}_run" > /dev/null 2>&1
     if [ "$created_qdrant" = 1 ]; then
       docker rm -f "$qdrant_ctr" > /dev/null || failed="$failed container $qdrant_ctr;"
     fi
@@ -105,7 +107,7 @@ if [ "$lab" = 1 ]; then
   created_qdrant=1
   docker start "$qdrant_ctr" > /dev/null
   echo "lab services: database $FT_DB, qdrant $qdrant_ctr on $run_net, lab network $lab_net (MySQL)"
-  network=(--network "$run_net" --network "$lab_net" -e FT_LAB=1 -e FT_DB -e FT_DB_PASSWORD -e RAGFLOW_SECRET_KEY
+  network=(--name "${FT_DB}_run" --network "$run_net" --network "$lab_net" -e FT_LAB=1 -e FT_DB -e FT_DB_PASSWORD -e RAGFLOW_SECRET_KEY
            -e DOC_ENGINE=qdrant)
 fi
 

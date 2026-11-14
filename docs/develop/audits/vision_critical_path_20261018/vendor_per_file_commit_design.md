@@ -473,8 +473,9 @@ recorded in the update's audit entry (the RC's design/acceptance doc and the led
    `ragflow-go-stack-mysql-go-1` (grant on that database only, `_` escaped in the grant), creates the
    fork schema there with `init_database_tables`, and starts a throwaway Qdrant (`forktest_<runid>_qdrant`,
    the image `qdrant-go` uses, tmpfs storage, no published port) on a per-run internal network;
-   `DOC_ENGINE=qdrant` names it explicitly, so no test reaches the live `qdrant-go`. The test container
-   (`--init`, so INT/TERM reach pytest) joins the per-run network and `ragflow-go-lab_qdrant-go-private`
+   `DOC_ENGINE=qdrant` names it explicitly, so the configured doc store is never the live `qdrant-go` (a test
+   that names `qdrant-go` itself would still reach it). The test container (`--init`, so INT/TERM stop the
+   container and pytest with it; named `<runid>_run` and removed first by the cleanup) joins the per-run network and `ragflow-go-lab_qdrant-go-private`
    (for MySQL only; kvrocks, MinIO, NATS, `qdrant-go` and the app containers remain reachable by name
    there, and nothing in the config points at them). MinIO is an unresolvable host with denied
    credentials, Redis is unconfigured with a per-run `RAGFLOW_SECRET_KEY`. An EXIT trap removes only
