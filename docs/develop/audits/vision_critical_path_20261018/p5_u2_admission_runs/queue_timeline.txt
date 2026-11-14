@@ -12,3 +12,6 @@
 2026-11-14T17:57:47Z c804462f admission (run 1, delete true): {"code":0,"message":"success"}
 2026-11-14T17:58:17Z c804462f RUNNING (task 950de2c345ed48e09e8607627ed6e87b)
 2026-11-14T17:58:17Z c804462f gate line: 2026-11-14 17:57:47.408+00:00	info	ingestor_server	fork profile: large source waits for the large-source gate	{"pid": 50, "doc_id": "c804462fa9da19bbc863ab4f3c847288", "size": 227171922, "gate": "fork_large_source"}
+2026-11-14T18:01:48Z c804462f parse terminal: STOPPED (STOPPED 1794679067275 1794679296080 )
+2026-11-14T18:01:49Z c804462f verdict: RED completed,ledger_rows_eq_ranges,steps_eq_2x_ranges,watchdog_not_fired nonreclaim 8.292 GiB (composite 8.515) tmp 220.7 MiB oom 0->0 status STOPPED ledger 61/ranges 1 steps 1 log 0/0
+2026-11-14T18:01:49Z QUEUE STOPPED: c804462f: RED completed,ledger_rows_eq_ranges,steps_eq_2x_ranges,watchdog_not_fired nonreclaim 8.292 GiB (composite 8.515) tmp 220.7 MiB oom 0->0 status STOPPED ledger 61/ranges 1 steps 1 log 0/0
