@@ -649,17 +649,20 @@ static-import closure, `CLOSURE_RESIDUE`), `05f7c25de` (`audit` report, `copy` d
   `vendor_tool.py`). Audit report of fork HEAD `221fc94ea`: 27 ahead, 1,291 same, 20 new, 0 removed, 13 lab changes
   unported (`vendor_per_file_commit/audit_report_fork_221fc94ea.json`).
 - §4.2 record, RC-135 pair (the first per-file entries; migrated, so `tests_required` is computed by the tool's
-  `tests_required` over the closure graph of the current tree with the pair as the changed set: 58 files,
-  `rc135_tests_required.txt`). `harness/forktest.sh` (pytest, named files, scratch copy `/tmp/v`, lab image, no
-  network): with all 58 the run stops at collection (`test_sse_producer_liveness.py`: `api/apps/__init__.py:41` builds
-  the ES pool at import, `KeyError: 'hosts'`; `rc135_forktest_58_files.txt`). The other 57: every file collected
-  N > 0 (1,242 tests; `test_symbol_lexicon.py` 68), 1,223 passed, 19 failed in 3 files
-  (`test_dialog_service_chat_tail_round3.py` 10, MySQL; `test_structure_rows_excluded_inv229.py` 8, doc store config;
-  `test_cross_modal_rerank.py` 1, `docker/jina_runtime/server.py` not vendored) (`rc135_forktest_57_files.txt`).
-  Control with the pair at `22bb643` (`..._control_base.txt`): the same 19 failures, 1,211 passed (the 12 new
-  `test_symbol_lexicon.py` tests are the difference). So the §4.2 bar "all passed per file" is not met for 4 of 58
-  files, for environment reasons the pair does not change. Checkers: the RC acceptance author (this entry) and the
-  reviewer of the merge checkpoint.
+  `tests_required` over the closure graph of the current tree with the pair as the changed set: 59 files after code
+  review r1 F5, 58 before; `rc135_tests_required.txt`). `harness/forktest.sh` (pytest, named files, scratch copy
+  `/tmp/v`, lab image, no network): with all 58 the run stops at collection (`test_sse_producer_liveness.py`:
+  `api/apps/__init__.py:41` builds the Elasticsearch pool at import, `KeyError: 'hosts'`; `rc135_forktest_58_files.txt`).
+  The other 57: every file collected N > 0 (1,242 tests; `test_symbol_lexicon.py` 68), 1,223 passed, 19 failed in 3
+  files (`test_dialog_service_chat_tail_round3.py` 10, MySQL; `test_structure_rows_excluded_inv229.py` 8, doc store
+  config; `test_cross_modal_rerank.py` 1, `docker/jina_runtime/server.py` not vendored) (`rc135_forktest_57_files.txt`).
+  Control with the pair at `22bb643` over the same 57 (`..._control_base.txt`): the same 19 failures, 1,211 passed (the
+  12 new `test_symbol_lexicon.py` tests are the difference). The control does not cover the collection error of
+  `test_sse_producer_liveness.py`, which needs a doc store at import, none of the three causes above. The file added by
+  r1 F5, `test_llm_setting_penalties_round3.py`: 11 collected, 11 passed, the same in its control
+  (`rc135_forktest_r1_added_file*.txt`). So the §4.2 bar "all passed per file" is not met for 4 of 59 files, for
+  environment reasons; for 3 of them the control shows the pair does not change the result. Checkers: the RC
+  acceptance author (this entry) and the reviewer of the merge checkpoint.
 - Deploy (when merged into the main checkout): the manifest bytes change, so recreate api, ingestor and admin with no
   ingestion task RUNNING; one retrieval per test dataset and the log scan for `byte drift|traceback|panic`.
 - Open: RC-134/RC-136 (the closure names the inv-231 slice; operator decision, design §9 Q3); vendored-file removal

@@ -156,14 +156,15 @@ class VendorTests(unittest.TestCase):
     # The static-import closure residue of the base tree (design §4.1, pin 21a): violations the fork carries at
     # 22bb643, as (rule, importer, importee, name, detail) -> count. RC-140: ensure_mistral_ocr_from_env (2 sites);
     # RC-141: the skill generator's RAPTOR constructor keywords; the graphrag smoke scripts and a wiki test import
-    # names their importees no longer define; the two missing_local_imports gaps. Any change is a reviewed edit here.
+    # names their importees no longer define; the two missing_local_imports gaps (counted per import site). The call
+    # key carries the violation and the names involved, never the importee's parameter list (review r1 F1).
+    # Any change is a reviewed edit here.
     CLOSURE_RESIDUE = {
         ("call", "rag/svr/task_executor_refactor/dataset_skill_generator.py", "rag/advanced_rag/knowlege_compile/raptor.py",
          "RecursiveAbstractiveProcessing4TreeOrganizedRetrieval",
-         "keyword clustering_threshold is not a parameter (max_cluster, llm_model, embd_model, prompt, max_token, threshold, "
-         "small_layer_collapse, max_errors, tree_builder, clustering_method, psi_exact_max_leaves, psi_bucket_size)"): 1,
+         "keyword clustering_threshold is not a parameter"): 1,
         ("module", "deepdoc/vision/layout_recognizer.py", "deepdoc.vision.dla_cli", "", ""): 1,
-        ("module", "rag/llm/chat_model.py", "rag.svr.jina_server", "", ""): 1,
+        ("module", "rag/llm/chat_model.py", "rag.svr.jina_server", "", ""): 2,  # two import sites (review r1 F6)
         ("name", "rag/app/naive.py", "api/db/joint_services/tenant_model_service.py", "ensure_mistral_ocr_from_env", ""): 1,
         ("name", "rag/flow/parser/parser.py", "api/db/joint_services/tenant_model_service.py", "ensure_mistral_ocr_from_env", ""): 1,
         ("name", "rag/graphrag/general/smoke.py", "rag/graphrag/general/index.py", "update_graph", ""): 1,
@@ -628,6 +629,15 @@ class ClosureTests(RepoTests):
         result = self.run_update("HEAD", ["rag/b.py"])
         self.assertEqual(["rag/b.py: rag.gone"], result["missing_local_imports"])
         self.assertEqual(["module rag/b.py rag.gone x1"], result["closure"]["residue"])
+        # review r1 F6: counted per import site; a residue module that appears in the fork is demanded
+        self.second({"rag/b.py": "import rag.c\nimport rag.gone\n\n\ndef f():\n    import rag.gone\n"}, message="four")
+        result = self.run_update("HEAD", ["rag/b.py"])
+        self.assertEqual(["module rag/b.py rag.gone x2"], result["closure"]["residue"])
+        five = self.second({"rag/gone.py": "G = 1\n", "rag/c.py": "C = 5\n"}, message="five")
+        self.refuses("^Closure: rag/b.py@\\w+ imports rag.gone, present in the fork at %s but not vendored; add --path rag/gone.py$"
+                     % five, "HEAD", ["rag/c.py"])
+        result = self.run_update("HEAD", ["rag/c.py", "rag/gone.py"])
+        self.assertEqual((["rag/c.py"], ["rag/gone.py"], []), (result["updated"], result["new"], result["closure"]["residue"]))
 
     def test_r2_a_name_must_be_bound_by_the_vendored_importee(self):
         # pin 9: NEW from rag/a.py@one; a literal __all__ is no binding (F4); try-body, submodule, relative and
@@ -677,6 +687,19 @@ class ClosureTests(RepoTests):
         self.second({"rag/b.py": "from rag import a\nprint(a.OLD, a.__name__)\n"}, message="four")
         self.assertEqual(["rag/b.py"], self.run_update("HEAD", ["rag/b.py"])["updated"])
 
+    def test_r4_r6_reach_a_submodule_its_package_binds(self):
+        # pin 11a, review r1 F2: `from . import a` in the package __init__ still leaves rag.a a module for R4/R6
+        self.bootstrap({"rag/__init__.py": "from . import a\n", "rag/a.py": "OLD = 1\n\n\ndef f(x):\n    pass\n",
+                        "rag/b.py": "B = 1\n"})
+        two = self.second({"rag/b.py": "from rag import a\na.NEW()\n"})
+        self.refuses("^Closure: rag/b.py@%s imports NEW from rag.a, which the vendored rag/a.py@%s does not define$"
+                     % (two, self.first), "HEAD", ["rag/b.py"])
+        three = self.second({"rag/b.py": "from rag import a\na.f(1, 2)\n"}, message="three")
+        self.refuses("^Closure: rag/b.py@%s calls f\\(1, 2\\) from rag/a.py@%s: too many positional arguments "
+                     "\\(2 given; parameters x\\)$" % (three, self.first), "HEAD", ["rag/b.py"])
+        self.second({"rag/b.py": "from rag import a\na.f(1)\nprint(a.OLD)\n"}, message="four")
+        self.assertEqual([], self.run_update("HEAD", ["rag/b.py"])["closure"]["introduced"])
+
     def test_r4_dotted_chains_resolve_by_the_longest_vendored_prefix(self):
         # pin 11b (F5): import rag.sub.c then rag.sub.c.NEW()
         self.bootstrap({"rag/__init__.py": "", "rag/sub/__init__.py": "", "rag/sub/c.py": "def OLD():\n    pass\n", "rag/b.py": "B = 1\n"})
@@ -705,6 +728,16 @@ class ClosureTests(RepoTests):
                      "\\(3 given; parameters chunks, new_required\\)$" % five, "HEAD", ["rag/a.py"])
         self.second({"rag/a.py": "from rag.b import f\nf = None\nf(1, 2, 3)\n"}, message="six")
         self.assertEqual(["rag/a.py"], self.run_update("HEAD", ["rag/a.py"])["updated"])
+        # review r1 F3: a function-local relative import resolves against the module's package
+        seven = self.second({"rag/a.py": "def g():\n    from .b import f\n    f(1, 2, 3)\n"}, message="seven")
+        self.refuses("^Closure: rag/a.py@%s calls f\\(1, 2, 3\\) from rag/b.py@\\w+: too many positional arguments" % seven,
+                     "HEAD", ["rag/a.py"])
+        # review r1 F4: a name bound by a star import is resolved for R6
+        eight = self.second({"rag/a.py": "from rag.b import *\nf(1, 2, 3)\n"}, message="eight")
+        self.refuses("^Closure: rag/a.py@%s calls f\\(1, 2, 3\\) from rag/b.py@\\w+: too many positional arguments" % eight,
+                     "HEAD", ["rag/a.py"])
+        self.second({"rag/a.py": "from rag.b import *\nf(1, 2)\n"}, message="nine")
+        self.assertEqual([], self.run_update("HEAD", ["rag/a.py"])["closure"]["introduced"])
 
     def test_r6_follows_pythons_binding_rules(self):
         # pin 11d (R2-2): duplicate binding, positional-only, keyword-only, a passing mix, parameter shadowing
@@ -793,6 +826,14 @@ class ClosureTests(RepoTests):
         self.assertEqual(["name rag/a.py rag/b.py G x1"], result["closure"]["residue"])
         self.assertEqual([], result["closure"]["introduced"])
 
+    def test_a_call_residue_survives_an_unrelated_signature_change(self):
+        # pin 21b, review r1 F1: the key names the violation, not the importee's parameter list
+        self.bootstrap({"rag/__init__.py": "", "rag/a.py": "from rag.b import f\nf(1, bad=2)\n", "rag/b.py": "def f(x):\n    pass\n"})
+        self.second({"rag/b.py": "def f(x, extra=0):\n    pass\n"})
+        result = self.run_update("HEAD", ["rag/b.py"])
+        self.assertEqual(["call rag/a.py rag/b.py f keyword bad is not a parameter x1"], result["closure"]["residue"])
+        self.assertEqual([], result["closure"]["introduced"])
+
     def test_tests_required_lists_the_updated_tests_and_the_importers_tests(self):
         # pin 22: the importer's test and the updated test file; after moving the importer, its test too
         self.bootstrap({"rag/__init__.py": "", "rag/a.py": "from rag.b import f\nf(1)\n", "rag/b.py": "def f(x):\n    pass\n",
@@ -801,22 +842,35 @@ class ClosureTests(RepoTests):
                         "test/unit_test/rag/test_b.py": "from rag import b\n\n\ndef test_b():\n    pass\n",
                         "test/unit_test/rag/test_c.py": "import rag.c\n\n\ndef test_c():\n    pass\n"})
         self.second({"rag/b.py": "def f(x, y=0):\n    pass\n", "test/unit_test/rag/test_b.py": "from rag import b\n\n\ndef test_b2():\n    pass\n"})
-        result = self.run_update("HEAD", ["rag/b.py", "test/unit_test/rag/test_b.py"])
-        self.assertEqual(["test/unit_test/rag/test_a.py", "test/unit_test/rag/test_b.py"], result["tests_required"])
+        first = self.run_update("HEAD", ["rag/b.py", "test/unit_test/rag/test_b.py"])
+        self.assertEqual(["test/unit_test/rag/test_a.py", "test/unit_test/rag/test_b.py"], first["tests_required"])
         self.second({"rag/a.py": "from rag.b import f\nf(1, 2)\n", "rag/c.py": "C = 2\n"}, message="three")
-        result = self.run_update("HEAD", ["rag/a.py"])
-        self.assertEqual(["test/unit_test/rag/test_a.py"], result["tests_required"])
-        result = self.run_update("HEAD", ["rag/c.py"])
-        self.assertEqual(["test/unit_test/rag/test_c.py"], result["tests_required"])
-        for name in result["tests_required"]:
-            self.assertTrue(vendor.is_test_file(name), name)
-            self.assertIn("def test_", (self.root / name).read_text())
+        second = self.run_update("HEAD", ["rag/a.py"])
+        self.assertEqual(["test/unit_test/rag/test_a.py"], second["tests_required"])
+        third = self.run_update("HEAD", ["rag/c.py"])
+        self.assertEqual(["test/unit_test/rag/test_c.py"], third["tests_required"])
+        lists = [first, second, third]
+        # review r1 F5: rag.d calls rag.b.f through rag.a's re-export; updating rag/b.py lists rag.d's test
+        self.second({"rag/d.py": "from rag.a import f\nf(1)\n", "test/unit_test/rag/test_d.py": "import rag.d\n\n\ndef test_d():\n    pass\n"},
+                    message="four")
+        self.run_update("HEAD", ["rag/d.py", "test/unit_test/rag/test_d.py"])
+        self.second({"rag/b.py": "def f(x, y=1):\n    pass\n"}, message="five")
+        fourth = self.run_update("HEAD", ["rag/b.py"])
+        self.assertIn("test/unit_test/rag/test_d.py", fourth["tests_required"])
+        lists.append(fourth)
+        for result in lists:
+            for name in result["tests_required"]:
+                self.assertTrue(vendor.is_test_file(name), name)
+                self.assertIn("def test_", (self.root / name).read_text())
         if importlib.util.find_spec("pytest") is None:
             self.skipTest("pytest collects the listed files only in the lab image")
-        collected = subprocess.run([sys.executable, "-B", "-m", "pytest", "-p", "no:cacheprovider", "--collect-only", "-q",
-                                    *result["tests_required"]], cwd=self.root, capture_output=True, text=True)
-        self.assertEqual(0, collected.returncode, collected.stdout + collected.stderr)
-        self.assertRegex(collected.stdout, r"[1-9]\d* tests? collected")
+        # review r1 F7: every list collects, each file on its own
+        for result in lists:
+            for name in result["tests_required"]:
+                collected = subprocess.run([sys.executable, "-B", "-m", "pytest", "-p", "no:cacheprovider", "--collect-only", "-q",
+                                            name], cwd=self.root, capture_output=True, text=True)
+                self.assertEqual(0, collected.returncode, collected.stdout + collected.stderr)
+                self.assertRegex(collected.stdout, r"[1-9]\d* tests? collected", name)
 
 
 class ProvenanceTests(RepoTests):

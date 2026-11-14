@@ -81,7 +81,8 @@ over `vision_sidecar/` as a directory; `/home/jo/rf/ragflow_p1` is read-only (`g
   commit `03567df45`); `rag/graphrag/general/smoke.py` (3) and `rag/graphrag/light/smoke.py` (1)
   importing `update_graph`/`with_resolution`/`with_community`; `test/.../test_wiki_incremental.py` (2)
   `CONCEPT_MIN_CLAIMS`/`CONCEPT_MIN_SOURCES`. The exact list is fixed by U4's first run and pinned (§7 pin 21a).
-  U4's first run (commit `d026cf940`, `test_vendor.CLOSURE_RESIDUE`, 11 keys, each count 1): the 8 name sites above
+  U4's first run (commit `d026cf940`, `test_vendor.CLOSURE_RESIDUE`, 11 keys; after code review r1 every count
+  is 1 except `rag.svr.jina_server`, imported at two sites of `rag/llm/chat_model.py`): the 8 name sites above
   without the two `agent.component` imports (`agent/component/__init__.py` is a dynamic exporter, so names from it
   are never violations); the 2 known module gaps (`deepdoc.vision.dla_cli`, `rag.svr.jina_server`); and one R6
   finding, `dataset_skill_generator.py` passing `clustering_threshold`/`clustering_ratio` to the RAPTOR constructor,
@@ -385,7 +386,13 @@ Rule (computed on the scratch tree in `plan_update` step 5, over the whole tree,
   module-level names only. Both directions: an updated importer against unchanged importees, and
   unchanged importers against an updated importee. Refusal: `Closure: <g>@<cg> calls <f>(<args>) from
   <m>@<cm>: <reason>` (e.g. `keyword max_images is not a parameter (max_units)`, `x bound twice`,
-  `x is positional-only`). The worked example below names the `dialog_service` sites (a third
+  `x is positional-only`). The residue key's `detail` is the reason without the importee's parameter
+  list (`keyword max_images is not a parameter`, `too many positional arguments (3 given)`): the list
+  stays in the message only, so an unrelated signature change of an importee that carries residue keeps
+  the key (code review r1 F1). Names reach R4/R6 through a package that binds its submodule (`from .
+  import b`), through function-local relative imports and through star imports (r1 F2-F4); the files
+  those checks resolve against, re-exports included, feed `tests_required` (r1 F5). R1 counts per import
+  site, and a residue module that exists in the fork at `C` is demanded (r1 F6). The worked example below names the `dialog_service` sites (a third
   `_selected_prompt_image_ids(..., max_images=)` site at `dialog_service@22bb643:3760` is covered by the
   whole-tree pass). Calls through attribute chains (R4 bases) are bound the same way.
 - **R5 resource**: every call `load_prompt(<string literal>)` in a vendored `.py` requires

@@ -2769,9 +2769,12 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       (the two fork blobs of `20f1a44f6` recorded as lab changes) is superseded. Manifest format 2 records the fork
       commit per file; `rag/utils/symbol_lexicon.py` and `test/unit_test/rag/utils/test_symbol_lexicon.py` are plain
       entries at `20f1a44f6` over base `22bb643` (`1ec4ce2d1`, `provenance --source` passes). Recorded test run
-      (`vendor_per_file_commit/rc135_forktest_*.txt`): 58 `tests_required` files; 57 collect (1,242 tests),
-      `test_symbol_lexicon.py` 68 passed; 19 failures in 3 files and 1 collection error need MySQL, a doc store or the
-      unvendored Jina runtime script, identical in the control run with the pair at `22bb643`.
+      (`vendor_per_file_commit/rc135_forktest_*.txt`): 59 `tests_required` files (58 before code review r1 F5 added
+      `test_llm_setting_penalties_round3.py`: 11 passed); 58 collect (1,253 tests), `test_symbol_lexicon.py` 68 passed;
+      19 failures in 3 files need MySQL, the doc-store config or the unvendored Jina runtime script and are identical in
+      the control run with the pair at `22bb643` (that control covers the 57 files that ran together, not the
+      collection error). One file does not collect: `test_sse_producer_liveness.py`, `KeyError: 'hosts'`, because
+      `api/apps/__init__.py:41` builds the Elasticsearch pool at import; it was never compared with a control.
     - Lab, RC-134/RC-136: not taken. The static-import closure names the inv-231 evidence-unit slice as their
       prerequisite (`vendor_per_file_commit_design.md` §4.2 worked example); per-file update or the next whole-tree
       re-vendor is the operator's decision.

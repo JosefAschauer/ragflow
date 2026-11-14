@@ -11,6 +11,7 @@ test/unit_test/api/db/services/test_grounded_crop_inv207.py
 test/unit_test/api/db/services/test_grounding_table_glue.py
 test/unit_test/api/db/services/test_group_grounder_specs.py
 test/unit_test/api/db/services/test_group_members_hydrate.py
+test/unit_test/api/db/services/test_llm_setting_penalties_round3.py
 test/unit_test/api/db/services/test_markup_scoring.py
 test/unit_test/api/db/services/test_mixed_evidence_grounding.py
 test/unit_test/api/db/services/test_normalize_markdown_structure.py

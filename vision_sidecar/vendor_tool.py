@@ -1,5 +1,6 @@
 """Offline, tracked-source-only vendoring. Never imports the fork."""
 import argparse
+from collections import Counter
 import ast
 import hashlib
 import inspect
@@ -368,7 +369,7 @@ class Module:
         self.stars = []          # modules star-imported at top level
         self.all_names = None    # a literal __all__ (used only to expand star imports)
         self.dynamic = False     # globals()[...] assignment or a module-level __getattr__
-        self.imports = set()     # modules named by static imports anywhere in the file (as dependencies())
+        self.imports = Counter()  # modules named by static imports anywhere in the file, per occurrence (R1 counts)
         self.refs = set()        # module.name pairs of from-imports (submodule references for the import graph)
         self._top(self.tree.body)
         for node in ast.walk(self.tree):
@@ -380,7 +381,7 @@ class Module:
             elif isinstance(node, ast.ImportFrom):
                 module = import_from_module(node, self.package)
                 if module:
-                    self.imports.add(module)
+                    self.imports[module] += 1
                     self.refs.update(module + "." + a.name for a in node.names if a.name != STAR_IMPORT)
             elif isinstance(node, ast.Subscript) and isinstance(node.ctx, ast.Store) and isinstance(node.value, ast.Call) \
                     and isinstance(node.value.func, ast.Name) and node.value.func.id == "globals":
@@ -463,7 +464,7 @@ def own_nodes(nodes):
             stack.extend(ast.iter_child_nodes(node))
 
 
-def scope_locals(node):
+def scope_locals(node, package):
     """Names a function, lambda or class body binds ("import" bindings keep their target; "outer" = global)."""
     found = {}
 
@@ -477,7 +478,6 @@ def scope_locals(node):
                 bind(arg.arg, ("other", None))
     if isinstance(node, ast.Lambda):
         return found
-    package = []
     for child in own_nodes(node.body):
         if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             bind(child.name, ("other", None))
@@ -523,10 +523,13 @@ def signature_of(args, drop_first=False):
 
 
 def bind_call(signature, call):
-    """Why the call cannot bind to the signature under Python's rules (None when it binds).
+    """Why the call cannot bind to the signature under Python's rules: (key reason, message reason), None when it binds.
 
     The rules of inspect.Signature.bind, applied here directly so the reason text is the same under every
-    Python version (inspect's own messages differ between 3.10 and 3.13; the text is part of the residue key)."""
+    Python version (inspect's own messages differ between 3.10 and 3.13; the text is part of the residue key).
+    The key reason names only the violation and the names involved, never the importee's parameter list: an
+    unrelated signature change of an importee must not turn a residue key into an introduced one (review r1 F1).
+    The message reason adds the parameter list for the operator."""
     parameters = list(signature.parameters.values())
     kinds = inspect.Parameter
     names = ", ".join(("*" if p.kind == kinds.VAR_POSITIONAL else "**" if p.kind == kinds.VAR_KEYWORD else "") + p.name
@@ -539,19 +542,20 @@ def bind_call(signature, call):
     unpacking = any(isinstance(a, ast.Starred) for a in call.args) or any(k.arg is None for k in call.keywords)
     bound = set() if unpacking else {p.name for p in positional[:len(call.args)]}
     if not unpacking and len(call.args) > len(positional) and not var_positional:
-        return "too many positional arguments (%d given; parameters %s)" % (len(call.args), names)
+        return ("too many positional arguments (%d given)" % len(call.args),
+                "too many positional arguments (%d given; parameters %s)" % (len(call.args), names))
     for keyword in keywords:
         parameter = by_name.get(keyword)
         if parameter is None:
             if var_keyword:
                 continue
-            return "keyword %s is not a parameter (%s)" % (keyword, names)
+            return "keyword %s is not a parameter" % keyword, "keyword %s is not a parameter (%s)" % (keyword, names)
         if parameter.kind == kinds.POSITIONAL_ONLY:
             if var_keyword:
                 continue
-            return "%s is positional-only" % keyword
+            return ("%s is positional-only" % keyword,) * 2
         if keyword in bound:
-            return "%s bound twice" % keyword
+            return ("%s bound twice" % keyword,) * 2
         bound.add(keyword)
     if unpacking:
         # unpacking: only keyword names and positional-only parameters are checkable
@@ -560,7 +564,7 @@ def bind_call(signature, call):
         if parameter.kind in (kinds.VAR_POSITIONAL, kinds.VAR_KEYWORD) or parameter.default is not kinds.empty:
             continue
         if parameter.name not in bound:
-            return "missing required argument %s" % parameter.name
+            return ("missing required argument %s" % parameter.name,) * 2
     return None
 
 
@@ -586,6 +590,7 @@ class Closure:
         self.checked_calls = 0
         self.dynamic_prompt_loads = set()
         self._stars = {}
+        self.uses = {}           # importer file -> files its R4/R6 checks resolved against (re-exports included)
         for module in self.modules.values():
             self._check(module)
 
@@ -599,6 +604,12 @@ class Closure:
     def exists(self, dotted):
         return dotted in self.modules or any(m.startswith(dotted + ".") for m in self.modules)
 
+    def exported(self, source, seen=()):
+        """The names `from source import *` binds: a literal __all__, else the public top-level and star names."""
+        if source.all_names is not None:
+            return set(source.all_names)
+        return {n for n in (*source.bindings, *self.star_names(source, seen)) if not n.startswith("_")}
+
     def star_names(self, module, seen=()):
         if module.name in self._stars:
             return self._stars[module.name]
@@ -607,23 +618,38 @@ class Closure:
             source = self.module_of(dotted)
             if source is None or source.name in seen:
                 continue
-            if source.all_names is not None:
-                names.update(source.all_names)
-            else:
-                names.update(n for n in source.bindings if not n.startswith("_"))
-                names.update(n for n in self.star_names(source, (*seen, module.name)) if not n.startswith("_"))
+            names.update(self.exported(source, (*seen, module.name)))
         self._stars[module.name] = names
         return names
+
+    def star_source(self, module, name):
+        """The vendored module a top-level star import of `module` takes `name` from (None if none does)."""
+        for dotted in module.stars:
+            source = self.module_of(dotted)
+            if source is not None and not source.dynamic and name in self.exported(source):
+                return dotted
+        return None
 
     def defines(self, module, name):
         return (name in module.bindings or name in MODULE_ATTRS or name in self.star_names(module)
                 or (module.dotted + "." + name) in self.modules)
 
-    def is_submodule_ref(self, module, name):
-        return name not in module.bindings and (module.dotted + "." + name) in self.modules
+    def submodule(self, module, name):
+        """The vendored submodule that `name` of package `module` stands for: unbound there, or bound only by
+        importing that same submodule (`from . import b`, `import pkg.b as b`); else None (review r1 F2)."""
+        dotted = module.dotted + "." + name
+        if dotted not in self.modules:
+            return None
+        bindings = module.bindings.get(name, [])
+        if all(b[0] == "import" and (b[1] if b[2] is None else b[1] + "." + b[2]) == dotted for b in bindings):
+            return dotted
+        return None
 
     def callable_of(self, module, name, depth=0):
-        """What `name` of `module` stands for at a call: ("def", signature) or ("unchecked", reason) or None."""
+        """What `name` of `module` stands for at a call: ("def", signature, file) or ("unchecked", reason, file) or
+        None; `file` is the vendored file the resolution ended in (re-exports followed)."""
+        if self.submodule(module, name):
+            return None
         bindings = module.bindings.get(name)
         if not bindings:
             for dotted in module.stars:
@@ -636,7 +662,7 @@ class Closure:
             if len(defs) == len(bindings) and all("overload" in map(decorator_name, d[1].decorator_list) for d in defs[:-1]):
                 bindings = [defs[-1]]
             else:
-                return ("unchecked", "bound more than once at module level")
+                return ("unchecked", "bound more than once at module level", module.name)
         kind, node = bindings[0][0], bindings[0][1]
         if kind == "import":
             target, attr = node, bindings[0][2]
@@ -644,28 +670,29 @@ class Closure:
                 return None
             source = self.module_of(target)
             if source is None or source.dynamic or depth >= 8:
-                return ("unchecked", "re-exported from " + target)
+                return ("unchecked", "re-exported from " + target, module.name)
             return self.callable_of(source, attr, depth + 1)
         if kind == "other":
-            return ("unchecked", "bound by assignment")
+            return ("unchecked", "bound by assignment", module.name)
         if kind == "def":
             decorators = [decorator_name(d) for d in node.decorator_list]
             if "overload" in decorators:
-                return ("unchecked", "only @overload definitions")
+                return ("unchecked", "only @overload definitions", module.name)
             if any(d not in ALLOWED_DECORATORS for d in decorators):
-                return ("unchecked", "decorated def")
-            return ("def", signature_of(node.args))
+                return ("unchecked", "decorated def", module.name)
+            return ("def", signature_of(node.args), module.name)
         if node.decorator_list:
-            return ("unchecked", "decorated class")
+            return ("unchecked", "decorated class", module.name)
         inits = [s for s in node.body if isinstance(s, (ast.FunctionDef, ast.AsyncFunctionDef)) and s.name == "__init__"]
         if not inits:
-            return ("unchecked", "class without an __init__ of its own")
+            return ("unchecked", "class without an __init__ of its own", module.name)
         if inits[-1].decorator_list:
-            return ("unchecked", "decorated __init__")
-        return ("def", signature_of(inits[-1].args, drop_first=True))
+            return ("unchecked", "decorated __init__", module.name)
+        return ("def", signature_of(inits[-1].args, drop_first=True), module.name)
 
     # ----- recording
-    def violate(self, rule, importer, importee, name, detail, example=""):
+    def violate(self, rule, importer, importee, name, detail, example=("", "")):
+        """`example` is (call text, message reason) for an R6 call; the key holds neither."""
         key = (rule, importer, importee, name, detail)
         self.violations[key] = self.violations.get(key, 0) + 1
         self.examples.setdefault(key, example)
@@ -673,10 +700,11 @@ class Closure:
     # ----- the per-file pass
     def _check(self, module):
         importer = module.name
-        for dotted in sorted(module.imports):
+        for dotted, count in sorted(module.imports.items()):
             # R1: every static local import names a vendored module or package (the gap list of dependencies())
             if self.is_local(dotted) and not self.exists(dotted):
-                self.violate("module", importer, dotted, "", "")
+                for _ in range(count):
+                    self.violate("module", importer, dotted, "", "")
         for node in ast.walk(module.tree):
             if isinstance(node, ast.ImportFrom):
                 target = import_from_module(node, module.package)
@@ -705,7 +733,8 @@ class Closure:
             return "other"
         bindings = module.bindings.get(name)
         if not bindings:
-            return None
+            star = self.star_source(module, name)
+            return ("import", star, name) if star else None
         if len(bindings) == 1 and bindings[0][0] == "import":
             return bindings[0]
         return "other"
@@ -727,8 +756,9 @@ class Closure:
         if attr is None:
             return target, attrs
         source = self.module_of(target)
-        if source is not None and self.is_submodule_ref(source, attr):
-            return target + "." + attr, attrs
+        submodule = self.submodule(source, attr) if source is not None else None
+        if submodule:
+            return submodule, attrs
         return None
 
     def check_chain(self, module, base, attrs, call=None):
@@ -743,6 +773,7 @@ class Closure:
         source = self.modules[prefix]
         if length == len(parts) or source.dynamic:
             return
+        self.uses.setdefault(module.name, set()).add(source.name)
         name = parts[length]
         if not self.defines(source, name):
             self.violate("attribute", module.name, source.name, name, "")
@@ -754,30 +785,31 @@ class Closure:
         target = self.callable_of(source, name)
         if target is None:
             return
-        kind, value = target
+        kind, value, origin = target
+        self.uses.setdefault(module.name, set()).update((source.name, origin))
         if kind == "unchecked":
             self.unchecked.add((module.name, source.name, name, value))
             return
         self.checked_calls += 1
         reason = bind_call(value, call)
         if reason:
-            self.violate("call", module.name, source.name, name, reason, render_call(call))
+            self.violate("call", module.name, source.name, name, reason[0], (render_call(call), reason[1]))
 
     def _visit(self, module, node, scopes):
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             for child in (*node.decorator_list, *node.args.defaults, *[d for d in node.args.kw_defaults if d is not None]):
                 self._visit(module, child, scopes)
-            inner = scopes + [("function", scope_locals(node))]
+            inner = scopes + [("function", scope_locals(node, module.package))]
             for child in node.body:
                 self._visit(module, child, inner)
         elif isinstance(node, ast.Lambda):
             for child in (*node.args.defaults, *[d for d in node.args.kw_defaults if d is not None]):
                 self._visit(module, child, scopes)
-            self._visit(module, node.body, scopes + [("function", scope_locals(node))])
+            self._visit(module, node.body, scopes + [("function", scope_locals(node, module.package))])
         elif isinstance(node, ast.ClassDef):
             for child in (*node.decorator_list, *node.bases, *[k.value for k in node.keywords]):
                 self._visit(module, child, scopes)
-            inner = scopes + [("class", scope_locals(node))]
+            inner = scopes + [("class", scope_locals(node, module.package))]
             for child in node.body:
                 self._visit(module, child, inner)
         elif isinstance(node, (ast.ListComp, ast.SetComp, ast.GeneratorExp, ast.DictComp)):
@@ -820,7 +852,7 @@ class Closure:
             binding = self.resolve(module, func.id, scopes)
             if isinstance(binding, tuple) and binding[2] is not None and self.is_local(binding[1]):
                 source = self.module_of(binding[1])
-                if source is not None and not source.dynamic and not self.is_submodule_ref(source, binding[2]):
+                if source is not None and not source.dynamic and not self.submodule(source, binding[2]):
                     self.check_call(module, source, binding[2], call)
         elif isinstance(func, ast.Attribute):
             chain = self.chain(module, func, scopes)
@@ -835,15 +867,15 @@ class Closure:
 
     # ----- reports
     def imports_of(self):
-        """{file: set of vendored files it names statically} (the reverse passes of tests_required)."""
+        """{file: set of vendored files it names statically or its R4/R6 checks resolved against} (tests_required)."""
         graph = {}
         for module in self.modules.values():
             found = set()
-            for dotted in module.imports | module.refs:
+            for dotted in set(module.imports) | module.refs:
                 for candidate in (dotted, dotted.rpartition(".")[0]):
                     if candidate in self.modules:
                         found.add(self.modules[candidate].name)
-            graph[module.name] = found - {module.name}
+            graph[module.name] = (found | self.uses.get(module.name, set())) - {module.name}
         return graph
 
     def record(self):
@@ -862,7 +894,7 @@ def key_text(key, count=None):
     return text if count is None else "%s x%d" % (text, count)
 
 
-def closure_message(key, commits, updated, head, present, example=""):
+def closure_message(key, commits, updated, head, present, example=("", "")):
     rule, importer, importee, name, detail = key
 
     def at(path):
@@ -877,7 +909,8 @@ def closure_message(key, commits, updated, head, present, example=""):
         return "Closure: %s imports %s from %s, which the vendored %s does not define" % (
             at(importer), name, dotted_module(importee) if importee.endswith(".py") else importee, at(importee))
     if rule == "call":
-        return "Closure: %s calls %s(%s) from %s: %s" % (at(importer), name, example, at(importee), detail)
+        call, reason = example
+        return "Closure: %s calls %s(%s) from %s: %s" % (at(importer), name, call, at(importee), reason)
     return "Closure: %s loads prompt %s, not vendored; add --path %s" % (at(importer), name, importee)
 
 
@@ -981,17 +1014,19 @@ def plan_update(source, commit, paths, root, manifest, all_files=False, retire=(
     introduced, refusals = [], []
     for key in sorted(after.violations):
         excess = after.violations[key] - before.violations.get(key, 0)
-        if excess <= 0:
-            continue
         if key[0] == "module":
             present = next((p for p in (key[2].replace(".", "/") + ".py", key[2].replace(".", "/") + "/__init__.py")
                             if p in tree), None)
             if present is None:
                 continue  # absent from the fork too: stays a recorded missing_local_imports gap
+            # present in the fork at the commit: demanded, residue or not (review r1 F6)
+            excess = max(excess, after.violations[key])
         else:
             present = None
+        if excess <= 0:
+            continue
         introduced.append(key_text(key, excess))
-        refusals.append(closure_message(key, commits, changed, head, present, after.examples.get(key, "")))
+        refusals.append(closure_message(key, commits, changed, head, present, after.examples.get(key, ("", ""))))
     if refusals:
         raise ValueError("\n".join(refusals))
     resolved = [key_text(k, before.violations[k] - after.violations.get(k, 0)) for k in sorted(before.violations)
