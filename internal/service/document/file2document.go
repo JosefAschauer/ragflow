@@ -19,6 +19,7 @@ package document
 import (
 	"context"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"strings"
 
@@ -177,7 +178,8 @@ func (s *File2DocumentService) LinkToDatasets(ctx context.Context, req *LinkToDa
 }
 
 // convertFiles mirrors Python _convert_files: keep existing links, remove links
-// outside the requested KBs in replace mode, then add any missing links.
+// outside the requested KBs in replace mode, then add any missing links. A
+// dataset file is copied into each target instead (linkDatasetFile).
 func (s *File2DocumentService) convertFiles(ctx context.Context, fileIDs, kbIDs []string, mode string) error {
 	userID := permission.UserIDFromContext(ctx)
 	replaceExisting := mode != "add"
@@ -187,6 +189,18 @@ func (s *File2DocumentService) convertFiles(ctx context.Context, fileIDs, kbIDs 
 		requestedKBIDs[kbID] = struct{}{}
 	}
 	for _, fileID := range fileIDs {
+		// Decided before the replace loop, which would remove the document a
+		// dataset file belongs to.
+		source, err := s.fileDAO.GetByID(ctx, dao.DB, fileID)
+		if err != nil && !dao.IsNotFoundErr(err) {
+			common.Warn("convertFiles: GetByID failed", zap.String("fileID", fileID), zap.Error(err))
+			continue
+		}
+		if source != nil && source.SourceType == string(entity.FileSourceKnowledgebase) {
+			s.linkDatasetFile(ctx, source, kbIDs, userID)
+			continue
+		}
+
 		mappings, err := s.file2DocumentDAO.GetByFileID(ctx, dao.DB, fileID)
 		if err != nil {
 			common.Warn("convertFiles: GetByFileID failed", zap.String("fileID", fileID), zap.Error(err))
@@ -232,32 +246,11 @@ func (s *File2DocumentService) convertFiles(ctx context.Context, fileIDs, kbIDs 
 				continue
 			}
 
-			// Mirror Python duplicate_name: generate a non-colliding document
-			// name within the dataset so that linking does not silently create
-			// duplicate-name documents in the same KB.
-			docName, err := s.documentSvc.UniqueDocumentName(ctx, kbID, file.Name)
+			doc, err := s.newLinkedDocument(ctx, kb, file, userID)
 			if err != nil {
 				common.Warn("convertFiles: UniqueDocumentName failed",
 					zap.String("kbID", kbID), zap.String("fileID", fileID), zap.Error(err))
 				continue
-			}
-
-			selection, parserConfig := resolveDocumentParser(ctx, kb, docName, utility.FileType(file.Type), cloneParserConfigForDocument(kb.ParserConfig))
-			parserID, pipelineID := parserSelectionColumns(selection)
-			suffix := strings.TrimPrefix(filepath.Ext(docName), ".")
-			doc := &entity.Document{
-				ID:                common.GenerateUUID(),
-				KbID:              kb.ID,
-				UserID:            userID,
-				ParserID:          parserID,
-				PipelineID:        pipelineID,
-				PipelineVersionID: kb.PipelineVersionID,
-				ParserConfig:      parserConfig,
-				CreatedBy:         userID,
-				Type:              file.Type,
-				Name:              &docName,
-				Suffix:            suffix,
-				Size:              file.Size,
 			}
 			if file.Location != nil {
 				doc.Location = file.Location
@@ -283,6 +276,111 @@ func (s *File2DocumentService) convertFiles(ctx context.Context, fileIDs, kbIDs 
 		}
 	}
 	return nil
+}
+
+// newLinkedDocument builds the Document a link writes into kb for file. Like
+// Python duplicate_name it takes a document name not used in the dataset, so
+// that linking does not create duplicate-name documents in the same KB.
+func (s *File2DocumentService) newLinkedDocument(ctx context.Context, kb *entity.Knowledgebase, file *entity.File, userID string) (*entity.Document, error) {
+	docName, err := s.documentSvc.UniqueDocumentName(ctx, kb.ID, file.Name)
+	if err != nil {
+		return nil, err
+	}
+	selection, parserConfig := resolveDocumentParser(ctx, kb, docName, utility.FileType(file.Type), cloneParserConfigForDocument(kb.ParserConfig))
+	parserID, pipelineID := parserSelectionColumns(selection)
+	return &entity.Document{
+		ID:                common.GenerateUUID(),
+		KbID:              kb.ID,
+		UserID:            userID,
+		ParserID:          parserID,
+		PipelineID:        pipelineID,
+		PipelineVersionID: kb.PipelineVersionID,
+		ParserConfig:      parserConfig,
+		CreatedBy:         userID,
+		Type:              file.Type,
+		Name:              &docName,
+		Suffix:            strings.TrimPrefix(filepath.Ext(docName), "."),
+		Size:              file.Size,
+	}, nil
+}
+
+// linkDatasetFile links a dataset file (source_type knowledgebase) into each
+// target dataset as a copy written the way an upload writes: its own object in
+// the target bucket and its own File row in the target's dataset folder. The
+// source File keeps its single mapping, which the dataset and document delete
+// paths rely on. Replace mode does not apply: the source document belongs to
+// its own dataset, which is never a copy target.
+func (s *File2DocumentService) linkDatasetFile(ctx context.Context, file *entity.File, kbIDs []string, userID string) {
+	source, err := s.datasetFileOwner(ctx, file)
+	if err != nil {
+		state := "source-lookup-failed"
+		if errors.Is(err, errNotSingleOwner) {
+			state = "source-not-single-owner"
+		}
+		common.Warn("convertFiles: dataset file not linked", zap.String("state", state),
+			zap.String("fileID", file.ID), zap.Strings("kbIDs", kbIDs), zap.Error(err))
+		return
+	}
+	for _, kbID := range kbIDs {
+		if kbID == source.KbID {
+			continue
+		}
+		kb, err := s.kbDAO.GetByID(ctx, dao.DB, kbID)
+		if err != nil || kb == nil {
+			continue
+		}
+		doc, err := s.newLinkedDocument(ctx, kb, file, userID)
+		if err != nil {
+			common.Warn("convertFiles: UniqueDocumentName failed",
+				zap.String("kbID", kbID), zap.String("fileID", file.ID), zap.Error(err))
+			continue
+		}
+		if state, err := s.documentSvc.copyDocumentToDataset(ctx, source, doc, kb, userID); err != nil {
+			common.Warn("convertFiles: dataset file not linked", zap.String("state", state),
+				zap.String("fileID", file.ID), zap.String("sourceDocID", source.ID), zap.String("kbID", kbID), zap.Error(err))
+		}
+	}
+}
+
+// errNotSingleOwner marks a dataset file whose rows name no single owning
+// document with an object of its own; a lookup error is not one.
+var errNotSingleOwner = errors.New("dataset file has no single owning document")
+
+// datasetFileOwner returns the document a dataset file was created for: its
+// only mapping, to a document created no later than the file (every writer
+// inserts the document before its File row). Any other shape, or a source key
+// that another document of the source dataset names, has no object of its own
+// to copy and is refused.
+func (s *File2DocumentService) datasetFileOwner(ctx context.Context, file *entity.File) (*entity.Document, error) {
+	mappings, err := s.file2DocumentDAO.GetByFileID(ctx, dao.DB, file.ID)
+	if err != nil {
+		return nil, err
+	}
+	if len(mappings) != 1 || mappings[0].DocumentID == nil {
+		return nil, fmt.Errorf("%w: file has %d document mappings, want one", errNotSingleOwner, len(mappings))
+	}
+	owner, err := s.documentDAO.GetByID(ctx, dao.DB, *mappings[0].DocumentID)
+	if dao.IsNotFoundErr(err) {
+		return nil, fmt.Errorf("%w: mapped document %s is missing", errNotSingleOwner, *mappings[0].DocumentID)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if owner.CreateTime == nil || file.CreateTime == nil || *owner.CreateTime > *file.CreateTime {
+		return nil, fmt.Errorf("%w: document %s was not created before the file", errNotSingleOwner, owner.ID)
+	}
+	location := ""
+	if owner.Location != nil {
+		location = *owner.Location
+	}
+	named, err := s.documentDAO.LocationNamedInKB(ctx, dao.DB, owner.KbID, location, owner.ID)
+	if err != nil {
+		return nil, err
+	}
+	if named {
+		return nil, fmt.Errorf("%w: another document of dataset %s names key %q", errNotSingleOwner, owner.KbID, location)
+	}
+	return owner, nil
 }
 
 // getAllInnermostFileIDs recursively collects all non-folder file IDs under a folder.
