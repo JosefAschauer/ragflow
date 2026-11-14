@@ -2828,11 +2828,22 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   (`ragflow_test:/ragflow/api/apps/restful_apis`) does not yet contain either file; `ragflow_p1` source does since
   `e384d1594` (2026-09-14), so the next production deploy can hit it. Fix direction: move the shared helper out of the
   route module (or sort the load order so `chunk_api` comes first). Open.
+  - Production status (ragflow_p1 session, 2026-11-14, read-only check): confirmed.
+    - The imports are at `evaluation_api.py:25` and `coverage_api.py:28`, and the unsorted globs at
+      `api/apps/__init__.py:348-351`.
+    - `ragflow_test:/ragflow/api/apps/restful_apis` holds `chunk_api.py` but neither of the two files, so the running
+      server (`python3 api/ragflow_server.py`) is not affected.
+    - Every deploy that ships them is exposed, so the fix lands in ragflow_p1 before or with that deploy.
+    - Not yet explained: why the 2026-11-12 deploy of `20f1a44f6` left them out of `/ragflow`, although the fork has
+      had them since `e384d1594`. To check before the next deploy.
 - **RC-143 (fork test needs a live MySQL; same run; fork test code; pre-existing; not fixed):**
   `test/unit_test/api/db/services/test_dialog_service_chat_tail_round3.py` `_text_turn` does not patch
   `vision_pipeline._detect_symbol_domains` (unlike `test_dialog_service_final_answer.py:85`), so the unit test calls
   `KnowledgebaseService.get_by_id` against a real MySQL with the fork schema (10 of 12 fail without one; 12/12 pass
   under the lab runner's throwaway database). Fix direction: patch the call like its sibling. Open.
+  - Production status (ragflow_p1 session, 2026-11-14): test-only, with no production effect. In ragflow_p1 the
+    file runs in `ragflow_test`, which reaches the live MySQL, so the test passes there against production data. That
+    is a test-isolation defect; fix it with the sibling's patch.
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
