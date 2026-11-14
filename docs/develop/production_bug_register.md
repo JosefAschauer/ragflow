@@ -2876,6 +2876,31 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Rate across all arms, the production prompt included (fork RFC §13.4 table): no block 6/21 runs, R2 block 4/9,
     T block 4/21.
   - Production status: open. Whether the faithfulness check catches these was not measured.
+- **RC-146 ("link to datasets" creates unparseable documents for files uploaded into a dataset; reported by the
+  ragflow_p1 session, 2026-11-14; fork code from upstream; pre-existing; not fixed):** `POST
+  /api/v1/files/link-to-datasets` (`api/apps/restful_apis/file2document_api.py` `_convert_files`) inserts a new
+  Document in the target dataset with the source file's `location` and writes no blob.
+  - Storage resolution: `File2DocumentService.get_storage_address` (`api/db/services/file2document_service.py:83-96`)
+    returns `(file.parent_id, file.location)` only for LOCAL-source files; every other source falls through to
+    `(doc.kb_id, doc.location)`. A file uploaded through a dataset is not LOCAL, so the linked document resolves to
+    the TARGET dataset's bucket, where no blob exists.
+  - Symptom: parsing fails at once. Task planning (`task_service.py:740-742`) gets no blob and 0 pages; the document
+    goes to FAIL with "Nothing to parse: the document has no readable pages or rows in the configured range." No task
+    rows are created.
+  - Observed 2026-11-14 in production on 12 acupuncture books linked from TCM (`415b04a6…`) to TCM Test (`476a19c4…`),
+    operator-directed. Read-only diagnosis (`ragflow_test:/tmp/eu_smoke/acu_diag.py`): linked doc `7194a4b2` → bucket
+    `476a19c4`, blob None, 0 ranges; its source doc `08afb5a5` → bucket `415b04a6`, 318 pages, 27 ranges.
+  - Related: the endpoint's default mode is "replace", which unlinks the file from every other dataset; a caller that
+    omits `?mode=add` moves the book instead of adding it.
+  - Production workaround (operator-approved data operation, no code change): each blob copied into TCM Test's bucket
+    under the same location (`/tmp/eu_smoke/acu_copy.py`, byte-verified), then the 12 documents re-parsed. Duplicates
+    about 300 MB of storage.
+  - Production status: open; the code fix (storage resolution for linked documents) is not designed. To check: whether
+    upstream has the same fallthrough.
+  - Lab: same fallthrough. `FileService.GetStorageAddress` (`internal/service/file/file_content.go:50-74`) is a port of
+    the Python function (LOCAL → `parent_id`, otherwise the document's `kb_id`). Route `POST /files/link-to-datasets`
+    (`internal/router/router.go:471`, `handler/file.go:583`). Not fixed; whether the lab's link path writes the same
+    document shape was not traced.
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
