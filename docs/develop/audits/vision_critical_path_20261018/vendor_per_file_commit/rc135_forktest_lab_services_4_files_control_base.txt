@@ -1,8 +1,8 @@
-Grants for forktest_20261114115549_3395124@%
-GRANT USAGE ON *.* TO `forktest_20261114115549_3395124`@`%`
-GRANT ALL PRIVILEGES ON `forktest_20261114115549_3395124`.* TO `forktest_20261114115549_3395124`@`%`
-lab services: network ragflow-go-lab_qdrant-go-private, database forktest_20261114115549_3395124
-lab services: fork schema created in forktest_20261114115549_3395124
+Grants for forktest_20261114121505_3566122@%
+GRANT USAGE ON *.* TO `forktest_20261114121505_3566122`@`%`
+GRANT ALL PRIVILEGES ON `forktest\\_20261114121505\\_3566122`.* TO `forktest_20261114121505_3566122`@`%`
+lab services: database forktest_20261114121505_3566122, qdrant forktest_20261114121505_3566122_qdrant on forktest_20261114121505_3566122, lab network ragflow-go-lab_qdrant-go-private (MySQL)
+lab services: fork schema created in forktest_20261114121505_3566122
 test/unit_test/api/db/services/test_dialog_service_chat_tail_round3.py::test_c5_streaming_turn_creates_one_stream_request
 test/unit_test/api/db/services/test_dialog_service_chat_tail_round3.py::test_c5_suppressed_stream_creates_no_stream_request
 test/unit_test/api/db/services/test_dialog_service_chat_tail_round3.py::test_c6_suppressed_stream_ends_as_delta_then_final
@@ -104,6 +104,6 @@ E   NameError: name 'manager' is not defined
 =========================== short test summary info ============================
 ERROR test/unit_test/api/test_sse_producer_liveness.py - NameError: name 'man...
 !!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!
-84 tests collected, 1 error in 14.96s
+84 tests collected, 1 error in 14.65s
 collection failed
-lab services: dropped database and user forktest_20261114115549_3395124 (cleanup exit 0)
+lab services: removed what the run created (database 1, user 1, network 1, qdrant 1)

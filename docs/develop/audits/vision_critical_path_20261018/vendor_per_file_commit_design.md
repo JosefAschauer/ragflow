@@ -468,14 +468,17 @@ recorded in the update's audit entry (the RC's design/acceptance doc and the led
    is tracked. The record must state **`collected N > 0` and `N passed, 0 failed, 0 errors`** per
    file, with pytest's output retained under the audit directory; a collection error or `0 collected`
    is a failed step, not a run.
-   Files that need services run with `forktest.sh --lab-services` (2026-11-14; the default stays
-   `--network none`). It attaches the run container to the internal lab network
-   `ragflow-go-lab_qdrant-go-private` only, creates a throwaway MySQL database and user
-   `forktest_<runid>` (grant: that database only) in `ragflow-go-stack-mysql-go-1`, creates the fork
-   schema there with `init_database_tables`, sets `DOC_ENGINE=qdrant` against `qdrant-go` (the lab's doc
-   engine; its start-up health check lists collections, read-only), names MinIO with denied credentials
-   (the client is constructed, never connected), leaves Redis unconfigured with a per-run
-   `RAGFLOW_SECRET_KEY`, and drops the database and user in an EXIT trap. The lab has no Elasticsearch;
+   Files that need services run with `forktest.sh --lab-services` (2026-11-14, review r1 folded; the
+   default stays `--network none`). The run creates a MySQL database and user `forktest_<runid>` in
+   `ragflow-go-stack-mysql-go-1` (grant on that database only, `_` escaped in the grant), creates the
+   fork schema there with `init_database_tables`, and starts a throwaway Qdrant (`forktest_<runid>_qdrant`,
+   the image `qdrant-go` uses, tmpfs storage, no published port) on a per-run internal network;
+   `DOC_ENGINE=qdrant` names it explicitly, so no test reaches the live `qdrant-go`. The test container
+   (`--init`, so INT/TERM reach pytest) joins the per-run network and `ragflow-go-lab_qdrant-go-private`
+   (for MySQL only; kvrocks, MinIO, NATS, `qdrant-go` and the app containers remain reachable by name
+   there, and nothing in the config points at them). MinIO is an unresolvable host with denied
+   credentials, Redis is unconfigured with a per-run `RAGFLOW_SECRET_KEY`. An EXIT trap removes only
+   what the run created; a failed removal after a green run exits 3. The lab has no Elasticsearch;
    no RC-135 file needs one (the `KeyError: 'hosts'` failures were the `DOC_ENGINE` default, not an ES
    requirement). RC-135 records `vendor_per_file_commit/rc135_forktest_lab_services_*.txt`:
    `test_dialog_service_chat_tail_round3.py` 12/12 passed (10 failed without services);
