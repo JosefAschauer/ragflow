@@ -306,6 +306,24 @@ The record states `collected N > 0` and `N passed, 0 failed, 0 errors` per file,
 with the output retained under the update's audit directory. A collection error or
 `0 collected` is a failed step, not a run.
 
+The default run has no network. Tests that need MySQL, or that import `api.apps`
+(which runs `settings.init_settings()` and so builds a doc-store connection), run
+with `forktest.sh --lab-services vision_sidecar <files...>`. The run gets a
+throwaway MySQL database and user `forktest_<runid>` in the lab MySQL (the grant
+covers that database only, `_` escaped) with the fork schema, and a throwaway
+Qdrant (`forktest_<runid>_qdrant`, the image `qdrant-go` uses, tmpfs storage, no
+published port) on a per-run internal network; `DOC_ENGINE=qdrant` points at it,
+never at the live `qdrant-go`. The test container joins that network and the
+internal lab network `ragflow-go-lab_qdrant-go-private`, which it needs for MySQL
+only. kvrocks, MinIO, NATS, `qdrant-go` and the lab app containers stay reachable
+there by name, but nothing in the config points at them (MinIO is named as an
+unresolvable host with denied credentials, Redis is unconfigured). An EXIT trap
+removes only what the run created (database, user, Qdrant container, network);
+a failed removal after a green run exits 3 and names what is left. After a run,
+`SHOW DATABASES LIKE 'forktest%'` is empty and no `forktest_` container or network
+remains. The lab has no Elasticsearch, and the mode never touches the `ragflow_go`
+database. The script header lists everything it touches.
+
 Any change of `manifest.json` changes `manifest_sha256`: recreate api, ingestor and
 admin after it lands in the mounted checkout (no ingestion task RUNNING first),
 otherwise every canonical result is refused. There is no `copy` action: the vendor
