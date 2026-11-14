@@ -227,10 +227,15 @@ check is `python3 -B harness/q1e3_mutation_check.py`.
 
 ## Source and reproducibility
 
-`manifest.json` is the explicit file allowlist and SHA-256/size inventory. It
-records authoritative source HEAD and whether each selected working file differs
-from HEAD; hashes are of selected code/public resources, never credentials.
-The copy is conservative: complete tracked Python packages under `rag`, `deepdoc`,
+`manifest.json` (format 2) is the explicit file allowlist and SHA-256/size
+inventory, with the fork commit **per file**: every entry carries `commit` (40-hex),
+the fork commit whose committed blob these bytes are (`lab_change.fork_sha256` for a
+lab change). `source_head` is the **base**: the commit of the last whole-tree update;
+every entry's `commit` is the base or a descendant of it. The canonical provenance
+pair names the base in `fork_commit`; the exact mixture of commits is identified only
+by `manifest_sha256`. Hashes are of selected code/public resources, never credentials.
+Design: `docs/develop/audits/vision_critical_path_20261018/vendor_per_file_commit_design.md`.
+The vendored selection is conservative: complete tracked Python packages under `rag`, `deepdoc`,
 `api`, `common`, `agent`, `memory` and `admin`, their selected unit tests, all
 tracked prompt Markdown, static symbol dictionaries and three script dependencies
 of copied tests. This preserves fusion, model/settings resolution, reranking,
@@ -243,8 +248,8 @@ The tool never imports the fork. It considers only tracked files, rejects all
 links (even links within the subtree), excludes other configs/environment/data,
 and reviews dependency URLs and the public model catalog for sensitive fields.
 It reports static local imports missing from the source, external import roots,
-and dynamic import sites. AST inventory cannot prove dynamic resolution,
-symbol exports, native dependencies, runtime resources or behavioral parity.
+and dynamic import sites. The static checks (below) cannot prove dynamic resolution,
+native dependencies, runtime resources or behavioral parity.
 The copied tests have not all been run; fixture data outside the allowlist is
 not copied. Review those prerequisites before running any copied suite.
 
@@ -258,25 +263,57 @@ rtk proxy python3 -B -m unittest discover -s spikes/visioncontract/capture -p te
 rtk proxy pyright --project vision_sidecar/pyrightconfig.json
 ```
 
-To reconstruct this exact copy in a **fresh checkout with no vendor directory**,
-first audit a read-only source snapshot. Supply a fresh audit output filename;
-audit and copy refuse overwriting their outputs:
-
-```sh
-rtk proxy python3 -B vision_sidecar/vendor_tool.py audit --source /path/to/reviewed-source --manifest /tmp/reviewed-vision-manifest.json
-```
-
-Compare that candidate manifest with the checked-in manifest and review its
-file allowlist/dependency gaps. Then reconstruct using the checked-in manifest:
-
-```sh
-rtk proxy python3 -B vision_sidecar/vendor_tool.py copy --source /path/to/reviewed-source
-```
-
-Copy refuses changed source HEAD, selected-file hashes, dirty flags or dependency
-inventory. Verify refuses missing/extra files, byte drift, links or changed static
+`verify` is offline (every sidecar process start runs it, without git): file set,
+bytes and digests, the dependency inventory, and the shape of format 2. It refuses
+a format-1 manifest, missing/extra files, byte drift, links or a changed static
 dependency inventory. `verified=true` means source integrity only;
 `static_dependency_complete=false` explicitly records the current source gaps.
+
+The host commands against a read-only fork checkout (they read only committed
+blobs, `git show`, never the working tree):
+
+```sh
+# every entry is the blob of its own commit (fork_sha256 for a lab change), every commit descends from the base
+rtk proxy python3 -B vision_sidecar/vendor_tool.py provenance --source /path/to/fork
+# status of the fork at a commit against the manifest: ahead, same, new, removed, lab_changed (unported | fork moved)
+rtk proxy python3 -B vision_sidecar/vendor_tool.py audit --source /path/to/fork [--commit C]
+# move only the named files to C (new allowlisted files allowed); the base stays
+rtk proxy python3 -B vision_sidecar/vendor_tool.py update --source /path/to/fork --commit C --path p [--path q ...] [--retire-lab-change p]
+# whole tree to C: the only way source_head moves
+rtk proxy python3 -B vision_sidecar/vendor_tool.py update --source /path/to/fork --commit C --all
+```
+
+`update` refuses a commit that does not descend from the base, a file that would
+move backward or sideways, and a lab change the fork moved at `C` unless
+`--retire-lab-change` names it (a lab change the fork left alone keeps its lab bytes
+and moves its `commit`; naming it for retirement is refused). Before writing it
+checks the **static-import closure** of the tree at mixed commits (modules, imported
+names in both directions, attribute chains, literal `load_prompt` names and call
+shapes by Python's binding rules) and refuses every violation the update
+introduces; the violations the vendored tree already has are the residue, pinned as
+`CLOSURE_RESIDUE` in `test_vendor.py` and reported, not refused. Every refusal
+leaves vendor and manifest byte-identical.
+
+An update is complete only with its recorded test run: every file of the output's
+`tests_required`, named files with pytest, on a writable scratch copy of the vendor
+in the lab image (`python3 -B -m unittest` collects nothing in the fork's tests):
+
+```sh
+LAB_RUNTIME=/home/jo/rf/ragflow_go/.runtime/vision vision_sidecar/harness/forktest.sh vision_sidecar <tests_required...>
+```
+
+The record states `collected N > 0` and the pass/fail counts per file, with the
+output retained under the update's audit directory. A file that cannot run without
+a lab service (MySQL, a doc store, the Jina runtime) is classified with a control run
+at the previous commits, never dropped silently.
+
+Any change of `manifest.json` changes `manifest_sha256`: recreate api, ingestor and
+admin after it lands in the mounted checkout (no ingestion task RUNNING first),
+otherwise every canonical result is refused. There is no `copy` action: the vendor
+tree is tracked in this repository, so reconstruction is a checkout plus
+`provenance --source`, and the unmodified-fork oracle tree is
+`harness/q1e_prodbug.materialise_oracle`. `audit` with `--manifest` naming a
+nonexistent file bootstraps a fresh format-2 manifest of `C` (never overwriting).
 
 ## Import boundary
 

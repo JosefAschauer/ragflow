@@ -2765,6 +2765,16 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     - RC-132, RC-133: open. The prompt scope rules failed their A/B (no effect on Q1 or Q2, one runaway answer on the
       control) and were reverted (fork RFC §7). The next approach is the operator's decision.
     - Lab: the lab session re-vendors `20f1a44f6` (operator, 2026-11-12).
+    - Lab, RC-135 (2026-11-14, branch `lab/inv234-revendor`, not merged, not deployed): the stopgap `bbecac5b5`
+      (the two fork blobs of `20f1a44f6` recorded as lab changes) is superseded. Manifest format 2 records the fork
+      commit per file; `rag/utils/symbol_lexicon.py` and `test/unit_test/rag/utils/test_symbol_lexicon.py` are plain
+      entries at `20f1a44f6` over base `22bb643` (`1ec4ce2d1`, `provenance --source` passes). Recorded test run
+      (`vendor_per_file_commit/rc135_forktest_*.txt`): 58 `tests_required` files; 57 collect (1,242 tests),
+      `test_symbol_lexicon.py` 68 passed; 19 failures in 3 files and 1 collection error need MySQL, a doc store or the
+      unvendored Jina runtime script, identical in the control run with the pair at `22bb643`.
+    - Lab, RC-134/RC-136: not taken. The static-import closure names the inv-231 evidence-unit slice as their
+      prerequisite (`vendor_per_file_commit_design.md` §4.2 worked example); per-file update or the next whole-tree
+      re-vendor is the operator's decision.
 - **RC-137..RC-139 (fork unit S design reviews, sol r1/r2, 2026-11-12; fork code; pre-existing; not fixed):**
   - **RC-137 (answer-shape drift):** the invariant 158 classifier (`classify_answer_shape`, temperature 0) labelled the
     same question "What can I do against Insomnia with accupuncture?" `enumerate` live (11-12 07:49) and `focused` in
@@ -2784,6 +2794,16 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   at `22bb643`, `20f1a44f6` or HEAD `461a80e72` (its siblings `ensure_mineru_from_env`, `ensure_paddleocr_from_env` and
   others exist). Choosing the Mistral OCR layout path therefore raises `ImportError` at parse time. Fix direction: add
   the function beside its siblings, or remove the branch. Open.
+  Lab: the same two sites are vendored at `22bb643`; the vendor tool's closure check keeps them as recorded residue
+  (`CLOSURE_RESIDUE` in `vision_sidecar/test_vendor.py`), so a re-vendor of the fix shows up as a resolved key.
+- **RC-141 (RAPTOR constructor keywords in skill generation; lab vendor closure check, 2026-11-14; fork code from
+  upstream; pre-existing; not fixed):** `rag/svr/task_executor_refactor/dataset_skill_generator.py:547-556` builds its
+  `Raptor` (`RecursiveAbstractiveProcessing4TreeOrganizedRetrieval`) with `clustering_threshold=0.1,
+  clustering_ratio=0.5`; the constructor (`rag/advanced_rag/knowlege_compile/raptor.py:169-183` at HEAD `221fc94ea`)
+  has neither parameter. A skill-generation task (reached from `task_handler.py`) therefore raises `TypeError` when
+  it builds its first `Raptor`. Same at `22bb643`. Which commit dropped the parameters was not traced (upstream
+  `502921159` added the keywords against a constructor that still had them). Fix direction: map the two settings to
+  the current constructor (`threshold`, clustering method) or drop them. Open.
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create

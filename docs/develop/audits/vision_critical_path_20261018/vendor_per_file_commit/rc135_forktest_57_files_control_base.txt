@@ -1,0 +1,1149 @@
+collected 8 test/unit_test/api/apps/restful_apis/test_coverage_symbol_maps.py
+collected 5 test/unit_test/api/apps/restful_apis/test_dataset_search_rerank_fallback_marker_inv197.py
+collected 2 test/unit_test/api/apps/restful_apis/test_searchbots_rerank_fallback_marker_inv197.py
+collected 18 test/unit_test/api/db/services/test_answer_shape_gate.py
+collected 5 test/unit_test/api/db/services/test_continuation_pull_in.py
+collected 10 test/unit_test/api/db/services/test_dedupe_repetitive_sentences.py
+collected 12 test/unit_test/api/db/services/test_dialog_service_chat_tail_round3.py
+collected 94 test/unit_test/api/db/services/test_dialog_service_final_answer.py
+collected 169 test/unit_test/api/db/services/test_dialog_service_prompt_sanitization.py
+collected 18 test/unit_test/api/db/services/test_grounded_crop_inv207.py
+collected 19 test/unit_test/api/db/services/test_grounding_table_glue.py
+collected 14 test/unit_test/api/db/services/test_group_grounder_specs.py
+collected 11 test/unit_test/api/db/services/test_group_members_hydrate.py
+collected 5 test/unit_test/api/db/services/test_markup_scoring.py
+collected 88 test/unit_test/api/db/services/test_mixed_evidence_grounding.py
+collected 12 test/unit_test/api/db/services/test_normalize_markdown_structure.py
+collected 10 test/unit_test/api/db/services/test_region_budget_allocation.py
+collected 29 test/unit_test/api/db/services/test_section_evidence.py
+collected 13 test/unit_test/api/db/services/test_section_span_evidence.py
+collected 20 test/unit_test/api/db/services/test_vision_frame_reader_inv208.py
+collected 12 test/unit_test/api/db/services/test_vision_page_image_docs_inv205.py
+collected 20 test/unit_test/rag/advanced_rag/harness/tools/test_compiled_expansion_inv230.py
+collected 3 test/unit_test/rag/graphrag/test_community_report_refresh.py
+collected 16 test/unit_test/rag/graphrag/test_extraction_performance_slice.py
+collected 56 test/unit_test/rag/graphrag/test_extractor_reliability.py
+collected 4 test/unit_test/rag/graphrag/test_extractor_temperature_zero.py
+collected 2 test/unit_test/rag/graphrag/test_graphrag_extractors.py
+collected 6 test/unit_test/rag/graphrag/test_lock_lease.py
+collected 3 test/unit_test/rag/graphrag/test_merge_graph_nodes.py
+collected 3 test/unit_test/rag/graphrag/test_symbol_map_canonicalization.py
+collected 44 test/unit_test/rag/nlp/test_cross_modal_rerank.py
+collected 4 test/unit_test/rag/nlp/test_grounded_image_id_inv207.py
+collected 7 test/unit_test/rag/nlp/test_group_candidate_key.py
+collected 16 test/unit_test/rag/nlp/test_group_collapse.py
+collected 9 test/unit_test/rag/nlp/test_ingest_prodbug_rag.py
+collected 7 test/unit_test/rag/nlp/test_page_grounding_inv206.py
+collected 22 test/unit_test/rag/nlp/test_query_prodbug_fixes.py
+collected 8 test/unit_test/rag/nlp/test_rerank_fallback_record_inv197.py
+collected 13 test/unit_test/rag/nlp/test_rerank_image_refusal.py
+collected 20 test/unit_test/rag/nlp/test_search_qdrant_stage2.py
+collected 6 test/unit_test/rag/nlp/test_search_rerank.py
+collected 6 test/unit_test/rag/nlp/test_search_symbol_aliases.py
+collected 5 test/unit_test/rag/nlp/test_vision_frame_search_inv208.py
+collected 2 test/unit_test/rag/nlp/test_vision_group_collapse.py
+collected 15 test/unit_test/rag/nlp/test_vision_rerank_gate.py
+collected 8 test/unit_test/rag/nlp/test_visual_neighbor_expansion.py
+collected 92 test/unit_test/rag/svr/task_executor_refactor/test_prodbug_text_vectors_writers.py
+collected 3 test/unit_test/rag/test_doc_exists_cache.py
+collected 6 test/unit_test/rag/test_rank_feature_scores.py
+collected 123 test/unit_test/rag/test_search_pagination.py
+collected 28 test/unit_test/rag/test_structure_rows_excluded_inv229.py
+collected 3 test/unit_test/rag/test_visual_graph_harvest.py
+collected 17 test/unit_test/rag/utils/test_navigation_kind.py
+collected 13 test/unit_test/rag/utils/test_symbol_appositive_forms.py
+collected 5 test/unit_test/rag/utils/test_symbol_case_insensitivity.py
+collected 5 test/unit_test/rag/utils/test_symbol_classifier_hints.py
+collected 56 test/unit_test/rag/utils/test_symbol_lexicon.py
+============================= test session starts ==============================
+platform linux -- Python 3.13.11, pytest-9.0.2, pluggy-1.6.0
+rootdir: /tmp/v
+configfile: pyproject.toml
+plugins: Faker-40.27.0, anyio-4.12.1, hypothesis-6.150.1, xdist-3.8.0, asyncio-1.4.0, langsmith-0.12.1
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collected 1230 items
+
+test/unit_test/api/apps/restful_apis/test_coverage_symbol_maps.py ...... [  0%]
+..                                                                       [  0%]
+test/unit_test/api/apps/restful_apis/test_dataset_search_rerank_fallback_marker_inv197.py . [  0%]
+....                                                                     [  1%]
+test/unit_test/api/apps/restful_apis/test_searchbots_rerank_fallback_marker_inv197.py . [  1%]
+.                                                                        [  1%]
+test/unit_test/api/db/services/test_answer_shape_gate.py ............... [  2%]
+...                                                                      [  2%]
+test/unit_test/api/db/services/test_continuation_pull_in.py .....        [  3%]
+test/unit_test/api/db/services/test_dedupe_repetitive_sentences.py ..... [  3%]
+.....                                                                    [  3%]
+test/unit_test/api/db/services/test_dialog_service_chat_tail_round3.py F [  3%]
+FFFFFFF..FF                                                              [  4%]
+test/unit_test/api/db/services/test_dialog_service_final_answer.py ..... [  5%]
+........................................................................ [ 11%]
+.................                                                        [ 12%]
+test/unit_test/api/db/services/test_dialog_service_prompt_sanitization.py . [ 12%]
+........................................................................ [ 18%]
+........................................................................ [ 24%]
+........................                                                 [ 26%]
+test/unit_test/api/db/services/test_grounded_crop_inv207.py ............ [ 27%]
+......                                                                   [ 27%]
+test/unit_test/api/db/services/test_grounding_table_glue.py ............ [ 28%]
+.......                                                                  [ 29%]
+test/unit_test/api/db/services/test_group_grounder_specs.py ............ [ 30%]
+..                                                                       [ 30%]
+test/unit_test/api/db/services/test_group_members_hydrate.py ........... [ 31%]
+                                                                         [ 31%]
+test/unit_test/api/db/services/test_markup_scoring.py .....              [ 31%]
+test/unit_test/api/db/services/test_mixed_evidence_grounding.py ........ [ 32%]
+........................................................................ [ 38%]
+........                                                                 [ 38%]
+test/unit_test/api/db/services/test_normalize_markdown_structure.py .... [ 39%]
+........                                                                 [ 39%]
+test/unit_test/api/db/services/test_region_budget_allocation.py ........ [ 40%]
+..                                                                       [ 40%]
+test/unit_test/api/db/services/test_section_evidence.py ................ [ 41%]
+.............                                                            [ 43%]
+test/unit_test/api/db/services/test_section_span_evidence.py ........... [ 43%]
+..                                                                       [ 44%]
+test/unit_test/api/db/services/test_vision_frame_reader_inv208.py ...... [ 44%]
+..............                                                           [ 45%]
+test/unit_test/api/db/services/test_vision_page_image_docs_inv205.py ... [ 45%]
+.........                                                                [ 46%]
+test/unit_test/rag/advanced_rag/harness/tools/test_compiled_expansion_inv230.py . [ 46%]
+...................                                                      [ 48%]
+test/unit_test/rag/graphrag/test_community_report_refresh.py ...         [ 48%]
+test/unit_test/rag/graphrag/test_extraction_performance_slice.py ....... [ 49%]
+.........                                                                [ 49%]
+test/unit_test/rag/graphrag/test_extractor_reliability.py .............. [ 50%]
+..........................................                               [ 54%]
+test/unit_test/rag/graphrag/test_extractor_temperature_zero.py ....      [ 54%]
+test/unit_test/rag/graphrag/test_graphrag_extractors.py ..               [ 54%]
+test/unit_test/rag/graphrag/test_lock_lease.py ......                    [ 55%]
+test/unit_test/rag/graphrag/test_merge_graph_nodes.py ...                [ 55%]
+test/unit_test/rag/graphrag/test_symbol_map_canonicalization.py ...      [ 55%]
+test/unit_test/rag/nlp/test_cross_modal_rerank.py ...................... [ 57%]
+.........F............                                                   [ 59%]
+test/unit_test/rag/nlp/test_grounded_image_id_inv207.py ....             [ 59%]
+test/unit_test/rag/nlp/test_group_candidate_key.py .......               [ 60%]
+test/unit_test/rag/nlp/test_group_collapse.py ................           [ 61%]
+test/unit_test/rag/nlp/test_ingest_prodbug_rag.py .........              [ 62%]
+test/unit_test/rag/nlp/test_page_grounding_inv206.py .......             [ 62%]
+test/unit_test/rag/nlp/test_query_prodbug_fixes.py ..................... [ 64%]
+.                                                                        [ 64%]
+test/unit_test/rag/nlp/test_rerank_fallback_record_inv197.py ........    [ 65%]
+test/unit_test/rag/nlp/test_rerank_image_refusal.py .............        [ 66%]
+test/unit_test/rag/nlp/test_search_qdrant_stage2.py .................... [ 68%]
+                                                                         [ 68%]
+test/unit_test/rag/nlp/test_search_rerank.py ......                      [ 68%]
+test/unit_test/rag/nlp/test_search_symbol_aliases.py ......              [ 69%]
+test/unit_test/rag/nlp/test_vision_frame_search_inv208.py .....          [ 69%]
+test/unit_test/rag/nlp/test_vision_group_collapse.py ..                  [ 69%]
+test/unit_test/rag/nlp/test_vision_rerank_gate.py ...............        [ 70%]
+test/unit_test/rag/nlp/test_visual_neighbor_expansion.py ........        [ 71%]
+test/unit_test/rag/svr/task_executor_refactor/test_prodbug_text_vectors_writers.py . [ 71%]
+........................................................................ [ 77%]
+...................                                                      [ 78%]
+test/unit_test/rag/test_doc_exists_cache.py ...                          [ 79%]
+test/unit_test/rag/test_rank_feature_scores.py ......                    [ 79%]
+test/unit_test/rag/test_search_pagination.py ........................... [ 81%]
+........................................................................ [ 87%]
+........................                                                 [ 89%]
+test/unit_test/rag/test_structure_rows_excluded_inv229.py ............FF [ 90%]
+FFFFF.......F.                                                           [ 91%]
+test/unit_test/rag/test_visual_graph_harvest.py ...                      [ 92%]
+test/unit_test/rag/utils/test_navigation_kind.py .................       [ 93%]
+test/unit_test/rag/utils/test_symbol_appositive_forms.py .............   [ 94%]
+test/unit_test/rag/utils/test_symbol_case_insensitivity.py .....         [ 95%]
+test/unit_test/rag/utils/test_symbol_classifier_hints.py .....           [ 95%]
+test/unit_test/rag/utils/test_symbol_lexicon.py ........................ [ 97%]
+................................                                         [100%]
+
+=================================== FAILURES ===================================
+______________ test_c5_streaming_turn_creates_one_stream_request _______________
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:661: in connect
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:864: in create_connection
+    raise exceptions[0]
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:849: in create_connection
+    sock.connect(sa)
+E   ConnectionRefusedError: [Errno 111] Connection refused
+
+During handling of the above exception, another exception occurred:
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    ???
+E   pymysql.err.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+
+During handling of the above exception, another exception occurred:
+test/unit_test/api/db/services/test_dialog_service_chat_tail_round3.py:112: in test_c5_streaming_turn_creates_one_stream_request
+    ???
+test/unit_test/api/db/services/test_dialog_service_chat_tail_round3.py:71: in _text_turn
+    ???
+test/unit_test/api/db/services/test_dialog_service_final_answer.py:208: in _collect
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/base_events.py:725: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+test/unit_test/api/db/services/test_dialog_service_final_answer.py:206: in _run
+    ???
+api/db/services/dialog_service.py:1450: in async_chat
+    ???
+api/db/services/vision_pipeline.py:149: in _detect_symbol_domains
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3158: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3153: in __enter__
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:128: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3262: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3088: in __exit__
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:196: in reraise
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    ???
+E   peewee.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+_____________ test_c5_suppressed_stream_creates_no_stream_request ______________
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:661: in connect
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:864: in create_connection
+    raise exceptions[0]
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:849: in create_connection
+    sock.connect(sa)
+E   ConnectionRefusedError: [Errno 111] Connection refused
+
+During handling of the above exception, another exception occurred:
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    ???
+E   pymysql.err.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+
+During handling of the above exception, another exception occurred:
+test/unit_test/api/db/services/test_dialog_service_chat_tail_round3.py:120: in test_c5_suppressed_stream_creates_no_stream_request
+    ???
+test/unit_test/api/db/services/test_dialog_service_chat_tail_round3.py:87: in _grounded_events
+    ???
+test/unit_test/api/db/services/test_dialog_service_final_answer.py:1601: in _rc25_drive
+    ???
+test/unit_test/api/db/services/test_dialog_service_final_answer.py:1439: in _drive_grounding
+    ???
+test/unit_test/api/db/services/test_dialog_service_chat_tail_round3.py:81: in capture
+    ???
+test/unit_test/api/db/services/test_dialog_service_final_answer.py:208: in _collect
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/base_events.py:725: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+test/unit_test/api/db/services/test_dialog_service_final_answer.py:206: in _run
+    ???
+api/db/services/dialog_service.py:1450: in async_chat
+    ???
+api/db/services/vision_pipeline.py:149: in _detect_symbol_domains
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3158: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3153: in __enter__
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:128: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3262: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3088: in __exit__
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:196: in reraise
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    ???
+E   peewee.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+______________ test_c6_suppressed_stream_ends_as_delta_then_final ______________
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:661: in connect
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:864: in create_connection
+    raise exceptions[0]
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:849: in create_connection
+    sock.connect(sa)
+E   ConnectionRefusedError: [Errno 111] Connection refused
+
+During handling of the above exception, another exception occurred:
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    ???
+E   pymysql.err.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+
+During handling of the above exception, another exception occurred:
+test/unit_test/api/db/services/test_dialog_service_chat_tail_round3.py:131: in test_c6_suppressed_stream_ends_as_delta_then_final
+    ???
+test/unit_test/api/db/services/test_dialog_service_chat_tail_round3.py:87: in _grounded_events
+    ???
+test/unit_test/api/db/services/test_dialog_service_final_answer.py:1601: in _rc25_drive
+    ???
+test/unit_test/api/db/services/test_dialog_service_final_answer.py:1439: in _drive_grounding
+    ???
+test/unit_test/api/db/services/test_dialog_service_chat_tail_round3.py:81: in capture
+    ???
+test/unit_test/api/db/services/test_dialog_service_final_answer.py:208: in _collect
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/base_events.py:725: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+test/unit_test/api/db/services/test_dialog_service_final_answer.py:206: in _run
+    ???
+api/db/services/dialog_service.py:1450: in async_chat
+    ???
+api/db/services/vision_pipeline.py:149: in _detect_symbol_domains
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3158: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3153: in __enter__
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:128: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3262: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3088: in __exit__
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:196: in reraise
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    ???
+E   peewee.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+_______ test_c6_suppressed_stream_sends_reasoning_between_think_markers ________
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:661: in connect
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:864: in create_connection
+    raise exceptions[0]
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:849: in create_connection
+    sock.connect(sa)
+E   ConnectionRefusedError: [Errno 111] Connection refused
+
+During handling of the above exception, another exception occurred:
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    ???
+E   pymysql.err.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+
+During handling of the above exception, another exception occurred:
+test/unit_test/api/db/services/test_dialog_service_chat_tail_round3.py:152: in test_c6_suppressed_stream_sends_reasoning_between_think_markers
+    ???
+test/unit_test/api/db/services/test_dialog_service_final_answer.py:1601: in _rc25_drive
+    ???
+test/unit_test/api/db/services/test_dialog_service_final_answer.py:1439: in _drive_grounding
+    ???
+test/unit_test/api/db/services/test_dialog_service_chat_tail_round3.py:150: in <lambda>
+    ???
+test/unit_test/api/db/services/test_dialog_service_final_answer.py:208: in _collect
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/base_events.py:725: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+test/unit_test/api/db/services/test_dialog_service_final_answer.py:206: in _run
+    ???
+api/db/services/dialog_service.py:1450: in async_chat
+    ???
+api/db/services/vision_pipeline.py:149: in _detect_symbol_domains
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3158: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3153: in __enter__
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:128: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3262: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3088: in __exit__
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:196: in reraise
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    ???
+E   peewee.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+___________________ test_c6_non_stream_turn_keeps_one_event ____________________
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:661: in connect
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:864: in create_connection
+    raise exceptions[0]
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:849: in create_connection
+    sock.connect(sa)
+E   ConnectionRefusedError: [Errno 111] Connection refused
+
+During handling of the above exception, another exception occurred:
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    ???
+E   pymysql.err.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+
+During handling of the above exception, another exception occurred:
+test/unit_test/api/db/services/test_dialog_service_chat_tail_round3.py:166: in test_c6_non_stream_turn_keeps_one_event
+    ???
+test/unit_test/api/db/services/test_dialog_service_chat_tail_round3.py:71: in _text_turn
+    ???
+test/unit_test/api/db/services/test_dialog_service_final_answer.py:208: in _collect
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/base_events.py:725: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+test/unit_test/api/db/services/test_dialog_service_final_answer.py:206: in _run
+    ???
+api/db/services/dialog_service.py:1450: in async_chat
+    ???
+api/db/services/vision_pipeline.py:149: in _detect_symbol_domains
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3158: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3153: in __enter__
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:128: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3262: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3088: in __exit__
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:196: in reraise
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    ???
+E   peewee.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+___________________ test_c6_unsuppressed_stream_is_unchanged ___________________
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:661: in connect
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:864: in create_connection
+    raise exceptions[0]
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:849: in create_connection
+    sock.connect(sa)
+E   ConnectionRefusedError: [Errno 111] Connection refused
+
+During handling of the above exception, another exception occurred:
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    ???
+E   pymysql.err.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+
+During handling of the above exception, another exception occurred:
+test/unit_test/api/db/services/test_dialog_service_chat_tail_round3.py:172: in test_c6_unsuppressed_stream_is_unchanged
+    ???
+test/unit_test/api/db/services/test_dialog_service_chat_tail_round3.py:71: in _text_turn
+    ???
+test/unit_test/api/db/services/test_dialog_service_final_answer.py:208: in _collect
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/base_events.py:725: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+test/unit_test/api/db/services/test_dialog_service_final_answer.py:206: in _run
+    ???
+api/db/services/dialog_service.py:1450: in async_chat
+    ???
+api/db/services/vision_pipeline.py:149: in _detect_symbol_domains
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3158: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3153: in __enter__
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:128: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3262: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3088: in __exit__
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:196: in reraise
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    ???
+E   peewee.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+______________ test_r1_grounded_direct_answer_streams_its_content ______________
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:661: in connect
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:864: in create_connection
+    raise exceptions[0]
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:849: in create_connection
+    sock.connect(sa)
+E   ConnectionRefusedError: [Errno 111] Connection refused
+
+During handling of the above exception, another exception occurred:
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    ???
+E   pymysql.err.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+
+During handling of the above exception, another exception occurred:
+test/unit_test/api/db/services/test_dialog_service_chat_tail_round3.py:181: in test_r1_grounded_direct_answer_streams_its_content
+    ???
+test/unit_test/api/db/services/test_dialog_service_chat_tail_round3.py:87: in _grounded_events
+    ???
+test/unit_test/api/db/services/test_dialog_service_final_answer.py:1601: in _rc25_drive
+    ???
+test/unit_test/api/db/services/test_dialog_service_final_answer.py:1439: in _drive_grounding
+    ???
+test/unit_test/api/db/services/test_dialog_service_chat_tail_round3.py:81: in capture
+    ???
+test/unit_test/api/db/services/test_dialog_service_final_answer.py:208: in _collect
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/base_events.py:725: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+test/unit_test/api/db/services/test_dialog_service_final_answer.py:206: in _run
+    ???
+api/db/services/dialog_service.py:1450: in async_chat
+    ???
+api/db/services/vision_pipeline.py:149: in _detect_symbol_domains
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3158: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3153: in __enter__
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:128: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3262: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3088: in __exit__
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:196: in reraise
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    ???
+E   peewee.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+_________ test_r1_grounded_direct_answer_non_stream_is_one_final_event _________
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:661: in connect
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:864: in create_connection
+    raise exceptions[0]
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:849: in create_connection
+    sock.connect(sa)
+E   ConnectionRefusedError: [Errno 111] Connection refused
+
+During handling of the above exception, another exception occurred:
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    ???
+E   pymysql.err.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+
+During handling of the above exception, another exception occurred:
+test/unit_test/api/db/services/test_dialog_service_chat_tail_round3.py:196: in test_r1_grounded_direct_answer_non_stream_is_one_final_event
+    ???
+test/unit_test/api/db/services/test_dialog_service_final_answer.py:1601: in _rc25_drive
+    ???
+test/unit_test/api/db/services/test_dialog_service_final_answer.py:1439: in _drive_grounding
+    ???
+test/unit_test/api/db/services/test_dialog_service_chat_tail_round3.py:192: in <lambda>
+    ???
+test/unit_test/api/db/services/test_dialog_service_final_answer.py:208: in _collect
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/base_events.py:725: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+test/unit_test/api/db/services/test_dialog_service_final_answer.py:206: in _run
+    ???
+api/db/services/dialog_service.py:1450: in async_chat
+    ???
+api/db/services/vision_pipeline.py:149: in _detect_symbol_domains
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3158: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3153: in __enter__
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:128: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3262: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3088: in __exit__
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:196: in reraise
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    ???
+E   peewee.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+______ test_c8_source_routed_artifact_counts_as_image_eligible_with_crops ______
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:661: in connect
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:864: in create_connection
+    raise exceptions[0]
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:849: in create_connection
+    sock.connect(sa)
+E   ConnectionRefusedError: [Errno 111] Connection refused
+
+During handling of the above exception, another exception occurred:
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    ???
+E   pymysql.err.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+
+During handling of the above exception, another exception occurred:
+test/unit_test/api/db/services/test_dialog_service_chat_tail_round3.py:276: in test_c8_source_routed_artifact_counts_as_image_eligible_with_crops
+    ???
+test/unit_test/api/db/services/test_dialog_service_final_answer.py:1601: in _rc25_drive
+    ???
+test/unit_test/api/db/services/test_dialog_service_final_answer.py:1439: in _drive_grounding
+    ???
+test/unit_test/api/db/services/test_dialog_service_final_answer.py:208: in _collect
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/base_events.py:725: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+test/unit_test/api/db/services/test_dialog_service_final_answer.py:206: in _run
+    ???
+api/db/services/dialog_service.py:1450: in async_chat
+    ???
+api/db/services/vision_pipeline.py:149: in _detect_symbol_domains
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3158: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3153: in __enter__
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:128: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3262: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3088: in __exit__
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:196: in reraise
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    ???
+E   peewee.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+________ test_c8_without_crops_a_source_routed_artifact_stays_text_only ________
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:661: in connect
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:864: in create_connection
+    raise exceptions[0]
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/socket.py:849: in create_connection
+    sock.connect(sa)
+E   ConnectionRefusedError: [Errno 111] Connection refused
+
+During handling of the above exception, another exception occurred:
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    ???
+E   pymysql.err.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+
+During handling of the above exception, another exception occurred:
+test/unit_test/api/db/services/test_dialog_service_chat_tail_round3.py:284: in test_c8_without_crops_a_source_routed_artifact_stays_text_only
+    ???
+test/unit_test/api/db/services/test_dialog_service_final_answer.py:1601: in _rc25_drive
+    ???
+test/unit_test/api/db/services/test_dialog_service_final_answer.py:1439: in _drive_grounding
+    ???
+test/unit_test/api/db/services/test_dialog_service_final_answer.py:208: in _collect
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/base_events.py:725: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+test/unit_test/api/db/services/test_dialog_service_final_answer.py:206: in _run
+    ???
+api/db/services/dialog_service.py:1450: in async_chat
+    ???
+api/db/services/vision_pipeline.py:149: in _detect_symbol_domains
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3158: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3153: in __enter__
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:128: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3262: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3088: in __exit__
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:196: in reraise
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:3263: in connect
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:83: in inner
+    ???
+/lab-python/lib/python3.13/site-packages/playhouse/pool.py:177: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/peewee.py:4229: in _connect
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:365: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/pymysql/connections.py:723: in connect
+    ???
+E   peewee.OperationalError: (2003, "Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)")
+____ test_local_jina_runtime_score_endpoint_preserves_submitted_doc_indexes ____
+test/unit_test/rag/nlp/test_cross_modal_rerank.py:1104: in test_local_jina_runtime_score_endpoint_preserves_submitted_doc_indexes
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/pathlib/_local.py:546: in read_text
+    return PathBase.read_text(self, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/pathlib/_abc.py:632: in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors, newline=newline) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/pathlib/_local.py:537: in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   FileNotFoundError: [Errno 2] No such file or directory: '/tmp/v/docker/jina_runtime/server.py'
+___ test_default_graphrag_wipe_excludes_compile_rows_and_visual_rows[qdrant] ___
+common/doc_store/es_conn_pool.py:38: in __init__
+    ???
+common/doc_store/es_conn_pool.py:73: in _connect
+    ???
+E   KeyError: 'hosts'
+
+During handling of the above exception, another exception occurred:
+test/unit_test/rag/test_structure_rows_excluded_inv229.py:309: in test_default_graphrag_wipe_excludes_compile_rows_and_visual_rows
+    ???
+test/unit_test/rag/test_structure_rows_excluded_inv229.py:299: in _wipe_condition
+    ???
+api/apps/__init__.py:41: in <module>
+    ???
+common/settings.py:433: in init_settings
+    ???
+common/decorator.py:29: in _singleton
+    ???
+common/doc_store/es_conn_base.py:39: in __init__
+    ???
+common/doc_store/es_conn_pool.py:101: in <module>
+    ???
+common/decorator.py:29: in _singleton
+    ???
+common/doc_store/es_conn_pool.py:43: in __init__
+    ???
+E   KeyError: 'hosts'
+_ test_default_graphrag_wipe_excludes_compile_rows_and_visual_rows[elasticsearch] _
+common/doc_store/es_conn_pool.py:38: in __init__
+    ???
+common/doc_store/es_conn_pool.py:73: in _connect
+    ???
+E   KeyError: 'hosts'
+
+During handling of the above exception, another exception occurred:
+test/unit_test/rag/test_structure_rows_excluded_inv229.py:309: in test_default_graphrag_wipe_excludes_compile_rows_and_visual_rows
+    ???
+test/unit_test/rag/test_structure_rows_excluded_inv229.py:299: in _wipe_condition
+    ???
+api/apps/__init__.py:41: in <module>
+    ???
+common/settings.py:433: in init_settings
+    ???
+common/decorator.py:29: in _singleton
+    ???
+common/doc_store/es_conn_base.py:39: in __init__
+    ???
+common/doc_store/es_conn_pool.py:101: in <module>
+    ???
+common/decorator.py:29: in _singleton
+    ???
+common/doc_store/es_conn_pool.py:43: in __init__
+    ???
+E   KeyError: 'hosts'
+_ test_default_graphrag_wipe_excludes_compile_rows_and_visual_rows[opensearch] _
+common/doc_store/es_conn_pool.py:38: in __init__
+    ???
+common/doc_store/es_conn_pool.py:73: in _connect
+    ???
+E   KeyError: 'hosts'
+
+During handling of the above exception, another exception occurred:
+test/unit_test/rag/test_structure_rows_excluded_inv229.py:309: in test_default_graphrag_wipe_excludes_compile_rows_and_visual_rows
+    ???
+test/unit_test/rag/test_structure_rows_excluded_inv229.py:299: in _wipe_condition
+    ???
+api/apps/__init__.py:41: in <module>
+    ???
+common/settings.py:433: in init_settings
+    ???
+common/decorator.py:29: in _singleton
+    ???
+common/doc_store/es_conn_base.py:39: in __init__
+    ???
+common/doc_store/es_conn_pool.py:101: in <module>
+    ???
+common/decorator.py:29: in _singleton
+    ???
+common/doc_store/es_conn_pool.py:43: in __init__
+    ???
+E   KeyError: 'hosts'
+______ test_default_graphrag_wipe_on_infinity_excludes_compile_rows_alone ______
+common/doc_store/es_conn_pool.py:38: in __init__
+    ???
+common/doc_store/es_conn_pool.py:73: in _connect
+    ???
+E   KeyError: 'hosts'
+
+During handling of the above exception, another exception occurred:
+test/unit_test/rag/test_structure_rows_excluded_inv229.py:314: in test_default_graphrag_wipe_on_infinity_excludes_compile_rows_alone
+    ???
+test/unit_test/rag/test_structure_rows_excluded_inv229.py:299: in _wipe_condition
+    ???
+api/apps/__init__.py:41: in <module>
+    ???
+common/settings.py:433: in init_settings
+    ???
+common/decorator.py:29: in _singleton
+    ???
+common/doc_store/es_conn_base.py:39: in __init__
+    ???
+common/doc_store/es_conn_pool.py:101: in <module>
+    ???
+common/decorator.py:29: in _singleton
+    ???
+common/doc_store/es_conn_pool.py:43: in __init__
+    ???
+E   KeyError: 'hosts'
+______________ test_explicit_kind_wipe_gets_no_compile_exclusion _______________
+common/doc_store/es_conn_pool.py:38: in __init__
+    ???
+common/doc_store/es_conn_pool.py:73: in _connect
+    ???
+E   KeyError: 'hosts'
+
+During handling of the above exception, another exception occurred:
+test/unit_test/rag/test_structure_rows_excluded_inv229.py:321: in test_explicit_kind_wipe_gets_no_compile_exclusion
+    ???
+test/unit_test/rag/test_structure_rows_excluded_inv229.py:299: in _wipe_condition
+    ???
+api/apps/__init__.py:41: in <module>
+    ???
+common/settings.py:433: in init_settings
+    ???
+common/decorator.py:29: in _singleton
+    ???
+common/doc_store/es_conn_base.py:39: in __init__
+    ???
+common/doc_store/es_conn_pool.py:101: in <module>
+    ???
+common/decorator.py:29: in _singleton
+    ???
+common/doc_store/es_conn_pool.py:43: in __init__
+    ???
+E   KeyError: 'hosts'
+_ test_default_graphrag_wipe_deletes_only_graphrag_rows_of_both_structure_scopes _
+common/doc_store/es_conn_pool.py:38: in __init__
+    ???
+common/doc_store/es_conn_pool.py:73: in _connect
+    ???
+E   KeyError: 'hosts'
+
+During handling of the above exception, another exception occurred:
+test/unit_test/rag/test_structure_rows_excluded_inv229.py:327: in test_default_graphrag_wipe_deletes_only_graphrag_rows_of_both_structure_scopes
+    ???
+test/unit_test/rag/test_structure_rows_excluded_inv229.py:299: in _wipe_condition
+    ???
+api/apps/__init__.py:41: in <module>
+    ???
+common/settings.py:433: in init_settings
+    ???
+common/decorator.py:29: in _singleton
+    ???
+common/doc_store/es_conn_base.py:39: in __init__
+    ???
+common/doc_store/es_conn_pool.py:101: in <module>
+    ???
+common/decorator.py:29: in _singleton
+    ???
+common/doc_store/es_conn_pool.py:43: in __init__
+    ???
+E   KeyError: 'hosts'
+______ test_merge_all_structure_wipe_still_deletes_w4_shaped_dataset_rows ______
+common/doc_store/es_conn_pool.py:38: in __init__
+    ???
+common/doc_store/es_conn_pool.py:73: in _connect
+    ???
+E   KeyError: 'hosts'
+
+During handling of the above exception, another exception occurred:
+test/unit_test/rag/test_structure_rows_excluded_inv229.py:335: in test_merge_all_structure_wipe_still_deletes_w4_shaped_dataset_rows
+    ???
+test/unit_test/rag/test_structure_rows_excluded_inv229.py:299: in _wipe_condition
+    ???
+api/apps/__init__.py:41: in <module>
+    ???
+common/settings.py:433: in init_settings
+    ???
+common/decorator.py:29: in _singleton
+    ???
+common/doc_store/es_conn_base.py:39: in __init__
+    ???
+common/doc_store/es_conn_pool.py:101: in <module>
+    ???
+common/decorator.py:29: in _singleton
+    ???
+common/doc_store/es_conn_pool.py:43: in __init__
+    ???
+E   KeyError: 'hosts'
+__________ test_oceanbase_graphrag_wipe_warns_and_claims_no_exclusion __________
+common/doc_store/es_conn_pool.py:38: in __init__
+    ???
+common/doc_store/es_conn_pool.py:73: in _connect
+    ???
+E   KeyError: 'hosts'
+
+During handling of the above exception, another exception occurred:
+test/unit_test/rag/test_structure_rows_excluded_inv229.py:385: in test_oceanbase_graphrag_wipe_warns_and_claims_no_exclusion
+    ???
+test/unit_test/rag/test_structure_rows_excluded_inv229.py:299: in _wipe_condition
+    ???
+api/apps/__init__.py:41: in <module>
+    ???
+common/settings.py:433: in init_settings
+    ???
+common/decorator.py:29: in _singleton
+    ???
+common/doc_store/es_conn_base.py:39: in __init__
+    ???
+common/doc_store/es_conn_pool.py:101: in <module>
+    ???
+common/decorator.py:29: in _singleton
+    ???
+common/doc_store/es_conn_pool.py:43: in __init__
+    ???
+E   KeyError: 'hosts'
+=========================== short test summary info ============================
+FAILED test/unit_test/api/db/services/test_dialog_service_chat_tail_round3.py::test_c5_streaming_turn_creates_one_stream_request
+FAILED test/unit_test/api/db/services/test_dialog_service_chat_tail_round3.py::test_c5_suppressed_stream_creates_no_stream_request
+FAILED test/unit_test/api/db/services/test_dialog_service_chat_tail_round3.py::test_c6_suppressed_stream_ends_as_delta_then_final
+FAILED test/unit_test/api/db/services/test_dialog_service_chat_tail_round3.py::test_c6_suppressed_stream_sends_reasoning_between_think_markers
+FAILED test/unit_test/api/db/services/test_dialog_service_chat_tail_round3.py::test_c6_non_stream_turn_keeps_one_event
+FAILED test/unit_test/api/db/services/test_dialog_service_chat_tail_round3.py::test_c6_unsuppressed_stream_is_unchanged
+FAILED test/unit_test/api/db/services/test_dialog_service_chat_tail_round3.py::test_r1_grounded_direct_answer_streams_its_content
+FAILED test/unit_test/api/db/services/test_dialog_service_chat_tail_round3.py::test_r1_grounded_direct_answer_non_stream_is_one_final_event
+FAILED test/unit_test/api/db/services/test_dialog_service_chat_tail_round3.py::test_c8_source_routed_artifact_counts_as_image_eligible_with_crops
+FAILED test/unit_test/api/db/services/test_dialog_service_chat_tail_round3.py::test_c8_without_crops_a_source_routed_artifact_stays_text_only
+FAILED test/unit_test/rag/nlp/test_cross_modal_rerank.py::test_local_jina_runtime_score_endpoint_preserves_submitted_doc_indexes
+FAILED test/unit_test/rag/test_structure_rows_excluded_inv229.py::test_default_graphrag_wipe_excludes_compile_rows_and_visual_rows[qdrant]
+FAILED test/unit_test/rag/test_structure_rows_excluded_inv229.py::test_default_graphrag_wipe_excludes_compile_rows_and_visual_rows[elasticsearch]
+FAILED test/unit_test/rag/test_structure_rows_excluded_inv229.py::test_default_graphrag_wipe_excludes_compile_rows_and_visual_rows[opensearch]
+FAILED test/unit_test/rag/test_structure_rows_excluded_inv229.py::test_default_graphrag_wipe_on_infinity_excludes_compile_rows_alone
+FAILED test/unit_test/rag/test_structure_rows_excluded_inv229.py::test_explicit_kind_wipe_gets_no_compile_exclusion
+FAILED test/unit_test/rag/test_structure_rows_excluded_inv229.py::test_default_graphrag_wipe_deletes_only_graphrag_rows_of_both_structure_scopes
+FAILED test/unit_test/rag/test_structure_rows_excluded_inv229.py::test_merge_all_structure_wipe_still_deletes_w4_shaped_dataset_rows
+FAILED test/unit_test/rag/test_structure_rows_excluded_inv229.py::test_oceanbase_graphrag_wipe_warns_and_claims_no_exclusion
+======================= 19 failed, 1211 passed in 17.55s =======================

@@ -2,6 +2,9 @@
 
 Date 2026-11-12. Designer: Claude (Fable 5.1). Status: DESIGN, not implemented; no code, container or
 config was changed. Operator ruling 2026-11-12: "proceed with the cleaner design".
+Implemented 2026-11-14 on `lab/inv234-revendor` (`1ec4ce2d1`, `d026cf940`, `05f7c25de` and the docs commit; Q1-Q4
+resolved as recommended: migrate on this branch, delete `copy`, RC-134/136 not in this unit, no file removal);
+record in `go_migration_execution.md`.
 v1.1 folds sol review r1 (`review_vendor_per_file_commit_r1.md`, SHIP WITH FIXES): F1 closure refuses only
 what an update introduces, the residue is recorded (§4.1); F2 R6 call-shape check and the required
 recorded lab-image test run (§4, §4.2); F3 landing order (§6); F4 `__all__` is not a binding; F5 dotted
@@ -78,6 +81,11 @@ over `vision_sidecar/` as a directory; `/home/jo/rf/ragflow_p1` is read-only (`g
   commit `03567df45`); `rag/graphrag/general/smoke.py` (3) and `rag/graphrag/light/smoke.py` (1)
   importing `update_graph`/`with_resolution`/`with_community`; `test/.../test_wiki_incremental.py` (2)
   `CONCEPT_MIN_CLAIMS`/`CONCEPT_MIN_SOURCES`. The exact list is fixed by U4's first run and pinned (§7 pin 21a).
+  U4's first run (commit `d026cf940`, `test_vendor.CLOSURE_RESIDUE`, 11 keys, each count 1): the 8 name sites above
+  without the two `agent.component` imports (`agent/component/__init__.py` is a dynamic exporter, so names from it
+  are never violations); the 2 known module gaps (`deepdoc.vision.dla_cli`, `rag.svr.jina_server`); and one R6
+  finding, `dataset_skill_generator.py` passing `clustering_threshold`/`clustering_ratio` to the RAPTOR constructor,
+  which has neither (register **RC-141**).
 - Signature drift under an unchanged name (review r1 F2, verified): `dialog_service.py@22bb643:2004-2010`
   calls `_prompt_image_ids(..., max_images=...)` while `vision_pipeline.py@20f1a44f6:5775` has no
   `max_images`; `dialog_service.py@22bb643:3561-3563` calls `_selected_prompt_image_ids(...,
