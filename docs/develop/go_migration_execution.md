@@ -18,6 +18,14 @@
   PASS (link into a dataset holding its own `x.txt` → copy at `x(1).txt` with the source bytes; source File keeps one
   mapping; copy survives the source dataset's delete; deleting the copy keeps the target's own object; no rows left).
   The P5 U2 attempt-2 queue will run on this binary (admission code unchanged).
+- RC-146/147 U4 (repair, `--repair-linked-files`, dry run by default; `--apply` refuses while tasks are active) and U5
+  (labdata linked import) merged `607a8dc18` after code review r1 (sol, SHIP WITH FIXES; F1-F4, F6, F7 folded; F5
+  settled by the production check, register RC-146). Main agent re-ran the 8-package suite: rc=0, 25 ok. Binary
+  `303b0175` built (help lists the mode); not installed, the running binary stays `7317bb77`. Dry run against the lab
+  database (one-off `docker compose run` of the api service with the new binary, read-only): 116 pairs, all `sound`,
+  nothing to repair, so no `--apply` is needed (`audits/rc146_147_linked_files_20261114/repair_dryrun_20261114.jsonl.gz`).
+  Open (Low): the app logger also writes to stdout, so the JSON report interleaves with log lines; filter on lines
+  starting with `{` until the mode writes its report to its own stream.
 - P5 U2 admission queue: r1 99569ec4 GREEN (11/11 gates, nonreclaim 11.775 GiB; `73528b6f9`); r2 c804462f RED by
   the GPU watchdog (non-lab GPU holders at 22.7 GB at admission; `9b73940ab`). Restart of c804462f + a6b6a296 as
   attempt 2 waits for the GPU (`start_when_gpu_low.sh`, ≤ 16,500 MiB for 10 min; `3011c47f2`).
