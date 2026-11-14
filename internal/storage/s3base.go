@@ -320,10 +320,19 @@ func (b *s3Base) BucketExistsWithError(ctx context.Context, bucket string) (bool
 	return true, nil
 }
 
-// Copy copies an object from source to destination.
+// Copy copies an object from source to destination, creating the destination
+// bucket on first write as Put does.
 func (b *s3Base) Copy(ctx context.Context, srcBucket, srcPath, destBucket, destPath string) bool {
 	srcBucket, srcPath = b.resolve(srcBucket, srcPath)
 	destBucket, destPath = b.resolve(destBucket, destPath)
+
+	if !b.BucketExists(ctx, destBucket) {
+		if err := b.makeBucket(ctx, destBucket); err != nil {
+			common.Error("Failed to create bucket", err, zap.String("bucket", destBucket), zap.Error(err))
+			return false
+		}
+		common.Info("Created bucket", zap.String("bucket", destBucket))
+	}
 
 	copySource := httpbinding.EscapePath(fmt.Sprintf("%s/%s", srcBucket, srcPath), false)
 

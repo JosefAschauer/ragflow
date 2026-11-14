@@ -630,6 +630,17 @@ func (s *DocumentService) cleanupFileReferences(ctx context.Context, docID, kbID
 		if file.Location != nil && *file.Location != "" {
 			storageImpl := storage.GetStorageFactory().GetStorage()
 			if storageImpl != nil {
+				// The object stays while another document of the dataset names
+				// its key, and when that cannot be read.
+				named, nameErr := s.documentDAO.LocationNamedInKB(ctx, dao.DB, kbID, *file.Location, docID)
+				if nameErr != nil {
+					common.Warn(fmt.Sprintf("cleanupFileReferences: kept blob %s/%s, key lookup failed: %v", kbID, *file.Location, nameErr))
+					continue
+				}
+				if named {
+					common.Warn(fmt.Sprintf("cleanupFileReferences: kept blob %s/%s, another document names it", kbID, *file.Location))
+					continue
+				}
 				// Dataset uploads use the KB ID; ParentID is the file-manager folder.
 				rmErr := removeObjectBestEffort(ctx, storageImpl, kbID, *file.Location)
 				if rmErr != nil {

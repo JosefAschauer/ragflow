@@ -126,6 +126,69 @@ func (s *DocumentService) UploadLocalDocuments(ctx context.Context, kb *entity.K
 	return results, errMsgs
 }
 
+// copyDocumentToDataset writes doc, a new document of kb, as a copy of source
+// the way an upload writes: the source object is copied server-side to a key
+// free in kb (no object there and no document of kb naming it), then the
+// Document row and its own File row under kb's dataset folder. A source
+// without an object (a virtual document) is copied as rows only. The copy
+// carries the source's content hash and keeps the default source_type, so no
+// connector of kb treats it as its own. On failure it returns the failure
+// state and removes what it wrote, except when the Document row cannot be
+// rolled back: then the object stays with the document that names it.
+func (s *DocumentService) copyDocumentToDataset(ctx context.Context, source, doc *entity.Document, kb *entity.Knowledgebase, userID string) (string, error) {
+	storageImpl := storage.GetStorageFactory().GetStorage()
+	if storageImpl == nil {
+		return "copy-failed", fmt.Errorf("storage not initialized")
+	}
+	kbFolder, err := s.ensureKBFolder(ctx, kb, userID)
+	if err != nil {
+		return "file-row-failed", err
+	}
+
+	location := ""
+	if source.Location != nil && *source.Location != "" {
+		for attempt := 0; ; attempt++ {
+			location = storageObjectPath("", *doc.Name, attempt)
+			if storageImpl.ObjExist(ctx, kb.ID, location) {
+				continue
+			}
+			named, err := s.documentDAO.LocationNamedInKB(ctx, dao.DB, kb.ID, location)
+			if err != nil {
+				return "copy-failed", err
+			}
+			if !named {
+				break
+			}
+		}
+		if !storageImpl.Copy(ctx, source.KbID, *source.Location, kb.ID, location) {
+			return "copy-failed", fmt.Errorf("copy %s/%s to %s/%s failed", source.KbID, *source.Location, kb.ID, location)
+		}
+	}
+	removeCopy := func() {
+		if location == "" {
+			return
+		}
+		if rmErr := removeObjectBestEffort(ctx, storageImpl, kb.ID, location); rmErr != nil {
+			common.Warn(fmt.Sprintf("copyDocumentToDataset: failed to remove blob %s/%s: %v", kb.ID, location, rmErr))
+		}
+	}
+
+	doc.Location = &location
+	doc.ContentHash = source.ContentHash
+	if _, err = s.InsertDocument(ctx, doc, nil); err != nil {
+		removeCopy()
+		return "insert-failed", err
+	}
+	if err = s.addFileFromKB(ctx, doc, kbFolder.ID, kb.TenantID); err != nil {
+		if cleanupErr := s.deleteDocRecordWithCounters(ctx, doc, kb.ID); cleanupErr != nil {
+			return "rollback-failed", fmt.Errorf("%w; rollback cleanup failed: %w", err, cleanupErr)
+		}
+		removeCopy()
+		return "file-row-failed", err
+	}
+	return "", nil
+}
+
 // storageObjectPath builds the persisted object key for an upload. Display
 // names are limited by Unicode code points, while filesystem-backed storage
 // limits each path segment by bytes.

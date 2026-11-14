@@ -604,6 +604,11 @@ func (d *DatasetService) deleteDataset(ctx context.Context, kb *entity.Knowledge
 			if err := tx.Where("document_id IN ?", docIDs).Delete(&entity.File2Document{}).Error; err != nil {
 				return fmt.Errorf("delete dataset error for %s", kb.ID)
 			}
+			// A File still mapped to a document of another dataset stays.
+			fileIDs, err := dao.NewFile2DocumentDAO().UnmappedFileIDs(ctx, tx, fileIDs)
+			if err != nil {
+				return fmt.Errorf("delete dataset error for %s", kb.ID)
+			}
 			if len(fileIDs) > 0 {
 				if err := tx.Unscoped().Where("id IN ? AND source_type = ?", fileIDs, string(entity.FileSourceKnowledgebase)).Delete(&entity.File{}).Error; err != nil {
 					return fmt.Errorf("delete dataset error for %s", kb.ID)

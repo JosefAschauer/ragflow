@@ -330,6 +330,11 @@ func (dao *ConnectorDAO) RebuildConnector(ctx context.Context, db *gorm.DB, conn
 			if err := tx.WithContext(ctx).Where("document_id IN ?", docIDs).Delete(&entity.File2Document{}).Error; err != nil {
 				return err
 			}
+			// A File still mapped to a document of another dataset stays.
+			fileIDs, err := NewFile2DocumentDAO().UnmappedFileIDs(ctx, tx, fileIDs)
+			if err != nil {
+				return err
+			}
 			if len(fileIDs) > 0 {
 				if err := tx.WithContext(ctx).Unscoped().
 					Where("id IN ? AND source_type = ?", fileIDs, string(entity.FileSourceKnowledgebase)).
