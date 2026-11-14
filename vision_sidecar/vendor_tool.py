@@ -623,8 +623,9 @@ class Closure:
         return names
 
     def star_source(self, module, name):
-        """The vendored module a top-level star import of `module` takes `name` from (None if none does)."""
-        for dotted in module.stars:
+        """The vendored module a top-level star import of `module` takes `name` from (None if none does); the last
+        star import that exports it wins, as in Python (code review r2 R2-1)."""
+        for dotted in reversed(module.stars):
             source = self.module_of(dotted)
             if source is not None and not source.dynamic and name in self.exported(source):
                 return dotted
@@ -645,17 +646,20 @@ class Closure:
             return dotted
         return None
 
-    def callable_of(self, module, name, depth=0):
+    def callable_of(self, module, name, depth=0, trail=None):
         """What `name` of `module` stands for at a call: ("def", signature, file) or ("unchecked", reason, file) or
-        None; `file` is the vendored file the resolution ended in (re-exports followed)."""
+        None; `file` is the vendored file the resolution ended in (re-exports followed). `trail` collects every
+        module the resolution passes through (code review r2 R2-4: all of them feed tests_required)."""
+        if trail is not None:
+            trail.append(module.name)
         if self.submodule(module, name):
             return None
         bindings = module.bindings.get(name)
         if not bindings:
-            for dotted in module.stars:
-                source = self.module_of(dotted)
-                if source is not None and depth < 8 and self.defines(source, name):
-                    return self.callable_of(source, name, depth + 1)
+            # a star-bound name: the last star import that exports it (R2-1, R2-2), never a name it only binds
+            star = self.star_source(module, name)
+            if star is not None and depth < 8:
+                return self.callable_of(self.modules[star], name, depth + 1, trail)
             return None
         if len(bindings) > 1:
             defs = [b for b in bindings if b[0] == "def"]
@@ -671,7 +675,7 @@ class Closure:
             source = self.module_of(target)
             if source is None or source.dynamic or depth >= 8:
                 return ("unchecked", "re-exported from " + target, module.name)
-            return self.callable_of(source, attr, depth + 1)
+            return self.callable_of(source, attr, depth + 1, trail)
         if kind == "other":
             return ("unchecked", "bound by assignment", module.name)
         if kind == "def":
@@ -782,11 +786,12 @@ class Closure:
             self.check_call(module, source, name, call)
 
     def check_call(self, module, source, name, call):
-        target = self.callable_of(source, name)
+        trail = []
+        target = self.callable_of(source, name, trail=trail)
+        self.uses.setdefault(module.name, set()).update(trail)
         if target is None:
             return
-        kind, value, origin = target
-        self.uses.setdefault(module.name, set()).update((source.name, origin))
+        kind, value, _ = target
         if kind == "unchecked":
             self.unchecked.add((module.name, source.name, name, value))
             return

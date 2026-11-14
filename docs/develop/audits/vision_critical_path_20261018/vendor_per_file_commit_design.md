@@ -392,7 +392,14 @@ Rule (computed on the scratch tree in `plan_update` step 5, over the whole tree,
   the key (code review r1 F1). Names reach R4/R6 through a package that binds its submodule (`from .
   import b`), through function-local relative imports and through star imports (r1 F2-F4); the files
   those checks resolve against, re-exports included, feed `tests_required` (r1 F5). R1 counts per import
-  site, and a residue module that exists in the fork at `C` is demanded (r1 F6). The worked example below names the `dialog_service` sites (a third
+  site, and a residue module that exists in the fork at `C` is demanded (r1 F6). A star-bound name
+  resolves through the last star import that exports it (`__all__` respected), and every module a
+  re-export chain passes through feeds `tests_required` (r2 R2-1, R2-2, R2-4). Recorded gap (r2 R2-3):
+  `submodule()` takes `b` for the submodule when the package binds it only by `from . import b`, even if
+  an earlier `from .impl import *` in that `__init__` already bound a same-named function (Python then
+  keeps the function); the check then fails closed (a false attribute/call violation). No vendored
+  `__init__.py` star-imports (the two star importers, `deepdoc/vision/ocr.py` and `recognizer.py`, are
+  not packages), so nothing reaches it today. The worked example below names the `dialog_service` sites (a third
   `_selected_prompt_image_ids(..., max_images=)` site at `dialog_service@22bb643:3760` is covered by the
   whole-tree pass). Calls through attribute chains (R4 bases) are bound the same way.
 - **R5 resource**: every call `load_prompt(<string literal>)` in a vendored `.py` requires

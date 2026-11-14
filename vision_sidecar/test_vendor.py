@@ -739,6 +739,33 @@ class ClosureTests(RepoTests):
         self.second({"rag/a.py": "from rag.b import *\nf(1, 2)\n"}, message="nine")
         self.assertEqual([], self.run_update("HEAD", ["rag/a.py"])["closure"]["introduced"])
 
+    def test_r6_star_imports_bind_like_python(self):
+        # pin 11c, code review r2 R2-1/R2-2: the last star import that exports a name binds it; a name a module
+        # binds but does not export (its __all__) is never taken through a star
+        self.bootstrap({"rag/__init__.py": "", "rag/a.py": "A = 1\n", "rag/b.py": "def f(x):\n    pass\n",
+                        "rag/c.py": "def f(x, y):\n    pass\n", "rag/d.py": "def f(x, y):\n    pass\n",
+                        "rag/e.py": "__all__ = ['other']\nother = 1\n\n\ndef f(x):\n    pass\n",
+                        "rag/m.py": "from rag.e import *\nfrom rag.d import *\n", "rag/n.py": "N = 1\n"})
+        self.second({"rag/a.py": "from rag.b import *\nfrom rag.c import *\nf(1, 2)\n"})
+        self.assertEqual([], self.run_update("HEAD", ["rag/a.py"])["closure"]["introduced"])
+        three = self.second({"rag/a.py": "from rag.b import *\nfrom rag.c import *\nf(1)\n"}, message="three")
+        self.refuses("^Closure: rag/a.py@%s calls f\\(1\\) from rag/c.py@%s: missing required argument y$" % (three, self.first),
+                     "HEAD", ["rag/a.py"])
+        self.second({"rag/n.py": "from rag.m import *\nf(1, 2)\n"}, message="four")
+        self.assertEqual([], self.run_update("HEAD", ["rag/n.py"])["closure"]["introduced"])
+        five = self.second({"rag/n.py": "from rag.m import *\nf(1)\n"}, message="five")
+        self.refuses("^Closure: rag/n.py@%s calls f\\(1\\) from rag/m.py@%s: missing required argument y$" % (five, self.first),
+                     "HEAD", ["rag/n.py"])
+
+    def test_tests_required_follows_every_re_export_hop(self):
+        # pin 22, code review r2 R2-4: rag.c calls f through rag.a -> rag.mid -> rag.end; moving rag/mid.py lists c's test
+        self.bootstrap({"rag/__init__.py": "", "rag/end.py": "def f(x):\n    pass\n", "rag/mid.py": "from rag.end import f\n",
+                        "rag/a.py": "from rag.mid import f\n", "rag/c.py": "from rag.a import f\nf(1)\n",
+                        "test/unit_test/rag/test_c.py": "import rag.c\n\n\ndef test_c():\n    pass\n"})
+        self.second({"rag/mid.py": "from rag.end import f\n\nMID = 2\n"})
+        result = self.run_update("HEAD", ["rag/mid.py"])
+        self.assertEqual(["test/unit_test/rag/test_c.py"], result["tests_required"])
+
     def test_r6_follows_pythons_binding_rules(self):
         # pin 11d (R2-2): duplicate binding, positional-only, keyword-only, a passing mix, parameter shadowing
         self.bootstrap({"rag/__init__.py": "", "rag/a.py": "A = 1\n",
