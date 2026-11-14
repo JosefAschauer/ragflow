@@ -2775,6 +2775,14 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       `ragflow_test` restart; fork audit "Deploy of fork 20f1a44f6"; 0 errors in the logs since the restart).
     - RC-132, RC-133: open. The prompt scope rules failed their A/B (no effect on Q1 or Q2, one runaway answer on the
       control) and were reverted (fork RFC §7). The next approach is the operator's decision.
+    - RC-132, RC-133 (ragflow_p1 session, 2026-11-14): unit T (fork RFC §13, soft restriction in two parts, never
+      drop) FAILED its delivery A/B (§13.4; fork commit `ecd8aaf7f`).
+      - Passed: nothing lost (E5/E33/E34 listed under Related in 9/9 Q2 runs); main-part leakage 0 in 9/9 (median 19
+        with no block); every fixture and Q3 gate.
+      - Failed: repetition loops in 4 of 21 T runs, caused by the exhaustive related part (RC-144); invented links in 4
+        of 21 T runs, which also occur without the block (RC-145).
+      - T is closed: the fourth failed approach (P, S, R, T). The next step is the operator's decision. Production is
+        unchanged; nothing deployed.
     - Lab: the lab session re-vendors `20f1a44f6` (operator, 2026-11-12).
     - Lab, RC-135 (2026-11-14, branch `lab/inv234-revendor`, not merged, not deployed): the stopgap `bbecac5b5`
       (the two fork blobs of `20f1a44f6` recorded as lab changes) is superseded. Manifest format 2 records the fork
@@ -2844,6 +2852,28 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Production status (ragflow_p1 session, 2026-11-14): test-only, with no production effect. In ragflow_p1 the
     file runs in `ragflow_test`, which reaches the live MySQL, so the test passes there against production data. That
     is a test-isolation defect; fix it with the sibling's patch.
+- **RC-144 (runaway repetition on long enumerations at temperature 0; fork unit T A/B, 2026-11-14, reported by the
+  ragflow_p1 session; fork answer path; pre-existing; not investigated):** the grounded answer call (TCM dialog
+  `844279ca`, `qwen/qwen3-vl-235b-a22b-instruct` via OpenRouter; recorded `gen_conf` temperature 0, top_p 0.75, no
+  presence or frequency penalty) lists items, then re-emits earlier blocks until the output is cut off.
+  - Seen with the production prompt and no added block: 57,045 characters on the "Insomnia with moxibustion?" fixture
+    (fork RFC `docs/develop/rfc_answer_scope_and_postprocessing.md` §12.5). More often under the unit T block: 4 of 21
+    runs, 22k-107k characters (§13.4).
+  - RC-26 (penalties) does not explain it: the recorded `gen_conf` carries no penalty.
+  - Evidence: `ragflow_test:/tmp/eu_smoke/inv235/T_answers.json` (blinded ids A5823, A4097, A3045, A9097, key in
+    `T_key.json`) and `R_answers.json` (the §12.5 no-block run).
+  - Effect: answers of 100k characters reach users and the faithfulness and citation passes.
+  - Open questions: completion cap or stop behaviour, provider route.
+  - Production status: open, not investigated.
+- **RC-145 (claims the cited evidence does not make; fork unit T A/B, 2026-11-14, reported by the ragflow_p1 session;
+  fork answer path; pre-existing; not fixed):** the answer attributes a use or a link to an item that its cited evidence
+  does not support. Examples, checked against the frozen prompt:
+  - Yin Chen Hao Tang "for late-stage dysentery": Evidence 3 says that of the herb Da Huang;
+  - Ai Ye "commonly used in moxibustion": no moxibustion text in the evidence;
+  - He Shou Wu or Dan Shen offered as oral, non-injection insomnia options: the evidence gives injection.
+  - Rate across all arms, the production prompt included (fork RFC §13.4 table): no block 6/21 runs, R2 block 4/9,
+    T block 4/21.
+  - Production status: open. Whether the faithfulness check catches these was not measured.
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
