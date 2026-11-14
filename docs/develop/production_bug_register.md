@@ -2862,7 +2862,9 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - RC-26 (penalties) does not explain it: the recorded `gen_conf` carries no penalty.
   - Evidence: `ragflow_test:/tmp/eu_smoke/inv235/T_answers.json` (blinded ids A5823, A4097, A3045, A9097, key in
     `T_key.json`) and `R_answers.json` (the §12.5 no-block run).
-  - Effect: answers of 100k characters reach users and the faithfulness and citation passes.
+  - Production reach unverified: the A/B harness calls the model directly (`LLMBundle.async_chat`), bypassing the
+    streaming path, the post-processing, the faithfulness check and any dialog-level completion cap; the §12.5 57k
+    loop came from the same harness. Whether a looped answer reaches a user in production is not measured.
   - Open questions: completion cap or stop behaviour, provider route.
   - Production status: open, not investigated.
 - **RC-145 (claims the cited evidence does not make; fork unit T A/B, 2026-11-14, reported by the ragflow_p1 session;
