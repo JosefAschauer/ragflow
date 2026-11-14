@@ -2927,6 +2927,14 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       match its TCM source by md5. Nothing could have been overwritten: the copy scripts (`acu_copy.py`, `acu_swap.py`
       add) write only when the target key does not exist, and none reported one. Not scanned: other datasets with
       linked documents.
+  - Lab fix (2026-11-14, merged `e32df0429`, not deployed; design `audits/rc146_147_linked_files_20261114/design.md`
+    v1.2, sol design reviews r1+r2, code review r1 SHIP): linking a `knowledgebase` file copies the owner document's
+    object server-side into the target bucket at a key that is neither an object nor named by a target document, and
+    the copy gets its own Document, File row and mapping (`convertFiles` → `linkDatasetFile` →
+    `copyDocumentToDataset`); the source must be the File's single mapping created no later than the File, with no
+    other document of its dataset naming its key. S3 `Copy` creates a missing destination bucket. Pins P1-P16 (all
+    mutation-checked). Open: existing linked rows need the one-time repair (unit U4, dry run for the operator first);
+    labdata import (U5). Production fix direction: the same change in `_convert_files`.
 - **RC-147 (deleting a linked document destroys the file other datasets still use; reported by the ragflow_p1
   session, 2026-11-14, same family as RC-146; fork code from upstream; pre-existing; not triggered; not fixed):**
   `FileService.delete_docs` (`api/db/services/file_service.py:782-788`, behind `DELETE
@@ -2955,7 +2963,12 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Lab, dataset delete: affected. `deleteDatasetData` (`internal/service/dataset/crud.go:598-611`) collects the file
     ids of the dataset's documents and deletes every `knowledgebase`-source File among them, with no check for links
     from other datasets: deleting dataset B removes the File row that dataset A's original document still maps to.
-    Found 2026-11-14 while checking this entry; not fixed.
+    Found 2026-11-14 while checking this entry. Also `RebuildConnector` (`internal/dao/connector.go:333-337`).
+  - Lab fix (2026-11-14, merged `e32df0429`, not deployed; same design): dataset delete and connector rebuild delete a
+    `knowledgebase` File row only when no mapping to it remains (plain read, then delete by id); document delete and
+    user delete remove an object only when no remaining document of that dataset names its key (a failed lookup keeps
+    the object). Pins P17-P25, mutation-checked. With the RC-146 copy, new links no longer share rows; the predicates
+    protect rows linked before the fix until the U4 repair runs. Excluded: OSS shared-bucket mode (design §8).
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
