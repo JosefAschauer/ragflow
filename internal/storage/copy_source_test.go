@@ -79,6 +79,9 @@ func TestStorageCopyEncodesSource(t *testing.T) {
 			t.Run(backend+"/"+test.name, func(t *testing.T) {
 				requests := make(chan copySourceRequest, 1)
 				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					if r.Method == http.MethodHead && r.URL.Path == "/target" {
+						return // the destination bucket exists
+					}
 					if r.Method != http.MethodPut || r.URL.Path != "/target/result.txt" {
 						t.Errorf("unexpected request: %s %s", r.Method, r.URL)
 						w.WriteHeader(http.StatusBadRequest)
@@ -118,6 +121,9 @@ func TestStorageCopyEncodesResolvedSource(t *testing.T) {
 		t.Run(test.backend+"/"+test.bucket, func(t *testing.T) {
 			requests := make(chan copySourceRequest, 1)
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == http.MethodHead {
+					return // the destination bucket exists
+				}
 				requests <- copySourceRequest{source: r.Header.Get("X-Amz-Copy-Source"), target: r.URL.Path}
 				w.Header().Set("Content-Type", "application/xml")
 				fmt.Fprint(w, `<CopyObjectResult><ETag>"copied"</ETag></CopyObjectResult>`)
@@ -148,6 +154,8 @@ func TestStorageMovePreservesLiteralPercentKey(t *testing.T) {
 				defer mu.Unlock()
 				key := strings.TrimPrefix(r.URL.Path, "/")
 				switch r.Method {
+				case http.MethodHead:
+					// The destination bucket exists.
 				case http.MethodPut:
 					// CopySource is URL-encoded, whereas URL.Path is already decoded.
 					source, err := url.PathUnescape(r.Header.Get("X-Amz-Copy-Source"))
@@ -196,6 +204,9 @@ func TestStorageMoveKeepsSourceAfterCopyFailure(t *testing.T) {
 		t.Run(backend, func(t *testing.T) {
 			var copies, deletes atomic.Int32
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == http.MethodHead {
+					return // the destination bucket exists
+				}
 				if r.Method == http.MethodDelete {
 					deletes.Add(1)
 				}
@@ -212,6 +223,75 @@ func TestStorageMoveKeepsSourceAfterCopyFailure(t *testing.T) {
 			}
 			if copies.Load() != 1 || deletes.Load() != 0 {
 				t.Fatalf("Move issued %d copies and %d deletes after Copy failed", copies.Load(), deletes.Load())
+			}
+		})
+	}
+}
+
+// TestStorageCopyCreatesMissingDestinationBucket pins that Copy, like Put,
+// creates the destination bucket before the copy: a dataset that never had an
+// upload has no bucket yet.
+func TestStorageCopyCreatesMissingDestinationBucket(t *testing.T) {
+	for _, backend := range []string{"s3", "oss"} {
+		t.Run(backend, func(t *testing.T) {
+			var mu sync.Mutex
+			var requests []string
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				mu.Lock()
+				defer mu.Unlock()
+				switch {
+				case r.Method == http.MethodHead && r.URL.Path == "/target":
+					requests = append(requests, "head bucket")
+					w.WriteHeader(http.StatusNotFound)
+				case r.Method == http.MethodPut && r.URL.Path == "/target":
+					requests = append(requests, "create bucket")
+				case r.Method == http.MethodPut && r.URL.Path == "/target/result.txt" && r.Header.Get("X-Amz-Copy-Source") != "":
+					requests = append(requests, "copy")
+					w.Header().Set("Content-Type", "application/xml")
+					fmt.Fprint(w, `<CopyObjectResult><ETag>"copied"</ETag></CopyObjectResult>`)
+				default:
+					t.Errorf("unexpected request: %s %s", r.Method, r.URL)
+					w.WriteHeader(http.StatusBadRequest)
+				}
+			}))
+			defer server.Close()
+			store := newCopySourceTestStorage(backend, server.URL, "", "")
+			if !store.Copy(t.Context(), "source", "report.txt", "target", "result.txt") {
+				t.Fatal("Copy failed")
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			if want := []string{"head bucket", "create bucket", "copy"}; strings.Join(requests, ",") != strings.Join(want, ",") {
+				t.Fatalf("requests = %v, want %v", requests, want)
+			}
+		})
+	}
+}
+
+// TestStorageCopyFailsWhenTheBucketCannotBeCreated pins that a failed bucket
+// create fails the Copy before any copy request.
+func TestStorageCopyFailsWhenTheBucketCannotBeCreated(t *testing.T) {
+	for _, backend := range []string{"s3", "oss"} {
+		t.Run(backend, func(t *testing.T) {
+			var copies atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Header.Get("X-Amz-Copy-Source") != "" {
+					copies.Add(1)
+				}
+				if r.Method == http.MethodHead {
+					w.WriteHeader(http.StatusNotFound)
+					return
+				}
+				w.WriteHeader(http.StatusForbidden)
+				fmt.Fprint(w, `<Error><Code>AccessDenied</Code></Error>`)
+			}))
+			defer server.Close()
+			store := newCopySourceTestStorage(backend, server.URL, "", "")
+			if store.Copy(t.Context(), "source", "report.txt", "target", "result.txt") {
+				t.Fatal("Copy succeeded without a destination bucket")
+			}
+			if copies.Load() != 0 {
+				t.Fatalf("Copy issued %d copy requests after the bucket create failed", copies.Load())
 			}
 		})
 	}

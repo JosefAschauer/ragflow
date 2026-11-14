@@ -638,3 +638,19 @@ func (dao *DocumentDAO) NameExistsInKB(ctx context.Context, db *gorm.DB, kbID, n
 		Count(&count).Error
 	return count > 0, err
 }
+
+// LocationNamedInKB reports whether a document of the dataset, other than the
+// excluded ones, names location as its storage key. An empty location names no
+// object and is never named.
+func (dao *DocumentDAO) LocationNamedInKB(ctx context.Context, db *gorm.DB, kbID, location string, excludeIDs ...string) (bool, error) {
+	if location == "" {
+		return false, nil
+	}
+	query := db.WithContext(ctx).Model(&entity.Document{}).Where("kb_id = ? AND location = ?", kbID, location)
+	if len(excludeIDs) > 0 {
+		query = query.Where("id NOT IN ?", excludeIDs)
+	}
+	var count int64
+	err := query.Count(&count).Error
+	return count > 0, err
+}
