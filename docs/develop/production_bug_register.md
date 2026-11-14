@@ -2913,8 +2913,17 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Found by reading the code before a delete on 2026-11-14 (the operator swapped 2 of the 12 RC-146 books). Not
     triggered: the two TCM Test copies were removed by hand instead (remove_document + unlink + rm of the copied blob,
     asserting the shared File row and the TCM source stay intact; `ragflow_test:/tmp/eu_smoke/acu_swap.py`).
-  - Production status: open, not triggered. Upstream check pending (ragflow_p1 session). To check as well: the fork's
-    dataset delete (the lab's has the defect, below).
+  - Production status: open, not triggered. Upstream check pending (ragflow_p1 session).
+  - Fork, all sites (ragflow_p1 session, read-only, 2026-11-14): three sites delete a `knowledgebase`-source File
+    without checking for remaining File2Document links:
+    1. dataset delete, `api/apps/services/dataset_api_service.py:540-547` (File row only, no blob removal);
+    2. document delete, `api/db/services/file_service.py:782-788` (File row, then the blob);
+    3. orphaned-document discard, `api/db/services/file_service.py:566-572` (File row, then the blob).
+    The file-manager delete (`api/apps/services/file_api_service.py:469`) skips `knowledgebase`-source files and is
+    safe.
+  - Live exposure: TCM Test (`476a19c4…`) holds 14 documents linked from TCM's files. Deleting that dataset, or any of
+    those documents through the API, deletes File rows that TCM's 14 originals still reference. The operator is told
+    not to until the fix lands.
   - Lab, document delete: not affected. `cleanupFileReferences` (`internal/service/document/document_crud.go:607-615`)
     deletes the File row and blob only when no File2Document link remains.
   - Lab, dataset delete: affected. `deleteDatasetData` (`internal/service/dataset/crud.go:598-611`) collects the file
