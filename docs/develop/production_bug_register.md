@@ -2921,6 +2921,12 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     the dataset's own bucket; `file2document_api.py:85` copies `file.location`); not traced further in the fork. In
     production, the 14 TCM Test copies made by the RC-146 workaround were written under the source locations: a
     collision with an existing TCM Test object at the same key would have been overwritten or served instead.
+    - Production check (ragflow_p1 session, read-only, 2026-11-14, `ragflow_test:/tmp/eu_smoke/acu_collide.py`): no
+      collision. Storage resolved for all 20 TCM Test documents: no key shared between the 14 linked documents and any
+      other TCM Test document, no duplicate (bucket, location) among the 20, and each copy's bytes in `476a19c4…`
+      match its TCM source by md5. Nothing could have been overwritten: the copy scripts (`acu_copy.py`, `acu_swap.py`
+      add) write only when the target key does not exist, and none reported one. Not scanned: other datasets with
+      linked documents.
 - **RC-147 (deleting a linked document destroys the file other datasets still use; reported by the ragflow_p1
   session, 2026-11-14, same family as RC-146; fork code from upstream; pre-existing; not triggered; not fixed):**
   `FileService.delete_docs` (`api/db/services/file_service.py:782-788`, behind `DELETE
