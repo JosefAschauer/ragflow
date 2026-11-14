@@ -1,0 +1,9 @@
+updated 2026-11-12T10:07:20Z
+driver_pid 2959164
+current 99569ec47e0911f1acc2755379fdd7ca
+outdir /home/jo/rf/ragflow_go/docs/develop/audits/vision_critical_path_20261018/p5_u2_exclusive_runs/r2_99569ec4
+state STOPPED_RED
+detail 99569ec4: RED oom_kill_unchanged,completed,ledger_rows_eq_ranges nonreclaim 7.053 GiB (composite 7.268) tmp 195.6 MiB oom 0->1 status FAILED ledger 90/ranges 60 steps 120 log 0/0
+verdicts:
+r1 69f1d25c 2026-11-12T04:58:53Z GREEN - nonreclaim 8.838 GiB (composite 9.121) tmp 263.5 MiB oom 0->0 status COMPLETED ledger 102/ranges 102 steps 204 log 0/0 crosscheck [29712, 697807]
+r2 99569ec4 2026-11-12T10:07:20Z RED oom_kill_unchanged,completed,ledger_rows_eq_ranges nonreclaim 7.053 GiB (composite 7.268) tmp 195.6 MiB oom 0->1 status FAILED ledger 90/ranges 60 steps 120 log 0/0

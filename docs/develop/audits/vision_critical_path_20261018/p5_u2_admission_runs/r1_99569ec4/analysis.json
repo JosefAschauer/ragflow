@@ -1,0 +1,97 @@
+{
+ "large": "99569ec47e0911f1acc2755379fdd7ca",
+ "status": "COMPLETED",
+ "task_create_ms": 1794656741432,
+ "task_end_ms": 1794676346387,
+ "gate_line_ms": 1794656741551,
+ "task_wall_s": 19605.0,
+ "window": [
+  1794656741551,
+  1794676346387
+ ],
+ "window_s": 19604.8,
+ "large_canonical_steps": 90,
+ "large_index_steps": 90,
+ "child_kinds": {
+  "plan": {
+   "n": 1,
+   "hwm_max_mib": 2181.0,
+   "rss_max_mib": 2177.6,
+   "hwm_median_mib": 2181.0,
+   "hwm_max_pid": "3308347",
+   "hwm_max_step": "plan",
+   "life_max_s": 27.4
+  },
+  "canonical": {
+   "n": 3,
+   "hwm_max_mib": 5194.8,
+   "rss_max_mib": 5194.8,
+   "hwm_median_mib": 4736.6,
+   "hwm_max_pid": "3312910",
+   "hwm_max_step": "canonical 0-12",
+   "life_max_s": 85.3
+  },
+  "index": {
+   "n": 92,
+   "hwm_max_mib": 4504.7,
+   "rss_max_mib": 4504.7,
+   "hwm_median_mib": 3071.0,
+   "hwm_max_pid": "1682801",
+   "hwm_max_step": "index 984-996",
+   "life_max_s": 480.8
+  },
+  "ordinary": {
+   "n": 86,
+   "hwm_max_mib": 4876.3,
+   "rss_max_mib": 4871.8,
+   "hwm_median_mib": 4776.3,
+   "hwm_max_pid": "3797147",
+   "hwm_max_step": null,
+   "life_max_s": 2670.3
+  }
+ },
+ "window_peaks": {
+  "n": 97894,
+  "from_ms": 1794656741551,
+  "to_ms": 1794676346387,
+  "mem_cur_max_gib": 13.517,
+  "mem_cur_max_at": 1794657029728,
+  "nonreclaim_max_gib": 11.775,
+  "nonreclaim_max_at": 1794657029928,
+  "comp_max_gib": 12.224,
+  "comp_max_at": 1794657029928,
+  "as_max_gib": 12.186,
+  "as_max_at": 1794657029928,
+  "anon_max_gib": 11.722,
+  "anon_max_at": 1794657029928,
+  "shmem_max_gib": 0.465,
+  "shmem_max_at": 1794657026323,
+  "file_max_gib": 2.168,
+  "file_max_at": 1794667622565,
+  "n_child_max": 2,
+  "at_nonreclaim_peak": {
+   "mem_cur": 13.516,
+   "anon": 11.722,
+   "shmem": 0.464,
+   "file": 1.74,
+   "kernel_stack": 0.001,
+   "pagetables": 0.034,
+   "slab_unreclaimable": 0.003,
+   "sock": 0.0,
+   "children": "3338920:4665500:4691820,3338929:4797628:4850268"
+  }
+ },
+ "window_tmp": {
+  "n": 19555,
+  "tmp_max_mib": 384.2,
+  "at": 1794657027072,
+  "docling_entries_max": 2
+ },
+ "window_gpu": {
+  "n": 19554,
+  "gpu_used_max_mib": 23780,
+  "at": 1794676229152,
+  "children_max_1s": 2
+ },
+ "source_bytes": 198069993
+}

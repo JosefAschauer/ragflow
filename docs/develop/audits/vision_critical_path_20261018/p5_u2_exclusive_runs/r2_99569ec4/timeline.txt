@@ -1,0 +1,10 @@
+2026-11-12T04:58:53Z 99569ec4 preflight clean: act=0 typed=0 children=0 abstain=0
+2026-11-12T04:58:54Z 99569ec4 ingestor started 2026-11-11T18:10:16.900824808Z; memory.events low 0 high 0 max 0 oom 0 oom_kill 0 ; GPU 15795 MiB
+2026-11-12T04:58:54Z samplers started (200 ms memory, 1 s GPU, 1 s /tmp), max 122400 s, pids 3344959 3344960 3344961 
+2026-11-12T04:58:54Z watchdog on: doc 99569ec47e0911f1acc2755379fdd7ca dataset 415b04a62bad11f1b4cf95d41b044d0b, stage 2 at nonreclaim > 20937965568 B or GPU > 23500 MiB for 15 s
+2026-11-12T04:59:01Z 99569ec4 admission (run 1, delete true): {"code":0,"message":"success"}
+2026-11-12T04:59:31Z 99569ec4 RUNNING (task f7baac297b8847c69391a69ee3c79971)
+2026-11-12T04:59:31Z 99569ec4 gate line: 2026-11-12 04:59:01.639+00:00	info	ingestor_server	fork profile: large source waits for the large-source gate	{"pid": 1, "doc_id": "99569ec47e0911f1acc2755379fdd7ca", "size": 198069993, "gate": "fork_large_source"}
+2026-11-12T10:07:19Z 99569ec4 parse terminal: FAILED (FAILED 1794459541521 1794478009090 )
+2026-11-12T10:07:20Z 99569ec4 verdict: RED oom_kill_unchanged,completed,ledger_rows_eq_ranges nonreclaim 7.053 GiB (composite 7.268) tmp 195.6 MiB oom 0->1 status FAILED ledger 90/ranges 60 steps 120 log 0/0
+2026-11-12T10:07:20Z QUEUE STOPPED: 99569ec4: RED oom_kill_unchanged,completed,ledger_rows_eq_ranges nonreclaim 7.053 GiB (composite 7.268) tmp 195.6 MiB oom 0->1 status FAILED ledger 90/ranges 60 steps 120 log 0/0

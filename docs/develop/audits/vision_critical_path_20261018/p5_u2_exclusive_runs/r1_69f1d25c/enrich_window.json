@@ -1,0 +1,44 @@
+{
+ "window": [
+  1794456046886,
+  1794459531290
+ ],
+ "window_s": 3484.4,
+ "n_200ms": 17398,
+ "mem_cur_max_gib": 5.893,
+ "mem_cur_max_at_ms": 1794456056734,
+ "nonreclaim_max_gib": 4.209,
+ "nonreclaim_max_at_ms": 1794456056734,
+ "comp_max_gib": 4.194,
+ "comp_max_at_ms": 1794456056734,
+ "as_max_gib": 4.176,
+ "as_max_at_ms": 1794456056734,
+ "anon_max_gib": 4.173,
+ "anon_max_at_ms": 1794456056734,
+ "shmem_max_gib": 0.002,
+ "shmem_max_at_ms": 1794456398797,
+ "at_nonreclaim_peak": {
+  "mem_cur": 5.893,
+  "anon": 4.173,
+  "shmem": 0.002,
+  "file": 1.684,
+  "kernel_stack": 0.0,
+  "pagetables": 0.016,
+  "slab_unreclaimable": 0.002,
+  "sock": 0.0,
+  "children": "2927968:2042440:2042440"
+ },
+ "seconds_nonreclaim_over_16gib": 0.0,
+ "n_child_max": 1,
+ "tmp_max_mib": 2.3,
+ "tmp_max_at_ms": 1794456047069,
+ "docling_entries_max": 0,
+ "gpu_used_max_mib": 16701,
+ "gpu_used_max_at": "2026-11-12T04:19:31Z",
+ "gpu_children_max_1s": 1,
+ "children": {
+  "n": 1,
+  "hwm_max_mib": 2278.8,
+  "hwm_median_mib": 2278.8
+ }
+}

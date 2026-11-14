@@ -1,0 +1,2 @@
+2026-11-11 18:21:21.606+00:00	info	ingestor_server	fork profile: large source waits for the large-source gate	{"pid": 1, "doc_id": "69f1d25c7e0911f1acc2755379fdd7ca", "size": 270257515, "gate": "fork_large_source"}
+2026-11-12 04:57:55.777+00:00	warn	ingestor_server	fork enrichment ended -1	{"pid": 1, "task_id": "c6717e39880786976ffbd3944ed887be", "doc_id": "69f1d25c7e0911f1acc2755379fdd7ca", "cause": "lane", "message": "lane: capped (calls 0, reused 0, errors 0, candidates 51, cap 0)"}

@@ -1,0 +1,88 @@
+{
+ "large": "69f1d25c7e0911f1acc2755379fdd7ca",
+ "status": "COMPLETED",
+ "task_create_ms": 1794421281476,
+ "task_end_ms": 1794456017630,
+ "gate_line_ms": 1794421281606,
+ "task_wall_s": 34736.2,
+ "window": [
+  1794421281606,
+  1794456017630
+ ],
+ "window_s": 34736.0,
+ "large_canonical_steps": 102,
+ "large_index_steps": 102,
+ "child_kinds": {
+  "ordinary": {
+   "n": 2,
+   "hwm_max_mib": 2443.3,
+   "rss_max_mib": 2439.5,
+   "hwm_median_mib": 2443.3,
+   "hwm_max_pid": "2961222",
+   "hwm_max_step": null,
+   "life_max_s": 3454.6
+  },
+  "canonical": {
+   "n": 102,
+   "hwm_max_mib": 5590.7,
+   "rss_max_mib": 5590.5,
+   "hwm_median_mib": 5209.6,
+   "hwm_max_pid": "2869545",
+   "hwm_max_step": "canonical 1188-1200",
+   "life_max_s": 79.3
+  },
+  "index": {
+   "n": 102,
+   "hwm_max_mib": 3394.0,
+   "rss_max_mib": 3394.0,
+   "hwm_median_mib": 3311.0,
+   "hwm_max_pid": "2632228",
+   "hwm_max_step": "index 1116-1128",
+   "life_max_s": 411.1
+  }
+ },
+ "window_peaks": {
+  "n": 173452,
+  "from_ms": 1794421281606,
+  "to_ms": 1794456017630,
+  "mem_cur_max_gib": 10.782,
+  "mem_cur_max_at": 1794455572097,
+  "nonreclaim_max_gib": 8.838,
+  "nonreclaim_max_at": 1794455582509,
+  "comp_max_gib": 9.121,
+  "comp_max_at": 1794455582509,
+  "as_max_gib": 9.094,
+  "as_max_at": 1794455582509,
+  "anon_max_gib": 8.794,
+  "anon_max_at": 1794455582509,
+  "shmem_max_gib": 0.301,
+  "shmem_max_at": 1794455372640,
+  "file_max_gib": 1.999,
+  "file_max_at": 1794441591597,
+  "n_child_max": 1,
+  "at_nonreclaim_peak": {
+   "mem_cur": 10.78,
+   "anon": 8.794,
+   "shmem": 0.3,
+   "file": 1.942,
+   "kernel_stack": 0.001,
+   "pagetables": 0.025,
+   "slab_unreclaimable": 0.002,
+   "sock": 0.0,
+   "children": "2869545:5712136:5724900"
+  }
+ },
+ "window_tmp": {
+  "n": 34653,
+  "tmp_max_mib": 263.5,
+  "at": 1794421384289,
+  "docling_entries_max": 1
+ },
+ "window_gpu": {
+  "n": 34653,
+  "gpu_used_max_mib": 17470,
+  "at": 1794455762397,
+  "children_max_1s": 1
+ },
+ "source_bytes": 270257515
+}

@@ -1,0 +1,17 @@
+2026-11-11T18:21:10Z driver start pid 2959164; queue: 69f1d25c7e0911f1acc2755379fdd7ca 415b04a62bad11f1b4cf95d41b044d0b | 99569ec47e0911f1acc2755379fdd7ca 415b04a62bad11f1b4cf95d41b044d0b | c804462fa9da19bbc863ab4f3c847288 415b04a62bad11f1b4cf95d41b044d0b | a6b6a296b2a511f181271de208d4ec14 119fa2d4b2a511f181271de208d4ec14 | 
+2026-11-11T18:21:10Z 69f1d25c preflight clean: act=0 typed=0 children=0 abstain=0
+2026-11-11T18:21:10Z 69f1d25c ingestor started 2026-11-11T18:10:16.900824808Z; memory.events low 0 high 0 max 0 oom 0 oom_kill 0 ; GPU 15773 MiB
+2026-11-11T18:21:21Z 69f1d25c admission (run 1, delete true): {"code":0,"message":"success"}
+2026-11-11T18:21:51Z 69f1d25c RUNNING (task b81277959a17446abb5fa407b9f62f9d)
+2026-11-11T18:21:51Z 69f1d25c gate line: 2026-11-11 18:21:21.606+00:00	info	ingestor_server	fork profile: large source waits for the large-source gate	{"pid": 1, "doc_id": "69f1d25c7e0911f1acc2755379fdd7ca", "size": 270257515, "gate": "fork_large_source"}
+2026-11-12T04:00:46Z 69f1d25c parse terminal: COMPLETED (COMPLETED 1794421281476 1794456017630 )
+2026-11-12T04:58:51Z 69f1d25c enrichment: terminal (c6717e39880786976ffbd3944ed887be -1 1794456017589 1794459475775 )
+2026-11-12T04:58:53Z 69f1d25c verdict: GREEN - nonreclaim 8.838 GiB (composite 9.121) tmp 263.5 MiB oom 0->0 status COMPLETED ledger 102/ranges 102 steps 204 log 0/0 crosscheck [29712, 697807]
+2026-11-12T04:58:53Z 99569ec4 preflight clean: act=0 typed=0 children=0 abstain=0
+2026-11-12T04:58:54Z 99569ec4 ingestor started 2026-11-11T18:10:16.900824808Z; memory.events low 0 high 0 max 0 oom 0 oom_kill 0 ; GPU 15795 MiB
+2026-11-12T04:59:01Z 99569ec4 admission (run 1, delete true): {"code":0,"message":"success"}
+2026-11-12T04:59:31Z 99569ec4 RUNNING (task f7baac297b8847c69391a69ee3c79971)
+2026-11-12T04:59:31Z 99569ec4 gate line: 2026-11-12 04:59:01.639+00:00	info	ingestor_server	fork profile: large source waits for the large-source gate	{"pid": 1, "doc_id": "99569ec47e0911f1acc2755379fdd7ca", "size": 198069993, "gate": "fork_large_source"}
+2026-11-12T10:07:19Z 99569ec4 parse terminal: FAILED (FAILED 1794459541521 1794478009090 )
+2026-11-12T10:07:20Z 99569ec4 verdict: RED oom_kill_unchanged,completed,ledger_rows_eq_ranges nonreclaim 7.053 GiB (composite 7.268) tmp 195.6 MiB oom 0->1 status FAILED ledger 90/ranges 60 steps 120 log 0/0
+2026-11-12T10:07:20Z QUEUE STOPPED: 99569ec4: RED oom_kill_unchanged,completed,ledger_rows_eq_ranges nonreclaim 7.053 GiB (composite 7.268) tmp 195.6 MiB oom 0->1 status FAILED ledger 90/ranges 60 steps 120 log 0/0

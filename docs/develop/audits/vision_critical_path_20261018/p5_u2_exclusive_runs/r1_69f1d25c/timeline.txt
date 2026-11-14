@@ -1,0 +1,10 @@
+2026-11-11T18:21:10Z 69f1d25c preflight clean: act=0 typed=0 children=0 abstain=0
+2026-11-11T18:21:10Z 69f1d25c ingestor started 2026-11-11T18:10:16.900824808Z; memory.events low 0 high 0 max 0 oom 0 oom_kill 0 ; GPU 15773 MiB
+2026-11-11T18:21:10Z samplers started (200 ms memory, 1 s GPU, 1 s /tmp), max 122400 s, pids 2959425 2959426 2959427 
+2026-11-11T18:21:10Z watchdog on: doc 69f1d25c7e0911f1acc2755379fdd7ca dataset 415b04a62bad11f1b4cf95d41b044d0b, stage 2 at nonreclaim > 20937965568 B or GPU > 23500 MiB for 15 s
+2026-11-11T18:21:21Z 69f1d25c admission (run 1, delete true): {"code":0,"message":"success"}
+2026-11-11T18:21:51Z 69f1d25c RUNNING (task b81277959a17446abb5fa407b9f62f9d)
+2026-11-11T18:21:51Z 69f1d25c gate line: 2026-11-11 18:21:21.606+00:00	info	ingestor_server	fork profile: large source waits for the large-source gate	{"pid": 1, "doc_id": "69f1d25c7e0911f1acc2755379fdd7ca", "size": 270257515, "gate": "fork_large_source"}
+2026-11-12T04:00:46Z 69f1d25c parse terminal: COMPLETED (COMPLETED 1794421281476 1794456017630 )
+2026-11-12T04:58:51Z 69f1d25c enrichment: terminal (c6717e39880786976ffbd3944ed887be -1 1794456017589 1794459475775 )
+2026-11-12T04:58:53Z 69f1d25c verdict: GREEN - nonreclaim 8.838 GiB (composite 9.121) tmp 263.5 MiB oom 0->0 status COMPLETED ledger 102/ranges 102 steps 204 log 0/0 crosscheck [29712, 697807]

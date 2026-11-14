@@ -1,0 +1,4 @@
+2026-11-12 04:59:01.639+00:00	info	ingestor_server	fork profile: large source waits for the large-source gate	{"pid": 1, "doc_id": "99569ec47e0911f1acc2755379fdd7ca", "size": 198069993, "gate": "fork_large_source"}
+2026-11-12 10:06:13.427+00:00	error	ingestor_server	error pulling task message, failed to fetch messages: nats: invalid jetstream option: context deadline already exceeded	{"pid": 1}
+2026-11-12 10:06:48.746+00:00	warn	ingestor_server	NATS consumer went missing (nats: no responders available for request); recreating RAGFLOW_CONSUMER	{"pid": 1}
+2026-11-12 10:06:49.089+00:00	error	ingestor_server	Task f7baac297b8847c69391a69ee3c79971 failed, fork profile: range 720-732: canonical: canonical transport: processor failed	{"pid": 1}

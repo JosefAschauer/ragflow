@@ -1,0 +1,8 @@
+updated 2026-11-14T17:58:17Z
+driver_pid 3307566
+current c804462fa9da19bbc863ab4f3c847288
+outdir /home/jo/rf/ragflow_go/docs/develop/audits/vision_critical_path_20261018/p5_u2_admission_runs/r2_c804462f
+state PARSE
+detail c804462f task RUNNING since 0 min; gate line 1; others active 0; watchdog 
+verdicts:
+r1 99569ec4 2026-11-14T17:57:39Z GREEN - nonreclaim 11.775 GiB (composite 12.224) tmp 384.2 MiB oom 0->0 status COMPLETED ledger 90/ranges 90 steps 180 log 0/0
