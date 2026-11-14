@@ -2913,6 +2913,14 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     source bytes) and `ResolveDocumentStorage` (`ingestion/component/document_storage.go:74-110`; parse input, vision
     crops). Upstream Go has all three unchanged. Lab RC-147 sites: dataset delete and also `RebuildConnector`
     (`internal/dao/connector.go:333-337`, File rows deleted with no link check).
+  - Worse than a missing blob (lab enumeration review r1 F1, verified 2026-11-14): an upload's location only has to be
+    free in its own bucket, and the link keeps the source location. When the target dataset already holds its own
+    object at that location, the linked document reads THAT document's bytes (parse, preview, download), and deleting
+    the linked document as the last link removes the target dataset's own blob. Lab: `document_upload.go:88-93`,
+    `document_crud.go:634`; upstream Go the same. Fork: same pattern by reading (`file_service.py:648-650` probes only
+    the dataset's own bucket; `file2document_api.py:85` copies `file.location`); not traced further in the fork. In
+    production, the 14 TCM Test copies made by the RC-146 workaround were written under the source locations: a
+    collision with an existing TCM Test object at the same key would have been overwritten or served instead.
 - **RC-147 (deleting a linked document destroys the file other datasets still use; reported by the ragflow_p1
   session, 2026-11-14, same family as RC-146; fork code from upstream; pre-existing; not triggered; not fixed):**
   `FileService.delete_docs` (`api/db/services/file_service.py:782-788`, behind `DELETE
