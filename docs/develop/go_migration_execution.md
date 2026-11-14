@@ -607,7 +607,8 @@ handover `handover_r73_d16_deploy.md`, evidence `d16_deploy/`). Operator approva
 - Re-admission of the 41 STOPPED P5 documents belongs to the P5 session.
 
 **WP9 (fork evaluation, coverage, feedback, abstain export and A/B) implemented and reviewed 2026-11-11 on branch
-`lab/wp9-eval`; not merged into the main checkout, not deployed** (the lab runs WP3's binary `a9f3300f`). Design
+`lab/wp9-eval`; merged as `b2a066c67` and deployed 2026-11-11 09:13 UTC** (`audits/readiness_20261107/wp9_acceptance.md`;
+U13 cells PASS except A-abstain steps 2-3, not runnable). Design
 `audits/readiness_20261107/wp9_design.md` v2.1 (`5005288ff`, `48d991f05`, `e82d6fa00`; sol r1 and r2 SHIP WITH FIXES,
 folded), enumeration `wp9_enumeration.md` v2 (`6fc2ec763`), abstain enumeration `wp9_u10_abstain_enumeration.md` v2
 (`70ba18d51`) and abstain design `wp9_u11_design.md` v2 (`6eb2b1c5f`; sol r1 SHIP WITH FIXES, folded). Rebase

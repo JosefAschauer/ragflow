@@ -1,0 +1,11 @@
+internal/service/document/document_apply_parser_config.go
+internal/service/document/document_crud.go
+internal/service/document/document_dataset_update.go
+internal/service/document/document.go
+internal/service/document/document_ingest.go
+internal/service/document/document_metadata.go
+internal/service/document/document_parse.go
+internal/service/document/document_upload.go
+internal/service/document/file2document.go
+internal/service/document/sync_document.go
+internal/service/document/wiki_refresh.go
