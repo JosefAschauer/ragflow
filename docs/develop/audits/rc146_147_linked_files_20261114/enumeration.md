@@ -87,5 +87,31 @@ document (searched `func Test.*(Link|StorageAddress|ConvertFiles|LinkToDatasets)
 3. Deleting the owning dataset A while B still links the file: today B's docs already have no readable blob (RC-146);
    after an RC-146 fix they would read from A's bucket, so dataset delete must not remove a blob still linked, or must
    hand ownership over. This is the main design choice.
-4. Every site above exists upstream with the same behaviour: an upstream bug and a PR candidate (class B), not fork
-   logic.
+4. Every site above exists upstream with the same behaviour, except the rows marked lab-only (`forkrun` purge,
+   `retireSyncObjects`, `restoreChunkImage`): an upstream bug and a PR candidate (class B), not fork logic.
+
+## Review r1 (sol, 2026-11-14): SHIP WITH FIXES, folded here (report: `review_r1.md`)
+
+5. **(r1 F1, High, verified by the main agent)** A linked document can resolve to ANOTHER document's blob, not only a
+   missing one. Uploads pick a location that is free in their own bucket (`document_upload.go:88-93`; attempt 0 is the
+   plain file name), and `convertFiles` keeps the source location. When B already holds its own object at L, the
+   linked document (renamed `name(1)`, location L) parses, previews and downloads B's unrelated bytes; deleting it as
+   the last link removes `(B, L)` (`document_crud.go:634`), B's own document's blob. User delete removes `(doc.kb_id,
+   L)` the same way (`user_delete.go:306-314`). Upstream is the same.
+6. U1 settled (r1 F2): on MinIO (the lab), S3, GCS and the memory backend, `Move` of a `knowledgebase` File fails
+   (copy from `(folder id, L)`); on OSS with a configured bucket the logical bucket is dropped from the key and the
+   move succeeds (r1 F3: there `(A, L)` and `(B, L)` are one object, so RC-146 does not show and a last-link remove
+   deletes the original).
+7. U2 settled: tag sources accept any tenant File (fails loudly on read); `computeLiveFileHash` reads the requested
+   folder, not `parent_id` (row corrected: a miss returns "" and the file counts as unmodified). U3: the skill indexer
+   reads `(parent_id, L)`; the sidecar gets source bytes from Go (`GetDocumentStorageAddress`); chunk-image and other
+   derived-object readers use the document's own bucket, which is consistent. U4: only "unspecified" is settled.
+8. Sites added: syncer prune `DeleteStale` → `DeleteDocument` (`sync_prune_service.go:48-66`, upstream same);
+   File-row deletes that never touch a linked File (`reparentAndDeleteFolder` `dao/file.go:514-528`, the skills-folder
+   dedupe `file_folder.go:229`, the source folder in `moveEntryRecursive` `:780`); lab-only: `forkindex` object deletes
+   (`state.go:207, :273`), the labdata importer (`importer.go:686-699`, rollback `:1193-1225`) and the exporter's
+   `SourceRef(kb_id, location)` (`selection.go:154`, `export.go:996-1034`), a fourth copy of the resolve rule;
+   `updateSyncDocumentFile` (`sync_document.go:444-472`) rewrites a shared File's name and location regardless of links.
+9. Verdicts corrected: user delete also removes LOCAL blobs other tenants' documents link (`user_delete.go:349-361`) and
+   deletes other users' F2D rows by file id (`:935`); replace-mode linking can remove the owner document in A
+   (`file2document.go:204-215`); `UploadEmptyDocument` writes no blob.
