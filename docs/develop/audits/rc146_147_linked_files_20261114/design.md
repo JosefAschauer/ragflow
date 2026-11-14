@@ -285,6 +285,42 @@ Upstream PRs: U0 + US + U1 (RC-146); U2 + U3 (RC-147, carries U0 if sent first).
   thumbnails, GCS bucket creation, and the Python production fork (`ragflow_p1`), which needs the same change in
   `_convert_files`.
 
+## 9. Review r2 (sol, final round): binding changes (v1.2)
+
+Review r2 (`design_review_r2.md`): SHIP WITH FIXES. The review cap is reached; these changes are binding on the
+implementation and are checked in its code review, not by a third design round. They override the sections above
+where they differ.
+
+- **R1 (U1).** The sentence in §2 "clock skew can only turn a sound pair into a refusal" is wrong: a linking server
+  running behind the uploading server can make a legacy link pass the time rule. Assumption stated: lab and production
+  run each deployment on one host clock (not verified). U1 additionally refuses (`source-not-single-owner`) when another
+  Document of the source's own dataset names the source's location (U0 on `(owner kb, owner location)`); this closes
+  the wrong-bytes case whatever the clocks. Binding on the upstream RC-146 PR. Pin: P15 gains a variant with the
+  remnant's `create_time` set before the File's.
+- **R2 (U4).** `dangling-mapping` no longer writes a row directly: the pair goes through states 1-8 with S absent
+  (`colliding-source-lost`, `adopted-unverified` or `source-lost`).
+- **R3 (U4).** The owner's pair is sound whatever F's mapping count; only non-owner pairs move. F is never an
+  `unmapped-file` candidate while its owner mapping exists. P26 gains a shared-File fixture asserting the owner's File
+  row id and parent are unchanged.
+- **R4 (U4).** New state `missing-document-mapping`: a mapping whose Document row is missing is deleted, then F is
+  re-evaluated (it may become `unmapped-file`). P26 fixture.
+- **R5 (U4).** Accepted as report-only: a member's same-name dataset can yield a false `owner-undecided`.
+- **R6 (U4).** A pair with `K == ""` (virtual source) takes a rows-only branch (own File row, no object check); U0
+  treats `""` as never named.
+- **R7 (U5).** The importer does not re-parent: it writes the imported document's own File row (`addFileFromKB` shape,
+  current `create_time`) and drops the foreign mapping, so U1 and U4 accept the result. P30 asserts U1 accepts the
+  imported pair as a copy source. The §2 header line "imported rows obey it too" applies to rows written by the Python
+  fork's own writers, not to this importer shape.
+- **R8 (pins).** P17 also asserts the copy's own File row and its parent folder; P14 asserts the existing LOCAL path's
+  Document and mapping (not only "no Copy"); P26 state-2 fixture has an object at (B, K) and a `stale` fixture is added;
+  P24 gets a user-delete twin; P23's mutation is "always remove".
+- **R9 (U4).** Apply runs only as a server mode with the app stopped (beside `--migrate`), and each copy re-checks that
+  no object exists at the destination right before writing (`stale` otherwise). "Never overwrites" holds under both.
+- **R10 (pre-existing, recorded).** Upload and web-upload key probes (`document_upload.go:88-95`, `:316-323`) do not
+  reject keys named by another document; after U4 removes the legacy shape no such key exists. Not changed here.
+
+Implementation order: U0, US, U1, U2, U3 (with R1, R8) may start; U4 apply after R2-R4, R6, R9; U5 after R7.
+
 ### Critical files for implementation
 
 `internal/service/document/file2document.go`, `internal/service/document/document_upload.go`,
