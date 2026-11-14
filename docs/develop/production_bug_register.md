@@ -2927,7 +2927,8 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       match its TCM source by md5. Nothing could have been overwritten: the copy scripts (`acu_copy.py`, `acu_swap.py`
       add) write only when the target key does not exist, and none reported one. Not scanned: other datasets with
       linked documents.
-  - Lab fix (2026-11-14, merged `e32df0429`, not deployed; design `audits/rc146_147_linked_files_20261114/design.md`
+  - Lab fix (2026-11-14, merged `e32df0429`, deployed 21:33Z as binary `7317bb77`, live e2e 12/12
+    `rc146_live_e2e.out`; design `audits/rc146_147_linked_files_20261114/design.md`
     v1.2, sol design reviews r1+r2, code review r1 SHIP): linking a `knowledgebase` file copies the owner document's
     object server-side into the target bucket at a key that is neither an object nor named by a target document, and
     the copy gets its own Document, File row and mapping (`convertFiles` → `linkDatasetFile` →
@@ -2964,7 +2965,7 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     ids of the dataset's documents and deletes every `knowledgebase`-source File among them, with no check for links
     from other datasets: deleting dataset B removes the File row that dataset A's original document still maps to.
     Found 2026-11-14 while checking this entry. Also `RebuildConnector` (`internal/dao/connector.go:333-337`).
-  - Lab fix (2026-11-14, merged `e32df0429`, not deployed; same design): dataset delete and connector rebuild delete a
+  - Lab fix (2026-11-14, merged `e32df0429`, deployed 21:33Z as `7317bb77`; same design): dataset delete and connector rebuild delete a
     `knowledgebase` File row only when no mapping to it remains (plain read, then delete by id); document delete and
     user delete remove an object only when no remaining document of that dataset names its key (a failed lookup keeps
     the object). Pins P17-P25, mutation-checked. With the RC-146 copy, new links no longer share rows; the predicates
