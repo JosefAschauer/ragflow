@@ -678,6 +678,12 @@ static-import closure, `CLOSURE_RESIDUE`), `05f7c25de` (`audit` report, `copy` d
   (`rc135_forktest_r1_added_file*.txt`). So the §4.2 bar "all passed per file" is not met for 4 of 59 files, for
   environment reasons; for 3 of them the control shows the pair does not change the result. Checkers: the RC
   acceptance author (this entry) and the reviewer of the merge checkpoint.
+- Re-run with lab services, 2026-11-14 (`harness/forktest.sh --lab-services`: throwaway MySQL database and user,
+  throwaway Qdrant on a per-run network; branch `lab/forktest-net`, sol r2 SHIP with gap R2-1 recorded, merged
+  `1eade2052`; `rc135_forktest_lab_services_*.txt`): 3 files 82 passed, 2 failed (round3 12/12,
+  `test_structure_rows_excluded_inv229.py` 27/28 per RC-142, `test_cross_modal_rerank.py` 43/44, Jina runtime script
+  not vendored); `test_sse_producer_liveness.py` passes the doc-store import and fails collection with
+  `NameError: manager` (RC-142). The control at `22bb643` is identical for all 4 files: the pair changes none of them.
 - Deploy (when merged into the main checkout): the manifest bytes change, so recreate api, ingestor and admin with no
   ingestion task RUNNING; one retrieval per test dataset and the log scan for `byte drift|traceback|panic`.
 - Open: RC-134/RC-136 (the closure names the inv-231 slice; operator decision, design §9 Q3); vendored-file removal
