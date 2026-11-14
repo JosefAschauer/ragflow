@@ -65,7 +65,7 @@ if [ "$lab" = 1 ]; then
   trap 'exit 130' INT
   trap 'exit 143' TERM
   printf "CREATE DATABASE \`%s\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;\nCREATE USER '%s'@'%%' IDENTIFIED BY '%s';\nGRANT ALL PRIVILEGES ON \`%s\`.* TO '%s'@'%%';\nSHOW GRANTS FOR '%s'@'%%';\n" \
-    "$FT_DB" "$FT_DB" "$FT_DB_PASSWORD" "$FT_DB" "$FT_DB" "$FT_DB" | lab_sql | sed "s/$FT_DB_PASSWORD/<redacted>/g"
+    "$FT_DB" "$FT_DB" "$FT_DB_PASSWORD" "$FT_DB" "$FT_DB" "$FT_DB" | lab_sql | awk '{gsub(ENVIRON["FT_DB_PASSWORD"], "<redacted>"); print}'
   echo "lab services: network $lab_net, database $FT_DB"
   network=(--network "$lab_net" -e FT_LAB=1 -e FT_DB -e FT_DB_PASSWORD -e RAGFLOW_SECRET_KEY -e DOC_ENGINE=qdrant)
 fi

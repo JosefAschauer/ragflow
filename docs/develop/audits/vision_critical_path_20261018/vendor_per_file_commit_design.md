@@ -485,7 +485,8 @@ recorded in the update's audit entry (the RC's design/acceptance doc and the led
    `api/apps/restful_apis/evaluation_api.py:25` and `coverage_api.py:28` import `chunk_api` directly,
    and `chunk_api.py:312` uses the `manager` Blueprint that only `register_page` injects, so importing
    `api.apps` raises `NameError: name 'manager' is not defined` whenever the directory lists either
-   file before `chunk_api.py` (the tmpfs copy does; the ext4 tree does not). The control with the pair
+   file before `chunk_api.py` (the tmpfs copy in the run container does; the host checkout's directory
+   order does not). The control with the pair
    at `22bb643` (`..._control_base.txt`) shows the same results, so the pair does not change them.
 3. one retrieval per test dataset after the recreate, logs scanned for `byte drift|traceback|panic`.
 
