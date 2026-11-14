@@ -117,8 +117,8 @@ func TestReportArgsError(t *testing.T) {
 		{[]string{"--bogus", "--fork-abstain=export", "--dataset", "kb1"}, "", "fork-abstain: args: flag provided but not defined: -bogus\n"},
 		{[]string{"--api", "--port", "x"}, "Failed to parse arguments: invalid value \"x\" for flag -port: parse error\n", ""},
 		{[]string{"--api", "--", "--fork-abstain=export"}, "Failed to parse arguments: unexpected argument: --fork-abstain=export\n", ""},
-		{[]string{"--api", "--dataset", "kb1"}, "Failed to parse arguments: --dataset requires --fork-abstain\n", ""},
-		{[]string{"--api", "--dataset", "fork-abstain"}, "Failed to parse arguments: --dataset requires --fork-abstain\n", ""},
+		{[]string{"--api", "--dataset", "kb1"}, "Failed to parse arguments: --dataset requires --fork-abstain or --repair-linked-files\n", ""},
+		{[]string{"--api", "--dataset", "fork-abstain"}, "Failed to parse arguments: --dataset requires --fork-abstain or --repair-linked-files\n", ""},
 	} {
 		argv := append([]string{"ragflow_server"}, c.argv...)
 		_, err := parseArgsFrom(argv)

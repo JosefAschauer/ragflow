@@ -74,6 +74,11 @@ func ResolveServerName(mode string, nameFlag *string, port int) (string, error) 
 			return *nameFlag, nil
 		}
 		return "fork_abstain", nil
+	case "repair-linked-files":
+		if nameFlag != nil {
+			return *nameFlag, nil
+		}
+		return "repair_linked_files", nil
 	default:
 		return "", fmt.Errorf("unsupported server mode %q", mode)
 	}
@@ -95,6 +100,8 @@ func GetServerType(args *ServerArgs) common.ServerType {
 		return common.ServerTypeMigrate
 	case "fork-abstain":
 		return common.ServerTypeForkAbstain
+	case "repair-linked-files":
+		return common.ServerTypeRepairLinkedFiles
 	default:
 		return common.ServerTypeUnknown
 	}

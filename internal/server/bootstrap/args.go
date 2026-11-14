@@ -21,7 +21,7 @@ package bootstrap
 // runners and the API server wiring can be moved into their own packages and
 // still receive the parsed arguments.
 type ServerArgs struct {
-	Mode          *string // admin | api | ingestor | syncer | deepdoc | migrate | fork-abstain
+	Mode          *string // admin | api | ingestor | syncer | deepdoc | migrate | fork-abstain | repair-linked-files
 	HelpFlag      bool
 	VersionFlag   bool
 	LogLevel      *string
@@ -54,6 +54,13 @@ type ServerArgs struct {
 	DocID       *string
 	Model       *string
 	Language    *string
+
+	// RepairLinkedFiles is --repair-linked-files (Mode
+	// "repair-linked-files"): RepairApply is --apply, RepairDatasets the
+	// --dataset ids (comma-separated), empty for every dataset.
+	RepairLinkedFiles bool
+	RepairApply       bool
+	RepairDatasets    []string
 }
 
 // SelectedLogLevel resolves the effective log level: an explicit --log-level

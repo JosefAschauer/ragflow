@@ -125,6 +125,8 @@ func parseArgsFrom(argv []string) (*bootstrap.ServerArgs, error) {
 		versionFlag        bool
 		modes              []string
 		forkAbstain        string
+		repairLinkedFiles  bool
+		repairApply        bool
 		dataset            string
 		docID              string
 		model              string
@@ -149,6 +151,8 @@ func parseArgsFrom(argv []string) (*bootstrap.ServerArgs, error) {
 	fs.BoolVar(&versionFlag, "version", false, "")
 	fs.BoolVar(&versionFlag, "v", false, "")
 	fs.StringVar(&forkAbstain, "fork-abstain", "", "")
+	fs.BoolVar(&repairLinkedFiles, "repair-linked-files", false, "")
+	fs.BoolVar(&repairApply, "apply", false, "")
 	fs.StringVar(&dataset, "dataset", "", "")
 	fs.StringVar(&docID, "doc-id", "", "")
 	fs.StringVar(&model, "model", "", "")
@@ -201,6 +205,10 @@ func parseArgsFrom(argv []string) (*bootstrap.ServerArgs, error) {
 			args.VersionFlag = versionFlag
 		case "fork-abstain":
 			args.ForkAbstain = &forkAbstain
+		case "repair-linked-files":
+			args.RepairLinkedFiles = repairLinkedFiles
+		case "apply":
+			args.RepairApply = repairApply
 		case "dataset":
 			args.Dataset = &dataset
 		case "doc-id":
@@ -229,6 +237,9 @@ func parseArgsFrom(argv []string) (*bootstrap.ServerArgs, error) {
 	if len(modes) > 0 {
 		mode := modes[len(modes)-1]
 		args.Mode = &mode
+	}
+	if err := repairLinkedFilesArgs(args, len(modes) > 0); err != nil {
+		return nil, err
 	}
 	if err := forkAbstainArgs(args, len(modes) > 0, helpFlag); err != nil {
 		return nil, err
@@ -269,6 +280,9 @@ func forkAbstainArgs(args *bootstrap.ServerArgs, modeSet, help bool) error {
 		for name, set := range map[string]bool{"dataset": args.Dataset != nil, "doc-id": args.DocID != nil,
 			"model": args.Model != nil, "language": args.Language != nil} {
 			if set {
+				if name == "dataset" {
+					return errors.New("--dataset requires --fork-abstain or --repair-linked-files")
+				}
 				return fmt.Errorf("--%s requires --fork-abstain", name)
 			}
 		}
@@ -294,6 +308,36 @@ func forkAbstainArgs(args *bootstrap.ServerArgs, modeSet, help bool) error {
 		args.Language = &english
 	}
 	mode := "fork-abstain"
+	args.Mode = &mode
+	return nil
+}
+
+// repairLinkedFilesArgs checks the standalone linked-file repair command:
+// --repair-linked-files [--apply] [--dataset <id>[,<id>...]]. It is its own
+// mode, combines with no mode flag nor --fork-abstain, and takes --dataset as
+// its scope.
+func repairLinkedFilesArgs(args *bootstrap.ServerArgs, modeSet bool) error {
+	if !args.RepairLinkedFiles {
+		if args.RepairApply {
+			return errors.New("--apply requires --repair-linked-files")
+		}
+		return nil
+	}
+	if modeSet || args.ForkAbstain != nil {
+		return errors.New("--repair-linked-files is a standalone command and combines with no mode flag")
+	}
+	if args.Dataset != nil {
+		for _, id := range strings.Split(*args.Dataset, ",") {
+			if id = strings.TrimSpace(id); id != "" {
+				args.RepairDatasets = append(args.RepairDatasets, id)
+			}
+		}
+		if len(args.RepairDatasets) == 0 {
+			return errors.New("--dataset names no dataset")
+		}
+		args.Dataset = nil
+	}
+	mode := "repair-linked-files"
 	args.Mode = &mode
 	return nil
 }
@@ -351,7 +395,8 @@ func printHelpTo(w io.Writer, args *bootstrap.ServerArgs) {
 		fmt.Fprintf(w, "  --deepdoc      \tRun as DeepDoc server\n\n")
 		fmt.Fprintf(w, "Standalone action (mutually exclusive with a mode):\n")
 		fmt.Fprintf(w, "  --migrate      \tRun database migrations and exit\n")
-		fmt.Fprintf(w, "  --fork-abstain export|ab\tExport abstain candidates or run the abstain A/B of a fork dataset, then exit\n\n")
+		fmt.Fprintf(w, "  --fork-abstain export|ab\tExport abstain candidates or run the abstain A/B of a fork dataset, then exit\n")
+		fmt.Fprintf(w, "  --repair-linked-files\tReport (or with --apply repair) linked dataset files, then exit\n\n")
 		fmt.Fprintf(w, "Common options:\n")
 		fmt.Fprintf(w, "  -f, --config string\tPath to configuration file\n")
 		fmt.Fprintf(w, "  -p, --port int \tServer port (overrides config file)\n")
@@ -389,6 +434,18 @@ func printHelpTo(w io.Writer, args *bootstrap.ServerArgs) {
 		fmt.Fprintf(w, "  --dataset string\tDataset (knowledge base) id (required)\n")
 		fmt.Fprintf(w, "  --model string \tIMAGE2TEXT model id to adjudicate with (required; empty: the lane does not run)\n")
 		fmt.Fprintf(w, "  --language string\tAnswer language (default: English)\n")
+		fmt.Fprintf(w, "  -f --config string\tPath to config file\n")
+		fmt.Fprintf(w, "  --log-level string\tLog level: debug, info, warn, error (default: warn)\n")
+		fmt.Fprintf(w, "  -h, --help     \t\tShow this help message and exit\n")
+	case *args.Mode == "repair-linked-files":
+		fmt.Fprintf(w, "Usage: %s --repair-linked-files [--apply] [--dataset <id>[,<id>...]] [OPTIONS]\n\n", os.Args[0])
+		fmt.Fprintf(w, "Report the dataset files whose mappings break one document per dataset file, one JSON line per\n")
+		fmt.Fprintf(w, "pair and a totals line on stdout. With --apply, give each linked document its own File row, copying\n")
+		fmt.Fprintf(w, "the owner's object where the document has none. No object is removed or overwritten.\n")
+		fmt.Fprintf(w, "Run --apply only with the API, ingestor and syncer stopped.\n\n")
+		fmt.Fprintf(w, "Options:\n")
+		fmt.Fprintf(w, "  --apply        \tWrite the plan (default: report only)\n")
+		fmt.Fprintf(w, "  --dataset string\tComma-separated dataset ids whose documents' pairs to evaluate (default: all)\n")
 		fmt.Fprintf(w, "  -f --config string\tPath to config file\n")
 		fmt.Fprintf(w, "  --log-level string\tLog level: debug, info, warn, error (default: warn)\n")
 		fmt.Fprintf(w, "  -h, --help     \t\tShow this help message and exit\n")
@@ -538,7 +595,7 @@ func main() {
 		}
 		globalConfig.SetAdminHTTPPort(port)
 	case common.ServerTypeIngestion, common.ServerTypeFileSyncer, common.ServerTypeDeepDocGPU, common.ServerTypeDeepDocAscend, common.ServerTypeDeepDocCPU, common.ServerTypeMigrate,
-		common.ServerTypeForkAbstain:
+		common.ServerTypeForkAbstain, common.ServerTypeRepairLinkedFiles:
 		// No port embedding; the final name is derived below.
 	default:
 		common.Error(fmt.Sprintf("invalid server mode: %v", serverType), nil)
@@ -619,6 +676,11 @@ func main() {
 	// engine, Kvrocks or message queue.
 	if serverType == common.ServerTypeForkAbstain {
 		code := runForkAbstain(ctx, arguments)
+		common.SyncAudit()
+		os.Exit(code)
+	}
+	if serverType == common.ServerTypeRepairLinkedFiles {
+		code := runRepairLinkedFiles(ctx, arguments, os.Stdout, os.Stderr)
 		common.SyncAudit()
 		os.Exit(code)
 	}
