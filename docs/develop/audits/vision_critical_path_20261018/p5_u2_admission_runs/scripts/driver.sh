@@ -17,6 +17,9 @@ QUEUE=(
   "2 c804462fa9da19bbc863ab4f3c847288 $TCM"
   "3 a6b6a296b2a511f181271de208d4ec14 $PSY"
 )
+# Restart after a RED: QUEUE_ONLY="2 3" runs only those entries; ATTEMPT=N (> 1) suffixes OUTDIR and verdict tag.
+QUEUE_ONLY=${QUEUE_ONLY:-}
+ATTEMPT=${ATTEMPT:-1}
 PREFLIGHT_MAX=360      # polls of 60 s = 6 h
 ROW_MAX=600            # s for the admission to create this run's ingestion_task row
 PARSE_MAX=72000        # s = 20 h (prediction 9.6 h for the largest)
@@ -40,7 +43,7 @@ if [ -f $EV/driver.pid ]; then
   op=$(cat $EV/driver.pid); case "$(ps -p "$op" -o args= 2>/dev/null)" in *driver.sh*) echo "driver $op already running"; exit 1;; esac
 fi
 echo $$ > $EV/driver.pid
-log "driver start pid $$; queue: $(for q in "${QUEUE[@]}"; do echo -n "${q#* } | "; done)"
+log "driver start pid $$; only '${QUEUE_ONLY:-all}' attempt $ATTEMPT; queue: $(for q in "${QUEUE[@]}"; do echo -n "${q#* } | "; done)"
 
 stop_doc() { # DOC DS reason: the one stop this driver issues (deadline); retried every 1 s, at most 300 times
   local r i; for i in $(seq 1 300); do
@@ -51,7 +54,9 @@ stop_doc() { # DOC DS reason: the one stop this driver issues (deadline); retrie
 }
 
 for q in "${QUEUE[@]}"; do
-  read -r N DOC DS <<< "$q"; CUR=$DOC; O=""
+  read -r N DOC DS <<< "$q"
+  if [ -n "$QUEUE_ONLY" ]; then case " $QUEUE_ONLY " in *" $N "*) ;; *) continue;; esac; fi
+  CUR=$DOC; O=""
   SHORT=${DOC:0:8}
   # sanity: the document is in this dataset, and nothing else is touched
   kb=$(SQL "select kb_id from document where id='$DOC'")
@@ -66,7 +71,8 @@ for q in "${QUEUE[@]}"; do
     sleep 60
   done
   [ $ok = 1 ] || halt "$SHORT: preflight not clean within 6 h: $pf"
-  O=$EV/r${N}_${SHORT}
+  O=$EV/r${N}_${SHORT}; TAG=r$N
+  [ "$ATTEMPT" != 1 ] && { O=${O}_a$ATTEMPT; TAG=r${N}a$ATTEMPT; }
   [ -e $O ] && halt "$SHORT: OUTDIR $O already exists (a fresh OUTDIR per document)"
   mkdir -p $O
   log "$SHORT preflight clean: $pf"
@@ -169,7 +175,7 @@ for q in "${QUEUE[@]}"; do
   python3 -I -B $S/analyze_u2m.py $O $DOC $SRC > $O/analysis.json 2> $O/analysis.err
   [ "$EEND" -gt "$TERMINAL_MS" ] && python3 -I -B $S/summarize_window.py $O $TERMINAL_MS $EEND > $O/enrich_window.json 2> $O/enrich_window.err
   v=$(python3 -I -B $S/gates.py $O 2> $O/gates.err) || v="RED gates.py failed: $(head -c 300 $O/gates.err)"
-  echo "r$N $SHORT $(date -u +%FT%TZ) $v" >> $EV/verdicts.txt
+  echo "$TAG $SHORT $(date -u +%FT%TZ) $v" >> $EV/verdicts.txt
   log "$SHORT verdict: $v"
   case "$v" in GREEN*) ;; *) halt "$SHORT: $v";; esac
 done
