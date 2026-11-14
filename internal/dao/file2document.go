@@ -69,6 +69,30 @@ func (dao *File2DocumentDAO) GetByFileID(ctx context.Context, db *gorm.DB, fileI
 	return mappings, err
 }
 
+// UnmappedFileIDs returns the ids of fileIDs that no file2document row maps,
+// in their given order. It is a plain read: it takes no row locks.
+func (dao *File2DocumentDAO) UnmappedFileIDs(ctx context.Context, db *gorm.DB, fileIDs []string) ([]string, error) {
+	if len(fileIDs) == 0 {
+		return nil, nil
+	}
+	var mapped []string
+	if err := db.WithContext(ctx).Model(&entity.File2Document{}).
+		Where("file_id IN ?", fileIDs).Distinct().Pluck("file_id", &mapped).Error; err != nil {
+		return nil, err
+	}
+	isMapped := make(map[string]struct{}, len(mapped))
+	for _, id := range mapped {
+		isMapped[id] = struct{}{}
+	}
+	unmapped := make([]string, 0, len(fileIDs))
+	for _, id := range fileIDs {
+		if _, ok := isMapped[id]; !ok {
+			unmapped = append(unmapped, id)
+		}
+	}
+	return unmapped, nil
+}
+
 // DeleteByFileID deletes file2document mappings by file ID
 func (dao *File2DocumentDAO) DeleteByFileID(ctx context.Context, db *gorm.DB, fileID string) error {
 	return db.WithContext(ctx).Unscoped().Where("file_id = ?", fileID).Delete(&entity.File2Document{}).Error
