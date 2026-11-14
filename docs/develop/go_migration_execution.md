@@ -8,7 +8,16 @@
   on its own. Main agent re-ran `GO_LAB_BUILD=…/build-u2adm docker/go-lab-test.sh ./internal/service/...
   ./internal/dao/... ./internal/admin/... ./internal/storage/...`: rc=0, 17 ok; spot mutation of the U2 filter fails
   its pin. Upstream-PR candidates (class B); `InsertDocument`'s signature and fork test helpers differ from upstream.
-  Next: U4 repair (dry run for the operator), U5 labdata; deploy needs an operator OK (app recreate).
+  Next: U4 repair (dry run for the operator), U5 labdata.
+- Deploy 2026-11-14 21:33Z (operator go, queue still waiting on the GPU): binary `7317bb779b95a592` (offline
+  `build.sh --go`, root `build-budget`, lld; `--api|--admin|--ingestor|--syncer --help` exit 1 with usage), old
+  `faa0727b1b326305` backed up as `backups/ragflow_server.pre-rc146-20261114T213307`; no schema change, no migrate.
+  Preflight act=0 typed=0 children=0. Recreate api/ingestor/admin: binary sha checked inside, 0 restarts. Smoke
+  (`revendor_r34_step3a/datastep/smoke.sh`): ready 5, TCM/Psychology/music/TCM-rerank HTTP 200, 30 chunks each; log
+  scan 0/0/0. Live e2e on throwaway datasets (`audits/rc146_147_linked_files_20261114/rc146_live_e2e.{sh,out}`): 12/12
+  PASS (link into a dataset holding its own `x.txt` → copy at `x(1).txt` with the source bytes; source File keeps one
+  mapping; copy survives the source dataset's delete; deleting the copy keeps the target's own object; no rows left).
+  The P5 U2 attempt-2 queue will run on this binary (admission code unchanged).
 - P5 U2 admission queue: r1 99569ec4 GREEN (11/11 gates, nonreclaim 11.775 GiB; `73528b6f9`); r2 c804462f RED by
   the GPU watchdog (non-lab GPU holders at 22.7 GB at admission; `9b73940ab`). Restart of c804462f + a6b6a296 as
   attempt 2 waits for the GPU (`start_when_gpu_low.sh`, ≤ 16,500 MiB for 10 min; `3011c47f2`).
