@@ -331,6 +331,12 @@ type exportFixture struct {
 // before it is written (and before files are hashed, for ledgers).
 func buildExport(t *testing.T, ledgerExtra []Entry, mutate func(*Manifest)) exportFixture {
 	t.Helper()
+	return buildExportTables(t, ledgerExtra, mutate, nil)
+}
+
+// buildExportTables is buildExport with the exported SQL rows edited first.
+func buildExportTables(t *testing.T, ledgerExtra []Entry, mutate func(*Manifest), edit func(map[string][]Row)) exportFixture {
+	t.Helper()
 	dir := fastTempDir(t)
 	for _, sub := range []string{"ledger", "sql", "qdrant", "objects"} {
 		if err := os.MkdirAll(filepath.Join(dir, sub), 0o755); err != nil {
@@ -347,6 +353,9 @@ func buildExport(t *testing.T, ledgerExtra []Entry, mutate func(*Manifest)) expo
 		"user": {fixtureUserRow()}, "user_tenant": {fixtureUserTenantRow()}, "tenant_model_provider": {fixtureProviderRow()},
 		"tenant_model_instance": {fixtureInstanceRow()}, "tenant_model": {fixtureTenantModelRow()}, "system_settings": {fixtureSystemSettingRow()},
 		"file": fixtureFileRows(), "file2document": {fixtureFile2DocumentRow()},
+	}
+	if edit != nil {
+		edit(tables)
 	}
 	doc, kb := fixtureDocumentRow(), fixtureKnowledgebaseRow()
 	sourceDigest := NewDigester()

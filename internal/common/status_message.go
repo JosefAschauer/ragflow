@@ -31,16 +31,17 @@ const (
 type ServerType string
 
 const (
-	ServerTypeAdmin         ServerType = "admin"          // Admin server
-	ServerTypeAPI           ServerType = "api"            // API server
-	ServerTypeIngestion     ServerType = "ingestor"       // Ingestion server
-	ServerTypeFileSyncer    ServerType = "syncer"         // File syncer server
-	ServerTypeDeepDocGPU    ServerType = "deepdoc_gpu"    // DeepDoc GPU server
-	ServerTypeDeepDocCPU    ServerType = "deepdoc_cpu"    // DeepDoc CPU server
-	ServerTypeDeepDocAscend ServerType = "deepdoc_ascend" // DeepDoc Ascend server
-	ServerTypeMigrate       ServerType = "migrate"        // Migrate server
-	ServerTypeForkAbstain   ServerType = "fork_abstain"   // Fork abstain export or A/B command
-	ServerTypeUnknown       ServerType = "unknown"        // Unknown server
+	ServerTypeAdmin             ServerType = "admin"               // Admin server
+	ServerTypeAPI               ServerType = "api"                 // API server
+	ServerTypeIngestion         ServerType = "ingestor"            // Ingestion server
+	ServerTypeFileSyncer        ServerType = "syncer"              // File syncer server
+	ServerTypeDeepDocGPU        ServerType = "deepdoc_gpu"         // DeepDoc GPU server
+	ServerTypeDeepDocCPU        ServerType = "deepdoc_cpu"         // DeepDoc CPU server
+	ServerTypeDeepDocAscend     ServerType = "deepdoc_ascend"      // DeepDoc Ascend server
+	ServerTypeMigrate           ServerType = "migrate"             // Migrate server
+	ServerTypeForkAbstain       ServerType = "fork_abstain"        // Fork abstain export or A/B command
+	ServerTypeRepairLinkedFiles ServerType = "repair_linked_files" // Linked-file repair command
+	ServerTypeUnknown           ServerType = "unknown"             // Unknown server
 )
 
 type BaseMessage struct {

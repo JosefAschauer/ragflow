@@ -178,8 +178,9 @@ func fixtureFileRows() []Row {
 		return row(values)
 	}
 	file := folder("fc083aea7c5211f1a9fdf76463b3a55a", "a6b56930b2a511f181271de208d4ec14", "Fromm, Erich/Das Unbewusste.epub", "knowledgebase")
-	loc, size, typ := "Fromm, Erich/Das Unbewusste (1197)/Das Unbewusste.epub", "917588", "doc"
-	file["location"], file["size"], file["type"] = &loc, &size, &typ
+	// The upload wrote the File after its document.
+	loc, size, typ, created := "Fromm, Erich/Das Unbewusste (1197)/Das Unbewusste.epub", "917588", "doc", "1789723100500"
+	file["location"], file["size"], file["type"], file["create_time"] = &loc, &size, &typ, &created
 	return []Row{
 		folder("18ae69f225c011f0b40b0242ac140007", "18ae69f225c011f0b40b0242ac140007", "/", ""),
 		folder("5c17e91c25c911f0ad880242ac140007", "18ae69f225c011f0b40b0242ac140007", ".knowledgebase", "knowledgebase"),

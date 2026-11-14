@@ -689,6 +689,21 @@ func (e *Exporter) exportTables(ctx context.Context) error {
 	for _, row := range e.tables["document"] {
 		docs[row.Val("id")] = row
 	}
+	// Two documents of one dataset naming one key would import as two owners
+	// of one object (a legacy link onto another upload's key).
+	named := map[string]string{}
+	for _, id := range sortedKeys(docs) {
+		row := docs[id]
+		if row.Val("location") == "" {
+			continue
+		}
+		key := row.Val("kb_id") + "\x00" + row.Val("location")
+		if other, seen := named[key]; seen {
+			return fmt.Errorf("export: documents %s and %s of dataset %s name the same key %q; each selected document needs an object of its own",
+				other, id, row.Val("kb_id"), row.Val("location"))
+		}
+		named[key] = id
+	}
 	f2d, err := e.mysql.Select(ctx, selectFile2Documents, sel.AllDocIDs())
 	if err != nil {
 		return err
@@ -700,6 +715,10 @@ func (e *Exporter) exportTables(ctx context.Context) error {
 	fileIDs := make([]string, 0, len(f2d))
 	fileDoc := map[string]string{}
 	for _, row := range f2d {
+		if other, shared := fileDoc[row.Val("file_id")]; shared {
+			return fmt.Errorf("export: documents %s and %s share file %s; each selected document needs a file of its own",
+				other, row.Val("document_id"), row.Val("file_id"))
+		}
 		fileIDs = append(fileIDs, row.Val("file_id"))
 		fileDoc[row.Val("file_id")] = row.Val("document_id")
 	}
