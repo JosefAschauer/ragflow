@@ -277,6 +277,31 @@ func loadUserDeletionData(ctx context.Context, userID string) (*userDeletionData
 	return data, nil
 }
 
+// datasetKeys is the set of storage keys the remaining documents of a
+// surviving dataset name, or the error reading it.
+type datasetKeys struct {
+	named map[string]struct{}
+	err   error
+}
+
+// remainingDocumentKeys returns the storage keys named by the documents of
+// the dataset that are not being deleted.
+func remainingDocumentKeys(ctx context.Context, kbID string, deleting map[string]struct{}) (map[string]struct{}, error) {
+	var documents []entity.Document
+	if err := dao.DB.WithContext(ctx).Model(&entity.Document{}).Select("id", "location").
+		Where("kb_id = ? AND location <> ?", kbID, "").Find(&documents).Error; err != nil {
+		return nil, err
+	}
+	keys := make(map[string]struct{}, len(documents))
+	for _, document := range documents {
+		if _, deleted := deleting[document.ID]; deleted || document.Location == nil {
+			continue
+		}
+		keys[*document.Location] = struct{}{}
+	}
+	return keys, nil
+}
+
 func (data *userDeletionData) deleteExternalData(ctx context.Context, docEngine engine.DocEngine, store storage.Storage, forkGuard *forkrun.Guard) error {
 	// External stores cannot join the SQL transaction. Keep the user row until
 	// cleanup succeeds so a failed request can be retried.
@@ -298,11 +323,39 @@ func (data *userDeletionData) deleteExternalData(ctx context.Context, docEngine 
 	for _, id := range data.datasetIDs {
 		datasetIDs[id] = struct{}{}
 	}
+	// In a dataset that survives, a remaining document may name the same key;
+	// the object stays for it. Each surviving dataset is read once for the keys
+	// its remaining documents name. A deleted dataset's documents are all being
+	// deleted with its bucket.
+	deletingDocIDs := make(map[string]struct{}, len(data.documents))
+	for _, document := range data.documents {
+		deletingDocIDs[document.ID] = struct{}{}
+	}
+	remainingKeys := make(map[string]datasetKeys)
+	for _, document := range data.documents {
+		if _, deleting := datasetIDs[document.KbID]; deleting {
+			continue
+		}
+		if _, read := remainingKeys[document.KbID]; !read {
+			keys, err := remainingDocumentKeys(ctx, document.KbID, deletingDocIDs)
+			remainingKeys[document.KbID] = datasetKeys{named: keys, err: err}
+		}
+	}
 	for _, document := range data.documents {
 		if document.Location == nil || *document.Location == "" {
 			continue
 		}
 		docNameID := namedDocument(document)
+		if keys, surviving := remainingKeys[document.KbID]; surviving {
+			if keys.err != nil {
+				common.Warn("Document object kept: key lookup failed", zap.String("document", docNameID), zap.String("document_id", document.ID), zap.String("bucket", document.KbID), zap.Error(keys.err))
+				continue
+			}
+			if _, named := keys.named[*document.Location]; named {
+				common.Warn("Document object kept: another document names its key", zap.String("document", docNameID), zap.String("document_id", document.ID), zap.String("bucket", document.KbID))
+				continue
+			}
+		}
 		exists, err := store.ObjectExists(ctx, document.KbID, *document.Location)
 		if err != nil {
 			return fmt.Errorf("check document %s: %w", document.ID, err)
