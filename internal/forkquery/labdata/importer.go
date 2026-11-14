@@ -672,30 +672,14 @@ func (im *Importer) plan() error {
 		return fmt.Errorf("import: %d document rows for %d selected documents", len(docs), len(im.manifest.Selection.AllDocIDs()))
 	}
 	// Files: folders first (parents before children), then the documents' files.
-	var folders, files []*entity.File
-	for _, row := range im.rows("file") {
-		f, err := mapFile(row)
-		if err != nil {
-			return err
-		}
-		if f.Type == "folder" {
-			folders = append(folders, f)
-		} else {
-			files = append(files, f)
-		}
-	}
-	ordered, err := orderFolders(folders, tenant.ID)
+	files, mappings, folders, err := im.planFiles(docs, kbs, tenant.ID)
 	if err != nil {
 		return err
 	}
-	for _, f := range append(ordered, files...) {
+	for _, f := range append(folders, files...) {
 		add(&im.phase1, "file", byID(f.ID), func(tx *gorm.DB) error { return tx.Create(f).Error })
 	}
-	for _, row := range im.rows("file2document") {
-		f2d, err := mapFile2Document(row)
-		if err != nil {
-			return err
-		}
+	for _, f2d := range mappings {
 		add(&im.phase1, "file2document", byID(f2d.ID), func(tx *gorm.DB) error { return tx.Create(f2d).Error })
 	}
 	settingRow, err := one("system_settings")
@@ -745,6 +729,148 @@ func (im *Importer) plan() error {
 	}
 	im.report["rows_phase1"], im.report["rows_phase2"] = len(im.phase1), len(im.phase2)
 	return nil
+}
+
+// planFiles maps the exported File and file2document rows. A dataset File the
+// document was not created for (the document is newer than the File: a link
+// to another dataset's file) is not written: the document gets its own File
+// row in its dataset's folder, in the shape an upload writes, and its mapping
+// names that row. Only the folders above a written File are written; a
+// missing dataset folder (or .knowledgebase folder) is planned under the
+// tenant's root. It returns the Files, the mappings and the folders,
+// parents first.
+func (im *Importer) planFiles(docs map[string]*entity.Document, kbs map[string]*entity.Knowledgebase, tenantID string) (files []*entity.File, mappings []*entity.File2Document, folders []*entity.File, err error) {
+	exported := map[string]*entity.File{}
+	var exportedFolders []*entity.File
+	for _, row := range im.rows("file") {
+		f, err := mapFile(row)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		exported[f.ID] = f
+		if f.Type == "folder" {
+			exportedFolders = append(exportedFolders, f)
+		}
+	}
+	planned := map[string]*entity.File{}
+	child := func(parentID, name string) *entity.File {
+		for _, f := range exportedFolders {
+			if f.ParentID == parentID && f.ID != parentID && f.Name == name && f.TenantID == tenantID {
+				return f
+			}
+		}
+		for _, f := range planned {
+			if f.ParentID == parentID && f.Name == name {
+				return f
+			}
+		}
+		return nil
+	}
+	newFolder := func(id, parentID, name string) *entity.File {
+		location := ""
+		f := &entity.File{ID: id, ParentID: parentID, UserID: tenantID, TenantID: tenantID, CreatedBy: tenantID, Name: name,
+			Type: "folder", Location: &location, SourceType: string(entity.FileSourceKnowledgebase)}
+		planned[id] = f
+		return f
+	}
+	datasetFolder := func(kb *entity.Knowledgebase) (*entity.File, error) {
+		var root *entity.File
+		for _, f := range exportedFolders {
+			if f.ParentID == f.ID && f.TenantID == tenantID {
+				root = f
+			}
+		}
+		if root == nil {
+			return nil, fmt.Errorf("import: no root folder of tenant %s for the folder of dataset %s", tenantID, kb.ID)
+		}
+		kbRoot := child(root.ID, dao.DatasetFolderName)
+		if kbRoot == nil {
+			kbRoot = newFolder(im.runID("folder", dao.DatasetFolderName), root.ID, dao.DatasetFolderName)
+		}
+		folder := child(kbRoot.ID, kb.Name)
+		if folder == nil {
+			folder = newFolder(im.runID("folder", kb.ID), kbRoot.ID, kb.Name)
+		}
+		return folder, nil
+	}
+	written := map[string]bool{}
+	for _, row := range im.rows("file2document") {
+		f2d, err := mapFile2Document(row)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		file, doc := exported[deref(f2d.FileID)], docs[deref(f2d.DocumentID)]
+		if file != nil && doc != nil && file.SourceType == string(entity.FileSourceKnowledgebase) && !createdFor(doc, file) {
+			kb := kbs[doc.KbID]
+			if kb == nil {
+				return nil, nil, nil, fmt.Errorf("import: document %s of dataset %s, not imported", doc.ID, doc.KbID)
+			}
+			folder, err := datasetFolder(kb)
+			if err != nil {
+				return nil, nil, nil, err
+			}
+			own := dao.DatasetDocumentFile(im.runID("file", doc.ID), doc, folder.ID, kb.TenantID)
+			files = append(files, own)
+			docID := doc.ID
+			f2d = &entity.File2Document{ID: im.runID("file2document", doc.ID), FileID: &own.ID, DocumentID: &docID}
+		} else if file != nil {
+			written[file.ID] = true
+		}
+		mappings = append(mappings, f2d)
+	}
+	needed := map[string]bool{}
+	var mark func(id string)
+	mark = func(id string) {
+		f := exported[id]
+		if f == nil {
+			f = planned[id]
+		}
+		if f == nil || needed[id] {
+			return
+		}
+		needed[id] = true
+		mark(f.ParentID)
+	}
+	for _, row := range im.rows("file") {
+		f := exported[row.Val("id")]
+		if f.Type == "folder" {
+			continue
+		}
+		if written[f.ID] {
+			files = append(files, f)
+			mark(f.ParentID)
+		}
+	}
+	for _, f := range files {
+		mark(f.ParentID)
+	}
+	var kept []*entity.File
+	for _, f := range exportedFolders {
+		if needed[f.ID] {
+			kept = append(kept, f)
+		}
+	}
+	for _, id := range sortedKeys(planned) {
+		kept = append(kept, planned[id])
+	}
+	folders, err = orderFolders(kept, tenantID)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	return files, mappings, folders, nil
+}
+
+// createdFor reports whether the document was created no later than the File
+// (every writer inserts a document before its File row).
+func createdFor(doc *entity.Document, file *entity.File) bool {
+	return doc.CreateTime != nil && file.CreateTime != nil && *doc.CreateTime <= *file.CreateTime
+}
+
+func deref(p *string) string {
+	if p == nil {
+		return ""
+	}
+	return *p
 }
 
 func (im *Importer) rowByID(table, id string) Row {
