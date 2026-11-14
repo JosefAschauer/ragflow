@@ -468,6 +468,25 @@ recorded in the update's audit entry (the RC's design/acceptance doc and the led
    is tracked. The record must state **`collected N > 0` and `N passed, 0 failed, 0 errors`** per
    file, with pytest's output retained under the audit directory; a collection error or `0 collected`
    is a failed step, not a run.
+   Files that need services run with `forktest.sh --lab-services` (2026-11-14; the default stays
+   `--network none`). It attaches the run container to the internal lab network
+   `ragflow-go-lab_qdrant-go-private` only, creates a throwaway MySQL database and user
+   `forktest_<runid>` (grant: that database only) in `ragflow-go-stack-mysql-go-1`, creates the fork
+   schema there with `init_database_tables`, sets `DOC_ENGINE=qdrant` against `qdrant-go` (the lab's doc
+   engine; its start-up health check lists collections, read-only), names MinIO with denied credentials
+   (the client is constructed, never connected), leaves Redis unconfigured with a per-run
+   `RAGFLOW_SECRET_KEY`, and drops the database and user in an EXIT trap. The lab has no Elasticsearch;
+   no RC-135 file needs one (the `KeyError: 'hosts'` failures were the `DOC_ENGINE` default, not an ES
+   requirement). RC-135 records `vendor_per_file_commit/rc135_forktest_lab_services_*.txt`:
+   `test_dialog_service_chat_tail_round3.py` 12/12 passed (10 failed without services);
+   `test_structure_rows_excluded_inv229.py` 27 passed, 1 failed; `test_cross_modal_rerank.py` 43 passed,
+   1 failed (`docker/jina_runtime/server.py` not vendored); `test_sse_producer_liveness.py` collection
+   error. The inv229 failure and the collection error are one fork defect, not the environment:
+   `api/apps/restful_apis/evaluation_api.py:25` and `coverage_api.py:28` import `chunk_api` directly,
+   and `chunk_api.py:312` uses the `manager` Blueprint that only `register_page` injects, so importing
+   `api.apps` raises `NameError: name 'manager' is not defined` whenever the directory lists either
+   file before `chunk_api.py` (the tmpfs copy does; the ext4 tree does not). The control with the pair
+   at `22bb643` (`..._control_base.txt`) shows the same results, so the pair does not change them.
 3. one retrieval per test dataset after the recreate, logs scanned for `byte drift|traceback|panic`.
 
 `update` takes the test files at `C` in the same run (they are allowlisted) and lists them in

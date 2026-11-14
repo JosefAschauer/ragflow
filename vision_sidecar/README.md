@@ -306,6 +306,17 @@ The record states `collected N > 0` and `N passed, 0 failed, 0 errors` per file,
 with the output retained under the update's audit directory. A collection error or
 `0 collected` is a failed step, not a run.
 
+The default run has no network. Tests that need MySQL, or that import `api.apps`
+(which runs `settings.init_settings()` and so builds a doc-store connection), run
+with `forktest.sh --lab-services vision_sidecar <files...>`: the container joins
+the internal lab network `ragflow-go-lab_qdrant-go-private` only, gets a throwaway
+MySQL database and user `forktest_<runid>` (granted on that database only) with the
+fork schema, `DOC_ENGINE=qdrant` against `qdrant-go` (read-only health check),
+MinIO named with denied credentials and no Redis. An EXIT trap drops the database
+and user, also on failure; `SHOW DATABASES LIKE 'forktest_%'` is empty after a run.
+The lab has no Elasticsearch, and the mode never touches the `ragflow_go` database.
+The script header lists everything it touches.
+
 Any change of `manifest.json` changes `manifest_sha256`: recreate api, ingestor and
 admin after it lands in the mounted checkout (no ingestion task RUNNING first),
 otherwise every canonical result is refused. There is no `copy` action: the vendor

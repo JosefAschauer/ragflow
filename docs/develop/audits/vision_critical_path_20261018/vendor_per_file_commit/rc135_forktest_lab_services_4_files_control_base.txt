@@ -1,0 +1,109 @@
+Grants for forktest_20261114115549_3395124@%
+GRANT USAGE ON *.* TO `forktest_20261114115549_3395124`@`%`
+GRANT ALL PRIVILEGES ON `forktest_20261114115549_3395124`.* TO `forktest_20261114115549_3395124`@`%`
+lab services: network ragflow-go-lab_qdrant-go-private, database forktest_20261114115549_3395124
+lab services: fork schema created in forktest_20261114115549_3395124
+test/unit_test/api/db/services/test_dialog_service_chat_tail_round3.py::test_c5_streaming_turn_creates_one_stream_request
+test/unit_test/api/db/services/test_dialog_service_chat_tail_round3.py::test_c5_suppressed_stream_creates_no_stream_request
+test/unit_test/api/db/services/test_dialog_service_chat_tail_round3.py::test_c6_suppressed_stream_ends_as_delta_then_final
+test/unit_test/api/db/services/test_dialog_service_chat_tail_round3.py::test_c6_suppressed_stream_sends_reasoning_between_think_markers
+test/unit_test/api/db/services/test_dialog_service_chat_tail_round3.py::test_c6_non_stream_turn_keeps_one_event
+test/unit_test/api/db/services/test_dialog_service_chat_tail_round3.py::test_c6_unsuppressed_stream_is_unchanged
+test/unit_test/api/db/services/test_dialog_service_chat_tail_round3.py::test_r1_grounded_direct_answer_streams_its_content
+test/unit_test/api/db/services/test_dialog_service_chat_tail_round3.py::test_r1_grounded_direct_answer_non_stream_is_one_final_event
+test/unit_test/api/db/services/test_dialog_service_chat_tail_round3.py::test_c4_non_stream_rag_agent_answers_with_the_loop_answer_not_a_failed_calls_partial
+test/unit_test/api/db/services/test_dialog_service_chat_tail_round3.py::test_c4_non_stream_rag_agent_keeps_a_direct_model_answer
+test/unit_test/api/db/services/test_dialog_service_chat_tail_round3.py::test_c8_source_routed_artifact_counts_as_image_eligible_with_crops
+test/unit_test/api/db/services/test_dialog_service_chat_tail_round3.py::test_c8_without_crops_a_source_routed_artifact_stays_text_only
+test/unit_test/rag/test_structure_rows_excluded_inv229.py::test_ranked_retrieval_rejects_structure_rows_on_qdrant_and_keeps_chunk_wiki_and_mind_map
+test/unit_test/rag/test_structure_rows_excluded_inv229.py::test_ranked_retrieval_rejects_structure_rows_in_the_es_query
+test/unit_test/rag/test_structure_rows_excluded_inv229.py::test_structure_exclusion_preserves_caller_must_not_shapes
+test/unit_test/rag/test_structure_rows_excluded_inv229.py::test_ranked_retrieval_keeps_the_group_and_navigation_exclusions_next_to_it
+test/unit_test/rag/test_structure_rows_excluded_inv229.py::test_every_kg_leg_request_excludes_compile_rows_whatever_the_visual_gate_does[vg-on]
+test/unit_test/rag/test_structure_rows_excluded_inv229.py::test_every_kg_leg_request_excludes_compile_rows_whatever_the_visual_gate_does[vg-off]
+test/unit_test/rag/test_structure_rows_excluded_inv229.py::test_every_kg_leg_request_excludes_compile_rows_whatever_the_visual_gate_does[vg-mixed]
+test/unit_test/rag/test_structure_rows_excluded_inv229.py::test_every_kg_leg_request_excludes_compile_rows_whatever_the_visual_gate_does[lookup-failure]
+test/unit_test/rag/test_structure_rows_excluded_inv229.py::test_kg_leg_filter_rejects_a_structure_entity_and_keeps_graphrag_rows_on_qdrant
+test/unit_test/rag/test_structure_rows_excluded_inv229.py::test_kg_entity_leg_returns_only_graphrag_entities_and_raises_no_key_error
+test/unit_test/rag/test_structure_rows_excluded_inv229.py::test_get_relation_request_excludes_compile_rows
+test/unit_test/rag/test_structure_rows_excluded_inv229.py::test_graphrag_edge_delete_excludes_compile_rows
+test/unit_test/rag/test_structure_rows_excluded_inv229.py::test_default_graphrag_wipe_excludes_compile_rows_and_visual_rows[qdrant]
+test/unit_test/rag/test_structure_rows_excluded_inv229.py::test_default_graphrag_wipe_excludes_compile_rows_and_visual_rows[elasticsearch]
+test/unit_test/rag/test_structure_rows_excluded_inv229.py::test_default_graphrag_wipe_excludes_compile_rows_and_visual_rows[opensearch]
+test/unit_test/rag/test_structure_rows_excluded_inv229.py::test_default_graphrag_wipe_on_infinity_excludes_compile_rows_alone
+test/unit_test/rag/test_structure_rows_excluded_inv229.py::test_explicit_kind_wipe_gets_no_compile_exclusion
+test/unit_test/rag/test_structure_rows_excluded_inv229.py::test_default_graphrag_wipe_deletes_only_graphrag_rows_of_both_structure_scopes
+test/unit_test/rag/test_structure_rows_excluded_inv229.py::test_merge_all_structure_wipe_still_deletes_w4_shaped_dataset_rows
+test/unit_test/rag/test_structure_rows_excluded_inv229.py::test_oceanbase_warns_once_per_exclusion
+test/unit_test/rag/test_structure_rows_excluded_inv229.py::test_expressing_engines_do_not_warn[qdrant]
+test/unit_test/rag/test_structure_rows_excluded_inv229.py::test_expressing_engines_do_not_warn[elasticsearch]
+test/unit_test/rag/test_structure_rows_excluded_inv229.py::test_expressing_engines_do_not_warn[opensearch]
+test/unit_test/rag/test_structure_rows_excluded_inv229.py::test_expressing_engines_do_not_warn[infinity]
+test/unit_test/rag/test_structure_rows_excluded_inv229.py::test_ranked_retrieval_on_oceanbase_warns_that_structure_rows_are_not_excluded
+test/unit_test/rag/test_structure_rows_excluded_inv229.py::test_kg_retrieval_on_oceanbase_warns_that_structure_rows_are_not_excluded
+test/unit_test/rag/test_structure_rows_excluded_inv229.py::test_oceanbase_graphrag_wipe_warns_and_claims_no_exclusion
+test/unit_test/rag/test_structure_rows_excluded_inv229.py::test_alignment_skips_structure_entities_and_still_aligns_graphrag_entities
+test/unit_test/rag/nlp/test_cross_modal_rerank.py::test_no_op_when_rerank_mdl_is_none
+test/unit_test/rag/nlp/test_cross_modal_rerank.py::test_reranks_candidates_by_cross_encoder_score
+test/unit_test/rag/nlp/test_cross_modal_rerank.py::test_rerank_call_passes_question_and_doc_texts
+test/unit_test/rag/nlp/test_cross_modal_rerank.py::test_candidates_without_text_land_at_end_with_zero_score
+test/unit_test/rag/nlp/test_cross_modal_rerank.py::test_empty_candidates_returns_empty_unchanged
+test/unit_test/rag/nlp/test_cross_modal_rerank.py::test_rerank_failure_falls_back_to_rrf_order
+test/unit_test/rag/nlp/test_cross_modal_rerank.py::test_rerank_window_caps_input_and_preserves_rrf_tail
+test/unit_test/rag/nlp/test_cross_modal_rerank.py::test_rerank_window_none_falls_back_to_reranking_all
+test/unit_test/rag/nlp/test_cross_modal_rerank.py::test_rerank_window_larger_than_pool_reranks_all
+test/unit_test/rag/nlp/test_cross_modal_rerank.py::test_explicit_rerank_window_500_overrides_default_ceiling
+test/unit_test/rag/nlp/test_cross_modal_rerank.py::test_blend_alpha_1_0_recovers_pure_cross_encoder_order
+test/unit_test/rag/nlp/test_cross_modal_rerank.py::test_blend_alpha_0_0_recovers_pure_rrf_order
+test/unit_test/rag/nlp/test_cross_modal_rerank.py::test_blend_rescues_topical_text_page_from_visual_crush
+test/unit_test/rag/nlp/test_cross_modal_rerank.py::test_blend_score_is_what_downstream_sees_in_score_field
+test/unit_test/rag/nlp/test_cross_modal_rerank.py::test_blend_invalid_alpha_clamps_to_valid_range
+test/unit_test/rag/nlp/test_cross_modal_rerank.py::test_blend_degenerate_when_all_scores_identical
+test/unit_test/rag/nlp/test_cross_modal_rerank.py::test_weighted_rrf_defaults_to_unweighted
+test/unit_test/rag/nlp/test_cross_modal_rerank.py::test_weighted_rrf_honors_explicit_override
+test/unit_test/rag/nlp/test_cross_modal_rerank.py::test_multimodal_reranker_loads_images_for_vision_candidates
+test/unit_test/rag/nlp/test_cross_modal_rerank.py::test_multimodal_reranker_closes_loaded_images
+test/unit_test/rag/nlp/test_cross_modal_rerank.py::test_multimodal_reranker_image_load_failure_falls_back_to_text
+test/unit_test/rag/nlp/test_cross_modal_rerank.py::test_text_only_reranker_does_not_load_images
+test/unit_test/rag/nlp/test_cross_modal_rerank.py::test_jina_rerank_supports_multimodal_detection
+test/unit_test/rag/nlp/test_cross_modal_rerank.py::test_base_score_multimodal_default_falls_back_to_text_similarity
+test/unit_test/rag/nlp/test_cross_modal_rerank.py::test_llm_bundle_delegates_multimodal_rerank_capability
+test/unit_test/rag/nlp/test_cross_modal_rerank.py::test_jina_m0_local_vllm_uses_score_endpoint_for_multimodal
+test/unit_test/rag/nlp/test_cross_modal_rerank.py::test_jina_m0_vllm_score_payload_has_one_content_object_per_candidate
+test/unit_test/rag/nlp/test_cross_modal_rerank.py::test_jina_m0_vllm_keeps_mixed_candidates_in_one_ordered_request
+test/unit_test/rag/nlp/test_cross_modal_rerank.py::test_jina_m0_vllm_rejects_malformed_score_responses[response0]
+test/unit_test/rag/nlp/test_cross_modal_rerank.py::test_jina_m0_vllm_rejects_malformed_score_responses[response1]
+test/unit_test/rag/nlp/test_cross_modal_rerank.py::test_jina_m0_vllm_rejects_malformed_score_responses[response2]
+test/unit_test/rag/nlp/test_cross_modal_rerank.py::test_local_jina_runtime_score_endpoint_preserves_submitted_doc_indexes
+test/unit_test/rag/nlp/test_cross_modal_rerank.py::test_jina_rerank_supports_multimodal_follows_model_name_for_m0
+test/unit_test/rag/nlp/test_cross_modal_rerank.py::test_jina_rerank_supports_multimodal_false_for_non_m0_model
+test/unit_test/rag/nlp/test_cross_modal_rerank.py::test_encode_image_for_jina_wraps_bare_base64_in_data_url
+test/unit_test/rag/nlp/test_cross_modal_rerank.py::test_encode_image_for_jina_pil_image_produces_data_url
+test/unit_test/rag/nlp/test_cross_modal_rerank.py::test_encode_image_for_jina_returns_none_for_empty_inputs
+test/unit_test/rag/nlp/test_cross_modal_rerank.py::test_jina_endpoint_url_routes_vllm_score_without_v1_prefix
+test/unit_test/rag/nlp/test_cross_modal_rerank.py::test_jina_rerank_strips_factory_suffix_from_model_name
+test/unit_test/rag/nlp/test_cross_modal_rerank.py::test_jina_rerank_strips_other_factory_suffixes
+test/unit_test/rag/nlp/test_cross_modal_rerank.py::test_is_multimodal_rerank_model_detects_m0_variants
+test/unit_test/rag/nlp/test_cross_modal_rerank.py::test_is_multimodal_rerank_model_rejects_text_only_models
+test/unit_test/rag/nlp/test_cross_modal_rerank.py::test_base_supports_multimodal_inherits_model_name_check
+test/unit_test/rag/nlp/test_cross_modal_rerank.py::test_default_blend_alpha_is_modality_aware
+
+==================================== ERRORS ====================================
+______ ERROR collecting test/unit_test/api/test_sse_producer_liveness.py _______
+test/unit_test/api/test_sse_producer_liveness.py:31: in <module>
+    ???
+api/apps/__init__.py:383: in <module>
+    ???
+api/apps/__init__.py:367: in register_page
+    ???
+api/apps/restful_apis/evaluation_api.py:25: in <module>
+    ???
+api/apps/restful_apis/chunk_api.py:312: in <module>
+    ???
+E   NameError: name 'manager' is not defined
+=========================== short test summary info ============================
+ERROR test/unit_test/api/test_sse_producer_liveness.py - NameError: name 'man...
+!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!
+84 tests collected, 1 error in 14.96s
+collection failed
+lab services: dropped database and user forktest_20261114115549_3395124 (cleanup exit 0)
