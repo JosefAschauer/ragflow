@@ -152,6 +152,39 @@ class VendorTests(unittest.TestCase):
                              {"commit": ahead[name]["commit"], "sha256": ahead[name]["sha256"]}, name)
             self.assertNotIn("lab_change", ahead[name], name)
 
+    # The static-import closure residue of the base tree (design §4.1, pin 21a): violations the fork carries at
+    # 22bb643, as (rule, importer, importee, name, detail) -> count. RC-140: ensure_mistral_ocr_from_env (2 sites);
+    # RC-141: the skill generator's RAPTOR constructor keywords; the graphrag smoke scripts and a wiki test import
+    # names their importees no longer define; the two missing_local_imports gaps. Any change is a reviewed edit here.
+    CLOSURE_RESIDUE = {
+        ("call", "rag/svr/task_executor_refactor/dataset_skill_generator.py", "rag/advanced_rag/knowlege_compile/raptor.py",
+         "RecursiveAbstractiveProcessing4TreeOrganizedRetrieval",
+         "keyword clustering_threshold is not a parameter (max_cluster, llm_model, embd_model, prompt, max_token, threshold, "
+         "small_layer_collapse, max_errors, tree_builder, clustering_method, psi_exact_max_leaves, psi_bucket_size)"): 1,
+        ("module", "deepdoc/vision/layout_recognizer.py", "deepdoc.vision.dla_cli", "", ""): 1,
+        ("module", "rag/llm/chat_model.py", "rag.svr.jina_server", "", ""): 1,
+        ("name", "rag/app/naive.py", "api/db/joint_services/tenant_model_service.py", "ensure_mistral_ocr_from_env", ""): 1,
+        ("name", "rag/flow/parser/parser.py", "api/db/joint_services/tenant_model_service.py", "ensure_mistral_ocr_from_env", ""): 1,
+        ("name", "rag/graphrag/general/smoke.py", "rag/graphrag/general/index.py", "update_graph", ""): 1,
+        ("name", "rag/graphrag/general/smoke.py", "rag/graphrag/general/index.py", "with_community", ""): 1,
+        ("name", "rag/graphrag/general/smoke.py", "rag/graphrag/general/index.py", "with_resolution", ""): 1,
+        ("name", "rag/graphrag/light/smoke.py", "rag/graphrag/general/index.py", "update_graph", ""): 1,
+        ("name", "test/unit_test/rag/advanced_rag/knowlege_compile/test_wiki_incremental.py",
+         "rag/advanced_rag/knowlege_compile/structure.py", "CONCEPT_MIN_CLAIMS", ""): 1,
+        ("name", "test/unit_test/rag/advanced_rag/knowlege_compile/test_wiki_incremental.py",
+         "rag/advanced_rag/knowlege_compile/structure.py", "CONCEPT_MIN_SOURCES", ""): 1,
+    }
+
+    def test_real_tree_closure_residue_is_exactly_the_recorded_one(self):
+        # design pin 21a: the residue multiset of the vendored tree; agent/component/__init__.py exports dynamically
+        manifest = json.loads((vendor.BASE / "manifest.json").read_text())
+        closure = vendor.closure(lab_imports.VENDOR, sorted(manifest["files"]))
+        self.assertEqual(self.CLOSURE_RESIDUE, closure.violations)
+        record = closure.record()
+        self.assertIn("agent/component/__init__.py", record["dynamic_exporters"])
+        self.assertEqual(["rag/app/resume.py"], record["dynamic_prompt_loads"])
+        self.assertGreater(record["checked_calls"], 1000)
+
     def test_record_lab_changes_keeps_the_fork_digest_and_commit_and_refuses_bad_records(self):
         # design pin 20: a lab change is retired only by update, never by a record (commit untouched)
         with tempfile.TemporaryDirectory() as tmp:
@@ -274,7 +307,12 @@ class RepoTests(unittest.TestCase):
         self.src, self.root, self.manifest = base / "src", base / "vendor", base / "manifest.json"
         self.src.mkdir()
         self.git("init", "-q")
-        for name, text in self.FILES.items():
+        if self.FILES:
+            self.bootstrap(self.FILES)
+
+    def bootstrap(self, files):
+        """Commit `files` as the first commit and vendor it: the manifest's base."""
+        for name, text in files.items():
             self.write(name, text)
         self.first = self.commit("one")
         self.branch = self.git("rev-parse", "--abbrev-ref", "HEAD").strip()
@@ -283,6 +321,30 @@ class RepoTests(unittest.TestCase):
             (self.root / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(self.src / name, self.root / name)
         self.save(manifest)
+        return self.first
+
+    def second(self, files, delete=(), message="two"):
+        for name, text in files.items():
+            self.write(name, text)
+        for name in delete:
+            (self.src / name).unlink()
+        return self.commit(message)
+
+    def lab_change(self, name, text):
+        """Record a lab edit of the vendored `name` (the fork digest stays the first commit's blob)."""
+        (self.root / name).write_text(text)
+        self.save(vendor.record_lab_changes(self.root, self.load(), {name: {"reason": "r", "register": ["PB-0"], "plan": "p"}}))
+
+    def run_update(self, commit, paths, all_files=False, retire=()):
+        return vendor.update(self.src, commit, paths, self.root, self.manifest, all_files, retire)
+
+    def refuses(self, pattern, commit, paths, all_files=False, retire=()):
+        """The update is refused with `pattern` and leaves vendor and manifest byte-identical."""
+        before = self.snapshot()
+        with self.assertRaisesRegex(ValueError, pattern) as caught:
+            self.run_update(commit, paths, all_files, retire)
+        self.assertEqual(before, self.snapshot())
+        return str(caught.exception)
 
     def git(self, *args):
         env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t",
@@ -327,15 +389,10 @@ class RepoTests(unittest.TestCase):
 
 
 class UpdateTests(RepoTests):
-    """The verified update action against a throwaway source repository."""
+    """The per-file update (design §3.1) against a throwaway source repository."""
 
     def second_commit(self):
-        self.write("rag/b.py", "X = 2\n")
-        self.write("test/unit_test/rag/test_new.py", "import rag.b\n")
-        return self.commit("two")
-
-    def run_update(self, commit, paths):
-        return vendor.update(self.src, commit, paths, self.root, self.manifest)
+        return self.second({"rag/b.py": "X = 2\n", "test/unit_test/rag/test_new.py": "import rag.b\n"})
 
     def test_audit_is_the_committed_tree_in_format_2(self):
         # design §6 commit 1 (R2-4): the bootstrap writer already emits the format-2 entry shape
@@ -350,20 +407,114 @@ class UpdateTests(RepoTests):
         self.assertEqual(manifest, vendor.audit(self.src, "HEAD"))
         self.assertTrue(vendor.verify(self.root, manifest)["verified"])
 
-    def test_update_rewrites_listed_blobs_and_manifest(self):
-        head = self.second_commit()
-        # A dirty working tree must not leak into the vendor: only committed blobs count.
-        self.write("rag/b.py", "X = 3\n")
-        result = self.run_update("HEAD", ["rag/b.py", "test/unit_test/rag/test_new.py"])
-        self.assertEqual(head, result["source_head"])
+    def test_per_file_update_moves_only_the_named_files(self):
+        # design pin 3: rag/a.py and rag/b.py both differ at two; only rag/b.py moves, source_head stays
+        two = self.second({"rag/a.py": "import rag.b\nA = 2\n", "rag/b.py": "X = 2\n"})
+        self.write("rag/b.py", "X = 3\n")  # a dirty working tree never leaks: only committed blobs count
+        result = self.run_update("HEAD", ["rag/b.py"])
+        self.assertEqual({"source_head": self.first, "updated": ["rag/b.py"], "new": [], "retired": [], "unchanged": []},
+                         {k: result[k] for k in ("source_head", "updated", "new", "retired", "unchanged")})
+        self.assertEqual([], result["closure"]["introduced"])
         self.assertEqual(b"X = 2\n", (self.root / "rag/b.py").read_bytes())
+        self.assertEqual(b"import rag.b\n", (self.root / "rag/a.py").read_bytes())
         manifest = self.load()
-        self.assertEqual(head, manifest["source_head"])
-        self.assertEqual(5, len(manifest["files"]))
         self.assertEqual(vendor.render_manifest(manifest), self.manifest.read_text())
-        self.assertTrue(all(e["commit"] == head and "dirty" not in e for e in manifest["files"].values()))
-        self.assertEqual(vendor.sha(b"X = 2\n"), manifest["files"]["rag/b.py"]["sha256"])
-        self.assertEqual(vendor.verify(self.root, manifest)["files"], 5)
+        self.assertEqual(self.first, manifest["source_head"])
+        self.assertEqual({"commit": two, "sha256": vendor.sha(b"X = 2\n"), "bytes": 6}, manifest["files"]["rag/b.py"])
+        self.assertEqual({"commit": self.first, "sha256": vendor.sha(b"import rag.b\n"), "bytes": 13}, manifest["files"]["rag/a.py"])
+        self.assertTrue(all("dirty" not in e for e in manifest["files"].values()))
+        self.assertEqual(4, vendor.verify(self.root, manifest)["files"])
+        # naming every file per path still leaves the base where it is
+        result = self.run_update("HEAD", list(self.FILES))
+        self.assertEqual(self.first, result["source_head"])
+        self.assertEqual(["rag/__init__.py", "rag/a.py", "test/unit_test/rag/test_b.py"], result["updated"])
+        self.assertEqual(["rag/b.py"], result["unchanged"])
+        manifest = self.load()
+        self.assertEqual(self.first, manifest["source_head"])
+        self.assertTrue(all(e["commit"] == two for e in manifest["files"].values()))
+
+    def test_whole_tree_update_moves_the_base(self):
+        # design pin 4: --all sets every commit and source_head to the commit; a vendored file absent there refuses
+        two = self.second({"rag/a.py": "import rag.b\nA = 2\n", "rag/b.py": "X = 2\n"})
+        result = self.run_update("HEAD", [], all_files=True)
+        self.assertEqual(two, result["source_head"])
+        self.assertEqual(sorted(self.FILES), result["updated"])  # every record moves to two, bytes changed or not
+        self.assertEqual([], result["unchanged"])
+        manifest = self.load()
+        self.assertEqual(two, manifest["source_head"])
+        self.assertTrue(all(e["commit"] == two for e in manifest["files"].values()))
+        self.second({}, delete=["rag/a.py"], message="three")
+        self.refuses("Vendored file missing from commit: \\['rag/a.py'\\]", "HEAD", [], all_files=True)
+        with self.assertRaisesRegex(ValueError, "--all takes no --path"):
+            self.run_update("HEAD", ["rag/b.py"], all_files=True)
+
+    def test_a_new_entry_is_added_at_the_commit(self):
+        # design pin 5: a path absent from the manifest and present at two becomes an entry at two
+        two = self.second_commit()
+        result = self.run_update("HEAD", ["test/unit_test/rag/test_new.py"])
+        self.assertEqual(["test/unit_test/rag/test_new.py"], result["new"])
+        self.assertEqual([], result["updated"])
+        manifest = self.load()
+        self.assertEqual({"commit": two, "sha256": vendor.sha(b"import rag.b\n"), "bytes": 13},
+                         manifest["files"]["test/unit_test/rag/test_new.py"])
+        self.assertEqual(self.first, manifest["files"]["rag/b.py"]["commit"])  # the unlisted change at two stays out
+        self.assertEqual(5, vendor.verify(self.root, manifest)["files"])
+
+    def test_a_lab_change_the_fork_moved_needs_the_retire_flag(self):
+        # design pin 6a (R2-5): the fork blob at two differs from fork_sha256
+        self.lab_change("rag/b.py", "X = 1  # lab\n")
+        two = self.second_commit()
+        self.refuses("Lab-changed file needs an explicit decision: rag/b.py \\(register PB-0\\): the fork moved it at %s; "
+                     "re-run with --retire-lab-change rag/b.py" % two, "HEAD", ["rag/b.py"])
+        self.refuses("Lab-changed file needs an explicit decision: rag/b.py", "HEAD", [], all_files=True)
+        self.refuses("--retire-lab-change names a path the update does not take: \\['rag/b.py'\\]", "HEAD",
+                     ["test/unit_test/rag/test_new.py"], retire=["rag/b.py"])
+        result = self.run_update("HEAD", ["rag/b.py"], retire=["rag/b.py"])
+        self.assertEqual(["rag/b.py"], result["retired"])
+        self.assertEqual({"commit": two, "sha256": vendor.sha(b"X = 2\n"), "bytes": 6}, self.load()["files"]["rag/b.py"])
+        self.assertEqual(b"X = 2\n", (self.root / "rag/b.py").read_bytes())
+        # the argparse shape of the same rule
+        cli = subprocess.run([sys.executable, "-B", str(vendor.BASE / "vendor_tool.py"), "update", "--source", str(self.src),
+                              "--commit", "HEAD", "--path", "rag/a.py", "--retire-lab-change", "rag/b.py",
+                              "--manifest", str(self.manifest)], capture_output=True, text=True)
+        self.assertEqual(2, cli.returncode)
+        self.assertIn("--retire-lab-change names a path not given as --path", cli.stderr)
+
+    def test_a_lab_change_the_fork_left_alone_keeps_its_bytes(self):
+        # design pin 6b: the fork blob at two equals fork_sha256; the lab bytes and record stay, commit moves
+        self.lab_change("rag/b.py", "X = 1  # lab\n")
+        record = self.load()["files"]["rag/b.py"]
+        two = self.second({"rag/a.py": "import rag.b\nA = 2\n"})
+        for paths, all_files, expected in ((["rag/b.py"], False, "updated"), ([], True, "unchanged")):
+            result = self.run_update("HEAD", paths, all_files=all_files)
+            self.assertIn("rag/b.py", result[expected])
+            self.assertEqual(dict(record, commit=two), self.load()["files"]["rag/b.py"])
+            self.assertEqual(b"X = 1  # lab\n", (self.root / "rag/b.py").read_bytes())
+        self.refuses("nothing to retire: the fork blob of rag/b.py at %s still equals the recorded fork_sha256" % two,
+                     "HEAD", ["rag/b.py"], retire=["rag/b.py"])
+        self.refuses("nothing to retire: rag/a.py carries no lab change", "HEAD", ["rag/a.py"], retire=["rag/a.py"])
+
+    def test_the_commit_must_descend_from_the_base(self):
+        # design pin 7a: after --all to two, an update at the first commit or at an orphan is refused
+        two = self.second_commit()
+        self.run_update("HEAD", [], all_files=True)
+        self.refuses("Commit %s is not a descendant of the base %s" % (self.first, two), self.first, ["rag/b.py"])
+        orphan = self.side_commit({"rag/b.py": "X = 5\n"})
+        self.refuses("Commit %s is not a descendant of the base %s" % (orphan, two), orphan, ["rag/b.py"])
+
+    def test_an_entry_never_moves_backward_or_sideways(self):
+        # design pin 7b (F7): rag/b.py at two, a sibling two-b branched from the first commit
+        two = self.second_commit()
+        self.run_update("HEAD", ["rag/b.py"])
+        side = self.side_commit({"rag/b.py": "X = 4\n"}, base=self.first, message="two-b")
+        pattern = "File rag/b.py is at %s, which %s does not descend from \\(backward or sideways move\\)" % (two, side)
+        self.refuses(pattern, side, ["rag/b.py"])
+        self.refuses(pattern, side, [], all_files=True)
+        before = self.snapshot()
+        result = self.run_update(two, ["rag/b.py"])
+        self.assertEqual(["rag/b.py"], result["unchanged"])
+        self.assertEqual([], result["updated"])
+        self.assertEqual(before, self.snapshot())
 
     def test_written_files_keep_the_vendor_modes(self):
         # The sidecar reads the tree as another uid: a 0600 temp file must not survive the rename.
@@ -375,53 +526,23 @@ class UpdateTests(RepoTests):
         self.assertEqual({"rag/b.py": 0o664, "test/unit_test/rag/test_new.py": 0o644}, modes)
         self.assertEqual(0o664, self.manifest.stat().st_mode & 0o777)
 
-    def test_refuses_to_revendor_over_a_lab_change_without_the_flag(self):
-        head = self.second_commit()
-        manifest = self.load()
-        manifest["files"]["rag/b.py"]["lab_change"] = {"fork_sha256": manifest["files"]["rag/b.py"]["sha256"],
-                                                       "plan": "p", "reason": "r", "register": ["PB-0"]}
-        self.save(manifest)
-        before = self.snapshot()
-        with self.assertRaisesRegex(ValueError, "Lab-changed files need an explicit decision"):
-            self.run_update("HEAD", ["rag/b.py", "test/unit_test/rag/test_new.py"])
-        self.assertEqual(before, self.snapshot())
-        result = vendor.update(self.src, "HEAD", ["rag/b.py", "test/unit_test/rag/test_new.py"], self.root,
-                               self.manifest, allow_lab_change=True)
-        self.assertEqual(result["source_head"], head)
-
     def test_refuses_an_executable_blob(self):
         # The manifest records no modes: an executable blob would land non-executable.
         self.write("rag/b.py", "X = 2\n")
         (self.src / "rag/b.py").chmod(0o755)
         self.commit("two")
-        before = self.snapshot()
-        with self.assertRaisesRegex(ValueError, "Executable files are not vendored"):
-            self.run_update("HEAD", ["rag/b.py"])
-        self.assertEqual(before, self.snapshot())
-
-    def test_refuses_unlisted_change_and_leaves_vendor_untouched(self):
-        self.second_commit()
-        before = self.snapshot()
-        with self.assertRaisesRegex(ValueError, "Unlisted new file"):
-            self.run_update("HEAD", ["rag/b.py"])
-        with self.assertRaisesRegex(ValueError, "Unlisted file differs"):
-            self.run_update("HEAD", ["test/unit_test/rag/test_new.py"])
-        self.assertEqual(before, self.snapshot())
+        self.refuses("Executable files are not vendored", "HEAD", ["rag/b.py"])
 
     def test_refuses_non_allowlisted_path_missing_blob_and_drifted_vendor(self):
         self.write("conf/service_conf.yaml", "secret: x\n")
         self.write("rag/b.py", "X = 2\n")
         self.commit("two")
-        before = self.snapshot()
-        with self.assertRaisesRegex(ValueError, "Not allowlisted"):
-            self.run_update("HEAD", ["conf/service_conf.yaml"])
-        with self.assertRaisesRegex(ValueError, "Not in commit"):
-            self.run_update("HEAD", ["rag/nope.py"])
+        self.refuses("Not allowlisted", "HEAD", ["conf/service_conf.yaml"])
+        self.refuses("Not in commit", "HEAD", ["rag/nope.py"])
         with self.assertRaises(ValueError):
             self.run_update("HEAD", ["../rag/b.py"])
         with self.assertRaises(subprocess.CalledProcessError):
             self.run_update("no-such-commit", ["rag/b.py"])
-        self.assertEqual(before, self.snapshot())
         (self.root / "rag/a.py").write_text("tampered\n")
         with self.assertRaisesRegex(ValueError, "Byte drift"):
             self.run_update("HEAD", ["rag/b.py"])
@@ -435,10 +556,7 @@ class UpdateTests(RepoTests):
             return b"X = 9\n" if args[:1] == ("show",) else out
         vendor.git = lying
         self.addCleanup(setattr, vendor, "git", real)
-        before = self.snapshot()
-        with self.assertRaisesRegex(ValueError, "Blob hash mismatch"):
-            self.run_update("HEAD", ["rag/b.py", "test/unit_test/rag/test_new.py"])
-        self.assertEqual(before, self.snapshot())
+        self.refuses("Blob hash mismatch", "HEAD", ["rag/b.py", "test/unit_test/rag/test_new.py"])
 
     def test_git_calls_never_take_optional_locks(self):
         calls = []
@@ -458,22 +576,222 @@ class UpdateTests(RepoTests):
         self.commit("two")
         result = self.run_update("HEAD", ["rag/b.py"])
         self.assertEqual(["rag/b.py: rag.gone"], result["missing_local_imports"])
-
-    def test_refuses_a_vendored_file_the_commit_no_longer_has(self):
-        self.write("rag/b.py", "X = 2\n")
-        (self.src / "rag/a.py").unlink()
-        self.commit("two")
-        before = self.snapshot()
-        with self.assertRaisesRegex(ValueError, "missing from commit"):
-            self.run_update("HEAD", ["rag/b.py"])
-        self.assertEqual(before, self.snapshot())
+        self.assertEqual(self.load()["dependencies"], vendor.dependencies(self.root, sorted(self.load()["files"])))
 
     def test_refuses_link_in_commit(self):
         self.write("rag/b.py", "X = 2\n")
         (self.src / "rag/c.py").symlink_to("b.py")
         self.commit("two")
-        with self.assertRaisesRegex(ValueError, "Links and special"):
-            self.run_update("HEAD", ["rag/b.py"])
+        self.refuses("Links and special", "HEAD", ["rag/b.py"])
+
+
+class ClosureTests(RepoTests):
+    """Design §4: the static-import closure at mixed commits (pins 8-12, 21a/b, 22). Each test bootstraps its
+    own first commit; messages name importer@commit and importee@commit."""
+
+    FILES = None
+
+    def test_r1_a_module_present_in_the_fork_must_be_vendored(self):
+        # pin 8: rag.c is new at two and not named; a module absent from the fork too stays a recorded gap
+        self.bootstrap({"rag/__init__.py": "", "rag/b.py": "B = 1\n"})
+        two = self.second({"rag/b.py": "import rag.c\n", "rag/c.py": "C = 1\n"})
+        self.refuses("^Closure: rag/b.py@%s imports rag.c, present in the fork at %s but not vendored; add --path rag/c.py$"
+                     % (two, two), "HEAD", ["rag/b.py"])
+        result = self.run_update("HEAD", ["rag/b.py", "rag/c.py"])
+        self.assertEqual(["rag/c.py"], result["new"])
+        self.second({"rag/b.py": "import rag.c\nimport rag.gone\n"}, message="three")
+        result = self.run_update("HEAD", ["rag/b.py"])
+        self.assertEqual(["rag/b.py: rag.gone"], result["missing_local_imports"])
+        self.assertEqual(["module rag/b.py rag.gone x1"], result["closure"]["residue"])
+
+    def test_r2_a_name_must_be_bound_by_the_vendored_importee(self):
+        # pin 9: NEW from rag/a.py@one; a literal __all__ is no binding (F4); try-body, submodule, relative and
+        # function-local forms
+        self.bootstrap({"rag/__init__.py": "", "rag/a.py": "OLD = 1\n", "rag/b.py": "B = 1\n", "rag/sub.py": "S = 1\n"})
+        two = self.second({"rag/b.py": "from rag.a import NEW\n"})
+        pattern = "^Closure: rag/b.py@%s imports NEW from rag.a, which the vendored rag/a.py@%s does not define$" % (two, self.first)
+        self.refuses(pattern, "HEAD", ["rag/b.py"])
+        self.second({"rag/b.py": "from . import a\nfrom .a import NEW\n"}, message="three")
+        self.refuses("imports NEW from rag.a, which the vendored rag/a.py@%s does not define" % self.first, "HEAD", ["rag/b.py"])
+        self.second({"rag/b.py": "def f():\n    from rag.a import NEW\n"}, message="four")
+        self.refuses("imports NEW from rag.a, which the vendored rag/a.py@%s does not define" % self.first, "HEAD", ["rag/b.py"])
+        self.second({"rag/b.py": "from rag import sub\nfrom rag.a import OLD\n"}, message="five")
+        self.assertEqual(["rag/b.py"], self.run_update("HEAD", ["rag/b.py"])["updated"])
+        # __all__ alone: still refused
+        self.bootstrap_again({"rag/__init__.py": "", "rag/a.py": "__all__ = ['NEW']\nOLD = 1\n", "rag/b.py": "B = 1\n"})
+        self.second({"rag/b.py": "from rag.a import NEW\n"}, message="six")
+        self.refuses("imports NEW from rag.a, which the vendored rag/a.py@%s does not define" % self.first, "HEAD", ["rag/b.py"])
+        # bound inside a top-level try body: a binding
+        self.bootstrap_again({"rag/__init__.py": "", "rag/a.py": "try:\n    NEW = 1\nexcept Exception:\n    pass\n", "rag/b.py": "B = 1\n"})
+        self.second({"rag/b.py": "from rag.a import NEW\n"}, message="seven")
+        self.assertEqual(["rag/b.py"], self.run_update("HEAD", ["rag/b.py"])["updated"])
+
+    def bootstrap_again(self, files):
+        shutil.rmtree(self.root)
+        for path in self.src.iterdir():
+            if path.name != ".git":
+                shutil.rmtree(path) if path.is_dir() else path.unlink()
+        self.git("checkout", "-q", "--orphan", "base-%d" % len(self.git("branch").splitlines()))
+        self.bootstrap(files)
+
+    def test_r3_an_importer_keeps_the_names_it_takes(self):
+        # pin 10: rag/a.py@one imports GONE from rag.b; rag/b.py@two dropped it
+        self.bootstrap({"rag/__init__.py": "", "rag/a.py": "from rag.b import GONE\n", "rag/b.py": "GONE = 1\n"})
+        two = self.second({"rag/b.py": "KEPT = 1\n"})
+        self.refuses("^Closure: vendored rag/a.py@%s imports GONE from rag/b.py, which rag/b.py@%s no longer defines$"
+                     % (self.first, two), "HEAD", ["rag/b.py"])
+
+    def test_r4_attribute_reads_of_a_module_are_bound(self):
+        # pin 11a: a.NEW() on the module rag.a; a rebound name is not checked
+        self.bootstrap({"rag/__init__.py": "", "rag/a.py": "OLD = 1\n", "rag/b.py": "B = 1\n"})
+        two = self.second({"rag/b.py": "from rag import a\na.NEW()\n"})
+        self.refuses("^Closure: rag/b.py@%s imports NEW from rag.a, which the vendored rag/a.py@%s does not define$"
+                     % (two, self.first), "HEAD", ["rag/b.py"])
+        self.second({"rag/b.py": "from rag import a\na = object()\na.NEW()\n"}, message="three")
+        self.assertEqual(["rag/b.py"], self.run_update("HEAD", ["rag/b.py"])["updated"])
+        self.second({"rag/b.py": "from rag import a\nprint(a.OLD, a.__name__)\n"}, message="four")
+        self.assertEqual(["rag/b.py"], self.run_update("HEAD", ["rag/b.py"])["updated"])
+
+    def test_r4_dotted_chains_resolve_by_the_longest_vendored_prefix(self):
+        # pin 11b (F5): import rag.sub.c then rag.sub.c.NEW()
+        self.bootstrap({"rag/__init__.py": "", "rag/sub/__init__.py": "", "rag/sub/c.py": "def OLD():\n    pass\n", "rag/b.py": "B = 1\n"})
+        two = self.second({"rag/b.py": "import rag.sub.c\nrag.sub.c.NEW()\n"})
+        self.refuses("^Closure: rag/b.py@%s imports NEW from rag.sub.c, which the vendored rag/sub/c.py@%s does not define$"
+                     % (two, self.first), "HEAD", ["rag/b.py"])
+        self.second({"rag/b.py": "import rag.sub.c\nrag.sub.c.OLD()\nrag.sub.c.OLD(1)\n"}, message="three")
+        self.refuses("^Closure: rag/b.py@\\w+ calls OLD\\(1\\) from rag/sub/c.py@%s: too many positional arguments \\(1 given; parameters \\)$"
+                     % self.first, "HEAD", ["rag/b.py"])
+        self.second({"rag/b.py": "import rag.sub.c\nrag.sub.c.OLD()\n"}, message="four")
+        self.assertEqual(["rag/b.py"], self.run_update("HEAD", ["rag/b.py"])["updated"])
+
+    def test_r6_call_shapes_bind_in_both_directions(self):
+        # pin 11c (F2): the dialog_service shape; **kw passes; unpacking checks names only; updated importer too
+        self.bootstrap({"rag/__init__.py": "", "rag/a.py": "from rag.b import f\nf(x, max_images=3)\n",
+                        "rag/b.py": "def f(chunks, max_images=3):\n    pass\n"})
+        two = self.second({"rag/b.py": "def f(chunks, max_units=3):\n    pass\n"})
+        self.refuses("^Closure: rag/a.py@%s calls f\\(x, max_images=3\\) from rag/b.py@%s: keyword max_images is not a parameter "
+                     "\\(chunks, max_units\\)$" % (self.first, two), "HEAD", ["rag/b.py"])
+        self.second({"rag/b.py": "def f(chunks, **kw):\n    pass\n"}, message="three")
+        self.assertEqual(["rag/b.py"], self.run_update("HEAD", ["rag/b.py"])["updated"])
+        self.second({"rag/a.py": "from rag.b import f\nf(*args)\n", "rag/b.py": "def f(chunks, new_required):\n    pass\n"}, message="four")
+        self.assertEqual(["rag/a.py", "rag/b.py"], self.run_update("HEAD", ["rag/a.py", "rag/b.py"])["updated"])
+        five = self.second({"rag/a.py": "from rag.b import f\nf(1, 2, 3)\n"}, message="five")
+        self.refuses("^Closure: rag/a.py@%s calls f\\(1, 2, 3\\) from rag/b.py@\\w+: too many positional arguments "
+                     "\\(3 given; parameters chunks, new_required\\)$" % five, "HEAD", ["rag/a.py"])
+        self.second({"rag/a.py": "from rag.b import f\nf = None\nf(1, 2, 3)\n"}, message="six")
+        self.assertEqual(["rag/a.py"], self.run_update("HEAD", ["rag/a.py"])["updated"])
+
+    def test_r6_follows_pythons_binding_rules(self):
+        # pin 11d (R2-2): duplicate binding, positional-only, keyword-only, a passing mix, parameter shadowing
+        self.bootstrap({"rag/__init__.py": "", "rag/a.py": "A = 1\n",
+                        "rag/b.py": "def f(x):\n    pass\n\n\ndef p(x, /):\n    pass\n\n\ndef k(*, k):\n    pass\n\n\ndef m(a, *, k=1):\n    pass\n"})
+        cases = [("from rag.b import f\nf(1, x=2)\n", "calls f\\(1, x=2\\) from rag/b.py@%s: x bound twice" % self.first),
+                 ("from rag.b import p\np(x=1)\n", "calls p\\(x=1\\) from rag/b.py@%s: x is positional-only" % self.first),
+                 ("from rag.b import k\nk(1)\n", "calls k\\(1\\) from rag/b.py@%s: too many positional arguments" % self.first),
+                 ("from rag.b import f\nf()\n", "calls f\\(\\) from rag/b.py@%s: missing required argument x" % self.first)]
+        for index, (text, pattern) in enumerate(cases):
+            self.second({"rag/a.py": text}, message="c%d" % index)
+            self.refuses(pattern, "HEAD", ["rag/a.py"])
+        self.second({"rag/a.py": "from rag.b import m, f\nm(1, k=2)\n\n\ndef g(f):\n    f(1, 2)\n"}, message="ok")
+        self.assertEqual(["rag/a.py"], self.run_update("HEAD", ["rag/a.py"])["updated"])
+
+    def test_r6_resolves_what_a_name_stands_for(self):
+        # pin 11e (R2-2): a class with its own __init__ (receiver dropped); dataclass, NamedTuple, BaseModel,
+        # inherited and exception constructors unchecked; overload stack; decorated def; functools.partial
+        b = ("import functools\nfrom dataclasses import dataclass\nfrom typing import NamedTuple, overload\n"
+             "from pydantic import BaseModel\n\n\n"
+             "class C:\n    def __init__(self, a):\n        pass\n\n\n"
+             "@dataclass\nclass D:\n    a: int\n\n\n"
+             "class N(NamedTuple):\n    a: int\n\n\n"
+             "class M(BaseModel):\n    a: int\n\n\n"
+             "class I(C):\n    pass\n\n\n"
+             "class E(Exception):\n    pass\n\n\n"
+             "@overload\ndef f(x: int):\n    ...\n\n\n@overload\ndef f(x: str):\n    ...\n\n\ndef f(x, y=0):\n    pass\n\n\n"
+             "def some_wrapper(fn):\n    return fn\n\n\n@some_wrapper\ndef w(x):\n    pass\n\n\n"
+             "g = functools.partial(f, 1)\n")
+        self.bootstrap({"rag/__init__.py": "", "rag/a.py": "A = 1\n", "rag/b.py": b})
+        self.second({"rag/a.py": "from rag.b import C, D, N, M, I, E, f, w, g\nC(1)\nD(1)\nD(1, 2, 3)\nN(1, 2, 3)\nM(1, 2, 3)\n"
+                                 "I(1, 2, 3)\nE(1, 2, 3)\nf(1, 2)\nw(1, 2)\ng(2)\n"})
+        result = self.run_update("HEAD", ["rag/a.py"])
+        self.assertEqual(["rag/a.py"], result["updated"])
+        self.assertEqual([], result["closure"]["introduced"])
+        self.assertEqual(["rag/a.py rag/b.py D decorated class", "rag/a.py rag/b.py E class without an __init__ of its own",
+                          "rag/a.py rag/b.py I class without an __init__ of its own",
+                          "rag/a.py rag/b.py M class without an __init__ of its own",
+                          "rag/a.py rag/b.py N class without an __init__ of its own",
+                          "rag/a.py rag/b.py g bound by assignment", "rag/a.py rag/b.py w decorated def"],
+                         result["closure"]["unchecked"])
+        self.assertEqual(2, result["closure"]["checked_calls"])  # C(1) and f(1, 2)
+        self.second({"rag/a.py": "from rag.b import C\nC(1, 2)\n"}, message="three")
+        self.refuses("calls C\\(1, 2\\) from rag/b.py@%s: too many positional arguments \\(2 given; parameters a\\)" % self.first,
+                     "HEAD", ["rag/a.py"])
+        self.second({"rag/a.py": "from rag.b import f\nf(1, 2, 3)\n"}, message="four")
+        self.refuses("calls f\\(1, 2, 3\\) from rag/b.py@%s: too many positional arguments \\(3 given; parameters x, y\\)" % self.first,
+                     "HEAD", ["rag/a.py"])
+
+    def test_r5_prompts_loaded_by_literal_name_must_be_vendored(self):
+        # pin 12: load_prompt("x") needs rag/prompts/x.md; a non-literal load is recorded, not in dependencies (F6)
+        self.bootstrap({"rag/__init__.py": "", "rag/prompts/__init__.py": "", "rag/prompts/template.py": "def load_prompt(name):\n    pass\n",
+                        "rag/b.py": "B = 1\n"})
+        two = self.second({"rag/b.py": "from rag.prompts.template import load_prompt\nX = load_prompt('x')\n", "rag/prompts/x.md": "hi\n"})
+        self.refuses("^Closure: rag/b.py@%s loads prompt x, not vendored; add --path rag/prompts/x.md$" % two, "HEAD", ["rag/b.py"])
+        result = self.run_update("HEAD", ["rag/b.py", "rag/prompts/x.md"])
+        self.assertEqual(["rag/prompts/x.md"], result["new"])
+        self.second({"rag/b.py": "from rag.prompts import template\nX = template.load_prompt(var)\n"}, message="three")
+        result = self.run_update("HEAD", ["rag/b.py"])
+        self.assertEqual(["rag/b.py"], result["closure"]["dynamic_prompt_loads"])
+        manifest = self.load()
+        self.assertEqual([], manifest["dependencies"]["dynamic_import_files"])
+        self.assertEqual(manifest["dependencies"], vendor.dependencies(self.root, sorted(manifest["files"])))
+
+    def test_the_residue_never_blocks_and_only_the_introduced_violation_is_named(self):
+        # pin 21a (F1): a base-tree residue passes through an unrelated update; an introduced violation is named alone
+        self.bootstrap({"rag/__init__.py": "", "rag/a.py": "from rag.b import MISSING\n", "rag/b.py": "B = 1\n"})
+        two = self.second({"rag/b.py": "B = 2\n"})
+        result = self.run_update("HEAD", ["rag/b.py"])
+        self.assertEqual(["name rag/a.py rag/b.py MISSING x1"], result["closure"]["residue"])
+        self.assertEqual([], result["closure"]["introduced"])
+        three = self.second({"rag/b.py": "B = 3\nfrom rag.a import NOPE\n"}, message="three")
+        message = self.refuses("imports NOPE from rag.a", "HEAD", ["rag/b.py"])
+        self.assertEqual(1, len(message.splitlines()))
+        self.assertNotIn("MISSING", message)
+        self.assertEqual(two, self.load()["files"]["rag/b.py"]["commit"])
+
+    def test_the_residue_is_a_multiset(self):
+        # pin 21b (R2-3): a second occurrence of a known violation is introduced; a moved line is not
+        self.bootstrap({"rag/__init__.py": "", "rag/a.py": "def f():\n    from rag.b import G\n", "rag/b.py": "B = 1\n"})
+        two = self.second({"rag/a.py": "from rag.b import G\n\n\ndef f():\n    from rag.b import G\n"})
+        message = self.refuses("imports G from rag.b, which the vendored rag/b.py@%s does not define" % self.first, "HEAD", ["rag/a.py"])
+        self.assertEqual(1, len(message.splitlines()))
+        self.second({"rag/a.py": "X = 1\n\n\ndef unrelated():\n    pass\n\n\ndef f():\n    y = 2\n    from rag.b import G\n"}, message="three")
+        result = self.run_update("HEAD", ["rag/a.py"])
+        self.assertEqual(["name rag/a.py rag/b.py G x1"], result["closure"]["residue"])
+        self.assertEqual([], result["closure"]["introduced"])
+
+    def test_tests_required_lists_the_updated_tests_and_the_importers_tests(self):
+        # pin 22: the importer's test and the updated test file; after moving the importer, its test too
+        self.bootstrap({"rag/__init__.py": "", "rag/a.py": "from rag.b import f\nf(1)\n", "rag/b.py": "def f(x):\n    pass\n",
+                        "rag/c.py": "C = 1\n",
+                        "test/unit_test/rag/test_a.py": "import rag.a\n\n\ndef test_a():\n    pass\n",
+                        "test/unit_test/rag/test_b.py": "from rag import b\n\n\ndef test_b():\n    pass\n",
+                        "test/unit_test/rag/test_c.py": "import rag.c\n\n\ndef test_c():\n    pass\n"})
+        self.second({"rag/b.py": "def f(x, y=0):\n    pass\n", "test/unit_test/rag/test_b.py": "from rag import b\n\n\ndef test_b2():\n    pass\n"})
+        result = self.run_update("HEAD", ["rag/b.py", "test/unit_test/rag/test_b.py"])
+        self.assertEqual(["test/unit_test/rag/test_a.py", "test/unit_test/rag/test_b.py"], result["tests_required"])
+        self.second({"rag/a.py": "from rag.b import f\nf(1, 2)\n", "rag/c.py": "C = 2\n"}, message="three")
+        result = self.run_update("HEAD", ["rag/a.py"])
+        self.assertEqual(["test/unit_test/rag/test_a.py"], result["tests_required"])
+        result = self.run_update("HEAD", ["rag/c.py"])
+        self.assertEqual(["test/unit_test/rag/test_c.py"], result["tests_required"])
+        for name in result["tests_required"]:
+            self.assertTrue(vendor.is_test_file(name), name)
+            self.assertIn("def test_", (self.root / name).read_text())
+        if importlib.util.find_spec("pytest") is None:
+            self.skipTest("pytest collects the listed files only in the lab image")
+        collected = subprocess.run([sys.executable, "-B", "-m", "pytest", "-p", "no:cacheprovider", "--collect-only", "-q",
+                                    *result["tests_required"]], cwd=self.root, capture_output=True, text=True)
+        self.assertEqual(0, collected.returncode, collected.stdout + collected.stderr)
+        self.assertRegex(collected.stdout, r"[1-9]\d* tests? collected")
 
 
 class ProvenanceTests(RepoTests):
@@ -520,8 +838,7 @@ class MigrationTests(RepoTests):
 
     def setUp(self):
         super().setUp()
-        self.write("rag/b.py", "X = 2\n")
-        self.second = self.commit("two")
+        self.two = self.second({"rag/b.py": "X = 2\n"})
         manifest = self.load()
         self.legacy = {"format": 1, "source_head": self.first, "dependencies": manifest["dependencies"],
                        "excluded": "x", "runtime_resources": [],
@@ -550,10 +867,10 @@ class MigrationTests(RepoTests):
 
     def test_migration_keeps_lab_changes_sets_the_base_commit_and_converts_the_listed_entry(self):
         before = self.manifest.read_bytes()
-        result = self.migrate("rag/b.py=" + self.second)
+        result = self.migrate("rag/b.py=" + self.two)
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertEqual({"entries": 4, "converted": ["rag/b.py"], "lab_changes": ["rag/a.py"],
-                          "commits": {self.first: 3, self.second: 1}}, json.loads(result.stdout))
+                          "commits": {self.first: 3, self.two: 1}}, json.loads(result.stdout))
         new = self.load()
         self.assertNotEqual(before, self.manifest.read_bytes())
         self.assertEqual(2, new["format"])
@@ -562,7 +879,7 @@ class MigrationTests(RepoTests):
         self.assertFalse(any("dirty" in e for e in new["files"].values()))
         self.assertEqual({"commit": self.first, "bytes": 4, "sha256": vendor.sha(b"lab\n"),
                           "lab_change": self.legacy["files"]["rag/a.py"]["lab_change"]}, new["files"]["rag/a.py"])
-        self.assertEqual({"commit": self.second, "bytes": 6, "sha256": vendor.sha(b"X = 2\n")}, new["files"]["rag/b.py"])
+        self.assertEqual({"commit": self.two, "bytes": 6, "sha256": vendor.sha(b"X = 2\n")}, new["files"]["rag/b.py"])
         self.assertEqual(self.first, new["files"]["rag/__init__.py"]["commit"])
         self.assertEqual(vendor.render_manifest(new), self.manifest.read_text())
         # a second run is refused: the per-file commits would be reset to the base
@@ -582,15 +899,15 @@ class MigrationTests(RepoTests):
         self.legacy["files"]["rag/__init__.py"]["sha256"] = "0" * 64
         self.save(self.legacy)
         self.assert_refused("rag/__init__.py: sha256 %s is not the blob of the base %s (%s)"
-                            % ("0" * 64, self.first, vendor.sha(b"")), "rag/b.py=" + self.second)
+                            % ("0" * 64, self.first, vendor.sha(b"")), "rag/b.py=" + self.two)
         self.legacy["files"]["rag/__init__.py"]["sha256"] = vendor.sha(b"")
         self.legacy["files"]["rag/a.py"]["lab_change"]["fork_sha256"] = "1" * 64
         self.save(self.legacy)
-        self.assert_refused("rag/a.py: fork_sha256 %s is not the blob of the base" % ("1" * 64), "rag/b.py=" + self.second)
+        self.assert_refused("rag/a.py: fork_sha256 %s is not the blob of the base" % ("1" * 64), "rag/b.py=" + self.two)
 
     def test_conversion_preconditions_each_refuse_with_nothing_written(self):
         # pin 17b: six preconditions, each refused alone with the manifest untouched
-        second = self.second
+        second = self.two
         del self.legacy["files"]["rag/b.py"]["lab_change"]
         self.save(self.legacy)
         self.assert_refused("Conversion of rag/b.py needs a lab_change record", "rag/b.py=" + second)
