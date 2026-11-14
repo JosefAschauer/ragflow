@@ -2818,6 +2818,21 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   it builds its first `Raptor`. Same at `22bb643`. Which commit dropped the parameters was not traced (upstream
   `502921159` added the keywords against a constructor that still had them). Fix direction: map the two settings to
   the current constructor (`threshold`, clustering method) or drop them. Open.
+- **RC-142 (`api.apps` import order; lab fork-test runner `--lab-services`, 2026-11-14; fork code; pre-existing;
+  not fixed):** `api/apps/restful_apis/evaluation_api.py:25` and `coverage_api.py:28` import
+  `_resolve_kb_embedding_model_config` from `chunk_api`, whose route decorators use `manager` (`chunk_api.py:312`),
+  a name only `register_page` injects (`api/apps/__init__.py:356-372`). The pages are loaded in unsorted `glob` order
+  (`:348-351`), so when either file is listed before `chunk_api.py`, importing it imports `chunk_api` as a plain
+  module and raises `NameError: manager`: the app fails to start. Directory order decides it (lab tmpfs copy:
+  evaluation, coverage, chunk → fails; host checkout: chunk first → passes). Production's deployed tree
+  (`ragflow_test:/ragflow/api/apps/restful_apis`) does not yet contain either file; `ragflow_p1` source does since
+  `e384d1594` (2026-09-14), so the next production deploy can hit it. Fix direction: move the shared helper out of the
+  route module (or sort the load order so `chunk_api` comes first). Open.
+- **RC-143 (fork test needs a live MySQL; same run; fork test code; pre-existing; not fixed):**
+  `test/unit_test/api/db/services/test_dialog_service_chat_tail_round3.py` `_text_turn` does not patch
+  `vision_pipeline._detect_symbol_domains` (unlike `test_dialog_service_final_answer.py:85`), so the unit test calls
+  `KnowledgebaseService.get_by_id` against a real MySQL with the fork schema (10 of 12 fail without one; 12/12 pass
+  under the lab runner's throwaway database). Fix direction: patch the call like its sibling. Open.
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
