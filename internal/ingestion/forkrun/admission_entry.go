@@ -65,9 +65,12 @@ type sourceHolder struct {
 	// bytes is what the holder costs resident: the base64 encoding.
 	bytes int64
 	b64   string
-	// hookAfterRestore runs under mu between the restore and the read (an
-	// interleaving pin's hook; nil in production).
-	hookAfterRestore func()
+	// releases counts the release steps: a read-back publishes its bytes
+	// only when no release landed during its store read.
+	releases uint64
+	// hookAfterRead runs outside mu between the store read and the publish
+	// (an interleaving pin's hook; nil in production).
+	hookAfterRead func()
 }
 
 // newSourceHolder encodes source once; the caller drops its own reference.
@@ -78,19 +81,15 @@ func newSourceHolder(doc *entity.Document, store Store, source []byte) *sourceHo
 		bytes: int64(len(b64)), b64: b64}
 }
 
-// src is the source as every request carries it, read back under the same
-// hold when it was released, so a release cannot land between the restore
-// and the read (astra r1 F4).
+// src is the source as every request carries it, read back when it was
+// released; the caller gets the bytes fill returned, so a release landing
+// after the read cannot hand it an empty source (astra r1 F4).
 func (h *sourceHolder) src(ctx context.Context) (visioncanonical.Source, error) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	if err := h.restoreLocked(ctx); err != nil {
+	b64, err := h.fill(ctx)
+	if err != nil {
 		return visioncanonical.Source{}, err
 	}
-	if h.hookAfterRestore != nil {
-		h.hookAfterRestore()
-	}
-	return visioncanonical.Source{Name: h.name, SHA256: h.sha, BytesB64: h.b64}, nil
+	return visioncanonical.Source{Name: h.name, SHA256: h.sha, BytesB64: b64}, nil
 }
 
 // resident is the source only while it is resident: a look-ahead call
@@ -109,31 +108,40 @@ func (h *sourceHolder) release() {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.b64 = ""
+	h.releases++
 }
 
-// restore reads the source back when it was released; the stored source
-// must still be the one the run planned.
-func (h *sourceHolder) restore(ctx context.Context) error {
+// fill is the encoded source, read back from the store when it was
+// released; the stored source must still be the one the run planned. The
+// store read runs outside mu: the admission's release step takes mu under
+// its own lock and must never wait on a store read (sol r2 R2-4). The bytes
+// read are published under mu unless a release landed meanwhile (the
+// release stays effective), and returned to the caller either way.
+func (h *sourceHolder) fill(ctx context.Context) (string, error) {
 	h.mu.Lock()
-	defer h.mu.Unlock()
-	return h.restoreLocked(ctx)
-}
-
-// restoreLocked is restore with mu held.
-func (h *sourceHolder) restoreLocked(ctx context.Context) error {
-	if h.b64 != "" {
-		return nil
+	b64, releases := h.b64, h.releases
+	h.mu.Unlock()
+	if b64 != "" {
+		return b64, nil
 	}
 	source, err := h.store.SourceBytes(ctx, h.doc)
 	if err != nil {
-		return fmt.Errorf("fork profile: read source back: %w", err)
+		return "", fmt.Errorf("fork profile: read source back: %w", err)
 	}
 	sum := sha256.Sum256(source)
 	if len(source) != h.size || hex.EncodeToString(sum[:]) != h.sha {
-		return errors.New("fork profile: the stored source changed while the run waited")
+		return "", errors.New("fork profile: the stored source changed while the run waited")
 	}
-	h.b64 = base64.StdEncoding.EncodeToString(source)
-	return nil
+	b64 = base64.StdEncoding.EncodeToString(source)
+	if h.hookAfterRead != nil {
+		h.hookAfterRead()
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.b64 == "" && h.releases == releases {
+		h.b64 = b64
+	}
+	return b64, nil
 }
 
 // payload is the holder as a take's payload; drop and refill handle the
@@ -145,12 +153,13 @@ func (h *sourceHolder) payload(drop func(), refill func(b64 string)) *Payload {
 			h.release()
 		},
 		Restore: func(ctx context.Context) error {
-			if err := h.restore(ctx); err != nil {
+			b64, err := h.fill(ctx)
+			if err != nil {
 				return err
 			}
 			h.mu.Lock()
 			defer h.mu.Unlock()
-			refill(h.b64)
+			refill(b64)
 			return nil
 		}}
 }

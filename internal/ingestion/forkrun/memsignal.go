@@ -33,6 +33,11 @@ type MemSignal interface {
 // child while the cgroup sat at a third of its limit).
 type MemReading struct {
 	Limit, Used, TmpAvail, Tasks, OOMKills, OOMs, HostAvail int64
+	// User is the anon + shmem part of Used: what processes and tmpfs files
+	// hold, without the kernel's own classes (the binding term U − tree ≤
+	// floor of a kill is read on it, sol r2 R2-1: kernel classes are in no
+	// tree).
+	User int64
 }
 
 // Headroom is what the admission has for new reservations: the cgroup's
@@ -81,11 +86,11 @@ func (s *cgroupSignal) read() (MemReading, []string, error) {
 	if reading.Limit, err = readCgroupLimit(filepath.Join(s.root, "memory.max")); err != nil {
 		return reading, nil, err
 	}
-	keys, used, err := readCgroupStat(filepath.Join(s.root, "memory.stat"))
+	keys, used, user, err := readCgroupStat(filepath.Join(s.root, "memory.stat"))
 	if err != nil {
 		return reading, nil, err
 	}
-	reading.Used = used
+	reading.Used, reading.User = used, user
 	if reading.Tasks, err = readCgroupCount(filepath.Join(s.root, "pids.current")); err != nil {
 		return reading, nil, err
 	}
@@ -177,16 +182,17 @@ func readCgroupEvent(path, key string) (int64, error) {
 	return 0, fmt.Errorf("fork admission: %s: no %s line", path, key)
 }
 
-// readCgroupStat sums the non-reclaimable keys memory.stat carries and
-// returns them in the file's order; none present, or a present key without
-// a byte count, is an error naming the path.
-func readCgroupStat(path string) ([]string, int64, error) {
+// readCgroupStat sums the non-reclaimable keys memory.stat carries (and
+// anon + shmem of them as the user part) and returns them in the file's
+// order; none present, or a present key without a byte count, is an error
+// naming the path.
+func readCgroupStat(path string) ([]string, int64, int64, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return nil, 0, fmt.Errorf("fork admission: %w", err)
+		return nil, 0, 0, fmt.Errorf("fork admission: %w", err)
 	}
 	var keys []string
-	var sum int64
+	var sum, user int64
 	for _, line := range bytes.Split(data, []byte("\n")) {
 		key, value, ok := strings.Cut(strings.TrimSpace(string(line)), " ")
 		if !ok || !nonReclaimable(key) {
@@ -194,15 +200,18 @@ func readCgroupStat(path string) ([]string, int64, error) {
 		}
 		n, err := strconv.ParseInt(value, 10, 64)
 		if err != nil || n < 0 {
-			return nil, 0, fmt.Errorf("fork admission: %s: %s is not a byte count: %q", path, key, value)
+			return nil, 0, 0, fmt.Errorf("fork admission: %s: %s is not a byte count: %q", path, key, value)
 		}
 		keys = append(keys, key)
 		sum += n
+		if key == "anon" || key == "shmem" {
+			user += n
+		}
 	}
 	if len(keys) == 0 {
-		return nil, 0, fmt.Errorf("fork admission: %s: none of %v present", path, nonReclaimableKeys)
+		return nil, 0, 0, fmt.Errorf("fork admission: %s: none of %v present", path, nonReclaimableKeys)
 	}
-	return keys, sum, nil
+	return keys, sum, user, nil
 }
 
 func nonReclaimable(key string) bool {

@@ -497,17 +497,18 @@ func (r *Runner) checkAdmission(ctx context.Context, admission *ChildAdmission, 
 		largestTask = max(largestTask, int64(len(taskJSON)))
 	}
 	n := holder.bytes
-	if err := admission.Check("canonical", scope.DocID, n, canonicalParentBytes(n+largestTask), canonicalTmpBytes(n)); err != nil {
+	if err := admission.Check("canonical", scope.DocID, n, canonicalParentBytes(n+largestTask), canonicalTmpBytes(n), true); err != nil {
 		return err
 	}
-	// The index take's n as the entry presents it: the source only for a
-	// vision range; the chunk bytes are bounded by the cap here.
+	// The index take's n and durability as the entry presents them: the
+	// source only for a vision range; the chunk bytes are bounded by the cap
+	// here.
 	var b64 int64
 	if plan.Vision {
 		b64 = n
 	}
 	indexN, indexParent := indexSize(b64, maxResult, largestTask)
-	return admission.Check("index", scope.DocID, indexN, indexParent, 0)
+	return admission.Check("index", scope.DocID, indexN, indexParent, 0, b64 > 0)
 }
 
 func (r *Runner) canonicalRange(ctx context.Context, in Input, scope visioncanonical.Scope, holder *sourceHolder, taskID string,

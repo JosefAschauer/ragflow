@@ -72,7 +72,7 @@ func fakeProcAdd(t *testing.T, root string, p [4]int) {
 	state := "S"
 	status := "Name:\tpython3\nState:\tS (sleeping)\n"
 	if p[2] >= 0 {
-		status += "VmPeak:\t 999999 kB\nVmHWM:\t" + strconv.Itoa(p[3]) + " kB\nVmRSS:\t" + strconv.Itoa(p[2]) + " kB\nRssAnon:\t 1 kB\nThreads:\t2\n"
+		status += "VmPeak:\t 999999 kB\nVmHWM:\t" + strconv.Itoa(p[3]) + " kB\nVmRSS:\t" + strconv.Itoa(p[2]) + " kB\nRssAnon:\t 1 kB\nRssFile:\t 4 kB\nRssShmem:\t 2 kB\nThreads:\t2\n"
 	} else {
 		state = "Z"
 		status = "Name:\ttesseract\nState:\tZ (zombie)\nThreads:\t1\n"
@@ -88,10 +88,11 @@ func fakeProcAdd(t *testing.T, root string, p [4]int) {
 // tree_i cell: the group's Σ VmRSS and Σ VmHWM over the members whose pgrp
 // is the child's pid (a comm with spaces and parens is parsed past its last
 // paren), a zombie counted without bytes; a process outside the group is
-// not summed; the peak is the larger of rusage and the sampled HWM.
+// not summed; the tree's user part is Σ RssAnon + RssShmem (not RssFile)
+// beside the signal's; the peak is the larger of rusage and the sampled HWM.
 func TestSupervisorSumsTheProcessGroupOnly(t *testing.T) {
 	proc := fakeProc(t, [][4]int{{100, 100, 10, 12}, {101, 100, 5, 7}, {102, 999, 1000, 1000}, {103, 100, -1, 0}})
-	signal := &fakeSignal{reading: MemReading{Limit: 100 << 20, Used: 30 << 20, OOMKills: 4}}
+	signal := &fakeSignal{reading: MemReading{Limit: 100 << 20, Used: 30 << 20, User: 20 << 20, OOMKills: 4}}
 	var got childObservation
 	s := &childSupervisor{proc: proc, interval: time.Hour, signal: signal, self: 1, reaped: func(o childObservation) { got = o }}
 	s.Started(100)
@@ -103,8 +104,79 @@ func TestSupervisorSumsTheProcessGroupOnly(t *testing.T) {
 	if got.Pid != 100 || got.HWM != 19<<10 || got.Members != 3 || got.Tree != 15<<10 || got.Used != 30<<20 || got.OOMKilled || got.Unreadable || !got.Foreign {
 		t.Fatalf("observation %+v; want pid 100, HWM 19 KiB, 3 members (the zombie counted), tree 15 KiB, U 30 MiB, no kill, the live process outside the group foreign", got)
 	}
+	if got.TreeUser != 6<<10 || got.User != 20<<20 || !got.Live {
+		t.Fatalf("observation %+v; want the tree's user part 6 KiB (1 + 2 per live member), the signal's 20 MiB, a live sample", got)
+	}
 	if got.Peak != 19<<10 || got.Rusage != 0 {
 		t.Fatalf("peak %d, rusage %d; want the sampled HWM with no reaped state", got.Peak, got.Rusage)
+	}
+}
+
+// sol r2 R2-3: a tick after the child died (its group gone, or left as a
+// zombie) and before Reaped stopped the sampler publishes nothing: the
+// observation keeps the last live sample's tree, U, workdir bytes and
+// foreign finding. A child never seen live reports no live sample.
+func TestSupervisorKeepsTheLastLiveSample(t *testing.T) {
+	for name, die := range map[string]func(t *testing.T, proc string){
+		"group gone": func(t *testing.T, proc string) {
+			if err := os.RemoveAll(filepath.Join(proc, "100")); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"group a zombie": func(t *testing.T, proc string) {
+			if err := os.RemoveAll(filepath.Join(proc, "100")); err != nil {
+				t.Fatal(err)
+			}
+			fakeProcAdd(t, proc, [4]int{100, 100, -1, 0})
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			proc := fakeProc(t, [][4]int{{1, 1, 5, 5}, {100, 100, 10, 12}, {200, 200, 1, 1}})
+			workdir := t.TempDir()
+			if err := os.WriteFile(filepath.Join(workdir, "page.png"), make([]byte, 500), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			signal := &fakeSignal{reading: MemReading{Limit: 100 << 20, Used: 30 << 20, User: 20 << 20}}
+			var got childObservation
+			s := &childSupervisor{proc: proc, interval: time.Millisecond, signal: signal, workdir: workdir, self: 1,
+				reaped: func(o childObservation) { got = o }}
+			s.Started(100)
+			s.mu.Lock()
+			before := s.samples
+			s.mu.Unlock()
+			die(t, proc)
+			if err := os.RemoveAll(filepath.Join(proc, "200")); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Remove(filepath.Join(workdir, "page.png")); err != nil {
+				t.Fatal(err)
+			}
+			signal.set(func(r *MemReading) { r.Used, r.User = 1<<20, 1<<20 })
+			for deadline := time.Now().Add(exclusionWait); ; {
+				s.mu.Lock()
+				ticks := s.samples - before
+				s.mu.Unlock()
+				if ticks >= 2 {
+					break
+				}
+				if time.Now().After(deadline) {
+					t.Fatal("the sampler never ticked after the child died")
+				}
+				time.Sleep(time.Millisecond)
+			}
+			s.Reaped(nil)
+			if !got.Live || got.Tree != 10<<10 || got.TreeUser != 3<<10 || got.Used != 30<<20 || got.User != 20<<20 || got.Landed != 500 || !got.Foreign {
+				t.Fatalf("observation %+v; want the last live sample: tree 10 KiB (user 3 KiB), U 30 MiB (user 20 MiB), 500 landed, foreign", got)
+			}
+		})
+	}
+	signal := &fakeSignal{reading: MemReading{Limit: 100 << 20, Used: 30 << 20, User: 20 << 20}}
+	var got childObservation
+	s := &childSupervisor{proc: fakeProc(t, nil), interval: time.Hour, signal: signal, self: 1, reaped: func(o childObservation) { got = o }}
+	s.Started(100)
+	s.Reaped(nil)
+	if got.Live || got.Used != 0 || got.User != 0 {
+		t.Fatalf("observation %+v; want no live sample and no U for a child never seen", got)
 	}
 }
 

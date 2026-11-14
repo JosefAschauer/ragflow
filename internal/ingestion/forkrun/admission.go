@@ -241,23 +241,26 @@ func gcStep() {
 // Check is R4 before anything is written (the pre-purge check): evidence at
 // exactly n refuses with ErrChildTooLarge; an estimate that fails R4 is
 // logged, the child runs cold; cold passes. "Fits now" is never checked.
-func (a *ChildAdmission) Check(kind, docID string, n, parent, tmp int64) error {
+// durable is the take's Durable.
+func (a *ChildAdmission) Check(kind, docID string, n, parent, tmp int64, durable bool) error {
 	if a == nil {
 		return errNoChildExclusion
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	_, err := a.classify(kind, docID, n, parent, tmp, nil)
+	_, err := a.classify(kind, docID, n, parent, tmp, durable, nil)
 	return err
 }
 
 // classify decides cold or warm for a take and R4's evidence reading. mu is
 // held. A refusal observation at n refuses with or without a reading; a
-// completed observation that no longer fits refuses only after the GC step
-// still finds it not fitting (r2 F2: no refusal from heap lag). A signal
-// that cannot be read estimates by the record alone and the take stays
-// queued until a reading (decide admits nothing without one).
-func (a *ChildAdmission) classify(kind, docID string, n, parent, tmp int64, self *reservation) (res *reservation, err error) {
+// completed observation that no longer fits refuses a durable take only,
+// and only after the GC step still finds it not fitting (r2 F2: no refusal
+// from heap lag; sol r2 R2-2: a take whose n identifies no document is
+// estimated from the shared n, never refused by it). A signal that cannot
+// be read estimates by the record alone and the take stays queued until a
+// reading (decide admits nothing without one).
+func (a *ChildAdmission) classify(kind, docID string, n, parent, tmp int64, durable bool, self *reservation) (res *reservation, err error) {
 	est, warm := a.record.estimate(kind, n)
 	res = &reservation{est: est, cold: !warm}
 	if peak, refused := a.record.refused(kind, n); refused {
@@ -271,7 +274,7 @@ func (a *ChildAdmission) classify(kind, docID string, n, parent, tmp int64, self
 		return res, nil
 	}
 	floor := a.floor(self)
-	if peak, refused := a.record.evidence(kind, n, parent, tmp, floor, reading.Limit); refused {
+	if peak, refused := a.record.evidence(kind, n, parent, tmp, floor, reading.Limit); durable && refused {
 		// Durable: the GC step first, then the floor and the limit again.
 		a.gcLocked()
 		if reread, err := a.signal.Read(); err == nil {
@@ -334,7 +337,7 @@ func (a *ChildAdmission) Admit(ctx context.Context, take childTake) (*ChildGrant
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	res, err := a.classify(take.Kind, take.DocID, take.N, take.ParentBytes, take.TmpBytes, nil)
+	res, err := a.classify(take.Kind, take.DocID, take.N, take.ParentBytes, take.TmpBytes, take.Durable, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -678,9 +681,14 @@ func (a *ChildAdmission) reaped(res *reservation, obs childObservation) {
 		// A refusal needs the cgroup's own exhaustion (memory.events oom, which
 		// a global OOM does not raise: sol r1 F2, V6), a size that identifies the
 		// document, and the child alone: cold, nothing else known resident, no
-		// foreign process at the last live sample.
+		// foreign process and U − tree ≤ floor at the last live sample (sol r2
+		// R2-1). The byte term is read on the user part (anon + shmem of the
+		// cgroup, RssAnon + RssShmem of the tree; the child's workdir is its
+		// own shmem): U holds no page cache, and the kernel's classes are in
+		// no tree.
 		floor := a.floor(res)
-		alone := res.cold && res.take.Durable && obs.CgroupOOM && a.known(res) == 0 && !obs.Foreign
+		resident := obs.User - obs.TreeUser - obs.Landed
+		alone := res.cold && res.take.Durable && obs.CgroupOOM && a.known(res) == 0 && obs.Live && !obs.Foreign && resident <= floor
 		a.record.killed(res.take.Kind, res.take.N, alone, costRefusal{peak: obs.Peak, used: obs.Used, tree: obs.Tree, floor: floor})
 		if alone {
 			var limit int64
@@ -691,7 +699,8 @@ func (a *ChildAdmission) reaped(res *reservation, obs childObservation) {
 				Tmp: res.take.TmpBytes, Floor: floor, Limit: limit}
 		}
 		fields = append(fields, zap.Bool("refusal", alone), zap.Bool("cgroup_oom", obs.CgroupOOM), zap.Int64("used", obs.Used),
-			zap.Int64("tree", obs.Tree), zap.Int64("floor", floor), zap.Bool("foreign", obs.Foreign))
+			zap.Int64("tree", obs.Tree), zap.Int64("user", obs.User), zap.Int64("tree_user", obs.TreeUser), zap.Int64("landed", obs.Landed),
+			zap.Int64("resident", resident), zap.Int64("floor", floor), zap.Bool("live", obs.Live), zap.Bool("foreign", obs.Foreign))
 	}
 	common.Info(admissionReapLine, fields...)
 }

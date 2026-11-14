@@ -14,6 +14,7 @@ import (
 	"go.uber.org/zap"
 	"go.uber.org/zap/zaptest/observer"
 
+	"ragflow/internal/entity"
 	"ragflow/internal/visioncanonical"
 )
 
@@ -181,7 +182,7 @@ func TestAdmissionNilRefuses(t *testing.T) {
 	if _, err := a.Admit(context.Background(), warmTake("plan", "d", 1)); !errors.Is(err, errNoChildExclusion) {
 		t.Fatalf("err = %v", err)
 	}
-	if err := a.Check("plan", "d", 1, 0, 0); !errors.Is(err, errNoChildExclusion) {
+	if err := a.Check("plan", "d", 1, 0, 0, true); !errors.Is(err, errNoChildExclusion) {
 		t.Fatalf("check err = %v", err)
 	}
 	a.RunEnded()
@@ -980,7 +981,7 @@ func TestAdmissionR4UsesTheReservationsTerms(t *testing.T) {
 		awaitLogs(t, logs, admissionWaitLine, 1)
 		// The floor is live minus the queued payload (2 GiB): the next take's
 		// estimate fits alone exactly, so it is warm, not cold.
-		if err := ta.Check("canonical", "next", 100, parent, tmp); err != nil {
+		if err := ta.Check("canonical", "next", 100, parent, tmp, true); err != nil {
 			t.Fatal(err)
 		}
 		if lines := logLines(logs, admissionColdFitLine); len(lines) != 0 {
@@ -1002,7 +1003,8 @@ func TestAdmissionR4UsesTheReservationsTerms(t *testing.T) {
 // refused.
 func TestAdmissionKillIsARefusalOnlyWhenTheChildWasTheCgroup(t *testing.T) {
 	killed := func(ta *testAdmission, g *ChildGrant, foreign, cgroup bool) {
-		ta.reaped(g.res, childObservation{Pid: 1, Peak: 9 * gib, Rusage: 9 * gib, Used: 9 * gib, Tree: 8 * gib, OOMKilled: true, CgroupOOM: cgroup, Foreign: foreign})
+		ta.reaped(g.res, childObservation{Pid: 1, Peak: 9 * gib, Rusage: 9 * gib, Used: 9 * gib, Tree: 8 * gib, User: 9 * gib, TreeUser: 8 * gib,
+			Landed: 1 * gib, Live: true, OOMKilled: true, CgroupOOM: cgroup, Foreign: foreign})
 	}
 	t.Run("alone: refusal at n only", func(t *testing.T) {
 		ta := newTestAdmission(t, 10*gib, 1*gib)
@@ -1018,7 +1020,7 @@ func TestAdmissionKillIsARefusalOnlyWhenTheChildWasTheCgroup(t *testing.T) {
 		if _, err := ta.Admit(context.Background(), warmTake("index", "d", 300)); !errors.Is(err, ErrChildTooLarge) {
 			t.Fatalf("next take at n: %v; want ErrChildTooLarge", err)
 		}
-		if err := ta.Check("index", "d", 300, 0, 0); !errors.Is(err, ErrChildTooLarge) {
+		if err := ta.Check("index", "d", 300, 0, 0, true); !errors.Is(err, ErrChildTooLarge) {
 			t.Fatalf("check at n: %v; want ErrChildTooLarge", err)
 		}
 		other := admitAsync(ta.ChildAdmission, context.Background(), warmTake("index", "d", 299))
@@ -1066,11 +1068,55 @@ func TestAdmissionKillIsARefusalOnlyWhenTheChildWasTheCgroup(t *testing.T) {
 				}
 				queued.grant.Release()
 			}
-			if err := ta.Check("index", "d", 300, 0, 0); err != nil {
+			if err := ta.Check("index", "d", 300, 0, 0, take.Durable); err != nil {
 				t.Fatalf("check at n after the kill: %v; want cold, not refused", err)
 			}
 			if _, warm := ta.record.estimate("index", 300); warm {
 				t.Fatal("the killed size is still warm")
+			}
+		})
+	}
+}
+
+// sol r2 R2-1: a cold, durable child killed by the cgroup's own OOM with
+// nothing known resident and no foreign process is a refusal only when U −
+// tree ≤ floor at the last live sample, read on the user part: the cgroup's
+// anon + shmem minus the tree's RssAnon + RssShmem minus the child's
+// workdir bytes. Kernel classes (in U, in no tree) and the tree's mapped
+// files (in VmRSS, not in U) do not decide it; resident bytes beside the
+// child (a leftover tmpfs file) and an observation without a live sample
+// are no refusal. The floor is 1 GiB.
+func TestAdmissionKillRefusesOnlyWhenNothingButTheChildWasResident(t *testing.T) {
+	for name, c := range map[string]struct {
+		obs     childObservation
+		refusal bool
+	}{
+		"user part fits the floor (kernel classes in U, workdir in shmem)": {
+			obs: childObservation{Used: 12 * gib, User: 11 * gib, Tree: 8 * gib, TreeUser: 8 * gib, Landed: 2 * gib, Live: true}, refusal: true},
+		"a leftover tmpfs file beside the child": {
+			obs: childObservation{Used: 12 * gib, User: 12 * gib, Tree: 8 * gib, TreeUser: 8 * gib, Landed: 2 * gib, Live: true}},
+		"the tree's mapped files are not in U": {
+			obs: childObservation{Used: 10 * gib, User: 10 * gib, Tree: 9 * gib, TreeUser: 8 * gib, Live: true}},
+		"no live sample": {
+			obs: childObservation{Unreadable: true}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ta := newTestAdmission(t, 10*gib, 1*gib)
+			ta.live.Store(1 * gib)
+			cold := admitAsync(ta.ChildAdmission, context.Background(), warmTake("canonical", "d", 300))
+			if !returned(cold.done) || cold.err != nil {
+				t.Fatal(cold.err)
+			}
+			obs := c.obs
+			obs.Pid, obs.Peak, obs.OOMKilled, obs.CgroupOOM = 1, 9*gib, true, true
+			ta.reaped(cold.grant.res, obs)
+			err := cold.grant.Refusal()
+			cold.grant.Release()
+			if got := errors.Is(err, ErrChildTooLarge); got != c.refusal {
+				t.Fatalf("refusal %v; want refused %v", err, c.refusal)
+			}
+			if err := ta.Check("canonical", "d", 300, 0, 0, true); errors.Is(err, ErrChildTooLarge) != c.refusal {
+				t.Fatalf("check at n: %v; want refused %v", err, c.refusal)
 			}
 		})
 	}
@@ -1087,7 +1133,7 @@ func TestAdmissionRefusesOnACompletedObservationThatNoLongerFits(t *testing.T) {
 		t.Fatalf("err = %v; want ErrChildTooLarge (8 + 3 > 10)", err)
 	}
 	var refusal *ChildTooLarge
-	if err := ta.Check("canonical", "d", 100, 0, 0); !errors.As(err, &refusal) || refusal.Peak != 8*gib || refusal.Floor != 3*gib || refusal.Limit != 10*gib {
+	if err := ta.Check("canonical", "d", 100, 0, 0, true); !errors.As(err, &refusal) || refusal.Peak != 8*gib || refusal.Floor != 3*gib || refusal.Limit != 10*gib {
 		t.Fatalf("check err = %v; want the refusal's terms", err)
 	}
 	if inflight, waiting, pending := ta.state(); inflight != 0 || waiting != 0 || pending != 0 {
@@ -1210,10 +1256,10 @@ func TestAdmissionR4IgnoresTheHost(t *testing.T) {
 	ta := newTestAdmission(t, 10*gib, 1*gib)
 	ta.signal.set(func(r *MemReading) { r.HostAvail = 1 })
 	ta.warm("canonical", 100, 4*gib)
-	if err := ta.Check("canonical", "d", 100, 1*gib, 0); err != nil {
+	if err := ta.Check("canonical", "d", 100, 1*gib, 0, true); err != nil {
 		t.Fatalf("check: %v; want the completed observation that fits L to pass", err)
 	}
-	if err := ta.Check("canonical", "d", 90, 1*gib, 0); err != nil {
+	if err := ta.Check("canonical", "d", 90, 1*gib, 0, true); err != nil {
 		t.Fatalf("check on the estimate: %v", err)
 	}
 	if lines := logLines(logs, admissionColdFitLine); len(lines) != 0 {
@@ -1461,7 +1507,7 @@ func TestAdmissionRunsTheGCStepBeforeADurablePeakRefusal(t *testing.T) {
 	ta.live.Store(3 * gib) // 8 + 3 > 10 before the GC step
 	gc := ta.gc
 	ta.gc = func() { ta.live.Store(1 * gib); gc() }
-	if err := ta.Check("canonical", "d", 100, 0, 0); err != nil {
+	if err := ta.Check("canonical", "d", 100, 0, 0, true); err != nil {
 		t.Fatalf("check: %v; want the refusal withdrawn after the GC step (8 + 1 <= 10)", err)
 	}
 	if ta.gcs.Load() != 1 {
@@ -1469,30 +1515,98 @@ func TestAdmissionRunsTheGCStepBeforeADurablePeakRefusal(t *testing.T) {
 	}
 	ta.gc = func() { gc() }
 	ta.live.Store(3 * gib)
-	if err := ta.Check("canonical", "d", 100, 0, 0); !errors.Is(err, ErrChildTooLarge) {
+	if err := ta.Check("canonical", "d", 100, 0, 0, true); !errors.Is(err, ErrChildTooLarge) {
 		t.Fatalf("check: %v; want the refusal when the GC step changes nothing", err)
 	}
 }
 
-// astra F4: the holder's restore and read happen under one hold, so a
-// release landing in between cannot hand a caller an empty source.
-func TestSourceHolderReadsUnderOneHold(t *testing.T) {
-	reg := newMemLocks()
-	store := gateBackfillStore{Store: gateStoreFixture(), reg: reg}
-	source, _ := store.SourceBytes(context.Background(), testInput().Doc)
-	h := newSourceHolder(testInput().Doc, store, source)
-	h.release()
-	released := make(chan struct{})
-	h.hookAfterRestore = func() {
-		go func() {
+// holderReaders are the two read-back paths of a released holder: the
+// non-look-ahead src and a take's Payload.Restore (its refill).
+var holderReaders = map[string]func(h *sourceHolder) (string, error){
+	"src": func(h *sourceHolder) (string, error) {
+		src, err := h.src(context.Background())
+		return src.BytesB64, err
+	},
+	"payload restore": func(h *sourceHolder) (string, error) {
+		var refilled string
+		err := h.payload(func() {}, func(b64 string) { refilled = b64 }).Restore(context.Background())
+		return refilled, err
+	},
+}
+
+// astra F4: a read-back hands its caller the bytes it read, so a release
+// landing between the store read and the publish cannot hand it an empty
+// source; the release stays effective (the holder is not resident after
+// it). Without a release the read-back is published.
+func TestSourceHolderReadBackIsTheCallersOwn(t *testing.T) {
+	for name, read := range holderReaders {
+		t.Run(name, func(t *testing.T) {
+			reg := newMemLocks()
+			store := gateBackfillStore{Store: gateStoreFixture(), reg: reg}
+			source, _ := store.SourceBytes(context.Background(), testInput().Doc)
+			h := newSourceHolder(testInput().Doc, store, source)
+			want := h.b64
 			h.release()
-			close(released)
-		}()
-		time.Sleep(settle)
+			if got, err := read(h); err != nil || got != want {
+				t.Fatalf("read back %d bytes, %v; want the source", len(got), err)
+			}
+			if _, ok := h.resident(); !ok {
+				t.Fatal("a read-back without a release meanwhile was not published")
+			}
+			h.release()
+			h.hookAfterRead = h.release
+			if got, err := read(h); err != nil || got != want {
+				t.Fatalf("read back %d bytes, %v; want the source despite the release after the read", len(got), err)
+			}
+			if _, ok := h.resident(); ok {
+				t.Fatal("a release that landed during the read-back was undone by its publish")
+			}
+		})
 	}
-	src, err := h.src(context.Background())
-	if err != nil || src.BytesB64 == "" {
-		t.Fatalf("src %q, %v; want the restored source, the release waiting for the hold", src.BytesB64, err)
+}
+
+// blockingSourceStore blocks SourceBytes until unblock closes, signalling
+// entered first.
+type blockingSourceStore struct {
+	Store
+	entered, unblock chan struct{}
+	once             *sync.Once
+}
+
+func (s blockingSourceStore) SourceBytes(ctx context.Context, doc *entity.Document) ([]byte, error) {
+	s.once.Do(func() { close(s.entered) })
+	<-s.unblock
+	return s.Store.SourceBytes(ctx, doc)
+}
+
+// sol r2 R2-4: the admission's release step (Payload.Release, under a.mu)
+// never waits on a read-back's store read in progress on the same holder.
+func TestSourceHolderReleaseDoesNotWaitOnAReadBack(t *testing.T) {
+	for name, read := range holderReaders {
+		t.Run(name, func(t *testing.T) {
+			fixture := gateStoreFixture()
+			source, _ := fixture.SourceBytes(context.Background(), testInput().Doc)
+			store := blockingSourceStore{Store: fixture, entered: make(chan struct{}), unblock: make(chan struct{}), once: &sync.Once{}}
+			h := newSourceHolder(testInput().Doc, store, source)
+			h.release()
+			readDone := make(chan struct{})
+			go func() {
+				defer close(readDone)
+				_, _ = read(h)
+			}()
+			<-store.entered
+			released := make(chan struct{})
+			go func() {
+				h.payload(func() {}, func(string) {}).Release()
+				close(released)
+			}()
+			ok := returned(released)
+			close(store.unblock)
+			<-readDone
+			<-released
+			if !ok {
+				t.Fatal("the release waited on the read-back's store read")
+			}
+		})
 	}
-	<-released
 }

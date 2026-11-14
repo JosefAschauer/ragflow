@@ -66,8 +66,8 @@ func TestCgroupSignalSumsThePresentKeys(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Limit != 21474836480 || got.Used != 1000+2000+10+20+30+40+50 || got.Tasks != 17 || got.TmpAvail <= 0 || got.OOMKills != 2 || got.HostAvail != 19114680<<10 {
-		t.Fatalf("reading %+v; want L 21474836480, U 3150, tasks 17, tmp available, 2 oom kills, host MemAvailable 19114680 kB", got)
+	if got.Limit != 21474836480 || got.Used != 1000+2000+10+20+30+40+50 || got.User != 1000+2000 || got.Tasks != 17 || got.TmpAvail <= 0 || got.OOMKills != 2 || got.HostAvail != 19114680<<10 {
+		t.Fatalf("reading %+v; want L 21474836480, U 3150, user 3000 (anon + shmem), tasks 17, tmp available, 2 oom kills, host MemAvailable 19114680 kB", got)
 	}
 	if got.Headroom() != got.HostAvail {
 		t.Fatalf("headroom %d; want the host's %d (tighter than L - U)", got.Headroom(), got.HostAvail)

@@ -160,7 +160,9 @@ func (s *admittingPipe) admit(ctx context.Context, take childTake) (*ChildGrant,
 
 func (s *admittingPipe) complete(grant *ChildGrant, killed bool) error {
 	if killed {
-		s.a.reaped(grant.res, childObservation{Peak: s.peak, Used: s.peak, Tree: s.peak, OOMKilled: true, CgroupOOM: true})
+		// The child alone: the cgroup's user part is its tree's.
+		s.a.reaped(grant.res, childObservation{Peak: s.peak, Used: s.peak, Tree: s.peak, User: s.peak, TreeUser: s.peak, Live: true,
+			OOMKilled: true, CgroupOOM: true})
 	} else {
 		s.a.reaped(grant.res, childObservation{Exited: true, ExitCode: 0, Peak: s.peak, Rusage: s.peak})
 	}
@@ -1298,25 +1300,45 @@ func TestAQueuedPlanReleasesItsPayloadAndRestoresBeforeTheSpawn(t *testing.T) {
 	}
 }
 
-// sol F4 (pre-purge n): the pre-purge index check presents the n the Index
-// entry presents for the document: for a text document the chunk cap alone,
-// so evidence at exactly that n (a completed observation that no longer
-// fits) refuses before the purge; a text index's kill is never such
-// evidence (TestAdmissionKillIsARefusalOnlyWhenTheChildWasTheCgroup).
+// sol F4 (pre-purge n), sol r2 R2-2: the pre-purge index check presents the
+// n and durability the Index entry presents for the document: for a text
+// document the chunk cap every text document shares, not durable. A
+// completed observation at that n that no longer fits is another
+// document's peak, so the text index is estimated from it (cold when the
+// estimate fails R4), never refused, at the pre-purge check and at the
+// entry; a durable take at the same n is refused on it.
 func TestPrePurgeR4ChecksTheTextIndexAtTheEntrysSize(t *testing.T) {
-	ta := newTestAdmission(t, 10*gib, 1*gib)
-	ta.record.observe("index", maxResult, 8*gib, 0)
-	ta.live.Store(3 * gib) // 8 + 3 > 10: the completed observation no longer fits
-	reg := newMemLocks()
-	sidecar, runner := admittingRunner(t, ta.ChildAdmission, 2, reg)
-	store := pipeStore()
-	store.prior = []*entity.Task{{ID: "prior"}}
-	purger := &fakePurger{}
-	runner.Store, runner.Purger = store, purger
-	_, err := runner.Run(context.Background(), testInput(), nil)
-	if !errors.Is(err, ErrChildTooLarge) || purger.calls != 0 || len(sidecar.takes) != 1 {
-		t.Fatalf("err %v, purges %d, takes %d; want refused at the text index's n before the purge", err, purger.calls, len(sidecar.takes))
+	seed := func(t *testing.T) *testAdmission {
+		ta := newTestAdmission(t, 10*gib, 1*gib)
+		ta.record.observe("index", maxResult, 8*gib, 0)
+		ta.live.Store(3 * gib) // 8 + 3 > 10: the completed observation no longer fits
+		return ta
 	}
+	t.Run("pre-purge", func(t *testing.T) {
+		ta := seed(t)
+		reg := newMemLocks()
+		sidecar, runner := admittingRunner(t, ta.ChildAdmission, 2, reg)
+		store := pipeStore()
+		store.prior = []*entity.Task{{ID: "prior"}}
+		purger := &fakePurger{}
+		runner.Store, runner.Purger = store, purger
+		_, err := runner.Run(context.Background(), testInput(), nil)
+		if err != nil || purger.calls != 1 || len(sidecar.takes) < 2 {
+			t.Fatalf("err %v, purges %d, takes %d; want the text document purged and run, not refused", err, purger.calls, len(sidecar.takes))
+		}
+	})
+	t.Run("entry", func(t *testing.T) {
+		ta := seed(t)
+		text := indexTake("d", visioncanonical.IndexRequest{Task: []byte("{}")})
+		grant, err := ta.Admit(context.Background(), text)
+		if err != nil || !grant.res.cold {
+			t.Fatalf("text index: %v; want admitted cold, not refused", err)
+		}
+		grant.Release()
+		if _, err := ta.Admit(context.Background(), warmTake("index", "d", maxResult)); !errors.Is(err, ErrChildTooLarge) {
+			t.Fatalf("durable take at the same n: %v; want ErrChildTooLarge", err)
+		}
+	})
 }
 
 // astra F5b: a look-ahead call built while the run's source is released
