@@ -321,6 +321,9 @@ where they differ.
 
 Implementation order: U0, US, U1, U2, U3 (with R1, R8) may start; U4 apply after R2-R4, R6, R9; U5 after R7.
 
+Operator decisions (2026-11-14): the three behaviour changes of §2 are accepted; implementation proceeds in stages
+(U0-U3 first in a separate worktree; U4 dry-run reviewed by the operator before any apply).
+
 ### Critical files for implementation
 
 `internal/service/document/file2document.go`, `internal/service/document/document_upload.go`,
