@@ -1,219 +1,292 @@
-# RC-146 / RC-147 linked files: fix design (2026-11-14)
+# RC-146 / RC-147 linked files: fix design v1.1 (2026-11-14)
 
-Deliverable 3 of audit → review → design → implement. No code changed. Branch `spike/go-qdrant-rc1` at `52d038f3c`;
-upstream `origin/main` f9a53a377. Inputs: `enumeration.md` and `review_r1.md` in this directory, register entries
-RC-146 and RC-147. Line numbers were read at this HEAD. Author: Fable (design agent); key facts re-checked by the main
-agent (`FileSourceLocal == ""` `entity/dataset.go:136`; the web hides actions for knowledgebase files
-`action-cell.tsx:61,103`; the replace loop runs before the File is loaded `file2document.go:204-217`;
-`deleteDocRecordWithCounters` precedes `cleanupFileReferences` `document_crud.go:320-324`).
+Replaces v1 (`ac47883e2`) in full. Folds `design_review_r1.md` (F1-F14) and the main agent's predicate finding. No code
+changed. Branch `spike/go-qdrant-rc1`; upstream `origin/main` f9a53a377. Inputs: `enumeration.md`, `review_r1.md`,
+`design_review_r1.md` in this directory; register entries RC-146 and RC-147. Author: Fable (design agent). Re-checked
+by the main agent: `FileSourceLocal == ""` (`entity/dataset.go:136`); `s3Base.Copy` creates no bucket
+(`s3base.go:324-340`, `Put` does at `:105-111`); dataset folders are `knowledgebase` rows with an empty location
+(`document_upload.go:214-226`); the create-time owner rule: upload inserts the Document before `addFileFromKB`
+(`document_upload.go:103,112`), both timestamps from `autoModelTime` (`entity/base.go:69-80`), and the Python fork
+writes in the same order (`ragflow_p1` `file_service.py:686-688`), so imported rows obey it too.
+
+## Changes from v1
+
+| Finding | Resolution |
+|---|---|
+| Predicate (main agent) | U1 branch is `file.SourceType == "knowledgebase"`, not `!= ""`. §2 |
+| F1 | U1 source rule adds the ownership check `document.create_time <= file.create_time`; pin P15. §2 |
+| F2 | Key probe also rejects keys named by a Document of the target (U0 query); pin P16. §2 |
+| F3 | New unit US: `s3Base.Copy` ensures the destination bucket as its own `Put` does. Unit tier cannot pin it. §2, §7 |
+| F4 | U4 cleanup restricted to non-folder `knowledgebase` rows older than a threshold; no object is ever removed. §4 |
+| F5 | U4 states are exhaustive, with precedence, decided from one snapshot. §4 |
+| F6 | S is the owner document's `(kb_id, location)`; "bytes differ" is its own state with no repoint. §4 |
+| F7 | Owner rule is the create-time order; the folder name only corroborates, and only when exactly one dataset older than the File matches. §4, pins P27-P28 |
+| F8 | Decided: OSS shared-bucket mode is excluded from the legacy-safety claim of U2/U3, with evidence. §3, §8 |
+| F9 | Pin table rewritten; every listed mutation fails its cell; cells added. §6 |
+| F10 | New state `rollback-failed`: the object is kept when the row rollback fails. §2 |
+| F11 | Noted, not adopted (leak only; changing the `cleanupFileReferences` signature is outside the minimal diff). §8 |
+| F12 | The copy leaves `source_type` unset (column default `local`); pin P11. §2 |
+| F13 | §3 and §8 wording corrected; U4's cleanup covers the row. |
+| F14 | U2 form specified: plain SELECT, then delete by ids. §3 |
 
 ## Decision in one paragraph
 
-Linking a file that is not a file-manager (LOCAL) file becomes a **dataset copy written the way an upload writes**:
-the blob is copied server-side into the target bucket at a key free there, the new Document names that key, and the
-Document gets **its own File row** in the target dataset's folder through the existing `addFileFromKB`. This restores
-the invariant every upstream delete path was written against:
+Linking a dataset file (`source_type` `knowledgebase`) becomes a **dataset copy written the way an upload writes**: the
+blob is copied server-side into the target bucket at a key free there, the new Document names that key, and it gets
+**its own File row** in the target dataset's folder through the existing `addFileFromKB`. This restores the invariant
+the upstream delete paths were written against:
 
-> **I1.** A non-LOCAL File has exactly one File2Document, to a Document in the dataset whose folder is the File's
-> parent; `file.location == document.location`; the blob is at `(document.kb_id, document.location)`.
+> **I1.** A `knowledgebase` non-folder File has exactly one File2Document, to the Document it was created for; the blob
+> is at `(document.kb_id, document.location)`.
 
 Under I1 the three read resolvers and `SourceRef` are correct as written and are not changed. Because an upstream PR
-ships no repair step, the delete paths also get two small predicates that make them safe on rows that already violate
+ships no repair step, the delete paths also get two small predicates that keep them safe on rows that already violate
 I1. Existing lab rows are fixed by an explicit one-time repair; there is no read-time fallback.
 
 ## 1. Impact analysis (CodeGraph `callers` and `impact`)
 
 | Symbol | Non-test callers / impact | Tests reached |
 |---|---|---|
-| `File2DocumentService.convertFiles` (`service/document/file2document.go:181`) | `LinkToDatasets` `:168` → `FileHandler.LinkToDatasets` `handler/file.go:593` → route `router.go:471`. Impact: 4 symbols | `TestLinkAndSyncInsertsWriteTheForkSnapshot` (`fork_snapshot_test.go:213`); its fixture is a LOCAL file (`source_type` empty, `:219`), so it stays on the unchanged path |
-| `DatasetService.deleteDataset` (`service/dataset/crud.go:506`) | `DeleteDatasets` `:493` → `handler/dataset.go:787`. Impact: 22 symbols | `crud_delete_test.go`, `crud_vision_delete_test.go`, `crud_delete_lockorder_test.go`, `crud_visual_graph_delete_test.go`, `update_test.go`, `rename_folder_test.go`, `lock_order_mysql_integration_test.go` |
-| `ConnectorDAO.RebuildConnector` (`dao/connector.go:294`) | `ConnectorService.RebuildConnector` `service/connector.go:1149` → handler `connector.go:406` → route `router.go:679`. Impact: 9 symbols | `connector_lockorder_test.go` (2), `connector_syncer_test.go` (3) |
-| `DocumentService.cleanupFileReferences` (`document_crud.go:578`) | `deleteDocumentFull` `:324` → `DeleteDocument` `:216`, `DeleteDocuments` `:266` (also syncer prune, `sync_prune_service.go:48-66`). Impact: 16 symbols | `TestCleanupFileReferences_*` (3), `TestDeleteDocumentFull_*` and the task-cleanup tests in `document_test.go` |
-| `userDeletionData.deleteExternalData` (`admin/user_delete.go:280`) | `deleteUserData` `:71` → `DeleteUser` `admin/service.go:314`. Impact: 3 symbols | `user_delete_test.go` (11), `user_delete_refusal_test.go`, 2 MySQL integration tests |
-| `labdata.Importer.plan` (`importer.go:545`), exporter `exportTables` (`export.go:686`) | `Import` `:364`, manual runner only | `importer_test.go`, `export_test.go` |
+| `File2DocumentService.convertFiles` (`service/document/file2document.go:181`) | `LinkToDatasets` `:168` → `handler/file.go:593` → route `router.go:471`. Impact: 4 | `TestLinkAndSyncInsertsWriteTheForkSnapshot` (`fork_snapshot_test.go:213`); fixture is a LOCAL file, stays on the unchanged path |
+| `s3Base.Copy` (`storage/s3base.go:324`) | `s3Base.Move` `:346`; interface `types.go:103`. Impact: 8 | `copy_source_test.go` (2 tests) |
+| `DatasetService.deleteDataset` (`service/dataset/crud.go:506`) | `DeleteDatasets` `:493` → `handler/dataset.go:787`. Impact: 22 | `crud_delete_test.go`, `crud_vision_delete_test.go`, `crud_delete_lockorder_test.go`, `crud_visual_graph_delete_test.go`, `update_test.go`, `rename_folder_test.go`, `lock_order_mysql_integration_test.go` |
+| `ConnectorDAO.RebuildConnector` (`dao/connector.go:294`) | `service/connector.go:1149` → handler `connector.go:406` → route `router.go:679`. Impact: 9 | `connector_lockorder_test.go` (2), `connector_syncer_test.go` (3) |
+| `DocumentService.cleanupFileReferences` (`document_crud.go:578`) | `deleteDocumentFull` `:324` → `DeleteDocument`, `DeleteDocuments`; syncer prune. Impact: 16 | `TestCleanupFileReferences_*` (3), `TestDeleteDocumentFull_*` |
+| `userDeletionData.deleteExternalData` (`admin/user_delete.go:280`) | `deleteUserData` `:71` → `DeleteUser` `admin/service.go:314`. Impact: 3 | `user_delete_test.go` (11), refusal tests, 2 MySQL integration tests |
+| `labdata` `Importer.plan` (`importer.go:545`), `exportTables` (`export.go:686`) | `Import` `:364`, manual runner only | `importer_test.go`, `export_test.go` |
 
-New symbols: one unexported `DocumentService` method for the copy (same package as `convertFiles`, which already
-holds `s.documentSvc`), one `DocumentDAO` query ("is this key named by another document of this dataset"), the repair
-function and its command entry.
+New symbols: `DocumentDAO` query "is this key named by another document of this dataset" (beside `NameExistsInKB`,
+`dao/document.go:634`); one unexported `DocumentService` copy method; the repair function and its command entry.
 
-Called, not changed: `storage.Copy` (`types.go:103`; MinIO `minio.go:448`, S3 `s3base.go:324`, GCS `gcs.go:266`,
-memory `memory.go:244`), `InsertDocument` (5 non-test callers), `addFileFromKB` (5), `ensureKBFolder`,
-`UniqueDocumentName` (1), `storageObjectPath`, `removeObjectBestEffort`, `rollbackAddFileFromKBError`.
+Called, not changed: `storage.Copy` on MinIO/GCS/memory, `InsertDocument` (5 non-test callers), `addFileFromKB` (5),
+`ensureKBFolder` (5), `UniqueDocumentName` (1), `storageObjectPath`, `removeObjectBestEffort`,
+`rollbackAddFileFromKBError`.
 
-Explicitly unchanged: `GetDocumentStorageAddress` (callers: `StartParseDocuments`, `GetDocumentPreview`,
-`DownloadDocument`, `forkrun` `SourceBytes`), `ResolveDocumentStorage` (`readParserBinary`,
-`newPDFEngineFromUpstream`, `acquireSource`), `FileService.GetStorageAddress` (`handler` `Download`),
-`labdata.SourceRef` (`exportObjects`), `RemoveDocumentKeepFile`, `loadUserDeletionData`.
+Explicitly unchanged: `GetDocumentStorageAddress`, `ResolveDocumentStorage`, `FileService.GetStorageAddress`,
+`labdata.SourceRef`, `RemoveDocumentKeepFile`, `loadUserDeletionData`.
 
 ## 2. Q1: ownership model
 
-| Criterion | (a') copy on link, own File row (chosen) | (a) copy on link, shared File row | (b) shared blob, owner reference | (c) refuse the link |
+| Criterion | (a') copy, own File row (chosen) | (a) copy, shared File row | (b) shared blob, owner reference | (c) refuse the link |
 |---|---|---|---|---|
-| Read path | unchanged | unchanged | all 3 resolvers + `SourceRef` change | unchanged |
-| Deletes | correct as written on new rows | 4 sites must change; `cleanupFileReferences` must remove the document's own key on every delete, and the row is already gone when it runs (`document_crud.go:320-324`) | every site needs link counting; owner-dataset delete needs a hand-over, which is a copy anyway, or a bucket that outlives its dataset | unchanged |
-| Schema | none | none | new owner column on `file`, Go and Peewee sides (`File.parent_id` is a folder id, `document_upload.go:251`) | none |
-| Breaks on | nothing found | shared row's `parent_id` dangles when the owner dataset goes (folder row deleted, `crud.go:619-621`) | `updateSyncDocumentFile` rewriting the shared location (`sync_document.go:468`), file commit, replace mode removing the owner document (`file2document.go:204-215`) | the operator's use (12 books linked TCM → TCM Test) |
-| Link vs delete race | no shared state after the copy | row shared | count and blob shared: needs locking | none |
+| Read path | unchanged | unchanged | 3 resolvers + `SourceRef` change | unchanged |
+| Deletes | correct as written on new rows | 4 sites change; `cleanupFileReferences` must remove the document's own key on every delete, after the row is gone (`document_crud.go:320-324`) | link counting at every site; owner-dataset delete needs a hand-over (a copy anyway) or a bucket that outlives its dataset | unchanged |
+| Schema | none | none | owner column on `file`, Go and Peewee sides (`parent_id` is a folder id, `document_upload.go:251`) | none |
+| Breaks on | nothing found | shared row's parent dangles when the owner dataset goes (`crud.go:619-621`) | `updateSyncDocumentFile` (`sync_document.go:468`), file commit, replace mode removing the owner (`file2document.go:204-215`) | the operator's use (12 books, TCM → TCM Test) |
+| Link vs delete race | no shared state after the copy | shared row | shared count and blob | none |
 | Storage | one copy per link | same | none | none |
 | Upstream diff | 1 branch + 1 helper | 5 sites | largest | 1 check |
 
-Evidence that I1 is upstream's own assumption: the web UI hides link and selection for knowledgebase files
-(`web/src/pages/files/action-cell.tsx:61,103`, `hooks.ts:23`), `DeleteFiles` skips them (`file_delete.go:47-48`), and
-dataset delete and rebuild hard-delete the File row with no link check. Only the API lacks the guard. (c) is the
-smallest diff but removes a capability the operator used on purpose, so it is rejected; (a') gives that capability
-with the shape an upload already has.
+I1 is upstream's own assumption: the web UI hides link and selection for dataset files
+(`web/src/pages/files/action-cell.tsx:61,103`, `hooks.ts:23`), `DeleteFiles` skips them (`file_delete.go:47-48`),
+dataset delete and rebuild hard-delete the File row with no link check. Only the API lacks the guard. (c) is rejected
+because it removes a capability the operator used on purpose.
 
-Storage cost: the production workaround measured about 300 MB for 12 books (register RC-146). The copy is server-side
-(`CopyObject`); no bytes pass through Go.
+Storage cost: about 300 MB for 12 books (register RC-146). The copy is server-side; no bytes pass through Go.
 
 **Behaviour changes to accept (operator decision):**
-1. Re-linking the same dataset file into the same target is no longer skipped; it makes another copy with a unique
-   name, as a second upload would. Today that link produces an unreadable document, so no working behaviour is lost.
-2. The file manager's `kbs_info` (`file_folder.go:182`) lists only the owning dataset for a dataset file; the copy
-   appears under the target dataset's folder.
-3. Replace mode no longer removes the owning document of a dataset file (r1 F9). It still moves links of LOCAL files.
+1. Re-linking the same dataset file into the same target makes another copy with a unique name, as a second upload
+   would. Today that link produces an unreadable document.
+2. `kbs_info` (`file_folder.go:182`) lists only the owning dataset for a dataset file; the copy appears under the
+   target's folder.
+3. Replace mode no longer removes the owning document of a dataset file. It still moves links of LOCAL files.
 
-### The link step (unit U1)
+### The link step (U1)
 
-- Branch predicate: `file.SourceType != ""`, the exact complement of the resolver rule (`entity.FileSourceLocal` is the
-  empty string; the other constants are `knowledgebase` and `s3`, `entity/dataset.go:136-139`).
-- The branch must come **before** the replace loop: today the File is loaded after it (`file2document.go:217`), and the
-  loop would already have removed the owner document.
-- Source: the File's single File2Document → Document → `(kb_id, location)`. Zero or more than one mapping is a named
-  failure (below); a target equal to the owner's dataset is skipped.
-- Order: probe a key free in the target bucket (same probe as upload, `document_upload.go:88-93`) → `Copy` →
-  `InsertDocument` (carrying the source document's content hash) → `addFileFromKB` in the target's folder
-  (`ensureKBFolder`). Compensation is the upload's: insert fails → remove the copied object (`:105-108`); File linkage
-  fails → `rollbackAddFileFromKBError` and remove the object (`:113-118`).
-- A source document with an empty location (virtual document, `UploadEmptyDocument`) is copied as rows only.
-- Failure states, each logged with file, source and target, none leaving a Document row: `source-not-single-owner`,
-  `source-object-missing` / `copy-failed` (`Copy` returns only a bool; the detail is in the storage log),
-  `insert-failed`, `file-row-failed`.
+- **Predicate: `file.SourceType == "knowledgebase"`.** Reach: `convertFiles` receives only non-folder leaves
+  (`getAllInnermostFileIDs`). Non-folder File writers in Go write `""` (`file_upload.go:163`, `dao/file.go:419`) or
+  `knowledgebase` (`document_upload.go:259`, `dao/file.go:632,676`). `system` and `skill_space` are folder rows only
+  (`skill_space.go:159`, `:279`); nothing writes `s3`. A non-empty other value stays on the existing path, unchanged.
+- The branch comes **before** the replace loop (the File is loaded after it today, `file2document.go:220`, when the
+  owner may already be gone).
+- **Source rule:** the File has exactly one File2Document, and that document's `create_time <= file.create_time`. Every
+  writer creates the Document before its File (upload `document_upload.go:103,112`; sync; `InitDatasetDocs`; the Python
+  fork `file_service.py:686-688`), and a legacy link created its Document after the File existed. Otherwise the state is
+  `source-not-single-owner`. The folder name is not used here: dataset folders live under the uploader's root and go
+  stale on rename (F7). Clock skew between servers can only turn a sound pair into a refusal.
+- Source address: the owner document's `(kb_id, location)`. Target equal to the owner's dataset is skipped.
+- Key probe: the upload's loop (`document_upload.go:88-93`), with one more reject: a key named by any Document of the
+  target (U0).
+- Order: probe → `Copy` → `InsertDocument` → `addFileFromKB` under `ensureKBFolder`. The new Document carries the
+  source's content hash and leaves `source_type` unset (default `local`, `entity/document.go:31`): a carried connector
+  source type would let a connector bound to the target prune or rebuild the copy away.
+- A source with an empty location (`UploadEmptyDocument`) is copied as rows only.
+- Failure states, each logged with file, source and target:
+
+| State | Leaves |
+|---|---|
+| `source-not-single-owner` | nothing |
+| `copy-failed` (source object missing or storage error; `Copy` returns only a bool) | nothing |
+| `insert-failed` | copied object removed (`document_upload.go:105-108`) |
+| `file-row-failed` | Document rolled back (`rollbackAddFileFromKBError`), object removed |
+| `rollback-failed` | Document row and object both kept (a counted document with its blob), reported |
+
+### S3 destination bucket (US)
+
+`s3Base.Copy` calls `CopyObject` directly (`s3base.go:324-340`), while `Put` creates the bucket first (`:105-111`) and
+dataset creation makes none. On S3 multi-bucket a link into a dataset that never had an upload would fail. Fix in
+`s3Base.Copy`: ensure the destination bucket, as `Put` and MinIO `Copy` (`minio.go:452-463`) do. GCS creates no bucket
+in `Put` or `Copy`: same as upload, left alone.
 
 ## 3. Q2: File and File2Document rows on each delete
 
-On rows that satisfy I1 (everything U1 writes):
+On I1 rows (everything U1 writes):
 
 | Path | Rows | Blob |
 |---|---|---|
-| Dataset delete (owner or target) | its own documents, their mappings and their own File rows; no row of another dataset is referenced | its own bucket |
-| Connector rebuild | same, for the rebuilt documents | none removed (unchanged) |
-| Document delete | the mapping; the File row (always the last link) | `(kb, file.location)`, equal to the document's own key |
-| User delete | documents the user created, mappings, the user's File rows | each document's own key |
+| Dataset delete | its documents, their mappings, their own File rows | its bucket |
+| Connector rebuild | same for rebuilt documents (the copy has `source_type` `local`, so a rebuild never selects it) | none (unchanged) |
+| Document delete | mapping and File row (always the last link) | `(kb, file.location)`, the document's own key |
+| User delete | the user's documents and mappings; File rows the user or the user's tenant owns. A copy's File row in another tenant's dataset belongs to that tenant (`document_upload.go:249-254`) and stays as an unmapped row; U4's cleanup removes it | each document's own key |
 
-On rows that violate I1 (legacy shared rows; an upstream database has no repair), two predicates, the same rule on all
-four paths:
+On rows that violate I1, the same rule on all four paths:
 
-- **Row predicate (U2).** Dataset delete (`crud.go:606-608`) and rebuild (`connector.go:333-337`) delete a
-  `knowledgebase` File row only when no File2Document for it remains after their own mappings are deleted. This is what
-  `cleanupFileReferences` already does (`:608-615`). User delete needs no row change: it deletes mappings by `file_id`
-  before the File rows (`user_delete.go:932-936`), so no dangling mapping is left, and for non-LOCAL files the resolvers
-  use only the row's existence.
-- **Object predicate (U3).** A delete removes `(kb, key)` only when no remaining Document of that dataset names `key`.
-  Sites: `cleanupFileReferences` `:634` and the document loop of user delete `:306-314` (excluding the documents being
-  deleted). Dataset delete removes the whole bucket and needs none. This one rule also covers a LOCAL-linked document,
-  whose `location` is the file's and not an object it owns.
+- **Row predicate (U2).** Dataset delete (`crud.go:606-608`) and rebuild (`connector.go:333-337`): after deleting their
+  own mappings, SELECT the file ids that still have a mapping (plain read, no locking clause), then delete the
+  `knowledgebase` rows by the remaining ids. Not a `DELETE ... WHERE NOT EXISTS`: that form could take next-key locks on
+  `file2document` (suspected, F14). `file` and `file2document` are outside the L18 rank (`locktest.go:66-68`). User
+  delete needs no row change: it deletes mappings by `file_id` before File rows (`user_delete.go:932-936`).
+- **Object predicate (U3).** `(kb, key)` is removed only when no remaining Document of that dataset names `key` (U0).
+  Sites: `cleanupFileReferences` `:634`; user-delete document loop `:306-314`, excluding the documents being deleted. A
+  query error keeps the object and logs. This also covers a LOCAL-linked document, whose `location` is the file's.
+- **Scope of the claim.** On backends that key by logical bucket (MinIO in both modes `minio.go:93-111`, S3, GCS,
+  memory) dataset delete only touches its own bucket and needs no predicate. **OSS shared-bucket mode is excluded** (§8).
 
-## 4. Q3: existing linked documents
+## 4. Q3: existing linked documents (U4)
 
-Explicit one-time repair (unit U4), dry-run by default, no read-time fallback. Detection classifies **every pair**
-(non-LOCAL File, linked Document), not only Files with several links, because single-link remnants exist (owner
-document deleted earlier).
+Explicit one-time repair, dry-run by default. It never removes or overwrites an object.
 
-- Sound pair: the File's parent folder is the document's dataset folder (folder row: type folder, `knowledgebase`, name
-  = dataset name, tenant = dataset tenant), locations equal, one mapping.
-- Owner of a shared File: the document whose dataset matches the parent folder; cross-check `document.create_time <=
-  file.create_time` (upload, sync and `InitDatasetDocs` create the Document first; a link creates it after).
-  Disagreement is the state `owner-undecided`: reported, not guessed. Object existence is not used to find the owner,
-  because of the F1 collision.
-- Per foreign pair (document D in B, source S = owner dataset's bucket + `file.location`):
+**Snapshot.** One read of: all `knowledgebase` non-folder Files, their mappings and Documents, mappings whose File is
+missing, and an object stat for every key the rules below consult. All states are decided from that snapshot, so
+dry-run and apply report the same plan. Apply re-checks each pair's rows before writing; a changed pair is `stale` and
+skipped.
 
-| State | Condition | Apply |
-|---|---|---|
-| `adopted` | object at `(B, D.location)`, no other document of B names it, bytes equal S | own File row for D, mapping repointed |
-| `adopted-unverified` | same, S missing | same, reported |
-| `copied` | no object in B, S present | copy S to D's key, own File row; D needs a parse |
-| `colliding` | another document of B names D's key, or bytes differ from S | copy S to a fresh key, update `D.location`, own File row, `reparse-required` |
-| `source-lost` | no object in B and S missing | nothing changed; reported for delete or re-upload |
+**Owner of a File F.** The mapped Document O with `O.create_time <= F.create_time`.
+- More than one such document: `owner-undecided`.
+- Corroboration: if F's parent folder name matches exactly one current dataset X in the folder's tenant with
+  `X.create_time <= F.create_time`, X must be O's dataset; otherwise `owner-undecided`. No match (renamed dataset,
+  member-root folder) leaves the time rule standing. A dataset created after F that reuses the name is ignored.
+- No such document: the owner is gone.
 
-- Also reported and cleaned: mappings whose File row is missing (mapping deleted, then own File row), non-LOCAL File
-  rows with no mapping.
-- `reparse-required` documents hold chunks built from another document's bytes. The repair lists them; the operator
-  re-parses through the normal run path. Open check for the implementer: confirm that path clears old chunks
-  (`StartParseDocuments` `document_parse.go:121`, `resetDocumentTasks` `:528`, which refuses a RUNNING task).
-- Command surface: a mode of `cmd/ragflow_server.go` beside `--migrate`; not verified which flag pattern the lab
-  prefers.
+**S** = `(O.kb_id, O.location)` when the owner exists and that object exists; otherwise absent. `file.location` is
+never used (file commit and sync rewrite it).
 
-Lab-only (unit U5): the exporter already refuses two selected documents sharing a File, with a misleading count message
-(`export.go:707-712`); give it a message naming the shared File. What reaches the importer is a one-link File parented
-in an unselected dataset's folder (production TCM Test documents on TCM's File, blob at the workaround key). The
-importer's plan re-parents such a File to the document's dataset folder so the imported rows satisfy I1. Open check:
-whether that folder row is in the export or must be planned.
+A pair (F, D) is sound when D is the owner and F has one mapping. Every other pair, with K = `D.location`, B = D's
+dataset, takes the first matching state:
+
+| # | State | Condition | Apply |
+|---|---|---|---|
+| 1 | `owner-undecided` | as above | none; reported |
+| 2 | `colliding` | another Document of B names K; S present | copy S to a fresh key, set `D.location`, own File row; `reparse-required` |
+| 3 | `colliding-source-lost` | another Document of B names K; S absent | none; reported |
+| 4 | `adopted` | object at (B, K); S present; bytes equal | own File row |
+| 5 | `adopted-differs` | object at (B, K); S present; bytes differ | own File row, key and content kept; reported as a version difference |
+| 6 | `adopted-unverified` | object at (B, K); S absent | own File row; reported |
+| 7 | `copied` | no object at (B, K); S present | copy S to K, own File row; D needs a parse |
+| 8 | `source-lost` | no object at (B, K); S absent | none; reported with `owner-gone` when that is the cause |
+
+"Own File row" is rows only: the mapping (F, D) is deleted and `addFileFromKB` writes D's own row.
+
+Other rows:
+- `dangling-mapping` (File row missing): mapping deleted, own File row written.
+- `unmapped-file`: a `knowledgebase` row with `type != folder`, no mapping, and older than a threshold (1 hour; an
+  upload's row is unmapped between `document_upload.go:261` and `:265`), or left unmapped by this run's own repoints.
+  Row deleted. Folders, `system` and `skill_space` rows are never candidates.
+
+`reparse-required` documents hold chunks built from another document's bytes. The repair lists them; the operator
+re-parses through the normal run path. Open check: confirm that path clears old chunks (`StartParseDocuments`
+`document_parse.go:121`; `resetDocumentTasks` `:528` refuses a RUNNING task). Command surface: a mode of
+`cmd/ragflow_server.go` beside `--migrate` (flag pattern not verified).
+
+Lab-only (U5): the exporter already refuses two selected documents sharing a File, with a count message
+(`export.go:707-712`); it gets a message naming the File. A one-link File parented outside the selection (production
+TCM Test on TCM's File) is re-parented by the importer's plan to the document's dataset folder. Open check: whether that
+folder row is in the export or must be planned.
 
 ## 5. Q4: LOCAL sources
 
-Unaffected in linking and reading: the LOCAL branch of `convertFiles` is unchanged (shared File row, no copy, the file
-manager owns the blob at `(parent_id, location)`), and the resolvers are unchanged. One LOCAL hazard is fixed by U3:
-user delete removed `(doc.kb_id, doc.location)` for LOCAL-linked documents too, which in a surviving dataset can be
-another upload's blob.
+Unaffected in linking and reading: the LOCAL branch of `convertFiles` and the resolvers are unchanged. One LOCAL hazard
+is fixed by U3: user delete removed `(doc.kb_id, doc.location)` for LOCAL-linked documents, which in a surviving dataset
+can be another upload's blob.
 
 ## 6. Q5: pin table
 
-Unit tier (SQLite + memory storage) unless marked. "Legacy" rows are inserted directly in the fixture.
+Unit tier (SQLite + memory storage) unless marked. "Legacy" rows are inserted directly.
 
-| # | Input shape × path | Asserts | Mutation that must fail it |
+| # | Input × path | Asserts | Mutation that fails it |
 |---|---|---|---|
-| P1 | link dataset file into B, B holds its own object at the same key | new `location` differs; B's object bytes unchanged; all three resolvers return A's bytes for the new document | use `file.Location` as the target key |
-| P2 | link, no collision | object in B; own File row under B's folder; source File still has one mapping | drop the `Copy`; map the new document to the source File |
-| P3 | link, source object missing | no Document, no File row, `doc_num` unchanged | ignore `Copy`'s false |
-| P4 | link, insert fails after copy | copied object removed | drop the compensation |
-| P5 | delete owner dataset A, copy in B remains | B's document reads; B's File row and mapping present | revert U1 to the shared shape |
-| P6 | delete target dataset B | A's document reads; A's File row and object present | same |
-| P7 | legacy shared row, delete B (dataset delete) | A's File row survives | remove the row predicate in `crud.go` |
-| P8 | legacy shared row, connector rebuild of B | A's File row survives | remove the row predicate in `connector.go` |
-| P9 | last-link document delete, new shape | copy's object and File row gone; A intact | (covered by P5 mutation) |
-| P10 | last-link document delete, legacy: B's own document names the same key | `(B, key)` still present | remove the object predicate in `cleanupFileReferences` |
-| P11 | user delete across tenants: the user's linked document in another tenant's surviving dataset, a remaining document names its key | that object still present; the user's own copy removed | remove the object predicate in `deleteExternalData` |
-| P12 | replace mode on a dataset file | owner document in A remains | move the branch after the replace loop |
-| P13 | link of a LOCAL file | no object copied, shared File row, two mappings | widen the predicate to all files |
-| P14 | link after the source document was deleted (sequential form of link+delete) | no Document created, state `source-not-single-owner` | accept zero mappings |
-| P15 | repair, one fixture per state of §4 | state and resulting rows; dry-run changes nothing | per state: swap the classification branch |
-| P16 | importer: one-link File parented outside the selection | imported pair satisfies I1 | drop the re-parent |
+| P1 | link, target holds its own object at the same key | new `location` differs; target's object unchanged; the three resolvers return the source's bytes | use `file.Location` as the target key |
+| P2 | link, no collision | object in B; B's document maps to a File under B's folder; source File has one mapping | drop `Copy`; map to the source File |
+| P3 | source object missing | no Document, no File row, `doc_num` unchanged | ignore `Copy`'s false |
+| P4 | insert fails after copy | copied object removed | drop the compensation |
+| P5 | File row fails after insert | Document gone, `doc_num` restored, object removed | drop the `rollbackAddFileFromKBError` call |
+| P6 | File row fails and rollback fails (fault injected) | object and Document both present | remove the object unconditionally |
+| P7 | source File has two mappings | no Document; `source-not-single-owner` | take `mappings[0]` |
+| P8 | source File has no mapping | same | accept zero mappings |
+| P9 | target is the owner's dataset | no new Document in it | remove the skip |
+| P10 | virtual source (empty location) | Document and File row written; storage spy sees no `Copy` | copy unconditionally |
+| P11 | connector-sourced source document | copy has the source's content hash and `source_type` `local` | drop the hash carry; carry `source_type` |
+| P12 | replace mode on a dataset file | owner document remains | move the branch after the replace loop |
+| P13 | LOCAL file link | no object copied; shared File row; two mappings | widen the predicate to all files |
+| P14 | folder-typed / `skill_space` row passed to `convertFiles` | takes the existing path, no `Copy` | predicate `!= ""` |
+| P15 | legacy remnant: one mapping to a later-created document, colliding object in its dataset | no copy, no Document | drop the create-time check |
+| P16 | target holds a document naming key K with no object at K; linked name probes K | copy written at another key | drop the named-key reject |
+| P17 | delete owner dataset, copy remains | copy reads; its File row and mapping present | revert U1 to the shared shape |
+| P18 | delete target dataset | before: source File has one mapping, B's document maps under B's folder. After: one `knowledgebase` non-folder File row left; source reads | revert U1 to the shared shape (fails the mapping assert) |
+| P19 | legacy shared row, dataset delete of B | A's File row survives; B's own unmapped File rows are gone (existing `rename_folder_test.go:298`) | delete without the mapped-id filter |
+| P20 | legacy shared row, rebuild of B | A's File row survives | same, in `connector.go` |
+| P21 | rebuild, own File row | the rebuilt document's File row is deleted | filter out every id |
+| P22 | last-link delete, legacy: another document of B names the key | `(B, key)` present | remove the predicate in `cleanupFileReferences` |
+| P23 | last-link delete, I1 row | object and File row gone | make the predicate always true |
+| P24 | U0 query errors (fault injected) at document delete | object kept | treat the error as "not named" |
+| P25 | user delete: the user's document in another tenant's surviving dataset, a remaining document names its key | that object present; the user's own copy's object removed | remove the predicate in `deleteExternalData` |
+| P26 | repair: one fixture per state 1-8, `dangling-mapping`, `unmapped-file` (old row, fresh row, folder row, `skill_space` row); dry-run then apply | same plan both runs; rows per state; no object removed or overwritten; folder and fresh rows untouched | per state, swap the branch; drop the type or age filter |
+| P27 | repair: renamed dataset, File under a member-root folder with the old name | pair is sound | require a folder-name match |
+| P28 | repair: as P27, plus a new dataset reusing the old name with an object at the key | pair is sound; nothing copied | drop the `X.create_time <= F.create_time` filter |
+| P29 | repair: two legacy documents of B name the same key from different sources, no object | both `colliding`, each on its own fresh key | evaluate `copied` before `colliding` |
+| P30 | importer: one-link File parented outside the selection | imported pair satisfies I1 | drop the re-parent |
+| P31 (integration, S3) | link into a dataset with no bucket | copy succeeds | remove the bucket ensure in `s3Base.Copy` |
 
-True concurrency (link racing delete) is out of scope: see §8.
+P31 cannot run in the unit tier: MinIO and memory `Copy` create the bucket themselves. True link-versus-delete
+concurrency is out of scope (§8).
 
 ## 7. Q6: units
 
 | Unit | One job | Input | Output | Failure state | Depends on |
 |---|---|---|---|---|---|
-| U1 | copy a non-LOCAL file into a target dataset | File, target dataset | object, Document, own File row, mapping | the four link states of §2 | none |
-| U2 | row predicate at dataset delete and rebuild | document ids being deleted | File rows deleted only when unmapped | transaction error (existing) | none |
-| U3 | object predicate (DAO query + 2 call sites) | dataset, key, excluded documents | object removed or kept | query error → object kept, logged | none |
-| U4 | repair existing rows | scope (all or datasets), apply flag | report per pair; rows and objects in apply mode | `owner-undecided`, `source-lost`, `reparse-required` | U1 (reads its copy step) |
-| U5 | labdata: clear export refusal, importer re-parent (lab-only) | export rows | I1-shaped import | refusal naming the File | none |
+| U0 | answer "does another document of this dataset name this key" | dataset, key, excluded ids | bool | query error | none |
+| US | `s3Base.Copy` ensures the destination bucket | buckets, keys | bool | bucket create fails → false | none |
+| U1 | copy a dataset file into a target dataset | File, target | object, Document, own File row, mapping | the five states of §2 | U0 |
+| U2 | row predicate at dataset delete and rebuild | document ids being deleted | only unmapped File rows deleted | transaction error (existing) | none |
+| U3 | object predicate at document delete and user delete | dataset, key | object removed or kept | query error → kept, logged | U0 |
+| U4 | repair existing rows | scope, apply flag | report per pair; rows and copies in apply mode | `owner-undecided`, `colliding-source-lost`, `source-lost`, `stale`, `reparse-required` | U0, U1 (copy step) |
+| U5 | labdata export message, importer re-parent (lab-only) | export rows | I1-shaped import | refusal naming the File | none |
 
-Upstream PRs: U1 alone (RC-146), U2 + U3 together (RC-147). U4 and U5 stay in the lab.
+Upstream PRs: U0 + US + U1 (RC-146); U2 + U3 (RC-147, carries U0 if sent first). U4 and U5 stay in the lab.
 
 ## 8. Out of scope, with reach evidence
 
+- **OSS shared-bucket mode, legacy rows.** OSS drops the logical bucket from the key (`oss.go:98-109`), so a legacy
+  linked document's `(B, L)` is the owner's physical object; dataset delete removes it per document (`crud.go:546-563`)
+  and U3's per-dataset query cannot see the other dataset. A cross-dataset check would need the storage layer to expose
+  its mode. The lab runs MinIO (`docker/.env:413` has `STORAGE_IMPL=OSS` commented). On I1 rows OSS is safe by
+  construction: upload and U1 probe the physical key (`s3base.go:185-186`), so keys are unique across datasets. Not
+  tested.
 - **Link racing target-dataset delete.** `InsertDocument` refuses a missing dataset (`document_crud.go:417-419`) and U1
-  then removes the copy, but MinIO `Copy` and `Put` both create a missing bucket (`minio.go:452-463`, `:142-153`), so an
-  empty bucket can be left. Upload has the same exposure; parity, not fixed here. Same for the check-then-write key probe.
-- **OSS single-bucket mode** (`oss.go:98-110`; lab runs MinIO, `docker/.env:413` commented). The copy probes the shared
-  key space, so U1 should hold there, but it is not tested.
-- **A deleted user's LOCAL files linked into other tenants' datasets**: blobs and mappings go, the other tenant's
-  documents remain without a source (`user_delete.go:349-361`, `:935`). Removing those documents would put another
-  tenant's RUNNING parse in the way of the delete (`lockDeletedTasks` `:693`); it needs its own design and register entry.
-- **File rows of a member's documents in another tenant's dataset** are owned by the dataset tenant
-  (`document_upload.go:249-254`) and are not collected by the user-delete loader (`user_delete.go:262-265`): orphan
-  rows, unrelated to linking.
-- Moving dataset files in the file manager (r1 F2), file-commit location drift, `GetByFileID` ordering (moot for
-  dataset files under I1), the fire-and-forget link response (failures are logged only), copying thumbnails, and the
-  Python production fork (`ragflow_p1`), which needs the same change in `_convert_files`.
-- Open, not read: who writes `s3`-source File rows. U1 treats them like dataset files by the resolver rule.
+  removes the copy, but `Copy` and `Put` create a missing bucket, so an empty bucket can remain. Upload has the same
+  exposure. Same for the check-then-write probe.
+- **File-commit drift (F11).** A commit rewrites `File.location` only (`file_commit.go:209-238`); document delete then
+  removes a key that does not exist and the real blob leaks. Leak, not loss. U1 and U4 read the document's location and
+  are unaffected.
+- **A deleted user's LOCAL files linked into other tenants' datasets**: blobs and mappings go, the documents remain
+  without a source (`user_delete.go:349-361`, `:935`). Removing them would put another tenant's RUNNING parse in the way
+  of the delete (`lockDeletedTasks` `:693`); needs its own design and register entry.
+- Moving dataset files in the file manager, `GetByFileID` ordering (moot under I1), the fire-and-forget link response,
+  thumbnails, GCS bucket creation, and the Python production fork (`ragflow_p1`), which needs the same change in
+  `_convert_files`.
 
 ### Critical files for implementation
 
 `internal/service/document/file2document.go`, `internal/service/document/document_upload.go`,
 `internal/service/document/document_crud.go`, `internal/service/dataset/crud.go`, `internal/dao/connector.go`,
-`internal/admin/user_delete.go` (object predicate only).
+`internal/admin/user_delete.go`, `internal/dao/document.go`, `internal/storage/s3base.go`.
