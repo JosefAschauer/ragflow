@@ -2794,6 +2794,13 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       the control run with the pair at `22bb643` (that control covers the 57 files that ran together, not the
       collection error). One file does not collect: `test_sse_producer_liveness.py`, `KeyError: 'hosts'`, because
       `api/apps/__init__.py:41` builds the Elasticsearch pool at import; it was never compared with a control.
+      Branch merged (`4b761f28d`), not deployed. Re-run of the 4 environment-bound files with lab services
+      (`harness/forktest.sh --lab-services`, throwaway MySQL database and Qdrant; branch `lab/forktest-net`, merged
+      `1eade2052`, 2026-11-14; `vendor_per_file_commit/rc135_forktest_lab_services_*.txt`): round3 12/12,
+      `test_structure_rows_excluded_inv229.py` 27/28 (RC-142), `test_cross_modal_rerank.py` 43/44 (the Jina runtime
+      script is not vendored); `test_sse_producer_liveness.py` now gets past the doc-store import and stops at
+      collection with `NameError: manager` (RC-142). The control with the pair at `22bb643` gives the same results, so
+      the pair changes none of the 4 files.
     - Lab, RC-134/RC-136: not taken. The static-import closure names the inv-231 evidence-unit slice as their
       prerequisite (`vendor_per_file_commit_design.md` §4.2 worked example); per-file update or the next whole-tree
       re-vendor is the operator's decision.
