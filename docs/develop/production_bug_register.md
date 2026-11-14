@@ -2901,6 +2901,26 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     the Python function (LOCAL → `parent_id`, otherwise the document's `kb_id`). Route `POST /files/link-to-datasets`
     (`internal/router/router.go:471`, `handler/file.go:583`). Not fixed; whether the lab's link path writes the same
     document shape was not traced.
+- **RC-147 (deleting a linked document destroys the file other datasets still use; reported by the ragflow_p1
+  session, 2026-11-14, same family as RC-146; fork code from upstream; pre-existing; not triggered; not fixed):**
+  `FileService.delete_docs` (`api/db/services/file_service.py:782-788`, behind `DELETE
+  /api/v1/datasets/<id>/documents`) runs `FileService.filter_delete([File.source_type == KNOWLEDGEBASE, File.id ==
+  f2d[0].file_id])` without checking whether other File2Document links to that file remain, then removes the blob at
+  the deleted document's storage address.
+  - Effect: deleting a linked copy from dataset B deletes the shared File row. The original document in dataset A keeps
+    a File2Document row pointing at a missing File, so `get_storage_address` fails for it; for a document linked from
+    the same bucket the blob goes too.
+  - Found by reading the code before a delete on 2026-11-14 (the operator swapped 2 of the 12 RC-146 books). Not
+    triggered: the two TCM Test copies were removed by hand instead (remove_document + unlink + rm of the copied blob,
+    asserting the shared File row and the TCM source stay intact; `ragflow_test:/tmp/eu_smoke/acu_swap.py`).
+  - Production status: open, not triggered. Upstream check pending (ragflow_p1 session). To check as well: the fork's
+    dataset delete (the lab's has the defect, below).
+  - Lab, document delete: not affected. `cleanupFileReferences` (`internal/service/document/document_crud.go:607-615`)
+    deletes the File row and blob only when no File2Document link remains.
+  - Lab, dataset delete: affected. `deleteDatasetData` (`internal/service/dataset/crud.go:598-611`) collects the file
+    ids of the dataset's documents and deletes every `knowledgebase`-source File among them, with no check for links
+    from other datasets: deleting dataset B removes the File row that dataset A's original document still maps to.
+    Found 2026-11-14 while checking this entry; not fixed.
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
