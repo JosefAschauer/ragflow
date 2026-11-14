@@ -63,8 +63,14 @@ runtime.
     - `rag/utils/qdrant_conn.py` (PB-3).
   - Each manifest entry carries the lab bytes and digest plus `lab_change` (`fork_sha256`, `reason`, `register`,
     `plan`), written by `vendor_tool.record_lab_changes`.
-  - `vendor_tool update` refuses to re-vendor while any `lab_change` exists unless `--allow-lab-change` records an
-    operator decision.
+  - Manifest format 2 (since 2026-11-14, `audits/vision_critical_path_20261018/vendor_per_file_commit_design.md`):
+    every entry carries the fork `commit` it is the blob of; `source_head` is the base (the last whole-tree update),
+    and every entry's commit is the base or a descendant. `vendor_tool update --path p` moves only the named files;
+    `--all` is the only way the base moves. A lab change whose fork blob at the commit still equals `fork_sha256`
+    keeps its lab bytes; one the fork moved is refused unless `--retire-lab-change <path>` records the operator
+    decision (the blanket `--allow-lab-change` is gone). The static-import closure refuses whatever an update adds to
+    the residue pinned as `CLOSURE_RESIDUE`. `provenance --source` checks every entry against its own commit; an
+    update is complete only with its recorded `harness/forktest.sh` run of the output's `tests_required`.
   - `test_vendor.py` pins the exact set and the fork digests.
   - The Q1-e production harness runs an oracle tree with exactly these files restored to their fork blobs
     (`harness/q1e_prodbug.materialise_oracle`). So the comparison oracle stays the unmodified fork.
@@ -119,7 +125,7 @@ runtime.
     the fork, and so is the vendored `test_tenant_model_service.py` with the `test_rc23_*` pins; both are lab
     changes. Keep the arm.
   - On a re-vendor of a fork commit at or after `109e9bfbf`: the four changed files' fork side equals or supersedes
-    the lab side; take the fork bytes (an operator decision with `--allow-lab-change`) and drop the "not taken" notes.
+    the lab side; take the fork bytes (an operator decision with `--retire-lab-change`) and drop the "not taken" notes.
 - **RC-49 (2026-11-02, P2: every EPUB image becomes its own image chunk; operator decision; design
   `audits/vision_critical_path_20261018/artifact_enrichment/p2_rc49_design.md` with its r2 amendments).** Lab changes
   recorded with `vendor_tool.record_lab_changes` (register `RC-49`), the first since the r34 re-vendor:

@@ -650,6 +650,38 @@ invariant L43; contracts `vision_sidecar/PROBE.md`, `vision_sidecar/ABSTAIN.md`.
   - Gaps binding on U13: design §9 G1-G9, abstain design §7 G-a..G-h.
 - Register (G3): RC-a and RC-b carry "Lab fix: WP9" with commits and pins; S5(a) and S11 carry theirs since U11g.
 
+**Vendor manifest format 2 (a fork commit per file) implemented 2026-11-14 on branch `lab/inv234-revendor`
+(worktree `ragflow_go-inv234`); not merged into the main checkout, not deployed.** Design
+`audits/vision_critical_path_20261018/vendor_per_file_commit_design.md` v1.2 (sol r1 + r2 folded; §11 binding on the
+code review). Commits: `1ec4ce2d1` (format 2, migration with the RC-135 pair converted to plain entries at
+`20f1a44f6`, `provenance`, harness), `d026cf940` (per-file `update`, `--retire-lab-change`, `--all`, the
+static-import closure, `CLOSURE_RESIDUE`), `05f7c25de` (`audit` report, `copy` deleted), then the docs commit
+(README, rebase prompt, register RC-135 lab line, RC-140 lab line, RC-141, `harness/forktest.sh`, this entry).
+- Checks at the tip: `verify` (1,331 files), `provenance --source /home/jo/rf/ragflow_p1` (1,331 checked, 13 lab
+  changes, 1,329 at `22bb643`, 2 at `20f1a44f6`), `lab_imports`, host `test_vendor` and `test_q1e3_prodbug`, the lab
+  image `test_vendor` (4 migration pins skip there: the script lives in the docs tree), pyright (no finding in
+  `vendor_tool.py`). Audit report of fork HEAD `221fc94ea`: 27 ahead, 1,291 same, 20 new, 0 removed, 13 lab changes
+  unported (`vendor_per_file_commit/audit_report_fork_221fc94ea.json`).
+- §4.2 record, RC-135 pair (the first per-file entries; migrated, so `tests_required` is computed by the tool's
+  `tests_required` over the closure graph of the current tree with the pair as the changed set: 59 files after code
+  review r1 F5, 58 before; `rc135_tests_required.txt`). `harness/forktest.sh` (pytest, named files, scratch copy
+  `/tmp/v`, lab image, no network): with all 58 the run stops at collection (`test_sse_producer_liveness.py`:
+  `api/apps/__init__.py:41` builds the Elasticsearch pool at import, `KeyError: 'hosts'`; `rc135_forktest_58_files.txt`).
+  The other 57: every file collected N > 0 (1,242 tests; `test_symbol_lexicon.py` 68), 1,223 passed, 19 failed in 3
+  files (`test_dialog_service_chat_tail_round3.py` 10, MySQL; `test_structure_rows_excluded_inv229.py` 8, doc store
+  config; `test_cross_modal_rerank.py` 1, `docker/jina_runtime/server.py` not vendored) (`rc135_forktest_57_files.txt`).
+  Control with the pair at `22bb643` over the same 57 (`..._control_base.txt`): the same 19 failures, 1,211 passed (the
+  12 new `test_symbol_lexicon.py` tests are the difference). The control does not cover the collection error of
+  `test_sse_producer_liveness.py`, which needs a doc store at import, none of the three causes above. The file added by
+  r1 F5, `test_llm_setting_penalties_round3.py`: 11 collected, 11 passed, the same in its control
+  (`rc135_forktest_r1_added_file*.txt`). So the §4.2 bar "all passed per file" is not met for 4 of 59 files, for
+  environment reasons; for 3 of them the control shows the pair does not change the result. Checkers: the RC
+  acceptance author (this entry) and the reviewer of the merge checkpoint.
+- Deploy (when merged into the main checkout): the manifest bytes change, so recreate api, ingestor and admin with no
+  ingestion task RUNNING; one retrieval per test dataset and the log scan for `byte drift|traceback|panic`.
+- Open: RC-134/RC-136 (the closure names the inv-231 slice; operator decision, design §9 Q3); vendored-file removal
+  (Q4); the four environment-bound files above need a lab service to run.
+
 **Artifact enrichment acceptance A1 run 2026-11-02, all checks passed but one** (`audits/vision_critical_path_20261018/artifact_enrichment/
 acceptance/acceptance.md`, script and evidence beside it; throwaway datasets and token deleted). Docling, chunk size 0,
 explicit OCR language, 24-page TCM PDF excerpt + one TCM EPUB: rows, stamps, 34 groups with 108 members exactly as

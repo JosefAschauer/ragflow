@@ -118,7 +118,7 @@ def source(rel):
     if rel not in SOURCES:
         blob = (VENDOR / rel).read_bytes()
         entry = MANIFEST_FILES.get(rel)
-        if entry is None or entry["sha256"] != sha256(blob) or entry.get("dirty"):
+        if entry is None or entry["sha256"] != sha256(blob):
             raise SystemExit("vendored file %s does not match manifest.json" % rel)
         text = blob.decode("utf-8")
         SOURCES[rel] = (text, ast.parse(text, filename=rel))

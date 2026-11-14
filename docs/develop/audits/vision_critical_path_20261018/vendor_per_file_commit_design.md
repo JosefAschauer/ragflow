@@ -2,6 +2,9 @@
 
 Date 2026-11-12. Designer: Claude (Fable 5.1). Status: DESIGN, not implemented; no code, container or
 config was changed. Operator ruling 2026-11-12: "proceed with the cleaner design".
+Implemented 2026-11-14 on `lab/inv234-revendor` (`1ec4ce2d1`, `d026cf940`, `05f7c25de` and the docs commit; Q1-Q4
+resolved as recommended: migrate on this branch, delete `copy`, RC-134/136 not in this unit, no file removal);
+record in `go_migration_execution.md`.
 v1.1 folds sol review r1 (`review_vendor_per_file_commit_r1.md`, SHIP WITH FIXES): F1 closure refuses only
 what an update introduces, the residue is recorded (§4.1); F2 R6 call-shape check and the required
 recorded lab-image test run (§4, §4.2); F3 landing order (§6); F4 `__all__` is not a binding; F5 dotted
@@ -78,6 +81,12 @@ over `vision_sidecar/` as a directory; `/home/jo/rf/ragflow_p1` is read-only (`g
   commit `03567df45`); `rag/graphrag/general/smoke.py` (3) and `rag/graphrag/light/smoke.py` (1)
   importing `update_graph`/`with_resolution`/`with_community`; `test/.../test_wiki_incremental.py` (2)
   `CONCEPT_MIN_CLAIMS`/`CONCEPT_MIN_SOURCES`. The exact list is fixed by U4's first run and pinned (§7 pin 21a).
+  U4's first run (commit `d026cf940`, `test_vendor.CLOSURE_RESIDUE`, 11 keys; after code review r1 every count
+  is 1 except `rag.svr.jina_server`, imported at two sites of `rag/llm/chat_model.py`): the 8 name sites above
+  without the two `agent.component` imports (`agent/component/__init__.py` is a dynamic exporter, so names from it
+  are never violations); the 2 known module gaps (`deepdoc.vision.dla_cli`, `rag.svr.jina_server`); and one R6
+  finding, `dataset_skill_generator.py` passing `clustering_threshold`/`clustering_ratio` to the RAPTOR constructor,
+  which has neither (register **RC-141**).
 - Signature drift under an unchanged name (review r1 F2, verified): `dialog_service.py@22bb643:2004-2010`
   calls `_prompt_image_ids(..., max_images=...)` while `vision_pipeline.py@20f1a44f6:5775` has no
   `max_images`; `dialog_service.py@22bb643:3561-3563` calls `_selected_prompt_image_ids(...,
@@ -377,7 +386,20 @@ Rule (computed on the scratch tree in `plan_update` step 5, over the whole tree,
   module-level names only. Both directions: an updated importer against unchanged importees, and
   unchanged importers against an updated importee. Refusal: `Closure: <g>@<cg> calls <f>(<args>) from
   <m>@<cm>: <reason>` (e.g. `keyword max_images is not a parameter (max_units)`, `x bound twice`,
-  `x is positional-only`). The worked example below names the `dialog_service` sites (a third
+  `x is positional-only`). The residue key's `detail` is the reason without the importee's parameter
+  list (`keyword max_images is not a parameter`, `too many positional arguments (3 given)`): the list
+  stays in the message only, so an unrelated signature change of an importee that carries residue keeps
+  the key (code review r1 F1). Names reach R4/R6 through a package that binds its submodule (`from .
+  import b`), through function-local relative imports and through star imports (r1 F2-F4); the files
+  those checks resolve against, re-exports included, feed `tests_required` (r1 F5). R1 counts per import
+  site, and a residue module that exists in the fork at `C` is demanded (r1 F6). A star-bound name
+  resolves through the last star import that exports it (`__all__` respected), and every module a
+  re-export chain passes through feeds `tests_required` (r2 R2-1, R2-2, R2-4). Recorded gap (r2 R2-3):
+  `submodule()` takes `b` for the submodule when the package binds it only by `from . import b`, even if
+  an earlier `from .impl import *` in that `__init__` already bound a same-named function (Python then
+  keeps the function); the check then fails closed (a false attribute/call violation). No vendored
+  `__init__.py` star-imports (the two star importers, `deepdoc/vision/ocr.py` and `recognizer.py`, are
+  not packages), so nothing reaches it today. The worked example below names the `dialog_service` sites (a third
   `_selected_prompt_image_ids(..., max_images=)` site at `dialog_service@22bb643:3760` is covered by the
   whole-tree pass). Calls through attribute chains (R4 bases) are bound the same way.
 - **R5 resource**: every call `load_prompt(<string literal>)` in a vendored `.py` requires
