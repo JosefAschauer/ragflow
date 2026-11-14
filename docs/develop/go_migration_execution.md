@@ -1,5 +1,19 @@
 # Go Qdrant migration execution ledger
 
+## 2026-11-14 — RC-146/147 linked files U0-U3 merged (`e32df0429`; not deployed); P5 U2 queue r1 GREEN, r2 RED (GPU)
+
+- RC-146/147 (register): audit → review → design → review → implement in
+  `audits/rc146_147_linked_files_20261114/` (enumeration + sol r1; design v1.2 by Fable + sol r1/r2; code review r1
+  SHIP, Low findings folded). Branch `lab/rc146-linked-files` (worktree `ragflow_go-rc146`), 4 unit commits, each green
+  on its own. Main agent re-ran `GO_LAB_BUILD=…/build-u2adm docker/go-lab-test.sh ./internal/service/...
+  ./internal/dao/... ./internal/admin/... ./internal/storage/...`: rc=0, 17 ok; spot mutation of the U2 filter fails
+  its pin. Upstream-PR candidates (class B); `InsertDocument`'s signature and fork test helpers differ from upstream.
+  Next: U4 repair (dry run for the operator), U5 labdata; deploy needs an operator OK (app recreate).
+- P5 U2 admission queue: r1 99569ec4 GREEN (11/11 gates, nonreclaim 11.775 GiB; `73528b6f9`); r2 c804462f RED by
+  the GPU watchdog (non-lab GPU holders at 22.7 GB at admission; `9b73940ab`). Restart of c804462f + a6b6a296 as
+  attempt 2 waits for the GPU (`start_when_gpu_low.sh`, ≤ 16,500 MiB for 10 min; `3011c47f2`).
+- `lab/forktest-net` merged (`1eade2052`); seam-audit decision list `audits/seam_audit_20261114/all_dataset_decisions.md`.
+
 ## 2026-11-12 — P5 U2 adaptive child admission implemented (worktree `ragflow_go-u2adm`, branch `lab/u2-admission`; not deployed)
 
 The design `audits/vision_critical_path_20261018/p5_u2_fewer_workers_design.md` v3.2 is implemented in units V1-V6
