@@ -1,8 +1,24 @@
-# User delete keeps still-mapped Files: design v2 (2026-11-15)
+# User delete keeps still-mapped Files: design v3 (2026-11-15)
 
 Lab unit for the register gap recorded under RC-146/147 (2026-11-15): user delete removes a deleted user's Files even
 when other users' surviving documents still map them. Design §8 of `design.md` named it out of scope ("needs its own
 design"). Production has the same gap in its owned-tenant step (RC-152). Audit and design only; no code yet.
+
+## Changes from v2
+
+Review r2 (sol, final round, `user_delete_keep_review_r2.md`, SHIP WITH FIXES) is folded in. There is no third round.
+Its wording findings R2-6 to R2-9 are written into the text below, and they bind the implementation.
+
+- **R2-1:** pin K20 for commit items.
+- **R2-2:** pin K21: tenant live, creator gone.
+- **R2-3:** K17's fixture and mutant made exact.
+- **R2-4:** L3 apply also removes the empty folder bucket.
+- **R2-5:** the repair contract's exception is stated.
+- **R2-6:** the reason for keeping legacy rows is corrected.
+- **R2-7:** where L2's reads go.
+- **R2-8:** the dangling-mapping cell is recorded.
+- **R2-9:** the result count and the clock.
+- The v2 change list said "K7 asserts the object"; the object is asserted in K1 and K10.
 
 ## Changes from v1
 
@@ -77,9 +93,10 @@ The rule is the same for owned and joined Files, and for LOCAL and `knowledgebas
 
 - For a legacy shared `knowledgebase` row (pre-U4), keeping the row does not change the survivor's read. That read uses
   `(doc.kb_id, doc.location)`.
-- What keeping it does: U4 can still see the survivor's pair and repair it as `source-lost` or `colliding-source-lost`.
-- Deleting the row would turn the pair into a document with no mapping, which U4 reports with less information. The
-  source object goes with the deleted dataset's bucket either way (`:382`).
+- What keeping it does: U4 can still see the survivor's pair and decide it (for example `source-lost`,
+  `colliding-source-lost`, `adopted-unverified` or `rows-only`, by the pair's state).
+- U4 has no state for a document without a mapping (`linked_file_repair.go:42-57`), so deleting the row would hide the
+  pair from the repair altogether. The source object goes with the deleted dataset's bucket either way (`:382`).
 
 The kept row keeps its `tenant_id` and `created_by`. Its parent folder rows are deleted as today.
 
@@ -98,6 +115,14 @@ The kept row keeps its `tenant_id` and `created_by`. Its parent folder rows are 
   `document.id`, where `file_id IN ?`. The `IN` list goes in chunks of 1000.
 - In Go, pairs whose `document_id` is in the deleting set are dropped, and the remaining file ids are deduplicated.
 - The read is plain, with no locking clause (L18 is unaffected).
+
+**Where the reads go (R2-7).**
+
+- L1's set is stored on `userDeletionData` (a field `keptFiles`), read in `deleteExternalData` just before the File
+  object loop.
+- The in-transaction L0 read runs in `deleteDatabaseRows` before the mapping removals at `:985` and `:988`. It is
+  merged with `data.keptFiles`, so the direct test callers of `deleteDatabaseRows` (`user_delete_refusal_test.go:83`,
+  `user_delete_lockorder_test.go:62`) get the in-transaction set alone when the field is empty.
 
 **Why L2 takes the union (F5).** Take a File kept at L1 whose survivor is deleted before the transaction.
 
@@ -122,8 +147,13 @@ The kept row keeps its `tenant_id` and `created_by`. Its parent folder rows are 
 removed. With L1 the bucket holds the kept object, and `RemoveEmptyBucket` would refuse it and log a warning. L1 skips
 these parent ids instead, with one info line naming the folder and its kept-File count.
 
-**Result message.** `- Kept N files still linked by other users' documents.` Each kept File is logged at info level with
-its name, its id and one surviving document id.
+**Result message (R2-9).**
+
+- The line `- Kept N files still linked by other users' documents.` counts the Files in the L2 set.
+- Each kept File is logged at info level with its name and id. A File found by the in-transaction read also gets one
+  surviving document id.
+- A File kept only through L1's set (the K11 case) is logged as "kept; its linking document was deleted during the
+  user delete; released by the repair's `owner-gone`".
 
 **L3, `owner-gone` (repair mode, operator-run, dry run by default).** A kept File belongs to a deleted user. When its
 last survivor is deleted, `cleanupFileReferences` keeps the LOCAL File by design, which leaves an ownerless object and
@@ -148,8 +178,20 @@ document delete, dataset delete, connector rebuild and replace-mode unlink. (b) 
   1. Stat the object `(parent_id, location)`.
   2. Remove it if present; a missing object is noted in the entry, not an error.
   3. Delete the row.
-  4. Each write re-reads the predicate first, and gives `stale` if it no longer holds.
+  4. If no File row names `parent_id` any more (the folder row went with the user), call
+     `RemoveEmptyBucket(parent_id)`. A refusal or error is logged in the entry, not a failure (R2-4).
+  - Each write re-reads the predicate first, and gives `stale` if it no longer holds.
   - App-stopped precondition as for the rest of the repair.
+- **Repair contract exception (R2-5).** The repair mode is documented as "never removes or overwrites an object"
+  (`linked_file_repair.go:35-40`, `design.md` §4). `owner-gone` is the one state that removes an object and a bucket:
+  a deleted user's content that nothing maps. The implementation states this exception in the package comment and in
+  `design.md` §4, in the same commit.
+- **Dangling mappings (R2-8).** The predicate requires "no `file2document` row", while L0 ignores a mapping whose
+  document is missing. So a LOCAL File whose only mapping is dangling is never released. No writer in this tree leaves
+  such a mapping (dataset delete, connector rebuild and `cleanupFileReferences` all remove mappings with their
+  documents, review r2). Loading LOCAL mappings into the snapshot to cover a state nothing creates is not done.
+  Recorded here instead.
+- **Clock (R2-9).** K13 and K16 set `LinkedFileRepairOptions.Now` to cross `unmappedFileMinAge`.
 
 ## Pins
 
@@ -175,13 +217,16 @@ Unit tier (SQLite plus the doubles in `user_delete_test.go`).
 | K10 | X, a mapping D6 (user-2) → G inserted after L1's read and before the transaction (hook) | G's row and the mapping kept; G's object removed (the recorded race) | use L1's set alone in L2 |
 | K11 | X, D2 deleted after L1's read and before the transaction (hook) | F's row and object both present | use the in-transaction set alone in L2 |
 | K12 | X | the result details contain `Kept 1 files` | drop the line |
-| K13 | X, then D2 deleted with `DeleteDocuments`; repair dry run, then apply, then dry run | `owner-gone` for F; apply removes `P/f.pdf` and F's row; the second dry run reports nothing | drop the object removal; drop the row delete |
+| K13 | X, then D2 deleted with `DeleteDocuments`; repair dry run, then apply, then dry run (`Now` past the age) | `owner-gone` for F; apply removes `P/f.pdf`, F's row and the empty bucket P; the second dry run reports nothing | drop the object removal; drop the row delete; drop the bucket removal |
 | K14 | repair: an unmapped LOCAL File of a live tenant and live creator | not reported | drop the tenant and user checks |
 | K15 | repair: tenant row missing, creator user row present | not reported | drop the user check |
 | K16 | repair: `owner-gone` candidate younger than `unmappedFileMinAge` | not reported | drop the age filter |
-| K17 | repair: an unmapped `knowledgebase` row of a deleted tenant | reported only as `unmapped-file` | drop the `source_type` filter |
+| K17 | repair: an unmapped `knowledgebase` non-folder row H2, older than `unmappedFileMinAge`, whose tenant row and creator user row are both missing | reported once, as `unmapped-file` only | in the `owner-gone` evaluation, accept every `source_type` (the snapshot's LOCAL load widened to all non-folder Files): H2 then gets a second entry |
 | K18 | repair: `owner-gone` with the object already missing | row deleted; the entry notes the missing object; no error | treat a missing object as an error |
 | K19 | repair: scoped run with an `owner-gone` candidate | not reported | evaluate `owner-gone` in scoped runs |
+| K20 | X, plus user-1's commit C with an item for F | C and its item gone; F kept | apply the kept skip at `:1019` as well, and keep commits that hold a kept File |
+| K21 | repair: an unmapped old LOCAL File whose tenant row is live and whose creator user row is missing | not reported | drop the tenant check |
+| K22 | repair: as K13, but another File row still has `parent_id` P | object and row removed; no `RemoveEmptyBucket(P)` call | call `RemoveEmptyBucket` unconditionally |
 
 K10 and K11 run on SQLite through a GORM callback hook. A MySQL counterpart in `user_delete_mysql_integration_test.go`
 (integration tag) is optional and not required for merge.
@@ -200,4 +245,14 @@ K10 and K11 run on SQLite through a GORM callback hook. A MySQL counterpart in `
 ## Upstream
 
 L0-L2 are upstream-shaped: `user_delete.go` exists upstream in the same shape, and the RC-147 PR can carry them with
-K1-K12. L3 extends the lab-only repair mode.
+K1-K12 and K20. L3 extends the lab-only repair mode.
+
+## Remaining risk after review r2
+
+- **Link racing a user delete** (the object is lost after L1's read): pre-existing and recorded, the same class as
+  design §8.
+- **External data partly removed before a later failure:** pre-existing; the retry is idempotent.
+- **ee build:** a kept File whose tenant is live and whose creator is gone leaks. Pre-existing, and it cannot happen in
+  this tree.
+- **MySQL snapshot behaviour** is not pinned on SQLite: the test tier's limit, pre-existing.
+- The two items that were regression or new behaviour (R2-4 bucket leak, R2-5 contract exception) are closed in v3.
