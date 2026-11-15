@@ -26,6 +26,19 @@
   nothing to repair, so no `--apply` is needed (`audits/rc146_147_linked_files_20261114/repair_dryrun_20261114.jsonl.gz`).
   Open (Low): the app logger also writes to stdout, so the JSON report interleaves with log lines; filter on lines
   starting with `{` until the mode writes its report to its own stream.
+- 2026-11-15: RC-146/147 U6 merged `efedf14f7`, not deployed. A dataset-file link now carries the source's active
+  `ocr_override`: an object whose normalised mode is not `inherit`, stored as it is, replacing the target's whole.
+  - Origin: the operator's decision, relayed by the ragflow_p1 session (design §9; the same rule in the fork port).
+  - Process: design §10 v1.1 (sol r1 SHIP WITH FIXES, folded); implemented in the worktree `ragflow_go-u6`;
+    11 pins plus an in-memory deep-copy check; mutations m1-m7 each fail their named pins; code review r1 SHIP
+    (`u6_code_review_r1.md`).
+  - The main agent re-ran `go-lab-test.sh ./internal/service/document/...` (rc=0, ok) and `./internal/forksettings/...`
+    (ok).
+  - Separate binary: no. It ships with the next deploy, together with `303b0175`'s U4/U5.
+- Fork-predicate design (seam audit, `audits/seam_audit_20261114/fork_predicate_design.md` v1.2, sol r1 + r2 folded):
+  one fork-mode signal (effective `DocEngineType`), a startup check (fork mode off with profile rows refuses), and one
+  fork-owned predicate with zero reads when fork mode is off, over 40 enumerated sites. There is no cross-request
+  cache. Implementation goes with the per-cluster untangle designs.
 - P5 U2 admission queue: r1 99569ec4 GREEN (11/11 gates, nonreclaim 11.775 GiB; `73528b6f9`); r2 c804462f RED by
   the GPU watchdog (non-lab GPU holders at 22.7 GB at admission; `9b73940ab`). Restart of c804462f + a6b6a296 as
   attempt 2 waits for the GPU (`start_when_gpu_low.sh`, ≤ 16,500 MiB for 10 min; `3011c47f2`).
