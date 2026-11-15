@@ -273,7 +273,7 @@ func (ForkProfileDAO) UpdateConfig(ctx context.Context, db *gorm.DB, kbID string
 
 // SnapshotDocumentConfig writes a new document's fork config inside the
 // caller's insert transaction: a full snapshot of the dataset's fork config
-// with the upload's admitted form keys over it (forksettings.UploadSnapshot),
+// with the caller's override keys over it (forksettings.UploadSnapshot),
 // read under the profile row lock so a concurrent config write is either
 // wholly before or wholly after it. It is the only creator of
 // fork_document_config rows besides the lab-data importer, which copies

@@ -387,9 +387,10 @@ func (s *DocumentService) RemoveDocumentKeepFile(ctx context.Context, docID stri
 // are populated by the caller / model hooks before insertion.
 //
 // For a fork-profile dataset the same transaction writes the document's
-// fork_document_config: a full snapshot of the dataset's fork config with the
-// upload's admitted form keys (forkOverride; nil on every path but the local
-// upload) over it, as every fork insert path stores a copy of the dataset's
+// fork_document_config: a full snapshot of the dataset's fork config with
+// forkOverride over it (the local upload's admitted form keys, or a
+// dataset-file link's carried source ocr_override; nil on every other
+// path), as every fork insert path stores a copy of the dataset's
 // config (rebase invariant L18). The snapshot is returned (nil for other
 // datasets); doc.ParserConfig stays the upstream column. Lock order (L18):
 // the new document row, the knowledgebase row (doc_num), the profile row, the

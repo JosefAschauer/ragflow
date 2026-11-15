@@ -31,7 +31,10 @@ func DatasetParserConfig(method string, requested map[string]any, tenantLLMID st
 // allow-listed form keys shallow-merged over it ({**kb.parser_config,
 // **override}, file_service.py:593). The caller passes the override the
 // upload route admitted (table_column_mode, table_column_roles,
-// document_api.py:742-753), nil on every other path.
+// document_api.py:742-753) or, on a dataset-file link, the source
+// document's active ocr_override (ActiveOCROverride); nil on every other
+// path. Override values are deep-copied: the snapshot shares no state with
+// the caller's maps.
 func UploadSnapshot(datasetConfig, override map[string]any) map[string]any {
 	snapshot := copyObject(datasetConfig)
 	if snapshot == nil {
