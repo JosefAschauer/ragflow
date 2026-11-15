@@ -3033,7 +3033,10 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     - The production fork now keeps any still-mapped File, LOCAL included. The lab does not yet.
     - Design §8's reason for excluding it: removing those documents would put another tenant's RUNNING parse in the
       way of the delete (`lockDeletedTasks`). Keeping the File avoids that question, and is the fork's choice.
-    - Not fixed in the lab: it needs a design unit, reviewed before code.
+    - Lab: fixed and merged `cf7697442` (2026-11-15), not deployed. The design is `user_delete_keep_design.md`
+      (v3.1). Code review sol r1 and r2 are folded in. Pins K1-K26 are each mutation-checked. The one rule covers owned
+      and joined Files, and keeps an object while any File outside the delete names it. The repair state `owner-gone`
+      releases the Files left behind once nothing maps them.
 - **RC-148 (dataset delete removes every same-named dataset folder in every tenant; found by the ragflow_p1 session in
   the RC-146/147 port enumeration, 2026-11-15, read in source; fork code, upstream Python not checked; pre-existing;
   not known to have triggered; not fixed):** the dataset delete's folder cleanup
