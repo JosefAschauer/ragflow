@@ -3054,12 +3054,15 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     de-duplication rolls back. The duplicates stay, so every later call through those paths fails the same way.
   - Not triggered: production has no duplicate folders. A `GROUP BY (parent_id, name) HAVING count > 1` over folders
     returns nothing.
-  - Fix direction (not designed): a model-level `cls.model.delete().where(...)` inside the transaction.
+  - All three fork blocks already re-parent the duplicate's children first, in the same `atomic()`: `:334-335` with
+    `File.update(parent_id=keep_id)`, `:373-374` and `:412-413` with `cls.model.update(...)` (checked by the
+    ragflow_p1 session). Today the failing close rolls the re-parent back too, so nothing is orphaned; the call only
+    fails.
+  - Fix direction: replace `cls.delete_by_id(dup.id)` with
+    `cls.model.delete().where(cls.model.id == dup.id).execute()` inside the transaction. Nothing else changes.
   - Lab: not affected. The Go de-duplication runs plain GORM statements: `reparentAndDeleteFolder`
     (`internal/dao/file.go:514-528`, from `InitDatasetDocs` and `newAFileFromDataset`) and the skills-folder block
-    (`internal/service/file/file_folder.go:215-233`). The Go version reparents the duplicate's children to the kept
-    folder before deleting it. That is a reference for the fork fix: deleting the duplicate alone would orphan its
-    children, unless the fork already moves them (not checked).
+    (`internal/service/file/file_folder.go:215-233`). Both re-parent and then delete.
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
