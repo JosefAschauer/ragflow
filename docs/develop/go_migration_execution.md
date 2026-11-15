@@ -48,6 +48,28 @@
       and re-run.
     - Gap: the enrichment comparison in the live check is NULL against NULL, because neither config sets the key.
       The pin `10_non-OCR_keys_come_from_the_target` covers it.
+- 2026-11-15: user delete keeps still-mapped Files (the RC-146/147 lab gap) merged `cf7697442`, not deployed.
+  - Rule: a File of the deleted user stays when a surviving document maps it, with its row, its object and the
+    survivors' mappings. A File object also stays while any File outside the delete names its address. That address
+    can be shared because commits store content-addressed, and a moved File keeps its creator.
+  - Repair mode gains `owner-gone`: an unmapped LOCAL File whose tenant and creator rows are both gone. Apply removes
+    the object (unless another File names it), then the row, then the empty folder bucket. This is the one stated
+    exception to the repair's "no object removed".
+  - Process:
+    - design `user_delete_keep_design.md`: v1, then v3 after sol r1 and r2, then v3.1 at implementation;
+    - implemented in the worktree `ragflow_go-userdel`, commits `ecc230861`, `943d3ce56`, `0dda58868`;
+    - code review sol r1 and r2, both SHIP WITH FIXES, folded in;
+    - the review cap was reached, so the last fix (another creator's File at the same address, a pre-existing gap) was
+      checked by the main agent, not reviewed.
+  - Pins K1-K26 (plus K22b) with 34 mutants, each failing its pin (`user_delete_keep_mutations.md`). The main agent
+    re-ran `go-lab-test.sh ./internal/admin/... ./internal/service/document/... ./cmd/...`: rc=0, all ok.
+  - Recorded and not pinned:
+    - the link-versus-delete race;
+    - MySQL snapshot semantics;
+    - the 1000-id chunk boundary;
+    - the joined-tenant kept File;
+    - `owner-gone` removing the object before the transaction's re-read (the next run reports it).
+  - Register: RC-152 (production's step 1, the same gap) and RC-153 (file-commit subsystem defects found in review).
 - Fork-predicate design (seam audit, `audits/seam_audit_20261114/fork_predicate_design.md` v1.2, sol r1 + r2 folded):
   one fork-mode signal (effective `DocEngineType`), a startup check (fork mode off with profile rows refuses), and one
   fork-owned predicate with zero reads when fork mode is off, over 40 enumerated sites. There is no cross-request
