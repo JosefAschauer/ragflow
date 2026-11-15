@@ -324,6 +324,17 @@ Implementation order: U0, US, U1, U2, U3 (with R1, R8) may start; U4 apply after
 Operator decisions (2026-11-14): the three behaviour changes of §2 are accepted; implementation proceeds in stages
 (U0-U3 first in a separate worktree; U4 dry-run reviewed by the operator before any apply).
 
+Open question (2026-11-15, raised by the prod port): **a link does not carry the source document's per-document
+overrides.**
+- `convertFiles` calls `InsertDocument(ctx, doc, nil)` (`file2document.go:261`).
+- `SnapshotDocumentConfig` (`dao/fork_profile.go:282`) then snapshots the target dataset's fork config with no
+  override.
+- The production fork behaves the same way: in TCM Test, a linked copy of Stux got the target's auto OCR in place of
+  the operator's explicit `en` override and failed with `OCR_REVIEW_REQUIRED`.
+
+Whether a link should carry overrides that describe the file (OCR language) while dataset-policy keys come from the
+target is an operator decision. It needs a per-key split first. No lab change until it is decided.
+
 ### Critical files for implementation
 
 `internal/service/document/file2document.go`, `internal/service/document/document_upload.go`,
