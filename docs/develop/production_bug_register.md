@@ -2995,7 +2995,14 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Open design question, shared with the lab (design §9, 2026-11-15): a linked copy does not carry the source
     document's per-document overrides. In TCM Test, the linked Stux got the dataset's auto OCR in place of the
     operator's explicit `en` override and failed with `OCR_REVIEW_REQUIRED`. The ragflow_p1 session re-set the override
-    by PATCH and re-parsed; no code change. The per-key split (file fact or dataset policy) is the operator's decision.
+    by PATCH and re-parsed; no code change.
+    - Operator decision (2026-11-15, binding for both sides): a linked copy carries the source document's
+      `ocr_override` only. Every other key comes from the target dataset, as for an upload, as a deep copy.
+    - Lab unit: U6, design §10. Fork: part of the port (ragflow_p1 `956263252`,
+      `docs/develop/rfc_rc146_147_linked_files_port.md`, final after sol r2). The operator also accepted for the fork:
+      the lab's three behaviour changes; team permission through a linked document attaching to the copy's own File;
+      and one object copy per link.
+    - Implementation started 2026-11-15. No restart until the operator authorises it.
 - **RC-148 (dataset delete removes every same-named dataset folder in every tenant; found by the ragflow_p1 session in
   the RC-146/147 port enumeration, 2026-11-15, read in source; fork code, upstream Python not checked; pre-existing;
   not known to have triggered; not fixed):** the dataset delete's folder cleanup
