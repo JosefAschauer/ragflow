@@ -3070,6 +3070,34 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Lab: not affected. The Go de-duplication runs plain GORM statements: `reparentAndDeleteFolder`
     (`internal/dao/file.go:514-528`, from `InitDatasetDocs` and `newAFileFromDataset`) and the skills-folder block
     (`internal/service/file/file_folder.go:215-233`). Both re-parent and then delete.
+- **RC-151 (storage artifact GC treats every document's source object as an orphan; `--apply` would delete them;
+  found by the ragflow_p1 session 2026-11-15, confirmed by reading the code; fork-only tool, `481516806` and
+  `94ed8f3c4`, 2026-04-16; pre-existing; destructive if run; not known to have run with `--apply`; not fixed):**
+  - Mechanism, in `api/db/services/storage_artifact_gc.py`:
+    - `collect_stored_kb_artifacts` (`:170-210`) adds every object in the dataset's bucket
+      (`STORAGE_IMPL.iter_objects(bucket=kb_id)`);
+    - `collect_referenced_artifacts` (`:138-165`) counts as referenced only chunk `img_id`s, from the text index and
+      the Qdrant vision collections;
+    - `orphan_objects = stored - referenced` (`:233`);
+    - `apply_kb_artifact_gc_cleanup` (`:247-330`) removes each orphan older than `--min-age-seconds` (default 7 days),
+      with no exclusion.
+  - Effect of `scripts/storage_artifact_gc.py --kb-id X --apply`: it deletes:
+    - every document's source object `(kb_id, document.location)`;
+    - every `thumbnail_<doc_id>.png`;
+    - wiki and commit content under the dataset bucket.
+
+    Re-parse, preview and download then fail for every document of the dataset. The report mode counts the same
+    objects, so its output reads as "everything is an orphan".
+  - Evidence: a report-only run on TCM Test (about 100k chunks) stopped at its 75-minute limit, with nothing deleted.
+    The defect is confirmed by reading the code, not by the run.
+  - Production status: `--apply` must not be run until fixed; the ragflow_p1 session has told the operator.
+  - Fix direction (production side, small): add to the referenced set every `Document.location` and
+    `Document.thumbnail` of the dataset, plus the wiki and commit content keys. Pin: an apply on a fixture dataset
+    keeps the source and thumbnail objects.
+  - Lab: the module is vendored unchanged (`vision_sidecar/vendor/api/db/services/storage_artifact_gc.py`, manifest
+    entry, with its unit test). There is no entry script (`scripts/storage_artifact_gc.py` is not vendored), no
+    caller, and no Go port. So it cannot run in the lab. The vendor copy follows the fork fix on the next sidecar
+    re-vendor.
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
