@@ -163,6 +163,18 @@ func documentOCROverrideChanged(oldConfig, submitted any) bool {
 	return !pyEqual(normalizeOCRConfig(ocrOverride(old)), normalizeOCRConfig(ocrOverride(newConfig)))
 }
 
+// ActiveOCROverride returns a document config's stored ocr_override, as it
+// is and not normalised, when it is an override: an object whose normalised
+// mode is not `inherit`. An absent key, null, a non-object or an `inherit`
+// object is no override (ok false).
+func ActiveOCROverride(config map[string]any) (map[string]any, bool) {
+	override, ok := config["ocr_override"].(map[string]any)
+	if !ok || normalizeOCRConfig(override)["mode"] == "inherit" {
+		return nil, false
+	}
+	return override, true
+}
+
 func ocrOverride(config map[string]any) map[string]any {
 	if override, ok := config["ocr_override"].(map[string]any); ok {
 		return override

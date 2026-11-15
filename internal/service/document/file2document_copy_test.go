@@ -18,7 +18,9 @@ package document
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"reflect"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -701,5 +703,158 @@ func TestLinkDatasetFileLogsTheRefusalState(t *testing.T) {
 				t.Fatalf("refusal logs = %v, want one with state %s", entries, test.want)
 			}
 		})
+	}
+}
+
+// forkTarget gives kb a fork profile whose config is configText.
+func (f *linkFixture) forkTarget(kb, configText string) {
+	f.t.Helper()
+	if err := f.db.Create(&entity.ForkDatasetProfile{KbID: kb, Profile: entity.ForkProfileV1}).Error; err != nil {
+		f.t.Fatal(err)
+	}
+	if err := f.db.Exec("UPDATE fork_dataset_profile SET parser_config = ? WHERE kb_id = ?", configText, kb).Error; err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+// sourceConfig stores configText as src-doc's fork_document_config.
+func (f *linkFixture) sourceConfig(configText string) {
+	f.t.Helper()
+	if err := f.db.Create(&entity.ForkDocumentConfig{DocID: "src-doc", KbID: "kb-a"}).Error; err != nil {
+		f.t.Fatal(err)
+	}
+	if err := f.db.Exec("UPDATE fork_document_config SET parser_config = ? WHERE doc_id = ?", configText, "src-doc").Error; err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+// decodedJSON decodes a JSON object text for a structural comparison.
+func decodedJSON(t *testing.T, text string) map[string]any {
+	t.Helper()
+	var v map[string]any
+	if err := json.Unmarshal([]byte(text), &v); err != nil {
+		t.Fatalf("decode %s: %v", text, err)
+	}
+	return v
+}
+
+const (
+	linkOCRA      = `{"mode":"explicit","languages":["en"],"scan_policy":"auto"}`
+	linkOCRB      = `{"mode":"explicit","languages":["de","fr"],"scan_policy":"never"}`
+	linkTargetEnr = `{"enabled":false,"vlm_model":"target-vlm","heading_prefix":true}`
+)
+
+// U6 pins 1-8 and 10 (design §10): a link carries the source document's
+// active ocr_override whole over the fork target's config; an inactive one
+// (absent, null, a non-object, an `inherit` object in any case) or a source
+// without a fork row leaves the target's own ocr_override; every other key
+// comes from the target.
+func TestLinkDatasetFileCarriesTheSourcesActiveOCROverride(t *testing.T) {
+	targetWithB := `{"layout_recognize":"Docling","enrichment":` + linkTargetEnr + `,"ocr_override":` + linkOCRB + `}`
+	targetWithoutOCR := `{"layout_recognize":"Docling","enrichment":` + linkTargetEnr + `}`
+	for _, test := range []struct {
+		name   string
+		source string // "" writes no fork row for the source
+		target string
+		want   string
+	}{
+		{name: "1 explicit object, target without override", source: `{"ocr_override":` + linkOCRA + `}`, target: targetWithoutOCR,
+			want: `{"layout_recognize":"Docling","enrichment":` + linkTargetEnr + `,"ocr_override":` + linkOCRA + `}`},
+		{name: "2 explicit object replaces the target's", source: `{"ocr_override":` + linkOCRA + `}`, target: targetWithB,
+			want: `{"layout_recognize":"Docling","enrichment":` + linkTargetEnr + `,"ocr_override":` + linkOCRA + `}`},
+		{name: "3 partial object stays whole", source: `{"ocr_override":{"scan_policy":"force"}}`, target: targetWithB,
+			want: `{"layout_recognize":"Docling","enrichment":` + linkTargetEnr + `,"ocr_override":{"scan_policy":"force"}}`},
+		{name: "4 no ocr_override key", source: `{"layout_recognize":"DeepDOC"}`, target: targetWithB, want: targetWithB},
+		{name: "5 null", source: `{"ocr_override":null}`, target: targetWithB, want: targetWithB},
+		{name: "6 inherit", source: `{"ocr_override":{"mode":"inherit","languages":["en"]}}`, target: targetWithB, want: targetWithB},
+		{name: "6 INHERIT", source: `{"ocr_override":{"mode":" INHERIT "}}`, target: targetWithB, want: targetWithB},
+		{name: "7 non-object", source: `{"ocr_override":"en"}`, target: targetWithB, want: targetWithB},
+		{name: "8 no source fork row", source: "", target: targetWithB, want: targetWithB},
+		{name: "10 non-OCR keys come from the target",
+			source: `{"ocr_override":` + linkOCRA + `,"layout_recognize":"DeepDOC","enrichment":{"enabled":true,"vlm_model":"source-vlm"}}`,
+			target: targetWithB,
+			want:   `{"layout_recognize":"Docling","enrichment":` + linkTargetEnr + `,"ocr_override":` + linkOCRA + `}`},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			f := newLinkFixture(t, "kb-a", "kb-b")
+			f.source()
+			if test.source != "" {
+				f.sourceConfig(test.source)
+			}
+			f.forkTarget("kb-b", test.target)
+			f.link("add", "src-file", "kb-b")
+
+			copied := f.copied("kb-b")
+			text, ok := forkRowText(t, copied.ID)
+			if !ok {
+				t.Fatal("the copy has no fork_document_config row")
+			}
+			if got, want := decodedJSON(t, text), decodedJSON(t, test.want); !reflect.DeepEqual(got, want) {
+				t.Fatalf("copy config = %s, want %s", text, test.want)
+			}
+		})
+	}
+}
+
+// U6 pin 9: a non-fork target gets no fork row, whatever the source carries.
+func TestLinkDatasetFileWritesNoForkRowIntoANonForkTarget(t *testing.T) {
+	f := newLinkFixture(t, "kb-a", "kb-b")
+	f.source()
+	f.sourceConfig(`{"ocr_override":` + linkOCRA + `}`)
+	f.link("add", "src-file", "kb-b")
+
+	copied := f.copied("kb-b")
+	if text, ok := forkRowText(t, copied.ID); ok {
+		t.Fatalf("copy fork config = %s, want no row", text)
+	}
+}
+
+// U6 pin 11: a failed read of the source's fork config stops the link for the
+// file (source-config-failed): no object copied, no document written.
+func TestLinkDatasetFileStopsWhenTheSourceConfigReadFails(t *testing.T) {
+	f := newLinkFixture(t, "kb-a", "kb-b")
+	f.source()
+	f.sourceConfig(`{"ocr_override":` + linkOCRA + `}`)
+	f.forkTarget("kb-b", `{"layout_recognize":"Docling"}`)
+	files := f.nonFolderFiles()
+	f.failQueries(func(tx *gorm.DB) bool { return tx.Statement.Table == "fork_document_config" })
+	core, logs := observer.New(zapcore.WarnLevel)
+	previous := common.Logger
+	common.Logger = zap.New(core)
+	t.Cleanup(func() { common.Logger = previous })
+	f.link("add", "src-file", "kb-b")
+
+	f.assertNothingWritten(files)
+	if f.store.copies.Load() != 0 {
+		t.Fatalf("copies = %d, want none", f.store.copies.Load())
+	}
+	entries := logs.FilterMessage("convertFiles: dataset file not linked").All()
+	if len(entries) != 1 || entries[0].ContextMap()["state"] != "source-config-failed" {
+		t.Fatalf("refusal logs = %v, want one with state source-config-failed", entries)
+	}
+}
+
+// U6 deep copy: the copy's config shares no state with the override map the
+// caller built; mutating it after the insert leaves the snapshot unchanged.
+func TestLinkOverrideSnapshotSharesNoStateWithTheCaller(t *testing.T) {
+	f := newLinkFixture(t, "kb-b")
+	f.forkTarget("kb-b", `{"layout_recognize":"Docling"}`)
+	override := map[string]any{"ocr_override": decodedJSON(t, linkOCRA)}
+	doc := &entity.Document{ID: "doc-1", KbID: "kb-b", ParserID: "naive", ParserConfig: entity.JSONMap{}, Type: "pdf",
+		CreatedBy: "tenant-1", Suffix: "pdf"}
+	snapshot, err := f.svc.documentSvc.InsertDocument(f.ctx, doc, override)
+	if err != nil {
+		t.Fatal(err)
+	}
+	carried := override["ocr_override"].(map[string]any)
+	carried["mode"] = "inherit"
+	carried["languages"].([]any)[0] = "xx"
+	want := decodedJSON(t, `{"layout_recognize":"Docling","ocr_override":`+linkOCRA+`}`)
+	if got := decodedJSON(t, jsonText(t, snapshot)); !reflect.DeepEqual(got, want) {
+		t.Fatalf("snapshot after mutating the caller's override = %s, want %s", jsonText(t, snapshot), jsonText(t, want))
+	}
+	text, ok := forkRowText(t, doc.ID)
+	if !ok || !reflect.DeepEqual(decodedJSON(t, text), want) {
+		t.Fatalf("stored config = %s (row %v), want %s", text, ok, jsonText(t, want))
 	}
 }

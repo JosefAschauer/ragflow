@@ -28,6 +28,7 @@ import (
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
 	"ragflow/internal/entity"
+	"ragflow/internal/forksettings"
 	"ragflow/internal/permission"
 	permissionresponse "ragflow/internal/permission/response"
 
@@ -309,7 +310,9 @@ func (s *File2DocumentService) newLinkedDocument(ctx context.Context, kb *entity
 // the target bucket and its own File row in the target's dataset folder. The
 // source File keeps its single mapping, which the dataset and document delete
 // paths rely on. Replace mode does not apply: the source document belongs to
-// its own dataset, which is never a copy target.
+// its own dataset, which is never a copy target. A copy carries the source's
+// active ocr_override (forksettings.ActiveOCROverride), whole, over each fork
+// target's config; every other key comes from the target, as for an upload.
 func (s *File2DocumentService) linkDatasetFile(ctx context.Context, file *entity.File, kbIDs []string, userID string) {
 	source, err := s.datasetFileOwner(ctx, file)
 	if err != nil {
@@ -320,6 +323,18 @@ func (s *File2DocumentService) linkDatasetFile(ctx context.Context, file *entity
 		common.Warn("convertFiles: dataset file not linked", zap.String("state", state),
 			zap.String("fileID", file.ID), zap.Strings("kbIDs", kbIDs), zap.Error(err))
 		return
+	}
+	sourceConfig, err := dao.NewForkProfileDAO().GetDocumentConfig(ctx, dao.DB, source.ID)
+	if err != nil {
+		common.Warn("convertFiles: dataset file not linked", zap.String("state", "source-config-failed"),
+			zap.String("fileID", file.ID), zap.String("sourceDocID", source.ID), zap.Strings("kbIDs", kbIDs), zap.Error(err))
+		return
+	}
+	var forkOverride map[string]any
+	if sourceConfig != nil {
+		if override, ok := forksettings.ActiveOCROverride(sourceConfig.ParserConfig); ok {
+			forkOverride = map[string]any{"ocr_override": override}
+		}
 	}
 	for _, kbID := range kbIDs {
 		if kbID == source.KbID {
@@ -335,7 +350,7 @@ func (s *File2DocumentService) linkDatasetFile(ctx context.Context, file *entity
 				zap.String("kbID", kbID), zap.String("fileID", file.ID), zap.Error(err))
 			continue
 		}
-		if state, err := s.documentSvc.copyDocumentToDataset(ctx, source, doc, kb, userID); err != nil {
+		if state, err := s.documentSvc.copyDocumentToDataset(ctx, source, doc, kb, userID, forkOverride); err != nil {
 			common.Warn("convertFiles: dataset file not linked", zap.String("state", state),
 				zap.String("fileID", file.ID), zap.String("sourceDocID", source.ID), zap.String("kbID", kbID), zap.Error(err))
 		}

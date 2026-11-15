@@ -132,10 +132,12 @@ func (s *DocumentService) UploadLocalDocuments(ctx context.Context, kb *entity.K
 // Document row and its own File row under kb's dataset folder. A source
 // without an object (a virtual document) is copied as rows only. The copy
 // carries the source's content hash and keeps the default source_type, so no
-// connector of kb treats it as its own. On failure it returns the failure
-// state and removes what it wrote, except when the Document row cannot be
-// rolled back: then the object stays with the document that names it.
-func (s *DocumentService) copyDocumentToDataset(ctx context.Context, source, doc *entity.Document, kb *entity.Knowledgebase, userID string) (string, error) {
+// connector of kb treats it as its own. forkOverride (the source's active
+// ocr_override, or nil) goes to InsertDocument over kb's fork config. On
+// failure it returns the failure state and removes what it wrote, except
+// when the Document row cannot be rolled back: then the object stays with
+// the document that names it.
+func (s *DocumentService) copyDocumentToDataset(ctx context.Context, source, doc *entity.Document, kb *entity.Knowledgebase, userID string, forkOverride map[string]any) (string, error) {
 	storageImpl := storage.GetStorageFactory().GetStorage()
 	if storageImpl == nil {
 		return "copy-failed", fmt.Errorf("storage not initialized")
@@ -175,7 +177,7 @@ func (s *DocumentService) copyDocumentToDataset(ctx context.Context, source, doc
 
 	doc.Location = &location
 	doc.ContentHash = source.ContentHash
-	if _, err = s.InsertDocument(ctx, doc, nil); err != nil {
+	if _, err = s.InsertDocument(ctx, doc, forkOverride); err != nil {
 		removeCopy()
 		return "insert-failed", err
 	}
