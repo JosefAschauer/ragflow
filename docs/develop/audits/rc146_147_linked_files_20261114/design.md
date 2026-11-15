@@ -335,6 +335,43 @@ overrides.**
 Whether a link should carry overrides that describe the file (OCR language) while dataset-policy keys come from the
 target is an operator decision. It needs a per-key split first. No lab change until it is decided.
 
+**Operator decision (2026-11-15, relayed by the ragflow_p1 session, binding for lab and fork):**
+- A linked copy carries the source document's `ocr_override` only (OCR language and scan policy: facts about the
+  file).
+- Every other key comes from the target dataset, as for an upload: the enrichment keys (enabled, VLM model, heading
+  prefix), the `enable_vision_rag` and `enable_metadata` opt-outs, the compilation template group, and all snapshot
+  keys.
+- The copy's config is a deep copy, never a reference.
+
+## 10. U6: carry the source's `ocr_override` on link (lab unit for the §9 decision)
+
+- **Site:** `copyDocumentToDataset` (`internal/service/document/document_upload.go:138`, its only caller is
+  `linkDatasetFile`, `file2document.go:338`). It calls `InsertDocument(ctx, doc, nil)` at `:178`.
+- **Change:** read the source document's fork config. When it holds the key `ocr_override`, pass
+  `{"ocr_override": <that value>}` as `forkOverride`. `InsertDocument` → `SnapshotDocumentConfig` →
+  `forksettings.UploadSnapshot` already deep-copies the target dataset's config and lays the override over it
+  (`forksettings/create.go:35-44`). This is the upload path's own mechanism, so no new merge code is needed.
+- **Input shapes, one pin each:**
+
+  | Source | Target | Expected |
+  |---|---|---|
+  | fork, config has `ocr_override` | fork | the copy's config is the target's, with the source's `ocr_override` (a deep copy: mutating the source row afterwards does not change the copy) |
+  | fork, config without the key | fork | the target's config unchanged, including the target's own `ocr_override` if it has one |
+  | fork, no `fork_document_config` row | fork | as the previous row (none exists after the backfill; a read error fails the link, as any other link failure) |
+  | non-fork | fork | the target's config |
+  | any | non-fork | no fork config row (`SnapshotDocumentConfig` returns nil without a profile) |
+  | fork, config has `ocr_override` | fork, target config has other overrides | only `ocr_override` comes from the source; every other key is the target's |
+- **Read placement:** the source config is read before the copy's transaction, on `dao.DB`, with no lock. That
+  matches the existing source reads in `linkDatasetFile`. A concurrent PATCH of the source's override during a link
+  gives either value, which is the same race an upload has with a dataset settings change.
+- **Out of scope, with reasons:**
+  - U4 repair creates no documents, so it is unchanged.
+  - Linked documents created before U6 keep their config: the operator re-sets an override by PATCH, as was done for
+    Stux in production. In the lab there are 0 such documents (U4 dry run: 116 sound pairs, no shared rows).
+  - The U5 importer copies production's document config as it is.
+- **Review route:** one sol pass on the diff (TIER regular; a localized change with pins). Mutation checks: drop the
+  override (pin 1 fails); pass the whole source config (pin 6 fails).
+
 ### Critical files for implementation
 
 `internal/service/document/file2document.go`, `internal/service/document/document_upload.go`,
