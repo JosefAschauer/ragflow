@@ -29,11 +29,22 @@ import (
 )
 
 // objectGuardStorage fails the test on any write that could remove or
-// overwrite an object, once armed.
+// overwrite an object, once armed, except the removals allow names
+// ("bucket/key" for an object, "bucket" for an empty bucket: owner-gone).
 type objectGuardStorage struct {
 	storage.Storage
-	t     *testing.T
-	armed bool
+	t            *testing.T
+	armed        bool
+	allow        map[string]bool
+	emptyBuckets []string
+}
+
+func (g *objectGuardStorage) RemoveEmptyBucket(ctx context.Context, bucket string) error {
+	g.emptyBuckets = append(g.emptyBuckets, bucket)
+	if g.armed && !g.allow[bucket] {
+		g.t.Errorf("repair removed the empty bucket %s", bucket)
+	}
+	return g.Storage.RemoveEmptyBucket(ctx, bucket)
 }
 
 func (g *objectGuardStorage) Put(ctx context.Context, bucket, fnm string, data []byte, tenantID ...string) error {
@@ -44,7 +55,7 @@ func (g *objectGuardStorage) Put(ctx context.Context, bucket, fnm string, data [
 }
 
 func (g *objectGuardStorage) Remove(ctx context.Context, bucket, fnm string, tenantID ...string) error {
-	if g.armed {
+	if g.armed && !g.allow[bucket+"/"+fnm] {
 		g.t.Errorf("repair removed %s/%s", bucket, fnm)
 	}
 	return g.Storage.Remove(ctx, bucket, fnm, tenantID...)

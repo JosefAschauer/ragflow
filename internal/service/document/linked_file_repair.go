@@ -37,7 +37,11 @@ import (
 // whose object is at (document.kb_id, document.location). The repair moves
 // every other mapping of such a File to the document's own File row, copying
 // an object where the document has none. It never removes or overwrites an
-// object.
+// object, with one exception: owner-gone, a LOCAL File of a deleted user that
+// nothing maps any more (user delete keeps a File another user's document
+// links; deleting that document leaves it ownerless). Its apply removes the
+// object, the row and, once no File row names the folder, the folder's empty
+// bucket.
 const (
 	RepairSound               = "sound"
 	RepairOwnerUndecided      = "owner-undecided"
@@ -51,6 +55,9 @@ const (
 	RepairRowsOnly            = "rows-only"
 	RepairMissingDocument     = "missing-document-mapping"
 	RepairUnmappedFile        = "unmapped-file"
+	// RepairOwnerGone is a LOCAL non-folder File with no mapping whose tenant
+	// row and creator user row are both missing.
+	RepairOwnerGone = "owner-gone"
 
 	// RepairStale is the result of a planned write whose rows or destination
 	// object changed after the snapshot; nothing is written for it.
@@ -58,8 +65,8 @@ const (
 )
 
 // unmappedFileMinAge keeps a File the snapshot found without mappings out of
-// the repair while it is young: an upload writes its File row before the
-// mapping.
+// the repair (unmapped-file and owner-gone) while it is young: an upload
+// writes its File row before the mapping.
 const unmappedFileMinAge = time.Hour
 
 // LinkedFileRepairOptions selects the repair run.
@@ -68,9 +75,10 @@ type LinkedFileRepairOptions struct {
 	Apply bool
 	// Datasets limits the pairs to documents of these datasets. A scoped run
 	// does not evaluate mappings whose document is missing or Files left
-	// without mappings: neither names a dataset.
+	// without mappings (unmapped-file, owner-gone): none names a dataset.
 	Datasets []string
-	// Now is the clock for the unmapped-file age; zero means time.Now().
+	// Now is the clock for the unmapped-file and owner-gone age; zero means
+	// time.Now().
 	Now time.Time
 	// OnEntry, when set, receives each entry once it is decided (dry run) or
 	// written (apply), in report order, so a report survives an interrupted
@@ -96,6 +104,11 @@ type LinkedFileRepairEntry struct {
 	Reparse bool   `json:"reparse,omitempty"`
 	NewKey  string `json:"new_key,omitempty"`
 	NewFile string `json:"new_file_id,omitempty"`
+	// Bucket is an owner-gone File's object bucket, its parent_id.
+	Bucket string `json:"bucket,omitempty"`
+	// Note records what an owner-gone apply found without failing: an
+	// object already missing, a folder bucket that stayed.
+	Note    string `json:"note,omitempty"`
 	Applied bool   `json:"applied,omitempty"`
 	// Result is empty when nothing was attempted or the write succeeded,
 	// "stale" when the rows or the destination changed, else the error.
@@ -117,6 +130,9 @@ type repairSnapshot struct {
 	docs     map[string]*entity.Document      // mapped documents that exist
 	datasets map[string]*entity.Knowledgebase // every dataset
 	folders  map[string]*entity.File          // parents of the dataset files
+	// ownerless are the LOCAL non-folder Files with no mapping whose tenant
+	// row and creator user row are both missing (owner-gone before the age).
+	ownerless map[string]*entity.File
 }
 
 // pairFacts are the database and storage facts one pair's state needs.
@@ -275,13 +291,21 @@ func (s *DocumentService) planLinkedFileRepair(ctx context.Context, store storag
 			}
 			unmapped = append(unmapped, LinkedFileRepairEntry{State: RepairUnmappedFile, FileID: id, Key: deref(file.Location)})
 		}
+		for _, id := range sortedRepairKeys(snap.ownerless) {
+			file := snap.ownerless[id]
+			if file.CreateTime == nil || now.Sub(time.UnixMilli(*file.CreateTime)) < unmappedFileMinAge {
+				continue
+			}
+			unmapped = append(unmapped, LinkedFileRepairEntry{State: RepairOwnerGone, FileID: id, Key: deref(file.Location), Bucket: file.ParentID})
+		}
 	}
 	report.Entries = append(append(missing, pairs...), unmapped...)
 	return snap, report, nil
 }
 
 // applyLinkedFileRepair walks the plan in report order (mappings without a
-// document, then the pairs, then the Files left without mappings): with Apply
+// document, then the pairs, then the Files left without mappings, then the
+// owner-gone Files): with Apply
 // it writes each entry, then hands it to OnEntry; the totals come last.
 func (s *DocumentService) applyLinkedFileRepair(ctx context.Context, store storage.Storage, snap *repairSnapshot, report *LinkedFileRepairReport, opts LinkedFileRepairOptions) {
 	for i := range report.Entries {
@@ -387,7 +411,61 @@ func loadRepairSnapshot(ctx context.Context) (*repairSnapshot, error) {
 			snap.folders[f.ID] = f
 		}
 	}
+	if err := loadOwnerlessFiles(db, snap); err != nil {
+		return nil, err
+	}
 	return snap, nil
+}
+
+// localSourceTypes are the source types of a LOCAL File, whose object is at
+// (parent_id, location).
+var localSourceTypes = []string{string(entity.FileSourceLocal), "local"}
+
+// loadOwnerlessFiles fills snap.ownerless: the LOCAL non-folder Files with no
+// mapping, then those among them whose tenant row and creator user row are
+// both missing.
+func loadOwnerlessFiles(db *gorm.DB, snap *repairSnapshot) error {
+	snap.ownerless = map[string]*entity.File{}
+	var local []*entity.File
+	if err := db.Table("file").Select("file.*").Joins("LEFT JOIN file2document ON file2document.file_id = file.id").
+		Where("file2document.id IS NULL AND file.type <> ? AND file.source_type IN ?", "folder", localSourceTypes).
+		Find(&local).Error; err != nil {
+		return fmt.Errorf("load LOCAL files without mappings: %w", err)
+	}
+	tenantIDs, userIDs := map[string]bool{}, map[string]bool{}
+	for _, f := range local {
+		tenantIDs[f.TenantID] = true
+		userIDs[f.CreatedBy] = true
+	}
+	liveTenants, err := existingIDs(db, &entity.Tenant{}, sortedRepairKeys(tenantIDs))
+	if err != nil {
+		return fmt.Errorf("load tenants of LOCAL files: %w", err)
+	}
+	liveUsers, err := existingIDs(db, &entity.User{}, sortedRepairKeys(userIDs))
+	if err != nil {
+		return fmt.Errorf("load creators of LOCAL files: %w", err)
+	}
+	for _, f := range local {
+		if !liveTenants[f.TenantID] && !liveUsers[f.CreatedBy] {
+			snap.ownerless[f.ID] = f
+		}
+	}
+	return nil
+}
+
+// existingIDs returns which of ids have a row of model.
+func existingIDs(db *gorm.DB, model any, ids []string) (map[string]bool, error) {
+	found := map[string]bool{}
+	for start := 0; start < len(ids); start += 500 {
+		var batch []string
+		if err := db.Model(model).Where("id IN ?", ids[start:min(start+500, len(ids))]).Pluck("id", &batch).Error; err != nil {
+			return nil, err
+		}
+		for _, id := range batch {
+			found[id] = true
+		}
+	}
+	return found, nil
 }
 
 // decideRepairOwners returns each dataset file's owner: the one mapped
@@ -500,6 +578,8 @@ func (s *DocumentService) applyRepairEntry(ctx context.Context, store storage.St
 			return requireOne(tx.Unscoped().Where("id = ? AND source_type = ? AND type <> ?", e.FileID,
 				string(entity.FileSourceKnowledgebase), "folder").Delete(&entity.File{}))
 		})
+	case RepairOwnerGone:
+		err = releaseOwnerGone(ctx, store, e)
 	case RepairAdopted, RepairAdoptedDiffers, RepairAdoptedUnverified, RepairRowsOnly:
 		err = s.moveToOwnFileRow(ctx, snap, e, "")
 	case RepairCopied:
@@ -520,6 +600,87 @@ func (s *DocumentService) applyRepairEntry(ctx context.Context, store storage.St
 }
 
 var errRepairStale = errors.New(RepairStale)
+
+// ownerGoneFile re-reads an owner-gone entry's predicate: the File row is
+// LOCAL, not a folder, at the planned (bucket, key), without mappings, and its
+// tenant row and creator user row are both missing. Otherwise the entry is
+// stale.
+func ownerGoneFile(db *gorm.DB, e *LinkedFileRepairEntry) (*entity.File, error) {
+	var file entity.File
+	if err := db.Where("id = ? AND type <> ? AND source_type IN ?", e.FileID, "folder", localSourceTypes).Take(&file).Error; err != nil {
+		if dao.IsNotFoundErr(err) {
+			return nil, errRepairStale
+		}
+		return nil, err
+	}
+	if file.ParentID != e.Bucket || deref(file.Location) != e.Key {
+		return nil, errRepairStale
+	}
+	for _, check := range []struct {
+		model     any
+		condition string
+		arg       string
+	}{
+		{&entity.File2Document{}, "file_id = ?", file.ID},
+		{&entity.Tenant{}, "id = ?", file.TenantID},
+		{&entity.User{}, "id = ?", file.CreatedBy},
+	} {
+		var n int64
+		if err := db.Model(check.model).Where(check.condition, check.arg).Count(&n).Error; err != nil {
+			return nil, err
+		}
+		if n != 0 {
+			return nil, errRepairStale
+		}
+	}
+	return &file, nil
+}
+
+// releaseOwnerGone removes an owner-gone File: its object (a missing object
+// is noted), its row, and, when no File row names its folder any more, the
+// folder's bucket if it is empty (a refusal is noted). Each write re-reads the
+// predicate first.
+func releaseOwnerGone(ctx context.Context, store storage.Storage, e *LinkedFileRepairEntry) error {
+	db := dao.DB.WithContext(ctx)
+	if _, err := ownerGoneFile(db, e); err != nil {
+		return err
+	}
+	if e.Key == "" {
+		e.Note = "no object key"
+	} else {
+		exists, err := store.ObjectExists(ctx, e.Bucket, e.Key)
+		if err != nil {
+			return err
+		}
+		if !exists {
+			e.Note = "object already missing"
+		} else if err := store.Remove(ctx, e.Bucket, e.Key); err != nil {
+			return err
+		}
+	}
+	if err := db.Transaction(func(tx *gorm.DB) error {
+		if _, err := ownerGoneFile(tx, e); err != nil {
+			return err
+		}
+		return requireOne(tx.Where("id = ?", e.FileID).Delete(&entity.File{}))
+	}); err != nil {
+		return err
+	}
+	// The folder row went with its user; a File row still under the folder
+	// keeps the bucket.
+	var named int64
+	err := db.Model(&entity.File{}).Where("id = ? OR parent_id = ?", e.Bucket, e.Bucket).Count(&named).Error
+	if err == nil && named == 0 {
+		err = store.RemoveEmptyBucket(ctx, e.Bucket)
+	}
+	if err != nil {
+		if e.Note != "" {
+			e.Note += "; "
+		}
+		e.Note += "folder bucket kept: " + err.Error()
+	}
+	return nil
+}
 
 func requireOne(result *gorm.DB) error {
 	if result.Error != nil {

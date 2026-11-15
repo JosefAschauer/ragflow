@@ -52,6 +52,41 @@ type userDeletionData struct {
 	fileIDs       []string
 	docTenants    map[string]string
 	datasetNames  map[string]string
+	// keptFiles is the set of the user's Files that a surviving document
+	// maps, read just before the File objects are removed; the row
+	// transaction keeps it together with its own read.
+	keptFiles map[string]string
+}
+
+// survivingFileLinks returns, for each of fileIDs that a surviving document
+// maps, one such document (the smallest id): a surviving document is a
+// Document row that exists and is not in deleting. A mapping whose document
+// row is missing keeps nothing. The read takes no lock (rebase invariant L18
+// does not rank file2document).
+func survivingFileLinks(ctx context.Context, db *gorm.DB, fileIDs []string, deleting map[string]struct{}) (map[string]string, error) {
+	kept := map[string]string{}
+	for start := 0; start < len(fileIDs); start += 1000 {
+		var pairs []struct {
+			FileID     string
+			DocumentID string
+		}
+		if err := db.WithContext(ctx).Table("file2document").
+			Select("file2document.file_id AS file_id, file2document.document_id AS document_id").
+			Joins("JOIN document ON document.id = file2document.document_id").
+			Where("file2document.file_id IN ?", fileIDs[start:min(start+1000, len(fileIDs))]).
+			Order("file2document.file_id, file2document.document_id").Find(&pairs).Error; err != nil {
+			return nil, fmt.Errorf("load files other users' documents link: %w", err)
+		}
+		for _, pair := range pairs {
+			if _, deleted := deleting[pair.DocumentID]; deleted {
+				continue
+			}
+			if _, seen := kept[pair.FileID]; !seen {
+				kept[pair.FileID] = pair.DocumentID
+			}
+		}
+	}
+	return kept, nil
 }
 
 func namedID(name, id string) string {
@@ -399,8 +434,22 @@ func (data *userDeletionData) deleteExternalData(ctx context.Context, docEngine 
 			common.Info("Removed downloads bucket", zap.String("bucket", downloadBucket))
 		}
 	}
+	// A File another user's surviving document maps keeps its object, and its
+	// folder keeps its bucket. The set is read here, right before the objects
+	// go; a link made after this read loses its object (user delete design,
+	// "Remaining race").
+	kept, err := survivingFileLinks(ctx, dao.DB, data.fileIDs, deletingDocIDs)
+	if err != nil {
+		return err
+	}
+	data.keptFiles = kept
+	keptInFolder := map[string]int{}
 	for _, file := range data.files {
 		if file.SourceType != string(entity.FileSourceKnowledgebase) && file.Location != nil && *file.Location != "" && file.Type != "folder" {
+			if _, keep := data.keptFiles[file.ID]; keep {
+				keptInFolder[file.ParentID]++
+				continue
+			}
 			exists, err := store.ObjectExists(ctx, file.ParentID, *file.Location)
 			if err != nil {
 				return fmt.Errorf("check file %s: %w", file.ID, err)
@@ -417,6 +466,10 @@ func (data *userDeletionData) deleteExternalData(ctx context.Context, docEngine 
 	}
 	for _, file := range data.files {
 		if file.Type != "folder" || file.SourceType == string(entity.FileSourceKnowledgebase) || file.TenantID != data.ownedTenantID {
+			continue
+		}
+		if n := keptInFolder[file.ID]; n > 0 {
+			common.Info("Folder bucket kept: it holds files other users' documents still link", zap.String("folder", namedID(file.Name, file.ID)), zap.String("bucket", file.ID), zap.Int("kept_files", n))
 			continue
 		}
 		exists, err := store.BucketExistsWithError(ctx, file.ID)
@@ -982,10 +1035,33 @@ func (data *userDeletionData) deleteDatabaseRows(ctx context.Context, tx *gorm.D
 	if err := removeIDs("memory tasks", &entity.MemoryTask{}, "memory_id", memoryIDs(data.memories)); err != nil {
 		return err
 	}
+	// The Files a surviving document maps keep their rows and those
+	// documents' mappings: the set read before the File objects were removed,
+	// with the one read here (before any mapping is removed). A File kept by
+	// the first read alone lost its last link meanwhile; its object is still
+	// there, and the repair's owner-gone state releases row and object
+	// together.
+	linked, err := survivingFileLinks(ctx, tx, data.fileIDs, data.scope().documents)
+	if err != nil {
+		return err
+	}
+	keptFileIDs := make(map[string]struct{}, len(linked)+len(data.keptFiles))
+	for id := range linked {
+		keptFileIDs[id] = struct{}{}
+	}
+	for id := range data.keptFiles {
+		keptFileIDs[id] = struct{}{}
+	}
+	removedFileIDs := make([]string, 0, len(data.fileIDs))
+	for _, id := range data.fileIDs {
+		if _, keep := keptFileIDs[id]; !keep {
+			removedFileIDs = append(removedFileIDs, id)
+		}
+	}
 	if err := removeIDs("document file links", &entity.File2Document{}, "document_id", data.documentIDs); err != nil {
 		return err
 	}
-	if err := removeIDs("file document links", &entity.File2Document{}, "file_id", data.fileIDs); err != nil {
+	if err := removeIDs("file document links", &entity.File2Document{}, "file_id", removedFileIDs); err != nil {
 		return err
 	}
 	if err := removeIDs("documents", &entity.Document{}, "id", data.documentIDs); err != nil {
@@ -1022,8 +1098,27 @@ func (data *userDeletionData) deleteDatabaseRows(ctx context.Context, tx *gorm.D
 	if err := removeIDs("file commits", &entity.FileCommit{}, "id", commitIDs); err != nil {
 		return err
 	}
-	if err := removeIDs("files", &entity.File{}, "id", data.fileIDs); err != nil {
+	if err := removeIDs("files", &entity.File{}, "id", removedFileIDs); err != nil {
 		return err
+	}
+	if len(keptFileIDs) > 0 {
+		names := make(map[string]string, len(data.files))
+		for _, file := range data.files {
+			names[file.ID] = file.Name
+		}
+		ids := make([]string, 0, len(keptFileIDs))
+		for id := range keptFileIDs {
+			ids = append(ids, id)
+		}
+		sort.Strings(ids)
+		for _, id := range ids {
+			if documentID, found := linked[id]; found {
+				common.Info("File kept: another user's document still links it", zap.String("file", namedID(names[id], id)), zap.String("file_id", id), zap.String("document_id", documentID))
+			} else {
+				common.Info("File kept; its linking document was deleted during the user delete; released by the repair's owner-gone", zap.String("file", namedID(names[id], id)), zap.String("file_id", id))
+			}
+		}
+		result.DeletedDetails = append(result.DeletedDetails, fmt.Sprintf("- Kept %d files still linked by other users' documents.", len(keptFileIDs)))
 	}
 	if err := removeIDs("connector dataset links", &entity.Connector2Kb{}, "connector_id", connectorIDs); err != nil {
 		return err
