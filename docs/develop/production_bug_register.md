@@ -2986,6 +2986,9 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       its mappings and its object.
     - Also: `delete_docs` (`file_service.py:782-785`, site 2) serves both the API document delete and the connector
       rebuild/prune path.
+    - Mappings (port enumeration review, verified by the ragflow_p1 session): user delete removes File2Document rows
+      by document ids OR file ids (`file2document_service.py:61-67`; `user_account_service.py:191-200, 252-263`). For
+      a shared File it also deletes the surviving document's mapping, leaving a live Document with no File2Document.
   - Production fix: port of the lab design (`audits/rc146_147_linked_files_20261114/design.md` v1.2, U0, US, U1-U4),
     in progress in the ragflow_p1 session. The operator approved the port on 2026-11-15. The fork enumeration is under
     sol review; no code change and no restart until the TCM Test parse drains and the operator authorises it.
@@ -3007,6 +3010,33 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     unique per tenant (`dedupeDatasetName`), so no second match is known to be possible.
   - Production status: open; the fix direction is to add tenant and parent filters. It is not designed yet, and
     whether it joins the RC-146/147 port is for the ragflow_p1 session and the operator.
+- **RC-149 (security: the file-commit API authorises the folder, not the files it changes; found by sol in the
+  ragflow_p1 port enumeration review r1, code read verified by the ragflow_p1 session 2026-11-15; upstream Python
+  code carried unchanged by the fork; pre-existing; not exploited or exercised; not fixed in the fork):**
+  - `_resolve` (`api/apps/restful_apis/file_commit_api.py:103-130`) runs `check_file_team_permission` only on the
+    folder or the resolved dataset.
+  - `FileCommitService.create_commit` (`api/db/services/file_commit_service.py:277-313, 342-355, 377, 390`) then acts
+    on each caller-supplied `file_id`, with no check that the file is in that folder, of what source type, or in which
+    tenant:
+    - add/modify: `File.update(location, size).where(File.id == file_id)`, writing the blob under the authorised
+      folder's bucket;
+    - delete: a soft delete;
+    - rename: a rename.
+  - Effect, by reading: an authenticated user who can write any folder of their own could likely repoint, rename or
+    soft-delete any File row by id, including another tenant's and including `knowledgebase` Files behind documents.
+    The document keeps the old location, so its storage resolution diverges (RC-146 family).
+  - Upstream: fixed in upstream Go by `33806977d` "fix(file): scope commit changes to the target folder tree"
+    (#21795, 2026-11-03).
+    - `authorizeCommitFiles` locks the commit folder and the files, and requires every non-delete file's parent chain
+      to reach the folder (`ensureFilesInFolder`).
+    - A delete-only change must name a file in the folder's previous tree state.
+    - Upstream Python not checked.
+  - Lab: has that fix (it is in `spike/go-qdrant-rc1`; `internal/service/file/file_commit.go:351-510`). Residual, by
+    reading, not traced: there is no source-type check. A commit on a folder whose subtree holds `knowledgebase`-source
+    Files (a dataset folder, or an ancestor of it) can still modify or rename them, which breaks RC-146 invariant I1
+    (blob at `(doc.kb_id, doc.location)`). Whether a user can address such a folder through the route is not checked.
+  - Fix direction (not designed): port upstream Go's ancestry check to the fork, and refuse `knowledgebase`-source
+    Files in both trees.
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
