@@ -3037,6 +3037,29 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     (blob at `(doc.kb_id, doc.location)`). Whether a user can address such a folder through the route is not checked.
   - Fix direction (not designed): port upstream Go's ancestry check to the fork, and refuse `knowledgebase`-source
     Files in both trees.
+  - Fork plan (ragflow_p1 session, 2026-11-15): its own unit after the RC-146/147 port, designed on `33806977d`.
+- **RC-150 (folder de-duplication fails inside its own transaction, so duplicate folders would break upload and
+  listing; found by the ragflow_p1 session 2026-11-15, mechanism reproduced; fork code of upstream shape, upstream
+  Python not checked; pre-existing; latent, not triggered; not fixed):**
+  - Sites: the three folder de-duplication blocks in `api/db/services/file_service.py` call `cls.delete_by_id(dup.id)`
+    inside `with DB.atomic():`:
+    - `:333-336` (`new_a_file_from_kb`);
+    - `:371-374` (`init_skills_folder`);
+    - `:410-413` (`init_knowledgebase_docs`).
+  - Mechanism: `delete_by_id` is decorated `@DB.connection_context()`, whose exit calls `DB.close()`. Peewee raises
+    `OperationalError: Attempting to close database while transaction is open`. The ragflow_p1 session reproduced
+    this in `ragflow_test` with peewee's pooled DB: a `connection_context` function called inside `atomic()` raises
+    that error.
+  - Effect: once duplicate folders exist, upload, file listing and dataset-folder creation raise, and the
+    de-duplication rolls back. The duplicates stay, so every later call through those paths fails the same way.
+  - Not triggered: production has no duplicate folders. A `GROUP BY (parent_id, name) HAVING count > 1` over folders
+    returns nothing.
+  - Fix direction (not designed): a model-level `cls.model.delete().where(...)` inside the transaction.
+  - Lab: not affected. The Go de-duplication runs plain GORM statements: `reparentAndDeleteFolder`
+    (`internal/dao/file.go:514-528`, from `InitDatasetDocs` and `newAFileFromDataset`) and the skills-folder block
+    (`internal/service/file/file_folder.go:215-233`). The Go version reparents the duplicate's children to the kept
+    folder before deleting it. That is a reference for the fork fix: deleting the duplicate alone would orphan its
+    children, unless the fork already moves them (not checked).
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
