@@ -3003,6 +3003,37 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       the lab's three behaviour changes; team permission through a linked document attaching to the copy's own File;
       and one object copy per link.
     - Implementation started 2026-11-15. No restart until the operator authorises it.
+  - Production fix: committed, NOT live (ragflow_p1 `c05eedf06`, invariant 235, 2026-11-15).
+    - U1, `FileService.link_dataset_file`: a verified object copy, then Document, doc_num, its own File row and the
+      mapping in one transaction with model-level writes. It carries only an active `ocr_override`.
+    - U0, `DocumentService.key_named_by_other_document`: LOCAL-linked documents excluded.
+    - U2 and U3, `release_document_file`: at `delete_docs`, the orphan discard and dataset delete.
+      `release_files_of_deleted_user_documents` covers user delete step 2. Both keep any File that is still mapped,
+      LOCAL ones included.
+    - U4a, `scripts/repair_linked_files.py`: report by default. Apply runs only with the app stopped, on adopted pairs
+      only, and writes rows only.
+    - Verification:
+      - 41 pins and 12 named mutants killed.
+      - Code review r1 ran in-model (Codex terra unavailable) and found one regression, now fixed: a LOCAL file shared
+        with a surviving document lost its row.
+      - Review r2 (sol) found one pin gap, closed.
+      - `verify_vision_rebase.sh` EXIT=0.
+    - Production repair report (read-only, 2026-11-15): 12 adopted, no dangling mappings, no unmapped files.
+    - Remaining, for the operator: a maintenance window to stop the app, run repair `--apply` and start on the new
+      code, then the live done check (link, parse, preview, delete on throwaway datasets).
+  - Lab gap, same family (recorded 2026-11-15; lab design §8 named it out of scope "needs its own design and register
+    entry", and that entry was missing until now): user delete in the lab removes a deleted user's LOCAL file-manager
+    Files even when other users' surviving documents still map them.
+    - `admin/user_delete.go:262-270` loads every File the user created, or of the owned tenant.
+    - `:985-988` deletes the File2Document rows by document id AND by file id.
+    - `:1025` deletes the File rows.
+    - `:349-361` removes the LOCAL objects.
+    - A document in another tenant's surviving dataset, linked from such a File, keeps its row but loses its mapping,
+      its File and its source object, so parse, preview and download fail.
+    - The production fork now keeps any still-mapped File, LOCAL included. The lab does not yet.
+    - Design §8's reason for excluding it: removing those documents would put another tenant's RUNNING parse in the
+      way of the delete (`lockDeletedTasks`). Keeping the File avoids that question, and is the fork's choice.
+    - Not fixed in the lab: it needs a design unit, reviewed before code.
 - **RC-148 (dataset delete removes every same-named dataset folder in every tenant; found by the ragflow_p1 session in
   the RC-146/147 port enumeration, 2026-11-15, read in source; fork code, upstream Python not checked; pre-existing;
   not known to have triggered; not fixed):** the dataset delete's folder cleanup
