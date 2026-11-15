@@ -3009,7 +3009,7 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     - U0, `DocumentService.key_named_by_other_document`: LOCAL-linked documents excluded.
     - U2 and U3, `release_document_file`: at `delete_docs`, the orphan discard and dataset delete.
       `release_files_of_deleted_user_documents` covers user delete step 2. Both keep any File that is still mapped,
-      LOCAL ones included.
+      LOCAL ones included, but at user delete only in step 2 (joined tenants). Step 1 (owned tenant) is RC-152.
     - U4a, `scripts/repair_linked_files.py`: report by default. Apply runs only with the app stopped, on adopted pairs
       only, and writes rows only.
     - Verification:
@@ -3129,6 +3129,31 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     entry, with its unit test). There is no entry script (`scripts/storage_artifact_gc.py` is not vendored), no
     caller, and no Go port. So it cannot run in the lab. The vendor copy follows the fork fix on the next sidecar
     re-vendor.
+- **RC-152 (user delete step 1, the owned tenant, drops another tenant's document's File; found by the lab session
+  2026-11-15 reading ragflow_p1 `c05eedf06`, confirmed by the ragflow_p1 session by reading, not run; inherited from
+  upstream; pre-existing: `c05eedf06` neither caused nor closed it; not fixed):**
+  - Where: `api/db/joint_services/user_account_service.py:195-201`, inside `if kb_ids:`.
+  - What it does:
+    1. `FileService.get_all_file_ids_by_tenant_id(usr.id)`;
+    2. `FileService.delete_by_ids`, on every File of the owner's tenant;
+    3. `File2DocumentService.delete_by_document_ids_or_file_ids(doc_ids, file_ids)`, which also deletes mappings by
+       file id.
+  - Who is hit: a LOCAL File owned by X that another user's document in another tenant maps. The other user can link it
+    once X's File is linked into a team dataset they can read. That document survives, but loses its mapping and its
+    File row; the object stays.
+  - Effect: `get_storage_address` falls back to `(doc.kb_id, location)`, so preview, download and parse fail for the
+    surviving document.
+  - Not hit: `knowledgebase` Files. Since `c05eedf06` a linked copy's File has the target dataset's tenant, and pre-fix
+    shared rows are fixed by the U4a repair.
+  - Fix direction: one rule for owned and joined Files.
+    - Delete X's documents' mappings by document id.
+    - Then remove only the Files that no surviving document still maps, as `release_files_of_deleted_user_documents`
+      does.
+    - Separate unit, not started.
+  - Production steps: none until fixed. Do not delete a user whose LOCAL files are linked into other tenants' datasets.
+  - Lab: the same gap exists in the Go user delete, in owned and joined Files alike (the RC-146/147 lab-gap line above).
+    The lab design is `docs/develop/audits/rc146_147_linked_files_20261114/user_delete_keep_design.md`, one rule for
+    both.
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
