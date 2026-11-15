@@ -1,10 +1,13 @@
-# Fork predicate: enumeration and design (2026-11-15, v1.1)
+# Fork predicate: enumeration and design (2026-11-15, v1.2)
 
 The seam audit's cross-cutting finding (`enumeration.md`, "Extra database reads on non-fork paths"): upstream-owned
 paths ask "does this dataset carry a fork profile?" with a fork-table read, in many shapes, and a failed read fails
 the upstream request. This unit enumerates every such site, then designs one predicate. It is a design only; no code
 in this unit (first-shot rule: enumeration and design reviewed before implementation). v1.1 folds review r1 (sol,
-`fork_predicate_review_r1.md`, SHIP WITH FIXES; every finding re-checked by the main agent).
+`fork_predicate_review_r1.md`, SHIP WITH FIXES; every finding re-checked by the main agent). v1.2 folds review r2
+(final round, `fork_predicate_review_r2.md`, SHIP WITH FIXES: one Medium (the lab's mode source), seven Low cell and
+wording edits). The remaining risk is none in the design's mechanism. The P2 precondition is unenforced and stays
+operational: no code checks that the app is stopped during an import or restore.
 
 Branch `spike/go-qdrant-rc1` at `5a10a27a5`. Method: `codegraph callers` for `AnyForkProfile`, `Classify`,
 `NewForkGuard`, `ProfileConfig(s)`, `LockProfileConfig`, `ForkProfileDAO.Get`, `DeleteByDataset`,
@@ -38,8 +41,10 @@ spellings in non-test Go.
   - The population that pays a read with nothing to find is a deployment on another engine (upstream's own
     configuration) running this tree. That is the seam cost.
 - F4. **The fork-mode signal is "the effective doc engine is Qdrant"**: `Config.DocEngineType()`, where the
-  `DOC_ENGINE` environment variable overrides `service_conf` (`server/config/general_config.go:105-109`; the lab
-  sets it in `docker/.env:36`). It is spelled in these places:
+  `DOC_ENGINE` environment variable overrides `service_conf` (`server/config/general_config.go:105-109`). The lab
+  sets no `DOC_ENGINE`: api, ingestor and admin share one bind-mounted `/home/jo/rf/config_go/service_conf.go-lab.yaml`
+  (`doc_engine: qdrant`, `docker/compose.go-app.yml:31, :87, :131`). `docker/.env:36` is read only by the upstream
+  compose files. It is spelled in these places:
   - `ForkSettingsMode` on the dataset routes and on `DocumentService` (`fork_routes.go:38`,
     `fork_document_update.go:32`), called from `handler/dataset.go:254, 501, 1040`, `handler/document.go:1144, 1705`,
     `service/dataset/crud.go:64, 869`, `service/document/document_dataset_update.go:600` and
@@ -87,17 +92,17 @@ Process: A = api, I = ingestor, M = admin, S = syncer (it builds its own `Docume
 | 12 | `service/chat_session.go:1267` → `chat_fork.go:74` `forkRoute` | dispatch | A | knowledgebase rows LEFT JOIN profile (`forkquery/route/store.go:109`) |
 | 13 | `service/document/document_apply_parser_config.go:202` | dispatch | A | `ProfileConfig` |
 | 14 | `ingestion/service/ingestion_service.go:1290` `defaultRunDocumentTask` | dispatch | I | `Get` per task |
-| 15 | `ingestion/service/ingestion_service.go:584` `handleAndExecute` → `leaseForkRun` (`fork_document.go:298`) | dispatch | I | `Get` per task (a second read beside 14) |
+| 15 | `ingestion/service/ingestion_service.go:584` `handleAndExecute` → `leaseForkRun` (`fork_document.go:298`; `HoldRunLease` at `:309-313`) | lease | I | `Get` per task (a second read beside 14) |
 | 16 | `service/dataset/crud.go:537` `deleteDataset` | dispatch | A | `Get` |
-| 17 | `service/document/document_crud.go:290` `deleteDocumentFull` | lease | A | `Get` |
+| 17 | `service/document/document_crud.go:290` `deleteDocumentFull` | lease | A, S (`sync_prune_service.go:62` `DeleteStale`) | `Get` |
 | 18 | `service/document/document_crud.go:355` `RemoveDocumentKeepFile` | lease | A | `Get` |
 | 19 | `service/document/document_parse.go:436` `clearParseResults` (re-parse) | lease | A, S (`sync_document.go:273`) | `Get` |
 | 20 | `service/dataset/crud.go:525` `deleteDataset` | lease | A | `Get` |
 | 21 | `service/connector.go:1300` `deleteConnectorDocumentChunks` | lease | A | `Get` |
-| 22 | `service/file/file_delete.go:73` `deleteSingleFile`, `:154` `deleteFolderRecursive` | lease | A | `GuardDocumentsByID` (JOIN) |
-| 23 | `service/document/document_ingest.go:158` → `PrepareForkReparseWith` (`document_reparse.go:39`) | lease | A | `GuardDocumentsByID` (JOIN) |
+| 22 | `service/file/file_delete.go:73` `deleteSingleFile`, `:154` `deleteFolderRecursive` (also from `service/skill_space.go:575, :580` → `DeleteFiles`) | lease | A | `GuardDocumentsByID` (JOIN) |
+| 23 | `service/document/document_ingest.go:158` → `PrepareForkReparseWith` (`document_reparse.go:39`); also `service/chunk/chunk.go:845-853` through the method value `PrepareForkReparse` | lease | A | `GuardDocumentsByID` (JOIN) |
 | 24 | `admin/user_delete.go:547` `guardForkDocuments` | lease | M | profile pluck on `dao.DB`, before the delete transaction |
-| 25 | `service/document/document_parse.go:140` `checkForkKB` (with `ApplyKB`), `:156` `applyForkVisionToggle`, `:174` `applyForkKB` (`StartParseDocuments`) | apply | A, S | `ProfileConfig`, own transactions (`fork_document_update.go:569, :663`) |
+| 25 | `service/document/document_parse.go:140` `checkForkKB` (with `ApplyKB`), `:156` `applyForkVisionToggle`, `:174` `applyForkKB` (`StartParseDocuments`; the syncer passes neither `ApplyKB` nor `EnableVisionRAG`) | apply | A | `ProfileConfig`, own transactions (`fork_document_update.go:569, :663`) |
 | 26 | `service/document/document_ingest.go:88` `checkForkDocumentRow`; `:173, :211, :240` `applyForkVisionToggle` | apply | A | `ProfileConfig`, `DocumentConfigs` (`fork_document_update.go:612, :619`) |
 | 27 | `service/dataset/crud.go:401` `GetDataset` | projection | A | `ProfileConfig` |
 | 28 | `service/document/document_crud.go:440` `ForkDocumentConfigs` (document list `handler/document.go:1349`, PATCH response `:1801`) | projection | A | `AnyForkProfile` |
@@ -129,8 +134,8 @@ carries only ids. Site 12 loads it in the fork's own joined query.
 
 **D1. One fork-mode signal.**
 - A fork-owned `forkmode.Enabled()` is decided once at process start from the effective
-  `Config.DocEngineType()`. It replaces the fork-mode spellings in F4: `ForkSettingsMode` and the two
-  `VisionStore` probes.
+  `Config.DocEngineType()`. It replaces `ForkSettingsMode` and gates the two `VisionStore` probes. The probes still
+  return the vision client that their callers use.
 - The engine-capability checks in F4 stay engine checks.
 - For now `Enabled()` keeps today's meaning: the effective engine is Qdrant.
 - Before the Qdrant connector PR, the signal moves to its own configuration key, because the fork must not switch
@@ -143,13 +148,14 @@ carries only ids. Site 12 loads it in the fork's own joined query.
   remove the profiles with their datasets.
 - This turns F5 from fail-open into a loud stop. With the preconditions below, it makes D3 exact.
 - Preconditions, written into the runbook and the D2 message:
-  - P1. All processes of a stack run one effective mode. `DOC_ENGINE` is set once in `docker/.env`, and no
-    service-level override exists in the lab compose files (review r1 checked). An engine change is a stop of the
-    whole stack, not a rolling restart.
-  - P2. The labdata import, its rollback and a backup restore run with the app stopped. The import already requires
-    a quiet lab (`assertNoLabWork` for rollback), and this precondition makes that explicit for the predicate.
-    The importer has no `service_conf` and so no fork-mode signal of its own (F1). The precondition is how
-    profile-creating steps are kept out of a fork-off process's lifetime.
+  - P1. All processes of a stack run one effective mode. In the lab, that is the one shared `service_conf` file
+    (`doc_engine`) and no `DOC_ENGINE` in any service (F4). In upstream's compose files it is `DOC_ENGINE` in
+    `docker/.env`. The D2 message names both knobs. An engine change is a stop of the whole stack, not a rolling
+    restart.
+  - P2. The labdata import, its rollback and a backup restore run with the app stopped. Nothing enforces this
+    today: `assertNoLabWork` runs on rollback only, and it checks for lab changes to imported rows, not for a
+    stopped app. The importer has no `service_conf` and so no fork-mode signal of its own (F1). The precondition is
+    how profile-creating steps are kept out of a fork-off process's lifetime.
 - A cross-process runtime check is not added. P1 and P2 are cheap and observable; a periodic re-check would be
   another fork-table read on every process.
 
@@ -201,7 +207,9 @@ no operator decision is needed.
 - Pins, one per cell:
   - fork mode off: each predicate shape and each early-return site returns none, and each sweep does not start,
     with a database that errors on any `fork_*` table access (a GORM callback that fails the statement), covering
-    sites 1-36 through their entry points;
+    sites 1-39 through their entry points, including the method-value entries of rows 22 and 23 (`skill_space.go`,
+    `chunk.go`). An early return yields a non-nil empty `Guard`, because callers use `Holds`, `Release` and `Context`
+    on it;
   - fork mode on: today's pins unchanged;
   - startup check: off with one profile row refuses; off with none starts; on with rows starts;
   - `forkmode.Enabled()` follows `DOC_ENGINE` over `service_conf`.
