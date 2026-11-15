@@ -3154,6 +3154,28 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Lab: the same gap exists in the Go user delete, in owned and joined Files alike (the RC-146/147 lab-gap line above).
     The lab design is `docs/develop/audits/rc146_147_linked_files_20261114/user_delete_keep_design.md`, one rule for
     both.
+- **RC-153 (file commits: three defects in the file-manager commit subsystem; found by the lab's sol code review of
+  the user-delete keep unit, 2026-11-15; confirmed by reading the lab Go code, upstream origin (`file_commit.go`,
+  upstream PRs #21795, #21796); not run; production's Python `api/apps/restful_apis/file_commit_api.py` not checked;
+  pre-existing; not fixed):**
+  1. **Subfolder content goes to the wrong bucket.**
+     - `CreateCommit` stores the content at `(commit folder, .objects/<sha256>)` (`internal/service/file/file_commit.go:212`).
+     - It sets `location` on Files anywhere in the folder's tree (`ensureFilesInFolder`).
+     - The live read uses `(file.parent_id, location)` (`file_content.go:50-57`), so a committed File in a subfolder
+       reads a missing object.
+  2. **Authorisation is folder Read only.**
+     - `folderAccessible` (`handler/file_commit.go:137-147`) checks Read on the commit folder.
+     - `authorizeCommitFiles` (`file_commit.go:351-406`) checks only that each File is in the folder's tree.
+     - So a member with Read can rewrite the `location` and `size` of any File in the tree, with no per-File Update
+       check. The defect is confirmed in the code; its severity is suspected.
+  3. **Moving a File can delete an object other Files still use.**
+     - Commit content is content-addressed, so several Files of one folder can name one object.
+     - `MoveFiles` moves through storage copy-then-delete (`file_folder.go:805`), which deletes an object that sibling
+       Files still name. Suspected, by reading.
+  - Related: the same sharing made user delete remove objects that other Files still name. It is fixed in the lab unit
+    `lab/userdel-keep` (pins K23-K26).
+  - Fix direction: not designed. Each item needs its own lab design unit; then check production's Python commit API
+    for the same shapes.
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
