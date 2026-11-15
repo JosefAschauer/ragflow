@@ -345,32 +345,70 @@ target is an operator decision. It needs a per-key split first. No lab change un
 
 ## 10. U6: carry the source's `ocr_override` on link (lab unit for the §9 decision)
 
-- **Site:** `copyDocumentToDataset` (`internal/service/document/document_upload.go:138`, its only caller is
-  `linkDatasetFile`, `file2document.go:338`). It calls `InsertDocument(ctx, doc, nil)` at `:178`.
-- **Change:** read the source document's fork config. When it holds the key `ocr_override`, pass
-  `{"ocr_override": <that value>}` as `forkOverride`. `InsertDocument` → `SnapshotDocumentConfig` →
-  `forksettings.UploadSnapshot` already deep-copies the target dataset's config and lays the override over it
-  (`forksettings/create.go:35-44`). This is the upload path's own mechanism, so no new merge code is needed.
-- **Input shapes, one pin each:**
+v1.1 folds design review r1 (sol, `u6_design_review_r1.md`, SHIP WITH FIXES, findings 1-6 verified).
 
-  | Source | Target | Expected |
-  |---|---|---|
-  | fork, config has `ocr_override` | fork | the copy's config is the target's, with the source's `ocr_override` (a deep copy: mutating the source row afterwards does not change the copy) |
-  | fork, config without the key | fork | the target's config unchanged, including the target's own `ocr_override` if it has one |
-  | fork, no `fork_document_config` row | fork | as the previous row (none exists after the backfill; a read error fails the link, as any other link failure) |
-  | non-fork | fork | the target's config |
-  | any | non-fork | no fork config row (`SnapshotDocumentConfig` returns nil without a profile) |
-  | fork, config has `ocr_override` | fork, target config has other overrides | only `ocr_override` comes from the source; every other key is the target's |
-- **Read placement:** the source config is read before the copy's transaction, on `dao.DB`, with no lock. That
-  matches the existing source reads in `linkDatasetFile`. A concurrent PATCH of the source's override during a link
-  gives either value, which is the same race an upload has with a dataset settings change.
+- **Site:** `linkDatasetFile` (`file2document.go:313`) → `copyDocumentToDataset`
+  (`internal/service/document/document_upload.go:138`, whose only caller is `linkDatasetFile`). The latter calls
+  `InsertDocument(ctx, doc, nil)` at `:178`. The Stux case of §9 maps here: a dataset document's file linked to
+  another dataset. The §9 citation of `convertFiles :261` names the other link writer, which is out of scope (below).
+- **Rule: what "the source's `ocr_override`" means.**
+  - The source carries an override only when its stored `ocr_override` is an object whose normalised mode
+    (`forksettings.ocrOverride`, `normalise.go:153-171`) is not `inherit`. The carried value is the stored object
+    as it is, not normalised: the runtime resolver (`vision_sidecar/vendor/rag/utils/ocr_config.py:88-113`)
+    normalises on read, so the copy resolves exactly as the source did.
+  - An absent key, null, a non-object or an `inherit` object means the source had no override. Then nothing is
+    carried, and the target's own `ocr_override`, if any, stands.
+  - A carried object replaces the target's `ocr_override` whole: no field is merged from the target's.
+  - This rule is sent to the ragflow_p1 session so that the fork port uses the same one.
+- **Change:**
+  - In `linkDatasetFile`, once the source is known and before the target loop, read the source document's fork
+    config once (`ForkProfileDAO.GetDocumentConfig`, `dao.DB`, no lock).
+  - Build `forkOverride = {"ocr_override": <stored object>}` under the rule above, else nil.
+  - Pass it through `copyDocumentToDataset` to `InsertDocument`. `SnapshotDocumentConfig` → `UploadSnapshot`
+    deep-copies the target's config and lays the override over it (`forksettings/create.go:35-44`), which is the
+    upload path's own mechanism.
+  - A read error stops the link for this file, as `datasetFileOwner` errors do: state `source-config-failed`,
+    logged, and no object copied. The request itself does not fail; that matches the existing link loop
+    (`file2document.go:315-322`).
+- **Doc comments made true:** `InsertDocument` (`document_crud.go:389-391`, "nil on every path but the local upload")
+  and `UploadSnapshot` (`forksettings/create.go:33-34`, "nil on every other path") name the link path too.
+- **Input shapes, one pin each.** The target is a fork dataset unless stated.
+
+  | # | Source document config | Target dataset config | Expected copy config |
+  |---|---|---|---|
+  | 1 | `ocr_override` explicit object | no `ocr_override` | target's, plus the source object |
+  | 2 | `ocr_override` explicit object A | own `ocr_override` B | A whole, with no field from B |
+  | 3 | partial object (only `{scan_policy: force}`, mode auto by normalisation) | fuller `ocr_override` B | the partial object whole (catches a nested merge) |
+  | 4 | no `ocr_override` key | own `ocr_override` B | B (target unchanged) |
+  | 5 | `ocr_override` null | own B | B |
+  | 6 | `ocr_override` `{mode: inherit}` | own B | B |
+  | 7 | `ocr_override` a non-object (string) | own B | B |
+  | 8 | no `fork_document_config` row (non-fork source dataset, or a missing row) | own B | B |
+  | 9 | explicit object | target is non-fork | no fork config row (`SnapshotDocumentConfig` returns nil without a profile) |
+  | 10 | explicit object, and a non-OCR key (for example an enrichment key) that differs from the target's | target keys | only `ocr_override` from the source; the non-OCR key is the target's |
+  | 11 | source config read fails | any | state `source-config-failed`, no object copied, no document |
+
+  Deep copy, in memory: after the link, mutating the override map the caller built does not change the stored copy
+  config.
+- **Mutation checks:**
+  - drop the override: pins 1-3 fail;
+  - pass the whole source config: pin 10 fails;
+  - merge nested fields: pin 3 fails;
+  - carry null or inherit: pins 5 and 6 fail;
+  - remove `deepCopy` from `UploadSnapshot`: the in-memory check fails.
+- **Concurrency:** the target config is read under the profile lock inside the insert transaction, the source config
+  without one. A concurrent PATCH of the source's override during a link gives either value; both satisfy §9.
 - **Out of scope, with reasons:**
-  - U4 repair creates no documents, so it is unchanged.
+  - `convertFiles :261`, the file-manager (LOCAL) link writer: such a File has no single source document. One File
+    can map to several documents with different overrides, and the decision speaks of "the source document".
+    Whether the operator wants a rule there is open (§9).
+  - U4 repair creates no documents.
   - Linked documents created before U6 keep their config: the operator re-sets an override by PATCH, as was done for
-    Stux in production. In the lab there are 0 such documents (U4 dry run: 116 sound pairs, no shared rows).
+    Stux in production. The lab has 0 such documents (U4 dry run: 116 sound pairs).
   - The U5 importer copies production's document config as it is.
-- **Review route:** one sol pass on the diff (TIER regular; a localized change with pins). Mutation checks: drop the
-  override (pin 1 fails); pass the whole source config (pin 6 fails).
+  - Pre-existing, unchanged: a dataset apply (`DatasetConfigForDocument`, `apply_dataset.go:46-64`) replaces a
+    document's `ocr_override` with the dataset's, for a carried override exactly as for one set by PATCH.
+- **Review route:** one sol pass on the diff (TIER regular).
 
 ### Critical files for implementation
 
