@@ -70,3 +70,53 @@ Rows are input shapes, columns the code paths they reach. Each marked cell is pi
 
 In K14, K15 and K21 the mutated snapshot planned an owner-gone entry, and the apply's predicate re-read turned it
 `stale` (no removal). The re-read itself has no pin of its own.
+
+## Round 2 (code review r1 fixes)
+
+Code review r1 (sol) found that Files of one folder can name one object: `CreateCommit` stores content at the
+content-addressed key `.objects/<sha256>` in the folder bucket and points `File.location` at it
+(`service/file/file_commit.go:205-237`). The following changes were made:
+
+- **L1:** the user delete keeps the object of every File at a kept File's `(parent_id, location)`.
+- **L3:** owner-gone keeps an object that another File row names, deletes the row, and notes "object shared with file
+  <id>; kept".
+- **Apply re-read:** it now includes the age check.
+- **L2 logs:** the kept-File info logs are emitted after the row transaction commits.
+- **CLI help:** it states the owner-gone exception.
+
+All 30 mutants were re-run against the round-2 code, with the same method; every one made its pin fail.
+
+Changes to the round-1 mutants:
+
+- **K1c:** it now drops both object skips: by id, and by kept address. With the id skip alone dropped, F's own kept
+  address would still keep its object.
+- **K16:** it now fails on the reported entry. The apply re-read's age check turns the mutated entry `stale`, so the
+  guard no longer sees a removal.
+
+New shapes and pins:
+
+| Shape | Path | Pin |
+|---|---|---|
+| the user's unkept File at a kept File's `(parent_id, location)` | L1 object loop | K24 |
+| owner-gone File whose object another, mapped File row names | L3 apply (object) | K23 |
+| owner-gone File under a surviving folder row `id = P` with no children | L3 apply (bucket, `id = P` half) | K22b |
+
+| Mutant | Pin | Change | Failing test and assertion |
+|---|---|---|---|
+| K24 | K24 | the object loop checks kept Files by id only | `TestDeleteUserKeepsAnObjectAKeptFileShares`: removed objects = [P/g.pdf P/f.pdf] |
+| K23 | K23 | owner-gone apply without the shared-address check | `TestRepairLinkedFilesKeepsAnObjectAnotherFileNames`: guard "repair removed P/f.pdf" |
+| K22b | K22b | the bucket check counts only `parent_id = P` | `TestRepairLinkedFilesKeepsTheBucketOfALiveFolderRow`: guard "repair removed the empty bucket P" |
+| K6b | K6 | the design's site: L0 gets only the LOCAL File ids, at both call sites | `TestDeleteUserKeepsALegacyDatasetFileASurvivorMaps`: H2 rows = 0, mapping H2 -> D5 = 0 |
+
+The round-1 K6 mutant (L2 keeps LOCAL Files only) was re-run as well and still fails its pin.
+
+## Open risks (recorded, not fixed)
+
+- **Removal before re-read (review r1 finding 4):** owner-gone apply removes the object before the in-transaction
+  re-read that guards the row delete. If that re-read turns the entry `stale`, the row stays without its object. The
+  app-stopped precondition makes this narrow, and the next run reports the File again with "object already missing".
+- **Re-read age check:** it has no pin of its own. The plan and the apply use the same clock, so only a File whose
+  `create_time` changed between them would reach it.
+- **Shared addresses outside the user's own Files:** L1 compares only the user's own Files (`data.files`). A File row
+  of another user at the same `(parent_id, location)` would lose its object, as it does before this change. Whether any
+  writer can produce that row was not analysed, and no pin covers it.

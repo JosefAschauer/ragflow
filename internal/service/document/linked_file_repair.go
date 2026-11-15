@@ -40,8 +40,8 @@ import (
 // object, with one exception: owner-gone, a LOCAL File of a deleted user that
 // nothing maps any more (user delete keeps a File another user's document
 // links; deleting that document leaves it ownerless). Its apply removes the
-// object, the row and, once no File row names the folder, the folder's empty
-// bucket.
+// object unless another File row names it, the row and, once no File row
+// names the folder, the folder's empty bucket.
 const (
 	RepairSound               = "sound"
 	RepairOwnerUndecided      = "owner-undecided"
@@ -308,9 +308,13 @@ func (s *DocumentService) planLinkedFileRepair(ctx context.Context, store storag
 // owner-gone Files): with Apply
 // it writes each entry, then hands it to OnEntry; the totals come last.
 func (s *DocumentService) applyLinkedFileRepair(ctx context.Context, store storage.Storage, snap *repairSnapshot, report *LinkedFileRepairReport, opts LinkedFileRepairOptions) {
+	now := opts.Now
+	if now.IsZero() {
+		now = time.Now()
+	}
 	for i := range report.Entries {
 		if opts.Apply {
-			s.applyRepairEntry(ctx, store, snap, &report.Entries[i])
+			s.applyRepairEntry(ctx, store, snap, &report.Entries[i], now)
 		}
 		if opts.OnEntry != nil {
 			opts.OnEntry(report.Entries[i])
@@ -551,8 +555,9 @@ func (s *DocumentService) repairPairFacts(ctx context.Context, store storage.Sto
 	return f, nil
 }
 
-// applyRepairEntry writes one planned entry and records its outcome.
-func (s *DocumentService) applyRepairEntry(ctx context.Context, store storage.Storage, snap *repairSnapshot, e *LinkedFileRepairEntry) {
+// applyRepairEntry writes one planned entry and records its outcome; now is
+// the run's clock for the owner-gone age.
+func (s *DocumentService) applyRepairEntry(ctx context.Context, store storage.Storage, snap *repairSnapshot, e *LinkedFileRepairEntry, now time.Time) {
 	var err error
 	switch e.State {
 	case RepairMissingDocument:
@@ -579,7 +584,7 @@ func (s *DocumentService) applyRepairEntry(ctx context.Context, store storage.St
 				string(entity.FileSourceKnowledgebase), "folder").Delete(&entity.File{}))
 		})
 	case RepairOwnerGone:
-		err = releaseOwnerGone(ctx, store, e)
+		err = releaseOwnerGone(ctx, store, e, now)
 	case RepairAdopted, RepairAdoptedDiffers, RepairAdoptedUnverified, RepairRowsOnly:
 		err = s.moveToOwnFileRow(ctx, snap, e, "")
 	case RepairCopied:
@@ -603,9 +608,9 @@ var errRepairStale = errors.New(RepairStale)
 
 // ownerGoneFile re-reads an owner-gone entry's predicate: the File row is
 // LOCAL, not a folder, at the planned (bucket, key), without mappings, and its
-// tenant row and creator user row are both missing. Otherwise the entry is
-// stale.
-func ownerGoneFile(db *gorm.DB, e *LinkedFileRepairEntry) (*entity.File, error) {
+// tenant row and creator user row are both missing, and it is at least
+// unmappedFileMinAge old at now. Otherwise the entry is stale.
+func ownerGoneFile(db *gorm.DB, e *LinkedFileRepairEntry, now time.Time) (*entity.File, error) {
 	var file entity.File
 	if err := db.Where("id = ? AND type <> ? AND source_type IN ?", e.FileID, "folder", localSourceTypes).Take(&file).Error; err != nil {
 		if dao.IsNotFoundErr(err) {
@@ -614,6 +619,9 @@ func ownerGoneFile(db *gorm.DB, e *LinkedFileRepairEntry) (*entity.File, error) 
 		return nil, err
 	}
 	if file.ParentID != e.Bucket || deref(file.Location) != e.Key {
+		return nil, errRepairStale
+	}
+	if file.CreateTime == nil || now.Sub(time.UnixMilli(*file.CreateTime)) < unmappedFileMinAge {
 		return nil, errRepairStale
 	}
 	for _, check := range []struct {
@@ -636,18 +644,30 @@ func ownerGoneFile(db *gorm.DB, e *LinkedFileRepairEntry) (*entity.File, error) 
 	return &file, nil
 }
 
-// releaseOwnerGone removes an owner-gone File: its object (a missing object
-// is noted), its row, and, when no File row names its folder any more, the
-// folder's bucket if it is empty (a refusal is noted). Each write re-reads the
-// predicate first.
-func releaseOwnerGone(ctx context.Context, store storage.Storage, e *LinkedFileRepairEntry) error {
+// releaseOwnerGone removes an owner-gone File: its object unless another File
+// row names it (a missing or shared object is noted), its row, and, when no
+// File row names its folder any more, the folder's bucket if it is empty (a
+// refusal is noted). Each write re-reads the predicate first.
+func releaseOwnerGone(ctx context.Context, store storage.Storage, e *LinkedFileRepairEntry, now time.Time) error {
 	db := dao.DB.WithContext(ctx)
-	if _, err := ownerGoneFile(db, e); err != nil {
+	if _, err := ownerGoneFile(db, e, now); err != nil {
 		return err
 	}
-	if e.Key == "" {
+	// Files of one folder can name one object (a commit stores content at a
+	// content-addressed key); the object stays while another File names it.
+	var sharing []string
+	if e.Key != "" {
+		if err := db.Model(&entity.File{}).Where("parent_id = ? AND location = ? AND id <> ?", e.Bucket, e.Key, e.FileID).
+			Order("id").Limit(1).Pluck("id", &sharing).Error; err != nil {
+			return err
+		}
+	}
+	switch {
+	case e.Key == "":
 		e.Note = "no object key"
-	} else {
+	case len(sharing) > 0:
+		e.Note = "object shared with file " + sharing[0] + "; kept"
+	default:
 		exists, err := store.ObjectExists(ctx, e.Bucket, e.Key)
 		if err != nil {
 			return err
@@ -659,7 +679,7 @@ func releaseOwnerGone(ctx context.Context, store storage.Storage, e *LinkedFileR
 		}
 	}
 	if err := db.Transaction(func(tx *gorm.DB) error {
-		if _, err := ownerGoneFile(tx, e); err != nil {
+		if _, err := ownerGoneFile(tx, e, now); err != nil {
 			return err
 		}
 		return requireOne(tx.Where("id = ?", e.FileID).Delete(&entity.File{}))

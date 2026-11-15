@@ -350,3 +350,17 @@ func TestDeleteUserRemovesCommitsOfAKeptFile(t *testing.T) {
 		t.Fatal("F's row was deleted")
 	}
 }
+
+// K24: the user's unkept File S names the kept F's object (P, f.pdf): the
+// object stays, S's row goes.
+func TestDeleteUserKeepsAnObjectAKeptFileShares(t *testing.T) {
+	k := newKeepFixture(t)
+	k.file("S", "P", "f.pdf", "")
+	k.mustDelete()
+	if k.removed("P/f.pdf") {
+		t.Fatalf("removed objects = %v, want P/f.pdf kept", k.store.files)
+	}
+	if k.fileRow("S") != 0 || k.fileRow("F") != 1 {
+		t.Fatalf("S rows = %d, F rows = %d; want S gone, F kept", k.fileRow("S"), k.fileRow("F"))
+	}
+}

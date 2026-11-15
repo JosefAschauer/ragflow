@@ -56,7 +56,9 @@ func TestParseArgsRepairLinkedFiles(t *testing.T) {
 	args, _ := parseArgsFrom([]string{"ragflow_server", "--repair-linked-files", "--help"})
 	var out bytes.Buffer
 	printHelpTo(&out, args)
-	for _, want := range []string{"--repair-linked-files [--apply]", "with the API, ingestor and syncer stopped", "No object is removed or overwritten"} {
+	for _, want := range []string{"--repair-linked-files [--apply]", "with the API, ingestor and syncer stopped",
+		"no dataset object is removed or overwritten", "unmapped LOCAL\nfiles of deleted users (owner-gone)",
+		"The one exception is owner-gone: --apply removes those\nLOCAL files with their objects", "empty folder buckets"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("usage lacks %q:\n%s", want, out.String())
 		}

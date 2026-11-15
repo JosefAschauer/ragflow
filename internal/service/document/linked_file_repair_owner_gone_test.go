@@ -268,3 +268,47 @@ func TestRepairLinkedFilesKeepsTheBucketOfAFolderStillNamed(t *testing.T) {
 		t.Fatalf("empty-bucket removals = %v, want none", r.guard.emptyBuckets)
 	}
 }
+
+// K22b: a surviving folder row with id P, and no File under it, keeps the
+// bucket: RemoveEmptyBucket(P) is not called.
+func TestRepairLinkedFilesKeepsTheBucketOfALiveFolderRow(t *testing.T) {
+	r := newRepairFixture(t, "kb-2")
+	r.ownerGoneF()
+	folder := &entity.File{ID: "P", ParentID: "root", TenantID: "tenant-1", CreatedBy: "user-1", Name: "P", Type: "folder"}
+	folder.CreateTime = ms(ownerGoneCreated.UnixMilli())
+	if err := r.db.Create(folder).Error; err != nil {
+		t.Fatal(err)
+	}
+	report := r.repair(LinkedFileRepairOptions{Apply: true, Now: pastAge}, "P/f.pdf")
+	if e := entryOf(t, report, RepairOwnerGone, "F"); !e.Applied || e.Result != "" {
+		t.Fatalf("entry = %+v, want applied", e)
+	}
+	if r.store.ObjExist(t.Context(), "P", "f.pdf") || r.fileRows("F") != 0 {
+		t.Fatal("F's object or row is still there")
+	}
+	if len(r.guard.emptyBuckets) != 0 {
+		t.Fatalf("empty-bucket removals = %v, want none", r.guard.emptyBuckets)
+	}
+}
+
+// K23: an owner-gone File whose object another, mapped File row names (a
+// commit's content-addressed key) loses its row; the object stays and the
+// entry notes it.
+func TestRepairLinkedFilesKeepsAnObjectAnotherFileNames(t *testing.T) {
+	r := newRepairFixture(t, "kb-2")
+	r.ownerGoneF()
+	r.doc("D", "kb-2", "f.pdf", "f.pdf", ownerGoneCreated.UnixMilli())
+	r.localFile("G", "P", "f.pdf", "", "tenant-1", "user-1")
+	insertTestFile2Document(t, "m-G-D", "G", "D")
+	report := r.repair(LinkedFileRepairOptions{Apply: true, Now: pastAge})
+	e := entryOf(t, report, RepairOwnerGone, "F")
+	if !e.Applied || e.Result != "" || e.Note != "object shared with file G; kept" {
+		t.Fatalf("entry = %+v, want applied with the shared object noted", e)
+	}
+	if r.fileRows("F") != 0 {
+		t.Fatal("F's row is still there")
+	}
+	if !r.store.ObjExist(t.Context(), "P", "f.pdf") {
+		t.Fatal("the object G names was removed")
+	}
+}

@@ -157,11 +157,12 @@ On rows that violate I1, the same rule on all four paths:
 Explicit one-time repair, dry-run by default. It never removes or overwrites an object, with one exception:
 `owner-gone` (`user_delete_keep_design.md`, L3). That state is a LOCAL non-folder File with no mapping whose tenant row
 and creator user row are both missing: a deleted user's content that user delete kept for another user's document,
-which has since been deleted. Its apply removes the object, the row and, when no File row names the parent folder any
-more, the folder's empty bucket.
+which has since been deleted. Its apply removes the object (kept, with a note, while another File row names the same
+`(parent_id, location)`), the row and, when no File row names the parent folder any more, the folder's empty bucket.
 
 **Snapshot.** One read of: all `knowledgebase` non-folder Files, their mappings and Documents, mappings whose File is
-missing, and an object stat for every key the rules below consult. All states are decided from that snapshot, so
+missing, the LOCAL non-folder Files with no mapping together with their tenant and creator rows (`owner-gone`), and an
+object stat for every key the rules below consult. All states are decided from that snapshot, so
 dry-run and apply report the same plan. Apply re-checks each pair's rows before writing; a changed pair is `stale` and
 skipped.
 

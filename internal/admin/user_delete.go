@@ -56,6 +56,26 @@ type userDeletionData struct {
 	// maps, read just before the File objects are removed; the row
 	// transaction keeps it together with its own read.
 	keptFiles map[string]string
+	// keptLog is the kept Files of the last row-transaction attempt, logged
+	// after it commits.
+	keptLog []keptFile
+}
+
+// keptFile is one File the delete kept: documentID is a surviving document
+// the transaction found mapping it, empty when only the earlier read did.
+type keptFile struct {
+	name, id, documentID string
+}
+
+// logKeptFiles logs the Files the committed delete kept.
+func (data *userDeletionData) logKeptFiles() {
+	for _, file := range data.keptLog {
+		if file.documentID != "" {
+			common.Info("File kept: another user's document still links it", zap.String("file", file.name), zap.String("file_id", file.id), zap.String("document_id", file.documentID))
+		} else {
+			common.Info("File kept; its linking document was deleted during the user delete; released by the repair's owner-gone", zap.String("file", file.name), zap.String("file_id", file.id))
+		}
+	}
 }
 
 // survivingFileLinks returns, for each of fileIDs that a surviving document
@@ -146,6 +166,7 @@ func (s *Service) deleteUserData(ctx context.Context, user *entity.User) (*Delet
 	}); err != nil {
 		return nil, fmt.Errorf("failed to delete user data: %w", err)
 	}
+	data.logKeptFiles()
 	datasetIDs := make(map[string]struct{}, len(data.datasetIDs))
 	for _, id := range data.datasetIDs {
 		datasetIDs[id] = struct{}{}
@@ -443,11 +464,28 @@ func (data *userDeletionData) deleteExternalData(ctx context.Context, docEngine 
 		return err
 	}
 	data.keptFiles = kept
+	// Files of one folder can name one object (a commit stores content at a
+	// content-addressed key), so a kept File's address keeps the object for
+	// every File at it.
+	hasObject := func(file entity.File) bool {
+		return file.SourceType != string(entity.FileSourceKnowledgebase) && file.Location != nil && *file.Location != "" && file.Type != "folder"
+	}
+	keptAddresses := map[[2]string]struct{}{}
+	for _, file := range data.files {
+		if _, keep := data.keptFiles[file.ID]; keep && hasObject(file) {
+			keptAddresses[[2]string{file.ParentID, *file.Location}] = struct{}{}
+		}
+	}
 	keptInFolder := map[string]int{}
 	for _, file := range data.files {
-		if file.SourceType != string(entity.FileSourceKnowledgebase) && file.Location != nil && *file.Location != "" && file.Type != "folder" {
+		if hasObject(file) {
 			if _, keep := data.keptFiles[file.ID]; keep {
 				keptInFolder[file.ParentID]++
+				continue
+			}
+			if _, shared := keptAddresses[[2]string{file.ParentID, *file.Location}]; shared {
+				keptInFolder[file.ParentID]++
+				common.Info("File object kept: a kept file names the same object", zap.String("file", namedID(file.Name, file.ID)), zap.String("file_id", file.ID), zap.String("bucket", file.ParentID))
 				continue
 			}
 			exists, err := store.ObjectExists(ctx, file.ParentID, *file.Location)
@@ -1101,6 +1139,9 @@ func (data *userDeletionData) deleteDatabaseRows(ctx context.Context, tx *gorm.D
 	if err := removeIDs("files", &entity.File{}, "id", removedFileIDs); err != nil {
 		return err
 	}
+	// The kept Files are logged once the transaction commits (logKeptFiles);
+	// each attempt replaces the list, so a retried attempt logs nothing twice.
+	data.keptLog = nil
 	if len(keptFileIDs) > 0 {
 		names := make(map[string]string, len(data.files))
 		for _, file := range data.files {
@@ -1112,11 +1153,7 @@ func (data *userDeletionData) deleteDatabaseRows(ctx context.Context, tx *gorm.D
 		}
 		sort.Strings(ids)
 		for _, id := range ids {
-			if documentID, found := linked[id]; found {
-				common.Info("File kept: another user's document still links it", zap.String("file", namedID(names[id], id)), zap.String("file_id", id), zap.String("document_id", documentID))
-			} else {
-				common.Info("File kept; its linking document was deleted during the user delete; released by the repair's owner-gone", zap.String("file", namedID(names[id], id)), zap.String("file_id", id))
-			}
+			data.keptLog = append(data.keptLog, keptFile{name: namedID(names[id], id), id: id, documentID: linked[id]})
 		}
 		result.DeletedDetails = append(result.DeletedDetails, fmt.Sprintf("- Kept %d files still linked by other users' documents.", len(keptFileIDs)))
 	}
