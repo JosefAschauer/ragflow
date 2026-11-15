@@ -1,0 +1,57 @@
+admin login code: 0
+create ude205422x@lab.invalid: 0
+login ude205422x@lab.invalid: 0
+create ude205422y@lab.invalid: 0
+login ude205422y@lab.invalid: 0
+XID=97759f50740741178e059aef79aeff8a YID=e84d24e71b2542a29f2b9dc2ce4d610b
+FX=a38ad3aa24de42bfa8281699bc62fbe7 FX2=385c506d70f74b1f81d09f7fa38b4186 (upload codes 0 0)
+FX at (cd51a5cff98c4adbbb884519a04b29f9, ude205422_fx.txt) type=11
+DX=a78e7464423b41dbb1b6da48d0817c24 team: 0 perm=team
+link FX->DX: 0
+invite Y: 0
+Y accepts: 0 role=normal
+DY=46e9736083b34965a0c90c43dca122ea
+Y links FX->DY: (0, 'success')
+DYD=a6bc2b8513614dae8d5cc1a6b3e54f62 maps=a38ad3aa24de42bfa8281699bc62fbe7 FX mappings=2
+PASS Y reads the bytes before (USERDEL KEEP ude205422)
+--- admin deletes X
+deactivate X: 0
+0
+Successfully deleted user. Details:
+Drop user: ude205422x@lab.invalid
+- Deleted 1 document file links records.
+- Deleted 1 documents records.
+- Deleted 2 files records.
+- Kept 1 files still linked by other users' documents.
+- Deleted 1 datasets records.
+- Deleted 1 fork dataset profiles records.
+- Deleted 1 fork document configs records.
+- Deleted 2 tenant memberships records.
+- Deleted 1 tenants records.
+- Deleted 1 users records.
+Delete done!
+
+PASS kept line (1)
+PASS X user row gone (0)
+PASS DX gone (0)
+PASS FX row kept (1)
+PASS Y's mapping kept (a38ad3aa24de42bfa8281699bc62fbe7)
+PASS FX mappings = Y's only (1)
+PASS Y reads the bytes after (USERDEL KEEP ude205422)
+PASS FX2 row gone (control) (0)
+PASS FX object kept (present)
+PASS FX2 object gone (control) (absent)
+--- Y deletes DY; FX becomes owner-gone
+delete DY: 0
+PASS FX unmapped (0)
+FAILS=0 (repair phase follows separately)
+deactivate ude205422y@lab.invalid 0
+delete ude205422y@lab.invalid 0 Successfully deleted user. Details:
+Drop user: ude205422y@lab.invalid
+- Deleted 1 files records.
+- Deleted 1 tenant memberships records.
+- Deleted 1 tenants records.
+- Deleted 1 users records.
+Delete done!
+
+None

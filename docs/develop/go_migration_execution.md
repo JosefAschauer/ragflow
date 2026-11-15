@@ -48,7 +48,7 @@
       and re-run.
     - Gap: the enrichment comparison in the live check is NULL against NULL, because neither config sets the key.
       The pin `10_non-OCR_keys_come_from_the_target` covers it.
-- 2026-11-15: user delete keeps still-mapped Files (the RC-146/147 lab gap) merged `cf7697442`, not deployed.
+- 2026-11-15: user delete keeps still-mapped Files (the RC-146/147 lab gap) merged `cf7697442`, deployed 20:26Z.
   - Rule: a File of the deleted user stays when a surviving document maps it, with its row, its object and the
     survivors' mappings. A File object also stays while any File outside the delete names its address. That address
     can be shared because commits store content-addressed, and a moved File keeps its creator.
@@ -70,6 +70,38 @@
     - the joined-tenant kept File;
     - `owner-gone` removing the object before the transaction's re-read (the next run reports it).
   - Register: RC-152 (production's step 1, the same gap) and RC-153 (file-commit subsystem defects found in review).
+  - Deploy 2026-11-15 20:26Z (operator approved).
+    - Binary `7d404394b1337b2e`, built offline from `7c2c4c326` with `build.sh --go` (root `build-budget`, lld). It was
+      capped at 4 CPUs and 7 GiB because the host had 10 GiB available and swap was full.
+      `--api|--ingestor|--admin|--syncer|--repair-linked-files --help` each exit 1 and print usage. The repair help
+      names `owner-gone`.
+    - The old `171cd6b6` is backed up as `backups/ragflow_server.pre-userdel-20261115T202650`. No schema change, no
+      migrate. Preflight act=0 typed=0 children=0, and the P5 U2 GPU gate was still waiting.
+    - Recreated api/ingestor/admin: binary sha checked inside each, 0 restarts. Log scan since the deploy 0/0/0.
+    - Smoke: Psychology, music and TCM-rerank HTTP 200 with 30 chunks each. **TCM (no rerank) failed 3 of 3** with code
+      100: "Vision late-interaction branch failed: model-egress read timed out (120 s)".
+      - Not this change: no code on the retrieval path changed since `e63e5bff4`.
+      - The shared `jina-hf-runtime` serves one request at a time. Since the deploy it ran 14 encodes of about 2 minutes
+        each, all from production `ragflow_test` (the TCM Test enrichment). Every lab request through the jina egress
+        completed quickly once served.
+      - Open: re-run the TCM smoke after production's enrichment drains.
+    - Live check on throwaway users (`userdel_live_e2e.{sh,out}`, `admin_deluser.sh`), through the real admin and
+      tenant APIs: 13/13 PASS.
+      - Setup: X uploads two LOCAL Files and links FX into a team dataset; Y joins the team and links FX into Y's own
+        dataset.
+      - Admin deactivates and deletes X. FX's row, Y's mapping and the object stay, and Y still downloads the same bytes.
+        The control File FX2 loses its row and its object. The result says "Kept 1 files still linked by other users'
+        documents".
+      - Y deletes its dataset, and FX's `create_time` is backdated 2 h on that throwaway row. The repair dry run lists
+        exactly FX as `owner-gone`, beside 116 `sound` entries.
+      - `--apply` removes FX's object and row, and the folder prefix ends up empty. The final dry run shows
+        `{"sound":116}`, and no throwaway users, files or datasets are left (`userdel_repair_*.jsonl.gz`).
+      - Two earlier runs failed in the script itself:
+        - The first failed at admin login and created nothing: the admin password is stored as base64(password).
+        - The second skipped the required deactivation, so the delete was refused before doing any work. Its
+          throwaway users were then deactivated and deleted with `admin_deluser.sh`; with nothing kept, everything
+          went.
+        - Both were fixed in the script.
 - Fork-predicate design (seam audit, `audits/seam_audit_20261114/fork_predicate_design.md` v1.2, sol r1 + r2 folded):
   one fork-mode signal (effective `DocEngineType`), a startup check (fork mode off with profile rows refuses), and one
   fork-owned predicate with zero reads when fork mode is off, over 40 enumerated sites. There is no cross-request
