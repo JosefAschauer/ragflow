@@ -34,7 +34,20 @@
     (`u6_code_review_r1.md`).
   - The main agent re-ran `go-lab-test.sh ./internal/service/document/...` (rc=0, ok) and `./internal/forksettings/...`
     (ok).
-  - Separate binary: no. It ships with the next deploy, together with `303b0175`'s U4/U5.
+  - Deploy 2026-11-15 13:08Z (operator approved). It carries U4/U5 and U6.
+    - Binary `171cd6b650f0788f`, built offline from `e63e5bff4` with `build.sh --go` (root `build-budget`, lld).
+      `--api|--ingestor|--admin|--syncer|--repair-linked-files --help` each exit 1 and print usage.
+    - The old `7317bb77` is backed up as `backups/ragflow_server.pre-u6-20261115T130817`. No schema change, no
+      migrate.
+    - Preflight act=0 typed=0 children=0, and the P5 U2 GPU gate was still waiting.
+    - Recreated api/ingestor/admin: binary sha checked inside each, 0 restarts.
+    - Smoke: TCM, Psychology, music and TCM-rerank HTTP 200 with 30 chunks each; log scan 0/0/0.
+    - Live check on throwaway datasets (`u6_live_e2e.{sh,out}`): 4/4 PASS. The active source override is carried;
+      the inherit one is not, and the target's value stands; no rows are left.
+    - First run: 1 FAIL from the script's own expectation (the SQL helper prints `NULL` for an absent key), fixed
+      and re-run.
+    - Gap: the enrichment comparison in the live check is NULL against NULL, because neither config sets the key.
+      The pin `10_non-OCR_keys_come_from_the_target` covers it.
 - Fork-predicate design (seam audit, `audits/seam_audit_20261114/fork_predicate_design.md` v1.2, sol r1 + r2 folded):
   one fork-mode signal (effective `DocEngineType`), a startup check (fork mode off with profile rows refuses), and one
   fork-owned predicate with zero reads when fork mode is off, over 40 enumerated sites. There is no cross-request

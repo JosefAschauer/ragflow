@@ -1,0 +1,14 @@
+A=b795f068ad8a4c0dac87da7a6caaae81 B=b69cece5b38644d18c41dbb64d92175e profiles=2
+DA=6dddbcc2e4f242268704365660bd71a9 DI=21889a0832134b86906792b05b8c02dd
+source DA: {"mode": "explicit", "languages": ["en"], "scan_policy": "auto"}
+source DI: {"mode": "inherit"}
+target dataset ocr_override: NONE
+link 6dddbcc2e4f242268704365660bd71a9: 0
+link 21889a0832134b86906792b05b8c02dd: 0
+copies CA=7d0259303c344e7896271ae99c7a9f66 CI=fe252b4bdba74924a0f620eaff178280
+PASS active override carried ({"mode": "explicit", "languages": ["en"], "scan_policy": "auto"})
+PASS inherit override not carried (target's value) (NULL)
+PASS non-OCR key from the target (enrichment) (NULL)
+delete: 0
+PASS no rows left (0)
+FAILS=0
