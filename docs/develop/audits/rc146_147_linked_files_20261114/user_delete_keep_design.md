@@ -256,3 +256,22 @@ K1-K12 and K20. L3 extends the lab-only repair mode.
   this tree.
 - **MySQL snapshot behaviour** is not pinned on SQLite: the test tier's limit, pre-existing.
 - The two items that were regression or new behaviour (R2-4 bucket leak, R2-5 contract exception) are closed in v3.
+
+## v3.1 (implementation, after code review)
+
+Code reviews r1 and r2 found that several File rows can name one object `(parent_id, location)`:
+
+- `CreateCommit` stores content at `.objects/<sha256>` in the folder bucket (`file_commit.go:205-237`).
+- `MoveFiles` lets a File of one creator sit in another creator's folder (`file_folder.go:559`, `:574`, `:787-819`).
+
+The shared-address rule:
+
+- **L1:** a File's object is not removed while any File row outside the delete names the same address, whatever its
+  creator or tenant. Outside the delete means not in `data.files`, or kept, so one check covers both cases below. Such a
+  File counts toward the folder-bucket skip, and a query error fails the delete.
+  - another of the user's Files at the same address is kept (pin K24);
+  - another creator's File is at the same address (pins K25, K26).
+- **L3:** `owner-gone` apply keeps the object while any other File row names its address. It still deletes the row and
+  notes "object shared with file <id>; kept" (pin K23).
+
+Mutation records: `user_delete_keep_mutations.md`.
