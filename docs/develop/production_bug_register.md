@@ -3033,7 +3033,8 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     - The production fork now keeps any still-mapped File, LOCAL included. The lab does not yet.
     - Design §8's reason for excluding it: removing those documents would put another tenant's RUNNING parse in the
       way of the delete (`lockDeletedTasks`). Keeping the File avoids that question, and is the fork's choice.
-    - Lab: fixed and merged `cf7697442` (2026-11-15), not deployed. The design is `user_delete_keep_design.md`
+    - Lab: fixed and merged `cf7697442` (2026-11-15), deployed 2026-11-15 20:26Z (binary `7d404394`; live check on
+      throwaway users 13/13 PASS, and `owner-gone` applied live). The design is `user_delete_keep_design.md`
       (v3.1). Code review sol r1 and r2 are folded in. Pins K1-K26 are each mutation-checked. The one rule covers owned
       and joined Files, and keeps an object while any File outside the delete names it. The repair state `owner-gone`
       releases the Files left behind once nothing maps them.
