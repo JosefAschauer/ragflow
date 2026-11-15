@@ -117,6 +117,35 @@ The round-1 K6 mutant (L2 keeps LOCAL Files only) was re-run as well and still f
   app-stopped precondition makes this narrow, and the next run reports the File again with "object already missing".
 - **Re-read age check:** it has no pin of its own. The plan and the apply use the same clock, so only a File whose
   `create_time` changed between them would reach it.
-- **Shared addresses outside the user's own Files:** L1 compares only the user's own Files (`data.files`). A File row
-  of another user at the same `(parent_id, location)` would lose its object, as it does before this change. Whether any
-  writer can produce that row was not analysed, and no pin covers it.
+- **Shared addresses outside the user's own Files (review r2 R2-A, pre-existing): fixed by K25/K26.** This is
+  reachable in the community build:
+  - `MoveFiles` checks only Update on the source and Create on the destination, with no tenant equality check
+    (`file_folder.go:559`, `:574`).
+  - The move keeps `created_by` and `tenant_id` (`:787-819`). So another member's File can sit in the user's folder,
+    and the user's File can sit in another's.
+  - `CreateCommit` then gives Files of one folder with equal content one key, `.objects/<sha256>`.
+  - The L1 object loop now also skips an object that any File outside the delete names. That is every File row not in
+    `data.files` minus the kept ones, regardless of creator. A query error fails the delete.
+
+## Round 3 (code review r2, R2-A)
+
+The L1 object loop now has a single shared-address check. Before removing an object it lists every File row at the
+same `(parent_id, location)`, regardless of creator. If any of them is outside the delete (not in `data.files`, or
+kept), the object stays. This check subsumes the round-2 kept-address check, which was removed, so K24 is now pinned
+by the same check as K25 and K26. The kept-by-id skip stays first.
+
+New shapes:
+
+| Shape | Path | Pin |
+|---|---|---|
+| another creator's mapped File, moved into the user's folder, shares the address of the user's unkept File | L1 object loop | K25 |
+| the user's File, moved into another creator's folder, shares the address of that creator's live File | L1 object loop | K26 |
+
+| Mutant | Pin | Change | Failing test and assertion |
+|---|---|---|---|
+| K25 | K25 | the outside-the-delete check dropped | `TestDeleteUserKeepsAnObjectAFileOutsideTheDeleteNames`: removed objects = [P/g.pdf P/s.pdf] |
+| K26 | K26 | the same | `TestDeleteUserKeepsAnObjectOfAnotherUsersFolder`: removed objects = [P/g.pdf Q/q.pdf] |
+| K24 | K24 | the same (it now carries the kept-address case) | `TestDeleteUserKeepsAnObjectAKeptFileShares`: removed objects = [P/g.pdf P/f.pdf] |
+| K1c | K1 | the kept-by-id skip and the outside check both dropped | `TestDeleteUserKeepsAFileASurvivingDocumentMaps`: removed objects = [P/f.pdf P/g.pdf] |
+
+K1a, K1b and K7 were re-run on the round-3 code and still fail their pins.

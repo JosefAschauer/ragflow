@@ -364,3 +364,47 @@ func TestDeleteUserKeepsAnObjectAKeptFileShares(t *testing.T) {
 		t.Fatalf("S rows = %d, F rows = %d; want S gone, F kept", k.fileRow("S"), k.fileRow("F"))
 	}
 }
+
+// foreignFile inserts user-2's LOCAL File (tenant t2) in folder parent at key.
+func (k *keepFixture) foreignFile(id, parent, key string) {
+	k.t.Helper()
+	k.exec("INSERT INTO file (id, parent_id, tenant_id, created_by, name, location, type, source_type) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+		id, parent, "t2", "user-2", key, key, "pdf", "")
+}
+
+// K25: user-2's File G, moved into user-1's folder P, names the same object
+// as user-1's unkept File S and is mapped by user-2's document: the object
+// stays, S's row goes, G's row and mapping stay.
+func TestDeleteUserKeepsAnObjectAFileOutsideTheDeleteNames(t *testing.T) {
+	k := newKeepFixture(t)
+	k.file("S", "P", "s.pdf", "")
+	k.foreignFile("G2", "P", "s.pdf")
+	k.document("D7", "K2", "user-2", "s.pdf")
+	k.link("G2", "D7")
+	k.mustDelete()
+	if k.removed("P/s.pdf") {
+		t.Fatalf("removed objects = %v, want P/s.pdf kept", k.store.files)
+	}
+	if k.fileRow("S") != 0 {
+		t.Fatal("S's row was kept")
+	}
+	if k.fileRow("G2") != 1 || k.mapping("G2", "D7") != 1 {
+		t.Fatalf("G2 rows = %d, mapping G2 -> D7 = %d; want both kept", k.fileRow("G2"), k.mapping("G2", "D7"))
+	}
+}
+
+// K26: user-1's File S, moved into user-2's folder Q, names the same object
+// as user-2's live File H: the object stays.
+func TestDeleteUserKeepsAnObjectOfAnotherUsersFolder(t *testing.T) {
+	k := newKeepFixture(t)
+	k.exec("INSERT INTO file (id, parent_id, tenant_id, created_by, name, type) VALUES (?, ?, ?, ?, ?, ?)", "Q", "root-2", "t2", "user-2", "Q", "folder")
+	k.file("S", "Q", "q.pdf", "")
+	k.foreignFile("H", "Q", "q.pdf")
+	k.mustDelete()
+	if k.removed("Q/q.pdf") {
+		t.Fatalf("removed objects = %v, want Q/q.pdf kept", k.store.files)
+	}
+	if k.fileRow("S") != 0 || k.fileRow("H") != 1 {
+		t.Fatalf("S rows = %d, H rows = %d; want S gone, H kept", k.fileRow("S"), k.fileRow("H"))
+	}
+}

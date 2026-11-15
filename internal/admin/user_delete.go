@@ -464,28 +464,35 @@ func (data *userDeletionData) deleteExternalData(ctx context.Context, docEngine 
 		return err
 	}
 	data.keptFiles = kept
-	// Files of one folder can name one object (a commit stores content at a
-	// content-addressed key), so a kept File's address keeps the object for
-	// every File at it.
-	hasObject := func(file entity.File) bool {
-		return file.SourceType != string(entity.FileSourceKnowledgebase) && file.Location != nil && *file.Location != "" && file.Type != "folder"
-	}
-	keptAddresses := map[[2]string]struct{}{}
+	// The Files the delete removes: the user's, less the kept ones.
+	removingFiles := make(map[string]struct{}, len(data.files))
 	for _, file := range data.files {
-		if _, keep := data.keptFiles[file.ID]; keep && hasObject(file) {
-			keptAddresses[[2]string{file.ParentID, *file.Location}] = struct{}{}
+		if _, keep := data.keptFiles[file.ID]; !keep {
+			removingFiles[file.ID] = struct{}{}
 		}
 	}
 	keptInFolder := map[string]int{}
 	for _, file := range data.files {
-		if hasObject(file) {
+		if file.SourceType != string(entity.FileSourceKnowledgebase) && file.Location != nil && *file.Location != "" && file.Type != "folder" {
 			if _, keep := data.keptFiles[file.ID]; keep {
 				keptInFolder[file.ParentID]++
 				continue
 			}
-			if _, shared := keptAddresses[[2]string{file.ParentID, *file.Location}]; shared {
+			// Files can name one object: a commit stores content at a
+			// content-addressed key of the folder, and a moved File keeps its
+			// creator and tenant. The object stays while any File outside the
+			// delete (a kept File, or another creator's) names it.
+			var sharing []string
+			if err := dao.DB.WithContext(ctx).Model(&entity.File{}).Where("parent_id = ? AND location = ?", file.ParentID, *file.Location).
+				Order("id").Pluck("id", &sharing).Error; err != nil {
+				return fmt.Errorf("check files sharing the object of file %s: %w", file.ID, err)
+			}
+			if outside := slices.IndexFunc(sharing, func(id string) bool {
+				_, removing := removingFiles[id]
+				return !removing
+			}); outside >= 0 {
 				keptInFolder[file.ParentID]++
-				common.Info("File object kept: a kept file names the same object", zap.String("file", namedID(file.Name, file.ID)), zap.String("file_id", file.ID), zap.String("bucket", file.ParentID))
+				common.Info(fmt.Sprintf("File object kept: file %s outside the delete names the same object", sharing[outside]), zap.String("file", namedID(file.Name, file.ID)), zap.String("file_id", file.ID), zap.String("bucket", file.ParentID))
 				continue
 			}
 			exists, err := store.ObjectExists(ctx, file.ParentID, *file.Location)
