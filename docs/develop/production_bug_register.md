@@ -2977,6 +2977,36 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     user delete remove an object only when no remaining document of that dataset names its key (a failed lookup keeps
     the object). Pins P17-P25, mutation-checked. With the RC-146 copy, new links no longer share rows; the predicates
     protect rows linked before the fix until the U4 repair runs. Excluded: OSS shared-bucket mode (design §8).
+  - Fork, fourth site (ragflow_p1 session, read in source, 2026-11-15, port enumeration): user delete, step 2.1.1
+    (`api/db/joint_services/user_account_service.py:252-260`), for documents the user created in teams they joined.
+    - It loads those documents' File rows, removes each object (`STORAGE_IMPL.rm(f.parent_id, f.location)`), then
+      calls `FileService.delete_by_ids` and `File2DocumentService.delete_by_document_ids_or_file_ids`, which also
+      deletes by file id.
+    - Nothing checks for other File2Document links, so a File shared with another dataset's document loses its row,
+      its mappings and its object.
+    - Also: `delete_docs` (`file_service.py:782-785`, site 2) serves both the API document delete and the connector
+      rebuild/prune path.
+  - Production fix: port of the lab design (`audits/rc146_147_linked_files_20261114/design.md` v1.2, U0, US, U1-U4),
+    in progress in the ragflow_p1 session. The operator approved the port on 2026-11-15. The fork enumeration is under
+    sol review; no code change and no restart until the TCM Test parse drains and the operator authorises it.
+  - Open design question, shared with the lab (design §9, 2026-11-15): a linked copy does not carry the source
+    document's per-document overrides. In TCM Test, the linked Stux got the dataset's auto OCR in place of the
+    operator's explicit `en` override and failed with `OCR_REVIEW_REQUIRED`. The ragflow_p1 session re-set the override
+    by PATCH and re-parsed; no code change. The per-key split (file fact or dataset policy) is the operator's decision.
+- **RC-148 (dataset delete removes every same-named dataset folder in every tenant; found by the ragflow_p1 session in
+  the RC-146/147 port enumeration, 2026-11-15, read in source; fork code, upstream Python not checked; pre-existing;
+  not known to have triggered; not fixed):** the dataset delete's folder cleanup
+  (`api/apps/services/dataset_api_service.py:563`) runs
+  `FileService.filter_delete([File.source_type == KNOWLEDGEBASE, File.type == "folder", File.name == kb.name])`.
+  - The filter has no tenant and no parent condition, so deleting one dataset deletes the `knowledgebase` folder File
+    rows of every dataset with the same name in every tenant.
+  - Effect, by reading (not traced further): another tenant's dataset folder row disappears, while its document File
+    rows stay under a missing parent.
+  - Lab: narrower. `deleteDataset` (`internal/service/dataset/crud.go:622-627`) also filters on `tenant_id`, but has no
+    parent filter, so within one tenant it still deletes any `knowledgebase` folder of that name. Dataset names are
+    unique per tenant (`dedupeDatasetName`), so no second match is known to be possible.
+  - Production status: open; the fix direction is to add tenant and parent filters. It is not designed yet, and
+    whether it joins the RC-146/147 port is for the ragflow_p1 session and the operator.
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
