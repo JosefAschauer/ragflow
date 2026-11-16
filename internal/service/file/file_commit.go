@@ -1356,11 +1356,17 @@ func (s *FileCommitService) GetUncommittedChanges(ctx context.Context, folderID 
 		}
 
 		if liveFile, ok := liveMap[fid]; ok {
-			liveHash := computeLiveFileHash(ctx, folderID, fid, liveFile)
-			committedHash := ""
-			if h, ok := committedEntry["hash"].(string); ok {
-				committedHash = h
+			committedHash, _ := committedEntry["hash"].(string)
+			if committedHash == "" {
+				// A rename-only entry: no content of the File was committed yet.
+				changes = append(changes, entity.DiffEntry{
+					FileID:    fid,
+					FileName:  liveFile.Name,
+					Operation: "add",
+				})
+				continue
 			}
+			liveHash := computeLiveFileHash(ctx, liveFile)
 			if liveHash != "" && liveHash != committedHash {
 				changes = append(changes, entity.DiffEntry{
 					FileID:    fid,
@@ -1517,11 +1523,22 @@ func (s *FileCommitService) buildHierarchicalTree(ctx context.Context, flat map[
 	return buildNode(rootFolderID)
 }
 
-// GetCommitFileContent gets file content as it existed in a given commit
+// ErrCommitContentAddressUnknown answers a history read of an item that names
+// a hash without its bucket: the object's address was not recorded, and no
+// bucket is guessed.
+var ErrCommitContentAddressUnknown = errors.New("content address not recorded for this version")
+
+// GetCommitFileContent gets file content as it existed in a given commit of
+// folderID. The object is read at the bucket the item recorded for its hash,
+// which stays valid after the File moved or was deleted: the item names the
+// object, so it is kept.
 func (s *FileCommitService) GetCommitFileContent(ctx context.Context, folderID, commitID, fileID string) ([]byte, error) {
-	_, err := s.commitDAO.GetByID(ctx, dao.DB, commitID)
+	commit, err := s.commitDAO.GetByID(ctx, dao.DB, commitID)
 	if err != nil {
 		return nil, fmt.Errorf("commit not found: %w", err)
+	}
+	if commit.FolderID != folderID {
+		return nil, fmt.Errorf("commit not found in folder %s", folderID)
 	}
 
 	item, err := s.commitItemDAO.GetByCommitIDAndFileID(ctx, dao.DB, commitID, fileID)
@@ -1533,21 +1550,20 @@ func (s *FileCommitService) GetCommitFileContent(ctx context.Context, folderID, 
 		return nil, fmt.Errorf("file has no content in this commit")
 	}
 
-	hash := ""
+	hash, bucket := item.OldHash, item.OldBucket
 	if item.NewHash != nil {
-		hash = *item.NewHash
-	} else if item.OldHash != nil {
-		hash = *item.OldHash
+		hash, bucket = item.NewHash, item.NewBucket
 	}
-
-	objKey := ".objects/" + hash
+	if bucket == nil || *bucket == "" {
+		return nil, fmt.Errorf("%w: file %s in commit %s", ErrCommitContentAddressUnknown, fileID, commitID)
+	}
 
 	storageImpl := storage.GetStorageFactory().GetStorage()
 	if storageImpl == nil {
 		return nil, fmt.Errorf("storage not initialized")
 	}
 
-	blob, err := storageImpl.Get(ctx, folderID, objKey)
+	blob, err := storageImpl.Get(ctx, *bucket, dao.FileObjectKeyPrefix+*hash)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read file content from storage: %w", err)
 	}
@@ -1589,8 +1605,9 @@ func (s *FileCommitService) GetFileVersionHistory(ctx context.Context, fileID st
 	return versions, nil
 }
 
-// computeLiveFileHash computes the SHA256 hash of current file content from storage
-func computeLiveFileHash(ctx context.Context, folderID, fileID string, file *entity.File) string {
+// computeLiveFileHash computes the SHA256 hash of a File's current content,
+// read where every live reader reads it: (parent_id, location).
+func computeLiveFileHash(ctx context.Context, file *entity.File) string {
 	if file.Location == nil || *file.Location == "" {
 		return ""
 	}
@@ -1600,7 +1617,7 @@ func computeLiveFileHash(ctx context.Context, folderID, fileID string, file *ent
 		return ""
 	}
 
-	data, err := storageImpl.Get(ctx, folderID, *file.Location)
+	data, err := storageImpl.Get(ctx, file.ParentID, *file.Location)
 	if err != nil {
 		return ""
 	}

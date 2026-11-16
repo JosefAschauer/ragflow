@@ -1,0 +1,50 @@
+[
+ {
+  "id": "U3-H1-route-folder-bucket",
+  "file": "internal/service/file/file_commit.go",
+  "old": "\tblob, err := storageImpl.Get(ctx, *bucket, dao.FileObjectKeyPrefix+*hash)",
+  "new": "\tblob, err := storageImpl.Get(ctx, folderID+(*bucket)[:0], dao.FileObjectKeyPrefix+*hash)",
+  "run": "TestCommitReader",
+  "pkg": "./internal/service/file/"
+ },
+ {
+  "id": "U3-H2-fallback-to-commit-folder",
+  "file": "internal/service/file/file_commit.go",
+  "old": "\tif bucket == nil || *bucket == \"\" {\n\t\treturn nil, fmt.Errorf(\"%w: file %s in commit %s\", ErrCommitContentAddressUnknown, fileID, commitID)\n\t}",
+  "new": "\tif bucket == nil || *bucket == \"\" {\n\t\tbucket = &commit.FolderID\n\t}",
+  "run": "TestCommitReader",
+  "pkg": "./internal/service/file/"
+ },
+ {
+  "id": "U3-H3-new-bucket-for-old-hash",
+  "file": "internal/service/file/file_commit.go",
+  "old": "\thash, bucket := item.OldHash, item.OldBucket",
+  "new": "\thash, bucket := item.OldHash, item.NewBucket",
+  "run": "TestCommitReader",
+  "pkg": "./internal/service/file/"
+ },
+ {
+  "id": "U3-H4-current-parent-as-bucket",
+  "file": "internal/service/file/file_commit.go",
+  "old": "\tblob, err := storageImpl.Get(ctx, *bucket, dao.FileObjectKeyPrefix+*hash)",
+  "new": "\tif live, lerr := s.fileDAO.GetByID(ctx, dao.DB, fileID); lerr == nil {\n\t\tbucket = &live.ParentID\n\t}\n\tblob, err := storageImpl.Get(ctx, *bucket, dao.FileObjectKeyPrefix+*hash)",
+  "run": "TestCommitReader",
+  "pkg": "./internal/service/file/"
+ },
+ {
+  "id": "U3-V1-live-hash-from-commit-folder",
+  "file": "internal/service/file/file_commit.go",
+  "old": "\t\t\tliveHash := computeLiveFileHash(ctx, liveFile)",
+  "new": "\t\t\tatFolder := *liveFile\n\t\t\tatFolder.ParentID = folderID\n\t\t\tliveHash := computeLiveFileHash(ctx, &atFolder)",
+  "run": "TestCommitReader",
+  "pkg": "./internal/service/file/"
+ },
+ {
+  "id": "U3-V3-rename-only-as-modify",
+  "file": "internal/service/file/file_commit.go",
+  "old": "\t\t\tif committedHash == \"\" {\n\t\t\t\t// A rename-only entry",
+  "new": "\t\t\tif committedHash == \"\" && false {\n\t\t\t\t// A rename-only entry",
+  "run": "TestCommitReader",
+  "pkg": "./internal/service/file/"
+ }
+]

@@ -1021,15 +1021,17 @@ func seedCommitAuthzRoot(t *testing.T) (*gorm.DB, *FileCommitHandler, *commitAut
 	seedCommitAuthzFile(t, db, "folder-mr", "root-r", owner, member, "member folder", "folder", "")
 	seedCommitAuthzFile(t, db, "fm-r", "folder-mr", owner, member, "fm.txt", "txt", "")
 
-	tree1 := `{"fm-r":{"hash":"h1","location":".objects/h1","name":"fm.txt","size":2,"status":"1","parent_id":"folder-mr"}}`
-	tree2 := `{"fm-r":{"hash":"h2","location":".objects/h2","name":"fm.txt","size":2,"status":"1","parent_id":"folder-mr"}}`
+	// Objects live in the File's parent folder, the bucket each item records
+	// (RC-153 unit 3).
+	tree1 := `{"fm-r":{"hash":"h1","location":".objects/h1","bucket":"folder-mr","name":"fm.txt","size":2,"status":"1","parent_id":"folder-mr"}}`
+	tree2 := `{"fm-r":{"hash":"h2","location":".objects/h2","bucket":"folder-mr","name":"fm.txt","size":2,"status":"1","parent_id":"folder-mr"}}`
 	parent := "c1"
-	h1, h2 := "h1", "h2"
+	h1, h2, bucket := "h1", "h2", "folder-mr"
 	rows := []interface{}{
 		&entity.FileCommit{ID: "c1", FolderID: "root-r", Message: "first", AuthorID: owner, FileCount: 1, TreeState: &tree1},
 		&entity.FileCommit{ID: "c2", FolderID: "root-r", ParentID: &parent, Message: "second", AuthorID: owner, FileCount: 1, TreeState: &tree2},
-		&entity.FileCommitItem{ID: "i1", CommitID: "c1", FileID: "fm-r", Operation: "add", NewHash: &h1},
-		&entity.FileCommitItem{ID: "i2", CommitID: "c2", FileID: "fm-r", Operation: "modify", OldHash: &h1, NewHash: &h2},
+		&entity.FileCommitItem{ID: "i1", CommitID: "c1", FileID: "fm-r", Operation: "add", NewHash: &h1, NewBucket: &bucket},
+		&entity.FileCommitItem{ID: "i2", CommitID: "c2", FileID: "fm-r", Operation: "modify", OldHash: &h1, OldBucket: &bucket, NewHash: &h2, NewBucket: &bucket},
 	}
 	for _, row := range rows {
 		if err := db.Create(row).Error; err != nil {
@@ -1040,7 +1042,7 @@ func seedCommitAuthzRoot(t *testing.T) (*gorm.DB, *FileCommitHandler, *commitAut
 	factory := storage.GetStorageFactory()
 	previous := factory.GetStorage()
 	store := &commitAuthzCountingStorage{Storage: storage.NewMemoryStorage()}
-	if err := store.Storage.Put(t.Context(), "root-r", ".objects/h2", []byte("v2")); err != nil {
+	if err := store.Storage.Put(t.Context(), "folder-mr", ".objects/h2", []byte("v2")); err != nil {
 		t.Fatalf("seed object: %v", err)
 	}
 	factory.SetStorage(store)

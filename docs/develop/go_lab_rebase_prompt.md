@@ -3186,3 +3186,17 @@ Design `audits/rc153_items13_20261116/design.md` v2 §2 Q1, §4; rules A1-A3, O6
 - Pins: `internal/service/file` `TestCommitBucket_*` (C1-C6, C8-C14c; C7 is
   `TestCreateCommit_DeleteRecordsTombstoneWhenLiveFileIsGone`), `TestCommitAuthz_P15_DeleteAndRenameOfOneIDRefused`,
   `TestCommitAuthz_P18b_FileRenamedTwiceRefused`; `internal/handler` `TestCommitAuthz_H2_SentinelResponses`.
+
+## L46 — History reads the item's bucket; the changes view hashes a File at `(parent_id, location)` (RC-153 unit 3 U3, 2026-11-16)
+
+Design `audits/rc153_items13_20261116/design.md` v2 §2 Q1, rule A3; decision O4.
+
+- `GetCommitFileContent` reads `(item.new_bucket, ".objects/"+new_hash)`, or the old pair for an item without a new
+  hash. An item whose hash has no bucket answers `ErrCommitContentAddressUnknown` and reads nothing: no fallback to
+  `commit.folder_id` or to the File's current parent. The service also refuses a commit of another folder.
+- `GetUncommittedChanges` hashes a live File at `(file.parent_id, file.location)` (`computeLiveFileHash` has no folder
+  argument). A tree entry without `hash` (rename-only) is reported as `add` until content is committed.
+- Rule for upstream changes: upstream PR #20966 reads snapshots with `commit.FolderID` as the bucket; on merge keep
+  the item's (or tree entry's) `bucket` and take only upstream's snapshot semantics.
+- Pins: `internal/service/file` `TestCommitReader_*` (H1-H4, V1-V5); `internal/handler`
+  `TestCommitAuthz_H3_MemberStillReadsRootHistory` (seeds the bucketed layout).

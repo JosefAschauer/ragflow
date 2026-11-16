@@ -57,3 +57,16 @@ Run: `-run 'TestCommitBucket|TestCommitAuthz|TestCreateCommit' ./internal/servic
 | U2-C14c-old-side-never | --- FAIL: TestCommitBucket_C5_SecondCommitOldSideIsTheFilesBucket (0.01s); --- FAIL: TestCommitBucket_C6_OldSideKeepsTheBucketOfTheOldVersion (0.01s); --- FAIL: TestCommitBucket_C14_OldSideOnlyWhenARowStillNamesIt (0.04s); --- FAIL: TestCommitBucket_C14_OldSideOnlyWhenARowStillNamesIt/C14c_modify (0.01s); --- FAIL: TestCommitBucket_C14_OldSideOnlyWhenARowStillNamesIt/C14c_delete (0.01s); --- FAIL: TestCreateCommit_DeleteRecordsTombstoneWhenLiveFileIsGone (0.01s) | KILLED |
 | U2-C2-put-to-commit-folder | --- FAIL: TestCommitBucket_C1toC4_ObjectGoesToTheParentFolder (0.04s); --- FAIL: TestCommitBucket_C1toC4_ObjectGoesToTheParentFolder/C2_X_in_B_through_F (0.01s); --- FAIL: TestCommitBucket_C1toC4_ObjectGoesToTheParentFolder/C3_X_in_C_through_F (0.01s); --- FAIL: TestCommitBucket_C1toC4_ObjectGoesToTheParentFolder/C4_X_in_a_subfolder_of_R_through_R (0.01s); --- FAIL: TestCommitBucket_C2b_LinkedDocumentReadsTheCommittedObject (0.01s); --- FAIL: TestCommitBucket_C5_SecondCommitOldSideIsTheFilesBucket (0.01s) | KILLED |
 | U2-C11c-storage-demanded-always | --- FAIL: TestCommitBucket_C11_StorageRequiredForContentOnly (0.02s); --- FAIL: TestCommitBucket_C11_StorageRequiredForContentOnly/C11c_rename_only (0.01s); --- FAIL: TestCreateCommit_DeleteRecordsTombstoneWhenLiveFileIsGone (0.01s); --- FAIL: TestCreateCommit_RejectsDeleteOfLiveFile (0.01s); --- FAIL: TestCreateCommit_AllowsDeleteOfFileOutsideFolder (0.01s); --- FAIL: TestCreateCommit_RejectsDeleteOfUnknownFile (0.01s) | KILLED |
+
+## U3 readers (`internal/service/file/file_commit.go`)
+
+Run: `-run TestCommitReader ./internal/service/file/`.
+
+| Mutant | Pin(s) that failed | Verdict |
+|---|---|---|
+| U3-H1-route-folder-bucket | --- FAIL: TestCommitReader_H1_HistoryReadsTheItemBucket (0.01s); --- FAIL: TestCommitReader_H4_EachVersionFromItsOwnBucket (0.01s) | KILLED |
+| U3-H2-fallback-to-commit-folder | --- FAIL: TestCommitReader_H2_ItemWithoutBucketReadsNothing (0.01s) | KILLED |
+| U3-H3-new-bucket-for-old-hash | --- FAIL: TestCommitReader_H3_DeleteItemReadsTheOldSide (0.01s) | KILLED |
+| U3-H4-current-parent-as-bucket | --- FAIL: TestCommitReader_H4_EachVersionFromItsOwnBucket (0.01s) | KILLED |
+| U3-V1-live-hash-from-commit-folder | --- FAIL: TestCommitReader_V1_ChangesViewReadsTheFilesBucket (0.01s); --- FAIL: TestCommitReader_V2_MovedFileWithSameBytesIsUnchanged (0.01s) | KILLED |
+| U3-V3-rename-only-as-modify | --- FAIL: TestCommitReader_V3toV5_RenameOnlyEntryIsAdd (0.01s) | KILLED |
