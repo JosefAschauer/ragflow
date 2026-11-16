@@ -2,22 +2,57 @@ package file
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
 	"ragflow/internal/entity"
+	"ragflow/internal/permission"
+	"ragflow/internal/permission/testsupport"
 
 	"gorm.io/gorm"
 )
 
-// newCommitAuthTestDB reuses the page-commit harness and adds the file table.
+// newCommitAuthTestDB reuses the page-commit harness and adds the file table
+// plus the tables the permission checker reads for File and folder rows:
+// user_tenant (membership and tenant owners), file2document and document
+// (dataset links) and knowledgebase (the linked datasets).
 func newCommitAuthTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
 	db := newPageCommitTestDB(t)
-	if err := db.AutoMigrate(&entity.File{}); err != nil {
-		t.Fatalf("auto migrate file: %v", err)
+	if err := db.AutoMigrate(
+		&entity.File{},
+		&entity.File2Document{},
+		&entity.Document{},
+		&entity.Knowledgebase{},
+		&entity.UserTenant{},
+	); err != nil {
+		t.Fatalf("auto migrate commit authorization tables: %v", err)
 	}
 	return db
+}
+
+// seedTenantMembership adds an active membership row for userID in tenantID.
+func seedTenantMembership(t *testing.T, db *gorm.DB, userID, tenantID string, role permission.TenantRole) {
+	t.Helper()
+	valid := string(entity.StatusValid)
+	row := &entity.UserTenant{
+		ID:       "ut-" + userID + "-" + tenantID,
+		UserID:   userID,
+		TenantID: tenantID,
+		Role:     string(role),
+		Status:   &valid,
+	}
+	if err := db.Create(row).Error; err != nil {
+		t.Fatalf("seed membership %s in %s: %v", userID, tenantID, err)
+	}
+}
+
+// commitAuthOwnerContext is the request identity of the tenant-a owner, who
+// created every tenant-a row of the fixture below.
+func commitAuthOwnerContext(t *testing.T) context.Context {
+	t.Helper()
+	return permission.WithIdentity(t.Context(), "tenant-a", "tenant-a")
 }
 
 type commitAuthFixture struct {
@@ -28,6 +63,11 @@ type commitAuthFixture struct {
 func newCommitAuthFixture(t *testing.T) *commitAuthFixture {
 	t.Helper()
 	f := &commitAuthFixture{db: newCommitAuthTestDB(t)}
+	seedTenantMembership(t, f.db, "tenant-a", "tenant-a", permission.RoleOwner)
+	seedTenantMembership(t, f.db, "tenant-b", "tenant-b", permission.RoleOwner)
+	if err := testsupport.PrepareEnterprisePermissionFixture(f.db, "tenant-a", "tenant-a"); err != nil {
+		t.Fatalf("prepare permission fixture: %v", err)
+	}
 	mk := func(id, parentID, tenantID, name, fileType, location string, size int64) *entity.File {
 		row := &entity.File{
 			ID:        id,
@@ -88,7 +128,7 @@ func (f *commitAuthFixture) assertUntouched(t *testing.T, id, wantName, wantLoca
 func TestCreateCommitRejectsFilesOutsideFolder(t *testing.T) {
 	f := newCommitAuthFixture(t)
 	svc := NewFileCommitService()
-	ctx := context.Background()
+	ctx := commitAuthOwnerContext(t)
 
 	cases := []struct {
 		name         string
@@ -129,8 +169,8 @@ func TestCreateCommitRejectsFilesOutsideFolder(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if _, err := svc.CreateCommit(ctx, "folder-a", "user-a", "attempt", []entity.FileChange{tc.change}); err == nil {
-				t.Fatalf("expected CreateCommit to reject %s", tc.change.FileID)
+			if _, err := svc.CreateCommit(ctx, "folder-a", "tenant-a", "attempt", []entity.FileChange{tc.change}); !errors.Is(err, permission.ErrPermissionDenied) {
+				t.Fatalf("CreateCommit(%s) error = %v, want permission.ErrPermissionDenied", tc.change.FileID, err)
 			}
 			f.assertUntouched(t, tc.victim, tc.wantName, tc.wantLocation)
 		})
@@ -140,9 +180,9 @@ func TestCreateCommitRejectsFilesOutsideFolder(t *testing.T) {
 func TestCreateCommitAcceptsFilesInsideFolderTree(t *testing.T) {
 	f := newCommitAuthFixture(t)
 	svc := NewFileCommitService()
-	ctx := context.Background()
+	ctx := commitAuthOwnerContext(t)
 
-	commit, err := svc.CreateCommit(ctx, "folder-a", "user-a", "edit", []entity.FileChange{
+	commit, err := svc.CreateCommit(ctx, "folder-a", "tenant-a", "edit", []entity.FileChange{
 		{FileID: "file-a", Operation: "modify", FileName: "a.txt", Content: "hello"},
 		{FileID: "file-sub", Operation: "modify", FileName: "nested.txt", Content: "nested hello"},
 	})
@@ -172,11 +212,11 @@ func TestCreateCommitRejectsInvalidRenameTarget(t *testing.T) {
 
 	for _, name := range []string{"", "   ", strings.Repeat("a", 256)} {
 		t.Run(name, func(t *testing.T) {
-			_, err := svc.CreateCommit(context.Background(), "folder-a", "user-a", "rename", []entity.FileChange{
+			_, err := svc.CreateCommit(commitAuthOwnerContext(t), "folder-a", "tenant-a", "rename", []entity.FileChange{
 				{FileID: "file-a", Operation: "rename", OldName: "a.txt", NewName: name},
 			})
-			if err == nil {
-				t.Fatal("expected CreateCommit to reject an invalid rename target")
+			if !errors.Is(err, ErrInvalidRenameTarget) {
+				t.Fatalf("CreateCommit error = %v, want ErrInvalidRenameTarget", err)
 			}
 		})
 	}
@@ -194,10 +234,10 @@ func TestCreateCommitRejectsMissingFolder(t *testing.T) {
 	f := newCommitAuthFixture(t)
 	svc := NewFileCommitService()
 
-	if _, err := svc.CreateCommit(context.Background(), "no-such-folder", "user-a", "edit", []entity.FileChange{
+	if _, err := svc.CreateCommit(commitAuthOwnerContext(t), "no-such-folder", "tenant-a", "edit", []entity.FileChange{
 		{FileID: "file-a", Operation: "modify", FileName: "a.txt", Content: "hello"},
-	}); err == nil {
-		t.Fatal("expected CreateCommit to reject an unknown folder")
+	}); !errors.Is(err, gorm.ErrRecordNotFound) {
+		t.Fatalf("CreateCommit error = %v, want the unknown folder to be reported as not found", err)
 	}
 	var commits int64
 	if err := f.db.Model(&entity.FileCommit{}).Count(&commits).Error; err != nil {

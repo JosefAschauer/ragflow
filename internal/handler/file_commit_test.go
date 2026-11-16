@@ -31,6 +31,7 @@ import (
 	"ragflow/internal/permission"
 	"ragflow/internal/permission/testsupport"
 	"ragflow/internal/service/file"
+	"ragflow/internal/storage"
 
 	"github.com/gin-gonic/gin"
 	"github.com/glebarez/sqlite"
@@ -810,5 +811,295 @@ func TestFileCommit_OwnFolderStillWorks(t *testing.T) {
 	r.ServeHTTP(w, req)
 	if code := decodeCode(t, w); code != float64(common.CodeSuccess) {
 		t.Errorf("expected code %d for owner version history, got %v: %s", common.CodeSuccess, code, w.Body.String())
+	}
+}
+
+// ── Commit write guard, RC-153 unit 1 (design §5, H1-H4) ─────────────────
+
+// newCommitAuthzDB opens a single-connection SQLite database with the commit
+// tables and the tables the permission checker reads, and installs it as
+// dao.DB for the test.
+func newCommitAuthzDB(t *testing.T) *gorm.DB {
+	t.Helper()
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{TranslateError: true})
+	if err != nil {
+		t.Fatalf("open sqlite: %v", err)
+	}
+	if sqlDB, serr := db.DB(); serr == nil {
+		sqlDB.SetMaxOpenConns(1)
+	}
+	if err := db.AutoMigrate(
+		&entity.File{},
+		&entity.File2Document{},
+		&entity.Document{},
+		&entity.Knowledgebase{},
+		&entity.UserTenant{},
+		&entity.FileCommit{},
+		&entity.FileCommitItem{},
+	); err != nil {
+		t.Fatalf("auto migrate: %v", err)
+	}
+	old := dao.DB
+	dao.DB = db
+	t.Cleanup(func() { dao.DB = old })
+	return db
+}
+
+func seedCommitAuthzMember(t *testing.T, db *gorm.DB, userID, tenantID string, role permission.TenantRole) {
+	t.Helper()
+	valid := string(entity.StatusValid)
+	if err := db.Create(&entity.UserTenant{ID: "ut-" + userID, UserID: userID, TenantID: tenantID, Role: string(role), Status: &valid}).Error; err != nil {
+		t.Fatalf("seed membership %s: %v", userID, err)
+	}
+}
+
+func seedCommitAuthzFile(t *testing.T, db *gorm.DB, id, parentID, tenantID, createdBy, name, fileType, sourceType string) {
+	t.Helper()
+	location := "live/" + id
+	row := &entity.File{ID: id, ParentID: parentID, TenantID: tenantID, CreatedBy: createdBy, Name: name, Type: fileType, SourceType: sourceType, Location: &location, Size: 3}
+	if err := db.Create(row).Error; err != nil {
+		t.Fatalf("seed file %s: %v", id, err)
+	}
+}
+
+// commitAuthzRouter registers the commit write routes, including the
+// production datasets route with its real CommitFolderResolver, and the six
+// read routes that call folderAccessible without a tree scan.
+func commitAuthzRouter(h *FileCommitHandler, userID, tenantID string) *gin.Engine {
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.Use(func(c *gin.Context) {
+		c.Set("user", &entity.User{ID: userID})
+		c.Request = c.Request.WithContext(permission.WithIdentity(c.Request.Context(), userID, tenantID))
+	})
+	r.POST("/api/v1/folders/:folder_id/commits", h.CreateCommit)
+	r.POST("/api/v1/workspaces/:workspace_id/commits", h.CreateCommit)
+	r.POST("/api/v1/datasets/:dataset_id/commits", CommitFolderResolver(h, "datasets", "dataset_id"), h.CreateCommit)
+	r.GET("/api/v1/folders/:folder_id/commits", h.ListCommits)
+	r.GET("/api/v1/folders/:folder_id/commits/:commit_id", h.GetCommit)
+	r.GET("/api/v1/folders/:folder_id/commits/:commit_id/files", h.ListCommitFiles)
+	r.GET("/api/v1/folders/:folder_id/commits/diff", h.DiffCommits)
+	r.GET("/api/v1/folders/:folder_id/commits/:commit_id/tree", h.GetCommitTree)
+	r.GET("/api/v1/folders/:folder_id/commits/:commit_id/files/:file_id/content", h.GetCommitFileContent)
+	return r
+}
+
+func serveCommitAuthz(r *gin.Engine, method, path, body string) *httptest.ResponseRecorder {
+	w := httptest.NewRecorder()
+	var req *http.Request
+	if body != "" {
+		req, _ = http.NewRequest(method, path, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+	} else {
+		req, _ = http.NewRequest(method, path, nil)
+	}
+	r.ServeHTTP(w, req)
+	return w
+}
+
+func decodeMessage(t *testing.T, w *httptest.ResponseRecorder) string {
+	t.Helper()
+	var resp map[string]interface{}
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("failed to parse response: %v", err)
+	}
+	message, _ := resp["message"].(string)
+	return message
+}
+
+// H1: on the datasets route a team member passes the dataset Update check
+// but not the folder prefilter, and the service is never reached.
+func TestCommitAuthz_H1_DatasetRouteKeepsFolderPrefilter(t *testing.T) {
+	db := newCommitAuthzDB(t)
+	const owner, member = "owner-h", "member-h"
+	seedCommitAuthzMember(t, db, owner, owner, permission.RoleOwner)
+	seedCommitAuthzMember(t, db, member, owner, permission.RoleNormal)
+	if err := testsupport.PrepareEnterprisePermissionFixture(db, owner, owner, member); err != nil {
+		t.Fatalf("prepare permission fixture: %v", err)
+	}
+	valid := string(entity.StatusValid)
+	dataset := &entity.Knowledgebase{ID: "kb-h", TenantID: owner, Name: "Dataset H", EmbdID: "embedding", Permission: string(entity.TenantPermissionTeam), CreatedBy: owner, Status: &valid}
+	if err := db.Create(dataset).Error; err != nil {
+		t.Fatalf("seed dataset: %v", err)
+	}
+	seedCommitAuthzFile(t, db, "root-h", "root-h", owner, owner, "/", "folder", "")
+	seedCommitAuthzFile(t, db, "kbroot-h", "root-h", owner, owner, ".knowledgebase", "folder", "system")
+	seedCommitAuthzFile(t, db, "kd-h", "kbroot-h", owner, owner, "Dataset H", "folder", string(entity.FileSourceKnowledgebase))
+
+	if err := permission.NewDatabaseChecker(db).CheckResource(permission.WithIdentity(t.Context(), member, owner), permission.ResourceRef{
+		Kind: permission.ResourceKindDataset, ID: "kb-h",
+	}, permission.OperationUpdate); err != nil {
+		t.Fatalf("precondition: the member holds Update on the team dataset, got %v", err)
+	}
+
+	called := false
+	mock := &mockFileCommitSvc{createCommitFn: func(ctx context.Context, folderID, authorID, message string, changes []entity.FileChange) (*entity.FileCommit, error) {
+		called = true
+		return &entity.FileCommit{ID: "commit-h", FolderID: folderID, Message: message, AuthorID: authorID, FileCount: len(changes)}, nil
+	}}
+	h := NewFileCommitHandler(mock)
+	body := `{"message": "x", "files": [{"file_id": "gone", "file_name": "gone.txt", "operation": "delete"}]}`
+
+	w := serveCommitAuthz(commitAuthzRouter(h, member, owner), "POST", "/api/v1/datasets/kb-h/commits", body)
+	if code := decodeCode(t, w); code != float64(common.CodeNotFound) {
+		t.Fatalf("member on the dataset commit route: code %v, want %d: %s", code, common.CodeNotFound, w.Body.String())
+	}
+	if message := decodeMessage(t, w); message != "Workspace not found" {
+		t.Fatalf("member was refused by %q, want the folder prefilter", message)
+	}
+	if called {
+		t.Fatal("the service was called for a caller without Read on the dataset folder")
+	}
+
+	// Control: the owner passes both checks, so the route and the folder
+	// resolution of the fixture work.
+	w = serveCommitAuthz(commitAuthzRouter(h, owner, owner), "POST", "/api/v1/datasets/kb-h/commits", body)
+	if code := decodeCode(t, w); code != float64(common.CodeSuccess) {
+		t.Fatalf("owner on the dataset commit route: code %v: %s", code, w.Body.String())
+	}
+	if !called {
+		t.Fatal("the service was not called for the dataset owner")
+	}
+}
+
+// H2: each guard sentinel reaches the caller as a client error, a denial as
+// a hidden resource.
+func TestCommitAuthz_H2_SentinelResponses(t *testing.T) {
+	cases := []struct {
+		name string
+		err  error
+		want common.ErrorCode
+	}{
+		{"not a file", fmt.Errorf("%w: fo-sub", file.ErrCommitTargetNotFile), common.CodeBadRequest},
+		{"not local", fmt.Errorf("%w: k", file.ErrCommitTargetNotLocal), common.CodeBadRequest},
+		{"invalid rename target", fmt.Errorf("%w: f1", file.ErrInvalidRenameTarget), common.CodeBadRequest},
+		{"denied", fmt.Errorf("%w: file f1", permission.ErrPermissionDenied), common.CodeNotFound},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			r, mock := setupFileCommitTest("user-1")
+			mock.createCommitFn = func(ctx context.Context, folderID, authorID, message string, changes []entity.FileChange) (*entity.FileCommit, error) {
+				return nil, tc.err
+			}
+			body := `{"message": "x", "files": [{"file_id": "f1", "file_name": "test.txt", "operation": "modify", "content": "c"}]}`
+			w := serveCommitAuthz(r, "POST", "/api/v1/folders/folder-1/commits", body)
+			if code := decodeCode(t, w); code != float64(tc.want) {
+				t.Fatalf("code = %v, want %d: %s", code, tc.want, w.Body.String())
+			}
+		})
+	}
+}
+
+// commitAuthzCountingStorage counts object writes.
+type commitAuthzCountingStorage struct {
+	storage.Storage
+	puts int
+}
+
+func (c *commitAuthzCountingStorage) Put(ctx context.Context, bucket, fnm string, binary []byte, tenantID ...string) error {
+	c.puts++
+	return c.Storage.Put(ctx, bucket, fnm, binary, tenantID...)
+}
+
+// seedCommitAuthzRoot builds a tenant whose root has two commits by the
+// owner, and a member with a folder and a file of their own under the root.
+// The handler is wired with the real commit service.
+func seedCommitAuthzRoot(t *testing.T) (*gorm.DB, *FileCommitHandler, *commitAuthzCountingStorage) {
+	t.Helper()
+	db := newCommitAuthzDB(t)
+	const owner, member = "owner-r", "member-r"
+	seedCommitAuthzMember(t, db, owner, owner, permission.RoleOwner)
+	seedCommitAuthzMember(t, db, member, owner, permission.RoleNormal)
+	if err := testsupport.PrepareEnterprisePermissionFixture(db, owner, owner, member); err != nil {
+		t.Fatalf("prepare permission fixture: %v", err)
+	}
+	seedCommitAuthzFile(t, db, "root-r", "root-r", owner, owner, "/", "folder", "")
+	seedCommitAuthzFile(t, db, "folder-mr", "root-r", owner, member, "member folder", "folder", "")
+	seedCommitAuthzFile(t, db, "fm-r", "folder-mr", owner, member, "fm.txt", "txt", "")
+
+	tree1 := `{"fm-r":{"hash":"h1","location":".objects/h1","name":"fm.txt","size":2,"status":"1","parent_id":"folder-mr"}}`
+	tree2 := `{"fm-r":{"hash":"h2","location":".objects/h2","name":"fm.txt","size":2,"status":"1","parent_id":"folder-mr"}}`
+	parent := "c1"
+	h1, h2 := "h1", "h2"
+	rows := []interface{}{
+		&entity.FileCommit{ID: "c1", FolderID: "root-r", Message: "first", AuthorID: owner, FileCount: 1, TreeState: &tree1},
+		&entity.FileCommit{ID: "c2", FolderID: "root-r", ParentID: &parent, Message: "second", AuthorID: owner, FileCount: 1, TreeState: &tree2},
+		&entity.FileCommitItem{ID: "i1", CommitID: "c1", FileID: "fm-r", Operation: "add", NewHash: &h1},
+		&entity.FileCommitItem{ID: "i2", CommitID: "c2", FileID: "fm-r", Operation: "modify", OldHash: &h1, NewHash: &h2},
+	}
+	for _, row := range rows {
+		if err := db.Create(row).Error; err != nil {
+			t.Fatalf("seed commit row: %v", err)
+		}
+	}
+
+	factory := storage.GetStorageFactory()
+	previous := factory.GetStorage()
+	store := &commitAuthzCountingStorage{Storage: storage.NewMemoryStorage()}
+	if err := store.Storage.Put(t.Context(), "root-r", ".objects/h2", []byte("v2")); err != nil {
+		t.Fatalf("seed object: %v", err)
+	}
+	factory.SetStorage(store)
+	t.Cleanup(func() { factory.SetStorage(previous) })
+
+	return db, NewFileCommitHandler(file.NewFileCommitService()), store
+}
+
+// H3: the read routes keep Read as their folder check: a member still reads
+// the tenant root's history. GET …/changes is left out: on a root folder it
+// scans the whole tree (RC-157).
+func TestCommitAuthz_H3_MemberStillReadsRootHistory(t *testing.T) {
+	_, h, _ := seedCommitAuthzRoot(t)
+	r := commitAuthzRouter(h, "member-r", "owner-r")
+	for _, path := range []string{
+		"/api/v1/folders/root-r/commits",
+		"/api/v1/folders/root-r/commits/c2",
+		"/api/v1/folders/root-r/commits/c2/files",
+		"/api/v1/folders/root-r/commits/diff?from=c1&to=c2",
+		"/api/v1/folders/root-r/commits/c2/tree",
+		"/api/v1/folders/root-r/commits/c2/files/fm-r/content",
+	} {
+		w := serveCommitAuthz(r, "GET", path, "")
+		if code := decodeCode(t, w); code != float64(common.CodeSuccess) {
+			t.Errorf("GET %s as a member: code %v, want %d: %s", path, code, common.CodeSuccess, w.Body.String())
+		}
+	}
+}
+
+// H4: a member cannot commit on the tenant root through either route, also
+// not for a file of their own, and nothing is written.
+func TestCommitAuthz_H4_MemberCannotCommitOnRoot(t *testing.T) {
+	db, h, store := seedCommitAuthzRoot(t)
+	r := commitAuthzRouter(h, "member-r", "owner-r")
+	body := `{"message": "x", "files": [{"file_id": "fm-r", "file_name": "fm.txt", "operation": "modify", "content": "pwned"}]}`
+	for _, path := range []string{"/api/v1/folders/root-r/commits", "/api/v1/workspaces/root-r/commits"} {
+		w := serveCommitAuthz(r, "POST", path, body)
+		if code := decodeCode(t, w); code != float64(common.CodeNotFound) {
+			t.Fatalf("POST %s as a member: code %v, want %d: %s", path, code, common.CodeNotFound, w.Body.String())
+		}
+	}
+	var commits int64
+	if err := db.Model(&entity.FileCommit{}).Count(&commits).Error; err != nil {
+		t.Fatalf("count commits: %v", err)
+	}
+	if commits != 2 {
+		t.Fatalf("commit rows = %d, want the 2 seeded ones", commits)
+	}
+	var items int64
+	if err := db.Model(&entity.FileCommitItem{}).Count(&items).Error; err != nil {
+		t.Fatalf("count commit items: %v", err)
+	}
+	if items != 2 {
+		t.Fatalf("commit item rows = %d, want the 2 seeded ones", items)
+	}
+	var row entity.File
+	if err := db.Where("id = ?", "fm-r").First(&row).Error; err != nil {
+		t.Fatalf("reload fm-r: %v", err)
+	}
+	if row.Size != 3 || row.Location == nil || *row.Location != "live/fm-r" {
+		t.Fatalf("fm-r changed by a refused commit: size %d location %v", row.Size, row.Location)
+	}
+	if store.puts != 0 {
+		t.Fatalf("refused commit wrote %d objects", store.puts)
 	}
 }

@@ -194,10 +194,11 @@ func (h *FileCommitHandler) CreateCommit(c *gin.Context) {
 	ctx := c.Request.Context()
 	commit, err := h.commitService.CreateCommit(ctx, folderID, user.ID, req.Message, req.Files)
 	if err != nil {
-		// A delete change for a file that is still in the folder, or a rename
-		// with an empty or overlong target, is caller input, not a server
-		// fault.
-		if errors.Is(err, file.ErrDeleteLiveFile) || errors.Is(err, file.ErrInvalidRenameTarget) {
+		// A delete change for a file that is still in the folder, a rename
+		// with an invalid or colliding target, or a change on a folder row or
+		// on a File that is not LOCAL is caller input, not a server fault.
+		if errors.Is(err, file.ErrDeleteLiveFile) || errors.Is(err, file.ErrInvalidRenameTarget) ||
+			errors.Is(err, file.ErrCommitTargetNotFile) || errors.Is(err, file.ErrCommitTargetNotLocal) {
 			common.RespondError(c, common.CodeBadRequest, err.Error())
 			return
 		}

@@ -77,6 +77,20 @@ var ErrDeleteLiveFile = errors.New("cannot commit the deletion of a file that is
 // of a server fault.
 var ErrInvalidRenameTarget = errors.New("invalid file rename target")
 
+// ErrCommitTargetNotFile rejects a change that would write a folder row. A
+// commit writes the content and name of files; folders are renamed through
+// move, which applies the folder rules.
+var ErrCommitTargetNotFile = errors.New("commit target is not a file")
+
+// ErrCommitTargetNotLocal rejects a change on a File the file manager does not
+// own, such as a dataset's knowledgebase File, which belongs to its document.
+// The whole commit is refused: skipping the change would report a commit
+// whose tree state claims a write that was not made.
+var ErrCommitTargetNotLocal = errors.New("commit target is not a local file")
+
+// commitPermissionBatchSize bounds the resources of one checker call.
+const commitPermissionBatchSize = 500
+
 // fileTreeContains reports whether fileID, or one of its ancestors, is folderID.
 // It walks from the file upwards rather than scanning the folder, and treats an
 // unknown ID as outside: a deletion is only valid for a file that is already
@@ -170,7 +184,7 @@ func (s *FileCommitService) CreateCommit(ctx context.Context, folderID, authorID
 		// Authorize the named files against the rows this transaction is about
 		// to write, holding them so a concurrent move cannot relocate a file
 		// between the ancestry check and the update below.
-		if err := s.authorizeCommitFiles(ctx, tx, folderID, changes, treeState); err != nil {
+		if err := s.authorizeCommitFiles(ctx, tx, folderID, authorID, changes, treeState); err != nil {
 			return err
 		}
 
@@ -348,7 +362,23 @@ func (s *FileCommitService) CreateCommit(ctx context.Context, folderID, authorID
 // It runs inside the commit transaction and locks the rows it reads: a
 // concurrent move would otherwise be able to relocate a file (or one of its
 // ancestors) after the parent chain was checked and before the write.
-func (s *FileCommitService) authorizeCommitFiles(ctx context.Context, tx *gorm.DB, folderID string, changes []entity.FileChange, treeState map[string]interface{}) error {
+//
+// Placement only proves where a file is, not that the caller may write it.
+// After the last locking read the caller must hold Update on the commit
+// folder: a commit rewrites the folder's tree state, including tombstones for
+// files other users committed. The checker reads plainly on tx, so no checker
+// call may come before the last locking read.
+func (s *FileCommitService) authorizeCommitFiles(ctx context.Context, tx *gorm.DB, folderID, authorID string, changes []entity.FileChange, treeState map[string]interface{}) error {
+	// The checker authorizes the context identity while the commit row
+	// records authorID; both must name the same user.
+	userID := permission.UserIDFromContext(ctx)
+	if strings.TrimSpace(userID) == "" {
+		return permission.ErrUnauthenticated
+	}
+	if userID != authorID {
+		return fmt.Errorf("%w: commit author does not match the request identity", permission.ErrPermissionDenied)
+	}
+
 	var folder entity.File
 	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ?", folderID).First(&folder).Error; err != nil {
 		return fmt.Errorf("resolve commit folder %s: %w", folderID, err)
@@ -403,7 +433,145 @@ func (s *FileCommitService) authorizeCommitFiles(ctx context.Context, tx *gorm.D
 			}
 		}
 	}
-	return ensureFilesInFolder(tx, folderID, scoped)
+	if err := ensureFilesInFolder(tx, folderID, scoped); err != nil {
+		return err
+	}
+
+	// The folder, every target and every ancestor are locked by now. The
+	// checker shares the transaction but takes no locks of its own: the File
+	// rows it judges are already held, and locking the dataset rows behind a
+	// link would hold them across the object writes of the commit.
+	checker := permission.NewDatabaseChecker(tx)
+	if err := checker.CheckResource(ctx, permission.ResourceRef{
+		Kind: permission.ResourceKindFolder,
+		ID:   folder.ID,
+	}, permission.OperationUpdate); err != nil {
+		return commitPermissionError(err, "folder "+folder.ID)
+	}
+	if err := authorizeCommitTargets(ctx, checker, &folder, ids, scoped); err != nil {
+		return err
+	}
+	return s.checkCommitRenames(ctx, tx, changes, scoped)
+}
+
+// checkCommitRenames refuses a rename whose final name collides, ignoring
+// case, with a sibling of the file or with the final name of another file the
+// same commit renames under the same parent (G6). A file renamed more than
+// once is judged on its last name only. Names are compared with the state
+// before the commit, so a swap or a chain of renames inside one commit is
+// refused and takes two commits.
+func (s *FileCommitService) checkCommitRenames(ctx context.Context, tx *gorm.DB, changes []entity.FileChange, scoped map[string]*entity.File) error {
+	finalNames := make(map[string]string)
+	renamed := make([]string, 0)
+	for _, change := range changes {
+		if change.Operation != "rename" {
+			continue
+		}
+		if _, seen := finalNames[change.FileID]; !seen {
+			renamed = append(renamed, change.FileID)
+		}
+		finalNames[change.FileID] = change.NewName
+	}
+
+	claimed := make(map[string]string, len(renamed))
+	for _, id := range renamed {
+		file, ok := scoped[id]
+		if !ok {
+			return fmt.Errorf("%w: file %s not found", permission.ErrPermissionDenied, id)
+		}
+		name := finalNames[id]
+		key := file.ParentID + "\x00" + strings.ToLower(name)
+		if other, taken := claimed[key]; taken {
+			return fmt.Errorf("%w: files %s and %s are both renamed to %q", ErrInvalidRenameTarget, other, id, name)
+		}
+		claimed[key] = id
+		exists, err := s.fileDAO.NameExists(ctx, tx, name, file.ParentID, file.TenantID, file.ID)
+		if err != nil {
+			return fmt.Errorf("check rename target of file %s: %w", id, err)
+		}
+		if exists {
+			return fmt.Errorf("%w: the folder of file %s already has an entry named %q", ErrInvalidRenameTarget, id, name)
+		}
+	}
+	return nil
+}
+
+// authorizeCommitTargets checks every row-writing target of a commit, all of
+// them before the first object write: the row belongs to the folder's tenant
+// (G2), the caller holds Update on it (G3), it is not a folder (G4) and its
+// source is LOCAL (G5). Both permission checks run over all targets before
+// the kind checks, so a caller without Update on a row learns nothing about
+// its type or source. Targets are visited in request order, so the error
+// names the first offending ID; any refusal refuses the whole commit.
+func authorizeCommitTargets(ctx context.Context, checker *permission.Checker, folder *entity.File, ids []string, scoped map[string]*entity.File) error {
+	targets := make([]*entity.File, 0, len(scoped))
+	for _, id := range ids {
+		if file, ok := scoped[id]; ok {
+			targets = append(targets, file)
+		}
+	}
+	if len(targets) == 0 {
+		return nil
+	}
+
+	for _, file := range targets {
+		if file.TenantID != folder.TenantID {
+			return fmt.Errorf("%w: file %s is outside the tenant of folder %s", permission.ErrPermissionDenied, file.ID, folder.ID)
+		}
+	}
+
+	for start := 0; start < len(targets); start += commitPermissionBatchSize {
+		end := start + commitPermissionBatchSize
+		if end > len(targets) {
+			end = len(targets)
+		}
+		refs := make([]permission.ResourceRef, 0, end-start)
+		for _, file := range targets[start:end] {
+			kind := permission.ResourceKindFile
+			if file.Type == FileTypeFolder {
+				kind = permission.ResourceKindFolder
+			}
+			refs = append(refs, permission.ResourceRef{Kind: kind, ID: file.ID})
+		}
+		accessible, err := checker.FilterResources(ctx, refs, permission.OperationUpdate)
+		if err != nil {
+			return err
+		}
+		if len(accessible) != len(refs) {
+			allowed := make(map[permission.ResourceRef]struct{}, len(accessible))
+			for _, ref := range accessible {
+				allowed[ref] = struct{}{}
+			}
+			for _, ref := range refs {
+				if _, ok := allowed[ref]; !ok {
+					return fmt.Errorf("%w: file %s", permission.ErrPermissionDenied, ref.ID)
+				}
+			}
+			return permission.ErrPermissionDenied
+		}
+	}
+
+	for _, file := range targets {
+		if file.Type == FileTypeFolder {
+			return fmt.Errorf("%w: %s", ErrCommitTargetNotFile, file.ID)
+		}
+	}
+	for _, file := range targets {
+		if !entity.IsLocalFileSource(file.SourceType) {
+			return fmt.Errorf("%w: %s", ErrCommitTargetNotLocal, file.ID)
+		}
+	}
+	return nil
+}
+
+// commitPermissionError reports a checker denial as ErrPermissionDenied, so a
+// missing, foreign and forbidden target all answer alike. Any other checker
+// error, such as a database fault, is returned unchanged.
+func commitPermissionError(err error, subject string) error {
+	if errors.Is(err, permission.ErrPermissionDenied) || errors.Is(err, permission.ErrResourceNotFound) {
+		return fmt.Errorf("%w: %s", permission.ErrPermissionDenied, subject)
+	}
+	return err
 }
 
 // lockedCommitFiles loads file rows for the commit transaction with write locks
