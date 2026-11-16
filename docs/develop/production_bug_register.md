@@ -3026,8 +3026,15 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       - Repair `--apply`: 12 adopted, 12 repaired, and the re-report is empty. All 24 documents (12 owners, 12 copies)
         have one mapping and one File each, and their objects exist.
       - Restart at 07:52 on `c05eedf06`: no errors in the server or executor logs. Enrichment was re-queued.
-      - Open: the live check of §9 on throwaway datasets is running; the result is still to come from the ragflow_p1
-        session.
+    - Live check of RFC §9 (ragflow_p1 session, 2026-11-16 07:55-08:44 UTC): 19/19 PASS. It ran through the HTTP API
+      with an API key on throwaway datasets `rc146_live_A/B_20261116075508`, and both datasets were deleted afterwards.
+      - An upload to A gives a `knowledgebase` File.
+      - Linking it into B gives B its own File row, mapping and object; A's File keeps exactly one mapping.
+      - B parses to DONE, and its preview returns A's bytes (HTTP 200, 664 B).
+      - Deleting B's document removes B's object; A's File row, mapping and preview stay.
+      - Deleting A's document removes A's object and File row.
+      - Fork record: `fb972ca9c` (audit entry; RFC §9 "Met"). RFC §2 records the operator's LOCAL-link OCR decision:
+        the fork already builds those documents from `kb.parser_config` (`file2document_api.py:93`), so no code change.
   - Lab gap, same family (recorded 2026-11-15; lab design §8 named it out of scope "needs its own design and register
     entry", and that entry was missing until now): user delete in the lab removes a deleted user's LOCAL file-manager
     Files even when other users' surviving documents still map them.
@@ -3063,8 +3070,9 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
 - **RC-149 (security: the file-commit API authorises the folder, not the files it changes; found by sol in the
   ragflow_p1 port enumeration review r1, code read verified by the ragflow_p1 session 2026-11-15; upstream Python
   code carried unchanged by the fork; pre-existing; not exploited or exercised; not fixed in the fork):**
-  - `_resolve` (`api/apps/restful_apis/file_commit_api.py:103-130`) runs `check_file_team_permission` only on the
-    folder or the resolved dataset.
+  - `_resolve` (`api/apps/restful_apis/file_commit_api.py:103-116`) runs `check_file_team_permission` only on the
+    folder (`:109-112`). On the datasets prefix it runs only `KnowledgebaseService.accessible` and uses the dataset id
+    as the folder id (`:113-116`, `_resolve_dataset_folder :64-85`). Neither helper distinguishes read from write.
   - `FileCommitService.create_commit` (`api/db/services/file_commit_service.py:277-313, 342-355, 377, 390`) then acts
     on each caller-supplied `file_id`, with no check that the file is in that folder, of what source type, or in which
     tenant:
