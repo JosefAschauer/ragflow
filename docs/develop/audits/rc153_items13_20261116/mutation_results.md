@@ -91,3 +91,21 @@ Run: `-run 'TestMove|TestLockMoveRows' ./internal/service/file/`. M11, M16 and X
 | U4-M16b-root-in-the-id-ordered-statement | --- FAIL: TestLockMoveRowsTakesTheRootFirstOnMySQL (0.00s) | KILLED |
 | U4-M17-name-as-key | --- FAIL: TestMove_M17_DestinationKeyHasNoSlash (0.01s) | KILLED |
 | U4-M15c-source-not-revalidated | --- FAIL: TestMove_M10b_SourceReparentedAfterThePrecheckIsRefused (0.01s) | KILLED |
+
+## U8 upload, folder create and the F5 residual creators
+
+Run: per row in `mutants/u8.json` (`TestUpload_` in `./internal/service/file/`; `TestAddFileFromKBRequiresTheDatasetFolder` in `./internal/dao/` and `./internal/service/document/`; `TestCreateSpaceRequiresTheSkillsFolder` in `./internal/service/`). U8-UP4b first survived: the multipart parser strips directories from `Filename`, so the subfolder cell never reached `createFolderRecursive`; the pin now sets `Filename` after parsing, and the rerun killed it. UP3 is an integration pin (compiled, not run).
+
+| Mutant | Pin(s) that failed | Verdict |
+|---|---|---|
+| U8-UP1-row-check-dropped | --- FAIL: TestUpload_UP1_KeyAvoidsObjectsAndRows (0.02s); --- FAIL: TestUpload_UP1_KeyAvoidsObjectsAndRows/a_File_row_naming_the_key,_no_object (0.01s) | KILLED |
+| U8-UP2-no-rollback | --- FAIL: TestUpload_UP2_FailedInsertReleasesItsObject (0.02s); --- FAIL: TestUpload_UP2_FailedInsertReleasesItsObject/UP2_unnamed (0.01s) | KILLED |
+| U8-UP2b-unconditional-remove | --- FAIL: TestUpload_UP2_FailedInsertReleasesItsObject (0.02s); --- FAIL: TestUpload_UP2_FailedInsertReleasesItsObject/UP2b_named_by_another_row (0.01s) | KILLED |
+| U8-UP4-upload-parent-not-required | --- FAIL: TestUpload_UP4_ParentGoneUnderTheLock (0.03s); --- FAIL: TestUpload_UP4_ParentGoneUnderTheLock/upload (0.01s); --- FAIL: TestUpload_UP4_ParentGoneUnderTheLock/upload_into_a_new_subfolder (0.01s) | KILLED |
+| U8-UP4c-folder-create-parent-not-required | --- FAIL: TestUpload_UP4_ParentGoneUnderTheLock (0.03s); --- FAIL: TestUpload_UP4_ParentGoneUnderTheLock/folder_create (0.01s) | KILLED |
+| U8-KB-dao-parent-not-required | --- FAIL: TestAddFileFromKBRequiresTheDatasetFolder (0.01s); --- FAIL: TestAddFileFromKBRequiresTheDatasetFolder/folder_gone (0.00s) | KILLED |
+| U8-KB-service-parent-not-required | --- FAIL: TestAddFileFromKBRequiresTheDatasetFolder (0.04s); --- FAIL: TestAddFileFromKBRequiresTheDatasetFolder/folder_gone (0.02s) | KILLED |
+| U8-CS-parent-not-required | --- FAIL: TestCreateSpaceRequiresTheSkillsFolder (0.01s) | KILLED |
+| U8-CS-cache-kept | --- FAIL: TestCreateSpaceRequiresTheSkillsFolder (0.01s) | KILLED |
+| U8-LPF-type-not-checked | --- FAIL: TestLockParentFolderRequiresAFolder (0.00s) | KILLED |
+| U8-UP4b-subfolder-parent-not-required | --- FAIL: TestUpload_UP4_ParentGoneUnderTheLock (0.03s); --- FAIL: TestUpload_UP4_ParentGoneUnderTheLock/upload_into_a_new_subfolder (0.01s) | KILLED |

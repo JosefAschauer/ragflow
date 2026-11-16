@@ -294,6 +294,12 @@ func (s *SkillSpaceService) CreateSpace(ctx context.Context, req *CreateSpaceReq
 	}
 
 	if err = dao.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// The space folder goes under the skills folder with that folder's
+		// row lock held, like every other writer of a row under a folder; the
+		// skills folder id may come from the cache and the row be gone.
+		if _, err := dao.LockParentFolder(ctx, tx, skillsFolderID); err != nil {
+			return err
+		}
 		if err := s.fileDAO.Create(ctx, tx, folder); err != nil {
 			return fmt.Errorf("failed to create space folder: %w", err)
 		}
@@ -306,6 +312,13 @@ func (s *SkillSpaceService) CreateSpace(ctx context.Context, req *CreateSpaceReq
 		}
 		return checker.GrantResourceOwner(ctx, permission.ResourceRef{Kind: permission.ResourceKindSkillSpace, ID: spaceID})
 	}); err != nil {
+		if errors.Is(err, dao.ErrParentFolderGone) {
+			// The cached skills folder was deleted: the next request
+			// resolves (or recreates) it.
+			s.skillsFolderMu.Lock()
+			delete(s.skillsFolderCache, tenantID)
+			s.skillsFolderMu.Unlock()
+		}
 		common.Error("Failed to create skill space", err)
 		return nil, common.CodeOperatingError, err
 	}

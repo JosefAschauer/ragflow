@@ -236,3 +236,24 @@ func releaseFileObjectTx(ctx context.Context, tx *gorm.DB, store FileObjectStore
 	}
 	return FileObjectRemoved, nil, nil
 }
+
+// ErrParentFolderGone refuses a row insert or re-parent into a folder whose
+// row no longer exists (or is not a folder) under the lock.
+var ErrParentFolderGone = errors.New("the parent folder no longer exists")
+
+// LockParentFolder locks the folder row a writer is about to put a row (or an
+// object) under, FOR UPDATE, and requires it to be a folder. Every writer that
+// inserts or re-parents a row under a folder holds this lock in its writing
+// transaction, so a folder delete that re-checks for children under the same
+// lock sees every child, and a creator that comes after the delete finds no
+// folder.
+func LockParentFolder(ctx context.Context, tx *gorm.DB, folderID string) (*entity.File, error) {
+	var folders []entity.File
+	if err := tx.WithContext(ctx).Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ?", folderID).Find(&folders).Error; err != nil {
+		return nil, fmt.Errorf("lock folder %s: %w", folderID, err)
+	}
+	if len(folders) == 0 || folders[0].Type != "folder" {
+		return nil, fmt.Errorf("%w: %s", ErrParentFolderGone, folderID)
+	}
+	return &folders[0], nil
+}

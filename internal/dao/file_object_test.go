@@ -348,3 +348,51 @@ func TestReleaseFileObjectLocksTheBucketRowOnMySQL(t *testing.T) {
 		t.Fatalf("first statement %q; want the bucket row FOR UPDATE", statements[0])
 	}
 }
+
+// TestAddFileFromKBRequiresTheDatasetFolder pins the DAO knowledgebase File
+// writer under the parent lock (RC-153 unit 3 U8, design review r2 F5): a
+// missing dataset folder refuses the insert and writes neither the File nor
+// the mapping; with the folder present both are written (control).
+func TestAddFileFromKBRequiresTheDatasetFolder(t *testing.T) {
+	for _, present := range []bool{false, true} {
+		t.Run(map[bool]string{false: "folder gone", true: "folder present"}[present], func(t *testing.T) {
+			db := setupFileObjectDB(t)
+			if err := db.AutoMigrate(&entity.File2Document{}); err != nil {
+				t.Fatal(err)
+			}
+			if present {
+				if err := db.Create(&entity.File{ID: "kb-folder", ParentID: objF, TenantID: "t", CreatedBy: "t", Name: "kb", Type: "folder"}).Error; err != nil {
+					t.Fatal(err)
+				}
+			}
+			name := "doc.pdf"
+			doc := &entity.Document{ID: "doc-1", Name: &name, Type: "pdf"}
+			err := NewFileDAO().addFileFromKB(context.Background(), db, doc, "kb-folder", "t", nil)
+			var files, mappings int64
+			db.Model(&entity.File{}).Where("parent_id = ?", "kb-folder").Count(&files)
+			db.Model(&entity.File2Document{}).Count(&mappings)
+			if present {
+				if err != nil || files != 1 || mappings != 1 {
+					t.Fatalf("err %v, files %d, mappings %d; want one of each", err, files, mappings)
+				}
+				return
+			}
+			if !errors.Is(err, ErrParentFolderGone) || files != 0 || mappings != 0 {
+				t.Fatalf("err %v, files %d, mappings %d; want ErrParentFolderGone and nothing written", err, files, mappings)
+			}
+		})
+	}
+}
+
+// TestLockParentFolderRequiresAFolder pins the parent check: a missing row
+// and a non-folder row are both parent-gone; a folder is returned.
+func TestLockParentFolderRequiresAFolder(t *testing.T) {
+	db := setupFileObjectDB(t)
+	objectFile(t, db, "a-file", objF, "k")
+	for id, want := range map[string]bool{objF: true, "a-file": false, "missing": false} {
+		folder, err := LockParentFolder(context.Background(), db, id)
+		if want != (err == nil && folder != nil && folder.ID == id) || (!want && !errors.Is(err, ErrParentFolderGone)) {
+			t.Fatalf("LockParentFolder(%s) = %v, %v; want ok = %v", id, folder, err, want)
+		}
+	}
+}

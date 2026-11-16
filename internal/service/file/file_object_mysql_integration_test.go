@@ -4,6 +4,8 @@ package file
 
 import (
 	"context"
+	"errors"
+	"mime/multipart"
 	"os"
 	"strings"
 	"sync"
@@ -325,3 +327,50 @@ func TestMoveLockWaitTimeoutAnswersConflictOnMySQL(t *testing.T) {
 		t.Fatalf("the timed-out move changed the row: %+v", row)
 	}
 }
+
+type failInsertKey struct{}
+
+// TestUploadAndMoveOfOneNameKeepEachOthersBytesOnMySQL pins UP3 (review F3):
+// an upload into G holds G's row from its key choice to its insert; a move of
+// a File with the same name into G waits for it. The upload's insert fails
+// and its rollback releases its own key; the moved File reads its own bytes.
+func TestUploadAndMoveOfOneNameKeepEachOthersBytesOnMySQL(t *testing.T) {
+	f := moveMySQL(t, "rc153u3_up3_it", "")
+	f.putObject(t, guardFO, "live/fo", "moved bytes")
+	if err := f.db.Callback().Create().Before("gorm:create").Register("test:fail-insert", func(tx *gorm.DB) {
+		if tx.Statement.Context.Value(failInsertKey{}) != nil && tx.Statement.Table == "file" {
+			_ = tx.AddError(errInjectedInsert)
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// The upload pauses at its insert, after its Put, holding G's row.
+	pause := newPausePoint(func(kind string, tx *gorm.DB) bool {
+		return kind == "query" && tx.Statement.Table == "file" && strings.Contains(tx.Statement.SQL.String(), "location = ?")
+	})
+	uploadCtx := context.WithValue(pause.ctx(guardCtx(t, guardOwner)), failInsertKey{}, true)
+	var uploadErr, moveErr error
+	uploadDone, moveDone := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(uploadDone)
+		fh := makeUploadInfoHeader(t, "fo.txt", []byte("upload bytes"))
+		_, uploadErr = f.files.UploadFile(uploadCtx, bucketG, []*multipart.FileHeader{fh}, 1<<20)
+	}()
+	<-pause.held
+	go func() {
+		defer close(moveDone)
+		moveErr = f.files.MoveFiles(guardCtx(t, guardOwner), []string{"fo"}, bucketG, "")
+	}()
+	waited := awaitLockWait(t, f.db, moveDone)
+	close(pause.release)
+	<-uploadDone
+	<-moveDone
+	if !errors.Is(uploadErr, errInjectedInsert) || moveErr != nil || !waited {
+		t.Fatalf("upload %v, move %v, move waited %v; want the injected upload failure and the move to succeed after waiting", uploadErr, moveErr, waited)
+	}
+	if got := f.readThroughFile(t, "fo"); got != "moved bytes" {
+		t.Fatalf("moved File reads %q", got)
+	}
+}
+
+var errInjectedInsert = errors.New("injected upload insert failure")

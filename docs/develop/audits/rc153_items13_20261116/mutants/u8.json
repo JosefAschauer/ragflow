@@ -1,0 +1,90 @@
+[
+ {
+  "id": "U8-UP1-row-check-dropped",
+  "file": "internal/service/file/file_folder.go",
+  "old": "\t\tif named == 0 {\n\t\t\treturn key, nil\n\t\t}",
+  "new": "\t\tif named >= 0 {\n\t\t\treturn key, nil\n\t\t}",
+  "run": "TestUpload_",
+  "pkg": "./internal/service/file/"
+ },
+ {
+  "id": "U8-UP2-no-rollback",
+  "file": "internal/service/file/file_upload.go",
+  "old": "\t\t\t\treleaseFileObjects(ctx, storageImpl, []fileObject{*put}, \"the object of a failed upload\")\n",
+  "new": "",
+  "run": "TestUpload_",
+  "pkg": "./internal/service/file/"
+ },
+ {
+  "id": "U8-UP2b-unconditional-remove",
+  "file": "internal/service/file/file_upload.go",
+  "old": "\t\t\t\treleaseFileObjects(ctx, storageImpl, []fileObject{*put}, \"the object of a failed upload\")\n",
+  "new": "\t\t\t\t_ = storageImpl.Remove(ctx, put.bucket, put.key)\n",
+  "run": "TestUpload_",
+  "pkg": "./internal/service/file/"
+ },
+ {
+  "id": "U8-UP4-upload-parent-not-required",
+  "file": "internal/service/file/file_upload.go",
+  "old": "\t\t\tif _, err := dao.LockParentFolder(ctx, tx, lastFolder.ID); err != nil {\n\t\t\t\treturn err\n\t\t\t}\n\t\t\tuniqueName",
+  "new": "\t\t\tuniqueName",
+  "run": "TestUpload_",
+  "pkg": "./internal/service/file/"
+ },
+ {
+  "id": "U8-UP4b-subfolder-parent-not-required",
+  "file": "internal/service/file/file_folder.go",
+  "old": "\t\tif _, err := dao.LockParentFolder(ctx, tx, parentFolder.ID); err != nil {\n\t\t\treturn err\n\t\t}\n",
+  "new": "",
+  "run": "TestUpload_",
+  "pkg": "./internal/service/file/"
+ },
+ {
+  "id": "U8-UP4c-folder-create-parent-not-required",
+  "file": "internal/service/file/file_folder.go",
+  "old": "\t\tif _, err := dao.LockParentFolder(ctx, tx, parentID); err != nil {\n\t\t\treturn err\n\t\t}\n",
+  "new": "",
+  "run": "TestUpload_",
+  "pkg": "./internal/service/file/"
+ },
+ {
+  "id": "U8-KB-dao-parent-not-required",
+  "file": "internal/dao/file.go",
+  "old": "\t\tif _, err := LockParentFolder(ctx, tx, datasetFolderID); err != nil {\n\t\t\treturn err\n\t\t}\n",
+  "new": "",
+  "run": "TestAddFileFromKBRequiresTheDatasetFolder",
+  "pkg": "./internal/dao/"
+ },
+ {
+  "id": "U8-KB-service-parent-not-required",
+  "file": "internal/service/document/document_upload.go",
+  "old": "\t\tif _, err := dao.LockParentFolder(ctx, tx, kbFolderID); err != nil {\n\t\t\treturn err\n\t\t}\n",
+  "new": "",
+  "run": "TestAddFileFromKBRequiresTheDatasetFolder",
+  "pkg": "./internal/service/document/"
+ },
+ {
+  "id": "U8-CS-parent-not-required",
+  "file": "internal/service/skill_space.go",
+  "old": "\t\tif _, err := dao.LockParentFolder(ctx, tx, skillsFolderID); err != nil {\n\t\t\treturn err\n\t\t}\n",
+  "new": "",
+  "run": "TestCreateSpaceRequiresTheSkillsFolder",
+  "pkg": "./internal/service/"
+ },
+ {
+  "id": "U8-CS-cache-kept",
+  "file": "internal/service/skill_space.go",
+  "old": "\t\t\tdelete(s.skillsFolderCache, tenantID)\n",
+  "new": "",
+  "run": "TestCreateSpaceRequiresTheSkillsFolder",
+  "pkg": "./internal/service/"
+ },
+ {
+  "id": "U8-LPF-type-not-checked",
+  "file": "internal/dao/file_object.go",
+  "old": "\tif len(folders) == 0 || folders[0].Type != \"folder\" {",
+  "new": "\tif len(folders) == 0 {",
+  "run": "TestAddFileFromKBRequiresTheDatasetFolder|TestLockParentFolder",
+  "pkg": "./internal/dao/"
+ }
+]

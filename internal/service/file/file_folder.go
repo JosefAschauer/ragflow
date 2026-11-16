@@ -424,8 +424,14 @@ func (s *FileService) createFolderRecursive(ctx context.Context, parentFolder *e
 		return parentFolder, nil
 	}
 
+	if parentPrecheckSeam != nil {
+		parentPrecheckSeam()
+	}
 	var newFolder *entity.File
 	err := dao.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if _, err := dao.LockParentFolder(ctx, tx, parentFolder.ID); err != nil {
+			return err
+		}
 		var createErr error
 		newFolder, createErr = s.fileDAO.CreateFolder(ctx, tx, parentFolder.ID, tenantID, permission.UserIDFromContext(ctx), names[count], FileTypeFolder)
 		if createErr != nil {
@@ -438,14 +444,6 @@ func (s *FileService) createFolderRecursive(ctx context.Context, parentFolder *e
 	}
 
 	return s.createFolderRecursive(ctx, newFolder, names, count+1, tenantID)
-}
-
-// getUniqueFilename returns a non-colliding file name within the folder,
-// appending (1), (2), ... when the requested name is already taken.
-func (s *FileService) getUniqueFilename(ctx context.Context, name, parentID, tenantID string) (string, error) {
-	return common.UniqueFileName(name, common.NameLimit255, func(candidate string) (bool, error) {
-		return s.fileDAO.NameExists(ctx, dao.DB, candidate, parentID, tenantID, "")
-	})
 }
 
 // CreateFolder creates a new folder or virtual file
@@ -510,8 +508,16 @@ func (s *FileService) CreateFolder(ctx context.Context, name, parentID, fileType
 	}
 	name = uniqueName
 
+	if parentPrecheckSeam != nil {
+		parentPrecheckSeam()
+	}
 	var folder *entity.File
 	err = dao.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// The row goes under the parent with the parent's row lock held: a
+		// folder delete that got there first leaves no parent to write to.
+		if _, err := dao.LockParentFolder(ctx, tx, parentID); err != nil {
+			return err
+		}
 		var createErr error
 		folder, createErr = s.fileDAO.CreateFolder(ctx, tx, parentID, tenantID, userID, name, fileType)
 		if createErr != nil {
@@ -815,7 +821,7 @@ func (s *FileService) moveIntoFolder(ctx context.Context, srcFileIDs []string, f
 					if name == "" {
 						name = row.Name
 					}
-					key, err := moveDestinationKey(ctx, tx, storageImpl, dest.ID, name, row.ID)
+					key, err := folderObjectKey(ctx, tx, storageImpl, dest.ID, name, row.ID)
 					if err != nil {
 						return err
 					}
@@ -922,11 +928,17 @@ func refuseMoveIntoOwnSubtree(ctx context.Context, tx *gorm.DB, srcFileIDs []str
 	return nil
 }
 
-// moveDestinationKey chooses the destination key of a moved File with the
-// upload key function: the last "/"-segment of its name, made unique with the
-// attempt suffix, and the File id when that segment is empty. A key is free
-// when no object and no File row of the destination has it.
-func moveDestinationKey(ctx context.Context, tx *gorm.DB, store storage.Storage, destID, name, fileID string) (string, error) {
+// parentPrecheckSeam runs between the unlocked parent check of an upload or a
+// folder create and its locked write. Tests only.
+var parentPrecheckSeam func()
+
+// folderObjectKey chooses the key of a new object in a folder bucket, for an
+// upload and for a moved File: the last "/"-segment of the name, made unique
+// with the attempt suffix, and the File id when that segment is empty. A key
+// is free when no object and no File row of the folder has it. The caller
+// holds the folder's row lock, so the choice stays valid until its row
+// commits.
+func folderObjectKey(ctx context.Context, tx *gorm.DB, store storage.Storage, folderID, name, fileID string) (string, error) {
 	base := name
 	if i := strings.LastIndex(base, "/"); i >= 0 {
 		base = base[i+1:]
@@ -934,28 +946,28 @@ func moveDestinationKey(ctx context.Context, tx *gorm.DB, store storage.Storage,
 	if base == "" {
 		base = fileID
 	}
-	for attempt := 0; attempt < maxMoveKeyAttempts; attempt++ {
+	for attempt := 0; attempt < maxObjectKeyAttempts; attempt++ {
 		key := utility.StorageObjectName(base, attempt, utility.StorageKeyMaxBytes)
-		exists, err := store.ObjectExists(ctx, destID, key)
+		exists, err := store.ObjectExists(ctx, folderID, key)
 		if err != nil {
-			return "", fmt.Errorf("check destination key %s: %w", key, err)
+			return "", fmt.Errorf("check object key %s: %w", key, err)
 		}
 		if exists {
 			continue
 		}
 		var named int64
-		if err := tx.WithContext(ctx).Model(&entity.File{}).Where("parent_id = ? AND location = ?", destID, key).Count(&named).Error; err != nil {
-			return "", fmt.Errorf("check destination key %s: %w", key, err)
+		if err := tx.WithContext(ctx).Model(&entity.File{}).Where("parent_id = ? AND location = ?", folderID, key).Count(&named).Error; err != nil {
+			return "", fmt.Errorf("check object key %s: %w", key, err)
 		}
 		if named == 0 {
 			return key, nil
 		}
 	}
-	return "", fmt.Errorf("no free destination key for %q", name)
+	return "", fmt.Errorf("no free object key for %q", name)
 }
 
-// maxMoveKeyAttempts bounds the destination key search of one moved File.
-const maxMoveKeyAttempts = 1000
+// maxObjectKeyAttempts bounds the key search of one new object.
+const maxObjectKeyAttempts = 1000
 
 // checkSourcesDisjoint reports false with a message when a selected source
 // entry is an ancestor or descendant of another selected source entry.

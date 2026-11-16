@@ -675,21 +675,21 @@ func (dao *FileDAO) addFileFromKB(ctx context.Context, db *gorm.DB, doc *entity.
 		Location:   &docLocation,
 		SourceType: "knowledgebase",
 	}
-
-	if err = db.WithContext(ctx).Create(file).Error; err != nil {
-		return err
-	}
-
-	f2dID := common.GenerateToken()
 	f2d := &entity.File2Document{
-		ID:         f2dID,
+		ID:         common.GenerateToken(),
 		FileID:     &fileID,
 		DocumentID: &doc.ID,
 	}
 
-	if err = db.WithContext(ctx).Create(f2d).Error; err != nil {
-		return err
-	}
-
-	return nil
+	// The File row goes under the dataset folder with that folder's row lock
+	// held, like every other writer of a row under a folder.
+	return db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if _, err := LockParentFolder(ctx, tx, datasetFolderID); err != nil {
+			return err
+		}
+		if err := tx.Create(file).Error; err != nil {
+			return err
+		}
+		return tx.Create(f2d).Error
+	})
 }

@@ -3224,3 +3224,25 @@ Design `audits/rc153_items13_20261116/design.md` v2 §2 Q3/Q4, §3.3; review r2 
   integration (lab MySQL, U7) `TestMoveWaitsForACommitOfTheSameFileOnMySQL` (M11),
   `TestCrossingFolderMovesLeaveNoCycleOnMySQL` (M16), `TestCommitAndMoveDeadlockAnswersConflictOnMySQL`,
   `TestMoveLockWaitTimeoutAnswersConflictOnMySQL` (X1).
+
+## L48 — Every writer of a row under a folder holds the folder's row lock and requires it (RC-153 unit 3 U8, 2026-11-16)
+
+Design `audits/rc153_items13_20261116/design.md` v2 §6 U8, Q9 "admission into a folder"; review r2 F5 items 1 and 3
+(fold-in 3).
+
+- `dao.LockParentFolder(ctx, tx, folderID)` locks the parent row `FOR UPDATE` in the writing transaction and answers
+  `dao.ErrParentFolderGone` when the row is missing or not a folder. Writers that use it: `UploadFile` (one
+  transaction per file: unique name, key, `Put`, insert and grant under the lock), `CreateFolder`,
+  `createFolderRecursive`, `SkillSpaceService.CreateSpace` (the space folder; a parent-gone answer drops the cached
+  skills folder id), `DocumentService.addFileFromKB` and `FileDAO.addFileFromKB` (File and mapping in one
+  transaction). The mover (L47) locks its destination the same way. Every `addFileFromKB` caller already rolls the
+  document back on an error.
+- Upload and move choose keys with one function, `folderObjectKey`: free of objects and of File rows of the folder.
+  A failed upload transaction releases its key through `dao.ReleaseFileObject` (kept if a row names it).
+- Rule for upstream changes: a new upstream path that inserts or re-parents a `file` row under a folder takes
+  `dao.LockParentFolder` in its transaction; a folder delete relies on it (L49).
+- Pins: `internal/service/file` `TestUpload_UP1_*`, `TestUpload_UP2_*` (UP2, UP2b), `TestUpload_UP4_*`;
+  `internal/dao` `TestAddFileFromKBRequiresTheDatasetFolder`, `TestLockParentFolderRequiresAFolder`;
+  `internal/service/document` `TestAddFileFromKBRequiresTheDatasetFolder`; `internal/service`
+  `TestCreateSpaceRequiresTheSkillsFolder`; integration (U7) `TestUploadAndMoveOfOneNameKeepEachOthersBytesOnMySQL`
+  (UP3).
