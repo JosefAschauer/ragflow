@@ -21,7 +21,6 @@ package dao
 import (
 	"context"
 	"testing"
-	"time"
 
 	"ragflow/internal/dao/mysqltest"
 	"ragflow/internal/entity"
@@ -50,29 +49,6 @@ func fileObjectMySQL(t *testing.T, database string) *gorm.DB {
 	return db
 }
 
-// awaitLockWait reports whether some transaction waits for a row lock before
-// done closes or the deadline passes.
-func awaitLockWait(t *testing.T, db *gorm.DB, done <-chan struct{}) bool {
-	t.Helper()
-	deadline := time.After(20 * time.Second)
-	for {
-		var waiting int64
-		if err := db.Raw("SELECT COUNT(*) FROM information_schema.innodb_trx WHERE trx_state = 'LOCK WAIT'").Scan(&waiting).Error; err != nil {
-			t.Fatal(err)
-		}
-		if waiting > 0 {
-			return true
-		}
-		select {
-		case <-done:
-			return false
-		case <-deadline:
-			return false
-		case <-time.After(20 * time.Millisecond):
-		}
-	}
-}
-
 // TestReleaseWaitsForACommitHoldingTheBucketOnMySQL pins L5: a commit holds
 // the bucket's folder row with its item not yet committed; a release of the
 // same key waits for it and then keeps the object.
@@ -95,12 +71,12 @@ func TestReleaseWaitsForACommitHoldingTheBucketOnMySQL(t *testing.T) {
 		defer close(done)
 		outcome, _, releaseErr = ReleaseFileObject(context.Background(), db, store, objF, objKey)
 	}()
-	waited := awaitLockWait(t, db, done)
+	waited := mysqltest.AwaitLockWait(t, db, done)
 	if err := commit.Commit().Error; err != nil {
 		t.Fatal(err)
 	}
 	<-done
-	if releaseErr != nil || outcome != FileObjectKept || !store.has(objF, objKey) {
+	if releaseErr != nil || outcome != FileObjectKept || !store.has(objF, objKey) || !waited {
 		t.Fatalf("waited %v, outcome %q, err %v, present %v; want release to wait and keep the object", waited, outcome, releaseErr, store.has(objF, objKey))
 	}
 }
@@ -200,7 +176,7 @@ func testAdmissionBeforeTheDelete(t *testing.T, db *gorm.DB, bucketGone bool) {
 		}
 		_, _, deleteErr = ReleaseFileObject(ctx, db, store, objF, objKey)
 	}()
-	waited := awaitLockWait(t, db, done)
+	waited := mysqltest.AwaitLockWait(t, db, done)
 	objectItem(t, tx, "i2", strp(objG), strp("other"), strp(objF), strp(objHash))
 	if err := tx.Commit().Error; err != nil {
 		t.Fatal(err)
@@ -250,7 +226,7 @@ func TestDedupAgainstACommitLockOrderOnMySQL(t *testing.T) {
 		defer close(done)
 		mergeErr = MergeDuplicateFolders(context.Background(), db, "t", "P", "K", []string{"D"})
 	}()
-	if !awaitLockWait(t, db, done) {
+	if !mysqltest.AwaitLockWait(t, db, done) {
 		t.Fatalf("the merge did not wait for X: %v", mergeErr)
 	}
 	commitErr := commit.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ?", "D").Find(&held).Error
@@ -312,7 +288,7 @@ func TestAdmissionOfAbsentHashesTakesNoRangeLockOnMySQL(t *testing.T) {
 		secondErr = second.Create(&entity.FileCommitItem{ID: "i-second", CommitID: "c2", FileID: "x2", Operation: "add",
 			NewHash: strp("0800000000000000000000000000000000000000000000000000000000000000"), NewBucket: strp(objF)}).Error
 	}()
-	waited := awaitLockWait(t, db, done)
+	waited := mysqltest.AwaitLockWait(t, db, done)
 	firstErr := first.Create(&entity.FileCommitItem{ID: "i-first", CommitID: "c1", FileID: "x1", Operation: "add",
 		NewHash: strp("e800000000000000000000000000000000000000000000000000000000000000"), NewBucket: strp(objF)}).Error
 	<-done

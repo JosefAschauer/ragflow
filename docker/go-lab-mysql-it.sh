@@ -60,5 +60,6 @@ export FORKQUERY_TEST_MYSQL_DSN="$IT_DB:$IT_PW@tcp($mysql_ip:3306)/"
 export FORKQUERY_TEST_MYSQL_DB="$IT_DB"
 export GO_LAB_TEST_NETWORK="$lab_net"
 export BUILDER_EXTRA="--name ${IT_DB}_run -e FORKQUERY_TEST_MYSQL_DSN -e FORKQUERY_TEST_MYSQL_DB -e RAGFLOW_GO_TAGS=integration ${BUILDER_EXTRA:-}"
-# Not exec: the trap must run after the tests.
-bash "$REPO/docker/go-lab-test.sh" "$@"
+# Not exec: the trap must run after the tests. -p 1: the packages share the
+# one database, and every test drops all its tables (internal/dao/mysqltest).
+bash "$REPO/docker/go-lab-test.sh" -p 1 "$@"

@@ -141,7 +141,7 @@ func testCommitAdmissionDuringUserDelete(t *testing.T, commitFirst bool) {
 			commit, commitErr = runCommit(commitCtx)
 		}()
 	}
-	waited := c15AwaitLockWait(t, db, secondDone)
+	waited := mysqltest.AwaitLockWait(t, db, secondDone)
 	close(p.release)
 	<-firstDone
 	<-secondDone
@@ -172,27 +172,4 @@ func containsFold(s, sub string) bool {
 		}
 	}
 	return false
-}
-
-// c15AwaitLockWait reports whether some transaction waits for a row lock
-// before done closes or the deadline passes.
-func c15AwaitLockWait(t *testing.T, db *gorm.DB, done <-chan struct{}) bool {
-	t.Helper()
-	deadline := time.After(20 * time.Second)
-	for {
-		var waiting int64
-		if err := db.Raw("SELECT COUNT(*) FROM information_schema.innodb_trx WHERE trx_state = 'LOCK WAIT'").Scan(&waiting).Error; err != nil {
-			t.Fatal(err)
-		}
-		if waiting > 0 {
-			return true
-		}
-		select {
-		case <-done:
-			return false
-		case <-deadline:
-			return false
-		case <-time.After(20 * time.Millisecond):
-		}
-	}
 }

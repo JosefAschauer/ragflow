@@ -112,29 +112,6 @@ func moveMySQL(t *testing.T, database, params string) *moveFixture {
 	return &moveFixture{commitGuardFixture: f, files: testFileService(), mover: mover}
 }
 
-// awaitLockWait reports whether some transaction waits for a row lock before
-// done closes or the deadline passes.
-func awaitLockWait(t *testing.T, db *gorm.DB, done <-chan struct{}) bool {
-	t.Helper()
-	deadline := time.After(20 * time.Second)
-	for {
-		var waiting int64
-		if err := db.Raw("SELECT COUNT(*) FROM information_schema.innodb_trx WHERE trx_state = 'LOCK WAIT'").Scan(&waiting).Error; err != nil {
-			t.Fatal(err)
-		}
-		if waiting > 0 {
-			return true
-		}
-		select {
-		case <-done:
-			return false
-		case <-deadline:
-			return false
-		case <-time.After(20 * time.Millisecond):
-		}
-	}
-}
-
 // TestMoveWaitsForACommitOfTheSameFileOnMySQL pins M11 (S29): a commit holds
 // X's row; a move of X waits for it and moves the committed bytes.
 func TestMoveWaitsForACommitOfTheSameFileOnMySQL(t *testing.T) {
@@ -152,7 +129,7 @@ func TestMoveWaitsForACommitOfTheSameFileOnMySQL(t *testing.T) {
 		defer close(moveDone)
 		moveErr = f.files.MoveFiles(guardCtx(t, guardOwner), []string{"fo"}, bucketG, "")
 	}()
-	waited := awaitLockWait(t, f.db, moveDone)
+	waited := mysqltest.AwaitLockWait(t, f.db, moveDone)
 	close(pause.release)
 	<-commitDone
 	<-moveDone
@@ -195,7 +172,7 @@ func TestCrossingFolderMovesLeaveNoCycleOnMySQL(t *testing.T) {
 		defer close(done2)
 		err2 = f.files.MoveFiles(guardCtx(t, guardOwner), []string{"m16-p2"}, "m16-c1", "")
 	}()
-	waited := awaitLockWait(t, f.db, done2)
+	waited := mysqltest.AwaitLockWait(t, f.db, done2)
 	close(pause.release)
 	<-done1
 	<-done2
@@ -248,7 +225,7 @@ func TestCommitAndMoveDeadlockAnswersConflictOnMySQL(t *testing.T) {
 		defer close(moveDone)
 		moveErr = f.files.MoveFiles(guardCtx(t, guardOwner), []string{"x1-x"}, bucketG, "")
 	}()
-	if !awaitLockWait(t, f.db, moveDone) {
+	if !mysqltest.AwaitLockWait(t, f.db, moveDone) {
 		t.Fatalf("the move did not wait for the commit's lock: %v", moveErr)
 	}
 	close(pause.release)
@@ -340,7 +317,7 @@ func TestUploadAndMoveOfOneNameKeepEachOthersBytesOnMySQL(t *testing.T) {
 		defer close(moveDone)
 		moveErr = f.files.MoveFiles(guardCtx(t, guardOwner), []string{"fo"}, bucketG, "")
 	}()
-	waited := awaitLockWait(t, f.db, moveDone)
+	waited := mysqltest.AwaitLockWait(t, f.db, moveDone)
 	close(pause.release)
 	<-uploadDone
 	<-moveDone
@@ -408,7 +385,7 @@ func TestDedupAndFolderMoveSerialiseOnTheRootOnMySQL(t *testing.T) {
 				defer close(secondDone)
 				secondErr = second(guardCtx(t, guardOwner))
 			}()
-			waited := awaitLockWait(t, f.db, secondDone)
+			waited := mysqltest.AwaitLockWait(t, f.db, secondDone)
 			close(pause.release)
 			<-firstDone
 			<-secondDone
@@ -467,7 +444,7 @@ func TestMoveIntoAFolderDuringItsDeleteOnMySQL(t *testing.T) {
 				defer close(secondDone)
 				secondErr = second(guardCtx(t, guardOwner))
 			}()
-			waited := awaitLockWait(t, f.db, secondDone)
+			waited := mysqltest.AwaitLockWait(t, f.db, secondDone)
 			close(pause.release)
 			<-firstDone
 			<-secondDone
@@ -545,7 +522,7 @@ func TestCommitAndHistoryDeleteDeadlockAnswersConflictOnMySQL(t *testing.T) {
 		defer close(deleteDone)
 		deleteErr = f.deleteIDs(t, bucketG)
 	}()
-	if !awaitLockWait(t, f.db, deleteDone) {
+	if !mysqltest.AwaitLockWait(t, f.db, deleteDone) {
 		t.Fatalf("the delete did not wait for the commit's share lock: %v", deleteErr)
 	}
 	close(pause.release)
