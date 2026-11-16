@@ -3273,6 +3273,9 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
         does not.
       - Fork fix: add `File.id != folder_id` to the sub-folder query, folded into the fork RC-149 unit (same file and
         API). It is not a security item, so it needs no Mythos plan; one pin per input cell still applies.
+  - Fix direction: exclude the self-parented row in the sub-folder query (or walk with a visited set). One pin per tree:
+    the changes scan on a root folder terminates and lists files of nested sub-folders.
+  - Production steps: none until fixed.
 - **RC-158 (concurrent file commits on one folder lose each other's tree state; found by the RC-153 unit 1 design
   (`Mythos_session`, design §7 S1) 2026-11-16, confirmed by the lab session reading; not run; upstream origin;
   pre-existing; not fixed):**
@@ -3340,8 +3343,16 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Effect: a local `HuggingFace` jina-v4 or nemotron vision model fails on its first encode.
   - Why it never showed: production serves jina-v4 through `jina-hf-runtime` over HTTP, which takes another path.
   - Fix direction: detect disposal by `adapter is None` alone. Unit U1 of
-    `audits/deprecated_colpali_20261116/design.md`; pinned by its P9.
+    `audits/deprecated_colpali_20261116/design.md`; pinned by its P9. U1 alone fixes nemotron only; jina-v4 also needs
+    the second blocker below fixed (design §11, U0b).
   - Lab: identical vendor copy; same latent defect.
+  - Second blocker for jina-v4, found by the lab session 2026-11-16 (static reading + read-only probes, not run): its
+    remote code at revision `853c867b` (`qwen2_5_vl.py:878-887`) looks up `ROPE_INIT_FUNCTIONS["default"]`. The main
+    image has transformers 5.8.1, whose table has no `"default"` key (probe in `ragflow_test`:
+    `['dynamic', 'linear', 'llama3', 'longrope', 'proportional', 'yarn']`); 5.23.0 likewise. So in-process jina-v4
+    raises `KeyError` while building the model, before the U1 defect is reached. `jina-hf-runtime` (transformers
+    4.57.6, which still has `"default"`) is unaffected. Consequence for the U0 transformers bump: see
+    `audits/deprecated_colpali_20261116/design.md` §11.
   - Production steps: none; latent.
 - **RC-163 (a file commit with two changes on one File fails after storing its objects, so they are orphaned; found by
   the RC-153 unit 1 implementer 2026-11-16, confirmed by the lab session reading both trees; not run; upstream
@@ -3358,10 +3369,12 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     not checked.
   - Fix direction: refuse duplicate file ids before any Put (caller input, 400), or merge them into one item. The RC-153
     unit 1 guard runs before the loop, so the duplicate check belongs next to it. Not in unit 1's reviewed scope.
+  - Second trigger, same orphan class (sol code review r1 of RC-153 unit 1, 2026-11-16; confirmed by the lab session
+    reading `ragflow_go-rc153` `file_commit.go`; not run): an add or modify followed in the same commit by a delete of a
+    File that is still live Puts the first object (`:226`) and then fails with `ErrDeleteLiveFile` (`:295`); the
+    transaction rolls back and the object stays. Same fix direction: run the live-file delete check with the guard,
+    before the first Put.
   - Production steps: none.
-  - Fix direction: exclude the self-parented row in the sub-folder query (or walk with a visited set). One pin per tree:
-    the changes scan on a root folder terminates and lists files of nested sub-folders.
-  - Production steps: none until fixed.
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
