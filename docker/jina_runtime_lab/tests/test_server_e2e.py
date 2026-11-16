@@ -88,25 +88,46 @@ class ServerEndToEndPin(unittest.TestCase):
         cls._tmp.cleanup()
 
     def _direct(self) -> gate.Collected:
+        """The same inputs through the loader in-process, split exactly as server.py splits each request
+        (model batches of HF_RUNTIME_MAX_BATCH_SIZE), so padded batches are compared like for like."""
         model = self.model
         images = [Image.open(io.BytesIO(p)).convert("RGB") for p in self.pages]
 
-        def text_mv(texts, prompt_name):
-            return [np.asarray(model.encode_text([t], task="retrieval", prompt_name=prompt_name, return_multivector=True, return_numpy=True)[0]) for t in texts]
+        def split(indices):
+            return [indices[i : i + SERVER_BATCH] for i in range(0, len(indices), SERVER_BATCH)]
 
-        def text_sv(texts, prompt_name):
-            return [model.encode_text([t], task="retrieval", prompt_name=prompt_name, return_numpy=True)[0] for t in texts]
+        def run(items, encode, requests):
+            out = []
+            for request in requests:
+                for chunk in split(request):
+                    result = encode([items[i] for i in chunk])
+                    out.extend(np.asarray(r.float() if isinstance(r, torch.Tensor) else r) for r in result)
+            return out
 
-        query_mv = text_mv(self.queries, "query")
-        page_mv = [np.asarray(model.encode_image([i], task="retrieval", return_multivector=True, return_numpy=True)[0]) for i in images]
-        passage_mv = text_mv(self.passages, "passage")
+        def text_mv(texts, prompt_name, requests):
+            return run(texts, lambda b: model.encode_text(b, task="retrieval", prompt_name=prompt_name, return_multivector=True, return_numpy=True), requests)
+
+        def text_sv(texts, prompt_name, requests):
+            return run(texts, lambda b: model.encode_text(b, task="retrieval", prompt_name=prompt_name, return_numpy=True), requests)
+
+        def page_mv(requests):
+            return run(images, lambda b: model.encode_image(b, task="retrieval", return_multivector=True, return_numpy=True), requests)
+
+        singles = [[i] for i in range(20)]
+        query_mv = text_mv(self.queries, "query", singles)
+        passage_mv = text_mv(self.passages, "passage", [list(range(20))])  # /score encodes all passages in one request
         return gate.Collected(
-            multivectors={"query_mv_single": query_mv, "query_mv_batch": query_mv, "page_mv_single": page_mv, "page_mv_batch": page_mv},
+            multivectors={
+                "query_mv_single": query_mv,
+                "query_mv_batch": text_mv(self.queries, "query", gate.TEXT_BATCHES),
+                "page_mv_single": page_mv(singles),
+                "page_mv_batch": page_mv(gate.PAGE_BATCHES),
+            },
             singles={
-                "query_sv_single": text_sv(self.queries, "query"),
-                "query_sv_batch": text_sv(self.queries, "query"),
-                "passage_sv_single": text_sv(self.passages, "passage"),
-                "passage_sv_batch": text_sv(self.passages, "passage"),
+                "query_sv_single": text_sv(self.queries, "query", singles),
+                "query_sv_batch": text_sv(self.queries, "query", gate.TEXT_BATCHES),
+                "passage_sv_single": text_sv(self.passages, "passage", singles),
+                "passage_sv_batch": text_sv(self.passages, "passage", gate.TEXT_BATCHES),
             },
             passage_scores=[[gate.maxsim(q, p) for p in passage_mv] for q in query_mv],
         )
@@ -118,11 +139,10 @@ class ServerEndToEndPin(unittest.TestCase):
     def test_served_vectors_equal_direct_loader_calls(self):
         direct = self._direct()
         # server.py's /score keeps max(0.0, MaxSim) (production code, unchanged); a random tiny model has negative
-        # MaxSim values, real jina vectors do not. Scores are checked here against the clamped direct value with an
-        # absolute tolerance (padded server batches under bf16 autocast against singletons); vectors by the gate.
+        # MaxSim values, real jina vectors do not. Same batching on both sides, so the clamped scores match closely.
         served_scores = np.asarray(self.served.passage_scores)
         direct_scores = np.maximum(np.asarray(direct.passage_scores), 0.0)
-        np.testing.assert_allclose(served_scores, direct_scores, atol=0.02 * max(1.0, float(np.abs(direct_scores).max())))
+        np.testing.assert_allclose(served_scores, direct_scores, rtol=1e-5, atol=1e-5)
         direct.passage_scores = self.served.passage_scores
         report = gate.evaluate(self.served, direct)
         self.assertEqual(report["verdict"], "PASS", report["failures"])
@@ -134,3 +154,60 @@ class ServerEndToEndPin(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CpuFallbackPin(unittest.TestCase):
+    """Code review r1 F1: with HF_RUNTIME_CPU_FALLBACK=0 a GPU OOM answers 503 and the model is not moved."""
+
+    @classmethod
+    def setUpClass(cls):
+        import importlib
+        from unittest import mock
+
+        moves: list[tuple] = []
+
+        class FakeModel:
+            def to(self, *args, **kwargs):
+                moves.append((args, kwargs))
+                return self
+
+            def eval(self):
+                return self
+
+        env = {"HF_RUNTIME_REVISION": "0" * 40, "HF_RUNTIME_DEVICE": "cpu", "HF_RUNTIME_CPU_FALLBACK": "0"}
+        with mock.patch.dict(os.environ, env), mock.patch("jina_v4_native.load_jina_v4", return_value=FakeModel()):
+            sys.modules.pop("server", None)
+            cls.server = importlib.import_module("server")
+        cls.moves = moves
+
+    @classmethod
+    def tearDownClass(cls):
+        sys.modules.pop("server", None)
+
+    def _oom(self):
+        raise torch.OutOfMemoryError("CUDA out of memory (simulated)")
+
+    def test_env_turns_the_fallback_off(self):
+        self.assertFalse(self.server.CPU_FALLBACK)
+
+    def test_gpu_oom_answers_503_without_moving_the_model(self):
+        from fastapi import HTTPException
+        from unittest import mock
+
+        self.moves.clear()
+        with mock.patch.object(self.server, "DEVICE", "cuda"):
+            with self.assertRaises(HTTPException) as caught:
+                self.server._encode_with_cpu_fallback(self._oom)
+        self.assertEqual(caught.exception.status_code, 503)
+        self.assertEqual(self.moves, [])
+        self.assertIsNone(self.server.RUNTIME_FAULT)
+
+    def test_fallback_on_still_moves_to_cpu(self):
+        from unittest import mock
+
+        self.moves.clear()
+        with mock.patch.object(self.server, "DEVICE", "cuda"), mock.patch.object(self.server, "CPU_FALLBACK", True), \
+                mock.patch.object(torch.cuda, "empty_cache"):
+            calls = iter([self._oom, lambda: "ok"])
+            self.assertEqual(self.server._encode_with_cpu_fallback(lambda: next(calls)()), "ok")
+        self.assertEqual(self.moves[0], (("cpu",), {"dtype": torch.float32}))

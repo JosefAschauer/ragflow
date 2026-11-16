@@ -1,25 +1,88 @@
 #!/usr/bin/env bash
-# Run the U0b equivalence gate: native instance (ragflow-go-jina-native) against production's jina-hf-runtime
-# through the lab egress (model-egress:18080 on ragflow-go-lab_model-egress, docker/compose.go-egress.yml).
-# The gate container joins both networks; production is only read (its /embed, /pooling, /score, /health).
-# Needs the operator's GPU slot: the reference requests run on production's GPU, the candidate on the instance.
-# Usage: docker/jina_runtime_lab/gate/run_gate.sh <out dir> [extra u0b_gate.py args, e.g. --allow-batch-mismatch]
+# The U0b equivalence gate, both required runs (needs the operator's GPU slot):
+#   1. the native instance at HF_RUNTIME_MAX_BATCH_SIZE=1 (production's batch size) against production;
+#   2. the instance restarted at 8 (padded model batches) against production, --allow-batch-mismatch;
+# then `u0b_gate.py combine`: U0b is PASS only when both runs pass (<out>/u0b_overall.json).
+# Production (jina-hf-runtime) is reached read-only through the lab egress (model-egress:18080 on
+# ragflow-go-lab_model-egress, docker/compose.go-egress.yml). Before the runs, production's StartedAt and the host
+# cache's refs/main are recorded (read-only docker inspect and a file read): production loads unpinned main.
+# The instance is stopped on exit.
+# Usage: docker/jina_runtime_lab/gate/run_gate.sh <out dir>
+# Exit code: the overall verdict, 0 PASS, 1 JinaDrift, 2 GateInvalid, 3 GateError.
 set -euo pipefail
 gate_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-out="${1:?usage: run_gate.sh <out dir> [gate args]}"
-shift
+compose_file="$gate_dir/../compose.jina-native.yml"
+out="${1:?usage: run_gate.sh <out dir>}"
 mkdir -p "$out"
 out="$(cd "$out" && pwd)"
-name="ragflow-go-jina-native-gate"
-docker rm -f "$name" >/dev/null 2>&1 || true
-docker create --name "$name" --network ragflow-go-jina-native-net --memory 4g \
-  -u "$(id -u):$(id -g)" -e PYTHONDONTWRITEBYTECODE=1 \
-  -v "$gate_dir":/gate:ro -v "$out":/out \
-  --entrypoint python ragflow-go-jina-native:local -B /gate/u0b_gate.py \
-  --native http://ragflow-go-jina-native:8080 --reference http://model-egress:18080 \
-  --fixtures /gate --out /out "$@" >/dev/null
-docker network connect ragflow-go-lab_model-egress "$name"
-status=0
-timeout 3600 docker start -a "$name" || status=$?
-docker rm -f "$name" >/dev/null
-exit "$status"
+image="ragflow-go-jina-native:local"
+instance="ragflow-go-jina-native"
+gate_name="ragflow-go-jina-native-gate"
+refs_main_file="/home/jo/rf/.cache/hub/models--jinaai--jina-embeddings-v4/refs/main"
+compose=(docker compose -p ragflow-go-jina-native -f "$compose_file")
+
+free -g
+nvidia-smi --query-gpu=index,memory.used,memory.total --format=csv
+
+started_at="$(docker inspect jina-hf-runtime --format '{{.State.StartedAt}}')"
+refs_main="$(cat "$refs_main_file")"
+refs_main_mtime="$(stat -c %y "$refs_main_file")"
+printf '{"container": "jina-hf-runtime", "started_at": "%s", "refs_main": "%s", "refs_main_mtime": "%s", "native_revision": "853c867b65b749f3c3c72a06868140d842e04f06"}\n' \
+  "$started_at" "$refs_main" "$refs_main_mtime" > "$out/production_facts.json"
+cat "$out/production_facts.json"
+
+cleanup() {
+  docker rm -f "$gate_name" >/dev/null 2>&1 || true
+  "${compose[@]}" down >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
+
+start_instance() {
+  JINA_NATIVE_MAX_BATCH_SIZE="$1" "${compose[@]}" up -d --force-recreate
+  local deadline=$((SECONDS + 900))
+  until docker logs "$instance" 2>&1 | grep -q "Application startup complete"; do
+    if [[ "$(docker inspect "$instance" --format '{{.State.Running}}')" != "true" ]]; then
+      docker logs --tail 50 "$instance" >&2
+      echo "instance exited during startup" >&2
+      return 1
+    fi
+    if (( SECONDS > deadline )); then
+      echo "instance did not start within 900 s" >&2
+      return 1
+    fi
+    sleep 5
+  done
+}
+
+run_gate() {  # <run dir name> [gate args]
+  local run="$1"
+  shift
+  mkdir -p "$out/$run"
+  docker rm -f "$gate_name" >/dev/null 2>&1 || true
+  docker create --name "$gate_name" --network ragflow-go-jina-native-net --memory 4g \
+    -u "$(id -u):$(id -g)" -e PYTHONDONTWRITEBYTECODE=1 \
+    -v "$gate_dir":/gate:ro -v "$out":/out \
+    --entrypoint python "$image" -B /gate/u0b_gate.py \
+    --native "http://$instance:8080" --reference http://model-egress:18080 \
+    --fixtures /gate --out "/out/$run" --production-facts /out/production_facts.json "$@" >/dev/null
+  docker network connect ragflow-go-lab_model-egress "$gate_name"
+  local status=0
+  timeout 3600 docker start -a "$gate_name" || status=$?
+  docker rm -f "$gate_name" >/dev/null
+  echo "run $run: exit $status"
+}
+
+for batch in 1 8; do
+  extra=()
+  [[ "$batch" == 8 ]] && extra=(--allow-batch-mismatch)
+  if start_instance "$batch"; then
+    run_gate "batch$batch" "${extra[@]}"
+  else
+    mkdir -p "$out/batch$batch"
+    printf '{"verdict": "GateError", "error": "native instance did not start (batch %s)"}\n' "$batch" \
+      > "$out/batch$batch/u0b_gate_report.json"
+  fi
+done
+
+docker run --rm --network none -u "$(id -u):$(id -g)" -v "$gate_dir":/gate:ro -v "$out":/out \
+  --entrypoint python "$image" -B /gate/u0b_gate.py combine /out/batch1 /out/batch8 /out/u0b_overall.json

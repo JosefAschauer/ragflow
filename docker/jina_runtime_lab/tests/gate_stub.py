@@ -16,6 +16,7 @@ app = FastAPI()
 NOISE = float(os.environ.get("STUB_NOISE", "0"))
 BATCH = int(os.environ.get("STUB_BATCH", "1"))
 FAIL_PATH = os.environ.get("STUB_FAIL", "")  # this path answers 500, like a runtime error mid-gate
+DROP_IMAGE = os.environ.get("STUB_DROP_IMAGE", "") == "1"  # lose one image of a multi-image request
 
 
 @app.middleware("http")
@@ -64,6 +65,8 @@ async def pooling(body: dict[str, Any]):
         items = [_text_mv(t) for t in body["input"]]
     else:
         items = [_image_mv(part["image_url"]["url"]) for m in body["messages"] for part in m["content"]]
+        if DROP_IMAGE and len(items) > 1:
+            items = items[:-1]
     return {"data": [{"index": i, "data": v.tolist()} for i, v in enumerate(items)]}
 
 

@@ -143,6 +143,47 @@ class VerdictPin(unittest.TestCase):
         self.assertTrue(gate.check_health({**ok, "device": "cpu"}, ok, True))
 
 
+class ReviewR1Pin(unittest.TestCase):
+    """Code review r1: F2 bit-identical sides, F3 overall verdict over both runs, F4 batch top-5."""
+
+    def test_bit_identical(self):
+        side = _collected()
+        self.assertTrue(gate.bit_identical(side, copy.deepcopy(side)))
+        near = copy.deepcopy(side)
+        near.singles["query_sv_single"][0] = near.singles["query_sv_single"][0] * (1 + 1e-7)
+        self.assertFalse(gate.bit_identical(near, side))
+        scores = copy.deepcopy(side)
+        scores.passage_scores[0][0] += 1e-9
+        self.assertFalse(gate.bit_identical(scores, side))
+
+    def test_batch_top5_order_change_is_drift(self):
+        reference = _collected()
+        native = copy.deepcopy(reference)
+        q = native.multivectors["query_mv_batch"][0]
+        scores = [gate.maxsim(q, p) for p in native.multivectors["page_mv_batch"]]
+        first, second = gate.top_k(scores)[:2]
+        pages = native.multivectors["page_mv_batch"]
+        pages[first], pages[second] = pages[second], pages[first]
+        failures = gate.evaluate(native, reference)["failures"]
+        self.assertIn("page_maxsim_top5_batch[0]", failures)
+        self.assertNotIn("page_maxsim_top5[0]", failures)
+
+    @staticmethod
+    def _report(verdict, native_batch, reference_batch=1):
+        return {"verdict": verdict, "health": {"native": {"batch_size": native_batch}, "reference": {"batch_size": reference_batch}}}
+
+    def test_overall_verdict_needs_both_runs(self):
+        r = self._report
+        self.assertEqual(gate.overall_verdict(r("PASS", 1), r("PASS", 8))["verdict"], "PASS")
+        self.assertEqual(gate.overall_verdict(r("PASS", 1), r("PASS", 1))["verdict"], "GateInvalid")
+        self.assertEqual(gate.overall_verdict(r("PASS", 8), r("PASS", 8))["verdict"], "GateInvalid")
+        self.assertEqual(gate.overall_verdict(r("PASS", 1), r("PASS", 8, 8))["verdict"], "GateInvalid")
+        self.assertEqual(gate.overall_verdict(r("PASS", 1), r("JinaDrift", 8))["verdict"], "JinaDrift")
+        self.assertEqual(gate.overall_verdict(r("GateError", 1), r("JinaDrift", 8))["verdict"], "JinaDrift")
+        self.assertEqual(gate.overall_verdict(r("PASS", 1), {"verdict": "GateError"})["verdict"], "GateError")
+        self.assertEqual(gate.overall_verdict(r("PASS", 1), r("GateError", 8))["verdict"], "GateError")
+
+
 def _free_port() -> int:
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
@@ -152,9 +193,10 @@ def _free_port() -> int:
 class GateEndToEndPin(unittest.TestCase):
     """The whole script over HTTP against two stub runtimes and the real fixtures."""
 
-    def _stub(self, noise: str, batch: str = "1", fail: str = ""):
+    def _stub(self, noise: str, batch: str = "1", fail: str = "", drop_image: bool = False):
         port = _free_port()
-        env = {**os.environ, "STUB_NOISE": noise, "STUB_BATCH": batch, "STUB_FAIL": fail}
+        env = {**os.environ, "STUB_NOISE": noise, "STUB_BATCH": batch, "STUB_FAIL": fail,
+               "STUB_DROP_IMAGE": "1" if drop_image else ""}
         proc = subprocess.Popen(
             [sys.executable, "-B", "-m", "uvicorn", "gate_stub:app", "--host", "127.0.0.1", "--port", str(port), "--log-level", "warning"],
             cwd=str(Path(__file__).resolve().parent), env=env,
@@ -169,31 +211,53 @@ class GateEndToEndPin(unittest.TestCase):
                 time.sleep(0.1)
         self.fail("stub did not start")
 
-    def _run(self, native: str, reference: str, *extra: str, vectors: list | None = None):
-        with tempfile.TemporaryDirectory() as out:
+    def _run(self, native: str, reference: str, *extra: str, vectors: list | None = None, out: str | None = None):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = out or tmp
             code = gate.main(["--native", native, "--reference", reference, "--out", out, "--fixtures", str(LAB / "gate"), *extra])
             if vectors is not None and (Path(out) / "u0b_gate_vectors.npz").exists():
                 with np.load(Path(out) / "u0b_gate_vectors.npz") as saved:
                     vectors.extend(saved.files)
             return code, json.loads((Path(out) / "u0b_gate_report.json").read_text())
 
-    def test_identical_runtimes_pass_and_drifting_one_fails(self):
+    # NEAR: a runtime that differs from the reference only in the last bits, as two implementations do.
+    NEAR = "0.0001"
+
+    def test_equivalent_runtimes_pass_and_drifting_one_fails(self):
         reference = self._stub("0")
         saved: list[str] = []
-        code, report = self._run(self._stub("0"), reference, vectors=saved)
+        with tempfile.NamedTemporaryFile("w", suffix=".json") as facts:
+            json.dump({"started_at": "2026-10-29T13:58:59Z", "refs_main": "853c867b"}, facts)
+            facts.flush()
+            code, report = self._run(self._stub(self.NEAR), reference, "--production-facts", facts.name, vectors=saved)
         self.assertEqual((code, report["verdict"]), (0, "PASS"), report.get("failures"))
+        self.assertEqual(report["production"]["refs_main"], "853c867b")
         self.assertIn("native/page_mv_batch/19", saved)
         self.assertIn("reference/passage_scores", saved)
         page = next(f for f in report["fixtures"] if f["fixture"] == "page_mv_single[0]")
         self.assertIn("argmin_in_image_span", page)
         self.assertEqual(report["summary"]["fixtures"], 20 * 4 + 20 * 4)
-        self.assertEqual(report["summary"]["rankings"], 20 + 20)
+        self.assertEqual(report["summary"]["rankings"], 20 + 20 + 20)
         code, report = self._run(self._stub("0.05"), reference)
         self.assertEqual((code, report["verdict"]), (1, "JinaDrift"))
 
+    def test_self_comparison_is_invalid(self):
+        reference = self._stub("0")
+        code, report = self._run(reference + "/", reference)
+        self.assertEqual((code, report["verdict"]), (2, "GateInvalid"))
+        self.assertIn("same", report["problems"][0])
+        code, report = self._run(self._stub("0"), reference)  # a second address of the same runtime
+        self.assertEqual((code, report["verdict"]), (2, "GateInvalid"))
+        self.assertIn("bit-identical", report["problems"][0])
+
+    def test_item_count_mismatch_is_gate_error_with_report(self):
+        code, report = self._run(self._stub(self.NEAR, drop_image=True), self._stub("0"))
+        self.assertEqual((code, report["verdict"]), (3, "GateError"))
+        self.assertIn("item counts differ", report["error"])
+
     def test_failed_request_is_gate_error_with_partial_data(self):
         saved: list[str] = []
-        code, report = self._run(self._stub("0", fail="/score"), self._stub("0"), vectors=saved)
+        code, report = self._run(self._stub(self.NEAR, fail="/score"), self._stub("0"), vectors=saved)
         self.assertEqual((code, report["verdict"], report["side"]), (3, "GateError", "native"))
         self.assertIn("500", report["error"])
         self.assertIn("reference/passage_scores", saved)
@@ -201,13 +265,18 @@ class GateEndToEndPin(unittest.TestCase):
         code, report = self._run("http://127.0.0.1:1", self._stub("0"))
         self.assertEqual((code, report["verdict"]), (3, "GateError"))
 
-    def test_batch_size_mismatch_is_invalid_unless_allowed(self):
+    def test_batch_size_mismatch_is_invalid_unless_allowed_and_combine_needs_both_runs(self):
         reference = self._stub("0")
-        native = self._stub("0", batch="8")
-        code, report = self._run(native, reference)
+        native_padded = self._stub(self.NEAR, batch="8")
+        code, report = self._run(native_padded, reference)
         self.assertEqual((code, report["verdict"]), (2, "GateInvalid"))
-        code, report = self._run(native, reference, "--allow-batch-mismatch")
-        self.assertEqual(code, 0)
+        with tempfile.TemporaryDirectory() as root:
+            singleton, padded, overall = f"{root}/b1", f"{root}/b8", f"{root}/overall.json"
+            self.assertEqual(self._run(self._stub(self.NEAR), reference, out=singleton)[0], 0)
+            self.assertEqual(self._run(native_padded, reference, "--allow-batch-mismatch", out=padded)[0], 0)
+            self.assertEqual(gate.main(["combine", singleton, padded, overall]), 0)
+            self.assertEqual(json.loads(Path(overall).read_text())["verdict"], "PASS")
+            self.assertEqual(gate.main(["combine", singleton, singleton, overall]), 2)  # batch-1-only pair
 
 
 if __name__ == "__main__":

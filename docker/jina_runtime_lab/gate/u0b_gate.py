@@ -14,7 +14,13 @@ passages per query (the design sets no threshold for that cell). Any miss is the
 Run it with run_gate.sh (a container on the native instance's network and the lab's model-egress network).
 Writes <out>/u0b_gate_report.json (per-fixture metrics; page fixtures split image-token and text-token cosines and
 name the worst token) and <out>/u0b_gate_vectors.npz (both sides' raw outputs), and prints the verdict.
-Exit 0 PASS, 1 JinaDrift, 2 GateInvalid (health check), 3 GateError (a request failed; partial data kept).
+Exit 0 PASS, 1 JinaDrift, 2 GateInvalid (same URL, health mismatch, or bit-identical outputs: both URLs reach one
+runtime), 3 GateError (a request failed, partial data kept; or the sides returned different item counts).
+The page top-5 check runs on the singleton cells and on the batch cells.
+
+U0b needs two runs, both PASS: the native instance at production's batch size 1, and again at batch size 8 (padded
+model batches, --allow-batch-mismatch). `u0b_gate.py combine <singleton out> <padded out> <overall.json>` gives the
+overall verdict and refuses a pair whose batch sizes are not 1/1 and >1/1. run_gate.sh does all of it.
 """
 
 from __future__ import annotations
@@ -145,15 +151,17 @@ def evaluate(native: Collected, reference: Collected) -> dict[str, Any]:
                 failures.append(f"{name}[{index}]")
 
     rankings = []
-    queries_n, queries_r = native.multivectors["query_mv_single"], reference.multivectors["query_mv_single"]
-    pages_n, pages_r = native.multivectors["page_mv_single"], reference.multivectors["page_mv_single"]
-    for qi in range(len(queries_r)):
-        top_n = top_k([maxsim(queries_n[qi], page) for page in pages_n])
-        top_r = top_k([maxsim(queries_r[qi], page) for page in pages_r])
-        ok = top_n == top_r
-        rankings.append({"query": qi, "kind": "page_maxsim_top5", "native": top_n, "reference": top_r, "pass": ok})
-        if not ok:
-            failures.append(f"page_maxsim_top5[{qi}]")
+    for cell in ("single", "batch"):
+        queries_n, queries_r = native.multivectors[f"query_mv_{cell}"], reference.multivectors[f"query_mv_{cell}"]
+        pages_n, pages_r = native.multivectors[f"page_mv_{cell}"], reference.multivectors[f"page_mv_{cell}"]
+        kind = "page_maxsim_top5" if cell == "single" else "page_maxsim_top5_batch"
+        for qi in range(len(queries_r)):
+            top_n = top_k([maxsim(queries_n[qi], page) for page in pages_n])
+            top_r = top_k([maxsim(queries_r[qi], page) for page in pages_r])
+            ok = top_n == top_r
+            rankings.append({"query": qi, "kind": kind, "native": top_n, "reference": top_r, "pass": ok})
+            if not ok:
+                failures.append(f"{kind}[{qi}]")
     for qi, (row_n, row_r) in enumerate(zip(native.passage_scores, reference.passage_scores, strict=True)):
         worst = max(abs(a - b) / max(abs(b), 1e-9) for a, b in zip(row_n, row_r, strict=True))
         ok = all(score_ok(a, b) for a, b in zip(row_n, row_r, strict=True)) and top_k(row_n) == top_k(row_r)
@@ -179,6 +187,51 @@ def evaluate(native: Collected, reference: Collected) -> dict[str, Any]:
         "fixtures": fixtures,
         "rankings": rankings,
     }
+
+
+def bit_identical(native: Collected, reference: Collected) -> bool:
+    """True when every output of both sides is exactly equal: the 5.23 merged-bf16 path cannot reproduce the 4.57
+    unmerged path bit for bit, so this means both URLs reach the same runtime (an alias or a proxy loop)."""
+    if set(native.multivectors) != set(reference.multivectors) or set(native.singles) != set(reference.singles):
+        return False
+    for group_n, group_r in ((native.multivectors, reference.multivectors), (native.singles, reference.singles)):
+        for name, items in group_r.items():
+            if len(group_n[name]) != len(items):
+                return False
+            if not all(np.array_equal(np.asarray(a), np.asarray(b)) for a, b in zip(group_n[name], items)):
+                return False
+    return native.passage_scores == reference.passage_scores
+
+
+def overall_verdict(singleton: dict[str, Any], padded: dict[str, Any]) -> dict[str, Any]:
+    """U0b passes only when both runs pass: native at production's batch size (1) and native with padded model
+    batches (batch size > 1), both against production at batch size 1."""
+    problems = []
+    for label, report, want_padded in (("singleton", singleton, False), ("padded", padded, True)):
+        health = report.get("health")
+        if not health:  # the run failed before /health answered; its own verdict says why
+            continue
+        native_batch = (health.get("native") or {}).get("batch_size")
+        reference_batch = (health.get("reference") or {}).get("batch_size")
+        if reference_batch != 1:
+            problems.append(f"{label} run: reference batch_size {reference_batch!r}, expected 1")
+        if want_padded and not (isinstance(native_batch, int) and native_batch > 1):
+            problems.append(f"padded run: native batch_size {native_batch!r}, expected > 1")
+        if not want_padded and native_batch != 1:
+            problems.append(f"singleton run: native batch_size {native_batch!r}, expected 1")
+    verdicts = {"singleton": singleton.get("verdict"), "padded": padded.get("verdict")}
+    if problems:
+        verdict = "GateInvalid"
+    elif all(v == "PASS" for v in verdicts.values()):
+        verdict = "PASS"
+    else:
+        # a measured drift in either run outranks a run that could not be measured
+        order = ["JinaDrift", "GateError", "GateInvalid"]
+        verdict = next((v for v in order if v in verdicts.values()), "GateError")
+    return {"verdict": verdict, "runs": verdicts, "problems": problems}
+
+
+EXIT_CODES = {"PASS": 0, "JinaDrift": 1, "GateInvalid": 2, "GateError": 3}
 
 
 # ---- collection (HTTP) ----------------------------------------------------------------------------------------
@@ -284,7 +337,31 @@ def load_fixtures(fixtures: Path) -> tuple[list[str], list[str], list[bytes], li
     return texts["queries"], texts["passages"], pages, manifest
 
 
+def _finish(out: Path, report: dict[str, Any], summary: dict[str, Any]) -> int:
+    (out / "u0b_gate_report.json").write_text(json.dumps(report, indent=1) + "\n")
+    print(json.dumps(summary))
+    return EXIT_CODES[report["verdict"]]
+
+
+def combine(argv: list[str]) -> int:
+    """`u0b_gate.py combine <singleton out dir> <padded out dir> <overall json>`: the U0b verdict over both runs."""
+    singleton_dir, padded_dir, overall_path = argv
+    reports = [json.loads((Path(d) / "u0b_gate_report.json").read_text()) for d in (singleton_dir, padded_dir)]
+    overall = overall_verdict(*reports)
+    overall["production"] = reports[0].get("production")
+    Path(overall_path).write_text(json.dumps(overall, indent=1) + "\n")
+    print(json.dumps(overall))
+    return EXIT_CODES[overall["verdict"]]
+
+
+def _same_url(a: str, b: str) -> bool:
+    return a.strip().rstrip("/").lower() == b.strip().rstrip("/").lower()
+
+
 def main(argv: list[str] | None = None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["combine"]:
+        return combine(argv[1:])
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--native", default="http://ragflow-go-jina-native:8080")
     parser.add_argument("--reference", default="http://model-egress:18080")
@@ -294,6 +371,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--timeout", type=float, default=600.0)
     parser.add_argument("--allow-batch-mismatch", action="store_true",
                         help="compare a native instance with a larger HF_RUNTIME_MAX_BATCH_SIZE (padded model batches)")
+    parser.add_argument("--production-facts", help="JSON written by run_gate.sh: production's StartedAt and refs/main")
     args = parser.parse_args(argv)
 
     out = Path(args.out)
@@ -304,22 +382,23 @@ def main(argv: list[str] | None = None) -> int:
     reference = Endpoint(args.reference, api_key, args.timeout)
     report: dict[str, Any] = {"native": args.native, "reference": args.reference,
                               "pages": manifest, "queries": len(queries), "passages": len(passages)}
+    if args.production_facts:
+        report["production"] = json.loads(Path(args.production_facts).read_text())
+    if _same_url(args.native, args.reference):
+        report.update({"verdict": "GateInvalid", "problems": ["native and reference URLs are the same"]})
+        return _finish(out, report, {"verdict": "GateInvalid", "problems": report["problems"]})
     health: dict[str, Any] = {}
     for side, endpoint in (("native", native), ("reference", reference)):
         try:
             health[side] = endpoint.get("/health")
         except Exception as error:
             report.update({"verdict": "GateError", "side": side, "error": f"{type(error).__name__}: {error}"[:2000]})
-            (out / "u0b_gate_report.json").write_text(json.dumps(report, indent=1) + "\n")
-            print(json.dumps({"verdict": "GateError", "side": side, "error": report["error"]}))
-            return 3
+            return _finish(out, report, {"verdict": "GateError", "side": side, "error": report["error"]})
     report["health"] = health
     problems = check_health(health["native"], health["reference"], args.allow_batch_mismatch)
     if problems:
         report.update({"verdict": "GateInvalid", "problems": problems})
-        (out / "u0b_gate_report.json").write_text(json.dumps(report, indent=1) + "\n")
-        print(json.dumps({"verdict": "GateInvalid", "problems": problems}))
-        return 2
+        return _finish(out, report, {"verdict": "GateInvalid", "problems": problems})
 
     sides = {side: Collected(multivectors={}, singles={}, passage_scores=[]) for side in ("reference", "native")}
     seconds: dict[str, float] = {}
@@ -331,16 +410,19 @@ def main(argv: list[str] | None = None) -> int:
             save_vectors(out / "u0b_gate_vectors.npz", sides)
             report.update({"verdict": "GateError", "side": side, "error": f"{type(error).__name__}: {error}"[:2000],
                            "seconds": seconds})
-            (out / "u0b_gate_report.json").write_text(json.dumps(report, indent=1) + "\n")
-            print(json.dumps({"verdict": "GateError", "side": side, "error": report["error"]}))
-            return 3
+            return _finish(out, report, {"verdict": "GateError", "side": side, "error": report["error"]})
         seconds[side] = round(time.time() - started, 1)
     save_vectors(out / "u0b_gate_vectors.npz", sides)
-    report.update(evaluate(sides["native"], sides["reference"]))
     report["seconds"] = seconds
-    (out / "u0b_gate_report.json").write_text(json.dumps(report, indent=1) + "\n")
-    print(json.dumps({"verdict": report["verdict"], "failures": report["failures"], "summary": report["summary"]}))
-    return 0 if report["verdict"] == "PASS" else 1
+    if bit_identical(sides["native"], sides["reference"]):
+        report.update({"verdict": "GateInvalid", "problems": ["every native output is bit-identical to the reference: both URLs reach one runtime"]})
+        return _finish(out, report, {"verdict": "GateInvalid", "problems": report["problems"]})
+    try:
+        report.update(evaluate(sides["native"], sides["reference"]))
+    except ValueError as error:  # the sides returned different item counts: not comparable
+        report.update({"verdict": "GateError", "error": f"item counts differ: {error}"[:2000]})
+        return _finish(out, report, {"verdict": "GateError", "error": report["error"]})
+    return _finish(out, report, {"verdict": report["verdict"], "failures": report["failures"], "summary": report["summary"]})
 
 
 if __name__ == "__main__":
