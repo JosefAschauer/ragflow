@@ -394,3 +394,202 @@ func TestCommitAuthz_P14_IdentityMustMatchAuthor(t *testing.T) {
 		f.assertRefused(t, before, err, permission.ErrPermissionDenied)
 	})
 }
+
+// ── U2: tenant (G2), Update on the File (G3), not a folder (G4), LOCAL (G5) ──
+
+// requireUpdate asserts a pin precondition: userID holds Update on the row, so
+// a denial in the pin comes from the guard under test and not from G3.
+func (f *commitGuardFixture) requireUpdate(t *testing.T, userID string, kind permission.ResourceKind, id string) {
+	t.Helper()
+	if err := permission.NewDatabaseChecker(f.db).CheckResource(guardCtx(t, userID), permission.ResourceRef{Kind: kind, ID: id}, permission.OperationUpdate); err != nil {
+		t.Fatalf("precondition: %s holds Update on %s, got %v", userID, id, err)
+	}
+}
+
+// P0: positive control for every pin run as the member. The context tenant
+// varies: G2 compares with the folder's tenant, never the caller's.
+func TestCommitAuthz_P0_MemberCommitsOnOwnFolder(t *testing.T) {
+	for _, contextTenant := range []string{guardTenant, "tenant-other"} {
+		t.Run(contextTenant, func(t *testing.T) {
+			f := newCommitGuardFixture(t)
+			ctx := permission.WithIdentity(t.Context(), guardMember, contextTenant)
+
+			modify := guardModify("fm")
+			commit, err := f.svc.CreateCommit(ctx, guardFM, guardMember, "guard pin", []entity.FileChange{modify})
+			if err != nil {
+				t.Fatalf("member modify on own folder: %v", err)
+			}
+			f.assertModified(t, commit, modify, 0)
+
+			commit, err = f.svc.CreateCommit(ctx, guardFM, guardMember, "guard pin", []entity.FileChange{guardRename("fm", "fm-renamed.txt")})
+			if err != nil {
+				t.Fatalf("member rename on own folder: %v", err)
+			}
+			f.assertRenamed(t, commit, "fm", "fm-renamed.txt")
+		})
+	}
+}
+
+// P4: Update on the folder does not cover a File in it that the caller cannot
+// write.
+func TestCommitAuthz_P4_FolderUpdateDoesNotCoverOthersFile(t *testing.T) {
+	f := newCommitGuardFixture(t)
+	before := f.snapshot(t)
+	_, err := f.commit(t, guardMember, guardFM, guardModify("fm-by-o"))
+	f.assertRefused(t, before, err, permission.ErrPermissionDenied)
+}
+
+// P5: a row of another tenant inside the folder's tree is refused even when
+// the caller holds Update on it.
+func TestCommitAuthz_P5_ForeignTenantRowRefused(t *testing.T) {
+	f := newCommitGuardFixture(t)
+	f.requireUpdate(t, guardMember, permission.ResourceKindFile, "fm-foreign")
+	before := f.snapshot(t)
+	_, err := f.commit(t, guardMember, guardFM, guardModify("fm-foreign"))
+	f.assertRefused(t, before, err, permission.ErrPermissionDenied)
+}
+
+// P6: a knowledgebase File belongs to its document; neither the dataset
+// folder nor the root takes a commit change on it.
+func TestCommitAuthz_P6_KnowledgebaseFileRefused(t *testing.T) {
+	for _, folderID := range []string{guardKD, guardRoot} {
+		for _, change := range []entity.FileChange{guardModify("k"), guardRename("k", "renamed.pdf")} {
+			t.Run(folderID+"/"+change.Operation, func(t *testing.T) {
+				f := newCommitGuardFixture(t)
+				before := f.snapshot(t)
+				_, err := f.commit(t, guardOwner, folderID, change)
+				f.assertRefused(t, before, err, ErrCommitTargetNotLocal)
+			})
+		}
+	}
+}
+
+// P7: LOCAL is an allow-list; a source type other than "" and "local" is
+// refused, not only "knowledgebase".
+func TestCommitAuthz_P7_SkillSpaceSourceRefused(t *testing.T) {
+	f := newCommitGuardFixture(t)
+	before := f.snapshot(t)
+	_, err := f.commit(t, guardOwner, guardFO, guardModify("fo-skill"))
+	f.assertRefused(t, before, err, ErrCommitTargetNotLocal)
+}
+
+// P8: source_type "local" is LOCAL.
+func TestCommitAuthz_P8_LocalSourceAccepted(t *testing.T) {
+	f := newCommitGuardFixture(t)
+	change := guardModify("fo-local")
+	commit, err := f.commit(t, guardOwner, guardFO, change)
+	if err != nil {
+		t.Fatalf("commit on a local-source file: %v", err)
+	}
+	f.assertModified(t, commit, change, 0)
+}
+
+// P9: a folder row takes no content and is not renamed by a commit.
+func TestCommitAuthz_P9_SubfolderTargetRefused(t *testing.T) {
+	for _, change := range []entity.FileChange{guardModify("fo-sub"), guardRename("fo-sub", "renamed")} {
+		t.Run(change.Operation, func(t *testing.T) {
+			f := newCommitGuardFixture(t)
+			before := f.snapshot(t)
+			_, err := f.commit(t, guardOwner, guardFO, change)
+			f.assertRefused(t, before, err, ErrCommitTargetNotFile)
+		})
+	}
+}
+
+// P10: the commit folder itself is a target like any other; the ancestry
+// shortcut for id == folderID does not bypass G2-G5.
+func TestCommitAuthz_P10_CommitFolderAsTargetRefused(t *testing.T) {
+	for _, folderID := range []string{guardFO, guardRoot} {
+		t.Run(folderID, func(t *testing.T) {
+			f := newCommitGuardFixture(t)
+			before := f.snapshot(t)
+			_, err := f.commit(t, guardOwner, folderID, guardRename(folderID, "renamed"))
+			f.assertRefused(t, before, err, ErrCommitTargetNotFile)
+		})
+	}
+}
+
+// P11: a caller without Update on a row is denied before its type or source
+// is looked at, so the answer discloses neither.
+func TestCommitAuthz_P11_DenialBeforeKindChecks(t *testing.T) {
+	for _, id := range []string{"fm-sub-by-o", "fm-kb-by-o"} {
+		t.Run(id, func(t *testing.T) {
+			f := newCommitGuardFixture(t)
+			before := f.snapshot(t)
+			_, err := f.commit(t, guardMember, guardFM, guardModify(id))
+			f.assertRefused(t, before, err, permission.ErrPermissionDenied)
+		})
+	}
+}
+
+// P15: an ID with any operation other than delete is row-writing, whatever
+// the order of its operations.
+func TestCommitAuthz_P15_DeleteDoesNotExemptRowWritingID(t *testing.T) {
+	orders := map[string][]entity.FileChange{
+		"delete then rename": {guardDelete("k"), guardRename("k", "renamed.pdf")},
+		"rename then delete": {guardRename("k", "renamed.pdf"), guardDelete("k")},
+	}
+	for name, changes := range orders {
+		t.Run(name, func(t *testing.T) {
+			f := newCommitGuardFixture(t)
+			before := f.snapshot(t)
+			_, err := f.commit(t, guardOwner, guardKD, changes...)
+			f.assertRefused(t, before, err, ErrCommitTargetNotLocal)
+		})
+	}
+}
+
+// P16: an unknown operation gets the full guard. The target is in the
+// folder's previous tree state, so the history check alone would pass it.
+func TestCommitAuthz_P16_UnknownOperationIsRowWriting(t *testing.T) {
+	f := newCommitGuardFixture(t)
+	f.seedCommit(t, "seed-fm", guardFM, `{"fm-by-o":{"hash":"h","location":".objects/h","name":"by-o.txt","size":3,"status":"1","parent_id":"folder-m"}}`)
+	before := f.snapshot(t)
+	_, err := f.commit(t, guardMember, guardFM, entity.FileChange{FileID: "fm-by-o", FileName: "by-o.txt", Operation: "touch"})
+	f.assertRefused(t, before, err, permission.ErrPermissionDenied)
+}
+
+// P21: a LOCAL file in a subfolder is committed without Update being asked on
+// its ancestors. One change per commit: a commit holds one item per file.
+func TestCommitAuthz_P21_FileInSubfolderAccepted(t *testing.T) {
+	f := newCommitGuardFixture(t)
+	for _, change := range []entity.FileChange{guardAdd("fo-nested"), guardModify("fo-nested")} {
+		putsBefore := f.store.puts
+		commit, err := f.commit(t, guardOwner, guardFO, change)
+		if err != nil {
+			t.Fatalf("%s of a file in a subfolder: %v", change.Operation, err)
+		}
+		f.assertModified(t, commit, change, putsBefore)
+	}
+	commit, err := f.commit(t, guardOwner, guardFO, guardRename("fo-nested", "nested-renamed.txt"))
+	if err != nil {
+		t.Fatalf("rename of a file in a subfolder: %v", err)
+	}
+	f.assertRenamed(t, commit, "fo-nested", "nested-renamed.txt")
+}
+
+// P22: every target is checked before the first object write. A valid add
+// comes first; the refused change second must leave no object behind.
+func TestCommitAuthz_P22_AllTargetsCheckedBeforeObjectWrites(t *testing.T) {
+	cases := []struct {
+		guard  string
+		change entity.FileChange
+		want   error
+	}{
+		{"G2 tenant", guardModify("fo-foreign"), permission.ErrPermissionDenied},
+		{"G3 file permission", guardModify("fo-by-m"), permission.ErrPermissionDenied},
+		{"G4 not a folder", guardModify("fo-sub"), ErrCommitTargetNotFile},
+		{"G5 local", guardModify("fo-skill"), ErrCommitTargetNotLocal},
+	}
+	for _, tc := range cases {
+		t.Run(tc.guard, func(t *testing.T) {
+			f := newCommitGuardFixture(t)
+			if tc.guard == "G2 tenant" {
+				f.requireUpdate(t, guardOwner, permission.ResourceKindFile, "fo-foreign")
+			}
+			before := f.snapshot(t)
+			_, err := f.commit(t, guardOwner, guardFO, guardAdd("fo"), tc.change)
+			f.assertRefused(t, before, err, tc.want)
+		})
+	}
+}

@@ -139,6 +139,13 @@ const (
 	FileSourceS3            FileSource = "s3"
 )
 
+// IsLocalFileSource reports whether a File row's source_type marks a file the
+// file manager owns: the empty value or "local". It is an allow-list, so a
+// source type added later is not treated as local until it is listed here.
+func IsLocalFileSource(sourceType string) bool {
+	return sourceType == string(FileSourceLocal) || sourceType == "local"
+}
+
 // Knowledgebase represents the knowledge base model
 type Knowledgebase struct {
 	ID                     string     `gorm:"column:id;primaryKey;size:32" json:"id"`

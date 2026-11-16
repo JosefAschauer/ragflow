@@ -77,6 +77,20 @@ var ErrDeleteLiveFile = errors.New("cannot commit the deletion of a file that is
 // of a server fault.
 var ErrInvalidRenameTarget = errors.New("invalid file rename target")
 
+// ErrCommitTargetNotFile rejects a change that would write a folder row. A
+// commit writes the content and name of files; folders are renamed through
+// move, which applies the folder rules.
+var ErrCommitTargetNotFile = errors.New("commit target is not a file")
+
+// ErrCommitTargetNotLocal rejects a change on a File the file manager does not
+// own, such as a dataset's knowledgebase File, which belongs to its document.
+// The whole commit is refused: skipping the change would report a commit
+// whose tree state claims a write that was not made.
+var ErrCommitTargetNotLocal = errors.New("commit target is not a local file")
+
+// commitPermissionBatchSize bounds the resources of one checker call.
+const commitPermissionBatchSize = 500
+
 // fileTreeContains reports whether fileID, or one of its ancestors, is folderID.
 // It walks from the file upwards rather than scanning the folder, and treats an
 // unknown ID as outside: a deletion is only valid for a file that is already
@@ -433,6 +447,74 @@ func (s *FileCommitService) authorizeCommitFiles(ctx context.Context, tx *gorm.D
 		ID:   folder.ID,
 	}, permission.OperationUpdate); err != nil {
 		return commitPermissionError(err, "folder "+folder.ID)
+	}
+	return authorizeCommitTargets(ctx, checker, &folder, ids, scoped)
+}
+
+// authorizeCommitTargets checks every row-writing target of a commit, all of
+// them before the first object write: the row belongs to the folder's tenant
+// (G2), the caller holds Update on it (G3), it is not a folder (G4) and its
+// source is LOCAL (G5). Both permission checks run over all targets before
+// the kind checks, so a caller without Update on a row learns nothing about
+// its type or source. Targets are visited in request order, so the error
+// names the first offending ID; any refusal refuses the whole commit.
+func authorizeCommitTargets(ctx context.Context, checker *permission.Checker, folder *entity.File, ids []string, scoped map[string]*entity.File) error {
+	targets := make([]*entity.File, 0, len(scoped))
+	for _, id := range ids {
+		if file, ok := scoped[id]; ok {
+			targets = append(targets, file)
+		}
+	}
+	if len(targets) == 0 {
+		return nil
+	}
+
+	for _, file := range targets {
+		if file.TenantID != folder.TenantID {
+			return fmt.Errorf("%w: file %s is outside the tenant of folder %s", permission.ErrPermissionDenied, file.ID, folder.ID)
+		}
+	}
+
+	for start := 0; start < len(targets); start += commitPermissionBatchSize {
+		end := start + commitPermissionBatchSize
+		if end > len(targets) {
+			end = len(targets)
+		}
+		refs := make([]permission.ResourceRef, 0, end-start)
+		for _, file := range targets[start:end] {
+			kind := permission.ResourceKindFile
+			if file.Type == FileTypeFolder {
+				kind = permission.ResourceKindFolder
+			}
+			refs = append(refs, permission.ResourceRef{Kind: kind, ID: file.ID})
+		}
+		accessible, err := checker.FilterResources(ctx, refs, permission.OperationUpdate)
+		if err != nil {
+			return err
+		}
+		if len(accessible) != len(refs) {
+			allowed := make(map[permission.ResourceRef]struct{}, len(accessible))
+			for _, ref := range accessible {
+				allowed[ref] = struct{}{}
+			}
+			for _, ref := range refs {
+				if _, ok := allowed[ref]; !ok {
+					return fmt.Errorf("%w: file %s", permission.ErrPermissionDenied, ref.ID)
+				}
+			}
+			return permission.ErrPermissionDenied
+		}
+	}
+
+	for _, file := range targets {
+		if file.Type == FileTypeFolder {
+			return fmt.Errorf("%w: %s", ErrCommitTargetNotFile, file.ID)
+		}
+	}
+	for _, file := range targets {
+		if !entity.IsLocalFileSource(file.SourceType) {
+			return fmt.Errorf("%w: %s", ErrCommitTargetNotLocal, file.ID)
+		}
 	}
 	return nil
 }
