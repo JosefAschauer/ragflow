@@ -3273,6 +3273,38 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
         does not.
       - Fork fix: add `File.id != folder_id` to the sub-folder query, folded into the fork RC-149 unit (same file and
         API). It is not a security item, so it needs no Mythos plan; one pin per input cell still applies.
+- **RC-158 (concurrent file commits on one folder lose each other's tree state; found by the RC-153 unit 1 design
+  (`Mythos_session`, design §7 S1) 2026-11-16, confirmed by the lab session reading; not run; upstream origin;
+  pre-existing; not fixed):**
+  - Lab: `CreateCommit` reads the latest commit and its `tree_state` with `dao.DB` before the transaction opens
+    (`internal/service/file/file_commit.go:139-148`). The transaction starts at `:169`.
+  - Two commits on one folder can therefore build on the same parent. Each writes a full `tree_state` derived from
+    that base, so the later one drops the earlier one's entries from the folder history (lost update).
+  - File rows are written by both, so live data stays consistent. The loss is in history, diffs and the
+    uncommitted-changes view.
+  - Fork: not checked (`file_commit_service.py:220-404`).
+  - Fix direction: read the latest commit inside the transaction, under a lock on the folder row
+    (`authorizeCommitFiles` already locks it), or serialise on the parent id.
+- **RC-159 (a commit rename does not rename the documents linked to the File; found by the RC-153 unit 1 design (S2)
+  2026-11-16, confirmed by the lab session reading; not run; upstream origin; pre-existing; not fixed):**
+  - Lab: the commit rename updates only `file.name` (`file_commit.go:295`). The file manager's rename
+    (`MoveFiles`, `file_folder.go:671-674`) also calls `renameLinkedDocuments`.
+  - So a LOCAL File linked into datasets keeps its old document names after a commit rename.
+  - Fork: not checked.
+  - Fix direction: one rename path for both writers. The RC-153 unit 1 design decides whether commit rename stays
+    (open decision O4/O8).
+- **RC-160 (access policy questions for the operator, found by the RC-153 unit 1 enumeration and review 2026-11-16;
+  confirmed by reading; upstream origin; pre-existing; decision needed before a fix):**
+  1. F3: a dataset-linked share grants the dataset's owner and, for a team dataset, its tenant members every owner
+     operation (Update, Delete, Share) on the uploader's LOCAL File. Lab: `fileResource` gives shared access
+     `OwnerOperations` (`internal/permission/database_source.go:1226-1268`, `policy.go:765-767`). Fork:
+     `check_file_team_permission` has no read/write distinction at all (`api/common/check_team_permission.py:40-59`).
+  2. F11: a former tenant member keeps every owner operation on the folders and Files they created, because ownership
+     is checked before membership (`policy.go:590-597`).
+  3. S7 (review R6): Read on the tenant root, which every member has, exposes the commit history, trees and committed
+     content at the root, although file listing filters by per-File Read (`handler/file_commit.go:256-629`).
+  - F3 and F11 are recorded as decisions O1 and O2 in `audits/rc153_commit_authz_20261116/design.md` §8. S7 is not
+    yet a decision there. No change until the operator decides.
   - Fix direction: exclude the self-parented row in the sub-folder query (or walk with a visited set). One pin per tree:
     the changes scan on a root folder terminates and lists files of nested sub-folders.
   - Production steps: none until fixed.
