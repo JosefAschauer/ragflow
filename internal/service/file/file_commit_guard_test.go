@@ -98,6 +98,10 @@ func newCommitGuardFixture(t *testing.T) *commitGuardFixture {
 		guardFile("fo-nested", "fo-sub", guardTenant, guardOwner, "nested.txt", "txt", local),
 		guardFile("fo-by-m", guardFO, guardTenant, guardMember, "by-m.txt", "txt", local),
 		guardFile("fo-foreign", guardFO, guardForeignTenant, guardOwner, "foreign.txt", "txt", local),
+		// A subfolder of FO that M created, holding a file O created: O has
+		// no Update on the subfolder, only on the file (P21).
+		guardFile("fo-msub", guardFO, guardTenant, guardMember, "member-sub", FileTypeFolder, local),
+		guardFile("fo-msub-file", "fo-msub", guardTenant, guardOwner, "in-member-sub.txt", "txt", local),
 
 		guardFile(guardFM, guardRoot, guardTenant, guardMember, "folder-m", FileTypeFolder, local),
 		guardFile("fm", guardFM, guardTenant, guardMember, "fm.txt", "txt", local),
@@ -550,22 +554,35 @@ func TestCommitAuthz_P16_UnknownOperationIsRowWriting(t *testing.T) {
 }
 
 // P21: a LOCAL file in a subfolder is committed without Update being asked on
-// its ancestors. One change per commit: a commit holds one item per file.
+// its ancestors. "fo-msub-file" sits in a subfolder O cannot update, so a
+// guard that demanded Update on ancestors would refuse it. One change per
+// commit: a commit holds one item per file.
 func TestCommitAuthz_P21_FileInSubfolderAccepted(t *testing.T) {
-	f := newCommitGuardFixture(t)
-	for _, change := range []entity.FileChange{guardAdd("fo-nested"), guardModify("fo-nested")} {
-		putsBefore := f.store.puts
-		commit, err := f.commit(t, guardOwner, guardFO, change)
-		if err != nil {
-			t.Fatalf("%s of a file in a subfolder: %v", change.Operation, err)
-		}
-		f.assertModified(t, commit, change, putsBefore)
+	for _, id := range []string{"fo-nested", "fo-msub-file"} {
+		t.Run(id, func(t *testing.T) {
+			f := newCommitGuardFixture(t)
+			if id == "fo-msub-file" {
+				if err := permission.NewDatabaseChecker(f.db).CheckResource(guardCtx(t, guardOwner), permission.ResourceRef{
+					Kind: permission.ResourceKindFolder, ID: "fo-msub",
+				}, permission.OperationUpdate); !errors.Is(err, permission.ErrPermissionDenied) {
+					t.Fatalf("precondition: O holds no Update on fo-msub, got %v", err)
+				}
+			}
+			for _, change := range []entity.FileChange{guardAdd(id), guardModify(id)} {
+				putsBefore := f.store.puts
+				commit, err := f.commit(t, guardOwner, guardFO, change)
+				if err != nil {
+					t.Fatalf("%s of a file in a subfolder: %v", change.Operation, err)
+				}
+				f.assertModified(t, commit, change, putsBefore)
+			}
+			commit, err := f.commit(t, guardOwner, guardFO, guardRename(id, "renamed-"+id+".txt"))
+			if err != nil {
+				t.Fatalf("rename of a file in a subfolder: %v", err)
+			}
+			f.assertRenamed(t, commit, id, "renamed-"+id+".txt")
+		})
 	}
-	commit, err := f.commit(t, guardOwner, guardFO, guardRename("fo-nested", "nested-renamed.txt"))
-	if err != nil {
-		t.Fatalf("rename of a file in a subfolder: %v", err)
-	}
-	f.assertRenamed(t, commit, "fo-nested", "nested-renamed.txt")
 }
 
 // P22: every target is checked before the first object write. A valid add
