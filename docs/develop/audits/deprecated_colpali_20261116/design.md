@@ -249,3 +249,16 @@ each case needs. Tests go through `_resolve_adapter`, `adapter.load` and `Huggin
 
 Critical files: `rag/llm/vision_retrieval_model.py`, `rag/svr/task_executor.py`, `rag/utils/vision_sparse.py`,
 `pyproject.toml` + `uv.lock`, `test/unit_test/rag/llm/test_vision_retrieval_cache_lifecycle.py` (pin pattern).
+
+### 9.1 Operator decisions (2026-11-16, binding)
+
+- **Q1:** out-of-process runtime for ColQwen3.5 only. The four `vidore/colqwen2.5-v0.2` `HuggingFace` rows stay
+  in-process until measured.
+- **Q2:** custom-code checkpoints (`trust_remote_code=True`) must load from a pinned revision; unpinned custom code is
+  refused. This changes §2.2 step 2 and adds a pin (pinned revision accepted; unpinned custom code refused).
+- **Q3:** accepted. A family repo without an ST v6 config fails clearly.
+- **Q4:** RC-162 is fixed here, as U1.
+- **Q5:** `vision_pool_strategy` stays `auto` for new ColQwen3.5 datasets until the gold set says otherwise.
+- **Timing:** nothing switches before the lab product is production-mature. This design is implemented and proven in
+  the lab first. Production deploy, the `qdrant_vision_test` re-parse (U6) and any encoder or runtime switch wait for
+  that milestone.
