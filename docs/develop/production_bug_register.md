@@ -3226,6 +3226,30 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - The operator rule of 2026-10-29 (restart an executor that holds VRAM) is a workaround, not a fix.
   - Fix direction: release the CUDA models after a parse finishes, or run GPU parsing in a short-lived subprocess.
   - Lab: not checked.
+- **RC-156 (security: the fork's file-manager write routes do not authorise the target folder; found by the lab
+  RC-153 enumeration 2026-11-16 (`audits/rc153_commit_authz_20261116/enumeration.md` §8), verified by the ragflow_p1
+  session by reading `fb972ca9c`, not run; fork code of upstream shape, upstream Python not checked; pre-existing;
+  not known to be exploited; not fixed). Belongs with RC-149; planned through `Mythos_session`:**
+  - Where: `api/apps/services/file_api_service.py`, called from `api/apps/restful_apis/file_api.py:79, :89, :252`.
+    The routes add no check: they pass `tenant_id` and the body ids straight through.
+    1. `upload_file` checks only that `pf_id` exists (`:47-49`, `FileService.get_by_id`). It then creates sub-folders
+       under it (`:64-76`), writes the object to bucket `last_folder.id` (`:80-84`), and inserts a File with
+       `parent_id = last_folder.id` and the caller's `tenant_id` (`:85-95`).
+    2. `create_folder` checks only `is_parent_folder_exist(pf_id)` (`:121-122`) before inserting a folder under it.
+    3. `move_files` checks the sources with `check_file_team_permission` (`:507-514`), but the destination only for
+       existence (`:517-520`). So a permitted File can be moved into any folder by id.
+  - Effect, by reading: an authenticated user (JWT or API key) who knows another tenant's folder id can plant Files,
+    folders or moved items in it. They carry the caller's `tenant_id` but sit in the other tenant's tree and bucket.
+    Folder ids are UUIDs, so exposure depends on an id leaking, but there is no authorisation boundary.
+  - Fix direction: one shared rule with RC-149 and lab RC-153 item 2: every file-manager write authorises the target
+    folder with a write permission for the caller, not only its existence. Upload, create-folder, the move destination
+    and the file commit use the same check.
+  - Production steps: none until fixed.
+  - Lab: not affected, by reading (main session, 2026-11-16).
+    - `UploadFile` requires the parent folder's tenant to be the caller's, plus Create on it
+      (`internal/service/file/file_upload.go:52-57`).
+    - `CreateFolder` does the same (`file_folder.go:480-485`).
+    - `MoveFiles` checks Create on the destination (`file_folder.go:573-575`) and Update on every source.
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
