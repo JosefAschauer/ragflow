@@ -79,6 +79,9 @@ def _resolve_dtype(dtype_name: str) -> torch.dtype:
 
 DTYPE = _resolve_dtype(DTYPE_NAME)
 
+# HF_RUNTIME_CPU_FALLBACK=0 answers a GPU OOM with 503 instead of moving the model to the CPU as float32
+# (about 15 GB of host memory); the lab instance runs with it off.
+CPU_FALLBACK = os.getenv("HF_RUNTIME_CPU_FALLBACK", "1").strip() != "0"
 # The native loader runs sdpa unless told otherwise; flash-attn is not installed in this image.
 ATTN_IMPLEMENTATION = os.getenv("HF_RUNTIME_ATTN_IMPLEMENTATION", "").strip() or "sdpa"
 
@@ -280,6 +283,9 @@ def _encode_with_cpu_fallback(run):
     except torch.OutOfMemoryError:
         if not DEVICE.startswith("cuda"):
             raise
+        if not CPU_FALLBACK:
+            torch.cuda.empty_cache()
+            raise HTTPException(status_code=503, detail="encode did not fit in VRAM; CPU fallback disabled")
         LOGGER.warning("encode did not fit in VRAM; retrying this input on the CPU", exc_info=True)
         torch.cuda.empty_cache()
         global RUNTIME_FAULT

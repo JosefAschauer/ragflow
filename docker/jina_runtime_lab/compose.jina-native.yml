@@ -1,11 +1,9 @@
 # The lab's second jina instance for the U0b equivalence gate (design.md section 8 U0, u0b_native_loader_design.md).
 # NOT started by default: it needs about 8.5 GB on the shared GPU, so it runs only in a GPU slot the operator
 # grants. Own project and own internal network: no route out, HF cache read-only, offline, revision pinned.
-# Batch size matches production's jina-hf-runtime (HF_RUNTIME_MAX_BATCH_SIZE=1); set JINA_NATIVE_MAX_BATCH_SIZE=8
-# for the padded-batch run (the gate then needs --allow-batch-mismatch).
-#   up:   docker compose -p ragflow-go-jina-native -f docker/jina_runtime_lab/compose.jina-native.yml up -d
-#   gate: docker/jina_runtime_lab/gate/run_gate.sh <out dir>
-#   stop: docker compose -p ragflow-go-jina-native -f docker/jina_runtime_lab/compose.jina-native.yml down
+# gate/run_gate.sh starts it twice (JINA_NATIVE_MAX_BATCH_SIZE=1, production's batch size, then 8 for padded model
+# batches), runs the gate against each and stops it; U0b passes only when both runs pass.
+#   stop by hand: docker compose -p ragflow-go-jina-native -f docker/jina_runtime_lab/compose.jina-native.yml down
 name: ragflow-go-jina-native
 
 networks:
@@ -26,6 +24,9 @@ services:
       HF_RUNTIME_DTYPE: bfloat16
       HF_RUNTIME_MAX_BATCH_SIZE: "${JINA_NATIVE_MAX_BATCH_SIZE:-1}"
       HF_HUB_OFFLINE: "1"
+      # No CPU fallback: the float32 model (~15 GB) fits neither the cap below nor the host. A GPU OOM answers 503,
+      # which the gate reports as GateError.
+      HF_RUNTIME_CPU_FALLBACK: "0"
     volumes:
       - type: bind
         source: /home/jo/rf/.cache
@@ -40,7 +41,7 @@ services:
               device_ids: ["0"]
               capabilities: [gpu]
     # The load holds the bf16 weights (~7.5 GiB) in host RAM before moving them to the GPU; the cap keeps a failed
-    # load inside this container instead of the host's OOM killer (check `free -g` before `up`).
+    # load inside this container instead of the host's OOM killer (check `free -g` before starting).
     mem_limit: 12g
     memswap_limit: 12g
     logging:
