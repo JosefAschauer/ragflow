@@ -1,6 +1,7 @@
 package file
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"testing"
@@ -8,6 +9,7 @@ import (
 	"ragflow/internal/dao"
 	"ragflow/internal/entity"
 	"ragflow/internal/permission"
+	"ragflow/internal/permission/testsupport"
 	"ragflow/internal/storage"
 
 	"github.com/glebarez/sqlite"
@@ -23,13 +25,34 @@ func newCommitDeleteTestDB(t *testing.T) *gorm.DB {
 	if sqlDB, serr := db.DB(); serr == nil {
 		sqlDB.SetMaxOpenConns(1)
 	}
-	if err := db.AutoMigrate(&entity.FileCommit{}, &entity.FileCommitItem{}, &entity.File{}); err != nil {
+	// The permission checker reads user_tenant, file2document, document and
+	// knowledgebase for every File and folder row it authorizes.
+	if err := db.AutoMigrate(
+		&entity.FileCommit{},
+		&entity.FileCommitItem{},
+		&entity.File{},
+		&entity.File2Document{},
+		&entity.Document{},
+		&entity.Knowledgebase{},
+		&entity.UserTenant{},
+	); err != nil {
 		t.Fatalf("auto migrate: %v", err)
 	}
 	old := dao.DB
 	dao.DB = db
 	t.Cleanup(func() { dao.DB = old })
+	seedTenantMembership(t, db, "u1", "t1", permission.RoleOwner)
+	if err := testsupport.PrepareEnterprisePermissionFixture(db, "t1", "u1"); err != nil {
+		t.Fatalf("prepare permission fixture: %v", err)
+	}
 	return db
+}
+
+// commitDeleteOwnerContext is the request identity of u1, who created every
+// row these tests seed and commits as the folder owner.
+func commitDeleteOwnerContext(t *testing.T) context.Context {
+	t.Helper()
+	return permission.WithIdentity(t.Context(), "u1", "t1")
 }
 
 // A committed file whose live row is already gone is the only shape
@@ -44,7 +67,7 @@ func TestCreateCommit_DeleteRecordsTombstoneWhenLiveFileIsGone(t *testing.T) {
 	}
 	seedFolder(t, db, "folder-1", "")
 
-	commit, err := NewFileCommitService().CreateCommit(t.Context(), "folder-1", "u1", "remove a.txt", []entity.FileChange{
+	commit, err := NewFileCommitService().CreateCommit(commitDeleteOwnerContext(t), "folder-1", "u1", "remove a.txt", []entity.FileChange{
 		{FileID: "f1", FileName: "a.txt", Operation: "delete"},
 	})
 	if err != nil {
@@ -114,7 +137,7 @@ func TestCreateCommit_RejectsDeleteOfLiveFile(t *testing.T) {
 	seedLiveFile(t, db, "f4", "sub-1")
 
 	for _, fileID := range []string{"f2", "f4"} {
-		_, err := NewFileCommitService().CreateCommit(t.Context(), "folder-1", "u1", "remove "+fileID, []entity.FileChange{
+		_, err := NewFileCommitService().CreateCommit(commitDeleteOwnerContext(t), "folder-1", "u1", "remove "+fileID, []entity.FileChange{
 			{FileID: fileID, FileName: fileID + ".txt", Operation: "delete"},
 		})
 		if !errors.Is(err, ErrDeleteLiveFile) {
@@ -143,7 +166,7 @@ func TestCreateCommit_AllowsDeleteOfFileOutsideFolder(t *testing.T) {
 	seedFolder(t, db, "folder-1", "")
 	seedLiveFile(t, db, "f3", "other-folder")
 
-	if _, err := NewFileCommitService().CreateCommit(t.Context(), "folder-1", "u1", "remove f3", []entity.FileChange{
+	if _, err := NewFileCommitService().CreateCommit(commitDeleteOwnerContext(t), "folder-1", "u1", "remove f3", []entity.FileChange{
 		{FileID: "f3", FileName: "c.txt", Operation: "delete"},
 	}); err != nil {
 		t.Fatalf("delete of a file outside the folder: %v", err)
@@ -162,7 +185,7 @@ func TestCreateCommit_RejectsDeleteOfUnknownFile(t *testing.T) {
 	}
 	seedFolder(t, db, "folder-1", "")
 
-	if _, err := NewFileCommitService().CreateCommit(t.Context(), "folder-1", "u1", "remove ghost", []entity.FileChange{
+	if _, err := NewFileCommitService().CreateCommit(commitDeleteOwnerContext(t), "folder-1", "u1", "remove ghost", []entity.FileChange{
 		{FileID: "no-such-file", FileName: "ghost.txt", Operation: "delete"},
 	}); !errors.Is(err, permission.ErrPermissionDenied) {
 		t.Fatalf("delete of unknown file: err = %v, want permission.ErrPermissionDenied", err)
@@ -191,7 +214,7 @@ func TestCreateCommit_RejectsDeleteOfOutOfFolderFileAbsentFromTree(t *testing.T)
 	seedFolder(t, db, "other-folder", "")
 	seedLiveFile(t, db, "alien-file", "other-folder")
 
-	if _, err := NewFileCommitService().CreateCommit(t.Context(), "folder-1", "u1", "delete alien", []entity.FileChange{
+	if _, err := NewFileCommitService().CreateCommit(commitDeleteOwnerContext(t), "folder-1", "u1", "delete alien", []entity.FileChange{
 		{FileID: "alien-file", FileName: "alien.txt", Operation: "delete"},
 	}); !errors.Is(err, permission.ErrPermissionDenied) {
 		t.Fatalf("delete of out-of-folder file absent from tree: err = %v, want permission.ErrPermissionDenied", err)
@@ -219,7 +242,7 @@ func TestCreateCommitRejectsInvalidRenameBeforeWritingObjects(t *testing.T) {
 	factory.SetStorage(store)
 	t.Cleanup(func() { factory.SetStorage(original) })
 
-	_, err := NewFileCommitService().CreateCommit(t.Context(), "folder-1", "u1", "rename", []entity.FileChange{
+	_, err := NewFileCommitService().CreateCommit(commitDeleteOwnerContext(t), "folder-1", "u1", "rename", []entity.FileChange{
 		{FileID: "f1", FileName: "a.txt", Operation: "add", Content: "data"},
 		{FileID: "f1", Operation: "rename", NewName: "  "},
 	})
