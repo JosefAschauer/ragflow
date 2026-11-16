@@ -3303,8 +3303,9 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
      is checked before membership (`policy.go:590-597`).
   3. S7 (review R6): Read on the tenant root, which every member has, exposes the commit history, trees and committed
      content at the root, although file listing filters by per-File Read (`handler/file_commit.go:256-629`).
-  - F3 and F11 are recorded as decisions O1 and O2 in `audits/rc153_commit_authz_20261116/design.md` §8. S7 is not
-    yet a decision there. No change until the operator decides.
+  - Recorded as decisions O1, O2 and O9 in `audits/rc153_commit_authz_20261116/design.md` §8.
+  - Operator, 2026-11-16: unchanged in RC-153 unit 1. RC-160 gets its own unit after unit 1, enumeration first, with
+    its plan by Claude-Mythos-5-2 (security).
   - Fix direction: exclude the self-parented row in the sub-folder query (or walk with a visited set). One pin per tree:
     the changes scan on a root folder terminates and lists files of nested sub-folders.
   - Production steps: none until fixed.

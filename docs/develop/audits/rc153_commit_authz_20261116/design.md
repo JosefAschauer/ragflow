@@ -430,3 +430,15 @@ None of these is decided by this design. Where the design has a default, it is s
 | O7 | Should a commit refuse a LOCAL File that is linked to a dataset (S3)? | no | decide with item 1 and the LOCAL-link design |
 | O9 (S7, RC-160 item 3) | Should every tenant member keep reading commit history, trees and committed content at the tenant root (Read on the root, review R6)? | unchanged; the seven read routes are not edited (H3 pins that). After this unit only the tenant owner adds content there. | `folderAccessible` and its seven read callers, or the root's `TenantOperations` (then also browse and upload at the root) |
 | O8 | Commit rename: (a) accept that a chain or swap inside one commit is refused by the collision check; (b) also apply move's `/` and extension rules? | (a) accepted; (b) not applied | commit route only |
+
+### 8.1 Operator decisions (2026-11-16, binding)
+
+- O3, O4, O5, O8: the defaults are accepted. A commit needs Update on the folder, so members can no longer commit on
+  the tenant root. Folder rename through a commit is removed; move still renames folders.
+  `POST /datasets/:id/commits` stays. A rename chain or swap inside one commit is refused, and commit rename does not
+  get move's `/` and extension rules.
+- O1, O2, O9 (register RC-160): unchanged in this unit. RC-160 gets its own unit after unit 1, enumeration first; it
+  is a security item, so its plan goes to Claude-Mythos-5-2.
+- O6: its own unit. Enumerate the existing mixed-tenant rows first. In this unit, G2 only refuses such Files in
+  commits.
+- O7: no. Revisit with RC-153 item 1.
