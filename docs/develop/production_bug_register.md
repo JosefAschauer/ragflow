@@ -3331,6 +3331,34 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     `MultiVectorEncoder` and delete `_ColPaliEngineAdapter` in both trees. Design:
     `audits/deprecated_colpali_20261116/design.md`.
   - Production steps: after the fork change, re-parse `qdrant_vision_test` so its vectors come from the new runtime.
+- **RC-162 (in-process jina-embeddings-v4 and nemotron vision models cannot load; found by the deprecated-modules
+  design 2026-11-16, confirmed by the lab session reading the fork at `fb972ca9c`; not run; fork, introduced by
+  `a83a5f024` (2026-07-27); latent; not fixed):**
+  - `_CachedVisionResources.resources()` (`rag/llm/vision_retrieval_model.py:951-954`) raises "disposed while in use"
+    when `processor is None`.
+  - `_JinaEmbeddingsV4Adapter.load` (`:325`) and `_NemotronColEmbedAdapter.load` (`:413`) return `(model, None)`.
+  - Effect: a local `HuggingFace` jina-v4 or nemotron vision model fails on its first encode.
+  - Why it never showed: production serves jina-v4 through `jina-hf-runtime` over HTTP, which takes another path.
+  - Fix direction: detect disposal by `adapter is None` alone. Unit U1 of
+    `audits/deprecated_colpali_20261116/design.md`; pinned by its P9.
+  - Lab: identical vendor copy; same latent defect.
+  - Production steps: none; latent.
+- **RC-163 (a file commit with two changes on one File fails after storing its objects, so they are orphaned; found by
+  the RC-153 unit 1 implementer 2026-11-16, confirmed by the lab session reading both trees; not run; upstream
+  origin; pre-existing; not fixed):**
+  - `file_commit_item` has a unique `(commit_id, file_id)` index. Go: `uniqueIndex:idx_commit_file`
+    (`internal/entity/file_commit.go:50-51`). Peewee: `indexes = ((("commit_id", "file_id"), True),)`
+    (`api/db/db_models.py:1433-1435`).
+  - Lab mechanism: `CreateCommit` calls `storage.Put` for each add/modify (`internal/service/file/file_commit.go:212`)
+    and inserts the item afterwards (`:312`). A second change on the same file id, e.g. modify then rename, fails the
+    item insert. The transaction rolls back, and the objects already Put remain.
+  - Effect: the request fails with a 500. Orphan objects stay under `.objects/<sha256>` in the folder bucket. The API
+    accepts such commits, so a client can send them.
+  - Fork: same index. `create_commit` writes items per change (`file_commit_service.py:397`); the order of its Puts was
+    not checked.
+  - Fix direction: refuse duplicate file ids before any Put (caller input, 400), or merge them into one item. The RC-153
+    unit 1 guard runs before the loop, so the duplicate check belongs next to it. Not in unit 1's reviewed scope.
+  - Production steps: none.
   - Fix direction: exclude the self-parented row in the sub-folder query (or walk with a visited set). One pin per tree:
     the changes scan on a root folder terminates and lists files of nested sub-folders.
   - Production steps: none until fixed.
