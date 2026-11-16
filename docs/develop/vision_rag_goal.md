@@ -65,3 +65,18 @@ multilingual (ru/de/zh) score was found for any model: our gold set must decide.
 
 Added open questions: encoder choice (320-d ColQwen3 family vs jina-v4, on the gold set, priced by the re-encode);
 GLIE as stage 1 on cached vectors.
+
+**Stage-1 candidate (operator's external chat, 2026-11-16, checked against the code the same day):** use a trained
+single-vector PAGE embedding as stage 1 instead of a vector pooled from the multi-vectors. Keep MaxSim on the existing
+multi-vectors and the text lane unchanged.
+- The rest of that proposal is already the lab design (`vision_sidecar/vendor/rag/utils/qdrant_conn.py:303-321`):
+  `vision_late`/`vision_dense` are MAX_SIM multivectors with HNSW off (`m=0`), optionally quantized; `vision_global` is
+  the one HNSW-indexed (`m=16`) vector per page.
+- What differs is stage 1. Today it is pooled from the multi-vectors (toolkit or row mean) rather than trained.
+- Lowest-risk test: jina-v4's own single-vector image embedding (2048-d, Matryoshka). It is the same model, so there is
+  no new runtime and only the global vector is re-encoded. Score it on the gold set against today's pooled vector,
+  under "Stage 1 recall" above.
+- A second option is Qwen3-VL-Embedding (Apache-2.0, dense only, `audits/deprecated_colpali_20261116/encoder_candidates.md`).
+- The chat's claim of 20-30× more storage concerns the Nemotron ColEmbed models only, and was not verified.
+- Not before the vision fork is complete in the lab (order above), and nothing switches in production before the lab
+  is production-mature (operator, 2026-11-16).
