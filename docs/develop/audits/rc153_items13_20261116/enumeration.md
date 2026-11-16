@@ -1,0 +1,270 @@
+# RC-153 items 1 and 3: enumeration (unit 3, for review)
+
+Date: 2026-11-16. Tree: `spike/go-qdrant-rc1` at `7f82b1351` (RC-153 item 2 guard merged at `ed8fcf9e9`).
+Scope: an enumeration only. No design, no code change. A fix direction appears only as a one-line pointer.
+
+Every claim is **by reading** unless it says **ran**. Line numbers are HEAD lines.
+
+Register drift: the register cites the commit `Put` at `file_commit.go:212`. At HEAD it is `:226`, because the RC-153
+unit 1 guard added lines; upstream `origin/main` still has it at `:212`. The register cites `file_content.go:50-57` as
+"the live read". That is the *fallback* `GetStorageAddress`. The primary live read is `handler/file.go:543` (§3). The
+register is not edited here.
+
+Terms:
+- **commit object**: the object at `(commit.folder_id, ".objects/<sha256>")`.
+- **commit folder**: the folder named in the commit route; it can be the File's parent or any ancestor of it.
+- **namer**: anything that names a commit object: a File row through `(parent_id, location)`, a `file_commit_item`
+  through `new_hash`/`old_hash` plus `commit.folder_id`, or a `tree_state` entry through `hash`/`location` plus
+  `commit.folder_id`.
+
+## 1. Impact checked
+
+The CodeGraph CLI was run in `/home/jo/rf/ragflow_go`. Serena was **not** run, because the method values that matter
+were found by literal sweeps; see the gaps below.
+
+| Command (ran) | Result |
+|---|---|
+| `codegraph callers CreateCommit` | handler `FileCommitHandler.CreateCommit` (`handler/file_commit.go:195`); routes `POST /folders/:folder_id/commits`, `/workspaces/:workspace_id/commits`, `/datasets/:dataset_id/commits` (`router.go:485, :498, :512`) |
+| `codegraph callers GetCommitFileContent` / `impact` | handler `:645`; routes `router.go:491, :504, :518` |
+| `codegraph callers computeLiveFileHash` / `impact` | only `GetUncommittedChanges` (`file_commit.go:1318`), then the handler and the `/changes` routes |
+| `codegraph callers removeFileObject` / `impact` | `deleteSingleFile` (`file_delete.go:80`), `removeFolderObjectsRecursive` (`:214`), so `DeleteFiles` (`:20`) |
+| `codegraph callers DeleteFiles` | `FileHandler.DeleteFiles` (`handler/file.go:386`, route `router.go:469`); `SkillSpaceService.asyncDeleteSpace` (`service/skill_space.go:575, :580`) |
+| `codegraph callers moveEntryRecursive` | `MoveFiles` (`file_folder.go:658`), itself (`:774`) |
+| `codegraph callers MoveFiles` | `FileHandler.MoveFiles`, route `POST /files/move` (`router.go:470`) |
+| `codegraph callers GetStorageAddress` | `FileHandler.Download` (`handler/file.go:549`) |
+| `codegraph callers GetDocumentStorageAddress` | `StartParseDocuments` (`document_parse.go:128`), `GetDocumentPreview` (`document_artifact.go:257`), `DownloadDocument` (`document_crud.go:71`), `forkrun` `SourceBytes` (`ingestion/forkrun/store.go:120`), `newForkRunner` (`ingestion/service/fork_document.go:129`) |
+| `codegraph callers ResolveDocumentStorage` | `readParserBinary` (`ingestion/component/parser.go:681`), `newPDFEngineFromUpstream` (`chunker/pdfcrop_cgo.go:48`), `acquireSource` (`vision_enhancement_cgo.go:291`) |
+| `codegraph callers fetchTagSourceBytes` | `readTagSourceFile` (`tag_source.go:725`), `loadOrBuildTagFileIndex` (`:324`) |
+| `codegraph callers SkillIndexerService.getFileContent` | `getSkillContentFromFolder` (`skill_indexer.go:638`) |
+| `codegraph callers Download` | route `GET /files/:id` (`router.go:474`) |
+| `codegraph callers cleanupFileReferences` | `deleteDocumentFull` (`document_crud.go:324`) |
+
+Literal sweeps (ran, grep over `internal/**/*.go`, excluding tests):
+- `.objects/` → exactly two sites: `file_commit.go:223` (writer) and `:1502` (reader).
+- Storage `Remove/RemoveBucket/RemoveEmptyBucket/Move/Copy` callers outside `internal/storage` → every hit has a row in
+  §4.
+- `Get/ObjectExists/Remove/Move(ctx, <x>.ParentID, …)` → `handler/file.go:543`, `file_delete.go:91, :99`,
+  `file_folder.go:805`, `admin/user_delete.go:498, :506`, `tag_source.go:847`; plus `skill_indexer.go:810` through a
+  local variable, and `file_content.go:56`, `document_crud.go:47`, `document_storage.go:98` as returned addresses.
+- `File.location` writers (`"location"` map keys, `Location:` struct fields) → §2.
+- `FileCommit`/`FileCommitItem` users outside the commit service and handler → only `admin/user_delete.go:1018-1143`
+  and DAO/migration.
+
+Live data (ran, read-only SELECT):
+- Lab MySQL (`ragflow-go-stack-mysql-go-1`, `ragflow_go`): 0 `file_commit` rows, 0 `file_commit_item` rows, 0 File
+  rows with `location LIKE '.objects/%'`.
+- Production (`rf-mysql-1`, `rag_flow`): 4 `file_commit` rows, all on folder id `kb1` dated 2026-10-24, and 4 `add`
+  items, all with `new_location` NULL. 0 File rows with `location LIKE '.objects/%'`.
+- So neither database holds a row these defects have touched yet.
+
+Gaps:
+- Serena `find_referencing_symbols` was not run. The storage methods are called through the `storage.Storage`
+  interface; the sweeps above cover direct calls only.
+- Calls through function values were found by literal search, not by type: `RemoveObj` (`fork_document.go:110`) and
+  `p.Objects.Remove` (`forkrun/purge.go:113`).
+
+## 2. Writers
+
+### 2.1 Commit objects (`.objects/<sha>`)
+
+| # | Writer | Bucket | Key | Transaction context | Evidence |
+|---|---|---|---|---|---|
+| W1 | `CreateCommit`, `add`/`modify` change | the **commit folder** (`folderID` from the route) | `.objects/` + sha256(content) | `storageImpl.Put` runs **inside** the DB transaction (`dao.DB.Transaction`, `:183`) but is not transactional itself. A later rollback leaves the object behind (RC-163). An existing key is overwritten with the same bytes. | `file_commit.go:220-229` |
+
+No other writer of `.objects/*` exists (sweep above).
+
+Out of scope, a separate content-addressed store: `RecordPageEdit` → `storePageContent` writes
+`(datasetID, ".wiki_commits/<sha256>")` (`file_commit.go:785-796`). Its reader is `readPageContent` (`:1088-1101`). No
+File row names these keys; they live in the dataset bucket and go when `RemoveBucket(kb.ID)` deletes the dataset
+(`service/dataset/crud.go:572`). Not part of items 1 or 3.
+
+### 2.2 File.location and File.size of commit-written Files
+
+| # | Writer | What it writes | Context | Evidence |
+|---|---|---|---|---|
+| L1 | `CreateCommit` `add`/`modify` | `location = ".objects/<sha>"`, `size = len(content)` on the File id. The File can be **anywhere in the commit folder's tree** (`ensureFilesInFolder`, `:591-`). The bucket is not recorded. | same transaction as W1; the row is locked by `lockedCommitFiles` (`:579-586`) | `:247-253` |
+| L2 | `CreateCommit` `tree_state` entry | `{hash, location, name, size, status:"1", parent_id: <File.parent_id>}`. `parent_id` is the File's parent, **not** the bucket. | same transaction | `:255-269` |
+| L3 | `CreateCommit` item | `new_hash`, `new_location = ".objects/<sha>"`; for `modify` also `old_hash`/`old_location` from the previous tree | same transaction | `:231-245` |
+| L4 | `MoveFiles` → `moveEntryRecursive` (to another folder) | `parent_id = dest`, `location = <effective name>`, with a `_` suffix until the key is free in dest. A commit-written File loses `.objects/…`; commit items and `tree_state` still name `(commit folder, .objects/<sha>)`. | no transaction; the storage `Move` comes first, then `UpdateByID` | `file_folder.go:784-821` |
+| L5 | `MoveFiles` rename only, or dest = current parent | `name` only; `location` and `parent_id` unchanged | no storage operation | `:664-677`, `:784` |
+| L6 | commit `rename` | `name` only | commit transaction | `file_commit.go:304-311` |
+
+The pre-commit object is never removed. An upload stores the File at `(parent_id, <unique name>)`
+(`file_upload.go:128-160`). A later commit `add`/`modify` rewrites `location` (L1). Nothing removes the old upload
+object, so it stays as an unnamed orphan (suspected leak, by reading).
+
+Other `File.location` writers do not produce commit-written Files and are listed only for completeness:
+- `file_upload.go:153-160` (LOCAL upload, bucket `lastFolder.ID`);
+- `dao/file.go:665-675` and `dao/dataset_file_row.go:30-45` (knowledgebase Files);
+- `linked_file_repair.go:777-800` (Document location plus a knowledgebase File);
+- `service/user.go:231-239` and `admin/service.go:236-247` (root folder, empty location);
+- `forkquery/labdata/importer.go:771-772` (knowledgebase folder).
+
+Since `ed8fcf9e9`, G5 (`authorizeCommitTargets`, `file_commit.go:559-563`) admits only LOCAL Files as commit targets.
+
+## 3. Readers of a File's content
+
+| # | Reader | Bucket derived from | Key | Reached from | Item 1 effect for a File committed through an ancestor |
+|---|---|---|---|---|---|
+| R1 | `FileHandler.Download`, primary read | `file.parent_id` | `file.location` | `GET /api/v1/files/:id` (`router.go:474`) | reads `(subfolder, .objects/<sha>)`: missing (unless that subfolder holds the same key by chance), then falls to R2 | `handler/file.go:539-544` |
+| R2 | `FileService.GetStorageAddress`, fallback when R1's blob is empty | LOCAL: `file.parent_id`; other sources: `doc.kb_id` + `doc.location` | `file.location` / `doc.location` | R1 only (`handler/file.go:546-557`); needs a file2document row, else "file2document mapping not found" | same wrong bucket, so the download fails with 500 | `file_content.go:34-80` |
+| R3 | `GetDocumentStorageAddress` | LOCAL File mapped to the document: `file.parent_id`; else `doc.kb_id` | `file.location` / `doc.location` | parse start, preview, `DownloadDocument`, fork-run source bytes (§1) | a committed LOCAL File linked into a dataset: parse, preview and download read the missing object | `document_crud.go:24-56` |
+| R4 | `component.ResolveDocumentStorage` | same rule as R3 | same | parser input, PDF crops, vision enhancement (§1) | same as R3 for ingestion | `ingestion/component/document_storage.go:74-110` |
+| R5 | `fetchTagSourceBytes` | `f.parent_id` | `f.location` | tag-file index / tag extraction (§1) | a committed tag-source File in a subfolder cannot be loaded | `tag_source.go:842-849` |
+| R6 | `SkillIndexerService.getFileContent` | `file.parent_id` (falls back to the tenant id only if empty) | `file.location` | skill indexing of a skill-space folder (`skill_indexer.go:638`) | same, for committed skill Files in subfolders | `skill_indexer.go:797-818` |
+| R7 | `GetCommitFileContent` (history) | the route `folderID`; the handler checks `commit.FolderID == folderID` (`handler/file_commit.go:640-643`) | `.objects/` + item `new_hash`, else `old_hash` | `GET …/commits/:commit_id/files/:file_id/content` (`router.go:491, :504, :518`) | correct bucket for every File of the commit (the bucket W1 wrote). It breaks only when the object was removed (§4). | `file_commit.go:1480-1515` |
+| R8 | `computeLiveFileHash` (uncommitted-changes scan) | the **commit folder** (`folderID`), not `file.parent_id` | `file.location` | `GetUncommittedChanges` (`:1318`) → `GET …/changes` (`router.go:492, :505, :519`) | a commit-written File: right bucket. An **upload-written** File in a subfolder: wrong bucket (suspected defect D3, §7). | `file_commit.go:1552-1569` |
+
+Commit-history readers that read no object (metadata only):
+- `DiffCommits` (`:1189-1285`) compares items and reads no object.
+- `GetCommitTree` / `buildHierarchicalTree` (`:1377-1477`) prints `tree_state.location` but not the bucket.
+- `GetFileVersionHistory` (`:1518-1549`) returns hashes only.
+- `ListCommitFiles` (`:1184`) returns items only.
+
+Dataset path: a commit-written File can be linked to a dataset.
+- G5 refuses knowledgebase Files, but LOCAL Files can be linked with `POST /files/link-to-datasets`.
+- `convertFiles` copies `doc.Location = file.Location` at link time (`document/file2document.go:256-258`), and R3/R4
+  then resolve through the LOCAL File's `(parent_id, location)`.
+- A commit after the link changes the File's `location` and `size`; the Document keeps the old `location` and `size`
+  and is not re-parsed (open question Q5).
+
+Bucket derivations in use for File content:
+- (a) `file.parent_id`: R1, R2 (LOCAL), R3, R4, R5, R6;
+- (b) the commit folder: W1, R7, R8;
+- (c) `doc.kb_id`: R2, R3, R4 for non-LOCAL Files.
+
+Item 1 is the mismatch between W1/L1 (b) and the (a) readers whenever the commit folder is not the File's parent.
+
+## 4. Paths that move, copy or delete storage objects of Files
+
+Column A: does the path account for **other Files** that name the same (bucket, key)?
+Column B: does it account for **commit items or `tree_state`** that name it?
+
+| # | Path | Object touched | A: other Files | B: commit history | Evidence |
+|---|---|---|---|---|---|
+| M1 | `MoveFiles` → `moveEntryRecursive`, file to another folder | `Move(file.parent_id, file.location → dest, name)` = Copy, then Remove source (`storage_common.go:63-79`; MinIO `minio.go:494-499`, S3 `s3base.go:353-359`). A missing source makes Copy return false; nothing is removed and `MoveFiles` fails with "move file failed at storage layer". | **No.** A root-level sibling committed with the same content loses its object (register item 3). | **No.** The commit object of a root-level File goes, so R7 fails for every commit naming that hash, even with no sibling. | `file_folder.go:784-811` |
+| M2 | `MoveFiles` folder move | recreates the folder row with a **new id** (`CreateFolder`, `:762`) unless a same-named folder exists in dest; moves children through M1; deletes the source folder row (`:780`). The old bucket is never removed. | as M1, per child | **No.** The commit history of the moved folder (`file_commit.folder_id = old id`) is orphaned: `folderAccessible` needs the folder row (`handler/file_commit.go:137-147`), so the history becomes unreachable (suspected D5). | `file_folder.go:743-781` |
+| M3 | `MoveFiles` rename / same parent | none | n/a | n/a | `:664-677`, `:784` |
+| M4 | `DeleteFiles` → `deleteSingleFile` → `removeFileObject` | `ObjectExists`, then `Remove(file.parent_id, file.location)` | **No.** A root-level committed sibling with the same content loses its object (suspected D1, same class as item 3). | **No.** It removes the object R7 reads. `file_commit*` rows are never deleted on this path. | `file_delete.go:64-105` |
+| M5 | `DeleteFiles` → `deleteFolderRecursive` | M4 for each descendant, then `RemoveEmptyBucket(folder.id)`. That refuses a bucket that still holds objects (`minio.go:413-445`), e.g. history objects whose live File moved away or was re-committed. | No (as M4) | **No.** Commit rows of the deleted folder stay; objects that no File names keep the bucket alive (leak, no GC). | `file_delete.go:143-233` |
+| M6 | `SkillSpaceService.asyncDeleteSpace` → `DeleteFiles` | as M4/M5 | No | No | `skill_space.go:575-580` |
+| M7 | Admin user delete (`lab/userdel-keep`, merged; pins K23-K26) | `Remove(file.parent_id, file.location)` for the user's Files | **Partly.** It keeps the object when any File **with the same `parent_id`** outside the delete names it (`:482-496`). | **No.** It ignores commit items of other authors that name the object. It deletes commits authored by the user or on the user's folders/datasets, and the items of the user's Files (`:1018-1024`, `:1137-1143`). | `admin/user_delete.go:474-511` |
+| M8 | User delete, folder buckets | `RemoveEmptyBucket(file.id)` for owned folders without kept Files | n/a | Commit objects left behind keep the bucket (leak) | `admin/user_delete.go:513-532` |
+| M9 | Upload rollback | `Remove(lastFolder.ID, location)` of the object just written | n/a (new key) | n/a | `file_upload.go:171-172` |
+| M10 | Commit `delete` operation | none. Tombstone in `tree_state` only; refuses a live File (`ErrDeleteLiveFile`) | n/a | n/a | `file_commit.go:271-302` |
+| M11 | Commit rollback (RC-163) | none. Objects already `Put` stay. | n/a | n/a | `file_commit.go:226`, `:326-328` |
+
+Out of scope, with the reason for each:
+- **Document delete** `cleanupFileReferences` (`document_crud.go:579-650`) removes `(kbID, file.location)` only for
+  knowledgebase Files. LOCAL Files are unlinked only (`:629-631`).
+- **Document upload / sync** `document_upload.go:105-173, :396-404` and `sync_document.go:364` use dataset buckets
+  (`kb.ID`) and knowledgebase Files.
+- **Linked-file repair** `linked_file_repair.go:677, :694, :751` uses dataset buckets.
+- **Dataset delete** `RemoveBucket(kb.ID)` at `dataset/crud.go:572` uses the dataset bucket.
+- **Fork purge** `forkrun/purge.go:113` (`datasetObject(kbID, …)`) and **fork derived objects** `fork_document.go:111`
+  use the dataset bucket.
+- **Chunk and chat images** `chunk.go:2032, :2064` and `chat_session.go:469` are not File objects.
+- **Labdata import/export** `forkquery/labdata/importer.go:1334`, `export.go:1039, :1083` are a lab migration tool keyed
+  on documents' `(kb_id, location)`.
+- **Garbage collection**: none exists. Nothing removes `.objects/*` by reference count, and only user delete deletes
+  `file_commit`/`file_commit_item` rows (sweep in §1).
+
+## 5. Input shapes
+
+F is the commit folder. B and C are subfolders (F/B, F/B/C). G is another folder. S is a content hash.
+
+| # | Shape | Current code, by reading | Defect? |
+|---|---|---|---|
+| S1 | File X directly in F, committed through F | W1 `(F, .objects/S)`, L1 `X.location`. R1 reads `(F, .objects/S)`: ok. R7 ok. R8 ok. | no |
+| S2 | X in F/B (depth 1), committed through F | Object at `(F, .objects/S)`. R1/R2 read `(B, .objects/S)`: missing, download 500. R3/R4/R5/R6 fail the same way. R7 ok. R8 reads `(F, …)`: ok, so the changes view reports nothing wrong. | **yes, item 1** |
+| S3 | X in F/B/C (depth 2), committed through F | as S2, reading `(C, .objects/S)` | **yes, item 1** |
+| S4 | Tenant root R as the commit folder (`parent_id = id`), X directly in R | as S1. X in a subfolder of R: as S2. The `/changes` scan on R does not terminate (RC-157). | item 1 for subfolders; RC-157 |
+| S5 | X in F/B committed through F, then through B (nested commit folders) | The F commit writes `(F, .objects/S1)`; the B commit writes `(B, .objects/S2)` and `X.location = .objects/S2`. R1 ok after the B commit. F's R8 reads `(F, .objects/S2)`: missing → hash "" → no `modify` reported, so F's changes view is blind to B's commit. | **yes, suspected D4** |
+| S6 | X uploaded into F/B, moved to F root, then committed through F | M1 moves `(B, name) → (F, name')`; the commit then writes `(F, .objects/S)`. As S1. | no |
+| S7 | X in F root, committed, then moved to G | M1 copies `(F, .objects/S) → (G, name)` and removes `(F, .objects/S)`. X ok. R7 for every commit naming S in F fails. | **yes, item 3 (history)** |
+| S8 | X in F/B committed through F, then moved to G | M1 Copy of `(B, .objects/S)` fails (missing). `MoveFiles` errors; X cannot be moved. | **yes, consequence of item 1** |
+| S9 | Folder F/B holding S8's X is moved | M2 creates the dest folder, moves earlier children, then fails on X. The source folder is not deleted, and earlier children are already in the new folder. No rollback. | **yes, suspected D6** (partial move) |
+| S10 | X and Y both in F root, same content S, committed | Both name `(F, .objects/S)`. Moving X (M1) or deleting X (M4) removes it: Y's R1 fails and R7 fails for both. | **yes, item 3 (move) and D1 (delete)** |
+| S11 | X in F root and Y in F/B, same S, committed through F | Both commit items name `(F, .objects/S)`. Y's live read already fails (S2). Moving or deleting X removes `(F, .objects/S)`, so Y's history read fails too. | **yes, items 1 and 3** |
+| S12 | X in F root and Y in G root, same S, each committed through its own parent | `(F, .objects/S)` and `(G, .objects/S)` are separate objects; there is no sharing across buckets. | no |
+| S13 | Commit-history read after a move (S7) | R7 `(F, .objects/S)` → "failed to read file content from storage". | **yes, item 3** |
+| S14 | Commit-history read after X (F root) is deleted (M4) | as S13 | **yes, D1** |
+| S15 | X in F/B, committed through F, then deleted (M4) | `removeFileObject` checks `(B, .objects/S)`: missing, it warns and keeps nothing to remove. `(F, .objects/S)` stays, so R7 still works. | no new loss (item 1 already applies) |
+| S16 | User delete removes X (F root); Y in F root, same S, survives | K24-K26 keep the object (Y has the same `parent_id`). | no |
+| S17 | User delete removes X (F root); no File but another author's commit item names `(F, .objects/S)` | The object is removed; that author's R7 fails. | **yes, suspected D2** |
+| S18 | User delete removes X (F root); Y in F/B, same S, committed through F | Y's `parent_id` is B, so the same-`parent_id` check does not see it. The object goes, and Y's R7 fails. | **yes, D2** |
+| S19 | X committed (F root), then the folder F is deleted | M5 removes the live objects; `RemoveEmptyBucket(F)` fails while history-only objects remain. `file_commit` rows stay, unreachable. | leak (D7, suspected) |
+| S20 | Commit folder F itself moved (M2) | F gets a new id; its history stays under the old id, unreachable. Root-level commit objects are moved out (M1), the rest stay in the old bucket. | **yes, D5 (suspected)** |
+| S21 | Commit-written File linked to a dataset, X in F/B | R3/R4 read `(B, .objects/S)`: parse, preview and download fail. | **yes, item 1** |
+| S22 | Upload-written X in F/B, not committed, already in F's tree; `GET /folders/F/changes` | R8 reads `(F, <upload name>)`: missing → "" → a `modify` is never reported. If F holds its own object with that name, R8 hashes the wrong bytes and reports a false `modify`. | **yes, suspected D3** |
+| S23 | Rows a dataset-route commit rewrote before `ed8fcf9e9` (G5 absent) | knowledgebase Files with `.objects/…` locations. Lab: 0 such rows (ran); production: 0 File rows with `.objects/` locations (ran). | no repair rows today |
+| S24 | Same File, two changes in one commit | RC-163 (500 plus orphan objects) | RC-163 |
+| S25 | Concurrent commits on F | RC-158 (lost `tree_state` entries) | RC-158 |
+
+## 6. Upstream status
+
+What was checked (ran):
+- Local `origin/main` is `f9a53a377` (2026-11-13). It has the same sites:
+  - `file_commit.go:209-212` (`Put(ctx, folderID, ".objects/"…)`);
+  - `:1334-1341` (R7);
+  - `:1394` (R8);
+  - `file_folder.go:805` (M1);
+  - `file_delete.go:84` (M4).
+- `git log HEAD..origin/main` on those files shows `085dc5e88` (#22212, error messages), `5cc37f896` (#22291, audit
+  hooks) and `f9a53a377` (#22350, MinIO health). None touches the bucket, key or sharing logic.
+- #21795 (`33806977d`, scope commit changes to the folder tree) and #21796 (`0d159a974`, record deletions without a
+  status column) are both ancestors of HEAD (`git merge-base --is-ancestor`, ran).
+  - #21795 introduced `ensureFilesInFolder`. It admits Files anywhere in the tree, which is the reach item 1 depends
+    on.
+  - Neither PR changes item 1 or item 3.
+- The remote tip `5f6d04c8` (`git ls-remote`, ran) was **not fetched**. The GitHub API commit lists since 2026-11-06,
+  per path (ran):
+  - `file_commit.go`: none;
+  - `file_delete.go`: none;
+  - `file_folder.go`: only `085dc5e88`;
+  - `handler/file.go`: `871411831` (2026-11-16, audit request hooks; its patch touches only operation-log lines near
+    the storage errors).
+- PR search, two keyword queries through the GitHub search API (ran): no PR addressing item 1 or 3 was found by these
+  searches.
+  - Open PR #20966 ("compare and read complete commit snapshots", head `72b13c5c`) changes R7 to read
+    `storageImpl.Get(ctx, commit.FolderID, file.Location)` from `tree_state`. It still uses the commit-folder bucket,
+    so it fixes neither item.
+  - It will conflict with any lab change to `GetCommitFileContent`/`DiffCommits`.
+  - It also documents a further upstream defect: `DiffCommits` compares items, not snapshots, and R7 needs an item in
+    the exact commit (upstream issue #20963).
+- Fork, by reading (`/home/jo/rf/ragflow_p1` at `bc722ac6b`): the same shape.
+  `api/db/services/file_commit_service.py:297-301, :330-343` puts to `(folder_id, ".objects/<hash>")` and sets
+  `location`. The history reads at `:668-672, :690-693` use `folder_id`. The fork move/delete paths were not checked.
+
+## 7. Open questions and further suspected defects
+
+Open questions for the design:
+- **Q1. Bucket rule.** Where does a commit object live: the File's parent (one object per parent), or the commit folder
+  with the bucket recorded on the File? This decides R1-R6 against R7/R8. One line: one derivation for all readers.
+- **Q2. Who counts as a namer.** Do commit items and `tree_state` hold their object alive (history retention), or is
+  history best-effort? This decides M1, M4, M7 column B.
+- **Q3. Moving a committed File.** Copy without removing a still-named source, or re-key into the destination? And what
+  happens to the history entry: it keeps `(old folder, .objects/S)`.
+- **Q4. Folder move (M2).** Should it keep the folder id, so history survives? Today it re-creates the row.
+- **Q5. Linked datasets.** Should a commit to a LOCAL File linked into datasets trigger a re-parse or refresh
+  `doc.location`/`size`? Today it does neither (S21; RC-159 is the rename sibling).
+- **Q6. GC.** Is a sweep of unnamed `.objects/*` and pre-commit upload objects wanted, or is leaking accepted?
+- **Q7. Repair scope.** Lab and production hold 0 commit-written Files today (ran). Confirm with the operator that no
+  repair unit is needed.
+- **Q8. Production.** Does the fork's Python move/delete (`file_api_service.py`) have M1/M4 (not checked)?
+
+Further defects, all **suspected, by reading**:
+- **D1.** `DeleteFiles` (M4) removes a commit object that sibling Files and commit history still name (S10, S14).
+  Same class as item 3, but not in the register. Reached from `DELETE /api/v1/files` (`router.go:469`) and from
+  skill-space delete (M6).
+- **D2.** User delete (M7) checks sharing only among Files with the same `parent_id`. Commit items, and Files in
+  subfolders committed through an ancestor, are not counted (S17, S18).
+- **D3.** `computeLiveFileHash` (R8) reads `(commit folder, file.location)` for every File in the tree. Upload-written
+  subfolder Files are never reported as modified, or are falsely reported when a same-named key exists in F (S22).
+- **D4.** Nested commit folders: a commit through B makes F's changes view blind to it (S5).
+- **D5.** A folder move re-creates the folder with a new id and orphans its commit history (S20).
+- **D6.** A folder move that fails part-way leaves a partial move with no rollback (S9).
+- **D7.** No GC. Commit objects, pre-commit upload objects and commit rows of deleted folders leak (S19, §2.2).
+- **D8.** `moveEntryRecursive` moves the object before `UpdateByID` (`file_folder.go:805-821`). A failed row update
+  leaves the File naming a removed source.
+- Upstream #20963 (via PR #20966): history diffs and reads use items, not snapshots.
