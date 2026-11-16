@@ -237,7 +237,7 @@ and `HuggingFaceVisionRetrieval.encode_*`, with `_resolve_snapshot_path` patched
 
 ### Track A: maintenance. The lab proves it, then production follows with the operator's deploy OK (not gated on production maturity)
 
-**U0. Job:** transformers 5.8.1 → `>=5.15,<6` in the main image, and `jina-hf-runtime` from 4.x to 5.x.
+**U0. Job:** transformers 5.8.1 → `>=5.15,<6` in the main image, and `jina-hf-runtime` from 4.x to 5.x. **Blocked for the jina runtime by §11** (its remote code does not load on 5.x); split into U0a (main image) and U0b (jina runtime, Q8).
 
 **Input:**
 - The fork `pyproject.toml` has **no direct transformers pin**. 5.8.1 (`uv.lock:10662-10663`) arrives transitively,
@@ -251,7 +251,7 @@ and `HuggingFaceVisionRetrieval.encode_*`, with `_resolve_snapshot_path` patched
 | Consumer | Re-verification |
 |---|---|
 | docling (layout/table models) | its transformers upper bound at resolve time; parse a fixed PDF set before and after, diff the chunks |
-| adapter 1 (in-process jina, usable after U1) | lab encode compared against the jina runtime |
+| adapter 1 (in-process jina) | cannot load on 5.x through its remote code (§11); fixed only by the U0b loader, then a lab encode compared against the jina runtime |
 | adapter 2 (nemotron) | unit tests only; no configured model; recorded as untested live |
 | adapter 3 | unit tests; one lab smoke if a `-hf` model is cached |
 | `patch_grounding.py:81` (`transformers.models.qwen2_vl.image_processing_qwen2_vl.smart_resize`, a private path) | import works; `test_vision_patch_layout_inv206.py` |
@@ -327,6 +327,9 @@ U7 covers:
 - **Q5:** `vision_pool_strategy` stays `auto` for new ColQwen3.5 datasets until the gold set says otherwise.
 - **Q6:** yes. The pinned-revision rule covers in-process adapters 1 (jina-v4) and 2 (nemotron) as well, and
   `jina-hf-runtime` requires `HF_RUNTIME_REVISION`; an unset revision refuses to start. Same refusal shape as Q2.
+  Production runs with it unset today (§11), so the production step that brings this rule sets
+  `HF_RUNTIME_REVISION=853c867b65b749f3c3c72a06868140d842e04f06` in the same container swap; without it the swap takes
+  the production encoder down.
 - **Q7:** the lab keeps U2-U8 on a lab branch until U9; the vendor manifest records no lead.
 - **Timing:**
   - Track B (the ST v6 adapter switch, the ColQwen3.5 option, the `qdrant_vision_test` re-parse) waits for lab
@@ -357,9 +360,63 @@ Review r2: ACCEPT WITH FIXES.
 | N3 | Medium | Lab boundary: add an optional `revision` field to the Go vision config (`internal/visioncanonical/index.go:37-46`, built at `internal/ingestion/forkrun/visionmodel.go:124-131`) and to the Python exact-field check (`vision_sidecar/canonical_index.py:44-45`, `:126-135`, `:459-473`). One golden fixture is tested from both sides (cross-boundary rule). Without it, every custom-code checkpoint is refused in the lab; v0.2 is unaffected. |
 | V1 | Medium | `verify_api_key` builds the vision model through the same kwargs helper and loads it eagerly (`provider_api_service.py:985-991`, `:1016`, `:1088`, `:1110-1126`). Include these calls in the revision path and pin them. |
 | V2 | Medium | `revision` belongs in the cache key (`:962-966`, `:1086`), and `runtime_constructor_kwargs` must keep it when `profile` is empty (`tenant_llm_service.py:73-85` returns early). Add a §7 cell: `model_config.revision` with no profile → constructor → cache key → `_resolve_snapshot_path(revision=)`. Two revisions of one model give two cache entries. |
-| V3 | Low | U0 lab check: pin `HF_RUNTIME_REVISION` only on the second instance, to the commit production already resolved. Don't recreate the production container for the reference vectors. Keep the old jina image tagged for rollback; the jina Dockerfile installs without a lock, so a rebuild changes more than transformers. |
+| V3 | Low | U0 lab check: pin `HF_RUNTIME_REVISION` only on the second instance, to the commit production already resolved (`853c867b65b749f3c3c72a06868140d842e04f06`, §11). Don't recreate the production container for the reference vectors. Keep the old jina image tagged for rollback; the jina Dockerfile installs without a lock, so a rebuild changes more than transformers. |
 | V4 | Low, pre-existing | `peft` is in neither `pyproject.toml` nor `uv.lock`, yet v0.2 is a PEFT LoRA adapter. In U3, check what ST v6 depends on, and add `peft` explicitly if it isn't pulled in. U7(a) is the live backstop. |
 | V5 | Low | P13 gets a second fake mode that always raises, so "a single-image failure escapes" is actually asserted. |
 | V6 | Low | Our transformers-floor check is unconditional, whether or not ST enforces it, so P14 has something to test. |
 
 Remaining unrun gates, by design: ST API behaviour, numerical equivalence, the U0 equivalence check and the U7 GPU checks.
+
+## 11. U0 blocker: jina-v4's remote code does not run on transformers 5 (lab session, 2026-11-16; proposal, operator decision Q8 open)
+
+Found while preparing the U0 second instance. Static reading, read-only probes and public HF/PyPI metadata; nothing was
+built or run.
+
+**Finding:**
+- `jinaai/jina-embeddings-v4` ships its own model code: `qwen2_5_vl.py` (2,717 lines, a frozen copy of the transformers
+  4.5x Qwen2.5-VL modeling), `modeling_jina_embeddings_v4.py` (609), `custom_lora_module.py` (193). The repo's latest
+  commit is still `853c867b` (2026-04-08, "Integrate with Sentence Transformers v5.4"). Its ST path (`modules.json` →
+  `custom_st.Transformer`) loads the same code.
+- Its rotary embedding (`qwen2_5_vl.py:878-887`) does `ROPE_INIT_FUNCTIONS[self.rope_type]` with
+  `rope_type = "default"` (`config.json:31,60`). transformers 5.x has no such key:
+  - main image (`ragflow_test`), transformers 5.8.1: `['dynamic', 'linear', 'llama3', 'longrope', 'proportional', 'yarn']`;
+  - 5.23.0 wheel (`modeling_rope_utils.py:669-676`): same keys, no shim;
+  - `jina-hf-runtime`, 4.57.6: still has `'default'`.
+- By reading, not run: the model raises `KeyError` while it is built on any transformers 5.x. Recorded on RC-162 as a
+  second blocker for in-process jina-v4.
+- The same code calls `rope_config_validation` (`:230`), which 5.23 keeps only as a deprecated shim with a
+  `FutureWarning`, and imports `SlidingWindowCache`, which 5.23 keeps only as an alias of `StaticCache`
+  (`cache_utils.py:2355-2356`). All its other `transformers` imports resolve in 5.23 (AST check of every
+  `from transformers… import`).
+- Upstream: HF discussion #83 ("ImportError: cannot import name 'SlidingWindowCache'", 2026-02-13) is open with no fix.
+  No open pull request addresses transformers 5.
+- Merged variant `jinaai/jina-embeddings-v4-vllm-retrieval` (`1c64a041`, 2025-09-17): the retrieval adapter merged into
+  stock `Qwen2_5_VLForConditionalGeneration` weights, no `auto_map`, but **no `multi_vector_projector`** (824 keys, none
+  of them a projector). It gives the single vector only, not the 128-d page multivectors, so it cannot replace the repo
+  on its own.
+- Side facts on the running production runtime (read-only probes):
+  - `HF_RUNTIME_REVISION` is unset, so it loads `main`, resolved to `853c867b65b749f3c3c72a06868140d842e04f06`.
+  - `HF_RUNTIME_ATTN_IMPLEMENTATION=flash_attention_2` is set, but `flash_attn` is not installed (the Dockerfile ignores
+    its install failure). The remote code falls back to `sdpa` (`modeling_jina_embeddings_v4.py:572-573`), so
+    production runs sdpa: the setting misleads but changes nothing.
+- The production reranker (`jina-reranker-m0`) runs the `vllm/vllm-openai:v0.25.1` image with its own dependencies; it is
+  not built from `docker/jina_runtime`, so U0 does not reach it.
+
+**Consequence (by reading, not run):** U0 as written ("`jina-hf-runtime` from 4.x to 5.x") fails at model load. The
+main-image half is unaffected: production serves jina-v4 through the runtime, and in-process jina-v4 is already broken.
+
+**Options for the jina runtime:**
+
+| Option | What | Rule fit | Cost and risk |
+|---|---|---|---|
+| A. Native loader (proposed) | Load the base weights into transformers 5's own `Qwen2_5_VLForConditionalGeneration`. Merge the `retrieval` LoRA at load (r 32, alpha 32, so scale 1; visual excluded; it also targets the projector). In our own code add the 128-d `multi_vector_projector`, the masked mean pooling for the single vector (image span for pages, attention mask for text, `modeling_jina_embeddings_v4.py:226-251`) and the processor's prompts and image handling. About 200-300 lines, in `server.py` and later in adapter 1. No `trust_remote_code`. | No frozen 4.x code and no deprecated shims; the model code is upstream-maintained. Custom code leaves the jina path, so Q6's pin then guards weights only. | Evidence so far: 5.23 renames the 4.x checkpoint keys for this class itself (`conversion_mapping.py:1015-1019`: `^visual` → `model.visual`, `^model` → `model.language_model`), and the jina base keys use that 4.x layout (`model.layers` 432, `visual.blocks` 384). The `multi_vector_projector.*` keys are not part of the native class and are loaded separately. The LoRA file (`adapters/adapter_model.safetensors`, 1,518 tensors) is keyed per task (`…lora_A.retrieval.weight`, 506 per task) in the v5 layout, including `multi_vector_projector.lora_{A,B}.retrieval`. Remaining risk: numerical differences between the frozen and the native attention and rope code. The §8 equivalence check decides it. Named failure `JinaDrift`. |
+| B. Patched copy of the remote code | Vendor the three files at `853c867b`, patch the rope lookup, load locally. | Keeps a frozen copy of transformers 4.x internals plus calls to v5's deprecated shims: conflicts with the no-deprecated rule. | Small first patch; every later 5.x release that removes a shim breaks it again. |
+| C. Keep the runtime on transformers 4.57.x | Bump only the main image. | The runtime stays on the old major line; against the operator's "bump transformers, also in prod". | No work now; defers the problem. |
+
+**Proposal (operator decision Q8):**
+- **U0a**, main image to `transformers>=5.15,<6`: §8 Track A unchanged. It does not depend on Q8 and proceeds once builds
+  are allowed.
+- **U0b**, jina runtime via option A. Before any code: a short design of the loader (key map, LoRA merge, projector,
+  processor parity, pins) and one sol pass scoped to this section and that design. Then the lab's second instance with
+  the §8 equivalence check as the gate; production follows with the same check and the operator's deploy OK. The same
+  loader later fixes in-process adapter 1 (RC-162).
