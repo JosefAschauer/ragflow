@@ -15,9 +15,11 @@ The HTTP contract (`/health`, `/embed`, `/pooling`, `/score`) is production's, u
 | `HF_RUNTIME_DEVICE_MAP` | supported | removed (the loader merges on the CPU, then `server.py` moves the model) |
 | transformers / hub / tokenizers | 4.57.6 / 0.36.2 / 0.22.2 | 5.23.0 (exact pin: every load-bearing fact was read on it; a bump re-runs the gate) / 1.33.0 / 0.23.3 |
 | peft, qwen-vl-utils, einops | installed (imported only by the remote code) | uninstalled |
-| Image | `python:3.11-slim` + cu124 torch at build time, network | `FROM rf-jina-hf-runtime:latest` (`sha256:1ba661f0e60e…`), offline build from `./wheels`, `HF_HUB_OFFLINE=1` |
+| CPU fallback on a GPU OOM | moves the model to the CPU as float32 (about 15 GB of host memory) | off in the lab instance (`HF_RUNTIME_CPU_FALLBACK=0` in the compose file): a GPU OOM answers 503, which the gate reports as `GateError`. The float32 model fits neither the instance's 12 GiB cap nor the host |
+| Image | `python:3.11-slim` + cu124 torch at build time, network | base pinned by image ID `sha256:1ba661f0e60e…` (production's `rf-jina-hf-runtime`) through the lab tag `ragflow-go-jina-base:1ba661f0e60e`; `build.sh` refuses any other ID; offline build from `./wheels`, `HF_HUB_OFFLINE=1` |
 
-`server.py` differs from production's only in the model construction block and its import.
+`server.py` differs from production's only in the model construction block, its import, and the `HF_RUNTIME_CPU_FALLBACK`
+switch (default on, as in production; three lines in `_encode_with_cpu_fallback`).
 
 Facts found while building it:
 - `Qwen2_5_VLProcessor.from_pretrained(<snapshot>)` follows the checkpoint's `auto_map` and asks to run remote code;
@@ -31,10 +33,13 @@ Facts found while building it:
 ## Build (offline)
 
 ```bash
-cd docker/jina_runtime_lab
 # wheels/ is not committed; fill it with exactly these files (PyPI, sha256 checked against https://pypi.org/pypi/<pkg>/<ver>/json):
-docker build --network none -t ragflow-go-jina-native:local .
+docker/jina_runtime_lab/build.sh
 ```
+
+A local image has no repo digest, so BuildKit cannot resolve `FROM rf-jina-hf-runtime@sha256:…`. `build.sh` tags the
+production image as `ragflow-go-jina-base:1ba661f0e60e` only when its image ID is the pinned one, checks the tag's ID
+before every build, and refuses otherwise; the Dockerfile builds `FROM` that tag.
 
 | Wheel | sha256 |
 |---|---|
@@ -65,6 +70,13 @@ docker/jina_runtime_lab/tests/run_tests.sh            # unit pins for the loader
   (HF cache mounted read-only).
 - `tests/fixtures/rope_golden.json`: 3D rope positions from the frozen `get_rope_index` of the checkpoint's code under
   4.57.6, written by `tests/reference_457.py rope-golden` in `rf-jina-hf-runtime:latest` (network none).
+- `tests/test_server_e2e.py`: the baked `server.py` over HTTP on the tiny checkpoint (offline, pinned revision,
+  batch 3) equals direct loader calls split the same way; the CPU-fallback switch answers a GPU OOM with 503.
+- `tests/measure_merge_residual.py` (evidence, not a pin): the bf16 rounding residual of the load-time merge on the
+  real 253 targets, streamed on the CPU. Result 2026-11-16: mean |round(W+Δ) − (W+Δ)| 2.74e-5 = 0.14% of mean |W|
+  (0.0194), max 3.8e-3; ‖residual‖/‖Δ‖ 2.6% overall, worst 5.8% (layer 0 `k_proj`), projector 4.7%; 3.3% of elements
+  lose their Δ entirely. If the gate shows JinaDrift uniform over all tokens, this merge is the first suspect; the
+  exact alternative is an unmerged `base(x) + B(A(x))` side path.
 - `tests/processor_parity.py`: the 5.23 processor against the 4.57 remote processor on the gate's 40 texts and 20
   pages (dump from `tests/reference_457.py processor-dump`). Result 2026-11-16: identical token ids and grids for all
   inputs, pixel values bit-identical (max abs diff 0.0).
@@ -72,31 +84,40 @@ docker/jina_runtime_lab/tests/run_tests.sh            # unit pins for the loader
 ## Second instance and the equivalence gate (needs an operator-granted GPU slot)
 
 ```bash
-free -g                        # the load holds the bf16 weights (~7.5 GiB) in host RAM before moving them to the GPU;
-nvidia-smi                     # the instance is capped at 12 GiB host memory and needs ~8.5 GB of VRAM
-docker compose -p ragflow-go-jina-native -f docker/jina_runtime_lab/compose.jina-native.yml up -d
-# wait for "Model loaded" in: docker logs ragflow-go-jina-native
+free -g; nvidia-smi            # the load holds the bf16 weights (~7.5 GiB) in host RAM before moving them to the GPU;
+                               # the instance is capped at 12 GiB host memory and needs ~8.5 GB of VRAM
 docker/jina_runtime_lab/gate/run_gate.sh <out dir>
-docker compose -p ragflow-go-jina-native -f docker/jina_runtime_lab/compose.jina-native.yml down
 ```
+
+`run_gate.sh` does the whole procedure and stops the instance on exit:
+1. records production's `StartedAt` (`docker inspect jina-hf-runtime`) and the host cache's `refs/main` with its mtime
+   into `<out>/production_facts.json`, which each report carries (production loads unpinned `main`);
+2. starts the instance at `JINA_NATIVE_MAX_BATCH_SIZE=1` (production's batch size) and runs the gate into `<out>/batch1`;
+3. restarts it at `JINA_NATIVE_MAX_BATCH_SIZE=8` and runs the gate with `--allow-batch-mismatch` into `<out>/batch8`
+   (padded model batches against production singletons);
+4. `u0b_gate.py combine` writes `<out>/u0b_overall.json`: PASS only when both runs pass, and GateInvalid unless the
+   batch sizes are 1/1 and >1/1. The script's exit code is that overall verdict.
 
 `gate/u0b_gate.py` sends the same requests to the instance and to production's runtime through the lab egress
 (`model-egress:18080`), checks `/health` on both (same model, dtype, batch size, CUDA), and writes
-`u0b_gate_report.json` with per-fixture metrics and the verdict `PASS` or `JinaDrift` (`GateInvalid` when the health
-check fails). Fixtures: `gate/texts.json` (20 queries, 20 passages) and `gate/pages/` (20 pages rendered by
-`gate/render_pages.py`, sizes 180x270 to 796x1030; four of them, pages 02, 03, 11 and 15, are above the
-processor's max_pixels of 602112 and get scaled down; sha256 in `pages_manifest.json`). Besides the verdict, the
-report splits each page's per-token cosine into image-token and text-token rows and names the worst token, and
-`u0b_gate_vectors.npz` keeps both sides' raw outputs for diagnosing a drift offline. A failed request ends the run
-as `GateError` (exit 3) with the partial data kept.
+`u0b_gate_report.json` with per-fixture metrics and a verdict. Fixtures: `gate/texts.json` (20 queries, 20 passages)
+and `gate/pages/` (20 pages rendered by `gate/render_pages.py`, sizes 180x270 to 796x1030; four of them, pages 02,
+03, 11 and 15, are above the processor's max_pixels of 602112 and get scaled down; sha256 in `pages_manifest.json`).
+Besides the verdict, the report splits each page's per-token cosine into image-token and text-token rows and names
+the worst token, and `u0b_gate_vectors.npz` keeps both sides' raw outputs for diagnosing a drift offline. The MaxSim
+top-5 check runs on the singleton and on the batch cells.
+
+| Verdict | Exit | When |
+|---|---|---|
+| PASS | 0 | every criterion met |
+| JinaDrift | 1 | a criterion missed |
+| GateInvalid | 2 | same URL on both sides; `/health` mismatch; every output bit-identical (both URLs reach one runtime) |
+| GateError | 3 | a request failed (partial data kept), the sides returned different item counts, or the instance did not start |
 
 Gate limits:
-- Production runs `HF_RUNTIME_MAX_BATCH_SIZE=1`, so it never pads a model batch. The instance matches it by default;
-  padded batches are compared only in a second run with `JINA_NATIVE_MAX_BATCH_SIZE=8` and `--allow-batch-mismatch`
-  (native padded batches against production singletons).
 - Passage multivectors are observable only through `/score`; the gate's rule there (relative score difference
   <= 1%, identical top-5) is its own, the design sets none.
 - The reference requests run on production's shared GPU; an OOM there falls back to its CPU path (float32) and would
-  show as drift.
+  show as drift. A GPU OOM on the instance is a GateError (no CPU fallback there).
 - The fixture passages are short (under about 70 tokens); production chunks run far longer.
 - server.py's `/score` reports `max(0.0, MaxSim)` (production code, unchanged here).

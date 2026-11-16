@@ -2,7 +2,10 @@
 # Lab copy of the jina runtime: jina-embeddings-v4 on transformers 5.23.0's own Qwen2.5-VL class,
 # without the checkpoint's remote code. Built offline from the local production base image
 # (Python 3.11, torch 2.6.0+cu124, torchvision 0.21.0+cu124) and the wheels in ./wheels (see README.md).
-FROM rf-jina-hf-runtime:latest
+# The base is pinned by image ID. A local image has no repo digest, so BuildKit cannot resolve `FROM name@sha256:`;
+# build.sh retags production's image under this lab-owned name only when its ID is the pinned one, and refuses
+# to build when the tag points anywhere else.
+FROM ragflow-go-jina-base:1ba661f0e60e
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
