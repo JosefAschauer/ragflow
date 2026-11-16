@@ -1,17 +1,24 @@
-# Design: replace `_ColPaliEngineAdapter` with a Sentence Transformers v6 `MultiVectorEncoder` adapter (2026-11-16)
+# Design: replace `_ColPaliEngineAdapter` with a Sentence Transformers v6 `MultiVectorEncoder` adapter (2026-11-16, r2)
 
-Author: design agent (Opus), for the lab coordinator. Input: `enumeration.md` (same folder), including §6, the operator
-decision. Code is in the fork `/home/jo/rf/ragflow_p1` at `fb972ca9c`. Line numbers refer to
-`rag/llm/vision_retrieval_model.py` unless another file is named; the lab vendor copy is byte-identical.
+Author: design agent (Opus), for the lab coordinator. Inputs:
+- `enumeration.md` (§6 is the operator decision);
+- `design_review_r1_sol.md` (r1 findings F1-F12, all addressed here);
+- the operator decisions in §9.1, which are binding.
+
+Code is the fork `/home/jo/rf/ragflow_p1` at `fb972ca9c` and the lab vendor copy `vision_sidecar/vendor`. Line numbers
+refer to `rag/llm/vision_retrieval_model.py` unless another file is named.
+- Byte-identical in both trees: `vision_retrieval_model.py`, `search.py`, `vision_rerank_model.py`, `vision_sparse.py`,
+  `visual_graph.py`, `artifact_enrichment.py`.
+- Different, cited as **fork / vendor**: `task_executor.py`, `vision_rag.py`, `llm_service.py`.
 
 Scope:
-- Load `vidore/colqwen2.5-v0.2` and the ColQwen/ColPali family through Sentence Transformers (ST) v6
-  `MultiVectorEncoder`.
-- Make `athrael-soju/colqwen3.5-4.5B-v3` (320-d) an option a new dataset can choose (operator, 2026-11-16).
-- jina-embeddings-v4 stays the default for new and existing datasets. Nothing switches automatically, and no dataset is
-  migrated or re-encoded except `qdrant_vision_test` (re-parse, with operator OK).
+- Load `vidore/colqwen2.5-v0.2` and the ColQwen/ColPali family through ST v6 `MultiVectorEncoder` (MVE), in-process.
+- Make `athrael-soju/colqwen3.5-4.5B-v3` (320-d) an option for new datasets, out of process only (Q1).
+- jina-embeddings-v4 stays the default. Nothing switches automatically, and no dataset is migrated except the
+  `qdrant_vision_test` re-parse.
+- Upgrade transformers (U0) in the main image and in `jina-hf-runtime`.
 
-"Verify" marks an ST v6 API detail the implementer must confirm against the installed package.
+"Verify" marks an ST v6 or transformers detail the implementer confirms against the installed package.
 
 ## 1. Impact checked
 
@@ -19,246 +26,316 @@ Scope:
 
 | Item | Fact |
 |---|---|
-| Interface | `_LocalVisionAdapter :256-296`, classmethods: `matches`, `load` returning `(model, processor)`, `encode_visual_pages` returning `list[np.ndarray]`, `encode_visual_query` returning `np.ndarray` |
+| Interface | `_LocalVisionAdapter :256-296`: `matches`, `load` returning `(model, processor)`, `encode_visual_pages` returning `list[np.ndarray]`, `encode_visual_query` returning `np.ndarray` |
 | Dispatch | `_LOCAL_HF_ADAPTERS :645-650`; `_resolve_adapter :1010-1017`, first match wins, no match raises `RuntimeError :1014` |
-| Load | `_load_cache_entry :1045-1076`: device cuda/cpu `:1046`, dtype bf16 on CUDA else fp32 `:1047`. Snapshot local-first, Hugging Face second, never refreshed (`_resolve_snapshot_path :63-79`); `config.json` read at `:1049` |
-| Cache | One process-wide entry per (name, endpoint, token) `:967`, `:1086`; eager load in `__init__ :999`; TTL eviction `:960-961` |
-| **Defect (RC-162)** | `resources() :951-954` raises if `processor is None`, and adapters 1 and 2 return `(model, None)` (`:325`, `:413`). So in-process jina-v4 and nemotron cannot run; this has been so since `a83a5f024` (2026-07-27). Re-read by the coordinator 2026-11-16. Production uses jina through `jina-hf-runtime`, so nothing showed it |
-| Identity | Only `_load_local_model` calls `record_load` (`:177`, `:183`); it is taken at `:1067`/`:1075` and exposed as `loaded_identity :1214`. Read by `scripts/vidore_ladder.py:110,300` |
-| Callers | encode wrappers `:1231-1245`; `HuggingFaceVisionRerank` subclasses the class (`vision_rerank_model.py:34-44`); ingest `task_executor.py:1217-1270` (the OOM ladder catches any `Exception` and halves the batch); query `search.py:588-620`. CodeGraph (lab vendor): no other callers |
+| Load | `_load_cache_entry :1045-1076`: device `:1046`, dtype bf16 on CUDA else fp32 `:1047`. The snapshot resolves local-first and is never refreshed, with no revision parameter (`_resolve_snapshot_path :63-79`); `config.json` read at `:1049` |
+| Cache | One entry per (`cls.__name__`, name, endpoint, token) `:967`, `:1086`, so the rerank subclass gets its own entry. Eager load `:999`; TTL eviction `:960-961` |
+| **RC-162** | `resources() :951-954` raises when `processor is None`, and adapters 1 and 2 return `(model, None)` (`:325`, `:413`), so in-process jina-v4 and nemotron cannot run (since `a83a5f024`) |
+| Identity | Only `_load_local_model` calls `record_load` (`:177`, `:183`). Taken at `:1067`/`:1075`, exposed as `loaded_identity :1214`, read by `scripts/vidore_ladder.py:110,300` |
+| Callers | encode wrappers `:1231-1245`; `HuggingFaceVisionRerank` (`vision_rerank_model.py:34-44`); LLMBundle `encode_visual_pages`/`encode_visual_query` (`llm_service.py` fork `:253`/`:261`, vendor `:249`/`:257`); the ingest OOM ladder `_encode_visual_batch_resilient` (`task_executor.py` fork `:1217-1270`, vendor `:1276-`), which catches any `Exception` and halves the batch; query `search.py:588-620`; **concurrent** `encode_visual_query` through `asyncio.gather`/`thread_pool_exec` (`visual_graph.py:693-702`, `:1171-1174`, batches of up to 32); `pool_group_vectors` (`artifact_enrichment.py:1718-1737`, dimension-agnostic). CodeGraph misses the method-value calls; grep found them |
 
-### 1.2 What happens to a multivector downstream
+### 1.2 Downstream: every size comes from the data
 
-Every size is taken from the data, none from the model name.
-- Ingest (`task_executor.py:1541-1572`):
-  - `pool_multivector_tokens` (`vision_rag.py:327-346`) keeps the dimension.
-  - Stage-1 `vision_dense` comes from `pool_multivector_toolkit` (`:805-853`). In `_auto_pool_strategy :856-867`,
-    "colqwen" maps to gaussian (`:869-878`); conv1d (`:880-887`) applies to "colpali" only.
+- Ingest (`task_executor.py` fork `:1541-1572`, vendor `~:1608-1640`):
+  - `pool_multivector_tokens` (`vision_rag.py` fork `:327`, vendor `:329`) keeps the dimension.
+  - Stage-1 `vision_dense` comes from `pool_multivector_toolkit` (`:805-853`). Under `auto` (Q5), "colqwen" maps to
+    gaussian (`:856-878`); conv1d (`:880-887`) is for "colpali" only.
   - `vision_global` comes from `pool_multivector :766-780`.
-  - `dense_size`/`late_size` are maxima over the data (`:1550-1551`) and go to `create_vision_idx` (`:1637-1648`).
+  - `dense_size`/`late_size` are maxima over the data (fork `:1550-1551`, vendor `:1617-1618`) and go to
+    `create_vision_idx` (fork `:1639`, vendor `:1706`).
 - Qdrant:
   - one collection per dataset (`vision_rag.py:114-122`);
   - sizes come from the caller (`qdrant_conn.py:294-322`);
-  - a collection with other sizes is refused, not reused (`:1121-1159`).
-- Query: `search.py:588-620` encodes, pools a global vector with `pool_multivector`, and prefetches with the same token
-  dimension.
-- Scoring: `maxsim_score :753-764` L2-normalises per token (`:743-751`); Qdrant uses COSINE + MAX_SIM. The output only
-  has to be a float32 `(tokens, dim)` array.
-- Quantization (`vision_rag.py:271-280`, `qdrant_conn.py` up to `:291`) does not depend on dimension.
-- `patch_layout` returns `None` for anything that isn't jina (`:727-730`, `:1002-1007`): no ColQwen grounding (as now,
-  invariant 206).
+  - a collection with other sizes is refused (`:1121-1159`).
+- Query: `search.py:588-620` pools the global vector from the query multivector.
+- Scoring: `maxsim_score` L2-normalises per token (`:743-764`); Qdrant uses COSINE + MAX_SIM.
+- Patch grounding: none for non-jina models (`:727-730`, `:1002-1007`; invariant 206).
 
-### 1.3 Every place that assumes 128-d
+### 1.3 Every 128 near a vector
 
 | Place | Effect on 320-d |
 |---|---|
-| `huggingface_retrieval_runtime.py:36,238` | jina remote runtime only (the gate is jina-only, `retrieval_runtime_profile.py:23-26`) |
-| `:676,694-704` | `_JinaEmbeddingsV4RemoteProfile` only |
-| `task_executor.py:1550` `else 128` | fallback when `dense_vector` has no `.shape`. It cannot be reached because the toolkit returns an ndarray. Delete it |
-| `vision_pool_max_rows` clamp 128 (`vision_rag.py:375`), `vision_candidate_k` 128 (`search.py:572`) | row and candidate counts, not dimensions |
+| `huggingface_retrieval_runtime.py:36,238`; `:676,694-704` | jina only (the gate is jina-only, `retrieval_runtime_profile.py:23-26`) |
+| `task_executor.py` fork `:1550` / vendor `:1617` `else 128` | cannot be reached; delete it |
+| `vision_pool_max_rows` clamp (`vision_rag.py` fork `:375`, vendor `:369`), `vision_candidate_k` (`search.py:572`) | counts, not dimensions |
 
-The lab code outside `vendor/` has no vector dimension of 128 (grep).
+Go has 128 only in Qdrant connector tests; the lab code outside `vendor/` has none.
 
 ### 1.4 What `_ColPaliEngineAdapter` does today (`:517-642`)
 
-- Claim: `_FAMILY_RULES` substring match on name, `model_type` or architectures (`:528-549`).
-- Load: `colpali_engine.models` classes via `_resolve_module_attr` (`:595-596`) and `_load_local_model`. The PEFT base is
-  resolved with the same token and endpoint (`:158-162`), the adapter is merged (`:170-177`), `device_map cuda:0`
-  (`:146`).
-- Pages: `process_images`, one forward pass per batch, `mask_non_image_embeddings=True`, under the class lock (`:526`,
-  `:552-561`, `:608-624`).
-- Queries: `process_queries` with `rope_deltas=None` under the lock (`:564-573`, `:626-642`); no query prefix of its
-  own.
-- Output: `_to_numpy` (bf16 to float32, `:733-734`), then `_strip_zero_tokens` (`:736-740`).
+- Claim: `_FAMILY_RULES` substring match (`:528-549`).
+- Load: `colpali_engine.models` via `_resolve_module_attr` (`:595-596`) and `_load_local_model`. The PEFT base resolves
+  with the same token and endpoint (`:158-162`), and the adapter is merged (`:170-177`).
+- Pages: `mask_non_image_embeddings=True` under the class lock (`:526`, `:552-561`, `:608-624`).
+- Queries: `rope_deltas=None` under the lock (`:564-573`, `:626-642`).
+- Output: `_to_numpy` (`:733-734`), then `_strip_zero_tokens` (`:736-740`).
 
-## 2. The new adapter: `_MultiVectorEncoderAdapter` (slot 4 in `_LOCAL_HF_ADAPTERS`; adapters 1-3 stay ahead)
+## 2. The new adapter: `_MultiVectorEncoderAdapter` (slot 4; adapters 1-3 stay ahead)
 
 ### 2.1 Claim
 
-- `matches` is true only if `<resolved_model_path>/config_sentence_transformers.json` exists and declares the
-  MultiVectorEncoder model type. Verify the exact key and value, expected `"model_type": "MultiVectorEncoder"`.
-- The checkpoint's own ST config decides, so there is no name list. A dense or sparse ST config, such as jina-v4's, does
-  not match. The file is read from the snapshot already resolved at `:1048`, with nothing extra fetched.
+- `matches` is true only if `<resolved_model_path>/config_sentence_transformers.json` has
+  `"model_type": "MultiVectorEncoder"`. Review r1 read that value on Hugging Face for both target repos; verify the key
+  on the installed ST.
+- The checkpoint's own config decides, with no name list. Dense and sparse ST configs don't match. The file is read
+  from the snapshot resolved at `:1048`.
 - Per family:
-  - `vidore/colqwen2.5-v0.2` (no `model_type`, not `-hf`, so adapter 3 passes) is claimed here;
-  - `-hf` repos and model_type colpali/colqwen2/colmodernvbert stay with adapter 3 (`:446-455`);
-  - jina-v4 and nemotron stay with adapters 1 and 2.
-- Narrowing: a family repo without an ST v6 config gets `RuntimeError :1014`. Nothing could load it before either
-  (Q3).
+  - `vidore/colqwen2.5-v0.2` has no `config.json` and isn't `-hf`, so adapter 3 passes and it is claimed here;
+  - ColQwen3.5 has `model_type qwen3_5`, so it passes adapters 2 and 3;
+  - adapter 3 keeps `-hf` **colpali/colmodernvbert** repos by name and model_type colpali/colqwen2/colmodernvbert
+    (`:446-455`). A ColQwen `-hf` repo stays with adapter 3 only through `model_type colqwen2`.
+- Narrowing (Q3, accepted): a family repo without an MVE config raises `RuntimeError :1014`.
 
 ### 2.2 `load`
 
-1. If `adapter_config.json` exists, resolve the PEFT base snapshot through
-   `_resolve_snapshot_path(base, token, endpoint)`, as `:158-162` does today.
-2. `MultiVectorEncoder(resolved_model_path, device=str(device), trust_remote_code=True, local_files_only=True,
-   token=token, model_kwargs={"dtype": dtype})`. Verify the kwarg names; transformers 5 uses `dtype`.
-   - `trust_remote_code=True` as adapters 1 and 2 do (`:323`, `:411`).
-   - The model is passed by path, never by name.
-3. `model.eval()`.
-4. Require `"image"` in `model.modalities` (verify the attribute's shape). Otherwise raise
-   `RuntimeError("checkpoint has no image modality")`.
-5. `record_load(resolved_model_path, adapter_loaded=<adapter_config.json present>, adapter_path=...)`. Verify that ST
-   raises on a bad adapter instead of falling back to the base model; if it falls back, compare the loaded PEFT config
-   before recording.
-6. Return `(model, None)`, with the U1 fix to `resources()`.
+1. **transformers floor.** Read `requirements.transformers` from the ST config (v0.2 `>=5.15`, ColQwen3.5 `>=5.2.0`).
+   If ST v6 doesn't enforce it (verify), refuse to load below the floor with
+   `RuntimeError("checkpoint requires transformers <spec>")`. Reason: v0.2 warns that older versions ignore
+   `key_mapping` and *silently randomise the adapter weights*.
+2. **Custom code and revision (Q2).**
+   - Custom code is detected from the snapshot: `config.json` has `auto_map`, or `modules.json` lists a module type
+     outside the `sentence_transformers` package (verify the key names).
+   - Without custom code, load with `trust_remote_code=False`; no pin is needed.
+   - With custom code, a pinned `revision` is required: a 40-hex commit, and the snapshot directory must be that commit
+     (verify the HF cache layout). Otherwise raise `RuntimeError("custom code requires a pinned revision")`.
+   - The pin's path: tenant_llm row extra `revision` → `model_config["revision"]` (`tenant_model_service.py:599`,
+     `:670`) → `runtime_constructor_kwargs` (`tenant_llm_service.py:73-85`, `:245-248`) →
+     `HuggingFaceVisionRetrieval.__init__` (`:970`) → the cache key (`:1086`) →
+     `_resolve_snapshot_path(..., revision=)`, which calls `snapshot_download(revision=)` (`:63-79`).
+   - The out-of-process runtime reads the revision from its env, as `jina-hf-runtime` does (`server.py:45`). One policy
+     function serves both.
+3. **PEFT base.** If `adapter_config.json` exists, `_resolve_snapshot_path(base, token, endpoint)`. This is **only a
+   cache pre-fetch**: ST resolves the base itself under `local_files_only` (verify). ColQwen3.5 has no adapter config.
+4. **Construct.** `MultiVectorEncoder(resolved_model_path, device=str(device), trust_remote_code=<step 2>,
+   revision=<pin or None>, local_files_only=True, token=token, model_kwargs={"dtype": dtype})` (verify the kwargs),
+   then `model.eval()`.
+5. **Modality.** Require `"image"` in `model.modalities` (verify); otherwise raise.
+6. **Identity.** `record_load(path, adapter_loaded=<adapter_config.json present>, adapter_path=...)`. Verify that ST
+   raises on a bad adapter; U7 is the live backstop.
+7. **Return** `(model, None)` (U1).
 
 ### 2.3 Encoding
 
-- Pages: `model.encode_document(images, batch_size=len(images), convert_to_tensor=False, show_progress_bar=False)`. The
-  whole batch keeps the OOM halving at `task_executor.py:1217-1270` meaningful; exceptions propagate unchanged.
-- Query: `model.encode_query([query], show_progress_bar=False)[0]`. The ST config supplies the "Query: " prompt; we add
-  no prefix.
-- Output: each `(tokens, dim)` goes through `Base._strip_zero_tokens(Base._to_numpy(t))`, giving float32.
-- Not used:
-  - ST `similarity`/`meanmaxsim`: scoring stays in `maxsim_score` and Qdrant;
-  - HierarchicalTokenPooling: `pool_multivector_tokens` stays the one doc-side pooling path.
-- Verify on a real model whether `encode_document` returns image tokens only (the old `mask_non_image_embeddings`). If it
-  doesn't, the token count changes but stays self-consistent after a re-parse (U7).
+- Pages: `encode_document(images, batch_size=len(images), show_progress_bar=False)`. Exceptions propagate unchanged,
+  so the OOM ladder keeps working.
+- Query: `encode_query([query], show_progress_bar=False)[0]`.
+- Prompts are empty in both repos (v0.2 `{"document": "", "query": ""}`; ColQwen3.5 `{}`). Any template lives in the
+  module or processor, and we add none. U7 checks the query token sequence against the model card's reference usage.
+- Output: a torch tensor goes through `Base._to_numpy`, an ndarray through `np.asarray(..., float32)`; then
+  `_strip_zero_tokens`. Both types are pinned (P7); the real type is on the verify list.
+- Not used: ST `similarity`/`meanmaxsim` and HierarchicalTokenPooling. `pool_multivector_tokens` stays the one
+  doc-side pooling path.
+- Verify on a real model (U7) that pages return image tokens only (`MultiVectorMask` suggests they do).
 
 ### 2.4 Lock
 
-- A class-level `threading.Lock` around each `encode_*` call, not around `load`. Why:
+- A class-level `threading.Lock` around each `encode_*` call, not around `load`. Reasons:
   - the model is a process-wide singleton;
-  - Qwen-VL keeps `rope_deltas` state on the model, which the old adapter reset (`:564-573`);
-  - GPU work is serial anyway.
-- Lab check (U7): query, page, query must give identical query vectors. If they don't, reset `rope_deltas` inside the
-  lock.
+  - Qwen-VL keeps `rope_deltas` state on the model (`:564-573`);
+  - `visual_graph` sends up to 32 concurrent queries.
+- U7 checks it on a real model with **concurrent** queries interleaved with page encodes: each query vector must equal
+  its serial value. If not, reset `rope_deltas` inside the lock.
 
 ## 3. Deletions and dependency
 
 - Delete:
   - `_ColPaliEngineAdapter`, `_FAMILY_RULES` and its patch helpers (`:517-642`), and the entry at `:649`;
-  - the `colpali_engine` prefix in `test/unit_test/api/db/services/conftest.py:145`,
-    `test/unit_test/api/utils/test_api_utils_parser_config.py:94` and
-    `test/unit_test/api/utils/test_tenant_utils.py:95`;
-  - `else 128` at `task_executor.py:1550`.
-- Keep `_resolve_module_attr :121-128`; adapter 3 still uses it (`:477-478`).
-- Dependency:
-  - `pyproject.toml:134` becomes `sentence-transformers[image]>=6.0.0,<7.0.0`;
-  - regenerate `uv.lock` (5.6.0 today, `:9874-9875`; specifier `:9196`);
-  - check that the resolution keeps transformers 5.8.x (≥5.2 for ColQwen3.5) and huggingface-hub 1.21.x.
-- The lab follows by re-vendoring.
+  - the `colpali_engine` stub prefix in `test/unit_test/api/db/services/conftest.py:145`,
+    `test/unit_test/api/utils/test_api_utils_parser_config.py:94` and `test/unit_test/api/utils/test_tenant_utils.py:95`;
+  - `else 128` (fork `:1550`, vendor `:1617`).
+- Keep `_resolve_module_attr :121-128` (adapter 3, `:477-478`).
+- U3: `pyproject.toml:134` becomes `sentence-transformers[image]>=6.0.0,<7.0.0`, and `uv.lock` is regenerated (5.6.0
+  today at `:9874-9875`, specifier `:9196`). Depends on U0.
 
 ## 4. ST 5→6 reach
 
-The only other ST use is `SentenceTransformersSparseModel` (`rag/utils/vision_sparse.py:42-92`). Re-verify on v6:
-- `SparseEncoder(model_name, device=..., backend="torch")` (`:46-50`);
-- `encode_document(texts, convert_to_tensor=True, convert_to_sparse_tensor=True, save_to_cpu=True)` (`:87-92`) still
-  returns a torch sparse tensor;
-- the 1-D/2-D handling in `_tensor_to_sparse_vectors` (`:53-70`) still holds.
-
-`test/unit_test/rag/utils/test_vision_sparse.py:74-139` replaces the constructor, so it cannot catch a v6 signature
-change; P10 does.
+`SentenceTransformersSparseModel` (`vision_sparse.py`): the constructor `:46-50`, `encode_document :87-92` and
+`encode_query :95-100` (`convert_to_tensor`, `convert_to_sparse_tensor`, `save_to_cpu`). The query path is used by
+`search.py:676`. The existing tests replace the constructor (`test_vision_sparse.py:74-139`), so P10 makes real calls
+instead.
 
 ## 5. Equivalence and data
 
-- `qdrant_vision_test` (`ba42fce0…`, 1 document) was encoded by an unknown older runtime that can no longer load.
-  - Re-parse it under the new adapter (U6, operator OK).
-  - The collection stays 128-d, so the size guard passes.
-  - Until then it cannot encode queries anyway.
-- "Query: " prefix: colpali-engine ≥0.3.13 dropped it, and the ST config restores the trained prompt. Only queries carry
-  it. Whether old pages match new queries is unknowable, which is another reason for the re-parse. After it, pages and
-  queries come from one runtime.
-- jina-v4 datasets are untouched: adapter 1, `jina-hf-runtime` and the 128-d checks don't change.
+- `qdrant_vision_test` (`ba42fce0…`, 1 document) was made by an unknown runtime that can no longer load. It is
+  re-parsed in U6, gated on production maturity. The collection stays 128-d.
+- **Self-consistency is not enough:** a model with randomised adapter weights is also self-consistent. U7(a) checks
+  that the weights took effect.
+- Prompts: the "Query: " question doesn't apply (empty prompts). Old pages against new queries remain unknowable; the
+  re-parse removes the question.
+- jina-v4 datasets are untouched by Track B; U0 checks them by equivalence.
 
-## 6. ColQwen3.5 as an option for new datasets
+## 6. ColQwen3.5 as an option for new datasets (out of process only, Q1)
 
 ### 6.1 Selection
 
-- The vision model is per dataset: `parser_config.vision_retrieval_id`. It is in the allowlist at
-  `vision_rag.py:287-291`, validated at `api/utils/validation_utils.py:593-594`, and required with `enable_vision_rag`
-  (`:786-787`).
-- It is separate from `embd_id` (`api/db/db_models.py:1274`). So a new dataset can already pair a ColQwen3.5
-  `vision_retrieval` tenant_llm row with jina-v4 dense text, with no schema change.
+- `parser_config.vision_retrieval_id`: allowlisted at `vision_rag.py:289` (both trees), validated at
+  `validation_utils.py:593-594`, `:786-787`, separate from `embd_id` (`db_models.py:1274`). So a new dataset can
+  already pair a ColQwen3.5 row with jina-v4 text.
 - Gaps:
-  - `ensure_vision_retrieval_from_env` (`api/db/joint_services/tenant_model_service.py:337-`) registers only the one
-    env-configured model, so a second vision model needs a manual tenant_llm row;
-  - nothing checks that the selected model really is a vision model;
-  - whether the dataset UI exposes `vision_retrieval_id` was not checked.
+  - the env bootstrap (`tenant_model_service.py:337-`) registers only one model, so a second needs a manual row;
+  - nothing checks that the selected model is a vision model;
+  - UI exposure not checked.
 
-  The text/vision encoder split is the operator's separate design.
+  The text/vision split is a separate operator design.
 
 ### 6.2 Dimensions
 
-320-d works end to end through the data-derived sizes (§1.2). A new dataset gets its own 320-d collection and a 320-d
-global vector. Pooling and quantization don't depend on dimension, and there is no patch grounding.
+320-d works end to end; sizes come from the data (§1.2), and each dataset has its own collection.
 
-### 6.3 VRAM and where it runs (estimates; nothing measured, a GPU queue was running)
+### 6.3 VRAM and the runtime contract (estimates, not measured)
 
-- Free on the 24 GB GPU: 24 − 8.5 (`jina-hf-runtime`) − 7.1 (reranker) ≈ 8.4 GB, before CUDA contexts and the docling
-  parse (about 8 GiB, `task_executor.py:1221-1226`).
-- ColQwen3.5 needs about 9 GB of bf16 weights, plus 1-3 GB of activations at `vision_batch_size` 8.
-- The cache is per process and loads eagerly, so the task executor and the API would each hold a copy. **In-process
-  does not fit.** ColQwen2.5 (about 7.5 GB) is marginal too.
-- **Recommendation: out of process**, one container per model:
-  - it serves the existing `/pooling` `token_embed` contract that `RemoteVisionRetrieval` already uses (`:1248-1399`;
-    any dimension, `_DefaultRemoteVisionProfile :707-710`);
-  - the tenant row uses factory `OpenAI-API-Compatible` with `base_url`;
-  - the server imports `_MultiVectorEncoderAdapter`, so there is one implementation path. The jina runtime can't host
-    it because it pins transformers <5;
-  - benefits: one GPU copy, start and stop under operator control, no change to the main-process client;
-  - cost: one HTTP call per image (`:1388`).
-- The in-process `HuggingFace` path stays for the colqwen2.5 rows and for a GPU that is otherwise idle.
+- VRAM:
+  - free ≈ 24 − 8.5 (jina) − 7.1 (reranker) ≈ 8.4 GB, before CUDA contexts and the docling parse (~8 GiB,
+    `task_executor.py` fork `:1221-1226`);
+  - ColQwen3.5 needs about 9 GB of bf16 weights plus 1-3 GB of activations;
+  - in-process there is one copy per process (executor, API), **plus a second in the same process** when the model also
+    serves vision rerank (cache key starts with `cls.__name__`, `:1086`);
+  - out of process there is one copy;
+  - ColQwen2.5 (~7.5 GB) stays in-process until measured (Q1).
+- The runtime: one container per model, importing `_MultiVectorEncoderAdapter` (one implementation path). Its tenant row
+  uses `OpenAI-API-Compatible` with `base_url`. It must serve `POST {base_url}/pooling`:
+  - query: `{"model", "input": <raw query>, "task": "token_embed", "encoding_format": "float"}` (`:1310-1316`);
+  - image: `{"model", "messages": [{"role": "user", "content": [{"type": "image_url", "image_url": {"url":
+    "data:image/png;base64,…"}}]}], "task": "token_embed", "encoding_format": "float"}`, one image per request
+    (`:1318-1325`, `:1388`);
+  - response: `{"data": [{"data" | "embedding": <2-D float list>}]}`, optional `usage.total_tokens` (`:1287-1303`). The
+    client L2-normalises it (`:1302`) and accepts any dimension (`:670-671`);
+  - Bearer auth unless the key is `"x"` (`:1259-1260`); 60 s timeout (`:1250`); no client retry on the query path
+    (ingest retries through the ladder);
+  - `/score` is optional: rerank falls back to `/pooling` + MaxSim (fork `test_vision_runtime_providers.py:415-440`).
 
 ## 7. Pins (none downloads a model)
 
-Setup: a fake `sentence_transformers` module in `sys.modules`. Its `MultiVectorEncoder` records the constructor kwargs,
-has `modalities`, and returns torch tensors of a set shape and dtype from `encode_document`/`encode_query`. Snapshot
-directories are `tmp_path` trees with `config.json`, `config_sentence_transformers.json` and `adapter_config.json` as
-each case needs. Tests go through `_resolve_adapter`, `adapter.load` and `HuggingFaceVisionRetrieval.encode_*`, with
-`_resolve_snapshot_path` patched. The pattern follows `test/unit_test/rag/llm/test_vision_retrieval_cache_lifecycle.py`.
+Setup: a fake `sentence_transformers.MultiVectorEncoder` in `sys.modules`. It records its kwargs, exposes `modalities`
+and returns a set shape and dtype. Snapshots are `tmp_path` trees. Tests go through `_resolve_adapter`, `adapter.load`
+and `HuggingFaceVisionRetrieval.encode_*`, with `_resolve_snapshot_path` patched (the pattern of
+`test_vision_retrieval_cache_lifecycle.py`). Every MVE fixture includes an MVE config.
 
-| # | Input-shape cell | Assertion | Mutant killed |
+| # | Cell | Assertion | Mutant killed |
 |---|---|---|---|
-| P1 | `jinaai/jina-embeddings-v4`, dense ST config | adapter 1 | new adapter first / claims any ST config |
-| P2 | `model_type qwen3_vl_nemotron_embed` | adapter 2 | order change |
-| P3 | `vidore/colpali-v1.3-hf`; `model_type colqwen2` with an MVE config | adapter 3 | new adapter before adapter 3 |
-| P4 | `vidore/colqwen2.5-v0.2`: no model_type, MVE config, `adapter_config.json` | new adapter | claim by name or by any ST file |
-| P5 | `athrael-soju/colqwen3.5-4.5B-v3`, MVE config, 320-d fake | new adapter; pages/query `(n, 320)` float32 | hard-coded 128 / reshape |
-| P6 | "colqwen2.5" name without an ST config; an unrelated name | `RuntimeError :1014` | a leftover name list |
-| P7 | page encode, bf16 fake with a trailing zero row | float32 list, zero rows stripped, `batch_size == len(images)`, `encode_document` called and `encode` not | wrong method; missing cast or strip |
-| P8 | query encode | `encode_query` with the raw query (no prefix added); 2-D float32 | our own prefix; `encode` used |
-| P9 | `load` returning `(model, None)` through `HuggingFaceVisionRetrieval` | encode works; kwargs carry `trust_remote_code=True`, the path, `local_files_only=True`, the dtype; `loaded_identity.adapter_loaded` follows `adapter_config.json`; no image modality raises | `resources()` defect back; name instead of path; identity missing |
-| P10 | `SentenceTransformersSparseModel` against installed ST v6 (fake model dir, or `inspect.signature` of the real `SparseEncoder.__init__`/`encode_document`) | the kwargs we pass exist | v6 signature change |
-| P11 | `(40, 320)` through `pool_multivector_tokens("mean_2")` and `pool_multivector_toolkit` | 320-d kept; executor `late_size`/`dense_size` = 320 | dimension-coupled pooling |
-| P12 | the fake asserts `_MultiVectorEncoderAdapter._lock.locked()` inside the encode calls | true | lock removed |
+| P1 | jina-v4 name **+ MVE config** | adapter 1 | new adapter first |
+| P2 | `model_type qwen3_vl_nemotron_embed` **+ MVE config** | adapter 2 | order change |
+| P3 | `vidore/colpali-v1.3-hf` + MVE; `model_type colqwen2` + MVE | adapter 3 | new adapter before 3 |
+| P4a | unrelated name + MVE config | new adapter | claim by name |
+| P4b | unrelated name + dense ST config | `RuntimeError :1014` | claims any ST config |
+| P4c | unrelated name + sparse ST config | `RuntimeError :1014` | claims any ST config |
+| P4d | v0.2 fixture (no config.json, MVE, `adapter_config.json`) | new adapter; base pre-fetch called | v0.2 unclaimed; pre-fetch dropped |
+| P5 | ColQwen3.5 fixture, 320-d fake | pages/query `(n, 320)` float32 | hard-coded 128 |
+| P6 | "colqwen2.5" name without ST config; unrelated name | `RuntimeError :1014` | leftover name list |
+| P7 | page encode, bf16 tensor **and** ndarray returns, trailing zero row | float32, zero rows stripped, `batch_size == len(images)`, `encode_document` called and not `encode` | wrong method, cast or strip |
+| P8 | query encode | `encode_query` with the raw query; 2-D float32 | our own prefix; `encode` |
+| P9 | `(model, None)` through the wrapper | encode works; kwargs carry the path, `local_files_only`, the dtype; identity follows `adapter_config.json`; no image modality raises; **a disposed entry still raises** | RC-162 back; whole check deleted; identity missing |
+| P10 | real ST v6 `SparseEncoder` on a tiny model built in `tmp_path` (BertForMaskedLM + WordLevel tokenizer, no download; feasibility to verify), document **and** query calls | `SparseVector` output with non-empty indices | v6 kwarg or return change |
+| P11 | `(40, 320)` through `pool_multivector_tokens("mean_2")` and `pool_multivector_toolkit` | 320 kept; `late_size`/`dense_size` = 320 | dimension-coupled pooling |
+| P12 | the fake asserts `_lock.locked()` during encode | true | lock removed |
+| P13 | fake raises OOM for more than 2 images, through `HuggingFaceVisionRetrieval` + `_encode_visual_batch_resilient` (sleep and cancel patched) | halves; output order = input order; a single-image failure escapes; lock free afterwards | swallowed error, `[]`, lock leak |
+| P14 | installed transformers below the ST config's `requirements` | load raises | floor ignored (F1) |
+| P15 | custom-code fixture (`auto_map`) unpinned / pinned commit; plain fixture | refuse / `trust_remote_code=True` + `revision`; plain gets `trust_remote_code=False` | unconditional trust |
+| P16 (optional) | `HuggingFaceVisionRerank.similarity` through the new adapter | MaxSim scores | rerank path broken |
 
-## 8. Units, in order
+## 8. Units and order
+
+### Track A: maintenance. The lab proves it, then production follows with the operator's deploy OK (not gated on production maturity)
+
+**U0. Job:** transformers 5.8.1 → `>=5.15,<6` in the main image, and `jina-hf-runtime` from 4.x to 5.x.
+
+**Input:**
+- The fork `pyproject.toml` has **no direct transformers pin**. 5.8.1 (`uv.lock:10662-10663`) arrives transitively,
+  through sentence-transformers (`pyproject.toml:134`, `uv.lock:9884`), docling-core (`:2009`) and docling-ibm-models
+  3.13.3 (`:2034`). U0 adds an explicit `transformers>=5.15,<6` so the floor is enforced.
+- The jina runtime pins `transformers>=4.49,<5` (`docker/jina_runtime/requirements.txt:12`) and
+  `huggingface_hub>=0.29,<1`. Both move, to 5.x and hub 1.x; check that `peft<1` and `accelerate` still resolve.
+
+**Main-image consumers and their re-verification:**
+
+| Consumer | Re-verification |
+|---|---|
+| docling (layout/table models) | its transformers upper bound at resolve time; parse a fixed PDF set before and after, diff the chunks |
+| adapter 1 (in-process jina, usable after U1) | lab encode compared against the jina runtime |
+| adapter 2 (nemotron) | unit tests only; no configured model; recorded as untested live |
+| adapter 3 | unit tests; one lab smoke if a `-hf` model is cached |
+| `patch_grounding.py:81` (`transformers.models.qwen2_vl.image_processing_qwen2_vl.smart_resize`, a private path) | import works; `test_vision_patch_layout_inv206.py` |
+| SparseEncoder | P10 |
+| any other import | grep finds only these two files in both trees |
+
+**jina-hf-runtime is one shared container**, on production's network `rf_ragflow-network`. The lab reaches it through
+`ragflow-go-egress-jina-egress-1` (`docker/compose.go-egress.yml:66,226`). Rebuilding it in place would change
+**production's** encoder. So:
+- The lab proof uses a **separate second instance**, built from a copy of `docker/jina_runtime` with transformers 5.x.
+  It needs about 8.5 GB of VRAM on the shared 24 GB GPU (reranker 7.1 GB when running, plus the lab P5 queue), so it
+  runs only in a free GPU slot. Any stop or start, the production reranker included, needs the operator's OK.
+- **Lab equivalence check:**
+  - pin `HF_RUNTIME_REVISION` (`server.py:45`) to one commit in both, so only the runtime changes;
+  - fixed set of about 20 pages and 20 queries;
+  - reference vectors on the existing 4.x container through the egress. It only reads, but it uses the production GPU,
+    so it needs the operator's OK. Candidate vectors on the second instance;
+  - compare `/pooling` multivectors (128-d) and `/embed` single vectors (`server.py:372`, `:390`);
+  - pass criteria (proposal, the operator may adjust): equal token counts; per-token cosine mean ≥ 0.999 and min ≥ 0.99;
+    single-vector cosine ≥ 0.999; identical MaxSim top-5 per query;
+  - stop the second instance afterwards.
+- **Production step:** the fork unit's deploy, with the operator's OK.
+  - Land the fork `pyproject.toml`/`uv.lock` and `docker/jina_runtime/requirements.txt`.
+  - Swap the shared container: record the same set on the old container, swap, record again, compare against the same
+    criteria; roll back to the old image on failure. Two jina instances can't run side by side next to the reranker.
+  - Redeploy the main image in the same window.
+
+**Output:** a lock with transformers 5.15+; equivalence reports for the lab and for production.
+**Failure states:** `ResolverConflict`, `JinaDrift`, `DoclingDiff`, `GpuSlotUnavailable`.
+
+### Track B: the adapter switch, gated on production maturity (the lab vendor copy leads, the fork follows at the milestone)
 
 | Unit | One job | Input | Output | Named failure state |
 |---|---|---|---|---|
-| U1 | Fix `resources()`: disposal is detected by `adapter is None` alone | `:951-954` | adapters may return a `None` processor | `DisposedWhileInUse` misfires (P9) |
-| U2 | Add `_MultiVectorEncoderAdapter`; delete adapter 4, `_FAMILY_RULES`, `else 128`, the stub prefixes | §2, §3 | fork diff | `ClaimDrift` (P1-P6) |
-| U3 | ST to `[image]>=6,<7`; regenerate `uv.lock` | `pyproject.toml:134` | lock with ST 6.x, transformers 5.8.x | `ResolverConflict` |
-| U4 | fork tests P1-P12 + the existing vision suites | U1-U3 | green | `PinRed` |
-| U5 | lab re-vendor: manifest, `python3 -B vision_sidecar/vendor_tool.py verify`, recreate the API, ingestor and admin containers | fork commit | lab matches the fork | `VendorDrift` |
-| U6 | production (operator OK, GPU queue idle): refresh the `vidore/colqwen2.5-v0.2` and base snapshots online (the local-first resolve `:72-75` never refreshes), re-parse `qdrant_vision_test` | U4 deployed | pages re-encoded; ST-v6 query check passes | `StaleSnapshot`, `GpuOOM` |
-| U7 | lab GPU check of §2.3/§2.4: image-only tokens; query, page, query gives the same query vector | U5 | recorded result | `RopeStateLeak` |
-| U8 (operator-gated) | out-of-process ColQwen3.5 runtime serving `/pooling`, plus an `OpenAI-API-Compatible` tenant row | §6.3 | a new dataset can select it | `RuntimeUnavailable` |
+| U1 | remove only the `processor is None` clause from `resources()` (RC-162, Q4) | `:951-954` | adapters may return a `None` processor; a disposed entry still raises | `DisposedWhileInUse` (P9) |
+| U2 | adapter + revision plumbing (§2.2); delete adapter 4, `_FAMILY_RULES`, `else 128`, the stub prefixes; in the **lab vendor tree** | §2, §3 | lab diff, recorded as a vendor lead (Q7) | `ClaimDrift` (P1-P6) |
+| U3 | ST to `[image]>=6,<7`, after U0 | U0 lock | lock with ST 6.x | `ResolverConflict` |
+| U4 | lab tests P1-P16 + the existing vision suites | U1-U3 | green | `PinRed` |
+| U7 | lab GPU check in a free GPU slot with operator OK, after refreshing the v0.2 and base snapshots online (host cache `/home/jo/rf/.hf-cache` holds v0.2 `6f6fcdf` without an ST config; resolve is local-first, `:72-75`) | U4 | recorded result | `StaleSnapshot`, `AdapterNotApplied`, `PromptMismatch`, `RopeStateLeak` |
+| U8 | lab out-of-process ColQwen3.5 runtime (§6.3) + lab tenant row; a new lab dataset selects it end to end | U7 | lab dataset searchable | `RuntimeUnavailable` |
+
+U7 covers:
+- (a) the adapter weights took effect: a ViDoRe-subset nDCG@5 within 3 points of the model card's figure, and the
+  LoRA-target layers differ from the base and match `adapter_model.safetensors`;
+- (b) the query token sequence matches the model card's reference usage;
+- (c) pages carry image tokens only;
+- (d) concurrent queries interleaved with page encodes equal their serial values;
+- (e) the same for ColQwen3.5, in the runtime.
+
+**Milestone: the lab is production-mature (the operator decides).** Then:
+- **U9:** the fork follows. Port U1-U3 and U8 to `ragflow_p1`, run the fork tests, and reach parity with
+  `python3 -B vision_sidecar/vendor_tool.py verify`. Recreate the lab API, ingestor and admin containers.
+  Failure state `VendorDrift`.
+- **U6:** production, with operator OK and the GPU idle. Refresh the snapshots, deploy, re-parse `qdrant_vision_test`,
+  and run U7(a). Failure states `StaleSnapshot`, `GpuOOM`, `AdapterNotApplied`.
+- **U10:** production ColQwen3.5 runtime and tenant row, on operator request.
 
 ## 9. Open questions for the operator
 
-- **Q1:** approve the out-of-process runtime for ColQwen3.5 (§6.3)? If yes, should the 4 `vidore/colqwen2.5-v0.2`
-  `HuggingFace` rows move to it, given the in-process path is marginal on VRAM? That changes stored rows.
-- **Q2:** keep `trust_remote_code=True` unconditionally (as adapters 1 and 2 do), or require a pinned revision for
-  custom-code checkpoints?
-- **Q3:** accept the narrowing in §2.1, where family repos without an ST v6 config fail clearly instead of being claimed?
-- **Q4:** U1 also makes in-process jina-v4 and nemotron loadable again (RC-162). Fix it here, or as its own unit?
-- **Q5:** for new ColQwen3.5 datasets, keep `vision_pool_strategy` `auto` (gaussian via "colqwen", `:861`), or set it
-  explicitly?
-
-Critical files: `rag/llm/vision_retrieval_model.py`, `rag/svr/task_executor.py`, `rag/utils/vision_sparse.py`,
-`pyproject.toml` + `uv.lock`, `test/unit_test/rag/llm/test_vision_retrieval_cache_lifecycle.py` (pin pattern).
+- **Q6:** should the pinned-revision rule (Q2) also cover in-process adapters 1 and 2, which pass
+  `trust_remote_code=True` unconditionally (`:323`, `:411`)? And should `jina-hf-runtime` require
+  `HF_RUNTIME_REVISION` (`server.py:45`)?
+- **Q7:** for the vendor-leads-fork period (U2-U8), is a manifest record of the lead acceptable, or should the lab keep
+  the change on a lab branch until U9?
 
 ### 9.1 Operator decisions (2026-11-16, binding)
 
 - **Q1:** out-of-process runtime for ColQwen3.5 only. The four `vidore/colqwen2.5-v0.2` `HuggingFace` rows stay
   in-process until measured.
-- **Q2:** custom-code checkpoints (`trust_remote_code=True`) must load from a pinned revision; unpinned custom code is
-  refused. This changes §2.2 step 2 and adds a pin (pinned revision accepted; unpinned custom code refused).
-- **Q3:** accepted. A family repo without an ST v6 config fails clearly.
+- **Q2:** custom-code checkpoints must load from a pinned revision; unpinned custom code is refused (§2.2 step 2, P15).
+- **Q3:** accepted: a family repo without an ST v6 config fails clearly.
 - **Q4:** RC-162 is fixed here, as U1.
 - **Q5:** `vision_pool_strategy` stays `auto` for new ColQwen3.5 datasets until the gold set says otherwise.
-- **Timing:** nothing switches before the lab product is production-mature. This design is implemented and proven in
-  the lab first. Production deploy, the `qdrant_vision_test` re-parse (U6) and any encoder or runtime switch wait for
-  that milestone.
+- **Timing:**
+  - Track B (the ST v6 adapter switch, the ColQwen3.5 option, the `qdrant_vision_test` re-parse) waits for lab
+    production maturity.
+  - U0 (transformers in the main image and in `jina-hf-runtime`) is maintenance. The lab proves it on a separate second
+    jina instance; production follows as the fork deploy step, with its own equivalence check and the operator's
+    deploy OK.
+
+Critical files:
+- `rag/llm/vision_retrieval_model.py`
+- `rag/svr/task_executor.py` (fork and vendor differ)
+- `rag/utils/vision_sparse.py`
+- `api/db/services/tenant_llm_service.py`, `api/db/joint_services/tenant_model_service.py` (revision plumbing)
+- `pyproject.toml` + `uv.lock`
+- `docker/jina_runtime/requirements.txt`
