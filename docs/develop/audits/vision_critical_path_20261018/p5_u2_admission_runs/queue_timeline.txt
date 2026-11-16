@@ -31,3 +31,7 @@
 2026-11-16T16:05:57Z a6b6a296 admission (run 1, delete true): {"code":0,"message":"success"}
 2026-11-16T16:06:27Z a6b6a296 RUNNING (task de8c4a7280174636a88dc7441c0311de)
 2026-11-16T16:06:27Z a6b6a296 gate line: 2026-11-16 16:05:57.197+00:00	info	ingestor_server	fork profile: large source waits for the large-source gate	{"pid": 49, "doc_id": "a6b6a296b2a511f181271de208d4ec14", "size": 289326861, "gate": "fork_large_source"}
+2026-11-16T17:19:08Z a6b6a296 parse terminal: COMPLETED (COMPLETED 1794845157066 1794849540901 )
+2026-11-16T17:20:08Z a6b6a296 enrichment: terminal (8bc7696c0ccd67d3c4415eb8c5e52498 1 1794849540864 1794849577058 )
+2026-11-16T17:20:09Z a6b6a296 verdict: RED nonreclaim_peak_le_16gib nonreclaim 16.606 GiB (composite 17.218) tmp 578.0 MiB oom 0->0 status COMPLETED ledger 18/ranges 18 steps 36 log 0/0
+2026-11-16T17:20:09Z QUEUE STOPPED: a6b6a296: RED nonreclaim_peak_le_16gib nonreclaim 16.606 GiB (composite 17.218) tmp 578.0 MiB oom 0->0 status COMPLETED ledger 18/ranges 18 steps 36 log 0/0
