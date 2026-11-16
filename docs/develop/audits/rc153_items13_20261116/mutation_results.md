@@ -159,3 +159,14 @@ Run: `-run TestDeleteUser ./internal/admin/`; `-run TestRepairLinkedFiles ./inte
 | U6-K7-kept-folder-bucket-tried | --- FAIL: TestDeleteUserKeepsTheFolderBucketOfAKeptFile (0.04s) | KILLED |
 | U6-RP1-no-predicate | --- FAIL: TestRepairLinkedFilesReleasesAnOwnerGoneFileWithoutItsObject (0.02s); --- FAIL: TestRepairLinkedFilesKeepsAnObjectAnotherFileNames (0.02s); --- FAIL: TestRepairLinkedFilesKeepsAnObjectACommitItemNames (0.02s) | KILLED |
 | U6-RP4-remove-before-row | --- FAIL: TestRepairLinkedFilesReleasesAnOwnerGoneFile (0.02s); --- FAIL: TestRepairLinkedFilesReleasesAnOwnerGoneFileWithoutItsObject (0.02s); --- FAIL: TestRepairLinkedFilesKeepsAnObjectAnotherFileNames (0.02s); --- FAIL: TestRepairLinkedFilesKeepsAnObjectACommitItemNames (0.02s); --- FAIL: TestRepairLinkedFilesKeepsTheObjectWhenTheRowDeleteFails (0.02s) | KILLED |
+
+## Follow-up: file write error mapping and purge identity
+
+Run: `-run TestFileWriteErrorCode ./internal/handler/` (with `TestCommitAuthz_H2` for 1205); `-run TestCreateSpacePurge ./internal/service/`. The four handler call sites of `fileWriteErrorCode` (upload, folder create, move, delete) have no handler-level pin (no `FileHandler` test harness exists); they were checked by reading.
+
+| Mutant | Pin(s) that failed | Verdict |
+|---|---|---|
+| F-purge-as-caller | --- FAIL: TestCreateSpacePurgeGoesThroughTheFolderDelete (0.03s); --- FAIL: TestCreateSpacePurgeGoesThroughTheFolderDelete/caller_user-2 (0.01s) | KILLED |
+| F-folder-not-empty-not-mapped | --- FAIL: TestFileWriteErrorCode (0.00s); --- FAIL: TestFileWriteErrorCode/folder_not_empty (0.00s) | KILLED |
+| F-lock-conflict-1205-dropped | --- FAIL: TestCommitAuthz_H2_SentinelResponses (0.04s); --- FAIL: TestCommitAuthz_H2_SentinelResponses/lock_wait_timeout_(X1_unit_form) (0.01s); --- FAIL: TestFileWriteErrorCode (0.00s); --- FAIL: TestFileWriteErrorCode/lock_wait_timeout (0.00s) | KILLED |
+| F-conflict-not-mapped | --- FAIL: TestFileWriteErrorCode (0.00s); --- FAIL: TestFileWriteErrorCode/deadlock (0.00s); --- FAIL: TestFileWriteErrorCode/lock_wait_timeout (0.00s) | KILLED |

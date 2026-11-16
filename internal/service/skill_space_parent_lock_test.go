@@ -56,8 +56,17 @@ func TestCreateSpaceRequiresTheSkillsFolder(t *testing.T) {
 // CreateSpace (RC-153 unit 3 U5, design review r2 F5 item 2): a leftover
 // space folder is deleted through DeleteFiles, as its creator, so its File
 // rows go and the objects they named are released; the new space folder is
-// created.
+// created. The second cell's caller is a member without Delete on the
+// leftover folder: the purge still runs, as the folder's creator.
 func TestCreateSpacePurgeGoesThroughTheFolderDelete(t *testing.T) {
+	for _, caller := range []string{"user-1", "user-2"} {
+		t.Run("caller "+caller, func(t *testing.T) {
+			testCreateSpacePurge(t, caller)
+		})
+	}
+}
+
+func testCreateSpacePurge(t *testing.T, caller string) {
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{TranslateError: true})
 	if err != nil {
 		t.Fatal(err)
@@ -73,6 +82,7 @@ func TestCreateSpacePurgeGoesThroughTheFolderDelete(t *testing.T) {
 	dao.DB = db
 	t.Cleanup(func() { dao.DB = previous })
 	createServiceTestMembershipWith(t, db, "user-1", "tenant-1", "owner", "1")
+	createServiceTestMembershipWith(t, db, "user-2", "tenant-1", "normal", "1")
 	store := storage.NewMemoryStorage()
 	factory := storage.GetStorageFactory()
 	previousStore := factory.GetStorage()
@@ -80,8 +90,8 @@ func TestCreateSpacePurgeGoesThroughTheFolderDelete(t *testing.T) {
 	t.Cleanup(func() { factory.SetStorage(previousStore) })
 
 	svc := NewSkillSpaceService(nil)
-	ctx := permission.WithIdentity(t.Context(), "user-1", "tenant-1")
-	skillsID, err := svc.getSkillsFolderID(ctx, "tenant-1")
+	ownerCtx := permission.WithIdentity(t.Context(), "user-1", "tenant-1")
+	skillsID, err := svc.getSkillsFolderID(ownerCtx, "tenant-1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,8 +104,15 @@ func TestCreateSpacePurgeGoesThroughTheFolderDelete(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := store.Put(ctx, "stale-space", location, []byte("stale")); err != nil {
+	if err := store.Put(ownerCtx, "stale-space", location, []byte("stale")); err != nil {
 		t.Fatal(err)
+	}
+	ctx := permission.WithIdentity(t.Context(), caller, "tenant-1")
+	if caller != "user-1" {
+		if err := permission.NewDatabaseChecker(db).CheckResource(ctx, permission.ResourceRef{Kind: permission.ResourceKindFolder, ID: "stale-space"},
+			permission.OperationDelete); !errors.Is(err, permission.ErrPermissionDenied) {
+			t.Fatalf("precondition: %s holds Delete on the leftover folder (%v); the cell would not tell the identities apart", caller, err)
+		}
 	}
 	if _, _, err := svc.CreateSpace(ctx, &CreateSpaceRequest{Name: "space", EmbdID: "embd"}); err != nil {
 		t.Fatal(err)

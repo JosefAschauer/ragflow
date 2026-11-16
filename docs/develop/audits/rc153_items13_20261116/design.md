@@ -99,8 +99,26 @@ Serena (**ran**), production references only:
 `Storage.RemoveBucket` (literal sweep, ran): `admin/user_delete.go:438, :452` and `dataset/crud.go:572`, all dataset or
 downloads buckets. No Go path removes a whole folder bucket; the fork does (§8).
 
-Gaps: `RemoveObj`'s bucket (above). `Storage.Copy` and `Storage.Put` references were not re-run; the enumeration's
-sweep found `.objects/` at exactly two Go sites (`file_commit.go:223`, `:1502`).
+Gaps: `RemoveObj`'s bucket (above; closed by review r2: dataset buckets only). `Storage.Copy` and `Storage.Put`
+references were not re-run for v2; the enumeration's sweep found `.objects/` at exactly two Go sites
+(`file_commit.go:223`, `:1502`).
+
+Implementation sweep (2026-11-16, **ran**, `gopls references` in the worktree `ragflow_go-rc153u3` at `spike/go-qdrant-rc1`
+`a6bfc1d66`; Serena's Go backend is gopls, the Serena MCP tool itself was not available to the implementer). Production
+references outside `internal/storage` and tests, with the bucket each passes:
+- `Storage.Put`: `file_commit.go:226` (commit, folder bucket: U2), `file_upload.go:149` (upload, folder bucket: U8),
+  `file_commit.go:792` (`RecordPageEdit`, `.wiki_commits`), `file_upload.go:320` (`UploadInfos`, `<user>-downloads`),
+  `document_upload.go:95, :388` and `sync_document.go:113` (dataset `kb.ID`), `chunk.go:1969, :1998, :2027` (chunk
+  images, dataset bucket), `image_uploader.go:40` (dataset), `forkrun/store.go:83` (fork gateway, dataset),
+  `docs_generator.go:382` (`<tenant>-downloads`), `universe_a_wrappers.go:917` and `code_exec.go:303` (sandbox artifact
+  bucket). A literal sweep for narrow interfaces adds `forkquery/labdata/importer.go:1049` (`im.objects.Put` with the
+  bucket of an export entry: the offline lab-data importer, not a request path; it can write a folder bucket only when
+  importing one, outside the lock protocol by design of that tool).
+- `Storage.Copy`: `document_upload.go:165` (`copyDocumentToDataset`: reads a dataset bucket, writes `kb.ID`),
+  `linked_file_repair.go:751` (RC-146 repair: writes the pair's dataset bucket). Neither writes a folder bucket.
+- `Storage.Move`: `file_folder.go:805` only (removed in U4 with the interface method).
+- `Storage.Remove`: as the v2 table above.
+No folder-bucket creator outside the lock protocol was found on a request path.
 
 ## 2. Decisions Q1-Q9
 
