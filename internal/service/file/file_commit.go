@@ -448,7 +448,52 @@ func (s *FileCommitService) authorizeCommitFiles(ctx context.Context, tx *gorm.D
 	}, permission.OperationUpdate); err != nil {
 		return commitPermissionError(err, "folder "+folder.ID)
 	}
-	return authorizeCommitTargets(ctx, checker, &folder, ids, scoped)
+	if err := authorizeCommitTargets(ctx, checker, &folder, ids, scoped); err != nil {
+		return err
+	}
+	return s.checkCommitRenames(ctx, tx, changes, scoped)
+}
+
+// checkCommitRenames refuses a rename whose final name collides, ignoring
+// case, with a sibling of the file or with the final name of another file the
+// same commit renames under the same parent (G6). A file renamed more than
+// once is judged on its last name only. Names are compared with the state
+// before the commit, so a swap or a chain of renames inside one commit is
+// refused and takes two commits.
+func (s *FileCommitService) checkCommitRenames(ctx context.Context, tx *gorm.DB, changes []entity.FileChange, scoped map[string]*entity.File) error {
+	finalNames := make(map[string]string)
+	renamed := make([]string, 0)
+	for _, change := range changes {
+		if change.Operation != "rename" {
+			continue
+		}
+		if _, seen := finalNames[change.FileID]; !seen {
+			renamed = append(renamed, change.FileID)
+		}
+		finalNames[change.FileID] = change.NewName
+	}
+
+	claimed := make(map[string]string, len(renamed))
+	for _, id := range renamed {
+		file, ok := scoped[id]
+		if !ok {
+			return fmt.Errorf("%w: file %s not found", permission.ErrPermissionDenied, id)
+		}
+		name := finalNames[id]
+		key := file.ParentID + "\x00" + strings.ToLower(name)
+		if other, taken := claimed[key]; taken {
+			return fmt.Errorf("%w: files %s and %s are both renamed to %q", ErrInvalidRenameTarget, other, id, name)
+		}
+		claimed[key] = id
+		exists, err := s.fileDAO.NameExists(ctx, tx, name, file.ParentID, file.TenantID, file.ID)
+		if err != nil {
+			return fmt.Errorf("check rename target of file %s: %w", id, err)
+		}
+		if exists {
+			return fmt.Errorf("%w: the folder of file %s already has an entry named %q", ErrInvalidRenameTarget, id, name)
+		}
+	}
+	return nil
 }
 
 // authorizeCommitTargets checks every row-writing target of a commit, all of

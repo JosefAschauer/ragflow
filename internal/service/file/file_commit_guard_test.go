@@ -580,6 +580,7 @@ func TestCommitAuthz_P22_AllTargetsCheckedBeforeObjectWrites(t *testing.T) {
 		{"G3 file permission", guardModify("fo-by-m"), permission.ErrPermissionDenied},
 		{"G4 not a folder", guardModify("fo-sub"), ErrCommitTargetNotFile},
 		{"G5 local", guardModify("fo-skill"), ErrCommitTargetNotLocal},
+		{"G6 rename collision", guardRename("fo-local", "sibling.txt"), ErrInvalidRenameTarget},
 	}
 	for _, tc := range cases {
 		t.Run(tc.guard, func(t *testing.T) {
@@ -592,4 +593,85 @@ func TestCommitAuthz_P22_AllTargetsCheckedBeforeObjectWrites(t *testing.T) {
 			f.assertRefused(t, before, err, tc.want)
 		})
 	}
+}
+
+// ── U3: rename collisions (G6) ──────────────────────────────────────────────
+
+// P17: a rename onto a sibling's name is refused, ignoring case.
+func TestCommitAuthz_P17_RenameOntoSiblingRefused(t *testing.T) {
+	f := newCommitGuardFixture(t)
+	before := f.snapshot(t)
+	_, err := f.commit(t, guardOwner, guardFO, guardRename("fo", "SIBLING.TXT"))
+	f.assertRefused(t, before, err, ErrInvalidRenameTarget)
+}
+
+// P18: two files of one commit may not end on one name under one parent;
+// the same name under two parents is fine.
+func TestCommitAuthz_P18_InCommitDuplicateNames(t *testing.T) {
+	t.Run("same parent", func(t *testing.T) {
+		f := newCommitGuardFixture(t)
+		before := f.snapshot(t)
+		_, err := f.commit(t, guardOwner, guardFO, guardRename("fo", "same.txt"), guardRename("fo-sibling", "SAME.txt"))
+		f.assertRefused(t, before, err, ErrInvalidRenameTarget)
+	})
+	t.Run("two parents", func(t *testing.T) {
+		f := newCommitGuardFixture(t)
+		commit, err := f.commit(t, guardOwner, guardFO, guardRename("fo", "same.txt"), guardRename("fo-nested", "same.txt"))
+		if err != nil {
+			t.Fatalf("same name under two parents: %v", err)
+		}
+		f.assertRenamed(t, commit, "fo", "same.txt")
+		f.assertRenamed(t, commit, "fo-nested", "same.txt")
+	})
+}
+
+// authorize runs the guard alone inside a transaction, as CreateCommit does.
+// P18b needs it: file_commit_item has a unique (commit_id, file_id) index, so
+// a commit with two changes on one file is refused at the item insert after
+// the guard, whatever the guard decided.
+func (f *commitGuardFixture) authorize(t *testing.T, folderID string, changes ...entity.FileChange) error {
+	t.Helper()
+	ctx := guardCtx(t, guardOwner)
+	return f.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		return f.svc.authorizeCommitFiles(ctx, tx, folderID, guardOwner, changes, map[string]interface{}{})
+	})
+}
+
+// P18b: a file renamed twice is judged on its final name only, and never
+// collides with itself.
+func TestCommitAuthz_P18b_FinalNameDecides(t *testing.T) {
+	cases := []struct {
+		name    string
+		changes []entity.FileChange
+		want    error
+	}{
+		{"twice to the same free name", []entity.FileChange{guardRename("fo", "free.txt"), guardRename("fo", "free.txt")}, nil},
+		{"sibling name then free name", []entity.FileChange{guardRename("fo", "sibling.txt"), guardRename("fo", "free.txt")}, nil},
+		{"free name then sibling name", []entity.FileChange{guardRename("fo", "free.txt"), guardRename("fo", "sibling.txt")}, ErrInvalidRenameTarget},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newCommitGuardFixture(t)
+			err := f.authorize(t, guardFO, tc.changes...)
+			if tc.want == nil {
+				if err != nil {
+					t.Fatalf("guard refused %s: %v", tc.name, err)
+				}
+				return
+			}
+			if !errors.Is(err, tc.want) {
+				t.Fatalf("guard error = %v, want %v", err, tc.want)
+			}
+		})
+	}
+}
+
+// P20: renaming a file to its own name in another case is not a collision.
+func TestCommitAuthz_P20_RenameToOwnNameInOtherCase(t *testing.T) {
+	f := newCommitGuardFixture(t)
+	commit, err := f.commit(t, guardOwner, guardFO, guardRename("fo", "FO.TXT"))
+	if err != nil {
+		t.Fatalf("rename to own name in another case: %v", err)
+	}
+	f.assertRenamed(t, commit, "fo", "FO.TXT")
 }
