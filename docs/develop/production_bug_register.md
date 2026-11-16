@@ -3096,6 +3096,10 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Fix direction (not designed): port upstream Go's ancestry check to the fork, and refuse `knowledgebase`-source
     Files in both trees.
   - Fork plan (ragflow_p1 session, 2026-11-15): its own unit after the RC-146/147 port, designed on `33806977d`.
+  - Lab residual fixed 2026-11-16, merged in `ed8fcf9e9` (RC-153 unit 1), not deployed. G5 refuses a commit target
+    whose source type is not LOCAL (`ErrCommitTargetNotLocal`, HTTP 200 with app code BadRequest). Pins: P6-P8, P15,
+    P22. Mutation results: `audits/rc153_commit_authz_20261116/mutation_results.md`. Production: the fork unit is
+    still open.
 - **RC-150 (folder de-duplication fails inside its own transaction, so duplicate folders would break upload and
   listing; found by the ragflow_p1 session 2026-11-15, mechanism reproduced; fork code of upstream shape, upstream
   Python not checked; pre-existing; latent, not triggered; not fixed):**
@@ -3188,6 +3192,15 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
      - `authorizeCommitFiles` (`file_commit.go:351-406`) checks only that each File is in the folder's tree.
      - So a member with Read can rewrite the `location` and `size` of any File in the tree, with no per-File Update
        check. The defect is confirmed in the code; its severity is suspected.
+     - **Lab fixed 2026-11-16, merged in `ed8fcf9e9` (unit 1, branch `lab/rc153-commit-authz`), not deployed.**
+       - Order: the service runs G0 identity, then G1 Update on the commit folder, then per target G2 tenant, G3
+         Update (every batch), G4 not a folder, G5 LOCAL source, then G6 rename collision.
+       - Responses: a denial looks like NotFound; a kind refusal is BadRequest.
+       - Checks: sol code review r1 accepted with fixes (F1-F4 done). 45 of 45 mutants killed
+         (`audits/rc153_commit_authz_20261116/mutation_results.md`). Unit tests pass for `service/file`, `handler` and
+         `entity`.
+       - Deploy waits for the operator's OK.
+       - Items 1 and 3 remain open.
   3. **Moving a File can delete an object other Files still use.**
      - Commit content is content-addressed, so several Files of one folder can name one object.
      - `MoveFiles` moves through storage copy-then-delete (`file_folder.go:805`), which deletes an object that sibling
