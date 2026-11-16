@@ -3268,6 +3268,11 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     `get_uncommitted_changes :572-588`). There `RecursionError` is caught by `except Exception: pass` at each level.
     So a call on a root folder (workspaces prefix) runs about a thousand levels of queries, two per level, and may
     return an incomplete list. It degrades and does not crash. Read by the lab session, not run.
+    - Confirmed by the ragflow_p1 session by reading `fb972ca9c`, not run.
+      - The direct-file query excludes the folder (`File.id != folder_id`, `:201`); the sub-folder query (`:206-209`)
+        does not.
+      - Fork fix: add `File.id != folder_id` to the sub-folder query, folded into the fork RC-149 unit (same file and
+        API). It is not a security item, so it needs no Mythos plan; one pin per input cell still applies.
   - Fix direction: exclude the self-parented row in the sub-folder query (or walk with a visited set). One pin per tree:
     the changes scan on a root folder terminates and lists files of nested sub-folders.
   - Production steps: none until fixed.
