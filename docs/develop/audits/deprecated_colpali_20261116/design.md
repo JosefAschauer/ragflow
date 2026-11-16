@@ -339,3 +339,24 @@ Critical files:
 - `api/db/services/tenant_llm_service.py`, `api/db/joint_services/tenant_model_service.py` (revision plumbing)
 - `pyproject.toml` + `uv.lock`
 - `docker/jina_runtime/requirements.txt`
+
+## 10. Binding gaps from sol review r2 (final round; `design_review_r2_sol.md`)
+
+Review r2: ACCEPT WITH FIXES.
+- F1-F12 from r1 are resolved, and Track A/U0 is clean.
+- The new findings are all in the Q2 revision plumbing (Track B). There is no third review round, so each one below is a
+  binding requirement on U2/U4. The U2 code review checks them one by one.
+
+| # | Severity | Requirement |
+|---|---|---|
+| N2 | High | Refuse custom code that points at another repo: an `auto_map` or `modules.json` entry of the form `repo--module.Class` with `repo` ≠ the checkpoint. transformers loads such code with `code_revision`, which defaults to `revision` only for the same repo (transformers 5.8.1 `dynamic_module_utils.py:606-625`; re-check on ≥5.15). Add a P15 cell. |
+| N1 | Medium | The pin is stored in `tenant_model.extra` (the builders read it: `tenant_model_service.py:551-584`, `:659`), not on `TenantLLM`, which has no `extra` column (`db_models.py:1231-1249`). Rows resolved through the legacy `TenantLLM` path (`:45-81`, `:148-159`) carry no pin, so custom code is refused there. Pin the path from storage to the constructor. |
+| N3 | Medium | Lab boundary: add an optional `revision` field to the Go vision config (`internal/visioncanonical/index.go:37-46`, built at `internal/ingestion/forkrun/visionmodel.go:124-131`) and to the Python exact-field check (`vision_sidecar/canonical_index.py:44-45`, `:126-135`, `:459-473`). One golden fixture is tested from both sides (cross-boundary rule). Without it, every custom-code checkpoint is refused in the lab; v0.2 is unaffected. |
+| V1 | Medium | `verify_api_key` builds the vision model through the same kwargs helper and loads it eagerly (`provider_api_service.py:985-991`, `:1016`, `:1088`, `:1110-1126`). Include these calls in the revision path and pin them. |
+| V2 | Medium | `revision` belongs in the cache key (`:962-966`, `:1086`), and `runtime_constructor_kwargs` must keep it when `profile` is empty (`tenant_llm_service.py:73-85` returns early). Add a §7 cell: `model_config.revision` with no profile → constructor → cache key → `_resolve_snapshot_path(revision=)`. Two revisions of one model give two cache entries. |
+| V3 | Low | U0 lab check: pin `HF_RUNTIME_REVISION` only on the second instance, to the commit production already resolved. Don't recreate the production container for the reference vectors. Keep the old jina image tagged for rollback; the jina Dockerfile installs without a lock, so a rebuild changes more than transformers. |
+| V4 | Low, pre-existing | `peft` is in neither `pyproject.toml` nor `uv.lock`, yet v0.2 is a PEFT LoRA adapter. In U3, check what ST v6 depends on, and add `peft` explicitly if it isn't pulled in. U7(a) is the live backstop. |
+| V5 | Low | P13 gets a second fake mode that always raises, so "a single-image failure escapes" is actually asserted. |
+| V6 | Low | Our transformers-floor check is unconditional, whether or not ST enforces it, so P14 has something to test. |
+
+Remaining unrun gates, by design: ST API behaviour, numerical equivalence, the U0 equivalence check and the U7 GPU checks.
