@@ -84,7 +84,9 @@
       - The shared `jina-hf-runtime` serves one request at a time. Since the deploy it ran 14 encodes of about 2 minutes
         each, all from production `ragflow_test` (the TCM Test enrichment). Every lab request through the jina egress
         completed quickly once served.
-      - Open: re-run the TCM smoke after production's enrichment drains.
+      - Production later traced it to a CUDA out-of-memory in `jina-hf-runtime` (register RC-154, RC-155) and freed
+        the VRAM. The re-run on 2026-11-16 passed: TCM HTTP 200, 30 chunks in 8 s; Psychology, music and TCM-rerank
+        also 30 chunks each; log scan 0/0/0.
     - Live check on throwaway users (`userdel_live_e2e.{sh,out}`, `admin_deluser.sh`), through the real admin and
       tenant APIs: 13/13 PASS.
       - Setup: X uploads two LOCAL Files and links FX into a team dataset; Y joins the team and links FX into Y's own
