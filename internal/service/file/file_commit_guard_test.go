@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"testing"
 
 	"ragflow/internal/entity"
@@ -608,6 +609,76 @@ func TestCommitAuthz_P22_AllTargetsCheckedBeforeObjectWrites(t *testing.T) {
 			before := f.snapshot(t)
 			_, err := f.commit(t, guardOwner, guardFO, guardAdd("fo"), tc.change)
 			f.assertRefused(t, before, err, tc.want)
+		})
+	}
+}
+
+// P23: G3 covers every permission batch, not only the first. The commit holds
+// one full batch of permitted targets; the last target sits in the second
+// batch. A forbidden one there refuses the whole commit with nothing written;
+// a permitted one there lets it through (positive control across batches).
+func TestCommitAuthz_P23_G3CoversEveryPermissionBatch(t *testing.T) {
+	cases := []struct {
+		name string
+		last string
+		want error
+	}{
+		{"forbidden in second batch", "fo-by-m", permission.ErrPermissionDenied},
+		{"permitted in second batch", "fo", nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newCommitGuardFixture(t)
+			local := string(entity.FileSourceLocal)
+			changes := make([]entity.FileChange, 0, commitPermissionBatchSize+1)
+			for i := 0; i < commitPermissionBatchSize; i++ {
+				id := fmt.Sprintf("bulk-%04d", i)
+				row := guardFile(id, guardFO, guardTenant, guardOwner, id+".txt", "txt", local)
+				if err := f.db.Create(&row).Error; err != nil {
+					t.Fatalf("seed file %s: %v", id, err)
+				}
+				changes = append(changes, guardModify(id))
+			}
+			changes = append(changes, guardModify(tc.last))
+			before := f.snapshot(t)
+			commit, err := f.commit(t, guardOwner, guardFO, changes...)
+			if tc.want != nil {
+				f.assertRefused(t, before, err, tc.want)
+				return
+			}
+			if err != nil {
+				t.Fatalf("CreateCommit across two permission batches: %v", err)
+			}
+			if commit.FileCount != commitPermissionBatchSize+1 {
+				t.Fatalf("commit FileCount = %d, want %d", commit.FileCount, commitPermissionBatchSize+1)
+			}
+			if puts := f.store.puts - before.puts; puts != commitPermissionBatchSize+1 {
+				t.Fatalf("commit wrote %d objects, want %d", puts, commitPermissionBatchSize+1)
+			}
+		})
+	}
+}
+
+// P11b: all permission checks run over every target before any kind check. A
+// target the caller may update but that fails G4 or G5 comes first; a target
+// the caller may not update comes second. The answer is the denial, so the
+// checks run guard by guard across all targets, not target by target.
+func TestCommitAuthz_P11b_PermissionChecksPrecedeKindChecksAcrossTargets(t *testing.T) {
+	cases := []struct {
+		name  string
+		first string
+	}{
+		{"G4 target first", "fo-sub"},
+		{"G5 target first", "fo-skill"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newCommitGuardFixture(t)
+			f.requireUpdate(t, guardOwner, permission.ResourceKindFolder, "fo-sub")
+			f.requireUpdate(t, guardOwner, permission.ResourceKindFile, "fo-skill")
+			before := f.snapshot(t)
+			_, err := f.commit(t, guardOwner, guardFO, guardModify(tc.first), guardModify("fo-by-m"))
+			f.assertRefused(t, before, err, permission.ErrPermissionDenied)
 		})
 	}
 }
