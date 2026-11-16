@@ -1,6 +1,8 @@
 # RC-153 unit 3: design v1 (items 1 and 3, RC-163, RC-164)
 
-Date: 2026-11-16. Tree: `spike/go-qdrant-rc1`, read at `de6168495` (line numbers are that tree's).
+Date: 2026-11-16. Tree: `spike/go-qdrant-rc1`, read at `de6168495` (line numbers are that tree's). The branch moved
+to `4ff940c11` while this was written; `git diff --stat de6168495 4ff940c11 -- internal/` is empty (**ran**), so the
+line references hold.
 Status: design only, no code. For review before any implementation brief.
 
 Inputs: `enumeration.md` r2 (writers W/L, readers R1-R8, movers M1-M12, shapes S1-S30, defects D1-D9, questions
@@ -43,6 +45,11 @@ storage interface methods the removers call, which closes the gap the enumeratio
 | `GetByCommitIDAndFileID` (`dao/file_commit.go:189`) | `callers` | `GetCommitFileContent` (`:1486`) only |
 | `MoveFiles` (`file_folder.go:534`) | `callers --file` | handler (`handler/file.go:464`, route `router.go:470`); 16 tests in `file_folder_test.go`, 1 in `file_browse_permission_test.go` |
 | `moveEntryRecursive` (`:737`) | `callers`, `impact` | `MoveFiles` (`:658`), itself (`:774`), `TestMoveEntryRecursiveRenameUpdatesAllLinkedDocuments`; 21 symbols affected, all tests but `MoveFiles` |
+| `renameLinkedDocuments` (`:719`) | `callers` | `MoveFiles` (`:674`), `moveEntryRecursive` (`:825`), `TestRenameLinkedDocumentsLookupErrorPropagates`. U4 passes it the transaction |
+| `FileHandler.MoveFiles` (`handler/file.go:416`) | `callers --file` | route `POST /files/move` (`router.go:470`). Gains the conflict mapping |
+| `FileCommitHandler.CreateCommit` (`handler/file_commit.go:170`) | `callers --file` | routes `router.go:485, :498, :512`; test routers `file_commit_test.go:202, :228, :875`. Gains one sentinel and the conflict mapping |
+| `moveWithRollback` (`storage_common.go:63`) | `callers` | `Move` of `memory.go:282`, `s3base.go:354`, `minio.go:495`; 5 tests in `storage_common_test.go`. Removed with `Storage.Move` (§3.3) |
+| `GetDocumentStorageAddress` (R3), `ResolveDocumentStorage` (R4) | `callers` | as enumeration §1, plus tests. **Not changed**; pinned by C2b |
 | `DeleteFiles` (`file_delete.go:20`) | `callers --file` | handler (`handler/file.go:386`, route `router.go:469`); `SkillSpaceService.asyncDeleteSpace` (`skill_space.go:575, :580`); 5 tests (4 in `document/document_test.go`, 1 in `file_delete_test.go`) |
 | `deleteSingleFile` (`:64`) | `callers` | `DeleteFiles` (`:55`) |
 | `deleteFolderRecursive` (`:143`) | `callers` | `DeleteFiles` (`:52`); 3 tests in `file_delete_test.go`. (`SkillSpaceService.deleteFolderRecursive`, `skill_space.go:644`, is another function: rows only, from `CreateSpace` rollback) |
@@ -109,10 +116,17 @@ sweep found `.objects/` at exactly two Go sites (`file_commit.go:223`, `:1502`).
    `key = ".objects/" + h`.
 
 A `tree_state` entry is not a namer of its own. Every entry with a hash was written together with an item naming the
-same `(bucket, hash)` (`:231-269`); R7 can read a version only through its item. The one path that deletes items while
-keeping commits is user delete (`user_delete.go:1140-1142`, items by `file_id`); the entries it leaves behind in other
-authors' `tree_state` are display metadata no reader dereferences (`buildHierarchicalTree` prints hash and location
-only, `:1455-1465`).
+same `(bucket, hash)` (`:231-269`), and R7 can read a version only through its item.
+
+One path breaks "entry implies item": user delete. It removes items by `file_id` (`user_delete.go:1140-1142`) and
+whole commits by `author_id` (`:1018-1024`), while later commits of other authors on the same folder carry the
+entries forward. Two consequences, both handled:
+- The stale entries are display metadata; no reader dereferences them (`buildHierarchicalTree` prints hash and
+  location only, `:1455-1465`).
+- A later `modify` or `delete` would copy such an entry into a new item's old side and so name an object user delete
+  has already released. Therefore **the commit writer records an old side only when `named(old bucket, old key)`
+  holds** at that moment (a File or a surviving item still names it). Otherwise the item has no old side: that
+  version's history was erased with its commit. Pin C14.
 
 **Reason.** A version history that loses content when its File is moved or deleted is not a history. The rule is
 symmetric: the last namer going is the only event that removes bytes.
@@ -149,6 +163,13 @@ moves: every child's bucket is its own parent's id, which does not change.
 copies each committed object into a new bucket while history pins the old one, and the moved folder's own commit
 rows stay unreachable (`folderAccessible` needs the row, `handler/file_commit.go:137-147`).
 
+**New hazard of re-parenting, and its rule.** Two crossing folder moves (A into B's subtree while B moves into A's
+subtree) each pass the cycle check on the state they read and together make a `parent_id` cycle. Re-creating cannot
+do that with existing rows. A cycle feeds every unbounded walk of the RC-157 class. So **folder re-parents are
+serialised per tenant**: a request with a folder source also locks the tenant's root folder row (`parent_id = id`,
+`dao/file.go:212-214`) and repeats the cycle check on the transaction after taking the lock. A request with only
+non-folder sources does not take it. Pins M15 and M16.
+
 Open point for review: whether any consumer depends on a moved folder getting a new id (skill-space folders are the
 candidate; §9 risk R3).
 
@@ -181,6 +202,9 @@ Three classes, three answers:
 keys, RC-164) and must not race an in-flight Put, so it needs its own design. Every orphan this unit can leave is
 unnamed bytes: storage cost, never a wrong or failed read.
 
+**Rejected.** *Reference counts on objects.* A counter is a second source of truth beside the rows that name the
+object, and every path that fails between the two leaves it wrong. The predicate reads the rows themselves.
+
 ### Q7. Repair scope
 
 **None.** Production holds 0 `.objects` keys and 0 file-commit rows (RC-164, scan by the ragflow_p1 session). The lab
@@ -188,10 +212,18 @@ holds no commit rows except e2e residue: `rc153u1_live_e2e.sh` deletes its folde
 which leaves the commit rows behind (D7c). Those rows are deleted at deploy (§3.4). No read-time fallback exists for
 old-layout rows.
 
+**Rejected.** *Backfill `new_bucket = commit.folder_id` on old rows.* It is exact for the old writer, but it would
+keep the lab's test residue alive as the only rows of that shape and need a migration step that production never
+runs.
+
 ### Q8. Production parity
 
 Answered in RC-164 ("Fork parity"): the fork has the same shapes, and its folder delete is worse. The fork change
 list is §8.
+
+**Rejected.** *Fix the lab only and leave the fork until it uses file commits.* The fork's move, delete and
+folder-delete defects (item 3, D1, D8, the prefix wipe) do not need a commit to lose a shared or re-parented object,
+and its commit API is live.
 
 ### Q9. Coordination and recovery
 
@@ -220,9 +252,17 @@ commit, and dies with the folder.
 
 - **A1.** The content of a LOCAL non-folder File with a non-empty `location` is the object
   `(file.parent_id, file.location)`.
-- **A2.** `.objects/<h>` in bucket B holds exactly the bytes whose sha256 is `h`. Only the commit writer creates such
-  keys. Uploads and moves produce keys without `/` (upload: `parseFilePath` splits on `/`, `file_upload.go:93, :253`,
-  and stores the last segment, `:122-131`; move: `new_name` with `/` is refused, `file_folder.go:611-613`).
+- **A2.** `.objects/<h>` in bucket B holds exactly the bytes whose sha256 is `h`. Only the commit writer creates keys
+  containing `/`.
+  - Upload conforms: `parseFilePath` splits on `/` (`file_upload.go:93, :253`) and the key is built from the last
+    segment with `utility.StorageObjectName` (`:122-131`).
+  - **The mover does not conform today.** It uses the File's name as the destination key (`file_folder.go:795`). Move
+    refuses `/` in a `new_name` (`:611-613`), but a commit rename accepts any name: `ValidateNameRunes` checks only
+    emptiness and length (`common/name_limit.go:46-55`; unit 1 §3.5, O8). A File named `.objects/<h>` would be copied
+    onto that key in the destination, and a later commit of content `h` there would overwrite its bytes.
+  - **Rule for U4: one key function for upload and move.** The mover builds the destination key from the last
+    `/`-segment of the name with `utility.StorageObjectName` and its `attempt` argument, in place of the `_` loop.
+    The File id is the key when that segment is empty. Pin M17.
 - **A3.** A commit item written from this unit on carries the bucket of each hash it names. An item whose hash has no
   bucket has no readable content: R7 answers "content address not recorded" and reads nothing.
 
@@ -237,6 +277,8 @@ Writers reached by each rule:
 | A1 `parent_id` | `initSkillsFolder` (`file_folder.go:221-231`), `reparentAndDeleteFolder` (`dao/file.go:514-524`) | **not conforming, D9 deferred** (§5) |
 | A1 | knowledgebase, sync and labdata location writers (enumeration §2.2) | not reached: non-LOCAL Files are read through `doc.kb_id` (R2-R4) |
 | A2 | commit writer (W1, `:220-229`) | U2 |
+| A2 | mover destination key (`file_folder.go:795-798`) | U4: the upload key function |
+| A2 | upload key (`file_upload.go:122-134`) | already conforms |
 | A3 | commit writer (L3, `:231-245`; `delete` branch `:272-281`) | U2 |
 | A3 | `RecordPageEdit` (`:701-740`) | not reached: it writes no `new_hash`/`old_hash` (production rows: both NULL, RC-164) |
 
@@ -287,13 +329,15 @@ uploads. `RemoveObj` is the one untraced site.
    `forkrun.GuardDocumentsByID` on their linked documents, as delete does. A live fork run refuses the move with
    nothing changed. Folder sources need no guard: no object moves.
 2. **One transaction for the whole request** (S30, D6):
-   1. Lock, in one statement ordered by id, the source rows, each source's parent row and the destination row.
+   1. Lock, in one statement ordered by id, the source rows, each source's parent row and the destination row; with
+      a folder source, also the tenant root row of the source and of the destination (Q4).
    2. Re-validate on the locked rows: each source exists with the `parent_id` and `type` the pre-check saw; the
-      destination is still a folder; the destination is not inside a folder source; no name collision
-      (`NameExists` on the transaction). A mismatch fails the request with nothing changed.
+      destination is still a folder; the destination is not inside a folder source (the ancestor walk of `:578-596`,
+      repeated on the transaction); no name collision (`NameExists` on the transaction). A mismatch fails the request
+      with nothing changed.
    3. Folder source: update `parent_id` (and `name`).
-   4. Non-folder source with a new parent: choose a destination key that is neither an object nor named by a File row
-      of the destination (today's `_` suffix loop, `:795-798`, plus the row check; same rule as RC-146's copy);
+   4. Non-folder source with a new parent: choose a destination key by the A2 key function that is neither an object
+      nor named by a File row of the destination (same rule as RC-146's copy);
       `Copy((parent, locked location) → (dest, key))`; remember the copy; update `parent_id`, `location`, `name`.
    5. `renameLinkedDocuments` on the same transaction (today on `dao.DB`, `:719-734`).
 3. **On any failure** in step 2, including the commit and an InnoDB deadlock abort: roll back, then `release` each
@@ -323,9 +367,15 @@ Consequences:
 - **Existing rows:** none is rewritten, nothing is backfilled. This is the explicit answer to "does the design change
   stored formats of existing rows": it adds columns that old rows leave NULL, and A3 makes such rows unreadable
   rather than guessed at.
-- **Lab cleanup at deploy (U7), not a migration:** delete the commit rows whose items have a hash and no bucket, and
-  their items. These are the unit 1 e2e residue. Preflight count first; an unexpected row stops the deploy. Their
-  objects sit in buckets of deleted test folders and are removed with the same step.
+- **Wire.** The item columns are not serialised (`json:"-"`); no client needs them. `tree_state` is returned as the
+  stored string (`handler/file_commit.go:226`), so its entries show the new `bucket` key next to `parent_id`: a folder
+  id of the same kind, visible to the same callers. `GetCommitTree` builds its nodes field by field (`:1455-1462`)
+  and is unchanged.
+- **Lab cleanup at deploy (U7), not a migration:** the commit rows whose items have a hash and no bucket are the unit
+  1 e2e residue. Preflight: count them; an unexpected row stops the deploy. Then, in order: list their objects as
+  `(commit.folder_id, ".objects/" + hash)` (the old layout) into the audit directory; delete the items and commits
+  in one transaction with count assertions; remove the listed objects with the MinIO client against the lab MinIO
+  (`ragflow-go-stack-minio-go-1`, never a production endpoint) and record the result.
 - **Production:** no step. 0 rows, 0 objects.
 
 ### 3.5 Locks, order, failure
@@ -333,14 +383,19 @@ Consequences:
 | Path | Rows locked `FOR UPDATE`, in order | Held across |
 |---|---|---|
 | Commit (unit 1, unchanged) | commit folder; target rows (one statement); ancestors, one statement per level up to the commit folder | the Puts and all row writes |
-| Move (U4) | sources, their parents and the destination, one statement ordered by id | the Copies and all row writes |
+| Move (U4) | sources, their parents and the destination, plus the tenant root row(s) when a source is a folder: one statement ordered by id | the Copies and all row writes |
 | `release` (U1) | the bucket's folder row, alone | the predicate and one `Remove` |
 | File and folder delete (U5) | none of its own; then `release` per object | — |
 | User delete, repair (U6) | their existing row transactions; `release` per object outside them | — |
 
 - **`release` cannot be part of a cycle:** it holds one lock and waits for nothing else.
 - **Mover against mover:** both take all their rows in one id-ordered statement, so they acquire in the same order
-  (INFERRED from InnoDB's index-order locking; not run).
+  (INFERRED from InnoDB's index-order locking; not run). Two folder re-parents of one tenant always share the root
+  row, so the second one's cycle check sees the first one's result. The check after the lock must be the
+  transaction's first plain read, or a locking read: under REPEATABLE READ an earlier plain read would fix a snapshot
+  from before the lock (INFERRED; same note as unit 1 §3.4).
+- **Cost:** a commit whose commit folder is the tenant root holds the root row, so folder moves of that tenant wait
+  for it, and the reverse.
 - **Commit against mover, and commit against commit on nested folders:** the commit takes its locks over several
   statements, so a cycle is possible. Example: a commit holds target X and waits for ancestor W; a move holds W as a
   source and waits for X. The nested-commit case exists today (unit 1).
@@ -369,8 +424,9 @@ Order inside `CreateCommit`, with the new steps marked:
      walk as `ensureFilesInFolder`. `fileTreeContains` loses its only caller and is deleted.
 6. G6 rename collisions.
 7. The loop. For `add`/`modify`: `Put(file.parent_id, key)` with the locked row's `parent_id`; remember
-   `(bucket, key)`; item `new_bucket`; old side from the previous tree entry (`hash`, `location`, `bucket`); tree
-   entry with `bucket`. For `delete`: old side likewise; the tombstone keeps `bucket`.
+   `(bucket, key)`; item `new_bucket`; old side from the previous tree entry (`hash`, `location`, `bucket`), recorded
+   only when `named(old bucket, old key)` holds before the row update (Q2); tree entry with `bucket`. For `delete`:
+   old side likewise; the tombstone keeps `bucket`.
 8. **New: compensation.** If the transaction fails after a Put, `release` each remembered `(bucket, key)`. A key that
    an earlier committed item or a File names stays (O2); the rest go. This covers every remaining RC-163 trigger,
    including a deadlock abort.
@@ -424,8 +480,9 @@ abort to `CodeConflict`.
 | RC-157, RC-159, RC-160, RC-165 | **out** | own register entries; no shared code path except `GetUncommittedChanges`, which U3 edits at the hash call only |
 
 Shapes closed by the rule, with no code of their own: S2, S3, S8, S15, S18 and S21 stop occurring once the object is
-written where A1 says. Each still gets a pin (§7), because the mutant "put to the commit folder" must be killed at
-every reader.
+written where A1 says. Each still gets a pin (§7, shape index), because the mutant "put to the commit folder" must be
+killed where a reader meets it: R1 (C2), R3 and R4 (C2b), R7 (H1), R8 (V1). R5 and R6 use the same expression
+`(parent_id, location)` (`tag_source.go:842-849`, `skill_indexer.go:797-818`) and get no pin of their own.
 
 ## 6. Units
 
@@ -443,6 +500,13 @@ Each unit has one job. U1 first; U2-U6 read only U1's output and can run in para
 | **U7** | Lab deploy: `--migrate`, residue cleanup, live e2e | merged U1-U6 | deployed binary, e2e output | **preflight-stop**: an unexpected old-layout row or a running task stops the deploy before any change | U1-U6 |
 
 Notes per unit:
+- Every code unit (U1-U6) also outputs its rebase record in the same commit as its pins: one entry in
+  `docs/develop/go_lab_rebase_prompt.md` (next free number after L43) naming the rule it adds (A1-A3, O1-O5, the move
+  order, the delete order) and its pins. Upstream owns all of these files, so each rule must survive a merge.
+- U5 order for a folder: descendant File and folder rows first; then, in one transaction that locks the folder row,
+  delete the folder row, collect the items of the commits with that `folder_id`, and delete those items and commits.
+  The folder row goes first so that a commit waiting on its lock (`file_commit.go:383`) finds no folder and writes
+  nothing; in the other order it would land after its history was deleted and be stranded. Releases come last.
 - U3: the `folderID` argument of `GetCommitFileContent` is no longer used for storage; the handler's
   `commit.FolderID == folderID` check stays (`handler/file_commit.go:640-643`). `folderID` is dropped from
   `computeLiveFileHash`.
@@ -485,6 +549,7 @@ content hashes **S**, **S2**.
 |---|---|---|---|
 | C1 | S1: X in F, through F | object at `(F, .objects/S)`; `new_bucket = F`; tree `bucket = F` | bucket left empty |
 | C2 | S2: X in B, through F | object at `(B, …)`, nothing at `(F, …)`; `new_bucket = B`; `GET /files/:id` path reads the bytes | Put to the commit folder (the original defect) |
+| C2b | S21: C2's File linked into a dataset | `GetDocumentStorageAddress` and `ResolveDocumentStorage` return `(B, .objects/S)` and the object is there | as C2, at R3 and R4 |
 | C3 | S3: X in C, through F | object at `(C, …)` | bucket = the commit folder's direct child |
 | C4 | S4: X in a subfolder of R, through R | object in the subfolder | bucket resolved by walking to the root |
 | C5 | S5: through F, then through B | both objects in B; second item `old_bucket = B` | old side taken from the commit folder |
@@ -497,6 +562,8 @@ content hashes **S**, **S2**.
 | C11c | no storage, rename only (control) | accepted | storage demanded for every commit |
 | C12 | row failure injected after two Puts; one key already named by a sibling's item | the unnamed key is gone, the named key stays | no compensation; compensation without the predicate |
 | C13 | S10: X and Y in F, same content, one commit | one object, two items naming `(F, S)` | — (fixture for M2, D2) |
+| C14 | the previous tree entry names `(F, S)`, but no File and no item does (its commit was removed by user delete); `delete`, and again `modify` | the new item has no `old_hash` and no `old_bucket` | old side copied from the tree entry unconditionally |
+| C14c | the same entry with its item present (control) | old side recorded | old side never recorded |
 | P15', P18b' | the flipped unit 1 pins (§4) | `ErrDuplicateCommitFile` | as C8 |
 
 ### U3 readers
@@ -532,6 +599,9 @@ content hashes **S**, **S2**.
 | M13 | a linked fork document has a live run | refused, nothing copied | guard removed |
 | M14 | S6: upload, move, then commit (control) | as C1 | — |
 | M15 | folder moved into its own subtree, re-checked under the lock (parent changed after the pre-check, test seam) | refused | cycle check only before the lock |
+| M16 **I** | two crossing folder moves at once (A into B's subtree, B into A's subtree) | one succeeds, the other is refused; no `parent_id` cycle | tenant root row missing from the lock set |
+| M17 | a File named `.objects/<h>` (set by a commit rename) is moved to G; then content with hash `h` is committed to another File in G | the moved File's key has no `/`; its bytes are unchanged after the commit | the name used as the key; key function applied to the whole name |
+| M11c | S11: X in F and Y in B, same content, both through F; X moved to G | `(F, S)` and `(B, S)` both intact; both history reads work | — (closed by rule; control for M1) |
 
 The 17 existing `MoveFiles` tests stay; `TestMoveFilesSingleFolderWithSubtreeStillMoves` gains the same-id assertion.
 
@@ -565,9 +635,29 @@ of its own: it calls `DeleteFiles` (`skill_space.go:575, :580`).
 | RP1 | owner-gone repair, an item names the object | kept, noted | repair keeps its own File-only check |
 | RP2, RP3 | another File names it; nothing names it (existing cells) | kept; removed | — |
 
+### Shape index
+
+| Shape | Pin | Shape | Pin |
+|---|---|---|---|
+| S1 | C1 | S16 | K24-K26 |
+| S2 | C2, H1 | S17 | UD1, UD2 |
+| S3 | C3 | S18 | UD5 |
+| S4 | C4; the root scan itself is RC-157, no pin here | S19 | D6 |
+| S5 | C5, V1 | S20 | M8 |
+| S6 | M14 | S21 | C2b |
+| S7 | M1 | S22a-d | V5, V3, V4, V2 |
+| S8 | M5 | S23 | no pin: no such rows (§5) |
+| S9 | M8 | S24 | C8, C9 |
+| S10 | M2, D2 | S25 | no pin: RC-158, out |
+| S11 | M11c | S26 | M9 |
+| S12 | no pin of its own: two buckets never share; N5 and N6 pin the predicate's precision | S27 | no pin: out (§5) |
+| S13 | M1 | S28 | C11, C11c |
+| S14 | D1 | S29 | M10, M11 |
+| S15 | D5 | S30 | M7 |
+
 Not pinnable in the unit tier, stated as limits:
-- Lock presence and order (L5, M11 are the only lock pins and need MySQL). Mover-against-mover ordering and the
-  deadlock abort path are code-review checks; the compensation they lead to is pinned by C12 and M6.
+- Lock presence and order (L5, M11 and M16 are the only lock pins and need MySQL). Mover-against-mover ordering and
+  the deadlock abort path are code-review checks; the compensation they lead to is pinned by C12 and M6.
 - Mutation run: every mutant column above, before the code review, as in unit 1.
 
 ## 8. Production (fork) steps
@@ -610,6 +700,11 @@ Register candidates (nothing is written to the register by this design):
 - **Tree reset on unmarshal failure:** `CreateCommit` replaces an unreadable previous `tree_state` with an empty one
   and continues (`file_commit.go:158-161`), which silently drops the folder's snapshot. Belongs with RC-158.
 - **`RemoveObj` bucket** not traced (§1).
+- **A commit rename accepts `/` in a name**, which upload and move refuse (`common/name_limit.go:46-55`,
+  `file_folder.go:611-613`; unit 1 O8). U4 makes the mover safe against such names (A2); the rename rule itself is
+  not changed here.
+- **The mover's key can exceed the storage key limit:** it is the raw name, up to 255 code points, while keys are
+  limited to 255 bytes (`utility/file.go:271`). Closed as a side effect of the A2 key function.
 - **Nested commit folders can deadlock** on shared targets today (§3.5).
 
 Open risks:
@@ -620,8 +715,14 @@ Open risks:
   failure state is a 409 after compensation, not corruption, but its frequency under load is unknown.
 - **R3. Folder id stability changes behaviour.** A moved folder keeps its creator, grants and id. Skill-space folders
   and any index keyed by folder id were not traced; U4's enumeration step must check them before the code.
-- **R4. `Storage.Move` removal** touches every backend and their tests (`copy_source_test.go`, `memory_test.go`).
-  If the reviewer prefers a smaller diff, leaving it unused contradicts the repository rule and needs a decision.
+- **R4. `Storage.Move` removal** touches every backend and their tests (`copy_source_test.go`, `memory_test.go`,
+  `storage_common_test.go`). It is upstream surface: every upstream merge that touches a backend's `Move` or adds a
+  caller will conflict, and the rebase record must say so. Leaving it unused contradicts the repository rule. O3.
+- **R9. Stale tree entries after user delete** stay in other authors' snapshots and show a hash whose content is
+  gone. C14 keeps new items from naming it; the snapshot itself is not rewritten.
+- **R10. Per-tenant serialisation of folder moves** rests on the tenant root row existing and being unique.
+  `GetRootFolder` creates it when missing (`dao/file.go:212-220`); a tenant with two self-parented rows was not
+  checked for.
 - **R5. Delete order flip** changes a pinned ordering (D8). The pin's own comment anticipates it; the L24 text in
   `go_lab_rebase_prompt.md` should be re-read by the U5 reviewer.
 - **R6. History now pins storage.** Deleting a File no longer frees its committed bytes until the folder's history
