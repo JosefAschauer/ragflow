@@ -3265,3 +3265,25 @@ corrected).
   `TestDatasetFolderWritersMergeDuplicates`, `TestMergeDuplicateFoldersLocksTheRootFirstOnMySQL`;
   `internal/service/file` `TestInitSkillsFolderMergesDuplicates`; integration (U7)
   `TestDedupAndFolderMoveSerialiseOnTheRootOnMySQL` (DD3), `TestDedupAgainstACommitLockOrderOnMySQL` (X1 cell).
+
+## L50 — Deletes remove rows first and then release what those rows named; a folder delete takes its history and re-checks for children (RC-153 unit 3 U5, 2026-11-16)
+
+Design `audits/rc153_items13_20261116/design.md` v2 §3.2 O5, §6 U5; reviews r1 F5/F7, r2 F5 item 2 (fold-in 3).
+
+- File delete: fork guard (L24), documents and mapping, then one transaction that locks the File row, reads its
+  `(parent_id, location)` and deletes it (`deleteFileRow`); that pair is released with `dao.ReleaseFileObject`. A
+  refused or failed row step leaves the object (D8 flipped: the fence refusal keeps it).
+- Folder delete: descendants first, then one transaction that locks the folder row, counts its children as the first
+  read after the lock (a child means `ErrFolderNotEmpty`, `CodeConflict`), deletes the folder row, and deletes the
+  commits with `folder_id` = the folder and their items, reading both sides of each item. Releases come last
+  (`releaseDeletion`): the deleted Files' pairs and the deleted items' pairs, then `RemoveEmptyBucket` for the deleted
+  folders and for released buckets whose folder row is gone; a refusal (history elsewhere still names objects) is
+  logged at Info. `removeFileObject` and `removeFolderObjectsRecursive` are gone. A single-File delete keeps the File's
+  items.
+- `CreateSpace`'s same-name purge goes through `DeleteFiles` as the folder's creator (the `asyncDeleteSpace` identity
+  rule); `SkillSpaceService.deleteFolderRecursive` is gone.
+- Rule for upstream changes: never `RemoveBucket` a folder bucket; never remove a folder-bucket object before its rows.
+- Pins: `internal/service/file` `TestDelete_*` (D1-D7, D9-D11), `TestDeleteFolderLeavesNonemptyBucket`,
+  `TestDeleteFolderKeepsTheObjectWhenItsReleaseFails`; `internal/service/document`
+  `TestFileDeleteFenceRefusalKeepsTheObjectThenTheRetryConverges` (D8); `internal/service`
+  `TestCreateSpacePurgeGoesThroughTheFolderDelete`; integration (U7) `TestMoveIntoAFolderDuringItsDeleteOnMySQL` (D12).

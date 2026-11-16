@@ -123,3 +123,22 @@ Run: `-run 'MergeDuplicateFolders|DatasetFolderWriters' ./internal/dao/`; `-run 
 | U9-DD3b-root-in-the-row-statement | --- FAIL: TestMergeDuplicateFoldersLocksTheRootFirstOnMySQL (0.00s) | KILLED |
 | U9-DD2b-skills-not-merged | --- FAIL: TestInitSkillsFolderMergesDuplicates (0.01s) | KILLED |
 | U9-DD1b-dup-not-reread | --- FAIL: TestMergeDuplicateFolders_DD1_SkipsWhenPlacementChanged (0.01s); --- FAIL: TestMergeDuplicateFolders_DD1_SkipsWhenPlacementChanged/duplicate_moved_away (0.00s); --- FAIL: TestMergeDuplicateFolders_DD1_SkipsWhenPlacementChanged/duplicate_renamed (0.00s); --- FAIL: TestMergeDuplicateFolders_DD2_MergesPlainDuplicates (0.01s); --- FAIL: TestMergeDuplicateFolders_DD2_MergesPlainDuplicates/one_of_two_duplicates_moved_away (0.00s) | KILLED |
+
+## U5 delete (`internal/service/file/file_delete.go`, `internal/service/skill_space.go`)
+
+Run: `-run 'TestDelete_|TestDeleteFolder' ./internal/service/file/`; D8 in `./internal/service/document/`; the purge in `./internal/service/`. First run: U5-D6c survived (the old side in D6 was also an earlier new side; D6 now seeds an item whose old side is its only record) and the D8/D9 mutant "release before the rows" survived because it is harmless by construction (the predicate still sees the row); the mutant that matters is today's order, an unconditional `Remove` before the rows, and both pins kill it. D12 is an integration pin (compiled, not run).
+
+| Mutant | Pin(s) that failed | Verdict |
+|---|---|---|
+| U5-D1-unconditional-remove | --- FAIL: TestDelete_D1_HistoryKeepsTheObject (0.01s); --- FAIL: TestDelete_D2_SiblingFileNamerKeepsTheObject (0.01s); --- FAIL: TestDelete_D3_OldSideNamerKeepsTheObject (0.01s); --- FAIL: TestDelete_D5_SubfolderFileHistoryKeepsTheObject (0.01s); --- FAIL: TestDelete_D7_HistoryInAnotherFolderPinsTheBucket (0.01s); --- FAIL: TestDeleteFolderKeepsTheObjectWhenItsReleaseFails (0.01s) | KILLED |
+| U5-D4-never-releases | --- FAIL: TestDelete_D4_UnnamedObjectIsRemoved (0.01s); --- FAIL: TestDelete_D6_FolderDeleteTakesItsHistory (0.01s); --- FAIL: TestDelete_D7_HistoryInAnotherFolderPinsTheBucket (0.01s); --- FAIL: TestDelete_D10_ReleasesThePairTheTransactionDeleted (0.01s); --- FAIL: TestDeleteFolderLeavesNonemptyBucket (0.01s) | KILLED |
+| U5-D6-commits-kept | --- FAIL: TestDelete_D6_FolderDeleteTakesItsHistory (0.01s); --- FAIL: TestDelete_D7_HistoryInAnotherFolderPinsTheBucket (0.01s) | KILLED |
+| U5-D6b-history-objects-not-released | --- FAIL: TestDelete_D6_FolderDeleteTakesItsHistory (0.01s); --- FAIL: TestDelete_D7_HistoryInAnotherFolderPinsTheBucket (0.01s) | KILLED |
+| U5-D7-prefix-wipe | --- FAIL: TestDelete_D7_HistoryInAnotherFolderPinsTheBucket (0.01s); --- FAIL: TestDeleteFolderLeavesNonemptyBucket (0.01s); --- FAIL: TestDeleteFolderKeepsTheObjectWhenItsReleaseFails (0.01s) | KILLED |
+| U5-D7b-released-bucket-not-removed | --- FAIL: TestDelete_D7_HistoryInAnotherFolderPinsTheBucket (0.01s) | KILLED |
+| U5-D10-pre-read-pair | --- FAIL: TestDelete_D10_ReleasesThePairTheTransactionDeleted (0.01s) | KILLED |
+| U5-D11-no-child-recheck | --- FAIL: TestDelete_D11_LateChildRefusesTheFolderDelete (0.01s) | KILLED |
+| U5-SP-purge-rows-only | --- FAIL: TestCreateSpacePurgeGoesThroughTheFolderDelete (0.01s) | KILLED |
+| U5-D6c-old-side-not-read | --- FAIL: TestDelete_D6_FolderDeleteTakesItsHistory (0.01s) | KILLED |
+| U5-D9-remove-before-rows | --- FAIL: TestDelete_D1_HistoryKeepsTheObject (0.01s); --- FAIL: TestDelete_D2_SiblingFileNamerKeepsTheObject (0.01s); --- FAIL: TestDelete_D3_OldSideNamerKeepsTheObject (0.01s); --- FAIL: TestDelete_D5_SubfolderFileHistoryKeepsTheObject (0.01s); --- FAIL: TestDelete_D9_RowFailureKeepsTheObject (0.01s); --- FAIL: TestDelete_D10_ReleasesThePairTheTransactionDeleted (0.01s) | KILLED |
+| U5-D8-remove-before-rows-document | --- FAIL: TestFileDeleteFenceRefusalKeepsTheObjectThenTheRetryConverges (0.02s) | KILLED |

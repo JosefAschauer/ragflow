@@ -255,8 +255,19 @@ func (s *SkillSpaceService) CreateSpace(ctx context.Context, req *CreateSpaceReq
 	for _, f := range existingFolders {
 		if f.Type == "folder" && f.Name == spaceName {
 			common.Info("Deleting existing space folder with same name", zap.String("folderID", f.ID), zap.String("name", spaceName))
-			if err = s.deleteFolderRecursive(ctx, f.ID); err != nil {
-				common.Warn("Failed to delete existing folder", zap.String("folderID", f.ID), zap.Error(err))
+			// The folder delete path releases the objects and the commit
+			// history of the folder and refuses a folder that got a new
+			// entry; it authorizes against the folder creator, who owns it,
+			// as asyncDeleteSpace does.
+			actingUserID, gone, ownerErr := s.resolveSpaceFolderOwner(ctx, f.ID)
+			switch {
+			case gone:
+			case actingUserID == "":
+				common.Warn("Failed to resolve the creator of the existing space folder", zap.String("folderID", f.ID), zap.Error(ownerErr))
+			default:
+				if err = s.fileService.DeleteFiles(permission.WithIdentity(ctx, actingUserID, tenantID), []string{f.ID}); err != nil {
+					common.Warn("Failed to delete existing folder", zap.String("folderID", f.ID), zap.Error(err))
+				}
 			}
 			break
 		}
@@ -651,50 +662,6 @@ func (s *SkillSpaceService) resolveSpaceFolderOwner(ctx context.Context, folderI
 		lastErr = err
 	}
 	return "", false, lastErr
-}
-
-// deleteFolderRecursive recursively deletes a folder and all its contents
-func (s *SkillSpaceService) deleteFolderRecursive(ctx context.Context, folderID string) error {
-	// Get all children
-	children, err := s.fileDAO.ListByParentID(ctx, dao.DB, folderID)
-	if err != nil {
-		common.Error(fmt.Sprintf("Failed to list children for folder %s", folderID), err)
-		return err
-	}
-
-	common.Info("Deleting folder contents", zap.String("folder_id", folderID), zap.Int("child_count", len(children)))
-
-	// Collect file IDs (non-folder) and recurse into subfolders
-	var fileIDs []string
-	for _, child := range children {
-		if child.Type == "folder" {
-			common.Debug("Recursively deleting child folder", zap.String("folder_id", child.ID), zap.String("folder_name", child.Name))
-			if err = s.deleteFolderRecursive(ctx, child.ID); err != nil {
-				common.Warn("Failed to delete child folder", zap.String("folder_id", child.ID), zap.Error(err))
-			}
-		} else {
-			// Collect non-folder files for batch deletion
-			common.Debug("Collecting file for deletion", zap.String("file_id", child.ID), zap.String("file_name", child.Name))
-			fileIDs = append(fileIDs, child.ID)
-		}
-	}
-
-	// Delete all non-folder files in batch
-	if len(fileIDs) > 0 {
-		common.Info("Deleting files in folder", zap.String("folder_id", folderID), zap.Int("file_count", len(fileIDs)))
-		if _, err = s.fileDAO.DeleteByIDs(ctx, dao.DB, fileIDs); err != nil {
-			common.Warn("Failed to delete files in folder", zap.String("folder_id", folderID), zap.Strings("file_ids", fileIDs), zap.Error(err))
-			// Continue to delete folder even if file deletion fails
-		}
-	}
-
-	// Delete the folder itself
-	common.Info("Deleting folder", zap.String("folder_id", folderID))
-	_, err = s.fileDAO.DeleteByIDs(ctx, dao.DB, []string{folderID})
-	if err != nil {
-		common.Error(fmt.Sprintf("Failed to delete folder %s", folderID), err)
-	}
-	return err
 }
 
 // GetSpaceByFolderID retrieves a skills space by its folder ID

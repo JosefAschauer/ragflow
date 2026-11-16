@@ -388,6 +388,15 @@ func (h *FileHandler) DeleteFiles(c *gin.Context) {
 		if respondPermissionErrorIf(c, err, true) {
 			return
 		}
+		// A folder that got a new entry while it was being deleted, or a
+		// lock conflict: nothing named was lost and the request can be
+		// repeated.
+		if errors.Is(err, file.ErrFolderNotEmpty) || dao.IsLockConflict(err) {
+			common.RespondError(c, common.CodeConflict, err.Error())
+			operationLog.Code = int(common.CodeConflict)
+			operationLog.Error = err
+			return
+		}
 		common.RespondError(c, common.CodeBadRequest, err.Error())
 		operationLog.Code = int(common.CodeBadRequest)
 		operationLog.Error = err

@@ -83,22 +83,32 @@ func TestDeleteFolderLeavesNonemptyBucket(t *testing.T) {
 	}
 }
 
-func TestDeleteFolderStopsOnStorageCheckError(t *testing.T) {
+// A storage check that fails after the rows are gone keeps the object (D9's
+// order: rows first, then release): the File and folder rows go, the object
+// stays and the failure is logged, not returned.
+func TestDeleteFolderKeepsTheObjectWhenItsReleaseFails(t *testing.T) {
 	db := setupFolderTestDB(t)
 	folder, err := testFileService().fileDAO.CreateFolder(t.Context(), db, "root", "tenant-1", "tenant-1", "folder", FileTypeFolder)
 	if err != nil {
 		t.Fatal(err)
 	}
 	insertFolderTestFile(t, "file-1", folder.ID, "tracked")
+	memory := storage.NewMemoryStorage()
+	if err := memory.Put(t.Context(), folder.ID, "tracked", []byte("content")); err != nil {
+		t.Fatal(err)
+	}
 	factory := storage.GetStorageFactory()
 	previous := factory.GetStorage()
-	factory.SetStorage(failingObjectCheckStorage{storage.NewMemoryStorage()})
+	factory.SetStorage(failingObjectCheckStorage{memory})
 	t.Cleanup(func() { factory.SetStorage(previous) })
-	if err := testFileService().deleteFolderRecursive(t.Context(), folder); err == nil {
-		t.Fatal("expected storage check error")
+	if err := testFileService().deleteFolderRecursive(t.Context(), folder); err != nil {
+		t.Fatalf("delete folder: %v", err)
 	}
-	if _, err := testFileService().fileDAO.GetByID(t.Context(), db, "file-1"); err != nil {
-		t.Fatalf("file record deleted after storage check failed: %v", err)
+	if _, err := testFileService().fileDAO.GetByID(t.Context(), db, "file-1"); err == nil {
+		t.Fatal("file record kept")
+	}
+	if !memory.ObjExist(t.Context(), folder.ID, "tracked") {
+		t.Fatal("object removed although its release failed")
 	}
 }
 

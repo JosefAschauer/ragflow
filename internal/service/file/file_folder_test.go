@@ -220,6 +220,8 @@ func setupFolderTestDB(t *testing.T) *gorm.DB {
 		&entity.Document{},
 		&entity.Knowledgebase{},
 		&entity.UserTenant{},
+		&entity.FileCommit{},
+		&entity.FileCommitItem{},
 	); err != nil {
 		t.Fatalf("failed to migrate: %v", err)
 	}

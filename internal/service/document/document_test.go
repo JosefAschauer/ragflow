@@ -557,6 +557,8 @@ func setupServiceTestDBWithDSN(t *testing.T, dsn string) *gorm.DB {
 		&entity.IngestionTask{},
 		&entity.IngestionTaskLog{},
 		&entity.File2Document{},
+		&entity.FileCommit{},
+		&entity.FileCommitItem{},
 		&entity.File{},
 		&entity.User{},
 		&entity.Tenant{},
@@ -5935,15 +5937,13 @@ func TestDeleteDocumentFenceRefusalKeepsTheDocument(t *testing.T) {
 	}
 }
 
-// TestFileDeleteFenceRefusalRemovesTheObjectFirstThenTheRetryConverges pins
-// keep-file delete at the visual-graph fence, with its known ordering
-// (fence_caller_enumeration.md finding 1; a fix that removes the object after
-// the purge flips the object assertion): the file's storage object goes
-// before the document removal reaches the fence,
-// so the refused first attempt has removed the object while the file, its
-// mapping and the document stay. The retry with the fence free completes the
-// delete and tolerates the missing object.
-func TestFileDeleteFenceRefusalRemovesTheObjectFirstThenTheRetryConverges(t *testing.T) {
+// TestFileDeleteFenceRefusalKeepsTheObjectThenTheRetryConverges pins keep-file
+// delete at the visual-graph fence (fence_caller_enumeration.md finding 1,
+// flipped by RC-153 unit 3 U5, pin D8): rows go first and the object only
+// after them, so the refused first attempt leaves the object, the file, its
+// mapping and the document in place. The retry with the fence free completes
+// the delete and releases the object.
+func TestFileDeleteFenceRefusalKeepsTheObjectThenTheRetryConverges(t *testing.T) {
 	db := setupServiceTestDB(t)
 	pushServiceDB(t, db)
 	ctx := documentTestContextFor(t.Context(), "tenant-1")
@@ -5974,8 +5974,8 @@ func TestFileDeleteFenceRefusalRemovesTheObjectFirstThenTheRetryConverges(t *tes
 	if err := fileSvc.DeleteFiles(ctx, []string{"file-1"}); !errors.Is(err, forkrun.ErrLeaseUnavailable) {
 		t.Fatalf("file delete with the fence held = %v; want the fence's ErrLeaseUnavailable", err)
 	}
-	if exists, err := store.ObjectExists(ctx, "kb-1", loc); err != nil || exists {
-		t.Fatalf("source object exists = %v, %v; the first attempt removes it before the fence", exists, err)
+	if exists, err := store.ObjectExists(ctx, "kb-1", loc); err != nil || !exists {
+		t.Fatalf("source object exists = %v, %v; the refused first attempt keeps it", exists, err)
 	}
 	if _, err := dao.NewDocumentDAO().GetByID(ctx, db, "doc-1"); err != nil {
 		t.Fatalf("document removed after the fence refusal: %v", err)
@@ -6002,6 +6002,9 @@ func TestFileDeleteFenceRefusalRemovesTheObjectFirstThenTheRetryConverges(t *tes
 	}
 	if mappings, err := dao.NewFile2DocumentDAO().GetByFileID(ctx, db, "file-1"); err != nil || len(mappings) != 0 {
 		t.Fatalf("file mappings = %v, %v; want none after the retry", mappings, err)
+	}
+	if exists, err := store.ObjectExists(ctx, "kb-1", loc); err != nil || exists {
+		t.Fatalf("source object exists = %v, %v after the retry; want it released", exists, err)
 	}
 	if fence.raised != 2 || fence.lowered != 2 || len(locks.held) != 0 {
 		t.Fatalf("bump-pending raised %d, lowered %d, leases left %v; want 2, 2, none", fence.raised, fence.lowered, locks.held)

@@ -72,7 +72,7 @@ storage interface methods the removers call, which closes the gap the enumeratio
 | `GetDocumentStorageAddress` (R3), `ResolveDocumentStorage` (R4) | `callers` | as enumeration §1, plus tests. **Not changed**; pinned by C2b |
 | `DeleteFiles` (`file_delete.go:20`) | `callers --file` | handler (`handler/file.go:386`, route `router.go:469`); `SkillSpaceService.asyncDeleteSpace` (`skill_space.go:575, :580`); 5 tests (4 in `document/document_test.go`, 1 in `file_delete_test.go`) |
 | `deleteSingleFile` (`:64`) | `callers` | `DeleteFiles` (`:55`) |
-| `deleteFolderRecursive` (`:143`) | `callers` | `DeleteFiles` (`:52`); 3 tests in `file_delete_test.go`. (`SkillSpaceService.deleteFolderRecursive`, `skill_space.go:644`, is another function: rows only, from `CreateSpace` rollback) |
+| `deleteFolderRecursive` (`:143`) | `callers` | `DeleteFiles` (`:52`); 3 tests in `file_delete_test.go`. (`SkillSpaceService.deleteFolderRecursive`, `skill_space.go:644`, is another function and a second **folder deleter**: the same-name purge `CreateSpace` runs before it creates a space (`:251-262`), rows only, no child re-check, no release. Corrected label, review r2 F5; implementation: the purge goes through `DeleteFiles` as the folder's creator and the function is deleted) |
 | `removeFileObject` (`:86`) | `callers`, `impact` | `deleteSingleFile` (`:80`), `removeFolderObjectsRecursive` (`:214`); 5 symbols |
 | `removeFolderObjectsRecursive` (`:203`) | `callers` | `deleteFolderRecursive` (`:160`), itself |
 | `deleteSingleFileRecords`, `deleteFolderRecordsRecursive` | `callers` | `deleteSingleFile` (`:83`), `deleteFolderRecordsRecursive` (`:245`, `:242`), `deleteFolderRecursive` (`:163`) |
@@ -82,6 +82,8 @@ storage interface methods the removers call, which closes the gap the enumeratio
 | `FileService.UploadFile` (`file_upload.go:28`) | `callers --file` | handler (`handler/file.go:294`, route `router.go:467`); 2 tests. Changed in U8 |
 | `FileDAO.CreateFolder` (`dao/file.go:409`) | `callers --file` | service `CreateFolder` (`file_folder.go:512`), `createFolderRecursive` (`:426`), `moveEntryRecursive` (`:762`, removed by U4). U8 adds the parent lock at the two remaining callers |
 | `FileDAO.Insert` (`dao/file.go:428`) | `callers --file` | `UploadFile` (`:167`), `initSkillsFolder` (`:248`, the skills folder under the root) |
+| `FileDAO.Create` (`dao/file.go:326`) | `callers` (review r2) | `SkillSpaceService.CreateSpace` (`skill_space.go:297`, the space folder under a skills-folder id that may come from a cache), `getSkillsFolderID` (`:162`), `DocumentService.addFileFromKB` (`document_upload.go:326`), `newAFileFromKB` (`:292`). In the implementation `CreateSpace` and `addFileFromKB` take the parent lock (fold-in 3) |
+| `DocumentService.addFileFromKB` (`document_upload.go:301`) | `callers` (review r2) | `UploadLocalDocuments` (`:112`), `copyDocumentToDataset` (`:184`), `UploadEmptyDocument` (`:235`), `:402`, `insertSyncDocument` (`sync_document.go:170`), `updateSyncDocumentFile` (`:456`); every caller rolls the document back on an error. Missing from v2 §1; takes the parent lock in the implementation, as `FileDAO.addFileFromKB` (`dao/file.go:642`, from `InitDatasetDocs`) does |
 
 Metadata readers `DiffCommits`, `GetCommitTree`, `buildHierarchicalTree`, `GetFileVersionHistory` were checked
 (`callers`: handler only, and `GetCommitTree` for `buildHierarchicalTree`). They read no object and are not changed.
@@ -890,10 +892,14 @@ Open risks:
   is unknown. The `FOR SHARE` admission adds share locks on item rows, and under REPEATABLE READ a locking read that
   finds nothing can take a gap lock on the hash index, which can make two commits naming the same hash wait on each
   other (INFERRED, not run).
-- **R11. Admission into a folder is not complete for two writers** (§6, U5 note): the knowledgebase File writers in
-  `dao` and `SkillSpaceService.CreateSpace`. A row of theirs landing under a folder during its delete would keep the
-  delete from finishing (folder-not-empty) only if it arrives before the folder transaction; after it, the row is
-  orphaned, as today.
+- **R11. Admission into a folder** (§6, U5 note; closed in the implementation by review r2 fold-in 3): both
+  `addFileFromKB` writers and `SkillSpaceService.CreateSpace` lock and require the parent row (`dao.LockParentFolder`),
+  and `CreateSpace`'s same-name purge goes through `DeleteFiles` (U5). Writers still outside the lock, from the r2
+  `FileDAO.Create`/`Insert` caller sweep: `getSkillsFolderID` and `GetRootFolder` (they write under the tenant root,
+  which `DeleteFiles` refuses to delete), and the dataset-folder creators `DocumentService.newAFileFromKB`
+  (`document_upload.go:292`) and `FileDAO.newAFileFromDataset` (`dao/file.go`), which insert a folder under
+  `.knowledgebase` without locking it. A `.knowledgebase` folder deleted concurrently can orphan that folder row:
+  pre-existing, an orphan-row class (no object is involved), left open for the register.
 - **R12. User delete can leave unnamed objects it cannot re-drive** (U6 object-retained). v1's order could instead
   leave committed rows naming removed bytes; the new order trades that for a leak.
 - **R13. Upload now holds the parent folder's row lock across its Put.** Large uploads into one folder serialise with

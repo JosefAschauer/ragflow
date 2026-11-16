@@ -456,3 +456,59 @@ func TestDedupAndFolderMoveSerialiseOnTheRootOnMySQL(t *testing.T) {
 		})
 	}
 }
+
+// TestMoveIntoAFolderDuringItsDeleteOnMySQL pins D12 (review F5): a move of
+// fo into G and the delete of G at once, in both orders. Delete first: the
+// move waits on G's row and then fails with the folder gone, nothing copied.
+// Move first: the delete waits on G's row and then answers folder-not-empty.
+// Never a File whose parent row is missing.
+func TestMoveIntoAFolderDuringItsDeleteOnMySQL(t *testing.T) {
+	for _, deleteFirst := range []bool{true, false} {
+		t.Run(map[bool]string{true: "delete first", false: "move first"}[deleteFirst], func(t *testing.T) {
+			f := moveMySQL(t, "rc153u3_d12_it", "")
+			f.putObject(t, guardFO, "live/fo", "fo bytes")
+			// Each side pauses right after its first locking statement on
+			// file: the delete's lock of G, the move's lock of its rows.
+			pause := newPausePoint(nth("query", "file", "FOR UPDATE", 1))
+			move := func(ctx context.Context) error { return f.files.MoveFiles(ctx, []string{"fo"}, bucketG, "") }
+			del := func(ctx context.Context) error { return f.files.DeleteFiles(ctx, []string{bucketG}) }
+			first, second := move, del
+			if deleteFirst {
+				first, second = del, move
+			}
+			var firstErr, secondErr error
+			firstDone, secondDone := make(chan struct{}), make(chan struct{})
+			go func() {
+				defer close(firstDone)
+				firstErr = first(pause.ctx(guardCtx(t, guardOwner)))
+			}()
+			<-pause.held
+			f.mover.copies = 0
+			go func() {
+				defer close(secondDone)
+				secondErr = second(guardCtx(t, guardOwner))
+			}()
+			waited := awaitLockWait(t, f.db, secondDone)
+			close(pause.release)
+			<-firstDone
+			<-secondDone
+			if firstErr != nil || secondErr == nil || !waited {
+				t.Fatalf("first %v, second %v, second waited %v; want the first to succeed and the second to fail after waiting", firstErr, secondErr, waited)
+			}
+			if deleteFirst {
+				if f.mover.copies != 0 || f.loadFile(t, "fo").ParentID != guardFO {
+					t.Fatal("the move into the deleted folder changed something")
+				}
+			} else if !errors.Is(secondErr, ErrFolderNotEmpty) {
+				t.Fatalf("delete err %v, want ErrFolderNotEmpty", secondErr)
+			}
+			var orphans int64
+			if err := f.db.Raw("SELECT COUNT(*) FROM file c LEFT JOIN file p ON p.id = c.parent_id WHERE p.id IS NULL").Scan(&orphans).Error; err != nil {
+				t.Fatal(err)
+			}
+			if orphans != 0 {
+				t.Fatalf("%d File rows lost their parent", orphans)
+			}
+		})
+	}
+}

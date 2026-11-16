@@ -68,6 +68,8 @@ func setupServiceTestDB(t *testing.T) *gorm.DB {
 		&entity.UserCanvas{},
 		&entity.UserCanvasVersion{},
 		&entity.File2Document{},
+		&entity.FileCommit{},
+		&entity.FileCommitItem{},
 		&entity.File{},
 		&entity.User{},
 		&entity.Tenant{},
