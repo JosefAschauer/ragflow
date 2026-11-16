@@ -3306,6 +3306,28 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Recorded as decisions O1, O2 and O9 in `audits/rc153_commit_authz_20261116/design.md` §8.
   - Operator, 2026-11-16: unchanged in RC-153 unit 1. RC-160 gets its own unit after unit 1, enumeration first, with
     its plan by Claude-Mythos-5-2 (security).
+- **RC-161 (a production dataset's vision model needs `colpali_engine`, which is not installed; found by the lab's
+  deprecated-modules enumeration 2026-11-16; live rows and image read-only; effect inferred from the code, not run;
+  fork; pre-existing; not fixed):**
+  - Production state:
+    - Dataset `qdrant_vision_test` (`ba42fce0238111f1a455316f5d372c04`, 1 document, valid, updated 2026-10-26) has the
+      vision model `vidore/colqwen2.5-v0.2@default@huggingface` in its `parser_config`.
+    - Four tenants (`18ae692a…`, `70fa9bbd…`, `72d7ab0b…`, `233713647b…`) register it as `vision_retrieval`, with
+      `used_tokens` 0.
+  - Mechanism, by reading:
+    - The name does not end in `-hf`, and the PEFT repo carries no `model_type`, so `_TransformersRetrievalAdapter`
+      (`rag/llm/vision_retrieval_model.py:438-455`) does not claim it.
+    - `_ColPaliEngineAdapter` matches `colqwen2.5` (`:527-535`) and imports `colpali_engine.models` (`:595-596`).
+    - colpali-engine is declared in no dependency file, and `/ragflow-src/.venv` in `ragflow_test` cannot import it.
+    - So that dataset's in-process vision encoder fails to load.
+  - colpali-engine is deprecated upstream (operator rule: no deprecated modules,
+    `audits/deprecated_colpali_20261116/enumeration.md`).
+  - Fix direction, an operator decision ("migrate, don't shim"): either load ColQwen2.5 through Sentence Transformers
+    v6 `MultiVectorEncoder` (supported per its model card), or remove the four model rows and the test dataset. Then
+    delete `_ColPaliEngineAdapter` in both trees.
+  - Lab: no row and no dataset names a ColQwen/ColPali model (lab SQL, 2026-11-16). The adapter code is identical in
+    `vision_sidecar/vendor`.
+  - Production steps: none until decided; it is a test dataset.
   - Fix direction: exclude the self-parented row in the sub-folder query (or walk with a visited set). One pin per tree:
     the changes scan on a root folder terminates and lists files of nested sub-folders.
   - Production steps: none until fixed.
