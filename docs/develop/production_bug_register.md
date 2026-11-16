@@ -3209,6 +3209,11 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     `lab/userdel-keep` (pins K23-K26).
   - Fix direction: not designed. Each item needs its own lab design unit; then check production's Python commit API
     for the same shapes.
+  - Items 1 and 3, enumeration 2026-11-16 (`audits/rc153_items13_20261116/enumeration.md` r2 `51f8faf87`, sol r1
+    `59fb4885e`): both confirmed by reading. The Put is now at `file_commit.go:226`, and the primary live read at
+    `handler/file.go:543`; `file_content.go:50-57` is only the fallback. Item 3 is wider than stated: a move removes
+    the source object even with no sibling, which breaks history reads. Related defects: RC-164. Design next; it
+    waits on the operator for enumeration Q1 (bucket rule).
 - **RC-154 (an artifact-enrichment resource failure restarts the whole document with no back-off; reported by the
   ragflow_p1 session, observed live 2026-11-15/16; fork code; pre-existing, not caused by `c05eedf06`; not fixed):**
   - Where: `rag/svr/task_executor_refactor/task_handler.py` `_run_artifact_enrichment`, plus the settle sweep that
@@ -3388,6 +3393,34 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     transaction rolls back and the object stays. Same fix direction: run the live-file delete check with the guard,
     before the first Put.
   - Production steps: none.
+- **RC-164 (file-manager storage paths lose or strand content-addressed and re-parented objects; found by the RC-153
+  unit 3 enumeration 2026-11-16 (`audits/rc153_items13_20261116/enumeration.md` §7, D1-D9), sol review r1 confirmed
+  each by reading (`enumeration_review_r1_sol.md`); lab code of upstream shape; not run; fork move and delete paths not
+  checked (enumeration Q8); pre-existing; not fixed):**
+  - D1: `DeleteFiles` removes a `.objects/<sha>` object that sibling Files and commit history still name. It is
+    reached from `DELETE /api/v1/files` and skill-space delete. Same class as RC-153 item 3.
+  - D2: user delete and the owner-gone linked-file repair count sharing only among Files with the same `parent_id`.
+    Commit items of other authors, and subfolder Files committed through an ancestor, are not counted.
+  - D3: the changes view (`computeLiveFileHash`) reads `(commit folder, location)`. A root File whose history is
+    rename-only shows `modify` forever, and subfolder entries read the wrong bucket.
+  - D4: with nested commit folders, a commit through B leaves F's changes view blind to it when the new hash is absent
+    from F's bucket.
+  - D5: a folder move, or a rename sent with an explicit destination equal to the parent, re-creates the folder with a
+    new id and orphans its commit history.
+  - D6: a folder move or multi-source move that fails part-way is not rolled back. `MoveFiles` holds no row lock and
+    runs outside a transaction.
+  - D7b: pre-commit upload objects and RC-163 rollback objects are never removed.
+  - D7c: after a folder delete or move, commit rows and history objects are unreachable.
+  - D7a, the lifetime of objects named only by history, is a policy question, not a defect yet.
+  - D8: `moveEntryRecursive` moves the object before the row update (`file_folder.go:805-821`). A failed update
+    leaves the File naming a removed object.
+  - D9: the folder dedup paths (`initSkillsFolder` `file_folder.go:221-231`; `reparentAndDeleteFolder`
+    `dao/file.go:514-524`) re-parent direct non-folder children without moving their objects. Not commit-specific.
+  - Fix direction: the RC-153 unit 3 design, from the enumeration's Q1-Q9 (one bucket rule for every reader and for
+    history, object lifetime, move and delete ordering, recovery).
+  - Production: lab has 0 commit rows. Production holds 4 `file_commit` items, all wiki page-edit commits
+    (`.wiki_commits/…`), and 0 Files with `.objects/` locations. A read-only scan of production folder buckets for
+    `.objects/*` keys is still open (enumeration Q7). Production steps: none until the fork parity check (Q8).
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
