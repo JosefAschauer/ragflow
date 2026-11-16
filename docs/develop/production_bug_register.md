@@ -3250,6 +3250,27 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       (`internal/service/file/file_upload.go:52-57`).
     - `CreateFolder` does the same (`file_folder.go:480-485`).
     - `MoveFiles` checks Create on the destination (`file_folder.go:573-575`) and Update on every source.
+- **RC-157 (the uncommitted-changes scan recurses without bound on a tenant root folder; found by the sol review of the
+  lab RC-153 enumeration 2026-11-16, confirmed by the lab session reading both trees; not run; upstream origin
+  (file-commit PRs); pre-existing; not fixed):**
+  - Mechanism: a tenant root folder is its own parent (`parent_id = id`, `type = folder`).
+    - Lab: `collectAllFilesRecursive` (`internal/service/file/file_commit.go:1189-1206`) recurses into every row that
+      `ListFolderByParentID` returns (`internal/dao/file.go:378-382`).
+    - That query has no `id != parent_id` filter, unlike `ListNonFolderByParentID` (`:372-375`). So for the root it
+      returns the root itself, and the recursion never ends. Errors are swallowed.
+  - Lab effect, by reading: `GET /api/v1/folders/<root>/changes` or `/workspaces/<root>/changes` (`router.go:492,
+    :505`; `GetUncommittedChanges`, `file_commit.go:1137`) recurses until the context is cancelled or the goroutine
+    stack is exhausted. Stack exhaustion is fatal in Go and takes down the API process.
+    - Any authenticated user can reach it on their own root folder; any tenant member can reach it on the tenant's
+      root (folder Read).
+    - Likely a single-request crash of the lab API. Not reproduced: builds and test runs were blocked by the P5 U2 gate.
+  - Fork: same shape in `_collect_all_files_under` (`api/db/services/file_commit_service.py:191-212`, from
+    `get_uncommitted_changes :572-588`). There `RecursionError` is caught by `except Exception: pass` at each level.
+    So a call on a root folder (workspaces prefix) runs about a thousand levels of queries, two per level, and may
+    return an incomplete list. It degrades and does not crash. Read by the lab session, not run.
+  - Fix direction: exclude the self-parented row in the sub-folder query (or walk with a visited set). One pin per tree:
+    the changes scan on a root folder terminates and lists files of nested sub-folders.
+  - Production steps: none until fixed.
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
