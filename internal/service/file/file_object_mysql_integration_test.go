@@ -6,19 +6,17 @@ import (
 	"context"
 	"errors"
 	"mime/multipart"
-	"os"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"ragflow/internal/dao"
+	"ragflow/internal/dao/mysqltest"
 	"ragflow/internal/entity"
 	"ragflow/internal/storage"
 
-	"gorm.io/driver/mysql"
 	"gorm.io/gorm"
-	"gorm.io/gorm/logger"
 )
 
 // Lock pins of RC-153 unit 3 on MySQL (design §7: M11, M16, D12, UP3, DD3,
@@ -98,26 +96,7 @@ func nth(kind, table, fragment string, n int) func(string, *gorm.DB) bool {
 // DSN parameters (for example a session lock-wait timeout).
 func moveMySQL(t *testing.T, database, params string) *moveFixture {
 	t.Helper()
-	dsn := os.Getenv("FORKQUERY_TEST_MYSQL_DSN")
-	if dsn == "" {
-		t.Skip("FORKQUERY_TEST_MYSQL_DSN is not set")
-	}
-	config := &gorm.Config{TranslateError: true, Logger: logger.Default.LogMode(logger.Silent)}
-	server, err := gorm.Open(mysql.Open(dsn), config)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := server.Exec("DROP DATABASE IF EXISTS " + database).Error; err != nil {
-		t.Fatal(err)
-	}
-	if err := server.Exec("CREATE DATABASE " + database).Error; err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { server.Exec("DROP DATABASE IF EXISTS " + database) })
-	db, err := gorm.Open(mysql.Open(dsn+database+"?charset=utf8mb4&parseTime=True"+params), config)
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := mysqltest.Open(t, database, params)
 	if err := db.AutoMigrate(&entity.FileCommit{}, &entity.FileCommitItem{}, &entity.File{}, &entity.File2Document{},
 		&entity.Document{}, &entity.Knowledgebase{}, &entity.UserTenant{}, &entity.ForkDatasetProfile{}); err != nil {
 		t.Fatal(err)
@@ -510,5 +489,88 @@ func TestMoveIntoAFolderDuringItsDeleteOnMySQL(t *testing.T) {
 				t.Fatalf("%d File rows lost their parent", orphans)
 			}
 		})
+	}
+}
+
+// TestCommitAndHistoryDeleteDeadlockAnswersConflictOnMySQL pins the X1 cell
+// "commit against folder-history delete" (review r2 R2-1): F's last tree names
+// the old sides of X1 and X2 in G's bucket, and only G's own history (items I
+// and J) names them. A commit through F share-locks I (X1's old side) and then
+// wants J (X2's); the delete of G, paused commit first, deletes its items in
+// commit-id order: J, then I. InnoDB aborts one side. A commit victim answers
+// a lock conflict and leaves no commit and no object; a delete victim keeps G
+// with its history and the commit records both old sides.
+func TestCommitAndHistoryDeleteDeadlockAnswersConflictOnMySQL(t *testing.T) {
+	f := moveMySQL(t, "rc153u3_x1_history_it", "")
+	local := string(entity.FileSourceLocal)
+	for _, row := range []entity.File{
+		guardFile("x1h-1", guardFO, guardTenant, guardOwner, "x1.txt", "txt", local),
+		guardFile("x1h-2", guardFO, guardTenant, guardOwner, "x2.txt", "txt", local),
+	} {
+		if err := f.db.Create(&row).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	h1, h2 := contentHash("old one"), contentHash("old two")
+	f.putObject(t, bucketG, objectKeyOf("old one"), "old one")
+	f.putObject(t, bucketG, objectKeyOf("old two"), "old two")
+	f.seedCommit(t, "x1h-f", guardFO, `{"x1h-1":{"hash":"`+h1+`","location":".objects/`+h1+`","bucket":"folder-g","name":"x1.txt","status":"1","parent_id":"folder-o"},`+
+		`"x1h-2":{"hash":"`+h2+`","location":".objects/`+h2+`","bucket":"folder-g","name":"x2.txt","status":"1","parent_id":"folder-o"}}`)
+	g := bucketG
+	// J's commit sorts before I's, so the delete locks J first.
+	f.seedCommit(t, "c-g-a", bucketG, `{}`)
+	f.seedCommit(t, "c-g-b", bucketG, `{}`)
+	for _, item := range []entity.FileCommitItem{
+		{ID: "item-j", CommitID: "c-g-a", FileID: "gj", Operation: "add", NewHash: &h2, NewBucket: &g},
+		{ID: "item-i", CommitID: "c-g-b", FileID: "gi", Operation: "add", NewHash: &h1, NewBucket: &g},
+	} {
+		if err := f.db.Create(&item).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	changes := []entity.FileChange{
+		{FileID: "x1h-1", FileName: "x1.txt", Operation: "modify", Content: "new one"},
+		{FileID: "x1h-2", FileName: "x2.txt", Operation: "modify", Content: "new two"},
+	}
+	// The commit pauses after its first share lock on an item (I).
+	pause := newPausePoint(nth("query", "file_commit_item", "FOR SHARE", 1))
+	var commitErr, deleteErr error
+	commitDone, deleteDone := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(commitDone)
+		_, commitErr = f.svc.CreateCommit(pause.ctx(guardCtx(t, guardOwner)), guardFO, guardOwner, "x1 history", changes)
+	}()
+	<-pause.held
+	go func() {
+		defer close(deleteDone)
+		deleteErr = f.deleteIDs(t, bucketG)
+	}()
+	if !awaitLockWait(t, f.db, deleteDone) {
+		t.Fatalf("the delete did not wait for the commit's share lock: %v", deleteErr)
+	}
+	close(pause.release)
+	<-commitDone
+	<-deleteDone
+	var newCommits int64
+	f.db.Model(&entity.FileCommit{}).Where("folder_id = ? AND id <> ?", guardFO, "x1h-f").Count(&newCommits)
+	switch {
+	case dao.IsLockConflict(commitErr) && deleteErr == nil:
+		if newCommits != 0 {
+			t.Fatal("the victim commit left a commit row")
+		}
+		if _, ok := f.objectBytes(t, guardFO, objectKeyOf("new one")); ok {
+			t.Fatal("the victim commit's object stays")
+		}
+	case dao.IsLockConflict(deleteErr) && commitErr == nil:
+		if !f.rowExists(t, bucketG) {
+			t.Fatal("the victim delete removed G")
+		}
+		var items int64
+		f.db.Model(&entity.FileCommitItem{}).Where("id IN ?", []string{"item-i", "item-j"}).Count(&items)
+		if items != 2 || newCommits != 1 {
+			t.Fatalf("G's items %d, new commits %d; want G's history kept and the commit done", items, newCommits)
+		}
+	default:
+		t.Fatalf("commit %v, delete %v; want exactly one lock-conflict victim", commitErr, deleteErr)
 	}
 }

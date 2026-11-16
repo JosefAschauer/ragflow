@@ -13,7 +13,13 @@ if [ ! -f "$WN/wordnet/index.noun" ]; then
   [ ! -e "$WN" ] || { echo "go-lab-test: $WN exists without wordnet/index.noun; remove it" >&2; exit 2; }
   rm -rf "${WN:?}.staging" && mkdir -p "$WN.staging" && unzip -q -o "$WN_ZIP" -d "$WN.staging" && mv "$WN.staging" "$WN"
 fi
-exec docker run --rm --network none --read-only --user 1000:1000 \
+# GO_LAB_TEST_NETWORK names an internal docker network for the run (the lab
+# MySQL integration runner, go-lab-mysql-it.sh); without it there is none.
+NET=${GO_LAB_TEST_NETWORK:-none}
+if [ "$NET" != none ] && [ "$(docker network inspect -f '{{.Internal}}' "$NET")" != true ]; then
+  echo "go-lab-test: refused: $NET is not an internal network" >&2; exit 2
+fi
+exec docker run --rm --network "$NET" --read-only --user 1000:1000 \
   --cap-drop ALL --security-opt no-new-privileges \
   --cpus 8 --cpuset-cpus 0-7 --memory 12g --memory-swap 12g --pids-limit 256 \
   --mount type=bind,src="$REPO",dst=/src,readonly \

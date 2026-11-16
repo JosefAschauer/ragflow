@@ -20,16 +20,14 @@ package dao
 
 import (
 	"context"
-	"os"
 	"testing"
 	"time"
 
+	"ragflow/internal/dao/mysqltest"
 	"ragflow/internal/entity"
 
-	"gorm.io/driver/mysql"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
-	"gorm.io/gorm/logger"
 )
 
 // The lock pins of the object-lifetime rule, RC-153 unit 3 U1 (design §7
@@ -40,26 +38,7 @@ import (
 
 func fileObjectMySQL(t *testing.T, database string) *gorm.DB {
 	t.Helper()
-	dsn := os.Getenv("FORKQUERY_TEST_MYSQL_DSN")
-	if dsn == "" {
-		t.Skip("FORKQUERY_TEST_MYSQL_DSN is not set")
-	}
-	config := &gorm.Config{TranslateError: true, Logger: logger.Default.LogMode(logger.Silent)}
-	server, err := gorm.Open(mysql.Open(dsn), config)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := server.Exec("DROP DATABASE IF EXISTS " + database).Error; err != nil {
-		t.Fatal(err)
-	}
-	if err := server.Exec("CREATE DATABASE " + database).Error; err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { server.Exec("DROP DATABASE IF EXISTS " + database) })
-	db, err := gorm.Open(mysql.Open(dsn+database+"?charset=utf8mb4&parseTime=True"), config)
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := mysqltest.Open(t, database, "")
 	if err := db.AutoMigrate(&entity.File{}, &entity.FileCommitItem{}); err != nil {
 		t.Fatal(err)
 	}
@@ -295,5 +274,55 @@ func TestDedupAgainstACommitLockOrderOnMySQL(t *testing.T) {
 		}
 	default:
 		t.Fatalf("merge %v, commit %v; want exactly one lock-conflict victim", mergeErr, commitErr)
+	}
+}
+
+// TestAdmissionOfAbsentHashesTakesNoRangeLockOnMySQL pins the lock footprint
+// of the old-side admission (review r2 R2-2): two commits each admit an old
+// side whose hash no row names, then each inserts an item with a hash that
+// falls into the other's would-be gap. A range FOR SHARE on the hash index
+// would hold next-key and gap locks on the (here empty) index, so each insert
+// would wait for the other commit: a deadlock. The primary-key shape locks
+// nothing when there is no candidate: both commits go through without waiting.
+func TestAdmissionOfAbsentHashesTakesNoRangeLockOnMySQL(t *testing.T) {
+	db := fileObjectMySQL(t, "rc153u3_admission_footprint_it")
+	ctx := context.Background()
+	const absent1 = "1000000000000000000000000000000000000000000000000000000000000000"
+	const absent2 = "f000000000000000000000000000000000000000000000000000000000000000"
+	first, second := db.Begin(), db.Begin()
+	defer first.Rollback()
+	defer second.Rollback()
+	for i, tx := range []*gorm.DB{first, second} {
+		var snapshot int64
+		if err := tx.Model(&entity.FileCommitItem{}).Count(&snapshot).Error; err != nil {
+			t.Fatal(err)
+		}
+		hash := absent1
+		if i == 1 {
+			hash = absent2
+		}
+		if namer, err := LockFileObjectNamer(ctx, tx, objF, hash); err != nil || namer != nil {
+			t.Fatalf("admission %d: %v, %v; want no namer", i, namer, err)
+		}
+	}
+	done := make(chan struct{})
+	var secondErr error
+	go func() {
+		defer close(done)
+		secondErr = second.Create(&entity.FileCommitItem{ID: "i-second", CommitID: "c2", FileID: "x2", Operation: "add",
+			NewHash: strp("0800000000000000000000000000000000000000000000000000000000000000"), NewBucket: strp(objF)}).Error
+	}()
+	waited := awaitLockWait(t, db, done)
+	firstErr := first.Create(&entity.FileCommitItem{ID: "i-first", CommitID: "c1", FileID: "x1", Operation: "add",
+		NewHash: strp("e800000000000000000000000000000000000000000000000000000000000000"), NewBucket: strp(objF)}).Error
+	<-done
+	if waited || firstErr != nil || secondErr != nil {
+		t.Fatalf("an insert waited (%v); first %v, second %v; want no lock between the two admissions", waited, firstErr, secondErr)
+	}
+	if err := first.Commit().Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := second.Commit().Error; err != nil {
+		t.Fatal(err)
 	}
 }
