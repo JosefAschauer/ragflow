@@ -19,10 +19,6 @@ package storage
 import (
 	"context"
 	"time"
-
-	"ragflow/internal/common"
-
-	"go.uber.org/zap"
 )
 
 // retryObjectOp runs op up to attempts times, sleeping one second between
@@ -53,27 +49,4 @@ func retryObjectOp(ctx context.Context, attempts int, onRetry func(), op func() 
 		return nil
 	}
 	return lastErr
-}
-
-// moveWithRollback implements the shared Move contract across backends: copy
-// the object, then remove the source. If the source removal fails, the
-// destination is removed best-effort under a detached 30s context derived via
-// context.WithoutCancel — so cleanup survives a parent canceled during the
-// source removal — and the move reports failure.
-func moveWithRollback(ctx context.Context, srcBucket, srcPath, destBucket, destPath string, copyFn func() bool, removeSrc, removeDest func(context.Context) error) bool {
-	if !copyFn() {
-		return false
-	}
-	if err := removeSrc(ctx); err != nil {
-		common.Warn("Failed to remove source object after copy",
-			zap.String("bucket", srcBucket), zap.String("key", srcPath), zap.Error(err))
-		rollbackCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
-		defer cancel()
-		if rbErr := removeDest(rollbackCtx); rbErr != nil {
-			common.Warn("Failed to roll back copied destination object",
-				zap.String("bucket", destBucket), zap.String("key", destPath), zap.Error(rbErr))
-		}
-		return false
-	}
-	return true
 }

@@ -70,3 +70,24 @@ Run: `-run TestCommitReader ./internal/service/file/`.
 | U3-H4-current-parent-as-bucket | --- FAIL: TestCommitReader_H4_EachVersionFromItsOwnBucket (0.01s) | KILLED |
 | U3-V1-live-hash-from-commit-folder | --- FAIL: TestCommitReader_V1_ChangesViewReadsTheFilesBucket (0.01s); --- FAIL: TestCommitReader_V2_MovedFileWithSameBytesIsUnchanged (0.01s) | KILLED |
 | U3-V3-rename-only-as-modify | --- FAIL: TestCommitReader_V3toV5_RenameOnlyEntryIsAdd (0.01s) | KILLED |
+
+## U4 move (`internal/service/file/file_folder.go`)
+
+Run: `-run 'TestMove|TestLockMoveRows' ./internal/service/file/`. M11, M16 and X1 (deadlock, 1205) are integration pins in `internal/service/file/file_object_mysql_integration_test.go`: compiled, not run, not mutated.
+
+| Mutant | Pin(s) that failed | Verdict |
+|---|---|---|
+| U4-M1-unconditional-source-removal | --- FAIL: TestMove_M1_CommittedSourceStaysForHistory (0.01s); --- FAIL: TestMove_M2_SiblingFileNamerKeepsTheObject (0.01s); --- FAIL: TestMove_M3_OldSideNamerKeepsTheObject (0.01s); --- FAIL: TestMove_M5_CommittedSubfolderFileMoves (0.01s) | KILLED |
+| U4-M4-never-releases-source | --- FAIL: TestMove_M4_UnnamedSourceIsRemoved (0.01s) | KILLED |
+| U4-M6-no-copy-compensation | --- FAIL: TestMove_M6_RowFailureReleasesTheCopy (0.01s); --- FAIL: TestMove_M7_OneTransactionForTheRequest (0.01s) | KILLED |
+| U4-M6b-source-removed-before-row | --- FAIL: TestMove_M1_CommittedSourceStaysForHistory (0.02s); --- FAIL: TestMove_M2_SiblingFileNamerKeepsTheObject (0.02s); --- FAIL: TestMove_M3_OldSideNamerKeepsTheObject (0.01s); --- FAIL: TestMove_M5_CommittedSubfolderFileMoves (0.01s); --- FAIL: TestMove_M6_RowFailureReleasesTheCopy (0.01s); --- FAIL: TestMove_M7_OneTransactionForTheRequest (0.02s) | KILLED |
+| U4-M8-folder-goes-through-copy | --- FAIL: TestMoveFilesAllowsUnrelatedEntries (0.01s); --- FAIL: TestMoveFilesSingleFolderWithSubtreeStillMoves (0.01s); --- FAIL: TestMove_M8_FolderMoveReparentsTheRow (0.01s) | KILLED |
+| U4-M10-precheck-location | --- FAIL: TestMove_M10_MoverUsesTheLockedLocation (0.01s) | KILLED |
+| U4-M12-row-check-dropped | --- FAIL: TestMove_M12_DestinationKeyAvoidsObjectsAndRows (0.01s) | KILLED |
+| U4-M13-guard-removed | --- FAIL: TestMove_M13_LiveForkRunRefusesTheMove (0.01s) | KILLED |
+| U4-M15-cycle-check-only-before-lock | --- FAIL: TestMove_M15_CycleCheckedUnderTheLock (0.01s) | KILLED |
+| U4-M15b-destination-not-required | --- FAIL: TestMove_M15b_DestinationGoneUnderTheLock (0.01s) | KILLED |
+| U4-M16-root-lock-missing | --- FAIL: TestLockMoveRowsTakesTheRootFirstOnMySQL (0.00s) | KILLED |
+| U4-M16b-root-in-the-id-ordered-statement | --- FAIL: TestLockMoveRowsTakesTheRootFirstOnMySQL (0.00s) | KILLED |
+| U4-M17-name-as-key | --- FAIL: TestMove_M17_DestinationKeyHasNoSlash (0.01s) | KILLED |
+| U4-M15c-source-not-revalidated | --- FAIL: TestMove_M10b_SourceReparentedAfterThePrecheckIsRefused (0.01s) | KILLED |

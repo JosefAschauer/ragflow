@@ -2391,9 +2391,6 @@ func (s *chunkImageStorage) BucketExistsWithError(ctx context.Context, bucket st
 func (s *chunkImageStorage) Copy(ctx context.Context, srcBucket, srcPath, destBucket, destPath string) bool {
 	return false
 }
-func (s *chunkImageStorage) Move(ctx context.Context, srcBucket, srcPath, destBucket, destPath string) bool {
-	return false
-}
 func (s *chunkImageStorage) Close() error { return nil }
 
 func mustEncodePNG(t *testing.T, rect image.Rectangle) []byte {

@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"net/http"
 	"ragflow/internal/common"
+	"ragflow/internal/dao"
 	permissionresponse "ragflow/internal/permission/response"
 	"ragflow/internal/storage"
 	"ragflow/internal/utility"
@@ -463,6 +464,14 @@ func (h *FileHandler) MoveFiles(c *gin.Context) {
 	ctx := c.Request.Context()
 	if err := h.fileService.MoveFiles(ctx, req.SrcFileIDs, req.DestFileID, req.NewName); err != nil {
 		if respondPermissionErrorIf(c, err, true) {
+			return
+		}
+		// A deadlock or a lock-wait timeout rolled the move back and released
+		// its copies; the request can be repeated.
+		if dao.IsLockConflict(err) {
+			common.RespondError(c, common.CodeConflict, "the files are being changed by another request; try again")
+			operationLog.Code = int(common.CodeConflict)
+			operationLog.Error = err
 			return
 		}
 		common.RespondError(c, common.CodeBadRequest, err.Error())

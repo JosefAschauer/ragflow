@@ -570,7 +570,7 @@ func TestRenameLinkedDocumentsLookupErrorPropagates(t *testing.T) {
 
 	svc := testFileService()
 	ctx := fileTestContext(t, "tenant-1", "tenant-1")
-	if err := svc.renameLinkedDocuments(ctx, "file-1", "new.pdf"); err == nil {
+	if err := svc.renameLinkedDocuments(ctx, dao.DB, "file-1", "new.pdf"); err == nil {
 		t.Fatal("renameLinkedDocuments returned nil error on update failure")
 	}
 
@@ -583,11 +583,14 @@ func TestRenameLinkedDocumentsLookupErrorPropagates(t *testing.T) {
 	}
 }
 
-// TestMoveEntryRecursiveRenameUpdatesAllLinkedDocuments verifies that renaming while
-// moving into the same parent folder (no storage move) must also propagate the new
-// name to every linked document.
-func TestMoveEntryRecursiveRenameUpdatesAllLinkedDocuments(t *testing.T) {
+// TestMoveIntoSameFolderRenameUpdatesAllLinkedDocuments verifies that a move
+// with a new name into the File's own folder (no object moves) propagates the
+// new name to every linked document, on the move's transaction.
+func TestMoveIntoSameFolderRenameUpdatesAllLinkedDocuments(t *testing.T) {
 	db := setupFolderTestDB(t)
+	if err := db.Create(&entity.File{ID: "folder-1", ParentID: "folder-1", TenantID: "tenant-1", CreatedBy: "tenant-1", Name: "/", Type: FileTypeFolder}).Error; err != nil {
+		t.Fatalf("seed folder: %v", err)
+	}
 	insertFolderTestFile(t, "file-1", "folder-1", "old.pdf")
 	insertFolderTestDocument(t, "doc-1", "kb-1", "old.pdf")
 	insertFolderTestDocument(t, "doc-2", "kb-2", "old.pdf")
@@ -595,20 +598,9 @@ func TestMoveEntryRecursiveRenameUpdatesAllLinkedDocuments(t *testing.T) {
 	insertFolderTestFile2Document(t, "f2d-2", "file-1", "doc-2")
 
 	svc := testFileService()
-	ctx := t.Context()
-	destFolder, err := dao.NewFileDAO().GetByID(ctx, db, "folder-1")
-	if err != nil {
-		// folder-1 does not exist as a row; construct the minimal folder entity
-		// with the same parent id so no storage move happens.
-		destFolder = &entity.File{ID: "folder-1", Type: FileTypeFolder}
-	}
-	srcFile, err := dao.NewFileDAO().GetByID(ctx, db, "file-1")
-	if err != nil {
-		t.Fatalf("get file: %v", err)
-	}
-
-	if err = svc.moveEntryRecursive(ctx, srcFile, destFolder, "new.pdf"); err != nil {
-		t.Fatalf("moveEntryRecursive failed: %v", err)
+	ctx := fileTestContext(t, "tenant-1", "tenant-1")
+	if err := svc.MoveFiles(ctx, []string{"file-1"}, "folder-1", "new.pdf"); err != nil {
+		t.Fatalf("MoveFiles into the same folder with a new name: %v", err)
 	}
 
 	documentDAO := dao.NewDocumentDAO()
@@ -779,5 +771,8 @@ func TestMoveFilesSingleFolderWithSubtreeStillMoves(t *testing.T) {
 	}
 
 	movedA := childByName(t, "D", "A")
+	if movedA.ID != "A" {
+		t.Fatalf("moved folder id = %q, want A (a folder move re-parents the row)", movedA.ID)
+	}
 	childByName(t, movedA.ID, "B")
 }

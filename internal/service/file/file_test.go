@@ -141,10 +141,6 @@ func (f *fakeStorage) Copy(ctx context.Context, srcBucket, srcPath, destBucket, 
 	panic("not implemented in fakeStorage")
 }
 
-func (f *fakeStorage) Move(ctx context.Context, srcBucket, srcPath, destBucket, destPath string) bool {
-	panic("not implemented in fakeStorage")
-}
-
 func (f *fakeStorage) Close() error { return nil }
 
 func TestFileService_GetFileContents_NotAccessible(t *testing.T) {

@@ -72,7 +72,13 @@ func guardFile(id, parentID, tenantID, createdBy, name, fileType, sourceType str
 
 func newCommitGuardFixture(t *testing.T) *commitGuardFixture {
 	t.Helper()
-	db := newCommitAuthTestDB(t)
+	return newCommitGuardFixtureOn(t, newCommitAuthTestDB(t))
+}
+
+// newCommitGuardFixtureOn seeds the guard fixture on db, which must already
+// be dao.DB.
+func newCommitGuardFixtureOn(t *testing.T, db *gorm.DB) *commitGuardFixture {
+	t.Helper()
 	factory := storage.GetStorageFactory()
 	previous := factory.GetStorage()
 	store := &countingStorage{Storage: storage.NewMemoryStorage()}

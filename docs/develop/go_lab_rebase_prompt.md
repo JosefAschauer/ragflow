@@ -3200,3 +3200,27 @@ Design `audits/rc153_items13_20261116/design.md` v2 §2 Q1, rule A3; decision O4
   the item's (or tree entry's) `bucket` and take only upstream's snapshot semantics.
 - Pins: `internal/service/file` `TestCommitReader_*` (H1-H4, V1-V5); `internal/handler`
   `TestCommitAuthz_H3_MemberStillReadsRootHistory` (seeds the bucketed layout).
+
+## L47 — A move is one transaction: copy, row update, then release of the source; a folder move re-parents its row (RC-153 unit 3 U4, 2026-11-16)
+
+Design `audits/rc153_items13_20261116/design.md` v2 §2 Q3/Q4, §3.3; review r2 R2-1 (fold-in 1); decisions O2, O3.
+
+- `MoveFiles` with a destination keeps its unlocked pre-checks, takes the fork-run guard
+  (`forkrun.GuardDocumentsByID`) for Files whose object moves, then runs one transaction for the request: with a folder
+  source the tenant root row(s) `FOR UPDATE` in their own first statement (root ids read before the transaction:
+  roots never move), then sources, their parents and the destination in one statement ordered by id. Under the locks
+  it re-validates each source's parent and type, requires the destination folder, repeats the subtree check
+  (bounded walk) and the name check, then updates rows.
+- A folder keeps its id: its row is re-parented (and renamed); no object of its subtree moves, its commits, grants and
+  `skill_space.folder_id` keep pointing at it. A File with a new parent is copied from the locked
+  `(parent_id, location)` to a fresh key of the destination (`moveDestinationKey`: the upload key function on the last
+  `/`-segment of the name, free of objects and of File rows), its row re-pointed, and its source released with
+  `dao.ReleaseFileObject` after the commit. A failed transaction releases its copies. 1213/1205 answer `CodeConflict`.
+- `Storage.Move` and `moveWithRollback` are removed from the interface and every backend. Rule for upstream changes:
+  an upstream merge that adds `Move` back to a backend or calls it conflicts here; route the caller through this
+  mover or copy + release.
+- Pins: `internal/service/file` `TestMove_*` (M1-M10b, M12-M15b, M17), `TestLockMoveRowsTakesTheRootFirstOnMySQL`,
+  `TestMoveFilesSingleFolderWithSubtreeStillMoves` (same id), `TestMoveIntoSameFolderRenameUpdatesAllLinkedDocuments`;
+  integration (lab MySQL, U7) `TestMoveWaitsForACommitOfTheSameFileOnMySQL` (M11),
+  `TestCrossingFolderMovesLeaveNoCycleOnMySQL` (M16), `TestCommitAndMoveDeadlockAnswersConflictOnMySQL`,
+  `TestMoveLockWaitTimeoutAnswersConflictOnMySQL` (X1).

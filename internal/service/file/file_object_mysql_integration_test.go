@@ -1,0 +1,327 @@
+//go:build integration
+
+package file
+
+import (
+	"context"
+	"os"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"ragflow/internal/dao"
+	"ragflow/internal/entity"
+	"ragflow/internal/storage"
+
+	"gorm.io/driver/mysql"
+	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
+)
+
+// Lock pins of RC-153 unit 3 on MySQL (design §7: M11, M16, D12, UP3, DD3,
+// X1). They run on the MySQL server of FORKQUERY_TEST_MYSQL_DSN (a server DSN
+// ending in "/", never the lab's database) in their own database, on the
+// guard fixture. Each interleaving is driven by a pause inside one request
+// (a GORM callback keyed on the request context) and an InnoDB lock wait, not
+// by sleeps.
+
+type pauseKey struct{}
+
+// pausePoint stops the request whose context carries it at the first
+// statement match accepts, until release closes. kind is the callback:
+// "query", "create", "update" or "delete".
+type pausePoint struct {
+	match   func(kind string, tx *gorm.DB) bool
+	once    sync.Once
+	held    chan struct{}
+	release chan struct{}
+}
+
+func newPausePoint(match func(kind string, tx *gorm.DB) bool) *pausePoint {
+	return &pausePoint{match: match, held: make(chan struct{}), release: make(chan struct{})}
+}
+
+func (p *pausePoint) ctx(ctx context.Context) context.Context {
+	return context.WithValue(ctx, pauseKey{}, p)
+}
+
+func registerPauses(t *testing.T, db *gorm.DB) {
+	t.Helper()
+	pause := func(kind string) func(tx *gorm.DB) {
+		return func(tx *gorm.DB) {
+			p, ok := tx.Statement.Context.Value(pauseKey{}).(*pausePoint)
+			if !ok || tx.Error != nil || !p.match(kind, tx) {
+				return
+			}
+			p.once.Do(func() {
+				close(p.held)
+				select {
+				case <-p.release:
+				case <-time.After(60 * time.Second):
+				}
+			})
+		}
+	}
+	for _, err := range []error{
+		db.Callback().Query().After("gorm:query").Register("test:pause-query", pause("query")),
+		db.Callback().Create().After("gorm:create").Register("test:pause-create", pause("create")),
+		db.Callback().Update().Before("gorm:update").Register("test:pause-update", pause("update")),
+		db.Callback().Delete().Before("gorm:delete").Register("test:pause-delete", pause("delete")),
+	} {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// nth matches the n-th (1-based) statement of kind on table whose SQL holds
+// fragment ("" matches any).
+func nth(kind, table, fragment string, n int) func(string, *gorm.DB) bool {
+	seen := 0
+	var mu sync.Mutex
+	return func(k string, tx *gorm.DB) bool {
+		if k != kind || tx.Statement.Table != table || !strings.Contains(tx.Statement.SQL.String(), fragment) {
+			return false
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		seen++
+		return seen == n
+	}
+}
+
+// moveMySQL opens a fresh database with the tables of the guard and move
+// fixtures, points dao.DB at it and seeds the move fixture. params are extra
+// DSN parameters (for example a session lock-wait timeout).
+func moveMySQL(t *testing.T, database, params string) *moveFixture {
+	t.Helper()
+	dsn := os.Getenv("FORKQUERY_TEST_MYSQL_DSN")
+	if dsn == "" {
+		t.Skip("FORKQUERY_TEST_MYSQL_DSN is not set")
+	}
+	config := &gorm.Config{TranslateError: true, Logger: logger.Default.LogMode(logger.Silent)}
+	server, err := gorm.Open(mysql.Open(dsn), config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := server.Exec("DROP DATABASE IF EXISTS " + database).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := server.Exec("CREATE DATABASE " + database).Error; err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { server.Exec("DROP DATABASE IF EXISTS " + database) })
+	db, err := gorm.Open(mysql.Open(dsn+database+"?charset=utf8mb4&parseTime=True"+params), config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.AutoMigrate(&entity.FileCommit{}, &entity.FileCommitItem{}, &entity.File{}, &entity.File2Document{},
+		&entity.Document{}, &entity.Knowledgebase{}, &entity.UserTenant{}, &entity.ForkDatasetProfile{}); err != nil {
+		t.Fatal(err)
+	}
+	previous := dao.DB
+	dao.DB = db
+	t.Cleanup(func() { dao.DB = previous })
+	registerPauses(t, db)
+	f := newCommitGuardFixtureOn(t, db)
+	f.addBucketRows(t)
+	mover := &movingStorage{Storage: f.store}
+	storage.GetStorageFactory().SetStorage(mover)
+	return &moveFixture{commitGuardFixture: f, files: testFileService(), mover: mover}
+}
+
+// awaitLockWait reports whether some transaction waits for a row lock before
+// done closes or the deadline passes.
+func awaitLockWait(t *testing.T, db *gorm.DB, done <-chan struct{}) bool {
+	t.Helper()
+	deadline := time.After(20 * time.Second)
+	for {
+		var waiting int64
+		if err := db.Raw("SELECT COUNT(*) FROM information_schema.innodb_trx WHERE trx_state = 'LOCK WAIT'").Scan(&waiting).Error; err != nil {
+			t.Fatal(err)
+		}
+		if waiting > 0 {
+			return true
+		}
+		select {
+		case <-done:
+			return false
+		case <-deadline:
+			return false
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+}
+
+// TestMoveWaitsForACommitOfTheSameFileOnMySQL pins M11 (S29): a commit holds
+// X's row; a move of X waits for it and moves the committed bytes.
+func TestMoveWaitsForACommitOfTheSameFileOnMySQL(t *testing.T) {
+	f := moveMySQL(t, "rc153u3_m11_it", "")
+	change := guardModify("fo")
+	pause := newPausePoint(nth("create", "file_commit_item", "", 1))
+	var commitErr, moveErr error
+	commitDone, moveDone := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(commitDone)
+		_, commitErr = f.svc.CreateCommit(pause.ctx(guardCtx(t, guardOwner)), guardFO, guardOwner, "m11", []entity.FileChange{change})
+	}()
+	<-pause.held
+	go func() {
+		defer close(moveDone)
+		moveErr = f.files.MoveFiles(guardCtx(t, guardOwner), []string{"fo"}, bucketG, "")
+	}()
+	waited := awaitLockWait(t, f.db, moveDone)
+	close(pause.release)
+	<-commitDone
+	<-moveDone
+	if commitErr != nil || moveErr != nil || !waited {
+		t.Fatalf("commit %v, move %v, move waited %v; want both to succeed, the move after waiting", commitErr, moveErr, waited)
+	}
+	if row := f.loadFile(t, "fo"); row.ParentID != bucketG {
+		t.Fatalf("fo parent %s, want folder-g", row.ParentID)
+	}
+	if got := f.readThroughFile(t, "fo"); got != change.Content {
+		t.Fatalf("moved File reads %q, want the committed content", got)
+	}
+}
+
+// TestCrossingFolderMovesLeaveNoCycleOnMySQL pins M16: P1 into C2 and P2
+// into C1 at once, with disjoint row lock sets. Move 1 pauses after its cycle
+// check; move 2 must wait on the tenant root row and then refuse.
+func TestCrossingFolderMovesLeaveNoCycleOnMySQL(t *testing.T) {
+	f := moveMySQL(t, "rc153u3_m16_it", "")
+	local := string(entity.FileSourceLocal)
+	for _, row := range []entity.File{
+		guardFile("m16-p1", guardFO, guardTenant, guardOwner, "p1", FileTypeFolder, local),
+		guardFile("m16-c1", "m16-p1", guardTenant, guardOwner, "c1", FileTypeFolder, local),
+		guardFile("m16-p2", bucketG, guardTenant, guardOwner, "p2", FileTypeFolder, local),
+		guardFile("m16-c2", "m16-p2", guardTenant, guardOwner, "c2", FileTypeFolder, local),
+	} {
+		if err := f.db.Create(&row).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	pause := newPausePoint(nth("update", "file", "", 1))
+	var err1, err2 error
+	done1, done2 := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(done1)
+		err1 = f.files.MoveFiles(pause.ctx(guardCtx(t, guardOwner)), []string{"m16-p1"}, "m16-c2", "")
+	}()
+	<-pause.held
+	go func() {
+		defer close(done2)
+		err2 = f.files.MoveFiles(guardCtx(t, guardOwner), []string{"m16-p2"}, "m16-c1", "")
+	}()
+	waited := awaitLockWait(t, f.db, done2)
+	close(pause.release)
+	<-done1
+	<-done2
+	if (err1 == nil) == (err2 == nil) || !waited {
+		t.Fatalf("move 1 %v, move 2 %v, move 2 waited %v; want exactly one to succeed after a wait", err1, err2, waited)
+	}
+	for _, start := range []string{"m16-p1", "m16-p2"} {
+		seen := map[string]bool{}
+		for current := start; ; {
+			if seen[current] {
+				t.Fatalf("parent_id cycle through %s", current)
+			}
+			seen[current] = true
+			row := f.loadFile(t, current)
+			if row.ParentID == row.ID {
+				break
+			}
+			current = row.ParentID
+		}
+	}
+}
+
+// TestCommitAndMoveDeadlockAnswersConflictOnMySQL pins X1 (deadlock cell):
+// a commit through F holds target X and next wants its ancestor W; a move of
+// X locks G, W, then waits for X. One side is the deadlock victim: it answers
+// a lock conflict and leaves nothing named or stored; the other completes.
+func TestCommitAndMoveDeadlockAnswersConflictOnMySQL(t *testing.T) {
+	f := moveMySQL(t, "rc153u3_x1_deadlock_it", "")
+	local := string(entity.FileSourceLocal)
+	for _, row := range []entity.File{
+		guardFile("x1-w", guardFO, guardTenant, guardOwner, "w", FileTypeFolder, local),
+		guardFile("x1-x", "x1-w", guardTenant, guardOwner, "x.txt", "txt", local),
+	} {
+		if err := f.db.Create(&row).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.putObject(t, "x1-w", "live/x1-x", "upload bytes")
+	change := entity.FileChange{FileID: "x1-x", FileName: "x.txt", Operation: "modify", Content: "x1 content"}
+	// The commit's second FOR UPDATE on file locks the targets.
+	pause := newPausePoint(nth("query", "file", "FOR UPDATE", 2))
+	var commitErr, moveErr error
+	commitDone, moveDone := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(commitDone)
+		_, commitErr = f.svc.CreateCommit(pause.ctx(guardCtx(t, guardOwner)), guardFO, guardOwner, "x1", []entity.FileChange{change})
+	}()
+	<-pause.held
+	go func() {
+		defer close(moveDone)
+		moveErr = f.files.MoveFiles(guardCtx(t, guardOwner), []string{"x1-x"}, bucketG, "")
+	}()
+	if !awaitLockWait(t, f.db, moveDone) {
+		t.Fatalf("the move did not wait for the commit's lock: %v", moveErr)
+	}
+	close(pause.release)
+	<-commitDone
+	<-moveDone
+	switch {
+	case commitErr != nil && moveErr == nil:
+		if !dao.IsLockConflict(commitErr) {
+			t.Fatalf("commit failed with %v, want a lock conflict", commitErr)
+		}
+		if _, ok := f.objectBytes(t, "x1-w", objectKeyOf(change.Content)); ok {
+			t.Fatal("the victim commit's object stays")
+		}
+	case moveErr != nil && commitErr == nil:
+		if !dao.IsLockConflict(moveErr) {
+			t.Fatalf("move failed with %v, want a lock conflict", moveErr)
+		}
+		if keys, _ := f.store.Storage.ListObjects(context.Background(), bucketG); len(keys) != 0 {
+			t.Fatalf("the victim move's copy stays: %v", keys)
+		}
+		if row := f.loadFile(t, "x1-x"); row.ParentID != "x1-w" {
+			t.Fatalf("the victim move changed the row: %+v", row)
+		}
+	default:
+		t.Fatalf("commit %v, move %v; want exactly one deadlock victim", commitErr, moveErr)
+	}
+}
+
+// TestMoveLockWaitTimeoutAnswersConflictOnMySQL pins X1 (lock-wait timeout
+// cell, review F6): with a one-second session timeout, a move waiting on a
+// commit's row lock fails with 1205, as a lock conflict, and leaves no row
+// change and no copy; the commit then completes.
+func TestMoveLockWaitTimeoutAnswersConflictOnMySQL(t *testing.T) {
+	f := moveMySQL(t, "rc153u3_x1_timeout_it", "&innodb_lock_wait_timeout=1")
+	f.putObject(t, guardFO, "live/fo", "upload bytes")
+	change := guardModify("fo")
+	pause := newPausePoint(nth("create", "file_commit_item", "", 1))
+	var commitErr error
+	commitDone := make(chan struct{})
+	go func() {
+		defer close(commitDone)
+		_, commitErr = f.svc.CreateCommit(pause.ctx(guardCtx(t, guardOwner)), guardFO, guardOwner, "x1", []entity.FileChange{change})
+	}()
+	<-pause.held
+	moveErr := f.files.MoveFiles(guardCtx(t, guardOwner), []string{"fo"}, bucketG, "")
+	close(pause.release)
+	<-commitDone
+	if !dao.IsLockConflict(moveErr) || commitErr != nil {
+		t.Fatalf("move %v, commit %v; want the move to time out as a lock conflict and the commit to complete", moveErr, commitErr)
+	}
+	if keys, _ := f.store.Storage.ListObjects(context.Background(), bucketG); len(keys) != 0 {
+		t.Fatalf("the timed-out move left %v", keys)
+	}
+	if row := f.loadFile(t, "fo"); row.ParentID != guardFO {
+		t.Fatalf("the timed-out move changed the row: %+v", row)
+	}
+}

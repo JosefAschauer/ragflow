@@ -166,15 +166,6 @@ func (f *fakeUploadStorage) Copy(ctx context.Context, srcBucket, srcPath, destBu
 	f.objects[f.key(destBucket, destPath)] = append([]byte(nil), v...)
 	return true
 }
-func (f *fakeUploadStorage) Move(ctx context.Context, srcBucket, srcPath, destBucket, destPath string) bool {
-	if !f.Copy(ctx, srcBucket, srcPath, destBucket, destPath) {
-		return false
-	}
-	f.mu.Lock()
-	delete(f.objects, f.key(srcBucket, srcPath))
-	f.mu.Unlock()
-	return true
-}
 func (f *fakeUploadStorage) Close() error { return nil }
 
 type fakeChatDocEngine struct{}
