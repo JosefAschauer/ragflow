@@ -29,6 +29,17 @@
   - a6b6a296 RED (`18ddab02a`): non-reclaimable peak 16.606 GiB against a 16 GiB gate, with two parse children of about
     5.6 GiB each running concurrently. It completed 18 of 18 ranges with 0 OOM.
   - Queue stopped.
+  - Reassessment: the RED is the design's predicted two-canonical cell (`c1 ‖ c2`, 15-16.5 GiB, reported separately,
+    `p5_u2_fewer_workers_design.md`).
+  - Split of `mem200` (samples with two or more children above 5 GiB RSS):
+
+    | Document | Peak in that cell | Peak outside it |
+    |---|---|---|
+    | a6b6a296 | 16.606 GiB | 15.597 GiB |
+    | c804462f | 15.274 GiB | 13.949 GiB |
+
+  - Steady state stays under 16 GiB in both. The cell went 0.1 GiB over its prediction, under the 20 GiB limit, with
+    0 OOM. All three large documents completed, so the queue is not re-armed (`verdicts.txt` note).
 - **RC-153 unit 3:** enumeration r2 `51f8faf87` (sol r1 `59fb4885e`). Register RC-164 (D1-D9), RC-165 and RC-166.
 
 ## 2026-11-14 — RC-146/147 linked files U0-U3 merged (`e32df0429`; not deployed); P5 U2 queue r1 GREEN, r2 RED (GPU)
