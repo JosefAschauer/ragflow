@@ -88,32 +88,85 @@ var ErrCommitTargetNotFile = errors.New("commit target is not a file")
 // whose tree state claims a write that was not made.
 var ErrCommitTargetNotLocal = errors.New("commit target is not a local file")
 
+// ErrDuplicateCommitFile rejects a commit that names one file_id in more than
+// one change. Each File gets one operation per commit, so the classification
+// of a target, its rename check and its object write never depend on the
+// order of several operations.
+var ErrDuplicateCommitFile = errors.New("a commit may name each file once")
+
+// ErrCommitStorageUnavailable rejects an add or modify change when object
+// storage is not configured: the content would be recorded without bytes.
+var ErrCommitStorageUnavailable = errors.New("storage is not configured for commit content")
+
 // commitPermissionBatchSize bounds the resources of one checker call.
 const commitPermissionBatchSize = 500
 
-// fileTreeContains reports whether fileID, or one of its ancestors, is folderID.
-// It walks from the file upwards rather than scanning the folder, and treats an
-// unknown ID as outside: a deletion is only valid for a file that is already
-// gone. The seen set stops a corrupted parent_id cycle.
-func (s *FileCommitService) fileTreeContains(ctx context.Context, tx *gorm.DB, folderID, fileID string) (bool, error) {
-	seen := make(map[string]bool)
-	current := fileID
-	for current != "" && !seen[current] {
-		seen[current] = true
-		if current == folderID {
-			return true, nil
+// checkCommitChangeIDs refuses a commit that names one file_id twice. It reads
+// only the request.
+func checkCommitChangeIDs(changes []entity.FileChange) error {
+	seen := make(map[string]struct{}, len(changes))
+	for _, change := range changes {
+		if _, dup := seen[change.FileID]; dup {
+			return fmt.Errorf("%w: %s", ErrDuplicateCommitFile, change.FileID)
 		}
-		var file entity.File
-		err := tx.WithContext(ctx).Select("id", "parent_id").Where("id = ?", current).First(&file).Error
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return false, nil
-		}
-		if err != nil {
-			return false, fmt.Errorf("resolve file %s: %w", fileID, err)
-		}
-		current = file.ParentID
+		seen[change.FileID] = struct{}{}
 	}
-	return false, nil
+	return nil
+}
+
+// commitObject is an object a commit put: (bucket, key).
+type commitObject struct{ bucket, key string }
+
+// releaseCommitObjects releases the objects of a commit whose transaction
+// failed. An object an earlier committed row names stays; a release that fails
+// leaves the key as an unnamed object and is logged.
+func releaseCommitObjects(ctx context.Context, store dao.FileObjectStore, puts []commitObject) {
+	if len(puts) == 0 {
+		return
+	}
+	releaseCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	defer cancel()
+	for _, put := range puts {
+		if _, _, err := dao.ReleaseFileObject(releaseCtx, dao.DB, store, put.bucket, put.key); err != nil {
+			common.Warn("Failed to release the object of a failed commit; it stays unnamed",
+				zap.String("bucket", put.bucket), zap.String("key", put.key), zap.Error(err))
+		}
+	}
+}
+
+// treeEntryString returns entry[key] when it is a non-empty string.
+func treeEntryString(entry interface{}, key string) string {
+	m, ok := entry.(map[string]interface{})
+	if !ok {
+		return ""
+	}
+	value, _ := m[key].(string)
+	return value
+}
+
+// admitOldSide sets the item's old side from the previous tree entry of the
+// File when a File or commit item still names that object, holding the namer
+// FOR SHARE until the commit ends. Otherwise the item has no old side: the
+// version's history went with its commit, or the entry predates buckets.
+func admitOldSide(ctx context.Context, tx *gorm.DB, item *entity.FileCommitItem, entry interface{}) error {
+	hash := treeEntryString(entry, "hash")
+	bucket := treeEntryString(entry, "bucket")
+	if hash == "" || bucket == "" {
+		return nil
+	}
+	namer, err := dao.LockFileObjectNamer(ctx, tx, bucket, hash)
+	if err != nil {
+		return fmt.Errorf("admit the previous version of file %s: %w", item.FileID, err)
+	}
+	if namer == nil {
+		return nil
+	}
+	item.OldHash = &hash
+	item.OldBucket = &bucket
+	if location := treeEntryString(entry, "location"); location != "" {
+		item.OldLocation = &location
+	}
+	return nil
 }
 
 // normalizeCommitRenames trims and validates every rename target before the
@@ -149,6 +202,15 @@ func (s *FileCommitService) CreateCommit(ctx context.Context, folderID, authorID
 		return nil, err
 	}
 	changes = normalizedChanges
+	if err := checkCommitChangeIDs(changes); err != nil {
+		return nil, err
+	}
+	storageImpl := storage.GetStorageFactory().GetStorage()
+	for _, change := range changes {
+		if (change.Operation == "add" || change.Operation == "modify") && storageImpl == nil {
+			return nil, ErrCommitStorageUnavailable
+		}
+	}
 	// 1. Get the latest commit for this folder
 	latestCommit, _ := s.commitDAO.GetLatestByFolderID(ctx, dao.DB, folderID)
 
@@ -178,13 +240,19 @@ func (s *FileCommitService) CreateCommit(ctx context.Context, folderID, authorID
 		commit.ParentID = &parentID
 	}
 
-	// All DB operations run inside a single transaction.
+	// All DB operations run inside a single transaction. Each object goes to
+	// the bucket of its File's parent folder, the address every reader uses;
+	// the guard holds that folder's row, so no release can judge the key
+	// before the item naming it commits. A failed transaction releases what
+	// it put.
 	var treeStr string
+	var puts []commitObject
 	if err := dao.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		// Authorize the named files against the rows this transaction is about
 		// to write, holding them so a concurrent move cannot relocate a file
 		// between the ancestry check and the update below.
-		if err := s.authorizeCommitFiles(ctx, tx, folderID, authorID, changes, treeState); err != nil {
+		targets, err := s.authorizeCommitFiles(ctx, tx, folderID, authorID, changes, treeState)
+		if err != nil {
 			return err
 		}
 
@@ -205,8 +273,6 @@ func (s *FileCommitService) CreateCommit(ctx context.Context, folderID, authorID
 			}
 		}
 
-		storageImpl := storage.GetStorageFactory().GetStorage()
-
 		for _, change := range changes {
 			item := &entity.FileCommitItem{
 				ID:        common.GenerateUUID(),
@@ -220,29 +286,23 @@ func (s *FileCommitService) CreateCommit(ctx context.Context, folderID, authorID
 				contentBytes := []byte(change.Content)
 				hash := sha256.Sum256(contentBytes)
 				hashHex := hex.EncodeToString(hash[:])
-				objKey := ".objects/" + hashHex
-
-				if storageImpl != nil {
-					if err := storageImpl.Put(ctx, folderID, objKey, contentBytes); err != nil {
-						return fmt.Errorf("failed to store object: %w", err)
-					}
-				}
+				objKey := dao.FileObjectKeyPrefix + hashHex
+				bucket := targets[change.FileID].ParentID
 
 				if change.Operation == "modify" {
-					if oldEntry, ok := treeState[change.FileID]; ok {
-						if oldMap, ok := oldEntry.(map[string]interface{}); ok {
-							if oldHash, ok := oldMap["hash"].(string); ok {
-								item.OldHash = &oldHash
-							}
-							if oldLoc, ok := oldMap["location"].(string); ok {
-								item.OldLocation = &oldLoc
-							}
-						}
+					if err := admitOldSide(ctx, tx, item, treeState[change.FileID]); err != nil {
+						return err
 					}
 				}
+
+				if err := storageImpl.Put(ctx, bucket, objKey, contentBytes); err != nil {
+					return fmt.Errorf("failed to store object: %w", err)
+				}
+				puts = append(puts, commitObject{bucket: bucket, key: objKey})
 
 				item.NewHash = &hashHex
 				item.NewLocation = &objKey
+				item.NewBucket = &bucket
 
 				fSize := int64(len(contentBytes))
 				if err := tx.Model(&entity.File{}).Where("id = ?", change.FileID).Updates(map[string]interface{}{
@@ -252,47 +312,23 @@ func (s *FileCommitService) CreateCommit(ctx context.Context, folderID, authorID
 					return fmt.Errorf("failed to update file record: %w", err)
 				}
 
-				// Look up parent_id from the File table
-				fileParentID := ""
-				var fileRec entity.File
-				if err := tx.Select("parent_id").Where("id = ?", change.FileID).First(&fileRec).Error; err == nil {
-					fileParentID = fileRec.ParentID
-				}
-
 				treeState[change.FileID] = map[string]interface{}{
 					"hash":      hashHex,
 					"location":  objKey,
+					"bucket":    bucket,
 					"name":      change.FileName,
 					"size":      fSize,
 					"status":    "1",
-					"parent_id": fileParentID,
+					"parent_id": bucket,
 				}
 
 			case "delete":
-				if oldEntry, ok := treeState[change.FileID]; ok {
-					if oldMap, ok := oldEntry.(map[string]interface{}); ok {
-						if oldHash, ok := oldMap["hash"].(string); ok {
-							item.OldHash = &oldHash
-						}
-						if oldLoc, ok := oldMap["location"].(string); ok {
-							item.OldLocation = &oldLoc
-						}
-					}
-				}
-
 				// The file table has no status column: a deleted file is one
 				// already removed from the live tree, so the commit only keeps
-				// the tombstone in tree_state for history and diffs. A file
-				// that is still live would otherwise be hidden from
-				// GetUncommittedChanges for good: that scan marks every
-				// committed entry as processed and skips tombstones, so the
-				// live row is reported as neither deleted nor added.
-				liveInFolder, err := s.fileTreeContains(ctx, tx, folderID, change.FileID)
-				if err != nil {
+				// the tombstone in tree_state for history and diffs. A delete
+				// of a File still in the folder was refused by the guard.
+				if err := admitOldSide(ctx, tx, item, treeState[change.FileID]); err != nil {
 					return err
-				}
-				if liveInFolder {
-					return fmt.Errorf("%w: %s", ErrDeleteLiveFile, change.FileID)
 				}
 
 				if entry, ok := treeState[change.FileID]; ok {
@@ -340,6 +376,7 @@ func (s *FileCommitService) CreateCommit(ctx context.Context, folderID, authorID
 
 		return nil
 	}); err != nil {
+		releaseCommitObjects(ctx, storageImpl, puts)
 		return nil, err
 	}
 
@@ -368,73 +405,78 @@ func (s *FileCommitService) CreateCommit(ctx context.Context, folderID, authorID
 // folder: a commit rewrites the folder's tree state, including tombstones for
 // files other users committed. The checker reads plainly on tx, so no checker
 // call may come before the last locking read.
-func (s *FileCommitService) authorizeCommitFiles(ctx context.Context, tx *gorm.DB, folderID, authorID string, changes []entity.FileChange, treeState map[string]interface{}) error {
+//
+// It returns the locked rows of the targets (every change but delete), by ID.
+func (s *FileCommitService) authorizeCommitFiles(ctx context.Context, tx *gorm.DB, folderID, authorID string, changes []entity.FileChange, treeState map[string]interface{}) (map[string]*entity.File, error) {
 	// The checker authorizes the context identity while the commit row
 	// records authorID; both must name the same user.
 	userID := permission.UserIDFromContext(ctx)
 	if strings.TrimSpace(userID) == "" {
-		return permission.ErrUnauthenticated
+		return nil, permission.ErrUnauthenticated
 	}
 	if userID != authorID {
-		return fmt.Errorf("%w: commit author does not match the request identity", permission.ErrPermissionDenied)
+		return nil, fmt.Errorf("%w: commit author does not match the request identity", permission.ErrPermissionDenied)
 	}
 
 	var folder entity.File
 	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ?", folderID).First(&folder).Error; err != nil {
-		return fmt.Errorf("resolve commit folder %s: %w", folderID, err)
+		return nil, fmt.Errorf("resolve commit folder %s: %w", folderID, err)
 	}
 	if folder.Type != FileTypeFolder {
-		return fmt.Errorf("%w: %s is not a folder", permission.ErrResourceNotFound, folderID)
+		return nil, fmt.Errorf("%w: %s is not a folder", permission.ErrResourceNotFound, folderID)
 	}
 
-	operations := make(map[string][]string, len(changes))
+	operations := make(map[string]string, len(changes))
 	ids := make([]string, 0, len(changes))
 	for _, change := range changes {
 		if change.FileID == "" {
-			return fmt.Errorf("%w: file_id is required", permission.ErrResourceNotFound)
+			return nil, fmt.Errorf("%w: file_id is required", permission.ErrResourceNotFound)
 		}
-		if _, seen := operations[change.FileID]; !seen {
-			ids = append(ids, change.FileID)
-		}
-		operations[change.FileID] = append(operations[change.FileID], change.Operation)
+		ids = append(ids, change.FileID)
+		operations[change.FileID] = change.Operation
 	}
 
 	files, err := lockedCommitFiles(tx, ids)
 	if err != nil {
-		return fmt.Errorf("resolve commit files: %w", err)
+		return nil, fmt.Errorf("resolve commit files: %w", err)
 	}
 	existing := make(map[string]*entity.File, len(files))
 	for _, file := range files {
 		existing[file.ID] = file
 	}
 	scoped := make(map[string]*entity.File, len(existing))
+	liveDeletes := make(map[string]*entity.File)
 	for _, id := range ids {
-		hasNonDelete := false
-		for _, operation := range operations[id] {
-			if operation != "delete" {
-				hasNonDelete = true
-				break
-			}
-		}
-		if hasNonDelete {
+		if operations[id] != "delete" {
 			file, ok := existing[id]
 			if !ok {
-				return fmt.Errorf("%w: file %s not found in folder %s", permission.ErrPermissionDenied, id, folderID)
+				return nil, fmt.Errorf("%w: file %s not found in folder %s", permission.ErrPermissionDenied, id, folderID)
 			}
 			scoped[id] = file
-		} else {
-			// A delete-only change records a tombstone in tree_state and never
-			// writes the file row, so the ID must be one this folder actually
-			// committed before (a file since removed or moved away). An ID
-			// absent from the previous tree never belonged to this history,
-			// whether it still has a live row elsewhere or not.
-			if _, ok := treeState[id]; !ok {
-				return fmt.Errorf("%w: file %s not found in folder %s", permission.ErrPermissionDenied, id, folderID)
-			}
+			continue
+		}
+		// A delete change records a tombstone in tree_state and never
+		// writes the file row, so the ID must be one this folder actually
+		// committed before (a file since removed or moved away). An ID
+		// absent from the previous tree never belonged to this history,
+		// whether it still has a live row elsewhere or not.
+		if _, ok := treeState[id]; !ok {
+			return nil, fmt.Errorf("%w: file %s not found in folder %s", permission.ErrPermissionDenied, id, folderID)
+		}
+		if file, ok := existing[id]; ok {
+			liveDeletes[id] = file
 		}
 	}
-	if err := ensureFilesInFolder(tx, folderID, scoped); err != nil {
-		return err
+	// One locked walk places the targets and the delete IDs that still have a
+	// row; it is the last locking read before the checker.
+	parentOf, err := lockFolderAncestry(tx, folderID, scoped, liveDeletes)
+	if err != nil {
+		return nil, err
+	}
+	for id := range scoped {
+		if !commitFileInFolder(id, folderID, parentOf) {
+			return nil, fmt.Errorf("%w: file %s is outside folder %s", permission.ErrPermissionDenied, id, folderID)
+		}
 	}
 
 	// The folder, every target and every ancestor are locked by now. The
@@ -446,40 +488,44 @@ func (s *FileCommitService) authorizeCommitFiles(ctx context.Context, tx *gorm.D
 		Kind: permission.ResourceKindFolder,
 		ID:   folder.ID,
 	}, permission.OperationUpdate); err != nil {
-		return commitPermissionError(err, "folder "+folder.ID)
+		return nil, commitPermissionError(err, "folder "+folder.ID)
 	}
 	if err := authorizeCommitTargets(ctx, checker, &folder, ids, scoped); err != nil {
-		return err
+		return nil, err
 	}
-	return s.checkCommitRenames(ctx, tx, changes, scoped)
+	// A delete of a File that is still in the folder's tree would hide the
+	// live row from GetUncommittedChanges for good: that scan marks every
+	// committed entry as processed and skips tombstones. It is refused here,
+	// after the folder permission (only a caller with Update on the folder
+	// learns that the ID is live) and before any object is written.
+	for _, id := range ids {
+		if _, live := liveDeletes[id]; live && commitFileInFolder(id, folderID, parentOf) {
+			return nil, fmt.Errorf("%w: %s", ErrDeleteLiveFile, id)
+		}
+	}
+	if err := s.checkCommitRenames(ctx, tx, changes, scoped); err != nil {
+		return nil, err
+	}
+	return scoped, nil
 }
 
-// checkCommitRenames refuses a rename whose final name collides, ignoring
-// case, with a sibling of the file or with the final name of another file the
-// same commit renames under the same parent (G6). A file renamed more than
-// once is judged on its last name only. Names are compared with the state
+// checkCommitRenames refuses a rename whose name collides, ignoring case,
+// with a sibling of the file or with the name of another file the same commit
+// renames under the same parent (G6). Names are compared with the state
 // before the commit, so a swap or a chain of renames inside one commit is
 // refused and takes two commits.
 func (s *FileCommitService) checkCommitRenames(ctx context.Context, tx *gorm.DB, changes []entity.FileChange, scoped map[string]*entity.File) error {
-	finalNames := make(map[string]string)
-	renamed := make([]string, 0)
+	claimed := make(map[string]string)
 	for _, change := range changes {
 		if change.Operation != "rename" {
 			continue
 		}
-		if _, seen := finalNames[change.FileID]; !seen {
-			renamed = append(renamed, change.FileID)
-		}
-		finalNames[change.FileID] = change.NewName
-	}
-
-	claimed := make(map[string]string, len(renamed))
-	for _, id := range renamed {
+		id := change.FileID
 		file, ok := scoped[id]
 		if !ok {
 			return fmt.Errorf("%w: file %s not found", permission.ErrPermissionDenied, id)
 		}
-		name := finalNames[id]
+		name := change.NewName
 		key := file.ParentID + "\x00" + strings.ToLower(name)
 		if other, taken := claimed[key]; taken {
 			return fmt.Errorf("%w: files %s and %s are both renamed to %q", ErrInvalidRenameTarget, other, id, name)
@@ -585,21 +631,22 @@ func lockedCommitFiles(tx *gorm.DB, ids []string) ([]*entity.File, error) {
 	return files, err
 }
 
-// ensureFilesInFolder rejects files whose parent chain does not reach folderID.
-// Ancestors are resolved one folder level at a time, so a commit verifies all of
-// its files with one query per tree depth instead of one query per file.
-func ensureFilesInFolder(tx *gorm.DB, folderID string, files map[string]*entity.File) error {
-	if len(files) == 0 {
-		return nil
-	}
-	parentOf := make(map[string]string, len(files))
-	frontier := make([]string, 0, len(files))
-	for id, file := range files {
-		if id == folderID {
-			continue
+// lockFolderAncestry locks and resolves the parent chains of the given locked
+// rows up to folderID and returns the parent of every row it read; check
+// placement with commitFileInFolder. Ancestors are resolved one folder level
+// at a time, so a commit places all of its files with one query per tree depth
+// instead of one query per file.
+func lockFolderAncestry(tx *gorm.DB, folderID string, fileSets ...map[string]*entity.File) (map[string]string, error) {
+	parentOf := make(map[string]string)
+	frontier := make([]string, 0)
+	for _, files := range fileSets {
+		for id, file := range files {
+			if id == folderID {
+				continue
+			}
+			parentOf[id] = file.ParentID
+			frontier = append(frontier, file.ParentID)
 		}
-		parentOf[id] = file.ParentID
-		frontier = append(frontier, file.ParentID)
 	}
 
 	for depth := 0; depth < maxCommitFolderDepth && len(frontier) > 0; depth++ {
@@ -623,7 +670,7 @@ func ensureFilesInFolder(tx *gorm.DB, folderID string, files map[string]*entity.
 		}
 		ancestors, err := lockedCommitFiles(tx, load)
 		if err != nil {
-			return fmt.Errorf("resolve commit file ancestors: %w", err)
+			return nil, fmt.Errorf("resolve commit file ancestors: %w", err)
 		}
 		for _, ancestor := range ancestors {
 			parentOf[ancestor.ID] = ancestor.ParentID
@@ -638,13 +685,7 @@ func ensureFilesInFolder(tx *gorm.DB, folderID string, files map[string]*entity.
 			frontier = append(frontier, parent)
 		}
 	}
-
-	for id := range files {
-		if !commitFileInFolder(id, folderID, parentOf) {
-			return fmt.Errorf("%w: file %s is outside folder %s", permission.ErrPermissionDenied, id, folderID)
-		}
-	}
-	return nil
+	return parentOf, nil
 }
 
 func commitFileInFolder(fileID, folderID string, parentOf map[string]string) bool {

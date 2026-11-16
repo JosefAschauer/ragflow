@@ -57,13 +57,18 @@ func commitDeleteOwnerContext(t *testing.T) context.Context {
 
 // A committed file whose live row is already gone is the only shape
 // GetUncommittedChanges reports as a deletion, so the delete operation must
-// record the tombstone without touching the file table.
+// record the tombstone without touching the file table. Its item carries the
+// old side with its bucket (C7): the parent commit's item still names it.
 func TestCreateCommit_DeleteRecordsTombstoneWhenLiveFileIsGone(t *testing.T) {
 	db := newCommitDeleteTestDB(t)
-	tree := `{"f1":{"hash":"h1","location":".objects/h1","name":"a.txt","size":3,"status":"1","parent_id":"folder-1"}}`
+	tree := `{"f1":{"hash":"h1","location":".objects/h1","bucket":"folder-1","name":"a.txt","size":3,"status":"1","parent_id":"folder-1"}}`
 	parent := &entity.FileCommit{ID: "c1", FolderID: "folder-1", Message: "init", AuthorID: "u1", FileCount: 1, TreeState: &tree}
 	if err := db.Create(parent).Error; err != nil {
 		t.Fatalf("seed parent commit: %v", err)
+	}
+	h1, bucket := "h1", "folder-1"
+	if err := db.Create(&entity.FileCommitItem{ID: "c1-f1", CommitID: "c1", FileID: "f1", Operation: "add", NewHash: &h1, NewBucket: &bucket}).Error; err != nil {
+		t.Fatalf("seed parent item: %v", err)
 	}
 	seedFolder(t, db, "folder-1", "")
 
@@ -80,6 +85,9 @@ func TestCreateCommit_DeleteRecordsTombstoneWhenLiveFileIsGone(t *testing.T) {
 	}
 	if len(items) != 1 || items[0].Operation != "delete" {
 		t.Fatalf("expected one delete item, got %+v", items)
+	}
+	if items[0].OldBucket == nil || *items[0].OldBucket != "folder-1" {
+		t.Fatalf("expected old bucket folder-1, got %v", items[0].OldBucket)
 	}
 	if items[0].OldHash == nil || *items[0].OldHash != "h1" {
 		t.Fatalf("expected old hash h1, got %v", items[0].OldHash)
@@ -99,8 +107,8 @@ func TestCreateCommit_DeleteRecordsTombstoneWhenLiveFileIsGone(t *testing.T) {
 	if state["f1"]["status"] != "0" {
 		t.Fatalf("expected f1 status 0 in tree state, got %v", state["f1"]["status"])
 	}
-	if state["f1"]["hash"] != "h1" {
-		t.Fatalf("expected the tombstone to keep the old hash, got %v", state["f1"]["hash"])
+	if state["f1"]["hash"] != "h1" || state["f1"]["bucket"] != "folder-1" {
+		t.Fatalf("expected the tombstone to keep the old hash and bucket, got %v", state["f1"])
 	}
 }
 

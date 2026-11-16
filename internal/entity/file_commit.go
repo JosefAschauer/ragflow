@@ -45,15 +45,15 @@ func (FileCommit) TableName() string {
 // them appearing in the database is not a bug. See the "Shared database schema"
 // section of AGENTS.md before renaming either.
 type FileCommitItem struct {
-	ID                   string  `gorm:"column:id;primaryKey;size:32" json:"id"`
-	Seq                  uint    `gorm:"column:seq;index" json:"seq,omitempty"`
-	CommitID             string  `gorm:"column:commit_id;size:32;not null;uniqueIndex:idx_commit_file" json:"commit_id"`
-	FileID               string  `gorm:"column:file_id;size:255;not null;uniqueIndex:idx_commit_file" json:"file_id"`
-	Operation            string  `gorm:"column:operation;size:16;not null;index" json:"operation"`
-	OldHash              *string `gorm:"column:old_hash;size:64;index" json:"old_hash,omitempty"`
-	NewHash              *string `gorm:"column:new_hash;size:64;index" json:"new_hash,omitempty"`
-	OldLocation          *string `gorm:"column:old_location;size:255" json:"old_location,omitempty"`
-	NewLocation          *string `gorm:"column:new_location;size:255" json:"new_location,omitempty"`
+	ID          string  `gorm:"column:id;primaryKey;size:32" json:"id"`
+	Seq         uint    `gorm:"column:seq;index" json:"seq,omitempty"`
+	CommitID    string  `gorm:"column:commit_id;size:32;not null;uniqueIndex:idx_commit_file" json:"commit_id"`
+	FileID      string  `gorm:"column:file_id;size:255;not null;uniqueIndex:idx_commit_file" json:"file_id"`
+	Operation   string  `gorm:"column:operation;size:16;not null;index" json:"operation"`
+	OldHash     *string `gorm:"column:old_hash;size:64;index" json:"old_hash,omitempty"`
+	NewHash     *string `gorm:"column:new_hash;size:64;index" json:"new_hash,omitempty"`
+	OldLocation *string `gorm:"column:old_location;size:255" json:"old_location,omitempty"`
+	NewLocation *string `gorm:"column:new_location;size:255" json:"new_location,omitempty"`
 	// OldBucket and NewBucket are the storage buckets (folder ids) of OldHash
 	// and NewHash: the object of a hash is (bucket, ".objects/"+hash). An item
 	// that names a hash without its bucket has no readable content. Go-only

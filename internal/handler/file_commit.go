@@ -198,8 +198,15 @@ func (h *FileCommitHandler) CreateCommit(c *gin.Context) {
 		// with an invalid or colliding target, or a change on a folder row or
 		// on a File that is not LOCAL is caller input, not a server fault.
 		if errors.Is(err, file.ErrDeleteLiveFile) || errors.Is(err, file.ErrInvalidRenameTarget) ||
-			errors.Is(err, file.ErrCommitTargetNotFile) || errors.Is(err, file.ErrCommitTargetNotLocal) {
+			errors.Is(err, file.ErrCommitTargetNotFile) || errors.Is(err, file.ErrCommitTargetNotLocal) ||
+			errors.Is(err, file.ErrDuplicateCommitFile) {
 			common.RespondError(c, common.CodeBadRequest, err.Error())
+			return
+		}
+		// A deadlock or a lock-wait timeout rolled the commit back and released
+		// its objects; the request can be repeated.
+		if dao.IsLockConflict(err) {
+			common.RespondError(c, common.CodeConflict, "the folder is being changed by another request; try again")
 			return
 		}
 		// A file_id outside the folder tree is caller input, not a server

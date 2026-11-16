@@ -3163,3 +3163,26 @@ Design `audits/rc153_items13_20261116/design.md` v2 §3.2 (O1-O6), reviews `desi
   integration (lab MySQL, U7) `TestReleaseWaitsForACommitHoldingTheBucketOnMySQL` (L5),
   `TestAdmissionAfterTheDeleteDropsTheOldSideOnMySQL` (L6), `TestAdmissionBeforeTheDeleteKeepsTheObjectOnMySQL`
   (L6b), `TestAdmissionWithTheBucketRowGoneOnMySQL` (L7).
+
+## L45 — A commit writes each object to its File's parent folder and records the bucket per version (RC-153 unit 3 U2, 2026-11-16)
+
+Design `audits/rc153_items13_20261116/design.md` v2 §2 Q1, §4; rules A1-A3, O6.
+
+- `CreateCommit` puts `add`/`modify` content to `(file.parent_id, ".objects/<sha256>")`, with `parent_id` from the row the
+  guard locked (`authorizeCommitFiles` returns the locked targets). The item records `new_bucket`; the tree entry gains
+  `"bucket"` next to `parent_id`. Never write to the commit folder's bucket: every reader uses `(parent_id, location)`.
+- The old side (`modify`, `delete`) comes from the previous tree entry's `hash`, `location`, `bucket` and is recorded
+  only when `dao.LockFileObjectNamer` finds a File or item still naming it (held `FOR SHARE` to the end). An entry
+  without `bucket` gives no old side.
+- Before the transaction: one operation per `file_id` (`ErrDuplicateCommitFile`, BadRequest), and storage is required
+  for `add`/`modify` (`ErrCommitStorageUnavailable`). Inside the guard, after G5 and before G6: a `delete` of a File
+  still in the folder's tree is refused (`ErrDeleteLiveFile`), from the same locked ancestry walk
+  (`lockFolderAncestry`) that places the targets. `fileTreeContains` and the per-ID operation lists are gone.
+- A failed transaction releases each `(bucket, key)` it put through `dao.ReleaseFileObject` after the rollback (an
+  object an earlier row names stays). The handler answers MySQL 1213/1205 (`dao.IsLockConflict`) with
+  `CodeConflict`.
+- Rule for upstream changes: upstream's commit writer (and PR #20966's snapshot reads) must keep the bucket of the
+  item or tree entry; a `Put(ctx, folderID, …)` to the commit folder is the defect this entry exists to prevent.
+- Pins: `internal/service/file` `TestCommitBucket_*` (C1-C6, C8-C14c; C7 is
+  `TestCreateCommit_DeleteRecordsTombstoneWhenLiveFileIsGone`), `TestCommitAuthz_P15_DeleteAndRenameOfOneIDRefused`,
+  `TestCommitAuthz_P18b_FileRenamedTwiceRefused`; `internal/handler` `TestCommitAuthz_H2_SentinelResponses`.

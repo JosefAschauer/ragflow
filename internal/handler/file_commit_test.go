@@ -35,6 +35,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/glebarez/sqlite"
+	mysqldriver "github.com/go-sql-driver/mysql"
 	"gorm.io/gorm"
 )
 
@@ -973,6 +974,9 @@ func TestCommitAuthz_H2_SentinelResponses(t *testing.T) {
 		{"not a file", fmt.Errorf("%w: fo-sub", file.ErrCommitTargetNotFile), common.CodeBadRequest},
 		{"not local", fmt.Errorf("%w: k", file.ErrCommitTargetNotLocal), common.CodeBadRequest},
 		{"invalid rename target", fmt.Errorf("%w: f1", file.ErrInvalidRenameTarget), common.CodeBadRequest},
+		{"duplicate file id (C8)", fmt.Errorf("%w: f1", file.ErrDuplicateCommitFile), common.CodeBadRequest},
+		{"deadlock (X1 unit form)", fmt.Errorf("failed: %w", &mysqldriver.MySQLError{Number: 1213}), common.CodeConflict},
+		{"lock wait timeout (X1 unit form)", fmt.Errorf("failed: %w", &mysqldriver.MySQLError{Number: 1205}), common.CodeConflict},
 		{"denied", fmt.Errorf("%w: file f1", permission.ErrPermissionDenied), common.CodeNotFound},
 	}
 	for _, tc := range cases {

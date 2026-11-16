@@ -122,7 +122,9 @@ func TestFileObjectNamedCells(t *testing.T) {
 		{"N1 another File, same parent and location", func(t *testing.T, db *gorm.DB) { objectFile(t, db, "y", objF, objKey) }, objKey, true},
 		{"N1b File with a plain key", func(t *testing.T, db *gorm.DB) { objectFile(t, db, "y", objF, "plain.txt") }, "plain.txt", true},
 		{"N2 item new side", func(t *testing.T, db *gorm.DB) { objectItem(t, db, "i", strp(objF), strp(objHash), nil, nil) }, objKey, true},
-		{"N3 item old side only", func(t *testing.T, db *gorm.DB) { objectItem(t, db, "i", strp(objG), strp("other"), strp(objF), strp(objHash)) }, objKey, true},
+		{"N3 item old side only", func(t *testing.T, db *gorm.DB) {
+			objectItem(t, db, "i", strp(objG), strp("other"), strp(objF), strp(objHash))
+		}, objKey, true},
 		{"N5 item, same hash, other bucket", func(t *testing.T, db *gorm.DB) {
 			objectItem(t, db, "i", strp(objG), strp(objHash), strp(objG), strp(objHash))
 		}, objKey, false},
