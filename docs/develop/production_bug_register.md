@@ -2884,7 +2884,7 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     T block 4/21.
   - Production status: open. Whether the faithfulness check catches these was not measured.
 - **RC-146 ("link to datasets" creates unparseable documents for files uploaded into a dataset; reported by the
-  ragflow_p1 session, 2026-11-14; fork code from upstream; pre-existing; not fixed):** `POST
+  ragflow_p1 session, 2026-11-14; fork code from upstream; pre-existing; fixed, live 2026-11-16):** `POST
   /api/v1/files/link-to-datasets` (`api/apps/restful_apis/file2document_api.py` `_convert_files`) inserts a new
   Document in the target dataset with the source file's `location` and writes no blob.
   - Storage resolution: `File2DocumentService.get_storage_address` (`api/db/services/file2document_service.py:83-96`)
@@ -2902,8 +2902,8 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Production workaround (operator-approved data operation, no code change): each blob copied into TCM Test's bucket
     under the same location (`/tmp/eu_smoke/acu_copy.py`, byte-verified), then the 12 documents re-parsed. Duplicates
     about 300 MB of storage.
-  - Production status: open; the code fix (storage resolution for linked documents) is not designed. To check: whether
-    upstream has the same fallthrough.
+  - Production status: fixed and live since 2026-11-16 07:52 UTC (`c05eedf06`; the fix and window are under RC-147's
+    "Production fix"). To check: whether upstream has the same fallthrough.
   - Lab: same fallthrough. `FileService.GetStorageAddress` (`internal/service/file/file_content.go:50-74`) is a port of
     the Python function (LOCAL → `parent_id`, otherwise the document's `kb_id`). Route `POST /files/link-to-datasets`
     (`internal/router/router.go:471`, `handler/file.go:593` `LinkToDatasets`). Not fixed. Traced 2026-11-14
@@ -2944,7 +2944,8 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     Two of them (719d2e5c Ching, 71a3b7b8 Clinical Practice) are cancelled and will be removed by hand (doc, link, copied
     object), leaving 12.
 - **RC-147 (deleting a linked document destroys the file other datasets still use; reported by the ragflow_p1
-  session, 2026-11-14, same family as RC-146; fork code from upstream; pre-existing; not triggered; not fixed):**
+  session, 2026-11-14, same family as RC-146; fork code from upstream; pre-existing; not triggered; fixed, live
+  2026-11-16, except RC-152):**
   `FileService.delete_docs` (`api/db/services/file_service.py:782-788`, behind `DELETE
   /api/v1/datasets/<id>/documents`) runs `FileService.filter_delete([File.source_type == KNOWLEDGEBASE, File.id ==
   f2d[0].file_id])` without checking whether other File2Document links to that file remain, then removes the blob at
@@ -2955,7 +2956,8 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Found by reading the code before a delete on 2026-11-14 (the operator swapped 2 of the 12 RC-146 books). Not
     triggered: the two TCM Test copies were removed by hand instead (remove_document + unlink + rm of the copied blob,
     asserting the shared File row and the TCM source stay intact; `ragflow_test:/tmp/eu_smoke/acu_swap.py`).
-  - Production status: open, not triggered. Upstream check pending (ragflow_p1 session).
+  - Production status: fixed and live since 2026-11-16 07:52 UTC (`c05eedf06`, see "Production fix" below), except the
+    owned-tenant step of user delete (RC-152). Upstream check pending (ragflow_p1 session).
   - Fork, all sites (ragflow_p1 session, read-only, 2026-11-14): three sites delete a `knowledgebase`-source File
     without checking for remaining File2Document links:
     1. dataset delete, `api/apps/services/dataset_api_service.py:540-547` (File row only, no blob removal);
@@ -3003,7 +3005,7 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       the lab's three behaviour changes; team permission through a linked document attaching to the copy's own File;
       and one object copy per link.
     - Implementation started 2026-11-15. No restart until the operator authorises it.
-  - Production fix: committed, NOT live (ragflow_p1 `c05eedf06`, invariant 235, 2026-11-15).
+  - Production fix: LIVE since 2026-11-16 07:52 UTC (ragflow_p1 `c05eedf06`, invariant 235; committed 2026-11-15).
     - U1, `FileService.link_dataset_file`: a verified object copy, then Document, doc_num, its own File row and the
       mapping in one transaction with model-level writes. It carries only an active `ocr_override`.
     - U0, `DocumentService.key_named_by_other_document`: LOCAL-linked documents excluded.
@@ -3019,8 +3021,13 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       - Review r2 (sol) found one pin gap, closed.
       - `verify_vision_rebase.sh` EXIT=0.
     - Production repair report (read-only, 2026-11-15): 12 adopted, no dangling mappings, no unmapped files.
-    - Remaining, for the operator: a maintenance window to stop the app, run repair `--apply` and start on the new
-      code, then the live done check (link, parse, preview, delete on throwaway datasets).
+    - Maintenance window 2026-11-16 07:47-07:52 UTC, operator approved, run by the ragflow_p1 session:
+      - The 4 looping enrichment tasks (RC-154) were cancelled first.
+      - Repair `--apply`: 12 adopted, 12 repaired, and the re-report is empty. All 24 documents (12 owners, 12 copies)
+        have one mapping and one File each, and their objects exist.
+      - Restart at 07:52 on `c05eedf06`: no errors in the server or executor logs. Enrichment was re-queued.
+      - Open: the live check of §9 on throwaway datasets is running; the result is still to come from the ragflow_p1
+        session.
   - Lab gap, same family (recorded 2026-11-15; lab design §8 named it out of scope "needs its own design and register
     entry", and that entry was missing until now): user delete in the lab removes a deleted user's LOCAL file-manager
     Files even when other users' surviving documents still map them.
@@ -3030,7 +3037,8 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     - `:349-361` removes the LOCAL objects.
     - A document in another tenant's surviving dataset, linked from such a File, keeps its row but loses its mapping,
       its File and its source object, so parse, preview and download fail.
-    - The production fork now keeps any still-mapped File, LOCAL included. The lab does not yet.
+    - The production fork keeps any still-mapped File, LOCAL included, but only in step 2 (RC-152). The lab now
+      keeps them too (below).
     - Design §8's reason for excluding it: removing those documents would put another tenant's RUNNING parse in the
       way of the delete (`lockDeletedTasks`). Keeping the File avoids that question, and is the fork's choice.
     - Lab: fixed and merged `cf7697442` (2026-11-15), deployed 2026-11-15 20:26Z (binary `7d404394`; live check on
@@ -3180,6 +3188,36 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     `lab/userdel-keep` (pins K23-K26).
   - Fix direction: not designed. Each item needs its own lab design unit; then check production's Python commit API
     for the same shapes.
+- **RC-154 (an artifact-enrichment resource failure restarts the whole document with no back-off; reported by the
+  ragflow_p1 session, observed live 2026-11-15/16; fork code; pre-existing, not caused by `c05eedf06`; not fixed):**
+  - Where: `rag/svr/task_executor_refactor/task_handler.py` `_run_artifact_enrichment`, plus the settle sweep that
+    re-queues documents without a completion stamp.
+  - Observed:
+    - `jina-hf-runtime` ran out of CUDA memory (RC-155), so each encode timed out:
+      `HTTPConnectionPool(host='jina-hf-runtime', port=8080): Read timed out. (read timeout=120)`.
+    - The task ended at -1, and the sweep re-created it within minutes. The new task started again from discovery.
+    - 4 TCM Test books ran 53-63 attempts each over about 11 h. All work was redone each time, the GPU stayed busy,
+      and nothing converged.
+  - Side effect seen from the lab (2026-11-15 20:30-21:00Z): the shared `jina-hf-runtime` serves one request at a
+    time. 14 encodes of about 2 minutes each, all from `ragflow_test`, held the queue, and the lab's TCM vision query
+    timed out at 120 s in 3 of 3 smoke runs (ledger, user-delete deploy).
+  - Fix direction (design needed, no numeric caps):
+    - classify a transient resource failure apart from a content failure;
+    - back off, or hold the re-queue while the resource is unhealthy;
+    - possibly resume the GROUP writing instead of restarting it.
+  - Lab: the enrichment retry path is not checked yet.
+  - Production steps: none needed now. It was resolved operationally by freeing VRAM, and the looping tasks were
+    cancelled in the RC-146/147 window.
+- **RC-155 (an idle task executor keeps about 6.5 GB of VRAM after parsing; reported by the ragflow_p1 session,
+  observed live 2026-11-15/16; fork code; pre-existing; not fixed):**
+  - Where: the common task executor in `ragflow_test` (pid 65, up 3 d 21 h). It held 6.57 GB with no parse running.
+    The most likely cause is docling/OCR CUDA models loaded by an earlier parse and never released (suspected, not
+    traced).
+  - Effect: with the vLLM reranker at 7.1 GB and `jina-hf-runtime` at 8.9 GB, the GPU had 0.9 GB free. jina needed
+    1.22 GB and ran out of memory, which triggered RC-154.
+  - The operator rule of 2026-10-29 (restart an executor that holds VRAM) is a workaround, not a fix.
+  - Fix direction: release the CUDA models after a parse finishes, or run GPU parsing in a short-lived subprocess.
+  - Lab: not checked.
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
