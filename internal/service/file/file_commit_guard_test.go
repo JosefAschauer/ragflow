@@ -669,16 +669,17 @@ func TestCommitAuthz_P18b_FinalNameDecides(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newCommitGuardFixture(t)
-			err := f.authorize(t, guardFO, tc.changes...)
 			if tc.want == nil {
-				if err != nil {
+				if err := f.authorize(t, guardFO, tc.changes...); err != nil {
 					t.Fatalf("guard refused %s: %v", tc.name, err)
 				}
 				return
 			}
-			if !errors.Is(err, tc.want) {
-				t.Fatalf("guard error = %v, want %v", err, tc.want)
-			}
+			// A refusal comes before the item insert, so it is pinned
+			// through CreateCommit with the full refusal facts.
+			before := f.snapshot(t)
+			_, err := f.commit(t, guardOwner, guardFO, tc.changes...)
+			f.assertRefused(t, before, err, tc.want)
 		})
 	}
 }
