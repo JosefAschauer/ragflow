@@ -9,7 +9,7 @@ printf 'Authorization: Bearer %s\n' "$(cat /home/jo/rf/config_go/secrets/identit
 . /home/jo/rf/ragflow_go/docs/develop/audits/vision_critical_path_20261018/p5_u2_admission_runs/scripts/lib.sh
 j() { python3 -I -c "import sys,json; d=json.load(sys.stdin); print(eval(sys.argv[1]))" "$1"; }
 call() { curl -s -m 120 -H @"$W/h" "$@"; }
-PDF=/home/jo/rf/ragflow_go/docs/develop/audits/vision_critical_path_20261018/artifact_enrichment/p4_a2/stux_p138-161.pdf
+PDF=${1:-/home/jo/rf/ragflow_go/docs/develop/audits/vision_critical_path_20261018/artifact_enrichment/p4_a2/stux_p138-161.pdf}
 D=$(call -H 'Content-Type: application/json' -d "{\"name\":\"u0a_live_$(date +%H%M%S)\",\"embedding_model\":\"jinaai/jina-embeddings-v4@default@HuggingFace\",\"parser_config\":{\"layout_recognize\":\"Docling\"}}" $API/datasets | j "d['data']['id']")
 DOC=$(call -F "file=@$PDF" $API/datasets/$D/documents | j "d['data'][0]['id']")
 echo "D=$D DOC=$DOC parser=$(SQL "select parser_id from document where id='$DOC'")"

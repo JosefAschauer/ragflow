@@ -40,6 +40,36 @@
 
   - Steady state stays under 16 GiB in both. The cell went 0.1 GiB over its prediction, under the 20 GiB limit, with
     0 OOM. All three large documents completed, so the queue is not re-armed (`verdicts.txt` note).
+- **U0a (colpali design §8 Track A): the lab runtime moved to transformers 5.23.0, 2026-11-16 ~21:55Z** (operator Q8
+  "All yes"). `.runtime/vision/site-packages` changed four packages:
+
+  | Package | From | To |
+  |---|---|---|
+  | transformers | 5.8.1 | 5.23.0 |
+  | huggingface_hub | 1.21.0 | 1.33.0 |
+  | tokenizers | 0.22.2 | 0.23.3 |
+  | hf_xet | 1.5.1 | 1.8.0 |
+
+  - The wheels were hash-checked against PyPI and installed by RECORD into a copy of site-packages. The previous
+    directory is kept as `site-packages-tf581-pre-u0a`. Before the swap, every installed package's bound allowed 5.23
+    on Linux.
+  - Checks on a candidate runtime (`.runtime/vision-tf5`) before the swap:
+    - 13 consumer test files: the same 207 pass and the same 18 fail as the old runtime. All 18 are pre-existing lab
+      gaps: a missing `scripts/vidore_ladder.py` and missing `torchvision.transforms.v2`.
+    - Imports work: `smart_resize` gives the same output as before; also SparseEncoder, the docling layout and
+      tableformer models, and DocumentConverter.
+    - Docling parse of 4 PDFs (Doc1-3, `stux_p138-161` with 6 tables): **byte-identical markdown**.
+  - Swap: preflight 0/0/0/0; recreated api/ingestor/admin (transformers 5.23.0 in each, 0 restarts).
+  - Live checks:
+    - Smoke: 4 datasets returned HTTP 200 with 30 chunks each. Log scan 0/0/0.
+    - Live parse (`audits/deprecated_colpali_20261116/u0a_live_parse.{sh,*.out}`, throwaway datasets): Doc2.pdf
+      parsed end to end (progress 1, 1 chunk).
+    - `stux_p138-161.pdf`: range 0-12 parsed and indexed (plan, canonical and index children all exit 0, 14 text
+      points). Range 12-24 was refused with `OCR_REVIEW_REQUIRED` (py3langid confidence 0.314 < 0.7), the fork's
+      content gate and not transformers.
+  - Finding (U0b implementer): hub 1.33's `snapshot_download(revision=<commit>)` ignores `HF_HUB_OFFLINE` on a
+    hub-0.x cache unless `local_files_only` is passed. No lab call reaches it: `vision_retrieval_model` passes no
+    revision and tries `local_files_only=True` first, and the deepdoc calls are fallbacks without a revision.
 - **RC-153 unit 3:** enumeration r2 `51f8faf87` (sol r1 `59fb4885e`). Register RC-164 (D1-D9), RC-165 and RC-166.
 
 ## 2026-11-14 — RC-146/147 linked files U0-U3 merged (`e32df0429`; not deployed); P5 U2 queue r1 GREEN, r2 RED (GPU)
