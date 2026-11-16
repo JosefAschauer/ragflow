@@ -16,3 +16,18 @@
 2026-11-14T18:01:49Z c804462f verdict: RED completed,ledger_rows_eq_ranges,steps_eq_2x_ranges,watchdog_not_fired nonreclaim 8.292 GiB (composite 8.515) tmp 220.7 MiB oom 0->0 status STOPPED ledger 61/ranges 1 steps 1 log 0/0
 2026-11-14T18:01:49Z QUEUE STOPPED: c804462f: RED completed,ledger_rows_eq_ranges,steps_eq_2x_ranges,watchdog_not_fired nonreclaim 8.292 GiB (composite 8.515) tmp 220.7 MiB oom 0->0 status STOPPED ledger 61/ranges 1 steps 1 log 0/0
 2026-11-14T18:35:52Z gpu gate start pid 2433276: wait for GPU <= 16500 MiB for 600 s (max 172800 s); then driver with only '2 3' attempt 2
+2026-11-16T12:37:21Z gpu gate open: GPU 9705 MiB, low for 601 s; starting driver
+2026-11-16T12:37:21Z driver start pid 2433276; only '2 3' attempt 2; queue: 99569ec47e0911f1acc2755379fdd7ca 415b04a62bad11f1b4cf95d41b044d0b | c804462fa9da19bbc863ab4f3c847288 415b04a62bad11f1b4cf95d41b044d0b | a6b6a296b2a511f181271de208d4ec14 119fa2d4b2a511f181271de208d4ec14 | 
+2026-11-16T12:37:21Z c804462f preflight clean: act=0 typed=0 children=0 abstain=0
+2026-11-16T12:37:21Z c804462f ingestor started 2026-11-15T20:27:08.151073134Z; memory.events low 0 high 0 max 0 oom 0 oom_kill 0 ; GPU 9705 MiB
+2026-11-16T12:37:22Z c804462f admission (run 1, delete true): {"code":0,"message":"success"}
+2026-11-16T12:37:52Z c804462f RUNNING (task a12ccd3a9d2f4a25bafa43dd991e2a2b)
+2026-11-16T12:37:52Z c804462f gate line: 2026-11-16 12:37:22.965+00:00	info	ingestor_server	fork profile: large source waits for the large-source gate	{"pid": 49, "doc_id": "c804462fa9da19bbc863ab4f3c847288", "size": 227171922, "gate": "fork_large_source"}
+2026-11-16T15:50:52Z c804462f parse terminal: COMPLETED (COMPLETED 1794832642838 1794844243156 )
+2026-11-16T16:05:53Z c804462f enrichment: terminal (55105727db6eee2ad39e2060eb1aaf83 -1 1794844243148 1794845105809 )
+2026-11-16T16:05:55Z c804462f verdict: GREEN - nonreclaim 15.274 GiB (composite 15.731) tmp 437.9 MiB oom 0->0 status COMPLETED ledger 61/ranges 61 steps 122 log 0/0
+2026-11-16T16:05:55Z a6b6a296 preflight clean: act=0 typed=0 children=0 abstain=0
+2026-11-16T16:05:55Z a6b6a296 ingestor started 2026-11-15T20:27:08.151073134Z; memory.events low 0 high 0 max 0 oom 0 oom_kill 0 ; GPU 9705 MiB
+2026-11-16T16:05:57Z a6b6a296 admission (run 1, delete true): {"code":0,"message":"success"}
+2026-11-16T16:06:27Z a6b6a296 RUNNING (task de8c4a7280174636a88dc7441c0311de)
+2026-11-16T16:06:27Z a6b6a296 gate line: 2026-11-16 16:05:57.197+00:00	info	ingestor_server	fork profile: large source waits for the large-source gate	{"pid": 49, "doc_id": "a6b6a296b2a511f181271de208d4ec14", "size": 289326861, "gate": "fork_large_source"}

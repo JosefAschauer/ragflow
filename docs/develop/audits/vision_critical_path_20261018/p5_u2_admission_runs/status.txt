@@ -1,9 +1,10 @@
-updated 2026-11-14T18:01:49Z
-driver_pid 3307566
-current c804462fa9da19bbc863ab4f3c847288
-outdir /home/jo/rf/ragflow_go/docs/develop/audits/vision_critical_path_20261018/p5_u2_admission_runs/r2_c804462f
-state STOPPED_RED
-detail c804462f: RED completed,ledger_rows_eq_ranges,steps_eq_2x_ranges,watchdog_not_fired nonreclaim 8.292 GiB (composite 8.515) tmp 220.7 MiB oom 0->0 status STOPPED ledger 61/ranges 1 steps 1 log 0/0
+updated 2026-11-16T16:06:57Z
+driver_pid 2433276
+current a6b6a296b2a511f181271de208d4ec14
+outdir /home/jo/rf/ragflow_go/docs/develop/audits/vision_critical_path_20261018/p5_u2_admission_runs/r3_a6b6a296_a2
+state PARSE
+detail a6b6a296 task RUNNING since 1 min; gate line 1; others active 0; watchdog 
 verdicts:
 r1 99569ec4 2026-11-14T17:57:39Z GREEN - nonreclaim 11.775 GiB (composite 12.224) tmp 384.2 MiB oom 0->0 status COMPLETED ledger 90/ranges 90 steps 180 log 0/0
 r2 c804462f 2026-11-14T18:01:49Z RED completed,ledger_rows_eq_ranges,steps_eq_2x_ranges,watchdog_not_fired nonreclaim 8.292 GiB (composite 8.515) tmp 220.7 MiB oom 0->0 status STOPPED ledger 61/ranges 1 steps 1 log 0/0
+r2a2 c804462f 2026-11-16T16:05:55Z GREEN - nonreclaim 15.274 GiB (composite 15.731) tmp 437.9 MiB oom 0->0 status COMPLETED ledger 61/ranges 61 steps 122 log 0/0

@@ -1,0 +1,88 @@
+{
+ "large": "c804462fa9da19bbc863ab4f3c847288",
+ "status": "COMPLETED",
+ "task_create_ms": 1794832642838,
+ "task_end_ms": 1794844243156,
+ "gate_line_ms": 1794832642965,
+ "task_wall_s": 11600.3,
+ "window": [
+  1794832642965,
+  1794844243156
+ ],
+ "window_s": 11600.2,
+ "large_canonical_steps": 61,
+ "large_index_steps": 61,
+ "child_kinds": {
+  "ordinary": {
+   "n": 61,
+   "hwm_max_mib": 6562.0,
+   "rss_max_mib": 6562.0,
+   "hwm_median_mib": 5882.8,
+   "hwm_max_pid": "3346497",
+   "hwm_max_step": null,
+   "life_max_s": 861.6
+  },
+  "canonical": {
+   "n": 2,
+   "hwm_max_mib": 5940.0,
+   "rss_max_mib": 5940.0,
+   "hwm_median_mib": 5940.0,
+   "hwm_max_pid": "1898273",
+   "hwm_max_step": "canonical 12-24",
+   "life_max_s": 71.1
+  },
+  "index": {
+   "n": 61,
+   "hwm_max_mib": 3315.5,
+   "rss_max_mib": 3307.6,
+   "hwm_median_mib": 3274.6,
+   "hwm_max_pid": "2234094",
+   "hwm_max_step": "index 168-180",
+   "life_max_s": 351.5
+  }
+ },
+ "window_peaks": {
+  "n": 57925,
+  "from_ms": 1794832642965,
+  "to_ms": 1794844243156,
+  "mem_cur_max_gib": 17.056,
+  "mem_cur_max_at": 1794832918414,
+  "nonreclaim_max_gib": 15.274,
+  "nonreclaim_max_at": 1794832918414,
+  "comp_max_gib": 15.731,
+  "comp_max_at": 1794832918414,
+  "as_max_gib": 15.685,
+  "as_max_at": 1794832918414,
+  "anon_max_gib": 15.168,
+  "anon_max_at": 1794832918414,
+  "shmem_max_gib": 0.517,
+  "shmem_max_at": 1794832915410,
+  "file_max_gib": 2.142,
+  "file_max_at": 1794834922043,
+  "n_child_max": 2,
+  "at_nonreclaim_peak": {
+   "mem_cur": 17.056,
+   "anon": 15.168,
+   "shmem": 0.517,
+   "file": 1.782,
+   "kernel_stack": 0.001,
+   "pagetables": 0.042,
+   "slab_unreclaimable": 0.003,
+   "sock": 0.0,
+   "children": "1898273:6028616:6082596,1898274:5930872:5930932"
+  }
+ },
+ "window_tmp": {
+  "n": 11572,
+  "tmp_max_mib": 437.9,
+  "at": 1794832916310,
+  "docling_entries_max": 2
+ },
+ "window_gpu": {
+  "n": 11572,
+  "gpu_used_max_mib": 13019,
+  "at": 1794832928338,
+  "children_max_1s": 2
+ },
+ "source_bytes": 227171922
+}

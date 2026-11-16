@@ -1,0 +1,181 @@
+{
+ "doc": "c804462fa9da19bbc863ab4f3c847288",
+ "dataset": "415b04a62bad11f1b4cf95d41b044d0b",
+ "source_bytes": 227171922,
+ "admit_ms": 1794832642647,
+ "terminal_ms": "1794844252046",
+ "enrich_end_ms": "1794845153265",
+ "verdict": "GREEN",
+ "failed": [],
+ "gates": {
+  "nonreclaim_peak_le_16gib": {
+   "verdict": "PASS",
+   "nonreclaim_max_gib": 15.274,
+   "composite_max_gib": 15.731,
+   "mem_cur_max_gib": 17.056,
+   "at_ms": 1794832918414,
+   "at_peak": {
+    "mem_cur": 17.056,
+    "anon": 15.168,
+    "shmem": 0.517,
+    "file": 1.782,
+    "kernel_stack": 0.001,
+    "pagetables": 0.042,
+    "slab_unreclaimable": 0.003,
+    "sock": 0.0,
+    "children": "1898273:6028616:6082596,1898274:5930872:5930932"
+   },
+   "window": [
+    1794832642965,
+    1794844243156
+   ]
+  },
+  "tmp_le_768mib": {
+   "verdict": "PASS",
+   "tmp_max_mib": 437.9,
+   "docling_entries_max": 2
+  },
+  "oom_kill_unchanged": {
+   "verdict": "PASS",
+   "oom_kill_before": "0",
+   "oom_kill_after": "0",
+   "same_container": true
+  },
+  "completed": {
+   "verdict": "PASS",
+   "status": "COMPLETED"
+  },
+  "ledger_rows_eq_ranges": {
+   "verdict": "PASS",
+   "ledger_rows": 61,
+   "ranges": 61,
+   "ledger_progress": {
+    "1": 61
+   }
+  },
+  "steps_eq_2x_ranges": {
+   "verdict": "PASS",
+   "canonical_steps": 61,
+   "index_steps": 61,
+   "same_ranges": true
+  },
+  "log_scan_clean": {
+   "verdict": "PASS",
+   "ingestor": "0",
+   "api": "0",
+   "pattern": "byte drift|traceback|panic"
+  },
+  "watchdog_not_fired": {
+   "verdict": "PASS",
+   "watchdog": "none"
+  },
+  "gate_line_logged": {
+   "verdict": "PASS",
+   "gate_line_ms": 1794832642965,
+   "seconds_after_admission": 0.3
+  },
+  "enrichment_terminal": {
+   "verdict": "PASS",
+   "enrichment": "terminal",
+   "rows": "55105727db6eee2ad39e2060eb1aaf83:-1 "
+  },
+  "enrichment_nonreclaim_le_16gib": {
+   "verdict": "PASS",
+   "nonreclaim_max_gib": 3.107,
+   "composite_max_gib": 3.049,
+   "window": [
+    1794844252046,
+    1794845153265
+   ]
+  }
+ },
+ "notes": {
+  "child_wait_lines": "0",
+  "drain_lines": "0",
+  "cuda_oom_lines": "0",
+  "other_active_tasks_max": "0",
+  "alone": true,
+  "chunk_num": 10690,
+  "token_num": 329983
+ },
+ "task_wall_s": 11600.3,
+ "child_kinds": {
+  "ordinary": {
+   "n": 61,
+   "hwm_max_mib": 6562.0,
+   "rss_max_mib": 6562.0,
+   "hwm_median_mib": 5882.8,
+   "hwm_max_pid": "3346497",
+   "hwm_max_step": null,
+   "life_max_s": 861.6
+  },
+  "canonical": {
+   "n": 2,
+   "hwm_max_mib": 5940.0,
+   "rss_max_mib": 5940.0,
+   "hwm_median_mib": 5940.0,
+   "hwm_max_pid": "1898273",
+   "hwm_max_step": "canonical 12-24",
+   "life_max_s": 71.1
+  },
+  "index": {
+   "n": 61,
+   "hwm_max_mib": 3315.5,
+   "rss_max_mib": 3307.6,
+   "hwm_median_mib": 3274.6,
+   "hwm_max_pid": "2234094",
+   "hwm_max_step": "index 168-180",
+   "life_max_s": 351.5
+  }
+ },
+ "window_gpu": {
+  "n": 11572,
+  "gpu_used_max_mib": 13019,
+  "at": 1794832928338,
+  "children_max_1s": 2
+ },
+ "enrichment_window": {
+  "window": [
+   1794844252046,
+   1794845153265
+  ],
+  "window_s": 901.2,
+  "n_200ms": 4500,
+  "mem_cur_max_gib": 4.937,
+  "mem_cur_max_at_ms": 1794844290708,
+  "nonreclaim_max_gib": 3.107,
+  "nonreclaim_max_at_ms": 1794844290708,
+  "comp_max_gib": 3.049,
+  "comp_max_at_ms": 1794844290708,
+  "as_max_gib": 3.027,
+  "as_max_at_ms": 1794844290708,
+  "anon_max_gib": 3.025,
+  "anon_max_at_ms": 1794844290708,
+  "shmem_max_gib": 0.002,
+  "shmem_max_at_ms": 1794844321949,
+  "at_nonreclaim_peak": {
+   "mem_cur": 4.937,
+   "anon": 3.025,
+   "shmem": 0.002,
+   "file": 1.83,
+   "kernel_stack": 0.0,
+   "pagetables": 0.019,
+   "slab_unreclaimable": 0.002,
+   "sock": 0.0,
+   "children": "3448129:2009524:2009536"
+  },
+  "seconds_nonreclaim_over_16gib": 0.0,
+  "n_child_max": 1,
+  "tmp_max_mib": 2.1,
+  "tmp_max_at_ms": 1794844252543,
+  "docling_entries_max": 0,
+  "gpu_used_max_mib": 11047,
+  "gpu_used_max_at": "2026-11-16T15:56:45Z",
+  "gpu_children_max_1s": 1,
+  "children": {
+   "n": 1,
+   "hwm_max_mib": 2155.8,
+   "hwm_median_mib": 2155.8
+  }
+ }
+}

@@ -1,0 +1,1 @@
+55105727db6eee2ad39e2060eb1aaf83	-1	1794844243148	1794845105809	0	lane: capped (calls 0, reused 0, errors 0, candidates 9, cap 0)	{"generation":"66713fe6b7ff48b49425f4f6f06a4362","settings_generation":4,"expected_version":"7.vlm1.f316c2c5b6","vlm_model":"2c389cc2a7a111f19b903bcfa63b3c9b","vision_for_doc":true,"published":true,"cause":"lane","lane":{"cause":"capped","cap_used":0}}
