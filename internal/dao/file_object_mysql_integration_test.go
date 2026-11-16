@@ -1,0 +1,237 @@
+//go:build integration
+
+//
+//  Copyright 2026 The InfiniFlow Authors. All Rights Reserved.
+//
+//  Licensed under the Apache License, Version 2.0 (the "License");
+//  you may not use this file except in compliance with the License.
+//  You may obtain a copy of the License at
+//
+//      http://www.apache.org/licenses/LICENSE-2.0
+//
+//  Unless required by applicable law or agreed to in writing, software
+//  distributed under the License is distributed on an "AS IS" BASIS,
+//  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+//  See the License for the specific language governing permissions and
+//  limitations under the License.
+//
+
+package dao
+
+import (
+	"context"
+	"os"
+	"testing"
+	"time"
+
+	"ragflow/internal/entity"
+
+	"gorm.io/driver/mysql"
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+	"gorm.io/gorm/logger"
+)
+
+// The lock pins of the object-lifetime rule, RC-153 unit 3 U1 (design §7
+// L5, L6, L6b, L7). They run on the MySQL server of FORKQUERY_TEST_MYSQL_DSN
+// (a server DSN ending in "/", never the lab's database) in their own
+// database. Each interleaving is driven by explicit steps: a waiter is shown
+// to wait by an InnoDB lock wait, not by a sleep.
+
+func fileObjectMySQL(t *testing.T, database string) *gorm.DB {
+	t.Helper()
+	dsn := os.Getenv("FORKQUERY_TEST_MYSQL_DSN")
+	if dsn == "" {
+		t.Skip("FORKQUERY_TEST_MYSQL_DSN is not set")
+	}
+	config := &gorm.Config{TranslateError: true, Logger: logger.Default.LogMode(logger.Silent)}
+	server, err := gorm.Open(mysql.Open(dsn), config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := server.Exec("DROP DATABASE IF EXISTS " + database).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := server.Exec("CREATE DATABASE " + database).Error; err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { server.Exec("DROP DATABASE IF EXISTS " + database) })
+	db, err := gorm.Open(mysql.Open(dsn+database+"?charset=utf8mb4&parseTime=True"), config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.AutoMigrate(&entity.File{}, &entity.FileCommitItem{}); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{objF, objG} {
+		if err := db.Create(&entity.File{ID: id, ParentID: "root", TenantID: "t", CreatedBy: "u", Name: id, Type: "folder"}).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	return db
+}
+
+// awaitLockWait reports whether some transaction waits for a row lock before
+// done closes or the deadline passes.
+func awaitLockWait(t *testing.T, db *gorm.DB, done <-chan struct{}) bool {
+	t.Helper()
+	deadline := time.After(20 * time.Second)
+	for {
+		var waiting int64
+		if err := db.Raw("SELECT COUNT(*) FROM information_schema.innodb_trx WHERE trx_state = 'LOCK WAIT'").Scan(&waiting).Error; err != nil {
+			t.Fatal(err)
+		}
+		if waiting > 0 {
+			return true
+		}
+		select {
+		case <-done:
+			return false
+		case <-deadline:
+			return false
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+}
+
+// TestReleaseWaitsForACommitHoldingTheBucketOnMySQL pins L5: a commit holds
+// the bucket's folder row with its item not yet committed; a release of the
+// same key waits for it and then keeps the object.
+func TestReleaseWaitsForACommitHoldingTheBucketOnMySQL(t *testing.T) {
+	db := fileObjectMySQL(t, "rc153u3_release_lock_it")
+	store := newObjectStoreFake()
+	store.put(objF, objKey, "bytes")
+
+	commit := db.Begin()
+	var folders []entity.File
+	if err := commit.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ?", objF).Find(&folders).Error; err != nil {
+		t.Fatal(err)
+	}
+	objectItem(t, commit, "i1", strp(objF), strp(objHash), nil, nil)
+
+	done := make(chan struct{})
+	var outcome FileObjectRelease
+	var releaseErr error
+	go func() {
+		defer close(done)
+		outcome, _, releaseErr = ReleaseFileObject(context.Background(), db, store, objF, objKey)
+	}()
+	waited := awaitLockWait(t, db, done)
+	if err := commit.Commit().Error; err != nil {
+		t.Fatal(err)
+	}
+	<-done
+	if releaseErr != nil || outcome != FileObjectKept || !store.has(objF, objKey) {
+		t.Fatalf("waited %v, outcome %q, err %v, present %v; want release to wait and keep the object", waited, outcome, releaseErr, store.has(objF, objKey))
+	}
+}
+
+// TestAdmissionAfterTheDeleteDropsTheOldSideOnMySQL pins L6: T fixes its
+// snapshot first, the deleter then commits the delete of the only namer, and
+// T's admission must not find it (a plain read would, from the snapshot).
+// The deleter's release then removes the object, and no row names it.
+func TestAdmissionAfterTheDeleteDropsTheOldSideOnMySQL(t *testing.T) {
+	db := fileObjectMySQL(t, "rc153u3_admission_after_it")
+	testAdmissionAfterTheDelete(t, db, false)
+}
+
+// TestAdmissionBeforeTheDeleteKeepsTheObjectOnMySQL pins L6b: T's admission
+// first; the deleter's row delete waits for T, and its release after T's
+// commit keeps the object that T's new item names.
+func TestAdmissionBeforeTheDeleteKeepsTheObjectOnMySQL(t *testing.T) {
+	db := fileObjectMySQL(t, "rc153u3_admission_before_it")
+	testAdmissionBeforeTheDelete(t, db, false)
+}
+
+// TestAdmissionWithTheBucketRowGoneOnMySQL pins L7: L6 and L6b with the old
+// bucket's folder row already deleted. Neither the admission nor release may
+// need it.
+func TestAdmissionWithTheBucketRowGoneOnMySQL(t *testing.T) {
+	db := fileObjectMySQL(t, "rc153u3_admission_gone_it")
+	testAdmissionAfterTheDelete(t, db, true)
+	db = fileObjectMySQL(t, "rc153u3_admission_gone_it")
+	testAdmissionBeforeTheDelete(t, db, true)
+}
+
+func testAdmissionAfterTheDelete(t *testing.T, db *gorm.DB, bucketGone bool) {
+	ctx := context.Background()
+	store := newObjectStoreFake()
+	store.put(objF, objKey, "bytes")
+	objectItem(t, db, "i1", strp(objF), strp(objHash), nil, nil)
+	if bucketGone {
+		if err := db.Where("id = ?", objF).Delete(&entity.File{}).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	tx := db.Begin()
+	defer tx.Rollback()
+	var snapshot int64
+	if err := tx.Model(&entity.FileCommitItem{}).Count(&snapshot).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Where("id = ?", "i1").Delete(&entity.FileCommitItem{}).Error; err != nil {
+		t.Fatal(err)
+	}
+	namer, err := LockFileObjectNamer(ctx, tx, objF, objHash)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if namer != nil {
+		t.Fatalf("admission found %v after its delete committed; want no namer", namer)
+	}
+	if err := tx.Commit().Error; err != nil {
+		t.Fatal(err)
+	}
+	outcome, _, err := ReleaseFileObject(ctx, db, store, objF, objKey)
+	if err != nil || outcome != FileObjectRemoved {
+		t.Fatalf("release %q, %v; want removed", outcome, err)
+	}
+}
+
+func testAdmissionBeforeTheDelete(t *testing.T, db *gorm.DB, bucketGone bool) {
+	ctx := context.Background()
+	store := newObjectStoreFake()
+	store.put(objF, objKey, "bytes")
+	objectItem(t, db, "i1", strp(objF), strp(objHash), nil, nil)
+	if bucketGone {
+		if err := db.Where("id = ?", objF).Delete(&entity.File{}).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	tx := db.Begin()
+	defer tx.Rollback()
+	var snapshot int64
+	if err := tx.Model(&entity.FileCommitItem{}).Count(&snapshot).Error; err != nil {
+		t.Fatal(err)
+	}
+	namer, err := LockFileObjectNamer(ctx, tx, objF, objHash)
+	if err != nil || namer == nil {
+		t.Fatalf("admission %v, %v; want item i1", namer, err)
+	}
+
+	// The deleter: rows first, then release.
+	done := make(chan struct{})
+	var deleteErr error
+	go func() {
+		defer close(done)
+		if deleteErr = db.Where("id = ?", "i1").Delete(&entity.FileCommitItem{}).Error; deleteErr != nil {
+			return
+		}
+		_, _, deleteErr = ReleaseFileObject(ctx, db, store, objF, objKey)
+	}()
+	waited := awaitLockWait(t, db, done)
+	objectItem(t, tx, "i2", strp(objG), strp("other"), strp(objF), strp(objHash))
+	if err := tx.Commit().Error; err != nil {
+		t.Fatal(err)
+	}
+	<-done
+	if deleteErr != nil || !waited || !store.has(objF, objKey) {
+		t.Fatalf("deleter waited %v, err %v, object present %v; want the delete to wait and the object kept for i2", waited, deleteErr, store.has(objF, objKey))
+	}
+	var item entity.FileCommitItem
+	if err := db.Where("id = ?", "i2").Take(&item).Error; err != nil || item.OldBucket == nil || *item.OldBucket != objF {
+		t.Fatalf("item i2 %+v, %v; want its old side (F, S)", item, err)
+	}
+}

@@ -54,6 +54,12 @@ type FileCommitItem struct {
 	NewHash              *string `gorm:"column:new_hash;size:64;index" json:"new_hash,omitempty"`
 	OldLocation          *string `gorm:"column:old_location;size:255" json:"old_location,omitempty"`
 	NewLocation          *string `gorm:"column:new_location;size:255" json:"new_location,omitempty"`
+	// OldBucket and NewBucket are the storage buckets (folder ids) of OldHash
+	// and NewHash: the object of a hash is (bucket, ".objects/"+hash). An item
+	// that names a hash without its bucket has no readable content. Go-only
+	// columns: the vendored Peewee model does not declare them.
+	OldBucket            *string `gorm:"column:old_bucket;size:32" json:"-"`
+	NewBucket            *string `gorm:"column:new_bucket;size:32" json:"-"`
 	OldName              *string `gorm:"column:old_name;size:255" json:"old_name,omitempty"`
 	NewName              *string `gorm:"column:new_name;size:255" json:"new_name,omitempty"`
 	Diff                 *string `gorm:"column:diff;type:longtext" json:"diff,omitempty"`

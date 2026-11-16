@@ -1,0 +1,146 @@
+[
+ {
+  "id": "U1-N1-file-clause-dropped",
+  "file": "internal/dao/file_object.go",
+  "old": "\tif len(ids) > 0 {\n\t\treturn &FileObjectNamer{Table: \"file\", ID: ids[0]}, nil\n\t}\n\thash := fileObjectHash(key)",
+  "new": "\tids = nil\n\thash := fileObjectHash(key)",
+  "run": "TestFileObjectNamedCells|TestReleaseFileObjectCells",
+  "pkg": "./internal/dao/"
+ },
+ {
+  "id": "U1-N2-new-side-dropped",
+  "file": "internal/dao/file_object.go",
+  "old": "for _, side := range []string{\"new\", \"old\"} {",
+  "new": "for _, side := range []string{\"old\"} {",
+  "run": "TestFileObjectNamedCells|TestReleaseFileObjectCells",
+  "pkg": "./internal/dao/"
+ },
+ {
+  "id": "U1-N3-old-side-dropped",
+  "file": "internal/dao/file_object.go",
+  "old": "for _, side := range []string{\"new\", \"old\"} {",
+  "new": "for _, side := range []string{\"new\"} {",
+  "run": "TestFileObjectNamedCells",
+  "pkg": "./internal/dao/"
+ },
+ {
+  "id": "U1-N5-bucket-dropped",
+  "file": "internal/dao/file_object.go",
+  "old": "Where(side+\"_hash = ? AND \"+side+\"_bucket = ?\", hash, bucket).",
+  "new": "Where(side+\"_hash = ? AND ? <> ''\", hash, bucket).",
+  "run": "TestFileObjectNamedCells",
+  "pkg": "./internal/dao/"
+ },
+ {
+  "id": "U1-N6-parent-dropped",
+  "file": "internal/dao/file_object.go",
+  "old": "\tif err := db.WithContext(ctx).Model(&entity.File{}).Where(\"parent_id = ? AND location = ?\", bucket, key).\n\t\tOrder(\"id\").Limit(1)",
+  "new": "\tif err := db.WithContext(ctx).Model(&entity.File{}).Where(\"? <> '' AND location = ?\", bucket, key).\n\t\tOrder(\"id\").Limit(1)",
+  "run": "TestFileObjectNamedCells",
+  "pkg": "./internal/dao/"
+ },
+ {
+  "id": "U1-N7-prefix-ignored",
+  "file": "internal/dao/file_object.go",
+  "old": "\tif !strings.HasPrefix(key, FileObjectKeyPrefix) {\n\t\treturn \"\"\n\t}",
+  "new": "\tif !strings.HasPrefix(key, FileObjectKeyPrefix) {\n\t\treturn key\n\t}",
+  "run": "TestFileObjectNamedCells",
+  "pkg": "./internal/dao/"
+ },
+ {
+  "id": "U1-L1-predicate-skipped",
+  "file": "internal/dao/file_object.go",
+  "old": "\tif namer != nil {\n\t\treturn FileObjectKept, namer, nil\n\t}",
+  "new": "\tif namer != nil && len(key) < 0 {\n\t\treturn FileObjectKept, namer, nil\n\t}",
+  "run": "TestReleaseFileObjectCells",
+  "pkg": "./internal/dao/"
+ },
+ {
+  "id": "U1-L2-never-removes",
+  "file": "internal/dao/file_object.go",
+  "old": "\tif err := store.Remove(ctx, bucket, key); err != nil {\n\t\treturn \"\", nil, fmt.Errorf(\"remove object %s/%s: %w\", bucket, key, err)\n\t}",
+  "new": "",
+  "run": "TestReleaseFileObjectCells",
+  "pkg": "./internal/dao/"
+ },
+ {
+  "id": "U1-L3-missing-is-error",
+  "file": "internal/dao/file_object.go",
+  "old": "\tif !exists {\n\t\treturn FileObjectMissing, nil, nil\n\t}",
+  "new": "\tif !exists {\n\t\treturn \"\", nil, fmt.Errorf(\"object %s/%s missing\", bucket, key)\n\t}",
+  "run": "TestReleaseFileObjectCells",
+  "pkg": "./internal/dao/"
+ },
+ {
+  "id": "U1-L4-remove-error-swallowed",
+  "file": "internal/dao/file_object.go",
+  "old": "\t\treturn \"\", nil, fmt.Errorf(\"remove object %s/%s: %w\", bucket, key, err)",
+  "new": "\t\treturn FileObjectRemoved, nil, nil",
+  "run": "TestReleaseFileObjectCells",
+  "pkg": "./internal/dao/"
+ },
+ {
+  "id": "U1-L8-bucket-row-required",
+  "file": "internal/dao/file_object.go",
+  "old": "Select(\"id\").Where(\"id = ?\", bucket).Find(&folders).Error; err != nil {",
+  "new": "Select(\"id\").Where(\"id = ?\", bucket).First(&folders).Error; err != nil {",
+  "run": "TestReleaseFileObjectCells",
+  "pkg": "./internal/dao/"
+ },
+ {
+  "id": "U1-A1-trusts-candidates",
+  "file": "internal/dao/file_object.go",
+  "old": "\t\t\tif file.ParentID == bucket && file.Location != nil && *file.Location == key {",
+  "new": "\t\t\tif len(fileIDs) > 0 {",
+  "run": "TestLockFileObjectNamerCells",
+  "pkg": "./internal/dao/"
+ },
+ {
+  "id": "U1-A1b-trusts-item-candidates",
+  "file": "internal/dao/file_object.go",
+  "old": "\t\t\tif namesHash(item.NewHash, item.NewBucket, hash, bucket) || namesHash(item.OldHash, item.OldBucket, hash, bucket) {",
+  "new": "\t\t\tif len(itemIDs) > 0 {",
+  "run": "TestLockFileObjectNamerCells",
+  "pkg": "./internal/dao/"
+ },
+ {
+  "id": "U1-A1c-candidates-only",
+  "file": "internal/dao/file_object.go",
+  "old": "\tif len(fileIDs) > 0 {\n\t\tvar files []entity.File",
+  "new": "\tif len(fileIDs) > 0 {\n\t\treturn &FileObjectNamer{Table: \"file\", ID: fileIDs[0]}, nil\n\t}\n\tif false {\n\t\tvar files []entity.File",
+  "run": "TestLockFileObjectNamerCells",
+  "pkg": "./internal/dao/"
+ },
+ {
+  "id": "U1-A2-range-share-lock",
+  "file": "internal/dao/file_object.go",
+  "old": "\tif err := db.Model(&entity.FileCommitItem{}).Where(\"new_hash = ? AND new_bucket = ?\", hash, bucket).Pluck(\"id\", &newIDs).Error; err != nil {",
+  "new": "\tif err := db.Clauses(clause.Locking{Strength: \"SHARE\"}).Model(&entity.FileCommitItem{}).Where(\"new_hash = ? AND new_bucket = ?\", hash, bucket).Pluck(\"id\", &newIDs).Error; err != nil {",
+  "run": "TestLockFileObjectNamerSQLOnMySQL",
+  "pkg": "./internal/dao/"
+ },
+ {
+  "id": "U1-A2b-lock-by-columns",
+  "file": "internal/dao/file_object.go",
+  "old": "\t\t\tWhere(\"id IN ?\", fileIDs).Order(\"id\").Find(&files).Error; err != nil {",
+  "new": "\t\t\tWhere(\"parent_id = ? AND location = ?\", bucket, key).Order(\"id\").Find(&files).Error; err != nil {",
+  "run": "TestLockFileObjectNamerSQLOnMySQL",
+  "pkg": "./internal/dao/"
+ },
+ {
+  "id": "U1-A2c-no-share-lock",
+  "file": "internal/dao/file_object.go",
+  "old": "\t\tif err := db.Clauses(clause.Locking{Strength: \"SHARE\"}).Select(\"id\", \"new_hash\"",
+  "new": "\t\tif err := db.Select(\"id\", \"new_hash\"",
+  "run": "TestLockFileObjectNamerSQLOnMySQL",
+  "pkg": "./internal/dao/"
+ },
+ {
+  "id": "U1-L5-no-bucket-lock",
+  "file": "internal/dao/file_object.go",
+  "old": "\tif err := tx.Clauses(clause.Locking{Strength: \"UPDATE\"}).Select(\"id\").Where(\"id = ?\", bucket).Find(&folders).Error; err != nil {",
+  "new": "\tif err := tx.Select(\"id\").Where(\"id = ?\", bucket).Find(&folders).Error; err != nil {",
+  "run": "TestReleaseFileObjectLocksTheBucketRowOnMySQL",
+  "pkg": "./internal/dao/"
+ }
+]

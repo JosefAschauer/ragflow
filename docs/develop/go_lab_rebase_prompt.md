@@ -3137,3 +3137,29 @@ Design `audits/readiness_20261107/wp9_design.md` v2.1 (enumeration `wp9_enumerat
   (`TestParseArgsForkAbstain`, `TestReportArgsError`); sidecar `test_canonical_probe`, `test_canonical_abstain`,
   `test_wp9_abstain_goldens`, `test_wp9_store_goldens`.
 - Gaps binding on the next step: design §9 G1-G9, abstain design §7 G-a..G-h; U13 acceptance is pending.
+
+## L44 — Objects of a folder bucket are removed only by `dao.ReleaseFileObject`, when no row names them (RC-153 unit 3 U1, 2026-11-16)
+
+Design `audits/rc153_items13_20261116/design.md` v2 §3.2 (O1-O6), reviews `design_review_r1_astra.md`,
+`design_review_r2_astra.md` (R2-2 folded in: the admission locks by primary key).
+
+- A folder bucket is the id of a File's parent folder. The rows that name `(bucket, key)` are a File with
+  `parent_id = bucket AND location = key`, and, for `key = ".objects/<h>"`, a `file_commit_item` with
+  `new_bucket = bucket AND new_hash = h` or `old_bucket = bucket AND old_hash = h` (`dao.FileObjectNamed`, no exclusion
+  argument). `file_commit_item` gains the Go-only nullable columns `new_bucket`, `old_bucket` (`json:"-"`); the
+  vendored Peewee model does not declare them (precedent `pipeline_operation_log.run_count`).
+- `dao.ReleaseFileObject(ctx, dao.DB, store, bucket, key)` runs in its own transaction: the bucket's folder row
+  `FOR UPDATE` (a missing row is no error), the predicate as the first plain read after it, then `ObjectExists` and
+  `Remove` only when nothing names the object. Any database or storage error keeps the object and is returned. Never
+  call it inside another transaction. Every remover deletes or re-points its naming rows in a committed transaction
+  first and releases the pairs those rows named afterwards (units U2-U6, U8).
+- `dao.LockFileObjectNamer(ctx, tx, bucket, hash)` is the only way to name an object a transaction did not put: plain
+  candidate reads, then `SELECT … WHERE id IN (…) FOR SHARE` by primary key and a re-check of the clause columns on
+  the locked rows. No range `FOR SHARE` on the hash, `parent_id` or `location` indexes.
+- Rule for upstream changes: an upstream path that removes an object of a folder bucket (`Storage.Remove`,
+  `RemoveBucket` on a folder id) or names an existing object goes through these two functions, or the merge is held.
+- Pins: `internal/dao` `TestFileObjectNamedCells` (N1-N7), `TestReleaseFileObjectCells` (L1-L4, L8),
+  `TestLockFileObjectNamerCells`, `TestLockFileObjectNamerSQLOnMySQL`, `TestReleaseFileObjectLocksTheBucketRowOnMySQL`;
+  integration (lab MySQL, U7) `TestReleaseWaitsForACommitHoldingTheBucketOnMySQL` (L5),
+  `TestAdmissionAfterTheDeleteDropsTheOldSideOnMySQL` (L6), `TestAdmissionBeforeTheDeleteKeepsTheObjectOnMySQL`
+  (L6b), `TestAdmissionWithTheBucketRowGoneOnMySQL` (L7).
