@@ -1,5 +1,36 @@
 # Go Qdrant migration execution ledger
 
+## 2026-11-16: RC-153 unit 1 (commit guard) merged `ed8fcf9e9` and deployed 21:12Z; P5 U2 queue stopped RED
+
+- **RC-153 unit 1** fixes RC-153 item 2 and the RC-149 residual. The commit guard runs G0 identity, then G1 Update
+  on the folder, then per target G2 tenant, G3 Update, G4 not a folder and G5 LOCAL source, then G6 rename collision.
+  - Pin and review evidence (all in `audits/rc153_commit_authz_20261116/`):
+    - sol code review r1 accepted with fixes, folded;
+    - 45 of 45 mutants killed (`mutation_results.md`);
+    - unit tests green for `service/file`, `handler` and `entity`.
+  - Deploy 21:12Z (operator: "All yes").
+    - Build: binary `c6add195dc69006a`, offline `build.sh --go` from `f3df3a316`, root `build-budget`, lld. Every mode's
+      `--help`, run inside `ragflow-go-lab-app:local`, exits 1 with usage. The host has no GLIBC 2.38, so help must run
+      in the image.
+    - Install: the old `7d404394` is backed up as `backups/ragflow_server.pre-rc153u1-20261116T211240`. No schema
+      change, no migrate. Preflight act=0 typed=0 children=0 abstain=0. Recreated api/ingestor/admin: the sha inside
+      each matches, 0 restarts.
+    - Smoke: ready 5; TCM, Psychology, music and TCM-rerank each returned HTTP 200 with 30 chunks. Log scan 0/0/0.
+    - Live check (`rc153u1_live_e2e.{sh,out}`, throwaway rows): 12/12 PASS.
+      - The owner's modify is accepted, and the live read returns the committed bytes.
+      - Refused with 400 and the expected message: a folder target, a knowledgebase File, a rename collision.
+      - A File outside the tree is refused with 404, and its location is unchanged.
+      - No File or document rows are left.
+      - Run 1 had 2 FAILs from the script's own expectation (the message ends in `: <id>`). Fixed and re-run
+        (`rc153u1_live_e2e.run1.out`).
+      - The throwaway folders' commit rows and objects stay behind. That is history, kept by design (RC-164 D7c).
+- **P5 U2:**
+  - c804462f GREEN (`12bce26a0`).
+  - a6b6a296 RED (`18ddab02a`): non-reclaimable peak 16.606 GiB against a 16 GiB gate, with two parse children of about
+    5.6 GiB each running concurrently. It completed 18 of 18 ranges with 0 OOM.
+  - Queue stopped.
+- **RC-153 unit 3:** enumeration r2 `51f8faf87` (sol r1 `59fb4885e`). Register RC-164 (D1-D9), RC-165 and RC-166.
+
 ## 2026-11-14 — RC-146/147 linked files U0-U3 merged (`e32df0429`; not deployed); P5 U2 queue r1 GREEN, r2 RED (GPU)
 
 - RC-146/147 (register): audit → review → design → review → implement in

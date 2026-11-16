@@ -3096,7 +3096,7 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Fix direction (not designed): port upstream Go's ancestry check to the fork, and refuse `knowledgebase`-source
     Files in both trees.
   - Fork plan (ragflow_p1 session, 2026-11-15): its own unit after the RC-146/147 port, designed on `33806977d`.
-  - Lab residual fixed 2026-11-16, merged in `ed8fcf9e9` (RC-153 unit 1), not deployed. G5 refuses a commit target
+  - Lab residual fixed 2026-11-16, merged in `ed8fcf9e9` (RC-153 unit 1), deployed 21:12Z. G5 refuses a commit target
     whose source type is not LOCAL (`ErrCommitTargetNotLocal`, HTTP 200 with app code BadRequest). Pins: P6-P8, P15,
     P22. Mutation results: `audits/rc153_commit_authz_20261116/mutation_results.md`. Production: the fork unit is
     still open.
@@ -3192,14 +3192,15 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
      - `authorizeCommitFiles` (`file_commit.go:351-406`) checks only that each File is in the folder's tree.
      - So a member with Read can rewrite the `location` and `size` of any File in the tree, with no per-File Update
        check. The defect is confirmed in the code; its severity is suspected.
-     - **Lab fixed 2026-11-16, merged in `ed8fcf9e9` (unit 1, branch `lab/rc153-commit-authz`), not deployed.**
+     - **Lab fixed 2026-11-16, merged in `ed8fcf9e9` (unit 1, branch `lab/rc153-commit-authz`), deployed 21:12Z.**
        - Order: the service runs G0 identity, then G1 Update on the commit folder, then per target G2 tenant, G3
          Update (every batch), G4 not a folder, G5 LOCAL source, then G6 rename collision.
        - Responses: a denial looks like NotFound; a kind refusal is BadRequest.
        - Checks: sol code review r1 accepted with fixes (F1-F4 done). 45 of 45 mutants killed
          (`audits/rc153_commit_authz_20261116/mutation_results.md`). Unit tests pass for `service/file`, `handler` and
          `entity`.
-       - Deploy waits for the operator's OK.
+       - Deployed 2026-11-16 21:12Z, binary `c6add195`. Live check 12/12 PASS
+         (`audits/rc153_commit_authz_20261116/rc153u1_live_e2e.out`).
        - Items 1 and 3 remain open.
   3. **Moving a File can delete an object other Files still use.**
      - Commit content is content-addressed, so several Files of one folder can name one object.
@@ -3462,7 +3463,12 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Reading: a test (artifact-compilation path) wrote to the production DB, with storage stubbed or failing. That is a
     test-isolation leak.
   - Fix direction: trace which test or run wrote the rows on 2026-10-24, and close the leak.
-  - Production steps: deleting the 4 rows needs the operator's OK. Nothing has been changed.
+  - Production: the rows were deleted 2026-11-16 with the operator's "Proceed" (ragflow_p1 session, fork commit
+    `f49881567`). All 8 rows were backed up first (`prodbug_round4_20261025/rc166_backup_20261116.json`). One
+    transaction with count assertions: before (4, 4), after (0, 0).
+  - Probable origin, by fixture match only: `kb1` and the same slugs appear in
+    `test/unit_test/rag/advanced_rag/knowlege_compile/test_wiki_incremental.py`.
+  - The test-isolation leak is still open.
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
