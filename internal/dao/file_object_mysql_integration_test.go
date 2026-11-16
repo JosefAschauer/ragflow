@@ -235,3 +235,65 @@ func testAdmissionBeforeTheDelete(t *testing.T, db *gorm.DB, bucketGone bool) {
 		t.Fatalf("item i2 %+v, %v; want its old side (F, S)", item, err)
 	}
 }
+
+// TestDedupAgainstACommitLockOrderOnMySQL pins the X1 cell "commit against
+// dedup" (review r2 R2-1): a commit through a non-root folder P holds P and a
+// target X under the duplicate D, then wants D; the merge holds the root, K
+// and D and its re-parent needs X. InnoDB aborts one of them. Here the commit
+// is a raw transaction in the commit's lock order. Either the merge answers a
+// lock conflict with nothing changed (dedup-skipped on conflict, logged), or
+// the commit side is the victim and the merge completes.
+func TestDedupAgainstACommitLockOrderOnMySQL(t *testing.T) {
+	db := fileObjectMySQL(t, "rc153u3_x1_dedup_it")
+	for _, row := range []entity.File{
+		{ID: "R", ParentID: "R", TenantID: "t", CreatedBy: "u", Name: "/", Type: "folder"},
+		{ID: "P", ParentID: "R", TenantID: "t", CreatedBy: "u", Name: ".knowledgebase", Type: "folder"},
+		{ID: "K", ParentID: "P", TenantID: "t", CreatedBy: "u", Name: "ds", Type: "folder"},
+		{ID: "D", ParentID: "P", TenantID: "t", CreatedBy: "u", Name: "ds", Type: "folder"},
+	} {
+		if err := db.Create(&row).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	objectFile(t, db, "X", "D", "k")
+
+	commit := db.Begin()
+	defer commit.Rollback()
+	var held []entity.File
+	for _, id := range []string{"P", "X"} {
+		if err := commit.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ?", id).Find(&held).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	done := make(chan struct{})
+	var mergeErr error
+	go func() {
+		defer close(done)
+		mergeErr = MergeDuplicateFolders(context.Background(), db, "t", "P", "K", []string{"D"})
+	}()
+	if !awaitLockWait(t, db, done) {
+		t.Fatalf("the merge did not wait for X: %v", mergeErr)
+	}
+	commitErr := commit.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ?", "D").Find(&held).Error
+	if commitErr == nil {
+		commitErr = commit.Commit().Error
+	} else {
+		commit.Rollback()
+	}
+	<-done
+	switch {
+	case IsLockConflict(mergeErr) && commitErr == nil:
+		if parent, ok := parentOf(t, db, "X"); !ok || parent != "D" {
+			t.Fatalf("the aborted merge changed X: parent %s, %v", parent, ok)
+		}
+		if _, ok := parentOf(t, db, "D"); !ok {
+			t.Fatal("the aborted merge deleted D")
+		}
+	case IsLockConflict(commitErr) && mergeErr == nil:
+		if parent, _ := parentOf(t, db, "X"); parent != "K" {
+			t.Fatalf("X parent %s after the merge, want K", parent)
+		}
+	default:
+		t.Fatalf("merge %v, commit %v; want exactly one lock-conflict victim", mergeErr, commitErr)
+	}
+}

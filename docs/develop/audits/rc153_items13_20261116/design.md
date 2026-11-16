@@ -450,9 +450,9 @@ Consequences:
 |---|---|---|
 | Commit (unit 1, unchanged) | commit folder; target rows (one statement); ancestors, one statement per level up to the commit folder | the Puts and all row writes |
 | Commit, old-side admission (U2) | after all of the above: `FOR SHARE` on one namer row (File or item) per old side | until the commit ends |
-| Move (U4) | sources, their parents and the destination, plus the tenant root row(s) when a source is a folder: one statement ordered by id | the Copies and all row writes |
+| Move (U4) | with a folder source: the tenant root row(s) first, in their own statement, by primary key (root ids read before the transaction; roots never move). Then sources, their parents and the destination: one statement ordered by id (implementation fold-in 1, review r2 R2-1) | the Copies and all row writes |
 | Upload, folder create (U8) | the parent folder row | key choice, Put and the row insert (upload); the row insert (folder create) |
-| Dedup writers (U9) | the tenant root row, then the kept and duplicate rows | the re-read and the re-parent |
+| Dedup writers (U9) | the tenant root row first, in its own statement; then the kept and duplicate rows by primary key in one statement ordered by id, re-read on the locked rows (a locking read) | the re-read and the re-parent |
 | `release` (U1) | the bucket's folder row, alone | the predicate and one `Remove` |
 | File delete (U5) | the File row, in the transaction that deletes it; then `release` | the row delete |
 | Folder delete (U5) | the folder row; then the items and commits of that folder as it deletes them; then `release` per pair | the child re-check and the row deletes |
@@ -481,7 +481,19 @@ Consequences:
     and can hold an item the commit wants to share-lock while waiting for a File row the commit holds. A cycle is
     possible. User delete already retries its row transaction on a lock conflict (`user_delete.go:155-167,
     :199-218`); the commit gets the conflict below.
-  - Dedup against folder move: both take the tenant root row first. No cycle between these two.
+  - Dedup against folder move: both take the tenant root row first, alone, in their own first statement (fold-in 1;
+    v2 put the root into the mover's id-ordered statement, where a source or parent sorting before the root closed a
+    cycle with the dedup). No cycle between these two; the second waits. Pins DD3 and
+    `TestLockMoveRowsTakesTheRootFirstOnMySQL`, `TestMergeDuplicateFoldersLocksTheRootFirstOnMySQL`.
+  - **Commit against folder-history delete (accepted cycle, review r2 R2-1).** The commit share-locks old-side namers
+    (O6) one per old side inside its loop; a folder delete of another folder G deletes G's items. The commit can hold
+    item I of G's history and want J while the delete holds J and wants I. InnoDB aborts one: a commit victim answers
+    `CodeConflict` after its compensation; a delete victim leaves its rows (the row transaction rolled back) and
+    answers the error; the request can be repeated.
+  - **Commit against dedup (accepted cycle, review r2 R2-1).** A commit through a non-root folder P holds P and a
+    target X under a duplicate D and next wants D; the merge holds the root, K and D and its re-parent needs X.
+    Reachable only with a File under a duplicated non-root folder (dataset folders). A commit victim answers
+    `CodeConflict`; a merge victim changes nothing and is logged (**dedup-skipped on conflict**). Pinned in X1.
 - **Named failure state, lock conflict:** a deadlock abort (MySQL 1213) **or a lock-wait timeout (1205, review F6)**.
   A commit holds its locks across its Puts and a move across its Copies, so a waiter can time out as well as be
   chosen as a deadlock victim. In both cases the failed path's compensation runs (U2, U4, U8): nothing it wrote
@@ -590,7 +602,7 @@ U7 reads all of them.
 | **U6** | User delete and owner-gone repair: rows first, then `release` of the pairs their row transaction deleted (Files and both sides of items); folder buckets last | the delete's row transaction | objects kept exactly when a surviving row names them | **rows-kept**: the row transaction failed (after its existing retries); no object was touched. **object-retained**: rows gone, a release failed; the pair is logged, and nothing re-drives it (the user is gone), so it is a leak for the GC unit | U1 |
 | **U7** | Lab deploy: `--migrate`, residue cleanup, live e2e, the integration pins on lab MySQL | merged U1-U6, U8, U9 | deployed binary, e2e output | **preflight-stop**: an unexpected old-layout row or a running task stops the deploy before any change | U1-U6, U8, U9 |
 | **U8** | Upload and folder create join the protocol: lock the parent row and require it; upload chooses its name and key, puts and inserts under that lock; rollback by `release` | parent folder, bytes | File row and object, or nothing | **upload-rolled-back**: the row transaction failed; the key is released (kept if a row names it). **parent-gone**: the folder was deleted first; nothing written | U1 |
-| **U9** | Dedup writers take the tenant-root lock and re-read placement before re-parenting | duplicate set as first read | duplicates merged, or nothing | **dedup-skipped**: after the lock the kept folder or the duplicate is no longer under the expected parent; nothing is changed and it is logged | — |
+| **U9** | Dedup writers take the tenant-root lock and re-read placement before re-parenting | duplicate set as first read | duplicates merged, or nothing | **dedup-skipped**: after the lock the kept folder or every duplicate no longer has the expected name and parent; nothing is changed and it is logged. **dedup-skipped on conflict**: the merge was a deadlock victim or hit the lock-wait timeout (1213, 1205); its transaction rolled back, nothing is changed, it is logged and the next listing repeats it | — |
 
 Notes per unit:
 - Every code unit (U1-U6, U8, U9) also outputs its rebase record in the same commit as its pins: one entry in
@@ -781,13 +793,13 @@ of its own: it calls `DeleteFiles` (`skill_space.go:575, :580`).
 |---|---|---|---|
 | DD1 | review F4, unit form: duplicates K and D listed; before the dedup's transaction K is moved under D's child C (seam) | dedup-skipped; no row changed; no `parent_id` cycle | duplicate set not re-read after the lock |
 | DD2 | plain duplicates (control), once for `initSkillsFolder`, once for each `reparentAndDeleteFolder` caller | merged as today | dedup always skipped |
-| DD3 **I** | dedup and a folder move of the kept folder at once | one waits on the root row; no cycle in either order | root lock missing from a dedup writer |
+| DD3 **I** | dedup and a folder move of the kept folder at once, in both orders; the first pauses right after its root lock | the second waits on the root row (both take it first, alone); no cycle in either order | root lock missing from a dedup writer; root lock inside an id-ordered statement (unit form: the two dry-run lock-order pins) |
 
 ### Cross-unit
 
 | Pin | Shape | Expect | Mutant |
 |---|---|---|---|
-| X1 **I** | a real MySQL deadlock between a commit and a move (the §3.5 example: commit holds X and waits for ancestor W; move holds W and waits for X), and a lock-wait timeout with the timeout set low for the session | the victim answers `CodeConflict`; its Puts or Copies are released; the survivor completes | 1213 or 1205 not mapped; compensation skipped on an abort |
+| X1 **I** | a real MySQL deadlock between a commit and a move (the §3.5 example: commit holds X and waits for ancestor W; move holds W and waits for X), and a lock-wait timeout with the timeout set low for the session; plus the cells of fold-in 1: commit against dedup (merge holds root, K, D and needs X; the commit holds P, X and wants D) and commit against folder-history delete | the victim answers `CodeConflict` (or, for a merge, dedup-skipped on conflict); its Puts or Copies are released and no row of the failed transaction survives; the survivor completes | 1213 or 1205 not mapped; compensation skipped on an abort |
 
 ### Shape index
 

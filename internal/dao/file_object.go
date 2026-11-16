@@ -257,3 +257,99 @@ func LockParentFolder(ctx context.Context, tx *gorm.DB, folderID string) (*entit
 	}
 	return &folders[0], nil
 }
+
+// ErrDedupSkipped reports a duplicate-folder merge that changed nothing: under
+// the tenant root lock the kept folder or every duplicate no longer had the
+// name and parent the merge was started for.
+var ErrDedupSkipped = errors.New("duplicate folders changed placement; merge skipped")
+
+// mergeDuplicateFoldersSeam runs between the duplicate listing a merge starts
+// from and its transaction. Tests only.
+var mergeDuplicateFoldersSeam func()
+
+// MergeDuplicateFolders merges the duplicates of keepID (rows with its name
+// under parentID) into it: their children are re-parented to keepID and the
+// duplicate rows deleted. It writes parent_id of folders, so it takes the
+// tenant root row FOR UPDATE first, in its own statement, as a folder move
+// does; then it locks the kept and duplicate rows by primary key and re-reads
+// their placement on the locked rows. A duplicate no longer named and placed
+// like keepID is left alone; when none is left, or keepID itself moved, the
+// merge returns ErrDedupSkipped with nothing changed. Re-parenting the
+// children of a sibling to a sibling cannot close a cycle, and no folder move
+// can change either placement while the root row is held.
+func MergeDuplicateFolders(ctx context.Context, db *gorm.DB, tenantID, parentID, keepID string, dupIDs []string) error {
+	if len(dupIDs) == 0 {
+		return nil
+	}
+	// Root rows never move; the id is read before the transaction.
+	var roots []string
+	if err := db.WithContext(ctx).Model(&entity.File{}).Where("tenant_id = ? AND parent_id = id", tenantID).
+		Order("id").Pluck("id", &roots).Error; err != nil {
+		return fmt.Errorf("resolve tenant root: %w", err)
+	}
+	if len(roots) != 1 {
+		return fmt.Errorf("tenant %s has %d root folders; merge skipped", tenantID, len(roots))
+	}
+	if mergeDuplicateFoldersSeam != nil {
+		mergeDuplicateFoldersSeam()
+	}
+	return db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		return mergeDuplicateFoldersTx(tx, roots[0], parentID, keepID, dupIDs)
+	})
+}
+
+// mergeDuplicateFoldersTx is the body of MergeDuplicateFolders on its
+// transaction.
+func mergeDuplicateFoldersTx(tx *gorm.DB, rootID, parentID, keepID string, dupIDs []string) error {
+	var locked []entity.File
+	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ?", rootID).Find(&locked).Error; err != nil {
+		return fmt.Errorf("lock tenant root: %w", err)
+	}
+	ids := append([]string{keepID}, dupIDs...)
+	var rows []entity.File
+	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id IN ?", ids).Order("id").Find(&rows).Error; err != nil {
+		return fmt.Errorf("lock duplicate folders: %w", err)
+	}
+	byID := make(map[string]entity.File, len(rows))
+	for _, row := range rows {
+		byID[row.ID] = row
+	}
+	keep, ok := byID[keepID]
+	if !ok || keep.ParentID != parentID {
+		return ErrDedupSkipped
+	}
+	merged := 0
+	for _, dupID := range dupIDs {
+		dup, ok := byID[dupID]
+		if !ok || dup.ParentID != parentID || dup.Name != keep.Name || dup.TenantID != keep.TenantID {
+			continue
+		}
+		if err := tx.Model(&entity.File{}).Where("parent_id = ? AND id <> ?", dupID, dupID).Update("parent_id", keepID).Error; err != nil {
+			return fmt.Errorf("re-parent the children of %s to %s: %w", dupID, keepID, err)
+		}
+		if err := tx.Unscoped().Where("id = ?", dupID).Delete(&entity.File{}).Error; err != nil {
+			return fmt.Errorf("delete duplicate folder %s: %w", dupID, err)
+		}
+		merged++
+	}
+	if merged == 0 {
+		return ErrDedupSkipped
+	}
+	return nil
+}
+
+// LogDedupResult logs the outcome of a duplicate-folder merge. A skipped
+// merge and a lock conflict (1213, 1205: the merge rolled back) change
+// nothing and are logged; the next listing repeats the merge.
+func LogDedupResult(err error, name, keepID string) {
+	switch {
+	case err == nil:
+		common.Info("Merged duplicate folders", zap.String("name", name), zap.String("kept", keepID))
+	case errors.Is(err, ErrDedupSkipped):
+		common.Info("Duplicate folders changed placement; merge skipped", zap.String("name", name), zap.String("kept", keepID))
+	case IsLockConflict(err):
+		common.Warn("Duplicate folder merge hit a lock conflict; skipped", zap.String("name", name), zap.String("kept", keepID), zap.Error(err))
+	default:
+		common.Error("Failed to merge duplicate folders", err, zap.String("name", name), zap.String("kept", keepID))
+	}
+}

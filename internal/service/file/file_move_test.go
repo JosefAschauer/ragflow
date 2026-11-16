@@ -512,3 +512,37 @@ func TestMove_M10b_SourceReparentedAfterThePrecheckIsRefused(t *testing.T) {
 		t.Fatal("the refused move changed something")
 	}
 }
+
+// DD2 for initSkillsFolder (RC-153 unit 3 U9): duplicate "skills" folders
+// under the root merge into the first: the duplicate's children move to it
+// and the duplicate goes.
+func TestInitSkillsFolderMergesDuplicates(t *testing.T) {
+	f := newMoveFixture(t)
+	local := string(entity.FileSourceLocal)
+	for _, row := range []entity.File{
+		guardFile("skills-k", guardRoot, guardTenant, guardOwner, SkillsFolderName, FileTypeFolder, local),
+		guardFile("skills-d", guardRoot, guardTenant, guardOwner, SkillsFolderName, FileTypeFolder, local),
+		guardFile("space-under-d", "skills-d", guardTenant, guardOwner, "space", FileTypeFolder, "skill_space"),
+	} {
+		if err := f.db.Create(&row).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	existing, err := f.files.fileDAO.Query(context.Background(), dao.DB, SkillsFolderName, guardRoot, guardTenant)
+	if err != nil || len(existing) != 2 {
+		t.Fatalf("precondition: duplicates %v, %v", existing, err)
+	}
+	keep, dup := existing[0].ID, existing[1].ID
+	if err := f.files.initSkillsFolder(guardCtx(t, guardOwner), guardRoot, guardTenant); err != nil {
+		t.Fatal(err)
+	}
+	var rows []entity.File
+	if err := f.db.Where("id = ?", dup).Find(&rows).Error; err != nil || len(rows) != 0 {
+		t.Fatalf("duplicate %s stays: %v, %v", dup, rows, err)
+	}
+	if dup == "skills-d" {
+		if row := f.loadFile(t, "space-under-d"); row.ParentID != keep {
+			t.Fatalf("space folder parent %s, want %s", row.ParentID, keep)
+		}
+	}
+}

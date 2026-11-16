@@ -396,3 +396,197 @@ func TestLockParentFolderRequiresAFolder(t *testing.T) {
 		}
 	}
 }
+
+// dedupTree seeds tenant t's root R with duplicates K (kept) and D named
+// "dup" under R, C under D, and a File under D.
+func dedupTree(t *testing.T) *gorm.DB {
+	t.Helper()
+	db := setupFileObjectDB(t)
+	for _, row := range []entity.File{
+		{ID: "R", ParentID: "R", TenantID: "t", CreatedBy: "u", Name: "/", Type: "folder"},
+		{ID: "K", ParentID: "R", TenantID: "t", CreatedBy: "u", Name: "dup", Type: "folder"},
+		{ID: "D", ParentID: "R", TenantID: "t", CreatedBy: "u", Name: "dup", Type: "folder"},
+		{ID: "C", ParentID: "D", TenantID: "t", CreatedBy: "u", Name: "c", Type: "folder"},
+	} {
+		if err := db.Create(&row).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	objectFile(t, db, "in-d", "D", "k")
+	return db
+}
+
+func parentOf(t *testing.T, db *gorm.DB, id string) (string, bool) {
+	t.Helper()
+	var rows []entity.File
+	if err := db.Where("id = ?", id).Find(&rows).Error; err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) == 0 {
+		return "", false
+	}
+	return rows[0].ParentID, true
+}
+
+// DD1 (review F4): K moves under D's child C after the duplicate listing and
+// before the merge's transaction. The merge re-reads placement under the root
+// lock and skips; nothing changes, so no parent_id cycle (K -> C -> K).
+func TestMergeDuplicateFolders_DD1_SkipsWhenPlacementChanged(t *testing.T) {
+	cases := map[string]func(db *gorm.DB) error{
+		"kept folder moved under the duplicate's child": func(db *gorm.DB) error {
+			return db.Model(&entity.File{}).Where("id = ?", "K").Update("parent_id", "C").Error
+		},
+		"duplicate moved away": func(db *gorm.DB) error {
+			return db.Model(&entity.File{}).Where("id = ?", "D").Update("parent_id", objG).Error
+		},
+		"duplicate renamed": func(db *gorm.DB) error {
+			return db.Model(&entity.File{}).Where("id = ?", "D").Update("name", "other").Error
+		},
+	}
+	for name, change := range cases {
+		t.Run(name, func(t *testing.T) {
+			db := dedupTree(t)
+			mergeDuplicateFoldersSeam = func() {
+				if err := change(db); err != nil {
+					t.Fatal(err)
+				}
+			}
+			t.Cleanup(func() { mergeDuplicateFoldersSeam = nil })
+			if err := MergeDuplicateFolders(context.Background(), db, "t", "R", "K", []string{"D"}); !errors.Is(err, ErrDedupSkipped) {
+				t.Fatalf("merge err %v, want ErrDedupSkipped", err)
+			}
+			if _, ok := parentOf(t, db, "D"); !ok {
+				t.Fatal("the duplicate was deleted")
+			}
+			if parent, _ := parentOf(t, db, "C"); parent != "D" {
+				t.Fatalf("C re-parented to %s", parent)
+			}
+			if parent, _ := parentOf(t, db, "in-d"); parent != "D" {
+				t.Fatalf("the File under D re-parented to %s", parent)
+			}
+		})
+	}
+}
+
+// DD2 (control): plain duplicates merge: D's children go to K and D goes;
+// with two duplicates of which one moved away, the other still merges.
+func TestMergeDuplicateFolders_DD2_MergesPlainDuplicates(t *testing.T) {
+	t.Run("one duplicate", func(t *testing.T) {
+		db := dedupTree(t)
+		if err := MergeDuplicateFolders(context.Background(), db, "t", "R", "K", []string{"D"}); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := parentOf(t, db, "D"); ok {
+			t.Fatal("the duplicate stays")
+		}
+		for _, child := range []string{"C", "in-d"} {
+			if parent, _ := parentOf(t, db, child); parent != "K" {
+				t.Fatalf("%s parent %s, want K", child, parent)
+			}
+		}
+	})
+	t.Run("one of two duplicates moved away", func(t *testing.T) {
+		db := dedupTree(t)
+		if err := db.Create(&entity.File{ID: "D2", ParentID: objG, TenantID: "t", CreatedBy: "u", Name: "dup", Type: "folder"}).Error; err != nil {
+			t.Fatal(err)
+		}
+		if err := MergeDuplicateFolders(context.Background(), db, "t", "R", "K", []string{"D2", "D"}); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := parentOf(t, db, "D2"); !ok {
+			t.Fatal("the duplicate that moved away was deleted")
+		}
+		if _, ok := parentOf(t, db, "D"); ok {
+			t.Fatal("the duplicate in place stays")
+		}
+	})
+}
+
+// DD2 for the two DAO writers: InitDatasetDocs merges duplicate
+// ".knowledgebase" folders, newAFileFromDataset duplicate dataset folders.
+func TestDatasetFolderWritersMergeDuplicates(t *testing.T) {
+	ctx := context.Background()
+	seed := func(t *testing.T, db *gorm.DB, name, parent string) {
+		t.Helper()
+		first, second := int64(1), int64(2)
+		for _, row := range []entity.File{
+			{ID: "R", ParentID: "R", TenantID: "t", CreatedBy: "u", Name: "/", Type: "folder"},
+			{ID: "P", ParentID: "R", TenantID: "t", CreatedBy: "u", Name: DatasetFolderName, Type: "folder"},
+		} {
+			if err := db.Create(&row).Error; err != nil {
+				t.Fatal(err)
+			}
+		}
+		keep := entity.File{ID: "K", ParentID: parent, TenantID: "t", CreatedBy: "u", Name: name, Type: "folder"}
+		keep.CreateTime = &first
+		dup := entity.File{ID: "D", ParentID: parent, TenantID: "t", CreatedBy: "u", Name: name, Type: "folder"}
+		dup.CreateTime = &second
+		for _, row := range []entity.File{keep, dup} {
+			if err := db.Create(&row).Error; err != nil {
+				t.Fatal(err)
+			}
+		}
+		objectFile(t, db, "in-d", "D", "k")
+	}
+	t.Run("InitDatasetDocs", func(t *testing.T) {
+		db := setupFileObjectDB(t)
+		seed(t, db, DatasetFolderName, "R")
+		if err := db.Where("id = ?", "P").Delete(&entity.File{}).Error; err != nil {
+			t.Fatal(err)
+		}
+		if err := NewFileDAO().InitDatasetDocs(ctx, db, "R", "t", nil); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := parentOf(t, db, "D"); ok {
+			t.Fatal("the duplicate stays")
+		}
+		if parent, _ := parentOf(t, db, "in-d"); parent != "K" {
+			t.Fatalf("child parent %s, want K", parent)
+		}
+	})
+	t.Run("newAFileFromDataset", func(t *testing.T) {
+		db := setupFileObjectDB(t)
+		seed(t, db, "dataset", "P")
+		kept, err := NewFileDAO().newAFileFromDataset(ctx, db, "t", "dataset", "P")
+		if err != nil || kept.ID != "K" {
+			t.Fatalf("kept %v, %v; want K", kept, err)
+		}
+		if _, ok := parentOf(t, db, "D"); ok {
+			t.Fatal("the duplicate stays")
+		}
+		if parent, _ := parentOf(t, db, "in-d"); parent != "K" {
+			t.Fatalf("child parent %s, want K", parent)
+		}
+	})
+}
+
+// TestMergeDuplicateFoldersLocksTheRootFirstOnMySQL pins the merge's lock
+// order on the MySQL dialect (a dry run; review r2 R2-1): the tenant root row
+// FOR UPDATE alone, first, then the kept and duplicate rows by primary key in
+// id order. A folder move takes the root first too, so the two never wait on
+// each other in opposite orders. DD3 pins the waiting on MySQL.
+func TestMergeDuplicateFoldersLocksTheRootFirstOnMySQL(t *testing.T) {
+	db, err := gorm.Open(mysql.New(mysql.Config{DSN: "u:p@tcp(127.0.0.1:1)/ragflow", SkipInitializeWithVersion: true}),
+		&gorm.Config{DryRun: true, DisableAutomaticPing: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var statements []string
+	if err := db.Callback().Query().After("gorm:query").Register("test:sql", func(tx *gorm.DB) {
+		statements = append(statements, tx.Statement.SQL.String())
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := mergeDuplicateFoldersTx(db, "R", "R", "K", []string{"D"}); !errors.Is(err, ErrDedupSkipped) {
+		t.Fatalf("dry run err %v, want ErrDedupSkipped (no rows)", err)
+	}
+	if len(statements) != 2 {
+		t.Fatalf("statements %q; want the root lock, then the duplicate set", statements)
+	}
+	if !strings.HasSuffix(statements[0], "FOR UPDATE") || !strings.Contains(statements[0], "id = ?") {
+		t.Fatalf("first statement %q; want the root row alone FOR UPDATE", statements[0])
+	}
+	if !strings.HasSuffix(statements[1], "FOR UPDATE") || !strings.Contains(statements[1], "IN (?,?)") || strings.Contains(statements[1], "parent_id") {
+		t.Fatalf("second statement %q; want the kept and duplicate rows by primary key FOR UPDATE", statements[1])
+	}
+}

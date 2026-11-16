@@ -218,22 +218,13 @@ func (s *FileService) initSkillsFolder(ctx context.Context, rootID, tenantID str
 	}
 	if len(existing) > 0 {
 		if len(existing) > 1 {
-			common.Logger.Warn(fmt.Sprintf(
-				"Found %d duplicate '%s' folders under root %s, keeping only the first",
-				len(existing), SkillsFolderName, rootID,
-			))
-			keepID := existing[0].ID
+			common.Warn("Found duplicate folders under root, keeping only the first",
+				zap.Int("duplicates", len(existing)), zap.String("name", SkillsFolderName), zap.String("root_id", rootID))
+			dupIDs := make([]string, 0, len(existing)-1)
 			for _, dup := range existing[1:] {
-				children, _ := s.fileDAO.ListAllFilesByParentID(ctx, dao.DB, dup.ID)
-				for _, child := range children {
-					if err := s.fileDAO.UpdateByID(ctx, dao.DB, child.ID, map[string]interface{}{"parent_id": keepID}); err != nil {
-						common.Logger.Warn(fmt.Sprintf("Failed to update child folder %s: %v", child.ID, err))
-					}
-				}
-				if err := s.fileDAO.Delete(ctx, dao.DB, dup.ID); err != nil {
-					common.Logger.Warn(fmt.Sprintf("Failed to delete duplicate skills folder %s: %v", dup.ID, err))
-				}
+				dupIDs = append(dupIDs, dup.ID)
 			}
+			dao.LogDedupResult(dao.MergeDuplicateFolders(ctx, dao.DB, tenantID, rootID, existing[0].ID, dupIDs), SkillsFolderName, existing[0].ID)
 		}
 		return nil
 	}

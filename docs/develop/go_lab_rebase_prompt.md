@@ -3240,9 +3240,28 @@ Design `audits/rc153_items13_20261116/design.md` v2 §6 U8, Q9 "admission into a
 - Upload and move choose keys with one function, `folderObjectKey`: free of objects and of File rows of the folder.
   A failed upload transaction releases its key through `dao.ReleaseFileObject` (kept if a row names it).
 - Rule for upstream changes: a new upstream path that inserts or re-parents a `file` row under a folder takes
-  `dao.LockParentFolder` in its transaction; a folder delete relies on it (L49).
+  `dao.LockParentFolder` in its transaction; a folder delete relies on it (L50).
 - Pins: `internal/service/file` `TestUpload_UP1_*`, `TestUpload_UP2_*` (UP2, UP2b), `TestUpload_UP4_*`;
   `internal/dao` `TestAddFileFromKBRequiresTheDatasetFolder`, `TestLockParentFolderRequiresAFolder`;
   `internal/service/document` `TestAddFileFromKBRequiresTheDatasetFolder`; `internal/service`
   `TestCreateSpaceRequiresTheSkillsFolder`; integration (U7) `TestUploadAndMoveOfOneNameKeepEachOthersBytesOnMySQL`
   (UP3).
+
+## L49 — Duplicate-folder merges take the tenant root lock first and re-read placement (RC-153 unit 3 U9, 2026-11-16)
+
+Design `audits/rc153_items13_20261116/design.md` v2 §2 Q4, §6 U9; review r2 F4 and R2-1 (fold-in 1, design §3.5
+corrected).
+
+- The three dedup sites (`initSkillsFolder`, `FileDAO.InitDatasetDocs`, `FileDAO.newAFileFromDataset`) call
+  `dao.MergeDuplicateFolders` (`reparentAndDeleteFolder` and the per-child loop are gone): one transaction that locks
+  the tenant root row alone first (its id read before the transaction), then the kept and duplicate rows by primary key
+  in id order, re-reads name and parent on the locked rows, re-parents only duplicates still in place and deletes them.
+  Nothing in place: `dao.ErrDedupSkipped`. `dao.LogDedupResult` logs skipped, conflict (1213/1205, "dedup-skipped on
+  conflict") and failure; the listing goes on either way.
+- Every writer of a folder's `parent_id` takes the tenant root row first, alone: the mover (L47) and this merge. Rule
+  for upstream changes: an upstream path that re-parents folders joins the same order.
+- Open (design §5 D9): the merge moves direct non-folder children of a duplicate without moving their objects.
+- Pins: `internal/dao` `TestMergeDuplicateFolders_DD1_*`, `TestMergeDuplicateFolders_DD2_*`,
+  `TestDatasetFolderWritersMergeDuplicates`, `TestMergeDuplicateFoldersLocksTheRootFirstOnMySQL`;
+  `internal/service/file` `TestInitSkillsFolderMergesDuplicates`; integration (U7)
+  `TestDedupAndFolderMoveSerialiseOnTheRootOnMySQL` (DD3), `TestDedupAgainstACommitLockOrderOnMySQL` (X1 cell).

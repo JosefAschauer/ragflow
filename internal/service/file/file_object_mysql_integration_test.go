@@ -374,3 +374,85 @@ func TestUploadAndMoveOfOneNameKeepEachOthersBytesOnMySQL(t *testing.T) {
 }
 
 var errInjectedInsert = errors.New("injected upload insert failure")
+
+// TestDedupAndFolderMoveSerialiseOnTheRootOnMySQL pins DD3 (review F4, r2
+// R2-1): duplicate "skills" folders K and D under the root, C under D; a move
+// of K under C and the dedup run at once, in both orders. The second waits on
+// the tenant root row; no parent_id cycle results.
+func TestDedupAndFolderMoveSerialiseOnTheRootOnMySQL(t *testing.T) {
+	for _, moveFirst := range []bool{true, false} {
+		t.Run(map[bool]string{true: "move first", false: "dedup first"}[moveFirst], func(t *testing.T) {
+			f := moveMySQL(t, "rc153u3_dd3_it", "")
+			local := string(entity.FileSourceLocal)
+			for _, row := range []entity.File{
+				guardFile("dd3-k", guardRoot, guardTenant, guardOwner, SkillsFolderName, FileTypeFolder, local),
+				guardFile("dd3-l", guardRoot, guardTenant, guardOwner, SkillsFolderName, FileTypeFolder, local),
+				guardFile("dd3-c", "dd3-l", guardTenant, guardOwner, "c", FileTypeFolder, local),
+			} {
+				if err := f.db.Create(&row).Error; err != nil {
+					t.Fatal(err)
+				}
+			}
+			existing, err := f.files.fileDAO.Query(context.Background(), dao.DB, SkillsFolderName, guardRoot, guardTenant)
+			if err != nil || len(existing) != 2 {
+				t.Fatalf("precondition: %v, %v", existing, err)
+			}
+			keep, dup := existing[0].ID, existing[1].ID
+			child := "dd3-c"
+			if dup != "dd3-l" {
+				// Keep the scenario: the kept folder moves under the
+				// duplicate's child.
+				if err := f.db.Model(&entity.File{}).Where("id = ?", child).Update("parent_id", dup).Error; err != nil {
+					t.Fatal(err)
+				}
+			}
+			// The first request pauses right after its root lock.
+			pause := newPausePoint(nth("query", "file", "FOR UPDATE", 1))
+			move := func(ctx context.Context) error {
+				return f.files.MoveFiles(ctx, []string{keep}, child, "")
+			}
+			dedup := func(ctx context.Context) error {
+				return f.files.initSkillsFolder(ctx, guardRoot, guardTenant)
+			}
+			first, second := move, dedup
+			if !moveFirst {
+				first, second = dedup, move
+			}
+			var firstErr, secondErr error
+			firstDone, secondDone := make(chan struct{}), make(chan struct{})
+			go func() {
+				defer close(firstDone)
+				firstErr = first(pause.ctx(guardCtx(t, guardOwner)))
+			}()
+			<-pause.held
+			go func() {
+				defer close(secondDone)
+				secondErr = second(guardCtx(t, guardOwner))
+			}()
+			waited := awaitLockWait(t, f.db, secondDone)
+			close(pause.release)
+			<-firstDone
+			<-secondDone
+			if !waited || firstErr != nil {
+				t.Fatalf("first %v, second %v, second waited %v; want the second to wait and the first to succeed", firstErr, secondErr, waited)
+			}
+			for _, start := range []string{keep, dup, child} {
+				var rows []entity.File
+				seen := map[string]bool{}
+				for current := start; current != ""; {
+					if seen[current] {
+						t.Fatalf("parent_id cycle through %s", current)
+					}
+					seen[current] = true
+					if err := f.db.Where("id = ?", current).Find(&rows).Error; err != nil {
+						t.Fatal(err)
+					}
+					if len(rows) == 0 || rows[0].ParentID == rows[0].ID {
+						break
+					}
+					current = rows[0].ParentID
+				}
+			}
+		})
+	}
+}

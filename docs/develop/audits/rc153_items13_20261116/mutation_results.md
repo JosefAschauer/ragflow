@@ -109,3 +109,17 @@ Run: per row in `mutants/u8.json` (`TestUpload_` in `./internal/service/file/`; 
 | U8-CS-cache-kept | --- FAIL: TestCreateSpaceRequiresTheSkillsFolder (0.01s) | KILLED |
 | U8-LPF-type-not-checked | --- FAIL: TestLockParentFolderRequiresAFolder (0.00s) | KILLED |
 | U8-UP4b-subfolder-parent-not-required | --- FAIL: TestUpload_UP4_ParentGoneUnderTheLock (0.03s); --- FAIL: TestUpload_UP4_ParentGoneUnderTheLock/upload_into_a_new_subfolder (0.01s) | KILLED |
+
+## U9 dedup writers (`internal/dao/file_object.go`, `internal/service/file/file_folder.go`)
+
+Run: `-run 'MergeDuplicateFolders|DatasetFolderWriters' ./internal/dao/`; `-run TestInitSkillsFolderMergesDuplicates ./internal/service/file/`. DD3 and the X1 commit-against-dedup cell are integration pins (compiled, not run).
+
+| Mutant | Pin(s) that failed | Verdict |
+|---|---|---|
+| U9-DD1-keep-not-reread | --- FAIL: TestMergeDuplicateFolders_DD1_SkipsWhenPlacementChanged (0.01s); --- FAIL: TestMergeDuplicateFolders_DD1_SkipsWhenPlacementChanged/kept_folder_moved_under_the_duplicate's_child (0.00s) | KILLED |
+| U9-DD1c-dup-name-not-rechecked | --- FAIL: TestMergeDuplicateFolders_DD1_SkipsWhenPlacementChanged (0.01s); --- FAIL: TestMergeDuplicateFolders_DD1_SkipsWhenPlacementChanged/duplicate_renamed (0.00s) | KILLED |
+| U9-DD2-always-skipped | --- FAIL: TestMergeDuplicateFolders_DD2_MergesPlainDuplicates (0.01s); --- FAIL: TestMergeDuplicateFolders_DD2_MergesPlainDuplicates/one_duplicate (0.00s); --- FAIL: TestMergeDuplicateFolders_DD2_MergesPlainDuplicates/one_of_two_duplicates_moved_away (0.00s); --- FAIL: TestDatasetFolderWritersMergeDuplicates (0.01s); --- FAIL: TestDatasetFolderWritersMergeDuplicates/InitDatasetDocs (0.00s); --- FAIL: TestDatasetFolderWritersMergeDuplicates/newAFileFromDataset (0.00s) | KILLED |
+| U9-DD3-root-lock-missing | --- FAIL: TestMergeDuplicateFoldersLocksTheRootFirstOnMySQL (0.00s) | KILLED |
+| U9-DD3b-root-in-the-row-statement | --- FAIL: TestMergeDuplicateFoldersLocksTheRootFirstOnMySQL (0.00s) | KILLED |
+| U9-DD2b-skills-not-merged | --- FAIL: TestInitSkillsFolderMergesDuplicates (0.01s) | KILLED |
+| U9-DD1b-dup-not-reread | --- FAIL: TestMergeDuplicateFolders_DD1_SkipsWhenPlacementChanged (0.01s); --- FAIL: TestMergeDuplicateFolders_DD1_SkipsWhenPlacementChanged/duplicate_moved_away (0.00s); --- FAIL: TestMergeDuplicateFolders_DD1_SkipsWhenPlacementChanged/duplicate_renamed (0.00s); --- FAIL: TestMergeDuplicateFolders_DD2_MergesPlainDuplicates (0.01s); --- FAIL: TestMergeDuplicateFolders_DD2_MergesPlainDuplicates/one_of_two_duplicates_moved_away (0.00s) | KILLED |
