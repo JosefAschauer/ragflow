@@ -287,7 +287,7 @@ and `HuggingFaceVisionRetrieval.encode_*`, with `_resolve_snapshot_path` patched
 | Unit | One job | Input | Output | Named failure state |
 |---|---|---|---|---|
 | U1 | remove only the `processor is None` clause from `resources()` (RC-162, Q4) | `:951-954` | adapters may return a `None` processor; a disposed entry still raises | `DisposedWhileInUse` (P9) |
-| U2 | adapter + revision plumbing (§2.2); delete adapter 4, `_FAMILY_RULES`, `else 128`, the stub prefixes; in the **lab vendor tree** | §2, §3 | lab diff, recorded as a vendor lead (Q7) | `ClaimDrift` (P1-P6) |
+| U2 | adapter + revision plumbing (§2.2); delete adapter 4, `_FAMILY_RULES`, `else 128`, the stub prefixes; in the **lab vendor tree** | §2, §3 | lab diff on a lab branch until U9 (Q7) | `ClaimDrift` (P1-P6) |
 | U3 | ST to `[image]>=6,<7`, after U0 | U0 lock | lock with ST 6.x | `ResolverConflict` |
 | U4 | lab tests P1-P16 + the existing vision suites | U1-U3 | green | `PinRed` |
 | U7 | lab GPU check in a free GPU slot with operator OK, after refreshing the v0.2 and base snapshots online (host cache `/home/jo/rf/.hf-cache` holds v0.2 `6f6fcdf` without an ST config; resolve is local-first, `:72-75`) | U4 | recorded result | `StaleSnapshot`, `AdapterNotApplied`, `PromptMismatch`, `RopeStateLeak` |
@@ -325,6 +325,9 @@ U7 covers:
 - **Q3:** accepted: a family repo without an ST v6 config fails clearly.
 - **Q4:** RC-162 is fixed here, as U1.
 - **Q5:** `vision_pool_strategy` stays `auto` for new ColQwen3.5 datasets until the gold set says otherwise.
+- **Q6:** yes. The pinned-revision rule covers in-process adapters 1 (jina-v4) and 2 (nemotron) as well, and
+  `jina-hf-runtime` requires `HF_RUNTIME_REVISION`; an unset revision refuses to start. Same refusal shape as Q2.
+- **Q7:** the lab keeps U2-U8 on a lab branch until U9; the vendor manifest records no lead.
 - **Timing:**
   - Track B (the ST v6 adapter switch, the ColQwen3.5 option, the `qdrant_vision_test` re-parse) waits for lab
     production maturity.
