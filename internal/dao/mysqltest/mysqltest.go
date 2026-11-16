@@ -86,19 +86,19 @@ func closeOnCleanup(t testing.TB, db *gorm.DB) {
 // (FORKQUERY_TEST_MYSQL_DB) instead of creating databases per test.
 func SharedDatabase() bool { return os.Getenv("FORKQUERY_TEST_MYSQL_DB") != "" }
 
-// AwaitLockWait reports whether some InnoDB transaction waits for a row lock
-// before done closes or 20 s pass. When it gives up while done is still open
-// (the waiter is blocked, but not on a row lock InnoDB reports), it logs the
-// lock state of the server so the run shows what the waiter waits on.
+// AwaitLockWait reports whether a statement of the test database waits for
+// a lock before done closes or 20 s pass. information_schema.innodb_trx does
+// not show the waiting transaction to a user without server-wide rights, so
+// the probe reads performance_schema.data_lock_waits joined to data_locks of
+// this database (the runner grants SELECT on both), and falls back to the
+// process list: a statement of the test user on this database, other than
+// the probe's own connection, executing with a state for at least a second.
+// When it gives up while done is still open it logs the lock state.
 func AwaitLockWait(t testing.TB, db *gorm.DB, done <-chan struct{}) bool {
 	t.Helper()
 	deadline := time.After(20 * time.Second)
 	for {
-		var waiting int64
-		if err := db.Raw("SELECT COUNT(*) FROM information_schema.innodb_trx WHERE trx_state = 'LOCK WAIT'").Scan(&waiting).Error; err != nil {
-			t.Fatal(err)
-		}
-		if waiting > 0 {
+		if lockWaitSeen(t, db) {
 			return true
 		}
 		select {
@@ -110,6 +110,28 @@ func AwaitLockWait(t testing.TB, db *gorm.DB, done <-chan struct{}) bool {
 		case <-time.After(20 * time.Millisecond):
 		}
 	}
+}
+
+const (
+	lockWaitsQuery = `SELECT COUNT(*) FROM performance_schema.data_lock_waits w
+		JOIN performance_schema.data_locks l ON l.ENGINE_LOCK_ID = w.REQUESTING_ENGINE_LOCK_ID
+		WHERE l.OBJECT_SCHEMA = DATABASE()`
+	blockedStatementQuery = `SELECT COUNT(*) FROM information_schema.PROCESSLIST
+		WHERE USER = SUBSTRING_INDEX(CURRENT_USER(), '@', 1) AND ID <> CONNECTION_ID() AND DB = DATABASE()
+		AND COMMAND IN ('Query', 'Execute') AND STATE <> '' AND TIME >= 1`
+)
+
+func lockWaitSeen(t testing.TB, db *gorm.DB) bool {
+	t.Helper()
+	var waits int64
+	if err := db.Raw(lockWaitsQuery).Scan(&waits).Error; err == nil && waits > 0 {
+		return true
+	}
+	var blocked int64
+	if err := db.Raw(blockedStatementQuery).Scan(&blocked).Error; err != nil {
+		t.Fatal(err)
+	}
+	return blocked > 0
 }
 
 // DumpLockState logs the probe session, the InnoDB transactions, the process

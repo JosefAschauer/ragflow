@@ -5,8 +5,10 @@
 #   - as root via `docker exec`, the root password read inside the container
 #     from $MYSQL_ROOT_PASSWORD_FILE and never printed, it creates the database
 #     <prefix>_<runid> and a user of the same name with ALL on that database
-#     only, plus the global PROCESS privilege (read-only: the lock pins read
-#     information_schema.innodb_trx to see a transaction waiting);
+#     only, plus the global PROCESS privilege and SELECT on the
+#     performance_schema views data_lock_waits, data_locks and metadata_locks
+#     (all read-only: the lock pins see a waiting statement there and in the
+#     process list);
 #   - the test container joins the internal lab network only and reaches MySQL
 #     at its address there; FORKQUERY_TEST_MYSQL_DSN is a server DSN of that
 #     user, FORKQUERY_TEST_MYSQL_DB the database (internal/dao/mysqltest);
@@ -53,8 +55,14 @@ printf "CREATE DATABASE \`%s\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 created_db=1
 printf "CREATE USER '%s'@'%%' IDENTIFIED BY '%s';\n" "$IT_DB" "$IT_PW" | lab_sql
 created_user=1
-printf "GRANT ALL PRIVILEGES ON \`%s\`.* TO '%s'@'%%';\nGRANT PROCESS ON *.* TO '%s'@'%%';\nSHOW GRANTS FOR '%s'@'%%';\n" \
-  "${IT_DB//_/\\_}" "$IT_DB" "$IT_DB" "$IT_DB" | lab_sql | awk -v pw="$IT_PW" '{gsub(pw, "<redacted>"); print}'
+printf "GRANT ALL PRIVILEGES ON \`%s\`.* TO '%s'@'%%';\nGRANT PROCESS ON *.* TO '%s'@'%%';\n" \
+  "${IT_DB//_/\\_}" "$IT_DB" "$IT_DB" | lab_sql
+# Read-only lock views: the lock pins see a waiting statement in
+# performance_schema (innodb_trx does not show it to this user).
+for view in data_lock_waits data_locks metadata_locks; do
+  printf "GRANT SELECT ON performance_schema.%s TO '%s'@'%%';\n" "$view" "$IT_DB" | lab_sql
+done
+printf "SHOW GRANTS FOR '%s'@'%%';\n" "$IT_DB" | lab_sql | awk -v pw="$IT_PW" '{gsub(pw, "<redacted>"); print}'
 echo "lab mysql: database $IT_DB at $mysql_ip on $lab_net"
 export FORKQUERY_TEST_MYSQL_DSN="$IT_DB:$IT_PW@tcp($mysql_ip:3306)/"
 export FORKQUERY_TEST_MYSQL_DB="$IT_DB"
