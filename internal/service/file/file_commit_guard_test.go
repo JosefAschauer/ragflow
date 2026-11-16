@@ -1,0 +1,396 @@
+package file
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"testing"
+
+	"ragflow/internal/entity"
+	"ragflow/internal/permission"
+	"ragflow/internal/permission/testsupport"
+	"ragflow/internal/storage"
+
+	"gorm.io/gorm"
+)
+
+// Pins of the commit write guard, RC-153 unit 1
+// (docs/develop/audits/rc153_commit_authz_20261116/design.md §3 and §5).
+// Every pin runs the real permission checker on SQLite.
+//
+// Actors: tenant guardTenant with owner guardOwner (O) and normal member
+// guardMember (M); guardSharer (S) holds a dataset-linked share on "fo";
+// guardOutsider (X) has no membership.
+const (
+	guardTenant        = "tenant-t"
+	guardForeignTenant = "tenant-x"
+	guardOwner         = "user-o"
+	guardMember        = "user-m"
+	guardSharer        = "user-s"
+	guardOutsider      = "user-x"
+
+	guardRoot   = "root-t"    // R: tenant root, created by O
+	guardFO     = "folder-o"  // FO: O's folder under R
+	guardFM     = "folder-m"  // FM: M's folder under R
+	guardKBRoot = "kb-root"   // .knowledgebase folder under R
+	guardKD     = "folder-kd" // KD: a dataset folder under .knowledgebase
+)
+
+// countingStorage counts object writes so a refused commit can be shown to
+// have written none: object storage has no transaction to roll back.
+type countingStorage struct {
+	storage.Storage
+	puts int
+}
+
+func (c *countingStorage) Put(ctx context.Context, bucket, fnm string, binary []byte, tenantID ...string) error {
+	c.puts++
+	return c.Storage.Put(ctx, bucket, fnm, binary, tenantID...)
+}
+
+type commitGuardFixture struct {
+	db    *gorm.DB
+	store *countingStorage
+	svc   *FileCommitService
+}
+
+func guardFile(id, parentID, tenantID, createdBy, name, fileType, sourceType string) entity.File {
+	location := "live/" + id
+	return entity.File{
+		ID:         id,
+		ParentID:   parentID,
+		TenantID:   tenantID,
+		CreatedBy:  createdBy,
+		Name:       name,
+		Type:       fileType,
+		SourceType: sourceType,
+		Location:   &location,
+		Size:       3,
+	}
+}
+
+func newCommitGuardFixture(t *testing.T) *commitGuardFixture {
+	t.Helper()
+	db := newCommitAuthTestDB(t)
+	factory := storage.GetStorageFactory()
+	previous := factory.GetStorage()
+	store := &countingStorage{Storage: storage.NewMemoryStorage()}
+	factory.SetStorage(store)
+	t.Cleanup(func() { factory.SetStorage(previous) })
+
+	seedTenantMembership(t, db, guardOwner, guardTenant, permission.RoleOwner)
+	seedTenantMembership(t, db, guardMember, guardTenant, permission.RoleNormal)
+	if err := testsupport.PrepareEnterprisePermissionFixture(db, guardTenant, guardOwner, guardMember); err != nil {
+		t.Fatalf("prepare permission fixture: %v", err)
+	}
+
+	local := string(entity.FileSourceLocal)
+	kb := string(entity.FileSourceKnowledgebase)
+	rows := []entity.File{
+		guardFile(guardRoot, guardRoot, guardTenant, guardOwner, "/", FileTypeFolder, local),
+
+		guardFile(guardFO, guardRoot, guardTenant, guardOwner, "folder-o", FileTypeFolder, local),
+		guardFile("fo", guardFO, guardTenant, guardOwner, "fo.txt", "txt", local),
+		guardFile("fo-sibling", guardFO, guardTenant, guardOwner, "sibling.txt", "txt", local),
+		guardFile("fo-skill", guardFO, guardTenant, guardOwner, "skill.txt", "txt", "skill_space"),
+		guardFile("fo-local", guardFO, guardTenant, guardOwner, "local.txt", "txt", "local"),
+		guardFile("fo-sub", guardFO, guardTenant, guardOwner, "sub", FileTypeFolder, local),
+		guardFile("fo-nested", "fo-sub", guardTenant, guardOwner, "nested.txt", "txt", local),
+		guardFile("fo-by-m", guardFO, guardTenant, guardMember, "by-m.txt", "txt", local),
+		guardFile("fo-foreign", guardFO, guardForeignTenant, guardOwner, "foreign.txt", "txt", local),
+
+		guardFile(guardFM, guardRoot, guardTenant, guardMember, "folder-m", FileTypeFolder, local),
+		guardFile("fm", guardFM, guardTenant, guardMember, "fm.txt", "txt", local),
+		guardFile("fm-by-o", guardFM, guardTenant, guardOwner, "by-o.txt", "txt", local),
+		guardFile("fm-foreign", guardFM, guardForeignTenant, guardMember, "foreign.txt", "txt", local),
+		guardFile("fm-sub-by-o", guardFM, guardTenant, guardOwner, "sub-by-o", FileTypeFolder, local),
+		guardFile("fm-kb-by-o", guardFM, guardTenant, guardOwner, "kb-by-o.pdf", "pdf", kb),
+
+		guardFile(guardKBRoot, guardRoot, guardTenant, guardOwner, ".knowledgebase", FileTypeFolder, "system"),
+		guardFile(guardKD, guardKBRoot, guardTenant, guardOwner, "dataset", FileTypeFolder, kb),
+		guardFile("k", guardKD, guardTenant, guardOwner, "k.pdf", "pdf", kb),
+	}
+	for i := range rows {
+		if err := db.Create(&rows[i]).Error; err != nil {
+			t.Fatalf("seed file %s: %v", rows[i].ID, err)
+		}
+	}
+	return &commitGuardFixture{db: db, store: store, svc: NewFileCommitService()}
+}
+
+func guardCtx(t *testing.T, userID string) context.Context {
+	t.Helper()
+	return permission.WithIdentity(t.Context(), userID, guardTenant)
+}
+
+func guardModify(id string) entity.FileChange {
+	return entity.FileChange{FileID: id, FileName: id, Operation: "modify", Content: "new content of " + id}
+}
+
+func guardAdd(id string) entity.FileChange {
+	return entity.FileChange{FileID: id, FileName: id, Operation: "add", Content: "added content of " + id}
+}
+
+func guardRename(id, newName string) entity.FileChange {
+	return entity.FileChange{FileID: id, Operation: "rename", NewName: newName}
+}
+
+func guardDelete(id string) entity.FileChange {
+	return entity.FileChange{FileID: id, FileName: id, Operation: "delete"}
+}
+
+// commit runs CreateCommit with the context user as the author.
+func (f *commitGuardFixture) commit(t *testing.T, userID, folderID string, changes ...entity.FileChange) (*entity.FileCommit, error) {
+	t.Helper()
+	return f.svc.CreateCommit(guardCtx(t, userID), folderID, userID, "guard pin", changes)
+}
+
+// seedCommit records a previous commit of folderID with the given tree state.
+func (f *commitGuardFixture) seedCommit(t *testing.T, id, folderID, tree string) {
+	t.Helper()
+	row := &entity.FileCommit{ID: id, FolderID: folderID, Message: "seed", AuthorID: guardOwner, TreeState: &tree}
+	if err := f.db.Create(row).Error; err != nil {
+		t.Fatalf("seed commit %s: %v", id, err)
+	}
+}
+
+type commitGuardSnapshot struct {
+	files   map[string]entity.File
+	commits int64
+	items   int64
+	puts    int
+}
+
+func guardLocation(location *string) string {
+	if location == nil {
+		return "<nil>"
+	}
+	return *location
+}
+
+func (f *commitGuardFixture) snapshot(t *testing.T) commitGuardSnapshot {
+	t.Helper()
+	var rows []entity.File
+	if err := f.db.Find(&rows).Error; err != nil {
+		t.Fatalf("load files: %v", err)
+	}
+	snap := commitGuardSnapshot{files: make(map[string]entity.File, len(rows)), puts: f.store.puts}
+	for _, row := range rows {
+		snap.files[row.ID] = row
+	}
+	if err := f.db.Model(&entity.FileCommit{}).Count(&snap.commits).Error; err != nil {
+		t.Fatalf("count commits: %v", err)
+	}
+	if err := f.db.Model(&entity.FileCommitItem{}).Count(&snap.items).Error; err != nil {
+		t.Fatalf("count commit items: %v", err)
+	}
+	return snap
+}
+
+// assertRefused checks the four facts every refusal pin asserts: the
+// sentinel, no commit or item row, every File row unchanged, and no object
+// written.
+func (f *commitGuardFixture) assertRefused(t *testing.T, before commitGuardSnapshot, err, want error) {
+	t.Helper()
+	if !errors.Is(err, want) {
+		t.Fatalf("CreateCommit error = %v, want %v", err, want)
+	}
+	after := f.snapshot(t)
+	if after.puts != before.puts {
+		t.Fatalf("refused commit wrote %d objects", after.puts-before.puts)
+	}
+	if after.commits != before.commits {
+		t.Fatalf("refused commit left %d commit rows", after.commits-before.commits)
+	}
+	if after.items != before.items {
+		t.Fatalf("refused commit left %d commit item rows", after.items-before.items)
+	}
+	for id, was := range before.files {
+		now, ok := after.files[id]
+		if !ok {
+			t.Fatalf("file %s disappeared", id)
+		}
+		if now.Name != was.Name || now.ParentID != was.ParentID || now.TenantID != was.TenantID ||
+			now.Size != was.Size || guardLocation(now.Location) != guardLocation(was.Location) {
+			t.Fatalf("file %s changed by a refused commit: %+v -> %+v", id, was, now)
+		}
+	}
+}
+
+func (f *commitGuardFixture) loadFile(t *testing.T, id string) entity.File {
+	t.Helper()
+	var row entity.File
+	if err := f.db.Where("id = ?", id).First(&row).Error; err != nil {
+		t.Fatalf("reload %s: %v", id, err)
+	}
+	return row
+}
+
+// assertModified checks that a modify or add of id wrote the row and the
+// tree state, and that its object was stored.
+func (f *commitGuardFixture) assertModified(t *testing.T, commit *entity.FileCommit, change entity.FileChange, putsBefore int) {
+	t.Helper()
+	row := f.loadFile(t, change.FileID)
+	if row.Size != int64(len(change.Content)) {
+		t.Fatalf("file %s size = %d, want %d", change.FileID, row.Size, len(change.Content))
+	}
+	if guardLocation(row.Location) == "live/"+change.FileID {
+		t.Fatalf("file %s location was not updated", change.FileID)
+	}
+	if f.store.puts <= putsBefore {
+		t.Fatalf("accepted commit of %s wrote no object", change.FileID)
+	}
+	entry := guardTreeEntry(t, commit, change.FileID)
+	if entry["status"] != "1" || entry["location"] != guardLocation(row.Location) {
+		t.Fatalf("tree entry of %s = %v, want status 1 and location %s", change.FileID, entry, guardLocation(row.Location))
+	}
+}
+
+// assertRenamed checks that a rename of id wrote the row and the tree state.
+func (f *commitGuardFixture) assertRenamed(t *testing.T, commit *entity.FileCommit, id, wantName string) {
+	t.Helper()
+	if row := f.loadFile(t, id); row.Name != wantName {
+		t.Fatalf("file %s name = %q, want %q", id, row.Name, wantName)
+	}
+	if entry := guardTreeEntry(t, commit, id); entry["name"] != wantName {
+		t.Fatalf("tree entry of %s = %v, want name %q", id, entry, wantName)
+	}
+}
+
+func guardTreeEntry(t *testing.T, commit *entity.FileCommit, id string) map[string]interface{} {
+	t.Helper()
+	if commit == nil || commit.TreeState == nil {
+		t.Fatalf("commit has no tree state")
+	}
+	var state map[string]map[string]interface{}
+	if err := json.Unmarshal([]byte(*commit.TreeState), &state); err != nil {
+		t.Fatalf("unmarshal tree state: %v", err)
+	}
+	entry, ok := state[id]
+	if !ok {
+		t.Fatalf("tree state has no entry for %s: %v", id, state)
+	}
+	return entry
+}
+
+// ── U1: identity (G0) and Update on the commit folder (G1) ──────────────────
+
+// P1: a member holds Read and Create on the tenant root, not Update. A file
+// the member may write does not make the root writable.
+func TestCommitAuthz_P1_MemberCannotCommitOnTenantRoot(t *testing.T) {
+	for _, change := range []entity.FileChange{guardModify("fm"), guardRename("fm", "renamed.txt")} {
+		t.Run(change.Operation, func(t *testing.T) {
+			f := newCommitGuardFixture(t)
+			if err := permission.NewDatabaseChecker(f.db).CheckResource(guardCtx(t, guardMember), permission.ResourceRef{
+				Kind: permission.ResourceKindFile, ID: "fm",
+			}, permission.OperationUpdate); err != nil {
+				t.Fatalf("precondition: member holds Update on fm, got %v", err)
+			}
+			before := f.snapshot(t)
+			_, err := f.commit(t, guardMember, guardRoot, change)
+			f.assertRefused(t, before, err, permission.ErrPermissionDenied)
+		})
+	}
+}
+
+// guardGoneTree is a root tree state with an entry whose live row is gone.
+const guardGoneTree = `{"gone-d":{"hash":"hd","location":".objects/hd","name":"gone.txt","size":3,"status":"1","parent_id":"root-t"}}`
+
+// P2: a delete-only change writes no File row but rewrites the folder's tree
+// state, so it needs Update on the folder too.
+func TestCommitAuthz_P2_MemberCannotTombstoneOnTenantRoot(t *testing.T) {
+	f := newCommitGuardFixture(t)
+	f.seedCommit(t, "seed-root", guardRoot, guardGoneTree)
+	before := f.snapshot(t)
+	_, err := f.commit(t, guardMember, guardRoot, guardDelete("gone-d"))
+	f.assertRefused(t, before, err, permission.ErrPermissionDenied)
+}
+
+// P2c: positive control for P2 on the same fixture: the folder owner records
+// the tombstone.
+func TestCommitAuthz_P2c_OwnerTombstonesOnTenantRoot(t *testing.T) {
+	f := newCommitGuardFixture(t)
+	f.seedCommit(t, "seed-root", guardRoot, guardGoneTree)
+	commit, err := f.commit(t, guardOwner, guardRoot, guardDelete("gone-d"))
+	if err != nil {
+		t.Fatalf("owner delete-only commit on root: %v", err)
+	}
+	if entry := guardTreeEntry(t, commit, "gone-d"); entry["status"] != "0" {
+		t.Fatalf("tombstone status = %v, want 0", entry["status"])
+	}
+}
+
+// P3: the tenant owner still commits on the root.
+func TestCommitAuthz_P3_OwnerCommitsOnTenantRoot(t *testing.T) {
+	f := newCommitGuardFixture(t)
+	change := guardModify("fo")
+	commit, err := f.commit(t, guardOwner, guardRoot, change)
+	if err != nil {
+		t.Fatalf("owner commit on root: %v", err)
+	}
+	f.assertModified(t, commit, change, 0)
+}
+
+// P12: a dataset-linked share on a File gives no access to the folder it is
+// committed under.
+func TestCommitAuthz_P12_FileShareGrantsNoFolderWrite(t *testing.T) {
+	f := newCommitGuardFixture(t)
+	valid := string(entity.StatusValid)
+	seedTenantMembership(t, f.db, guardSharer, "tenant-s", permission.RoleOwner)
+	dataset := &entity.Knowledgebase{ID: "kb-s", TenantID: "tenant-s", Name: "S", EmbdID: "embedding", Permission: string(entity.TenantPermissionMe), CreatedBy: guardSharer, Status: &valid}
+	if err := f.db.Create(dataset).Error; err != nil {
+		t.Fatalf("seed dataset: %v", err)
+	}
+	document := &entity.Document{ID: "doc-s", KbID: "kb-s", ParserID: "general", ParserConfig: entity.JSONMap{}, SourceType: "local", Type: "txt", CreatedBy: guardSharer, Suffix: "txt", Status: &valid}
+	if err := f.db.Create(document).Error; err != nil {
+		t.Fatalf("seed document: %v", err)
+	}
+	fileID, documentID := "fo", "doc-s"
+	if err := f.db.Create(&entity.File2Document{ID: "link-fo", FileID: &fileID, DocumentID: &documentID}).Error; err != nil {
+		t.Fatalf("seed link: %v", err)
+	}
+	if err := permission.NewDatabaseChecker(f.db).CheckResource(guardCtx(t, guardSharer), permission.ResourceRef{
+		Kind: permission.ResourceKindFile, ID: "fo",
+	}, permission.OperationUpdate); err != nil {
+		t.Fatalf("precondition: the share grants Update on fo, got %v", err)
+	}
+
+	before := f.snapshot(t)
+	_, err := f.commit(t, guardSharer, guardFO, guardModify("fo"))
+	f.assertRefused(t, before, err, permission.ErrPermissionDenied)
+}
+
+// P13: the service does not rely on the handler's folder prefilter.
+func TestCommitAuthz_P13_NonMemberDenied(t *testing.T) {
+	f := newCommitGuardFixture(t)
+	before := f.snapshot(t)
+	_, err := f.commit(t, guardOutsider, guardFO, guardModify("fo"))
+	f.assertRefused(t, before, err, permission.ErrPermissionDenied)
+}
+
+// P14: the checker authorizes the context identity and the commit records
+// authorID; G0 makes them the same user before anything is read.
+func TestCommitAuthz_P14_IdentityMustMatchAuthor(t *testing.T) {
+	t.Run("no user in context", func(t *testing.T) {
+		f := newCommitGuardFixture(t)
+		// An unknown folder: only an identity check placed before the
+		// folder lookup answers ErrUnauthenticated here.
+		for _, folderID := range []string{"no-such-folder", guardFO} {
+			before := f.snapshot(t)
+			_, err := f.svc.CreateCommit(t.Context(), folderID, guardOwner, "guard pin", []entity.FileChange{guardModify("fo")})
+			f.assertRefused(t, before, err, permission.ErrUnauthenticated)
+		}
+	})
+	t.Run("context owner, author member", func(t *testing.T) {
+		f := newCommitGuardFixture(t)
+		before := f.snapshot(t)
+		_, err := f.svc.CreateCommit(guardCtx(t, guardOwner), guardFO, guardMember, "guard pin", []entity.FileChange{guardModify("fo")})
+		f.assertRefused(t, before, err, permission.ErrPermissionDenied)
+	})
+	t.Run("context member, author owner", func(t *testing.T) {
+		f := newCommitGuardFixture(t)
+		before := f.snapshot(t)
+		_, err := f.svc.CreateCommit(guardCtx(t, guardMember), guardFO, guardOwner, "guard pin", []entity.FileChange{guardModify("fo")})
+		f.assertRefused(t, before, err, permission.ErrPermissionDenied)
+	})
+}

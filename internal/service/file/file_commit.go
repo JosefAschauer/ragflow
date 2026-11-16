@@ -170,7 +170,7 @@ func (s *FileCommitService) CreateCommit(ctx context.Context, folderID, authorID
 		// Authorize the named files against the rows this transaction is about
 		// to write, holding them so a concurrent move cannot relocate a file
 		// between the ancestry check and the update below.
-		if err := s.authorizeCommitFiles(ctx, tx, folderID, changes, treeState); err != nil {
+		if err := s.authorizeCommitFiles(ctx, tx, folderID, authorID, changes, treeState); err != nil {
 			return err
 		}
 
@@ -348,7 +348,23 @@ func (s *FileCommitService) CreateCommit(ctx context.Context, folderID, authorID
 // It runs inside the commit transaction and locks the rows it reads: a
 // concurrent move would otherwise be able to relocate a file (or one of its
 // ancestors) after the parent chain was checked and before the write.
-func (s *FileCommitService) authorizeCommitFiles(ctx context.Context, tx *gorm.DB, folderID string, changes []entity.FileChange, treeState map[string]interface{}) error {
+//
+// Placement only proves where a file is, not that the caller may write it.
+// After the last locking read the caller must hold Update on the commit
+// folder: a commit rewrites the folder's tree state, including tombstones for
+// files other users committed. The checker reads plainly on tx, so no checker
+// call may come before the last locking read.
+func (s *FileCommitService) authorizeCommitFiles(ctx context.Context, tx *gorm.DB, folderID, authorID string, changes []entity.FileChange, treeState map[string]interface{}) error {
+	// The checker authorizes the context identity while the commit row
+	// records authorID; both must name the same user.
+	userID := permission.UserIDFromContext(ctx)
+	if strings.TrimSpace(userID) == "" {
+		return permission.ErrUnauthenticated
+	}
+	if userID != authorID {
+		return fmt.Errorf("%w: commit author does not match the request identity", permission.ErrPermissionDenied)
+	}
+
 	var folder entity.File
 	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ?", folderID).First(&folder).Error; err != nil {
 		return fmt.Errorf("resolve commit folder %s: %w", folderID, err)
@@ -403,7 +419,32 @@ func (s *FileCommitService) authorizeCommitFiles(ctx context.Context, tx *gorm.D
 			}
 		}
 	}
-	return ensureFilesInFolder(tx, folderID, scoped)
+	if err := ensureFilesInFolder(tx, folderID, scoped); err != nil {
+		return err
+	}
+
+	// The folder, every target and every ancestor are locked by now. The
+	// checker shares the transaction but takes no locks of its own: the File
+	// rows it judges are already held, and locking the dataset rows behind a
+	// link would hold them across the object writes of the commit.
+	checker := permission.NewDatabaseChecker(tx)
+	if err := checker.CheckResource(ctx, permission.ResourceRef{
+		Kind: permission.ResourceKindFolder,
+		ID:   folder.ID,
+	}, permission.OperationUpdate); err != nil {
+		return commitPermissionError(err, "folder "+folder.ID)
+	}
+	return nil
+}
+
+// commitPermissionError reports a checker denial as ErrPermissionDenied, so a
+// missing, foreign and forbidden target all answer alike. Any other checker
+// error, such as a database fault, is returned unchanged.
+func commitPermissionError(err error, subject string) error {
+	if errors.Is(err, permission.ErrPermissionDenied) || errors.Is(err, permission.ErrResourceNotFound) {
+		return fmt.Errorf("%w: %s", permission.ErrPermissionDenied, subject)
+	}
+	return err
 }
 
 // lockedCommitFiles loads file rows for the commit transaction with write locks
