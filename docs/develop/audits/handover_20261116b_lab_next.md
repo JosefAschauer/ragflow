@@ -24,8 +24,13 @@ session (ragflow-go-cf) is still the coordinator and the only register writer.
   - r2: `audits/rc153_items13_20261116/enumeration.md` (`51f8faf87`);
   - sol r1: `59fb4885e`.
 
-  New register entry **RC-164** covers the D1-D9 defects (`e89d198b2`). The prod session is asked for Q7 (bucket scan)
-  and Q8 (fork move and delete parity).
+  New register entry **RC-164** covers the D1-D9 defects (`e89d198b2`). The prod session answered Q7 and Q8
+  (`cb7047597`):
+  - the fork has the same shapes, and its folder delete destroys history objects;
+  - production needs no file-commit repair.
+
+  It also found RC-165 (`record_page_edit` swallows a failed put) and RC-166 (test residue in the production DB
+  from 2026-10-24). Deleting those rows needs the operator's OK.
 
 ## Open operator decisions
 
