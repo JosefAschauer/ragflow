@@ -64,9 +64,9 @@ Each unit follows the usual route:
 5. merge;
 6. deploy, only with the operator's OK.
 
-**New rule (operator, 2026-11-16):** the planning of critical security fixes goes to **Claude-Mythos-5-2**. How to
-invoke it is not yet confirmed; it is not an Agent model option here. Ask the operator before units 1 and 2, and do not
-substitute another model. Memory: `feedback_security_planning_mythos.md`.
+**New rule (operator, 2026-11-16):** the planning of critical security fixes goes to **Claude-Mythos-5-2**. It appears
+as a Claude model once Claude Code is restarted; the prod session already has it. Check that it is listed before units
+1 and 2, and do not substitute another model. Memory: `feedback_security_planning_mythos.md`.
 
 1. **RC-153 item 2 (security, lab).** File commits authorise only Read on the commit folder. Any team member with Read
    can rewrite `location` and `size` of every File in the tree (`handler/file_commit.go:137-147`,
@@ -131,7 +131,7 @@ Merged worktrees that can be removed with the operator's OK: `ragflow_go-userdel
    - This is today's lab behaviour (`convertFiles`), so no lab code change is needed.
    - Recorded in `rc146_147_linked_files_20261114/design.md` §10.
    - Binding for the fork too; the ragflow_p1 session was told.
-5. **Still open:** how to reach Claude-Mythos-5-2 (above).
+5. **Claude-Mythos-5-2:** a Claude model after a Claude Code restart (above).
 
 ## Where things are
 
