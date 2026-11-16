@@ -95,3 +95,9 @@ The remote gate sends only the explicit jina-v4 profile, or a `base_url` with mo
      - remove the model rows and the test dataset.
 
      Operator decision.
+
+## 6. Operator decision (2026-11-16, binding)
+
+Keep `vidore/colqwen2.5-v0.2`. Load it, and the ColQwen/ColPali family that `_ColPaliEngineAdapter` claims today,
+through Sentence Transformers v6 `MultiVectorEncoder`. Delete `_ColPaliEngineAdapter` and colpali_engine from both
+trees, and bump sentence-transformers to v6. The adapter also becomes the path for ColQwen3.5 on new datasets later.

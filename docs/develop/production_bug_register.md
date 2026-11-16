@@ -3327,7 +3327,10 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     delete `_ColPaliEngineAdapter` in both trees.
   - Lab: no row and no dataset names a ColQwen/ColPali model (lab SQL, 2026-11-16). The adapter code is identical in
     `vision_sidecar/vendor`.
-  - Production steps: none until decided; it is a test dataset.
+  - Operator decision (2026-11-16): keep the model. Load the ColQwen/ColPali family through Sentence Transformers v6
+    `MultiVectorEncoder` and delete `_ColPaliEngineAdapter` in both trees. Design:
+    `audits/deprecated_colpali_20261116/design.md`.
+  - Production steps: after the fork change, re-parse `qdrant_vision_test` so its vectors come from the new runtime.
   - Fix direction: exclude the self-parented row in the sub-folder query (or walk with a visited set). One pin per tree:
     the changes scan on a root folder terminates and lists files of nested sub-folders.
   - Production steps: none until fixed.
