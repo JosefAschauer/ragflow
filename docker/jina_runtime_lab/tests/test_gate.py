@@ -1,0 +1,178 @@
+"""Pins for gate/u0b_gate.py: the metric and verdict functions, and one end-to-end run against CPU stubs."""
+
+from __future__ import annotations
+
+import copy
+import json
+import os
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+import numpy as np
+
+LAB = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(LAB / "gate"))
+import u0b_gate as gate  # noqa: E402
+
+
+def _collected(seed: int = 0, queries: int = 6, pages: int = 8, passages: int = 7) -> gate.Collected:
+    rng = np.random.default_rng(seed)
+
+    def mv(rows):
+        return rng.standard_normal((rows, 128))
+
+    return gate.Collected(
+        multivectors={
+            "query_mv_single": [mv(5 + i % 3) for i in range(queries)],
+            "query_mv_batch": [mv(5 + i % 3) for i in range(queries)],
+            "page_mv_single": [mv(40 + i) for i in range(pages)],
+            "page_mv_batch": [mv(40 + i) for i in range(pages)],
+        },
+        singles={"query_sv_single": [rng.standard_normal(2048) for _ in range(queries)]},
+        passage_scores=[list(rng.uniform(1, 5, passages)) for _ in range(queries)],
+    )
+
+
+class VerdictPin(unittest.TestCase):
+    def test_identical_sides_pass(self):
+        side = _collected()
+        report = gate.evaluate(side, copy.deepcopy(side))
+        self.assertEqual(report["verdict"], "PASS", report["failures"])
+        self.assertAlmostEqual(report["summary"]["worst_token_cosine_min"], 1.0)
+
+    def test_token_count_mismatch_is_drift(self):
+        reference = _collected()
+        native = copy.deepcopy(reference)
+        native.multivectors["page_mv_batch"][2] = native.multivectors["page_mv_batch"][2][:-1]
+        report = gate.evaluate(native, reference)
+        self.assertEqual(report["verdict"], "JinaDrift")
+        self.assertEqual(report["failures"], ["page_mv_batch[2]"])
+
+    def test_one_drifting_token_fails_the_minimum(self):
+        reference = _collected()
+        native = copy.deepcopy(reference)
+        native.multivectors["query_mv_single"][1][0] = -native.multivectors["query_mv_single"][1][0]
+        report = gate.evaluate(native, reference)
+        self.assertIn("query_mv_single[1]", report["failures"])
+
+    def test_one_token_below_the_minimum_with_a_passing_mean(self):
+        reference = _collected()
+        native = copy.deepcopy(reference)
+        page = native.multivectors["page_mv_single"][5]
+        row = page[3] / np.linalg.norm(page[3])
+        orth = np.random.default_rng(5).standard_normal(row.shape)
+        orth -= orth.dot(row) * row
+        orth /= np.linalg.norm(orth)
+        page[3] = 0.98 * row + np.sqrt(1 - 0.98**2) * orth
+        m = gate.multivector_metrics(page, reference.multivectors["page_mv_single"][5])
+        self.assertGreater(m["cosine_mean"], gate.TOKEN_COSINE_MEAN)
+        self.assertLess(m["cosine_min"], gate.TOKEN_COSINE_MIN)
+        self.assertEqual(gate.evaluate(native, reference)["failures"], ["page_mv_single[5]"])
+
+    def test_small_uniform_drift_fails_the_mean(self):
+        reference = _collected()
+        native = copy.deepcopy(reference)
+        rng = np.random.default_rng(9)
+        page = native.multivectors["page_mv_single"][0]
+        native.multivectors["page_mv_single"][0] = page + 0.06 * np.linalg.norm(page, axis=1, keepdims=True) * rng.standard_normal(page.shape) / np.sqrt(128)
+        m = gate.multivector_metrics(native.multivectors["page_mv_single"][0], page)
+        self.assertGreater(m["cosine_min"], gate.TOKEN_COSINE_MIN)
+        self.assertLess(m["cosine_mean"], gate.TOKEN_COSINE_MEAN)
+        self.assertIn("page_mv_single[0]", gate.evaluate(native, reference)["failures"])
+
+    def test_single_vector_drift(self):
+        reference = _collected()
+        native = copy.deepcopy(reference)
+        v = native.singles["query_sv_single"][3]
+        native.singles["query_sv_single"][3] = v + 0.05 * np.linalg.norm(v) * np.random.default_rng(4).standard_normal(v.shape) / np.sqrt(v.size)
+        self.assertEqual(gate.evaluate(native, reference)["failures"], ["query_sv_single[3]"])
+
+    def test_top5_order_change_is_drift(self):
+        reference = _collected()
+        native = copy.deepcopy(reference)
+        q = native.multivectors["query_mv_single"][0]
+        scores = [gate.maxsim(q, p) for p in native.multivectors["page_mv_single"]]
+        first, second = gate.top_k(scores)[:2]
+        pages = native.multivectors["page_mv_single"]
+        pages[first], pages[second] = pages[second], pages[first]
+        failures = gate.evaluate(native, reference)["failures"]
+        self.assertIn("page_maxsim_top5[0]", failures)
+
+    def test_passage_score_tolerance(self):
+        reference = _collected()
+        native = copy.deepcopy(reference)
+        native.passage_scores[2] = [s * 1.005 for s in native.passage_scores[2]]
+        self.assertEqual(gate.evaluate(native, reference)["verdict"], "PASS")
+        native.passage_scores[2] = [s * 1.02 for s in reference.passage_scores[2]]
+        self.assertEqual(gate.evaluate(native, reference)["failures"], ["passage_score[2]"])
+
+    def test_maxsim_matches_hand_computation(self):
+        q = np.array([[1.0, 0.0], [0.0, 2.0], [0.0, 0.0]])
+        d = np.array([[3.0, 0.0], [1.0, 1.0]])
+        self.assertAlmostEqual(gate.maxsim(q, d), 1.0 + 1.0 / np.sqrt(2))
+
+    def test_health_mismatches_invalidate(self):
+        ok = {"status": "ok", "model": "jinaai/jina-embeddings-v4", "device": "cuda", "dtype": "bfloat16", "batch_size": 1}
+        self.assertEqual(gate.check_health(ok, dict(ok), False), [])
+        self.assertTrue(gate.check_health({**ok, "batch_size": 8}, ok, False))
+        self.assertEqual(gate.check_health({**ok, "batch_size": 8}, ok, True), [])
+        self.assertTrue(gate.check_health({**ok, "dtype": "float32"}, ok, True))
+        self.assertTrue(gate.check_health({**ok, "device": "cpu"}, ok, True))
+
+
+def _free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+class GateEndToEndPin(unittest.TestCase):
+    """The whole script over HTTP against two stub runtimes and the real fixtures."""
+
+    def _stub(self, noise: str, batch: str = "1"):
+        port = _free_port()
+        env = {**os.environ, "STUB_NOISE": noise, "STUB_BATCH": batch}
+        proc = subprocess.Popen(
+            [sys.executable, "-B", "-m", "uvicorn", "gate_stub:app", "--host", "127.0.0.1", "--port", str(port), "--log-level", "warning"],
+            cwd=str(Path(__file__).resolve().parent), env=env,
+        )
+        self.addCleanup(proc.wait, 10)
+        self.addCleanup(proc.terminate)
+        for _ in range(100):
+            try:
+                socket.create_connection(("127.0.0.1", port), 0.2).close()
+                return f"http://127.0.0.1:{port}"
+            except OSError:
+                time.sleep(0.1)
+        self.fail("stub did not start")
+
+    def _run(self, native: str, reference: str, *extra: str):
+        with tempfile.TemporaryDirectory() as out:
+            code = gate.main(["--native", native, "--reference", reference, "--out", out, "--fixtures", str(LAB / "gate"), *extra])
+            return code, json.loads((Path(out) / "u0b_gate_report.json").read_text())
+
+    def test_identical_runtimes_pass_and_drifting_one_fails(self):
+        reference = self._stub("0")
+        code, report = self._run(self._stub("0"), reference)
+        self.assertEqual((code, report["verdict"]), (0, "PASS"), report.get("failures"))
+        self.assertEqual(report["summary"]["fixtures"], 20 * 4 + 20 * 4)
+        self.assertEqual(report["summary"]["rankings"], 20 + 20)
+        code, report = self._run(self._stub("0.05"), reference)
+        self.assertEqual((code, report["verdict"]), (1, "JinaDrift"))
+
+    def test_batch_size_mismatch_is_invalid_unless_allowed(self):
+        reference = self._stub("0")
+        native = self._stub("0", batch="8")
+        code, report = self._run(native, reference)
+        self.assertEqual((code, report["verdict"]), (2, "GateInvalid"))
+        code, report = self._run(native, reference, "--allow-batch-mismatch")
+        self.assertEqual(code, 0)
+
+
+if __name__ == "__main__":
+    unittest.main()
