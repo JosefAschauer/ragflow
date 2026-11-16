@@ -72,6 +72,8 @@ docker/jina_runtime_lab/tests/run_tests.sh            # unit pins for the loader
 ## Second instance and the equivalence gate (needs an operator-granted GPU slot)
 
 ```bash
+free -g                        # the load holds the bf16 weights (~7.5 GiB) in host RAM before moving them to the GPU;
+nvidia-smi                     # the instance is capped at 12 GiB host memory and needs ~8.5 GB of VRAM
 docker compose -p ragflow-go-jina-native -f docker/jina_runtime_lab/compose.jina-native.yml up -d
 # wait for "Model loaded" in: docker logs ragflow-go-jina-native
 docker/jina_runtime_lab/gate/run_gate.sh <out dir>
@@ -82,8 +84,11 @@ docker compose -p ragflow-go-jina-native -f docker/jina_runtime_lab/compose.jina
 (`model-egress:18080`), checks `/health` on both (same model, dtype, batch size, CUDA), and writes
 `u0b_gate_report.json` with per-fixture metrics and the verdict `PASS` or `JinaDrift` (`GateInvalid` when the health
 check fails). Fixtures: `gate/texts.json` (20 queries, 20 passages) and `gate/pages/` (20 pages rendered by
-`gate/render_pages.py`, sizes 180x270 to 796x1030, three above the processor's max_pixels; sha256 in
-`pages_manifest.json`).
+`gate/render_pages.py`, sizes 180x270 to 796x1030; four of them, pages 02, 03, 11 and 15, are above the
+processor's max_pixels of 602112 and get scaled down; sha256 in `pages_manifest.json`). Besides the verdict, the
+report splits each page's per-token cosine into image-token and text-token rows and names the worst token, and
+`u0b_gate_vectors.npz` keeps both sides' raw outputs for diagnosing a drift offline. A failed request ends the run
+as `GateError` (exit 3) with the partial data kept.
 
 Gate limits:
 - Production runs `HF_RUNTIME_MAX_BATCH_SIZE=1`, so it never pads a model batch. The instance matches it by default;
@@ -93,3 +98,5 @@ Gate limits:
   <= 1%, identical top-5) is its own, the design sets none.
 - The reference requests run on production's shared GPU; an OOM there falls back to its CPU path (float32) and would
   show as drift.
+- The fixture passages are short (under about 70 tokens); production chunks run far longer.
+- server.py's `/score` reports `max(0.0, MaxSim)` (production code, unchanged here).

@@ -270,6 +270,30 @@ class TinyLoadPin(TinyModelCase):
         torch.testing.assert_close(visual, self.parts["base"]["visual.blocks.0.mlp.down_proj.weight"])
 
 
+class Bfloat16LoadPin(unittest.TestCase):
+    """The instance loads bfloat16: the merge runs in float32 and is rounded once into bf16; a forward works."""
+
+    def test_bf16_merge_projector_and_forward(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            parts = build_tiny_snapshot(Path(tmp))
+            model = jn.load_from_snapshot(tmp, dtype=torch.bfloat16)
+        scale = TINY_ALPHA / TINY_R
+        target = "model.language_model.layers.0.self_attn.q_proj"
+        a = parts["lora"][f"base_model.model.{target}.lora_A.retrieval.weight"]
+        b = parts["lora"][f"base_model.model.{target}.lora_B.retrieval.weight"]
+        base = parts["base"]["model.layers.0.self_attn.q_proj.weight"].to(torch.bfloat16)
+        expected = (base.to(torch.float32) + scale * (b @ a)).to(torch.bfloat16)
+        merged = dict(model.backbone.named_modules())[target].weight.data
+        self.assertEqual(merged.dtype, torch.bfloat16)
+        self.assertTrue(torch.equal(merged, expected))
+        self.assertEqual(model.multi_vector_projector.weight.dtype, torch.bfloat16)
+        single = model.encode_text(["a b c", "d"], task="retrieval", return_numpy=True)
+        self.assertEqual((single.dtype, single.shape), (np.float32, (2, 64)))
+        page = model.encode_image([Image.open(FIXTURES / "rope_1.png").convert("RGB")], task="retrieval", return_multivector=True, return_numpy=True)
+        self.assertEqual((page.dtype, page.shape[0], page.shape[2]), (np.float32, 1, TINY_PROJECTOR_DIM))
+        self.assertTrue(np.isfinite(page).all() and np.isfinite(single).all())
+
+
 class LoraPin(unittest.TestCase):
     def test_merge_on_4x4_linear_equals_base_plus_low_rank(self):
         torch.manual_seed(1)
@@ -374,6 +398,17 @@ class ShapePin(TinyModelCase):
         self.assertEqual([np.asarray(item).shape for item in one], [(lengths[0], TINY_PROJECTOR_DIM)])
         scalar = self.model.encode_text(texts[0], task="retrieval", return_numpy=True)
         self.assertEqual(scalar.shape, (64,))
+
+    def test_more_items_than_batch_size(self):
+        texts = ["first text", "the second one is a bit longer", "third"]
+        single = self.model.encode_text(texts, task="retrieval", batch_size=2, return_numpy=True)
+        self.assertEqual(single.shape, (3, 64))
+        alone = np.stack([self.model.encode_text([t], task="retrieval", return_numpy=True)[0] for t in texts])
+        cosines = np.sum(single * alone, axis=1) / (np.linalg.norm(single, axis=1) * np.linalg.norm(alone, axis=1))
+        self.assertGreater(cosines.min(), 0.999)
+        many = self.model.encode_text(texts, task="retrieval", batch_size=2, return_multivector=True)
+        lengths = [int(jn.process_texts(self.model.processor, [t], prefix="Query")["attention_mask"].sum()) for t in texts]
+        self.assertEqual([t.shape[0] for t in many], lengths)
 
     def test_unsupported_arguments_refuse(self):
         with self.assertRaises(ValueError):

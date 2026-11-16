@@ -15,6 +15,16 @@ from fastapi import FastAPI
 app = FastAPI()
 NOISE = float(os.environ.get("STUB_NOISE", "0"))
 BATCH = int(os.environ.get("STUB_BATCH", "1"))
+FAIL_PATH = os.environ.get("STUB_FAIL", "")  # this path answers 500, like a runtime error mid-gate
+
+
+@app.middleware("http")
+async def fail_on_path(request, call_next):
+    if FAIL_PATH and request.url.path == FAIL_PATH:
+        from fastapi.responses import JSONResponse
+
+        return JSONResponse({"detail": "stub failure"}, status_code=500)
+    return await call_next(request)
 
 
 def _rng(tag: str, payload: bytes) -> np.random.Generator:

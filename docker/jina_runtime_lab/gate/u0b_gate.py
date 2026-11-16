@@ -12,7 +12,9 @@ observable as /score values; this gate requires a relative score difference <= 1
 passages per query (the design sets no threshold for that cell). Any miss is the verdict JinaDrift.
 
 Run it with run_gate.sh (a container on the native instance's network and the lab's model-egress network).
-Writes <out>/u0b_gate_report.json and prints the verdict; exit 0 PASS, 1 JinaDrift, 2 GateInvalid.
+Writes <out>/u0b_gate_report.json (per-fixture metrics; page fixtures split image-token and text-token cosines and
+name the worst token) and <out>/u0b_gate_vectors.npz (both sides' raw outputs), and prints the verdict.
+Exit 0 PASS, 1 JinaDrift, 2 GateInvalid (health check), 3 GateError (a request failed; partial data kept).
 """
 
 from __future__ import annotations
@@ -36,6 +38,7 @@ SCORE_RELATIVE = 0.01
 TOP_K = 5
 PAGE_BATCHES = [[0, 1, 2, 3, 4, 5, 6, 7], [8, 9, 10, 11], [12, 13, 14, 15, 16, 17, 18, 19]]
 TEXT_BATCHES = [list(range(0, 8)), list(range(8, 16)), list(range(16, 20))]
+IMAGE_PREFIX_TOKENS, IMAGE_SUFFIX_TOKENS = 4, 7
 
 
 # ---- metrics (pure) -------------------------------------------------------------------------------------------
@@ -46,15 +49,34 @@ def _unit_rows(matrix: np.ndarray) -> np.ndarray:
     return matrix / np.maximum(np.linalg.norm(matrix, axis=-1, keepdims=True), 1e-12)
 
 
-def multivector_metrics(native: np.ndarray, reference: np.ndarray) -> dict[str, Any]:
+def page_image_span(tokens: int) -> tuple[int, int]:
+    """Rows of a page multivector that are image tokens: the fixed prompt has 4 tokens before them
+    (<|im_start|> user \\n <|vision_start|>) and 7 after (<|vision_end|> Describe the image . <|im_end|> \\n)."""
+    return IMAGE_PREFIX_TOKENS, tokens - IMAGE_SUFFIX_TOKENS
+
+
+def multivector_metrics(
+    native: np.ndarray, reference: np.ndarray, image_span: tuple[int, int] | None = None
+) -> dict[str, Any]:
     native, reference = np.asarray(native, dtype=np.float64), np.asarray(reference, dtype=np.float64)
     if native.ndim != 2 or reference.ndim != 2 or native.shape != reference.shape:
         return {"tokens_native": int(native.shape[0]) if native.ndim == 2 else -1,
                 "tokens_reference": int(reference.shape[0]) if reference.ndim == 2 else -1,
                 "token_count_equal": False, "cosine_mean": None, "cosine_min": None}
     cosines = np.sum(_unit_rows(native) * _unit_rows(reference), axis=1)
-    return {"tokens_native": int(native.shape[0]), "tokens_reference": int(reference.shape[0]),
-            "token_count_equal": True, "cosine_mean": float(cosines.mean()), "cosine_min": float(cosines.min())}
+    metrics = {"tokens_native": int(native.shape[0]), "tokens_reference": int(reference.shape[0]),
+               "token_count_equal": True, "cosine_mean": float(cosines.mean()), "cosine_min": float(cosines.min()),
+               "argmin_token": int(cosines.argmin())}
+    if image_span is not None:
+        # Localises a drift (design section 5): image-token rows only point at the 3D rope positions or the
+        # vision tower, a uniform drift over both at the norm or the LoRA merge.
+        start, end = image_span
+        inside = np.zeros(len(cosines), dtype=bool)
+        inside[start:end] = True
+        metrics.update({"cosine_mean_image_tokens": float(cosines[inside].mean()) if inside.any() else None,
+                        "cosine_mean_text_tokens": float(cosines[~inside].mean()) if (~inside).any() else None,
+                        "argmin_in_image_span": bool(inside[cosines.argmin()])})
+    return metrics
 
 
 def single_metrics(native: np.ndarray, reference: np.ndarray) -> dict[str, Any]:
@@ -108,7 +130,8 @@ def evaluate(native: Collected, reference: Collected) -> dict[str, Any]:
     failures: list[str] = []
     for name in sorted(reference.multivectors):
         for index, (n, r) in enumerate(zip(native.multivectors[name], reference.multivectors[name], strict=True)):
-            m = multivector_metrics(n, r)
+            span = page_image_span(len(r)) if name.startswith("page_") else None
+            m = multivector_metrics(n, r, span)
             ok = multivector_ok(m)
             fixtures.append({"fixture": f"{name}[{index}]", "kind": "multivector", "pass": ok, **m})
             if not ok:
@@ -187,9 +210,12 @@ def _image_part(data: bytes) -> dict[str, Any]:
     return {"type": "image_url", "image_url": {"url": "data:image/png;base64," + base64.b64encode(data).decode()}}
 
 
-def collect(endpoint: Endpoint, queries: list[str], passages: list[str], pages: list[bytes]) -> Collected:
-    mv: dict[str, list[np.ndarray]] = {}
-    sv: dict[str, list[np.ndarray]] = {}
+def collect(
+    endpoint: Endpoint, queries: list[str], passages: list[str], pages: list[bytes], into: Collected | None = None
+) -> Collected:
+    """Fill `into` step by step, so a transport error leaves what was already collected in it."""
+    collected = into if into is not None else Collected(multivectors={}, singles={}, passage_scores=[])
+    mv, sv, scores = collected.multivectors, collected.singles, collected.passage_scores
 
     def pooling_text(items):
         return [np.asarray(d["data"]) for d in endpoint.post("/pooling", {"input": items})["data"]]
@@ -208,13 +234,25 @@ def collect(endpoint: Endpoint, queries: list[str], passages: list[str], pages: 
     for mode, texts in (("query", queries), ("passage", passages)):
         sv[f"{mode}_sv_single"] = [embed([t], mode)[0] for t in texts]
         sv[f"{mode}_sv_batch"] = [v for batch in TEXT_BATCHES for v in embed([texts[i] for i in batch], mode)]
-    scores = []
     for query in queries:
         body = {"text_1": query, "text_2": [{"content": [{"type": "text", "text": p}]} for p in passages]}
         results = endpoint.post("/score", body)["results"]
         by_index = {r["index"]: float(r["relevance_score"]) for r in results}
         scores.append([by_index[i] for i in range(len(passages))])
-    return Collected(multivectors=mv, singles=sv, passage_scores=scores)
+    return collected
+
+
+def save_vectors(path: Path, sides: dict[str, Collected]) -> None:
+    """Both sides' raw outputs, for diagnosing a JinaDrift without another production GPU window."""
+    arrays: dict[str, np.ndarray] = {}
+    for side, collected in sides.items():
+        for group in (collected.multivectors, collected.singles):
+            for name, items in group.items():
+                for index, item in enumerate(items):
+                    arrays[f"{side}/{name}/{index}"] = np.asarray(item, dtype=np.float32)
+        if collected.passage_scores:
+            arrays[f"{side}/passage_scores"] = np.asarray(collected.passage_scores, dtype=np.float64)
+    np.savez_compressed(path, **arrays)
 
 
 def check_health(native: dict[str, Any], reference: dict[str, Any], allow_batch_mismatch: bool) -> list[str]:
@@ -264,22 +302,42 @@ def main(argv: list[str] | None = None) -> int:
     api_key = os.environ.get(args.api_key_env, "")
     native = Endpoint(args.native, api_key, args.timeout)
     reference = Endpoint(args.reference, api_key, args.timeout)
-    health = {"native": native.get("/health"), "reference": reference.get("/health")}
-    problems = check_health(health["native"], health["reference"], args.allow_batch_mismatch)
-    report: dict[str, Any] = {"health": health, "native": args.native, "reference": args.reference,
+    report: dict[str, Any] = {"native": args.native, "reference": args.reference,
                               "pages": manifest, "queries": len(queries), "passages": len(passages)}
+    health: dict[str, Any] = {}
+    for side, endpoint in (("native", native), ("reference", reference)):
+        try:
+            health[side] = endpoint.get("/health")
+        except Exception as error:
+            report.update({"verdict": "GateError", "side": side, "error": f"{type(error).__name__}: {error}"[:2000]})
+            (out / "u0b_gate_report.json").write_text(json.dumps(report, indent=1) + "\n")
+            print(json.dumps({"verdict": "GateError", "side": side, "error": report["error"]}))
+            return 3
+    report["health"] = health
+    problems = check_health(health["native"], health["reference"], args.allow_batch_mismatch)
     if problems:
         report.update({"verdict": "GateInvalid", "problems": problems})
         (out / "u0b_gate_report.json").write_text(json.dumps(report, indent=1) + "\n")
         print(json.dumps({"verdict": "GateInvalid", "problems": problems}))
         return 2
 
-    started = time.time()
-    collected_reference = collect(reference, queries, passages, pages)
-    reference_seconds = time.time() - started
-    collected_native = collect(native, queries, passages, pages)
-    report.update(evaluate(collected_native, collected_reference))
-    report["seconds"] = {"reference": round(reference_seconds, 1), "native": round(time.time() - started - reference_seconds, 1)}
+    sides = {side: Collected(multivectors={}, singles={}, passage_scores=[]) for side in ("reference", "native")}
+    seconds: dict[str, float] = {}
+    for side, endpoint in (("reference", reference), ("native", native)):
+        started = time.time()
+        try:
+            collect(endpoint, queries, passages, pages, into=sides[side])
+        except Exception as error:  # transport or HTTP failure: no verdict on equivalence
+            save_vectors(out / "u0b_gate_vectors.npz", sides)
+            report.update({"verdict": "GateError", "side": side, "error": f"{type(error).__name__}: {error}"[:2000],
+                           "seconds": seconds})
+            (out / "u0b_gate_report.json").write_text(json.dumps(report, indent=1) + "\n")
+            print(json.dumps({"verdict": "GateError", "side": side, "error": report["error"]}))
+            return 3
+        seconds[side] = round(time.time() - started, 1)
+    save_vectors(out / "u0b_gate_vectors.npz", sides)
+    report.update(evaluate(sides["native"], sides["reference"]))
+    report["seconds"] = seconds
     (out / "u0b_gate_report.json").write_text(json.dumps(report, indent=1) + "\n")
     print(json.dumps({"verdict": report["verdict"], "failures": report["failures"], "summary": report["summary"]}))
     return 0 if report["verdict"] == "PASS" else 1

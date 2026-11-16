@@ -39,6 +39,10 @@ services:
             - driver: nvidia
               device_ids: ["0"]
               capabilities: [gpu]
+    # The load holds the bf16 weights (~7.5 GiB) in host RAM before moving them to the GPU; the cap keeps a failed
+    # load inside this container instead of the host's OOM killer (check `free -g` before `up`).
+    mem_limit: 12g
+    memswap_limit: 12g
     logging:
       driver: json-file
       options: {max-size: "10m", max-file: "3"}

@@ -111,6 +111,24 @@ class VerdictPin(unittest.TestCase):
         native.passage_scores[2] = [s * 1.02 for s in reference.passage_scores[2]]
         self.assertEqual(gate.evaluate(native, reference)["failures"], ["passage_score[2]"])
 
+    def test_page_image_span_matches_the_processor_prompt(self):
+        golden = json.loads((LAB / "tests" / "fixtures" / "rope_golden.json").read_text())
+        for ids, mask in zip(golden["input_ids"], golden["attention_mask"]):
+            ids = ids[: sum(mask)]
+            image = [i for i, token in enumerate(ids) if token == 151655]
+            self.assertEqual(gate.page_image_span(len(ids)), (image[0], image[-1] + 1))
+
+    def test_page_metrics_localise_an_image_token_drift(self):
+        rng = np.random.default_rng(6)
+        reference = rng.standard_normal((30, 128))
+        native = reference.copy()
+        start, end = gate.page_image_span(30)
+        native[start:end] += 0.3 * rng.standard_normal((end - start, 128))
+        m = gate.multivector_metrics(native, reference, (start, end))
+        self.assertTrue(m["argmin_in_image_span"])
+        self.assertAlmostEqual(m["cosine_mean_text_tokens"], 1.0)
+        self.assertLess(m["cosine_mean_image_tokens"], 0.99)
+
     def test_maxsim_matches_hand_computation(self):
         q = np.array([[1.0, 0.0], [0.0, 2.0], [0.0, 0.0]])
         d = np.array([[3.0, 0.0], [1.0, 1.0]])
@@ -134,9 +152,9 @@ def _free_port() -> int:
 class GateEndToEndPin(unittest.TestCase):
     """The whole script over HTTP against two stub runtimes and the real fixtures."""
 
-    def _stub(self, noise: str, batch: str = "1"):
+    def _stub(self, noise: str, batch: str = "1", fail: str = ""):
         port = _free_port()
-        env = {**os.environ, "STUB_NOISE": noise, "STUB_BATCH": batch}
+        env = {**os.environ, "STUB_NOISE": noise, "STUB_BATCH": batch, "STUB_FAIL": fail}
         proc = subprocess.Popen(
             [sys.executable, "-B", "-m", "uvicorn", "gate_stub:app", "--host", "127.0.0.1", "--port", str(port), "--log-level", "warning"],
             cwd=str(Path(__file__).resolve().parent), env=env,
@@ -151,19 +169,37 @@ class GateEndToEndPin(unittest.TestCase):
                 time.sleep(0.1)
         self.fail("stub did not start")
 
-    def _run(self, native: str, reference: str, *extra: str):
+    def _run(self, native: str, reference: str, *extra: str, vectors: list | None = None):
         with tempfile.TemporaryDirectory() as out:
             code = gate.main(["--native", native, "--reference", reference, "--out", out, "--fixtures", str(LAB / "gate"), *extra])
+            if vectors is not None and (Path(out) / "u0b_gate_vectors.npz").exists():
+                with np.load(Path(out) / "u0b_gate_vectors.npz") as saved:
+                    vectors.extend(saved.files)
             return code, json.loads((Path(out) / "u0b_gate_report.json").read_text())
 
     def test_identical_runtimes_pass_and_drifting_one_fails(self):
         reference = self._stub("0")
-        code, report = self._run(self._stub("0"), reference)
+        saved: list[str] = []
+        code, report = self._run(self._stub("0"), reference, vectors=saved)
         self.assertEqual((code, report["verdict"]), (0, "PASS"), report.get("failures"))
+        self.assertIn("native/page_mv_batch/19", saved)
+        self.assertIn("reference/passage_scores", saved)
+        page = next(f for f in report["fixtures"] if f["fixture"] == "page_mv_single[0]")
+        self.assertIn("argmin_in_image_span", page)
         self.assertEqual(report["summary"]["fixtures"], 20 * 4 + 20 * 4)
         self.assertEqual(report["summary"]["rankings"], 20 + 20)
         code, report = self._run(self._stub("0.05"), reference)
         self.assertEqual((code, report["verdict"]), (1, "JinaDrift"))
+
+    def test_failed_request_is_gate_error_with_partial_data(self):
+        saved: list[str] = []
+        code, report = self._run(self._stub("0", fail="/score"), self._stub("0"), vectors=saved)
+        self.assertEqual((code, report["verdict"], report["side"]), (3, "GateError", "native"))
+        self.assertIn("500", report["error"])
+        self.assertIn("reference/passage_scores", saved)
+        self.assertIn("native/passage_sv_batch/19", saved)
+        code, report = self._run("http://127.0.0.1:1", self._stub("0"))
+        self.assertEqual((code, report["verdict"]), (3, "GateError"))
 
     def test_batch_size_mismatch_is_invalid_unless_allowed(self):
         reference = self._stub("0")
