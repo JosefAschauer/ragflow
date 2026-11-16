@@ -259,7 +259,7 @@ func TestDeleteUserRemovesOwnedDataAndJoinedDocuments(t *testing.T) {
 	if err := db.First(&team, "id = ?", "team-kb").Error; err != nil || team.DocNum != 1 || team.TokenNum != 3 || team.ChunkNum != 4 {
 		t.Fatalf("joined dataset counters = %+v, err=%v", team, err)
 	}
-	if !slices.Equal(store.buckets, []string{"own-kb", "user-1-downloads"}) || !slices.Equal(store.emptyBuckets, []string{"own-folder"}) || !slices.Equal(store.files, []string{"own-kb/own.pdf", "team-kb/joined.pdf", "own-folder/own.pdf", "team-folder/joined.pdf"}) {
+	if !slices.Equal(store.buckets, []string{"own-kb", "user-1-downloads"}) || !slices.Equal(store.emptyBuckets, []string{"own-folder"}) || !slices.Equal(store.files, []string{"own-kb/own.pdf", "team-kb/joined.pdf", "team-folder/joined.pdf", "own-folder/own.pdf"}) {
 		t.Fatalf("storage cleanup = buckets %v, empty buckets %v, files %v", store.buckets, store.emptyBuckets, store.files)
 	}
 	if !slices.Contains(docEngine.dropped, "ragflow_user-1") || !slices.Contains(docEngine.dropped, "memory_user-1") || !slices.Contains(docEngine.deleted, "doc_id:[joined-doc]") || !slices.Contains(docEngine.deleted, "metadata:id:[joined-doc]") {
@@ -272,8 +272,8 @@ func TestDeleteUserRemovesOwnedDataAndJoinedDocuments(t *testing.T) {
 	}{
 		{"Removed document object", "document", "Joined document (joined-doc)"},
 		{"Removed document object", "dataset", "Team (team-kb)"},
-		{"Removed file object", "file", "own.pdf (own-file)"},
-		{"Removed empty folder bucket", "folder", "/ (own-folder)"},
+		{"Removed file object", "bucket", "own-folder"},
+		{"Removed empty folder bucket", "bucket", "own-folder"},
 	} {
 		matched := false
 		for _, entry := range logs.FilterMessage(check.message).All() {

@@ -3287,3 +3287,26 @@ Design `audits/rc153_items13_20261116/design.md` v2 §3.2 O5, §6 U5; reviews r1
   `TestDeleteFolderKeepsTheObjectWhenItsReleaseFails`; `internal/service/document`
   `TestFileDeleteFenceRefusalKeepsTheObjectThenTheRetryConverges` (D8); `internal/service`
   `TestCreateSpacePurgeGoesThroughTheFolderDelete`; integration (U7) `TestMoveIntoAFolderDuringItsDeleteOnMySQL` (D12).
+
+## L51 — User delete and the owner-gone repair delete rows first and then release what they named (RC-153 unit 3 U6, 2026-11-16)
+
+Design `audits/rc153_items13_20261116/design.md` v2 §3.2 O5, §6 U6; reviews r1 F2, r2 F2 (the pairs are read under lock).
+
+- User delete: the File-object block left `deleteExternalData`. The row transaction reads, `FOR UPDATE` and right
+  before its deletes, the pairs of the Files it removes (LOCAL, non-folder, with a location) and both sides of the
+  commit items it removes (by commit and by File) (`lockReleasedObjects`), plus the owned folders it removes that hold
+  no kept File. After it commits, `releaseFileObjects` releases each pair with `dao.ReleaseFileObject` (an object
+  another author's history or another File names stays) and removes the emptied folder buckets. A failed release
+  keeps the object, is logged with its pair and reported in the result (nothing re-drives it; GC unit). A row
+  transaction that fails on every attempt removes no File object. The kept-set read before the external deletes
+  stays; a File linked during the delete now keeps its object as well as its row (K10 flipped).
+- Owner-gone repair (`releaseOwnerGone`): the row delete first, then `dao.ReleaseFileObject`; notes "object shared with
+  file X; kept", "object named by commit item X; kept", "object already missing", "object retained: release failed".
+- Rule for upstream changes: a new user-data delete path that removes File rows or commit rows releases their pairs
+  after its row transaction, never before.
+- Pins: `internal/admin` `TestDeleteUserKeepsAnObjectAnotherAuthorsHistoryNames` (UD1, UD2),
+  `TestDeleteUserReleasesAnObjectOnlyItsRowsNamed` (UD3), `TestDeleteUserReleasesTheHistoryObjectsOfItsFolders` (UD4),
+  `TestDeleteUserLeavesTheSameKeyInAnotherBucket` (UD5), `TestDeleteUserRemovesNoFileObjectWhenTheRowsStay` (UD6),
+  `TestDeleteUserReportsARetainedObject` (UD7), K1-K26 (K10 flipped); `internal/service/document`
+  `TestRepairLinkedFilesKeepsAnObjectACommitItemNames` (RP1), `TestRepairLinkedFilesKeepsTheObjectWhenTheRowDeleteFails`
+  (RP4), K23-K26.

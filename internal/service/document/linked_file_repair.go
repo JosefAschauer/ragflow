@@ -644,39 +644,15 @@ func ownerGoneFile(db *gorm.DB, e *LinkedFileRepairEntry, now time.Time) (*entit
 	return &file, nil
 }
 
-// releaseOwnerGone removes an owner-gone File: its object unless another File
-// row names it (a missing or shared object is noted), its row, and, when no
+// releaseOwnerGone removes an owner-gone File: its row first, then its object
+// through dao.ReleaseFileObject, which keeps it while another File or a commit
+// item names it (a kept, missing or retained object is noted), and, when no
 // File row names its folder any more, the folder's bucket if it is empty (a
-// refusal is noted). Each write re-reads the predicate first.
+// refusal is noted). The row delete re-reads the predicate first.
 func releaseOwnerGone(ctx context.Context, store storage.Storage, e *LinkedFileRepairEntry, now time.Time) error {
 	db := dao.DB.WithContext(ctx)
 	if _, err := ownerGoneFile(db, e, now); err != nil {
 		return err
-	}
-	// Files of one folder can name one object (a commit stores content at a
-	// content-addressed key); the object stays while another File names it.
-	var sharing []string
-	if e.Key != "" {
-		if err := db.Model(&entity.File{}).Where("parent_id = ? AND location = ? AND id <> ?", e.Bucket, e.Key, e.FileID).
-			Order("id").Limit(1).Pluck("id", &sharing).Error; err != nil {
-			return err
-		}
-	}
-	switch {
-	case e.Key == "":
-		e.Note = "no object key"
-	case len(sharing) > 0:
-		e.Note = "object shared with file " + sharing[0] + "; kept"
-	default:
-		exists, err := store.ObjectExists(ctx, e.Bucket, e.Key)
-		if err != nil {
-			return err
-		}
-		if !exists {
-			e.Note = "object already missing"
-		} else if err := store.Remove(ctx, e.Bucket, e.Key); err != nil {
-			return err
-		}
 	}
 	if err := db.Transaction(func(tx *gorm.DB) error {
 		if _, err := ownerGoneFile(tx, e, now); err != nil {
@@ -685,6 +661,22 @@ func releaseOwnerGone(ctx context.Context, store storage.Storage, e *LinkedFileR
 		return requireOne(tx.Where("id = ?", e.FileID).Delete(&entity.File{}))
 	}); err != nil {
 		return err
+	}
+	if e.Key == "" {
+		e.Note = "no object key"
+	} else {
+		outcome, namer, err := dao.ReleaseFileObject(ctx, dao.DB, store, e.Bucket, e.Key)
+		switch {
+		case err != nil:
+			// The row is gone; the object stays as an unnamed object.
+			e.Note = "object retained: release failed: " + err.Error()
+		case outcome == dao.FileObjectKept && namer.Table == "file":
+			e.Note = "object shared with file " + namer.ID + "; kept"
+		case outcome == dao.FileObjectKept:
+			e.Note = "object named by commit item " + namer.ID + "; kept"
+		case outcome == dao.FileObjectMissing:
+			e.Note = "object already missing"
+		}
 	}
 	// The folder row went with its user; a File row still under the folder
 	// keeps the bucket.

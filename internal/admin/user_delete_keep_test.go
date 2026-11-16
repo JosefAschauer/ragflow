@@ -292,7 +292,9 @@ func TestDeleteUserFailsWhenTheTransactionKeptSetCannotBeRead(t *testing.T) {
 }
 
 // K10: a link to G made after the read before the File objects keeps G's row
-// and the link; G's object is lost (the recorded race).
+// and the link, and now its object too: objects are released after the row
+// transaction, from the rows it deleted (RC-153 unit 3 U6 closed the
+// recorded race).
 func TestDeleteUserKeepsTheRowOfAFileLinkedDuringTheDelete(t *testing.T) {
 	k := newKeepFixture(t)
 	fired := k.onLinkRead(false, func(*gorm.DB) {
@@ -306,8 +308,8 @@ func TestDeleteUserKeepsTheRowOfAFileLinkedDuringTheDelete(t *testing.T) {
 	if k.fileRow("G") != 1 || k.mapping("G", "D6") != 1 {
 		t.Fatalf("G rows = %d, mapping G -> D6 = %d; want both kept", k.fileRow("G"), k.mapping("G", "D6"))
 	}
-	if !k.removed("P/g.pdf") {
-		t.Fatalf("removed objects = %v, want G's object removed (the recorded race)", k.store.files)
+	if k.removed("P/g.pdf") {
+		t.Fatalf("removed objects = %v, want G's object kept with its row", k.store.files)
 	}
 }
 

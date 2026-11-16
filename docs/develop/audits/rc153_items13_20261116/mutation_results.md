@@ -142,3 +142,20 @@ Run: `-run 'TestDelete_|TestDeleteFolder' ./internal/service/file/`; D8 in `./in
 | U5-D6c-old-side-not-read | --- FAIL: TestDelete_D6_FolderDeleteTakesItsHistory (0.01s) | KILLED |
 | U5-D9-remove-before-rows | --- FAIL: TestDelete_D1_HistoryKeepsTheObject (0.01s); --- FAIL: TestDelete_D2_SiblingFileNamerKeepsTheObject (0.01s); --- FAIL: TestDelete_D3_OldSideNamerKeepsTheObject (0.01s); --- FAIL: TestDelete_D5_SubfolderFileHistoryKeepsTheObject (0.01s); --- FAIL: TestDelete_D9_RowFailureKeepsTheObject (0.01s); --- FAIL: TestDelete_D10_ReleasesThePairTheTransactionDeleted (0.01s) | KILLED |
 | U5-D8-remove-before-rows-document | --- FAIL: TestFileDeleteFenceRefusalKeepsTheObjectThenTheRetryConverges (0.02s) | KILLED |
+
+## U6 user delete and owner-gone repair (`internal/admin/user_delete.go`, `internal/service/document/linked_file_repair.go`)
+
+Run: `-run TestDeleteUser ./internal/admin/`; `-run TestRepairLinkedFiles ./internal/service/document/`. U6-UD3 is a two-edit mutant (the release moved before the row transaction). C15 (commit admission during user delete, integration) was not written; see the report.
+
+| Mutant | Pin(s) that failed | Verdict |
+|---|---|---|
+| U6-UD1-no-predicate | --- FAIL: TestDeleteUserKeepsAnObjectAKeptFileShares (0.04s); --- FAIL: TestDeleteUserKeepsAnObjectAFileOutsideTheDeleteNames (0.04s); --- FAIL: TestDeleteUserKeepsAnObjectOfAnotherUsersFolder (0.04s); --- FAIL: TestDeleteUserKeepsAnObjectAnotherAuthorsHistoryNames (0.08s); --- FAIL: TestDeleteUserKeepsAnObjectAnotherAuthorsHistoryNames/new (0.04s); --- FAIL: TestDeleteUserKeepsAnObjectAnotherAuthorsHistoryNames/old (0.04s) | KILLED |
+| U6-UD3-release-before-rows | --- FAIL: TestDeleteUserKeepsAFileASurvivingDocumentMaps (0.04s); --- FAIL: TestDeleteUserRemovesAFileOnlyItsOwnDocumentMaps (0.04s); --- FAIL: TestDeleteUserIgnoresAnotherUsersDocumentInADeletingDataset (0.04s); --- FAIL: TestDeleteUserIgnoresADanglingMapping (0.04s); --- FAIL: TestDeleteUserReleasesAnObjectOnlyItsRowsNamed (0.04s); --- FAIL: TestDeleteUserReleasesTheHistoryObjectsOfItsFolders (0.04s) | KILLED |
+| U6-UD4-item-pairs-not-read | --- FAIL: TestDeleteUserReleasesTheHistoryObjectsOfItsFolders (0.04s) | KILLED |
+| U6-UD4b-new-side-only | --- FAIL: TestDeleteUserReleasesTheHistoryObjectsOfItsFolders (0.04s) | KILLED |
+| U6-UD6-objects-before-rows | --- FAIL: TestDeleteUserKeepsAFileASurvivingDocumentMaps (0.04s); --- FAIL: TestDeleteUserKeepsTheRowOfAFileLinkedDuringTheDelete (0.04s); --- FAIL: TestDeleteUserKeepsTheRowOfAFileWhoseLinkWentDuringTheDelete (0.04s); --- FAIL: TestDeleteUserKeepsAnObjectAKeptFileShares (0.04s); --- FAIL: TestDeleteUserKeepsAnObjectAFileOutsideTheDeleteNames (0.04s); --- FAIL: TestDeleteUserKeepsAnObjectOfAnotherUsersFolder (0.04s) | KILLED |
+| U6-UD7-retained-not-reported | --- FAIL: TestDeleteUserReportsARetainedObject (0.04s) | KILLED |
+| U6-UD7b-abort-on-first-failure | --- FAIL: TestDeleteUserReportsARetainedObject (0.04s) | KILLED |
+| U6-K7-kept-folder-bucket-tried | --- FAIL: TestDeleteUserKeepsTheFolderBucketOfAKeptFile (0.04s) | KILLED |
+| U6-RP1-no-predicate | --- FAIL: TestRepairLinkedFilesReleasesAnOwnerGoneFileWithoutItsObject (0.02s); --- FAIL: TestRepairLinkedFilesKeepsAnObjectAnotherFileNames (0.02s); --- FAIL: TestRepairLinkedFilesKeepsAnObjectACommitItemNames (0.02s) | KILLED |
+| U6-RP4-remove-before-row | --- FAIL: TestRepairLinkedFilesReleasesAnOwnerGoneFile (0.02s); --- FAIL: TestRepairLinkedFilesReleasesAnOwnerGoneFileWithoutItsObject (0.02s); --- FAIL: TestRepairLinkedFilesKeepsAnObjectAnotherFileNames (0.02s); --- FAIL: TestRepairLinkedFilesKeepsAnObjectACommitItemNames (0.02s); --- FAIL: TestRepairLinkedFilesKeepsTheObjectWhenTheRowDeleteFails (0.02s) | KILLED |
