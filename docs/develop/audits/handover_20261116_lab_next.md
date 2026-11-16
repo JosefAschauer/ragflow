@@ -95,29 +95,43 @@ substitute another model. Memory: `feedback_security_planning_mythos.md`.
    - the 8 merge defects (WP17);
    - then the upstream PRs: the Qdrant connector, and RC-147 with L0-L2 and pins K1-K12, K20, K24-K26.
 
+7. **Dataset create form offers both types (decision 1, with #18).** It is web plus API wiring; run both halves of
+   the frontend-backend wire suite.
+8. **`ModelTypeDecision` renumbering in `--migrate` (decision 2).** Design first, starting with the discriminator
+   question. It is a data migration: dry run on a copy of the lab database, and back up before applying.
+
+Units 7 and 8 have no security dependency; they can run before or alongside 3-6, on merit.
+
 Merged worktrees that can be removed with the operator's OK: `ragflow_go-userdel`, `ragflow_go-u6`,
 `ragflow_go-rc146`, `ragflow_go-forktest`.
 
-## Decisions waiting for the operator
+## Operator decisions (2026-11-16, binding)
 
-None of these blocks units 1-5.
-
-1. **Web "create dataset" form (decision list #17, `seam_audit_20261114/all_dataset_decisions.md`; #18 follows).** The
-   lab's create dialog always makes a fork-style dataset. The standard upstream dataset types can no longer be created
-   from the web. Recommendation: offer both, with a choice of type at creation.
-2. **Stored number for "decision" models (`ModelTypeDecision`, L38).** The lab gave the fork's two vision model types
-   the numbers upstream uses for "decision" models, and moved upstream's decision type to a new number. A database
-   written by upstream would read its decision models as vision models. The lab database is fresh, so nothing is
-   affected today. Recommendation: accept it as a lab deviation, and record that adopting an upstream-written
-   database needs a one-time renumbering.
-3. **Lighter review route (memory `feedback_review_policy.md`, 2026-11-14 OPEN).** Agreed on 11-14 for low-risk
-   changes, then possibly withdrawn by "good work supersedes hurry"; never confirmed. The full route applies until
-   answered.
-4. **OCR setting on a file-manager link (`rc146_147_linked_files_20261114/design.md` §9-§10).** A dataset-to-dataset
-   link now carries the source document's OCR setting. A link from the file manager has no single source document, and
-   one file can feed several documents with different OCR settings. Recommendation: the new document takes the target
-   dataset's setting (today's behaviour). Production must apply the same rule.
-5. **How to reach Claude-Mythos-5-2** (above).
+1. **Web "create dataset" form: offer both** (decision list #17, `seam_audit_20261114/all_dataset_decisions.md`).
+   - The create dialog lets the user choose between the fork form (fork datasets) and upstream's form (built-in parsers
+     and pipelines).
+   - #18 follows from it: the settings save for an upstream-profile dataset must send upstream's normalised
+     parameters, not the fork's raw body.
+   - Both are fork-only per the list: fork code behind the fork predicate, in fork-owned files.
+   - New work unit 7 below.
+2. **`ModelTypeDecision` bit (L38): automatic renumbering.** `--migrate` renumbers stored decision models from bit 128
+   (upstream's value) to 512 (the lab's).
+   - **The design must settle first how the migration tells an upstream-written 128 (a decision model) from a
+     fork-written 128 (a vision-retrieval model).** In the lab and fork databases, 128 means vision retrieval, so a
+     blind remap would corrupt them. No wordlists or name heuristics (core contracts). Candidates: a recorded marker
+     of the schema's origin, or the model's own type data.
+   - If no reliable discriminator exists, bring that back to the operator before any code.
+   - New work unit 8 below.
+3. **Lighter review route for low-risk changes: ON.**
+   - Scope, as proposed on 11-16: documentation, register lines and test-only changes get no plan review and one sol
+     review of the diff.
+   - Every code change, small local fixes included, keeps the full route.
+   - Memory `feedback_review_policy.md` updated.
+4. **OCR setting on a file-manager (LOCAL) link: the new document takes the target dataset's OCR settings.**
+   - This is today's lab behaviour (`convertFiles`), so no lab code change is needed.
+   - Recorded in `rc146_147_linked_files_20261114/design.md` §10.
+   - Binding for the fork too; the ragflow_p1 session was told.
+5. **Still open:** how to reach Claude-Mythos-5-2 (above).
 
 ## Where things are
 

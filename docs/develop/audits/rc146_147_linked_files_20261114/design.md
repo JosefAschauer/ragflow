@@ -406,7 +406,9 @@ v1.1 folds design review r1 (sol, `u6_design_review_r1.md`, SHIP WITH FIXES, fin
 - **Out of scope, with reasons:**
   - `convertFiles :261`, the file-manager (LOCAL) link writer: such a File has no single source document. One File
     can map to several documents with different overrides, and the decision speaks of "the source document".
-    Whether the operator wants a rule there is open (§9).
+    **Operator decision (2026-11-16, binding for lab and fork):** a document created by a file-manager (LOCAL) link
+    takes the target dataset's OCR settings; nothing is carried from other documents of the same File. This is the
+    lab's current behaviour, so no lab change is needed.
   - U4 repair creates no documents.
   - Linked documents created before U6 keep their config: the operator re-sets an override by PATCH, as was done for
     Stux in production. The lab has 0 such documents (U4 dry run: 116 sound pairs).

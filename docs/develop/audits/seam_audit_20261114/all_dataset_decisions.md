@@ -36,6 +36,12 @@ The extra database reads on non-fork paths (the fork predicate) are not listed h
 
 Separate decision already asked: `ModelTypeDecision` moved from bit 1<<7 to 1<<9 without a remap of stored values (L38).
 
+**Operator rulings (2026-11-16):**
+- #17: offer both create forms (fork and upstream); #18 follows.
+- `ModelTypeDecision`: automatic renumbering by `--migrate` from 128 to 512. The design must first find a reliable way
+  to tell an upstream-written 128 from a fork-written 128 (vision retrieval). See `../handover_20261116_lab_next.md`,
+  units 7 and 8.
+
 ## Effect of the recommendations
 
 Keep (general fix): 1, 2, 3, 4, 6, 9-15, 19, 20. Each needs an invariant (where missing) and an upstream PR record.
