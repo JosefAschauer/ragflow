@@ -43,6 +43,15 @@ edit `production_bug_register.md` yourself.
 - **Production** (`/home/jo/rf/ragflow_p1`, `ragflow_test`, `rf-*`, `qdrant`): read-only, never change it.
   `localhost:6333` is production Qdrant.
 
+## If Claude Code is restarted
+
+The coordinator session ends, and the next lab session takes over its duties:
+- It becomes the only writer of the bug register.
+- It receives the ragflow_p1 session's messages, including the §9 live check result still to come.
+- It watches the P5 U2 queue. The gate process and the driver it starts are independent and keep running; only the
+  coordinator's watcher stops. Check `p5_u2_admission_runs/queue_timeline.txt`, `status.txt` and `verdicts.txt`, and
+  `kill -0 2433276` for the gate. On a verdict: report it, commit the evidence, and let the operator decide on a re-arm.
+
 ## Running in the background (owned by the coordinator)
 
 - **P5 U2 queue, attempt 2** (documents c804462f, a6b6a296):
