@@ -121,6 +121,12 @@ func (h *HuggingFaceModel) ChatStreamlyWithSender(ctx context.Context, modelName
 }
 
 func (h *HuggingFaceModel) Embed(ctx context.Context, modelName *string, request EmbedRequest, apiConfig *APIConfig, embeddingConfig *EmbeddingConfig, modelUsage *common.ModelUsage) ([]EmbeddingData, error) {
+	// Fork hook (rebase prompt L66): the jina retrieval runtime, huggingface_runtime.go.
+	if root, use, err := jinaRuntimeRoot(stringOf(modelName), apiConfig); err != nil {
+		return nil, err
+	} else if use {
+		return h.embedRuntime(ctx, root, stringOf(modelName), request, apiConfig, embeddingConfig, modelUsage)
+	}
 	if err := h.baseModel.APIConfigCheck(apiConfig); err != nil {
 		return nil, err
 	}

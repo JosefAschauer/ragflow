@@ -29,3 +29,22 @@ func TestInitAndUnsetMode(t *testing.T) {
 		t.Error("restore did not bring back fork mode on")
 	}
 }
+
+// On answers true only for a mode decided on: unset and off are both false.
+func TestOnIsTrueOnlyWhenDecidedOn(t *testing.T) {
+	previous := mode.Load()
+	t.Cleanup(func() { mode.Store(previous) })
+
+	mode.Store(unset)
+	if On() {
+		t.Error("unset mode: On = true; want false")
+	}
+	Init("elasticsearch")
+	if On() {
+		t.Error("off mode: On = true; want false")
+	}
+	Init("qdrant")
+	if !On() {
+		t.Error("on mode: On = false; want true")
+	}
+}
