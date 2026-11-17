@@ -223,3 +223,17 @@ no operator decision is needed.
 - A site found later that reads a fork table from an upstream path is a gap: it takes the D3 gate in the same unit,
   or it is recorded in this table as an open row.
 - The D2 check fails a deployment that is mid-way through an engine change: intended. The message is the procedure.
+
+## 6. Implementation record (2026-11-17, branch `lab/fork-predicate` from `a86e86d41`)
+
+Re-enumeration on `a86e86d41` (`codegraph callers` for every symbol in the method line, the literal sweeps, the
+`forkrun.*` calls from non-fork files). Line drift only, except three sites, each gated in this unit (§5):
+
+| # | Site | Role | Proc | Read shape | Gate |
+|---|---|---|---|---|---|
+| 41 | `service/file/file_folder.go:726` `moveIntoFolder` (RC-153 unit 3 U4) | lease | A | `GuardDocumentsByID` (JOIN) | the row-22 early return |
+| 42 | `service/document/file2document.go:327` `linkDatasetFile` (U6 ocr_override carry) | apply | A | `GetDocumentConfig` | read only in fork mode; the link goes on with no override |
+| 43 | `admin/user_delete.go` fork_object_inventory deletes beside row 34 | tx | M | delete by kb_id, doc_id | inside row 34's gate |
+
+`runRepairLinkedFiles` reaches no gated site (its callees read no fork table), so it is not a fifth D2 process.
+`applyForkKB` keeps no gate of its own: it runs only after `checkForkKB` reported a profile. Rebase entry L57.

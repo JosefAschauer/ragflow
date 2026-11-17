@@ -67,3 +67,21 @@ func TestGuardsAndVisionOffForkModeReadNothing(t *testing.T) {
 		t.Errorf("the vision store was reached off fork mode: %v", calls)
 	}
 }
+
+// The engine's vision-store probe (design D1) answers none off fork mode and
+// the store in fork mode.
+func TestEngineVisionFollowsForkMode(t *testing.T) {
+	client, err := qdrant.NewClient("http://127.0.0.1:1", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	eng := visionEngine{purgeEngine: &purgeEngine{}, client: client}
+	forkmodetest.On(t)
+	if engineVision(eng) == nil {
+		t.Error("fork mode on: no vision store")
+	}
+	forkmodetest.Off(t)
+	if store := engineVision(eng); store != nil {
+		t.Errorf("fork mode off: vision store %v", store)
+	}
+}
