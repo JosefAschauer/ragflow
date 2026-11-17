@@ -70,6 +70,11 @@ func (s *engineWikiService) QueryPages(ctx context.Context, tenantID string, dat
 	if s.engine == nil || tenantID == "" || len(datasetIDs) == 0 || strings.TrimSpace(query) == "" {
 		return SearchResult{Chunks: []map[string]interface{}{}, DocAggs: []map[string]interface{}{}}, nil
 	}
+	// Wiki search's field set is not served on every engine for every
+	// dataset; the refusal is returned, not turned into an empty result.
+	if err := engine.RefuseDatasetFeature(ctx, s.engine, engine.FeatureWikiSearch, datasetIDs); err != nil {
+		return SearchResult{Chunks: []map[string]interface{}{}, DocAggs: []map[string]interface{}{}}, err
+	}
 	if topN <= 0 {
 		topN = 12
 	}

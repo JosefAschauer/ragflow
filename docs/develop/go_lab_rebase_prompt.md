@@ -3500,7 +3500,7 @@ Design `audits/seam_audit_20261114/fork_predicate_design.md` v1.2 (D1-D6, review
   `start` (`startForkSweeps`), the skill-space delete (the same `DeleteFiles`) and the other two
   `SetVisionDocAvailability` callers (the same gate).
 - Premise amended by unit 7 (design `audits/unit7_create_form_20261117/design.md` v2.1, §4; predicate design
-  amendments to F3, D3 and D5). It takes effect with units D1 and C3; until then the bullets above describe HEAD.
+  amendments to F3, D3 and D5). It took effect with units C3 and D1 (L64, L65).
   - "Fork mode on" no longer means "every dataset profiled". With fork mode on, `forkprofile` answering "none" now
     marks a supported upstream dataset.
   - The `ForkSettingsMode` readers that decide a dataset's kind change:
@@ -3517,3 +3517,57 @@ Design `audits/seam_audit_20261114/fork_predicate_design.md` v1.2 (D1-D6, review
 - Tests: fork mode is process-wide; a test that needs upstream routing declares it off (`forkmodetest.Off`, or the
   upstream create fixture `testDatasetCreateService`), a fork test that sets a qdrant-typed engine declares it on.
   Such tests never call `t.Parallel`.
+
+## L64 — The qdrant engine is a fork-owned router per dataset kind; upstream features it cannot serve are refused at their entry (unit 7 C3, 2026-11-17)
+
+Design `audits/unit7_create_form_20261117/design.md` v3.1, §3.2-§3.4b (astra r1/r2, sol C0/v3).
+
+- `internal/engine/fork_qdrant_router.go`: `InitDocEngine`'s qdrant case builds `forkQdrantRouter` in front of the
+  bounded `*qdrant.DocEngine` and the upstream store (`qdrant.ChunkStore`, the `upstreamChunkStore` interface). It is
+  an explicit type with named fields, never an embedding: every `engine.DocEngine` method is written out, so a new
+  interface method does not compile without a routing rule, and an optional interface of the bounded engine is not
+  promoted unseen (`TestRouterCoversTheBoundedMethodSet` walks its method set).
+- Routing: the chunk methods by `forkprofile.Of(datasetID)` (profile: bounded engine, today's answers and refusals;
+  none: the store); `GetChunk` and `Search` by `forkprofile.Scope(ids)` (a mix: `ErrForkMixedRetrieval`); an empty
+  dataset id or an index that is not `ragflow_<tenant>` (memory, skill) stays on the bounded engine without a read; a
+  `Search` on a dataset index without `KbIDs` is refused (`ErrSearchWithoutDatasets`); `KNNScores` goes to the store;
+  metadata, pure helpers and engine facts to the bounded engine. A predicate read error fails the call. Creating an
+  upstream store (`CreateChunkStore`, an insert into a missing collection) needs the knowledgebase row
+  (`ErrUpstreamDatasetMissing`).
+- Optional interfaces: `DocumentChunksIndexed`, `ScrollAvailableIDs` and `DetachDocumentOwner` serve fork datasets
+  only (`ErrNotForkDataset`); `VisionStore()` and `WipeVisualGraph` are passed on without the predicate.
+  `WipeVisualGraph` deviates from the design's table: the dataset delete's second wipe and the superseded build of a
+  deleted dataset wipe after the profile row is gone, and the wipe addresses only the fork's tenant collection.
+  `chunkPagerankAdjuster`, `regexpSearchable` and `InsertChunksNoRefresh` are not implemented.
+- Until `qdrant.ChunkStore` is merged the router holds `pendingChunkStore` (`fork_qdrant_pending_store.go`), which
+  refuses every upstream-dataset call by name (`ErrChunkStoreNotBuilt`); the merge replaces it in `InitDocEngine`
+  and deletes the file.
+- Feature gate: `engine.RefuseDatasetFeature(ctx, engine, feature, kbIDs)` (the router's `RefuseDatasetFeature`;
+  other engines refuse nothing) returns `DatasetFeatureRefusal` ("<feature> is not available for dataset <id> on
+  the qdrant document engine", unwrapping to a code-102 `CodedError`) for a dataset without a fork profile. Ten
+  entries ask it before the feature starts: `ChatPipelineService.AsyncChat` (`refuseUnservedFeatures`:
+  `graph_search` with `use_kg`, `text_to_sql` when a dataset carries a field map; before the pipeline goroutine),
+  `DeepResearcher.Research` (`use_kg`), Dify retrieval (`use_kg`, after the fork dispatch), `engineWikiService.QueryPages`
+  and the `wiki_query` tool before `AvailableFor` (`wiki_search`), the `graph_explore` tool before the walk
+  (`graph_search`), `NavService.ListClusters` and `ListChildren` with keywords (`nav_keyword_search`), and
+  `DatasetArtifactService.GetWikiGraph` with keywords (`wiki_graph_keyword_search`, before any search).
+- Service-side rules: `deleteDataset` drops a profile-less dataset's store on qdrant before the row transaction, with
+  or without documents, and stops on a failed drop; `scoreSearchResult` returns a `KNNScores` failure on an engine
+  that does not select the vector column (`selectsVectorColumn`, the same predicate that selects it); the wiki MAP
+  rows pre-create the store on qdrant as on Infinity; `structureNodeLoader` names its datasets (`KbIDs`); the deep
+  read's filter path (`fetchScoped`) pages to the engine's `Total` and fails when the engine stops short;
+  `checkRename` probes only a fork dataset on qdrant (an upstream dataset takes upstream's rename).
+- Pins: `engine` `TestRouter*`, `TestRefuseDatasetFeature`; `service/nlp` `TestScoreSearchResultKNNScoresFailure`,
+  `TestNavKeywordSearchGate`; `service/dataset` `TestDeleteDatasetDropsTheUpstreamStore`,
+  `TestDeleteDatasetKeepsForkDatasetsOffTheStoreDrop`, `TestDeleteDatasetStopsOnAFailedStoreDrop`;
+  `service/document` `TestRenameOfAnUpstreamDatasetOnQdrantRewritesTitles`; `ingestion/knowledge_compile`
+  `TestWikiMapRowsPreCreateTheQdrantStore`; `agentic_rag` `TestDeepRead*`, `TestGrepWithoutRegexpStaysRefused`,
+  `TestStructureNodeLoaderScopesItsDatasets`, `TestGraphExploreRefusesUnservedGraphSearch`; `service`
+  `TestAsyncChatRefusesUnservedFeaturesBeforeAnyModel`, `TestChatFeatureGateAdmitsServedChats`,
+  `TestDeepResearchRefusesGraphSearchFirst`, `TestWikiGraphKeywordSearchGate`; `service/wikisearch`
+  `TestQueryPagesRefusesUnservedWikiSearch`; `agent/tool` `TestWikiQueryToolRefusesUnservedWikiSearch`; `handler`
+  `TestDifyRetrievalRefusesGraphSearchByName`.
+- Rule: a new `engine.DocEngine` method gets a routing rule in the router; a new optional interface of the bounded
+  engine is passed on with its gate or listed as withheld; a new upstream feature whose request shape the upstream
+  store refuses gets a gate at its entry, never a fallback.
+

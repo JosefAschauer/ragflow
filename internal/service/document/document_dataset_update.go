@@ -882,14 +882,24 @@ type indexedChunkProbe interface {
 	DocumentChunksIndexed(ctx context.Context, baseName, datasetID, docID string) (bool, error)
 }
 
-// checkRename answers a rename's refusal before any write. On an engine
-// that cannot rename indexed chunks (qdrant), a document with points in the
-// tenant text collection is errRenameIndexed; without points the rename is
-// the fork's SQL-only rename and sqlOnly is true. A failed probe is
-// returned (fail closed).
+// checkRename answers a rename's refusal before any write. A fork-profile
+// dataset's chunks on qdrant cannot be renamed by Go: a document with points
+// in the tenant text collection is errRenameIndexed; without points the
+// rename is the fork's SQL-only rename and sqlOnly is true. A failed probe is
+// returned (fail closed). Any other dataset, also on qdrant, takes upstream's
+// rename, which rewrites the chunks' title fields.
 func (s *DocumentService) checkRename(ctx context.Context, doc *entity.Document, tenantID string) (sqlOnly bool, err error) {
 	if s.docEngine == nil {
 		return false, nil
+	}
+	if s.docEngine.GetType() == "qdrant" {
+		profile, err := forkprofile.Of(ctx, dao.DB, doc.KbID)
+		if err != nil {
+			return false, fmt.Errorf("rename: fork profile of dataset %s: %w", doc.KbID, err)
+		}
+		if profile == nil {
+			return false, nil
+		}
 	}
 	probe, ok := s.docEngine.(indexedChunkProbe)
 	if !ok {

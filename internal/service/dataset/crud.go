@@ -594,6 +594,14 @@ func (d *DatasetService) deleteDataset(ctx context.Context, kb *entity.Knowledge
 			return fmt.Errorf("wipe visual graph of dataset %s: %w", kb.ID, err)
 		}
 	}
+	// On qdrant a dataset without a fork profile has its own store, which
+	// also holds rows not keyed by a document; it goes with the dataset,
+	// documents or not, before any row is removed.
+	if forkProfile == nil && d.docEngine != nil && d.docEngine.GetType() == "qdrant" {
+		if err := d.docEngine.DropChunkStore(cleanupCtx, "ragflow_"+kb.TenantID, kb.ID); err != nil {
+			return fmt.Errorf("drop the store of dataset %s: %w", kb.ID, err)
+		}
+	}
 
 	if err := dao.DB.Transaction(func(tx *gorm.DB) error {
 		if len(docIDs) > 0 {

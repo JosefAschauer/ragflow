@@ -26,6 +26,7 @@ import (
 	"github.com/cloudwego/eino/schema"
 
 	"ragflow/internal/dao"
+	"ragflow/internal/engine"
 	"ragflow/internal/permission"
 	"ragflow/internal/service/wikisearch"
 )
@@ -43,6 +44,8 @@ import (
 type WikiQueryTool struct {
 	service wikisearch.Service // nil => resolve lazily via wikisearch.GetService()
 	topN    int
+	// docEngine answers the dataset feature gate; nil => engine.Get().
+	docEngine engine.DocEngine
 }
 
 // NewWikiQueryTool returns the wiki_query tool. The service is resolved lazily
@@ -90,6 +93,13 @@ func (w *WikiQueryTool) InvokableRun(ctx context.Context, argumentsInJSON string
 	}
 	if err := CheckCanvasDependencies(ctx, dao.DB, permission.ResourceKindDataset, datasetIDs); err != nil {
 		return "", err
+	}
+	docEngine := w.docEngine
+	if docEngine == nil {
+		docEngine = engine.Get()
+	}
+	if err := engine.RefuseDatasetFeature(ctx, docEngine, engine.FeatureWikiSearch, datasetIDs); err != nil {
+		return "", fmt.Errorf("wiki_query: %w", err)
 	}
 	if !svc.AvailableFor(ctx, tenantID, datasetIDs) {
 		return emptyWikiResult(), nil

@@ -28,6 +28,7 @@ import (
 	"go.uber.org/zap"
 
 	"ragflow/internal/common"
+	"ragflow/internal/engine"
 )
 
 // graphExploreToolName is the tool the model calls to walk the compiled
@@ -60,6 +61,8 @@ const (
 type GraphExploreTool struct {
 	tenantID   string
 	datasetIDs []string
+	// docEngine answers the dataset feature gate; nil is engine.Get().
+	docEngine engine.DocEngine
 }
 
 // NewGraphExploreTool returns a GraphExploreTool scoped to the given tenant and
@@ -143,6 +146,16 @@ func (g *GraphExploreTool) invokableRun(ctx context.Context, argumentsInJSON str
 		// Bound scope is empty: short-circuit before touching the backend so the
 		// tool never reads outside the conversation's allowed datasets.
 		return renderKgExplore(ctx, query, KgExploreResult{GraphAbsent: true}), nil
+	}
+	// A graph search the engine does not serve for these datasets is the
+	// tool's error, before any seed encoding: the walk would render an empty
+	// graph.
+	docEngine := g.docEngine
+	if docEngine == nil {
+		docEngine = engine.Get()
+	}
+	if err := engine.RefuseDatasetFeature(ctx, docEngine, engine.FeatureGraphSearch, datasetIDs); err != nil {
+		return "", fmt.Errorf("graph_explore: %w", err)
 	}
 
 	result, err := GetKgService().Explore(ctx, KgExploreRequest{

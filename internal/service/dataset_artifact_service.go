@@ -49,7 +49,17 @@ const (
 
 // DatasetArtifactService reads knowledge-compilation artifacts (wiki pages,
 // graphs, structures, navigation, skills) from the document engine.
-type DatasetArtifactService struct{}
+type DatasetArtifactService struct {
+	// docEngine is the document engine; nil is engine.Get().
+	docEngine engine.DocEngine
+}
+
+func (s *DatasetArtifactService) engine() engine.DocEngine {
+	if s != nil && s.docEngine != nil {
+		return s.docEngine
+	}
+	return engine.Get()
+}
 
 // NewDatasetArtifactService creates a DatasetArtifactService.
 func NewDatasetArtifactService() *DatasetArtifactService {
@@ -68,7 +78,7 @@ func (s *DatasetArtifactService) searchCompiled(ctx context.Context, tenantID, d
 }
 
 func (s *DatasetArtifactService) searchCompiledWithMatch(ctx context.Context, tenantID, datasetID string, filter map[string]interface{}, selectFields []string, offset, limit int, orderBy *types.OrderByExpr, matchExprs []interface{}) ([]map[string]interface{}, int64, error) {
-	docEngine := engine.Get()
+	docEngine := s.engine()
 	if docEngine == nil {
 		return nil, 0, fmt.Errorf("document engine is not initialized")
 	}
@@ -587,6 +597,13 @@ type WikiGraphRelation struct {
 // GetWikiGraph returns an incremental wiki graph slice for a dataset. keywords
 // seeds the overview with BM25 entity matches; topN overrides the entity cap.
 func (s *DatasetArtifactService) GetWikiGraph(ctx context.Context, tenantID, datasetID, keywords string, topN *int) (*WikiGraph, error) {
+	// The keyword search's field set is not served on every engine for every
+	// dataset; the refusal comes before any search.
+	if strings.TrimSpace(keywords) != "" {
+		if err := engine.RefuseDatasetFeature(ctx, s.engine(), engine.FeatureWikiGraphKeywordSearch, []string{datasetID}); err != nil {
+			return nil, err
+		}
+	}
 	entityFilter := map[string]interface{}{"type_kwd": []string{CompileKwdWikiEntity}, "available_int": 1}
 	relationFilter := map[string]interface{}{"type_kwd": []string{CompileKwdWikiRelation}, "available_int": 1}
 	_, totalEntities, err := s.searchCompiled(ctx, tenantID, datasetID, entityFilter, []string{"id"}, 0, 1, nil)

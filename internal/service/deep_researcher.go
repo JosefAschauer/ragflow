@@ -189,6 +189,13 @@ func (dr *DeepResearcher) Research(
 	if dr == nil || dr.ChatModel == nil {
 		return fmt.Errorf("DeepResearcher: missing chat model")
 	}
+	// Knowledge-graph retrieval the engine does not serve for these datasets
+	// is refused before any step, not skipped inside one.
+	if useKG, _ := dr.PromptConfig["use_kg"].(bool); useKG && len(dr.KbIDs) > 0 {
+		if err := engine.RefuseDatasetFeature(ctx, dr.DocEngine, engine.FeatureGraphSearch, dr.KbIDs); err != nil {
+			return err
+		}
+	}
 
 	if callback != nil {
 		callback("<START_DEEP_RESEARCH>")

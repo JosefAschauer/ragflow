@@ -576,6 +576,33 @@ func TestRenameFailsClosedWithoutTheProbe(t *testing.T) {
 	}
 }
 
+// TestRenameOfAnUpstreamDatasetOnQdrantRewritesTitles pins site 8 (D1k): a
+// dataset without a fork profile on qdrant has its own store, so the rename
+// asks no fork probe and takes upstream's path, which rewrites the chunks'
+// title fields.
+func TestRenameOfAnUpstreamDatasetOnQdrantRewritesTitles(t *testing.T) {
+	f := forkPatchFixture(t, `{"chunk_token_num":7}`)
+	if err := f.db.Where("kb_id = ?", "kb-1").Delete(&entity.ForkDatasetProfile{}).Error; err != nil {
+		t.Fatal(err)
+	}
+	engine := &probelessQdrant{}
+	f.svc.docEngine = engine
+	doc, err := f.svc.documentDAO.GetByID(t.Context(), f.db, "doc-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.updateDocumentNameOnly(t.Context(), doc, &entity.Knowledgebase{ID: doc.KbID, TenantID: "tenant-1"}, "renamed.pdf"); err != nil {
+		t.Fatalf("rename = %v", err)
+	}
+	after, err := f.svc.documentDAO.GetByID(t.Context(), f.db, "doc-1")
+	if err != nil || *after.Name != "renamed.pdf" {
+		t.Fatalf("document %v, %v", after, err)
+	}
+	if len(engine.updateValues) != 1 || engine.updateValues[0]["docnm_kwd"] != "renamed.pdf" {
+		t.Fatalf("engine updates %v; want the title rewrite", engine.updateValues)
+	}
+}
+
 // TestForkPatchSwitchToNaiveStoresGeneral pins the reset's parser id: the
 // fork's naive is stored as Go's general (BuiltinParserAliases).
 func TestForkPatchSwitchToNaiveStoresGeneral(t *testing.T) {
