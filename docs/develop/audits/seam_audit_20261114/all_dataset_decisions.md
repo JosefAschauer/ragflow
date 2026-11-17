@@ -42,6 +42,17 @@ Separate decision already asked: `ModelTypeDecision` moved from bit 1<<7 to 1<<9
   to tell an upstream-written 128 from a fork-written 128 (vision retrieval). See `../handover_20261116_lab_next.md`,
   units 7 and 8.
 
+**Operator rulings (2026-11-17):**
+- Rows 1-16 and 19-20: the recommendations are accepted as listed. That is 14 general fixes, fork-only for rows 5, 7
+  and 16, and a revert for row 8.
+- Unit 7, Q1 (where upstream-profile datasets index in the lab): add an upstream write/search surface to the Qdrant
+  connector, unless its design finds a major downside. That design must report any such downside before code.
+- Unit 8 (`ModelTypeDecision`): option (b). Two more read-only checks narrow cell E: no `fork_dataset_profile` table,
+  and no 128 row referenced by a dataset's `tenant_vision_retrieval_id`. The rest stays as recorded gaps (a).
+- Unit 4, D2: yes. A user's configuration write re-runs a failed enrichment row once, so a failure is not hidden. This
+  reverses S6 §3a.
+- Upstream PRs (the Qdrant connector, RC-147): not yet.
+
 ## Effect of the recommendations
 
 Keep (general fix): 1, 2, 3, 4, 6, 9-15, 19, 20. Each needs an invariant (where missing) and an upstream PR record.
