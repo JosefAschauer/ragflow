@@ -3617,6 +3617,13 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   return raw cosine. If Elasticsearch returns `(1+cos)/2` (recalled, not checked), the fixed thresholds (e.g.
   navigation merge 0.80) mean different things per engine. Fix direction: one documented check of Elasticsearch's
   scale, then one convention.
+  - Update 2026-11-17: the unit 7 sol review confirmed from Elastic's documentation that Elasticsearch rescales cosine
+    to `(1+cos)/2`. Not measured in the lab. The lab ChunkStore uses raw cosine (unit 7 design U6).
+- **RC-186 (lab/upstream: `QueryBuilder.Question`'s Chinese branch writes term weights with `%v`, so a weight below
+  1e-4 prints as an exponent boost such as `9e-05`; found by the unit 7 C2 implementer 2026-11-17, by reading):**
+  Lucene's `query_string` NUMBER grammar (`digits[.digits]`, recalled, not checked) may refuse that boost on
+  Elasticsearch. The lab's Qdrant ChunkStore accepts exponent boosts (coordinator decision). Fix direction: format
+  weights with a fixed-point verb in `query_builder.go`; this is an upstream PR candidate.
 - **RC-185 (High; production `jina-hf-runtime` encodes with degraded rotary positions after any CPU fallback; found by
   the lab U0b implementer 2026-11-17, end-to-end on GPU; the lab session confirmed the restore line and the log count,
   read-only; fork code; pre-existing; not fixed):**
