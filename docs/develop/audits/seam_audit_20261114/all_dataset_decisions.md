@@ -52,6 +52,20 @@ Separate decision already asked: `ModelTypeDecision` moved from bit 1<<7 to 1<<9
 - Unit 4, D2: yes. A user's configuration write re-runs a failed enrichment row once, so a failure is not hidden. This
   reverses S6 §3a.
 - Upstream PRs (the Qdrant connector, RC-147): not yet.
+- Coordinator defaults for the unit 7 design (reversible; the operator may override):
+  1. Unit 7 ships without text-to-SQL and GraphRAG search on upstream datasets, both refused by name. Each becomes a
+     follow-up connector unit (scope: all upstream features).
+  2. A mixed fork and upstream selection stays refused.
+  3. A create without `dataset_kind` stays a fork create in fork mode.
+  4. An id without a profile row gets upstream's error wording.
+  5. An upstream dataset with the table parser is refused at create time on Qdrant, by name, until the text-to-SQL
+     unit exists. It is not refused at every chat.
+  6. Wiki search over upstream datasets is refused by name, with a follow-up unit.
+  7. (2026-11-17, unit 7 design v3) Default 5 is dropped. The Go table parser writes no `field_map`, so such a
+     dataset is answered by ordinary retrieval on every engine. Refusing it at create would refuse a dataset that
+     works. The `text_to_sql` chat gate stays as the guard for a field map written outside Go.
+  8. Navigation keyword search (gap 7) and wiki-graph keyword search (gap 8) over upstream datasets are refused by
+     name, like default 6. They share one follow-up unit with wiki search: per-field lexical indexing on Qdrant.
 
 ## Effect of the recommendations
 

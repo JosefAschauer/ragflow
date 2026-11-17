@@ -1,0 +1,21 @@
+name	value	update_time
+default_role		1794127555717
+enable_whitelist	true	1794127555717
+fork_settings.backfill	gate-f-d	1791668872795
+mail.default_sender		1794127555717
+mail.password		1794127555717
+mail.port		1794127555717
+mail.server		1794127555717
+mail.timeout	10	1794127555717
+mail.use_ssl	false	1794127555717
+mail.use_tls	false	1794127555717
+mail.username		1794127555717
+model_type.layout	vision128-decision512	1794923930732
+mysql_migration.database.version	v1.0.0.1	1794127555712
+qdrant.text_lexical_migration.ragflow_18ae692a25c011f0b40b0242ac140007	{"collection":"ragflow_18ae692a25c011f0b40b0242ac140007","counts":{"conflicting":0,"marked":518072,"total":518072},"fenced":false,"generation":"rag_tokenizer-nfkc-blake2b32-logtf-v2","phase":"complete","writes_paused_acknowledged":true}	1786627755514
+qdrant.text_lexical_migration.ragflow_b6d5c4fe0e4445399d07b8102c27d857	{"collection":"ragflow_b6d5c4fe0e4445399d07b8102c27d857","counts":{"conflicting":0,"marked":0,"total":0},"error":null,"fenced":false,"generation":"rag_tokenizer-nfkc-blake2b32-logtf-v2","intent":"new_empty_collection","phase":"complete"}	1791186678692
+sandbox.aliyun_codeinterpreter	{}	1794127555717
+sandbox.e2b	{}	1794127555717
+sandbox.provider_type	self_managed	1794127555717
+sandbox.self_managed	{"endpoint": "http://sandbox-executor-manager:9385", "timeout": 30}	1794127555717
+sandbox.ucloud_agent_sandbox	{}	1794127555717

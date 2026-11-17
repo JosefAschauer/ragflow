@@ -442,6 +442,12 @@ func InitDB(ctx context.Context, migrateDB bool) error {
 // Every step runs on db, the connection holding the migrate lock.
 func migrateSchema(ctx context.Context, db *gorm.DB) error {
 	var err error
+	// The model_type layout step reads the database's origin (the lab's
+	// fork_settings.backfill row, column dialog.decision_id) before the steps
+	// below create either, so it runs first.
+	if err = migrateModelTypeLayout(ctx, db); err != nil {
+		return err
+	}
 	// Mirror the Python flow, where tools/scripts/run_migrations.sh runs before
 	// the ORM creates and converges the schema: the manual migrations have to see
 	// the legacy tables as they are. Running them after AutoMigrate would let

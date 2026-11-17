@@ -2804,6 +2804,9 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     - Lab, RC-134/RC-136: not taken. The static-import closure names the inv-231 evidence-unit slice as their
       prerequisite (`vendor_per_file_commit_design.md` §4.2 worked example); per-file update or the next whole-tree
       re-vendor is the operator's decision.
+  - Operator decision on RC-132 for Q2 (relayed by the ragflow_p1 session, 2026-11-17): the short tail of non-point
+    adjunct items is acceptable. Answers lead with point methods; the tail is median 4 items, mostly framed "with
+    acupuncture". No leakage unit will be opened.
 - **RC-137..RC-139 (fork unit S design reviews, sol r1/r2, 2026-11-12; fork code; pre-existing; not fixed):**
   - **RC-137 (answer-shape drift):** the invariant 158 classifier (`classify_answer_shape`, temperature 0) labelled the
     same question "What can I do against Insomnia with accupuncture?" `enumerate` live (11-12 07:49) and `focused` in
@@ -2883,6 +2886,14 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Rate across all arms, the production prompt included (fork RFC §13.4 table): no block 6/21 runs, R2 block 4/9,
     T block 4/21.
   - Production status: open. Whether the faithfulness check catches these was not measured.
+  - Clean reproduction with no scope block (ragflow_p1 session with its operator's direct OK, 2026-11-17; fork RFC
+    `rfc_answer_scope_and_postprocessing.md` §14.4, commits `9405adefd`, `61f4c7b6e`).
+    - Setup: TCM Test dialog Q2 replayed on qwen3-vl-235b (provider pinned to DeepInfra), temperature 0, no
+      answer-scope block, 9 scored runs, blinded readers. Kit: `prodbug_round4_20261025/q14_step3/` (fork).
+    - Result: 7 of 9 runs carry an unsupported claim (9 items in all), and none cites an invalid id.
+      - Wrong block cited, 4 times: the Yongquan massage text is in evidence 15 but cited to `[ID:21]`.
+      - Misread count: "31 of 36 cases improved", where evidence 15 reports 24 + 9, and 31 is the medication count.
+    - Conclusion: RC-145 is the model's own attribution and reading error, not something the blocks cause.
 - **RC-146 ("link to datasets" creates unparseable documents for files uploaded into a dataset; reported by the
   ragflow_p1 session, 2026-11-14; fork code from upstream; pre-existing; fixed, live 2026-11-16):** `POST
   /api/v1/files/link-to-datasets` (`api/apps/restful_apis/file2document_api.py` `_convert_files`) inserts a new
@@ -3317,6 +3328,8 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Fork: not checked (`file_commit_service.py:220-404`).
   - Fix direction: read the latest commit inside the transaction, under a lock on the folder row
     (`authorizeCommitFiles` already locks it), or serialise on the parent id.
+  - Fork (FD2, ragflow_p1 session's fork RC-153/164 enumeration (`ragflow_p1/docs/develop/audits/rc153_fork_20261117/enumeration.md`, at `7d4af3d86`, 2026-11-17; not yet reviewed)): no row locks in the fork's commit, move, delete or user delete, so RC-158 is present in the
+    fork. This answers the RC-153 unit 3 design §8 lock question: no.
 - **RC-159 (a commit rename does not rename the documents linked to the File; found by the RC-153 unit 1 design (S2)
   2026-11-16, confirmed by the lab session reading; not run; upstream origin; pre-existing; not fixed):**
   - Lab: the commit rename updates only `file.name` (`file_commit.go:295`). The file manager's rename
@@ -3407,6 +3420,8 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     (`ErrDuplicateCommitFile`, 400). The live-delete check runs with the guard, before the first Put. Both triggers are
     pinned, and the live check refuses a duplicate with 400.
   - Production steps: none.
+  - Fork (FD7, ragflow_p1 session's fork RC-153/164 enumeration (`ragflow_p1/docs/develop/audits/rc153_fork_20261117/enumeration.md`, at `7d4af3d86`, 2026-11-17; not yet reviewed)): the RC-163 shape is present. Puts run before the item insert, a duplicate file_id hits the
+    unique (commit_id, file_id) index, and nothing compensates.
 - **RC-164 (file-manager storage paths lose or strand content-addressed and re-parented objects; found by the RC-153
   unit 3 enumeration 2026-11-16 (`audits/rc153_items13_20261116/enumeration.md` §7, D1-D9), sol review r1 confirmed
   each by reading (`enumeration_review_r1_sol.md`); lab code of upstream shape; not run; fork move and delete paths not
@@ -3549,6 +3564,84 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Fix direction: read the dataset's documents and folder children under the dataset folder lock inside the row
     transaction, in unit 3's lock order.
   - Production: the fork's dataset delete was not checked.
+- **RC-173 (production venv carries dependency drift that `uv sync` would disturb; reported by the ragflow_p1 session
+  during the U0a deploy, 2026-11-17; fork environment; pre-existing; not fixed):**
+  - The production venv is the bind-mounted `/ragflow-src/.venv`. It holds a hand-placed cp39 xgboost 1.6.0 wheel that
+    `uv sync` would rebuild, so U0a was applied with `uv pip install --no-deps` of the four locked versions.
+  - `uv pip check` reports 4 incompatibilities, all present before U0a:
+    - the xgboost platform tag;
+    - infinity-emb requires numpy<2;
+    - infinity-sdk requires numpy<2;
+    - moodlepy's attrs bound.
+  - Effect: the venv is not reproducible from `uv.lock`, and a routine `uv sync` would change xgboost. Under the operator's
+    no-deprecated-modules rule, each of these is a migration candidate: drop or replace the package, or move to a
+    supported version.
+  - Fix direction: an enumeration of the four packages (who imports them, whether the import is live, a supported
+    replacement), then one lock change so that `uv sync` reproduces the venv.
+  - Lab: the lab runtime was provisioned from a copy of production's packages. Not checked for the same four.
+- U0a (colpali design §8 Track A): deployed in production 2026-11-17 12:44Z (fork `7d4af3d86`, invariant 236, operator
+  OK). Before and after: docling markdown md5 identical on 4 PDFs; 104 consumer tests with the same pass/fail set. No
+  fork `snapshot_download` passes `revision=`. `jina-hf-runtime` is unchanged and waits for U0b.
+- **RC-174 (lab: Dify retrieval answers a mixed fork and upstream dataset selection with HTTP 500; found by the unit 7
+  design 2026-11-17, by reading; not run):** `dify_retrieval_handler.go:274`. Fix direction: refuse a mixed selection
+  by name, with a 4xx, as the other routes do (unit 7 Q9 keeps mixed selections refused).
+- **RC-175 (lab: dialog and search-app saves accept a mixed fork and upstream dataset set and fail only at question time;
+  found by the unit 7 design 2026-11-17, by reading):** Fix direction: validate the dataset kinds when saving, using
+  the same rule as the question-time refusal. It becomes reachable only once unit 7 lets upstream datasets exist.
+- **RC-176 (fork: every file commit that contains a delete fails with AttributeError; ragflow_p1 session's fork RC-153/164 enumeration (`ragflow_p1/docs/develop/audits/rc153_fork_20261117/enumeration.md`, at `7d4af3d86`, 2026-11-17; not yet reviewed); not fixed):** the
+  delete path sets `File.status`, a field the fork's File model does not have. It raises after any earlier puts, so
+  those objects are orphaned. Reproduced on a standalone peewee model, not on the real path. The fork's unit test
+  passes only because its stub model has `status`. This contradicts the RC-149 note "soft-deletes the live row".
+- **RC-177 (fork, production: owned-tenant user delete is broken in single-bucket mode; ragflow_p1 session's fork RC-153/164 enumeration (`ragflow_p1/docs/develop/audits/rc153_fork_20261117/enumeration.md`, at `7d4af3d86`, 2026-11-17; not yet reviewed); not fixed):**
+  `user_account_service.delete_user_data` calls `bucket_exists`, which raises TypeError in single-bucket mode (shown
+  with a fake connection). It also never removes folder objects or commit rows. This affects production user delete
+  today. Fix direction: in the fork's RC-152 user-delete unit.
+- **RC-178 (fork: a dataset-route commit stores into the dataset bucket, so the File's reads miss; ragflow_p1 session's fork RC-153/164 enumeration (`ragflow_p1/docs/develop/audits/rc153_fork_20261117/enumeration.md`, at `7d4af3d86`, 2026-11-17; not yet reviewed)):**
+  `POST /datasets/<kb>/commits` puts `.objects/*` into the dataset bucket. In the lab, unit 1's G5 refuses
+  knowledgebase targets.
+- **RC-179 (fork: MinIO put, rm, remove_bucket and move never raise; ragflow_p1 session's fork RC-153/164 enumeration (`ragflow_p1/docs/develop/audits/rc153_fork_20261117/enumeration.md`, at `7d4af3d86`, 2026-11-17; not yet reviewed)):** failures are swallowed, so release and
+  compensation must verify with `obj_exist`. This is a cross-cutting precondition for the fork's port of RC-153 unit 3.
+- **RC-180 (fork: a folder move onto a same-named non-folder File merges the folder's children under that File;
+  ragflow_p1 session's fork RC-153/164 enumeration (`ragflow_p1/docs/develop/audits/rc153_fork_20261117/enumeration.md`, at `7d4af3d86`, 2026-11-17; not yet reviewed)):** the merge lookup has no type filter.
+- Fork note (X2, UNVERIFIED): `scripts/storage_artifact_gc.py --apply` may treat document source objects and
+  `.wiki_commits` objects as orphans; its filter was not traced. The standing rule never to run it with `--apply`
+  holds.
+- **RC-181 (lab/upstream: compile `SearchSimilar` sends `min_score`, which no engine reads, so KNN eligibility there is
+  enforced nowhere; found by the unit 7 C0 enumeration 2026-11-17, `reader.go:544`):** upstream PR candidate.
+- **RC-182 (lab/upstream: the `list_chunks` deep read needs a regexp engine even for a match-all listing; unit 7 C0,
+  `grep_service.go:64-79`):** unit 7 fixes it generally in `ListByDocIDs`.
+- **RC-183 (lab/upstream: the Go tree has no writer of `parser_config.field_map`, so the Go table pipeline gives no
+  text-to-SQL on any engine; unit 7 C0, reader `dao/kb.go:483-500`):** a parity gap against the fork's Python table
+  chunker. It needs a design.
+- **RC-184 (lab: engines may disagree on the dense score scale; unit 7 design v3, UNVERIFIED):** Qdrant and OceanBase
+  return raw cosine. If Elasticsearch returns `(1+cos)/2` (recalled, not checked), the fixed thresholds (e.g.
+  navigation merge 0.80) mean different things per engine. Fix direction: one documented check of Elasticsearch's
+  scale, then one convention.
+- **RC-185 (High; production `jina-hf-runtime` encodes with degraded rotary positions after any CPU fallback; found by
+  the lab U0b implementer 2026-11-17, end-to-end on GPU; the lab session confirmed the restore line and the log count,
+  read-only; fork code; pre-existing; not fixed):**
+  - Where: `docker/jina_runtime/server.py:301`, inside `_encode_with_cpu_fallback`. The restore after a GPU
+    out-of-memory error, `MODEL.to(DEVICE, dtype=DTYPE)`, casts every floating buffer to bf16, including the rotary
+    `inv_freq` buffers that `from_pretrained` keeps in fp32. The cast to CPU at `:297` sends them through fp32 first.
+  - Effect: once a process has fallen back, every later encode uses rounded rotary positions until restart. The vision
+    rotary builds `arange(seqlen, dtype=inv_freq.dtype)` in bf16, which rounds patch positions above 256, so image
+    tokens drift. Text drifts slightly.
+  - Evidence (lab U0b, `audits/deprecated_colpali_20261116/`; harness `tests/e2e_stream.py` in commit `1c8e19225`):
+    - A fresh load of production's own image and code is bit-identical to the lab's native loader, end to end.
+    - The live runtime's vectors differ from the fresh load: page 0 cosine mean 0.944, min 0.026.
+    - A fresh load with only its floating buffers cast to bf16 equals the live vectors bit for bit.
+    - The current process started 2026-10-29 13:58:59Z, and its first fallback was 14:08:35Z. `docker logs` holds 424
+      fallback lines.
+  - Consequence: page and text vectors encoded by production (and by the lab, which uses the same runtime through its
+    egress) after the first fallback of each process lifetime are degraded against the model's intended output.
+    Stored vectors are expected to be mixed; they were not checked.
+  - Fix direction:
+    - The restore moves parameters only, or restores each buffer to its original dtype. Add a pin that an
+      OOM→CPU→GPU round trip leaves every buffer's dtype and value unchanged.
+    - Restart the runtime after the fix.
+    - Re-encoding the datasets ingested after a fallback is the operator's decision.
+    - The lab's native runtime (U0b) carries the same restore line but runs with `HF_RUNTIME_CPU_FALLBACK=0`. Fix it
+      the same way before any production use of U0b.
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
