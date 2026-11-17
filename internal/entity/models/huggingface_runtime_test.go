@@ -555,6 +555,9 @@ func TestHFRuntimeRefusesMalformedData(t *testing.T) {
 		"missing":     map[string]any{"model": "m"},
 		"string":      map[string]any{"data": "abc"},
 		"non-numbers": map[string]any{"data": [][]string{{"a"}}},
+		// encoding/json would decode these as 0 and as an empty vector.
+		"null coordinate": map[string]any{"data": []any{[]any{0.5, nil}}},
+		"null vector":     map[string]any{"data": []any{nil}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			srv := newRuntimeServer(t, answerJSON(http.StatusOK, resp))

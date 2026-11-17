@@ -5,6 +5,7 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 
 	"ragflow/internal/common"
@@ -99,6 +100,14 @@ func (h *Handler) Upstream(w http.ResponseWriter, r *http.Request, identify func
 	payload, err := decodeBody(r.Header.Get("Content-Type"), body)
 	if err != nil {
 		return false
+	}
+	// Upstream binds the body with Go JSON, which matches keys
+	// case-insensitively (the last match wins); a second spelling of
+	// dataset_ids could carry other ids past this check.
+	for _, key := range payload.Keys() {
+		if key != "dataset_ids" && strings.EqualFold(key, "dataset_ids") {
+			return false
+		}
 	}
 	value, _ := payload.Get("dataset_ids")
 	list, ok := value.([]any)

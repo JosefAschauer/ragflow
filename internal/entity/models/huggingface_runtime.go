@@ -141,9 +141,25 @@ func (h *HuggingFaceModel) embedRuntime(ctx context.Context, root, modelName str
 	if len(parsed.Data) == 0 || string(parsed.Data) == "null" {
 		return nil, errors.New("HuggingFace runtime /embed: response has no data")
 	}
-	var vectors [][]float64
-	if err := json.Unmarshal(parsed.Data, &vectors); err != nil {
+	// Pointers, because encoding/json decodes a JSON null into a float64 as 0
+	// and into a slice as nil; both are refused here.
+	var raw [][]*float64
+	if err := json.Unmarshal(parsed.Data, &raw); err != nil {
 		return nil, fmt.Errorf("HuggingFace runtime /embed: data is not a list of vectors: %w", err)
+	}
+	vectors := make([][]float64, len(raw))
+	for i, rawVector := range raw {
+		if rawVector == nil {
+			return nil, fmt.Errorf("HuggingFace runtime /embed: vector %d is null", i)
+		}
+		vector := make([]float64, len(rawVector))
+		for j, value := range rawVector {
+			if value == nil {
+				return nil, fmt.Errorf("HuggingFace runtime /embed: vector %d has a null at %d", i, j)
+			}
+			vector[j] = *value
+		}
+		vectors[i] = vector
 	}
 	if len(vectors) != len(request.Texts) {
 		return nil, fmt.Errorf("HuggingFace runtime /embed: %d vectors for %d inputs", len(vectors), len(request.Texts))

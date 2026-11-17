@@ -392,6 +392,36 @@ func TestUpstreamDuplicateIDIsUpstream(t *testing.T) {
 	}
 }
 
+// A second, case-folded spelling of dataset_ids goes to the fork: upstream's
+// Go JSON binding would match it too (last match wins) and could search ids
+// this check never saw.
+func TestUpstreamCaseFoldedDatasetIDsKeyGoesToTheFork(t *testing.T) {
+	w := newUpstreamWorld(t)
+	var payload map[string]any
+	if err := json.Unmarshal(w.body(t, []any{upKB1}), &payload); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"DATASET_IDS", "Dataset_Ids", "dataſet_ids"} {
+		t.Run(key, func(t *testing.T) {
+			with := map[string]any{key: []any{upKB2}}
+			for k, v := range payload {
+				with[k] = v
+			}
+			body, err := json.Marshal(with)
+			if err != nil {
+				t.Fatal(err)
+			}
+			up, r := w.classify(t, body)
+			if up {
+				t.Fatalf("%s beside dataset_ids classified as upstream", key)
+			}
+			if got := restored(t, r); !bytes.Equal(got, body) {
+				t.Errorf("restored body %q, want %q", got, body)
+			}
+		})
+	}
+}
+
 // deadlineWriter is a ResponseWriter whose connection records the read
 // deadlines set through the response controller.
 type deadlineWriter struct {
