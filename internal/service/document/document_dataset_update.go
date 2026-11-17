@@ -20,6 +20,7 @@ import (
 	"ragflow/internal/dao"
 	"ragflow/internal/engine"
 	"ragflow/internal/entity"
+	"ragflow/internal/forkprofile"
 	componentpkg "ragflow/internal/ingestion/component"
 	"ragflow/internal/ingestion/forkrun"
 	pipelinepkg "ragflow/internal/ingestion/pipeline"
@@ -249,7 +250,7 @@ func (s *DocumentService) UpdateDatasetDocument(ctx context.Context, datasetID, 
 	// A fork-profile document's config is its fork row, changed through the
 	// fork's document PATCH (rebase invariant L31): this route refuses it by
 	// name before it writes anything.
-	if err = dao.NewForkGuard(dao.ErrForkDocumentPatch)(ctx, dao.DB, []string{doc.KbID}); err != nil {
+	if err = forkprofile.Guard(dao.ErrForkDocumentPatch)(ctx, dao.DB, []string{doc.KbID}); err != nil {
 		return nil, common.CodeDataError, err
 	}
 

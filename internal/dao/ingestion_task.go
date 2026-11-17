@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"ragflow/internal/common"
 	"ragflow/internal/entity"
+	"ragflow/internal/forkmode"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -162,7 +163,7 @@ func (dao *IngestionTaskDAO) Delete(ctx context.Context, db *gorm.DB, taskID str
 		if result.RowsAffected != 1 {
 			return nil, fmt.Errorf("task %s status changed, cannot be removed", taskID)
 		}
-		if completed {
+		if completed && forkmode.Enabled() {
 			if err := MarkVisualGraphDue(ctx, tx, []string{tasks[0].DatasetID}); err != nil {
 				return nil, err
 			}

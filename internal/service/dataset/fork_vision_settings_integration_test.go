@@ -16,6 +16,7 @@ import (
 	"ragflow/internal/engine"
 	"ragflow/internal/engine/qdrant"
 	"ragflow/internal/entity"
+	"ragflow/internal/forkmode/forkmodetest"
 	"ragflow/internal/forksettings"
 	"ragflow/internal/forksettings/validate"
 	"ragflow/internal/ingestion/forkrun"
@@ -77,6 +78,7 @@ func TestIntegrationForkVisionStoreStepsOnQdrant(t *testing.T) {
 	}
 	svc := testDatasetUpdateService(t)
 	svc.docEngine = qdrantTypedDocEngine{}
+	forkmodetest.On(t)
 	previousStore, previousLock, previousModel := forkVisionStoreOf, forkSettingsLock, forkVisionModelID
 	t.Cleanup(func() {
 		forkVisionStoreOf, forkSettingsLock, forkVisionModelID = previousStore, previousLock, previousModel

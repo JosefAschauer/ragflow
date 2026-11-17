@@ -15,6 +15,7 @@ import (
 	"ragflow/internal/engine/kvrocks"
 	"ragflow/internal/engine/qdrant"
 	"ragflow/internal/entity"
+	"ragflow/internal/forkmode"
 	"ragflow/internal/forkquery/route"
 	"ragflow/internal/forksettings"
 	"ragflow/internal/forksettings/validate"
@@ -48,8 +49,11 @@ type forkVisionStore interface {
 var _ forkVisionStore = (*qdrant.Client)(nil)
 
 // forkVisionStoreOf returns the document engine's vision store, nil when it
-// has none. Tests replace it.
+// has none or fork mode is off. Tests replace it.
 var forkVisionStoreOf = func(docEngine engine.DocEngine) forkVisionStore {
+	if !forkmode.Enabled() {
+		return nil
+	}
 	if holder, ok := docEngine.(interface{ VisionStore() *qdrant.Client }); ok {
 		if client := holder.VisionStore(); client != nil {
 			return client

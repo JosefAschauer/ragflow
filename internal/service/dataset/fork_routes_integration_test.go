@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"ragflow/internal/entity"
+	"ragflow/internal/forkmode/forkmodetest"
 	"ragflow/internal/forkquery/route"
 	"ragflow/internal/forkquery/worker"
 	"ragflow/internal/forksettings"
@@ -178,6 +179,7 @@ func TestIntegrationForkSettingsGoldensWithTheRealValidator(t *testing.T) {
 			}
 			svc := testDatasetUpdateService(t)
 			svc.docEngine = qdrantTypedDocEngine{}
+			forkmodetest.On(t)
 			forkSettingsGoldenWorld(t, db, svc)
 			installVisionFakes(t)
 			if _, err := svc.UpdateForkDataset(withDatasetTestContext(t.Context(), "tenant-1", "tenant-1"), id, "tenant-1", &contentType, readForkSettingsGolden(t, c.golden)); err != nil {
