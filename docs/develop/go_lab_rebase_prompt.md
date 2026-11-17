@@ -3621,7 +3621,10 @@ Design `audits/unit7_create_form_20261117/design.md` v3.1, §3.2-§3.4b (astra r
   or without documents, and stops on a failed drop; it drops it again after the commit (review r1 finding 2: until
   the commit the row exists, so a write in flight can recreate and fill the collection; after it `AdmitCreate`
   refuses any recreate; a failed second drop is logged and leaves an orphan no route selects); admin user delete
-  drops a dataset the user created in another tenant per dataset on qdrant (finding 3); `scoreSearchResult` returns a `KNNScores` failure on an engine
+  drops a dataset the user created in another tenant per dataset on qdrant (finding 3), and on qdrant drops every
+  deleted dataset's store again after its commit (`dropDatasetStoresAfterDelete`, the finding 2 rule; with the
+  profile rows gone each drop routes to the upstream store, which names only `chunks_` collections; a failure is
+  logged); `scoreSearchResult` returns a `KNNScores` failure on an engine
   that does not select the vector column (`selectsVectorColumn`, the same predicate that selects it); the wiki MAP
   rows pre-create the store on qdrant as on Infinity; `structureNodeLoader` names its datasets (`KbIDs`); the deep
   read's filter path (`fetchScoped`) pages to the engine's `Total` and fails when the engine stops short;
@@ -3630,7 +3633,8 @@ Design `audits/unit7_create_form_20261117/design.md` v3.1, §3.2-§3.4b (astra r
   `TestNavKeywordSearchGate`; `service/dataset` `TestDeleteDatasetDropsTheUpstreamStore`,
   `TestDeleteDatasetKeepsForkDatasetsOffTheStoreDrop`, `TestDeleteDatasetStopsOnAFailedStoreDrop`,
   `TestDeleteDatasetDropsTheUpstreamStoreAgainAfterTheCommit`, `TestDeleteDatasetPostCommitDropFailureIsLogged`; `admin`
-  `TestDeleteUserDropsBeforeTheProfileRowGoes`, `TestDeleteUserDropsOtherTenantDatasetsPerDataset`; `engine/qdrant`
+  `TestDeleteUserDropsBeforeTheProfileRowGoes`, `TestDeleteUserDropsOtherTenantDatasetsPerDataset`,
+  `TestDeleteUserDropsUpstreamStoresAgainAfterTheCommit`, `TestDeleteUserPostCommitDropFailureIsLogged`; `engine/qdrant`
   `TestChunkStoreLexicalUpdateKeepsAConcurrentWrite`, `TestChunkStoreDenseVectorWildcardResolves`;
   `service/document` `TestRenameOfAnUpstreamDatasetOnQdrantRewritesTitles`; `ingestion/knowledge_compile`
   `TestWikiMapRowsPreCreateTheQdrantStore`; `agentic_rag` `TestDeepRead*`, `TestGrepWithoutRegexpStaysRefused`,
