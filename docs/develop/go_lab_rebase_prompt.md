@@ -3565,16 +3565,15 @@ Design `audits/unit7_create_form_20261117/design.md` v3.1, §3.2-§3.4b (astra r
   dataset id or an index that is not `ragflow_<tenant>` (memory, skill) stays on the bounded engine without a read; a
   `Search` on a dataset index without `KbIDs` is refused (`ErrSearchWithoutDatasets`); `KNNScores` goes to the store;
   metadata, pure helpers and engine facts to the bounded engine. A predicate read error fails the call. Creating an
-  upstream store (`CreateChunkStore`, an insert into a missing collection) needs the knowledgebase row
-  (`ErrUpstreamDatasetMissing`).
+  upstream collection needs the knowledgebase row (`ErrUpstreamDatasetMissing`, through `AdmitCreate`).
 - Optional interfaces: `DocumentChunksIndexed`, `ScrollAvailableIDs` and `DetachDocumentOwner` serve fork datasets
   only (`ErrNotForkDataset`); `VisionStore()` and `WipeVisualGraph` are passed on without the predicate.
   `WipeVisualGraph` deviates from the design's table: the dataset delete's second wipe and the superseded build of a
   deleted dataset wipe after the profile row is gone, and the wipe addresses only the fork's tenant collection.
   `chunkPagerankAdjuster`, `regexpSearchable` and `InsertChunksNoRefresh` are not implemented.
-- Until `qdrant.ChunkStore` is merged the router holds `pendingChunkStore` (`fork_qdrant_pending_store.go`), which
-  refuses every upstream-dataset call by name (`ErrChunkStoreNotBuilt`); the merge replaces it in `InitDocEngine`
-  and deletes the file.
+- Wiring: `newQdrantEngine` builds the bounded engine, `qdrant.NewChunkStore(client)` and the router, and sets
+  `ChunkStore.AdmitCreate` to the router's `admitCreate` (the knowledgebase-row check, R13), so every request that
+  creates a collection (create, a first insert, a recreate at another size) needs the dataset's row.
 - Feature gate: `engine.RefuseDatasetFeature(ctx, engine, feature, kbIDs)` (the router's `RefuseDatasetFeature`;
   other engines refuse nothing) returns `DatasetFeatureRefusal` ("<feature> is not available for dataset <id> on
   the qdrant document engine", unwrapping to a code-102 `CodedError`) for a dataset without a fork profile. Ten
@@ -3590,7 +3589,7 @@ Design `audits/unit7_create_form_20261117/design.md` v3.1, §3.2-§3.4b (astra r
   rows pre-create the store on qdrant as on Infinity; `structureNodeLoader` names its datasets (`KbIDs`); the deep
   read's filter path (`fetchScoped`) pages to the engine's `Total` and fails when the engine stops short;
   `checkRename` probes only a fork dataset on qdrant (an upstream dataset takes upstream's rename).
-- Pins: `engine` `TestRouter*`, `TestRefuseDatasetFeature`; `service/nlp` `TestScoreSearchResultKNNScoresFailure`,
+- Pins: `engine` `TestRouter*`, `TestQdrantEngineAdmitsCreatesByTheDatasetRow`, `TestRefuseDatasetFeature`; `service/nlp` `TestScoreSearchResultKNNScoresFailure`,
   `TestNavKeywordSearchGate`; `service/dataset` `TestDeleteDatasetDropsTheUpstreamStore`,
   `TestDeleteDatasetKeepsForkDatasetsOffTheStoreDrop`, `TestDeleteDatasetStopsOnAFailedStoreDrop`;
   `service/document` `TestRenameOfAnUpstreamDatasetOnQdrantRewritesTitles`; `ingestion/knowledge_compile`

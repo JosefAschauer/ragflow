@@ -45,10 +45,24 @@ type forkQdrantRouter struct {
 	db func() *gorm.DB
 }
 
-var _ DocEngine = (*forkQdrantRouter)(nil)
+var (
+	_ DocEngine          = (*forkQdrantRouter)(nil)
+	_ upstreamChunkStore = (*qdrant.ChunkStore)(nil)
+)
 
 func newForkQdrantRouter(bounded *qdrant.DocEngine, store upstreamChunkStore) *forkQdrantRouter {
 	return &forkQdrantRouter{bounded: bounded, store: store, db: func() *gorm.DB { return dao.DB }}
+}
+
+// newQdrantEngine builds the lab's qdrant engine: the bounded engine behind
+// the text-write fence, the upstream chunk store, and the router in front of
+// both. The store creates a collection only for a dataset with its
+// knowledgebase row (admitCreate).
+func newQdrantEngine(client *qdrant.Client, fence qdrant.TextWriteFence) *forkQdrantRouter {
+	store := qdrant.NewChunkStore(client)
+	router := newForkQdrantRouter(qdrant.NewDocEngine(client, fence), store)
+	store.AdmitCreate = router.admitCreate
+	return router
 }
 
 // ErrNotForkDataset refuses a fork-only engine capability for a dataset
@@ -105,10 +119,11 @@ func (r *forkQdrantRouter) surfaceOfDataset(ctx context.Context, datasetID strin
 	return surfaceUpstream, nil
 }
 
-// requireDatasetRow admits creating an upstream store only for a dataset that
-// has its knowledgebase row: a profile-less id is otherwise anything, from an
-// unknown id to a fork dataset whose delete just committed.
-func (r *forkQdrantRouter) requireDatasetRow(ctx context.Context, datasetID string) error {
+// admitCreate admits creating an upstream store (ChunkStore.AdmitCreate)
+// only for a dataset that has its knowledgebase row: a profile-less id is
+// otherwise anything, from an unknown id to a fork dataset whose delete just
+// committed.
+func (r *forkQdrantRouter) admitCreate(ctx context.Context, _, datasetID string) error {
 	db := r.db()
 	if db == nil {
 		return errors.New("qdrant engine router: no database for the knowledgebase-row check")
@@ -143,9 +158,6 @@ func (r *forkQdrantRouter) CreateChunkStore(ctx context.Context, baseName, datas
 	if surface == surfaceBounded {
 		return r.bounded.CreateChunkStore(ctx, baseName, datasetID, vectorSize, parserID, language)
 	}
-	if err := r.requireDatasetRow(ctx, datasetID); err != nil {
-		return err
-	}
 	return r.store.CreateChunkStore(ctx, baseName, datasetID, vectorSize, parserID, language)
 }
 
@@ -156,15 +168,6 @@ func (r *forkQdrantRouter) InsertChunks(ctx context.Context, chunks []map[string
 	}
 	if surface == surfaceBounded {
 		return r.bounded.InsertChunks(ctx, chunks, baseName, datasetID, language)
-	}
-	exists, err := r.store.ChunkStoreExists(ctx, baseName, datasetID)
-	if err != nil {
-		return nil, err
-	}
-	if !exists {
-		if err := r.requireDatasetRow(ctx, datasetID); err != nil {
-			return nil, err
-		}
 	}
 	return r.store.InsertChunks(ctx, chunks, baseName, datasetID, language)
 }

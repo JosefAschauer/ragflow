@@ -113,6 +113,14 @@ func (b *boundedServer) recorded() []string {
 
 func newBounded(t *testing.T) (*qdrant.DocEngine, *boundedServer) {
 	t.Helper()
+	client, b := newFakeQdrant(t)
+	return qdrant.NewDocEngine(client, func(context.Context, string) error { return nil }), b
+}
+
+// newFakeQdrant is a qdrant client on a server that records every request
+// and answers 404 (no collection exists).
+func newFakeQdrant(t *testing.T) (*qdrant.Client, *boundedServer) {
+	t.Helper()
 	b := &boundedServer{}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.Copy(io.Discard, r.Body)
@@ -128,7 +136,7 @@ func newBounded(t *testing.T) (*qdrant.DocEngine, *boundedServer) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return qdrant.NewDocEngine(client, func(context.Context, string) error { return nil }), b
+	return client, b
 }
 
 // routerDB holds kb-fork (profile and row), kb-up (row only); kb-norow has
@@ -476,39 +484,6 @@ func sameSignature(a, b reflect.Type) bool {
 	return true
 }
 
-// An upstream insert whose exists probe or knowledgebase-row read fails
-// fails, and nothing is written or created.
-func TestRouterInsertFailsOnAFailedAdmissionRead(t *testing.T) {
-	forkmodetest.On(t)
-	t.Run("exists probe", func(t *testing.T) {
-		probeErr := errors.New("exists probe failed")
-		f := newRouterFixture(t)
-		f.store.existsErr = probeErr
-		if _, err := f.router.InsertChunks(t.Context(), nil, routerIndex, routerUp, ""); !errors.Is(err, probeErr) {
-			t.Errorf("failed probe: %v; want it returned", err)
-		}
-		if calls := f.store.recorded(); len(calls) != 1 {
-			t.Errorf("store calls %v; want the probe only", calls)
-		}
-	})
-	f := newRouterFixture(t)
-	if err := f.db.Migrator().DropTable(&entity.Knowledgebase{}); err != nil {
-		t.Fatal(err)
-	}
-	_, insertErr := f.router.InsertChunks(t.Context(), nil, routerIndex, routerUp, "")
-	createErr := f.router.CreateChunkStore(t.Context(), routerIndex, routerUp, 4, "", "")
-	for name, err := range map[string]error{"InsertChunks": insertErr, "CreateChunkStore": createErr} {
-		if err == nil || errors.Is(err, ErrUpstreamDatasetMissing) {
-			t.Errorf("%s with a failed row read: %v; want the read error", name, err)
-		}
-	}
-	for _, call := range f.store.recorded() {
-		if strings.HasPrefix(call, "CreateChunkStore") || strings.HasPrefix(call, "InsertChunks") {
-			t.Errorf("store wrote after a failed read: %v", f.store.recorded())
-		}
-	}
-}
-
 // R12: each passed-on optional interface that names a dataset refuses a
 // dataset without a fork profile by name, with no request, and serves a fork
 // dataset.
@@ -557,30 +532,64 @@ func TestRouterWipeVisualGraphNeedsNoProfile(t *testing.T) {
 	}
 }
 
-// R13: creating an upstream store needs the knowledgebase row.
-func TestRouterCreatingMethodsNeedTheDatasetRow(t *testing.T) {
+// R13: the wired engine (newQdrantEngine) creates an upstream collection only
+// for a dataset with its knowledgebase row: ChunkStore.AdmitCreate is the
+// router's row check. Without the row, CreateChunkStore and a first insert
+// are refused by name and no collection is created; a failed row read is
+// returned as itself; with the row the create request is sent.
+func TestQdrantEngineAdmitsCreatesByTheDatasetRow(t *testing.T) {
 	forkmodetest.On(t)
-	f := newRouterFixture(t)
-	ctx := t.Context()
-	if err := f.router.CreateChunkStore(ctx, routerIndex, routerNoRow, 4, "", ""); !errors.Is(err, ErrUpstreamDatasetMissing) {
-		t.Errorf("CreateChunkStore(no row) = %v; want ErrUpstreamDatasetMissing", err)
-	}
-	if _, err := f.router.InsertChunks(ctx, nil, routerIndex, routerNoRow, ""); !errors.Is(err, ErrUpstreamDatasetMissing) {
-		t.Errorf("InsertChunks(no row, missing store) = %v; want ErrUpstreamDatasetMissing", err)
-	}
-	for _, call := range f.store.recorded() {
-		if strings.HasPrefix(call, "CreateChunkStore") || strings.HasPrefix(call, "InsertChunks") {
-			t.Errorf("store created or wrote without the row: %v", f.store.recorded())
+	creates := func(paths []string) int {
+		n := 0
+		for _, p := range paths {
+			if strings.HasPrefix(p, "PUT /collections/chunks_") && !strings.Contains(p, "/index") && !strings.Contains(p, "/points") {
+				n++
+			}
 		}
+		return n
 	}
-	// An existing store takes inserts; a dataset with its row is created.
-	f.store.exists = true
-	if _, err := f.router.InsertChunks(ctx, nil, routerIndex, routerNoRow, ""); err != nil {
-		t.Errorf("InsertChunks(existing store) = %v", err)
+	engineFor := func(t *testing.T) (*forkQdrantRouter, *boundedServer, *gorm.DB) {
+		t.Helper()
+		db := routerDB(t)
+		client, server := newFakeQdrant(t)
+		e := newQdrantEngine(client, func(context.Context, string) error { return nil })
+		e.db = func() *gorm.DB { return db }
+		return e, server, db
 	}
-	if err := f.router.CreateChunkStore(ctx, routerIndex, routerUp, 4, "", ""); err != nil {
-		t.Errorf("CreateChunkStore(row) = %v", err)
-	}
+	vectorChunk := []map[string]interface{}{{"id": "c1", "doc_id": "d1", "q_4_vec": []float64{1, 0, 0, 0}}}
+	t.Run("no row", func(t *testing.T) {
+		e, server, _ := engineFor(t)
+		ctx := t.Context()
+		if err := e.CreateChunkStore(ctx, routerIndex, routerNoRow, 4, "", ""); !errors.Is(err, ErrUpstreamDatasetMissing) {
+			t.Errorf("CreateChunkStore(no row) = %v; want ErrUpstreamDatasetMissing", err)
+		}
+		if _, err := e.InsertChunks(ctx, vectorChunk, routerIndex, routerNoRow, ""); !errors.Is(err, ErrUpstreamDatasetMissing) {
+			t.Errorf("InsertChunks(no row, missing collection) = %v; want ErrUpstreamDatasetMissing", err)
+		}
+		if n := creates(server.recorded()); n != 0 {
+			t.Errorf("collection created without the row: %v", server.recorded())
+		}
+	})
+	t.Run("failed row read", func(t *testing.T) {
+		e, server, db := engineFor(t)
+		if err := db.Migrator().DropTable(&entity.Knowledgebase{}); err != nil {
+			t.Fatal(err)
+		}
+		err := e.CreateChunkStore(t.Context(), routerIndex, routerUp, 4, "", "")
+		if err == nil || errors.Is(err, ErrUpstreamDatasetMissing) {
+			t.Errorf("CreateChunkStore with a failed row read = %v; want the read error", err)
+		}
+		if n := creates(server.recorded()); n != 0 {
+			t.Errorf("collection created after a failed read: %v", server.recorded())
+		}
+	})
+	t.Run("row", func(t *testing.T) {
+		e, server, _ := engineFor(t)
+		_ = e.CreateChunkStore(t.Context(), routerIndex, routerUp, 4, "", "")
+		if n := creates(server.recorded()); n != 1 {
+			t.Errorf("requests %v; want the collection create", server.recorded())
+		}
+	})
 }
 
 // R14: the shared vision client is passed on for every caller, through the
