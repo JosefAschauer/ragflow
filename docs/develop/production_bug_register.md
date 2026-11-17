@@ -3628,6 +3628,14 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   unit 7 enumeration (D5) and code review 2026-11-17):** `web/src/hooks/use-knowledge-request.ts:385` (upstream v1.0.0,
   restored byte-identical in the lab) uses `name` without destructuring it. It is harmless today, because every caller
   passes `name` and the later spread overrides it. Fix direction: destructure `name`; this is an upstream PR candidate.
+- **RC-188 (lab web: three Jest suites fail on the lab branch independent of unit 7; found by the unit 7 G1 run
+  2026-11-17):**
+  - `src/pages/dataset/components/metedata/hooks/__tests__/use-manage-values-modal.test.ts`: Babel type-import
+    transform error.
+  - `src/pages/dataset/setting/index.test.tsx`: the suite fails to run (i18next init).
+  - `src/pages/dataset/dataset/change-parser-dialog.test.tsx`: one `parser_config` assertion.
+  - They fail the same way on branches without unit 7's web changes. Their last changes came from upstream merges
+    (`eb7b95f5f`, `0aef34f67`). Fix direction: one small web unit.
 - **RC-185 (High; production `jina-hf-runtime` encodes with degraded rotary positions after any CPU fallback; found by
   the lab U0b implementer 2026-11-17, end-to-end on GPU; the lab session confirmed the restore line and the log count,
   read-only; fork code; pre-existing; not fixed):**
