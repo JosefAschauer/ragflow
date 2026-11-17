@@ -213,7 +213,7 @@ func startServer(ctx context.Context, serverName string, arguments *bootstrap.Se
 	}
 
 	// The fork's POST /api/v1/retrieval (Gate Q1): registry, read gateway,
-	// query workers and route shell, when fork_sidecar.query is enabled. The
+	// query workers and route handler, when fork_sidecar.query is enabled. The
 	// stop runs after the API server's shutdown below: workers, then gateway.
 	forkRetrieval, forkGateway, stopForkRetrieval, forkErr := startForkRetrieval(globalConfig)
 	if forkErr != nil {
@@ -404,7 +404,12 @@ func startServer(ctx context.Context, serverName string, arguments *bootstrap.Se
 		compilationTemplateHandler,
 		compilationTemplateGroupHandler,
 		datasetArtifactHandler)
-	r.SetForkRetrieval(forkRetrieval)
+	// /api/v1/retrieval with the fork route: upstream's retrieval for requests
+	// whose datasets are all upstream's, the fork route for every other one.
+	if forkRetrieval != nil {
+		r.SetForkRetrieval(retrievalByKind(forkRetrieval, upstreamRetrievalIdentity(userService),
+			authHandler.AuthMiddleware(), datasetsHandler.SearchDatasets))
+	}
 	// The fork's evaluation, coverage, gold-set and feedback routes (WP9). The
 	// jobs stop before the probe pool (deferred after the retrieval's stop).
 	forkEval, stopForkEval := startForkEval(globalConfig.GetForkSidecarConfig(), forkGateway, chatSessionService)
