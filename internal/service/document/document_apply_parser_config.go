@@ -10,6 +10,7 @@ import (
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
 	"ragflow/internal/entity"
+	"ragflow/internal/forkprofile"
 	componentpkg "ragflow/internal/ingestion/component"
 	"ragflow/internal/permission"
 	permissionresponse "ragflow/internal/permission/response"
@@ -182,8 +183,10 @@ func (s *DocumentService) ApplyDatasetParserConfig(ctx context.Context, datasetI
 
 // applyParserConfigRoute reads the dataset without a lock, checks the update
 // grant and reports whether the dataset has a fork profile (its documents'
-// config is the fork row, rebase invariant L31). A profile is never added or
-// removed on a live dataset, so the routing cannot go stale.
+// config is the fork row, rebase invariant L31). Apart from the lab-data
+// importer's rollback, which deletes the profile before its dataset row and
+// runs with the app stopped, a profile is never added or removed on a live
+// dataset, so the routing cannot go stale.
 func applyParserConfigRoute(ctx context.Context, datasetID string) (bool, common.ErrorCode, error) {
 	var kb entity.Knowledgebase
 	if err := dao.DB.WithContext(ctx).Where("id = ? AND status = ?", datasetID, string(entity.StatusValid)).Take(&kb).Error; err != nil {
@@ -199,7 +202,7 @@ func applyParserConfigRoute(ctx context.Context, datasetID string) (bool, common
 		code, normalized := permissionresponse.NormalizeHidden(err)
 		return false, code, normalized
 	}
-	_, _, fork, err := dao.NewForkProfileDAO().ProfileConfig(ctx, dao.DB, datasetID)
+	_, _, fork, err := forkprofile.Config(ctx, dao.DB, datasetID)
 	if err != nil {
 		return false, common.CodeServerError, err
 	}

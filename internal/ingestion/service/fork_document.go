@@ -19,6 +19,8 @@ import (
 	"ragflow/internal/engine"
 	"ragflow/internal/engine/kvrocks"
 	"ragflow/internal/entity"
+	"ragflow/internal/forkmode"
+	"ragflow/internal/forkprofile"
 	forkworker "ragflow/internal/forkquery/worker"
 	"ragflow/internal/ingestion/forkindex"
 	"ragflow/internal/ingestion/forkrun"
@@ -36,7 +38,7 @@ import (
 
 // forkProfileOf returns the dataset's fork profile, or nil (rebase invariant L18).
 func forkProfileOf(ctx context.Context, kbID string) (*entity.ForkDatasetProfile, error) {
-	return dao.NewForkProfileDAO().Get(ctx, dao.DB, kbID)
+	return forkprofile.Of(ctx, dao.DB, kbID)
 }
 
 // forkRunner builds the fork-profile runner once from the server
@@ -307,6 +309,16 @@ func (e *Ingestor) leaseForkRun(task *entity.IngestionTask) (context.Context, fu
 		return e.ctx, func() {}, nil
 	}
 	return forkrun.HoldRunLease(e.ctx, task.DocumentID, fmt.Sprintf("%s:%s:%d", e.id, task.ID, time.Now().UnixNano()))
+}
+
+// startForkSweeps starts the fork's purge and visual-graph sweeps; both read
+// fork tables, so off fork mode neither starts.
+func (e *Ingestor) startForkSweeps() {
+	if !forkmode.Enabled() {
+		return
+	}
+	e.startForkPurgeSweep()
+	e.startForkVisualGraphSweep()
 }
 
 // startForkPurgeSweep purges fork-profile documents whose run ended FAILED or

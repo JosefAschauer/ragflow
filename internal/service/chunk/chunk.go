@@ -48,6 +48,7 @@ import (
 	"ragflow/internal/dao/transaction"
 	"ragflow/internal/engine"
 	"ragflow/internal/engine/types"
+	"ragflow/internal/forkprofile"
 	forkretrieval "ragflow/internal/forkquery/retrieval"
 	"ragflow/internal/ingestion/forkrun"
 	"ragflow/internal/ingestion/knowledge_compile"
@@ -211,7 +212,7 @@ func (s *ChunkService) RetrievalTest(ctx context.Context, req *service.Retrieval
 		tenantIDs = append(tenantIDs, kb.TenantID)
 		kbRecords = append(kbRecords, kb)
 	}
-	scope, err := dao.NewForkProfileDAO().Classify(ctx, dao.DB, []string(req.Datasets))
+	scope, err := forkprofile.Scope(ctx, dao.DB, []string(req.Datasets))
 	if err != nil {
 		return nil, err
 	}

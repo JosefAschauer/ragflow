@@ -14,7 +14,10 @@ import (
 // LAB_IMPORT_STATE_DIR writable for the journal and report, LAB_TARGETS_FILE
 // the docker-inspect identification of the lab containers, and the lab
 // credentials as files. LAB_IMPORT_MODE is import (default), resume or
-// rollback.
+// rollback. Every mode runs with the lab's api, ingestor, admin and syncer
+// stopped: it creates or removes fork profiles, and a process decides its
+// fork mode and runs its fork-profile startup check only at start
+// (dao.CheckForkProfiles). Nothing here checks that they are stopped.
 func TestManualImportLab(t *testing.T) {
 	confirm := os.Getenv("LAB_IMPORT_CONFIRM")
 	if confirm == "" {

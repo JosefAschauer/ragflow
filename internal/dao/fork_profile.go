@@ -9,6 +9,7 @@ import (
 
 	"ragflow/internal/common"
 	"ragflow/internal/entity"
+	"ragflow/internal/forkmode"
 	"ragflow/internal/forksettings"
 
 	"gorm.io/gorm"
@@ -404,6 +405,30 @@ func (ForkProfileDAO) DeleteDocumentConfigs(ctx context.Context, db *gorm.DB, do
 	return db.WithContext(ctx).Where("doc_id IN ?", docIDs).Delete(&entity.ForkDocumentConfig{}).Error
 }
 
+// CheckForkProfiles is the startup check of a process that serves upstream
+// paths (api, ingestor, admin, syncer): with fork mode off, a database that
+// holds any fork profile refuses the start, since the process would answer
+// "no fork profile" for every dataset without reading (internal/forkprofile).
+// docEngineType names the effective engine in the message. Fork mode on
+// reads nothing.
+func CheckForkProfiles(ctx context.Context, db *gorm.DB, docEngineType string) error {
+	if forkmode.Enabled() {
+		return nil
+	}
+	var n int64
+	if err := db.WithContext(ctx).Model(&entity.ForkDatasetProfile{}).Count(&n).Error; err != nil {
+		return fmt.Errorf("fork mode check: count fork dataset profiles: %w", err)
+	}
+	if n == 0 {
+		return nil
+	}
+	return fmt.Errorf("fork mode is off (document engine %q) but fork_dataset_profile holds %d row(s): "+
+		"set doc_engine: qdrant in the service_conf every process of the stack reads (and DOC_ENGINE=qdrant "+
+		"where a deployment sets that variable, which overrides service_conf), or delete those datasets "+
+		"with fork mode on; an engine change stops the whole stack, and a lab-data import, its rollback "+
+		"or a backup restore runs with the app stopped", docEngineType, n)
+}
+
 // AnyForkProfile reports whether any of the datasets carries a fork profile.
 func (ForkProfileDAO) AnyForkProfile(ctx context.Context, db *gorm.DB, kbIDs []string) (bool, error) {
 	if len(kbIDs) == 0 {
@@ -484,28 +509,9 @@ var (
 
 // ForkGuard is the predicate a retrieval entry holds: nil when none of kbIDs
 // carries a fork profile, the entry's refusal when one does, the database
-// error otherwise. A nil db means the process-wide DB.
+// error otherwise. A nil db means the process-wide DB. forkprofile.Guard
+// builds it.
 type ForkGuard func(ctx context.Context, db *gorm.DB, kbIDs []string) error
-
-// NewForkGuard builds the ForkGuard that answers refusal.
-func NewForkGuard(refusal error) ForkGuard {
-	return func(ctx context.Context, db *gorm.DB, kbIDs []string) error {
-		if db == nil {
-			db = DB
-		}
-		if db == nil {
-			return errors.New("fork guard: no database")
-		}
-		fork, err := NewForkProfileDAO().AnyForkProfile(ctx, db, kbIDs)
-		if err != nil {
-			return fmt.Errorf("fork guard: %w", err)
-		}
-		if fork {
-			return refusal
-		}
-		return nil
-	}
-}
 
 // GetByNameAndKBID returns the dataset's documents with that name, as the
 // fork's DocumentService.query(name=..., kb_id=...) does (the database's

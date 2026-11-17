@@ -667,6 +667,8 @@ func main() {
 	common.Info(fmt.Sprintf("Starting %v server: %s, mode: %s", serverType, serverName, globalConfig.GetMode()))
 	server.PrintAll()
 
+	initForkMode()
+
 	// Initialize database.
 	migrate := serverType == common.ServerTypeMigrate
 	if migrate {
@@ -680,6 +682,9 @@ func main() {
 	if migrate {
 		common.Info("Database migrations completed")
 		return
+	}
+	if err = checkForkMode(ctx, serverType); err != nil {
+		common.Fatal("Fork mode check failed", zap.Error(err))
 	}
 
 	err = checkDatabaseVersion(ctx)

@@ -15,6 +15,8 @@ import (
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
 	"ragflow/internal/entity"
+	"ragflow/internal/forkmode"
+	"ragflow/internal/forkprofile"
 	"ragflow/internal/forkquery/route"
 	"ragflow/internal/forksettings"
 	"ragflow/internal/forksettings/validate"
@@ -32,12 +34,12 @@ import (
 // order, with the lab's refusals before any write; the fork config lives in
 // fork_dataset_profile and is written through ForkProfileDAO.UpdateConfig.
 
-// ForkSettingsMode reports whether the settings routes are the fork's: on the
-// qdrant engine every dataset is fork-profile (rebase invariant L18), so the
-// route is chosen without a store read and the fork's validation answers
-// (code 101) come before any, as in the fork.
+// ForkSettingsMode reports whether the settings routes are the fork's: in fork
+// mode every dataset is fork-profile (rebase invariant L18), so the route is
+// chosen without a store read and the fork's validation answers (code 101)
+// come before any, as in the fork.
 func (d *DatasetService) ForkSettingsMode() bool {
-	return d != nil && d.docEngine != nil && d.docEngine.GetType() == "qdrant"
+	return d != nil && forkmode.Enabled()
 }
 
 // ErrForkPipeline is the lab's write-time refusal of a pipeline on a
@@ -807,7 +809,7 @@ var errForkMetadataConfig = errors.New("fork-profile datasets keep their metadat
 // refuseForkMetadataConfig answers errForkMetadataConfig for a fork-profile
 // dataset, nil for any other.
 func refuseForkMetadataConfig(ctx context.Context, datasetID string) (common.ErrorCode, error) {
-	_, _, fork, err := dao.NewForkProfileDAO().ProfileConfig(ctx, dao.DB, datasetID)
+	_, _, fork, err := forkprofile.Config(ctx, dao.DB, datasetID)
 	if err != nil {
 		return common.CodeServerError, errors.New("database operation failed")
 	}

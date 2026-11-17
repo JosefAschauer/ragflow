@@ -9,6 +9,8 @@ import (
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
 	"ragflow/internal/entity"
+	"ragflow/internal/forkmode"
+	"ragflow/internal/forkprofile"
 	"ragflow/internal/ingestion/forkrun"
 	"ragflow/internal/ingestion/knowledge_compile"
 	"ragflow/internal/permission"
@@ -433,6 +435,9 @@ func (s *DocumentService) insertDocumentTx(ctx context.Context, tx *gorm.DB, doc
 	if err := grantDocumentOwnerEE(ctx, tx, doc); err != nil {
 		return nil, fmt.Errorf("grant document owner: %w", err)
 	}
+	if !forkmode.Enabled() {
+		return nil, nil
+	}
 	return dao.NewForkProfileDAO().SnapshotDocumentConfig(ctx, tx, doc.ID, doc.KbID, forkOverride)
 }
 
@@ -442,12 +447,11 @@ func (s *DocumentService) insertDocumentTx(ctx context.Context, tx *gorm.DB, doc
 // one-time backfill; InsertDocument writes the row with the document) maps to
 // an empty config.
 func (s *DocumentService) ForkDocumentConfigs(ctx context.Context, kbID string, docIDs []string) (map[string]map[string]any, bool, error) {
-	profiles := dao.NewForkProfileDAO()
-	fork, err := profiles.AnyForkProfile(ctx, dao.DB, []string{kbID})
+	fork, err := forkprofile.Any(ctx, dao.DB, []string{kbID})
 	if err != nil || !fork {
 		return nil, false, err
 	}
-	configs, err := profiles.DocumentConfigs(ctx, dao.DB, kbID, docIDs)
+	configs, err := dao.NewForkProfileDAO().DocumentConfigs(ctx, dao.DB, kbID, docIDs)
 	if err != nil {
 		return nil, true, err
 	}
@@ -561,6 +565,9 @@ func (s *DocumentService) deleteDocRecordWithCounters(ctx context.Context, doc *
 		}
 		if result.RowsAffected == 0 {
 			return fmt.Errorf("knowledgebase %s not found", kbID)
+		}
+		if !forkmode.Enabled() {
+			return nil
 		}
 		if err := dao.NewForkProfileDAO().DeleteDocumentConfigs(ctx, tx, []string{doc.ID}); err != nil {
 			return fmt.Errorf("failed to delete fork config of document %s: %w", doc.ID, err)

@@ -3411,3 +3411,52 @@ Design `audits/u5_small_20261117/design.md` "Fix 5".
 - Pins: `internal/service/dataset` `TestUpdateForkDatasetRenamesTheDatasetFolder` (R1-R4),
   `TestUpdateForkDatasetRenameRollsBackWhenTheFolderRefuses` (R5-R7),
   `TestUpdateForkDatasetRenamesTheFolderAfterTheDatasetLock` (R8).
+
+## L57 — Fork mode is one process-wide signal; off fork mode no upstream path touches a fork table (handover unit 6, fork predicate, 2026-11-17)
+
+Design `audits/seam_audit_20261114/fork_predicate_design.md` v1.2 (D1-D6, reviews r1 and r2).
+
+- Signal (D1): `internal/forkmode` decides fork mode once at process start from `Config.DocEngineType()` (the
+  `DOC_ENGINE` environment variable over service_conf `doc_engine`; `cmd/fork_mode.go` `initForkMode`, before
+  `dao.InitDB`). A process that never decided answers on, so the fork-table reads run (fail closed). The
+  `ForkSettingsMode` methods of `DatasetService` and `DocumentService` read it, not the engine type; their callers
+  (`handler/dataset.go`, `handler/document.go`, `crud.go:64, :869`, `document_dataset_update.go:600`,
+  `server/api/fork_models.go`) are unchanged. The two `VisionStore` probes (`forkrun.engineVision`,
+  `dataset.forkVisionStoreOf`) answer none off fork mode. Engine-capability checks stay engine checks
+  (`document_dataset_update.go` rename, `admin/user_delete.go` memory refusal and chunk-store drop).
+- Startup check (D2): `dao.CheckForkProfiles` refuses an api, ingestor, admin or syncer start (`cmd/fork_mode.go`
+  `checkForkMode`, after `dao.InitDB`) with fork mode off and any `fork_dataset_profile` row. Preconditions, not
+  enforced: P1 every process of a stack runs one effective engine (the lab: one shared service_conf, no `DOC_ENGINE`;
+  an engine change stops the whole stack); P2 the lab-data import, its rollback and a backup restore run with the app
+  stopped (`TestManualImportLab`'s comment).
+- Predicate entry (D3): `internal/forkprofile` `Scope` (Classify), `Of` (Get), `Config` (ProfileConfig), `Any`
+  (AnyForkProfile) and `Guard` (the former `dao.NewForkGuard`, mode read when the guard runs) answer none without a
+  statement off fork mode and run the DAO query otherwise. The design's `Projection` is `Config` (dataset detail,
+  metadata-config refusal, parser-config apply route) and `Any` (document responses): two queries, two names.
+  Early returns: `ChatSessionService.forkRoute`, `forkrun.GuardDocumentsByID` (file delete, folder delete, move,
+  re-parse preparation), `userDeletionData.guardForkDocuments`, `checkForkDocumentRow`, `applyForkVisionToggle`
+  (`applyForkKB` runs only after `checkForkKB`). Call-site gates on the caller's transaction: `insertDocumentTx`'s
+  snapshot (every insert: `InsertDocument`, the upload batch, both link copies), `deleteDocRecordWithCounters`, `dao.RebuildConnector`, `IngestionTaskDAO.Delete`'s and the user delete's
+  `MarkVisualGraphDue`, `deleteDataset`'s `DeleteByDataset`, the user delete's fork-row removals (profiles, document
+  configs, object inventory). `linkDatasetFile` reads the source's fork config only in fork mode. The purge and
+  visual-graph sweeps start from `Ingestor.startForkSweeps`, which starts neither off fork mode.
+- Rule for upstream changes and new fork code: an upstream path that asks whether a dataset is fork-profile goes
+  through `forkprofile`, or reads a fork table only behind `forkmode.Enabled()`; a fork-table statement reachable off
+  fork mode is a defect. The per-dataset predicate the operator's dataset-type decision needs (unit 7) uses
+  `forkprofile.Of`/`Config`/`Scope`, not a new read.
+- Pins: `forkmode` `TestInitAndUnsetMode`; `forkprofile` `TestShapesOffForkModeReadNothing`,
+  `TestShapesInForkModeRunTheQuery`, `TestGuardReadsTheModeWhenItRuns`; `cmd`
+  `TestMainWiresForkModeAroundInitDB` (reads `main`'s body), `TestInitForkModeFollowsDocEngineOverServiceConf`, `TestCheckForkModeRunsInTheFourUpstreamProcesses`; `dao`
+  `TestCheckForkProfiles`, `TestIngestionTaskDeleteOffForkModeReadsNoProfile`,
+  `TestRebuildConnectorOffForkModeTouchesNoForkTable`; and `*OffForkMode*` pins in `service`, `service/nlp`,
+  `service/chunk`, `service/dataset`, `service/document`, `service/file`, `agent/tool`, `handler`,
+  `ingestion/service`, `ingestion/forkrun`, `admin`, each over a database holding a fork profile with the
+  `forkmodetest.ForbidForkTables` tripwire (all four fork tables) armed; `TestDatasetForkSettingsModeFollowsForkMode`,
+  `TestDocumentForkSettingsModeFollowsForkMode`, `TestForkVisionStoreProbeFollowsForkMode`,
+  `TestEngineVisionFollowsForkMode`. The off pins run the entry, except: the chat, retrieval and navigation guards
+  (the guard the real constructor installs), the run dispatch (`forkProfileOf`, shared with the delivery's lease),
+  `start` (`startForkSweeps`), the skill-space delete (the same `DeleteFiles`) and the other two
+  `SetVisionDocAvailability` callers (the same gate).
+- Tests: fork mode is process-wide; a test that needs upstream routing declares it off (`forkmodetest.Off`, or the
+  upstream create fixture `testDatasetCreateService`), a fork test that sets a qdrant-typed engine declares it on.
+  Such tests never call `t.Parallel`.

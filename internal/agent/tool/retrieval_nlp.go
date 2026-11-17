@@ -78,6 +78,7 @@ import (
 	"ragflow/internal/engine"
 	"ragflow/internal/entity"
 	modelModule "ragflow/internal/entity/models"
+	"ragflow/internal/forkprofile"
 	forkretrieval "ragflow/internal/forkquery/retrieval"
 	"ragflow/internal/permission"
 	permissionresponse "ragflow/internal/permission/response"
@@ -244,7 +245,7 @@ func (a *NLPRetrievalAdapter) Search(ctx context.Context, db *gorm.DB, req Retri
 			return nil, permissionErr
 		}
 	}
-	scope, err := dao.NewForkProfileDAO().Classify(ctx, db, datasets.kbIDs)
+	scope, err := forkprofile.Scope(ctx, db, datasets.kbIDs)
 	switch {
 	case err != nil:
 		return nil, fmt.Errorf("retrieval: %w", err)

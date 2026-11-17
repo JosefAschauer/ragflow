@@ -4,20 +4,18 @@ package document
 
 import (
 	"context"
-	"os"
 	"sync"
 	"testing"
 	"time"
 
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
+	"ragflow/internal/dao/mysqltest"
 	"ragflow/internal/entity"
 	"ragflow/internal/permission"
 	"ragflow/internal/storage"
 
-	"gorm.io/driver/mysql"
 	"gorm.io/gorm"
-	"gorm.io/gorm/logger"
 )
 
 type pauseAfterKBLock struct{}
@@ -30,26 +28,9 @@ type pauseAfterKBLock struct{}
 // only) commits meanwhile. Released, the apply plans from the PATCH's row
 // and all three succeed: no lock cycle. It runs on the MySQL server of
 // FORKQUERY_TEST_MYSQL_DSN (a server DSN ending in "/", never the lab's
-// database) in its own database.
+// database), in FORKQUERY_TEST_MYSQL_DB or its own database (mysqltest.Open).
 func TestForkApplyRacingUploadAndPatchDoesNotDeadlockOnMySQL(t *testing.T) {
-	dsn := os.Getenv("FORKQUERY_TEST_MYSQL_DSN")
-	if dsn == "" {
-		t.Skip("FORKQUERY_TEST_MYSQL_DSN is not set")
-	}
-	const schema = "fork_apply_lock_it"
-	config := &gorm.Config{TranslateError: true, Logger: logger.Default.LogMode(logger.Silent)}
-	server, err := gorm.Open(mysql.Open(dsn), config)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := server.Exec("CREATE DATABASE " + schema).Error; err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { server.Exec("DROP DATABASE " + schema) })
-	db, err := gorm.Open(mysql.Open(dsn+schema+"?charset=utf8mb4&parseTime=True"), config)
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := mysqltest.Open(t, "fork_apply_lock_it", "")
 	if err := db.AutoMigrate(&entity.Knowledgebase{}, &entity.Document{}, &entity.ForkDatasetProfile{},
 		&entity.ForkDocumentConfig{}, &entity.ForkObjectInventory{}, &entity.File{}, &entity.File2Document{}, &entity.Task{},
 		&entity.IngestionTask{}, &entity.UserTenant{}); err != nil {
@@ -141,26 +122,16 @@ func TestForkApplyRacingUploadAndPatchDoesNotDeadlockOnMySQL(t *testing.T) {
 	case <-time.After(30 * time.Second):
 		t.Fatal("the PATCH write waited on the apply")
 	}
+	inserted := make(chan struct{})
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
+		defer close(inserted)
 		doc := &entity.Document{ID: "doc-new", KbID: kbID, ParserID: "general", ParserConfig: entity.JSONMap{},
 			Type: "pdf", CreatedBy: "tenant-1", Suffix: "pdf"}
 		_, insertErr = testDocumentService(t).InsertDocument(context.Background(), doc, nil)
 	}()
-	waiting := false
-	for i := 0; i < 200 && !waiting; i++ {
-		var n int64
-		if err := server.Raw(`SELECT COUNT(*) FROM performance_schema.data_lock_waits w
-			JOIN performance_schema.data_locks l ON l.ENGINE_LOCK_ID = w.REQUESTING_ENGINE_LOCK_ID
-			WHERE l.OBJECT_SCHEMA = ?`, schema).Scan(&n).Error; err != nil {
-			t.Fatal(err)
-		}
-		waiting = n > 0
-		if !waiting {
-			time.Sleep(50 * time.Millisecond)
-		}
-	}
+	waiting := mysqltest.AwaitLockWait(t, db, inserted)
 	close(release)
 	wg.Wait()
 	if !waiting {

@@ -22,6 +22,7 @@ import (
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
 	"ragflow/internal/entity"
+	"ragflow/internal/forkmode/forkmodetest"
 	"ragflow/internal/service"
 	datasetsvc "ragflow/internal/service/dataset"
 )
@@ -297,6 +298,7 @@ func TestIngest_ApplyKB_DisabledDatasetAPIChain(t *testing.T) {
 // "metadata" key (dataset creation scopes the DSL config before persisting).
 // The seed goes through the real DatasetService.CreateDataset entry point.
 func TestIngest_ApplyKB_RealCreatedDatasetChain(t *testing.T) {
+	forkmodetest.Off(t)
 	db := setupServiceTestDB(t)
 	pushServiceDB(t, db)
 	insertUserTenantForAccessCheck(t, "user-1", "tenant-1")

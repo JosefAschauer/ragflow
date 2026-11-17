@@ -41,6 +41,7 @@ import (
 	"unicode/utf8"
 
 	"ragflow/internal/dao"
+	"ragflow/internal/forkprofile"
 
 	"go.uber.org/zap"
 )
@@ -73,7 +74,7 @@ func NewChatPipelineService() *ChatPipelineService {
 		ModelFactory: NewModelFactory(),
 		MetadataSvc:  NewMetadataService(),
 		kbDAO:        dao.NewKnowledgebaseDAO(),
-		forkGuard:    dao.NewForkGuard(dao.ErrForkChat),
+		forkGuard:    forkprofile.Guard(dao.ErrForkChat),
 	}
 }
 

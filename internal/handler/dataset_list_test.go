@@ -15,6 +15,7 @@ import (
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
 	"ragflow/internal/entity"
+	"ragflow/internal/forkmode/forkmodetest"
 	"ragflow/internal/permission"
 	"ragflow/internal/permission/testsupport"
 	dataset "ragflow/internal/service/dataset"
@@ -26,8 +27,11 @@ const (
 	listDatasetsMissingKBID    = "223e4567e89b12d3a456426614174000"
 )
 
+// setupListDatasetsTestDB is the upstream list's database: no fork tables,
+// fork mode off for the test.
 func setupListDatasetsTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
+	forkmodetest.Off(t)
 
 	db, err := gorm.Open(sqlite.Open("file:"+url.QueryEscape(t.Name())+"?mode=memory&cache=shared"), &gorm.Config{
 		TranslateError: true,

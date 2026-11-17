@@ -15,6 +15,7 @@ import (
 	"ragflow/internal/dao"
 	"ragflow/internal/entity"
 	"ragflow/internal/forkanswer"
+	"ragflow/internal/forkmode"
 	"ragflow/internal/forkquery"
 	"ragflow/internal/forkquery/route"
 	"ragflow/internal/pyvalue"
@@ -70,10 +71,11 @@ func dialogKBIDs(dialog *entity.Chat) []string {
 // dialog id only under the database's collation (case, accents, trailing
 // spaces; the worker filters on the dialog's spelling, as route.retrieve
 // refuses), fork_profile for a mixed set (a dataset id without a row counts
-// as a dataset without the profile). rows come in dialog order.
+// as a dataset without the profile). rows come in dialog order. Off fork
+// mode no dataset carries the profile: the upstream path, with no read.
 func (s *ChatSessionService) forkRoute(ctx context.Context, dialog *entity.Chat, served bool) ([]route.Knowledgebase, bool, error) {
 	kbIDs := dialogKBIDs(dialog)
-	if len(kbIDs) == 0 {
+	if len(kbIDs) == 0 || !forkmode.Enabled() {
 		return nil, false, nil
 	}
 	reader, err := s.forkKBReader()

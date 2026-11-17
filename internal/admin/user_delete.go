@@ -28,6 +28,7 @@ import (
 	"ragflow/internal/dao"
 	"ragflow/internal/engine"
 	"ragflow/internal/entity"
+	"ragflow/internal/forkmode"
 	"ragflow/internal/ingestion/forkrun"
 	"ragflow/internal/ingestion/knowledge_compile"
 	servicepkg "ragflow/internal/service"
@@ -525,7 +526,7 @@ func (data *userDeletionData) deleteExternalData(ctx context.Context, docEngine 
 // outside the dataset buckets, named only by the object inventory and the
 // chunks' image references.
 func (data *userDeletionData) guardForkDocuments(ctx context.Context, docEngine engine.DocEngine, store storage.Storage) (*forkrun.Guard, error) {
-	if len(data.documents) == 0 {
+	if len(data.documents) == 0 || !forkmode.Enabled() {
 		return &forkrun.Guard{}, nil
 	}
 	tenants := make(map[string]string, len(data.datasets)+len(data.docTenants))
@@ -1137,20 +1138,23 @@ func (data *userDeletionData) deleteDatabaseRows(ctx context.Context, tx *gorm.D
 			return fmt.Errorf("update dataset counters: %w", err)
 		}
 	}
-	if err := removeIDs("fork dataset profiles", &entity.ForkDatasetProfile{}, "kb_id", data.datasetIDs); err != nil {
-		return err
-	}
-	if err := removeIDs("fork object inventory", &entity.ForkObjectInventory{}, "kb_id", data.datasetIDs); err != nil {
-		return err
-	}
-	if err := removeIDs("fork object inventory", &entity.ForkObjectInventory{}, "doc_id", data.documentIDs); err != nil {
-		return err
-	}
-	if err := removeIDs("fork document configs", &entity.ForkDocumentConfig{}, "doc_id", data.documentIDs); err != nil {
-		return err
-	}
-	if err := removeIDs("fork document configs", &entity.ForkDocumentConfig{}, "kb_id", data.datasetIDs); err != nil {
-		return err
+	// The fork rows exist only in fork mode.
+	if forkmode.Enabled() {
+		if err := removeIDs("fork dataset profiles", &entity.ForkDatasetProfile{}, "kb_id", data.datasetIDs); err != nil {
+			return err
+		}
+		if err := removeIDs("fork object inventory", &entity.ForkObjectInventory{}, "kb_id", data.datasetIDs); err != nil {
+			return err
+		}
+		if err := removeIDs("fork object inventory", &entity.ForkObjectInventory{}, "doc_id", data.documentIDs); err != nil {
+			return err
+		}
+		if err := removeIDs("fork document configs", &entity.ForkDocumentConfig{}, "doc_id", data.documentIDs); err != nil {
+			return err
+		}
+		if err := removeIDs("fork document configs", &entity.ForkDocumentConfig{}, "kb_id", data.datasetIDs); err != nil {
+			return err
+		}
 	}
 	// The task rows come last. A task not COMPLETED on a document outside
 	// the delete, in a dataset that survives the delete, refuses it while
@@ -1180,8 +1184,10 @@ func (data *userDeletionData) deleteDatabaseRows(ctx context.Context, tx *gorm.D
 			return fmt.Errorf("delete visual graph rows: %w", err)
 		}
 	}
-	if err := dao.MarkVisualGraphDue(ctx, tx, markDue); err != nil {
-		return err
+	if forkmode.Enabled() {
+		if err := dao.MarkVisualGraphDue(ctx, tx, markDue); err != nil {
+			return err
+		}
 	}
 	if err := removeIDs("models", &entity.TenantModel{}, "id", modelIDs); err != nil {
 		return err
