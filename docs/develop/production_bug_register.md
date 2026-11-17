@@ -3500,6 +3500,14 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Probable origin, by fixture match only: `kb1` and the same slugs appear in
     `test/unit_test/rag/advanced_rag/knowlege_compile/test_wiki_incremental.py`.
   - The test-isolation leak is still open.
+  - Root cause fixed in the fork (invariant 237). The unit tree can no longer reach production: a driver refusal plus
+    a peewee offline MySQL connection, and every refusal fails its test.
+    - Before the fix, about 197 tests in 19 files read production: all SELECT, about 810 statements, including
+      locking reads through `credit_task_chunks` and `reset_chunk_counts`. The writes behind those reads never ran,
+      because the ids were fake.
+    - All 19 files are ported. Full tree: 9,130 passed, 0 refusals.
+    - Gaps: Redis, MinIO and the doc engines; subprocess tests; the `test/testcases` and `test/benchmark` trees; runs
+      with `--confcutdir` or `--noconftest`.
 - **RC-167 (OSS shared-bucket mode: content-addressed commit objects of different folders share one physical key;
   found by the RC-153 unit 3 code review r1 (astra), 2026-11-17, by reading; lab code of upstream shape; pre-existing;
   not run; not fixed):**
@@ -3636,6 +3644,14 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - `src/pages/dataset/dataset/change-parser-dialog.test.tsx`: one `parser_config` assertion.
   - They fail the same way on branches without unit 7's web changes. Their last changes came from upstream merges
     (`eb7b95f5f`, `0aef34f67`). Fix direction: one small web unit.
+- **RC-189 (fork tests: `test_update_document_name_only.py` (2 tests) fails with ImportError, `merge_parser_config`
+  cannot be imported from `api.db.services.document_service`; reported by the ragflow_p1 session 2026-11-17):** stub
+  drift, the same with and without the RC-166 guard. Fix direction: point the test at the current module, or delete it
+  if the behaviour moved. (Also fixed, for the record: the `_make_pkg_stub` dunder answer that stubbed torch for every
+  later test.)
+- **RC-190 (fork data: the TCM Test dataset's `knowledgebase.embd_id` (2c388462…) points to a `tenant_llm` row of type
+  `ocr` (MinerU), not an embedding model; reported by the ragflow_p1 session 2026-11-17; not chased):** Fix direction:
+  trace how the id was written, and which embedding model the dataset's chunks were actually encoded with.
 - **RC-185 (High; production `jina-hf-runtime` encodes with degraded rotary positions after any CPU fallback; found by
   the lab U0b implementer 2026-11-17, end-to-end on GPU; the lab session confirmed the restore line and the log count,
   read-only; fork code; pre-existing; not fixed):**
@@ -3667,6 +3683,15 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     the lab U0b gate against the fresh process is the end-to-end check. Re-encoding: the operator chose to scope it
     first, and the prod session is counting affected documents.
   - Lab copy fixed in U0b (`eaac42c51`, `_place_model`; pins and mutants X1/X2).
+  - Deployed in production (fork `d68f3aa18`, invariant 238). The U0b gate showed 161/161 bit-identical on the fresh
+    process.
+  - Re-encode scope (read-only, by the ragflow_p1 session): 20 production documents were processed in the degraded
+    window, 2026-10-29 14:08:35Z to 2026-11-17 16:18:12Z:
+    - TCM Test: 17 documents, 157,522 chunks;
+    - TCM: 3 documents, 3,566 chunks.
+    The re-encode itself is the operator's decision.
+  - Lab: lab ingests in the same window also encoded through the degraded runtime (via the egress). Lab vectors are
+    not counted yet.
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
