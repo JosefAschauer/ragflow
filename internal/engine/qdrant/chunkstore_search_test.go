@@ -341,6 +341,7 @@ func TestQueryStringBuilderShapes(t *testing.T) {
 		{"7 chinese synonyms", `(词 OR (同义 "多 词")^0.2)^0.3 (c)^0.7`, `(词 (同义 "多|词")^0.2)^0.3 (c)^0.7`},
 		{"8 chinese fine-grained", `(词语 OR "词 语" OR ("词 语"~2)^0.5)^0.3 (c)^0.7`, `(词语 "词|语" ("词|语")^0.5)^0.3 (c)^0.7`},
 		{"9 chinese segments", `(((a)^0.5 (b)^0.5 ("a b"~2)^1.5)^5 OR ("syn")^0.7) OR ((c)^1)`, `(((a)^0.5 (b)^0.5 ("a|b")^1.5)^5 ("syn")^0.7) ((c))`},
+		{"exponent boosts (QueryBuilder's %v weights)", `(alpha)^9e-05 (beta)^1E+2 (gamma)^2.5e-1`, `(alpha)^9e-05 (beta)^100 (gamma)^0.25`},
 		{"single unboosted group unwraps", `((a)^0.3 (b)^0.4 ("a b"~2)^1.5)`, `(a)^0.3 (b)^0.4 ("a|b")^1.5`},
 	} {
 		got, err := parseQueryString(tc.query)
@@ -357,7 +358,7 @@ func TestQueryStringBuilderShapes(t *testing.T) {
 // C2f: a string outside the subset is an error naming the position; the
 // search sends no request (no dense fallback).
 func TestQueryStringRefusals(t *testing.T) {
-	for _, q := range []string{"a AND b", "NOT a", "title:x", "a*", "-a", "+a", "(a b", "a)", `"a b`, "a^1e-05", "a~2", "OR a", "a OR", "()", `""`, "", "a [b TO c]", "/re/"} {
+	for _, q := range []string{"a AND b", "NOT a", "title:x", "a*", "-a", "+a", "(a b", "a)", `"a b`, "a^1e", "a^1e-", "a^e5", "a^1.e2", "a~2", "OR a", "a OR", "()", `""`, "", "a [b TO c]", "/re/"} {
 		_, err := parseQueryString(q)
 		if !errors.Is(err, ErrUnsupported) || !strings.Contains(err.Error(), "position") {
 			t.Errorf("%q: err = %v", q, err)

@@ -18,7 +18,7 @@ import (
 // whole phrase is one keyword term (a *_kwd value, which Elasticsearch
 // matches whole). Terms are ASCII-lowercased as lowerCaseQueryText does.
 // Every other query_string construct (AND, NOT, +/-, field:, wildcards,
-// fuzzy, ranges, regexps, a boost that is not digits[.digits]) is an error
+// fuzzy, ranges, regexps, a boost that is not digits[.digits][e[+-]digits]) is an error
 // naming the position: the parser never approximates.
 type queryNode struct {
 	term     string      // a term
@@ -167,7 +167,10 @@ func (p *queryParser) clause() (queryNode, error) {
 	return node, nil
 }
 
-// number is Lucene's NUMBER token: digits, optionally "." digits.
+// number is a boost: digits, optionally "." digits, optionally an exponent
+// ("e" or "E", a sign, digits). Lucene's NUMBER token has no exponent, but
+// QueryBuilder prints a weight with %v (query_builder.go:565), which writes a
+// small weight as 9e-05; Elasticsearch takes the boost as a float.
 func (p *queryParser) number() (float64, error) {
 	start := p.pos
 	digits := func() int {
@@ -185,6 +188,15 @@ func (p *queryParser) number() (float64, error) {
 		p.pos++
 		if digits() == 0 {
 			return 0, p.fail("digits expected after .")
+		}
+	}
+	if p.pos < len(p.s) && (p.s[p.pos] == 'e' || p.s[p.pos] == 'E') {
+		p.pos++
+		if p.pos < len(p.s) && (p.s[p.pos] == '+' || p.s[p.pos] == '-') {
+			p.pos++
+		}
+		if digits() == 0 {
+			return 0, p.fail("digits expected in the exponent")
 		}
 	}
 	return strconv.ParseFloat(p.s[start:p.pos], 64)
