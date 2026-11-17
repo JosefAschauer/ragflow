@@ -58,6 +58,9 @@ Separate decision already asked: `ModelTypeDecision` moved from bit 1<<7 to 1<<9
   2. A mixed fork and upstream selection stays refused.
   3. A create without `dataset_kind` stays a fork create in fork mode.
   4. An id without a profile row gets upstream's error wording.
+  5. An upstream dataset with the table parser is refused at create time on Qdrant, by name, until the text-to-SQL
+     unit exists. It is not refused at every chat.
+  6. Wiki search over upstream datasets is refused by name, with a follow-up unit.
 
 ## Effect of the recommendations
 
