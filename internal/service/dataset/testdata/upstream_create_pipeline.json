@@ -1,0 +1,7 @@
+{
+  "embedding_model": "jinaai/jina-embeddings-v4@jina-runtime@HuggingFace",
+  "name": "New manuals",
+  "parse_type": 2,
+  "pipeline_id": "1234567890abcdef1234567890abcdef",
+  "pipeline_version_id": "fedcba0987654321fedcba0987654321"
+}

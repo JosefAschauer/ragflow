@@ -1,13 +1,27 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook } from '@testing-library/react';
+import fs from 'node:fs';
+import path from 'node:path';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { useSaveDatasetSetting } from '../hooks';
 
 /*
  * Upstream's settings save, page hook and upstream's useUpdateKnowledge
  * together: the body the update route receives for a built-in and for a
- * pipeline dataset.
+ * pipeline dataset. The bodies are goldens the Go route tests run
+ * (internal/service/dataset/testdata).
  */
+
+const Testdata = path.resolve(
+  __dirname,
+  '../../../../../../internal/service/dataset/testdata',
+);
+
+function readGolden(name: string) {
+  return JSON.parse(fs.readFileSync(path.join(Testdata, name), 'utf8'));
+}
+
+const PipelineGolden = readGolden('upstream_update_pipeline.json');
 
 const mockUpdateKb = jest.fn();
 
@@ -30,8 +44,8 @@ const values = {
   pagerank: 0,
   embedding_model: 'embed@instance@Provider',
   parser_id: 'general',
-  pipeline_id: 'pipe-1',
-  pipeline_version_id: 'ver-1',
+  pipeline_id: PipelineGolden.pipeline_id,
+  pipeline_version_id: PipelineGolden.pipeline_version_id,
   parser_config: {
     'Tokenizer:Abc': { fields: 'text' },
     chunk_token_num: 512,
@@ -61,17 +75,6 @@ async function save(parseType: number) {
   return JSON.parse(JSON.stringify(body));
 }
 
-const common = {
-  name: 'Manuals',
-  description: 'Notes',
-  permission: 'me',
-  language: 'English',
-  pagerank: 0,
-  embedding_model: 'embed@instance@Provider',
-  parser_config: { 'Tokenizer:Abc': { fields: 'text' } },
-  connectors: [],
-};
-
 describe('upstream settings save body', () => {
   beforeEach(() => {
     mockUpdateKb.mockReset();
@@ -79,19 +82,12 @@ describe('upstream settings save body', () => {
   });
 
   it('sends the built-in body: parser_id, no pipeline', async () => {
-    expect(await save(1)).toStrictEqual({
-      ...common,
-      parse_type: 1,
-      parser_id: 'general',
-    });
+    expect(await save(1)).toStrictEqual(
+      readGolden('upstream_update_builtin.json'),
+    );
   });
 
   it('sends the pipeline body: pipeline and version, no parser_id', async () => {
-    expect(await save(2)).toStrictEqual({
-      ...common,
-      parse_type: 2,
-      pipeline_id: 'pipe-1',
-      pipeline_version_id: 'ver-1',
-    });
+    expect(await save(2)).toStrictEqual(PipelineGolden);
   });
 });

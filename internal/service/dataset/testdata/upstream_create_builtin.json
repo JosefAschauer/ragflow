@@ -1,0 +1,6 @@
+{
+  "embedding_model": "jinaai/jina-embeddings-v4@jina-runtime@HuggingFace",
+  "name": "New manuals",
+  "parse_type": 1,
+  "parser_id": "general"
+}

@@ -1,5 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook } from '@testing-library/react';
+import fs from 'node:fs';
+import path from 'node:path';
 import { MemoryRouter } from 'react-router';
 import { useRenameDataset } from '../use-rename-dataset';
 
@@ -65,8 +67,17 @@ describe('useRenameDataset', () => {
         'parser_config',
       ]),
     );
-    expect(JSON.parse(JSON.stringify(body))).toStrictEqual({
-      name: 'Renamed',
-    });
+    // The wire body is the golden the Go update route runs.
+    expect(JSON.parse(JSON.stringify(body))).toStrictEqual(
+      JSON.parse(
+        fs.readFileSync(
+          path.resolve(
+            __dirname,
+            '../../../../../internal/service/dataset/testdata/upstream_rename.json',
+          ),
+          'utf8',
+        ),
+      ),
+    );
   });
 });

@@ -3675,3 +3675,9 @@ Design `audits/unit7_create_form_20261117/design.md` v3.1, §4 and §5.1; coordi
   `TestUploadNameRefusalFollowsTheDataset`; `service/dataset` `TestDatasetForkDatasetFollowsTheProfile`, the
   upstream and table-parser create in the fork-mode create test, `TestDatasetKindRoundTripOnMySQL` (integration);
   `service/document` `TestDocumentForkDatasetFollowsTheProfile`, `TestRenameNameLimitFollowsTheDataset`.
+- Wire goldens (unit G1): the upstream create, settings-save and rename bodies are
+  `internal/service/dataset/testdata/upstream_{create_builtin,create_pipeline,update_builtin,update_pipeline,rename}.json`,
+  read by the web's Jest (`dataset-creating-dialog`, `upstream-save-body`, `use-rename-dataset`) and by
+  `handler` `TestUpstreamGoldensPassTheRoutes` (allow-list and decode) and `service/dataset`
+  `TestUpstreamCreateGoldensAreAccepted`, `TestUpstreamUpdateGoldensAreAccepted` (the services accept and store them).
+  A change to either side's body changes the golden, and both halves run it.

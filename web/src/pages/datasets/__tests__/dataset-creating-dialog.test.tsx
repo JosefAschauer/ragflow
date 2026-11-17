@@ -16,9 +16,9 @@ import { MemoryRouter } from 'react-router';
 /*
  * The datasets page's create dialog: the user picks the dataset kind, fills
  * that kind's form, and the dialog's Save button submits the form's values
- * unchanged with the chosen kind. The fork body is the shared golden the Go
- * route tests run (internal/service/dataset/testdata); the upstream bodies
- * are upstream's form as upstream ships it (db1cd5929).
+ * unchanged with the chosen kind. Every body is a golden the Go route tests
+ * run (internal/service/dataset/testdata): the fork create, and upstream's
+ * built-in and pipeline creates as upstream's form (db1cd5929) sends them.
  */
 
 jest.mock('@/routes', () => ({ Routes: {} }));
@@ -68,10 +68,12 @@ jest.mock('@/components/parser-tree-select', () => ({
 }));
 
 const Root = path.resolve(__dirname, '../../../../..');
-const ForkGolden = path.join(
-  Root,
-  'internal/service/dataset/testdata/fork_settings_create.json',
-);
+const Testdata = path.join(Root, 'internal/service/dataset/testdata');
+const ForkGolden = path.join(Testdata, 'fork_settings_create.json');
+
+function readGolden(name: string) {
+  return JSON.parse(fs.readFileSync(path.join(Testdata, name), 'utf8'));
+}
 const UpstreamDialog = path.join(
   Root,
   'web/src/pages/datasets/dataset-creating-dialog.tsx',
@@ -156,12 +158,9 @@ describe('dataset kind creating dialog', () => {
     save();
 
     await waitFor(() => expect(onOk).toHaveBeenCalledTimes(1));
-    expect(onOk.mock.calls[0][0]).toStrictEqual({
-      name: 'New manuals',
-      parse_type: 1,
-      embedding_model: mockDefaults.embd_id,
-      parser_id: 'general',
-    });
+    expect(onOk.mock.calls[0][0]).toStrictEqual(
+      readGolden('upstream_create_builtin.json'),
+    );
     expect(onOk.mock.calls[0][1]).toBe('upstream');
   });
 
@@ -173,17 +172,18 @@ describe('dataset kind creating dialog', () => {
     typeName('New manuals');
     await waitFor(() => expect(mockParserSelect.onChange).toBeDefined());
     // The select's change re-renders the form before the user can click Save.
-    act(() => mockParserSelect.onChange!('pipeline', 'pipe-1', 'ver-1'));
+    const golden = readGolden('upstream_create_pipeline.json');
+    act(() =>
+      mockParserSelect.onChange!(
+        'pipeline',
+        golden.pipeline_id,
+        golden.pipeline_version_id,
+      ),
+    );
     save();
 
     await waitFor(() => expect(onOk).toHaveBeenCalledTimes(1));
-    expect(onOk.mock.calls[0][0]).toStrictEqual({
-      name: 'New manuals',
-      parse_type: 2,
-      embedding_model: mockDefaults.embd_id,
-      pipeline_id: 'pipe-1',
-      pipeline_version_id: 'ver-1',
-    });
+    expect(onOk.mock.calls[0][0]).toStrictEqual(golden);
     expect(onOk.mock.calls[0][1]).toBe('upstream');
   });
 
