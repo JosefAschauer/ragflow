@@ -210,12 +210,21 @@ package line, never from the exit code. Run 1 of the mutation check: **15 of 15 
 | UP3 | `TestUploadAndMoveOfOneNameKeepEachOthersBytesOnMySQL` | U8-UP4-upload-parent-not-required | KILLED |
 | D12 | `TestMoveIntoAFolderDuringItsDeleteOnMySQL` | U4-M15b-destination-not-required | KILLED |
 | DD3 | `TestDedupAndFolderMoveSerialiseOnTheRootOnMySQL` | U9-DD3-root-lock-missing | KILLED |
-| C15 | `TestCommitAdmissionDuringUserDeleteOnMySQL` | U1-A2c-no-share-lock | KILLED (by the 10-minute go test timeout; see below) |
+| C15 | `TestCommitAdmissionDuringUserDeleteOnMySQL` | U1-A2c-no-share-lock | KILLED (run 1 by the 10-minute go test timeout; re-run after the fix: by assertion, see below) |
 
 C15 was killed only by `panic: test timed out after 10m0s`, not by an assertion: under the mutant the commit-first
 order never takes its share lock, so the pause never fired and the test blocked on it. The pin now bounds every wait
 (`c15AwaitPause`: a first request that finishes without pausing, or no pause within 60 s, fails the pin with a message;
-`c15AwaitDone`: 90 s). The C15 mutant was re-staged for that version; its re-run result is recorded below when run.
+`c15AwaitDone`: 90 s). The C15 mutant was re-staged for that version and re-run (2026-11-17, by the coordinator):
+
+- Unmutated: `--- PASS: TestCommitAdmissionDuringUserDeleteOnMySQL (1.93s)`, `ok ragflow/internal/admin`.
+- Mutant U1-A2c-no-share-lock: **KILLED by assertion**, no timeout (`FAIL ragflow/internal/admin 1.878s`). Both
+  subtests fail:
+  - commit first: "the first request finished without pausing after the commit's share lock on I1: it never took that
+    lock";
+  - delete first: "old side recorded true, object present true; want no old side and the object released".
+
+Final integration mutation result: **15 of 15 killed, every one by its pin's assertion.**
 
 Mutant choices that differ from the design's pin tables: the three X1 deadlock cells use "lock conflict not recognized"
 (`IsLockConflict` always false) instead of "compensation skipped", because InnoDB picks the victim and a compensation
