@@ -83,6 +83,10 @@ import {
   useGetPaginationWithRouter,
   useHandleSearchChange,
 } from './logic-hooks';
+import {
+  isPipelineParserConfig,
+  normalizeParserConfig,
+} from './parser-config-utils';
 import { useSetPaginationParams } from './route-hook';
 
 export const enum KnowledgeApiAction {
@@ -352,10 +356,45 @@ export const useUpdateKnowledge = (shouldFetchList = false) => {
     mutateAsync,
   } = useMutation({
     mutationKey: [KnowledgeApiAction.SaveKnowledge],
-    // The caller builds the request body; kb_id only names the dataset.
-    mutationFn: async (params: { kb_id?: string; [key: string]: any }) => {
+    mutationFn: async (params: {
+      kb_id?: string;
+      name?: string;
+      embedding_model?: string;
+      chunk_method?: string;
+      pipeline_id?: string | null;
+      avatar?: string | null;
+      description?: string;
+      permission?: string;
+      pagerank?: number;
+      parser_config?: Record<string, any>;
+      [key: string]: any;
+    }) => {
       const kbId = params?.kb_id || knowledgeBaseId;
-      const requestBody = omit(params, ['kb_id']);
+      const {
+        embedding_model,
+        chunk_method,
+        pipeline_id,
+        avatar,
+        description,
+        permission,
+        pagerank,
+        parser_config,
+        ...additionalFields
+      } = params;
+      const requestBody: Record<string, any> = {
+        name,
+        embedding_model,
+        chunk_method,
+        pipeline_id,
+        avatar,
+        description,
+        permission,
+        pagerank,
+        parser_config: isPipelineParserConfig(parser_config)
+          ? parser_config
+          : normalizeParserConfig(parser_config),
+        ...omit(additionalFields, ['kb_id']),
+      };
 
       const { data = {} } = await updateKb(kbId, requestBody);
       if (data.code === 0) {

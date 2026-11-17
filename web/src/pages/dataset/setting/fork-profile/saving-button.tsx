@@ -1,6 +1,5 @@
 import { ButtonLoading } from '@/components/ui/button';
 import { ParseType } from '@/constants/knowledge';
-import { useUpdateKnowledge } from '@/hooks/use-knowledge-request';
 import { isEqual } from 'lodash';
 import { useState } from 'react';
 import { useFormContext } from 'react-hook-form';
@@ -8,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router';
 import { ApplyParserConfigDialog } from '../apply-parser-config-dialog';
 import { buildDatasetUpdateRequestBody } from './request-body';
+import { useUpdateForkKnowledge } from './use-update-fork-knowledge';
 
 /**
  * The update body of a validated form submit: the fork's save transform
@@ -49,7 +49,7 @@ export function forkParserSettingsChanged(
 
 export function SavingButton({ documentCount }: { documentCount?: number }) {
   const { saveKnowledgeConfiguration, loading: submitLoading } =
-    useUpdateKnowledge();
+    useUpdateForkKnowledge();
   const form = useFormContext();
   const { id: kb_id } = useParams();
   const { t } = useTranslation();
