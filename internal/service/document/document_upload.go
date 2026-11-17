@@ -133,10 +133,10 @@ func (s *DocumentService) UploadLocalDocuments(ctx context.Context, kb *entity.K
 // without an object (a virtual document) is copied as rows only. The copy
 // carries the source's content hash and keeps the default source_type, so no
 // connector of kb treats it as its own. forkOverride (the source's active
-// ocr_override, or nil) goes to InsertDocument over kb's fork config. On
-// failure it returns the failure state and removes what it wrote, except
-// when the Document row cannot be rolled back: then the object stays with
-// the document that names it.
+// ocr_override, or nil) goes over kb's fork config as InsertDocument applies
+// it. The Document, its File row and its mapping commit in one transaction;
+// on failure it returns the failure state and removes the copied object, so
+// nothing it wrote is left (an empty dataset folder may remain).
 func (s *DocumentService) copyDocumentToDataset(ctx context.Context, source, doc *entity.Document, kb *entity.Knowledgebase, userID string, forkOverride map[string]any) (string, error) {
 	storageImpl := storage.GetStorageFactory().GetStorage()
 	if storageImpl == nil {
@@ -177,16 +177,29 @@ func (s *DocumentService) copyDocumentToDataset(ctx context.Context, source, doc
 
 	doc.Location = &location
 	doc.ContentHash = source.ContentHash
-	if _, err = s.InsertDocument(ctx, doc, forkOverride); err != nil {
-		removeCopy()
-		return "insert-failed", err
-	}
-	if err = s.addFileFromKB(ctx, doc, kbFolder.ID, kb.TenantID); err != nil {
-		if cleanupErr := s.deleteDocRecordWithCounters(ctx, doc, kb.ID); cleanupErr != nil {
-			return "rollback-failed", fmt.Errorf("%w; rollback cleanup failed: %w", err, cleanupErr)
+	// One transaction: the dataset folder's row lock first (the order of
+	// dataset delete, which removes the folder before the knowledgebase row),
+	// then the Document as InsertDocument writes it, then its File row and
+	// mapping. A failure at any step, or of the commit, leaves no row.
+	state := "file-row-failed"
+	err = dao.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if _, err := dao.LockParentFolder(ctx, tx, kbFolder.ID); err != nil {
+			return err
 		}
+		state = "insert-failed"
+		if _, err := s.insertDocumentTx(ctx, tx, doc, forkOverride); err != nil {
+			return err
+		}
+		state = "file-row-failed"
+		file, mapping := kbFileRows(doc, kbFolder.ID, kb.TenantID)
+		if err := s.fileDAO.Create(ctx, tx, file); err != nil {
+			return err
+		}
+		return s.file2DocumentDAO.Create(ctx, tx, mapping)
+	})
+	if err != nil {
 		removeCopy()
-		return "file-row-failed", err
+		return state, err
 	}
 	return "", nil
 }
@@ -302,6 +315,25 @@ func (s *DocumentService) addFileFromKB(ctx context.Context, doc *entity.Documen
 	if existing, err := s.file2DocumentDAO.GetByDocumentID(ctx, dao.DB, doc.ID); err == nil && len(existing) > 0 {
 		return nil
 	}
+	file, mapping := kbFileRows(doc, kbFolderID, tenantID)
+	// The File row goes under the dataset folder with that folder's row lock
+	// held, like every other writer of a row under a folder; the mapping
+	// commits with it.
+	return dao.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if _, err := dao.LockParentFolder(ctx, tx, kbFolderID); err != nil {
+			return err
+		}
+		if err := s.fileDAO.Create(ctx, tx, file); err != nil {
+			return err
+		}
+		return s.file2DocumentDAO.Create(ctx, tx, mapping)
+	})
+}
+
+// kbFileRows builds the File row a dataset document owns under the dataset
+// folder kbFolderID, and its mapping. Mirrors Python
+// FileService.add_file_from_kb.
+func kbFileRows(doc *entity.Document, kbFolderID, tenantID string) (*entity.File, *entity.File2Document) {
 	name := ""
 	if doc.Name != nil {
 		name = *doc.Name
@@ -311,6 +343,7 @@ func (s *DocumentService) addFileFromKB(ctx context.Context, doc *entity.Documen
 		loc = *doc.Location
 	}
 	fileID := common.GenerateToken()
+	docID := doc.ID
 	file := &entity.File{
 		ID:         fileID,
 		ParentID:   kbFolderID,
@@ -323,23 +356,7 @@ func (s *DocumentService) addFileFromKB(ctx context.Context, doc *entity.Documen
 		Location:   &loc,
 		SourceType: string(entity.FileSourceKnowledgebase),
 	}
-	docID := doc.ID
-	// The File row goes under the dataset folder with that folder's row lock
-	// held, like every other writer of a row under a folder; the mapping
-	// commits with it.
-	return dao.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if _, err := dao.LockParentFolder(ctx, tx, kbFolderID); err != nil {
-			return err
-		}
-		if err := s.fileDAO.Create(ctx, tx, file); err != nil {
-			return err
-		}
-		return s.file2DocumentDAO.Create(ctx, tx, &entity.File2Document{
-			ID:         common.GenerateToken(),
-			FileID:     &fileID,
-			DocumentID: &docID,
-		})
-	})
+	return file, &entity.File2Document{ID: common.GenerateToken(), FileID: &fileID, DocumentID: &docID}
 }
 
 func (s *DocumentService) UploadWebDocument(ctx context.Context, kb *entity.Knowledgebase, name, url string) (map[string]interface{}, common.ErrorCode, error) {

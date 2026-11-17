@@ -114,3 +114,22 @@ Further pins: `TestLinkDatasetFileLocksTheFolderBeforeTheDocument` (statement or
 Mutants (each must fail a named pin): two transactions again (`InsertDocument` then `addFileFromKB` with the old
 compensation); two transactions without compensation; the folder lock after the document insert; no `removeCopy` on a
 failed transaction; the File row written outside the transaction (`dao.DB`).
+
+## Results (2026-11-17)
+
+Mutants, each overlaid read-only on the worktree in the lab builder (`docker/go-lab-test.sh`, `BUILDER_EXTRA`); every
+one fails at least one named pin with an assertion (no build failure counted):
+
+| Mutant | Killed by |
+|---|---|
+| r1 report to stdout | `TestRepairLinkedFilesWritesTheReportToItsFile` |
+| r2 no `O_EXCL` | `TestRepairLinkedFilesRefusesAnExistingReport` |
+| r3 `--report` not required | `TestParseArgsRepairLinkedFiles` |
+| r4 `--report` accepted without the mode | `TestParseArgsRepairLinkedFiles` |
+| r5 help without `--report` | `TestParseArgsRepairLinkedFiles` |
+| d1 two transactions with the old compensation | A6, V6, `...LocksTheFolderBeforeTheDocument` |
+| d2 two transactions without compensation | A1, A4-A6, V1, V4-V6, `...LocksTheFolderBeforeTheDocument`, P5 |
+| d3 folder lock after the document insert | `...LocksTheFolderBeforeTheDocument`, A1, V1 (state label) |
+| d4 no `removeCopy` on a failed transaction | A1-A6, P4, P5 |
+| d5 File row written on `dao.DB` | `...LocksTheFolderBeforeTheDocument` and every success pin |
+| d6 no folder lock | `...LocksTheFolderBeforeTheDocument`, A1, V1 |

@@ -396,39 +396,44 @@ func (s *DocumentService) RemoveDocumentKeepFile(ctx context.Context, docID stri
 // the new document row, the knowledgebase row (doc_num), the profile row, the
 // new fork_document_config row.
 func (s *DocumentService) InsertDocument(ctx context.Context, doc *entity.Document, forkOverride map[string]any) (map[string]any, error) {
-	if doc.UserID == "" {
-		doc.UserID = doc.CreatedBy
-	}
 	var forkConfig map[string]any
 	err := dao.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Create(doc).Error; err != nil {
-			return fmt.Errorf("failed to create document: %w", err)
-		}
-		// Guard the counter bump with RowsAffected: documents.kb_id has no DB-level
-		// FK, so Create can succeed against a non-existent KB and the Update would
-		// then report a nil error with 0 rows touched, silently desyncing doc_num.
-		// Roll the whole transaction back in that case (mirrors the counter checks
-		// in deleteDocRecordWithCounters).
-		result := tx.Model(&entity.Knowledgebase{}).
-			Where("id = ?", doc.KbID).
-			Update("doc_num", gorm.Expr("doc_num + 1"))
-		if result.Error != nil {
-			return fmt.Errorf("failed to increment doc_num for KB %s: %w", doc.KbID, result.Error)
-		}
-		if result.RowsAffected == 0 {
-			return fmt.Errorf("knowledgebase %s not found", doc.KbID)
-		}
-		if err := grantDocumentOwnerEE(ctx, tx, doc); err != nil {
-			return fmt.Errorf("grant document owner: %w", err)
-		}
 		var err error
-		forkConfig, err = dao.NewForkProfileDAO().SnapshotDocumentConfig(ctx, tx, doc.ID, doc.KbID, forkOverride)
+		forkConfig, err = s.insertDocumentTx(ctx, tx, doc, forkOverride)
 		return err
 	})
 	if err != nil {
 		return nil, err
 	}
 	return forkConfig, nil
+}
+
+// insertDocumentTx is InsertDocument's body on the caller's transaction.
+func (s *DocumentService) insertDocumentTx(ctx context.Context, tx *gorm.DB, doc *entity.Document, forkOverride map[string]any) (map[string]any, error) {
+	if doc.UserID == "" {
+		doc.UserID = doc.CreatedBy
+	}
+	if err := tx.Create(doc).Error; err != nil {
+		return nil, fmt.Errorf("failed to create document: %w", err)
+	}
+	// Guard the counter bump with RowsAffected: documents.kb_id has no DB-level
+	// FK, so Create can succeed against a non-existent KB and the Update would
+	// then report a nil error with 0 rows touched, silently desyncing doc_num.
+	// Roll the whole transaction back in that case (mirrors the counter checks
+	// in deleteDocRecordWithCounters).
+	result := tx.Model(&entity.Knowledgebase{}).
+		Where("id = ?", doc.KbID).
+		Update("doc_num", gorm.Expr("doc_num + 1"))
+	if result.Error != nil {
+		return nil, fmt.Errorf("failed to increment doc_num for KB %s: %w", doc.KbID, result.Error)
+	}
+	if result.RowsAffected == 0 {
+		return nil, fmt.Errorf("knowledgebase %s not found", doc.KbID)
+	}
+	if err := grantDocumentOwnerEE(ctx, tx, doc); err != nil {
+		return nil, fmt.Errorf("grant document owner: %w", err)
+	}
+	return dao.NewForkProfileDAO().SnapshotDocumentConfig(ctx, tx, doc.ID, doc.KbID, forkOverride)
 }
 
 // ForkDocumentConfigs returns the fork configs of documents of one dataset for

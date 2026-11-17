@@ -3333,3 +3333,25 @@ log lines on stdout).
 - Pins: `cmd` `TestParseArgsRepairLinkedFiles` (accepted forms, `--report` missing, blank or without the mode, help
   text), `TestRepairLinkedFilesWritesTheReportToItsFile` (file filled, stdout empty),
   `TestRepairLinkedFilesRefusesAnExistingReport`.
+
+## L53 — A dataset-file link copy writes its Document, File row and mapping in one transaction, the folder lock first (handover unit 5 fix 2, 2026-11-17)
+
+Design `audits/u5_small_20261117/design.md` "Fix 2" (adopted reading of the handover line "Lab U1 linking is not
+atomic"); RC-146/147 design §2 (U1) states `copy-failed`, `insert-failed`, `file-row-failed`; `rollback-failed` is gone.
+
+- `copyDocumentToDataset` (RC-146 U1): `ensureKBFolder` and the object copy as before, then one transaction:
+  `dao.LockParentFolder` on the target's dataset folder (L48), `insertDocumentTx` (the body of `InsertDocument`:
+  document, `doc_num`, owner grant, fork snapshot, L18 order unchanged), then the File row and mapping (`kbFileRows`,
+  the rows `addFileFromKB` writes). Any failure, the commit's included, rolls all of them back and removes the copied
+  object. No state leaves a Document without its File row.
+- Lock order: the folder row before the knowledgebase row, the direction of `deleteDataset` (folder rows, then
+  document, then knowledgebase), whose aborted run is the expensive deadlock victim (objects and engine data are gone
+  before its row transaction). Dataset rename takes the knowledgebase row first; a link racing a rename of its target
+  can deadlock and InnoDB aborts one of them (open risk, design note "Lock order").
+- `InsertDocument` and `addFileFromKB` keep their own transactions for every other caller (upload, empty and web
+  upload, connector sync, the LOCAL link branch).
+- Rule for upstream changes: an upstream change to `InsertDocument`'s body goes into `insertDocumentTx`; an upstream
+  change to the File row `addFileFromKB` writes goes into `kbFileRows`.
+- Pins: `internal/service/document` `TestLinkDatasetFileWritesNothingWhenAStepFails` (cells A1-A6, V1-V6; replaces
+  `TestLinkDatasetFileKeepsTheObjectWhenTheRollbackFails`, which pinned the half-done state),
+  `TestLinkDatasetFileLocksTheFolderBeforeTheDocument`, and the other `TestLinkDatasetFile*` pins as controls.
