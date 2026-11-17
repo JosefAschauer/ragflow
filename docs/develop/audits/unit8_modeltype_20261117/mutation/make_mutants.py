@@ -15,6 +15,7 @@ E2_RET = "\t\t\treturn refuse(\"E\", layoutVisionReferenceOnDecision, \"a datase
 TX = "\treturn db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {\n"
 ENSURE = "\tif err := ensureMigrationVersionTable(ctx, db); err != nil {\n\t\treturn fmt.Errorf(\"%s step: ensure system_settings: %w\", modelTypeLayoutMarker, err)\n\t}\n"
 
+REFPROBE = "has, err := layoutTableHasColumn(migrator, table, \"tenant_decision_id\")"
 M = {
  "M01": [("\tif state.MarkerPresent {\n", "\tif state.MarkerPresent && state.Marker != modelTypeLayoutValue {\n")],
  "M02": [("if state.Marker == modelTypeLayoutValue {", "if true {")],
@@ -37,8 +38,10 @@ M = {
  "M14": [(TX, "\tif err := db.WithContext(ctx).Create(&entity.SystemSettings{Name: modelTypeLayoutMarker, Source: \"migration\", DataType: \"string\", Value: modelTypeLayoutValue}).Error; err != nil {\n\t\treturn err\n\t}\n" + TX)],
  "M15": [("\t\t\tcase modelTypeLayoutMarker:\n\t\t\t\tstate.MarkerPresent, state.Marker = true, setting.Value\n", "\t\t\tcase modelTypeLayoutMarker:\n")],
  "M16": [("\t\t\t\tstate.LabMarker = true\n", "\t\t\t\tstate.LabMarker = setting.Value == forkSettingsBackfillVersion\n")],
- "M18": [("if !migrator.HasTable(table) || !migrator.HasColumn(table, \"tenant_decision_id\") {", "if !migrator.HasTable(table) {")],
- "M19": [("if !migrator.HasTable(table) || !migrator.HasColumn(table, \"tenant_decision_id\") {", "if !migrator.HasTable(table) || (table != \"user_tenant\" && !migrator.HasColumn(table, \"tenant_decision_id\")) {")],
+ "M18": [(REFPROBE, "has, err := migrator.HasTable(table), error(nil)")],
+ "M19": [(REFPROBE, REFPROBE + "\n\t\tif table == \"user_tenant\" {\n\t\t\thas = migrator.HasTable(table)\n\t\t}")],
+ "M27": [("if state.DecisionSchema, err = layoutTableHasColumn(migrator, \"dialog\", \"decision_id\"); err != nil {", "if state.DecisionSchema = migrator.HasTable(\"dialog\") && migrator.HasColumn(\"dialog\", \"decision_id\"); err != nil {")],
+ "M28": [("strings.EqualFold(c.Name(), column)", "strings.HasSuffix(c.Name(), column)")],
  "M20": [('[]string{"user_tenant", "dialog", "tenant"}', '[]string{"user_tenant", "dialog"}')],
  "M21": [(ENSURE, ""), (TX, TX + "\t\tif err := ensureMigrationVersionTable(ctx, tx); err != nil {\n\t\t\treturn err\n\t\t}\n")],
  "M22a": [("\t\tif state.ForkTables {\n", "\t\tif false {\n")],

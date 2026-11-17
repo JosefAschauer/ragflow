@@ -4,7 +4,10 @@ package dao
 
 import (
 	"errors"
+	"fmt"
 	"os"
+	"runtime/debug"
+	"strings"
 	"testing"
 	"time"
 
@@ -19,6 +22,18 @@ import (
 // docs/develop/audits/unit8_modeltype_20261117/design.md §7: P13a, P13b,
 // P17, P21). They run through docker/go-lab-mysql-it.sh, one package per
 // invocation (internal/dao/mysqltest).
+
+// layoutCall runs fn and turns a panic into an error with its stack, so a
+// panicking step fails the pin with a message instead of aborting the binary
+// (and, inside a migrator goroutine, every other pin of the run).
+func layoutCall(fn func() error) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("panic: %v\n%s", r, debug.Stack())
+		}
+	}()
+	return fn()
+}
 
 // layoutMySQL opens the test database twice: plain for fixtures and checks,
 // and the migrate handle through newMigrationAwareDialector as InitDB opens
@@ -146,7 +161,7 @@ func TestModelTypeLayoutRunsBeforeTheBackfillOnMySQL(t *testing.T) {
 	m.row("c", 1)
 	db := m.migrateHandle(2)
 	if err := withMigrateLock(t.Context(), db, migrateLockTimeout, func(conn *gorm.DB) error {
-		return migrateSchema(t.Context(), conn)
+		return layoutCall(func() error { return migrateSchema(t.Context(), conn) })
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -167,7 +182,7 @@ func TestModelTypeLayoutRunsBeforeAutoMigrateOnMySQL(t *testing.T) {
 	m.row("a", 128)
 	db := m.migrateHandle(2)
 	err := withMigrateLock(t.Context(), db, migrateLockTimeout, func(conn *gorm.DB) error {
-		return migrateSchema(t.Context(), conn)
+		return layoutCall(func() error { return migrateSchema(t.Context(), conn) })
 	})
 	var refusal *modelTypeLayoutRefusal
 	if !errors.As(err, &refusal) || refusal.Code != layoutOriginUndetermined {
@@ -193,9 +208,9 @@ func TestModelTypeLayoutCreatesSettingsBeforeTheTransactionOnMySQL(t *testing.T)
 	m.row("a", 128)
 	m.row("b", 128)
 	m.exec("ALTER TABLE tenant_model ADD CONSTRAINT u8_layout_p21 CHECK (id <> 'b' OR model_type < 512)")
-	err := migrateModelTypeLayout(t.Context(), m.migrateHandle(2))
+	err := layoutCall(func() error { return migrateModelTypeLayout(t.Context(), m.migrateHandle(2)) })
 	var refusal *modelTypeLayoutRefusal
-	if err == nil || errors.As(err, &refusal) {
+	if err == nil || errors.As(err, &refusal) || !strings.Contains(err.Error(), "renumber tenant_model b") {
 		t.Fatalf("err = %v, want the update error", err)
 	}
 	m.wantTypes(map[string]int{"a": 128, "b": 128})
@@ -237,7 +252,7 @@ func TestModelTypeLayoutConcurrentMigratesDecideOnceOnMySQL(t *testing.T) {
 				aErr <- withMigrateLock(ctx, dbA, migrateLockTimeout, func(conn *gorm.DB) error {
 					close(aLocked)
 					<-proceedA
-					if err := migrateSchema(ctx, conn); err != nil {
+					if err := layoutCall(func() error { return migrateSchema(ctx, conn) }); err != nil {
 						return err
 					}
 					close(aMigrated)
@@ -262,7 +277,7 @@ func TestModelTypeLayoutConcurrentMigratesDecideOnceOnMySQL(t *testing.T) {
 			go func() {
 				bErr <- withMigrateLock(ctx, dbB, migrateLockTimeout, func(conn *gorm.DB) error {
 					close(bEntered)
-					return migrateSchema(ctx, conn)
+					return layoutCall(func() error { return migrateSchema(ctx, conn) })
 				})
 			}()
 			database := m.plain.Migrator().CurrentDatabase()
@@ -315,5 +330,53 @@ func TestModelTypeLayoutConcurrentMigratesDecideOnceOnMySQL(t *testing.T) {
 				t.Fatalf("migrator B rewrote the marker: %+v -> %+v", afterA, afterB)
 			}
 		})
+	}
+}
+
+// The read's call shape on MySQL: every column probe of U1 takes a bare table
+// name. GORM's generic HasColumn panicked on that (nil schema) and crashed
+// --migrate; layoutTableHasColumn reads ColumnTypes instead. Each probe is
+// reached here with the column present, and dialog with only
+// tenant_decision_id must not read as S2.
+func TestModelTypeLayoutReadsTheOriginOnMySQL(t *testing.T) {
+	m := openLayoutMySQL(t, "u8_layout_read_it")
+	if err := m.plain.AutoMigrate(&entity.TenantModel{}); err != nil {
+		t.Fatal(err)
+	}
+	m.exec("CREATE TABLE dialog (id VARCHAR(32) PRIMARY KEY, decision_id VARCHAR(256), tenant_decision_id VARCHAR(32))")
+	m.exec("CREATE TABLE user_tenant (id VARCHAR(32) PRIMARY KEY, tenant_decision_id VARCHAR(32))")
+	m.exec("CREATE TABLE tenant (id VARCHAR(32) PRIMARY KEY, tenant_decision_id VARCHAR(32), tenant_vision_retrieval_id VARCHAR(32))")
+	m.exec("CREATE TABLE knowledgebase (id VARCHAR(32) PRIMARY KEY, parser_config LONGTEXT)")
+	m.row("a", 128)
+	m.exec("INSERT INTO user_tenant (id, tenant_decision_id) VALUES ('u1', 'ref-ut')")
+	m.exec("INSERT INTO dialog (id, tenant_decision_id) VALUES ('d1', 'ref-dialog')")
+	m.exec("INSERT INTO tenant (id, tenant_decision_id) VALUES ('t1', 'ref-tenant')")
+	m.exec(`INSERT INTO knowledgebase (id, parser_config) VALUES ('kb', '{"tenant_vision_retrieval_id": "a"}')`)
+	var state modelTypeLayoutState
+	if err := layoutCall(func() (err error) {
+		state, err = readModelTypeLayoutState(t.Context(), m.migrateHandle(2))
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if !state.DecisionSchema || !state.ForkTenantColumn || len(state.Rows) != 1 || !state.VisionRefs["a"] {
+		t.Fatalf("state = %+v, want S2, E3 column, one row and the vision reference", state)
+	}
+	for _, ref := range []string{"ref-ut", "ref-dialog", "ref-tenant"} {
+		if !state.DecisionRefs[ref] {
+			t.Fatalf("decision references = %v, want %s", state.DecisionRefs, ref)
+		}
+	}
+
+	m.exec("DROP TABLE dialog")
+	m.exec("CREATE TABLE dialog (id VARCHAR(32) PRIMARY KEY, tenant_decision_id VARCHAR(32))")
+	if err := layoutCall(func() (err error) {
+		state, err = readModelTypeLayoutState(t.Context(), m.migrateHandle(2))
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if state.DecisionSchema {
+		t.Fatal("dialog with only tenant_decision_id reads as S2")
 	}
 }

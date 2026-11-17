@@ -3,6 +3,9 @@ package dao
 import (
 	"errors"
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"strings"
 	"testing"
 
@@ -549,4 +552,35 @@ func TestModelTypeLayoutUpstreamSchemaBeforeTheDefaultMoveRenumbers(t *testing.T
 	}
 	f.wantTypes(map[string]int{"a": 512, "b": 513})
 	f.wantMarked()
+}
+
+// Column probes match the column's exact name: dialog with only
+// tenant_decision_id is no decision schema (cell F, not E).
+func TestModelTypeLayoutProbesColumnsByExactName(t *testing.T) {
+	f := newLayoutFixture(t, "INT", "")
+	f.exec("CREATE TABLE dialog (id VARCHAR(32) PRIMARY KEY, tenant_decision_id VARCHAR(32))")
+	f.row("a", 128)
+	f.wantRefusal(f.run(), layoutOriginUndetermined, map[string]int{"a": 128})
+}
+
+// The step's column probes take bare table names. GORM's generic
+// Migrator.HasColumn, which MySQL uses, dereferences the parsed model's
+// schema and panics on a table name (the MySQL pins found it in --migrate),
+// and SQLite's own HasColumn does not, so the unit tier cannot see the panic:
+// the file must not call HasColumn at all and probes through
+// layoutTableHasColumn (ColumnTypes).
+func TestModelTypeLayoutProbesColumnsWithoutHasColumn(t *testing.T) {
+	file, err := parser.ParseFile(token.NewFileSet(), "model_type_layout_migration.go", nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ast.Inspect(file, func(node ast.Node) bool {
+		if call, ok := node.(*ast.CallExpr); ok {
+			if selector, ok := call.Fun.(*ast.SelectorExpr); ok && selector.Sel.Name == "HasColumn" {
+				t.Errorf("model_type_layout_migration.go calls %s.HasColumn; probe columns with layoutTableHasColumn",
+					fmt.Sprint(selector.X))
+			}
+		}
+		return true
+	})
 }

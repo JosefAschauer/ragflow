@@ -132,7 +132,7 @@ func migrateModelTypeLayout(ctx context.Context, db *gorm.DB) error {
 }
 
 // readModelTypeLayoutState reads the origin facts. A missing table or column
-// is a defined value, never an error.
+// is a defined value; a failed column probe is an error.
 func readModelTypeLayoutState(ctx context.Context, db *gorm.DB) (modelTypeLayoutState, error) {
 	scoped := db.WithContext(ctx)
 	migrator := scoped.Migrator()
@@ -153,7 +153,10 @@ func readModelTypeLayoutState(ctx context.Context, db *gorm.DB) (modelTypeLayout
 			}
 		}
 	}
-	state.DecisionSchema = migrator.HasTable("dialog") && migrator.HasColumn("dialog", "decision_id")
+	var err error
+	if state.DecisionSchema, err = layoutTableHasColumn(migrator, "dialog", "decision_id"); err != nil {
+		return state, err
+	}
 
 	if migrator.HasTable("tenant_model") {
 		integer, err := tenantModelModelTypeIsInteger(scoped)
@@ -184,7 +187,11 @@ func readModelTypeLayoutState(ctx context.Context, db *gorm.DB) (modelTypeLayout
 	// The decision references: user_tenant and dialog since the default-model
 	// move, tenant before it. Each column is younger than its table.
 	for _, table := range []string{"user_tenant", "dialog", "tenant"} {
-		if !migrator.HasTable(table) || !migrator.HasColumn(table, "tenant_decision_id") {
+		has, err := layoutTableHasColumn(migrator, table, "tenant_decision_id")
+		if err != nil {
+			return state, err
+		}
+		if !has {
 			continue
 		}
 		var ids []string
@@ -198,9 +205,15 @@ func readModelTypeLayoutState(ctx context.Context, db *gorm.DB) (modelTypeLayout
 	}
 
 	state.ForkTables = migrator.HasTable("fork_dataset_profile")
-	state.ForkTenantColumn = migrator.HasTable("tenant") && migrator.HasColumn("tenant", "tenant_vision_retrieval_id")
+	if state.ForkTenantColumn, err = layoutTableHasColumn(migrator, "tenant", "tenant_vision_retrieval_id"); err != nil {
+		return state, err
+	}
 
-	if migrator.HasTable("knowledgebase") && migrator.HasColumn("knowledgebase", "parser_config") {
+	hasParserConfig, err := layoutTableHasColumn(migrator, "knowledgebase", "parser_config")
+	if err != nil {
+		return state, err
+	}
+	if hasParserConfig {
 		var configs []sql.NullString
 		if err := scoped.Table("knowledgebase").Pluck("parser_config", &configs).Error; err != nil {
 			return state, err
@@ -212,6 +225,27 @@ func readModelTypeLayoutState(ctx context.Context, db *gorm.DB) (modelTypeLayout
 		}
 	}
 	return state, nil
+}
+
+// layoutTableHasColumn reports whether table exists and has column. It reads
+// the column list through ColumnTypes, which takes a table name on every
+// dialect: GORM's generic Migrator.HasColumn (MySQL) dereferences the parsed
+// model's schema and panics on a bare table name. A failed read is an error,
+// not "absent".
+func layoutTableHasColumn(migrator gorm.Migrator, table, column string) (bool, error) {
+	if !migrator.HasTable(table) {
+		return false, nil
+	}
+	columns, err := migrator.ColumnTypes(table)
+	if err != nil {
+		return false, fmt.Errorf("read the columns of %s: %w", table, err)
+	}
+	for _, c := range columns {
+		if strings.EqualFold(c.Name(), column) {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // parserConfigVisionRetrievalID is the fork's tenant_vision_retrieval_id of a
