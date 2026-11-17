@@ -1089,6 +1089,14 @@ func (e *DocEngine) GetFields(chunks []map[string]interface{}, fields []string) 
 			if val == nil {
 				continue
 			}
+			// A nested object (tag_feas) is rendered as JSON, the string form
+			// the reranker parses; "%v" would give map[k:v] and score 0.
+			if object, ok := val.(map[string]interface{}); ok {
+				if raw, err := json.Marshal(object); err == nil {
+					m[field] = string(raw)
+					continue
+				}
+			}
 			if list, ok := val.([]interface{}); ok && len(list) == 1 {
 				if _, nested := list[0].([]interface{}); !nested {
 					val = list[0]
