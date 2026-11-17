@@ -10,6 +10,9 @@ Runs in `rf-jina-hf-runtime:latest` (production's image, never its container), n
 rope-golden: two synthetic images of different sizes through the remote processor, then the frozen
 `get_rope_index` (`qwen2_5_vl.py`) on its output. Writes rope_*.png and rope_golden.json.
 processor-dump: the remote processor's output for the gate's texts (query and passage prefixes) and pages.
+vit-golden: a tiny random vision tower of the checkpoint's frozen code (sdpa, as production instantiates it), run in
+bf16 parameters on CPU over several attention windows and one full-attention block; writes vit_golden.safetensors
+(weights, input, grid and output) for the native tower's bit-equality pin.
 """
 
 import importlib.util
@@ -114,5 +117,37 @@ def processor_dump(out_dir: str) -> None:
     print("dumped", {k: len(v) for k, v in dump.items()})
 
 
+VIT_TINY = dict(depth=3, hidden_size=64, num_heads=4, intermediate_size=128, out_hidden_size=32, fullatt_block_indexes=[1],
+                window_size=112, patch_size=14, spatial_merge_size=2, temporal_patch_size=2, in_channels=3)
+VIT_GRID = (1, 16, 24)  # 8 x 12 merge units: six 4 x 4 attention windows
+
+
+def vit_golden(out_dir: str) -> None:
+    from safetensors.torch import save_file
+
+    frozen = sys.modules.get("frozen_qwen2_5_vl")
+    if frozen is None:
+        frozen_get_rope_index()  # loads the frozen module
+        frozen = sys.modules["frozen_qwen2_5_vl"]
+    config = frozen.Qwen2_5_VLVisionConfig(**VIT_TINY)
+    config._attn_implementation = "sdpa"
+    torch.manual_seed(0)
+    model = frozen.Qwen2_5_VisionTransformerPretrainedModel(config).eval()
+    with torch.no_grad():
+        for parameter in model.parameters():  # large weights, so bf16 rounding differences grow as in the real ViT
+            parameter.normal_(0.0, 0.5)
+    state = {f"weight.{k}": v.clone().contiguous() for k, v in model.state_dict().items() if "inv_freq" not in k}
+    grid = torch.tensor([VIT_GRID])
+    patches = int(grid.prod())
+    pixel_values = torch.randn(patches, 3 * 2 * 14 * 14)
+    for parameter in model.parameters():
+        parameter.data = parameter.data.to(torch.bfloat16)
+    with torch.no_grad(), torch.autocast("cpu", dtype=torch.bfloat16):
+        output = model(pixel_values, grid_thw=grid)
+    save_file({**state, "pixel_values": pixel_values, "grid_thw": grid, "output": output.float().contiguous()},
+              str(Path(out_dir) / "vit_golden.safetensors"))
+    print("vit golden", tuple(output.shape), type(model.blocks[0].attn).__name__)
+
+
 if __name__ == "__main__":
-    {"rope-golden": rope_golden, "processor-dump": processor_dump}[sys.argv[1]](sys.argv[2])
+    {"rope-golden": rope_golden, "processor-dump": processor_dump, "vit-golden": vit_golden}[sys.argv[1]](sys.argv[2])

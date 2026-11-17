@@ -252,6 +252,36 @@ def process_images(processor, images: list[Image.Image]):
     return processor(text=[IMAGE_PROMPT] * len(images), images=images, padding="longest", return_tensors="pt")
 
 
+def _masked_vision_sdpa_forward(self, hidden_states, cu_seqlens, position_embeddings=None, **kwargs):
+    """The vision attention as the checkpoint's own code computes it under sdpa: one scaled_dot_product_attention
+    over the whole patch sequence with a boolean block-diagonal mask built from cu_seqlens, instead of 5.23's one
+    call per window chunk. Equal in exact arithmetic; in bf16 the two round differently, and the ViT's residual
+    stream (norms up to ~3e4) amplifies that into per-token page multivector differences."""
+    from transformers.models.qwen2_5_vl.modeling_qwen2_5_vl import apply_rotary_pos_emb_vision
+
+    seq_length = hidden_states.shape[0]
+    q, k, v = self.qkv(hidden_states).reshape(seq_length, 3, self.num_heads, -1).permute(1, 0, 2, 3).unbind(0)
+    cos, sin = position_embeddings
+    q, k = apply_rotary_pos_emb_vision(q, k, cos, sin)
+    mask = torch.zeros([1, seq_length, seq_length], device=q.device, dtype=torch.bool)
+    for i in range(1, len(cu_seqlens)):
+        mask[..., cu_seqlens[i - 1] : cu_seqlens[i], cu_seqlens[i - 1] : cu_seqlens[i]] = True
+    q, k, v = q.transpose(0, 1), k.transpose(0, 1), v.transpose(0, 1)
+    out = F.scaled_dot_product_attention(q.unsqueeze(0), k.unsqueeze(0), v.unsqueeze(0), mask, dropout_p=0.0)
+    return self.proj(out.squeeze(0).transpose(0, 1).reshape(seq_length, -1))
+
+
+def use_masked_vision_sdpa(visual: nn.Module) -> int:
+    """Bind the masked-sdpa forward to every vision attention module; returns how many were bound."""
+    import types
+
+    count = 0
+    for block in visual.blocks:
+        block.attn.forward = types.MethodType(_masked_vision_sdpa_forward, block.attn)
+        count += 1
+    return count
+
+
 def single_vector(
     hidden_states: torch.Tensor,
     attention_mask: torch.Tensor,
@@ -410,6 +440,10 @@ def load_from_snapshot(
         output_loading_info=True,
     )
     check_loading_report(info)
+    if attn_implementation == "sdpa":
+        # Match the checkpoint's own sdpa vision attention, which production runs: bit-identical in bf16, where 5.23's
+        # per-window calls are not (U0b gate 2026-11-17, tests/vision_tower_compare.py).
+        use_masked_vision_sdpa(backbone.model.visual)
     projector = load_projector(
         snapshot,
         in_features=config.text_config.hidden_size,

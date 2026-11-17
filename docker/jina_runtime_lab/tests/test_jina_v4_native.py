@@ -521,3 +521,53 @@ class ProcessorPin(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class VisionAttentionPin(TinyModelCase):
+    """U0b JinaDrift root cause: production's frozen code runs the ViT attention as one sdpa call over the whole patch
+    sequence with a boolean block-diagonal mask; 5.23 calls sdpa once per window. Equal in exact arithmetic, but in
+    bf16 they round differently and the ViT's residual stream amplifies it (gate 2026-11-17: image-token cosine down
+    to 0.0017). The loader binds the masked form; this pin holds it bit-identical to the frozen code's bf16 output."""
+
+    VIT_TINY = dict(depth=3, hidden_size=64, num_heads=4, intermediate_size=128, out_hidden_size=32,
+                    fullatt_block_indexes=[1], window_size=112, patch_size=14, spatial_merge_size=2,
+                    temporal_patch_size=2, in_channels=3)
+
+    def _native_tiny_vit(self, golden):
+        from transformers import Qwen2_5_VLVisionConfig
+        from transformers.models.qwen2_5_vl.modeling_qwen2_5_vl import Qwen2_5_VisionTransformerPretrainedModel
+
+        config = Qwen2_5_VLVisionConfig(**self.VIT_TINY)
+        config._attn_implementation = "sdpa"
+        model = Qwen2_5_VisionTransformerPretrainedModel._from_config(config).eval()
+        state = {k[len("weight."):]: v for k, v in golden.items() if k.startswith("weight.")}
+        missing, unexpected = model.load_state_dict(state, strict=False)
+        self.assertEqual(([k for k in missing if "inv_freq" not in k], unexpected), ([], []))
+        return model
+
+    @staticmethod
+    def _run(model, golden, dtype):
+        for parameter in model.parameters():  # parameters only: the rotary inv_freq buffer stays fp32, as loaded
+            parameter.data = parameter.data.to(dtype)
+        with torch.no_grad(), torch.autocast("cpu", dtype=torch.bfloat16, enabled=dtype == torch.bfloat16):
+            output = model(golden["pixel_values"], grid_thw=golden["grid_thw"])
+        return getattr(output, "pooler_output", output).float()
+
+    def test_loader_binds_the_masked_vision_attention(self):
+        for block in self.model.backbone.model.visual.blocks:
+            self.assertIs(block.attn.forward.__func__, jn._masked_vision_sdpa_forward)
+
+    def test_masked_vision_attention_is_bit_identical_to_the_frozen_code_in_bf16(self):
+        golden = load_file(FIXTURES / "vit_golden.safetensors")
+        model = self._native_tiny_vit(golden)
+        self.assertEqual(jn.use_masked_vision_sdpa(model), self.VIT_TINY["depth"])
+        output = self._run(model, golden, torch.bfloat16)
+        self.assertTrue(torch.equal(output, golden["output"]), float((output - golden["output"]).abs().max()))
+
+    def test_masked_vision_attention_equals_the_windowed_one_in_fp32(self):
+        golden = load_file(FIXTURES / "vit_golden.safetensors")
+        windowed = self._run(self._native_tiny_vit(golden), golden, torch.float32)
+        masked_model = self._native_tiny_vit(golden)
+        jn.use_masked_vision_sdpa(masked_model)
+        masked = self._run(masked_model, golden, torch.float32)
+        torch.testing.assert_close(masked, windowed, rtol=1e-4, atol=1e-4)
