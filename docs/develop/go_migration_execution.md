@@ -1,5 +1,33 @@
 # Go Qdrant migration execution ledger
 
+## 2026-11-17: unit 8 (`ModelTypeDecision` layout step in `--migrate`) merged `a216103db` and deployed
+
+- **Design:** `audits/unit8_modeltype_20261117/design.md` v3. Operator option (b), plus check E3 accepted by the
+  coordinator. Rebase entry L38, limits L38-a to L38-g.
+- **Review:** astra design r1 and r2, code r1 SHIP WITH FIXES (F1 swallowed probe errors, F2 early return on the
+  marker, F3 strict parse), all folded in.
+- **Bug found on MySQL:** GORM v1.25.7 `Migrator.HasColumn(tableName, …)` panics, so the first version would have
+  crashed every MySQL `--migrate`. The probes now go through an error-checked catalogue.
+- **Evidence:**
+  - full unit suite 168 ok;
+  - unit mutants killed (`mutation/results.txt`);
+  - 7 MySQL pins pass and 7 MySQL mutants (M13a, M13b, M17, M21, M27, M29, M30) are killed on lab MySQL 8.4.5, run
+    by the main agent.
+- **Dry run, Arm 1** (`u5_dryrun_arm1_20261117/`): the lab DB was copied into a throwaway MySQL and `--migrate` run
+  twice.
+  - Run 1 lands in cell D and writes the marker row only. `tenant_model` is identical across all three snapshots, and
+    the schema is identical.
+  - Run 2 changes nothing.
+  - Arm 2 (a DB built by an upstream binary, to exercise cell E) is deferred until an upstream database is adopted.
+    The cell E renumber is pinned on MySQL fixtures (P10, P13a).
+- **Deploy:**
+  - Binary `6fe9773dfcb885c5`. App stopped; DB backup `backups/ragflow_go_20261117T135932_pre_u8.sql.gz` (58 tables); old
+    binary `backups/ragflow_server.pre-u8-20261117T135932`.
+  - `--migrate` logged `model_type layout step cell D rows 0`. Marker `model_type.layout = vision128-decision512`.
+    The `tenant_model` histogram is unchanged (1×2, 9×1, 130×2, 272×1).
+  - Started api/admin/ingestor: sha matches, 0 restarts.
+  - Smoke: ready 5, 4 datasets with 30 chunks each. Log scan 0/0/0.
+
 ## 2026-11-17: fork predicate (seam unit 6a) merged `d6d587e18` and deployed
 
 - **Design:** `seam_audit_20261114/fork_predicate_design.md` v1.2 (sol r1 and r2), implementation record §6, rebase

@@ -1,0 +1,13 @@
+PASS  run1 exit 0
+PASS  run2 exit 0
+PASS  run1 logs cell D
+PASS  run2 logs cell A
+PASS  no row renumbered
+PASS  tenant_model identical pre/run1/run2
+PASS  no marker before run1
+PASS  run1 wrote the marker row
+PASS  run2 left the marker row (update_time too)
+INFO  yes: schema identical pre/run1
+INFO  yes: only system_settings changed pre/run1
+INFO  yes: system_settings delta pre/run1 is the marker row only
+INFO  yes: run2 changed nothing at all

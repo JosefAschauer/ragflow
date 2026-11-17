@@ -1,0 +1,4 @@
+3c3
+< S3 model_type.layout	(absent)
+---
+> S3 model_type.layout	vision128-decision512

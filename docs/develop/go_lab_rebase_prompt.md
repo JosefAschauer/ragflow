@@ -2767,6 +2767,37 @@ branch reviews `review_d15_branch_r{1,2}.md`.
 - `common.SuccessNoMessage` is the fork's `get_result` success envelope (no `message` key) on the fork wire.
 - `entity.ModelTypeDecision` is `1<<9` (512), beside the lab's `vision_retrieval` 128 and `vision_rerank` 256 (shared
   model-type bits with the fork). A new upstream type must take a free bit.
+- Unit 8 (2026-11-17, design `audits/unit8_modeltype_20261117/design.md` v3, operator option (b)): `--migrate` moves
+  upstream's stored decision models from bit 128 to 512 once per database. `migrateModelTypeLayout`
+  (`internal/dao/model_type_layout_migration.go`) is the first statement of `migrateSchema`, so it reads the origin
+  before the same run creates it: S1 the lab's `fork_settings.backfill` row (by name, any value), S2 column
+  `dialog.decision_id`, S3 its own `system_settings` row `model_type.layout` = `vision128-decision512` (never the
+  shared version marker). Cells: S3 known = no-op (A); S3 unknown = refuse (B); no bit-128 row = marker only (C);
+  S1 = lab lineage, 128 is vision retrieval, marker only unless a `tenant_decision_id` (`user_tenant`, `dialog`,
+  legacy `tenant`, each behind `HasColumn`) points at a bit-128 row without bit 512 (D); no S1 and S2 = upstream,
+  renumber `(t &^ 128) | 512` with the marker in one transaction after checks E0 (no row with bit 256 or 512), E1
+  (no table `fork_dataset_profile`), E2 (no `knowledgebase.parser_config` `tenant_vision_retrieval_id` naming a
+  bit-128 row, compared as text) and E3 (no column `tenant.tenant_vision_retrieval_id`) (E); neither = refuse (F). A
+  text `model_type` column holding bit 128 refuses. `system_settings` is created before the transaction (DDL commits
+  on MySQL). Every refusal writes nothing and lists the rows. A move of the call, a second marker, or a reader that
+  infers the layout from the rows breaks this. Pins `TestModelTypeLayout*` (unit) and `TestModelTypeLayout*OnMySQL`
+  (P13a, P13b, P17, P21). Limits, binding on later work (design §9.2):
+  - L38-a: an upstream database with decision models that a lab build older than unit 8 had migrated reads as
+    lab-written; its decision models stay at 128 unless a `tenant_decision_id` points at one (then refused).
+  - L38-b: a fork Python database an upstream Go build had migrated is refused by E0, E2 or E3; without E3 an
+    unreferenced fork vision model would be renumbered and frozen by the marker.
+  - L38-c: cell F (128 rows, no S1, no S2; a fork database adopted directly) is refused; adopting one needs an
+    operator ruling.
+  - L38-d: a pre-unit-8 lab `--migrate` that died inside AutoMigrate after `dialog` and before the fork tables
+    leaves a database E1 cannot see. Not known to exist.
+  - L38-e: the marker is final: the step never reads the rows again; never set it by hand; rows imported from
+    another vocabulary afterwards are not examined.
+  - L38-f: every apply is preceded by the dry run on a copy and a reading of its row list.
+  - L38-g (R2-1): E1 also refuses, on every retry, an upstream database on which a lab server mode was started before
+    its first lab `--migrate` (the server path creates the fork tables before it refuses; the image entrypoint runs
+    `--migrate` first). Recovery, named in the refusal: after reading the listed rows, drop the Go-created fork tables
+    (`fork_dataset_profile`, `fork_document_config`, `fork_object_inventory`, `fork_enrichment_decision`) only if all
+    are empty, then re-run `--migrate`. `InitDB`'s server path is not reordered (that would reopen L38-d's variant).
 - chunk_method values: rc3's builtin-registry check is not taken; L34's fork value set stays (rc3's templates lack
   `knowledge_graph`/`tag`). `arch_test` whitelists four lab fork files that still use singletons (moving them onto
   `ingestion.Deps` is a follow-up). `resetDocumentTasks` deletes through `DeleteIfTerminal`.
