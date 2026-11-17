@@ -1,0 +1,61 @@
+{
+ "verdict": "PASS",
+ "runs": {
+  "singleton": "PASS"
+ },
+ "problems": [],
+ "measurements": {
+  "padded": {
+   "verdict": "JinaDrift",
+   "failures": [
+    "page_mv_batch[0]",
+    "page_mv_batch[1]",
+    "page_mv_batch[2]",
+    "page_mv_batch[3]",
+    "page_mv_batch[4]",
+    "page_mv_batch[5]",
+    "page_mv_batch[6]",
+    "page_mv_batch[7]",
+    "page_mv_batch[8]",
+    "page_mv_batch[9]",
+    "page_mv_batch[10]",
+    "page_mv_batch[11]",
+    "page_mv_batch[12]",
+    "page_mv_batch[13]",
+    "page_mv_batch[14]",
+    "page_mv_batch[15]",
+    "page_mv_batch[16]",
+    "page_mv_batch[17]",
+    "page_mv_batch[18]",
+    "page_mv_batch[19]",
+    "page_maxsim_top5_batch[0]",
+    "page_maxsim_top5_batch[1]",
+    "page_maxsim_top5_batch[3]",
+    "page_maxsim_top5_batch[5]",
+    "page_maxsim_top5_batch[6]",
+    "page_maxsim_top5_batch[10]",
+    "page_maxsim_top5_batch[12]",
+    "page_maxsim_top5_batch[13]",
+    "page_maxsim_top5_batch[14]",
+    "page_maxsim_top5_batch[16]",
+    "page_maxsim_top5_batch[18]",
+    "page_maxsim_top5_batch[19]",
+    "passage_score[10]"
+   ],
+   "summary": {
+    "fixtures": 160,
+    "worst_token_cosine_mean": 0.9638539947621116,
+    "worst_token_cosine_min": 0.07222387223714305,
+    "worst_single_cosine": 0.9997607708883427,
+    "rankings": 60
+   }
+  }
+ },
+ "production": {
+  "container": "jina-hf-runtime",
+  "started_at": "2026-11-17T16:18:18.169609683Z",
+  "refs_main": "853c867b65b749f3c3c72a06868140d842e04f06",
+  "refs_main_mtime": "2026-11-17 16:18:29.748639031 +0000",
+  "native_revision": "853c867b65b749f3c3c72a06868140d842e04f06"
+ }
+}

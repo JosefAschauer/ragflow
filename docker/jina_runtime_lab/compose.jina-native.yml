@@ -1,8 +1,8 @@
 # The lab's second jina instance for the U0b equivalence gate (design.md section 8 U0, u0b_native_loader_design.md).
 # NOT started by default: it needs about 8.5 GB on the shared GPU, so it runs only in a GPU slot the operator
 # grants. Own project and own internal network: no route out, HF cache read-only, offline, revision pinned.
-# gate/run_gate.sh starts it twice (JINA_NATIVE_MAX_BATCH_SIZE=1, production's batch size, then 8 for padded model
-# batches), runs the gate against each and stops it; U0b passes only when both runs pass.
+# It serves at batch size 1, like production (JINA_NATIVE_MAX_BATCH_SIZE defaults to 1). gate/run_gate.sh runs the
+# gate at 1 (the verdict) and records a second run at 8 (padded model batches, a measurement), then stops it.
 #   stop by hand: docker compose -p ragflow-go-jina-native -f docker/jina_runtime_lab/compose.jina-native.yml down
 name: ragflow-go-jina-native
 

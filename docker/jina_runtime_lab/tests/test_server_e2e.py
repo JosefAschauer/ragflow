@@ -135,6 +135,9 @@ class ServerEndToEndPin(unittest.TestCase):
     def test_health_reports_the_configured_runtime(self):
         health = self.endpoint.get("/health")
         self.assertEqual((health["model"], health["device"], health["batch_size"], health["status"]), (TINY_REPO, "cpu", SERVER_BATCH, "ok"))
+        self.assertEqual(health["loader"], "jina_v4_native")
+        self.assertRegex(health["instance"], r"^.+:\d+:\d+$")
+        self.assertEqual(gate.identity_problems(health, {}), [])
 
     def test_served_vectors_equal_direct_loader_calls(self):
         direct = self._direct()

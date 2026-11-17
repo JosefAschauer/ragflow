@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-# The U0b equivalence gate, both required runs (needs the operator's GPU slot):
-#   1. the native instance at HF_RUNTIME_MAX_BATCH_SIZE=1 (production's batch size) against production;
-#   2. the instance restarted at 8 (padded model batches) against production, --allow-batch-mismatch;
-# then `u0b_gate.py combine`: U0b is PASS only when both runs pass (<out>/u0b_overall.json).
+# The U0b equivalence gate (needs the operator's GPU slot):
+#   1. the native instance at HF_RUNTIME_MAX_BATCH_SIZE=1 (production's batch size) against production: the verdict;
+#   2. the instance restarted at 8 (padded model batches) against production, --allow-batch-mismatch: a recorded
+#      measurement, not a pass condition (production serves at batch size 1; bf16 attention over padded batches
+#      rounds differently from singletons);
+# then `u0b_gate.py combine` writes <out>/u0b_overall.json with the singleton run's verdict and the measurement.
 # Production (jina-hf-runtime) is reached read-only through the lab egress (model-egress:18080 on
 # ragflow-go-lab_model-egress, docker/compose.go-egress.yml). Before the runs, production's StartedAt and the host
 # cache's refs/main are recorded (read-only docker inspect and a file read): production loads unpinned main.

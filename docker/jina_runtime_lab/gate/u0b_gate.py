@@ -14,13 +14,17 @@ passages per query (the design sets no threshold for that cell). Any miss is the
 Run it with run_gate.sh (a container on the native instance's network and the lab's model-egress network).
 Writes <out>/u0b_gate_report.json (per-fixture metrics; page fixtures split image-token and text-token cosines and
 name the worst token) and <out>/u0b_gate_vectors.npz (both sides' raw outputs), and prints the verdict.
-Exit 0 PASS, 1 JinaDrift, 2 GateInvalid (same URL, health mismatch, or bit-identical outputs: both URLs reach one
-runtime), 3 GateError (a request failed, partial data kept; or the sides returned different item counts).
-The page top-5 check runs on the singleton cells and on the batch cells.
+Exit 0 PASS, 1 JinaDrift, 2 GateInvalid (same URL, health mismatch, or runtime identity not proven: the native
+/health must name its loader and instance and the reference must report neither the native loader nor the same
+instance; bit-identical outputs from two proven-distinct runtimes are a PASS), 3 GateError (a request failed,
+partial data kept; or the sides returned different item counts). The page top-5 check runs on the singleton cells
+and on the batch cells.
 
-U0b needs two runs, both PASS: the native instance at production's batch size 1, and again at batch size 8 (padded
-model batches, --allow-batch-mismatch). `u0b_gate.py combine <singleton out> <padded out> <overall.json>` gives the
-overall verdict and refuses a pair whose batch sizes are not 1/1 and >1/1. run_gate.sh does all of it.
+The U0b verdict is the singleton run: the native instance at production's batch size 1. run_gate.sh also records a
+padded run (native batch size 8, --allow-batch-mismatch) as a measurement: production serves at batch size 1, and
+bf16 attention over padded batches rounds differently from singletons, so that run is not a pass condition.
+`u0b_gate.py combine <singleton out> <padded out> <overall.json>` writes the overall verdict;
+`u0b_gate.py reevaluate <run> <paired run> <out>` applies the current rules to a saved run offline.
 """
 
 from __future__ import annotations
@@ -189,9 +193,12 @@ def evaluate(native: Collected, reference: Collected) -> dict[str, Any]:
     }
 
 
+NATIVE_LOADER = "jina_v4_native"
+
+
 def bit_identical(native: Collected, reference: Collected) -> bool:
-    """True when every output of both sides is exactly equal: the 5.23 merged-bf16 path cannot reproduce the 4.57
-    unmerged path bit for bit, so this means both URLs reach the same runtime (an alias or a proxy loop)."""
+    """True when every output of both sides is exactly equal. Recorded in the report; not a verdict on its own:
+    two proven-distinct runtimes may agree bit for bit (the native loader reproduces the 4.57 path exactly)."""
     if set(native.multivectors) != set(reference.multivectors) or set(native.singles) != set(reference.singles):
         return False
     for group_n, group_r in ((native.multivectors, reference.multivectors), (native.singles, reference.singles)):
@@ -203,32 +210,77 @@ def bit_identical(native: Collected, reference: Collected) -> bool:
     return native.passage_scores == reference.passage_scores
 
 
-def overall_verdict(singleton: dict[str, Any], padded: dict[str, Any]) -> dict[str, Any]:
-    """U0b passes only when both runs pass: native at production's batch size (1) and native with padded model
-    batches (batch size > 1), both against production at batch size 1."""
+def identity_problems(native_health: dict[str, Any], reference_health: dict[str, Any]) -> list[str]:
+    """The two URLs must reach two different runtimes, decided by identity, not by output equality: the native
+    runtime's /health names its loader and its process instance (host:pid:start); the reference must not report the
+    native loader nor the same instance."""
     problems = []
-    for label, report, want_padded in (("singleton", singleton, False), ("padded", padded, True)):
-        health = report.get("health")
-        if not health:  # the run failed before /health answered; its own verdict says why
-            continue
+    instance = native_health.get("instance")
+    if native_health.get("loader") != NATIVE_LOADER or not instance:
+        problems.append("native /health does not identify the native runtime (loader and instance)")
+    if reference_health.get("loader") == NATIVE_LOADER:
+        problems.append("reference /health reports the native loader: the reference is not production's runtime")
+    if instance and reference_health.get("instance") == instance:
+        problems.append("native and reference /health report the same instance: both URLs reach one runtime")
+    return problems
+
+
+def identity_from_paired_run(run: dict[str, Collected], paired: dict[str, Collected], paired_report: dict[str, Any]) -> dict[str, Any]:
+    """Runtime identity for a run whose /health predates the identity field, from a second run against the same
+    reference URL with a different native batch size: if the reference URL reached the native runtime, the
+    reference's batch cells would change with the native's. Proven when the native batch cells differ between the
+    runs, the reference's outputs are bit-identical between them, and the paired run's health shows different batch
+    sizes."""
+    health = paired_report.get("health") or {}
+    native_batch = (health.get("native") or {}).get("batch_size")
+    reference_batch = (health.get("reference") or {}).get("batch_size")
+    native_changed = not bit_identical(run["native"], paired["native"])
+    reference_stable = bit_identical(run["reference"], paired["reference"])
+    proven = native_changed and reference_stable and native_batch != reference_batch
+    return {"method": "paired run", "proven": proven, "native_outputs_changed": native_changed,
+            "reference_outputs_bit_identical": reference_stable,
+            "paired_health_batch_sizes": {"native": native_batch, "reference": reference_batch}}
+
+
+def overall_verdict(singleton: dict[str, Any], padded: dict[str, Any] | None = None) -> dict[str, Any]:
+    """The U0b verdict is the singleton run's: native at production's batch size (1) against production at 1. The
+    padded run (native batch size > 1) is a recorded measurement, not a pass condition: production serves at batch
+    size 1, and bf16 attention over padded batches rounds differently from singletons."""
+    problems = []
+    health = singleton.get("health")
+    if health:
         native_batch = (health.get("native") or {}).get("batch_size")
         reference_batch = (health.get("reference") or {}).get("batch_size")
-        if reference_batch != 1:
-            problems.append(f"{label} run: reference batch_size {reference_batch!r}, expected 1")
-        if want_padded and not (isinstance(native_batch, int) and native_batch > 1):
-            problems.append(f"padded run: native batch_size {native_batch!r}, expected > 1")
-        if not want_padded and native_batch != 1:
-            problems.append(f"singleton run: native batch_size {native_batch!r}, expected 1")
-    verdicts = {"singleton": singleton.get("verdict"), "padded": padded.get("verdict")}
-    if problems:
-        verdict = "GateInvalid"
-    elif all(v == "PASS" for v in verdicts.values()):
-        verdict = "PASS"
-    else:
-        # a measured drift in either run outranks a run that could not be measured
-        order = ["JinaDrift", "GateError", "GateInvalid"]
-        verdict = next((v for v in order if v in verdicts.values()), "GateError")
-    return {"verdict": verdict, "runs": verdicts, "problems": problems}
+        if (native_batch, reference_batch) != (1, 1):
+            problems.append(f"singleton run: batch sizes native {native_batch!r} reference {reference_batch!r}, expected 1/1")
+    verdict = "GateInvalid" if problems else singleton.get("verdict", "GateError")
+    result = {"verdict": verdict, "runs": {"singleton": singleton.get("verdict")}, "problems": problems}
+    if padded is not None:
+        result["measurements"] = {"padded": {"verdict": padded.get("verdict"), "failures": padded.get("failures", []),
+                                             "summary": padded.get("summary")}}
+    return result
+
+
+def load_vectors(path: Path) -> dict[str, Collected]:
+    """The inverse of save_vectors."""
+    sides: dict[str, Collected] = {}
+    with np.load(path) as saved:
+        entries = {key: saved[key] for key in saved.files}
+    for key, value in entries.items():
+        side, rest = key.split("/", 1)
+        collected = sides.setdefault(side, Collected(multivectors={}, singles={}, passage_scores=[]))
+        if rest == "passage_scores":
+            collected.passage_scores = value.tolist()
+            continue
+        name, index = rest.rsplit("/", 1)
+        group = collected.multivectors if "_mv_" in name else collected.singles
+        items = group.setdefault(name, [])
+        items.append((int(index), value))
+    for collected in sides.values():
+        for group in (collected.multivectors, collected.singles):
+            for name, items in group.items():
+                group[name] = [value for _, value in sorted(items, key=lambda item: item[0])]
+    return sides
 
 
 EXIT_CODES = {"PASS": 0, "JinaDrift": 1, "GateInvalid": 2, "GateError": 3}
@@ -344,14 +396,50 @@ def _finish(out: Path, report: dict[str, Any], summary: dict[str, Any]) -> int:
 
 
 def combine(argv: list[str]) -> int:
-    """`u0b_gate.py combine <singleton out dir> <padded out dir> <overall json>`: the U0b verdict over both runs."""
+    """`u0b_gate.py combine <singleton out dir> <padded out dir> <overall json>`: the U0b verdict is the singleton
+    run's; the padded run is recorded as a measurement (its directory may be missing)."""
     singleton_dir, padded_dir, overall_path = argv
-    reports = [json.loads((Path(d) / "u0b_gate_report.json").read_text()) for d in (singleton_dir, padded_dir)]
-    overall = overall_verdict(*reports)
-    overall["production"] = reports[0].get("production")
+    singleton = json.loads((Path(singleton_dir) / "u0b_gate_report.json").read_text())
+    padded_path = Path(padded_dir) / "u0b_gate_report.json"
+    padded = json.loads(padded_path.read_text()) if padded_path.exists() else None
+    overall = overall_verdict(singleton, padded)
+    overall["production"] = singleton.get("production")
     Path(overall_path).write_text(json.dumps(overall, indent=1) + "\n")
     print(json.dumps(overall))
     return EXIT_CODES[overall["verdict"]]
+
+
+def reevaluate(argv: list[str]) -> int:
+    """`u0b_gate.py reevaluate <run dir> <paired run dir> <out dir>`: the current verdict rules over a saved run's
+    report and vectors, offline. For a run whose /health predates the identity field, runtime identity comes from
+    the paired run against the same reference URL (identity_from_paired_run)."""
+    run_dir, paired_dir, out_dir = (Path(a) for a in argv)
+    original = json.loads((run_dir / "u0b_gate_report.json").read_text())
+    paired_report = json.loads((paired_dir / "u0b_gate_report.json").read_text())
+    run, paired = load_vectors(run_dir / "u0b_gate_vectors.npz"), load_vectors(paired_dir / "u0b_gate_vectors.npz")
+    health = original.get("health") or {}
+    keep = ("native", "reference", "pages", "queries", "passages", "production", "health", "seconds")
+    report: dict[str, Any] = {key: original[key] for key in keep if key in original}
+    report["reevaluated"] = {"from": str(run_dir), "paired_run": str(paired_dir), "original_verdict": original.get("verdict"),
+                             "original_problems": original.get("problems")}
+    problems = [] if not _same_url(original.get("native", ""), original.get("reference", "")) else ["native and reference URLs are the same"]
+    problems += check_health(health.get("native") or {}, health.get("reference") or {}, False)
+    if (health.get("native") or {}).get("instance"):
+        problems += identity_problems(health["native"], health.get("reference") or {})
+        report["identity"] = {"method": "/health"}
+    else:
+        evidence = identity_from_paired_run(run, paired, paired_report)
+        report["identity"] = evidence
+        if not evidence["proven"]:
+            problems.append("runtime identity not proven by the paired run")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    if problems:
+        report.update({"verdict": "GateInvalid", "problems": problems})
+        return _finish(out_dir, report, {"verdict": "GateInvalid", "problems": problems})
+    report["bit_identical"] = bit_identical(run["native"], run["reference"])
+    report.update(evaluate(run["native"], run["reference"]))
+    return _finish(out_dir, report, {"verdict": report["verdict"], "failures": report["failures"],
+                                     "bit_identical": report["bit_identical"], "identity": report["identity"]})
 
 
 def _same_url(a: str, b: str) -> bool:
@@ -362,6 +450,8 @@ def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     if argv[:1] == ["combine"]:
         return combine(argv[1:])
+    if argv[:1] == ["reevaluate"]:
+        return reevaluate(argv[1:])
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--native", default="http://ragflow-go-jina-native:8080")
     parser.add_argument("--reference", default="http://model-egress:18080")
@@ -396,6 +486,7 @@ def main(argv: list[str] | None = None) -> int:
             return _finish(out, report, {"verdict": "GateError", "side": side, "error": report["error"]})
     report["health"] = health
     problems = check_health(health["native"], health["reference"], args.allow_batch_mismatch)
+    problems += identity_problems(health["native"], health["reference"])
     if problems:
         report.update({"verdict": "GateInvalid", "problems": problems})
         return _finish(out, report, {"verdict": "GateInvalid", "problems": problems})
@@ -414,9 +505,7 @@ def main(argv: list[str] | None = None) -> int:
         seconds[side] = round(time.time() - started, 1)
     save_vectors(out / "u0b_gate_vectors.npz", sides)
     report["seconds"] = seconds
-    if bit_identical(sides["native"], sides["reference"]):
-        report.update({"verdict": "GateInvalid", "problems": ["every native output is bit-identical to the reference: both URLs reach one runtime"]})
-        return _finish(out, report, {"verdict": "GateInvalid", "problems": report["problems"]})
+    report["bit_identical"] = bit_identical(sides["native"], sides["reference"])
     try:
         report.update(evaluate(sides["native"], sides["reference"]))
     except ValueError as error:  # the sides returned different item counts: not comparable

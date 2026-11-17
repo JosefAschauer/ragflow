@@ -19,6 +19,8 @@ from __future__ import annotations
 import base64
 import logging
 import os
+import socket
+import time
 from io import BytesIO
 from typing import Any, Iterable
 
@@ -34,6 +36,9 @@ from jina_v4_native import load_jina_v4
 
 
 LOGGER = logging.getLogger("jina-runtime")
+# Which runtime answers /health: the equivalence gate refuses to compare a runtime with itself.
+LOADER = "jina_v4_native"
+INSTANCE = f"{socket.gethostname()}:{os.getpid()}:{time.time_ns()}"
 
 # Set when the model could not be restored to its configured device after a CPU
 # fallback. The process is then serving from an unknown device, so `/health` must
@@ -365,6 +370,8 @@ async def health():
         "device": DEVICE,
         "dtype": DTYPE_NAME,
         "batch_size": MAX_BATCH_SIZE,
+        "loader": LOADER,
+        "instance": INSTANCE,
     }
     if RUNTIME_FAULT is not None:
         # `device` above is what was CONFIGURED; say plainly that it is no longer

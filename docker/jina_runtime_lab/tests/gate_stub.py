@@ -17,6 +17,8 @@ NOISE = float(os.environ.get("STUB_NOISE", "0"))
 BATCH = int(os.environ.get("STUB_BATCH", "1"))
 FAIL_PATH = os.environ.get("STUB_FAIL", "")  # this path answers 500, like a runtime error mid-gate
 DROP_IMAGE = os.environ.get("STUB_DROP_IMAGE", "") == "1"  # lose one image of a multi-image request
+LOADER = os.environ.get("STUB_LOADER", "")  # "jina_v4_native" for a stub playing the native runtime
+INSTANCE = os.environ.get("STUB_INSTANCE") or f"stub:{os.getpid()}"
 
 
 @app.middleware("http")
@@ -50,7 +52,12 @@ def _image_mv(url: str) -> np.ndarray:
 
 @app.get("/health")
 async def health():
-    return {"status": "ok", "model": "jinaai/jina-embeddings-v4", "device": "cuda", "dtype": "bfloat16", "batch_size": BATCH}
+    body = {"status": "ok", "model": "jinaai/jina-embeddings-v4", "device": "cuda", "dtype": "bfloat16", "batch_size": BATCH}
+    if LOADER:  # production's /health carries no identity; the native runtime's names its loader and instance
+        body.update({"loader": LOADER, "instance": INSTANCE})
+    elif os.environ.get("STUB_INSTANCE"):
+        body["instance"] = INSTANCE
+    return body
 
 
 @app.post("/embed")

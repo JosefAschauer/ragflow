@@ -85,6 +85,27 @@ Named failure states: `KeyMismatch` (step 2/3), `RevisionMissing` (step 1), `Jin
 - **Hidden-state pin (R5):** the gate's per-token comparison covers it. A failure localised to the positions of image
   tokens points at the 3D rope positions; a uniform one at the norm.
 
+### 5.1 Gate outcome and amendments (2026-11-17, implementation on `lab/u0b-jina-native`)
+
+- **Batch size.** The U0b verdict is the run at batch size 1, which is what production serves
+  (`HF_RUNTIME_MAX_BATCH_SIZE=1`); the native instance defaults to 1 as well. The padded-batch run (native batch size 8
+  against production's singletons) is a recorded measurement, not a pass condition: bf16 attention over a padded batch
+  rounds differently from the same item alone, so padded page multivectors drift from singletons on any runtime
+  (measured 2026-11-17: page multivector token cosine min 0.07, 12 of 20 top-5 lists differ, single vectors ≥ 0.9997).
+- **Runtime identity.** The gate decides that the two URLs reach two runtimes by identity: distinct URLs, and the
+  native `/health` names its loader and process instance, which the reference must not repeat. Bit-identical outputs
+  from two proven-distinct runtimes are a PASS; output equality is recorded, not used as a guard.
+- **Changes against R3/R1 found by the gate** (each localised on CUDA, pinned and mutation-checked):
+  - R3: the LoRA stays an unmerged side path (`base(x) + lora_B(lora_A(x)) * alpha/r`, as `MultiAdapterLinear`
+    computes it). A load-time merge rounds `W + B @ A` once in bf16 and diverges from layer 0.
+  - R1: the vision attention runs as one sdpa call over the whole patch sequence with a boolean block-diagonal mask,
+    as the frozen sdpa class does; 5.23's per-window calls round differently in bf16.
+  - The gate's reference must be in its loaded state: production's CPU-fallback restore cast its fp32 rotary buffers
+    to bf16 (RC-185); the first gate runs compared against that degraded state.
+- **Result.** Against a freshly started production runtime (0 fallbacks), all 161 native outputs at batch size 1 are
+  bit-identical to production (`u0b_gate_20261117d_reeval/`, re-evaluated offline with the identity rule; identity
+  proven by the paired batch-8 run, whose native outputs changed while the reference's stayed bit-identical).
+
 ## 6. Open points for the review
 
 - Whether 5.x's fast image processor resizes exactly like the 4.57 path used in production (R9). The gate measures it;

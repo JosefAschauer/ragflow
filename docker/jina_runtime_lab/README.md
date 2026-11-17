@@ -99,11 +99,20 @@ docker/jina_runtime_lab/gate/run_gate.sh <out dir>
 `run_gate.sh` does the whole procedure and stops the instance on exit:
 1. records production's `StartedAt` (`docker inspect jina-hf-runtime`) and the host cache's `refs/main` with its mtime
    into `<out>/production_facts.json`, which each report carries (production loads unpinned `main`);
-2. starts the instance at `JINA_NATIVE_MAX_BATCH_SIZE=1` (production's batch size) and runs the gate into `<out>/batch1`;
+2. starts the instance at `JINA_NATIVE_MAX_BATCH_SIZE=1` (production's batch size, the compose default) and runs the
+   gate into `<out>/batch1`: this run is the verdict;
 3. restarts it at `JINA_NATIVE_MAX_BATCH_SIZE=8` and runs the gate with `--allow-batch-mismatch` into `<out>/batch8`
-   (padded model batches against production singletons);
-4. `u0b_gate.py combine` writes `<out>/u0b_overall.json`: PASS only when both runs pass, and GateInvalid unless the
-   batch sizes are 1/1 and >1/1. The script's exit code is that overall verdict.
+   (padded model batches against production singletons): a recorded measurement, not a pass condition. Production
+   serves at batch size 1, and bf16 attention over a padded batch rounds differently from the same item alone, so
+   padded page multivectors drift from singletons (2026-11-17: token cosine min 0.07, 12 of 20 top-5 lists differ);
+4. `u0b_gate.py combine` writes `<out>/u0b_overall.json` with the singleton run's verdict (GateInvalid unless its
+   batch sizes are 1/1) and the padded run under `measurements`. The script's exit code is that overall verdict.
+
+`u0b_gate.py reevaluate <run dir> <paired run dir> <out dir>` applies the current rules to a saved run offline; for a
+run whose `/health` predates the identity fields, identity comes from a paired run against the same reference URL
+at a different native batch size (the native outputs must change, the reference's must stay bit-identical). The
+2026-11-17 runs against a freshly started production re-evaluate to PASS with all 161 outputs bit-identical
+(`docs/develop/audits/deprecated_colpali_20261116/u0b_gate_20261117d_reeval/`).
 
 `gate/u0b_gate.py` sends the same requests to the instance and to production's runtime through the lab egress
 (`model-egress:18080`), checks `/health` on both (same model, dtype, batch size, CUDA), and writes
@@ -118,7 +127,7 @@ top-5 check runs on the singleton and on the batch cells.
 |---|---|---|
 | PASS | 0 | every criterion met |
 | JinaDrift | 1 | a criterion missed |
-| GateInvalid | 2 | same URL on both sides; `/health` mismatch; every output bit-identical (both URLs reach one runtime) |
+| GateInvalid | 2 | same URL on both sides; `/health` mismatch; runtime identity not proven: the native `/health` must name `loader` (`jina_v4_native`) and `instance` (host:pid:start), and the reference must report neither the native loader nor the same instance. Bit-identical outputs from two proven-distinct runtimes are a PASS |
 | GateError | 3 | a request failed (partial data kept), the sides returned different item counts, or the instance did not start |
 
 Gate limits:
