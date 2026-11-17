@@ -4,8 +4,12 @@ jest.mock('react-i18next', () => ({
 
 import { act, renderHook } from '@testing-library/react';
 import { MetadataType, metadataValueTypeEnum } from '../../constant';
-import { IManageValuesProps, IMetaDataTableData } from '../../interface';
 import { useManageValues } from '../use-manage-values-modal';
+
+// Files with jest.mock go through esbuild-jest's babel pass, which rejects an
+// imported binding used only in type annotations.
+type IManageValuesProps = import('../../interface').IManageValuesProps;
+type IMetaDataTableData = import('../../interface').IMetaDataTableData;
 
 function makeProps(
   overrides: Partial<IManageValuesProps> = {},

@@ -69,31 +69,29 @@ jest.mock('@/hooks/use-agent-request', () => ({
       : (mockCustomDslByVersion[versionId ?? ''] ?? mockCustomDsl),
     loading: false,
   }),
-  // The mocked ParserTreeSelect below emits version-1 on every pipeline
-  // pick, so the canvas version list must contain it — otherwise the dialog
-  // treats the selection as missing and form validation rejects the save.
-  // An undefined canvas id models the hook's enabled gate (no fetch outside
-  // pipeline mode).
-  useFetchCanvasVersionList: (canvasId?: string) => ({
-    data: canvasId ? mockVersions : [],
-    loading: false,
-    isError: false,
-  }),
-  // The three hooks below back useParserTreeData, which the form hook now
-  // consults for the missing-option validation.
+  // Backs useParserTreeData's builtin leaves (missing-option validation).
   useFetchBuiltinPipelines: () => ({
     options: [{ label: 'General', value: 'general' }],
     loading: false,
   }),
-  useFetchAgentList: () => ({
-    data: {
-      canvas: [{ id: 'pipeline', title: 'Pipeline', type: 'pipeline' }],
-      total: 1,
-    },
+}));
+// The pipeline/version catalog backs both the form's latest-version prefill
+// (useFetchPipelineVersionList) and useParserTreeData's pipeline leaves. The
+// mocked ParserTreeSelect below emits version-1 on every pipeline pick, so
+// the catalog must contain it — otherwise the dialog treats the selection as
+// missing and form validation rejects the save. An undefined pipeline id
+// models the hook's enabled gate (no fetch outside pipeline mode).
+jest.mock('@/hooks/use-pipeline-version-request', () => ({
+  useFetchPipelineVersionCatalog: () => ({
+    data: [{ id: 'pipeline', name: 'Pipeline', versions: mockVersions }],
     loading: false,
+    isError: false,
   }),
-  useFetchCanvasVersions: (canvasIds: string[]) =>
-    canvasIds.map(() => ({ isSuccess: true, data: mockVersions })),
+  useFetchPipelineVersionList: (pipelineId?: string) => ({
+    data: pipelineId ? mockVersions : undefined,
+    loading: false,
+    isError: false,
+  }),
 }));
 jest.mock('@/hooks/use-document-request', () => ({
   DocumentKeys: { all: () => ['documents'] },
