@@ -911,10 +911,24 @@ class ResourceCallsTests(unittest.TestCase):
         # Code review r1 F1: an Exception, so a fork thread wrapper catching Exception hands it back.
         self.assertNotIsInstance(caught.exception, c.SideEffectDenied)
         self.assertEqual(gateway.events, [("vision", "begin", False), ("vision", "end", False)])
-        with self.assertRaises(ce.ResourceCallFailed):
+        with self.assertRaises(ce.ResourceCallFailed) as rejected:
             calls.call("embedding", lambda: (_ for _ in ()).throw(http_error(401)))
-        self.assertEqual(calls.failures, ["resource_unavailable_vision", "resource_rejected_embedding"])
-        self.assertEqual(c.failure_code(ce.ResourceFailure(calls.failures[0])), "resource_unavailable_vision")
+        self.assertEqual(rejected.exception.code, "resource_rejected_embedding")
+        self.assertEqual(c.failure_code(ce.ResourceFailure(caught.exception.code)), "resource_unavailable_vision")
+
+    def test_the_raised_chain_names_the_failed_call(self):
+        # Code review r1 F1: `enrich` reads the failure from the exception the handler raised: the call's own
+        # exception, or a fork exception chained over it; a failure a retry cleared is not in a later error's chain.
+        failed = ce.ResourceCallFailed("resource_unavailable_embedding")
+        self.assertIs(ce.resource_call_failure(failed), failed)
+        try:
+            try:
+                raise failed
+            except ce.ResourceCallFailed as inner:
+                raise RuntimeError("Fail to bind embedding model") from inner
+        except RuntimeError as outer:
+            self.assertIs(ce.resource_call_failure(outer), failed)
+        self.assertIsNone(ce.resource_call_failure(RuntimeError("failed to stamp analysis version")))
 
     def test_a_boundary_denial_passes_unchanged(self):
         gateway = FakeEvents()

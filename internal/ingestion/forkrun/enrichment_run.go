@@ -251,8 +251,13 @@ func (r EnrichmentRows) Finish(ctx context.Context, row *entity.Task, v Enrichme
 // finishedVerdict is the row's verdict after the run and its progress.
 func finishedVerdict(v EnrichmentVerdict, t EnrichmentTerminal) (EnrichmentVerdict, float64) {
 	next := v
-	// A run under the re-arm's identity ended: the re-arm is spent (F3).
-	next.Cause, next.Code, next.Lane, next.Wait, next.Rearm = t.Cause, "", t.Lane, nil, nil
+	next.Cause, next.Code, next.Lane, next.Wait = t.Cause, "", t.Lane, nil
+	if !t.Requeue && t.Cause != EnrichmentWaiting {
+		// A run under the re-arm's identity ended with an outcome: the re-arm
+		// is spent (F3). A run that waits or is handed back has none, so the
+		// row stays the identity's.
+		next.Rearm = nil
+	}
 	switch {
 	case t.Requeue:
 		next.Published, next.Cause = false, ""

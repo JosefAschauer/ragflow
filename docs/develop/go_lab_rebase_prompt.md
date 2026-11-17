@@ -3505,8 +3505,9 @@ Design `audits/rc154_155_lab_20261117/design.md` v2 with review r2's fold-ins R2
   the resource (store/objects); a failed object get and a failed or 5xx Qdrant forward of an enrichment attempt are
   recorded.
 - Sidecar (U1): `canonical_enrich.py` replaces `LLMBundle` in `task_handler` and the executor by a class whose
-  network methods post begin/ok/end (end in a finally: R2-6) and raise `ResourceFailure` (a `SideEffectDenied`, so
-  the bind's `except Exception` cannot swallow it); `mark_bind` flags the bind's `encode(["ok"])` (R2-3);
+  network methods post begin/ok/end (end in a finally: R2-6); a failed call records its code and raises
+  `ResourceCallFailed` (an `Exception`: review r1 F1), and `enrich` ends the run with `ResourceFailure` (a
+  `SideEffectDenied`) carrying its code when the exception the handler raised holds it in its chain; `mark_bind` flags the bind's `encode(["ok"])` (R2-3);
   `call_facts` reads HTTP statuses only. Vendored `rag/llm/cv_model.py` (lab change, register RC-154):
   `CHAT_ERROR_NOTES` + `note_chat_error` in every `async_chat` handler that returns `**ERROR**`; inert without an
   armed list. `bounded_adjudicator` arms it per candidate and counts the error facts.
@@ -3534,16 +3535,20 @@ Design `audits/rc154_155_lab_20261117/design.md` v2 with review r2's fold-ins R2
   refuses to start while any remains (`cmd/enrichment_verdicts.go`).
 - Code review r1 (astra) fixes: (F1) a resource call raises `ResourceCallFailed`, an `Exception`, so the fork's
   `@timeout(60)` thread wrapper in `common/connection_utils.py` forwards it (a `BaseException` hung the caller until Go
-  killed the child); `enrich` raises `ResourceFailure` with the first recorded code once the handler returned or
-  raised. (F6) `bounded_adjudicator` notes an exception raised by the bundle's `async_chat` (`NotingBundle`), so a
+  killed the child); `enrich` raises `ResourceFailure` with the code of the `ResourceCallFailed` in the chain of the
+  exception the handler raised. No fork handler on the enrichment path catches a model call's failure and returns
+  normally (the bind and `batch_encode_with_retry` re-raise; the vision and heading writers have no handler; VLM
+  failures are lane facts, not resource calls), so a call a retry cleared never ends a run. (F6) `bounded_adjudicator` notes an exception raised by the bundle's `async_chat` (`NotingBundle`), so a
   handler without a `cv_model` note (Zhipu4V) is still counted. (F2) a store read during model resolution is a
-  `ResourceError` on `store` (`modelError`: MySQL driver, net, bad connection, deadline, lock conflict); only a
+  `ResourceError` on `store` (`modelError`: MySQL driver errors and its connection-state sentinels, net, bad
+  connection, deadline, lock conflict); only a
   missing or unusable model is `failed`/`model`; the gateway listener is a `LocalError` (waiting/interrupted, no
   hold); `CodeRunner` is its own family (`runner:<childIdentity>`): a row failed on the runner re-runs once under the
   next built runner (a runner failure carries no child identity, so any built runner is new to it; the review
   asked for the rules family, which would re-arm only on a Go rules bump, not on a deployment fix);
   `enrichmentRulesVersion` = 2. (F3) a code re-arm records `rearm {for, cause, code}`; `Claim` under another identity
-  is `foreign` (no write, the handler nacks); the run spends it. A re-armed row its identity has not claimed within
+  is `foreign` (no write, the handler nacks); a run that ends with an outcome spends it, one that waits or is requeued
+  on a settings change keeps it. A re-armed row its identity has not claimed within
   `EnrichmentStaleAfter` (that build is gone) is re-decided by the live sweep: re-armed for the live identity when
   untried, otherwise back to the failure it was re-armed from. (F4) a row a sweep could not re-decide (lease held,
   error) is no trial head until a sweep does; the set lives on the ingestor across passes because the cursor pages.

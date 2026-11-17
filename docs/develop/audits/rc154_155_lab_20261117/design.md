@@ -490,11 +490,13 @@ Not reached, with evidence: the range ledger readers and purge candidates filter
 - **Marker pass in scope (2026-11-17).** `startForkEnrichmentMarkers` does not start off fork mode (rebase invariant
   L57), pinned by `TestForkEnrichmentMarkersOffForkModeDoNotStart`.
 - **Code review r1 (astra, 2026-11-17), SHIP WITH FIXES, all six fixed:** F1 `ResourceCallFailed` is an
-  `Exception` (the fork's `@timeout` wrapper forwards only those); F2 store reads during model resolution wait on
+  `Exception` (the fork's `@timeout` wrapper forwards only those), and the run ends with its code when it is in the
+  chain of the exception the handler raised; F2 store reads during model resolution wait on
   `store`, the gateway listener is local, `CodeRunner` re-arms once under the next built runner (its own family,
   not the rules family the review named: a deployment fix changes no rules version), `enrichmentRulesVersion` = 2;
   F3 `rearm {for, cause, code}` binds a re-arm to its identity (`Claim` → `foreign` elsewhere), and a stale foreign
-  re-arm is retargeted to the live identity or put back to its failure; F4 a trial head no sweep could re-decide is
+  re-arm is retargeted to the live identity or put back to its failure, and only a run that ends with an outcome
+  spends a re-arm; F4 a trial head no sweep could re-decide is
   skipped until one does; F5 one head scan per key per pass; F6 the adjudicator notes a raising `async_chat`.
   Rebase entry L58.
 

@@ -70,9 +70,22 @@ func isStoreFailure(err error) bool {
 	var read storeReadError
 	var driverErr *mysqldriver.MySQLError
 	var netErr net.Error
-	return errors.As(err, &read) || errors.As(err, &driverErr) || errors.As(err, &netErr) || errors.Is(err, driver.ErrBadConn) ||
-		errors.Is(err, sql.ErrConnDone) || errors.Is(err, context.DeadlineExceeded) || dao.IsLockConflict(err)
+	if errors.As(err, &read) || errors.As(err, &driverErr) || errors.As(err, &netErr) || errors.Is(err, driver.ErrBadConn) ||
+		errors.Is(err, sql.ErrConnDone) || errors.Is(err, context.DeadlineExceeded) || dao.IsLockConflict(err) {
+		return true
+	}
+	// The driver's connection-state sentinels (a broken or desynchronised
+	// connection); its authentication and protocol sentinels are configuration.
+	for _, broken := range mysqlConnectionErrors {
+		if errors.Is(err, broken) {
+			return true
+		}
+	}
+	return false
 }
+
+var mysqlConnectionErrors = []error{mysqldriver.ErrInvalidConn, mysqldriver.ErrMalformPkt, mysqldriver.ErrPktSync,
+	mysqldriver.ErrPktSyncMul, mysqldriver.ErrBusyBuffer}
 
 // modelError types a failed model resolution: a failed store read waits on the
 // store, anything else is the dataset's model configuration (CodeModel).

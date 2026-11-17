@@ -48,15 +48,16 @@ def resource_code(kind, resource):
 
 
 class ResourceFailure(SideEffectDenied):
-    """The run ended on a resource call; its text is the code (`resource_code`). Raised by `enrich` once the handler
-    returned or raised, from the first failure `ResourceCalls` recorded, so the process ends with that code."""
+    """The run ended on a resource call; its text is the code (`resource_code`). Raised by `enrich` when the handler
+    raised an exception whose chain holds a `ResourceCallFailed`, so the process ends with that call's code."""
 
 
 class ResourceCallFailed(Exception):
     """A failed resource call inside the run (code review r1 F1). An Exception, never a BaseException: the fork's
     `@timeout` batch encode runs the call in a raw thread that hands back only an Exception, and a BaseException there
     kills the thread and leaves its caller blocked until Go kills the child. The fork's retries and best-effort
-    handlers see an ordinary failure; `ResourceCalls.failures` keeps the code, and `enrich` ends the run with it."""
+    handlers see an ordinary failure (a retry that then succeeds clears it); the error the handler finally raises
+    carries it in its chain, and `enrich` ends the run with its code."""
 
     def __init__(self, code):
         super().__init__(code)
@@ -108,11 +109,10 @@ _BIND_CALL = contextvars.ContextVar("enrich_bind_call", default=False)
 class ResourceCalls:
     """The child's resource calls, posted to Go's journal: `begin` before each call, `ok` after a usable answer and
     `end` in a finally (review r2 R2-6), so the resource in flight is known when the run is killed. A failed call
-    records its code and raises `ResourceCallFailed`; the run ends with the first recorded code."""
+    raises `ResourceCallFailed` with its code."""
 
     def __init__(self, gateway):
         self.gateway = gateway
-        self.failures = []
 
     def event(self, resource, event):
         self.gateway.resource_event(resource, event, _BIND_CALL.get())
@@ -123,9 +123,7 @@ class ResourceCalls:
             try:
                 result = fn(*args, **kwargs)
             except Exception as error:
-                code = resource_code(call_facts(error), resource)
-                self.failures.append(code)
-                raise ResourceCallFailed(code) from error
+                raise ResourceCallFailed(resource_code(call_facts(error), resource)) from error
             self.event(resource, "ok")
             return result
         finally:
@@ -993,16 +991,27 @@ async def enrich(request):
         try:
             await modules["task_handler"].TaskHandler(ctx)._run_artifact_enrichment()
         except Exception as error:
-            # A resource failure the fork turned into its own exception (its retries spent) ends the run with the
-            # resource's code; a boundary refusal (a SideEffectDenied) keeps its own.
-            if run.calls.failures:
-                raise ResourceFailure(run.calls.failures[0]) from error
+            # The handler ended on a failed resource call (raised as is after the fork's retries, or chained under
+            # its own exception): the run ends with the call's code. A call a retry cleared is not in the chain of
+            # a later, unrelated failure; a boundary refusal (a SideEffectDenied) passes unchanged.
+            failed = resource_call_failure(error)
+            if failed is not None:
+                raise ResourceFailure(failed.code) from error
             raise
-    if run.calls.failures and run.document.stamp_version is None:
-        # A best-effort handler of the fork swallowed the failure (the bind's `except Exception`): the run did not
-        # stamp, so it ends with the resource's code. A failure the fork's retry then cleared is no ending.
-        raise ResourceFailure(run.calls.failures[0])
     return run.outcome()
+
+
+def resource_call_failure(error):
+    """The `ResourceCallFailed` in error's chain (itself, its causes and contexts), None without one. No fork handler
+    on the enrichment path catches a model call's failure and returns normally (the bind and the batch retry re-raise
+    it; the vision and heading writers have no handler), so the raised chain is the one place a failure is read."""
+    seen = set()
+    while error is not None and id(error) not in seen:
+        seen.add(id(error))
+        if isinstance(error, ResourceCallFailed):
+            return error
+        error = error.__cause__ or error.__context__
+    return None
 
 
 def serialize_enrich_result(request, outcome, executed):

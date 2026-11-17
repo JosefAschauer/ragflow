@@ -54,6 +54,18 @@ func TestPrepareEnrichTypesModelFailures(t *testing.T) {
 			}
 		})
 	}
+	// The driver's connection-state sentinels wait on the store; its
+	// authentication sentinels are configuration.
+	for err, want := range map[error]*classified{
+		mysqldriver.ErrInvalidConn: waitingOn(WaitUnavailable, "store"), mysqldriver.ErrMalformPkt: waitingOn(WaitUnavailable, "store"),
+		mysqldriver.ErrPktSync: waitingOn(WaitUnavailable, "store"), mysqldriver.ErrPktSyncMul: waitingOn(WaitUnavailable, "store"),
+		mysqldriver.ErrBusyBuffer: waitingOn(WaitUnavailable, "store"), mysqldriver.ErrNativePassword: failedWith(EnrichmentFailed, CodeModel),
+	} {
+		wrapped := modelError(fmt.Errorf("fork profile: embedding model: lookup failed: %w", err))
+		if got := classifiedOf(ClassifyEnrichment(ClassifyInput{SetupErr: wrapped, Keys: BaseEnrichmentKeys()})); fmt.Sprint(got) != fmt.Sprint(want) {
+			t.Errorf("%v: %+v; want %+v", err, got, want)
+		}
+	}
 	// The gateway's loopback listener failing is this process's: interrupted, no hold.
 	if got := classifiedOf(ClassifyEnrichment(ClassifyInput{SetupErr: &LocalError{Err: errors.New("too many open files")}})); fmt.Sprint(got) !=
 		fmt.Sprint(waitingOn(WaitInterrupted, "")) {
@@ -225,5 +237,45 @@ func TestEnrichmentUndecidedHeadDropsThePassCache(t *testing.T) {
 	pass.Decided("head-under-parse", true)
 	if skip["head-under-parse"] {
 		t.Fatal("a re-decided row stays skipped")
+	}
+}
+
+// TestEnrichmentRearmSurvivesAWaitingEnd pins F3's spend rule: a run under the
+// re-arm's identity that ends waiting (or is requeued on a settings change) has no outcome, so
+// the row stays that identity's; another build's claim is still foreign.
+func TestEnrichmentRearmSurvivesAWaitingEnd(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		end  EnrichmentTerminal
+	}{
+		{"waiting on the store", EnrichmentTerminal{Progress: -1, Cause: EnrichmentWaiting, Class: WaitUnavailable, Resource: "store",
+			Message: "waiting"}},
+		{"requeued on a settings change", EnrichmentTerminal{Requeue: true, Message: "queued"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			db := sweepDB(t, common.COMPLETED)
+			rows := EnrichmentRows{DB: db}
+			rearm := &EnrichmentRearm{For: "child:new", Cause: EnrichmentFailed, Code: "runtime_failure:X:y"}
+			sweepRow(t, db, "row", 0, 0, EnrichmentVerdict{Published: true, Tried: []string{"child:old"}, Rearm: rearm})
+			row, v, got, err := rows.Claim(context.Background(), "row", BaseEnrichmentKeys().Declared(), "new")
+			if err != nil || got != EnrichmentClaimed {
+				t.Fatalf("claim: %q, %v", got, err)
+			}
+			if _, err := rows.Finish(context.Background(), row, v, tc.end); err != nil {
+				t.Fatal(err)
+			}
+			if _, v := enrichmentRow(t, db, "row"); fmt.Sprint(v.Rearm) != fmt.Sprint(rearm) {
+				t.Fatalf("rearm %+v after the %s end; want it kept", v.Rearm, tc.name)
+			}
+			if err := db.Model(&entity.Task{}).Where("id = ?", "row").Update("progress", 0).Error; err != nil {
+				t.Fatal(err)
+			}
+			if _, err := rows.PublishUnpublished(context.Background(), &recordingPublisher{}, "row"); err != nil {
+				t.Fatal(err)
+			}
+			if _, _, got, err := rows.Claim(context.Background(), "row", BaseEnrichmentKeys().Declared(), "old"); err != nil || got != EnrichmentForeign {
+				t.Fatalf("the other build's claim: %q, %v; want foreign", got, err)
+			}
+		})
 	}
 }

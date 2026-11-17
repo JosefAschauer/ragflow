@@ -1,0 +1,4 @@
+            failed = resource_call_failure(error)
+            if failed is not None:
+                raise ResourceFailure(failed.code) from error
+            raise

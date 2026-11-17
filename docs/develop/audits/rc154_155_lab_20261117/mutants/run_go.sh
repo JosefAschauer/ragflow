@@ -77,6 +77,9 @@ f3d $F/enrichment.go $FR TestEnrichmentRearmForAGoneBuildIsRedecided
 f3h $S/fork_enrichment.go $SV TestForkEnrichmentForeignRearmIsNacked
 f4p $S/fork_enrichment.go $SV TestForkEnrichmentSweepSkipsAnUnreleasableHead
 f5d $F/enrichment.go $FR TestEnrichmentUndecidedHeadDropsThePassCache
+f3e $F/enrichment_run.go $FR TestEnrichmentRearmSurvivesAWaitingEnd
+f2d $F/enrich_failure.go $FR TestPrepareEnrichTypesModelFailures
+f2e $F/chatmodel.go $FR TestImage2TextConfigStoreErrorsAreNotRefusals
 EOF
 # The embedded-NATS pins (integration tag, no lab service).
 while read -r name file run; do

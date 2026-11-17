@@ -1,0 +1,1 @@
+return none, fmt.Errorf("image2text model %q: %w", id, err)
