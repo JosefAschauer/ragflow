@@ -90,8 +90,8 @@ func TestEnrichmentRearmIsForItsIdentity(t *testing.T) {
 	if got, _ := sweepOne(t, db, "row", NewEnrichmentSweep(0, "new", nil)); got != EnrichmentRequeued {
 		t.Fatalf("re-arm %q", got)
 	}
-	if _, v := enrichmentRow(t, db, "row"); v.RearmFor != "child:new" {
-		t.Fatalf("rearm_for %q", v.RearmFor)
+	if _, v := enrichmentRow(t, db, "row"); fmt.Sprint(v.Rearm) != "&{child:new failed runtime_failure:X:y}" {
+		t.Fatalf("rearm %+v", v.Rearm)
 	}
 	if _, err := rows.PublishUnpublished(context.Background(), &recordingPublisher{}, "row"); err != nil {
 		t.Fatal(err)
@@ -110,7 +110,7 @@ func TestEnrichmentRearmIsForItsIdentity(t *testing.T) {
 		Identity: "child:new", Message: "failed"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, v := enrichmentRow(t, db, "row"); v.RearmFor != "" || fmt.Sprint(v.Tried) != "[child:old child:new]" {
+	if _, v := enrichmentRow(t, db, "row"); v.Rearm != nil || fmt.Sprint(v.Tried) != "[child:old child:new]" {
 		t.Fatalf("after the run %+v; want the re-arm spent", v)
 	}
 	if got, _ := sweepOne(t, db, "row", NewEnrichmentSweep(0, "old", nil)); got != EnrichmentLeft {
@@ -159,5 +159,71 @@ func TestEnrichmentTrialHeadOncePerKeyPerPass(t *testing.T) {
 	}
 	if scans := trialHeadScans.Load() - before; scans != 1 {
 		t.Fatalf("%d scans; want 1 per key per pass", scans)
+	}
+}
+
+// TestEnrichmentRearmForAGoneBuildIsRedecided pins F3's recovery: a queued
+// row re-armed for an identity that never claimed it (that build is gone) is
+// re-decided by the live build's sweep once stale: re-armed for the live
+// identity and re-sent when it never ran the row, back to the failure it was
+// re-armed from when it already did.
+func TestEnrichmentRearmForAGoneBuildIsRedecided(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		tried    []string
+		want     string
+		progress float64
+		rearm    string
+		cause    string
+		sent     int
+	}{
+		{"live identity untried", []string{"child:old"}, EnrichmentRequeued, 0, "&{child:new failed runtime_failure:X:y}", "", 1},
+		{"live identity tried", []string{"child:new", "child:old"}, EnrichmentLeft, -1, "<nil>", EnrichmentFailed, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			db := sweepDB(t, common.COMPLETED)
+			sweepRow(t, db, "row", 0, 0, EnrichmentVerdict{Published: true, Tried: tc.tried,
+				Rearm: &EnrichmentRearm{For: "child:gone", Cause: EnrichmentFailed, Code: "runtime_failure:X:y"}})
+			if got, _ := sweepOne(t, db, "row", NewEnrichmentSweep(0, "new", nil)); got != EnrichmentLeft {
+				t.Fatalf("before the row is stale: %q; want left", got)
+			}
+			backdate(t, db, "row")
+			got, publisher := sweepOne(t, db, "row", NewEnrichmentSweep(0, "new", nil))
+			row, v := enrichmentRow(t, db, "row")
+			if got != tc.want || row.Progress != tc.progress || fmt.Sprint(v.Rearm) != tc.rearm || v.Cause != tc.cause ||
+				len(publisher.messages) != tc.sent {
+				t.Fatalf("%q: progress %v, rearm %v, cause %q, %d sent", got, row.Progress, v.Rearm, v.Cause, len(publisher.messages))
+			}
+			if tc.cause != "" && v.Code != "runtime_failure:X:y" {
+				t.Fatalf("code %q; want the failure it was re-armed from", v.Code)
+			}
+		})
+	}
+}
+
+// TestEnrichmentUndecidedHeadDropsThePassCache pins F4 with F5: a head the
+// pass fails to re-decide joins the skip set and drops the pass's cached head,
+// so the next row of the key takes the trial in the same pass.
+func TestEnrichmentUndecidedHeadDropsThePassCache(t *testing.T) {
+	db := sweepDB(t, common.COMPLETED)
+	addDoc(t, db, "doc-2")
+	now := time.Unix(10_000, 0)
+	atTime(t, &now)
+	past := now.Add(-time.Hour).UnixMilli()
+	setHold(t, db, entity.ForkResourceHold{Resource: "store", Open: true, FailedSeconds: 1, LastEnd: past, Since: past})
+	waitingRow(t, db, "doc-2", "head-under-parse", "store", past, past, 0)
+	waitingRow(t, db, "doc-1", "next", "store", past+1, past, 0)
+	skip := map[string]bool{}
+	pass := NewEnrichmentSweep(0, "", skip)
+	if got, _ := sweepOne(t, db, "next", pass); got != EnrichmentStillWaiting {
+		t.Fatalf("behind the head: %q", got)
+	}
+	pass.Decided("head-under-parse", false)
+	if got, _ := sweepOne(t, db, "next", pass); got != EnrichmentRequeued || !skip["head-under-parse"] {
+		t.Fatalf("after the head was not re-decided: %q, skip %v; want the trial", got, skip)
+	}
+	pass.Decided("head-under-parse", true)
+	if skip["head-under-parse"] {
+		t.Fatal("a re-decided row stays skipped")
 	}
 }

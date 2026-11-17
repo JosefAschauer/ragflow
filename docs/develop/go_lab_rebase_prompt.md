@@ -3540,10 +3540,15 @@ Design `audits/rc154_155_lab_20261117/design.md` v2 with review r2's fold-ins R2
   `ResourceError` on `store` (`modelError`: MySQL driver, net, bad connection, deadline, lock conflict); only a
   missing or unusable model is `failed`/`model`; the gateway listener is a `LocalError` (waiting/interrupted, no
   hold); `CodeRunner` is its own family (`runner:<childIdentity>`): a row failed on the runner re-runs once under the
-  next built runner; `enrichmentRulesVersion` = 2. (F3) a code re-arm records `rearm_for` (the identity it is for);
-  `Claim` under another identity is `foreign` (no write, the handler nacks), the run spends it. (F4) the sweep skips,
-  as a trial head, a row the previous pass could not re-decide (lease held, error). (F5) the trial head is computed
-  once per key per pass and forgotten when the pass releases a row of the key.
+  next built runner (a runner failure carries no child identity, so any built runner is new to it; the review
+  asked for the rules family, which would re-arm only on a Go rules bump, not on a deployment fix);
+  `enrichmentRulesVersion` = 2. (F3) a code re-arm records `rearm {for, cause, code}`; `Claim` under another identity
+  is `foreign` (no write, the handler nacks); the run spends it. A re-armed row its identity has not claimed within
+  `EnrichmentStaleAfter` (that build is gone) is re-decided by the live sweep: re-armed for the live identity when
+  untried, otherwise back to the failure it was re-armed from. (F4) a row a sweep could not re-decide (lease held,
+  error) is no trial head until a sweep does; the set lives on the ingestor across passes because the cursor pages.
+  (F5) the trial head is computed once per key per pass and forgotten when the pass releases a row of the key or the
+  skip set changes.
 - Rebase rule: a new enrichment failure path classifies by type or status, never by message; a new fork-table read
   of the enrichment path stays behind fork mode; a change of the rules files raises `enrichmentRulesVersion` when
   it can change a Go code's outcome; a change of a listed sidecar file changes the code identity and re-runs

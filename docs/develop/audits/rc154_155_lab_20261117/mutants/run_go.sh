@@ -72,6 +72,11 @@ f3b $F/enrichment_run.go $FR TestEnrichmentRearmIsForItsIdentity
 f4 $F/enrichment_hold.go $FR TestEnrichmentTrialHeadSkipsAnUnreleasableRow
 f5 $F/enrichment_hold.go $FR TestEnrichmentTrialHeadOncePerKeyPerPass
 f4s $S/fork_enrichment.go $SV TestForkEnrichmentSweepSkipsAnUnreleasableHead
+f3c $F/enrichment.go $FR TestEnrichmentRearmForAGoneBuildIsRedecided
+f3d $F/enrichment.go $FR TestEnrichmentRearmForAGoneBuildIsRedecided
+f3h $S/fork_enrichment.go $SV TestForkEnrichmentForeignRearmIsNacked
+f4p $S/fork_enrichment.go $SV TestForkEnrichmentSweepSkipsAnUnreleasableHead
+f5d $F/enrichment.go $FR TestEnrichmentUndecidedHeadDropsThePassCache
 EOF
 # The embedded-NATS pins (integration tag, no lab service).
 while read -r name file run; do

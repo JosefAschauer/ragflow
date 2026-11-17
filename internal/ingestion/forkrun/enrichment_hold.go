@@ -139,7 +139,7 @@ func (r EnrichmentRows) trialHead(ctx context.Context, s EnrichmentSweep, key st
 	if head, ok := s.heads[key]; ok {
 		return head, nil
 	}
-	head, err := r.trialHeadOf(ctx, key, now, s.Skip)
+	head, err := r.trialHeadOf(ctx, key, now, s.skip)
 	if err == nil && s.heads != nil {
 		s.heads[key] = head
 	}
@@ -154,8 +154,8 @@ var trialHeadScans atomic.Int64
 // whose own yield is due and that declare key, whatever key they wait on, so
 // two open holds cannot each wait for a row the other holds back. A row the
 // previous pass could not release (its document's lease held by a parse, a
-// failed re-decision) is skipped, so it cannot stall the key's queue (code
-// review r1 F4).
+// failed re-decision) is skipped until a sweep re-decides it, so it cannot
+// stall the key's queue (code review r1 F4).
 func (r EnrichmentRows) trialHeadOf(ctx context.Context, key string, now time.Time, skip map[string]bool) (string, error) {
 	trialHeadScans.Add(1)
 	var rows []entity.Task

@@ -258,6 +258,9 @@ func (e *Ingestor) sweepForkEnrichment(db *gorm.DB) {
 	if e.enrichmentSweepCursor == nil {
 		e.enrichmentSweepCursor = forkrun.EnrichmentSweepCursor{}
 	}
+	if e.enrichmentSweepSkip == nil {
+		e.enrichmentSweepSkip = map[string]bool{}
+	}
 	sweep := forkrun.NewEnrichmentSweep(runner.VLMCallCap, runner.EnrichmentIdentity, e.enrichmentSweepSkip)
 	candidates, err := rows.SweepCandidates(e.ctx, sweep, e.enrichmentSweepCursor)
 	if err != nil {
@@ -266,20 +269,16 @@ func (e *Ingestor) sweepForkEnrichment(db *gorm.DB) {
 		}
 		return
 	}
-	skip := map[string]bool{}
 	for _, c := range candidates {
 		_, err := e.sweepEnrichmentRow(rows, c, sweep)
-		if err != nil {
-			// Not re-decided this pass: no trial head on the next (code review r1 F4).
-			skip[c.ID] = true
-		}
+		// A row not re-decided is no trial head until it is (code review r1 F4).
+		sweep.Decided(c.ID, err == nil)
 		switch {
 		case errors.Is(err, forkrun.ErrLeaseUnavailable):
 		case err != nil:
 			common.Warn(fmt.Sprintf("fork enrichment sweep of row %s (document %s): %v (retried next sweep)", c.ID, c.DocID, err))
 		}
 	}
-	e.enrichmentSweepSkip = skip
 }
 
 func (e *Ingestor) sweepEnrichmentRow(rows forkrun.EnrichmentRows, c forkrun.EnrichmentCandidate, sweep forkrun.EnrichmentSweep) (string, error) {

@@ -65,22 +65,39 @@ const (
 // lane, the identities under which it already failed (tried), and on a
 // waiting row the wait.
 type EnrichmentVerdict struct {
-	Generation         string          `json:"generation"`
-	SettingsGeneration int64           `json:"settings_generation"`
-	ExpectedVersion    string          `json:"expected_version"`
-	VLMModel           string          `json:"vlm_model"`
-	VisionForDoc       bool            `json:"vision_for_doc"`
-	Published          bool            `json:"published"`
-	Executions         int64           `json:"executions,omitempty"`
-	MarkerRevision     string          `json:"marker_revision,omitempty"`
-	FailedSeconds      float64         `json:"failed_seconds,omitempty"`
-	Resources          []string        `json:"resources,omitempty"`
-	Cause              string          `json:"cause,omitempty"`
-	Code               string          `json:"code,omitempty"`
-	Lane               *EnrichmentLane `json:"lane,omitempty"`
-	Tried              []string        `json:"tried,omitempty"`
-	RearmFor           string          `json:"rearm_for,omitempty"`
-	Wait               *EnrichmentWait `json:"wait,omitempty"`
+	Generation         string           `json:"generation"`
+	SettingsGeneration int64            `json:"settings_generation"`
+	ExpectedVersion    string           `json:"expected_version"`
+	VLMModel           string           `json:"vlm_model"`
+	VisionForDoc       bool             `json:"vision_for_doc"`
+	Published          bool             `json:"published"`
+	Executions         int64            `json:"executions,omitempty"`
+	MarkerRevision     string           `json:"marker_revision,omitempty"`
+	FailedSeconds      float64          `json:"failed_seconds,omitempty"`
+	Resources          []string         `json:"resources,omitempty"`
+	Cause              string           `json:"cause,omitempty"`
+	Code               string           `json:"code,omitempty"`
+	Lane               *EnrichmentLane  `json:"lane,omitempty"`
+	Tried              []string         `json:"tried,omitempty"`
+	Rearm              *EnrichmentRearm `json:"rearm,omitempty"`
+	Wait               *EnrichmentWait  `json:"wait,omitempty"`
+}
+
+// EnrichmentRearm is a code re-arm (code review r1 F3): the identity the re-run
+// is for, and the failure it re-runs, which the row goes back to when a sweep
+// under another identity finds that identity gone and its own already tried.
+type EnrichmentRearm struct {
+	For   string `json:"for"`
+	Cause string `json:"cause"`
+	Code  string `json:"code"`
+}
+
+// rearmFor is the identity a row's re-arm is for, "" when it has none.
+func (v EnrichmentVerdict) rearmFor() string {
+	if v.Rearm == nil {
+		return ""
+	}
+	return v.Rearm.For
 }
 
 // EnrichmentLane records a lane failure: capped or unresolvable_model, and the
@@ -513,17 +530,34 @@ type EnrichmentSweepCursor map[string]string
 type EnrichmentSweep struct {
 	Cap           int
 	ChildIdentity string
-	// Skip are the rows the previous pass could not re-decide (lease held,
-	// an error): no trial head this pass (code review r1 F4).
-	Skip map[string]bool
+	// skip are the rows a sweep could not re-decide (lease held, an error)
+	// since it last did: no trial head (code review r1 F4). The map is the
+	// caller's and outlives the pass, because the cursor pages: a head's own
+	// page may come only passes later.
+	skip map[string]bool
 	// heads caches each key's trial head for the pass (code review r1 F5).
 	heads map[string]string
 }
 
-// NewEnrichmentSweep is one sweep pass's decision inputs, with the pass's
-// trial-head cache.
+// NewEnrichmentSweep is one sweep pass's decision inputs over the caller's
+// skip set, with the pass's trial-head cache.
 func NewEnrichmentSweep(configuredCap int, childIdentity string, skip map[string]bool) EnrichmentSweep {
-	return EnrichmentSweep{Cap: configuredCap, ChildIdentity: childIdentity, Skip: skip, heads: map[string]string{}}
+	return EnrichmentSweep{Cap: configuredCap, ChildIdentity: childIdentity, skip: skip, heads: map[string]string{}}
+}
+
+// Decided records whether the pass re-decided row id (code review r1 F4): a row
+// it could not joins the skip set, a row it did leaves it; a change drops the
+// pass's cached trial heads.
+func (s EnrichmentSweep) Decided(id string, decided bool) {
+	if s.skip == nil || s.skip[id] != decided {
+		return
+	}
+	if decided {
+		delete(s.skip, id)
+	} else {
+		s.skip[id] = true
+	}
+	clear(s.heads)
 }
 
 // Candidate kinds of the sweep.
@@ -711,14 +745,16 @@ func (r EnrichmentRows) SweepRow(ctx context.Context, publisher TaskPublisher, i
 	case recoded:
 		// Re-run once under the new identity: queued unpublished, the
 		// unpublished kind publishes it; tried keeps the identities it failed
-		// under, and rearm_for names the identity this re-arm is for: only a
-		// process running under it claims the row (code review r1 F3), so two
-		// builds on one stream cannot bounce it.
+		// under, and the re-arm names the identity it is for: only a process
+		// running under it claims the row (code review r1 F3), so two builds on
+		// one stream cannot bounce it.
 		q := v
 		q.Published, q.Cause, q.Code, q.Lane, q.Wait, q.FailedSeconds = false, "", "", nil, nil, 0
-		q.RearmFor = CodeIdentity(v.Code, s.ChildIdentity)
+		q.Rearm = &EnrichmentRearm{For: CodeIdentity(v.Code, s.ChildIdentity), Cause: v.Cause, Code: v.Code}
 		_, err := updateRow(db, id, "progress = -1", nil, 0, "re-queued: the code that failed it changed ("+v.Code+")", q)
 		return EnrichmentRequeued, err
+	case stale && row.Progress == 0 && !identityOwned(v.rearmFor(), s.ChildIdentity):
+		return r.retarget(ctx, publisher, s, row, v)
 	case stale && row.Progress > 0:
 		// A stale claimed row had a handler that never finished it (rule 6).
 		w := v
@@ -742,6 +778,31 @@ func (r EnrichmentRows) SweepRow(ctx context.Context, publisher TaskPublisher, i
 	}
 	v.Published, v.Cause, v.Lane, v.Code, v.Wait = true, "", nil, "", nil
 	_, err = updateRow(db, id, from, nil, 0, msg, v)
+	return EnrichmentRequeued, err
+}
+
+// retarget re-decides a queued row re-armed for another identity that has not
+// claimed it within EnrichmentStaleAfter (code review r1 F3): that build is gone
+// or not consuming. Untried under this identity, the re-arm becomes this
+// identity's and the row is re-sent; tried, the row goes back to the failure it
+// was re-armed from, so a build never re-runs a failure of its own.
+func (r EnrichmentRows) retarget(ctx context.Context, publisher TaskPublisher, s EnrichmentSweep, row *entity.Task, v EnrichmentVerdict) (string, error) {
+	db := r.DB.WithContext(ctx)
+	target := CodeIdentity(v.Rearm.Code, s.ChildIdentity)
+	if target == "" || s.ChildIdentity == "" || slices.Contains(v.Tried, target) {
+		q := v
+		q.Cause, q.Code, q.Rearm = v.Rearm.Cause, v.Rearm.Code, nil
+		_, err := updateRow(db, row.ID, "progress = 0", nil, -1,
+			fmt.Sprintf("%s: the build its re-run was for did not claim it, and this build already ran it (%s)", v.Rearm.Cause, v.Rearm.Code), q)
+		return EnrichmentLeft, err
+	}
+	if err := publisher.PublishTaskMessage(common.TaskSubject, common.TaskMessage{TaskID: row.ID, TaskType: common.TaskTypeForkEnrichment}); err != nil {
+		return "", fmt.Errorf("publish enrichment row %s: %w", row.ID, err)
+	}
+	q := v
+	q.Rearm = &EnrichmentRearm{For: target, Cause: v.Rearm.Cause, Code: v.Rearm.Code}
+	_, err := updateRow(db, row.ID, "progress = 0", nil, 0,
+		"re-sent: re-armed for this build (the build it was for did not claim it, "+v.Rearm.Code+")", q)
 	return EnrichmentRequeued, err
 }
 

@@ -1,1 +1,1 @@
-	if !identityOwned(v.RearmFor, childIdentity) {
+	if !identityOwned(v.rearmFor(), childIdentity) {

@@ -109,7 +109,7 @@ func (r EnrichmentRows) Claim(ctx context.Context, id string, declared []string,
 		}
 		return row, w, EnrichmentInterrupted, nil
 	}
-	if !identityOwned(v.RearmFor, childIdentity) {
+	if !identityOwned(v.rearmFor(), childIdentity) {
 		return row, v, EnrichmentForeign, nil
 	}
 	if len(declared) == 0 {
@@ -252,7 +252,7 @@ func (r EnrichmentRows) Finish(ctx context.Context, row *entity.Task, v Enrichme
 func finishedVerdict(v EnrichmentVerdict, t EnrichmentTerminal) (EnrichmentVerdict, float64) {
 	next := v
 	// A run under the re-arm's identity ended: the re-arm is spent (F3).
-	next.Cause, next.Code, next.Lane, next.Wait, next.RearmFor = t.Cause, "", t.Lane, nil, ""
+	next.Cause, next.Code, next.Lane, next.Wait, next.Rearm = t.Cause, "", t.Lane, nil, nil
 	switch {
 	case t.Requeue:
 		next.Published, next.Cause = false, ""

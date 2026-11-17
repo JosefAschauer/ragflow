@@ -90,8 +90,9 @@ type Ingestor struct {
 	// enrichmentSweepCursor is where the enrichment sweep's next pass resumes
 	// (the sweep goroutine's own).
 	enrichmentSweepCursor forkrun.EnrichmentSweepCursor
-	// enrichmentSweepSkip are the rows the previous pass could not re-decide;
-	// the next pass gives them no trial (code review r1 F4).
+	// enrichmentSweepSkip are the rows the sweep could not re-decide since it
+	// last did; they get no trial (code review r1 F4). A row purged while in it
+	// stays until the ingestor restarts (an id, never read as a row).
 	enrichmentSweepSkip map[string]bool
 	// enrichmentMarkerCursor is where the marker pass's next pass resumes (the
 	// marker goroutine's own).

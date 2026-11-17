@@ -1,1 +1,1 @@
-			_ = skip
+		sweep.Decided(c.ID, true)

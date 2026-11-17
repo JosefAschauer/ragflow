@@ -522,10 +522,37 @@ func TestForkEnrichmentGatesAHeldResource(t *testing.T) {
 	}
 }
 
+// TestForkEnrichmentForeignRearmIsNacked pins code review r1 F3's handler: a
+// row re-armed for another identity than the runner's is nacked untouched,
+// nothing runs; re-armed for the runner's own identity (the identity the sweep
+// re-arms with) it runs.
+func TestForkEnrichmentForeignRearmIsNacked(t *testing.T) {
+	for _, tc := range []struct {
+		name               string
+		rearmFor           string
+		acks, nacks, calls int
+	}{{"another build", "child:other", 0, 1, 0}, {"this build", "child:live", 1, 0, 1}} {
+		t.Run(tc.name, func(t *testing.T) {
+			enricher := &scriptedEnricher{call: doneEnrichCall("7")}
+			f := newEnrichFixture(t, enricher, forkrun.EnrichmentVerdict{
+				Rearm: &forkrun.EnrichmentRearm{For: tc.rearmFor, Cause: forkrun.EnrichmentFailed, Code: "runtime_failure:X:y"}})
+			f.ingestor.fork.EnrichmentIdentity = "live"
+			settled(t, f.deliver(t), int64(tc.acks), int64(tc.nacks), 0)
+			row, v := f.row(t)
+			if enricher.count() != tc.calls {
+				t.Fatalf("%d calls; want %d", enricher.count(), tc.calls)
+			}
+			if tc.calls == 0 && (row.Progress != 0 || v.Executions != 0 || v.Rearm == nil) {
+				t.Fatalf("row %v verdict %+v; want untouched", row.Progress, v)
+			}
+		})
+	}
+}
+
 // TestForkEnrichmentSweepSkipsAnUnreleasableHead pins code review r1 F4's
 // wiring: a row the pass could not re-decide (its document's lease held
-// elsewhere) is the next pass's skip set, so it cannot head a trial queue; a
-// row re-decided is not.
+// elsewhere) joins the skip set and stays in it, so it cannot head a trial
+// queue, until a pass re-decides it.
 func TestForkEnrichmentSweepSkipsAnUnreleasableHead(t *testing.T) {
 	f := newEnrichFixture(t, &scriptedEnricher{call: doneEnrichCall("7")}, forkrun.EnrichmentVerdict{})
 	_, v := f.row(t)
@@ -538,6 +565,17 @@ func TestForkEnrichmentSweepSkipsAnUnreleasableHead(t *testing.T) {
 	if !f.ingestor.enrichmentSweepSkip[f.rowID] {
 		t.Fatalf("skip %v; want the row whose lease was held", f.ingestor.enrichmentSweepSkip)
 	}
+	// A pass that does not reach the row (here: not due; in the lab: another
+	// page of the cursor) keeps it skipped.
+	notDue, wait := v, *v.Wait
+	wait.LastEnd = time.Now().UnixMilli()
+	notDue.FailedSeconds, notDue.Wait = 3600, &wait
+	f.setRow(t, -1, notDue)
+	f.ingestor.sweepForkEnrichment(f.db)
+	if !f.ingestor.enrichmentSweepSkip[f.rowID] {
+		t.Fatalf("skip %v; want the row kept while no pass re-decided it", f.ingestor.enrichmentSweepSkip)
+	}
+	f.setRow(t, -1, v)
 	useRunLocks(t, func(string, string) (forkrun.Lock, error) { return fakeForkLock{acquire: true, renew: true}, nil })
 	f.ingestor.sweepForkEnrichment(f.db)
 	if f.ingestor.enrichmentSweepSkip[f.rowID] {

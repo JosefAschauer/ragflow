@@ -1,1 +1,1 @@
-			skip[c.ID] = true
+		sweep.Decided(c.ID, err == nil)
