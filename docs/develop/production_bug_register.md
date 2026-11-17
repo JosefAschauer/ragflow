@@ -3328,6 +3328,8 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Fork: not checked (`file_commit_service.py:220-404`).
   - Fix direction: read the latest commit inside the transaction, under a lock on the folder row
     (`authorizeCommitFiles` already locks it), or serialise on the parent id.
+  - Fork (FD2, ragflow_p1 session's fork RC-153/164 enumeration (`ragflow_p1/docs/develop/audits/rc153_fork_20261117/enumeration.md`, at `7d4af3d86`, 2026-11-17; not yet reviewed)): no row locks in the fork's commit, move, delete or user delete, so RC-158 is present in the
+    fork. This answers the RC-153 unit 3 design §8 lock question: no.
 - **RC-159 (a commit rename does not rename the documents linked to the File; found by the RC-153 unit 1 design (S2)
   2026-11-16, confirmed by the lab session reading; not run; upstream origin; pre-existing; not fixed):**
   - Lab: the commit rename updates only `file.name` (`file_commit.go:295`). The file manager's rename
@@ -3418,6 +3420,8 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     (`ErrDuplicateCommitFile`, 400). The live-delete check runs with the guard, before the first Put. Both triggers are
     pinned, and the live check refuses a duplicate with 400.
   - Production steps: none.
+  - Fork (FD7, ragflow_p1 session's fork RC-153/164 enumeration (`ragflow_p1/docs/develop/audits/rc153_fork_20261117/enumeration.md`, at `7d4af3d86`, 2026-11-17; not yet reviewed)): the RC-163 shape is present. Puts run before the item insert, a duplicate file_id hits the
+    unique (commit_id, file_id) index, and nothing compensates.
 - **RC-164 (file-manager storage paths lose or strand content-addressed and re-parented objects; found by the RC-153
   unit 3 enumeration 2026-11-16 (`audits/rc153_items13_20261116/enumeration.md` §7, D1-D9), sol review r1 confirmed
   each by reading (`enumeration_review_r1_sol.md`); lab code of upstream shape; not run; fork move and delete paths not
@@ -3584,6 +3588,24 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
 - **RC-175 (lab: dialog and search-app saves accept a mixed fork and upstream dataset set and fail only at question time;
   found by the unit 7 design 2026-11-17, by reading):** Fix direction: validate the dataset kinds when saving, using
   the same rule as the question-time refusal. It becomes reachable only once unit 7 lets upstream datasets exist.
+- **RC-176 (fork: every file commit that contains a delete fails with AttributeError; ragflow_p1 session's fork RC-153/164 enumeration (`ragflow_p1/docs/develop/audits/rc153_fork_20261117/enumeration.md`, at `7d4af3d86`, 2026-11-17; not yet reviewed); not fixed):** the
+  delete path sets `File.status`, a field the fork's File model does not have. It raises after any earlier puts, so
+  those objects are orphaned. Reproduced on a standalone peewee model, not on the real path. The fork's unit test
+  passes only because its stub model has `status`. This contradicts the RC-149 note "soft-deletes the live row".
+- **RC-177 (fork, production: owned-tenant user delete is broken in single-bucket mode; ragflow_p1 session's fork RC-153/164 enumeration (`ragflow_p1/docs/develop/audits/rc153_fork_20261117/enumeration.md`, at `7d4af3d86`, 2026-11-17; not yet reviewed); not fixed):**
+  `user_account_service.delete_user_data` calls `bucket_exists`, which raises TypeError in single-bucket mode (shown
+  with a fake connection). It also never removes folder objects or commit rows. This affects production user delete
+  today. Fix direction: in the fork's RC-152 user-delete unit.
+- **RC-178 (fork: a dataset-route commit stores into the dataset bucket, so the File's reads miss; ragflow_p1 session's fork RC-153/164 enumeration (`ragflow_p1/docs/develop/audits/rc153_fork_20261117/enumeration.md`, at `7d4af3d86`, 2026-11-17; not yet reviewed)):**
+  `POST /datasets/<kb>/commits` puts `.objects/*` into the dataset bucket. In the lab, unit 1's G5 refuses
+  knowledgebase targets.
+- **RC-179 (fork: MinIO put, rm, remove_bucket and move never raise; ragflow_p1 session's fork RC-153/164 enumeration (`ragflow_p1/docs/develop/audits/rc153_fork_20261117/enumeration.md`, at `7d4af3d86`, 2026-11-17; not yet reviewed)):** failures are swallowed, so release and
+  compensation must verify with `obj_exist`. This is a cross-cutting precondition for the fork's port of RC-153 unit 3.
+- **RC-180 (fork: a folder move onto a same-named non-folder File merges the folder's children under that File;
+  ragflow_p1 session's fork RC-153/164 enumeration (`ragflow_p1/docs/develop/audits/rc153_fork_20261117/enumeration.md`, at `7d4af3d86`, 2026-11-17; not yet reviewed)):** the merge lookup has no type filter.
+- Fork note (X2, UNVERIFIED): `scripts/storage_artifact_gc.py --apply` may treat document source objects and
+  `.wiki_commits` objects as orphans; its filter was not traced. The standing rule never to run it with `--apply`
+  holds.
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
