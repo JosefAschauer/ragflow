@@ -33,29 +33,36 @@ const EnrichmentTaskType = "artifact_enrichment"
 const EnrichmentPage = 100000000
 
 // Lane causes of a lane -1 row (EnrichmentLane.Cause): the cap stopped the lane,
-// a model call failed, or the lane's model could not be resolved.
+// or the lane's model could not be resolved. A failed model call is classified
+// by its facts (unit 4 design §4.3).
 const (
 	LaneCapped            = "capped"
-	LaneError             = "error"
 	LaneUnresolvableModel = "unresolvable_model"
 )
 
 // Causes of a terminal enrichment row, kept in its verdict: the sweep decides a
-// re-queue by the cause, never by progress_msg.
+// re-queue by the cause, never by progress_msg (unit 4 design §3.2). A waiting
+// row is re-queued by the sweep when its yield is due; a failed or refused row
+// once when the code that produced its code changes.
 const (
-	EnrichmentRetryable  = "retryable"
+	EnrichmentWaiting    = "waiting"
+	EnrichmentFailed     = "failed"
 	EnrichmentLaneFailed = "lane"
 	EnrichmentRefused    = "refused"
 	EnrichmentAbandoned  = "abandoned"
 	EnrichmentSuperseded = "superseded"
-	EnrichmentExhausted  = "exhausted"
 )
 
 // EnrichmentVerdict is what an enrichment row carries in its chunk_ids column
 // (unused by this row kind in the fork): the parse generation the row belongs
 // to, the profile's settings generation the parse read, the plan's enrichment
-// verdict, whether the row was published, and on a terminal row its cause (and
-// on a lane failure the lane's cause and the call cap the run sent).
+// verdict, whether the row was published; the row's executions (counted by
+// Claim, never reset for the row's life: the handler fence, review r2 R2-5),
+// the marker revision that last re-armed it, the seconds its executions that
+// ended waiting took since its last done or re-arm, and the resource keys its
+// last resolution declared; on a terminal row its cause, the failure code, the
+// lane, the identities under which it already failed (tried), and on a
+// waiting row the wait.
 type EnrichmentVerdict struct {
 	Generation         string          `json:"generation"`
 	SettingsGeneration int64           `json:"settings_generation"`
@@ -63,15 +70,53 @@ type EnrichmentVerdict struct {
 	VLMModel           string          `json:"vlm_model"`
 	VisionForDoc       bool            `json:"vision_for_doc"`
 	Published          bool            `json:"published"`
+	Executions         int64           `json:"executions,omitempty"`
+	MarkerRevision     string          `json:"marker_revision,omitempty"`
+	FailedSeconds      float64         `json:"failed_seconds,omitempty"`
+	Resources          []string        `json:"resources,omitempty"`
 	Cause              string          `json:"cause,omitempty"`
+	Code               string          `json:"code,omitempty"`
 	Lane               *EnrichmentLane `json:"lane,omitempty"`
+	Tried              []string        `json:"tried,omitempty"`
+	Wait               *EnrichmentWait `json:"wait,omitempty"`
 }
 
-// EnrichmentLane records a lane failure: capped, error or unresolvable_model,
-// and the vlm_call_cap the run sent.
+// EnrichmentLane records a lane failure: capped or unresolvable_model, and the
+// vlm_call_cap the run sent.
 type EnrichmentLane struct {
 	Cause   string `json:"cause"`
 	CapUsed int    `json:"cap_used"`
+}
+
+// EnrichmentWait is a waiting row's wait: its class (WaitUnavailable,
+// WaitInterrupted, WaitUnusable), the hold key it waits on (an unavailable
+// resource; "vlm" for an unusable reply), when its last execution ended and
+// when it entered waiting (unix ms). Since is reset on every entry: the trial
+// order is a FIFO queue over the waiting rows (review r2 R2-1).
+type EnrichmentWait struct {
+	Class    string `json:"class"`
+	Resource string `json:"resource,omitempty"`
+	LastEnd  int64  `json:"last_end"`
+	Since    int64  `json:"since"`
+}
+
+// due reports equal-time yield (unit 4 design §5.1): now is at least lastEnd
+// plus the failed seconds.
+func due(now time.Time, lastEnd int64, failedSeconds float64) bool {
+	return now.UnixMilli() >= lastEnd+int64(failedSeconds*1000)
+}
+
+// declared is the row's declared hold keys: its last resolution's, or the
+// base kinds and the key it waits on when it was never resolved.
+func (v EnrichmentVerdict) declared() []string {
+	if len(v.Resources) > 0 {
+		return v.Resources
+	}
+	keys := BaseEnrichmentKeys()
+	if v.Wait != nil && v.Wait.Resource != "" {
+		keys[v.Wait.Resource] = v.Wait.Resource
+	}
+	return keys.Declared()
 }
 
 // EnrichmentDigest is the fork's enrichment task digest,
@@ -152,7 +197,7 @@ func (r EnrichmentRows) Create(ctx context.Context, docID, ingestionTaskID strin
 	for _, opt := range opts {
 		rearm = rearm || opt == RearmSupersededOrDone
 	}
-	v.Published, v.Cause, v.Lane = false, "", nil
+	v.Published, v.Cause, v.Lane, v.Code, v.Wait, v.FailedSeconds, v.Executions, v.Tried = false, "", nil, "", nil, 0, 0, nil
 	digest := EnrichmentDigest(docID, v.ExpectedVersion)
 	id := enrichmentRowID(ingestionTaskID, v.Generation, digest)
 	err := r.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -221,13 +266,23 @@ func rearmRow(tx *gorm.DB, docID string, id *string, v EnrichmentVerdict) error 
 	if err := supersede(tx, docID, *id, v.Generation); err != nil {
 		return err
 	}
+	// The row keeps its executions for its life (the handler fence, review r2
+	// R2-5) and the identities it already failed under; its yield sum restarts.
+	v.Executions, v.Tried = old.Executions, old.Tried
 	verdict, err := encodeVerdict(v)
 	if err != nil {
 		return err
 	}
 	msg := time.Now().Format("15:04:05") + " re-armed task " + EnrichmentTaskType
 	return tx.Model(&entity.Task{}).Where("id = ?", *id).
-		Updates(map[string]any{"progress": 0.0, "retry_count": 0, "progress_msg": msg, "chunk_ids": verdict}).Error
+		Updates(map[string]any{"progress": 0.0, "retry_count": fenceToken(v.Executions), "progress_msg": msg, "chunk_ids": verdict}).Error
+}
+
+// fenceToken is the retry_count column of a row with n executions: n - 1, the
+// value Claim writes and every later handler write compares (unit 4 design
+// §3.2); 0 before the first.
+func fenceToken(executions int64) int64 {
+	return max(executions-1, 0)
 }
 
 // supersede marks every other unfinished row of the generation (progress 0,
@@ -253,9 +308,13 @@ func supersede(tx *gorm.DB, docID, keep, generation string) error {
 }
 
 // writeTerminal writes a terminal row: progress, message, the cause and lane in
-// the verdict and, when positive, the run's duration.
+// the verdict and, when positive, the run's duration. A done row's yield sum
+// restarts.
 func writeTerminal(tx *gorm.DB, id string, v EnrichmentVerdict, progress float64, msg, cause string, lane *EnrichmentLane, duration float64) error {
-	v.Cause, v.Lane = cause, lane
+	v.Cause, v.Lane, v.Code, v.Wait = cause, lane, "", nil
+	if progress == 1 {
+		v.FailedSeconds = 0
+	}
 	verdict, err := encodeVerdict(v)
 	if err != nil {
 		return err
@@ -393,78 +452,6 @@ func (r EnrichmentRows) WriteVersion(ctx context.Context, docID, version string)
 	return result.RowsAffected, result.Error
 }
 
-// What Claim found.
-const (
-	// EnrichmentClaimed: the row is now at 0.01, this delivery runs it.
-	EnrichmentClaimed = "claimed"
-	// EnrichmentDuplicate: the row is terminal (1 or -1), or another claim took
-	// it; the delivery is a duplicate.
-	EnrichmentDuplicate = "duplicate"
-	// EnrichmentUnpublished: the row is not published yet; the sweep owns it.
-	EnrichmentUnpublished = "unpublished"
-	// EnrichmentStale: the document is no longer the row's parse; the row is now
-	// -1 "abandoned: reparsed".
-	EnrichmentStale = "stale"
-)
-
-// Claim takes a published row for this delivery (design §3.1 step 3) under the
-// document's run lease: a queued row (0) or one a crashed or lease-lost handler
-// left at 0.01 (a resume of the same row, retry_count unchanged); a terminal row
-// is a duplicate. Only the three document checks (ingestion task COMPLETED, its
-// pipeline_log_id the row's generation, document.progress 1) abandon the row.
-func (r EnrichmentRows) Claim(ctx context.Context, id string) (*entity.Task, EnrichmentVerdict, string, error) {
-	row, v, err := r.Get(ctx, id)
-	if err != nil {
-		return nil, v, "", err
-	}
-	if row.Progress < 0 || row.Progress >= 1 {
-		return row, v, EnrichmentDuplicate, nil
-	}
-	if !v.Published {
-		return row, v, EnrichmentUnpublished, nil
-	}
-	live, err := r.LiveDocument(ctx, row.DocID)
-	if err != nil {
-		return nil, v, "", err
-	}
-	if !current(live, v) {
-		return row, v, EnrichmentStale, writeTerminal(r.DB.WithContext(ctx), id, v, -1, "abandoned: reparsed", EnrichmentAbandoned, nil, 0)
-	}
-	now := time.Now()
-	result := r.DB.WithContext(ctx).Model(&entity.Task{}).Where("id = ? AND progress >= 0 AND progress < 1", id).
-		Updates(map[string]any{"progress": claimedProgress, "progress_msg": now.Format("15:04:05") + " enrichment started", "begin_at": now})
-	if result.Error != nil {
-		return nil, v, "", result.Error
-	}
-	if result.RowsAffected == 0 {
-		return row, v, EnrichmentDuplicate, nil
-	}
-	row.Progress = claimedProgress
-	return row, v, EnrichmentClaimed, nil
-}
-
-// claimedProgress is a claimed row's progress ("enrichment started").
-const claimedProgress = 0.01
-
-// EnrichmentTerminal is a row's terminal write: progress 1 or -1, the message,
-// the cause (none on success), the lane on a lane failure and the duration.
-type EnrichmentTerminal struct {
-	Progress float64
-	Message  string
-	Cause    string
-	Lane     *EnrichmentLane
-	Duration float64
-}
-
-// Finish writes the row's terminal state.
-func (r EnrichmentRows) Finish(ctx context.Context, id string, v EnrichmentVerdict, t EnrichmentTerminal) error {
-	return writeTerminal(r.DB.WithContext(ctx), id, v, t.Progress, t.Message, t.Cause, t.Lane, t.Duration)
-}
-
-// MaxEnrichmentRetries bounds the sweep's re-queue of a retryable or stale
-// row (design Q8, enrichment_max_retries).
-const MaxEnrichmentRetries = 3
-
 // EnrichmentSweepBatch is the eligible rows of each kind one sweep pass
 // re-decides (the fork's resweep batch, constants.py:266); EnrichmentSweepPages
 // bounds the rows of each kind one pass reads to that many batches.
@@ -491,22 +478,31 @@ type EnrichmentCandidate struct {
 // starts over, so rows the sweep leaves cannot hide the rows behind them.
 type EnrichmentSweepCursor map[string]string
 
+// EnrichmentSweep is what a sweep pass decides by: the configured VLM call
+// cap (a capped lane row re-runs once it exceeds the cap its run used) and the
+// live enrichment code identity (a failed row with a child code re-runs once
+// under a new identity, design §7.1).
+type EnrichmentSweep struct {
+	Cap           int
+	ChildIdentity string
+}
+
 // Candidate kinds of the sweep.
 const (
 	sweepUnpublished = "unpublished"
-	sweepRetryable   = "retryable"
+	sweepWaiting     = "waiting"
 	sweepCapped      = "capped"
 	sweepStale       = "stale"
 )
 
 // sweepKinds select the rows a pass may change, by the verdict Go wrote
-// (encoding/json's compact form): unpublished queued rows, retryable failures,
-// capped lane failures, and published 0 or 0.01 rows without a write for
+// (encoding/json's compact form, pin 45): unpublished queued rows, waiting
+// rows, capped lane failures, and published 0 or 0.01 rows without a write for
 // EnrichmentStaleAfter. The pass decodes every row, keeps the eligible ones
 // (sweepEligible), and SweepRow re-checks each under the lease.
 var sweepKinds = []struct{ name, where, pattern string }{
 	{sweepUnpublished, "progress = 0", `%"published":false%`},
-	{sweepRetryable, "progress = -1", `%"cause":"` + EnrichmentRetryable + `"%`},
+	{sweepWaiting, "progress = -1", `%"cause":"` + EnrichmentWaiting + `"%`},
 	{sweepCapped, "progress = -1", `%"lane":{"cause":"` + LaneCapped + `"%`},
 	{sweepStale, "progress >= 0 AND progress < 1 AND update_time < ?", `%"published":true%`},
 }
@@ -515,7 +511,7 @@ var sweepKinds = []struct{ name, where, pattern string }{
 // order from the cursor, up to EnrichmentSweepBatch eligible rows out of at
 // most EnrichmentSweepPages pages of EnrichmentSweepBatch rows. It advances
 // cursor (nil: every kind from its first row, nothing kept).
-func (r EnrichmentRows) SweepCandidates(ctx context.Context, configuredCap int, cursor EnrichmentSweepCursor) ([]EnrichmentCandidate, error) {
+func (r EnrichmentRows) SweepCandidates(ctx context.Context, s EnrichmentSweep, cursor EnrichmentSweepCursor) ([]EnrichmentCandidate, error) {
 	var out []EnrichmentCandidate
 	seen := map[string]bool{}
 	staleBefore := time.Now().Add(-EnrichmentStaleAfter).UnixMilli()
@@ -534,7 +530,7 @@ func (r EnrichmentRows) SweepCandidates(ctx context.Context, configuredCap int, 
 			examined := 0
 			for i := 0; i < len(rows) && eligible < EnrichmentSweepBatch; i++ {
 				after, examined = rows[i].ID, i+1
-				ok, err := r.sweepEligible(ctx, kind.name, &rows[i], configuredCap)
+				ok, err := r.sweepEligible(ctx, kind.name, &rows[i], s)
 				if err != nil {
 					return nil, err
 				}
@@ -562,9 +558,9 @@ func (r EnrichmentRows) SweepCandidates(ctx context.Context, configuredCap int, 
 
 // sweepEligible is a candidate's check before the pass takes its lease, the
 // rule SweepRow applies from the verdict: an unpublished row unless its parse
-// is still running, a retryable row, a capped row only below the configured
-// cap, a stale published row (its age is the query's).
-func (r EnrichmentRows) sweepEligible(ctx context.Context, kind string, row *entity.Task, configuredCap int) (bool, error) {
+// is still running, a waiting row whose own yield is due, a capped row only
+// below the configured cap, a stale published row (its age is the query's).
+func (r EnrichmentRows) sweepEligible(ctx context.Context, kind string, row *entity.Task, s EnrichmentSweep) (bool, error) {
 	v, err := DecodeEnrichmentVerdict(row)
 	if err != nil {
 		return false, nil
@@ -579,13 +575,18 @@ func (r EnrichmentRows) sweepEligible(ctx context.Context, kind string, row *ent
 			return false, err
 		}
 		return parseOutcome(parse, v) != EnrichmentLeft, nil
-	case sweepRetryable:
-		return v.Cause == EnrichmentRetryable, nil
+	case sweepWaiting:
+		return waitingDue(v, enrichmentNow()), nil
 	case sweepCapped:
-		return cappedBelow(v, configuredCap), nil
+		return cappedBelow(v, s.Cap), nil
 	default:
 		return v.Published, nil
 	}
+}
+
+// waitingDue reports a waiting row whose own yield is due (design §5.3 rule 3).
+func waitingDue(v EnrichmentVerdict, now time.Time) bool {
+	return v.Cause == EnrichmentWaiting && v.Wait != nil && due(now, v.Wait.LastEnd, v.FailedSeconds)
 }
 
 // cappedBelow reports a capped lane row whose run used a cap below the
@@ -601,26 +602,28 @@ func staleRow(row *entity.Task, now time.Time) bool {
 
 // What SweepRow did with a row (besides PublishUnpublished's outcomes).
 const (
-	// EnrichmentRequeued: a retryable, stale or capped row is queued again and
-	// its wake-up published.
+	// EnrichmentRequeued: a released waiting row, a stale queued row or a
+	// capped row with a raised cap is queued again and its wake-up published.
 	EnrichmentRequeued = "requeued"
-	// EnrichmentExhaustedRow: a retryable or stale row reached
-	// MaxEnrichmentRetries.
-	EnrichmentExhaustedRow = "exhausted"
+	// EnrichmentDone: the document already carries the row's expected
+	// version; the row is done without a run (design §7.3).
+	EnrichmentDone = "done"
+	// EnrichmentStillWaiting: a waiting row stays: its yield or a resource's
+	// trial is not due.
+	EnrichmentStillWaiting = "waiting"
 )
 
-// SweepRow re-decides one candidate under the document's run lease (design Q8
-// and the S4 design line): an unpublished queued row by its parse
-// (PublishUnpublished); a retryable -1 row, and a published 0 or 0.01 row
-// without a write for EnrichmentStaleAfter (no handler holds the lease, its
-// wake-up is spent), are re-queued with retry_count + 1 and the dataset's live
-// settings generation up to MaxEnrichmentRetries, then marked exhausted; a
-// capped lane row of the current generation is re-queued, retry_count
-// unchanged, once the configured call cap exceeds the cap its run used. A row
-// that is not of the current parse is abandoned, one whose document already
-// carries its expected version superseded; nothing else changes (a recent 0 or
-// 0.01, refused, abandoned, superseded, exhausted or other lane row is left).
-func (r EnrichmentRows) SweepRow(ctx context.Context, publisher TaskPublisher, id string, configuredCap int) (string, error) {
+// SweepRow re-decides one candidate under the document's run lease (unit 4
+// design §5.3, §6, §7.3): an unpublished queued row by its parse
+// (PublishUnpublished); a row whose document is no longer its parse is
+// abandoned, one whose document carries its expected version is done; a
+// waiting row is released when its yield is due and every resource it
+// declares is free or gives it the trial (SweepRelease); a published 0.01 row
+// without a write for EnrichmentStaleAfter had a handler that never finished
+// it: it waits, interrupted, at the cost of the time since its claim; a stale
+// queued row's wake-up is re-sent; a capped lane row is re-queued once the
+// configured call cap exceeds the cap its run used. Nothing else changes.
+func (r EnrichmentRows) SweepRow(ctx context.Context, publisher TaskPublisher, id string, s EnrichmentSweep) (string, error) {
 	row, v, err := r.Get(ctx, id)
 	if err != nil {
 		return "", err
@@ -628,15 +631,11 @@ func (r EnrichmentRows) SweepRow(ctx context.Context, publisher TaskPublisher, i
 	if row.Progress == 0 && !v.Published {
 		return r.PublishUnpublished(ctx, publisher, id)
 	}
-	retryable := row.Progress == -1 && v.Cause == EnrichmentRetryable
-	raised := row.Progress == -1 && cappedBelow(v, configuredCap)
-	stale := v.Published && row.Progress >= 0 && row.Progress < 1 && staleRow(row, time.Now())
-	// A stale claimed row had a handler that never finished it: a retry. A
-	// stale queued row may still have its wake-up waiting behind a long queue
-	// (the lease proves no handler, not an empty queue): its re-send is a
-	// harmless duplicate and never a retry, so a backlog cannot exhaust it.
-	staleClaimed := stale && row.Progress > 0
-	if !retryable && !raised && !stale {
+	now := enrichmentNow()
+	waiting := row.Progress == -1 && v.Cause == EnrichmentWaiting
+	raised := row.Progress == -1 && cappedBelow(v, s.Cap)
+	stale := v.Published && row.Progress >= 0 && row.Progress < 1 && staleRow(row, now)
+	if !waiting && !raised && !stale {
 		return EnrichmentLeft, nil
 	}
 	live, err := r.LiveDocument(ctx, row.DocID)
@@ -648,40 +647,33 @@ func (r EnrichmentRows) SweepRow(ctx context.Context, publisher TaskPublisher, i
 	case !current(live, v):
 		return EnrichmentAbandonedRow, writeTerminal(db, id, v, -1, "abandoned: the document is no longer this parse", EnrichmentAbandoned, nil, 0)
 	case live.Version == v.ExpectedVersion:
-		return EnrichmentSuperseded, writeTerminal(db, id, v, -1, "superseded: the document already carries the expected version",
-			EnrichmentSuperseded, nil, 0)
-	case retryable && row.RetryCount >= MaxEnrichmentRetries:
-		return EnrichmentExhaustedRow, writeTerminal(db, id, v, -1, "retries exhausted: "+stringValue(row.ProgressMsg), EnrichmentExhausted, nil, 0)
-	case staleClaimed && row.RetryCount >= MaxEnrichmentRetries:
-		return EnrichmentExhaustedRow, writeTerminal(db, id, v, -1, fmt.Sprintf("retries exhausted: no handler finished the row (left at %v)",
-			row.Progress), EnrichmentExhausted, nil, 0)
-	}
-	retries, msg, from := row.RetryCount, fmt.Sprintf("re-queued: the call cap is now %d", configuredCap), "progress = -1"
-	if retryable || staleClaimed {
-		generation, err := r.settingsGenerationOf(ctx, row.DocID)
-		if err != nil {
-			return "", err
+		return EnrichmentDone, writeTerminal(db, id, v, 1, "done: the document already carries the expected version", "", nil, 0)
+	case waiting:
+		return r.release(ctx, publisher, row, v, now)
+	case stale && row.Progress > 0:
+		// A stale claimed row had a handler that never finished it (rule 6).
+		w := v
+		cost := 0.0
+		if row.BeginAt != nil {
+			cost = max(now.Sub(*row.BeginAt).Seconds(), 0)
 		}
-		v.SettingsGeneration = generation
-		retries, msg = row.RetryCount+1, fmt.Sprintf("re-queued: retry %d of %d", row.RetryCount+1, MaxEnrichmentRetries)
+		w.FailedSeconds += cost
+		w.Cause, w.Code, w.Lane = EnrichmentWaiting, "", nil
+		w.Wait = &EnrichmentWait{Class: WaitInterrupted, LastEnd: now.UnixMilli(), Since: now.UnixMilli()}
+		_, err := updateRow(db, id, "progress = ?", []any{row.Progress}, -1,
+			fmt.Sprintf("waiting: no handler finished the row within %s", EnrichmentStaleAfter), w)
+		return EnrichmentStillWaiting, err
 	}
-	switch {
-	case staleClaimed:
-		msg, from = fmt.Sprintf("re-queued: no handler finished the row within %s; retry %d of %d", EnrichmentStaleAfter, retries,
-			MaxEnrichmentRetries), "progress >= 0 AND progress < 1"
-	case stale:
+	msg, from := fmt.Sprintf("re-queued: the call cap is now %d", s.Cap), "progress = -1"
+	if stale {
 		msg, from = fmt.Sprintf("re-sent: the row waited %s without a claim", EnrichmentStaleAfter), "progress = 0"
 	}
 	if err := publisher.PublishTaskMessage(common.TaskSubject, common.TaskMessage{TaskID: id, TaskType: common.TaskTypeForkEnrichment}); err != nil {
 		return "", fmt.Errorf("publish enrichment row %s: %w", id, err)
 	}
-	v.Published, v.Cause, v.Lane = true, "", nil
-	verdict, err := encodeVerdict(v)
-	if err != nil {
-		return "", err
-	}
-	return EnrichmentRequeued, db.Model(&entity.Task{}).Where("id = ? AND "+from, id).
-		Updates(map[string]any{"progress": 0.0, "retry_count": retries, "progress_msg": msg, "chunk_ids": verdict}).Error
+	v.Published, v.Cause, v.Lane, v.Code, v.Wait = true, "", nil, "", nil
+	_, err = updateRow(db, id, from, nil, 0, msg, v)
+	return EnrichmentRequeued, err
 }
 
 // settingsGenerationOf reads the live settings generation of the document's

@@ -27,6 +27,9 @@ const EnrichmentBackfillTaskType = "artifact_enrichment_backfill"
 // marker pass attempts (the fork's ARTIFACT_ENRICHMENT_RESWEEP_BATCH).
 const EnrichmentMarkerBatch = 100
 
+// MaxEnrichmentRetries bounds the marker's failed attempts.
+const MaxEnrichmentRetries = 3
+
 // enrichmentMarkerID is the document's one marker id,
 // xxh64("<doc_id>:enrichment-backfill") as 16 hex digits.
 func enrichmentMarkerID(docID string) string {

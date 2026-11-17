@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"testing"
 
 	"ragflow/internal/common"
@@ -132,7 +133,7 @@ func TestEnrichmentMarkerQueuesTheParsedDocument(t *testing.T) {
 	}
 	row, v := enrichmentRow(t, db, rows[0].ID)
 	want := EnrichmentVerdict{Generation: "gen-1", SettingsGeneration: 5, ExpectedVersion: markerOn.ExpectedVersion, VLMModel: markerOn.VLMModel, Published: true}
-	if row.Progress != 0 || v != want || len(publisher.messages) != 1 || publisher.messages[0].TaskID != row.ID {
+	if row.Progress != 0 || !reflect.DeepEqual(v, want) || len(publisher.messages) != 1 || publisher.messages[0].TaskID != row.ID {
 		t.Fatalf("row %v %+v messages %v; want %+v published", row.Progress, v, publisher.messages, want)
 	}
 	if older, v := enrichmentRow(t, db, "older"); older.Progress != -1 || v.Cause != EnrichmentSuperseded {
@@ -550,20 +551,20 @@ func TestEnrichmentRearmSupersededRow(t *testing.T) {
 }
 
 // TestEnrichmentMarkerLeavesAFailedRow pins M20a: a marker whose expected
-// version is an existing capped, lane-error, exhausted, refused, retryable or
-// abandoned row leaves that row exactly as it is, publishes nothing and is
+// version is an existing capped, unresolvable-lane, failed, refused, waiting
+// or abandoned row leaves that row exactly as it is, publishes nothing and is
 // deleted.
 func TestEnrichmentMarkerLeavesAFailedRow(t *testing.T) {
 	cases := map[string]struct {
 		cause string
 		lane  *EnrichmentLane
 	}{
-		"capped":     {EnrichmentLaneFailed, &EnrichmentLane{Cause: LaneCapped, CapUsed: 3}},
-		"lane error": {EnrichmentLaneFailed, &EnrichmentLane{Cause: LaneError, CapUsed: 3}},
-		"exhausted":  {EnrichmentExhausted, nil},
-		"refused":    {EnrichmentRefused, nil},
-		"retryable":  {EnrichmentRetryable, nil},
-		"abandoned":  {EnrichmentAbandoned, nil},
+		"capped":       {EnrichmentLaneFailed, &EnrichmentLane{Cause: LaneCapped, CapUsed: 3}},
+		"unresolvable": {EnrichmentLaneFailed, &EnrichmentLane{Cause: LaneUnresolvableModel, CapUsed: 3}},
+		"failed":       {EnrichmentFailed, nil},
+		"refused":      {EnrichmentRefused, nil},
+		"waiting":      {EnrichmentWaiting, nil},
+		"abandoned":    {EnrichmentAbandoned, nil},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {

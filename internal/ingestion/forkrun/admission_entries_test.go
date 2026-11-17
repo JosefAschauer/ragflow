@@ -862,15 +862,16 @@ func TestResolveMarkerCountsAChildTooLarge(t *testing.T) {
 // is the nil terminal (the row left, retry_count unchanged).
 func TestClassifyEnrichmentMapsTheAdmission(t *testing.T) {
 	refusal := &ChildTooLarge{Kind: "enrich", N: 7, Peak: 9, Limit: 8}
-	terminal := ClassifyEnrichment(false, nil, fmt.Errorf("enrich: %w", refusal), 1)
-	if terminal == nil || terminal.Cause != EnrichmentRefused || !strings.HasPrefix(terminal.Message, "admission: ") || terminal.Progress != -1 {
+	terminal := ClassifyEnrichment(ClassifyInput{SetupErr: fmt.Errorf("enrich: %w", refusal), Duration: 1})
+	if terminal == nil || terminal.Cause != EnrichmentRefused || terminal.Code != CodeChildTooLarge ||
+		!strings.HasPrefix(terminal.Message, "admission: ") || terminal.Progress != -1 {
 		t.Fatalf("terminal %+v; want refused with the admission's reason", terminal)
 	}
-	if got := ClassifyEnrichment(true, nil, context.Canceled, 1); got != nil {
+	if got := ClassifyEnrichment(ClassifyInput{LeaseLost: true, SetupErr: context.Canceled, Duration: 1}); got != nil {
 		t.Fatalf("a wait ended by the lease: %+v; want nil", got)
 	}
-	if got := ClassifyEnrichment(false, nil, errors.New("setup failed"), 1); got == nil || got.Cause != EnrichmentRetryable {
-		t.Fatalf("another setup error: %+v; want retryable", got)
+	if got := ClassifyEnrichment(ClassifyInput{SetupErr: errors.New("setup failed"), Duration: 1}); got == nil || got.Cause != EnrichmentFailed {
+		t.Fatalf("another setup error: %+v; want failed", got)
 	}
 }
 

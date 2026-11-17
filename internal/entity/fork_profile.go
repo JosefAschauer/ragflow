@@ -81,3 +81,24 @@ type ForkEnrichmentDecision struct {
 }
 
 func (ForkEnrichmentDecision) TableName() string { return "fork_enrichment_decision" }
+
+// ForkResourceHold is the enrichment pacing record of one shared resource
+// (unit 4 design §5.2): a model endpoint's host:port, or store, objects,
+// memory. While closed, SuspectDoc is the one document that failed on it since
+// its last success (FailedSeconds that document's cost); Open is an
+// unresolved outage seen by two documents, paced as one trial run at a time
+// (TrialRow) due at LastEnd + FailedSeconds. Since is when the current
+// episode began (the suspect's first failure, or the opening): only an answer
+// of the resource after it counts as recovery (review r2 R2-2). Go-only: the
+// enrichment Finish and the row sweep write it; times are unix milliseconds.
+type ForkResourceHold struct {
+	Resource      string  `gorm:"column:resource;primaryKey;size:255" json:"resource"`
+	SuspectDoc    string  `gorm:"column:suspect_doc;size:32;not null;default:''" json:"suspect_doc"`
+	Open          bool    `gorm:"column:open;not null;default:false" json:"open"`
+	FailedSeconds float64 `gorm:"column:failed_seconds;not null;default:0" json:"failed_seconds"`
+	LastEnd       int64   `gorm:"column:last_end;not null;default:0" json:"last_end"`
+	Since         int64   `gorm:"column:since;not null;default:0" json:"since"`
+	TrialRow      string  `gorm:"column:trial_row;size:32;not null;default:''" json:"trial_row"`
+}
+
+func (ForkResourceHold) TableName() string { return "fork_resource_hold" }

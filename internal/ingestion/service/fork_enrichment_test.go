@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"sync"
 	"testing"
 	"time"
@@ -139,7 +140,7 @@ func TestForkParseQueuesAndPublishesTheEnrichmentRow(t *testing.T) {
 	}
 	want := forkrun.EnrichmentVerdict{Generation: *task.PipelineLogID, SettingsGeneration: 3, ExpectedVersion: "7", VisionForDoc: true, Published: true}
 	if *row.Digest != "e0b3707a21cda635" || row.FromPage != forkrun.EnrichmentPage || row.ToPage != forkrun.EnrichmentPage ||
-		row.Progress != 0 || row.RetryCount != 0 || v != want {
+		row.Progress != 0 || row.RetryCount != 0 || !reflect.DeepEqual(v, want) {
 		t.Fatalf("row digest %s pages %d-%d progress %v verdict %+v; want the fork's digest, sentinel pages and %+v",
 			*row.Digest, row.FromPage, row.ToPage, row.Progress, v, want)
 	}
@@ -391,32 +392,35 @@ func TestForkEnrichmentAbandonsAStaleRow(t *testing.T) {
 	}
 }
 
-// TestForkEnrichmentResumesAClaimedRow pins P60: a row a crashed or lease-lost
-// handler left at 0.01 is claimed again on redelivery (no new row, no -1), runs
-// to 1 with retry_count unchanged, and a later delivery is a duplicate.
-func TestForkEnrichmentResumesAClaimedRow(t *testing.T) {
+// TestForkEnrichmentInterruptsAClaimedRow pins pin 23's handler half (unit 4
+// §6, replacing P60's silent resume): a row a crashed or lease-lost handler
+// left at 0.01 is no resume on redelivery: it waits, interrupted, the delivery
+// is acked without a run, and a later delivery is a duplicate.
+func TestForkEnrichmentInterruptsAClaimedRow(t *testing.T) {
 	f := newEnrichFixture(t, &scriptedEnricher{call: doneEnrichCall("7")}, forkrun.EnrichmentVerdict{})
-	if err := f.db.Model(&entity.Task{}).Where("id = ?", f.rowID).Updates(map[string]any{"progress": 0.01, "retry_count": 1}).Error; err != nil {
+	begin := time.Now().Add(-time.Minute)
+	if err := f.db.Model(&entity.Task{}).Where("id = ?", f.rowID).Updates(map[string]any{"progress": 0.01, "begin_at": begin}).Error; err != nil {
 		t.Fatal(err)
 	}
 	h := f.deliver(t)
 	settled(t, h, 1, 0, 0)
-	row, _ := f.row(t)
-	if f.enricher.count() != 1 || row.Progress != 1 || row.RetryCount != 1 {
-		t.Fatalf("calls %d, row %v retry %d; want the resumed row done, retry unchanged", f.enricher.count(), row.Progress, row.RetryCount)
+	row, v := f.row(t)
+	if f.enricher.count() != 0 || row.Progress != -1 || v.Cause != forkrun.EnrichmentWaiting || v.Wait == nil ||
+		v.Wait.Class != forkrun.WaitInterrupted || v.FailedSeconds < 59 {
+		t.Fatalf("calls %d, row %v, verdict %+v; want waiting, interrupted, no run", f.enricher.count(), row.Progress, v)
 	}
 	again := f.deliver(t)
 	settled(t, again, 1, 0, 0)
-	if f.enricher.count() != 1 || len(enrichmentRowsOf(t, f.db, f.docID)) != 1 {
+	if f.enricher.count() != 0 || len(enrichmentRowsOf(t, f.db, f.docID)) != 1 {
 		t.Fatalf("calls %d rows %d; want the duplicate acked without a run", f.enricher.count(), len(enrichmentRowsOf(t, f.db, f.docID)))
 	}
 }
 
-// TestForkEnrichmentLeavesALostRunForRedelivery pins P58: when the run's lease
-// context ends during the call, no terminal row is written whatever the
-// sidecar returned (done with a stamp, or lease_lost) and the message is
-// nacked; the row stays at 0.01 for the resume.
-func TestForkEnrichmentLeavesALostRunForRedelivery(t *testing.T) {
+// TestForkEnrichmentHandsBackAtShutdown pins pin 47's unit half (unit 4 §6):
+// when the ingestor stops during the call with the run lease still held, no
+// terminal row is written whatever the sidecar returned (done with a stamp, or
+// lease_lost), the row is handed back to queued and the message nacked.
+func TestForkEnrichmentHandsBackAtShutdown(t *testing.T) {
 	for name, call := range map[string]*forkrun.EnrichCall{
 		"sidecar done": doneEnrichCall("7"),
 		"sidecar lease_lost": {Result: &visioncanonical.EnrichResult{Outcome: visioncanonical.EnrichLeaseLost,
@@ -428,8 +432,8 @@ func TestForkEnrichmentLeavesALostRunForRedelivery(t *testing.T) {
 			enricher.during = f.ingestor.cancel
 			h := f.deliver(t)
 			settled(t, h, 0, 1, 0)
-			if row, v := f.row(t); row.Progress != 0.01 || v.Cause != "" {
-				t.Fatalf("row %v cause %q; want left at 0.01", row.Progress, v.Cause)
+			if row, v := f.row(t); row.Progress != 0 || v.Cause != "" || !v.Published || v.Executions != 1 {
+				t.Fatalf("row %v verdict %+v; want handed back to queued", row.Progress, v)
 			}
 		})
 	}
@@ -480,16 +484,62 @@ func TestForkEnrichmentLeavesAnUnpublishedRowToTheSweep(t *testing.T) {
 	}
 }
 
+// TestForkEnrichmentEndsHandlerFailuresThroughFinish pins pin 19's handler
+// half (design F12): a runner that cannot be built and a panic of the run end
+// the claimed row through Finish with their codes and are acked, never a bare
+// nack.
+func TestForkEnrichmentEndsHandlerFailuresThroughFinish(t *testing.T) {
+	t.Run("runner", func(t *testing.T) {
+		f := newEnrichFixture(t, &scriptedEnricher{call: doneEnrichCall("7")}, forkrun.EnrichmentVerdict{})
+		f.ingestor.fork = nil
+		settled(t, f.deliver(t), 1, 0, 0)
+		if row, v := f.row(t); row.Progress != -1 || v.Cause != forkrun.EnrichmentFailed || v.Code != forkrun.CodeRunner || v.Executions != 1 {
+			t.Fatalf("row %v verdict %+v; want failed, code runner", row.Progress, v)
+		}
+	})
+	t.Run("panic", func(t *testing.T) {
+		enricher := &scriptedEnricher{call: doneEnrichCall("7")}
+		enricher.during = func() { panic("boom") }
+		f := newEnrichFixture(t, enricher, forkrun.EnrichmentVerdict{})
+		settled(t, f.deliver(t), 1, 0, 0)
+		if row, v := f.row(t); row.Progress != -1 || v.Cause != forkrun.EnrichmentFailed || v.Code != forkrun.CodePanic {
+			t.Fatalf("row %v verdict %+v; want failed, code panic", row.Progress, v)
+		}
+	})
+}
+
+// TestForkEnrichmentGatesAHeldResource pins pin 25's handler half: a row whose
+// declared resource has an open hold of another trial waits on it without a
+// run and the delivery is acked (a nack would spend MaxDeliver).
+func TestForkEnrichmentGatesAHeldResource(t *testing.T) {
+	f := newEnrichFixture(t, &scriptedEnricher{call: doneEnrichCall("7")}, forkrun.EnrichmentVerdict{})
+	if err := f.db.Create(&entity.ForkResourceHold{Resource: "store", Open: true, TrialRow: "another-row"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	settled(t, f.deliver(t), 1, 0, 0)
+	if row, v := f.row(t); f.enricher.count() != 0 || row.Progress != -1 || v.Wait == nil || v.Wait.Resource != "store" || v.Executions != 0 {
+		t.Fatalf("calls %d, row %v, verdict %+v; want gated without a run", f.enricher.count(), row.Progress, v)
+	}
+}
+
+// setRow writes the row's progress and verdict directly.
+func (f *enrichFixture) setRow(t *testing.T, progress float64, v forkrun.EnrichmentVerdict) {
+	t.Helper()
+	data, _ := json.Marshal(v)
+	if err := f.db.Model(&entity.Task{}).Where("id = ?", f.rowID).Updates(map[string]any{"progress": progress, "chunk_ids": string(data)}).Error; err != nil {
+		t.Fatal(err)
+	}
+}
+
 // TestForkEnrichmentSweepRequeuesUnderTheLease pins the sweep's wiring: a
-// retryable row is re-queued and published under its document's run lease; a
-// held lease leaves it for the next pass.
+// waiting row whose yield is due is re-queued and published under its
+// document's run lease; a held lease leaves it for the next pass.
 func TestForkEnrichmentSweepRequeuesUnderTheLease(t *testing.T) {
 	f := newEnrichFixture(t, &scriptedEnricher{call: doneEnrichCall("7")}, forkrun.EnrichmentVerdict{})
 	_, v := f.row(t)
-	if err := (forkrun.EnrichmentRows{DB: f.db}).Finish(t.Context(), f.rowID, v, forkrun.EnrichmentTerminal{Progress: -1,
-		Message: "sidecar: gateway_refused", Cause: forkrun.EnrichmentRetryable}); err != nil {
-		t.Fatal(err)
-	}
+	v.Cause = forkrun.EnrichmentWaiting
+	v.Wait = &forkrun.EnrichmentWait{Class: forkrun.WaitUnavailable, Resource: "store"}
+	f.setRow(t, -1, v)
 	publisher := &recordingTaskPublisher{}
 	f.ingestor.enrichmentPublisher = publisher
 	useRunLocks(t, func(string, string) (forkrun.Lock, error) { return fakeForkLock{acquire: false}, nil })
@@ -500,14 +550,14 @@ func TestForkEnrichmentSweepRequeuesUnderTheLease(t *testing.T) {
 	useRunLocks(t, func(string, string) (forkrun.Lock, error) { return fakeForkLock{acquire: true, renew: true}, nil })
 	f.ingestor.sweepForkEnrichment(f.db)
 	row, v := f.row(t)
-	if row.Progress != 0 || row.RetryCount != 1 || !v.Published || v.Cause != "" ||
+	if row.Progress != 0 || row.RetryCount != 0 || !v.Published || v.Cause != "" ||
 		fmt.Sprint(publisher.sent()) != fmt.Sprint([]common.TaskMessage{{TaskID: f.rowID, TaskType: common.TaskTypeForkEnrichment}}) {
 		t.Fatalf("row %v retry %d verdict %+v messages %v; want re-queued once", row.Progress, row.RetryCount, v, publisher.sent())
 	}
 	// The re-queued row runs on its wake-up.
 	settled(t, f.deliver(t), 1, 0, 0)
-	if row, _ := f.row(t); row.Progress != 1 || row.RetryCount != 1 {
-		t.Fatalf("after the run: %v retry %d", row.Progress, row.RetryCount)
+	if row, v := f.row(t); row.Progress != 1 || v.Executions != 1 {
+		t.Fatalf("after the run: %v executions %d", row.Progress, v.Executions)
 	}
 }
 
@@ -554,10 +604,8 @@ func TestForkEnrichmentLeavesACollectionLeaseLossForRedelivery(t *testing.T) {
 func TestForkEnrichmentSweepTakesNoLeaseForAnIneligibleRow(t *testing.T) {
 	f := newEnrichFixture(t, &scriptedEnricher{call: doneEnrichCall("7")}, forkrun.EnrichmentVerdict{})
 	_, v := f.row(t)
-	if err := (forkrun.EnrichmentRows{DB: f.db}).Finish(t.Context(), f.rowID, v, forkrun.EnrichmentTerminal{Progress: -1,
-		Message: "lane: capped", Cause: forkrun.EnrichmentLaneFailed, Lane: &forkrun.EnrichmentLane{Cause: forkrun.LaneCapped, CapUsed: 3}}); err != nil {
-		t.Fatal(err)
-	}
+	v.Cause, v.Lane = forkrun.EnrichmentLaneFailed, &forkrun.EnrichmentLane{Cause: forkrun.LaneCapped, CapUsed: 3}
+	f.setRow(t, -1, v)
 	f.ingestor.enrichmentPublisher = &recordingTaskPublisher{}
 	var leases sync.Map
 	count := func() int {
