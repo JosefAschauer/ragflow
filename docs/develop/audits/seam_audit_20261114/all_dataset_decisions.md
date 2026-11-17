@@ -52,6 +52,12 @@ Separate decision already asked: `ModelTypeDecision` moved from bit 1<<7 to 1<<9
 - Unit 4, D2: yes. A user's configuration write re-runs a failed enrichment row once, so a failure is not hidden. This
   reverses S6 §3a.
 - Upstream PRs (the Qdrant connector, RC-147): not yet.
+- Coordinator defaults for the unit 7 design (reversible; the operator may override):
+  1. Unit 7 ships without text-to-SQL and GraphRAG search on upstream datasets, both refused by name. Each becomes a
+     follow-up connector unit (scope: all upstream features).
+  2. A mixed fork and upstream selection stays refused.
+  3. A create without `dataset_kind` stays a fork create in fork mode.
+  4. An id without a profile row gets upstream's error wording.
 
 ## Effect of the recommendations
 

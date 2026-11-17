@@ -3578,6 +3578,12 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
 - U0a (colpali design §8 Track A): deployed in production 2026-11-17 12:44Z (fork `7d4af3d86`, invariant 236, operator
   OK). Before and after: docling markdown md5 identical on 4 PDFs; 104 consumer tests with the same pass/fail set. No
   fork `snapshot_download` passes `revision=`. `jina-hf-runtime` is unchanged and waits for U0b.
+- **RC-174 (lab: Dify retrieval answers a mixed fork and upstream dataset selection with HTTP 500; found by the unit 7
+  design 2026-11-17, by reading; not run):** `dify_retrieval_handler.go:274`. Fix direction: refuse a mixed selection
+  by name, with a 4xx, as the other routes do (unit 7 Q9 keeps mixed selections refused).
+- **RC-175 (lab: dialog and search-app saves accept a mixed fork and upstream dataset set and fail only at question time;
+  found by the unit 7 design 2026-11-17, by reading):** Fix direction: validate the dataset kinds when saving, using
+  the same rule as the question-time refusal. It becomes reachable only once unit 7 lets upstream datasets exist.
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
