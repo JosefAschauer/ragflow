@@ -11,6 +11,7 @@ import (
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
 	"ragflow/internal/entity"
+	"ragflow/internal/forkmode"
 	"ragflow/internal/ingestion/forkindex"
 	"ragflow/internal/ingestion/forkrun"
 	taskpkg "ragflow/internal/ingestion/task"
@@ -88,6 +89,13 @@ func (e *Ingestor) handleForkEnrichment(hb *Heartbeat, handle common.TaskHandle,
 	}()
 	if dao.DB == nil {
 		e.nackHandle(hb, handle, rowID)
+		return
+	}
+	if !forkmode.Enabled() {
+		// Off fork mode no path touches a fork table (rebase invariant L57): the
+		// run's claim reads fork_resource_hold.
+		common.Warn(fmt.Sprintf("fork enrichment wake-up for task %s off fork mode: ack-skip", rowID))
+		e.ackHandle(hb, handle, rowID)
 		return
 	}
 	rows := forkrun.EnrichmentRows{DB: dao.DB}
@@ -329,9 +337,6 @@ func (e *Ingestor) sweepForkEnrichmentMarkers(db *gorm.DB) {
 		switch {
 		case outcome == forkrun.MarkerRefused:
 			common.Warn("fork enrichment backfill refused by the plan; the document is not enriched until another config change",
-				zap.String("doc_id", m.DocID), zap.Error(err))
-		case outcome == forkrun.MarkerExhausted:
-			common.Warn("fork enrichment backfill attempts exhausted; the document is not enriched until a re-parse or another config change",
 				zap.String("doc_id", m.DocID), zap.Error(err))
 		case outcome == forkrun.MarkerQueued && err != nil:
 			common.Warn(fmt.Sprintf("fork enrichment backfill of document %s: %v (the row sweep publishes the row)", m.DocID, err))

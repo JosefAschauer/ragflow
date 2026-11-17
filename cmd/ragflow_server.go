@@ -680,11 +680,17 @@ func main() {
 		common.Fatal("Failed to initialize database", zap.Error(err))
 	}
 	if migrate {
+		if err = migrateEnrichmentVerdicts(ctx); err != nil {
+			common.Fatal("Failed to migrate enrichment verdicts", zap.Error(err))
+		}
 		common.Info("Database migrations completed")
 		return
 	}
 	if err = checkForkMode(ctx, serverType); err != nil {
 		common.Fatal("Fork mode check failed", zap.Error(err))
+	}
+	if err = checkEnrichmentVerdicts(ctx, serverType); err != nil {
+		common.Fatal("Enrichment verdict check failed", zap.Error(err))
 	}
 
 	err = checkDatabaseVersion(ctx)

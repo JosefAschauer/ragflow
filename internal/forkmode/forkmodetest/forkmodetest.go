@@ -26,7 +26,8 @@ func On(t testing.TB) {
 }
 
 // forkTables are the fork-owned tables.
-var forkTables = []string{"fork_dataset_profile", "fork_document_config", "fork_object_inventory", "fork_enrichment_decision"}
+var forkTables = []string{"fork_dataset_profile", "fork_document_config", "fork_object_inventory", "fork_enrichment_decision",
+	"fork_resource_hold"}
 
 // Tripwire records every statement db runs that names a fork table, by its
 // final SQL text (a raw JOIN names the table nowhere else). A tripped

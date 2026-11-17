@@ -479,7 +479,10 @@ Not reached, with evidence: the range ledger readers and purge candidates filter
 - **D1 accepted.** Equal-time yield is the pacing principle; no health probe. The review confirms the formula
   has no constant.
 - **D3 reversed.** The marker attempt cap is removed in this unit and replaced by the same pacing (§7.2), per F11.
-- **D2 stays with the operator** (§16). The design holds both answers in one constant (§7.2).
+- **D2 ruled yes by the operator (2026-11-17, after review r2):** a user's configuration write re-runs a failed,
+  refused, lane or abandoned row once per write, so a failure is not hidden; never a waiting row.
+  `markerRearmsFailed = true` (`forkrun/enrichment.go`); `markerRearms` reads it in one place and
+  `TestMarkerRearmsBothDecisions` pins both values. S6 §3a's opposite rule is superseded.
 - **F10 settled.** Code identity, never the ingestor binary digest (§7.1).
 
 ## 11. Answers to Q1-Q11

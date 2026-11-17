@@ -93,6 +93,10 @@ func newForkRunner() (*forkrun.Runner, error) {
 	if err != nil {
 		return nil, err
 	}
+	identity, err := forkrun.EnrichmentCodeIdentity(sidecar.Dir, manifest)
+	if err != nil {
+		return nil, err
+	}
 	objects := storage.GetStorageFactory().GetStorage()
 	docEngine := engine.Get()
 	if objects == nil || docEngine == nil {
@@ -127,6 +131,7 @@ func newForkRunner() (*forkrun.Runner, error) {
 		Sidecar:            process,
 		Enricher:           process,
 		Enrichment:         forkrun.EnrichmentRows{DB: dao.DB},
+		EnrichmentIdentity: identity,
 		VLMCallCap:         sidecar.EnrichmentVLMCallCap,
 		Store:              forkrun.SQLStore{DB: dao.DB, Objects: objects, SourceAddress: documents.GetDocumentStorageAddress},
 		Purger:             forkrun.EnginePurger{DB: dao.DB, Engine: docEngine, Objects: objects},

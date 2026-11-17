@@ -807,7 +807,7 @@ func TestBackfillPlansALargeSourceLikeAnyChild(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	done := make(chan error, 1)
-	go func() { _, _, err := backfill.Queue(ctx, "doc-1"); done <- err }()
+	go func() { _, _, err := backfill.Queue(ctx, "doc-1", ""); done <- err }()
 	if !started(seen) {
 		t.Fatal("the plan child never started")
 	}
@@ -834,25 +834,19 @@ func TestBackfillPlansALargeSourceLikeAnyChild(t *testing.T) {
 	}
 }
 
-// ErrChildTooLarge mapping, marker cell: a backfill plan refused by the
-// admission counts toward MaxEnrichmentRetries (permanent for this record;
-// exhaustion names the reason), never left uncounted.
-func TestResolveMarkerCountsAChildTooLarge(t *testing.T) {
+// ErrChildTooLarge mapping, marker cell (unit 4 pin 41): a backfill plan
+// refused by the admission is permanent for this size: the marker is dropped
+// as refused, with the reason in the error.
+func TestResolveMarkerDropsAChildTooLarge(t *testing.T) {
 	reg := newMemLocks()
 	backfill, planner := gateBackfill(t, reg)
 	refusal := &ChildTooLarge{Kind: "plan", N: 7, Peak: 9, Limit: 8}
 	planner.during = func(context.Context) error { return refusal }
 	db := backfill.Rows.DB
 	got, err := backfill.ResolveMarker(context.Background(), dueMarker(t, db, "doc-1"))
-	if m := markerOf(t, db, "doc-1"); got != MarkerRetried || !errors.Is(err, ErrChildTooLarge) || m == nil || m.RetryCount != 1 ||
-		m.ProgressMsg == nil || !strings.Contains(*m.ProgressMsg, "cannot fit the cgroup alone") {
-		t.Fatalf("%q, %v, marker %+v; want retried and counted with the reason", got, err, m)
-	}
-	if err := db.Model(&entity.Task{}).Where("id = ?", enrichmentMarkerID("doc-1")).UpdateColumn("retry_count", MaxEnrichmentRetries-1).Error; err != nil {
-		t.Fatal(err)
-	}
-	if got, err := backfill.ResolveMarker(context.Background(), dueMarker(t, db, "doc-1")); got != MarkerExhausted || !errors.Is(err, ErrChildTooLarge) {
-		t.Fatalf("%q, %v; want exhausted", got, err)
+	if got != MarkerRefused || !errors.Is(err, ErrChildTooLarge) || markerOf(t, db, "doc-1") != nil ||
+		!strings.Contains(err.Error(), "cannot fit the cgroup alone") {
+		t.Fatalf("%q, %v; want refused and dropped with the reason", got, err)
 	}
 }
 

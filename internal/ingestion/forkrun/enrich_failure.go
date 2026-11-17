@@ -75,6 +75,7 @@ const (
 	CodeLaneRejected      = "lane_rejected"
 	CodeLaneLocal         = "lane_local"
 	CodeNoCall            = "no_call"
+	CodeSourceSize        = "source_size"
 	resourceUnavailableOf = "resource_unavailable_"
 	resourceRejectedOf    = "resource_rejected_"
 )
@@ -84,7 +85,7 @@ const (
 var goCodes = map[string]bool{CodeNoSidecar: true, CodeNoForkProfile: true, CodeModel: true, CodeModelMismatch: true,
 	CodeChatKey: true, CodeObjectOutside: true, CodeVLMDisagree: true, CodeVisionUnrecorded: true, CodeAdmission: true,
 	CodeGateway: true, CodeSetup: true, CodeRunner: true, CodePanic: true, CodeGatewayRefused: true, CodeStampMissing: true,
-	CodeNoCall: true}
+	CodeNoCall: true, CodeSourceSize: true}
 
 // enrichmentRulesVersion is the identity of Go's enrichment rules: the
 // classifier, the setup and the gateway's admission. A failed or refused row

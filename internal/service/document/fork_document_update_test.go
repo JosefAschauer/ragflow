@@ -663,7 +663,8 @@ func TestForkPatchWithoutAnEnrichmentChangeMarksNothing(t *testing.T) {
 }
 
 // TestForkPatchTwiceKeepsOneMarker pins M3: a second enrichment change before
-// the pass ran refreshes the one marker (new revision, retry_count 0).
+// the pass ran refreshes the one marker (new revision, its attempts' cost
+// reset: unit 4 pin 42).
 func TestForkPatchTwiceKeepsOneMarker(t *testing.T) {
 	f := forkPatchFixture(t, `{"chunk_token_num":7}`)
 	if _, err := f.forkPatch(`{"parser_config":{"artifact_enrichment_enabled":true}}`); err != nil {
@@ -673,14 +674,14 @@ func TestForkPatchTwiceKeepsOneMarker(t *testing.T) {
 	if len(first) != 1 {
 		t.Fatalf("markers = %d", len(first))
 	}
-	if err := f.db.Model(&entity.Task{}).Where("id = ?", first[0].ID).UpdateColumn("retry_count", 2).Error; err != nil {
+	if err := f.db.Model(&entity.Task{}).Where("id = ?", first[0].ID).UpdateColumn("process_duration", 90).Error; err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.forkPatch(`{"parser_config":{"artifact_heading_prefix_enabled":true}}`); err != nil {
 		t.Fatalf("PATCH = %v", err)
 	}
 	second := f.enrichmentMarkers()
-	if len(second) != 1 || second[0].ID != first[0].ID || second[0].RetryCount != 0 || *second[0].ChunkIDs == *first[0].ChunkIDs {
+	if len(second) != 1 || second[0].ID != first[0].ID || second[0].ProcessDuration != 0 || *second[0].ChunkIDs == *first[0].ChunkIDs {
 		t.Fatalf("markers %+v after %+v; want one refreshed marker", second, first)
 	}
 }

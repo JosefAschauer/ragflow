@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -186,12 +187,13 @@ func (r EnrichmentRows) Get(ctx context.Context, id string) (*entity.Task, Enric
 // transaction, so one row per generation carries the need. The caller holds
 // the document's run lease.
 //
-// With RearmSupersededOrDone (the marker pass only, design S6 §3a) an existing
-// row is re-armed when it is done (1) or -1 superseded: the generation's other
-// unfinished rows are superseded and the row goes back to an unpublished
-// progress 0 with retry_count 0 and this call's verdict. Every other existing
-// row is left as it is and "" returned, so the caller can tell a queued row
-// from a no-op.
+// With RearmSupersededOrDone (the marker pass only, design S6 §3a and unit 4
+// §7.2) an existing row is re-armed when markerRearms says so: the
+// generation's other unfinished rows are superseded and the row goes back to
+// an unpublished progress 0 with this call's verdict (v.MarkerRevision is the
+// marker's revision; a row already re-armed for it is left). Every other
+// existing row is left as it is and "" returned, so the caller can tell a
+// queued row from a no-op.
 func (r EnrichmentRows) Create(ctx context.Context, docID, ingestionTaskID string, v EnrichmentVerdict, opts ...CreateOption) (string, error) {
 	rearm := false
 	for _, opt := range opts {
@@ -243,12 +245,36 @@ func (r EnrichmentRows) Create(ctx context.Context, docID, ingestionTaskID strin
 // CreateOption changes what Create does with an existing row.
 type CreateOption int
 
-// RearmSupersededOrDone re-arms an existing done or superseded row (Create).
+// RearmSupersededOrDone re-arms an existing row markerRearms admits (Create).
 const RearmSupersededOrDone CreateOption = 1
 
-// rearmRow is Create's re-arm of the existing row *id (design S6 §3a): a row
-// at 1, or at -1 superseded, is queued again; any other row is left and *id
-// cleared.
+// markerRearmsFailed is the operator's decision D2 (unit 4 design §16, ruled
+// yes on 2026-11-17): a user's configuration write re-runs, once per write, a
+// row that failed for the same expected version, so a failure stays visible
+// and recoverable without a re-parse. markerRearms reads it in one place.
+const markerRearmsFailed = true
+
+// markerRearms is the one decision whether a configuration write re-arms an
+// existing row (design §7.2): a done row and a superseded row always; with
+// rearmsFailed every other terminal row except a waiting one (a configuration
+// write must not bypass the yield); a queued or claimed row never.
+func markerRearms(progress float64, v EnrichmentVerdict, rearmsFailed bool) bool {
+	switch {
+	case progress == 1:
+		return true
+	case progress != -1:
+		return false
+	case v.Cause == EnrichmentSuperseded:
+		return true
+	default:
+		return rearmsFailed && v.Cause != EnrichmentWaiting
+	}
+}
+
+// rearmRow is Create's re-arm of the existing row *id (design S6 §3a, unit 4
+// §7.2): a row markerRearms admits is queued again unless it already carries
+// this marker revision (one execution per marker, F9); any other row is left
+// and *id cleared.
 func rearmRow(tx *gorm.DB, docID string, id *string, v EnrichmentVerdict) error {
 	var rows []entity.Task
 	if err := tx.Where("id = ?", *id).Limit(1).Find(&rows).Error; err != nil {
@@ -259,7 +285,8 @@ func rearmRow(tx *gorm.DB, docID string, id *string, v EnrichmentVerdict) error 
 		return nil
 	}
 	old, err := DecodeEnrichmentVerdict(&rows[0])
-	if err != nil || !(rows[0].Progress == 1 || (rows[0].Progress == -1 && old.Cause == EnrichmentSuperseded)) {
+	if err != nil || !markerRearms(rows[0].Progress, old, markerRearmsFailed) ||
+		(v.MarkerRevision != "" && old.MarkerRevision == v.MarkerRevision) {
 		*id = ""
 		return nil
 	}
@@ -493,6 +520,8 @@ const (
 	sweepWaiting     = "waiting"
 	sweepCapped      = "capped"
 	sweepStale       = "stale"
+	sweepFailed      = "failed"
+	sweepRefused     = "refused"
 )
 
 // sweepKinds select the rows a pass may change, by the verdict Go wrote
@@ -505,6 +534,20 @@ var sweepKinds = []struct{ name, where, pattern string }{
 	{sweepWaiting, "progress = -1", `%"cause":"` + EnrichmentWaiting + `"%`},
 	{sweepCapped, "progress = -1", `%"lane":{"cause":"` + LaneCapped + `"%`},
 	{sweepStale, "progress >= 0 AND progress < 1 AND update_time < ?", `%"published":true%`},
+	{sweepFailed, "progress = -1", `%"cause":"` + EnrichmentFailed + `"%`},
+	{sweepRefused, "progress = -1", `%"cause":"` + EnrichmentRefused + `"%`},
+}
+
+// rearmedByCode reports a failed or refused row whose code's producer changed
+// since it failed (unit 4 design §7.1): the live identity of its code's family
+// is not among the identities it already failed under. A code no change
+// re-arms (a rejected request, the cgroup limit) never is.
+func rearmedByCode(v EnrichmentVerdict, childIdentity string) bool {
+	if v.Cause != EnrichmentFailed && v.Cause != EnrichmentRefused {
+		return false
+	}
+	identity := CodeIdentity(v.Code, childIdentity)
+	return identity != "" && childIdentity != "" && !slices.Contains(v.Tried, identity)
 }
 
 // SweepCandidates lists the rows a sweep pass may change: per kind, in id
@@ -579,6 +622,8 @@ func (r EnrichmentRows) sweepEligible(ctx context.Context, kind string, row *ent
 		return waitingDue(v, enrichmentNow()), nil
 	case sweepCapped:
 		return cappedBelow(v, s.Cap), nil
+	case sweepFailed, sweepRefused:
+		return rearmedByCode(v, s.ChildIdentity), nil
 	default:
 		return v.Published, nil
 	}
@@ -635,7 +680,8 @@ func (r EnrichmentRows) SweepRow(ctx context.Context, publisher TaskPublisher, i
 	waiting := row.Progress == -1 && v.Cause == EnrichmentWaiting
 	raised := row.Progress == -1 && cappedBelow(v, s.Cap)
 	stale := v.Published && row.Progress >= 0 && row.Progress < 1 && staleRow(row, now)
-	if !waiting && !raised && !stale {
+	recoded := row.Progress == -1 && rearmedByCode(v, s.ChildIdentity)
+	if !waiting && !raised && !stale && !recoded {
 		return EnrichmentLeft, nil
 	}
 	live, err := r.LiveDocument(ctx, row.DocID)
@@ -650,6 +696,14 @@ func (r EnrichmentRows) SweepRow(ctx context.Context, publisher TaskPublisher, i
 		return EnrichmentDone, writeTerminal(db, id, v, 1, "done: the document already carries the expected version", "", nil, 0)
 	case waiting:
 		return r.release(ctx, publisher, row, v, now)
+	case recoded:
+		// Re-run once under the new identity: queued unpublished, the
+		// unpublished kind publishes it; tried keeps the identities it failed
+		// under, so two builds cannot bounce it (F10a).
+		q := v
+		q.Published, q.Cause, q.Code, q.Lane, q.Wait, q.FailedSeconds = false, "", "", nil, nil, 0
+		_, err := updateRow(db, id, "progress = -1", nil, 0, "re-queued: the code that failed it changed ("+v.Code+")", q)
+		return EnrichmentRequeued, err
 	case stale && row.Progress > 0:
 		// A stale claimed row had a handler that never finished it (rule 6).
 		w := v
@@ -741,9 +795,11 @@ const (
 // document's run lease (held). It returns the outcome, the row id when one was
 // queued, and an error: the attempt's failure (ErrNotAdmitted for a refused
 // plan, ErrLargeSourceBusy for a document above largeSource whose gate is
-// held elsewhere or not configured), or with BackfillQueued the publish
-// failure.
-func (b *EnrichmentBackfill) Queue(held context.Context, docID string) (BackfillOutcome, string, error) {
+// held elsewhere or not configured, a *SetupError for a configuration the
+// attempt cannot use, a *ResourceError for a failed store read), or with
+// BackfillQueued the publish failure. revision is the marker's, recorded on a
+// re-armed row (design §7.2, F9).
+func (b *EnrichmentBackfill) Queue(held context.Context, docID, revision string) (BackfillOutcome, string, error) {
 	var docs []entity.Document
 	if err := b.Rows.DB.WithContext(held).Select("id").Where("id = ?", docID).Limit(1).Find(&docs).Error; err != nil {
 		return "", "", err
@@ -768,13 +824,13 @@ func (b *EnrichmentBackfill) Queue(held context.Context, docID string) (Backfill
 	}
 	profile, err := b.Store.Profile(held, in.KB.ID)
 	if err != nil {
-		return "", "", fmt.Errorf("fork profile: %w", err)
+		return "", "", storeError("fork profile: %w", err)
 	}
 	if profile == nil || profile.Profile != entity.ForkProfileV1 {
-		return "", "", errors.New("fork profile: dataset has no fork profile")
+		return "", "", setupError(CodeNoForkProfile, errors.New("fork profile: dataset has no fork profile"))
 	}
 	// The gate is tried once: a marker waits for the next pass instead of
-	// holding the pass, and is never counted for it (ResolveMarker).
+	// holding the pass, at no cost (ResolveMarker).
 	gated, release, err := holdLargeSource(held, in.Doc, b.LargeSourceLock, 0, b.LockTTL, b.LockRenewEvery)
 	if errors.Is(err, errNoLargeSourceGate) {
 		common.Warn("fork enrichment backfill: no large-source gate is configured; the marker waits", zap.String("doc_id", docID))
@@ -785,28 +841,29 @@ func (b *EnrichmentBackfill) Queue(held context.Context, docID string) (Backfill
 	}
 	defer release()
 	// A lost gate ends a call with a bare context.Canceled: report it as lost.
-	outcome, id, err := b.queueSource(gated, docID, in, parse, profile)
+	outcome, id, err := b.queueSource(gated, docID, revision, in, parse, profile)
 	return outcome, id, leaseError(gated, err)
 }
 
 // queueSource is Queue after the gate: it reads the source, plans and queues.
-func (b *EnrichmentBackfill) queueSource(held context.Context, docID string, in Input, parse *entity.IngestionTask,
+func (b *EnrichmentBackfill) queueSource(held context.Context, docID, revision string, in Input, parse *entity.IngestionTask,
 	profile *entity.ForkDatasetProfile) (BackfillOutcome, string, error) {
 	source, err := b.Store.SourceBytes(held, in.Doc)
 	if err != nil {
-		return "", "", fmt.Errorf("fork profile: read source: %w", err)
+		return "", "", storeError("fork profile: read source: %w", err)
 	}
 	if in.Doc.Size != int64(len(source)) {
-		return "", "", fmt.Errorf("fork profile: document size %d differs from the stored source (%d bytes)", in.Doc.Size, len(source))
+		return "", "", setupError(CodeSourceSize, fmt.Errorf("fork profile: document size %d differs from the stored source (%d bytes)",
+			in.Doc.Size, len(source)))
 	}
 	sum := sha256.Sum256(source)
 	src := visioncanonical.Source{Name: docName(in.Doc), SHA256: hex.EncodeToString(sum[:]), BytesB64: base64.StdEncoding.EncodeToString(source)}
 	docConfig, err := b.Store.DocumentConfig(held, docID)
 	if err != nil {
-		return "", "", fmt.Errorf("fork profile: document config: %w", err)
+		return "", "", storeError("fork profile: document config: %w", err)
 	}
 	parserConfig, kbParserConfig := PlanConfigs(profile, docConfig)
-	scope := visioncanonical.Scope{TenantID: in.Tenant.ID, KBID: in.KB.ID, DocID: docID, Generation: parseGeneration(parse)}
+	scope :=visioncanonical.Scope{TenantID: in.Tenant.ID, KBID: in.KB.ID, DocID: docID, Generation: parseGeneration(parse)}
 	plan, err := b.Planner.Plan(held, planRequest(in, scope, src, parserConfig, kbParserConfig))
 	if err != nil {
 		return "", "", fmt.Errorf("fork profile: plan: %w", err)
@@ -818,8 +875,8 @@ func (b *EnrichmentBackfill) queueSource(held context.Context, docID string, in 
 		return BackfillDisabled, "", nil
 	}
 	id, err := b.Rows.Create(held, docID, parse.ID, EnrichmentVerdict{Generation: scope.Generation, SettingsGeneration: profile.SettingsGeneration,
-		ExpectedVersion: plan.Enrichment.ExpectedVersion, VLMModel: plan.Enrichment.VLMModel, VisionForDoc: plan.Enrichment.VisionForDoc},
-		RearmSupersededOrDone)
+		ExpectedVersion: plan.Enrichment.ExpectedVersion, VLMModel: plan.Enrichment.VLMModel, VisionForDoc: plan.Enrichment.VisionForDoc,
+		MarkerRevision: revision}, RearmSupersededOrDone)
 	if err != nil {
 		return "", "", err
 	}
