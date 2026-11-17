@@ -3664,6 +3664,9 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     `embd_id` string with `tenant_llm.id`: MySQL coerced the string to the integer 2. Evidence:
     ragflow_p1 `docs/develop/audits/rc185_reencode_20261117/enumeration.md` (uncommitted, under sol review). Close it
     once the review confirms.
+  - **CLOSED 2026-11-17: false positive.** sol r1 confirmed that `TenantModelService` resolves the UUID first
+    (`tenant_model_service.py:618-665`), so the path is jina-hf-runtime. Evidence: ragflow_p1 `7fa0a8794`
+    (`docs/develop/audits/rc185_reencode_20261117/enumeration.md`).
 - **RC-185 (High; production `jina-hf-runtime` encodes with degraded rotary positions after any CPU fallback; found by
   the lab U0b implementer 2026-11-17, end-to-end on GPU; the lab session confirmed the restore line and the log count,
   read-only; fork code; pre-existing; not fixed):**
@@ -3712,6 +3715,13 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     - their chunk, artifact-group and TCM visual-graph text vectors (about 505k);
     - every vision point of both datasets (about 139k).
     The TCM visual graph needs a rebuild, because its edges were chosen with degraded vectors.
+  - Final scope (ragflow_p1 `7fa0a8794`, sol r1 corrections applied). Only TCM Test and TCM are affected; a rescan of
+    693,047 points found no other dataset.
+    - 504,743 text vectors:
+      - chunks 158,092 (W6 heading-prefix 117,347, W1 plain 40,745);
+      - artifact-group text 29,252;
+      - TCM visual-graph entities and relations 317,399.
+    - 139,431 vision vectors: TCM Test 132,651 plus 1,055 pooled groups, and TCM 5,725.
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
