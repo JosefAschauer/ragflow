@@ -1,4 +1,10 @@
-# Unit 7 design v2.1: both create forms; upstream-profile datasets on the lab's Qdrant engine (2026-11-17)
+# Unit 7 design v3: both create forms; upstream-profile datasets on the lab's Qdrant engine (2026-11-17)
+
+v3 takes the eight rows that C0 found uncovered (U1-U8, `c0/c0_report.md` r2, `8faf93fe9`) and the C0 author's three
+additions. Each row was re-read at its cited lines on branch `lab/u7-create-forms` before it was taken; all eight
+hold. The resolution per row is in §12c. Gates G1-G4 passed on qdrant-go 1.19.0 and G5 is measured, so the "by docs"
+marks on those capabilities are now "measured (C0)". v3 also recommends dropping coordinator default 5 (§10); until
+that is decided, §5.1 and §5.2 keep the guard as written.
 
 v2 folds review r1 (astra, `design_review_r1_astra.md`, `713580751`, SHIP WITH FIXES). Every finding was re-read at
 its cited lines before it was accepted; all twelve (F1-F8, R1-R4) hold. The resolution per finding is in §12. v2 also
@@ -25,7 +31,7 @@ Nothing in this unit was built or run against the lab except one read-only probe
 ## 0. Outcome in short
 
 - **Downside verdict (Q1): no major downside found; no blocker.** The upstream surface is feasible on Qdrant with one
-  new collection per upstream dataset, separate from the fork's collections. Six medium downsides and five named
+  new collection per upstream dataset, separate from the fork's collections. Six medium downsides and eight named
   feature gaps are listed in §3.5. Text-to-SQL, GraphRAG search and wiki search over an upstream dataset are refused
   at the feature's entry with a message the user sees (§3.4b); nothing falls back silently.
 - Coordinator defaults 5 and 6 are recorded (§10).
@@ -33,7 +39,8 @@ Nothing in this unit was built or run against the lab except one read-only probe
     (§5.1, §5.2), and the text-to-SQL chat gate stays as a backstop.
   - Default 6: wiki search over an upstream dataset is refused by name. That covers the agent's `wiki_query` tool
     (§3.4b).
-  - No point is open for the operator.
+  - v3 leaves three points for the coordinator or operator (§10): dropping default 5, the raw-cosine score
+    convention, and two further keyword searches that are refused by name (dataset navigation and the wiki graph).
 - The fork's 27 datasets keep their collections, their writer (the sidecar) and their bounded Go surface. No data
   migration.
 - A fork-owned router in front of the engine picks the surface per dataset with the fork predicate. The same predicate
@@ -234,9 +241,15 @@ it does today on engines that lack it.
     predicate and goes to the bounded surface, which refuses it as today;
   - `ChunkStore` itself refuses the same two shapes by name, for a deployment without the router;
   - a `Search` on a dataset index with empty `KbIDs` is refused by name by the router. It is not sent anywhere,
-    because either surface would answer it with a silent empty read for the other kind. The five filter-only sites
-    read for this design all set `KbIDs` (`pipeline_executor.go:569`, `embedding.go:186, 231`, `handler/dataset.go:942`,
-    `document_parse.go:935`, `document_artifact.go:102`); C0 checks the rest.
+    because either surface would answer it with a silent empty read for the other kind. C0 checked every `Search`
+    site (`c0_report.md` §3.2): one dataset caller sends no `KbIDs`, and it swallows the error (U3).
+  - **U3, `structureNodeLoader`** (`agentic_rag/tool_navigate_structure.go:761-776`, the snippet pass of
+    `navigate_structure`): it sends `Filter {id: ids}` with no `KbIDs` and turns an error into nil. Under the rule
+    above an upstream dataset would get a silently empty snippet pass. Resolution: its only caller,
+    `readStructureDocCore` (:729), already holds `datasetIDs` and uses them for the structure read (:201). It passes
+    them on, and the loader sets `KbIDs`. The request then routes like every other id listing and `ChunkStore`
+    serves it, so no refusal reaches the swallowing caller. Narrowing an id lookup to the datasets the ids came from
+    changes nothing on other engines.
 - Cost: one primary-key read on `fork_dataset_profile` per engine call (per insert batch, per search). No cache, for
   the reasons in predicate design D4.
 
@@ -297,8 +310,25 @@ tolerates `ErrIndexNotFound` for pagerank; nil satisfies it too.
 Vectorless first writers (review F7): the wiki MAP state and version rows are inserted without a vector
 (`wiki_map_store.go:73-94, 232`) and pre-create the store only on Infinity (`ensureInfinityChunkStore`, :114-117,
 with the dataset's embedding size from `resolveVectorSize`). That condition is extended to the qdrant engine, so the
-store exists with the right size before the vectorless row. C0 lists every other first-write shape; each one either
-carries a vector or gets the same pre-create.
+store exists with the right size before the vectorless row.
+
+Other vectorless writers (C0 U5). C0's first-write table (`c0_report.md` §3.5) finds writers that carry no vector and
+have no pre-create: the wiki contribution state (`wiki_contribution.go:123-135`), compile structure rows
+(`writer.go:589, 618, 635`; `kg_build_meta` never has a vector), merged and document-level products
+(`writer.go:300, 1050, 1863`) and wiki products (`knowledge_compiler_wiring.go:333`).
+
+- Precondition, now stated: these writers run in knowledge compile, after the document's parse. The parse inserts
+  chunks with vectors, and that first insert creates the collection. This ordering is by C0's reading; no test pins
+  it today.
+- Enforcement: the F7 refusal. If the collection is missing when one of them writes (a parse that produced no chunk
+  with a vector, or a store dropped in between), the insert is refused by name and the compile task fails with that
+  error (`c0_report.md` §3.6: the error is returned to compile). Nothing is created without a dense vector, and
+  nothing is skipped silently.
+- No pre-create is added for them. The wiki MAP rows keep theirs because upstream already has that call site; adding
+  one to each compile writer would put a lab condition into five upstream functions for a state that should not
+  occur.
+- Pins U5a and U5b hold both halves: the refusal reaches the task, and after a dense insert each of these row shapes
+  is stored.
 
 `lexical` and `lex_terms` are pure functions of the payload: whitespace split of the token fields (they arrive
 tokenized, as for Elasticsearch); a `*_kwd` value is **one term, unsplit and as stored**, because Elasticsearch maps
@@ -313,12 +343,14 @@ rule is untouched.
 | Request | Qdrant request | Deviation from Elasticsearch |
 | --- | --- | --- |
 | No match expression (listing, id scans, vector hydrate) | scroll with the translated filter; exact total by count; `OrderBy` sorted client-side over the matched set; offset and limit applied after | cost is linear in the matched set (downside 4) |
-| `[MatchDense]` | nearest on `q_<dim>_vec`, `score_threshold` = `similarity`, limit = `TopN`, scope filter | none intended |
+| `[MatchDense]` | nearest on `q_<dim>_vec`, `score_threshold` = `similarity`, limit = `TopN`, scope filter; `_score` is the raw cosine | the score scale, see "Dense score convention" |
+| a text or dense match together with `OrderBy` | **refused by name** | Elasticsearch sorts by the order and drops the score (`elasticsearch/chunk.go:1400-1405`). Every caller that sends the pair is behind a gate (`kgSearchRaw`, the dataset-structure graph), so nothing reaches it (C0 addition 2) |
+| a dense `ExtraOptions` key outside `similarity`, `num_candidates`, `min_score` | **refused by name** | see "Extra options" |
 | `[MatchText, MatchDense, Fusion]` with the recall weights `"0.001,1"` | two queries with the scope and lexical filter: the dense query (with its threshold), then the sparse query; the result is the dense hits in dense order, followed by lexical matches not already present, up to the limit | the order inside the lexical-only tail comes from the sparse score, and the 0.001 × text term inside the dense part is dropped |
 | `[MatchText]` | sparse query on `lexical` (query terms × boosts), scope and lexical filter, window = offset + limit (not capped by `TopN`) | scores are idf × the tf-part above, not Elasticsearch's per-field best-fields score (downside 2) |
 | any `MatchText` whose `Fields` are not the indexed set | **refused by name** | see "Field sets" below |
 | `Fusion` with any other weights (GraphRAG) | **refused by name** in unit 7 | gap 2 |
-| `RankFeature` | accepted; `pagerank_fea` and `tag_feas` are returned in each hit; not applied to the candidate order | to confirm in C0 that Elasticsearch's rank-feature clauses do not change the candidate cut under the recall weights |
+| `RankFeature` | accepted; `pagerank_fea` and `tag_feas` are returned in each hit; not applied to the candidate order | none under the recall weights, by C0's reading: the scored bool's boost is `1 - 1 = 0` and the kNN filter is a snapshot taken before the rank-feature clauses (`elasticsearch/chunk.go:1279-1283, 1317-1318, 1382-1395`) |
 
 - **Field sets (review F3).** `MatchTextExpr.Fields` carries the caller's own fields and boosts
   (`engine/types/types.go:145`). The `lexical` vector bakes in one set: `QueryBuilder`'s seven fields with its
@@ -328,8 +360,54 @@ rule is untouched.
   (`wikisearch/engine_service.go:98`); `content_with_weight` is raw text, not a token field, so it cannot be served
   from this index. Wiki search is refused at its entry (§3.4b). The agentic knowledge-graph search sends a second
   set, `content_ltks, content_sm_ltks` (`agentic_rag/kg_service.go:458-463`, `kgSearch`; review r2 N2). It is
-  refused by name as well, and `graph_explore` is gated at its entry (§3.4b). C0 lists every caller's field set. A
-  further set is served only by a further indexed vector, which is a follow-up.
+  refused by name as well, and `graph_explore` is gated at its entry (§3.4b). A further set is served only by a
+  further indexed vector, which is a follow-up.
+- **Two more field sets (C0 U1, U2).** C0's sweep of every constructor (`c0_report.md` §3.1) finds two dataset
+  callers the design did not name:
+  - dataset navigation keyword search sends `content_ltks^10, content_sm_ltks` (`nlp/datasetnav.go:404-408`,
+    `navKeywordExpressions`; reached through `searchNavForest` :262, whose one caller is `ListClusters` :206);
+  - the wiki graph's keyword search sends `title_tks^10, title_sm_tks^5, content_ltks^2, content_sm_ltks`
+    (`dataset_artifact_service.go:636-640`, `GetWikiGraph`).
+  Both are subsets of the seven fields with other boosts. Serving a subset needs terms and weights per field, that
+  is a keyword array and a sparse vector per field instead of one of each. That roughly multiplies the lexical
+  storage by the number of fields (downside 5) to serve two secondary searches, so it is not done in unit 7. Both
+  are **refused by name at their entry** (§3.4b), in the same way and for the same reason as wiki search (default
+  6). Without keywords both features list as before. The three field-set gaps (wiki search, navigation keywords,
+  wiki-graph keywords) share one follow-up: per-field lexical indexing.
+- **Dense score convention (C0 U6).** Every dense hit's `_score`, and every `KNNScores` value, is the **raw cosine**.
+  `score_threshold` is the request's `similarity`, also raw.
+  - Why it needs a rule: callers compare the score with fixed thresholds. `navMergeThreshold = 0.80`, `navRecurse`
+    and `navMinSim` read a dense hit's `_score` (`datasetnav.go:42-44, 1088-1113`); the vector-only branch reports
+    `_score` as the similarity against the caller's threshold (`retrieval.go:558-590`); `RerankWithKNN` uses the
+    `KNNScores` value unchanged as the vector similarity (`reranker.go:938-941`).
+  - Sources in this repository, all pointing at raw cosine: the Elasticsearch engine's own comment calls the value
+    "clean cosine similarities" (`elasticsearch/chunk.go:2939`); OceanBase's `KNNScores` computes
+    `cosineSimilarity(queryVector, vector)` and feeds the same consumer (`oceanbase/helpers.go:127-140`);
+    `RerankStandard`, the fallback Elasticsearch itself takes when `KNNScores` fails, computes the cosine from the
+    vectors (`reranker.go:236-248`). Upstream's tests fix no scale: `chunk_helpers_test.go:157, 1028` feed
+    hand-written `_score` values through a fake transport.
+  - Qdrant returns the raw cosine (measured, gate G3: 0.98058, 0.74524, 0 against the hand-computed values).
+  - **Unverified:** what a live Elasticsearch returns. C0's author recalls, and so do I, that a cosine kNN hit
+    scores `(1 + cos) / 2` while the `similarity` parameter is raw. Neither of us checked the documentation in
+    session, and the lab has no Elasticsearch. If that recollection is right, Elasticsearch deployments see a
+    compressed scale (0.80 there means a cosine of 0.6) while OceanBase deployments and this surface see the raw
+    one. Upstream then already runs two scales. This design follows the one its code states and its other Go engine
+    implements.
+  - Consequence to know: against a real Elasticsearch, the same thresholds would be stricter here. That is part of
+    downside 3 (parity not evidenced) and one of the register candidates.
+  - How C2 verifies it without Elasticsearch: pins C2c and C2k compare `_score` and `KNNScores` with hand-computed
+    cosines on the G3 fixture; pin U6 feeds the same fixture vectors through the repository's own `cosineSimilarity`
+    and `RerankStandard` and requires equal vector similarities. An Elasticsearch probe outside the lab would settle
+    the recalled half; it is not a unit 7 gate.
+- **Extra options (C0 U7).** `ChunkStore` reads `similarity` from a dense expression, and `minimum_should_match`,
+  `original_query` and `boost` from a text expression. It accepts and ignores `num_candidates` and `min_score`. Any
+  other key is refused by name, so a new option cannot vanish silently.
+  - `min_score` is sent only by knowledge compile's `SearchSimilar` (`knowledge_compile/reader.go:544`). No engine
+    reads it (grep: these are its only two lines), so ignoring it is what Elasticsearch and every other engine do
+    today. Refusing it would break compile's similar-product lookup on this engine alone.
+  - The comment there ("KNN eligibility is enforced by the engine's min_score filter", :565-568) is wrong on every
+    engine. That is an upstream finding (register candidates), not something this surface should paper over by
+    inventing a filter.
 - **Rank features through `GetFields` (review F1).** The reranker reads `tag_feas` from `GetFields`' output and
   parses it as JSON (`reranker.go:780-790, 992-1001`). The Qdrant `GetFields` renders a map with `%v`
   (`docengine.go:1108-1111`), which gives `map[topic:1]`; the parser returns an empty map without an error, so every
@@ -360,12 +438,19 @@ rule is untouched.
     filter is boolean, so the count is exact and independent of `TopN` and of the page. This is what the chunk list
     with keywords returns as its page total (`chunk/chunk.go:936-951, 1127`; `TopN` there is 100): with 250 matches,
     page 1 of 20 must report 250.
-  - Any request with a dense leg: the number of candidates returned for limit = max(`TopN`, offset + limit).
-    Elasticsearch's kNN is bounded by `k` in the same way.
-  - C0 lists every reader of `Total` against these three rules.
-- **`KNNScores`.** One query per `_index` with the candidates' point ids as filter, returning the similarity in the
-  convention `RerankWithKNN` expects from Elasticsearch. Which convention that is (raw cosine or Elasticsearch's
-  rescaled `_score`) is a C0 item; the pin compares against a hand-computed cosine.
+  - Hybrid (C0 U8): the same exact count as text only. The hybrid's dense query carries the lexical filter, so
+    every dense hit is also a lexical match, and the union of §3.4's hybrid row is exactly the lexical match set.
+    The retrieval test and the MCP retrieval return this number as the user's total and page count
+    (`chunk/chunk.go:492, 533`; `mcp_retrieval.go:243`). Unverified: that Elasticsearch's `hits.total` for a
+    request with both `knn` and `query` counts the query's matches. C0 recalls it so; it was not checked against
+    documentation. Elasticsearch also stops counting at its default limit, which this surface does not reproduce.
+    `Total == 0` still means "no lexical match", which is what the relaxed retry reads.
+  - Dense only: the number of candidates returned for limit = max(`TopN`, offset + limit). Elasticsearch's kNN is
+    bounded by `k` in the same way.
+  - C0 listed every reader of `Total` (`c0_report.md` §3.4); with the hybrid rule above each is covered.
+- **`KNNScores`.** One query per `_index` with the candidates' point ids as filter (gate G3), returning the raw
+  cosine by chunk id. A chunk without a dense vector is absent from the answer (measured, G3 and G4);
+  `RerankWithKNN` reads a missing id as 0, as it does for Elasticsearch.
 - **A failed `KNNScores` must not rerank with zero vectors (review F8).** On a `KNNScores` error
   `scoreSearchResult` logs and falls back to `RerankStandard`, which reads `q_N_vec` from the chunks
   (`retrieval.go:605-620`; `reranker.go:236-248`, zero vector when absent). For qdrant the vector column is not
@@ -375,6 +460,16 @@ rule is untouched.
   would return up to 1024 vectors on every search to cover a failure case.
 - **Not implemented, refused by name:** `RunSQL`, `SearchByRegexp` (absent, so the caller's
   `ErrRegexpNotSupported`), `IndexDocument`, `DeleteDocument`, `BulkIndex`, memory and skill indices.
+- **`list_chunks` deep read (C0 U4).** `GrepAdapter.ListByDocIDs` (`agentic_rag/grep_service.go:64-79`) asks the
+  engine for `SearchByRegexp` with the pattern `.*` to list a document's chunks, and answers
+  `ErrRegexpNotSupported` when the engine has no regexp. That is a plain listing behind a regexp capability, so an
+  engine without regexp loses the deep read although it can list. Resolution, a general fix in that function: when
+  the engine is not `regexpSearchable`, `ListByDocIDs` lists through `Search` with the same scope it sends today
+  (`available_int` 1, `doc_id[]`, `must_not exists compile_kwd`), the same sort and select fields, paged to the end.
+  The adapter already has that listing as `fetchScoped` (:290). `ChunkStore` serves it as a sorted listing (§3.4
+  row 1). Regexp grep with a real pattern stays `ErrRegexpNotSupported` (gap 4). Not chosen: a `SearchByRegexp` on
+  `ChunkStore` that only accepts `.*`, because the grep paths test the same interface (:256, :353) and would then
+  take a branch that fails differently.
 
 ### 3.4b Feature gate: refusals that reach the user (review F4)
 
@@ -399,8 +494,16 @@ fallback.
   `RefuseDatasetFeature(ctx, feature, kbIDs) error`. The router implements it: it answers the named error when any of
   the datasets is profile-less, nil otherwise. Engines without the interface refuse nothing. A helper in
   `internal/engine` wraps the type assertion, so each entry gains one call.
-- Features: `text_to_sql`, `graph_search`, `wiki_search`.
+- Features: `text_to_sql`, `graph_search`, `wiki_search`, and from C0 `nav_keyword_search` and
+  `wiki_graph_keyword_search`.
 - Where each gate sits:
+  - `nav_keyword_search` (C0 U1): in `NavService.ListClusters` (`datasetnav.go:206`), before `searchNavForest`, only
+    when keywords are given. `ListClusters` is the one caller of `searchNavForest`, and it serves
+    `ListNavClusters` and `ListNavChildren` (`dataset_artifact_service.go:979-998`). The error already returns to
+    the API there.
+  - `wiki_graph_keyword_search` (C0 U2): in `GetWikiGraph`, inside its `keywords != ""` branch
+    (`dataset_artifact_service.go:615`), before the dataset read and the tokenizing. The error returns to the API.
+  - Both gates leave the keyword-less listing untouched.
   - `wiki_query` runs the `wiki_search` gate at the tool entry. That is after `CheckCanvasDependencies` and before
     `AvailableFor`, and the refusal is returned as the tool's error, not as an empty result (N3).
   - `graph_explore` runs the `graph_search` gate at the tool entry, before `Explore` and before any seed encoding.
@@ -432,12 +535,20 @@ Consequences, stated plainly:
   `wiki_query` tool.
 - The agent's `graph_explore` tool over an upstream dataset is refused, both with and without a seed vector.
 
-This is a new guard, so its reach is listed: the seven entries above. Five come from r1, and r2 added the
-`wiki_query` tool (N3) and the agentic `graph_explore` tool (N2). The gate reads only and writes nothing.
-C0's "feature-entry error paths" table classifies every other caller that swallows an engine error. Any further
-entry found there goes back to the design (C0's failure state); it does not take the gate silently.
-The dataset-structure graph (gap 3) and regexp grep (gap 4) already return their error to the caller by reading
-(`knowledge_compile/writer.go:189`, `ErrRegexpNotSupported`); C0 confirms that the user sees it.
+This is a new guard, so its reach is listed: nine entries. Five come from r1, r2 added the `wiki_query` tool (N3)
+and the agentic `graph_explore` tool (N2), and C0 added dataset navigation keywords (U1) and wiki-graph keywords
+(U2). The gate reads only and writes nothing.
+
+C0's "feature-entry error paths" table (`c0_report.md` §3.6) classified every caller that swallows an engine error:
+- The swallowing callers whose shapes `ChunkStore` refuses are all gated above, with one exception, U3, which is
+  resolved by giving the request its `KbIDs` (§3.2) so that nothing is refused.
+- The remaining swallowing callers send shapes `ChunkStore` serves, so no unit 7 refusal reaches them. They would
+  hide a transport error, as they do today on Elasticsearch. That is pre-existing.
+- The dataset-structure graph (gap 3) returns `errDatasetStructureUnsupported` to the handler before any search
+  (`dataset_structure_graph.go:670-681`), confirmed by C0's reading.
+- Regexp grep (gap 4) returns `ErrRegexpNotSupported` as the tool's error to the agent model
+  (`grep_service.go:370`). Whether the end user sees a message is not established; the agent sees the refusal and it
+  is not turned into an empty result.
 
 ### 3.5 Downside evaluation
 
@@ -446,12 +557,12 @@ operator should know; **low** = recorded.
 
 | # | Area | Finding | Severity | Evidence or gate |
 | --- | --- | --- | --- | --- |
-| 1 | Index layout | One collection per upstream dataset. By docs, Qdrant's guidance prefers few collections; each one carries fixed overhead (segments, WAL). Fine at lab scale (14 collections today); a tenant with hundreds of upstream datasets would feel it | medium | C0 gate G5 measures an empty and a small collection's disk and memory on the lab server |
-| 1b | Payload schema | Elasticsearch types fields by suffix (`_tks`, `_kwd`, `_int`, `_flt`, `_dt`, `_fea`, `_feas`, `q_*_vec`); Qdrant's payload is schemaless JSON. Chunks are stored as sent, with no renames (Infinity renames; this surface does not). Consequences: `tag_feas` is a plain object and `pagerank_fea` a number, scored in Go, not by the server; `position_int` stays a nested array; `*_dt` values are strings, so a date range filter needs its own index and is refused by name until C0 lists a caller; a filter on a field without a payload index is a scan (by docs). Selects: `row_id()` is ignored, `_score` is filled per hit, `q_<dim>_vec` returns the vector | low to medium | C0's shape table fixes the index list; pins C1a, C2j |
+| 1 | Index layout | One collection per upstream dataset. By docs, Qdrant's guidance prefers few collections; each one carries fixed overhead (segments, WAL). Fine at lab scale (14 collections today); a tenant with hundreds of upstream datasets would feel it | medium | measured (C0 G5): an empty dataset collection costs about 0.5 MiB on disk and two segments; two collections together added at most 32 MB of process memory, an upper bound that includes allocator noise |
+| 1b | Payload schema | Elasticsearch types fields by suffix (`_tks`, `_kwd`, `_int`, `_flt`, `_dt`, `_fea`, `_feas`, `q_*_vec`); Qdrant's payload is schemaless JSON. Chunks are stored as sent, with no renames (Infinity renames; this surface does not). Consequences: `tag_feas` is a plain object and `pagerank_fea` a number, scored in Go, not by the server; `position_int` stays a nested array; `*_dt` values are strings, so a date range filter needs its own index and is refused by name; C0's sweep found no dataset caller that sends a range filter (`c0_report.md` §3.7); a filter on a field without a payload index is a scan (by docs). Selects: `row_id()` is ignored, `_score` is filled per hit, `q_<dim>_vec` returns the vector | low to medium | C0's filter-key inventory is C1's input for further indexes; pins C1a, C1q, C2j |
 | 2 | Full-text semantics | No server-side analyzer or `query_string`. Terms and `minimum_should_match` are reproduced exactly as a filter; phrase slop is not; text-only ranking is an approximation of Elasticsearch's scoring | medium | by reading §2.2; Infinity and the OceanBase family already differ from Elasticsearch in the same places |
 | 3 | Ranking parity | Hybrid retrieval's final order comes from Go's rerank, so it is engine-independent given the same candidates. The candidate set can differ at the edges (item 2, and the dropped 0.001 text term). **Parity against Elasticsearch is not evidenced**: the lab stack has neither Elasticsearch nor Infinity | medium | unit 7 evidences the filter semantics against a Go reference evaluator over fixtures, not against a live Elasticsearch. A side-by-side run is a separate measurement, design first |
 | 4 | Sorted listing | A dataset-wide sorted listing reads and sorts the whole matched set client-side (by docs: Qdrant orders by one indexed key only) | medium | document-scoped listings are bounded by the document; the deploy unit times one dataset-wide listing |
-| 5 | Storage | Tokens are stored three times per chunk: the token strings, `lex_terms` and the `lexical` vector | low to medium | measured in G5 on a parsed test document |
+| 5 | Storage | Tokens are stored three times per chunk: the token strings, `lex_terms` and the `lexical` vector | low to medium | measured (C0 G5) on 400 synthetic points (1024 dimensions, 60 sparse terms, about 3 KB of payload text each): 6.8 MiB on disk. Synthetic, because the lab has no parsed document on this surface yet |
 | 6 | Update atomicity | `UpdateChunks` on lexical fields is two writes (§3.3) | medium | named failure state; pinned by an injected failure |
 | 7 | Sparse or BM25 | `modifier: idf` gives idf; tf saturation is client-side and has no length normalisation; 32-bit token hash collisions are possible (the fork accepts the same) | low | by docs and `text_lexical.py` |
 | 8 | Delete and update by document | Filtered delete and payload writes on an indexed `doc_id`; counts are exact at the time of the count, as on the fork surface | low | `COVERAGE.md` semantic notes apply unchanged |
@@ -468,14 +579,18 @@ entry with a message the user sees (§3.4b); none is silent:
 | 1 | Text-to-SQL chat over table-parser datasets (`RunSQL`). The table parser is refused at create and on update for an upstream dataset on Qdrant (default 5). A chat over a dataset that still has a field map is refused by the backstop gate | follow-up connector unit (coordinator defaults 1 and 5) |
 | 2 | GraphRAG search in chat, deep research and Dify (fusion with caller weights, `weight_flt` ordering) | follow-up connector unit: a server-side weighted query (by docs: formula scoring), after its gate |
 | 6 | Wiki search (its own field set over raw `content_with_weight`), through the service and the `wiki_query` tool | a further indexed vector for that field set, follow-up (coordinator default 6) |
-| 3 | Dataset-structure graph (engine allow-list) | add `qdrant` to the allow-list once its shapes are in C0's table |
-| 4 | Regexp grep in agentic retrieval | by docs, Qdrant has no regexp match; stays `ErrRegexpNotSupported` |
+| 7 | Dataset navigation with keywords (field set `content_ltks^10, content_sm_ltks`); refused at the entry (C0 U1) | per-field lexical indexing, the same follow-up as gap 6 |
+| 8 | Wiki graph with keywords (field set `title_tks^10, title_sm_tks^5, content_ltks^2, content_sm_ltks`); refused at the entry (C0 U2) | same follow-up |
+| 3 | Dataset-structure graph (engine allow-list) | add `qdrant` to the allow-list once its shapes are pinned; its text shape is the navigation field set, so it follows gap 7 |
+| 4 | Regexp grep in agentic retrieval with a real pattern | by docs, Qdrant has no regexp match; stays `ErrRegexpNotSupported`. The `list_chunks` deep read is not part of this gap any more (§3.4, C0 U4) |
 | 5 | Knowledge compile, wiki writes, dataset navigation, agentic retrieval | expected to work through the general translation, but **not pinned in unit 7**; a shape outside the translation is refused by name by the connector. Whether each caller shows that refusal is C0's "feature-entry error paths" table; a caller that swallows it takes the gate of §3.4b |
 
 **Verdict: no major downside.** Nothing here endangers the fork datasets or makes the surface unfit for upstream.
-The honest limits are items 2 and 3 (approximate text-only ranking, parity not measured) and gaps 1-6. Gaps 1, 2, 5
-and 6 are a reduction against "all upstream features" for upstream datasets on this engine. Gaps 1, 2 and 6 ship as
-refusals under coordinator defaults 1, 5 and 6 (§10).
+The honest limits are items 2 and 3 (approximate text-only ranking, parity not measured, and a score scale that may
+differ from a live Elasticsearch) and gaps 1-8. Gaps 1, 2 and 5-8 are a reduction against "all upstream features"
+for upstream datasets on this engine. Gaps 1, 2 and 6 ship as refusals under coordinator defaults 1, 5 and 6 (§10);
+gaps 7 and 8 are new in v3 and need the same kind of default. C0's verdict on the eight rows agrees: none endangers
+fork data or the surface's fitness.
 
 ## 4. Per-dataset dispatch (Q4)
 
@@ -606,19 +721,23 @@ Each unit has one job. A unit that fails goes back alone with its record (UNIT, 
 | --- | --- | --- | --- | --- | --- |
 | U0 | Amend the premises in the docs | this design | L18 and L42 text in `go_lab_rebase_prompt.md`; predicate design F3, D3 and D5 ("fork mode on ⇒ every dataset profiled" no longer holds; the double read of D5 now has a population); `COVERAGE.md` scope line | a reviewer finds a place that still states the old premise: fix in the same unit | — |
 | C0 | Enumerate request shapes and prove the Qdrant capabilities | §2.3, pinned `qdrant-go` | (a) a table consumer × request shape for every `Search`, `UpdateChunks`, `DeleteChunks` site, each marked wire, refuse-by-name or follow-up; (a2) four further tables from review r1: every `MatchTextExpr.Fields` set in use, every reader of `Total`, every first-write shape (with or without a vector, and who creates the store), every feature-entry error path (what the caller does with an engine error, and whether the user sees it); (b) a probe log on a throwaway collection for gates G1-G5; (c) the `KNNScores` convention and the rank-feature question of §3.4 | a gate fails: report it with the request and response body before any connector code. G1 or G2 failing reopens the downside verdict. A row in (a2) that the design does not cover (a field set, a `Total` reader, a vectorless first writer, a swallowing caller) goes back to the design before C1 and C2 | U0 |
-| C1 | `ChunkStore` write side | C0 table | create, insert, update, delete, drop, exists, get; wire tests; integration tests | a shape C0 did not list appears: refuse by name and add the row | C0 |
+| C1 | `ChunkStore` write side | C0 table (`c0/c0_report.md` §3.3, §3.5, §3.7) | create, insert, update, delete, drop, exists, get; wire tests; integration tests. First step: Serena `find_referencing_symbols` on the `DocEngine` write methods, because C0 could not run it and a call through a stored method value would escape its literal sweep | a shape C0 did not list appears: refuse by name and add the row. Serena finds a caller C0 missed: it goes back to the design with its shape | C0 |
 | C2 | `ChunkStore` search side | C0 table, C1's layout | filters, listing, lexical parser, dense, hybrid, text-only, multi-dataset merge, `KNNScores`; wire and integration tests | a `QueryBuilder` shape the parser cannot represent: stop and report, no approximation | C0, C1 |
-| C3 | Router and wiring | C1 types | `fork_qdrant_router.go` (explicit type, no embedding), `InitDocEngine`, site 8, the store drop in `deleteDataset`, the feature gate and its seven entry calls (including the `wiki_query` and `graph_explore` tool entries), `VisionStore()` passed on, the `KNNScores` error rule in `scoreSearchResult`, the wiki MAP pre-create condition | a `DocEngine` method without a routing rule does not compile; an optional interface of the bounded engine that is neither passed on nor listed as withheld turns pin R11 red | C1 |
+| C3 | Router and wiring | C1 types | `fork_qdrant_router.go` (explicit type, no embedding), `InitDocEngine`, site 8, the store drop in `deleteDataset`, the feature gate and its nine entry calls (including the `wiki_query` and `graph_explore` tool entries), `VisionStore()` passed on, the `KNNScores` error rule in `scoreSearchResult`, the wiki MAP pre-create condition; from C0: the two keyword gates (U1, U2), `KbIDs` on `structureNodeLoader` (U3), the `Search` listing in `ListByDocIDs` (U4) | a `DocEngine` method without a routing rule does not compile; an optional interface of the bounded engine that is neither passed on nor listed as withheld turns pin R11 red | C1 |
 | D1 | Dispatch | §4, §5.1, §5.2 | sites 1-7, the query-value validation, the removed refusal, the table-parser refusal on upstream create and update | a ninth dataset-kind reader is found: add it to §4's table in the same unit | U0 |
 | W1 | Web | §5.3 | the files of §5.3, Jest tests, `tsc`, lint | the upstream dialog does not type-check at HEAD: report the error; the fix must not edit the upstream file | — |
 | G1 | Wire goldens | D1, W1 | golden files in `internal/service/dataset/testdata/` and the tests on both sides that read them | one half cannot produce the golden's bytes: the golden is wrong or a side is; report which | D1, W1 |
 | P1 | Deploy and live acceptance | all | backup, snapshot, build, deploy, the acceptance run, the after-snapshot | any existing collection's point count or config differs with no ingestion running: stop, restore, report | all |
 
-C1-C3, D1 and W1 touch disjoint files and can run in parallel once U0 and C0 are reviewed. Reviews: C1, C2 and C3
+C1-C3, D1 and W1 touch disjoint files and can run in parallel once v3 is reviewed (U0 and C0 are done). Reviews: C1, C2 and C3
 are complex tier (wire contract, new guard); D1 complex (guards); W1, G1, U0 regular.
 
 The gates below test server capabilities only. None of review findings F1-F8 is a server capability, which is why
 C0 also carries the tables of (a2): with the gates alone, C0 would pass with every one of them open.
+
+C0 is done (`c0/c0_report.md` r2): G1-G4 pass on qdrant-go 1.19.0 with negative controls, G5 is measured, and the
+14 pre-existing collections were unchanged by the run. Its eight uncovered rows are taken in v3 (§12c), which
+unblocks C1 and C2 once v3 is reviewed.
 
 C0 gates on the pinned server:
 - G1: `min_should` filter over keyword `match` conditions on an array field.
@@ -682,6 +801,10 @@ change that must turn the pin red. **[I-Q]** = integration tier against the lab'
 | C1f | delete by `doc_id`, `doc_id[]`, `id[]`, `{id[], doc_id}`, `kb_id` [5] | filtered delete, exact count | drop that key from the filter |
 | C1g | delete with an empty id list | error | delete nothing and succeed |
 | C1h | update availability by `id[]` and by `doc_id` | payload write only | recompute vectors |
+| C1h2 | update `{id, doc_id}` → `{id, available_int}` (`chunk.go:1165`: the new value repeats `id`) | availability set; point id and `payload.id` unchanged | write `id` from the new value into the payload merge unchecked |
+| C1q | a created dataset collection (C0 addition 1) | its `payload_schema` lists `doc_id` and `lex_terms` as keyword and `available_int` as integer | skip one index. A result pin cannot see this: the filter answers the same without the index (measured, C0 row R-G1) |
+| U5a | each vectorless compile writer's row into a missing collection: contribution state, `kg_build_meta`, a merged product without a vector, a wiki product [4] | refused by name; the error reaches the compile task | create the collection without a dense vector; swallow the error |
+| U5b | the same four rows after one dense insert [4] | stored without a dense vector | require a vector on every row |
 | C1i | update title fields by `doc_id` (rename) | payload and `lexical`, `lex_terms` recomputed | payload only |
 | C1j | update content and token fields by `id` (chunk edit), with `q_N_vec` | payload, dense and `lexical` rewritten | keep the old dense vector |
 | C1k | update `{kb_id}` → `pagerank_fea`; `{exists}` → `{remove}` | set and removed | `remove` sets null |
@@ -700,7 +823,15 @@ change that must turn the pin red. **[I-Q]** = integration tier against the lab'
 | C2h | fusion with other weights | refused by name | run it as the recall pair |
 | C2i | two datasets, one without a collection | merged hits, missing one skipped | fail on the missing collection |
 | C2j | vector hydrate: `id[]`, select `q_N_vec` | vectors under the selected key | omit the vector |
-| C2k | `KNNScores` for returned candidates | each id's similarity in the agreed convention | return the first search's `_score` |
+| C2k | `KNNScores` for returned candidates, one of them without a dense vector | each id's raw cosine, equal to the hand-computed value; the vectorless id absent | return the first search's `_score`; report `(1 + cos) / 2` |
+| U6 | the G3 fixture vectors through `ChunkStore` (`_score` of a dense hit, `KNNScores`) and through the repository's `cosineSimilarity` and `RerankStandard` [2] | equal vector similarities | rescale either side |
+| U6b | dense search with `similarity` 0.95 on the G2c fixture | the hits with raw cosine ≥ 0.95 only | compare the threshold with a rescaled score |
+| U7 | dense request with `min_score`; with `num_candidates`; with an unknown key [3] | served, the key ignored; served; refused by name | refuse `min_score`; ignore unknown keys |
+| U8 | hybrid, 30 lexical matches of which 5 pass the dense threshold, limit 10 | `Total` 30; 5 dense hits first, then 5 lexical ones | report the number of hits returned |
+| C2n | a text match with `OrderBy`; a dense match with `OrderBy` [2] (C0 addition 2) | refused by name, no request | sort the scored hits |
+| U3 | `navigate_structure` snippet pass over an upstream dataset | the request carries `KbIDs`; snippets come back | leave `KbIDs` empty (the router refuses and the loader returns nothing) |
+| U4 | `list_chunks` deep read on an engine without `SearchByRegexp`; on one with it [2] | the document's chunks in reading order through `Search`; today's regexp path unchanged | return `ErrRegexpNotSupported` |
+| U4b | `grep_chunks` with a real pattern on the engine without regexp | `ErrRegexpNotSupported`, unchanged | route grep through the listing |
 | F1 | a hit with an object `tag_feas`, through `GetFields` into the rerank with a matching rank feature | `GetFields` returns JSON; the tag score is non-zero | render the map with `%v` |
 | F2 | text-only chunk list, 250 matches, `TopN` 100, page 1 of 20 and page 6 [2] | `Total` 250 on both; page 6 returns matches 101-120 | report the candidate count |
 | F3a | `MatchText` with the indexed field set, and with an empty `Fields` [2] | served | — (covered by C2g's mutant) |
@@ -712,7 +843,7 @@ change that must turn the pin red. **[I-Q]** = integration tier against the lab'
 | F8 | injected `KNNScores` failure through `RetrievalService`, chunks without the vector column | the retrieval returns the error | fall back to `RerankStandard` |
 | F8b | the same failure on an engine that selects the vector column | today's fallback, unchanged | return the error for every engine |
 | C2l | **[I-Q]** insert → hybrid search → `KNNScores` → delete on the pinned server | round trip with real scores | omit `lex_terms` on insert: the hybrid search returns nothing |
-| C2m | **[I-Q]** gates G1-G4 as tests [4] | pass on 1.19.0 | create the collection without `modifier: idf` (G2), without the keyword index (G1), with the id filter dropped (G3), with the vector made required by the client (G4) |
+| C2m | **[I-Q]** gates G1-G4 as tests [4] | pass on 1.19.0 | create the collection without `modifier: idf` (G2), with `min_count` 1 in the filter (G1; the index is pinned by C1q, not here), with the id filter dropped (G3), with the vector made required by the client (G4) |
 | D1a | create, `dataset_kind=upstream`, golden U1 | upstream route, no profile row | default an unknown value to fork |
 | D1b | create, absent, fork mode on, fork golden | fork route, profile row | default to upstream |
 | D1c | create, `fork`, fork mode off | 101 | create an upstream dataset |
@@ -733,7 +864,9 @@ change that must turn the pin red. **[I-Q]** = integration tier against the lab'
 | F4d | Dify retrieval with `use_kg` | named refusal in the error body | ignore the error |
 | F4e | wiki search over an upstream dataset, through `QueryPages` and through the `wiki_query` tool's result [2] (review r2 N3) | named refusal; the tool returns the error, not `emptyWikiResult()` | gate in `QueryPages` only (the tool turns it into an empty result); gate after `AvailableFor` |
 | F4g | `graph_explore` over an upstream dataset, with a seed vector and on the keyword fallback (no vector), unscoped and document-scoped [4] (review r2 N2) | the tool's public result carries the named refusal; no engine `Search` | no gate at the tool entry (the walk renders an empty graph) |
-| F4f | each of the seven entries over a fork-only or non-qdrant selection [7] | gate answers nil, behaviour unchanged | refuse for every dataset |
+| F4h | dataset navigation list with keywords over an upstream dataset; without keywords [2] (C0 U1) | named refusal in the API response, no engine `Search`; listed | gate the keyword-less listing too; no gate |
+| F4i | wiki graph with keywords over an upstream dataset; without keywords [2] (C0 U2) | named refusal in the API response; graph returned | no gate (the connector's refusal would still be visible, but after tokenizing) |
+| F4f | each of the nine entries over a fork-only or non-qdrant selection [9] | gate answers nil, behaviour unchanged | refuse for every dataset |
 | D1m | upstream create with `parser_id` `table` on qdrant; the same on a non-qdrant engine; a pipeline create [3] (review r2 N4) | refused by name, no row; created; created | drop the engine condition; refuse every create |
 | D1n | upstream update setting `parser_id` to `table` on qdrant; to another parser [2] (review r2 N5) | refused by name, row unchanged; updated | guard create only |
 | D1l | **[I-M]** create both kinds, then update each, on lab MySQL with the real validator | rows as designed; each update takes its kind's route | skip the profile row in the fork create: its update takes upstream's route |
@@ -747,7 +880,8 @@ change that must turn the pin red. **[I-Q]** = integration tier against the lab'
 | G1a | goldens U1, U2, S2, S3, R2 on the Go side | each passes upstream's allow-list and reaches the service unchanged | add a fork-only key to a golden |
 | P1a | **[I-Q]** deploy control | every pre-existing collection's point count and config equal before and after | control run of the diff itself: one point added to a scratch collection between two snapshots must be reported |
 
-Cells with no pin, on purpose: knowledge compile, wiki, navigation, agentic and GraphRAG shapes (gap 5; C0 decides),
+Cells with no pin, on purpose: the knowledge compile, wiki, navigation and agentic shapes that C0 marks "wire (gap
+5)" beyond the ones pinned above, the gated GraphRAG shapes,
 and ranking parity against Elasticsearch (downside 3).
 
 ## 9. Upstream-PR notes
@@ -761,7 +895,7 @@ Not for now (operator, 2026-11-17: "not yet"). Recorded so the later PR does not
   `ChunkStore`) but read fork tables.
 - Points upstream will likely ask about: the collection name (`chunks_` prefix exists for the lab's predicates;
   upstream may prefer Infinity's plain `<base>_<dataset>`), collection-per-dataset against payload multitenancy, the
-  lexical spec, and gaps 1-4.
+  lexical spec, the raw-cosine score scale, and gaps 1-8.
 - PR candidates found on the way: enumeration D5 (unbound `name` in `useUpdateKnowledge`), D6 (`UpdateDataset`
   audits as `create_dataset`), D7 (create form does not require `pipeline_version_id`).
 
@@ -781,8 +915,40 @@ reversible; the operator may override each. v2 is written to them:
 6. Wiki search over upstream datasets is refused by name (`1003adc56`), through the service and through the
    `wiki_query` tool (§3.4b). Follow-up: a wiki-search unit with a further indexed vector (gap 6).
 
-Nothing is open for the operator in v2.1. The two v2 questions (table-parser datasets, wiki search) are settled by
-defaults 5 and 6.
+The two v2 questions (table-parser datasets, wiki search) are settled by defaults 5 and 6.
+
+Open after v3. None blocks the review of v3; the first changes D1's scope, so it should be settled before D1.
+
+**1. Recommendation: drop default 5** (C0 addition 3).
+- Default 5 exists to keep a user from building a table dataset whose chats would then be refused by the
+  `text_to_sql` gate.
+- That refusal needs a field map, and the Go tree never writes one. By grep on this branch,
+  `parser_config.field_map` has one reader, `KnowledgebaseDAO.GetFieldMap` (`dao/kb.go:483-500`, called from
+  `chat_pipeline.go:523` and `dataset/lookup.go:28`), and no writer. The only other mention is the fork's refusal
+  text (`forkanswer/laberror.go:106`). In the fork the field map is written by the Python table chunker
+  (`vision_sidecar/vendor/rag/app/table.py:557-587`), which upstream datasets do not run.
+- The Go stack does have a table parser: `"table"` is a built-in pipeline (`ingestion/pipeline/builtin_registry.go:27`).
+  It produces chunks and no field map. So a table dataset created in Go has `len(fieldMap) == 0`, SQL chat is
+  skipped (`chat_pipeline.go:532`), and the chat is answered by ordinary retrieval. That is the same on every
+  engine, Elasticsearch included: SQL chat over a Go-parsed table dataset does not exist today.
+- So on Qdrant the table parser loses nothing against the other engines, and default 5 refuses a dataset that
+  works. Dropping it removes the §5.1 and §5.2 table-parser bullets, pins D1m and D1n, and the unguarded "third
+  writer" note. Gap 1 then reads: text-to-SQL is refused only for a dataset that carries a field map written
+  outside Go.
+- The `text_to_sql` gate stays in either case. It costs one check and is the only thing between an imported field
+  map and a silent fallback.
+- Not verified: what the Go table pipeline's chunks look like (I did not read the template), and so whether
+  retrieval over them is useful. That question is the same on every engine.
+- Until this is decided, the design keeps the guard as v2.1 wrote it.
+
+**2. Score scale** (C0 U6). Dense scores are raw cosine (§3.4). If a live Elasticsearch rescales to `(1 + cos) / 2`,
+which is recalled and unverified, the fixed thresholds are stricter on this surface than on Elasticsearch, as they
+already are on OceanBase. No action is needed unless Elasticsearch-scale behaviour is wanted; then it is one
+documentation check or probe outside the lab, and a one-line change with pins U6 and C2k.
+
+**3. Gaps 7 and 8** (C0 U1, U2). Dataset navigation with keywords and the wiki graph with keywords are refused by
+name over upstream datasets, like wiki search under default 6. They need the same kind of default, or the per-field
+lexical indexing follow-up has to move into unit 7 as a further connector unit.
 
 The questions as put in v1, now answered by the defaults above:
 
@@ -798,7 +964,14 @@ The questions as put in v1, now answered by the defaults above:
 
 ## 11. Open risks
 
-- The Qdrant capabilities behind §3 are by docs until C0's gates pass on 1.19.0. G1 or G2 failing reopens the verdict.
+- The Qdrant capabilities behind §3 are measured on 1.19.0 (C0 G1-G4). Still by docs: single-key server ordering,
+  and the absence of a regexp match.
+- Three Elasticsearch behaviours the design leans on are recalled, not checked, because the lab has no
+  Elasticsearch: the kNN score scale (U6), `hits.total` of a hybrid request (U8), and the union of `knn` and
+  `query` (§3.4). Each is marked where it is used.
+- The ordering "compile writes after the parse's first dense insert" (U5) is read, not pinned by an existing test.
+  If it does not hold somewhere, the compile task fails by name; it does not write a broken collection.
+- C0 could not run Serena; C1 starts with it (§7).
 - The `query_string` parser is the densest piece of new logic. Its fidelity is bounded by pins C2d-C2f, and by the
   rule that an unknown string is an error.
 - Parity with Elasticsearch is argued from the code path, not measured (downside 3).
@@ -849,6 +1022,52 @@ Each fold-in was checked at its cited lines at `fce66b6f2` before the change. Al
 | N3 wiki refusal swallowed by the tool | `agent/tool/wiki_query.go:80-102` | `wiki_search` gate at the tool entry before `AvailableFor`; the refusal is the tool's error | §3.4b table and gate placement | F4e |
 | N4 default 5 missing | `all_dataset_decisions.md` defaults 5, 6; `crud.go:95-104` | table parser refused at upstream create on qdrant; defaults 5 and 6 in §0 and §10 | §0, §5.1, §10, gap 1 | D1m |
 | N5 update bypasses a create-only guard | `update.go:133, 281`; `chat_pipeline.go:517-539` | refused on update as well; the `text_to_sql` chat gate stays as the backstop; upstream's document PATCH (`chunk_method` or `parser_id`) is named as the unguarded third writer | §3.4b consequences, §5.2 | D1n, F4a |
+
+## 12c. C0 (`c0_report.md` r2): resolution per uncovered row
+
+Each row was re-read at its cited lines on `lab/u7-create-forms` (`8faf93fe9`). All hold.
+
+| Row | Checked at | Resolution | Where | Pins |
+| --- | --- | --- | --- | --- |
+| U1 navigation field set | `nlp/datasetnav.go:398-408`; `codegraph callers searchNavForest` (one caller, `ListClusters` :206) | not indexed; refused by name at the entry (`nav_keyword_search`), keyword-less listing untouched; gap 7 | §3.4 field sets, §3.4b | F4h, F4f |
+| U2 wiki-graph field set | `dataset_artifact_service.go:630-650` | not indexed; refused by name at the entry (`wiki_graph_keyword_search`); gap 8 | §3.4 field sets, §3.4b | F4i, F4f |
+| U3 `structureNodeLoader` | `tool_navigate_structure.go:729-776`, `:201`; `codegraph callers structureNodeLoader` (one caller) | the caller passes its `datasetIDs`; the loader sets `KbIDs`. Nothing is refused, so nothing is swallowed | §3.2 admission | U3 |
+| U4 `list_chunks` needs regexp | `grep_service.go:64-110` | `ListByDocIDs` lists through `Search` when the engine has no regexp (general fix); grep with a real pattern stays refused | §3.4 | U4, U4b |
+| U5 vectorless compile writers | C0 §3.5 (not re-read line by line: the writer list is C0's) | precondition stated (after the parse's first dense insert); enforced by the F7 refusal, which reaches the compile task; no pre-create | §3.3 | U5a, U5b |
+| U6 dense score convention | `elasticsearch/chunk.go:2938-2939`; `oceanbase/helpers.go:125-146`; `reranker.go:236-248, 938-941`; `datasetnav.go:42-44, 1085-1113`; `chunk_helpers_test.go:157, 1028` | raw cosine for every dense `_score` and for `KNNScores`; threshold raw. Verified in C2 against hand-computed cosines and the repository's own cosine code. The live Elasticsearch scale is unverified | §3.4 | C2c, C2k, U6, U6b |
+| U7 `min_score` | `knowledge_compile/reader.go:536-568` | accepted and ignored, as on every engine; unknown keys refused by name | §3.4 extra options | U7 |
+| U8 hybrid total | `chunk/chunk.go:492, 533` by C0; the union argument in §3.4 | exact count of the lexical filter, as for text only | §3.4 total | U8 |
+
+C0 author's additions:
+
+| Addition | Resolution | Where |
+| --- | --- | --- |
+| 1, R-G1: an index mutant cannot turn a result pin red | accepted as recorded: the index is pinned by reading `payload_schema` | pin C1q; C2m's G1 mutant changed |
+| 2: a text or dense match with `OrderBy` | accepted as recorded: refused by name; every sender is gated | §3.4 table; pin C2n |
+| 3: no Go writer of `parser_config.field_map` | confirmed by grep. Recommendation: drop default 5 | §10 point 1 |
+
+Also folded in from C0: the G5 figures (downsides 1 and 5), the rank-feature reading (§3.4), the `id` repeated in an
+availability update (pin C1h2), and the open Serena run (C1's first step). C0's filter-key inventory
+(`c0_report.md` §3.7) is C1's input for further payload indexes; the design still requires only the three of §3.1.
+
+## Register candidates from C0 (for the coordinator)
+
+Not fixed in unit 7 except where noted. Proposed wording, upstream origin in each case:
+
+1. **Compile `SearchSimilar` sends `min_score`, which no engine reads.** `knowledge_compile/reader.go:544` puts
+   `min_score` into the dense expression's `ExtraOptions`, and the comment at :565-568 says the engine enforces KNN
+   eligibility with it. No engine reads the key (grep: those are its only two lines). So eligibility for compile's
+   similar-product lookup is enforced nowhere, on any engine. Unit 7 ignores the key for parity (§3.4).
+2. **`list_chunks` deep read requires a regexp capability for a match-all listing.**
+   `GrepAdapter.ListByDocIDs` (`agentic_rag/grep_service.go:77-79`) answers `ErrRegexpNotSupported` on an engine
+   without `SearchByRegexp`, although it only lists a document's chunks. Unit 7 fixes it generally (§3.4, U4); it is
+   an upstream PR candidate.
+3. **The Go tree has no writer of `parser_config.field_map`.** `dao/kb.go:483-500` is the only reader. SQL chat is
+   reachable only for a dataset whose field map was written outside Go, so the Go table pipeline
+   (`builtin_registry.go:27`) gives no text-to-SQL on any engine. Whether the Go table pipeline should write one is
+   the text-to-SQL follow-up's first question.
+
+From this design, same class: engines disagree on the dense score scale if Elasticsearch rescales (U6, unverified).
 
 ## Register candidates
 
