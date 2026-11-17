@@ -8,6 +8,7 @@ import (
 	"math/big"
 	"net/http"
 	"ragflow/internal/permission"
+	permissionresponse "ragflow/internal/permission/response"
 	"strings"
 	"unicode/utf8"
 
@@ -189,6 +190,19 @@ func forkDatasetKeys(data map[string]interface{}, parserID, profile string, conf
 	data["chunk_method"] = entity.LegacyParserID(parserID)
 }
 
+// datasetCreateChecker is the part of the permission checker a dataset create
+// asks.
+type datasetCreateChecker interface {
+	CheckTenant(ctx context.Context, tenantID string, requirement permission.TenantRequirement) error
+	CheckFeature(ctx context.Context, feature permission.Feature, action permission.Action) error
+	GrantResourceOwner(ctx context.Context, resource permission.ResourceRef) error
+}
+
+// forkCreateChecker returns the fork create's checker on db. Tests replace it:
+// the community policy grants nothing and checks no feature beyond the
+// identity, so its calls are otherwise unobservable.
+var forkCreateChecker = func(db *gorm.DB) datasetCreateChecker { return permission.NewDatabaseChecker(db) }
+
 // CreateForkDataset is POST /datasets on the fork-profile engine: the
 // validator's create dump (CreateDatasetReq, defaults filled), then
 // create_dataset's order (dataset_api_service.py:310-381): the request block
@@ -224,6 +238,17 @@ func (d *DatasetService) CreateForkDataset(ctx context.Context, tenantID string,
 	tenant, err := d.tenantDAO.GetByID(ctx, dao.DB, tenantID)
 	if err != nil || tenant == nil {
 		return nil, forkRefusal(common.CodeDataError, "Tenant not found.")
+	}
+	// Upstream create's checks, in its order (CreateDataset): tenant
+	// membership, then the dataset write feature (register RC-169).
+	checker := forkCreateChecker(dao.DB)
+	if err := checker.CheckTenant(ctx, tenantID, permission.TenantMember); err != nil {
+		code, permissionErr := permissionresponse.Normalize(err)
+		return nil, forkRefusal(code, permissionErr.Error())
+	}
+	if err := checker.CheckFeature(ctx, "dataset", permission.ActionWrite); err != nil {
+		code, permissionErr := permissionresponse.Normalize(err)
+		return nil, forkRefusal(code, permissionErr.Error())
 	}
 	defaults, err := dao.TenantDefaultModels(ctx, dao.DB, tenantID)
 	if err != nil {
@@ -304,6 +329,9 @@ func (d *DatasetService) CreateForkDataset(ctx context.Context, tenantID string,
 	}
 	err = dao.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := d.kbDAO.Create(ctx, tx, kb); err != nil {
+			return err
+		}
+		if err := forkCreateChecker(tx).GrantResourceOwner(ctx, permission.ResourceRef{Kind: permission.ResourceKindDataset, ID: kb.ID}); err != nil {
 			return err
 		}
 		// An update after the insert: GORM leaves a zero value of a column

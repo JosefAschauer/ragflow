@@ -256,6 +256,10 @@ func (h *DatasetsHandler) CreateDataset(c *gin.Context) {
 		if !ok {
 			return
 		}
+		// The fork's route writes into the user's own tenant.
+		if datasetAppQuotaRefused(c, user.ID, operationLog) {
+			return
+		}
 		result, err := h.forkDatasetRoutes.CreateForkDataset(c.Request.Context(), user.ID, contentType, body)
 		if err != nil {
 			writeForkRouteError(c, err)
@@ -314,26 +318,8 @@ func (h *DatasetsHandler) CreateDataset(c *gin.Context) {
 		tenantID = user.ID
 	}
 
-	// Application quota: every new dataset counts as one app, matching
-	// Python's check_dynamic_resources(apps=1).
-	if billingService := billing.Get(); billingService != nil && billingService.Enabled() {
-		if quotaErr := billingService.CheckResources(ctx, tenantID, billing.ResourceDelta{Apps: 1}); quotaErr != nil {
-			var insufficient *billing.InsufficientResourceError
-			if errors.As(quotaErr, &insufficient) {
-				common.RespondError(c, common.CodeBillingAppsInsufficient, quotaErr.Error(), common.ResponseOptions{Detail: gin.H{
-					"resource": "apps",
-					"current":  insufficient.Current,
-					"limit":    insufficient.Limit,
-				}})
-				operationLog.Code = int(common.CodeBillingAppsInsufficient)
-				operationLog.Error = insufficient
-				return
-			}
-			common.RespondError(c, common.CodeServerError, quotaErr.Error())
-			operationLog.Code = int(common.CodeServerError)
-			operationLog.Error = quotaErr
-			return
-		}
+	if datasetAppQuotaRefused(c, tenantID, operationLog) {
+		return
 	}
 
 	result, code, err := h.datasetsService.CreateDataset(ctx, &req)
@@ -345,6 +331,36 @@ func (h *DatasetsHandler) CreateDataset(c *gin.Context) {
 	}
 
 	common.RespondSuccess(c, result, "success")
+}
+
+// datasetAppQuotaRefused answers a dataset create that the application quota
+// refuses: every new dataset counts as one app, matching Python's
+// check_dynamic_resources(apps=1). Both create routes ask it before the
+// service writes anything.
+func datasetAppQuotaRefused(c *gin.Context, tenantID string, operationLog *common.OperationLog) bool {
+	billingService := billing.Get()
+	if billingService == nil || !billingService.Enabled() {
+		return false
+	}
+	quotaErr := billingService.CheckResources(c.Request.Context(), tenantID, billing.ResourceDelta{Apps: 1})
+	if quotaErr == nil {
+		return false
+	}
+	var insufficient *billing.InsufficientResourceError
+	if errors.As(quotaErr, &insufficient) {
+		common.RespondError(c, common.CodeBillingAppsInsufficient, quotaErr.Error(), common.ResponseOptions{Detail: gin.H{
+			"resource": "apps",
+			"current":  insufficient.Current,
+			"limit":    insufficient.Limit,
+		}})
+		operationLog.Code = int(common.CodeBillingAppsInsufficient)
+		operationLog.Error = insufficient
+		return true
+	}
+	common.RespondError(c, common.CodeServerError, quotaErr.Error())
+	operationLog.Code = int(common.CodeServerError)
+	operationLog.Error = quotaErr
+	return true
 }
 
 // GetDataset handles GET /api/v1/datasets/:dataset_id.
