@@ -248,45 +248,50 @@ class TinyLoadPin(TinyModelCase):
                 with self.assertRaises(jn.KeyMismatch):
                     jn.load_from_snapshot(str(root), dtype=torch.float32)
 
-    def test_projector_loaded_from_checkpoint(self):
+    def test_projector_loaded_from_checkpoint_with_its_lora_side_path(self):
         projector = self.model.multi_vector_projector
+        self.assertIsInstance(projector, jn.LoraLinear)
         base = self.parts["base"]
         lora = self.parts["lora"]
         a = lora["base_model.model.multi_vector_projector.lora_A.retrieval.weight"]
         b = lora["base_model.model.multi_vector_projector.lora_B.retrieval.weight"]
-        expected = base["multi_vector_projector.weight"] + (TINY_ALPHA / TINY_R) * (b @ a)
-        torch.testing.assert_close(projector.weight.data, expected)
-        torch.testing.assert_close(projector.bias.data, base["multi_vector_projector.bias"])
+        torch.testing.assert_close(projector.base.weight.data, base["multi_vector_projector.weight"])
+        torch.testing.assert_close(projector.base.bias.data, base["multi_vector_projector.bias"])
+        x = torch.randn(3, 64)
+        expected = projector.base(x) + (TINY_ALPHA / TINY_R) * (x @ a.T @ b.T)
+        torch.testing.assert_close(projector(x), expected)
 
-    def test_retrieval_lora_merged_into_language_linears_only(self):
+    def test_retrieval_lora_side_path_on_language_linears_only(self):
         target = "model.language_model.layers.1.mlp.down_proj"
         lora = self.parts["lora"]
-        a = lora[f"base_model.model.{target}.lora_A.retrieval.weight"]
-        b = lora[f"base_model.model.{target}.lora_B.retrieval.weight"]
-        base = self.parts["base"]["model.layers.1.mlp.down_proj.weight"]
-        merged = dict(self.model.backbone.named_modules())[target].weight.data
-        torch.testing.assert_close(merged, base + (TINY_ALPHA / TINY_R) * (b @ a))
-        visual = dict(self.model.backbone.named_modules())["model.visual.blocks.0.mlp.down_proj"].weight.data
-        torch.testing.assert_close(visual, self.parts["base"]["visual.blocks.0.mlp.down_proj.weight"])
+        module = dict(self.model.backbone.named_modules())[target]
+        self.assertIsInstance(module, jn.LoraLinear)
+        torch.testing.assert_close(module.base.weight.data, self.parts["base"]["model.layers.1.mlp.down_proj.weight"])
+        torch.testing.assert_close(module.lora_A.weight.data, lora[f"base_model.model.{target}.lora_A.retrieval.weight"])
+        torch.testing.assert_close(module.lora_B.weight.data, lora[f"base_model.model.{target}.lora_B.retrieval.weight"])
+        self.assertEqual(module.scaling, TINY_ALPHA / TINY_R)
+        wrapped = [n for n, m in self.model.named_modules() if isinstance(m, jn.LoraLinear)]
+        self.assertEqual(len(wrapped), len(self.parts["targets"]))
+        visual = dict(self.model.backbone.named_modules())["model.visual.blocks.0.mlp.down_proj"]
+        self.assertIs(type(visual), nn.Linear)
+        torch.testing.assert_close(visual.weight.data, self.parts["base"]["visual.blocks.0.mlp.down_proj.weight"])
 
 
 class Bfloat16LoadPin(unittest.TestCase):
-    """The instance loads bfloat16: the merge runs in float32 and is rounded once into bf16; a forward works."""
+    """The instance loads bfloat16: base weights stay as loaded, the LoRA side path is bf16 too, a forward works."""
 
-    def test_bf16_merge_projector_and_forward(self):
+    def test_bf16_side_path_projector_and_forward(self):
         with tempfile.TemporaryDirectory() as tmp:
             parts = build_tiny_snapshot(Path(tmp))
             model = jn.load_from_snapshot(tmp, dtype=torch.bfloat16)
-        scale = TINY_ALPHA / TINY_R
         target = "model.language_model.layers.0.self_attn.q_proj"
-        a = parts["lora"][f"base_model.model.{target}.lora_A.retrieval.weight"]
-        b = parts["lora"][f"base_model.model.{target}.lora_B.retrieval.weight"]
+        module = dict(model.backbone.named_modules())[target]
         base = parts["base"]["model.layers.0.self_attn.q_proj.weight"].to(torch.bfloat16)
-        expected = (base.to(torch.float32) + scale * (b @ a)).to(torch.bfloat16)
-        merged = dict(model.backbone.named_modules())[target].weight.data
-        self.assertEqual(merged.dtype, torch.bfloat16)
-        self.assertTrue(torch.equal(merged, expected))
-        self.assertEqual(model.multi_vector_projector.weight.dtype, torch.bfloat16)
+        self.assertTrue(torch.equal(module.base.weight.data, base))  # not merged: W stays the checkpoint's W
+        a = parts["lora"][f"base_model.model.{target}.lora_A.retrieval.weight"].to(torch.bfloat16)
+        self.assertTrue(torch.equal(module.lora_A.weight.data, a))
+        self.assertEqual(module.lora_B.weight.dtype, torch.bfloat16)
+        self.assertEqual(model.multi_vector_projector.base.weight.dtype, torch.bfloat16)
         single = model.encode_text(["a b c", "d"], task="retrieval", return_numpy=True)
         self.assertEqual((single.dtype, single.shape), (np.float32, (2, 64)))
         page = model.encode_image([Image.open(FIXTURES / "rope_1.png").convert("RGB")], task="retrieval", return_multivector=True, return_numpy=True)
@@ -295,15 +300,40 @@ class Bfloat16LoadPin(unittest.TestCase):
 
 
 class LoraPin(unittest.TestCase):
-    def test_merge_on_4x4_linear_equals_base_plus_low_rank(self):
+    def test_side_path_on_4x4_linear_equals_base_plus_low_rank(self):
         torch.manual_seed(1)
-        linear = nn.Linear(4, 4)
         base = nn.Linear(4, 4)
-        base.load_state_dict(linear.state_dict())
         a, b = torch.randn(2, 4), torch.randn(4, 2)
-        jn.merge_lora({"t": linear}, {"t": {"A": a, "B": b}}, scale=2.0)
+        holder = nn.Module()
+        holder.t = base
+        wrapper = jn.attach_lora(holder, "t", a, b, 2.0)
+        self.assertIs(holder.t, wrapper)
         x = torch.randn(3, 4)
-        torch.testing.assert_close(linear(x), base(x) + 2.0 * (x @ a.T @ b.T))
+        torch.testing.assert_close(holder.t(x), base(x) + 2.0 * (x @ a.T @ b.T))
+        with self.assertRaises(jn.KeyMismatch):
+            jn.attach_lora(holder, "t.base", torch.randn(2, 5), b, 2.0)
+
+    def test_side_path_rounds_like_multi_adapter_linear_in_bf16(self):
+        """U0b JinaDrift cause 2: the checkpoint's MultiAdapterLinear adds a separately rounded low-rank term,
+        `result + lora_B(lora_A(x)) * scaling`. Bit-identical to that expression under bf16 autocast; a merged
+        W + B @ A is not (the pin's data is chosen so it differs)."""
+        torch.manual_seed(7)
+        base = nn.Linear(256, 192).to(torch.bfloat16)
+        with torch.no_grad():
+            base.weight.mul_(8)
+        a = (torch.randn(32, 256) * 0.05).to(torch.bfloat16)
+        b = (torch.randn(192, 32) * 0.05).to(torch.bfloat16)
+        x = (torch.randn(64, 256) * 30).to(torch.bfloat16)
+        holder = nn.Module()
+        holder.t = base
+        jn.attach_lora(holder, "t", a, b, 1.0)
+        F = torch.nn.functional
+        with torch.no_grad(), torch.autocast("cpu", dtype=torch.bfloat16):
+            got = holder.t(x)
+            reference = F.linear(x, base.weight, base.bias) + F.linear(F.linear(x, a), b) * 1.0
+            merged = F.linear(x, (base.weight.float() + b.float() @ a.float()).to(torch.bfloat16), base.bias)
+        self.assertTrue(torch.equal(got, reference))
+        self.assertFalse(torch.equal(merged, reference))
 
     def test_scale_and_unsupported_variants(self):
         config = _fixture("adapter_config.json")
@@ -423,13 +453,15 @@ class DevicePin(TinyModelCase):
     def test_to_moves_projector_with_backbone(self):
         try:
             self.model.to(dtype=torch.float64)
-            self.assertEqual(self.model.multi_vector_projector.weight.dtype, torch.float64)
+            self.assertEqual(self.model.multi_vector_projector.base.weight.dtype, torch.float64)
+            self.assertEqual(self.model.multi_vector_projector.lora_A.weight.dtype, torch.float64)
             self.assertEqual(self.model.backbone.model.language_model.norm.weight.dtype, torch.float64)
             out = self.model.encode_text(["x"], task="retrieval", return_multivector=True, return_numpy=True)
             self.assertEqual(out.shape[-1], TINY_PROJECTOR_DIM)
         finally:
             self.model.to(dtype=torch.float32)
-        self.assertIn("multi_vector_projector.weight", dict(self.model.named_parameters()))
+        self.assertIn("multi_vector_projector.base.weight", dict(self.model.named_parameters()))
+        self.assertIn("multi_vector_projector.lora_B.weight", dict(self.model.named_parameters()))
 
 
 class ForwardInputPin(TinyModelCase):

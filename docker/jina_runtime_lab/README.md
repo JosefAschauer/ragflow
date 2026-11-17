@@ -9,11 +9,12 @@ The HTTP contract (`/health`, `/embed`, `/pooling`, `/score`) is production's, u
 
 | | Production (`jina-hf-runtime`) | This copy |
 |---|---|---|
-| Model construction | `AutoModel.from_pretrained(..., trust_remote_code=True)`: the checkpoint's frozen 4.5x Qwen2.5-VL copy, PEFT task adapters | `jina_v4_native.load_jina_v4`: transformers' own `Qwen2_5_VLForConditionalGeneration`, the `retrieval` LoRA merged into the weights at load (`W += alpha/r * B @ A`, float32, stored in the model dtype), projector loaded by key; no `*.py` is fetched (`ALLOW_PATTERNS`) |
+| Model construction | `AutoModel.from_pretrained(..., trust_remote_code=True)`: the checkpoint's frozen 4.5x Qwen2.5-VL copy, PEFT task adapters | `jina_v4_native.load_jina_v4`: transformers' own `Qwen2_5_VLForConditionalGeneration`, the `retrieval` LoRA kept as a side path on each target (`LoraLinear`: `base(x) + lora_B(lora_A(x)) * alpha/r`, as the checkpoint's `MultiAdapterLinear` computes it), projector loaded by key and wrapped the same way; no `*.py` is fetched (`ALLOW_PATTERNS`) |
 | Revision | `HF_RUNTIME_REVISION` optional (unset in production: loads `main`) | required: unset raises `RevisionMissing` before anything is fetched (Q6) |
 | Attention | `HF_RUNTIME_ATTN_IMPLEMENTATION=flash_attention_2` set, flash-attn not installed, remote code silently uses sdpa | sdpa by default; flash-attn is not installed, so asking for it fails at load |
-| Vision attention | frozen `Qwen2_5_VLVisionSdpaAttention`: one sdpa call over the whole patch sequence with a boolean block-diagonal mask (4.57 picks it: config `flash_attention_2` is overridden to `sdpa` and propagated to the vision sub-config) | the same form, bound over 5.23's per-window sdpa calls (`use_masked_vision_sdpa`). Both are equal in exact arithmetic, but in bf16 they round differently, and the ViT's residual stream (norms up to ~3e4) amplifies it: the 2026-11-17 gate saw image-token cosines down to 0.0017. With the masked form the bf16 tower is bit-identical to the frozen one on CPU (gate pages 0 and 1, all 32 blocks and the merger; `tests/vision_tower_compare.py`); in fp32 both forms agree to 2e-5. Pinned against a frozen-code bf16 golden (`tests/fixtures/vit_golden.safetensors`) |
-| `HF_RUNTIME_DEVICE_MAP` | supported | removed (the loader merges on the CPU, then `server.py` moves the model) |
+| Vision attention | frozen `Qwen2_5_VLVisionSdpaAttention`: one sdpa call over the whole patch sequence with a boolean block-diagonal mask (4.57 picks it: config `flash_attention_2` is overridden to `sdpa` and propagated to the vision sub-config) | the same form, bound over 5.23's per-window sdpa calls (`use_masked_vision_sdpa`). Both are equal in exact arithmetic, but in bf16 they round differently, and the ViT's residual stream (norms up to ~3e4) amplifies it: the 2026-11-17 gate saw image-token cosines down to 0.0017. With the masked form the bf16 tower is bit-identical to the frozen one on CPU and on CUDA (gate pages 0 and 1, all 32 blocks and the merger; both sides use the mem-efficient sdpa kernel on CUDA; `tests/vision_tower_compare.py`); in fp32 both forms agree to 2e-5. Pinned against a frozen-code bf16 golden (`tests/fixtures/vit_golden.safetensors`) |
+| LoRA | PEFT `MultiAdapterLinear`, unmerged | the same unmerged side path. A load-time merge (`W + B @ A` rounded once in bf16) changes the language model from layer 0 on (cosine min 0.9992 at layer 0 on a page sequence) and the 36 layers amplify it into the page drift the second gate run showed; with the side path the first decoder layers are bit-identical to production on CUDA (gate pages 0 and 1, flash sdpa on both sides; `tests/lm_compare.py`) |
+| `HF_RUNTIME_DEVICE_MAP` | supported | removed (the loader builds on the CPU, then `server.py` moves the model) |
 | transformers / hub / tokenizers | 4.57.6 / 0.36.2 / 0.22.2 | 5.23.0 (exact pin: every load-bearing fact was read on it; a bump re-runs the gate) / 1.33.0 / 0.23.3 |
 | peft, qwen-vl-utils, einops | installed (imported only by the remote code) | uninstalled |
 | CPU fallback on a GPU OOM | moves the model to the CPU as float32 (about 15 GB of host memory) | off in the lab instance (`HF_RUNTIME_CPU_FALLBACK=0` in the compose file): a GPU OOM answers 503, which the gate reports as `GateError`. The float32 model fits neither the instance's 12 GiB cap nor the host |
@@ -73,11 +74,12 @@ docker/jina_runtime_lab/tests/run_tests.sh            # unit pins for the loader
   4.57.6, written by `tests/reference_457.py rope-golden` in `rf-jina-hf-runtime:latest` (network none).
 - `tests/test_server_e2e.py`: the baked `server.py` over HTTP on the tiny checkpoint (offline, pinned revision,
   batch 3) equals direct loader calls split the same way; the CPU-fallback switch answers a GPU OOM with 503.
-- `tests/measure_merge_residual.py` (evidence, not a pin): the bf16 rounding residual of the load-time merge on the
+- `tests/vision_tower_compare.py` and `tests/lm_compare.py` (diagnosis, not pins): the vision tower and the first
+  decoder layers, frozen 4.57 against native 5.23, block by block on CPU or CUDA with identical inputs.
+- `tests/measure_merge_residual.py` (evidence for the removed merge, not a pin): the bf16 rounding residual of a load-time merge on the
   real 253 targets, streamed on the CPU. Result 2026-11-16: mean |round(W+Δ) − (W+Δ)| 2.74e-5 = 0.14% of mean |W|
   (0.0194), max 3.8e-3; ‖residual‖/‖Δ‖ 2.6% overall, worst 5.8% (layer 0 `k_proj`), projector 4.7%; 3.3% of elements
-  lose their Δ entirely. If the gate shows JinaDrift uniform over all tokens, this merge is the first suspect; the
-  exact alternative is an unmerged `base(x) + B(A(x))` side path.
+  lose their Δ entirely. That residual is why the loader keeps the LoRA unmerged.
 - `tests/processor_parity.py`: the 5.23 processor against the 4.57 remote processor on the gate's 40 texts and 20
   pages (dump from `tests/reference_457.py processor-dump`). Result 2026-11-16: identical token ids and grids for all
   inputs, pixel values bit-identical (max abs diff 0.0).

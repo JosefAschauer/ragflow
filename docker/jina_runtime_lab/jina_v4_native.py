@@ -2,7 +2,7 @@
 
 The checkpoint ships a frozen copy of the transformers 4.5x Qwen2.5-VL modeling that does not build on
 transformers 5. This module loads the same weights into the native `Qwen2_5_VLForConditionalGeneration`,
-merges the `retrieval` LoRA adapter into the base weights at load, adds the 128-d multi-vector projector,
+keeps the `retrieval` LoRA adapter as a side path on its targets, adds the 128-d multi-vector projector,
 and reproduces the remote `encode_text` / `encode_image` contract (prompts, pooling, return shapes).
 Design: docs/develop/audits/deprecated_colpali_20261116/u0b_native_loader_design.md (v1.1).
 """
@@ -140,7 +140,7 @@ def load_projector(snapshot: str, *, in_features: int, out_features: int, dtype:
 
 
 def lora_scale(adapter_config: Mapping[str, Any]) -> float:
-    """alpha / r for a plain LoRA; any variant the merge does not reproduce is refused."""
+    """alpha / r for a plain LoRA; any variant the side path does not reproduce is refused."""
     unsupported = {
         "use_rslora": bool(adapter_config.get("use_rslora")),
         "use_dora": bool(adapter_config.get("use_dora")),
@@ -153,7 +153,7 @@ def lora_scale(adapter_config: Mapping[str, Any]) -> float:
     }
     flagged = sorted(name for name, bad in unsupported.items() if bad)
     if flagged:
-        raise KeyMismatch(f"adapter config not supported by the load-time merge: {flagged}")
+        raise KeyMismatch(f"adapter config not supported by the LoRA side path: {flagged}")
     return float(adapter_config["lora_alpha"]) / float(adapter_config["r"])
 
 
@@ -202,22 +202,43 @@ def check_lora_coverage(
         )
 
 
-def merge_lora(modules: Mapping[str, nn.Module], lora: Mapping[str, Mapping[str, torch.Tensor]], scale: float) -> int:
-    """W += scale * B @ A for every target, computed in float32 and stored in the weight's dtype."""
-    for target, sides in lora.items():
-        module = modules.get(target)
-        if not isinstance(module, nn.Linear):
-            raise KeyMismatch(f"LoRA target {target} is not a Linear of the model")
-        weight = module.weight
-        lora_a = sides["A"].to(device=weight.device, dtype=torch.float32)
-        lora_b = sides["B"].to(device=weight.device, dtype=torch.float32)
-        if lora_a.shape[0] != lora_b.shape[1] or (lora_b.shape[0], lora_a.shape[1]) != tuple(weight.shape):
-            raise KeyMismatch(
-                f"LoRA shapes for {target}: A{tuple(lora_a.shape)} B{tuple(lora_b.shape)} W{tuple(weight.shape)}"
-            )
+class LoraLinear(nn.Module):
+    """A target Linear with the task LoRA kept as a side path, as the checkpoint's MultiAdapterLinear computes it:
+    base(x) + lora_B(lora_A(x)) * scaling, each term rounded on its own. Merging B @ A into W rounds W + delta once
+    instead; in bf16 that changes the language model's output from layer 0 on, and long image sequences amplify it
+    (U0b gate 2026-11-17, tests/lm_compare.py: unmerged is bit-identical to production on CUDA, merged is not)."""
+
+    def __init__(self, base: nn.Linear, lora_a: torch.Tensor, lora_b: torch.Tensor, scaling: float) -> None:
+        super().__init__()
+        self.base = base
+        self.lora_A = nn.Linear(lora_a.shape[1], lora_a.shape[0], bias=False, device=base.weight.device, dtype=base.weight.dtype)
+        self.lora_B = nn.Linear(lora_b.shape[1], lora_b.shape[0], bias=False, device=base.weight.device, dtype=base.weight.dtype)
         with torch.no_grad():
-            weight.copy_((weight.to(torch.float32) + scale * (lora_b @ lora_a)).to(weight.dtype))
-    return len(lora)
+            self.lora_A.weight.copy_(lora_a)
+            self.lora_B.weight.copy_(lora_b)
+        self.scaling = scaling
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        result = self.base(x)
+        result_dtype = result.dtype
+        x = x.to(self.lora_A.weight.dtype)
+        return (result + self.lora_B(self.lora_A(x)) * self.scaling).to(result_dtype)
+
+
+def attach_lora(root: nn.Module, path: str, lora_a: torch.Tensor, lora_b: torch.Tensor, scaling: float) -> LoraLinear:
+    """Replace the Linear at `path` under `root` with its LoRA side-path wrapper."""
+    parent_name, _, attr = path.rpartition(".")
+    parent = root.get_submodule(parent_name) if parent_name else root
+    base = getattr(parent, attr, None)
+    if not isinstance(base, nn.Linear):
+        raise KeyMismatch(f"LoRA target {path} is not a Linear of the model")
+    if lora_a.shape[0] != lora_b.shape[1] or (lora_b.shape[0], lora_a.shape[1]) != tuple(base.weight.shape):
+        raise KeyMismatch(
+            f"LoRA shapes for {path}: A{tuple(lora_a.shape)} B{tuple(lora_b.shape)} W{tuple(base.weight.shape)}"
+        )
+    wrapper = LoraLinear(base, lora_a, lora_b, scaling)
+    setattr(parent, attr, wrapper)
+    return wrapper
 
 
 def read_lora(adapter_file: str, pairs: Mapping[str, Mapping[str, str]]) -> dict[str, dict[str, torch.Tensor]]:
@@ -419,7 +440,7 @@ class JinaEmbeddingsV4Native(nn.Module):
 
 
 def _check_supported(task: str | None, truncate_dim: int | None) -> None:
-    # Only the retrieval adapter is merged, and the runtime never truncates.
+    # Only the retrieval adapter is loaded, and the runtime never truncates.
     if task != TASK:
         raise ValueError(f"Only task={TASK!r} is loaded, got {task!r}.")
     if truncate_dim is not None:
@@ -461,9 +482,11 @@ def load_from_snapshot(
     modules = dict(backbone.named_modules())
     modules["multi_vector_projector"] = projector
     check_lora_coverage(pairs, modules, adapter_config)
-    merge_lora(modules, read_lora(adapter_file, pairs), scale)
 
     model = JinaEmbeddingsV4Native(backbone, projector, build_processor(snapshot))
+    for target, sides in read_lora(adapter_file, pairs).items():
+        path = target if target == "multi_vector_projector" else f"backbone.{target}"
+        attach_lora(model, path, sides["A"], sides["B"], scale)
     model.eval()
     return model
 

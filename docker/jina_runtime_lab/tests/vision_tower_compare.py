@@ -121,13 +121,16 @@ def run(side: str, out: str) -> None:
     torch.manual_seed(0)
     data = np.load(Path(out) / "inputs.npz")
     model, attn_class = build(side, torch)
-    print(side, "attention class", attn_class)
-    for precision in ("fp32", "bf16"):
+    device = os.environ.get("VIT_DEVICE", "cpu")
+    print(side, "attention class", attn_class, "device", device)
+    kernels: dict[str, int] = {}
+    for precision in os.environ.get("VIT_PRECISIONS", "fp32,bf16").split(","):
         # Parameters only: from_pretrained(dtype=bf16) leaves the rotary inv_freq buffer in fp32, and the frozen code
         # builds its position arange in the buffer's dtype, so casting buffers too would not be what production runs.
         for parameter in model.parameters():
             parameter.data = parameter.data.to(torch.float32 if precision == "fp32" else torch.bfloat16)
         assert all(b.dtype == torch.float32 for n, b in model.named_buffers() if "inv_freq" in n)
+        model.to(device)  # like server.py's MODEL.to(DEVICE): device only, buffers keep their dtype
         captured = {}
         hooks = [model.patch_embed.register_forward_hook(lambda m, i, o: captured.__setitem__("patch_embed", o))]
         for index, block in enumerate(model.blocks):
@@ -135,22 +138,37 @@ def run(side: str, out: str) -> None:
         hooks.append(model.merger.register_forward_hook(lambda m, i, o: captured.__setitem__("merger", o)))
         arrays = {}
         for name in PAGES:
-            pixel_values = torch.from_numpy(data[f"{name}/pixel_values"])
-            grid = torch.from_numpy(data[f"{name}/image_grid_thw"])
+            pixel_values = torch.from_numpy(data[f"{name}/pixel_values"]).to(device)
+            grid = torch.from_numpy(data[f"{name}/image_grid_thw"]).to(device)
             captured.clear()
-            with torch.no_grad(), torch.autocast("cpu", dtype=torch.bfloat16, enabled=precision == "bf16"):
-                output = model(pixel_values, grid_thw=grid)
+            with torch.no_grad(), torch.autocast(torch.device(device).type, dtype=torch.bfloat16, enabled=precision == "bf16"):
+                if device.startswith("cuda") and not kernels:
+                    from torch.profiler import ProfilerActivity, profile
+
+                    with profile(activities=[ProfilerActivity.CUDA]) as prof:
+                        output = model(pixel_values, grid_thw=grid)
+                        torch.cuda.synchronize()
+                    for event in prof.key_averages():
+                        name_l = event.key.lower()
+                        if any(t in name_l for t in ("fmha", "flash", "attention", "efficient", "softmax", "sdpa")):
+                            kernels[event.key[:140]] = int(event.count)
+                else:
+                    output = model(pixel_values, grid_thw=grid)
             output = getattr(output, "pooler_output", output)  # 5.23 returns a model output; the merged tokens
-            arrays[f"{name}/output"] = output.float().numpy()
+            arrays[f"{name}/output"] = output.float().cpu().numpy()
             for key, value in captured.items():
                 value = value[0] if isinstance(value, tuple) else value
                 value = getattr(value, "last_hidden_state", value)
-                arrays[f"{name}/{key}"] = value.float().numpy()
+                arrays[f"{name}/{key}"] = value.float().cpu().numpy()
         for hook in hooks:
             hook.remove()
         tag = side + ("_masked" if side == "native" and os.environ.get("NATIVE_VIT_MASKED_SDPA") == "1" else "")
-        np.savez(Path(out) / f"{tag}_{precision}.npz", **arrays)
+        suffix = "_cuda" if device.startswith("cuda") else ""
+        np.savez(Path(out) / f"{tag}{suffix}_{precision}.npz", **arrays)
         print(side, precision, "saved", len(arrays))
+    if kernels:
+        print(json.dumps({"side": side, "attention_kernels": kernels}, indent=1))
+        (Path(out) / f"kernels_{side}{'_masked' if os.environ.get('NATIVE_VIT_MASKED_SDPA') == '1' else ''}.json").write_text(json.dumps(kernels, indent=1))
 
 
 def compare(out: str) -> None:
