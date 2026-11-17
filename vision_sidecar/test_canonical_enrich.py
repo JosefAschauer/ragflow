@@ -9,6 +9,7 @@ TOC tests' fake OpenAI-compatible chat endpoint as the VLM; `LabStubLaneTests` r
 chat stub (harness/chat_stub.py) in strict mode instead, answered by its `adjudication` rule (design Q6).
 """
 import asyncio
+import contextvars
 import json
 import subprocess
 import sys
@@ -642,6 +643,26 @@ def fake_original(answers):
     return original, calls
 
 
+class RecordedCalls:
+    """ce.ResourceCalls' surface, recording the events instead of posting them."""
+
+    def __init__(self):
+        self.events = []
+
+    def event(self, resource, event):
+        self.events.append((resource, event))
+
+
+TEST_NOTES = contextvars.ContextVar("test_chat_error_notes", default=None)
+# The error-fact counters of a lane whose errors (if any) carry no fact: a scripted "**ERROR**" text answer is a
+# returned call whose reply the fork reads as a failed call, neither a noted exception nor an unparsable reply.
+NO_FACTS = {"errors_unavailable": 0, "errors_rejected": 0, "errors_unusable": 0}
+
+
+def adjudicator(original, stats, calls=None):
+    return ce.bounded_adjudicator(original, stats, calls or RecordedCalls(), TEST_NOTES)
+
+
 def candidates(n):
     return [{"member_ids": [f"m{i}a", f"m{i}b"], "crop_img_ids": [f"kb-{i}a", f"kb-{i}b"], "reason": "formula_split"} for i in range(n)]
 
@@ -651,7 +672,7 @@ def run_wrapper(cap, answers, count, fail=()):
     `_take_call` (cap unset: unbounded, counts) as the sixth argument, no further call after the first `error`."""
     stats = ce.VLMStats(cap=cap)
     original, _ = fake_original(answers)
-    wrapped = ce.bounded_adjudicator(original, stats)
+    wrapped = adjudicator(original, stats)
     bundle = FakeBundle(fail)
     fork_calls = []
 
@@ -712,7 +733,7 @@ class BoundedAdjudicatorTests(unittest.TestCase):
     def test_wrapper_keeps_the_forks_signature(self):
         # RC-46/47 (r36): the fork calls `_adjudicate_candidate` with six positional arguments (take_call last).
         import inspect
-        wrapped = ce.bounded_adjudicator(fake_original([])[0], ce.VLMStats(cap=1))
+        wrapped = adjudicator(fake_original([])[0], ce.VLMStats(cap=1))
         self.assertEqual(list(inspect.signature(wrapped).parameters),
                          ["cand", "bundle", "system_prompt", "storage_get", "crop_exists", "take_call"])
         self.assertTrue(inspect.iscoroutinefunction(wrapped))
@@ -722,8 +743,7 @@ class BoundedAdjudicatorTests(unittest.TestCase):
         stats = ce.VLMStats(cap=5)
         original, _ = fake_original([("merge", ["a", "b"])])
         bundle = FakeBundle()
-        decision = asyncio.run(ce.bounded_adjudicator(original, stats)(candidates(1)[0], bundle, "p", None, None,
-                                                                        lambda: False))
+        decision = asyncio.run(adjudicator(original, stats)(candidates(1)[0], bundle, "p", None, None, lambda: False))
         self.assertEqual((decision[0], bundle.calls, stats.calls, stats.errors, stats.stopped_at_cap),
                          ("error", 0, 0, 0, False))
 
@@ -823,6 +843,133 @@ def outcome(**changes) -> dict[str, Any]:
                                                             "errors_unusable": 0})}
     value.update(changes)
     return value
+
+
+def http_error(status, text="failed"):
+    import requests
+    response = requests.Response()
+    response.status_code = status
+    return requests.HTTPError(text, response=response)
+
+
+class CallFactsTests(unittest.TestCase):
+    """Pins 3-5, 7: the class of a failed resource call from the chain's status facts only."""
+
+    def test_statuses(self):
+        import requests
+        for status in (503, 500, 429, 408):
+            with self.subTest(status=status):
+                self.assertEqual(ce.call_facts(http_error(status)), ce.UNAVAILABLE)
+        for status in (400, 401, 403, 404):
+            with self.subTest(status=status):
+                self.assertEqual(ce.call_facts(http_error(status)), ce.REJECTED)
+        self.assertEqual(ce.call_facts(requests.Timeout("read timed out")), ce.UNAVAILABLE)
+
+    def test_no_status_is_unavailable(self):
+        self.assertEqual(ce.call_facts(Exception("boom")), ce.UNAVAILABLE)
+        self.assertEqual(ce.call_facts(KeyError("x")), ce.UNAVAILABLE)
+
+    def test_the_message_is_never_read(self):
+        import requests
+        self.assertEqual(ce.call_facts(requests.Timeout("401 Unauthorized: status 401")), ce.UNAVAILABLE)
+        self.assertEqual(ce.call_facts(http_error(503, "HTTP 401 forbidden quota")), ce.UNAVAILABLE)
+
+    def test_the_status_is_found_through_the_chain(self):
+        try:
+            try:
+                raise http_error(401)
+            except Exception as inner:
+                raise RuntimeError("wrapped") from inner
+        except RuntimeError as outer:
+            self.assertEqual(ce.call_facts(outer), ce.REJECTED)
+
+
+class FakeEvents:
+    def __init__(self):
+        self.events = []
+
+    def resource_event(self, resource, event, bind):
+        self.events.append((resource, event, bind))
+
+
+class ResourceCallsTests(unittest.TestCase):
+    def test_ok_then_end(self):
+        gateway = FakeEvents()
+        self.assertEqual(ce.ResourceCalls(gateway).call("embedding", lambda x: x * 2, 21), 42)
+        self.assertEqual(gateway.events, [("embedding", "begin", False), ("embedding", "ok", False), ("embedding", "end", False)])
+
+    def test_a_failure_ends_the_run_with_its_code_and_still_ends_the_call(self):
+        gateway = FakeEvents()
+
+        def fail():
+            raise http_error(503)
+        with self.assertRaises(ce.ResourceFailure) as caught:
+            ce.ResourceCalls(gateway).call("vision", fail)
+        self.assertEqual(c.failure_code(caught.exception), "resource_unavailable_vision")
+        self.assertIsInstance(caught.exception, c.SideEffectDenied)  # no `except Exception` of the fork swallows it
+        self.assertEqual(gateway.events, [("vision", "begin", False), ("vision", "end", False)])
+        with self.assertRaises(ce.ResourceFailure) as caught:
+            ce.ResourceCalls(gateway).call("embedding", lambda: (_ for _ in ()).throw(http_error(401)))
+        self.assertEqual(str(caught.exception), "resource_rejected_embedding")
+
+    def test_a_boundary_denial_passes_unchanged(self):
+        gateway = FakeEvents()
+
+        def denied():
+            raise c.SideEffectDenied("tenant_scope")
+        with self.assertRaisesRegex(c.SideEffectDenied, "^tenant_scope$"):
+            ce.ResourceCalls(gateway).call("embedding", denied)
+        self.assertEqual(gateway.events[-1], ("embedding", "end", False))
+
+
+class FakeLLMBundle:
+    def __init__(self, tenant_id, model_config, lang="English"):
+        self.model_config = model_config
+
+    def encode(self, texts):
+        if texts == ["boom"]:
+            raise http_error(500)
+        return [[0.1]] * len(texts), 1
+
+    def encode_visual_pages(self, images):
+        return [[0.2]], 1
+
+    def pool_multivector(self, multivector):
+        raise KeyError("pooling is local")
+
+
+class ResourceBundleTests(unittest.TestCase):
+    """Pin 2 (the class boundary, the vision bundle) and pin 6 (local computation is not a resource call)."""
+
+    def setUp(self):
+        self.gateway = FakeEvents()
+        self.cls = ce.resource_bundle_class(FakeLLMBundle, ce.ResourceCalls(self.gateway))
+
+    def test_embedding_and_vision_bundles_are_observed(self):
+        self.cls("t", {"model_type": "embedding"}).encode(["ok"])
+        self.cls("t", {"model_type": "vision_retrieval"}).encode_visual_pages([b""])
+        self.assertEqual([e[:2] for e in self.gateway.events], [("embedding", "begin"), ("embedding", "ok"), ("embedding", "end"),
+                                                                 ("vision", "begin"), ("vision", "ok"), ("vision", "end")])
+        with self.assertRaisesRegex(ce.ResourceFailure, "^resource_unavailable_embedding$"):
+            self.cls("t", {"model_type": "embedding"}).encode(["boom"])
+
+    def test_local_methods_and_other_models_are_not_resource_calls(self):
+        with self.assertRaises(KeyError):
+            self.cls("t", {"model_type": "embedding"}).pool_multivector([])
+        self.cls("t", {"model_type": "chat"}).encode(["x"])
+        self.assertEqual(self.gateway.events, [])
+
+    def test_the_bind_marks_its_calls(self):
+        cls = self.cls
+
+        class Handler:
+            async def _bind_embedding_model(self):
+                return cls("t", {"model_type": "embedding"}).encode(["ok"])
+
+        ce.mark_bind(Handler)
+        asyncio.run(Handler()._bind_embedding_model())
+        cls("t", {"model_type": "embedding"}).encode(["later"])
+        self.assertEqual([e[2] for e in self.gateway.events], [True, True, True, False, False, False])
 
 
 class ResourceWireGoldenTests(unittest.TestCase):
@@ -941,6 +1088,7 @@ class FakeEmbed:
 
     def __init__(self):
         self.calls = []
+        self.by_rule: dict[str, int] = {}
         outer = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -950,6 +1098,21 @@ class FakeEmbed:
             def do_POST(self):
                 body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
                 inputs = body["inputs"] if isinstance(body["inputs"], list) else [body["inputs"]]
+                # A path prefix scripts a failure (unit 4 pins 1-2): /fail<S>/embed answers S to every call,
+                # /after<N>_<S>/embed answers S once N calls on that prefix were served.
+                rule = self.path.strip("/").split("/")[0] if self.path.count("/") > 1 else ""
+                outer.by_rule[rule] = outer.by_rule.get(rule, 0) + 1
+                status = 200
+                if rule.startswith("fail"):
+                    status = int(rule[len("fail"):])
+                elif rule.startswith("after"):
+                    served, failed = rule[len("after"):].split("_")
+                    status = int(failed) if outer.by_rule[rule] > int(served) else 200
+                if status != 200:
+                    self.send_response(status)
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
                 outer.calls.append(len(inputs))
                 vectors = [[(sum(map(ord, text)) % 97) / 97.0, 0.5, 0.25, 0.125] for text in inputs]
                 payload = json.dumps(vectors).encode()
@@ -1019,7 +1182,9 @@ PATCHED = {task_handler: ["RedisDistributedLock", "get_model_config_by_id", "res
                           "load_ordered_chunks_for_enrichment", "discover_artifact_groups", "discover_abstain_candidates",
                           "build_groups_from_merges", "merge_vlm_groups", "build_and_index_ordinary_groups",
                           "build_and_index_vision_groups", "gc_stale_group_points", "gc_stale_member_stamps"],
-           ae: ["_DecisionStore", "_adjudicate_candidate"], tms: ["get_model_config_by_id"]}
+           ae: ["_DecisionStore", "_adjudicate_candidate", "_parse_adjudication"], tms: ["get_model_config_by_id"],
+           executor: ["LLMBundle"], task_handler.TaskHandler: ["_bind_embedding_model"]}
+PATCHED[task_handler].append("LLMBundle")
 ORIGINALS = {(id(m), n): getattr(m, n) for m, names in PATCHED.items() for n in names}
 MODULE_BY_ID = {id(m): m for m in PATCHED}
 TEXT_INDEX = "ragflow_tenant"
@@ -1215,6 +1380,9 @@ class Gw:
     def put_object(self, bucket, key, data):
         self.log["object_put"].append([bucket, key, len(data)])
 
+    def resource_event(self, resource, event, bind):
+        self.log["resources"].append([resource, event, bind])
+
     def __getattr__(self, name):
         def call(*a, **k):
             raise AssertionError("unexpected gateway call " + name)
@@ -1281,13 +1449,14 @@ def one(spec):
         request["vlm_model_config"]["api_base"] = "http://127.0.0.1:%d/v1" % CFG["chat_port"]
     elif request["vlm_model_config"] is not None:
         request["vlm_model_config"]["api_base"] = "http://127.0.0.1:%d/%s/v1" % (CFG["chat_port"], spec["name"])
-    request["model_config"]["api_base"] = "http://127.0.0.1:%d" % CFG["embed_port"]
+    request["model_config"]["api_base"] = "http://127.0.0.1:%d%s" % (CFG["embed_port"], spec.get("embed_path", ""))
     parsed = ce.read_enrich_request(json.dumps(request).encode())
     if spec.get("stamped_before"):
         # P57: the column already holds the fork's expected version (a crash after the UPDATE, redelivered).
         spec["stored_version"] = vision_rag.expected_artifact_enrichment_version(parsed["task"]["parser_config"], parsed["task"]["kb_parser_config"])
     LOG = {k: [] for k in ("index_exist", "searches", "inserts", "set_payload", "delete_payload", "deletes", "retrieves", "gets",
-                           "doc_served", "version", "decision_get", "decision_put", "exists", "object_get", "object_put")}
+                           "doc_served", "version", "decision_get", "decision_put", "exists", "object_get", "object_put",
+                           "resources")}
     LOG["renewals"] = 0
     conn = Conn(spec, LOG)
     ci.qdrant_connection = lambda url: conn
@@ -1403,6 +1572,9 @@ class LabEnrichTests(unittest.TestCase):
             spec("unresolvable", with_chunks(enrich_request(unresolvable=True), rows), extra_points=stale),
             spec("unresolvable_none", with_chunks(enrich_request(unresolvable=True, chunks=no_pairs), no_pairs)),
             spec("cap0", with_chunks(enrich_request(cap=0), rows)),
+            # Unit 4 pins 1-2: the embedding endpoint fails in the bind's encode(["ok"]), or after it in the GROUP writer.
+            spec("embed_bind_down", with_chunks(enrich_request(vlm=False), rows), embed_path="/fail503"),
+            spec("embed_group_down", with_chunks(enrich_request(vlm=False), rows), embed_path="/after1_503"),
         ]
         with FakeEmbed() as embed, cls.chat as chat:
             cls.runs = run_lab(runs, chat, embed)
@@ -1411,6 +1583,33 @@ class LabEnrichTests(unittest.TestCase):
     def run_(self, name):
         run = self.runs[name]
         return run, run["log"]
+
+    def test_a_failed_bind_ends_the_run_on_the_embedding_resource(self):
+        # Pin 2: the bind's own `try` cannot swallow the boundary's failure; Go reads the code and the journal.
+        run, log = self.run_("embed_bind_down")
+        self.assertIsNone(run["outcome"])
+        self.assertEqual(run["error"][2], "resource_unavailable_embedding")
+        self.assertEqual(log["resources"], [["embedding", "begin", True], ["embedding", "end", True]])
+        self.assertEqual(log["version"], [])
+
+    def test_a_failed_group_write_ends_the_run_on_the_embedding_resource(self):
+        # Pin 1: the bind answered (bind ok), the writer's encode fails: the work call is no bind.
+        run, log = self.run_("embed_group_down")
+        self.assertEqual(run["error"][2], "resource_unavailable_embedding")
+        self.assertEqual(log["resources"][:3], [["embedding", "begin", True], ["embedding", "ok", True], ["embedding", "end", True]])
+        self.assertEqual(log["resources"][-2:], [["embedding", "begin", False], ["embedding", "end", False]])
+        self.assertEqual(log["version"], [])
+
+    def test_every_resource_call_is_journaled_and_ended(self):
+        # R2-6: every begin is followed by its end; the happy run's writer calls are work calls.
+        _run, log = self.run_("happy")
+        events = log["resources"]
+        embedding = [e for e in events if e[0] == "embedding"]
+        self.assertEqual(embedding[:3], [["embedding", "begin", True], ["embedding", "ok", True], ["embedding", "end", True]])
+        self.assertIn(["embedding", "ok", False], embedding)
+        self.assertIn(["vlm", "ok", False], events)
+        for begin, ok, end in zip(events[0::3], events[1::3], events[2::3]):
+            self.assertEqual(([begin[1], ok[1], end[1]], begin[0], ok[0]), (["begin", "ok", "end"], end[0], end[0]))
 
     def test_happy_path_writes_groups_panels_stamps_and_the_version(self):
         run, log = self.run_("happy")
@@ -1421,7 +1620,7 @@ class LabEnrichTests(unittest.TestCase):
         self.assertEqual(log["version"], [run["expected_version"]])
         self.assertEqual(out["stats"], {"chunks": 17, "unplaced": 0, "groups": 6, "vlm_groups": 5, "vision_written": 0, "ordinary_written": 6,
                                         "gc_removed": 1, "stamps_cleared": 1,
-                                        "vlm": {"calls": 5, "reused": 0, "errors": 0, "stopped_at_cap": False, "candidates": 5}})
+                                        "vlm": {"calls": 5, "reused": 0, "errors": 0, "stopped_at_cap": False, "candidates": 5, **NO_FACTS}})
         self.assertEqual(len(self.chat.of("happy")), 5)
         inserts = [i for i in log["inserts"] if i["index"] == "ragflow_tenant"]
         self.assertEqual(len(inserts), 6)
@@ -1490,7 +1689,7 @@ class LabEnrichTests(unittest.TestCase):
         self.assertIsNone(run["error"], run["error"])
         out = run["outcome"]
         self.assertEqual(out["outcome"], "lane_failed")
-        self.assertEqual(out["stats"]["vlm"], {"calls": 3, "reused": 0, "errors": 0, "stopped_at_cap": True, "candidates": 5})
+        self.assertEqual(out["stats"]["vlm"], {"calls": 3, "reused": 0, "errors": 0, "stopped_at_cap": True, "candidates": 5, **NO_FACTS})
         self.assertEqual(len(self.chat.of("cap3")), 3)
         self.assertEqual((out["stats"]["groups"], out["stats"]["vlm_groups"], out["stats"]["ordinary_written"]), (4, 3, 4))
         self.assertEqual(log["version"], [])
@@ -1504,7 +1703,7 @@ class LabEnrichTests(unittest.TestCase):
         self.assertIsNone(run["error"], run["error"])
         out = run["outcome"]
         self.assertEqual(out["outcome"], "lane_failed")
-        self.assertEqual(out["stats"]["vlm"], {"calls": 2, "reused": 0, "errors": 1, "stopped_at_cap": False, "candidates": 5})
+        self.assertEqual(out["stats"]["vlm"], {"calls": 2, "reused": 0, "errors": 1, "stopped_at_cap": False, "candidates": 5, **NO_FACTS})
         self.assertEqual(len(self.chat.of("error2")), 2)
         self.assertEqual(len(log["decision_put"]), 1)
         self.assertEqual(log["version"], [])
@@ -1516,7 +1715,7 @@ class LabEnrichTests(unittest.TestCase):
         out = run["outcome"]
         self.assertEqual(run["seeded_candidates"], 5)
         self.assertEqual(out["outcome"], "done")
-        self.assertEqual(out["stats"]["vlm"], {"calls": 3, "reused": 2, "errors": 0, "stopped_at_cap": False, "candidates": 5})
+        self.assertEqual(out["stats"]["vlm"], {"calls": 3, "reused": 2, "errors": 0, "stopped_at_cap": False, "candidates": 5, **NO_FACTS})
         self.assertEqual(len(self.chat.of("reuse")), 3)
         # The seeded split is not a merge: four VLM groups, five groups in all.
         self.assertEqual((out["stats"]["vlm_groups"], out["stats"]["groups"]), (4, 5))
@@ -1530,7 +1729,7 @@ class LabEnrichTests(unittest.TestCase):
         self.assertEqual((out["outcome"], out["stamp_version"], out["progress_msg"]), ("dry_run", None, ""))
         self.assertEqual(out["stats"], {"chunks": 17, "unplaced": 0, "groups": 1, "vlm_groups": 0, "vision_written": 0, "ordinary_written": 0,
                                         "gc_removed": 0, "stamps_cleared": 0,
-                                        "vlm": {"calls": 0, "reused": 0, "errors": 0, "stopped_at_cap": False, "candidates": 5}})
+                                        "vlm": {"calls": 0, "reused": 0, "errors": 0, "stopped_at_cap": False, "candidates": 5, **NO_FACTS}})
         self.assertEqual(run["entered"], 0)
         self.assertEqual(len(self.chat.of("dry_run")), 0)
         for key in ("inserts", "set_payload", "delete_payload", "deletes", "version", "decision_get", "decision_put", "object_put", "doc_served"):
@@ -1612,7 +1811,7 @@ class LabEnrichTests(unittest.TestCase):
         self.assertIsNone(run["error"], run["error"])
         out = run["outcome"]
         self.assertEqual(out["outcome"], "lane_failed")
-        self.assertEqual(out["stats"]["vlm"], {"calls": 0, "reused": 0, "errors": 0, "stopped_at_cap": False, "candidates": 5})
+        self.assertEqual(out["stats"]["vlm"], {"calls": 0, "reused": 0, "errors": 0, "stopped_at_cap": False, "candidates": 5, **NO_FACTS})
         self.assertEqual((out["stats"]["groups"], out["stats"]["vlm_groups"], out["stats"]["ordinary_written"], out["stats"]["gc_removed"]),
                          (1, 0, 1, 1))
         self.assertEqual((len(self.chat.of("unresolvable")), log["version"], log["decision_get"], log["decision_put"]), (0, [], [], []))
@@ -1626,7 +1825,7 @@ class LabEnrichTests(unittest.TestCase):
         self.assertEqual(out["outcome"], "done")
         self.assertEqual(out["stamp_version"], run["expected_version"])
         self.assertEqual(log["version"], [run["expected_version"]])
-        self.assertEqual(out["stats"]["vlm"], {"calls": 0, "reused": 0, "errors": 0, "stopped_at_cap": False, "candidates": 0})
+        self.assertEqual(out["stats"]["vlm"], {"calls": 0, "reused": 0, "errors": 0, "stopped_at_cap": False, "candidates": 0, **NO_FACTS})
         self.assertEqual(len(self.chat.of("unresolvable_none")), 0)
 
     def test_cap_zero_makes_no_call(self):
@@ -1634,7 +1833,7 @@ class LabEnrichTests(unittest.TestCase):
         self.assertIsNone(run["error"], run["error"])
         out = run["outcome"]
         self.assertEqual(out["outcome"], "lane_failed")
-        self.assertEqual(out["stats"]["vlm"], {"calls": 0, "reused": 0, "errors": 0, "stopped_at_cap": True, "candidates": 5})
+        self.assertEqual(out["stats"]["vlm"], {"calls": 0, "reused": 0, "errors": 0, "stopped_at_cap": True, "candidates": 5, **NO_FACTS})
         self.assertEqual((len(self.chat.of("cap0")), log["version"]), (0, []))
 
     def test_embedding_endpoint_served_the_probe_and_the_writers(self):
@@ -1716,7 +1915,7 @@ class LabStubLaneTests(unittest.TestCase):
         out = run["outcome"]
         self.assertEqual(run["seeded_candidates"], 3)
         self.assertEqual(out["outcome"], "done")
-        self.assertEqual(out["stats"]["vlm"], {"calls": 1, "reused": 2, "errors": 0, "stopped_at_cap": False, "candidates": 3})
+        self.assertEqual(out["stats"]["vlm"], {"calls": 1, "reused": 2, "errors": 0, "stopped_at_cap": False, "candidates": 3, **NO_FACTS})
         summary = run["stub_summary"]
         self.assertEqual((summary["mode"], summary["requests"], summary["hits"], summary["misses"], summary["kinds"]),
                          ("strict", 1, 1, 0, {"adjudication": 1}))
@@ -1731,7 +1930,7 @@ class LabStubLaneTests(unittest.TestCase):
         self.assertIsNone(run["error"], run["error"])
         out = run["outcome"]
         self.assertEqual(out["outcome"], "lane_failed")
-        self.assertEqual(out["stats"]["vlm"], {"calls": 3, "reused": 0, "errors": 0, "stopped_at_cap": True, "candidates": 5})
+        self.assertEqual(out["stats"]["vlm"], {"calls": 3, "reused": 0, "errors": 0, "stopped_at_cap": True, "candidates": 5, **NO_FACTS})
         self.assertEqual([t["member_ids"] for t in self.transcripts["stub_cap3"]], [candidate_members(n) for n in range(3)])
         self.assertEqual(run["log"]["version"], [])
 
@@ -1741,7 +1940,7 @@ class LabStubLaneTests(unittest.TestCase):
         self.assertIsNone(run["error"], run["error"])
         out = run["outcome"]
         self.assertEqual(out["outcome"], "lane_failed")
-        self.assertEqual(out["stats"]["vlm"], {"calls": 2, "reused": 0, "errors": 1, "stopped_at_cap": False, "candidates": 5})
+        self.assertEqual(out["stats"]["vlm"], {"calls": 2, "reused": 0, "errors": 1, "stopped_at_cap": False, "candidates": 5, **NO_FACTS})
         self.assertEqual([(t["member_ids"], t["action"]) for t in self.transcripts["stub_error2"]],
                          [(candidate_members(0), None), (candidate_members(1), "error_text")])
         self.assertEqual(len(run["log"]["decision_put"]), 1)
@@ -1778,32 +1977,86 @@ class Storage:
 
 
 class Bundle:
-    def __init__(self, fail):
-        self.calls, self.fail = [], fail
+    def __init__(self, fail, unusable=(), hop=()):
+        self.calls, self.fail, self.unusable, self.hop = [], fail, unusable, hop
 
     async def async_chat(self, system_prompt, history, gen_conf, images=None):
         members = json.loads(history[0]["content"])["member_ids"]
         self.calls.append(members)
+        if members[0] in self.hop:
+            # Pin 11: the handler notes its exception from another thread, in a copy of the caller's context.
+            await asyncio.to_thread(cv.note_chat_error, openai.APIConnectionError(request=REQUEST))
+            return ERROR_PREFIX + ": the model is unreachable"
         if members[0] in self.fail:
             return ERROR_PREFIX + ": the model is unreachable"
+        if members[0] in self.unusable:
+            return "the model answered prose without a decision"
         return json.dumps({"decision": "merge", "member_ids": members})
 
 
+class FakeCompletions:
+    # The OpenAI SDK client of the real OpenRouterCV, answering one scripted fault.
+    def __init__(self, fault, calls):
+        self.fault, self.calls = fault, calls
+
+    async def create(self, **kwargs):
+        content = kwargs["messages"][-1]["content"]
+        text = content if isinstance(content, str) else next(part["text"] for part in content if part.get("type") == "text")
+        self.calls.append(json.loads(text)["member_ids"])
+        if self.fault.startswith("status"):
+            status = int(self.fault[len("status"):])
+            raise openai.APIStatusError("provider failed", response=httpx.Response(status, request=REQUEST), body=None)
+        if self.fault == "connection":
+            raise openai.APIConnectionError(request=REQUEST)
+        if self.fault.startswith("inbody"):
+            return SimpleNamespace(choices=[], model_extra={"error": {"code": int(self.fault[len("inbody"):]), "message": "upstream"}})
+        raise AssertionError("unknown fault " + self.fault)
+
+
+def openrouter(fault, calls):
+    model = cv.OpenRouterCV("key", "vlm-model", base_url="http://127.0.0.1:9/v1", max_retries=0)
+    model.async_client = SimpleNamespace(chat=SimpleNamespace(completions=FakeCompletions(fault, calls)))
+    return model
+
+
+class Calls:
+    # The run's resource calls (ce.ResourceCalls' surface), recorded instead of posted.
+    def __init__(self):
+        self.events = []
+
+    def event(self, resource, event):
+        self.events.append([resource, event])
+
+
+import httpx, openai
+from types import SimpleNamespace
+cv = importlib.import_module("rag.llm.cv_model")
+REQUEST = httpx.Request("POST", "http://127.0.0.1:9/v1/chat/completions")
+ae._parse_adjudication = ce.recording_parser(ae._parse_adjudication)
 results = {}
 for case in json.loads(ARGS[2]):
     stats = ce.VLMStats(case["cap"])
-    bundle = Bundle(set(case.get("fail", [])))
+    calls, model_calls = Calls(), []
+    if case.get("fault"):
+        bundle = openrouter(case["fault"], model_calls)
+    else:
+        bundle = Bundle(set(case.get("fail", [])), set(case.get("unusable", [])), set(case.get("hop", [])))
     readable = {tuple(p) for p in case["readable"]}
     settings.STORAGE_IMPL = Storage(readable, readable | {tuple(p) for p in case.get("existing", [])})
     ae._resolve_adjudication_bundle = lambda tenant_id, model_id, language, _bundle=bundle: (_bundle, "prompt")
-    ae._adjudicate_candidate = ce.bounded_adjudicator(ORIGINAL, stats)
+    ae._adjudicate_candidate = ce.bounded_adjudicator(ORIGINAL, stats, calls, cv.CHAT_ERROR_NOTES)
     raised, merges = None, set()
     try:
         merges = asyncio.run(ae.adjudicate_abstain_candidates(candidates=case["candidates"], tenant_id="tenant", kb_id="kb", model_id="vlm-1"))
     except ae.ResidualVlmLaneError as exc:
         raised, merges = type(exc).__name__, exc.merges
-    results[case["name"]] = dict(report=stats.report(), bundle_calls=bundle.calls, raised=raised,
-                                 merges=sorted(sorted(m) for m in merges))
+    results[case["name"]] = dict(report=stats.report(), bundle_calls=model_calls if case.get("fault") else bundle.calls, raised=raised,
+                                 merges=sorted(sorted(m) for m in merges), events=calls.events)
+# Pin 13: with no list armed (every other caller and mode) the handler's note does nothing and the reply is unchanged.
+unarmed_calls = []
+reply = asyncio.run(openrouter("status500", unarmed_calls).async_chat(
+    "p", [{"role": "user", "content": json.dumps({"member_ids": ["a", "b"]})}], {}, images=[]))
+results["unarmed"] = dict(reply=reply[0], armed=cv.CHAT_ERROR_NOTES.get() is not None, calls=len(unarmed_calls))
 print("RESULT:" + json.dumps(results))
 """
 
@@ -1848,6 +2101,15 @@ class LabCallCapTests(unittest.TestCase):
             # C3: the first real call fails.
             dict(name="c3", cap=10, candidates=[adj_candidate(f"e{i}") for i in range(3)], readable=readable("e0", "e1", "e2"),
                  fail=["e0-0"]),
+            # Unit 4 pins 8-12: the real OpenRouterCV handler (its SDK client scripted), the real fork adjudicator.
+            dict(name="or500", cap=10, candidates=[adj_candidate("v")], readable=readable("v"), fault="status500"),
+            dict(name="or_conn", cap=10, candidates=[adj_candidate("v")], readable=readable("v"), fault="connection"),
+            dict(name="or_inbody502", cap=10, candidates=[adj_candidate("v")], readable=readable("v"), fault="inbody502"),
+            dict(name="or401", cap=10, candidates=[adj_candidate("v")], readable=readable("v"), fault="status401"),
+            dict(name="or_inbody401", cap=10, candidates=[adj_candidate("v")], readable=readable("v"), fault="inbody401"),
+            dict(name="unusable", cap=10, candidates=[adj_candidate("p"), adj_candidate("q")], readable=readable("p", "q"),
+                 unusable=["q-0"]),
+            dict(name="hop", cap=10, candidates=[adj_candidate("h")], readable=readable("h"), hop=["h-0"]),
         ]
         process = subprocess.run([sys.executable, "-B", "-c", ADJ_INNER, HERE, json.dumps(cases)], capture_output=True, timeout=300)
         out = process.stdout.decode()
@@ -1893,6 +2155,85 @@ class LabCallCapTests(unittest.TestCase):
         self.assertEqual(run["bundle_calls"], [["e0-0", "e0-1"]])
         self.assertEqual((run["report"]["calls"], run["report"]["errors"], run["report"]["stopped_at_cap"]), (1, 1, False))
         self.assertEqual(run["raised"], "ResidualVlmLaneError")
+
+    def facts(self, name):
+        report = self.results[name]["report"]
+        return report["errors"], report["errors_unavailable"], report["errors_rejected"], report["errors_unusable"]
+
+    def test_an_unavailable_model_is_counted_by_its_facts(self):
+        # Pin 8: an SDK 500, a connection error, an in-body 502 behind HTTP 200: the reply stays **ERROR** (the
+        # lane fails), the noted exception counts as unavailable; begin and end are posted, no ok.
+        for name in ("or500", "or_conn", "or_inbody502"):
+            with self.subTest(name):
+                run = self.results[name]
+                self.assertEqual(run["bundle_calls"], [["v-0", "v-1"]])
+                self.assertEqual(self.facts(name), (1, 1, 0, 0))
+                self.assertEqual(run["raised"], "ResidualVlmLaneError")
+                self.assertEqual(run["events"], [["vlm", "begin"], ["vlm", "end"]])
+
+    def test_a_rejected_request_is_counted_rejected(self):
+        # Pin 9: HTTP 401 from the SDK and an in-body 401.
+        for name in ("or401", "or_inbody401"):
+            with self.subTest(name):
+                self.assertEqual(self.facts(name), (1, 0, 1, 0))
+                self.assertEqual(self.results[name]["events"], [["vlm", "begin"], ["vlm", "end"]])
+
+    def test_an_unusable_reply_is_counted_unusable_and_the_model_answered(self):
+        # Pin 10: the reply had no decision; the call returned, so vlm posts ok before end.
+        run = self.results["unusable"]
+        self.assertEqual(self.facts("unusable"), (1, 0, 0, 1))
+        self.assertEqual(run["events"], [["vlm", "begin"], ["vlm", "ok"], ["vlm", "end"]] * 2)
+
+    def test_a_note_from_another_thread_reaches_the_callers_list(self):
+        # Pin 11: the handler notes from a worker thread in a copied context; the caller's own list receives it.
+        self.assertEqual(self.facts("hop"), (1, 1, 0, 0))
+
+    def test_a_refused_call_counts_nothing_and_posts_nothing(self):
+        # Pin 12: the cap refuses every call: no error counter, no begin.
+        for name in ("c0", "c2"):
+            with self.subTest(name):
+                report = self.results[name]["report"]
+                self.assertEqual((report["errors_unavailable"], report["errors_rejected"], report["errors_unusable"]), (0, 0, 0))
+        self.assertEqual(self.results["c0"]["events"], [])
+        self.assertEqual(self.results["c2"]["events"], [["vlm", "begin"], ["vlm", "ok"], ["vlm", "end"]] * 2)
+
+    def test_an_error_before_the_call_is_local(self):
+        # An unreadable crop (C1d) is an error without a call: no fact counter, no event (Go reads the objects record).
+        self.assertEqual(self.facts("c1d"), (1, 0, 0, 0))
+        self.assertEqual(self.results["c1d"]["events"], [])
+
+    def test_unarmed_handlers_change_nothing(self):
+        # Pin 13: no list armed, the handler still answers **ERROR** and nothing is raised.
+        run = self.results["unarmed"]
+        self.assertTrue(run["reply"].startswith("**ERROR**"))
+        self.assertEqual((run["armed"], run["calls"]), (False, 1))
+
+
+class CvModelNoteTests(unittest.TestCase):
+    """Pin 8b: every async_chat definition in the vendored cv_model.py that turns an exception into its
+    "**ERROR**" reply notes the exception first (enumerated from the module's source, not listed by hand)."""
+
+    def test_every_error_reply_handler_notes_its_exception(self):
+        import ast
+        tree = ast.parse((Path(HERE) / "vendor" / "rag" / "llm" / "cv_model.py").read_text())
+        handlers = 0
+        for cls in (node for node in tree.body if isinstance(node, ast.ClassDef)):
+            for fn in (node for node in cls.body if isinstance(node, ast.AsyncFunctionDef) and node.name == "async_chat"):
+                for handler in (node for node in ast.walk(fn) if isinstance(node, ast.ExceptHandler)):
+                    returns_error = any(isinstance(node, ast.Constant) and isinstance(node.value, str) and "**ERROR**" in node.value
+                                        for node in ast.walk(handler))
+                    if not returns_error:
+                        continue
+                    handlers += 1
+                    calls = [stmt.value for stmt in handler.body if isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Call)]
+                    noted = False
+                    for call in calls:
+                        if isinstance(call, ast.Call) and isinstance(call.func, ast.Name) and call.func.id == "note_chat_error" \
+                                and len(call.args) == 1 and isinstance(call.args[0], ast.Name) and call.args[0].id == handler.name:
+                            noted = True
+                    with self.subTest(cls=cls.name, line=handler.lineno):
+                        self.assertTrue(noted, "%s.async_chat handler at line %d returns **ERROR** without noting" % (cls.name, handler.lineno))
+        self.assertGreaterEqual(handlers, 6)
 
 
 if __name__ == "__main__":

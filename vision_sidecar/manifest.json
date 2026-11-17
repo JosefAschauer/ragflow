@@ -3168,9 +3168,17 @@
       "sha256": "b24a685bd94c4a9217382a7d2391fd4e9e1c75109edb3015c04613446752ce54"
     },
     "rag/llm/cv_model.py": {
-      "bytes": 63081,
+      "bytes": 63847,
       "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
-      "sha256": "74bae051e25d4f6cec11f89a4e61c4bd65dc2dc3fe7ada7963c26d574e74ddee"
+      "lab_change": {
+        "fork_sha256": "74bae051e25d4f6cec11f89a4e61c4bd65dc2dc3fe7ada7963c26d574e74ddee",
+        "plan": "docs/develop/audits/rc154_155_lab_20261117/design.md",
+        "reason": "RC-154 unit 4: every async_chat handler that turns an exception into its **ERROR** reply notes it in CHAT_ERROR_NOTES (inert unless a caller arms a list)",
+        "register": [
+          "RC-154"
+        ]
+      },
+      "sha256": "881907fe8bd24d50812bef1dad4bd68a8ec0b48c5c72b1d4bebf406204d8b8fa"
     },
     "rag/llm/embedding_model.py": {
       "bytes": 69968,
