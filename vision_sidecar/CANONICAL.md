@@ -440,6 +440,15 @@ slot is set; then this mode's overrides; then `TaskContext`, `set_task_language`
   `gc_stale_member_stamps`) call through and record the return value for the result's counts, which the fork keeps
   as handler locals. Nothing replaces `adjudicate_abstain_candidates`.
 - `has_canceled` is false (Go cancels by ending the process; the gateway refuses the mutations of a cancelled attempt).
+- Resource boundary (unit 4, `rc154_155_lab_20261117/design.md` §4.2; golden `testdata/enrich_resource_wire.json`):
+  `LLMBundle` in `task_handler` and the executor is a subclass whose network methods (encode, encode_queries,
+  encode_visual_*, encode_sparse*, similarity, score_*) post `POST /enrichment/resource {resource, event, bind}` with
+  `begin`, `ok` after an answer and `end` in a finally, for the embedding (`embedding`) and vision_retrieval (`vision`)
+  bundles; the bind's `encode(["ok"])` posts `bind: true`. A failed call ends the process with
+  `resource_unavailable_<r>` or `resource_rejected_<r>` (HTTP 4xx other than 408/429 on the exception chain) as a
+  `SideEffectDenied`. The bounded adjudicator arms the vendored `cv_model.CHAT_ERROR_NOTES` list (lab change, RC-154)
+  and the parser's unusable-reply cell per candidate, posts `vlm` begin/ok/end around a granted call, and splits the
+  error decisions into `errors_unavailable`, `errors_rejected`, `errors_unusable`.
 
 **Dry run** (`vlm_dry_run` true): after the installers the mode itself runs `load_ordered_chunks_for_enrichment`,
 `discover_artifact_groups` and `discover_abstain_candidates` (the handler's three calls at `task_handler.py:741-767`)
@@ -457,17 +466,20 @@ optional `executed`.
   re-checks at `:691`, `:716`, `:822`, `:885`); `done` (the version was written and the fork reported `1.0`);
   `lane_failed` (the lane is on and nothing was stamped: cap, model error, unresolvable model); `dry_run`. Any other
   end is `outcome` (a boundary failure). An exception the fork raises out of the handler (a failed insert, a failed
-  stamp, a failed embedding bind) ends the process with its code: Go's retryable sidecar-failure row.
+  stamp) ends the process with its code, which Go classifies (unit 4 design §4.3); a failed resource call ends it with
+  its resource code.
 - `progress_msg`: the fork's last progress text verbatim (at most 4096 characters). `stamp_version`: the version the
   gateway accepted, present exactly for `done` (`^[0-9A-Za-z.]{1,32}$`); Go cross-checks it against the stamp it wrote.
 - `stats`: `chunks`, `unplaced`, `groups` (after the VLM merge), `vlm_groups`, `vision_written`, `ordinary_written`,
-  `gc_removed`, `stamps_cleared`, and `vlm: {calls, reused, errors, stopped_at_cap, candidates}` (calls, errors and
-  the cap flag from the bounded adjudicator; reused from the decision store; candidates from discovery).
+  `gc_removed`, `stamps_cleared`, and `vlm: {calls, reused, errors, stopped_at_cap, candidates, errors_unavailable,
+  errors_rejected, errors_unusable}` (calls, errors, the error facts and the cap flag from the bounded adjudicator;
+  reused from the decision store; candidates from discovery). The three error facts sum to at most `errors`.
 
 **Failure codes.** `SideEffectDenied` codes of this mode: `lock_scope`, `document_scope`, `generation_scope`,
 `document_write`, `document_stale`, `tenant_scope`, `embedding_model_type`, `embedding_model_ref`,
 `tenant_default_model`, `vlm_model_type`, `vlm_model_ref`, `decision_scope`, `object_read`, `object_scope`,
-`object_key`, `object_bytes`, `object_limit`, `object_write`, `gateway_refused`. Go reads `gateway.Refusal()` before the
+`object_key`, `object_bytes`, `object_limit`, `object_write`, `gateway_refused`, and the resource codes
+`resource_unavailable_<r>` / `resource_rejected_<r>`. Go reads `gateway.Refusal()` before the
 exit code: a refused write that ended the process is the refusal row, not a sidecar failure (design Q3).
 
 ## Visual-graph mode `fork-vg.v1` (2026-11-06)

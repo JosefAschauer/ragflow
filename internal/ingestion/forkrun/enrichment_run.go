@@ -86,8 +86,10 @@ func (r EnrichmentRows) Claim(ctx context.Context, id string, declared []string)
 		w.FailedSeconds += cost
 		w.Cause, w.Code, w.Lane = EnrichmentWaiting, "", nil
 		w.Wait = &EnrichmentWait{Class: WaitInterrupted, LastEnd: now.UnixMilli(), Since: now.UnixMilli()}
-		predicate, args := handlerFence(v)
-		applied, err := updateRow(db, id, predicate, args, -1, "waiting: the previous execution ended without a terminal write", w)
+		// Claim is no handler write: the row's own 0.01 is the predicate (a row
+		// claimed before this build carries another retry_count).
+		applied, err := updateRow(db, id, "progress = ?", []any{claimedProgress}, -1,
+			"waiting: the previous execution ended without a terminal write", w)
 		if err != nil || !applied {
 			return row, v, EnrichmentDuplicate, err
 		}
@@ -191,12 +193,14 @@ func (r EnrichmentRows) Finish(ctx context.Context, row *entity.Task, v Enrichme
 		next.SettingsGeneration = generation
 	}
 	keys := holdKeys(v, t)
-	if err := ensureHolds(db, keys); err != nil {
-		return false, err
-	}
 	applied := false
 	err := dao.RetryLockConflicts(ctx, "fork enrichment finish", func() error {
 		applied = false
+		// The upsert runs before the transaction (no gap lock inside it) and is
+		// retried with it.
+		if err := ensureHolds(db, keys); err != nil {
+			return err
+		}
 		return db.Transaction(func(tx *gorm.DB) error {
 			verdict, err := encodeVerdict(next)
 			if err != nil {
