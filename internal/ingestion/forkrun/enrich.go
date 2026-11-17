@@ -129,10 +129,11 @@ func (r *Runner) PrepareEnrich(ctx context.Context, in EnrichInput) (*EnrichPlan
 		return nil, storeError("fork profile: tenant default models: %w", err)
 	}
 	// A model that cannot be resolved is the dataset's configuration (unit 4
-	// design §4.3 validation): the row fails.
+	// design §4.3 validation): the row fails; a failed store read on the way
+	// waits on the store (code review r1 F2).
 	models, err := admitModels(ctx, r.Models, r.ChatMode, r.ChatStubURL, in.Tenant.ID, kb, defaults.LLMID, needs)
 	if err != nil {
-		return nil, setupError(CodeModel, err)
+		return nil, modelError(err)
 	}
 	keys := BaseEnrichmentKeys()
 	keys[forkindex.ResourceEmbedding] = endpointKey(models.embedding.APIBase)
@@ -147,7 +148,7 @@ func (r *Runner) PrepareEnrich(ctx context.Context, in EnrichInput) (*EnrichPlan
 			// deterministic groups and fails the lane only when there are candidates.
 			unresolvable = true
 		case err != nil:
-			return nil, setupError(CodeModel, fmt.Errorf("fork profile: enrichment lane model: %w", err))
+			return nil, modelError(fmt.Errorf("fork profile: enrichment lane model: %w", err))
 		case model.Ref != v.VLMModel || model.ModelType != visioncanonical.VLMModelType:
 			return nil, setupError(CodeModelMismatch, fmt.Errorf("fork profile: enrichment lane model resolved to %q (%s), not %q",
 				model.Ref, model.ModelType, v.VLMModel))
@@ -343,7 +344,8 @@ func (p *ProcessSidecar) Enrich(ctx context.Context, request visioncanonical.Enr
 	}
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
-		return nil, setupError(CodeGateway, err)
+		// Descriptor or port exhaustion is this process's and passes (code review r1 F2).
+		return nil, &LocalError{Err: fmt.Errorf("enrich: gateway listener: %w", err)}
 	}
 	server := &http.Server{Handler: gateway, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 2 * time.Minute}
 	served := make(chan struct{})

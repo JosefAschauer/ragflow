@@ -389,7 +389,7 @@ func (g *Gateway) fenceRefused(w http.ResponseWriter, err error) {
 		g.refuseErr(w, http.StatusForbidden, err)
 		return
 	}
-	g.recordBackend(ResourceStore, "fence failed: " + err.Error())
+	g.recordBackend(ResourceStore, "fence failed: "+err.Error())
 	g.refuse(w, http.StatusBadGateway, "fence failed")
 }
 
@@ -423,7 +423,7 @@ func (g *Gateway) serveVisualGraphLease(w http.ResponseWriter, r *http.Request) 
 		}
 		reason, err := v.Acquire(ctx)
 		if err != nil {
-			g.recordBackend(ResourceStore, "lease acquire failed: " + err.Error())
+			g.recordBackend(ResourceStore, "lease acquire failed: "+err.Error())
 			g.refuse(w, http.StatusBadGateway, "lease acquire failed")
 			return
 		}
@@ -458,7 +458,7 @@ func (g *Gateway) serveVisualGraphLease(w http.ResponseWriter, r *http.Request) 
 			return
 		}
 		if err := v.Release(ctx); err != nil {
-			g.recordBackend(ResourceStore, "lease release failed: " + err.Error())
+			g.recordBackend(ResourceStore, "lease release failed: "+err.Error())
 			g.refuse(w, http.StatusBadGateway, "lease release failed")
 			return
 		}

@@ -20,7 +20,7 @@ import (
 // failed under; a Go code under a raised rules version; rejected requests,
 // the lane's rejection and the cgroup limit never.
 func TestEnrichmentSweepRearmsByCodeIdentity(t *testing.T) {
-	rules := CodeIdentity(CodeRunner, "")
+	rules := CodeIdentity(CodeGatewayRefused, "")
 	cases := []struct {
 		name   string
 		cause  string
@@ -90,7 +90,7 @@ var enrichmentRulesFiles = []string{"enrich_failure.go", "enrich.go", "../forkin
 // enrichmentRulesVersion. A change of those files fails
 // TestEnrichmentRulesDigest until the version is raised (if the change can
 // change a Go code's outcome) and the digest re-recorded.
-const enrichmentRulesDigest = "4fddc1b5a80db659932a97a72dac881c9cd691f2c70f5102c4c1534b05278899"
+const enrichmentRulesDigest = "99511e884e95c46dc630d0ce2838dd00a7ec40774ffcc3bd600d375f15148563"
 
 // TestEnrichmentRulesDigest pins pin 37.
 func TestEnrichmentRulesDigest(t *testing.T) {

@@ -522,6 +522,29 @@ func TestForkEnrichmentGatesAHeldResource(t *testing.T) {
 	}
 }
 
+// TestForkEnrichmentSweepSkipsAnUnreleasableHead pins code review r1 F4's
+// wiring: a row the pass could not re-decide (its document's lease held
+// elsewhere) is the next pass's skip set, so it cannot head a trial queue; a
+// row re-decided is not.
+func TestForkEnrichmentSweepSkipsAnUnreleasableHead(t *testing.T) {
+	f := newEnrichFixture(t, &scriptedEnricher{call: doneEnrichCall("7")}, forkrun.EnrichmentVerdict{})
+	_, v := f.row(t)
+	v.Cause = forkrun.EnrichmentWaiting
+	v.Wait = &forkrun.EnrichmentWait{Class: forkrun.WaitUnavailable, Resource: "store"}
+	f.setRow(t, -1, v)
+	f.ingestor.enrichmentPublisher = &recordingTaskPublisher{}
+	useRunLocks(t, func(string, string) (forkrun.Lock, error) { return fakeForkLock{acquire: false}, nil })
+	f.ingestor.sweepForkEnrichment(f.db)
+	if !f.ingestor.enrichmentSweepSkip[f.rowID] {
+		t.Fatalf("skip %v; want the row whose lease was held", f.ingestor.enrichmentSweepSkip)
+	}
+	useRunLocks(t, func(string, string) (forkrun.Lock, error) { return fakeForkLock{acquire: true, renew: true}, nil })
+	f.ingestor.sweepForkEnrichment(f.db)
+	if f.ingestor.enrichmentSweepSkip[f.rowID] {
+		t.Fatalf("skip %v; want the re-decided row out of it", f.ingestor.enrichmentSweepSkip)
+	}
+}
+
 // setRow writes the row's progress and verdict directly.
 func (f *enrichFixture) setRow(t *testing.T, progress float64, v forkrun.EnrichmentVerdict) {
 	t.Helper()

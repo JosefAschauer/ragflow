@@ -501,7 +501,7 @@ func (g *Gateway) serveEnrichmentDocument(w http.ResponseWriter, r *http.Request
 	}
 	doc, err := g.Document(r.Context())
 	if err != nil {
-		g.recordBackend(ResourceStore, "document read failed: " + err.Error())
+		g.recordBackend(ResourceStore, "document read failed: "+err.Error())
 		g.refuse(w, http.StatusBadGateway, "document read failed")
 		return
 	}
@@ -568,7 +568,7 @@ func (g *Gateway) serveEnrichmentVersion(w http.ResponseWriter, r *http.Request)
 	defer g.endMutation()
 	doc, err := g.Document(r.Context())
 	if err != nil {
-		g.recordBackend(ResourceStore, "document read failed: " + err.Error())
+		g.recordBackend(ResourceStore, "document read failed: "+err.Error())
 		g.refuse(w, http.StatusBadGateway, "document read failed")
 		return
 	}
@@ -583,7 +583,7 @@ func (g *Gateway) serveEnrichmentVersion(w http.ResponseWriter, r *http.Request)
 	}
 	changed, err := g.WriteVersion(r.Context(), version)
 	if err != nil {
-		g.recordBackend(ResourceStore, "version write failed: " + err.Error())
+		g.recordBackend(ResourceStore, "version write failed: "+err.Error())
 		g.refuse(w, http.StatusBadGateway, "version write failed")
 		return
 	}
@@ -615,7 +615,7 @@ func (g *Gateway) serveDecision(w http.ResponseWriter, r *http.Request, field st
 	case http.MethodGet:
 		decision, found, err := g.Decisions.Get(ctx, g.attempt.KBID, g.attempt.DocID, field)
 		if err != nil {
-			g.recordBackend(ResourceStore, "decision read failed: " + err.Error())
+			g.recordBackend(ResourceStore, "decision read failed: "+err.Error())
 			g.refuse(w, http.StatusBadGateway, "decision read failed")
 			return
 		}
@@ -637,7 +637,7 @@ func (g *Gateway) serveDecision(w http.ResponseWriter, r *http.Request, field st
 		}
 		defer g.endMutation()
 		if err := g.Decisions.Put(ctx, g.attempt.KBID, g.attempt.DocID, field, decision); err != nil {
-			g.recordBackend(ResourceStore, "decision write failed: " + err.Error())
+			g.recordBackend(ResourceStore, "decision write failed: "+err.Error())
 			g.refuse(w, http.StatusBadGateway, "decision write failed")
 			return
 		}

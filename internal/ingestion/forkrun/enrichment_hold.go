@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"sync/atomic"
 	"time"
 
 	"gorm.io/gorm"
@@ -22,7 +23,8 @@ import (
 // that locks the row first and then the records in key order (review r2
 // R2-4); the wake-up is published before (a delivery during the transaction
 // meets the run lease and is redelivered).
-func (r EnrichmentRows) release(ctx context.Context, publisher TaskPublisher, row *entity.Task, v EnrichmentVerdict, now time.Time) (string, error) {
+func (r EnrichmentRows) release(ctx context.Context, publisher TaskPublisher, s EnrichmentSweep, row *entity.Task, v EnrichmentVerdict,
+	now time.Time) (string, error) {
 	if !waitingDue(v, now) {
 		return EnrichmentStillWaiting, nil
 	}
@@ -40,7 +42,7 @@ func (r EnrichmentRows) release(ctx context.Context, publisher TaskPublisher, ro
 		if err != nil || !ok {
 			return EnrichmentStillWaiting, err
 		}
-		head, err := r.trialHead(ctx, h.Resource, now)
+		head, err := r.trialHead(ctx, s, h.Resource, now)
 		if err != nil || head != row.ID {
 			return EnrichmentStillWaiting, err
 		}
@@ -104,6 +106,9 @@ func (r EnrichmentRows) release(ctx context.Context, publisher TaskPublisher, ro
 	if err != nil || !released {
 		return EnrichmentStillWaiting, err
 	}
+	for _, key := range declared {
+		delete(s.heads, key)
+	}
 	return EnrichmentRequeued, nil
 }
 
@@ -127,11 +132,32 @@ func trialFree(db *gorm.DB, h entity.ForkResourceHold, rowID string, now time.Ti
 	return live == 0, err
 }
 
-// trialHead is the row that gets the next trial of key (review r2 R2-1): the
+// trialHead is the row that gets the next trial of key, computed once per key
+// per pass (code review r1 F5) and forgotten when the pass releases a row of
+// the key.
+func (r EnrichmentRows) trialHead(ctx context.Context, s EnrichmentSweep, key string, now time.Time) (string, error) {
+	if head, ok := s.heads[key]; ok {
+		return head, nil
+	}
+	head, err := r.trialHeadOf(ctx, key, now, s.Skip)
+	if err == nil && s.heads != nil {
+		s.heads[key] = head
+	}
+	return head, err
+}
+
+// trialHeadScans counts the waiting-row scans of trialHeadOf (the F5 pin).
+var trialHeadScans atomic.Int64
+
+// trialHeadOf is the row that gets the next trial of key (review r2 R2-1): the
 // first, by the time it entered waiting (then by id), of the waiting rows
 // whose own yield is due and that declare key, whatever key they wait on, so
-// two open holds cannot each wait for a row the other holds back.
-func (r EnrichmentRows) trialHead(ctx context.Context, key string, now time.Time) (string, error) {
+// two open holds cannot each wait for a row the other holds back. A row the
+// previous pass could not release (its document's lease held by a parse, a
+// failed re-decision) is skipped, so it cannot stall the key's queue (code
+// review r1 F4).
+func (r EnrichmentRows) trialHeadOf(ctx context.Context, key string, now time.Time, skip map[string]bool) (string, error) {
+	trialHeadScans.Add(1)
 	var rows []entity.Task
 	if err := r.DB.WithContext(ctx).Select("id", "task_type", "chunk_ids").
 		Where("task_type = ? AND progress = -1 AND chunk_ids LIKE ?", EnrichmentTaskType, `%"cause":"`+EnrichmentWaiting+`"%`).
@@ -141,7 +167,7 @@ func (r EnrichmentRows) trialHead(ctx context.Context, key string, now time.Time
 	head, since := "", int64(0)
 	for i := range rows {
 		v, err := DecodeEnrichmentVerdict(&rows[i])
-		if err != nil || !waitingDue(v, now) || !slices.Contains(v.declared(), key) {
+		if err != nil || skip[rows[i].ID] || !waitingDue(v, now) || !slices.Contains(v.declared(), key) {
 			continue
 		}
 		if head == "" || v.Wait.Since < since || (v.Wait.Since == since && rows[i].ID < head) {

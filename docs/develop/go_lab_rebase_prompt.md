@@ -3532,6 +3532,18 @@ Design `audits/rc154_155_lab_20261117/design.md` v2 with review r2's fold-ins R2
   digest is re-recorded); `resource_rejected_*`, `lane_rejected`, `child_too_large` never. `--migrate` converts
   `retryable`, `exhausted` and lane `error` verdicts to `failed`/`legacy` and fails while any remains; an ingestor
   refuses to start while any remains (`cmd/enrichment_verdicts.go`).
+- Code review r1 (astra) fixes: (F1) a resource call raises `ResourceCallFailed`, an `Exception`, so the fork's
+  `@timeout(60)` thread wrapper in `common/connection_utils.py` forwards it (a `BaseException` hung the caller until Go
+  killed the child); `enrich` raises `ResourceFailure` with the first recorded code once the handler returned or
+  raised. (F6) `bounded_adjudicator` notes an exception raised by the bundle's `async_chat` (`NotingBundle`), so a
+  handler without a `cv_model` note (Zhipu4V) is still counted. (F2) a store read during model resolution is a
+  `ResourceError` on `store` (`modelError`: MySQL driver, net, bad connection, deadline, lock conflict); only a
+  missing or unusable model is `failed`/`model`; the gateway listener is a `LocalError` (waiting/interrupted, no
+  hold); `CodeRunner` is its own family (`runner:<childIdentity>`): a row failed on the runner re-runs once under the
+  next built runner; `enrichmentRulesVersion` = 2. (F3) a code re-arm records `rearm_for` (the identity it is for);
+  `Claim` under another identity is `foreign` (no write, the handler nacks), the run spends it. (F4) the sweep skips,
+  as a trial head, a row the previous pass could not re-decide (lease held, error). (F5) the trial head is computed
+  once per key per pass and forgotten when the pass releases a row of the key.
 - Rebase rule: a new enrichment failure path classifies by type or status, never by message; a new fork-table read
   of the enrichment path stays behind fork mode; a change of the rules files raises `enrichmentRulesVersion` when
   it can change a Go code's outcome; a change of a listed sidecar file changes the code identity and re-runs

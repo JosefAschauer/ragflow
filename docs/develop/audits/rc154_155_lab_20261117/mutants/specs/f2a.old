@@ -1,0 +1,2 @@
+	if isStoreFailure(err) {
+		return &ResourceError{

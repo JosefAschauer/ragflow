@@ -74,10 +74,13 @@ func setHold(t *testing.T, db *gorm.DB, h entity.ForkResourceHold) {
 	}
 }
 
+// testChildIdentity is the child identity the claims of these pins run under.
+const testChildIdentity = "new"
+
 // claim claims id with the base keys and checks the outcome.
 func claim(t *testing.T, rows EnrichmentRows, id string, want string) (*entity.Task, EnrichmentVerdict) {
 	t.Helper()
-	row, v, got, err := rows.Claim(context.Background(), id, BaseEnrichmentKeys().Declared())
+	row, v, got, err := rows.Claim(context.Background(), id, BaseEnrichmentKeys().Declared(), testChildIdentity)
 	if err != nil || got != want {
 		t.Fatalf("claim %s: %q, %v; want %q", id, got, err, want)
 	}
@@ -167,7 +170,7 @@ func TestEnrichmentClaimGate(t *testing.T) {
 			rows := EnrichmentRows{DB: db}
 			queuedRow(t, db, "doc-1", "row", EnrichmentVerdict{})
 			setHold(t, db, entity.ForkResourceHold{Resource: key, Open: true, TrialRow: "other"})
-			_, v, got, err := rows.Claim(context.Background(), "row", keys.Declared())
+			_, v, got, err := rows.Claim(context.Background(), "row", keys.Declared(), testChildIdentity)
 			if err != nil || got != EnrichmentGated {
 				t.Fatalf("claim %q, %v; want gated", got, err)
 			}

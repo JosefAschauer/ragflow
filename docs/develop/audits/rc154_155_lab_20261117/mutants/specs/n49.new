@@ -34,6 +34,9 @@
 		}
 		return row, w, EnrichmentInterrupted, nil
 	}
+	if !identityOwned(v.RearmFor, childIdentity) {
+		return row, v, EnrichmentForeign, nil
+	}
 	if len(declared) == 0 {
 		declared = v.declared()
 	}

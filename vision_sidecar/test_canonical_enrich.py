@@ -14,6 +14,7 @@ import json
 import subprocess
 import sys
 import threading
+import time
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -898,19 +899,22 @@ class ResourceCallsTests(unittest.TestCase):
         self.assertEqual(ce.ResourceCalls(gateway).call("embedding", lambda x: x * 2, 21), 42)
         self.assertEqual(gateway.events, [("embedding", "begin", False), ("embedding", "ok", False), ("embedding", "end", False)])
 
-    def test_a_failure_ends_the_run_with_its_code_and_still_ends_the_call(self):
+    def test_a_failure_records_its_code_and_still_ends_the_call(self):
         gateway = FakeEvents()
+        calls = ce.ResourceCalls(gateway)
 
         def fail():
             raise http_error(503)
-        with self.assertRaises(ce.ResourceFailure) as caught:
-            ce.ResourceCalls(gateway).call("vision", fail)
-        self.assertEqual(c.failure_code(caught.exception), "resource_unavailable_vision")
-        self.assertIsInstance(caught.exception, c.SideEffectDenied)  # no `except Exception` of the fork swallows it
+        with self.assertRaises(ce.ResourceCallFailed) as caught:
+            calls.call("vision", fail)
+        self.assertEqual(caught.exception.code, "resource_unavailable_vision")
+        # Code review r1 F1: an Exception, so a fork thread wrapper catching Exception hands it back.
+        self.assertNotIsInstance(caught.exception, c.SideEffectDenied)
         self.assertEqual(gateway.events, [("vision", "begin", False), ("vision", "end", False)])
-        with self.assertRaises(ce.ResourceFailure) as caught:
-            ce.ResourceCalls(gateway).call("embedding", lambda: (_ for _ in ()).throw(http_error(401)))
-        self.assertEqual(str(caught.exception), "resource_rejected_embedding")
+        with self.assertRaises(ce.ResourceCallFailed):
+            calls.call("embedding", lambda: (_ for _ in ()).throw(http_error(401)))
+        self.assertEqual(calls.failures, ["resource_unavailable_vision", "resource_rejected_embedding"])
+        self.assertEqual(c.failure_code(ce.ResourceFailure(calls.failures[0])), "resource_unavailable_vision")
 
     def test_a_boundary_denial_passes_unchanged(self):
         gateway = FakeEvents()
@@ -950,7 +954,7 @@ class ResourceBundleTests(unittest.TestCase):
         self.cls("t", {"model_type": "vision_retrieval"}).encode_visual_pages([b""])
         self.assertEqual([e[:2] for e in self.gateway.events], [("embedding", "begin"), ("embedding", "ok"), ("embedding", "end"),
                                                                  ("vision", "begin"), ("vision", "ok"), ("vision", "end")])
-        with self.assertRaisesRegex(ce.ResourceFailure, "^resource_unavailable_embedding$"):
+        with self.assertRaisesRegex(ce.ResourceCallFailed, "^resource_unavailable_embedding$"):
             self.cls("t", {"model_type": "embedding"}).encode(["boom"])
 
     def test_local_methods_and_other_models_are_not_resource_calls(self):
@@ -1842,6 +1846,35 @@ class LabEnrichTests(unittest.TestCase):
         self.assertGreater(len(self.embed_calls), 10)
 
 
+@unittest.skipUnless(LAB_RUNTIME, "needs the vendored fork in the lab runtime")
+class LabBatchFailureTests(unittest.TestCase):
+    """Code review r1 F1: the embedding endpoint answers the bind and the GROUP's title encode, then fails the
+    content batch, which the fork runs in its `@timeout(60) batch_encode` raw thread (catching Exception only) behind
+    a three-attempt retry. The run ends with the resource's code in bounded time; it never blocks until Go kills it."""
+    runs: dict
+
+    @classmethod
+    def setUpClass(cls):
+        rows = fixture_chunks()
+        cls.chat = FakeChat({})
+        with FakeEmbed() as embed, cls.chat as chat:
+            started = time.time()
+            cls.runs = run_lab([spec("embed_batch_down", with_chunks(enrich_request(vlm=False), rows), embed_path="/after2_503")],
+                               chat, embed, timeout=240)
+            cls.seconds = time.time() - started
+
+    def test_a_failed_content_batch_ends_the_run_with_its_code(self):
+        run = self.runs["embed_batch_down"]
+        log = run["log"]
+        self.assertIsNone(run["outcome"])
+        self.assertEqual(run["error"][2], "resource_unavailable_embedding")
+        # bind and title answered (bind true, then a work call), then the batch's failed attempts, each ended.
+        self.assertEqual(log["resources"][:3], [["embedding", "begin", True], ["embedding", "ok", True], ["embedding", "end", True]])
+        self.assertIn(["embedding", "ok", False], log["resources"])
+        self.assertEqual(log["resources"][-2:], [["embedding", "begin", False], ["embedding", "end", False]])
+        self.assertEqual(log["version"], [])
+
+
 class StubServer:
     """The harness chat stub (harness/chat_stub.py) on loopback, its fixtures and transcripts in a temporary
     directory (restored on exit). Strict runs only: every lane request must be answered by an adjudication rule."""
@@ -2019,6 +2052,13 @@ def openrouter(fault, calls):
     return model
 
 
+def zhipu(fault, calls):
+    # Code review r1 F6: Zhipu4V's async_chat has no handler; its exception reaches the fork's adjudicator.
+    model = cv.Zhipu4V("key", "glm-4v", max_retries=0)
+    model.async_client = SimpleNamespace(chat=SimpleNamespace(completions=FakeCompletions(fault, calls)))
+    return model
+
+
 class Calls:
     # The run's resource calls (ce.ResourceCalls' surface), recorded instead of posted.
     def __init__(self):
@@ -2038,7 +2078,7 @@ for case in json.loads(ARGS[2]):
     stats = ce.VLMStats(case["cap"])
     calls, model_calls = Calls(), []
     if case.get("fault"):
-        bundle = openrouter(case["fault"], model_calls)
+        bundle = (zhipu if case.get("model") == "zhipu" else openrouter)(case["fault"], model_calls)
     else:
         bundle = Bundle(set(case.get("fail", [])), set(case.get("unusable", [])), set(case.get("hop", [])))
     readable = {tuple(p) for p in case["readable"]}
@@ -2110,6 +2150,8 @@ class LabCallCapTests(unittest.TestCase):
             dict(name="unusable", cap=10, candidates=[adj_candidate("p"), adj_candidate("q")], readable=readable("p", "q"),
                  unusable=["q-0"]),
             dict(name="hop", cap=10, candidates=[adj_candidate("h")], readable=readable("h"), hop=["h-0"]),
+            dict(name="zhipu_conn", cap=10, candidates=[adj_candidate("z")], readable=readable("z"), fault="connection", model="zhipu"),
+            dict(name="zhipu401", cap=10, candidates=[adj_candidate("z")], readable=readable("z"), fault="status401", model="zhipu"),
         ]
         process = subprocess.run([sys.executable, "-B", "-c", ADJ_INNER, HERE, json.dumps(cases)], capture_output=True, timeout=300)
         out = process.stdout.decode()
@@ -2183,6 +2225,14 @@ class LabCallCapTests(unittest.TestCase):
         run = self.results["unusable"]
         self.assertEqual(self.facts("unusable"), (1, 0, 0, 1))
         self.assertEqual(run["events"], [["vlm", "begin"], ["vlm", "ok"], ["vlm", "end"]] * 2)
+
+    def test_a_raising_model_handler_is_noted_at_the_bundle(self):
+        # Code review r1 F6: the real Zhipu4V raises; the lab wrapper notes it before the fork's adjudicator
+        # turns it into `error`: unavailable / rejected by its facts, never a local error.
+        self.assertEqual(self.results["zhipu_conn"]["bundle_calls"], [["z-0", "z-1"]])
+        self.assertEqual(self.facts("zhipu_conn"), (1, 1, 0, 0))
+        self.assertEqual(self.facts("zhipu401"), (1, 0, 1, 0))
+        self.assertEqual(self.results["zhipu_conn"]["events"], [["vlm", "begin"], ["vlm", "end"]])
 
     def test_a_note_from_another_thread_reaches_the_callers_list(self):
         # Pin 11: the handler notes from a worker thread in a copied context; the caller's own list receives it.

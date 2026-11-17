@@ -489,6 +489,12 @@ Not reached, with evidence: the range ledger readers and purge candidates filter
 - **U0 accepted (2026-11-17).** The stale member stamp in the `[Region N]` dedupe key is acceptable (§8); §8 stands.
 - **Marker pass in scope (2026-11-17).** `startForkEnrichmentMarkers` does not start off fork mode (rebase invariant
   L57), pinned by `TestForkEnrichmentMarkersOffForkModeDoNotStart`.
+- **Code review r1 (astra, 2026-11-17), SHIP WITH FIXES, all six fixed:** F1 `ResourceCallFailed` is an
+  `Exception` (the fork's `@timeout` wrapper forwards only those); F2 store reads during model resolution wait on
+  `store`, the gateway listener is local, `CodeRunner` re-arms by runner identity, `enrichmentRulesVersion` = 2;
+  F3 `rearm_for` binds a re-arm to its identity (`Claim` → `foreign` elsewhere); F4 an unreleasable trial head is
+  skipped on the next pass; F5 one head scan per key per pass; F6 the adjudicator notes a raising `async_chat`.
+  Rebase entry L58.
 
 ## 11. Answers to Q1-Q11
 

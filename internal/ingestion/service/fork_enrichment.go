@@ -126,9 +126,15 @@ func (e *Ingestor) handleForkEnrichment(hb *Heartbeat, handle common.TaskHandle,
 	}
 	defer release()
 	prepared := e.prepareForkEnrichment(held, row, initial)
-	row, verdict, claim, err := rows.Claim(held, rowID, prepared.keys.Declared())
+	row, verdict, claim, err := rows.Claim(held, rowID, prepared.keys.Declared(), prepared.childIdentity)
 	if err != nil {
 		common.Error(fmt.Sprintf("claim fork enrichment row %s", rowID), err)
+		e.nackHandle(hb, handle, rowID)
+		return
+	}
+	if claim == forkrun.EnrichmentForeign {
+		// Re-armed for another build's identity: that build's consumer runs it.
+		common.Info(fmt.Sprintf("fork enrichment row %s is re-armed for another build, nack", rowID))
 		e.nackHandle(hb, handle, rowID)
 		return
 	}
@@ -252,7 +258,7 @@ func (e *Ingestor) sweepForkEnrichment(db *gorm.DB) {
 	if e.enrichmentSweepCursor == nil {
 		e.enrichmentSweepCursor = forkrun.EnrichmentSweepCursor{}
 	}
-	sweep := forkrun.EnrichmentSweep{Cap: runner.VLMCallCap, ChildIdentity: runner.EnrichmentIdentity}
+	sweep := forkrun.NewEnrichmentSweep(runner.VLMCallCap, runner.EnrichmentIdentity, e.enrichmentSweepSkip)
 	candidates, err := rows.SweepCandidates(e.ctx, sweep, e.enrichmentSweepCursor)
 	if err != nil {
 		if !errors.Is(err, context.Canceled) {
@@ -260,14 +266,20 @@ func (e *Ingestor) sweepForkEnrichment(db *gorm.DB) {
 		}
 		return
 	}
+	skip := map[string]bool{}
 	for _, c := range candidates {
 		_, err := e.sweepEnrichmentRow(rows, c, sweep)
+		if err != nil {
+			// Not re-decided this pass: no trial head on the next (code review r1 F4).
+			skip[c.ID] = true
+		}
 		switch {
 		case errors.Is(err, forkrun.ErrLeaseUnavailable):
 		case err != nil:
 			common.Warn(fmt.Sprintf("fork enrichment sweep of row %s (document %s): %v (retried next sweep)", c.ID, c.DocID, err))
 		}
 	}
+	e.enrichmentSweepSkip = skip
 }
 
 func (e *Ingestor) sweepEnrichmentRow(rows forkrun.EnrichmentRows, c forkrun.EnrichmentCandidate, sweep forkrun.EnrichmentSweep) (string, error) {

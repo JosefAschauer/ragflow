@@ -48,9 +48,19 @@ def resource_code(kind, resource):
 
 
 class ResourceFailure(SideEffectDenied):
-    """The run ended on a resource call; its text is the code (`resource_code`). A SideEffectDenied, so no
-    best-effort handler of the fork (the embedding bind's own `except Exception`, the lane's) swallows it: the first
-    resource failure ends the run."""
+    """The run ended on a resource call; its text is the code (`resource_code`). Raised by `enrich` once the handler
+    returned or raised, from the first failure `ResourceCalls` recorded, so the process ends with that code."""
+
+
+class ResourceCallFailed(Exception):
+    """A failed resource call inside the run (code review r1 F1). An Exception, never a BaseException: the fork's
+    `@timeout` batch encode runs the call in a raw thread that hands back only an Exception, and a BaseException there
+    kills the thread and leaves its caller blocked until Go kills the child. The fork's retries and best-effort
+    handlers see an ordinary failure; `ResourceCalls.failures` keeps the code, and `enrich` ends the run with it."""
+
+    def __init__(self, code):
+        super().__init__(code)
+        self.code = code
 
 
 def _status_fact(status):
@@ -98,10 +108,11 @@ _BIND_CALL = contextvars.ContextVar("enrich_bind_call", default=False)
 class ResourceCalls:
     """The child's resource calls, posted to Go's journal: `begin` before each call, `ok` after a usable answer and
     `end` in a finally (review r2 R2-6), so the resource in flight is known when the run is killed. A failed call
-    ends the run with its code."""
+    records its code and raises `ResourceCallFailed`; the run ends with the first recorded code."""
 
     def __init__(self, gateway):
         self.gateway = gateway
+        self.failures = []
 
     def event(self, resource, event):
         self.gateway.resource_event(resource, event, _BIND_CALL.get())
@@ -112,7 +123,9 @@ class ResourceCalls:
             try:
                 result = fn(*args, **kwargs)
             except Exception as error:
-                raise ResourceFailure(resource_code(call_facts(error), resource)) from error
+                code = resource_code(call_facts(error), resource)
+                self.failures.append(code)
+                raise ResourceCallFailed(code) from error
             self.event(resource, "ok")
             return result
         finally:
@@ -661,6 +674,24 @@ def decision_store_class(gateway, request, stats):
     return GatewayDecisionStore
 
 
+class NotingBundle:
+    """The lane's image2text bundle for one candidate: `async_chat` notes an exception it raises in the candidate's
+    armed list before re-raising it; every other attribute is the bundle's."""
+
+    def __init__(self, bundle, noted):
+        self._bundle, self._noted = bundle, noted
+
+    def __getattr__(self, name):
+        return getattr(self._bundle, name)
+
+    async def async_chat(self, *args, **kwargs):
+        try:
+            return await self._bundle.async_chat(*args, **kwargs)
+        except Exception as error:
+            self._noted.append(error)
+            raise
+
+
 def bounded_adjudicator(original, stats, calls, notes):
     """`artifact_enrichment._adjudicate_candidate` under the lab's per-run call cap (design Q6, S6 §4; RC-46/47 r36).
     The fork asks its `take_call` right before the model call (inv-212) and stops its lane after the first `error`
@@ -678,7 +709,9 @@ def bounded_adjudicator(original, stats, calls, notes):
     answer posts `ok` (the call returned: its reply was parsed, usable or not) and every granted call posts `end` in
     a finally. An error after a granted call counts as `errors_unavailable` or `errors_rejected` by the noted
     exception's facts, as `errors_unusable` when the reply was unusable; any other error (an unreadable crop, an
-    exception the fork's own handler caught) is local."""
+    exception the fork's own handler caught) is local. A model handler that raises instead of answering `**ERROR**`
+    (Zhipu4V has no handler; code review r1 F6) is noted here, at the bundle's call, before the fork's adjudicator
+    catches it."""
 
     async def adjudicate(cand, bundle, system_prompt, storage_get, crop_exists=None, take_call=None):
         refused = called = False
@@ -702,7 +735,8 @@ def bounded_adjudicator(original, stats, calls, notes):
         noted, unusable = [], []
         notes_token, unusable_token = notes.set(noted), _UNUSABLE_REPLY.set(unusable)
         try:
-            decision, ids = await original(cand, bundle, system_prompt, storage_get, crop_exists, lab_take_call)
+            decision, ids = await original(cand, NotingBundle(bundle, noted), system_prompt, storage_get, crop_exists,
+                                           lab_take_call)
             if called and not noted and (decision != "error" or unusable):
                 calls.event("vlm", "ok")
         finally:
@@ -956,7 +990,18 @@ async def enrich(request):
         ci.set_task_language(ctx, modules["rag_tokenizer"])
         if request["vlm_dry_run"]:
             return await dry_run(request, ctx, artifact_enrichment, run)
-        await modules["task_handler"].TaskHandler(ctx)._run_artifact_enrichment()
+        try:
+            await modules["task_handler"].TaskHandler(ctx)._run_artifact_enrichment()
+        except Exception as error:
+            # A resource failure the fork turned into its own exception (its retries spent) ends the run with the
+            # resource's code; a boundary refusal (a SideEffectDenied) keeps its own.
+            if run.calls.failures:
+                raise ResourceFailure(run.calls.failures[0]) from error
+            raise
+    if run.calls.failures and run.document.stamp_version is None:
+        # A best-effort handler of the fork swallowed the failure (the bind's `except Exception`): the run did not
+        # stamp, so it ends with the resource's code. A failure the fork's retry then cleared is no ending.
+        raise ResourceFailure(run.calls.failures[0])
     return run.outcome()
 
 

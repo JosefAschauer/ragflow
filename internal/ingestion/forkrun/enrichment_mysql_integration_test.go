@@ -56,7 +56,7 @@ func claimedRows(t *testing.T, db *gorm.DB, docs int) ([]*entity.Task, []Enrichm
 		if err := db.Create(enrichmentRowOf(docID, id, 0, EnrichmentVerdict{Generation: "gen-1", ExpectedVersion: "7", Published: true})).Error; err != nil {
 			t.Fatal(err)
 		}
-		row, v, got, err := rows.Claim(context.Background(), id, BaseEnrichmentKeys().Declared())
+		row, v, got, err := rows.Claim(context.Background(), id, BaseEnrichmentKeys().Declared(), "")
 		if err != nil || got != EnrichmentClaimed {
 			t.Fatalf("claim %s: %q %v", id, got, err)
 		}

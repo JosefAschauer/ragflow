@@ -11,3 +11,6 @@ for p in p2 p3 p4 p5 p6 p7; do "$HERE/pymut.sh" $p canonical_enrich.py $p $U; do
 for p in p9 p10 p12; do "$HERE/pymut.sh" $p canonical_enrich.py $p $L; done
 for p in p8 p8b p11 p13; do "$HERE/pymut.sh" $p $CV $p $L; done
 "$HERE/pymut.sh" p1 canonical_enrich.py p1 test_canonical_enrich.LabEnrichTests
+# Code review r1: F1 through the fork's real @timeout batch_encode, F6 on Zhipu4V's raising handler.
+"$HERE/pymut.sh" pf1 canonical_enrich.py pf1 test_canonical_enrich.LabBatchFailureTests
+"$HERE/pymut.sh" pf6 canonical_enrich.py pf6 test_canonical_enrich.LabCallCapTests

@@ -38,7 +38,7 @@ func TestEnrichmentOutageThenRecoveryOnMySQL(t *testing.T) {
 	executions := 0
 	run := func(id string, down bool) string {
 		t.Helper()
-		row, v, got, err := rows.Claim(context.Background(), id, declared)
+		row, v, got, err := rows.Claim(context.Background(), id, declared, "")
 		if err != nil {
 			t.Fatal(err)
 		}

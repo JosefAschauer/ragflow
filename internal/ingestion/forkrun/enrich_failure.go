@@ -2,6 +2,8 @@ package forkrun
 
 import (
 	"context"
+	"database/sql"
+	"database/sql/driver"
 	"errors"
 	"fmt"
 	"net"
@@ -10,9 +12,11 @@ import (
 	"strings"
 	"time"
 
+	mysqldriver "github.com/go-sql-driver/mysql"
 	"go.uber.org/zap"
 
 	"ragflow/internal/common"
+	"ragflow/internal/dao"
 	"ragflow/internal/ingestion/forkindex"
 	"ragflow/internal/visioncanonical"
 )
@@ -48,6 +52,35 @@ func storeError(format string, err error) error {
 
 func setupError(code string, err error) error {
 	return &SetupError{Code: code, Err: err}
+}
+
+// LocalError is a setup step's failure on this process's own transient means
+// (a loopback listener when the descriptors or ports are exhausted): the row
+// waits at row scope, interrupted; no shared resource is blamed.
+type LocalError struct{ Err error }
+
+func (e *LocalError) Error() string { return e.Err.Error() }
+func (e *LocalError) Unwrap() error { return e.Err }
+
+// isStoreFailure reports a failed read of the store by the error's types (code
+// review r1 F2): a model row read that failed for another reason than a missing
+// row (storeReadError), a driver or connection error, a context deadline, a
+// lock conflict. A missing row is the configuration's.
+func isStoreFailure(err error) bool {
+	var read storeReadError
+	var driverErr *mysqldriver.MySQLError
+	var netErr net.Error
+	return errors.As(err, &read) || errors.As(err, &driverErr) || errors.As(err, &netErr) || errors.Is(err, driver.ErrBadConn) ||
+		errors.Is(err, sql.ErrConnDone) || errors.Is(err, context.DeadlineExceeded) || dao.IsLockConflict(err)
+}
+
+// modelError types a failed model resolution: a failed store read waits on the
+// store, anything else is the dataset's model configuration (CodeModel).
+func modelError(err error) error {
+	if isStoreFailure(err) {
+		return &ResourceError{Resource: forkindex.ResourceStore, Err: err}
+	}
+	return setupError(CodeModel, err)
 }
 
 // Go's failure codes. Their producer is Go's own classifier, setup and
@@ -91,23 +124,29 @@ var goCodes = map[string]bool{CodeNoSidecar: true, CodeNoForkProfile: true, Code
 // classifier, the setup and the gateway's admission. A failed or refused row
 // with a Go code re-runs once when it is raised (design §7.1).
 // TestEnrichmentRulesDigest fails until it is raised after a change of the
-// files it hashes.
-const enrichmentRulesVersion = 1
+// files it hashes. 2: model-resolution store reads wait instead of failing
+// (code review r1 F2).
+const enrichmentRulesVersion = 2
 
 // Code families (design §7.1): which identity re-arms a failed code.
 const (
-	familyChild = "child"
-	familyRules = "rules"
-	familyNever = "never"
+	familyChild  = "child"
+	familyRules  = "rules"
+	familyRunner = "runner"
+	familyNever  = "never"
 )
 
 // codeFamily is the family of a failure code. Rejected requests (credentials,
 // quota, request shape: a configuration matter, and for the VLM a paid call)
-// and the cgroup limit are never re-armed by a code change.
+// and the cgroup limit are never re-armed by a code change. A runner that
+// could not be built is the deployment's (code review r1 F2): it re-arms once
+// under the next runner that is built.
 func codeFamily(code string) string {
 	switch {
 	case strings.HasPrefix(code, resourceRejectedOf), code == CodeLaneRejected, code == CodeChildTooLarge:
 		return familyNever
+	case code == CodeRunner:
+		return familyRunner
 	case goCodes[code]:
 		return familyRules
 	default:
@@ -116,16 +155,33 @@ func codeFamily(code string) string {
 }
 
 // CodeIdentity is the identity under which a code was produced: the child's
-// enrichment code identity or Go's rules version; "" for a code no change
+// enrichment code identity, Go's rules version, or for a runner failure the
+// runner's own identity ("" when none was built); "" for a code no change
 // re-arms.
 func CodeIdentity(code, childIdentity string) string {
 	switch codeFamily(code) {
 	case familyChild:
 		return "child:" + childIdentity
+	case familyRunner:
+		return "runner:" + childIdentity
 	case familyRules:
 		return fmt.Sprintf("rules:%d", enrichmentRulesVersion)
 	default:
 		return ""
+	}
+}
+
+// identityOwned reports whether a process whose child identity is
+// childIdentity runs under identity (code review r1 F3): a re-arm made for an
+// identity is spent only by a run under it.
+func identityOwned(identity, childIdentity string) bool {
+	switch {
+	case identity == "":
+		return true
+	case strings.HasPrefix(identity, "rules:"):
+		return identity == fmt.Sprintf("rules:%d", enrichmentRulesVersion)
+	default:
+		return identity == "child:"+childIdentity || identity == "runner:"+childIdentity
 	}
 }
 
@@ -256,6 +312,7 @@ func ClassifyEnrichment(in ClassifyInput) *EnrichmentTerminal {
 	if err := in.SetupErr; err != nil {
 		var resource *ResourceError
 		var setup *SetupError
+		var local *LocalError
 		switch {
 		case errors.Is(err, ErrChildTooLarge):
 			return failed(EnrichmentRefused, CodeChildTooLarge, "admission: "+err.Error())
@@ -266,7 +323,7 @@ func ClassifyEnrichment(in ClassifyInput) *EnrichmentTerminal {
 			return waiting(WaitUnavailable, in.Keys.key(resource.Resource), "setup: "+err.Error())
 		case errors.As(err, &setup):
 			return failed(EnrichmentFailed, setup.Code, "setup: "+err.Error())
-		case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
+		case errors.As(err, &local), errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
 			return waiting(WaitInterrupted, "", "setup: "+err.Error())
 		default:
 			return failed(EnrichmentFailed, CodeSetup, "setup: "+err.Error())

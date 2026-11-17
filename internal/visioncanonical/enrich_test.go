@@ -128,15 +128,15 @@ func TestEnrichRequestValidation(t *testing.T) {
 		t.Fatal("an unresolvable lane without a slot is refused")
 	}
 	for name, mutate := range map[string]func(*EnrichRequest){
-		"other collection":     func(r *EnrichRequest) { r.Collection = "ragflow_t2" },
-		"other generation":     func(r *EnrichRequest) { r.ParseGeneration = "g2" },
-		"foreign bucket":       func(r *EnrichRequest) { r.ObjectKeys = [][2]string{{"kb2", "crop.jpg"}} },
-		"repeated key":         func(r *EnrichRequest) { r.ObjectKeys = [][2]string{{"kb1", "a"}, {"kb1", "a"}} },
-		"nil keys":             func(r *EnrichRequest) { r.ObjectKeys = nil },
-		"cap without a lane":   func(r *EnrichRequest) { r.VLMCallCap = 1 },
-		"negative cap":         func(r *EnrichRequest) { r.VLMModelConfig, r.VLMCallCap = vlm, -1 },
-		"chat model type lane": func(r *EnrichRequest) { c := *vlm; c.ModelType = ChatModelType; r.VLMModelConfig = &c },
-		"lane without a mode":  func(r *EnrichRequest) { c := *vlm; c.Mode = ""; r.VLMModelConfig = &c },
+		"other collection":         func(r *EnrichRequest) { r.Collection = "ragflow_t2" },
+		"other generation":         func(r *EnrichRequest) { r.ParseGeneration = "g2" },
+		"foreign bucket":           func(r *EnrichRequest) { r.ObjectKeys = [][2]string{{"kb2", "crop.jpg"}} },
+		"repeated key":             func(r *EnrichRequest) { r.ObjectKeys = [][2]string{{"kb1", "a"}, {"kb1", "a"}} },
+		"nil keys":                 func(r *EnrichRequest) { r.ObjectKeys = nil },
+		"cap without a lane":       func(r *EnrichRequest) { r.VLMCallCap = 1 },
+		"negative cap":             func(r *EnrichRequest) { r.VLMModelConfig, r.VLMCallCap = vlm, -1 },
+		"chat model type lane":     func(r *EnrichRequest) { c := *vlm; c.ModelType = ChatModelType; r.VLMModelConfig = &c },
+		"lane without a mode":      func(r *EnrichRequest) { c := *vlm; c.Mode = ""; r.VLMModelConfig = &c },
 		"unresolvable with a slot": func(r *EnrichRequest) { r.VLMUnresolvable, r.VLMModelConfig, r.VLMCallCap = true, vlm, 3 },
 		"unresolvable with a cap":  func(r *EnrichRequest) { r.VLMUnresolvable, r.VLMCallCap = true, 1 },
 	} {

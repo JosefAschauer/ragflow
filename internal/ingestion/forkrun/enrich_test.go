@@ -42,10 +42,10 @@ var classifyKeys = EnrichmentKeys{forkindex.ResourceEmbedding: "runtime:8000", f
 // classified is what a classifier pin compares: the write's kind, never its
 // message.
 type classified struct {
-	Progress                      float64
-	Cause, Code, Class, Resource  string
-	Lane                          *EnrichmentLane
-	Requeue                       bool
+	Progress                     float64
+	Cause, Code, Class, Resource string
+	Lane                         *EnrichmentLane
+	Requeue                      bool
 }
 
 func classifiedOf(t *EnrichmentTerminal) *classified {
@@ -78,9 +78,9 @@ func TestClassifyEnrichmentFollowsTheResultOrder(t *testing.T) {
 	inFlight := func(resource string) forkindex.ResourceJournal { return forkindex.ResourceJournal{InFlight: resource} }
 	lane := func(vlm visioncanonical.EnrichVLMStats) *EnrichCall { return laneCall(vlm, 4) }
 	cases := []struct {
-		name  string
-		in    ClassifyInput
-		want  *classified
+		name string
+		in   ClassifyInput
+		want *classified
 	}{
 		{"lease lost, sidecar done", ClassifyInput{LeaseLost: true, Call: doneCall("7")}, nil},
 		{"lease lost, setup failed", ClassifyInput{LeaseLost: true, SetupErr: errors.New("collection lock: down")}, nil},
@@ -276,7 +276,7 @@ func TestRunnerEnrichBuildsTheRequest(t *testing.T) {
 		r, models := enrichRunner(t, sidecar, store)
 		v := EnrichmentVerdict{Generation: "log-1", SettingsGeneration: 4, ExpectedVersion: "7.vlm1.0123456789",
 			VLMModel: "62812a38b00c11f1b27127838a5dd4f4", VisionForDoc: true, Published: true}
-		call, err := runEnrich(r,enrichInput(v))
+		call, err := runEnrich(r, enrichInput(v))
 		if err != nil || call.CapUsed != 7 {
 			t.Fatalf("call %+v, %v; want cap 7 recorded", call, err)
 		}
@@ -309,7 +309,7 @@ func TestRunnerEnrichBuildsTheRequest(t *testing.T) {
 	t.Run("vision off, lane off", func(t *testing.T) {
 		sidecar := &enrichSidecar{call: doneCall("7")}
 		r, models := enrichRunner(t, sidecar, store)
-		call, err := runEnrich(r,enrichInput(EnrichmentVerdict{Generation: "log-1", ExpectedVersion: "7"}))
+		call, err := runEnrich(r, enrichInput(EnrichmentVerdict{Generation: "log-1", ExpectedVersion: "7"}))
 		if err != nil || call.CapUsed != 0 {
 			t.Fatalf("call %+v, %v", call, err)
 		}
@@ -331,7 +331,7 @@ func TestRunnerEnrichBuildsTheRequest(t *testing.T) {
 		sidecar := &enrichSidecar{call: doneCall("7.vlm1.0123456789")}
 		r, _ := enrichRunner(t, sidecar, store)
 		r.ChatMode, r.ChatKeyFile = "cloud", key
-		if _, err := runEnrich(r,enrichInput(v)); err != nil {
+		if _, err := runEnrich(r, enrichInput(v)); err != nil {
 			t.Fatal(err)
 		}
 		req := sidecar.requests[0]
@@ -342,7 +342,7 @@ func TestRunnerEnrichBuildsTheRequest(t *testing.T) {
 		missing := &enrichSidecar{call: doneCall("7.vlm1.0123456789")}
 		r, _ = enrichRunner(t, missing, store)
 		r.ChatMode, r.ChatKeyFile = "cloud", filepath.Join(t.TempDir(), "absent")
-		if _, err := runEnrich(r,enrichInput(v)); err == nil || len(missing.requests) != 0 {
+		if _, err := runEnrich(r, enrichInput(v)); err == nil || len(missing.requests) != 0 {
 			t.Fatalf("cloud without a key: err %v, calls %d; want a refusal before any call", err, len(missing.requests))
 		}
 	})
@@ -353,7 +353,7 @@ func TestRunnerEnrichBuildsTheRequest(t *testing.T) {
 		sidecar := &enrichSidecar{call: doneCall("7.vlm1.0123456789")}
 		r, models := enrichRunner(t, sidecar, store)
 		models.vlmErr = fmt.Errorf("%w: image2text model %q cannot be used as a image2text model", ErrVLMModelRefused, "m")
-		call, err := runEnrich(r,enrichInput(EnrichmentVerdict{Generation: "log-1", ExpectedVersion: "7.vlm1.0123456789",
+		call, err := runEnrich(r, enrichInput(EnrichmentVerdict{Generation: "log-1", ExpectedVersion: "7.vlm1.0123456789",
 			VLMModel: "62812a38b00c11f1b27127838a5dd4f4"}))
 		if err != nil || call.CapUsed != 0 || len(sidecar.requests) != 1 {
 			t.Fatalf("call %+v, err %v, calls %d; want one call", call, err, len(sidecar.requests))
@@ -368,7 +368,7 @@ func TestRunnerEnrichBuildsTheRequest(t *testing.T) {
 		sidecar := &enrichSidecar{call: doneCall("7")}
 		r, models := enrichRunner(t, sidecar, store)
 		models.vlmErr = errors.New("image2text model: no such table: tenant_model")
-		_, err := runEnrich(r,enrichInput(EnrichmentVerdict{Generation: "log-1", ExpectedVersion: "7",
+		_, err := runEnrich(r, enrichInput(EnrichmentVerdict{Generation: "log-1", ExpectedVersion: "7",
 			VLMModel: "62812a38b00c11f1b27127838a5dd4f4"}))
 		if err == nil || len(sidecar.requests) != 0 {
 			t.Fatalf("err %v, calls %d; want a setup error before any call", err, len(sidecar.requests))
@@ -381,7 +381,7 @@ func TestRunnerEnrichBuildsTheRequest(t *testing.T) {
 	t.Run("resolvable lane carries no unresolvable flag", func(t *testing.T) {
 		sidecar := &enrichSidecar{call: doneCall("7.vlm1.0123456789")}
 		r, _ := enrichRunner(t, sidecar, store)
-		if _, err := runEnrich(r,enrichInput(EnrichmentVerdict{Generation: "log-1", ExpectedVersion: "7.vlm1.0123456789",
+		if _, err := runEnrich(r, enrichInput(EnrichmentVerdict{Generation: "log-1", ExpectedVersion: "7.vlm1.0123456789",
 			VLMModel: "62812a38b00c11f1b27127838a5dd4f4"})); err != nil || sidecar.requests[0].VLMUnresolvable {
 			t.Fatalf("err %v, request %+v", err, sidecar.requests[0])
 		}

@@ -79,6 +79,7 @@ type EnrichmentVerdict struct {
 	Code               string          `json:"code,omitempty"`
 	Lane               *EnrichmentLane `json:"lane,omitempty"`
 	Tried              []string        `json:"tried,omitempty"`
+	RearmFor           string          `json:"rearm_for,omitempty"`
 	Wait               *EnrichmentWait `json:"wait,omitempty"`
 }
 
@@ -512,6 +513,17 @@ type EnrichmentSweepCursor map[string]string
 type EnrichmentSweep struct {
 	Cap           int
 	ChildIdentity string
+	// Skip are the rows the previous pass could not re-decide (lease held,
+	// an error): no trial head this pass (code review r1 F4).
+	Skip map[string]bool
+	// heads caches each key's trial head for the pass (code review r1 F5).
+	heads map[string]string
+}
+
+// NewEnrichmentSweep is one sweep pass's decision inputs, with the pass's
+// trial-head cache.
+func NewEnrichmentSweep(configuredCap int, childIdentity string, skip map[string]bool) EnrichmentSweep {
+	return EnrichmentSweep{Cap: configuredCap, ChildIdentity: childIdentity, Skip: skip, heads: map[string]string{}}
 }
 
 // Candidate kinds of the sweep.
@@ -695,13 +707,16 @@ func (r EnrichmentRows) SweepRow(ctx context.Context, publisher TaskPublisher, i
 	case live.Version == v.ExpectedVersion:
 		return EnrichmentDone, writeTerminal(db, id, v, 1, "done: the document already carries the expected version", "", nil, 0)
 	case waiting:
-		return r.release(ctx, publisher, row, v, now)
+		return r.release(ctx, publisher, s, row, v, now)
 	case recoded:
 		// Re-run once under the new identity: queued unpublished, the
 		// unpublished kind publishes it; tried keeps the identities it failed
-		// under, so two builds cannot bounce it (F10a).
+		// under, and rearm_for names the identity this re-arm is for: only a
+		// process running under it claims the row (code review r1 F3), so two
+		// builds on one stream cannot bounce it.
 		q := v
 		q.Published, q.Cause, q.Code, q.Lane, q.Wait, q.FailedSeconds = false, "", "", nil, nil, 0
+		q.RearmFor = CodeIdentity(v.Code, s.ChildIdentity)
 		_, err := updateRow(db, id, "progress = -1", nil, 0, "re-queued: the code that failed it changed ("+v.Code+")", q)
 		return EnrichmentRequeued, err
 	case stale && row.Progress > 0:
@@ -863,7 +878,7 @@ func (b *EnrichmentBackfill) queueSource(held context.Context, docID, revision s
 		return "", "", storeError("fork profile: document config: %w", err)
 	}
 	parserConfig, kbParserConfig := PlanConfigs(profile, docConfig)
-	scope :=visioncanonical.Scope{TenantID: in.Tenant.ID, KBID: in.KB.ID, DocID: docID, Generation: parseGeneration(parse)}
+	scope := visioncanonical.Scope{TenantID: in.Tenant.ID, KBID: in.KB.ID, DocID: docID, Generation: parseGeneration(parse)}
 	plan, err := b.Planner.Plan(held, planRequest(in, scope, src, parserConfig, kbParserConfig))
 	if err != nil {
 		return "", "", fmt.Errorf("fork profile: plan: %w", err)

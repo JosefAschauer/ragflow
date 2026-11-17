@@ -64,6 +64,14 @@ c19 $S/fork_enrichment.go $SV TestForkEnrichmentEndsHandlerFailures
 u47 $S/fork_enrichment.go $SV TestForkEnrichmentOffForkMode
 mk $S/fork_enrichment.go $SV TestForkEnrichmentMarkersOffForkMode
 cw cmd/enrichment_verdicts.go ./cmd/ TestEnrichmentVerdictStepsAreWired
+f2a $F/enrich_failure.go $FR TestPrepareEnrichTypesModelFailures
+f2b $F/enrich_failure.go $FR TestPrepareEnrichTypesModelFailures
+f2c $F/enrich_failure.go $FR TestEnrichmentRunnerFailureRearmsUnderTheNextRunner
+f3a $F/enrichment_run.go $FR TestEnrichmentRearmIsForItsIdentity
+f3b $F/enrichment_run.go $FR TestEnrichmentRearmIsForItsIdentity
+f4 $F/enrichment_hold.go $FR TestEnrichmentTrialHeadSkipsAnUnreleasableRow
+f5 $F/enrichment_hold.go $FR TestEnrichmentTrialHeadOncePerKeyPerPass
+f4s $S/fork_enrichment.go $SV TestForkEnrichmentSweepSkipsAnUnreleasableHead
 EOF
 # The embedded-NATS pins (integration tag, no lab service).
 while read -r name file run; do

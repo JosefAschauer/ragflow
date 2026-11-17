@@ -45,6 +45,10 @@ const (
 	// trial is another row; the row now waits on it without an execution
 	// (design §5.3 rule 2).
 	EnrichmentGated = "gated"
+	// EnrichmentForeign: the row was re-armed for another process's identity
+	// (code review r1 F3); this one leaves it untouched and nacks, so the
+	// identity's own process runs it.
+	EnrichmentForeign = "foreign"
 )
 
 // claimedProgress is a claimed row's progress ("enrichment started").
@@ -60,10 +64,11 @@ const claimReconciledMessage = "done at claim: the document already carries the 
 // is abandoned; a row whose document carries its expected version is done; a
 // row left at 0.01 waits, interrupted, at the cost of the time since its
 // claim; a row declaring a resource with an open hold of another trial waits
-// on it; otherwise the row is claimed: executions + 1, retry_count the fence
+// on it; a row re-armed for another identity than childIdentity's is
+// foreign; otherwise the row is claimed: executions + 1, retry_count the fence
 // token, begin_at now, its declared keys recorded. Claim is the only start of
 // a run.
-func (r EnrichmentRows) Claim(ctx context.Context, id string, declared []string) (*entity.Task, EnrichmentVerdict, string, error) {
+func (r EnrichmentRows) Claim(ctx context.Context, id string, declared []string, childIdentity string) (*entity.Task, EnrichmentVerdict, string, error) {
 	row, v, err := r.Get(ctx, id)
 	if err != nil {
 		return nil, v, "", err
@@ -103,6 +108,9 @@ func (r EnrichmentRows) Claim(ctx context.Context, id string, declared []string)
 			return row, v, EnrichmentDuplicate, err
 		}
 		return row, w, EnrichmentInterrupted, nil
+	}
+	if !identityOwned(v.RearmFor, childIdentity) {
+		return row, v, EnrichmentForeign, nil
 	}
 	if len(declared) == 0 {
 		declared = v.declared()
@@ -243,7 +251,8 @@ func (r EnrichmentRows) Finish(ctx context.Context, row *entity.Task, v Enrichme
 // finishedVerdict is the row's verdict after the run and its progress.
 func finishedVerdict(v EnrichmentVerdict, t EnrichmentTerminal) (EnrichmentVerdict, float64) {
 	next := v
-	next.Cause, next.Code, next.Lane, next.Wait = t.Cause, "", t.Lane, nil
+	// A run under the re-arm's identity ended: the re-arm is spent (F3).
+	next.Cause, next.Code, next.Lane, next.Wait, next.RearmFor = t.Cause, "", t.Lane, nil, ""
 	switch {
 	case t.Requeue:
 		next.Published, next.Cause = false, ""
