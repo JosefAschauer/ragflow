@@ -3525,13 +3525,16 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     a fork dataset would skip billing, feature gating and the owner grant.
   - Fix direction: the fork create calls the same checks as upstream's create, in the same order, before its own
     writes.
+  - Lab fixed 2026-11-17 (unit 5, merged `7f2cdac23`, deployed). Pins C1-C4; the quota call has no open-source pin
+    because billing is an `ee` stub.
   - Production: the fork is Python; its create path was not checked.
 - **RC-170 (lab: the fork dataset rename does not rename the dataset folder; found by the unit 5 implementer
   2026-11-17, by reading; not run):**
   - `UpdateForkDataset` (`updateForkDatasetPass`, `updates["name"]`) renames the knowledgebase row only.
   - The next `ensureKBFolder` / `newAFileFromKB` looks the folder up by the new name and creates a second one. The old
     folder keeps the File rows.
-  - Fix: in unit 5 (branch `lab/u5-small`). The fork rename also renames the folder, under upstream's lock order.
+  - Lab fixed 2026-11-17 (unit 5, merged `7f2cdac23`, deployed; live check: folder renamed in place, no second
+    folder).
   - Production: the fork's rename path was not checked.
 - **RC-171 (lab: file delete reads its mappings before its row transaction; found by the unit 5 implementer
   2026-11-17, by reading; residual of the unit 5 LOCAL-link fix):**

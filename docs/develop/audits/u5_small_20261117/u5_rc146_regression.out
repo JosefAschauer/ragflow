@@ -1,0 +1,19 @@
+A=eb48de74e18e48038e1cd942535cdf2f B=e4484ca72dfd452888092e02a8449b22
+DA=ab7f72ae2ff541828d88d32b6799a1c9 DB=428289a06de84c2a919807f6c51780ce
+F=efc8561836cc4856bfce9e262df0aa8b knowledgebase	x.txt
+link: {"code":0,"message":"success"}
+linked doc DL=a772e72928754744baa37a854ee64162 row: x(1).txt	x(1).txt	local
+PASS own File row (yes)
+PASS source File keeps one mapping (1)
+PASS linked location differs from x.txt (yes)
+PASS linked download = A bytes (SOURCE BYTES from A)
+PASS B own download unchanged (TARGET OWN BYTES in B)
+delete A: {"code":0,"message":"success","data":{"errors":[],"success_count":1}}
+PASS linked download after A delete (SOURCE BYTES from A)
+PASS linked File row after A delete (1)
+delete linked doc: {"code":0,"message":"success","data":{"deleted":1}}
+PASS B own download after linked delete (TARGET OWN BYTES in B)
+delete B: {"code":0,"message":"success","data":{"errors":[],"success_count":1}}
+PASS no rows left (0)
+PASS no knowledgebase File rows left for the docs (0)
+FAILS=0
