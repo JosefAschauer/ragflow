@@ -257,6 +257,13 @@ func (d *DatasetService) UpdateDataset(ctx context.Context, datasetID string, re
 				code, renameErr := renameDatasetFolder(ctx, tx, lockedKB, nameValue)
 				if renameErr != nil {
 					txCode = code
+					// A deadlock or lock-wait timeout on the folder row (a
+					// dataset-file link holds it before the knowledgebase
+					// row) rolled the rename back; it can be repeated.
+					if dao.IsLockConflict(renameErr) {
+						txCode = common.CodeConflict
+						return errors.New("the dataset is being changed by another request; try again")
+					}
 					if code == common.CodeServerError {
 						common.Warn("dataset folder rename failed",
 							zap.String("dataset_id", lockedKB.ID), zap.Error(renameErr))

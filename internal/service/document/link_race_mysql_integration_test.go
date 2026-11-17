@@ -1,0 +1,321 @@
+//go:build integration
+
+package document
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"ragflow/internal/common"
+	"ragflow/internal/dao"
+	"ragflow/internal/dao/mysqltest"
+	"ragflow/internal/entity"
+	"ragflow/internal/ingestion/forkrun"
+	"ragflow/internal/permission"
+	"ragflow/internal/service"
+	"ragflow/internal/service/dataset"
+	"ragflow/internal/storage"
+
+	"gorm.io/gorm"
+)
+
+type linkRacePauseKey struct{}
+
+// linkRacePause stops the request whose context carries it right after its
+// first statement that match accepts, until release closes.
+type linkRacePause struct {
+	match   func(kind string, tx *gorm.DB) bool
+	once    sync.Once
+	held    chan struct{}
+	release chan struct{}
+}
+
+func newLinkRacePause(match func(kind string, tx *gorm.DB) bool) *linkRacePause {
+	return &linkRacePause{match: match, held: make(chan struct{}), release: make(chan struct{})}
+}
+
+func (p *linkRacePause) ctx(ctx context.Context) context.Context {
+	return context.WithValue(ctx, linkRacePauseKey{}, p)
+}
+
+func registerLinkRacePauses(t *testing.T, db *gorm.DB) {
+	t.Helper()
+	pause := func(kind string) func(*gorm.DB) {
+		return func(tx *gorm.DB) {
+			p, ok := tx.Statement.Context.Value(linkRacePauseKey{}).(*linkRacePause)
+			if !ok || tx.Error != nil || !p.match(kind, tx) {
+				return
+			}
+			p.once.Do(func() {
+				close(p.held)
+				select {
+				case <-p.release:
+				case <-time.After(60 * time.Second):
+				}
+			})
+		}
+	}
+	for _, err := range []error{
+		db.Callback().Query().After("gorm:query").Register("test:link-race-query", pause("query")),
+		db.Callback().Delete().After("gorm:delete").Register("test:link-race-delete", pause("delete")),
+	} {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// folderLocked matches the link transaction's folder lock (the first
+// FOR UPDATE on file in the link's context).
+func folderLocked(kind string, tx *gorm.DB) bool {
+	_, locking := tx.Statement.Clauses["FOR"]
+	return kind == "query" && locking && tx.Statement.Table == "file"
+}
+
+// datasetFolderDeleted matches dataset delete's removal of the dataset folder
+// row (by name), after it ran.
+func datasetFolderDeleted(kind string, tx *gorm.DB) bool {
+	return kind == "delete" && tx.Statement.Table == "file" && strings.Contains(tx.Statement.SQL.String(), "name =")
+}
+
+type linkRaceFixture struct {
+	db     *gorm.DB
+	docs   *DocumentService
+	store  storage.Storage
+	source *entity.Document
+	kb     *entity.Knowledgebase
+}
+
+// linkRaceMySQL opens a fresh database with the link's and the dataset
+// service's tables and seeds tenant-1 (owner membership), the source dataset
+// kb-a with its dataset file and object, and the empty target kb-b with its
+// dataset folder.
+func linkRaceMySQL(t *testing.T, database string) *linkRaceFixture {
+	t.Helper()
+	db := mysqltest.Open(t, database, "")
+	if err := db.AutoMigrate(&entity.Knowledgebase{}, &entity.Document{}, &entity.ForkDatasetProfile{},
+		&entity.ForkDocumentConfig{}, &entity.ForkObjectInventory{}, &entity.File{}, &entity.File2Document{},
+		&entity.FileCommit{}, &entity.FileCommitItem{}, &entity.Task{}, &entity.IngestionTask{}, &entity.User{},
+		&entity.Tenant{}, &entity.UserTenant{}, &entity.Connector{}, &entity.Connector2Kb{}, &entity.SyncLogs{},
+		&entity.TenantModelProvider{}, &entity.TenantModelInstance{}, &entity.TenantModel{}, &entity.UserCanvas{},
+		&entity.UserCanvasVersion{}); err != nil {
+		t.Fatal(err)
+	}
+	previousDB := dao.DB
+	dao.DB = db
+	t.Cleanup(func() { dao.DB = previousDB })
+	raise, lower, fence := forkrun.RaiseBumpPending, forkrun.LowerBumpPending, forkrun.VGFenceLocks
+	t.Cleanup(func() { forkrun.RaiseBumpPending, forkrun.LowerBumpPending, forkrun.VGFenceLocks = raise, lower, fence })
+	forkrun.RaiseBumpPending = func(context.Context, string) error { return nil }
+	forkrun.LowerBumpPending = func(context.Context, string) error { return nil }
+	forkrun.VGFenceLocks = func(string, string) (forkrun.Lock, error) { return freeVGFence{}, nil }
+	factory := storage.GetStorageFactory()
+	previousStorage := factory.GetStorage()
+	store := storage.NewMemoryStorage()
+	factory.SetStorage(store)
+	t.Cleanup(func() { factory.SetStorage(previousStorage) })
+
+	active := string(entity.StatusValid)
+	for _, row := range []any{
+		&entity.User{ID: "tenant-1", Nickname: "tenant-1", Email: "tenant-1@test.local", IsAuthenticated: "1", IsActive: "1", IsAnonymous: "0"},
+		&entity.Tenant{ID: "tenant-1", Status: &active},
+		&entity.UserTenant{ID: "tenant-1-owner", UserID: "tenant-1", TenantID: "tenant-1", Role: string(permission.RoleOwner),
+			InvitedBy: "tenant-1", Status: &active},
+	} {
+		if err := db.Create(row).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, id := range []string{"kb-a", "kb-b"} {
+		if err := db.Create(&entity.Knowledgebase{ID: id, TenantID: "tenant-1", Name: "Dataset " + id, ParserID: "naive",
+			CreatedBy: "tenant-1", Permission: "me", EmbdID: "e", Status: &active}).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	name, location := "a.pdf", "a.pdf"
+	source := &entity.Document{ID: "src-doc", KbID: "kb-a", Name: &name, Location: &location, ParserID: "naive",
+		ParserConfig: entity.JSONMap{}, CreatedBy: "tenant-1", Type: "pdf", Suffix: "pdf", Size: 12}
+	if err := db.Create(source).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Put(t.Context(), "kb-a", "a.pdf", []byte("source bytes")); err != nil {
+		t.Fatal(err)
+	}
+	docs := testDocumentService(t)
+	ctx := permission.WithIdentity(t.Context(), "tenant-1", "tenant-1")
+	var kb entity.Knowledgebase
+	if err := db.Where("id = ?", "kb-b").Take(&kb).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := docs.ensureKBFolder(ctx, &kb, "tenant-1"); err != nil {
+		t.Fatal(err)
+	}
+	registerLinkRacePauses(t, db)
+	return &linkRaceFixture{db: db, docs: docs, store: store, source: source, kb: &kb}
+}
+
+func (f *linkRaceFixture) copyDoc() *entity.Document {
+	name := "a.pdf"
+	return &entity.Document{ID: "copy-doc", KbID: "kb-b", Name: &name, ParserID: "naive", ParserConfig: entity.JSONMap{},
+		CreatedBy: "tenant-1", UserID: "tenant-1", Type: "pdf", Suffix: "pdf", Size: 12}
+}
+
+// linkRows counts the rows a link copy writes: its Document, the non-folder
+// knowledgebase File rows (the fixture has none of its own) and its mappings.
+func (f *linkRaceFixture) linkRows(t *testing.T) (docs, files, mappings int64) {
+	t.Helper()
+	f.db.Model(&entity.Document{}).Where("id = ?", "copy-doc").Count(&docs)
+	f.db.Model(&entity.File{}).Where("type <> ? AND source_type = ?", "folder", string(entity.FileSourceKnowledgebase)).Count(&files)
+	f.db.Model(&entity.File2Document{}).Where("document_id = ?", "copy-doc").Count(&mappings)
+	return docs, files, mappings
+}
+
+func (f *linkRaceFixture) objectsOf(t *testing.T, bucket string) []string {
+	t.Helper()
+	if !f.store.BucketExists(t.Context(), bucket) {
+		return nil
+	}
+	keys, err := f.store.ListObjects(t.Context(), bucket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return keys
+}
+
+// TestLinkRacingDatasetDeleteWaitsForTheFolderOnMySQL pins the link's lock
+// order against dataset delete (handover unit 5, design note "Lock order",
+// pin I1): the delete holds the target's dataset folder row (deleted, not yet
+// committed) and has not reached the knowledgebase row; the link copy waits
+// at its folder lock holding nothing. The delete then commits, and the link
+// finds the folder gone: no deadlock, neither side a victim, the delete done,
+// and nothing of the link left (rows or copied object).
+func TestLinkRacingDatasetDeleteWaitsForTheFolderOnMySQL(t *testing.T) {
+	f := linkRaceMySQL(t, "u5_link_delete_it")
+	pause := newLinkRacePause(datasetFolderDeleted)
+	var deleteErr, linkErr error
+	var state string
+	deleteDone, linkDone := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(deleteDone)
+		_, _, deleteErr = dataset.NewDatasetService().DeleteDatasets(pause.ctx(permission.WithIdentity(context.Background(), "tenant-1", "tenant-1")),
+			[]string{"kb-b"}, false)
+	}()
+	select {
+	case <-pause.held:
+	case <-deleteDone:
+		t.Fatalf("the dataset delete ended before its folder delete: %v", deleteErr)
+	}
+	go func() {
+		defer close(linkDone)
+		state, linkErr = f.docs.copyDocumentToDataset(permission.WithIdentity(context.Background(), "tenant-1", "tenant-1"),
+			f.source, f.copyDoc(), f.kb, "tenant-1", nil)
+	}()
+	if !mysqltest.AwaitLockWait(t, f.db, linkDone) {
+		close(pause.release)
+		<-deleteDone
+		t.Fatalf("the link did not wait for the delete's folder lock (state %s: %v)", state, linkErr)
+	}
+	close(pause.release)
+	<-deleteDone
+	<-linkDone
+	if deleteErr != nil {
+		t.Fatalf("dataset delete = %v; want it done (no deadlock)", deleteErr)
+	}
+	if state != "file-row-failed" || !errors.Is(linkErr, dao.ErrParentFolderGone) {
+		t.Fatalf("link = %s, %v; want file-row-failed on the gone folder", state, linkErr)
+	}
+	if docs, files, mappings := f.linkRows(t); docs != 0 || files != 0 || mappings != 0 {
+		t.Fatalf("link rows left: documents %d, File rows %d, mappings %d", docs, files, mappings)
+	}
+	if keys := f.objectsOf(t, "kb-b"); len(keys) != 0 {
+		t.Fatalf("objects left in the deleted target: %v", keys)
+	}
+	var kbs int64
+	f.db.Model(&entity.Knowledgebase{}).Where("id = ?", "kb-b").Count(&kbs)
+	if kbs != 0 {
+		t.Fatal("the target dataset survived its delete")
+	}
+}
+
+// TestLinkRacingDatasetRenameHasOneVictimOnMySQL pins the remaining pairing
+// of the link's lock order (design note "Lock order", residual (a), pin I2):
+// the link holds the target's dataset folder row; a rename of the target
+// locks the knowledgebase row and waits for the folder; the link then needs
+// the knowledgebase row (doc_num). InnoDB aborts exactly one of them, and the
+// victim leaves nothing: a link victim answers insert-failed with a lock
+// conflict and leaves no rows and no copied object, the rename done; a rename
+// victim answers CodeConflict and leaves both names, the link done.
+func TestLinkRacingDatasetRenameHasOneVictimOnMySQL(t *testing.T) {
+	f := linkRaceMySQL(t, "u5_link_rename_it")
+	pause := newLinkRacePause(folderLocked)
+	var linkErr, renameErr error
+	var state string
+	var renameCode common.ErrorCode
+	linkDone, renameDone := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(linkDone)
+		state, linkErr = f.docs.copyDocumentToDataset(pause.ctx(permission.WithIdentity(context.Background(), "tenant-1", "tenant-1")),
+			f.source, f.copyDoc(), f.kb, "tenant-1", nil)
+	}()
+	select {
+	case <-pause.held:
+	case <-linkDone:
+		t.Fatalf("the link ended before its folder lock: %s, %v", state, linkErr)
+	}
+	newName := "Renamed"
+	go func() {
+		defer close(renameDone)
+		_, renameCode, renameErr = dataset.NewDatasetService().UpdateDataset(permission.WithIdentity(context.Background(), "tenant-1", "tenant-1"),
+			"kb-b", service.UpdateDatasetRequest{Name: &newName})
+	}()
+	if !mysqltest.AwaitLockWait(t, f.db, renameDone) {
+		close(pause.release)
+		<-linkDone
+		t.Fatalf("the rename did not wait for the link's folder lock (code %d: %v)", renameCode, renameErr)
+	}
+	close(pause.release)
+	<-linkDone
+	<-renameDone
+
+	var kb entity.Knowledgebase
+	if err := f.db.Where("id = ?", "kb-b").Take(&kb).Error; err != nil {
+		t.Fatal(err)
+	}
+	var folder entity.File
+	if err := f.db.Where("type = ? AND source_type = ? AND name IN ?", "folder", string(entity.FileSourceKnowledgebase),
+		[]string{"Dataset kb-b", "Renamed"}).Take(&folder).Error; err != nil {
+		t.Fatal(err)
+	}
+	docs, files, mappings := f.linkRows(t)
+	switch {
+	case linkErr != nil && renameErr == nil:
+		if !dao.IsLockConflict(linkErr) || state != "insert-failed" {
+			t.Fatalf("link = %s, %v; want insert-failed with a lock conflict", state, linkErr)
+		}
+		if docs != 0 || files != 0 || mappings != 0 {
+			t.Fatalf("the victim link left documents %d, File rows %d, mappings %d", docs, files, mappings)
+		}
+		if keys := f.objectsOf(t, "kb-b"); len(keys) != 0 {
+			t.Fatalf("the victim link's copy stays: %v", keys)
+		}
+		if kb.Name != "Renamed" || folder.Name != "Renamed" || kb.DocNum != 0 {
+			t.Fatalf("rename: dataset %q (doc_num %d), folder %q; want both renamed and no document counted", kb.Name, kb.DocNum, folder.Name)
+		}
+	case renameErr != nil && linkErr == nil:
+		if renameCode != common.CodeConflict {
+			t.Fatalf("rename = %d, %v; want CodeConflict", renameCode, renameErr)
+		}
+		if kb.Name != "Dataset kb-b" || folder.Name != "Dataset kb-b" {
+			t.Fatalf("the victim rename left dataset %q, folder %q", kb.Name, folder.Name)
+		}
+		if docs != 1 || files != 1 || mappings != 1 || kb.DocNum != 1 {
+			t.Fatalf("link: documents %d, File rows %d, mappings %d, doc_num %d; want the copy whole", docs, files, mappings, kb.DocNum)
+		}
+	default:
+		t.Fatalf("link %s %v, rename %d %v; want exactly one deadlock victim", state, linkErr, renameCode, renameErr)
+	}
+}
