@@ -563,12 +563,10 @@ func (e *forkPatchEffects) TriggerEnrichmentBackfill(map[string]any, map[string]
 // then locks the row (rebase invariant L18 order). It runs after the clear
 // and before the enqueue, where the fork runs it. A document of a dataset
 // without a fork profile is left as upstream Go leaves it (apply_kb is not
-// read there); a fork document without its row is refused by name. Off fork
-// mode it reads nothing.
+// read there); a fork document without its row is refused by name. It runs
+// only after checkForkKB reported a fork profile, so off fork mode it is not
+// reached.
 func applyForkKB(ctx context.Context, doc *entity.Document) error {
-	if !forkmode.Enabled() {
-		return nil
-	}
 	profiles := dao.NewForkProfileDAO()
 	return dao.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		_, datasetConfig, fork, err := profiles.ProfileConfig(ctx, tx, doc.KbID)
