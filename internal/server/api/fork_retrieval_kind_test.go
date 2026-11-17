@@ -43,7 +43,7 @@ const kindSecretPassword = "infini_rag_flow"
 
 var (
 	kindKvrocksOnce sync.Once
-	kindConfigPath  string
+	kindKvrocksAddr string
 	kindKvrocksErr  error
 )
 
@@ -59,21 +59,19 @@ func kindSecretStore(t *testing.T) {
 			return
 		}
 		mr.RequireAuth(kindSecretPassword)
-		dir, err := os.MkdirTemp("", "u7b-kind-")
-		if err != nil {
-			kindKvrocksErr = err
-			return
-		}
-		kindConfigPath = filepath.Join(dir, "service_conf.yaml")
-		kindKvrocksErr = os.WriteFile(kindConfigPath, []byte(fmt.Sprintf(
-			"general:\n  cache_engine: kvrocks\nkvrocks:\n  db: 1\n  password: '%s'\n  host: '%s'\n",
-			kindSecretPassword, mr.Addr())), 0o644)
+		kindKvrocksAddr = mr.Addr()
 	})
 	if kindKvrocksErr != nil {
 		t.Fatal(kindKvrocksErr)
 	}
+	configPath := filepath.Join(t.TempDir(), "service_conf.yaml")
+	if err := os.WriteFile(configPath, []byte(fmt.Sprintf(
+		"general:\n  cache_engine: kvrocks\nkvrocks:\n  db: 1\n  password: '%s'\n  host: '%s'\n",
+		kindSecretPassword, kindKvrocksAddr)), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	t.Cleanup(server.SaveConfig())
-	if err := server.Init(kindConfigPath); err != nil {
+	if err := server.Init(configPath); err != nil {
 		t.Fatal(err)
 	}
 	if err := kvrocks.Init(context.Background()); err != nil {
