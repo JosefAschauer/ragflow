@@ -7,6 +7,7 @@ import (
 	"errors"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -21,6 +22,12 @@ import (
 	"ragflow/internal/storage"
 
 	"gorm.io/gorm"
+)
+
+// The dataset routes take UUID-format dataset ids (normalizeDatasetID).
+const (
+	raceKBA = "0123456789abcdef0123456789abcd0a"
+	raceKBB = "0123456789abcdef0123456789abcd0b"
 )
 
 type linkRacePauseKey struct{}
@@ -38,6 +45,15 @@ func newLinkRacePause(match func(kind string, tx *gorm.DB) bool) *linkRacePause 
 	return &linkRacePause{match: match, held: make(chan struct{}), release: make(chan struct{})}
 }
 
+// armedLinkRacePause pauses a statement whatever its context.
+var armedLinkRacePause atomic.Pointer[linkRacePause]
+
+// arm makes p match statements without its context until the test ends.
+func (p *linkRacePause) arm(t *testing.T) {
+	armedLinkRacePause.Store(p)
+	t.Cleanup(func() { armedLinkRacePause.Store(nil) })
+}
+
 func (p *linkRacePause) ctx(ctx context.Context) context.Context {
 	return context.WithValue(ctx, linkRacePauseKey{}, p)
 }
@@ -47,6 +63,12 @@ func registerLinkRacePauses(t *testing.T, db *gorm.DB) {
 	pause := func(kind string) func(*gorm.DB) {
 		return func(tx *gorm.DB) {
 			p, ok := tx.Statement.Context.Value(linkRacePauseKey{}).(*linkRacePause)
+			if !ok {
+				// Dataset delete's row transaction carries no request
+				// context (dao.DB.Transaction), so its pause is armed for
+				// every statement of the database.
+				p, ok = armedLinkRacePause.Load(), armedLinkRacePause.Load() != nil
+			}
 			if !ok || tx.Error != nil || !p.match(kind, tx) {
 				return
 			}
@@ -130,25 +152,25 @@ func linkRaceMySQL(t *testing.T, database string) *linkRaceFixture {
 			t.Fatal(err)
 		}
 	}
-	for _, id := range []string{"kb-a", "kb-b"} {
+	for _, id := range []string{raceKBA, raceKBB} {
 		if err := db.Create(&entity.Knowledgebase{ID: id, TenantID: "tenant-1", Name: "Dataset " + id, ParserID: "naive",
 			CreatedBy: "tenant-1", Permission: "me", EmbdID: "e", Status: &active}).Error; err != nil {
 			t.Fatal(err)
 		}
 	}
 	name, location := "a.pdf", "a.pdf"
-	source := &entity.Document{ID: "src-doc", KbID: "kb-a", Name: &name, Location: &location, ParserID: "naive",
+	source := &entity.Document{ID: "src-doc", KbID: raceKBA, Name: &name, Location: &location, ParserID: "naive",
 		ParserConfig: entity.JSONMap{}, CreatedBy: "tenant-1", Type: "pdf", Suffix: "pdf", Size: 12}
 	if err := db.Create(source).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Put(t.Context(), "kb-a", "a.pdf", []byte("source bytes")); err != nil {
+	if err := store.Put(t.Context(), raceKBA, "a.pdf", []byte("source bytes")); err != nil {
 		t.Fatal(err)
 	}
 	docs := testDocumentService(t)
 	ctx := permission.WithIdentity(t.Context(), "tenant-1", "tenant-1")
 	var kb entity.Knowledgebase
-	if err := db.Where("id = ?", "kb-b").Take(&kb).Error; err != nil {
+	if err := db.Where("id = ?", raceKBB).Take(&kb).Error; err != nil {
 		t.Fatal(err)
 	}
 	if _, err := docs.ensureKBFolder(ctx, &kb, "tenant-1"); err != nil {
@@ -160,7 +182,7 @@ func linkRaceMySQL(t *testing.T, database string) *linkRaceFixture {
 
 func (f *linkRaceFixture) copyDoc() *entity.Document {
 	name := "a.pdf"
-	return &entity.Document{ID: "copy-doc", KbID: "kb-b", Name: &name, ParserID: "naive", ParserConfig: entity.JSONMap{},
+	return &entity.Document{ID: "copy-doc", KbID: raceKBB, Name: &name, ParserID: "naive", ParserConfig: entity.JSONMap{},
 		CreatedBy: "tenant-1", UserID: "tenant-1", Type: "pdf", Suffix: "pdf", Size: 12}
 }
 
@@ -196,13 +218,14 @@ func (f *linkRaceFixture) objectsOf(t *testing.T, bucket string) []string {
 func TestLinkRacingDatasetDeleteWaitsForTheFolderOnMySQL(t *testing.T) {
 	f := linkRaceMySQL(t, "u5_link_delete_it")
 	pause := newLinkRacePause(datasetFolderDeleted)
+	pause.arm(t)
 	var deleteErr, linkErr error
 	var state string
 	deleteDone, linkDone := make(chan struct{}), make(chan struct{})
 	go func() {
 		defer close(deleteDone)
-		_, _, deleteErr = dataset.NewDatasetService().DeleteDatasets(pause.ctx(permission.WithIdentity(context.Background(), "tenant-1", "tenant-1")),
-			[]string{"kb-b"}, false)
+		_, _, deleteErr = dataset.NewDatasetService().DeleteDatasets(permission.WithIdentity(context.Background(), "tenant-1", "tenant-1"),
+			[]string{raceKBB}, false)
 	}()
 	select {
 	case <-pause.held:
@@ -231,11 +254,11 @@ func TestLinkRacingDatasetDeleteWaitsForTheFolderOnMySQL(t *testing.T) {
 	if docs, files, mappings := f.linkRows(t); docs != 0 || files != 0 || mappings != 0 {
 		t.Fatalf("link rows left: documents %d, File rows %d, mappings %d", docs, files, mappings)
 	}
-	if keys := f.objectsOf(t, "kb-b"); len(keys) != 0 {
+	if keys := f.objectsOf(t, raceKBB); len(keys) != 0 {
 		t.Fatalf("objects left in the deleted target: %v", keys)
 	}
 	var kbs int64
-	f.db.Model(&entity.Knowledgebase{}).Where("id = ?", "kb-b").Count(&kbs)
+	f.db.Model(&entity.Knowledgebase{}).Where("id = ?", raceKBB).Count(&kbs)
 	if kbs != 0 {
 		t.Fatal("the target dataset survived its delete")
 	}
@@ -270,7 +293,7 @@ func TestLinkRacingDatasetRenameHasOneVictimOnMySQL(t *testing.T) {
 	go func() {
 		defer close(renameDone)
 		_, renameCode, renameErr = dataset.NewDatasetService().UpdateDataset(permission.WithIdentity(context.Background(), "tenant-1", "tenant-1"),
-			"kb-b", service.UpdateDatasetRequest{Name: &newName})
+			raceKBB, service.UpdateDatasetRequest{Name: &newName})
 	}()
 	if !mysqltest.AwaitLockWait(t, f.db, renameDone) {
 		close(pause.release)
@@ -282,12 +305,12 @@ func TestLinkRacingDatasetRenameHasOneVictimOnMySQL(t *testing.T) {
 	<-renameDone
 
 	var kb entity.Knowledgebase
-	if err := f.db.Where("id = ?", "kb-b").Take(&kb).Error; err != nil {
+	if err := f.db.Where("id = ?", raceKBB).Take(&kb).Error; err != nil {
 		t.Fatal(err)
 	}
 	var folder entity.File
 	if err := f.db.Where("type = ? AND source_type = ? AND name IN ?", "folder", string(entity.FileSourceKnowledgebase),
-		[]string{"Dataset kb-b", "Renamed"}).Take(&folder).Error; err != nil {
+		[]string{"Dataset " + raceKBB, "Renamed"}).Take(&folder).Error; err != nil {
 		t.Fatal(err)
 	}
 	docs, files, mappings := f.linkRows(t)
@@ -299,7 +322,7 @@ func TestLinkRacingDatasetRenameHasOneVictimOnMySQL(t *testing.T) {
 		if docs != 0 || files != 0 || mappings != 0 {
 			t.Fatalf("the victim link left documents %d, File rows %d, mappings %d", docs, files, mappings)
 		}
-		if keys := f.objectsOf(t, "kb-b"); len(keys) != 0 {
+		if keys := f.objectsOf(t, raceKBB); len(keys) != 0 {
 			t.Fatalf("the victim link's copy stays: %v", keys)
 		}
 		if kb.Name != "Renamed" || folder.Name != "Renamed" || kb.DocNum != 0 {
@@ -309,7 +332,7 @@ func TestLinkRacingDatasetRenameHasOneVictimOnMySQL(t *testing.T) {
 		if renameCode != common.CodeConflict {
 			t.Fatalf("rename = %d, %v; want CodeConflict", renameCode, renameErr)
 		}
-		if kb.Name != "Dataset kb-b" || folder.Name != "Dataset kb-b" {
+		if kb.Name != "Dataset "+raceKBB || folder.Name != "Dataset "+raceKBB {
 			t.Fatalf("the victim rename left dataset %q, folder %q", kb.Name, folder.Name)
 		}
 		if docs != 1 || files != 1 || mappings != 1 || kb.DocNum != 1 {
