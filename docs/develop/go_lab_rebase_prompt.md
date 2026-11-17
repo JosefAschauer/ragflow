@@ -3494,7 +3494,7 @@ Design `audits/seam_audit_20261114/fork_predicate_design.md` v1.2 (D1-D6, review
   `service/chunk`, `service/dataset`, `service/document`, `service/file`, `agent/tool`, `handler`,
   `ingestion/service`, `ingestion/forkrun`, `admin`, each over a database holding a fork profile with the
   `forkmodetest.ForbidForkTables` tripwire (all four fork tables) armed; `TestDatasetForkSettingsModeFollowsForkMode`,
-  `TestDocumentForkSettingsModeFollowsForkMode`, `TestForkVisionStoreProbeFollowsForkMode`,
+  `TestDocumentForkDatasetFollowsTheProfile` (L65), `TestForkVisionStoreProbeFollowsForkMode`,
   `TestEngineVisionFollowsForkMode`. The off pins run the entry, except: the chat, retrieval and navigation guards
   (the guard the real constructor installs), the run dispatch (`forkProfileOf`, shared with the delivery's lease),
   `start` (`startForkSweeps`), the skill-space delete (the same `DeleteFiles`) and the other two
