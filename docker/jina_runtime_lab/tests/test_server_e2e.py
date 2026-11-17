@@ -202,12 +202,34 @@ class CpuFallbackPin(unittest.TestCase):
         self.assertEqual(self.moves, [])
         self.assertIsNone(self.server.RUNTIME_FAULT)
 
-    def test_fallback_on_still_moves_to_cpu(self):
+    def test_fallback_on_moves_to_cpu_and_back_through_place_model(self):
         from unittest import mock
 
-        self.moves.clear()
+        moves = []
         with mock.patch.object(self.server, "DEVICE", "cuda"), mock.patch.object(self.server, "CPU_FALLBACK", True), \
+                mock.patch.object(self.server, "_place_model", lambda device, dtype: moves.append((device, dtype))), \
                 mock.patch.object(torch.cuda, "empty_cache"):
             calls = iter([self._oom, lambda: "ok"])
             self.assertEqual(self.server._encode_with_cpu_fallback(lambda: next(calls)()), "ok")
-        self.assertEqual(self.moves[0], (("cpu",), {"dtype": torch.float32}))
+        self.assertEqual(moves, [("cpu", torch.float32), ("cuda", self.server.DTYPE)])
+
+    def test_cpu_round_trip_leaves_every_buffer_unchanged(self):
+        """RC-185: production's restore, MODEL.to(DEVICE, dtype=DTYPE), cast the fp32 rotary buffers to bf16."""
+        from unittest import mock
+
+        model = torch.nn.Module()
+        model.linear = torch.nn.Linear(8, 8).to(torch.bfloat16)
+        model.rotary = torch.nn.Module()
+        inv_freq = 1.0 / (10000 ** (torch.arange(0, 40, 2, dtype=torch.float) / 40))  # fp32, not exact in bf16
+        model.rotary.register_buffer("inv_freq", inv_freq.clone(), persistent=False)
+        model.register_buffer("positions", torch.arange(300, dtype=torch.float32) + 0.5)
+        before = {name: buf.clone() for name, buf in model.named_buffers()}
+        self.assertFalse(torch.equal(inv_freq, inv_freq.to(torch.bfloat16).float()))  # the pin can see a cast
+        with mock.patch.object(self.server, "MODEL", model):
+            self.server._place_model("cpu", torch.float32)
+            self.assertEqual(model.linear.weight.dtype, torch.float32)
+            self.server._place_model("cpu", torch.bfloat16)  # the restore, on the CPU
+        self.assertEqual(model.linear.weight.dtype, torch.bfloat16)
+        for name, buf in model.named_buffers():
+            self.assertEqual(buf.dtype, before[name].dtype, name)
+            self.assertTrue(torch.equal(buf, before[name]), name)

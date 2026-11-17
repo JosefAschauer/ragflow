@@ -21,7 +21,11 @@ The HTTP contract (`/health`, `/embed`, `/pooling`, `/score`) is production's, u
 | Image | `python:3.11-slim` + cu124 torch at build time, network | base pinned by image ID `sha256:1ba661f0e60e…` (production's `rf-jina-hf-runtime`) through the lab tag `ragflow-go-jina-base:1ba661f0e60e`; `build.sh` refuses any other ID; offline build from `./wheels`, `HF_HUB_OFFLINE=1` |
 
 `server.py` differs from production's only in the model construction block, its import, and the `HF_RUNTIME_CPU_FALLBACK`
-switch (default on, as in production; three lines in `_encode_with_cpu_fallback`).
+switch (default on, as in production; three lines in `_encode_with_cpu_fallback`). It also fixes RC-185 in the
+fallback's moves: `_place_model` moves the model and casts parameters only, so buffers keep the dtype they were
+loaded with. Production restores with `MODEL.to(DEVICE, dtype=DTYPE)`, which turns the fp32 rotary `inv_freq`
+buffers into bf16 for every later request; the U0b diagnosis (`tests/e2e_stream.py`) showed the live production
+vectors are exactly a fresh load with that cast.
 
 Facts found while building it:
 - `Qwen2_5_VLProcessor.from_pretrained(<snapshot>)` follows the checkpoint's `auto_map` and asks to run remote code;

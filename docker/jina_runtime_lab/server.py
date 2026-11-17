@@ -246,6 +246,15 @@ def _to_numpy(item: Any) -> np.ndarray:
     return np.asarray(item, dtype=np.float32)
 
 
+def _place_model(device: str, dtype: torch.dtype) -> None:
+    """Move the model and cast its parameters only. Buffers keep the dtype they were loaded with: the rotary
+    inv_freq buffers are fp32, and MODEL.to(device, dtype=bfloat16) would round them to bf16 for every later
+    request, which rounds the vision positions and shifts every page vector (RC-185)."""
+    MODEL.to(device)
+    for parameter in MODEL.parameters():
+        parameter.data = parameter.data.to(dtype)
+
+
 def _encode_with_cpu_fallback(run):
     """Run an encode, falling back to the CPU when it does not fit in VRAM.
 
@@ -290,11 +299,11 @@ def _encode_with_cpu_fallback(run):
         torch.cuda.empty_cache()
         global RUNTIME_FAULT
         try:
-            MODEL.to("cpu", dtype=torch.float32)
+            _place_model("cpu", torch.float32)
             return run()
         finally:
             try:
-                MODEL.to(DEVICE, dtype=DTYPE)
+                _place_model(DEVICE, DTYPE)
                 torch.cuda.empty_cache()
             except Exception:
                 RUNTIME_FAULT = (
