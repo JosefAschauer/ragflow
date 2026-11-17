@@ -20,7 +20,7 @@
   - Preflight clean. Recreated: sha matches, 0 restarts.
   - Smoke: ready 5, 4 datasets with 30 chunks each, in fork mode. Log scan 0/0/0.
   - Off-mode check: a one-off `--api` with `DOC_ENGINE=elasticsearch` over the lab DB refuses before serving: "fork mode
-    is off … but fork_dataset_profile holds 27 row(s)", rc=1 (`fork_predicate_offmode_refusal.log`).
+    is off … but fork_dataset_profile holds 27 row(s)", rc=1 (`fork_predicate_offmode_refusal.txt`).
 
 ## 2026-11-17: unit 5 small fixes merged `7f2cdac23` and deployed
 
