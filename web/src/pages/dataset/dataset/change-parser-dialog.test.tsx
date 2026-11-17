@@ -54,8 +54,8 @@ let mockCustomDsl = mockDsl;
 let mockCustomDslByVersion: Record<string, typeof mockDsl> = {};
 // Published versions of the mocked pipeline; a test can empty this to model a
 // pinned version that has been pruned since the document was saved.
-let mockVersions: { id: string; title: string; created_at: string }[] = [
-  { id: 'version-1', title: 'v1', created_at: '' },
+let mockVersions: { id: string; name: string; alias: string }[] = [
+  { id: 'version-1', name: 'v1', alias: '' },
 ];
 
 jest.mock('@/hooks/use-agent-request', () => ({
@@ -87,8 +87,14 @@ jest.mock('@/hooks/use-pipeline-version-request', () => ({
     loading: false,
     isError: false,
   }),
+  // As the real hook: the named pipeline's versions from the catalog, [] for
+  // an unknown pipeline, undefined without an id.
   useFetchPipelineVersionList: (pipelineId?: string) => ({
-    data: pipelineId ? mockVersions : undefined,
+    data: pipelineId
+      ? pipelineId === 'pipeline'
+        ? mockVersions
+        : []
+      : undefined,
     loading: false,
     isError: false,
   }),
@@ -244,7 +250,7 @@ beforeEach(() => {
   mockChangeDocumentParser.mockClear();
   mockCustomDsl = mockDsl;
   mockCustomDslByVersion = {};
-  mockVersions = [{ id: 'version-1', title: 'v1', created_at: '' }];
+  mockVersions = [{ id: 'version-1', name: 'v1', alias: '' }];
 });
 
 // useChangeDocumentParser (and the dialog's data hooks) need a query client;
@@ -393,8 +399,8 @@ it('still rejects a pipeline selection without a pipeline ID', async () => {
 
 it('resets parser_config to the new version defaults after a version switch', async () => {
   mockVersions = [
-    { id: 'version-2', title: 'v2', created_at: '' },
-    { id: 'version-1', title: 'v1', created_at: '' },
+    { id: 'version-2', name: 'v2', alias: '' },
+    { id: 'version-1', name: 'v1', alias: '' },
   ];
   mockCustomDslByVersion = {
     'version-1': mockDsl,
@@ -453,6 +459,24 @@ it('keeps the saved parser_config across the latest-version prefill', async () =
           llm_id: 'document-model',
         }),
       }),
+    }),
+  );
+});
+
+it('prefills the newest version of an unpinned document', async () => {
+  // The version list is newest-first.
+  mockVersions = [
+    { id: 'version-2', name: 'v2', alias: '' },
+    { id: 'version-1', name: 'v1', alias: '' },
+  ];
+  renderHarness({});
+  fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+  fireEvent.click(screen.getByRole('button', { name: 'common.save' }));
+  await waitFor(() => expect(mockSave).toHaveBeenCalledTimes(1));
+  expect(mockSave.mock.calls[0][0]).toEqual(
+    expect.objectContaining({
+      pipelineId: 'pipeline',
+      pipelineVersionId: 'version-2',
     }),
   );
 });

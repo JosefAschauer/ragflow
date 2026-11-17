@@ -199,6 +199,10 @@ it('saves before prompting, including existing files without chunks, and orders 
     screen.getByRole('button', { name: 'common.no' }),
     screen.getByRole('button', { name: 'common.yes' }),
   ]);
+  // The safe choice has the initial focus.
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: 'common.no' })).toHaveFocus(),
+  );
   fireEvent.click(screen.getByRole('button', { name: 'common.no' }));
   await waitFor(() =>
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument(),
