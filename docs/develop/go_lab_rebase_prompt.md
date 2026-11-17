@@ -2088,8 +2088,8 @@ Storage and lock order are L18's.
   - Update, `CheckEmbedding`, the document PATCH and the upload name rule pick by `forkprofile.Config(trimmed id)`.
     A fork dataset still gets the raw body and the fork's validator first. Every other id gets upstream's route and
     upstream's wording.
-  - The upstream create's refusal is removed. For an upstream dataset on qdrant, choosing the table parser is refused
-    at create and on update (coordinator default 5, design §5.1 and §5.2).
+  - The upstream create's refusal is removed. No parser is refused for an upstream dataset on qdrant: the
+    table-parser refusal (coordinator default 5) was dropped by default 7 (design v3.1 §5.1, §5.2, §10).
   - The rename probe below stays for fork datasets only (site 8).
 - Validation is the fork's own request models in the `fork-validate.v1` worker (`vision_sidecar/VALIDATE.md`) on the
   raw body and raw Content-Type header (path id injected on update). The pool starts in API mode

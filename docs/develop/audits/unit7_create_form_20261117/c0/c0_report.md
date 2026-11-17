@@ -3,6 +3,22 @@
 Input: `../design.md` v2.1 (`b0a73fc6d`), branch `lab/u7-create-forms` from `spike/go-qdrant-rc1` `fce66b6f2`. Read-only
 enumeration plus one gate run against the lab's `qdrant-go`. No connector, dispatch or web code.
 
+**Corrections after the sol review (`../c0_v3_review_sol.md`, 2026-11-17).** Two reachability claims below are
+wrong. The rows are left as written so the review's citations still match; read them with these corrections:
+
+- **U4 and register candidate 2 (§2, §3.2 "Regexp", §3.6, §6).** `list_chunks` does not call
+  `GrepAdapter.ListByDocIDs`; that function has no non-test caller. The tool uses `deepReadService`
+  (`tool_list_chunks.go:83`) → `ListDocumentChunkIndex` and `FetchChunksByID` (`grep_service.go:171, 178`) →
+  `fetchScoped` (:198-312). `fetchScoped` uses `SearchByRegexp` only when the engine offers it and otherwise lists
+  through `Search`. So the deep read is not lost on an engine without regexp. What is true instead: that `Search`
+  reads one window of `MAX_RESULT_WINDOW` and only logs a longer document (:289-310). Design v3.1 §3.4 takes that.
+- **U1 (§2, §3.1, §3.2, §3.6).** `ListNavChildren` (`dataset_artifact_service.go:993-998`) does not go through
+  `ListClusters`. It calls `NavService.ListChildren` (`datasetnav.go:227-235`), which passes its keywords to
+  `navKeywordExpressions` itself. The navigation field set therefore has two keyword entries, `ListClusters` and
+  `ListChildren`. Design v3.1 §3.4b gates both.
+
+The completeness statement of §0 holds with these two corrections.
+
 Marking used in the tables:
 - "§x" means the row is covered by that section of design v2.1.
 - **NOT COVERED** means the design does not cover the row. Under C0's failure state it goes back to the design before

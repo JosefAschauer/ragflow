@@ -173,7 +173,9 @@ carries only ids. Site 12 loads it in the fork's own joined query.
 - With fork mode off, each returns "none" without a database call. D2 guarantees no profile row exists then, so
   the answer is exact, not a guess.
 - With fork mode on, each runs today's query unchanged.
-- Amended by unit 7 (design v2.1 §3.2, §4). With fork mode on, a "none" answer no longer means "a dataset this
+- Amended by unit 7 (design v2.1 §3.2, §4). The amendment takes effect with unit 7's C1-C3 and D1; until they land,
+  the bullets above describe HEAD and every dataset on the qdrant engine is fork-profile. After that: with fork mode
+  on, a "none" answer no longer means "a dataset this
   deployment does not have". It names an upstream dataset, which upstream's routes and the engine router's
   `ChunkStore` serve. The eight dataset-kind sites of unit 7 §4 dispatch on `Of`, `Config` or `Scope` per dataset
   instead of on fork mode. `Scope`'s `ForkMixed` stays a refusal. D3's shapes, their zero reads off fork mode and
