@@ -3515,6 +3515,17 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Fix direction: one small unit for items 3-6. Item 1 joins the parent-lock protocol of unit 3 U8. Items 2 and 7 each
     need their own design.
   - Fork: not checked.
+- **RC-169 (lab: the fork dataset create skips upstream's quota, tenant/feature and owner-grant checks; found by the
+  unit 7 enumeration 2026-11-17, `audits/unit7_create_form_20261117/enumeration.md` D4; by reading; not run; not
+  fixed):**
+  - The fork create branch returns before the handler's billing quota check (`handler/dataset.go:254-266` against
+    `:319-337`). `CreateForkDataset` runs no `CheckTenant`, no `CheckFeature("dataset", write)` and no
+    `GrantResourceOwner`; upstream's create runs all three (`crud.go:85-92, 264`; `fork_routes.go:201-318`).
+  - Effect: likely none in the open-source build, where these are no-ops for a policy without grants. In an `ee` build,
+    a fork dataset would skip billing, feature gating and the owner grant.
+  - Fix direction: the fork create calls the same checks as upstream's create, in the same order, before its own
+    writes.
+  - Production: the fork is Python; its create path was not checked.
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
