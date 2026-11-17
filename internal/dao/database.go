@@ -307,6 +307,7 @@ func autoMigrateModels() []interface{} {
 		&entity.ForkDocumentConfig{},
 		&entity.ForkObjectInventory{},
 		&entity.ForkEnrichmentDecision{},
+		&entity.ForkResourceHold{},
 	}
 	return append(append(models, permissionDataModelsEE()...), billingDataModelsEE()...)
 }
@@ -619,6 +620,7 @@ func autoMigrateRuntimeModels(ctx context.Context, db *gorm.DB) error {
 		&entity.ForkDocumentConfig{},
 		&entity.ForkObjectInventory{},
 		&entity.ForkEnrichmentDecision{},
+		&entity.ForkResourceHold{},
 	}
 	for _, m := range goRuntimeModels {
 		if err := autoMigrateSafely(ctx, db, m); err != nil {

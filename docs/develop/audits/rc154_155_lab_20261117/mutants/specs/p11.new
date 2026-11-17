@@ -1,0 +1,2 @@
+    if notes is not None:
+        CHAT_ERROR_NOTES.set(notes + [error])

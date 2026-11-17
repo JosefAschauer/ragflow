@@ -1,0 +1,2 @@
+        except Exception as e:
+            return ans + "\n**ERROR**: " + str(e), 0

@@ -1,0 +1,2 @@
+	if live.Version == v.ExpectedVersion {
+		return row, v, EnrichmentReconciled

@@ -1,0 +1,3 @@
+		if h.TrialRow == row.ID {
+			h.TrialRow = ""
+		}

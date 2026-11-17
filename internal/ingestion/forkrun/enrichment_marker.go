@@ -43,14 +43,16 @@ type markerRevision struct {
 // MarkEnrichmentDue writes the documents' markers in db (the caller's
 // transaction, so the marker commits with the config change), in statements of
 // EnrichmentMarkerBatch rows: a new marker at progress 0, or an existing one
-// with a new revision, retry_count 0 and the message. The conflict path runs no
-// GORM update hook, so update_time and update_date are set here.
+// with a new revision, its attempts' cost (process_duration) reset and the
+// message (unit 4 design §7.2: a new configuration write restarts the pacing).
+// The conflict path runs no GORM update hook, so update_time and update_date
+// are set here.
 func MarkEnrichmentDue(ctx context.Context, db *gorm.DB, docIDs []string) error {
 	now := time.Now().Local()
 	ms, date := now.UnixMilli(), now.Truncate(time.Second)
 	const msg = "enrichment due: the enrichment configuration changed"
 	set := append(clause.AssignmentColumns([]string{"chunk_ids", "update_time", "update_date"}),
-		clause.Assignment{Column: clause.Column{Name: "retry_count"}, Value: 0},
+		clause.Assignment{Column: clause.Column{Name: "process_duration"}, Value: 0},
 		clause.Assignment{Column: clause.Column{Name: "progress_msg"}, Value: msg})
 	for start := 0; start < len(docIDs); start += EnrichmentMarkerBatch {
 		batch := docIDs[start:min(start+EnrichmentMarkerBatch, len(docIDs))]
@@ -82,7 +84,9 @@ type EnrichmentMarker struct {
 
 // DueMarkers reads up to EnrichmentMarkerBatch markers after the cursor, in id
 // order, whose document has no ingestion task in a non-terminal status (no
-// join to document: a deleted document's marker is read and cleared). It
+// join to document: a deleted document's marker is read and cleared), and
+// returns those whose attempts' yield is due (unit 4 design §7.2: a marker
+// whose attempts failed waits as long as they took since its last write). It
 // returns the cursor of the next pass: the last id read, or "" once the scan
 // reached the last marker, so markers the pass leaves cannot hide the ones
 // behind them.
@@ -94,9 +98,17 @@ func (r EnrichmentRows) DueMarkers(ctx context.Context, after string) ([]Enrichm
 		Order("id").Limit(EnrichmentMarkerBatch).Find(&rows).Error; err != nil {
 		return nil, after, err
 	}
-	markers := make([]EnrichmentMarker, len(rows))
-	for i, row := range rows {
-		markers[i] = EnrichmentMarker{ID: row.ID, DocID: row.DocID, Revision: stringValue(row.ChunkIDs)}
+	now := enrichmentNow()
+	markers := make([]EnrichmentMarker, 0, len(rows))
+	for _, row := range rows {
+		var since int64
+		if row.UpdateTime != nil {
+			since = *row.UpdateTime
+		}
+		if !due(now, since, row.ProcessDuration) {
+			continue
+		}
+		markers = append(markers, EnrichmentMarker{ID: row.ID, DocID: row.DocID, Revision: stringValue(row.ChunkIDs)})
 	}
 	next := ""
 	if len(rows) == EnrichmentMarkerBatch {
@@ -116,13 +128,12 @@ const (
 	MarkerCleared = "cleared"
 	// MarkerQueued: a row was created or re-armed; deleted.
 	MarkerQueued = "queued"
-	// MarkerRefused: the plan refused the configuration; deleted.
+	// MarkerRefused: the plan, a validation or the admission refused the
+	// configuration; deleted.
 	MarkerRefused = "refused"
-	// MarkerRetried: the attempt failed; retry_count + 1.
-	MarkerRetried = "retried"
-	// MarkerExhausted: the attempt failed for the MaxEnrichmentRetries-th
-	// time; deleted.
-	MarkerExhausted = "exhausted"
+	// MarkerDeferred: the attempt failed on something else (a store read, the
+	// planner); the marker stays and waits as long as its attempts took.
+	MarkerDeferred = "deferred"
 	// MarkerChanged: the marker no longer carries the revision read: a newer
 	// write landed (it stays for the next pass with its new revision) or it was
 	// deleted since the pass read it.
@@ -130,8 +141,9 @@ const (
 )
 
 // ResolveMarker attempts one due marker under the document's run lease
-// (design S6 §3): Queue's outcome decides whether the marker is left, deleted
-// or counted, and every write compares the revision read, so a config change
+// (design S6 §3, unit 4 §7.2): Queue's outcome decides whether the marker is
+// left, deleted or deferred with its attempt's cost, and every write compares
+// the revision read, so a config change
 // that lands during the attempt keeps its marker. err is the attempt's
 // failure (with MarkerQueued a failed publish, the row sweep publishes the
 // row) or a failed marker write.
@@ -154,8 +166,9 @@ func (b *EnrichmentBackfill) ResolveMarker(ctx context.Context, m EnrichmentMark
 	if len(stored) == 0 {
 		return MarkerChanged, nil
 	}
-	attempts := stored[0].RetryCount
-	outcome, _, queueErr := b.Queue(held, m.DocID)
+	started := enrichmentNow()
+	outcome, _, queueErr := b.Queue(held, m.DocID, markerToken(m.Revision))
+	var setup *SetupError
 	switch {
 	case outcome == BackfillQueued:
 		return b.dropMarker(held, m, MarkerQueued, queueErr)
@@ -166,25 +179,38 @@ func (b *EnrichmentBackfill) ResolveMarker(ctx context.Context, m EnrichmentMark
 	case ctx.Err() != nil || LeaseLost(held, queueErr):
 		// A shutdown (or a lost lease) is not the document's failure.
 		return MarkerLeft, queueErr
-	case errors.Is(queueErr, ErrNotAdmitted):
+	case errors.Is(queueErr, ErrNotAdmitted), errors.As(queueErr, &setup), errors.Is(queueErr, ErrChildTooLarge):
+		// The configuration itself is refused: no later attempt changes that.
 		return b.dropMarker(held, m, MarkerRefused, queueErr)
 	case errors.Is(queueErr, ErrLargeSourceBusy):
-		// A large run holds the gate (for hours): the marker waits for it and
-		// is never exhausted by it.
+		// A large run holds the gate (for hours): the marker waits for it,
+		// at no cost.
 		return MarkerLeft, nil
-	case attempts+1 >= MaxEnrichmentRetries:
-		return b.dropMarker(held, m, MarkerExhausted, queueErr)
 	}
+	// Any other failure keeps the marker (unit 4 design §7.2, F11): its
+	// attempts' duration is the yield the next pass waits for.
+	cost := enrichmentNow().Sub(started).Seconds()
 	result := b.Rows.DB.WithContext(held).Model(&entity.Task{}).Where("id = ? AND chunk_ids = ?", m.ID, m.Revision).
-		Updates(map[string]any{"retry_count": attempts + 1, "progress_msg": fmt.Sprintf("attempt %d of %d failed: %v", attempts+1,
-			MaxEnrichmentRetries, queueErr)})
+		Updates(map[string]any{"process_duration": gorm.Expr("process_duration + ?", cost),
+			"progress_msg": fmt.Sprintf("attempt failed: %v", queueErr)})
 	if result.Error != nil {
 		return "", result.Error
 	}
 	if result.RowsAffected == 0 {
 		return MarkerChanged, queueErr
 	}
-	return MarkerRetried, queueErr
+	return MarkerDeferred, queueErr
+}
+
+// markerToken is a marker revision's token (its chunk_ids {"revision": ...}),
+// the value a re-arm records in the row's verdict (design §7.2, F9); the raw
+// text when it is no such object.
+func markerToken(revision string) string {
+	var r markerRevision
+	if json.Unmarshal([]byte(revision), &r) == nil && r.Revision != "" {
+		return r.Revision
+	}
+	return revision
 }
 
 // dropMarker deletes the marker if it still carries the revision read.

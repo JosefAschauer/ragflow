@@ -296,7 +296,7 @@ func gateBackfill(t *testing.T, reg *memLocks) (*EnrichmentBackfill, *backfillPl
 func TestBackfillHoldsTheGateAroundALargeSource(t *testing.T) {
 	reg := newMemLocks()
 	backfill, _ := gateBackfill(t, reg)
-	if outcome, _, err := backfill.Queue(context.Background(), "doc-1"); err != nil || outcome != BackfillQueued {
+	if outcome, _, err := backfill.Queue(context.Background(), "doc-1", ""); err != nil || outcome != BackfillQueued {
 		t.Fatalf("small: %q, %v", outcome, err)
 	}
 	if want := []string{"source", "plan"}; !reflect.DeepEqual(reg.snapshot(), want) {
@@ -305,7 +305,7 @@ func TestBackfillHoldsTheGateAroundALargeSource(t *testing.T) {
 	lowerLargeSource(t)
 	reg = newMemLocks()
 	backfill, _ = gateBackfill(t, reg)
-	if outcome, _, err := backfill.Queue(context.Background(), "doc-1"); err != nil || outcome != BackfillQueued {
+	if outcome, _, err := backfill.Queue(context.Background(), "doc-1", ""); err != nil || outcome != BackfillQueued {
 		t.Fatalf("large: %q, %v", outcome, err)
 	}
 	if want := []string{"acquire " + LargeSourceLease, "source", "plan", "release " + LargeSourceLease}; !reflect.DeepEqual(reg.snapshot(), want) {
@@ -314,27 +314,21 @@ func TestBackfillHoldsTheGateAroundALargeSource(t *testing.T) {
 }
 
 // A held gate gives ErrLargeSourceBusy without a read or a plan; over passes
-// the marker is left and never counted, from retry_count 0 and from
-// MaxEnrichmentRetries-1 alike.
+// the marker is left at no cost over passes (unit 4 pin 41).
 func TestBackfillLeavesTheMarkerWhileTheGateIsHeld(t *testing.T) {
 	lowerLargeSource(t)
 	reg := newMemLocks()
 	holdGateElsewhere(t, reg)
 	backfill, planner := gateBackfill(t, reg)
-	if _, _, err := backfill.Queue(context.Background(), "doc-1"); !errors.Is(err, ErrLargeSourceBusy) || LeaseLost(context.Background(), err) ||
+	if _, _, err := backfill.Queue(context.Background(), "doc-1", ""); !errors.Is(err, ErrLargeSourceBusy) || LeaseLost(context.Background(), err) ||
 		errors.Is(err, ErrNotAdmitted) || len(planner.calls) != 0 || len(reg.snapshot()) != 1 {
 		t.Fatalf("queue: %v, plans %d, events %v; want busy before the read", err, len(planner.calls), reg.snapshot())
 	}
 	db := backfill.Rows.DB
-	for _, start := range []int64{0, MaxEnrichmentRetries - 1} {
-		if err := db.Model(&entity.Task{}).Where("id = ?", enrichmentMarkerID("doc-1")).UpdateColumn("retry_count", start).Error; err != nil {
-			t.Fatal(err)
-		}
-		for pass := range 4 {
-			got, err := backfill.ResolveMarker(context.Background(), dueMarker(t, db, "doc-1"))
-			if m := markerOf(t, db, "doc-1"); got != MarkerLeft || err != nil || m == nil || m.RetryCount != start {
-				t.Fatalf("from %d, pass %d: %q, %v, marker %+v; want left, retry_count %d", start, pass+1, got, err, m, start)
-			}
+	for pass := range 4 {
+		got, err := backfill.ResolveMarker(context.Background(), dueMarker(t, db, "doc-1"))
+		if m := markerOf(t, db, "doc-1"); got != MarkerLeft || err != nil || m == nil || m.ProcessDuration != 0 {
+			t.Fatalf("pass %d: %q, %v, marker %+v; want left at no cost", pass+1, got, err, m)
 		}
 	}
 	if len(planner.calls) != 0 {
@@ -349,13 +343,13 @@ func TestBackfillWithoutAGateLeavesTheMarker(t *testing.T) {
 	reg := newMemLocks()
 	backfill, planner := gateBackfill(t, reg)
 	backfill.LargeSourceLock = nil
-	if _, _, err := backfill.Queue(context.Background(), "doc-1"); !errors.Is(err, ErrLargeSourceBusy) {
+	if _, _, err := backfill.Queue(context.Background(), "doc-1", ""); !errors.Is(err, ErrLargeSourceBusy) {
 		t.Fatalf("queue: %v; want ErrLargeSourceBusy", err)
 	}
 	db := backfill.Rows.DB
-	for pass := range MaxEnrichmentRetries + 1 {
+	for pass := range 4 {
 		got, err := backfill.ResolveMarker(context.Background(), dueMarker(t, db, "doc-1"))
-		if m := markerOf(t, db, "doc-1"); got != MarkerLeft || err != nil || m == nil || m.RetryCount != 0 {
+		if m := markerOf(t, db, "doc-1"); got != MarkerLeft || err != nil || m == nil || m.ProcessDuration != 0 {
 			t.Fatalf("pass %d: %q, %v, marker %+v; want left, uncounted", pass+1, got, err, m)
 		}
 	}

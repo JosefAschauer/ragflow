@@ -1,0 +1,1 @@
+BUNDLE_NETWORK_METHODS = ("pool_multivector", "encode",

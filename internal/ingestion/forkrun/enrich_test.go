@@ -33,88 +33,172 @@ func laneCall(vlm visioncanonical.EnrichVLMStats, capUsed int) *EnrichCall {
 		ProgressMsg: "Version not stamped", Stats: visioncanonical.EnrichStats{VLM: vlm}}}
 }
 
-// TestClassifyEnrichmentFollowsTheResultOrder pins design §3.1 step 5 on the
-// row it writes: the lease gate first (P58: no row whatever the sidecar said),
-// the refusal before the exit code (P62), retryable failures from the backend
-// (whatever the exit code, F5) and the process, the stale exit, the stamp cross-check (P32) and the lane's
-// cause from its counts (P33's handler half).
+// classifyKeys are a row's resource keys in the classifier pins: embedding and
+// vision on one runtime, the VLM elsewhere.
+var classifyKeys = EnrichmentKeys{forkindex.ResourceEmbedding: "runtime:8000", forkindex.ResourceVision: "runtime:8000",
+	forkindex.ResourceVLM: "openrouter.ai:443", forkindex.ResourceStore: "store", forkindex.ResourceObjects: "objects",
+	forkindex.ResourceMemory: "memory"}
+
+// classified is what a classifier pin compares: the write's kind, never its
+// message.
+type classified struct {
+	Progress                     float64
+	Cause, Code, Class, Resource string
+	Lane                         *EnrichmentLane
+	Requeue                      bool
+}
+
+func classifiedOf(t *EnrichmentTerminal) *classified {
+	if t == nil {
+		return nil
+	}
+	return &classified{Progress: t.Progress, Cause: t.Cause, Code: t.Code, Class: t.Class, Resource: t.Resource, Lane: t.Lane, Requeue: t.Requeue}
+}
+
+func waitingOn(class, resource string) *classified {
+	return &classified{Progress: -1, Cause: EnrichmentWaiting, Class: class, Resource: resource}
+}
+
+func failedWith(cause, code string) *classified {
+	return &classified{Progress: -1, Cause: cause, Code: code}
+}
+
+// TestClassifyEnrichmentFollowsTheResultOrder pins unit 4 design §4.3, one row
+// per input shape (pins 15, 17, 18, 19, 20): the lease gate; a stamp the
+// gateway wrote is done whatever the outcome; the refusals; setup errors by
+// their type (a backend read waits on store, a validation fails with its
+// code, a settings change re-queues); the process result (a backend failure
+// waits on its resource, resource codes, other codes, an OOM kill, a kill
+// during a resource call or outside one, the transport limit); the outcome
+// and the lane's error facts.
 func TestClassifyEnrichmentFollowsTheResultOrder(t *testing.T) {
 	refusal := &forkindex.Refusal{Status: http.StatusForbidden, Reason: "point id outside this attempt"}
-	exit := &visioncanonical.ProcessError{Code: "gateway_refused"}
+	exit := func(code string) error { return &visioncanonical.ProcessError{Code: code} }
+	killed := errors.New("signal: killed")
+	inFlight := func(resource string) forkindex.ResourceJournal { return forkindex.ResourceJournal{InFlight: resource} }
+	lane := func(vlm visioncanonical.EnrichVLMStats) *EnrichCall { return laneCall(vlm, 4) }
 	cases := []struct {
-		name      string
-		leaseLost bool
-		call      *EnrichCall
-		setupErr  error
-		want      *EnrichmentTerminal
+		name string
+		in   ClassifyInput
+		want *classified
 	}{
-		{"lease lost, sidecar done", true, doneCall("7"), nil, nil},
-		{"lease lost, sidecar lease_lost", true, &EnrichCall{Result: &visioncanonical.EnrichResult{Outcome: visioncanonical.EnrichLeaseLost}}, nil, nil},
-		{"lease lost, setup failed", true, nil, errors.New("collection lock: down"), nil},
-		{"done with the gateway's stamp", false, doneCall("7"), nil, &EnrichmentTerminal{Progress: 1, Message: "Done: 3 groups"}},
-		{"done without a stamp write (P32)", false, &EnrichCall{Result: doneCall("7").Result}, nil,
-			&EnrichmentTerminal{Progress: -1, Message: `stamp mismatch: outcome done, the gateway wrote ""`, Cause: EnrichmentRefused}},
-		{"done with another stamp", false, &EnrichCall{Stamp: "6", Result: doneCall("7").Result}, nil,
-			&EnrichmentTerminal{Progress: -1, Message: `stamp mismatch: outcome done, the gateway wrote "6"`, Cause: EnrichmentRefused}},
-		{"stamp written, outcome abandoned", false, &EnrichCall{Stamp: "7", Result: &visioncanonical.EnrichResult{Outcome: visioncanonical.EnrichAbandoned}}, nil,
-			&EnrichmentTerminal{Progress: -1, Message: `stamp mismatch: outcome abandoned, the gateway wrote "7"`, Cause: EnrichmentRefused}},
-		{"refused, process exited (P62)", false, &EnrichCall{Refusal: refusal, Err: exit}, nil,
-			&EnrichmentTerminal{Progress: -1, Message: "gateway refused: point id outside this attempt", Cause: EnrichmentRefused}},
-		{"refused, sidecar done", false, &EnrichCall{Refusal: refusal, Stamp: "7", Result: doneCall("7").Result}, nil,
-			&EnrichmentTerminal{Progress: -1, Message: "gateway refused: point id outside this attempt", Cause: EnrichmentRefused}},
-		{"exit without a refusal (P62)", false, &EnrichCall{Err: exit}, nil,
-			&EnrichmentTerminal{Progress: -1, Message: "sidecar: gateway_refused", Cause: EnrichmentRetryable}},
-		{"exit after a backend failure", false, &EnrichCall{Err: exit, Backend: "decision read failed: down"}, nil,
-			&EnrichmentTerminal{Progress: -1, Message: "backend: decision read failed: down", Cause: EnrichmentRetryable}},
-		{"deadline", false, &EnrichCall{Err: context.DeadlineExceeded}, nil,
-			&EnrichmentTerminal{Progress: -1, Message: "sidecar: context deadline exceeded", Cause: EnrichmentRetryable}},
-		{"stale exit", false, &EnrichCall{Err: &visioncanonical.ProcessError{Code: "document_stale"}}, nil,
-			&EnrichmentTerminal{Progress: -1, Message: "abandoned: reparsed (the version stamp found the document stale)", Cause: EnrichmentAbandoned}},
-		{"setup failed", false, nil, ErrSettingsChanged,
-			&EnrichmentTerminal{Progress: -1, Message: "setup: " + ErrSettingsChanged.Error(), Cause: EnrichmentRetryable}},
-		{"lane model store read failed (r1 F2)", false, nil, errors.New("fork profile: enrichment lane model: no such table"),
-			&EnrichmentTerminal{Progress: -1, Message: "setup: fork profile: enrichment lane model: no such table", Cause: EnrichmentRetryable}},
-		{"lane model refused in Go, candidates (r1 F1)", false, laneCall(visioncanonical.EnrichVLMStats{Candidates: 2}, 0), nil,
-			&EnrichmentTerminal{Progress: -1, Message: "lane: unresolvable_model (calls 0, reused 0, errors 0, candidates 2, cap 0)", Cause: EnrichmentLaneFailed,
-				Lane: &EnrichmentLane{Cause: LaneUnresolvableModel, CapUsed: 0}}},
-		{"abandoned by the fork", false, &EnrichCall{Result: &visioncanonical.EnrichResult{Outcome: visioncanonical.EnrichAbandoned, ProgressMsg: "stale"}}, nil,
-			&EnrichmentTerminal{Progress: -1, Message: "abandoned: stale", Cause: EnrichmentAbandoned}},
-		{"lane capped", false, laneCall(visioncanonical.EnrichVLMStats{Calls: 3, StoppedAtCap: true, Candidates: 5}, 3), nil,
-			&EnrichmentTerminal{Progress: -1, Message: "lane: capped (calls 3, reused 0, errors 0, candidates 5, cap 3)", Cause: EnrichmentLaneFailed,
-				Lane: &EnrichmentLane{Cause: LaneCapped, CapUsed: 3}}},
-		{"lane model error", false, laneCall(visioncanonical.EnrichVLMStats{Calls: 2, Errors: 1, Candidates: 5}, 10), nil,
-			&EnrichmentTerminal{Progress: -1, Message: "lane: error (calls 2, reused 0, errors 1, candidates 5, cap 10)", Cause: EnrichmentLaneFailed,
-				Lane: &EnrichmentLane{Cause: LaneError, CapUsed: 10}}},
-		// S6 C2 and C1d, the Go half: the reports LabCallCapTests reads from the real vendored lane.
-		{"S6 C2: capped on real calls, no error", false, laneCall(visioncanonical.EnrichVLMStats{Calls: 2, StoppedAtCap: true, Candidates: 4}, 2), nil,
-			&EnrichmentTerminal{Progress: -1, Message: "lane: capped (calls 2, reused 0, errors 0, candidates 4, cap 2)", Cause: EnrichmentLaneFailed,
-				Lane: &EnrichmentLane{Cause: LaneCapped, CapUsed: 2}}},
-		{"S6 C1d: unreadable crop, no call", false, laneCall(visioncanonical.EnrichVLMStats{Errors: 1, Candidates: 2}, 2), nil,
-			&EnrichmentTerminal{Progress: -1, Message: "lane: error (calls 0, reused 0, errors 1, candidates 2, cap 2)", Cause: EnrichmentLaneFailed,
-				Lane: &EnrichmentLane{Cause: LaneError, CapUsed: 2}}},
-		{"lane error after the cap", false, laneCall(visioncanonical.EnrichVLMStats{Calls: 3, Errors: 1, StoppedAtCap: true}, 3), nil,
-			&EnrichmentTerminal{Progress: -1, Message: "lane: error (calls 3, reused 0, errors 1, candidates 0, cap 3)", Cause: EnrichmentLaneFailed,
-				Lane: &EnrichmentLane{Cause: LaneError, CapUsed: 3}}},
-		{"lane failed on a backend, exit 0 (F5)", false, &EnrichCall{CapUsed: 4, Backend: "object read failed: down",
-			Result: laneCall(visioncanonical.EnrichVLMStats{Candidates: 2}, 4).Result}, nil,
-			&EnrichmentTerminal{Progress: -1, Message: "backend: object read failed: down", Cause: EnrichmentRetryable}},
-		{"lane bundle unresolvable", false, laneCall(visioncanonical.EnrichVLMStats{Candidates: 2}, 4), nil,
-			&EnrichmentTerminal{Progress: -1, Message: "lane: unresolvable_model (calls 0, reused 0, errors 0, candidates 2, cap 4)", Cause: EnrichmentLaneFailed,
-				Lane: &EnrichmentLane{Cause: LaneUnresolvableModel, CapUsed: 4}}},
-		{"no call and no error", false, nil, nil,
-			&EnrichmentTerminal{Progress: -1, Message: "sidecar: no call was made", Cause: EnrichmentRetryable}},
-		{"lease_lost while Go's lease holds", false, &EnrichCall{Result: &visioncanonical.EnrichResult{Outcome: visioncanonical.EnrichLeaseLost}}, nil,
-			&EnrichmentTerminal{Progress: -1, Message: "sidecar: outcome lease_lost while the run lease is held", Cause: EnrichmentRetryable}},
+		{"lease lost, sidecar done", ClassifyInput{LeaseLost: true, Call: doneCall("7")}, nil},
+		{"lease lost, setup failed", ClassifyInput{LeaseLost: true, SetupErr: errors.New("collection lock: down")}, nil},
+		{"done with the gateway's stamp", ClassifyInput{Call: doneCall("7")}, &classified{Progress: 1}},
+		{"stamp written, outcome abandoned (F16)", ClassifyInput{Call: &EnrichCall{Stamp: "7",
+			Result: &visioncanonical.EnrichResult{Outcome: visioncanonical.EnrichAbandoned}}}, &classified{Progress: 1}},
+		{"stamp written, then killed", ClassifyInput{Call: &EnrichCall{Stamp: "7", Err: killed}}, &classified{Progress: 1}},
+		{"stamp written behind a refusal", ClassifyInput{Call: &EnrichCall{Refusal: refusal, Stamp: "7", Result: doneCall("7").Result}},
+			&classified{Progress: 1}},
+		{"done without a stamp", ClassifyInput{Call: &EnrichCall{Result: doneCall("7").Result}}, failedWith(EnrichmentRefused, CodeStampMissing)},
+		{"child too large", ClassifyInput{SetupErr: &ChildTooLarge{Kind: "enrich"}}, failedWith(EnrichmentRefused, CodeChildTooLarge)},
+		{"settings changed", ClassifyInput{SetupErr: ErrSettingsChanged}, &classified{Requeue: true}},
+		{"backend read at setup", ClassifyInput{SetupErr: storeError("enrich: text points: %w", errors.New("qdrant down"))},
+			waitingOn(WaitUnavailable, "store")},
+		{"validation at setup", ClassifyInput{SetupErr: setupError(CodeObjectOutside, errors.New("outside"))}, failedWith(EnrichmentFailed, CodeObjectOutside)},
+		{"runner not loaded", ClassifyInput{SetupErr: &SetupError{Code: CodeRunner, Err: errors.New("no fork_sidecar")}}, failedWith(EnrichmentFailed, CodeRunner)},
+		{"handler panic", ClassifyInput{SetupErr: &SetupError{Code: CodePanic, Err: errors.New("panic: x")}}, failedWith(EnrichmentFailed, CodePanic)},
+		{"admission ended by the context", ClassifyInput{SetupErr: context.Canceled}, waitingOn(WaitInterrupted, "")},
+		{"untyped setup error", ClassifyInput{SetupErr: errors.New("boom")}, failedWith(EnrichmentFailed, CodeSetup)},
+		{"no call and no error", ClassifyInput{}, failedWith(EnrichmentFailed, CodeNoCall)},
+		{"gateway refusal, process exited", ClassifyInput{Call: &EnrichCall{Refusal: refusal, Err: exit("gateway_refused")}},
+			failedWith(EnrichmentRefused, CodeGatewayRefused)},
+		{"stale exit", ClassifyInput{Call: &EnrichCall{Err: exit("document_stale")}}, failedWith(EnrichmentAbandoned, "")},
+		{"backend failure on objects, with a child error (pin 17)", ClassifyInput{Call: &EnrichCall{Err: exit("runtime_failure:KeyError:x"),
+			Backend: "object read failed: down", BackendResource: forkindex.ResourceObjects}}, waitingOn(WaitUnavailable, "objects")},
+		{"backend failure behind a lane error, exit 0 (pin 17)", ClassifyInput{Call: &EnrichCall{CapUsed: 4, Backend: "object read failed: down",
+			BackendResource: forkindex.ResourceObjects, Result: lane(visioncanonical.EnrichVLMStats{Errors: 1, Candidates: 2}).Result}},
+			waitingOn(WaitUnavailable, "objects")},
+		{"backend failure without a resource", ClassifyInput{Call: &EnrichCall{Backend: "decision read failed"}}, waitingOn(WaitUnavailable, "store")},
+		{"embedding unavailable", ClassifyInput{Call: &EnrichCall{Err: exit("resource_unavailable_embedding")}},
+			waitingOn(WaitUnavailable, "runtime:8000")},
+		{"vision unavailable", ClassifyInput{Call: &EnrichCall{Err: exit("resource_unavailable_vision")}}, waitingOn(WaitUnavailable, "runtime:8000")},
+		{"embedding rejected", ClassifyInput{Call: &EnrichCall{Err: exit("resource_rejected_embedding")}},
+			failedWith(EnrichmentFailed, "resource_rejected_embedding")},
+		{"boundary code", ClassifyInput{Call: &EnrichCall{Err: exit("vlm_model_ref")}}, failedWith(EnrichmentFailed, "vlm_model_ref")},
+		{"runtime failure", ClassifyInput{Call: &EnrichCall{Err: exit("runtime_failure:KeyError:rag.x")}},
+			failedWith(EnrichmentFailed, "runtime_failure:KeyError:rag.x")},
+		{"missing dependency", ClassifyInput{Call: &EnrichCall{Err: exit("missing_dependency:xxhash")}},
+			failedWith(EnrichmentFailed, "missing_dependency:xxhash")},
+		{"OOM-killed, not alone", ClassifyInput{Call: &EnrichCall{Err: killed, OOMKilled: true}}, waitingOn(WaitUnavailable, "memory")},
+		{"killed during a vision call (pin 15)", ClassifyInput{Call: &EnrichCall{Err: context.DeadlineExceeded, Journal: inFlight("vision")}},
+			waitingOn(WaitUnavailable, "runtime:8000")},
+		{"killed after begin, ok (pin 15)", ClassifyInput{Call: &EnrichCall{Err: killed, Journal: inFlight("")}}, waitingOn(WaitInterrupted, "")},
+		{"killed after a failed VLM call ended (R2-6)", ClassifyInput{Call: &EnrichCall{Err: killed}}, waitingOn(WaitInterrupted, "")},
+		{"output over the limit", ClassifyInput{Call: &EnrichCall{Err: visioncanonical.ErrLimit}}, failedWith(EnrichmentFailed, CodeLimit)},
+		{"lane: the model was unavailable", ClassifyInput{Call: lane(visioncanonical.EnrichVLMStats{Calls: 2, Errors: 1, ErrorsUnavailable: 1})},
+			waitingOn(WaitUnavailable, "openrouter.ai:443")},
+		{"lane: an unusable reply", ClassifyInput{Call: lane(visioncanonical.EnrichVLMStats{Calls: 2, Errors: 1, ErrorsUnusable: 1})},
+			waitingOn(WaitUnusable, "vlm")},
+		{"lane: the model rejected a request", ClassifyInput{Call: lane(visioncanonical.EnrichVLMStats{Calls: 1, Errors: 1, ErrorsRejected: 1})},
+			failedWith(EnrichmentFailed, CodeLaneRejected)},
+		{"lane: a local error (unreadable crop, no call)", ClassifyInput{Call: lane(visioncanonical.EnrichVLMStats{Errors: 1, Candidates: 2})},
+			failedWith(EnrichmentFailed, CodeLaneLocal)},
+		{"lane: capped", ClassifyInput{Call: lane(visioncanonical.EnrichVLMStats{Calls: 3, StoppedAtCap: true, Candidates: 5})},
+			&classified{Progress: -1, Cause: EnrichmentLaneFailed, Lane: &EnrichmentLane{Cause: LaneCapped, CapUsed: 4}}},
+		{"lane: model refused in Go", ClassifyInput{Call: lane(visioncanonical.EnrichVLMStats{Candidates: 2})},
+			&classified{Progress: -1, Cause: EnrichmentLaneFailed, Lane: &EnrichmentLane{Cause: LaneUnresolvableModel, CapUsed: 4}}},
+		{"abandoned by the fork", ClassifyInput{Call: &EnrichCall{Result: &visioncanonical.EnrichResult{Outcome: visioncanonical.EnrichAbandoned}}},
+			failedWith(EnrichmentAbandoned, "")},
+		{"lease_lost while Go's lease holds", ClassifyInput{Call: &EnrichCall{Result: &visioncanonical.EnrichResult{Outcome: visioncanonical.EnrichLeaseLost}}},
+			failedWith(EnrichmentFailed, CodeOutcome)},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got := ClassifyEnrichment(tc.leaseLost, tc.call, tc.setupErr, 0)
-			gotJSON, _ := json.Marshal(got)
-			wantJSON, _ := json.Marshal(tc.want)
-			if string(gotJSON) != string(wantJSON) {
-				t.Fatalf("terminal = %s\nwant       %s", gotJSON, wantJSON)
+			tc.in.Keys, tc.in.Expected = classifyKeys, "7"
+			got, _ := json.Marshal(classifiedOf(ClassifyEnrichment(tc.in)))
+			want, _ := json.Marshal(tc.want)
+			if string(got) != string(want) {
+				t.Fatalf("terminal = %s\nwant       %s", got, want)
 			}
 		})
+	}
+}
+
+// TestClassifyEnrichmentReadsTheEvidence pins what a run proves of its
+// resources (design §5.3 rule 4, review r2 R2-2/R2-3): the journal's ok
+// times per hold key (embedding and vision on one key keep the latest), the
+// bind's ok as Any only, and memory when the child exited without an OOM kill.
+func TestClassifyEnrichmentReadsTheEvidence(t *testing.T) {
+	t0 := time.Unix(1000, 0)
+	call := doneCall("7")
+	call.Journal = forkindex.ResourceJournal{OK: map[string]forkindex.ResourceCall{
+		"embedding": {Any: t0.Add(2 * time.Second)}, "vision": {Any: t0.Add(time.Second), Work: t0.Add(time.Second)},
+		"store": {Any: t0, Work: t0}}}
+	call.ChildExited, call.Ended = true, t0.Add(3*time.Second)
+	got := ClassifyEnrichment(ClassifyInput{Call: call, Keys: classifyKeys, Expected: "7"}).Evidence
+	want := map[string]forkindex.ResourceCall{"runtime:8000": {Any: t0.Add(2 * time.Second), Work: t0.Add(time.Second)},
+		"store": {Any: t0, Work: t0}, "memory": {Any: t0.Add(3 * time.Second), Work: t0.Add(3 * time.Second)}}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("evidence %v\nwant     %v", got, want)
+	}
+	call.OOMKilled = true
+	if _, ok := ClassifyEnrichment(ClassifyInput{Call: call, Keys: classifyKeys, Expected: "7"}).Evidence["memory"]; ok {
+		t.Fatal("an OOM-killed child proved memory")
+	}
+}
+
+// TestEnrichResourceWireGolden pins forkrun's half of the resource wire: every
+// golden code is read as its kind and resource (pin 14).
+func TestEnrichResourceWireGolden(t *testing.T) {
+	raw, err := os.ReadFile("../../../vision_sidecar/testdata/enrich_resource_wire.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var golden struct {
+		Codes []string `json:"codes"`
+	}
+	if err := json.Unmarshal(raw, &golden); err != nil {
+		t.Fatal(err)
+	}
+	for _, code := range golden.Codes {
+		kind, resource, ok := resourceCode(code)
+		if !ok || code != map[string]string{WaitUnavailable: resourceUnavailableOf, "rejected": resourceRejectedOf}[kind]+resource {
+			t.Errorf("code %q read as %q %q %v", code, kind, resource, ok)
+		}
+	}
+	if _, _, ok := resourceCode("resource_unavailable_disk"); ok {
+		t.Error("a code naming no resource was read")
 	}
 }
 
@@ -134,6 +218,37 @@ func (s *enrichSidecar) Enrich(_ context.Context, request visioncanonical.Enrich
 func enrichInput(v EnrichmentVerdict) EnrichInput {
 	in := testInput()
 	return EnrichInput{Row: &entity.Task{ID: "row-1", DocID: in.Doc.ID, TaskType: EnrichmentTaskType}, Verdict: v, Doc: in.Doc, KB: in.KB, Tenant: in.Tenant}
+}
+
+// TestPrepareEnrichDeclaresEveryResource pins pin 25's declaration half
+// (design §5.3 rule 2, F4): a row declares all six resource kinds, its model
+// endpoints by host:port (embedding and vision on one runtime are one key).
+func TestPrepareEnrichDeclaresEveryResource(t *testing.T) {
+	store := &fakeStore{profile: &entity.ForkDatasetProfile{KbID: "trial-kb", Profile: entity.ForkProfileV1, SettingsGeneration: 4,
+		ParserConfig: entity.JSONMap{"vision_retrieval_id": "jina-v4@default@HuggingFace"}}, docConfig: &entity.ForkDocumentConfig{}}
+	r, _ := enrichRunner(t, &enrichSidecar{call: doneCall("7")}, store)
+	plan, err := r.PrepareEnrich(context.Background(), enrichInput(EnrichmentVerdict{Generation: "log-1", ExpectedVersion: "7.vlm1.0123456789",
+		VLMModel: "62812a38b00c11f1b27127838a5dd4f4", VisionForDoc: true}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, kind := range forkindex.Resources {
+		if plan.Keys[kind] == "" {
+			t.Errorf("kind %s not declared: %v", kind, plan.Keys)
+		}
+	}
+	if plan.Keys[forkindex.ResourceVLM] != "chat-stub:8080" || plan.Keys[forkindex.ResourceMemory] != "memory" {
+		t.Fatalf("keys %v", plan.Keys)
+	}
+}
+
+// runEnrich prepares and runs one row as the handler does.
+func runEnrich(r *Runner, in EnrichInput) (*EnrichCall, error) {
+	plan, err := r.PrepareEnrich(context.Background(), in)
+	if err != nil {
+		return nil, err
+	}
+	return r.Enrich(context.Background(), plan)
 }
 
 func enrichRunner(t *testing.T, sidecar *enrichSidecar, store *fakeStore) (*Runner, *fakeModels) {
@@ -161,7 +276,7 @@ func TestRunnerEnrichBuildsTheRequest(t *testing.T) {
 		r, models := enrichRunner(t, sidecar, store)
 		v := EnrichmentVerdict{Generation: "log-1", SettingsGeneration: 4, ExpectedVersion: "7.vlm1.0123456789",
 			VLMModel: "62812a38b00c11f1b27127838a5dd4f4", VisionForDoc: true, Published: true}
-		call, err := r.Enrich(context.Background(), enrichInput(v))
+		call, err := runEnrich(r, enrichInput(v))
 		if err != nil || call.CapUsed != 7 {
 			t.Fatalf("call %+v, %v; want cap 7 recorded", call, err)
 		}
@@ -194,7 +309,7 @@ func TestRunnerEnrichBuildsTheRequest(t *testing.T) {
 	t.Run("vision off, lane off", func(t *testing.T) {
 		sidecar := &enrichSidecar{call: doneCall("7")}
 		r, models := enrichRunner(t, sidecar, store)
-		call, err := r.Enrich(context.Background(), enrichInput(EnrichmentVerdict{Generation: "log-1", ExpectedVersion: "7"}))
+		call, err := runEnrich(r, enrichInput(EnrichmentVerdict{Generation: "log-1", ExpectedVersion: "7"}))
 		if err != nil || call.CapUsed != 0 {
 			t.Fatalf("call %+v, %v", call, err)
 		}
@@ -216,7 +331,7 @@ func TestRunnerEnrichBuildsTheRequest(t *testing.T) {
 		sidecar := &enrichSidecar{call: doneCall("7.vlm1.0123456789")}
 		r, _ := enrichRunner(t, sidecar, store)
 		r.ChatMode, r.ChatKeyFile = "cloud", key
-		if _, err := r.Enrich(context.Background(), enrichInput(v)); err != nil {
+		if _, err := runEnrich(r, enrichInput(v)); err != nil {
 			t.Fatal(err)
 		}
 		req := sidecar.requests[0]
@@ -227,7 +342,7 @@ func TestRunnerEnrichBuildsTheRequest(t *testing.T) {
 		missing := &enrichSidecar{call: doneCall("7.vlm1.0123456789")}
 		r, _ = enrichRunner(t, missing, store)
 		r.ChatMode, r.ChatKeyFile = "cloud", filepath.Join(t.TempDir(), "absent")
-		if _, err := r.Enrich(context.Background(), enrichInput(v)); err == nil || len(missing.requests) != 0 {
+		if _, err := runEnrich(r, enrichInput(v)); err == nil || len(missing.requests) != 0 {
 			t.Fatalf("cloud without a key: err %v, calls %d; want a refusal before any call", err, len(missing.requests))
 		}
 	})
@@ -238,7 +353,7 @@ func TestRunnerEnrichBuildsTheRequest(t *testing.T) {
 		sidecar := &enrichSidecar{call: doneCall("7.vlm1.0123456789")}
 		r, models := enrichRunner(t, sidecar, store)
 		models.vlmErr = fmt.Errorf("%w: image2text model %q cannot be used as a image2text model", ErrVLMModelRefused, "m")
-		call, err := r.Enrich(context.Background(), enrichInput(EnrichmentVerdict{Generation: "log-1", ExpectedVersion: "7.vlm1.0123456789",
+		call, err := runEnrich(r, enrichInput(EnrichmentVerdict{Generation: "log-1", ExpectedVersion: "7.vlm1.0123456789",
 			VLMModel: "62812a38b00c11f1b27127838a5dd4f4"}))
 		if err != nil || call.CapUsed != 0 || len(sidecar.requests) != 1 {
 			t.Fatalf("call %+v, err %v, calls %d; want one call", call, err, len(sidecar.requests))
@@ -253,19 +368,20 @@ func TestRunnerEnrichBuildsTheRequest(t *testing.T) {
 		sidecar := &enrichSidecar{call: doneCall("7")}
 		r, models := enrichRunner(t, sidecar, store)
 		models.vlmErr = errors.New("image2text model: no such table: tenant_model")
-		_, err := r.Enrich(context.Background(), enrichInput(EnrichmentVerdict{Generation: "log-1", ExpectedVersion: "7",
+		_, err := runEnrich(r, enrichInput(EnrichmentVerdict{Generation: "log-1", ExpectedVersion: "7",
 			VLMModel: "62812a38b00c11f1b27127838a5dd4f4"}))
 		if err == nil || len(sidecar.requests) != 0 {
 			t.Fatalf("err %v, calls %d; want a setup error before any call", err, len(sidecar.requests))
 		}
-		if got := ClassifyEnrichment(false, nil, err, 0); got.Cause != EnrichmentRetryable || got.Lane != nil {
-			t.Fatalf("classified %+v; want retryable setup", got)
+		// Unit 4: a model that cannot be resolved is the dataset's configuration.
+		if got := ClassifyEnrichment(ClassifyInput{SetupErr: err}); got.Cause != EnrichmentFailed || got.Code != CodeModel {
+			t.Fatalf("classified %+v; want failed, code model", got)
 		}
 	})
 	t.Run("resolvable lane carries no unresolvable flag", func(t *testing.T) {
 		sidecar := &enrichSidecar{call: doneCall("7.vlm1.0123456789")}
 		r, _ := enrichRunner(t, sidecar, store)
-		if _, err := r.Enrich(context.Background(), enrichInput(EnrichmentVerdict{Generation: "log-1", ExpectedVersion: "7.vlm1.0123456789",
+		if _, err := runEnrich(r, enrichInput(EnrichmentVerdict{Generation: "log-1", ExpectedVersion: "7.vlm1.0123456789",
 			VLMModel: "62812a38b00c11f1b27127838a5dd4f4"})); err != nil || sidecar.requests[0].VLMUnresolvable {
 			t.Fatalf("err %v, request %+v", err, sidecar.requests[0])
 		}
@@ -384,7 +500,8 @@ func TestForkEnrichHelperProcess(t *testing.T) {
 		result := map[string]any{"schema": request.Schema, "request_id": request.RequestID, "scope": request.Scope, "profile": request.Profile,
 			"outcome": "done", "progress_msg": "Done", "stamp_version": "7", "stats": map[string]any{"chunks": 2, "unplaced": 0, "groups": 1,
 				"vlm_groups": 0, "vision_written": 0, "ordinary_written": 1, "gc_removed": 0, "stamps_cleared": 0,
-				"vlm": map[string]any{"calls": 0, "reused": 0, "errors": 0, "stopped_at_cap": false, "candidates": 0}}}
+				"vlm": map[string]any{"calls": 0, "reused": 0, "errors": 0, "stopped_at_cap": false, "candidates": 0,
+					"errors_unavailable": 0, "errors_rejected": 0, "errors_unusable": 0}}}
 		_ = json.NewEncoder(os.Stdout).Encode(result)
 		os.Exit(0)
 	case "checkpoint":
@@ -445,15 +562,18 @@ func TestProcessSidecarEnrichCallsWithoutCompensation(t *testing.T) {
 		call.Result.Outcome != visioncanonical.EnrichDone || fmt.Sprint(written) != "[7]" {
 		t.Fatalf("call %+v, %v, written %v", call, err, written)
 	}
-	if got := ClassifyEnrichment(false, call, nil, 0); got == nil || got.Progress != 1 {
+	if got := ClassifyEnrichment(ClassifyInput{Call: call, Expected: "7"}); got == nil || got.Progress != 1 {
 		t.Fatalf("terminal %+v; want done", got)
+	}
+	if !call.ChildExited || call.OOMKilled || call.Ended.IsZero() {
+		t.Fatalf("child observation %+v; want an exit without an OOM kill", call)
 	}
 }
 
 // TestProcessSidecarEnrichRefusesTheCheckpoint pins the enrichment attempt's
 // task checkpoint: the row's chunk_ids is Go's verdict, so a checkpoint write of
 // the row is never admitted (the fork's enrichment run makes none); the
-// sidecar's exit code reaches the call, and the row is retryable.
+// sidecar's exit code reaches the call, and the row fails with it.
 func TestProcessSidecarEnrichRefusesTheCheckpoint(t *testing.T) {
 	q := &enrichQdrant{pages: map[string][][]map[string]any{"ragflow_t1": {{textPoint("aaaaaaaaaaaaaaa1", nil)}}}}
 	var written []string
@@ -462,8 +582,9 @@ func TestProcessSidecarEnrichRefusesTheCheckpoint(t *testing.T) {
 	if err != nil || visioncanonical.FailureCode(call.Err) != "gateway_refused" || len(written) != 0 {
 		t.Fatalf("call %+v, %v; want the checkpoint not admitted and the exit code kept", call, err)
 	}
-	if got := ClassifyEnrichment(false, call, nil, 0); got == nil || got.Cause != EnrichmentRetryable || got.Message != "sidecar: gateway_refused" {
-		t.Fatalf("terminal %+v; want the retryable sidecar row", got)
+	if got := ClassifyEnrichment(ClassifyInput{Call: call, Expected: "7"}); got == nil || got.Cause != EnrichmentFailed ||
+		got.Code != "gateway_refused" {
+		t.Fatalf("terminal %+v; want the failed row with the sidecar's code", got)
 	}
 }
 

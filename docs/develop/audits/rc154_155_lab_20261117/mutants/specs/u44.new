@@ -1,0 +1,19 @@
+		v, err := DecodeEnrichmentVerdict(&rows[i])
+		if err != nil {
+			continue
+		}
+		v.Cause, v.Code, v.Lane, v.Tried, v.Wait = EnrichmentFailed, legacyCode, nil, nil, nil
+		verdict, err := encodeVerdict(v)
+		if err != nil {
+			return converted, err
+		}
+		result := db.WithContext(ctx).Model(&entity.Task{}).Where("id = ? AND chunk_ids = ?", rows[i].ID, stringValue(rows[i].ChunkIDs)).
+			Update("chunk_ids", verdict)
+		if result.Error != nil {
+			return converted, result.Error
+		}
+		converted += int(result.RowsAffected)
+	}
+	if false {
+		return converted, err
+	}

@@ -1,0 +1,33 @@
+{
+  "about": "Unit 4 G0 (rc154_155_lab_20261117/design.md section 4.2 with review r2 R2-2, R2-3, R2-6): the enrichment child's resource wire. Read by test_canonical_enrich.ResourceWireGoldenTests and by the Go tests TestEnrichResourceWireGolden (visioncanonical, forkindex, forkrun).",
+  "resources": ["embedding", "vision", "vlm", "store", "objects", "memory"],
+  "route": {"method": "POST", "path": "/enrichment/resource", "keys": ["resource", "event", "bind"]},
+  "route_resources": ["embedding", "vision", "vlm"],
+  "events": ["begin", "ok", "end"],
+  "bodies": [
+    {"resource": "embedding", "event": "begin", "bind": true},
+    {"resource": "embedding", "event": "ok", "bind": true},
+    {"resource": "embedding", "event": "end", "bind": true},
+    {"resource": "embedding", "event": "begin", "bind": false},
+    {"resource": "vision", "event": "ok", "bind": false},
+    {"resource": "vlm", "event": "begin", "bind": false},
+    {"resource": "vlm", "event": "end", "bind": false}
+  ],
+  "refused_bodies": [
+    {"resource": "store", "event": "begin", "bind": false},
+    {"resource": "memory", "event": "ok", "bind": false},
+    {"resource": "embedding", "event": "fail", "bind": false},
+    {"resource": "embedding", "event": "begin"},
+    {"resource": "embedding", "event": "begin", "bind": false, "at": 1},
+    {"resource": "embedding", "event": "begin", "bind": "no"}
+  ],
+  "code_prefixes": {"unavailable": "resource_unavailable_", "rejected": "resource_rejected_"},
+  "codes": [
+    "resource_unavailable_embedding", "resource_unavailable_vision", "resource_unavailable_vlm",
+    "resource_unavailable_store", "resource_unavailable_objects", "resource_unavailable_memory",
+    "resource_rejected_embedding", "resource_rejected_vision", "resource_rejected_vlm",
+    "resource_rejected_store", "resource_rejected_objects", "resource_rejected_memory"
+  ],
+  "vlm_stat_keys": ["calls", "reused", "errors", "stopped_at_cap", "candidates", "errors_unavailable", "errors_rejected",
+                    "errors_unusable"]
+}

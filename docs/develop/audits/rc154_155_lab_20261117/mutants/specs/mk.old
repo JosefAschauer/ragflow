@@ -1,0 +1,4 @@
+	if db == nil || !forkmode.Enabled() {
+		return
+	}
+	e.forkSweepWg.Add(1)

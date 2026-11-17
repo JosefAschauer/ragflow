@@ -104,7 +104,7 @@ func (c ChatModelResolver) Image2TextConfig(ctx context.Context, tenantID, id st
 		return none, fmt.Errorf("%w: %w: %q", ErrVLMModelRefused, ErrVLMLegacyModel, id)
 	}
 	if err != nil {
-		return none, fmt.Errorf("image2text model %q: %w", id, err)
+		return none, fmt.Errorf("image2text model %q: %w", id, readFailure(err))
 	}
 	config, err := c.byID(ctx, tenantID, id, image2TextLane, model)
 	var read storeReadError

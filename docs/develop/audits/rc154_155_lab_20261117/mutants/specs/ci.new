@@ -1,0 +1,1 @@
+		applied, err := updateRow(db, id, "progress = ? AND retry_count = ?", []any{claimedProgress, fenceToken(v.Executions)}, -1,

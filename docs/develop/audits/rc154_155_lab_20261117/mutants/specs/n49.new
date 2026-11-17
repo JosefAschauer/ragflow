@@ -1,0 +1,75 @@
+	if row.Progress >= 1 {
+		return row, v, EnrichmentDuplicate, nil
+	}
+	if !v.Published {
+		return row, v, EnrichmentUnpublished, nil
+	}
+	live, err := r.LiveDocument(ctx, row.DocID)
+	if err != nil {
+		return nil, v, "", err
+	}
+	db := r.DB.WithContext(ctx)
+	if !current(live, v) {
+		return row, v, EnrichmentStale, writeTerminal(db, id, v, -1, "abandoned: reparsed", EnrichmentAbandoned, nil, 0)
+	}
+	if live.Version == v.ExpectedVersion {
+		return row, v, EnrichmentReconciled, writeTerminal(db, id, v, 1, claimReconciledMessage, "", nil, 0)
+	}
+	now := enrichmentNow()
+	if row.Progress > 0.001 {
+		cost := 0.0
+		if row.BeginAt != nil {
+			cost = max(now.Sub(*row.BeginAt).Seconds(), 0)
+		}
+		w := v
+		w.FailedSeconds += cost
+		w.Cause, w.Code, w.Lane = EnrichmentWaiting, "", nil
+		w.Wait = &EnrichmentWait{Class: WaitInterrupted, LastEnd: now.UnixMilli(), Since: now.UnixMilli()}
+		// Claim is no handler write: the row's own 0.01 is the predicate (a row
+		// claimed before this build carries another retry_count).
+		applied, err := updateRow(db, id, "progress = ?", []any{claimedProgress}, -1,
+			"waiting: the previous execution ended without a terminal write", w)
+		if err != nil || !applied {
+			return row, v, EnrichmentDuplicate, err
+		}
+		return row, w, EnrichmentInterrupted, nil
+	}
+	if !identityOwned(v.rearmFor(), childIdentity) {
+		return row, v, EnrichmentForeign, nil
+	}
+	if len(declared) == 0 {
+		declared = v.declared()
+	}
+	held, err := openHolds(db, declared)
+	if err != nil {
+		return nil, v, "", err
+	}
+	for _, hold := range held {
+		if hold.TrialRow == id {
+			continue
+		}
+		w := v
+		w.Resources, w.Cause, w.Code, w.Lane = declared, EnrichmentWaiting, "", nil
+		w.Wait = &EnrichmentWait{Class: WaitUnavailable, Resource: hold.Resource, LastEnd: now.UnixMilli(), Since: now.UnixMilli()}
+		applied, err := updateRow(db, id, "progress = 0", nil, -1, "waiting: "+hold.Resource+" is held (one trial at a time)", w)
+		if err != nil || !applied {
+			return row, v, EnrichmentDuplicate, err
+		}
+		return row, w, EnrichmentGated, nil
+	}
+	c := v
+	c.Executions++
+	c.Resources = declared
+	verdict, err := encodeVerdict(c)
+	if err != nil {
+		return nil, v, "", err
+	}
+	result := db.Model(&entity.Task{}).Where("id = ? AND progress < 1", id).
+		Updates(map[string]any{"progress": claimedProgress, "progress_msg": now.Format("15:04:05") + " enrichment started", "begin_at": now,
+			"retry_count": fenceToken(c.Executions), "chunk_ids": verdict})
+	if result.Error != nil {
+		return nil, v, "", result.Error
+	}
+	if result.RowsAffected == 0 {
+		return row, v, EnrichmentDuplicate, nil
+	}

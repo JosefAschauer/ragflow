@@ -11,6 +11,8 @@ import (
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
 	"ragflow/internal/entity"
+	"ragflow/internal/forkmode"
+	"ragflow/internal/ingestion/forkindex"
 	"ragflow/internal/ingestion/forkrun"
 	taskpkg "ragflow/internal/ingestion/task"
 
@@ -66,18 +68,22 @@ func (e *Ingestor) publishPendingEnrichment(ctx context.Context, task *entity.In
 	}
 }
 
-// handleForkEnrichment runs one enrichment wake-up (design Q1 dispatch, §3.1
-// steps 3-6): the row must be an enrichment row (anything else is acked and
-// skipped); the document's run lease is taken as a parse delivery takes it (held
-// elsewhere: the broker lease is renewed and nothing is written); the row is
-// claimed; the run's result becomes the terminal row and the message is acked.
-// A run whose lease ended writes no terminal row and is nacked for
-// redelivery, which resumes the 0.01 row; an infrastructure error before a
-// terminal write is nacked too.
+// handleForkEnrichment runs one enrichment wake-up (design Q1 dispatch, unit 4
+// design §4.3, §6): the row must be an enrichment row (anything else is acked
+// and skipped); the document's run lease is taken as a parse delivery takes it
+// (held elsewhere: the broker lease is renewed and nothing is written); the
+// run is resolved (its models give the row's resource keys) and the row
+// claimed, which may end it without a run (reconciled, interrupted, gated:
+// acked); the run's result becomes the terminal row under the handler fence
+// and the message is acked. A failure loading the runner or the document, and
+// a panic after the claim, end the row through Finish like a setup error. A
+// run whose lease ended writes no terminal row and is nacked; when the
+// ingestor stops with the lease still held the row is handed back to queued.
 func (e *Ingestor) handleForkEnrichment(hb *Heartbeat, handle common.TaskHandle, rowID string) {
 	defer func() {
+		// A panic before the claim (a run's own panic is its row's failure).
 		if r := recover(); r != nil {
-			common.Error(fmt.Sprintf("fork enrichment row %s panicked: %v", rowID, r), fmt.Errorf("%v", r))
+			common.Error(fmt.Sprintf("fork enrichment row %s panicked before its run: %v", rowID, r), fmt.Errorf("%v", r))
 			e.nackHandle(hb, handle, rowID)
 		}
 	}()
@@ -85,8 +91,15 @@ func (e *Ingestor) handleForkEnrichment(hb *Heartbeat, handle common.TaskHandle,
 		e.nackHandle(hb, handle, rowID)
 		return
 	}
+	if !forkmode.Enabled() {
+		// Off fork mode no path touches a fork table (rebase invariant L57): the
+		// run's claim reads fork_resource_hold.
+		common.Warn(fmt.Sprintf("fork enrichment wake-up for task %s off fork mode: ack-skip", rowID))
+		e.ackHandle(hb, handle, rowID)
+		return
+	}
 	rows := forkrun.EnrichmentRows{DB: dao.DB}
-	row, _, err := rows.Get(e.ctx, rowID)
+	row, initial, err := rows.Get(e.ctx, rowID)
 	switch {
 	case errors.Is(err, forkrun.ErrEnrichmentRowNotFound):
 		common.Warn(fmt.Sprintf("fork enrichment row %s not found, ack", rowID))
@@ -112,9 +125,16 @@ func (e *Ingestor) handleForkEnrichment(hb *Heartbeat, handle common.TaskHandle,
 		return
 	}
 	defer release()
-	row, verdict, claim, err := rows.Claim(held, rowID)
+	prepared := e.prepareForkEnrichment(held, row, initial)
+	row, verdict, claim, err := rows.Claim(held, rowID, prepared.keys.Declared(), prepared.childIdentity)
 	if err != nil {
 		common.Error(fmt.Sprintf("claim fork enrichment row %s", rowID), err)
+		e.nackHandle(hb, handle, rowID)
+		return
+	}
+	if claim == forkrun.EnrichmentForeign {
+		// Re-armed for another build's identity: that build's consumer runs it.
+		common.Info(fmt.Sprintf("fork enrichment row %s is re-armed for another build, nack", rowID))
 		e.nackHandle(hb, handle, rowID)
 		return
 	}
@@ -123,48 +143,98 @@ func (e *Ingestor) handleForkEnrichment(hb *Heartbeat, handle common.TaskHandle,
 		e.ackHandle(hb, handle, rowID)
 		return
 	}
-	terminal, err := e.runForkEnrichment(held, row, verdict)
-	if err != nil {
-		common.Error(fmt.Sprintf("run fork enrichment row %s", rowID), err)
-		e.nackHandle(hb, handle, rowID)
-		return
-	}
+	terminal := e.runForkEnrichment(held, row, verdict, prepared)
 	if terminal == nil {
-		common.Info(fmt.Sprintf("fork enrichment row %s lost its run lease, leaving for redelivery", rowID))
+		if e.ctx.Err() != nil && !forkrun.LeaseLost(held, nil) {
+			// The ingestor stops and the lease is still held: hand the row back
+			// so the next delivery runs it at once.
+			if _, err := rows.HandBack(context.WithoutCancel(held), rowID, verdict); err != nil {
+				common.Warn(fmt.Sprintf("fork enrichment row %s: hand-back at shutdown failed: %v", rowID, err))
+			}
+		}
+		common.Info(fmt.Sprintf("fork enrichment row %s ended without a terminal write (lease ended), leaving for redelivery", rowID))
 		e.nackHandle(hb, handle, rowID)
 		return
 	}
-	if err := rows.Finish(held, rowID, verdict, *terminal); err != nil {
+	if terminal.Cause == forkrun.EnrichmentFailed || terminal.Cause == forkrun.EnrichmentRefused {
+		terminal.Identity = forkrun.CodeIdentity(terminal.Code, prepared.childIdentity)
+	}
+	applied, err := rows.Finish(held, row, verdict, *terminal)
+	if err != nil {
 		common.Error(fmt.Sprintf("finish fork enrichment row %s", rowID), err)
 		e.nackHandle(hb, handle, rowID)
 		return
 	}
-	if terminal.Progress != 1 {
-		common.Warn("fork enrichment ended -1", zap.String("task_id", rowID), zap.String("doc_id", row.DocID),
-			zap.String("cause", terminal.Cause), zap.String("message", terminal.Message))
+	if !applied {
+		common.Warn(fmt.Sprintf("fork enrichment row %s: another claim took the row; this run's end is not written", rowID))
+	} else if terminal.Progress != 1 {
+		common.Warn("fork enrichment ended without its enrichment", zap.String("task_id", rowID), zap.String("doc_id", row.DocID),
+			zap.String("cause", terminal.Cause), zap.String("class", terminal.Class), zap.String("resource", terminal.Resource),
+			zap.String("code", terminal.Code), zap.String("message", terminal.Message))
 	}
 	e.ackHandle(hb, handle, rowID)
 }
 
-// runForkEnrichment runs a claimed row and classifies its end; nil is a run
-// whose lease ended (no terminal row). An error is an infrastructure failure
-// before the run (the runner or the document's context could not be loaded).
-func (e *Ingestor) runForkEnrichment(held context.Context, row *entity.Task, verdict forkrun.EnrichmentVerdict) (*forkrun.EnrichmentTerminal, error) {
+// preparedEnrichment is a row's run as resolved before its claim: the runner,
+// the plan, the row's resource keys (the base kinds when the run could not be
+// resolved), the live code identity and the setup error, if any.
+type preparedEnrichment struct {
+	runner        *forkrun.Runner
+	plan          *forkrun.EnrichPlan
+	keys          forkrun.EnrichmentKeys
+	childIdentity string
+	err           error
+}
+
+// prepareForkEnrichment resolves the row's run before its claim, so the claim
+// gate knows the row's resource keys (unit 4 design §5.3 rule 2). A failure
+// here ends the claimed row through Finish (design F12): a runner that cannot
+// be built is CodeRunner, a document context that cannot be loaded a store
+// read.
+func (e *Ingestor) prepareForkEnrichment(held context.Context, row *entity.Task, verdict forkrun.EnrichmentVerdict) preparedEnrichment {
+	out := preparedEnrichment{keys: forkrun.BaseEnrichmentKeys()}
 	runner, err := e.forkRunner()
 	if err != nil {
-		return nil, err
+		out.err = &forkrun.SetupError{Code: forkrun.CodeRunner, Err: err}
+		return out
 	}
+	out.runner, out.childIdentity = runner, runner.EnrichmentIdentity
 	docCtx, err := taskpkg.LoadFromIngestionTask(held, e.deps.DB, &entity.IngestionTask{ID: row.ID, DocumentID: row.DocID})
 	if err != nil {
-		if held.Err() != nil {
-			return nil, nil
-		}
-		return nil, err
+		out.err = &forkrun.ResourceError{Resource: forkindex.ResourceStore, Err: fmt.Errorf("load the document context: %w", err)}
+		return out
 	}
+	plan, err := runner.PrepareEnrich(held, forkrun.EnrichInput{Row: row, Verdict: verdict, Doc: &docCtx.Doc, KB: &docCtx.KB, Tenant: &docCtx.Tenant})
+	if err != nil {
+		out.err = err
+		return out
+	}
+	out.plan, out.keys = plan, plan.Keys
+	return out
+}
+
+// runForkEnrichment runs a claimed row and classifies its end; nil is a run
+// whose lease ended (no terminal row). A panic of the run is the row's
+// failure (CodePanic), never a bare nack.
+func (e *Ingestor) runForkEnrichment(held context.Context, row *entity.Task, verdict forkrun.EnrichmentVerdict,
+	prepared preparedEnrichment) (terminal *forkrun.EnrichmentTerminal) {
 	start := time.Now()
-	call, runErr := runner.Enrich(held, forkrun.EnrichInput{Row: row, Verdict: verdict, Doc: &docCtx.Doc, KB: &docCtx.KB, Tenant: &docCtx.Tenant})
-	leaseEnded := held.Err() != nil || forkrun.LeaseLost(held, runErr) || (call != nil && forkrun.LeaseLost(held, call.Err))
-	return forkrun.ClassifyEnrichment(leaseEnded, call, runErr, time.Since(start).Seconds()), nil
+	defer func() {
+		if r := recover(); r != nil {
+			common.Error(fmt.Sprintf("fork enrichment row %s panicked: %v", row.ID, r), fmt.Errorf("%v", r))
+			terminal = forkrun.ClassifyEnrichment(forkrun.ClassifyInput{Keys: prepared.keys, Expected: verdict.ExpectedVersion,
+				SetupErr: &forkrun.SetupError{Code: forkrun.CodePanic, Err: fmt.Errorf("panic: %v", r)}, Duration: time.Since(start).Seconds()})
+		}
+	}()
+	in := forkrun.ClassifyInput{Keys: prepared.keys, Expected: verdict.ExpectedVersion, SetupErr: prepared.err}
+	if prepared.err == nil {
+		call, runErr := prepared.runner.Enrich(held, prepared.plan)
+		in.Call, in.SetupErr = call, runErr
+		in.LeaseLost = forkrun.LeaseLost(held, runErr) || (call != nil && forkrun.LeaseLost(held, call.Err))
+	}
+	in.LeaseLost = in.LeaseLost || held.Err() != nil
+	in.Duration = time.Since(start).Seconds()
+	return forkrun.ClassifyEnrichment(in)
 }
 
 // sweepForkEnrichment is the enrichment rows' bounded sweep on the purge
@@ -180,7 +250,7 @@ func (e *Ingestor) sweepForkEnrichment(db *gorm.DB) {
 	runner, err := e.forkRunner()
 	if err != nil {
 		// Without a fork runner nothing here runs a row: warn only when rows wait.
-		if waiting, listErr := rows.SweepCandidates(e.ctx, 0, nil); listErr == nil && len(waiting) > 0 {
+		if waiting, listErr := rows.SweepCandidates(e.ctx, forkrun.EnrichmentSweep{}, nil); listErr == nil && len(waiting) > 0 {
 			common.Warn(fmt.Sprintf("fork enrichment sweep: %v", err))
 		}
 		return
@@ -188,7 +258,11 @@ func (e *Ingestor) sweepForkEnrichment(db *gorm.DB) {
 	if e.enrichmentSweepCursor == nil {
 		e.enrichmentSweepCursor = forkrun.EnrichmentSweepCursor{}
 	}
-	candidates, err := rows.SweepCandidates(e.ctx, runner.VLMCallCap, e.enrichmentSweepCursor)
+	if e.enrichmentSweepSkip == nil {
+		e.enrichmentSweepSkip = map[string]bool{}
+	}
+	sweep := forkrun.NewEnrichmentSweep(runner.VLMCallCap, runner.EnrichmentIdentity, e.enrichmentSweepSkip)
+	candidates, err := rows.SweepCandidates(e.ctx, sweep, e.enrichmentSweepCursor)
 	if err != nil {
 		if !errors.Is(err, context.Canceled) {
 			common.Warn(fmt.Sprintf("fork enrichment sweep: %v", err))
@@ -196,25 +270,24 @@ func (e *Ingestor) sweepForkEnrichment(db *gorm.DB) {
 		return
 	}
 	for _, c := range candidates {
-		outcome, err := e.sweepEnrichmentRow(rows, c, runner.VLMCallCap)
+		_, err := e.sweepEnrichmentRow(rows, c, sweep)
+		// A row not re-decided is no trial head until it is (code review r1 F4).
+		sweep.Decided(c.ID, err == nil)
 		switch {
 		case errors.Is(err, forkrun.ErrLeaseUnavailable):
 		case err != nil:
 			common.Warn(fmt.Sprintf("fork enrichment sweep of row %s (document %s): %v (retried next sweep)", c.ID, c.DocID, err))
-		case outcome == forkrun.EnrichmentExhaustedRow:
-			common.Warn("fork enrichment retries exhausted; the document stays without its enrichment until a re-parse or a config change",
-				zap.String("doc_id", c.DocID), zap.String("task_id", c.ID))
 		}
 	}
 }
 
-func (e *Ingestor) sweepEnrichmentRow(rows forkrun.EnrichmentRows, c forkrun.EnrichmentCandidate, configuredCap int) (string, error) {
+func (e *Ingestor) sweepEnrichmentRow(rows forkrun.EnrichmentRows, c forkrun.EnrichmentCandidate, sweep forkrun.EnrichmentSweep) (string, error) {
 	held, release, err := forkrun.HoldRunLease(e.ctx, c.DocID, fmt.Sprintf("%s:enrichment-sweep:%d", e.id, time.Now().UnixNano()))
 	if err != nil {
 		return "", err
 	}
 	defer release()
-	return rows.SweepRow(held, e.enrichmentPublisher, c.ID, configuredCap)
+	return rows.SweepRow(held, e.enrichmentPublisher, c.ID, sweep)
 }
 
 // startForkEnrichmentMarkers runs the enrichment marker pass at startup and
@@ -222,7 +295,9 @@ func (e *Ingestor) sweepEnrichmentRow(rows forkrun.EnrichmentRows, c forkrun.Enr
 // slow plans never delays the purge sweep.
 func (e *Ingestor) startForkEnrichmentMarkers() {
 	db := dao.DB
-	if db == nil {
+	// Off fork mode the pass would read fork tables (the source's profile and
+	// document config): it does not start (rebase invariant L57).
+	if db == nil || !forkmode.Enabled() {
 		return
 	}
 	e.forkSweepWg.Add(1)
@@ -275,9 +350,6 @@ func (e *Ingestor) sweepForkEnrichmentMarkers(db *gorm.DB) {
 		switch {
 		case outcome == forkrun.MarkerRefused:
 			common.Warn("fork enrichment backfill refused by the plan; the document is not enriched until another config change",
-				zap.String("doc_id", m.DocID), zap.Error(err))
-		case outcome == forkrun.MarkerExhausted:
-			common.Warn("fork enrichment backfill attempts exhausted; the document is not enriched until a re-parse or another config change",
 				zap.String("doc_id", m.DocID), zap.Error(err))
 		case outcome == forkrun.MarkerQueued && err != nil:
 			common.Warn(fmt.Sprintf("fork enrichment backfill of document %s: %v (the row sweep publishes the row)", m.DocID, err))

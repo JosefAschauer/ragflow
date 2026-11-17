@@ -1,12 +1,14 @@
 """Enrichment mode `fork-enrich.v1`: the fork's `TaskHandler._run_artifact_enrichment`, unmodified, with
 its side effects replaced at the boundaries index mode already uses (design `artifact_enrichment/design.md`
 Q2). Durable mutations belong to the Go gateway; this process computes and asks."""
+import contextvars
 import importlib
 import json
 import logging
 import re
 import threading
 from types import SimpleNamespace
+from typing import Any, Callable
 from urllib.parse import quote, urlsplit
 
 import canonical_index as ci
@@ -26,7 +28,172 @@ VLM_MODEL_REFUSED = (("api_key", "vlm_model_credential"), ("api_key_payload", "v
 OUTCOMES = ("done", "abandoned", "lane_failed", "lease_lost", "dry_run")
 STAT_KEYS = ("chunks", "unplaced", "groups", "vlm_groups", "vision_written", "ordinary_written", "gc_removed",
              "stamps_cleared")
-VLM_STAT_KEYS = ("calls", "reused", "errors", "stopped_at_cap", "candidates")
+VLM_STAT_KEYS = ("calls", "reused", "errors", "stopped_at_cap", "candidates", "errors_unavailable", "errors_rejected",
+                 "errors_unusable")
+# The resources a run's failure is attributed to (unit 4 design §4.2): the code suffix set of
+# resource_unavailable_<r> / resource_rejected_<r>. The child observes its own calls to the first three and posts
+# begin / ok / end for each to POST /enrichment/resource; Go observes store and objects in its gateway and memory
+# in the admission. Golden: testdata/enrich_resource_wire.json.
+RESOURCES = ("embedding", "vision", "vlm", "store", "objects", "memory")
+ROUTE_RESOURCES = ("embedding", "vision", "vlm")
+RESOURCE_EVENTS = ("begin", "ok", "end")
+UNAVAILABLE, REJECTED = "unavailable", "rejected"
+
+
+def resource_code(kind, resource):
+    """The stderr code of a run that ended on a resource: `resource_unavailable_<r>` or `resource_rejected_<r>`."""
+    if kind not in (UNAVAILABLE, REJECTED) or resource not in RESOURCES:
+        raise BoundaryError("resource_code")
+    return "resource_%s_%s" % (kind, resource)
+
+
+class ResourceFailure(SideEffectDenied):
+    """The run ended on a resource call; its text is the code (`resource_code`). Raised by `enrich` when the handler
+    raised an exception whose chain holds a `ResourceCallFailed`, so the process ends with that call's code."""
+
+
+class ResourceCallFailed(Exception):
+    """A failed resource call inside the run (code review r1 F1). An Exception, never a BaseException: the fork's
+    `@timeout` batch encode runs the call in a raw thread that hands back only an Exception, and a BaseException there
+    kills the thread and leaves its caller blocked until Go kills the child. The fork's retries and best-effort
+    handlers see an ordinary failure (a retry that then succeeds clears it); the error the handler finally raises
+    carries it in its chain, and `enrich` ends the run with its code."""
+
+    def __init__(self, code):
+        super().__init__(code)
+        self.code = code
+
+
+def _status_fact(status):
+    """A rejection is the resource answering HTTP 400-499 other than 408 and 429; any other status is unavailable."""
+    if type(status) is not int:
+        return None
+    return REJECTED if 400 <= status <= 499 and status not in (408, 429) else UNAVAILABLE
+
+
+def call_facts(error):
+    """`unavailable` or `rejected` for a failed resource call, from the exception chain's types and attributes only,
+    never its message (design §4.2): the status of `requests.HTTPError.response`, the OpenAI SDK's
+    `APIStatusError.status_code`, `ProviderReplyError.code` (a provider's in-body status). The first status found
+    from the outermost exception decides; a chain without one (a timeout, a connection error, an unknown type) is
+    unavailable, so no outage is labelled deterministic unless the resource itself answered 4xx."""
+    import requests
+    statuses: list[tuple[type[BaseException], Callable[[Any], Any]]] = [
+        (requests.HTTPError, lambda e: getattr(e.response, "status_code", None))]
+    try:
+        import openai
+        statuses.append((openai.APIStatusError, lambda e: e.status_code))
+    except ImportError:
+        pass
+    try:
+        from rag.llm.chat_model import ProviderReplyError
+        statuses.append((ProviderReplyError, lambda e: e.code))
+    except ImportError:
+        pass
+    seen = set()
+    while error is not None and id(error) not in seen:
+        seen.add(id(error))
+        for kind, status in statuses:
+            if isinstance(error, kind):
+                fact = _status_fact(status(error))
+                if fact is not None:
+                    return fact
+        error = error.__cause__ or error.__context__
+    return UNAVAILABLE
+
+
+# Set while the fork's `_bind_embedding_model` runs: its `encode(["ok"])` is the bind call, posted with bind true.
+_BIND_CALL = contextvars.ContextVar("enrich_bind_call", default=False)
+
+
+class ResourceCalls:
+    """The child's resource calls, posted to Go's journal: `begin` before each call, `ok` after a usable answer and
+    `end` in a finally (review r2 R2-6), so the resource in flight is known when the run is killed. A failed call
+    raises `ResourceCallFailed` with its code."""
+
+    def __init__(self, gateway):
+        self.gateway = gateway
+
+    def event(self, resource, event):
+        self.gateway.resource_event(resource, event, _BIND_CALL.get())
+
+    def call(self, resource, fn, *args, **kwargs):
+        self.event(resource, "begin")
+        try:
+            try:
+                result = fn(*args, **kwargs)
+            except Exception as error:
+                raise ResourceCallFailed(resource_code(call_facts(error), resource)) from error
+            self.event(resource, "ok")
+            return result
+        finally:
+            self.event(resource, "end")
+
+
+# LLMBundle's methods that call the model endpoint; pooling and layout are local and stay unwrapped.
+BUNDLE_NETWORK_METHODS = ("encode", "encode_queries", "encode_visual_pages", "encode_visual_query", "encode_sparse",
+                          "encode_sparse_queries", "similarity", "score_multimodal", "score_visual_query_images")
+# The bundle's resource by its model_type: the dataset's embedding model and its vision_retrieval model.
+BUNDLE_RESOURCES = {"embedding": "embedding", "vision_retrieval": "vision"}
+
+
+def resource_bundle_class(base, calls):
+    """`LLMBundle` with its network methods as the resource boundary (design §4.2): the name the fork binds in the
+    task handler (`_bind_embedding_model`, the GROUP writer) and in the executor (`resolve_vision_runtime`) is replaced
+    by this class, so the bind's own `encode(["ok"])` inside its `try` is observed too. A bundle of another model
+    type calls through unobserved."""
+
+    class ResourceBundle(base):
+        def __init__(self, tenant_id, model_config, *args, **kwargs):
+            super().__init__(tenant_id, model_config, *args, **kwargs)
+            kind = model_config.get("model_type") if isinstance(model_config, dict) else None
+            kind = getattr(kind, "value", kind)
+            self._lab_resource = BUNDLE_RESOURCES.get(kind) if isinstance(kind, str) else None
+
+    def observed(name):
+        original = getattr(base, name)
+
+        def method(self, *args, **kwargs):
+            if self._lab_resource is None:
+                return original(self, *args, **kwargs)
+            return calls.call(self._lab_resource, original, self, *args, **kwargs)
+        method.__name__ = name
+        return method
+
+    for name in BUNDLE_NETWORK_METHODS:
+        if hasattr(base, name):
+            setattr(ResourceBundle, name, observed(name))
+    return ResourceBundle
+
+
+def mark_bind(task_handler_class):
+    """`TaskHandler._bind_embedding_model` with `_BIND_CALL` set while it runs (review r2 R2-3)."""
+    original = task_handler_class._bind_embedding_model
+
+    async def bind(self, *args, **kwargs):
+        token = _BIND_CALL.set(True)
+        try:
+            return await original(self, *args, **kwargs)
+        finally:
+            _BIND_CALL.reset(token)
+    task_handler_class._bind_embedding_model = bind
+
+
+# Armed by the bounded adjudicator around one candidate: the fork's parser found the model's reply unusable.
+_UNUSABLE_REPLY: contextvars.ContextVar[list | None] = contextvars.ContextVar("enrich_unusable_reply", default=None)
+
+
+def recording_parser(original):
+    """`artifact_enrichment._parse_adjudication`, recording an `error` decision (a reply with no JSON object or no
+    decision: the call returned, its reply is unusable) for the adjudicator that armed the cell."""
+
+    def parse(raw, member_ids):
+        decision, ids = original(raw, member_ids)
+        cell = _UNUSABLE_REPLY.get()
+        if decision == "error" and cell is not None:
+            cell.append(True)
+        return decision, ids
+    return parse
 # The group display panel's object key (artifact_enrichment.py GROUP_DISPLAY_VERSION = "v3").
 DISPLAY_KEY = re.compile(r"[0-9a-f]{16}\.display\.v3")
 VERSION_FIELD = "artifact_enrichment_version"
@@ -260,6 +427,14 @@ class EnrichGateway(ci.Gateway):
         if response.status_code != 200:
             raise SideEffectDenied("gateway_refused")
 
+    def resource_event(self, resource, event, bind):
+        """POST /enrichment/resource {resource, event, bind}: Go's journal of the child's resource calls (the
+        resource in flight, the time of its last `ok`). `bind` marks the embedding bind's `encode(["ok"])`, which
+        never counts as recovery of an open hold (review r2 R2-3)."""
+        if resource not in ROUTE_RESOURCES or event not in RESOURCE_EVENTS or type(bind) is not bool:
+            raise BoundaryError("resource_event")
+        self._answer("POST", "/enrichment/resource", {"resource": resource, "event": event, "bind": bind})
+
     def object_exists(self, bucket, key):
         """GET /objects/exists for a key of the document's inventory."""
         response = self.client.get(self.base + "/objects/exists", params={"bucket": bucket, "key": key})
@@ -442,7 +617,9 @@ def vlm_lookup(request):
 
 class VLMStats:
     """The lane's counters the result reports: `calls`, `errors`, `stopped_at_cap` from the bounded adjudicator,
-    `reused` from the decision store's hits, `candidates` from discovery."""
+    `reused` from the decision store's hits, `candidates` from discovery; `errors_unavailable`, `errors_rejected`
+    and `errors_unusable` split the error decisions by the facts of their model call (design §4.2): the rest of
+    `errors` is the lane's local errors."""
 
     def __init__(self, cap):
         self.cap = cap
@@ -451,11 +628,16 @@ class VLMStats:
         self.reused = 0
         self.candidates = 0
         self.stopped_at_cap = False
+        self.errors_unavailable = 0
+        self.errors_rejected = 0
+        self.errors_unusable = 0
         self._lock = threading.Lock()
 
     def report(self):
         return {"calls": self.calls, "reused": self.reused, "errors": self.errors,
-                "stopped_at_cap": self.stopped_at_cap, "candidates": self.candidates}
+                "stopped_at_cap": self.stopped_at_cap, "candidates": self.candidates,
+                "errors_unavailable": self.errors_unavailable, "errors_rejected": self.errors_rejected,
+                "errors_unusable": self.errors_unusable}
 
 
 def decision_store_class(gateway, request, stats):
@@ -490,7 +672,25 @@ def decision_store_class(gateway, request, stats):
     return GatewayDecisionStore
 
 
-def bounded_adjudicator(original, stats):
+class NotingBundle:
+    """The lane's image2text bundle for one candidate: `async_chat` notes an exception it raises in the candidate's
+    armed list before re-raising it; every other attribute is the bundle's."""
+
+    def __init__(self, bundle, noted):
+        self._bundle, self._noted = bundle, noted
+
+    def __getattr__(self, name):
+        return getattr(self._bundle, name)
+
+    async def async_chat(self, *args, **kwargs):
+        try:
+            return await self._bundle.async_chat(*args, **kwargs)
+        except Exception as error:
+            self._noted.append(error)
+            raise
+
+
+def bounded_adjudicator(original, stats, calls, notes):
     """`artifact_enrichment._adjudicate_candidate` under the lab's per-run call cap (design Q6, S6 §4; RC-46/47 r36).
     The fork asks its `take_call` right before the model call (inv-212) and stops its lane after the first `error`
     and at its own cap (`ARTIFACT_ENRICHMENT_VLM_CALL_CAP`, unset in the lab: unbounded). The wrapper passes the
@@ -499,13 +699,23 @@ def bounded_adjudicator(original, stats):
     for < 2 members, `no_crop`, `error` for an unreadable crop) spends nothing. An `error` counts as an error only when
     the call was not refused, so a capped lane reports `errors == 0` (Go classifies errors before the cap). `error` is
     never stored, so the fork raises ResidualVlmLaneError at the end and does not stamp. A cache hit never reaches
-    this wrapper (the fork's store.get precedes it)."""
+    this wrapper (the fork's store.get precedes it).
+
+    The facts of an error (unit 4 design §4.2): around each candidate the wrapper arms a fresh list in `notes`
+    (cv_model.CHAT_ERROR_NOTES, where every `async_chat` handler notes the exception it turned into `**ERROR**`) and
+    a cell the recording parser marks for an unusable reply. A granted call posts `begin` on `vlm` to `calls`, an
+    answer posts `ok` (the call returned: its reply was parsed, usable or not) and every granted call posts `end` in
+    a finally. An error after a granted call counts as `errors_unavailable` or `errors_rejected` by the noted
+    exception's facts, as `errors_unusable` when the reply was unusable; any other error (an unreadable crop, an
+    exception the fork's own handler caught) is local. A model handler that raises instead of answering `**ERROR**`
+    (Zhipu4V has no handler; code review r1 F6) is noted here, at the bundle's call, before the fork's adjudicator
+    catches it."""
 
     async def adjudicate(cand, bundle, system_prompt, storage_get, crop_exists=None, take_call=None):
-        refused = False
+        refused = called = False
 
         def lab_take_call():
-            nonlocal refused
+            nonlocal refused, called
             with stats._lock:
                 if stats.calls >= stats.cap:
                     stats.stopped_at_cap = True
@@ -516,12 +726,32 @@ def bounded_adjudicator(original, stats):
                 return False
             with stats._lock:
                 stats.calls += 1
+            called = True
+            calls.event("vlm", "begin")
             return True
 
-        decision, ids = await original(cand, bundle, system_prompt, storage_get, crop_exists, lab_take_call)
+        noted, unusable = [], []
+        notes_token, unusable_token = notes.set(noted), _UNUSABLE_REPLY.set(unusable)
+        try:
+            decision, ids = await original(cand, NotingBundle(bundle, noted), system_prompt, storage_get, crop_exists,
+                                           lab_take_call)
+            if called and not noted and (decision != "error" or unusable):
+                calls.event("vlm", "ok")
+        finally:
+            notes.reset(notes_token)
+            _UNUSABLE_REPLY.reset(unusable_token)
+            if called:
+                calls.event("vlm", "end")
         if decision == "error" and not refused:
             with stats._lock:
                 stats.errors += 1
+                if called and noted:
+                    if call_facts(noted[-1]) == REJECTED:
+                        stats.errors_rejected += 1
+                    else:
+                        stats.errors_unavailable += 1
+                elif called and unusable:
+                    stats.errors_unusable += 1
         return decision, ids
 
     return adjudicate
@@ -646,10 +876,18 @@ class EnrichRun:
         self.counters = RunCounters()
         self.storage = EnrichStorage(gateway, request)
         self.recorder = EnrichRecorder()
+        self.calls = ResourceCalls(gateway)
 
-    def install(self, modules, artifact_enrichment, tenant_model_service, vision_rag, settings, document_service):
-        """The enrichment overrides, after `install_adapters` (which sets get_by_id and STORAGE_IMPL itself)."""
+    def install(self, modules, artifact_enrichment, tenant_model_service, vision_rag, settings, document_service, cv_model):
+        """The enrichment overrides, after `install_adapters` (which sets get_by_id and STORAGE_IMPL itself), and the
+        resource boundary (design §4.2): the bundle class in the handler's and the executor's namespace, the bind
+        marker, the parser's unusable-reply record and the adjudicator's error facts."""
         task_handler = modules["task_handler"]
+        bundle = resource_bundle_class(task_handler.LLMBundle, self.calls)
+        task_handler.LLMBundle = bundle
+        modules["executor"].LLMBundle = bundle
+        mark_bind(task_handler.TaskHandler)
+        artifact_enrichment._parse_adjudication = recording_parser(artifact_enrichment._parse_adjudication)
         task_handler.RedisDistributedLock = make_gateway_lease(self.gateway, self.request, self.holder,
                                                                vision_rag.artifact_enrichment_lock_key)
         document_service.get_by_id = staticmethod(self.document.get_by_id)
@@ -660,7 +898,8 @@ class EnrichRun:
         task_handler.get_tenant_default_model_by_type = tenant_default
         tenant_model_service.get_model_config_by_id = vlm_lookup(self.request)
         artifact_enrichment._DecisionStore = decision_store_class(self.gateway, self.request, self.vlm)
-        artifact_enrichment._adjudicate_candidate = bounded_adjudicator(artifact_enrichment._adjudicate_candidate, self.vlm)
+        artifact_enrichment._adjudicate_candidate = bounded_adjudicator(artifact_enrichment._adjudicate_candidate, self.vlm,
+                                                                        self.calls, cv_model.CHAT_ERROR_NOTES)
         settings.STORAGE_IMPL = self.storage
         self.counters.install(task_handler, artifact_enrichment, self.vlm)
 
@@ -734,7 +973,8 @@ async def enrich(request):
     if request["vision_model_config"] is not None:
         ci.install_vision_adapters(request, executor, TenantLLMService)
     run = EnrichRun(request, gateway)
-    run.install(modules, artifact_enrichment, tenant_model_service, vision_rag, settings, DocumentService)
+    run.install(modules, artifact_enrichment, tenant_model_service, vision_rag, settings, DocumentService,
+                _fork_module("rag.llm.cv_model"))
     task_context = modules["task_context"]
     with build_recording_context():
         recording = modules["recording_context"].get_recording_context()
@@ -748,8 +988,30 @@ async def enrich(request):
         ci.set_task_language(ctx, modules["rag_tokenizer"])
         if request["vlm_dry_run"]:
             return await dry_run(request, ctx, artifact_enrichment, run)
-        await modules["task_handler"].TaskHandler(ctx)._run_artifact_enrichment()
+        try:
+            await modules["task_handler"].TaskHandler(ctx)._run_artifact_enrichment()
+        except Exception as error:
+            # The handler ended on a failed resource call (raised as is after the fork's retries, or chained under
+            # its own exception): the run ends with the call's code. A call a retry cleared is not in the chain of
+            # a later, unrelated failure; a boundary refusal (a SideEffectDenied) passes unchanged.
+            failed = resource_call_failure(error)
+            if failed is not None:
+                raise ResourceFailure(failed.code) from error
+            raise
     return run.outcome()
+
+
+def resource_call_failure(error):
+    """The `ResourceCallFailed` in error's chain (itself, its causes and contexts), None without one. No fork handler
+    on the enrichment path catches a model call's failure and returns normally (the bind and the batch retry re-raise
+    it; the vision and heading writers have no handler), so the raised chain is the one place a failure is read."""
+    seen = set()
+    while error is not None and id(error) not in seen:
+        seen.add(id(error))
+        if isinstance(error, ResourceCallFailed):
+            return error
+        error = error.__cause__ or error.__context__
+    return None
 
 
 def serialize_enrich_result(request, outcome, executed):
@@ -774,6 +1036,8 @@ def serialize_enrich_result(request, outcome, executed):
     if not isinstance(vlm, dict) or set(vlm) != set(VLM_STAT_KEYS) or type(vlm["stopped_at_cap"]) is not bool or any(
             type(vlm[key]) is not int or vlm[key] < 0 for key in VLM_STAT_KEYS if key != "stopped_at_cap"):
         raise BoundaryError("stats")
+    if vlm["errors_unavailable"] + vlm["errors_rejected"] + vlm["errors_unusable"] > vlm["errors"]:
+        raise BoundaryError("stats")
     encoded = json.dumps(result, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode()
     if len(encoded) > MAX_OUTPUT:
         raise BoundaryError("output_limit")
@@ -797,7 +1061,7 @@ def endpoints(request):
     return pairs
 
 
-__all__ = ["SCHEMA", "REQUEST_FIELDS", "read_enrich_request", "check_inputs", "enrich", "dry_run",
+__all__ = ["SCHEMA", "REQUEST_FIELDS", "RESOURCES", "ROUTE_RESOURCES", "RESOURCE_EVENTS", "resource_code", "read_enrich_request", "check_inputs", "enrich", "dry_run",
            "serialize_enrich_result", "endpoints", "EnrichGateway", "GatewayLease", "LeaseHolder",
            "make_gateway_lease", "DocumentAdapter", "embedding_lookup", "vlm_lookup", "VLMStats",
            "decision_store_class", "bounded_adjudicator", "EnrichStorage", "EnrichRecorder", "RunCounters", "EnrichRun"]

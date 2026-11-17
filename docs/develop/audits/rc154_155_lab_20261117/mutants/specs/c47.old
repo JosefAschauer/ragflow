@@ -1,0 +1,1 @@
+	return updateRow(r.DB.WithContext(ctx), id, predicate, args, 0, "queued: handed back at the ingestor's shutdown", v)

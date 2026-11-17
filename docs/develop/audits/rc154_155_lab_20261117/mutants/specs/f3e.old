@@ -1,0 +1,1 @@
+	if !t.Requeue && t.Cause != EnrichmentWaiting {

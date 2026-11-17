@@ -63,15 +63,26 @@ const (
 )
 
 // EnrichVLMStats are the lane's counters: real calls, decisions reused from the
-// store, error decisions, whether the cap stopped the lane, and the candidates
-// discovery found.
+// store, error decisions, whether the cap stopped the lane, the candidates
+// discovery found, and the error decisions by the facts of their call: the
+// model was unavailable, it rejected the request (HTTP 4xx other than 408 and
+// 429), or the call returned a reply the lane could not use. Errors minus the
+// three are the lane's local errors.
 type EnrichVLMStats struct {
-	Calls        int64 `json:"calls"`
-	Reused       int64 `json:"reused"`
-	Errors       int64 `json:"errors"`
-	StoppedAtCap bool  `json:"stopped_at_cap"`
-	Candidates   int64 `json:"candidates"`
+	Calls             int64 `json:"calls"`
+	Reused            int64 `json:"reused"`
+	Errors            int64 `json:"errors"`
+	StoppedAtCap      bool  `json:"stopped_at_cap"`
+	Candidates        int64 `json:"candidates"`
+	ErrorsUnavailable int64 `json:"errors_unavailable"`
+	ErrorsRejected    int64 `json:"errors_rejected"`
+	ErrorsUnusable    int64 `json:"errors_unusable"`
 }
+
+// enrichVLMStatKeys is stats.vlm's exact key set (canonical_enrich.py
+// VLM_STAT_KEYS; golden vision_sidecar/testdata/enrich_resource_wire.json).
+var enrichVLMStatKeys = []string{"calls", "reused", "errors", "stopped_at_cap", "candidates", "errors_unavailable",
+	"errors_rejected", "errors_unusable"}
 
 // EnrichStats are the run's counts (canonical_enrich.py STAT_KEYS and vlm).
 type EnrichStats struct {
@@ -197,7 +208,7 @@ func validateEnrichResult(data []byte, request EnrichRequest, limits Limits) (*E
 	if !exactKeys(data, fields...) || !exactObject(rawField(data, "scope"), "tenant_id", "kb_id", "doc_id", "generation") ||
 		!exactObject(stats, "chunks", "unplaced", "groups", "vlm_groups", "vision_written", "ordinary_written", "gc_removed",
 			"stamps_cleared", "vlm") ||
-		!exactObject(rawField(stats, "vlm"), "calls", "reused", "errors", "stopped_at_cap", "candidates") {
+		!exactObject(rawField(stats, "vlm"), enrichVLMStatKeys...) {
 		return nil, ErrResult
 	}
 	decoder := json.NewDecoder(bytes.NewReader(data))
@@ -223,10 +234,14 @@ func validateEnrichResult(data []byte, request EnrichRequest, limits Limits) (*E
 	}
 	s := result.Stats
 	for _, n := range []int64{s.Chunks, s.Unplaced, s.Groups, s.VLMGroups, s.VisionWritten, s.OrdinaryWritten, s.GCRemoved,
-		s.StampsCleared, s.VLM.Calls, s.VLM.Reused, s.VLM.Errors, s.VLM.Candidates} {
+		s.StampsCleared, s.VLM.Calls, s.VLM.Reused, s.VLM.Errors, s.VLM.Candidates, s.VLM.ErrorsUnavailable, s.VLM.ErrorsRejected,
+		s.VLM.ErrorsUnusable} {
 		if n < 0 {
 			return nil, ErrResult
 		}
+	}
+	if v := s.VLM; v.ErrorsUnavailable+v.ErrorsRejected+v.ErrorsUnusable > v.Errors {
+		return nil, ErrResult
 	}
 	return &result, nil
 }

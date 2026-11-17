@@ -109,6 +109,7 @@ class VendorTests(unittest.TestCase):
         "deepdoc/parser/text_provenance.py": (
             "8d5aed0da0384deba36deb5383be9e8454b071673173fa56bb0744f32b07553a", ["RC-128"]),
         "rag/app/naive.py": ("b49f20f7d887259738b499890fbaedebb13fe5bc2454b79c2ac23462d4940e20", ["RC-49"]),
+        "rag/llm/cv_model.py": ("74bae051e25d4f6cec11f89a4e61c4bd65dc2dc3fe7ada7963c26d574e74ddee", ["RC-154"]),
         "rag/svr/task_executor.py": ("d20c0c2a785877cd5826b68e74c671ad600f1e4273abf7a2142fa33209bdaa86", ["RC-49"]),
         "rag/svr/task_executor_refactor/chunk_builder.py": (
             "d6dffe9e08f58994ba826d73572a3a2dece1e1f1fc31b7f8f264289928d7061a", ["RC-49"]),

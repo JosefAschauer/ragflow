@@ -84,3 +84,35 @@ func TestForkSweepsInForkModeStart(t *testing.T) {
 		t.Fatal("fork mode on: the visual-graph sweep did not build")
 	}
 }
+
+// Off fork mode an enrichment wake-up (unit 4: its claim reads
+// fork_resource_hold) is acked without a run and without a fork-table read.
+func TestForkEnrichmentOffForkModeAcksWithoutAForkTable(t *testing.T) {
+	f := newEnrichFixture(t, &scriptedEnricher{call: doneEnrichCall("7")}, forkrun.EnrichmentVerdict{})
+	forkmodetest.Off(t)
+	forkmodetest.ForbidForkTables(t, f.db)
+	settled(t, f.deliver(t), 1, 0, 0)
+	if row, _ := f.row(t); row.Progress != 0 || f.enricher.count() != 0 {
+		t.Fatalf("row %v calls %d; want untouched and no run", row.Progress, f.enricher.count())
+	}
+}
+
+// Off fork mode the enrichment marker pass does not start (L57): a due
+// marker of a fork document is neither planned nor touches a fork table.
+func TestForkEnrichmentMarkersOffForkModeDoNotStart(t *testing.T) {
+	f := newEnrichFixture(t, &scriptedEnricher{call: doneEnrichCall("7")}, forkrun.EnrichmentVerdict{})
+	if err := forkrun.MarkEnrichmentDue(t.Context(), f.db, []string{f.docID}); err != nil {
+		t.Fatal(err)
+	}
+	forkmodetest.Off(t)
+	forkmodetest.ForbidForkTables(t, f.db)
+	f.ingestor.startForkEnrichmentMarkers()
+	time.Sleep(200 * time.Millisecond)
+	stopCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	f.ingestor.Stop(stopCtx)
+	cancel()
+	var markers int64
+	if err := f.db.Model(&entity.Task{}).Where("task_type = ?", forkrun.EnrichmentBackfillTaskType).Count(&markers).Error; err != nil || markers != 1 {
+		t.Fatalf("markers %d, %v; want the marker untouched", markers, err)
+	}
+}

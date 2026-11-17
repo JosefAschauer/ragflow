@@ -1,0 +1,1 @@
+	if serverType != common.ServerTypeIngestion {

@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"net"
 	"net/http"
-	"strings"
 	"time"
 
 	"go.uber.org/zap"
@@ -61,14 +60,22 @@ type EnrichAttempt struct {
 
 // EnrichCall is one enrichment call's account: the validated result (nil when
 // the call failed), the call's error, the gateway's first refusal and backend
-// failure, the stamp it wrote and the call cap the request sent.
+// failure (and the resource it failed on), the stamp it wrote, the call cap
+// the request sent, the gateway's journal of the child's resource calls, and
+// the admission's observation of the child (it exited, it was OOM-killed) and
+// when the call ended.
 type EnrichCall struct {
-	Result  *visioncanonical.EnrichResult
-	Err     error
-	Refusal error
-	Backend string
-	Stamp   string
-	CapUsed int
+	Result          *visioncanonical.EnrichResult
+	Err             error
+	Refusal         error
+	Backend         string
+	BackendResource string
+	Stamp           string
+	CapUsed         int
+	Journal         forkindex.ResourceJournal
+	ChildExited     bool
+	OOMKilled       bool
+	Ended           time.Time
 }
 
 // EnrichInput is one enrichment row and its document's loaded context.
@@ -80,25 +87,36 @@ type EnrichInput struct {
 	Tenant  *entity.Tenant
 }
 
-// Enrich runs the fork's artifact enrichment of one row (design §3.1 step 4):
-// the configs the parse planned with, the embedding and (for a document the
-// fork's vision writer runs on) vision models, the lane's VLM, the document's
-// inventory; then one enrichment call. An error is a failure before the call.
-func (r *Runner) Enrich(ctx context.Context, in EnrichInput) (*EnrichCall, error) {
+// EnrichPlan is one row's enrichment call as PrepareEnrich built it: the
+// request, the gateway's attempt, the call cap and the row's resource keys.
+type EnrichPlan struct {
+	request visioncanonical.EnrichRequest
+	attempt EnrichAttempt
+	capUsed int
+	// Keys are the row's resources by kind (design §5.3 rule 2).
+	Keys EnrichmentKeys
+}
+
+// PrepareEnrich builds the fork's artifact enrichment of one row (design
+// §3.1 step 4): the configs the parse planned with, the embedding and (for a
+// document the fork's vision writer runs on) vision models, the lane's VLM,
+// the document's inventory. A failed backend read is a *ResourceError, a
+// failed validation a *SetupError (unit 4 design §4.3).
+func (r *Runner) PrepareEnrich(ctx context.Context, in EnrichInput) (*EnrichPlan, error) {
 	if r.Enricher == nil {
-		return nil, errors.New("fork profile: no enrichment sidecar is configured")
+		return nil, setupError(CodeNoSidecar, errors.New("fork profile: no enrichment sidecar is configured"))
 	}
 	doc, kb, v := in.Doc, in.KB, in.Verdict
 	profile, err := r.Store.Profile(ctx, kb.ID)
 	if err != nil {
-		return nil, fmt.Errorf("fork profile: %w", err)
+		return nil, storeError("fork profile: %w", err)
 	}
 	if profile == nil || profile.Profile != entity.ForkProfileV1 {
-		return nil, errors.New("fork profile: dataset has no fork profile")
+		return nil, setupError(CodeNoForkProfile, errors.New("fork profile: dataset has no fork profile"))
 	}
 	docConfig, err := r.Store.DocumentConfig(ctx, doc.ID)
 	if err != nil {
-		return nil, fmt.Errorf("fork profile: document config: %w", err)
+		return nil, storeError("fork profile: document config: %w", err)
 	}
 	parserConfig, kbParserConfig := PlanConfigs(profile, docConfig)
 	needs := modelNeeds{}
@@ -108,12 +126,17 @@ func (r *Runner) Enrich(ctx context.Context, in EnrichInput) (*EnrichCall, error
 	}
 	defaults, err := r.Store.TenantDefaults(ctx, in.Tenant.ID)
 	if err != nil {
-		return nil, fmt.Errorf("fork profile: tenant default models: %w", err)
+		return nil, storeError("fork profile: tenant default models: %w", err)
 	}
+	// A model that cannot be resolved is the dataset's configuration (unit 4
+	// design §4.3 validation): the row fails; a failed store read on the way
+	// waits on the store (code review r1 F2).
 	models, err := admitModels(ctx, r.Models, r.ChatMode, r.ChatStubURL, in.Tenant.ID, kb, defaults.LLMID, needs)
 	if err != nil {
-		return nil, err
+		return nil, modelError(err)
 	}
+	keys := BaseEnrichmentKeys()
+	keys[forkindex.ResourceEmbedding] = endpointKey(models.embedding.APIBase)
 	var vlm *visioncanonical.ChatModelConfig
 	capUsed, unresolvable := 0, false
 	if v.VLMModel != "" {
@@ -125,28 +148,31 @@ func (r *Runner) Enrich(ctx context.Context, in EnrichInput) (*EnrichCall, error
 			// deterministic groups and fails the lane only when there are candidates.
 			unresolvable = true
 		case err != nil:
-			return nil, fmt.Errorf("fork profile: enrichment lane model: %w", err)
+			return nil, modelError(fmt.Errorf("fork profile: enrichment lane model: %w", err))
 		case model.Ref != v.VLMModel || model.ModelType != visioncanonical.VLMModelType:
-			return nil, fmt.Errorf("fork profile: enrichment lane model resolved to %q (%s), not %q", model.Ref, model.ModelType, v.VLMModel)
+			return nil, setupError(CodeModelMismatch, fmt.Errorf("fork profile: enrichment lane model resolved to %q (%s), not %q",
+				model.Ref, model.ModelType, v.VLMModel))
 		default:
 			if model, err = ChatEndpoint(model, r.ChatMode, r.ChatStubURL); err != nil {
-				return nil, err
+				return nil, setupError(CodeModel, err)
 			}
 			if r.ChatMode == visioncanonical.ChatModeCloud {
 				if err := r.requireChatKey(); err != nil {
-					return nil, err
+					return nil, setupError(CodeChatKey, err)
 				}
 			}
 			vlm, capUsed = &model, r.VLMCallCap
+			keys[forkindex.ResourceVLM] = endpointKey(model.APIBase)
 		}
 	}
 	inventory, err := r.Store.ObjectInventory(ctx, doc.ID)
 	if err != nil {
-		return nil, fmt.Errorf("fork profile: object inventory: %w", err)
+		return nil, storeError("fork profile: object inventory: %w", err)
 	}
 	for _, key := range inventory {
 		if key[0] != kb.ID {
-			return nil, fmt.Errorf("fork profile: inventoried object %s/%s is outside the dataset's bucket", key[0], key[1])
+			return nil, setupError(CodeObjectOutside, fmt.Errorf("fork profile: inventoried object %s/%s is outside the dataset's bucket",
+				key[0], key[1]))
 		}
 	}
 	scope := visioncanonical.Scope{TenantID: in.Tenant.ID, KBID: kb.ID, DocID: doc.ID, Generation: v.Generation}
@@ -154,7 +180,7 @@ func (r *Runner) Enrich(ctx context.Context, in EnrichInput) (*EnrichCall, error
 		visioncanonical.PlanRange{FromPage: EnrichmentPage, ToPage: EnrichmentPage}, parserConfig, kbParserConfig, int(doc.Size))
 	taskJSON, err := json.Marshal(task)
 	if err != nil {
-		return nil, err
+		return nil, setupError(CodeSetup, err)
 	}
 	collection := TenantCollection(in.Tenant.ID)
 	request := visioncanonical.EnrichRequest{Schema: visioncanonical.EnrichSchema, RequestID: "enrich-" + in.Row.ID, Scope: scope,
@@ -165,6 +191,7 @@ func (r *Runner) Enrich(ctx context.Context, in EnrichInput) (*EnrichCall, error
 	if models.vision != nil {
 		model := models.vision.model
 		request.VisionModelConfig = &model
+		keys[forkindex.ResourceVision] = endpointKey(model.APIBase)
 	}
 	docID, kbID, rowID := doc.ID, kb.ID, in.Row.ID
 	attempt := EnrichAttempt{Collection: collection, KBID: kbID, DocID: docID, TaskID: rowID, Generation: v.Generation,
@@ -193,9 +220,15 @@ func (r *Runner) Enrich(ctx context.Context, in EnrichInput) (*EnrichCall, error
 	if vlm != nil {
 		attempt.VLM = &forkindex.ChatModel{Name: vlm.LLMName, Mode: r.ChatMode, InputLimit: maxIndexRequest}
 	}
-	call, err := r.Enricher.Enrich(ctx, request, attempt)
+	return &EnrichPlan{request: request, attempt: attempt, capUsed: capUsed, Keys: keys}, nil
+}
+
+// Enrich runs one prepared enrichment call. An error is a failure before the
+// call, typed as PrepareEnrich's.
+func (r *Runner) Enrich(ctx context.Context, plan *EnrichPlan) (*EnrichCall, error) {
+	call, err := r.Enricher.Enrich(ctx, plan.request, plan.attempt)
 	if call != nil {
-		call.CapUsed = capUsed
+		call.CapUsed = plan.capUsed
 	}
 	return call, err
 }
@@ -238,29 +271,32 @@ func (enrichmentCheckpoint) SetChunkIDs(context.Context, string, *string) error 
 // cgroup is the permanent refusal, returned as the error.
 func (p *ProcessSidecar) Enrich(ctx context.Context, request visioncanonical.EnrichRequest, attempt EnrichAttempt) (*EnrichCall, error) {
 	if (attempt.VLM != nil) != (request.VLMModelConfig != nil) {
-		return nil, errors.New("enrich: the request and the attempt disagree on the VLM model")
+		return nil, setupError(CodeVLMDisagree, errors.New("enrich: the request and the attempt disagree on the VLM model"))
 	}
 	grant, command, err := p.admit(ctx, requestTake("enrich", attempt.DocID, request))
 	if err != nil {
-		return nil, err
+		if errors.Is(err, ErrChildTooLarge) || ctx.Err() != nil {
+			return nil, err
+		}
+		return nil, setupError(CodeAdmission, err)
 	}
 	defer grant.Release()
 	client, err := qdrant.NewClient(p.QdrantURL, p.HTTPClient)
 	if err != nil {
-		return nil, err
+		return nil, setupError(CodeGateway, err)
 	}
 	enrichment := forkindex.EnrichmentAttempt{Generation: attempt.Generation, ExpectedVersion: attempt.ExpectedVersion,
 		VLM: attempt.VLM, DryRun: request.VLMDryRun}
 	scope := qdrant.Scope{DatasetID: attempt.KBID, DocID: attempt.DocID}
 	if enrichment.TextChunkIDs, err = documentPointIDs(ctx, client, attempt.Collection, scope, true); err != nil {
-		return nil, fmt.Errorf("enrich: text points: %w", err)
+		return nil, storeError("enrich: text points: %w", err)
 	}
 	gatewayAttempt := forkindex.Attempt{Collection: attempt.Collection, KBID: attempt.KBID, DocID: attempt.DocID,
 		TaskID: attempt.TaskID, DocEnabled: true, ObjectKeys: attempt.ObjectKeys, Enrichment: &enrichment}
 	var vision *VisionAttempt
 	exists, err := client.CollectionExists(ctx, attempt.VisionCollection)
 	if err != nil {
-		return nil, fmt.Errorf("enrich: vision collection check: %w", err)
+		return nil, storeError("enrich: vision collection check: %w", err)
 	}
 	if exists {
 		// The fork's GC deletes stale groups from an existing vision collection
@@ -268,13 +304,13 @@ func (p *ProcessSidecar) Enrich(ctx context.Context, request visioncanonical.Enr
 		// the dataset's recorded settings (S2 hand-off F4).
 		recorded, err := attempt.Recorded(ctx)
 		if err != nil {
-			return nil, fmt.Errorf("enrich: recorded vision settings: %w", err)
+			return nil, storeError("enrich: recorded vision settings: %w", err)
 		}
 		if len(recorded) == 0 {
-			return nil, ErrVisionSettingsUnrecorded
+			return nil, setupError(CodeVisionUnrecorded, ErrVisionSettingsUnrecorded)
 		}
 		if enrichment.VisionPointIDs, err = documentPointIDs(ctx, client, attempt.VisionCollection, scope, false); err != nil {
-			return nil, fmt.Errorf("enrich: vision points: %w", err)
+			return nil, storeError("enrich: vision points: %w", err)
 		}
 		gatewayAttempt.VisionCollection, gatewayAttempt.VisionSettings = attempt.VisionCollection, recorded
 		vision = &VisionAttempt{Collection: attempt.VisionCollection, Settings: recorded, Recorded: attempt.Recorded, Record: attempt.Record}
@@ -282,17 +318,23 @@ func (p *ProcessSidecar) Enrich(ctx context.Context, request visioncanonical.Enr
 
 	held, release, err := p.tenantLock(attempt.Collection).Exclusive(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("collection lock: %w", err)
+		if ctx.Err() != nil {
+			return nil, err
+		}
+		return nil, storeError("collection lock: %w", err)
 	}
 	defer release()
 	if err := checkSettingsGeneration(held, IndexAttempt{SettingsGeneration: attempt.SettingsGeneration,
 		CurrentGeneration: attempt.CurrentGeneration}); err != nil {
-		return nil, leaseError(held, err)
+		if errors.Is(err, ErrSettingsChanged) || held.Err() != nil {
+			return nil, leaseError(held, err)
+		}
+		return nil, storeError("%w", err)
 	}
 	gateway, err := forkindex.New(gatewayAttempt, p.QdrantURL, p.HTTPClient, p.State, enrichmentCheckpoint{}, p.RemoveObj,
 		func() bool { return held.Err() != nil })
 	if err != nil {
-		return nil, err
+		return nil, setupError(CodeGateway, err)
 	}
 	gateway.Document, gateway.WriteVersion, gateway.Decisions = attempt.Document, attempt.WriteVersion, attempt.Decisions
 	gateway.LeaseAlive = func() bool { return ctx.Err() == nil }
@@ -302,7 +344,8 @@ func (p *ProcessSidecar) Enrich(ctx context.Context, request visioncanonical.Enr
 	}
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
-		return nil, err
+		// Descriptor or port exhaustion is this process's and passes (code review r1 F2).
+		return nil, &LocalError{Err: fmt.Errorf("enrich: gateway listener: %w", err)}
 	}
 	server := &http.Server{Handler: gateway, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 2 * time.Minute}
 	served := make(chan struct{})
@@ -323,8 +366,10 @@ func (p *ProcessSidecar) Enrich(ctx context.Context, request visioncanonical.Enr
 	if refusal := grant.Refusal(); refusal != nil {
 		return nil, refusal
 	}
+	exited, oomKilled := grant.Observed()
 	call := &EnrichCall{Result: result, Err: leaseError(held, callErr), Refusal: gateway.Refusal(), Backend: gateway.BackendFailure(),
-		Stamp: gateway.Stamp()}
+		BackendResource: gateway.BackendResource(), Stamp: gateway.Stamp(), Journal: gateway.Resources(), ChildExited: exited,
+		OOMKilled: oomKilled, Ended: time.Now()}
 	if stopErr != nil {
 		call.Err = errors.Join(call.Err, fmt.Errorf("stop gateway: %w", stopErr))
 	}
@@ -400,86 +445,3 @@ func truthyPayload(value any) bool {
 // documentStaleCode is the sidecar's exit code when the version stamp found the
 // document no longer current (the gateway's 409 {"stale": true}).
 const documentStaleCode = "document_stale"
-
-// ClassifyEnrichment turns one enrichment run into the row's terminal write, in
-// the order of design §3.1 step 5: (i) a run whose lease ended writes nothing
-// (nil: the message is left for redelivery and the 0.01 row resumed), whatever
-// the sidecar said; (ii) a gateway refusal is the refused row whatever the exit
-// code, and so is the admission's ErrChildTooLarge; (iii) any other failure
-// before or of the call is retryable, read from the
-// gateway's backend failure, whatever the exit code, and the process result (a
-// document_stale exit abandons); (iv) done requires
-// the stamp the gateway wrote, and any other disagreement is a stamp mismatch;
-// abandoned and lane_failed take their cause from the outcome and the lane's
-// counts, never from the message.
-func ClassifyEnrichment(leaseLost bool, call *EnrichCall, setupErr error, duration float64) *EnrichmentTerminal {
-	if leaseLost {
-		return nil
-	}
-	failed := func(msg, cause string) *EnrichmentTerminal {
-		return &EnrichmentTerminal{Progress: -1, Message: msg, Cause: cause, Duration: duration}
-	}
-	if errors.Is(setupErr, ErrChildTooLarge) {
-		// The admission's one permanent refusal: terminal, never re-queued, no
-		// retry budget burnt (r3 F2).
-		return failed("admission: "+setupErr.Error(), EnrichmentRefused)
-	}
-	if setupErr != nil {
-		return failed("setup: "+setupErr.Error(), EnrichmentRetryable)
-	}
-	if call == nil {
-		return failed("sidecar: no call was made", EnrichmentRetryable)
-	}
-	if call.Refusal != nil {
-		msg := call.Refusal.Error()
-		if !strings.HasPrefix(msg, "gateway refused: ") {
-			msg = "gateway refused: " + msg
-		}
-		return failed(msg, EnrichmentRefused)
-	}
-	if call.Err != nil {
-		switch code := visioncanonical.FailureCode(call.Err); {
-		case code == documentStaleCode:
-			return failed("abandoned: reparsed (the version stamp found the document stale)", EnrichmentAbandoned)
-		case call.Backend != "":
-			return failed("backend: "+call.Backend, EnrichmentRetryable)
-		case code != "":
-			return failed("sidecar: "+code, EnrichmentRetryable)
-		default:
-			return failed("sidecar: "+call.Err.Error(), EnrichmentRetryable)
-		}
-	}
-	if call.Backend != "" {
-		// The fork's lane catches every exception as a lane failure
-		// (task_handler.py), so a backend failure behind an exit 0 is the
-		// transient, not the lane's model.
-		return failed("backend: "+call.Backend, EnrichmentRetryable)
-	}
-	result := call.Result
-	stamped := result.StampVersion != nil && call.Stamp != "" && *result.StampVersion == call.Stamp
-	if (result.Outcome == visioncanonical.EnrichDone) != stamped || (result.Outcome != visioncanonical.EnrichDone && call.Stamp != "") {
-		return failed(fmt.Sprintf("stamp mismatch: outcome %s, the gateway wrote %q", result.Outcome, call.Stamp), EnrichmentRefused)
-	}
-	switch result.Outcome {
-	case visioncanonical.EnrichDone:
-		return &EnrichmentTerminal{Progress: 1, Message: result.ProgressMsg, Duration: duration}
-	case visioncanonical.EnrichAbandoned:
-		return failed("abandoned: "+result.ProgressMsg, EnrichmentAbandoned)
-	case visioncanonical.EnrichLaneFailed:
-		vlm := result.Stats.VLM
-		cause := LaneUnresolvableModel
-		switch {
-		case vlm.Errors > 0:
-			cause = LaneError
-		case vlm.StoppedAtCap:
-			cause = LaneCapped
-		}
-		t := failed(fmt.Sprintf("lane: %s (calls %d, reused %d, errors %d, candidates %d, cap %d)", cause, vlm.Calls, vlm.Reused,
-			vlm.Errors, vlm.Candidates, call.CapUsed), EnrichmentLaneFailed)
-		t.Lane = &EnrichmentLane{Cause: cause, CapUsed: call.CapUsed}
-		return t
-	default:
-		// lease_lost while Go's lease held, or an outcome this kind never asks for.
-		return failed("sidecar: outcome "+result.Outcome+" while the run lease is held", EnrichmentRetryable)
-	}
-}

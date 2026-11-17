@@ -200,6 +200,10 @@ type Runner struct {
 	Enricher   EnrichSidecar
 	Enrichment EnrichmentRows
 	VLMCallCap int
+	// EnrichmentIdentity is the enrichment code identity of the sidecar this
+	// runner starts (EnrichmentCodeIdentity): a failed row with a child code
+	// re-runs once under a new one (unit 4 design §7.1).
+	EnrichmentIdentity string
 	// LargeSourceLock returns the lock on the lab-wide large-source gate
 	// (LargeSourceLease), waiting up to wait; LockTTL and LockRenewEvery renew
 	// it. A document above largeSource is not read without it.

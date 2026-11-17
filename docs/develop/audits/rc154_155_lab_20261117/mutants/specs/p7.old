@@ -1,0 +1,2 @@
+    seen = set()
+    while error is not None

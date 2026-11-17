@@ -125,6 +125,9 @@ type reservation struct {
 	// refusal is ErrChildTooLarge once the child's kill became a refusal
 	// observation.
 	refusal error
+	// reaped is set once the child's observation came in; oomKilled is
+	// whether the kernel killed it.
+	reaped, oomKilled bool
 	// progress asks the head's goroutine to run the progress rule.
 	progress bool
 	wait     chan struct{}
@@ -150,6 +153,14 @@ func (g *ChildGrant) Refusal() error {
 	g.a.mu.Lock()
 	defer g.a.mu.Unlock()
 	return g.res.refusal
+}
+
+// Observed reports whether the child's end was observed and whether the
+// kernel OOM-killed it (the memory resource's evidence, unit 4 design §5.3).
+func (g *ChildGrant) Observed() (reaped, oomKilled bool) {
+	g.a.mu.Lock()
+	defer g.a.mu.Unlock()
+	return g.res.reaped, g.res.oomKilled
 }
 
 // errNoChildExclusion is a spawn entry on a sidecar without the admission.
@@ -671,6 +682,7 @@ func (a *ChildAdmission) reaped(res *reservation, obs childObservation) {
 		zap.Int("members", obs.Members), zap.Int("samples", obs.Samples), zap.Bool("cold", res.cold), zap.Int64("est", res.est),
 		zap.Bool("exited", obs.Exited), zap.Int("exit_code", obs.ExitCode), zap.Bool("oom_killed", obs.OOMKilled),
 		zap.Bool("unreadable", obs.Unreadable)}
+	res.reaped, res.oomKilled = true, obs.OOMKilled
 	switch {
 	case obs.Exited && obs.ExitCode == 0:
 		a.record.observe(res.take.Kind, res.take.N, obs.Peak, res.est)

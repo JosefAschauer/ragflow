@@ -16,6 +16,7 @@
 
 import asyncio
 import base64
+import contextvars
 import json
 import logging
 import os
@@ -39,6 +40,17 @@ from rag.utils.url_utils import ensure_v1
 
 
 from common.misc_utils import thread_pool_exec
+
+# A caller may arm a list here to learn the exception an async_chat handler turned into its "**ERROR**"
+# reply (RC-154: the reply text is no fact to classify by). The list is the caller's own object, so a context
+# copied across a thread hop still writes into it. Unarmed, as for every caller that sets nothing, it does nothing.
+CHAT_ERROR_NOTES: contextvars.ContextVar = contextvars.ContextVar("cv_chat_error_notes", default=None)
+
+
+def note_chat_error(error):
+    notes = CHAT_ERROR_NOTES.get()
+    if notes is not None:
+        notes.append(error)
 
 
 def _qwen3_no_think_extra_body(model_name: str) -> dict[str, bool] | None:
@@ -314,6 +326,7 @@ class Base(ABC):
                 logging.warning("%s: %s — retrying in %.1fs (attempt %d/%d)", self.model_name, error, delay, attempt + 1, self.max_retries)
                 await asyncio.sleep(delay)
         except Exception as e:
+            note_chat_error(e)
             return "**ERROR**: " + str(e), 0
 
     async def async_chat_streamly(self, system, history, gen_conf, images=None, **kwargs):
@@ -524,6 +537,7 @@ class QWenCV(GptV4):
                 summary, summary_num_tokens = self._process_video(video_bytes, filename, self._resolve_video_prompt(system, history, **kwargs))
                 return summary, summary_num_tokens
             except Exception as e:
+                note_chat_error(e)
                 return "**ERROR**: " + str(e), 0
 
         return await super().async_chat(system, history, gen_conf, images=images, **kwargs)
@@ -962,6 +976,7 @@ class OllamaCV(Base):
             ans = response["message"]["content"].strip()
             return ans, response["eval_count"] + response.get("prompt_eval_count", 0)
         except Exception as e:
+            note_chat_error(e)
             return "**ERROR**: " + str(e), 0
 
     async def async_chat_streamly(self, system, history, gen_conf, images=None, **kwargs):
@@ -1111,6 +1126,7 @@ class GeminiCV(Base):
                 return summary, summary_num_tokens
             except Exception as e:
                 logging.info(f"[GeminiCV] async_chat video error: {e}")
+                note_chat_error(e)
                 return "**ERROR**: " + str(e), 0
 
         from google.genai import types
@@ -1134,6 +1150,7 @@ class GeminiCV(Base):
             return ans, total_token_count_from_response(response)
         except Exception as e:
             logging.warning(f"[GeminiCV] async_chat error: {e}")
+            note_chat_error(e)
             return "**ERROR**: " + str(e), 0
 
     async def async_chat_streamly(self, system, history, gen_conf, images=None, **kwargs):
@@ -1285,6 +1302,7 @@ class AnthropicCV(Base):
                 total_token_count_from_response(response),
             )
         except Exception as e:
+            note_chat_error(e)
             return ans + "\n**ERROR**: " + str(e), 0
 
     async def async_chat_streamly(self, system, history, gen_conf, images=None, **kwargs):

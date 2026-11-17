@@ -1,0 +1,13 @@
+	if t.Resource != "" {
+		var first []entity.ForkResourceHold
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("resource = ?", t.Resource).Find(&first).Error; err != nil {
+			return err
+		}
+	}
+	holds, err := lockHolds(tx, keys)
+	if err != nil {
+		return err
+	}
+	for i := range holds {
+		h := holds[i]
+		failedOn

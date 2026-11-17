@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"reflect"
 	"sync"
 	"testing"
 	"time"
@@ -74,7 +75,7 @@ func TestEnrichmentMarkerBeforeTheParseConfigRead(t *testing.T) {
 	runMarkerPass(t, f)
 	after, afterV := enrichmentRowByVersion(t, f.db, f.docID, "B")
 	if len(markerRows(t, f.db, f.docID)) != 0 || sidecar.planned != 2 || len(enrichmentRowsOf(t, f.db, f.docID)) != 1 ||
-		after.Progress != row.Progress || afterV != v || len(publisher.sent()) != 1 {
+		after.Progress != row.Progress || !reflect.DeepEqual(afterV, v) || len(publisher.sent()) != 1 {
 		t.Fatalf("after the pass: markers %d, plans %d, rows %d, messages %d; want the marker cleared and the row untouched",
 			len(markerRows(t, f.db, f.docID)), sidecar.planned, len(enrichmentRowsOf(t, f.db, f.docID)), len(publisher.sent()))
 	}

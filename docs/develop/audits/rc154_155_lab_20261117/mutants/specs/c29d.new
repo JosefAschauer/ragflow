@@ -1,0 +1,1 @@
+	case !h.Open && h.SuspectDoc != "" && proof.Any.UnixMilli() > 0:

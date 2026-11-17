@@ -807,7 +807,7 @@ func TestBackfillPlansALargeSourceLikeAnyChild(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	done := make(chan error, 1)
-	go func() { _, _, err := backfill.Queue(ctx, "doc-1"); done <- err }()
+	go func() { _, _, err := backfill.Queue(ctx, "doc-1", ""); done <- err }()
 	if !started(seen) {
 		t.Fatal("the plan child never started")
 	}
@@ -834,25 +834,19 @@ func TestBackfillPlansALargeSourceLikeAnyChild(t *testing.T) {
 	}
 }
 
-// ErrChildTooLarge mapping, marker cell: a backfill plan refused by the
-// admission counts toward MaxEnrichmentRetries (permanent for this record;
-// exhaustion names the reason), never left uncounted.
-func TestResolveMarkerCountsAChildTooLarge(t *testing.T) {
+// ErrChildTooLarge mapping, marker cell (unit 4 pin 41): a backfill plan
+// refused by the admission is permanent for this size: the marker is dropped
+// as refused, with the reason in the error.
+func TestResolveMarkerDropsAChildTooLarge(t *testing.T) {
 	reg := newMemLocks()
 	backfill, planner := gateBackfill(t, reg)
 	refusal := &ChildTooLarge{Kind: "plan", N: 7, Peak: 9, Limit: 8}
 	planner.during = func(context.Context) error { return refusal }
 	db := backfill.Rows.DB
 	got, err := backfill.ResolveMarker(context.Background(), dueMarker(t, db, "doc-1"))
-	if m := markerOf(t, db, "doc-1"); got != MarkerRetried || !errors.Is(err, ErrChildTooLarge) || m == nil || m.RetryCount != 1 ||
-		m.ProgressMsg == nil || !strings.Contains(*m.ProgressMsg, "cannot fit the cgroup alone") {
-		t.Fatalf("%q, %v, marker %+v; want retried and counted with the reason", got, err, m)
-	}
-	if err := db.Model(&entity.Task{}).Where("id = ?", enrichmentMarkerID("doc-1")).UpdateColumn("retry_count", MaxEnrichmentRetries-1).Error; err != nil {
-		t.Fatal(err)
-	}
-	if got, err := backfill.ResolveMarker(context.Background(), dueMarker(t, db, "doc-1")); got != MarkerExhausted || !errors.Is(err, ErrChildTooLarge) {
-		t.Fatalf("%q, %v; want exhausted", got, err)
+	if got != MarkerRefused || !errors.Is(err, ErrChildTooLarge) || markerOf(t, db, "doc-1") != nil ||
+		!strings.Contains(err.Error(), "cannot fit the cgroup alone") {
+		t.Fatalf("%q, %v; want refused and dropped with the reason", got, err)
 	}
 }
 
@@ -862,15 +856,16 @@ func TestResolveMarkerCountsAChildTooLarge(t *testing.T) {
 // is the nil terminal (the row left, retry_count unchanged).
 func TestClassifyEnrichmentMapsTheAdmission(t *testing.T) {
 	refusal := &ChildTooLarge{Kind: "enrich", N: 7, Peak: 9, Limit: 8}
-	terminal := ClassifyEnrichment(false, nil, fmt.Errorf("enrich: %w", refusal), 1)
-	if terminal == nil || terminal.Cause != EnrichmentRefused || !strings.HasPrefix(terminal.Message, "admission: ") || terminal.Progress != -1 {
+	terminal := ClassifyEnrichment(ClassifyInput{SetupErr: fmt.Errorf("enrich: %w", refusal), Duration: 1})
+	if terminal == nil || terminal.Cause != EnrichmentRefused || terminal.Code != CodeChildTooLarge ||
+		!strings.HasPrefix(terminal.Message, "admission: ") || terminal.Progress != -1 {
 		t.Fatalf("terminal %+v; want refused with the admission's reason", terminal)
 	}
-	if got := ClassifyEnrichment(true, nil, context.Canceled, 1); got != nil {
+	if got := ClassifyEnrichment(ClassifyInput{LeaseLost: true, SetupErr: context.Canceled, Duration: 1}); got != nil {
 		t.Fatalf("a wait ended by the lease: %+v; want nil", got)
 	}
-	if got := ClassifyEnrichment(false, nil, errors.New("setup failed"), 1); got == nil || got.Cause != EnrichmentRetryable {
-		t.Fatalf("another setup error: %+v; want retryable", got)
+	if got := ClassifyEnrichment(ClassifyInput{SetupErr: errors.New("setup failed"), Duration: 1}); got == nil || got.Cause != EnrichmentFailed {
+		t.Fatalf("another setup error: %+v; want failed", got)
 	}
 }
 

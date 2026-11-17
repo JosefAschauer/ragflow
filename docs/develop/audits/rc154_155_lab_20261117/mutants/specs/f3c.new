@@ -1,0 +1,1 @@
+	case false && stale && row.Progress == 0 && !identityOwned(v.rearmFor(), s.ChildIdentity):

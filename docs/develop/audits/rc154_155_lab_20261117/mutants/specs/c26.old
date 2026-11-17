@@ -1,0 +1,1 @@
+	return "progress = ? AND retry_count = ?", []any{claimedProgress, fenceToken(v.Executions)}

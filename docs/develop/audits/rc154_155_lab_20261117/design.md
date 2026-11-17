@@ -433,7 +433,9 @@ legacy cause. Lab today [obs]: 26 rows converted and re-run; 30 done and 7 `capp
 - **Decision: restart, no resume, no cleanup in this unit.** The fork's run is idempotent (group id = hash of the
   ordered members, upserts, merges, GC by keep set). Every re-run rewrites each parent before its members, so
   the gateway's attempt-local rule (`forkindex/enrichment.go:338`) holds without an admission change. A partial
-  GROUP has no effect on ranking or membership (fact 6, U0).
+  GROUP has no effect on ranking or membership (fact 6, U0). One reader keys on the member stamp outside the
+  hover: the `[Region N]` header dedupe of the grounding prompt (`vision_pipeline.py:4152`); a stale stamp can only
+  keep one extra header, never drop or reorder a chunk. Accepted by the coordinator (2026-11-17, `u0_group_readers.md`).
 - **Cleanup on a terminal failure** is rejected: a second writer of GROUP state in Go.
 - **Resume is deferred.** It removes the remaining repeated encodes (a waiting VLM row re-encodes every ordinary
   GROUP per trial) and is the structural exit for a document that always exceeds the budget (risk 3). Fork code;
@@ -479,8 +481,24 @@ Not reached, with evidence: the range ledger readers and purge candidates filter
 - **D1 accepted.** Equal-time yield is the pacing principle; no health probe. The review confirms the formula
   has no constant.
 - **D3 reversed.** The marker attempt cap is removed in this unit and replaced by the same pacing (§7.2), per F11.
-- **D2 stays with the operator** (§16). The design holds both answers in one constant (§7.2).
+- **D2 ruled yes by the operator (2026-11-17, after review r2):** a user's configuration write re-runs a failed,
+  refused, lane or abandoned row once per write, so a failure is not hidden; never a waiting row.
+  `markerRearmsFailed = true` (`forkrun/enrichment.go`); `markerRearms` reads it in one place and
+  `TestMarkerRearmsBothDecisions` pins both values. S6 §3a's opposite rule is superseded.
 - **F10 settled.** Code identity, never the ingestor binary digest (§7.1).
+- **U0 accepted (2026-11-17).** The stale member stamp in the `[Region N]` dedupe key is acceptable (§8); §8 stands.
+- **Marker pass in scope (2026-11-17).** `startForkEnrichmentMarkers` does not start off fork mode (rebase invariant
+  L57), pinned by `TestForkEnrichmentMarkersOffForkModeDoNotStart`.
+- **Code review r1 (astra, 2026-11-17), SHIP WITH FIXES, all six fixed:** F1 `ResourceCallFailed` is an
+  `Exception` (the fork's `@timeout` wrapper forwards only those), and the run ends with its code when it is in the
+  chain of the exception the handler raised; F2 store reads during model resolution wait on
+  `store`, the gateway listener is local, `CodeRunner` re-arms once under the next built runner (its own family,
+  not the rules family the review named: a deployment fix changes no rules version), `enrichmentRulesVersion` = 2;
+  F3 `rearm {for, cause, code}` binds a re-arm to its identity (`Claim` → `foreign` elsewhere), and a stale foreign
+  re-arm is retargeted to the live identity or put back to its failure, and only a run that ends with an outcome
+  spends a re-arm; F4 a trial head no sweep could re-decide is
+  skipped until one does; F5 one head scan per key per pass; F6 the adjudicator notes a raising `async_chat`.
+  Rebase entry L58.
 
 ## 11. Answers to Q1-Q11
 

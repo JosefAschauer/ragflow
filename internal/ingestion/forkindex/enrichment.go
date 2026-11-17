@@ -446,9 +446,12 @@ func (g *Gateway) serveObjectExists(w http.ResponseWriter, r *http.Request) {
 	}
 	exists, err := g.ObjectExists(r.Context(), bucket, key)
 	if err != nil {
-		g.recordBackend("object exists read failed: " + err.Error())
+		g.recordBackend(ResourceObjects, "object exists read failed: "+err.Error())
 		g.refuse(w, http.StatusBadGateway, "object exists read failed")
 		return
+	}
+	if g.attempt.Enrichment != nil {
+		g.noteResourceOK(ResourceObjects)
 	}
 	writeJSON(w, map[string]any{"exists": exists})
 }
@@ -467,6 +470,8 @@ func (g *Gateway) serveEnrichment(w http.ResponseWriter, r *http.Request) {
 		g.serveEnrichmentLease(w, r)
 	case path == "version":
 		g.serveEnrichmentVersion(w, r)
+	case path == "resource":
+		g.serveEnrichmentResource(w, r)
 	case strings.HasPrefix(path, "decisions/"):
 		g.serveDecision(w, r, strings.TrimPrefix(path, "decisions/"))
 	default:
@@ -496,10 +501,11 @@ func (g *Gateway) serveEnrichmentDocument(w http.ResponseWriter, r *http.Request
 	}
 	doc, err := g.Document(r.Context())
 	if err != nil {
-		g.recordBackend("document read failed: " + err.Error())
+		g.recordBackend(ResourceStore, "document read failed: "+err.Error())
 		g.refuse(w, http.StatusBadGateway, "document read failed")
 		return
 	}
+	g.noteResourceOK(ResourceStore)
 	run := "1"
 	if g.documentCurrent(doc) {
 		run = "3"
@@ -562,7 +568,7 @@ func (g *Gateway) serveEnrichmentVersion(w http.ResponseWriter, r *http.Request)
 	defer g.endMutation()
 	doc, err := g.Document(r.Context())
 	if err != nil {
-		g.recordBackend("document read failed: " + err.Error())
+		g.recordBackend(ResourceStore, "document read failed: "+err.Error())
 		g.refuse(w, http.StatusBadGateway, "document read failed")
 		return
 	}
@@ -577,7 +583,7 @@ func (g *Gateway) serveEnrichmentVersion(w http.ResponseWriter, r *http.Request)
 	}
 	changed, err := g.WriteVersion(r.Context(), version)
 	if err != nil {
-		g.recordBackend("version write failed: " + err.Error())
+		g.recordBackend(ResourceStore, "version write failed: "+err.Error())
 		g.refuse(w, http.StatusBadGateway, "version write failed")
 		return
 	}
@@ -609,7 +615,7 @@ func (g *Gateway) serveDecision(w http.ResponseWriter, r *http.Request, field st
 	case http.MethodGet:
 		decision, found, err := g.Decisions.Get(ctx, g.attempt.KBID, g.attempt.DocID, field)
 		if err != nil {
-			g.recordBackend("decision read failed: " + err.Error())
+			g.recordBackend(ResourceStore, "decision read failed: "+err.Error())
 			g.refuse(w, http.StatusBadGateway, "decision read failed")
 			return
 		}
@@ -631,7 +637,7 @@ func (g *Gateway) serveDecision(w http.ResponseWriter, r *http.Request, field st
 		}
 		defer g.endMutation()
 		if err := g.Decisions.Put(ctx, g.attempt.KBID, g.attempt.DocID, field, decision); err != nil {
-			g.recordBackend("decision write failed: " + err.Error())
+			g.recordBackend(ResourceStore, "decision write failed: "+err.Error())
 			g.refuse(w, http.StatusBadGateway, "decision write failed")
 			return
 		}

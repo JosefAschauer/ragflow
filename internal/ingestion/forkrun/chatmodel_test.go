@@ -228,8 +228,8 @@ func TestImage2TextConfigStoreErrorsAreNotRefusals(t *testing.T) {
 		resolver := seedChat(t, base)
 		must(t, resolver.DB.Exec("DROP TABLE "+table).Error)
 		_, err := resolver.Image2TextConfig(context.Background(), base.Tenant, base.Ref)
-		if err == nil || errors.Is(err, ErrVLMModelRefused) || !strings.Contains(err.Error(), "no such table") {
-			t.Errorf("%s dropped: err = %v, want a store error that is no model refusal", table, err)
+		if err == nil || errors.Is(err, ErrVLMModelRefused) || !strings.Contains(err.Error(), "no such table") || !isStoreFailure(err) {
+			t.Errorf("%s dropped: err = %v, want a store error that is no model refusal (code review r1 F2: waits on the store)", table, err)
 		}
 	}
 }

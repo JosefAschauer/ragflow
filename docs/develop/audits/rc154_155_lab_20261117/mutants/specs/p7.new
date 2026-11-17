@@ -1,0 +1,4 @@
+    if "401" in str(error):
+        return REJECTED
+    seen = set()
+    while error is not None

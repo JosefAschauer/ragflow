@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"testing"
+	"time"
 
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
@@ -64,8 +66,8 @@ func enrichmentRowCount(t *testing.T, db *gorm.DB) int64 {
 
 // TestEnrichmentMarkerUpsertKeepsOneMarker pins the carrier (§1) and M3's
 // forkrun half: the marker's shape, and a second write of the same document
-// is the same row with a new revision, retry_count 0 and an update time set by
-// the conflict path.
+// is the same row with a new revision, its attempts' cost reset (unit 4 pin
+// 42) and an update time set by the conflict path.
 func TestEnrichmentMarkerUpsertKeepsOneMarker(t *testing.T) {
 	db := sweepDB(t, common.COMPLETED)
 	markDue(t, db, "doc-1")
@@ -76,15 +78,15 @@ func TestEnrichmentMarkerUpsertKeepsOneMarker(t *testing.T) {
 		first.UpdateTime == nil || first.UpdateDate == nil {
 		t.Fatalf("marker %+v; want the carrier", first)
 	}
-	if err := db.Model(&entity.Task{}).Where("id = ?", first.ID).UpdateColumns(map[string]any{"retry_count": 2, "progress_msg": "attempt 2 of 3 failed",
+	if err := db.Model(&entity.Task{}).Where("id = ?", first.ID).UpdateColumns(map[string]any{"process_duration": 90, "progress_msg": "attempt failed",
 		"update_time": int64(1)}).Error; err != nil {
 		t.Fatal(err)
 	}
 	markDue(t, db, "doc-1")
 	second := markerOf(t, db, "doc-1")
-	if second.ID != first.ID || *second.ChunkIDs == *first.ChunkIDs || second.RetryCount != 0 || *second.ProgressMsg == "attempt 2 of 3 failed" ||
+	if second.ID != first.ID || *second.ChunkIDs == *first.ChunkIDs || second.ProcessDuration != 0 || *second.ProgressMsg == "attempt failed" ||
 		second.UpdateTime == nil || *second.UpdateTime <= 1 {
-		t.Fatalf("second write %+v; want one marker, a new revision, retry 0, a fresh update time", second)
+		t.Fatalf("second write %+v; want one marker, a new revision, no cost, a fresh update time", second)
 	}
 }
 
@@ -131,8 +133,9 @@ func TestEnrichmentMarkerQueuesTheParsedDocument(t *testing.T) {
 		t.Fatalf("new rows %d", len(rows))
 	}
 	row, v := enrichmentRow(t, db, rows[0].ID)
-	want := EnrichmentVerdict{Generation: "gen-1", SettingsGeneration: 5, ExpectedVersion: markerOn.ExpectedVersion, VLMModel: markerOn.VLMModel, Published: true}
-	if row.Progress != 0 || v != want || len(publisher.messages) != 1 || publisher.messages[0].TaskID != row.ID {
+	want := EnrichmentVerdict{Generation: "gen-1", SettingsGeneration: 5, ExpectedVersion: markerOn.ExpectedVersion, VLMModel: markerOn.VLMModel, Published: true,
+		MarkerRevision: v.MarkerRevision}
+	if v.MarkerRevision == "" || row.Progress != 0 || !reflect.DeepEqual(v, want) || len(publisher.messages) != 1 || publisher.messages[0].TaskID != row.ID {
 		t.Fatalf("row %v %+v messages %v; want %+v published", row.Progress, v, publisher.messages, want)
 	}
 	if older, v := enrichmentRow(t, db, "older"); older.Progress != -1 || v.Cause != EnrichmentSuperseded {
@@ -276,48 +279,107 @@ func TestEnrichmentMarkerRefusedPlanIsDeleted(t *testing.T) {
 	}
 }
 
-// TestEnrichmentMarkerCountsTransientFailures pins M13: a failing plan counts
-// retry_count 1, then 2, and the third failure deletes the marker as
-// exhausted.
-func TestEnrichmentMarkerCountsTransientFailures(t *testing.T) {
+// TestEnrichmentMarkerPacesTransientFailures pins pin 40 (unit 4 design §7.2,
+// F11): a plan that fails three times keeps the marker (no cap), each attempt
+// adds its duration to the marker's process_duration, the pass skips the
+// marker until that much time passed since its last write, then the attempt
+// that succeeds queues the row.
+func TestEnrichmentMarkerPacesTransientFailures(t *testing.T) {
 	db, backfill, planner, _ := backfillFixture(t, common.COMPLETED, markerOn)
-	planner.during = func(context.Context) error { return errors.New("plan process exited 1") }
-	markDue(t, db, "doc-1")
-	for attempt, want := range []string{MarkerRetried, MarkerRetried, MarkerExhausted} {
-		got, err := backfill.ResolveMarker(context.Background(), dueMarker(t, db, "doc-1"))
-		if got != want || err == nil {
-			t.Fatalf("attempt %d: %q, %v; want %q with the failure", attempt+1, got, err, want)
+	now := time.Now()
+	atTime(t, &now)
+	fail := true
+	planner.during = func(context.Context) error {
+		now = now.Add(10 * time.Second)
+		if fail {
+			return errors.New("plan process exited 1")
 		}
-		if want == MarkerRetried {
-			if m := markerOf(t, db, "doc-1"); m.RetryCount != int64(attempt+1) {
-				t.Fatalf("attempt %d: retry_count %d", attempt+1, m.RetryCount)
-			}
+		return nil
+	}
+	markDue(t, db, "doc-1")
+	for attempt := 1; attempt <= 3; attempt++ {
+		got, err := backfill.ResolveMarker(context.Background(), dueMarker(t, db, "doc-1"))
+		m := markerOf(t, db, "doc-1")
+		if got != MarkerDeferred || err == nil || m == nil || m.ProcessDuration != float64(10*attempt) {
+			t.Fatalf("attempt %d: %q, %v, marker %+v; want deferred, cost %d", attempt, got, err, m, 10*attempt)
 		}
 	}
-	if markerOf(t, db, "doc-1") != nil || enrichmentRowCount(t, db) != 0 {
-		t.Fatal("exhausted marker kept")
+	m := markerOf(t, db, "doc-1")
+	now = time.UnixMilli(*m.UpdateTime).Add(20 * time.Second)
+	if markers, _, err := backfill.Rows.DueMarkers(context.Background(), ""); err != nil || len(markers) != 0 {
+		t.Fatalf("due markers %v, %v; want the marker skipped until its yield", markers, err)
+	}
+	now = time.UnixMilli(*m.UpdateTime).Add(31 * time.Second)
+	markers, _, err := backfill.Rows.DueMarkers(context.Background(), "")
+	if err != nil || len(markers) != 1 {
+		t.Fatalf("due markers %v, %v; want the marker after its yield", markers, err)
+	}
+	fail = false
+	if got, err := backfill.ResolveMarker(context.Background(), markers[0]); got != MarkerQueued || err != nil || enrichmentRowCount(t, db) != 1 {
+		t.Fatalf("after recovery: %q, %v, rows %d; want queued", got, err, enrichmentRowCount(t, db))
 	}
 }
 
-// TestEnrichmentMarkerCountsFromTheStoredAttempts pins M13a (S6 diff review
-// r1): a pass that reuses one marker snapshot across attempts (two ingestors
-// reading the same marker) still counts 1, 2 and exhausts at the third failure,
-// and a marker deleted since the snapshot is reported changed, not attempted.
-func TestEnrichmentMarkerCountsFromTheStoredAttempts(t *testing.T) {
+// TestEnrichmentMarkerDropsOnlyARefusedConfiguration pins pin 41: a
+// validation of the source and the admission's refusal drop the marker (a
+// plan refusal: TestEnrichmentMarkerRefused*); a held lease and a busy
+// large-source gate (TestBackfill*) leave it without cost; a failed store
+// read or plan keeps it with its cost.
+func TestEnrichmentMarkerDropsOnlyARefusedConfiguration(t *testing.T) {
+	for name, tc := range map[string]struct {
+		err  error
+		want string
+	}{
+		"validation":  {setupError(CodeSourceSize, errors.New("size differs")), MarkerRefused},
+		"admission":   {&ChildTooLarge{Kind: "plan", N: 7}, MarkerRefused},
+		"store read":  {storeError("read source: %w", errors.New("minio down")), MarkerDeferred},
+		"plan failed": {errors.New("plan process exited 1"), MarkerDeferred},
+	} {
+		t.Run(name, func(t *testing.T) {
+			db, backfill, planner, _ := backfillFixture(t, common.COMPLETED, markerOn)
+			planner.during = func(context.Context) error { return tc.err }
+			markDue(t, db, "doc-1")
+			got, err := backfill.ResolveMarker(context.Background(), dueMarker(t, db, "doc-1"))
+			if got != tc.want || err == nil || (markerOf(t, db, "doc-1") == nil) != (tc.want == MarkerRefused) {
+				t.Fatalf("%q, %v, marker %+v; want %q", got, err, markerOf(t, db, "doc-1"), tc.want)
+			}
+		})
+	}
+}
+
+// TestEnrichmentMarkerWriteResetsTheCost pins pin 42: a new configuration
+// write on a marker that waits for its yield gives it a new revision and
+// resets its cost.
+func TestEnrichmentMarkerWriteResetsTheCost(t *testing.T) {
+	db, backfill, planner, _ := backfillFixture(t, common.COMPLETED, markerOn)
+	planner.during = func(context.Context) error { return errors.New("plan process exited 1") }
+	markDue(t, db, "doc-1")
+	before := dueMarker(t, db, "doc-1")
+	if got, _ := backfill.ResolveMarker(context.Background(), before); got != MarkerDeferred {
+		t.Fatalf("attempt %q", got)
+	}
+	if err := db.Model(&entity.Task{}).Where("id = ?", before.ID).UpdateColumn("process_duration", 3600).Error; err != nil {
+		t.Fatal(err)
+	}
+	markDue(t, db, "doc-1")
+	if m := markerOf(t, db, "doc-1"); m.ProcessDuration != 0 || *m.ChunkIDs == before.Revision {
+		t.Fatalf("marker %+v; want a new revision with no cost", m)
+	}
+}
+
+// TestEnrichmentMarkerSnapshotOfADeletedMarker pins M13a's remainder: a pass
+// reusing a snapshot of a marker deleted since is told the marker changed,
+// without a plan.
+func TestEnrichmentMarkerSnapshotOfADeletedMarker(t *testing.T) {
 	db, backfill, planner, _ := backfillFixture(t, common.COMPLETED, markerOn)
 	planner.during = func(context.Context) error { return errors.New("plan process exited 1") }
 	markDue(t, db, "doc-1")
 	snapshot := dueMarker(t, db, "doc-1")
-	for attempt, want := range []string{MarkerRetried, MarkerRetried, MarkerExhausted} {
-		got, err := backfill.ResolveMarker(context.Background(), snapshot)
-		if got != want || err == nil {
-			t.Fatalf("attempt %d: %q, %v; want %q with the failure", attempt+1, got, err, want)
-		}
-		if want == MarkerRetried {
-			if m := markerOf(t, db, "doc-1"); m.RetryCount != int64(attempt+1) {
-				t.Fatalf("attempt %d: retry_count %d", attempt+1, m.RetryCount)
-			}
-		}
+	if got, _ := backfill.ResolveMarker(context.Background(), snapshot); got != MarkerDeferred {
+		t.Fatalf("attempt %q", got)
+	}
+	if err := db.Where("id = ?", snapshot.ID).Delete(&entity.Task{}).Error; err != nil {
+		t.Fatal(err)
 	}
 	calls := len(planner.calls)
 	if got, err := backfill.ResolveMarker(context.Background(), snapshot); got != MarkerChanged || err != nil || len(planner.calls) != calls {
@@ -549,21 +611,59 @@ func TestEnrichmentRearmSupersededRow(t *testing.T) {
 	}
 }
 
-// TestEnrichmentMarkerLeavesAFailedRow pins M20a: a marker whose expected
-// version is an existing capped, lane-error, exhausted, refused, retryable or
-// abandoned row leaves that row exactly as it is, publishes nothing and is
-// deleted.
-func TestEnrichmentMarkerLeavesAFailedRow(t *testing.T) {
-	cases := map[string]struct {
-		cause string
-		lane  *EnrichmentLane
+// TestMarkerRearmsBothDecisions pins pin 38's predicate for both values of
+// D2 (markerRearmsFailed; the operator ruled yes on 2026-11-17, the true path
+// is live): done and superseded always; failed, refused, lane and abandoned
+// rows only with it; a waiting, queued or claimed row never.
+func TestMarkerRearmsBothDecisions(t *testing.T) {
+	if !markerRearmsFailed {
+		t.Fatal("markerRearmsFailed is false; the operator's ruling D2 is yes")
+	}
+	cases := []struct {
+		name     string
+		progress float64
+		cause    string
+		lane     *EnrichmentLane
+		withD2   bool
+		without  bool
 	}{
-		"capped":     {EnrichmentLaneFailed, &EnrichmentLane{Cause: LaneCapped, CapUsed: 3}},
-		"lane error": {EnrichmentLaneFailed, &EnrichmentLane{Cause: LaneError, CapUsed: 3}},
-		"exhausted":  {EnrichmentExhausted, nil},
-		"refused":    {EnrichmentRefused, nil},
-		"retryable":  {EnrichmentRetryable, nil},
-		"abandoned":  {EnrichmentAbandoned, nil},
+		{"done", 1, "", nil, true, true},
+		{"superseded", -1, EnrichmentSuperseded, nil, true, true},
+		{"failed", -1, EnrichmentFailed, nil, true, false},
+		{"refused", -1, EnrichmentRefused, nil, true, false},
+		{"lane capped", -1, EnrichmentLaneFailed, &EnrichmentLane{Cause: LaneCapped}, true, false},
+		{"abandoned", -1, EnrichmentAbandoned, nil, true, false},
+		{"waiting", -1, EnrichmentWaiting, nil, false, false},
+		{"queued", 0, "", nil, false, false},
+		{"claimed", 0.01, "", nil, false, false},
+	}
+	for _, tc := range cases {
+		v := EnrichmentVerdict{Cause: tc.cause, Lane: tc.lane}
+		if got := markerRearms(tc.progress, v, true); got != tc.withD2 {
+			t.Errorf("%s with D2 yes: %v; want %v", tc.name, got, tc.withD2)
+		}
+		if got := markerRearms(tc.progress, v, false); got != tc.without {
+			t.Errorf("%s with D2 no: %v; want %v", tc.name, got, tc.without)
+		}
+	}
+}
+
+// TestEnrichmentMarkerRearmsAFailedRow pins pin 38 through the marker pass
+// with the live decision: a marker whose expected version is an existing
+// failed, refused, lane or abandoned row re-arms it once (queued); a waiting
+// row is left exactly as it is.
+func TestEnrichmentMarkerRearmsAFailedRow(t *testing.T) {
+	cases := map[string]struct {
+		cause  string
+		lane   *EnrichmentLane
+		rearms bool
+	}{
+		"capped":       {EnrichmentLaneFailed, &EnrichmentLane{Cause: LaneCapped, CapUsed: 3}, true},
+		"unresolvable": {EnrichmentLaneFailed, &EnrichmentLane{Cause: LaneUnresolvableModel, CapUsed: 3}, true},
+		"failed":       {EnrichmentFailed, nil, true},
+		"refused":      {EnrichmentRefused, nil, true},
+		"abandoned":    {EnrichmentAbandoned, nil, true},
+		"waiting":      {EnrichmentWaiting, nil, false},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -578,14 +678,47 @@ func TestEnrichmentMarkerLeavesAFailedRow(t *testing.T) {
 			markDue(t, db, "doc-1")
 			got, err := backfill.ResolveMarker(context.Background(), dueMarker(t, db, "doc-1"))
 			after, afterV := enrichmentRow(t, db, id)
-			if err != nil || got != MarkerCleared || len(planner.calls) != 1 || markerOf(t, db, "doc-1") != nil || len(publisher.messages) != 0 {
-				t.Fatalf("outcome %q, %v, plans %d, messages %d", got, err, len(planner.calls), len(publisher.messages))
+			if !tc.rearms {
+				if err != nil || got != MarkerCleared || len(publisher.messages) != 0 || *after.ChunkIDs != *before.ChunkIDs ||
+					after.Progress != before.Progress {
+					t.Fatalf("outcome %q, %v; row %v %+v, want untouched %+v", got, err, after.Progress, afterV, beforeV)
+				}
+				return
 			}
-			if after.Progress != before.Progress || after.RetryCount != before.RetryCount || *after.ProgressMsg != *before.ProgressMsg ||
-				*after.ChunkIDs != *before.ChunkIDs {
-				t.Fatalf("row %v/%d %+v; want untouched %v/%d %+v", after.Progress, after.RetryCount, afterV, before.Progress, before.RetryCount, beforeV)
+			if err != nil || got != MarkerQueued || len(planner.calls) != 1 || markerOf(t, db, "doc-1") != nil || len(publisher.messages) != 1 ||
+				after.Progress != 0 || afterV.Cause != "" || afterV.MarkerRevision == "" {
+				t.Fatalf("outcome %q, %v; row %v %+v, want re-armed and published", got, err, after.Progress, afterV)
 			}
 		})
+	}
+}
+
+// TestEnrichmentMarkerRevisionRearmsOnce pins pin 39 (F9): the marker's
+// revision re-arms the row once; when the marker's delete failed and the row
+// failed again, the same revision resolved again is a no-op.
+func TestEnrichmentMarkerRevisionRearmsOnce(t *testing.T) {
+	db, backfill, _, publisher := backfillFixture(t, common.COMPLETED, markerOn)
+	id, err := backfill.Rows.Create(context.Background(), "doc-1", "task-1", EnrichmentVerdict{Generation: "gen-1", SettingsGeneration: 5,
+		ExpectedVersion: markerOn.ExpectedVersion, VLMModel: markerOn.VLMModel})
+	if err != nil {
+		t.Fatal(err)
+	}
+	setRow(t, db, id, -1, 0, true, EnrichmentFailed, nil)
+	markDue(t, db, "doc-1")
+	revision := markerToken(dueMarker(t, db, "doc-1").Revision)
+	if outcome, _, err := backfill.Queue(context.Background(), "doc-1", revision); err != nil || outcome != BackfillQueued {
+		t.Fatalf("first: %q, %v", outcome, err)
+	}
+	if _, v := enrichmentRow(t, db, id); v.MarkerRevision != revision {
+		t.Fatalf("revision %q recorded; want %q", v.MarkerRevision, revision)
+	}
+	// The run fails again before the marker's delete landed.
+	setRow(t, db, id, -1, 0, true, EnrichmentFailed, nil)
+	if outcome, _, err := backfill.Queue(context.Background(), "doc-1", revision); err != nil || outcome != BackfillCurrent {
+		t.Fatalf("second, same revision: %q, %v; want a no-op", outcome, err)
+	}
+	if row, _ := enrichmentRow(t, db, id); row.Progress != -1 || len(publisher.messages) != 1 {
+		t.Fatalf("row %v messages %d; want the failed row left", row.Progress, len(publisher.messages))
 	}
 }
 

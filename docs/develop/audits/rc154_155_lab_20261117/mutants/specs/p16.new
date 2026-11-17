@@ -1,0 +1,6 @@
+func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path == "/enrichment/resource" {
+		g.serveEnrichmentResource(w, r)
+		return
+	}
+	// A dry-run enrichment attempt

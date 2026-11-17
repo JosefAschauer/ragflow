@@ -1,0 +1,1 @@
+	if head, ok := s.heads[key]; ok {

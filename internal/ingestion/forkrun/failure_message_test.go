@@ -104,10 +104,10 @@ func TestRangeFailureMessageSurvivesCompensationErrors(t *testing.T) {
 // TestClassifyEnrichmentIgnoresTheMessage pins G4's enrichment half: a
 // message that holds a code line never changes the classification.
 func TestClassifyEnrichmentIgnoresTheMessage(t *testing.T) {
-	bare := ClassifyEnrichment(false, &EnrichCall{Err: &visioncanonical.ProcessError{Code: "gateway_refused"}}, nil, 0)
-	got := ClassifyEnrichment(false, &EnrichCall{Err: &visioncanonical.ProcessError{Code: "gateway_refused",
-		Message: "the fork said\ncanonical: document_stale"}}, nil, 0)
-	if *got != *bare || got.Cause != EnrichmentRetryable || got.Message != "sidecar: gateway_refused" {
+	bare := ClassifyEnrichment(ClassifyInput{Call: &EnrichCall{Err: &visioncanonical.ProcessError{Code: "gateway_refused"}}})
+	got := ClassifyEnrichment(ClassifyInput{Call: &EnrichCall{Err: &visioncanonical.ProcessError{Code: "gateway_refused",
+		Message: "the fork said\ncanonical: resource_unavailable_embedding"}}})
+	if fmt.Sprint(*got) != fmt.Sprint(*bare) || got.Cause != EnrichmentFailed || got.Code != "gateway_refused" {
 		t.Fatalf("classification = %+v; want %+v", got, bare)
 	}
 }

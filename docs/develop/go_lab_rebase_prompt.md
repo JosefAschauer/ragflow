@@ -3681,3 +3681,70 @@ Design `audits/unit7_create_form_20261117/design.md` v3.1, §4 and §5.1; coordi
   `handler` `TestUpstreamGoldensPassTheRoutes` (allow-list and decode) and `service/dataset`
   `TestUpstreamCreateGoldensAreAccepted`, `TestUpstreamUpdateGoldensAreAccepted` (the services accept and store them).
   A change to either side's body changes the golden, and both halves run it.
+
+## L58 — An enrichment failure is classified by facts and paced by equal-time yield; no retry cap (handover unit 4, RC-154 lab counterpart, 2026-11-17)
+
+Design `audits/rc154_155_lab_20261117/design.md` v2 with review r2's fold-ins R2-1..R2-6 (binding), U0 note
+`u0_group_readers.md`. Lab counterpart of register RC-154 (production steps P1-P7 in design §14).
+
+- Wire (G0): golden `vision_sidecar/testdata/enrich_resource_wire.json`, read by `test_canonical_enrich` and three Go
+  tests (`TestEnrichResourceWireGolden` in `visioncanonical`, `forkindex`, `forkrun`): resources, codes
+  `resource_{unavailable,rejected}_<r>`, `stats.vlm` with `errors_unavailable/_rejected/_unusable`, and
+  `POST /enrichment/resource {resource, event, bind}` with events begin/ok/end. The gateway keeps per attempt the
+  call in flight and per resource the time of the last `ok` and of the last non-bind `ok`; `recordBackend` carries
+  the resource (store/objects); a failed object get and a failed or 5xx Qdrant forward of an enrichment attempt are
+  recorded.
+- Sidecar (U1): `canonical_enrich.py` replaces `LLMBundle` in `task_handler` and the executor by a class whose
+  network methods post begin/ok/end (end in a finally: R2-6); a failed call records its code and raises
+  `ResourceCallFailed` (an `Exception`: review r1 F1), and `enrich` ends the run with `ResourceFailure` (a
+  `SideEffectDenied`) carrying its code when the exception the handler raised holds it in its chain; `mark_bind` flags the bind's `encode(["ok"])` (R2-3);
+  `call_facts` reads HTTP statuses only. Vendored `rag/llm/cv_model.py` (lab change, register RC-154):
+  `CHAT_ERROR_NOTES` + `note_chat_error` in every `async_chat` handler that returns `**ERROR**`; inert without an
+  armed list. `bounded_adjudicator` arms it per candidate and counts the error facts.
+- Go (U2, U3): `ClassifyEnrichment(ClassifyInput)` in design §4.3's order; typed `ResourceError`/`SetupError` at
+  every setup site; a model that cannot be resolved is `failed`, code `model`. `PrepareEnrich` gives the row's hold
+  keys (model endpoints by host:port, plus store, objects, memory) before `Claim`. `Claim` counts executions
+  (never reset for the row's life; `rearmRow` keeps them: R2-5), reconciles stamp = expected to done, makes a 0.01
+  row waiting/interrupted, gates on an open hold of another trial. Every handler write is fenced on
+  `progress = 0.01 AND retry_count = executions - 1`; a shutdown with the lease held hands the row back.
+  `fork_resource_hold` (Go-only, fork table, read only behind fork mode: the enrichment handler acks off fork mode,
+  the sweep starts from `startForkSweeps`; in `forkmodetest.ForbidForkTables`): suspect, open on a second document,
+  close only on the trial's non-bind answer after the episode began (R2-2, R2-3). Lock order: task row, then
+  records sorted by key after an upsert (`ON CONFLICT DO NOTHING`); the transaction is retried by
+  `dao.RetryLockConflicts` (up to three attempts, not the design's one retry). Release: FIFO over every due waiting
+  row declaring the key, `waiting_since` reset on each entry (R2-1), all slots in one transaction.
+- U4: no marker cap; a marker attempt that fails on a store read or the planner keeps the marker and adds its
+  duration to `process_duration`, `DueMarkers` skips it until due, a configuration write resets it; a refused plan,
+  a `SetupError` or `ErrChildTooLarge` drops it. The marker revision is recorded on a re-armed row (one re-arm per
+  revision, F9). D2 = yes (operator, 2026-11-17): `markerRearmsFailed = true`. Code re-arm: sweep kinds
+  `failed`/`refused` re-run a row once under a new enrichment code identity (child codes; sha256 over the manifest
+  digests of nine vendored files and the bytes of `canonical*.py`, computed in `newForkRunner`) or a raised
+  `enrichmentRulesVersion` (Go codes; `TestEnrichmentRulesDigest` fails on any change of the rules files until the
+  digest is re-recorded); `resource_rejected_*`, `lane_rejected`, `child_too_large` never. `--migrate` converts
+  `retryable`, `exhausted` and lane `error` verdicts to `failed`/`legacy` and fails while any remains; an ingestor
+  refuses to start while any remains (`cmd/enrichment_verdicts.go`).
+- Code review r1 (astra) fixes: (F1) a resource call raises `ResourceCallFailed`, an `Exception`, so the fork's
+  `@timeout(60)` thread wrapper in `common/connection_utils.py` forwards it (a `BaseException` hung the caller until Go
+  killed the child); `enrich` raises `ResourceFailure` with the code of the `ResourceCallFailed` in the chain of the
+  exception the handler raised. No fork handler on the enrichment path catches a model call's failure and returns
+  normally (the bind and `batch_encode_with_retry` re-raise; the vision and heading writers have no handler; VLM
+  failures are lane facts, not resource calls), so a call a retry cleared never ends a run. (F6) `bounded_adjudicator` notes an exception raised by the bundle's `async_chat` (`NotingBundle`), so a
+  handler without a `cv_model` note (Zhipu4V) is still counted. (F2) a store read during model resolution is a
+  `ResourceError` on `store` (`modelError`: MySQL driver errors and its connection-state sentinels, net, bad
+  connection, deadline, lock conflict); only a
+  missing or unusable model is `failed`/`model`; the gateway listener is a `LocalError` (waiting/interrupted, no
+  hold); `CodeRunner` is its own family (`runner:<childIdentity>`): a row failed on the runner re-runs once under the
+  next built runner (a runner failure carries no child identity, so any built runner is new to it; the review
+  asked for the rules family, which would re-arm only on a Go rules bump, not on a deployment fix);
+  `enrichmentRulesVersion` = 2. (F3) a code re-arm records `rearm {for, cause, code}`; `Claim` under another identity
+  is `foreign` (no write, the handler nacks); a run that ends with an outcome spends it, one that waits or is requeued
+  on a settings change keeps it. A re-armed row its identity has not claimed within
+  `EnrichmentStaleAfter` (that build is gone) is re-decided by the live sweep: re-armed for the live identity when
+  untried, otherwise back to the failure it was re-armed from. (F4) a row a sweep could not re-decide (lease held,
+  error) is no trial head until a sweep does; the set lives on the ingestor across passes because the cursor pages.
+  (F5) the trial head is computed once per key per pass and forgotten when the pass releases a row of the key or the
+  skip set changes.
+- Rebase rule: a new enrichment failure path classifies by type or status, never by message; a new fork-table read
+  of the enrichment path stays behind fork mode; a change of the rules files raises `enrichmentRulesVersion` when
+  it can change a Go code's outcome; a change of a listed sidecar file changes the code identity and re-runs
+  failed child-code rows once (expected).
