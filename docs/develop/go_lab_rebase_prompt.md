@@ -3216,6 +3216,8 @@ Design `audits/rc153_items13_20261116/design.md` v2 §2 Q3/Q4, §3.3; review r2 
   `(parent_id, location)` to a fresh key of the destination (`moveDestinationKey`: the upload key function on the last
   `/`-segment of the name, free of objects and of File rows), its row re-pointed, and its source released with
   `dao.ReleaseFileObject` after the commit. A failed transaction releases its copies. 1213/1205 answer `CodeConflict`.
+- The rename-only branch (no destination) wraps its database errors, so a lock conflict there answers `CodeConflict`
+  too (code review r1 F7; pin `TestMoveFilesRenameOnlyKeepsTheLockConflict`).
 - `Storage.Move` and `moveWithRollback` are removed from the interface and every backend. Rule for upstream changes:
   an upstream merge that adds `Move` back to a backend or calls it conflicts here; route the caller through this
   mover or copy + release.
@@ -3281,7 +3283,10 @@ Design `audits/rc153_items13_20261116/design.md` v2 §3.2 O5, §6 U5; reviews r1
   logged at Info. `removeFileObject` and `removeFolderObjectsRecursive` are gone. A single-File delete keeps the File's
   items.
 - `CreateSpace`'s same-name purge goes through `DeleteFiles` as the folder's creator (the `asyncDeleteSpace` identity
-  rule); `SkillSpaceService.deleteFolderRecursive` is gone.
+  rule); `SkillSpaceService.deleteFolderRecursive` is gone. A purge that fails refuses the create, and a lock conflict
+  or `ErrFolderNotEmpty` there or on the space insert answers `CodeConflict` (`spaceWriteErrorCode`, code review r1
+  F2). Pins: `TestCreateSpaceRefusesWhenItsPurgeFails`, `TestCreateSpaceAnswersConflictOnItsInsert`,
+  `TestSpaceWriteErrorCode`.
 - Rule for upstream changes: never `RemoveBucket` a folder bucket; never remove a folder-bucket object before its rows.
 - Pins: `internal/service/file` `TestDelete_*` (D1-D7, D9-D11), `TestDeleteFolderLeavesNonemptyBucket`,
   `TestDeleteFolderKeepsTheObjectWhenItsReleaseFails`; `internal/service/document`
@@ -3302,6 +3307,9 @@ Design `audits/rc153_items13_20261116/design.md` v2 §3.2 O5, §6 U6; reviews r1
   stays; a File linked during the delete now keeps its object as well as its row (K10 flipped).
 - Owner-gone repair (`releaseOwnerGone`): the row delete first, then `dao.ReleaseFileObject`; notes "object shared with
   file X; kept", "object named by commit item X; kept", "object already missing", "object retained: release failed".
+  The row transaction locks the File row `FOR UPDATE` as its first statement, re-checks the predicate on it and
+  releases the pair read from the locked row (`deleteOwnerGoneRow`, code review r1 F3). No deviation from design §3.5
+  remains for the repair. Pin: `TestDeleteOwnerGoneRowLocksTheRowFirstOnMySQL` (dry run).
 - Rule for upstream changes: a new user-data delete path that removes File rows or commit rows releases their pairs
   after its row transaction, never before.
 - Pins: `internal/admin` `TestDeleteUserKeepsAnObjectAnotherAuthorsHistoryNames` (UD1, UD2),

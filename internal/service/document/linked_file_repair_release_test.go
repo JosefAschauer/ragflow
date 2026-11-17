@@ -7,6 +7,7 @@ import (
 
 	"ragflow/internal/entity"
 
+	"gorm.io/driver/mysql"
 	"gorm.io/gorm"
 )
 
@@ -62,5 +63,37 @@ func TestRepairLinkedFilesKeepsTheObjectWhenTheRowDeleteFails(t *testing.T) {
 	}
 	if r.fileRows("F") != 1 || !r.store.ObjExist(t.Context(), "P", "f.pdf") {
 		t.Fatal("the failed row delete lost the row or the object")
+	}
+}
+
+// TestDeleteOwnerGoneRowLocksTheRowFirstOnMySQL pins code review r1 F3 on the
+// MySQL dialect (a dry run): the owner-gone row transaction locks the File
+// row FOR UPDATE by id as its first statement, before the predicate's plain
+// reads, so the re-check sees the latest committed row and a move cannot
+// re-point it before the delete.
+func TestDeleteOwnerGoneRowLocksTheRowFirstOnMySQL(t *testing.T) {
+	db, err := gorm.Open(mysql.New(mysql.Config{DSN: "u:p@tcp(127.0.0.1:1)/ragflow", SkipInitializeWithVersion: true}),
+		&gorm.Config{DryRun: true, DisableAutomaticPing: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var statements []string
+	if err := db.Callback().Query().After("gorm:query").Register("test:sql", func(tx *gorm.DB) {
+		statements = append(statements, tx.Statement.SQL.String())
+		if rows, ok := tx.Statement.Dest.(*[]entity.File); ok && len(statements) == 1 {
+			*rows = []entity.File{{ID: "F"}}
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	_, _ = deleteOwnerGoneRow(db, &LinkedFileRepairEntry{FileID: "F", Bucket: "P", Key: "f.pdf"}, pastAge)
+	if len(statements) < 2 {
+		t.Fatalf("statements %q; want the row lock, then the predicate", statements)
+	}
+	if !strings.HasSuffix(statements[0], "FOR UPDATE") || !strings.Contains(statements[0], "id = ?") {
+		t.Fatalf("first statement %q; want the File row FOR UPDATE by id", statements[0])
+	}
+	if strings.Contains(statements[1], "FOR ") {
+		t.Fatalf("second statement %q; want the predicate's plain read after the lock", statements[1])
 	}
 }

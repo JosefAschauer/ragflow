@@ -665,10 +665,10 @@ func (s *FileService) MoveFiles(ctx context.Context, srcFileIDs []string, destFi
 	}
 	file := filesByID[srcFileIDs[0]]
 	if err := s.fileDAO.UpdateByID(ctx, dao.DB, file.ID, map[string]interface{}{"name": newName}); err != nil {
-		return errors.New("Database error (File rename)!")
+		return fmt.Errorf("Database error (File rename)!: %w", err)
 	}
 	if err := s.renameLinkedDocuments(ctx, dao.DB, file.ID, newName); err != nil {
-		return errors.New("Database error (Document rename)!")
+		return fmt.Errorf("Database error (Document rename)!: %w", err)
 	}
 	return nil
 }

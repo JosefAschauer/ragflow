@@ -15,6 +15,7 @@ import (
 	"ragflow/internal/storage"
 
 	"github.com/glebarez/sqlite"
+	mysqldriver "github.com/go-sql-driver/mysql"
 	"gorm.io/gorm"
 )
 
@@ -777,4 +778,23 @@ func TestMoveFilesSingleFolderWithSubtreeStillMoves(t *testing.T) {
 		t.Fatalf("moved folder id = %q, want A (a folder move re-parents the row)", movedA.ID)
 	}
 	childByName(t, movedA.ID, "B")
+}
+
+// TestMoveFilesRenameOnlyKeepsTheLockConflict pins code review r1 F7: a lock
+// conflict on the rename-only branch stays recognisable (wrapped), so the
+// handler answers CodeConflict.
+func TestMoveFilesRenameOnlyKeepsTheLockConflict(t *testing.T) {
+	db := setupFolderTestDB(t)
+	insertFolderTestFile(t, "file-1", "folder-1", "old.pdf")
+	if err := db.Callback().Update().Before("gorm:update").Register("test:fail-rename", func(tx *gorm.DB) {
+		if tx.Statement.Table == "file" {
+			_ = tx.AddError(&mysqldriver.MySQLError{Number: 1205, Message: "injected"})
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	err := testFileService().MoveFiles(fileTestContext(t, "tenant-1", "tenant-1"), []string{"file-1"}, "", "new.pdf")
+	if !dao.IsLockConflict(err) {
+		t.Fatalf("MoveFiles err %v; want the lock conflict wrapped", err)
+	}
 }

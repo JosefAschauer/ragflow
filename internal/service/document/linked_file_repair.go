@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
@@ -654,18 +655,20 @@ func releaseOwnerGone(ctx context.Context, store storage.Storage, e *LinkedFileR
 	if _, err := ownerGoneFile(db, e, now); err != nil {
 		return err
 	}
+	var deleted *entity.File
 	if err := db.Transaction(func(tx *gorm.DB) error {
-		if _, err := ownerGoneFile(tx, e, now); err != nil {
-			return err
-		}
-		return requireOne(tx.Where("id = ?", e.FileID).Delete(&entity.File{}))
+		var err error
+		deleted, err = deleteOwnerGoneRow(tx, e, now)
+		return err
 	}); err != nil {
 		return err
 	}
-	if e.Key == "" {
+	// The pair the deleted row named, read on the locked row.
+	bucket, key := deleted.ParentID, deref(deleted.Location)
+	if key == "" {
 		e.Note = "no object key"
 	} else {
-		outcome, namer, err := dao.ReleaseFileObject(ctx, dao.DB, store, e.Bucket, e.Key)
+		outcome, namer, err := dao.ReleaseFileObject(ctx, dao.DB, store, bucket, key)
 		switch {
 		case err != nil:
 			// The row is gone; the object stays as an unnamed object.
@@ -692,6 +695,29 @@ func releaseOwnerGone(ctx context.Context, store storage.Storage, e *LinkedFileR
 		e.Note += "folder bucket kept: " + err.Error()
 	}
 	return nil
+}
+
+// deleteOwnerGoneRow deletes an owner-gone File row in tx and returns the row
+// it deleted, whose (parent_id, location) the caller releases. The row is
+// locked FOR UPDATE as the transaction's first statement, so the predicate is
+// re-checked on the latest committed row (the first plain read comes after
+// the lock) and no move can re-point it before the delete.
+func deleteOwnerGoneRow(tx *gorm.DB, e *LinkedFileRepairEntry, now time.Time) (*entity.File, error) {
+	var locked []entity.File
+	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id").Where("id = ?", e.FileID).Find(&locked).Error; err != nil {
+		return nil, err
+	}
+	if len(locked) == 0 {
+		return nil, errRepairStale
+	}
+	file, err := ownerGoneFile(tx, e, now)
+	if err != nil {
+		return nil, err
+	}
+	if err := requireOne(tx.Where("id = ?", e.FileID).Delete(&entity.File{})); err != nil {
+		return nil, err
+	}
+	return file, nil
 }
 
 func requireOne(result *gorm.DB) error {

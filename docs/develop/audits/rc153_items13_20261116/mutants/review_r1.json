@@ -1,0 +1,50 @@
+[
+ {
+  "id": "R1-F2-purge-error-logged",
+  "file": "internal/service/skill_space.go",
+  "old": "\t\t\t\t\treturn nil, spaceWriteErrorCode(err), fmt.Errorf(\"failed to delete the existing space folder %s: %w\", f.ID, err)\n",
+  "new": "",
+  "run": "TestCreateSpace|TestSpaceWriteErrorCode",
+  "pkg": "./internal/service/"
+ },
+ {
+  "id": "R1-F2-insert-conflict-not-mapped",
+  "file": "internal/service/skill_space.go",
+  "old": "\t\treturn nil, spaceWriteErrorCode(err), err\n\t}",
+  "new": "\t\treturn nil, common.CodeOperatingError, err\n\t}",
+  "run": "TestCreateSpace|TestSpaceWriteErrorCode",
+  "pkg": "./internal/service/"
+ },
+ {
+  "id": "R1-F2-lock-conflict-not-mapped",
+  "file": "internal/service/skill_space.go",
+  "old": "\tif dao.IsLockConflict(err) || errors.Is(err, file.ErrFolderNotEmpty) {\n\t\treturn common.CodeConflict\n\t}\n\treturn common.CodeOperatingError",
+  "new": "\tif dao.IsLockConflict(nil) || errors.Is(err, file.ErrFolderNotEmpty) {\n\t\treturn common.CodeConflict\n\t}\n\treturn common.CodeOperatingError",
+  "run": "TestCreateSpace|TestSpaceWriteErrorCode",
+  "pkg": "./internal/service/"
+ },
+ {
+  "id": "R1-F2-folder-not-empty-not-mapped",
+  "file": "internal/service/skill_space.go",
+  "old": "\tif dao.IsLockConflict(err) || errors.Is(err, file.ErrFolderNotEmpty) {\n\t\treturn common.CodeConflict\n\t}\n\treturn common.CodeOperatingError",
+  "new": "\tif dao.IsLockConflict(err) || errors.Is(nil, file.ErrFolderNotEmpty) {\n\t\treturn common.CodeConflict\n\t}\n\treturn common.CodeOperatingError",
+  "run": "TestCreateSpace|TestSpaceWriteErrorCode",
+  "pkg": "./internal/service/"
+ },
+ {
+  "id": "R1-F3-row-not-locked",
+  "file": "internal/service/document/linked_file_repair.go",
+  "old": "\tif err := tx.Clauses(clause.Locking{Strength: \"UPDATE\"}).Select(\"id\").Where(\"id = ?\", e.FileID).Find(&locked).Error; err != nil {",
+  "new": "\tif err := tx.Clauses(clause.Locking{Strength: \"\"}).Select(\"id\").Where(\"id = ?\", e.FileID).Find(&locked).Error; err != nil {",
+  "run": "TestDeleteOwnerGoneRow|TestRepairLinkedFiles",
+  "pkg": "./internal/service/document/"
+ },
+ {
+  "id": "R1-F7-rename-error-replaced",
+  "file": "internal/service/file/file_folder.go",
+  "old": "\t\treturn fmt.Errorf(\"Database error (File rename)!: %w\", err)",
+  "new": "\t\treturn fmt.Errorf(\"Database error (File rename)!: %v\", err)",
+  "run": "TestMoveFiles",
+  "pkg": "./internal/service/file/"
+ }
+]

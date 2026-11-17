@@ -259,14 +259,18 @@ func (s *SkillSpaceService) CreateSpace(ctx context.Context, req *CreateSpaceReq
 			// history of the folder and refuses a folder that got a new
 			// entry; it authorizes against the folder creator, who owns it,
 			// as asyncDeleteSpace does.
+			// A purge that fails refuses the create: creating anyway would
+			// leave two space folders of one name.
 			actingUserID, gone, ownerErr := s.resolveSpaceFolderOwner(ctx, f.ID)
 			switch {
 			case gone:
 			case actingUserID == "":
 				common.Warn("Failed to resolve the creator of the existing space folder", zap.String("folderID", f.ID), zap.Error(ownerErr))
+				return nil, common.CodeOperatingError, fmt.Errorf("failed to resolve the creator of the existing space folder %s: %w", f.ID, ownerErr)
 			default:
 				if err = s.fileService.DeleteFiles(permission.WithIdentity(ctx, actingUserID, tenantID), []string{f.ID}); err != nil {
 					common.Warn("Failed to delete existing folder", zap.String("folderID", f.ID), zap.Error(err))
+					return nil, spaceWriteErrorCode(err), fmt.Errorf("failed to delete the existing space folder %s: %w", f.ID, err)
 				}
 			}
 			break
@@ -331,7 +335,7 @@ func (s *SkillSpaceService) CreateSpace(ctx context.Context, req *CreateSpaceReq
 			s.skillsFolderMu.Unlock()
 		}
 		common.Error("Failed to create skill space", err)
-		return nil, common.CodeOperatingError, err
+		return nil, spaceWriteErrorCode(err), err
 	}
 
 	// Create default search config for this space
@@ -662,6 +666,17 @@ func (s *SkillSpaceService) resolveSpaceFolderOwner(ctx context.Context, folderI
 		lastErr = err
 	}
 	return "", false, lastErr
+}
+
+// spaceWriteErrorCode answers a failed folder write of CreateSpace: a lock
+// conflict (MySQL 1213 or 1205: the transaction rolled back) or a folder that
+// got a new entry while it was being deleted is a conflict the caller can
+// repeat; anything else is an operating error.
+func spaceWriteErrorCode(err error) common.ErrorCode {
+	if dao.IsLockConflict(err) || errors.Is(err, file.ErrFolderNotEmpty) {
+		return common.CodeConflict
+	}
+	return common.CodeOperatingError
 }
 
 // GetSpaceByFolderID retrieves a skills space by its folder ID

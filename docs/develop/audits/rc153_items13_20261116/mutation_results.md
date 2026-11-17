@@ -231,3 +231,16 @@ Mutant choices that differ from the design's pin tables: the three X1 deadlock c
 mutant would only be caught when the commit loses. D12 uses "destination not required"; dropping the delete's folder
 lock leaves its delete-first order without a locking statement to pause at, so the pin would only fail by the
 test-binary timeout.
+
+## Code review r1 fixes (F2, F3, F7)
+
+Run: per row in `mutants/review_r1.json`. F3's second half (release the pair read from the locked row) has no mutant of its own: the predicate requires the locked row's pair to equal the planned `(e.Bucket, e.Key)`, so releasing either is equivalent.
+
+| Mutant | Pin(s) that failed | Verdict |
+|---|---|---|
+| R1-F2-purge-error-logged | --- FAIL: TestCreateSpaceRefusesWhenItsPurgeFails (0.01s) | KILLED |
+| R1-F2-insert-conflict-not-mapped | --- FAIL: TestCreateSpaceAnswersConflictOnItsInsert (0.01s) | KILLED |
+| R1-F2-lock-conflict-not-mapped | --- FAIL: TestCreateSpaceRefusesWhenItsPurgeFails (0.01s); --- FAIL: TestCreateSpaceAnswersConflictOnItsInsert (0.01s); --- FAIL: TestSpaceWriteErrorCode (0.00s) | KILLED |
+| R1-F2-folder-not-empty-not-mapped | --- FAIL: TestSpaceWriteErrorCode (0.00s) | KILLED |
+| R1-F3-row-not-locked | --- FAIL: TestDeleteOwnerGoneRowLocksTheRowFirstOnMySQL (0.00s) | KILLED |
+| R1-F7-rename-error-replaced | --- FAIL: TestMoveFilesRenameOnlyKeepsTheLockConflict (0.01s) | KILLED |

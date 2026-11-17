@@ -510,6 +510,11 @@ Consequences:
     item I of G's history and want J while the delete holds J and wants I. InnoDB aborts one: a commit victim answers
     `CodeConflict` after its compensation; a delete victim leaves its rows (the row transaction rolled back) and
     answers the error; the request can be repeated.
+  - **Non-folder move against dedup (accepted cycle, code review r1 F6).** A move of a File X takes no root lock: it
+    locks `{X, X's parent, destination}` in one id-ordered statement. When X's parent is a duplicate D and `X < D`, the
+    move holds X and waits on D, while the merge holds the root, K and D and its `UPDATE … WHERE parent_id = D` needs X.
+    InnoDB aborts one. A move victim answers `CodeConflict` (409) and releases its copy; a merge victim changes nothing
+    and is logged as dedup-skipped on conflict. Pinned only by reading (DD3 covers the folder move).
   - **Commit against dedup (accepted cycle, review r2 R2-1).** A commit through a non-root folder P holds P and a
     target X under a duplicate D and next wants D; the merge holds the root, K and D and its re-parent needs X.
     Reachable only with a File under a duplicated non-root folder (dataset folders). A commit victim answers
@@ -813,7 +818,7 @@ of its own: it calls `DeleteFiles` (`skill_space.go:575, :580`).
 |---|---|---|---|
 | DD1 | review F4, unit form: duplicates K and D listed; before the dedup's transaction K is moved under D's child C (seam) | dedup-skipped; no row changed; no `parent_id` cycle | duplicate set not re-read after the lock |
 | DD2 | plain duplicates (control), once for `initSkillsFolder`, once for each `reparentAndDeleteFolder` caller | merged as today | dedup always skipped |
-| DD3 **I** | dedup and a folder move of the kept folder at once, in both orders; the first pauses right after its root lock | the second waits on the root row (both take it first, alone); no cycle in either order | root lock missing from a dedup writer; root lock inside an id-ordered statement (unit form: the two dry-run lock-order pins) |
+| DD3 **I** | dedup and a folder move of the kept folder at once, in both orders; the first pauses right after its root lock | the second waits on the root row (both take it first, alone); no cycle in either order. A non-folder move of a File under a duplicate takes no root lock and can deadlock with the merge (§3.5, code review r1 F6): 1213, the move answers 409 and releases its copy, the merge is skipped on conflict; not pinned | root lock missing from a dedup writer; root lock inside an id-ordered statement (unit form: the two dry-run lock-order pins) |
 
 ### Cross-unit
 
@@ -916,7 +921,9 @@ Open risks:
   `FileDAO.Create`/`Insert` caller sweep: `getSkillsFolderID` and `GetRootFolder` (they write under the tenant root,
   which `DeleteFiles` refuses to delete), and the dataset-folder creators `DocumentService.newAFileFromKB`
   (`document_upload.go:292`) and `FileDAO.newAFileFromDataset` (`dao/file.go`), which insert a folder under
-  `.knowledgebase` without locking it. A `.knowledgebase` folder deleted concurrently can orphan that folder row:
+  `.knowledgebase` without locking it, and the RC-146 repair's `moveToOwnFileRow` insert (`linked_file_repair.go:796`,
+  a knowledgebase File under the dataset folder from `ensureKBFolder`; code review r1 F4). A `.knowledgebase` or
+  dataset folder deleted or merged concurrently can orphan those rows:
   pre-existing, an orphan-row class (no object is involved), left open for the register.
 - **R12. User delete can leave unnamed objects it cannot re-drive** (U6 object-retained). v1's order could instead
   leave committed rows naming removed bytes; the new order trades that for a leak.
