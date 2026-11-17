@@ -1,0 +1,8 @@
+binary: /home/jo/rf/ragflow-go-lab/build-budget/bin/ragflow_server
+binary sha256: 6fe9773dfcb885c5071973912300644fbee3dd8ed624f631dfa00dceab3aff93
+worktree: /home/jo/rf/ragflow_go at a216103db86984c99cc37b6266df4ca87010bc3a
+mysql image: mysql@sha256:2764fe573c51062d1eadd39a78cc60aa85359bffec2451b7a9660f531bcfb53e
+app image: sha256:58bb4ca4fa4e6a810e844ef25bdb68f9c35e5cf27f6c11f43e6aa44d1af7a5dd
+started: 2026-11-17T13:58:12Z
+dump: 101987903 bytes, finished 2026-11-17T13:58:13Z
+finished: 2026-11-17T13:59:11Z
