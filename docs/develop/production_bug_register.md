@@ -3654,6 +3654,34 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - `src/pages/dataset/dataset/change-parser-dialog.test.tsx`: one `parser_config` assertion.
   - They fail the same way on branches without unit 7's web changes. Their last changes came from upstream merges
     (`eb7b95f5f`, `0aef34f67`). Fix direction: one small web unit.
+  - **Status: fixed in the lab (test-only), merged `ea83083f8` 2026-11-17; not a production defect.** Causes:
+    - upstream test drift: #21606 (`77b81f2a3`) moved the apply dialog to `ConfirmDeleteDialog`, and `2d82fe3a1`
+      moved the version list to `use-pipeline-version-request`. Neither updated these tests, and upstream `main`
+      (2026-11-13) carries the same stale tests;
+    - the fork's dataset-detail lookup in `DatasetSetting` pulled `locales/config` into the settings suite;
+    - esbuild-jest's babel pass rejects an imported binding used in type annotations.
+  - Fix: mocks aligned; the dialog tests pin the current `ConfirmDeleteDialog`: No before Yes, initial focus on No,
+    X as No, one apply and no cancel while applying. Sol r1 PASS WITH FIXES, folded. Six mutants killed.
+  - Remaining: RC-191 (Escape) and RC-192 (11 environment-dependent suites).
+- **RC-191 (lab web, from upstream #21606: Escape no longer dismisses the "apply parser settings" dialog; found
+  2026-11-17 while fixing RC-188):** `ApplyParserConfigDialog` passes no `onOpenChange` to `ConfirmDeleteDialog`, so
+  Radix's Escape close is dropped and the dialog stays open. The X and No buttons work. Before #21606, Escape counted
+  as No.
+  - Fix direction (not done):
+    - pass `onOpenChange` mapping close to `handleCancel`;
+    - the Yes button is an `AlertDialogAction`, which also fires `onOpenChange(false)`, so the mapping must not
+      cancel an apply that has just started (`isPending` is not yet true in that render);
+    - pin it with a test.
+  - Production: check whether the fork's dialog has the same shape before porting.
+- **RC-192 (lab web: 11 Jest suites fail in the lab's node 24 + shared `node_modules` environment; found 2026-11-17
+  during RC-188):**
+  - Suites: chat, file-util (jsdom `Blob.arrayBuffer` missing), version-dialog, pipeline-connection,
+    highlight-markdown, local-llm-configs, switch-fom-field, title-input, compilation-templates utils,
+    parser-config-validation and source-locate.
+  - They fail identically on a clean unit 7 tree, so they predate RC-188.
+  - The unit 7 G1 run reported only RC-188's three suites, so the G1 environment differs. Not chased.
+  - Fix direction: pin the jest/jsdom environment (node version, `jest-environment-jsdom` version) that the web
+    suite gates on, then triage what still fails.
 - **RC-189 (fork tests: `test_update_document_name_only.py` (2 tests) fails with ImportError, `merge_parser_config`
   cannot be imported from `api.db.services.document_service`; reported by the ragflow_p1 session 2026-11-17):** stub
   drift, the same with and without the RC-166 guard. Fix direction: point the test at the current module, or delete it
