@@ -410,6 +410,38 @@ func TestChunkStoreRenameRecomputesLexical(t *testing.T) {
 	}
 }
 
+// Review r1 finding 1: a lexical update (a rename) writes only the keys it
+// changes. An availability switch (SwitchChunks' {available_int: 0}) that
+// lands between the rename's read and its write survives; a removed key is
+// deleted, not rewritten.
+func TestChunkStoreLexicalUpdateKeepsAConcurrentWrite(t *testing.T) {
+	s, f := newFakeStore(t)
+	mustInsert(t, s, map[string]any{"id": "a1", "doc_id": "dA", "title_tks": "old name", "content_ltks": "body",
+		"pagerank_fea": 3, "q_4_vec": vec4(1, 0, 0, 0)})
+	switched := false
+	f.before = func(route string) {
+		if route == "POST /collections/"+u7Coll+"/points/batch" && !switched {
+			switched = true
+			for _, p := range f.collections[u7Coll].points {
+				p.payload["available_int"] = 0
+			}
+		}
+	}
+	if err := s.UpdateChunks(bg, map[string]any{"doc_id": "dA"}, map[string]any{"docnm_kwd": "new.pdf", "title_tks": "new name", "remove": "pagerank_fea"}, u7Base, u7DS); err != nil {
+		t.Fatal(err)
+	}
+	a := storedPoint(t, f, u7Coll, "a1")
+	if !switched || fmt.Sprint(a.payload["available_int"]) != "0" {
+		t.Fatalf("available_int = %v (switched %v); want the concurrent 0 kept", a.payload["available_int"], switched)
+	}
+	if a.payload["docnm_kwd"] != "new.pdf" || a.payload["title_tks"] != "new name" || !reflect.DeepEqual(a.payload[lexTermsField], []any{"body", "name", "new"}) {
+		t.Fatalf("rename not written: %v", a.payload)
+	}
+	if _, ok := a.payload["pagerank_fea"]; ok {
+		t.Fatalf("removed key kept: %v", a.payload)
+	}
+}
+
 func sparseMap(s Sparse) map[uint32]float64 {
 	m := map[uint32]float64{}
 	for i, idx := range s.Indices {

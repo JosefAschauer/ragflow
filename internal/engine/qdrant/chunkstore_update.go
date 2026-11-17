@@ -148,13 +148,32 @@ func (u chunkUpdate) merge(payload map[string]any) map[string]any {
 	return out
 }
 
+// changedKeys are the payload keys of merged this update writes: the set
+// keys and the edited array fields (the removed key is deleted separately).
+func (u chunkUpdate) changedKeys(merged map[string]any) map[string]any {
+	out := make(map[string]any, len(u.set)+len(u.removeItems)+len(u.addItems)+2)
+	for k := range u.set {
+		out[k] = merged[k]
+	}
+	for f := range u.removeItems {
+		if v, ok := merged[f]; ok {
+			out[f] = v
+		}
+	}
+	for f := range u.addItems {
+		out[f] = merged[f]
+	}
+	return out
+}
+
 // UpdateChunks applies newValue to the points matching the condition:
 //   - "remove": "field" deletes the key; "remove": {f: v} and "add": {f: v}
 //     edit array fields, as the Elasticsearch scripts do; other keys replace.
 //   - A payload-only update is one filtered write.
 //   - When a lexical source field or q_<dim>_vec changes, the matching points
-//     are read, merged, and written in two steps: the payloads, then the
-//     vectors (lexical recomputed from the merged payload, and the dense
+//     are read, merged, and written in two steps: the changed payload keys
+//     (set_payload, plus delete_payload for a removed key; other keys are not
+//     rewritten, so a concurrent write to them survives), then the vectors (lexical recomputed from the merged payload, and the dense
 //     vector). The steps are not one transaction; a failure between them
 //     leaves lexical behind the payload for the touched points, and the same
 //     update re-run repairs it (except for "add", which appends again).
@@ -205,33 +224,44 @@ func (s *ChunkStore) UpdateChunks(ctx context.Context, condition map[string]inte
 		vectors := make([]any, 0, len(group))
 		for _, p := range group {
 			merged := u.merge(p.Payload)
+			changed := u.changedKeys(merged)
 			vector := map[string]any{}
 			if u.lexical {
 				terms, sparse, err := lexicalOf(merged)
 				if err != nil {
 					return err
 				}
-				merged[lexTermsField] = terms
-				merged[lexSpecField] = lexicalSpecVersion
+				changed[lexTermsField] = terms
+				changed[lexSpecField] = lexicalSpecVersion
 				vector[lexicalVector] = sparse
 			}
 			if u.denseName != "" {
 				vector[u.denseName] = denseJSON(u.dense)
 			}
-			ops = append(ops, map[string]any{"overwrite_payload": map[string]any{"payload": merged, "points": []any{p.ID}}})
+			// Only the keys this update changes are written: a concurrent
+			// write to another key (an availability switch) between the read
+			// and this write survives.
+			if len(changed) > 0 {
+				ops = append(ops, map[string]any{"set_payload": map[string]any{"payload": changed, "points": []any{p.ID}}})
+			}
+			if u.removeField != "" {
+				ops = append(ops, map[string]any{"delete_payload": map[string]any{"keys": []string{u.removeField}, "points": []any{p.ID}}})
+			}
 			if len(vector) > 0 {
 				vectors = append(vectors, map[string]any{"id": p.ID, "vector": vector})
 			}
 		}
-		var results []struct {
-			Status string `json:"status"`
-		}
-		if err := s.client.request(ctx, "POST", name, "/points/batch?wait=true", map[string]any{"operations": ops}, &results); err != nil {
-			return err
-		}
-		for _, r := range results {
-			if r.Status != "completed" {
-				return fmt.Errorf("Qdrant payload batch on %s: status %q", name, r.Status)
+		if len(ops) > 0 {
+			var results []struct {
+				Status string `json:"status"`
+			}
+			if err := s.client.request(ctx, "POST", name, "/points/batch?wait=true", map[string]any{"operations": ops}, &results); err != nil {
+				return err
+			}
+			for _, r := range results {
+				if r.Status != "completed" {
+					return fmt.Errorf("Qdrant payload batch on %s: status %q", name, r.Status)
+				}
 			}
 		}
 		if len(vectors) == 0 {

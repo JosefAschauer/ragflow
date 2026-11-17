@@ -29,7 +29,15 @@ type searchPlan struct {
 	order       []types.OrderByField
 	fields      []string // payload projection; nil = all
 	vectorField string   // a selected q_<dim>_vec
+	// vectorAny is a selected q_*_vec: each collection's own dense vector,
+	// resolved per target (target.vector), as Infinity expands the wildcard
+	// against the table's columns.
+	vectorAny bool
 }
+
+// denseVectorWildcard is the dimension-agnostic vector selection the
+// knowledge compiler sends (knowledge_compile/reader.go wikiSelectFields).
+const denseVectorWildcard = "q_*_vec"
 
 func planSearch(req *types.SearchRequest) (searchPlan, error) {
 	p := searchPlan{offset: max(req.Offset, 0), limit: req.Limit}
@@ -125,6 +133,10 @@ func planSearch(req *types.SearchRequest) (searchPlan, error) {
 	if len(req.SelectFields) > 0 && !slices.Contains(req.SelectFields, "*") {
 		p.fields = []string{"id"}
 		add := func(f string) {
+			if f == denseVectorWildcard {
+				p.vectorAny = true
+				return
+			}
 			if denseVectorKey.MatchString(f) {
 				p.vectorField = f
 				return
@@ -164,6 +176,7 @@ func checkRecallFusion(f *types.FusionExpr) error {
 type target struct {
 	name, datasetID string
 	scope           map[string]any
+	vector          string // the collection's dense vector, for a q_*_vec selection
 }
 
 func (s *ChunkStore) targets(ctx context.Context, req *types.SearchRequest) ([]target, error) {
@@ -236,6 +249,15 @@ func (s *ChunkStore) Search(ctx context.Context, req *types.SearchRequest) (*typ
 	if err != nil {
 		return nil, err
 	}
+	if plan.vectorAny {
+		for i := range targets {
+			info, err := s.inspect(ctx, targets[i].name)
+			if err != nil {
+				return nil, err
+			}
+			targets[i].vector = info.denseName
+		}
+	}
 	switch {
 	case plan.text == nil && plan.dense == nil:
 		return s.list(ctx, plan, targets)
@@ -258,11 +280,22 @@ func (p searchPlan) payloadSelector() any {
 	return append(slices.Clone(p.fields), "kb_id")
 }
 
-func (p searchPlan) vectors() []string {
-	if p.vectorField == "" {
-		return nil
+// vectorOf is the dense vector the hits of t return, "" for none.
+func (p searchPlan) vectorOf(t target) string {
+	if p.vectorField != "" {
+		return p.vectorField
 	}
-	return []string{p.vectorField}
+	if p.vectorAny {
+		return t.vector
+	}
+	return ""
+}
+
+func (p searchPlan) vectors(t target) []string {
+	if v := p.vectorOf(t); v != "" {
+		return []string{v}
+	}
+	return nil
 }
 
 // row renders one stored point as a hit.
@@ -275,9 +308,9 @@ func (p searchPlan) row(rec PointRecord, t target, score float64) map[string]any
 			}
 		}
 	}
-	if p.vectorField != "" {
-		if v, ok := rec.Vector[p.vectorField]; ok {
-			row[p.vectorField] = normalizeNumbers(v)
+	if v := p.vectorOf(t); v != "" {
+		if vec, ok := rec.Vector[v]; ok {
+			row[v] = normalizeNumbers(vec)
 		}
 	}
 	id := rec.Payload["id"]
@@ -297,7 +330,7 @@ func (s *ChunkStore) list(ctx context.Context, p searchPlan, targets []target) (
 	var total int64
 	if len(p.order) > 0 {
 		for _, t := range targets {
-			recs, err := s.scroll(ctx, t.name, t.scope, p.payloadSelector(), p.vectors())
+			recs, err := s.scroll(ctx, t.name, t.scope, p.payloadSelector(), p.vectors(t))
 			if err != nil {
 				return nil, err
 			}
@@ -318,7 +351,7 @@ func (s *ChunkStore) list(ctx context.Context, p searchPlan, targets []target) (
 			if len(rows) >= need || n == 0 {
 				continue
 			}
-			recs, err := s.scrollUpTo(ctx, t.name, t.scope, p.payloadSelector(), p.vectors(), need-len(rows))
+			recs, err := s.scrollUpTo(ctx, t.name, t.scope, p.payloadSelector(), p.vectors(t), need-len(rows))
 			if err != nil {
 				return nil, err
 			}
@@ -352,10 +385,10 @@ func (s *ChunkStore) query(ctx context.Context, t target, body map[string]any) (
 	return result.Points, nil
 }
 
-func (p searchPlan) denseBody(filter map[string]any, limit int) map[string]any {
+func (p searchPlan) denseBody(t target, filter map[string]any, limit int) map[string]any {
 	return map[string]any{
 		"query": denseJSON(p.dense.EmbeddingData), "using": p.dense.VectorColumnName, "filter": filter, "limit": limit,
-		"score_threshold": p.similarity, "with_payload": p.payloadSelector(), "with_vector": vectorSelector(p.vectors()),
+		"score_threshold": p.similarity, "with_payload": p.payloadSelector(), "with_vector": vectorSelector(p.vectors(t)),
 	}
 }
 
@@ -377,7 +410,7 @@ func (s *ChunkStore) searchDense(ctx context.Context, p searchPlan, targets []ta
 	limit := max(p.k, p.offset+p.limit)
 	var hits []scoredHit
 	for _, t := range targets {
-		points, err := s.query(ctx, t, p.denseBody(t.scope, limit))
+		points, err := s.query(ctx, t, p.denseBody(t, t.scope, limit))
 		if err != nil {
 			return nil, err
 		}
@@ -419,7 +452,7 @@ func (s *ChunkStore) searchLexical(ctx context.Context, p searchPlan, targets []
 		}
 		seen := map[string]bool{}
 		if p.dense != nil {
-			points, err := s.query(ctx, t, p.denseBody(filter, p.k))
+			points, err := s.query(ctx, t, p.denseBody(t, filter, p.k))
 			if err != nil {
 				return nil, err
 			}
@@ -429,7 +462,7 @@ func (s *ChunkStore) searchLexical(ctx context.Context, p searchPlan, targets []
 			}
 		}
 		body := map[string]any{"query": sparse, "using": lexicalVector, "filter": filter, "limit": p.offset + p.limit + len(seen),
-			"with_payload": p.payloadSelector(), "with_vector": vectorSelector(p.vectors())}
+			"with_payload": p.payloadSelector(), "with_vector": vectorSelector(p.vectors(t))}
 		points, err := s.query(ctx, t, body)
 		if err != nil {
 			return nil, err

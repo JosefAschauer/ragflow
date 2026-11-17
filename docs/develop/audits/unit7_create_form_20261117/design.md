@@ -242,8 +242,10 @@ it does today on engines that lack it.
 - Admission. A profile-less, non-empty `datasetID` on a dataset index is admitted to `ChunkStore`; that includes an
   id that names no dataset, and a fork dataset whose delete has just committed (review R2). To keep such a call from
   creating a collection, the two creating methods (`CreateChunkStore`, and `InsertChunks` into a missing collection)
-  also require the `knowledgebase` row and refuse by name without it. Residual: the row can go between that read and
-  the create; the window is one request wide and leaves an empty `chunks_…` collection, never fork data. Further
+  also require the `knowledgebase` row and refuse by name without it. Residual (corrected by code review r1 finding 2): the
+  row exists until the dataset delete commits, so a write in flight can recreate and fill the collection after the
+  delete's first drop; `deleteDataset` therefore drops the collection again after the commit, after which no write
+  can recreate it. Never fork data. Further
   rules:
   - an empty `datasetID`, or a `baseName` that is not `ragflow_<tenant>` (memory and skill indices), skips the
     predicate and goes to the bounded surface, which refuses it as today;

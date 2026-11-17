@@ -3567,7 +3567,10 @@ Design `audits/unit7_create_form_20261117/design.md` v3.1 §3.1, §3.3, §3.4, �
 - Write side: create on the first write carrying a vector; a vectorless first write is refused
   (`ErrStoreMissing`); another dense size is refused when the collection holds points (`ErrStoreSize`), recreated
   when it is empty. `UpdateChunks` on a missing collection is a nil no-op; a lexical or dense change is two writes
-  (payloads, then vectors; a re-run repairs). Conditions are translated after `types.CompilationFilter`; an
+  (the changed payload keys with `set_payload` plus `delete_payload` for a removed key, then vectors; a re-run
+  repairs). Only the changed keys are written, so a concurrent write to another key (an availability switch) between
+  the read and the write survives (review r1 finding 1). A selected `q_*_vec` (the knowledge compiler's
+  dimension-agnostic selection) resolves to each collection's dense vector (finding 4). Conditions are translated after `types.CompilationFilter`; an
   unknown value shape is refused, never dropped. `AdmitCreate` is the creation hook the router fills (R13).
 - Search side (`chunkstore_search.go`, `chunkstore_query.go`): the `query_string` subset QueryBuilder emits is
   parsed (anything else is an error naming the position); `minimum_should_match` is a `min_should` count over the
@@ -3615,14 +3618,20 @@ Design `audits/unit7_create_form_20261117/design.md` v3.1, §3.2-§3.4b (astra r
   (`graph_search`), `NavService.ListClusters` and `ListChildren` with keywords (`nav_keyword_search`), and
   `DatasetArtifactService.GetWikiGraph` with keywords (`wiki_graph_keyword_search`, before any search).
 - Service-side rules: `deleteDataset` drops a profile-less dataset's store on qdrant before the row transaction, with
-  or without documents, and stops on a failed drop; `scoreSearchResult` returns a `KNNScores` failure on an engine
+  or without documents, and stops on a failed drop; it drops it again after the commit (review r1 finding 2: until
+  the commit the row exists, so a write in flight can recreate and fill the collection; after it `AdmitCreate`
+  refuses any recreate; a failed second drop is logged and leaves an orphan no route selects); admin user delete
+  drops a dataset the user created in another tenant per dataset on qdrant (finding 3); `scoreSearchResult` returns a `KNNScores` failure on an engine
   that does not select the vector column (`selectsVectorColumn`, the same predicate that selects it); the wiki MAP
   rows pre-create the store on qdrant as on Infinity; `structureNodeLoader` names its datasets (`KbIDs`); the deep
   read's filter path (`fetchScoped`) pages to the engine's `Total` and fails when the engine stops short;
   `checkRename` probes only a fork dataset on qdrant (an upstream dataset takes upstream's rename).
 - Pins: `engine` `TestRouter*`, `TestQdrantEngineAdmitsCreatesByTheDatasetRow`, `TestRefuseDatasetFeature`; `service/nlp` `TestScoreSearchResultKNNScoresFailure`,
   `TestNavKeywordSearchGate`; `service/dataset` `TestDeleteDatasetDropsTheUpstreamStore`,
-  `TestDeleteDatasetKeepsForkDatasetsOffTheStoreDrop`, `TestDeleteDatasetStopsOnAFailedStoreDrop`;
+  `TestDeleteDatasetKeepsForkDatasetsOffTheStoreDrop`, `TestDeleteDatasetStopsOnAFailedStoreDrop`,
+  `TestDeleteDatasetDropsTheUpstreamStoreAgainAfterTheCommit`, `TestDeleteDatasetPostCommitDropFailureIsLogged`; `admin`
+  `TestDeleteUserDropsBeforeTheProfileRowGoes`, `TestDeleteUserDropsOtherTenantDatasetsPerDataset`; `engine/qdrant`
+  `TestChunkStoreLexicalUpdateKeepsAConcurrentWrite`, `TestChunkStoreDenseVectorWildcardResolves`;
   `service/document` `TestRenameOfAnUpstreamDatasetOnQdrantRewritesTitles`; `ingestion/knowledge_compile`
   `TestWikiMapRowsPreCreateTheQdrantStore`; `agentic_rag` `TestDeepRead*`, `TestGrepWithoutRegexpStaysRefused`,
   `TestStructureNodeLoaderScopesItsDatasets`, `TestGraphExploreRefusesUnservedGraphSearch`; `service`
@@ -3630,6 +3639,10 @@ Design `audits/unit7_create_form_20261117/design.md` v3.1, §3.2-§3.4b (astra r
   `TestDeepResearchRefusesGraphSearchFirst`, `TestWikiGraphKeywordSearchGate`; `service/wikisearch`
   `TestQueryPagesRefusesUnservedWikiSearch`; `agent/tool` `TestWikiQueryToolRefusesUnservedWikiSearch`; `handler`
   `TestDifyRetrievalRefusesGraphSearchByName`.
+- Fork-path change, deliberate (review r1 finding 5): the bounded engine's `GetFields` renders a map value (such as
+  `tag_feas`) as JSON instead of `%v`, for fork datasets too. The reranker parses JSON and the fork's Python returns
+  an object, so the old `map[k:v]` text scored every tag 0; Q1's byte-for-byte rule does not hold for map-valued
+  fields.
 - Rule: a new `engine.DocEngine` method gets a routing rule in the router; a new optional interface of the bounded
   engine is passed on with its gate or listed as withheld; a new upstream feature whose request shape the upstream
   store refuses gets a gate at its entry, never a fallback.

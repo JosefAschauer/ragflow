@@ -20,6 +20,17 @@ type storeDropEngine struct {
 	fakeChatDocEngine
 	events  *[]string
 	dropErr error
+	// store models the dataset's collection: afterDrop runs after each drop
+	// (a concurrent writer), and dropErrFrom fails drops from that one on
+	// (1-based; 0 never).
+	store       *dropStore
+	dropErrFrom int
+}
+
+type dropStore struct {
+	exists    bool
+	drops     int
+	afterDrop func(s *dropStore)
 }
 
 func (e storeDropEngine) GetType() string { return "qdrant" }
@@ -31,7 +42,18 @@ func (e storeDropEngine) DeleteChunks(_ context.Context, _ map[string]interface{
 
 func (e storeDropEngine) DropChunkStore(_ context.Context, index, kbID string) error {
 	*e.events = append(*e.events, "DropChunkStore "+index+" "+kbID)
-	return e.dropErr
+	if e.store == nil {
+		return e.dropErr
+	}
+	e.store.drops++
+	if e.dropErrFrom > 0 && e.store.drops >= e.dropErrFrom {
+		return errors.New("drop failed")
+	}
+	e.store.exists = false
+	if e.store.afterDrop != nil {
+		e.store.afterDrop(e.store)
+	}
+	return nil
 }
 
 func (e storeDropEngine) WipeVisualGraph(_ context.Context, index, kbID string) error {
@@ -41,7 +63,7 @@ func (e storeDropEngine) WipeVisualGraph(_ context.Context, index, kbID string) 
 
 // deleteWithStoreDrop deletes kb-1 (fork profile when fork, one document when
 // withDocument) on a recording qdrant engine and returns the event list.
-func deleteWithStoreDrop(t *testing.T, fork, withDocument bool, dropErr error) ([]string, *gorm.DB, error) {
+func deleteWithStoreDrop(t *testing.T, fork, withDocument bool, dropErr error, configure ...func(*storeDropEngine)) ([]string, *gorm.DB, error) {
 	t.Helper()
 	forkmodetest.On(t)
 	db := setupServiceTestDB(t)
@@ -79,7 +101,11 @@ func deleteWithStoreDrop(t *testing.T, fork, withDocument bool, dropErr error) (
 		t.Fatal(err)
 	}
 	service := testDatasetUpdateService(t)
-	service.docEngine = storeDropEngine{events: &events, dropErr: dropErr}
+	engine := storeDropEngine{events: &events, dropErr: dropErr}
+	for _, c := range configure {
+		c(&engine)
+	}
+	service.docEngine = engine
 	var kb entity.Knowledgebase
 	if err := db.Where("id = ?", "kb-1").Take(&kb).Error; err != nil {
 		t.Fatal(err)
@@ -146,5 +172,45 @@ func TestDeleteDatasetStopsOnAFailedStoreDrop(t *testing.T) {
 	db.Model(&entity.Document{}).Where("kb_id = ?", "kb-1").Count(&docs)
 	if kbs != 1 || docs != 1 {
 		t.Errorf("rows after a failed drop: knowledgebase %d, documents %d; want 1, 1", kbs, docs)
+	}
+}
+
+// Review r1 finding 2: a write in flight that recreates and fills the
+// upstream collection after the first drop, while the knowledgebase row still
+// exists, is undone by the drop after the commit; after it no write can
+// recreate the collection (AdmitCreate needs the row).
+func TestDeleteDatasetDropsTheUpstreamStoreAgainAfterTheCommit(t *testing.T) {
+	store := &dropStore{exists: true, afterDrop: func(s *dropStore) {
+		if s.drops == 1 {
+			s.exists = true // a concurrent AddChunk recreated and filled it
+		}
+	}}
+	events, _, err := deleteWithStoreDrop(t, false, true, nil, func(e *storeDropEngine) { e.store = store })
+	if err != nil {
+		t.Fatal(err)
+	}
+	row := slices.Index(events, "delete knowledgebase row")
+	last := -1
+	for i, e := range events {
+		if e == "DropChunkStore ragflow_tenant-1 kb-1" {
+			last = i
+		}
+	}
+	if store.exists || store.drops != 2 || row < 0 || last < row {
+		t.Fatalf("collection exists %v after %d drops; events %v; want a drop after the row delete", store.exists, store.drops, events)
+	}
+}
+
+// A failed drop after the commit is logged; the delete stands.
+func TestDeleteDatasetPostCommitDropFailureIsLogged(t *testing.T) {
+	store := &dropStore{exists: true}
+	_, db, err := deleteWithStoreDrop(t, false, false, nil, func(e *storeDropEngine) { e.store = store; e.dropErrFrom = 2 })
+	if err != nil {
+		t.Fatalf("delete = %v; want it to stand", err)
+	}
+	var n int64
+	db.Model(&entity.Knowledgebase{}).Where("id = ?", "kb-1").Count(&n)
+	if n != 0 || store.drops != 2 {
+		t.Fatalf("knowledgebase rows %d, drops %d; want 0 and 2", n, store.drops)
 	}
 }

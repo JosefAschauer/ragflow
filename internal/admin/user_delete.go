@@ -469,6 +469,15 @@ func (data *userDeletionData) deleteExternalData(ctx context.Context, docEngine 
 				return fmt.Errorf("remove dataset vision %s: %w", dataset.ID, err)
 			}
 			indexName := servicepkg.IndexName(dataset.TenantID)
+			// On qdrant the dataset's store is dropped per dataset: a fork
+			// dataset's points leave the tenant collection, an upstream
+			// dataset's own collection goes (review r1 finding 3).
+			if docEngine.GetType() == "qdrant" {
+				if err := docEngine.DropChunkStore(ctx, indexName, dataset.ID); err != nil {
+					return fmt.Errorf("remove dataset chunks %s: %w", dataset.ID, err)
+				}
+				continue
+			}
 			exists, err := docEngine.ChunkStoreExists(ctx, indexName, dataset.ID)
 			if err != nil {
 				return fmt.Errorf("check dataset chunks %s: %w", dataset.ID, err)

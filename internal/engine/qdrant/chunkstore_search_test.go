@@ -489,6 +489,34 @@ func TestChunkStoreVectorHydrate(t *testing.T) {
 	}
 }
 
+// Review r1 finding 4: the knowledge compiler selects the embedding with the
+// wildcard q_*_vec (knowledge_compile/reader.go wikiSelectFields, after
+// compiledSelectFields). The store resolves it to the collection's dense
+// vector, so the doc products carry their vector; the wildcard is never a
+// payload field, and a chunk without a vector has none.
+func TestChunkStoreDenseVectorWildcardResolves(t *testing.T) {
+	s := denseFixture(t)
+	req := searchReq(map[string]any{"id": []string{"p1", "p5"}})
+	req.SelectFields = []string{"id", "doc_id", "compile_kwd", "available_int", "content_with_weight",
+		"source_chunk_ids", "source_doc_ids", "slug_kwd", "page_type_kwd", "title_kwd", "q_*_vec"}
+	res := mustSearch(t, s, req)
+	if len(res.Chunks) != 2 {
+		t.Fatalf("hits = %v", res.Chunks)
+	}
+	for _, c := range res.Chunks {
+		if _, literal := c["q_*_vec"]; literal {
+			t.Fatalf("wildcard returned as a field: %v", c)
+		}
+		_, has := c["q_4_vec"]
+		if c["id"] == "p1" && (!has || !slices.Equal(c["q_4_vec"].([]any), []any{1.0, 0.0, 0.0, 0.0})) {
+			t.Fatalf("p1 = %v; want q_4_vec resolved from the wildcard", c)
+		}
+		if c["id"] == "p5" && has {
+			t.Fatalf("p5 has a vector: %v", c)
+		}
+	}
+}
+
 // A query phrase matches a keyword value that equals the whole phrase, as
 // Elasticsearch's keyword analyzer does, and the words through token fields.
 func TestChunkStorePhraseMatchesKeywordValue(t *testing.T) {

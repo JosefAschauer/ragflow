@@ -23,6 +23,9 @@ type fakeQdrant struct {
 	collections map[string]*fakeCollection
 	calls       []wireCall
 	fail        map[string]int // route -> number of failures to inject
+	// before, when set, runs on each request's route before it is served
+	// (an interleaved concurrent write).
+	before func(route string)
 }
 
 type fakeCollection struct {
@@ -92,6 +95,9 @@ func (f *fakeQdrant) serve(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	f.calls = append(f.calls, call)
+	if f.before != nil {
+		f.before(call.Route)
+	}
 	if f.fail[call.Route] > 0 {
 		f.fail[call.Route]--
 		fakeReply(w, http.StatusInternalServerError, "injected failure")
@@ -222,11 +228,35 @@ func (f *fakeQdrant) serve(w http.ResponseWriter, r *http.Request) {
 	case suffix == "points/batch":
 		var results []any
 		for _, op := range body["operations"].([]any) {
-			o := op.(map[string]any)["overwrite_payload"].(map[string]any)
-			for _, id := range o["points"].([]any) {
-				if p := coll.points[fmt.Sprint(id)]; p != nil {
-					p.payload = o["payload"].(map[string]any)
+			m := op.(map[string]any)
+			switch {
+			case m["set_payload"] != nil:
+				o := m["set_payload"].(map[string]any)
+				for _, id := range o["points"].([]any) {
+					if p := coll.points[fmt.Sprint(id)]; p != nil {
+						for k, v := range o["payload"].(map[string]any) {
+							p.payload[k] = v
+						}
+					}
 				}
+			case m["delete_payload"] != nil:
+				o := m["delete_payload"].(map[string]any)
+				for _, id := range o["points"].([]any) {
+					if p := coll.points[fmt.Sprint(id)]; p != nil {
+						for _, k := range o["keys"].([]any) {
+							delete(p.payload, k.(string))
+						}
+					}
+				}
+			case m["overwrite_payload"] != nil:
+				o := m["overwrite_payload"].(map[string]any)
+				for _, id := range o["points"].([]any) {
+					if p := coll.points[fmt.Sprint(id)]; p != nil {
+						p.payload = o["payload"].(map[string]any)
+					}
+				}
+			default:
+				f.t.Errorf("unexpected batch operation %v", m)
 			}
 			results = append(results, fakeCompleted)
 		}
