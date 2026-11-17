@@ -1,0 +1,37 @@
+# Unit 8 mutation record (2026-11-17), code commit 2b3f46a56, builder go-lab-test.sh (GO_LAB_BUILD build-u2adm).
+# Overlays: make_mutants.py <dir>; unit runs: run_unit_mutants.sh <dir>. KILLED = the named pin failed (no build failure).
+# Pin -> mutant: P1 M01, P2 M02, P3 M03, P4 M04, P5 M05, P5b M05b, P6 M06, P7 M07, P8 M08, P9 M09, P10 M10a/M10b,
+# P11 M11, P11b M11b, P12 M12a/M12b, P14 M14, P15 M15, P16 M16, P18 M18, P19 M19, P20 M20, P22 M22a/M22b,
+# P23 M23a/M23b (+M23c numeric id), P24 M24a/M24b, P25 M25, P26 M26; MySQL: P13a M13a, P13b M13b, P17 M17, P21 M21.
+M01 ^TestModelTypeLayoutKnownMarkerIsANoop$ -> KILLED by TestModelTypeLayoutKnownMarkerIsANoop 
+M02 ^TestModelTypeLayoutUnknownMarkerRefuses$ -> KILLED by TestModelTypeLayoutUnknownMarkerRefuses 
+M03 ^TestModelTypeLayoutWithoutRowsMarks$ -> KILLED by TestModelTypeLayoutWithoutRowsMarks TestModelTypeLayoutWithoutRowsMarks/no_table 
+M04 ^TestModelTypeLayoutRowsWithoutBit128Mark$ -> KILLED by TestModelTypeLayoutRowsWithoutBit128Mark 
+M05 ^TestModelTypeLayoutTextColumnWithoutBit128Marks$ -> KILLED by TestModelTypeLayoutTextColumnWithoutBit128Marks 
+M05b ^TestModelTypeLayoutTextColumnWithBit128Refuses$ -> KILLED by TestModelTypeLayoutTextColumnWithBit128Refuses 
+M06 ^TestModelTypeLayoutLabDatabaseKeepsVisionRows$ -> KILLED by TestModelTypeLayoutLabDatabaseKeepsVisionRows 
+M07 ^TestModelTypeLayoutDecisionReferenceOnVisionRowRefuses$ -> KILLED by TestModelTypeLayoutDecisionReferenceOnVisionRowRefuses TestModelTypeLayoutDecisionReferenceOnVisionRowRefuses/user_tenant TestModelTypeLayoutDecisionReferenceOnVisionRowRefuses/dialog TestModelTypeLayoutDecisionReferenceOnVisionRowRefuses/tenant 
+M08 ^TestModelTypeLayoutDecisionReferenceOnVisionRowRefuses$ -> KILLED by TestModelTypeLayoutDecisionReferenceOnVisionRowRefuses TestModelTypeLayoutDecisionReferenceOnVisionRowRefuses/dialog TestModelTypeLayoutDecisionReferenceOnVisionRowRefuses/tenant 
+M09 ^TestModelTypeLayoutDecisionReferenceOnDecisionRowMarks$ -> KILLED by TestModelTypeLayoutDecisionReferenceOnDecisionRowMarks 
+M10a ^TestModelTypeLayoutUpstreamDatabaseRenumbers$ -> KILLED by TestModelTypeLayoutUpstreamDatabaseRenumbers 
+M10b ^TestModelTypeLayoutUpstreamDatabaseRenumbers$ -> KILLED by TestModelTypeLayoutUpstreamDatabaseRenumbers 
+M11 ^TestModelTypeLayoutLabBitsInUpstreamDatabaseRefuse$ -> KILLED by TestModelTypeLayoutLabBitsInUpstreamDatabaseRefuse TestModelTypeLayoutLabBitsInUpstreamDatabaseRefuse/272 TestModelTypeLayoutLabBitsInUpstreamDatabaseRefuse/640 
+M11b ^TestModelTypeLayoutLabBitsInUpstreamDatabaseRefuse$ -> KILLED by TestModelTypeLayoutLabBitsInUpstreamDatabaseRefuse TestModelTypeLayoutLabBitsInUpstreamDatabaseRefuse/640 
+M12a ^TestModelTypeLayoutUndeterminedOriginRefuses$ -> KILLED by TestModelTypeLayoutUndeterminedOriginRefuses 
+M12b ^TestModelTypeLayoutUndeterminedOriginRefuses$ -> KILLED by TestModelTypeLayoutUndeterminedOriginRefuses 
+M14 ^TestModelTypeLayoutRenumberIsAtomic$ -> KILLED by TestModelTypeLayoutRenumberIsAtomic 
+M15 ^TestModelTypeLayoutRunsOnce$ -> KILLED by TestModelTypeLayoutRunsOnce 
+M16 ^TestModelTypeLayoutLabMarkerByNameOnly$ -> KILLED by TestModelTypeLayoutLabMarkerByNameOnly 
+M18 ^TestModelTypeLayoutLabDatabaseWithoutDecisionColumnsMarks$ -> KILLED by TestModelTypeLayoutLabDatabaseWithoutDecisionColumnsMarks 
+M19 ^TestModelTypeLayoutUpstreamSchemaBeforeTheDefaultMoveRenumbers$ -> KILLED by TestModelTypeLayoutUpstreamSchemaBeforeTheDefaultMoveRenumbers 
+M20 ^TestModelTypeLayoutDecisionReferenceOnVisionRowRefuses$ -> KILLED by TestModelTypeLayoutDecisionReferenceOnVisionRowRefuses TestModelTypeLayoutDecisionReferenceOnVisionRowRefuses/tenant 
+M22a ^TestModelTypeLayoutLabTablesInUpstreamDatabaseRefuse$ -> KILLED by TestModelTypeLayoutLabTablesInUpstreamDatabaseRefuse 
+M22b ^TestModelTypeLayoutLabTablesInUpstreamDatabaseRefuse$ -> KILLED by TestModelTypeLayoutLabTablesInUpstreamDatabaseRefuse 
+M23a ^TestModelTypeLayoutVisionReferenceOnDecisionRowRefuses$ -> KILLED by TestModelTypeLayoutVisionReferenceOnDecisionRowRefuses TestModelTypeLayoutVisionReferenceOnDecisionRowRefuses/string TestModelTypeLayoutVisionReferenceOnDecisionRowRefuses/number 
+M23b ^TestModelTypeLayoutVisionReferenceOnDecisionRowRefuses$ -> KILLED by TestModelTypeLayoutVisionReferenceOnDecisionRowRefuses TestModelTypeLayoutVisionReferenceOnDecisionRowRefuses/string TestModelTypeLayoutVisionReferenceOnDecisionRowRefuses/number 
+M23c ^TestModelTypeLayoutVisionReferenceOnDecisionRowRefuses$ -> KILLED by TestModelTypeLayoutVisionReferenceOnDecisionRowRefuses TestModelTypeLayoutVisionReferenceOnDecisionRowRefuses/number 
+M24a ^TestModelTypeLayoutVisionReferenceElsewhereRenumbers$ -> KILLED by TestModelTypeLayoutVisionReferenceElsewhereRenumbers TestModelTypeLayoutVisionReferenceElsewhereRenumbers/row_without_bit_128 TestModelTypeLayoutVisionReferenceElsewhereRenumbers/unknown_id TestModelTypeLayoutVisionReferenceElsewhereRenumbers/number 
+M24b ^TestModelTypeLayoutVisionReferenceElsewhereRenumbers$ -> KILLED by TestModelTypeLayoutVisionReferenceElsewhereRenumbers TestModelTypeLayoutVisionReferenceElsewhereRenumbers/malformed 
+M25 ^TestModelTypeLayoutForkSchemaInUpstreamDatabaseRefuses$ -> KILLED by TestModelTypeLayoutForkSchemaInUpstreamDatabaseRefuses 
+M26 ^TestModelTypeLayoutLabDatabaseWithForkTablesMarks$ -> KILLED by TestModelTypeLayoutLabDatabaseWithForkTablesMarks 
+M13a M13b M17 M21 (MySQL tier): overlays compile in the integration tier (-run '^$'); not run (lab MySQL runner, see the handback).
