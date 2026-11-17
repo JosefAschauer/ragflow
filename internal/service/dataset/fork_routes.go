@@ -21,6 +21,7 @@ import (
 	"ragflow/internal/ingestion/forkrun"
 	"ragflow/internal/service"
 
+	"go.uber.org/zap"
 	"gorm.io/gorm"
 )
 
@@ -579,6 +580,22 @@ func (d *DatasetService) updateForkDatasetPass(ctx context.Context, datasetID, t
 				}
 				if existing > 0 {
 					return refuse(forkRefusal(common.CodeDataError, fmt.Sprintf("Dataset name '%s' already exists", name)))
+				}
+			}
+			// The dataset folder takes the new name in this transaction,
+			// after the knowledgebase row, as upstream's rename does
+			// (UpdateDataset); ensureKBFolder finds the folder by name.
+			if name != kb.Name {
+				code, renameErr := renameDatasetFolder(ctx, tx, kb, name)
+				switch {
+				case renameErr == nil:
+				case dao.IsLockConflict(renameErr):
+					return refuse(forkRefusal(common.CodeConflict, datasetChangedMessage))
+				case code == common.CodeServerError:
+					common.Warn("dataset folder rename failed", zap.String("dataset_id", kb.ID), zap.Error(renameErr))
+					return refuse(forkRefusal(common.CodeDataError, "Database operation failed"))
+				default:
+					return refuse(forkRefusal(code, renameErr.Error()))
 				}
 			}
 			updates["name"] = name

@@ -185,11 +185,46 @@ failed grant writes nothing. Not pinnable in the OSS build: the quota (`billing.
 `ee` policies; `RAGFLOW_GO_TAGS=ee` does not compile in this tree (the `ee` sources live downstream: "build
 constraints exclude all Go files in internal/service/billing" and `internal/engine/clickhouse`).
 
+## Fix 5: F-R, the fork update renames the dataset folder (coordinator round 2)
+
+`UpdateForkDataset` (the fork-profile engine's `PUT /datasets/<id>`) renamed the knowledgebase row but not its
+dataset folder; `ensureKBFolder` finds the folder by the dataset's current name, so the next upload or link created a
+second folder while the old one kept the dataset's File rows. `updateForkDatasetPass` now calls
+`renameDatasetFolder` in its transaction when the name changes (case included), after the knowledgebase row lock
+(`lockAccessibleDatasetForUpdate`) and the profile row, as upstream's rename does. A lock conflict answers
+`CodeConflict` (`datasetChangedMessage`, shared with `UpdateDataset`); the folder's own refusal keeps its code and
+message; another failure answers "Database operation failed". Any refusal rolls the whole update back.
+
+With this change the dataset-file link's pairing (a) of "Lock order" also exists on the lab's route: the fork rename
+holds the knowledgebase row and updates the folder; a link holds the folder and then needs the knowledgebase row.
+
+| Cell | Setup | Expected |
+|---|---|---|
+| R1 | folder present | dataset and folder renamed, same folder row |
+| R2 | case-only change | folder renamed |
+| R3 | no dataset folder | dataset renamed, no folder created |
+| R4 | same name | folder untouched |
+| R5 | another .knowledgebase entry has the new name | the folder's refusal, all rolled back |
+| R6 | lock conflict (1213) on the folder update | `CodeConflict`, all rolled back |
+| R7 | other folder update failure | "Database operation failed", all rolled back |
+| R8 | statement order | knowledgebase lock first, one folder update after it, one transaction |
+
+Pins: `TestUpdateForkDatasetRenamesTheDatasetFolder` (R1-R4), `TestUpdateForkDatasetRenameRollsBackWhenTheFolderRefuses`
+(R5-R7), `TestUpdateForkDatasetRenamesTheFolderAfterTheDatasetLock` (R8).
+
 ## Findings for the coordinator
 
-- F-R (pre-existing, fork-profile engine): `UpdateForkDataset` renames the knowledgebase row but not its dataset
-  folder (`fork_routes.go`, `updateForkDatasetPass` `updates["name"]`); the next `ensureKBFolder` looks the folder up
-  by the new name and creates a second one, and the old folder keeps the dataset's File rows.
+- Residual of fix 3 (register only, per the coordinator): a file delete reads the File's mappings before its row
+  transaction, so a LOCAL link committed in between leaves a mapping to the deleted File.
+- `internal/visioncanonical/enrich_test.go` is not gofmt-clean on this branch's base (not touched here).
+
+## I1 fixture correction (coordinator round 2)
+
+The first MySQL run failed I1 before the race: `DeleteDatasets` validates dataset ids as UUIDs ("Invalid UUID
+format"), and the fixture used `kb-a`/`kb-b`. The fixture now uses 32-hex ids. A second defect would have followed:
+dataset delete's row transaction runs on `dao.DB.Transaction` without the request context, so a context-keyed pause
+never fires there; the delete's pause is now armed for every statement of the test database (`arm`). I2 is unchanged
+apart from the ids.
 
 ## Results (2026-11-17)
 
@@ -225,3 +260,9 @@ one fails at least one named pin with an assertion (no build failure counted):
 Impact checked for fixes 3 and 4 (CodeGraph CLI): `convertFiles` <- `LinkToDatasets`, tests; `CreateForkDataset`
 <- `DatasetsHandler.CreateDataset` (route `POST /datasets`), the handler fake, 11 tests; `DatasetsHandler.CreateDataset`
 <- router; `DatasetService.UpdateDataset` <- `DatasetsHandler.UpdateDataset` (route `PUT /datasets/:dataset_id`), tests.
+| f1 fork update without the folder rename | R1, R2, R5-R7, R8 |
+| f2 folder rename skipped on a case-only change | R2 |
+| f3 fork rename lock conflict not mapped | R6 |
+| f4 folder rename on `dao.DB` | R8 |
+| i1r folder lock after the insert (integration, restaged) | I1: staged, run by the coordinator |
+| fi fork update without the folder rename (integration file unaffected; unit cells above) | staged only |

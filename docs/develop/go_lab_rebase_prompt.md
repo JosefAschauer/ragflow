@@ -3390,3 +3390,17 @@ Design `audits/u5_small_20261117/design.md` "Fix 4".
   `TestCreateForkDatasetRefusesWithoutTheDatasetWriteFeature`, `TestCreateForkDatasetChecksInUpstreamsOrder`,
   `TestCreateForkDatasetWritesNothingWhenTheGrantFails`. The quota has no OSS pin (`billing.Get()` is nil without
   `ee`), and `RAGFLOW_GO_TAGS=ee` does not compile in this tree.
+
+## L56 — The fork update renames the dataset folder with the dataset, after the knowledgebase lock (register F-R, 2026-11-17)
+
+Design `audits/u5_small_20261117/design.md` "Fix 5".
+
+- `updateForkDatasetPass`: when the name changes (case included), `renameDatasetFolder` runs in the update's
+  transaction after the knowledgebase row lock and the profile row, as upstream's `UpdateDataset` does. A lock
+  conflict answers `CodeConflict` (`datasetChangedMessage`); the folder's refusal keeps its code and message;
+  another failure answers "Database operation failed"; every refusal rolls the update back.
+- Rule for upstream changes: a change to upstream's rename (`renameDatasetFolder` or its call in `UpdateDataset`) is
+  applied to the fork route in the same position.
+- Pins: `internal/service/dataset` `TestUpdateForkDatasetRenamesTheDatasetFolder` (R1-R4),
+  `TestUpdateForkDatasetRenameRollsBackWhenTheFolderRefuses` (R5-R7),
+  `TestUpdateForkDatasetRenamesTheFolderAfterTheDatasetLock` (R8).

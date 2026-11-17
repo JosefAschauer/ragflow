@@ -262,7 +262,7 @@ func (d *DatasetService) UpdateDataset(ctx context.Context, datasetID string, re
 					// row) rolled the rename back; it can be repeated.
 					if dao.IsLockConflict(renameErr) {
 						txCode = common.CodeConflict
-						return errors.New("the dataset is being changed by another request; try again")
+						return errors.New(datasetChangedMessage)
 					}
 					if code == common.CodeServerError {
 						common.Warn("dataset folder rename failed",
@@ -525,6 +525,10 @@ func (d *DatasetService) UpdateDataset(ctx context.Context, datasetID string, re
 	data["connectors"] = datasetConnectorsOrEmpty(linkedConnectors)
 	return data, common.CodeSuccess, nil
 }
+
+// datasetChangedMessage answers a dataset update that a lock conflict on the
+// dataset folder rolled back; the caller can repeat it.
+const datasetChangedMessage = "the dataset is being changed by another request; try again"
 
 // renameDatasetFolder updates an existing dataset folder in the caller's
 // transaction. Datasets without a folder do not create one during a rename.
