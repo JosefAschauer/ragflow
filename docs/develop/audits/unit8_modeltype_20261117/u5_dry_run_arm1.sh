@@ -32,7 +32,9 @@ GOLAB_MYSQL_IMAGE=$(. /home/jo/rf/config_go/images.go-stack.env && echo "$GOLAB_
 
 [ -x "$BIN" ] || { echo "refused: $BIN is not an executable" >&2; exit 2; }
 [ ! -e "$EVID" ] || { echo "refused: $EVID exists" >&2; exit 2; }
-! docker container inspect "$CTR" > /dev/null 2>&1 || { echo "refused: container $CTR exists" >&2; exit 2; }
+for name in "$CTR" u8-dryrun-migrate-run1 u8-dryrun-migrate-run2; do
+  ! docker container inspect "$name" > /dev/null 2>&1 || { echo "refused: container $name exists" >&2; exit 2; }
+done
 ! docker network inspect "$NET" > /dev/null 2>&1 || { echo "refused: network $NET exists" >&2; exit 2; }
 avail=$(free -g | awk '/^Mem:/{print $7}')
 [ "$avail" -ge 13 ] || { echo "refused: ${avail} GiB available, want 13" >&2; exit 2; }
@@ -42,6 +44,7 @@ created_ctr=0 created_net=0
 cleanup() {
   local rc=$?
   set +e
+  docker rm -f u8-dryrun-migrate-run1 u8-dryrun-migrate-run2 > /dev/null 2>&1
   [ "$created_ctr" = 1 ] && docker rm -f "$CTR" > /dev/null 2>&1
   [ "$created_net" = 1 ] && docker network rm "$NET" > /dev/null 2>&1
   rm -rf "$TMP"
@@ -162,19 +165,34 @@ snap run1
 migrate run2
 snap run2
 
-# 6. Arm 1 expectations (design §5): cell D, tenant_model unchanged, the only delta of the step the new
-# system_settings row; the second run changes nothing. The row list in pre/tenant_model.tsv is the human check.
+# 6. Diffs of the whole run, kept as evidence.
+for pair in pre:run1 run1:run2; do
+  a=${pair%:*} b=${pair#*:}
+  for f in schema.sql counts.tsv table_md5.tsv system_settings.tsv tenant_model.tsv decision_refs.tsv origin.tsv; do
+    diff "$EVID/$a/$f" "$EVID/$b/$f" > "$EVID/diff_${a}_${b}_${f%.*}.txt" || true
+  done
+done
+
+# 7. Arm 1 expectations of the step (design §5): cell D, tenant_model unchanged, the marker row added, the second
+# run a no-op for the step. INFO lines are whole-run deltas: a base that carries a migration the lab database has
+# not had yet changes them for reasons outside unit 8; read their diff files. The row list in
+# pre/tenant_model.tsv is the human check (L38-f).
 check() { if eval "$2"; then echo "PASS  $1"; else echo "FAIL  $1"; fi; }
+info() { if eval "$2"; then echo "INFO  yes: $1"; else echo "INFO  NO:  $1 (see the diff files)"; fi; }
+marker_row() { grep -P '^model_type\.layout\t' "$1" | cut -f1,2; }
 {
   check "run1 exit 0" "grep -q '^exit code: rc=0$' '$EVID/migrate_run1.txt'"
   check "run2 exit 0" "grep -q '^exit code: rc=0$' '$EVID/migrate_run2.txt'"
   check "run1 logs cell D" "grep -q 'model_type layout step.*\"cell\": \"D\"' '$EVID/migrate_run1.txt'"
   check "run2 logs cell A" "grep -q 'model_type layout step.*\"cell\": \"A\"' '$EVID/migrate_run2.txt'"
   check "no row renumbered" "! grep -q 'renumbered a decision model' '$EVID/migrate_run1.txt' '$EVID/migrate_run2.txt'"
-  check "tenant_model identical pre/run1" "cmp -s '$EVID/pre/tenant_model.tsv' '$EVID/run1/tenant_model.tsv'"
-  check "schema identical pre/run1" "cmp -s '$EVID/pre/schema.sql' '$EVID/run1/schema.sql'"
-  check "only system_settings changed pre/run1" "[ \"\$(diff '$EVID/pre/table_md5.tsv' '$EVID/run1/table_md5.tsv' | grep -c '^>')\" = 1 ] && diff '$EVID/pre/table_md5.tsv' '$EVID/run1/table_md5.tsv' | grep -q '^> system_settings'"
-  check "system_settings delta is the marker row" "[ \"\$(diff <(cut -f1,2 '$EVID/pre/system_settings.tsv') <(cut -f1,2 '$EVID/run1/system_settings.tsv') | grep '^[<>]')\" = \"$(printf '> model_type.layout\tvision128-decision512')\" ]"
-  check "run2 changes nothing" "cmp -s '$EVID/run1/table_md5.tsv' '$EVID/run2/table_md5.tsv' && cmp -s '$EVID/run1/schema.sql' '$EVID/run2/schema.sql'"
+  check "tenant_model identical pre/run1/run2" "cmp -s '$EVID/pre/tenant_model.tsv' '$EVID/run1/tenant_model.tsv' && cmp -s '$EVID/run1/tenant_model.tsv' '$EVID/run2/tenant_model.tsv'"
+  check "no marker before run1" "[ -z \"\$(marker_row '$EVID/pre/system_settings.tsv')\" ]"
+  check "run1 wrote the marker row" "[ \"\$(marker_row '$EVID/run1/system_settings.tsv')\" = \"$(printf 'model_type.layout\tvision128-decision512')\" ]"
+  check "run2 left the marker row (update_time too)" "[ \"\$(grep -P '^model_type\\.layout\\t' '$EVID/run1/system_settings.tsv')\" = \"\$(grep -P '^model_type\\.layout\\t' '$EVID/run2/system_settings.tsv')\" ]"
+  info "schema identical pre/run1" "[ ! -s '$EVID/diff_pre_run1_schema.txt' ]"
+  info "only system_settings changed pre/run1" "[ \"\$(grep -c '^>' '$EVID/diff_pre_run1_table_md5.txt')\" = 1 ] && grep -q '^> system_settings' '$EVID/diff_pre_run1_table_md5.txt'"
+  info "system_settings delta pre/run1 is the marker row only" "[ \"\$(diff <(cut -f1,2 '$EVID/pre/system_settings.tsv') <(cut -f1,2 '$EVID/run1/system_settings.tsv') | grep '^[<>]')\" = \"$(printf '> model_type.layout\tvision128-decision512')\" ]"
+  info "run2 changed nothing at all" "[ ! -s '$EVID/diff_run1_run2_table_md5.txt' ] && [ ! -s '$EVID/diff_run1_run2_schema.txt' ]"
 } | tee "$EVID/checks.txt"
 echo "finished: $(date -u +%FT%TZ)" >> "$EVID/setup.txt"
