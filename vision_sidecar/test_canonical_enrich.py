@@ -812,14 +812,62 @@ class OutcomeTests(unittest.TestCase):
     def test_stats_shape(self):
         stats = run_with(stamp="3", prog=1.0).outcome()["stats"]
         self.assertEqual(set(stats), set(ce.STAT_KEYS) | {"vlm"})
-        self.assertEqual(stats["vlm"], {"calls": 0, "reused": 0, "errors": 0, "stopped_at_cap": False, "candidates": 0})
+        self.assertEqual(stats["vlm"], {"calls": 0, "reused": 0, "errors": 0, "stopped_at_cap": False, "candidates": 0,
+                                        "errors_unavailable": 0, "errors_rejected": 0, "errors_unusable": 0})
 
 
 def outcome(**changes) -> dict[str, Any]:
     value: dict[str, Any] = {"outcome": "done", "progress_msg": "ok", "stamp_version": "3",
-             "stats": dict({k: 0 for k in ce.STAT_KEYS}, vlm={"calls": 0, "reused": 0, "errors": 0, "stopped_at_cap": False, "candidates": 0})}
+             "stats": dict({k: 0 for k in ce.STAT_KEYS}, vlm={"calls": 0, "reused": 0, "errors": 0, "stopped_at_cap": False,
+                                                            "candidates": 0, "errors_unavailable": 0, "errors_rejected": 0,
+                                                            "errors_unusable": 0})}
     value.update(changes)
     return value
+
+
+class ResourceWireGoldenTests(unittest.TestCase):
+    """Pin 14 (unit 4 G0): the resource wire as testdata/enrich_resource_wire.json fixes it, which the Go tests
+    TestEnrichResourceWireGolden read too."""
+
+    def setUp(self):
+        self.golden = json.loads((Path(__file__).resolve().parent / "testdata" / "enrich_resource_wire.json").read_text())
+
+    def test_key_sets_and_resources(self):
+        self.assertEqual(list(ce.VLM_STAT_KEYS), self.golden["vlm_stat_keys"])
+        self.assertEqual(list(ce.RESOURCES), self.golden["resources"])
+        self.assertEqual(list(ce.ROUTE_RESOURCES), self.golden["route_resources"])
+        self.assertEqual(list(ce.RESOURCE_EVENTS), self.golden["events"])
+        self.assertEqual(set(ce.VLMStats(0).report()), set(self.golden["vlm_stat_keys"]))
+
+    def test_codes(self):
+        codes = [ce.resource_code(kind, r) for kind in (ce.UNAVAILABLE, ce.REJECTED) for r in ce.RESOURCES]
+        self.assertEqual(codes, self.golden["codes"])
+        for code in codes:
+            self.assertEqual(c.failure_code(c.SideEffectDenied(code)), code)
+        with self.assertRaisesRegex(c.BoundaryError, "^resource_code$"):
+            ce.resource_code("lost", "embedding")
+
+    def test_route_bodies(self):
+        Loopback.answers, Loopback.seen = {("POST", "/enrichment/resource"): (200, {"recorded": True})}, []
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Loopback)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        gateway = ce.EnrichGateway("http://127.0.0.1:%d" % server.server_port)
+        route = self.golden["route"]
+        for body in self.golden["bodies"]:
+            gateway.resource_event(body["resource"], body["event"], body["bind"])
+            method, path, sent = Loopback.seen[-1]
+            self.assertEqual((method, path, json.loads(sent)), (route["method"], route["path"], body))
+            self.assertEqual(list(json.loads(sent)), route["keys"])
+        for body in self.golden["refused_bodies"]:
+            if set(body) != set(route["keys"]):
+                continue  # a shape the child's builder cannot produce; Go refuses it (forkindex golden test)
+            with self.subTest(body=body), self.assertRaisesRegex(c.BoundaryError, "^resource_event$"):
+                gateway.resource_event(body["resource"], body["event"], body["bind"])
+        Loopback.answers[("POST", "/enrichment/resource")] = (403, {"error": "dry run"})
+        with self.assertRaisesRegex(BaseException, "^gateway_refused$"):
+            gateway.resource_event("vlm", "begin", False)
 
 
 class SerializeTests(unittest.TestCase):
@@ -845,6 +893,8 @@ class SerializeTests(unittest.TestCase):
                               (dict(progress_msg="x" * 4097), "progress_msg"),
                               (dict(stats=bad_stats), "stats"),
                               (dict(stats=bad_vlm), "stats"),
+                              (dict(stats=dict(outcome()["stats"], vlm=dict(outcome()["stats"]["vlm"], errors_unusable=1))),
+                               "stats"),
                               (dict(stats=dict(outcome()["stats"], chunks=-1)), "stats")):
             with self.subTest(code=code), self.assertRaisesRegex(c.BoundaryError, f"^{code}$"):
                 ce.serialize_enrich_result(enrich_request(), outcome(**changes), [])

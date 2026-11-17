@@ -472,8 +472,16 @@ func (g *Gateway) serveObjectGet(w http.ResponseWriter, r *http.Request) {
 	}
 	data, err := g.GetObject(r.Context(), bucket, key)
 	if err != nil || len(data) > MaxObjectBytes {
+		if err != nil && g.attempt.Enrichment != nil {
+			// The fork turns an unreadable crop into a lane error before any
+			// wrapper of the child sees it (unit 4 design F5b): Go records it.
+			g.recordBackend(ResourceObjects, "object read failed: "+err.Error())
+		}
 		g.refuse(w, http.StatusInternalServerError, "object read failed")
 		return
+	}
+	if g.attempt.Enrichment != nil {
+		g.noteResourceOK(ResourceObjects)
 	}
 	w.Header().Set("Content-Type", "application/octet-stream")
 	_, _ = w.Write(data)

@@ -384,7 +384,8 @@ func TestForkEnrichHelperProcess(t *testing.T) {
 		result := map[string]any{"schema": request.Schema, "request_id": request.RequestID, "scope": request.Scope, "profile": request.Profile,
 			"outcome": "done", "progress_msg": "Done", "stamp_version": "7", "stats": map[string]any{"chunks": 2, "unplaced": 0, "groups": 1,
 				"vlm_groups": 0, "vision_written": 0, "ordinary_written": 1, "gc_removed": 0, "stamps_cleared": 0,
-				"vlm": map[string]any{"calls": 0, "reused": 0, "errors": 0, "stopped_at_cap": false, "candidates": 0}}}
+				"vlm": map[string]any{"calls": 0, "reused": 0, "errors": 0, "stopped_at_cap": false, "candidates": 0,
+					"errors_unavailable": 0, "errors_rejected": 0, "errors_unusable": 0}}}
 		_ = json.NewEncoder(os.Stdout).Encode(result)
 		os.Exit(0)
 	case "checkpoint":

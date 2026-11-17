@@ -153,7 +153,8 @@ func enrichResult(mutate func(map[string]any)) []byte {
 		"scope": map[string]any{"tenant_id": "t1", "kb_id": "kb1", "doc_id": "doc1", "generation": "g1"}, "profile": Profile,
 		"outcome": "done", "progress_msg": "Done", "stamp_version": "7", "stats": map[string]any{"chunks": 2, "unplaced": 0, "groups": 1,
 			"vlm_groups": 0, "vision_written": 0, "ordinary_written": 1, "gc_removed": 0, "stamps_cleared": 0,
-			"vlm": map[string]any{"calls": 0, "reused": 0, "errors": 0, "stopped_at_cap": false, "candidates": 0}}}
+			"vlm": map[string]any{"calls": 0, "reused": 0, "errors": 0, "stopped_at_cap": false, "candidates": 0,
+				"errors_unavailable": 0, "errors_rejected": 0, "errors_unusable": 0}}}
 	if mutate != nil {
 		mutate(result)
 	}
@@ -171,9 +172,11 @@ func TestEnrichResultValidation(t *testing.T) {
 	}
 	lane := enrichResult(func(m map[string]any) {
 		m["outcome"], m["stamp_version"] = "lane_failed", nil
-		m["stats"].(map[string]any)["vlm"] = map[string]any{"calls": 3, "reused": 1, "errors": 0, "stopped_at_cap": true, "candidates": 5}
+		m["stats"].(map[string]any)["vlm"] = map[string]any{"calls": 3, "reused": 1, "errors": 2, "stopped_at_cap": true, "candidates": 5,
+			"errors_unavailable": 1, "errors_rejected": 0, "errors_unusable": 1}
 	})
-	if r, err := validateEnrichResult(lane, enrichRequest(), limits); err != nil || !r.Stats.VLM.StoppedAtCap || r.Stats.VLM.Calls != 3 {
+	if r, err := validateEnrichResult(lane, enrichRequest(), limits); err != nil || !r.Stats.VLM.StoppedAtCap || r.Stats.VLM.Calls != 3 ||
+		r.Stats.VLM.ErrorsUnavailable != 1 || r.Stats.VLM.ErrorsUnusable != 1 {
 		t.Fatalf("lane result: %+v, %v", r, err)
 	}
 	dry := enrichRequest()
@@ -191,6 +194,9 @@ func TestEnrichResultValidation(t *testing.T) {
 		"negative count":      enrichResult(func(m map[string]any) { m["stats"].(map[string]any)["groups"] = -1 }),
 		"stopped_at_cap as 0": enrichResult(func(m map[string]any) { m["stats"].(map[string]any)["vlm"].(map[string]any)["stopped_at_cap"] = 0 }),
 		"extra key":           enrichResult(func(m map[string]any) { m["chunks"] = []any{} }),
+		"vlm key missing":     enrichResult(func(m map[string]any) { delete(m["stats"].(map[string]any)["vlm"].(map[string]any), "errors_unusable") }),
+		"vlm key extra":       enrichResult(func(m map[string]any) { m["stats"].(map[string]any)["vlm"].(map[string]any)["errors_local"] = 0 }),
+		"facts above errors":  enrichResult(func(m map[string]any) { m["stats"].(map[string]any)["vlm"].(map[string]any)["errors_rejected"] = 1 }),
 		"other request":       enrichResult(func(m map[string]any) { m["request_id"] = "enrich-row-2" }),
 		"message too long":    enrichResult(func(m map[string]any) { m["progress_msg"] = strings.Repeat("x", 4097) }),
 	} {

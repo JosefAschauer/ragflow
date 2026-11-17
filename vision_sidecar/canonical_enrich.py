@@ -26,7 +26,23 @@ VLM_MODEL_REFUSED = (("api_key", "vlm_model_credential"), ("api_key_payload", "v
 OUTCOMES = ("done", "abandoned", "lane_failed", "lease_lost", "dry_run")
 STAT_KEYS = ("chunks", "unplaced", "groups", "vlm_groups", "vision_written", "ordinary_written", "gc_removed",
              "stamps_cleared")
-VLM_STAT_KEYS = ("calls", "reused", "errors", "stopped_at_cap", "candidates")
+VLM_STAT_KEYS = ("calls", "reused", "errors", "stopped_at_cap", "candidates", "errors_unavailable", "errors_rejected",
+                 "errors_unusable")
+# The resources a run's failure is attributed to (unit 4 design §4.2): the code suffix set of
+# resource_unavailable_<r> / resource_rejected_<r>. The child observes its own calls to the first three and posts
+# begin / ok / end for each to POST /enrichment/resource; Go observes store and objects in its gateway and memory
+# in the admission. Golden: testdata/enrich_resource_wire.json.
+RESOURCES = ("embedding", "vision", "vlm", "store", "objects", "memory")
+ROUTE_RESOURCES = ("embedding", "vision", "vlm")
+RESOURCE_EVENTS = ("begin", "ok", "end")
+UNAVAILABLE, REJECTED = "unavailable", "rejected"
+
+
+def resource_code(kind, resource):
+    """The stderr code of a run that ended on a resource: `resource_unavailable_<r>` or `resource_rejected_<r>`."""
+    if kind not in (UNAVAILABLE, REJECTED) or resource not in RESOURCES:
+        raise BoundaryError("resource_code")
+    return "resource_%s_%s" % (kind, resource)
 # The group display panel's object key (artifact_enrichment.py GROUP_DISPLAY_VERSION = "v3").
 DISPLAY_KEY = re.compile(r"[0-9a-f]{16}\.display\.v3")
 VERSION_FIELD = "artifact_enrichment_version"
@@ -260,6 +276,14 @@ class EnrichGateway(ci.Gateway):
         if response.status_code != 200:
             raise SideEffectDenied("gateway_refused")
 
+    def resource_event(self, resource, event, bind):
+        """POST /enrichment/resource {resource, event, bind}: Go's journal of the child's resource calls (the
+        resource in flight, the time of its last `ok`). `bind` marks the embedding bind's `encode(["ok"])`, which
+        never counts as recovery of an open hold (review r2 R2-3)."""
+        if resource not in ROUTE_RESOURCES or event not in RESOURCE_EVENTS or type(bind) is not bool:
+            raise BoundaryError("resource_event")
+        self._answer("POST", "/enrichment/resource", {"resource": resource, "event": event, "bind": bind})
+
     def object_exists(self, bucket, key):
         """GET /objects/exists for a key of the document's inventory."""
         response = self.client.get(self.base + "/objects/exists", params={"bucket": bucket, "key": key})
@@ -442,7 +466,9 @@ def vlm_lookup(request):
 
 class VLMStats:
     """The lane's counters the result reports: `calls`, `errors`, `stopped_at_cap` from the bounded adjudicator,
-    `reused` from the decision store's hits, `candidates` from discovery."""
+    `reused` from the decision store's hits, `candidates` from discovery; `errors_unavailable`, `errors_rejected`
+    and `errors_unusable` split the error decisions by the facts of their model call (design §4.2): the rest of
+    `errors` is the lane's local errors."""
 
     def __init__(self, cap):
         self.cap = cap
@@ -451,11 +477,16 @@ class VLMStats:
         self.reused = 0
         self.candidates = 0
         self.stopped_at_cap = False
+        self.errors_unavailable = 0
+        self.errors_rejected = 0
+        self.errors_unusable = 0
         self._lock = threading.Lock()
 
     def report(self):
         return {"calls": self.calls, "reused": self.reused, "errors": self.errors,
-                "stopped_at_cap": self.stopped_at_cap, "candidates": self.candidates}
+                "stopped_at_cap": self.stopped_at_cap, "candidates": self.candidates,
+                "errors_unavailable": self.errors_unavailable, "errors_rejected": self.errors_rejected,
+                "errors_unusable": self.errors_unusable}
 
 
 def decision_store_class(gateway, request, stats):
@@ -774,6 +805,8 @@ def serialize_enrich_result(request, outcome, executed):
     if not isinstance(vlm, dict) or set(vlm) != set(VLM_STAT_KEYS) or type(vlm["stopped_at_cap"]) is not bool or any(
             type(vlm[key]) is not int or vlm[key] < 0 for key in VLM_STAT_KEYS if key != "stopped_at_cap"):
         raise BoundaryError("stats")
+    if vlm["errors_unavailable"] + vlm["errors_rejected"] + vlm["errors_unusable"] > vlm["errors"]:
+        raise BoundaryError("stats")
     encoded = json.dumps(result, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode()
     if len(encoded) > MAX_OUTPUT:
         raise BoundaryError("output_limit")
@@ -797,7 +830,7 @@ def endpoints(request):
     return pairs
 
 
-__all__ = ["SCHEMA", "REQUEST_FIELDS", "read_enrich_request", "check_inputs", "enrich", "dry_run",
+__all__ = ["SCHEMA", "REQUEST_FIELDS", "RESOURCES", "ROUTE_RESOURCES", "RESOURCE_EVENTS", "resource_code", "read_enrich_request", "check_inputs", "enrich", "dry_run",
            "serialize_enrich_result", "endpoints", "EnrichGateway", "GatewayLease", "LeaseHolder",
            "make_gateway_lease", "DocumentAdapter", "embedding_lookup", "vlm_lookup", "VLMStats",
            "decision_store_class", "bounded_adjudicator", "EnrichStorage", "EnrichRecorder", "RunCounters", "EnrichRun"]

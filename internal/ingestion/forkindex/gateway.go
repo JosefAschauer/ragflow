@@ -245,8 +245,14 @@ type Gateway struct {
 	// sharedRefusal is the first ErrSharedSchemaMutation refusal.
 	sharedRefusal *Refusal
 	// firstBackend is the text of the first backend failure of a check (502):
-	// not a refusal, kept so the failure is not lost behind the sidecar's code.
-	firstBackend  string
+	// not a refusal, kept so the failure is not lost behind the sidecar's code;
+	// firstBackendResource is the resource it failed on (ResourceStore or
+	// ResourceObjects).
+	firstBackend         string
+	firstBackendResource string
+	// resources is an enrichment attempt's journal of resource calls
+	// (resource.go), guarded by mu.
+	resources     resourceJournal
 	checkpointSet bool
 	checkpointWas *string
 	// cacheNamespace prefixes the attempt's cache keys; cacheMisses are the keys
@@ -560,13 +566,14 @@ func (g *Gateway) record(status int, reason string, err error) {
 	}
 }
 
-// recordBackend keeps the first backend failure's text. It takes g.mu, so
-// callers must not hold it.
-func (g *Gateway) recordBackend(text string) {
+// recordBackend keeps the first backend failure's text and the resource it
+// failed on (ResourceStore or ResourceObjects). It takes g.mu, so callers must
+// not hold it.
+func (g *Gateway) recordBackend(resource, text string) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if g.firstBackend == "" {
-		g.firstBackend = capReason(text)
+		g.firstBackend, g.firstBackendResource = capReason(text), resource
 	}
 }
 
@@ -576,6 +583,14 @@ func (g *Gateway) BackendFailure() string {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	return g.firstBackend
+}
+
+// BackendResource is the resource of the attempt's first backend failure
+// (ResourceStore or ResourceObjects), "" without one.
+func (g *Gateway) BackendResource() string {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.firstBackendResource
 }
 
 func (g *Gateway) refuse(w http.ResponseWriter, status int, reason string) {
@@ -803,13 +818,13 @@ func (g *Gateway) answerEnsure(w http.ResponseWriter, ctx context.Context, colle
 	field, _ := index["field_name"].(string)
 	status, _, response, err := g.forward(ctx, http.MethodGet, collectionPath, "", "", nil)
 	if err != nil || status != http.StatusOK {
-		g.recordBackend(fmt.Sprintf("payload index %s: collection read failed (status %d)", field, status))
+		g.recordBackend(ResourceStore, fmt.Sprintf("payload index %s: collection read failed (status %d)", field, status))
 		g.refuse(w, http.StatusBadGateway, "qdrant unavailable")
 		return
 	}
 	info, err := StrictJSON(response)
 	if err != nil {
-		g.recordBackend("payload index " + field + ": collection info is not strict JSON")
+		g.recordBackend(ResourceStore, "payload index "+field+": collection info is not strict JSON")
 		g.refuse(w, http.StatusBadGateway, "qdrant unavailable")
 		return
 	}
@@ -945,7 +960,7 @@ func (g *Gateway) serveQdrant(w http.ResponseWriter, r *http.Request) {
 			if errors.As(err, &backend) {
 				// A backend failure says nothing about the request: not a refusal,
 				// but its text is kept (flattened, capped) for the caller.
-				g.recordBackend(err.Error())
+				g.recordBackend(ResourceStore, err.Error())
 				g.refuse(w, http.StatusBadGateway, err.Error())
 				return false
 			}
@@ -959,7 +974,7 @@ func (g *Gateway) serveQdrant(w http.ResponseWriter, r *http.Request) {
 			if err := check(g, r.Context(), parsed, groups); err != nil {
 				var backend *backendError
 				if errors.As(err, &backend) {
-					g.recordBackend(err.Error())
+					g.recordBackend(ResourceStore, err.Error())
 					g.refuse(w, http.StatusBadGateway, err.Error())
 					return
 				}
@@ -1010,13 +1025,25 @@ func (g *Gateway) serveQdrant(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if err != nil {
-		if vg && matched.mutation {
+		switch {
+		case vg && matched.mutation:
 			// A fenced forward that failed or timed out counts as a mutation
 			// (Mutated) and is recorded.
-			g.recordBackend("fenced forward failed: " + err.Error())
+			g.recordBackend(ResourceStore, "fenced forward failed: "+err.Error())
+		case g.attempt.Enrichment != nil:
+			// An enrichment run's failure on the store is attributed to it
+			// (unit 4 design §4.2), whatever the child does with the 502.
+			g.recordBackend(ResourceStore, "qdrant forward failed: "+err.Error())
 		}
 		g.refuse(w, http.StatusBadGateway, "qdrant unavailable")
 		return
+	}
+	if g.attempt.Enrichment != nil {
+		if status >= 500 {
+			g.recordBackend(ResourceStore, fmt.Sprintf("qdrant answered %d", status))
+		} else if status/100 == 2 {
+			g.noteResourceOK(ResourceStore)
+		}
 	}
 	if !vision && r.Method == http.MethodPut && strings.HasSuffix(path, "/points") && status/100 == 2 {
 		g.recordTextPoints(parsed)
