@@ -3355,11 +3355,15 @@ Design `audits/seam_audit_20261114/fork_predicate_design.md` v1.2 (D1-D6, review
   `TestShapesInForkModeRunTheQuery`, `TestGuardReadsTheModeWhenItRuns`; `cmd`
   `TestInitForkModeFollowsDocEngineOverServiceConf`, `TestCheckForkModeRunsInTheFourUpstreamProcesses`; `dao`
   `TestCheckForkProfiles`, `TestIngestionTaskDeleteOffForkModeReadsNoProfile`,
-  `TestRebuildConnectorOffForkModeTouchesNoForkTable`; and one `*OffForkMode*` pin per site in `service`,
-  `service/nlp`, `service/chunk`, `service/dataset`, `service/document`, `service/file`, `agent/tool`, `handler`,
+  `TestRebuildConnectorOffForkModeTouchesNoForkTable`; and `*OffForkMode*` pins in `service`, `service/nlp`,
+  `service/chunk`, `service/dataset`, `service/document`, `service/file`, `agent/tool`, `handler`,
   `ingestion/service`, `ingestion/forkrun`, `admin`, each over a database holding a fork profile with the
-  `forkmodetest.ForbidForkTables` tripwire armed; `TestDatasetForkSettingsModeFollowsForkMode`,
-  `TestDocumentForkSettingsModeFollowsForkMode`, `TestForkVisionStoreProbeFollowsForkMode`.
+  `forkmodetest.ForbidForkTables` tripwire (all four fork tables) armed; `TestDatasetForkSettingsModeFollowsForkMode`,
+  `TestDocumentForkSettingsModeFollowsForkMode`, `TestForkVisionStoreProbeFollowsForkMode`,
+  `TestEngineVisionFollowsForkMode`. The off pins run the entry, except: the chat, retrieval and navigation guards
+  (the guard the real constructor installs), the run dispatch (`forkProfileOf`, shared with the delivery's lease),
+  `start` (`startForkSweeps`), the skill-space delete (the same `DeleteFiles`) and the other two
+  `SetVisionDocAvailability` callers (the same gate).
 - Tests: fork mode is process-wide; a test that needs upstream routing declares it off (`forkmodetest.Off`, or the
   upstream create fixture `testDatasetCreateService`), a fork test that sets a qdrant-typed engine declares it on.
   Such tests never call `t.Parallel`.

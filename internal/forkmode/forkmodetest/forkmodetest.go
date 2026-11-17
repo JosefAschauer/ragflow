@@ -25,9 +25,8 @@ func On(t testing.TB) {
 	t.Cleanup(forkmode.Set(true))
 }
 
-// forkTables are the fork-owned tables the fork predicate reads or writes on
-// upstream paths.
-var forkTables = []string{"fork_dataset_profile", "fork_document_config"}
+// forkTables are the fork-owned tables.
+var forkTables = []string{"fork_dataset_profile", "fork_document_config", "fork_object_inventory", "fork_enrichment_decision"}
 
 // Tripwire records every statement db runs that names a fork table, by its
 // final SQL text (a raw JOIN names the table nowhere else). A tripped
