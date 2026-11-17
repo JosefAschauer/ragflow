@@ -1,0 +1,15 @@
+=== G5 disk (host: docker exec qdrant-go du -sk, read-only), run 20261117t132038
+480	/qdrant/storage/collections/u7c0_20261117t132038_empty
+4	/qdrant/storage/collections/u7c0_20261117t132038_empty/0/newest_clocks.json
+4	/qdrant/storage/collections/u7c0_20261117t132038_empty/0/replica_state.json
+428	/qdrant/storage/collections/u7c0_20261117t132038_empty/0/segments
+4	/qdrant/storage/collections/u7c0_20261117t132038_empty/0/shard_config.json
+16	/qdrant/storage/collections/u7c0_20261117t132038_empty/0/wal
+6820	/qdrant/storage/collections/u7c0_20261117t132038_small
+4	/qdrant/storage/collections/u7c0_20261117t132038_small/0/newest_clocks.json
+4	/qdrant/storage/collections/u7c0_20261117t132038_small/0/replica_state.json
+3052	/qdrant/storage/collections/u7c0_20261117t132038_small/0/segments
+4	/qdrant/storage/collections/u7c0_20261117t132038_small/0/shard_config.json
+3732	/qdrant/storage/collections/u7c0_20261117t132038_small/0/wal
+=== container mem (docker stats)
+qdrant-go 477.2MiB / 12GiB
