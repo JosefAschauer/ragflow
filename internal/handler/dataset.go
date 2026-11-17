@@ -52,6 +52,9 @@ type DatasetsHandler struct {
 // fork-profile engine (Gate F, rebase invariant L31).
 type forkDatasetRoutes interface {
 	ForkSettingsMode() bool
+	// ForkDataset reports whether the dataset carries a fork profile; the
+	// update and the embedding check pick their route by it.
+	ForkDataset(ctx context.Context, datasetID string) (bool, error)
 	CreateForkDataset(ctx context.Context, tenantID string, contentType *string, body []byte) (map[string]interface{}, error)
 	UpdateForkDataset(ctx context.Context, datasetID, tenantID string, contentType *string, body []byte) (map[string]interface{}, error)
 	// CheckForkEmbedding is the fork's check_embedding after the check
@@ -225,6 +228,52 @@ func (h *DatasetsHandler) ListDatasets(c *gin.Context) {
 	})
 }
 
+// datasetKindValues are the dataset_kind query values of the create.
+const (
+	datasetKindFork     = "fork"
+	datasetKindUpstream = "upstream"
+)
+
+// createDatasetKind reads the create's dataset_kind query value: whether the
+// fork's route creates the dataset. Absent, it is forkMode. A repeated or
+// unknown value, and fork off fork mode, are refused.
+func createDatasetKind(c *gin.Context, forkMode bool) (bool, error) {
+	values, present := c.Request.URL.Query()["dataset_kind"]
+	if !present {
+		return forkMode, nil
+	}
+	if len(values) != 1 {
+		return false, fmt.Errorf("dataset_kind must be given once, as %q or %q", datasetKindUpstream, datasetKindFork)
+	}
+	switch values[0] {
+	case datasetKindUpstream:
+		return false, nil
+	case datasetKindFork:
+		if !forkMode {
+			return false, errors.New("dataset_kind fork needs the fork's document engine (fork mode)")
+		}
+		return true, nil
+	default:
+		return false, fmt.Errorf("dataset_kind must be %q or %q", datasetKindUpstream, datasetKindFork)
+	}
+}
+
+// forkDatasetOf reports whether the path's dataset carries a fork profile,
+// decided on the trimmed id; ok is false when the answer was written (a
+// failed read).
+func (h *DatasetsHandler) forkDatasetOf(c *gin.Context, rawID string) (fork bool, ok bool) {
+	id := strings.TrimSpace(rawID)
+	if h.forkDatasetRoutes == nil || id == "" {
+		return false, true
+	}
+	fork, err := h.forkDatasetRoutes.ForkDataset(c.Request.Context(), id)
+	if err != nil {
+		common.RespondError(c, common.CodeServerError, err.Error())
+		return false, false
+	}
+	return fork, true
+}
+
 // CreateDataset handles POST /api/v1/datasets.
 func (h *DatasetsHandler) CreateDataset(c *gin.Context) {
 	startAt := time.Now()
@@ -248,10 +297,18 @@ func (h *DatasetsHandler) CreateDataset(c *gin.Context) {
 		return
 	}
 	operationLog.UserID = user.ID
-	// On the fork-profile engine the fork's route creates the dataset: its
-	// request model on the raw body, then create_dataset's order (Gate F,
-	// rebase invariant L31).
-	if h.forkDatasetRoutes != nil && h.forkDatasetRoutes.ForkSettingsMode() {
+	// The dataset_kind query value picks the create route, before the body is
+	// read; absent, fork mode creates a fork dataset.
+	fork, kindErr := createDatasetKind(c, h.forkDatasetRoutes != nil && h.forkDatasetRoutes.ForkSettingsMode())
+	if kindErr != nil {
+		common.RespondError(c, common.CodeArgumentError, kindErr.Error())
+		operationLog.Code = int(common.CodeArgumentError)
+		operationLog.Error = kindErr
+		return
+	}
+	// A fork dataset is created by the fork's route: its request model on the
+	// raw body, then create_dataset's order (Gate F, rebase invariant L31).
+	if fork {
 		contentType, body, ok := readForkSettingsBody(c)
 		if !ok {
 			return
@@ -511,10 +568,15 @@ func (h *DatasetsHandler) UpdateDataset(c *gin.Context) {
 		return
 	}
 
-	// On the fork-profile engine the fork's route updates the dataset: its
-	// request model on the raw body with the path id injected (the model
-	// validates the id), then update_dataset's order (Gate F, L31).
-	if h.forkDatasetRoutes != nil && h.forkDatasetRoutes.ForkSettingsMode() {
+	// A fork dataset is updated by the fork's route: its request model on the
+	// raw body with the path id injected (the model validates the id), then
+	// update_dataset's order (Gate F, L31).
+	fork, ok := h.forkDatasetOf(c, c.Param("dataset_id"))
+	if !ok {
+		operationLog.Code = int(common.CodeServerError)
+		return
+	}
+	if fork {
 		// The update may run the fork's embedding check (F-SET-4 v2 §3).
 		var start func() (context.Context, context.CancelFunc)
 		if timeout := h.forkDatasetRoutes.ForkEmbeddingCheckTimeout(); timeout > 0 {
@@ -1051,9 +1113,13 @@ func (h *DatasetsHandler) CheckEmbedding(c *gin.Context) {
 		return
 	}
 
-	// On the fork-profile engine the fork's route checks the model: its body
-	// reading, then check_embedding (F-SET-4 v2); the path id as given.
-	if h.forkDatasetRoutes != nil && h.forkDatasetRoutes.ForkSettingsMode() {
+	// A fork dataset's model is checked by the fork's route: its body reading,
+	// then check_embedding (F-SET-4 v2); the path id as given.
+	fork, ok := h.forkDatasetOf(c, c.Param("dataset_id"))
+	if !ok {
+		return
+	}
+	if fork {
 		h.checkForkEmbedding(c, c.Param("dataset_id"), strings.TrimSpace(user.ID))
 		return
 	}

@@ -594,11 +594,15 @@ func requestField[T any](value *T, present bool) *T {
 
 // validateDocumentName mirrors Python's validate_document_name: length check
 // (101), then extension check (101), then duplicate check (102). The length is
-// the fork's 255 bytes on the fork-profile engine (validation_utils.py; the
+// the fork's 255 bytes for a fork dataset (validation_utils.py; the
 // sidecar's source-name check refuses longer names), upstream's 255
-// characters elsewhere.
+// characters for any other.
 func (s *DocumentService) validateDocumentName(ctx context.Context, doc *entity.Document, newName string) (common.ErrorCode, error) {
-	if s.ForkSettingsMode() {
+	fork, err := s.ForkDataset(ctx, doc.KbID)
+	if err != nil {
+		return common.CodeServerError, err
+	}
+	if fork {
 		if len(newName) > common.NameLimit255 {
 			return common.CodeArgumentError, errors.New("File name must be 255 bytes or less.")
 		}
@@ -882,14 +886,24 @@ type indexedChunkProbe interface {
 	DocumentChunksIndexed(ctx context.Context, baseName, datasetID, docID string) (bool, error)
 }
 
-// checkRename answers a rename's refusal before any write. On an engine
-// that cannot rename indexed chunks (qdrant), a document with points in the
-// tenant text collection is errRenameIndexed; without points the rename is
-// the fork's SQL-only rename and sqlOnly is true. A failed probe is
-// returned (fail closed).
+// checkRename answers a rename's refusal before any write. A fork-profile
+// dataset's chunks on qdrant cannot be renamed by Go: a document with points
+// in the tenant text collection is errRenameIndexed; without points the
+// rename is the fork's SQL-only rename and sqlOnly is true. A failed probe is
+// returned (fail closed). Any other dataset, also on qdrant, takes upstream's
+// rename, which rewrites the chunks' title fields.
 func (s *DocumentService) checkRename(ctx context.Context, doc *entity.Document, tenantID string) (sqlOnly bool, err error) {
 	if s.docEngine == nil {
 		return false, nil
+	}
+	if s.docEngine.GetType() == "qdrant" {
+		profile, err := forkprofile.Of(ctx, dao.DB, doc.KbID)
+		if err != nil {
+			return false, fmt.Errorf("rename: fork profile of dataset %s: %w", doc.KbID, err)
+		}
+		if profile == nil {
+			return false, nil
+		}
 	}
 	probe, ok := s.docEngine.(indexedChunkProbe)
 	if !ok {

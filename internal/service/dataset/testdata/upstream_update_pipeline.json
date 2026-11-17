@@ -1,0 +1,17 @@
+{
+  "connectors": [],
+  "description": "Notes",
+  "embedding_model": "embed@instance@Provider",
+  "language": "English",
+  "name": "Manuals",
+  "pagerank": 0,
+  "parse_type": 2,
+  "parser_config": {
+    "Tokenizer:Abc": {
+      "fields": "text"
+    }
+  },
+  "permission": "me",
+  "pipeline_id": "1234567890abcdef1234567890abcdef",
+  "pipeline_version_id": "fedcba0987654321fedcba0987654321"
+}

@@ -277,6 +277,12 @@ func (h *DifyRetrievalHandler) Retrieval(c *gin.Context) {
 		h.retrievalFork(c, ctx, req, pageSize, scoreThreshold)
 		return
 	}
+	if req.UseKG {
+		if err := engine.RefuseDatasetFeature(ctx, h.docEngine, engine.FeatureGraphSearch, []string{req.KnowledgeID}); err != nil {
+			common.Respond(c, http.StatusBadRequest, common.CodeDataError, nil, err.Error())
+			return
+		}
+	}
 
 	// Get embedding model
 	ctx = permission.WithTenantID(ctx, kb.TenantID)

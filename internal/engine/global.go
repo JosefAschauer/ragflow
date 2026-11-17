@@ -76,8 +76,10 @@ func InitDocEngine(ctx context.Context) error {
 				&http.Client{Timeout: time.Duration(qdrantConfig.Timeout) * time.Second})
 			if err == nil {
 				// Ordinary text writes honour the fork's lexical-migration fence,
-				// read from the same system_settings row the forkindex gateway writes.
-				globalEngine = qdrant.NewDocEngine(client, forkindex.TextWriteFence(func() forkindex.StateStore {
+				// read from the same system_settings row the forkindex gateway
+				// writes. Fork-profile datasets keep the bounded engine; every
+				// other dataset goes to the upstream chunk store.
+				globalEngine = newQdrantEngine(client, forkindex.TextWriteFence(func() forkindex.StateStore {
 					return forkindex.SQLStateStore{DB: dao.DB, DAO: dao.NewSystemSettingsDAO()}
 				}))
 			}

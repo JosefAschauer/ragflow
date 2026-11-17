@@ -1,0 +1,16 @@
+{
+  "connectors": [],
+  "description": "Notes",
+  "embedding_model": "embed@instance@Provider",
+  "language": "English",
+  "name": "Manuals",
+  "pagerank": 0,
+  "parse_type": 1,
+  "parser_config": {
+    "Tokenizer:Abc": {
+      "fields": "text"
+    }
+  },
+  "parser_id": "general",
+  "permission": "me"
+}

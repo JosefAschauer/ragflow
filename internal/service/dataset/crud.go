@@ -63,11 +63,6 @@ func (d *DatasetService) CreateDataset(ctx context.Context, req *service.CreateD
 	if tenantID == "" || userID == "" {
 		return nil, common.CodeUnauthorized, errors.New("user id and tenant id are required")
 	}
-	if d.ForkSettingsMode() {
-		// On the qdrant engine every dataset is fork-profile (rebase invariant
-		// L18) and is created by the fork's route (CreateForkDataset).
-		return nil, common.CodeServerError, errors.New("fork-profile datasets are created through the fork's settings route (CreateForkDataset)")
-	}
 	if !common.IsValidString(req.Name) {
 		return nil, common.CodeDataError, errors.New("dataset name must be string")
 	}
@@ -594,6 +589,17 @@ func (d *DatasetService) deleteDataset(ctx context.Context, kb *entity.Knowledge
 			return fmt.Errorf("wipe visual graph of dataset %s: %w", kb.ID, err)
 		}
 	}
+	// On qdrant a dataset without a fork profile has its own store, which
+	// also holds rows not keyed by a document; it goes with the dataset,
+	// documents or not, before any row is removed, so a failed drop leaves
+	// the dataset whole and the delete can be retried. It is dropped again
+	// after the commit (dropUpstreamStoreAfterDelete).
+	upstreamStore := forkProfile == nil && d.docEngine != nil && d.docEngine.GetType() == "qdrant"
+	if upstreamStore {
+		if err := d.docEngine.DropChunkStore(cleanupCtx, "ragflow_"+kb.TenantID, kb.ID); err != nil {
+			return fmt.Errorf("drop the store of dataset %s: %w", kb.ID, err)
+		}
+	}
 
 	if err := dao.DB.Transaction(func(tx *gorm.DB) error {
 		if len(docIDs) > 0 {
@@ -664,8 +670,29 @@ func (d *DatasetService) deleteDataset(ctx context.Context, kb *entity.Knowledge
 	if forkProfile != nil {
 		d.wipeVisualGraphAfterDelete(ctx, kb)
 	}
+	if upstreamStore {
+		d.dropUpstreamStoreAfterDelete(ctx, kb)
+	}
 	common.Info("Deleted dataset", zap.String("dataset", datasetNameID), zap.String("kb_id", kb.ID))
 	return nil
+}
+
+// dropUpstreamStoreAfterDelete drops the deleted upstream dataset's
+// collection once more after the commit (review r1 finding 2). Until the
+// commit the knowledgebase row exists, so a write in flight (a chunk add, an
+// ingestion insert) may have recreated and filled the collection after the
+// first drop; the store creates a collection only for a dataset with its row
+// (ChunkStore.AdmitCreate), so once the row is gone this drop leaves nothing a
+// later write can recreate. The dataset is already deleted, so a failure is
+// logged, not returned: the collection then stays as an orphan under a
+// dataset id that no route can select, and no write can create it again.
+func (d *DatasetService) dropUpstreamStoreAfterDelete(ctx context.Context, kb *entity.Knowledgebase) {
+	dropCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Minute)
+	defer cancel()
+	if err := d.docEngine.DropChunkStore(dropCtx, "ragflow_"+kb.TenantID, kb.ID); err != nil {
+		common.Warn("Deleted dataset's upstream store not dropped after the delete; the collection stays orphaned",
+			zap.String("kb_id", kb.ID), zap.Error(err))
+	}
 }
 
 // wipeVisualGraphAfterDelete wipes the deleted dataset's vg1 rows once more,

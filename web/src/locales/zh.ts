@@ -356,6 +356,9 @@ export default {
       noMoreData: '没有更多数据了',
       parserRequired: '分块方法必填',
       dataFlowRequired: '数据流必填',
+      datasetKind: '数据集类型',
+      datasetKindFork: '视觉 RAG 配置',
+      datasetKindUpstream: '内置解析器或数据管道',
     },
     knowledgeDetails: {
       continueUpload: '继续上传',

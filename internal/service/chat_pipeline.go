@@ -66,6 +66,8 @@ type ChatPipelineService struct {
 	// model is called: the backstop behind the callers' own refusals (W2d);
 	// the OpenAI route relies on it alone.
 	forkGuard dao.ForkGuard
+	// featureEngine answers the dataset feature gate; nil is engine.Get().
+	featureEngine engine.DocEngine
 }
 
 // NewChatPipelineService creates a new ChatPipelineService with all required dependencies.
@@ -328,6 +330,11 @@ func (s *ChatPipelineService) AsyncChat(
 	// No KBs & no web search → fast-path to LLM-only chat.
 	if !hasKBs && !useWebSearch {
 		return s.AsyncChatSolo(ctx, chat, messages, stream, kwargs)
+	}
+	if hasKBs {
+		if err := s.refuseUnservedFeatures(ctx, chat); err != nil {
+			return nil, err
+		}
 	}
 	if kwargs == nil {
 		kwargs = make(map[string]interface{})
@@ -1456,6 +1463,42 @@ func (s *ChatPipelineService) AsyncChat(
 	}()
 
 	return out, nil
+}
+
+// refuseUnservedFeatures refuses, before any model call, a chat feature the
+// document engine does not serve for the chat's datasets: knowledge-graph
+// retrieval when use_kg is on, and SQL retrieval over datasets that carry a
+// field map. Each would otherwise fail inside the pipeline and fall through
+// to plain retrieval unseen.
+func (s *ChatPipelineService) refuseUnservedFeatures(ctx context.Context, chat *entity.Chat) error {
+	docEngine := s.featureEngine
+	if docEngine == nil {
+		docEngine = engine.Get()
+	}
+	kbIDs := make([]string, 0, len(chat.KBIDs))
+	for _, raw := range chat.KBIDs {
+		if id, ok := raw.(string); ok && id != "" {
+			kbIDs = append(kbIDs, id)
+		}
+	}
+	if useKG, _ := chat.PromptConfig["use_kg"].(bool); useKG {
+		if err := engine.RefuseDatasetFeature(ctx, docEngine, engine.FeatureGraphSearch, kbIDs); err != nil {
+			return err
+		}
+	}
+	refusal := engine.RefuseDatasetFeature(ctx, docEngine, engine.FeatureTextToSQL, kbIDs)
+	var named *engine.DatasetFeatureRefusal
+	if !errors.As(refusal, &named) {
+		return refusal
+	}
+	fieldMap, err := dao.NewKnowledgebaseDAO().GetFieldMap(ctx, dao.DB, kbIDs)
+	if err != nil {
+		return fmt.Errorf("chat: field map of the datasets: %w", err)
+	}
+	if len(fieldMap) > 0 {
+		return refusal
+	}
+	return nil
 }
 
 func validateUserMessageContent(messages []map[string]interface{}) error {

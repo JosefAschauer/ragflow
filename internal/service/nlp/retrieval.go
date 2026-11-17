@@ -604,6 +604,12 @@ func (s *RetrievalService) scoreSearchResult(ctx context.Context, req *Retrieval
 
 	knnResult, err := s.docEngine.KNNScores(ctx, searchResult.Chunks, searchResult.QueryVector, len(searchResult.IDs))
 	if err != nil {
+		// The local fallback reads each chunk's vector column; an engine that
+		// does not select it would rerank every hit against a zero vector, so
+		// its KNNScores failure is the retrieval's failure.
+		if !selectsVectorColumn(s.docEngine.GetType()) {
+			return nil, nil, nil, fmt.Errorf("vector similarity of the retrieved chunks: %w", err)
+		}
 		common.Warn("KNNScores failed for ES, falling back to local computation", zap.Error(err))
 		sim, tsim, vsim := RerankStandard(
 			searchResult.Chunks,
@@ -860,8 +866,7 @@ func (s *RetrievalService) Search(ctx context.Context, req *RetrievalSearchReque
 			// Build source with vector column for ES
 			searchSrc := make([]string, len(searchRequest.SelectFields))
 			copy(searchSrc, searchRequest.SelectFields)
-			driverType := s.docEngine.GetType()
-			if driverType == string(engine.EngineElasticsearch) || engine.IsOceanBaseFamily(driverType) || engine.IsVastbase(driverType) {
+			if selectsVectorColumn(s.docEngine.GetType()) {
 				searchSrc = append(searchSrc, matchDense.VectorColumnName)
 			}
 
@@ -1445,4 +1450,10 @@ func (s *RetrievalService) FetchChunkVectors(ctx context.Context, chunkIDs []str
 	}
 
 	return out, nil
+}
+
+// selectsVectorColumn reports whether hybrid retrieval selects the chunks'
+// vector column on this engine, which RerankStandard needs.
+func selectsVectorColumn(driverType string) bool {
+	return driverType == string(engine.EngineElasticsearch) || engine.IsOceanBaseFamily(driverType) || engine.IsVastbase(driverType)
 }

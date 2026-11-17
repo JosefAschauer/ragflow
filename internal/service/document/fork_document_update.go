@@ -12,6 +12,7 @@ import (
 	"ragflow/internal/dao"
 	"ragflow/internal/entity"
 	"ragflow/internal/forkmode"
+	"ragflow/internal/forkprofile"
 	"ragflow/internal/forksettings"
 	"ragflow/internal/forksettings/validate"
 	"ragflow/internal/ingestion/forkrun"
@@ -27,10 +28,14 @@ import (
 // every refusal and the reset precondition before any write (F-SET-10), the
 // config merged into the document's existing fork_document_config row only.
 
-// ForkSettingsMode reports whether the document PATCH is the fork's: in fork
-// mode every dataset is fork-profile (rebase invariant L18).
-func (s *DocumentService) ForkSettingsMode() bool {
-	return s != nil && forkmode.Enabled()
+// ForkDataset reports whether the dataset carries a fork profile
+// (forkprofile.Of); off fork mode it reads nothing and answers false.
+func (s *DocumentService) ForkDataset(ctx context.Context, datasetID string) (bool, error) {
+	profile, err := forkprofile.Of(ctx, dao.DB, datasetID)
+	if err != nil {
+		return false, fmt.Errorf("fork profile of dataset %s: %w", datasetID, err)
+	}
+	return profile != nil, nil
 }
 
 // errForkPriorParse is reset_document_for_reparse's refusal

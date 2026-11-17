@@ -753,18 +753,21 @@ func readStructureDocCore(ctx context.Context, tenantID, query, docID string, ki
 	if !read || len(nodes) == 0 {
 		return "", 0, 0, false
 	}
-	loader := func(ids []string) []chunkWithText { return structureNodeLoader(ctx, tenantID, ids) }
+	loader := func(ids []string) []chunkWithText {
+		return structureNodeLoader(ctx, engine.Get(), tenantID, datasetIDs, ids)
+	}
 	return renderTocDrilldown(query, nodes, rels, loader), len(nodes), len(rels), true
 }
 
-// structureNodeLoader fetches chunk texts by id for the drill-down snippet pass.
-func structureNodeLoader(ctx context.Context, tenantID string, ids []string) []chunkWithText {
-	de := engine.Get()
+// structureNodeLoader fetches chunk texts by id for the drill-down snippet
+// pass, scoped to the datasets the structure was read from.
+func structureNodeLoader(ctx context.Context, de engine.DocEngine, tenantID string, datasetIDs, ids []string) []chunkWithText {
 	if de == nil || len(ids) == 0 {
 		return nil
 	}
 	req := &enginetypes.SearchRequest{
 		IndexNames:   []string{indexNameFor(tenantID, "")},
+		KbIDs:        datasetIDs,
 		SelectFields: []string{"content_with_weight", "docnm_kwd", "doc_id", "id"},
 		Filter:       map[string]interface{}{"id": ids},
 		Limit:        len(ids),

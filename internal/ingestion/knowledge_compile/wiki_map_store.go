@@ -111,8 +111,12 @@ func NewWikiMapVersionStoreWithVectorSizeResolver(
 	}
 }
 
+// ensureInfinityChunkStore creates the dataset's chunk store with its
+// embedding size before a vectorless MAP row, on the engines whose store has
+// a fixed vector size and is not created by a vectorless write: Infinity and
+// qdrant.
 func (s *wikiMapVersionStore) ensureInfinityChunkStore(ctx context.Context, tenantID, datasetID string) error {
-	if engine.Type(s.engine) != engine.EngineInfinity {
+	if t := engine.Type(s.engine); t != engine.EngineInfinity && t != "qdrant" {
 		return nil
 	}
 	baseName := fmt.Sprintf("ragflow_%s", tenantID)

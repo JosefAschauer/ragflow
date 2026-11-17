@@ -40,6 +40,11 @@ spellings in non-test Go.
   - So in the lab, the "non-fork path" reads are the dispatch for fork datasets, not waste.
   - The population that pays a read with nothing to find is a deployment on another engine (upstream's own
     configuration) running this tree. That is the seam cost.
+  - Amended by unit 7 (`../unit7_create_form_20261117/design.md` v2.1 §4, §5.1; takes effect with its unit D1).
+    Create then routes by the `dataset_kind` query value. An absent value, or `fork`, still takes the fork route in
+    fork mode. `upstream` creates a dataset without a profile row on the Qdrant engine. So "every dataset create goes
+    through the fork route" stops holding, and a profile-less dataset in fork mode is a supported upstream dataset,
+    not a gap.
 - F4. **The fork-mode signal is "the effective doc engine is Qdrant"**: `Config.DocEngineType()`, where the
   `DOC_ENGINE` environment variable overrides `service_conf` (`server/config/general_config.go:105-109`). The lab
   sets no `DOC_ENGINE`: api, ingestor and admin share one bind-mounted `/home/jo/rf/config_go/service_conf.go-lab.yaml`
@@ -168,6 +173,13 @@ carries only ids. Site 12 loads it in the fork's own joined query.
 - With fork mode off, each returns "none" without a database call. D2 guarantees no profile row exists then, so
   the answer is exact, not a guess.
 - With fork mode on, each runs today's query unchanged.
+- Amended by unit 7 (design v2.1 §3.2, §4). The amendment takes effect with unit 7's C1-C3 and D1; until they land,
+  the bullets above describe HEAD and every dataset on the qdrant engine is fork-profile. After that: with fork mode
+  on, a "none" answer no longer means "a dataset this
+  deployment does not have". It names an upstream dataset, which upstream's routes and the engine router's
+  `ChunkStore` serve. The eight dataset-kind sites of unit 7 §4 dispatch on `Of`, `Config` or `Scope` per dataset
+  instead of on fork mode. `Scope`'s `ForkMixed` stays a refusal. D3's shapes, their zero reads off fork mode and
+  their fail-closed reads (D6) are unchanged.
 - Readers that fit none of the four shapes take an early `if !forkmode.Enabled()` return at their entry:
   - `forkRoute` (site 12);
   - `GuardDocumentsByID` (22, 23);
@@ -196,6 +208,16 @@ only for a dialog whose datasets carry no profile while fork mode is on. By F3, 
 such datasets, so the memo would add an API for a population that does not exist in the lab. The same holds for the
 two ingestor reads per task (14, 15) in fork mode: both run for fork datasets only once fork mode is on. Recorded,
 not adopted.
+
+Amended by unit 7 (design v2.1; takes effect with its unit D1). The premise "the create path no longer produces such
+datasets" stops holding. With fork mode on, `POST /api/v1/datasets?dataset_kind=upstream` creates profile-less
+datasets. So the double read now has a population:
+- a chat over upstream datasets (site 12, then 1);
+- every ingestor task of an upstream dataset (14, 15);
+- unit 7's engine router, which reads the profile once per engine call (its §3.2, cost line).
+D5's decision stands: no memo. Each read is a primary-key or `IN` lookup. D4's reasons against a cache apply to a memo
+that outlives one call. A request-scoped memo would add an API and a staleness window over the importer rollback.
+Revisit only on a measurement in fork mode, as D4 says.
 
 **D6. Failure policy unchanged.** In fork mode, guards, dispatch and leases fail closed on a read error, as today.
 For the projections (27, 28) a read error still fails the response: in fork mode it cannot be complete without the

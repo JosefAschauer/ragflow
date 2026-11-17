@@ -27,10 +27,13 @@ type forkRouteCall struct {
 
 // fakeForkDatasetRoutes records the fork dataset routes' calls.
 type fakeForkDatasetRoutes struct {
-	mode   bool
-	calls  []forkRouteCall
-	result map[string]interface{}
-	err    error
+	mode bool
+	// forkDatasets answers ForkDataset per trimmed id; nil answers mode.
+	forkDatasets map[string]bool
+	forkReads    []string
+	calls        []forkRouteCall
+	result       map[string]interface{}
+	err          error
 	// The embedding check: its answer, the calls, the budget and how long
 	// each call takes (deadline pins).
 	checkAnswer dataset.ForkCheckAnswer
@@ -56,6 +59,14 @@ func (f *fakeForkDatasetRoutes) CheckForkEmbedding(ctx context.Context, datasetI
 func (f *fakeForkDatasetRoutes) ForkEmbeddingCheckTimeout() time.Duration { return f.timeout }
 
 func (f *fakeForkDatasetRoutes) ForkSettingsMode() bool { return f.mode }
+
+func (f *fakeForkDatasetRoutes) ForkDataset(_ context.Context, datasetID string) (bool, error) {
+	f.forkReads = append(f.forkReads, datasetID)
+	if f.forkDatasets != nil {
+		return f.forkDatasets[datasetID], nil
+	}
+	return f.mode, nil
+}
 
 func (f *fakeForkDatasetRoutes) CreateForkDataset(_ context.Context, tenantID string, contentType *string, body []byte) (map[string]interface{}, error) {
 	f.calls = append(f.calls, forkRouteCall{route: "create", tenantID: tenantID, contentType: contentType, body: body})
@@ -193,11 +204,11 @@ func TestForkDocumentPatchTakesTheRawRequest(t *testing.T) {
 		t.Fatalf("refusal answer %+v", e)
 	}
 
-	// The fork's ownership queries judge the path ids as sent: padded and
-	// whitespace-only ids reach the fork route untrimmed (no Go 101 answer
-	// before the fork's null-name refusal).
+	// The fork's ownership queries judge the path ids as sent: a padded id of
+	// a fork dataset reaches the fork route untrimmed (no Go 101 answer before
+	// the fork's null-name refusal); the kind is read on the trimmed id.
 	fake.forkPatchErr = nil
-	for _, ids := range [][2]string{{" kb-1 ", "doc-1\t"}, {" ", " "}} {
+	for _, ids := range [][2]string{{" kb-1 ", "doc-1\t"}} {
 		before := len(fake.forkPatchCalls)
 		c, w = forkContext(http.MethodPatch, "/api/v1/datasets/x/documents/y", []byte(`{"name":null}`), nil)
 		c.Params = gin.Params{{Key: "dataset_id", Value: ids[0]}, {Key: "document_id", Value: ids[1]}}

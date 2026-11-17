@@ -169,6 +169,9 @@ func (s *Service) deleteUserData(ctx context.Context, user *entity.User) (*Delet
 	}); err != nil {
 		return nil, fmt.Errorf("failed to delete user data: %w", err)
 	}
+	if docEngine.GetType() == "qdrant" {
+		data.dropDatasetStoresAfterDelete(ctx, docEngine)
+	}
 	data.logKeptFiles()
 	data.releaseFileObjects(ctx, store, result)
 	datasetIDs := make(map[string]struct{}, len(data.datasetIDs))
@@ -469,6 +472,15 @@ func (data *userDeletionData) deleteExternalData(ctx context.Context, docEngine 
 				return fmt.Errorf("remove dataset vision %s: %w", dataset.ID, err)
 			}
 			indexName := servicepkg.IndexName(dataset.TenantID)
+			// On qdrant the dataset's store is dropped per dataset: a fork
+			// dataset's points leave the tenant collection, an upstream
+			// dataset's own collection goes (review r1 finding 3).
+			if docEngine.GetType() == "qdrant" {
+				if err := docEngine.DropChunkStore(ctx, indexName, dataset.ID); err != nil {
+					return fmt.Errorf("remove dataset chunks %s: %w", dataset.ID, err)
+				}
+				continue
+			}
 			exists, err := docEngine.ChunkStoreExists(ctx, indexName, dataset.ID)
 			if err != nil {
 				return fmt.Errorf("check dataset chunks %s: %w", dataset.ID, err)
@@ -564,6 +576,27 @@ func (data *userDeletionData) guardForkDocuments(ctx context.Context, docEngine 
 		return nil, fmt.Errorf("document engine and storage are required for fork document cleanup")
 	}
 	return forkrun.HoldGuard(ctx, forkrun.EnginePurger{DB: dao.DB, Engine: docEngine, Objects: store}, targets)
+}
+
+// dropDatasetStoresAfterDelete drops every deleted dataset's store once more
+// after the commit, as the dataset delete does (unit 7 review r1 finding 2):
+// until the commit the knowledgebase rows exist, so a write in flight may have
+// recreated and filled an upstream dataset's collection after the first drop;
+// once the rows are gone ChunkStore.AdmitCreate refuses any recreate. With the
+// profile rows gone every dataset routes to the upstream store here, which
+// names only chunks_ collections, so a fork dataset's tenant collection is
+// never touched (its missing chunks_ collection drops as success). The user is
+// already deleted, so a failure is logged, not returned: the collection stays
+// as an orphan no route selects.
+func (data *userDeletionData) dropDatasetStoresAfterDelete(ctx context.Context, docEngine engine.DocEngine) {
+	dropCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Minute)
+	defer cancel()
+	for _, dataset := range data.datasets {
+		if err := docEngine.DropChunkStore(dropCtx, servicepkg.IndexName(dataset.TenantID), dataset.ID); err != nil {
+			common.Warn("Deleted user's dataset store not dropped after the delete; the collection stays orphaned",
+				zap.String("kb_id", dataset.ID), zap.Error(err))
+		}
+	}
 }
 
 func dropUserChunkStore(ctx context.Context, docEngine engine.DocEngine, indexName string, ids []string) error {

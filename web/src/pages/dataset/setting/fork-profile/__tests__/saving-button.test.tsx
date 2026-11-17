@@ -15,8 +15,8 @@ jest.mock('@/components/ui/button', () => ({
   },
 }));
 
-jest.mock('@/hooks/use-knowledge-request', () => ({
-  useUpdateKnowledge: () => ({
+jest.mock('../use-update-fork-knowledge', () => ({
+  useUpdateForkKnowledge: () => ({
     saveKnowledgeConfiguration: mockSaveKnowledgeConfiguration,
     loading: false,
   }),

@@ -30,6 +30,14 @@ func setupServiceTestDB(t *testing.T) *gorm.DB {
 	t.Cleanup(func() {
 		_ = sqlDB.Close()
 	})
+	if err = db.AutoMigrate(serviceTestModels()...); err != nil {
+		t.Fatalf("failed to migrate: %v", err)
+	}
+	return db
+}
+
+// serviceTestModels are the tables the service tests migrate.
+func serviceTestModels() []interface{} {
 	models := []interface{}{
 		&entity.Document{},
 		&entity.Knowledgebase{},
@@ -53,11 +61,7 @@ func setupServiceTestDB(t *testing.T) *gorm.DB {
 		&entity.TenantModel{},
 		&entity.UserCanvas{},
 	}
-	models = append(models, datasetTestExtraModels()...)
-	if err = db.AutoMigrate(models...); err != nil {
-		t.Fatalf("failed to migrate: %v", err)
-	}
-	return db
+	return append(models, datasetTestExtraModels()...)
 }
 
 // pushServiceDB swaps dao.DB for the test and restores after.

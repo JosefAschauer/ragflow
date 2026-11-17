@@ -399,6 +399,9 @@ Example: A 1 KB message with 1024-dim embedding uses ~9 KB. The 5 MB default lim
       noMoreData: `That's all. Nothing more.`,
       parserRequired: 'Chunk method is required',
       dataFlowRequired: 'Data flow is required',
+      datasetKind: 'Dataset type',
+      datasetKindFork: 'Vision RAG profile',
+      datasetKindUpstream: 'Built-in parser or pipeline',
     },
     knowledgeDetails: {
       continueUpload: 'Continue upload',

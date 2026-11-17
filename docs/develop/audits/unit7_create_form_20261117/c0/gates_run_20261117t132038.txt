@@ -1,0 +1,309 @@
+=== target
+
+>>> GET /
+{"title":"qdrant - vector search engine","version":"1.19.0","commit":"74f3e85b9473c62560006c043e13737ce6b48412"}
+<<< HTTP 200
+
+=== before: pre-existing collections and their point counts (read-only)
+ragflow_18ae692a25c011f0b40b0242ac140007 points=369342 status=green
+ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision points=3165 status=green
+ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision points=270833 status=green
+ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision points=4103 status=green
+ragflow_b6d5c4fe0e4445399d07b8102c27d857 points=615 status=green
+ragflow_b6d5c4fe0e4445399d07b8102c27d857_17ba796baf8645e88ee2798c1a63ae2d_vision points=27 status=green
+ragflow_b6d5c4fe0e4445399d07b8102c27d857_199eae841d3548c080fc1c8c3241e6c3_vision points=10 status=green
+ragflow_b6d5c4fe0e4445399d07b8102c27d857_422e48731cfb4148ba85978176e21bd7_vision points=21 status=green
+ragflow_b6d5c4fe0e4445399d07b8102c27d857_556143a3c88448c38f59de71c8000e62_vision points=36 status=green
+ragflow_b6d5c4fe0e4445399d07b8102c27d857_9bed36853e9e462e9930f03acfabb8a5_vision points=18 status=green
+ragflow_b6d5c4fe0e4445399d07b8102c27d857_a23e8bffb6184957b7a96696d1bdd321_vision points=10 status=green
+ragflow_doc_meta_18ae692a25c011f0b40b0242ac140007 points=35 status=green
+ragflow_doc_meta_b6d5c4fe0e4445399d07b8102c27d857 points=1 status=green
+ragflow_trial-tenant points=6 status=green
+
+>>> PUT /collections/u7c0_20261117t132038_ds
+{"vectors":{"q_4_vec":{"size":4,"distance":"Cosine"}},"sparse_vectors":{"lexical":{"modifier":"idf"}},"on_disk_payload":true}
+{"result":true,"status":"ok","time":0.020409396}
+<<< HTTP 200
+
+>>> PUT /collections/u7c0_20261117t132038_ctl
+{"vectors":{"q_4_vec":{"size":4,"distance":"Cosine"}},"sparse_vectors":{"lexical":{}},"on_disk_payload":true}
+{"result":true,"status":"ok","time":0.020287341}
+<<< HTTP 200
+
+>>> PUT /collections/u7c0_20261117t132038_ds/index?wait=true
+{"field_name":"lex_terms","field_schema":"keyword"}
+{"result":{"operation_id":2,"status":"completed"},"status":"ok","time":0.019357057}
+<<< HTTP 200
+
+>>> PUT /collections/u7c0_20261117t132038_ds/index?wait=true
+{"field_name":"doc_id","field_schema":"keyword"}
+{"result":{"operation_id":4,"status":"completed"},"status":"ok","time":0.017339551}
+<<< HTTP 200
+
+>>> PUT /collections/u7c0_20261117t132038_ds/index?wait=true
+{"field_name":"kb_id","field_schema":"keyword"}
+{"result":{"operation_id":6,"status":"completed"},"status":"ok","time":0.018665376}
+<<< HTTP 200
+
+>>> PUT /collections/u7c0_20261117t132038_ds/index?wait=true
+{"field_name":"available_int","field_schema":"integer"}
+{"result":{"operation_id":8,"status":"completed"},"status":"ok","time":0.024881302}
+<<< HTTP 200
+
+=== G4: a collection with one named dense vector accepts points that omit it (point 5 has only lexical)
+
+>>> PUT /collections/u7c0_20261117t132038_ds/points?wait=true
+{"points":[
+{"id":1,"vector":{"q_4_vec":[1,0,0,0],"lexical":{"indices":[1001,1002,1003],"values":[1,1,1]}},"payload":{"id":"c1","kb_id":"kbA","doc_id":"d1","available_int":1,"lex_terms":["alpha","beta","gamma"]}},
+{"id":2,"vector":{"q_4_vec":[0.9,0.1,0,0],"lexical":{"indices":[1001,1002],"values":[1,1]}},"payload":{"id":"c2","kb_id":"kbA","doc_id":"d1","available_int":1,"lex_terms":["alpha","beta"]}},
+{"id":3,"vector":{"q_4_vec":[0.6,0.8,0,0],"lexical":{"indices":[1001],"values":[1]}},"payload":{"id":"c3","kb_id":"kbA","doc_id":"d2","available_int":1,"lex_terms":["alpha"]}},
+{"id":4,"vector":{"q_4_vec":[0,0,1,0],"lexical":{"indices":[1004],"values":[1]}},"payload":{"id":"c4","kb_id":"kbA","doc_id":"d2","available_int":1,"lex_terms":["delta"]}},
+{"id":5,"vector":{"lexical":{"indices":[1001,1005],"values":[1,1]}},"payload":{"id":"c5","kb_id":"kbA","doc_id":"d3","available_int":1,"lex_terms":["alpha","rare"]}},
+{"id":6,"vector":{"q_4_vec":[0.5,0.5,0.5,0.5],"lexical":{"indices":[1002,1003],"values":[1,1]}},"payload":{"id":"c6","kb_id":"kbA","doc_id":"d3","available_int":1,"lex_terms":["beta","gamma"]}},
+{"id":7,"vector":{"q_4_vec":[0.2,0.1,0.9,0.1],"lexical":{"indices":[1003],"values":[1]}},"payload":{"id":"c7","kb_id":"kbB","doc_id":"d9","available_int":1,"lex_terms":["gamma"]}}
+]}
+{"result":{"operation_id":9,"status":"completed"},"status":"ok","time":0.000721075}
+<<< HTTP 200
+
+>>> PUT /collections/u7c0_20261117t132038_ctl/points?wait=true
+{"points":[
+{"id":1,"vector":{"q_4_vec":[1,0,0,0],"lexical":{"indices":[1001,1002,1003],"values":[1,1,1]}},"payload":{"id":"c1","kb_id":"kbA","doc_id":"d1","available_int":1,"lex_terms":["alpha","beta","gamma"]}},
+{"id":2,"vector":{"q_4_vec":[0.9,0.1,0,0],"lexical":{"indices":[1001,1002],"values":[1,1]}},"payload":{"id":"c2","kb_id":"kbA","doc_id":"d1","available_int":1,"lex_terms":["alpha","beta"]}},
+{"id":3,"vector":{"q_4_vec":[0.6,0.8,0,0],"lexical":{"indices":[1001],"values":[1]}},"payload":{"id":"c3","kb_id":"kbA","doc_id":"d2","available_int":1,"lex_terms":["alpha"]}},
+{"id":4,"vector":{"q_4_vec":[0,0,1,0],"lexical":{"indices":[1004],"values":[1]}},"payload":{"id":"c4","kb_id":"kbA","doc_id":"d2","available_int":1,"lex_terms":["delta"]}},
+{"id":5,"vector":{"lexical":{"indices":[1001,1005],"values":[1,1]}},"payload":{"id":"c5","kb_id":"kbA","doc_id":"d3","available_int":1,"lex_terms":["alpha","rare"]}},
+{"id":6,"vector":{"q_4_vec":[0.5,0.5,0.5,0.5],"lexical":{"indices":[1002,1003],"values":[1,1]}},"payload":{"id":"c6","kb_id":"kbA","doc_id":"d3","available_int":1,"lex_terms":["beta","gamma"]}},
+{"id":7,"vector":{"q_4_vec":[0.2,0.1,0.9,0.1],"lexical":{"indices":[1003],"values":[1]}},"payload":{"id":"c7","kb_id":"kbB","doc_id":"d9","available_int":1,"lex_terms":["gamma"]}}
+]}
+{"result":{"operation_id":1,"status":"completed"},"status":"ok","time":0.000615956}
+<<< HTTP 200
+
+>>> POST /collections/u7c0_20261117t132038_ds/points
+{"ids":[5,1],"with_payload":["id"],"with_vector":true}
+{"result":[{"id":5,"payload":{"id":"c5"},"vector":{"lexical":{"indices":[1001,1005],"values":[1.0,1.0]}}},{"id":1,"payload":{"id":"c1"},"vector":{"q_4_vec":[1.0,0.0,0.0,0.0],"lexical":{"indices":[1001,1002,1003],"values":[1.0,1.0,1.0]}}}],"status":"ok","time":0.000189923}
+<<< HTTP 200
+--- G4b: a point with no vector at all (empty vector map)
+
+>>> PUT /collections/u7c0_20261117t132038_ds/points?wait=true
+{"points":[{"id":8,"vector":{},"payload":{"id":"c8","kb_id":"kbA","doc_id":"d4","available_int":1,"lex_terms":[]}}]}
+{"result":{"operation_id":10,"status":"completed"},"status":"ok","time":0.000852713}
+<<< HTTP 200
+
+>>> POST /collections/u7c0_20261117t132038_ds/points
+{"ids":[8],"with_payload":["id"],"with_vector":true}
+{"result":[{"id":8,"payload":{"id":"c8"},"vector":{}}],"status":"ok","time":0.00006463}
+<<< HTTP 200
+--- G4c: a dense query after the vectorless points (expect 1,2,3,6,4 by cosine; 5 and 8 absent)
+
+>>> POST /collections/u7c0_20261117t132038_ds/points/query
+{"query":[1,0,0,0],"using":"q_4_vec","filter":{"must":[{"key":"kb_id","match":{"value":"kbA"}}]},"limit":10,"with_payload":["id"]}
+{"result":{"points":[{"id":1,"version":9,"score":1.0,"payload":{"id":"c1"}},{"id":2,"version":9,"score":0.9938837,"payload":{"id":"c2"}},{"id":3,"version":9,"score":0.6,"payload":{"id":"c3"}},{"id":6,"version":9,"score":0.5,"payload":{"id":"c6"}},{"id":4,"version":9,"score":0.0,"payload":{"id":"c4"}}]},"status":"ok","time":0.000197365}
+<<< HTTP 200
+
+=== G1: min_should over keyword match conditions on an array field, with a nested phrase clause
+
+>>> POST /collections/u7c0_20261117t132038_ds/points/scroll
+{"filter":{"must":[{"key":"kb_id","match":{"value":"kbA"}}],"min_should":{"conditions":[{"key":"lex_terms","match":{"any":["alpha"]}},{"key":"lex_terms","match":{"any":["beta"]}},{"must":[{"key":"lex_terms","match":{"value":"beta"}},{"key":"lex_terms","match":{"value":"gamma"}}]}],"min_count":2}},"limit":20,"with_payload":["id","lex_terms"]}
+{"result":{"points":[{"id":1,"payload":{"id":"c1","lex_terms":["alpha","beta","gamma"]}},{"id":2,"payload":{"id":"c2","lex_terms":["alpha","beta"]}},{"id":6,"payload":{"id":"c6","lex_terms":["beta","gamma"]}}],"next_page_offset":null},"status":"ok","time":0.000122928}
+<<< HTTP 200
+
+>>> POST /collections/u7c0_20261117t132038_ds/points/count
+{"filter":{"must":[{"key":"kb_id","match":{"value":"kbA"}}],"min_should":{"conditions":[{"key":"lex_terms","match":{"any":["alpha"]}},{"key":"lex_terms","match":{"any":["beta"]}},{"must":[{"key":"lex_terms","match":{"value":"beta"}},{"key":"lex_terms","match":{"value":"gamma"}}]}],"min_count":2}},"exact":true}
+{"result":{"count":3},"status":"ok","time":0.000086457}
+<<< HTTP 200
+--- G1 control: min_count 1 must widen the set to 1,2,3,5,6
+
+>>> POST /collections/u7c0_20261117t132038_ds/points/scroll
+{"filter":{"must":[{"key":"kb_id","match":{"value":"kbA"}}],"min_should":{"conditions":[{"key":"lex_terms","match":{"any":["alpha"]}},{"key":"lex_terms","match":{"any":["beta"]}},{"must":[{"key":"lex_terms","match":{"value":"beta"}},{"key":"lex_terms","match":{"value":"gamma"}}]}],"min_count":1}},"limit":20,"with_payload":["id"]}
+{"result":{"points":[{"id":1,"payload":{"id":"c1"}},{"id":2,"payload":{"id":"c2"}},{"id":3,"payload":{"id":"c3"}},{"id":5,"payload":{"id":"c5"}},{"id":6,"payload":{"id":"c6"}}],"next_page_offset":null},"status":"ok","time":0.000088205}
+<<< HTTP 200
+--- G1 control: the same filter on the collection WITHOUT a keyword index on lex_terms
+
+>>> POST /collections/u7c0_20261117t132038_ctl/points/scroll
+{"filter":{"must":[{"key":"kb_id","match":{"value":"kbA"}}],"min_should":{"conditions":[{"key":"lex_terms","match":{"any":["alpha"]}},{"key":"lex_terms","match":{"any":["beta"]}},{"must":[{"key":"lex_terms","match":{"value":"beta"}},{"key":"lex_terms","match":{"value":"gamma"}}]}],"min_count":2}},"limit":20,"with_payload":["id"]}
+{"result":{"points":[{"id":1,"payload":{"id":"c1"}},{"id":2,"payload":{"id":"c2"}},{"id":6,"payload":{"id":"c6"}}],"next_page_offset":null},"status":"ok","time":0.000097354}
+<<< HTTP 200
+
+>>> POST /collections/u7c0_20261117t132038_ctl/points/count
+{"filter":{"must":[{"key":"kb_id","match":{"value":"kbA"}}],"min_should":{"conditions":[{"key":"lex_terms","match":{"any":["alpha"]}},{"key":"lex_terms","match":{"any":["beta"]}},{"must":[{"key":"lex_terms","match":{"value":"beta"}},{"key":"lex_terms","match":{"value":"gamma"}}]}],"min_count":2}},"exact":true}
+{"result":{"count":3},"status":"ok","time":0.000091626}
+<<< HTTP 200
+
+=== G2a: sparse query on lexical (modifier idf) with the G1 filter
+
+>>> POST /collections/u7c0_20261117t132038_ds/points/query
+{"query":{"indices":[1001,1002,1003],"values":[1,1,1]},"using":"lexical","filter":{"must":[{"key":"kb_id","match":{"value":"kbA"}}],"min_should":{"conditions":[{"key":"lex_terms","match":{"any":["alpha"]}},{"key":"lex_terms","match":{"any":["beta"]}},{"must":[{"key":"lex_terms","match":{"value":"beta"}},{"key":"lex_terms","match":{"value":"gamma"}}]}],"min_count":2}},"limit":10,"with_payload":["id"]}
+{"result":{"points":[{"id":1,"version":9,"score":2.2287211,"payload":{"id":"c1"}},{"id":6,"version":9,"score":1.653357,"payload":{"id":"c6"}},{"id":2,"version":9,"score":1.4020426,"payload":{"id":"c2"}}]},"status":"ok","time":0.000167532}
+<<< HTTP 200
+--- G2b: idf has an effect. Query alpha+gamma, no lexical filter. alpha is in 4 kbA points, gamma in 2:
+    with idf, 6 (gamma only) must outrank 3 (alpha only); in the control (no modifier) they tie
+
+>>> POST /collections/u7c0_20261117t132038_ds/points/query
+{"query":{"indices":[1001,1003],"values":[1,1]},"using":"lexical","filter":{"must":[{"key":"kb_id","match":{"value":"kbA"}}]},"limit":10,"with_payload":["id"]}
+{"result":{"points":[{"id":1,"version":9,"score":1.4020426,"payload":{"id":"c1"}},{"id":6,"version":9,"score":0.8266785,"payload":{"id":"c6"}},{"id":2,"version":9,"score":0.5753642,"payload":{"id":"c2"}},{"id":5,"version":9,"score":0.5753642,"payload":{"id":"c5"}},{"id":3,"version":9,"score":0.5753642,"payload":{"id":"c3"}}]},"status":"ok","time":0.000111778}
+<<< HTTP 200
+
+>>> POST /collections/u7c0_20261117t132038_ctl/points/query
+{"query":{"indices":[1001,1003],"values":[1,1]},"using":"lexical","filter":{"must":[{"key":"kb_id","match":{"value":"kbA"}}]},"limit":10,"with_payload":["id"]}
+{"result":{"points":[{"id":1,"version":1,"score":2.0,"payload":{"id":"c1"}},{"id":2,"version":1,"score":1.0,"payload":{"id":"c2"}},{"id":5,"version":1,"score":1.0,"payload":{"id":"c5"}},{"id":6,"version":1,"score":1.0,"payload":{"id":"c6"}},{"id":3,"version":1,"score":1.0,"payload":{"id":"c3"}}]},"status":"ok","time":0.000096946}
+<<< HTTP 200
+--- G2c: dense query with the same filter and score_threshold 0.95 (expect 1 and 2 only; 6 matches the filter, cosine 0.5)
+
+>>> POST /collections/u7c0_20261117t132038_ds/points/query
+{"query":[1,0,0,0],"using":"q_4_vec","filter":{"must":[{"key":"kb_id","match":{"value":"kbA"}}],"min_should":{"conditions":[{"key":"lex_terms","match":{"any":["alpha"]}},{"key":"lex_terms","match":{"any":["beta"]}},{"must":[{"key":"lex_terms","match":{"value":"beta"}},{"key":"lex_terms","match":{"value":"gamma"}}]}],"min_count":2}},"score_threshold":0.95,"limit":10,"with_payload":["id"]}
+{"result":{"points":[{"id":1,"version":9,"score":1.0,"payload":{"id":"c1"}},{"id":2,"version":9,"score":0.9938837,"payload":{"id":"c2"}}]},"status":"ok","time":0.000093365}
+<<< HTTP 200
+--- G2c control: no threshold (expect 1, 2, 6)
+
+>>> POST /collections/u7c0_20261117t132038_ds/points/query
+{"query":[1,0,0,0],"using":"q_4_vec","filter":{"must":[{"key":"kb_id","match":{"value":"kbA"}}],"min_should":{"conditions":[{"key":"lex_terms","match":{"any":["alpha"]}},{"key":"lex_terms","match":{"any":["beta"]}},{"must":[{"key":"lex_terms","match":{"value":"beta"}},{"key":"lex_terms","match":{"value":"gamma"}}]}],"min_count":2}},"limit":10,"with_payload":["id"]}
+{"result":{"points":[{"id":1,"version":9,"score":1.0,"payload":{"id":"c1"}},{"id":2,"version":9,"score":0.9938837,"payload":{"id":"c2"}},{"id":6,"version":9,"score":0.5,"payload":{"id":"c6"}}]},"status":"ok","time":0.000104145}
+<<< HTTP 200
+
+=== G3: dense query restricted to point ids returns each id's similarity (q = [1,0.2,0,0])
+    ids 1,3,4,5,7: 5 has no dense vector; 7 is in kbB (scope filter must drop it)
+
+>>> POST /collections/u7c0_20261117t132038_ds/points/query
+{"query":[1,0.2,0,0],"using":"q_4_vec","filter":{"must":[{"has_id":[1,3,4,5,7]},{"key":"kb_id","match":{"value":"kbA"}}]},"limit":5,"params":{"exact":true},"with_payload":["id"]}
+{"result":{"points":[{"id":1,"version":9,"score":0.9805807,"payload":{"id":"c1"}},{"id":3,"version":9,"score":0.7452414,"payload":{"id":"c3"}},{"id":4,"version":9,"score":0.0,"payload":{"id":"c4"}}]},"status":"ok","time":0.000089127}
+<<< HTTP 200
+--- G3 control: without has_id (expect more ids than the list)
+
+>>> POST /collections/u7c0_20261117t132038_ds/points/query
+{"query":[1,0.2,0,0],"using":"q_4_vec","filter":{"must":[{"key":"kb_id","match":{"value":"kbA"}}]},"limit":10,"params":{"exact":true},"with_payload":["id"]}
+{"result":{"points":[{"id":2,"version":9,"score":0.9962406,"payload":{"id":"c2"}},{"id":1,"version":9,"score":0.9805807,"payload":{"id":"c1"}},{"id":3,"version":9,"score":0.7452414,"payload":{"id":"c3"}},{"id":6,"version":9,"score":0.5883484,"payload":{"id":"c6"}},{"id":4,"version":9,"score":0.0,"payload":{"id":"c4"}}]},"status":"ok","time":0.000116479}
+<<< HTTP 200
+
+=== G5: disk and memory of an empty and of a small dataset collection (synthetic points)
+>>> GET /metrics
+collections_total 16
+memory_active_bytes 403554304
+memory_allocated_bytes 352405808
+memory_metadata_bytes 164840688
+memory_resident_bytes 568025088
+memory_retained_bytes 5627441152
+process_threads 36
+process_open_mmaps 7451
+process_open_fds 54
+process_max_fds 1024
+process_minor_page_faults_total 313229984
+process_major_page_faults_total 339899746
+<<< HTTP 200
+
+>>> PUT /collections/u7c0_20261117t132038_empty
+{"vectors":{"q_1024_vec":{"size":1024,"distance":"Cosine"}},"sparse_vectors":{"lexical":{"modifier":"idf"}},"on_disk_payload":true}
+{"result":true,"status":"ok","time":0.02080744}
+<<< HTTP 200
+
+>>> PUT /collections/u7c0_20261117t132038_empty/index?wait=true
+{"field_name":"lex_terms","field_schema":"keyword"}
+{"result":{"operation_id":2,"status":"completed"},"status":"ok","time":0.019932044}
+<<< HTTP 200
+
+>>> PUT /collections/u7c0_20261117t132038_empty/index?wait=true
+{"field_name":"doc_id","field_schema":"keyword"}
+{"result":{"operation_id":4,"status":"completed"},"status":"ok","time":0.018640143}
+<<< HTTP 200
+
+>>> PUT /collections/u7c0_20261117t132038_empty/index?wait=true
+{"field_name":"kb_id","field_schema":"keyword"}
+{"result":{"operation_id":6,"status":"completed"},"status":"ok","time":0.019952502}
+<<< HTTP 200
+
+>>> PUT /collections/u7c0_20261117t132038_empty/index?wait=true
+{"field_name":"available_int","field_schema":"integer"}
+{"result":{"operation_id":8,"status":"completed"},"status":"ok","time":0.027246505}
+<<< HTTP 200
+
+>>> GET /collections/u7c0_20261117t132038_empty
+{"result":{"status":"green","optimizer_status":"ok","indexed_vectors_count":0,"points_count":0,"segments_count":2,"config":{"params":{"vectors":{"q_1024_vec":{"size":1024,"distance":"Cosine"}},"shard_number":1,"replication_factor":1,"write_consistency_factor":1,"on_disk_payload":true,"sparse_vectors":{"lexical":{"modifier":"idf"}}},"hnsw_config":{"m":16,"ef_construct":100,"full_scan_threshold":10000,"max_indexing_threads":0,"on_disk":false},"optimizer_config":{"deleted_threshold":0.2,"vacuum_min_vector_number":1000,"default_segment_number":0,"max_segment_size":null,"memmap_threshold":null,"indexing_threshold":10000,"flush_interval_sec":5,"max_optimization_threads":null,"prevent_unoptimized":null},"wal_config":{"wal_capacity_mb":32,"wal_segments_ahead":0,"wal_retain_closed":1},"quantization_config":null},"payload_schema":{"doc_id":{"data_type":"keyword","points":0},"kb_id":{"data_type":"keyword","points":0},"lex_terms":{"data_type":"keyword","points":0},"available_int":{"data_type":"integer","points":0}},"update_queue":{"length":0}},"status":"ok","time":0.000089246}
+<<< HTTP 200
+
+>>> PUT /collections/u7c0_20261117t132038_small
+{"vectors":{"q_1024_vec":{"size":1024,"distance":"Cosine"}},"sparse_vectors":{"lexical":{"modifier":"idf"}},"on_disk_payload":true}
+{"result":true,"status":"ok","time":0.021980393}
+<<< HTTP 200
+
+>>> PUT /collections/u7c0_20261117t132038_small/index?wait=true
+{"field_name":"lex_terms","field_schema":"keyword"}
+{"result":{"operation_id":2,"status":"completed"},"status":"ok","time":0.020128716}
+<<< HTTP 200
+
+>>> PUT /collections/u7c0_20261117t132038_small/index?wait=true
+{"field_name":"doc_id","field_schema":"keyword"}
+{"result":{"operation_id":4,"status":"completed"},"status":"ok","time":0.0177415}
+<<< HTTP 200
+
+>>> PUT /collections/u7c0_20261117t132038_small/index?wait=true
+{"field_name":"kb_id","field_schema":"keyword"}
+{"result":{"operation_id":6,"status":"completed"},"status":"ok","time":0.021217324}
+<<< HTTP 200
+
+>>> PUT /collections/u7c0_20261117t132038_small/index?wait=true
+{"field_name":"available_int","field_schema":"integer"}
+{"result":{"operation_id":8,"status":"completed"},"status":"ok","time":0.028639615}
+<<< HTTP 200
+upsert batch 0 (100 synthetic points): {"result":{"operation_id":9,"status":"completed"},"status":"ok","time":0.007922953} HTTP 200
+upsert batch 1 (100 synthetic points): {"result":{"operation_id":10,"status":"completed"},"status":"ok","time":0.006776158} HTTP 200
+upsert batch 2 (100 synthetic points): {"result":{"operation_id":11,"status":"completed"},"status":"ok","time":0.007324501} HTTP 200
+upsert batch 3 (100 synthetic points): {"result":{"operation_id":12,"status":"completed"},"status":"ok","time":0.006208398} HTTP 200
+
+>>> GET /collections/u7c0_20261117t132038_small
+{"result":{"status":"green","optimizer_status":"ok","indexed_vectors_count":400,"points_count":400,"segments_count":2,"config":{"params":{"vectors":{"q_1024_vec":{"size":1024,"distance":"Cosine"}},"shard_number":1,"replication_factor":1,"write_consistency_factor":1,"on_disk_payload":true,"sparse_vectors":{"lexical":{"modifier":"idf"}}},"hnsw_config":{"m":16,"ef_construct":100,"full_scan_threshold":10000,"max_indexing_threads":0,"on_disk":false},"optimizer_config":{"deleted_threshold":0.2,"vacuum_min_vector_number":1000,"default_segment_number":0,"max_segment_size":null,"memmap_threshold":null,"indexing_threshold":10000,"flush_interval_sec":5,"max_optimization_threads":null,"prevent_unoptimized":null},"wal_config":{"wal_capacity_mb":32,"wal_segments_ahead":0,"wal_retain_closed":1},"quantization_config":null},"payload_schema":{"available_int":{"data_type":"integer","points":400},"kb_id":{"data_type":"keyword","points":400},"doc_id":{"data_type":"keyword","points":400},"lex_terms":{"data_type":"keyword","points":400}},"update_queue":{"length":0}},"status":"ok","time":0.000063598}
+<<< HTTP 200
+>>> GET /metrics
+collections_total 18
+memory_active_bytes 414425088
+memory_allocated_bytes 363244464
+memory_metadata_bytes 164840688
+memory_resident_bytes 600350720
+memory_retained_bytes 5595115520
+process_threads 36
+process_open_mmaps 7683
+process_open_fds 56
+process_max_fds 1024
+process_minor_page_faults_total 313237522
+process_major_page_faults_total 339909709
+<<< HTTP 200
+
+=== G5 disk: measured from the host with docker exec qdrant-go du (see the evidence file); pausing 7 s (flush_interval_sec 5)
+
+>>> GET /collections/u7c0_20261117t132038_small
+{"result":{"status":"green","optimizer_status":"ok","indexed_vectors_count":400,"points_count":400,"segments_count":2,"config":{"params":{"vectors":{"q_1024_vec":{"size":1024,"distance":"Cosine"}},"shard_number":1,"replication_factor":1,"write_consistency_factor":1,"on_disk_payload":true,"sparse_vectors":{"lexical":{"modifier":"idf"}}},"hnsw_config":{"m":16,"ef_construct":100,"full_scan_threshold":10000,"max_indexing_threads":0,"on_disk":false},"optimizer_config":{"deleted_threshold":0.2,"vacuum_min_vector_number":1000,"default_segment_number":0,"max_segment_size":null,"memmap_threshold":null,"indexing_threshold":10000,"flush_interval_sec":5,"max_optimization_threads":null,"prevent_unoptimized":null},"wal_config":{"wal_capacity_mb":32,"wal_segments_ahead":0,"wal_retain_closed":1},"quantization_config":null},"payload_schema":{"available_int":{"data_type":"integer","points":400},"kb_id":{"data_type":"keyword","points":400},"lex_terms":{"data_type":"keyword","points":400},"doc_id":{"data_type":"keyword","points":400}},"update_queue":{"length":0}},"status":"ok","time":0.000105247}
+<<< HTTP 200
+COLLECTIONS_FOR_DU: u7c0_20261117t132038_empty u7c0_20261117t132038_small
+du wait ended after 2 s
+
+=== cleanup
+
+>>> DELETE /collections/u7c0_20261117t132038_ds
+{"result":true,"status":"ok","time":0.001431032}
+<<< HTTP 200
+
+>>> DELETE /collections/u7c0_20261117t132038_ctl
+{"result":true,"status":"ok","time":0.001200478}
+<<< HTTP 200
+
+>>> DELETE /collections/u7c0_20261117t132038_empty
+{"result":true,"status":"ok","time":0.001231776}
+<<< HTTP 200
+
+>>> DELETE /collections/u7c0_20261117t132038_small
+{"result":true,"status":"ok","time":0.003637601}
+<<< HTTP 200
+
+=== after: pre-existing collections and their point counts (read-only)
+ragflow_18ae692a25c011f0b40b0242ac140007 points=369342 status=green
+ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision points=3165 status=green
+ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision points=270833 status=green
+ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision points=4103 status=green
+ragflow_b6d5c4fe0e4445399d07b8102c27d857 points=615 status=green
+ragflow_b6d5c4fe0e4445399d07b8102c27d857_17ba796baf8645e88ee2798c1a63ae2d_vision points=27 status=green
+ragflow_b6d5c4fe0e4445399d07b8102c27d857_199eae841d3548c080fc1c8c3241e6c3_vision points=10 status=green
+ragflow_b6d5c4fe0e4445399d07b8102c27d857_422e48731cfb4148ba85978176e21bd7_vision points=21 status=green
+ragflow_b6d5c4fe0e4445399d07b8102c27d857_556143a3c88448c38f59de71c8000e62_vision points=36 status=green
+ragflow_b6d5c4fe0e4445399d07b8102c27d857_9bed36853e9e462e9930f03acfabb8a5_vision points=18 status=green
+ragflow_b6d5c4fe0e4445399d07b8102c27d857_a23e8bffb6184957b7a96696d1bdd321_vision points=10 status=green
+ragflow_doc_meta_18ae692a25c011f0b40b0242ac140007 points=35 status=green
+ragflow_doc_meta_b6d5c4fe0e4445399d07b8102c27d857 points=1 status=green
+ragflow_trial-tenant points=6 status=green
