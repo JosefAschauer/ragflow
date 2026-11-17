@@ -84,18 +84,18 @@ func u7itStore(t *testing.T) (*ChunkStore, string, func(string) string) {
 				t.Errorf("cleanup %s: %v", n, err)
 			}
 		}
-		var others []string
-		for _, n := range names() {
+		after := names()
+		for _, n := range after {
 			if strings.HasPrefix(n, prefix) {
 				t.Errorf("left behind: %s", n)
-			} else {
-				others = append(others, n)
 			}
 		}
-		slices.Sort(others)
-		slices.Sort(before)
-		if !slices.Equal(others, before) {
-			t.Errorf("collections outside the run changed: before %v after %v", before, others)
+		// Only absence is checked: other agents may create their own
+		// throwaway collections meanwhile; none of ours may vanish.
+		for _, n := range before {
+			if !slices.Contains(after, n) {
+				t.Errorf("pre-existing collection %s is gone", n)
+			}
 		}
 	})
 	return NewChunkStore(client), base, func(ds string) string { return prefix + ds }
@@ -162,6 +162,14 @@ func TestChunkStoreLiveGates(t *testing.T) {
 	}
 	// G4: a chunk without a vector is accepted into the existing collection.
 	insert(map[string]any{"id": "g5", "doc_id": "dA", "content_ltks": "alpha"})
+	// A second dense insert into the existing collection (every parse batch
+	// after the first), and a row without any lexical token: an empty
+	// lexical sparse vector on the wire.
+	insert(map[string]any{"id": "g6", "doc_id": "dC", "content_ltks": "delta", "q_4_vec": vec4(0, 1, 0, 0)},
+		map[string]any{"id": "g7", "doc_id": "dC"})
+	if got, err := s.GetChunk(ctx, base, "g7", []string{ds}); err != nil || got == nil {
+		t.Fatalf("empty-lexical row = %v, %v", got, err)
+	}
 
 	// G3 / C2k / U6: KNNScores are raw cosines; the vectorless chunk is absent.
 	var cands []map[string]any
@@ -230,7 +238,7 @@ func TestChunkStoreLiveGates(t *testing.T) {
 	if err := s.UpdateChunks(ctx, map[string]any{"doc_id": "dA"}, map[string]any{"available_int": 0}, base, ds); err != nil {
 		t.Fatal(err)
 	}
-	if res := search(&types.SearchRequest{Filter: map[string]any{"available_int": 1}}); res.Total != 1 || hitIDs(res)[0] != "g4" {
+	if res := search(&types.SearchRequest{Filter: map[string]any{"available_int": 1}}); res.Total != 3 || !slices.Contains(hitIDs(res), "g4") || slices.Contains(hitIDs(res), "g1") {
 		t.Fatalf("available = %v", hitIDs(res))
 	}
 	// C1f: delete with an exact count; then drop.

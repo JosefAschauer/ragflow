@@ -503,3 +503,27 @@ func TestChunkStorePhraseMatchesKeywordValue(t *testing.T) {
 		t.Fatalf("hits = %v", got)
 	}
 }
+
+// A projection without kb_id still serves scored searches (the chunk list
+// with keywords selects id, content_with_weight, ...): kb_id travels on the
+// wire for the scope check and is not returned.
+func TestChunkStoreScoredSearchWithProjection(t *testing.T) {
+	s := denseFixture(t)
+	for name, exprs := range map[string][]any{
+		"text":   {textExpr("alpha", nil)},
+		"dense":  {denseExpr(vec4(1, 0, 0, 0), 0.95)},
+		"hybrid": {textExpr("alpha", nil), denseExpr(vec4(1, 0, 0, 0), 0.95), recallFusion},
+	} {
+		req := searchReq(nil, exprs...)
+		req.SelectFields = []string{"id", "content_ltks", "available_int"}
+		res, err := s.Search(bg, req)
+		if err != nil || len(res.Chunks) == 0 {
+			t.Fatalf("%s: %v %v", name, res, err)
+		}
+		for _, c := range res.Chunks {
+			if _, leaked := c["kb_id"]; leaked || c["content_ltks"] == nil || c["_id"] == nil {
+				t.Fatalf("%s: row %v", name, c)
+			}
+		}
+	}
+}

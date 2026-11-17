@@ -8,6 +8,8 @@ import (
 	"reflect"
 	"slices"
 	"testing"
+
+	"ragflow/internal/engine/types"
 )
 
 const (
@@ -681,6 +683,8 @@ func TestDatasetFilterMatchesReferenceOnCompilationShapes(t *testing.T) {
 		{"doc_id": []string{}},
 		{"doc_id": "", "id": nil},
 		{"id": []string{"w1", "u2"}},
+		{"and": []any{}, "doc_id": "e"},
+		{"or": []map[string]any{}},
 	}
 	s, f := newFakeStore(t)
 	for _, r := range rows {
@@ -717,5 +721,64 @@ func TestDatasetFilterMatchesReferenceOnCompilationShapes(t *testing.T) {
 	}
 	if got := f.collections[u7Coll].matching(jsonChunk(t, filter)); len(got) != 0 {
 		t.Fatalf("empty id list matched %d points", len(got))
+	}
+}
+
+// More than one batch: 600 chunks of one document cross the insert batch,
+// the scroll cursor and the update grouping (256 each).
+func TestChunkStoreLargeDocument(t *testing.T) {
+	s, f := newFakeStore(t)
+	var rows []map[string]any
+	for i := 0; i < 600; i++ {
+		rows = append(rows, map[string]any{"id": fmt.Sprintf("c%03d", i), "doc_id": "dA", "title_tks": "old", "q_4_vec": vec4(1, 0, 0, 0)})
+	}
+	mustInsert(t, s, rows...)
+	if n := len(f.callsTo("PUT /collections/" + u7Coll + "/points")); n != 3 {
+		t.Fatalf("insert batches = %d, want 3", n)
+	}
+	if n := len(f.collections[u7Coll].points); n != 600 {
+		t.Fatalf("stored %d", n)
+	}
+	res, err := s.Search(bg, &types.SearchRequest{IndexNames: []string{u7Base}, KbIDs: []string{u7DS}, Filter: map[string]any{"doc_id": "dA"}, Offset: 300, Limit: 20})
+	if err != nil || res.Total != 600 || len(res.Chunks) != 20 {
+		t.Fatalf("listing at 300: %v total %d", err, res.Total)
+	}
+	all := f.collections[u7Coll].matching(nil)
+	if res.Chunks[0]["id"] != all[300].payload["id"] {
+		t.Fatalf("row 300 = %v, want %v", res.Chunks[0]["id"], all[300].payload["id"])
+	}
+	f.reset()
+	if err := s.UpdateChunks(bg, map[string]any{"doc_id": "dA"}, map[string]any{"title_tks": "new"}, u7Base, u7DS); err != nil {
+		t.Fatal(err)
+	}
+	if b, v := len(f.callsTo("/points/batch")), len(f.callsTo("/points/vectors")); b != 3 || v != 3 {
+		t.Fatalf("update groups: %d payload, %d vector writes", b, v)
+	}
+	for _, p := range f.collections[u7Coll].points {
+		if p.payload["title_tks"] != "new" || !reflect.DeepEqual(p.payload[lexTermsField], []any{"new"}) {
+			t.Fatalf("%v not renamed", p.payload["id"])
+		}
+	}
+	if n, err := s.DeleteChunks(bg, map[string]any{"doc_id": "dA"}, u7Base, u7DS); n != 600 || err != nil {
+		t.Fatalf("delete = %d, %v", n, err)
+	}
+}
+
+// A later insert into an existing collection reads its layout once and
+// creates only a missing payload index (the repair of a failed create).
+func TestChunkStoreInsertRepairsMissingIndex(t *testing.T) {
+	s, f := newFakeStore(t)
+	mustInsert(t, s, map[string]any{"id": "a", "doc_id": "d", "q_4_vec": vec4(1, 0, 0, 0)})
+	delete(f.collections[u7Coll].indexes, lexTermsField)
+	f.reset()
+	mustInsert(t, s, map[string]any{"id": "b", "doc_id": "d", "q_4_vec": vec4(1, 0, 0, 0)})
+	idx := f.callsTo("/index")
+	if len(idx) != 1 || idx[0].Body["field_name"] != lexTermsField {
+		t.Fatalf("index requests = %v", idx)
+	}
+	f.reset()
+	mustInsert(t, s, map[string]any{"id": "c", "doc_id": "d", "q_4_vec": vec4(1, 0, 0, 0)})
+	if got := f.routes(); !slices.Equal(got, []string{"GET /collections/" + u7Coll, "PUT /collections/" + u7Coll + "/points"}) {
+		t.Fatalf("steady-state insert requests = %v", got)
 	}
 }

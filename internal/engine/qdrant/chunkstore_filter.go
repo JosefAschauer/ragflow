@@ -45,7 +45,7 @@ func translateCondition(condition map[string]any) (map[string]any, error) {
 		switch k {
 		case "and", "or":
 			children := types.FilterClauses(v)
-			if v != nil && children == nil {
+			if items, isList := conditionList(v); v != nil && !isList || len(children) != len(items) {
 				return nil, unsupported(fmt.Sprintf("condition %s=%T", k, v))
 			}
 			var parts []any

@@ -3540,7 +3540,9 @@ Design `audits/unit7_create_form_20261117/design.md` v3.1 §3.1, §3.3, §3.4, �
   unknown value shape is refused, never dropped. `AdmitCreate` is the creation hook the router fills (R13).
 - Search side (`chunkstore_search.go`, `chunkstore_query.go`): the `query_string` subset QueryBuilder emits is
   parsed (anything else is an error naming the position); `minimum_should_match` is a `min_should` count over the
-  top-level clauses (a lone unboosted group is unwrapped, as Lucene does); hybrid = dense hits under the lexical
+  top-level clauses with a floor of one, and a lone unboosted group is unwrapped (both follow Lucene's classic parser
+  as recalled, not checked against Elasticsearch); boosts follow Lucene's NUMBER grammar, so an exponent boost
+  (`9e-05`, which `%v` can print in Question's second branch) is refused (open, unit 7 C2 report); hybrid = dense hits under the lexical
   filter, then lexical-only matches (`_score` 0); `Total` exact for listings, text and hybrid; dense `_score` and
   `KNNScores` are raw cosine. Other fusion weights, other text field sets, a scored match with `OrderBy` and unknown
   options are refused by name.

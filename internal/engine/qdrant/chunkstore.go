@@ -71,10 +71,14 @@ type storeInfo struct {
 	exists    bool
 	denseName string
 	denseSize int
+	indexed   map[string]string // payload_schema: field -> data type
 }
 
 func (s *ChunkStore) inspect(ctx context.Context, name string) (storeInfo, error) {
 	var result struct {
+		PayloadSchema map[string]struct {
+			DataType string `json:"data_type"`
+		} `json:"payload_schema"`
 		Config struct {
 			Params struct {
 				Vectors map[string]struct {
@@ -90,7 +94,10 @@ func (s *ChunkStore) inspect(ctx context.Context, name string) (storeInfo, error
 		}
 		return storeInfo{}, err
 	}
-	info := storeInfo{exists: true}
+	info := storeInfo{exists: true, indexed: map[string]string{}}
+	for field, schema := range result.PayloadSchema {
+		info.indexed[field] = schema.DataType
+	}
 	for vname, v := range result.Config.Params.Vectors {
 		if denseVectorKey.MatchString(vname) {
 			if info.denseName != "" {
@@ -121,8 +128,8 @@ func (s *ChunkStore) count(ctx context.Context, name string, filter map[string]a
 
 // ensureStore makes the collection exist at size: created when missing,
 // recreated when empty at another size, refused when it holds points at
-// another size. The payload indexes are ensured on every path, so a failure
-// after the create is repaired by the next call.
+// another size. A missing payload index is created on every path, so a
+// failure after the create is repaired by the next call.
 func (s *ChunkStore) ensureStore(ctx context.Context, baseName, datasetID, name string, size int) error {
 	info, err := s.inspect(ctx, name)
 	if err != nil {
@@ -142,7 +149,7 @@ func (s *ChunkStore) ensureStore(ctx context.Context, baseName, datasetID, name 
 		if err := s.client.request(ctx, "DELETE", name, "", nil, nil); err != nil {
 			return err
 		}
-		info.exists = false
+		info = storeInfo{}
 	}
 	if !info.exists {
 		if err := s.admit(ctx, baseName, datasetID); err != nil {
@@ -169,6 +176,9 @@ func (s *ChunkStore) ensureStore(ctx context.Context, baseName, datasetID, name 
 		}
 	}
 	for _, index := range []struct{ field, schema string }{{"doc_id", "keyword"}, {lexTermsField, "keyword"}, {"available_int", "integer"}} {
+		if info.indexed[index.field] == index.schema {
+			continue
+		}
 		if err := s.client.request(ctx, "PUT", name, "/index?wait=true", map[string]any{"field_name": index.field, "field_schema": index.schema}, nil); err != nil {
 			return err
 		}

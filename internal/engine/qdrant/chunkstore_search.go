@@ -246,11 +246,16 @@ func (s *ChunkStore) Search(ctx context.Context, req *types.SearchRequest) (*typ
 	}
 }
 
+// payloadSelector is the wire projection: the caller's fields plus kb_id,
+// which every scored hit is checked against (row() drops it again).
 func (p searchPlan) payloadSelector() any {
 	if p.fields == nil {
 		return true
 	}
-	return p.fields
+	if slices.Contains(p.fields, "kb_id") {
+		return p.fields
+	}
+	return append(slices.Clone(p.fields), "kb_id")
 }
 
 func (p searchPlan) vectors() []string {
