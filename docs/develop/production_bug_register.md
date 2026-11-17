@@ -3659,6 +3659,11 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     - The vision collection is a 128-d multivector, the v4 multivector shape.
     - The `embd_id` resolves through an untraced fallback, so RC-190 stays a config and display defect.
     - The longer chunks score lower, which fits RC-185's degraded positions. That is not proof.
+  - **Status: suspected false positive, pending review** (ragflow_p1 session, 2026-11-17). TCM Test's `embd_id`
+    resolves through `tenant_model` to the jina-hf-runtime instance. The "OCR row" match came from comparing the
+    `embd_id` string with `tenant_llm.id`: MySQL coerced the string to the integer 2. Evidence:
+    ragflow_p1 `docs/develop/audits/rc185_reencode_20261117/enumeration.md` (uncommitted, under sol review). Close it
+    once the review confirms.
 - **RC-185 (High; production `jina-hf-runtime` encodes with degraded rotary positions after any CPU fallback; found by
   the lab U0b implementer 2026-11-17, end-to-end on GPU; the lab session confirmed the restore line and the log count,
   read-only; fork code; pre-existing; not fixed):**
@@ -3702,6 +3707,11 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Production adopted the U0b native loader 2026-11-17 19:28:56Z (`rf-jina-native:1269ffd19f75`; fork `9d657566c`,
     invariant 239; revision 853c867b, bf16, batch 1, CPU fallback on; old container kept stopped for rollback).
     Before/after capture: 140/140 arrays bit-identical.
+  - Re-encode scope, corrected (ragflow_p1 enumeration 2026-11-17; under sol review): much larger than 20 documents.
+    Still only the TCM Test and TCM datasets, but it covers:
+    - their chunk, artifact-group and TCM visual-graph text vectors (about 505k);
+    - every vision point of both datasets (about 139k).
+    The TCM visual graph needs a rebuild, because its edges were chosen with degraded vectors.
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
