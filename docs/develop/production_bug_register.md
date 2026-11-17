@@ -3469,6 +3469,36 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Probable origin, by fixture match only: `kb1` and the same slugs appear in
     `test/unit_test/rag/advanced_rag/knowlege_compile/test_wiki_incremental.py`.
   - The test-isolation leak is still open.
+- **RC-167 (OSS shared-bucket mode: content-addressed commit objects of different folders share one physical key;
+  found by the RC-153 unit 3 code review r1 (astra), 2026-11-17, by reading; lab code of upstream shape; pre-existing;
+  not run; not fixed):**
+  - Where: with `oss.bucket` set, `internal/storage/oss.go:98-109` maps every logical bucket into one physical bucket
+    without the bucket in the key. So `(F, .objects/h)` and `(G, .objects/h)` are the same object.
+  - The unit 3 lifetime check (`internal/dao/file_object.go`) counts naming rows per logical bucket. Releasing F's
+    last namer therefore removes bytes that G's rows still name.
+  - Lab: runs MinIO, which is not affected (its single-bucket mode prefixes the logical bucket).
+  - Fork: its MinIO single-bucket mode prefixes `orig_bucket` (`rag/utils/minio_conn.py:53-66`). OSS was not checked.
+  - Fix direction:
+    - either put the logical bucket into the OSS key, which needs a key migration for existing objects;
+    - or refuse folder-bucket commits when OSS shared mode is configured.
+  - Production steps: none, unless production uses OSS (it uses MinIO).
+- **RC-168 (file-manager residue from the RC-153 unit 3 enumeration, design and review, 2026-11-16/17; lab code of
+  upstream shape; by reading; pre-existing; not fixed):**
+  1. Knowledgebase folder and File inserts take no parent lock: `newAFileFromKB`, `newAFileFromDataset`
+     (`document_upload.go:292`, `dao/file.go:604`) and the repair's `moveToOwnFileRow`
+     (`linked_file_repair.go:788`). A concurrent folder delete can leave orphan rows. These rows are non-LOCAL, so no
+     object is involved (design R11).
+  2. Folder dedup (`MergeDuplicateFolders`) re-parents direct LOCAL children without moving their objects, so they
+     read a bucket that does not hold them. This is RC-164 D9, deferred in unit 3.
+  3. A commit rename accepts `/` in a name. A File named `.objects/<h>` is then moved onto that key.
+  4. The mover's key can exceed the 255-byte storage key limit.
+  5. `CreateCommit` resets an unreadable previous `tree_state` to empty and continues (`file_commit.go`).
+  6. An empty object fails `Download` (enumeration S27).
+  7. Superseded pre-commit upload objects and crash leftovers are never removed (RC-164 D7b, deferred; GC needs a
+     bucket-listing design).
+  - Fix direction: one small unit for items 3-6. Item 1 joins the parent-lock protocol of unit 3 U8. Items 2 and 7 each
+    need their own design.
+  - Fork: not checked.
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
