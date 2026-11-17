@@ -24,6 +24,17 @@ On the lab engine (Qdrant) the backend dispatches by **engine**, not by dataset:
    (`fork_routes.go:422-424`, `errForkSettingsPage`).
 4. `internal/handler/document.go:1144, 1705` — document upload-name and PATCH take the fork path by the same engine
    test.
+4a. (r2) `internal/handler/dataset.go:1040` — `CheckEmbedding` takes the fork's embedding check for every dataset.
+4b. (r2) `internal/service/document/document_dataset_update.go:600` — `validateDocumentName` applies the fork's
+   255-byte rule to every document (upstream: 255 runes).
+4c. (r2) `document_dataset_update.go:895` — `checkRename`: on Qdrant without the indexed-chunk probe the rename
+   fails closed. This is an engine-capability check, not a dataset-kind check; it applies to an upstream dataset on
+   Qdrant unchanged, and the probe's "a point exists → refuse the rename" also applies to it (the Qdrant `UpdateChunks`
+   cannot rewrite title fields for any dataset).
+   Checked and not a unit 7 dispatch site: `crud.go:869` (`ListDatasets` reads profiles only for the listed ids, so it
+   is already per dataset); `server/api/fork_models.go:22` (startup wiring of the fork model resolver);
+   `admin/user_delete.go:378` (memories refused on Qdrant, rebase invariant L17: an engine capability) and `:609`
+   (`dropUserChunkStore` drops per dataset on Qdrant: an engine capability, correct for both kinds).
 5. A dataset without a profile row runs upstream's pipeline (`internal/ingestion/service/ingestion_service.go:1290-1293`:
    only a profile routes to `runForkDocument`), which writes through `DocEngine.InsertChunks`
    (`internal/ingestion/task/pipeline_executor.go:134, 143`, by `codegraph callers InsertChunks`). The Qdrant
@@ -197,7 +208,7 @@ Each "Needed" cell is a pin in the implementation unit (one pin per cell, mutati
 | --- | --- | --- | --- |
 | D1 | lab (D24A) | An upstream-profile dataset is unreachable from the web and from the API on the lab engine: create refuses (`crud.go:64-68`) and the handler never calls it on Qdrant. This is #17 itself, recorded for completeness. | `handler/dataset.go:254`, `crud.go:64` |
 | D2 | lab | Profile-less datasets on Qdrant cannot be indexed: upstream pipeline → `InsertChunks` → `unsupported`. Today unreachable (no such dataset, 27/27 profiled per predicate design F3); becomes live the moment #17 ships without Q1. | `ingestion_service.go:1290-1293`, `pipeline_executor.go:134,143`, `qdrant/docengine.go:85-87` |
-| D3 | lab | The update, document PATCH and upload-name routes dispatch by engine; a profile-less dataset on Qdrant would get the fork's validation and fork writers. What `updateForkDatasetPass` does without a profile row is not traced here. | `handler/dataset.go:501`, `handler/document.go:1144,1705` |
+| D3 | lab | The update, embedding-check, document PATCH, upload-name and document-rename name check dispatch by engine; a profile-less dataset on Qdrant would get the fork's validation and fork writers. What `updateForkDatasetPass` does without a profile row is not traced here. | `handler/dataset.go:501, 1040`, `handler/document.go:1144,1705`, `document_dataset_update.go:600` |
 | D4 | lab | The fork create branch returns before the handler's billing apps quota check, and `CreateForkDataset` runs no `CheckTenant`/`CheckFeature("dataset", write)` and no `GrantResourceOwner`, which upstream's create does. In the open-source build the billing and grant paths are likely no-ops (`permission.Checker.GrantResourceOwner` returns nil for a policy without grants); in an `ee` build they would not be. Register candidate, not a unit 7 fix. | `handler/dataset.go:254-266` vs :319-337; `crud.go:85-92, 264`; `fork_routes.go:201-318` |
 | D5 | upstream | Upstream's `useUpdateKnowledge` builds `requestBody` with `name` that is never destructured, so it reads the global `window.name`; it is overridden only because `params.name` stays in `additionalFields` and is spread after. A caller that sends no `name` would send `window.name` (usually `""`). Restoring upstream byte-identical restores this; upstream PR candidate. | `db1cd5929:web/src/hooks/use-knowledge-request.ts` `useUpdateKnowledge` (`name,` in `requestBody`) |
 | D6 | upstream | `UpdateDataset` audits its operation as `"create_dataset"`. Present in upstream `db1cd5929:internal/handler/dataset.go:440` as well. | `handler/dataset.go:472` |
@@ -215,8 +226,12 @@ Each "Needed" cell is a pin in the implementation unit (one pin per cell, mutati
 - **Q3.** Who switches the dialog: one fork-owned wrapper rendering a choice and then the upstream file
   (byte-identical to `db1cd5929`) or the fork form (E6 row 33's direction), with no engine probe in the web
   (`web/AGENTS.md`).
-- **Q4.** Backend dispatch: replace the engine test in `CreateDataset`/`UpdateDataset`/document routes with the fork
-  predicate's per-dataset answer (create: by the discriminator; update: by the profile row). This changes L18 and the
+- **Q4.** Backend dispatch: every `ForkSettingsMode` reader that decides a dataset's kind takes the fork predicate's
+  per-dataset answer instead of the engine test (create: by the discriminator; the others: by the profile row):
+  `handler/dataset.go:254` (create), `:501` (update), `:1040` (CheckEmbedding); `handler/document.go:1144` (upload
+  name), `:1705` (PATCH); `crud.go:64` (create refusal); `document_dataset_update.go:600` (validateDocumentName).
+  Readers that stay engine-wide: `crud.go:869` (already per dataset), `fork_models.go:22` (wiring), and the engine
+  capability literals `document_dataset_update.go:895`, `admin/user_delete.go:378, 609`. This changes L18 and the
   predicate design's D1/D2/D3 premise ("fork mode on ⇒ every dataset profiled"); both documents need an amendment
   reviewed before code.
 - **Q5.** Does unit 7 wait for the fork-predicate implementation (work item 6), or carry its own minimal per-dataset
@@ -226,3 +241,10 @@ Each "Needed" cell is a pin in the implementation unit (one pin per cell, mutati
 - **Q7.** Wire suite: add upstream create/update goldens (U1, U2, S2, S3, R2) to `internal/service/dataset/testdata`,
   read by Jest and by the upstream route tests, so both kinds have both halves.
 - **Q8.** D4 (missing tenant/feature/quota/grant checks on the fork create) goes to the register, not into unit 7.
+- **Q9.** Mixed-kind selection: a chat or search that selects a fork dataset and an upstream dataset together. The
+  retrieval seam must decide whether such a selection is allowed and which path answers it (today the fork route
+  serves only an all-fork-profile selection, L42). Direction: decide with Q1, before any upstream dataset can exist.
+
+## Register candidates
+
+- D4 (fork create skips quota, tenant/feature checks and the owner grant). The coordinator registers it.
