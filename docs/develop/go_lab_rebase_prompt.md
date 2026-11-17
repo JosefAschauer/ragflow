@@ -3237,7 +3237,7 @@ Design `audits/rc153_items13_20261116/design.md` v2 §6 U8, Q9 "admission into a
   transaction per file: unique name, key, `Put`, insert and grant under the lock), `CreateFolder`,
   `createFolderRecursive`, `SkillSpaceService.CreateSpace` (the space folder; a parent-gone answer drops the cached
   skills folder id), `DocumentService.addFileFromKB` and `FileDAO.addFileFromKB` (File and mapping in one
-  transaction). The mover (L47) locks its destination the same way. Every `addFileFromKB` caller already rolls the
+  transaction), `DocumentService.copyDocumentToDataset` (Document, File and mapping in one transaction, L53). The mover (L47) locks its destination the same way. Every `addFileFromKB` caller already rolls the
   document back on an error.
 - Upload and move choose keys with one function, `folderObjectKey`: free of objects and of File rows of the folder.
   A failed upload transaction releases its key through `dao.ReleaseFileObject` (kept if a row names it).
@@ -3328,6 +3328,8 @@ log lines on stdout).
   report (one JSON line per entry, then the totals line) goes to that file only; stdout keeps the zap and GORM logs.
   The file is created with `O_CREATE|O_EXCL` before the repair runs, so an existing file (an earlier run's report) is
   refused unchanged and nothing is written; a write, sync or close failure exits 1.
+- Lab run: the api service's root is read-only and its tmpfs dies with `run --rm`, so a one-off run binds a host
+  directory writable by uid 0 or gid 1000 (`-v <hostdir>:/report`, `--report /report/<name>.jsonl`).
 - Rule for upstream changes: an upstream merge that adds a stdout writer to the server startup path needs no change
   here; a new standalone command whose output a caller parses writes it to a file as this one and `--fork-abstain` do.
 - Pins: `cmd` `TestParseArgsRepairLinkedFiles` (accepted forms, `--report` missing, blank or without the mode, help
@@ -3342,11 +3344,12 @@ atomic"); RC-146/147 design §2 (U1) states `copy-failed`, `insert-failed`, `fil
 - `copyDocumentToDataset` (RC-146 U1): `ensureKBFolder` and the object copy as before, then one transaction:
   `dao.LockParentFolder` on the target's dataset folder (L48), `insertDocumentTx` (the body of `InsertDocument`:
   document, `doc_num`, owner grant, fork snapshot, L18 order unchanged), then the File row and mapping (`kbFileRows`,
-  the rows `addFileFromKB` writes). Any failure, the commit's included, rolls all of them back and removes the copied
-  object. No state leaves a Document without its File row.
-- Lock order: the folder row before the knowledgebase row, the direction of `deleteDataset` (folder rows, then
-  document, then knowledgebase), whose aborted run is the expensive deadlock victim (objects and engine data are gone
-  before its row transaction). Dataset rename takes the knowledgebase row first; a link racing a rename of its target
+  the rows `addFileFromKB` writes). A failed step or a crash before the commit leaves no row; a failed step or a
+  commit error removes the copied object. Residual: a commit that errors but landed leaves the rows without their
+  object (design note "Fix").
+- Lock order: the folder row before the knowledgebase row, the direction of `deleteDataset`, user delete and connector
+  rebuild (`file` rows before `knowledgebase`); an aborted dataset delete is the expensive deadlock victim (objects
+  and engine data are gone before its row transaction). Dataset rename takes the knowledgebase row first; a link racing a rename of its target
   can deadlock and InnoDB aborts one of them (open risk, design note "Lock order").
 - `InsertDocument` and `addFileFromKB` keep their own transactions for every other caller (upload, empty and web
   upload, connector sync, the LOCAL link branch).

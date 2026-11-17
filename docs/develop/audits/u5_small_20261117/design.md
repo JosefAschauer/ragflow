@@ -5,8 +5,8 @@ from `spike/go-qdrant-rc1` at `6e85fada2`.
 
 ## Impact checked
 
-CodeGraph CLI (`codegraph callers` / `impact`, index built for this worktree). Serena is not reachable from this
-session; method-value references were checked by grep (`\.Symbol[^(]`): none.
+CodeGraph CLI (`codegraph callers` / `impact`, index built for this worktree). Serena was not used (its tools were not
+loaded into the implementing agent); method-value references were checked by grep (`\.Symbol[^(]`): none.
 
 | Symbol | Callers | Change |
 |---|---|---|
@@ -31,6 +31,11 @@ to that file only. The file is created exclusively (`O_CREATE|O_EXCL`, an existi
 report is never overwritten) before the repair starts, so a bad path fails before any `--apply` write. A write, sync or
 close failure exits 1. Same shape as `--fork-abstain`, which writes its result to a file. `--report` without the mode
 is refused. The mode's `--help` names the flag.
+
+Lab invocation: the api service of `docker/compose.go-app.yml` has a read-only root and only tmpfs `/tmp` and
+`/ragflow-go/logs`, both lost with `run --rm`. The one-off run therefore binds a host directory writable by uid 0 or
+gid 1000 (the service runs as `0:1000` with all capabilities dropped), e.g. `-v <hostdir>:/report` and
+`--report /report/<name>.jsonl`. The ledger's "filter on lines starting with `{`" step is no longer needed.
 
 Pins (cmd): parse accepts `--report` and rejects it missing, empty or without the mode; the report writer fills the
 file and nothing reaches stdout; an existing path is refused and left unchanged; the help text names `--report`.
@@ -57,30 +62,37 @@ a failed transaction 2 with a third (`deleteDocRecordWithCounters`).
 2. `insertDocumentTx`: document, `doc_num`, owner grant, fork snapshot (L18 order unchanged);
 3. the File row and the mapping (`kbFileRows`, the rows `addFileFromKB` writes).
 
-Any failure rolls all three back and removes the copied object. The states are `copy-failed`, `insert-failed` (step 2)
-and `file-row-failed` (steps 1 and 3, and a failed commit); `rollback-failed` is gone: no state leaves rows behind.
+A failed step rolls all three back and removes the copied object. The states are `copy-failed`, `insert-failed` (step
+2) and `file-row-failed` (steps 1 and 3, and an error from the commit); `rollback-failed` is gone. A crash anywhere
+before the commit leaves no row. Residual: a `COMMIT` that returns an error but did land (connection lost after the
+server committed) leaves the rows, and `removeCopy` then removes the object they name (a listed document without its
+object). The old code had the same exposure on transaction 1's commit; it is not made worse in kind.
 `ensureKBFolder` stays before the copy in its own transaction (an empty dataset folder may remain, as today).
 
-**Lock order.** Transactions that take both the knowledgebase row and a dataset folder row:
+**Lock order.** Transactions that lock (FOR UPDATE, or a plain UPDATE/DELETE) both a `file` row and a `document` or
+`knowledgebase` row:
 
 | Writer | Order |
 |---|---|
 | `deleteDataset` row transaction (`crud.go:596-660`) | `file2document`, `file` rows, the dataset folder row (DELETE by name), `document`, `knowledgebase` |
+| user delete `deleteDatabaseRows` (`internal/admin/user_delete.go:830-1180`) | `document` rows, ingestion tasks, `file` rows (folders included, `:1092`), then `knowledgebase` (`:1145`, `:1170`); retried on 1213/1205 (`:160-230`) |
+| `ConnectorDAO.RebuildConnector` (`dao/connector.go:294`) | `file2document`, non-folder `file` rows by id, `document`, `knowledgebase` |
 | `UpdateDataset` rename (`update.go:257`, `renameDatasetFolder`) | `knowledgebase` FOR UPDATE, then UPDATE of the folder row |
 | `ensureKBFolder` (`document_upload.go:244`) | `knowledgebase` FOR UPDATE, then plain reads, inserts only when a folder is missing |
+| `FileDAO.InitDatasetDocs` (`dao/file.go:520-570`) | plain `knowledgebase` reads; `addFileFromKB` per document (folder, `file`, `file2document`) |
 | file-manager writers under a folder (L47-L50) | `file` rows only, no `knowledgebase` |
-| this link transaction | folder row FOR UPDATE, then `document`, `knowledgebase`, profile, fork config, then the new `file` and `file2document` rows |
+| this link transaction | folder row FOR UPDATE, then `document` (a new row), `knowledgebase`, profile, fork config, then the new `file` and `file2document` rows |
 
-Dataset delete and rename already disagree, so one order inverts one of them. The link takes the folder first, the
-same direction as dataset delete. Reason: dataset delete removes objects, the bucket, engine and vision data before its
+Dataset delete, user delete and connector rebuild take `file` rows before `knowledgebase`; rename takes them the other
+way round, so one order inverts one side. The link takes the folder first, the direction of the three deletes. Reason: dataset delete removes objects, the bucket, engine and vision data before its
 row transaction (`crud.go:546-594`); an aborted delete leaves rows naming missing objects until it is retried, so the
 delete is the expensive deadlock victim. Rename has done nothing irreversible when it locks. With the folder first, a
 link that meets a dataset delete waits holding nothing and then finds the folder gone (`file-row-failed`, nothing
 left). Residual (not testable on SQLite, open risk for the concurrency review): (a) link against rename of the target
 dataset can deadlock; InnoDB aborts one, both roll back cleanly; (b) if dataset delete's folder DELETE has locked a
 gap of a `file` index into which the link's new File row falls, the link waits on the delete while the delete waits on
-the folder lock; InnoDB aborts one. Before this change neither pairing could deadlock, because the link held no
-knowledgebase lock while it locked the folder.
+the folder lock; InnoDB aborts one. Before this change the link could deadlock with none of the writers above,
+because it never held a `knowledgebase` lock while it locked the folder. No MySQL pin covers the new order yet.
 
 `TestUploadRacingDatasetDeleteDoesNotDeadlockOnMySQL` (integration) covers `InsertDocument`, which is unchanged.
 
