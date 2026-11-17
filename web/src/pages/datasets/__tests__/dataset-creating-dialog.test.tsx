@@ -101,6 +101,14 @@ function chooseUpstream() {
   fireEvent.click(screen.getByTestId('dataset-kind-upstream'));
 }
 
+function chooseFork() {
+  fireEvent.click(screen.getByTestId('dataset-kind-fork'));
+}
+
+function nameValue() {
+  return (screen.getByRole('textbox') as HTMLInputElement).value;
+}
+
 function save() {
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 }
@@ -177,6 +185,36 @@ describe('dataset kind creating dialog', () => {
       pipeline_version_id: 'ver-1',
     });
     expect(onOk.mock.calls[0][1]).toBe('upstream');
+  });
+
+  // F1: the name typed so far survives a switch of the kind, both ways, and
+  // is what the switched-to form submits.
+  it('keeps the typed name from fork to upstream and submits it', async () => {
+    const onOk = jest.fn();
+    renderDialog(onOk);
+    typeName('Draft one');
+    chooseUpstream();
+
+    await waitFor(() => expect(nameValue()).toBe('Draft one'));
+    save();
+    await waitFor(() => expect(onOk).toHaveBeenCalledTimes(1));
+    expect(onOk.mock.calls[0][0].name).toBe('Draft one');
+    expect(onOk.mock.calls[0][1]).toBe('upstream');
+  });
+
+  it('keeps the typed name from upstream to fork', async () => {
+    renderDialog(jest.fn());
+    chooseUpstream();
+    typeName('Draft two');
+    chooseFork();
+
+    await waitFor(() =>
+      expect(screen.getByTestId('dataset-kind-fork')).toHaveAttribute(
+        'data-state',
+        'checked',
+      ),
+    );
+    expect(nameValue()).toBe('Draft two');
   });
 
   // W1d: upstream's create dialog stays as upstream ships it.

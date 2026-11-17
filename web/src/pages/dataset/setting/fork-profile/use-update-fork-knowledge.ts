@@ -1,6 +1,5 @@
 import message from '@/components/ui/message';
 import {
-  DatasetPipelineConfigurationKeys,
   KnowledgeApiAction,
   useKnowledgeBaseId,
 } from '@/hooks/use-knowledge-request';
@@ -8,6 +7,7 @@ import i18n from '@/locales/config';
 import { updateKb } from '@/services/knowledge-service';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { omit } from 'lodash';
+import { ForkDatasetKeys } from './fork-dataset-keys';
 
 /**
  * The dataset update of a fork-profile dataset: the caller builds the fork
@@ -33,14 +33,14 @@ export const useUpdateForkKnowledge = (shouldFetchList = false) => {
       if (data.code === 0) {
         message.success(i18n.t(`message.updated`));
         queryClient.invalidateQueries({
-          queryKey: DatasetPipelineConfigurationKeys.detail(kbId),
+          queryKey: ForkDatasetKeys.pipelineConfiguration(kbId),
         });
         if (shouldFetchList) {
           queryClient.invalidateQueries({
-            queryKey: [KnowledgeApiAction.FetchKnowledgeListByPage],
+            queryKey: ForkDatasetKeys.listByPage(),
           });
         } else {
-          queryClient.invalidateQueries({ queryKey: ['fetchKnowledgeDetail'] });
+          queryClient.invalidateQueries({ queryKey: ForkDatasetKeys.detail() });
         }
       }
       return data;

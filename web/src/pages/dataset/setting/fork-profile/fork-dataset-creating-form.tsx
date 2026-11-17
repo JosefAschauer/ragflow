@@ -23,7 +23,10 @@ export const DatasetCreatingFormId = 'dataset-creating-form';
 
 // The fork-profile create form: the method is a fork chunk method
 // (chunk_method), sent with dataset_kind=fork.
-export function ForkDatasetCreatingForm({ onOk }: IModalProps<any>) {
+export function ForkDatasetCreatingForm({
+  onOk,
+  initialValues,
+}: IModalProps<any>) {
   const { t } = useTranslation();
   const defaultModelDictionary = useFetchDefaultModelDictionary(true);
 
@@ -49,7 +52,7 @@ export function ForkDatasetCreatingForm({ onOk }: IModalProps<any>) {
   const form = useForm<z.infer<typeof FormSchema>>({
     resolver: zodResolver(FormSchema),
     defaultValues: {
-      name: '',
+      name: initialValues?.name ?? '',
       chunk_method: '',
       embedding_model: defaultModelDictionary?.embd_id,
     },

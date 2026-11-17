@@ -10,13 +10,13 @@ import {
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { InputForm as UpstreamDatasetCreatingForm } from '@/pages/datasets/dataset-creating-dialog';
-import { useState } from 'react';
+import { DatasetKind } from '@/services/fork-dataset-service';
+import { ChangeEvent, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   DatasetCreatingFormId,
   ForkDatasetCreatingForm,
 } from './fork-dataset-creating-form';
-import { DatasetKind } from './use-save-dataset-of-kind';
 
 type DatasetKindCreatingDialogProps = {
   hideModal?(): void;
@@ -29,11 +29,24 @@ const Kinds: { kind: DatasetKind; label: string }[] = [
   { kind: 'upstream', label: 'knowledgeList.datasetKindUpstream' },
 ];
 
+// Writes a value into a react-hook-form text input the way typing does: the
+// native value setter, then a bubbling input event React's onChange sees.
+function typeInto(input: HTMLInputElement, value: string) {
+  Object.getOwnPropertyDescriptor(
+    HTMLInputElement.prototype,
+    'value',
+  )!.set!.call(input, value);
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
 /**
  * The create dialog of the datasets page: the user picks the dataset kind,
  * then fills that kind's own form (the fork form, or upstream's form as
  * upstream ships it). The submit carries the chosen kind with the form's
- * values unchanged; the choice is the only switch.
+ * values unchanged; the choice is the only switch. The name typed so far
+ * survives a switch of the kind: the dialog keeps it as a draft and seeds
+ * the newly mounted form with it (the fork form through initialValues;
+ * upstream's form, which takes no initial values, through its name input).
  */
 export function DatasetKindCreatingDialog({
   hideModal,
@@ -42,6 +55,26 @@ export function DatasetKindCreatingDialog({
 }: DatasetKindCreatingDialogProps) {
   const { t } = useTranslation();
   const [kind, setKind] = useState<DatasetKind>('fork');
+  const nameDraft = useRef('');
+  const formArea = useRef<HTMLDivElement>(null);
+
+  const keepNameDraft = (e: ChangeEvent<HTMLDivElement>) => {
+    const target = e.target as unknown as HTMLInputElement;
+    if (target.name === 'name') {
+      nameDraft.current = target.value;
+    }
+  };
+
+  useEffect(() => {
+    if (kind !== 'upstream' || !nameDraft.current) {
+      return;
+    }
+    const input =
+      formArea.current?.querySelector<HTMLInputElement>('input[name="name"]');
+    if (input && input.value !== nameDraft.current) {
+      typeInto(input, nameDraft.current);
+    }
+  }, [kind]);
 
   const submit = (data?: Record<string, any>) => onOk(data ?? {}, kind);
 
@@ -80,11 +113,17 @@ export function DatasetKindCreatingDialog({
             </div>
           ))}
         </RadioGroup>
-        {kind === 'fork' ? (
-          <ForkDatasetCreatingForm key="fork" onOk={submit} />
-        ) : (
-          <UpstreamDatasetCreatingForm key="upstream" onOk={submit} />
-        )}
+        <div ref={formArea} onChange={keepNameDraft}>
+          {kind === 'fork' ? (
+            <ForkDatasetCreatingForm
+              key="fork"
+              onOk={submit}
+              initialValues={{ name: nameDraft.current }}
+            />
+          ) : (
+            <UpstreamDatasetCreatingForm key="upstream" onOk={submit} />
+          )}
+        </div>
         <DialogFooter>
           <ButtonLoading
             type="submit"

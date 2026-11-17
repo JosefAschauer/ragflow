@@ -3,27 +3,13 @@ import { useSetModalState } from '@/hooks/common-hooks';
 import { useNavigatePage } from '@/hooks/logic-hooks/navigate-hooks';
 import { KnowledgeApiAction } from '@/hooks/use-knowledge-request';
 import i18n from '@/locales/config';
-import api from '@/utils/api';
-import request from '@/utils/request';
+import {
+  createDatasetOfKind,
+  DatasetKind,
+} from '@/services/fork-dataset-service';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useCallback } from 'react';
-
-/** The two dataset kinds the create dialog offers. */
-export type DatasetKind = 'fork' | 'upstream';
-
-/**
- * POST /api/v1/datasets?dataset_kind=<kind>: the body is the chosen form's
- * values as they are; the kind travels in the query, never in the body.
- */
-export const createDatasetOfKind = (
-  body: Record<string, any>,
-  kind: DatasetKind,
-) =>
-  request(api.createKb, {
-    method: 'post',
-    data: body,
-    params: { dataset_kind: kind },
-  });
+import { ForkDatasetKeys } from './fork-dataset-keys';
 
 /**
  * The create flow of the datasets page: same return shape as upstream's
@@ -47,7 +33,7 @@ export const useSaveDatasetOfKind = () => {
       if (data.code === 0) {
         message.success(i18n.t('message.created'));
         queryClient.invalidateQueries({
-          queryKey: [KnowledgeApiAction.FetchKnowledgeList],
+          queryKey: ForkDatasetKeys.list(),
         });
       }
       return data;
