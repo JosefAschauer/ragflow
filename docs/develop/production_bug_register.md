@@ -3560,6 +3560,24 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Fix direction: read the dataset's documents and folder children under the dataset folder lock inside the row
     transaction, in unit 3's lock order.
   - Production: the fork's dataset delete was not checked.
+- **RC-173 (production venv carries dependency drift that `uv sync` would disturb; reported by the ragflow_p1 session
+  during the U0a deploy, 2026-11-17; fork environment; pre-existing; not fixed):**
+  - The production venv is the bind-mounted `/ragflow-src/.venv`. It holds a hand-placed cp39 xgboost 1.6.0 wheel that
+    `uv sync` would rebuild, so U0a was applied with `uv pip install --no-deps` of the four locked versions.
+  - `uv pip check` reports 4 incompatibilities, all present before U0a:
+    - the xgboost platform tag;
+    - infinity-emb requires numpy<2;
+    - infinity-sdk requires numpy<2;
+    - moodlepy's attrs bound.
+  - Effect: the venv is not reproducible from `uv.lock`, and a routine `uv sync` would change xgboost. Under the operator's
+    no-deprecated-modules rule, each of these is a migration candidate: drop or replace the package, or move to a
+    supported version.
+  - Fix direction: an enumeration of the four packages (who imports them, whether the import is live, a supported
+    replacement), then one lock change so that `uv sync` reproduces the venv.
+  - Lab: the lab runtime was provisioned from a copy of production's packages. Not checked for the same four.
+- U0a (colpali design §8 Track A): deployed in production 2026-11-17 12:44Z (fork `7d4af3d86`, invariant 236, operator
+  OK). Before and after: docling markdown md5 identical on 4 PDFs; 104 consumer tests with the same pass/fail set. No
+  fork `snapshot_download` passes `revision=`. `jina-hf-runtime` is unchanged and waits for U0b.
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
