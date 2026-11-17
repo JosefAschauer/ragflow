@@ -3624,6 +3624,10 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   Lucene's `query_string` NUMBER grammar (`digits[.digits]`, recalled, not checked) may refuse that boost on
   Elasticsearch. The lab's Qdrant ChunkStore accepts exponent boosts (coordinator decision). Fix direction: format
   weights with a fixed-point verb in `query_builder.go`; this is an upstream PR candidate.
+- **RC-187 (upstream web, pre-existing: `useUpdateKnowledge` puts the global `window.name` in its body; found by the
+  unit 7 enumeration (D5) and code review 2026-11-17):** `web/src/hooks/use-knowledge-request.ts:385` (upstream v1.0.0,
+  restored byte-identical in the lab) uses `name` without destructuring it. It is harmless today, because every caller
+  passes `name` and the later spread overrides it. Fix direction: destructure `name`; this is an upstream PR candidate.
 - **RC-185 (High; production `jina-hf-runtime` encodes with degraded rotary positions after any CPU fallback; found by
   the lab U0b implementer 2026-11-17, end-to-end on GPU; the lab session confirmed the restore line and the log count,
   read-only; fork code; pre-existing; not fixed):**
