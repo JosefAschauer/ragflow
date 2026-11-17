@@ -123,7 +123,7 @@ func testCommitAdmissionDuringUserDelete(t *testing.T, commitFirst bool) {
 			defer close(firstDone)
 			commit, commitErr = runCommit(context.WithValue(commitCtx, c15PauseKey{}, p))
 		}()
-		<-p.held
+		c15AwaitPause(t, p, firstDone, "the commit's share lock on I1")
 		go func() {
 			defer close(secondDone)
 			deleteErr = runDelete(t.Context())
@@ -135,7 +135,7 @@ func testCommitAdmissionDuringUserDelete(t *testing.T, commitFirst bool) {
 			defer close(firstDone)
 			deleteErr = runDelete(context.WithValue(t.Context(), c15PauseKey{}, p))
 		}()
-		<-p.held
+		c15AwaitPause(t, p, firstDone, "the delete's exclusive lock on I1")
 		go func() {
 			defer close(secondDone)
 			commit, commitErr = runCommit(commitCtx)
@@ -143,8 +143,8 @@ func testCommitAdmissionDuringUserDelete(t *testing.T, commitFirst bool) {
 	}
 	waited := mysqltest.AwaitLockWait(t, db, secondDone)
 	close(p.release)
-	<-firstDone
-	<-secondDone
+	c15AwaitDone(t, firstDone, "the first request")
+	c15AwaitDone(t, secondDone, "the second request")
 	if commitErr != nil || deleteErr != nil || !waited {
 		t.Fatalf("commit %v, delete %v, second waited %v; want both to succeed after a wait", commitErr, deleteErr, waited)
 	}
@@ -172,4 +172,30 @@ func containsFold(s, sub string) bool {
 		}
 	}
 	return false
+}
+
+// c15AwaitPause waits until the first request pauses at its lock. A request
+// that finishes without taking the lock, or a pause that does not come within
+// 60 s, fails the pin with a message (a mutant that drops the lock must fail
+// here, not hang until the test binary's timeout).
+func c15AwaitPause(t *testing.T, p *c15Pause, done <-chan struct{}, lock string) {
+	t.Helper()
+	select {
+	case <-p.held:
+	case <-done:
+		t.Fatalf("the first request finished without pausing after %s: it never took that lock", lock)
+	case <-time.After(60 * time.Second):
+		close(p.release)
+		t.Fatalf("the first request did not reach %s within 60 s", lock)
+	}
+}
+
+// c15AwaitDone waits up to 90 s for a request to finish.
+func c15AwaitDone(t *testing.T, done <-chan struct{}, what string) {
+	t.Helper()
+	select {
+	case <-done:
+	case <-time.After(90 * time.Second):
+		t.Fatalf("%s did not finish within 90 s after the release", what)
+	}
 }

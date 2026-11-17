@@ -171,38 +171,54 @@ Run: `-run TestFileWriteErrorCode ./internal/handler/` (with `TestCommitAuthz_H2
 | F-lock-conflict-1205-dropped | --- FAIL: TestCommitAuthz_H2_SentinelResponses (0.04s); --- FAIL: TestCommitAuthz_H2_SentinelResponses/lock_wait_timeout_(X1_unit_form) (0.01s); --- FAIL: TestFileWriteErrorCode (0.00s); --- FAIL: TestFileWriteErrorCode/lock_wait_timeout (0.00s) | KILLED |
 | F-conflict-not-mapped | --- FAIL: TestFileWriteErrorCode (0.00s); --- FAIL: TestFileWriteErrorCode/deadlock (0.00s); --- FAIL: TestFileWriteErrorCode/lock_wait_timeout (0.00s) | KILLED |
 
-## Integration pins (lab MySQL): written, compiled, NOT run
+## Integration pins (lab MySQL)
 
-Runner: `docker/go-lab-mysql-it.sh` (throwaway database and user `rc153u3_<runid>` in `ragflow-go-stack-mysql-go-1`,
-ALL on that database plus the global, read-only PROCESS privilege for `information_schema.innodb_trx`; internal lab
-network only; EXIT trap drops user and database). Helpers read `FORKQUERY_TEST_MYSQL_DB` through
-`internal/dao/mysqltest`, so a user that owns one database suffices.
+Runner: `docker/go-lab-mysql-it.sh`. It creates a throwaway database and user `rc153u3_<runid>` in
+`ragflow-go-stack-mysql-go-1` as root via `docker exec` (password read inside the container, never printed). The user gets
+ALL on that database, the global read-only PROCESS privilege and SELECT on `performance_schema.data_lock_waits`,
+`data_locks` and `metadata_locks`. The run joins only the internal lab network, uses `-p 1`, and an EXIT trap drops the
+user and the database. The helpers read `FORKQUERY_TEST_MYSQL_DB` through `internal/dao/mysqltest` (one database,
+tables dropped per test with FOREIGN_KEY_CHECKS off). The runs were executed by the coordinator (the implementer's
+session was not permitted the root SQL step).
 
-The first run (2026-11-16) was refused by the session's permission classifier before it executed (root SQL in the lab
-MySQL container); no database, user or container was created. Every integration pin and its mutant below is therefore
-**not run**. Command to run once permitted:
+- Run 1: every waiter missed by the probe, and two packages clobbered one shared database. Fixed by `-p 1`, the FK-safe
+  reset and a diagnostic dump.
+- Run 2: the dump showed the waiter (a `DELETE` in state `updating`) blocked behind the holder, but invisible in
+  `information_schema.innodb_trx` to the test user. Fixed: the probe reads `performance_schema.data_lock_waits` joined
+  to `data_locks` of the test database, with a process-list fallback.
+- Run 3 (2026-11-16): **all integration pins pass** in `internal/dao`, `internal/service/file` and `internal/admin`. The
+  tests that need server-wide CREATE skip with a reason; `deepdoc/native` fails for missing testdata under the
+  integration tag and is not judged.
 
-```
-IT_DB_PREFIX=rc153u3 GO_LAB_BUILD=/home/jo/rf/ragflow-go-lab/build-u2adm LAB_RUNTIME_VISION=/home/jo/rf/ragflow_go/.runtime/vision \
-  timeout 2400 bash docker/go-lab-mysql-it.sh -count=1 -v -run '<pin>' <pkg>
-```
+Integration mutation check (`run_it_mutants.sh` in the session scratchpad; definitions `mutants/integration.json`): one
+pin per container, the staged mutant overlaid read-only, verdict from the pin's own `--- FAIL:`/`--- PASS:` line and its
+package line, never from the exit code. Run 1 of the mutation check: **15 of 15 KILLED**.
 
-Read the package line, not the exit code: the integration tag also runs `deepdoc/native` tests without their testdata.
-
-| Pin | Package | Named mutant (definition in `mutants/*.json`) | Run |
+| Label | Pin | Mutant | Verdict |
 |---|---|---|---|
-| `TestReleaseWaitsForACommitHoldingTheBucketOnMySQL` (L5) | dao | U1-L5-no-bucket-lock | not run |
-| `TestAdmissionAfterTheDeleteDropsTheOldSideOnMySQL` (L6) | dao | U1-A1c-candidates-only (admission by a plain read) | not run |
-| `TestAdmissionBeforeTheDeleteKeepsTheObjectOnMySQL` (L6b) | dao | U1-A2c-no-share-lock | not run |
-| `TestAdmissionWithTheBucketRowGoneOnMySQL` (L7) | dao | U1-L8-bucket-row-required | not run |
-| `TestAdmissionOfAbsentHashesTakesNoRangeLockOnMySQL` (R2-2, new) | dao | U1-A2-range-share-lock | not run |
-| `TestDedupAgainstACommitLockOrderOnMySQL` (X1 commit vs dedup) | dao | F-lock-conflict-1205-dropped / IsLockConflict removed | not run |
-| `TestMoveWaitsForACommitOfTheSameFileOnMySQL` (M11) | service/file | `FOR UPDATE` removed from the move's row statement | not run |
-| `TestCrossingFolderMovesLeaveNoCycleOnMySQL` (M16) | service/file | U4-M16-root-lock-missing | not run |
-| `TestCommitAndMoveDeadlockAnswersConflictOnMySQL` (X1) | service/file | U4-M6-no-copy-compensation; IsLockConflict removed | not run |
-| `TestMoveLockWaitTimeoutAnswersConflictOnMySQL` (X1 1205) | service/file | F-lock-conflict-1205-dropped | not run |
-| `TestCommitAndHistoryDeleteDeadlockAnswersConflictOnMySQL` (X1 commit vs history delete, new) | service/file | U2-C12-no-compensation; IsLockConflict removed | not run |
-| `TestUploadAndMoveOfOneNameKeepEachOthersBytesOnMySQL` (UP3) | service/file | U8-UP4-upload-parent-not-required | not run |
-| `TestMoveIntoAFolderDuringItsDeleteOnMySQL` (D12) | service/file | U4-M15b-destination-not-required; folder `FOR UPDATE` removed in the delete | not run |
-| `TestDedupAndFolderMoveSerialiseOnTheRootOnMySQL` (DD3) | service/file | U9-DD3-root-lock-missing | not run |
-| `TestCommitAdmissionDuringUserDeleteOnMySQL` (C15, new) | admin | U6-UD6-objects-before-rows; U1-A2c-no-share-lock | not run |
+| L5 | `TestReleaseWaitsForACommitHoldingTheBucketOnMySQL` | U1-L5-no-bucket-lock | KILLED |
+| L6 | `TestAdmissionAfterTheDeleteDropsTheOldSideOnMySQL` | IT-L6-admission-by-plain-read | KILLED |
+| L6b | `TestAdmissionBeforeTheDeleteKeepsTheObjectOnMySQL` | U1-A2c-no-share-lock | KILLED |
+| L7 | `TestAdmissionWithTheBucketRowGoneOnMySQL` | U1-L8-bucket-row-required | KILLED |
+| R2-2 | `TestAdmissionOfAbsentHashesTakesNoRangeLockOnMySQL` | U1-A2-range-share-lock | KILLED |
+| X1-dedup | `TestDedupAgainstACommitLockOrderOnMySQL` | IT-lock-conflict-not-recognized | KILLED |
+| M11 | `TestMoveWaitsForACommitOfTheSameFileOnMySQL` | IT-M11-move-rows-unlocked | KILLED |
+| M16 | `TestCrossingFolderMovesLeaveNoCycleOnMySQL` | U4-M16-root-lock-missing | KILLED |
+| X1-move | `TestCommitAndMoveDeadlockAnswersConflictOnMySQL` | IT-lock-conflict-not-recognized | KILLED |
+| X1-1205 | `TestMoveLockWaitTimeoutAnswersConflictOnMySQL` | F-lock-conflict-1205-dropped | KILLED |
+| X1-history | `TestCommitAndHistoryDeleteDeadlockAnswersConflictOnMySQL` | IT-lock-conflict-not-recognized | KILLED |
+| UP3 | `TestUploadAndMoveOfOneNameKeepEachOthersBytesOnMySQL` | U8-UP4-upload-parent-not-required | KILLED |
+| D12 | `TestMoveIntoAFolderDuringItsDeleteOnMySQL` | U4-M15b-destination-not-required | KILLED |
+| DD3 | `TestDedupAndFolderMoveSerialiseOnTheRootOnMySQL` | U9-DD3-root-lock-missing | KILLED |
+| C15 | `TestCommitAdmissionDuringUserDeleteOnMySQL` | U1-A2c-no-share-lock | KILLED (by the 10-minute go test timeout; see below) |
+
+C15 was killed only by `panic: test timed out after 10m0s`, not by an assertion: under the mutant the commit-first
+order never takes its share lock, so the pause never fired and the test blocked on it. The pin now bounds every wait
+(`c15AwaitPause`: a first request that finishes without pausing, or no pause within 60 s, fails the pin with a message;
+`c15AwaitDone`: 90 s). The C15 mutant was re-staged for that version; its re-run result is recorded below when run.
+
+Mutant choices that differ from the design's pin tables: the three X1 deadlock cells use "lock conflict not recognized"
+(`IsLockConflict` always false) instead of "compensation skipped", because InnoDB picks the victim and a compensation
+mutant would only be caught when the commit loses. D12 uses "destination not required"; dropping the delete's folder
+lock leaves its delete-first order without a locking statement to pause at, so the pin would only fail by the
+test-binary timeout.

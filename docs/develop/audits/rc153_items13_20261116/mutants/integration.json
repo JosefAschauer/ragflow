@@ -1,0 +1,137 @@
+[
+ {
+  "label": "L5",
+  "pin": "TestReleaseWaitsForACommitHoldingTheBucketOnMySQL",
+  "pkg": "./internal/dao/",
+  "mutant": "U1-L5-no-bucket-lock",
+  "file": "internal/dao/file_object.go",
+  "old": "\tif err := tx.Clauses(clause.Locking{Strength: \"UPDATE\"}).Select(\"id\").Where(\"id = ?\", bucket).Find(&folders).Error; err != nil {",
+  "new": "\tif err := tx.Select(\"id\").Where(\"id = ?\", bucket).Find(&folders).Error; err != nil {"
+ },
+ {
+  "label": "L6",
+  "pin": "TestAdmissionAfterTheDeleteDropsTheOldSideOnMySQL",
+  "pkg": "./internal/dao/",
+  "mutant": "IT-L6-admission-by-plain-read",
+  "file": "internal/dao/file_object.go",
+  "old": "\tif lockFileObjectNamerSeam != nil {\n\t\tlockFileObjectNamerSeam()\n\t}",
+  "new": "\tif len(newIDs) > 0 {\n\t\treturn &FileObjectNamer{Table: \"file_commit_item\", ID: newIDs[0]}, nil\n\t}\n\tif lockFileObjectNamerSeam != nil {\n\t\tlockFileObjectNamerSeam()\n\t}"
+ },
+ {
+  "label": "L6b",
+  "pin": "TestAdmissionBeforeTheDeleteKeepsTheObjectOnMySQL",
+  "pkg": "./internal/dao/",
+  "mutant": "U1-A2c-no-share-lock",
+  "file": "internal/dao/file_object.go",
+  "old": "\t\tif err := db.Clauses(clause.Locking{Strength: \"SHARE\"}).Select(\"id\", \"new_hash\"",
+  "new": "\t\tif err := db.Select(\"id\", \"new_hash\""
+ },
+ {
+  "label": "L7",
+  "pin": "TestAdmissionWithTheBucketRowGoneOnMySQL",
+  "pkg": "./internal/dao/",
+  "mutant": "U1-L8-bucket-row-required",
+  "file": "internal/dao/file_object.go",
+  "old": "Select(\"id\").Where(\"id = ?\", bucket).Find(&folders).Error; err != nil {",
+  "new": "Select(\"id\").Where(\"id = ?\", bucket).First(&folders).Error; err != nil {"
+ },
+ {
+  "label": "R2-2",
+  "pin": "TestAdmissionOfAbsentHashesTakesNoRangeLockOnMySQL",
+  "pkg": "./internal/dao/",
+  "mutant": "U1-A2-range-share-lock",
+  "file": "internal/dao/file_object.go",
+  "old": "\tif err := db.Model(&entity.FileCommitItem{}).Where(\"new_hash = ? AND new_bucket = ?\", hash, bucket).Pluck(\"id\", &newIDs).Error; err != nil {",
+  "new": "\tif err := db.Clauses(clause.Locking{Strength: \"SHARE\"}).Model(&entity.FileCommitItem{}).Where(\"new_hash = ? AND new_bucket = ?\", hash, bucket).Pluck(\"id\", &newIDs).Error; err != nil {"
+ },
+ {
+  "label": "X1-dedup",
+  "pin": "TestDedupAgainstACommitLockOrderOnMySQL",
+  "pkg": "./internal/dao/",
+  "mutant": "IT-lock-conflict-not-recognized",
+  "file": "internal/dao/lock_conflict.go",
+  "old": "\treturn errors.As(err, &mysqlErr) && (mysqlErr.Number == 1213 || mysqlErr.Number == 1205)",
+  "new": "\treturn errors.As(err, &mysqlErr) && false"
+ },
+ {
+  "label": "M11",
+  "pin": "TestMoveWaitsForACommitOfTheSameFileOnMySQL",
+  "pkg": "./internal/service/file/",
+  "mutant": "IT-M11-move-rows-unlocked",
+  "file": "internal/service/file/file_folder.go",
+  "old": "\tif err := tx.Clauses(clause.Locking{Strength: \"UPDATE\"}).Where(\"id IN ?\", lockIDs).Order(\"id\").Find(&rows).Error; err != nil {",
+  "new": "\tif err := tx.Where(\"id IN ?\", lockIDs).Order(\"id\").Find(&rows).Error; err != nil {"
+ },
+ {
+  "label": "M16",
+  "pin": "TestCrossingFolderMovesLeaveNoCycleOnMySQL",
+  "pkg": "./internal/service/file/",
+  "mutant": "U4-M16-root-lock-missing",
+  "file": "internal/service/file/file_folder.go",
+  "old": "\tif len(rootIDs) > 0 {\n\t\tvar roots []*entity.File",
+  "new": "\tif len(rootIDs) < 0 {\n\t\tvar roots []*entity.File"
+ },
+ {
+  "label": "X1-move",
+  "pin": "TestCommitAndMoveDeadlockAnswersConflictOnMySQL",
+  "pkg": "./internal/service/file/",
+  "mutant": "IT-lock-conflict-not-recognized",
+  "file": "internal/dao/lock_conflict.go",
+  "old": "\treturn errors.As(err, &mysqlErr) && (mysqlErr.Number == 1213 || mysqlErr.Number == 1205)",
+  "new": "\treturn errors.As(err, &mysqlErr) && false"
+ },
+ {
+  "label": "X1-1205",
+  "pin": "TestMoveLockWaitTimeoutAnswersConflictOnMySQL",
+  "pkg": "./internal/service/file/",
+  "mutant": "F-lock-conflict-1205-dropped",
+  "file": "internal/dao/lock_conflict.go",
+  "old": "(mysqlErr.Number == 1213 || mysqlErr.Number == 1205)",
+  "new": "(mysqlErr.Number == 1213)"
+ },
+ {
+  "label": "X1-history",
+  "pin": "TestCommitAndHistoryDeleteDeadlockAnswersConflictOnMySQL",
+  "pkg": "./internal/service/file/",
+  "mutant": "IT-lock-conflict-not-recognized",
+  "file": "internal/dao/lock_conflict.go",
+  "old": "\treturn errors.As(err, &mysqlErr) && (mysqlErr.Number == 1213 || mysqlErr.Number == 1205)",
+  "new": "\treturn errors.As(err, &mysqlErr) && false"
+ },
+ {
+  "label": "UP3",
+  "pin": "TestUploadAndMoveOfOneNameKeepEachOthersBytesOnMySQL",
+  "pkg": "./internal/service/file/",
+  "mutant": "U8-UP4-upload-parent-not-required",
+  "file": "internal/service/file/file_upload.go",
+  "old": "\t\t\tif _, err := dao.LockParentFolder(ctx, tx, lastFolder.ID); err != nil {\n\t\t\t\treturn err\n\t\t\t}\n\t\t\tuniqueName",
+  "new": "\t\t\tuniqueName"
+ },
+ {
+  "label": "D12",
+  "pin": "TestMoveIntoAFolderDuringItsDeleteOnMySQL",
+  "pkg": "./internal/service/file/",
+  "mutant": "U4-M15b-destination-not-required",
+  "file": "internal/service/file/file_folder.go",
+  "old": "\t\tdest, ok := locked[destFolder.ID]\n\t\tif !ok || dest.Type != FileTypeFolder {",
+  "new": "\t\tdest, ok := locked[destFolder.ID]\n\t\tif !ok {\n\t\t\tdest, ok = destFolder, true\n\t\t}\n\t\tif !ok || dest.Type != FileTypeFolder {"
+ },
+ {
+  "label": "DD3",
+  "pin": "TestDedupAndFolderMoveSerialiseOnTheRootOnMySQL",
+  "pkg": "./internal/service/file/",
+  "mutant": "U9-DD3-root-lock-missing",
+  "file": "internal/dao/file_object.go",
+  "old": "\tif err := tx.Clauses(clause.Locking{Strength: \"UPDATE\"}).Where(\"id = ?\", rootID).Find(&locked).Error; err != nil {\n\t\treturn fmt.Errorf(\"lock tenant root: %w\", err)\n\t}",
+  "new": "\t_ = locked"
+ },
+ {
+  "label": "C15",
+  "pin": "TestCommitAdmissionDuringUserDeleteOnMySQL",
+  "pkg": "./internal/admin/",
+  "mutant": "U1-A2c-no-share-lock",
+  "file": "internal/dao/file_object.go",
+  "old": "\t\tif err := db.Clauses(clause.Locking{Strength: \"SHARE\"}).Select(\"id\", \"new_hash\"",
+  "new": "\t\tif err := db.Select(\"id\", \"new_hash\""
+ }
+]
