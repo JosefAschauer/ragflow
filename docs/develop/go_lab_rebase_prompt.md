@@ -3517,3 +3517,34 @@ Design `audits/seam_audit_20261114/fork_predicate_design.md` v1.2 (D1-D6, review
 - Tests: fork mode is process-wide; a test that needs upstream routing declares it off (`forkmodetest.Off`, or the
   upstream create fixture `testDatasetCreateService`), a fork test that sets a qdrant-typed engine declares it on.
   Such tests never call `t.Parallel`.
+
+## L60 — Upstream datasets on the qdrant engine live in one collection per dataset, written and searched by `qdrant.ChunkStore` (unit 7 C1/C2, 2026-11-17)
+
+Design `audits/unit7_create_form_20261117/design.md` v3.1 §3.1, §3.3, §3.4, §8; C0 `c0/c0_report.md` r2.
+
+- Layout (`internal/engine/qdrant/chunkstore.go`): `chunks_<baseName>_<datasetID>`, `baseName` = `ragflow_<tenant>`;
+  dense `q_<dim>_vec` (cosine), sparse `lexical` (modifier idf), payload = the chunk map without its vector,
+  `kb_id` stamped, `available_int` defaulted to 1, `lex_terms` and `lexical_spec_kwd`; point id
+  `StorageID(chunk id)`, the chunk id in `payload.id`; payload indexes `doc_id`, `lex_terms` (keyword),
+  `available_int` (integer). The `chunks_` prefix keeps these collections out of every `ragflow_` predicate
+  (`TextCollection`, the fork's migration scripts). Fork collections, their writer and `qdrant.DocEngine` are
+  untouched.
+- Lexical spec (`chunkstore_lexical.go`, `lexicalSpecVersion`): QueryBuilder's seven fields and boosts; token fields
+  split on whitespace, a `*_kwd` value one term as stored; FNV-1a 32 term index; weight = Σ boost × tf-part
+  (min(tf, 1), or tf/(tf+1.2) for `*_ltks`). Changing any rule changes the version constant; stored points then
+  need a rewrite.
+- Write side: create on the first write carrying a vector; a vectorless first write is refused
+  (`ErrStoreMissing`); another dense size is refused when the collection holds points (`ErrStoreSize`), recreated
+  when it is empty. `UpdateChunks` on a missing collection is a nil no-op; a lexical or dense change is two writes
+  (payloads, then vectors; a re-run repairs). Conditions are translated after `types.CompilationFilter`; an
+  unknown value shape is refused, never dropped. `AdmitCreate` is the creation hook the router fills (R13).
+- Search side (`chunkstore_search.go`, `chunkstore_query.go`): the `query_string` subset QueryBuilder emits is
+  parsed (anything else is an error naming the position); `minimum_should_match` is a `min_should` count over the
+  top-level clauses (a lone unboosted group is unwrapped, as Lucene does); hybrid = dense hits under the lexical
+  filter, then lexical-only matches (`_score` 0); `Total` exact for listings, text and hybrid; dense `_score` and
+  `KNNScores` are raw cosine. Other fusion weights, other text field sets, a scored match with `OrderBy` and unknown
+  options are refused by name.
+- Upstream merge rule: an upstream change to the Elasticsearch filter builder, `QueryBuilder.Question`'s output
+  syntax, the default field set or a new `ExtraOptions` key must be mirrored here, or the pins
+  (`chunkstore_*_test.go`, the reference evaluator `esMatches`) go red first. Integration:
+  `docker/go-lab-qdrant-it.sh` against qdrant-go.
