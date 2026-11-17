@@ -556,3 +556,28 @@ func TestChunkStoreScoredSearchWithProjection(t *testing.T) {
 		}
 	}
 }
+
+// Retrieval's select list carries Infinity's row_id(); Qdrant refuses it as a
+// with_payload path (HTTP 400, measured on qdrant 1.19), so the payload
+// selector leaves engine functions out and keeps the payload keys.
+func TestChunkStorePayloadSelectorSkipsEngineFunctions(t *testing.T) {
+	p, err := planSearch(&types.SearchRequest{SelectFields: []string{"content_with_weight", "row_id()", "_score", "q_4_vec"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, ok := p.payloadSelector().([]string)
+	if !ok {
+		t.Fatalf("selector %v", p.payloadSelector())
+	}
+	if slices.Contains(got, "row_id()") {
+		t.Fatalf("row_id() reached with_payload: %v", got)
+	}
+	for _, want := range []string{"id", "content_with_weight", "kb_id"} {
+		if !slices.Contains(got, want) {
+			t.Fatalf("%s missing from %v", want, got)
+		}
+	}
+	if p.vectorField != "q_4_vec" {
+		t.Fatalf("vector field %q", p.vectorField)
+	}
+}
