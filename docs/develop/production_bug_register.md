@@ -3699,6 +3699,9 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     The re-encode itself is the operator's decision.
   - Lab: lab ingests in the same window also encoded through the degraded runtime (via the egress). Lab vectors are
     not counted yet.
+  - Production adopted the U0b native loader 2026-11-17 19:28:56Z (`rf-jina-native:1269ffd19f75`; fork `9d657566c`,
+    invariant 239; revision 853c867b, bf16, batch 1, CPU fallback on; old container kept stopped for rollback).
+    Before/after capture: 140/140 arrays bit-identical.
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
