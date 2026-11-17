@@ -26,6 +26,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	mysqldriver "github.com/go-sql-driver/mysql"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
 	"go.uber.org/zap/zaptest/observer"
@@ -1136,5 +1137,84 @@ func TestLinkLocalFileLocksTheFileBeforeTheDocument(t *testing.T) {
 	}
 	if want := []string{"lock file", "insert document", "insert file2document"}; !slices.Equal(got, want) {
 		t.Fatalf("link statements from the file lock = %v, want %v", got, want)
+	}
+}
+
+// conflictMappings fails the mapping insert with MySQL 1213, on the first
+// attempt only or on every one, and counts the attempts.
+func (f *linkFixture) conflictMappings(every bool) *atomic.Int32 {
+	f.t.Helper()
+	var attempts atomic.Int32
+	inject := func(tx *gorm.DB) {
+		if tx.Statement.Table != "file2document" {
+			return
+		}
+		if n := attempts.Add(1); every || n == 1 {
+			_ = tx.AddError(&mysqldriver.MySQLError{Number: 1213, Message: "injected deadlock"})
+		}
+	}
+	if err := f.db.Callback().Create().Before("gorm:create").Register("test:conflict-mapping", inject); err != nil {
+		f.t.Fatal(err)
+	}
+	f.t.Cleanup(func() { _ = f.db.Callback().Create().Remove("test:conflict-mapping") })
+	return &attempts
+}
+
+// Code review r1 F1 (handover unit 5): both link transactions run after the
+// request was answered, so a lock conflict is retried. A conflict on the
+// first attempt is retried and the link completes; a conflict on every
+// attempt stops after three, writes nothing, removes the copied object and
+// is logged at error level with state lock-conflict.
+func TestLinkRetriesALockConflict(t *testing.T) {
+	type linkCase struct {
+		name, message, fileID string
+		setup                 func(*linkFixture)
+	}
+	for _, link := range []linkCase{
+		{name: "dataset file", message: "convertFiles: dataset file not linked", fileID: "src-file",
+			setup: func(f *linkFixture) { f.source() }},
+		{name: "LOCAL file", message: "convertFiles: file not linked", fileID: "shared-file",
+			setup: func(f *linkFixture) { f.localLinkSource("", "pdf") }},
+	} {
+		for _, every := range []bool{false, true} {
+			t.Run(link.name+map[bool]string{false: "/conflict once", true: "/conflict every attempt"}[every], func(t *testing.T) {
+				f := newLinkFixture(t, "kb-a", "kb-b")
+				link.setup(f)
+				attempts := f.conflictMappings(every)
+				// common.Error reads the process log level.
+				if err := common.InitLogger("info", common.FileOutput{}, "test"); err != nil {
+					t.Fatal(err)
+				}
+				core, logs := observer.New(zapcore.WarnLevel)
+				previous := common.Logger
+				common.Logger = zap.New(core)
+				t.Cleanup(func() { common.Logger = previous })
+				f.link("add", link.fileID, "kb-b")
+
+				failures := logs.FilterMessageSnippet(link.message).All()
+				if !every {
+					if attempts.Load() != 2 || len(failures) != 0 {
+						t.Fatalf("attempts %d, failure logs %v; want the retry to complete the link", attempts.Load(), failures)
+					}
+					copied := f.copied("kb-b")
+					if f.docNum("kb-b") != 1 || len(f.mappingsOfFile(f.fileOf(copied.ID).ID)) == 0 {
+						t.Fatalf("doc_num %d; want the link complete", f.docNum("kb-b"))
+					}
+					return
+				}
+				if attempts.Load() != 3 {
+					t.Fatalf("attempts = %d, want 3", attempts.Load())
+				}
+				if docs := f.docsOf("kb-b"); len(docs) != 0 || f.docNum("kb-b") != 0 {
+					t.Fatalf("documents %d, doc_num %d; want nothing written", len(docs), f.docNum("kb-b"))
+				}
+				if keys := f.objects("kb-b"); len(keys) != 0 {
+					t.Fatalf("objects left in the target = %v", keys)
+				}
+				if len(failures) != 1 || failures[0].Level != zapcore.ErrorLevel || failures[0].ContextMap()["state"] != "lock-conflict" {
+					t.Fatalf("failure logs = %v, want one error-level lock-conflict", failures)
+				}
+			})
+		}
 	}
 }

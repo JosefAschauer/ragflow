@@ -150,9 +150,14 @@ then `insertDocumentTx`, then the mapping. A file gone by the lock refuses the l
 `file-lock-failed`, `file-gone`, `insert-failed`, `mapping-failed`, logged as "convertFiles: file not linked".
 
 Writers the new lock reaches (it can fail only this link): file delete (`deleteFileRow` locks the File row), move
-(L47), commit (L45) and user delete lock the same row; none of them holds a `document` or `knowledgebase` lock before
-it, so no new cycle. Residual (pre-existing, narrowed): a file delete reads the mappings before its row transaction,
-so a link committed in between leaves a mapping to the deleted File.
+(L47) and commit (L45) lock the same row and hold no `document` or `knowledgebase` lock before it, so they form no
+cycle with the link. User delete can (code review r1 F2): it deletes `file2document` rows by `document_id` and
+`file_id` (secondary indexes, next-key locks) and the user's documents before it deletes File rows
+(`user_delete.go:1045-1092`); a link holding File X (or, for a dataset-file link, the folder) whose document or
+mapping insert falls into a gap the delete locked waits on the delete, while the delete waits on File X. InnoDB aborts
+one: the user delete retries its row transaction (`dao.RetryLockConflicts`), and the link retries its own (fix 6); a
+link into a user who is being deleted is moot either way. Residual (pre-existing, narrowed): a file delete reads the
+mappings before its row transaction, so a link committed in between leaves a mapping to the deleted File (register).
 
 | Shape \ failing step | file gone at the lock | document insert | fork snapshot | mapping |
 |---|---|---|---|---|
@@ -212,6 +217,32 @@ holds the knowledgebase row and updates the folder; a link holds the folder and 
 Pins: `TestUpdateForkDatasetRenamesTheDatasetFolder` (R1-R4), `TestUpdateForkDatasetRenameRollsBackWhenTheFolderRefuses`
 (R5-R7), `TestUpdateForkDatasetRenamesTheFolderAfterTheDatasetLock` (R8).
 
+## Fix 6: the link transactions retry a lock conflict (code review r1 F1)
+
+Both link transactions run in the `LinkToDatasets` goroutine after the handler answered success
+(`file2document.go:168-178`, `handler/file.go:668-676`), so a link chosen as a deadlock victim (pairing (a) with a
+rename, or the user-delete cell of fix 3) was dropped with a warning. `copyDocumentToDataset` and
+`insertLinkedDocument` now run their transaction through `dao.RetryLockConflicts`: up to three attempts with a short
+jittered pause, only on 1213/1205; the copied object stays valid between attempts and every row the transaction writes
+is new (the Document id is fixed, the File and mapping ids are drawn per attempt).
+
+The retry has one owner: `isLockConflict`/`retryLockConflicts` and their constant moved from `internal/admin/user_delete.go`
+to `internal/dao/lock_conflict.go` beside `dao.IsLockConflict`; user delete calls `dao.RetryLockConflicts` with the same
+three attempts.
+
+Retries exhausted: the link writes nothing, removes the copied object and gets state `lock-conflict`.
+`logLinkFailure` logs it at error level (every other state stays a warning) and audits it as a failed
+`link_file_to_dataset` operation with code `CodeConflict` and the file and dataset ids. Where it can be seen: the
+server log at error level (operators); the audit log in the enterprise build (`common.Audit`; the OSS sink is a
+no-op); for the user, only the file manager's dataset list for the file, which does not show the target. This tree has
+no user-facing surface for a failure after the request was answered; adding one is a product decision outside U5.
+
+Pins: `TestLinkRetriesALockConflict` (dataset file and LOCAL file, each with a 1213 on the first attempt: retried and
+complete; and on every attempt: three attempts, nothing written, object removed, one error-level `lock-conflict` log);
+`internal/dao` `TestRetryLockConflicts` (success, 1213 and 1205 then success, conflict on every attempt, another error,
+a cancelled context); `internal/admin` `TestDeleteUserRetriesTheTransactionOnALockConflict` (unchanged) on the moved
+helper. I2 now requires the link's copy whole in both outcomes: a link victim completes on its second attempt.
+
 ## Findings for the coordinator
 
 - Residual of fix 3 (register only, per the coordinator): a file delete reads the File's mappings before its row
@@ -266,3 +297,10 @@ Impact checked for fixes 3 and 4 (CodeGraph CLI): `convertFiles` <- `LinkToDatas
 | f4 folder rename on `dao.DB` | R8 |
 | i1r folder lock after the insert (integration, restaged) | I1: staged, run by the coordinator |
 | fi fork update without the folder rename (integration file unaffected; unit cells above) | staged only |
+| r1 dataset-file link without the retry | `TestLinkRetriesALockConflict` dataset cells |
+| r2 LOCAL link without the retry | `TestLinkRetriesALockConflict` LOCAL cells |
+| r3 exhausted retries keep the step state | dataset "every attempt" cell |
+| r4 one attempt (`lockConflictAttempts = 1`) | `TestRetryLockConflicts`, `TestLinkRetriesALockConflict`, `TestDeleteUserRetriesTheTransactionOnALockConflict` |
+| r5 retry any error | `TestRetryLockConflicts` "other error", user delete "another MySQL error" |
+| r6 lock-conflict logged as a warning | both "every attempt" cells |
+| i3 dataset-file link without the retry (integration) | I2 only when InnoDB picks the link as the victim; staged |

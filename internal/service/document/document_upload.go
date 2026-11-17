@@ -180,29 +180,43 @@ func (s *DocumentService) copyDocumentToDataset(ctx context.Context, source, doc
 	// One transaction: the dataset folder's row lock first (the order of
 	// dataset delete, which removes the folder before the knowledgebase row),
 	// then the Document as InsertDocument writes it, then its File row and
-	// mapping. A failure at any step, or of the commit, leaves no row.
-	state := "file-row-failed"
-	err = dao.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if _, err := dao.LockParentFolder(ctx, tx, kbFolder.ID); err != nil {
-			return err
-		}
-		state = "insert-failed"
-		if _, err := s.insertDocumentTx(ctx, tx, doc, forkOverride); err != nil {
-			return err
-		}
+	// mapping. A failure at any step, or of the commit, leaves no row. A lock
+	// conflict (a rename of the target holds its knowledgebase row) is
+	// retried: the copied object stays valid and the caller, which runs after
+	// the request was answered, has no one to answer a conflict to.
+	var state string
+	err = dao.RetryLockConflicts(ctx, "dataset-file link", func() error {
 		state = "file-row-failed"
-		file, mapping := kbFileRows(doc, kbFolder.ID, kb.TenantID)
-		if err := s.fileDAO.Create(ctx, tx, file); err != nil {
-			return err
-		}
-		return s.file2DocumentDAO.Create(ctx, tx, mapping)
+		return dao.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+			if _, err := dao.LockParentFolder(ctx, tx, kbFolder.ID); err != nil {
+				return err
+			}
+			state = "insert-failed"
+			if _, err := s.insertDocumentTx(ctx, tx, doc, forkOverride); err != nil {
+				return err
+			}
+			state = "file-row-failed"
+			file, mapping := kbFileRows(doc, kbFolder.ID, kb.TenantID)
+			if err := s.fileDAO.Create(ctx, tx, file); err != nil {
+				return err
+			}
+			return s.file2DocumentDAO.Create(ctx, tx, mapping)
+		})
 	})
 	if err != nil {
 		removeCopy()
+		if dao.IsLockConflict(err) {
+			state = linkStateLockConflict
+		}
 		return state, err
 	}
 	return "", nil
 }
+
+// linkStateLockConflict is the state of a link whose transaction lost every
+// retry to a lock conflict. It is logged at error level and audited
+// (logLinkFailure).
+const linkStateLockConflict = "lock-conflict"
 
 // storageObjectPath builds the persisted object key for an upload. Display
 // names are limited by Unicode code points, while filesystem-backed storage

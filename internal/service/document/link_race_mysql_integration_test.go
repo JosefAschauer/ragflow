@@ -268,13 +268,21 @@ func TestLinkRacingDatasetDeleteWaitsForTheFolderOnMySQL(t *testing.T) {
 // of the link's lock order (design note "Lock order", residual (a), pin I2):
 // the link holds the target's dataset folder row; a rename of the target
 // locks the knowledgebase row and waits for the folder; the link then needs
-// the knowledgebase row (doc_num). InnoDB aborts exactly one of them, and the
-// victim leaves nothing: a link victim answers insert-failed with a lock
-// conflict and leaves no rows and no copied object, the rename done; a rename
-// victim answers CodeConflict and leaves both names, the link done.
+// the knowledgebase row (doc_num). InnoDB aborts exactly one of them. A link
+// victim is retried (code review r1 F1: the link runs after its request was
+// answered) and completes on its second attempt, after the rename; a rename
+// victim answers CodeConflict and leaves both names, the link done on its
+// first attempt. Either way the link's copy is whole.
 func TestLinkRacingDatasetRenameHasOneVictimOnMySQL(t *testing.T) {
 	f := linkRaceMySQL(t, "u5_link_rename_it")
-	pause := newLinkRacePause(folderLocked)
+	var attempts atomic.Int32
+	pause := newLinkRacePause(func(kind string, tx *gorm.DB) bool {
+		if !folderLocked(kind, tx) {
+			return false
+		}
+		attempts.Add(1)
+		return true
+	})
 	var linkErr, renameErr error
 	var state string
 	var renameCode common.ErrorCode
@@ -313,32 +321,26 @@ func TestLinkRacingDatasetRenameHasOneVictimOnMySQL(t *testing.T) {
 		[]string{"Dataset " + raceKBB, "Renamed"}).Take(&folder).Error; err != nil {
 		t.Fatal(err)
 	}
-	docs, files, mappings := f.linkRows(t)
+	if linkErr != nil {
+		t.Fatalf("link = %s, %v; want it complete (a lost deadlock is retried)", state, linkErr)
+	}
+	if docs, files, mappings := f.linkRows(t); docs != 1 || files != 1 || mappings != 1 || kb.DocNum != 1 {
+		t.Fatalf("link: documents %d, File rows %d, mappings %d, doc_num %d; want the copy whole", docs, files, mappings, kb.DocNum)
+	}
 	switch {
-	case linkErr != nil && renameErr == nil:
-		if !dao.IsLockConflict(linkErr) || state != "insert-failed" {
-			t.Fatalf("link = %s, %v; want insert-failed with a lock conflict", state, linkErr)
+	case renameErr == nil && attempts.Load() == 2:
+		// The link lost the deadlock, was retried after the rename.
+		if kb.Name != "Renamed" || folder.Name != "Renamed" {
+			t.Fatalf("rename: dataset %q, folder %q; want both renamed", kb.Name, folder.Name)
 		}
-		if docs != 0 || files != 0 || mappings != 0 {
-			t.Fatalf("the victim link left documents %d, File rows %d, mappings %d", docs, files, mappings)
-		}
-		if keys := f.objectsOf(t, raceKBB); len(keys) != 0 {
-			t.Fatalf("the victim link's copy stays: %v", keys)
-		}
-		if kb.Name != "Renamed" || folder.Name != "Renamed" || kb.DocNum != 0 {
-			t.Fatalf("rename: dataset %q (doc_num %d), folder %q; want both renamed and no document counted", kb.Name, kb.DocNum, folder.Name)
-		}
-	case renameErr != nil && linkErr == nil:
+	case renameErr != nil && attempts.Load() == 1:
 		if renameCode != common.CodeConflict {
 			t.Fatalf("rename = %d, %v; want CodeConflict", renameCode, renameErr)
 		}
 		if kb.Name != "Dataset "+raceKBB || folder.Name != "Dataset "+raceKBB {
 			t.Fatalf("the victim rename left dataset %q, folder %q", kb.Name, folder.Name)
 		}
-		if docs != 1 || files != 1 || mappings != 1 || kb.DocNum != 1 {
-			t.Fatalf("link: documents %d, File rows %d, mappings %d, doc_num %d; want the copy whole", docs, files, mappings, kb.DocNum)
-		}
 	default:
-		t.Fatalf("link %s %v, rename %d %v; want exactly one deadlock victim", state, linkErr, renameCode, renameErr)
+		t.Fatalf("link attempts %d, rename %d %v; want exactly one deadlock victim", attempts.Load(), renameCode, renameErr)
 	}
 }

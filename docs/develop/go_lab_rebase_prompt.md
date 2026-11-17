@@ -3352,6 +3352,9 @@ atomic"); RC-146/147 design §2 (U1) states `copy-failed`, `insert-failed`, `fil
   and engine data are gone before its row transaction). The upstream rename (`UpdateDataset`) takes the
   knowledgebase row first; a link racing a rename of its target can deadlock and InnoDB aborts one of them. A rename
   victim answers `CodeConflict` (`UpdateDataset` maps 1213/1205 from `renameDatasetFolder`).
+- Both link transactions (this one and L54's) run after `LinkToDatasets` answered, so a lock conflict is retried
+  through `dao.RetryLockConflicts` (three attempts, the one owner; user delete uses it too). Exhausted: no rows, the
+  copy removed, state `lock-conflict`, logged at error level and audited (`link_file_to_dataset`, `CodeConflict`).
 - `InsertDocument` and `addFileFromKB` keep their own transactions for every other caller (upload, empty and web
   upload, connector sync); the LOCAL link branch has its own transaction (L54).
 - Rule for upstream changes: an upstream change to `InsertDocument`'s body goes into `insertDocumentTx`; an upstream
@@ -3360,7 +3363,8 @@ atomic"); RC-146/147 design §2 (U1) states `copy-failed`, `insert-failed`, `fil
   `TestLinkDatasetFileKeepsTheObjectWhenTheRollbackFails`, which pinned the half-done state),
   `TestLinkDatasetFileLocksTheFolderBeforeTheDocument`, and the other `TestLinkDatasetFile*` pins as controls;
   `internal/service/dataset` `TestDatasetRenameAnswersConflictOnALockConflict`; integration (lab MySQL)
-  `TestLinkRacingDatasetDeleteWaitsForTheFolderOnMySQL` (I1), `TestLinkRacingDatasetRenameHasOneVictimOnMySQL` (I2).
+  `TestLinkRacingDatasetDeleteWaitsForTheFolderOnMySQL` (I1), `TestLinkRacingDatasetRenameHasOneVictimOnMySQL` (I2);
+  retry: `TestLinkRetriesALockConflict`, `internal/dao` `TestRetryLockConflicts`.
 
 ## L54 — A LOCAL file link writes its Document and mapping in one transaction, the file's row lock first (handover unit 5, coordinator item 2, 2026-11-17)
 
@@ -3370,6 +3374,9 @@ Design `audits/u5_small_20261117/design.md` "Fix 3".
   transaction that locks the File row `FOR UPDATE`, then `insertDocumentTx`, then the mapping. A failure leaves
   neither row; a File gone by the lock refuses the link. States `file-lock-failed`, `file-gone`, `insert-failed`,
   `mapping-failed`, logged as "convertFiles: file not linked".
+- Lock cycles: file delete, move and commit lock the File row without a document or knowledgebase lock first. User
+  delete deletes mappings and documents before File rows and can cycle with a link; InnoDB aborts one and both
+  retry their transaction (`dao.RetryLockConflicts`, L53).
 - Rule for upstream changes: an upstream change to the shared-link insert goes into `insertLinkedDocument`; never
   write the mapping outside the Document's transaction.
 - Pins: `internal/service/document` `TestLinkLocalFileWritesNothingWhenAStepFails` (L1-L4 for both shapes),
