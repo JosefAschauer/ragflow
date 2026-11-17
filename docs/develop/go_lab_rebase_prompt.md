@@ -3503,9 +3503,11 @@ Design `audits/seam_audit_20261114/fork_predicate_design.md` v1.2 (D1-D6, review
   amendments to F3, D3 and D5). It takes effect with units D1 and C3; until then the bullets above describe HEAD.
   - "Fork mode on" no longer means "every dataset profiled". With fork mode on, `forkprofile` answering "none" now
     marks a supported upstream dataset.
-  - The `ForkSettingsMode` readers that decide a dataset's kind move to that per-dataset answer. These are
-    `handler/dataset.go` create, update and `CheckEmbedding`; `handler/document.go` upload name and PATCH;
-    `crud.go:66`; and `validateDocumentName`.
+  - The `ForkSettingsMode` readers that decide a dataset's kind change:
+    - Create (`handler/dataset.go`) picks by the `dataset_kind` query value.
+    - The upstream create refusal (`crud.go:66`) is removed.
+    - Update and `CheckEmbedding` (`handler/dataset.go`), the upload name rule and the PATCH
+      (`handler/document.go`), and `validateDocumentName` take the per-dataset answer.
   - `ForkSettingsMode` stays for `ListDatasets` and `wireForkModels`.
   - The rename check in `document_dataset_update.go` (`checkRename`) becomes per-dataset: only a fork dataset is
     probed.

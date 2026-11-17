@@ -16,12 +16,20 @@ Marking used in the tables:
 - **Gates G1-G4 PASS on qdrant-go 1.19.0, and G5 is measured.** §1 has the evidence. The downside verdict holds:
   - G1 and G2 pass, with negative controls that would have shown a failure.
   - G5 is within the design's "medium" for downside 1.
-- **(c) answered, by reading plus Elasticsearch docs.**
-  - The Elasticsearch `_score` of a kNN hit and of `KNNScores` is `(1 + cos) / 2`. The kNN `similarity` threshold is
-    raw cosine. Qdrant returns raw cosine (measured).
-  - Rank-feature clauses do not change the candidate cut under the recall weights: the scored query's boost is 0.
+- **(c) answered by reading; the Elasticsearch half rests on recalled behaviour.** Elasticsearch documentation was
+  not consulted in this session, and the lab has no Elasticsearch.
+  - Recalled: an Elasticsearch cosine kNN hit, and so `KNNScores`, scores `(1 + cos) / 2`, and the kNN `similarity`
+    threshold is raw cosine. The repo's own comments call that score a cosine. The convention is open (U6).
+  - Qdrant returns raw cosine (measured).
+  - By reading: rank-feature clauses do not change the candidate cut under the recall weights, because the scored
+    query's boost is 0.
   - §4 has the evidence.
 - **Eight rows are NOT COVERED**, listed in §2. They block C1 and C2 until the design takes them.
+  - Until U3 is taken, design §0's "nothing falls back silently" does not hold for `navigate_structure`'s snippet
+    pass.
+  - U1, U2 and U4 extend the list of gaps for upstream datasets: navigation keyword search, wiki-graph keyword search
+    and the `list_chunks` deep read.
+  - None of the eight is major in the design's sense: none endangers fork data or the surface's fitness.
 
 ## 1. Gates G1-G5 (measured, 2026-11-17, run `20261117t132038`)
 
@@ -36,6 +44,11 @@ How the run was done:
 - The 14 pre-existing collections were listed with their point counts before and after the run. The two lists are
   identical (`diff` empty; `ragflow_18ae…` 369342 points, `ragflow_b6d5…` 615, `ragflow_trial-tenant` 6, the ten
   `_vision` and two `doc_meta` collections unchanged).
+- The values in the table were checked against the committed log with `grep -c`: count 3 (2 hits: ds and ctl),
+  2.2287211, 0.8266785, 0.5753642, 0.9805807, 0.7452414, 0.9962406, 0.5883484, point 5's lexical-only vector, point 8's
+  empty vector map, and four DELETEs with HTTP 200.
+- After the run, a fresh `GET /collections` lists exactly the 14 pre-existing names and no `u7c0_*` name. The script's
+  own before and after lists skip that prefix, so this separate listing is the leftover check.
 - An earlier run (`20261117t132005`) passed G1-G4 identically. Its G5 batch failed on a shell argument limit, so
   that run is superseded. It cleaned up the same way: before and after lists equal, four deletes HTTP 200.
 
@@ -75,9 +88,9 @@ Notes from the run:
 | U3 | **`Search` on a dataset index with empty `KbIDs`, whose caller swallows the error**: `structureNodeLoader` (`agentic_rag/tool_navigate_structure.go:761-776`, the drill-down snippet pass of `navigate_structure`, caller `readStructureDocCore` :756) sends `Filter {id: ids}` without `KbIDs`, and `err → nil` | read | §3.2 R10 refuses the shape by name, so for an upstream dataset the snippet pass would come back silently empty. The design's "C0 checks the rest" needs a decision here: pass the dataset ids, or gate the tool |
 | U4 | **Deep read `list_chunks` requires `SearchByRegexp`** for a match-all listing: `GrepAdapter.ListByDocIDs` (`agentic_rag/grep_service.go:64-79`) returns `ErrRegexpNotSupported` when the engine lacks `regexpSearchable` | read | Gap 4 names regexp grep only. `list_chunks` is a plain listing that the ChunkStore could serve, but on qdrant the router withholds `regexpSearchable` (§3.2), so the deep read fails for upstream datasets. The error goes back to the agent as a tool error. Whether the user sees it is not established |
 | U5 | **Vectorless writers with no pre-create** (the design's rule: each first writer carries a vector or gets the wiki MAP pre-create): wiki contribution state (`knowledge_compile/wiki_contribution.go:123-135`, never a vector); compile structure rows, where `kg_build_meta` has no vector and entity/relation rows have one only when `len(b.Vector) > 0` (`writer.go:589, 618, 635`); merged and doc-level products (`writer.go:300, 1050, 1863`, vector only when `dim > 0`); wiki products (`knowledge_compiler_wiring.go:333`) | read | These run during knowledge compile, after the document's parse. The parse writes vectors and so creates the collection. That ordering is read, not pinned, and the design states neither the ordering nor a pre-create for them. Into a missing collection each would hit the F7 refusal |
-| U6 | **`_score` convention for dense hits** (not only `KNNScores`): `navMergeThreshold = 0.80` is compared with a dense-hit `_score` (`datasetnav.go:42, 838, 1088-1113, 584`). The retrieval `VectorOnly` branch uses `_score` as the similarity against the caller's threshold (`nlp/retrieval.go:558-590`). Compile and claim readers record it (`reader.go:569`, `compiled_evidence.go:1057`, `knowledge_compiler_wiring.go:1010`) | read + Elasticsearch docs (§4) | §3.4 leaves only the `KNNScores` convention to C0. On Elasticsearch a dense hit's `_score` is `(1+cos)/2`, and the navigation merge needs it: with raw cosine, 0.80 would mean cos ≥ 0.8 instead of cos ≥ 0.6. The design has to fix `_score` = `(1+cos)/2` for every dense leg and for `KNNScores`, keeping `score_threshold` = raw `similarity` |
+| U6 | **`_score` convention for dense hits** (not only `KNNScores`): `navMergeThreshold = 0.80` is compared with a dense-hit `_score` (`datasetnav.go:42, 838, 1088-1113, 584`). The retrieval `VectorOnly` branch uses `_score` as the similarity against the caller's threshold (`nlp/retrieval.go:558-590`). Compile and claim readers record it (`reader.go:569`, `compiled_evidence.go:1057`, `knowledge_compiler_wiring.go:1010`) | read. The Elasticsearch half is recalled and was not checked against docs | §3.4 leaves only the `KNNScores` convention to C0, but every dense-leg `_score` needs one. The thresholds read it directly. With `(1+cos)/2`, the 0.80 navigation merge means cos ≥ 0.6; with raw cosine it means cos ≥ 0.8. There are two candidates. (a) Recalled Elasticsearch behaviour: a cosine kNN `_score` is `(1+cos)/2`, while the `similarity` threshold is raw. (b) What the repo's comments assume: "clean cosine similarities" (`elasticsearch/chunk.go:2939`) and "Report the engine score as the similarity" (`retrieval.go:558-566`); OceanBase returns raw cosine. The design must pick one and verify it before pins C2c and C2k. Qdrant gives raw cosine (G3) |
 | U7 | **`min_score` ExtraOption** on a dense request: knowledge-compile `SearchSimilar` (`knowledge_compile/reader.go:544`). Its comment (:565-568) says "KNN eligibility is enforced by the engine's min_score filter" | grep: no engine reads `min_score` (`grep -rn min_score internal` finds only these two lines) | The design does not say what the ChunkStore does with an `ExtraOptions` key that Elasticsearch ignores. The ChunkStore must ignore it, for parity, or refuse it. Separately, the comment is wrong on every engine (register candidate, §6) |
-| U8 | **`Total` of a hybrid request, read as the user's page total**: `ChunkService.RetrievalTest` returns `Total: res.Total` (`chunk/chunk.go:492, 533`), from `RetrievalService.Search` → `searchResult.Total` (`retrieval.go:1012`); also `mcp_retrieval.go:243` `total_chunks` and `total_pages` | read + Elasticsearch docs | §3.4's third rule, "Elasticsearch's kNN is bounded by k in the same way", holds for a dense-only request. A hybrid request on Elasticsearch has a top-level `query`, and `hits.total` counts every document matching the query or the kNN, not bounded by k (by docs). So the retrieval test's total and page count would differ |
+| U8 | **`Total` of a hybrid request, read as the user's page total**: `ChunkService.RetrievalTest` returns `Total: res.Total` (`chunk/chunk.go:492, 533`), from `RetrievalService.Search` → `searchResult.Total` (`retrieval.go:1012`); also `mcp_retrieval.go:243` `total_chunks` and `total_pages` | read. The Elasticsearch half is recalled and was not checked against docs | §3.4's third rule, "Elasticsearch's kNN is bounded by k in the same way", holds for a dense-only request. A hybrid request on Elasticsearch carries a top-level `query`. From memory, its `hits.total` then counts every document matching the query or the kNN, not bounded by k. If so, the retrieval test's total and page count would differ |
 
 Rows the design covers that C0 nevertheless records as design text to add:
 - R-G1 (§1): the index-pin method.
@@ -105,7 +118,12 @@ Rows the design covers that C0 nevertheless records as design text to add:
 
 ### 3.2 Request shapes, every `Search` site (non-test; literal sweep of `SearchRequest{`, cross-checked with `codegraph callers Search`: 60 caller functions)
 
-Column key: K = `KbIDs` set (✓ means it is set); M = match expressions (— none, T text, D dense, T+D+F hybrid); O = `OrderBy`.
+Column key:
+- K = `KbIDs`. ✓ means the field is set from a variable; it does not prove the value is non-empty.
+- M = match expressions: — none, T text, D dense, T+D+F hybrid.
+- O = `OrderBy`.
+- `IncludeUnavailable` is ignored by the ChunkStore under §3.4's rule (no default `available_int`, as on
+  Elasticsearch; Infinity adds one, `infinity/chunk.go:1527-1529`).
 
 | Site | Feature | Filter keys | K | M | O | Mark |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -124,18 +142,18 @@ Column key: K = `KbIDs` set (✓ means it is set); M = match expressions (— no
 | `document/document_parse.go:933` | chunk images on re-parse | `doc_id` | ✓ | — | — | wire §3.4 row 1 |
 | `document/wiki_refresh.go:74, 137` | availability toggle ids | `doc_id[]` | ✓ | — | — | wire |
 | `document/knowledge_compile_status.go:67` | compile types of a document | `doc_id[]` | ✓ | — | — | wire |
-| `nlp/retrieval.go:791` | ranked retrieval | caller filters, `doc_id[]`, metadata | ✓ | T; D; T+D+F (`0.001,1`); listing | optional | wire §3.4 rows 2-4 |
+| `nlp/retrieval.go:791` | ranked retrieval | `GetFilters` (:1069-1089): `kb_id[]`, `doc_id[]`, `available_int` (default 1, :746-748), and the caller's `Filter`. Producers: agent `must_not exists compile_kwd` with `available_int` (`retrieval_nlp.go:449, 482`); search apps `or [{must_not exists compile_kwd}, {scope_kwd}]` (`dataset/search.go:430-444`); chunk retrieval test `id[]`, `available_int` (`chunk.go:982-993`); `metadata.go:109` `id[]` | ✓ | T; D (`similarity`, `num_candidates`, :1059-1065); T+D+F (`0.001,1`); — with an empty question | four-key order only for an empty question with `Sort` (:805-809) | wire §3.4 rows 1-4 |
 | `nlp/retrieval.go:1140` | parent chunk (`RetrievalByChildren`) | `id`, `doc_id` | ✓ | — | — | wire |
 | `nlp/retrieval.go:1392`, `chunk/vector.go:78` | vector hydrate | `id[]`, select `q_N_vec` | ✓ | — | — | wire §3.4 row 1, pin C2j |
-| `nlp/datasetnav.go:170` (`navSearch`; callers `ListClusters`, `ListChildren`, `findBestCluster`, `navScan`, `UpsertDoc`, …) | dataset navigation | `type_kwd[]`, `parent_kwd[]`, `doc_id`, `doc_ids_kwd` | ✓ | —; D (`similarity` 0, reads `_score`); T (`content_ltks^10`) | — | wire; dense: U6; text: **U1** |
+| `nlp/datasetnav.go:170` (`navSearch`; callers `ListClusters`, `ListChildren`, `findBestCluster`, `navScan`, `UpsertDoc`, …) | dataset navigation | `navFilter` (:151-157): `type_kwd[]`, plus the caller's `parent_kwd[]`, `doc_id`, `doc_ids_kwd` | ✓ | —; D (`similarity` 0, reads `_score`); T (`content_ltks^10`) | — | wire; dense: U6; text: **U1** |
 | `nlp/datasetnav.go:1693` | cluster containing doc | `type_kwd` | ✓ | — | — | wire |
 | `dataset/embedding.go:184, 229` | embedding check sample | `kb_id`, `available_int` | ✓ | — | — | wire |
-| `dataset_structure_graph.go:75` | structure graph | caller filter | ✓ | T (`content_ltks^10`), D | yes | gap 3 (allow-list refuses first) |
+| `dataset_structure_graph.go:75` | structure graph | the caller's filter (not traced) | ✓ | T (`content_ltks^10`) | yes | gap 3 (the allow-list refuses first) |
 | `wikisearch/engine_service.go:54, 80` | wiki availability, wiki query | `type_kwd`, `available_int` | ✓ | — ; T (wiki set) | — | 54 wire; 80 gated (§3.4b, N3) |
 | `chunk/chunk.go:946` | chunk list | `doc_id` (+ `available_int`) | ✓ | —, or T (default set) | four-key, without keywords only | wire; pins C2a, F2 |
 | `chunk/chunk.go:1448` | next chunk order | `doc_id`, `exists doc_type_kwd`, `must_not exists compile_kwd` | ✓ | — | `chunk_order_int` desc | wire |
 | `agentic_reference.go:160` | reference hydrate | `id[]` | ✓ | — | — | wire |
-| `dataset_artifact_service.go:82` (`searchCompiledWithMatch`; callers `searchCompiled`, `GetWikiGraph`) | wiki artifacts | caller filter | ✓ | —; T (title set) | yes, with no match | listing wire; text **U2** |
+| `dataset_artifact_service.go:82` (`searchCompiledWithMatch`; callers `searchCompiled` ×10, `GetWikiGraph`) | wiki artifacts | `type_kwd[]`, `page_type_kwd[]`, `slug_kwd[]`, `topic_kwd`, `available_int`, `compile_kwd[]`, `doc_id[]` + `compiled_graph_kwd[]` (:186-1075); `HasWiki` and `HasSkill` read `total` | ✓ | —; T (title set) | `outlinks_int` desc + `title_kwd` asc (:173), `weight_int` desc, with no match | listing wire (dataset-wide sorted listing, downside 4); text **U2** |
 | `graph/search.go:133-208`, `graph/retrieval.go:59, 96`, `graph/pipeline.go:197, 229, 259` | GraphRAG | `knowledge_graph_kwd` | ✓ | T; T+D+F (caller weights) | `weight_flt` desc | gated (gap 2) |
 | `agentic_rag/bm25_service.go:132` | `bm25_search` | — | ✓ | T (default) | — | wire |
 | `agentic_rag/tool_navigate_structure.go:201` | structure read | `doc_id[]`, `knowledge_graph_kwd` | ✓ | — | — | wire |
@@ -143,7 +161,7 @@ Column key: K = `KbIDs` set (✓ means it is set); M = match expressions (— no
 | `agentic_rag/compiled_evidence.go:297, 511` | claims | `entity_type_kwd[]`, `scope_kwd[]`, `doc_id`; dense | ✓ | —; D | — | wire; reads `_score` (U6) |
 | `agentic_rag/compiled_knowledge.go:73, 132` | compiled / claims probes | `exists compile_kwd`; `entity_type_kwd[]` | ✓ | — | — | wire |
 | `agentic_rag/compiled_serve.go:164` | compiled products | `buildCompiledFilter` (source chunk ids, kinds, types) | ✓ | — | — | wire |
-| `agentic_rag/grep_service.go:290` (`fetchScoped`) | grep fallback recall | caller filter | ✓ | — | `sortExprFromFields` | wire |
+| `agentic_rag/grep_service.go:290` (`fetchScoped`) | grep fallback recall | `available_int` 1, `must_not exists compile_kwd`, `doc_id[]` or `id[]` (:216-225) | ✓ | — | `sortExprFromFields` | wire |
 | `agentic_rag/kg_service.go:401, 427, 527` | agentic KG | `knowledge_graph_kwd`, `scope_kwd`, `doc_id`; `id[]` | ✓ | —; T (kg set); D | `mention_count_int` desc | gated (N2) |
 | `handler/dataset.go:940` | knowledge-graph view | `kb_id[]`, `knowledge_graph_kwd[]` | ✓ | — | — | wire |
 | `memory.go:1339, 1627, 1924, 1961`; `skill_search.go:377, 434, 515` | memory, skills | — | ✗ (not datasets) | T, D, F | `valid_at` desc | bounded surface refuses (L17) |
@@ -181,9 +199,11 @@ All of these are wire under §3.3's merge and §3.4's filters (gap 5 where not p
 - `{kb_id, type_kwd[]}` and `{kb_id, compile_kwd[]}`: `writer.go:1534, 1562, 1585`.
 - `{doc_id, kb_id, available_int 0}`: `wiki_refresh.go:205`.
 - `{knowledge_graph_kwd[], kb_id}`: `handler/dataset.go:1028`.
-- Chunk API conditions: `chunk.go:1413`, C1f.
-- `dataset_artifact_service.go:968, 1093` (wiki cond).
-- `pipeline_executor.go:177` (the caller's condition).
+- Chunk API: `chunk.go:1413` with `{id[], doc_id}` or `{doc_id}` (:1394-1408), C1f.
+- `dataset_artifact_service.go:968, 1093` with `{id[], kb_id}`.
+- `pipeline_executor.go:177`, the function value called at :453 with `{id[], kb_id}`.
+- `dataset_artifact_service.go:406` updates with `{id, kb_id}` → `content_with_weight`, `title_kwd`,
+  `outlinks_kwd`.
 
 All of these are terms, `or` and `available_int` (§3.4 filters): wire. Empty `id[]` lists stay a C1 pin item (C1g).
 
@@ -248,30 +268,65 @@ Swallowing callers whose shapes the ChunkStore serves (no refusal reaches them, 
 `fetchChunksByIDs`, the pagerank feedback (`chat_session.go:989`), and `navigate_structure`'s other reads. They would
 hide a transport error, as they do today on Elasticsearch. That is pre-existing and not a unit-7 refusal.
 
+### 3.7 Filter-key inventory, range filters, dense and fusion constructors
+
+- **Range filters.** A sweep for `"range"`, `gte`, `lte`, `gt`, `lt` and `_dt"` outside `internal/engine` finds no
+  dataset caller. The only hits are the fork's query shapes (`forkquery/shapes.go:567-571`, fork-only) and unrelated
+  tool parameters. So the `*_dt` range refusal of §3.5 1b has no caller, and no date index is needed.
+- **Filter keys on dataset indices**, from 3.2 and 3.3:
+  - document and scope keys: `kb_id`, `doc_id`, `id` (point ids), `available_int`;
+  - classification keys: `type_kwd`, `page_type_kwd`, `slug_kwd`, `compile_kwd`, `scope_kwd`,
+    `knowledge_graph_kwd`, `compiled_graph_kwd`, `entity_type_kwd`, `entities_kwd` (GraphRAG, gated),
+    `parent_kwd`, `doc_ids_kwd`, `img_id`;
+  - array membership: `source_chunk_ids`, `source_doc_ids`;
+  - existence: `compile_kwd`, `doc_type_kwd`, `pagerank_fea`;
+  - operators: `must_not`, `or` (including an `or` that contains a `must_not`).
+  That fixes C1's payload-index candidates. Today the design indexes `doc_id`, `lex_terms` and `available_int`. Each
+  further key is a scan without an index (by docs); whether to index it is C1's call per §3.1 ("further indexes
+  follow C0's shape table").
+- **Dense constructors** (`MatchDenseExpr{`, outside the engines) and their `ExtraOptions`:
+  - `similarity` + `num_candidates`: `nlp/retrieval.go:1059`.
+  - `similarity` 0.0: `kc_wiring.go:878`, `datasetnav.go:565, 1089`.
+  - `min_score` (U7): `knowledge_compile/reader.go:539`.
+  - none: `compiled_evidence.go:520`.
+  - `similarity` = `kgSeedSim`: `kg_service.go:374` (gated).
+  - GraphRAG (gated): `graph/search.go:112`, `graph/retrieval.go:216`.
+  - Not datasets: `skill_search.go:422, 493`, `memory.go:1572`.
+- **Fusion constructors** (`FusionExpr{`):
+  - `weighted_sum` with `0.001,1`: `nlp/retrieval.go:692`.
+  - Infinity only: `nlp/retrieval.go:673`.
+  - Caller weights, refused (gap 2, gated): `graph/retrieval.go:228`.
+  - Not datasets: `skill_search.go:508`, `memory.go:1329`.
+
 ## 4. (c) `KNNScores` convention and the rank-feature question
 
 - **Convention.**
   - Elasticsearch: `KNNScores` (`elasticsearch/chunk.go:2941-3026`) sends a kNN query with `similarity 0.0`, a
     `terms id` filter and `k = len(ids)`, and returns the hits' raw `_score`. `RerankWithKNN` uses it unchanged as
     `vsim` (`reranker.go:938-941`). The mapping is `q_*_vec` `dense_vector` with `similarity: cosine`
-    (`conf/mapping.json:161-167`). By Elasticsearch docs, a cosine kNN hit's `_score` is `(1 + cosine) / 2`, and the
-    `similarity` parameter is compared with the raw cosine, not the score.
+    (`conf/mapping.json:161-167`).
+  - Recalled, and not checked against documentation in this session: a cosine kNN hit's `_score` is
+    `(1 + cosine) / 2`, and the `similarity` parameter is compared with the raw cosine, not with the score. The repo's
+    comments assume a plain cosine (`chunk.go:2939`, `retrieval.go:558-566`).
   - Other engines: OceanBase computes raw cosine (`oceanbase/helpers.go:127-140`). Infinity echoes the first search's
     `_score` (`infinity/chunk.go:2735`). So engines already differ.
   - Qdrant returns raw cosine (G3, measured).
-  - Elasticsearch parity therefore needs `ChunkStore` to report `(1+cos)/2`, for `KNNScores` and for every dense-leg
-    hit's `_score` (U6), with `score_threshold` = raw `similarity`. The design must fix this before pin C2k.
+  - If the recalled Elasticsearch behaviour holds, parity needs `ChunkStore` to report `(1+cos)/2` for `KNNScores`
+    and for every dense-leg hit's `_score`, with `score_threshold` = raw `similarity`. If the comments hold instead,
+    raw cosine is right.
+  - The design must choose and verify it before pins C2c and C2k (U6). The verification is a documentation check or
+    one Elasticsearch probe outside the lab.
 - **Rank features.**
   - Under the recall weights `"0.001,1"`, Elasticsearch parses vector weight 1 (`chunk.go:1279-1283`) and sets the
     scored bool's boost to `1 - 1 = 0` (`chunk.go:1317-1318`).
   - The `rank_feature` clauses are appended to that same bool's `should` (`chunk.go:1382-1395`); the kNN filter is a
     snapshot taken before them (`cloneFilterSnapshot`, :2181).
-  - So they add `0 × feature` to the query-side score and nothing to the kNN side. They do not change which
-    candidates come back or their order, by reading plus Elasticsearch's boost semantics.
+  - So they add `0 × feature` to the query-side score and nothing to the kNN side. By reading, plus the recalled
+    boost semantics, they do not change which candidates come back or their order.
   - §3.4's "accepted; returned in each hit; not applied to the candidate order" matches. Go applies rank features
     afterwards (`applyRankFeatureScoresForIDs`).
-  - A side note on the same reading: query-only matches come back with score 0 at the tail. That supports §3.4's
-    union row; the tail's order on Elasticsearch is then arbitrary, not the sparse order.
+  - A side note on the same reading: query-only matches come back with score 0 at the tail (recalled, not checked).
+    That supports §3.4's union row; the tail's order on Elasticsearch is then arbitrary, not the sparse order.
 
 ## 5. Impact checked
 
@@ -286,11 +341,15 @@ Tools and counts:
   through `rtk proxy` so the output was not truncated.
 
 What could not run:
-- Serena `find_referencing_symbols` was not reachable from this agent.
-- The literal sweep stands in for it on method values. Every `docEngine.Search(...)` call found by the sweep is
-  listed in 3.2.
-- A call through a variable holding the method value (`f := de.Search`) would be missed by both tools. None was
-  seen.
+- Serena `find_referencing_symbols` was not run.
+  - This subagent had no callable Serena MCP tool schema.
+  - The `serena` CLI (`~/.local/bin/serena`) has no command that invokes a tool: `serena tools` offers only `list`
+    and `description`.
+  - The literal sweeps stand in for it. Every `.Search(` on a `SearchRequest{` literal and every write-method call
+    line is listed above.
+- A call through a variable holding the method value (`f := de.Search`) would be missed by the literal sweep. One
+  function value was seen and traced: `deleteChunksFunc` (`pipeline_executor.go:177`, called at :453).
+- Open risk: a run of Serena `find_referencing_symbols` on the `DocEngine` methods should precede C1.
 
 ## 6. Register candidates from C0 (not fixed here)
 

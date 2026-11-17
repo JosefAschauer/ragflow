@@ -419,8 +419,9 @@ Consequences, stated plainly:
   default 5, §5.1, §5.2).
 - The `text_to_sql` gate in SQL chat stays as the stated backstop (review r2 N5). It catches any upstream dataset
   that still carries a field map, and the chat is refused, not answered by ordinary retrieval. That covers two
-  cases: a field map written outside these two writers, and a table chunk method set on a single document through
-  the document PATCH (`document_dataset_update.go:1049`). The guard does not reach that third writer.
+  cases: a field map written outside these two writers, and a `table` parser set on a single document through
+  upstream's document PATCH (`UpdateDatasetDocument`: `chunk_method` or `parser_id`,
+  `document_dataset_update.go:258-264`, written at :432). The guard does not reach that third writer.
 - By grep at `fce66b6f2` the Go tree has no writer of `parser_config.field_map`: `kbDAO.GetFieldMap` (`dao/kb.go:492`)
   is its only reader. Upstream's `ValidateParserConfig` drops flat keys on update (`update.go:143-146`). C0 records
   the writer search; whether the Go table pipeline should write one is the text-to-SQL unit's question.
@@ -553,8 +554,9 @@ dataset; correct for both kinds through the router).
   lock is taken, and nothing is written.
   - Writers this guard reaches: only `DatasetService.UpdateDataset` (one non-test caller, the handler, §4 site 3).
   - Fork datasets never reach it: site 3 routes them to the fork's update.
-  - The document PATCH can set `chunk_method` `table` on one document (`document_dataset_update.go:1049`). That third
-    writer is not guarded. The `text_to_sql` chat gate of §3.4b is its stated backstop.
+  - Upstream's document PATCH (`UpdateDatasetDocument`, reached for a profile-less dataset by §4 site 6) can set
+    `table` on one document, through `chunk_method` or `parser_id` (`document_dataset_update.go:258-264`, written at
+    :432). That third writer is not guarded. The `text_to_sql` chat gate of §3.4b is its stated backstop.
 
 ### 5.3 Web (Q3, Q6)
 
@@ -846,7 +848,7 @@ Each fold-in was checked at its cited lines at `fce66b6f2` before the change. Al
 | N2 agentic graph search swallows the refusal | `kg_service.go:317-325, 374-385, 445-447, 458-463`; `tool_graph_explore.go:135-160` | `graph_search` gate at the `graph_explore` tool entry, before `Explore`; its field set listed | §3.4 field sets; §3.4b table, gate placement, consequences | F4g, F4f |
 | N3 wiki refusal swallowed by the tool | `agent/tool/wiki_query.go:80-102` | `wiki_search` gate at the tool entry before `AvailableFor`; the refusal is the tool's error | §3.4b table and gate placement | F4e |
 | N4 default 5 missing | `all_dataset_decisions.md` defaults 5, 6; `crud.go:95-104` | table parser refused at upstream create on qdrant; defaults 5 and 6 in §0 and §10 | §0, §5.1, §10, gap 1 | D1m |
-| N5 update bypasses a create-only guard | `update.go:133, 281`; `chat_pipeline.go:517-539` | refused on update as well; the `text_to_sql` chat gate stays as the backstop; the document PATCH's `chunk_method` is named as the unguarded third writer | §3.4b consequences, §5.2 | D1n, F4a |
+| N5 update bypasses a create-only guard | `update.go:133, 281`; `chat_pipeline.go:517-539` | refused on update as well; the `text_to_sql` chat gate stays as the backstop; upstream's document PATCH (`chunk_method` or `parser_id`) is named as the unguarded third writer | §3.4b consequences, §5.2 | D1n, F4a |
 
 ## Register candidates
 
