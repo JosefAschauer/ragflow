@@ -22,8 +22,11 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"go.uber.org/zap"
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
@@ -257,26 +260,76 @@ func (s *File2DocumentService) convertFiles(ctx context.Context, fileIDs, kbIDs 
 				doc.Location = file.Location
 			}
 
-			// InsertDocument creates the row and increments KB doc_num in one
-			// transaction, so a failed insert never leaves a stale counter.
-			if _, err = s.documentSvc.InsertDocument(ctx, doc, nil); err != nil {
-				common.Warn("convertFiles: InsertDocument failed",
-					zap.String("kbID", kbID), zap.String("fileID", fileID), zap.Error(err))
-				continue
-			}
-
-			mapping := &entity.File2Document{
-				ID:         common.GenerateUUID(),
-				FileID:     &fileID,
-				DocumentID: &doc.ID,
-			}
-			if err = s.file2DocumentDAO.Create(ctx, dao.DB, mapping); err != nil {
-				common.Warn("convertFiles: Create file2document mapping failed",
-					zap.String("fileID", fileID), zap.String("docID", doc.ID), zap.Error(err))
+			if state, err := s.insertLinkedDocument(ctx, fileID, doc); err != nil {
+				logLinkFailure(ctx, "convertFiles: file not linked", state, fileID, kbID, err)
 			}
 		}
 	}
 	return nil
+}
+
+// errLinkedFileGone: the file a link names was deleted before the link's
+// transaction locked it.
+var errLinkedFileGone = errors.New("linked file no longer exists")
+
+// insertLinkedDocument writes doc, a link of the file fileID, and its mapping
+// in one transaction: the file's row lock first (file rows before document
+// and knowledgebase rows, the order of the dataset-file link and of the
+// deletes), then the Document as InsertDocument writes it, then the mapping.
+// A failure at any step leaves neither row; a file gone by the lock refuses
+// the link. A lock conflict is retried (the link runs after its request was
+// answered). It returns the failure state.
+func (s *File2DocumentService) insertLinkedDocument(ctx context.Context, fileID string, doc *entity.Document) (string, error) {
+	var state string
+	err := dao.RetryLockConflicts(ctx, "file link", func() error {
+		state = "file-lock-failed"
+		return dao.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+			var rows []entity.File
+			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id").Where("id = ?", fileID).Find(&rows).Error; err != nil {
+				return err
+			}
+			if len(rows) == 0 {
+				state = "file-gone"
+				return errLinkedFileGone
+			}
+			state = "insert-failed"
+			if _, err := s.documentSvc.insertDocumentTx(ctx, tx, doc, nil); err != nil {
+				return err
+			}
+			state = "mapping-failed"
+			return s.file2DocumentDAO.Create(ctx, tx, &entity.File2Document{
+				ID:         common.GenerateUUID(),
+				FileID:     &fileID,
+				DocumentID: &doc.ID,
+			})
+		})
+	})
+	if dao.IsLockConflict(err) {
+		state = linkStateLockConflict
+	}
+	return state, err
+}
+
+// logLinkFailure records a link that wrote nothing. The request was answered
+// before the link ran, so a link that lost every retry to a lock conflict is
+// logged at error level and audited as a failed link_file_to_dataset
+// operation (the enterprise audit log; the OSS audit sink is a no-op); every
+// other state is a warning, as before.
+func logLinkFailure(ctx context.Context, message, state, fileID, kbID string, err error, fields ...zap.Field) {
+	fields = append([]zap.Field{zap.String("state", state), zap.String("fileID", fileID), zap.String("kbID", kbID)}, fields...)
+	if state != linkStateLockConflict {
+		common.Warn(message, append(fields, zap.Error(err))...)
+		return
+	}
+	common.Error(message, err, fields...)
+	common.Audit(&common.OperationLog{
+		EventTime: time.Now(),
+		UserID:    permission.UserIDFromContext(ctx),
+		Operation: "link_file_to_dataset",
+		Resources: map[string]any{"file_id": fileID, "kb_id": kbID, "state": state},
+		Code:      int(common.CodeConflict),
+		Error:     err,
+	})
 }
 
 // newLinkedDocument builds the Document a link writes into kb for file. Like
@@ -351,8 +404,7 @@ func (s *File2DocumentService) linkDatasetFile(ctx context.Context, file *entity
 			continue
 		}
 		if state, err := s.documentSvc.copyDocumentToDataset(ctx, source, doc, kb, userID, forkOverride); err != nil {
-			common.Warn("convertFiles: dataset file not linked", zap.String("state", state),
-				zap.String("fileID", file.ID), zap.String("sourceDocID", source.ID), zap.String("kbID", kbID), zap.Error(err))
+			logLinkFailure(ctx, "convertFiles: dataset file not linked", state, file.ID, kbID, err, zap.String("sourceDocID", source.ID))
 		}
 	}
 }

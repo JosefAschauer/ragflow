@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"os"
 
 	"ragflow/internal/server/bootstrap"
 	"ragflow/internal/service/document"
@@ -12,17 +13,44 @@ import (
 )
 
 // runRepairLinkedFiles runs --repair-linked-files after the database is open:
-// object storage, then the repair. Each entry's line goes to stdout as soon as
-// it is decided or written, the totals line last. It returns the exit code: 1
-// when the run failed or was refused, 2 when an applied write failed.
-func runRepairLinkedFiles(ctx context.Context, args *bootstrap.ServerArgs, stdout, stderr io.Writer) int {
+// object storage, then the repair into the --report file. It returns the exit
+// code: 1 when the run failed or was refused, 2 when an applied write failed.
+func runRepairLinkedFiles(ctx context.Context, args *bootstrap.ServerArgs, stderr io.Writer) int {
 	if err := storage.Init(ctx); err != nil {
 		fmt.Fprintf(stderr, "repair-linked-files: object storage: %v\n", err)
 		return 1
 	}
 	defer storage.CloseStorage()
-	report := newRepairReportWriter(stdout)
-	result, err := document.NewDocumentService().RepairLinkedFiles(ctx, document.LinkedFileRepairOptions{
+	return repairLinkedFilesToReport(ctx, args, stderr, document.NewDocumentService().RepairLinkedFiles)
+}
+
+// repairLinkedFilesToReport creates the report file (it must not exist), then
+// runs repair. Each entry's line goes to the file as soon as it is decided or
+// written, the totals line last. The logs share stdout, so the report never
+// goes there.
+func repairLinkedFilesToReport(ctx context.Context, args *bootstrap.ServerArgs, stderr io.Writer,
+	repair func(context.Context, document.LinkedFileRepairOptions) (*document.LinkedFileRepairReport, error)) int {
+	file, err := os.OpenFile(args.RepairReport, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if err != nil {
+		fmt.Fprintf(stderr, "repair-linked-files: report: %v\n", err)
+		return 1
+	}
+	code := writeRepairReport(ctx, args, stderr, file, repair)
+	if err := file.Sync(); err != nil {
+		fmt.Fprintf(stderr, "repair-linked-files: report: %v\n", err)
+		code = max(code, 1)
+	}
+	if err := file.Close(); err != nil {
+		fmt.Fprintf(stderr, "repair-linked-files: report: %v\n", err)
+		code = max(code, 1)
+	}
+	return code
+}
+
+func writeRepairReport(ctx context.Context, args *bootstrap.ServerArgs, stderr, w io.Writer,
+	repair func(context.Context, document.LinkedFileRepairOptions) (*document.LinkedFileRepairReport, error)) int {
+	report := newRepairReportWriter(w)
+	result, err := repair(ctx, document.LinkedFileRepairOptions{
 		Apply: args.RepairApply, Datasets: args.RepairDatasets, OnEntry: report.entry})
 	if err != nil {
 		fmt.Fprintf(stderr, "repair-linked-files: %v\n", err)

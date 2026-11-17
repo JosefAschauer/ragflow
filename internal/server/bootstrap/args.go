@@ -57,10 +57,12 @@ type ServerArgs struct {
 
 	// RepairLinkedFiles is --repair-linked-files (Mode
 	// "repair-linked-files"): RepairApply is --apply, RepairDatasets the
-	// --dataset ids (comma-separated), empty for every dataset.
+	// --dataset ids (comma-separated), empty for every dataset, and
+	// RepairReport the --report file the report is written to.
 	RepairLinkedFiles bool
 	RepairApply       bool
 	RepairDatasets    []string
+	RepairReport      string
 }
 
 // SelectedLogLevel resolves the effective log level: an explicit --log-level
