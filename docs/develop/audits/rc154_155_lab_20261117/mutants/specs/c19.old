@@ -1,0 +1,2 @@
+		out.err = &forkrun.SetupError{Code: forkrun.CodeRunner, Err: err}
+		return out

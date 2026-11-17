@@ -1,0 +1,1 @@
+                    if call_facts(noted[-1]) == REJECTED:

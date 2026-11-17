@@ -1,0 +1,2 @@
+	if !forkmode.Enabled() {
+		// Off fork mode

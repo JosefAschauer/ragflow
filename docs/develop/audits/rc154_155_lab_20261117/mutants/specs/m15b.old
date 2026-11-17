@@ -1,0 +1,2 @@
+	if !bind {
+		call.Work = now

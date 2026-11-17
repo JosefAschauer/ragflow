@@ -1,0 +1,1 @@
+		v.Cause, v.Code, v.Lane, v.Tried, v.Wait = EnrichmentFailed, legacyCode, nil, nil, nil

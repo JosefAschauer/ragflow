@@ -1,0 +1,2 @@
+func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	// A dry-run enrichment attempt

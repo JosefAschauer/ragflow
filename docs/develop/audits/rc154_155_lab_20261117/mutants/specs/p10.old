@@ -1,0 +1,2 @@
+                elif called and unusable:
+                    stats.errors_unusable += 1

@@ -284,7 +284,9 @@ func (e *Ingestor) sweepEnrichmentRow(rows forkrun.EnrichmentRows, c forkrun.Enr
 // slow plans never delays the purge sweep.
 func (e *Ingestor) startForkEnrichmentMarkers() {
 	db := dao.DB
-	if db == nil {
+	// Off fork mode the pass would read fork tables (the source's profile and
+	// document config): it does not start (rebase invariant L57).
+	if db == nil || !forkmode.Enabled() {
 		return
 	}
 	e.forkSweepWg.Add(1)

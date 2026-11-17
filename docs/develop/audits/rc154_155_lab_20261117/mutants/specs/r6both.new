@@ -1,0 +1,57 @@
+// holdKeys are the record keys a finish touches: the row's declared keys, the
+// key it failed on, and the keys the run proved.
+func holdKeys(v EnrichmentVerdict, t EnrichmentTerminal) []string {
+	keys := slices.Clone(v.declared())
+	if t.Cause == EnrichmentWaiting && t.Resource != "" {
+		keys = append(keys, t.Resource)
+	}
+	for key := range t.Evidence {
+		keys = append(keys, key)
+	}
+	slices.Sort(keys)
+	return slices.Compact(keys)
+}
+
+// ensureHolds creates the missing records with an upsert that leaves an
+// existing record unchanged, before any record is locked (review r2 R2-4: a
+// locking read of an absent key takes a gap lock, two first finishes would
+// then deadlock on their inserts).
+func ensureHolds(db *gorm.DB, keys []string) error {
+	if len(keys) == 0 {
+		return nil
+	}
+	rows := make([]entity.ForkResourceHold, len(keys))
+	for i, key := range keys {
+		rows[i] = entity.ForkResourceHold{Resource: key}
+	}
+	return db.Clauses(clause.OnConflict{DoNothing: true}).Create(&rows).Error
+}
+
+// lockHolds reads the records of keys for update, in key order.
+func lockHolds(tx *gorm.DB, keys []string) ([]entity.ForkResourceHold, error) {
+	var holds []entity.ForkResourceHold
+	err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("resource IN ?", keys).Order("resource").Find(&holds).Error
+	return holds, err
+}
+
+// openHolds reads, without a lock, the open records among keys.
+func openHolds(db *gorm.DB, keys []string) ([]entity.ForkResourceHold, error) {
+	var holds []entity.ForkResourceHold
+	err := db.Where("resource IN ? AND open = ?", keys, true).Order("resource").Find(&holds).Error
+	return holds, err
+}
+
+// applyHolds applies a finished run to its records (unit 4 design §5.3), under
+// their locks: rule 1 on the key it failed on, rule 4 on the keys it proved,
+// rule 5 (a trial frees its slot whatever it proved).
+func applyHolds(tx *gorm.DB, keys []string, row *entity.Task, t EnrichmentTerminal, now time.Time) error {
+	if len(keys) == 0 {
+		return nil
+	}
+	holds, err := lockHolds(tx, keys)
+	if err != nil {
+		return err
+	}
+	for i := range holds {
+		h := holds[i]
+		failedOn := t.Cause == EnrichmentWaiting && t.Resource == h.Resource

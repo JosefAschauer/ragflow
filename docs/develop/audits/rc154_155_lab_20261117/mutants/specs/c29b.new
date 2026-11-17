@@ -1,0 +1,1 @@
+	case h.Open && h.TrialRow == rowID && proof.Work.UnixMilli() > 0:

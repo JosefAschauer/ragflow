@@ -433,7 +433,9 @@ legacy cause. Lab today [obs]: 26 rows converted and re-run; 30 done and 7 `capp
 - **Decision: restart, no resume, no cleanup in this unit.** The fork's run is idempotent (group id = hash of the
   ordered members, upserts, merges, GC by keep set). Every re-run rewrites each parent before its members, so
   the gateway's attempt-local rule (`forkindex/enrichment.go:338`) holds without an admission change. A partial
-  GROUP has no effect on ranking or membership (fact 6, U0).
+  GROUP has no effect on ranking or membership (fact 6, U0). One reader keys on the member stamp outside the
+  hover: the `[Region N]` header dedupe of the grounding prompt (`vision_pipeline.py:4152`); a stale stamp can only
+  keep one extra header, never drop or reorder a chunk. Accepted by the coordinator (2026-11-17, `u0_group_readers.md`).
 - **Cleanup on a terminal failure** is rejected: a second writer of GROUP state in Go.
 - **Resume is deferred.** It removes the remaining repeated encodes (a waiting VLM row re-encodes every ordinary
   GROUP per trial) and is the structural exit for a document that always exceeds the budget (risk 3). Fork code;
@@ -484,6 +486,9 @@ Not reached, with evidence: the range ledger readers and purge candidates filter
   `markerRearmsFailed = true` (`forkrun/enrichment.go`); `markerRearms` reads it in one place and
   `TestMarkerRearmsBothDecisions` pins both values. S6 §3a's opposite rule is superseded.
 - **F10 settled.** Code identity, never the ingestor binary digest (§7.1).
+- **U0 accepted (2026-11-17).** The stale member stamp in the `[Region N]` dedupe key is acceptable (§8); §8 stands.
+- **Marker pass in scope (2026-11-17).** `startForkEnrichmentMarkers` does not start off fork mode (rebase invariant
+  L57), pinned by `TestForkEnrichmentMarkersOffForkModeDoNotStart`.
 
 ## 11. Answers to Q1-Q11
 

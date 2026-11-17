@@ -1,0 +1,7 @@
+	holds, err := lockHolds(tx, keys)
+	if err != nil {
+		return err
+	}
+	for i := range holds {
+		h := holds[i]
+		failedOn

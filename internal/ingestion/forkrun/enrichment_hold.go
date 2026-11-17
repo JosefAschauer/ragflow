@@ -11,7 +11,6 @@ import (
 	"gorm.io/gorm/clause"
 
 	"ragflow/internal/common"
-	"ragflow/internal/dao"
 	"ragflow/internal/entity"
 )
 
@@ -60,7 +59,7 @@ func (r EnrichmentRows) release(ctx context.Context, publisher TaskPublisher, ro
 		return "", err
 	}
 	released := false
-	err = dao.RetryLockConflicts(ctx, "fork enrichment release", func() error {
+	err = retryLockConflicts(ctx, "fork enrichment release", func() error {
 		released = false
 		return db.Transaction(func(tx *gorm.DB) error {
 			var locked []entity.Task

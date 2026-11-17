@@ -1,0 +1,1 @@
+		return EnrichmentDone, writeTerminal(db, id, v, 1, "done: the document already carries the expected version", "", nil, 0)

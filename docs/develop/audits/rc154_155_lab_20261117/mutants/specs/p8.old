@@ -1,0 +1,3 @@
+        except Exception as e:
+            note_chat_error(e)
+            return "**ERROR**: " + str(e), 0

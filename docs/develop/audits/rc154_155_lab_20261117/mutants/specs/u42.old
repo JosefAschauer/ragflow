@@ -1,0 +1,1 @@
+		clause.Assignment{Column: clause.Column{Name: "process_duration"}, Value: 0},

@@ -1,0 +1,2 @@
+	case path == "resource_unused":
+		g.serveEnrichmentResource(w, r)

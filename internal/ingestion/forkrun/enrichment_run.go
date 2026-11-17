@@ -17,6 +17,11 @@ import (
 // enrichmentNow is the enrichment rows' clock; tests replace it.
 var enrichmentNow = time.Now
 
+// retryLockConflicts runs a record transaction, retried on a lock conflict
+// (dao.RetryLockConflicts); the lock-order pin runs it once, so a wrong order
+// shows as a conflict instead of a retry.
+var retryLockConflicts = dao.RetryLockConflicts
+
 // What Claim found.
 const (
 	// EnrichmentClaimed: the row is now at 0.01 with one more execution; this
@@ -44,6 +49,10 @@ const (
 
 // claimedProgress is a claimed row's progress ("enrichment started").
 const claimedProgress = 0.01
+
+// claimReconciledMessage is the message of a row Claim found already done
+// (the sweep's reconcile writes its own).
+const claimReconciledMessage = "done at claim: the document already carries the expected version"
 
 // Claim takes a published row for this delivery under the document's run
 // lease (unit 4 design §6), in this order: a terminal row is a duplicate; an
@@ -74,7 +83,7 @@ func (r EnrichmentRows) Claim(ctx context.Context, id string, declared []string)
 		return row, v, EnrichmentStale, writeTerminal(db, id, v, -1, "abandoned: reparsed", EnrichmentAbandoned, nil, 0)
 	}
 	if live.Version == v.ExpectedVersion {
-		return row, v, EnrichmentReconciled, writeTerminal(db, id, v, 1, "done: the document already carries the expected version", "", nil, 0)
+		return row, v, EnrichmentReconciled, writeTerminal(db, id, v, 1, claimReconciledMessage, "", nil, 0)
 	}
 	now := enrichmentNow()
 	if row.Progress > 0 {
@@ -181,7 +190,7 @@ func handlerFence(v EnrichmentVerdict) (string, []any) {
 // the handler fence (another claim took the row: nothing is written, false
 // returned), then the records of every key the run touches, locked in key
 // order after an upsert that creates the missing ones. A lock conflict
-// retries the whole transaction (dao.RetryLockConflicts).
+// retries the whole transaction (retryLockConflicts).
 func (r EnrichmentRows) Finish(ctx context.Context, row *entity.Task, v EnrichmentVerdict, t EnrichmentTerminal) (bool, error) {
 	db := r.DB.WithContext(ctx)
 	next, progress := finishedVerdict(v, t)
@@ -194,7 +203,7 @@ func (r EnrichmentRows) Finish(ctx context.Context, row *entity.Task, v Enrichme
 	}
 	keys := holdKeys(v, t)
 	applied := false
-	err := dao.RetryLockConflicts(ctx, "fork enrichment finish", func() error {
+	err := retryLockConflicts(ctx, "fork enrichment finish", func() error {
 		applied = false
 		// The upsert runs before the transaction (no gap lock inside it) and is
 		// retried with it.

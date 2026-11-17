@@ -1,0 +1,1 @@
+    return REJECTED if 400 <= status <= 499 and status not in (408, 429) else UNAVAILABLE

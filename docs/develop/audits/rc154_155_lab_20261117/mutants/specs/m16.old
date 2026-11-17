@@ -1,0 +1,2 @@
+	case path == "resource":
+		g.serveEnrichmentResource(w, r)
