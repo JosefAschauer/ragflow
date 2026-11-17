@@ -89,18 +89,31 @@ row transaction (`crud.go:546-594`); an aborted delete leaves rows naming missin
 delete is the expensive deadlock victim. Rename has done nothing irreversible when it locks. With the folder first, a
 link that meets a dataset delete waits holding nothing and then finds the folder gone (`file-row-failed`, nothing
 left). Residual (not testable on SQLite, open risk for the concurrency review): (a) link against rename of the target
-dataset can deadlock; InnoDB aborts one, both roll back cleanly; (b) if dataset delete's folder DELETE has locked a
-gap of a `file` index into which the link's new File row falls, the link waits on the delete while the delete waits on
-the folder lock; InnoDB aborts one. Before this change the link could deadlock with none of the writers above,
-because it never held a `knowledgebase` lock while it locked the folder. No MySQL pin covers the new order yet.
+dataset can deadlock; InnoDB aborts one, both roll back cleanly; (b) if dataset delete's folder DELETE, or its
+`file2document` delete by document id, has locked a gap of an index into which the link's new File row or mapping
+falls, the link waits on the delete while the delete waits on the folder lock; InnoDB aborts one. Before this change
+the link could deadlock with none of the writers above, because it never held a `knowledgebase` lock while it locked
+the folder.
+
+Pairing (a) exists only on the upstream update route: the fork-profile engine's `UpdateForkDataset` (the lab's route)
+renames the knowledgebase row without touching the folder (finding F-R below). A rename victim of (a) now answers
+`CodeConflict` ("the dataset is being changed by another request; try again"), not a server error: `UpdateDataset`
+maps a lock conflict (1213/1205) from `renameDatasetFolder` (unit pin `TestDatasetRenameAnswersConflictOnALockConflict`).
+
+MySQL pins (integration tag, `link_race_mysql_integration_test.go`, run by `docker/go-lab-mysql-it.sh`):
+- I1 `TestLinkRacingDatasetDeleteWaitsForTheFolderOnMySQL`: the delete holds the target's folder (deleted, not
+  committed) before its knowledgebase row; the link waits at its folder lock holding nothing; no victim, the delete
+  done, the link `file-row-failed` on `ErrParentFolderGone`, nothing of the link left. The link-first order against a
+  delete has no deterministic outcome (it depends on index choice and gap locks, residual (b)) and has no pin.
+- I2 `TestLinkRacingDatasetRenameHasOneVictimOnMySQL`: the link holds the folder, the rename holds the knowledgebase
+  row and waits for the folder; exactly one victim; a link victim answers `insert-failed` with a lock conflict and
+  leaves no row and no object; a rename victim answers `CodeConflict` and leaves both names.
 
 `TestUploadRacingDatasetDeleteDoesNotDeadlockOnMySQL` (integration) covers `InsertDocument`, which is unchanged.
 
 **Left as is (findings, not changed here):**
 - The object copy precedes the transaction. A crash after the copy and before the commit leaks the object at a fresh
   key of the target bucket (no row names it). Leak, not loss.
-- The LOCAL branch of `convertFiles` (`file2document.go:260-276`) inserts the Document and then the mapping in a
-  separate statement with no compensation: a failed mapping insert leaves a counted, unlisted Document.
 - Upload, empty-document upload, web upload and connector sync use the same two-transaction shape with compensation.
 - A multi-target link is one transaction per target, as before.
 
@@ -127,6 +140,57 @@ Mutants (each must fail a named pin): two transactions again (`InsertDocument` t
 compensation); two transactions without compensation; the folder lock after the document insert; no `removeCopy` on a
 failed transaction; the File row written outside the transaction (`dao.DB`).
 
+## Fix 3: the LOCAL link branch is one transaction (coordinator item 2)
+
+The LOCAL branch of `convertFiles` (a non-dataset File: LOCAL or a skill-space row) inserted the Document
+(`InsertDocument`) and then the mapping as a separate statement with no compensation: a failed mapping insert left a
+counted Document no list shows. `insertLinkedDocument` now writes both in one transaction: the linked File's row
+`FOR UPDATE` first (file rows before document and knowledgebase rows, as the dataset-file link and the deletes),
+then `insertDocumentTx`, then the mapping. A file gone by the lock refuses the link (`file-gone`); states
+`file-lock-failed`, `file-gone`, `insert-failed`, `mapping-failed`, logged as "convertFiles: file not linked".
+
+Writers the new lock reaches (it can fail only this link): file delete (`deleteFileRow` locks the File row), move
+(L47), commit (L45) and user delete lock the same row; none of them holds a `document` or `knowledgebase` lock before
+it, so no new cycle. Residual (pre-existing, narrowed): a file delete reads the mappings before its row transaction,
+so a link committed in between leaves a mapping to the deleted File.
+
+| Shape \ failing step | file gone at the lock | document insert | fork snapshot | mapping |
+|---|---|---|---|---|
+| LOCAL file | L1 | L2 | L3 | L4 |
+| skill-space row | L1 | L2 | L3 | L4 |
+
+Pins: `TestLinkLocalFileWritesNothingWhenAStepFails` (8 cells: no document, `doc_num` 0, no mapping, no fork row, the
+logged state), `TestLinkLocalFileLocksTheFileBeforeTheDocument` (lock, document, mapping in one transaction).
+
+## Fix 4: RC-169, the fork dataset create runs upstream's create checks
+
+Upstream's create (`handler/dataset.go` `CreateDataset`, `crud.go` `CreateDataset`): the application quota
+(handler, before the service), then in the service the tenant lookup, `CheckTenant(tenant, member)`,
+`CheckFeature("dataset", write)`, and `GrantResourceOwner` inside the transaction that inserts the knowledgebase. The
+fork route (`CreateForkDataset`) ran none of them.
+
+- Quota: the handler's block is `datasetAppQuotaRefused`, asked by both routes after the body is read and before the
+  service. The fork route checks the user's own tenant, which is where it writes. Deviation: upstream validates the
+  body before the quota; the fork's validation runs inside the service, after it.
+- `CheckTenant` and `CheckFeature` run right after the fork's tenant lookup, before any write, answered through
+  `permissionresponse.Normalize` as fork refusals.
+- `GrantResourceOwner` runs inside the fork's transaction right after the knowledgebase insert; a failure rolls back
+  the knowledgebase and its profile ("Failed to save dataset").
+- `forkCreateChecker` is a package variable so tests observe the calls: the community policy checks no feature beyond
+  the identity and grants nothing.
+
+Pins (`fork_create_checks_test.go`): C1 a non-member is refused (403, "Permission denied") and nothing is written;
+C2 a refused feature check writes nothing; C3 the calls run in upstream's order, the grant in the transaction; C4 a
+failed grant writes nothing. Not pinnable in the OSS build: the quota (`billing.Get()` is nil without `ee`), and the
+`ee` policies; `RAGFLOW_GO_TAGS=ee` does not compile in this tree (the `ee` sources live downstream: "build
+constraints exclude all Go files in internal/service/billing" and `internal/engine/clickhouse`).
+
+## Findings for the coordinator
+
+- F-R (pre-existing, fork-profile engine): `UpdateForkDataset` renames the knowledgebase row but not its dataset
+  folder (`fork_routes.go`, `updateForkDatasetPass` `updates["name"]`); the next `ensureKBFolder` looks the folder up
+  by the new name and creates a second one, and the old folder keeps the dataset's File rows.
+
 ## Results (2026-11-17)
 
 Mutants, each overlaid read-only on the worktree in the lab builder (`docker/go-lab-test.sh`, `BUILDER_EXTRA`); every
@@ -145,3 +209,19 @@ one fails at least one named pin with an assertion (no build failure counted):
 | d4 no `removeCopy` on a failed transaction | A1-A6, P4, P5 |
 | d5 File row written on `dao.DB` | `...LocksTheFolderBeforeTheDocument` and every success pin |
 | d6 no folder lock | `...LocksTheFolderBeforeTheDocument`, A1, V1 |
+| l1 LOCAL link in two transactions | L1, L4 (both shapes), `...LocksTheFileBeforeTheDocument` |
+| l2 LOCAL link without the file lock | L1 (both shapes), `...LocksTheFileBeforeTheDocument` |
+| l3 LOCAL file lock after the insert | `...LocksTheFileBeforeTheDocument` |
+| l4 LOCAL mapping on `dao.DB` | `...LocksTheFileBeforeTheDocument`, `TestLinkNonDatasetFileKeepsTheSharedLink` |
+| c1 fork create without `CheckTenant` | C1, C3 |
+| c2 fork create without `CheckFeature` | C2, C3 |
+| c3 fork create without the grant | C3, C4 |
+| c4 grant outside the transaction | C3, C4 |
+| c5 feature check before the tenant check | C3 |
+| u1 rename lock conflict not mapped | `TestDatasetRenameAnswersConflictOnALockConflict` (both cells) |
+| i1, i2 folder lock after the insert (integration) | I1, I2: staged, run by the coordinator |
+| i2b rename lock conflict not mapped (integration) | I2 only when the rename is the victim |
+
+Impact checked for fixes 3 and 4 (CodeGraph CLI): `convertFiles` <- `LinkToDatasets`, tests; `CreateForkDataset`
+<- `DatasetsHandler.CreateDataset` (route `POST /datasets`), the handler fake, 11 tests; `DatasetsHandler.CreateDataset`
+<- router; `DatasetService.UpdateDataset` <- `DatasetsHandler.UpdateDataset` (route `PUT /datasets/:dataset_id`), tests.

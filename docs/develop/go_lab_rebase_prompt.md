@@ -3349,12 +3349,44 @@ atomic"); RC-146/147 design §2 (U1) states `copy-failed`, `insert-failed`, `fil
   object (design note "Fix").
 - Lock order: the folder row before the knowledgebase row, the direction of `deleteDataset`, user delete and connector
   rebuild (`file` rows before `knowledgebase`); an aborted dataset delete is the expensive deadlock victim (objects
-  and engine data are gone before its row transaction). Dataset rename takes the knowledgebase row first; a link racing a rename of its target
-  can deadlock and InnoDB aborts one of them (open risk, design note "Lock order").
+  and engine data are gone before its row transaction). The upstream rename (`UpdateDataset`) takes the
+  knowledgebase row first; a link racing a rename of its target can deadlock and InnoDB aborts one of them. A rename
+  victim answers `CodeConflict` (`UpdateDataset` maps 1213/1205 from `renameDatasetFolder`).
 - `InsertDocument` and `addFileFromKB` keep their own transactions for every other caller (upload, empty and web
-  upload, connector sync, the LOCAL link branch).
+  upload, connector sync); the LOCAL link branch has its own transaction (L54).
 - Rule for upstream changes: an upstream change to `InsertDocument`'s body goes into `insertDocumentTx`; an upstream
   change to the File row `addFileFromKB` writes goes into `kbFileRows`.
 - Pins: `internal/service/document` `TestLinkDatasetFileWritesNothingWhenAStepFails` (cells A1-A6, V1-V6; replaces
   `TestLinkDatasetFileKeepsTheObjectWhenTheRollbackFails`, which pinned the half-done state),
-  `TestLinkDatasetFileLocksTheFolderBeforeTheDocument`, and the other `TestLinkDatasetFile*` pins as controls.
+  `TestLinkDatasetFileLocksTheFolderBeforeTheDocument`, and the other `TestLinkDatasetFile*` pins as controls;
+  `internal/service/dataset` `TestDatasetRenameAnswersConflictOnALockConflict`; integration (lab MySQL)
+  `TestLinkRacingDatasetDeleteWaitsForTheFolderOnMySQL` (I1), `TestLinkRacingDatasetRenameHasOneVictimOnMySQL` (I2).
+
+## L54 — A LOCAL file link writes its Document and mapping in one transaction, the file's row lock first (handover unit 5, coordinator item 2, 2026-11-17)
+
+Design `audits/u5_small_20261117/design.md` "Fix 3".
+
+- `convertFiles`' branch for a non-dataset File (LOCAL or a skill-space row) calls `insertLinkedDocument`: one
+  transaction that locks the File row `FOR UPDATE`, then `insertDocumentTx`, then the mapping. A failure leaves
+  neither row; a File gone by the lock refuses the link. States `file-lock-failed`, `file-gone`, `insert-failed`,
+  `mapping-failed`, logged as "convertFiles: file not linked".
+- Rule for upstream changes: an upstream change to the shared-link insert goes into `insertLinkedDocument`; never
+  write the mapping outside the Document's transaction.
+- Pins: `internal/service/document` `TestLinkLocalFileWritesNothingWhenAStepFails` (L1-L4 for both shapes),
+  `TestLinkLocalFileLocksTheFileBeforeTheDocument`, `TestLinkNonDatasetFileKeepsTheSharedLink` (control).
+
+## L55 — The fork dataset create runs upstream's create checks in upstream's order (register RC-169, 2026-11-17)
+
+Design `audits/u5_small_20261117/design.md` "Fix 4".
+
+- `DatasetsHandler.CreateDataset`: both routes ask `datasetAppQuotaRefused` (the application quota, Apps 1) before
+  the service; the fork route checks the user's own tenant, where it writes, after reading the body.
+- `CreateForkDataset`: after the tenant lookup and before any write, `CheckTenant(tenant, member)` then
+  `CheckFeature("dataset", write)`, refused through `permissionresponse.Normalize`; `GrantResourceOwner` inside the
+  knowledgebase's transaction right after its insert. `forkCreateChecker` is the test seam.
+- Rule for upstream changes: a check upstream adds to `CreateDataset` (handler or service) is added to the fork route
+  in the same position; a new quota or grant goes through the shared helper or the seam.
+- Pins: `internal/service/dataset` `TestCreateForkDatasetRefusesANonMember`,
+  `TestCreateForkDatasetRefusesWithoutTheDatasetWriteFeature`, `TestCreateForkDatasetChecksInUpstreamsOrder`,
+  `TestCreateForkDatasetWritesNothingWhenTheGrantFails`. The quota has no OSS pin (`billing.Get()` is nil without
+  `ee`), and `RAGFLOW_GO_TAGS=ee` does not compile in this tree.
