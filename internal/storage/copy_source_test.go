@@ -18,7 +18,6 @@ import (
 
 type copySourceStorage interface {
 	Copy(context.Context, string, string, string, string) bool
-	Move(context.Context, string, string, string, string) bool
 }
 
 type copySourceRequest struct {
@@ -141,7 +140,7 @@ func TestStorageCopyEncodesResolvedSource(t *testing.T) {
 	}
 }
 
-func TestStorageMovePreservesLiteralPercentKey(t *testing.T) {
+func TestStorageCopyPreservesLiteralPercentKey(t *testing.T) {
 	for _, backend := range []string{"s3", "oss"} {
 		t.Run(backend, func(t *testing.T) {
 			var mu sync.Mutex
@@ -181,16 +180,16 @@ func TestStorageMovePreservesLiteralPercentKey(t *testing.T) {
 			}))
 			defer server.Close()
 			store := newCopySourceTestStorage(backend, server.URL, "", "")
-			if !store.Move(t.Context(), "source", "report%2Ffinal.txt", "target", "result.txt") {
-				t.Fatal("Move failed")
+			if !store.Copy(t.Context(), "source", "report%2Ffinal.txt", "target", "result.txt") {
+				t.Fatal("Copy failed")
 			}
 			mu.Lock()
 			defer mu.Unlock()
 			if got := objects["target/result.txt"]; got != "original bytes" {
 				t.Fatalf("destination = %q, want original bytes", got)
 			}
-			if _, exists := objects["source/report%2Ffinal.txt"]; exists {
-				t.Fatal("Move did not remove the original source")
+			if got := objects["source/report%2Ffinal.txt"]; got != "original bytes" {
+				t.Fatalf("Copy changed the source: %q", got)
 			}
 			if got := objects["source/report/final.txt"]; got != "different object" {
 				t.Fatalf("unrelated source was changed: %q", got)
@@ -199,7 +198,7 @@ func TestStorageMovePreservesLiteralPercentKey(t *testing.T) {
 	}
 }
 
-func TestStorageMoveKeepsSourceAfterCopyFailure(t *testing.T) {
+func TestStorageCopyFailureDeletesNothing(t *testing.T) {
 	for _, backend := range []string{"s3", "oss"} {
 		t.Run(backend, func(t *testing.T) {
 			var copies, deletes atomic.Int32
@@ -218,11 +217,11 @@ func TestStorageMoveKeepsSourceAfterCopyFailure(t *testing.T) {
 			}))
 			defer server.Close()
 			store := newCopySourceTestStorage(backend, server.URL, "", "")
-			if store.Move(t.Context(), "source", "report%2Ffinal.txt", "target", "result.txt") {
-				t.Fatal("Move succeeded after Copy failed")
+			if store.Copy(t.Context(), "source", "report%2Ffinal.txt", "target", "result.txt") {
+				t.Fatal("Copy succeeded against a refusing server")
 			}
 			if copies.Load() != 1 || deletes.Load() != 0 {
-				t.Fatalf("Move issued %d copies and %d deletes after Copy failed", copies.Load(), deletes.Load())
+				t.Fatalf("Copy issued %d copies and %d deletes", copies.Load(), deletes.Load())
 			}
 		})
 	}

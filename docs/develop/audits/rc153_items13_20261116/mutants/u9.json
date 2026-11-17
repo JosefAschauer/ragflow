@@ -1,0 +1,58 @@
+[
+ {
+  "id": "U9-DD1-keep-not-reread",
+  "file": "internal/dao/file_object.go",
+  "old": "\tif !ok || keep.ParentID != parentID {\n\t\treturn ErrDedupSkipped\n\t}",
+  "new": "\tif !ok {\n\t\treturn ErrDedupSkipped\n\t}",
+  "run": "MergeDuplicateFolders|DatasetFolderWriters",
+  "pkg": "./internal/dao/"
+ },
+ {
+  "id": "U9-DD1b-dup-not-reread",
+  "file": "internal/dao/file_object.go",
+  "old": "\t\tif !ok || dup.ParentID != parentID || dup.Name != keep.Name || dup.TenantID != keep.TenantID {",
+  "new": "\t\tif !ok || dup.ID == \"\" {",
+  "run": "MergeDuplicateFolders|DatasetFolderWriters",
+  "pkg": "./internal/dao/"
+ },
+ {
+  "id": "U9-DD1c-dup-name-not-rechecked",
+  "file": "internal/dao/file_object.go",
+  "old": "\t\tif !ok || dup.ParentID != parentID || dup.Name != keep.Name || dup.TenantID != keep.TenantID {",
+  "new": "\t\tif !ok || dup.ParentID != parentID || dup.TenantID != keep.TenantID {",
+  "run": "MergeDuplicateFolders|DatasetFolderWriters",
+  "pkg": "./internal/dao/"
+ },
+ {
+  "id": "U9-DD2-always-skipped",
+  "file": "internal/dao/file_object.go",
+  "old": "\tif !ok || keep.ParentID != parentID {\n\t\treturn ErrDedupSkipped\n\t}",
+  "new": "\tif !ok || keep.ParentID != parentID || len(dupIDs) > 0 {\n\t\treturn ErrDedupSkipped\n\t}",
+  "run": "MergeDuplicateFolders|DatasetFolderWriters",
+  "pkg": "./internal/dao/"
+ },
+ {
+  "id": "U9-DD3-root-lock-missing",
+  "file": "internal/dao/file_object.go",
+  "old": "\tif err := tx.Clauses(clause.Locking{Strength: \"UPDATE\"}).Where(\"id = ?\", rootID).Find(&locked).Error; err != nil {\n\t\treturn fmt.Errorf(\"lock tenant root: %w\", err)\n\t}",
+  "new": "\t_ = locked",
+  "run": "MergeDuplicateFolders|DatasetFolderWriters",
+  "pkg": "./internal/dao/"
+ },
+ {
+  "id": "U9-DD3b-root-in-the-row-statement",
+  "file": "internal/dao/file_object.go",
+  "old": "\tif err := tx.Clauses(clause.Locking{Strength: \"UPDATE\"}).Where(\"id = ?\", rootID).Find(&locked).Error; err != nil {\n\t\treturn fmt.Errorf(\"lock tenant root: %w\", err)\n\t}\n\tids := append([]string{keepID}, dupIDs...)",
+  "new": "\t_ = locked\n\tids := append([]string{rootID, keepID}, dupIDs...)",
+  "run": "MergeDuplicateFolders|DatasetFolderWriters",
+  "pkg": "./internal/dao/"
+ },
+ {
+  "id": "U9-DD2b-skills-not-merged",
+  "file": "internal/service/file/file_folder.go",
+  "old": "\t\t\tdao.LogDedupResult(dao.MergeDuplicateFolders(ctx, dao.DB, tenantID, rootID, existing[0].ID, dupIDs), SkillsFolderName, existing[0].ID)",
+  "new": "\t\t\t_ = dupIDs",
+  "run": "TestInitSkillsFolderMergesDuplicates",
+  "pkg": "./internal/service/file/"
+ }
+]

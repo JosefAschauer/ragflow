@@ -120,18 +120,6 @@ func (s *FileService) UploadFile(ctx context.Context, parentID string, files []*
 		}
 
 		baseName := fileObjNames[len(fileObjNames)-1]
-		uniqueName, err := s.getUniqueFilename(ctx, baseName, lastFolder.ID, tenantID)
-		if err != nil {
-			return nil, fmt.Errorf("failed to get unique filename: %w", err)
-		}
-
-		var location string
-		for attempt := 0; ; attempt++ {
-			location = utility.StorageObjectName(uniqueName, attempt, utility.StorageKeyMaxBytes)
-			if !storageImpl.ObjExist(ctx, lastFolder.ID, location) {
-				break
-			}
-		}
 
 		var src multipart.File
 		src, err = fileHeader.Open()
@@ -146,31 +134,55 @@ func (s *FileService) UploadFile(ctx context.Context, parentID string, files []*
 			return nil, fmt.Errorf("failed to read file data: %w", err)
 		}
 
-		if err = storageImpl.Put(ctx, lastFolder.ID, location, data); err != nil {
-			return nil, fmt.Errorf("failed to store file: %w", err)
+		if parentPrecheckSeam != nil {
+			parentPrecheckSeam()
 		}
-
+		// Name, key, object and row are chosen and written under the folder's
+		// row lock, as every creator of an object in a folder bucket does: a
+		// release of the same key waits until the row naming it commits.
 		fileRecord := &entity.File{
 			ID:         common.GenerateToken(),
 			ParentID:   lastFolder.ID,
 			UserID:     userID,
 			TenantID:   tenantID,
 			CreatedBy:  userID,
-			Name:       uniqueName,
-			Location:   &location,
 			Size:       int64(len(data)),
 			Type:       string(fileType),
 			SourceType: "",
 		}
-
+		var put *fileObject
 		if err = dao.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-			if err := s.fileDAO.Insert(ctx, tx, fileRecord); err != nil {
+			if _, err := dao.LockParentFolder(ctx, tx, lastFolder.ID); err != nil {
 				return err
+			}
+			uniqueName, err := common.UniqueFileName(baseName, common.NameLimit255, func(candidate string) (bool, error) {
+				return s.fileDAO.NameExists(ctx, tx, candidate, lastFolder.ID, tenantID, "")
+			})
+			if err != nil {
+				return fmt.Errorf("failed to get unique filename: %w", err)
+			}
+			location, err := folderObjectKey(ctx, tx, storageImpl, lastFolder.ID, uniqueName, fileRecord.ID)
+			if err != nil {
+				return err
+			}
+			if err := storageImpl.Put(ctx, lastFolder.ID, location, data); err != nil {
+				return fmt.Errorf("failed to store file: %w", err)
+			}
+			put = &fileObject{bucket: lastFolder.ID, key: location}
+			fileRecord.Name = uniqueName
+			fileRecord.Location = &location
+			if err := s.fileDAO.Insert(ctx, tx, fileRecord); err != nil {
+				return fmt.Errorf("failed to insert file record: %w", err)
 			}
 			return permission.NewDatabaseChecker(tx).GrantResourceOwner(ctx, permission.ResourceRef{Kind: permission.ResourceKindFile, ID: fileRecord.ID})
 		}); err != nil {
-			_ = storageImpl.Remove(ctx, lastFolder.ID, location)
-			return nil, fmt.Errorf("failed to insert file record: %w", err)
+			if put != nil {
+				if uploadRollbackSeam != nil {
+					uploadRollbackSeam(put.bucket, put.key)
+				}
+				releaseFileObjects(ctx, storageImpl, []fileObject{*put}, "the object of a failed upload")
+			}
+			return nil, err
 		}
 
 		result = append(result, s.toFileResponse(fileRecord))
@@ -360,3 +372,7 @@ func (s *FileService) UploadDocumentInfoByURL(ctx context.Context, rawURL string
 	}
 	return data, common.CodeSuccess, nil
 }
+
+// uploadRollbackSeam runs after a failed upload transaction, before its
+// object is released. Tests only.
+var uploadRollbackSeam func(bucket, key string)

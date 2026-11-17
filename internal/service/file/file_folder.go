@@ -7,12 +7,16 @@ import (
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
 	"ragflow/internal/entity"
+	"ragflow/internal/ingestion/forkrun"
 	"ragflow/internal/permission"
 	"ragflow/internal/storage"
 	"ragflow/internal/utility"
 	"strings"
+	"time"
 
+	"go.uber.org/zap"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // GetRootFolder gets or creates root folder for the active tenant.
@@ -214,22 +218,13 @@ func (s *FileService) initSkillsFolder(ctx context.Context, rootID, tenantID str
 	}
 	if len(existing) > 0 {
 		if len(existing) > 1 {
-			common.Logger.Warn(fmt.Sprintf(
-				"Found %d duplicate '%s' folders under root %s, keeping only the first",
-				len(existing), SkillsFolderName, rootID,
-			))
-			keepID := existing[0].ID
+			common.Warn("Found duplicate folders under root, keeping only the first",
+				zap.Int("duplicates", len(existing)), zap.String("name", SkillsFolderName), zap.String("root_id", rootID))
+			dupIDs := make([]string, 0, len(existing)-1)
 			for _, dup := range existing[1:] {
-				children, _ := s.fileDAO.ListAllFilesByParentID(ctx, dao.DB, dup.ID)
-				for _, child := range children {
-					if err := s.fileDAO.UpdateByID(ctx, dao.DB, child.ID, map[string]interface{}{"parent_id": keepID}); err != nil {
-						common.Logger.Warn(fmt.Sprintf("Failed to update child folder %s: %v", child.ID, err))
-					}
-				}
-				if err := s.fileDAO.Delete(ctx, dao.DB, dup.ID); err != nil {
-					common.Logger.Warn(fmt.Sprintf("Failed to delete duplicate skills folder %s: %v", dup.ID, err))
-				}
+				dupIDs = append(dupIDs, dup.ID)
 			}
+			dao.LogDedupResult(dao.MergeDuplicateFolders(ctx, dao.DB, tenantID, rootID, existing[0].ID, dupIDs), SkillsFolderName, existing[0].ID)
 		}
 		return nil
 	}
@@ -420,8 +415,14 @@ func (s *FileService) createFolderRecursive(ctx context.Context, parentFolder *e
 		return parentFolder, nil
 	}
 
+	if parentPrecheckSeam != nil {
+		parentPrecheckSeam()
+	}
 	var newFolder *entity.File
 	err := dao.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if _, err := dao.LockParentFolder(ctx, tx, parentFolder.ID); err != nil {
+			return err
+		}
 		var createErr error
 		newFolder, createErr = s.fileDAO.CreateFolder(ctx, tx, parentFolder.ID, tenantID, permission.UserIDFromContext(ctx), names[count], FileTypeFolder)
 		if createErr != nil {
@@ -434,14 +435,6 @@ func (s *FileService) createFolderRecursive(ctx context.Context, parentFolder *e
 	}
 
 	return s.createFolderRecursive(ctx, newFolder, names, count+1, tenantID)
-}
-
-// getUniqueFilename returns a non-colliding file name within the folder,
-// appending (1), (2), ... when the requested name is already taken.
-func (s *FileService) getUniqueFilename(ctx context.Context, name, parentID, tenantID string) (string, error) {
-	return common.UniqueFileName(name, common.NameLimit255, func(candidate string) (bool, error) {
-		return s.fileDAO.NameExists(ctx, dao.DB, candidate, parentID, tenantID, "")
-	})
 }
 
 // CreateFolder creates a new folder or virtual file
@@ -506,8 +499,16 @@ func (s *FileService) CreateFolder(ctx context.Context, name, parentID, fileType
 	}
 	name = uniqueName
 
+	if parentPrecheckSeam != nil {
+		parentPrecheckSeam()
+	}
 	var folder *entity.File
 	err = dao.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// The row goes under the parent with the parent's row lock held: a
+		// folder delete that got there first leaves no parent to write to.
+		if _, err := dao.LockParentFolder(ctx, tx, parentID); err != nil {
+			return err
+		}
 		var createErr error
 		folder, createErr = s.fileDAO.CreateFolder(ctx, tx, parentID, tenantID, userID, name, fileType)
 		if createErr != nil {
@@ -654,12 +655,7 @@ func (s *FileService) MoveFiles(ctx context.Context, srcFileIDs []string, destFi
 	}
 
 	if destFolder != nil {
-		for _, fileID := range srcFileIDs {
-			if err := s.moveEntryRecursive(ctx, filesByID[fileID], destFolder, newName); err != nil {
-				return err
-			}
-		}
-		return nil
+		return s.moveIntoFolder(ctx, srcFileIDs, filesByID, destFolder, newName)
 	}
 	if newName == "" {
 		return errors.New("new_name is required for rename")
@@ -669,19 +665,305 @@ func (s *FileService) MoveFiles(ctx context.Context, srcFileIDs []string, destFi
 	}
 	file := filesByID[srcFileIDs[0]]
 	if err := s.fileDAO.UpdateByID(ctx, dao.DB, file.ID, map[string]interface{}{"name": newName}); err != nil {
-		return errors.New("Database error (File rename)!")
+		return fmt.Errorf("Database error (File rename)!: %w", err)
 	}
-	if err := s.renameLinkedDocuments(ctx, file.ID, newName); err != nil {
-		return errors.New("Database error (Document rename)!")
+	if err := s.renameLinkedDocuments(ctx, dao.DB, file.ID, newName); err != nil {
+		return fmt.Errorf("Database error (Document rename)!: %w", err)
 	}
 	return nil
 }
 
+// moveFilesSeam runs between MoveFiles' unlocked pre-checks and its
+// transaction. Tests only.
+var moveFilesSeam func()
+
+// fileObject is one object of a folder bucket.
+type fileObject struct{ bucket, key string }
+
+// releaseFileObjects releases objects under a context detached from the
+// request; a failure keeps the object and is logged.
+func releaseFileObjects(ctx context.Context, store dao.FileObjectStore, objects []fileObject, what string) {
+	if len(objects) == 0 {
+		return
+	}
+	releaseCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	defer cancel()
+	for _, object := range objects {
+		if _, _, err := dao.ReleaseFileObject(releaseCtx, dao.DB, store, object.bucket, object.key); err != nil {
+			common.Warn("Failed to release "+what+"; it stays as an unnamed object",
+				zap.String("bucket", object.bucket), zap.String("key", object.key), zap.Error(err))
+		}
+	}
+}
+
+// moveIntoFolder moves the sources into destFolder in one transaction. A
+// folder is re-parented (it keeps its id, and no object of its subtree moves:
+// each child's bucket is its own parent). A File with a new parent is copied
+// to a fresh key of the destination, its row re-pointed, and its source
+// released after the commit, so content another row names stays. A failed
+// transaction releases its copies and leaves every row and source as before.
+func (s *FileService) moveIntoFolder(ctx context.Context, srcFileIDs []string, filesByID map[string]*entity.File, destFolder *entity.File, newName string) error {
+	// Fork-profile documents made from a File whose source object moves are
+	// guarded first, as delete does (rebase invariant L24): a live fork run
+	// refuses the move with nothing changed.
+	var docIDs []string
+	hasFolder := false
+	for _, id := range srcFileIDs {
+		file := filesByID[id]
+		if file.Type == FileTypeFolder {
+			hasFolder = true
+			continue
+		}
+		if file.ParentID == destFolder.ID {
+			continue
+		}
+		ids, err := s.fileDocumentIDs(ctx, file.ID)
+		if err != nil {
+			return err
+		}
+		docIDs = append(docIDs, ids...)
+	}
+	forkGuard, err := forkrun.GuardDocumentsByID(ctx, docIDs)
+	if err != nil {
+		return err
+	}
+	defer forkGuard.Release()
+
+	// Folder re-parents are serialised per tenant on the tenant root row. Root
+	// rows never move, so their ids are read before the transaction: a plain
+	// read inside it would fix its snapshot before the locks.
+	var rootIDs []string
+	if hasFolder {
+		tenants := map[string]struct{}{destFolder.TenantID: {}}
+		for _, id := range srcFileIDs {
+			tenants[filesByID[id].TenantID] = struct{}{}
+		}
+		tenantIDs := make([]string, 0, len(tenants))
+		for tenantID := range tenants {
+			tenantIDs = append(tenantIDs, tenantID)
+		}
+		if err := dao.DB.WithContext(ctx).Model(&entity.File{}).Where("tenant_id IN ? AND parent_id = id", tenantIDs).
+			Order("id").Pluck("id", &rootIDs).Error; err != nil {
+			return fmt.Errorf("resolve tenant root: %w", err)
+		}
+		if len(rootIDs) != len(tenantIDs) {
+			return errors.New("tenant root folder not found")
+		}
+	}
+
+	if moveFilesSeam != nil {
+		moveFilesSeam()
+	}
+
+	storageImpl := storage.GetStorageFactory().GetStorage()
+	var copies, sources []fileObject
+	err = dao.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		locked, err := lockMoveRows(tx, rootIDs, srcFileIDs, filesByID, destFolder.ID)
+		if err != nil {
+			return err
+		}
+		dest, ok := locked[destFolder.ID]
+		if !ok || dest.Type != FileTypeFolder {
+			return errors.New("parent folder not found")
+		}
+		for _, id := range srcFileIDs {
+			row, ok := locked[id]
+			if !ok || row.ParentID != filesByID[id].ParentID || row.Type != filesByID[id].Type {
+				return fmt.Errorf("file %s changed while it was being moved; try again", id)
+			}
+		}
+		// The first plain read of the transaction comes after every lock.
+		if hasFolder {
+			if err := refuseMoveIntoOwnSubtree(ctx, tx, srcFileIDs, locked, dest.ID); err != nil {
+				return err
+			}
+		}
+		for _, id := range srcFileIDs {
+			row := locked[id]
+			name := row.Name
+			if newName != "" {
+				name = newName
+			}
+			exists, err := s.fileDAO.NameExists(ctx, tx, name, dest.ID, row.TenantID, row.ID)
+			if err != nil {
+				return fmt.Errorf("failed to query existing files: %w", err)
+			}
+			if exists {
+				return errors.New("Duplicated file name in the same folder.")
+			}
+		}
+
+		for _, id := range srcFileIDs {
+			row := locked[id]
+			updates := map[string]interface{}{}
+			if newName != "" {
+				updates["name"] = newName
+			}
+			if row.ParentID != dest.ID {
+				updates["parent_id"] = dest.ID
+				if row.Type != FileTypeFolder {
+					if row.Location == nil || *row.Location == "" {
+						return fmt.Errorf("file location is empty")
+					}
+					if storageImpl == nil {
+						return fmt.Errorf("storage not initialized")
+					}
+					name, _ := updates["name"].(string)
+					if name == "" {
+						name = row.Name
+					}
+					key, err := folderObjectKey(ctx, tx, storageImpl, dest.ID, name, row.ID)
+					if err != nil {
+						return err
+					}
+					if !storageImpl.Copy(ctx, row.ParentID, *row.Location, dest.ID, key) {
+						return fmt.Errorf("move file failed at storage layer")
+					}
+					copies = append(copies, fileObject{bucket: dest.ID, key: key})
+					sources = append(sources, fileObject{bucket: row.ParentID, key: *row.Location})
+					updates["location"] = key
+				}
+			}
+			if len(updates) == 0 {
+				continue
+			}
+			if err := s.fileDAO.UpdateByID(ctx, tx, row.ID, updates); err != nil {
+				return fmt.Errorf("database error (File update): %w", err)
+			}
+			if newName != "" && row.Type != FileTypeFolder {
+				if err := s.renameLinkedDocuments(ctx, tx, row.ID, newName); err != nil {
+					return fmt.Errorf("database error (Document rename): %w", err)
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		releaseFileObjects(ctx, storageImpl, copies, "the copy of a failed move")
+		return err
+	}
+	releaseFileObjects(ctx, storageImpl, sources, "the source object of a move")
+	return nil
+}
+
+// lockMoveRows locks, FOR UPDATE, the tenant root rows first in their own
+// statement (a folder move: every writer of a folder's parent_id takes it
+// first), then the sources, their parents and the destination in one
+// statement ordered by id.
+func lockMoveRows(tx *gorm.DB, rootIDs, srcFileIDs []string, filesByID map[string]*entity.File, destID string) (map[string]*entity.File, error) {
+	if len(rootIDs) > 0 {
+		var roots []*entity.File
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id IN ?", rootIDs).Order("id").Find(&roots).Error; err != nil {
+			return nil, fmt.Errorf("lock tenant root: %w", err)
+		}
+		for _, root := range roots {
+			if root.ParentID != root.ID {
+				return nil, errors.New("tenant root folder not found")
+			}
+		}
+		if len(roots) != len(rootIDs) {
+			return nil, errors.New("tenant root folder not found")
+		}
+	}
+	ids := map[string]struct{}{destID: {}}
+	for _, id := range srcFileIDs {
+		ids[id] = struct{}{}
+		ids[filesByID[id].ParentID] = struct{}{}
+	}
+	lockIDs := make([]string, 0, len(ids))
+	for id := range ids {
+		lockIDs = append(lockIDs, id)
+	}
+	var rows []*entity.File
+	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id IN ?", lockIDs).Order("id").Find(&rows).Error; err != nil {
+		return nil, fmt.Errorf("lock moved files: %w", err)
+	}
+	locked := make(map[string]*entity.File, len(rows))
+	for _, row := range rows {
+		locked[row.ID] = row
+	}
+	return locked, nil
+}
+
+// refuseMoveIntoOwnSubtree walks the destination's ancestors on the
+// transaction and refuses a folder source among them. The walk is bounded and
+// stops at a repeated id.
+func refuseMoveIntoOwnSubtree(ctx context.Context, tx *gorm.DB, srcFileIDs []string, locked map[string]*entity.File, destID string) error {
+	folders := make(map[string]struct{})
+	for _, id := range srcFileIDs {
+		if locked[id].Type == FileTypeFolder {
+			folders[id] = struct{}{}
+		}
+	}
+	seen := make(map[string]struct{})
+	for current := destID; current != ""; {
+		if _, ok := folders[current]; ok {
+			if current == destID {
+				return errors.New("cannot move a folder to itself")
+			}
+			return errors.New("cannot move a folder into its own subfolder")
+		}
+		if _, ok := seen[current]; ok || len(seen) >= maxCommitFolderDepth {
+			return errors.New("cannot resolve the destination folder's ancestors")
+		}
+		seen[current] = struct{}{}
+		var row entity.File
+		if err := tx.WithContext(ctx).Select("id", "parent_id").Where("id = ?", current).Take(&row).Error; err != nil {
+			return fmt.Errorf("resolve destination ancestor %s: %w", current, err)
+		}
+		if row.ParentID == row.ID {
+			return nil
+		}
+		current = row.ParentID
+	}
+	return nil
+}
+
+// parentPrecheckSeam runs between the unlocked parent check of an upload or a
+// folder create and its locked write. Tests only.
+var parentPrecheckSeam func()
+
+// folderObjectKey chooses the key of a new object in a folder bucket, for an
+// upload and for a moved File: the last "/"-segment of the name, made unique
+// with the attempt suffix, and the File id when that segment is empty. A key
+// is free when no object and no File row of the folder has it. The caller
+// holds the folder's row lock, so the choice stays valid until its row
+// commits.
+func folderObjectKey(ctx context.Context, tx *gorm.DB, store storage.Storage, folderID, name, fileID string) (string, error) {
+	base := name
+	if i := strings.LastIndex(base, "/"); i >= 0 {
+		base = base[i+1:]
+	}
+	if base == "" {
+		base = fileID
+	}
+	for attempt := 0; attempt < maxObjectKeyAttempts; attempt++ {
+		key := utility.StorageObjectName(base, attempt, utility.StorageKeyMaxBytes)
+		exists, err := store.ObjectExists(ctx, folderID, key)
+		if err != nil {
+			return "", fmt.Errorf("check object key %s: %w", key, err)
+		}
+		if exists {
+			continue
+		}
+		var named int64
+		if err := tx.WithContext(ctx).Model(&entity.File{}).Where("parent_id = ? AND location = ?", folderID, key).Count(&named).Error; err != nil {
+			return "", fmt.Errorf("check object key %s: %w", key, err)
+		}
+		if named == 0 {
+			return key, nil
+		}
+	}
+	return "", fmt.Errorf("no free object key for %q", name)
+}
+
+// maxObjectKeyAttempts bounds the key search of one new object.
+const maxObjectKeyAttempts = 1000
+
 // checkSourcesDisjoint reports false with a message when a selected source
 // entry is an ancestor or descendant of another selected source entry.
-// moveEntryRecursive already relocates and deletes an entire subtree, so a
-// descendant selected alongside its ancestor would otherwise be processed
-// twice, recreating a duplicate folder or moving an already-removed object.
+// A folder moves with its whole subtree, so a descendant selected alongside
+// its ancestor would be moved twice.
 func (s *FileService) checkSourcesDisjoint(ctx context.Context, files []*entity.File) (bool, string) {
 	if len(files) < 2 {
 		return true, ""
@@ -716,8 +998,8 @@ func (s *FileService) checkSourcesDisjoint(ctx context.Context, files []*entity.
 // document name is synced: the Python reference (_rename_linked_documents in
 // api/apps/services/file_api_service.py) updates no other denormalized field
 // on rename.
-func (s *FileService) renameLinkedDocuments(ctx context.Context, fileID, newName string) error {
-	informs, err := s.file2DocumentDAO.GetByFileID(ctx, dao.DB, fileID)
+func (s *FileService) renameLinkedDocuments(ctx context.Context, db *gorm.DB, fileID, newName string) error {
+	informs, err := s.file2DocumentDAO.GetByFileID(ctx, db, fileID)
 	if err != nil {
 		return err
 	}
@@ -726,106 +1008,9 @@ func (s *FileService) renameLinkedDocuments(ctx context.Context, fileID, newName
 		if inform.DocumentID == nil {
 			continue
 		}
-		if err := documentDAO.UpdateByID(ctx, dao.DB, *inform.DocumentID, map[string]interface{}{"name": newName}); err != nil {
+		if err := documentDAO.UpdateByID(ctx, db, *inform.DocumentID, map[string]interface{}{"name": newName}); err != nil {
 			return err
 		}
 	}
-	return nil
-}
-
-// moveEntryRecursive recursively moves a file or folder entry
-func (s *FileService) moveEntryRecursive(ctx context.Context, sourceFile *entity.File, destFolder *entity.File, overrideName string) error {
-	effectiveName := overrideName
-	if effectiveName == "" {
-		effectiveName = sourceFile.Name
-	}
-
-	if sourceFile.Type == FileTypeFolder {
-		// Handle folder move
-		existingFolders, err := s.fileDAO.Query(ctx, dao.DB, effectiveName, destFolder.ID, sourceFile.TenantID)
-		if err != nil {
-			return fmt.Errorf("failed to query existing folders: %w", err)
-		}
-		var newFolder *entity.File
-		if len(existingFolders) > 0 {
-			// Prevent moving a folder into itself (self-target merge)
-			if existingFolders[0].ID == sourceFile.ID {
-				return fmt.Errorf("cannot move folder into itself")
-			}
-			newFolder = existingFolders[0]
-			if err := checkFileAccess(ctx, newFolder, permission.OperationCreate); err != nil {
-				return err
-			}
-		} else {
-			// Create new folder
-			var err error
-			newFolder, err = s.fileDAO.CreateFolder(ctx, dao.DB, destFolder.ID, sourceFile.TenantID, permission.UserIDFromContext(ctx), effectiveName, FileTypeFolder)
-			if err != nil {
-				return fmt.Errorf("failed to create destination folder: %w", err)
-			}
-		}
-
-		// Recursively move sub-files
-		subFiles, err := s.fileDAO.ListAllFilesByParentID(ctx, dao.DB, sourceFile.ID)
-		if err != nil {
-			return err
-		}
-		for _, subFile := range subFiles {
-			if err = s.moveEntryRecursive(ctx, subFile, newFolder, ""); err != nil {
-				return err
-			}
-		}
-
-		// Delete the source folder
-		return s.fileDAO.Delete(ctx, dao.DB, sourceFile.ID)
-	}
-
-	// Handle non-folder file move
-	needStorageMove := destFolder.ID != sourceFile.ParentID
-	updates := map[string]interface{}{}
-
-	if needStorageMove {
-		// Get storage
-		storageImpl := storage.GetStorageFactory().GetStorage()
-		if storageImpl == nil {
-			return fmt.Errorf("storage not initialized")
-		}
-
-		// Calculate new location
-		newLocation := effectiveName
-		for storageImpl.ObjExist(ctx, destFolder.ID, newLocation) {
-			newLocation += "_"
-		}
-
-		// Perform storage move (copy + delete)
-		if sourceFile.Location == nil || *sourceFile.Location == "" {
-			return fmt.Errorf("file location is empty")
-		}
-
-		if !storageImpl.Move(ctx, sourceFile.ParentID, *sourceFile.Location, destFolder.ID, newLocation) {
-			return fmt.Errorf("move file failed at storage layer")
-		}
-
-		updates["parent_id"] = destFolder.ID
-		updates["location"] = newLocation
-	}
-
-	if overrideName != "" {
-		updates["name"] = overrideName
-	}
-
-	if len(updates) > 0 {
-		if err := s.fileDAO.UpdateByID(ctx, dao.DB, sourceFile.ID, updates); err != nil {
-			return fmt.Errorf("database error (File update): %w", err)
-		}
-	}
-
-	// Update names of all linked documents if renamed
-	if overrideName != "" {
-		if err := s.renameLinkedDocuments(ctx, sourceFile.ID, overrideName); err != nil {
-			return fmt.Errorf("database error (Document rename): %w", err)
-		}
-	}
-
 	return nil
 }

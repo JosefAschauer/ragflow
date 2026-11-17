@@ -3137,3 +3137,184 @@ Design `audits/readiness_20261107/wp9_design.md` v2.1 (enumeration `wp9_enumerat
   (`TestParseArgsForkAbstain`, `TestReportArgsError`); sidecar `test_canonical_probe`, `test_canonical_abstain`,
   `test_wp9_abstain_goldens`, `test_wp9_store_goldens`.
 - Gaps binding on the next step: design §9 G1-G9, abstain design §7 G-a..G-h; U13 acceptance is pending.
+
+## L44 — Objects of a folder bucket are removed only by `dao.ReleaseFileObject`, when no row names them (RC-153 unit 3 U1, 2026-11-16)
+
+Design `audits/rc153_items13_20261116/design.md` v2 §3.2 (O1-O6), reviews `design_review_r1_astra.md`,
+`design_review_r2_astra.md` (R2-2 folded in: the admission locks by primary key).
+
+- A folder bucket is the id of a File's parent folder. The rows that name `(bucket, key)` are a File with
+  `parent_id = bucket AND location = key`, and, for `key = ".objects/<h>"`, a `file_commit_item` with
+  `new_bucket = bucket AND new_hash = h` or `old_bucket = bucket AND old_hash = h` (`dao.FileObjectNamed`, no exclusion
+  argument). `file_commit_item` gains the Go-only nullable columns `new_bucket`, `old_bucket` (`json:"-"`); the
+  vendored Peewee model does not declare them (precedent `pipeline_operation_log.run_count`).
+- `dao.ReleaseFileObject(ctx, dao.DB, store, bucket, key)` runs in its own transaction: the bucket's folder row
+  `FOR UPDATE` (a missing row is no error), the predicate as the first plain read after it, then `ObjectExists` and
+  `Remove` only when nothing names the object. Any database or storage error keeps the object and is returned. Never
+  call it inside another transaction. Every remover deletes or re-points its naming rows in a committed transaction
+  first and releases the pairs those rows named afterwards (units U2-U6, U8).
+- `dao.LockFileObjectNamer(ctx, tx, bucket, hash)` is the only way to name an object a transaction did not put: plain
+  candidate reads, then `SELECT … WHERE id IN (…) FOR SHARE` by primary key and a re-check of the clause columns on
+  the locked rows. No range `FOR SHARE` on the hash, `parent_id` or `location` indexes.
+- Rule for upstream changes: an upstream path that removes an object of a folder bucket (`Storage.Remove`,
+  `RemoveBucket` on a folder id) or names an existing object goes through these two functions, or the merge is held.
+- Pins: `internal/dao` `TestFileObjectNamedCells` (N1-N7), `TestReleaseFileObjectCells` (L1-L4, L8),
+  `TestLockFileObjectNamerCells`, `TestLockFileObjectNamerSQLOnMySQL`, `TestReleaseFileObjectLocksTheBucketRowOnMySQL`;
+  integration (lab MySQL, U7) `TestReleaseWaitsForACommitHoldingTheBucketOnMySQL` (L5),
+  `TestAdmissionAfterTheDeleteDropsTheOldSideOnMySQL` (L6), `TestAdmissionBeforeTheDeleteKeepsTheObjectOnMySQL`
+  (L6b), `TestAdmissionWithTheBucketRowGoneOnMySQL` (L7).
+
+## L45 — A commit writes each object to its File's parent folder and records the bucket per version (RC-153 unit 3 U2, 2026-11-16)
+
+Design `audits/rc153_items13_20261116/design.md` v2 §2 Q1, §4; rules A1-A3, O6.
+
+- `CreateCommit` puts `add`/`modify` content to `(file.parent_id, ".objects/<sha256>")`, with `parent_id` from the row the
+  guard locked (`authorizeCommitFiles` returns the locked targets). The item records `new_bucket`; the tree entry gains
+  `"bucket"` next to `parent_id`. Never write to the commit folder's bucket: every reader uses `(parent_id, location)`.
+- The old side (`modify`, `delete`) comes from the previous tree entry's `hash`, `location`, `bucket` and is recorded
+  only when `dao.LockFileObjectNamer` finds a File or item still naming it (held `FOR SHARE` to the end). An entry
+  without `bucket` gives no old side.
+- Before the transaction: one operation per `file_id` (`ErrDuplicateCommitFile`, BadRequest), and storage is required
+  for `add`/`modify` (`ErrCommitStorageUnavailable`). Inside the guard, after G5 and before G6: a `delete` of a File
+  still in the folder's tree is refused (`ErrDeleteLiveFile`), from the same locked ancestry walk
+  (`lockFolderAncestry`) that places the targets. `fileTreeContains` and the per-ID operation lists are gone.
+- A failed transaction releases each `(bucket, key)` it put through `dao.ReleaseFileObject` after the rollback (an
+  object an earlier row names stays). The handler answers MySQL 1213/1205 (`dao.IsLockConflict`) with
+  `CodeConflict`.
+- Rule for upstream changes: upstream's commit writer (and PR #20966's snapshot reads) must keep the bucket of the
+  item or tree entry; a `Put(ctx, folderID, …)` to the commit folder is the defect this entry exists to prevent.
+- Pins: `internal/service/file` `TestCommitBucket_*` (C1-C6, C8-C14c; C7 is
+  `TestCreateCommit_DeleteRecordsTombstoneWhenLiveFileIsGone`), `TestCommitAuthz_P15_DeleteAndRenameOfOneIDRefused`,
+  `TestCommitAuthz_P18b_FileRenamedTwiceRefused`; `internal/handler` `TestCommitAuthz_H2_SentinelResponses`.
+
+## L46 — History reads the item's bucket; the changes view hashes a File at `(parent_id, location)` (RC-153 unit 3 U3, 2026-11-16)
+
+Design `audits/rc153_items13_20261116/design.md` v2 §2 Q1, rule A3; decision O4.
+
+- `GetCommitFileContent` reads `(item.new_bucket, ".objects/"+new_hash)`, or the old pair for an item without a new
+  hash. An item whose hash has no bucket answers `ErrCommitContentAddressUnknown` and reads nothing: no fallback to
+  `commit.folder_id` or to the File's current parent. The service also refuses a commit of another folder.
+- `GetUncommittedChanges` hashes a live File at `(file.parent_id, file.location)` (`computeLiveFileHash` has no folder
+  argument). A tree entry without `hash` (rename-only) is reported as `add` until content is committed.
+- Rule for upstream changes: upstream PR #20966 reads snapshots with `commit.FolderID` as the bucket; on merge keep
+  the item's (or tree entry's) `bucket` and take only upstream's snapshot semantics.
+- Pins: `internal/service/file` `TestCommitReader_*` (H1-H4, V1-V5); `internal/handler`
+  `TestCommitAuthz_H3_MemberStillReadsRootHistory` (seeds the bucketed layout).
+
+## L47 — A move is one transaction: copy, row update, then release of the source; a folder move re-parents its row (RC-153 unit 3 U4, 2026-11-16)
+
+Design `audits/rc153_items13_20261116/design.md` v2 §2 Q3/Q4, §3.3; review r2 R2-1 (fold-in 1); decisions O2, O3.
+
+- `MoveFiles` with a destination keeps its unlocked pre-checks, takes the fork-run guard
+  (`forkrun.GuardDocumentsByID`) for Files whose object moves, then runs one transaction for the request: with a folder
+  source the tenant root row(s) `FOR UPDATE` in their own first statement (root ids read before the transaction:
+  roots never move), then sources, their parents and the destination in one statement ordered by id. Under the locks
+  it re-validates each source's parent and type, requires the destination folder, repeats the subtree check
+  (bounded walk) and the name check, then updates rows.
+- A folder keeps its id: its row is re-parented (and renamed); no object of its subtree moves, its commits, grants and
+  `skill_space.folder_id` keep pointing at it. A File with a new parent is copied from the locked
+  `(parent_id, location)` to a fresh key of the destination (`moveDestinationKey`: the upload key function on the last
+  `/`-segment of the name, free of objects and of File rows), its row re-pointed, and its source released with
+  `dao.ReleaseFileObject` after the commit. A failed transaction releases its copies. 1213/1205 answer `CodeConflict`.
+- The rename-only branch (no destination) wraps its database errors, so a lock conflict there answers `CodeConflict`
+  too (code review r1 F7; pin `TestMoveFilesRenameOnlyKeepsTheLockConflict`).
+- `Storage.Move` and `moveWithRollback` are removed from the interface and every backend. Rule for upstream changes:
+  an upstream merge that adds `Move` back to a backend or calls it conflicts here; route the caller through this
+  mover or copy + release.
+- Pins: `internal/service/file` `TestMove_*` (M1-M10b, M12-M15b, M17), `TestLockMoveRowsTakesTheRootFirstOnMySQL`,
+  `TestMoveFilesSingleFolderWithSubtreeStillMoves` (same id), `TestMoveIntoSameFolderRenameUpdatesAllLinkedDocuments`;
+  integration (lab MySQL, U7) `TestMoveWaitsForACommitOfTheSameFileOnMySQL` (M11),
+  `TestCrossingFolderMovesLeaveNoCycleOnMySQL` (M16), `TestCommitAndMoveDeadlockAnswersConflictOnMySQL`,
+  `TestMoveLockWaitTimeoutAnswersConflictOnMySQL` (X1).
+
+## L48 — Every writer of a row under a folder holds the folder's row lock and requires it (RC-153 unit 3 U8, 2026-11-16)
+
+Design `audits/rc153_items13_20261116/design.md` v2 §6 U8, Q9 "admission into a folder"; review r2 F5 items 1 and 3
+(fold-in 3).
+
+- `dao.LockParentFolder(ctx, tx, folderID)` locks the parent row `FOR UPDATE` in the writing transaction and answers
+  `dao.ErrParentFolderGone` when the row is missing or not a folder. Writers that use it: `UploadFile` (one
+  transaction per file: unique name, key, `Put`, insert and grant under the lock), `CreateFolder`,
+  `createFolderRecursive`, `SkillSpaceService.CreateSpace` (the space folder; a parent-gone answer drops the cached
+  skills folder id), `DocumentService.addFileFromKB` and `FileDAO.addFileFromKB` (File and mapping in one
+  transaction). The mover (L47) locks its destination the same way. Every `addFileFromKB` caller already rolls the
+  document back on an error.
+- Upload and move choose keys with one function, `folderObjectKey`: free of objects and of File rows of the folder.
+  A failed upload transaction releases its key through `dao.ReleaseFileObject` (kept if a row names it).
+- Rule for upstream changes: a new upstream path that inserts or re-parents a `file` row under a folder takes
+  `dao.LockParentFolder` in its transaction; a folder delete relies on it (L50).
+- Pins: `internal/service/file` `TestUpload_UP1_*`, `TestUpload_UP2_*` (UP2, UP2b), `TestUpload_UP4_*`;
+  `internal/dao` `TestAddFileFromKBRequiresTheDatasetFolder`, `TestLockParentFolderRequiresAFolder`;
+  `internal/service/document` `TestAddFileFromKBRequiresTheDatasetFolder`; `internal/service`
+  `TestCreateSpaceRequiresTheSkillsFolder`; integration (U7) `TestUploadAndMoveOfOneNameKeepEachOthersBytesOnMySQL`
+  (UP3).
+
+## L49 — Duplicate-folder merges take the tenant root lock first and re-read placement (RC-153 unit 3 U9, 2026-11-16)
+
+Design `audits/rc153_items13_20261116/design.md` v2 §2 Q4, §6 U9; review r2 F4 and R2-1 (fold-in 1, design §3.5
+corrected).
+
+- The three dedup sites (`initSkillsFolder`, `FileDAO.InitDatasetDocs`, `FileDAO.newAFileFromDataset`) call
+  `dao.MergeDuplicateFolders` (`reparentAndDeleteFolder` and the per-child loop are gone): one transaction that locks
+  the tenant root row alone first (its id read before the transaction), then the kept and duplicate rows by primary key
+  in id order, re-reads name and parent on the locked rows, re-parents only duplicates still in place and deletes them.
+  Nothing in place: `dao.ErrDedupSkipped`. `dao.LogDedupResult` logs skipped, conflict (1213/1205, "dedup-skipped on
+  conflict") and failure; the listing goes on either way.
+- Every writer of a folder's `parent_id` takes the tenant root row first, alone: the mover (L47) and this merge. Rule
+  for upstream changes: an upstream path that re-parents folders joins the same order.
+- Open (design §5 D9): the merge moves direct non-folder children of a duplicate without moving their objects.
+- Pins: `internal/dao` `TestMergeDuplicateFolders_DD1_*`, `TestMergeDuplicateFolders_DD2_*`,
+  `TestDatasetFolderWritersMergeDuplicates`, `TestMergeDuplicateFoldersLocksTheRootFirstOnMySQL`;
+  `internal/service/file` `TestInitSkillsFolderMergesDuplicates`; integration (U7)
+  `TestDedupAndFolderMoveSerialiseOnTheRootOnMySQL` (DD3), `TestDedupAgainstACommitLockOrderOnMySQL` (X1 cell).
+
+## L50 — Deletes remove rows first and then release what those rows named; a folder delete takes its history and re-checks for children (RC-153 unit 3 U5, 2026-11-16)
+
+Design `audits/rc153_items13_20261116/design.md` v2 §3.2 O5, §6 U5; reviews r1 F5/F7, r2 F5 item 2 (fold-in 3).
+
+- File delete: fork guard (L24), documents and mapping, then one transaction that locks the File row, reads its
+  `(parent_id, location)` and deletes it (`deleteFileRow`); that pair is released with `dao.ReleaseFileObject`. A
+  refused or failed row step leaves the object (D8 flipped: the fence refusal keeps it).
+- Folder delete: descendants first, then one transaction that locks the folder row, counts its children as the first
+  read after the lock (a child means `ErrFolderNotEmpty`, `CodeConflict`), deletes the folder row, and deletes the
+  commits with `folder_id` = the folder and their items, reading both sides of each item. Releases come last
+  (`releaseDeletion`): the deleted Files' pairs and the deleted items' pairs, then `RemoveEmptyBucket` for the deleted
+  folders and for released buckets whose folder row is gone; a refusal (history elsewhere still names objects) is
+  logged at Info. `removeFileObject` and `removeFolderObjectsRecursive` are gone. A single-File delete keeps the File's
+  items.
+- `CreateSpace`'s same-name purge goes through `DeleteFiles` as the folder's creator (the `asyncDeleteSpace` identity
+  rule); `SkillSpaceService.deleteFolderRecursive` is gone. A purge that fails refuses the create, and a lock conflict
+  or `ErrFolderNotEmpty` there or on the space insert answers `CodeConflict` (`spaceWriteErrorCode`, code review r1
+  F2). Pins: `TestCreateSpaceRefusesWhenItsPurgeFails`, `TestCreateSpaceAnswersConflictOnItsInsert`,
+  `TestSpaceWriteErrorCode`.
+- Rule for upstream changes: never `RemoveBucket` a folder bucket; never remove a folder-bucket object before its rows.
+- Pins: `internal/service/file` `TestDelete_*` (D1-D7, D9-D11), `TestDeleteFolderLeavesNonemptyBucket`,
+  `TestDeleteFolderKeepsTheObjectWhenItsReleaseFails`; `internal/service/document`
+  `TestFileDeleteFenceRefusalKeepsTheObjectThenTheRetryConverges` (D8); `internal/service`
+  `TestCreateSpacePurgeGoesThroughTheFolderDelete`; integration (U7) `TestMoveIntoAFolderDuringItsDeleteOnMySQL` (D12).
+
+## L51 — User delete and the owner-gone repair delete rows first and then release what they named (RC-153 unit 3 U6, 2026-11-16)
+
+Design `audits/rc153_items13_20261116/design.md` v2 §3.2 O5, §6 U6; reviews r1 F2, r2 F2 (the pairs are read under lock).
+
+- User delete: the File-object block left `deleteExternalData`. The row transaction reads, `FOR UPDATE` and right
+  before its deletes, the pairs of the Files it removes (LOCAL, non-folder, with a location) and both sides of the
+  commit items it removes (by commit and by File) (`lockReleasedObjects`), plus the owned folders it removes that hold
+  no kept File. After it commits, `releaseFileObjects` releases each pair with `dao.ReleaseFileObject` (an object
+  another author's history or another File names stays) and removes the emptied folder buckets. A failed release
+  keeps the object, is logged with its pair and reported in the result (nothing re-drives it; GC unit). A row
+  transaction that fails on every attempt removes no File object. The kept-set read before the external deletes
+  stays; a File linked during the delete now keeps its object as well as its row (K10 flipped).
+- Owner-gone repair (`releaseOwnerGone`): the row delete first, then `dao.ReleaseFileObject`; notes "object shared with
+  file X; kept", "object named by commit item X; kept", "object already missing", "object retained: release failed".
+  The row transaction locks the File row `FOR UPDATE` as its first statement, re-checks the predicate on it and
+  releases the pair read from the locked row (`deleteOwnerGoneRow`, code review r1 F3). No deviation from design §3.5
+  remains for the repair. Pin: `TestDeleteOwnerGoneRowLocksTheRowFirstOnMySQL` (dry run).
+- Rule for upstream changes: a new user-data delete path that removes File rows or commit rows releases their pairs
+  after its row transaction, never before.
+- Pins: `internal/admin` `TestDeleteUserKeepsAnObjectAnotherAuthorsHistoryNames` (UD1, UD2),
+  `TestDeleteUserReleasesAnObjectOnlyItsRowsNamed` (UD3), `TestDeleteUserReleasesTheHistoryObjectsOfItsFolders` (UD4),
+  `TestDeleteUserLeavesTheSameKeyInAnotherBucket` (UD5), `TestDeleteUserRemovesNoFileObjectWhenTheRowsStay` (UD6),
+  `TestDeleteUserReportsARetainedObject` (UD7), K1-K26 (K10 flipped); `internal/service/document`
+  `TestRepairLinkedFilesKeepsAnObjectACommitItemNames` (RP1), `TestRepairLinkedFilesKeepsTheObjectWhenTheRowDeleteFails`
+  (RP4), K23-K26.

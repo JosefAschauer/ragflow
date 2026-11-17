@@ -57,6 +57,9 @@ func userDeleteMySQL(t *testing.T, schema string) (*gorm.DB, *gorm.DB) {
 	if dsn == "" {
 		t.Skip("FORKQUERY_TEST_MYSQL_DSN is not set")
 	}
+	if os.Getenv("FORKQUERY_TEST_MYSQL_DB") != "" {
+		t.Skip("needs CREATE DATABASE on the server and SELECT on performance_schema; FORKQUERY_TEST_MYSQL_DB grants one database only")
+	}
 	config := &gorm.Config{TranslateError: true, Logger: logger.Default.LogMode(logger.Silent)}
 	server, err := gorm.Open(mysql.Open(dsn), config)
 	if err != nil {

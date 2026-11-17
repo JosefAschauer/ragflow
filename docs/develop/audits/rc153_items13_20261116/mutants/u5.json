@@ -1,0 +1,98 @@
+[
+ {
+  "id": "U5-D1-unconditional-remove",
+  "file": "internal/service/file/file_delete.go",
+  "old": "\t\tif _, _, err := dao.ReleaseFileObject(releaseCtx, dao.DB, store, object.bucket, object.key); err != nil {",
+  "new": "\t\tif err := store.Remove(releaseCtx, object.bucket, object.key); err != nil {",
+  "run": "TestDelete_|TestDeleteFolder",
+  "pkg": "./internal/service/file/"
+ },
+ {
+  "id": "U5-D4-never-releases",
+  "file": "internal/service/file/file_delete.go",
+  "old": "\t\tif _, _, err := dao.ReleaseFileObject(releaseCtx, dao.DB, store, object.bucket, object.key); err != nil {",
+  "new": "\t\tif err := error(nil); err != nil {",
+  "run": "TestDelete_|TestDeleteFolder",
+  "pkg": "./internal/service/file/"
+ },
+ {
+  "id": "U5-D6-commits-kept",
+  "file": "internal/service/file/file_delete.go",
+  "old": "\t\tvar commitIDs []string\n\t\tif err := tx.Model(&entity.FileCommit{}).Where(\"folder_id = ?\", folder.ID).Pluck(\"id\", &commitIDs).Error; err != nil {",
+  "new": "\t\tvar commitIDs []string\n\t\tif err := tx.Model(&entity.FileCommit{}).Where(\"folder_id = ? AND 1 = 0\", folder.ID).Pluck(\"id\", &commitIDs).Error; err != nil {",
+  "run": "TestDelete_|TestDeleteFolder",
+  "pkg": "./internal/service/file/"
+ },
+ {
+  "id": "U5-D6b-history-objects-not-released",
+  "file": "internal/service/file/file_delete.go",
+  "old": "\t\td.objects = append(d.objects, history...)\n",
+  "new": "",
+  "run": "TestDelete_|TestDeleteFolder",
+  "pkg": "./internal/service/file/"
+ },
+ {
+  "id": "U5-D6c-old-side-not-read",
+  "file": "internal/service/file/file_delete.go",
+  "old": "\t\t\tif item.OldHash != nil && item.OldBucket != nil {",
+  "new": "\t\t\tif item.OldHash != nil && item.OldBucket != nil && false {",
+  "run": "TestDelete_|TestDeleteFolder",
+  "pkg": "./internal/service/file/"
+ },
+ {
+  "id": "U5-D7-prefix-wipe",
+  "file": "internal/service/file/file_delete.go",
+  "old": "\t\tif err := store.RemoveEmptyBucket(releaseCtx, bucket); err != nil {",
+  "new": "\t\tif err := store.RemoveBucket(releaseCtx, bucket); err != nil {",
+  "run": "TestDelete_|TestDeleteFolder",
+  "pkg": "./internal/service/file/"
+ },
+ {
+  "id": "U5-D7b-released-bucket-not-removed",
+  "file": "internal/service/file/file_delete.go",
+  "old": "\t\t\tif err := dao.DB.WithContext(releaseCtx).Model(&entity.File{}).Where(\"id = ?\", object.bucket).Count(&live).Error; err == nil && live == 0 {",
+  "new": "\t\t\tif err := dao.DB.WithContext(releaseCtx).Model(&entity.File{}).Where(\"id = ?\", object.bucket).Count(&live).Error; err == nil && live < 0 {",
+  "run": "TestDelete_|TestDeleteFolder",
+  "pkg": "./internal/service/file/"
+ },
+ {
+  "id": "U5-D9-remove-before-rows",
+  "file": "internal/service/file/file_delete.go",
+  "old": "\tvar d deletion\n\terr = s.deleteSingleFileRecords(ctx, file, &d)\n\treleaseDeletion(ctx, storageImpl, &d)",
+  "new": "\tvar d deletion\n\tif file.Location != nil && *file.Location != \"\" {\n\t\t_ = storageImpl.Remove(ctx, file.ParentID, *file.Location)\n\t}\n\terr = s.deleteSingleFileRecords(ctx, file, &d)\n\treleaseDeletion(ctx, storageImpl, &d)",
+  "run": "TestDelete_|TestDeleteFolder|TestFileDeleteFence",
+  "pkg": "./internal/service/file/"
+ },
+ {
+  "id": "U5-D10-pre-read-pair",
+  "file": "internal/service/file/file_delete.go",
+  "old": "\tif named != nil {\n\t\td.objects = append(d.objects, *named)\n\t}",
+  "new": "\tif named != nil && file.Location != nil {\n\t\td.objects = append(d.objects, fileObject{bucket: file.ParentID, key: *file.Location})\n\t}",
+  "run": "TestDelete_|TestDeleteFolder",
+  "pkg": "./internal/service/file/"
+ },
+ {
+  "id": "U5-D11-no-child-recheck",
+  "file": "internal/service/file/file_delete.go",
+  "old": "\t\tif children > 0 {",
+  "new": "\t\tif children < 0 {",
+  "run": "TestDelete_|TestDeleteFolder",
+  "pkg": "./internal/service/file/"
+ },
+ {
+  "id": "U5-SP-purge-rows-only",
+  "file": "internal/service/skill_space.go",
+  "old": "\t\t\t\tif err = s.fileService.DeleteFiles(permission.WithIdentity(ctx, actingUserID, tenantID), []string{f.ID}); err != nil {",
+  "new": "\t\t\t\tif _, err = s.fileDAO.DeleteByIDs(ctx, dao.DB, []string{f.ID}); err != nil {",
+  "run": "TestCreateSpacePurgeGoesThroughTheFolderDelete",
+  "pkg": "./internal/service/"
+ },
+ {
+  "id": "U5-D8-remove-before-rows-document",
+  "file": "internal/service/file/file_delete.go",
+  "old": "\tvar d deletion\n\terr = s.deleteSingleFileRecords(ctx, file, &d)\n\treleaseDeletion(ctx, storageImpl, &d)",
+  "new": "\tvar d deletion\n\tif file.Location != nil && *file.Location != \"\" {\n\t\t_ = storageImpl.Remove(ctx, file.ParentID, *file.Location)\n\t}\n\terr = s.deleteSingleFileRecords(ctx, file, &d)\n\treleaseDeletion(ctx, storageImpl, &d)",
+  "run": "TestFileDeleteFenceRefusalKeepsTheObject",
+  "pkg": "./internal/service/document/"
+ }
+]

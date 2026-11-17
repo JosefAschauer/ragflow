@@ -18,7 +18,6 @@ package dao
 
 import (
 	"context"
-	"fmt"
 	"ragflow/internal/common"
 	"ragflow/internal/entity"
 	"strings"
@@ -507,26 +506,6 @@ func (dao *FileDAO) GetDatasetIDByFileID(ctx context.Context, db *gorm.DB, fileI
 	return datasetIDs, nil
 }
 
-// reparentAndDeleteFolder safely removes a duplicate folder by first
-// reparenting any child records to the kept folder, then hard-deleting
-// the duplicate row. This prevents orphaned children when cleaning up
-// duplicates created by race conditions.
-func reparentAndDeleteFolder(ctx context.Context, db *gorm.DB, dupID, keepID string) error {
-	// Reparent any child files/folders from the duplicate to the kept folder
-	if err := db.WithContext(ctx).Model(&entity.File{}).
-		Where("parent_id = ?", dupID).
-		Update("parent_id", keepID).Error; err != nil {
-		return fmt.Errorf("failed to reparent children from %s to %s: %w", dupID, keepID, err)
-	}
-
-	// Hard-delete the duplicate folder row
-	if err := db.WithContext(ctx).Unscoped().Where("id = ?", dupID).Delete(&entity.File{}).Error; err != nil {
-		return fmt.Errorf("failed to delete duplicate folder %s: %w", dupID, err)
-	}
-
-	return nil
-}
-
 // DatasetFolderName is the folder name for dataset
 const DatasetFolderName = ".knowledgebase"
 
@@ -550,12 +529,7 @@ func (dao *FileDAO) InitDatasetDocs(ctx context.Context, db *gorm.DB, rootID, te
 		if len(existing) > 1 {
 			common.Warn("Found duplicate folders under root, keeping only the first",
 				zap.Int("duplicates", len(existing)), zap.String("name", DatasetFolderName), zap.String("root_id", rootID))
-			keepID := existing[0].ID
-			for _, dup := range existing[1:] {
-				if err := reparentAndDeleteFolder(ctx, db, dup.ID, keepID); err != nil {
-					common.Error("Failed to deduplicate folder", err, zap.String("folder_id", dup.ID))
-				}
-			}
+			LogDedupResult(MergeDuplicateFolders(ctx, db, tenantID, rootID, existing[0].ID, fileIDs(existing[1:])), DatasetFolderName, existing[0].ID)
 		}
 		return nil
 	}
@@ -609,12 +583,7 @@ func (dao *FileDAO) newAFileFromDataset(ctx context.Context, db *gorm.DB, tenant
 		if len(existingFiles) > 1 {
 			common.Warn("Found duplicate entries under parent, keeping only the first",
 				zap.Int("duplicates", len(existingFiles)), zap.String("name", name), zap.String("parent_id", parentID))
-			keepID := existingFiles[0].ID
-			for _, dup := range existingFiles[1:] {
-				if err = reparentAndDeleteFolder(ctx, db, dup.ID, keepID); err != nil {
-					common.Error("Failed to deduplicate file entry", err, zap.String("entry_id", dup.ID))
-				}
-			}
+			LogDedupResult(MergeDuplicateFolders(ctx, db, tenantID, parentID, existingFiles[0].ID, fileIDs(existingFiles[1:])), name, existingFiles[0].ID)
 		}
 		return existingFiles[0], nil
 	}
@@ -675,21 +644,30 @@ func (dao *FileDAO) addFileFromKB(ctx context.Context, db *gorm.DB, doc *entity.
 		Location:   &docLocation,
 		SourceType: "knowledgebase",
 	}
-
-	if err = db.WithContext(ctx).Create(file).Error; err != nil {
-		return err
-	}
-
-	f2dID := common.GenerateToken()
 	f2d := &entity.File2Document{
-		ID:         f2dID,
+		ID:         common.GenerateToken(),
 		FileID:     &fileID,
 		DocumentID: &doc.ID,
 	}
 
-	if err = db.WithContext(ctx).Create(f2d).Error; err != nil {
-		return err
-	}
+	// The File row goes under the dataset folder with that folder's row lock
+	// held, like every other writer of a row under a folder.
+	return db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if _, err := LockParentFolder(ctx, tx, datasetFolderID); err != nil {
+			return err
+		}
+		if err := tx.Create(file).Error; err != nil {
+			return err
+		}
+		return tx.Create(f2d).Error
+	})
+}
 
-	return nil
+// fileIDs returns the ids of files.
+func fileIDs(files []*entity.File) []string {
+	ids := make([]string, len(files))
+	for i, file := range files {
+		ids[i] = file.ID
+	}
+	return ids
 }

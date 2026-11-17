@@ -72,7 +72,13 @@ func guardFile(id, parentID, tenantID, createdBy, name, fileType, sourceType str
 
 func newCommitGuardFixture(t *testing.T) *commitGuardFixture {
 	t.Helper()
-	db := newCommitAuthTestDB(t)
+	return newCommitGuardFixtureOn(t, newCommitAuthTestDB(t))
+}
+
+// newCommitGuardFixtureOn seeds the guard fixture on db, which must already
+// be dao.DB.
+func newCommitGuardFixtureOn(t *testing.T, db *gorm.DB) *commitGuardFixture {
+	t.Helper()
 	factory := storage.GetStorageFactory()
 	previous := factory.GetStorage()
 	store := &countingStorage{Storage: storage.NewMemoryStorage()}
@@ -527,9 +533,9 @@ func TestCommitAuthz_P11_DenialBeforeKindChecks(t *testing.T) {
 	}
 }
 
-// P15: an ID with any operation other than delete is row-writing, whatever
-// the order of its operations.
-func TestCommitAuthz_P15_DeleteDoesNotExemptRowWritingID(t *testing.T) {
+// P15': a delete and a rename of one ID in one commit are refused, in either
+// order, before any guard decides on the ID (RC-153 unit 3 §4).
+func TestCommitAuthz_P15_DeleteAndRenameOfOneIDRefused(t *testing.T) {
 	orders := map[string][]entity.FileChange{
 		"delete then rename": {guardDelete("k"), guardRename("k", "renamed.pdf")},
 		"rename then delete": {guardRename("k", "renamed.pdf"), guardDelete("k")},
@@ -539,7 +545,7 @@ func TestCommitAuthz_P15_DeleteDoesNotExemptRowWritingID(t *testing.T) {
 			f := newCommitGuardFixture(t)
 			before := f.snapshot(t)
 			_, err := f.commit(t, guardOwner, guardKD, changes...)
-			f.assertRefused(t, before, err, ErrCommitTargetNotLocal)
+			f.assertRefused(t, before, err, ErrDuplicateCommitFile)
 		})
 	}
 }
@@ -713,44 +719,23 @@ func TestCommitAuthz_P18_InCommitDuplicateNames(t *testing.T) {
 	})
 }
 
-// authorize runs the guard alone inside a transaction, as CreateCommit does.
-// P18b needs it: file_commit_item has a unique (commit_id, file_id) index, so
-// a commit with two changes on one file is refused at the item insert after
-// the guard, whatever the guard decided.
-func (f *commitGuardFixture) authorize(t *testing.T, folderID string, changes ...entity.FileChange) error {
-	t.Helper()
-	ctx := guardCtx(t, guardOwner)
-	return f.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		return f.svc.authorizeCommitFiles(ctx, tx, folderID, guardOwner, changes, map[string]interface{}{})
-	})
-}
-
-// P18b: a file renamed twice is judged on its final name only, and never
-// collides with itself.
-func TestCommitAuthz_P18b_FinalNameDecides(t *testing.T) {
+// P18b': a file renamed twice in one commit is refused, whatever the names
+// (RC-153 unit 3 §4: one operation per File and commit).
+func TestCommitAuthz_P18b_FileRenamedTwiceRefused(t *testing.T) {
 	cases := []struct {
 		name    string
 		changes []entity.FileChange
-		want    error
 	}{
-		{"twice to the same free name", []entity.FileChange{guardRename("fo", "free.txt"), guardRename("fo", "free.txt")}, nil},
-		{"sibling name then free name", []entity.FileChange{guardRename("fo", "sibling.txt"), guardRename("fo", "free.txt")}, nil},
-		{"free name then sibling name", []entity.FileChange{guardRename("fo", "free.txt"), guardRename("fo", "sibling.txt")}, ErrInvalidRenameTarget},
+		{"twice to the same free name", []entity.FileChange{guardRename("fo", "free.txt"), guardRename("fo", "free.txt")}},
+		{"sibling name then free name", []entity.FileChange{guardRename("fo", "sibling.txt"), guardRename("fo", "free.txt")}},
+		{"free name then sibling name", []entity.FileChange{guardRename("fo", "free.txt"), guardRename("fo", "sibling.txt")}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newCommitGuardFixture(t)
-			if tc.want == nil {
-				if err := f.authorize(t, guardFO, tc.changes...); err != nil {
-					t.Fatalf("guard refused %s: %v", tc.name, err)
-				}
-				return
-			}
-			// A refusal comes before the item insert, so it is pinned
-			// through CreateCommit with the full refusal facts.
 			before := f.snapshot(t)
 			_, err := f.commit(t, guardOwner, guardFO, tc.changes...)
-			f.assertRefused(t, before, err, tc.want)
+			f.assertRefused(t, before, err, ErrDuplicateCommitFile)
 		})
 	}
 }

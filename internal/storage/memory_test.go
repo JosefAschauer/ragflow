@@ -205,23 +205,12 @@ func TestMemoryStorage_CopyMove(t *testing.T) {
 		t.Fatalf("copy content mismatch: %q", got)
 	}
 
-	// Move deletes the source.
-	if !ms.Move(ctx, "src", "k", "dst2", "k3") {
-		t.Fatalf("Move returned false on existing source")
+	// Copy on a missing source returns false.
+	if err := ms.Remove(ctx, "src", "k"); err != nil {
+		t.Fatalf("Remove source: %v", err)
 	}
-	if ms.ObjExist(ctx, "src", "k") {
-		t.Fatalf("source still exists after Move")
-	}
-	if !ms.ObjExist(ctx, "dst2", "k3") {
-		t.Fatalf("destination missing after Move")
-	}
-
-	// Copy/Move on missing source returns false.
 	if ms.Copy(ctx, "src", "k", "dst", "k4") {
 		t.Fatalf("Copy on missing source returned true")
-	}
-	if ms.Move(ctx, "src", "k", "dst", "k4") {
-		t.Fatalf("Move on missing source returned true")
 	}
 }
 

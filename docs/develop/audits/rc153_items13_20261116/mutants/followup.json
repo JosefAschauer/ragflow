@@ -1,0 +1,34 @@
+[
+ {
+  "id": "F-purge-as-caller",
+  "file": "internal/service/skill_space.go",
+  "old": "\t\t\t\tif err = s.fileService.DeleteFiles(permission.WithIdentity(ctx, actingUserID, tenantID), []string{f.ID}); err != nil {",
+  "new": "\t\t\t\tif err = s.fileService.DeleteFiles(ctx, []string{f.ID}); err != nil {",
+  "run": "TestCreateSpacePurge",
+  "pkg": "./internal/service/"
+ },
+ {
+  "id": "F-conflict-not-mapped",
+  "file": "internal/handler/file.go",
+  "old": "\tif dao.IsLockConflict(err) || errors.Is(err, file.ErrFolderNotEmpty) {",
+  "new": "\tif dao.IsLockConflict(nil) || errors.Is(err, file.ErrFolderNotEmpty) {",
+  "run": "TestFileWriteErrorCode",
+  "pkg": "./internal/handler/"
+ },
+ {
+  "id": "F-folder-not-empty-not-mapped",
+  "file": "internal/handler/file.go",
+  "old": "\tif dao.IsLockConflict(err) || errors.Is(err, file.ErrFolderNotEmpty) {",
+  "new": "\tif dao.IsLockConflict(err) {",
+  "run": "TestFileWriteErrorCode",
+  "pkg": "./internal/handler/"
+ },
+ {
+  "id": "F-lock-conflict-1205-dropped",
+  "file": "internal/dao/lock_conflict.go",
+  "old": "(mysqlErr.Number == 1213 || mysqlErr.Number == 1205)",
+  "new": "(mysqlErr.Number == 1213)",
+  "run": "TestFileWriteErrorCode|TestCommitAuthz_H2",
+  "pkg": "./internal/handler/"
+ }
+]

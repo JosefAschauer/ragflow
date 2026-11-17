@@ -102,9 +102,6 @@ type Storage interface {
 	// Copy copies an object from source to destination
 	Copy(ctx context.Context, srcBucket, srcPath, destBucket, destPath string) bool
 
-	// Move moves an object from source to destination
-	Move(ctx context.Context, srcBucket, srcPath, destBucket, destPath string) bool
-
 	// Close closes the storage connection
 	Close() error
 }

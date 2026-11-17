@@ -1,0 +1,114 @@
+[
+ {
+  "id": "U4-M1-unconditional-source-removal",
+  "file": "internal/service/file/file_folder.go",
+  "old": "\treleaseFileObjects(ctx, storageImpl, sources, \"the source object of a move\")\n",
+  "new": "\tfor _, source := range sources {\n\t\t_ = storageImpl.Remove(ctx, source.bucket, source.key)\n\t}\n",
+  "run": "TestMove|TestLockMoveRows",
+  "pkg": "./internal/service/file/"
+ },
+ {
+  "id": "U4-M4-never-releases-source",
+  "file": "internal/service/file/file_folder.go",
+  "old": "\treleaseFileObjects(ctx, storageImpl, sources, \"the source object of a move\")\n",
+  "new": "",
+  "run": "TestMove|TestLockMoveRows",
+  "pkg": "./internal/service/file/"
+ },
+ {
+  "id": "U4-M6-no-copy-compensation",
+  "file": "internal/service/file/file_folder.go",
+  "old": "\t\treleaseFileObjects(ctx, storageImpl, copies, \"the copy of a failed move\")\n",
+  "new": "",
+  "run": "TestMove|TestLockMoveRows",
+  "pkg": "./internal/service/file/"
+ },
+ {
+  "id": "U4-M6b-source-removed-before-row",
+  "file": "internal/service/file/file_folder.go",
+  "old": "\t\t\t\t\tcopies = append(copies, fileObject{bucket: dest.ID, key: key})\n",
+  "new": "\t\t\t\t\tcopies = append(copies, fileObject{bucket: dest.ID, key: key})\n\t\t\t\t\t_ = storageImpl.Remove(ctx, row.ParentID, *row.Location)\n",
+  "run": "TestMove|TestLockMoveRows",
+  "pkg": "./internal/service/file/"
+ },
+ {
+  "id": "U4-M8-folder-goes-through-copy",
+  "file": "internal/service/file/file_folder.go",
+  "old": "\t\t\t\tif row.Type != FileTypeFolder {\n\t\t\t\t\tif row.Location == nil",
+  "new": "\t\t\t\tif true {\n\t\t\t\t\tif row.Location == nil",
+  "run": "TestMove|TestLockMoveRows",
+  "pkg": "./internal/service/file/"
+ },
+ {
+  "id": "U4-M10-precheck-location",
+  "file": "internal/service/file/file_folder.go",
+  "old": "\t\t\t\t\tif !storageImpl.Copy(ctx, row.ParentID, *row.Location, dest.ID, key) {",
+  "new": "\t\t\t\t\tif !storageImpl.Copy(ctx, row.ParentID, *filesByID[row.ID].Location, dest.ID, key) {",
+  "run": "TestMove|TestLockMoveRows",
+  "pkg": "./internal/service/file/"
+ },
+ {
+  "id": "U4-M12-row-check-dropped",
+  "file": "internal/service/file/file_folder.go",
+  "old": "\t\tif named == 0 {\n\t\t\treturn key, nil\n\t\t}",
+  "new": "\t\tif named >= 0 {\n\t\t\treturn key, nil\n\t\t}",
+  "run": "TestMove|TestLockMoveRows",
+  "pkg": "./internal/service/file/"
+ },
+ {
+  "id": "U4-M13-guard-removed",
+  "file": "internal/service/file/file_folder.go",
+  "old": "\tforkGuard, err := forkrun.GuardDocumentsByID(ctx, docIDs)\n\tif err != nil {\n\t\treturn err\n\t}\n\tdefer forkGuard.Release()\n\n\t// Folder re-parents",
+  "new": "\tforkGuard, err := forkrun.GuardDocumentsByID(ctx, docIDs[:0])\n\tif err != nil {\n\t\treturn err\n\t}\n\tdefer forkGuard.Release()\n\n\t// Folder re-parents",
+  "run": "TestMove|TestLockMoveRows",
+  "pkg": "./internal/service/file/"
+ },
+ {
+  "id": "U4-M15-cycle-check-only-before-lock",
+  "file": "internal/service/file/file_folder.go",
+  "old": "\t\t\tif err := refuseMoveIntoOwnSubtree(ctx, tx, srcFileIDs, locked, dest.ID); err != nil {\n\t\t\t\treturn err\n\t\t\t}",
+  "new": "\t\t\t_ = refuseMoveIntoOwnSubtree",
+  "run": "TestMove|TestLockMoveRows",
+  "pkg": "./internal/service/file/"
+ },
+ {
+  "id": "U4-M15b-destination-not-required",
+  "file": "internal/service/file/file_folder.go",
+  "old": "\t\tdest, ok := locked[destFolder.ID]\n\t\tif !ok || dest.Type != FileTypeFolder {",
+  "new": "\t\tdest, ok := locked[destFolder.ID]\n\t\tif !ok {\n\t\t\tdest, ok = destFolder, true\n\t\t}\n\t\tif !ok || dest.Type != FileTypeFolder {",
+  "run": "TestMove|TestLockMoveRows",
+  "pkg": "./internal/service/file/"
+ },
+ {
+  "id": "U4-M15c-source-not-revalidated",
+  "file": "internal/service/file/file_folder.go",
+  "old": "\t\t\tif !ok || row.ParentID != filesByID[id].ParentID || row.Type != filesByID[id].Type {",
+  "new": "\t\t\tif !ok || row == nil {",
+  "run": "TestMove|TestLockMoveRows",
+  "pkg": "./internal/service/file/"
+ },
+ {
+  "id": "U4-M16-root-lock-missing",
+  "file": "internal/service/file/file_folder.go",
+  "old": "\tif len(rootIDs) > 0 {\n\t\tvar roots []*entity.File",
+  "new": "\tif len(rootIDs) < 0 {\n\t\tvar roots []*entity.File",
+  "run": "TestMove|TestLockMoveRows",
+  "pkg": "./internal/service/file/"
+ },
+ {
+  "id": "U4-M16b-root-in-the-id-ordered-statement",
+  "file": "internal/service/file/file_folder.go",
+  "old": "\tids := map[string]struct{}{destID: {}}\n",
+  "new": "\tids := map[string]struct{}{destID: {}}\n\tfor _, id := range rootIDs {\n\t\tids[id] = struct{}{}\n\t}\n\trootIDs = nil\n",
+  "run": "TestMove|TestLockMoveRows",
+  "pkg": "./internal/service/file/"
+ },
+ {
+  "id": "U4-M17-name-as-key",
+  "file": "internal/service/file/file_folder.go",
+  "old": "\tif i := strings.LastIndex(base, \"/\"); i >= 0 {\n\t\tbase = base[i+1:]\n\t}",
+  "new": "",
+  "run": "TestMove|TestLockMoveRows",
+  "pkg": "./internal/service/file/"
+ }
+]

@@ -1,0 +1,126 @@
+[
+ {
+  "id": "U2-C1-bucket-not-recorded",
+  "file": "internal/service/file/file_commit.go",
+  "old": "\t\t\t\titem.NewBucket = &bucket\n",
+  "new": "",
+  "run": "TestCommitBucket|TestCommitAuthz|TestCreateCommit",
+  "pkg": "./internal/service/file/"
+ },
+ {
+  "id": "U2-C1b-tree-bucket-not-recorded",
+  "file": "internal/service/file/file_commit.go",
+  "old": "\t\t\t\t\t\"bucket\":    bucket,\n",
+  "new": "",
+  "run": "TestCommitBucket|TestCommitAuthz|TestCreateCommit",
+  "pkg": "./internal/service/file/"
+ },
+ {
+  "id": "U2-C2-put-to-commit-folder",
+  "file": "internal/service/file/file_commit.go",
+  "old": "\t\t\t\tbucket := targets[change.FileID].ParentID",
+  "new": "\t\t\t\tbucket := folderID + targets[change.FileID].ParentID[:0]",
+  "run": "TestCommitBucket|TestCommitAuthz|TestCreateCommit",
+  "pkg": "./internal/service/file/"
+ },
+ {
+  "id": "U2-C5-old-side-from-commit-folder",
+  "file": "internal/service/file/file_commit.go",
+  "old": "\t\t\t\t\t\"bucket\":    bucket,",
+  "new": "\t\t\t\t\t\"bucket\":    folderID,",
+  "run": "TestCommitBucket|TestCommitAuthz|TestCreateCommit",
+  "pkg": "./internal/service/file/"
+ },
+ {
+  "id": "U2-C6-old-bucket-copied-from-new",
+  "file": "internal/service/file/file_commit.go",
+  "old": "\t\t\t\titem.NewBucket = &bucket\n",
+  "new": "\t\t\t\titem.NewBucket = &bucket\n\t\t\t\tif item.OldBucket != nil {\n\t\t\t\t\titem.OldBucket = &bucket\n\t\t\t\t}\n",
+  "run": "TestCommitBucket|TestCommitAuthz|TestCreateCommit",
+  "pkg": "./internal/service/file/"
+ },
+ {
+  "id": "U2-C7-old-bucket-dropped-on-delete",
+  "file": "internal/service/file/file_commit.go",
+  "old": "\t\t\t\tif err := admitOldSide(ctx, tx, item, treeState[change.FileID]); err != nil {\n\t\t\t\t\treturn err\n\t\t\t\t}\n\n\t\t\t\tif entry, ok := treeState[change.FileID]; ok {",
+  "new": "\t\t\t\tif err := admitOldSide(ctx, tx, item, treeState[change.FileID]); err != nil {\n\t\t\t\t\treturn err\n\t\t\t\t}\n\n\t\t\t\titem.OldBucket = nil\n\t\t\t\tif entry, ok := treeState[change.FileID]; ok {",
+  "run": "TestCommitBucket|TestCommitAuthz|TestCreateCommit",
+  "pkg": "./internal/service/file/"
+ },
+ {
+  "id": "U2-C8-duplicate-check-removed",
+  "file": "internal/service/file/file_commit.go",
+  "old": "\tif err := checkCommitChangeIDs(changes); err != nil {",
+  "new": "\tif err := checkCommitChangeIDs(nil); err != nil {",
+  "run": "TestCommitBucket|TestCommitAuthz|TestCreateCommit",
+  "pkg": "./internal/service/file/"
+ },
+ {
+  "id": "U2-C9-live-check-in-loop",
+  "file": "internal/service/file/file_commit.go",
+  "old": "\tfor _, id := range ids {\n\t\tif _, live := liveDeletes[id]; live && commitFileInFolder(id, folderID, parentOf) {\n\t\t\treturn nil, fmt.Errorf(\"%w: %s\", ErrDeleteLiveFile, id)\n\t\t}\n\t}\n\tif err := s.checkCommitRenames(ctx, tx, changes, scoped); err != nil {",
+  "new": "\tif err := s.checkCommitRenames(ctx, tx, changes, scoped); err != nil {",
+  "run": "TestCommitBucket|TestCommitAuthz|TestCreateCommit",
+  "pkg": "./internal/service/file/",
+  "extra": [
+   "\t\t\t\tif err := admitOldSide(ctx, tx, item, treeState[change.FileID]); err != nil {\n\t\t\t\t\treturn err\n\t\t\t\t}\n\n\t\t\t\tif entry, ok := treeState[change.FileID]; ok {",
+   "\t\t\t\tif err := admitOldSide(ctx, tx, item, treeState[change.FileID]); err != nil {\n\t\t\t\t\treturn err\n\t\t\t\t}\n\n\t\t\t\tvar live int64\n\t\t\t\tif err := tx.Model(&entity.File{}).Where(\"id = ? AND parent_id = ?\", change.FileID, folderID).Count(&live).Error; err != nil || live > 0 {\n\t\t\t\t\treturn fmt.Errorf(\"%w: %s\", ErrDeleteLiveFile, change.FileID)\n\t\t\t\t}\n\t\t\t\tif entry, ok := treeState[change.FileID]; ok {"
+  ]
+ },
+ {
+  "id": "U2-C10-live-check-before-G1",
+  "file": "internal/service/file/file_commit.go",
+  "old": "\tchecker := permission.NewDatabaseChecker(tx)\n",
+  "new": "\tfor _, id := range ids {\n\t\tif _, live := liveDeletes[id]; live && commitFileInFolder(id, folderID, parentOf) {\n\t\t\treturn nil, fmt.Errorf(\"%w: %s\", ErrDeleteLiveFile, id)\n\t\t}\n\t}\n\tchecker := permission.NewDatabaseChecker(tx)\n",
+  "run": "TestCommitBucket|TestCommitAuthz|TestCreateCommit",
+  "pkg": "./internal/service/file/"
+ },
+ {
+  "id": "U2-C11-nil-storage-not-refused",
+  "file": "internal/service/file/file_commit.go",
+  "old": "change.Operation == \"modify\") && storageImpl == nil {",
+  "new": "change.Operation == \"modify\") && storageImpl == nil && false {",
+  "run": "TestCommitBucket|TestCommitAuthz|TestCreateCommit",
+  "pkg": "./internal/service/file/"
+ },
+ {
+  "id": "U2-C11c-storage-demanded-always",
+  "file": "internal/service/file/file_commit.go",
+  "old": "\t\tif (change.Operation == \"add\" || change.Operation == \"modify\") && storageImpl == nil {",
+  "new": "\t\tif storageImpl == nil && change.FileID != \"\\x00\" {",
+  "run": "TestCommitBucket|TestCommitAuthz|TestCreateCommit",
+  "pkg": "./internal/service/file/"
+ },
+ {
+  "id": "U2-C12-no-compensation",
+  "file": "internal/service/file/file_commit.go",
+  "old": "\t\treleaseCommitObjects(ctx, storageImpl, puts)\n",
+  "new": "",
+  "run": "TestCommitBucket|TestCommitAuthz|TestCreateCommit",
+  "pkg": "./internal/service/file/"
+ },
+ {
+  "id": "U2-C12b-compensation-without-predicate",
+  "file": "internal/service/file/file_commit.go",
+  "old": "\t\tif _, _, err := dao.ReleaseFileObject(releaseCtx, dao.DB, store, put.bucket, put.key); err != nil {",
+  "new": "\t\tif err := store.Remove(releaseCtx, put.bucket, put.key); err != nil {",
+  "run": "TestCommitBucket|TestCommitAuthz|TestCreateCommit",
+  "pkg": "./internal/service/file/"
+ },
+ {
+  "id": "U2-C14-old-side-unconditional",
+  "file": "internal/service/file/file_commit.go",
+  "old": "\tif namer == nil {\n\t\treturn nil\n\t}\n\titem.OldHash = &hash",
+  "new": "\t_ = namer\n\titem.OldHash = &hash",
+  "run": "TestCommitBucket|TestCommitAuthz|TestCreateCommit",
+  "pkg": "./internal/service/file/"
+ },
+ {
+  "id": "U2-C14c-old-side-never",
+  "file": "internal/service/file/file_commit.go",
+  "old": "\tif hash == \"\" || bucket == \"\" {\n\t\treturn nil\n\t}",
+  "new": "\tif hash != \"\" || bucket == \"\" {\n\t\treturn nil\n\t}",
+  "run": "TestCommitBucket|TestCommitAuthz|TestCreateCommit",
+  "pkg": "./internal/service/file/"
+ }
+]

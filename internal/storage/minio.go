@@ -490,13 +490,4 @@ func (m *MinioStorage) Copy(ctx context.Context, srcBucket, srcPath, destBucket,
 	return true
 }
 
-// Move moves an object from source to destination
-func (m *MinioStorage) Move(ctx context.Context, srcBucket, srcPath, destBucket, destPath string) bool {
-	return moveWithRollback(ctx, srcBucket, srcPath, destBucket, destPath,
-		func() bool { return m.Copy(ctx, srcBucket, srcPath, destBucket, destPath) },
-		func(rctx context.Context) error { return m.Remove(rctx, srcBucket, srcPath) },
-		func(rctx context.Context) error { return m.Remove(rctx, destBucket, destPath) },
-	)
-}
-
 func (m *MinioStorage) Close() error { return nil }

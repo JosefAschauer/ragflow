@@ -52,6 +52,11 @@ type userDeletionData struct {
 	fileIDs       []string
 	docTenants    map[string]string
 	datasetNames  map[string]string
+	// releasePairs are the objects the committed row transaction's File and
+	// commit item rows named; removedFolders the folder rows it deleted.
+	// Both are replaced by each attempt of the row transaction.
+	releasePairs   []fileObjectPair
+	removedFolders []string
 	// keptFiles is the set of the user's Files that a surviving document
 	// maps, read just before the File objects are removed; the row
 	// transaction keeps it together with its own read.
@@ -167,6 +172,7 @@ func (s *Service) deleteUserData(ctx context.Context, user *entity.User) (*Delet
 		return nil, fmt.Errorf("failed to delete user data: %w", err)
 	}
 	data.logKeptFiles()
+	data.releaseFileObjects(ctx, store, result)
 	datasetIDs := make(map[string]struct{}, len(data.datasetIDs))
 	for _, id := range data.datasetIDs {
 		datasetIDs[id] = struct{}{}
@@ -455,82 +461,15 @@ func (data *userDeletionData) deleteExternalData(ctx context.Context, docEngine 
 			common.Info("Removed downloads bucket", zap.String("bucket", downloadBucket))
 		}
 	}
-	// A File another user's surviving document maps keeps its object, and its
-	// folder keeps its bucket. The set is read here, right before the objects
-	// go; a link made after this read loses its object (user delete design,
-	// "Remaining race").
+	// A File another user's surviving document maps keeps its row, and so its
+	// object (RC-153 unit 3: the objects of the removed Files are released
+	// after the row transaction, releaseFileObjects). The row transaction
+	// reads the links again under its locks.
 	kept, err := survivingFileLinks(ctx, dao.DB, data.fileIDs, deletingDocIDs)
 	if err != nil {
 		return err
 	}
 	data.keptFiles = kept
-	// The Files the delete removes: the user's, less the kept ones.
-	removingFiles := make(map[string]struct{}, len(data.files))
-	for _, file := range data.files {
-		if _, keep := data.keptFiles[file.ID]; !keep {
-			removingFiles[file.ID] = struct{}{}
-		}
-	}
-	keptInFolder := map[string]int{}
-	for _, file := range data.files {
-		if file.SourceType != string(entity.FileSourceKnowledgebase) && file.Location != nil && *file.Location != "" && file.Type != "folder" {
-			if _, keep := data.keptFiles[file.ID]; keep {
-				keptInFolder[file.ParentID]++
-				continue
-			}
-			// Files can name one object: a commit stores content at a
-			// content-addressed key of the folder, and a moved File keeps its
-			// creator and tenant. The object stays while any File outside the
-			// delete (a kept File, or another creator's) names it.
-			var sharing []string
-			if err := dao.DB.WithContext(ctx).Model(&entity.File{}).Where("parent_id = ? AND location = ?", file.ParentID, *file.Location).
-				Order("id").Pluck("id", &sharing).Error; err != nil {
-				return fmt.Errorf("check files sharing the object of file %s: %w", file.ID, err)
-			}
-			if outside := slices.IndexFunc(sharing, func(id string) bool {
-				_, removing := removingFiles[id]
-				return !removing
-			}); outside >= 0 {
-				keptInFolder[file.ParentID]++
-				common.Info(fmt.Sprintf("File object kept: file %s outside the delete names the same object", sharing[outside]), zap.String("file", namedID(file.Name, file.ID)), zap.String("file_id", file.ID), zap.String("bucket", file.ParentID))
-				continue
-			}
-			exists, err := store.ObjectExists(ctx, file.ParentID, *file.Location)
-			if err != nil {
-				return fmt.Errorf("check file %s: %w", file.ID, err)
-			}
-			if !exists {
-				common.Warn("File object already missing", zap.String("file", namedID(file.Name, file.ID)), zap.String("file_id", file.ID), zap.String("bucket", file.ParentID))
-				continue
-			}
-			if err := store.Remove(ctx, file.ParentID, *file.Location); err != nil {
-				return fmt.Errorf("remove file %s: %w", file.ID, err)
-			}
-			common.Info("Removed file object", zap.String("file", namedID(file.Name, file.ID)), zap.String("file_id", file.ID), zap.String("bucket", file.ParentID))
-		}
-	}
-	for _, file := range data.files {
-		if file.Type != "folder" || file.SourceType == string(entity.FileSourceKnowledgebase) || file.TenantID != data.ownedTenantID {
-			continue
-		}
-		if n := keptInFolder[file.ID]; n > 0 {
-			common.Info("Folder bucket kept: it holds files other users' documents still link", zap.String("folder", namedID(file.Name, file.ID)), zap.String("bucket", file.ID), zap.Int("kept_files", n))
-			continue
-		}
-		exists, err := store.BucketExistsWithError(ctx, file.ID)
-		if err != nil {
-			return fmt.Errorf("check folder bucket %s: %w", file.ID, err)
-		}
-		if !exists {
-			common.Warn("Folder bucket already missing", zap.String("folder", namedID(file.Name, file.ID)), zap.String("bucket", file.ID))
-			continue
-		}
-		if err := store.RemoveEmptyBucket(ctx, file.ID); err != nil {
-			common.Warn("Failed to remove empty folder bucket", zap.String("folder", namedID(file.Name, file.ID)), zap.String("bucket", file.ID), zap.Error(err))
-		} else {
-			common.Info("Removed empty folder bucket", zap.String("folder", namedID(file.Name, file.ID)), zap.String("bucket", file.ID))
-		}
-	}
 	if docEngine == nil {
 		return nil
 	}
@@ -1134,6 +1073,13 @@ func (data *userDeletionData) deleteDatabaseRows(ctx context.Context, tx *gorm.D
 	if err := removeIDs("ingestion tasks", &entity.IngestionTask{}, "id", ingestionTaskIDs); err != nil {
 		return err
 	}
+	// The objects the removed Files and items name are released after the
+	// transaction commits (rows first, design O5); their pairs are read here,
+	// under the locks the deletes below take anyway, so a row committed after
+	// the snapshot is not deleted without its pair.
+	if err := data.lockReleasedObjects(ctx, tx, commitIDs, removedFileIDs, keptFileIDs); err != nil {
+		return err
+	}
 	if err := removeIDs("file commit items", &entity.FileCommitItem{}, "commit_id", commitIDs); err != nil {
 		return err
 	}
@@ -1345,4 +1291,115 @@ func (data *userDeletionData) deleteDatabaseRows(ctx context.Context, tx *gorm.D
 	}
 	result.UserCount = int(count)
 	return nil
+}
+
+// fileObjectPair is one object of a folder bucket.
+type fileObjectPair struct{ bucket, key string }
+
+// lockReleasedObjects reads, FOR UPDATE, the rows the transaction is about to
+// delete that name folder-bucket objects: the removed Files (LOCAL, not
+// folders, with a location) and both sides of the commit items removed by
+// commit and by File. Their pairs are released after the commit.
+func (data *userDeletionData) lockReleasedObjects(ctx context.Context, tx *gorm.DB, commitIDs, removedFileIDs []string, keptFileIDs map[string]struct{}) error {
+	data.releasePairs = nil
+	data.removedFolders = nil
+	// A folder holding a kept File keeps its bucket: the kept row names an
+	// object in it.
+	keptParents := make(map[string]struct{})
+	for _, file := range data.files {
+		if _, kept := keptFileIDs[file.ID]; kept {
+			keptParents[file.ParentID] = struct{}{}
+		}
+	}
+	seen := make(map[fileObjectPair]struct{})
+	add := func(bucket, key string) {
+		pair := fileObjectPair{bucket: bucket, key: key}
+		if _, dup := seen[pair]; dup {
+			return
+		}
+		seen[pair] = struct{}{}
+		data.releasePairs = append(data.releasePairs, pair)
+	}
+	for start := 0; start < len(removedFileIDs); start += 1000 {
+		var files []entity.File
+		if err := tx.WithContext(ctx).Clauses(clause.Locking{Strength: "UPDATE"}).Select("id", "parent_id", "tenant_id", "location", "type", "source_type").
+			Where("id IN ?", removedFileIDs[start:min(start+1000, len(removedFileIDs))]).Order("id").Find(&files).Error; err != nil {
+			return fmt.Errorf("lock removed files: %w", err)
+		}
+		for _, file := range files {
+			if file.SourceType == string(entity.FileSourceKnowledgebase) {
+				continue
+			}
+			if file.Type == "folder" {
+				if _, holdsKept := keptParents[file.ID]; !holdsKept && file.TenantID == data.ownedTenantID {
+					data.removedFolders = append(data.removedFolders, file.ID)
+				}
+				continue
+			}
+			if file.Location != nil && *file.Location != "" {
+				add(file.ParentID, *file.Location)
+			}
+		}
+	}
+	for _, scope := range []struct {
+		column string
+		ids    []string
+	}{{"commit_id", commitIDs}, {"file_id", data.fileIDs}} {
+		for start := 0; start < len(scope.ids); start += 1000 {
+			var items []entity.FileCommitItem
+			if err := tx.WithContext(ctx).Clauses(clause.Locking{Strength: "UPDATE"}).Select("id", "new_hash", "new_bucket", "old_hash", "old_bucket").
+				Where(scope.column+" IN ?", scope.ids[start:min(start+1000, len(scope.ids))]).Order("id").Find(&items).Error; err != nil {
+				return fmt.Errorf("lock removed commit items: %w", err)
+			}
+			for _, item := range items {
+				if item.NewHash != nil && item.NewBucket != nil {
+					add(*item.NewBucket, dao.FileObjectKeyPrefix+*item.NewHash)
+				}
+				if item.OldHash != nil && item.OldBucket != nil {
+					add(*item.OldBucket, dao.FileObjectKeyPrefix+*item.OldHash)
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// releaseFileObjects runs after the row transaction committed: it releases
+// every pair the deleted rows named (an object a surviving File or item still
+// names stays), then removes the emptied buckets of the deleted folders. A
+// release that fails keeps the object; the pair is logged and reported, and
+// nothing re-drives it (the user is gone).
+func (data *userDeletionData) releaseFileObjects(ctx context.Context, store storage.Storage, result *DeleteUserResult) {
+	if store == nil {
+		return
+	}
+	releaseCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 60*time.Second)
+	defer cancel()
+	retained := 0
+	for _, pair := range data.releasePairs {
+		if _, _, err := dao.ReleaseFileObject(releaseCtx, dao.DB, store, pair.bucket, pair.key); err != nil {
+			retained++
+			common.Warn("File object retained: its release failed after its rows were deleted",
+				zap.String("bucket", pair.bucket), zap.String("key", pair.key), zap.Error(err))
+		}
+	}
+	if retained > 0 {
+		result.DeletedDetails = append(result.DeletedDetails,
+			fmt.Sprintf("- Warning: %d file objects were kept after a failed release (logged with their bucket and key).", retained))
+	}
+	for _, folderID := range data.removedFolders {
+		exists, err := store.BucketExistsWithError(releaseCtx, folderID)
+		if err != nil {
+			common.Warn("Folder bucket kept: its check failed", zap.String("bucket", folderID), zap.Error(err))
+			continue
+		}
+		if !exists {
+			continue
+		}
+		if err := store.RemoveEmptyBucket(releaseCtx, folderID); err != nil {
+			common.Info("Folder bucket kept: rows still name objects in it", zap.String("bucket", folderID), zap.Error(err))
+		} else {
+			common.Info("Removed empty folder bucket", zap.String("bucket", folderID))
+		}
+	}
 }

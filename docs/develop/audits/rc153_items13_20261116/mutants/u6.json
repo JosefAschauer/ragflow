@@ -1,0 +1,86 @@
+[
+ {
+  "id": "U6-UD1-no-predicate",
+  "file": "internal/admin/user_delete.go",
+  "old": "\t\tif _, _, err := dao.ReleaseFileObject(releaseCtx, dao.DB, store, pair.bucket, pair.key); err != nil {",
+  "new": "\t\tif err := store.Remove(releaseCtx, pair.bucket, pair.key); err != nil {",
+  "run": "TestDeleteUser",
+  "pkg": "./internal/admin/"
+ },
+ {
+  "id": "U6-UD3-release-before-rows",
+  "file": "internal/admin/user_delete.go",
+  "old": "\tdata.logKeptFiles()\n\tdata.releaseFileObjects(ctx, store, result)\n",
+  "new": "\tdata.logKeptFiles()\n",
+  "run": "TestDeleteUser",
+  "pkg": "./internal/admin/",
+  "extra": [
+   "\t// The row transaction alone is retried on a lock conflict",
+   "\tdata.releaseFileObjects(ctx, store, &DeleteUserResult{})\n\t// The row transaction alone is retried on a lock conflict"
+  ]
+ },
+ {
+  "id": "U6-UD4-item-pairs-not-read",
+  "file": "internal/admin/user_delete.go",
+  "old": "\t}{{\"commit_id\", commitIDs}, {\"file_id\", data.fileIDs}} {",
+  "new": "\t}{{\"commit_id\", nil}, {\"file_id\", nil}} {",
+  "run": "TestDeleteUser",
+  "pkg": "./internal/admin/"
+ },
+ {
+  "id": "U6-UD4b-new-side-only",
+  "file": "internal/admin/user_delete.go",
+  "old": "\t\t\t\tif item.OldHash != nil && item.OldBucket != nil {\n\t\t\t\t\tadd(*item.OldBucket",
+  "new": "\t\t\t\tif item.OldHash != nil && item.OldBucket != nil && false {\n\t\t\t\t\tadd(*item.OldBucket",
+  "run": "TestDeleteUser",
+  "pkg": "./internal/admin/"
+ },
+ {
+  "id": "U6-UD6-objects-before-rows",
+  "file": "internal/admin/user_delete.go",
+  "old": "\tdata.keptFiles = kept\n",
+  "new": "\tdata.keptFiles = kept\n\tfor _, file := range data.files {\n\t\tif file.Type != \"folder\" && file.Location != nil && *file.Location != \"\" {\n\t\t\t_ = store.Remove(ctx, file.ParentID, *file.Location)\n\t\t}\n\t}\n",
+  "run": "TestDeleteUser",
+  "pkg": "./internal/admin/"
+ },
+ {
+  "id": "U6-UD7-retained-not-reported",
+  "file": "internal/admin/user_delete.go",
+  "old": "\t\t\tretained++\n",
+  "new": "",
+  "run": "TestDeleteUser",
+  "pkg": "./internal/admin/"
+ },
+ {
+  "id": "U6-UD7b-abort-on-first-failure",
+  "file": "internal/admin/user_delete.go",
+  "old": "\t\t\tretained++\n",
+  "new": "\t\t\tretained++\n\t\t\tbreak\n",
+  "run": "TestDeleteUser",
+  "pkg": "./internal/admin/"
+ },
+ {
+  "id": "U6-K7-kept-folder-bucket-tried",
+  "file": "internal/admin/user_delete.go",
+  "old": "\t\t\t\tif _, holdsKept := keptParents[file.ID]; !holdsKept && file.TenantID == data.ownedTenantID {",
+  "new": "\t\t\t\tif file.TenantID == data.ownedTenantID {",
+  "run": "TestDeleteUser",
+  "pkg": "./internal/admin/"
+ },
+ {
+  "id": "U6-RP1-no-predicate",
+  "file": "internal/service/document/linked_file_repair.go",
+  "old": "\t\toutcome, namer, err := dao.ReleaseFileObject(ctx, dao.DB, store, e.Bucket, e.Key)",
+  "new": "\t\toutcome, namer, err := dao.FileObjectRemoved, (*dao.FileObjectNamer)(nil), store.Remove(ctx, e.Bucket, e.Key)",
+  "run": "TestRepairLinkedFiles",
+  "pkg": "./internal/service/document/"
+ },
+ {
+  "id": "U6-RP4-remove-before-row",
+  "file": "internal/service/document/linked_file_repair.go",
+  "old": "\tif err := db.Transaction(func(tx *gorm.DB) error {\n\t\tif _, err := ownerGoneFile(tx, e, now); err != nil {",
+  "new": "\tif e.Key != \"\" {\n\t\t_ = store.Remove(ctx, e.Bucket, e.Key)\n\t}\n\tif err := db.Transaction(func(tx *gorm.DB) error {\n\t\tif _, err := ownerGoneFile(tx, e, now); err != nil {",
+  "run": "TestRepairLinkedFiles",
+  "pkg": "./internal/service/document/"
+ }
+]

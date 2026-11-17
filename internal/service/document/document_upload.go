@@ -323,19 +323,23 @@ func (s *DocumentService) addFileFromKB(ctx context.Context, doc *entity.Documen
 		Location:   &loc,
 		SourceType: string(entity.FileSourceKnowledgebase),
 	}
-	if err := s.fileDAO.Create(ctx, dao.DB, file); err != nil {
-		return err
-	}
 	docID := doc.ID
-	if err := s.file2DocumentDAO.Create(ctx, dao.DB, &entity.File2Document{
-		ID:         common.GenerateToken(),
-		FileID:     &fileID,
-		DocumentID: &docID,
-	}); err != nil {
-		_ = s.fileDAO.Delete(ctx, dao.DB, fileID)
-		return err
-	}
-	return nil
+	// The File row goes under the dataset folder with that folder's row lock
+	// held, like every other writer of a row under a folder; the mapping
+	// commits with it.
+	return dao.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if _, err := dao.LockParentFolder(ctx, tx, kbFolderID); err != nil {
+			return err
+		}
+		if err := s.fileDAO.Create(ctx, tx, file); err != nil {
+			return err
+		}
+		return s.file2DocumentDAO.Create(ctx, tx, &entity.File2Document{
+			ID:         common.GenerateToken(),
+			FileID:     &fileID,
+			DocumentID: &docID,
+		})
+	})
 }
 
 func (s *DocumentService) UploadWebDocument(ctx context.Context, kb *entity.Knowledgebase, name, url string) (map[string]interface{}, common.ErrorCode, error) {

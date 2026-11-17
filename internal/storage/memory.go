@@ -272,20 +272,6 @@ func (m *MemoryStorage) Copy(ctx context.Context, srcBucket, srcPath, destBucket
 	return true
 }
 
-// Move transfers an object to a new location, deleting the source on success.
-// Returns false if the source does not exist or the copy step fails.
-func (m *MemoryStorage) Move(ctx context.Context, srcBucket, srcPath, destBucket, destPath string) bool {
-	if err := ctx.Err(); err != nil {
-		return false
-	}
-
-	return moveWithRollback(ctx, srcBucket, srcPath, destBucket, destPath,
-		func() bool { return m.Copy(ctx, srcBucket, srcPath, destBucket, destPath) },
-		func(rctx context.Context) error { return m.Remove(rctx, srcBucket, srcPath) },
-		func(rctx context.Context) error { return m.Remove(rctx, destBucket, destPath) },
-	)
-}
-
 func (m *MemoryStorage) Close() error { return nil }
 
 // Inspect returns a stable snapshot of all (bucket, key, size) entries

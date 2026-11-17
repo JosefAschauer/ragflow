@@ -72,7 +72,7 @@ storage interface methods the removers call, which closes the gap the enumeratio
 | `GetDocumentStorageAddress` (R3), `ResolveDocumentStorage` (R4) | `callers` | as enumeration §1, plus tests. **Not changed**; pinned by C2b |
 | `DeleteFiles` (`file_delete.go:20`) | `callers --file` | handler (`handler/file.go:386`, route `router.go:469`); `SkillSpaceService.asyncDeleteSpace` (`skill_space.go:575, :580`); 5 tests (4 in `document/document_test.go`, 1 in `file_delete_test.go`) |
 | `deleteSingleFile` (`:64`) | `callers` | `DeleteFiles` (`:55`) |
-| `deleteFolderRecursive` (`:143`) | `callers` | `DeleteFiles` (`:52`); 3 tests in `file_delete_test.go`. (`SkillSpaceService.deleteFolderRecursive`, `skill_space.go:644`, is another function: rows only, from `CreateSpace` rollback) |
+| `deleteFolderRecursive` (`:143`) | `callers` | `DeleteFiles` (`:52`); 3 tests in `file_delete_test.go`. (`SkillSpaceService.deleteFolderRecursive`, `skill_space.go:644`, is another function and a second **folder deleter**: the same-name purge `CreateSpace` runs before it creates a space (`:251-262`), rows only, no child re-check, no release. Corrected label, review r2 F5; implementation: the purge goes through `DeleteFiles` as the folder's creator and the function is deleted) |
 | `removeFileObject` (`:86`) | `callers`, `impact` | `deleteSingleFile` (`:80`), `removeFolderObjectsRecursive` (`:214`); 5 symbols |
 | `removeFolderObjectsRecursive` (`:203`) | `callers` | `deleteFolderRecursive` (`:160`), itself |
 | `deleteSingleFileRecords`, `deleteFolderRecordsRecursive` | `callers` | `deleteSingleFile` (`:83`), `deleteFolderRecordsRecursive` (`:245`, `:242`), `deleteFolderRecursive` (`:163`) |
@@ -82,6 +82,8 @@ storage interface methods the removers call, which closes the gap the enumeratio
 | `FileService.UploadFile` (`file_upload.go:28`) | `callers --file` | handler (`handler/file.go:294`, route `router.go:467`); 2 tests. Changed in U8 |
 | `FileDAO.CreateFolder` (`dao/file.go:409`) | `callers --file` | service `CreateFolder` (`file_folder.go:512`), `createFolderRecursive` (`:426`), `moveEntryRecursive` (`:762`, removed by U4). U8 adds the parent lock at the two remaining callers |
 | `FileDAO.Insert` (`dao/file.go:428`) | `callers --file` | `UploadFile` (`:167`), `initSkillsFolder` (`:248`, the skills folder under the root) |
+| `FileDAO.Create` (`dao/file.go:326`) | `callers` (review r2) | `SkillSpaceService.CreateSpace` (`skill_space.go:297`, the space folder under a skills-folder id that may come from a cache), `getSkillsFolderID` (`:162`), `DocumentService.addFileFromKB` (`document_upload.go:326`), `newAFileFromKB` (`:292`). In the implementation `CreateSpace` and `addFileFromKB` take the parent lock (fold-in 3) |
+| `DocumentService.addFileFromKB` (`document_upload.go:301`) | `callers` (review r2) | `UploadLocalDocuments` (`:112`), `copyDocumentToDataset` (`:184`), `UploadEmptyDocument` (`:235`), `:402`, `insertSyncDocument` (`sync_document.go:170`), `updateSyncDocumentFile` (`:456`); every caller rolls the document back on an error. Missing from v2 §1; takes the parent lock in the implementation, as `FileDAO.addFileFromKB` (`dao/file.go:642`, from `InitDatasetDocs`) does |
 
 Metadata readers `DiffCommits`, `GetCommitTree`, `buildHierarchicalTree`, `GetFileVersionHistory` were checked
 (`callers`: handler only, and `GetCommitTree` for `buildHierarchicalTree`). They read no object and are not changed.
@@ -97,8 +99,26 @@ Serena (**ran**), production references only:
 `Storage.RemoveBucket` (literal sweep, ran): `admin/user_delete.go:438, :452` and `dataset/crud.go:572`, all dataset or
 downloads buckets. No Go path removes a whole folder bucket; the fork does (§8).
 
-Gaps: `RemoveObj`'s bucket (above). `Storage.Copy` and `Storage.Put` references were not re-run; the enumeration's
-sweep found `.objects/` at exactly two Go sites (`file_commit.go:223`, `:1502`).
+Gaps: `RemoveObj`'s bucket (above; closed by review r2: dataset buckets only). `Storage.Copy` and `Storage.Put`
+references were not re-run for v2; the enumeration's sweep found `.objects/` at exactly two Go sites
+(`file_commit.go:223`, `:1502`).
+
+Implementation sweep (2026-11-16, **ran**, `gopls references` in the worktree `ragflow_go-rc153u3` at `spike/go-qdrant-rc1`
+`a6bfc1d66`; Serena's Go backend is gopls, the Serena MCP tool itself was not available to the implementer). Production
+references outside `internal/storage` and tests, with the bucket each passes:
+- `Storage.Put`: `file_commit.go:226` (commit, folder bucket: U2), `file_upload.go:149` (upload, folder bucket: U8),
+  `file_commit.go:792` (`RecordPageEdit`, `.wiki_commits`), `file_upload.go:320` (`UploadInfos`, `<user>-downloads`),
+  `document_upload.go:95, :388` and `sync_document.go:113` (dataset `kb.ID`), `chunk.go:1969, :1998, :2027` (chunk
+  images, dataset bucket), `image_uploader.go:40` (dataset), `forkrun/store.go:83` (fork gateway, dataset),
+  `docs_generator.go:382` (`<tenant>-downloads`), `universe_a_wrappers.go:917` and `code_exec.go:303` (sandbox artifact
+  bucket). A literal sweep for narrow interfaces adds `forkquery/labdata/importer.go:1049` (`im.objects.Put` with the
+  bucket of an export entry: the offline lab-data importer, not a request path; it can write a folder bucket only when
+  importing one, outside the lock protocol by design of that tool).
+- `Storage.Copy`: `document_upload.go:165` (`copyDocumentToDataset`: reads a dataset bucket, writes `kb.ID`),
+  `linked_file_repair.go:751` (RC-146 repair: writes the pair's dataset bucket). Neither writes a folder bucket.
+- `Storage.Move`: `file_folder.go:805` only (removed in U4 with the interface method).
+- `Storage.Remove`: as the v2 table above.
+No folder-bucket creator outside the lock protocol was found on a request path.
 
 ## 2. Decisions Q1-Q9
 
@@ -450,9 +470,9 @@ Consequences:
 |---|---|---|
 | Commit (unit 1, unchanged) | commit folder; target rows (one statement); ancestors, one statement per level up to the commit folder | the Puts and all row writes |
 | Commit, old-side admission (U2) | after all of the above: `FOR SHARE` on one namer row (File or item) per old side | until the commit ends |
-| Move (U4) | sources, their parents and the destination, plus the tenant root row(s) when a source is a folder: one statement ordered by id | the Copies and all row writes |
+| Move (U4) | with a folder source: the tenant root row(s) first, in their own statement, by primary key (root ids read before the transaction; roots never move). Then sources, their parents and the destination: one statement ordered by id (implementation fold-in 1, review r2 R2-1) | the Copies and all row writes |
 | Upload, folder create (U8) | the parent folder row | key choice, Put and the row insert (upload); the row insert (folder create) |
-| Dedup writers (U9) | the tenant root row, then the kept and duplicate rows | the re-read and the re-parent |
+| Dedup writers (U9) | the tenant root row first, in its own statement; then the kept and duplicate rows by primary key in one statement ordered by id, re-read on the locked rows (a locking read) | the re-read and the re-parent |
 | `release` (U1) | the bucket's folder row, alone | the predicate and one `Remove` |
 | File delete (U5) | the File row, in the transaction that deletes it; then `release` | the row delete |
 | Folder delete (U5) | the folder row; then the items and commits of that folder as it deletes them; then `release` per pair | the child re-check and the row deletes |
@@ -481,7 +501,24 @@ Consequences:
     and can hold an item the commit wants to share-lock while waiting for a File row the commit holds. A cycle is
     possible. User delete already retries its row transaction on a lock conflict (`user_delete.go:155-167,
     :199-218`); the commit gets the conflict below.
-  - Dedup against folder move: both take the tenant root row first. No cycle between these two.
+  - Dedup against folder move: both take the tenant root row first, alone, in their own first statement (fold-in 1;
+    v2 put the root into the mover's id-ordered statement, where a source or parent sorting before the root closed a
+    cycle with the dedup). No cycle between these two; the second waits. Pins DD3 and
+    `TestLockMoveRowsTakesTheRootFirstOnMySQL`, `TestMergeDuplicateFoldersLocksTheRootFirstOnMySQL`.
+  - **Commit against folder-history delete (accepted cycle, review r2 R2-1).** The commit share-locks old-side namers
+    (O6) one per old side inside its loop; a folder delete of another folder G deletes G's items. The commit can hold
+    item I of G's history and want J while the delete holds J and wants I. InnoDB aborts one: a commit victim answers
+    `CodeConflict` after its compensation; a delete victim leaves its rows (the row transaction rolled back) and
+    answers the error; the request can be repeated.
+  - **Non-folder move against dedup (accepted cycle, code review r1 F6).** A move of a File X takes no root lock: it
+    locks `{X, X's parent, destination}` in one id-ordered statement. When X's parent is a duplicate D and `X < D`, the
+    move holds X and waits on D, while the merge holds the root, K and D and its `UPDATE … WHERE parent_id = D` needs X.
+    InnoDB aborts one. A move victim answers `CodeConflict` (409) and releases its copy; a merge victim changes nothing
+    and is logged as dedup-skipped on conflict. Pinned only by reading (DD3 covers the folder move).
+  - **Commit against dedup (accepted cycle, review r2 R2-1).** A commit through a non-root folder P holds P and a
+    target X under a duplicate D and next wants D; the merge holds the root, K and D and its re-parent needs X.
+    Reachable only with a File under a duplicated non-root folder (dataset folders). A commit victim answers
+    `CodeConflict`; a merge victim changes nothing and is logged (**dedup-skipped on conflict**). Pinned in X1.
 - **Named failure state, lock conflict:** a deadlock abort (MySQL 1213) **or a lock-wait timeout (1205, review F6)**.
   A commit holds its locks across its Puts and a move across its Copies, so a waiter can time out as well as be
   chosen as a deadlock victim. In both cases the failed path's compensation runs (U2, U4, U8): nothing it wrote
@@ -590,7 +627,7 @@ U7 reads all of them.
 | **U6** | User delete and owner-gone repair: rows first, then `release` of the pairs their row transaction deleted (Files and both sides of items); folder buckets last | the delete's row transaction | objects kept exactly when a surviving row names them | **rows-kept**: the row transaction failed (after its existing retries); no object was touched. **object-retained**: rows gone, a release failed; the pair is logged, and nothing re-drives it (the user is gone), so it is a leak for the GC unit | U1 |
 | **U7** | Lab deploy: `--migrate`, residue cleanup, live e2e, the integration pins on lab MySQL | merged U1-U6, U8, U9 | deployed binary, e2e output | **preflight-stop**: an unexpected old-layout row or a running task stops the deploy before any change | U1-U6, U8, U9 |
 | **U8** | Upload and folder create join the protocol: lock the parent row and require it; upload chooses its name and key, puts and inserts under that lock; rollback by `release` | parent folder, bytes | File row and object, or nothing | **upload-rolled-back**: the row transaction failed; the key is released (kept if a row names it). **parent-gone**: the folder was deleted first; nothing written | U1 |
-| **U9** | Dedup writers take the tenant-root lock and re-read placement before re-parenting | duplicate set as first read | duplicates merged, or nothing | **dedup-skipped**: after the lock the kept folder or the duplicate is no longer under the expected parent; nothing is changed and it is logged | — |
+| **U9** | Dedup writers take the tenant-root lock and re-read placement before re-parenting | duplicate set as first read | duplicates merged, or nothing | **dedup-skipped**: after the lock the kept folder or every duplicate no longer has the expected name and parent; nothing is changed and it is logged. **dedup-skipped on conflict**: the merge was a deadlock victim or hit the lock-wait timeout (1213, 1205); its transaction rolled back, nothing is changed, it is logged and the next listing repeats it | — |
 
 Notes per unit:
 - Every code unit (U1-U6, U8, U9) also outputs its rebase record in the same commit as its pins: one entry in
@@ -781,13 +818,13 @@ of its own: it calls `DeleteFiles` (`skill_space.go:575, :580`).
 |---|---|---|---|
 | DD1 | review F4, unit form: duplicates K and D listed; before the dedup's transaction K is moved under D's child C (seam) | dedup-skipped; no row changed; no `parent_id` cycle | duplicate set not re-read after the lock |
 | DD2 | plain duplicates (control), once for `initSkillsFolder`, once for each `reparentAndDeleteFolder` caller | merged as today | dedup always skipped |
-| DD3 **I** | dedup and a folder move of the kept folder at once | one waits on the root row; no cycle in either order | root lock missing from a dedup writer |
+| DD3 **I** | dedup and a folder move of the kept folder at once, in both orders; the first pauses right after its root lock | the second waits on the root row (both take it first, alone); no cycle in either order. A non-folder move of a File under a duplicate takes no root lock and can deadlock with the merge (§3.5, code review r1 F6): 1213, the move answers 409 and releases its copy, the merge is skipped on conflict; not pinned | root lock missing from a dedup writer; root lock inside an id-ordered statement (unit form: the two dry-run lock-order pins) |
 
 ### Cross-unit
 
 | Pin | Shape | Expect | Mutant |
 |---|---|---|---|
-| X1 **I** | a real MySQL deadlock between a commit and a move (the §3.5 example: commit holds X and waits for ancestor W; move holds W and waits for X), and a lock-wait timeout with the timeout set low for the session | the victim answers `CodeConflict`; its Puts or Copies are released; the survivor completes | 1213 or 1205 not mapped; compensation skipped on an abort |
+| X1 **I** | a real MySQL deadlock between a commit and a move (the §3.5 example: commit holds X and waits for ancestor W; move holds W and waits for X), and a lock-wait timeout with the timeout set low for the session; plus the cells of fold-in 1: commit against dedup (merge holds root, K, D and needs X; the commit holds P, X and wants D) and commit against folder-history delete | the victim answers `CodeConflict` (or, for a merge, dedup-skipped on conflict); its Puts or Copies are released and no row of the failed transaction survives; the survivor completes | 1213 or 1205 not mapped; compensation skipped on an abort |
 
 ### Shape index
 
@@ -878,10 +915,16 @@ Open risks:
   is unknown. The `FOR SHARE` admission adds share locks on item rows, and under REPEATABLE READ a locking read that
   finds nothing can take a gap lock on the hash index, which can make two commits naming the same hash wait on each
   other (INFERRED, not run).
-- **R11. Admission into a folder is not complete for two writers** (§6, U5 note): the knowledgebase File writers in
-  `dao` and `SkillSpaceService.CreateSpace`. A row of theirs landing under a folder during its delete would keep the
-  delete from finishing (folder-not-empty) only if it arrives before the folder transaction; after it, the row is
-  orphaned, as today.
+- **R11. Admission into a folder** (§6, U5 note; closed in the implementation by review r2 fold-in 3): both
+  `addFileFromKB` writers and `SkillSpaceService.CreateSpace` lock and require the parent row (`dao.LockParentFolder`),
+  and `CreateSpace`'s same-name purge goes through `DeleteFiles` (U5). Writers still outside the lock, from the r2
+  `FileDAO.Create`/`Insert` caller sweep: `getSkillsFolderID` and `GetRootFolder` (they write under the tenant root,
+  which `DeleteFiles` refuses to delete), and the dataset-folder creators `DocumentService.newAFileFromKB`
+  (`document_upload.go:292`) and `FileDAO.newAFileFromDataset` (`dao/file.go`), which insert a folder under
+  `.knowledgebase` without locking it, and the RC-146 repair's `moveToOwnFileRow` insert (`linked_file_repair.go:796`,
+  a knowledgebase File under the dataset folder from `ensureKBFolder`; code review r1 F4). A `.knowledgebase` or
+  dataset folder deleted or merged concurrently can orphan those rows:
+  pre-existing, an orphan-row class (no object is involved), left open for the register.
 - **R12. User delete can leave unnamed objects it cannot re-drive** (U6 object-retained). v1's order could instead
   leave committed rows naming removed bytes; the new order trades that for a leak.
 - **R13. Upload now holds the parent folder's row lock across its Put.** Large uploads into one folder serialise with

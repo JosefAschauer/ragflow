@@ -27,6 +27,9 @@ import (
 // FORKQUERY_TEST_MYSQL_DSN (a server DSN ending in "/", never the lab's
 // database) in its own database.
 func TestConcurrentMigratesRunOneAfterTheOtherOnMySQL(t *testing.T) {
+	if os.Getenv("FORKQUERY_TEST_MYSQL_DB") != "" {
+		t.Skip("needs CREATE DATABASE on the server; FORKQUERY_TEST_MYSQL_DB grants one database only")
+	}
 	dsn := os.Getenv("FORKQUERY_TEST_MYSQL_DSN")
 	if dsn == "" {
 		t.Skip("FORKQUERY_TEST_MYSQL_DSN is not set")
@@ -222,6 +225,9 @@ func TestConcurrentMigratesRunOneAfterTheOtherOnMySQL(t *testing.T) {
 // still succeeds. It runs on the MySQL server of FORKQUERY_TEST_MYSQL_DSN in
 // its own database.
 func TestAddColumnAcceptsAColumnAddedAfterItsCheckOnMySQL(t *testing.T) {
+	if os.Getenv("FORKQUERY_TEST_MYSQL_DB") != "" {
+		t.Skip("needs CREATE DATABASE on the server; FORKQUERY_TEST_MYSQL_DB grants one database only")
+	}
 	dsn := os.Getenv("FORKQUERY_TEST_MYSQL_DSN")
 	if dsn == "" {
 		t.Skip("FORKQUERY_TEST_MYSQL_DSN is not set")
@@ -291,6 +297,9 @@ func TestAddColumnAcceptsAColumnAddedAfterItsCheckOnMySQL(t *testing.T) {
 // cancelled and withMigrateLock answers errMigrateLockLost) before another
 // migrator could take the freed lock.
 func TestMigrateStopsWhenItsLockSessionDies(t *testing.T) {
+	if os.Getenv("FORKQUERY_TEST_MYSQL_DB") != "" {
+		t.Skip("needs CREATE DATABASE on the server; FORKQUERY_TEST_MYSQL_DB grants one database only")
+	}
 	dsn := os.Getenv("FORKQUERY_TEST_MYSQL_DSN")
 	if dsn == "" {
 		t.Skip("FORKQUERY_TEST_MYSQL_DSN is not set")

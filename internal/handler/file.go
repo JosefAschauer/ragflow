@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"net/http"
 	"ragflow/internal/common"
+	"ragflow/internal/dao"
 	permissionresponse "ragflow/internal/permission/response"
 	"ragflow/internal/storage"
 	"ragflow/internal/utility"
@@ -52,6 +53,19 @@ func respondFileServiceError(c *gin.Context, err error) {
 		return
 	}
 	jsonInternalError(c, err)
+}
+
+// fileWriteErrorCode answers a failed upload, folder create, move or delete.
+// A lock conflict (MySQL 1213 or 1205: the transaction rolled back and its
+// objects were released) and a folder that got a new entry while it was being
+// deleted are conflicts the caller can repeat. Anything else, a parent folder
+// deleted under the request included (the same answer as a parent missing at
+// the first check), is the caller's request.
+func fileWriteErrorCode(err error) common.ErrorCode {
+	if dao.IsLockConflict(err) || errors.Is(err, file.ErrFolderNotEmpty) {
+		return common.CodeConflict
+	}
+	return common.CodeBadRequest
 }
 
 // NewFileHandler create file handler
@@ -296,8 +310,9 @@ func (h *FileHandler) UploadFile(c *gin.Context) {
 			if respondPermissionErrorIf(c, err, true) {
 				return
 			}
-			common.RespondError(c, common.CodeBadRequest, err.Error())
-			operationLog.Code = int(common.CodeBadRequest)
+			code := fileWriteErrorCode(err)
+			common.RespondError(c, code, err.Error())
+			operationLog.Code = int(code)
 			operationLog.Error = err
 			return
 		}
@@ -332,8 +347,9 @@ func (h *FileHandler) UploadFile(c *gin.Context) {
 			if respondPermissionErrorIf(c, err, true) {
 				return
 			}
-			common.RespondError(c, common.CodeBadRequest, err.Error())
-			operationLog.Code = int(common.CodeBadRequest)
+			code := fileWriteErrorCode(err)
+			common.RespondError(c, code, err.Error())
+			operationLog.Code = int(code)
 			operationLog.Error = err
 			return
 		}
@@ -387,8 +403,9 @@ func (h *FileHandler) DeleteFiles(c *gin.Context) {
 		if respondPermissionErrorIf(c, err, true) {
 			return
 		}
-		common.RespondError(c, common.CodeBadRequest, err.Error())
-		operationLog.Code = int(common.CodeBadRequest)
+		code := fileWriteErrorCode(err)
+		common.RespondError(c, code, err.Error())
+		operationLog.Code = int(code)
 		operationLog.Error = err
 		return
 	}
@@ -465,8 +482,9 @@ func (h *FileHandler) MoveFiles(c *gin.Context) {
 		if respondPermissionErrorIf(c, err, true) {
 			return
 		}
-		common.RespondError(c, common.CodeBadRequest, err.Error())
-		operationLog.Code = int(common.CodeBadRequest)
+		code := fileWriteErrorCode(err)
+		common.RespondError(c, code, err.Error())
+		operationLog.Code = int(code)
 		operationLog.Error = err
 		return
 	}

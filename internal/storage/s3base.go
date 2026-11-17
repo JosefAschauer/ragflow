@@ -347,13 +347,3 @@ func (b *s3Base) Copy(ctx context.Context, srcBucket, srcPath, destBucket, destP
 
 	return true
 }
-
-// Move moves an object from source to destination, rolling back the
-// destination if the source removal fails.
-func (b *s3Base) Move(ctx context.Context, srcBucket, srcPath, destBucket, destPath string) bool {
-	return moveWithRollback(ctx, srcBucket, srcPath, destBucket, destPath,
-		func() bool { return b.Copy(ctx, srcBucket, srcPath, destBucket, destPath) },
-		func(rctx context.Context) error { return b.Remove(rctx, srcBucket, srcPath) },
-		func(rctx context.Context) error { return b.Remove(rctx, destBucket, destPath) },
-	)
-}

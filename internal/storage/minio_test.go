@@ -469,69 +469,6 @@ func TestMinioStorage_Copy_NonExistentSource(t *testing.T) {
 	}
 }
 
-func TestMinioStorage_Move(t *testing.T) {
-	storage := newTestMinioStorage(t)
-	ctx := t.Context()
-
-	srcBucket := "test-bucket-src"
-	srcKey := "file-to-move.txt"
-	destBucket := "test-bucket-dest"
-	destKey := "moved-file.txt"
-	content := []byte("Content to move")
-
-	// Create source object
-	err := storage.Put(ctx, srcBucket, srcKey, content)
-	if err != nil {
-		t.Fatalf("Failed to put source object: %v", err)
-	}
-
-	// Move object
-	success := storage.Move(ctx, srcBucket, srcKey, destBucket, destKey)
-	if !success {
-		t.Fatal("Failed to move object")
-	}
-
-	// Verify source is gone
-	exists := storage.ObjExist(ctx, srcBucket, srcKey)
-	if exists {
-		t.Error("Expected source object to not exist after move")
-	}
-
-	// Verify destination exists
-	exists = storage.ObjExist(ctx, destBucket, destKey)
-	if !exists {
-		t.Error("Expected moved object to exist")
-	}
-
-	// Verify content matches
-	retrieved, err := storage.Get(ctx, destBucket, destKey)
-	if err != nil {
-		t.Fatalf("Failed to get moved object: %v", err)
-	}
-
-	if !bytes.Equal(retrieved, content) {
-		t.Error("Moved content does not match original")
-	}
-
-	// Cleanup
-	storage.Remove(ctx, destBucket, destKey)
-}
-
-func TestMinioStorage_Move_NonExistentSource(t *testing.T) {
-	storage := newTestMinioStorage(t)
-	ctx := t.Context()
-
-	srcBucket := "test-bucket-src"
-	srcKey := "non-existent-source.txt"
-	destBucket := "test-bucket-dest"
-	destKey := "should-not-exist.txt"
-
-	success := storage.Move(ctx, srcBucket, srcKey, destBucket, destKey)
-	if success {
-		t.Error("Expected move of non-existent object to fail")
-	}
-}
-
 func TestMinioStorage_MultipleObjectsInBucket(t *testing.T) {
 	storage := newTestMinioStorage(t)
 	ctx := t.Context()
