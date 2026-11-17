@@ -1,0 +1,28 @@
+== ragflow_18ae692a25c011f0b40b0242ac140007
+{"result":{"hits":[{"value":"415b04a62bad11f1b4cf95d41b044d0b","count":350392},{"value":"119fa2d4b2a511f181271de208d4ec14","count":16119},{"value":"fb3d6b9e7c4811f1b87fb7e4956d8186","count":3352}]},"status":"ok","time":0.040749351}
+== ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision
+{"result":{"hits":[{"value":"119fa2d4b2a511f181271de208d4ec14","count":3165}]},"status":"ok","time":0.000271501}
+== ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision
+{"result":{"hits":[{"value":"415b04a62bad11f1b4cf95d41b044d0b","count":270877}]},"status":"ok","time":0.037952863}
+== ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision
+{"result":{"hits":[{"value":"fb3d6b9e7c4811f1b87fb7e4956d8186","count":4103}]},"status":"ok","time":0.000299381}
+== ragflow_b6d5c4fe0e4445399d07b8102c27d857
+{"result":{"hits":[{"value":"274cb2ad7aa845309505d9466aface9c","count":58},{"value":"fa0389b973804e22b6d9a593b37acf3b","count":49},{"value":"0b74f64f66274443bc6d81bad1b176bb","count":46},{"value":"0633edd5058048f686596e859af9863d","count":45},{"value":"5c600804a59e4f4ebda5b0bfb7820dbe","count":45},{"value":"f5d64f18ddb24174a3838129f807ef4f","count":45},{"value":"4961b25245cc415f87a5deb3984dfee6","count":44},{"value":"6f3b5791a7da480ba5e92d3005268ba0","count":44},{"value":"eb22f83758aa41c7af650e11ebd79789","count":44},{"value":"0a8d6dc7dec54dd28db943e3848561ba","count":39},{"value":"f5ffb54b88e14bd5bf6b6bcc4d0551a0","count":39},{"value":"9f8a94dbc1e6482e91c22e76b8e700cb","count":23},{"value":"556143a3c88448c38f59de71c8000e62","count":22},{"value":"422e48731cfb4148ba85978176e21bd7","count":16},{"value":"9c8e27a328a74ace83910698a9679bf5","count":16},{"value":"17ba796baf8645e88ee2798c1a63ae2d","count":15},{"value":"9bed36853e9e462e9930f03acfabb8a5","count":9},{"value":"199eae841d3548c080fc1c8c3241e6c3","count":6},{"value":"a23e8bffb6184957b7a96696d1bdd321","count":6},{"value":"59a5111b0fd241bab3521730c5964c30","count":3},{"value":"8d0d624bd93e41dda138c4dc4873c03b","count":1},{"value":"0fc18bd71274433aa409783895638ae2","count":0},{"value":"bf91081b99754762bc13ce6e060803f0","count":0},{"value":"e395ee6f723741c6b9498e386f669b72","count":0}]},"status":"ok","time":0.000185394}
+== ragflow_b6d5c4fe0e4445399d07b8102c27d857_17ba796baf8645e88ee2798c1a63ae2d_vision
+{"result":{"hits":[{"value":"17ba796baf8645e88ee2798c1a63ae2d","count":27}]},"status":"ok","time":0.000059458}
+== ragflow_b6d5c4fe0e4445399d07b8102c27d857_199eae841d3548c080fc1c8c3241e6c3_vision
+{"result":{"hits":[{"value":"199eae841d3548c080fc1c8c3241e6c3","count":10}]},"status":"ok","time":0.000066426}
+== ragflow_b6d5c4fe0e4445399d07b8102c27d857_422e48731cfb4148ba85978176e21bd7_vision
+{"result":{"hits":[{"value":"422e48731cfb4148ba85978176e21bd7","count":21}]},"status":"ok","time":0.000075971}
+== ragflow_b6d5c4fe0e4445399d07b8102c27d857_556143a3c88448c38f59de71c8000e62_vision
+{"result":{"hits":[{"value":"556143a3c88448c38f59de71c8000e62","count":36}]},"status":"ok","time":0.000077685}
+== ragflow_b6d5c4fe0e4445399d07b8102c27d857_9bed36853e9e462e9930f03acfabb8a5_vision
+{"result":{"hits":[{"value":"9bed36853e9e462e9930f03acfabb8a5","count":18}]},"status":"ok","time":0.000068574}
+== ragflow_b6d5c4fe0e4445399d07b8102c27d857_a23e8bffb6184957b7a96696d1bdd321_vision
+{"result":{"hits":[{"value":"a23e8bffb6184957b7a96696d1bdd321","count":10}]},"status":"ok","time":0.000073688}
+== ragflow_doc_meta_18ae692a25c011f0b40b0242ac140007
+{"status":{"error":"Wrong input: No appropriate index for faceting: `kb_id`. Please create one to facet on this field. Check https://qdrant.tech/documentation/concepts/indexing/#payload-index to see which payload schemas support Match conditions"},"time":0.000209317}
+== ragflow_doc_meta_b6d5c4fe0e4445399d07b8102c27d857
+{"status":{"error":"Wrong input: No appropriate index for faceting: `kb_id`. Please create one to facet on this field. Check https://qdrant.tech/documentation/concepts/indexing/#payload-index to see which payload schemas support Match conditions"},"time":0.000035536}
+== ragflow_trial-tenant
+{"result":{"hits":[{"value":"trial-kb","count":6}]},"status":"ok","time":0.000072663}

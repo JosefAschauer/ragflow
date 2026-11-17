@@ -1,0 +1,14 @@
+PASS fork create (fork) accepted (0)
+PASS fork create (fork) has a profile row (1)
+PASS fork create (absent) accepted (0)
+PASS fork create (absent) has a profile row (1)
+PASS dataset_kind unknown refused (101)
+FAIL mixed retrieval refused: got 'False' want 'True'
+PASS nav keyword search refused by name (True)
+PASS wiki graph keyword search refused by name (True)
+PASS fork nav keyword search not gated (False)
+PASS second upstream create, no profile row (0)
+PASS delete three throwaways (0)
+PASS no knowledgebase rows left (0)
+PASS no profile rows left (0)
+FAILS=1

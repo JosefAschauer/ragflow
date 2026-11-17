@@ -1,5 +1,45 @@
 # Go Qdrant migration execution ledger
 
+## 2026-11-17: unit 7 P1 acceptance FAILED at step 3 (upstream embedding); unit 7b opened; enrichment re-run spends nothing
+
+Evidence: `audits/unit7_create_form_20261117/p1_20261117/`.
+
+- **P1 step 3 FAILED.** An upstream dataset created with `?dataset_kind=upstream` (no profile row, as designed)
+  cannot embed in the lab:
+  - Upstream Go's HuggingFace driver is the hosted router: it posts `{inputs}` to
+    `<base>/hf-inference/models/<model>`, requires a key, and expects `data[].embedding`.
+  - The lab's HuggingFace instances point at the jina runtime (`model-egress:18080`). It serves
+    `/embed {model, inputs, mode, task}` and returns `{data: [[…]]}`. The fork's Python client
+    (`HuggingFaceRetrievalRuntimeClient`) speaks that contract; no Go driver does.
+  - Add-chunk and dataset search both fail with `api key is required`, and the parse would fail the same way.
+  - The upstream parse (doc `30f9d8d2…`) is still queued behind the enrichment backlog.
+- **Gap the design missed:** in fork mode, `POST /api/v1/retrieval` is the fork's route (Gate Q1). It refuses any
+  dataset without a profile, so upstream-only retrieval through the SDK endpoint is refused. Chat already dispatches
+  by kind (`chat_fork.go`); `/datasets/search` serves upstream.
+- **P1 cells PASS** (`nonembed.out`):
+  - fork create with `dataset_kind=fork` and with it absent (profile row written);
+  - unknown `dataset_kind` refused;
+  - nav and wiki-graph keyword gates refused by name on upstream, and not gated on fork;
+  - delete of a never-indexed upstream dataset plus the fork throwaways.
+  - The mixed retrieval is refused with the fork route's `fork_profile` wording; the design had attributed
+    `fork_profile_mixed` to this site.
+- **Deploy control holds** (`snapshot_after1.tsv`, `facets_after1.txt`): 14 collections, configs identical. Only
+  dataset `415b04a6…` grew, and that is the enrichment re-run's own writes (a stated confound).
+- **Enrichment re-run:** the operator approved the paid re-run, but the lab has no paid VLM path:
+  - `fork_sidecar.chat_model: stub` routes the VLM lane to the local chat stub (`ChatEndpoint`).
+  - `enrichment_vlm_call_cap` is unset; in the lab 0 means no call, while production's 0 means unbounded.
+  - Every re-run ends `lane: capped` with 0 calls and $0. The cap was not raised, because stub answers would be
+    stored as verdicts. The rows re-arm when the lab runs cloud mode with a cap above 0.
+- **Ingestor throughput (lab, pre-existing since P5 U2):** enrichment children waiting in fork admission each hold one
+  of the 5 ingestor workers. Freed workers take the next message in stream order, so a later parse of any kind
+  waits behind the whole enrichment backlog.
+- **Unit 7b (opened):** make upstream datasets usable end to end in fork mode:
+  1. a Go embedding path for the jina runtime with the Python predicate and wire contract (query and passage mode,
+     optional key, dimension check, a cross-boundary golden);
+  2. kind dispatch on the fork's `/api/v1/retrieval`;
+  3. the remaining upstream ingestion prerequisites found by the enumeration.
+  The P1 acceptance re-runs after its deploy.
+
 ## 2026-11-17: units 7 and 4 merged (`06b36820d`, `7d336c266`) and deployed 19:37Z; ingestor paused
 
 - **Unit 7:**
