@@ -3215,6 +3215,9 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     `handler/file.go:543`; `file_content.go:50-57` is only the fallback. Item 3 is wider than stated: a move removes
     the source object even with no sibling, which breaks history reads. Related defects: RC-164. Design next; it
     waits on the operator for enumeration Q1 (bucket rule).
+  - **Items 1 and 3 fixed in the lab** (unit 3, merged `dee088cc0`, deployed 2026-11-17 00:33Z, live check 17/17;
+    `audits/rc153_items13_20261116/`). Bucket = the File's parent (operator Q1). One lifetime predicate, with release
+    after the rows. Fork steps: design §8.
 - **RC-154 (an artifact-enrichment resource failure restarts the whole document with no back-off; reported by the
   ragflow_p1 session, observed live 2026-11-15/16; fork code; pre-existing, not caused by `c05eedf06`; not fixed):**
   - Where: `rag/svr/task_executor_refactor/task_handler.py` `_run_artifact_enrichment`, plus the settle sweep that
@@ -3393,6 +3396,9 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     File that is still live Puts the first object (`:226`) and then fails with `ErrDeleteLiveFile` (`:295`); the
     transaction rolls back and the object stays. Same fix direction: run the live-file delete check with the guard,
     before the first Put.
+  - Lab fixed 2026-11-17 (RC-153 unit 3 U2, merged `dee088cc0`, deployed). Duplicate file ids are refused
+    (`ErrDuplicateCommitFile`, 400). The live-delete check runs with the guard, before the first Put. Both triggers are
+    pinned, and the live check refuses a duplicate with 400.
   - Production steps: none.
 - **RC-164 (file-manager storage paths lose or strand content-addressed and re-parented objects; found by the RC-153
   unit 3 enumeration 2026-11-16 (`audits/rc153_items13_20261116/enumeration.md` §7, D1-D9), sol review r1 confirmed
@@ -3441,6 +3447,9 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Production data (Q7, scan by the ragflow_p1 session under `timeout`): MinIO runs in single-bucket mode with 1,093,407
     keys, 0 of them containing `.objects`. 0 Files have an `.objects/` location. The 4 `file_commit` rows are wiki
     page edits (RC-165, RC-166). No file-commit repair is needed in production.
+  - Lab fixed 2026-11-17 (RC-153 unit 3, merged `dee088cc0`, deployed). In scope: D1-D6, D8, D7c, plus the F5
+    writers. Not in scope: D7a (policy: history retains), D7b superseded upload objects (RC-168 item 7), D9 object
+    move (RC-168 item 2). Fork steps: unit 3 design §8.
   - Production steps: none until the fork unit is designed. The fork fix follows the lab unit 3 design.
 - **RC-165 (a wiki page edit commits a row naming content that was never stored; found by the ragflow_p1 session
   2026-11-16 during the RC-164 Q7 scan; the lab session confirmed it by reading `bc722ac6b`; fork code; pre-existing;

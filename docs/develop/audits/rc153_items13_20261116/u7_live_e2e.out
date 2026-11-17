@@ -1,0 +1,27 @@
+F=c7c8a961611d4c7384d8ec3db683b443 B=0b6208faaf0d443ea5d8cd6e5e811792 G=efe42e095b78457eac0e065b3a6eb983 A1=e8ef0804f4cd4b86ab7cc510b456c23b A2=479a99e020f943518b7d3116a90ac812 S1=9af75050ed4c44169fab318b73db7f5d
+PASS subfolder commit accepted (0)
+PASS subfolder live read (item 1) (SUBCOMMITTED)
+PASS subfolder object in its parent's bucket (0b6208faaf0d443ea5d8cd6e5e811792)
+PASS shared commit accepted (0)
+PASS A1 and A2 name one key (1)
+PASS move accepted (0)
+PASS sibling A2 reads after move (item 3) (SHARED)
+PASS moved A1 reads at G (SHARED)
+PASS history of A1 reads after move (SHARED)
+PASS delete A2 accepted (0)
+PASS history of A2 reads after its delete (D1) (SHARED)
+PASS folder move accepted (0)
+PASS moved folder keeps its id (D5) (efe42e095b78457eac0e065b3a6eb983)
+PASS S1 reads after its folder moved (SUBCOMMITTED)
+PASS duplicate file id refused 400 (400)
+PASS no File rows left (0)
+PASS no commit rows left on F, B and G (0)
+FAILS=0
+BUCKETS c7c8a961611d4c7384d8ec3db683b443 0b6208faaf0d443ea5d8cd6e5e811792 efe42e095b78457eac0e065b3a6eb983
+c7c8a961611d4c7384d8ec3db683b443 objects=2
+[2026-11-17 00:33:50 UTC]     6B STANDARD a1.txt
+[2026-11-17 00:33:50 UTC]     6B STANDARD a2.txt
+0b6208faaf0d443ea5d8cd6e5e811792 objects=1
+[2026-11-17 00:33:50 UTC]     6B STANDARD s1.txt
+efe42e095b78457eac0e065b3a6eb983 objects=0
+left=0

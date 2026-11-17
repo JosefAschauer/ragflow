@@ -1,5 +1,51 @@
 # Go Qdrant migration execution ledger
 
+## 2026-11-17: RC-153 unit 3 merged `dee088cc0` and deployed 00:33Z
+
+- **Scope:**
+  - RC-153 item 1: the bucket is the File's parent, recorded per item and tree entry.
+  - RC-153 item 3, and RC-164 D1-D6, D8 and D7c: one lifetime predicate over File rows and commit items, released
+    only after the rows go.
+  - Folder moves keep the folder id.
+  - RC-163: duplicate file ids are refused before any Put.
+  - Lock protocol: parent-row locks for upload, folder create, CreateSpace and the addFileFromKB writers; the
+    tenant-root lock first for folder moves and dedup.
+- **Process** (`audits/rc153_items13_20261116/`):
+  - enumeration r2 with sol r1;
+  - design v1, astra r1 REJECT, v2, astra r2 SHIP WITH FIXES (3 fold-ins);
+  - implementation in the worktree `ragflow_go-rc153u3`, 12 commits;
+  - astra code review r1 SHIP WITH FIXES: F2, F3 and F7 fixed; F1 and F4 registered as RC-167 and RC-168; F6 added to
+    the design.
+- **Evidence:**
+  - full unit suite green (166 packages);
+  - unit mutants 97 + 6, all killed;
+  - 14 MySQL integration pins plus C15 pass on lab MySQL 8.4.5. They ran on a throwaway database and user through
+    `docker/go-lab-mysql-it.sh`; the test user's lock-wait probe reads `performance_schema.data_lock_waits`.
+  - 15 of 15 integration mutants killed (`mutation_results.md`). The main agent re-ran the touched packages on the
+    final branch: rc=0.
+- **Deploy (operator "All yes"):**
+  - Build: binary `5d49a7303498a2df` (offline `build.sh --go`, `build-budget`, lld). Every mode's help, including
+    `--migrate`, runs in the image.
+  - Preflight 0/0/0/0. App stopped.
+  - DB backup `backups/ragflow_go_20261117T003046_pre_rc153u3.sql.gz` (58 tables). Old binary
+    `backups/ragflow_server.pre-rc153u3-20261117T003046`.
+  - One `--migrate`: `file_commit_item.new_bucket` and `old_bucket` added, nullable varchar(32).
+  - Leftover cleanup (§3.4):
+    - 2 old-layout commits with their 2 items, from the unit 1 live check, deleted in one transaction after a dry run
+      with count assertions;
+    - their `.objects` keys were already absent; 2 orphan upload objects removed (`u7_residue_objects.tsv`).
+  - Started api, admin, ingestor: sha matches, 0 restarts.
+  - Smoke: ready 5; TCM, Psychology, music and TCM-rerank each returned HTTP 200 with 30 chunks. Log scan 0/0/0.
+- **Live check** (`u7_live_e2e.{sh,out}`): 17/17 PASS.
+  - Subfolder commit: the live read returns the committed bytes, and the object is in the parent's bucket.
+  - Two Files share one object. After a move, the sibling still reads, the moved File reads, and its history reads.
+  - After a delete, history still reads.
+  - A folder move keeps the folder id.
+  - A duplicate file id is refused with 400.
+  - Folder delete removes every row and releases every `.objects` key. Only the superseded upload originals stay
+    (D7b, RC-168 item 7), and they were removed by hand.
+  - The unit 1 live check, re-run: 12/12.
+
 ## 2026-11-16: RC-153 unit 1 (commit guard) merged `ed8fcf9e9` and deployed 21:12Z; P5 U2 queue stopped RED
 
 - **RC-153 unit 1** fixes RC-153 item 2 and the RC-149 residual. The commit guard runs G0 identity, then G1 Update

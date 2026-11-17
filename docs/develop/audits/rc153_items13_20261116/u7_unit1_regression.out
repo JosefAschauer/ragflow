@@ -1,0 +1,17 @@
+F=fcaa0608de394d2da39034e013618c9c S=16c47bf7c7b24ceaa3ba21256c98c722 X=c19283d6745e450eb1aaab73e45344c2
+PASS owner modify accepted (0)
+PASS live read after commit (COMMITTED)
+PASS folder target refused 400 (400)
+PASS folder target message (commit target is not a file)
+D=347957af663d444dbd60fb386ef4f6a4 DD=6decff28f3564cc682f8989297efc341 K=faf9d1432e3a42d3aab8e77b731100f1 KP=4481dd76a78b46cbbbe6c872cb9560a6 src=knowledgebase
+PASS knowledgebase target refused 400 (400)
+PASS knowledgebase target message (commit target is not a local file)
+PASS knowledgebase location unchanged (d.txt)
+PASS outside-tree target refused (yes)
+  outside-tree answer: code=404 message=Resource not found
+PASS outside-tree location unchanged (d.txt)
+PASS rename collision refused 400 (400)
+PASS no File rows left under F (0)
+PASS no documents left in D (0)
+commit rows on F (history kept by design): 0
+FAILS=0
