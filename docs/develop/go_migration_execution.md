@@ -1,5 +1,27 @@
 # Go Qdrant migration execution ledger
 
+## 2026-11-17: fork predicate (seam unit 6a) merged `d6d587e18` and deployed
+
+- **Design:** `seam_audit_20261114/fork_predicate_design.md` v1.2 (sol r1 and r2), implementation record §6, rebase
+  entry L57.
+  - One fork-mode signal (`internal/forkmode`), set from the doc engine before `dao.InitDB`.
+  - `checkForkMode` refuses an off-mode start over existing fork profiles, in all four server modes.
+  - `internal/forkprofile` (Scope/Of/Config/Any/Guard) reads no fork table when fork mode is off. About 43 sites are
+    gated, including the paths from unit 5 and RC-153 unit 3.
+- **Review:** astra code review r1 SHIP (`fork_predicate_code_review_r1_astra.md`).
+- **Evidence:**
+  - full unit suite on the merged tree: rc=0, 168 ok;
+  - 42 mutants killed;
+  - MySQL integration admin, dao, service/document, service/file and service/dataset all ok on lab MySQL. Two older
+    service/document lock tests were moved to `mysqltest` so they run under the per-database grant.
+- **Deploy:**
+  - Binary `2a32ebb9d1e9e4c3`; every mode's help works. Old binary `backups/ragflow_server.pre-forkpred-20261117T020210`. No
+    schema change.
+  - Preflight clean. Recreated: sha matches, 0 restarts.
+  - Smoke: ready 5, 4 datasets with 30 chunks each, in fork mode. Log scan 0/0/0.
+  - Off-mode check: a one-off `--api` with `DOC_ENGINE=elasticsearch` over the lab DB refuses before serving: "fork mode
+    is off … but fork_dataset_profile holds 27 row(s)", rc=1 (`fork_predicate_offmode_refusal.log`).
+
 ## 2026-11-17: unit 5 small fixes merged `7f2cdac23` and deployed
 
 - **Fixes** (`audits/u5_small_20261117/`, rebase entries L52-L56):
