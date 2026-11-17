@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"net"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -85,6 +86,11 @@ type ForkSidecarConfig struct {
 	Probe ForkProbeConfig
 	// Abstain is the abstain producers' model endpoint allow list.
 	Abstain ForkAbstainConfig
+	// EmbeddingRuntimeEndpoints (fork_sidecar.embedding_runtime_endpoints) are
+	// the jina runtime endpoints the HuggingFace driver's runtime branch may
+	// reach on a private address, as canonical "host:port" keys (lowercase
+	// host without a trailing dot, decimal port). Empty exempts nothing.
+	EmbeddingRuntimeEndpoints []string
 }
 
 // ForkEvalStoreConfig is fork_sidecar.eval_store: one directory that holds
@@ -476,7 +482,51 @@ func (c *Config) parseForkSidecarConfig(v *viper.Viper) error {
 		return fmt.Errorf("fork_sidecar.qdrant_text_sparse: %w", err)
 	}
 	c.forkSidecar.QdrantTextSparse = sparse
+	endpoints, err := parseEmbeddingRuntimeEndpoints(sub.Get("embedding_runtime_endpoints"))
+	if err != nil {
+		return fmt.Errorf("fork_sidecar.embedding_runtime_endpoints: %w", err)
+	}
+	c.forkSidecar.EmbeddingRuntimeEndpoints = endpoints
 	return nil
+}
+
+// parseEmbeddingRuntimeEndpoints reads fork_sidecar.embedding_runtime_endpoints:
+// absent is empty; otherwise a list of "host:port" strings, each canonicalised
+// (host lowercased with one trailing dot removed, port re-rendered in decimal).
+// A non-list value, an entry without a port, with an empty host, with an IPv6
+// zone or with a port outside 1-65535 is an error naming the entry.
+func parseEmbeddingRuntimeEndpoints(raw any) ([]string, error) {
+	if raw == nil {
+		return nil, nil
+	}
+	list, ok := raw.([]any)
+	if !ok {
+		return nil, fmt.Errorf("must be a list of \"host:port\" strings, got %v", raw)
+	}
+	out := make([]string, 0, len(list))
+	for _, item := range list {
+		text, ok := item.(string)
+		if !ok {
+			return nil, fmt.Errorf("%v is not a \"host:port\" string", item)
+		}
+		host, portText, err := net.SplitHostPort(strings.TrimSpace(text))
+		if err != nil {
+			return nil, fmt.Errorf("%q is not \"host:port\": %v", text, err)
+		}
+		host = strings.TrimSuffix(strings.ToLower(host), ".")
+		if host == "" {
+			return nil, fmt.Errorf("%q has an empty host", text)
+		}
+		if strings.Contains(host, "%") {
+			return nil, fmt.Errorf("%q has an IPv6 zone", text)
+		}
+		port, err := strconv.Atoi(portText)
+		if err != nil || port < 1 || port > 65535 || strings.TrimLeft(portText, "0123456789") != "" {
+			return nil, fmt.Errorf("%q has no decimal port in 1-65535", text)
+		}
+		out = append(out, net.JoinHostPort(host, strconv.Itoa(port)))
+	}
+	return out, nil
 }
 
 // parseForkQdrantTextSparse reads fork_sidecar.qdrant_text_sparse strictly:

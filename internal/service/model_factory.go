@@ -294,6 +294,82 @@ func inputTokenLimit(target *modelTarget) int {
 type modelInstanceExtra struct {
 	Region  string `json:"region"`
 	BaseURL string `json:"base_url"`
+	// Profile and RuntimeModelName stay raw: runtimeModelFields applies
+	// Python's rules to them (config_dict, joint_services/tenant_model_service.py).
+	Profile          json.RawMessage `json:"profile"`
+	RuntimeModelName json.RawMessage `json:"runtime_model_name"`
+}
+
+// runtimeModelFields resolves profile and runtime_model_name as the fork's
+// config_dict does: runtime_model_name is the first truthy value of the model
+// extra, then the instance extra (Python's `or` chain; null, "", 0, false, []
+// and {} fall through); profile is the model extra's value when the model
+// extra has the key, even null or "", else the instance extra's. A value that
+// counts and is not a string is an error naming the key. nil means unset.
+func runtimeModelFields(modelExtra string, instance modelInstanceExtra) (profile, runtimeName *string, err error) {
+	model := map[string]json.RawMessage{}
+	if strings.TrimSpace(modelExtra) != "" {
+		if err := json.Unmarshal([]byte(modelExtra), &model); err != nil {
+			return nil, nil, fmt.Errorf("decode model configuration: %v", err)
+		}
+	}
+	for _, raw := range []json.RawMessage{model["runtime_model_name"], instance.RuntimeModelName} {
+		name, truthy, err := truthyString("runtime_model_name", raw)
+		if err != nil {
+			return nil, nil, err
+		}
+		if truthy {
+			runtimeName = &name
+			break
+		}
+	}
+	raw, present := model["profile"]
+	if !present {
+		raw = instance.Profile
+	}
+	if len(raw) == 0 || string(raw) == "null" {
+		return nil, runtimeName, nil
+	}
+	var value string
+	if err := json.Unmarshal(raw, &value); err != nil {
+		return nil, nil, fmt.Errorf("profile: must be a string, got %s", raw)
+	}
+	return &value, runtimeName, nil
+}
+
+// truthyString reads one `or`-chain value: an absent or falsy value is not
+// truthy; a truthy value must be a string.
+func truthyString(key string, raw json.RawMessage) (string, bool, error) {
+	var value any
+	if len(raw) == 0 {
+		return "", false, nil
+	}
+	if err := json.Unmarshal(raw, &value); err != nil {
+		return "", false, fmt.Errorf("%s: %v", key, err)
+	}
+	switch v := value.(type) {
+	case nil:
+		return "", false, nil
+	case string:
+		return v, v != "", nil
+	case bool:
+		if !v {
+			return "", false, nil
+		}
+	case float64:
+		if v == 0 {
+			return "", false, nil
+		}
+	case []any:
+		if len(v) == 0 {
+			return "", false, nil
+		}
+	case map[string]any:
+		if len(v) == 0 {
+			return "", false, nil
+		}
+	}
+	return "", false, fmt.Errorf("%s: must be a string, got %s", key, raw)
 }
 
 // decodeModelInstanceExtra reads only the endpoint fields used for model
@@ -824,8 +900,18 @@ func (s *ModelFactory) resolveTenantModel(ctx context.Context, modelType entity.
 		return nil, fmt.Errorf("%w: create model driver: %v", errModelConfigUnavailable, err)
 	}
 
+	modelExtra := ""
+	if identity.modelEntity != nil {
+		modelExtra = identity.modelEntity.Extra
+	}
+	profile, runtimeName, err := runtimeModelFields(modelExtra, extra)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", errModelConfigUnavailable, err)
+	}
+
 	target.Driver = driver
-	target.APIConfig = &modelModule.APIConfig{ApiKey: &apiKey, Region: &region, BaseURL: &baseURL}
+	target.APIConfig = &modelModule.APIConfig{ApiKey: &apiKey, Region: &region, BaseURL: &baseURL,
+		Profile: profile, RuntimeModelName: runtimeName}
 	return target, nil
 }
 

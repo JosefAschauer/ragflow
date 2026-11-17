@@ -44,6 +44,13 @@ func Enabled() bool {
 	return mode.Load() != off
 }
 
+// On reports whether fork mode was decided on. Unlike Enabled it answers
+// false while the mode is unset, so a path that must not run outside a
+// decided fork process (a process or test that never ran Init) stays off.
+func On() bool {
+	return mode.Load() == on
+}
+
 // Set fixes the fork mode and returns a func that restores the previous
 // state. Tests use it; they must not run in parallel with tests that read
 // the mode.

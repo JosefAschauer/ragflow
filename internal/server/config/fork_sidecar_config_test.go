@@ -614,3 +614,53 @@ func TestForkSidecarChildSampleInterval(t *testing.T) {
 		}
 	}
 }
+
+// fork_sidecar.embedding_runtime_endpoints (C1), read from YAML as the
+// service_conf loader reads it: absent or [] is empty; each entry is
+// canonicalised (host lowercased, one trailing dot removed, decimal port);
+// an entry without a port, with port 0 or an IPv6 zone, and a scalar value,
+// fail by the key's name.
+func TestForkSidecarEmbeddingRuntimeEndpoints(t *testing.T) {
+	parse := func(value string) ([]string, error) {
+		v := viper.New()
+		v.SetConfigType("yaml")
+		body := "fork_sidecar:\n  python: /p\n  dir: /d\n"
+		if value != "" {
+			body += "  embedding_runtime_endpoints: " + value + "\n"
+		}
+		if err := v.ReadConfig(strings.NewReader(body)); err != nil {
+			t.Fatal(err)
+		}
+		c := &Config{}
+		err := c.parseForkSidecarConfig(v)
+		return c.GetForkSidecarConfig().EmbeddingRuntimeEndpoints, err
+	}
+	for _, c := range []struct {
+		name, value string
+		want        []string
+	}{
+		{"absent", "", nil},
+		{"empty list", "[]", []string{}},
+		{"canonicalised", `["Model-Egress.:18080"]`, []string{"model-egress:18080"}},
+		{"port re-rendered", `["h:018080"]`, []string{"h:18080"}},
+	} {
+		got, err := parse(c.value)
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		if len(got) != len(c.want) || (len(got) > 0 && strings.Join(got, ",") != strings.Join(c.want, ",")) {
+			t.Fatalf("%s: endpoints = %q; want %q", c.name, got, c.want)
+		}
+	}
+	for name, value := range map[string]string{
+		"no port":   `["model-egress"]`,
+		"port zero": `["h:0"]`,
+		"scalar":    `"h:1"`,
+		"zone":      `["[fe80::1%eth0]:1"]`,
+	} {
+		got, err := parse(value)
+		if err == nil || !strings.Contains(err.Error(), "fork_sidecar.embedding_runtime_endpoints") {
+			t.Fatalf("%s: endpoints %q, err = %v; want refused by name", name, got, err)
+		}
+	}
+}
