@@ -3237,7 +3237,7 @@ Design `audits/rc153_items13_20261116/design.md` v2 §6 U8, Q9 "admission into a
   transaction per file: unique name, key, `Put`, insert and grant under the lock), `CreateFolder`,
   `createFolderRecursive`, `SkillSpaceService.CreateSpace` (the space folder; a parent-gone answer drops the cached
   skills folder id), `DocumentService.addFileFromKB` and `FileDAO.addFileFromKB` (File and mapping in one
-  transaction). The mover (L47) locks its destination the same way. Every `addFileFromKB` caller already rolls the
+  transaction), `DocumentService.copyDocumentToDataset` (Document, File and mapping in one transaction, L53). The mover (L47) locks its destination the same way. Every `addFileFromKB` caller already rolls the
   document back on an error.
 - Upload and move choose keys with one function, `folderObjectKey`: free of objects and of File rows of the folder.
   A failed upload transaction releases its key through `dao.ReleaseFileObject` (kept if a row names it).
@@ -3318,3 +3318,96 @@ Design `audits/rc153_items13_20261116/design.md` v2 §3.2 O5, §6 U6; reviews r1
   `TestDeleteUserReportsARetainedObject` (UD7), K1-K26 (K10 flipped); `internal/service/document`
   `TestRepairLinkedFilesKeepsAnObjectACommitItemNames` (RP1), `TestRepairLinkedFilesKeepsTheObjectWhenTheRowDeleteFails`
   (RP4), K23-K26.
+
+## L52 — The linked-file repair writes its report to its own `--report` file (handover unit 5 fix 1, 2026-11-17)
+
+Design `audits/u5_small_20261117/design.md` "Fix 1"; ledger 2026-11-14 open item (the JSON report interleaved with
+log lines on stdout).
+
+- `--repair-linked-files` requires `--report <path>` (`--help` excepted); `--report` without the mode is refused. The
+  report (one JSON line per entry, then the totals line) goes to that file only; stdout keeps the zap and GORM logs.
+  The file is created with `O_CREATE|O_EXCL` before the repair runs, so an existing file (an earlier run's report) is
+  refused unchanged and nothing is written; a write, sync or close failure exits 1.
+- Lab run: the api service's root is read-only and its tmpfs dies with `run --rm`, so a one-off run binds a host
+  directory writable by uid 0 or gid 1000 (`-v <hostdir>:/report`, `--report /report/<name>.jsonl`).
+- Rule for upstream changes: an upstream merge that adds a stdout writer to the server startup path needs no change
+  here; a new standalone command whose output a caller parses writes it to a file as this one and `--fork-abstain` do.
+- Pins: `cmd` `TestParseArgsRepairLinkedFiles` (accepted forms, `--report` missing, blank or without the mode, help
+  text), `TestRepairLinkedFilesWritesTheReportToItsFile` (file filled, stdout empty),
+  `TestRepairLinkedFilesRefusesAnExistingReport`.
+
+## L53 — A dataset-file link copy writes its Document, File row and mapping in one transaction, the folder lock first (handover unit 5 fix 2, 2026-11-17)
+
+Design `audits/u5_small_20261117/design.md` "Fix 2" (adopted reading of the handover line "Lab U1 linking is not
+atomic"); RC-146/147 design §2 (U1) states `copy-failed`, `insert-failed`, `file-row-failed`; `rollback-failed` is gone.
+
+- `copyDocumentToDataset` (RC-146 U1): `ensureKBFolder` and the object copy as before, then one transaction:
+  `dao.LockParentFolder` on the target's dataset folder (L48), `insertDocumentTx` (the body of `InsertDocument`:
+  document, `doc_num`, owner grant, fork snapshot, L18 order unchanged), then the File row and mapping (`kbFileRows`,
+  the rows `addFileFromKB` writes). A failed step or a crash before the commit leaves no row; a failed step or a
+  commit error removes the copied object. Residual: a commit that errors but landed leaves the rows without their
+  object (design note "Fix").
+- Lock order: the folder row before the knowledgebase row, the direction of `deleteDataset`, user delete and connector
+  rebuild (`file` rows before `knowledgebase`); an aborted dataset delete is the expensive deadlock victim (objects
+  and engine data are gone before its row transaction). The upstream rename (`UpdateDataset`) takes the
+  knowledgebase row first; a link racing a rename of its target can deadlock and InnoDB aborts one of them. A rename
+  victim answers `CodeConflict` (`UpdateDataset` maps 1213/1205 from `renameDatasetFolder`).
+- Both link transactions (this one and L54's) run after `LinkToDatasets` answered, so a lock conflict is retried
+  through `dao.RetryLockConflicts` (three attempts, the one owner; user delete uses it too). Exhausted: no rows, the
+  copy removed, state `lock-conflict`, logged at error level and audited (`link_file_to_dataset`, `CodeConflict`).
+- `InsertDocument` and `addFileFromKB` keep their own transactions for every other caller (upload, empty and web
+  upload, connector sync); the LOCAL link branch has its own transaction (L54).
+- Rule for upstream changes: an upstream change to `InsertDocument`'s body goes into `insertDocumentTx`; an upstream
+  change to the File row `addFileFromKB` writes goes into `kbFileRows`.
+- Pins: `internal/service/document` `TestLinkDatasetFileWritesNothingWhenAStepFails` (cells A1-A6, V1-V6; replaces
+  `TestLinkDatasetFileKeepsTheObjectWhenTheRollbackFails`, which pinned the half-done state),
+  `TestLinkDatasetFileLocksTheFolderBeforeTheDocument`, and the other `TestLinkDatasetFile*` pins as controls;
+  `internal/service/dataset` `TestDatasetRenameAnswersConflictOnALockConflict`; integration (lab MySQL)
+  `TestLinkRacingDatasetDeleteWaitsForTheFolderOnMySQL` (I1), `TestLinkRacingDatasetRenameHasOneVictimOnMySQL` (I2);
+  retry: `TestLinkRetriesALockConflict`, `internal/dao` `TestRetryLockConflicts`.
+
+## L54 — A LOCAL file link writes its Document and mapping in one transaction, the file's row lock first (handover unit 5, coordinator item 2, 2026-11-17)
+
+Design `audits/u5_small_20261117/design.md` "Fix 3".
+
+- `convertFiles`' branch for a non-dataset File (LOCAL or a skill-space row) calls `insertLinkedDocument`: one
+  transaction that locks the File row `FOR UPDATE`, then `insertDocumentTx`, then the mapping. A failure leaves
+  neither row; a File gone by the lock refuses the link. States `file-lock-failed`, `file-gone`, `insert-failed`,
+  `mapping-failed`, logged as "convertFiles: file not linked".
+- Lock cycles: file delete, move and commit lock the File row without a document or knowledgebase lock first. User
+  delete deletes mappings and documents before File rows and can cycle with a link; InnoDB aborts one and both
+  retry their transaction (`dao.RetryLockConflicts`, L53).
+- Rule for upstream changes: an upstream change to the shared-link insert goes into `insertLinkedDocument`; never
+  write the mapping outside the Document's transaction.
+- Pins: `internal/service/document` `TestLinkLocalFileWritesNothingWhenAStepFails` (L1-L4 for both shapes),
+  `TestLinkLocalFileLocksTheFileBeforeTheDocument`, `TestLinkNonDatasetFileKeepsTheSharedLink` (control).
+
+## L55 — The fork dataset create runs upstream's create checks in upstream's order (register RC-169, 2026-11-17)
+
+Design `audits/u5_small_20261117/design.md` "Fix 4".
+
+- `DatasetsHandler.CreateDataset`: both routes ask `datasetAppQuotaRefused` (the application quota, Apps 1) before
+  the service; the fork route checks the user's own tenant, where it writes, after reading the body.
+- `CreateForkDataset`: after the tenant lookup and before any write, `CheckTenant(tenant, member)` then
+  `CheckFeature("dataset", write)`, refused through `permissionresponse.Normalize`; `GrantResourceOwner` inside the
+  knowledgebase's transaction right after its insert. `forkCreateChecker` is the test seam.
+- Rule for upstream changes: a check upstream adds to `CreateDataset` (handler or service) is added to the fork route
+  in the same position; a new quota or grant goes through the shared helper or the seam.
+- Pins: `internal/service/dataset` `TestCreateForkDatasetRefusesANonMember`,
+  `TestCreateForkDatasetRefusesWithoutTheDatasetWriteFeature`, `TestCreateForkDatasetChecksInUpstreamsOrder`,
+  `TestCreateForkDatasetWritesNothingWhenTheGrantFails`. The quota has no OSS pin (`billing.Get()` is nil without
+  `ee`), and `RAGFLOW_GO_TAGS=ee` does not compile in this tree.
+
+## L56 — The fork update renames the dataset folder with the dataset, after the knowledgebase lock (register F-R, 2026-11-17)
+
+Design `audits/u5_small_20261117/design.md` "Fix 5".
+
+- `updateForkDatasetPass`: when the name changes (case included), `renameDatasetFolder` runs in the update's
+  transaction after the knowledgebase row lock and the profile row, as upstream's `UpdateDataset` does. A lock
+  conflict answers `CodeConflict` (`datasetChangedMessage`); the folder's refusal keeps its code and message;
+  another failure answers "Database operation failed"; every refusal rolls the update back.
+- Rule for upstream changes: a change to upstream's rename (`renameDatasetFolder` or its call in `UpdateDataset`) is
+  applied to the fork route in the same position.
+- Pins: `internal/service/dataset` `TestUpdateForkDatasetRenamesTheDatasetFolder` (R1-R4),
+  `TestUpdateForkDatasetRenameRollsBackWhenTheFolderRefuses` (R5-R7),
+  `TestUpdateForkDatasetRenamesTheFolderAfterTheDatasetLock` (R8).

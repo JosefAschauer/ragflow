@@ -1,0 +1,7 @@
+D=f06d987a07a74b5db45b31abfd27fed0 folder=01c0f90aa6234eadb8b8901fdd23aadf
+PASS rename accepted (0)
+PASS folder renamed in place (RC-170) (u5e2e013450_new)
+PASS no second dataset folder (1)
+PASS both docs' Files in the one folder (2)
+PASS no rows left (0)
+FAILS=0
