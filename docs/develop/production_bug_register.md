@@ -3652,6 +3652,13 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
 - **RC-190 (fork data: the TCM Test dataset's `knowledgebase.embd_id` (2c388462…) points to a `tenant_llm` row of type
   `ocr` (MinerU), not an embedding model; reported by the ragflow_p1 session 2026-11-17; not chased):** Fix direction:
   trace how the id was written, and which embedding model the dataset's chunks were actually encoded with.
+  - Check (ragflow_p1 session, 2026-11-17; read-only plus 4 encodes on the fixed runtime): the text chunks were encoded
+    with jina-embeddings-v4 despite the OCR `embd_id`.
+    - The stored dense vectors are 2048-d. On 4 chunks created 2026-11-14, cosine against fresh v4 passage encodes was
+      0.963, 0.975, 0.991 and 0.995; a different model would score near 0.
+    - The vision collection is a 128-d multivector, the v4 multivector shape.
+    - The `embd_id` resolves through an untraced fallback, so RC-190 stays a config and display defect.
+    - The longer chunks score lower, which fits RC-185's degraded positions. That is not proof.
 - **RC-185 (High; production `jina-hf-runtime` encodes with degraded rotary positions after any CPU fallback; found by
   the lab U0b implementer 2026-11-17, end-to-end on GPU; the lab session confirmed the restore line and the log count,
   read-only; fork code; pre-existing; not fixed):**
