@@ -58,7 +58,14 @@ CodeGraph CLI (`codegraph callers`) at HEAD, plus a grep over every non-test `.E
 | `route.Handler.ServeHTTP` | via `gin.WrapH` (`fork_retrieval.go:239`) → `r.forkRetrieval` at `router.go:205-206` and `noRoute` :784 |
 | `newModelDriverForBaseURL` (`model_service.go:49`) | `resolveTenantModel` `model_factory.go:822`, `CheckConnection` `model_service.go:1341`, `taskDriverConfig` :1805 |
 
-Function values and callbacks (Serena was not needed: each one has a single assignment, found by reading):
+Method values:
+- Serena `find_referencing_symbols` failed on this worktree ("No symbol matching", so its index is not on this
+  worktree).
+- The substitute is an unbounded grep for `.Embed` not followed by `(`: `rtk proxy grep -rnE "\.Embed[^(A-Za-z_]|\.Embed$"`
+  over `internal` and `cmd`. It finds no method-value use of `Embed`; the hits are comments and the
+  knowledge-compile `deps.Embed` field (an `Embedder`, row 2).
+
+Function values and callbacks (each has a single assignment, found by reading):
 - `componentpkg.DefaultEmbedderResolver` = `newEmbedderResolver(...)` (`ingestion/task/embedder.go:696`);
 - the agent's `RetrievalModelConstructors.Embedding` closure (`server.go:159-164`);
 - `ChunkService.getEmbeddingModelFunc`, a test seam (`chunk.go:1845`);
@@ -77,9 +84,9 @@ Function values and callbacks (Serena was not needed: each one has a single assi
 | --- | --- | --- | --- | --- |
 | 1 | `ingestion/task/embedder.go:254` (`req` :235) | Ingestion embed stage; model from `newEmbedderResolver` :711 | false | No: upstream pipeline only (`ingestion_service.go:1293-1296`) |
 | 2 | `ingestion/task/knowledge_compiler_wiring.go:780` (`kcEmbedder.Encode`; model :821/:830) | Knowledge compile: wiki (`wiki.go:282, 1245`), topic plan (`wiki_topic_plan.go:62`), mindmap (`mindmap.go:129`), structure (`compile.go:242`, `merge.go:291`), tree (`graph.go:229`) | false | No: runs inside the upstream pipeline. A compile trigger outside ingestion was not looked for (unverified). |
-| 3 | `service/chunk/chunk.go:1620` (`AddChunk` :1476) | `POST .../chunks` add-chunk: embeds `[docName, text]` | false | Yes, the embed runs. The insert then goes to the bounded engine, which answers `unsupported` (`fork_qdrant_router.go:164-171`, `qdrant/docengine.go:85-87`). Today it fails earlier on the key. |
+| 3 | `service/chunk/chunk.go:1620` (`AddChunk` :1476) | `POST .../chunks` add-chunk: embeds `[docName, text]` | false | Yes, the embed runs: there is no fork refusal in `AddChunk` :1476-1620 or `handler/chunk.go` (grep for `Refuse`/`forkprofile`/`ForkGuard`: none). Route-group middleware was not checked. The insert then goes to the bounded engine, which answers `unsupported` (`fork_qdrant_router.go:164-171`, `qdrant/docengine.go:85-87`). Today it fails earlier on the key. |
 | 4 | `service/nlp/retrieval.go:1055` (`GetVector`) | Query encoding for `/datasets/search`, `/retrieval` (upstream), retrieval test, chat, agent retrieval tool, dify, searchbot, MCP | true | No: those entries send `ForkAll` to the fork route and refuse `ForkMixed` before this point (see the dispatch sites above) |
-| 5 | `service/dataset/utils.go:344` (`datasetEncodeEmbedding`, callers `embedding.go:111, 118`) | Upstream `CheckEmbedding` (re-encodes stored title/content) | false | No: fork datasets take the fork check (`handler/dataset.go` CheckEmbedding dispatch, unit 7) |
+| 5 | `service/dataset/utils.go:344` (`datasetEncodeEmbedding`, callers `embedding.go:111, 118`) | Upstream `CheckEmbedding` (re-encodes stored title/content) | false | No: fork datasets take the fork check (`handler/dataset.go:1116-1123`, `forkDatasetOf` → `checkForkEmbedding`) |
 | 6 | `service/chat_pipeline.go:3031` (`embeddingModelEmbedder.Encode`, used :3111 probe, :3137 citations) | Citation insertion: encodes answer sentences | false | No: chat over fork datasets is refused (`chat_pipeline.go:79`) |
 | 7 | `service/nav_embedder.go:83` | Dataset navigation summaries (`Encode`) and nav queries (`EncodeQueries`) | false / true | Fork datasets refused (`ErrForkNavigation`, `fork_profile.go:497-499`) |
 | 8 | `service/graph/search.go:104` | GraphRAG search | true | Upstream datasets on Qdrant refused by name (`RefuseDatasetFeature FeatureGraphSearch`, e.g. `dify_retrieval_handler.go:281`) |
@@ -153,6 +160,7 @@ Dataset-scoped: 9 (rows 1-9). Fork datasets reach the driver on row 3 only.
 | Chat completions (fork turn) | upstream routes | `chat_fork.go:119, 156`: no profiles → upstream path; mixed → `RefuseProfile` | Already dispatches |
 | `/datasets/search`, retrieval test, agent retrieval, dify, searchbot, MCP | upstream routes | `Scope` → `ForkAll` fork / `ForkMixed` `ErrForkMixedRetrieval` / `ForkNone` upstream (`dataset/search.go:146-167`, `chunk.go:215-228`, `retrieval_nlp.go:336`, `dify_retrieval_handler.go:407`) | Already dispatches |
 | Fork settings create/update/embedding check | unit 7 per-dataset dispatch | — | Done in unit 7 |
+| Other fork wiring in `internal/server/api/fork_*.go` | `fork_models.go:33` `SetForkModels`, `fork_answer.go` (chat answer workers), `fork_admission.go` (fork ingestion admission), `fork_eval.go`, `fork_retrieval.go` | none of them registers a route. Their effects are covered by the chat, eval, settings and retrieval rows. | No |
 
 `Classify` semantics, which the dispatch relies on (`dao/fork_profile.go:457-485`):
 - distinct ids are compared;

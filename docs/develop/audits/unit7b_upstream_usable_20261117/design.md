@@ -52,16 +52,35 @@ Reasons:
   `jinaai/jina-embeddings-v4-vllm-retrieval`} (`retrieval_runtime_profile.py:22-38`).
 - `use` with `root == ""` returns the error "HuggingFace runtime URL cannot be empty when using the Jina retrieval
   profile." (`huggingface_retrieval_runtime.py:128-129`).
+- **Fork-mode gate:** `use` additionally requires `forkmode.Enabled()`.
+  - `internal/forkmode` imports only `sync/atomic` (`forkmode.go:17`), so `internal/entity/models` can import it
+    without a cycle.
+  - Off fork mode, the driver is upstream's, byte for byte.
 
-Carrying `profile`:
-- Add `Profile *string` to `APIConfig` (`types.go:309`).
-- `resolveTenantModel` (`model_factory.go:815-828`) fills it from model `extra.profile`, else instance
-  `extra.profile`, the order in `tenant_model_service.py:599, 670`. That means adding `Profile` to
-  `modelInstanceExtra` and decoding `profile` from `modelEntity.Extra`.
+**The name is `runtime_model_name`, not `llm_name` (settled by reading).**
+- Python's embedding constructor receives `runtime_model_name` (`tenant_llm_service.py:279, 284-290`, through
+  `effective_runtime_model_name` :88-90: `runtime_model_name` or `llm_name`).
+- `config_dict` fills it from model `extra.runtime_model_name`, else instance `extra.runtime_model_name`, else
+  `llm_name` (`tenant_model_service.py:598, 669`).
+- So it is both a predicate input (the model-name test) and the payload `model`. Go carries both or neither; this
+  design carries both.
+
+Carrying `profile` and `runtime_model_name`:
+- Add `Profile *string` and `RuntimeModelName *string` to `APIConfig` (`types.go:309`). Only the runtime branch
+  reads them.
+- `resolveTenantModel` (`model_factory.go:815-828`) fills both from model `extra`, else instance `extra`, in the
+  order of `tenant_model_service.py:598-599, 669-670`. That means adding both fields to `modelInstanceExtra` and
+  decoding them from `modelEntity.Extra`.
+- In the runtime branch, `name` = `RuntimeModelName` when set, else the `modelName` argument. The `___` cut follows,
+  as above.
+- Upstream drivers keep receiving `target.ModelName` unchanged. Python passes `runtime_model_name` to every factory,
+  but adopting that for all drivers would change upstream behaviour and is not needed here.
 - The other `APIConfig` writers (`CheckConnection` :1347, `taskDriverConfig` :1794, the builtin target :774) leave
-  it nil. With a nil profile, only the base_url + model branch applies.
+  both nil. With both nil, only the base_url + `modelName` branch applies.
 - Writers the new refusal ("profile without URL") reaches: only `resolveTenantModel` configs whose row sets
-  `profile`. None of the lab rows does (§E0.4).
+  `profile`. None of the lab rows sets `profile` or `runtime_model_name` (§E0.4).
+- Dimension for E6-type rows: `want` (§1.3) looks up the catalog by the effective `name`. A profile row with an
+  unknown name falls to rule 3 (uniform length).
 
 Stated divergence D1: Python's `HuggingFaceEmbed` defaults `base_url` to `http://127.0.0.1:8080`, so in Python any
 jina-v4 HuggingFace row without `api_base` goes to a local runtime. Go keeps the hosted router for an empty
@@ -82,6 +101,18 @@ unchanged when the predicate is false.
   does (`key and key != "x"`, :132). No `APIConfigCheck` on this branch.
 - **Client.** A `runtimeClient` built from `common.GetSchemeSafeHTTPClient()`, as the self-hosted drivers use. That
   removes the SSRF refusal (§E0.1). The hosted path keeps `GetSSRFHTTPClient()`.
+  - This is a deliberate widening. In fork mode, a tenant who sets a HuggingFace instance `base_url` to an internal
+    host and names a jina-v4 model gets a request without `AssertURLSafe`, and `APIStatusError` reflects the body.
+  - Options weighed:
+    1. **Chosen:** the scheme-safe client on the runtime branch, behind the fork-mode gate (§1.2). The exposure
+       equals what every tenant already has through `vllm`, `ollama`, `localai`, `lmstudio` and `gpustack`, which
+       use the same client for any `base_url` (`vllm.go:42`, `ollama.go:43`). It is limited to fork mode and to
+       the two jina-v4 names or an explicit profile.
+    2. Strict client plus `ALLOW_ANY_HOST=1` for the lab app containers: no code, but it disables the
+       private-address check for every driver and connector (`allow_private_host.go:35-42`; database and IMAP
+       hosts included). That is wider than option 1.
+    3. Strict client plus an allow-list of runtime hosts in config: the narrowest, but a new config surface for one
+       host. Not chosen; it is the follow-up if the operator rejects option 1's exposure.
 - **Refusals before sending.** `request.Images` or `request.Urls` non-empty: `/embed` is text-only.
 - **Refusals on the answer.**
   - non-200 → `*APIStatusError{Status, Body}`, the shape of `doRequest`, so a 400 "Model mismatch" names itself;
@@ -105,6 +136,17 @@ dataset-level check already exists below the driver:
 
 The driver check above guarantees that what reaches those layers is the model's declared 2048. The fork's
 collections are 2048-d.
+
+**Deviation from the brief, which the caller must accept:** the brief asks to check the returned length against
+the *dataset's* dimension. This design checks the *model's* declared dimension in the driver and relies on the
+store for the dataset.
+- `chunkstore_search.go:110` compares the dense column name with the query vector's own length, not with the
+  collection's size. A wrong-size query is therefore caught by Qdrant's own vector-size error, not by a named check
+  (by reading; not exercised).
+- On a dataset's first insert there is no dataset dimension yet: the collection takes the first vectors' size
+  (`chunkstore.go:133-150`).
+- A per-dataset check would need the dataset id threaded into the driver, or a size lookup in each of the nine
+  dataset-scoped callers (§E1 rows 1-9). That is more surface than this unit's goal needs.
 
 Stated divergence D2: Python also accepts `embeddings`/`embedding` keys and a 1-D answer (:156-162). Go accepts
 `data` only: the measured runtime answers `data` (§E0.2), and the golden pins that one shape.
@@ -166,11 +208,22 @@ Stated divergence D2: Python also accepts `embeddings`/`embedding` keys and a 1-
     - the header equals `authorization` (absent when null);
     - `Embed` returns `response.data` in order;
     - the usage holds `total_tokens`.
-- **Python test.** `vision_sidecar/test_hf_runtime_embed_golden.py`.
+- **Go test mechanics.**
+  - The runtime branch's client allows loopback, so `httptest` works directly. The fork-mode gate is set with
+    forkmode's test setter (as the unit 7 tests do).
+  - E4 (hosted path) and T2 (hosted path refused) use `common.LookupHost` (`http.go:469-470`, "Tests override it"):
+    - for E4 a public test address, with the transport dialing the `httptest` listener;
+    - for T2 the real loopback, with `ALLOW_ANY_HOST` unset through `t.Setenv`.
+  - No HuggingFace driver test exists yet (`ls internal/entity/models | grep -i hugging`: only `huggingface.go`).
+- **Python test.** `vision_sidecar/test_hf_runtime_embed_golden.py`, a `unittest.TestCase`: the lab suite runs
+  `python -B -m unittest -v <module>` once per module (`vision_sidecar/README.md:166-186`). pytest `monkeypatch` is
+  not available there.
+  - Vendor imports go through `from lab_imports import activate; activate(resource_base="/lab-assets")`, as
+    `test_canonical_probe.py:292-294` does, then `from rag.llm import huggingface_retrieval_runtime`.
   - For every predicate cell it calls `should_use_remote_huggingface_runtime(profile, model_name=, base_url=)`.
   - For every case it builds `HuggingFaceRetrievalRuntimeClient(key=, model_name=, base_url="http://rt:18080")`.
-  - It monkeypatches `huggingface_retrieval_runtime.requests.post` to capture `json=` and `headers=`, returning the
-    fixture.
+  - It replaces `huggingface_retrieval_runtime.requests.post` with `unittest.mock.patch.object` to capture `json=`
+    and `headers=`, returning a mock whose `.json()` is the fixture response.
   - It asserts:
     - `json` equals `request`;
     - the header equals `authorization`;
@@ -217,8 +270,8 @@ the fork route.
 - if `fork.Upstream(c.Request)`: `auth(c)`; if `c.IsAborted()`, return; else `upstream(c)`;
 - else `gin.WrapH(fork)(c)`.
 
-`AuthMiddleware` ends in `c.Next()`. The dispatcher is the last (only) handler of both chains, so `Next` runs
-nothing further. A pin covers it.
+`AuthMiddleware` ends in `c.Next()` (`handler/auth.go:218`; it sets `user`/`user_id` at :223-224). The dispatcher
+is the last (only) handler of both chains, so `Next` runs nothing further. A pin covers it.
 
 ### 3.2 Cells
 
@@ -249,7 +302,9 @@ merge). Tier U = unit (`bash build.sh --test ./internal/entity/models/... ./inte
 | E6 | profile `jina_v4_retrieval`, other model, base_url | runtime | drop the profile branch | U+Y |
 | E7 | profile set, empty base_url | error "runtime URL cannot be empty" | fall through to hosted | U |
 | E8 | model `jinaai/jina-embeddings-v4___HuggingFace` | `model` sent without suffix | no `___` cut | U |
-| E9 | profile carried from model extra, else instance extra | `APIConfig.Profile` set in that order | swap the order / not read | U (`model_factory` test) |
+| E9 | `profile` and `runtime_model_name` carried from model extra, else instance extra | `APIConfig.Profile`/`RuntimeModelName` set in that order | swap the order / not read | U (`model_factory` test) |
+| E10 | `RuntimeModelName` = `jinaai/jina-embeddings-v4`, row `model_name` another name, base_url set | runtime, `model` = runtime name | test or send `modelName` instead | U+Y (golden predicate cell with `runtime_model_name`) |
+| E11 | fork mode off, base_url + jina-v4 | hosted path | drop the `forkmode.Enabled()` gate | U |
 | R1 | `Query=false` | `mode: passage` (golden `passage`) | constant `query` | U+Y |
 | R2 | `Query=true` | `mode: query` (golden `query`) | constant `passage` | U+Y |
 | R3 | one text | `inputs` is a one-element list | send a bare string | U+Y |
@@ -311,10 +366,10 @@ and `-ingestor-1`, or a one-off container on the same network.
 
 ## 6. Open questions (not settled by evidence)
 
-- **Q1.** `runtime_model_name` (model extra, then instance extra) is not carried by Go; the name sent is
-  `model_name`.
-  - No lab row sets it (§E0.4), and a mismatch is a loud 400 from the runtime.
-  - Carry it now with `profile`, or leave it?
+- **Q1 (settled, see §1.2).** `runtime_model_name` is the name Python's constructor receives, so it is carried with
+  `profile`.
+- **Q1b.** Does the operator accept the SSRF widening of §1.3 option 1, or does the operator want option 3
+  (a runtime host allow-list)?
 - **Q2.** On `/api/v1/retrieval`, mixed sets keep the fork route's `fork_profile` wording. The upstream entries say
   `fork_profile_mixed` (`ErrForkMixedRetrieval`). Unify the wording, which changes a Gate Q1 answer, or keep it?
 - **Q3.** Add-chunk on a fork dataset now spends one runtime encode before the bounded engine refuses the insert
