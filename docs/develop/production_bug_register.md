@@ -2804,6 +2804,9 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     - Lab, RC-134/RC-136: not taken. The static-import closure names the inv-231 evidence-unit slice as their
       prerequisite (`vendor_per_file_commit_design.md` §4.2 worked example); per-file update or the next whole-tree
       re-vendor is the operator's decision.
+  - Operator decision on RC-132 for Q2 (relayed by the ragflow_p1 session, 2026-11-17): the short tail of non-point
+    adjunct items is acceptable. Answers lead with point methods; the tail is median 4 items, mostly framed "with
+    acupuncture". No leakage unit will be opened.
 - **RC-137..RC-139 (fork unit S design reviews, sol r1/r2, 2026-11-12; fork code; pre-existing; not fixed):**
   - **RC-137 (answer-shape drift):** the invariant 158 classifier (`classify_answer_shape`, temperature 0) labelled the
     same question "What can I do against Insomnia with accupuncture?" `enumerate` live (11-12 07:49) and `focused` in
@@ -2883,6 +2886,14 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Rate across all arms, the production prompt included (fork RFC §13.4 table): no block 6/21 runs, R2 block 4/9,
     T block 4/21.
   - Production status: open. Whether the faithfulness check catches these was not measured.
+  - Clean reproduction with no scope block (ragflow_p1 session with its operator's direct OK, 2026-11-17; fork RFC
+    `rfc_answer_scope_and_postprocessing.md` §14.4, commits `9405adefd`, `61f4c7b6e`).
+    - Setup: TCM Test dialog Q2 replayed on qwen3-vl-235b (provider pinned to DeepInfra), temperature 0, no
+      answer-scope block, 9 scored runs, blinded readers. Kit: `prodbug_round4_20261025/q14_step3/` (fork).
+    - Result: 7 of 9 runs carry an unsupported claim (9 items in all), and none cites an invalid id.
+      - Wrong block cited, 4 times: the Yongquan massage text is in evidence 15 but cited to `[ID:21]`.
+      - Misread count: "31 of 36 cases improved", where evidence 15 reports 24 + 9, and 31 is the medication count.
+    - Conclusion: RC-145 is the model's own attribution and reading error, not something the blocks cause.
 - **RC-146 ("link to datasets" creates unparseable documents for files uploaded into a dataset; reported by the
   ragflow_p1 session, 2026-11-14; fork code from upstream; pre-existing; fixed, live 2026-11-16):** `POST
   /api/v1/files/link-to-datasets` (`api/apps/restful_apis/file2document_api.py` `_convert_files`) inserts a new
