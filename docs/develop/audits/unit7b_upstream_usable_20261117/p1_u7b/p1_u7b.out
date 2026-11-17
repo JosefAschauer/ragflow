@@ -1,0 +1,29 @@
+add-chunk: {'code': 0, 'message': 'success'}
+PASS add-chunk on the upstream dataset (0)
+chunk id: 105808e046d288e2
+FAIL dataset search answers: got '102' want '0'
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+  File "<string>", line 1, in <module>
+KeyError: 'data'
+FAIL dataset search finds the chunk: got '' want 'True'
+FAIL retrieval, upstream dataset: upstream answer: got '102' want '0'
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+  File "<string>", line 1, in <module>
+KeyError: 'data'
+FAIL retrieval, upstream dataset: finds the chunk: got '' want 'True'
+PASS retrieval, fork dataset: fork answer (0)
+PASS retrieval, fork dataset: chunks (True)
+mixed: {'code': 102, 'message': 'lab refused fork_profile: every dataset of the request must carry the fork profile'}
+PASS retrieval, mixed: the fork's fork_profile refusal (True)
+unauthenticated: {'code': 401, 'message': "<Unauthorized '401: Unauthorized'>"}
+PASS retrieval, unauthenticated: the fork's envelope (code 401) (401)
+--- snapshot diff (before -> after)
+1c1,2
+< ragflow_18ae692a25c011f0b40b0242ac140007	384635	2114926bc8236c3a
+---
+> chunks_ragflow_18ae692a25c011f0b40b0242ac140007_6c2e070eb49f4c1393a4b40569206f17	1	693f70dbae7fbf1d
+> ragflow_18ae692a25c011f0b40b0242ac140007	384655	2114926bc8236c3a
+chunk_id=105808e046d288e2 tag=u7bp1224054
+FAILS=4

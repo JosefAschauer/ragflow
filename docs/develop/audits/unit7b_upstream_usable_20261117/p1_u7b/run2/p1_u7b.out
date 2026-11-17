@@ -1,0 +1,22 @@
+add-chunk: {'code': 0, 'message': 'success'}
+PASS add-chunk on the upstream dataset (0)
+chunk id: 9a8519d3660aa667
+PASS dataset search answers (0)
+PASS dataset search finds the chunk (True)
+PASS retrieval, upstream dataset: upstream answer (0)
+PASS retrieval, upstream dataset: finds the chunk (True)
+PASS retrieval, fork dataset: fork answer (0)
+PASS retrieval, fork dataset: chunks (True)
+mixed: {'code': 102, 'message': 'lab refused fork_profile: every dataset of the request must carry the fork profile'}
+PASS retrieval, mixed: the fork's fork_profile refusal (True)
+unauthenticated: {'code': 401, 'message': "<Unauthorized '401: Unauthorized'>"}
+PASS retrieval, unauthenticated: the fork's envelope (code 401) (401)
+--- snapshot diff (before -> after)
+1,2c1,2
+< chunks_ragflow_18ae692a25c011f0b40b0242ac140007_6c2e070eb49f4c1393a4b40569206f17	1	693f70dbae7fbf1d
+< ragflow_18ae692a25c011f0b40b0242ac140007	385431	2114926bc8236c3a
+---
+> chunks_ragflow_18ae692a25c011f0b40b0242ac140007_6c2e070eb49f4c1393a4b40569206f17	2	693f70dbae7fbf1d
+> ragflow_18ae692a25c011f0b40b0242ac140007	385446	2114926bc8236c3a
+chunk_id=9a8519d3660aa667 tag=u7bp1225011
+FAILS=0

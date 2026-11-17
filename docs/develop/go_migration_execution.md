@@ -1,5 +1,68 @@
 # Go Qdrant migration execution ledger
 
+## 2026-11-17: unit 7b merged (`0975ff3dc`, `51b52bb19`) and deployed to api and admin 22:50Z; P1 steps 2-5 PASS; ingestor not yet recreated
+
+Evidence: `audits/unit7b_upstream_usable_20261117/`:
+- `design.md`: sol r1 and r2 folded;
+- `review_r1_sol.md`, `review_r2_sol.md` and `code_review_astra.md`;
+- `p1_u7b/run2/p1_u7b.out`.
+
+- **Unit 7b-A (jina runtime embedding seam):**
+  - A fork-owned branch in the HuggingFace driver's `Embed` (`huggingface_runtime.go`). It runs when fork mode is
+    decided on (`forkmode.On()`) and the Python predicate holds. It posts `/embed {model, inputs, mode, task}`.
+  - The SSRF guard is strict except for the operator list `fork_sidecar.embedding_runtime_endpoints`, given as
+    exact `host:port` entries. The lab value is `["model-egress:18080"]`.
+  - `profile` and `runtime_model_name` are carried with Python's rules. A cross-boundary golden passes on both sides
+    (the Python module ran in the lab image before the merge).
+  - 64 mutants killed. Rebase prompt: L66.
+- **Unit 7b-B (`/api/v1/retrieval` kind dispatch):**
+  - `retrievalByKind` sends a request to upstream `AuthMiddleware` + `SearchDatasets` only when every step holds:
+    a POST, a user that upstream's identity resolution finds, a body read under the fork's 600 s deadline and
+    restored, a `dataset_ids` list where every id is accessible and none has a profile, and no case-folded second
+    `dataset_ids` key.
+  - Everything else goes to the fork route unchanged (mixed selections keep `fork_profile`).
+  - 30 mutants killed. Rebase prompt: L30.
+- **Reviews:** sol design r1 and r2 (r1 had finished before the handover; folded). The astra code pass was SHIP
+  WITH FIXES:
+  - F1: a null coordinate or null vector in a runtime answer is now refused;
+  - F2: the case-folded `dataset_ids` key now goes to the fork.
+  Both are pinned, and both pins fail on the pre-fix source.
+- **Found by the P1 re-run (unit 7 defect, fixed `51b52bb19`, sol SHIP):**
+  - `ChunkStore` passed retrieval's `row_id()` (an Infinity function) into Qdrant's `with_payload`. Qdrant 1.19
+    answers HTTP 400, so every upstream search and upstream `/retrieval` answered code 102.
+  - Measured directly on lab Qdrant (`row_id()` gives the 400; `_score` and plain keys are accepted).
+  - The fix leaves names ending in `()` out of `with_payload`. Pin: `TestChunkStorePayloadSelectorSkipsEngineFunctions`.
+- **Verification:**
+  - full unit suite on the merged 7b tree rc=0 (169 ok);
+  - affected packages after each fix rc=0;
+  - vendor tree verified.
+- **Deploy (api and admin only):**
+  - Backups: `backups/ragflow_go_20261117T223841_pre_u7b.sql.gz` (dump complete),
+    `ragflow_server.pre-u7b-20261117T223841` (`f75f2c0c`) and `service_conf.go-lab.yaml.pre-u7b-20261117T223841`.
+  - Binary `2d963c73…`, built from `51b52bb19` with the `build-u2adm` caches (office_oxide 0.1.16), LLD 20.1.8. Each
+    mode's help prints usage.
+  - Binary and config were installed by write-and-rename (new inode), so only the recreated api and admin read them.
+    The ingestor still runs `f75f2c0c` with the old config by design.
+  - 0 restarts. Log scan 0/0/0.
+- **P1 re-run, steps 2-5 and 7: all PASS** (`run2/p1_u7b.out`, FAILS=0):
+  - add-chunk on upstream dataset `6c2e070e…` embeds through the runtime into `chunks_…_6c2e070e…`;
+  - `/datasets/:id/search` finds the chunk;
+  - `/retrieval` with the upstream dataset is the upstream answer with the chunk;
+  - with a fork dataset, the fork answer;
+  - mixed, `fork_profile`;
+  - unauthenticated, the fork's 401.
+  - Snapshot control: only the throwaway's `chunks_` collection (1→2) and the tenant collection grew. The upstream
+    dataset has 0 points there; the growth is the enrichment re-run (a stated confound).
+- **Not done: P1 step 6** (naive parse of the queued txt `30f9d8d2…` plus one PDF). It needs the ingestor on the new
+  binary and config, and therefore an ingestor recreate.
+  - 15 zero-spend `artifact_enrichment` rows are still draining, one at a time. A recreate restarts the in-flight
+    one; it holds the tenant index lock.
+  - Operator choice: wait for the backlog, or recreate now and accept that the in-flight enrichment re-runs.
+- **Also during this session:**
+  - RC-188 web Jest suites fixed (`ea83083f8`); RC-191 and RC-192 registered.
+  - Unit 7b-A's first test run on the default build root deleted `build/native/office_oxide` (0.1.9, a stale pin for
+    this branch). It was restored from `office_oxide.rc1-0.1.9`. Use `build-u2adm` (0.1.16) for this branch.
+
 ## 2026-11-17: unit 7 P1 acceptance FAILED at step 3 (upstream embedding); unit 7b opened; enrichment re-run spends nothing
 
 Evidence: `audits/unit7_create_form_20261117/p1_20261117/`.
