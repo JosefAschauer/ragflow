@@ -35,3 +35,12 @@ M24b ^TestModelTypeLayoutVisionReferenceElsewhereRenumbers$ -> KILLED by TestMod
 M25 ^TestModelTypeLayoutForkSchemaInUpstreamDatabaseRefuses$ -> KILLED by TestModelTypeLayoutForkSchemaInUpstreamDatabaseRefuses 
 M26 ^TestModelTypeLayoutLabDatabaseWithForkTablesMarks$ -> KILLED by TestModelTypeLayoutLabDatabaseWithForkTablesMarks 
 M13a M13b M17 M21 (MySQL tier): overlays compile in the integration tier (-run '^$'); not run (lab MySQL runner, see the handback).
+
+# Round 2 after 730072952 (column probes through ColumnTypes). M18/M19 re-anchored on the new probe; M27 (HasColumn on a table name, the MySQL panic) and M28 (suffix match) added; M03/M05 re-run on the changed read.
+M18 ^TestModelTypeLayoutLabDatabaseWithoutDecisionColumnsMarks$ -> KILLED by TestModelTypeLayoutLabDatabaseWithoutDecisionColumnsMarks 
+M19 ^TestModelTypeLayoutUpstreamSchemaBeforeTheDefaultMoveRenumbers$ -> KILLED by TestModelTypeLayoutUpstreamSchemaBeforeTheDefaultMoveRenumbers 
+M27 ^TestModelTypeLayoutProbesColumnsWithoutHasColumn$ -> KILLED by TestModelTypeLayoutProbesColumnsWithoutHasColumn 
+M28 ^TestModelTypeLayoutProbesColumnsByExactName$ -> KILLED by TestModelTypeLayoutProbesColumnsByExactName 
+M03 ^TestModelTypeLayoutWithoutRowsMarks$ -> KILLED by TestModelTypeLayoutWithoutRowsMarks TestModelTypeLayoutWithoutRowsMarks/no_table 
+M05 ^TestModelTypeLayoutTextColumnWithoutBit128Marks$ -> KILLED by TestModelTypeLayoutTextColumnWithoutBit128Marks 
+M27 on MySQL: TestModelTypeLayoutReadsTheOriginOnMySQL (expected: fails with the recovered panic message); not run here.
