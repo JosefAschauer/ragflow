@@ -1956,6 +1956,20 @@ run does not catch a missing entry; `bash build.sh --go` does).
   carried in `route.Request.Deadline`, used for the delegation, the worker call and the request
   context; the handler extends its connection's read deadline (600 s, the fork's `BODY_TIMEOUT`)
   and write deadline (provisional at entry, then deadline + 30 s).
+- Kind dispatch (unit 7b-B, 2026-11-17): `SetForkRetrieval` receives
+  `retrievalByKind(fork, upstreamRetrievalIdentity(userService), AuthMiddleware(), SearchDatasets)`
+  (`internal/server/api/fork_retrieval.go`). `route.Handler.Upstream` sends a request to upstream's
+  `AuthMiddleware` + `SearchDatasets` only when every step holds, and it never writes a response. The steps:
+  - the request is a POST;
+  - upstream's identity resolution (`ResolveAccessToken`, then `ResolveAPIToken`) finds a user;
+  - the body is read under the fork's 600 s deadline and restored on every path;
+  - the request decodes, and `dataset_ids` is a non-empty list of strings;
+  - every distinct id is `Accessible`;
+  - `KnowledgebasesByIDs` returns one row per distinct id, and no row has a profile.
+  Every other request goes to the fork route unchanged, so mixed selections keep `fork_profile`. Pins:
+  `internal/forkquery/route/upstream_test.go` and `internal/server/api/fork_retrieval_kind_test.go`
+  (design `audits/unit7b_upstream_usable_20261117/design.md` §3, D1-D15). On a rebase, keep the dispatch as the
+  only handler behind both `/retrieval` registrations and `noRoute`.
 - Shutdown: API server, then the workers, then the gateway (its 5 s context created when it runs).
 - Visual graph: the delegation's `VisualGraph` flag (set by the route when a delegated dataset has
   `visual_graph_enabled` truthy) gates the relation scroll (S24) and the neighbour fetch (S25). The
