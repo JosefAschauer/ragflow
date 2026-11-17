@@ -133,6 +133,11 @@ func planSearch(req *types.SearchRequest) (searchPlan, error) {
 	if len(req.SelectFields) > 0 && !slices.Contains(req.SelectFields, "*") {
 		p.fields = []string{"id"}
 		add := func(f string) {
+			// An engine function such as Infinity's row_id() is no payload
+			// key, and Qdrant refuses it as a with_payload path (HTTP 400).
+			if strings.HasSuffix(f, "()") {
+				return
+			}
 			if f == denseVectorWildcard {
 				p.vectorAny = true
 				return
