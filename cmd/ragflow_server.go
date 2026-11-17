@@ -127,6 +127,7 @@ func parseArgsFrom(argv []string) (*bootstrap.ServerArgs, error) {
 		forkAbstain        string
 		repairLinkedFiles  bool
 		repairApply        bool
+		repairReport       string
 		dataset            string
 		docID              string
 		model              string
@@ -153,6 +154,7 @@ func parseArgsFrom(argv []string) (*bootstrap.ServerArgs, error) {
 	fs.StringVar(&forkAbstain, "fork-abstain", "", "")
 	fs.BoolVar(&repairLinkedFiles, "repair-linked-files", false, "")
 	fs.BoolVar(&repairApply, "apply", false, "")
+	fs.StringVar(&repairReport, "report", "", "")
 	fs.StringVar(&dataset, "dataset", "", "")
 	fs.StringVar(&docID, "doc-id", "", "")
 	fs.StringVar(&model, "model", "", "")
@@ -209,6 +211,8 @@ func parseArgsFrom(argv []string) (*bootstrap.ServerArgs, error) {
 			args.RepairLinkedFiles = repairLinkedFiles
 		case "apply":
 			args.RepairApply = repairApply
+		case "report":
+			args.RepairReport = repairReport
 		case "dataset":
 			args.Dataset = &dataset
 		case "doc-id":
@@ -238,7 +242,7 @@ func parseArgsFrom(argv []string) (*bootstrap.ServerArgs, error) {
 		mode := modes[len(modes)-1]
 		args.Mode = &mode
 	}
-	if err := repairLinkedFilesArgs(args, len(modes) > 0); err != nil {
+	if err := repairLinkedFilesArgs(args, len(modes) > 0, seen["report"], helpFlag); err != nil {
 		return nil, err
 	}
 	if err := forkAbstainArgs(args, len(modes) > 0, helpFlag); err != nil {
@@ -313,18 +317,25 @@ func forkAbstainArgs(args *bootstrap.ServerArgs, modeSet, help bool) error {
 }
 
 // repairLinkedFilesArgs checks the standalone linked-file repair command:
-// --repair-linked-files [--apply] [--dataset <id>[,<id>...]]. It is its own
-// mode, combines with no mode flag nor --fork-abstain, and takes --dataset as
-// its scope.
-func repairLinkedFilesArgs(args *bootstrap.ServerArgs, modeSet bool) error {
+// --repair-linked-files --report <path> [--apply] [--dataset <id>[,<id>...]].
+// It is its own mode, combines with no mode flag nor --fork-abstain, and takes
+// --dataset as its scope. The report goes to its own file because the logs
+// share stdout. With --help the report may be absent, so the usage prints.
+func repairLinkedFilesArgs(args *bootstrap.ServerArgs, modeSet, reportSet, help bool) error {
 	if !args.RepairLinkedFiles {
 		if args.RepairApply {
 			return errors.New("--apply requires --repair-linked-files")
+		}
+		if reportSet {
+			return errors.New("--report requires --repair-linked-files")
 		}
 		return nil
 	}
 	if modeSet || args.ForkAbstain != nil {
 		return errors.New("--repair-linked-files is a standalone command and combines with no mode flag")
+	}
+	if !help && strings.TrimSpace(args.RepairReport) == "" {
+		return errors.New("--repair-linked-files requires --report <path>")
 	}
 	if args.Dataset != nil {
 		for _, id := range strings.Split(*args.Dataset, ",") {
@@ -438,14 +449,16 @@ func printHelpTo(w io.Writer, args *bootstrap.ServerArgs) {
 		fmt.Fprintf(w, "  --log-level string\tLog level: debug, info, warn, error (default: warn)\n")
 		fmt.Fprintf(w, "  -h, --help     \t\tShow this help message and exit\n")
 	case *args.Mode == "repair-linked-files":
-		fmt.Fprintf(w, "Usage: %s --repair-linked-files [--apply] [--dataset <id>[,<id>...]] [OPTIONS]\n\n", os.Args[0])
+		fmt.Fprintf(w, "Usage: %s --repair-linked-files --report <path> [--apply] [--dataset <id>[,<id>...]] [OPTIONS]\n\n", os.Args[0])
 		fmt.Fprintf(w, "Report the dataset files whose mappings break one document per dataset file, and the unmapped LOCAL\n")
-		fmt.Fprintf(w, "files of deleted users (owner-gone), one JSON line per entry and a totals line on stdout. With --apply,\n")
+		fmt.Fprintf(w, "files of deleted users (owner-gone), one JSON line per entry and a totals line in the --report file\n")
+		fmt.Fprintf(w, "(logs stay on stdout). The file must not exist yet; it is created before any write. With --apply,\n")
 		fmt.Fprintf(w, "give each linked document its own File row, copying the owner's object where the document has none;\n")
 		fmt.Fprintf(w, "no dataset object is removed or overwritten. The one exception is owner-gone: --apply removes those\n")
 		fmt.Fprintf(w, "LOCAL files with their objects (unless another file names the object) and their empty folder buckets.\n")
 		fmt.Fprintf(w, "Run --apply only with the API, ingestor and syncer stopped.\n\n")
 		fmt.Fprintf(w, "Options:\n")
+		fmt.Fprintf(w, "  --report string\tFile the JSON report is written to (required; refused if it exists)\n")
 		fmt.Fprintf(w, "  --apply        \tWrite the plan (default: report only)\n")
 		fmt.Fprintf(w, "  --dataset string\tComma-separated dataset ids whose documents' pairs to evaluate (default: all)\n")
 		fmt.Fprintf(w, "  -f --config string\tPath to config file\n")
@@ -687,7 +700,7 @@ func main() {
 		os.Exit(code)
 	}
 	if serverType == common.ServerTypeRepairLinkedFiles {
-		code := runRepairLinkedFiles(ctx, arguments, os.Stdout, os.Stderr)
+		code := runRepairLinkedFiles(ctx, arguments, os.Stderr)
 		common.SyncAudit()
 		os.Exit(code)
 	}

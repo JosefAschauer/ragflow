@@ -26,6 +26,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	mysqldriver "github.com/go-sql-driver/mysql"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
 	"go.uber.org/zap/zaptest/observer"
@@ -388,17 +389,160 @@ func TestLinkDatasetFileRollsBackWhenTheFileRowFails(t *testing.T) {
 	}
 }
 
-// P6: when the rollback fails too, the document and its object both stay.
-func TestLinkDatasetFileKeepsTheObjectWhenTheRollbackFails(t *testing.T) {
+// goneAtTheLock deletes kb's dataset folder right before the link locks it,
+// on the locking transaction's connection.
+func (f *linkFixture) goneAtTheLock(kb string) {
+	f.t.Helper()
+	done := false
+	remove := func(tx *gorm.DB) {
+		if _, locking := tx.Statement.Clauses["FOR"]; !locking || tx.Statement.Table != "file" || done {
+			return
+		}
+		done = true
+		if _, err := tx.Statement.ConnPool.ExecContext(tx.Statement.Context,
+			"DELETE FROM file WHERE type = 'folder' AND name = ?", "Dataset "+kb); err != nil {
+			_ = tx.AddError(err)
+		}
+	}
+	if err := f.db.Callback().Query().Before("gorm:query").Register("test:folder-gone", remove); err != nil {
+		f.t.Fatal(err)
+	}
+	f.t.Cleanup(func() { _ = f.db.Callback().Query().Remove("test:folder-gone") })
+}
+
+func (f *linkFixture) count(model any) int64 {
+	f.t.Helper()
+	var n int64
+	if err := f.db.Model(model).Count(&n).Error; err != nil {
+		f.t.Fatal(err)
+	}
+	return n
+}
+
+// Handover unit 5 fix 2 (audits/u5_small_20261117/design.md, cells A1-A6 and
+// V1-V6): a link copy's Document, File row and mapping commit in one
+// transaction, so a failure at any step leaves none of them, nor the target's
+// fork row, doc_num or copied object, for an object and a virtual source. The
+// last column (the File row fails and a document delete would fail too) is
+// the old rollback-failed state, which left the document behind.
+func TestLinkDatasetFileWritesNothingWhenAStepFails(t *testing.T) {
+	isTable := func(table string) func(*gorm.DB) bool {
+		return func(tx *gorm.DB) bool { return tx.Statement.Table == table }
+	}
+	steps := []struct {
+		name  string
+		state string
+		fail  func(*linkFixture)
+	}{
+		{"1 folder gone at the lock", "file-row-failed", func(f *linkFixture) { f.goneAtTheLock("kb-b") }},
+		{"2 document insert", "insert-failed", func(f *linkFixture) { f.failCreates(isTable("document")) }},
+		{"3 fork snapshot", "insert-failed", func(f *linkFixture) { f.failCreates(isTable("fork_document_config")) }},
+		{"4 File row", "file-row-failed", func(f *linkFixture) { f.failCreates(isDocumentFileRow) }},
+		{"5 mapping", "file-row-failed", func(f *linkFixture) { f.failCreates(isTable("file2document")) }},
+		{"6 File row, document delete fails", "file-row-failed", func(f *linkFixture) {
+			f.failCreates(isDocumentFileRow)
+			f.failDeletes(isTable("document"))
+		}},
+	}
+	sources := []struct {
+		name  string
+		setup func(*linkFixture)
+	}{
+		{"A object", func(f *linkFixture) { f.source() }},
+		{"V virtual", func(f *linkFixture) {
+			f.doc("src-doc", "kb-a", "v.txt", "", 1000)
+			f.file("src-file", "v.txt", "", "knowledgebase", 2000, "src-doc")
+		}},
+	}
+	for _, source := range sources {
+		for _, step := range steps {
+			t.Run(source.name+"/"+step.name, func(t *testing.T) {
+				f := newLinkFixture(t, "kb-a", "kb-b")
+				source.setup(f)
+				f.forkTarget("kb-b", `{"layout_recognize":"Docling"}`)
+				files, mappings := f.nonFolderFiles(), f.count(&entity.File2Document{})
+				step.fail(f)
+				core, logs := observer.New(zapcore.WarnLevel)
+				previous := common.Logger
+				common.Logger = zap.New(core)
+				t.Cleanup(func() { common.Logger = previous })
+				f.link("add", "src-file", "kb-b")
+
+				f.assertNothingWritten(files)
+				if got := f.count(&entity.File2Document{}); got != mappings {
+					t.Fatalf("mappings = %d, want %d", got, mappings)
+				}
+				var forkRows int64
+				if err := f.db.Model(&entity.ForkDocumentConfig{}).Where("kb_id = ?", "kb-b").Count(&forkRows).Error; err != nil || forkRows != 0 {
+					t.Fatalf("fork rows of the target = %d, %v; want none", forkRows, err)
+				}
+				entries := logs.FilterMessage("convertFiles: dataset file not linked").All()
+				if len(entries) != 1 || entries[0].ContextMap()["state"] != step.state {
+					t.Fatalf("link logs = %v, want one with state %s", entries, step.state)
+				}
+			})
+		}
+	}
+}
+
+// lockEvent is one locking read or insert of a link, with its transaction.
+type lockEvent struct {
+	what string
+	pool gorm.ConnPool
+}
+
+// The link copy locks the target's dataset folder before it inserts the
+// Document, the order of dataset delete, and writes the Document, its File
+// row and its mapping inside that one transaction.
+func TestLinkDatasetFileLocksTheFolderBeforeTheDocument(t *testing.T) {
 	f := newLinkFixture(t, "kb-a", "kb-b")
 	f.source()
-	f.failCreates(isDocumentFileRow)
-	f.failDeletes(func(tx *gorm.DB) bool { return tx.Statement.Table == "document" })
+	var events []lockEvent
+	record := func(kind string) func(*gorm.DB) {
+		return func(tx *gorm.DB) {
+			if kind == "lock" {
+				// The ranked tables' locks are L18's (locktest); this pin
+				// orders the folder lock against the inserts.
+				if _, locking := tx.Statement.Clauses["FOR"]; !locking || tx.Statement.Table != "file" {
+					return
+				}
+			}
+			what := kind + " " + tx.Statement.Table
+			if file, ok := tx.Statement.Dest.(*entity.File); ok && kind == "insert" {
+				what += " " + map[bool]string{true: "folder", false: "row"}[file.Type == "folder"]
+			}
+			events = append(events, lockEvent{what: what, pool: tx.Statement.ConnPool})
+		}
+	}
+	if err := f.db.Callback().Query().Before("gorm:query").Register("test:record-lock", record("lock")); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.db.Callback().Create().Before("gorm:create").Register("test:record-insert", record("insert")); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = f.db.Callback().Query().Remove("test:record-lock")
+		_ = f.db.Callback().Create().Remove("test:record-insert")
+	})
 	f.link("add", "src-file", "kb-b")
+	f.copied("kb-b")
 
-	copied := f.copied("kb-b")
-	if got := f.read("kb-b", *copied.Location); got != linkSourceBytes {
-		t.Fatalf("object of the kept document = %q, want the source bytes", got)
+	start := slices.IndexFunc(events, func(e lockEvent) bool { return e.what == "lock file" })
+	if start < 0 {
+		t.Fatalf("events %v: the dataset folder was never locked", events)
+	}
+	var got []string
+	for _, e := range events[start:] {
+		if e.pool != events[start].pool {
+			t.Fatalf("events %v: %q ran outside the folder lock's transaction", events, e.what)
+		}
+		if _, inTx := e.pool.(gorm.TxCommitter); !inTx {
+			t.Fatalf("events %v: %q ran outside a transaction", events, e.what)
+		}
+		got = append(got, e.what)
+	}
+	if want := []string{"lock file", "insert document", "insert file row", "insert file2document"}; !slices.Equal(got, want) {
+		t.Fatalf("link statements from the folder lock = %v, want %v", got, want)
 	}
 }
 
@@ -856,5 +1000,221 @@ func TestLinkOverrideSnapshotSharesNoStateWithTheCaller(t *testing.T) {
 	text, ok := forkRowText(t, doc.ID)
 	if !ok || !reflect.DeepEqual(decodedJSON(t, text), want) {
 		t.Fatalf("stored config = %s (row %v), want %s", text, ok, jsonText(t, want))
+	}
+}
+
+// localLinkSource writes the shared File the LOCAL link branch links (both
+// non-dataset shapes: a LOCAL file and a skill-space row).
+func (f *linkFixture) localLinkSource(sourceType, fileType string) {
+	f.t.Helper()
+	location := "shared.pdf"
+	file := &entity.File{ID: "shared-file", ParentID: "user-folder", TenantID: "tenant-1", CreatedBy: "tenant-1", Name: "shared.pdf",
+		Location: &location, SourceType: sourceType, Type: fileType, Size: 8}
+	if err := f.db.Create(file).Error; err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+// fileGoneAtTheLock deletes fileID right before a transaction locks a file
+// row, on that transaction's connection.
+func (f *linkFixture) fileGoneAtTheLock(fileID string) {
+	f.t.Helper()
+	done := false
+	remove := func(tx *gorm.DB) {
+		if _, locking := tx.Statement.Clauses["FOR"]; !locking || tx.Statement.Table != "file" || done {
+			return
+		}
+		done = true
+		if _, err := tx.Statement.ConnPool.ExecContext(tx.Statement.Context, "DELETE FROM file WHERE id = ?", fileID); err != nil {
+			_ = tx.AddError(err)
+		}
+	}
+	if err := f.db.Callback().Query().Before("gorm:query").Register("test:file-gone", remove); err != nil {
+		f.t.Fatal(err)
+	}
+	f.t.Cleanup(func() { _ = f.db.Callback().Query().Remove("test:file-gone") })
+}
+
+// Handover unit 5 coordinator item 2 (design note "LOCAL branch", cells
+// L1-L4 for each non-dataset shape): a LOCAL link's Document and mapping
+// commit in one transaction, so a failure at any step leaves neither, nor the
+// target's fork row or doc_num; a file gone by the lock refuses the link.
+func TestLinkLocalFileWritesNothingWhenAStepFails(t *testing.T) {
+	isTable := func(table string) func(*gorm.DB) bool {
+		return func(tx *gorm.DB) bool { return tx.Statement.Table == table }
+	}
+	steps := []struct {
+		name  string
+		state string
+		fail  func(*linkFixture)
+	}{
+		{"L1 file gone at the lock", "file-gone", func(f *linkFixture) { f.fileGoneAtTheLock("shared-file") }},
+		{"L2 document insert", "insert-failed", func(f *linkFixture) { f.failCreates(isTable("document")) }},
+		{"L3 fork snapshot", "insert-failed", func(f *linkFixture) { f.failCreates(isTable("fork_document_config")) }},
+		{"L4 mapping", "mapping-failed", func(f *linkFixture) { f.failCreates(isTable("file2document")) }},
+	}
+	for _, shape := range []struct{ name, sourceType, fileType string }{
+		{"local file", "", "pdf"},
+		{"skill space row", "skill_space", "folder"},
+	} {
+		for _, step := range steps {
+			t.Run(shape.name+"/"+step.name, func(t *testing.T) {
+				f := newLinkFixture(t, "kb-b")
+				f.localLinkSource(shape.sourceType, shape.fileType)
+				f.forkTarget("kb-b", `{"layout_recognize":"Docling"}`)
+				mappings := f.count(&entity.File2Document{})
+				step.fail(f)
+				core, logs := observer.New(zapcore.WarnLevel)
+				previous := common.Logger
+				common.Logger = zap.New(core)
+				t.Cleanup(func() { common.Logger = previous })
+				f.link("add", "shared-file", "kb-b")
+
+				if docs := f.docsOf("kb-b"); len(docs) != 0 {
+					t.Fatalf("documents in the target = %d, want none", len(docs))
+				}
+				if f.docNum("kb-b") != 0 {
+					t.Fatalf("target doc_num = %d, want 0", f.docNum("kb-b"))
+				}
+				if got := f.count(&entity.File2Document{}); got != mappings {
+					t.Fatalf("mappings = %d, want %d", got, mappings)
+				}
+				var forkRows int64
+				if err := f.db.Model(&entity.ForkDocumentConfig{}).Where("kb_id = ?", "kb-b").Count(&forkRows).Error; err != nil || forkRows != 0 {
+					t.Fatalf("fork rows of the target = %d, %v; want none", forkRows, err)
+				}
+				entries := logs.FilterMessage("convertFiles: file not linked").All()
+				if len(entries) != 1 || entries[0].ContextMap()["state"] != step.state {
+					t.Fatalf("link logs = %v, want one with state %s", entries, step.state)
+				}
+			})
+		}
+	}
+}
+
+// A LOCAL link locks the linked file's row before it inserts the Document,
+// and writes the Document and its mapping inside that one transaction.
+func TestLinkLocalFileLocksTheFileBeforeTheDocument(t *testing.T) {
+	f := newLinkFixture(t, "kb-b")
+	f.localLinkSource("", "pdf")
+	var events []lockEvent
+	record := func(kind string) func(*gorm.DB) {
+		return func(tx *gorm.DB) {
+			if kind == "lock" {
+				if _, locking := tx.Statement.Clauses["FOR"]; !locking || tx.Statement.Table != "file" {
+					return
+				}
+			}
+			events = append(events, lockEvent{what: kind + " " + tx.Statement.Table, pool: tx.Statement.ConnPool})
+		}
+	}
+	if err := f.db.Callback().Query().Before("gorm:query").Register("test:record-lock", record("lock")); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.db.Callback().Create().Before("gorm:create").Register("test:record-insert", record("insert")); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = f.db.Callback().Query().Remove("test:record-lock")
+		_ = f.db.Callback().Create().Remove("test:record-insert")
+	})
+	f.link("add", "shared-file", "kb-b")
+	f.copied("kb-b")
+
+	start := slices.IndexFunc(events, func(e lockEvent) bool { return e.what == "lock file" })
+	if start < 0 {
+		t.Fatalf("events %v: the linked file was never locked", events)
+	}
+	var got []string
+	for _, e := range events[start:] {
+		if e.pool != events[start].pool {
+			t.Fatalf("events %v: %q ran outside the file lock's transaction", events, e.what)
+		}
+		if _, inTx := e.pool.(gorm.TxCommitter); !inTx {
+			t.Fatalf("events %v: %q ran outside a transaction", events, e.what)
+		}
+		got = append(got, e.what)
+	}
+	if want := []string{"lock file", "insert document", "insert file2document"}; !slices.Equal(got, want) {
+		t.Fatalf("link statements from the file lock = %v, want %v", got, want)
+	}
+}
+
+// conflictMappings fails the mapping insert with MySQL 1213, on the first
+// attempt only or on every one, and counts the attempts.
+func (f *linkFixture) conflictMappings(every bool) *atomic.Int32 {
+	f.t.Helper()
+	var attempts atomic.Int32
+	inject := func(tx *gorm.DB) {
+		if tx.Statement.Table != "file2document" {
+			return
+		}
+		if n := attempts.Add(1); every || n == 1 {
+			_ = tx.AddError(&mysqldriver.MySQLError{Number: 1213, Message: "injected deadlock"})
+		}
+	}
+	if err := f.db.Callback().Create().Before("gorm:create").Register("test:conflict-mapping", inject); err != nil {
+		f.t.Fatal(err)
+	}
+	f.t.Cleanup(func() { _ = f.db.Callback().Create().Remove("test:conflict-mapping") })
+	return &attempts
+}
+
+// Code review r1 F1 (handover unit 5): both link transactions run after the
+// request was answered, so a lock conflict is retried. A conflict on the
+// first attempt is retried and the link completes; a conflict on every
+// attempt stops after three, writes nothing, removes the copied object and
+// is logged at error level with state lock-conflict.
+func TestLinkRetriesALockConflict(t *testing.T) {
+	type linkCase struct {
+		name, message, fileID string
+		setup                 func(*linkFixture)
+	}
+	for _, link := range []linkCase{
+		{name: "dataset file", message: "convertFiles: dataset file not linked", fileID: "src-file",
+			setup: func(f *linkFixture) { f.source() }},
+		{name: "LOCAL file", message: "convertFiles: file not linked", fileID: "shared-file",
+			setup: func(f *linkFixture) { f.localLinkSource("", "pdf") }},
+	} {
+		for _, every := range []bool{false, true} {
+			t.Run(link.name+map[bool]string{false: "/conflict once", true: "/conflict every attempt"}[every], func(t *testing.T) {
+				f := newLinkFixture(t, "kb-a", "kb-b")
+				link.setup(f)
+				attempts := f.conflictMappings(every)
+				// common.Error reads the process log level.
+				if err := common.InitLogger("info", common.FileOutput{}, "test"); err != nil {
+					t.Fatal(err)
+				}
+				core, logs := observer.New(zapcore.WarnLevel)
+				previous := common.Logger
+				common.Logger = zap.New(core)
+				t.Cleanup(func() { common.Logger = previous })
+				f.link("add", link.fileID, "kb-b")
+
+				failures := logs.FilterMessageSnippet(link.message).All()
+				if !every {
+					if attempts.Load() != 2 || len(failures) != 0 {
+						t.Fatalf("attempts %d, failure logs %v; want the retry to complete the link", attempts.Load(), failures)
+					}
+					copied := f.copied("kb-b")
+					if f.docNum("kb-b") != 1 || len(f.mappingsOfFile(f.fileOf(copied.ID).ID)) == 0 {
+						t.Fatalf("doc_num %d; want the link complete", f.docNum("kb-b"))
+					}
+					return
+				}
+				if attempts.Load() != 3 {
+					t.Fatalf("attempts = %d, want 3", attempts.Load())
+				}
+				if docs := f.docsOf("kb-b"); len(docs) != 0 || f.docNum("kb-b") != 0 {
+					t.Fatalf("documents %d, doc_num %d; want nothing written", len(docs), f.docNum("kb-b"))
+				}
+				if keys := f.objects("kb-b"); len(keys) != 0 {
+					t.Fatalf("objects left in the target = %v", keys)
+				}
+				if len(failures) != 1 || failures[0].Level != zapcore.ErrorLevel || failures[0].ContextMap()["state"] != "lock-conflict" {
+					t.Fatalf("failure logs = %v, want one error-level lock-conflict", failures)
+				}
+			})
+		}
 	}
 }

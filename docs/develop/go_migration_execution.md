@@ -1,5 +1,37 @@
 # Go Qdrant migration execution ledger
 
+## 2026-11-17: unit 5 small fixes merged `7f2cdac23` and deployed
+
+- **Fixes** (`audits/u5_small_20261117/`, rebase entries L52-L56):
+  1. `--repair-linked-files` writes its JSON report to a required `--report <path>` file, created exclusively. A
+     one-off lab run binds a host directory, e.g. `-v <hostdir>:/report --report /report/<name>.jsonl`. This closes
+     the 2026-11-14 open item ("filter on lines starting with `{`").
+  2. The dataset-file link copy and the LOCAL link are each one transaction, folder or File lock first. On a lock
+     conflict they retry through one shared helper, `dao.RetryLockConflicts`, also used by user delete. Exhausted
+     retries log at error level as `lock-conflict` and write an audit event (enterprise only).
+  3. RC-169: the fork dataset create runs upstream's quota, CheckTenant, CheckFeature and GrantResourceOwner checks
+     (the grant inside its transaction).
+  4. RC-170: the fork update renames the dataset folder, after the knowledgebase lock. Both rename routes map
+     1213/1205 to `CodeConflict`.
+- **Process:** short design note; astra code review r1 SHIP WITH FIXES, with F1 (async link lost on deadlock) and F2
+  folded in, F3 closed here, and F4 registered as RC-172.
+- **Evidence:**
+  - every unit mutant killed;
+  - MySQL pins I1 (link vs dataset delete) and I2 (link vs rename, one victim; the link completes in both outcomes)
+    pass 3 of 3 on lab MySQL 8.4.5;
+  - integration mutants i1r and i3 killed.
+- **Deploy:**
+  - Binary `2979c03fa8bb7047`, offline `build-budget`. Every mode's help works; `--repair-linked-files` documents
+    `--report`.
+  - Old binary `backups/ragflow_server.pre-u5-20261117T013312`. No schema change.
+  - Preflight 0/0/0/0. Recreated api/admin/ingestor: sha matches, 0 restarts.
+  - Smoke: ready 5, 4 datasets with 30 chunks each. Log scan 0/0/0.
+- **Live checks:**
+  - `u5_live_e2e.{sh,out}` 5/5: a fork rename renames the dataset folder in place, and a later upload creates no
+    second folder.
+  - RC-146 link regression (`u5_rc146_regression.out`): 10/10. The script has 10 checks; the earlier "12/12" was a
+    miscount.
+
 ## 2026-11-17: RC-153 unit 3 merged `dee088cc0` and deployed 00:33Z
 
 - **Scope:**
@@ -142,7 +174,7 @@
   `303b0175` built (help lists the mode); not installed, the running binary stays `7317bb77`. Dry run against the lab
   database (one-off `docker compose run` of the api service with the new binary, read-only): 116 pairs, all `sound`,
   nothing to repair, so no `--apply` is needed (`audits/rc146_147_linked_files_20261114/repair_dryrun_20261114.jsonl.gz`).
-  Open (Low): the app logger also writes to stdout, so the JSON report interleaves with log lines; filter on lines
+  Closed 2026-11-17 by unit 5 fix 1 (`--report` file). Was open (Low): the app logger also writes to stdout, so the JSON report interleaves with log lines; filter on lines
   starting with `{` until the mode writes its report to its own stream.
 - 2026-11-15: RC-146/147 U6 merged `efedf14f7`, not deployed. A dataset-file link now carries the source's active
   `ocr_override`: an object whose normalised mode is not `inherit`, stored as it is, replacing the target's whole.

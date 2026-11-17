@@ -3525,7 +3525,30 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     a fork dataset would skip billing, feature gating and the owner grant.
   - Fix direction: the fork create calls the same checks as upstream's create, in the same order, before its own
     writes.
+  - Lab fixed 2026-11-17 (unit 5, merged `7f2cdac23`, deployed). Pins C1-C4; the quota call has no open-source pin
+    because billing is an `ee` stub.
   - Production: the fork is Python; its create path was not checked.
+- **RC-170 (lab: the fork dataset rename does not rename the dataset folder; found by the unit 5 implementer
+  2026-11-17, by reading; not run):**
+  - `UpdateForkDataset` (`updateForkDatasetPass`, `updates["name"]`) renames the knowledgebase row only.
+  - The next `ensureKBFolder` / `newAFileFromKB` looks the folder up by the new name and creates a second one. The old
+    folder keeps the File rows.
+  - Lab fixed 2026-11-17 (unit 5, merged `7f2cdac23`, deployed; live check: folder renamed in place, no second
+    folder).
+  - Production: the fork's rename path was not checked.
+- **RC-171 (lab: file delete reads its mappings before its row transaction; found by the unit 5 implementer
+  2026-11-17, by reading; residual of the unit 5 LOCAL-link fix):**
+  - A link that commits between the read and the delete's row transaction leaves a mapping to the deleted File.
+  - Fix direction: read the mappings under the File row lock inside the delete's transaction (RC-153 unit 3 U5 path).
+  - Not fixed.
+- **RC-172 (lab: dataset delete reads its document list outside its row transaction; found by the unit 5 code review r1
+  (astra) 2026-11-17, VERIFIED by reading; pre-existing; not fixed):**
+  - `crud.go:516` reads the documents, then `:596-626` deletes by that list and removes the folder by name.
+  - A link or upload that commits in between leaves a Document whose dataset is gone, and a File row under the deleted
+    folder.
+  - Fix direction: read the dataset's documents and folder children under the dataset folder lock inside the row
+    transaction, in unit 3's lock order.
+  - Production: the fork's dataset delete was not checked.
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
