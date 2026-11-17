@@ -187,11 +187,45 @@ into the runbook, not into code.
 
 - A predicate read error fails the call (fail closed, predicate design D6). With fork mode off the predicate answers
   "none" without a read, so every dataset takes `ChunkStore`.
-- The router is the new guard. **Every writer it reaches** is in §2.3's first five rows; each one now lands on the
-  surface of its dataset's kind, so a fork dataset keeps today's behaviour at every writer, including today's
-  refusals of `InsertChunks` from the wiki, compile, navigation and `AddChunk` writers.
+- Admission, so nothing reaches `ChunkStore` by having no profile row alone:
+  - an empty `datasetID`, or a `baseName` that is not `ragflow_<tenant>` (memory and skill indices), skips the
+    predicate and goes to the bounded surface, which refuses it as today;
+  - `ChunkStore` itself refuses the same two shapes by name, for a deployment without the router;
+  - a `Search` on a dataset index with empty `KbIDs` is refused by name by the router. It is not sent anywhere,
+    because either surface would answer it with a silent empty read for the other kind. The five filter-only sites
+    read for this design all set `KbIDs` (`pipeline_executor.go:569`, `embedding.go:186, 231`, `handler/dataset.go:942`,
+    `document_parse.go:935`, `document_artifact.go:102`); C0 checks the rest.
 - Cost: one primary-key read on `fork_dataset_profile` per engine call (per insert batch, per search). No cache, for
   the reasons in predicate design D4.
+
+**The router is the new guard; every writer it reaches** (by grep, file:line; each lands on the surface of its
+dataset's kind, so a fork dataset keeps today's answer at each, including today's refusals):
+
+| Method | Writers |
+| --- | --- |
+| `InsertChunks` | `ingestion/task/pipeline_executor.go:134, 143`; `service/chunk/chunk.go:1635`; `ingestion/knowledge_compile/writer.go:300, 635, 1863`; `wiki_map_store.go:94, 255`; `wiki_contribution.go:135`; `ingestion/task/knowledge_compiler_wiring.go:333`; `service/nlp/datasetnav.go:879, 933, 958, 1331`; not a dataset: `memory_message_service.go:401` |
+| `CreateChunkStore` | `service/tenant.go:231`; `wiki_map_store.go:148` (Infinity only); not a dataset: `skill_indexer.go:935`, `memory_message_service.go:393` |
+| `UpdateChunks` | `chunk.go:1165, 1343`; `chat_session.go:989`; `dataset/update.go:599, 601`; `document_dataset_update.go:961`; `knowledge_compile/writer.go:1146`; `dataset_artifact_service.go`, `document/wiki_refresh.go`, `file/file_commit.go` (availability by `id[]`); `datasetnav.go`; not a dataset: `memory.go:1032` |
+| `DeleteChunks` | `pipeline_executor.go:177, 453, 626`; `dataset/crud.go:1009`; `document/document_crud.go:499, 504`; `connector.go:1315`; `handler/dataset.go:1028`; `admin/user_delete.go:479, 503`; `chunk.go:1413`; `knowledge_compile/writer.go` (11 sites); `knowledge_compiler_wiring.go:373`; `wiki_map_store.go`, `wiki_contribution.go:140, 148`; `datasetnav.go` |
+| `DropChunkStore` | `service/tenant.go:255`; `admin/user_delete.go:574, 580`; not a dataset: `memory.go:988`, `skill_space.go:574` |
+
+**Order against profile removal.** The router reads the profile row at call time, and three paths remove that row.
+Each was read for this design:
+
+| Path | Engine calls | Profile row removed | Safe |
+| --- | --- | --- | --- |
+| `deleteDataset` (`dataset/crud.go`) | `deleteDatasetEngineData` → `DeleteChunks` (:1009), then the vision drop and the visual-graph wipe | after them, inside the row transaction (:638) | yes |
+| admin user delete | `deleteExternalData` (`user_delete.go:330-580`) | after it, in `deleteDatabaseRows` (:793 on) | yes |
+| labdata importer rollback | none through the engine | profile before the knowledgebase row | runs with the app stopped (predicate design P2) |
+
+A later change that moves an engine call behind the row delete would send a fork dataset's delete to `ChunkStore`,
+which succeeds on a missing collection and leaves the points in `ragflow_<tenant>`. Pins R7 and R8 hold the order.
+
+**Dataset delete does not drop the store.** `deleteDataset` deletes chunks by document and never calls
+`DropChunkStore`; only `tenant.go:255` and the user delete do. An upstream dataset's (then empty) collection would
+stay after its dataset is deleted. C0 establishes who drops an Infinity table on dataset delete; the Qdrant
+collection follows the same caller. If there is none, C3 adds the drop for a profile-less dataset beside the
+existing per-dataset drop literal (`user_delete.go:572`), and it is listed as a general finding.
 
 ### 3.3 Write side
 
@@ -217,11 +251,16 @@ rule is untouched.
 | --- | --- | --- |
 | No match expression (listing, id scans, vector hydrate) | scroll with the translated filter; exact total by count; `OrderBy` sorted client-side over the matched set; offset and limit applied after | cost is linear in the matched set (downside 4) |
 | `[MatchDense]` | nearest on `q_<dim>_vec`, `score_threshold` = `similarity`, limit = `TopN`, scope filter | none intended |
-| `[MatchText, MatchDense, Fusion]` with the recall weights `"0.001,1"` | the same dense query, with the lexical filter added to the scope filter | the 0.001 × text contribution to the candidate order is dropped |
+| `[MatchText, MatchDense, Fusion]` with the recall weights `"0.001,1"` | two queries with the scope and lexical filter: the dense query (with its threshold), then the sparse query; the result is the dense hits in dense order, followed by lexical matches not already present, up to the limit | the order inside the lexical-only tail comes from the sparse score, and the 0.001 × text term inside the dense part is dropped |
 | `[MatchText]` | sparse query on `lexical` (query terms × boosts), scope and lexical filter | scores are idf × the tf-part above, not Elasticsearch's per-field best-fields score (downside 2) |
 | `Fusion` with any other weights (GraphRAG) | **refused by name** in unit 7 | gap 2 |
 | `RankFeature` | accepted; `pagerank_fea` and `tag_feas` are returned in each hit; not applied to the candidate order | to confirm in C0 that Elasticsearch's rank-feature clauses do not change the candidate cut under the recall weights |
 
+- **Why the hybrid row is a union.** Elasticsearch gets both a top-level `knn` and the `query`
+  (`elasticsearch/chunk.go:1345-1386`, by reading). By Elasticsearch's documented behaviour (by docs) that returns
+  the kNN hits and the query's matches together, scores added. So a chunk that matches the text but falls under the
+  kNN `similarity` floor still comes back, at the tail. A dense-only mapping would drop those, and `Total == 0` would
+  trigger the relaxed retry more often than on Elasticsearch.
 - **Lexical filter.** The `query_string` text is parsed into its top-level clauses; each clause becomes "any of these
   terms" on `lex_terms` (a phrase: all of its terms; slop is not checked); `minimum_should_match` becomes a
   `min_should` count over the clauses (by docs). A string the parser does not recognise is an error naming the
@@ -247,16 +286,17 @@ operator should know; **low** = recorded.
 
 | # | Area | Finding | Severity | Evidence or gate |
 | --- | --- | --- | --- | --- |
-| 1 | Index layout | One collection per upstream dataset. Qdrant's guidance prefers few collections; each one carries fixed overhead (segments, WAL). Fine at lab scale (14 collections today); a tenant with hundreds of upstream datasets would feel it | medium | C0 gate G5 measures an empty and a small collection's disk and memory on the lab server |
+| 1 | Index layout | One collection per upstream dataset. By docs, Qdrant's guidance prefers few collections; each one carries fixed overhead (segments, WAL). Fine at lab scale (14 collections today); a tenant with hundreds of upstream datasets would feel it | medium | C0 gate G5 measures an empty and a small collection's disk and memory on the lab server |
+| 1b | Payload schema | Elasticsearch types fields by suffix (`_tks`, `_kwd`, `_int`, `_flt`, `_dt`, `_fea`, `_feas`, `q_*_vec`); Qdrant's payload is schemaless JSON. Chunks are stored as sent, with no renames (Infinity renames; this surface does not). Consequences: `tag_feas` is a plain object and `pagerank_fea` a number, scored in Go, not by the server; `position_int` stays a nested array; `*_dt` values are strings, so a date range filter needs its own index and is refused by name until C0 lists a caller; a filter on a field without a payload index is a scan (by docs). Selects: `row_id()` is ignored, `_score` is filled per hit, `q_<dim>_vec` returns the vector | low to medium | C0's shape table fixes the index list; pins C1a, C2j |
 | 2 | Full-text semantics | No server-side analyzer or `query_string`. Terms and `minimum_should_match` are reproduced exactly as a filter; phrase slop is not; text-only ranking is an approximation of Elasticsearch's scoring | medium | by reading §2.2; Infinity and the OceanBase family already differ from Elasticsearch in the same places |
 | 3 | Ranking parity | Hybrid retrieval's final order comes from Go's rerank, so it is engine-independent given the same candidates. The candidate set can differ at the edges (item 2, and the dropped 0.001 text term). **Parity against Elasticsearch is not evidenced**: the lab stack has neither Elasticsearch nor Infinity | medium | unit 7 evidences the filter semantics against a Go reference evaluator over fixtures, not against a live Elasticsearch. A side-by-side run is a separate measurement, design first |
-| 4 | Sorted listing | A dataset-wide sorted listing reads and sorts the whole matched set client-side (Qdrant orders by one indexed key only) | medium | document-scoped listings are bounded by the document; the deploy unit times one dataset-wide listing |
+| 4 | Sorted listing | A dataset-wide sorted listing reads and sorts the whole matched set client-side (by docs: Qdrant orders by one indexed key only) | medium | document-scoped listings are bounded by the document; the deploy unit times one dataset-wide listing |
 | 5 | Storage | Tokens are stored three times per chunk: the token strings, `lex_terms` and the `lexical` vector | low to medium | measured in G5 on a parsed test document |
 | 6 | Update atomicity | `UpdateChunks` on lexical fields is two writes (§3.3) | medium | named failure state; pinned by an injected failure |
 | 7 | Sparse or BM25 | `modifier: idf` gives idf; tf saturation is client-side and has no length normalisation; 32-bit token hash collisions are possible (the fork accepts the same) | low | by docs and `text_lexical.py` |
 | 8 | Delete and update by document | Filtered delete and payload writes on an indexed `doc_id`; counts are exact at the time of the count, as on the fork surface | low | `COVERAGE.md` semantic notes apply unchanged |
 | 9 | Tenant isolation | The collection name contains tenant and dataset; hits are re-checked against `kb_id`. As with every engine, the caller authorises the ids | low | `COVERAGE.md` "No tenant authorization is inferred" |
-| 10 | The 27 fork datasets | No data change: their collections are neither written nor reconfigured by the new code. The risks are a mis-route in the router and the dispatch changes of §4. Both are pinned with fork mode on, and the deploy unit diffs every existing collection's point count and config before and after | low | baseline of §2.1; pins R1-R6, P1-P3 |
+| 10 | The 27 fork datasets | No data change: their collections are neither written nor reconfigured by the new code. The risks are a mis-route in the router (including a delete routed after its profile row is gone, §3.2) and the dispatch changes of §4. Both are pinned with fork mode on; the deploy unit prechecks that no dataset lacks a profile and diffs every existing collection's point count and config before and after | low, given those pins and checks | baseline of §2.1; pins R1-R10, D1f-D1k, P1a |
 | 11 | Per-call predicate read | One primary-key read per engine call in fork mode | low | predicate design D4 |
 | 12 | Upstream PR fit | `ChunkStore` has no fork dependency and follows Infinity's per-dataset shape. Open points for upstream: the collection name, the lexical spec, and the feature gaps below. The fork-mode signal must leave "engine is qdrant" before the PR (predicate design D1); unit 7 does not change that | medium | §9 |
 
@@ -267,7 +307,7 @@ Named feature gaps for an upstream dataset on Qdrant after unit 7 (each refused 
 | 1 | Text-to-SQL chat over table-parser datasets (`RunSQL`) | no SQL in Qdrant; needs its own design or stays a documented limit |
 | 2 | GraphRAG search (fusion with caller weights, `weight_flt` ordering) | a server-side weighted query (by docs: formula scoring), after its gate |
 | 3 | Dataset-structure graph (engine allow-list) | add `qdrant` to the allow-list once its shapes are in C0's table |
-| 4 | Regexp grep in agentic retrieval | Qdrant has no regexp match; stays `ErrRegexpNotSupported` |
+| 4 | Regexp grep in agentic retrieval | by docs, Qdrant has no regexp match; stays `ErrRegexpNotSupported` |
 | 5 | Knowledge compile, wiki, dataset navigation, agentic retrieval | expected to work through the general translation, but **not pinned in unit 7**; a shape outside the translation is refused by name. C0's table decides which sites get pins now |
 
 **Verdict: no major downside.** Nothing here endangers the fork datasets or makes the surface unfit for upstream.
@@ -286,7 +326,7 @@ dataset. The eight sites:
 | 2 | `service/dataset/crud.go:66` `CreateDataset` | refuses in fork mode | refusal removed | only the handler calls it (§1) |
 | 3 | `handler/dataset.go:517` `UpdateDataset` | fork route in fork mode | fork route when `forkprofile.Config(trimmed id)` finds a profile; else upstream's route | path id |
 | 4 | `handler/dataset.go:1056` `CheckEmbedding` | fork check in fork mode | same rule as 3 | path id |
-| 5 | `handler/document.go:1144` `uploadNameRefusal` | fork's 255 bytes in fork mode | takes the dataset: fork rule when it has a profile, else upstream's 255 characters | the three callers hold `kb` |
+| 5 | `handler/document.go:1144` `uploadNameRefusal` | fork's 255 bytes in fork mode | takes the dataset: fork rule when it has a profile, else upstream's 255 characters | `uploadEmptyDocument` and `uploadWebDocument` hold `kb` (read); `uploadLocalDocuments` :1064 to confirm in D1 |
 | 6 | `handler/document.go:1705` `UpdateDatasetDocument` | fork route in fork mode | same rule as 3 on the dataset path id | path ids |
 | 7 | `service/document/document_dataset_update.go:601` `validateDocumentName` | fork byte rule in fork mode | by `forkprofile.Of(doc.KbID)` | `doc` |
 | 8 | `document_dataset_update.go:889` `checkRename` | on Qdrant, refuses a rename of an indexed document | fork dataset: unchanged. Upstream dataset: no probe, upstream's rename path runs and `ChunkStore.UpdateChunks` rewrites the titles | `doc` |
@@ -407,12 +447,21 @@ C0 gates on the pinned server:
 - G4: a collection created with one named dense vector accepts points that omit it.
 - G5: disk and memory of an empty and of a small dataset collection.
 
+P1 precheck, before the build is deployed (read-only):
+- every `knowledgebase` row of any status has a profile row. A row without one would move from the bounded surface
+  to `ChunkStore` at deploy. The predicate design counted 27 of 27 **valid** datasets; other statuses were not
+  counted;
+- every `kb_id` present in a `ragflow_<tenant>` collection belongs to a profiled dataset. Known exception to clear
+  first: `ragflow_trial-tenant` holds 6 points of `kb_id` `trial-kb` (measured), a conformance leftover with no
+  dataset behind it as far as this design checked.
+Either check failing stops the deploy and goes to the operator.
+
 P1 acceptance (lab, fork mode on, no ingestion task RUNNING before the deploy):
 1. Snapshot every collection's point count and config; back up MySQL.
 2. Create one fork dataset and one upstream dataset from the web, each with its own form.
 3. Upstream dataset: parse one document with a built-in parser and one through a pipeline; list, edit, disable and
    delete a chunk; retrieval test; one chat turn; rename the document; set and clear pagerank; delete the document;
-   delete the dataset (its collection is gone).
+   delete the dataset (its collection is gone, by the caller C0 names in §3.2).
 4. Fork datasets: one retrieval per test dataset, unchanged; the P5 U2 smoke.
 5. A chat that selects both kinds is refused with the recorded wording.
 6. Scan API and ingestor logs for `byte drift|traceback|panic`; compare the snapshot.
@@ -422,7 +471,8 @@ there, so missing parser models or resources in the lab image would surface in P
 
 ## 8. Pin table
 
-One pin per cell. "Mutant" is the change that must turn the pin red. **[I-Q]** = integration tier against the lab's
+One pin per cell. A row whose shape lists several values is that many pins, counted in brackets. "Mutant" is the
+change that must turn the pin red. **[I-Q]** = integration tier against the lab's
 `qdrant-go` (container IP, throwaway `chunks_…` collections; never `localhost:6333`, which is production);
 **[I-M]** = integration tier against lab MySQL; no mark = unit tier.
 
@@ -433,13 +483,18 @@ One pin per cell. "Mutant" is the change that must turn the pin red. **[I-Q]** =
 | R3 | `Search` with `KbIDs` of both kinds | `ErrForkMixedRetrieval`, no request | treat `ForkSome` as `ForkNone` |
 | R4 | predicate read error | call fails, no request | swallow the error |
 | R5 | fork mode off | no fork-table statement (failing GORM callback), `ChunkStore` | call the DAO directly |
-| R6 | `InsertChunks` for a fork dataset from each of the 13 writers' entry shape | today's `unsupported` | route inserts without the predicate |
+| R6 | each of the five chunk write methods for a fork dataset [5] | today's answer of the bounded surface (`unsupported` for insert and create) | route that method without the predicate |
+| R7 | `deleteDataset` of a fork dataset | every engine call is recorded before the profile row's delete | move the engine delete behind the transaction |
+| R8 | admin user delete with a fork dataset | same order | same |
+| R9 | empty `datasetID`; memory or skill `baseName` [3] | bounded surface's refusal, no predicate read, nothing on `ChunkStore` | send profile-less calls to `ChunkStore` unconditionally |
+| R10 | `Search` on a dataset index with empty `KbIDs` | refused by name | forward to either surface |
+| C1p | `ChunkStore` called directly with an empty `datasetID` or a non-dataset `baseName` [2] | refused by name, no request | compose a collection name anyway |
 | C1a | insert, chunk with vector | point: named vector, `lexical`, `lex_terms`, `kb_id`, `available_int` 1 | drop the `kb_id` stamp |
 | C1b | insert, chunk without `id` or `doc_id` | skipped, others written | write it |
 | C1c | insert, chunk without vector | stored without a dense vector | reject it |
 | C1d | insert into a missing collection | created with the first vector's size | require a prior create |
 | C1e | insert, vector of another size, collection has points | named refusal | recreate the collection |
-| C1f | delete by `doc_id`, `id[]`, `{id[], doc_id}`, `kb_id` | filtered delete, exact count | ignore `doc_id` |
+| C1f | delete by `doc_id`, `doc_id[]`, `id[]`, `{id[], doc_id}`, `kb_id` [5] | filtered delete, exact count | drop that key from the filter |
 | C1g | delete with an empty id list | error | delete nothing and succeed |
 | C1h | update availability by `id[]` and by `doc_id` | payload write only | recompute vectors |
 | C1i | update title fields by `doc_id` (rename) | payload and `lexical`, `lex_terms` recomputed | payload only |
@@ -452,7 +507,8 @@ One pin per cell. "Mutant" is the change that must turn the pin red. **[I-Q]** =
 | C2a | listing by `doc_id`, four-key order, offset and limit | exact window and total | sort by the first key only |
 | C2b | listing with `must_not exists`, `id[]`, `available_int` 0 and 1 | Elasticsearch's truth table | invert the `available_int` rule |
 | C2c | dense only, `similarity` threshold | hits above it, `_score`, `_id`, `_index` | drop the threshold |
-| C2d | hybrid, recall weights, `minimum_should_match` 0.3 / 0.1 / 0 | candidates = reference evaluator's set, dense order | ignore `minimum_should_match` |
+| C2d | hybrid, recall weights, `minimum_should_match` 0.3 / 0.1 / 0 [3] | candidates = reference evaluator's set, dense order | ignore `minimum_should_match` |
+| C2d2 | hybrid, a chunk that matches the text but is under the dense threshold | returned after the dense hits | return the dense hits only |
 | C2e | each of the nine `QueryBuilder` shapes | parsed clauses equal the fixture | treat a phrase as one term |
 | C2f | unparseable query text | error naming the position | fall back to dense only |
 | C2g | text only | sparse query, lexical filter, descending score | no filter |
@@ -460,29 +516,29 @@ One pin per cell. "Mutant" is the change that must turn the pin red. **[I-Q]** =
 | C2i | two datasets, one without a collection | merged hits, missing one skipped | fail on the missing collection |
 | C2j | vector hydrate: `id[]`, select `q_N_vec` | vectors under the selected key | omit the vector |
 | C2k | `KNNScores` for returned candidates | each id's similarity in the agreed convention | return the first search's `_score` |
-| C2l | **[I-Q]** insert → hybrid search → `KNNScores` → delete on the pinned server | round trip with real scores | — (live conformance; the wire pins carry the mutants) |
-| C2m | **[I-Q]** gates G1-G4 as tests | pass on 1.19.0 | — |
+| C2l | **[I-Q]** insert → hybrid search → `KNNScores` → delete on the pinned server | round trip with real scores | omit `lex_terms` on insert: the hybrid search returns nothing |
+| C2m | **[I-Q]** gates G1-G4 as tests [4] | pass on 1.19.0 | create the collection without `modifier: idf` (G2), without the keyword index (G1), with the id filter dropped (G3), with the vector made required by the client (G4) |
 | D1a | create, `dataset_kind=upstream`, golden U1 | upstream route, no profile row | default an unknown value to fork |
 | D1b | create, absent, fork mode on, fork golden | fork route, profile row | default to upstream |
 | D1c | create, `fork`, fork mode off | 101 | create an upstream dataset |
 | D1d | create, invalid or repeated value | 101, nothing written | take the first value |
 | D1e | create, `upstream`, `parser_id` equal to a fork method name | upstream dataset | infer the kind from the parser id |
-| D1f | update, fork dataset / upstream dataset / unknown id / id with spaces | fork route / upstream route / upstream answer / fork route with the raw id | decide on the raw id |
+| D1f | update: fork dataset / upstream dataset / unknown id / fork dataset's id with spaces [4] | fork route / upstream route / upstream answer / fork route with the raw id | engine-wide test (first three); decide on the raw id (fourth) |
 | D1g | `CheckEmbedding`, both kinds | fork check / upstream check | engine-wide test |
-| D1h | upload name of 255 characters and more than 255 bytes, both kinds, three upload routes | fork: refused; upstream: accepted | engine-wide test |
+| D1h | upload name of 255 characters and more than 255 bytes × both kinds × three upload routes [6] | fork: refused; upstream: accepted | engine-wide test |
 | D1i | document PATCH, both kinds | fork route / upstream route | engine-wide test |
 | D1j | document rename name check, both kinds | byte rule / rune rule | engine-wide test |
 | D1k | rename of an indexed document, both kinds | fork: `errRenameIndexed`; upstream: titles rewritten | probe for every dataset |
-| D1l | **[I-M]** create both kinds, then update each, on lab MySQL with the real validator | rows as designed | — |
+| D1l | **[I-M]** create both kinds, then update each, on lab MySQL with the real validator | rows as designed; each update takes its kind's route | skip the profile row in the fork create: its update takes upstream's route |
 | W1a | dialog, upstream choice, built-in | body = golden U1, kind `upstream` | send the fork body |
 | W1b | dialog, upstream choice, pipeline | body = golden U2 (no `parser_id`) | keep `parser_id` |
-| W1c | dialog, fork choice | body = `fork_settings_create.json`, kind `fork` or none | add `parse_type` |
+| W1c | dialog, fork choice | body = `fork_settings_create.json`, kind `fork` | add `parse_type` |
 | W1d | upstream dialog file | byte-identical to `db1cd5929` (hash check in the test) | any edit |
 | W1e | settings save, upstream built-in and pipeline | bodies = goldens S2, S3 | skip `normalizeParserConfig` |
 | W1f | settings save, fork | bodies = the two existing fork goldens through the fork hook | route through the upstream hook |
 | W1g | rename from the list, both kinds | fork: `{name}` raw; upstream: golden R2 | pick the hook without `fork_profile` |
 | G1a | goldens U1, U2, S2, S3, R2 on the Go side | each passes upstream's allow-list and reaches the service unchanged | add a fork-only key to a golden |
-| P1a | **[I-Q]** deploy control | every pre-existing collection's point count and config equal before and after | — |
+| P1a | **[I-Q]** deploy control | every pre-existing collection's point count and config equal before and after | control run of the diff itself: one point added to a scratch collection between two snapshots must be reported |
 
 Cells with no pin, on purpose: knowledge compile, wiki, navigation, agentic and GraphRAG shapes (gap 5; C0 decides),
 and ranking parity against Elasticsearch (downside 3).
