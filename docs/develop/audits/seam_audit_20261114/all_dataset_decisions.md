@@ -61,6 +61,11 @@ Separate decision already asked: `ModelTypeDecision` moved from bit 1<<7 to 1<<9
   5. An upstream dataset with the table parser is refused at create time on Qdrant, by name, until the text-to-SQL
      unit exists. It is not refused at every chat.
   6. Wiki search over upstream datasets is refused by name, with a follow-up unit.
+  7. (2026-11-17, unit 7 design v3) Default 5 is dropped. The Go table parser writes no `field_map`, so such a
+     dataset is answered by ordinary retrieval on every engine. Refusing it at create would refuse a dataset that
+     works. The `text_to_sql` chat gate stays as the guard for a field map written outside Go.
+  8. Navigation keyword search (gap 7) and wiki-graph keyword search (gap 8) over upstream datasets are refused by
+     name, like default 6. They share one follow-up unit with wiki search: per-field lexical indexing on Qdrant.
 
 ## Effect of the recommendations
 

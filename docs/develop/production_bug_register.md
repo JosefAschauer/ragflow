@@ -3606,6 +3606,17 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
 - Fork note (X2, UNVERIFIED): `scripts/storage_artifact_gc.py --apply` may treat document source objects and
   `.wiki_commits` objects as orphans; its filter was not traced. The standing rule never to run it with `--apply`
   holds.
+- **RC-181 (lab/upstream: compile `SearchSimilar` sends `min_score`, which no engine reads, so KNN eligibility there is
+  enforced nowhere; found by the unit 7 C0 enumeration 2026-11-17, `reader.go:544`):** upstream PR candidate.
+- **RC-182 (lab/upstream: the `list_chunks` deep read needs a regexp engine even for a match-all listing; unit 7 C0,
+  `grep_service.go:64-79`):** unit 7 fixes it generally in `ListByDocIDs`.
+- **RC-183 (lab/upstream: the Go tree has no writer of `parser_config.field_map`, so the Go table pipeline gives no
+  text-to-SQL on any engine; unit 7 C0, reader `dao/kb.go:483-500`):** a parity gap against the fork's Python table
+  chunker. It needs a design.
+- **RC-184 (lab: engines may disagree on the dense score scale; unit 7 design v3, UNVERIFIED):** Qdrant and OceanBase
+  return raw cosine. If Elasticsearch returns `(1+cos)/2` (recalled, not checked), the fixed thresholds (e.g.
+  navigation merge 0.80) mean different things per engine. Fix direction: one documented check of Elasticsearch's
+  scale, then one convention.
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
