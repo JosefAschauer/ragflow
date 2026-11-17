@@ -3318,3 +3318,18 @@ Design `audits/rc153_items13_20261116/design.md` v2 §3.2 O5, §6 U6; reviews r1
   `TestDeleteUserReportsARetainedObject` (UD7), K1-K26 (K10 flipped); `internal/service/document`
   `TestRepairLinkedFilesKeepsAnObjectACommitItemNames` (RP1), `TestRepairLinkedFilesKeepsTheObjectWhenTheRowDeleteFails`
   (RP4), K23-K26.
+
+## L52 — The linked-file repair writes its report to its own `--report` file (handover unit 5 fix 1, 2026-11-17)
+
+Design `audits/u5_small_20261117/design.md` "Fix 1"; ledger 2026-11-14 open item (the JSON report interleaved with
+log lines on stdout).
+
+- `--repair-linked-files` requires `--report <path>` (`--help` excepted); `--report` without the mode is refused. The
+  report (one JSON line per entry, then the totals line) goes to that file only; stdout keeps the zap and GORM logs.
+  The file is created with `O_CREATE|O_EXCL` before the repair runs, so an existing file (an earlier run's report) is
+  refused unchanged and nothing is written; a write, sync or close failure exits 1.
+- Rule for upstream changes: an upstream merge that adds a stdout writer to the server startup path needs no change
+  here; a new standalone command whose output a caller parses writes it to a file as this one and `--fork-abstain` do.
+- Pins: `cmd` `TestParseArgsRepairLinkedFiles` (accepted forms, `--report` missing, blank or without the mode, help
+  text), `TestRepairLinkedFilesWritesTheReportToItsFile` (file filled, stdout empty),
+  `TestRepairLinkedFilesRefusesAnExistingReport`.

@@ -1,0 +1,116 @@
+# Handover unit 5: two small lab fixes (2026-11-17)
+
+Source: `audits/handover_20261116_lab_next.md` item 5. Worktree `/home/jo/rf/ragflow_go-u5small`, branch `lab/u5-small`
+from `spike/go-qdrant-rc1` at `6e85fada2`.
+
+## Impact checked
+
+CodeGraph CLI (`codegraph callers` / `impact`, index built for this worktree). Serena is not reachable from this
+session; method-value references were checked by grep (`\.Symbol[^(]`): none.
+
+| Symbol | Callers | Change |
+|---|---|---|
+| `DocumentService.copyDocumentToDataset` | `linkDatasetFile` ← `convertFiles` ← `LinkToDatasets` (impact: 3 symbols) | rewritten (one transaction) |
+| `DocumentService.InsertDocument` | `copyDocumentToDataset`, `insertSyncDocument`, `UploadLocalDocuments`, `UploadEmptyDocument`, `UploadWebDocument`, `convertFiles`; tests | body moved to `insertDocumentTx`; behaviour unchanged for every caller |
+| `DocumentService.addFileFromKB` | `copyDocumentToDataset`, `insertSyncDocument`, `UploadLocalDocuments`, `UploadEmptyDocument`, `UploadWebDocument`, `updateSyncDocumentFile`; test | row construction moved to `kbFileRows`; behaviour unchanged; `copyDocumentToDataset` no longer calls it |
+| `deleteDocRecordWithCounters` | 6 non-test callers | untouched; `copyDocumentToDataset` no longer calls it |
+| `runRepairLinkedFiles` | `main` | report goes to `--report` |
+| `repairLinkedFilesArgs` | `parseArgsFrom` | requires `--report` |
+| `printHelpTo` | `printHelp`; tests | repair usage names `--report` |
+| `newRepairReportWriter` | `runRepairLinkedFiles`; test | unchanged |
+
+## Fix 1: the repair report gets its own stream
+
+What shares stdout today: the zap logger (`common.InitLogger` always adds `os.Stdout`, `logger.go:202`), GORM's
+default logger (`gorm.io/gorm@v1.25.7/logger/logger.go:75`, `log.New(os.Stdout, ...)`, used by `dao.InitDB`,
+`database.go:354`), and the `fmt.Printf` failure lines in `main`. Moving the logs to stderr would touch the shared
+logger (27 callers, every mode) and GORM's logger, and any later stdout writer would break the report again.
+
+Fix: `--repair-linked-files` requires `--report <path>`. The report (one JSON line per entry, then the totals line) goes
+to that file only. The file is created exclusively (`O_CREATE|O_EXCL`, an existing file is refused, so a previous run's
+report is never overwritten) before the repair starts, so a bad path fails before any `--apply` write. A write, sync or
+close failure exits 1. Same shape as `--fork-abstain`, which writes its result to a file. `--report` without the mode
+is refused. The mode's `--help` names the flag.
+
+Pins (cmd): parse accepts `--report` and rejects it missing, empty or without the mode; the report writer fills the
+file and nothing reaches stdout; an existing path is refused and left unchanged; the help text names `--report`.
+
+## Fix 2: a dataset-file link copy is one transaction
+
+**Adopted reading.** The handover line "Lab U1 linking is not atomic" has no longer note (searched: the ledger, the
+register, the RC-146/147 audit folder, `git log -S"not atomic"`, MemPalace). The reading the RC-146 design supports is
+per copy: `copyDocumentToDataset` (`document_upload.go:140-192`) writes the Document (`InsertDocument`, transaction 1:
+document, `doc_num`, fork snapshot) and then its File row and mapping (`addFileFromKB`, transaction 2), and compensates
+a failed transaction 2 with a third (`deleteDocRecordWithCounters`).
+
+**What can be left half-done today:**
+
+| Window | Leaves |
+|---|---|
+| crash or kill between transaction 1 and 2 | a counted Document with no File row and no mapping (invisible in the document list, which inner-joins `file2document` and `file`), its fork config row, and its object |
+| transaction 2 fails and the compensation fails (`rollback-failed`, pinned by P6) | the same |
+| crash after transaction 2 fails and before the compensation | the same |
+
+**Fix.** `copyDocumentToDataset` writes the rows in one transaction:
+
+1. `dao.LockParentFolder` on the target's dataset folder (L48);
+2. `insertDocumentTx`: document, `doc_num`, owner grant, fork snapshot (L18 order unchanged);
+3. the File row and the mapping (`kbFileRows`, the rows `addFileFromKB` writes).
+
+Any failure rolls all three back and removes the copied object. The states are `copy-failed`, `insert-failed` (step 2)
+and `file-row-failed` (steps 1 and 3, and a failed commit); `rollback-failed` is gone: no state leaves rows behind.
+`ensureKBFolder` stays before the copy in its own transaction (an empty dataset folder may remain, as today).
+
+**Lock order.** Transactions that take both the knowledgebase row and a dataset folder row:
+
+| Writer | Order |
+|---|---|
+| `deleteDataset` row transaction (`crud.go:596-660`) | `file2document`, `file` rows, the dataset folder row (DELETE by name), `document`, `knowledgebase` |
+| `UpdateDataset` rename (`update.go:257`, `renameDatasetFolder`) | `knowledgebase` FOR UPDATE, then UPDATE of the folder row |
+| `ensureKBFolder` (`document_upload.go:244`) | `knowledgebase` FOR UPDATE, then plain reads, inserts only when a folder is missing |
+| file-manager writers under a folder (L47-L50) | `file` rows only, no `knowledgebase` |
+| this link transaction | folder row FOR UPDATE, then `document`, `knowledgebase`, profile, fork config, then the new `file` and `file2document` rows |
+
+Dataset delete and rename already disagree, so one order inverts one of them. The link takes the folder first, the
+same direction as dataset delete. Reason: dataset delete removes objects, the bucket, engine and vision data before its
+row transaction (`crud.go:546-594`); an aborted delete leaves rows naming missing objects until it is retried, so the
+delete is the expensive deadlock victim. Rename has done nothing irreversible when it locks. With the folder first, a
+link that meets a dataset delete waits holding nothing and then finds the folder gone (`file-row-failed`, nothing
+left). Residual (not testable on SQLite, open risk for the concurrency review): (a) link against rename of the target
+dataset can deadlock; InnoDB aborts one, both roll back cleanly; (b) if dataset delete's folder DELETE has locked a
+gap of a `file` index into which the link's new File row falls, the link waits on the delete while the delete waits on
+the folder lock; InnoDB aborts one. Before this change neither pairing could deadlock, because the link held no
+knowledgebase lock while it locked the folder.
+
+`TestUploadRacingDatasetDeleteDoesNotDeadlockOnMySQL` (integration) covers `InsertDocument`, which is unchanged.
+
+**Left as is (findings, not changed here):**
+- The object copy precedes the transaction. A crash after the copy and before the commit leaks the object at a fresh
+  key of the target bucket (no row names it). Leak, not loss.
+- The LOCAL branch of `convertFiles` (`file2document.go:260-276`) inserts the Document and then the mapping in a
+  separate statement with no compensation: a failed mapping insert leaves a counted, unlisted Document.
+- Upload, empty-document upload, web upload and connector sync use the same two-transaction shape with compensation.
+- A multi-target link is one transaction per target, as before.
+
+**Shape table and pins.** Rows: the source shape. Columns: the step that fails. One pin per cell, table-driven in
+`TestLinkDatasetFileWritesNothingWhenAStepFails` (`file2document_copy_test.go`). Each cell asserts: no document in the
+target, target `doc_num` 0, no File row and no mapping added, no fork config row, no object left in the target, and the
+logged state.
+
+| Source \ failing step | folder gone at the lock | document insert | fork snapshot | File row | mapping | File row, and a document delete would fail |
+|---|---|---|---|---|---|---|
+| object (`location` set) | A1 | A2 | A3 | A4 | A5 | A6 |
+| virtual (`location` empty) | V1 | V2 | V3 | V4 | V5 | V6 |
+
+Column 6 is P6's fixture. It separates the old shape from the new one: the old code leaves the document there.
+The target is a fork dataset in every cell, so the snapshot step runs. A missing knowledgebase at the insert takes
+the same return as column 2.
+
+Further pins: `TestLinkDatasetFileLocksTheFolderBeforeTheDocument` (statement order inside the transaction: the folder
+`FOR UPDATE` before the document insert, both in one transaction, the File row after the document);
+`TestLinkDatasetFileWritesItsOwnRows` (P2) and the other existing U1 pins as the success control. P6
+(`TestLinkDatasetFileKeepsTheObjectWhenTheRollbackFails`) pinned the half-done state and is replaced by A6.
+
+Mutants (each must fail a named pin): two transactions again (`InsertDocument` then `addFileFromKB` with the old
+compensation); two transactions without compensation; the folder lock after the document insert; no `removeCopy` on a
+failed transaction; the File row written outside the transaction (`dao.DB`).
