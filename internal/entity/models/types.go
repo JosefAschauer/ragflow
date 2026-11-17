@@ -310,6 +310,12 @@ type APIConfig struct {
 	ApiKey  *string
 	Region  *string
 	BaseURL *string
+	// Profile and RuntimeModelName are the model row's retrieval profile and
+	// runtime model name (tenant model extra over instance extra). Only the
+	// HuggingFace driver's jina runtime branch reads them
+	// (huggingface_runtime.go).
+	Profile          *string
+	RuntimeModelName *string
 }
 
 type EmbedRequest struct {

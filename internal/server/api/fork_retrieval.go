@@ -24,6 +24,7 @@ import (
 	"ragflow/internal/pyvalue"
 	"ragflow/internal/server"
 	"ragflow/internal/server/config"
+	"ragflow/internal/service"
 	"ragflow/internal/storage"
 
 	"github.com/gin-gonic/gin"
@@ -118,7 +119,7 @@ func readForkModelKey(path string) (string, error) {
 // nil handler and gateway when fork_sidecar.query is not enabled. stop ends
 // the workers, then the gateway, and is called after the API server has shut
 // down.
-func startForkRetrieval(cfg *config.Config) (handler gin.HandlerFunc, gw *forkGateway, stop func(), err error) {
+func startForkRetrieval(cfg *config.Config) (handler *route.Handler, gw *forkGateway, stop func(), err error) {
 	sidecar := cfg.GetForkSidecarConfig()
 	query := sidecar.Query
 	if !query.Enabled() {
@@ -236,8 +237,47 @@ func startForkRetrieval(cfg *config.Config) (handler gin.HandlerFunc, gw *forkGa
 		pool.Stop()
 		stopGateway()
 	}
-	return gin.WrapH(routeHandler), &forkGateway{registry: registry, port: port, queryPool: pool, queryEndpoints: endpoints,
+	return routeHandler, &forkGateway{registry: registry, port: port, queryPool: pool, queryEndpoints: endpoints,
 		queryTimeout: query.Timeout, shell: shell, probe: probe}, stop, nil
+}
+
+// retrievalByKind serves /api/v1/retrieval by the kind of its datasets: a
+// request fork.Upstream classifies as upstream's runs upstream's
+// authentication, then upstream's retrieval; every other request is the
+// fork route's, which authenticates it again on its own.
+func retrievalByKind(fork *route.Handler, identify func(ctx context.Context, authorization string) string,
+	auth, upstream gin.HandlerFunc) gin.HandlerFunc {
+	forkRoute := gin.WrapH(fork)
+	return func(c *gin.Context) {
+		if !fork.Upstream(c.Writer, c.Request, identify) {
+			forkRoute(c)
+			return
+		}
+		auth(c)
+		if c.IsAborted() {
+			return
+		}
+		upstream(c)
+	}
+}
+
+// upstreamRetrievalIdentity is the user upstream's AuthMiddleware resolves a
+// header to (a user token, else an API token), "" when it resolves none. It
+// applies none of the middleware's gates and writes nothing.
+func upstreamRetrievalIdentity(users *service.UserService) func(ctx context.Context, authorization string) string {
+	return func(ctx context.Context, authorization string) string {
+		if authorization == "" {
+			return ""
+		}
+		identity, _, err := users.ResolveAccessToken(ctx, authorization)
+		if err != nil {
+			identity, _, err = users.ResolveAPIToken(ctx, authorization)
+		}
+		if err != nil || identity == nil || identity.User == nil {
+			return ""
+		}
+		return identity.User.ID
+	}
 }
 
 // forkEndpoints are configured endpoints as the workers' allow list entries.

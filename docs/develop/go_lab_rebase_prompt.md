@@ -1956,6 +1956,20 @@ run does not catch a missing entry; `bash build.sh --go` does).
   carried in `route.Request.Deadline`, used for the delegation, the worker call and the request
   context; the handler extends its connection's read deadline (600 s, the fork's `BODY_TIMEOUT`)
   and write deadline (provisional at entry, then deadline + 30 s).
+- Kind dispatch (unit 7b-B, 2026-11-17): `SetForkRetrieval` receives
+  `retrievalByKind(fork, upstreamRetrievalIdentity(userService), AuthMiddleware(), SearchDatasets)`
+  (`internal/server/api/fork_retrieval.go`). `route.Handler.Upstream` sends a request to upstream's
+  `AuthMiddleware` + `SearchDatasets` only when every step holds, and it never writes a response. The steps:
+  - the request is a POST;
+  - upstream's identity resolution (`ResolveAccessToken`, then `ResolveAPIToken`) finds a user;
+  - the body is read under the fork's 600 s deadline and restored on every path;
+  - the request decodes, and `dataset_ids` is a non-empty list of strings;
+  - every distinct id is `Accessible`;
+  - `KnowledgebasesByIDs` returns one row per distinct id, and no row has a profile.
+  Every other request goes to the fork route unchanged, so mixed selections keep `fork_profile`. Pins:
+  `internal/forkquery/route/upstream_test.go` and `internal/server/api/fork_retrieval_kind_test.go`
+  (design `audits/unit7b_upstream_usable_20261117/design.md` §3, D1-D15). On a rebase, keep the dispatch as the
+  only handler behind both `/retrieval` registrations and `noRoute`.
 - Shutdown: API server, then the workers, then the gateway (its 5 s context created when it runs).
 - Visual graph: the delegation's `VisualGraph` flag (set by the route when a delegated dataset has
   `visual_graph_enabled` truthy) gates the relation scroll (S24) and the neighbour fetch (S25). The
@@ -3748,3 +3762,33 @@ Design `audits/rc154_155_lab_20261117/design.md` v2 with review r2's fold-ins R2
   of the enrichment path stays behind fork mode; a change of the rules files raises `enrichmentRulesVersion` when
   it can change a Go code's outcome; a change of a listed sidecar file changes the code identity and re-runs
   failed child-code rows once (expected).
+
+## L66 — The HuggingFace driver embeds through the fork's jina runtime when the fork's predicate says so (unit 7b-A, 2026-11-17)
+
+Design `audits/unit7b_upstream_usable_20261117/design.md` §1, §1.5, §2 (sol r1 and r2 folded, coordinator decisions).
+
+- Hook in an upstream file: `internal/entity/models/huggingface.go` `HuggingFaceModel.Embed` begins with one guarded
+  call, `jinaRuntimeRoot(...)`: its error is returned as is, `use` returns `h.embedRuntime(...)`. Nothing else in the
+  driver changes. An upstream rewrite of `Embed` must keep this call first, before `APIConfigCheck`.
+- Fork-owned file `internal/entity/models/huggingface_runtime.go`: the predicate (the vendored
+  `should_use_remote_huggingface_runtime` over the instance's own `base_url`, gated on `forkmode.On()`, never on the
+  driver's catalog URL), the `/embed` request (`model` = `runtime_model_name` or the row name cut at `___`, raw;
+  `mode` from `Query`; `Authorization` only for a key other than `""`/`"x"`), the answer checks (count, the model's
+  declared size: `EmbeddingConfig.Dimension`, then the catalog `max_dimension`, then uniform), the usage branch of
+  `usage_tokens`, and `runtimeClient` (120 s, no redirect, `runtimeEndpointTransport`).
+- `APIConfig.Profile` and `APIConfig.RuntimeModelName` (`types.go`) are filled only by `resolveTenantModel`
+  (`internal/service/model_factory.go` `runtimeModelFields`): `runtime_model_name` = model extra, then instance extra
+  (`or` chain); `profile` = the model extra's value when it has the key, else the instance's; a counting non-string
+  value fails resolution naming the key.
+- Config key `fork_sidecar.embedding_runtime_endpoints` (`internal/server/config/fork_sidecar_config.go`): a list of
+  `host:port`, canonicalised (lowercase host, one trailing dot removed, port re-rendered in decimal); no port, an
+  empty host, an IPv6 zone, a bad port or a non-list value fail start-up. `cmd/fork_mode.go` `initForkMode` installs
+  it with `models.SetRuntimeEndpoints`. Only the runtime branch reads the list; a listed endpoint passes the scheme
+  check only, every other URL the strict SSRF check. Unset or empty exempts nothing. Lab value
+  `["model-egress:18080"]` (`/home/jo/rf/config_go/service_conf.go-lab.yaml`, single-file bind mount: recreate).
+- Wire golden: `vision_sidecar/testdata/hf_runtime_embed_golden.json`, read by `models`
+  `TestHFRuntimeGoldenPredicate`, `TestHFRuntimeGoldenCases` and by `test_hf_runtime_embed_golden` (lab-image
+  unittest suite). A change on either side changes the golden, and both halves run it.
+- Pins: `models` `TestHFRuntime*` (huggingface_runtime_test.go); `service`
+  `TestResolveTenantModelCarriesRuntimeFields`; `config` `TestForkSidecarEmbeddingRuntimeEndpoints`; `cmd`
+  `TestInitForkModeInstallsRuntimeEndpoints`; `forkmode` `TestOnIsTrueOnlyWhenDecidedOn`.
