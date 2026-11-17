@@ -3121,6 +3121,21 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     - Plan sol r1: REVISE. The commit model is sound; the FAILs are an RC-156 move-destination bypass and the
       owner-check mutation pins (ragflow_p1 `plan_review_sol_r1.md`). The prod session does the revisions; no Mythos
       until 2026-11-21.
+  - **Fork fix implemented 2026-11-17** (ragflow_p1 session; invariant 241, which replaces the invariant 240 interim
+    block). It is in the ragflow_p1 working tree, not committed and not deployed; the deploy needs the operator's OK.
+    It covers RC-149, RC-156 and RC-157 together.
+    - Plan: `rc149_file_commit_authz/plan.md` r2, with the sol r2 fold-ins (§13) and implementation notes (§14).
+    - Code review: `code_review_sol_r1.md` SHIP WITH FIXES; F1-F3 fixed. The mutation re-check was running.
+    - Pins: 116 real-model pins and 50 route tests pass (`test_file_commit_authz_rc149.py`,
+      `test_file_manager_container_rc156.py`).
+    - Mutation: 82 killed; 2 survivors were test gaps, now fixed; 1 invalid anchor was fixed.
+    - Prod facts, read-only 2026-11-17:
+      - 0 File rows whose tenant differs from their parent's (OP2);
+      - 0 `file_commit` and 0 `file_commit_item` rows;
+      - 0 File rows under a non-folder parent;
+      - REPEATABLE-READ isolation; `file.name` collation `utf8mb4_0900_ai_ci`;
+      - the prod container runs Python only, so upstream Go's FileCommit writer is not live.
+    - Gaps the unit records: RC-193 to RC-200.
 - **RC-150 (folder de-duplication fails inside its own transaction, so duplicate folders would break upload and
   listing; found by the ragflow_p1 session 2026-11-15, mechanism reproduced; fork code of upstream shape, upstream
   Python not checked; pre-existing; latent, not triggered; not fixed):**
@@ -3300,6 +3315,8 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       (`internal/service/file/file_upload.go:52-57`).
     - `CreateFolder` does the same (`file_folder.go:480-485`).
     - `MoveFiles` checks Create on the destination (`file_folder.go:573-575`) and Update on every source.
+  - **Fork fix implemented 2026-11-17 with RC-149** (invariant 241; not committed, not deployed; see RC-149). The
+    unit defers the move and delete of mixed-tenant descendants to O6 (RC-194).
 - **RC-157 (the uncommitted-changes scan recurses without bound on a tenant root folder; found by the sol review of the
   lab RC-153 enumeration 2026-11-16, confirmed by the lab session reading both trees; not run; upstream origin
   (file-commit PRs); pre-existing; not fixed):**
@@ -3326,6 +3343,7 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Fix direction: exclude the self-parented row in the sub-folder query (or walk with a visited set). One pin per tree:
     the changes scan on a root folder terminates and lists files of nested sub-folders.
   - Production steps: none until fixed.
+  - **Fork fix implemented 2026-11-17 with RC-149** (invariant 241; not committed, not deployed; see RC-149).
 - **RC-158 (concurrent file commits on one folder lose each other's tree state; found by the RC-153 unit 1 design
   (`Mythos_session`, design §7 S1) 2026-11-16, confirmed by the lab session reading; not run; upstream origin;
   pre-existing; not fixed):**
@@ -3340,6 +3358,11 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     (`authorizeCommitFiles` already locks it), or serialise on the parent id.
   - Fork (FD2, ragflow_p1 session's fork RC-153/164 enumeration (`ragflow_p1/docs/develop/audits/rc153_fork_20261117/enumeration.md`, at `7d4af3d86`, 2026-11-17; not yet reviewed)): no row locks in the fork's commit, move, delete or user delete, so RC-158 is present in the
     fork. This answers the RC-153 unit 3 design §8 lock question: no.
+  - **Fork, with RC-149 (2026-11-17; invariant 241; not committed, not deployed):**
+    - A new commit takes `create_time = max(now, head + 1)`, read after the folder lock and written with
+      `ModelInsert`.
+    - The head is read strictly on the write path.
+    - The residual is RC-198: rows that already share a `create_time` keep an unordered head. Prod has 0 commit rows.
 - **RC-159 (a commit rename does not rename the documents linked to the File; found by the RC-153 unit 1 design (S2)
   2026-11-16, confirmed by the lab session reading; not run; upstream origin; pre-existing; not fixed):**
   - Lab: the commit rename updates only `file.name` (`file_commit.go:295`). The file manager's rename
@@ -3682,6 +3705,48 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - The unit 7 G1 run reported only RC-188's three suites, so the G1 environment differs. Not chased.
   - Fix direction: pin the jest/jsdom environment (node version, `jest-environment-jsdom` version) that the web
     suite gates on, then triage what still fails.
+
+RC-193 to RC-200 are the gaps the ragflow_p1 fork unit for RC-149/156/157 records (invariant 241; reported by the
+ragflow_p1 session 2026-11-17). Evidence for all eight, in ragflow_p1:
+- `docs/develop/audits/rc149_file_commit_authz/plan.md` and `code_review_sol_r1.md`;
+- the pin files `test/unit_test/api/db/services/test_file_commit_authz_rc149.py` and
+  `test/unit_test/api/apps/services/test_file_manager_container_rc156.py`;
+- the audit entry "2026-11-17 — RC-149/156/157" in `vision_rag_phase1_audit.md`.
+
+- **RC-193 (fork: a commit target's ancestors between the target and the commit folder are not checked for tenant or
+  kind; severity low):**
+  - A u1 file under a u2 folder inside the commit folder is accepted. Pin P-T12 documents this as lab parity.
+  - It needs a mixed-tenant tree. Prod has 0 such rows (OP2).
+  - Fix direction: check tenant and kind on every ancestor up to the commit folder. Apply the same rule to the lab.
+- **RC-194 (fork O6: the file-manager move and delete authorise only the top-level sources, and the move compares
+  tenants only at the top level):**
+  - Descendants of another tenant inside a moved or deleted folder are not authorised.
+  - Plan §2 (P5, P6) defers this to the O6 unit. Prod has 0 mixed-tenant rows.
+- **RC-195 (fork D10: the file-manager delete silently skips `knowledgebase` and `skill_space` rows instead of
+  refusing them):** the caller is not told. Operator question OP4 is undecided.
+- **RC-196 (fork: a folder move can stop part-way, pin P-M8):**
+  - A move stops with "Name already exists in the destination." when the source holds a same-named file and folder,
+    or when a row is created in the destination concurrently.
+  - The partial state is the same as today's other mid-move failures. This is a new failure trigger, not an
+    authorisation hole.
+  - Partial-move recovery belongs to the storage unit (RC-153/164).
+- **RC-197 (fork: an upload refusal can come after earlier files of the same request were written; pins P-U11 and
+  P-U13):**
+  - Under a concurrent writer, the in-loop name refusal can come after earlier files of the same upload are written.
+  - The same happens for names that are equal only under `utf8mb4_0900_ai_ci` beyond case and accent folding (for
+    example ß and ss).
+  - The refused file itself writes nothing.
+- **RC-198 (fork, RC-158 residual):** commit rows that already share a `create_time` keep an unordered head; only new
+  commits are ordered. Prod has 0 commit rows today.
+- **RC-199 (fork: real MySQL locking and deadlocks are not exercised by the RC-149 pins):**
+  - The SQLite pins check call order with spies, including a `FOR UPDATE` spy.
+  - A residual deadlock candidate: the folder de-duplication blocks in `file_service.py` (around :336, :374 and :413)
+    update children by `parent_id`, then delete the duplicate folder. A commit on such a folder can meet them; the
+    commit then answers "busy" (103).
+  - Fix direction: a MySQL integration pin for the commit against concurrent de-duplication.
+- **RC-200 (fork: X7 and X8 from the RC-149 plan, unchanged and still open):**
+  - X7: `create_commit` runs on the event loop.
+  - X8: the error repr reaches the client through `server_error_response`.
 - **RC-189 (fork tests: `test_update_document_name_only.py` (2 tests) fails with ImportError, `merge_parser_config`
   cannot be imported from `api.db.services.document_service`; reported by the ragflow_p1 session 2026-11-17):** stub
   drift, the same with and without the RC-166 guard. Fix direction: point the test at the current module, or delete it
