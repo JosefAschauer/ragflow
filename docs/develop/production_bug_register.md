@@ -3235,7 +3235,12 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     - classify a transient resource failure apart from a content failure;
     - back off, or hold the re-queue while the resource is unhealthy;
     - possibly resume the GROUP writing instead of restarting it.
-  - Lab: the enrichment retry path is not checked yet.
+  - Lab, enumeration 2026-11-17 (`audits/rc154_155_lab_20261117/enumeration.md` r2 `1c573d0b9`, sol r1 `eaa1268ea`):
+    the same shape, with the sweep bounded to 3 retries but real executions uncounted (broker redelivery, nacked
+    terminal writes).
+    - Defects L1-L6: deterministic errors labelled retryable; no back-off or health hold; no same-version recovery;
+      lane `error` never retried; executions uncounted; the heading-prefix refusal.
+    - No loop observed: one row per document. Design next (unit 4).
   - Production steps: none needed now. It was resolved operationally by freeing VRAM, and the looping tasks were
     cancelled in the RC-146/147 window.
 - **RC-155 (an idle task executor keeps about 6.5 GB of VRAM after parsing; reported by the ragflow_p1 session,
@@ -3247,7 +3252,9 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     1.22 GB and ran out of memory, which triggered RC-154.
   - The operator rule of 2026-10-29 (restart an executor that holds VRAM) is a workaround, not a fix.
   - Fix direction: release the CUDA models after a parse finishes, or run GPU parsing in a short-lived subprocess.
-  - Lab: not checked.
+  - Lab, unit 4 enumeration 2026-11-17: no counterpart by architecture. Sidecar children are per-call and SIGKILLed as a
+    process group. One idle probe found no lab process holding CUDA memory. Release right after an OCR-heavy run is
+    unverified.
 - **RC-156 (security: the fork's file-manager write routes do not authorise the target folder; found by the lab
   RC-153 enumeration 2026-11-16 (`audits/rc153_commit_authz_20261116/enumeration.md` §8), verified by the ragflow_p1
   session by reading `fb972ca9c`, not run; fork code of upstream shape, upstream Python not checked; pre-existing;
