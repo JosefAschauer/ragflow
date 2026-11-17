@@ -3538,6 +3538,14 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - A link that commits between the read and the delete's row transaction leaves a mapping to the deleted File.
   - Fix direction: read the mappings under the File row lock inside the delete's transaction (RC-153 unit 3 U5 path).
   - Not fixed.
+- **RC-172 (lab: dataset delete reads its document list outside its row transaction; found by the unit 5 code review r1
+  (astra) 2026-11-17, VERIFIED by reading; pre-existing; not fixed):**
+  - `crud.go:516` reads the documents, then `:596-626` deletes by that list and removes the folder by name.
+  - A link or upload that commits in between leaves a Document whose dataset is gone, and a File row under the deleted
+    folder.
+  - Fix direction: read the dataset's documents and folder children under the dataset folder lock inside the row
+    transaction, in unit 3's lock order.
+  - Production: the fork's dataset delete was not checked.
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
