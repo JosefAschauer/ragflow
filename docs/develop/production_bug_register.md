@@ -3642,6 +3642,12 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     - Re-encoding the datasets ingested after a fallback is the operator's decision.
     - The lab's native runtime (U0b) carries the same restore line but runs with `HF_RUNTIME_CPU_FALLBACK=0`. Fix it
       the same way before any production use of U0b.
+  - Production fixed 2026-11-17 (ragflow_p1 session, operator OK). `_snapshot_dtypes` records each tensor's dtype at
+    load, and `_restore_to_device` restores each tensor with its own dtype, one at a time. 3 pins pass and 4 mutants
+    are killed. `jina-hf-runtime` was restarted 16:18:12Z (healthy 16:18:48Z). Not yet proven after a real fallback;
+    the lab U0b gate against the fresh process is the end-to-end check. Re-encoding: the operator chose to scope it
+    first, and the prod session is counting affected documents.
+  - Lab copy fixed in U0b (`eaac42c51`, `_place_model`; pins and mutants X1/X2).
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
