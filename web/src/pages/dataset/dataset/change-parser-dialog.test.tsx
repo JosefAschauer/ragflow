@@ -54,8 +54,8 @@ let mockCustomDsl = mockDsl;
 let mockCustomDslByVersion: Record<string, typeof mockDsl> = {};
 // Published versions of the mocked pipeline; a test can empty this to model a
 // pinned version that has been pruned since the document was saved.
-let mockVersions: { id: string; title: string; created_at: string }[] = [
-  { id: 'version-1', title: 'v1', created_at: '' },
+let mockVersions: { id: string; name: string; alias: string }[] = [
+  { id: 'version-1', name: 'v1', alias: '' },
 ];
 
 jest.mock('@/hooks/use-agent-request', () => ({
@@ -69,31 +69,35 @@ jest.mock('@/hooks/use-agent-request', () => ({
       : (mockCustomDslByVersion[versionId ?? ''] ?? mockCustomDsl),
     loading: false,
   }),
-  // The mocked ParserTreeSelect below emits version-1 on every pipeline
-  // pick, so the canvas version list must contain it — otherwise the dialog
-  // treats the selection as missing and form validation rejects the save.
-  // An undefined canvas id models the hook's enabled gate (no fetch outside
-  // pipeline mode).
-  useFetchCanvasVersionList: (canvasId?: string) => ({
-    data: canvasId ? mockVersions : [],
-    loading: false,
-    isError: false,
-  }),
-  // The three hooks below back useParserTreeData, which the form hook now
-  // consults for the missing-option validation.
+  // Backs useParserTreeData's builtin leaves (missing-option validation).
   useFetchBuiltinPipelines: () => ({
     options: [{ label: 'General', value: 'general' }],
     loading: false,
   }),
-  useFetchAgentList: () => ({
-    data: {
-      canvas: [{ id: 'pipeline', title: 'Pipeline', type: 'pipeline' }],
-      total: 1,
-    },
+}));
+// The pipeline/version catalog backs both the form's latest-version prefill
+// (useFetchPipelineVersionList) and useParserTreeData's pipeline leaves. The
+// mocked ParserTreeSelect below emits version-1 on every pipeline pick, so
+// the catalog must contain it — otherwise the dialog treats the selection as
+// missing and form validation rejects the save. An undefined pipeline id
+// models the hook's enabled gate (no fetch outside pipeline mode).
+jest.mock('@/hooks/use-pipeline-version-request', () => ({
+  useFetchPipelineVersionCatalog: () => ({
+    data: [{ id: 'pipeline', name: 'Pipeline', versions: mockVersions }],
     loading: false,
+    isError: false,
   }),
-  useFetchCanvasVersions: (canvasIds: string[]) =>
-    canvasIds.map(() => ({ isSuccess: true, data: mockVersions })),
+  // As the real hook: the named pipeline's versions from the catalog, [] for
+  // an unknown pipeline, undefined without an id.
+  useFetchPipelineVersionList: (pipelineId?: string) => ({
+    data: pipelineId
+      ? pipelineId === 'pipeline'
+        ? mockVersions
+        : []
+      : undefined,
+    loading: false,
+    isError: false,
+  }),
 }));
 jest.mock('@/hooks/use-document-request', () => ({
   DocumentKeys: { all: () => ['documents'] },
@@ -246,7 +250,7 @@ beforeEach(() => {
   mockChangeDocumentParser.mockClear();
   mockCustomDsl = mockDsl;
   mockCustomDslByVersion = {};
-  mockVersions = [{ id: 'version-1', title: 'v1', created_at: '' }];
+  mockVersions = [{ id: 'version-1', name: 'v1', alias: '' }];
 });
 
 // useChangeDocumentParser (and the dialog's data hooks) need a query client;
@@ -395,8 +399,8 @@ it('still rejects a pipeline selection without a pipeline ID', async () => {
 
 it('resets parser_config to the new version defaults after a version switch', async () => {
   mockVersions = [
-    { id: 'version-2', title: 'v2', created_at: '' },
-    { id: 'version-1', title: 'v1', created_at: '' },
+    { id: 'version-2', name: 'v2', alias: '' },
+    { id: 'version-1', name: 'v1', alias: '' },
   ];
   mockCustomDslByVersion = {
     'version-1': mockDsl,
@@ -455,6 +459,24 @@ it('keeps the saved parser_config across the latest-version prefill', async () =
           llm_id: 'document-model',
         }),
       }),
+    }),
+  );
+});
+
+it('prefills the newest version of an unpinned document', async () => {
+  // The version list is newest-first.
+  mockVersions = [
+    { id: 'version-2', name: 'v2', alias: '' },
+    { id: 'version-1', name: 'v1', alias: '' },
+  ];
+  renderHarness({});
+  fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+  fireEvent.click(screen.getByRole('button', { name: 'common.save' }));
+  await waitFor(() => expect(mockSave).toHaveBeenCalledTimes(1));
+  expect(mockSave.mock.calls[0][0]).toEqual(
+    expect.objectContaining({
+      pipelineId: 'pipeline',
+      pipelineVersionId: 'version-2',
     }),
   );
 });

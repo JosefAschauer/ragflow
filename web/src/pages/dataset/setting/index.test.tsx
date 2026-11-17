@@ -28,6 +28,15 @@ const mockSourceData: unknown[] = [];
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({ t: mockTranslate }),
 }));
+// DatasetSetting picks the upstream or fork-profile page from the dataset
+// detail; mockDataset has no fork_profile, so the upstream page renders.
+jest.mock('@/hooks/use-knowledge-request', () => ({
+  useFetchKnowledgeBaseConfiguration: () => ({ data: mockDataset }),
+}));
+jest.mock('./fork-profile', () => ({
+  __esModule: true,
+  default: () => null,
+}));
 jest.mock('@/services/knowledge-service', () => ({
   applyDatasetParserConfig: jest.fn(),
 }));
@@ -164,7 +173,7 @@ beforeEach(() => {
   mockDataset = { id: 'kb-1', document_count: 2, chunk_count: 0 };
 });
 
-it('saves before prompting, including existing files without chunks, and defaults to No', async () => {
+it('saves before prompting, including existing files without chunks, and orders No before Yes', async () => {
   let finishSave!: (value: { code: number }) => void;
   mockSave.mockReturnValue(
     new Promise((resolve) => {
@@ -178,21 +187,21 @@ it('saves before prompting, including existing files without chunks, and default
   expect(mockApply).not.toHaveBeenCalled();
 
   await act(async () => finishSave({ code: 0 }));
-  await screen.findByRole('alertdialog');
+  const dialog = await screen.findByRole('alertdialog');
+  // ConfirmDeleteDialog's footer: No (cancel) first, then Yes (confirm).
   expect(
-    Array.from(screen.getByRole('alertdialog').querySelectorAll('button')),
+    Array.from(
+      dialog.querySelectorAll(
+        '[data-testid="confirm-delete-dialog-cancel-btn"], [data-testid="confirm-delete-dialog-confirm-btn"]',
+      ),
+    ),
   ).toEqual([
-    screen.getByRole('button', { name: 'common.yes' }),
     screen.getByRole('button', { name: 'common.no' }),
+    screen.getByRole('button', { name: 'common.yes' }),
   ]);
-  expect(screen.getByRole('button', { name: 'common.no' })).toHaveFocus();
-  expect(screen.getByRole('button', { name: 'common.no' })).toHaveClass(
-    'bg-text-primary',
-    'text-bg-base',
-  );
-  expect(screen.getByRole('button', { name: 'common.yes' })).toHaveClass(
-    'bg-bg-input',
-    'text-text-secondary',
+  // The safe choice has the initial focus.
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: 'common.no' })).toHaveFocus(),
   );
   fireEvent.click(screen.getByRole('button', { name: 'common.no' }));
   await waitFor(() =>
@@ -276,18 +285,22 @@ it('keeps the dialog open after failure and retries without saving again', async
   expect(mockSave).toHaveBeenCalledTimes(1);
 });
 
-it('treats Escape as No', async () => {
+// The title's close (X) button of ConfirmDeleteDialog.
+const closeButton = (dialog: HTMLElement) =>
+  dialog.querySelector('h2 button') as HTMLButtonElement;
+
+it('treats the close button as No', async () => {
   setup();
   saveParserChanges();
   const dialog = await screen.findByRole('alertdialog');
-  fireEvent.keyDown(dialog, { key: 'Escape', code: 'Escape' });
+  fireEvent.click(closeButton(dialog));
   await waitFor(() =>
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument(),
   );
   expect(mockApply).not.toHaveBeenCalled();
 });
 
-it('disables both choices while applying settings', async () => {
+it('applies once and keeps the dialog open while applying settings', async () => {
   let finishApply!: (value: ReturnType<typeof response>) => void;
   mockApply.mockReturnValue(
     new Promise((resolve) => {
@@ -298,11 +311,11 @@ it('disables both choices while applying settings', async () => {
   saveParserChanges();
   const dialog = await screen.findByRole('alertdialog');
   fireEvent.click(screen.getByRole('button', { name: 'common.yes' }));
-  await waitFor(() => {
-    expect(screen.getByRole('button', { name: 'common.yes' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'common.no' })).toBeDisabled();
-  });
-  fireEvent.keyDown(dialog, { key: 'Escape', code: 'Escape' });
+  await waitFor(() => expect(mockApply).toHaveBeenCalledTimes(1));
+  // While the apply is pending, a second Yes and both cancel paths are no-ops.
+  fireEvent.click(screen.getByRole('button', { name: 'common.yes' }));
+  fireEvent.click(screen.getByRole('button', { name: 'common.no' }));
+  fireEvent.click(closeButton(dialog));
   expect(screen.getByRole('alertdialog')).toBeInTheDocument();
   await act(async () => finishApply(response({ code: 0, data: {} })));
   await waitFor(() =>
