@@ -79,7 +79,8 @@ A database gets its 128 rows from exactly one vocabulary until a lab `--migrate`
 - upstream Go never writes vision retrieval (`ModelTypeFromString("vision_retrieval")` is 0 there);
 - the fork and the lab never write decision at 128 (the fork has no decision type; no lab build had it at 128, §0);
 - a lab server mode cannot write into a database that no lab `--migrate` has prepared
-  (`requireForkSettingsBackfill`, `database.go:398`).
+  (`requireForkSettingsBackfill`, `database.go:398`). The one lab writer outside that guard is the lab data import
+  tool (`labdata.Import`, `internal/forkquery/labdata/importer.go:364`, no marker check): see H3.
 
 Two recorded facts identify the origin. Both are read at the very start of `migrateSchema`, before any step of the
 same run alters them:
@@ -125,6 +126,13 @@ Why this is reliable, per origin:
   any row carries bit 256 or 512; a fork database with vision retrieval but no vision rerank passes it. The lineage
   does not exist (production never runs upstream Go on its database). The dry run prints every row before the apply
   (§5), which is the human check for it.
+
+- **H3.** S2 is not upstream-only: the lab's AutoMigrate creates `dialog.decision_id` too, and S1 is written last. A
+  lab-built database whose first `--migrate` (by a build between D15 and unit 8) stopped between AutoMigrate and the
+  backfill, and into which `labdata.Import` then copied fork rows with 128, shows S1 absent and S2 present and reads
+  as cell E. No such database exists (the lab database has S1). A unit 8 build cannot produce one: its first
+  `--migrate` writes S3 in cell C before any row exists, so later imports land in a decided database. The 256/512
+  precondition refuses the case whenever a vision-rerank row was imported as well.
 
 ## 3. Readers and writers of the renumbered value
 
@@ -183,7 +191,7 @@ type bits.
   `canonical_bootstrap.py:457-475` and `canonical_vg.py:391-392` replace the `TenantModelService` lookups). Reach
   status: by grep, not by a runtime trace.
 - A 512 bit is invisible to `model_utils` (it iterates the enum). The sidecar has no decision model type.
-- Harness fixtures with the integers: `vision_sidecar/tests/test_q1e_window.py:44,91`,
+- Harness fixtures with the integers: `vision_sidecar/test_q1e_window.py:44,91`,
   `harness/gen_chat_resolution.py:37`. They encode 128 as vision retrieval and stay valid.
 
 ### 3.5 Frontend (`web/src`)
@@ -227,12 +235,14 @@ step's name, the reason code and the affected rows.
 |---|---|---|
 | `layout_marker_unknown` | B | S3 holds a value this build does not know |
 | `origin_undetermined` | F | 128 rows, no lab marker, no decision schema |
-| `decision_reference_on_vision_row` | D | a row of R128 without bit 512 is the target of a non-empty `user_tenant.tenant_decision_id` or `dialog.tenant_decision_id` (both hold `tenant_model.id`): a decision model stored at 128 inside a lab-lineage database (H1) |
-| `lab_bits_in_upstream_database` | E | any `tenant_model` row carries bit 256 or 512: the database is not purely upstream-written (H2, partly) |
+| `decision_reference_on_vision_row` | D | a row of R128 without bit 512 is the target of a non-empty `user_tenant.tenant_decision_id` or `dialog.tenant_decision_id` (the resolved row id: `internal/service/chat.go:985` stores `target.ID`; `internal/entity/chat.go:32-35`): a decision model stored at 128 inside a lab-lineage database (H1) |
+| `lab_bits_in_upstream_database` | E | any `tenant_model` row carries bit 256 or 512: the database is not purely upstream-written (H2 and H3, partly) |
 
 Writers reached by these refusals: only the `--migrate` invocation (`cmd/ragflow_server.go:658-667` to
-`InitDB` `database.go:379`) and `TestConcurrentMigratesRunOneAfterTheOtherOnMySQL`, which migrates an empty test
-database (cell C). No server mode runs the step; no start-time guard is added, because
+`InitDB` `database.go:379`) and `TestConcurrentMigratesRunOneAfterTheOtherOnMySQL`, which migrates a fresh test
+database holding only two `tenant_model_group*` tables (`migrate_lock_mysql_integration_test.go:26-58`; cell C). The
+two other tests in the impact list call `InitDB(ctx, false)` (`vision_replay_manual_test.go:311`,
+`decision_live_test.go:50`) and do not reach it. No server mode runs the step; no start-time guard is added, because
 `requireForkSettingsBackfill` already forces a lab `--migrate`, and from unit 8 on that run writes S3 before S1.
 
 ### 4.4 Ordering
@@ -290,8 +300,8 @@ database; start the app; smoke one retrieval per test dataset and scan the API a
 
 | Unit | Job | Input | Output | Failure state |
 |---|---|---|---|---|
-| U1 origin read | read S1, S2, S3 and R128 at the start of `migrateSchema` | the lock's connection | a value: marker state, two booleans, the candidate rows | a read error fails `--migrate` before any write; a missing table is a defined value, not an error |
-| U2 decision | map U1's value to one cell of §2.2 and run the checks of §4.3; pure function, no database access beyond the reference lookup for cell D | U1's value, the reference rows | `noop`, `mark`, `renumber(rows)` or `refuse(code, rows)` | an unmapped combination is a refusal, never a default |
+| U1 origin read | read S1, S2, S3, every `tenant_model` `(id, model_type)` and the non-empty `tenant_decision_id` values of `user_tenant` and `dialog` at the start of `migrateSchema` | the lock's connection | a value: marker state, two booleans, all rows, the referenced ids | a read error fails `--migrate` before any write; a missing table is a defined value, not an error |
+| U2 decision | map U1's value to one cell of §2.2 and run the checks of §4.3; pure function, no database access | U1's value | `noop`, `mark`, `renumber(rows)` or `refuse(code, rows)` | an unmapped combination is a refusal, never a default |
 | U3 apply | one transaction: update the rows (cell E), upsert S3; log each row | U2's output | committed rows and marker, or nothing | error rolls back; nothing partial |
 | U4 wiring | call the step first in `migrateSchema`; `--migrate` help text unchanged | U1-U3 | step in the run order | pinned by an order test (P13) |
 | U5 dry run and deploy | §5, both arms, then the lab apply | built binary, lab dump | evidence directory, ledger checkpoint | a failed arm stops the deploy; the lab database is untouched until the apply |
@@ -310,7 +320,7 @@ it.
 | P1 | S3 known value, rows 128 present, no S1, S2 present | A | no row changes | drop the early return on S3 |
 | P2 | S3 unknown value | B | `layout_marker_unknown`, nothing written | accept any S3 value |
 | P3 | no `tenant_model` table; and empty table | C | S3 written, exit nil | error on a missing table |
-| P4 | rows without bit 128 only (1, 9, 272), no S1, S2 present | C | rows unchanged, S3 written | select candidates with `>= 128` instead of the bit test (272 would be renumbered) |
+| P4 | rows without bit 128 only (1, 9, 272), no S1, S2 present | C | rows unchanged, S3 written | select candidates with `>= 128` instead of the bit test (272 becomes a candidate; the run refuses or renumbers it instead of marking) |
 | P5 | text `model_type` column | C | rows unchanged, S3 written | skip the integer-column check |
 | P6 | S1 present, rows 130 and 128, no decision references | D | rows unchanged, S3 written | swap the S1 branch (treat S1 as upstream) |
 | P7 | S1 present, `user_tenant.tenant_decision_id` points at a 128 row | D | `decision_reference_on_vision_row`, nothing written | remove the reference check |
@@ -318,8 +328,9 @@ it.
 | P9 | S1 present, referenced row is 640 (128 and 512) | D | no refusal | drop the "without bit 512" condition |
 | P10 | no S1, S2 present, rows 128, 129, 1 | E | 512, 513, 1; S3 written; `update_time` advanced on the two rows only | set 512 without clearing 128; and overwrite instead of keeping other bits |
 | P11 | no S1, S2 present, rows 128 and 272 | E | `lab_bits_in_upstream_database`, nothing written | remove the precondition |
+| P11b | no S1, S2 present, rows 128 and 640 | E | same refusal | check bit 256 only |
 | P12 | no S1, no S2, row 128 | F | `origin_undetermined`, nothing written | default cell F to renumber; and default it to keep |
-| P13 | full `migrateSchema` on an upstream-shaped database | order | 128 renumbered although the same run writes `fork_settings.backfill` and AutoMigrate runs | move the step after `migrateForkSettingsBackfill`; and after AutoMigrate with `dialog.decision_id` dropped beforehand |
+| P13 (integration, MySQL) | full `migrateSchema` on an upstream-shaped database | order | 128 renumbered although the same run writes `fork_settings.backfill` and AutoMigrate runs | move the step after `migrateForkSettingsBackfill`; and after AutoMigrate with `dialog.decision_id` dropped beforehand |
 | P14 | cell E, update of the second row fails | atomicity | first row unchanged, no S3 | write S3 outside the transaction |
 | P15 | cell E run twice | idempotence | second run changes nothing (512 row stays 512, a later-added 128 vision row stays 128) | key idempotence on the data instead of S3 |
 | P16 | S1 row present with a value other than `gate-f-d` | D | treated as lab lineage | use `forkSettingsBackfilled` (value-equal) for S1 |
@@ -340,8 +351,9 @@ it.
 
 ## 9. Open risks and the operator question
 
-- H1 and H2 (§2.3): lineages the rule cannot see. Neither exists today; H1 is closed for the future by the step
-  itself, H2 relies on the 256/512 precondition and on reading the dry-run row list before the apply.
+- H1, H2 and H3 (§2.3): lineages the rule cannot see. None exists today; H1 and H3 are closed for the future by the
+  step itself, H2 relies on the 256/512 precondition and on reading the dry-run row list before the apply. So the
+  rule is reliable for the lab database and for a clean upstream database, not for every conceivable mixed one.
 - The cell D tripwire sees id references only (`tenant_decision_id`). A name-form `decision_id` without the id column
   filled is not followed; resolving it would need name parsing.
 - Sidecar reach of the vendor integer writers is established by grep, not by a runtime trace.
